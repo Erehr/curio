@@ -1,13 +1,17 @@
 // Tag colours, and the tag and folder picker.
+import { computed } from 'vue'
 import { S } from '../app/state.js'
 
 // ------------------------------------------------------------------ tag colours
 
+const tagByName = computed(() => new Map(S.sidebar.tags.map((x) => [x.name, x])))
+const groupById = computed(() => new Map(S.sidebar.tagGroups.map((x) => [x.id, x])))
+
 /** A tag's colour comes from its first group, and shows wherever the tag does. */
 export function tagColor(nameOrTag) {
-  const t = typeof nameOrTag === 'string' ? S.sidebar.tags.find((x) => x.name === nameOrTag) : nameOrTag
+  const t = typeof nameOrTag === 'string' ? tagByName.value.get(nameOrTag) : nameOrTag
   if (!t) return null
-  const g = S.sidebar.tagGroups.find((x) => x.id === t.group_ids?.[0])
+  const g = groupById.value.get(t.group_ids?.[0])
   return g?.color || t.color || null
 }
 /** Colours for a tag chip. */

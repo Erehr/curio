@@ -39,6 +39,17 @@ const groups = computed(() => S.sidebar.tagGroups)
 const groupById = computed(() => new Map(groups.value.map((g) => [g.id, g])))
 const colorOf = (t) => groupById.value.get(t.group_ids?.[0])?.color || t.color || null
 const allTags = computed(() => S.sidebar.tags)
+const tagCounts = computed(() => {
+  const byGroup = new Map()
+  let uncat = 0
+  let starred = 0
+  for (const tag of allTags.value) {
+    if (tag.starred) starred++
+    if (!tag.group_ids?.length) uncat++
+    else for (const g of tag.group_ids) byGroup.set(g, (byGroup.get(g) || 0) + 1)
+  }
+  return { byGroup, uncat, starred }
+})
 const inGroup = (id) => allTags.value.filter((t) => t.group_ids?.includes(id))
 const currentGroup = computed(() => (typeof place.value === 'number' ? groupById.value.get(place.value) : null))
 const shown = computed(() => {
@@ -58,8 +69,23 @@ const sections = computed(() => {
   // inside a group, or sorted by count, letters would only get in the way
   if (currentGroup.value) return [{ key: 'one', list: shown.value }]
   if (view.value.groupBy === 'groups') {
-    const out = groups.value.map((g) => ({ key: 'g' + g.id, name: g.name, color: g.color, list: shown.value.filter((t) => t.group_ids?.includes(g.id)) })).filter((s) => s.list.length)
-    const rest = shown.value.filter((t) => !t.group_ids?.length)
+    const byGroup = new Map()
+    const rest = []
+    for (const tag of shown.value) {
+      if (!tag.group_ids?.length) rest.push(tag)
+      else {
+        for (const gid of tag.group_ids) {
+          let arr = byGroup.get(gid)
+          if (!arr) byGroup.set(gid, (arr = []))
+          arr.push(tag)
+        }
+      }
+    }
+    const out = []
+    for (const g of groups.value) {
+      const list = byGroup.get(g.id)
+      if (list?.length) out.push({ key: 'g' + g.id, name: g.name, color: g.color, list })
+    }
     if (rest.length) out.push({ key: 'g0', name: t('tags.view.uncategorized'), list: rest })
     return out
   }
@@ -284,15 +310,15 @@ function startAddTag() {
   <div class="tagsview" tabindex="-1" @keydown="key">
     <aside class="groups">
       <div class="g" :class="{ active: place === 'all' }" @click="place = 'all'"><AppIcon name="bookmark" :size="18" /><span class="grow">{{ $t('tags.view.allTags') }}</span><span class="count">{{ allTags.length }}</span></div>
-      <div class="g" :class="{ active: place === 'none' }" data-drop="tgroup:none" @click="place = 'none'"><AppIcon name="folder-question" :size="18" /><span class="grow">{{ $t('tags.view.uncategorized') }}</span><span class="count">{{ allTags.filter((t) => !t.group_ids?.length).length }}</span></div>
-      <div class="g" :class="{ active: place === 'starred' }" data-drop="tgroup:star" @click="place = 'starred'"><AppIcon name="star" :size="18" /><span class="grow">{{ $t('tags.view.starred') }}</span><span class="count">{{ allTags.filter((t) => t.starred).length }}</span></div>
+      <div class="g" :class="{ active: place === 'none' }" data-drop="tgroup:none" @click="place = 'none'"><AppIcon name="folder-question" :size="18" /><span class="grow">{{ $t('tags.view.uncategorized') }}</span><span class="count">{{ tagCounts.uncat }}</span></div>
+      <div class="g" :class="{ active: place === 'starred' }" data-drop="tgroup:star" @click="place = 'starred'"><AppIcon name="star" :size="18" /><span class="grow">{{ $t('tags.view.starred') }}</span><span class="count">{{ tagCounts.starred }}</span></div>
       <div class="head row"><span class="section-title grow">{{ $t('tags.view.groups', { n: groups.length }) }}</span><button class="icon-btn mini" v-tooltip="$t('tags.view.newGroup')" @click="addingGroup = ''"><AppIcon name="plus" :size="15" /></button></div>
       <div v-if="addingGroup !== null" class="g"><AppIcon name="bookmark" :size="18" /><InputText v-model="addingGroup" v-focus class="field inline grow" :placeholder="$t('tags.view.groupName')" @keydown.enter="finishAddGroup" @keydown.esc="addingGroup = null" @blur="finishAddGroup" /></div>
       <div v-for="g in groups" :key="g.id" class="g" :class="{ active: place === g.id }" :data-drop="'tgroup:' + g.id" @click="place = g.id" @pointerdown="dragGroup($event, g)" @contextmenu.prevent="ctxGroup($event, g)">
         <AppIcon :name="g.icon || 'bookmark'" :size="18" :style="{ color: g.color || undefined }" />
         <InputText v-if="renamingGroup && renamingGroup.id === g.id" v-model="renamingGroup.name" v-focus class="field inline grow" @click.stop @pointerdown.stop @keydown.enter="finishGroupRename" @keydown.esc="renamingGroup = null" @blur="finishGroupRename" />
         <span v-else class="grow ellipsis">{{ g.name }}</span>
-        <span class="count">{{ inGroup(g.id).length }}</span>
+        <span class="count">{{ tagCounts.byGroup.get(g.id) || 0 }}</span>
       </div>
     </aside>
     <div class="main">

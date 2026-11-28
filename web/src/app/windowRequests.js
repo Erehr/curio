@@ -40,10 +40,18 @@ function ask(call, what) {
 /** Asks the person over this window, as a page's question is asked: a tool's own confirmation or folder pick. */
 export const askHere = (what) => ask(null, what)
 
+function filterInResults(ids) {
+  if (!ids.length) return []
+  const want = new Set(ids)
+  const found = new Set()
+  for (const id of S.results.ids) if (want.has(id) && found.add(id).size === want.size) break
+  return found.size === want.size ? [...ids] : ids.filter((id) => found.has(id))
+}
+
 // back from a Tab page, items it selected that the grid doesn't show are let go, so no key acts on what can't be seen
 watch(() => S.view, (v, was) => {
   if (!was?.startsWith('tab:') || v.startsWith('tab:')) return
-  const kept = S.selected.filter((id) => indexOf(id) != null)
+  const kept = filterInResults(S.selected)
   if (kept.length === S.selected.length) return
   S.selected = kept
   loadDetail()
@@ -58,7 +66,7 @@ const OPS = {
   },
   // a Tab plugin's page is what the window shows, so the items it lists can be selected; the grid's are those in its results
   'selection.set': ({ ids }) => {
-    const shown = S.view.startsWith('tab:') ? ids : ids.filter((id) => indexOf(id) != null)
+    const shown = S.view.startsWith('tab:') ? ids : filterInResults(ids)
     const last = shown.length ? indexOf(shown[shown.length - 1]) : null
     S.selected = shown
     S.anchor = last

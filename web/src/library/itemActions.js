@@ -9,11 +9,11 @@ import { loadDetail } from './selection.js'
 import { call, errorText } from '../platform/ipc.js'
 
 const ids = () => [...S.selected]
-const details = () => Promise.all(ids().map((id) => call('asset_detail', { id })))
 
 export async function copyTags() {
-  const d = await details()
-  edit.copyTagNames(d.flatMap((x) => x.tags.map((t) => t.name)))
+  const list = ids()
+  const brief = await call('assets_brief', { ids: list })
+  edit.copyTagNames(list.flatMap((id) => brief[id]?.tags || []))
 }
 export function pasteTags() {
   edit.pasteTags(ids()).then(loadDetail)

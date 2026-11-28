@@ -9,13 +9,15 @@ let target = null
 let hideTimer = null
 let drag = null
 let layer = 0
+let lastPointerTarget = null
+let lastPointerScroller = null
 
 const scrollsY = (el) => el.scrollHeight > el.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(el).overflowY)
 const scrollsX = (el) => el.scrollWidth > el.clientWidth + 1 && /(auto|scroll)/.test(getComputedStyle(el).overflowX)
 
 function scrollerOf(el) {
+  if (!el || el.closest?.('[data-no-scrollbar]')) return null
   for (let e = el; e && e !== document.body && e !== document.documentElement; e = e.parentElement) {
-    if (e.closest?.('[data-no-scrollbar]')) return null
     if (scrollsY(e) || scrollsX(e)) return e
   }
   return null
@@ -95,6 +97,8 @@ function vanish() {
   if (!bars) return
   drag = null
   target = null
+  lastPointerTarget = null
+  lastPointerScroller = null
   clearTimeout(hideTimer)
   for (const t of [bars.y, bars.x]) {
     t.classList.remove('show', 'drag')
@@ -124,9 +128,13 @@ export function installOverlayScroll() {
   }, true)
   document.addEventListener('pointermove', (e) => {
     if (drag || raf || !document.documentElement.classList.contains('overlay-scroll')) return
+    const pt = e.target
     raf = requestAnimationFrame(() => {
       raf = 0
-      const el = scrollerOf(e.target)
+      if (pt === lastPointerTarget && target?.isConnected && lastPointerScroller === target) return later()
+      const el = scrollerOf(pt)
+      lastPointerTarget = pt
+      lastPointerScroller = el
       if (el && el !== target) show(el)
       else if (el) later()
     })

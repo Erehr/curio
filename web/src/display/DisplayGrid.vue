@@ -385,13 +385,22 @@ function anchorOf(L0, top0, sc) {
   const f = S.focus != null && selSet.value.has(S.results.ids[S.focus]) ? S.focus : null
   const fy = f != null ? shownAt(f) : null
   if (fy != null && fy >= 0 && fy <= view) return { i: f, at: fy / view, focused: true }
+  const lo = sc.scrollTop - top0
   let best = null
   let dist = Infinity
-  for (let i = 0; i < L0.y.length; i++) {
+  for (const i of visibleRange(L0, lo, lo + view)) {
     const y = shownAt(i)
     if (y == null) continue
     const d = Math.abs(y - view / 2)
     if (d < dist) [best, dist] = [i, d]
+  }
+  if (best == null) {
+    for (let i = 0; i < L0.y.length; i++) {
+      const y = shownAt(i)
+      if (y == null) continue
+      const d = Math.abs(y - view / 2)
+      if (d < dist) [best, dist] = [i, d]
+    }
   }
   return best == null ? null : { i: best, at: shownAt(best) / view }
 }
@@ -605,7 +614,8 @@ const SCROLL_SPEED = 0.01
 function middleScroll(e) {
   const el = scroller.value
   const hit = e.target.closest('[data-item]')
-  const id = hit ? S.results.ids.find((x) => String(x) === hit.dataset.item) : null
+  const rawId = hit ? Number(hit.dataset.item) : NaN
+  const id = Number.isInteger(rawId) ? rawId : null
   const x0 = e.clientX
   const y0 = e.clientY
   let dx = 0

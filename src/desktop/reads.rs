@@ -256,14 +256,14 @@ pub(super) async fn asset_detail(state: tauri::State<'_, AppState>, id: i64) -> 
     })
 }
 
-/// Tag names, folder names and the note of many items at once.
+/// Tag names, folder names, names, URL and note of many items at once.
 #[tauri::command]
 pub(super) async fn assets_brief(state: tauri::State<'_, AppState>, ids: Vec<i64>) -> R<serde_json::Value> {
     state.read(|db| {
         let (tags, folders) = crate::core::export::tag_and_folder_names(db, &ids);
         let mut out = serde_json::Map::new();
         for a in db.assets(&ids)? {
-            out.insert(a.id.to_string(), serde_json::json!({ "tags": tags.get(&a.id).cloned().unwrap_or_default(), "folders": folders.get(&a.id).cloned().unwrap_or_default(), "annotation": a.annotation }));
+            out.insert(a.id.to_string(), serde_json::json!({ "name": a.name, "display_name": a.display_name, "source_url": a.source_url, "tags": tags.get(&a.id).cloned().unwrap_or_default(), "folders": folders.get(&a.id).cloned().unwrap_or_default(), "annotation": a.annotation }));
         }
         Ok(serde_json::Value::Object(out))
     })
@@ -437,7 +437,10 @@ pub(super) async fn tag_group_items(state: tauri::State<'_, AppState>, id: i64) 
 
 #[tauri::command]
 pub(super) async fn paths_of(state: tauri::State<'_, AppState>, ids: Vec<i64>) -> R<Vec<String>> {
-    state.read(|db| Ok(ids.iter().filter_map(|i| db.abs_path(*i)).map(|p| p.to_string_lossy().to_string()).collect()))
+    state.read(|db| {
+        let map = db.abs_paths(&ids);
+        Ok(ids.iter().filter_map(|i| map.get(i)).map(|p| p.to_string_lossy().to_string()).collect())
+    })
 }
 
 #[tauri::command]

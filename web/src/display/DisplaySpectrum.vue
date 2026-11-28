@@ -128,7 +128,16 @@ async function load() {
     if (mine === seq) toast(errorText(e), 'error')
   }
 }
-watch(() => S.resultsVer, load)
+let placeTimer = null
+watch(() => S.results, () => {
+  clearTimeout(placeTimer)
+  placeTimer = null
+  load()
+})
+watch(() => S.resultsVer, () => {
+  if (!points || V.results !== S.results) return
+  if (!placeTimer) placeTimer = setTimeout(() => { placeTimer = null; place() }, 250)
+})
 watch(() => lay.value.spectrumDark, place)
 watch(() => [subs.value.map((s) => `${s.key}:${s.color || ''}`).join(','), subCoversVer.value], place)
 // the middle of the screen stays over the disc, so it can't be lost off the edge
@@ -398,11 +407,20 @@ function step(from, dx, dy) {
   if (!A?.n) return null
   // nothing chosen: the picture nearest the middle of the screen
   if (from == null || pointOf[from] < 0) {
+    let cand = pointsIn(A, V.x - V.w / 2, V.y - V.h / 2, V.x + V.w / 2, V.y + V.h / 2)
+    if (!cand.length) cand = pointsIn(A, V.x - V.w - 4, V.y - V.h - 4, V.x + V.w + 4, V.y + V.h + 4)
     let best = 0
     let bestD = Infinity
-    for (let j = 0; j < A.n; j++) {
-      const d = (A.x[j] + A.w[j] / 2 - V.x) ** 2 + (A.row[j] - V.y) ** 2
-      if (d < bestD) ((bestD = d), (best = j))
+    if (cand.length) {
+      for (const j of cand) {
+        const d = (A.x[j] + A.w[j] / 2 - V.x) ** 2 + (A.row[j] - V.y) ** 2
+        if (d < bestD) ((bestD = d), (best = j))
+      }
+    } else {
+      for (let j = 0; j < A.n; j++) {
+        const d = (A.x[j] + A.w[j] / 2 - V.x) ** 2 + (A.row[j] - V.y) ** 2
+        if (d < bestD) ((bestD = d), (best = j))
+      }
     }
     return indexOf[best]
   }
@@ -442,15 +460,17 @@ onMounted(() => {
   ro.observe(host.value)
   width.value = host.value.clientWidth
   height.value = host.value.clientHeight
-  if (V.layout && V.points && V.resultsVer === S.resultsVer) {
+  if (V.layout && V.points && V.results === S.results) {
     points = V.points
     pointOf = V.pointOf
     indexOf = V.indexOf
     lastKey = V.key
+    if (V.resultsVer !== S.resultsVer) place()
     loaded.value = true
   } else load()
 })
 onBeforeUnmount(() => {
+  clearTimeout(placeTimer)
   ro?.disconnect()
   if (!S.viewer) resetSpectrum()
 })

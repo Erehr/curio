@@ -1,7 +1,7 @@
 <script setup>
 import { computed, inject } from 'vue'
 import { S } from '../app/state.js'
-import { L, activeZones, dockSide } from './arrangement.js'
+import { L, activeZone, dockSide } from './arrangement.js'
 import { baseOf, widgetInfo, ZONES, PANELS, PIN_TOP, PIN_BOTTOM } from './widgets.js'
 import LayoutZoneSlot from './LayoutZoneSlot.vue'
 import MacWindowButtons from '../app/MacWindowButtons.vue'
@@ -9,7 +9,7 @@ import MacWindowButtons from '../app/MacWindowButtons.vue'
 // One space of the window. mode: panel (sidebars, full width), bar (toolbars, in a row),
 // rail (the compact sidebar: icons with menus that open on hover).
 const props = defineProps({ name: String, mode: { type: String, default: 'panel' } })
-const list = computed(() => activeZones()[props.name] || [])
+const list = computed(() => activeZone(props.name))
 // the zones a Mac's window buttons lead, chosen by App.vue: they belong to the window, not to the layout, so nothing in the editor moves or removes them
 const lights = inject('lightsAt', null)
 const leads = computed(() => !!lights?.value.has(props.name))

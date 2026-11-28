@@ -1,5 +1,6 @@
 <script setup>
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { S } from '../app/state.js'
 import { spectrumView as V } from './spectrumView.js'
 
 // The whole Spectrum view small, each picture as its main colour, with the part on screen marked; a click or a drag goes there.
@@ -7,6 +8,12 @@ const box = ref()
 const canvas = ref()
 const width = ref(0)
 const PAD = 4
+let base = null
+let baseLayout = null
+let baseRgb = null
+let basePx = 0
+let baseTheme = -1
+let strokeColor = '#fff'
 
 function frame() {
   const A = V.layout
@@ -15,17 +22,16 @@ function frame() {
   const k = Math.min((width.value - PAD * 2) / spanX, (width.value - PAD * 2) / spanY)
   return { k, ox: width.value / 2 - ((A.min[0] + A.max[0]) / 2) * k, oy: width.value / 2 - ((A.min[1] + A.max[1]) / 2) * k }
 }
-function paint() {
-  const cv = canvas.value
-  const A = V.layout
-  if (!cv || !A || !width.value) return
-  const dpr = window.devicePixelRatio || 1
-  cv.width = cv.height = Math.round(width.value * dpr)
-  const g = cv.getContext('2d')
+function ensureBase(cv, A, dpr, px, fr) {
+  if (base && baseLayout === A && baseRgb === V.rgb && basePx === px && baseTheme === S.themeVer) return
+  base ||= document.createElement('canvas')
+  if (base.width !== px || base.height !== px) base.width = base.height = px
+  const g = base.getContext('2d')
   g.setTransform(dpr, 0, 0, dpr, 0, 0)
   g.clearRect(0, 0, width.value, width.value)
-  const { k, ox, oy } = frame()
   const cs = getComputedStyle(cv)
+  strokeColor = cs.getPropertyValue('--text').trim() || '#fff'
+  const { k, ox, oy } = fr
   if (A.folders?.count) {
     const F = A.folders
     g.fillStyle = cs.getPropertyValue('--text-faint').trim() || '#888'
@@ -38,12 +44,31 @@ function paint() {
     g.fillStyle = `rgb(${rgb[j * 3]},${rgb[j * 3 + 1]},${rgb[j * 3 + 2]})`
     g.fillRect(ox + A.x[j] * k, oy + (A.row[j] - 0.5) * k, Math.max(1, A.w[j] * k), Math.max(1, (1 - A.gap) * k))
   }
-  g.strokeStyle = cs.getPropertyValue('--text').trim() || '#fff'
+  baseLayout = A
+  baseRgb = V.rgb
+  basePx = px
+  baseTheme = S.themeVer
+}
+function paint() {
+  const cv = canvas.value
+  const A = V.layout
+  if (!cv || !A || !width.value) return
+  const dpr = window.devicePixelRatio || 1
+  const px = Math.round(width.value * dpr)
+  const fr = frame()
+  ensureBase(cv, A, dpr, px, fr)
+  if (cv.width !== px || cv.height !== px) cv.width = cv.height = px
+  const g = cv.getContext('2d')
+  g.setTransform(dpr, 0, 0, dpr, 0, 0)
+  g.clearRect(0, 0, width.value, width.value)
+  g.drawImage(base, 0, 0, width.value, width.value)
+  const { k, ox, oy } = fr
+  g.strokeStyle = strokeColor
   g.lineWidth = 1.5
   g.strokeRect(ox + (V.x - V.w / 2) * k, oy + (V.y - V.h / 2) * k, V.w * k, V.h * k)
 }
 let raf = 0
-watch(() => [V.layout, V.x, V.y, V.w, V.h, width.value], () => {
+watch(() => [V.layout, V.rgb, V.x, V.y, V.w, V.h, width.value, S.themeVer], () => {
   if (!raf) raf = requestAnimationFrame(() => ((raf = 0), paint()))
 }, { immediate: true })
 

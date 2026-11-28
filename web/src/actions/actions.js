@@ -84,7 +84,9 @@ async function runStep(step, ids) {
         const byNote = new Map()
         for (const id of ids) {
           const note = [brief[id]?.annotation, step.text].filter(Boolean).join('\n')
-          byNote.set(note, [...(byNote.get(note) || []), id])
+          let arr = byNote.get(note)
+          if (!arr) byNote.set(note, (arr = []))
+          arr.push(id)
         }
         for (const [note, same] of byNote) await edit.text(same, 'annotation', note)
       }

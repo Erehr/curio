@@ -43,11 +43,6 @@ const ids = () => [...S.selected]
 const first = () => S.selected[S.selected.length - 1]
 const sc = (id) => shortcutLabel(S.ui.keys, id)
 const item0 = () => S.items.get(first())
-const allReadOnly = () => S.selected.every((id) => S.items.get(id)?.read_only)
-const sel = () => S.selected.map((id) => S.items.get(id)).filter(Boolean)
-const someLinked = () => sel().some((it) => !it.managed)
-const someMovable = () => sel().some((it) => it.managed || it.organize)
-const someOrganized = () => sel().some((it) => !it.managed && it.organize)
 const isLink = () => ['url', 'webloc'].includes(item0()?.ext)
 
 async function copyText(fn, msg) {
@@ -55,7 +50,11 @@ async function copyText(fn, msg) {
   toast(msg)
 }
 const paths = () => call('paths_of', { ids: ids() })
-const details = () => Promise.all(ids().map((id) => call('asset_detail', { id })))
+const briefs = async () => {
+  const list = ids()
+  const map = await call('assets_brief', { ids: list })
+  return list.map((id) => map[id]).filter(Boolean)
+}
 
 async function replaceWithFile() {
   const id = first()
@@ -121,12 +120,43 @@ function model() {
   const others = S.libraries.filter((x) => !x.current && x.exists)
   list.push({ label: t('library.menu.items.copyTo'), icon: 'copy', visible: others.length > 0, items: others.map((l) => ({ label: l.name, icon: 'books', command: () => edit.sendTo(l, ids(), false) })) })
   list.push({ label: t('library.menu.items.moveTo'), icon: 'corner-up-right', visible: others.length > 0, items: others.map((l) => ({ label: l.name, icon: 'books', command: () => edit.sendTo(l, ids(), true) })) })
-  const allFav = sel().length > 0 && sel().every((x) => x.favorite)
-  const allExp = sel().length > 0 && sel().every((x) => x.explicit)
+  let allReadOnly = true
+  let loadedCount = 0
+  let someLinked = false
+  let someMovable = false
+  let someOrganized = false
+  let allFav = true
+  let allExp = true
+  let allImages = true
+  let anyParts = false
+  let anySolo = false
+  let commonRating = -2
+  for (const id of S.selected) {
+    const x = S.items.get(id)
+    if (!x) {
+      allReadOnly = false
+      continue
+    }
+    loadedCount++
+    if (!x.read_only) allReadOnly = false
+    if (!x.managed) someLinked = true
+    if (x.managed || x.organize) someMovable = true
+    if (!x.managed && x.organize) someOrganized = true
+    if (!x.favorite) allFav = false
+    if (!x.explicit) allExp = false
+    if (x.kind !== 'image') allImages = false
+    if (x.parts > 0) anyParts = true
+    if (x.solo) anySolo = true
+    const r = x.rating || 0
+    if (commonRating === -2) commonRating = r
+    else if (commonRating !== r) commonRating = -1
+  }
+  allFav = loadedCount > 0 && allFav
+  allExp = loadedCount > 0 && allExp
   list.push({
     label: t('library.menu.items.rating'), icon: 'star',
     items: [
-      ...[5, 4, 3, 2, 1, 0].map((r) => ({ label: r ? '★'.repeat(r) : t('library.menu.ratingNone'), current: sel().length > 0 && sel().every((x) => (x.rating || 0) === r), shortcut: String(r), command: () => edit.rating(ids(), r) })),
+      ...[5, 4, 3, 2, 1, 0].map((r) => ({ label: r ? '★'.repeat(r) : t('library.menu.ratingNone'), current: loadedCount > 0 && commonRating === r, shortcut: String(r), command: () => edit.rating(ids(), r) })),
       { separator: true },
       { label: t('inspector.favorite'), icon: allFav ? 'heart-filled' : 'heart', checked: allFav, shortcut: sc('rating.favorite'), command: () => edit.favorite(ids(), !allFav) },
       { label: t('inspector.explicit'), icon: 'shield-exclamation', checked: allExp, shortcut: sc('rating.explicit'), command: () => edit.explicit(ids(), !allExp) },
@@ -140,26 +170,26 @@ function model() {
       { label: t('library.menu.items.json'), icon: 'braces', command: () => run('export', { kind: 'json', ids: ids() }) },
       { label: t('library.menu.items.csv'), icon: 'table-export', command: () => run('export', { kind: 'csv', ids: ids() }) },
       { label: t('library.menu.items.sidecarFolder'), icon: 'files', command: () => run('export', { kind: 'sidecar-folder', ids: ids() }) },
-      { label: t('library.menu.items.sidecarBeside'), icon: 'file-plus', visible: !allReadOnly(), command: () => (S.dialogs.confirm = { title: t('library.menu.sidecars.title'), body: t('library.menu.sidecars.body'), okLabel: t('library.menu.sidecars.ok'), okSeverity: 'primary', ok: () => run('export', { kind: 'sidecar-beside', ids: ids() }) }) },
+      { label: t('library.menu.items.sidecarBeside'), icon: 'file-plus', visible: !allReadOnly, command: () => (S.dialogs.confirm = { title: t('library.menu.sidecars.title'), body: t('library.menu.sidecars.body'), okLabel: t('library.menu.sidecars.ok'), okSeverity: 'primary', ok: () => run('export', { kind: 'sidecar-beside', ids: ids() }) }) },
     ],
   })
   list.push({
     label: t('library.menu.items.storage'), icon: 'database',
-    visible: someLinked() || someMovable(),
+    visible: someLinked || someMovable,
     items: [
-      { label: t('library.menu.items.copyIn'), icon: 'copy-plus', visible: someLinked(), command: () => run('transfer', { action: 'copy_in', ids: ids() }) },
+      { label: t('library.menu.items.copyIn'), icon: 'copy-plus', visible: someLinked, command: () => run('transfer', { action: 'copy_in', ids: ids() }) },
       {
-        label: t('library.menu.items.moveIn'), icon: 'arrow-bar-to-down', visible: someOrganized(),
+        label: t('library.menu.items.moveIn'), icon: 'arrow-bar-to-down', visible: someOrganized,
         command: () => edit.moveIn(ids()),
       },
-      { label: t('library.menu.items.toDiskFolder'), icon: 'folder-share', visible: someMovable(), command: () => run('transfer', { action: 'to_folder', ids: ids() }) },
+      { label: t('library.menu.items.toDiskFolder'), icon: 'folder-share', visible: someMovable, command: () => run('transfer', { action: 'to_folder', ids: ids() }) },
     ],
   })
   list.push({ separator: true })
   list.push({ label: t('library.menu.items.rename'), icon: 'cursor-text', shortcut: sc('item.rename'), visible: !many, command: () => document.getElementById('item-name')?.focus() })
   list.push({ label: t('library.menu.items.renameAll'), icon: 'cursor-text', shortcut: sc('item.rename'), visible: many, command: () => openTool('rename', ids()) })
   list.push({ label: t('library.menu.items.findDuplicates'), icon: 'copy-check', command: () => openTool('duplicates', ids(), { action: 'find' }) })
-  list.push({ label: t('library.menu.items.compare'), icon: 'layout-columns', visible: many && sel().length === S.selected.length && sel().every((x) => x.kind === 'image'), command: () => openTool('compare', ids().slice(0, 2)) })
+  list.push({ label: t('library.menu.items.compare'), icon: 'layout-columns', visible: many && loadedCount === S.selected.length && allImages, command: () => openTool('compare', ids().slice(0, 2)) })
   list.push({
     label: t('library.menu.items.copy'), icon: 'copy',
     items: [
@@ -167,9 +197,9 @@ function model() {
       { label: t('library.menu.items.copyPath'), icon: 'terminal-2', shortcut: sc('item.copyPath'), command: () => copyText(async () => (await paths()).join('\n'), t('library.menu.copied.path')) },
       { label: t('library.menu.items.copyFolder'), icon: 'folder', command: () => copyText(async () => [...new Set((await paths()).map((p) => p.replace(/[\\/][^\\/]*$/, '')))].join('\n'), t('library.menu.copied.folder')) },
       { separator: true },
-      { label: t('library.menu.items.copyName'), icon: 'letter-case', command: () => copyText(async () => (await details()).map((d) => d.asset.display_name || d.asset.name).join('\n'), t('library.menu.copied.name')) },
-      { label: t('library.menu.items.copyLink'), icon: 'link', command: () => copyText(async () => (await details()).map((d) => d.asset.source_url).filter(Boolean).join('\n'), t('library.menu.copied.link')) },
-      { label: t('library.menu.items.copyNotes'), icon: 'notes', command: () => copyText(async () => (await details()).map((d) => d.asset.annotation).filter(Boolean).join('\n'), t('library.menu.copied.notes')) },
+      { label: t('library.menu.items.copyName'), icon: 'letter-case', command: () => copyText(async () => (await briefs()).map((d) => d.display_name || d.name).join('\n'), t('library.menu.copied.name')) },
+      { label: t('library.menu.items.copyLink'), icon: 'link', command: () => copyText(async () => (await briefs()).map((d) => d.source_url).filter(Boolean).join('\n'), t('library.menu.copied.link')) },
+      { label: t('library.menu.items.copyNotes'), icon: 'notes', command: () => copyText(async () => (await briefs()).map((d) => d.annotation).filter(Boolean).join('\n'), t('library.menu.copied.notes')) },
       { separator: true },
       { label: t('library.menu.items.copyTags'), icon: 'bookmarks', shortcut: sc('tags.copy'), command: copyTags },
     ],
@@ -179,8 +209,8 @@ function model() {
   list.push({ separator: true })
   list.push({ label: t('library.menu.items.duplicate'), icon: 'copy-plus', shortcut: sc('item.duplicate'), command: duplicate })
   list.push({ label: t('library.menu.items.group'), icon: 'stack-push', visible: many, command: groupSelected })
-  list.push({ label: t('library.menu.items.split'), icon: 'arrows-split-2', visible: sel().some((x) => x.parts > 0), command: () => run('item.split', { ids: sel().filter((x) => x.parts > 0).map((x) => x.id) }, t('library.menu.splitDone')) })
-  list.push({ label: t('library.menu.items.allowGrouping'), icon: 'stack-2', visible: sel().some((x) => x.solo), command: () => run('item.allowGrouping', { ids: sel().filter((x) => x.solo).map((x) => x.id) }) })
+  list.push({ label: t('library.menu.items.split'), icon: 'arrows-split-2', visible: anyParts, command: () => run('item.split', { ids: S.selected.filter((id) => S.items.get(id)?.parts > 0) }, t('library.menu.splitDone')) })
+  list.push({ label: t('library.menu.items.allowGrouping'), icon: 'stack-2', visible: anySolo, command: () => run('item.allowGrouping', { ids: S.selected.filter((id) => S.items.get(id)?.solo) }) })
   list.push({ separator: true })
   const lay = L()
   list.push({

@@ -155,9 +155,37 @@ const blocked = computed(() => METHODS.some((m) => setup[m].on && bad.value[m]))
 
 // each row as tall as its longer name needs, so the virtual scroller places rows where they are drawn
 const nameW = computed(() => Math.max(80, (width.value - rem(THUMB_W) - rem(DROP_W)) / 2 - rem(CELL_PAD)))
+let cacheFont = ''
+let cacheW = 0
+const plainLines = new Map()
+const markedLines = new Map()
+function cachedLines(text, w, f, marked) {
+  if (f !== cacheFont || w !== cacheW) {
+    cacheFont = f
+    cacheW = w
+    plainLines.clear()
+    markedLines.clear()
+  }
+  const map = marked ? markedLines : plainLines
+  let n = map.get(text)
+  if (n === undefined) {
+    n = lines(text, marked ? w - rem(MARK_W) : w, f)
+    map.set(text, n)
+  }
+  return n
+}
 const heights = computed(() => {
   const lh = fontPx.value * LINE
-  return rows.value.map((r) => Math.round(Math.max(rem(ROW_MIN), Math.max(lines(r.before, nameW.value, font.value), lines(r.after || r.before, nameW.value - (STATES[r.state] ? rem(MARK_W) : 0), font.value)) * lh + rem(ROW_PAD))))
+  const minH = rem(ROW_MIN)
+  const pad = rem(ROW_PAD)
+  const w = nameW.value
+  const f = font.value
+  return rows.value.map((r) => {
+    const b = cachedLines(r.before, w, f, false)
+    const marked = !!STATES[r.state]
+    const a = !marked && (!r.after || r.after === r.before) ? b : cachedLines(r.after || r.before, w, f, marked)
+    return Math.round(Math.max(minH, Math.max(b, a) * lh + pad))
+  })
 })
 let ro = null
 onMounted(() => {

@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onMounted, onBeforeUnmount, provide, ref, watch } from 'vue'
 import { S } from './app/state.js'
-import { L, activeZones, dockSide, currentAspect, liveScreen } from './layout/arrangement.js'
+import { L, activeZone, dockSide, currentAspect, liveScreen } from './layout/arrangement.js'
 import { saveUi } from './app/preferences.js'
 import { requestSearch } from './library/results.js'
 import { fileDropText } from './app/drops.js'
@@ -100,7 +100,7 @@ const revealClip = computed(() => {
   const w = revealed.value === 'library' ? lay.value.libraryWidth : lay.value.inspectorWidth
   return { clipPath: revealSide(revealed.value) === 'right' ? `inset(0 ${w}px 0 0)` : `inset(0 0 0 ${w}px)` }
 })
-const inspectorParts = computed(() => activeZones().inspector.length > 0)
+const inspectorParts = computed(() => activeZone('inspector').length > 0)
 const side = computed(() => dockSide())
 // the width of the panes on the right, past which the window's controls end the toolbar
 const rightPaneWidth = computed(() => {
@@ -124,7 +124,7 @@ const leftPane = computed(() => {
 })
 // a sidebar's row that opens its pinned top, so it never scrolls away
 const firstRow = (zone) => {
-  const list = activeZones()[zone]
+  const list = activeZone(zone)
   return list.length && baseOf(list[0]) === 'row' && list.includes(PIN_TOP) ? list[0] : null
 }
 // A Mac's window buttons lead the sidebar at the top left as a Mac app's own sidebar has them: in its first row, which the layout may move or remove, else in a strip of their own above it.
@@ -148,7 +148,7 @@ watch([libraryHidden, inspectorHidden], ([l, i]) => {
 // the right panel as the lower half of the left one
 const splitOn = computed(() => !!lay.value.merged && lay.value.mergeMode === 'split' && (S.customize || (lay.value.inspector && inspectorParts.value && S.libOpen)))
 const tabsOn = computed(() => !!lay.value.merged && lay.value.mergeMode !== 'split' && lay.value.inspector && inspectorParts.value)
-const showFilter = computed(() => S.customize || (lay.value.filterbar && S.libOpen && !S.viewer && S.view === 'grid' && activeZones().filterbar.length > 0))
+const showFilter = computed(() => S.customize || (lay.value.filterbar && S.libOpen && !S.viewer && S.view === 'grid' && activeZone('filterbar').length > 0))
 
 // ---------------------------------------------------------------- panel resizing
 function resize(e, which) {

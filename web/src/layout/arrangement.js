@@ -93,11 +93,20 @@ export const currentAspect = () => S.editAspect || (S.prefsWindow ? S.ui.aspect 
 
 export const mainZones = () => arrangement(currentAspect()).zones
 
+const viewerScreenByExt = computed(() => {
+  const map = new Map()
+  for (const v of S.contrib.viewers || []) {
+    const k = screenKey(v)
+    for (const ext of v.exts || []) if (!map.has(ext)) map.set(ext, k)
+  }
+  return map
+})
+
 /** The screen of an item's kind. */
 export function screenOfItem(it) {
   // a viewer plugin's page gets its plugin's screen for these files
-  const v = it && S.contrib.viewers?.find((x) => x.exts.includes(String(it.ext).toLowerCase()))
-  if (v) return screenKey(v)
+  const v = it && viewerScreenByExt.value.get(String(it.ext).toLowerCase())
+  if (v) return v
   const k = kindOf(it)
   return k === 'video' ? 'video' : k === 'image' || k === 'none' ? 'image' : 'other'
 }
@@ -158,9 +167,10 @@ function selectionScreens() {
   if (S.viewer || S.view === 'tags' || !S.selected.length) return []
   void S.itemsVer
   const kinds = new Set()
+  const maxKinds = 3 + (S.contrib.viewers?.length || 0)
   for (const id of S.selected) {
     const it = S.items.get(id)
-    if (it) kinds.add(screenOfItem(it))
+    if (it && kinds.add(screenOfItem(it)).size >= maxKinds) break
   }
   return kinds.size ? [...kinds] : ['image']
 }
@@ -177,14 +187,28 @@ function withTabs(zones) {
   return { ...zones, library: [...lib.slice(0, i), ...tabs, ...lib.slice(i)] }
 }
 
-export function activeZones() {
-  const zones = withTabs(zonesOf(currentScreen()))
-  if (S.customize) return zonesOf(currentScreen())
+const screenZones = computed(() => {
+  const z = zonesOf(currentScreen())
+  return S.customize ? z : withTabs(z)
+})
+
+const inspectorZone = computed(() => {
+  const z = screenZones.value
+  if (S.customize) return z.inspector
   const kinds = selectionScreens()
-  if (!kinds.length) return zones
+  if (!kinds.length) return z.inspector
   const lists = kinds.map((k) => zonesOf(k).inspector)
-  return { ...zones, inspector: lists[0].filter((id) => lists.every((l) => l.includes(id))) }
-}
+  return lists[0].filter((id) => lists.every((l) => l.includes(id)))
+})
+
+const mergedZones = computed(() => {
+  const z = screenZones.value
+  const ins = inspectorZone.value
+  return ins === z.inspector ? z : { ...z, inspector: ins }
+})
+
+export const activeZones = () => mergedZones.value
+export const activeZone = (name) => (name === 'inspector' ? inspectorZone.value : screenZones.value[name] || [])
 
 /** The same, ready to be changed: a screen gets its own copy for toolbar, filterbar and Inspector, while the Library sidebar always edits `main`. */
 export function editZones() {

@@ -280,11 +280,16 @@ const canOpen = (r) => (rootDirsMap[r.id]?.length ?? 0) > 0
 function dirRows(r) {
   const list = rootDirsMap[r.id] || []
   const parentOf = (p) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '')
+  const hasChild = new Set()
+  for (const [p] of list) {
+    const parent = parentOf(p)
+    if (parent) hasChild.add(parent)
+  }
   const shown = (p) => {
     for (let at = parentOf(p); at; at = parentOf(at)) if (!rootOpen[r.id + ':' + at]) return false
     return true
   }
-  return list.filter(([p]) => shown(p)).map(([p, count]) => ({ path: p, count, name: p.slice(p.lastIndexOf('/') + 1), depth: p.split('/').length, kids: list.some(([q]) => q.startsWith(p + '/')) }))
+  return list.filter(([p]) => shown(p)).map(([p, count]) => ({ path: p, count, name: p.slice(p.lastIndexOf('/') + 1), depth: p.split('/').length, kids: hasChild.has(p) }))
 }
 const dirActive = (r, d) => S.scope.kind === 'rootdir' && S.scope.id === r.id && S.scope.path === d.path
 
