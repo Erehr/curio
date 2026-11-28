@@ -18,15 +18,16 @@ export function viewerResults() {
   return viewerOrder() && spectrumView.results ? spectrumView.results : S.results
 }
 
-/** Position and total length of the open item in the viewer's active order. */
+/** Position and total length of the open item in the viewer's active order. `away`: the item is no longer listed, and `pos` is that of the one after it. */
 export function viewerPosition() {
-  if (!S.viewer) return { pos: -1, length: 0 }
+  if (!S.viewer) return { pos: -1, length: 0, away: false }
+  const away = !!S.viewer.away
   const ord = viewerOrder()
   if (ord) {
     const pos = spectrumView.posOf?.[S.viewer.index] ?? -1
-    if (pos >= 0) return { pos, length: ord.length }
+    if (pos >= 0) return { pos, length: ord.length, away }
   }
-  return { pos: S.viewer.index, length: S.results.ids.length }
+  return { pos: S.viewer.index, length: S.results.ids.length, away }
 }
 
 /** Result index in S.results.ids at position `pos` of the viewer's active order. */
@@ -57,11 +58,17 @@ export function openViewer(index, id) {
 /** Another item while one is open: a step of one passes over items whose files can't be read, a jump onto one only says so. */
 export function stepViewer(d) {
   if (!S.viewer || !d) return
-  const { pos, length } = viewerPosition()
+  const { pos, length, away } = viewerPosition()
   if (pos < 0) return
-  let p = pos + d
+  // an item no longer listed sits between the one before `pos` and the one at it
+  let p = away && d > 0 ? pos + d - 1 : pos + d
   if (Math.abs(d) === 1) while (p >= 0 && p < length && fileGone(viewerIdAt(p))) p += d
-  if (p < 0 || p >= length) return
+  showViewerAt(p, length)
+}
+
+/** The item at position `p` of the viewer's order. */
+export function showViewerAt(p, length = viewerPosition().length) {
+  if (!S.viewer || p < 0 || p >= length) return
   const idx = viewerResultAt(p)
   const id = S.results.ids[idx]
   if (unreadable(id)) return

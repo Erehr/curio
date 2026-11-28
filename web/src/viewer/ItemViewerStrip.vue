@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { S } from '../app/state.js'
 import { ensureItems } from '../library/results.js'
 import { saveUi } from '../app/preferences.js'
-import { stepViewer, viewerPosition, viewerResultAt, viewerResults } from './session.js'
+import { showViewerAt, viewerPosition, viewerResultAt, viewerResults } from './session.js'
 import { GRID_GAP, layoutFor, visibleItems } from '../shared/gridLayout.js'
 import AppIcon from '../shared/AppIcon.vue'
 import AppMenu from '../shared/AppMenu.vue'
@@ -54,7 +54,11 @@ onMounted(() => {
 })
 onBeforeUnmount(() => ro?.disconnect())
 const scrolled = () => (at.value = across.value ? strip.value.scrollLeft : strip.value.scrollTop)
-const go = (i) => stepViewer(i - activePos.value)
+const away = computed(() => {
+  void S.resultsVer
+  return !!S.viewer?.away
+})
+const go = (i) => (i !== activePos.value || away.value) && showViewerAt(i)
 function wheel(e) {
   if (across.value) strip.value.scrollLeft += e.deltaY || e.deltaX
   else strip.value.scrollTop += e.deltaY
@@ -70,7 +74,7 @@ function cellStyle(i) {
 <template>
   <div ref="strip" class="viewer-strip" data-no-scrollbar :class="[across ? 'across' : 'down', 'side-' + side]" @scroll="scrolled" @pointerdown.stop @dblclick.stop @wheel.stop.prevent="wheel" @contextmenu.prevent.stop="menu.show($event)">
     <div class="inner" :style="across ? { width: (layout?.width || 0) + PAD * 2 + 'px' } : { height: (layout?.height || 0) + PAD * 2 + 'px' }">
-      <div v-for="v in visible" :key="v.id" class="thumb" :class="{ on: activePos === v.i }" :style="cellStyle(v.i)" @click="go(v.i)">
+      <div v-for="v in visible" :key="v.id" class="thumb" :class="{ on: activePos === v.i && !away }" :style="cellStyle(v.i)" @click="go(v.i)">
         <img v-if="thumb(v.item)" :src="thumb(v.item)" draggable="false" />
         <AppIcon v-else :name="KIND_ICON[v.item?.kind] || 'file'" :size="24" class="faint" />
       </div>
