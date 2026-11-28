@@ -415,15 +415,29 @@ fn serve_item_file(app: &tauri::AppHandle, id: &str, rest: &str, range: Option<&
         return kept(serve_archive_entry(app, t.item, &name, size.parse().unwrap_or(0)));
     }
     // a file grouped into the item, by its name, wherever it is and whatever the page's formats; a model names its textures with the folders they were in when it was made
-    let wanted = plugins::pages::percent_decode(rel).unwrap_or_default().to_lowercase();
-    let wanted = wanted.rsplit('/').next().unwrap_or_default().to_string();
-    let Ok((member, file)) = app.state::<AppState>().read(|db| {
-        let member = db.members_of(t.item)?.into_iter().filter_map(|p| db.abs_path(p.id)).find(|f| f.file_name().is_some_and(|n| n.to_string_lossy().to_lowercase() == wanted));
-        Ok((member, db.abs_path(t.item)))
-    }) else { return missing() };
-    let Some(file) = file else { return missing() };
+    let Ok(Some(file)) = app.state::<AppState>().read(|db| Ok(db.abs_path(t.item))) else { return missing() };
     let (Some(dir), Ok(own)) = (file.parent(), file.canonicalize()) else { return missing() };
-    let Some(file) = member.filter(|f| f.is_file()).or_else(|| plugins::pages::page_file(dir, rel).filter(|f| *f == own || (t.siblings && companion(app, &t.plugin, rel, f)))) else { return missing() };
+    let file = if let Some(f) = plugins::pages::page_file(dir, rel).filter(|f| *f == own) {
+        f
+    } else {
+        let wanted = plugins::pages::percent_decode(rel).unwrap_or_default().to_lowercase();
+        let wanted = wanted.rsplit('/').next().unwrap_or_default().to_string();
+        let member = app
+            .state::<AppState>()
+            .read(|db| {
+                let parts = db.members_of(t.item)?;
+                if parts.is_empty() {
+                    return Ok(None);
+                }
+                let ids: Vec<_> = parts.iter().map(|p| p.id).collect();
+                let paths = db.abs_paths(&ids);
+                Ok(ids.into_iter().filter_map(|pid| paths.get(&pid).cloned()).find(|f| f.file_name().is_some_and(|n| n.to_string_lossy().to_lowercase() == wanted)))
+            })
+            .ok()
+            .flatten();
+        let Some(f) = member.filter(|f| f.is_file()).or_else(|| plugins::pages::page_file(dir, rel).filter(|f| t.siblings && companion(app, &t.plugin, rel, f))) else { return missing() };
+        f
+    };
     let mut r = serve_file_for(&file, plugins::pages::page_mime(&file), range, "*");
     if let Ok(v) = tauri::http::HeaderValue::from_str(ITEM_FILE_CSP) {
         r.headers_mut().insert("Content-Security-Policy", v);

@@ -514,16 +514,32 @@ impl Db {
 
     pub fn counts(&self) -> DbResult<Counts> {
         let q = |sql: &str| -> i64 { self.conn.query_row(sql, [], |r| r.get(0)).unwrap_or(0) };
+        let (all, favorites, missing, recent, size) = self
+            .conn
+            .query_row(
+                &format!(
+                    "SELECT \
+                        COALESCE(SUM(CASE WHEN {ITEMS} THEN 1 ELSE 0 END), 0), \
+                        COALESCE(SUM(CASE WHEN {ITEMS} AND a.favorite = 1 THEN 1 ELSE 0 END), 0), \
+                        COALESCE(SUM(CASE WHEN {ITEMS} AND a.status > 0 THEN 1 ELSE 0 END), 0), \
+                        COALESCE(SUM(CASE WHEN {ITEMS} AND a.last_used IS NOT NULL THEN 1 ELSE 0 END), 0), \
+                        COALESCE(SUM(a.size), 0) \
+                     FROM assets a WHERE a.deleted = 0"
+                ),
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+            )
+            .unwrap_or((0, 0, 0, 0, 0));
         Ok(Counts {
-            all: q(&format!("SELECT count(*) FROM assets a WHERE a.deleted = 0 AND {ITEMS}")),
-            favorites: q(&format!("SELECT count(*) FROM assets a WHERE a.deleted = 0 AND {ITEMS} AND a.favorite = 1")),
+            all,
+            favorites,
             uncategorized: q(&format!("SELECT count(*) FROM assets a WHERE a.deleted = 0 AND {ITEMS} AND {UNCATEGORIZED}")),
             untagged: q(&format!("SELECT count(*) FROM assets a WHERE a.deleted = 0 AND {ITEMS} AND NOT EXISTS (SELECT 1 FROM asset_tags t WHERE t.asset_id = a.id)")),
             trash: q(&format!("SELECT count(*) FROM (SELECT id FROM assets a WHERE {ITEMS} AND a.deleted = 1 UNION SELECT a.id FROM trashed_entries te JOIN assets a ON a.id = te.asset_id WHERE {ITEMS})")),
-            missing: q(&format!("SELECT count(*) FROM assets a WHERE a.deleted = 0 AND {ITEMS} AND a.status > 0")),
-            recent: q(&format!("SELECT count(*) FROM assets a WHERE a.deleted = 0 AND {ITEMS} AND a.last_used IS NOT NULL")),
+            missing,
+            recent,
             tags: q("SELECT count(*) FROM tags"),
-            size: q("SELECT COALESCE(sum(size), 0) FROM assets WHERE deleted = 0"),
+            size,
         })
     }
 }

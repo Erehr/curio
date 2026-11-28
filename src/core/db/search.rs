@@ -195,42 +195,45 @@ pub(super) fn not_in_roots(roots: &[i64]) -> String {
     format!(" AND root_id NOT IN ({})", roots.iter().map(|r| r.to_string()).collect::<Vec<_>>().join(","))
 }
 
-fn sort_sql(sort: &Sort, cat: &FieldCatalog, params: &mut Vec<Value>) -> String {
+struct SortSql {
+    extra_join: String,
+    join_params: Vec<Value>,
+    order: String,
+}
+
+fn sort_sql(sort: &Sort, cat: &FieldCatalog) -> SortSql {
     let dir = if sort.descending { "DESC" } else { "ASC" };
+    let plain = |order: String| SortSql { extra_join: String::new(), join_params: Vec::new(), order };
     match &sort.key {
-        SortKey::Manual | SortKey::Imported => format!("a.added_at {dir}"),
-        SortKey::Modified => format!("a.mtime {dir}"),
-        SortKey::Created => format!("a.ctime {dir}"),
-        SortKey::Name => format!("COALESCE(NULLIF(a.display_name,''), a.name) COLLATE NOCASE {dir}"),
-        SortKey::Ext => format!("a.ext {dir}, a.name COLLATE NOCASE"),
-        SortKey::Size => format!("a.size {dir}"),
-        SortKey::Resolution => format!("(COALESCE(a.width,0) * COALESCE(a.height,0)) {dir}"),
-        SortKey::Rating => format!("a.rating {dir}"),
-        SortKey::Duration => format!("a.duration {dir}"),
-        SortKey::Random => "random()".into(),
+        SortKey::Manual | SortKey::Imported => plain(format!("a.added_at {dir}")),
+        SortKey::Modified => plain(format!("a.mtime {dir}")),
+        SortKey::Created => plain(format!("a.ctime {dir}")),
+        SortKey::Name => plain(format!("COALESCE(NULLIF(a.display_name,''), a.name) COLLATE NOCASE {dir}")),
+        SortKey::Ext => plain(format!("a.ext {dir}, a.name COLLATE NOCASE")),
+        SortKey::Size => plain(format!("a.size {dir}")),
+        SortKey::Resolution => plain(format!("(COALESCE(a.width,0) * COALESCE(a.height,0)) {dir}")),
+        SortKey::Rating => plain(format!("a.rating {dir}")),
+        SortKey::Duration => plain(format!("a.duration {dir}")),
+        SortKey::Random => plain("random()".into()),
         SortKey::Field(k) => match cat.custom(k) {
             Some(f) if f.sorts() => {
                 let col = if f.ftype.is_numeric() { "num_value" } else { "text_value" };
                 let nocase = if f.ftype.is_numeric() { "" } else { " COLLATE NOCASE" };
-                params.extend([Value::Integer(f.id), Value::Integer(f.id)]);
+                let mut extra_join = String::from(" LEFT JOIN field_values _sfv ON _sfv.asset_id = a.id AND _sfv.field_id = ? AND _sfv.idx = 0");
+                let mut join_params = vec![Value::Integer(f.id)];
                 // NULLs last regardless of direction
-                let mut out = format!(
-                    "(SELECT fv.{col} IS NULL FROM field_values fv WHERE fv.asset_id = a.id AND fv.field_id = ? AND fv.idx = 0) IS NOT 0, \
-                     (SELECT fv.{col} FROM field_values fv WHERE fv.asset_id = a.id AND fv.field_id = ? AND fv.idx = 0){nocase} {dir}"
-                );
+                let mut order = format!("_sfv.{col} IS NULL, _sfv.{col}{nocase} {dir}");
                 // a field paired with this one (such as series_index with series) orders items within ties
                 if let Some(p) = cat.by_key.values().find(|p| p.pair.as_deref() == Some(f.key.as_str()) && p.sorts()) {
                     let pcol = if p.ftype.is_numeric() { "num_value" } else { "text_value" };
                     let pnocase = if p.ftype.is_numeric() { "" } else { " COLLATE NOCASE" };
-                    params.extend([Value::Integer(p.id), Value::Integer(p.id)]);
-                    out.push_str(&format!(
-                        ", (SELECT fv.{pcol} IS NULL FROM field_values fv WHERE fv.asset_id = a.id AND fv.field_id = ? AND fv.idx = 0) IS NOT 0, \
-                         (SELECT fv.{pcol} FROM field_values fv WHERE fv.asset_id = a.id AND fv.field_id = ? AND fv.idx = 0){pnocase} ASC"
-                    ));
+                    extra_join.push_str(" LEFT JOIN field_values _sfv2 ON _sfv2.asset_id = a.id AND _sfv2.field_id = ? AND _sfv2.idx = 0");
+                    join_params.push(Value::Integer(p.id));
+                    order.push_str(&format!(", _sfv2.{pcol} IS NULL, _sfv2.{pcol}{pnocase} ASC"));
                 }
-                out
+                SortSql { extra_join, join_params, order }
             }
-            _ => format!("a.added_at {dir}"),
+            _ => plain(format!("a.added_at {dir}")),
         },
     }
 }
@@ -245,14 +248,16 @@ impl Db {
     /// The first `limit` matches of a search, in its order.
     pub fn search_first(&self, scope: &Scope, query_text: &str, sort: &Sort, include_subfolders: bool, cat: &FieldCatalog, limit: Option<usize>) -> DbResult<Vec<(AssetId, f32)>> {
         let plan = self.search_plan(scope, query_text, sort, include_subfolders, cat)?;
-        let mut params = plan.params;
-        let order = match plan.forced_sort {
-            Some(s) => s,
-            None => sort_sql(sort, cat, &mut params),
+        let sort_sql = match plan.forced_sort {
+            Some(order) => SortSql { extra_join: String::new(), join_params: Vec::new(), order },
+            None => sort_sql(sort, cat),
         };
+        let mut params = Vec::with_capacity(sort_sql.join_params.len() + plan.params.len());
+        params.extend(sort_sql.join_params);
+        params.extend(plan.params);
         let limit = limit.map(|n| format!(" LIMIT {n}")).unwrap_or_default();
         // items that tie, as those without a value of the field sorted by, stay newest first as the default view has them
-        let sql = format!("SELECT a.id, a.aspect FROM assets a{} WHERE {} ORDER BY {order}, a.added_at DESC, a.id{limit}", plan.joins, plan.filter);
+        let sql = format!("SELECT a.id, a.aspect FROM assets a{}{} WHERE {} ORDER BY {}, a.added_at DESC, a.id{limit}", sort_sql.extra_join, plan.joins, plan.filter, sort_sql.order);
         let mut st = self.conn.prepare(&sql).map_err(e)?;
         let rows = st.query_map(params_from_iter(params.iter()), |r| Ok((r.get::<_, i64>(0)?, r.get::<_, f64>(1)? as f32))).map_err(e)?;
         Ok(rows.filter_map(|r| r.ok()).collect())
@@ -264,23 +269,22 @@ impl Db {
             return Ok((self.search(scope, query_text, sort, include_subfolders, cat)?, vec![]));
         };
         let plan = self.search_plan(scope, query_text, sort, include_subfolders, cat)?;
-        let mut sort_params = Vec::new();
-        let order = match plan.forced_sort {
-            Some(s) => s,
-            None => sort_sql(sort, cat, &mut sort_params),
+        let sort_sql = match plan.forced_sort {
+            Some(order) => SortSql { extra_join: String::new(), join_params: Vec::new(), order },
+            None => sort_sql(sort, cat),
         };
         let gdir = if group.descending { "DESC" } else { "ASC" };
         let collate = if gs.nocase { " COLLATE NOCASE" } else { "" };
-        // extra_join precedes plan.joins so positional params follow select -> join -> plan -> sort without interleaving
+        // extra joins precede plan.joins so positional params follow select -> group join -> sort join -> plan without interleaving
         let sql = format!(
-            "SELECT a.id, a.aspect, {} AS _gk, {} AS _gn, {} AS _gr FROM assets a{}{} WHERE {} ORDER BY _gn ASC, _gr{collate} {gdir}, _gk{collate} ASC, {order}, a.added_at DESC, a.id",
-            gs.select_key, gs.select_null, gs.select_rank, gs.extra_join, plan.joins, plan.filter
+            "SELECT a.id, a.aspect, {} AS _gk, {} AS _gn, {} AS _gr FROM assets a{}{}{} WHERE {} ORDER BY _gn ASC, _gr{collate} {gdir}, _gk{collate} ASC, {}, a.added_at DESC, a.id",
+            gs.select_key, gs.select_null, gs.select_rank, gs.extra_join, sort_sql.extra_join, plan.joins, plan.filter, sort_sql.order
         );
-        let mut params = Vec::with_capacity(gs.select_params.len() + gs.join_params.len() + plan.params.len() + sort_params.len());
+        let mut params = Vec::with_capacity(gs.select_params.len() + gs.join_params.len() + sort_sql.join_params.len() + plan.params.len());
         params.extend(gs.select_params);
         params.extend(gs.join_params);
+        params.extend(sort_sql.join_params);
         params.extend(plan.params);
-        params.extend(sort_params);
         let mut st = self.conn.prepare(&sql).map_err(e)?;
         let iter = st.query_map(params_from_iter(params.iter()), |r| Ok((r.get::<_, i64>(0)?, r.get::<_, f64>(1)? as f32, r.get::<_, String>(2)?))).map_err(e)?;
         let mut rows: Vec<(AssetId, f32)> = Vec::new();

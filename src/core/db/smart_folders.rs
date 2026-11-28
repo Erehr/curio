@@ -224,14 +224,14 @@ impl Db {
             "rating" => Ok(("a.rating = ?".into(), vec![Value::Integer(value.parse::<i64>().unwrap_or(-1))])),
             "kind" => Ok(("a.kind = ?".into(), vec![Value::Text(value.into())])),
             "ext" => Ok(("a.ext = ?".into(), vec![Value::Text(value.into())])),
-            "tag" => Ok(("EXISTS (SELECT 1 FROM asset_tags bt JOIN tags t ON t.id = bt.tag_id WHERE bt.asset_id = a.id AND t.name = ?)".into(), vec![Value::Text(value.into())])),
+            "tag" => Ok(("a.id IN (SELECT bt.asset_id FROM asset_tags bt JOIN tags t ON t.id = bt.tag_id WHERE t.name = ?)".into(), vec![Value::Text(value.into())])),
             other => {
                 let Some(key) = other.strip_prefix("field:") else { return Ok(("0".into(), vec![])) };
                 let Some(f) = cat.by_key.get(key) else { return Ok(("0".into(), vec![])) };
                 if let Ok(n) = value.parse::<f64>() {
-                    Ok(("EXISTS (SELECT 1 FROM field_values bv WHERE bv.asset_id = a.id AND bv.field_id = ? AND (bv.text_value = ? OR (bv.text_value IS NULL AND bv.num_value = ?)))".into(), vec![Value::Integer(f.id), Value::Text(value.into()), Value::Real(n)]))
+                    Ok(("a.id IN (SELECT bv.asset_id FROM field_values bv WHERE bv.field_id = ? AND (bv.text_value = ? OR (bv.text_value IS NULL AND bv.num_value = ?)))".into(), vec![Value::Integer(f.id), Value::Text(value.into()), Value::Real(n)]))
                 } else {
-                    Ok(("EXISTS (SELECT 1 FROM field_values bv WHERE bv.asset_id = a.id AND bv.field_id = ? AND bv.text_value = ?)".into(), vec![Value::Integer(f.id), Value::Text(value.into())]))
+                    Ok(("a.id IN (SELECT bv.asset_id FROM field_values bv WHERE bv.field_id = ? AND bv.text_value = ?)".into(), vec![Value::Integer(f.id), Value::Text(value.into())]))
                 }
             }
         }
