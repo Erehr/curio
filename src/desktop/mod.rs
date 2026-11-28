@@ -462,6 +462,14 @@ pub fn run(mut opts: StartOptions) {
     let result = tauri::Builder::default()
         .manage(state)
         .plugin(tauri_plugin_notification::init())
+        // the main window opens where it was, at its size or maximized; kept beside app.json, so a portable copy keeps its own
+        .plugin(
+            tauri_plugin_window_state::Builder::new()
+                .with_state_flags(tauri_plugin_window_state::StateFlags::POSITION | tauri_plugin_window_state::StateFlags::SIZE | tauri_plugin_window_state::StateFlags::MAXIMIZED)
+                .with_filename(crate::core::system::app_dirs::config_dir().join("window-state.json").to_string_lossy())
+                .with_filter(|label| label == "main")
+                .build(),
+        )
         .register_asynchronous_uri_scheme_protocol("thumb", |ctx, req, responder| {
             if ctx.webview_label().starts_with(WEB_WINDOW_PREFIX) {
                 responder.respond(http_response(403, "text/plain", vec![]));
@@ -693,6 +701,12 @@ pub fn run(mut opts: StartOptions) {
             tauri::RunEvent::Exit => {
                 if let Some(lib) = app.state::<AppState>().lib.lock().take() {
                     lib.shutdown();
+                }
+                // the window-state plugin makes Tauri's own settings folder as it saves, though its file is kept beside app.json; left empty, it goes
+                if let Ok(d) = app.path().app_config_dir() {
+                    if d != crate::core::system::app_dirs::config_dir() {
+                        let _ = std::fs::remove_dir(&d);
+                    }
                 }
             }
             _ => {}

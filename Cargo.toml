@@ -60,6 +60,7 @@ schemars = "0.8"
 lofty = "0.25.5"
 sevenz-rust = { version = "0.6.1", default-features = false }
 tauri-plugin-notification = "2.6.0"
+tauri-plugin-window-state = "2"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
