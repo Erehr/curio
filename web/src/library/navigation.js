@@ -79,7 +79,11 @@ export function resetFilters() {
 // ------------------------------------------------------------------ navigation
 
 export function setScope(kind, id = 0, ids = null, path = null) {
-  if (S.scope.kind === kind && S.scope.id === id && S.scope.path === (path ?? undefined) && S.view === 'grid' && !ids && !S.scope.ids) return
+  if (S.scope.kind === kind && S.scope.id === id && S.scope.path === (path ?? undefined) && S.view === 'grid' && !ids && !S.scope.ids) {
+    // the view already shows it: an item open in the viewer closes, back to the same place with its search and filters
+    if (S.viewer && !S.itemWindow) S.viewer = null
+    return
+  }
   S.back.push({ ...S.scope })
   S.fwd = []
   S.scope = ids ? { kind, id, ids } : path != null ? { kind, id, path } : { kind, id }
