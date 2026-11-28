@@ -44,14 +44,16 @@ pub fn apply_extracted(db: &Db, cat: &crate::core::query::fields::FieldCatalog, 
         if by_hand.contains(&f.id) || (plan.only_empty.contains(k) && held.contains(&f.id)) {
             continue;
         }
-        if let Err(e) = db.set_field(&[id], f, v) {
-            logging::warn(&format!("asset {id} field {k}: {e}"));
+        match db.set_field_no_fts(&[id], f, v) {
+            Ok(in_fts) => searchable |= in_fts,
+            Err(e) => logging::warn(&format!("asset {id} field {k}: {e}")),
         }
     }
     for k in &plan.clear {
         let Some(f) = cat.custom(k).filter(|f| f.indexed) else { continue };
         if held.contains(&f.id) && !by_hand.contains(&f.id) {
-            db.clear_field(&[id], f.id)?;
+            db.clear_field_no_fts(&[id], f.id)?;
+            searchable |= f.in_text_search();
         }
     }
     Ok(searchable)

@@ -551,6 +551,66 @@ pub fn to_recycle_bin(path: &Path) -> Result<(), String> {
     }
 }
 
+/// Send a batch of files to the Recycle Bin in one shell operation when possible, falling back per file on partial failures so valid files still recycle and each failure keeps its exact error.
+#[cfg(windows)]
+pub fn to_recycle_bin_many(paths: &[PathBuf]) -> Vec<Result<(), String>> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows::core::PCWSTR;
+    use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_ALL, COINIT_APARTMENTTHREADED};
+    use windows::Win32::UI::Shell::{FileOperation, IFileOperation, IFileOperationProgressSink, IShellItem, SHCreateItemFromParsingName, FILEOPERATION_FLAGS};
+
+    if paths.len() <= 1 {
+        return paths.iter().map(|p| to_recycle_bin(p)).collect();
+    }
+    let wides: Vec<Vec<u16>> = paths.iter().map(|p| p.as_os_str().encode_wide().chain(std::iter::once(0)).collect()).collect();
+    let batch = std::thread::Builder::new()
+        .name("recycle".into())
+        .spawn(move || unsafe {
+            let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+            let run = || -> Result<(), String> {
+                let op: IFileOperation = CoCreateInstance(&FileOperation, None, CLSCTX_ALL).map_err(|_| "Failed to create FileOperation instance".to_string())?;
+                op.SetOperationFlags(FILEOPERATION_FLAGS(RECYCLE_FLAGS)).map_err(|_| "Failed to set operation flags".to_string())?;
+                let refused = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+                let sink: IFileOperationProgressSink = RecycleOnly(refused.clone()).into();
+                op.Advise(&sink).map_err(|_| "Failed to watch the delete operation".to_string())?;
+                for wide in &wides {
+                    let item: IShellItem = SHCreateItemFromParsingName(PCWSTR(wide.as_ptr()), None).map_err(|_| "Failed to parse path".to_string())?;
+                    op.DeleteItem(&item, None).map_err(|_| "Failed to enqueue DeleteItem command".to_string())?;
+                }
+                let done = op.PerformOperations();
+                if refused.load(std::sync::atomic::Ordering::Relaxed) {
+                    return Err(NO_RECYCLE_BIN.into());
+                }
+                done.map_err(|_| "Failed to perform delete operation".to_string())?;
+                if op.GetAnyOperationsAborted().map_err(|_| "Failed to check operation status".to_string())?.as_bool() {
+                    return Err("Operation was aborted".into());
+                }
+                Ok(())
+            };
+            let r = run();
+            CoUninitialize();
+            r
+        })
+        .ok()
+        .and_then(|h| h.join().ok())
+        .unwrap_or_else(|| Err("the file operation crashed".into()));
+    if batch.is_ok() {
+        return vec![Ok(()); paths.len()];
+    }
+    paths.iter().map(|p| if !p.exists() { Ok(()) } else { to_recycle_bin(p) }).collect()
+}
+
+#[cfg(not(windows))]
+pub fn to_recycle_bin_many(paths: &[PathBuf]) -> Vec<Result<(), String>> {
+    #[cfg(all(unix, not(target_os = "macos")))]
+    if paths.len() > 1 {
+        if std::process::Command::new("gio").arg("trash").args(paths).status().is_ok_and(|s| s.success()) {
+            return vec![Ok(()); paths.len()];
+        }
+    }
+    paths.iter().map(|p| if !p.exists() { Ok(()) } else { to_recycle_bin(p) }).collect()
+}
+
 /// Reveal a file in the platform's file manager.
 /// Show a file selected in its folder (SHOpenFolderAndSelectItems
 /// with one selected item, on a worker thread). A missing file is an error, not a silent no-op.

@@ -1,7 +1,7 @@
 //! Importing an Eagle `.library` folder: its items, folders, smart folders and colours.
 
-use crate::core::import::import_one;
-use crate::core::import::Incoming;
+use crate::core::import::insert_managed_file;
+use crate::core::import::managed_root;
 use crate::core::import::ImportStep;
 use crate::core::library::paths::LibraryPaths;
 use std::collections::{HashMap, HashSet};
@@ -244,18 +244,20 @@ fn imported_id_field(db: &Db) -> DbResult<FieldDef> {
     Ok(f)
 }
 
-fn already_imported(db: &Db, field: &FieldDef, imported_id: &str) -> bool {
-    db.conn.query_row("SELECT 1 FROM field_values WHERE field_id = ? AND text_value = ?", rusqlite::params![field.id, imported_id], |_| Ok(())).is_ok()
+fn existing_imported_ids(db: &Db, field: &FieldDef) -> HashSet<String> {
+    let Ok(mut st) = db.conn.prepare("SELECT text_value FROM field_values WHERE field_id = ? AND text_value IS NOT NULL") else { return HashSet::new() };
+    let Ok(rows) = st.query_map([field.id], |r| r.get::<_, String>(0)) else { return HashSet::new() };
+    rows.flatten().collect()
 }
 
 /// Everything the `.library` knew about an item, onto `id`: tags, folders, rating, note, link, palette, dates, trash, and its id there.
-fn dot_library_metadata(db: &Db, id: AssetId, item: &serde_json::Value, folders: &HashMap<String, i64>, field: &FieldDef) -> DbResult<()> {
+fn dot_library_metadata(db: &Db, id: AssetId, item: &serde_json::Value, folders: &HashMap<String, i64>, field: &FieldDef, already_in: Option<i64>) -> DbResult<()> {
     if let Some(t) = item["modificationTime"].as_i64() {
-        db.conn.execute("UPDATE assets SET added_at = ? WHERE id = ?", rusqlite::params![t, id]).map_err(|e| e.to_string())?;
+        db.conn.prepare_cached("UPDATE assets SET added_at = ? WHERE id = ?").and_then(|mut st| st.execute(rusqlite::params![t, id])).map_err(|e| e.to_string())?;
     }
     // Eagle keeps the date the file was first made; its copy in the library, or a link to it, is younger
     if let Some(t) = item["btime"].as_i64().filter(|t| *t > 0) {
-        db.conn.execute("UPDATE assets SET ctime = ? WHERE id = ?", rusqlite::params![t, id]).map_err(|e| e.to_string())?;
+        db.conn.prepare_cached("UPDATE assets SET ctime = ? WHERE id = ?").and_then(|mut st| st.execute(rusqlite::params![t, id])).map_err(|e| e.to_string())?;
     }
     if let Some(tags) = item["tags"].as_array() {
         let names: Vec<String> = tags.iter().filter_map(|t| t.as_str().map(String::from)).collect();
@@ -264,8 +266,10 @@ fn dot_library_metadata(db: &Db, id: AssetId, item: &serde_json::Value, folders:
         }
     }
     for fid in item["folders"].as_array().into_iter().flatten().filter_map(|f| f.as_str()) {
-        if let Some(local) = folders.get(fid) {
-            db.add_to_folder(&[id], *local)?;
+        if let Some(&local) = folders.get(fid) {
+            if Some(local) != already_in {
+                db.add_to_folder(&[id], local)?;
+            }
         }
     }
     if let Some(s) = item["star"].as_i64() {
@@ -280,11 +284,13 @@ fn dot_library_metadata(db: &Db, id: AssetId, item: &serde_json::Value, folders:
     if let Some(p) = item["palettes"].as_array() {
         let pal: Vec<PaletteColor> = p.iter().filter_map(|c| serde_json::from_value(c.clone()).ok()).collect();
         if !pal.is_empty() {
-            db.conn.execute("UPDATE assets SET palette = ? WHERE id = ?", rusqlite::params![crate::core::images::color::palette_to_json(&pal), id]).map_err(|e| e.to_string())?;
+            db.conn.prepare_cached("UPDATE assets SET palette = ? WHERE id = ?").and_then(|mut st| st.execute(rusqlite::params![crate::core::images::color::palette_to_json(&pal), id])).map_err(|e| e.to_string())?;
         }
     }
     if let Some(eid) = item["id"].as_str() {
-        db.set_field(&[id], field, &RawValue::Text(eid.to_string()))?;
+        if db.set_field_no_fts(&[id], field, &RawValue::Text(eid.to_string()))? {
+            db.refresh_fts(&[id])?;
+        }
     }
     if item["isDeleted"].as_bool() == Some(true) {
         db.set_deleted(&[id], true)?;
@@ -346,7 +352,7 @@ pub fn import_dot_library(db: &mut Db, lib: &Path, under: Option<i64>) -> DbResu
         db.tx(|db| {
             for (item, f) in &ready {
                 let id = db.insert_scanned(root_id, f)?;
-                dot_library_metadata(db, id, item, &folder_map, &field)?;
+                dot_library_metadata(db, id, item, &folder_map, &field, None)?;
                 stats.items += 1;
             }
             Ok(())
@@ -375,43 +381,81 @@ pub fn import_dot_library_copy(db: &mut Db, paths: &LibraryPaths, lib: &Path, un
     let folder_map = dot_library_structure(db, lib, &meta, under, &mut made, &mut stats)?;
     made.save(db)?;
     let field = imported_id_field(db)?;
+    let mut existing = existing_imported_ids(db, &field);
+    let root_id = managed_root(db, paths)?;
     let infos = dot_library_infos(lib)?;
     // decided once, so a library on another drive doesn't try and fail for every file
     let mut linking: Option<bool> = (!link).then_some(false);
     let total = infos.len();
     let mut ids = vec![];
-    for (n, info) in infos.iter().enumerate() {
+    let mut done = 0usize;
+    for chunk in infos.chunks(32) {
         if cancel.load(std::sync::atomic::Ordering::Relaxed) {
             break;
         }
-        let Some((item, file_name, file)) = dot_library_item(info) else {
-            stats.skipped += 1;
-            continue;
-        };
-        if item["id"].as_str().is_some_and(|eid| already_imported(db, &field, eid)) {
-            stats.already += 1;
-            continue;
-        }
-        let first = item["folders"].as_array().into_iter().flatten().filter_map(|f| f.as_str()).find_map(|f| folder_map.get(f).copied());
-        let linked = *linking.get_or_insert_with(|| links_reach(&file, &paths.managed));
-        let incoming = if linked { Incoming::Linked(&file) } else { Incoming::File(&file) };
-        let (id, _) = match import_one(db, paths, incoming, &file_name, first, OnClash::Keep, style, None) {
-            Ok(r) => r,
-            Err(e) => {
+        let mut staged: Vec<(serde_json::Value, String, PathBuf, Option<i64>)> = Vec::with_capacity(chunk.len());
+        for info in chunk {
+            if cancel.load(std::sync::atomic::Ordering::Relaxed) {
+                break;
+            }
+            done += 1;
+            let Some((item, file_name, file)) = dot_library_item(info) else {
+                stats.skipped += 1;
+                continue;
+            };
+            if item["id"].as_str().is_some_and(|eid| existing.contains(eid)) {
+                stats.already += 1;
+                continue;
+            }
+            let first = item["folders"].as_array().into_iter().flatten().filter_map(|f| f.as_str()).find_map(|f| folder_map.get(f).copied());
+            let linked = *linking.get_or_insert_with(|| links_reach(&file, &paths.managed));
+            let rel = match crate::core::store::target_for(db, paths, first, &file_name, OnClash::Keep, style) {
+                Ok(crate::core::store::Target::New(rel)) => rel,
+                Ok(crate::core::store::Target::Existing(_)) => {
+                    stats.skipped += 1;
+                    continue;
+                }
+                Err(e) => {
+                    crate::core::system::logging::warn(&format!("{}: {e}", file.display()));
+                    stats.skipped += 1;
+                    continue;
+                }
+            };
+            let dest = crate::core::store::abs(paths, &rel);
+            let placed = if linked { crate::core::store::disk::link_or_copy(&file, &dest, true).map(|_| ()) } else { crate::core::store::copy_in(&file, &dest) };
+            if let Err(e) = placed {
                 crate::core::system::logging::warn(&format!("{}: {e}", file.display()));
                 stats.skipped += 1;
                 continue;
             }
-        };
-        db.tx(|db| {
-            if let (Some(w), Some(h)) = (item["width"].as_i64().filter(|w| *w > 0), item["height"].as_i64().filter(|h| *h > 0)) {
-                db.conn.execute("UPDATE assets SET width = COALESCE(width, ?), height = COALESCE(height, ?) WHERE id = ?", rusqlite::params![w, h, id]).map_err(|e| e.to_string())?;
+            if let Some(eid) = item["id"].as_str() {
+                existing.insert(eid.to_string());
             }
-            dot_library_metadata(db, id, &item, &folder_map, &field)
+            staged.push((item, file_name, dest, first));
+        }
+        if staged.is_empty() {
+            continue;
+        }
+        let mut batch_ids = Vec::with_capacity(staged.len());
+        let last_name = staged.last().map(|(_, n, _, _)| n.clone()).unwrap_or_default();
+        db.tx(|db| {
+            for (item, file_name, dest, first) in &staged {
+                let id = insert_managed_file(db, paths, root_id, dest, None, *first)?;
+                let clean = crate::core::store::clean_name(file_name, false);
+                if filesystem::name_of(dest) != clean {
+                    db.set_file_name(id, &clean)?;
+                }
+                if let (Some(w), Some(h)) = (item["width"].as_i64().filter(|w| *w > 0), item["height"].as_i64().filter(|h| *h > 0)) {
+                    db.conn.prepare_cached("UPDATE assets SET width = COALESCE(width, ?), height = COALESCE(height, ?) WHERE id = ?").and_then(|mut st| st.execute(rusqlite::params![w, h, id])).map_err(|e| e.to_string())?;
+                }
+                dot_library_metadata(db, id, item, &folder_map, &field, *first)?;
+                stats.items += 1;
+                batch_ids.push(id);
+            }
+            Ok(())
         })?;
-        stats.items += 1;
-        ids.push(id);
-        step(ImportStep { done: n + 1, total, name: &file_name, new: std::slice::from_ref(&id), location: None });
+        ids.extend_from_slice(&batch_ids);
+        step(ImportStep { done, total, name: &last_name, new: &batch_ids, location: None });
     }
     stats.linked = linking == Some(true);
     dot_library_smart_folders(db, &meta, &folder_map, &mut made, &mut stats)?;

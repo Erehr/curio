@@ -557,11 +557,110 @@ enum Settled {
     Imported,
 }
 
-fn settled(db: &Db, file: &Path, md: &std::fs::Metadata, now: i64) -> Settled {
-    let state: Option<(i64, i64, i64, i64)> = db.conn.query_row("SELECT size, mtime, stable_since, imported FROM auto_import_state WHERE path = ?", [file.to_string_lossy()], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))).ok();
-    match state {
-        Some((s, m, _, 1)) if s == md.len() as i64 && m == mtime_ms(md) => Settled::Imported,
-        Some((s, m, since, 0)) if s == md.len() as i64 && m == mtime_ms(md) && now - since >= STABLE_MS => Settled::Yes,
+struct CompiledWatch {
+    exts: Vec<String>,
+    ignore: Vec<regex::Regex>,
+    regexes: HashMap<String, Option<regex::Regex>>,
+}
+
+impl CompiledWatch {
+    fn of(w: &Watch) -> Self {
+        let exts = list_of(&w.extensions).into_iter().map(|e| e.trim_start_matches('.').to_ascii_lowercase()).collect();
+        let ignore = list_of(&w.ignore).into_iter().filter_map(|p| glob_regex(&p)).collect();
+        let mut regexes = HashMap::new();
+        for r in w.rules.iter().filter(|r| r.enabled) {
+            for c in &r.conditions {
+                if matches!(c.op.as_str(), "regex" | "notregex") {
+                    regexes.entry(c.value.clone()).or_insert_with(|| compile_regex(&c.value));
+                }
+            }
+        }
+        Self { exts, ignore, regexes }
+    }
+
+    fn selected(&self, f: &Facts) -> bool {
+        if !self.exts.is_empty() && !self.exts.iter().any(|e| e.eq_ignore_ascii_case(&f.ext)) {
+            return false;
+        }
+        if self.ignore.is_empty() {
+            return true;
+        }
+        let rel = if f.relpath.is_empty() { f.filename.clone() } else { format!("{}/{}", f.relpath, f.filename) };
+        !self.ignore.iter().any(|re| re.is_match(&f.filename) || re.is_match(&rel))
+    }
+
+    fn test(&self, c: &Condition, f: &Facts) -> bool {
+        if TEXT_FIELDS.contains(&c.field.as_str()) {
+            let actual = match c.field.as_str() {
+                "name" => &f.name,
+                "filename" => &f.filename,
+                "ext" => &f.ext,
+                "relpath" => &f.relpath,
+                _ => &f.fullpath,
+            };
+            if matches!(c.op.as_str(), "regex" | "notregex") {
+                let matched = self.regexes.get(&c.value).and_then(|r| r.as_ref()).map(|r| r.is_match(actual));
+                return match c.op.as_str() {
+                    "regex" => matched.unwrap_or(false),
+                    _ => matched.map(|m| !m).unwrap_or(false),
+                };
+            }
+        }
+        test(c, f)
+    }
+
+    fn decide(&self, w: &Watch, f: &Facts) -> Outcome {
+        let mut o = Outcome { folder: w.folder, tags: w.tags.clone(), ..Default::default() };
+        for r in w.rules.iter().filter(|r| r.enabled) {
+            let usable: Vec<&Condition> = r.conditions.iter().filter(|c| complete(c)).collect();
+            let matched = !usable.is_empty() && if r.matching == "any" { usable.iter().any(|c| self.test(c, f)) } else { usable.iter().all(|c| self.test(c, f)) };
+            if !matched {
+                continue;
+            }
+            if r.skip {
+                o.skip = true;
+                return o;
+            }
+            if r.folder.is_some() {
+                o.folder = r.folder;
+            }
+            for t in &r.tags {
+                if !o.tags.contains(t) {
+                    o.tags.push(t.clone());
+                }
+            }
+            if r.rating > 0 {
+                o.rating = r.rating;
+            }
+            if !r.note.is_empty() {
+                o.note = r.note.clone();
+            }
+            if r.stop {
+                break;
+            }
+        }
+        o
+    }
+}
+
+fn load_watch_states(db: &Db, keys: &[String]) -> HashMap<String, (i64, i64, i64, i64)> {
+    let mut out = HashMap::new();
+    for chunk in keys.chunks(900) {
+        let ph = vec!["?"; chunk.len()].join(",");
+        let sql = format!("SELECT path, size, mtime, stable_since, imported FROM auto_import_state WHERE path IN ({ph})");
+        let Ok(mut st) = db.conn.prepare(&sql) else { continue };
+        let Ok(rows) = st.query_map(rusqlite::params_from_iter(chunk.iter()), |r| Ok((r.get::<_, String>(0)?, (r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))) else { continue };
+        for (k, v) in rows.flatten() {
+            out.insert(k, v);
+        }
+    }
+    out
+}
+
+fn settled_from(states: &HashMap<String, (i64, i64, i64, i64)>, file: &Path, md: &std::fs::Metadata, now: i64) -> Settled {
+    match states.get(file.to_string_lossy().as_ref()) {
+        Some(&(s, m, _, 1)) if s == md.len() as i64 && m == mtime_ms(md) => Settled::Imported,
+        Some(&(s, m, since, 0)) if s == md.len() as i64 && m == mtime_ms(md) && now - since >= STABLE_MS => Settled::Yes,
         _ => Settled::NotYet,
     }
 }
@@ -569,58 +668,80 @@ fn settled(db: &Db, file: &Path, md: &std::fs::Metadata, now: i64) -> Settled {
 fn run_watch(db: &mut Db, paths: &LibraryPaths, w: &Watch, style: crate::core::store::SuffixStyle, now: i64, rules: &[crate::core::grouping::companions::Rule], out: &mut RunResult) -> DbResult<()> {
     let root = PathBuf::from(w.path.trim());
     let needs_dims = w.rules.iter().any(|r| r.conditions.iter().any(|c| c.field == "width" || c.field == "height"));
+    let compiled = CompiledWatch::of(w);
     let mut files = Vec::new();
     walk(&root, w.subfolders != "off", &mut files);
+    if files.is_empty() {
+        return Ok(());
+    }
+    let keys: Vec<String> = files.iter().map(|(f, _)| f.to_string_lossy().into_owned()).collect();
+    let mut states = load_watch_states(db, &keys);
+    // record all newly seen or changed files in a single transaction instead of N individual commits
+    let mut to_upsert: Vec<(String, i64, i64)> = Vec::new();
+    for ((_, md), key) in files.iter().zip(&keys) {
+        let size = md.len() as i64;
+        if size == 0 {
+            continue;
+        }
+        let mtime = mtime_ms(md);
+        let known = states.get(key).is_some_and(|&(s, m, _, _)| s == size && m == mtime);
+        if !known {
+            to_upsert.push((key.clone(), size, mtime));
+            states.insert(key.clone(), (size, mtime, now, 0));
+        }
+    }
+    if !to_upsert.is_empty() {
+        db.tx(|db| {
+            let mut st = db.conn.prepare_cached("INSERT INTO auto_import_state(path, size, mtime, stable_since, imported) VALUES(?, ?, ?, ?, 0) ON CONFLICT(path) DO UPDATE SET size = excluded.size, mtime = excluded.mtime, stable_since = excluded.stable_since, imported = excluded.imported").map_err(|e| e.to_string())?;
+            for (k, size, mtime) in &to_upsert {
+                st.execute(rusqlite::params![k, size, mtime, now]).map_err(|e| e.to_string())?;
+            }
+            Ok(())
+        })?;
+    }
     let seen: HashMap<PathBuf, std::fs::Metadata> = files.iter().cloned().collect();
+    let mut by_dir: HashMap<PathBuf, Vec<PathBuf>> = HashMap::new();
+    if !rules.is_empty() {
+        for (f, _) in &files {
+            if let Some(p) = f.parent() {
+                by_dir.entry(p.to_path_buf()).or_default().push(f.clone());
+            }
+        }
+    }
     // the pairs the rules make in a folder, planned when one of its files is about to come in
     let mut plans: HashMap<PathBuf, Vec<(PathBuf, PathBuf, crate::core::grouping::companions::Pair)>> = HashMap::new();
     let mut plan_of = |dir: &Path| -> Vec<(PathBuf, PathBuf, crate::core::grouping::companions::Pair)> {
         if rules.is_empty() {
             return vec![];
         }
-        plans.entry(dir.to_path_buf()).or_insert_with(|| crate::core::grouping::companions::plan_copies(&seen.keys().filter(|f| f.parent() == Some(dir)).cloned().collect::<Vec<_>>(), rules)).clone()
+        plans.entry(dir.to_path_buf()).or_insert_with(|| crate::core::grouping::companions::plan_copies(by_dir.get(dir).map(Vec::as_slice).unwrap_or(&[]), rules)).clone()
     };
     // whether the watch takes this file in, now or once it has settled
     let taken = |file: &Path, md: &std::fs::Metadata| {
         let facts = facts_of(file, &root, md.len() as i64, (now - mtime_ms(md)).max(0) as f64 / 86_400_000.0, needs_dims);
-        selected(w, &facts) && !decide(w, &facts).skip
+        compiled.selected(&facts) && !compiled.decide(w, &facts).skip
     };
-    for (file, md) in files {
+    for ((file, md), key) in files.into_iter().zip(keys) {
         let size = md.len() as i64;
         if size == 0 {
             continue;
         }
         let mtime = mtime_ms(&md);
-        let key = file.to_string_lossy().to_string();
-        let state: Option<(i64, i64, i64, i64)> = db
-            .conn
-            .query_row("SELECT size, mtime, stable_since, imported FROM auto_import_state WHERE path = ?", [&key], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
-            .ok();
-        match state {
-            Some((s, m, _, 1)) if s == size && m == mtime => continue, // imported once, left in place
-            Some((s, m, since, 0)) if s == size && m == mtime => {
-                if now - since < STABLE_MS {
-                    continue;
-                }
-            }
-            _ => {
-                db.conn
-                    .execute("INSERT INTO auto_import_state(path, size, mtime, stable_since, imported) VALUES(?, ?, ?, ?, 0) ON CONFLICT(path) DO UPDATE SET size = excluded.size, mtime = excluded.mtime, stable_since = excluded.stable_since, imported = excluded.imported", rusqlite::params![key, size, mtime, now])
-                    .map_err(|e| e.to_string())?;
-                continue;
-            }
+        match states.get(&key) {
+            Some(&(s, m, since, 0)) if s == size && m == mtime && now - since >= STABLE_MS => {}
+            _ => continue,
         }
         // a file a rule gives another in its folder comes in with that one, when the watch takes that one
         let plan = plan_of(file.parent().unwrap_or(&root));
-        if is_sidecar(&filesystem::name_of(&file)) || plan.iter().any(|(item, member, _)| *member == file && seen.get(item).is_some_and(|imd| settled(db, item, imd, now) != Settled::Imported && taken(item, imd))) {
+        if is_sidecar(&filesystem::name_of(&file)) || plan.iter().any(|(item, member, _)| *member == file && seen.get(item).is_some_and(|imd| settled_from(&states, item, imd, now) != Settled::Imported && taken(item, imd))) {
             continue;
         }
         let age = (now - mtime).max(0) as f64 / 86_400_000.0;
         let facts = facts_of(&file, &root, size, age, needs_dims);
-        if !selected(w, &facts) || !free_to_read(&file) {
+        if !compiled.selected(&facts) || !free_to_read(&file) {
             continue;
         }
-        let o = decide(w, &facts);
+        let o = compiled.decide(w, &facts);
         if o.skip {
             continue;
         }
@@ -630,7 +751,7 @@ fn run_watch(db: &mut Db, paths: &LibraryPaths, w: &Watch, style: crate::core::s
         for (_, member, pair) in plan.iter().filter(|(item, _, _)| *item == file) {
             // an empty one is never imported, so it holds nothing back
             let Some(mmd) = seen.get(member).filter(|m| m.len() > 0) else { continue };
-            match settled(db, member, mmd, now) {
+            match settled_from(&states, member, mmd, now) {
                 Settled::Imported => {}
                 Settled::Yes if free_to_read(member) => bring.push((member.clone(), pair.clone(), mmd.clone())),
                 _ => wait = true,
@@ -660,10 +781,7 @@ fn run_watch(db: &mut Db, paths: &LibraryPaths, w: &Watch, style: crate::core::s
         };
         // marked imported with its metadata in one go: nothing that goes wrong afterwards can import it twice
         db.tx(|db| {
-            db.conn.execute("UPDATE auto_import_state SET imported = 1 WHERE path = ?", [&key]).map_err(|e| e.to_string())?;
-            if let Some(f) = folder {
-                db.add_to_folder(&ids, f)?;
-            }
+            db.conn.prepare_cached("UPDATE auto_import_state SET imported = 1 WHERE path = ?").and_then(|mut st| st.execute([&key])).map_err(|e| e.to_string())?;
             if !o.tags.is_empty() {
                 db.add_tags(&ids, &o.tags)?;
             }
@@ -675,6 +793,7 @@ fn run_watch(db: &mut Db, paths: &LibraryPaths, w: &Watch, style: crate::core::s
             }
             Ok(())
         })?;
+        states.insert(key.clone(), (size, mtime, now, 1));
         let copy = ids.first().and_then(|id| db.abs_path(*id));
         let done = match db.require_writable_path(&file) {
             Err(why) if w.after != "keep" => Err(format!("the original was kept: {why}")),
@@ -682,7 +801,7 @@ fn run_watch(db: &mut Db, paths: &LibraryPaths, w: &Watch, style: crate::core::s
         };
         match done {
             Ok(true) => {
-                let _ = db.conn.execute("DELETE FROM auto_import_state WHERE path = ?", [&key]);
+                let _ = db.conn.prepare_cached("DELETE FROM auto_import_state WHERE path = ?").and_then(|mut st| st.execute([&key]));
             }
             Ok(false) => {}
             Err(e) => out.messages.push(format!("{}: {e}", facts.filename)),
@@ -699,7 +818,8 @@ fn run_watch(db: &mut Db, paths: &LibraryPaths, w: &Watch, style: crate::core::s
                     }
                 };
                 let Some(mid) = mid else { continue };
-                db.conn.execute("UPDATE auto_import_state SET imported = 1 WHERE path = ?", [&mkey]).map_err(|e| e.to_string())?;
+                db.conn.prepare_cached("UPDATE auto_import_state SET imported = 1 WHERE path = ?").and_then(|mut st| st.execute([&mkey])).map_err(|e| e.to_string())?;
+                states.insert(mkey.clone(), (mmd.len() as i64, mtime_ms(&mmd), now, 1));
                 // one that can't join stays an item of its own
                 if let Err(e) = db.group(item, mid, &pair.role, &pair.rule, pair.suffix.as_deref(), pair.cover) {
                     out.messages.push(format!("{name}: {e}"));
@@ -712,7 +832,7 @@ fn run_watch(db: &mut Db, paths: &LibraryPaths, w: &Watch, style: crate::core::s
                 };
                 match done {
                     Ok(true) => {
-                        let _ = db.conn.execute("DELETE FROM auto_import_state WHERE path = ?", [&mkey]);
+                        let _ = db.conn.prepare_cached("DELETE FROM auto_import_state WHERE path = ?").and_then(|mut st| st.execute([&mkey]));
                     }
                     Ok(false) => {}
                     Err(e) => out.messages.push(format!("{name}: {e}")),

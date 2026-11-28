@@ -65,11 +65,13 @@ impl Db {
         let kind = f.kind.unwrap_or_else(|| kind_for_ext(&f.ext));
         let aspect = aspect_of(f.width, f.height);
         self.conn
-            .execute(
+            .prepare_cached(
                 "INSERT INTO assets(uid, root_id, rel_path, name, ext, mime, kind, size, width, height, aspect, duration,
                     ctime, mtime, added_at, modified_at, quick_hash, file_key, animated, status)
                  VALUES(uid_bytes(?),?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0)",
-                params![
+            )
+            .and_then(|mut st| {
+                st.execute(params![
                     new_uid(),
                     root_id,
                     f.rel_path,
@@ -89,8 +91,8 @@ impl Db {
                     f.quick_hash,
                     f.file_key,
                     f.animated.map(|b| b as i64)
-                ],
-            )
+                ])
+            })
             .map_err(e)?;
         let id = self.conn.last_insert_rowid();
         self.refresh_fts(&[id])?;

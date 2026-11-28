@@ -255,12 +255,19 @@ pub fn apply_incoming(db: &Db, id: AssetId, meta: &serde_json::Value) -> DbResul
         let cat = db.field_catalog();
         let read = db.known_readers();
         let by_hand: Vec<&str> = meta["overrides"].as_array().into_iter().flatten().filter_map(|k| k.as_str()).collect();
+        let mut fts_dirty = false;
         for (k, v) in fields {
             // a field this library doesn't index is left out, as is a value its field doesn't accept; the rest still comes, with the marks of values set by hand
             let Some(f) = cat.custom(k).filter(|f| f.indexed) else { continue };
-            if db.set_field(&[id], f, &crate::core::plugins::run::json_to_raw(v)).is_ok() && by_hand.contains(&k.as_str()) && read.iter().any(|r| r.fills(&f.key)) {
-                db.set_overridden(&[id], f.id, true)?;
+            if let Ok(in_fts) = db.set_field_no_fts(&[id], f, &crate::core::plugins::run::json_to_raw(v)) {
+                fts_dirty |= in_fts;
+                if by_hand.contains(&k.as_str()) && read.iter().any(|r| r.fills(&f.key)) {
+                    db.set_overridden(&[id], f.id, true)?;
+                }
             }
+        }
+        if fts_dirty {
+            db.refresh_fts(&[id])?;
         }
     }
     Ok(())
@@ -448,6 +455,7 @@ pub fn bring_in_stepped(
         let mut seen = 1;
         // what a location's scan told of while it ran, not told again below
         let mut streamed: HashSet<AssetId> = HashSet::new();
+        let mut already_in_target = false;
         let new_ids = if f.is_dir() {
             let root_path = filesystem::canonical(f);
             let rid = db.add_root(&root_path.to_string_lossy(), RootKind::Linked, false)?;
@@ -483,6 +491,7 @@ pub fn bring_in_stepped(
             let clash = if brought.contains(f) { OnClash::Keep } else { clash };
             let (id, outcome) = import_one(db, paths, Incoming::File(f), &filesystem::name_of(f), target, clash, style, None)?;
             replaced = outcome == Outcome::Replaced;
+            already_in_target = outcome == Outcome::New;
             if outcome == Outcome::New {
                 copied.insert(f.clone(), id);
             }
@@ -500,20 +509,26 @@ pub fn bring_in_stepped(
             [_] if !replaced => transfer.get(&crate::core::library::instance::transfer_key(&f.to_string_lossy())).cloned().or_else(|| neighbour_metadata(f)),
             _ => None,
         };
-        db.tx(|db| {
-            if let (Some(m), [id]) = (&meta, new_ids.as_slice()) {
-                apply_incoming(db, *id, m)?;
-            }
-            let target = match chains.get(f) {
+        let need_folder = if already_in_target || new_ids.is_empty() {
+            None
+        } else {
+            match chains.get(f) {
                 _ if brought.contains(f) => None,
-                Some(chain) if !new_ids.is_empty() => Some(folder_chain(db, folder, chain, &mut made)?),
+                Some(chain) => Some(folder_chain(db, folder, chain, &mut made)?),
                 _ => folder,
-            };
-            if let Some(fid) = target {
-                db.add_to_folder(&new_ids, fid)?;
             }
-            Ok(())
-        })?;
+        };
+        if meta.is_some() || need_folder.is_some() {
+            db.tx(|db| {
+                if let (Some(m), [id]) = (&meta, new_ids.as_slice()) {
+                    apply_incoming(db, *id, m)?;
+                }
+                if let Some(fid) = need_folder {
+                    db.add_to_folder(&new_ids, fid)?;
+                }
+                Ok(())
+            })?;
+        }
         done += seen;
         let name = f.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
         let untold: Vec<AssetId> = new_ids.iter().copied().filter(|id| !streamed.contains(id)).collect();

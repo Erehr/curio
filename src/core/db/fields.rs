@@ -275,6 +275,14 @@ impl Db {
 
     /// Validate and store values for one field on several assets (replaces previous values).
     pub fn set_field(&self, ids: &[AssetId], field: &FieldDef, raw: &RawValue) -> DbResult<()> {
+        if self.set_field_no_fts(ids, field, raw)? {
+            self.refresh_fts(ids)?;
+        }
+        Ok(())
+    }
+
+    /// Like `set_field`, deferring `refresh_fts` to the caller; returns whether the field participates in full-text search.
+    pub(crate) fn set_field_no_fts(&self, ids: &[AssetId], field: &FieldDef, raw: &RawValue) -> DbResult<bool> {
         let values = typed_values(field, raw)?;
         let mut del = self.conn.prepare_cached("DELETE FROM field_values WHERE asset_id = ? AND field_id = ?").map_err(e)?;
         let mut ins = self
@@ -287,18 +295,20 @@ impl Db {
                 ins.execute(params![id, field.id, i as i64, t, n]).map_err(e)?;
             }
         }
-        if field.in_text_search() {
-            self.refresh_fts(ids)?;
-        }
-        Ok(())
+        Ok(field.in_text_search())
     }
 
     pub fn clear_field(&self, ids: &[AssetId], field_id: i64) -> DbResult<()> {
+        self.clear_field_no_fts(ids, field_id)?;
+        self.refresh_fts(ids)
+    }
+
+    pub(crate) fn clear_field_no_fts(&self, ids: &[AssetId], field_id: i64) -> DbResult<()> {
         let mut st = self.conn.prepare_cached("DELETE FROM field_values WHERE asset_id = ? AND field_id = ?").map_err(e)?;
         for id in ids {
             st.execute(params![id, field_id]).map_err(e)?;
         }
-        self.refresh_fts(ids)
+        Ok(())
     }
 
     /// Values of user fields `from` has and `to` has none of, copied as they are.

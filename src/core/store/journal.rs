@@ -24,42 +24,59 @@ pub fn tmp_path(dest: &Path, op: &FileOp) -> Option<PathBuf> {
     (plain && t.ends_with(".replacing")).then(|| dest.with_file_name(t))
 }
 
-/// Send one purged copy to the Recycle Bin. `Ok` means the op is finished, including when there was nothing left to do.
-fn recycle_one(db: &Db, op: &FileOp) -> Result<(), String> {
+/// Validate one pending recycle op before sending to the Recycle Bin: `Ok(Some(path))` to recycle, `Ok(None)` when already gone or re-added, `Err` to mark failed.
+fn prepare_recycle(db: &Db, op: &FileOp) -> Result<Option<PathBuf>, String> {
     let path = db.file_op_path(op).ok_or("its location is no longer part of the library")?;
     // added back since: the file belongs to that item now
     if db.asset_at(op.root_id, &op.rel_path).is_some() || db.placement_at(&op.rel_path).is_some() {
-        return Ok(());
+        return Ok(None);
     }
     match std::fs::symlink_metadata(&path) {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(e.to_string()),
         Ok(_) => {}
     }
     if !unchanged(&path, op) {
         return Err(format!("{} changed after it was deleted, so it was left in place", path.display()));
     }
-    filesystem::to_recycle_bin(&path)
+    Ok(Some(path))
 }
 
-/// Work through up to `limit` pending recycle ops. Returns (finished, failed, more left).
+/// Work through up to `limit` pending recycle ops in shell batches. Returns (finished, failed, more left).
 pub fn run_recycles(db: &Db, limit: i64, stop: &AtomicBool) -> DbResult<(usize, usize, bool)> {
     let ops = db.file_ops(Some("recycle"), Some("pending"), limit)?;
     let (mut done, mut failed) = (0, 0);
-    for op in &ops {
+    for chunk in ops.chunks(64) {
         if stop.load(Ordering::Relaxed) {
             return Ok((done, failed, true));
         }
-        match recycle_one(db, op) {
-            Ok(()) => {
-                db.remove_file_op(op.id)?;
-                done += 1;
+        let mut ready: Vec<(&FileOp, PathBuf)> = Vec::new();
+        let mut to_remove: Vec<i64> = Vec::new();
+        let mut to_fail: Vec<(&FileOp, String)> = Vec::new();
+        for op in chunk {
+            match prepare_recycle(db, op) {
+                Ok(Some(path)) => ready.push((op, path)),
+                Ok(None) => to_remove.push(op.id),
+                Err(why) => to_fail.push((op, why)),
             }
-            Err(why) => {
-                logging::warn(&format!("emptying the trash: {}: {why}", op.rel_path));
-                db.set_file_op_state(op.id, "failed", Some(&why))?;
-                failed += 1;
+        }
+        if !ready.is_empty() {
+            let paths: Vec<PathBuf> = ready.iter().map(|(_, p)| p.clone()).collect();
+            for ((op, _), res) in ready.into_iter().zip(filesystem::to_recycle_bin_many(&paths)) {
+                match res {
+                    Ok(()) => to_remove.push(op.id),
+                    Err(why) => to_fail.push((op, why)),
+                }
             }
+        }
+        for id in to_remove {
+            db.remove_file_op(id)?;
+            done += 1;
+        }
+        for (op, why) in to_fail {
+            logging::warn(&format!("emptying the trash: {}: {why}", op.rel_path));
+            db.set_file_op_state(op.id, "failed", Some(&why))?;
+            failed += 1;
         }
     }
     Ok((done, failed, ops.len() as i64 == limit))
