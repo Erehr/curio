@@ -57,6 +57,14 @@ pub fn kind_for_ext(ext: &str) -> AssetKind {
     family_of(ext).map(|f| f.kind).or_else(|| PLUGIN_KINDS.read().get(ext).copied()).unwrap_or(AssetKind::Other)
 }
 
+/// Like `kind_for_ext`, sniffing ambiguous extensions (`.ts`, `.mts`) by file bytes so TypeScript source is not classified as video.
+pub fn kind_for_file(path: &std::path::Path, ext: &str) -> AssetKind {
+    if matches!(ext, "ts" | "mts") {
+        return if video::is_mpeg_ts(path) { AssetKind::Video } else { AssetKind::Code };
+    }
+    kind_for_ext(ext)
+}
+
 /// The id a family has in the plugin list.
 pub fn plugin_id(f: &Family) -> String {
     format!("builtin.format.{}", f.id)

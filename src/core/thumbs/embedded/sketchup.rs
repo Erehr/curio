@@ -10,10 +10,10 @@ const START: u64 = 32 << 20;
 const MIN_SIDE: u32 = 64;
 
 pub fn preview(path: &Path) -> Option<DynamicImage> {
-    let d = super::head(path, START)?;
-    if d.starts_with(b"PK\x03\x04") {
+    if super::head(path, 4)?.starts_with(b"PK\x03\x04") {
         return super::packages::preview(path, "skp");
     }
+    let d = super::head(path, START)?;
     let mut fallback = None;
     for png in pngs(&d).take(16) {
         let Some(img) = super::picture(png) else { continue };

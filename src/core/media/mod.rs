@@ -31,11 +31,12 @@ pub const VIDEO_CAPTURE_AT: f64 = 1.5;
 /// … or this share of a clip too short for that
 pub const VIDEO_SHORT_FACTOR: f64 = 0.25;
 
-/// Formats treated as video.
-pub const VIDEO_EXTS: &[&str] = &[
-    "3gp", "avi", "av1", "f4v", "flv", "hevc", "m4v", "mkv", "mov", "mp4", "mpeg", "mpg", "ogv", "rm", "rmvb", "ts", "vp8", "vp9", "webm",
-    "wmv", "mts", "m2ts",
-];
+/// Additional video stream extensions outside `formats::video::FAMILY.exts`.
+const EXTRA_VIDEO_EXTS: &[&str] = &["av1", "hevc", "rm", "rmvb", "vp8", "vp9"];
+
+pub fn is_video_ext(ext: &str) -> bool {
+    crate::core::formats::video::FAMILY.exts.contains(&ext) || EXTRA_VIDEO_EXTS.contains(&ext)
+}
 
 /// What a saved frame is called: the video's name, then the time to two places.
 pub fn frame_file_name(stem: &str, time: f64) -> String {

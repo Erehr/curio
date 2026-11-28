@@ -215,6 +215,7 @@ pub(super) async fn relink(state: tauri::State<'_, AppState>, id: i64) -> R<bool
             db.move_asset(id, root, &rel, &crate::core::system::filesystem::name_of(&f))?;
             let st = crate::core::system::filesystem::stat(&f).map_err(|e| e.to_string())?;
             let ext = crate::core::system::filesystem::ext_of(&f);
+            let kind = crate::core::formats::kind_for_file(&f, &ext);
             let animated = matches!(ext.as_str(), "gif" | "webp" | "png" | "apng").then(|| crate::core::metadata::extract::is_animated(&f, &ext));
             db.update_scanned(
                 id,
@@ -231,6 +232,7 @@ pub(super) async fn relink(state: tauri::State<'_, AppState>, id: i64) -> R<bool
                     height: None,
                     duration: None,
                     animated,
+                    kind: Some(kind),
                 },
             )?;
             Ok(Changed::files(&[id]))

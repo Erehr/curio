@@ -295,13 +295,17 @@ impl<S: Source> Font<S> {
         let types = u16_at(&m, list).ok_or(NOT_A_FONT)? as usize + 1;
         let mut starts = Vec::new();
         for t in 0..types {
+            if starts.len() >= MAX_FACES {
+                break;
+            }
             let e = list + 2 + t * 8;
             if m.get(e..e + 4) != Some(b"sfnt") {
                 continue;
             }
             let count = u16_at(&m, e + 4).ok_or(NOT_A_FONT)? as usize + 1;
             let refs = list + u16_at(&m, e + 6).ok_or(NOT_A_FONT)? as usize;
-            for r in 0..count.min(MAX_FACES) {
+            let remain = MAX_FACES.saturating_sub(starts.len());
+            for r in 0..count.min(remain) {
                 let at = u24_at(&m, refs + r * 12 + 5).ok_or(NOT_A_FONT)? as u64;
                 starts.push(data + at + 4);
             }

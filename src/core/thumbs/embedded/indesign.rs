@@ -4,17 +4,19 @@ use std::path::Path;
 
 use image::DynamicImage;
 
-pub fn preview(path: &Path) -> Option<DynamicImage> {
-    let mut best: Option<DynamicImage> = None;
+pub fn preview(path: &Path, max: u32) -> Option<DynamicImage> {
+    let mut best: Option<(u64, Vec<u8>)> = None;
     super::each_between(path, b"<xmpGImg:image>", b"</xmpGImg:image>", (super::MAX_PICTURE as usize) * 4 / 3 + 4096, 32, |text| {
-        let img = super::xml_base64(text).and_then(|b| super::picture(&b));
-        if let Some(img) = img {
-            let area = |i: &DynamicImage| u64::from(i.width()) * u64::from(i.height());
-            if best.as_ref().is_none_or(|b| area(&img) > area(b)) {
-                best = Some(img);
+        if let Some(bytes) = super::xml_base64(text) {
+            if let Ok(s) = imagesize::blob_size(&bytes) {
+                let area = (s.width as u64) * (s.height as u64);
+                if area > 0 && best.as_ref().is_none_or(|(b, _)| area > *b) {
+                    best = Some((area, bytes));
+                }
             }
         }
         false
     });
-    best
+    let (_, bytes) = best?;
+    super::picture_scaled(&bytes, max)
 }

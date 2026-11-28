@@ -24,7 +24,10 @@ static ICON_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"(?is)<link[^>]+
 
 /// URL stored in a Windows InternetShortcut (.url) or a .webloc / plain text file.
 pub fn url_from_file(path: &Path) -> Option<String> {
-    let text = std::fs::read_to_string(path).ok()?;
+    use std::io::Read;
+    let mut buf = Vec::new();
+    std::fs::File::open(path).ok()?.take(64 * 1024).read_to_end(&mut buf).ok()?;
+    let text = String::from_utf8_lossy(&buf);
     for line in text.lines() {
         if let Some(u) = line.trim().strip_prefix("URL=") {
             return Some(u.trim().to_string());
@@ -37,6 +40,16 @@ fn http_get(url: &str, limit: u64) -> Result<(Vec<u8>, String), String> {
     use std::io::Read;
     let resp = crate::core::system::net::agent(Duration::from_secs(20)).get(url).call().map_err(|e| e.to_string())?;
     let ctype = resp.header("content-type").unwrap_or("").to_string();
+    let mut buf = Vec::new();
+    resp.into_reader().take(limit).read_to_end(&mut buf).map_err(|e| e.to_string())?;
+    Ok((buf, ctype))
+}
+
+fn http_get_page_or_image(url: &str) -> Result<(Vec<u8>, String), String> {
+    use std::io::Read;
+    let resp = crate::core::system::net::agent(Duration::from_secs(20)).get(url).call().map_err(|e| e.to_string())?;
+    let ctype = resp.header("content-type").unwrap_or("").to_string();
+    let limit = if ctype.to_ascii_lowercase().starts_with("image/") { 16 << 20 } else { 2 << 20 };
     let mut buf = Vec::new();
     resp.into_reader().take(limit).read_to_end(&mut buf).map_err(|e| e.to_string())?;
     Ok((buf, ctype))
@@ -56,18 +69,12 @@ pub fn link_previews() -> bool {
 pub const LINK_PREVIEWS_OFF: &str = "link previews are off";
 
 fn absolutize(base: &str, href: &str) -> String {
-    if href.starts_with("http://") || href.starts_with("https://") {
-        return href.to_string();
+    if let Ok(base) = url::Url::parse(base) {
+        if let Ok(joined) = base.join(href) {
+            return joined.into();
+        }
     }
-    if let Some(rest) = href.strip_prefix("//") {
-        return format!("https://{rest}");
-    }
-    let origin = base.splitn(4, '/').take(3).collect::<Vec<_>>().join("/");
-    if href.starts_with('/') {
-        format!("{origin}{href}")
-    } else {
-        format!("{}/{href}", base.rsplit_once('/').map(|x| x.0).unwrap_or(&origin))
-    }
+    href.to_string()
 }
 
 /// Thumbnail for a link. YouTube: the largest video poster it offers.
@@ -89,6 +96,14 @@ pub(super) fn link_image(url: &str, tmp_dir: &Path) -> Result<(DynamicImage, Opt
         }
         return Err("no YouTube thumbnail".into());
     }
+    let page = http_get_page_or_image(url);
+    if let Ok((ref bytes, ref ctype)) = page {
+        if ctype.to_ascii_lowercase().starts_with("image/") {
+            if let Ok(img) = image::load_from_memory(bytes) {
+                return Ok((img, None));
+            }
+        }
+    }
     let captured = {
         let out = tmp_dir.join(format!("page_{}.png", fastrand::u64(..)));
         // the browser fetches by itself, so the address is checked here; the page's own requests are the browser's business, as in any browser
@@ -96,7 +111,6 @@ pub(super) fn link_image(url: &str, tmp_dir: &Path) -> Result<(DynamicImage, Opt
         let _ = std::fs::remove_file(&out);
         img.map_err(|e| log::warn(&format!("link thumbnail {url}: {e}"))).ok()
     };
-    let page = http_get(url, 2 << 20);
     let (html, ctype) = match (page, captured) {
         (Ok(p), c) => {
             if let Some(img) = c {
@@ -109,7 +123,7 @@ pub(super) fn link_image(url: &str, tmp_dir: &Path) -> Result<(DynamicImage, Opt
         (Err(_), Some(img)) => return Ok((img, None)),
         (Err(err), None) => return Err(err),
     };
-    if ctype.starts_with("image/") {
+    if ctype.to_ascii_lowercase().starts_with("image/") {
         return image::load_from_memory(&html).map(|i| (i, None)).map_err(|e| e.to_string());
     }
     let html = String::from_utf8_lossy(&html);

@@ -33,7 +33,8 @@ pub fn insert_managed_file(db: &Db, paths: &LibraryPaths, root_id: i64, target: 
     let st = filesystem::stat(target).map_err(|e| e.to_string())?;
     let rel = filesystem::rel_to_db(target.strip_prefix(&paths.managed).unwrap_or(target));
     let ext = filesystem::ext_of(target);
-    let dims = crate::core::metadata::extract::probe_dims(target, &ext);
+    let kind = crate::core::formats::kind_for_file(target, &ext);
+    let dims = if kind == AssetKind::Image { crate::core::metadata::extract::probe_dims(target, &ext) } else { None };
     let animated = matches!(ext.as_str(), "gif" | "webp" | "png" | "apng").then(|| crate::core::metadata::extract::is_animated(target, &ext));
     let display = filesystem::name_of(target);
     let f = ScannedFile {
@@ -49,6 +50,7 @@ pub fn insert_managed_file(db: &Db, paths: &LibraryPaths, root_id: i64, target: 
         height: dims.map(|d| d.1),
         duration: None,
         animated,
+        kind: Some(kind),
     };
     // a savepoint nests inside a caller's transaction and also works without one
     db.conn.execute_batch("SAVEPOINT managed_file").map_err(|e| e.to_string())?;

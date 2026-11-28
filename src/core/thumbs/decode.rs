@@ -59,7 +59,7 @@ pub(super) fn decode_full(
     }
     // the preview the file carries; PostScript's are small, so a render is tried before them
     if crate::core::thumbs::embedded::handles(ext) && !crate::core::thumbs::embedded::postscript(ext) {
-        if let Some(img) = crate::core::thumbs::embedded::preview(src, ext) {
+        if let Some(img) = crate::core::thumbs::embedded::preview(src, ext, max) {
             return Ok(plain(img));
         }
     }
@@ -70,7 +70,7 @@ pub(super) fn decode_full(
         return Ok((img, ThumbResult { title, ..Default::default() }));
     }
     // 4) videos: FFmpeg, or they wait for it
-    if kind == AssetKind::Video || media::VIDEO_EXTS.contains(&ext) {
+    if kind == AssetKind::Video || (kind != AssetKind::Code && media::is_video_ext(ext)) {
         if media::engine() != media::Engine::Ffmpeg {
             return Err(media::NEEDS_FFMPEG.into());
         }
@@ -101,8 +101,9 @@ pub(super) fn decode_full(
     }
     // audio: the picture stored in the file, read by lofty whatever the engine; without one the engines may still find it
     if kind == AssetKind::Audio {
-        if let Some(img) = crate::core::metadata::audio_tags::cover(src) {
-            return Ok((img, ThumbResult { duration: crate::core::metadata::audio_tags::duration(src), ..Default::default() }));
+        let (cover, duration) = crate::core::metadata::audio_tags::cover_and_duration(src);
+        if let Some(img) = cover {
+            return Ok((img, ThumbResult { duration, ..Default::default() }));
         }
         if media::engine() != media::Engine::Ffmpeg {
             return Err(media::NEEDS_FFMPEG.into());
@@ -113,7 +114,7 @@ pub(super) fn decode_full(
             let img = if ok { image::open(&out).ok() } else { None };
             let _ = std::fs::remove_file(&out);
             if let Some(i) = img {
-                return Ok(plain(i));
+                return Ok((i, ThumbResult { duration, ..Default::default() }));
             }
         }
     }
@@ -182,7 +183,7 @@ pub(super) fn decode_full(
         }
     }
     if crate::core::thumbs::embedded::postscript(ext) {
-        if let Some(img) = crate::core::thumbs::embedded::preview(src, ext) {
+        if let Some(img) = crate::core::thumbs::embedded::preview(src, ext, max) {
             return Ok(plain(img));
         }
     }

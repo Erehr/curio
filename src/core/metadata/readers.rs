@@ -40,10 +40,11 @@ pub fn parts_of(db: &crate::core::db::Db, id: crate::core::model::AssetId) -> Ve
     parts.into_iter().filter(|p| p.status == crate::core::model::Availability::Ok).filter_map(|p| db.asset(p.id).ok().flatten().map(|m| PartFile { role: p.role, name: p.name, path: m.abs_path.into() })).collect()
 }
 
-/// What the readers of one file share: the EXIF block two of them read, and the length the video reader measured.
+/// What the readers of one file share: the EXIF block, parsed audio tags, and the length measured.
 #[derive(Default)]
 pub struct Cache {
     exif: Option<Values>,
+    audio: Option<Option<lofty::file::TaggedFile>>,
     pub duration: Option<f64>,
     /// A video's width and height as FFmpeg reads them, turned as it plays.
     pub dims: Option<(i64, i64)>,
@@ -52,6 +53,10 @@ pub struct Cache {
 impl Cache {
     fn exif(&mut self, path: &Path) -> &Values {
         self.exif.get_or_insert_with(|| extract::exif_fields(path))
+    }
+
+    fn audio(&mut self, path: &Path) -> Option<&lofty::file::TaggedFile> {
+        self.audio.get_or_insert_with(|| crate::core::metadata::audio_tags::probe_meta(path)).as_ref()
     }
 }
 
@@ -152,15 +157,36 @@ fn address(path: &Path, _: &FileInfo, _: &mut Cache) -> Outcome {
     Outcome::Read(crate::core::thumbs::links::url_from_file(path).map(|u| ("__source_url".to_string(), RawValue::text(u))).into_iter().collect())
 }
 
-fn song(path: &Path, _: &FileInfo, _: &mut Cache) -> Outcome {
-    Outcome::Read(crate::core::metadata::audio_tags::fields(path))
+fn song(path: &Path, _: &FileInfo, c: &mut Cache) -> Outcome {
+    use lofty::prelude::AudioFile;
+    let (out, dur) = match c.audio(path) {
+        Some(f) => {
+            let d = f.properties().duration().as_secs_f64();
+            (crate::core::metadata::audio_tags::fields_from(f), (d > 0.0).then_some(d))
+        }
+        None => (Vec::new(), None),
+    };
+    if c.duration.is_none() {
+        c.duration = dur;
+    }
+    Outcome::Read(out)
 }
 
-fn sound(path: &Path, _: &FileInfo, _: &mut Cache) -> Outcome {
-    Outcome::Read(crate::core::metadata::audio_tags::encoding(path))
+fn sound(path: &Path, _: &FileInfo, c: &mut Cache) -> Outcome {
+    let (out, dur) = match c.audio(path) {
+        Some(f) => crate::core::metadata::audio_tags::encoding_from(path, f),
+        None => (Vec::new(), None),
+    };
+    if c.duration.is_none() {
+        c.duration = dur;
+    }
+    Outcome::Read(out)
 }
 
 fn video(path: &Path, f: &FileInfo, c: &mut Cache) -> Outcome {
+    if matches!(f.ext, "ts" | "mts") && !crate::core::formats::video::is_mpeg_ts(path) {
+        return Outcome::Read(Vec::new());
+    }
     if crate::core::media::engine() != crate::core::media::Engine::Ffmpeg {
         return Outcome::Skipped;
     }

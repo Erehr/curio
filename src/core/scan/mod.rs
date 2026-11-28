@@ -161,7 +161,8 @@ fn known_files(db: &Db, root_id: i64) -> DbResult<HashMap<String, Known>> {
 pub(crate) fn scanned(root: &Path, path: &Path, st: &filesystem::FileStat) -> ScannedFile {
     let rel = path.strip_prefix(root).unwrap_or(path);
     let ext = filesystem::ext_of(path);
-    let dims = if kind_for_ext(&ext) == AssetKind::Image { extract::probe_dims(path, &ext) } else { None };
+    let kind = crate::core::formats::kind_for_file(path, &ext);
+    let dims = if kind == AssetKind::Image { extract::probe_dims(path, &ext) } else { None };
     let animated = matches!(ext.as_str(), "gif" | "webp" | "png" | "apng").then(|| extract::is_animated(path, &ext));
     ScannedFile {
         rel_path: filesystem::rel_to_db(rel),
@@ -176,6 +177,7 @@ pub(crate) fn scanned(root: &Path, path: &Path, st: &filesystem::FileStat) -> Sc
         height: dims.map(|d| d.1),
         duration: None,
         animated,
+        kind: Some(kind),
     }
 }
 

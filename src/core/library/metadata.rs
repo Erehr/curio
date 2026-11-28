@@ -205,7 +205,7 @@ fn read_file(db: &Db, ctx: &Ctx, all: &[Reader], cat: &FieldCatalog, id: AssetId
             }
         }
         let (duration, dims) = if whole {
-            let sound = if has_ffprobe && a.kind == AssetKind::Audio && a.duration.is_none() { crate::core::metadata::extract::probe_duration(&path) } else { None };
+            let sound = if has_ffprobe && a.kind == AssetKind::Audio && a.duration.is_none() && cache.duration.is_none() { crate::core::metadata::extract::probe_duration(&path) } else { None };
             // a video's size comes with its thumbnail, unless FFmpeg was too slow to read it then, as on its first runs while a Mac checks the new program
             let dims = match a.kind {
                 _ if a.width.is_some() => None,

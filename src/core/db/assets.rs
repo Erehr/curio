@@ -35,6 +35,7 @@ pub struct ScannedFile {
     pub height: Option<i64>,
     pub duration: Option<f64>,
     pub animated: Option<bool>,
+    pub kind: Option<AssetKind>,
 }
 
 fn aspect_of(w: Option<i64>, h: Option<i64>) -> f64 {
@@ -61,7 +62,7 @@ impl Db {
         let now = now_ms();
         // added back, by the user or because it changed: no longer forgotten
         self.conn.prepare_cached("DELETE FROM forgotten_files WHERE root_id = ? AND rel_path = ?").and_then(|mut st| st.execute(params![root_id, f.rel_path])).map_err(e)?;
-        let kind = kind_for_ext(&f.ext);
+        let kind = f.kind.unwrap_or_else(|| kind_for_ext(&f.ext));
         let aspect = aspect_of(f.width, f.height);
         self.conn
             .execute(

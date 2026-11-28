@@ -110,23 +110,74 @@ fn exif_swaps_dims(path: &Path) -> bool {
         .is_some_and(|o| (5..=8).contains(&o))
 }
 
+const MAX_PNG_TEXT_BYTES: usize = 8 << 20;
+const MAX_PNG_TEXT_TOTAL: usize = 16 << 20;
+
+fn inflate_zlib_capped(src: &[u8], cap: usize) -> Option<Vec<u8>> {
+    use std::io::Read;
+    let mut out = Vec::new();
+    flate2::read::ZlibDecoder::new(src).take(cap as u64 + 1).read_to_end(&mut out).ok()?;
+    (out.len() <= cap).then_some(out)
+}
+
+fn latin1(b: &[u8]) -> String {
+    b.iter().map(|&c| c as char).collect()
+}
+
 pub fn png_text_chunks(path: &Path) -> Result<HashMap<String, String>, String> {
-    let f = std::fs::File::open(path).map_err(|e| e.to_string())?;
-    let decoder = png::Decoder::new(BufReader::new(f));
-    let reader = decoder.read_info().map_err(|e| e.to_string())?;
-    let info = reader.info();
+    use std::io::{Read, Seek, SeekFrom};
+    let mut f = std::fs::File::open(path).map_err(|e| e.to_string())?;
+    let mut sig = [0u8; 8];
+    f.read_exact(&mut sig).map_err(|e| e.to_string())?;
+    if &sig != b"\x89PNG\r\n\x1a\n" {
+        return Err("not a PNG file".into());
+    }
     let mut map = HashMap::new();
-    for t in &info.uncompressed_latin1_text {
-        map.insert(t.keyword.clone(), t.text.clone());
-    }
-    for t in &info.compressed_latin1_text {
-        if let Ok(s) = t.get_text() {
-            map.insert(t.keyword.clone(), s);
+    let mut total = 0usize;
+    for _ in 0..4096 {
+        let mut hdr = [0u8; 8];
+        if f.read_exact(&mut hdr).is_err() {
+            break;
         }
-    }
-    for t in &info.utf8_text {
-        if let Ok(s) = t.get_text() {
-            map.insert(t.keyword.clone(), s);
+        let len = u32::from_be_bytes([hdr[0], hdr[1], hdr[2], hdr[3]]) as usize;
+        let kind = &hdr[4..8];
+        if kind == b"IDAT" || kind == b"IEND" {
+            break;
+        }
+        if matches!(kind, b"tEXt" | b"zTXt" | b"iTXt") && len <= MAX_PNG_TEXT_BYTES && total < MAX_PNG_TEXT_TOTAL {
+            let mut body = vec![0u8; len];
+            f.read_exact(&mut body).map_err(|e| e.to_string())?;
+            let _ = f.seek(SeekFrom::Current(4));
+            let remain = MAX_PNG_TEXT_TOTAL.saturating_sub(total).min(MAX_PNG_TEXT_BYTES);
+            if let Some(nul) = body.iter().position(|&b| b == 0) {
+                let key = latin1(&body[..nul]);
+                let rest = &body[nul + 1..];
+                let val = match kind {
+                    b"tEXt" => (rest.len() <= remain).then(|| latin1(rest)),
+                    b"zTXt" => rest.first().filter(|&&m| m == 0).and_then(|_| inflate_zlib_capped(&rest[1..], remain)).map(|b| latin1(&b)),
+                    b"iTXt" => {
+                        if rest.len() >= 2 {
+                            let (flag, method) = (rest[0], rest[1]);
+                            let after_lang = rest[2..].iter().position(|&b| b == 0).map(|i| &rest[2 + i + 1..]);
+                            let text_bytes = after_lang.and_then(|s| s.iter().position(|&b| b == 0).map(|i| &s[i + 1..]));
+                            match (flag, method, text_bytes) {
+                                (0, _, Some(tb)) if tb.len() <= remain => String::from_utf8(tb.to_vec()).ok(),
+                                (1, 0, Some(tb)) => inflate_zlib_capped(tb, remain).and_then(|b| String::from_utf8(b).ok()),
+                                _ => None,
+                            }
+                        } else {
+                            None
+                        }
+                    }
+                    _ => None,
+                };
+                if let Some(v) = val {
+                    total = total.saturating_add(v.len());
+                    map.insert(key, v);
+                }
+            }
+        } else if f.seek(SeekFrom::Current(len as i64 + 4)).is_err() {
+            break;
         }
     }
     Ok(map)
@@ -435,47 +486,85 @@ pub fn encoding_fields(video_codec: Option<&str>, audio_codec: Option<&str>, fps
 
 /// Does this GIF, WebP or PNG have more than one frame? Only reads what it has to.
 pub fn is_animated(path: &Path, ext: &str) -> bool {
+    use std::io::{Read, Seek, SeekFrom};
     if !matches!(ext, "gif" | "webp" | "png" | "apng") {
         return false;
     }
+    let Ok(mut f) = std::fs::File::open(path) else { return false };
     let mut head = [0u8; 12];
-    if let Ok(mut f) = std::fs::File::open(path) {
-        use std::io::Read;
-        if f.read_exact(&mut head).is_ok() {
-            if &head[0..4] == b"RIFF" && &head[8..12] == b"WEBP" {
-                return webp_is_animated(path).unwrap_or(false);
+    if f.read_exact(&mut head).is_err() {
+        return false;
+    }
+    if &head[0..4] == b"RIFF" && &head[8..12] == b"WEBP" {
+        return webp_is_animated(&mut f).unwrap_or(false);
+    }
+    if &head[0..4] == b"GIF8" {
+        return gif_has_frames(&mut f).unwrap_or(false);
+    }
+    if &head[0..8] == b"\x89PNG\r\n\x1a\n" {
+        let _ = f.seek(SeekFrom::Start(8));
+        return png_is_animated(&mut f).unwrap_or(false);
+    }
+    false
+}
+
+fn skip_gif_subblocks<R: std::io::BufRead + std::io::Seek>(r: &mut R) -> Option<()> {
+    for _ in 0..100_000 {
+        let mut n = [0u8; 1];
+        r.read_exact(&mut n).ok()?;
+        if n[0] == 0 {
+            return Some(());
+        }
+        r.seek(std::io::SeekFrom::Current(n[0] as i64)).ok()?;
+    }
+    None
+}
+
+fn gif_has_frames(f: &mut std::fs::File) -> Option<bool> {
+    use std::io::{Read, Seek, SeekFrom};
+    f.seek(SeekFrom::Start(6)).ok()?;
+    let mut r = BufReader::new(f);
+    let mut lsd = [0u8; 7];
+    r.read_exact(&mut lsd).ok()?;
+    if lsd[4] & 0x80 != 0 {
+        let gct = 3i64 * (1i64 << ((lsd[4] & 0x07) + 1));
+        r.seek(SeekFrom::Current(gct)).ok()?;
+    }
+    let mut frames = 0u32;
+    for _ in 0..65_536 {
+        let mut b = [0u8; 1];
+        if r.read_exact(&mut b).is_err() {
+            break;
+        }
+        match b[0] {
+            0x3B => return Some(false),
+            0x2C => {
+                frames += 1;
+                if frames >= 2 {
+                    return Some(true);
+                }
+                let mut desc = [0u8; 9];
+                r.read_exact(&mut desc).ok()?;
+                if desc[8] & 0x80 != 0 {
+                    let lct = 3i64 * (1i64 << ((desc[8] & 0x07) + 1));
+                    r.seek(SeekFrom::Current(lct)).ok()?;
+                }
+                r.seek(SeekFrom::Current(1)).ok()?;
+                skip_gif_subblocks(&mut r)?;
             }
-            if &head[0..4] == b"GIF8" {
-                return gif_has_frames(path).unwrap_or(false);
+            0x21 => {
+                r.seek(SeekFrom::Current(1)).ok()?;
+                skip_gif_subblocks(&mut r)?;
             }
-            if &head[0..4] == b"\x89PNG" {
-                return png_is_animated(path).unwrap_or(false);
-            }
+            0x00 => {}
+            _ => break,
         }
     }
-    match ext {
-        "gif" => gif_has_frames(path).unwrap_or(false),
-        "webp" => webp_is_animated(path).unwrap_or(false),
-        "png" | "apng" => png_is_animated(path).unwrap_or(false),
-        _ => false,
-    }
+    Some(false)
 }
 
-fn gif_has_frames(path: &Path) -> Option<bool> {
-    use image::AnimationDecoder;
-    let f = std::io::BufReader::new(std::fs::File::open(path).ok()?);
-    let dec = image::codecs::gif::GifDecoder::new(f).ok()?;
-    Some(dec.into_frames().take(2).filter(|r| r.is_ok()).count() > 1)
-}
-
-fn webp_is_animated(path: &Path) -> Option<bool> {
+fn webp_is_animated(f: &mut std::fs::File) -> Option<bool> {
     use std::io::{Read, Seek, SeekFrom};
-    let mut f = std::fs::File::open(path).ok()?;
-    let mut head = [0u8; 12];
-    f.read_exact(&mut head).ok()?;
-    if &head[0..4] != b"RIFF" || &head[8..12] != b"WEBP" {
-        return Some(false);
-    }
     for _ in 0..32 {
         let mut ch = [0u8; 8];
         if f.read_exact(&mut ch).is_err() {
@@ -507,13 +596,10 @@ fn webp_is_animated(path: &Path) -> Option<bool> {
     Some(false)
 }
 
-fn png_is_animated(path: &Path) -> Option<bool> {
+fn png_is_animated(f: &mut std::fs::File) -> Option<bool> {
     use std::io::{Read, Seek, SeekFrom};
-    let mut f = std::fs::File::open(path).ok()?;
-    let mut sig = [0u8; 8];
-    f.read_exact(&mut sig).ok()?;
     // the animation chunk has to come before the first image data
-    loop {
+    for _ in 0..4096 {
         let mut head = [0u8; 8];
         f.read_exact(&mut head).ok()?;
         match &head[4..8] {
@@ -524,4 +610,5 @@ fn png_is_animated(path: &Path) -> Option<bool> {
         let len = u32::from_be_bytes([head[0], head[1], head[2], head[3]]) as i64;
         f.seek(SeekFrom::Current(len + 4)).ok()?;
     }
+    Some(false)
 }

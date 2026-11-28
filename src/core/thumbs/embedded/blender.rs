@@ -1,7 +1,7 @@
 //! Blender keeps the thumbnail of a saved scene in a `TEST` block near the start of the file: width, height, then RGBA rows from the bottom.
 //! Files saved compressed are gzip (read) or, from Blender 3.0, zstd (not read).
 
-use std::io::Read;
+use std::io::{BufReader, Read, Seek, SeekFrom};
 use std::path::Path;
 
 use image::{DynamicImage, RgbaImage};
@@ -11,14 +11,21 @@ const START: u64 = 16 << 20;
 const MAX_SIDE: usize = 4096;
 
 pub fn preview(path: &Path) -> Option<DynamicImage> {
-    let raw = super::head(path, START)?;
-    if raw.starts_with(&[0x1F, 0x8B]) {
-        let mut plain = Vec::new();
-        // a cut-off stream still yields its start, which holds the thumbnail
-        let _ = flate2::read::GzDecoder::new(raw.as_slice()).take(START).read_to_end(&mut plain);
-        return thumbnail(&plain);
+    let mut file = std::fs::File::open(path).ok()?;
+    let mut magic = [0u8; 7];
+    let n = file.read(&mut magic).ok()?;
+    if n < 4 || magic[..4] == [0x28, 0xB5, 0x2F, 0xFD] {
+        return None;
     }
-    thumbnail(&raw)
+    file.seek(SeekFrom::Start(0)).ok()?;
+    if magic[..2] == [0x1F, 0x8B] {
+        let dec = flate2::read::GzDecoder::new(BufReader::new(file)).take(START);
+        return thumbnail_from_reader(dec);
+    }
+    if n < 7 || &magic != b"BLENDER" {
+        return None;
+    }
+    thumbnail_from_reader(BufReader::new(file).take(START))
 }
 
 /// How blocks are laid out, from the file header.
@@ -50,10 +57,24 @@ fn layout(d: &[u8]) -> Option<Layout> {
     Some(Layout { first_block: 12, big_endian: h[8] == b'V', length_at: 4, length_size: 4, header_size: 16 + ptr })
 }
 
-fn thumbnail(d: &[u8]) -> Option<DynamicImage> {
-    let l = layout(d)?;
-    let int = |at: usize, width: usize| -> Option<u64> {
-        let b = d.get(at..at.checked_add(width)?)?;
+fn skip_exact<R: Read>(r: &mut R, len: u64) -> Option<()> {
+    if len == 0 {
+        return Some(());
+    }
+    let skipped = std::io::copy(&mut r.take(len), &mut std::io::sink()).ok()?;
+    (skipped == len).then_some(())
+}
+
+fn thumbnail_from_reader<R: Read>(mut r: R) -> Option<DynamicImage> {
+    let mut head = [0u8; 12];
+    r.read_exact(&mut head).ok()?;
+    let l = layout(&head)?;
+    if l.first_block < 12 || l.header_size > 32 {
+        return None;
+    }
+    skip_exact(&mut r, (l.first_block - 12) as u64)?;
+    let int = |buf: &[u8], at: usize, width: usize| -> Option<u64> {
+        let b = buf.get(at..at.checked_add(width)?)?;
         let mut v = 0u64;
         for i in 0..width {
             let byte = if l.big_endian { b[i] } else { b[width - 1 - i] };
@@ -61,24 +82,34 @@ fn thumbnail(d: &[u8]) -> Option<DynamicImage> {
         }
         Some(v)
     };
-    let mut at = l.first_block;
+    let mut hdr = [0u8; 32];
     for _ in 0..100_000 {
-        let code = d.get(at..at + 4)?;
-        let len = usize::try_from(int(at + l.length_at, l.length_size)?).ok()?;
-        let body = at.checked_add(l.header_size)?;
+        r.read_exact(&mut hdr[..l.header_size]).ok()?;
+        let code = &hdr[..4];
+        let len = int(&hdr, l.length_at, l.length_size)?;
         match code {
             b"ENDB" => return None,
             b"TEST" => {
-                let (w, h) = (int(body, 4)? as usize, int(body + 4, 4)? as usize);
-                if w == 0 || h == 0 || w > MAX_SIDE || h > MAX_SIDE || len < 8 + w * h * 4 {
+                if len < 8 || len > START {
                     return None;
                 }
-                let px = d.get(body + 8..body + 8 + w * h * 4)?;
-                let mut img = RgbaImage::from_raw(w as u32, h as u32, px.to_vec())?;
+                let mut dims = [0u8; 8];
+                r.read_exact(&mut dims).ok()?;
+                let (w, h) = (int(&dims, 0, 4)? as usize, int(&dims, 4, 4)? as usize);
+                if w == 0 || h == 0 || w > MAX_SIDE || h > MAX_SIDE {
+                    return None;
+                }
+                let px_len = w.checked_mul(h)?.checked_mul(4)?;
+                if len < 8 + px_len as u64 {
+                    return None;
+                }
+                let mut px = vec![0u8; px_len];
+                r.read_exact(&mut px).ok()?;
+                let mut img = RgbaImage::from_raw(w as u32, h as u32, px)?;
                 image::imageops::flip_vertical_in_place(&mut img);
                 return Some(DynamicImage::ImageRgba8(img));
             }
-            _ => at = body.checked_add(len)?,
+            _ => skip_exact(&mut r, len)?,
         }
     }
     None

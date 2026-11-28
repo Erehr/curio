@@ -30,12 +30,12 @@ pub fn postscript(ext: &str) -> bool {
 }
 
 /// The picture inside the file, upright; `None` when it carries none Curio reads.
-pub fn preview(path: &Path, ext: &str) -> Option<DynamicImage> {
+pub fn preview(path: &Path, ext: &str, max: u32) -> Option<DynamicImage> {
     match ext {
-        _ if raw::handles(ext) => raw::preview(path),
+        _ if raw::handles(ext) => raw::preview(path, max),
         _ if packages::handles(ext) => packages::preview(path, ext),
         "eps" | "ai" | "ait" => postscript::preview(path),
-        "indd" | "indt" => indesign::preview(path),
+        "indd" | "indt" => indesign::preview(path, max),
         "blend" => blender::preview(path),
         "skp" => sketchup::preview(path),
         "dwg" => autocad::preview(path),
@@ -66,6 +66,15 @@ fn decoded(mut d: impl ImageDecoder, turn: bool) -> Option<DynamicImage> {
 fn picture(bytes: &[u8]) -> Option<DynamicImage> {
     let reader = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format().ok()?;
     decoded(reader.into_decoder().ok()?, true)
+}
+
+fn picture_scaled(bytes: &[u8], max: u32) -> Option<DynamicImage> {
+    if bytes.starts_with(&[0xFF, 0xD8]) {
+        if let Ok(img) = crate::core::thumbs::previews::decode_jpeg_scaled_bytes(bytes, max) {
+            return Some(img);
+        }
+    }
+    picture(bytes)
 }
 
 /// `len` bytes at `offset`, only when they lie inside the file and fit [`MAX_PICTURE`].

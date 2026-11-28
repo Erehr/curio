@@ -323,6 +323,7 @@ pub fn import_dot_library(db: &mut Db, lib: &Path, under: Option<i64>) -> DbResu
                 continue;
             }
             let ext = filesystem::ext_of(&file);
+            let kind = crate::core::formats::kind_for_file(&file, &ext);
             let animated = matches!(ext.as_str(), "gif" | "webp" | "png" | "apng").then(|| crate::core::metadata::extract::is_animated(&file, &ext));
             let f = ScannedFile {
                 rel_path: rel,
@@ -338,6 +339,7 @@ pub fn import_dot_library(db: &mut Db, lib: &Path, under: Option<i64>) -> DbResu
                 height: item["height"].as_i64().filter(|h| *h > 0),
                 duration: item["duration"].as_f64(),
                 animated,
+                kind: Some(kind),
             };
             ready.push((item, f));
         }

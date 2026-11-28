@@ -138,7 +138,7 @@ pub fn decode_jpeg_scaled(src: &Path, max: u32) -> Result<DynamicImage, String> 
 
 pub(super) fn decode_jpeg_scaled_full(src: &Path, max: u32) -> Result<DecodedJpeg, String> {
     let reader = std::fs::File::open(src).map(std::io::BufReader::new).map_err(|e| e.to_string())?;
-    jpeg_scaled(reader, max)
+    jpeg_scaled(reader, max, None)
 }
 
 /// The same for a JPEG held in memory, such as an archive's page.
@@ -147,19 +147,29 @@ pub fn decode_jpeg_scaled_bytes(bytes: &[u8], max: u32) -> Result<DynamicImage, 
 }
 
 pub(super) fn decode_jpeg_scaled_bytes_full(bytes: &[u8], max: u32) -> Result<DecodedJpeg, String> {
-    jpeg_scaled(std::io::Cursor::new(bytes), max)
+    jpeg_scaled(std::io::Cursor::new(bytes), max, None)
 }
 
-fn jpeg_scaled<R: std::io::BufRead + std::io::Seek>(mut reader: R, max: u32) -> Result<DecodedJpeg, String> {
+pub(super) fn decode_jpeg_scaled_bytes_with_turn(bytes: &[u8], max: u32, turn: Option<image::metadata::Orientation>) -> Result<DynamicImage, String> {
+    jpeg_scaled(std::io::Cursor::new(bytes), max, turn).map(|d| d.img)
+}
+
+fn jpeg_scaled<R: std::io::BufRead + std::io::Seek>(mut reader: R, max: u32, forced_turn: Option<image::metadata::Orientation>) -> Result<DecodedJpeg, String> {
     use image::metadata::Orientation;
     use jpeg_decoder::{Decoder, PixelFormat};
-    let (turn, icc) = image::ImageReader::new(&mut reader)
-        .with_guessed_format()
-        .ok()
-        .and_then(|r| r.into_decoder().ok())
-        .map(|mut d| (d.orientation().unwrap_or(Orientation::NoTransforms), d.icc_profile().ok().flatten().filter(|p| !p.is_empty())))
-        .unwrap_or((Orientation::NoTransforms, None));
-    reader.seek(std::io::SeekFrom::Start(0)).map_err(|e| e.to_string())?;
+    let (turn, icc) = match forced_turn {
+        Some(t) => (t, None),
+        None => {
+            let meta = image::ImageReader::new(&mut reader)
+                .with_guessed_format()
+                .ok()
+                .and_then(|r| r.into_decoder().ok())
+                .map(|mut d| (d.orientation().unwrap_or(Orientation::NoTransforms), d.icc_profile().ok().flatten().filter(|p| !p.is_empty())))
+                .unwrap_or((Orientation::NoTransforms, None));
+            reader.seek(std::io::SeekFrom::Start(0)).map_err(|e| e.to_string())?;
+            meta
+        }
+    };
     let mut d = Decoder::new(reader);
     d.read_info().map_err(|e| e.to_string())?;
     let info = d.info().ok_or("no JPEG header")?;
