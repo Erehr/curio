@@ -72,8 +72,10 @@ watch(() => [V.layout, V.rgb, V.x, V.y, V.w, V.h, width.value, S.themeVer], () =
   if (!raf) raf = requestAnimationFrame(() => ((raf = 0), paint()))
 }, { immediate: true })
 
+let dragOff = null
 function down(e) {
   if (e.button !== 0 || !V.layout) return
+  dragOff?.()
   const go = (ev) => {
     const r = canvas.value.getBoundingClientRect()
     const { k, ox, oy } = frame()
@@ -81,12 +83,16 @@ function down(e) {
     V.y = (ev.clientY - r.top - oy) / k
   }
   go(e)
-  const up = () => {
+  const up = () => dragOff?.()
+  dragOff = () => {
     window.removeEventListener('pointermove', go)
     window.removeEventListener('pointerup', up)
+    window.removeEventListener('pointercancel', up)
+    dragOff = null
   }
   window.addEventListener('pointermove', go)
   window.addEventListener('pointerup', up)
+  window.addEventListener('pointercancel', up)
 }
 
 let ro
@@ -96,6 +102,7 @@ onMounted(() => {
   width.value = box.value.clientWidth
 })
 onBeforeUnmount(() => {
+  dragOff?.()
   ro?.disconnect()
   cancelAnimationFrame(raf)
 })

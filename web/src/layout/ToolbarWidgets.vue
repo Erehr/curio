@@ -176,12 +176,15 @@ const viewPos = computed(() => {
   void S.resultsVer
   return S.viewer ? viewerPosition() : { pos: 0, length: 1 }
 })
-const viewCount = computed(() => (S.viewer ? `${viewPos.value.pos + 1} / ${viewPos.value.length.toLocaleString()}` : '1 / 1'))
+const viewCount = computed(() => (S.viewer ? `${viewPos.value.away ? '-' : viewPos.value.pos + 1} / ${viewPos.value.length.toLocaleString()}` : '1 / 1'))
 // the files of an item holding several, as the viewer steps through them
 const fileAt = computed(() => itemFiles().indexOf(viewerFile()))
 const fileCount = computed(() => (itemFiles().length ? `${fileAt.value + 1} / ${itemFiles().length}` : '1 / 2'))
 // plugins' buttons for the opened item's kind or extension (`where: viewer`)
-const viewerActions = computed(() => (S.viewer ? pluginActions('viewer').filter((a) => !a.disabled && actionFits(a, [S.viewer.id])) : []))
+const viewerActions = computed(() => {
+  void S.itemsVer
+  return S.viewer ? pluginActions('viewer').filter((a) => !a.disabled && actionFits(a, [S.viewer.id])) : []
+})
 void V
 
 // ---------------------------------------------------------------- breadcrumb
@@ -223,6 +226,7 @@ const crumbs = computed(() => {
   }
   if (S.view === 'grid' && !S.viewer && (S.search.trim() || filterQuery())) here(t('layout.crumbs.results', { n: S.results.ids.length.toLocaleString() }))
   if (S.viewer) {
+    void S.itemsVer
     const it = S.items.get(S.viewer.id)
     // a file grouped into the item comes after it, and the item's crumb goes back to its own file
     const file = S.viewer.file != null ? S.items.get(S.viewer.file) : null

@@ -1,6 +1,6 @@
 <script setup>
 import AppSegments from '../shared/AppSegments.vue'
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { t } from '../shared/i18n.js'
 import { layoutLabel } from './layouts.js'
 import { S } from '../app/state.js'
@@ -71,21 +71,28 @@ function dragNew(e, p) {
   }, p.label, { sort: (t) => t.startsWith('zone:'), accept: (t) => t.startsWith('zone:') && fitsZone(p, t.split(':')[1]) })
 }
 // moved by any part of its edges that isn't a control
+let moveOff = null
 function moveWindow(e) {
   if (e.button !== 0 || e.target.closest('button, input, select, .p-select')) return
+  moveOff?.()
   const x0 = e.clientX - (pos.x ?? window.innerWidth / 2 - width.value / 2)
   const y0 = e.clientY - top.value
   const move = (ev) => {
     pos.x = Math.max(0, Math.min(window.innerWidth - width.value, ev.clientX - x0))
     pos.y = Math.max(0, Math.min(window.innerHeight - 60, ev.clientY - y0))
   }
-  const up = () => {
+  const up = () => moveOff?.()
+  moveOff = () => {
     window.removeEventListener('pointermove', move)
     window.removeEventListener('pointerup', up)
+    window.removeEventListener('pointercancel', up)
+    moveOff = null
   }
   window.addEventListener('pointermove', move)
   window.addEventListener('pointerup', up)
+  window.addEventListener('pointercancel', up)
 }
+onBeforeUnmount(() => moveOff?.())
 const screens = computed(() => allScreens(S.contrib).map(([value, label, icon]) => ({ value, label, icon })))
 const VIEWS = computed(() => [{ value: 'grid', label: t('layout.editor.tiles'), icon: 'layout-grid' }, { value: 'list', label: t('layout.editor.list'), icon: 'list' }])
 // each shape edits the layout chosen for it in Settings › Layout, which may be the same one

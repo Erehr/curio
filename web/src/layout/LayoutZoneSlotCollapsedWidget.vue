@@ -70,6 +70,14 @@ function close() {
   if (current === close) current = null
   pop.value?.hide()
 }
+let popEl = null
+const cancelLeave = () => clearTimeout(leaveTimer)
+function unbindPop() {
+  if (!popEl) return
+  popEl.removeEventListener('pointerenter', cancelLeave)
+  popEl.removeEventListener('pointerleave', leave)
+  popEl = null
+}
 function shown() {
   open.value = true
   if (props.keep && body.value) {
@@ -78,11 +86,13 @@ function shown() {
     put(held, props.keep)
     pop.value?.alignOverlay()
   }
-  const el = pop.value?.container
-  el?.addEventListener('pointerenter', () => clearTimeout(leaveTimer))
-  el?.addEventListener('pointerleave', leave)
+  unbindPop()
+  popEl = pop.value?.container || null
+  popEl?.addEventListener('pointerenter', cancelLeave)
+  popEl?.addEventListener('pointerleave', leave)
 }
 function hidden() {
+  unbindPop()
   open.value = false
   // the popup's own ref is already gone when it starts to close, the element still in place
   if (home && props.keep?.parentNode === held) put(home, props.keep)

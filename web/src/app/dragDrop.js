@@ -451,6 +451,8 @@ export function beginDrag(ev, payload, label, opts = {}) {
     cancelAnimationFrame(again)
     window.removeEventListener('pointermove', move)
     window.removeEventListener('pointerup', up)
+    window.removeEventListener('pointercancel', cancel)
+    window.removeEventListener('blur', cancel)
     window.removeEventListener('keydown', key, true)
     window.removeEventListener('keyup', key, true)
     window.removeEventListener('scroll', scanSoon, true)
@@ -523,6 +525,8 @@ export function beginDrag(ev, payload, label, opts = {}) {
   }
   window.addEventListener('pointermove', move)
   window.addEventListener('pointerup', up)
+  window.addEventListener('pointercancel', cancel)
+  window.addEventListener('blur', cancel)
   window.addEventListener('keydown', key, true)
   window.addEventListener('keyup', key, true)
 }

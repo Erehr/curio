@@ -302,8 +302,10 @@ function down(e) {
   }
 }
 // the middle button held moves the disc; let go where it went down, it is a middle click on what is there
+let dragOff = null
 function pan(e) {
   e.preventDefault()
+  dragOff?.()
   const x0 = e.clientX
   const y0 = e.clientY
   const from = [V.x, V.y]
@@ -316,19 +318,26 @@ function pan(e) {
     V.y = from[1] - (ev.clientY - y0) / unit.value
   }
   const up = (ev) => {
-    window.removeEventListener('pointermove', move)
-    window.removeEventListener('pointerup', up)
-    if (moved) return
+    dragOff?.()
+    if (moved || ev.type !== 'pointerup') return
     const i = pointIndex(ev)
     if (i == null) return
     const id = S.results.ids[i]
     if (S.ui.middleClick === 'window') unreadable(id) || call('open_item_window', { ids: [id] }).catch((err) => toast(errorText(err), 'error'))
     else if (S.ui.middleClick === 'app') openItem(id, 'open')
   }
+  dragOff = () => {
+    window.removeEventListener('pointermove', move)
+    window.removeEventListener('pointerup', up)
+    window.removeEventListener('pointercancel', up)
+    dragOff = null
+  }
   window.addEventListener('pointermove', move)
   window.addEventListener('pointerup', up)
+  window.addEventListener('pointercancel', up)
 }
 function rubberBand(e) {
+  dragOff?.()
   const r = host.value.getBoundingClientRect()
   const x0 = e.clientX - r.left
   const y0 = e.clientY - r.top
@@ -348,14 +357,20 @@ function rubberBand(e) {
     S.selected = [...set]
   }
   const up = () => {
-    window.removeEventListener('pointermove', move)
-    window.removeEventListener('pointerup', up)
+    dragOff?.()
     band.value = null
     if (!moved && !additive) clearSelection()
     else loadDetail()
   }
+  dragOff = () => {
+    window.removeEventListener('pointermove', move)
+    window.removeEventListener('pointerup', up)
+    window.removeEventListener('pointercancel', up)
+    dragOff = null
+  }
   window.addEventListener('pointermove', move)
   window.addEventListener('pointerup', up)
+  window.addEventListener('pointercancel', up)
 }
 // the wheel zooms about the pointer, along with the thumbnail size
 function wheel(e) {
@@ -470,6 +485,7 @@ onMounted(() => {
   } else load()
 })
 onBeforeUnmount(() => {
+  dragOff?.()
   clearTimeout(placeTimer)
   ro?.disconnect()
   if (!S.viewer) resetSpectrum()

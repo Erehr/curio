@@ -59,7 +59,11 @@ const GRID_MIN_PX = 360
 const winWidth = ref(window.innerWidth)
 const trackWidth = () => (winWidth.value = window.innerWidth)
 onMounted(() => window.addEventListener('resize', trackWidth))
-onBeforeUnmount(() => window.removeEventListener('resize', trackWidth))
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', trackWidth)
+  clearTimeout(revealTimer)
+  resizeOff?.()
+})
 const fullWidth = (shown, w) => (shown ? w : 0)
 // an Inspector docked under the grid or merged into the Library takes no width of its own
 const inspectorBeside = () => lay.value.inspector && !lay.value.merged && side.value !== 'bottom'
@@ -151,7 +155,9 @@ const tabsOn = computed(() => !!lay.value.merged && lay.value.mergeMode !== 'spl
 const showFilter = computed(() => S.customize || (lay.value.filterbar && S.libOpen && !S.viewer && S.view === 'grid' && activeZone('filterbar').length > 0))
 
 // ---------------------------------------------------------------- panel resizing
+let resizeOff = null
 function resize(e, which) {
+  resizeOff?.()
   const start = e.clientX
   const startY = e.clientY
   const l = L()
@@ -173,12 +179,18 @@ function resize(e, which) {
     else l.inspectorWidth = v
   }
   const up = () => {
+    resizeOff?.()
+    saveUi()
+  }
+  resizeOff = () => {
     window.removeEventListener('pointermove', move)
     window.removeEventListener('pointerup', up)
-    saveUi()
+    window.removeEventListener('pointercancel', up)
+    resizeOff = null
   }
   window.addEventListener('pointermove', move)
   window.addEventListener('pointerup', up)
+  window.addEventListener('pointercancel', up)
 }
 
 installDrops()

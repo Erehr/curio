@@ -6,13 +6,14 @@ import { L, cycleLibrary, cycleInspector } from '../layout/arrangement.js'
 import { saveUi, openPrefs } from './preferences.js'
 import { selectAll, clearSelection, selectOnly, selectRange } from '../library/selection.js'
 import { setScope, goBack, goForward, resetFilters } from '../library/navigation.js'
+import { requestSearch } from '../library/results.js'
 import { edit, addToLastFolder } from '../library/edits.js'
 import { toast } from './notify.js'
 import { openViewer, stepViewer, stepFile } from '../viewer/session.js'
 import { openItem, pasteClipboard } from '../library/lifecycle.js'
 import { openPicker } from '../tags/tags.js'
 import { startNewFolder, deleteSide, setAllFoldersOpen } from '../sidebar/sidebar.js'
-import { actionFor, typingAllowed, comboOf, normalise, FROM_PAGE } from './shortcuts.js'
+import { actionFor, typingAllowed, comboOf, normalise, FROM_PAGE, fromWriter } from './shortcuts.js'
 import { runUserAction } from '../actions/actions.js'
 import { pluginActionFor, runPluginAction, viewerKeyFor } from '../plugins/pluginActions.js'
 import { AUDIO_SPEEDS, VIDEO_SPEEDS, copyFrame, saveFrame } from '../formats/playerState.js'
@@ -125,7 +126,7 @@ function runAction(id) {
     case 'nav.forward': return goForward()
     case 'search.focus': return document.getElementById('search-box')?.focus()
     case 'filters.toggle': l.filterbar = !l.filterbar; return saveUi()
-    case 'filters.clear': resetFilters(); return
+    case 'filters.clear': resetFilters(); requestSearch(); return
     case 'sidebar.filter': {
       const box = document.getElementById('side-filter')
       if (box) box.focus()
@@ -237,7 +238,7 @@ function onKey(e) {
     }
   }
   const id = actionFor(e, S.ui.keys || {})
-  if (fromPage && id && !FROM_PAGE.has(id)) return
+  if (fromPage && id && !FROM_PAGE.has(id) && !(fromWriter(id) && (S.contrib.writers || []).includes(e.fromPlugin))) return
   // text selected in the viewer copies as text, not as files
   if (id === 'item.copy' && S.viewer && !typing && textSelected()) return
   if (FILE_STEPS[id]) {

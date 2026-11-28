@@ -42,6 +42,7 @@ const over = ref(null)
 let startTimer = null
 let resumeTimer = null
 let timeTimer = null
+let endedTimer = null
 let lastMove = 0
 let frame = 0
 
@@ -108,7 +109,9 @@ function press(e) {
   if (isAudio.value && e.button === 0 && !e.target.closest('button')) seek(pointerFraction(e))
 }
 function ended() {
-  setTimeout(() => {
+  clearTimeout(endedTimer)
+  endedTimer = setTimeout(() => {
+    endedTimer = null
     const m = el.value
     if (!m) return
     m.currentTime = 0
@@ -147,6 +150,7 @@ onBeforeUnmount(() => {
   clearTimeout(startTimer)
   clearTimeout(resumeTimer)
   clearTimeout(timeTimer)
+  clearTimeout(endedTimer)
   cancelAnimationFrame(frame)
   releaseMedia(el.value)
 })

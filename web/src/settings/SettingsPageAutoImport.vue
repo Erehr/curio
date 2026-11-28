@@ -33,12 +33,14 @@ const afterName = (o) => t(`settings.autoImport.after.${o[0]}`)
 const optLabel = (k) => t(`settings.autoImport.options.${k}`)
 
 let lastSaved = ''
+let alive = true
 const snapshot = () => JSON.stringify(cfg.value)
 onMounted(async () => {
   const r = await call('auto_import_get').catch((e) => {
     toast(errorText(e), 'error')
     return { config: { enabled: false, watches: [] }, watches: [] }
   })
+  if (!alive) return
   cfg.value = r.config
   report.value = r.watches
   lastSaved = snapshot()
@@ -47,21 +49,24 @@ onMounted(async () => {
 // no Apply button: what is on screen is what is in force, a moment after typing stops
 let timer = null
 async function save() {
+  if (!cfg.value) return
   const now = snapshot()
   if (now === lastSaved) return
   try {
     const r = await call('auto_import_save', { config: JSON.parse(now) })
     lastSaved = now
-    report.value = r.watches
+    if (alive) report.value = r.watches
   } catch (e) {
     toast(errorText(e), 'error')
   }
 }
 watch(cfg, () => {
+  if (!cfg.value) return
   clearTimeout(timer)
   timer = setTimeout(save, SAVE_DELAY_MS)
 }, { deep: true })
 onBeforeUnmount(() => {
+  alive = false
   clearTimeout(timer)
   save()
 })

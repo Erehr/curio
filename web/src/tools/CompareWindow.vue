@@ -45,10 +45,14 @@ const urlOf = (it) => {
   return r ? previewUrl(r.id, PREVIEW, r.thumb_ver) : ''
 }
 const urls = computed(() => items.value.map(urlOf))
+let loadSeq = 0
 async function load(ids) {
+  const seq = ++loadSeq
   const want = [ids[0] ?? null, ids[1] ?? null]
   const got = await call('item.getMany', { ids: want.filter(Boolean) }).catch(() => [])
+  if (seq !== loadSeq) return
   await loadRows(got.map((i) => i.id))
+  if (seq !== loadSeq) return
   items.value = want.map((id) => got.find((i) => i.id === id) || null)
 }
 const ids = () => items.value.map((i) => i?.id ?? null)

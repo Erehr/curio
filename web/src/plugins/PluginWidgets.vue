@@ -27,6 +27,7 @@ function toggle() {
 const one = computed(() => (S.selected.length === 1 ? S.detail?.asset : null))
 // `kinds` and `exts` limit it to items of those: the one selected, or every one of several
 const applies = computed(() => {
+  void S.itemsVer
   const kinds = w.value?.kinds
   const exts = w.value?.exts
   const ext = (x) => String(x).toLowerCase()
@@ -93,10 +94,12 @@ function resize(e) {
   dragOff = () => {
     window.removeEventListener('pointermove', move)
     window.removeEventListener('pointerup', up)
+    window.removeEventListener('pointercancel', up)
     dragOff = null
   }
   window.addEventListener('pointermove', move)
   window.addEventListener('pointerup', up)
+  window.addEventListener('pointercancel', up)
 }
 onBeforeUnmount(() => {
   clearTimeout(idleTimer)

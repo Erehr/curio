@@ -126,7 +126,7 @@ onBeforeUnmount(() => {
 <template>
   <div class="video-player" :class="{ full: S.fullscreen }" @pointermove="pointer" @pointerleave="barShown = false">
     <div ref="area" class="video-area" @click="toggle">
-      <video ref="el" :key="item.id" :src="src || undefined" :poster="poster" :autoplay="autoplay" class="video" :class="{ stretch: S.ui.videoStretch }" :style="style" @loadedmetadata="metadata" @pause="remember" @error="failed">
+      <video ref="el" :key="item.id" :src="src || undefined" :poster="poster" :autoplay="autoplay" class="video" :class="{ stretch: S.ui.videoStretch }" :style="style" @loadedmetadata="metadata" @pause="remember()" @error="failed">
         <track v-for="s in P.subtitles" :key="s.url" kind="captions" srclang="en" :src="s.url" :label="s.name" />
       </video>
     </div>

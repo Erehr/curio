@@ -16,16 +16,22 @@ import CompareWindow from './CompareWindow.vue'
 // One of Curio's tools: the app's frame and title bar around it, its questions asked over it.
 const TOOL = { duplicates: DuplicatesWindow, rename: RenameWindow, compare: CompareWindow }
 let off = null
+let gone = false
 // opened again for other items while open: the tool takes the new run
 onMounted(async () => {
   const me = getCurrentWindow().label
-  off = await on('tool-rerun', ({ to, run }) => {
+  const unlisten = await on('tool-rerun', ({ to, run }) => {
     if (to !== me) return
     S.toolWindow.run = run || {}
     S.toolWindow.seq++
   })
+  if (gone) unlisten()
+  else off = unlisten
 })
-onBeforeUnmount(() => off?.())
+onBeforeUnmount(() => {
+  gone = true
+  off?.()
+})
 </script>
 
 <template>

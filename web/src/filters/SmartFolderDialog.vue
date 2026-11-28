@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import Dialog from 'openvue/dialog'
 import InputText from 'openvue/inputtext'
 import Select from 'openvue/select'
@@ -68,8 +68,10 @@ const sfQuery = computed(() => (!sf.value || noRules.value ? '' : groupsToQuery(
 // rows still to be filled in write no query, which is not the same as having none
 const unfilled = computed(() => !noRules.value && !sfQuery.value.trim())
 const sfCombined = computed(() => (noRules.value ? '' : [...sfParents.value.map((x) => x.query), sfQuery.value].filter((q) => q?.trim()).map((q) => `(${q})`).join(' AND ')))
+let valSeq = 0
 watch([sfQuery, sfCombined], ([q, all]) => {
   clearTimeout(vTimer)
+  const seq = ++valSeq
   vTimer = setTimeout(async () => {
     if (!all.trim()) {
       found.value = null
@@ -78,14 +80,22 @@ watch([sfQuery, sfCombined], ([q, all]) => {
     }
     try {
       if (q.trim()) await countOf(q)
-      found.value = await countOf(all)
+      if (seq !== valSeq) return
+      const n = await countOf(all)
+      if (seq !== valSeq) return
+      found.value = n
       sfError.value = null
     } catch (e) {
+      if (seq !== valSeq) return
       sfError.value = errorText(e)
       found.value = null
     }
   }, 250)
 }, { immediate: true })
+onBeforeUnmount(() => {
+  valSeq++
+  clearTimeout(vTimer)
+})
 async function saveSmart() {
   const s = sf.value
   const q = sfQuery.value

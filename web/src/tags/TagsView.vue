@@ -190,8 +190,10 @@ function dragTag(e, t) {
 // a band drawn from the empty background chooses the tags it touches; a click there chooses none
 const cols = ref()
 const band = ref(null)
+let bandOff = null
 function bandDown(e) {
   if (e.button !== 0 || e.target.closest('.tag, input, textarea, button, .add-tag')) return
+  bandOff?.()
   const el = cols.value
   const at = (ev) => {
     const r = el.getBoundingClientRect()
@@ -219,13 +221,19 @@ function bandDown(e) {
     selected.value = next
   }
   const up = () => {
-    window.removeEventListener('pointermove', move)
-    window.removeEventListener('pointerup', up)
+    bandOff?.()
     band.value = null
     if (!moved && !additive) selected.value = new Set()
   }
+  bandOff = () => {
+    window.removeEventListener('pointermove', move)
+    window.removeEventListener('pointerup', up)
+    window.removeEventListener('pointercancel', up)
+    bandOff = null
+  }
   window.addEventListener('pointermove', move)
   window.addEventListener('pointerup', up)
+  window.addEventListener('pointercancel', up)
 }
 // Escape lets go of the chosen tags wherever the keys are, unless a menu or dialog takes it
 function escape(e) {
@@ -233,7 +241,10 @@ function escape(e) {
   selected.value = new Set()
 }
 onMounted(() => window.addEventListener('keydown', escape, true))
-onBeforeUnmount(() => window.removeEventListener('keydown', escape, true))
+onBeforeUnmount(() => {
+  bandOff?.()
+  window.removeEventListener('keydown', escape, true)
+})
 
 // ---------------------------------------------------------------- groups
 function ctxGroup(e, g) {

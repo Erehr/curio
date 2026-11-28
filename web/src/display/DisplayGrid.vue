@@ -458,6 +458,8 @@ onMounted(async () => {
   if (y0 < sc.scrollTop || y0 + L0.h[i] > sc.scrollTop + sc.clientHeight) sc.scrollTop = y0 + L0.h[i] / 2 - sc.clientHeight / 2
 })
 onBeforeUnmount(() => {
+  bandOff?.()
+  cancelAnimationFrame(raf)
   ro?.disconnect()
   clearTimeout(landTimer)
   kept = S.viewer && scroller.value ? { scope: S.scope, top: scroller.value.scrollTop, left: scroller.value.scrollLeft } : null
@@ -705,9 +707,11 @@ function listEnter(e, it) {
 const bgClass = computed(() => 'bg-' + (lay.value.thumbBg || 'auto'))
 
 // rubber-band selection on the empty background
+let bandOff = null
 function bgDown(e) {
   if (e.button === 1 && e.currentTarget === scroller.value) return middleScroll(e)
   if (e.button !== 0 || e.target !== e.currentTarget) return
+  bandOff?.()
   firstClickId = null
   pickedSub.value = null
   firstSubClick = null
@@ -735,14 +739,20 @@ function bgDown(e) {
     S.selected = [...set]
   }
   const up = () => {
-    window.removeEventListener('pointermove', move)
-    window.removeEventListener('pointerup', up)
+    bandOff?.()
     band.value = null
     if (!moved && !additive) clearSelection()
     else loadDetail()
   }
+  bandOff = () => {
+    window.removeEventListener('pointermove', move)
+    window.removeEventListener('pointerup', up)
+    window.removeEventListener('pointercancel', up)
+    bandOff = null
+  }
   window.addEventListener('pointermove', move)
   window.addEventListener('pointerup', up)
+  window.addEventListener('pointercancel', up)
 }
 
 // a text card shows the start of the file while the pointer is on it

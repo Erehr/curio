@@ -178,7 +178,10 @@ watch(pvBox, (el) => {
   pvRo = new ResizeObserver(() => (pvSize.value = { w: el.clientWidth, h: el.clientHeight }))
   pvRo.observe(el)
 })
-onBeforeUnmount(() => pvRo?.disconnect())
+onBeforeUnmount(() => {
+  pvRo?.disconnect()
+  resizeOff?.()
+})
 const badgeStyle = computed(() => {
   const b = a.value?.width ? fitBox(a.value, pvSize.value.w, pvSize.value.h, null, 0) : null
   if (!b) return { left: BADGE_INSET + 'px', top: BADGE_INSET + 'px' }
@@ -202,17 +205,25 @@ function pickColor(c) {
   S.filters.color = '#' + c.map((v) => v.toString(16).padStart(2, '0')).join('')
   requestSearch()
 }
+let resizeOff = null
 function resizePreview(e) {
+  resizeOff?.()
   const y0 = e.clientY
   const h0 = state.value.height || 220
   const move = (ev) => (state.value.height = Math.max(80, Math.min(800, h0 + ev.clientY - y0)))
   const up = () => {
+    resizeOff?.()
+    saveUi()
+  }
+  resizeOff = () => {
     window.removeEventListener('pointermove', move)
     window.removeEventListener('pointerup', up)
-    saveUi()
+    window.removeEventListener('pointercancel', up)
+    resizeOff = null
   }
   window.addEventListener('pointermove', move)
   window.addEventListener('pointerup', up)
+  window.addEventListener('pointercancel', up)
 }
 const openUrl = (u) => call('open_url', { url: u })
 const copyText = (t) => navigator.clipboard?.writeText(t)

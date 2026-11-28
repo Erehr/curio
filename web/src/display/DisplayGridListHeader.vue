@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import Popover from 'openvue/popover'
 import Checkbox from 'openvue/checkbox'
 import AppListSearch from '../shared/AppListSearch.vue'
@@ -116,23 +116,36 @@ watch(() => S.resultsVer, () => autoFit(true))
 watch(() => S.cellsVer, () => autoFit(false))
 watch(() => lay.value.listAutoFit, (on) => on && autoFit(true))
 
+let resizeOff = null
 function resize(e, c, dir) {
   e.stopPropagation()
+  resizeOff?.()
   const x0 = e.clientX
   const entry = entryOf(c)
   const w0 = entry.w
   const min = minWidth(c)
   const move = (ev) => (entry.w = Math.max(min, w0 + dir * (ev.clientX - x0)))
   const up = () => {
-    window.removeEventListener('pointermove', move)
-    window.removeEventListener('pointerup', up)
+    resizeOff?.()
     // with auto fit, the width set by hand is what the column wants from then on
     if (lay.value.listAutoFit) wanted[c.id] = entry.w
     saveUi()
   }
+  resizeOff = () => {
+    window.removeEventListener('pointermove', move)
+    window.removeEventListener('pointerup', up)
+    window.removeEventListener('pointercancel', up)
+    resizeOff = null
+  }
   window.addEventListener('pointermove', move)
   window.addEventListener('pointerup', up)
+  window.addEventListener('pointercancel', up)
 }
+onBeforeUnmount(() => {
+  resizeOff?.()
+  clearTimeout(fitTimer)
+  cancelAnimationFrame(roomFrame)
+})
 function dragColumn(e, i) {
   beginDrag(e, {
     drop: (t, zone) => {

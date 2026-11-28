@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import Select from 'openvue/select'
 import InputText from 'openvue/inputtext'
 import InputGroup from 'openvue/inputgroup'
@@ -161,6 +161,10 @@ const userCssDraft = ref('')
 watch(userCssDraft, (v) => {
   clearTimeout(userCssTimer)
   if (v !== S.ui.userCss) userCssTimer = setTimeout(() => setUi('userCss', v), USER_CSS_WAIT_MS)
+})
+onBeforeUnmount(() => {
+  clearTimeout(userCssTimer)
+  if (userCssDraft.value !== S.ui.userCss) setUi('userCss', userCssDraft.value)
 })
 const CORNER_CHOICES = computed(() => [['none', 'none'], ['small', 'small'], ['normal', 'normal']].map(([v, k]) => ({ v, l: t(`settings.appearance.corners.${k}`) })))
 const SPACING_CHOICES = computed(() => [['compact', 'compact'], ['normal', 'normal'], ['expanded', 'expanded']].map(([v, k]) => ({ v, l: t(`settings.appearance.spacing.${k}`) })))

@@ -108,14 +108,18 @@ const width = ref(800)
 const font = ref('14px sans-serif')
 const fontPx = ref(14)
 
+let loadSeq = 0
 watch(() => S.toolWindow.seq, async () => {
+  const seq = ++loadSeq
   const ids = S.toolWindow.run?.items || []
   done.value = null
   left.value = new Set()
   items.value = []
   loading.value = { done: 0, total: ids.length }
-  const got = await itemsOf(ids, (n) => (loading.value = { done: n, total: ids.length })).catch((e) => (toast(errorText(e), 'error'), []))
+  const got = await itemsOf(ids, (n) => seq === loadSeq && (loading.value = { done: n, total: ids.length })).catch((e) => (seq === loadSeq && toast(errorText(e), 'error'), []))
+  if (seq !== loadSeq) return
   await loadRows(got.map((i) => i.id))
+  if (seq !== loadSeq) return
   items.value = got
   loading.value = null
 }, { immediate: true })
@@ -253,7 +257,7 @@ const close = () => getCurrentWindow().close().catch(() => {})
 function onKey(e) {
   if (S.apiAsk || S.picker) return
   if (e.key === 'Escape' && !document.querySelector('.p-select-overlay')) close()
-  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && changing.value.length && !progress.value) apply()
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && changing.value.length && !progress.value && !blocked.value) apply()
 }
 
 // tags go in where the caret was in the last tag field

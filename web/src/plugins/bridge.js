@@ -136,15 +136,21 @@ async function answer(f, m) {
     const local = asked.filter((n) => LOCAL.includes(n) || n === 'plugin.*')
     const rest = asked.filter((n) => !local.includes(n))
     const sub = m.id
+    const gen = f.gen
     if (!asked.length || rest.length) {
       const key = `${label}:${f.n}:${sub}`
       const r = await invoke('plugin_subscribe', { plugin: f.plugin, sub: key, filter: { events: rest, ids: m.subscribe.ids || [] } })
       if (r.error) return r
+      if (f.gen !== gen || !frames.has(f.n)) {
+        invoke('plugin_unsubscribe', { sub: key }).catch(() => {})
+        return { error: { code: 'cancelled', message: 'The page closed' } }
+      }
       f.remote.set(key, sub)
     }
     if (local.length) f.local.set(sub, local)
     // what the page was opened for and what it shows, once, when it first listens for them; and what waited for it
     setTimeout(() => {
+      if (f.gen !== gen || !frames.has(f.n)) return
       for (const name of STICKY) if (f.sticky[name] && !f.told.has(name) && listens(f, name)) {
         f.told.add(name)
         tellLocal(f, name, f.sticky[name])
@@ -185,6 +191,7 @@ function replayKey(f, k) {
   if (!k || typeof k.key !== 'string' || document.activeElement !== f.iframe) return
   const e = new KeyboardEvent('keydown', { key: k.key, code: String(k.code || ''), ctrlKey: !!k.ctrl, shiftKey: !!k.shift, altKey: !!k.alt, metaKey: !!k.meta, repeat: !!k.repeat, bubbles: true, cancelable: true })
   Object.defineProperty(e, 'fromPage', { value: true })
+  Object.defineProperty(e, 'fromPlugin', { value: f.plugin })
   window.dispatchEvent(e)
 }
 
@@ -240,6 +247,7 @@ function start() {
 }
 
 function endSubs(f) {
+  f.gen++
   for (const key of f.remote.keys()) invoke('plugin_unsubscribe', { sub: key }).catch(() => {})
   f.remote.clear()
   f.local.clear()
@@ -251,7 +259,7 @@ function endSubs(f) {
  */
 export function attachFrame(iframe, plugin, { role = 'window', run = {}, onAnswer = null } = {}) {
   start()
-  const f = { n: ++seq, plugin, origin: originOf(plugin), role, iframe, win: iframe.contentWindow, local: new Map(), remote: new Map(), sticky: { 'plugin.run': plain(run), 'plugin.keys': pluginKeys(plugin) }, told: new Set(), queue: [], visible: true, onAnswer }
+  const f = { n: ++seq, gen: 0, plugin, origin: originOf(plugin), role, iframe, win: iframe.contentWindow, local: new Map(), remote: new Map(), sticky: { 'plugin.run': plain(run), 'plugin.keys': pluginKeys(plugin) }, told: new Set(), queue: [], visible: true, onAnswer }
   frames.set(f.n, f)
   iframe.dataset.drop = `frame:${f.n}`
   // a page without curio.js still gets the theme's variables

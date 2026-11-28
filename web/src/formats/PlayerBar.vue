@@ -42,7 +42,7 @@ const viewPos = computed(() => {
   return viewerPosition()
 })
 const canPrev = computed(() => S.viewer && viewPos.value.pos > 0)
-const canNext = computed(() => S.viewer && viewPos.value.pos >= 0 && viewPos.value.pos < viewPos.value.length - 1)
+const canNext = computed(() => S.viewer && viewPos.value.pos >= 0 && viewPos.value.pos < viewPos.value.length - (viewPos.value.away ? 0 : 1))
 
 function applySettings() {
   const m = props.media
@@ -159,31 +159,34 @@ function lineMove(e) {
   peekAt(hoverAt.value)
 }
 const LOOP_MIN_GAP = 0.01
+let dragOff = null
+function trackDrag(move) {
+  dragOff?.()
+  const up = () => dragOff?.()
+  dragOff = () => {
+    window.removeEventListener('pointermove', move)
+    window.removeEventListener('pointerup', up)
+    window.removeEventListener('pointercancel', up)
+    dragOff = null
+  }
+  window.addEventListener('pointermove', move)
+  window.addEventListener('pointerup', up)
+  window.addEventListener('pointercancel', up)
+}
 function dragTrim(e, which) {
   e.stopPropagation()
-  const move = (ev) => {
+  trackDrag((ev) => {
     const f = atPointer(ev)
     if (which === 'in') P.loopIn = Math.min(f, P.loopOut - LOOP_MIN_GAP)
     else P.loopOut = Math.max(f, P.loopIn + LOOP_MIN_GAP)
     seekTo(which === 'in' ? P.loopIn : P.loopOut)
-  }
-  const up = () => {
-    window.removeEventListener('pointermove', move)
-    window.removeEventListener('pointerup', up)
-  }
-  window.addEventListener('pointermove', move)
-  window.addEventListener('pointerup', up)
+  })
 }
 function lineDown(e) {
   seekTo(atPointer(e))
-  const move = (ev) => seekTo(atPointer(ev))
-  const up = () => {
-    window.removeEventListener('pointermove', move)
-    window.removeEventListener('pointerup', up)
-  }
-  window.addEventListener('pointermove', move)
-  window.addEventListener('pointerup', up)
+  trackDrag((ev) => seekTo(atPointer(ev)))
 }
+onBeforeUnmount(() => dragOff?.())
 const volIcon = computed(() => (muted.value || volume.value === 0 ? 'volume-off' : volume.value < 0.5 ? 'volume-2' : 'volume'))
 </script>
 

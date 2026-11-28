@@ -25,19 +25,26 @@ export const setFrameRef = (key, c) => (c ? refs.set(key, c) : refs.delete(key))
 
 /** A page's answer, from the bridge. */
 export function pageAnswered(a) {
-  const resolve = waiting.get(a?.request)
-  if (!resolve) return
+  const entry = waiting.get(a?.request)
+  if (!entry) return
+  clearTimeout(entry.timer)
   waiting.delete(a.request)
-  resolve(a)
+  entry.resolve(a)
 }
 
-async function frameFor(role, plugin, page) {
+async function withFrame(role, plugin, page, fn) {
   const key = `${role}|${plugin}|${page}`
   let f = PJ.frames.find((x) => x.key === key)
-  if (!f) PJ.frames.push((f = { key, role, plugin, page, used: Date.now() }))
+  if (!f) PJ.frames.push((f = { key, role, plugin, page, used: Date.now(), active: 0 }))
   f.used = Date.now()
-  for (let i = 0; i < 20 && !refs.get(key); i++) await nextTick()
-  return refs.get(key)
+  f.active++
+  try {
+    for (let i = 0; i < 20 && !refs.get(key); i++) await nextTick()
+    return await fn(refs.get(key))
+  } finally {
+    f.active = Math.max(0, f.active - 1)
+    f.used = Date.now()
+  }
 }
 
 const fileUrl = (plugin, uid) => invoke('plugin_api', { plugin, op: 'item.fileUrl', args: { id: uid } }).then((r) => r.ok?.url ?? null)
@@ -46,9 +53,11 @@ const fileUrl = (plugin, uid) => invoke('plugin_api', { plugin, op: 'item.fileUr
 function ask(frame, name, data) {
   const id = ++request
   return new Promise((resolve) => {
-    waiting.set(id, resolve)
+    const timer = setTimeout(() => {
+      if (waiting.delete(id)) resolve(null)
+    }, JOB_LIMIT_MS)
+    waiting.set(id, { resolve, timer })
     frame.tell(name, { request: id, ...data })
-    setTimeout(() => waiting.delete(id) && resolve(null), JOB_LIMIT_MS)
   })
 }
 
@@ -58,9 +67,10 @@ async function thumbnail(job) {
     // the Fonts entry's thumbnails are drawn here, by no page
     if (job.plugin === 'builtin.format.font') answer = { data: await drawFontThumb(job.id, job.size) }
     else {
-      const frame = await frameFor('thumbnail', job.plugin, job.page)
-      const url = await fileUrl(job.plugin, job.uid)
-      if (frame && url) answer = await ask(frame, 'plugin.thumbnail', { item: job.uid, ext: job.ext, size: job.size, fileUrl: url })
+      answer = await withFrame('thumbnail', job.plugin, job.page, async (frame) => {
+        const url = await fileUrl(job.plugin, job.uid)
+        return frame && url ? ask(frame, 'plugin.thumbnail', { item: job.uid, ext: job.ext, size: job.size, fileUrl: url }) : null
+      })
     }
   } catch {
     /* reported as no picture: the system's thumbnailer then gets a try */
@@ -70,11 +80,12 @@ async function thumbnail(job) {
 
 // a frame or an address that can't be had leaves the file queued, for this window's next start
 async function read(job) {
-  const frame = await frameFor('extractor', job.plugin, job.page)
-  const url = await fileUrl(job.plugin, job.uid)
-  if (!frame || !url) throw new Error('no page')
-  const parts = await Promise.all(job.parts.map(async (p) => ({ role: p.role, name: p.name, item: p.uid, size: p.size, fileUrl: await fileUrl(job.plugin, p.uid).catch(() => null) })))
-  const answer = await ask(frame, 'plugin.extract', { reader: job.reader, item: job.uid, ext: job.ext, name: job.name, size: job.size, fileUrl: url, parts })
+  const answer = await withFrame('extractor', job.plugin, job.page, async (frame) => {
+    const url = await fileUrl(job.plugin, job.uid)
+    if (!frame || !url) throw new Error('no page')
+    const parts = await Promise.all(job.parts.map(async (p) => ({ role: p.role, name: p.name, item: p.uid, size: p.size, fileUrl: await fileUrl(job.plugin, p.uid).catch(() => null) })))
+    return ask(frame, 'plugin.extract', { reader: job.reader, item: job.uid, ext: job.ext, name: job.name, size: job.size, fileUrl: url, parts })
+  })
   await call('page_read_done', { id: job.id, reader: job.reader, mode: job.mode, values: answer?.values ?? null, error: answer?.error ?? null, timedOut: !answer })
 }
 
@@ -134,7 +145,7 @@ export function startPageJobs() {
         /* the library closed meanwhile */
       }
       const now = Date.now()
-      PJ.frames = PJ.frames.filter((f) => now - f.used < CLOSE_AFTER_MS)
+      PJ.frames = PJ.frames.filter((f) => f.active > 0 || now - f.used < CLOSE_AFTER_MS)
       setTimeout(tick, busy ? 0 : IDLE_MS)
     }
     tick()

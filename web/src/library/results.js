@@ -156,13 +156,17 @@ async function doSearch() {
     shownFor = key
     // an edit that left the list as it was (a folder renamed, moved or recoloured) redraws nothing
     if (sameResults(S.results, r)) return
+    const old = S.results
     S.results = markRaw(r)
     S.resultsVer++
+    // an item on show that an edit took off the list (rated in a view of the unrated, say) stays on show and selected, so the viewer doesn't close under the person
+    const away = S.viewer && indexOf(S.viewer.id) == null ? S.viewer.id : null
     // the selection keeps what is still listed: one pass that stops once all are found, no set of every result
     if (S.selected.length) {
       const want = new Set(S.selected)
       const found = new Set()
       for (const id of r.ids) if (want.has(id) && found.add(id).size === want.size) break
+      if (away != null && want.has(away)) found.add(away)
       if (found.size !== want.size) {
         S.selected = S.selected.filter((id) => found.has(id))
         loadDetail()
@@ -170,9 +174,14 @@ async function doSearch() {
     }
     S.focus = S.selected.length ? indexOf(S.selected[S.selected.length - 1]) : null
     if (S.viewer) {
-      const i = indexOf(S.viewer.id)
-      if (i == null) S.viewer = null
-      else S.viewer.index = i
+      if (away == null) {
+        S.viewer.index = indexOf(S.viewer.id)
+        S.viewer.away = false
+      } else {
+        // its index is where it was: the first item after it still listed, so stepping goes on from there
+        S.viewer.index = nextListed(old, S.viewer.index ?? 0, r)
+        S.viewer.away = true
+      }
     }
   } catch (e) {
     if (seq === searchSeq) S.queryError = errorText(e)
@@ -186,6 +195,13 @@ async function doSearch() {
       }
     }
   }
+}
+
+/** Where the list `r` goes on from position `from` of the list before it: the index of the first item from there on that it still has, or its end. */
+function nextListed(old, from, r) {
+  const listed = new Set(r.ids)
+  for (let j = Math.max(0, from); j < old.ids.length; j++) if (listed.has(old.ids[j])) return indexOf(old.ids[j])
+  return r.ids.length
 }
 
 function placeOf(id) {
@@ -347,6 +363,18 @@ export function ensureCells(ids) {
 
 /** Another library opened in this window: what was fetched or queued for the last one is dropped, and answers still on their way find their caches gone. */
 export function resetResults() {
+  searchSeq++
+  clearTimeout(searchTimer)
+  searchTimer = null
+  searchQueued = false
+  refreshAfter = false
+  shownFor = ''
+  clearTimeout(reshapeTimer)
+  reshapeTimer = null
+  S.searching = false
+  S.searchingAnew = false
+  S.results = markRaw({ ids: new Uint32Array(0), aspects: new Float32Array(0) })
+  S.resultsVer++
   forgetRandomOrder()
   clearTimeout(fetchTimer)
   fetchTimer = null
@@ -361,4 +389,5 @@ export function resetResults() {
   cellsTimer = null
   pendingCells.clear()
   S.cells = markRaw(new Map())
+  S.cellsVer++
 }

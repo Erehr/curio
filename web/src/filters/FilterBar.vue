@@ -208,17 +208,23 @@ function pick(list, not, v) {
   }
 }
 const facetReq = (id) => viewRequest(fullQuery(id))
+let facetSeq = 0
 async function loadFacets(id) {
+  const seq = ++facetSeq
   try {
-    Object.assign(facets, await call('filter_facets', { req: facetReq(id) }))
+    const res = await call('filter_facets', { req: facetReq(id) })
+    if (seq === facetSeq) Object.assign(facets, res)
   } catch {
-    Object.assign(facets, { rating: {}, favorite: 0, explicit: 0, shape: {}, kinds: {}, exts: {}, animatedExts: {}, animated: 0, folderColors: {} })
+    if (seq === facetSeq) Object.assign(facets, { rating: {}, favorite: 0, explicit: 0, shape: {}, kinds: {}, exts: {}, animatedExts: {}, animated: 0, folderColors: {} })
   }
 }
+let fieldFacetSeq = 0
 async function loadFieldFacets(id) {
+  const seq = ++fieldFacetSeq
   Object.assign(fieldFacets, { values: [], set: 0, total: 0 })
   try {
-    Object.assign(fieldFacets, await call('field_facets', { req: facetReq(id), key: fieldKey(id) }))
+    const res = await call('field_facets', { req: facetReq(id), key: fieldKey(id) })
+    if (seq === fieldFacetSeq) Object.assign(fieldFacets, res)
   } catch {}
 }
 const WITHIN = computed(() => [1, 7, 30, 90, 365].map((d) => [d, t(`filters.within.d${d}`)]))

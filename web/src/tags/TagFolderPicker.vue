@@ -46,7 +46,9 @@ const freeze = () => (atOpen.value = { recentTags: [...recentOf('tags')], recent
 const wasChecked = (v) => checked.has(v) || atOpen.value.checked.has(v)
 
 // what the selected items already have
+let loadSeq = 0
 async function loadChecked() {
+  const seq = ++loadSeq
   checked.clear()
   excluded.clear()
   const p = P.value
@@ -58,6 +60,7 @@ async function loadChecked() {
   }
   if (!p.ids?.length) return
   const s = p.ids.length === 1 ? await call('asset_detail', { id: p.ids[0] }).catch(() => null) : await call('selection_summary', { ids: p.ids }).catch(() => null)
+  if (seq !== loadSeq || P.value !== p) return
   const list = (isTags.value ? s?.tags : s?.folders) || []
   for (const x of list) checked.add(isTags.value ? x.name : x.id)
 }
@@ -87,6 +90,7 @@ watch(P, async (p, old) => {
   } else {
     freeze()
     await loadChecked()
+    if (P.value !== p) return
     freeze()
   }
   await nextTick()

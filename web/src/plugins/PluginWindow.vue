@@ -14,12 +14,18 @@ import TheToasts from '../app/TheToasts.vue'
 // A Window plugin: the app's frame and title bar around the plugin's page, which asks its questions over it.
 const frame = ref(null)
 let off = null
+let gone = false
 // opened again for other items while open: the page hears plugin.run once more
 onMounted(async () => {
   const me = getCurrentWindow().label
-  off = await on('plugin-rerun', ({ to, run }) => to === me && frame.value?.run(run))
+  const unlisten = await on('plugin-rerun', ({ to, run }) => to === me && frame.value?.run(run))
+  if (gone) unlisten()
+  else off = unlisten
 })
-onBeforeUnmount(() => off?.())
+onBeforeUnmount(() => {
+  gone = true
+  off?.()
+})
 </script>
 
 <template>
