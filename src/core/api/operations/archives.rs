@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 use crate::core::api::{file_reply, ApiError, ApiResult, Ctx};
 use crate::core::model::*;
 use crate::core::api::operations::item_adds::PathsParams;
-use crate::core::api::operations::item_adds::item_add_from_paths;
+use crate::core::api::operations::item_adds::add_paths_trusted;
 use crate::core::api::operations::said;
 use crate::core::api::operations::ids_of;
 use crate::core::api::operations::item_adds::Placing;
@@ -156,7 +156,7 @@ pub(super) fn archive_create(c: &Ctx, p: ArchiveCreate) -> ApiResult {
     std::fs::create_dir_all(&dir).map_err(|e| ApiError::new("failed", e.to_string()))?;
     let out = dir.join(&name);
     let made = crate::core::archive::create(&out, &files).map_err(|e| ApiError::new("failed", e));
-    let r = made.and_then(|_| item_add_from_paths(c, PathsParams { paths: vec![out.to_string_lossy().to_string()], copy: false, take: true, on_clash: None, wait: false, place: p.place }));
+    let r = made.and_then(|_| add_paths_trusted(c, PathsParams { paths: vec![out.to_string_lossy().to_string()], copy: false, take: true, on_clash: None, wait: false, place: p.place }));
     // an import still waiting its turn takes the file later
     if !r.as_ref().is_ok_and(|v| v["queued"] == true) {
         let _ = std::fs::remove_dir_all(&dir);

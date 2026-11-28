@@ -4,6 +4,7 @@ use crate::desktop::R;
 use crate::desktop::AppState;
 use std::path::{Path, PathBuf};
 use base64::Engine;
+use tauri::Manager;
 use crate::core::library::{changes::Aspect, changes::Changed};
 use crate::core::model::*;
 use crate::core::library::edits;
@@ -24,11 +25,12 @@ pub(super) async fn clipboard_thumbnail(state: tauri::State<'_, AppState>, ids: 
 
 /// A video's frame at a moment: as its thumbnail, on the clipboard, or saved beside it.
 #[tauri::command]
-pub(super) async fn video_frame_op(state: tauri::State<'_, AppState>, id: i64, time: f64, op: String) -> R<String> {
-    let a = state.read(|db| db.asset(id)?.ok_or_else(|| "not found".to_string()))?;
-    let src = PathBuf::from(&a.abs_path);
-    let frame = frame_with_ffmpeg(&state, &src, time)?;
-    let result = (|| -> R<String> {
+pub(super) async fn video_frame_op(app: tauri::AppHandle, id: i64, time: f64, op: String) -> R<String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let a = state.read(|db| db.asset(id)?.ok_or_else(|| "not found".to_string()))?;
+        let src = PathBuf::from(&a.abs_path);
+        let frame = frame_with_ffmpeg(&state, &src, time)?;
         match op.as_str() {
             "thumb" => {
                 apply_thumbnail(&state, vec![id], frame.clone())?;
@@ -113,8 +115,9 @@ pub(super) async fn video_frame_op(state: tauri::State<'_, AppState>, id: i64, t
             }
             other => Err(format!("unknown frame action {other}")),
         }
-    })();
-    result
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// A picture as base64 or a data: address, as plugin pages send them.
@@ -165,8 +168,10 @@ pub(super) async fn page_jobs(state: tauri::State<'_, AppState>, limit: i64, ski
 
 /// A plugin page's thumbnail, or none: the system's thumbnailer then gets a try.
 #[tauri::command]
-pub(super) async fn page_job_done(state: tauri::State<'_, AppState>, id: i64, image: Option<String>, width: Option<i64>, height: Option<i64>) -> R<()> {
-    window_thumb_done(&state, id, image, width, height, None)
+pub(super) async fn page_job_done(app: tauri::AppHandle, id: i64, image: Option<String>, width: Option<i64>, height: Option<i64>) -> R<()> {
+    tauri::async_runtime::spawn_blocking(move || window_thumb_done(&app.state::<AppState>(), id, image, width, height, None))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 fn window_thumb_done(state: &AppState, id: i64, image: Option<String>, width: Option<i64>, height: Option<i64>, duration: Option<f64>) -> R<()> {

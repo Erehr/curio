@@ -3,20 +3,23 @@
 use crate::desktop::AppState;
 use crate::desktop::R;
 use std::path::{Path, PathBuf};
+use tauri::Manager;
 use crate::core::library::{changes::Changed, LibEvent, changes::Parts};
 use crate::core::said::Said;
-use crate::desktop::config::save_config;
-use crate::desktop::config::load_config;
+use crate::desktop::config::update_config;
 
 #[tauri::command]
 pub(super) async fn export(state: tauri::State<'_, AppState>, kind: String, ids: Vec<i64>) -> R<bool> {
-    let target: Option<PathBuf> = match kind.as_str() {
+    let kind_pick = kind.clone();
+    let target: Option<PathBuf> = tauri::async_runtime::spawn_blocking(move || match kind_pick.as_str() {
         "json" => rfd::FileDialog::new().set_file_name("metadata.json").save_file(),
         "csv" => rfd::FileDialog::new().set_file_name("metadata.csv").save_file(),
         "sidecar-folder" => rfd::FileDialog::new().pick_folder(),
         "sidecar-beside" => Some(PathBuf::new()),
         _ => None,
-    };
+    })
+    .await
+    .map_err(|e| e.to_string())?;
     let Some(t) = target else { return Ok(false) };
     state.with_lib(|lib| {
         lib.job(move |db, ctx| {
@@ -64,7 +67,11 @@ pub(super) async fn backup_list(state: tauri::State<'_, AppState>) -> R<Vec<crat
 pub(super) async fn backup_restore(app: tauri::AppHandle, state: tauri::State<'_, AppState>, path: String, confirmed: bool) -> R<serde_json::Value> {
     let (lp, dest, id) = state.with_lib(|l| Ok((l.paths().clone(), l.ctx.backup_dest(), l.ctx.library_id.clone())))?;
     let file = if path.is_empty() {
-        let Some(f) = rfd::FileDialog::new().set_directory(&dest).add_filter(crate::desktop::locale::text("dialog.database", &[]), &["db"]).pick_file() else { return Ok(serde_json::json!({})) };
+        let dest_pick = dest.clone();
+        let picked = tauri::async_runtime::spawn_blocking(move || rfd::FileDialog::new().set_directory(&dest_pick).add_filter(crate::desktop::locale::text("dialog.database", &[]), &["db"]).pick_file())
+            .await
+            .map_err(|e| e.to_string())?;
+        let Some(f) = picked else { return Ok(serde_json::json!({})) };
         f
     } else {
         PathBuf::from(path)
@@ -79,11 +86,12 @@ pub(super) async fn backup_restore(app: tauri::AppHandle, state: tauri::State<'_
 }
 
 #[tauri::command]
-pub(super) async fn maintenance(state: tauri::State<'_, AppState>, op: String) -> R<String> {
+pub(super) async fn maintenance(app: tauri::AppHandle, state: tauri::State<'_, AppState>, op: String) -> R<String> {
     if op == "backup-dir" || op == "backup-default" {
         // the dialog runs without the library lock held
         let dir = if op == "backup-dir" {
-            let Some(d) = rfd::FileDialog::new().pick_folder() else { return Ok(String::new()) };
+            let picked = tauri::async_runtime::spawn_blocking(|| rfd::FileDialog::new().pick_folder()).await.map_err(|e| e.to_string())?;
+            let Some(d) = picked else { return Ok(String::new()) };
             d.to_string_lossy().to_string()
         } else {
             String::new()
@@ -96,14 +104,21 @@ pub(super) async fn maintenance(state: tauri::State<'_, AppState>, op: String) -
         });
     }
     if op == "cache-dir" || op == "cache-default" {
-        let mut cfg = load_config();
-        cfg.cache_dir = if op == "cache-dir" { rfd::FileDialog::new().pick_folder() } else { None };
-        save_config(&cfg);
+        let picked = if op == "cache-dir" {
+            let d = tauri::async_runtime::spawn_blocking(|| rfd::FileDialog::new().pick_folder()).await.map_err(|e| e.to_string())?;
+            let Some(d) = d else { return Ok(String::new()) };
+            Some(d)
+        } else {
+            None
+        };
+        update_config(|cfg| cfg.cache_dir = picked);
         return Ok("Applies when the library reopens".into());
     }
     // on a pooled connection: the status poll waits on the library lock, so a long check under it would freeze the window
     if op == "integrity" {
-        return state.read(|db| Ok(format!("Integrity check: {}", db.integrity_check(false)?.join(", "))));
+        return tauri::async_runtime::spawn_blocking(move || app.state::<AppState>().read(|db| Ok(format!("Integrity check: {}", db.integrity_check(false)?.join(", ")))))
+            .await
+            .map_err(|e| e.to_string())?;
     }
     if op == "paths" {
         let (root, thumbs, backups, id) = state.with_lib(|lib| Ok((lib.paths().root.clone(), lib.paths().thumbs.clone(), lib.ctx.backup_dest(), lib.ctx.library_id.clone())))?;

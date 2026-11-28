@@ -100,14 +100,14 @@ pub struct AppState {
     /// What the main window shows, for `app.theme` and plugin pages.
     theme: Mutex<Option<serde_json::Value>>,
     /// Files plugin pages asked for, until their bytes are fetched (see `plugin_api`).
-    frame_files: Mutex<HashMap<String, (PathBuf, String)>>,
+    frame_files: Mutex<HashMap<String, (PathBuf, String, std::time::Instant)>>,
     /// Plugin pages' event subscriptions, by id, with the window each is for.
     frame_subs: Mutex<HashMap<String, (String, Arc<AtomicBool>)>>,
     /// Item files plugin pages read by address (`item.fileUrl`), by token.
     frame_tokens: Mutex<HashMap<String, FileToken>>,
     frame_token_seq: AtomicU64,
     /// Addresses plugin pages send one file to (`item.writeUrl`): the plugin and where the file goes, by token.
-    write_tokens: Mutex<HashMap<String, (String, api::PageWrite)>>,
+    write_tokens: Mutex<HashMap<String, (String, api::PageWrite, std::time::Instant)>>,
     /// Window plugins' windows by label: what each shows and what it was opened for.
     plugin_windows: Mutex<HashMap<String, PluginWin>>,
     /// Tool windows by label: which tool each shows and what it was opened for.
@@ -291,14 +291,32 @@ impl AppState {
         };
         let out = f(&db);
         let mut pool = self.readers.lock();
-        if pool.len() < 6 && self.db_path.read().as_deref() == Some(db.path.as_path()) {
+        if pool.len() < 12 && self.db_path.read().as_deref() == Some(db.path.as_path()) {
             pool.push(db);
         }
         out
     }
 
+    /// Run an edit on the writer and wait for its result without blocking an async worker thread.
+    async fn write_wait_async<T: Send + 'static>(&self, f: impl FnOnce(&mut Db) -> R<T> + Send + 'static) -> R<T> {
+        let slot = Arc::new(Mutex::new(None));
+        let put = slot.clone();
+        let done = self.with_lib(|lib| {
+            lib.write(move |db, _| {
+                *put.lock() = Some(f(db));
+                Ok(Changed::default())
+            });
+            Ok(lib.after_writes())
+        })?;
+        let lost = || "The library closed before the edit was saved".to_string();
+        tauri::async_runtime::spawn_blocking(move || done.recv()).await.map_err(|e| e.to_string())?.map_err(|_| lost())?;
+        let r = slot.lock().take();
+        r.ok_or_else(lost)?
+    }
+
     /// Run an edit on the writer and wait for its result, without holding the library lock meanwhile.
     /// The result is handed over only once the edit is committed.
+    #[allow(dead_code)]
     fn write_wait<T: Send + 'static>(&self, f: impl FnOnce(&mut Db) -> R<T> + Send + 'static) -> R<T> {
         let slot = Arc::new(Mutex::new(None));
         let put = slot.clone();
@@ -337,6 +355,41 @@ impl AppState {
 }
 
 // ------------------------------------------------------------------ run
+
+/// Bounded worker pools for custom URI protocols so fast thumbnail tiles aren't stalled behind video/preview work or unbounded OS thread spawns.
+struct ProtocolPool {
+    tx: crossbeam_channel::Sender<Box<dyn FnOnce() + Send>>,
+}
+
+impl ProtocolPool {
+    fn new(name: &'static str, workers: usize) -> Self {
+        let (tx, rx) = crossbeam_channel::unbounded::<Box<dyn FnOnce() + Send>>();
+        for i in 0..workers {
+            let rx = rx.clone();
+            let _ = std::thread::Builder::new().name(format!("{name}-{i}")).spawn(move || {
+                while let Ok(job) = rx.recv() {
+                    job();
+                }
+            });
+        }
+        Self { tx }
+    }
+
+    fn run(&self, f: impl FnOnce() + Send + 'static) {
+        let _ = self.tx.send(Box::new(f));
+    }
+}
+
+fn protocol_pool(kind: usize) -> &'static ProtocolPool {
+    static FAST: std::sync::LazyLock<ProtocolPool> = std::sync::LazyLock::new(|| ProtocolPool::new("thumb-fast", 6));
+    static HEAVY: std::sync::LazyLock<ProtocolPool> = std::sync::LazyLock::new(|| ProtocolPool::new("thumb-heavy", 4));
+    static PLUGIN: std::sync::LazyLock<ProtocolPool> = std::sync::LazyLock::new(|| ProtocolPool::new("plugin-io", 6));
+    match kind {
+        0 => &FAST,
+        1 => &HEAVY,
+        _ => &PLUGIN,
+    }
+}
 
 /// The API sends calls that name no library to the most recently focused window.
 fn note_focus(app: &tauri::AppHandle) {
@@ -478,7 +531,8 @@ pub fn run(mut opts: StartOptions) {
             let app = ctx.app_handle().clone();
             let path = req.uri().path().to_string();
             let range = req.headers().get("range").and_then(|v| v.to_str().ok()).map(String::from);
-            std::thread::spawn(move || responder.respond(serve(&app, &path, range.as_deref())));
+            let fast = path.starts_with("/t/");
+            protocol_pool(if fast { 0 } else { 1 }).run(move || responder.respond(serve(&app, &path, range.as_deref())));
         })
         .register_asynchronous_uri_scheme_protocol("plugin", |ctx, req, responder| {
             // a service worker would outlive its page and answer for the plugin's files after they changed or it was switched off
@@ -493,7 +547,7 @@ pub fn run(mut opts: StartOptions) {
             let range = req.headers().get("range").and_then(|v| v.to_str().ok()).map(String::from);
             let method = req.method().as_str().to_string();
             let body = req.into_body();
-            std::thread::spawn(move || responder.respond(serve_plugin(&app, &host, &path, range.as_deref(), &label, &method, body)));
+            protocol_pool(2).run(move || responder.respond(serve_plugin(&app, &host, &path, range.as_deref(), &label, &method, body)));
         })
         .on_window_event(|w, e| {
             if let tauri::WindowEvent::Focused(false) = e {

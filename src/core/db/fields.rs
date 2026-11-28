@@ -257,6 +257,22 @@ impl Db {
         Ok(rows.filter_map(|r| r.ok()).collect())
     }
 
+    pub fn assets_field_values(&self, ids: &[AssetId]) -> DbResult<std::collections::HashMap<AssetId, Vec<FieldValue>>> {
+        let mut out: std::collections::HashMap<AssetId, Vec<FieldValue>> = std::collections::HashMap::new();
+        for chunk in ids.chunks(900) {
+            let ph = vec!["?"; chunk.len()].join(",");
+            let sql = format!("SELECT asset_id, field_id, idx, text_value, num_value FROM field_values WHERE asset_id IN ({ph}) ORDER BY asset_id, field_id, idx");
+            let mut st = self.conn.prepare(&sql).map_err(e)?;
+            let rows = st
+                .query_map(rusqlite::params_from_iter(chunk.iter()), |r| Ok((r.get::<_, AssetId>(0)?, FieldValue { field_id: r.get(1)?, idx: r.get(2)?, text: r.get(3)?, num: r.get(4)? })))
+                .map_err(e)?;
+            for (aid, v) in rows.flatten() {
+                out.entry(aid).or_default().push(v);
+            }
+        }
+        Ok(out)
+    }
+
     /// Validate and store values for one field on several assets (replaces previous values).
     pub fn set_field(&self, ids: &[AssetId], field: &FieldDef, raw: &RawValue) -> DbResult<()> {
         let values = typed_values(field, raw)?;

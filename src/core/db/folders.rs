@@ -579,4 +579,22 @@ impl Db {
             .map_err(e)?;
         Ok(rows.filter_map(|r| r.ok()).collect())
     }
+
+    pub fn assets_folders(&self, ids: &[AssetId]) -> DbResult<HashMap<AssetId, Vec<Folder>>> {
+        let mut out: HashMap<AssetId, Vec<Folder>> = HashMap::new();
+        for chunk in ids.chunks(900) {
+            let ph = vec!["?"; chunk.len()].join(",");
+            let sql = format!("SELECT x.asset_id, f.id, f.parent_id, f.name, f.color, f.sort_order FROM asset_folders x JOIN folders f ON f.id = x.folder_id WHERE x.asset_id IN ({ph})");
+            let mut st = self.conn.prepare(&sql).map_err(e)?;
+            let rows = st
+                .query_map(rusqlite::params_from_iter(chunk.iter()), |r| {
+                    Ok((r.get::<_, AssetId>(0)?, Folder { id: r.get(1)?, parent_id: r.get(2)?, name: r.get(3)?, color: r.get(4)?, sort_order: r.get(5)?, count: 0, icon: None, auto_tags: vec![], created_at: 0 }))
+                })
+                .map_err(e)?;
+            for (aid, f) in rows.flatten() {
+                out.entry(aid).or_default().push(f);
+            }
+        }
+        Ok(out)
+    }
 }

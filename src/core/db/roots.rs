@@ -1,6 +1,6 @@
 //! Locations: the folders a library reads, their state and what they hold.
 
-use crate::core::db::queue_link_recycles;
+use crate::core::db::{find_link_recycles, insert_link_recycles};
 use crate::core::db::fold_path;
 use crate::core::db::read_only_message;
 use crate::core::db::e;
@@ -245,10 +245,11 @@ impl Db {
     /// Remove a root from the library. Its index rows go to the trash flag first; files are
     /// never touched. With `purge` the rows (and their tags/fields) are deleted from the index.
     pub fn remove_root(&mut self, id: i64, purge: bool) -> DbResult<()> {
+        let pending = if purge { find_link_recycles(&self.conn, &format!("a.root_id = {id}"))? } else { None };
         let tx = self.conn.savepoint().map_err(e)?;
         tx.execute("DELETE FROM forgotten_files WHERE root_id = ?", [id]).map_err(e)?;
         if purge {
-            queue_link_recycles(&tx, &format!("a.root_id = {id}"))?;
+            insert_link_recycles(&tx, pending)?;
             tx.execute("DELETE FROM asset_fts WHERE rowid IN (SELECT id FROM assets WHERE root_id = ?)", [id]).map_err(e)?;
             tx.execute("DELETE FROM assets WHERE root_id = ?", [id]).map_err(e)?;
             tx.execute("DELETE FROM roots WHERE id = ?", [id]).map_err(e)?;

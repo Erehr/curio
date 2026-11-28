@@ -66,9 +66,13 @@ pub(super) async fn open_url(url: String) -> R<()> {
 /// Save text through a native save dialog (theme export and similar).
 #[tauri::command]
 pub(super) async fn save_text(name: String, content: String) -> R<bool> {
-    let Some(p) = rfd::FileDialog::new().set_file_name(&name).save_file() else { return Ok(false) };
-    std::fs::write(&p, content).map_err(|e| e.to_string())?;
-    Ok(true)
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(p) = rfd::FileDialog::new().set_file_name(&name).save_file() else { return Ok(false) };
+        std::fs::write(&p, content).map_err(|e| e.to_string())?;
+        Ok(true)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 fn read_capped_text(path: &Path) -> R<String> {
@@ -98,9 +102,7 @@ pub(super) async fn pick_theme_file() -> R<Option<String>> {
     tauri::async_runtime::spawn_blocking(|| {
         let Some(p) = rfd::FileDialog::new().pick_file() else { return Ok(None) };
         let shown = p.to_string_lossy().into_owned();
-        let mut cfg = crate::desktop::config::load_config();
-        cfg.theme_file = Some(p);
-        crate::desktop::config::save_config(&cfg);
+        crate::desktop::config::update_config(|cfg| cfg.theme_file = Some(p));
         Ok(Some(shown))
     })
     .await
@@ -111,9 +113,7 @@ pub(super) async fn pick_theme_file() -> R<Option<String>> {
 #[tauri::command]
 pub(super) async fn clear_theme_file() -> R<()> {
     tauri::async_runtime::spawn_blocking(|| {
-        let mut cfg = crate::desktop::config::load_config();
-        cfg.theme_file = None;
-        crate::desktop::config::save_config(&cfg);
+        crate::desktop::config::update_config(|cfg| cfg.theme_file = None);
         Ok(())
     })
     .await

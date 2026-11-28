@@ -101,7 +101,7 @@ pub struct Lines {
 /// A carriage return ends a line too, as progress bars redraw their line with one.
 pub fn run_lines(program: &str, args: &[String], stdin: Option<&[u8]>, dir: Option<&std::path::Path>, env: &[(String, String)], timeout: Duration, stop: &std::sync::atomic::AtomicBool, line: &mut dyn FnMut(Pipe, &str), keep: usize) -> Result<Lines, String> {
     let (mut child, group) = start(program, args, stdin, dir, env)?;
-    let (tx, rx) = crossbeam_channel::unbounded::<(Pipe, String)>();
+    let (tx, rx) = crossbeam_channel::bounded::<(Pipe, String)>(4096);
     let read_lines = |pipe: Option<Box<dyn Read + Send>>, which: Pipe, tx: crossbeam_channel::Sender<(Pipe, String)>| {
         std::thread::spawn(move || {
             let Some(mut p) = pipe else { return };
@@ -131,20 +131,31 @@ pub fn run_lines(program: &str, args: &[String], stdin: Option<&[u8]>, dir: Opti
     read_lines(child.stderr.take().map(|p| Box::new(p) as Box<dyn Read + Send>), Pipe::Err, tx);
     let mut out = Lines::default();
     let (mut tail_out, mut tail_err) = (std::collections::VecDeque::<String>::new(), std::collections::VecDeque::<String>::new());
+    let (mut out_bytes, mut err_bytes) = (0usize, 0usize);
     let mut take = |which: Pipe, s: String, line: &mut dyn FnMut(Pipe, &str)| {
         line(which, &s);
-        let tail = if which == Pipe::Out { &mut tail_out } else { &mut tail_err };
+        let (tail, bytes) = if which == Pipe::Out { (&mut tail_out, &mut out_bytes) } else { (&mut tail_err, &mut err_bytes) };
+        *bytes += s.len() + 1;
         tail.push_back(s);
-        while tail.iter().map(|l| l.len() + 1).sum::<usize>() > keep && tail.len() > 1 {
-            tail.pop_front();
+        while *bytes > keep && tail.len() > 1 {
+            if let Some(old) = tail.pop_front() {
+                *bytes = bytes.saturating_sub(old.len() + 1);
+            }
         }
     };
     let deadline = Instant::now() + timeout;
+    let mut pipes_open = true;
     loop {
-        match rx.recv_timeout(Duration::from_millis(50)) {
-            Ok((which, s)) => take(which, s, line),
-            Err(crossbeam_channel::RecvTimeoutError::Disconnected) => {}
-            Err(crossbeam_channel::RecvTimeoutError::Timeout) => {}
+        if pipes_open {
+            match rx.recv_timeout(Duration::from_millis(50)) {
+                Ok((which, s)) => take(which, s, line),
+                Err(crossbeam_channel::RecvTimeoutError::Disconnected) => {
+                    pipes_open = false;
+                }
+                Err(crossbeam_channel::RecvTimeoutError::Timeout) => {}
+            }
+        } else {
+            std::thread::sleep(Duration::from_millis(50));
         }
         if stop.load(std::sync::atomic::Ordering::Relaxed) {
             group.kill(&mut child);
@@ -257,8 +268,11 @@ impl Group {
     fn of(child: &std::process::Child) -> Group {
         use std::os::windows::io::AsRawHandle;
         use windows::Win32::Foundation::{CloseHandle, HANDLE};
-        use windows::Win32::System::JobObjects::{AssignProcessToJobObject, CreateJobObjectW};
+        use windows::Win32::System::JobObjects::{AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation, SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE};
         let job = unsafe { CreateJobObjectW(None, windows::core::PCWSTR::null()) }.ok().filter(|job| {
+            let mut info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+            info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            let _ = unsafe { SetInformationJobObject(*job, JobObjectExtendedLimitInformation, &info as *const _ as *const std::ffi::c_void, std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32) };
             let ok = unsafe { AssignProcessToJobObject(*job, HANDLE(child.as_raw_handle())) }.is_ok();
             if !ok {
                 let _ = unsafe { CloseHandle(*job) };

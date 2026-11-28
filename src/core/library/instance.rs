@@ -192,11 +192,13 @@ pub fn holder(lib: &Path) -> Option<Holder> {
 
 /// Ask the window holding a library to do something. Returns false when it can't be reached.
 pub fn tell(holder: &Holder, route: &str, body: &serde_json::Value) -> Result<serde_json::Value, String> {
+    static AGENT: std::sync::LazyLock<ureq::Agent> = std::sync::LazyLock::new(|| ureq::AgentBuilder::new().timeout_connect(std::time::Duration::from_secs(5)).timeout_read(std::time::Duration::from_secs(120)).build());
     if holder.port == 0 {
         return Err("that window is still starting".into());
     }
     let url = format!("http://127.0.0.1:{}/{route}", holder.port);
-    let resp = ureq::post(&url)
+    let resp = AGENT
+        .post(&url)
         .set("X-Curio-Token", &holder.token)
         .set("Content-Type", "application/json")
         .send_string(&body.to_string())
@@ -244,17 +246,18 @@ pub fn in_library_store(path: &Path) -> bool {
     })
 }
 
-/// The file holds the control token: on Unix only this user may read it.
+/// The file holds the control token: on Unix only this user may read it, replaced atomically so readers never see a half-written file.
 fn write_private(path: &Path, data: &[u8]) {
+    let tmp = path.with_extension(format!("{}.{:016x}.tmp", std::process::id(), fastrand::u64(..)));
     #[cfg(unix)]
-    {
+    let wrote = {
         use std::io::Write;
         use std::os::unix::fs::OpenOptionsExt;
-        let _ = std::fs::remove_file(path);
-        if let Ok(mut f) = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(path) {
-            let _ = f.write_all(data);
-        }
-    }
+        std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&tmp).and_then(|mut f| f.write_all(data)).is_ok()
+    };
     #[cfg(not(unix))]
-    let _ = std::fs::write(path, data);
+    let wrote = std::fs::write(&tmp, data).is_ok();
+    if !wrote || std::fs::rename(&tmp, path).is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
 }

@@ -31,7 +31,7 @@ use crate::core::api::operations::locations::location_of;
 use crate::core::api::operations::item_edits::one_tag;
 use crate::core::api::operations::item_edits::folders_exist;
 use crate::core::api::operations::item_edits::TagRef;
-use crate::core::api::operations::item_json;
+use crate::core::api::operations::items_json;
 use crate::core::api::operations::assets_in_order;
 
 /// Has the window do something and waits for its answer.
@@ -89,7 +89,7 @@ pub(super) fn app_theme(c: &Ctx, _: Nothing) -> ApiResult {
 
 pub(super) fn selection_get(c: &Ctx, _: Nothing) -> ApiResult {
     let sel = c.host.selection();
-    let items = read(c.host, |db| Ok(assets_in_order(db, &sel)?.iter().map(|a| item_json(c, db, a)).collect::<Vec<_>>()))?;
+    let items = read(c.host, |db| Ok(items_json(c, db, &assets_in_order(db, &sel)?)))?;
     Ok(Value::Array(items))
 }
 

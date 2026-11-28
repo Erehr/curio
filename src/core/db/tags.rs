@@ -70,6 +70,20 @@ impl Db {
         Ok(rows.filter_map(|r| r.ok()).collect())
     }
 
+    pub fn assets_tags(&self, ids: &[AssetId]) -> DbResult<std::collections::HashMap<AssetId, Vec<Tag>>> {
+        let mut out: std::collections::HashMap<AssetId, Vec<Tag>> = std::collections::HashMap::new();
+        for chunk in ids.chunks(900) {
+            let ph = vec!["?"; chunk.len()].join(",");
+            let sql = format!("SELECT x.asset_id, t.id, t.name, t.group_id, t.color FROM asset_tags x JOIN tags t ON t.id = x.tag_id WHERE x.asset_id IN ({ph}) ORDER BY x.asset_id, t.name COLLATE NOCASE");
+            let mut st = self.conn.prepare(&sql).map_err(e)?;
+            let rows = st.query_map(rusqlite::params_from_iter(chunk.iter()), |r| Ok((r.get::<_, AssetId>(0)?, Tag { id: r.get(1)?, name: r.get(2)?, group_id: r.get(3)?, color: r.get(4)?, group_ids: vec![], count: 0, starred: false }))).map_err(e)?;
+            for (aid, tag) in rows.flatten() {
+                out.entry(aid).or_default().push(tag);
+            }
+        }
+        Ok(out)
+    }
+
     pub fn tags(&self) -> DbResult<Vec<Tag>> {
         let mut st = self
             .conn

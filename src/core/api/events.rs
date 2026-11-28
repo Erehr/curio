@@ -423,6 +423,8 @@ pub struct Gather {
 struct Source {
     live: bool,
     last: Option<String>,
+    fails: u32,
+    retry_after: Option<std::time::Instant>,
 }
 
 impl Gather {
@@ -481,15 +483,14 @@ impl Gather {
             }
             held_was = Some(states);
             let me = self.host.me();
-            for (_, h) in held {
-                if h.port == me.port && h.token == me.token {
-                    continue;
-                }
-                let key = (h.port, h.token.clone());
+            let now = std::time::Instant::now();
+            let active_keys: HashSet<(u16, String)> = held.iter().filter(|(_, h)| !(h.port == me.port && h.token == me.token)).map(|(_, h)| (h.port, h.token.clone())).collect();
+            self.sources.lock().unwrap_or_else(|e| e.into_inner()).retain(|k, src| src.live || active_keys.contains(k));
+            for key in active_keys {
                 let last = {
                     let mut s = self.sources.lock().unwrap_or_else(|e| e.into_inner());
                     let src = s.entry(key.clone()).or_default();
-                    if src.live {
+                    if src.live || src.retry_after.is_some_and(|t| now < t) {
                         continue;
                     }
                     src.live = true;
@@ -509,7 +510,9 @@ impl Gather {
             None => json!({"kept": true}),
         };
         let agent = ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(5)).timeout_read(HEARTBEAT * 3).build();
+        let mut connected = false;
         if let Ok(resp) = agent.post(&format!("http://127.0.0.1:{}/events", key.0)).set("X-Curio-Token", &key.1).send_string(&body.to_string()) {
+            connected = true;
             for line in std::io::BufReader::new(resp.into_reader()).lines() {
                 let Ok(line) = line else { break };
                 if self.stopped() {
@@ -518,13 +521,24 @@ impl Gather {
                 let Ok(e) = serde_json::from_str::<Event>(&line) else { continue };
                 if let Some(src) = self.sources.lock().unwrap_or_else(|e| e.into_inner()).get_mut(&key) {
                     src.last = Some(e.id.clone());
+                    src.fails = 0;
+                    src.retry_after = None;
                 }
                 self.all.put(Arc::new(e));
             }
         }
         if let Some(src) = self.sources.lock().unwrap_or_else(|e| e.into_inner()).get_mut(&key) {
             src.live = false;
+            if connected {
+                src.fails = 0;
+                src.retry_after = None;
+            } else {
+                src.fails = src.fails.saturating_add(1);
+                src.retry_after = Some(std::time::Instant::now() + Duration::from_secs(1u64 << src.fails.min(4)));
+            }
         }
-        let _ = self.wake.0.try_send(());
+        if connected {
+            let _ = self.wake.0.try_send(());
+        }
     }
 }

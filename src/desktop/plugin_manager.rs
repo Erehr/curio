@@ -155,7 +155,8 @@ pub(super) async fn plugin_op(state: tauri::State<'_, AppState>, op: String, id:
     prune_plugin_dirs(&mut cfg);
     match op.as_str() {
         "add-dir" => {
-            let Some(d) = rfd::FileDialog::new().set_title(crate::desktop::locale::text("dialog.pluginFolder", &[])).pick_folder() else { return Ok(String::new()) };
+            let picked = tauri::async_runtime::spawn_blocking(|| rfd::FileDialog::new().set_title(crate::desktop::locale::text("dialog.pluginFolder", &[])).pick_folder()).await.map_err(|e| e.to_string())?;
+            let Some(d) = picked else { return Ok(String::new()) };
             if !d.join("plugin.json").is_file() {
                 return Err("That folder has no plugin.json. Choose a single plugin folder.".into());
             }
@@ -170,8 +171,10 @@ pub(super) async fn plugin_op(state: tauri::State<'_, AppState>, op: String, id:
                 cfg.plugin_dirs.push(d);
                 save_config(&cfg);
             }
-            let _ = state.with_lib(|l| Ok(l.reload_plugins(&plugin_dirs(&cfg))))?.recv();
-            let _ = state.with_lib(|l| Ok(l.set_plugin(&pid, true, asks, &plugin_dirs(&cfg))))?.recv();
+            let rx1 = state.with_lib(|l| Ok(l.reload_plugins(&plugin_dirs(&cfg))))?;
+            let _ = tauri::async_runtime::spawn_blocking(move || rx1.recv()).await;
+            let rx2 = state.with_lib(|l| Ok(l.set_plugin(&pid, true, asks, &plugin_dirs(&cfg))))?;
+            let _ = tauri::async_runtime::spawn_blocking(move || rx2.recv()).await;
             state.refresh_handlers();
             return Ok(String::new());
         }
@@ -182,23 +185,27 @@ pub(super) async fn plugin_op(state: tauri::State<'_, AppState>, op: String, id:
                 return Err("Only externally added plugins can be removed here.".into());
             }
             save_config(&cfg);
-            let _ = state.with_lib(|l| Ok(l.remove_plugin(&pid, &plugin_dirs(&cfg))))?.recv();
+            let rx = state.with_lib(|l| Ok(l.remove_plugin(&pid, &plugin_dirs(&cfg))))?;
+            let _ = tauri::async_runtime::spawn_blocking(move || rx.recv()).await;
             state.refresh_handlers();
             return Ok(String::new());
         }
         // a plugin of the kind asked for, written where the person chooses, that plugin folder added and switched on
         "example" => {
             let kind = kind.unwrap_or_else(|| "window".into());
-            let Some(d) = rfd::FileDialog::new().set_title(crate::desktop::locale::text("dialog.examplePlugin", &[])).pick_folder() else { return Ok(String::new()) };
+            let picked = tauri::async_runtime::spawn_blocking(|| rfd::FileDialog::new().set_title(crate::desktop::locale::text("dialog.examplePlugin", &[])).pick_folder()).await.map_err(|e| e.to_string())?;
+            let Some(d) = picked else { return Ok(String::new()) };
             let (folder, pid) = plugins::examples::write_example(&d, &kind)?;
             let canon = crate::core::system::filesystem::canonical(&folder);
             if !cfg.plugin_dirs.iter().any(|x| crate::core::system::filesystem::canonical(x) == canon) {
                 cfg.plugin_dirs.push(folder.clone());
                 save_config(&cfg);
             }
-            let _ = state.with_lib(|l| Ok(l.reload_plugins(&plugin_dirs(&cfg))))?.recv();
+            let rx1 = state.with_lib(|l| Ok(l.reload_plugins(&plugin_dirs(&cfg))))?;
+            let _ = tauri::async_runtime::spawn_blocking(move || rx1.recv()).await;
             let asks = state.with_lib(|l| Ok(l.plugins().iter().find(|p| p.manifest.id == pid).map(|p| p.manifest.permissions.clone()).unwrap_or_default()))?;
-            let _ = state.with_lib(|l| Ok(l.set_plugin(&pid, true, asks, &plugin_dirs(&cfg))))?.recv();
+            let rx2 = state.with_lib(|l| Ok(l.set_plugin(&pid, true, asks, &plugin_dirs(&cfg))))?;
+            let _ = tauri::async_runtime::spawn_blocking(move || rx2.recv()).await;
             state.refresh_handlers();
             return Ok(format!("Example plugin made in {}", folder.display()));
         }
@@ -216,7 +223,7 @@ pub(super) async fn plugin_op(state: tauri::State<'_, AppState>, op: String, id:
             }
             // waited for outside the library lock
             let done = state.with_lib(|l| Ok(l.set_plugin(&id, turning_on, granted.clone().unwrap_or_default(), &plugin_dirs(&cfg))))?;
-            let _ = done.recv();
+            let _ = tauri::async_runtime::spawn_blocking(move || done.recv()).await;
         }
         // a plugin's files read again: what is missing (`kind` "missing"), or everything (`kind` "all"); its readers through the queue, a format's thumbnails made again
         "read-again" => {
@@ -230,10 +237,15 @@ pub(super) async fn plugin_op(state: tauri::State<'_, AppState>, op: String, id:
                 let exts: Vec<String> = p.manifest.formats.iter().flat_map(|f| f.exts.iter().map(|e| e.trim_start_matches('.').to_lowercase())).collect();
                 Ok((exts, l.contributions().readers.iter().filter(|r| r.owner == pid).map(|r| r.info(true)).collect::<Vec<_>>()))
             })?;
-            let thumbs = state.write_wait(move |db| db.remake_thumbs(&exts, all))?;
+            let thumbs = state.write_wait_async(move |db| db.remake_thumbs(&exts, all)).await?;
             let mode = if all { crate::core::metadata::readers::Mode::All } else { crate::core::metadata::readers::Mode::Missing };
             let hub = state.hub.clone();
-            let files = if readers.is_empty() { 0 } else { state.with_lib(|l| Ok(l.rescan(readers, None, mode, Some(hub), None)))?.recv().map_err(|e| e.to_string())??.1 };
+            let files = if readers.is_empty() {
+                0
+            } else {
+                let rx = state.with_lib(|l| Ok(l.rescan(readers, None, mode, Some(hub), None)))?;
+                tauri::async_runtime::spawn_blocking(move || rx.recv()).await.map_err(|e| e.to_string())?.map_err(|e| e.to_string())??.1
+            };
             let n = thumbs.max(files);
             return Ok(match n {
                 0 => "Nothing to rescan".into(),

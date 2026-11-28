@@ -41,25 +41,52 @@ pub fn receive(dir: &Path, body: &mut dyn Read, length: Option<u64>, token: &str
     }
     std::fs::create_dir_all(dir).map_err(|e| ApiError::new("failed", e.to_string()))?;
     sweep(dir, false);
-    if let (Some(n), Some(free)) = (length, crate::core::system::filesystem::free_space(dir)) {
-        if n.saturating_add(MARGIN) > free {
+    if let Some(free) = crate::core::system::filesystem::free_space(dir) {
+        let need = length.unwrap_or(0).saturating_add(MARGIN);
+        if need > free {
             return Err(ApiError::new("too_large", "There isn't room for it on the drive Curio keeps its data on"));
         }
     }
     let id = format!("{:032x}", fastrand::u128(..));
     let part = dir.join(format!("{id}.part"));
-    let written = std::fs::File::create(&part).and_then(|mut f| std::io::copy(&mut body.take(max + 1), &mut f));
     let fail = |e: ApiError| {
         let _ = std::fs::remove_file(&part);
         Err(e)
     };
-    let size = match written {
-        Ok(n) => n,
+    let mut file = match std::fs::File::create(&part) {
+        Ok(f) => f,
         Err(e) => return fail(ApiError::new("failed", format!("The upload broke off: {e}"))),
     };
-    if size > max {
-        return fail(too_large());
+    let mut buf = vec![0u8; 256 << 10];
+    let mut size = 0u64;
+    let mut next_space_check = 32u64 << 20;
+    loop {
+        let n = match body.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => n,
+            Err(e) => {
+                drop(file);
+                return fail(ApiError::new("failed", format!("The upload broke off: {e}")));
+            }
+        };
+        size += n as u64;
+        if size > max {
+            drop(file);
+            return fail(too_large());
+        }
+        if let Err(e) = std::io::Write::write_all(&mut file, &buf[..n]) {
+            drop(file);
+            return fail(ApiError::new("failed", format!("The upload broke off: {e}")));
+        }
+        if size >= next_space_check {
+            next_space_check = size.saturating_add(32 << 20);
+            if crate::core::system::filesystem::free_space(dir).is_some_and(|free| free < MARGIN) {
+                drop(file);
+                return fail(ApiError::new("too_large", "There isn't room for it on the drive Curio keeps its data on"));
+            }
+        }
     }
+    drop(file);
     if size == 0 {
         return fail(ApiError::new("bad_request", "The upload is empty"));
     }

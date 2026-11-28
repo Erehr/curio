@@ -19,6 +19,20 @@ pub(super) fn new_token() -> String {
     format!("{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple())
 }
 
+const MAX_CONTROL_BODY: u64 = 64 << 20;
+
+fn read_control_json(req: &mut tiny_http::Request) -> Result<serde_json::Value, ()> {
+    if req.body_length().is_some_and(|n| n as u64 > MAX_CONTROL_BODY) {
+        return Err(());
+    }
+    let mut body = String::new();
+    let n = std::io::Read::read_to_string(&mut std::io::Read::take(req.as_reader(), MAX_CONTROL_BODY + 1), &mut body).map_err(|_| ())?;
+    if n as u64 > MAX_CONTROL_BODY {
+        return Err(());
+    }
+    Ok(serde_json::from_str(&body).unwrap_or_default())
+}
+
 /// Lets another window of the app raise this one or hand it files. Loopback only; requests must
 /// carry the token this process wrote into the library folder.
 pub(super) fn start_control_server(app: &tauri::AppHandle) {
@@ -42,21 +56,27 @@ pub(super) fn start_control_server(app: &tauri::AppHandle) {
                 let _ = req.respond(tiny_http::Response::empty(503));
                 continue;
             }
-            let mut body = String::new();
-            let _ = std::io::Read::read_to_string(req.as_reader(), &mut body);
-            let v: serde_json::Value = serde_json::from_str(&body).unwrap_or_default();
-            if req.url() == "/api" {
+            let url = req.url().to_string();
+            if url == "/api" {
                 let app = app.clone();
                 std::thread::spawn(move || {
+                    let Ok(v) = read_control_json(&mut req) else {
+                        let _ = req.respond(tiny_http::Response::empty(413));
+                        return;
+                    };
                     let reply = api::answer_forwarded(&AppHost(app), &v);
                     let _ = req.respond(tiny_http::Response::from_string(reply.to_string()));
                 });
                 continue;
             }
             // a question for a person that the process on the API's port has no window to ask
-            if req.url() == "/ask" {
+            if url == "/ask" {
                 let app = app.clone();
                 std::thread::spawn(move || {
+                    let Ok(v) = read_control_json(&mut req) else {
+                        let _ = req.respond(tiny_http::Response::empty(413));
+                        return;
+                    };
                     let asked = (v["op"] == "pair.ask").then(|| window_call(&app, "main", "pair.ask", v["args"].clone(), true)).flatten();
                     let reply = match asked {
                         Some(Ok(ok)) => serde_json::json!({ "ok": ok }),
@@ -68,12 +88,22 @@ pub(super) fn start_control_server(app: &tauri::AppHandle) {
                 continue;
             }
             // the router gathers this library's events for the API's subscribers
-            if req.url() == "/events" {
+            if url == "/events" {
                 let hub = app.state::<AppState>().hub.clone();
-                std::thread::spawn(move || api::events::serve_lines(&hub, &v, req));
+                std::thread::spawn(move || {
+                    let Ok(v) = read_control_json(&mut req) else {
+                        let _ = req.respond(tiny_http::Response::empty(413));
+                        return;
+                    };
+                    api::events::serve_lines(&hub, &v, req);
+                });
                 continue;
             }
-            match req.url() {
+            let Ok(v) = read_control_json(&mut req) else {
+                let _ = req.respond(tiny_http::Response::empty(413));
+                continue;
+            };
+            match url.as_str() {
                 "/focus" => show_main(&app),
                 // another window changed something this one shows (see `announce`)
                 "/event" => {

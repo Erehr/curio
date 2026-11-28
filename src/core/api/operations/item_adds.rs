@@ -143,6 +143,11 @@ pub(super) fn item_add_from_paths(c: &Ctx, p: PathsParams) -> ApiResult {
     once(c, p.place.request_id.clone(), |req| add_paths_once(c, p, req))
 }
 
+/// Internal import of a file Curio created itself (e.g. `archive.create`), bypassing `files.outside`.
+pub(super) fn add_paths_trusted(c: &Ctx, p: PathsParams) -> ApiResult {
+    once(c, p.place.request_id.clone(), |req| add_paths_once(c, p, req))
+}
+
 fn add_paths_once(c: &Ctx, p: PathsParams, req: Option<crate::core::api::requests::Request>) -> ApiResult {
     let clash: OnClash = match &p.on_clash {
         Some(s) => serde_json::from_value(json!(s)).map_err(|_| bad(format!("Unknown onClash {s}: keep, replace or skip")))?,

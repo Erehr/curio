@@ -97,9 +97,21 @@ fn map_paths(c: &mut AppConfig, f: impl Fn(&Path) -> PathBuf) {
     }
 }
 
+static CONFIG_LOCK: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
+
 /// Windows are separate processes sharing this file, so it is replaced whole. A file that can't be read back is set aside rather than overwritten.
 pub(super) fn save_config(c: &AppConfig) {
+    let _g = CONFIG_LOCK.lock();
     save_config_in(&config_dir(), c)
+}
+
+/// Atomically load, mutate and save `app.json` under the process config lock so concurrent commands don't overwrite each other.
+pub(super) fn update_config(f: impl FnOnce(&mut AppConfig)) {
+    let _g = CONFIG_LOCK.lock();
+    let dir = config_dir();
+    let mut cfg = load_config_from(&dir);
+    f(&mut cfg);
+    save_config_in(&dir, &cfg);
 }
 
 fn save_config_in(dir: &Path, c: &AppConfig) {
@@ -122,7 +134,7 @@ fn save_config_in(dir: &Path, c: &AppConfig) {
         map_paths(&mut c, |p| crate::core::system::app_dirs::relative_to(base, p).map(PathBuf::from).unwrap_or_else(|| p.to_path_buf()));
     }
     let Ok(s) = serialize_config(&c) else { return };
-    let tmp = dir.join(format!("app.json.{}.tmp", std::process::id()));
+    let tmp = dir.join(format!("app.json.{}.{:016x}.tmp", std::process::id(), fastrand::u64(..)));
     if let Err(e) = std::fs::write(&tmp, s).and_then(|_| std::fs::rename(&tmp, &path)) {
         logging::error(&format!("settings not saved: {e}"));
         let _ = std::fs::remove_file(&tmp);

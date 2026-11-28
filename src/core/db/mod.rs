@@ -59,23 +59,34 @@ const PURGE_OPS: &str = "INSERT INTO file_ops(kind, root_id, rel_path, asset_uid
 /// The item's filter is part of the WHERE here: anything appended would land after the upsert clause.
 const PURGE_FORGET: &str = "INSERT INTO forgotten_files(root_id, rel_path, size, mtime) SELECT a.root_id, a.rel_path, a.size, a.mtime FROM assets a JOIN roots r ON r.id = a.root_id WHERE a.deleted = 1 AND r.kind = 'linked' AND r.explicit_only = 0 AND a.id = ?1 ON CONFLICT(root_id, rel_path) DO UPDATE SET size = excluded.size, mtime = excluded.mtime";
 
-/// Queue for the Recycle Bin the store links of indexed items matching `filter` (on `a`, the item), which are about to be forgotten; their location files stay. Each op records the link's size and date as they are now.
-fn queue_link_recycles(conn: &Connection, filter: &str) -> DbResult<()> {
+/// Collects and stats store links of indexed items matching `filter` (on `a`, the item) BEFORE starting a write transaction, so disk I/O stays off the SQLite write lock.
+fn find_link_recycles(conn: &Connection, filter: &str) -> DbResult<Option<(i64, Vec<(String, String, Option<i64>, Option<i64>)>)>> {
     let store: Option<(i64, String)> = conn.query_row("SELECT id, path FROM roots WHERE kind = 'managed' ORDER BY id LIMIT 1", [], |r| Ok((r.get(0)?, r.get(1)?))).optional().map_err(e)?;
-    let Some((root, base)) = store else { return Ok(()) };
+    let Some((root, base)) = store else { return Ok(None) };
     let rows: Vec<(String, String)> = {
         let mut st = conn.prepare(&format!("SELECT p.rel_path, uid_text(a.uid) FROM placements p JOIN assets a ON a.id = p.asset_id JOIN roots r ON r.id = a.root_id WHERE r.kind <> 'managed' AND {filter}")).map_err(e)?;
         let q = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).map_err(e)?;
         q.filter_map(|r| r.ok()).collect()
     };
+    let statted = rows
+        .into_iter()
+        .map(|(rel, uid)| {
+            let st = filesystem::stat(&filesystem::db_to_abs(&base, &rel)).ok();
+            (rel, uid, st.as_ref().map(|s| s.size as i64), st.as_ref().and_then(|s| s.mtime))
+        })
+        .collect();
+    Ok(Some((root, statted)))
+}
+
+fn insert_link_recycles(conn: &Connection, pending: Option<(i64, Vec<(String, String, Option<i64>, Option<i64>)>)>) -> DbResult<()> {
+    let Some((root, rows)) = pending else { return Ok(()) };
+    if rows.is_empty() {
+        return Ok(());
+    }
     let now = now_ms();
-    for (rel, uid) in rows {
-        let st = filesystem::stat(&filesystem::db_to_abs(&base, &rel)).ok();
-        conn.execute(
-            "INSERT INTO file_ops(kind, root_id, rel_path, asset_uid, size, mtime, created_at) VALUES('recycle', ?, ?, uid_bytes(?), ?, ?, ?)",
-            params![root, rel, uid, st.as_ref().map(|s| s.size as i64), st.as_ref().and_then(|s| s.mtime), now],
-        )
-        .map_err(e)?;
+    let mut st = conn.prepare_cached("INSERT INTO file_ops(kind, root_id, rel_path, asset_uid, size, mtime, created_at) VALUES('recycle', ?, ?, uid_bytes(?), ?, ?, ?)").map_err(e)?;
+    for (rel, uid, size, mtime) in rows {
+        st.execute(params![root, rel, uid, size, mtime, now]).map_err(e)?;
     }
     Ok(())
 }

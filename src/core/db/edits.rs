@@ -1,6 +1,6 @@
 //! Edits to what a person sets on items: names, ratings, notes, colors and the like.
 
-use crate::core::db::queue_link_recycles;
+use crate::core::db::{find_link_recycles, insert_link_recycles};
 use crate::core::db::PURGE_FORGET;
 use crate::core::db::PURGE_OPS;
 use crate::core::db::e;
@@ -126,16 +126,25 @@ impl Db {
     pub fn purge_items(&mut self, ids: &[AssetId]) -> DbResult<usize> {
         // the files grouped into an item go with it; listed before any row goes, as a gone item lets go of its members
         let ids = &self.with_members(ids)?;
+        let mut link_recycles = Vec::new();
+        for chunk in ids.chunks(900) {
+            let list = chunk.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
+            if let Some(found) = find_link_recycles(&self.conn, &format!("a.deleted = 1 AND a.id IN ({list})"))? {
+                link_recycles.push(found);
+            }
+        }
         let tx = self.conn.savepoint().map_err(e)?;
         let mut n = 0;
         {
+            for pending in link_recycles {
+                insert_link_recycles(&tx, Some(pending))?;
+            }
             let mut op = tx.prepare_cached(&format!("{PURGE_OPS} AND a.id = ?2")).map_err(e)?;
             let mut forget = tx.prepare_cached(PURGE_FORGET).map_err(e)?;
             let mut fts = tx.prepare_cached("DELETE FROM asset_fts WHERE rowid = ?1 AND EXISTS (SELECT 1 FROM assets WHERE id = ?1 AND deleted = 1)").map_err(e)?;
             let mut row = tx.prepare_cached("DELETE FROM assets WHERE id = ? AND deleted = 1").map_err(e)?;
             let now = now_ms();
             for id in ids {
-                queue_link_recycles(&tx, &format!("a.deleted = 1 AND a.id = {id}"))?;
                 op.execute(params![now, id]).map_err(e)?;
                 forget.execute([id]).map_err(e)?;
                 fts.execute([id]).map_err(e)?;

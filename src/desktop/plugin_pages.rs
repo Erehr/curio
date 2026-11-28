@@ -68,6 +68,20 @@ struct FrameHost {
     plugin: String,
 }
 
+/// How long unclaimed `frame_files` and `write_tokens` stay valid before eviction.
+const FRAME_TOKEN_TTL: Duration = Duration::from_secs(600);
+const FRAME_FILES_CAP: usize = 512;
+const FRAME_SUBS_CAP: usize = 512;
+
+fn prune_oldest<T>(map: &mut std::collections::HashMap<String, T>, cap: usize, at: impl Fn(&T) -> std::time::Instant) {
+    let now = std::time::Instant::now();
+    map.retain(|_, v| now.saturating_duration_since(at(v)) < FRAME_TOKEN_TTL);
+    while map.len() >= cap {
+        let Some(oldest) = map.iter().min_by_key(|(_, v)| at(v)).map(|(k, _)| k.clone()) else { break };
+        map.remove(&oldest);
+    }
+}
+
 /// Tokens kept for `item.fileUrl` addresses; past this the oldest go.
 const FRAME_TOKENS: usize = 4096;
 
@@ -145,11 +159,8 @@ impl api::Host for FrameHost {
         let st = self.app.0.state::<AppState>();
         let token = new_token();
         let mut map = st.write_tokens.lock();
-        // addresses never used are dropped once there are many
-        if map.len() >= FRAME_TOKENS {
-            map.clear();
-        }
-        map.insert(token.clone(), (self.plugin.clone(), w));
+        prune_oldest(&mut map, FRAME_TOKENS, |(_, _, at)| *at);
+        map.insert(token.clone(), (self.plugin.clone(), w, std::time::Instant::now()));
         Some(format!("{}/{}/~write/{token}", plugin_origin(&self.plugin), self.plugin))
     }
 }
@@ -172,7 +183,9 @@ pub(super) async fn plugin_api(window: tauri::WebviewWindow, app: tauri::AppHand
             Ok(v) => match api::as_file(&v).filter(|_| bytes) {
                 Some((path, mime)) => {
                     let key = new_token();
-                    st.frame_files.lock().insert(key.clone(), (path, mime.clone()));
+                    let mut files = st.frame_files.lock();
+                    prune_oldest(&mut files, FRAME_FILES_CAP, |(_, _, at)| *at);
+                    files.insert(key.clone(), (path, mime.clone(), std::time::Instant::now()));
                     serde_json::json!({"file": {"key": key, "type": mime}})
                 }
                 None => serde_json::json!({"ok": v}),
@@ -187,12 +200,20 @@ pub(super) async fn plugin_api(window: tauri::WebviewWindow, app: tauri::AppHand
 /// The bytes of a file a plugin page's call answered with; each key works once.
 #[tauri::command]
 pub(super) async fn plugin_file(state: tauri::State<'_, AppState>, key: String) -> R<tauri::ipc::Response> {
-    let (path, _) = state.frame_files.lock().remove(&key).ok_or("That file was already fetched")?;
-    let len = std::fs::metadata(&path).map_err(|e| e.to_string())?.len();
-    if len > FRAME_FILE_LIMIT {
-        return Err(format!("The file is {} MB; a plugin page can fetch up to {} MB", len >> 20, FRAME_FILE_LIMIT >> 20));
+    let (path, _, at) = state.frame_files.lock().remove(&key).ok_or("That file was already fetched")?;
+    if at.elapsed() >= FRAME_TOKEN_TTL {
+        return Err("That file expired".into());
     }
-    Ok(tauri::ipc::Response::new(std::fs::read(&path).map_err(|e| e.to_string())?))
+    let bytes = tauri::async_runtime::spawn_blocking(move || -> R<Vec<u8>> {
+        let len = std::fs::metadata(&path).map_err(|e| e.to_string())?.len();
+        if len > FRAME_FILE_LIMIT {
+            return Err(format!("The file is {} MB; a plugin page can fetch up to {} MB", len >> 20, FRAME_FILE_LIMIT >> 20));
+        }
+        std::fs::read(&path).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    Ok(tauri::ipc::Response::new(bytes))
 }
 
 /// Follows events for a plugin page: what its plugin may receive of this window's library, sent to the window showing the page as `plugin-event`.
@@ -222,7 +243,16 @@ pub(super) async fn plugin_subscribe(window: tauri::WebviewWindow, app: tauri::A
     };
     let rx = st.hub.subscribe(&api::events::Since::Now);
     let stop = Arc::new(AtomicBool::new(false));
-    st.frame_subs.lock().insert(sub.clone(), (label.clone(), stop.clone()));
+    {
+        let mut subs = st.frame_subs.lock();
+        if !subs.contains_key(&sub) && subs.len() >= FRAME_SUBS_CAP {
+            return fail("too_many_requests", "Too many active event subscriptions".into());
+        }
+        if let Some((_, prev)) = subs.insert(sub.clone(), (label.clone(), stop.clone())) {
+            prev.store(true, Ordering::Relaxed);
+        }
+    }
+    let stop_check = stop.clone();
     std::thread::spawn(move || {
         while !stop.load(Ordering::Relaxed) && app.get_webview_window(&label).is_some() {
             match rx.recv_timeout(Duration::from_millis(500)) {
@@ -255,7 +285,11 @@ pub(super) async fn plugin_subscribe(window: tauri::WebviewWindow, app: tauri::A
                 Err(_) => break,
             }
         }
-        app.state::<AppState>().frame_subs.lock().remove(&sub);
+        let st = app.state::<AppState>();
+        let mut subs = st.frame_subs.lock();
+        if subs.get(&sub).is_some_and(|(_, cur)| Arc::ptr_eq(cur, &stop_check)) {
+            subs.remove(&sub);
+        }
     });
     Ok(serde_json::json!({"ok": {}}))
 }
@@ -383,8 +417,11 @@ fn serve_item_file(app: &tauri::AppHandle, id: &str, rest: &str, range: Option<&
     // a file grouped into the item, by its name, wherever it is and whatever the page's formats; a model names its textures with the folders they were in when it was made
     let wanted = plugins::pages::percent_decode(rel).unwrap_or_default().to_lowercase();
     let wanted = wanted.rsplit('/').next().unwrap_or_default().to_string();
-    let member = app.state::<AppState>().read(|db| Ok(db.members_of(t.item)?.into_iter().filter_map(|p| db.abs_path(p.id)).find(|f| f.file_name().is_some_and(|n| n.to_string_lossy().to_lowercase() == wanted)))).ok().flatten();
-    let Some(file) = app.state::<AppState>().read(|db| Ok(db.abs_path(t.item))).ok().flatten() else { return missing() };
+    let Ok((member, file)) = app.state::<AppState>().read(|db| {
+        let member = db.members_of(t.item)?.into_iter().filter_map(|p| db.abs_path(p.id)).find(|f| f.file_name().is_some_and(|n| n.to_string_lossy().to_lowercase() == wanted));
+        Ok((member, db.abs_path(t.item)))
+    }) else { return missing() };
+    let Some(file) = file else { return missing() };
     let (Some(dir), Ok(own)) = (file.parent(), file.canonicalize()) else { return missing() };
     let Some(file) = member.filter(|f| f.is_file()).or_else(|| plugins::pages::page_file(dir, rel).filter(|f| *f == own || (t.siblings && companion(app, &t.plugin, rel, f)))) else { return missing() };
     let mut r = serve_file_for(&file, plugins::pages::page_mime(&file), range, "*");
@@ -497,8 +534,8 @@ fn receive_page_write(app: &tauri::AppHandle, id: &str, token: &str, label: &str
         return fail(api::ApiError::new("bad_request", "Send the file with PUT"));
     }
     let st = app.state::<AppState>();
-    let found = st.write_tokens.lock().remove(token).filter(|(p, _)| p == id);
-    let Some((plugin, w)) = found else { return fail(api::ApiError::new("not_found", "That address was used already, or never made")) };
+    let found = st.write_tokens.lock().remove(token).filter(|(p, _, at)| p == id && at.elapsed() < FRAME_TOKEN_TTL);
+    let Some((plugin, w, _)) = found else { return fail(api::ApiError::new("not_found", "That address was used already, or never made")) };
     let p = match page_plugin(&st, &plugin) {
         Ok(p) => p,
         Err(e) => return fail(api::ApiError::new("not_allowed", e)),
@@ -583,7 +620,7 @@ pub(super) async fn page_reads(state: tauri::State<'_, AppState>, limit: usize, 
 
 /// What a plugin page read from a file, or why it couldn't.
 #[tauri::command]
-pub(super) fn page_read_done(state: tauri::State<AppState>, id: i64, reader: String, mode: i64, values: Option<serde_json::Map<String, serde_json::Value>>, error: Option<String>, timed_out: bool) -> R<()> {
+pub(super) async fn page_read_done(state: tauri::State<'_, AppState>, id: i64, reader: String, mode: i64, values: Option<serde_json::Map<String, serde_json::Value>>, error: Option<String>, timed_out: bool) -> R<()> {
     use crate::core::metadata::readers::{Mode, Outcome};
     let outcome = match (values, error) {
         _ if timed_out => Outcome::Failed("The page didn't answer within a minute".into()),

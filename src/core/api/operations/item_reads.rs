@@ -9,7 +9,7 @@ use crate::core::model::*;
 use crate::core::api::operations::items_with_fields;
 use crate::core::api::operations::ids_of;
 use crate::core::api::operations::ItemRef;
-use crate::core::api::operations::item_json;
+use crate::core::api::operations::items_json;
 use crate::core::api::operations::MAX_LIMIT;
 use crate::core::api::operations::read_checked;
 use crate::core::api::operations::bad;
@@ -81,9 +81,9 @@ pub(super) fn page(c: &Ctx, ids: Vec<AssetId>, offset: usize, limit: usize) -> A
     let total = ids.len();
     let shown: Vec<AssetId> = ids.into_iter().skip(offset).take(limit.min(MAX_LIMIT)).collect();
     let items = read(c.host, |db| {
-        let assets = db.assets(&shown)?;
-        let by_id: HashMap<AssetId, &Asset> = assets.iter().map(|x| (x.id, x)).collect();
-        Ok(shown.iter().filter_map(|i| by_id.get(i)).map(|a| item_json(c, db, a)).collect::<Vec<_>>())
+        let mut by_id: HashMap<AssetId, Asset> = db.assets(&shown)?.into_iter().map(|x| (x.id, x)).collect();
+        let ordered: Vec<Asset> = shown.iter().filter_map(|i| by_id.remove(i)).collect();
+        Ok(items_json(c, db, &ordered))
     })?;
     Ok(json!({"total": total, "offset": offset, "items": items}))
 }
@@ -103,7 +103,15 @@ pub(super) struct CountParams {
 }
 
 pub(super) fn item_count(c: &Ctx, p: CountParams) -> ApiResult {
-    Ok(json!({"count": found(c, scope_of(p.scope.as_deref())?, &p.query, Sort::default(), false)?.len()}))
+    let scope = scope_of(p.scope.as_deref())?;
+    let count = read_checked(c, |db| {
+        let cat = db.field_catalog();
+        if let Err(e) = crate::core::query::compile::compile_str(&p.query, &cat) {
+            return Ok(Err(bad(e)));
+        }
+        Ok(Ok(db.search_count(&scope, &p.query, false, &cat)?))
+    })?;
+    Ok(json!({"count": count}))
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -156,6 +164,9 @@ pub(super) struct Items {
 }
 
 pub(super) fn item_get_many(c: &Ctx, p: Items) -> ApiResult {
+    if p.ids.len() > MAX_LIMIT {
+        return Err(bad(format!("At most {MAX_LIMIT} items at a time")));
+    }
     let ids = ids_of(c, &p.ids)?;
     Ok(Value::Array(items_with_fields(c, &ids)?))
 }
@@ -166,7 +177,7 @@ pub(super) fn query_validate(c: &Ctx, p: CountParams) -> ApiResult {
         let cat = db.field_catalog();
         Ok(match crate::core::query::compile::compile_str(&p.query, &cat) {
             Err(e) => json!({"valid": false, "error": e}),
-            Ok(_) => json!({"valid": true, "count": db.search(&scope, &p.query, &Sort::default(), false, &cat)?.len()}),
+            Ok(_) => json!({"valid": true, "count": db.search_count(&scope, &p.query, false, &cat)?}),
         })
     })?)
 }

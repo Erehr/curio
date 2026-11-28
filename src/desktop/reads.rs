@@ -365,17 +365,24 @@ pub(super) async fn saved_filters(state: tauri::State<'_, AppState>, set: Option
 /// What the list view's columns show: dates, notes, colours, folders and every field of each row.
 #[tauri::command]
 pub(super) async fn list_cells(state: tauri::State<'_, AppState>, ids: Vec<i64>) -> R<serde_json::Value> {
+    if ids.is_empty() {
+        return Ok(serde_json::json!({}));
+    }
     state.read(|db| {
+        let mut by_id: std::collections::HashMap<i64, Asset> = db.assets(&ids)?.into_iter().map(|a| (a.id, a)).collect();
+        let mut tags = db.assets_tags(&ids)?;
+        let mut folders = db.assets_folders(&ids)?;
+        let mut values = db.assets_field_values(&ids)?;
         let mut out = serde_json::Map::new();
         for id in ids {
-            let Some(a) = db.asset(id)? else { continue };
+            let Some(a) = by_id.remove(&id) else { continue };
             out.insert(
                 id.to_string(),
                 serde_json::json!({
                     "asset": a,
-                    "tags": db.asset_tags(id)?,
-                    "folders": db.asset_folders(id)?,
-                    "values": db.field_values(id)?.into_iter().map(|v| serde_json::json!({"field_id": v.field_id, "text": v.text, "num": v.num})).collect::<Vec<_>>(),
+                    "tags": tags.remove(&id).unwrap_or_default(),
+                    "folders": folders.remove(&id).unwrap_or_default(),
+                    "values": values.remove(&id).unwrap_or_default().into_iter().map(|v| serde_json::json!({"field_id": v.field_id, "text": v.text, "num": v.num})).collect::<Vec<_>>(),
                 }),
             );
         }

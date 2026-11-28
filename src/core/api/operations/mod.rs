@@ -608,23 +608,45 @@ fn uids(db: &Db, ids: &[AssetId]) -> DbResult<Vec<String>> {
     Ok(ids.iter().filter_map(|i| by.get(i).cloned()).collect())
 }
 
-fn item_json(c: &Ctx, db: &Db, a: &Asset) -> Value {
-    let tags: Vec<String> = db.asset_tags(a.id).unwrap_or_default().into_iter().map(|t| t.name).collect();
-    let folders: Vec<Value> = db.asset_folders(a.id).unwrap_or_default().into_iter().map(|f| json!({"id": f.id, "name": f.name})).collect();
+fn item_json_with(c: &Ctx, a: &Asset, tags: &[String], folders: &[Value], part_of_uid: Option<&str>) -> Value {
     let mut v = json!({
         "id": a.uid, "name": a.title(), "fileName": a.name, "ext": a.ext, "kind": a.kind.as_str(), "size": a.size,
         "width": a.width, "height": a.height, "duration": a.duration, "rating": a.rating, "favorite": a.favorite, "explicit": a.explicit, "annotation": a.annotation,
         "url": a.source_url, "tags": tags, "folders": folders, "status": a.status.label(),
         "imported": a.added_at, "modified": a.mtime, "parts": a.parts,
     });
-    if let Some(item) = a.part_of {
-        v["partOf"] = json!(uids(db, &[item]).ok().and_then(|u| u.into_iter().next()));
+    if a.part_of.is_some() {
+        v["partOf"] = json!(part_of_uid);
         v["partRole"] = json!(a.part_role);
     }
     if c.caller.may(Perm::FilesRead) {
         v["path"] = json!(a.abs_path);
     }
     v
+}
+
+fn items_json(c: &Ctx, db: &Db, assets: &[Asset]) -> Vec<Value> {
+    if assets.is_empty() {
+        return Vec::new();
+    }
+    let ids: Vec<AssetId> = assets.iter().map(|a| a.id).collect();
+    let tags_map = db.assets_tags(&ids).unwrap_or_default();
+    let folders_map = db.assets_folders(&ids).unwrap_or_default();
+    let parents: Vec<AssetId> = assets.iter().filter_map(|a| a.part_of).collect();
+    let parent_uids: HashMap<AssetId, String> = if parents.is_empty() {
+        HashMap::new()
+    } else {
+        db.assets(&parents).unwrap_or_default().into_iter().map(|a| (a.id, a.uid)).collect()
+    };
+    assets
+        .iter()
+        .map(|a| {
+            let tags: Vec<String> = tags_map.get(&a.id).into_iter().flatten().map(|t| t.name.clone()).collect();
+            let folders: Vec<Value> = folders_map.get(&a.id).into_iter().flatten().map(|f| json!({"id": f.id, "name": f.name})).collect();
+            let part_of_uid = a.part_of.and_then(|pid| parent_uids.get(&pid).map(String::as_str));
+            item_json_with(c, a, &tags, &folders, part_of_uid)
+        })
+        .collect()
 }
 
 /// Items in the order they were asked for.
@@ -640,8 +662,8 @@ fn items_with_fields(c: &Ctx, ids: &[AssetId]) -> Result<Vec<Value>, String> {
         let assets = assets_in_order(db, ids)?;
         let defs: HashMap<i64, FieldDef> = db.fields()?.into_iter().map(|f| (f.id, f)).collect();
         let full = crate::core::export::assets_json(db, &assets, &defs);
-        Ok(assets.iter().zip(full).map(|(a, f)| {
-            let mut v = item_json(c, db, a);
+        let base = items_json(c, db, &assets);
+        Ok(assets.iter().zip(base).zip(full).map(|((a, mut v), f)| {
             v["fields"] = f["fields"].clone();
             if a.parts > 0 {
                 v["parts"] = json!(db.members_of(a.id).unwrap_or_default().into_iter().map(|p| json!({"id": p.uid, "role": p.role, "name": p.name, "ext": p.ext, "size": p.size, "status": p.status.label()})).collect::<Vec<_>>());

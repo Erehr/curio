@@ -70,7 +70,7 @@ pub(super) async fn file_ops(state: tauri::State<'_, AppState>, action: String, 
         "forget" => false,
         other => return Err(format!("unknown action {other}")),
     };
-    state.write_wait(move |db| {
+    state.write_wait_async(move |db| {
         db.tx(|db| {
             for id in &ids {
                 if retry {
@@ -81,7 +81,7 @@ pub(super) async fn file_ops(state: tauri::State<'_, AppState>, action: String, 
             }
             Ok(())
         })
-    })?;
+    }).await?;
     state.with_lib(|l| {
         l.kick_file_ops();
         Ok(())
