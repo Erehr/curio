@@ -4,8 +4,7 @@ use std::path::Path;
 use std::sync::LazyLock;
 use image::{DynamicImage, GenericImageView, ImageDecoder, ImageEncoder};
 use crate::core::model::AssetKind;
-use crate::core::thumbs::decode::source_icc;
-use crate::core::thumbs::decode::decode_source;
+use crate::core::thumbs::decode::{decode_bytes_with_orientation, decode_full};
 use crate::core::thumbs::ExternalHandler;
 
 /// The viewer's previews made lately, by item, version and size, so zooming back or stepping to the item before doesn't decode its file again. Memory only: nothing of a preview is written to disk.
@@ -57,13 +56,15 @@ pub fn preview(key: &str, src: &Path, ext: &str, kind: AssetKind, max: u32, hand
         return Ok(b);
     }
     let by_plugin = handlers.iter().any(|h| h.exts.iter().any(|e| e == ext));
-    let scaled = if !by_plugin && crate::core::formats::image::scalable_decode(ext) { decode_jpeg_scaled(src, max).ok() } else { None };
-    let img = match scaled {
-        Some(i) => i,
-        None => decode_source(src, ext, kind, max, handlers, tmp_dir)?,
+    let (img, icc) = if !by_plugin && crate::core::formats::image::scalable_decode(ext) {
+        match decode_jpeg_scaled_full(src, max) {
+            Ok(d) => (d.img, d.icc),
+            Err(_) => decode_full(src, ext, kind, max, handlers, tmp_dir, None).map(|(i, r)| (i, r.icc))?,
+        }
+    } else {
+        decode_full(src, ext, kind, max, handlers, tmp_dir, None).map(|(i, r)| (i, r.icc))?
     };
-    let icc = if by_plugin { None } else { source_icc(src) };
-    let bytes = std::sync::Arc::new(encode_preview(fit_fast(img, max), PREVIEW_JPEG_QUALITY, icc)?);
+    let bytes = std::sync::Arc::new(encode_preview(fit_fast(img, max), PREVIEW_JPEG_QUALITY, if by_plugin { None } else { icc })?);
     remember(key, bytes.clone());
     Ok(bytes)
 }
@@ -74,20 +75,20 @@ pub fn bytes_preview(key: &str, load: impl FnOnce() -> Result<Vec<u8>, String>, 
     if let Some(b) = remembered(&key) {
         return Ok(b);
     }
-    let bytes = load()?;
     let _slot = preview_slot();
-    let img = match bytes.starts_with(&[0xFF, 0xD8]).then(|| decode_jpeg_scaled_bytes(&bytes, max).ok()).flatten() {
-        Some(i) => i,
-        None => image::load_from_memory(&bytes).map_err(|e| format!("Not a picture Curio reads: {e}"))?,
-    };
-    let img = fit_fast(img, max);
-    let mut out = std::io::Cursor::new(Vec::new());
-    if img.color().has_alpha() {
-        img.write_to(&mut out, image::ImageFormat::Png).map_err(|e| e.to_string())?;
-    } else {
-        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, PREVIEW_JPEG_QUALITY).encode_image(&img.to_rgb8()).map_err(|e| e.to_string())?;
+    if let Some(b) = remembered(&key) {
+        return Ok(b);
     }
-    let out = std::sync::Arc::new(out.into_inner());
+    let bytes = load()?;
+    let (img, icc) = if bytes.starts_with(&[0xFF, 0xD8]) {
+        match decode_jpeg_scaled_bytes_full(&bytes, max) {
+            Ok(d) => (d.img, d.icc),
+            Err(_) => decode_bytes_with_orientation(&bytes).map_err(|e| format!("Not a picture Curio reads: {e}"))?,
+        }
+    } else {
+        decode_bytes_with_orientation(&bytes).map_err(|e| format!("Not a picture Curio reads: {e}"))?
+    };
+    let out = std::sync::Arc::new(encode_preview(fit_fast(img, max), PREVIEW_JPEG_QUALITY, icc)?);
     remember(key, out.clone());
     Ok(out)
 }
@@ -120,27 +121,54 @@ impl Drop for PreviewSlot {
     }
 }
 
+const JPEG_MAX_SIDE: u32 = 32_768;
+const JPEG_MAX_PIXELS: u64 = 256_000_000;
+
+pub(super) struct DecodedJpeg {
+    pub img: DynamicImage,
+    pub dims: Option<(i64, i64)>,
+    pub icc: Option<Vec<u8>>,
+}
+
 /// A JPEG read at the smallest of 1/1, 1/2, 1/4 or 1/8 size that still covers `max`: a 7000 x 5000
 /// photo meant for a 1400 px window costs a quarter of the full decode or less.
 pub fn decode_jpeg_scaled(src: &Path, max: u32) -> Result<DynamicImage, String> {
-    let open = || std::fs::File::open(src).map(std::io::BufReader::new).map_err(|e| e.to_string());
-    jpeg_scaled(open()?, open()?, max)
+    decode_jpeg_scaled_full(src, max).map(|d| d.img)
+}
+
+pub(super) fn decode_jpeg_scaled_full(src: &Path, max: u32) -> Result<DecodedJpeg, String> {
+    let reader = std::fs::File::open(src).map(std::io::BufReader::new).map_err(|e| e.to_string())?;
+    jpeg_scaled(reader, max)
 }
 
 /// The same for a JPEG held in memory, such as an archive's page.
 pub fn decode_jpeg_scaled_bytes(bytes: &[u8], max: u32) -> Result<DynamicImage, String> {
-    jpeg_scaled(std::io::Cursor::new(bytes), std::io::Cursor::new(bytes), max)
+    decode_jpeg_scaled_bytes_full(bytes, max).map(|d| d.img)
 }
 
-/// `pixels` and `header` read the same JPEG: the first is decoded, the second gives its stored turn.
-fn jpeg_scaled<R: std::io::BufRead + std::io::Seek>(pixels: R, header: R, max: u32) -> Result<DynamicImage, String> {
+pub(super) fn decode_jpeg_scaled_bytes_full(bytes: &[u8], max: u32) -> Result<DecodedJpeg, String> {
+    jpeg_scaled(std::io::Cursor::new(bytes), max)
+}
+
+fn jpeg_scaled<R: std::io::BufRead + std::io::Seek>(mut reader: R, max: u32) -> Result<DecodedJpeg, String> {
+    use image::metadata::Orientation;
     use jpeg_decoder::{Decoder, PixelFormat};
-    let mut d = Decoder::new(pixels);
+    let (turn, icc) = image::ImageReader::new(&mut reader)
+        .with_guessed_format()
+        .ok()
+        .and_then(|r| r.into_decoder().ok())
+        .map(|mut d| (d.orientation().unwrap_or(Orientation::NoTransforms), d.icc_profile().ok().flatten().filter(|p| !p.is_empty())))
+        .unwrap_or((Orientation::NoTransforms, None));
+    reader.seek(std::io::SeekFrom::Start(0)).map_err(|e| e.to_string())?;
+    let mut d = Decoder::new(reader);
     d.read_info().map_err(|e| e.to_string())?;
     let info = d.info().ok_or("no JPEG header")?;
-    let (w, h) = (info.width as u32, info.height as u32);
-    let long = w.max(h).max(1);
-    let (tw, th) = if long > max { ((w * max / long).max(1), (h * max / long).max(1)) } else { (w, h) };
+    let (orig_w, orig_h) = (info.width as u32, info.height as u32);
+    if orig_w == 0 || orig_h == 0 || orig_w > JPEG_MAX_SIDE || orig_h > JPEG_MAX_SIDE || orig_w as u64 * orig_h as u64 > JPEG_MAX_PIXELS {
+        return Err("JPEG dimensions exceed limit".into());
+    }
+    let long = orig_w.max(orig_h);
+    let (tw, th) = if long > max { ((orig_w as u64 * max as u64 / long as u64).max(1) as u32, (orig_h as u64 * max as u64 / long as u64).max(1) as u32) } else { (orig_w, orig_h) };
     d.scale(tw as u16, th as u16).map_err(|e| e.to_string())?;
     let px = d.decode().map_err(|e| e.to_string())?;
     let info = d.info().ok_or("no JPEG header")?;
@@ -152,15 +180,14 @@ fn jpeg_scaled<R: std::io::BufRead + std::io::Seek>(pixels: R, header: R, max: u
         _ => None,
     }
     .ok_or("unsupported JPEG pixel format")?;
-    // the turn stored in the file still applies
-    let turn = image::ImageReader::new(header)
-        .with_guessed_format()
-        .ok()
-        .and_then(|r| r.into_decoder().ok())
-        .and_then(|mut d| d.orientation().ok())
-        .unwrap_or(image::metadata::Orientation::NoTransforms);
     img.apply_orientation(turn);
-    Ok(img)
+    let swapped = matches!(turn, Orientation::Rotate90 | Orientation::Rotate270 | Orientation::Rotate90FlipH | Orientation::Rotate270FlipH);
+    let dims = if swapped { Some((orig_h as i64, orig_w as i64)) } else { Some((orig_w as i64, orig_h as i64)) };
+    Ok(DecodedJpeg { img, dims, icc })
+}
+
+thread_local! {
+    static RESIZER: std::cell::RefCell<fast_image_resize::Resizer> = std::cell::RefCell::new(fast_image_resize::Resizer::new());
 }
 
 /// Shrink to `max` on the long edge with SIMD resampling; transparent pixels are handled properly.
@@ -173,35 +200,47 @@ pub fn fit_fast(img: DynamicImage, max: u32) -> DynamicImage {
     let s = max as f64 / w.max(h) as f64;
     let (tw, th) = (((w as f64 * s).round() as u32).max(1), ((h as f64 * s).round() as u32).max(1));
     let alpha = img.color().has_alpha();
-    let (buf, pt) = if alpha { (img.to_rgba8().into_raw(), fr::PixelType::U8x4) } else { (img.to_rgb8().into_raw(), fr::PixelType::U8x3) };
-    let Ok(from) = fr::images::Image::from_vec_u8(w, h, buf, pt) else { return img };
+    let (buf, pt) = if alpha { (img.into_rgba8().into_raw(), fr::PixelType::U8x4) } else { (img.into_rgb8().into_raw(), fr::PixelType::U8x3) };
+    let Ok(from) = fr::images::Image::from_vec_u8(w, h, buf, pt) else { return DynamicImage::new_rgb8(tw, th) };
     let mut to = fr::images::Image::new(tw, th, pt);
     let opts = fr::ResizeOptions::new().resize_alg(fr::ResizeAlg::Convolution(fr::FilterType::CatmullRom));
-    if fr::Resizer::new().resize(&from, &mut to, &opts).is_err() {
-        return img.resize(max, max, image::imageops::FilterType::Triangle);
+    let resized = RESIZER.with(|r| r.borrow_mut().resize(&from, &mut to, &opts));
+    if resized.is_err() {
+        let src = if alpha { image::RgbaImage::from_raw(w, h, from.into_vec()).map(DynamicImage::ImageRgba8) } else { image::RgbImage::from_raw(w, h, from.into_vec()).map(DynamicImage::ImageRgb8) };
+        return src.map(|i| i.resize(max, max, image::imageops::FilterType::Triangle)).unwrap_or_else(|| DynamicImage::new_rgb8(tw, th));
     }
     let raw = to.into_vec();
     let out = if alpha { image::RgbaImage::from_raw(tw, th, raw).map(DynamicImage::ImageRgba8) } else { image::RgbImage::from_raw(tw, th, raw).map(DynamicImage::ImageRgb8) };
-    out.unwrap_or(img)
+    out.unwrap_or_else(|| DynamicImage::new_rgb8(tw, th))
+}
+
+fn encode_jpeg_rgb(out: &mut Vec<u8>, rgb: &[u8], w: u32, h: u32, quality: u8, icc: Option<Vec<u8>>) -> Result<(), String> {
+    let mut enc = jpeg_encoder::Encoder::new(out, quality);
+    if let Some(p) = icc {
+        let _ = enc.add_icc_profile(&p);
+    }
+    enc.encode(rgb, w as u16, h as u16, jpeg_encoder::ColorType::Rgb).map_err(|e| e.to_string())
 }
 
 /// JPEG unless something is actually see-through.
 fn encode_preview(img: DynamicImage, quality: u8, icc: Option<Vec<u8>>) -> Result<Vec<u8>, String> {
     let mut out = Vec::new();
     let (w, h) = img.dimensions();
-    let see_through = img.color().has_alpha() && img.to_rgba8().pixels().any(|p| p[3] < 250);
-    if see_through {
-        let mut enc = image::codecs::png::PngEncoder::new_with_quality(&mut out, image::codecs::png::CompressionType::Fast, image::codecs::png::FilterType::Adaptive);
-        if let Some(p) = icc {
-            let _ = enc.set_icc_profile(p);
+    if img.color().has_alpha() {
+        let rgba = img.into_rgba8();
+        if rgba.pixels().any(|p| p[3] < 250) {
+            let mut enc = image::codecs::png::PngEncoder::new_with_quality(&mut out, image::codecs::png::CompressionType::Fast, image::codecs::png::FilterType::Adaptive);
+            if let Some(p) = icc {
+                let _ = enc.set_icc_profile(p);
+            }
+            enc.write_image(rgba.as_raw(), w, h, image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())?;
+            return Ok(out);
         }
-        enc.write_image(img.to_rgba8().as_raw(), w, h, image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())?;
-    } else {
-        let mut enc = jpeg_encoder::Encoder::new(&mut out, quality);
-        if let Some(p) = icc {
-            let _ = enc.add_icc_profile(&p);
-        }
-        enc.encode(img.to_rgb8().as_raw(), w as u16, h as u16, jpeg_encoder::ColorType::Rgb).map_err(|e| e.to_string())?;
+        let rgb = DynamicImage::ImageRgba8(rgba).into_rgb8();
+        encode_jpeg_rgb(&mut out, rgb.as_raw(), w, h, quality, icc)?;
+        return Ok(out);
     }
+    let rgb = img.into_rgb8();
+    encode_jpeg_rgb(&mut out, rgb.as_raw(), w, h, quality, icc)?;
     Ok(out)
 }

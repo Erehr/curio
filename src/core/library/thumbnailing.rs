@@ -62,7 +62,9 @@ pub(super) fn thumb_loop(db: Db, q: Arc<ThumbQueue>, writer: Sender<WriterJob>, 
                 }
                 if let Some(id) = g.urgent.pop_front().or_else(|| g.background.pop_front()) {
                     g.queued.remove(&id);
-                    g.in_flight.insert(id);
+                    if !g.in_flight.insert(id) {
+                        continue;
+                    }
                     break Some(id);
                 }
                 let recently_empty = g.exhausted_at.map(|t| t.elapsed() < Duration::from_secs(5)).unwrap_or(false) && !ctx.thumbs_wanted.swap(false, Ordering::Relaxed);

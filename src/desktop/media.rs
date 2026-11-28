@@ -207,8 +207,8 @@ fn window_thumb_done(state: &AppState, id: i64, image: Option<String>, width: Op
 }
 
 /// The copy FFmpeg made for the player, of a file it can't read itself.
-pub(super) fn copy_file(st: &AppState, uid: &str) -> Option<PathBuf> {
-    Some(st.previews_dir.read().clone()?.join("video").join(format!("{}.mp4", crate::core::thumbs::cache_key(uid))))
+pub(super) fn copy_file(st: &AppState, uid: &str, ver: i64) -> Option<PathBuf> {
+    Some(st.previews_dir.read().clone()?.join("video").join(format!("{}_{ver}.mp4", crate::core::thumbs::cache_key(uid))))
 }
 
 const FRAME_MAX_WIDTH: u32 = 16384;

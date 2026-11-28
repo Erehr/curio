@@ -112,8 +112,8 @@ pub(super) fn serve_file_for(path: &Path, mime: &str, range: Option<&str>, origi
 
 /// The file to play for an item without FFmpeg: the copy it made earlier when there is one, else the original.
 fn playable_plain(st: &AppState, id: i64) -> Result<(PathBuf, String), (u16, String)> {
-    let Some((abs, ext, _, uid, _, _)) = asset_info(st, id) else { return Err((404, String::new())) };
-    if let Some(copy) = copy_file(st, &uid).filter(|p| p.exists()) {
+    let Some((abs, ext, _, uid, ver, _)) = asset_info(st, id) else { return Err((404, String::new())) };
+    if let Some(copy) = copy_file(st, &uid, ver).filter(|p| p.exists()) {
         return Ok((copy, "video/mp4".to_string()));
     }
     Ok((PathBuf::from(abs), mime_for_ext(&ext).to_string()))
@@ -124,16 +124,21 @@ fn playable_file(st: &AppState, id: i64) -> Result<(PathBuf, String), (u16, Stri
     if crate::core::media::engine() != crate::core::media::Engine::Ffmpeg {
         return playable_plain(st, id);
     }
-    let Some((abs, ext, _, uid, _, _)) = asset_info(st, id) else { return Err((404, String::new())) };
+    let Some((abs, ext, _, uid, ver, _)) = asset_info(st, id) else { return Err((404, String::new())) };
     let src = Path::new(&abs);
     // asked for on every seek, so the answer is remembered
     let native = {
-        static KNOWN: std::sync::OnceLock<Mutex<std::collections::HashMap<String, bool>>> = std::sync::OnceLock::new();
+        static KNOWN: std::sync::OnceLock<Mutex<std::collections::HashMap<(String, i64), bool>>> = std::sync::OnceLock::new();
         let known = KNOWN.get_or_init(Default::default);
-        let hit = known.lock().get(&abs).copied();
+        let key = (abs.clone(), ver);
+        let hit = known.lock().get(&key).copied();
         hit.unwrap_or_else(|| {
             let n = crate::core::media::ffmpeg::natively_playable(&ext, &crate::core::media::ffmpeg::probe(src).unwrap_or_default());
-            known.lock().insert(abs.clone(), n);
+            let mut g = known.lock();
+            if g.len() >= 4096 {
+                g.clear();
+            }
+            g.insert(key, n);
             n
         })
     };
@@ -141,7 +146,7 @@ fn playable_file(st: &AppState, id: i64) -> Result<(PathBuf, String), (u16, Stri
         return Ok((src.to_path_buf(), mime_for_ext(&ext).to_string()));
     }
     let Some(prev) = st.previews_dir.read().clone() else { return Err((404, String::new())) };
-    crate::core::media::ffmpeg::playable_copy(src, &prev.join("video"), &crate::core::thumbs::cache_key(&uid)).map(|p| (p, "video/mp4".to_string())).map_err(|e| (415, e))
+    crate::core::media::ffmpeg::playable_copy(src, &prev.join("video"), &format!("{}_{ver}", crate::core::thumbs::cache_key(&uid))).map(|p| (p, "video/mp4".to_string())).map_err(|e| (415, e))
 }
 
 /// Names an item's version among the previews held in memory; the library's file tells one library's items from another's.

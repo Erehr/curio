@@ -19,14 +19,14 @@ pub fn decode_source(src: &Path, ext: &str, kind: AssetKind, max: u32, handlers:
 }
 
 /// An archive's first picture in reading order; a JPEG page is decoded at the fraction of its size that still covers `max`, a quarter or less of a full page's work.
-fn archive_cover(src: &Path, max: u32) -> Result<DynamicImage, String> {
+fn archive_cover(src: &Path, max: u32) -> Result<(DynamicImage, Option<Vec<u8>>), String> {
     let bytes = crate::core::archive::first_picture(src).ok_or("no image inside archive")?;
     if bytes.starts_with(&[0xFF, 0xD8]) {
-        if let Ok(img) = crate::core::thumbs::previews::decode_jpeg_scaled_bytes(&bytes, max) {
-            return Ok(img);
+        if let Ok(d) = crate::core::thumbs::previews::decode_jpeg_scaled_bytes_full(&bytes, max) {
+            return Ok((d.img, d.icc));
         }
     }
-    image::load_from_memory(&bytes).map_err(|e| e.to_string())
+    decode_bytes_with_orientation(&bytes)
 }
 
 pub(super) fn decode_full(
@@ -109,12 +109,11 @@ pub(super) fn decode_full(
         }
         {
             let out = tmp_dir.join(format!("cv_{}.png", fastrand::u64(..)));
-            if crate::core::media::ffmpeg::audio_cover(src, &out).is_ok() {
-                let img = image::open(&out).map_err(|e| e.to_string());
-                let _ = std::fs::remove_file(&out);
-                if let Ok(i) = img {
-                    return Ok(plain(i));
-                }
+            let ok = crate::core::media::ffmpeg::audio_cover(src, &out).is_ok();
+            let img = if ok { image::open(&out).ok() } else { None };
+            let _ = std::fs::remove_file(&out);
+            if let Some(i) = img {
+                return Ok(plain(i));
             }
         }
     }
@@ -122,14 +121,19 @@ pub(super) fn decode_full(
     match ext {
         "svg" => return render_svg(src, max).map(plain),
         // comics too: their cover is their first page
-        "zip" | "7z" | "cbz" | "cb7" => return archive_cover(src, max).map(plain),
+        "zip" | "7z" | "cbz" | "cb7" => return archive_cover(src, max).map(|(img, icc)| (img, ThumbResult { icc, ..Default::default() })),
         _ => {}
     }
     if kind == AssetKind::Image || ext == "ico" {
-        if let Ok(img) = decode_with_orientation(src) {
+        if kind == AssetKind::Image && crate::core::formats::image::scalable_decode(ext) {
+            if let Ok(d) = crate::core::thumbs::previews::decode_jpeg_scaled_full(src, max) {
+                return Ok((d.img, ThumbResult { dims: d.dims, icc: d.icc, ..Default::default() }));
+            }
+        }
+        if let Ok((img, icc)) = decode_with_orientation_and_icc(src) {
             let (w, h) = image::GenericImageView::dimensions(&img);
             let dims = (kind == AssetKind::Image && w > 0 && h > 0).then_some((w as i64, h as i64));
-            return Ok((img, ThumbResult { dims, ..Default::default() }));
+            return Ok((img, ThumbResult { dims, icc, ..Default::default() }));
         }
         // 6) FFmpeg reads AVIF, HEIC, PSD, EXR …; an AVIF waits for it
         if ext == "avif" && media::engine() != media::Engine::Ffmpeg {
@@ -137,12 +141,11 @@ pub(super) fn decode_full(
         }
         if media::engine() == media::Engine::Ffmpeg && crate::core::media::ffmpeg::ffmpeg().is_some() {
             let out = tmp_dir.join(format!("im_{}.png", fastrand::u64(..)));
-            if crate::core::media::ffmpeg::image_to_png(src, &out, max.max(BIG_IMAGE_PREVIEW_SIZE)).is_ok() {
-                let img = image::open(&out).map_err(|e| e.to_string());
-                let _ = std::fs::remove_file(&out);
-                if let Ok(i) = img {
-                    return Ok(plain(i));
-                }
+            let ok = crate::core::media::ffmpeg::image_to_png(src, &out, max).is_ok();
+            let img = if ok { image::open(&out).ok() } else { None };
+            let _ = std::fs::remove_file(&out);
+            if let Some(i) = img {
+                return Ok(plain(i));
             }
         }
     }
@@ -193,12 +196,27 @@ fn pdf_inside(src: &Path) -> bool {
 }
 
 pub fn decode_with_orientation(src: &Path) -> Result<DynamicImage, String> {
+    decode_with_orientation_and_icc(src).map(|(img, _)| img)
+}
+
+pub(super) fn decode_with_orientation_and_icc(src: &Path) -> Result<(DynamicImage, Option<Vec<u8>>), String> {
     let reader = image::ImageReader::open(src).map_err(|e| e.to_string())?.with_guessed_format().map_err(|e| e.to_string())?;
     let mut decoder = reader.into_decoder().map_err(|e| e.to_string())?;
     let orientation = decoder.orientation().unwrap_or(image::metadata::Orientation::NoTransforms);
+    let icc = decoder.icc_profile().ok().flatten().filter(|p| !p.is_empty());
     let mut img = DynamicImage::from_decoder(decoder).map_err(|e| e.to_string())?;
     img.apply_orientation(orientation);
-    Ok(img)
+    Ok((img, icc))
+}
+
+pub(super) fn decode_bytes_with_orientation(bytes: &[u8]) -> Result<(DynamicImage, Option<Vec<u8>>), String> {
+    let reader = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format().map_err(|e| e.to_string())?;
+    let mut decoder = reader.into_decoder().map_err(|e| e.to_string())?;
+    let orientation = decoder.orientation().unwrap_or(image::metadata::Orientation::NoTransforms);
+    let icc = decoder.icc_profile().ok().flatten().filter(|p| !p.is_empty());
+    let mut img = DynamicImage::from_decoder(decoder).map_err(|e| e.to_string())?;
+    img.apply_orientation(orientation);
+    Ok((img, icc))
 }
 
 const SVG_MAX_BYTES: u64 = 32 << 20;

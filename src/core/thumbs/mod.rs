@@ -23,7 +23,6 @@ use image::{DynamicImage, GenericImageView, ImageEncoder};
 use crate::core::images::color;
 use crate::core::consts::*;
 use crate::core::model::{AssetKind, PaletteColor};
-use crate::core::thumbs::decode::source_icc;
 use crate::core::thumbs::decode::decode_full;
 
 /// A format handler provided by a plugin: an external command that writes an image.
@@ -59,6 +58,7 @@ pub struct ThumbResult {
     pub duration: Option<f64>,
     /// links: the page title, when the asset has no display name yet
     pub title: Option<String>,
+    pub icc: Option<Vec<u8>>,
 }
 
 /// The name an item's cached files go by. Uids are short ASCII codes, but they come from the library file, so anything else (a path, a separator) is replaced by its hash.
@@ -139,30 +139,54 @@ fn is_stored_preview_name(name: &str) -> bool {
 
 // ------------------------------------------------------------------ decoding
 
-fn write_image(rgba: &image::RgbaImage, dest: &Path, quality: u8, icc: Option<Vec<u8>>) -> Result<(), String> {
-    write_bytes(&encode_image(rgba, quality, icc)?, dest)
+fn encode_jpeg(out: &mut Vec<u8>, rgb: &[u8], w: u32, h: u32, quality: u8, icc: Option<Vec<u8>>) -> Result<(), String> {
+    // colour at half resolution: a quarter smaller than at full, at 512 px seen only side by side
+    // the standard Huffman tables: fitted ones made a flat picture that the `image` crate reads back without its colour
+    let mut enc = jpeg_encoder::Encoder::new(out, quality);
+    enc.set_sampling_factor(jpeg_encoder::SamplingFactor::R_4_2_0);
+    if let Some(p) = icc {
+        let _ = enc.add_icc_profile(&p);
+    }
+    enc.encode(rgb, w as u16, h as u16, jpeg_encoder::ColorType::Rgb).map_err(|e| e.to_string())
 }
 
-fn encode_image(rgba: &image::RgbaImage, quality: u8, icc: Option<Vec<u8>>) -> Result<Vec<u8>, String> {
+fn encode_and_palette(img: &DynamicImage, quality: u8, icc: Option<Vec<u8>>) -> Result<(Vec<u8>, Vec<PaletteColor>), String> {
     let mut out = Vec::new();
-    if rgba.pixels().any(|p| p[3] < 250) {
-        let mut enc = image::codecs::png::PngEncoder::new(&mut out);
-        if let Some(p) = icc {
-            let _ = enc.set_icc_profile(p);
+    let (w, h) = img.dimensions();
+    if img.color().has_alpha() {
+        let owned;
+        let rgba = match img.as_rgba8() {
+            Some(r) => r,
+            None => {
+                owned = img.to_rgba8();
+                &owned
+            }
+        };
+        if rgba.pixels().any(|p| p[3] < 250) {
+            let mut enc = image::codecs::png::PngEncoder::new_with_quality(&mut out, image::codecs::png::CompressionType::Fast, image::codecs::png::FilterType::Adaptive);
+            if let Some(p) = icc {
+                let _ = enc.set_icc_profile(p);
+            }
+            enc.write_image(rgba.as_raw(), w, h, image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())?;
+        } else {
+            let mut rgb = Vec::with_capacity((w as usize) * (h as usize) * 3);
+            for p in rgba.as_raw().chunks_exact(4) {
+                rgb.extend_from_slice(&p[..3]);
+            }
+            encode_jpeg(&mut out, &rgb, w, h, quality, icc)?;
         }
-        enc.write_image(rgba.as_raw(), rgba.width(), rgba.height(), image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())?;
-    } else {
-        let rgb = DynamicImage::ImageRgba8(rgba.clone()).to_rgb8();
-        // colour at half resolution: a quarter smaller than at full, at 512 px seen only side by side
-        // the standard Huffman tables: fitted ones made a flat picture that the `image` crate reads back without its colour
-        let mut enc = jpeg_encoder::Encoder::new(&mut out, quality);
-        enc.set_sampling_factor(jpeg_encoder::SamplingFactor::R_4_2_0);
-        if let Some(p) = icc {
-            let _ = enc.add_icc_profile(&p);
-        }
-        enc.encode(rgb.as_raw(), rgb.width() as u16, rgb.height() as u16, jpeg_encoder::ColorType::Rgb).map_err(|e| e.to_string())?;
+        return Ok((out, color::palette_from_rgba(rgba.as_raw())));
     }
-    Ok(out)
+    let owned;
+    let rgb = match img.as_rgb8() {
+        Some(r) => r,
+        None => {
+            owned = img.to_rgb8();
+            &owned
+        }
+    };
+    encode_jpeg(&mut out, rgb.as_raw(), w, h, quality, icc)?;
+    Ok((out, color::palette_from_rgb(rgb.as_raw())))
 }
 
 /// Writes a thumbnail file whole or not at all.
@@ -170,9 +194,16 @@ pub fn write_bytes(bytes: &[u8], dest: &Path) -> Result<(), String> {
     if let Some(p) = dest.parent() {
         std::fs::create_dir_all(p).map_err(|e| e.to_string())?;
     }
-    let tmp = dest.with_extension("tmp");
-    std::fs::write(&tmp, bytes).map_err(|e| e.to_string())?;
-    std::fs::rename(&tmp, dest).map_err(|e| e.to_string())
+    let tmp = dest.with_extension(format!("{:016x}.tmp", fastrand::u64(..)));
+    if let Err(e) = std::fs::write(&tmp, bytes) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e.to_string());
+    }
+    if let Err(e) = std::fs::rename(&tmp, dest) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e.to_string());
+    }
+    Ok(())
 }
 
 /// Build the thumbnail file for one asset and compute palette and look from it.
@@ -185,9 +216,10 @@ pub fn generate_with(src: &Path, ext: &str, kind: AssetKind, dest: &Path, handle
     if res.dims.is_none() && tw > 0 && th > 0 {
         res.aspect = Some(tw as f64 / th as f64);
     }
-    let rgba = thumb.to_rgba8();
-    write_image(&rgba, dest, THUMBNAIL_QUALITY, if kind == AssetKind::Image { source_icc(src) } else { None })?;
-    res.palette = color::palette_from_rgba(rgba.as_raw());
+    let icc = res.icc.take();
+    let (bytes, palette) = encode_and_palette(&thumb, THUMBNAIL_QUALITY, icc)?;
+    write_bytes(&bytes, dest)?;
+    res.palette = palette;
     res.look = Some(crate::core::duplicates::fingerprints::Look::of(&thumb));
     res.has_thumb = true;
     Ok(res)
@@ -208,10 +240,16 @@ pub struct CustomThumb {
 pub fn custom_thumbnail(img: &DynamicImage) -> Result<CustomThumb, String> {
     let max = THUMBNAIL_SIZE;
     let (w, h) = img.dimensions();
-    let thumb = if w > max || h > max { img.thumbnail(max, max) } else { img.clone() };
+    let resized;
+    let thumb = if w > max || h > max {
+        resized = crate::core::thumbs::previews::fit_fast(img.clone(), max);
+        &resized
+    } else {
+        img
+    };
     let (tw, th) = thumb.dimensions();
-    let rgba = thumb.to_rgba8();
-    Ok(CustomThumb { bytes: encode_image(&rgba, THUMBNAIL_QUALITY, None)?, aspect: tw as f64 / th.max(1) as f64, palette: color::palette_from_rgba(rgba.as_raw()), look: crate::core::duplicates::fingerprints::Look::of(&thumb) })
+    let (bytes, palette) = encode_and_palette(thumb, THUMBNAIL_QUALITY, None)?;
+    Ok(CustomThumb { bytes, aspect: tw as f64 / th.max(1) as f64, palette, look: crate::core::duplicates::fingerprints::Look::of(thumb) })
 }
 
 /// `custom_thumbnail` written to `dest`. Returns its colours, look and aspect ratio.

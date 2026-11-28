@@ -16,39 +16,64 @@ const PALETTE_MERGE_DE2000: f64 = 2.5;
 pub fn palette_from_rgba(rgba: &[u8]) -> Vec<PaletteColor> {
     let stride = (rgba.len() / 4 / PALETTE_SAMPLE).max(1);
     let px: Vec<[u8; 3]> = rgba.chunks_exact(4).step_by(stride).filter(|p| p[3] >= PALETTE_MIN_ALPHA).map(|p| [p[0], p[1], p[2]]).collect();
+    palette_from_pixels(px)
+}
+
+/// Median-cut quantisation of an opaque RGB buffer: the most-covering colours first, ratios in percent.
+pub fn palette_from_rgb(rgb: &[u8]) -> Vec<PaletteColor> {
+    let stride = (rgb.len() / 3 / PALETTE_SAMPLE).max(1);
+    let px: Vec<[u8; 3]> = rgb.chunks_exact(3).step_by(stride).map(|p| [p[0], p[1], p[2]]).collect();
+    palette_from_pixels(px)
+}
+
+fn box_entry(b: Vec<[u8; 3]>) -> (Vec<[u8; 3]>, usize, f64) {
+    if b.len() <= 1 {
+        return (b, 0, 0.0);
+    }
+    let (ch, range) = widest_channel(&b);
+    let score = range as f64 * (b.len() as f64).sqrt();
+    (b, ch, score)
+}
+
+fn partition_in_place(b: &mut [[u8; 3]], mut pred: impl FnMut(&[u8; 3]) -> bool) -> usize {
+    let mut i = 0;
+    let mut j = b.len();
+    while i < j {
+        if pred(&b[i]) {
+            i += 1;
+        } else {
+            j -= 1;
+            b.swap(i, j);
+        }
+    }
+    i
+}
+
+fn palette_from_pixels(px: Vec<[u8; 3]>) -> Vec<PaletteColor> {
     if px.is_empty() {
         return vec![];
     }
     let total = px.len() as f32;
-    let mut boxes = vec![px];
+    let mut boxes = vec![box_entry(px)];
     while boxes.len() < PALETTE_COLORS * 2 {
         // large, varied boxes split first
-        let widest = boxes
-            .iter()
-            .enumerate()
-            .filter(|(_, b)| b.len() > 1)
-            .map(|(i, b)| {
-                let (ch, range) = widest_channel(b);
-                (i, ch, range as f64 * (b.len() as f64).sqrt())
-            })
-            .filter(|(_, _, score)| *score > 0.0)
-            .max_by(|x, y| x.2.total_cmp(&y.2));
-        let Some((i, ch, _)) = widest else { break };
-        let mut b = boxes.swap_remove(i);
-        b.sort_unstable_by_key(|p| p[ch]);
-        let middle = b[b.len() / 2][ch];
+        let widest = boxes.iter().enumerate().filter(|(_, (_, _, score))| *score > 0.0).max_by(|x, y| x.1.2.total_cmp(&y.1.2)).map(|(i, (_, ch, _))| (i, *ch));
+        let Some((i, ch)) = widest else { break };
+        let (mut b, _, _) = boxes.swap_remove(i);
+        let mid = b.len() / 2;
+        let middle = b.select_nth_unstable_by_key(mid, |p| p[ch]).1[ch];
         // identical colours stay together
-        let mut cut = b.partition_point(|p| p[ch] < middle);
+        let mut cut = partition_in_place(&mut b, |p| p[ch] < middle);
         if cut == 0 {
-            cut = b.partition_point(|p| p[ch] <= middle);
+            cut = partition_in_place(&mut b, |p| p[ch] <= middle);
         }
         let right = b.split_off(cut.clamp(1, b.len() - 1));
-        boxes.push(b);
-        boxes.push(right);
+        boxes.push(box_entry(b));
+        boxes.push(box_entry(right));
     }
     let mut merged: Vec<(Lab, [u64; 3], usize)> = Vec::new();
-    boxes.sort_by_key(|b| std::cmp::Reverse(b.len()));
-    for b in &boxes {
+    boxes.sort_by_key(|(b, _, _)| std::cmp::Reverse(b.len()));
+    for (b, _, _) in &boxes {
         let mut sum = [0u64; 3];
         for p in b {
             for c in 0..3 {

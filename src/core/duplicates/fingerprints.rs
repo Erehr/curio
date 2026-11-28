@@ -206,7 +206,8 @@ pub fn video_frames(src: &Path, duration: f64) -> Result<Vec<Frame>, String> {
     if !(duration > 0.0) {
         return Err("The video's length isn't known yet".into());
     }
-    (0..VIDEO_FRAMES).map(|i| crate::core::media::ffmpeg::gray_frame(src, duration * (i as f64 + 0.5) / VIDEO_FRAMES as f64, DCT_SIDE as u32).map(|g| frame_of(&g))).collect()
+    let times: Vec<f64> = (0..VIDEO_FRAMES).map(|i| duration * (i as f64 + 0.5) / VIDEO_FRAMES as f64).collect();
+    crate::core::media::ffmpeg::gray_frames(src, &times, DCT_SIDE as u32).map(|gs| gs.iter().map(|g| frame_of(g)).collect())
 }
 
 pub fn frames_data(frames: &[Frame]) -> Vec<u8> {

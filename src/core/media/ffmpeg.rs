@@ -115,11 +115,9 @@ pub fn probe(src: &Path) -> Result<Probe, String> {
         if rot == 0 {
             rot = vs["tags"]["rotate"].as_str().and_then(|r| r.parse().ok()).unwrap_or(0);
         }
-        if rot == -90 {
-            rot = 270;
-        }
+        rot = rot.rem_euclid(360);
         p.rotation = rot;
-        if rot.abs() == 90 || rot == 270 {
+        if rot == 90 || rot == 270 {
             std::mem::swap(&mut p.width, &mut p.height);
         }
         if p.duration.is_none() {
@@ -154,17 +152,20 @@ pub fn video_frame(src: &Path, out: &Path, max: u32, at: Option<f64>) -> Result<
         args.extend([
             "-i".into(),
             src.to_string_lossy().to_string(),
+            "-an".into(),
+            "-sn".into(),
+            "-dn".into(),
             "-frames:v".into(),
             "1".into(),
             "-vf".into(),
-            format!("scale='min({max},iw)':-2"),
+            format!("scale=w='min({max},iw)':h='min({max},ih)':force_original_aspect_ratio=decrease"),
             out.to_string_lossy().to_string(),
         ]);
         let o = process::run(&ff.to_string_lossy(), &args, None, Duration::from_secs(60))?;
         if o.status == Some(0) { Ok(()) } else { Err(o.stderr.trim().lines().last().unwrap_or("ffmpeg failed").to_string()) }
     };
     let mut why = run(Some(t)).err();
-    if !out.exists() {
+    if !out.exists() && !why.as_deref().is_some_and(process::timed_out) {
         // very short or odd files: take the first frame
         why = run(None).err().or(why);
     }
@@ -187,14 +188,14 @@ pub fn image_to_png(src: &Path, out: &Path, max: u32) -> Result<(), String> {
         "-frames:v".into(),
         "1".into(),
         "-vf".into(),
-        format!("scale='min({max},iw)':-2"),
+        format!("scale=w='min({max},iw)':h='min({max},ih)':force_original_aspect_ratio=decrease"),
         out.to_string_lossy().to_string(),
     ];
-    process::run(&ff.to_string_lossy(), &args, None, Duration::from_secs(60))?;
-    if out.exists() {
+    let r = process::run(&ff.to_string_lossy(), &args, None, Duration::from_secs(60))?;
+    if r.status == Some(0) && out.exists() {
         Ok(())
     } else {
-        Err("ffmpeg could not decode the image".into())
+        Err(r.stderr.trim().lines().last().unwrap_or("ffmpeg could not decode the image").to_string())
     }
 }
 
@@ -347,8 +348,43 @@ pub fn waveform(src: &Path, cache: &Path, key: &str) -> Result<Vec<u8>, String> 
     }
     let peaks = acc.finish(WAVE_POINTS);
     std::fs::create_dir_all(cache).map_err(|e| e.to_string())?;
-    let _ = std::fs::write(&out, &peaks);
+    let tmp = cache.join(format!("{key}.{:016x}.tmp", fastrand::u64(..)));
+    if std::fs::write(&tmp, &peaks).is_err() || std::fs::rename(&tmp, &out).is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
     Ok(peaks)
+}
+
+/// Several frames at `times` seconds as `side` × `side` grey pixels in one FFmpeg run, falling back to one per frame on odd containers.
+pub fn gray_frames(src: &Path, times: &[f64], side: u32) -> Result<Vec<Vec<u8>>, String> {
+    if times.is_empty() {
+        return Ok(vec![]);
+    }
+    if times.len() == 1 {
+        return gray_frame(src, times[0], side).map(|f| vec![f]);
+    }
+    let ff = ffmpeg().ok_or("ffmpeg is not available")?;
+    let src_s = src.to_string_lossy().to_string();
+    let mut args: Vec<String> = vec!["-v".into(), "error".into()];
+    for &t in times {
+        args.extend(["-ss".into(), hhmmss(t.max(0.0)), "-i".into(), src_s.clone()]);
+    }
+    let mut filter = String::new();
+    for i in 0..times.len() {
+        filter.push_str(&format!("[{i}:v:0]trim=end_frame=1,setpts=PTS-STARTPTS,scale={side}:{side}:flags=area,format=gray,setsar=1[v{i}];"));
+    }
+    for i in 0..times.len() {
+        filter.push_str(&format!("[v{i}]"));
+    }
+    filter.push_str(&format!("concat=n={}:v=1:a=0[out]", times.len()));
+    args.extend(["-filter_complex".into(), filter, "-map".into(), "[out]".into(), "-an".into(), "-sn".into(), "-dn".into(), "-vsync".into(), "0".into(), "-f".into(), "rawvideo".into(), "pipe:1".into()]);
+    let frame_bytes = (side * side) as usize;
+    if let Ok(r) = process::run(&ff.to_string_lossy(), &args, None, Duration::from_secs(60)) {
+        if r.status == Some(0) && r.stdout.len() == frame_bytes * times.len() {
+            return Ok(r.stdout.chunks_exact(frame_bytes).map(|c| c.to_vec()).collect());
+        }
+    }
+    times.iter().map(|&t| gray_frame(src, t, side)).collect()
 }
 
 /// One frame at `at` seconds as `side` × `side` grey pixels, the picture squeezed to that square.
