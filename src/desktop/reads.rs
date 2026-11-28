@@ -344,6 +344,8 @@ pub(super) fn contributions(state: tauri::State<AppState>) -> R<serde_json::Valu
             "columns": c.columns.iter().map(|(p, x)| serde_json::json!({"plugin": p, "id": x.id, "label": x.label, "render": x.render, "width": x.width, "kinds": x.kinds})).collect::<Vec<_>>(),
             "formatTypes": c.format_types.iter().map(|(label, exts)| serde_json::json!({"label": label, "exts": exts})).collect::<Vec<_>>(),
             "themeVariables": c.theme_variables,
+            // plugins allowed to change items' metadata, whose pages may pass on the rating keys
+            "writers": l.plugins().iter().filter(|p| p.active() && p.api_perms().contains(&crate::core::api::Perm::MetadataWrite)).map(|p| p.manifest.id.clone()).collect::<Vec<_>>(),
         }))
     })
 }

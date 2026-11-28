@@ -104,6 +104,9 @@ export const DEFAULT_KEYS = { ...Object.fromEntries(ACTIONS.map((a) => [a[0], a[
 /** What a key passed on by a plugin's page may do: views, navigation, the viewer and the player, nothing that changes data or reaches other programs. */
 export const FROM_PAGE = new Set(['panel.left', 'panel.right', 'panel.both', 'go.all', 'go.uncategorized', 'go.untagged', 'go.recent', 'go.random', 'go.tags', 'go.trash', 'layout.grid', 'layout.justified', 'layout.masonry', 'layout.list', 'layout.spectrum', 'look.gray', 'cards.larger', 'cards.smaller', 'scroll.top', 'scroll.bottom', 'nav.back', 'nav.forward', 'search.focus', 'filters.toggle', 'filters.clear', 'sidebar.filter', 'item.open', 'viewer.rotate', 'viewer.flip', 'viewer.fileBack', 'viewer.fileAhead', 'viewer.zoomReset', 'text.mode', 'text.wrap', 'text.lines', 'player.louder', 'player.quieter', 'player.seekAhead', 'player.seekBack', 'player.faster', 'player.slower', 'player.frameBack', 'player.frameAhead', 'player.tenBack', 'player.tenAhead', 'folders.openAll'])
 
+/** What a key passed on by a page may do besides, when its plugin may change items' metadata: rate the items. */
+export const fromWriter = (id) => id.startsWith('rating.')
+
 const NAMES = { ' ': 'Space', '+': '=', Esc: 'Escape' }
 
 /** Normalised combo for a keyboard event, e.g. "Ctrl+Shift+F". */
