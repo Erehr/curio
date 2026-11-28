@@ -435,7 +435,10 @@ fn serve_item_file(app: &tauri::AppHandle, id: &str, rest: &str, range: Option<&
             })
             .ok()
             .flatten();
-        let Some(f) = member.filter(|f| f.is_file()).or_else(|| plugins::pages::page_file(dir, rel).filter(|f| t.siblings && companion(app, &t.plugin, rel, f))) else { return missing() };
+        let beside = |rel: &str| plugins::pages::page_file(dir, rel).filter(|f| t.siblings && companion(app, &t.plugin, rel, f));
+        // a texture named with a folder it is no longer in is looked for by its name beside the model
+        let flat = rel.rsplit('/').next().unwrap_or(rel);
+        let Some(f) = member.filter(|f| f.is_file()).or_else(|| beside(rel)).or_else(|| (flat != rel).then(|| beside(flat)).flatten()) else { return missing() };
         f
     };
     let mut r = serve_file_for(&file, plugins::pages::page_mime(&file), range, "*");

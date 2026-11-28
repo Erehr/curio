@@ -356,7 +356,7 @@ Replace an item's file on disk with another file of the same type while preservi
   <span class="curio-badge curio-badge--muted">MCP: none</span>
 </div>
 
-Create a single-use loopback URL that a plugin page can `PUT` binary file bytes to, avoiding base64 encoding overhead.
+Create a single-use loopback URL that a plugin page can `PUT` binary file bytes to, avoiding base64 encoding overhead. The URL expires 10 minutes after it is made, so ask for it just before sending.
 
 **Parameters**
 

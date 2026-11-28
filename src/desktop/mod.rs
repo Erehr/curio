@@ -177,6 +177,9 @@ struct AppConfig {
     /// User-picked CSS file overlaid on the active theme (set only via `pick_theme_file`).
     #[serde(default)]
     theme_file: Option<PathBuf>,
+    /// the theme file the window kept in its own settings before `theme_file` was taken over, once
+    #[serde(default)]
+    theme_file_adopted: bool,
     /// GPU acceleration of the web view (on by default; off adds --disable-gpu, needs restart)
     #[serde(default = "yes")]
     gpu: bool,
@@ -229,6 +232,7 @@ impl Default for AppConfig {
             plugin_dirs: Vec::new(),
             cache_dir: None,
             theme_file: None,
+            theme_file_adopted: false,
             gpu: true,
             api_enabled: true,
             api_port: None,
@@ -380,14 +384,33 @@ impl ProtocolPool {
     }
 }
 
-fn protocol_pool(kind: usize) -> &'static ProtocolPool {
-    static FAST: std::sync::LazyLock<ProtocolPool> = std::sync::LazyLock::new(|| ProtocolPool::new("thumb-fast", 6));
-    static HEAVY: std::sync::LazyLock<ProtocolPool> = std::sync::LazyLock::new(|| ProtocolPool::new("thumb-heavy", 4));
+/// Which workers answer a media address: what the grid asks for in bulk, waveforms that each run FFmpeg over a whole sound, and what the viewer asks for, so a page of waveforms or a long conversion never holds back the picture on show.
+#[derive(Clone, Copy)]
+enum ProtocolWork {
+    Grid,
+    Waves,
+    Viewer,
+    Plugin,
+}
+
+fn protocol_work(path: &str) -> ProtocolWork {
+    match path.trim_start_matches('/').split('/').next().unwrap_or("") {
+        "t" | "x" => ProtocolWork::Grid,
+        "w" => ProtocolWork::Waves,
+        _ => ProtocolWork::Viewer,
+    }
+}
+
+fn protocol_pool(work: ProtocolWork) -> &'static ProtocolPool {
+    static GRID: std::sync::LazyLock<ProtocolPool> = std::sync::LazyLock::new(|| ProtocolPool::new("media-grid", 6));
+    static WAVES: std::sync::LazyLock<ProtocolPool> = std::sync::LazyLock::new(|| ProtocolPool::new("media-waves", 3));
+    static VIEWER: std::sync::LazyLock<ProtocolPool> = std::sync::LazyLock::new(|| ProtocolPool::new("media-viewer", 6));
     static PLUGIN: std::sync::LazyLock<ProtocolPool> = std::sync::LazyLock::new(|| ProtocolPool::new("plugin-io", 6));
-    match kind {
-        0 => &FAST,
-        1 => &HEAVY,
-        _ => &PLUGIN,
+    match work {
+        ProtocolWork::Grid => &GRID,
+        ProtocolWork::Waves => &WAVES,
+        ProtocolWork::Viewer => &VIEWER,
+        ProtocolWork::Plugin => &PLUGIN,
     }
 }
 
@@ -443,6 +466,7 @@ pub fn run(mut opts: StartOptions) {
     logging::init_file(&config_dir().join("curio.log"));
     logging::log_panics();
     crate::core::model::set_installation_id(ensure_installation_id());
+    crate::desktop::config::adopt_window_theme_file();
     crate::core::thumbs::links::set_link_previews(load_config().link_previews);
     sort_file_args(&mut opts);
     if opts.headless {
@@ -531,8 +555,7 @@ pub fn run(mut opts: StartOptions) {
             let app = ctx.app_handle().clone();
             let path = req.uri().path().to_string();
             let range = req.headers().get("range").and_then(|v| v.to_str().ok()).map(String::from);
-            let fast = path.starts_with("/t/");
-            protocol_pool(if fast { 0 } else { 1 }).run(move || responder.respond(serve(&app, &path, range.as_deref())));
+            protocol_pool(protocol_work(&path)).run(move || responder.respond(serve(&app, &path, range.as_deref())));
         })
         .register_asynchronous_uri_scheme_protocol("plugin", |ctx, req, responder| {
             // a service worker would outlive its page and answer for the plugin's files after they changed or it was switched off
@@ -547,7 +570,7 @@ pub fn run(mut opts: StartOptions) {
             let range = req.headers().get("range").and_then(|v| v.to_str().ok()).map(String::from);
             let method = req.method().as_str().to_string();
             let body = req.into_body();
-            protocol_pool(2).run(move || responder.respond(serve_plugin(&app, &host, &path, range.as_deref(), &label, &method, body)));
+            protocol_pool(ProtocolWork::Plugin).run(move || responder.respond(serve_plugin(&app, &host, &path, range.as_deref(), &label, &method, body)));
         })
         .on_window_event(|w, e| {
             if let tauri::WindowEvent::Focused(false) = e {

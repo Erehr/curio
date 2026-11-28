@@ -304,16 +304,21 @@ pub fn sync_folders(db: &mut Db, paths: &LibraryPaths) -> DbResult<Vec<String>> 
             break;
         }
         if waiting.len() == count {
-            // break a sibling name swap (e.g. A <-> B) by moving one waiting directory aside to a temporary name
-            let held: HashSet<String> = waiting
+            // a ring of names (A and B swapped, or a longer one) is broken by moving one of its directories aside; a chain that ends at a name something else holds stays a problem, or it would be moved aside again and again
+            let held: Vec<(String, String)> = waiting
                 .iter()
-                .filter_map(|(id, _)| db.conn.query_row("SELECT dir FROM folders WHERE id = ?", [id], |r| r.get::<_, Option<String>>(0)).ok().flatten())
-                .map(|d| fold_path(&d))
+                .filter_map(|(id, want)| db.conn.query_row("SELECT dir FROM folders WHERE id = ?", [id], |r| r.get::<_, Option<String>>(0)).ok().flatten().map(|d| (d, want.clone())))
                 .collect();
-            let cycle = waiting.iter().find_map(|(id, want)| {
-                held.contains(&fold_path(want)).then(|| {
-                    db.conn.query_row("SELECT dir FROM folders WHERE id = ?", [id], |r| r.get::<_, Option<String>>(0)).ok().flatten()
-                }).flatten()
+            let holder: HashMap<String, usize> = held.iter().enumerate().map(|(i, (d, _))| (fold_path(d), i)).collect();
+            let cycle = (0..held.len()).find_map(|start| {
+                let mut at = start;
+                for _ in 0..held.len() {
+                    at = *holder.get(&fold_path(&held[at].1))?;
+                    if at == start {
+                        return Some(held[start].0.clone());
+                    }
+                }
+                None
             });
             if let Some(c) = cycle {
                 let tmp = format!("{c}.swap-{}", fastrand::u32(..));

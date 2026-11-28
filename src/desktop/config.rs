@@ -36,6 +36,7 @@ fn parse_config(text: &str) -> Result<AppConfig, String> {
     take(&mut map, &mut c.raw_fallbacks, "plugin_dirs", &mut c.plugin_dirs);
     take(&mut map, &mut c.raw_fallbacks, "cache_dir", &mut c.cache_dir);
     take(&mut map, &mut c.raw_fallbacks, "theme_file", &mut c.theme_file);
+    take(&mut map, &mut c.raw_fallbacks, "theme_file_adopted", &mut c.theme_file_adopted);
     take(&mut map, &mut c.raw_fallbacks, "gpu", &mut c.gpu);
     take(&mut map, &mut c.raw_fallbacks, "api_enabled", &mut c.api_enabled);
     if map.contains_key("api_port") {
@@ -156,6 +157,22 @@ pub(super) fn ensure_installation_id() -> String {
         save_config(&cfg);
     }
     cfg.installation_id
+}
+
+/// Earlier versions kept the theme file's path in the window's own settings; it is taken over once, as the app starts and before any window could change those, since only a file dialog sets it now.
+pub(super) fn adopt_window_theme_file() {
+    let _g = CONFIG_LOCK.lock();
+    let dir = config_dir();
+    let mut cfg = load_config_from(&dir);
+    if cfg.theme_file_adopted {
+        return;
+    }
+    cfg.theme_file_adopted = true;
+    if cfg.theme_file.is_none() {
+        let ui: serde_json::Value = crate::desktop::settings::read_ui_settings().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+        cfg.theme_file = ui["themeFile"].as_str().filter(|p| !p.is_empty()).map(PathBuf::from).filter(|p| p.is_file());
+    }
+    save_config_in(&dir, &cfg);
 }
 
 /// Drops plugin folder entries whose path no longer holds a plugin (moved, renamed or deleted) so they don't linger in `app.json`.

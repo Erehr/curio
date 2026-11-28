@@ -372,7 +372,8 @@ export function resetResults() {
   clearTimeout(reshapeTimer)
   reshapeTimer = null
   S.searching = false
-  S.searchingAnew = false
+  // the new library's search follows: until it answers the grid stays blank rather than saying the library is empty
+  S.searchingAnew = S.libOpen
   S.results = markRaw({ ids: new Uint32Array(0), aspects: new Float32Array(0) })
   S.resultsVer++
   forgetRandomOrder()

@@ -135,7 +135,7 @@ watch(() => S.results, () => {
   load()
 })
 watch(() => S.resultsVer, () => {
-  if (!points || V.results !== S.results) return
+  if (!points || V.source !== S.results) return
   if (!placeTimer) placeTimer = setTimeout(() => { placeTimer = null; place() }, 250)
 })
 watch(() => lay.value.spectrumDark, place)
@@ -475,7 +475,7 @@ onMounted(() => {
   ro.observe(host.value)
   width.value = host.value.clientWidth
   height.value = host.value.clientHeight
-  if (V.layout && V.points && V.results === S.results) {
+  if (V.layout && V.points && V.source === S.results) {
     points = V.points
     pointOf = V.pointOf
     indexOf = V.indexOf
