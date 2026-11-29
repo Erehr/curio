@@ -47,9 +47,12 @@ const isOn = (id) => lay.value.listCols.some((c) => c.id === id)
 function toggle(c) {
   const list = lay.value.listCols
   const i = list.findIndex((x) => x.id === c.id)
-  if (i >= 0) list.splice(i, 1)
-  else list.push({ id: c.id, w: c.w })
+  if (i >= 0) {
+    list.splice(i, 1)
+    delete wanted[c.id]
+  } else list.push({ id: c.id, w: c.w })
   saveUi()
+  if (lay.value.listAutoFit) autoFit(false)
 }
 const entryOf = (c) => lay.value.listCols.find((x) => x.id === c.id)
 const cellsOf = (c) => document.querySelectorAll(`.lrow > [data-col="${CSS.escape(c.id)}"]`)
@@ -87,29 +90,34 @@ function fitWidth(c) {
   }
   return Math.min(MAX_FIT, Math.max(minWidth(c), Math.ceil(w) + 2))
 }
-function fit(list, grow = false) {
+function fit(list) {
   for (const c of list) {
     const e = entryOf(c)
     if (!e) continue
     const w = fitWidth(c)
-    if (!grow || w > e.w) e.w = w
+    e.w = w
+    if (lay.value.listAutoFit) wanted[c.id] = w
   }
+  if (lay.value.listAutoFit && list.length > 1) share()
   saveUi()
 }
-// auto fit: what each column's content needs, by id; columns get it while the list is wide enough and share the room in proportion when it isn't
+// auto fit: what each column's content needs, by id; columns get it while the list is wide enough (with any leftover room going to the name) and share the room in proportion when it isn't
 const wanted = {}
 function share() {
-  const parts = cols.value.map((c) => ({ e: entryOf(c), want: wanted[c.id] ?? entryOf(c).w, min: minWidth(c) })).filter((p) => p.e)
+  const parts = cols.value.map((c) => ({ id: c.id, e: entryOf(c), want: wanted[c.id] ?? entryOf(c).w, min: minWidth(c) })).filter((p) => p.e)
   for (const p of parts) p.min = Math.min(p.min, p.want)
   const want = parts.reduce((n, p) => n + p.want, 0)
   const min = parts.reduce((n, p) => n + p.min, 0)
   const k = want <= props.room ? 1 : Math.max(0, (props.room - min) / Math.max(1, want - min))
+  // down, so the rounded widths never add up past the room; anything left goes to the name
+  const widths = parts.map((p) => Math.floor(p.min + (p.want - p.min) * k))
+  const spare = Math.floor(props.room) - widths.reduce((n, w) => n + w, 0)
+  const nameAt = parts.findIndex((p) => p.id === 'name')
+  if (spare > 0 && nameAt >= 0) widths[nameAt] += spare
   let changed = false
-  for (const p of parts) {
-    // down, so the rounded widths never add up past the room
-    const w = Math.floor(p.min + (p.want - p.min) * k)
-    if (p.e.w === w) continue
-    p.e.w = w
+  for (let i = 0; i < parts.length; i++) {
+    if (parts[i].e.w === widths[i]) continue
+    parts[i].e.w = widths[i]
     changed = true
   }
   if (changed) saveUi()
@@ -134,7 +142,7 @@ watch(() => props.room, () => {
 })
 watch(() => S.resultsVer, () => autoFit(true))
 watch(() => S.cellsVer, () => autoFit(false))
-watch(() => lay.value.listAutoFit, (on) => on && autoFit(true))
+watch(() => lay.value.listAutoFit, (on) => on && autoFit(true), { immediate: true })
 
 let resizeOff = null
 function resize(e, c) {

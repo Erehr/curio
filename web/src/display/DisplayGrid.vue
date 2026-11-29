@@ -77,13 +77,14 @@ const previewCol = computed(() => columns.value.some((c) => c.render === 'thumb'
 const nameLead = computed(() => Math.round(previewCol.value ? rem(0.7) * spacingScale() : rowH.value * 1.25 + rem(0.35 + 0.84) * spacingScale()))
 const COL_GAP = 0.84
 const ROW_END = 2.38
-const px = (n) => Math.round(rem(n))
+const listGaps = computed(() => Math.ceil(Math.max(0, columns.value.length - 1) * rem(COL_GAP) * spacingScale()))
+const rowEndPx = computed(() => Math.ceil(rem(ROW_END)))
 const listContentW = computed(() => {
-  const cols = columns.value.reduce((n, c) => n + c.w + px(COL_GAP), 0)
-  return Math.max(width.value, PAD * 2 + nameLead.value + cols + px(ROW_END))
+  const cols = columns.value.reduce((n, c) => n + c.w, 0)
+  return Math.max(width.value, PAD * 2 + nameLead.value + cols + listGaps.value + rowEndPx.value)
 })
 // the width the columns have before the list scrolls sideways, which auto fit shares out
-const columnRoom = computed(() => width.value - PAD * 2 - nameLead.value - px(ROW_END) - columns.value.length * px(COL_GAP))
+const columnRoom = computed(() => width.value - PAD * 2 - nameLead.value - rowEndPx.value - listGaps.value)
 const scrollLeft = ref(0)
 const contentW = computed(() => Math.max(80, (isList.value ? listContentW.value : width.value) - PAD * 2))
 const gapPx = computed(() => Math.round(GRID_GAP * spacingScale()))
