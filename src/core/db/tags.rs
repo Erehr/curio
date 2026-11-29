@@ -88,14 +88,24 @@ impl Db {
         let mut st = self
             .conn
             .prepare(
-                "SELECT t.id, t.name, t.group_id, t.color, (SELECT count(*) FROM asset_tags x JOIN assets a ON a.id = x.asset_id
-                   WHERE x.tag_id = t.id AND a.deleted = 0), t.starred FROM tags t ORDER BY t.name COLLATE NOCASE",
+                "SELECT t.id, t.name, t.group_id, t.color, t.starred FROM tags t ORDER BY t.name COLLATE NOCASE",
             )
             .map_err(e)?;
         let rows = st
-            .query_map([], |r| Ok(Tag { id: r.get(0)?, name: r.get(1)?, group_id: r.get(2)?, color: r.get(3)?, group_ids: vec![], count: r.get(4)?, starred: r.get::<_, i64>(5)? != 0 }))
+            .query_map([], |r| Ok(Tag { id: r.get(0)?, name: r.get(1)?, group_id: r.get(2)?, color: r.get(3)?, group_ids: vec![], count: 0, starred: r.get::<_, i64>(4)? != 0 }))
             .map_err(e)?;
         let mut tags: Vec<Tag> = rows.filter_map(|r| r.ok()).collect();
+        // counted in one pass of their own, with the bin's items set aside first, and matched here: a count per tag joined to
+        // assets in SQL could, with outdated statistics, read every asset for every tag
+        let mut counts: std::collections::HashMap<i64, i64> = Default::default();
+        {
+            let mut st = self.conn.prepare("SELECT tag_id, count(*) FROM asset_tags WHERE asset_id NOT IN (SELECT id FROM assets WHERE deleted <> 0) GROUP BY tag_id").map_err(e)?;
+            let rows = st.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?))).map_err(e)?;
+            counts.extend(rows.flatten());
+        }
+        for t in tags.iter_mut() {
+            t.count = counts.get(&t.id).copied().unwrap_or(0);
+        }
         let mut members: std::collections::HashMap<i64, Vec<i64>> = Default::default();
         {
             let mut st = self.conn.prepare("SELECT m.tag_id, m.group_id FROM tag_group_members m JOIN tag_groups g ON g.id = m.group_id ORDER BY g.sort_order, g.name").map_err(e)?;

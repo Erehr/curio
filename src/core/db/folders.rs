@@ -306,23 +306,42 @@ impl Db {
     pub fn folders(&self) -> DbResult<Vec<Folder>> {
         let mut st = self
             .conn
-            .prepare(
-                "WITH RECURSIVE up(folder_id, top) AS (
-                     SELECT id, id FROM folders
-                     UNION ALL SELECT up.folder_id, f.parent_id FROM up JOIN folders f ON f.id = up.top WHERE f.parent_id IS NOT NULL),
-                 deep(top, n) AS (
-                     SELECT up.top, count(DISTINCT x.asset_id) FROM up JOIN asset_folders x ON x.folder_id = up.folder_id JOIN assets a ON a.id = x.asset_id
-                     WHERE a.deleted = 0 GROUP BY up.top)
-                 SELECT f.id, f.parent_id, f.name, f.color, f.sort_order, COALESCE(deep.n, 0), f.icon, f.auto_tags, f.created_at
-                 FROM folders f LEFT JOIN deep ON deep.top = f.id ORDER BY f.sort_order, f.name COLLATE NOCASE",
-            )
+            .prepare("SELECT f.id, f.parent_id, f.name, f.color, f.sort_order, f.icon, f.auto_tags, f.created_at FROM folders f ORDER BY f.sort_order, f.name COLLATE NOCASE")
             .map_err(e)?;
         let rows = st
             .query_map([], |r| {
-                Ok(Folder { id: r.get(0)?, parent_id: r.get(1)?, name: r.get(2)?, color: r.get(3)?, sort_order: r.get(4)?, count: r.get(5)?, icon: r.get(6)?, auto_tags: r.get::<_, Option<String>>(7)?.and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default(), created_at: r.get(8)? })
+                Ok(Folder { id: r.get(0)?, parent_id: r.get(1)?, name: r.get(2)?, color: r.get(3)?, sort_order: r.get(4)?, count: 0, icon: r.get(5)?, auto_tags: r.get::<_, Option<String>>(6)?.and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default(), created_at: r.get(7)? })
             })
             .map_err(e)?;
-        Ok(rows.filter_map(|r| r.ok()).collect())
+        let mut folders: Vec<Folder> = rows.filter_map(|r| r.ok()).collect();
+        // the links read in one pass with the bin's items set aside, and each item counted once in its folder and every folder
+        // above it: joins of a folder tree to its links in SQL could, with outdated statistics, read every link for every folder
+        let parent: std::collections::HashMap<i64, Option<i64>> = folders.iter().map(|f| (f.id, f.parent_id)).collect();
+        let mut seen: std::collections::HashSet<(i64, AssetId)> = Default::default();
+        let mut counts: std::collections::HashMap<i64, i64> = Default::default();
+        {
+            let mut st = self.conn.prepare("SELECT folder_id, asset_id FROM asset_folders WHERE asset_id NOT IN (SELECT id FROM assets WHERE deleted <> 0)").map_err(e)?;
+            let rows = st.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, AssetId>(1)?))).map_err(e)?;
+            for (folder, asset) in rows.flatten() {
+                let mut at = Some(folder);
+                // a loop in the tree, which the folder rules don't allow, can't keep this going
+                let mut steps = 0;
+                while let Some(f) = at.filter(|_| steps <= parent.len()) {
+                    if !parent.contains_key(&f) {
+                        break;
+                    }
+                    if seen.insert((f, asset)) {
+                        *counts.entry(f).or_default() += 1;
+                    }
+                    at = parent.get(&f).copied().flatten();
+                    steps += 1;
+                }
+            }
+        }
+        for f in folders.iter_mut() {
+            f.count = counts.get(&f.id).copied().unwrap_or(0);
+        }
+        Ok(folders)
     }
 
     /// Ids and names of the folders directly under `parent` (top level for `None`).
