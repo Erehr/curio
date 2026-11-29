@@ -83,7 +83,7 @@ function remove() {
       <div v-else-if="base === 'gap'" class="room-gap" />
       <div v-else-if="base === 'spacer'" class="room-elastic" />
       <div v-else-if="base === 'separator'" class="room-line" />
-      <LayoutZone v-else-if="base === 'row'" :name="id" mode="bar" class="row-zone" data-window-drag />
+      <LayoutZone v-else-if="base === 'row'" :name="id" :mode="mode === 'rail' ? 'rail' : 'bar'" class="row-zone" data-window-drag />
       <BrowseWidgets v-else-if="BROWSE.includes(base) || base.startsWith('q.') || base.startsWith('tab:')" :id="base" :mode="mode" />
       <PluginWidgets v-else-if="info.page" :id="id" :popup="popup" />
       <FilterBar v-else-if="base === 'filters'" :mode="mode" />

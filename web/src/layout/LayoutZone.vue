@@ -122,7 +122,7 @@ const groups = computed(() => {
 /* a row of widgets in a sidebar */
 .slot.part-row { display: block; flex: none; }
 .zone.row-zone { height: round(3.36rem * var(--row), 1px); flex-wrap: nowrap; padding: 0 calc(0.7rem * var(--g)); min-width: 0; }
-.rail .zone.row-zone { flex-direction: column; height: auto; padding: calc(0.7rem * var(--g)) 0 calc(0.42rem * var(--g)); }
+.rail .zone.row-zone { flex-direction: column; align-items: center; gap: calc(0.28rem * var(--g)); height: auto; padding: calc(0.7rem * var(--g)) 0 calc(0.42rem * var(--g)); }
 .rail .row-zone .part-spacer { display: none; }
 /* widgets that start a sidebar away from the window's top edge get room above them */
 .zone.library.panel > .zone-sec.top:not(:has(> .slot:first-child.part-row)) { padding-top: calc(0.7rem * var(--g)); }
