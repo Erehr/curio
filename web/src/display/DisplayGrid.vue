@@ -35,7 +35,7 @@ import DisplayGridListHeader from './DisplayGridListHeader.vue'
 import DisplayGridSectionHeader from './DisplayGridSectionHeader.vue'
 import HoverPlayer from '../formats/HoverPlayer.vue'
 import FontSample from '../formats/FontSample.vue'
-import { allColumns, fmtDay, fmtDate, listRowHeight } from './listColumns.js'
+import { allColumns, activeCardFields, noteCardShown, fmtDay, fmtDate, listRowHeight } from './listColumns.js'
 import { sectionTitle, scopeSubs, openSubfolder, coverOf, coverPic, ensureSubCovers, retryEmptyCovers, subfolderMenuItems, renameSubfolder, deleteSubfolder } from './groupLabels.js'
 import { t } from '../shared/i18n.js'
 
@@ -51,21 +51,28 @@ const subMenuTarget = ref(null)
 const band = ref(null)
 const PAD = 12
 
+const isList = computed(() => lay.value.view === 'list')
 // the extension has a toggle of its own: it ends the name, or stands alone in the line below without one
 const bareTitle = (it) => (it.ext && it.title.toLowerCase().endsWith('.' + it.ext.toLowerCase()) ? it.title.slice(0, -it.ext.length - 1) : it.title)
 const shownTitle = (it) => (lay.value.showExt && it.ext ? `${bareTitle(it)}.${it.ext}` : bareTitle(it))
-const extLine = computed(() => lay.value.showExt && !lay.value.showName)
+const cardLines = computed(() => (isList.value || lay.value.view === 'spectrum' ? [] : activeCardFields(lay.value, S.sidebar.fields, S.contrib.columns)))
+const extLine = computed(() => lay.value.showExt && !lay.value.showName && !cardLines.value.some((f) => f.id === 'ext'))
 // only cards with a note get its line; in rows of the grid and justified views, every card of a row that has one
-const NOTE_H = 1.12
-const noteLine = computed(() => lay.value.showNote && lay.value.view !== 'list' && S.results.notes?.size > 0)
-
+const CAP_PAD = 0.28
+const NAME_H = 1.33
+const INFO_H = 1.12
+const TAGS_H = 1.68
+const noteLine = computed(() => noteCardShown(lay.value) && S.results.notes?.size > 0)
+const capPadPx = computed(() => Math.round(rem(CAP_PAD) * spacingScale()))
 const caption = computed(() => {
   const l = lay.value
-  if (l.view === 'list') return 0
-  return Math.round(rem((l.showName ? 1.54 : 0) + (l.showInfo || extLine.value ? 1.12 : 0)))
+  if (l.view === 'list' || l.view === 'spectrum') return 0
+  let h = (l.showName ? Math.round(rem(NAME_H)) : 0) + (extLine.value ? Math.round(rem(INFO_H)) : 0)
+  for (const f of cardLines.value) if (f.id !== 'note') h += Math.round(rem(f.render === 'tags' ? TAGS_H : INFO_H))
+  return h ? capPadPx.value + h : 0
 })
+const noteH = computed(() => (noteLine.value ? Math.round(rem(INFO_H)) + (caption.value ? 0 : capPadPx.value) : 0))
 
-const isList = computed(() => lay.value.view === 'list')
 const columns = computed(() => {
   const every = allColumns(S.sidebar.fields, S.contrib.columns)
   return lay.value.listCols.map((c) => ({ ...every.find((x) => x.id === c.id), w: c.w })).filter((c) => c.id)
@@ -208,7 +215,7 @@ const layoutRef = computed(() => {
   const l = lay.value
   const size = l.view === 'list' ? listRowHeight(l.size) / 0.22 : l.view === 'justified' ? l.size * 0.9 : l.size
   const secOpts = itemGroups.value ? { groups: itemGroups.value, collapsed: collapsedGroups, headerH: headH.value, sectionGap: secGap.value, collapsedGap: collapsedGap.value } : null
-  return layoutFor(S.results, l.view, contentW.value, size, gapPx.value, caption.value, noteLine.value ? Math.round(rem(NOTE_H)) : 0, secOpts)
+  return layoutFor(S.results, l.view, contentW.value, size, gapPx.value, caption.value, noteH.value, secOpts)
 })
 
 // Every picture is a request of its own that costs about half a millisecond whatever its size, one at a time.
@@ -301,14 +308,17 @@ const visible = computed(() => {
   return cells
 })
 
-// ---------------------------------------------------------------- list view columns
-const needCells = computed(() => isList.value && columns.value.some((c) => c.cell || c.render === 'tags' || c.render === 'colors'))
+// ---------------------------------------------------------------- list view columns and card fields
+const needCells = computed(() => {
+  const list = isList.value ? columns.value : cardLines.value
+  return list.some((c) => (isList.value || c.id !== 'note') && (c.cell || c.render === 'tags' || c.render === 'colors'))
+})
 const rowCells = (id) => {
   void S.cellsVer
   return S.cells.get(id)
 }
 watch(visible, (v) => {
-  if (needCells.value) ensureCells(v.map((x) => x.id))
+  if (needCells.value && !flying.value) ensureCells(v.map((x) => x.id))
 })
 watch(needCells, (on) => {
   if (on) ensureCells(visible.value.map((x) => x.id))
@@ -339,9 +349,8 @@ function tagWidth(name) {
   }
   return w
 }
-function rowTags(id, width) {
+function rowTags(id, width, lines = Math.max(1, Math.floor((rowH.value - rem(0.56)) / rem(TAG_LINE)))) {
   const tags = rowCells(id)?.tags || []
-  const lines = Math.max(1, Math.floor((rowH.value - rem(0.56)) / rem(TAG_LINE)))
   const gap = rem(0.28) * spacingScale()
   const shown = []
   let line = 1
@@ -787,7 +796,6 @@ function snippet(it) {
   }
   return snippets.get(it.id)
 }
-const dims = (it) => (it.width && it.height && (it.kind === 'image' || it.kind === 'video') ? `${it.width} × ${it.height}` : '')
 const thumb = thumbOf
 </script>
 
@@ -945,10 +953,16 @@ const thumb = thumbOf
                   <span v-if="v.item.status !== 'Ok'" class="status" :class="v.item.status === 'Offline' ? 'off' : 'miss'" v-tooltip="v.item.status === 'Offline' ? $t('grid.badges.offline') : $t('grid.badges.missing')"><AppIcon name="alert-triangle" :size="13" /></span>
                 </template>
               </div>
-              <div v-if="(caption || noteLine) && v.item" class="cap">
+              <div v-if="(caption || (noteLine && S.results.notes?.has(v.id))) && v.item" class="cap">
                 <div v-if="lay.showName" class="cap-name ellipsis">{{ shownTitle(v.item) }}</div>
-                <div v-if="lay.showInfo || extLine" class="cap-info ellipsis">{{ [extLine ? v.item.ext.toUpperCase() : '', lay.showInfo ? dims(v.item) : ''].filter(Boolean).join(' \u00b7 ') }}</div>
-                <div v-if="noteLine && S.results.notes.has(v.id)" class="cap-info cap-note ellipsis">{{ v.item.note }}</div>
+                <div v-if="extLine" class="cap-info ellipsis">{{ v.item.ext.toUpperCase() }}</div>
+                <template v-for="f in cardLines" :key="f.id">
+                  <template v-if="f.id === 'note'"><div v-if="S.results.notes?.has(v.id)" class="cap-info cap-note ellipsis">{{ v.item.note }}</div></template>
+                  <template v-else-if="f.render === 'tags'"><template v-for="r in [rowTags(v.id, layoutRef.w[v.i], 1)]" :key="v.id"><div v-if="r.shown.length || r.rest.length" class="cap-tags"><span v-for="t in r.shown" :key="t.id" class="ltag" :style="tagTint(t.name)">{{ t.name }}</span><span v-if="r.rest.length" class="ltag more" v-tooltip.bottom="r.rest.map((t) => t.name).join(', ')">+{{ r.rest.length }}</span></div></template></template>
+                  <template v-else-if="f.render === 'rating'"><div v-if="v.item.rating > 0" class="cap-stars"><AppIcon v-for="n in v.item.rating" :key="n" name="star-filled" :size="12" /></div></template>
+                  <template v-else-if="f.render === 'colors'"><div v-if="rowCells(v.id)?.asset?.palette?.length" class="cap-dots"><i v-for="(p, k) in rowCells(v.id).asset.palette.slice(0, 6)" :key="k" :style="{ background: `rgb(${p.color.join(',')})` }" /></div></template>
+                  <template v-else><div v-for="tx in [cellText(f, v)]" :key="v.id" v-show="tx" class="cap-info ellipsis">{{ tx }}</div></template>
+                </template>
               </div>
             </div>
           </template>
@@ -1004,9 +1018,13 @@ const thumb = thumbOf
 .status.off { background: var(--warning); }
 .status.miss { background: var(--danger); }
 .cap { text-align: center; padding-top: calc(0.28rem * var(--g)); }
-.cap-name { font-size: 0.92rem; color: var(--grid-caption); }
+.cap-name { line-height: round(1.33rem, 1px); height: round(1.33rem, 1px); font-size: 0.92rem; color: var(--grid-caption); }
 .cell.sel .cap-name { color: var(--accent); }
-.cap-info { font-size: 0.85rem; color: var(--text-faint); }
+.cap-info { line-height: round(1.12rem, 1px); height: round(1.12rem, 1px); font-size: 0.85rem; color: var(--text-faint); }
+.cap-tags { display: flex; align-items: center; justify-content: center; gap: calc(0.28rem * var(--g)); height: round(1.68rem, 1px); overflow: hidden; flex-wrap: nowrap; }
+.cap-stars { display: flex; align-items: center; justify-content: center; gap: 1px; height: round(1.12rem, 1px); color: var(--star); }
+.cap-dots { display: flex; align-items: center; justify-content: center; gap: calc(0.21rem * var(--g)); height: round(1.12rem, 1px); }
+.cap-dots i { width: round(0.77rem, 1px); height: round(0.77rem, 1px); border-radius: var(--round); display: block; }
 .band { position: absolute; border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 15%, transparent); pointer-events: none; }
 .lrow { position: absolute; display: flex; align-items: center; gap: calc(0.84rem * var(--g)); padding-right: 2.38rem; border-radius: calc(6px * var(--r)); font-size: 1rem; }
 .lrow.odd { background: color-mix(in srgb, var(--hover) 45%, transparent); }

@@ -245,6 +245,16 @@ export function mergeUi(ui) {
   if (!VIEWS.includes(out.grid.view)) out.grid.view = defaultGrid().view
   // the name was outside the columns until 1.1.0, always first
   if (!(out.grid.listCols || []).some((c) => c.id === 'name')) out.grid.listCols = [{ id: 'name', w: 300 }, ...(out.grid.listCols || [])]
+  // dimensions and note were separate flags before cardFields
+  if (!Array.isArray(ui.grid?.cardFields)) {
+    const legacy = []
+    if (out.grid.showInfo) legacy.push('dimensions')
+    if (out.grid.showNote) legacy.push('note')
+    out.grid.cardFields = legacy
+  }
+  if (!Array.isArray(ui.grid?.pinnedCardFields)) out.grid.pinnedCardFields = defaultGrid().pinnedCardFields
+  if (!Array.isArray(ui.grid?.pinnedListCols)) out.grid.pinnedListCols = out.grid.listCols.map((c) => c.id)
+  if (!out.grid.pinnedListCols.includes('name')) out.grid.pinnedListCols = ['name', ...out.grid.pinnedListCols]
   return out
 }
 

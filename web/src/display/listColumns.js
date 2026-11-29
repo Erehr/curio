@@ -30,41 +30,75 @@ const kindOfItem = (it) => {
 }
 const col = (id, rest) => ({ id, get label() { return t(`grid.columns.${id}`) }, ...rest })
 // its width is the text's; the thumbnail before it, when there is no preview column, is sized by the rows
-export const NAME_COLUMN = { id: 'name', get label() { return t('grid.header.name') }, w: 300, sort: 'name', render: 'name' }
+export const NAME_COLUMN = { id: 'name', get label() { return t('grid.header.name') }, icon: 'file-text', w: 300, sort: 'name', render: 'name' }
 export const BUILTIN_COLUMNS = [
   // the thumbnail as a column of its own, to move or size; the name then goes without it
-  col('preview', { w: 90, render: 'thumb' }),
-  col('tags', { w: 150, render: 'tags' }),
-  col('dimensions', { w: 96, sort: 'resolution', mono: true, value: (it) => (it.width && it.height && (it.kind === 'image' || it.kind === 'video') ? `${it.width} × ${it.height}` : '') }),
-  col('rating', { w: 78, sort: 'rating', render: 'rating' }),
-  col('ext', { w: 66, sort: 'ext', mono: true, value: (it) => it.ext.toUpperCase() }),
-  col('size', { w: 72, sort: 'size', mono: true, value: (it) => fmtSize(it.size) }),
-  col('added', { w: 96, sort: 'imported', mono: true, cell: (c) => fmtDay(c?.asset?.added_at) }),
-  col('modified', { w: 150, sort: 'modified', mono: true, cell: (c) => fmtDate(c?.asset?.mtime) }),
-  col('created', { w: 150, sort: 'created', mono: true, cell: (c) => fmtDate(c?.asset?.ctime) }),
-  col('duration', { w: 90, sort: 'duration', mono: true, cell: (c) => fmtDur(c?.asset?.duration) }),
-  col('colors', { w: 120, render: 'colors' }),
-  col('folders', { w: 160, cell: (c) => (c?.folders || []).map((f) => f.name).join(', ') }),
-  col('note', { w: 200, cell: (c) => c?.asset?.annotation || '' }),
-  col('url', { w: 200, cell: (c) => c?.asset?.source_url || '' }),
-  col('kind', { w: 90, value: kindOfItem }),
-  col('path', { w: 260, mono: true, cell: (c) => c?.asset?.abs_path || '' }),
+  col('preview', { icon: 'photo', w: 90, render: 'thumb' }),
+  col('tags', { icon: 'bookmark', w: 150, render: 'tags' }),
+  col('dimensions', { icon: 'dimensions', w: 96, sort: 'resolution', mono: true, value: (it) => (it.width && it.height && (it.kind === 'image' || it.kind === 'video') ? `${it.width} × ${it.height}` : '') }),
+  col('rating', { icon: 'star', w: 78, sort: 'rating', render: 'rating' }),
+  col('ext', { icon: 'file-code', w: 66, sort: 'ext', mono: true, value: (it) => it.ext.toUpperCase() }),
+  col('size', { icon: 'file', w: 72, sort: 'size', mono: true, value: (it) => fmtSize(it.size) }),
+  col('added', { icon: 'calendar-plus', w: 96, sort: 'imported', mono: true, cell: (c) => fmtDay(c?.asset?.added_at) }),
+  col('modified', { icon: 'calendar-cog', w: 150, sort: 'modified', mono: true, value: (it) => fmtDate(it.mtime) }),
+  col('created', { icon: 'calendar', w: 150, sort: 'created', mono: true, cell: (c) => fmtDate(c?.asset?.ctime) }),
+  col('duration', { icon: 'clock', w: 90, sort: 'duration', mono: true, cell: (c) => fmtDur(c?.asset?.duration) }),
+  col('colors', { icon: 'palette', w: 120, render: 'colors' }),
+  col('folders', { icon: 'folder', w: 160, cell: (c) => (c?.folders || []).map((f) => f.name).join(', ') }),
+  col('note', { icon: 'notes', w: 200, cell: (c) => c?.asset?.annotation || '' }),
+  col('url', { icon: 'link', w: 200, cell: (c) => c?.asset?.source_url || '' }),
+  col('kind', { icon: 'category', w: 90, value: kindOfItem }),
+  col('path', { icon: 'folder-open', w: 260, mono: true, cell: (c) => c?.asset?.abs_path || '' }),
 ]
+const FIELD_ICONS = { integer: 'numbers', float: 'numbers', boolean: 'toggle-left', date: 'calendar', datetime: 'calendar', multi_select: 'tags', single_select: 'list', url: 'link', json: 'braces' }
+const fieldValue = (f, v) => (f.type === 'boolean' ? (v.num ? t('filters.value.yes') : t('filters.value.no')) : v.text ?? v.num)
 
 /** Everything that can be a column right now: Curio's own, every custom field, and plugins' columns drawn by one of the window's renderers. */
 export function allColumns(fields, pluginColumns = []) {
   const custom = fields.filter((f) => f.visible !== false && f.indexed !== false && f.type !== 'json').map((f) => ({
     id: 'field:' + f.key,
     label: f.label,
+    icon: FIELD_ICONS[f.type] || 'forms',
+    field: f,
     w: f.type === 'text' ? 180 : 100,
     sort: f.type !== 'multi_select' ? 'field:' + f.key : null,
     mono: f.type !== 'text',
     fieldId: f.id,
-    cell: (c) => (c?.values || []).filter((v) => v.field_id === f.id).map((v) => v.text ?? v.num).filter((v) => v != null).join(', '),
+    cell: (c) => (c?.values || []).filter((v) => v.field_id === f.id).map((v) => fieldValue(f, v)).filter((v) => v != null && v !== '').join(', '),
   }))
-  const plugins = pluginColumns.map((c) => ({ id: `plugin:${c.plugin}/${c.id}`, label: c.label, w: c.width || 300, render: c.render }))
+  const plugins = pluginColumns.map((c) => ({ id: `plugin:${c.plugin}/${c.id}`, label: c.label, icon: c.render === 'font' ? 'typography' : 'puzzle', w: c.width || 300, render: c.render }))
   return [NAME_COLUMN, ...BUILTIN_COLUMNS, ...custom, ...plugins]
 }
+
+/** Fields that can appear below a card in tile views (Grid, Masonry, Justified). */
+export function cardColumns(fields, pluginColumns = []) {
+  return allColumns(fields, pluginColumns).filter((c) => c.id !== 'name' && c.render !== 'thumb' && c.render !== 'font')
+}
+
+/** Active card fields in display order: pinned ones follow `pinnedCardFields`, active unpinned ones follow `cardFields`. */
+export function activeCardFields(lay, fields, pluginColumns = []) {
+  const on = new Set(lay.cardFields || [])
+  if (!on.size) return []
+  const byId = new Map(cardColumns(fields, pluginColumns).map((c) => [c.id, c]))
+  const out = []
+  const seen = new Set()
+  for (const id of lay.pinnedCardFields || []) {
+    if (on.has(id) && byId.has(id) && !seen.has(id)) {
+      out.push(byId.get(id))
+      seen.add(id)
+    }
+  }
+  for (const id of lay.cardFields || []) {
+    if (byId.has(id) && !seen.has(id)) {
+      out.push(byId.get(id))
+      seen.add(id)
+    }
+  }
+  return out
+}
+
+/** Whether tile cards are showing the note line (so search returns the `notes` bitset). */
+export const noteCardShown = (lay) => lay.view !== 'list' && lay.view !== 'spectrum' && (lay.cardFields || []).includes('note')
 
 /** Column clicked: sort by it, or turn the sort around if it already is the sort. */
 export function nextSort(sort, column) {

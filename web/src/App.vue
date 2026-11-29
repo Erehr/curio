@@ -2,6 +2,7 @@
 import { computed, onMounted, onBeforeUnmount, provide, ref, watch } from 'vue'
 import { S } from './app/state.js'
 import { L, activeZone, dockSide, currentAspect, liveScreen } from './layout/arrangement.js'
+import { noteCardShown } from './display/listColumns.js'
 import { saveUi } from './app/preferences.js'
 import { requestSearch } from './library/results.js'
 import { fileDropText } from './app/drops.js'
@@ -232,7 +233,7 @@ watch(
     lay.value.view === 'spectrum' ? '' : lay.value.group?.field || '',
     lay.value.view === 'spectrum' ? false : !!lay.value.group?.desc,
     !!lay.value.subfolders,
-    lay.value.showNote && lay.value.view !== 'list',
+    noteCardShown(lay.value),
   ],
   () => requestSearch(),
 )

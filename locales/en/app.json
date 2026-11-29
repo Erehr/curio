@@ -556,6 +556,7 @@
       "off": {
         "pinned": "Pinned filter · {name}",
         "column": "List column · {name}",
+        "cardField": "Card info · {name}",
         "sort": "Current sort · {name}",
         "title": "Switch off {name}?",
         "pair": "{name} goes with it.",
@@ -1974,8 +1975,6 @@
     "toggles": {
       "showName": "Show name",
       "showExt": "Show extension",
-      "showInfo": "Show dimensions",
-      "showNote": "Show note",
       "showSubfolders": "Show subfolders",
       "subfolders": "Show subfolder contents"
     },
@@ -2055,6 +2054,12 @@
       "ascending": "Ascending",
       "descending": "Descending",
       "badges": "Show format badges",
+      "cardFields": "Card info",
+      "listColumns": "Columns",
+      "moreFields": "More fields",
+      "alwaysShown": "Always shown",
+      "pinField": "Pin to layout menu",
+      "unpinField": "Unpin from layout menu",
       "library": "Library",
       "inspector": "Inspector",
       "edit": "Edit layout",

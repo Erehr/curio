@@ -119,6 +119,7 @@ async function askOff(f) {
     const label = fields.value.find((x) => x.key === k)?.label || k
     if (S.ui.pinnedFilters.includes('field:' + k)) deps.push({ icon: 'pin', label: t('settings.fields.off.pinned', { name: label }) })
     if ((grid.listCols || []).some((c) => c.id === 'field:' + k)) deps.push({ icon: 'columns', label: t('settings.fields.off.column', { name: label }) })
+    if ((grid.cardFields || []).includes('field:' + k)) deps.push({ icon: 'layout-cards', label: t('settings.fields.off.cardField', { name: label }) })
     if (grid.sort?.key === 'field' && grid.sort.field === k) deps.push({ icon: 'arrows-sort', label: t('settings.fields.off.sort', { name: label }) })
   }
   offAsk.value = { f, pair, deps }

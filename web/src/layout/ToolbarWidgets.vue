@@ -30,11 +30,13 @@ import { subfoldersApply } from '../sidebar/sidebar.js'
 import ActionButton from '../actions/ActionButton.vue'
 import { openTool } from '../tools/tools.js'
 import { actionFits, openPluginWindow, pluginActions, runPluginAction } from '../plugins/pluginActions.js'
+import ToolbarWidgetsFieldList from './ToolbarWidgetsFieldList.vue'
 
 // The small controls of the toolbar. Each can also sit in a sidebar.
 const props = defineProps({ id: String, mode: { type: String, default: 'bar' } })
 const lay = computed(() => L())
 const layoutPop = ref()
+const fieldsPickerOpen = ref(false)
 const histPop = ref()
 const pluginMenu = ref()
 const stacked = computed(() => props.mode !== 'bar')
@@ -97,8 +99,8 @@ function setGroupDesc(desc) {
   lay.value.group = { ...(lay.value.group || { key: 'none', field: '' }), desc }
   saveUi()
 }
-const CARD_TOGGLES = new Set(['showName', 'showExt', 'showInfo', 'showNote'])
-const toggles = ['showName', 'showExt', 'showInfo', 'showNote', 'showSubfolders', 'subfolders']
+const CARD_TOGGLES = new Set(['showName', 'showExt'])
+const toggles = ['showName', 'showExt', 'showSubfolders', 'subfolders']
 // Spectrum draws no captions, and a list row always has its name and has columns for the rest: only the extension's toggle reaches it
 const cardOff = (k) => CARD_TOGGLES.has(k) && (lay.value.view === 'spectrum' || (lay.value.view === 'list' && k !== 'showExt'))
 const shownToggles = computed(() => toggles.filter((k) => !cardOff(k) && (k === 'showSubfolders' ? S.scope.kind !== 'folders' && subfoldersApply() : k !== 'subfolders' || subfoldersApply())))
@@ -350,7 +352,7 @@ function toggleScope(k) {
 
   <template v-else-if="id === 'layout'">
     <button id="layout-btn" class="icon-btn" v-tooltip.bottom="$t('layout.tips.layout')" @click="layoutPop.toggle($event)"><AppIcon name="layout" :size="18" /></button>
-    <Popover ref="layoutPop" @show="readViewHolds">
+    <Popover ref="layoutPop" :closeOnEscape="!fieldsPickerOpen" @show="readViewHolds" @hide="fieldsPickerOpen = false">
       <div class="layout-pop">
         <div class="lp-row"><span>{{ $t('layout.pop.layout') }}</span>
           <div class="row">
@@ -398,6 +400,11 @@ function toggleScope(k) {
           <hr />
           <div v-for="k in shownToggles" :key="k" class="lp-row"><span>{{ $t(`layout.toggles.${k}`) }}</span><ToggleSwitch v-model="lay[k]" @change="saveUi" /></div>
           <div v-if="lay.view !== 'spectrum' && lay.view !== 'list'" class="lp-row"><span>{{ $t('layout.pop.badges') }}</span><ToggleSwitch v-model="badgeModel" /></div>
+          <div v-if="lay.view === 'list'" class="lp-row"><span>{{ $t('grid.header.autoFit') }}</span><ToggleSwitch v-model="lay.listAutoFit" @change="saveUi" /></div>
+        </template>
+        <template v-if="lay.view !== 'spectrum'">
+          <hr />
+          <ToolbarWidgetsFieldList :mode="lay.view === 'list' ? 'list' : 'card'" @picker-open="fieldsPickerOpen = $event" />
         </template>
         <hr />
         <div class="lp-row"><span>{{ $t('layout.pop.library') }}</span><AppSegments v-model="libraryState" :options="SIDE_STATES" class="lp-side" /></div>

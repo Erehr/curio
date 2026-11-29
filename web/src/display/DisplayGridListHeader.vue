@@ -47,12 +47,9 @@ const isOn = (id) => lay.value.listCols.some((c) => c.id === id)
 function toggle(c) {
   const list = lay.value.listCols
   const i = list.findIndex((x) => x.id === c.id)
-  if (i >= 0) {
-    list.splice(i, 1)
-    delete wanted[c.id]
-  } else list.push({ id: c.id, w: c.w })
+  if (i >= 0) list.splice(i, 1)
+  else list.push({ id: c.id, w: c.w })
   saveUi()
-  if (lay.value.listAutoFit) autoFit(false)
 }
 const entryOf = (c) => lay.value.listCols.find((x) => x.id === c.id)
 const cellsOf = (c) => document.querySelectorAll(`.lrow > [data-col="${CSS.escape(c.id)}"]`)
@@ -143,6 +140,14 @@ watch(() => props.room, () => {
 watch(() => S.resultsVer, () => autoFit(true))
 watch(() => S.cellsVer, () => autoFit(false))
 watch(() => lay.value.listAutoFit, (on) => on && autoFit(true), { immediate: true })
+watch(
+  () => lay.value.listCols.map((c) => c.id).join(),
+  () => {
+    const live = new Set(lay.value.listCols.map((c) => c.id))
+    for (const id of Object.keys(wanted)) if (!live.has(id)) delete wanted[id]
+    if (lay.value.listAutoFit) autoFit(false)
+  },
+)
 
 let resizeOff = null
 function resize(e, c) {
@@ -185,6 +190,12 @@ function dragColumn(e, i) {
       const list = lay.value.listCols
       const [x] = list.splice(i, 1)
       list.splice(finalIndex(i, t, zone), 0, x)
+      // keep the Layout popover's pinned list in step with active column order
+      const order = list.map((c) => c.id)
+      const pinned = [...(lay.value.pinnedListCols || [])]
+      const active = order.filter((id) => pinned.includes(id))
+      let k = 0
+      lay.value.pinnedListCols = pinned.map((id) => (order.includes(id) ? active[k++] : id))
       saveUi()
     },
   }, cols.value[i].label, { sort: true, accept: (t) => t.startsWith('lcol:') })

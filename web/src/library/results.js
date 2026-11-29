@@ -7,6 +7,7 @@ import { S } from '../app/state.js'
 import { loadDetail } from './selection.js'
 import { fullQuery, plainWords } from '../filters/query.js'
 import { L } from '../layout/arrangement.js'
+import { noteCardShown } from '../display/listColumns.js'
 
 let searchSeq = 0
 let searchTimer = null
@@ -135,7 +136,7 @@ async function doSearch() {
     sort_field: lay.sort.field || '',
     descending: !!lay.sort.desc,
     subfolders: !!lay.subfolders,
-    notes: !!lay.showNote && lay.view !== 'list',
+    notes: noteCardShown(lay),
     group_by: grp.key || 'none',
     group_field: grp.field || '',
     group_desc: !!grp.desc,
