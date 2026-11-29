@@ -30,9 +30,9 @@ pub(super) struct SearchReq {
     /// A folder inside a location (`scope` = "rootdir"), relative, with `/` between levels.
     #[serde(default)]
     scope_path: String,
-    /// The cards show notes: the answer ends with a byte for each match, 1 when it has one.
+    /// Active tile card field ids: when non-empty, the answer includes one byte per match encoding whether `tags` is present (bit 0) and the count of populated non-tag card fields (bits 1..7).
     #[serde(default)]
-    notes: bool,
+    card_fields: Vec<String>,
     #[serde(default)]
     group_by: String,
     #[serde(default)]
@@ -109,40 +109,39 @@ fn parse_group(key: &str, field: &str, descending: bool, bounds: &[i64], tz_offs
     GroupBy { key, descending, dates }
 }
 
-/// Binary layout: 8-byte header (u32 count, u32 groups_json_len), then count * (u32 id, f32 aspect) LE pairs, optional count note bytes when `req.notes`, and trailing UTF-8 JSON for `groups`.
+/// Binary layout: 8-byte header (u32 count, u32 groups_json_len), then count * (u32 id, f32 aspect) LE pairs, optional count card-field bytes when `!req.card_fields.is_empty()`, and trailing UTF-8 JSON for `groups`.
 #[tauri::command]
 pub(super) async fn search(state: tauri::State<'_, AppState>, req: SearchReq) -> R<tauri::ipc::Response> {
     let scope = parse_scope(&req.scope, req.scope_id, &req.scope_ids, &req.scope_path);
     let sort = parse_sort(&req.sort_key, &req.sort_field, req.descending);
     let group = parse_group(&req.group_by, &req.group_field, req.group_desc, &req.date_bounds, req.tz_offset_ms);
-    let (rows, groups, noted) = state.read(|db| {
+    let (rows, groups, card_meta) = state.read(|db| {
         let cat = db.field_catalog();
         let (rows, groups) = if group.key == GroupKey::None {
             (db.search(&scope, &req.text, &sort, req.subfolders, &cat)?, vec![])
         } else {
             db.search_grouped(&scope, &req.text, &sort, &group, req.subfolders, &cat)?
         };
-        let noted = if req.notes {
-            let with = db.noted_ids()?;
-            Some(rows.iter().map(|(id, _)| with.contains(id) as u8).collect::<Vec<u8>>())
+        let card_meta = if !req.card_fields.is_empty() {
+            Some(db.card_field_counts(&rows, &req.card_fields, &cat)?)
         } else {
             None
         };
-        Ok((rows, groups, noted))
+        Ok((rows, groups, card_meta))
     })?;
     if !req.history.trim().is_empty() {
         let text = req.history.clone();
         state.write(move |db| db.record_search(&text).map(|_| Changed::default()))?;
     }
     let meta = if group.key == GroupKey::None { Vec::new() } else { serde_json::to_vec(&groups).unwrap_or_default() };
-    let mut buf = Vec::with_capacity(8 + rows.len() * (if noted.is_some() { 9 } else { 8 }) + meta.len());
+    let mut buf = Vec::with_capacity(8 + rows.len() * (if card_meta.is_some() { 9 } else { 8 }) + meta.len());
     buf.extend_from_slice(&(rows.len() as u32).to_le_bytes());
     buf.extend_from_slice(&(meta.len() as u32).to_le_bytes());
     for (id, a) in rows {
         buf.extend_from_slice(&(id as u32).to_le_bytes());
         buf.extend_from_slice(&a.to_le_bytes());
     }
-    if let Some(flags) = noted {
+    if let Some(flags) = card_meta {
         buf.extend_from_slice(&flags);
     }
     if !meta.is_empty() {

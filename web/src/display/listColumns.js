@@ -51,21 +51,44 @@ export const BUILTIN_COLUMNS = [
   col('path', { icon: 'folder-open', w: 260, mono: true, cell: (c) => c?.asset?.abs_path || '' }),
 ]
 const FIELD_ICONS = { integer: 'numbers', float: 'numbers', boolean: 'toggle-left', date: 'calendar', datetime: 'calendar', multi_select: 'tags', single_select: 'list', url: 'link', json: 'braces' }
-const fieldValue = (f, v) => (f.type === 'boolean' ? (v.num ? t('filters.value.yes') : t('filters.value.no')) : v.text ?? v.num)
+// numeric field labels like "Progress (%)" or "Bit rate (kb/s)" carry their unit in trailing parentheses
+const UNIT_RE = /^(.*?)\s*\(([^()]+)\)$/
+function parseUnit(label) {
+  const m = String(label || '').match(UNIT_RE)
+  return m && m[1] ? { base: m[1], unit: m[2] } : { base: String(label || ''), unit: '' }
+}
+const withUnit = (text, unit) => (!unit || text === '' ? text : unit === '%' ? `${text}%` : `${text} ${unit}`)
+function fieldValue(f, v, unit = '') {
+  if (f.type === 'boolean') return v.num ? t('filters.value.yes') : t('filters.value.no')
+  if (f.type === 'date' || f.type === 'datetime') return v.text || (v.num ? (f.type === 'date' ? fmtDay(v.num) : fmtDate(v.num)) : '')
+  if (v.text != null && v.text !== '') return withUnit(String(v.text), unit)
+  if (v.num != null && Number.isFinite(v.num)) return withUnit(f.type === 'integer' ? String(Math.round(v.num)) : String(+v.num.toFixed(6)), unit)
+  return ''
+}
 
 /** Everything that can be a column right now: Curio's own, every custom field, and plugins' columns drawn by one of the window's renderers. */
 export function allColumns(fields, pluginColumns = []) {
-  const custom = fields.filter((f) => f.visible !== false && f.indexed !== false && f.type !== 'json').map((f) => ({
-    id: 'field:' + f.key,
-    label: f.label,
-    icon: FIELD_ICONS[f.type] || 'forms',
-    field: f,
-    w: f.type === 'text' ? 180 : 100,
-    sort: f.type !== 'multi_select' ? 'field:' + f.key : null,
-    mono: f.type !== 'text',
-    fieldId: f.id,
-    cell: (c) => (c?.values || []).filter((v) => v.field_id === f.id).map((v) => fieldValue(f, v)).filter((v) => v != null && v !== '').join(', '),
-  }))
+  const custom = fields.filter((f) => f.visible !== false && f.indexed !== false && f.type !== 'json').map((f) => {
+    const numeric = f.type === 'integer' || f.type === 'float'
+    const { base, unit } = numeric ? parseUnit(f.label) : { base: f.label, unit: '' }
+    const fmt = (c) => (c?.values || []).filter((v) => v.field_id === f.id).map((v) => fieldValue(f, v, unit)).filter(Boolean).join(', ')
+    const cardCell = numeric || f.type === 'boolean' ? (c) => {
+      const s = fmt(c)
+      return s ? `${base}: ${s}` : ''
+    } : fmt
+    return {
+      id: 'field:' + f.key,
+      label: f.label,
+      icon: FIELD_ICONS[f.type] || 'forms',
+      field: f,
+      w: f.type === 'text' ? 180 : 100,
+      sort: f.type !== 'multi_select' ? 'field:' + f.key : null,
+      mono: f.type !== 'text',
+      fieldId: f.id,
+      cell: fmt,
+      cardCell,
+    }
+  })
   const plugins = pluginColumns.map((c) => ({ id: `plugin:${c.plugin}/${c.id}`, label: c.label, icon: c.render === 'font' ? 'typography' : 'puzzle', w: c.width || 300, render: c.render }))
   return [NAME_COLUMN, ...BUILTIN_COLUMNS, ...custom, ...plugins]
 }
@@ -97,8 +120,8 @@ export function activeCardFields(lay, fields, pluginColumns = []) {
   return out
 }
 
-/** Whether tile cards are showing the note line (so search returns the `notes` bitset). */
-export const noteCardShown = (lay) => lay.view !== 'list' && lay.view !== 'spectrum' && (lay.cardFields || []).includes('note')
+/** Active card field ids requested from search() in tile views, sorted and deduplicated so pin reordering doesn't trigger a new search. */
+export const cardFieldsFor = (lay) => (lay.view === 'list' || lay.view === 'spectrum' ? [] : [...new Set(lay.cardFields || [])].sort())
 
 /** Column clicked: sort by it, or turn the sort around if it already is the sort. */
 export function nextSort(sort, column) {

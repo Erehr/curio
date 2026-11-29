@@ -34,12 +34,12 @@ export { emit } from '@tauri-apps/api/event'
 // for plugin pages' own calls (plugins/bridge.js, plugins/pageJobs.js): call() would send a dotted name through the trusted api command
 export { invoke }
 
-/** search() returns an 8-byte header (u32 count, u32 groups_json_len), then packed (u32 id, f32 aspect) pairs, optional note bytes, and trailing UTF-8 JSON for groups. */
+/** search() returns an 8-byte header (u32 count, u32 groups_json_len), then packed (u32 id, f32 aspect) pairs, optional card-field bytes, and trailing UTF-8 JSON for groups. */
 const utf8 = new TextDecoder()
 export async function search(req) {
   const buf = await invoke('search', { req })
   const ab = buf instanceof ArrayBuffer ? buf : new Uint8Array(buf).buffer
-  if (ab.byteLength < 8) return { ids: new Uint32Array(0), aspects: new Float32Array(0), notes: new Set(), groups: null }
+  if (ab.byteLength < 8) return { ids: new Uint32Array(0), aspects: new Float32Array(0), cardMeta: null, groups: null }
   const view = new DataView(ab)
   const n = view.getUint32(0, true)
   const metaLen = view.getUint32(4, true)
@@ -50,9 +50,7 @@ export async function search(req) {
     ids[i] = view.getUint32(off, true)
     aspects[i] = view.getFloat32(off + 4, true)
   }
-  const notes = new Set()
-  const notesOff = 8 + n * 8
-  if (req.notes) for (let i = 0; i < n; i++) if (view.getUint8(notesOff + i)) notes.add(ids[i])
+  const cardMeta = req.card_fields?.length ? new Uint8Array(ab.slice(8 + n * 8, 8 + n * 9)) : null
   const groups = metaLen > 0 ? JSON.parse(utf8.decode(new Uint8Array(ab, ab.byteLength - metaLen, metaLen))) : null
-  return { ids, aspects, notes, groups }
+  return { ids, aspects, cardMeta, groups }
 }

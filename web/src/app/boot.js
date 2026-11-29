@@ -13,6 +13,7 @@ import { loadSavedFilters } from '../filters/query.js'
 import { resetResults, requestSearch, reshapeSoon, searchSoon, invalidateItems } from '../library/results.js'
 import { edit } from '../library/edits.js'
 import { watchWindowShape, L } from '../layout/arrangement.js'
+import { cardFieldsFor } from '../display/listColumns.js'
 import { loadThemeFile, refreshTheme } from './appearance.js'
 import { pickUpUi, openPrefs, withLibraryUi, sendUi, loadUi, receiveUi, WINDOW_ID, markReceived } from './preferences.js'
 import { refreshSidebar, refreshSidebarSoon, clearRootDirs } from '../sidebar/sidebar.js'
@@ -162,10 +163,12 @@ export async function boot() {
         refreshSidebarSoon(250)
       }
       // what's shown follows every change; a sort set to random would deal again, so it waits
-      if (ev.requery && L().sort.key !== 'random') searchSoon(150)
+      const needCardMeta = !!ev.ids?.length && !ev.reshaped && cardFieldsFor(L()).length > 0
+      if ((ev.requery || needCardMeta) && L().sort.key !== 'random') searchSoon(150)
       else if (ev.reshaped && L().sort.key !== 'random') reshapeSoon()
     } else if (ev.kind === 'thumbs') {
       invalidateItems(ev.ids)
+      if (cardFieldsFor(L()).includes('colors') && L().sort.key !== 'random') reshapeSoon()
     } else if (ev.kind === 'scan') {
       if (ev.done) delete S.scanning[ev.location]
       else S.scanning[ev.location] = true

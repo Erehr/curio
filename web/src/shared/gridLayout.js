@@ -63,9 +63,9 @@ export function visibleFolderIndices(F, lo, hi) {
   return out
 }
 
-// `noted` (one byte per item, or null) adds `noteH` to the cards with a note, and to every card of their row where a row keeps one height; `below` is what each card has under its picture.
+// `extra` (one byte per item, or null) encodes active card fields present on each card: bit 0 adds `tagsH`, bits 1..7 multiply `infoH`, plus `padH` once when `caption` is 0; rows in Grid/Justified keep their row's tallest caption.
 // When `secOpts` (`{ groups, collapsed, headerH, sectionGap, collapsedGap }`) is given, items are laid out per collapsible section with Masonry columns and Justified rows resetting cleanly at each header.
-export function computeLayout(mode, aspects, width, size, gap, caption, noted = null, noteH = 0, secOpts = null) {
+export function computeLayout(mode, aspects, width, size, gap, caption, extra = null, infoH = 0, tagsH = 0, padH = 0, secOpts = null) {
   width = Math.max(50, width)
   const n = aspects.length
   const x = new Float32Array(n)
@@ -76,10 +76,19 @@ export function computeLayout(mode, aspects, width, size, gap, caption, noted = 
   let cols = 1
   let columns = null
   const below = new Float32Array(n)
-  const note = (i) => (noted?.[i] ? noteH : 0)
-  const rowNote = (from, to) => {
-    for (let j = from; j <= to; j++) if (noted?.[j]) return noteH
-    return 0
+  const extraH = (i) => {
+    const b = extra?.[i] || 0
+    if (!b) return 0
+    return (caption ? 0 : padH) + (b & 1 ? tagsH : 0) + (b >> 1) * infoH
+  }
+  const rowExtra = (from, to) => {
+    if (!extra) return 0
+    let m = 0
+    for (let j = from; j <= to; j++) {
+      const e = extraH(j)
+      if (e > m) m = e
+    }
+    return m
   }
   if (secOpts?.groups) {
     const { groups, collapsed, headerH = 34, sectionGap = 16, collapsedGap = 4 } = secOpts
@@ -103,7 +112,7 @@ export function computeLayout(mode, aspects, width, size, gap, caption, noted = 
         let sy = bodyY
         for (let start = from; start < to; start += cols) {
           const end = Math.min(to, start + cols) - 1
-          const rh = colW + caption + rowNote(start, end)
+          const rh = colW + caption + rowExtra(start, end)
           for (let i = start; i <= end; i++) {
             x[i] = (i - start) * (colW + gap)
             y[i] = sy
@@ -121,12 +130,13 @@ export function computeLayout(mode, aspects, width, size, gap, caption, noted = 
         for (let i = from; i < to; i++) {
           let c = 0
           for (let j = 1; j < cols; j++) if (ys[j] < ys[c]) c = j
-          const hh = colW / clampAspect(aspects[i]) + caption + note(i)
+          const under = caption + extraH(i)
+          const hh = colW / clampAspect(aspects[i]) + under
           x[i] = c * (colW + gap)
           y[i] = ys[c]
           w[i] = colW
           h[i] = hh
-          below[i] = caption + note(i)
+          below[i] = under
           raw[c].push(i)
           ys[c] += hh + gap
         }
@@ -146,7 +156,7 @@ export function computeLayout(mode, aspects, width, size, gap, caption, noted = 
           if (rowW >= width || i === to - 1) {
             const full = rowW >= width
             const hh = full ? (width - gap * (count - 1)) / sum : size
-            const under = caption + rowNote(start, i)
+            const under = caption + rowExtra(start, i)
             let xx = 0
             for (let j = start; j <= i; j++) {
               const ww = clampAspect(aspects[j]) * hh
@@ -184,7 +194,7 @@ export function computeLayout(mode, aspects, width, size, gap, caption, noted = 
     let yy = 0
     for (let start = 0; start < n; start += cols) {
       const end = Math.min(n, start + cols) - 1
-      const rowH = cell + caption + rowNote(start, end)
+      const rowH = cell + caption + rowExtra(start, end)
       for (let i = start; i <= end; i++) {
         x[i] = (i - start) * (cell + gap)
         y[i] = yy
@@ -203,12 +213,13 @@ export function computeLayout(mode, aspects, width, size, gap, caption, noted = 
     for (let i = 0; i < n; i++) {
       let c = 0
       for (let j = 1; j < cols; j++) if (ys[j] < ys[c]) c = j
-      const hh = colW / clampAspect(aspects[i]) + caption + note(i)
+      const under = caption + extraH(i)
+      const hh = colW / clampAspect(aspects[i]) + under
       x[i] = c * (colW + gap)
       y[i] = ys[c]
       w[i] = colW
       h[i] = hh
-      below[i] = caption + note(i)
+      below[i] = under
       columns[c].push(i)
       ys[c] += hh + gap
     }
@@ -225,7 +236,7 @@ export function computeLayout(mode, aspects, width, size, gap, caption, noted = 
       if (rowW >= width || i === n - 1) {
         const full = rowW >= width
         const hh = full ? (width - gap * (count - 1)) / sum : size
-        const under = caption + rowNote(start, i)
+        const under = caption + rowExtra(start, i)
         let xx = 0
         for (let j = start; j <= i; j++) {
           const ww = clampAspect(aspects[j]) * hh
@@ -367,9 +378,9 @@ export function visibleRange(L, lo, hi) {
 }
 
 /** The layout of a result list, with the ids it places: an index from it always names an item of the list it was made for. */
-export function layoutFor(results, mode, width, size, gap, caption, noteH = 0, secOpts = null) {
-  const noted = noteH && results.notes?.size ? Uint8Array.from(results.ids, (id) => +results.notes.has(id)) : null
-  const L = computeLayout(mode, results.aspects, width, size, gap, caption, noted, noteH, secOpts)
+export function layoutFor(results, mode, width, size, gap, caption, infoH = 0, tagsH = 0, padH = 0, secOpts = null) {
+  const extra = infoH || tagsH ? results.cardMeta || null : null
+  const L = computeLayout(mode, results.aspects, width, size, gap, caption, extra, infoH, tagsH, padH, secOpts)
   L.ids = results.ids
   return L
 }

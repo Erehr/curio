@@ -126,7 +126,7 @@ export function removeFromView(ids) {
       }
     }
   }
-  S.results = markRaw({ ids: Uint32Array.from(keep, (i) => r.ids[i]), aspects: Float32Array.from(keep, (i) => r.aspects[i]), notes: r.notes, groups })
+  S.results = markRaw({ ids: Uint32Array.from(keep, (i) => r.ids[i]), aspects: Float32Array.from(keep, (i) => r.aspects[i]), cardMeta: r.cardMeta ? Uint8Array.from(keep, (i) => r.cardMeta[i]) : null, groups })
   S.resultsVer++
   // an item on show that was no longer listed went from where it had been
   if (first == null && S.viewer?.away && gone.has(S.viewer.id)) first = keep.findIndex((i) => i >= S.viewer.index)

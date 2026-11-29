@@ -13,6 +13,7 @@ use crate::core::images::color;
 use crate::core::system::filesystem;
 use crate::core::duplicates::fingerprints::{self, Look};
 use crate::core::model::*;
+use crate::core::query::fields::FieldCatalog;
 use crate::core::db::search::not_in_roots;
 
 const ASSET_COLS: &str = "a.id, uid_text(a.uid), a.root_id, a.rel_path, a.name, a.display_name, a.ext, a.mime, a.kind, a.size, \
@@ -505,11 +506,64 @@ impl Db {
         Ok(out)
     }
 
-    /// The items that have a note; few have one, so a set of them is cheaper than asking per item.
-    pub fn noted_ids(&self) -> DbResult<HashSet<AssetId>> {
-        let mut st = self.conn.prepare_cached("SELECT id FROM assets WHERE annotation <> ''").map_err(e)?;
-        let rows = st.query_map([], |r| r.get::<_, AssetId>(0)).map_err(e)?;
-        Ok(rows.filter_map(|r| r.ok()).collect())
+    /// Per-result card field layout byte: bit 0 is set when `tags` is active and present; bits 1..7 hold the count of active non-tag card fields present on the item (capped at 127).
+    pub fn card_field_counts(&self, rows: &[(AssetId, f32)], keys: &[String], cat: &FieldCatalog) -> DbResult<Vec<u8>> {
+        let mut out = vec![0u8; rows.len()];
+        if rows.is_empty() || keys.is_empty() {
+            return Ok(out);
+        }
+        let mut seen: HashSet<&str> = HashSet::new();
+        let mut always = 0u8;
+        let mut has_tags = false;
+        let mut sets: Vec<HashSet<AssetId>> = Vec::new();
+        let query_ids = |sql: &str| -> DbResult<HashSet<AssetId>> {
+            let mut st = self.conn.prepare_cached(sql).map_err(e)?;
+            let ids = st.query_map([], |r| r.get::<_, AssetId>(0)).map_err(e)?;
+            Ok(ids.filter_map(|r| r.ok()).collect())
+        };
+        for raw in keys {
+            let key = raw.as_str();
+            if !seen.insert(key) {
+                continue;
+            }
+            match key {
+                "tags" => has_tags = true,
+                "size" | "added" | "kind" | "path" => always = always.saturating_add(1),
+                "note" => sets.push(query_ids("SELECT id FROM assets WHERE annotation <> ''")?),
+                "dimensions" => sets.push(query_ids("SELECT id FROM assets WHERE width > 0 AND height > 0 AND kind IN ('image', 'video')")?),
+                "rating" => sets.push(query_ids("SELECT id FROM assets WHERE rating > 0")?),
+                "ext" => sets.push(query_ids("SELECT id FROM assets WHERE ext <> ''")?),
+                "modified" => sets.push(query_ids("SELECT id FROM assets WHERE mtime IS NOT NULL AND mtime <> 0")?),
+                "created" => sets.push(query_ids("SELECT id FROM assets WHERE ctime IS NOT NULL AND ctime <> 0")?),
+                "duration" => sets.push(query_ids("SELECT id FROM assets WHERE duration IS NOT NULL AND duration > 0")?),
+                "colors" => sets.push(query_ids("SELECT id FROM assets WHERE palette IS NOT NULL AND palette <> '' AND palette <> '[]'")?),
+                "folders" => sets.push(query_ids("SELECT DISTINCT asset_id FROM asset_folders")?),
+                "url" => sets.push(query_ids("SELECT id FROM assets WHERE source_url <> ''")?),
+                _ => {
+                    if let Some(fk) = key.strip_prefix("field:") {
+                        if let Some(f) = cat.by_key.get(&fk.to_lowercase()) {
+                            if f.visible && f.indexed && f.ftype != FieldType::Json {
+                                let mut st = self.conn.prepare_cached("SELECT DISTINCT asset_id FROM field_values WHERE field_id = ?1 AND ((text_value IS NOT NULL AND text_value <> '') OR num_value IS NOT NULL)").map_err(e)?;
+                                let ids = st.query_map([f.id], |r| r.get::<_, AssetId>(0)).map_err(e)?;
+                                sets.push(ids.filter_map(|r| r.ok()).collect());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        let tagged = if has_tags { Some(query_ids("SELECT DISTINCT asset_id FROM asset_tags")?) } else { None };
+        for (i, (id, _)) in rows.iter().enumerate() {
+            let mut count = always;
+            for s in &sets {
+                if s.contains(id) {
+                    count = count.saturating_add(1);
+                }
+            }
+            let tag_bit = tagged.as_ref().map_or(0u8, |t| t.contains(id) as u8);
+            out[i] = (count.min(127) << 1) | tag_bit;
+        }
+        Ok(out)
     }
 
     pub fn counts(&self) -> DbResult<Counts> {

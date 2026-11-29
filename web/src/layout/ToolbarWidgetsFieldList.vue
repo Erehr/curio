@@ -6,7 +6,6 @@ import { S } from '../app/state.js'
 import { L } from './arrangement.js'
 import { saveUi } from '../app/preferences.js'
 import { allColumns, cardColumns } from '../display/listColumns.js'
-import { fieldGroups } from '../filters/smartRules.js'
 import { ownerName } from '../filters/query.js'
 import { beginDrag, finalIndex } from '../app/dragDrop.js'
 import { fuzzy } from '../shared/text.js'
@@ -64,11 +63,16 @@ const rows = computed(() => {
 })
 
 const mainItems = computed(() => every.value.filter((c) => !c.field && !isLocked(c.id)))
-const customGroups = computed(() =>
-  fieldGroups(S.sidebar.fields, ownerName)
-    .map((g) => ({ label: g.label, items: g.items.map((f) => byId.value.get('field:' + f.key)).filter(Boolean) }))
-    .filter((g) => g.items.length),
-)
+const customGroups = computed(() => {
+  const m = new Map()
+  for (const c of every.value) {
+    if (!c.field) continue
+    const owner = c.field.owner
+    if (!m.has(owner)) m.set(owner, { label: ownerName(owner), items: [] })
+    m.get(owner).items.push(c)
+  }
+  return [...m.values()]
+})
 const mainShown = computed(() => mainItems.value.filter((a) => fuzzy(a.label, term.value)))
 const groupShown = computed(() => customGroups.value.map((g) => ({ ...g, items: term.value && !fuzzy(g.label, term.value) ? g.items.filter((a) => fuzzy(a.label, term.value)) : g.items })).filter((g) => g.items.length))
 const groupOpen = (g) => !!term.value || openGroup.value === g.label

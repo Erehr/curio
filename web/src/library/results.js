@@ -7,7 +7,7 @@ import { S } from '../app/state.js'
 import { loadDetail } from './selection.js'
 import { fullQuery, plainWords } from '../filters/query.js'
 import { L } from '../layout/arrangement.js'
-import { noteCardShown } from '../display/listColumns.js'
+import { cardFieldsFor } from '../display/listColumns.js'
 
 let searchSeq = 0
 let searchTimer = null
@@ -62,20 +62,22 @@ function keepRandomOrder(r, scope) {
   if (r.groups?.length) {
     const ids = new Uint32Array(r.ids.length)
     const aspects = new Float32Array(r.aspects.length)
+    const cardMeta = r.cardMeta ? new Uint8Array(r.cardMeta.length) : null
     const order = []
     for (const g of r.groups) {
       const end = g.start + g.count
-      const a = arrangeLike(shuffleOrder, r.ids.subarray(g.start, end), r.aspects.subarray(g.start, end))
+      const a = arrangeLike(shuffleOrder, r.ids.subarray(g.start, end), r.aspects.subarray(g.start, end), r.cardMeta ? r.cardMeta.subarray(g.start, end) : null)
       ids.set(a.ids, g.start)
       aspects.set(a.aspects, g.start)
+      if (cardMeta && a.cardMeta) cardMeta.set(a.cardMeta, g.start)
       for (const id of a.order) order.push(id)
     }
     shuffleOrder = order
-    return { ids, aspects, notes: r.notes, groups: r.groups }
+    return { ids, aspects, cardMeta, groups: r.groups }
   }
-  const a = arrangeLike(shuffleOrder, r.ids, r.aspects)
+  const a = arrangeLike(shuffleOrder, r.ids, r.aspects, r.cardMeta)
   shuffleOrder = a.order
-  return { ids: a.ids, aspects: a.aspects, notes: r.notes, groups: r.groups }
+  return { ids: a.ids, aspects: a.aspects, cardMeta: a.cardMeta, groups: r.groups }
 }
 export function reshuffle() {
   reshuffleNext = true
@@ -110,9 +112,9 @@ function localDateBounds() {
 }
 
 const sameList = (a, b) => a.length === b.length && a.every((v, i) => v === b[i])
-const sameNotes = (a = new Set(), b = new Set()) => a.size === b.size && [...a].every((id) => b.has(id))
+const sameBytes = (a, b) => (!a && !b) || (!!a && !!b && sameList(a, b))
 const sameGroups = (a, b) => (!a && !b) || (!!a && !!b && a.length === b.length && a.every((g, i) => g.key === b[i].key && g.start === b[i].start && g.count === b[i].count))
-const sameResults = (a, b) => !!a?.ids && sameNotes(a.notes, b.notes) && sameGroups(a.groups, b.groups) && sameList(a.ids, b.ids) && sameList(a.aspects, b.aspects)
+const sameResults = (a, b) => !!a?.ids && sameBytes(a.cardMeta, b.cardMeta) && sameGroups(a.groups, b.groups) && sameList(a.ids, b.ids) && sameList(a.aspects, b.aspects)
 
 // the request whose answer is shown
 let shownFor = ''
@@ -136,7 +138,7 @@ async function doSearch() {
     sort_field: lay.sort.field || '',
     descending: !!lay.sort.desc,
     subfolders: !!lay.subfolders,
-    notes: noteCardShown(lay),
+    card_fields: cardFieldsFor(lay),
     group_by: grp.key || 'none',
     group_field: grp.field || '',
     group_desc: !!grp.desc,
