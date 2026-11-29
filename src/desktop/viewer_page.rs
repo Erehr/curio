@@ -9,9 +9,43 @@ use crate::desktop::protocol::browser_args;
 use crate::desktop::config::own_data;
 use crate::desktop::app_windows::keep_behind;
 
+/// Curio's active light/dark theme, so link thumbnails and link windows match the viewer instead of falling back to the OS theme.
+fn app_theme(app: &tauri::AppHandle) -> Option<tauri::Theme> {
+    let dark = app
+        .try_state::<crate::desktop::AppState>()
+        .and_then(|s| s.theme.lock().as_ref().and_then(|t| t["dark"].as_bool()))
+        .or_else(|| crate::desktop::settings::saved_look().dark);
+    dark.map(|d| if d { tauri::Theme::Dark } else { tauri::Theme::Light })
+}
+
+/// The active window background colour from the current theme, so a newly opened viewer page does not flash white in dark mode.
+fn page_bg(app: &tauri::AppHandle) -> tauri::window::Color {
+    let parsed = app.try_state::<crate::desktop::AppState>().and_then(|s| {
+        let g = s.theme.lock();
+        let hex = g.as_ref()?["tokens"]["--bg"].as_str()?.trim().trim_start_matches('#');
+        if hex.len() != 6 {
+            return None;
+        }
+        let r = u8::from_str_radix(&hex[0..2], 16).ok()?;
+        let gr = u8::from_str_radix(&hex[2..4], 16).ok()?;
+        let b = u8::from_str_radix(&hex[4..6], 16).ok()?;
+        Some(tauri::window::Color(r, gr, b, 255))
+    });
+    parsed.unwrap_or_else(|| match app_theme(app) {
+        Some(tauri::Theme::Light) => tauri::window::Color(255, 255, 255, 255),
+        _ => tauri::window::Color(24, 24, 27, 255),
+    })
+}
+
 /// A window showing a web page, sharing the web view's profile with Curio's other windows; its label must start with WEB_WINDOW_PREFIX, which keeps Curio's commands and protocols from it.
 pub(crate) fn web_window<'a>(app: &'a tauri::AppHandle, label: &str, url: tauri::Url) -> tauri::WebviewWindowBuilder<'a, tauri::Wry, tauri::AppHandle> {
-    own_data(tauri::WebviewWindowBuilder::new(app, label, tauri::WebviewUrl::External(url))).additional_browser_args(&browser_args())
+    let mut b = own_data(tauri::WebviewWindowBuilder::new(app, label, tauri::WebviewUrl::External(url)))
+        .background_color(page_bg(app))
+        .additional_browser_args(&browser_args());
+    if let Some(t) = app_theme(app) {
+        b = b.theme(Some(t));
+    }
+    b
 }
 
 /// The label of the viewer's page in a window: under WEB_WINDOW_PREFIX, so it never reaches Curio's commands or files.
@@ -76,6 +110,7 @@ fn page_op(window: &tauri::Window, op: &str, url: Option<String>, rect: Option<[
             let app = window.app_handle().clone();
             let here = label.clone();
             let mut b = tauri::webview::WebviewBuilder::new(&label, tauri::WebviewUrl::External(parsed))
+                .background_color(page_bg(window.app_handle()))
                 .additional_browser_args(&browser_args())
                 // a link that asks for a new window opens in place, as the viewer shows one page
                 .on_new_window(move |url, _| {

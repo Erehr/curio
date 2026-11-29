@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { S } from '../app/state.js'
 import { call, on } from '../platform/ipc.js'
 import { thumbOf } from './index.js'
 import { closeViewer } from '../viewer/viewerControls.js'
@@ -7,19 +8,30 @@ import AppIcon from '../shared/AppIcon.vue'
 
 // Saved links: YouTube plays in place, other pages load in the viewer, in a web view of their own laid over the stage.
 const props = defineProps({ item: Object, compact: Boolean })
-const link = ref(null)
+const knownUrl = (id) => (id != null && S.detail?.asset?.id === id && S.detail.asset.source_url ? S.detail.asset.source_url : null)
+const link = ref(knownUrl(props.item?.id))
+const pending = ref(!link.value)
+const covered = ref(false)
 const thumb = computed(() => thumbOf(props.item))
 const ytId = computed(() => {
   const m = (link.value || '').match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/|v\/)|youtu\.be\/|youtube-nocookie\.com\/embed\/)([A-Za-z0-9_-]{11})/)
   return m ? m[1] : null
 })
 watch(() => props.item?.id, async (id) => {
-  link.value = null
+  const cached = knownUrl(id)
+  if (cached) {
+    link.value = cached
+    pending.value = false
+    return
+  }
+  pending.value = true
   try {
     const url = (await call('asset_detail', { id })).asset.source_url
     if (props.item?.id === id) link.value = url
   } catch {
     if (props.item?.id === id) link.value = null
+  } finally {
+    if (props.item?.id === id) pending.value = false
   }
 }, { immediate: true })
 // a click in YouTube's player takes the keys into its frame, where Escape and the viewer's other keys never reach this window; the mouse keeps working there without them
@@ -57,12 +69,14 @@ function rect() {
 }
 function sync() {
   if (!want) {
+    covered.value = false
     if (shown) call('viewer_page', { op: 'close' }).catch(() => {})
     shown = null
     last = ''
     return
   }
   const r = rect()
+  covered.value = !r
   const key = JSON.stringify(r)
   if (shown !== want) {
     // a page opens once it has a place to show in
@@ -75,10 +89,17 @@ function sync() {
     call('viewer_page', { op: 'place', rect: r }).catch(() => {})
   }
 }
-watch([page, link], ([show, url]) => {
+watch([page, link, pending], ([show, url, wait]) => {
+  // keep the child web view alive across link-to-link steps while asset_detail resolves
+  if (wait) return
   want = show ? url : null
   sync()
 }, { flush: 'post', immediate: true })
+watch(slot, (el, prev) => {
+  if (prev) ro?.unobserve(prev)
+  if (el) ro?.observe(el)
+  sync()
+})
 
 // the stage moves with panels, the strip and the window without changing size, so its place is checked often
 const PLACE_EVERY_MS = 150
@@ -111,9 +132,9 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <iframe v-if="ytId && !compact" ref="yt" class="frame fills-stage" :src="`https://www.youtube-nocookie.com/embed/${ytId}?autoplay=1&vq=hq1080`" referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen />
-  <div v-else-if="page" ref="slot" class="page-slot fills-stage">
-    <img v-if="thumb" :src="thumb" class="pic" draggable="false" />
+  <iframe v-if="ytId && !pending && !compact" ref="yt" class="frame fills-stage" :src="`https://www.youtube-nocookie.com/embed/${ytId}?autoplay=1&vq=hq1080`" referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen />
+  <div v-else-if="!compact && (page || pending)" ref="slot" class="page-slot fills-stage">
+    <img v-if="covered && thumb" :src="thumb" class="pic fit" draggable="false" />
   </div>
   <div v-else class="link-area">
     <img v-if="thumb" :src="thumb" class="pic" :class="{ compact }" draggable="false" />
@@ -130,9 +151,10 @@ onBeforeUnmount(() => {
 <style scoped>
 .frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #000; }
 .link-area { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
-/* the thumbnail shows until the page has drawn over it, and while a menu covers its place */
+/* the backdrop matches the viewer's own background while loading, and shows the fitted thumbnail only while a menu or dialog hides the page */
 .page-slot { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; background: var(--bg); }
 .pic { max-width: 100%; max-height: 100%; object-fit: contain; }
+.pic.fit { width: 100%; height: 100%; }
 .pic.compact { border-radius: calc(6px * var(--r)); }
 .play { position: absolute; display: flex; align-items: center; justify-content: center; width: round(3.36rem, 1px); height: round(3.36rem, 1px); border-radius: var(--round); background: rgba(0,0,0,.55); color: #fff; pointer-events: none; }
 .play.compact { width: round(2.38rem, 1px); height: round(2.38rem, 1px); }
