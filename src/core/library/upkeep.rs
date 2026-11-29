@@ -128,10 +128,17 @@ pub(super) fn run_maintenance(db: &mut Db, ctx: &Ctx) {
 
 /// Thumbnails an asset has newer ones of, which writing a new one once left behind when its version had gone up twice.
 fn old_thumbnails(db: &Db, dir: &Path) -> usize {
-    let current: std::collections::HashMap<String, i64> = {
+    let mut current: std::collections::HashMap<String, i64> = {
         let Ok(mut st) = db.conn.prepare("SELECT uid_text(uid), thumb_ver FROM assets") else { return 0 };
         st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))).map(|rows| rows.filter_map(|x| x.ok()).map(|(uid, ver)| (thumbs::cache_key(&uid).into_owned(), ver)).collect()).unwrap_or_default()
     };
+    if let Ok(mut st) = db.conn.prepare("SELECT uid_text(uid), cover_ver FROM folders WHERE cover_ver <> 0") {
+        if let Ok(rows) = st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))) {
+            for (uid, ver) in rows.flatten() {
+                current.insert(thumbs::cache_key(&uid).into_owned(), if ver > 0 { ver } else { i64::MAX });
+            }
+        }
+    }
     thumbs::remove_old_versions(dir, &current)
 }
 

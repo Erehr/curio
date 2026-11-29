@@ -630,6 +630,76 @@ Updates a folder's visual styling (`color`, `icon`) and/or its automatic tags (`
 - **Errors**: `bad_request` (invalid parameter types), `not_allowed` (missing `organize`), `failed` (database error).
 - **Related**: [`folder.rename`](#folder-rename), [`folder.get`](#folder-get).
 
+## folder.setCover {#folder-setcover}
+
+<div class="curio-meta">
+  <span class="curio-badge">POST /api/v1/folder/setCover</span>
+  <span class="curio-badge">Permission: organize</span>
+  <span class="curio-badge curio-badge--muted">Target: Library</span>
+  <span class="curio-badge curio-badge--muted">Callers: Web, MCP, Plugin</span>
+  <span class="curio-badge">MCP: folder_setCover</span>
+</div>
+
+Sets a custom cover image for a folder from an existing library item's thumbnail, a picture file on disk, or base64-encoded image bytes, or clears the custom cover so the folder uses an automatic cover again. Covers are resized to fit 512 px and stored in the library's thumbnail cache. Passing `path` also requires `files.outside`, unless the file was created by a plugin program run.
+
+**Parameters**
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `id` | `number` | Yes | — | Folder ID to update. |
+| `item` | `string \| number` | No | — | Item UID or row ID whose thumbnail becomes the folder's cover. |
+| `path` | `string` | No | — | Path to a picture file on this computer. Requires `files.outside`. |
+| `data` | `string` | No | — | Picture bytes as base64 or a `data:` URL. |
+| `clear` | `boolean` | No | `false` | When `true`, removes the custom cover so the folder falls back to its automatic cover. |
+| `library` | `string` | No | Active window's library | Library ID from `library.list`, folder path or library name. |
+
+**Returns**
+
+[`Done`](../types/runtime.md#done) — `{ success: true }`.
+
+**Example request**
+
+=== "HTTP"
+
+    ```bash
+    curl -sS -X POST http://127.0.0.1:41733/api/v1/folder/setCover \
+      -H "Authorization: Bearer $CURIO_TOKEN" \
+      -H "Content-Type: application/json" \
+      -d '{"id": 2, "item": "8e1d7f4e-9b25-4c0f-a824-1b7e6b21a301"}'
+    ```
+
+=== "JavaScript"
+
+    ```js
+    await curio.folder.setCover({ id: 2, item: '8e1d7f4e-9b25-4c0f-a824-1b7e6b21a301' });
+    ```
+
+=== "MCP"
+
+    ```json
+    {
+      "name": "folder_setCover",
+      "arguments": {
+        "id": 2,
+        "item": "8e1d7f4e-9b25-4c0f-a824-1b7e6b21a301"
+      }
+    }
+    ```
+
+**Example response**
+
+```json
+{
+  "success": true
+}
+```
+
+**Events and errors**
+
+- **Events emitted**: [`folders.changed`](../events/items.md#folders-changed).
+- **Errors**: `bad_request` (missing or conflicting cover source, unreadable image, or item without thumbnail), `not_found` (unknown folder or item), `not_allowed` (missing `organize`, or missing `files.outside` for `path`), `failed` (database or I/O error).
+- **Related**: [`folder.update`](#folder-update), [`folder.get`](#folder-get), [`item.setThumbnail`](item-files.md#item-setthumbnail).
+
 ## folder.delete {#folder-delete}
 
 <div class="curio-meta">
@@ -640,7 +710,7 @@ Updates a folder's visual styling (`color`, `icon`) and/or its automatic tags (`
   <span class="curio-badge">MCP: folder_delete</span>
 </div>
 
-Deletes a folder and all of its descendant subfolders recursively. Items that also belong to a folder outside the deleted subtree remain active and only lose their memberships in the deleted folders.
+Deletes a folder and all of its descendant subfolders recursively, with the covers set on any of them ([`folder.setCover`](#folder-setcover)). Items that also belong to a folder outside the deleted subtree remain active and only lose their memberships in the deleted folders.
 
 Items whose only folder memberships were inside the deleted subtree move to the library's Trash without deleting files on disk, and their former folder paths are remembered so [`item.restore`](item-lifecycle.md#item-restore) can recreate the folders. To keep those items active as uncategorized items instead, remove them with [`item.removeFromFolders`](item-metadata.md#item-removefromfolders) before deleting the folder.
 

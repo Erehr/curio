@@ -2,7 +2,7 @@
 import { ref } from 'vue'
 import { t } from '../shared/i18n.js'
 import { S } from '../app/state.js'
-import { edit, addToLastFolder, recentOf, readMetadataAgain } from './edits.js'
+import { edit, addToLastFolder, recentOf, readMetadataAgain, setFolderCover } from './edits.js'
 import { run, toast } from '../app/notify.js'
 import { openItem } from './lifecycle.js'
 import { listedRoot, rootIcon, showItemIn, startNewFolder } from '../sidebar/sidebar.js'
@@ -93,6 +93,26 @@ function locationEntry(many) {
   return entry
 }
 
+function coverEntry(many) {
+  if (many || S.scope.kind === 'trash') return null
+  const folders = place?.folders || []
+  const current = S.scope.kind === 'folder' ? S.sidebar.folders.find((f) => f.id === S.scope.id) : null
+  const id = first()
+  if (current && (!folders.length || folders.some((f) => f.id === current.id))) {
+    return { label: t('library.menu.items.setFolderCover'), icon: 'photo', command: () => setFolderCover(current.id, id) }
+  }
+  const targets = current ? [current, ...folders.filter((f) => f.id !== current.id)] : folders
+  if (!targets.length) return null
+  if (targets.length === 1) {
+    return { label: t('library.menu.items.setFolderCover'), icon: 'photo', command: () => setFolderCover(targets[0].id, id) }
+  }
+  return {
+    label: t('library.menu.items.setFolderCover'),
+    icon: 'photo',
+    items: targets.map((f) => ({ label: f.name, icon: f.icon || 'folder', color: f.color, command: () => setFolderCover(f.id, id) })),
+  }
+}
+
 function model() {
   const many = S.selected.length > 1
   const it = item0()
@@ -116,6 +136,8 @@ function model() {
   list.push({ label: t('library.menu.items.toLastFolder'), icon: 'folder-up', shortcut: sc('item.toLastFolder'), disabled: !recentOf('folders').length, command: () => addToLastFolder(ids()) })
   list.push({ label: t('library.menu.items.toFolders'), icon: 'folder-plus', shortcut: sc('item.toFolders'), command: () => openPicker('folders', at.value) })
   list.push({ label: t('library.menu.items.newFolder'), icon: 'folder-star', command: () => edit.folder('create', { name: t('library.newFolderName'), ids: ids() }) })
+  const cover = coverEntry(many)
+  if (cover) list.push(cover)
   list.push({ label: t('library.menu.items.addTags'), icon: 'tag', shortcut: sc('tags.add'), command: () => openPicker('tags', at.value) })
   const others = S.libraries.filter((x) => !x.current && x.exists)
   list.push({ label: t('library.menu.items.copyTo'), icon: 'copy', visible: others.length > 0, items: others.map((l) => ({ label: l.name, icon: 'books', command: () => edit.sendTo(l, ids(), false) })) })

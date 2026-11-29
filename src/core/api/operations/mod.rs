@@ -102,6 +102,7 @@ use crate::core::api::operations::smart_folders::smart_update;
 use crate::core::api::operations::smart_folders::smart_create;
 use crate::core::api::operations::smart_folders::smart_get;
 use crate::core::api::operations::smart_folders::smart_list;
+use crate::core::api::operations::folders::folder_set_cover;
 use crate::core::api::operations::folders::folder_delete;
 use crate::core::api::operations::folders::folder_update;
 use crate::core::api::operations::folders::folder_move;
@@ -391,6 +392,7 @@ pub(super) fn all() -> Vec<Op> {
         op("folder.rename", Organize, Wr, "Rename a folder", folder_rename).returns("Done"),
         op("folder.move", Organize, Wr, "Move a folder under another, or to the top level", folder_move).returns("Done"),
         op("folder.update", Organize, Wr, "Set a folder's colour, icon or automatic tags", folder_update).returns("Done"),
+        op("folder.setCover", Organize, Wr, "Set a folder's cover from an item, a picture file or picture bytes, or clear it back to automatic. A `path` needs files.outside, unless a run of the plugin's own made it", folder_set_cover).returns("Done"),
         op("folder.delete", Organize, Wr, "Delete a folder and its subfolders; their items stay in the library", folder_delete).returns("Done"),
         op("smartFolder.list", MetadataRead, R, "Every smart folder with its query", smart_list).returns("SmartFolder[]"),
         op("smartFolder.get", MetadataRead, R, "One smart folder", smart_get).returns("SmartFolder"),

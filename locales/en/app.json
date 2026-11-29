@@ -2090,7 +2090,9 @@
       "added": "{count} item added to \"{name}\". | {count} items added to \"{name}\".",
       "takenOut": "{count} item taken out of \"{name}\". | {count} items taken out of \"{name}\".",
       "moved": "{count} item moved to \"{name}\". | {count} items moved to \"{name}\".",
-      "removed": "\"{name}\" is removed."
+      "removed": "\"{name}\" is removed.",
+      "coverSet": "Cover set for \"{name}\"",
+      "coverReset": "Cover reset for \"{name}\""
     },
     "renamed": "Renamed \"{name}\" to \"{to}\"",
     "restoredTo": "{count} item restored to \"{name}\". | {count} items restored to \"{name}\".",
@@ -2187,6 +2189,7 @@
         "toLastFolder": "Add to last folder",
         "toFolders": "Add to folders",
         "newFolder": "New folder from selection",
+        "setFolderCover": "Set as folder cover",
         "addTags": "Add tags",
         "copyTo": "Copy to another library",
         "moveTo": "Move to another library",
@@ -2330,6 +2333,8 @@
       "changeIcon": "Change icon",
       "relocate": "Relocate",
       "icon": "Icon",
+      "setCover": "Set cover",
+      "resetCover": "Reset cover",
       "removeFromLibrary": "Remove from library",
       "openNewWindow": "Open in new window",
       "newLibrary": "New library",
@@ -2618,7 +2623,8 @@
       "title": "Subfolders",
       "include": "Show subfolder contents",
       "items": "{count} item | {count} items",
-      "kind": "Folder"
+      "kind": "Folder",
+      "renameTitle": "Rename folder"
     },
     "groups": {
       "contents": "Contents",
@@ -3682,7 +3688,8 @@
       "sameType": "Choose a .{ext} file: the item keeps its type"
     },
     "folders": {
-      "none": "There is no folder at {path}"
+      "none": "There is no folder at {path}",
+      "noCover": "This asset has no thumbnail to use as a cover"
     },
     "locations": {
       "inStore": "That folder is inside a library's own store"

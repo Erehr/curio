@@ -36,7 +36,7 @@ import DisplayGridSectionHeader from './DisplayGridSectionHeader.vue'
 import HoverPlayer from '../formats/HoverPlayer.vue'
 import FontSample from '../formats/FontSample.vue'
 import { allColumns, fmtDay, fmtDate, listRowHeight } from './listColumns.js'
-import { sectionTitle, scopeSubs, openSubfolder, coverOf, coverPic, ensureSubCovers, retryEmptyCovers } from './groupLabels.js'
+import { sectionTitle, scopeSubs, openSubfolder, coverOf, coverPic, ensureSubCovers, retryEmptyCovers, subfolderMenuItems, renameSubfolder, deleteSubfolder } from './groupLabels.js'
 import { t } from '../shared/i18n.js'
 
 const lay = computed(() => L())
@@ -46,6 +46,8 @@ const height = ref(600)
 const scrollTop = ref(0)
 const menu = ref()
 const secMenu = ref()
+const subMenu = ref()
+const subMenuTarget = ref(null)
 const band = ref(null)
 const PAD = 12
 
@@ -131,6 +133,15 @@ function openSub(e, sub) {
   if (e.detail >= 2 && firstSubClick !== sub.key) return
   goSub(sub)
 }
+function openSubMenu(e, sub) {
+  if (sub.kind !== 'folder') return
+  S.sideFocus = false
+  pickedSub.value = sub.key
+  clearSelection()
+  subMenuTarget.value = sub
+  subMenu.value.show(e)
+}
+const subMenuItems = () => subfolderMenuItems(subMenuTarget.value)
 function toggleSubsOpen() {
   lay.value.subfoldersClosed = !lay.value.subfoldersClosed
   saveUi()
@@ -783,6 +794,7 @@ const thumb = thumbOf
   <div class="grid-wrap" :class="[bgClass, { gray: lay.grayscale, pixelated: S.ui.pixelated }]">
     <AppMenu ref="bgMenu" :model="bgItems" />
     <AppMenu ref="secMenu" :model="secMenuItems" />
+    <AppMenu ref="subMenu" :model="subMenuItems" />
     <!-- asked again after a change in the library (thumbnails being made), the empty view stays rather than blinking -->
     <div v-if="!S.results.ids.length && !S.searchingAnew && !hasSubs" class="empty" @contextmenu="bgContext">
       <AppIcon :name="S.scope.kind === 'trash' ? 'trash' : S.search ? 'search-off' : 'photo-off'" :size="64" class="faint" />
@@ -818,7 +830,10 @@ const thumb = thumbOf
                 tabindex="0"
                 @click="pickSub($event, v.sub)"
                 @dblclick="openSub($event, v.sub)"
+                @contextmenu.prevent.stop="openSubMenu($event, v.sub)"
                 @keydown.enter.stop.prevent="goSub(v.sub)"
+                @keydown.f2.stop.prevent="renameSubfolder(v.sub)"
+                @keydown.delete.stop.prevent="deleteSubfolder(v.sub)"
               >
                 <template v-for="c in columns" :key="c.id">
                   <div v-if="c.id === 'name'" class="lmain" :class="{ bare: previewCol }" :style="{ width: nameLead + c.w + 'px' }" data-col="name">
@@ -853,7 +868,10 @@ const thumb = thumbOf
                 tabindex="0"
                 @click="pickSub($event, v.sub)"
                 @dblclick="openSub($event, v.sub)"
+                @contextmenu.prevent.stop="openSubMenu($event, v.sub)"
                 @keydown.enter.stop.prevent="goSub(v.sub)"
+                @keydown.f2.stop.prevent="renameSubfolder(v.sub)"
+                @keydown.delete.stop.prevent="deleteSubfolder(v.sub)"
               >
                 <div class="sub-stack" :style="{ height: subLayout.faceH + 'px', paddingTop: subStackPad + 'px' }">
                   <template v-if="subStackPad">

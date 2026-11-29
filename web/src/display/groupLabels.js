@@ -4,7 +4,9 @@ import { S, folderOpen, rootOpen } from '../app/state.js'
 import { call } from '../platform/ipc.js'
 import { thumbUrl } from '../platform/fileUrls.js'
 import { setScope } from '../library/navigation.js'
-import { directRootDirs } from '../sidebar/sidebar.js'
+import { directRootDirs, deleteSide } from '../sidebar/sidebar.js'
+import { edit, pickFolderCover, resetFolderCover } from '../library/edits.js'
+import { shortcutLabel } from '../app/shortcuts.js'
 import { t } from '../shared/i18n.js'
 
 const KNOWN_KINDS = new Set(['image', 'video', 'audio', 'document', 'code', 'link', 'archive', 'font', 'model', 'other'])
@@ -38,7 +40,7 @@ export function scopeSubs() {
   if (S.scope.kind === 'folder') {
     return S.sidebar.folders
       .filter((f) => f.parent_id === S.scope.id)
-      .map((f) => ({ key: 'f:' + f.id, kind: 'folder', id: f.id, parentId: f.parent_id, name: f.name, count: f.count, color: f.color, icon: f.icon, createdAt: f.created_at, drop: 'folder:' + f.id }))
+      .map((f) => ({ key: 'f:' + f.id, kind: 'folder', id: f.id, parentId: f.parent_id, name: f.name, count: f.count, color: f.color, icon: f.icon, createdAt: f.created_at, coverVer: f.cover_ver || 0, drop: 'folder:' + f.id }))
   }
   if (S.scope.kind === 'root' || S.scope.kind === 'rootdir') {
     return directRootDirs(S.scope.id, S.scope.kind === 'rootdir' ? S.scope.path || '' : '').map((d) => ({
@@ -115,12 +117,50 @@ export function coverColor(sub) {
   return coverOf(sub)?.color || null
 }
 
+export function invalidateFolderCover(id) {
+  if (covers.delete('f:' + id)) subCoversVer.value++
+}
+
+export function renameSubfolder(sub) {
+  if (!sub || sub.kind !== 'folder') return
+  const f = S.sidebar.folders.find((x) => x.id === sub.id)
+  if (!f) return
+  S.dialogs.name = {
+    title: t('grid.subfolders.renameTitle'),
+    name: f.name,
+    okLabel: t('common.save'),
+    done: (name) => name !== f.name && edit.folder('rename', { id: f.id, name }),
+  }
+}
+
+export function deleteSubfolder(sub) {
+  if (!sub || sub.kind !== 'folder') return
+  deleteSide('folder', [sub.id])
+}
+
+export function subfolderMenuItems(sub) {
+  if (!sub || sub.kind !== 'folder') return []
+  const f = S.sidebar.folders.find((x) => x.id === sub.id)
+  if (!f) return []
+  return [
+    { label: t('sidebar.menu.rename'), icon: 'cursor-text', shortcut: 'F2', command: () => renameSubfolder(sub) },
+    { label: t('sidebar.menu.autoTag'), icon: 'tag', shortcut: shortcutLabel(S.ui.keys, 'folder.defaultTags'), command: () => (S.dialogs.autoTag = { id: f.id, name: f.name, tags: [...(f.auto_tags || [])] }) },
+    { separator: true },
+    { label: t('sidebar.menu.setCover'), icon: 'photo-edit', command: () => pickFolderCover(f.id) },
+    { label: t('sidebar.menu.resetCover'), icon: 'photo-off', visible: (f.cover_ver || 0) > 0, command: () => resetFolderCover(f.id) },
+    { separator: true },
+    { label: t('sidebar.menu.removeFolder'), icon: 'folder-x', shortcut: 'Delete', command: () => deleteSide('folder', [f.id]) },
+  ]
+}
+
+const subStamp = (sub) => `${sub.count}:${sub.coverVer || 0}`
+
 export function ensureSubCovers(list) {
   checkLibrary()
   let any = false
   for (const sub of list) {
     const cached = covers.get(sub.key)
-    if (cached && cached.stamp === sub.count) continue
+    if (cached && cached.stamp === subStamp(sub)) continue
     if (sub.kind === 'folder') {
       if (!pendingFolders.has(sub.id)) {
         pendingFolders.set(sub.id, sub)
@@ -151,7 +191,7 @@ async function flushCovers() {
     if (res && lib === coversLib) {
       for (const f of folders) {
         const hit = res[f.id]
-        if (hit) covers.set(f.key, { thumbs: hit.thumbs || [], count: hit.count, color: hit.color || null, stamp: f.count })
+        if (hit) covers.set(f.key, { thumbs: hit.thumbs || [], count: hit.count, color: hit.color || null, stamp: subStamp(f) })
       }
       changed = true
     }
@@ -161,7 +201,7 @@ async function flushCovers() {
     if (res && lib === coversLib) {
       for (const d of subs) {
         const hit = res[d.path]
-        if (hit) covers.set(d.key, { thumbs: hit.thumbs || [], count: hit.count, color: hit.color || null, stamp: d.count })
+        if (hit) covers.set(d.key, { thumbs: hit.thumbs || [], count: hit.count, color: hit.color || null, stamp: subStamp(d) })
       }
       changed = true
     }

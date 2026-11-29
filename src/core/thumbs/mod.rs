@@ -93,6 +93,17 @@ pub fn remove_older(cache_dir: &Path, uid: &str, ver: i64) {
     }
 }
 
+/// Removes every cached thumbnail file for `uid` across all versions.
+pub fn remove_all(cache_dir: &Path, uid: &str) {
+    let key = cache_key(uid);
+    let Ok(entries) = std::fs::read_dir(cache_dir.join(&key[key.len() - 2..])) else { return };
+    for f in entries.flatten() {
+        if f.file_name().to_str().and_then(|name| version_of(name, &key)).is_some() {
+            let _ = std::fs::remove_file(f.path());
+        }
+    }
+}
+
 /// Thumbnails left behind by versions written before `remove_older` took every older one: each `<key>_<n>.img` whose asset is at a later version than `n`. `current` maps each asset's cache key to its version.
 pub fn remove_old_versions(cache_dir: &Path, current: &std::collections::HashMap<String, i64>) -> usize {
     let mut n = 0;
@@ -238,6 +249,10 @@ pub struct CustomThumb {
 }
 
 pub fn custom_thumbnail(img: &DynamicImage) -> Result<CustomThumb, String> {
+    custom_thumbnail_with_icc(img, None)
+}
+
+fn custom_thumbnail_with_icc(img: &DynamicImage, icc: Option<Vec<u8>>) -> Result<CustomThumb, String> {
     let max = THUMBNAIL_SIZE;
     let (w, h) = img.dimensions();
     let resized;
@@ -248,8 +263,18 @@ pub fn custom_thumbnail(img: &DynamicImage) -> Result<CustomThumb, String> {
         img
     };
     let (tw, th) = thumb.dimensions();
-    let (bytes, palette) = encode_and_palette(thumb, THUMBNAIL_QUALITY, None)?;
+    let (bytes, palette) = encode_and_palette(thumb, THUMBNAIL_QUALITY, icc)?;
     Ok(CustomThumb { bytes, aspect: tw as f64 / th.max(1) as f64, palette, look: crate::core::duplicates::fingerprints::Look::of(thumb) })
+}
+
+pub fn custom_thumbnail_from_path(src: &Path) -> Result<CustomThumb, String> {
+    let (img, icc) = decode::decode_with_orientation_and_icc(src)?;
+    custom_thumbnail_with_icc(&img, icc)
+}
+
+pub fn custom_thumbnail_from_bytes(bytes: &[u8]) -> Result<CustomThumb, String> {
+    let (img, icc) = decode::decode_bytes_with_orientation(bytes)?;
+    custom_thumbnail_with_icc(&img, icc)
 }
 
 /// `custom_thumbnail` written to `dest`. Returns its colours, look and aspect ratio.

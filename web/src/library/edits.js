@@ -7,6 +7,8 @@ import { requestSearch } from './results.js'
 import { removeFromView } from './navigation.js'
 import { saveUi } from '../app/preferences.js'
 import { L } from '../layout/arrangement.js'
+import { refreshSidebar } from '../sidebar/sidebar.js'
+import { invalidateFolderCover } from '../display/groupLabels.js'
 
 /** Reads these items' files again, with every reader or those filling `keys`; what was set by hand stays. */
 export async function readMetadataAgain(ids, keys) {
@@ -269,4 +271,27 @@ export function addToLastFolder(ids) {
   const f = S.sidebar.folders.find((x) => x.id === id)
   if (!f) return toast(t('library.noRecentFolder'), 'error')
   edit.folder('add', { id, ids })
+}
+
+export async function setFolderCover(id, item) {
+  await run('folder.setCover', { id, item })
+  invalidateFolderCover(id)
+  refreshSidebar()
+  toast(t('library.folders.coverSet', { name: folderName(id) }))
+}
+
+export async function pickFolderCover(id) {
+  const p = await call('pick', { kind: 'image' })
+  if (!p) return
+  await run('folder.setCover', { id, path: p[0] })
+  invalidateFolderCover(id)
+  refreshSidebar()
+  toast(t('library.folders.coverSet', { name: folderName(id) }))
+}
+
+export async function resetFolderCover(id) {
+  await run('folder.setCover', { id, clear: true })
+  invalidateFolderCover(id)
+  refreshSidebar()
+  toast(t('library.folders.coverReset', { name: folderName(id) }))
 }

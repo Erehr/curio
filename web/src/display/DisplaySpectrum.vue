@@ -16,17 +16,20 @@ import { beginDrag } from '../app/dragDrop.js'
 import { itemDropText } from '../app/drops.js'
 import { loadRootDirs } from '../sidebar/sidebar.js'
 import ItemMenu from '../library/ItemMenu.vue'
+import AppMenu from '../shared/AppMenu.vue'
 import AppIcon from '../shared/AppIcon.vue'
 import HoverPlayer from '../formats/HoverPlayer.vue'
 import { foldersIn, placeSpectrum, pointAt, pointsIn, readSpectrum, stepSpectrum } from './spectrumLayout.js'
 import { spectrumView as V, showSpectrum, spectrumCenter, resetSpectrum } from './spectrumView.js'
-import { scopeSubs, openSubfolder, coverOf, coverPic, coverColor, ensureSubCovers, retryEmptyCovers, subCoversVer } from './groupLabels.js'
+import { scopeSubs, openSubfolder, coverOf, coverPic, coverColor, ensureSubCovers, retryEmptyCovers, subCoversVer, subfolderMenuItems, renameSubfolder, deleteSubfolder } from './groupLabels.js'
 
 // The Spectrum view: pictures on a disc by hue and lightness (spectrumLayout.js). The middle button moves about, and the wheel zooms about the pointer.
 // Moving about moves one layer under the pictures; which pictures are there is worked out again only every STEP units, so a pan redraws nothing in between.
 const lay = computed(() => L())
 const host = ref()
 const menu = ref()
+const subMenu = ref()
+const subMenuTarget = ref(null)
 const band = ref(null)
 const width = ref(800)
 const height = ref(600)
@@ -94,6 +97,15 @@ function openSub(e, sub) {
   goSub(sub)
 }
 const subCount = (sub) => coverOf(sub)?.count ?? sub.count
+function openSubMenu(e, sub) {
+  if (sub.kind !== 'folder') return
+  S.sideFocus = false
+  pickedSub.value = sub.key
+  clearSelection()
+  subMenuTarget.value = sub
+  subMenu.value.show(e)
+}
+const subMenuItems = () => subfolderMenuItems(subMenuTarget.value)
 
 // ---------------------------------------------------------------- the layout of what the view finds
 let seq = 0
@@ -139,7 +151,7 @@ watch(() => S.resultsVer, () => {
   if (!placeTimer) placeTimer = setTimeout(() => { placeTimer = null; place() }, 250)
 })
 watch(() => lay.value.spectrumDark, place)
-watch(() => [subs.value.map((s) => `${s.key}:${s.color || ''}`).join(','), subCoversVer.value], place)
+watch(() => [subs.value.map((s) => `${s.key}:${s.color || ''}:${s.coverVer || 0}`).join(','), subCoversVer.value], place)
 // the middle of the screen stays over the disc, so it can't be lost off the edge
 watch(() => [V.x, V.y, V.layout], () => {
   const A = V.layout
@@ -507,7 +519,10 @@ onBeforeUnmount(() => {
         v-tooltip.bottom="`${v.sub.name} · ${$t('grid.subfolders.items', { count: subCount(v.sub).toLocaleString() }, subCount(v.sub))}`"
         @click="pickSub($event, v.sub)"
         @dblclick="openSub($event, v.sub)"
+        @contextmenu.prevent.stop="openSubMenu($event, v.sub)"
         @keydown.enter.stop.prevent="goSub(v.sub)"
+        @keydown.f2.stop.prevent="renameSubfolder(v.sub)"
+        @keydown.delete.stop.prevent="deleteSubfolder(v.sub)"
       >
         <div class="sub-stack" :style="{ paddingTop: subStackPad + 'px' }">
           <template v-if="subStackPad">
@@ -535,6 +550,7 @@ onBeforeUnmount(() => {
     <div v-if="band" class="band" :style="{ left: band.x + 'px', top: band.y + 'px', width: band.w + 'px', height: band.h + 'px' }" />
     <div v-if="loaded && !S.searchingAnew && !V.layout?.n && !hasSubs" class="empty muted">{{ $t('grid.spectrum.empty') }}</div>
     <ItemMenu ref="menu" />
+    <AppMenu ref="subMenu" :model="subMenuItems" />
   </div>
 </template>
 

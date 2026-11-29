@@ -73,6 +73,43 @@ impl Db {
         Ok(())
     }
 
+    /// Bumps the folder's cover version (always strictly increasing, even after a clear) and stores its palette.
+    pub fn set_folder_cover(&self, id: i64, palette: Option<&str>) -> DbResult<(String, i64)> {
+        let (uid, prev): (String, i64) = self.conn.query_row("SELECT uid_text(uid), cover_ver FROM folders WHERE id = ?", [id], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|_| format!("no folder {id}"))?;
+        let next = prev.abs() + 1;
+        self.conn.execute("UPDATE folders SET cover_ver = ?, cover_palette = ? WHERE id = ?", params![next, palette, id]).map_err(e)?;
+        Ok((uid, next))
+    }
+
+    /// Clears a folder's custom cover while remembering the highest version used so the next cover busts cache.
+    pub fn clear_folder_cover(&self, id: i64) -> DbResult<String> {
+        let (uid, prev): (String, i64) = self.conn.query_row("SELECT uid_text(uid), cover_ver FROM folders WHERE id = ?", [id], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|_| format!("no folder {id}"))?;
+        let next = -prev.abs();
+        self.conn.execute("UPDATE folders SET cover_ver = ?, cover_palette = NULL WHERE id = ?", params![next, id]).map_err(e)?;
+        Ok(uid)
+    }
+
+    /// Every folder that has or had a cover of its own: `(id, uid)`.
+    pub fn covered_folders(&self) -> DbResult<Vec<(i64, String)>> {
+        let mut st = self.conn.prepare("SELECT id, uid_text(uid) FROM folders WHERE cover_ver <> 0").map_err(e)?;
+        let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).map_err(e)?;
+        Ok(rows.filter_map(|r| r.ok()).collect())
+    }
+
+    /// Custom covers set on any of `ids`: `id -> (uid, cover_ver, cover_palette)`.
+    pub fn folder_covers_custom(&self, ids: &[i64]) -> DbResult<HashMap<i64, (String, i64, Option<String>)>> {
+        let mut out = HashMap::new();
+        for chunk in ids.chunks(500) {
+            let ph = vec!["?"; chunk.len()].join(",");
+            let mut st = self.conn.prepare(&format!("SELECT id, uid_text(uid), cover_ver, cover_palette FROM folders WHERE id IN ({ph}) AND cover_ver > 0")).map_err(e)?;
+            let rows = st.query_map(rusqlite::params_from_iter(chunk.iter()), |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?, r.get::<_, Option<String>>(3)?))).map_err(e)?;
+            for (id, uid, ver, pal) in rows.flatten() {
+                out.insert(id, (uid, ver, pal));
+            }
+        }
+        Ok(out)
+    }
+
     pub fn move_folder(&self, id: i64, new_parent: Option<i64>) -> DbResult<()> {
         // refuse cycles
         let mut p = new_parent;
@@ -306,11 +343,11 @@ impl Db {
     pub fn folders(&self) -> DbResult<Vec<Folder>> {
         let mut st = self
             .conn
-            .prepare("SELECT f.id, f.parent_id, f.name, f.color, f.sort_order, f.icon, f.auto_tags, f.created_at FROM folders f ORDER BY f.sort_order, f.name COLLATE NOCASE")
+            .prepare("SELECT f.id, f.parent_id, f.name, f.color, f.sort_order, f.icon, f.auto_tags, f.created_at, f.cover_ver FROM folders f ORDER BY f.sort_order, f.name COLLATE NOCASE")
             .map_err(e)?;
         let rows = st
             .query_map([], |r| {
-                Ok(Folder { id: r.get(0)?, parent_id: r.get(1)?, name: r.get(2)?, color: r.get(3)?, sort_order: r.get(4)?, count: 0, icon: r.get(5)?, auto_tags: r.get::<_, Option<String>>(6)?.and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default(), created_at: r.get(7)? })
+                Ok(Folder { id: r.get(0)?, parent_id: r.get(1)?, name: r.get(2)?, color: r.get(3)?, sort_order: r.get(4)?, count: 0, icon: r.get(5)?, auto_tags: r.get::<_, Option<String>>(6)?.and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default(), created_at: r.get(7)?, cover_ver: r.get::<_, i64>(8)?.max(0) })
             })
             .map_err(e)?;
         let mut folders: Vec<Folder> = rows.filter_map(|r| r.ok()).collect();
@@ -589,11 +626,11 @@ impl Db {
     pub fn asset_folders(&self, id: AssetId) -> DbResult<Vec<Folder>> {
         let mut st = self
             .conn
-            .prepare("SELECT f.id, f.parent_id, f.name, f.color, f.sort_order FROM asset_folders x JOIN folders f ON f.id = x.folder_id WHERE x.asset_id = ?")
+            .prepare("SELECT f.id, f.parent_id, f.name, f.color, f.sort_order, f.icon, f.cover_ver FROM asset_folders x JOIN folders f ON f.id = x.folder_id WHERE x.asset_id = ?")
             .map_err(e)?;
         let rows = st
             .query_map([id], |r| {
-                Ok(Folder { id: r.get(0)?, parent_id: r.get(1)?, name: r.get(2)?, color: r.get(3)?, sort_order: r.get(4)?, count: 0, icon: None, auto_tags: vec![], created_at: 0 })
+                Ok(Folder { id: r.get(0)?, parent_id: r.get(1)?, name: r.get(2)?, color: r.get(3)?, sort_order: r.get(4)?, count: 0, icon: r.get(5)?, auto_tags: vec![], created_at: 0, cover_ver: r.get::<_, i64>(6)?.max(0) })
             })
             .map_err(e)?;
         Ok(rows.filter_map(|r| r.ok()).collect())
@@ -603,11 +640,11 @@ impl Db {
         let mut out: HashMap<AssetId, Vec<Folder>> = HashMap::new();
         for chunk in ids.chunks(900) {
             let ph = vec!["?"; chunk.len()].join(",");
-            let sql = format!("SELECT x.asset_id, f.id, f.parent_id, f.name, f.color, f.sort_order FROM asset_folders x JOIN folders f ON f.id = x.folder_id WHERE x.asset_id IN ({ph})");
+            let sql = format!("SELECT x.asset_id, f.id, f.parent_id, f.name, f.color, f.sort_order, f.icon, f.cover_ver FROM asset_folders x JOIN folders f ON f.id = x.folder_id WHERE x.asset_id IN ({ph})");
             let mut st = self.conn.prepare(&sql).map_err(e)?;
             let rows = st
                 .query_map(rusqlite::params_from_iter(chunk.iter()), |r| {
-                    Ok((r.get::<_, AssetId>(0)?, Folder { id: r.get(1)?, parent_id: r.get(2)?, name: r.get(3)?, color: r.get(4)?, sort_order: r.get(5)?, count: 0, icon: None, auto_tags: vec![], created_at: 0 }))
+                    Ok((r.get::<_, AssetId>(0)?, Folder { id: r.get(1)?, parent_id: r.get(2)?, name: r.get(3)?, color: r.get(4)?, sort_order: r.get(5)?, count: 0, icon: r.get(6)?, auto_tags: vec![], created_at: 0, cover_ver: r.get::<_, i64>(7)?.max(0) }))
                 })
                 .map_err(e)?;
             for (aid, f) in rows.flatten() {

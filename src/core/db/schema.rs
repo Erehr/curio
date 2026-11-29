@@ -292,6 +292,14 @@ pub(super) const MIGRATIONS: &[Migration] = &[
         catch_up: &[],
         sql: "CREATE INDEX IF NOT EXISTS idx_assets_pending_thumb ON assets(added_at DESC) WHERE thumb_state IN (0, 3) AND status = 0 AND deleted = 0 AND part_of IS NULL;",
     },
+    Migration {
+        floor: Floor::Keep,
+        catch_up: &[],
+        sql: r#"
+            ALTER TABLE folders ADD COLUMN cover_ver INTEGER NOT NULL DEFAULT 0;
+            ALTER TABLE folders ADD COLUMN cover_palette TEXT;
+        "#,
+    },
 ];
 
 pub const SCHEMA_VERSION: i64 = MIGRATIONS.len() as i64;

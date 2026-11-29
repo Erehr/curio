@@ -1211,6 +1211,20 @@ declare namespace Curio {
     library?: string;
   }
 
+  interface FolderSetCoverParams {
+    /** Clear the custom cover so the folder uses an automatic cover again. */
+    clear?: boolean;
+    /** A picture as base64, or a data: address. */
+    data?: string;
+    id: number;
+    /** An item whose thumbnail becomes the folder's cover. */
+    item?: string | number;
+    /** A picture file on this computer. */
+    path?: string;
+    /** The library to use: its id from library.list, its folder or its name. Without it, the library of the most recently used window. */
+    library?: string;
+  }
+
   interface FolderDeleteParams {
     id: number;
     /** The library to use: its id from library.list, its folder or its name. Without it, the library of the most recently used window. */
@@ -2096,6 +2110,8 @@ declare namespace Curio {
       move(params: FolderMoveParams): Promise<Done>;
       /** Set a folder's colour, icon or automatic tags. Needs organize. Takes library. */
       update(params: FolderUpdateParams): Promise<Done>;
+      /** Set a folder's cover from an item, a picture file or picture bytes, or clear it back to automatic. A `path` needs files.outside, unless a run of the plugin's own made it. Needs organize. Takes library. */
+      setCover(params: FolderSetCoverParams): Promise<Done>;
       /** Delete a folder and its subfolders; their items stay in the library. Needs organize. Takes library. */
       delete(params: FolderDeleteParams): Promise<Done>;
     };
@@ -2176,7 +2192,7 @@ declare namespace Curio {
       setAccess(params: LocationSetAccessParams): Promise<Done>;
       /** Set a location's icon or colour. Needs organize. Takes library. */
       setLook(params: LocationSetLookParams): Promise<Done>;
-      /** Point a location at the folder's new place after it was moved. Needs organize. Takes library. */
+      /** Point a location at the folder's new place after it was moved. Needs files.outside. Takes library. */
       relocate(params: LocationRelocateParams): Promise<Done>;
     };
     query: {

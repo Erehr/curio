@@ -162,6 +162,29 @@ pub fn custom_thumbnail(db: &Db, thumbs_dir: &Path, ids: &[AssetId], t: &CustomT
     Ok(Changed::shown(ids, Aspect::Thumbnail))
 }
 
+/// Saves a custom 512px cover image for `id` in the thumbnail cache.
+pub fn set_folder_cover(db: &Db, thumbs_dir: &Path, id: i64, bytes: &[u8], palette: Option<&str>) -> DbResult<Changed> {
+    let (uid, ver) = db.set_folder_cover(id, palette)?;
+    thumbs::write_bytes(bytes, &thumbs::thumb_path(thumbs_dir, &uid, ver))?;
+    thumbs::remove_older(thumbs_dir, &uid, ver);
+    Ok(Changed::looks(Parts::FOLDERS))
+}
+
+/// Clears a folder's custom cover; its cached files go once that is committed.
+pub fn clear_folder_cover(db: &Db, id: i64) -> DbResult<Changed> {
+    let uid = db.clear_folder_cover(id)?;
+    Ok(Changed { covers_gone: vec![uid], ..Changed::looks(Parts::FOLDERS) })
+}
+
+/// The covers of folders an edit took away, which `f` made: deleting takes subfolders too, and merging takes same-named ones.
+fn without_lost_covers(db: &Db, f: impl FnOnce() -> DbResult<Changed>) -> DbResult<Changed> {
+    let before = db.covered_folders()?;
+    let mut ch = f()?;
+    let left: std::collections::HashSet<i64> = db.covered_folders()?.into_iter().map(|(id, _)| id).collect();
+    ch.covers_gone.extend(before.into_iter().filter(|(id, _)| !left.contains(id)).map(|(_, uid)| uid));
+    Ok(ch)
+}
+
 /// How often an import under way refreshes what's on screen.
 const IMPORT_REFRESH: std::time::Duration = std::time::Duration::from_millis(400);
 
@@ -346,10 +369,15 @@ pub fn folder_op(db: &Db, op: &str, mut a: FolderArgs) -> DbResult<Changed> {
             }
         }
         "rename" => db.rename_folder(id()?, a.name.as_deref().unwrap_or(""))?,
-        "delete" => return Ok(Changed::removed(&db.delete_folder(id()?)?, false).with(Parts::FOLDERS)),
+        "delete" => return without_lost_covers(db, || Ok(Changed::removed(&db.delete_folder(id()?)?, false).with(Parts::FOLDERS))),
         "move" => db.move_folder(id()?, a.parent)?,
         // into the same-named folder `parent`
-        "merge" => db.merge_folder(id()?, a.parent.ok_or("parent")?)?,
+        "merge" => {
+            return without_lost_covers(db, || {
+                db.merge_folder(id()?, a.parent.ok_or("parent")?)?;
+                Ok(Changed::items(&a.ids).with(Parts::FOLDERS))
+            })
+        }
         "place" => db.place_folder(id()?, a.parent, a.before)?,
         "sort" => {
             // value: asc or desc, by name, or count-asc or count-desc by the items held; with -all for every level

@@ -85,6 +85,9 @@ fn run_edit(db: &mut Db, ctx: &Ctx, f: WriteFn) -> DbResult<()> {
             if ch.purged {
                 ctx.kick_file_ops();
             }
+            for uid in &ch.covers_gone {
+                crate::core::thumbs::remove_all(&ctx.paths.thumbs, uid);
+            }
             if !ch.is_empty() {
                 ctx.send(LibEvent::Changed(ch));
             }

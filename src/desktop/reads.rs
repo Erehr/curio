@@ -447,10 +447,31 @@ fn scope_covers(db: &crate::core::db::Db, entries: Vec<(String, Scope)>) -> crat
     Ok(serde_json::Value::Object(out))
 }
 
-/// Pictures for subfolder cards: the first few items with a thumbnail in each folder.
+/// Pictures for subfolder cards: the folder's custom cover when set, else the first few items with a thumbnail.
 #[tauri::command]
 pub(super) async fn folder_covers(state: tauri::State<'_, AppState>, ids: Vec<i64>) -> R<serde_json::Value> {
-    state.read(|db| scope_covers(db, ids.into_iter().map(|id| (id.to_string(), Scope::Folder(id))).collect()))
+    let thumbs_dir = state.thumbs_dir.read().clone();
+    state.read(|db| {
+        let custom = db.folder_covers_custom(&ids)?;
+        let cat = db.field_catalog();
+        let mut out = serde_json::Map::new();
+        let mut fallback = Vec::new();
+        for id in ids {
+            if let Some((uid, ver, pal)) = custom.get(&id).filter(|(uid, ver, _)| thumbs_dir.as_deref().is_none_or(|d| crate::core::thumbs::thumb_path(d, uid, *ver).exists())) {
+                let count = db.search_count(&Scope::Folder(id), "", true, &cat)?;
+                let color = pal.as_deref().map(crate::core::images::color::palette_from_json).and_then(|p| crate::core::images::color::spectrum_point(&p)).map(|(h, c, l)| [h, c, l]);
+                out.insert(id.to_string(), serde_json::json!({ "thumbs": [{"uid": uid, "ver": ver}], "count": count, "color": color }));
+            } else {
+                fallback.push((id.to_string(), Scope::Folder(id)));
+            }
+        }
+        if !fallback.is_empty() {
+            if let serde_json::Value::Object(rest) = scope_covers(db, fallback)? {
+                out.extend(rest);
+            }
+        }
+        Ok(serde_json::Value::Object(out))
+    })
 }
 
 /// Pictures for location subfolder cards: the first few items with a thumbnail in each relative directory of a location.

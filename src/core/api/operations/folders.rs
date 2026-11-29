@@ -1,15 +1,24 @@
 //! Folders: their tree and what they hold.
 
+use std::path::Path;
 use crate::core::api::operations::write;
 use schemars::JsonSchema;
 use serde::Deserialize;
-use serde_json::json;
-use crate::core::api::{read, ApiError, ApiResult, Ctx};
+use serde_json::{json, Value};
+use crate::core::api::{read, with_library, ApiError, ApiResult, Ctx};
+use crate::core::images::color;
 use crate::core::library::{changes::Changed, changes::Parts};
 use crate::core::model::*;
 use crate::core::library::edits::{self, FolderArgs};
+use crate::core::thumbs;
+use crate::core::api::operations::base64_bytes;
+use crate::core::api::operations::ItemRef;
+use crate::core::api::operations::one_id;
+use crate::core::api::operations::read_checked;
+use crate::core::api::operations::said;
 use crate::core::api::operations::write_for;
 use crate::core::api::operations::bad;
+use crate::core::api::operations::jobs::may_name;
 use crate::core::api::operations::item_reads::page;
 use crate::core::api::operations::item_reads::sort_of;
 use crate::core::api::operations::item_reads::found;
@@ -148,4 +157,58 @@ pub(super) fn folder_update(c: &Ctx, p: FolderUpdate) -> ApiResult {
 
 pub(super) fn folder_delete(c: &Ctx, p: ById) -> ApiResult {
     write(c, move |db| edits::folder_op(db, "delete", FolderArgs { id: Some(p.id), ..Default::default() }))
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub(super) struct FolderSetCover {
+    id: i64,
+    /// An item whose thumbnail becomes the folder's cover.
+    #[serde(default)]
+    item: Option<ItemRef>,
+    /// A picture file on this computer.
+    #[serde(default)]
+    path: Option<String>,
+    /// A picture as base64, or a data: address.
+    #[serde(default)]
+    data: Option<String>,
+    /// Clear the custom cover so the folder uses an automatic cover again.
+    #[serde(default)]
+    clear: bool,
+}
+
+pub(super) fn folder_set_cover(c: &Ctx, p: FolderSetCover) -> ApiResult {
+    folders_exist(c, &[p.id])?;
+    let thumbs_dir = with_library(c.host, |lib| Ok(lib.paths().thumbs.clone()))?;
+    if p.clear {
+        if p.item.is_some() || p.path.is_some() || p.data.is_some() {
+            return Err(bad("Pass either `clear` or a cover source, not both"));
+        }
+        return write(c, move |db| edits::clear_folder_cover(db, p.id));
+    }
+    let (bytes, palette): (Vec<u8>, Option<String>) = match (&p.item, &p.path, &p.data) {
+        (Some(item_ref), None, None) => {
+            let item_id = one_id(c, item_ref)?;
+            let a = read_checked(c, |db| Ok(db.asset(item_id)?.ok_or_else(|| not_found("No such item"))))?;
+            let existing = if a.thumb_state == 1 { std::fs::read(thumbs::thumb_path(&thumbs_dir, &a.uid, a.thumb_ver)).ok() } else { None };
+            match existing {
+                Some(b) => (b, (!a.palette.is_empty()).then(|| color::palette_to_json(&a.palette))),
+                None => match thumbs::custom_thumbnail_from_path(Path::new(&a.abs_path)) {
+                    Ok(t) => (t.bytes, (!t.palette.is_empty()).then(|| color::palette_to_json(&t.palette))),
+                    Err(_) => return Err(said("bad_request", "errors.folders.noCover", Value::Null, "This asset has no thumbnail to use as a cover")),
+                },
+            }
+        }
+        (None, Some(path), None) => {
+            may_name(c, std::slice::from_ref(path))?;
+            let t = thumbs::custom_thumbnail_from_path(Path::new(path)).map_err(|e| bad(format!("Couldn't read {path} as a picture: {e}")))?;
+            (t.bytes, (!t.palette.is_empty()).then(|| color::palette_to_json(&t.palette)))
+        }
+        (None, None, Some(data)) => {
+            let t = thumbs::custom_thumbnail_from_bytes(&base64_bytes(data)?).map_err(|e| bad(format!("`data` isn't a picture: {e}")))?;
+            (t.bytes, (!t.palette.is_empty()).then(|| color::palette_to_json(&t.palette)))
+        }
+        (None, None, None) => return Err(bad("Give `item`, `path`, `data` or `clear: true`")),
+        _ => return Err(bad("Give only one of `item`, `path` or `data`")),
+    };
+    write(c, move |db| edits::set_folder_cover(db, &thumbs_dir, p.id, &bytes, palette.as_deref()))
 }

@@ -72,6 +72,8 @@ pub struct Changed {
     pub request: Option<String>,
     /// For the window alone, ahead of the change that tells of it for good: what a first scan finds as it walks, before pairing may make some of it members of others.
     pub provisional: bool,
+    /// Folders (their uids) whose cover pictures go from the thumbnail cache once the edit is committed: a cover cleared, or its folder deleted or merged away.
+    pub covers_gone: Vec<String>,
 }
 
 impl Changed {
@@ -132,6 +134,7 @@ impl Changed {
         self.parts = self.parts | o.parts;
         self.requery |= o.requery;
         self.reshaped |= o.reshaped;
+        self.covers_gone.extend(o.covers_gone);
         self
     }
     /// From what a scan of a location found.

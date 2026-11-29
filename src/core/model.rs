@@ -281,6 +281,7 @@ pub struct Folder {
     pub icon: Option<String>,
     pub auto_tags: Vec<String>,
     pub created_at: i64,
+    pub cover_ver: i64,
 }
 
 #[derive(Clone, Debug, Serialize)]
