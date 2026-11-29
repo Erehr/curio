@@ -25,8 +25,8 @@ const kindsText = computed(() => (viewSum.value?.kinds || []).map((k) => t(`insp
 const viewSum = ref(null)
 let sumTimer = null
 let sumSeq = 0
-// what the view is, and the same with its results' version: the totals last read stay while an item is selected and this widget is put away
-const viewOf = () => JSON.stringify([S.scope.kind, S.scope.id, String(S.scope.ids || ''), S.scope.path || '', S.search, filterQuery()])
+// what the view is, in which library, and the same with its results' version: the totals last read stay while an item is selected and this widget is put away
+const viewOf = () => JSON.stringify([S.startup.current, S.scope.kind, S.scope.id, String(S.scope.ids || ''), S.scope.path || '', S.search, filterQuery()])
 watch(() => [`${S.resultsVer} ${viewOf()}`, S.selected.length === 0], ([key]) => {
   clearTimeout(sumTimer)
   if (props.many || S.selected.length) return
