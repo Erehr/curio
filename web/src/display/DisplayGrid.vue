@@ -117,7 +117,7 @@ const itemsTop = computed(() => PAD + (hasSubs.value ? subLayout.value.height : 
 
 const pickedSub = ref(null)
 let firstSubClick = null
-watch(() => S.scope, () => {
+watch(() => S.resultsScope, () => {
   pickedSub.value = null
   firstSubClick = null
 })
@@ -168,7 +168,7 @@ function subCellText(c, sub) {
 // ---------------------------------------------------------------- item sections (Group by + Contents below Subfolders)
 const collapsedGroups = reactive(new Set())
 watch(
-  () => [S.scope.kind, S.scope.id, S.scope.path, S.scope.ids?.join(), lay.value.view, lay.value.group?.key, lay.value.group?.field, lay.value.group?.desc],
+  () => [S.resultsScope?.kind, S.resultsScope?.id, S.resultsScope?.path, S.resultsScope?.ids?.join(), lay.value.view, lay.value.group?.key, lay.value.group?.field, lay.value.group?.desc],
   () => collapsedGroups.clear(),
 )
 const itemGroups = computed(() => {
@@ -511,7 +511,10 @@ watch(
   () => S.scrollTo,
   (v) => {
     if (v == null) return
-    if (scroller.value) scroller.value.scrollTop = v
+    if (scroller.value) {
+      scroller.value.scrollTop = v
+      scrollTop.value = scroller.value.scrollTop
+    }
     S.scrollTo = null
   },
 )

@@ -112,6 +112,7 @@ function localDateBounds() {
 }
 
 const sameList = (a, b) => a.length === b.length && a.every((v, i) => v === b[i])
+const sameScope = (a, b) => !!a && !!b && a.kind === b.kind && (a.id || 0) === (b.id || 0) && (a.path || '') === (b.path || '') && sameList(a.ids || [], b.ids || [])
 const sameBytes = (a, b) => (!a && !b) || (!!a && !!b && sameList(a, b))
 const sameGroups = (a, b) => (!a && !b) || (!!a && !!b && a.length === b.length && a.every((g, i) => g.key === b[i].key && g.start === b[i].start && g.count === b[i].count))
 const sameResults = (a, b) => !!a?.ids && sameBytes(a.cardMeta, b.cardMeta) && sameGroups(a.groups, b.groups) && sameList(a.ids, b.ids) && sameList(a.aspects, b.aspects)
@@ -123,15 +124,16 @@ async function doSearch() {
   searchQueued = false
   if (!S.libOpen || S.itemWindow || S.prefsWindow) return
   const seq = ++searchSeq
+  const scope = S.scope
   const lay = L()
   const grp = lay.view === 'spectrum' ? { key: 'none', field: '', desc: false } : lay.group || { key: 'none', field: '', desc: false }
   const needDates = grp.key === 'imported' || grp.key === 'modified' || grp.key === 'created' || grp.key === 'field'
   const dates = needDates ? localDateBounds() : { date_bounds: [], tz_offset_ms: 0 }
   const req = {
-    scope: S.scope.kind,
-    scope_id: S.scope.id || 0,
-    scope_ids: S.scope.ids || [],
-    scope_path: S.scope.path || '',
+    scope: scope.kind,
+    scope_id: scope.id || 0,
+    scope_ids: scope.ids || [],
+    scope_path: scope.path || '',
     history: plainWords(S.search) ? S.search.trim() : '',
     text: fullQuery(),
     sort_key: lay.sort.key,
@@ -157,6 +159,10 @@ async function doSearch() {
     S.resultsMs = Math.round(performance.now() - t0)
     S.queryError = null
     shownFor = key
+    // subfolders and scroll position switch with the results, so the old folder's layout never jumps before the new one arrives
+    const scopeChanged = S.resultsScope != null && !sameScope(S.resultsScope, scope)
+    S.resultsScope = scope
+    if (scopeChanged) S.scrollTo = 0
     // an edit that left the list as it was (a folder renamed, moved or recoloured) redraws nothing
     if (sameResults(S.results, r)) return
     const old = S.results
@@ -378,6 +384,7 @@ export function resetResults() {
   // the new library's search follows: until it answers the grid stays blank rather than saying the library is empty
   S.searchingAnew = S.libOpen
   S.results = markRaw({ ids: new Uint32Array(0), aspects: new Float32Array(0) })
+  S.resultsScope = null
   S.resultsVer++
   forgetRandomOrder()
   clearTimeout(fetchTimer)

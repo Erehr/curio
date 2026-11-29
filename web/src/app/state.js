@@ -82,6 +82,7 @@ export const S = reactive({
   // the library's Actions (actions.js)
   actions: [],
   results: markRaw({ ids: new Uint32Array(0), aspects: new Float32Array(0) }),
+  resultsScope: null,
   resultsVer: 0,
   resultsMs: 0,
   queryError: null,

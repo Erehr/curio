@@ -97,7 +97,6 @@ export function setScope(kind, id = 0, ids = null, path = null) {
   }
   S.view = 'grid'
   S.viewer = null
-  S.scrollTo = 0
   requestSearch()
 }
 

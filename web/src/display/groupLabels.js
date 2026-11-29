@@ -35,18 +35,19 @@ export function sectionTitle(sec) {
   }
 }
 
-/** Direct child subfolders of the active scope (Curio folder or indexed Location directory). */
-export function scopeSubs() {
-  if (S.scope.kind === 'folder') {
+/** Direct child subfolders of the displayed scope (Curio folder or indexed Location directory). */
+export function scopeSubs(scope = S.resultsScope) {
+  if (!scope) return []
+  if (scope.kind === 'folder') {
     return S.sidebar.folders
-      .filter((f) => f.parent_id === S.scope.id)
+      .filter((f) => f.parent_id === scope.id)
       .map((f) => ({ key: 'f:' + f.id, kind: 'folder', id: f.id, parentId: f.parent_id, name: f.name, count: f.count, color: f.color, icon: f.icon, createdAt: f.created_at, coverVer: f.cover_ver || 0, drop: 'folder:' + f.id }))
   }
-  if (S.scope.kind === 'root' || S.scope.kind === 'rootdir') {
-    return directRootDirs(S.scope.id, S.scope.kind === 'rootdir' ? S.scope.path || '' : '').map((d) => ({
-      key: 'd:' + S.scope.id + ':' + d.path,
+  if (scope.kind === 'root' || scope.kind === 'rootdir') {
+    return directRootDirs(scope.id, scope.kind === 'rootdir' ? scope.path || '' : '').map((d) => ({
+      key: 'd:' + scope.id + ':' + d.path,
       kind: 'rootdir',
-      rootId: S.scope.id,
+      rootId: scope.id,
       path: d.path,
       name: d.name,
       count: d.count,
