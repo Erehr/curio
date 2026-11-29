@@ -32,7 +32,13 @@ const CHIP_GAP = 0.28
 // room after the last column for the + button, as the rows keep (DisplayGrid.vue)
 const ROW_END = 2.38
 
+// a resize that ends over its own column is followed by a click on it, which isn't a sort
+let resized = false
 function clickColumn(c) {
+  if (resized) {
+    resized = false
+    return
+  }
   if (!c.sort) return
   lay.value.sort = nextSort(lay.value.sort, c)
   saveUi()
@@ -139,8 +145,13 @@ function resize(e, c) {
   const w0 = entry.w
   const min = minWidth(c)
   const move = (ev) => (entry.w = Math.max(min, w0 + ev.clientX - x0))
-  const up = () => {
+  const up = (ev) => {
     resizeOff?.()
+    if (ev.clientX !== x0) {
+      resized = true
+      // the click comes in the same task when it comes at all
+      setTimeout(() => (resized = false))
+    }
     // with auto fit, the width set by hand is what the column wants from then on
     if (lay.value.listAutoFit) wanted[c.id] = entry.w
     saveUi()
