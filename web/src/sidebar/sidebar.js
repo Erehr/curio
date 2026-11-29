@@ -3,7 +3,7 @@ import { reactive } from 'vue'
 import { call, errorText } from '../platform/ipc.js'
 import { setFormatsOff, setPagedExts } from '../formats/index.js'
 import { t } from '../shared/i18n.js'
-import { S, folderOpen, rootOpen } from '../app/state.js'
+import { S, folderOpen, rootOpen, smartOpen } from '../app/state.js'
 import { toast, run, playNotifySound } from '../app/notify.js'
 import { selectOnly } from '../library/selection.js'
 import { invalidateItems, searched, indexOf } from '../library/results.js'
@@ -176,8 +176,209 @@ function showSideSelection() {
  * Shift adds everything from the current one to the clicked one to what is already selected.
  * Ctrl or Shift selections show a fresh view, without the search or filters.
  */
-export function sideClick(e, kind, id, order) {
+/** Scrolls the scrollable container holding `el` just enough to show it, and nothing else on the page. */
+export function intoView(el) {
+  let box = el?.parentElement
+  while (box && !/(auto|scroll)/.test(getComputedStyle(box).overflowY)) box = box.parentElement
+  if (!box) return
+  const r = el.getBoundingClientRect()
+  const b = box.getBoundingClientRect()
+  if (r.top < b.top) box.scrollTop -= b.top - r.top
+  else if (r.bottom > b.bottom) box.scrollTop += r.bottom - b.bottom
+}
+
+/** Gives the sidebar keyboard focus on a specific navigable row key (`data-side-nav`). */
+export function focusSide(key) {
   S.sideFocus = true
+  S.sideKey = key
+  if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur?.()
+}
+
+export const sideCurrent = (key) => S.sideFocus && S.sideKey === key
+
+function sideRows() {
+  return [...document.querySelectorAll('.zone.panel [data-side-nav]')].filter((el) => el.offsetParent !== null)
+}
+
+function parseSideKey(key) {
+  if (!key) return null
+  const i = key.indexOf(':')
+  if (i < 0) return null
+  const kind = key.slice(0, i)
+  const rest = key.slice(i + 1)
+  if (kind === 'fav') {
+    const j = rest.indexOf(':')
+    return { kind: 'fav', targetKind: rest.slice(0, j), id: Number(rest.slice(j + 1)) }
+  }
+  if (kind === 'bucket' || kind === 'dir') {
+    const j = rest.indexOf(':')
+    return { kind, id: Number(rest.slice(0, j)), path: rest.slice(j + 1) }
+  }
+  if (kind === 'quick') return { kind: 'quick', view: rest }
+  return { kind, id: Number(rest) }
+}
+
+function activateSideKey(key, rows, shift = false) {
+  const p = parseSideKey(key)
+  if (!p) return
+  const prev = parseSideKey(S.sideKey)
+  S.sideFocus = true
+  S.sideKey = key
+  if (shift && prev && prev.kind === p.kind && (p.kind === 'folder' || p.kind === 'smart' || p.kind === 'root')) {
+    const order = rows.map((el) => parseSideKey(el.dataset.sideNav)).filter((x) => x?.kind === p.kind).map((x) => x.id)
+    const anchor = S.sideSel.kind === p.kind && S.sideSel.anchor != null ? S.sideSel.anchor : prev.id
+    const a = order.indexOf(anchor)
+    const b = order.indexOf(p.id)
+    if (a >= 0 && b >= 0) {
+      S.sideSel = { kind: p.kind, ids: order.slice(Math.min(a, b), Math.max(a, b) + 1), anchor }
+      S.search = ''
+      resetFilters()
+      return showSideSelection()
+    }
+  }
+  if (p.kind === 'folder' || p.kind === 'smart' || p.kind === 'root') {
+    S.sideSel = { kind: p.kind, ids: [p.id], anchor: p.id }
+    return setScope(p.kind, p.id)
+  }
+  S.sideSel = { kind: null, ids: [], anchor: null }
+  if (p.kind === 'quick') {
+    if (p.view === 'tags' || p.view.startsWith('tab:')) {
+      S.view = p.view
+      S.viewer = null
+    } else setScope(p.view)
+  } else if (p.kind === 'fav') {
+    setScope(p.targetKind, p.id)
+  } else if (p.kind === 'bucket') {
+    setScope('smartBucket', p.id, null, p.path)
+  } else if (p.kind === 'tag') {
+    setScope('tag', p.id)
+  } else if (p.kind === 'dir') {
+    setScope('rootdir', p.id, null, p.path)
+  }
+}
+
+function selectSideRow(el, rows, shift = false) {
+  if (!el) return
+  activateSideKey(el.dataset.sideNav, rows, shift)
+  intoView(el)
+}
+
+function activeRowIndex(rows) {
+  if (S.sideKey) {
+    const i = rows.findIndex((el) => el.dataset.sideNav === S.sideKey)
+    if (i >= 0) return i
+  }
+  return rows.findIndex((el) => el.classList.contains('active'))
+}
+
+/** Handles Arrow keys while the sidebar has focus; returns false only when no sidebar panel is visible. */
+export function stepSidebar(dx, dy, shift = false) {
+  const rows = sideRows()
+  if (!rows.length) {
+    S.sideFocus = false
+    return false
+  }
+  const idx = activeRowIndex(rows)
+  if (dy !== 0) {
+    const next = idx < 0 ? (dy > 0 ? 0 : rows.length - 1) : Math.max(0, Math.min(rows.length - 1, idx + dy))
+    if (next !== idx) selectSideRow(rows[next], rows, shift)
+    return true
+  }
+  if (idx < 0) return true
+  const curEl = rows[idx]
+  const cur = parseSideKey(curEl.dataset.sideNav)
+  if (!cur) return true
+  const depth = Number(curEl.dataset.depth || 0)
+  const nextEl = rows[idx + 1]
+  const next = nextEl ? parseSideKey(nextEl.dataset.sideNav) : null
+  const nextDepth = nextEl ? Number(nextEl.dataset.depth || 0) : 0
+  const narrowed = !!S.sideFilter || sideScoped()
+
+  if (dx > 0) {
+    if (cur.kind === 'folder') {
+      const hasKids = S.sidebar.folders.some((f) => f.parent_id === cur.id)
+      if (!hasKids) return true
+      if (!narrowed && !folderOpen[cur.id]) folderOpen[cur.id] = true
+      else if (next?.kind === 'folder' && nextDepth > depth) selectSideRow(nextEl, rows)
+    } else if (cur.kind === 'smart') {
+      const sf = S.sidebar.smart.find((x) => x.id === cur.id)
+      const hasKids = !!sf && (S.sidebar.smart.some((x) => x.parent_id === cur.id) || !!sf.group_by)
+      if (!hasKids) return true
+      if (!S.sideFilter && !smartOpen[cur.id]) smartOpen[cur.id] = true
+      else if ((next?.kind === 'smart' || next?.kind === 'bucket') && nextDepth > depth) selectSideRow(nextEl, rows)
+    } else if (cur.kind === 'root') {
+      const hasKids = !S.sideFilter && (rootDirsMap[cur.id]?.length ?? 0) > 0
+      if (!hasKids) return true
+      if (!rootOpen[cur.id]) {
+        rootOpen[cur.id] = true
+        loadRootDirs(cur.id)
+      } else if (next?.kind === 'dir' && next.id === cur.id) selectSideRow(nextEl, rows)
+    } else if (cur.kind === 'dir') {
+      const hasKids = directRootDirs(cur.id, cur.path).length > 0
+      if (!hasKids) return true
+      const k = cur.id + ':' + cur.path
+      if (!rootOpen[k]) rootOpen[k] = true
+      else if (next?.kind === 'dir' && next.id === cur.id && nextDepth > depth) selectSideRow(nextEl, rows)
+    }
+    return true
+  }
+
+  if (dx < 0) {
+    let parentKey = null
+    if (cur.kind === 'folder') {
+      const hasKids = S.sidebar.folders.some((f) => f.parent_id === cur.id)
+      if (!narrowed && hasKids && folderOpen[cur.id]) {
+        folderOpen[cur.id] = false
+        return true
+      }
+      const f = S.sidebar.folders.find((x) => x.id === cur.id)
+      if (f?.parent_id != null) parentKey = 'folder:' + f.parent_id
+    } else if (cur.kind === 'smart') {
+      const sf = S.sidebar.smart.find((x) => x.id === cur.id)
+      const hasKids = !!sf && (S.sidebar.smart.some((x) => x.parent_id === cur.id) || !!sf.group_by)
+      if (!S.sideFilter && hasKids && smartOpen[cur.id]) {
+        smartOpen[cur.id] = false
+        return true
+      }
+      if (sf?.parent_id != null) parentKey = 'smart:' + sf.parent_id
+    } else if (cur.kind === 'bucket') {
+      parentKey = 'smart:' + cur.id
+    } else if (cur.kind === 'root') {
+      if (!S.sideFilter && rootOpen[cur.id] && (rootDirsMap[cur.id]?.length ?? 0) > 0) {
+        rootOpen[cur.id] = false
+        return true
+      }
+    } else if (cur.kind === 'dir') {
+      const k = cur.id + ':' + cur.path
+      if (directRootDirs(cur.id, cur.path).length > 0 && rootOpen[k]) {
+        rootOpen[k] = false
+        return true
+      }
+      const slash = cur.path.lastIndexOf('/')
+      parentKey = slash > 0 ? `dir:${cur.id}:${cur.path.slice(0, slash)}` : `root:${cur.id}`
+    }
+    if (parentKey) {
+      const pEl = rows.find((el) => el.dataset.sideNav === parentKey)
+      if (pEl) selectSideRow(pEl, rows)
+    }
+    return true
+  }
+  return true
+}
+
+/** Jumps to the first (`edge < 0`) or last (`edge > 0`) navigable sidebar row. */
+export function jumpSidebar(edge) {
+  const rows = sideRows()
+  if (!rows.length) {
+    S.sideFocus = false
+    return false
+  }
+  selectSideRow(edge < 0 ? rows[0] : rows[rows.length - 1], rows)
+  return true
+}
+
+export function sideClick(e, kind, id, order) {
+  focusSide(`${kind}:${id}`)
   const sel = S.sideSel
   const current = sel.kind === kind ? sel.anchor : S.scope.kind === kind ? S.scope.id : null
   const base = sel.kind === kind ? sel.ids : S.scope.kind === kind ? [S.scope.id] : []

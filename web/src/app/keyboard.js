@@ -12,7 +12,7 @@ import { toast } from './notify.js'
 import { openViewer, stepViewer, stepFile } from '../viewer/session.js'
 import { openItem, pasteClipboard } from '../library/lifecycle.js'
 import { openPicker } from '../tags/tags.js'
-import { startNewFolder, deleteSide, setAllFoldersOpen } from '../sidebar/sidebar.js'
+import { startNewFolder, deleteSide, setAllFoldersOpen, stepSidebar, jumpSidebar } from '../sidebar/sidebar.js'
 import { actionFor, typingAllowed, comboOf, normalise, FROM_PAGE, fromWriter } from './shortcuts.js'
 import { runUserAction } from '../actions/actions.js'
 import { pluginActionFor, runPluginAction, viewerKeyFor } from '../plugins/pluginActions.js'
@@ -119,8 +119,8 @@ function runAction(id) {
     case 'text.mode': return nextTextMode()
     case 'text.wrap': return toggleText('wrap')
     case 'text.lines': return toggleText('lines')
-    case 'scroll.top': if (S.viewer) return void scrollText('top'); S.scrollTo = 0; return
-    case 'scroll.bottom': if (S.viewer) return void scrollText('bottom'); S.scrollTo = 1e12; return
+    case 'scroll.top': if (S.viewer) return void scrollText('top'); if (S.sideFocus && jumpSidebar(-1)) return; S.scrollTo = 0; return
+    case 'scroll.bottom': if (S.viewer) return void scrollText('bottom'); if (S.sideFocus && jumpSidebar(1)) return; S.scrollTo = 1e12; return
     case 'look.gray': l.grayscale = !l.grayscale; return saveUi()
     case 'nav.back': return goBack()
     case 'nav.forward': return goForward()
@@ -146,7 +146,7 @@ function runAction(id) {
         }
       }
       if (S.viewer) S.viewer = null
-      else if (S.selected.length && S.focus != null) openViewer(S.focus, last())
+      else if (!S.sideFocus && S.selected.length && S.focus != null) openViewer(S.focus, last())
       return
     case 'item.openExternal': if (last() != null) openItem(last(), 'open'); return
     case 'item.reveal': if (last() != null) openItem(last(), 'reveal'); return
@@ -276,7 +276,13 @@ function onKey(e) {
       setScope('all')
     } else clearSelection()
   } else if (k === 'Enter' && !e.shiftKey && !e.ctrlKey) {
-    runAction('item.open')
+    if (S.sideFocus && !S.viewer) {
+      S.sideFocus = false
+      if (S.view === 'grid' && S.results.ids.length && !S.selected.length) {
+        selectOnly(S.results.ids[0], 0)
+        grid()?.reveal?.(0)
+      }
+    } else runAction('item.open')
     e.preventDefault()
   } else if (k === 'PageDown' || k === 'PageUp') {
     if (S.viewer) scrollText(k === 'PageDown' ? 1 : -1)
@@ -288,6 +294,8 @@ function onKey(e) {
     if (S.viewer) {
       stepViewer(dx || dy)
       grid()?.reveal?.(S.viewer?.index)
+    } else if (S.sideFocus && stepSidebar(dx, dy, e.shiftKey)) {
+      // handled by sidebar navigation
     } else {
       const next = neighbor(grid()?.layout?.(), S.focus, dx, dy)
       if (next != null) {

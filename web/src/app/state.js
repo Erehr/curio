@@ -140,6 +140,7 @@ export const S = reactive({
   // sidebar selection: several folders, smart folders or locations
   sideSel: { kind: null, ids: [], anchor: null },
   sideFocus: false,
+  sideKey: null,
   sideFilter: '',
   // where a new folder is being named: { parent } or null
   newFolder: null,

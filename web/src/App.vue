@@ -284,7 +284,7 @@ void currentAspect
       <main class="center" :class="{ viewing: S.viewer }" :style="{ order: 4, '--controls-pad': controlsOver ? `max(0px, calc(var(--wc-width, 0px) - ${rightPaneWidth}px))` : 'var(--wc-width, 0px)' }">
         <LayoutZone name="toolbar" mode="bar" class="top-zone" data-window-drag />
         <LayoutZone v-if="showFilter" name="filterbar" mode="bar" class="filter-zone" />
-        <div class="content">
+        <div class="content" @pointerdown="S.sideFocus = false">
           <WelcomeScreen v-if="!S.libOpen" />
           <template v-else>
             <TagsView v-if="!S.viewer && S.view === 'tags'" />

@@ -1,7 +1,7 @@
 <script setup>
 import { t } from '../shared/i18n.js'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
-import { listedRoot, sideClick, sideSelected, sideTargets, deleteSide, startNewFolder, finishNewFolder, newFolderListed, rootIcon, LOOK_COLORS, colorName, sideScoped, folderInScope, rootDirsMap, loadRootDirs } from './sidebar.js'
+import { listedRoot, sideClick, sideSelected, sideTargets, deleteSide, startNewFolder, finishNewFolder, newFolderListed, rootIcon, LOOK_COLORS, colorName, sideScoped, folderInScope, rootDirsMap, loadRootDirs, focusSide, sideCurrent, intoView } from './sidebar.js'
 import { tagColor } from '../tags/tags.js'
 import { smartOpen, rootOpen, folderOpen, S } from '../app/state.js'
 import { openPrefs, saveUi, flushUi } from '../app/preferences.js'
@@ -86,7 +86,8 @@ const qItem = computed(() => {
   }
   return props.id.startsWith('q.') ? quick.value.find((x) => x.kind === props.id.slice(2)) : null
 })
-function clickQuick(item) {
+function clickQuick(item, fromPanel = false) {
+  if (fromPanel) focusSide('quick:' + item.kind)
   S.sideSel = { kind: null, ids: [], anchor: null }
   if (item.kind === 'tags' || item.tab) {
     S.view = item.kind
@@ -198,6 +199,11 @@ function toggleSmart(sf) {
 }
 const bucketLabel = (sf, b) => (sf.group_by === 'rating' ? (Number(b.value) ? `${b.value} ★` : t('filters.value.none')) : sf.group_by === 'kind' ? t(`filters.kindNames.${b.value}`) : b.label)
 const bucketIcon = (sf) => (sf.group_by?.startsWith('year:') || sf.group_by?.startsWith('month:') ? 'calendar' : sf.group_by === 'rating' ? 'star' : sf.group_by === 'tag' ? 'bookmark' : 'folder')
+function openBucket(sf, b) {
+  focusSide(`bucket:${sf.id}:${b.value}`)
+  S.sideSel = { kind: null, ids: [], anchor: null }
+  setScope('smartBucket', sf.id, null, b.value)
+}
 watch(
   () => (isList.value && listId.value === 'smart' ? S.sidebar.smart.filter((s) => s.group_by && smartOpen[s.id]).map((s) => `${s.id}:${s.group_by}:${s.count}:${s.query}`).join() : ''),
   (key) => {
@@ -298,6 +304,7 @@ const REVEAL_TRIES = 20
 const REVEAL_WAIT_MS = 50
 watch(() => [S.scope.kind, S.scope.id, S.scope.path], async () => {
   if (props.mode !== 'panel') return
+  if (S.sideFocus && S.sideKey && document.querySelector(`[data-side-nav="${CSS.escape(S.sideKey)}"]`)) return
   const { kind, id, path } = S.scope
   let row
   if (listId.value === 'folders' && kind === 'folder') {
@@ -322,18 +329,9 @@ watch(() => [S.scope.kind, S.scope.id, S.scope.path], async () => {
     return
   }
 }, { immediate: true })
-/** Scrolls the list holding `el` just enough to show it, and nothing else on the page. */
-function intoView(el) {
-  let box = el.parentElement
-  while (box && !/(auto|scroll)/.test(getComputedStyle(box).overflowY)) box = box.parentElement
-  if (!box) return
-  const r = el.getBoundingClientRect()
-  const b = box.getBoundingClientRect()
-  if (r.top < b.top) box.scrollTop -= b.top - r.top
-  else if (r.bottom > b.bottom) box.scrollTop += r.bottom - b.bottom
-}
 const dirItems = (r, d) => [{ label: t('sidebar.menu.copyIn'), icon: 'copy-plus', disabled: !d.count, command: () => run('transfer', { action: 'copy_in', ids: [], root: r.id, path: d.path }) }]
 function openDir(r, d) {
+  focusSide(`dir:${r.id}:${d.path}`)
   S.sideSel = { kind: null, ids: [], anchor: null }
   setScope('rootdir', r.id, null, d.path)
 }
@@ -371,6 +369,12 @@ function rootRowItems(r) {
 
 // ---------------------------------------------------------------- tags
 const tags = computed(() => [...S.sidebar.tags].filter((t) => t.count > 0 && fuzzy(t.name, q.value)).sort((a, b) => b.count - a.count).slice(0, 12))
+function clickTag(e, tag) {
+  focusSide('tag:' + tag.id)
+  S.sideSel = { kind: null, ids: [], anchor: null }
+  if (e.ctrlKey || e.metaKey) filterByTag(tag.name, true)
+  else setScope('tag', tag.id)
+}
 
 // ---------------------------------------------------------------- favorites
 const favorites = computed(() =>
@@ -394,7 +398,8 @@ const favorites = computed(() =>
     .filter(Boolean),
 )
 const favActive = (f) => S.view === 'grid' && S.scope.kind === f.kind && S.scope.id === f.id
-function openFav(f) {
+function openFav(f, fromPanel = false) {
+  if (fromPanel) focusSide(`fav:${f.kind}:${f.id}`)
   S.sideSel = { kind: null, ids: [], anchor: null }
   setScope(f.kind, f.id)
 }
@@ -616,7 +621,7 @@ function railClick(e) {
   <template v-else-if="qItem">
     <template v-if="!qItem.hidden || S.customize">
       <button v-if="rail" class="icon-btn rail-btn" :class="{ on: isActive(qItem), warn: qItem.warn }" :data-drop="qItem.drop || undefined" v-tooltip.bottom="qItem.label" @click="clickQuick(qItem)"><AppIcon :name="qItem.icon" :size="18" /></button>
-      <div v-else class="item" :class="{ active: isActive(qItem), warn: qItem.warn, dim: qItem.hidden }" :data-drop="qItem.drop || undefined" @click="clickQuick(qItem)" @contextmenu.prevent="qItem.kind === 'trash' && openRow($event, trashItems())">
+      <div v-else class="item" :class="{ active: isActive(qItem), 'side-cur': sideCurrent('quick:' + qItem.kind), warn: qItem.warn, dim: qItem.hidden }" :data-side-nav="mode === 'panel' ? 'quick:' + qItem.kind : undefined" :data-drop="qItem.drop || undefined" @click="clickQuick(qItem, mode === 'panel')" @contextmenu.prevent="qItem.kind === 'trash' && openRow($event, trashItems())">
         <AppIcon :name="qItem.icon" :size="18" />
         <span class="name">{{ qItem.label }}</span>
         <span v-if="qItem.count != null" class="count">{{ cnt(qItem.count) }}</span>
@@ -664,7 +669,7 @@ function railClick(e) {
     <template v-if="favorites.length">
       <div class="head row"><span class="sec-toggle" @click="toggleSection"><span class="section-title">{{ $t('sidebar.sections.favorites', { n: favorites.length }) }}</span><AppIcon :name="closed ? 'caret-right-filled' : 'caret-down-filled'" :size="11" class="sec-caret" /></span><span class="grow" /></div>
       <div v-for="(f, i) in closed ? [] : favorites" :key="f.kind + f.id" class="fav-wrap" :data-drop="'fav:' + i">
-        <div class="item" :class="{ active: favActive(f) }" :data-drop="f.drop || undefined" @click="openFav(f)" @pointerdown="dragFav($event, f, i)" @contextmenu.prevent="favMenu($event, f)">
+        <div class="item" :class="{ active: favActive(f), 'side-cur': sideCurrent(`fav:${f.kind}:${f.id}`) }" :data-side-nav="`fav:${f.kind}:${f.id}`" :data-drop="f.drop || undefined" @click="openFav(f, true)" @pointerdown="dragFav($event, f, i)" @contextmenu.prevent="favMenu($event, f)">
           <span class="caret-space" />
           <AppIcon :name="f.icon" :size="18" :style="{ color: f.color || undefined }" />
           <span class="name"><AppHighlight :text="f.name" :q="q" /></span>
@@ -690,7 +695,7 @@ function railClick(e) {
     <div class="head row" data-drop="smart-root"><span class="sec-toggle" @click="toggleSection"><span class="section-title">{{ $t('sidebar.sections.smart', { n: S.sidebar.smart.length }) }}</span><AppIcon :name="closed ? 'caret-right-filled' : 'caret-down-filled'" :size="11" class="sec-caret" /></span><span class="grow" />
       <button class="icon-btn mini" v-tooltip="$t('sidebar.tips.newSmart')" @click="newSmart()"><AppIcon name="plus" :size="14" /></button></div>
     <template v-for="{ sf, depth, kids } in closed ? [] : smart" :key="sf.id">
-      <div class="item tree" :data-depth="depth" :class="{ active: sideSelected('smart', sf.id) }" :style="{ paddingLeft: treePx(TREE_PAD + depth * TREE_INDENT) }" :data-drop="'smart:' + sf.id"
+      <div class="item tree" :data-depth="depth" :data-side-nav="'smart:' + sf.id" :class="{ active: sideSelected('smart', sf.id), 'side-cur': sideCurrent('smart:' + sf.id) }" :style="{ paddingLeft: treePx(TREE_PAD + depth * TREE_INDENT) }" :data-drop="'smart:' + sf.id"
            @click="sideClick($event, 'smart', sf.id, smartOrder)" @dblclick="(kids || sf.group_by) && toggleSmart(sf)" @pointerdown="dragSmart($event, sf)" @contextmenu.prevent="openRow($event, smartRowItems(sf))">
         <span v-if="kids || sf.group_by" class="caret" :style="{ left: treePx(TREE_PAD - CARET + depth * TREE_INDENT) }" @click.stop="toggleSmart(sf)" @pointerdown.stop><AppIcon :name="smartOpen[sf.id] ? 'chevron-down' : 'chevron-right'" :size="12" /></span>
         <AppIcon :name="sf.icon || 'layout-grid'" :size="18" />
@@ -699,7 +704,7 @@ function railClick(e) {
         <span class="count">{{ cnt(sf.count) }}</span>
       </div>
       <template v-if="sf.group_by && smartOpen[sf.id]">
-        <div v-for="b in (smartBucketsMap[sf.id] || []).filter((x) => !q || fuzzy(bucketLabel(sf, x), q))" :key="sf.id + ':' + b.value" class="item tree" :data-depth="depth + 1" :class="{ active: S.view === 'grid' && S.scope.kind === 'smartBucket' && S.scope.id === sf.id && S.scope.path === b.value }" :style="{ paddingLeft: treePx(TREE_PAD + (depth + 1) * TREE_INDENT) }" @click="setScope('smartBucket', sf.id, null, b.value)">
+        <div v-for="b in (smartBucketsMap[sf.id] || []).filter((x) => !q || fuzzy(bucketLabel(sf, x), q))" :key="sf.id + ':' + b.value" class="item tree" :data-depth="depth + 1" :data-side-nav="`bucket:${sf.id}:${b.value}`" :class="{ active: S.view === 'grid' && S.scope.kind === 'smartBucket' && S.scope.id === sf.id && S.scope.path === b.value, 'side-cur': sideCurrent(`bucket:${sf.id}:${b.value}`) }" :style="{ paddingLeft: treePx(TREE_PAD + (depth + 1) * TREE_INDENT) }" @click="openBucket(sf, b)">
           <AppIcon :name="bucketIcon(sf)" :size="16" />
           <span class="name"><AppHighlight :text="bucketLabel(sf, b)" :q="q" /></span>
           <span class="count">{{ cnt(b.count) }}</span>
@@ -722,7 +727,7 @@ function railClick(e) {
   <template v-else-if="id === 'tags'">
     <template v-if="S.sidebar.tags.length">
       <div class="head row"><span class="sec-toggle" @click="toggleSection"><span class="section-title">{{ $t('sidebar.sections.tags') }}</span><AppIcon :name="closed ? 'caret-right-filled' : 'caret-down-filled'" :size="11" class="sec-caret" /></span><span class="grow" /></div>
-      <div v-for="t in closed ? [] : tags" :key="t.id" class="item" :class="{ active: S.scope.kind === 'tag' && S.scope.id === t.id }" :data-drop="'tag:' + t.id" @click="($event.ctrlKey || $event.metaKey) ? filterByTag(t.name, true) : setScope('tag', t.id)">
+      <div v-for="t in closed ? [] : tags" :key="t.id" class="item" :data-side-nav="'tag:' + t.id" :class="{ active: S.scope.kind === 'tag' && S.scope.id === t.id, 'side-cur': sideCurrent('tag:' + t.id) }" :data-drop="'tag:' + t.id" @click="clickTag($event, t)">
         <span class="caret-space" /><AppIcon name="bookmark" :size="16" :style="{ color: tagColor(t) || undefined }" /><span class="name"><AppHighlight :text="t.name" :q="q" /></span><span class="count">{{ cnt(t.count) }}</span>
       </div>
     </template>
@@ -732,7 +737,7 @@ function railClick(e) {
     <div class="head row"><span class="sec-toggle" @click="toggleSection"><span class="section-title">{{ $t('sidebar.sections.locations', { n: roots.length }) }}</span><AppIcon :name="closed ? 'caret-right-filled' : 'caret-down-filled'" :size="11" class="sec-caret" /></span><span class="grow" />
       <button class="icon-btn mini" v-tooltip="$t('sidebar.tips.addLocation')" @click="addPick('folder', false)"><AppIcon name="plus" :size="14" /></button></div>
     <template v-for="r in closed ? [] : roots" :key="r.id">
-    <div class="item" :class="{ active: sideSelected('root', r.id), warn: !r.online }" :style="{ paddingLeft: treePx(TREE_PAD) }" :data-drop="'root:' + r.id"
+    <div class="item" data-depth="0" :data-side-nav="'root:' + r.id" :class="{ active: sideSelected('root', r.id), 'side-cur': sideCurrent('root:' + r.id), warn: !r.online }" :style="{ paddingLeft: treePx(TREE_PAD) }" :data-drop="'root:' + r.id"
          v-tooltip.bottom="{ value: r.path + (S.scanning[r.id] ? '\n' + $t('sidebar.scanning') : r.online ? '' : '\n' + $t('sidebar.offline')), showDelay: 500 }"
          @click="sideClick($event, 'root', r.id, rootOrder)" @dblclick="!q && canOpen(r) && toggleRoot(r)" @pointerdown="!q && dragRoot($event, r)" @contextmenu.prevent="openRow($event, rootRowItems(r))">
       <span v-if="!q && canOpen(r)" class="caret" :style="{ left: treePx(TREE_PAD - CARET) }" @click.stop="toggleRoot(r)" @pointerdown.stop><AppIcon :name="rootOpen[r.id] ? 'chevron-down' : 'chevron-right'" :size="12" /></span>
@@ -741,7 +746,7 @@ function railClick(e) {
       <span class="count">{{ cnt(r.asset_count) }}</span>
     </div>
     <template v-if="!q && rootOpen[r.id]">
-      <div v-for="d in dirRows(r)" :key="d.path" class="item" data-drag-with :data-dir="r.id + ':' + d.path" :class="{ active: dirActive(r, d) }" :style="{ paddingLeft: treePx(TREE_PAD + d.depth * TREE_INDENT) }" @click="openDir(r, d)" @dblclick="d.kids && (rootOpen[r.id + ':' + d.path] = !rootOpen[r.id + ':' + d.path])" @contextmenu.prevent="openRow($event, dirItems(r, d))">
+      <div v-for="d in dirRows(r)" :key="d.path" class="item" data-drag-with :data-depth="d.depth" :data-side-nav="`dir:${r.id}:${d.path}`" :data-dir="r.id + ':' + d.path" :class="{ active: dirActive(r, d), 'side-cur': sideCurrent(`dir:${r.id}:${d.path}`) }" :style="{ paddingLeft: treePx(TREE_PAD + d.depth * TREE_INDENT) }" @click="openDir(r, d)" @dblclick="d.kids && (rootOpen[r.id + ':' + d.path] = !rootOpen[r.id + ':' + d.path])" @contextmenu.prevent="openRow($event, dirItems(r, d))">
         <span v-if="d.kids" class="caret" :style="{ left: treePx(TREE_PAD - CARET + d.depth * TREE_INDENT) }" @click.stop="rootOpen[r.id + ':' + d.path] = !rootOpen[r.id + ':' + d.path]"><AppIcon :name="rootOpen[r.id + ':' + d.path] ? 'chevron-down' : 'chevron-right'" :size="12" /></span>
         <AppIcon name="folder" :size="18" />
         <span class="name">{{ d.name }}</span>
@@ -782,6 +787,7 @@ function railClick(e) {
 .item .ico { color: var(--text-muted); }
 .item:hover { background: var(--hover); }
 .item.active { background: var(--active); }
+.item.side-cur { box-shadow: inset 2px 0 0 var(--accent); }
 .item.dim { opacity: .5; }
 .item.warn .ico, .item.warn .name { color: var(--warning); }
 .item .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

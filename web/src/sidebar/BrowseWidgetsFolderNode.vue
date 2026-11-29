@@ -8,7 +8,7 @@ import { edit, isFavorite, toggleFavorite } from '../library/edits.js'
 import { toast } from '../app/notify.js'
 import { saveUi } from '../app/preferences.js'
 import { exportFiles } from '../library/lifecycle.js'
-import { sideClick, sideSelected, sideTargets, deleteSide, visibleFolderOrder, startNewFolder, finishNewFolder, newFolderListed, setAllFoldersOpen, moveFolders, folderInScope, sideScoped, hasSubfolders, LOOK_COLORS as COLORS, colorName } from './sidebar.js'
+import { sideClick, sideSelected, sideCurrent, sideTargets, deleteSide, visibleFolderOrder, startNewFolder, finishNewFolder, newFolderListed, setAllFoldersOpen, moveFolders, folderInScope, sideScoped, hasSubfolders, LOOK_COLORS as COLORS, colorName } from './sidebar.js'
 import { openPicker } from '../tags/tags.js'
 import { call } from '../platform/ipc.js'
 import { beginDrag } from '../app/dragDrop.js'
@@ -158,7 +158,7 @@ function drag(e) {
 
 <template>
   <template v-if="visible">
-    <div class="item" :data-depth="depth" :class="{ active }" :style="{ paddingLeft: at(PAD + depth * INDENT) }" :data-drop="'folder:' + folder.id"
+    <div class="item" :data-depth="depth" :data-side-nav="'folder:' + folder.id" :class="{ active, 'side-cur': sideCurrent('folder:' + folder.id) }" :style="{ paddingLeft: at(PAD + depth * INDENT) }" :data-drop="'folder:' + folder.id"
          @click="click" @dblclick="dbl" @pointerdown="drag" @contextmenu.prevent="ctx">
       <template v-for="d in depth" :key="d">
         <span v-if="d === depth || !tail[d - 1]" class="guide" :class="{ elbow: d === depth && tail[d - 1] }" :style="{ left: at(PAD + GUIDE + (d - 1) * INDENT) }" />
@@ -186,6 +186,7 @@ function drag(e) {
 .item .ico { color: var(--text-muted); }
 .item:hover { background: var(--hover); }
 .item.active { background: var(--active); }
+.item.side-cur { box-shadow: inset 2px 0 0 var(--accent); }
 .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .caret { position: absolute; top: 0; bottom: 0; width: round(0.98rem, 1px); display: inline-flex; align-items: center; justify-content: center; color: var(--text-faint); cursor: pointer; }
 .guide { position: absolute; top: 0; bottom: 0; width: 1px; background: color-mix(in srgb, var(--text) 16%, transparent); pointer-events: none; }

@@ -175,6 +175,7 @@ export function goBack() {
   if (s) {
     S.fwd.push(S.scope)
     S.scope = s
+    S.sideKey = null
     S.sideSel = sideSelOf(s)
     S.view = 'grid'
     S.viewer = null
@@ -187,6 +188,7 @@ export function goForward() {
   if (s) {
     S.back.push(S.scope)
     S.scope = s
+    S.sideKey = null
     S.sideSel = sideSelOf(s)
     S.view = 'grid'
     S.viewer = null
