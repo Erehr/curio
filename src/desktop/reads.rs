@@ -270,8 +270,18 @@ pub(super) async fn assets_brief(state: tauri::State<'_, AppState>, ids: Vec<i64
 }
 
 #[tauri::command]
-pub(super) async fn sidebar(state: tauri::State<'_, AppState>) -> R<serde_json::Value> {
-    state.read(|db| {
+pub(super) async fn sidebar(state: tauri::State<'_, AppState>, sent: Option<f64>) -> R<serde_json::Value> {
+    // how long the window's request waited before it ran, and what each list cost: written to the log when either is slow
+    let waited = sent.map(|s| crate::core::model::now_ms() as f64 - s).unwrap_or(0.0);
+    let start = std::time::Instant::now();
+    let mut parts: Vec<(&str, u128)> = Vec::new();
+    let mut at = std::time::Instant::now();
+    let mut lap = |name: &'static str| {
+        parts.push((name, at.elapsed().as_millis()));
+        at = std::time::Instant::now();
+    };
+    let out = state.read(|db| {
+        lap("connection");
         let readers = db.known_readers();
         // each field with the readers that fill it, none for one filled by hand
         let fields: Vec<serde_json::Value> = db.fields()?.into_iter().map(|f| {
@@ -283,24 +293,45 @@ pub(super) async fn sidebar(state: tauri::State<'_, AppState>) -> R<serde_json::
             j["exts"] = if every { serde_json::Value::Null } else { serde_json::json!(fill.iter().flat_map(|r| r.exts.iter()).collect::<std::collections::BTreeSet<_>>()) };
             j
         }).collect();
+        lap("fields");
+        let counts = db.counts()?;
+        lap("counts");
+        let folders = db.folders()?;
+        lap("folders");
+        let tags = db.tags()?;
+        let tag_groups = db.tag_groups()?;
+        lap("tags");
+        let smart = db.smart_folders_counted()?;
+        lap("smart folders");
+        let roots = db.roots()?.into_iter().map(|mut r| {
+            r.hint = crate::core::system::filesystem::volume_hint(Path::new(&r.path));
+            r
+        }).collect::<Vec<_>>();
+        lap("locations");
         Ok(serde_json::json!({
             // the library these lists are from, so the window can drop an answer that comes after a switch
             "library": db.path.parent(),
-            "counts": db.counts()?,
-            "folders": db.folders()?,
-            "tags": db.tags()?,
-            "tagGroups": db.tag_groups()?,
-            "smart": db.smart_folders_counted()?,
-            "roots": db.roots()?.into_iter().map(|mut r| {
-                r.hint = crate::core::system::filesystem::volume_hint(Path::new(&r.path));
-                r
-            }).collect::<Vec<_>>(),
+            "counts": counts,
+            "folders": folders,
+            "tags": tags,
+            "tagGroups": tag_groups,
+            "smart": smart,
+            "roots": roots,
             "fields": fields,
             "history": db.search_history(),
             "favorites": db.favorites(),
         }))
-    })
+    });
+    let took = start.elapsed().as_millis();
+    if took > SLOW_READ_MS || waited > SLOW_READ_MS as f64 {
+        let each = parts.iter().map(|(n, ms)| format!("{n} {ms} ms")).collect::<Vec<_>>().join(", ");
+        crate::core::system::logging::info(&format!("sidebar: waited {waited:.0} ms to start, read in {took} ms ({each})"));
+    }
+    out
 }
+
+/// A read past this is written to the log with what took the time.
+const SLOW_READ_MS: u128 = 300;
 
 /// Asked for every second or faster: async, so its counts over a large library run beside the window's main thread, not on it.
 #[tauri::command]
@@ -446,8 +477,15 @@ pub(super) async fn paths_of(state: tauri::State<'_, AppState>, ids: Vec<i64>) -
 }
 
 #[tauri::command]
-pub(super) async fn selection_summary(state: tauri::State<'_, AppState>, ids: Vec<i64>) -> R<serde_json::Value> {
-    state.read(|db| db.selection_summary(&ids))
+pub(super) async fn selection_summary(state: tauri::State<'_, AppState>, ids: Vec<i64>, sent: Option<f64>) -> R<serde_json::Value> {
+    let waited = sent.map(|s| crate::core::model::now_ms() as f64 - s).unwrap_or(0.0);
+    let start = std::time::Instant::now();
+    let out = state.read(|db| db.selection_summary(&ids));
+    let took = start.elapsed().as_millis();
+    if took > SLOW_READ_MS || waited > SLOW_READ_MS as f64 {
+        crate::core::system::logging::info(&format!("selection summary of {} items: waited {waited:.0} ms to start, read in {took} ms", ids.len()));
+    }
+    out
 }
 
 /// How many of the selected items `selection.changed` names.

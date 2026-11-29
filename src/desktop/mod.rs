@@ -290,7 +290,12 @@ impl AppState {
             Some(d) => d,
             None => {
                 let p = self.db_path.read().clone().ok_or("No library is open")?;
-                Db::open(&p)?
+                let t = std::time::Instant::now();
+                let db = Db::open(&p)?;
+                if t.elapsed().as_millis() > 200 {
+                    crate::core::system::logging::info(&format!("opening a reading connection took {} ms", t.elapsed().as_millis()));
+                }
+                db
             }
         };
         let out = f(&db);

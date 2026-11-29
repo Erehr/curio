@@ -79,7 +79,7 @@ function selectionChanged() {
 /** Totals for the current folder / smart folder when nothing is selected. */
 export async function scopeSummary() {
   const ids = Array.from(S.results.ids.subarray(0, 200000))
-  return call('selection_summary', { ids })
+  return call('selection_summary', { ids, sent: Date.now() })
 }
 
 let detailSeq = 0

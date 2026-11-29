@@ -104,7 +104,7 @@ export async function refreshSidebar() {
   const seq = ++sidebarSeq
   try {
     const before = rootAccessKey()
-    const sidebar = await call('sidebar')
+    const sidebar = await call('sidebar', { sent: Date.now() })
     if (seq !== sidebarSeq || sidebar.library !== S.startup.current) return
     rawFields = sidebar.fields
     S.sidebar = { ...sidebar, fields: localizeFields(rawFields) }
