@@ -15,7 +15,7 @@ import { rem } from '../shared/rem.js'
 import { t } from '../shared/i18n.js'
 
 // The list view's header: click a column to sort by it (again to turn it around), drag the edge on its right to resize it, drag the name to move it, right-click for fitting and hiding. The + opens the list of every column there is.
-const props = defineProps({ pad: Number, scrollbar: Number, contentWidth: Number, room: Number, offset: Number })
+const props = defineProps({ pad: Number, scrollbar: Number, contentWidth: Number, room: Number, offset: Number, nameLead: Number })
 const lay = computed(() => L())
 const every = computed(() => allColumns(S.sidebar.fields, S.contrib.columns))
 const cols = computed(() => lay.value.listCols.map((c) => ({ ...every.value.find((x) => x.id === c.id), w: c.w })).filter((c) => c.id))
@@ -23,9 +23,9 @@ const pop = ref()
 const menu = ref()
 const head = ref()
 const q = ref('')
-const NAME_SORT = { id: 'name', sort: 'name' }
 // rem, but for MAX_FIT
 const MIN_COL = 3.5
+const MIN_NAME = 7
 const MAX_FIT = 600
 const SORT_ICON = 1.19
 const CHIP_GAP = 0.28
@@ -46,10 +46,19 @@ function toggle(c) {
   saveUi()
 }
 const entryOf = (c) => lay.value.listCols.find((x) => x.id === c.id)
-const cellsOf = (c) => document.querySelectorAll(`.lcell[data-col="${CSS.escape(c.id)}"]`)
+const cellsOf = (c) => document.querySelectorAll(`.lrow > [data-col="${CSS.escape(c.id)}"]`)
+// the name's column is as wide as its text; the thumbnail before it is the rows' own
+const widthOf = (c) => c.w + (c.id === 'name' ? props.nameLead || 0 : 0)
+// a name's width on one line, wrapped or not
+let measurer = null
+function textWidth(el) {
+  measurer ||= document.createElement('canvas').getContext('2d')
+  measurer.font = getComputedStyle(el).font
+  return measurer.measureText(el.textContent).width
+}
 // a tag is never cut in half: the column is at least as wide as the widest tag in view
 function minWidth(c) {
-  let w = rem(MIN_COL)
+  let w = rem(c.id === 'name' ? MIN_NAME : MIN_COL)
   if (c.render === 'tags') for (const cell of cellsOf(c)) for (const t of cell.querySelectorAll('.ltag')) w = Math.max(w, t.offsetWidth)
   return w
 }
@@ -58,6 +67,11 @@ function fitWidth(c) {
   const label = head.value?.querySelector(`.lh[data-col="${CSS.escape(c.id)}"] .ellipsis`)
   let w = (label?.scrollWidth || 0) + (c.sort ? rem(SORT_ICON) : 0)
   for (const cell of cellsOf(c)) {
+    if (c.id === 'name') {
+      const text = cell.querySelector('.lname')
+      if (text) w = Math.max(w, textWidth(text) + (cell.querySelector('.warn')?.offsetWidth || 0))
+      continue
+    }
     const inner = cell.firstElementChild
     if (!inner) continue
     if (c.render === 'tags') {
@@ -117,14 +131,14 @@ watch(() => S.cellsVer, () => autoFit(false))
 watch(() => lay.value.listAutoFit, (on) => on && autoFit(true))
 
 let resizeOff = null
-function resize(e, c, dir) {
+function resize(e, c) {
   e.stopPropagation()
   resizeOff?.()
   const x0 = e.clientX
   const entry = entryOf(c)
   const w0 = entry.w
   const min = minWidth(c)
-  const move = (ev) => (entry.w = Math.max(min, w0 + dir * (ev.clientX - x0)))
+  const move = (ev) => (entry.w = Math.max(min, w0 + ev.clientX - x0))
   const up = () => {
     resizeOff?.()
     // with auto fit, the width set by hand is what the column wants from then on
@@ -156,7 +170,8 @@ function dragColumn(e, i) {
     },
   }, cols.value[i].label, { sort: true, accept: (t) => t.startsWith('lcol:') })
 }
-const shown = computed(() => every.value.filter((c) => !q.value || fuzzy(c.label, q.value)))
+// the name is always shown
+const shown = computed(() => every.value.filter((c) => c.id !== 'name' && (!q.value || fuzzy(c.label, q.value))))
 const menuFor = ref(null)
 function headMenu(e, c = null) {
   menuFor.value = c
@@ -165,7 +180,7 @@ function headMenu(e, c = null) {
 const menuItems = () => {
   const c = menuFor.value
   return [
-    { label: c ? t('grid.header.hideColumn', { name: c.label }) : t('grid.header.hide'), icon: 'eye-off', visible: !!c, command: () => toggle(c) },
+    { label: c ? t('grid.header.hideColumn', { name: c.label }) : t('grid.header.hide'), icon: 'eye-off', visible: !!c && c.id !== 'name', command: () => toggle(c) },
     { label: t('grid.header.fit'), icon: 'arrows-horizontal', visible: !!c, command: () => fit([c]) },
     { label: t('grid.header.fitAll'), icon: 'columns-3', command: () => fit(cols.value) },
     { label: t('grid.header.autoFit'), icon: 'wand', checked: !!lay.value.listAutoFit, command: () => { lay.value.listAutoFit = !lay.value.listAutoFit; saveUi() } },
@@ -178,14 +193,10 @@ const menuItems = () => {
 <template>
   <div ref="head" class="list-head" @contextmenu.prevent="headMenu($event)">
     <div class="lh-inner" :style="{ width: contentWidth + 'px', transform: `translateX(${-offset}px)`, paddingLeft: pad + 'px', paddingRight: pad + Math.round(rem(ROW_END)) + 'px' }">
-    <button class="lh name" :class="{ on: sortedBy(lay.sort, NAME_SORT) }" @click="clickColumn(NAME_SORT)">
-      {{ $t('grid.header.name') }} <AppIcon v-if="sortedBy(lay.sort, NAME_SORT)" :name="lay.sort.desc ? 'arrow-down' : 'arrow-up'" :size="13" />
-    </button>
-    <div v-for="(c, i) in cols" :key="c.id" class="lh" :class="{ on: sortedBy(lay.sort, c), fixed: !c.sort }" :style="{ width: c.w + 'px' }" :data-col="c.id" :data-drop="'lcol:' + i" @pointerdown="dragColumn($event, i)" @click="clickColumn(c)" @contextmenu.prevent.stop="headMenu($event, c)">
+    <div v-for="(c, i) in cols" :key="c.id" class="lh" :class="{ on: sortedBy(lay.sort, c), fixed: !c.sort }" :style="{ width: widthOf(c) + 'px' }" :data-col="c.id" :data-drop="'lcol:' + i" @pointerdown="dragColumn($event, i)" @click="clickColumn(c)" @contextmenu.prevent.stop="headMenu($event, c)">
       <span class="ellipsis">{{ c.label }}</span>
       <AppIcon v-if="sortedBy(lay.sort, c)" :name="lay.sort.desc ? 'arrow-down' : 'arrow-up'" :size="13" />
-      <span v-if="i === 0" class="edge before" @pointerdown="resize($event, c, -1)" @click.stop />
-      <span class="edge after" @pointerdown="resize($event, c, 1)" @click.stop @dblclick.stop="fit([c])" />
+      <span class="edge after" @pointerdown="resize($event, c)" @click.stop @dblclick.stop="fit([c])" />
     </div>
     </div>
     <button class="icon-btn lh-add" :style="{ right: scrollbar + 2 + 'px' }" v-tooltip.bottom="$t('grid.header.columns')" @click="pop.toggle($event)"><AppIcon name="plus" :size="18" /></button>
@@ -209,17 +220,14 @@ const menuItems = () => {
 .list-head { position: relative; flex: none; height: round(2.52rem, 1px); overflow: hidden; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); font-size: 1rem; color: var(--text-muted); }
 .lh-inner { display: flex; align-items: center; gap: calc(0.84rem * var(--g)); height: 100%; }
 .lh { position: relative; display: flex; align-items: center; gap: calc(0.28rem * var(--g)); flex: none; height: 100%; min-width: 0; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; text-align: left; }
-.lh.name { flex: 1; }
 .lh.fixed { cursor: default; }
 .lh.on { color: var(--text); font-weight: 500; }
 .lh:hover:not(.fixed) { color: var(--text); }
 .lh.drop-hover { color: var(--accent); }
-/* the handle sits in the gap after the column and resizes that column; the first one's left edge, beside the name, resizes it too */
+/* the handle sits in the gap after the column and resizes that column */
 .edge { position: absolute; top: 0.42rem; bottom: 0.42rem; width: round(0.56rem, 1px); cursor: col-resize; }
 .edge.after { right: -0.7rem; border-right: 1px solid transparent; }
-.edge.before { left: -0.7rem; border-left: 1px solid transparent; }
 .lh:hover .edge.after { border-right-color: var(--border); }
-.lh:hover .edge.before { border-left-color: var(--border); }
 .lh-add { position: absolute; top: 0.28rem; height: round(1.96rem, 1px); min-width: round(1.96rem, 1px); background: var(--bg); }
 .col-menu { width: round(15.38rem, 1px); display: flex; flex-direction: column; font-size: 1rem; }
 .col-list { max-height: 23.78rem; overflow-y: auto; padding: calc(0.28rem * var(--g)); }

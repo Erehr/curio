@@ -243,6 +243,8 @@ export function mergeUi(ui) {
   out.grid = { ...defaultGrid(), ...out.grid }
   out.grid.group = { ...defaultGrid().group, ...(out.grid.group || {}) }
   if (!VIEWS.includes(out.grid.view)) out.grid.view = defaultGrid().view
+  // the name was outside the columns until 1.1.0, always first
+  if (!(out.grid.listCols || []).some((c) => c.id === 'name')) out.grid.listCols = [{ id: 'name', w: 300 }, ...(out.grid.listCols || [])]
   return out
 }
 

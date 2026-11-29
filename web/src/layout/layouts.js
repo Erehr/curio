@@ -34,8 +34,8 @@ export function defaultGrid() {
     sort: { key: 'imported', field: '', desc: true },
     group: { key: 'none', field: '', desc: false },
     sections: { smart: true, folders: true, tags: false, locations: true, panels: true },
-    // the columns of the list view, after the name
-    listCols: [{ id: 'tags', w: 150 }, { id: 'dimensions', w: 96 }, { id: 'rating', w: 78 }, { id: 'ext', w: 66 }, { id: 'size', w: 72 }, { id: 'added', w: 96 }],
+    // the columns of the list view, the name among them
+    listCols: [{ id: 'name', w: 300 }, { id: 'tags', w: 150 }, { id: 'dimensions', w: 96 }, { id: 'rating', w: 78 }, { id: 'ext', w: 66 }, { id: 'size', w: 72 }, { id: 'added', w: 96 }],
     widgetState: {},
     thumbBg: 'auto', grayscale: false,
   }

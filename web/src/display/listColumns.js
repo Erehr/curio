@@ -1,6 +1,6 @@
-// The list view's columns: the name always comes first, the rest are the person's choice, including
-// every custom field. `sort` is the sort key clicking the header asks for; a column without one
-// can't be sorted.
+// The list view's columns: the name, always shown but sized and placed like the rest, and the person's choice of
+// the others, including every custom field. `sort` is the sort key clicking the header asks for; a column without
+// one can't be sorted.
 import { rem } from '../shared/rem.js'
 import { t } from '../shared/i18n.js'
 import { sizeText } from '../shared/numbers.js'
@@ -29,6 +29,8 @@ const kindOfItem = (it) => {
   return KINDS.has(it.kind) ? t(`filters.kinds.${it.kind}`) : it.kind
 }
 const col = (id, rest) => ({ id, get label() { return t(`grid.columns.${id}`) }, ...rest })
+// its width is the text's; the thumbnail before it, when there is no preview column, is sized by the rows
+export const NAME_COLUMN = { id: 'name', get label() { return t('grid.header.name') }, w: 300, sort: 'name', render: 'name' }
 export const BUILTIN_COLUMNS = [
   // the thumbnail as a column of its own, to move or size; the name then goes without it
   col('preview', { w: 90, render: 'thumb' }),
@@ -61,7 +63,7 @@ export function allColumns(fields, pluginColumns = []) {
     cell: (c) => (c?.values || []).filter((v) => v.field_id === f.id).map((v) => v.text ?? v.num).filter((v) => v != null).join(', '),
   }))
   const plugins = pluginColumns.map((c) => ({ id: `plugin:${c.plugin}/${c.id}`, label: c.label, w: c.width || 300, render: c.render }))
-  return [...BUILTIN_COLUMNS, ...custom, ...plugins]
+  return [NAME_COLUMN, ...BUILTIN_COLUMNS, ...custom, ...plugins]
 }
 
 /** Column clicked: sort by it, or turn the sort around if it already is the sort. */

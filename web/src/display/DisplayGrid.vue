@@ -70,18 +70,18 @@ const columns = computed(() => {
 })
 const rowH = computed(() => listRowHeight(lay.value.size))
 const previewCol = computed(() => columns.value.some((c) => c.render === 'thumb'))
-// columns that don't fit scroll sideways rather than squeezing the name away
-// in rem, as the rows' CSS has them
-const NAME_MIN = 13.99
+// columns that don't fit scroll sideways rather than squeezing them
+// what the name's column has before its text: the thumbnail and the space around it, or without the thumbnail (a column of its own) a margin; in rem as the rows' CSS has them
+const nameLead = computed(() => Math.round(previewCol.value ? rem(0.7) * spacingScale() : rowH.value * 1.25 + rem(0.35 + 0.84) * spacingScale()))
 const COL_GAP = 0.84
 const ROW_END = 2.38
 const px = (n) => Math.round(rem(n))
 const listContentW = computed(() => {
   const cols = columns.value.reduce((n, c) => n + c.w + px(COL_GAP), 0)
-  return Math.max(width.value, PAD * 2 + (previewCol.value ? 0 : rowH.value * 1.25) + px(NAME_MIN) + cols + px(ROW_END))
+  return Math.max(width.value, PAD * 2 + nameLead.value + cols + px(ROW_END))
 })
-// the width the columns beside the name have before the list scrolls sideways, which auto fit shares out
-const columnRoom = computed(() => width.value - PAD * 2 - (previewCol.value ? 0 : rowH.value * 1.25) - px(NAME_MIN) - px(ROW_END) - columns.value.length * px(COL_GAP))
+// the width the columns have before the list scrolls sideways, which auto fit shares out
+const columnRoom = computed(() => width.value - PAD * 2 - nameLead.value - px(ROW_END) - columns.value.length * px(COL_GAP))
 const scrollLeft = ref(0)
 const contentW = computed(() => Math.max(80, (isList.value ? listContentW.value : width.value) - PAD * 2))
 const gapPx = computed(() => Math.round(GRID_GAP * spacingScale()))
@@ -791,7 +791,7 @@ const thumb = thumbOf
     </div>
 
     <template v-else>
-      <DisplayGridListHeader v-if="isList" :pad="PAD" :scrollbar="scrollbarW" :content-width="listContentW" :room="columnRoom" :offset="scrollLeft" />
+      <DisplayGridListHeader v-if="isList" :pad="PAD" :scrollbar="scrollbarW" :content-width="listContentW" :room="columnRoom" :name-lead="nameLead" :offset="scrollLeft" />
       <div ref="scroller" class="scroller" :class="{ sideways: isList }" @scroll="onScroll" @pointerdown="bgDown" @mousedown.middle.prevent @wheel="wheel" @contextmenu="bgContext">
         <div class="inner" :style="{ height: (layoutRef?.height || 0) + itemsTop + PAD + 'px', width: isList ? listContentW + 'px' : undefined }" @pointerdown="bgDown">
           <template v-if="hasSubs">
@@ -820,23 +820,25 @@ const thumb = thumbOf
                 @dblclick="openSub($event, v.sub)"
                 @keydown.enter.stop.prevent="goSub(v.sub)"
               >
-                <div class="lmain" :class="{ bare: previewCol }">
-                  <div v-if="!previewCol" class="lpic" :style="{ width: rowH * 1.25 + 'px' }">
-                    <img v-if="coverPic(v.sub)" :src="coverPic(v.sub)" class="sub-lpic" draggable="false" />
-                    <AppIcon v-else :name="v.sub.icon || 'folder'" :size="subListIcon" class="faint" :style="{ color: v.sub.color || undefined }" />
+                <template v-for="c in columns" :key="c.id">
+                  <div v-if="c.id === 'name'" class="lmain" :class="{ bare: previewCol }" :style="{ width: nameLead + c.w + 'px' }" data-col="name">
+                    <div v-if="!previewCol" class="lpic" :style="{ width: rowH * 1.25 + 'px' }">
+                      <img v-if="coverPic(v.sub)" :src="coverPic(v.sub)" class="sub-lpic" draggable="false" />
+                      <AppIcon v-else :name="v.sub.icon || 'folder'" :size="subListIcon" class="faint" :style="{ color: v.sub.color || undefined }" />
+                    </div>
+                    <span class="lname sub-lname">
+                      <span class="ellipsis">{{ v.sub.name }}</span>
+                      <span class="sub-lcount">{{ $t('grid.subfolders.items', { count: subCount(v.sub).toLocaleString() }, subCount(v.sub)) }}</span>
+                    </span>
                   </div>
-                  <span class="lname sub-lname">
-                    <span class="ellipsis">{{ v.sub.name }}</span>
-                    <span class="sub-lcount">{{ $t('grid.subfolders.items', { count: subCount(v.sub).toLocaleString() }, subCount(v.sub)) }}</span>
-                  </span>
-                </div>
-                <div v-for="c in columns" :key="c.id" class="lcell" :class="{ mono: c.mono }" :style="{ width: c.w + 'px' }" :data-col="c.id">
-                  <div v-if="c.render === 'thumb'" class="lpic" :style="{ height: rowH - 10 + 'px', margin: 0 }">
-                    <img v-if="coverPic(v.sub)" :src="coverPic(v.sub)" class="sub-lpic" draggable="false" />
-                    <AppIcon v-else :name="v.sub.icon || 'folder'" :size="subListIcon" class="faint" :style="{ color: v.sub.color || undefined }" />
+                  <div v-else class="lcell" :class="{ mono: c.mono }" :style="{ width: c.w + 'px' }" :data-col="c.id">
+                    <div v-if="c.render === 'thumb'" class="lpic" :style="{ height: rowH - 10 + 'px', margin: 0 }">
+                      <img v-if="coverPic(v.sub)" :src="coverPic(v.sub)" class="sub-lpic" draggable="false" />
+                      <AppIcon v-else :name="v.sub.icon || 'folder'" :size="subListIcon" class="faint" :style="{ color: v.sub.color || undefined }" />
+                    </div>
+                    <span v-else class="ltext">{{ subCellText(c, v.sub) }}</span>
                   </div>
-                  <span v-else class="ltext">{{ subCellText(c, v.sub) }}</span>
-                </div>
+                </template>
               </div>
             </template>
             <template v-else>
@@ -884,27 +886,29 @@ const thumb = thumbOf
             <div v-for="v in visible" :key="v.id" :data-item="v.id" class="lrow" :class="{ sel: selSet.has(v.id), odd: v.odd }" :style="cellStyle(v.i)"
                  @click="click($event, v.i, v.id)" @dblclick="dbl($event, v.i, v.id)" @pointerdown="down($event, v.i, v.id)" @contextmenu.prevent="ctx($event, v.i, v.id)">
               <template v-if="v.item">
-                <div class="lmain" :class="{ bare: previewCol }">
-                  <div v-if="!previewCol" class="lpic" :class="{ explicit: v.item.explicit }" :style="{ width: rowH * 1.25 + 'px' }" @mouseenter="listEnter($event, v.item)" @mouseleave="leave(v.item)">
-                    <img v-if="v.pic && listSrc(v.item)" :src="listSrc(v.item)" draggable="false" @error="loadFailed(listSrc(v.item))" />
-                    <AppIcon v-else-if="!listSrc(v.item)" :name="KIND_ICON[v.item.kind] || 'file'" :size="24" class="faint" />
-                    <HoverPlayer v-if="hoverPlayable(v.item)" :key="v.id" :item="hoverItem(v.item)" compact />
+                <template v-for="c in columns" :key="c.id">
+                  <div v-if="c.id === 'name'" class="lmain" :class="{ bare: previewCol }" :style="{ width: nameLead + c.w + 'px' }" data-col="name">
+                    <div v-if="!previewCol" class="lpic" :class="{ explicit: v.item.explicit }" :style="{ width: rowH * 1.25 + 'px' }" @mouseenter="listEnter($event, v.item)" @mouseleave="leave(v.item)">
+                      <img v-if="v.pic && listSrc(v.item)" :src="listSrc(v.item)" draggable="false" @error="loadFailed(listSrc(v.item))" />
+                      <AppIcon v-else-if="!listSrc(v.item)" :name="KIND_ICON[v.item.kind] || 'file'" :size="24" class="faint" />
+                      <HoverPlayer v-if="hoverPlayable(v.item)" :key="v.id" :item="hoverItem(v.item)" compact />
+                    </div>
+                    <span class="lname">{{ shownTitle(v.item) }}</span>
+                    <AppIcon v-if="v.item.status !== 'Ok'" name="alert-triangle" class="warn" />
                   </div>
-                  <span class="lname">{{ shownTitle(v.item) }}</span>
-                  <AppIcon v-if="v.item.status !== 'Ok'" name="alert-triangle" class="warn" />
-                </div>
-                <div v-for="c in columns" :key="c.id" class="lcell" :class="{ mono: c.mono }" :style="{ width: c.w + 'px' }" :data-col="c.id">
-                  <div v-if="c.render === 'thumb'" class="lpic" :class="{ explicit: v.item.explicit }" :style="{ height: rowH - 10 + 'px', margin: 0 }" @mouseenter="listEnter($event, v.item)" @mouseleave="leave(v.item)">
-                    <img v-if="v.pic && listSrc(v.item)" :src="listSrc(v.item)" draggable="false" @error="loadFailed(listSrc(v.item))" />
-                    <AppIcon v-else-if="!listSrc(v.item)" :name="KIND_ICON[v.item.kind] || 'file'" :size="24" class="faint" />
-                    <HoverPlayer v-if="hoverPlayable(v.item)" :key="v.id" :item="hoverItem(v.item)" compact />
+                  <div v-else class="lcell" :class="{ mono: c.mono }" :style="{ width: c.w + 'px' }" :data-col="c.id">
+                    <div v-if="c.render === 'thumb'" class="lpic" :class="{ explicit: v.item.explicit }" :style="{ height: rowH - 10 + 'px', margin: 0 }" @mouseenter="listEnter($event, v.item)" @mouseleave="leave(v.item)">
+                      <img v-if="v.pic && listSrc(v.item)" :src="listSrc(v.item)" draggable="false" @error="loadFailed(listSrc(v.item))" />
+                      <AppIcon v-else-if="!listSrc(v.item)" :name="KIND_ICON[v.item.kind] || 'file'" :size="24" class="faint" />
+                      <HoverPlayer v-if="hoverPlayable(v.item)" :key="v.id" :item="hoverItem(v.item)" compact />
+                    </div>
+                    <div v-else-if="c.render === 'tags'" class="ltags"><template v-for="r in [rowTags(v.id, c.w)]" :key="v.id"><span v-for="t in r.shown" :key="t.id" class="ltag" :style="tagTint(t.name)">{{ t.name }}</span><span v-if="r.rest.length" class="ltag more" v-tooltip.bottom="r.rest.map((t) => t.name).join(', ')">+{{ r.rest.length }}</span></template></div>
+                    <span v-else-if="c.render === 'rating'" class="lstars"><AppIcon v-for="n in v.item.rating" :key="n" name="star-filled" :size="14" /></span>
+                    <FontSample v-else-if="c.render === 'font'" :item="v.item" :height="rowH - 10" />
+                    <span v-else-if="c.render === 'colors'" class="ldots"><i v-for="(p, k) in (rowCells(v.id)?.asset?.palette || []).slice(0, 6)" :key="k" :style="{ background: `rgb(${p.color.join(',')})` }" /></span>
+                    <span v-else class="ltext">{{ cellText(c, v) }}</span>
                   </div>
-                  <div v-else-if="c.render === 'tags'" class="ltags"><template v-for="r in [rowTags(v.id, c.w)]" :key="v.id"><span v-for="t in r.shown" :key="t.id" class="ltag" :style="tagTint(t.name)">{{ t.name }}</span><span v-if="r.rest.length" class="ltag more" v-tooltip.bottom="r.rest.map((t) => t.name).join(', ')">+{{ r.rest.length }}</span></template></div>
-                  <span v-else-if="c.render === 'rating'" class="lstars"><AppIcon v-for="n in v.item.rating" :key="n" name="star-filled" :size="14" /></span>
-                  <FontSample v-else-if="c.render === 'font'" :item="v.item" :height="rowH - 10" />
-                  <span v-else-if="c.render === 'colors'" class="ldots"><i v-for="(p, k) in (rowCells(v.id)?.asset?.palette || []).slice(0, 6)" :key="k" :style="{ background: `rgb(${p.color.join(',')})` }" /></span>
-                  <span v-else class="ltext">{{ cellText(c, v) }}</span>
-                </div>
+                </template>
               </template>
             </div>
           </template>
@@ -990,7 +994,7 @@ const thumb = thumbOf
 .lrow:hover { background: var(--hover); }
 .lrow.sel { background: var(--selection); }
 .lmain.bare { padding-left: calc(0.7rem * var(--g)); }
-.lmain { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; gap: calc(0.84rem * var(--g)); }
+.lmain { flex: none; min-width: 0; height: 100%; display: flex; align-items: center; gap: calc(0.84rem * var(--g)); }
 /* the thumbnail keeps its own shape, inside a fixed slot so names line up */
 .lpic { position: relative; height: calc(100% - 10px); flex: none; margin-left: calc(0.35rem * var(--g)); display: flex; align-items: center; justify-content: center; }
 .lpic img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: calc(3px * var(--r)); display: block; }
