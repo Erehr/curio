@@ -144,6 +144,7 @@ fn frame_with_ffmpeg(state: &AppState, src: &Path, time: f64) -> R<image::Dynami
 #[tauri::command]
 pub(super) fn media_codecs_found(plays: Vec<String>) {
     crate::core::media::ffmpeg::set_player_codecs(plays);
+    crate::desktop::protocol::clear_playable_cache();
 }
 
 /// Which FFmpeg reads video and sound: its path, none when it isn't found.
@@ -213,7 +214,10 @@ fn window_thumb_done(state: &AppState, id: i64, image: Option<String>, width: Op
 
 /// The copy FFmpeg made for the player, of a file it can't read itself.
 pub(super) fn copy_file(st: &AppState, uid: &str, ver: i64) -> Option<PathBuf> {
-    Some(st.previews_dir.read().clone()?.join("video").join(format!("{}_{ver}.mp4", crate::core::thumbs::cache_key(uid))))
+    let dir = st.previews_dir.read().clone()?.join("video");
+    let key = format!("{}_{ver}", crate::core::thumbs::cache_key(uid));
+    let compat = dir.join(format!("{key}_c.mp4"));
+    Some(if compat.exists() { compat } else { dir.join(format!("{key}.mp4")) })
 }
 
 const FRAME_MAX_WIDTH: u32 = 16384;

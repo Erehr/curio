@@ -119,21 +119,42 @@ fn playable_plain(st: &AppState, id: i64) -> Result<(PathBuf, String), (u16, Str
     Ok((PathBuf::from(abs), mime_for_ext(&ext).to_string()))
 }
 
+static KNOWN: std::sync::OnceLock<Mutex<std::collections::HashMap<(String, i64), bool>>> = std::sync::OnceLock::new();
+
+pub(super) fn clear_playable_cache() {
+    if let Some(known) = KNOWN.get() {
+        known.lock().clear();
+    }
+}
+
 /// The file to play for an item: the original when the web view can play it, else a copy FFmpeg converts now and keeps.
-fn playable_file(st: &AppState, id: i64) -> Result<(PathBuf, String), (u16, String)> {
+/// `compat` forces a re-encoded 8-bit H.264/AAC copy after the web view failed to decode what looked playable.
+fn playable_file(st: &AppState, id: i64, compat: bool) -> Result<(PathBuf, String), (u16, String)> {
     if crate::core::media::engine() != crate::core::media::Engine::Ffmpeg {
-        return playable_plain(st, id);
+        return if compat { Err((415, "ffmpeg is not available".to_string())) } else { playable_plain(st, id) };
     }
     let Some((abs, ext, _, uid, ver, _)) = asset_info(st, id) else { return Err((404, String::new())) };
+    let key_base = format!("{}_{ver}", crate::core::thumbs::cache_key(&uid));
+    if let Some(prev) = st.previews_dir.read().clone() {
+        let compat_path = prev.join("video").join(format!("{key_base}_c.mp4"));
+        if compat_path.exists() {
+            return Ok((compat_path, "video/mp4".to_string()));
+        }
+    }
     let src = Path::new(&abs);
+    if compat {
+        let Some(prev) = st.previews_dir.read().clone() else { return Err((404, String::new())) };
+        return crate::core::media::ffmpeg::playable_copy(src, &prev.join("video"), &format!("{key_base}_c"), true)
+            .map(|p| (p, "video/mp4".to_string()))
+            .map_err(|e| (415, e));
+    }
     // asked for on every seek, so the answer is remembered
     let native = {
-        static KNOWN: std::sync::OnceLock<Mutex<std::collections::HashMap<(String, i64), bool>>> = std::sync::OnceLock::new();
         let known = KNOWN.get_or_init(Default::default);
         let key = (abs.clone(), ver);
         let hit = known.lock().get(&key).copied();
         hit.unwrap_or_else(|| {
-            let n = crate::core::media::ffmpeg::natively_playable(&ext, &crate::core::media::ffmpeg::probe(src).unwrap_or_default());
+            let n = crate::core::media::ffmpeg::probe(src).is_ok_and(|p| crate::core::media::ffmpeg::natively_playable(&ext, &p));
             let mut g = known.lock();
             if g.len() >= 4096 {
                 g.clear();
@@ -146,7 +167,9 @@ fn playable_file(st: &AppState, id: i64) -> Result<(PathBuf, String), (u16, Stri
         return Ok((src.to_path_buf(), mime_for_ext(&ext).to_string()));
     }
     let Some(prev) = st.previews_dir.read().clone() else { return Err((404, String::new())) };
-    crate::core::media::ffmpeg::playable_copy(src, &prev.join("video"), &format!("{}_{ver}", crate::core::thumbs::cache_key(&uid))).map(|p| (p, "video/mp4".to_string())).map_err(|e| (415, e))
+    crate::core::media::ffmpeg::playable_copy(src, &prev.join("video"), &key_base, false)
+        .map(|p| (p, "video/mp4".to_string()))
+        .map_err(|e| (415, e))
 }
 
 /// Names an item's version among the previews held in memory; the library's file tells one library's items from another's.
@@ -241,10 +264,24 @@ pub(super) fn serve(app: &tauri::AppHandle, path: &str, range: Option<&str>) -> 
                 Err(e) => http_response(415, "text/plain", e.into_bytes()),
             }
         }
-        // /v/<id> — web-playable video/audio (the original when compatible, else a cached converted copy)
-        ["v", id] => match playable_file(&st, id.parse().unwrap_or(0)) {
+        // /v/<id> — web-playable video/audio (the original when compatible, else a cached converted copy); /v/<id>/compat forces a re-encoded copy after a player error
+        ["v", id] => match playable_file(&st, id.parse().unwrap_or(0), false) {
             Ok((path, mime)) => serve_file(&path, &mime, range),
-            Err((status, text)) => http_response(status, "text/plain", text.into_bytes()),
+            Err((status, text)) => {
+                if status == 415 && !text.is_empty() {
+                    crate::core::system::logging::warn(&format!("playable copy for item {id} failed: {text}"));
+                }
+                http_response(status, "text/plain", text.into_bytes())
+            }
+        },
+        ["v", id, "compat"] => match playable_file(&st, id.parse().unwrap_or(0), true) {
+            Ok((path, mime)) => serve_file(&path, &mime, range),
+            Err((status, text)) => {
+                if status == 415 && !text.is_empty() {
+                    crate::core::system::logging::warn(&format!("compat copy for item {id} failed: {text}"));
+                }
+                http_response(status, "text/plain", text.into_bytes())
+            }
         },
         // /x/<id>[/<bytes>|/thumb] — text content (txt, md, json, code), capped at 4 MB; the grid asks
         // for what a thumbnail reads
@@ -300,9 +337,10 @@ fn answer_media(app: &tauri::AppHandle, token: &str, req: tiny_http::Request) {
     let empty = |code: u16| tiny_http::Response::empty(code);
     let url = req.url().split('?').next().unwrap_or("").trim_matches('/').to_string();
     let parts: Vec<&str> = url.split('/').collect();
-    let id = match parts[..] {
-        [t, "v", id] if t == token => id.parse::<i64>().ok(),
-        _ => None,
+    let (id, compat) = match parts[..] {
+        [t, "v", id] if t == token => (id.parse::<i64>().ok(), false),
+        [t, "v", id, "compat"] if t == token => (id.parse::<i64>().ok(), true),
+        _ => (None, false),
     };
     let is_read = matches!(req.method(), tiny_http::Method::Get | tiny_http::Method::Head);
     let Some(id) = id.filter(|_| is_read) else {
@@ -310,7 +348,7 @@ fn answer_media(app: &tauri::AppHandle, token: &str, req: tiny_http::Request) {
         return;
     };
     let st = app.state::<AppState>();
-    let found = playable_file(&st, id);
+    let found = playable_file(&st, id, compat);
     let Some((path, mime, mut file, len)) = found.ok().and_then(|(path, mime)| {
         let file = std::fs::File::open(&path).ok()?;
         let len = file.metadata().ok()?.len();

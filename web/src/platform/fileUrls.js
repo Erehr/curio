@@ -10,4 +10,5 @@ export const previewUrl = (id, size, ver) => `${BASE}/p/${id}/${size}${ver ? '?v
 let mediaBase = null
 export const setMediaBase = (base) => (mediaBase = base || null)
 export const playUrl = (id) => `${mediaBase || BASE}/v/${id}`
+export const playCompatUrl = (id) => `${mediaBase || BASE}/v/${id}/compat`
 export const textUrl = (id) => `${BASE}/x/${id}`

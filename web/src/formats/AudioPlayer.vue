@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
-import { playUrl, thumbUrl } from '../platform/fileUrls.js'
+import { playUrl, playCompatUrl, thumbUrl } from '../platform/fileUrls.js'
 import AppIcon from '../shared/AppIcon.vue'
 import { releaseMedia } from './index.js'
 import { loadWave } from './mediaEngine.js'
@@ -9,11 +9,20 @@ import PlayerBar from './PlayerBar.vue'
 // A song: its cover stays on screen while it plays, with the waveform as the timeline.
 const props = defineProps({ item: Object })
 const el = ref(null)
+const src = ref(null)
+let retried = false
 const wave = shallowRef(null)
 const hasCover = computed(() => props.item?.thumb_state === 1)
 const cover = computed(() => (hasCover.value ? thumbUrl(props.item.uid, props.item.thumb_ver) : null))
 const smallCover = computed(() => (hasCover.value ? thumbUrl(props.item.uid, props.item.thumb_ver) : null))
+function failed() {
+  if (retried || !src.value || props.item?.id == null) return
+  retried = true
+  src.value = playCompatUrl(props.item.id)
+}
 watch(() => props.item?.id, async (id) => {
+  retried = false
+  src.value = id != null ? playUrl(id) : null
   wave.value = null
   if (id == null) return
   try {
@@ -41,7 +50,7 @@ function toggle() {
         <AppIcon v-else name="music" :size="96" class="faint" />
       </div>
       <div class="title ellipsis">{{ item.title }}</div>
-      <audio ref="el" :key="item.id" :src="playUrl(item.id)" autoplay />
+      <audio ref="el" :key="item.id" :src="src || undefined" autoplay @error="failed" />
     </div>
     <PlayerBar :media="el" :wave="wave" />
   </div>

@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { S } from '../app/state.js'
 import { toast } from '../app/notify.js'
 import { releaseMedia, thumbOf } from './index.js'
-import { playUrl } from '../platform/fileUrls.js'
+import { playUrl, playCompatUrl } from '../platform/fileUrls.js'
 import { P, loadSiblingSubtitles, resetPlayer, showSubtitle } from './playerState.js'
 import PlayerBar from './PlayerBar.vue'
 import { t } from '../shared/i18n.js'
@@ -86,10 +86,21 @@ function metadata() {
 }
 // Linux plays through the system's GStreamer, whose codecs come in optional packages
 const LINUX = navigator.userAgent.includes('Linux')
+let retried = false
 function failed() {
-  if (src.value) toast(LINUX ? t('formats.video.cantPlayLinux', { ext: props.item.ext }) : t('formats.video.cantPlay', { ext: props.item.ext }), 'error')
+  if (!src.value) return
+  // the browser can report a codec as playable (such as HEVC on Windows) and still fail to decode the stream; fall back once to a re-encoded H.264/AAC copy
+  if (!retried && props.item?.id != null) {
+    retried = true
+    src.value = playCompatUrl(props.item.id)
+    return
+  }
+  toast(LINUX ? t('formats.video.cantPlayLinux', { ext: props.item.ext }) : t('formats.video.cantPlay', { ext: props.item.ext }), 'error')
 }
-watch(() => props.item?.id, () => props.item && (src.value = playUrl(props.item.id)), { immediate: true })
+watch(() => props.item?.id, () => {
+  retried = false
+  if (props.item) src.value = playUrl(props.item.id)
+}, { immediate: true })
 watch(el, (m, old) => {
   P.el = m
   if (old && old !== m) releaseMedia(old)

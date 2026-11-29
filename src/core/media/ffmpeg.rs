@@ -73,6 +73,7 @@ pub struct Probe {
     pub duration: Option<f64>,
     pub rotation: i64,
     pub video_codec: Option<String>,
+    pub pix_fmt: Option<String>,
     pub audio_codec: Option<String>,
     pub container: Option<String>,
     pub fps: Option<f64>,
@@ -104,6 +105,7 @@ pub fn probe(src: &Path) -> Result<Probe, String> {
     };
     if let Some(vs) = video {
         p.video_codec = vs["codec_name"].as_str().map(String::from);
+        p.pix_fmt = vs["pix_fmt"].as_str().map(String::from);
         p.width = vs["width"].as_i64();
         p.height = vs["height"].as_i64();
         p.fps = vs["avg_frame_rate"].as_str().and_then(|r| {
@@ -199,6 +201,11 @@ pub fn image_to_png(src: &Path, out: &Path, max: u32) -> Result<(), String> {
     }
 }
 
+/// 8-bit 4:2:0 pixel formats supported across WebView H.264/H.265 decoders; 10-bit and 4:2:2/4:4:4 streams often fail despite `canPlayType`.
+fn is_web_pix_fmt(pix_fmt: Option<&str>) -> bool {
+    matches!(pix_fmt, None | Some("yuv420p") | Some("yuvj420p"))
+}
+
 /// Containers and codecs the window's player plays directly, as it said it reads them (`set_player_codecs`).
 pub fn natively_playable(ext: &str, p: &Probe) -> bool {
     // MP4 and its kin (mov, which Chromium reads as MP4), MP3, WAV, FLAC and AAC play everywhere; WebM and Ogg only where the player reads their codecs
@@ -209,7 +216,8 @@ pub fn natively_playable(ext: &str, p: &Probe) -> bool {
         _ => false,
     };
     let ok = |c: Option<&str>| c.is_none_or(|c| player_name(c).is_some_and(plays));
-    container_ok && ok(p.video_codec.as_deref()) && ok(p.audio_codec.as_deref())
+    let pix_ok = !matches!(p.video_codec.as_deref(), Some("h264") | Some("hevc")) || is_web_pix_fmt(p.pix_fmt.as_deref());
+    container_ok && ok(p.video_codec.as_deref()) && pix_ok && ok(p.audio_codec.as_deref())
 }
 
 /// The player's name for a codec FFmpeg names, as `mediaEngine.js` asks the player about it.
@@ -242,8 +250,8 @@ pub fn set_player_codecs(plays: Vec<String>) {
     *PLAYER.write() = plays;
 }
 
-/// Make a web-playable copy in the cache: remux when the codecs are fine (fast), otherwise transcode to H.264/AAC. Returns the cached file.
-pub fn playable_copy(src: &Path, cache: &Path, key: &str) -> Result<PathBuf, String> {
+/// Make a web-playable copy in the cache: remux when the codecs are fine (fast), otherwise transcode to 8-bit H.264/AAC. Returns the cached file.
+pub fn playable_copy(src: &Path, cache: &Path, key: &str, force_reencode: bool) -> Result<PathBuf, String> {
     let ff = ffmpeg().ok_or("ffmpeg is not available - install it or put ffmpeg next to the program")?;
     std::fs::create_dir_all(cache).map_err(|e| e.to_string())?;
     let out = cache.join(format!("{key}.mp4"));
@@ -253,7 +261,7 @@ pub fn playable_copy(src: &Path, cache: &Path, key: &str) -> Result<PathBuf, Str
     // a second request for the same video waits for the first conversion instead of starting its own
     let lock = TRANSCODES.lock().entry(cache.join(key)).or_default().clone();
     let held = lock.lock();
-    let r = if out.exists() { Ok(out) } else { transcode(&ff, src, cache, key, out) };
+    let r = if out.exists() { Ok(out) } else { transcode(&ff, src, cache, key, out, force_reencode) };
     drop(held);
     TRANSCODES.lock().retain(|_, l| !std::sync::Arc::ptr_eq(l, &lock) || std::sync::Arc::strong_count(l) > 2);
     r
@@ -275,25 +283,27 @@ fn h264_encoders() -> Vec<(&'static str, &'static [&'static str])> {
     v
 }
 
-fn transcode(ff: &Path, src: &Path, cache: &Path, key: &str, out: PathBuf) -> Result<PathBuf, String> {
+fn transcode(ff: &Path, src: &Path, cache: &Path, key: &str, out: PathBuf, force_reencode: bool) -> Result<PathBuf, String> {
     let p = probe(src).unwrap_or_default();
     let audio_only = p.video_codec.is_none();
-    let copy_video = matches!(p.video_codec.as_deref(), Some("h264"));
-    let copy_audio = matches!(p.audio_codec.as_deref(), Some("aac") | Some("mp3"));
+    let copy_video = !force_reencode && matches!(p.video_codec.as_deref(), Some("h264")) && is_web_pix_fmt(p.pix_fmt.as_deref());
+    let copy_audio = !force_reencode && matches!(p.audio_codec.as_deref(), Some("aac") | Some("mp3"));
     let audio: Vec<String> = if copy_audio { vec!["-c:a".into(), "copy".into()] } else { vec!["-c:a".into(), "aac".into(), "-b:a".into(), "192k".into()] };
     let videos: Vec<Vec<String>> = if audio_only {
         vec![vec!["-vn".into()]]
     } else if copy_video {
         vec![vec!["-c:v".into(), "copy".into()]]
     } else {
-        h264_encoders().into_iter().map(|(name, opts)| ["-c:v", name].iter().chain(opts.iter()).map(|s| s.to_string()).collect()).collect()
+        // 4:2:0 encoders reject odd dimensions; truncating to even keeps even inputs untouched
+        h264_encoders().into_iter().map(|(name, opts)| ["-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", "-c:v", name].iter().chain(opts.iter()).map(|s| s.to_string()).collect()).collect()
     };
     let mut last = String::new();
     for video in videos {
         let tmp = cache.join(format!("{key}.{:016x}.part.mp4", fastrand::u64(..)));
         let mut args: Vec<String> = vec!["-y".into(), "-v".into(), "error".into(), "-i".into(), src.to_string_lossy().to_string()];
         if !audio_only {
-            args.extend(["-map".into(), "0:v:0".into(), "-map".into(), "0:a:0?".into()]);
+            // capital V skips attached cover art streams so only the actual video track is encoded
+            args.extend(["-map".into(), "0:V:0".into(), "-map".into(), "0:a:0?".into()]);
         }
         args.extend(video);
         args.extend(audio.iter().cloned());
