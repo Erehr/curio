@@ -195,6 +195,10 @@ pub(super) fn scanner_loop(mut db: Db, rx: Receiver<ScanJob>, self_tx: Sender<Sc
         }
     }
     let mut animated_pending = true;
+    // statistics left over from an import that had just begun, made right before anything else reads much
+    if let Err(e) = db.refresh_statistics() {
+        logging::warn(&format!("refreshing statistics: {e}"));
+    }
     loop {
         if shutdown.load(Ordering::Relaxed) {
             break;

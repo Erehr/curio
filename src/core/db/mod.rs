@@ -286,14 +286,37 @@ impl Db {
 
     /// Background optimisation: refresh planner stats, merge FTS segments, checkpoint WAL.
     pub fn optimize(&self) -> DbResult<()> {
+        self.refresh_statistics()?;
         self.conn
             .execute_batch(
-                "PRAGMA optimize;
-                 INSERT INTO asset_fts(asset_fts) VALUES('optimize');
+                "INSERT INTO asset_fts(asset_fts) VALUES('optimize');
                  PRAGMA wal_checkpoint(TRUNCATE);",
             )
             .map_err(e)?;
         Ok(())
+    }
+
+    /// The planner's statistics brought up to date. Ones taken while an import had only begun make SQLite plan for a tiny
+    /// library, so they are measured again when a main table's row count is off by half or more; otherwise SQLite's own
+    /// check decides, over every table (0x10002), not only those this connection has read. Sampled, so it stays quick.
+    pub fn refresh_statistics(&self) -> DbResult<()> {
+        let mut stale = false;
+        for table in ["assets", "asset_tags", "asset_folders", "tags", "folders"] {
+            let counted: i64 = self.conn.query_row(&format!("SELECT count(*) FROM {table}"), [], |r| r.get(0)).map_err(e)?;
+            let noted: Option<i64> = self
+                .conn
+                .query_row("SELECT max(CAST(stat AS INTEGER)) FROM sqlite_stat1 WHERE tbl = ?", [table], |r| r.get(0))
+                .optional()
+                .ok()
+                .flatten()
+                .flatten();
+            if noted.is_some_and(|n| counted > n.max(1) * 2 || n > counted.max(1) * 2) {
+                stale = true;
+                break;
+            }
+        }
+        let measure = if stale { "ANALYZE;" } else { "PRAGMA optimize = 0x10002;" };
+        self.conn.execute_batch(&format!("PRAGMA analysis_limit = 1000; {measure} PRAGMA analysis_limit = 0;")).map_err(e)
     }
 
     /// Consistent online backup into a single file.

@@ -830,7 +830,7 @@ impl Library {
         if self.ctx.writer.send(WriterJob::Shutdown(tx)).is_ok() && rx.recv_timeout(Duration::from_secs(5)).is_err() {
             logging::warn("closing before every edit was saved");
         }
-        let _ = self.db.conn.execute_batch("PRAGMA optimize;");
+        let _ = self.db.refresh_statistics();
     }
 }
 
