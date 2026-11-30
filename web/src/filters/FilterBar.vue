@@ -15,7 +15,7 @@ import DatePicker from 'openvue/datepicker'
 import { S, emptyFilters } from '../app/state.js'
 import { saveUi } from '../app/preferences.js'
 import { requestSearch, viewRequest } from '../library/results.js'
-import { filterQuery, fullQuery, storeSavedFilters, fieldPickActive, filterKindOf, indexedFields, ownerName } from './query.js'
+import { filterQuery, fullQuery, storeSavedFilters, fieldPickActive, filterKindOf, indexedFields, ownerName, ownerIcon, fieldIcon, groupFields } from './query.js'
 import { openPicker } from '../tags/tags.js'
 import { resetFilters } from '../library/navigation.js'
 import { withKey } from '../app/shortcuts.js'
@@ -26,7 +26,8 @@ import { beginDrag, finalIndex } from '../app/dragDrop.js'
 import AppIcon from '../shared/AppIcon.vue'
 import AppMenu from '../shared/AppMenu.vue'
 import AppListSearch from '../shared/AppListSearch.vue'
-import AppHighlight from '../shared/AppHighlight.vue'
+import AppGroupedList from '../shared/AppGroupedList.vue'
+import AppGroupedSelect from '../shared/AppGroupedSelect.vue'
 import { fuzzy } from '../shared/text.js'
 import ColorPicker from 'openvue/colorpicker'
 
@@ -35,12 +36,11 @@ const ALL = computed(() => [['color', 'palette'], ['tags', 'bookmark'], ['folder
 defineProps({ mode: { type: String, default: 'bar' } })
 const pop = ref()
 const pinPop = ref()
+const pinList = ref()
 const bar = ref()
 const current = ref(null)
 const f = S.filters
-// fields given a filter of their own in Settings → Fields
-const FIELD_ICONS = { integer: 'numbers', float: 'numbers', boolean: 'toggle-left', date: 'calendar', datetime: 'calendar', multi_select: 'tags', single_select: 'list', url: 'link', json: 'braces' }
-const asFilter = (x) => ({ id: 'field:' + x.key, label: x.indexed === false ? t('layout.sorts.notIndexed', { name: x.label }) : x.label, icon: FIELD_ICONS[x.type] || 'forms', field: x })
+const asFilter = (x) => ({ id: 'field:' + x.key, label: x.indexed === false ? t('layout.sorts.notIndexed', { name: x.label }) : x.label, icon: fieldIcon(x), field: x })
 // a field without a filter of its own still gets a chip once pinned, or while a value clicked on an item filters by it
 // a field paired with a multi-value field (a LoRA's strength) only makes sense beside that field's values; single-value pairs (number in series) can still filter on their own
 const pairedTo = (x) => !!x.pair && S.sidebar.fields.some((g) => g.key === x.pair && g.key !== x.key && g.type === 'multi_select')
@@ -70,25 +70,15 @@ function fieldItems(fields) {
 }
 const fieldFilters = computed(() => S.sidebar.fields.filter((x) => !pairedTo(x) && !setFor(x)).filter((x) => S.ui.pinnedFilters.includes('field:' + x.key) || fieldPickActive(f.fieldPick[x.key]) || current.value === 'field:' + x.key).map(asFilter))
 // every indexed field, in groups by where it comes from, folded until opened
-const otherFields = computed(() => fieldGroups(S.sidebar.fields, ownerName, { all: true }).map((g) => ({ label: g.label, items: fieldItems(g.items) })).filter((g) => g.items.length))
+const otherFields = computed(() => fieldGroups(S.sidebar.fields, ownerName, { all: true }).map((g) => ({ id: g.owner, label: g.label, icon: ownerIcon(g.owner), items: fieldItems(g.items) })).filter((g) => g.items.length))
 const mainFilters = computed(() => ALL.value)
 // a pinned field switched off stays where it was pinned, saying so
 const allFilters = computed(() => {
   const list = [...mainFilters.value, ...otherFields.value.flatMap((g) => g.items)]
   return [...list, ...fieldFilters.value.filter((a) => !list.some((b) => b.id === a.id))]
 })
-const openGroup = ref(null)
-// More filters, found by name: a search opens every group with a match and shows only those
-const pinQ = ref('')
-const pinTerm = computed(() => pinQ.value.trim())
-const pinMain = computed(() => mainFilters.value.filter((a) => fuzzy(a.label, pinTerm.value)))
-const pinGroups = computed(() => otherFields.value.map((g) => ({ ...g, items: pinTerm.value && !fuzzy(g.label, pinTerm.value) ? g.items.filter((a) => fuzzy(a.label, pinTerm.value)) : g.items })).filter((g) => g.items.length))
-const pinOpen = (g) => !!pinTerm.value || openGroup.value === g.label
-function pinFirst() {
-  const a = pinMain.value[0] || (pinTerm.value && pinGroups.value[0]?.items[0])
-  if (a) useFilter(a.id)
-}
-const conditionFields = computed(() => indexedFields())
+const activeFilterIds = computed(() => allFilters.value.filter((a) => active(a.id)).map((a) => a.id))
+const conditionGroups = computed(() => groupFields(indexedFields()))
 const pinned = computed(() => {
   const list = S.ui.pinnedFilters.map((id) => allFilters.value.find((a) => a.id === id)).filter(Boolean)
   // a filter set from elsewhere (an item's field, a sidebar panel's preset) shows even when its chip isn't pinned
@@ -480,31 +470,19 @@ watch(() => filterQuery(), () => requestSearch(150))
       </template>
     </div>
 
-    <Popover ref="pinPop" class="list-pop" @hide="pinQ = ''">
-      <AppListSearch v-focus v-model="pinQ" @keydown.enter="pinFirst" />
-      <div class="pins">
-        <div v-for="a in pinMain" :key="a.id" class="pin-row" @click="useFilter(a.id)">
-          <AppIcon :name="a.icon" :size="17" /><span class="grow ellipsis"><AppHighlight :text="a.label" :q="pinTerm" /></span>
-          <button class="icon-btn mini" @click.stop="togglePin(a.id)" v-tooltip="S.ui.pinnedFilters.includes(a.id) ? $t('filters.tips.unpin') : $t('filters.tips.pin')">
-            <AppIcon :name="S.ui.pinnedFilters.includes(a.id) ? 'pin' : 'pinned-off'" />
-          </button>
-        </div>
-        <hr v-if="pinMain.length && pinGroups.length" class="menu-hr" />
-        <template v-for="g in pinGroups" :key="g.label">
-          <div class="pin-row pin-group" @click="openGroup = openGroup === g.label ? null : g.label">
-            <AppIcon :name="pinOpen(g) ? 'chevron-down' : 'chevron-right'" class="faint" /><AppIcon name="forms" :size="17" /><span class="grow ellipsis"><AppHighlight :text="g.label" :q="pinTerm" /></span><span class="faint pin-count">{{ g.items.length }}</span>
-          </div>
-          <template v-if="pinOpen(g)">
-            <div v-for="a in g.items" :key="a.id" class="pin-row pin-sub" @click="useFilter(a.id)">
-              <AppIcon :name="a.icon" :size="17" /><span class="grow ellipsis"><AppHighlight :text="a.label" :q="pinTerm" /></span>
-              <button class="icon-btn mini" @click.stop="togglePin(a.id)" v-tooltip="S.ui.pinnedFilters.includes(a.id) ? $t('filters.tips.unpin') : $t('filters.tips.pin')">
-                <AppIcon :name="S.ui.pinnedFilters.includes(a.id) ? 'pin' : 'pinned-off'" />
-              </button>
-            </div>
-          </template>
-        </template>
-        <div v-if="!pinMain.length && !pinGroups.length" class="faint pins-none">{{ $t('filters.bar.nothingFound') }}</div>
-      </div>
+    <Popover ref="pinPop" class="list-pop" @show="pinList?.reset()">
+      <AppGroupedList
+        ref="pinList"
+        class="pins"
+        mode="pin"
+        :items="mainFilters"
+        :groups="otherFields"
+        :active="activeFilterIds"
+        :pinned="S.ui.pinnedFilters"
+        maxHeight="70vh"
+        @select="(it) => useFilter(it.id)"
+        @pin="(it) => togglePin(it.id)"
+      />
     </Popover>
 
     <Popover ref="pop" class="fpop" @show="focusSearch" @hide="onHide">
@@ -591,7 +569,7 @@ watch(() => filterQuery(), () => requestSearch(150))
         </template>
         <template v-else-if="current === 'fields'">
           <div v-for="(c, i) in f.fieldConds" :key="i" class="row cond">
-            <Select v-model="c.key" :options="conditionFields" optionLabel="label" optionValue="key" filter autoFilterFocus :placeholder="$t('filters.rules.field')" class="fsel" />
+            <AppGroupedSelect v-model="c.key" :groups="conditionGroups" :placeholder="$t('filters.rules.field')" :showGroupHint="false" class="fsel" />
             <Select v-model="c.op" :options="OPS" :optionLabel="(o) => o[1]" :optionValue="(o) => o[0]" class="osel" />
             <InputText v-if="c.op !== 'empty' && c.op !== 'notempty'" v-model="c.value" class="vin" />
             <button class="icon-btn" @click="f.fieldConds.splice(i, 1)"><AppIcon name="minus" /></button>
@@ -685,14 +663,7 @@ watch(() => filterQuery(), () => requestSearch(150))
 .spans { display: grid; grid-template-columns: 1fr 1fr; padding-top: calc(0.28rem * var(--g)); border-top: 1px solid var(--border); }
 .span-radio { pointer-events: none; }
 .panel { width: round(25.17rem, 1px); display: flex; flex-direction: column; gap: calc(0.7rem * var(--g)); }
-.pins { width: round(18.18rem, 1px); max-height: 70vh; overflow-y: auto; padding: calc(0.35rem * var(--g)); box-sizing: border-box; }
-/* a field sits under its group's name, as the search scope's do */
-.pin-row.pin-sub { padding-left: calc(3.85rem * var(--g)); }
-.pin-row { display: flex; align-items: center; gap: calc(0.56rem * var(--g)); height: round(2.1rem, 1px); padding: 0 calc(0.42rem * var(--g)); border-radius: calc(6px * var(--r)); cursor: pointer; }
-.pin-row .icon-btn.mini { min-width: round(1.68rem, 1px); height: round(1.68rem, 1px); padding: 0; }
-.pin-count { padding-right: calc(0.35rem * var(--g)); }
-.pins-none { padding: calc(0.42rem * var(--g)); }
-.pin-row:hover, .pin-row.sel { background: var(--hover); }
+.pins { width: round(18.18rem, 1px); }
 .stars { display: inline-flex; gap: 0.14rem; color: var(--text-muted); }
 .stars .dim { opacity: 0.3; }
 .panel.menu-rating { width: round(13.99rem, 1px); gap: 0; }

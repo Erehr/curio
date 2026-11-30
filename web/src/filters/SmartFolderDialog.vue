@@ -3,17 +3,17 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import Dialog from 'openvue/dialog'
 import InputText from 'openvue/inputtext'
 import InputNumber from 'openvue/inputnumber'
-import Select from 'openvue/select'
 import Button from 'openvue/button'
 import Tag from 'openvue/tag'
 import Message from 'openvue/message'
+import AppGroupedSelect from '../shared/AppGroupedSelect.vue'
 import { S } from '../app/state.js'
 import { edit } from '../library/edits.js'
 import { requestSearch } from '../library/results.js'
 import { countOf } from '../library/lifecycle.js'
 import SmartFolderDialogRules from './SmartFolderDialogRules.vue'
-import { groupsToQuery, queryToGroups, newGroup, allProps, fieldGroups } from './smartRules.js'
-import { ownerName } from './query.js'
+import { groupsToQuery, queryToGroups, newGroup, allProps } from './smartRules.js'
+import { groupFields, indexedFields } from './query.js'
 import { t } from '../shared/i18n.js'
 import { errorText } from '../platform/ipc.js'
 
@@ -31,26 +31,20 @@ watch(() => S.dialogs.smart, (d) => {
   const groups = d.query?.trim() ? queryToGroups(d.query, S.sidebar.fields) : d.id ? [] : [newGroup(allProps(S.sidebar.fields))]
   sf.value = { id: d.id, name: d.name, parent, groupBy, groupMin, groups }
 })
-const groupByOptions = computed(() => {
-  const builtin = [
-    { value: '', label: t('filters.smart.groupNone') },
-    { value: 'year:added', label: t('filters.smart.groups.yearAdded') },
-    { value: 'month:added', label: t('filters.smart.groups.monthAdded') },
-    { value: 'year:created', label: t('filters.smart.groups.yearCreated') },
-    { value: 'month:created', label: t('filters.smart.groups.monthCreated') },
-    { value: 'year:modified', label: t('filters.smart.groups.yearModified') },
-    { value: 'month:modified', label: t('filters.smart.groups.monthModified') },
-    { value: 'rating', label: t('filters.smart.groups.rating') },
-    { value: 'kind', label: t('filters.smart.groups.kind') },
-    { value: 'ext', label: t('filters.smart.groups.ext') },
-    { value: 'tag', label: t('filters.smart.groups.tag') },
-  ]
-  const fields = fieldGroups(S.sidebar.fields, ownerName, { all: true }).map((g) => ({
-    label: g.label,
-    items: g.items.map((f) => ({ value: 'field:' + f.key, label: f.label })),
-  }))
-  return [{ label: t('filters.smart.groups.builtin'), items: builtin }, ...fields]
-})
+const groupByItems = computed(() => [
+  { id: '', label: t('filters.smart.groupNone'), icon: 'minus' },
+  { id: 'year:added', label: t('filters.smart.groups.yearAdded'), icon: 'calendar-plus' },
+  { id: 'month:added', label: t('filters.smart.groups.monthAdded'), icon: 'calendar-plus' },
+  { id: 'year:created', label: t('filters.smart.groups.yearCreated'), icon: 'calendar' },
+  { id: 'month:created', label: t('filters.smart.groups.monthCreated'), icon: 'calendar' },
+  { id: 'year:modified', label: t('filters.smart.groups.yearModified'), icon: 'calendar-cog' },
+  { id: 'month:modified', label: t('filters.smart.groups.monthModified'), icon: 'calendar-cog' },
+  { id: 'rating', label: t('filters.smart.groups.rating'), icon: 'star' },
+  { id: 'kind', label: t('filters.smart.groups.kind'), icon: 'category' },
+  { id: 'ext', label: t('filters.smart.groups.ext'), icon: 'file-code' },
+  { id: 'tag', label: t('filters.smart.groups.tag'), icon: 'bookmark' },
+])
+const groupByGroups = computed(() => groupFields(indexedFields(), 'field:'))
 // a subfolder finds only what the folders above it find
 const sfParents = computed(() => {
   const out = []
@@ -120,7 +114,7 @@ async function saveSmart() {
         </div>
         <div class="sf-field gb-col">
           <label class="sf-lbl">{{ $t('filters.smart.groupBy') }}</label>
-          <Select v-model="sf.groupBy" :options="groupByOptions" optionLabel="label" optionValue="value" optionGroupLabel="label" optionGroupChildren="items" :placeholder="$t('filters.smart.groupNone')" filter autoFilterFocus fluid />
+          <AppGroupedSelect v-model="sf.groupBy" :items="groupByItems" :groups="groupByGroups" :placeholder="$t('filters.smart.groupNone')" fluid />
         </div>
         <div v-if="sf.groupBy" class="sf-field min-col" v-tooltip.top="$t('filters.smart.groupMinTip')">
           <label class="sf-lbl">{{ $t('filters.smart.groupMin') }}</label>

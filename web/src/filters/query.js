@@ -163,9 +163,22 @@ export function storeSavedFilters(list) {
 export const SEARCH_SCOPES = [['name', 'square-letter-t'], ['folder', 'folder'], ['ext', 'file-code'], ['tag', 'bookmark'], ['url', 'link'], ['annotation', 'notes']]
 const STRUCTURED = /[=<>~]|\b[\w.]+:|\b(AND|OR|NOT|CONTAINS|IS|IN|HAS|WITHIN|BETWEEN|MATCHES|STARTS|ENDS)\b/
 
-// what a field's owner is called where fields are grouped by it
+// what a field's owner is called and its icon where fields are grouped by it
 const OWNERS = { user: 'user', 'builtin.format.image': 'image', 'builtin.format.video': 'video', 'builtin.format.audio': 'audio', 'builtin.format.document': 'document', 'builtin.format.archive': 'archive', 'builtin.format': 'format' }
+const OWNER_ICONS = { user: 'user', 'builtin.format.image': 'photo', 'builtin.format.video': 'video', 'builtin.format.audio': 'music', 'builtin.format.font': 'typography', 'builtin.format.document': 'file-text', 'builtin.format.archive': 'file-zip', 'builtin.format': 'puzzle' }
 export const ownerName = (o) => (OWNERS[o] ? t(`filters.owners.${OWNERS[o]}`) : null) || S.contrib.names?.[o] || (o || '').split('.').pop().replace(/[-_]/g, ' ').replace(/^./, (c) => c.toUpperCase())
+export const ownerIcon = (o) => S.contrib.icons?.[o] || OWNER_ICONS[o] || 'puzzle'
+export const FIELD_ICONS = { integer: 'numbers', float: 'numbers', boolean: 'toggle-left', date: 'calendar', datetime: 'calendar', multi_select: 'tags', single_select: 'list', url: 'link', json: 'braces' }
+export const fieldIcon = (f) => FIELD_ICONS[f?.type] || 'forms'
+/** Group fields by owner for AppGroupedList / AppGroupedSelect. */
+export function groupFields(list, idPrefix = '') {
+  const m = new Map()
+  for (const f of list) {
+    if (!m.has(f.owner)) m.set(f.owner, { id: f.owner, label: ownerName(f.owner), icon: ownerIcon(f.owner), items: [] })
+    m.get(f.owner).items.push({ id: idPrefix + f.key, label: f.label, icon: fieldIcon(f), field: f })
+  }
+  return [...m.values()]
+}
 
 /** Fields that take part in filters, sorts, columns and search: every field but those switched off in Settings › Fields. */
 export const indexedFields = () => S.sidebar.fields.filter((f) => f.indexed !== false)

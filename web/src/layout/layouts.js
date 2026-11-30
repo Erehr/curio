@@ -31,15 +31,13 @@ export function defaultGrid() {
   return {
     view: 'masonry', size: 200, gap: 8, showName: false, showExt: false,
     extBadge: true, showSubfolders: true, subfolders: false,
-    // fields shown below cards in tile views, and the ones pinned as toggles in the Layout menu
+    // fields shown below cards in tile views
     cardFields: [],
-    pinnedCardFields: ['dimensions', 'note'],
     sort: { key: 'imported', field: '', desc: true },
     group: { key: 'none', field: '', desc: false },
     sections: { smart: true, folders: true, tags: false, locations: true, panels: true },
-    // the columns of the list view, the name among them, and the ones pinned as toggles in the Layout menu
+    // the columns of the list view, the name among them
     listCols: [{ id: 'name', w: 300 }, { id: 'tags', w: 150 }, { id: 'dimensions', w: 96 }, { id: 'rating', w: 78 }, { id: 'ext', w: 66 }, { id: 'size', w: 72 }, { id: 'added', w: 96 }],
-    pinnedListCols: ['name', 'tags', 'dimensions', 'rating', 'ext', 'size', 'added'],
     // the list's columns sized to what they show
     listAutoFit: true,
     widgetState: {},

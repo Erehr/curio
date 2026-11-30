@@ -8,9 +8,10 @@ import { S } from '../app/state.js'
 import { edit } from './edits.js'
 import { toast } from '../app/notify.js'
 import { filterByField } from './navigation.js'
-import { indexedFields } from '../filters/query.js'
+import { groupFields, indexedFields } from '../filters/query.js'
 import AppIcon from '../shared/AppIcon.vue'
 import AppChip from '../shared/AppChip.vue'
+import AppGroupedSelect from '../shared/AppGroupedSelect.vue'
 import { t } from '../shared/i18n.js'
 
 // Type-aware editor for one custom field (or, with `batch`, a picker that sets any field
@@ -27,6 +28,7 @@ const batchFields = computed(() => {
   const exts = new Set((props.ids || []).map((id) => S.items.get(id)?.ext).filter(Boolean).map((x) => String(x).toLowerCase()))
   return indexedFields().filter((x) => KNOWN_TYPES.has(x.type) && (!x.exts || [...exts].every((e) => x.exts.includes(e))))
 })
+const batchGroups = computed(() => groupFields(batchFields.value))
 watch(batchFields, (list) => {
   if (chosenKey.value && !list.some((x) => x.key === chosenKey.value)) chosenKey.value = null
 })
@@ -99,7 +101,7 @@ const fieldTip = (x) => [x.key, x.type, x.owner].join(' · ') + (x.description ?
 
 <template>
   <div class="fe" :class="{ 'ro-long': readonly && block }">
-    <Select v-if="batch" v-model="chosenKey" :options="batchFields" optionLabel="label" optionValue="key" filter autoFilterFocus :placeholder="$t('inspector.field.choose')" fluid />
+    <AppGroupedSelect v-if="batch" v-model="chosenKey" :groups="batchGroups" :placeholder="$t('inspector.field.choose')" fluid />
     <!-- read-only: a long value in a box with find and copy, a short one as a row like Properties -->
     <template v-if="f && (readonly || off || unknownType)">
       <template v-if="block">

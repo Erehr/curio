@@ -362,6 +362,7 @@ pub(super) fn contributions(state: tauri::State<AppState>) -> R<serde_json::Valu
             "windows": l.plugins().iter().filter(|p| p.active() && p.source == plugins::manifest::Source::Native).flat_map(|p| p.manifest.windows.iter().map(move |w| serde_json::json!({"plugin": p.manifest.id, "id": w.id, "title": w.title, "icon": w.icon})).collect::<Vec<_>>()).collect::<Vec<_>>(),
             "viewers": c.viewers.iter().map(|(p, exts, page, screen)| serde_json::json!({"plugin": p, "exts": exts, "page": page, "screen": screen})).collect::<Vec<_>>(),
             "names": l.plugins().iter().map(|p| (p.manifest.id.clone(), p.manifest.name.clone())).collect::<std::collections::HashMap<_, _>>(),
+            "icons": l.plugins().iter().filter_map(|p| p.manifest.icon.as_ref().map(|i| (p.manifest.id.clone(), i.clone()))).collect::<std::collections::HashMap<_, _>>(),
             "opensAsFilter": c.opens_as_filter.iter().map(|(p, exts, fields)| serde_json::json!({"plugin": p, "exts": exts, "fields": fields})).collect::<Vec<_>>(),
             "disabledExts": c.disabled_exts.iter().collect::<Vec<_>>(),
             "pageThumbExts": c.page_thumbs.iter().flat_map(|t| t.exts.iter()).collect::<Vec<_>>(),

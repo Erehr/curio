@@ -71,11 +71,11 @@ export function propsWith(fields) {
   return [...BUILTIN_PROPS, ...indexed(fields).filter((f) => f.own_filter).map(fieldProp), FIELD_PROP]
 }
 
-/** Indexed custom fields in groups by where they come from: `[{ label, items }]`. Excludes `own_filter` fields unless `all` is set. */
+/** Indexed custom fields in groups by where they come from: `[{ owner, label, items }]`. Excludes `own_filter` fields unless `all` is set. */
 export function fieldGroups(fields, nameOf = (o) => o, { all = false } = {}) {
   const m = new Map()
   for (const f of all ? indexed(fields) : indexed(fields).filter((f) => !f.own_filter)) {
-    if (!m.has(f.owner)) m.set(f.owner, { label: nameOf(f.owner), items: [] })
+    if (!m.has(f.owner)) m.set(f.owner, { owner: f.owner, label: nameOf(f.owner), items: [] })
     m.get(f.owner).items.push(f)
   }
   return [...m.values()]

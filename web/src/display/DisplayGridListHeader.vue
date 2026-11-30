@@ -1,16 +1,15 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import Popover from 'openvue/popover'
-import Checkbox from 'openvue/checkbox'
-import AppListSearch from '../shared/AppListSearch.vue'
+import AppGroupedList from '../shared/AppGroupedList.vue'
 import AppMenu from '../shared/AppMenu.vue'
 import { S } from '../app/state.js'
 import { L } from '../layout/arrangement.js'
 import { saveUi } from '../app/preferences.js'
 import { allColumns, listRowHeight, nextSort, sortedBy } from './listColumns.js'
+import { ownerIcon, ownerName } from '../filters/query.js'
 import { spacingScale } from '../app/appearance.js'
 import { beginDrag, finalIndex } from '../app/dragDrop.js'
-import { fuzzy } from '../shared/text.js'
 import AppIcon from '../shared/AppIcon.vue'
 import { rem } from '../shared/rem.js'
 import { t } from '../shared/i18n.js'
@@ -24,11 +23,11 @@ const cols = computed(() => lay.value.listCols.map((c) => {
   return def ? { ...def, defW: def.w, w: c.w } : null
 }).filter(Boolean))
 const pop = ref()
+const colList = ref()
 const popAt = ref()
 const popX = ref(0)
 const menu = ref()
 const head = ref()
-const q = ref('')
 // rem, but for MAX_FIT
 const MIN_COL = 3.5
 const MIN_NAME = 7
@@ -329,18 +328,23 @@ function dragColumn(e, i) {
       const list = lay.value.listCols
       const [x] = list.splice(i, 1)
       list.splice(finalIndex(i, t, zone), 0, x)
-      // keep the Layout popover's pinned list in step with active column order
-      const order = list.map((c) => c.id)
-      const pinned = [...(lay.value.pinnedListCols || [])]
-      const active = order.filter((id) => pinned.includes(id))
-      let k = 0
-      lay.value.pinnedListCols = pinned.map((id) => (order.includes(id) ? active[k++] : id))
       saveUi()
     },
   }, cols.value[i].label, { sort: true, accept: (t) => t.startsWith('lcol:') })
 }
 // the name is always shown
-const shown = computed(() => every.value.filter((c) => c.id !== 'name' && (!q.value || fuzzy(c.label, q.value))))
+const colMainItems = computed(() => every.value.filter((c) => c.id !== 'name' && !c.field))
+const colGroups = computed(() => {
+  const m = new Map()
+  for (const c of every.value) {
+    if (!c.field) continue
+    const owner = c.field.owner
+    if (!m.has(owner)) m.set(owner, { id: owner, label: ownerName(owner), icon: ownerIcon(owner), items: [] })
+    m.get(owner).items.push(c)
+  }
+  return [...m.values()]
+})
+const activeColIds = computed(() => lay.value.listCols.map((c) => c.id))
 const menuFor = ref(null)
 function headMenu(e, c = null) {
   menuFor.value = c
@@ -372,17 +376,8 @@ const menuItems = () => {
     </div>
     <span ref="popAt" class="lh-anchor" :style="{ left: popX + 'px' }" />
     <button class="icon-btn lh-add" :style="{ right: scrollbar + 2 + 'px' }" v-tooltip.bottom="$t('grid.header.columns')" @click="pop.toggle($event)"><AppIcon name="plus" :size="18" /></button>
-    <Popover ref="pop" class="list-pop">
-      <div class="col-menu">
-        <AppListSearch v-focus v-model="q" />
-        <div class="col-list">
-          <label v-for="c in shown" :key="c.id" class="col-row">
-            <Checkbox :modelValue="isOn(c.id)" binary @update:modelValue="toggle(c)" />
-            <span class="ellipsis grow">{{ c.label }}</span>
-            <AppIcon v-if="c.id.startsWith('field:')" name="forms" :size="14" class="faint" />
-          </label>
-        </div>
-      </div>
+    <Popover ref="pop" class="list-pop" @show="colList?.reset()">
+      <AppGroupedList ref="colList" class="col-menu" mode="multi" :items="colMainItems" :groups="colGroups" :modelValue="activeColIds" @toggle="toggle" />
     </Popover>
     <AppMenu ref="menu" :model="menuItems" />
   </div>
@@ -402,8 +397,5 @@ const menuItems = () => {
 .lh:hover .edge.after { border-right-color: var(--border); }
 .lh-anchor { position: absolute; top: 0; bottom: 0; width: 0; pointer-events: none; }
 .lh-add { position: absolute; top: 0.28rem; height: round(1.96rem, 1px); min-width: round(1.96rem, 1px); background: var(--bg); }
-.col-menu { width: round(15.38rem, 1px); display: flex; flex-direction: column; font-size: 1rem; }
-.col-list { max-height: 23.78rem; overflow-y: auto; padding: calc(0.28rem * var(--g)); }
-.col-row { display: flex; align-items: center; gap: calc(0.56rem * var(--g)); height: round(2.1rem, 1px); padding: 0 calc(0.42rem * var(--g)); border-radius: calc(5px * var(--r)); cursor: default; }
-.col-row:hover { background: var(--hover); }
+.col-menu { width: round(17.5rem, 1px); }
 </style>

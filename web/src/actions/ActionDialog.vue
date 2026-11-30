@@ -18,6 +18,8 @@ import { keyText } from '../shared/keys.js'
 import { beginDrag, finalIndex } from '../app/dragDrop.js'
 import AppIcon from '../shared/AppIcon.vue'
 import AppChip from '../shared/AppChip.vue'
+import AppGroupedSelect from '../shared/AppGroupedSelect.vue'
+import { groupFields } from '../filters/query.js'
 
 // Create or edit an Action: a name, a shortcut and its steps.
 const form = ref(null)
@@ -100,6 +102,7 @@ function dragStep(e, i) {
   }, stepTypes.value.find((s) => s[0] === form.value.steps[i].type)?.[1] || '', { sort: true, lift: e.currentTarget.closest('.step'), accept: (t) => t.startsWith('astep:') })
 }
 const fields = computed(() => S.sidebar.fields.filter((f) => f.owner === 'user' || f.visible))
+const fieldGroups = computed(() => groupFields(fields.value))
 // plugins' programs offered as steps, after Curio's own
 const stepTypes = computed(() => [...STEP_TYPES.map(([id, value]) => [id, t(`actions.steps.${id}`), value]), ...pluginActions('step').map((a) => [`plugin:${a.plugin}::${a.id}`, a.title, null])])
 </script>
@@ -147,7 +150,7 @@ const stepTypes = computed(() => [...STEP_TYPES.map(([id, value]) => [id, t(`act
             <Select v-else-if="stepValue(s.type) === 'rating'" v-model="s.rating" :options="[5, 4, 3, 2, 1, 0]" :optionLabel="(n) => (n ? '★'.repeat(n) : $t('actions.dialog.noRating'))" class="grow" />
             <InputText v-else-if="stepValue(s.type) === 'text'" v-model="s.text" class="grow" spellcheck="false" />
             <template v-else-if="stepValue(s.type) === 'field'">
-              <Select v-model="s.field" :options="fields" optionLabel="label" optionValue="key" :placeholder="$t('actions.dialog.field')" filter autoFilterFocus class="step-field" />
+              <AppGroupedSelect v-model="s.field" :groups="fieldGroups" :placeholder="$t('actions.dialog.field')" :showGroupHint="false" class="step-field" />
               <InputText v-model="s.value" class="grow" :placeholder="$t('actions.dialog.value')" spellcheck="false" />
             </template>
             <span v-else class="grow" />

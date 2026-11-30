@@ -98,20 +98,14 @@ export function cardColumns(fields, pluginColumns = []) {
   return allColumns(fields, pluginColumns).filter((c) => c.id !== 'name' && c.render !== 'thumb' && c.render !== 'font')
 }
 
-/** Active card fields in display order: pinned ones follow `pinnedCardFields`, active unpinned ones follow `cardFields`. */
+/** Active card fields in display order. */
 export function activeCardFields(lay, fields, pluginColumns = []) {
-  const on = new Set(lay.cardFields || [])
-  if (!on.size) return []
+  const ids = lay.cardFields || []
+  if (!ids.length) return []
   const byId = new Map(cardColumns(fields, pluginColumns).map((c) => [c.id, c]))
   const out = []
   const seen = new Set()
-  for (const id of lay.pinnedCardFields || []) {
-    if (on.has(id) && byId.has(id) && !seen.has(id)) {
-      out.push(byId.get(id))
-      seen.add(id)
-    }
-  }
-  for (const id of lay.cardFields || []) {
+  for (const id of ids) {
     if (byId.has(id) && !seen.has(id)) {
       out.push(byId.get(id))
       seen.add(id)

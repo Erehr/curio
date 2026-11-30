@@ -1236,7 +1236,6 @@
       "groupMinTip": "Hide automatic subfolders with fewer than this many items.",
       "groupNone": "None",
       "groups": {
-        "builtin": "Built-in",
         "yearAdded": "Date added (Year)",
         "monthAdded": "Date added (Month)",
         "yearCreated": "Date created (Year)",
@@ -2071,8 +2070,6 @@
       "listColumns": "Columns",
       "moreFields": "More fields",
       "alwaysShown": "Always shown",
-      "pinField": "Pin to layout menu",
-      "unpinField": "Unpin from layout menu",
       "library": "Library",
       "inspector": "Inspector",
       "edit": "Edit layout",

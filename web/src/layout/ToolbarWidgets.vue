@@ -3,7 +3,7 @@ import { t } from '../shared/i18n.js'
 import InputText from 'openvue/inputtext'
 import InputGroup from 'openvue/inputgroup'
 import InputGroupAddon from 'openvue/inputgroupaddon'
-import { computed, reactive, ref } from 'vue'
+import { computed, ref } from 'vue'
 import Slider from 'openvue/slider'
 import Popover from 'openvue/popover'
 import Select from 'openvue/select'
@@ -15,7 +15,7 @@ import { openPrefs, saveUi } from '../app/preferences.js'
 import { S } from '../app/state.js'
 import { goBack, goForward, scopeTitle, setScope } from '../library/navigation.js'
 import { requestSearch, reshuffle, viewRequest } from '../library/results.js'
-import { SEARCH_SCOPES, plainWords, searchableFields, sortsBy, fitsView, ownerName, filterQuery } from '../filters/query.js'
+import { SEARCH_SCOPES, plainWords, searchableFields, sortsBy, fitsView, ownerName, ownerIcon, groupFields, filterQuery } from '../filters/query.js'
 import { call } from '../platform/ipc.js'
 import { toggleOnTop } from '../app/windowChrome.js'
 import { stepViewer, itemFiles, stepFile, viewerFile, viewerPosition } from '../viewer/session.js'
@@ -24,6 +24,8 @@ import { closeViewer, fit, flip, isMarkdown, isPicture, isText, isVideo, liveCli
 import { runUserAction } from '../actions/actions.js'
 import AppIcon from '../shared/AppIcon.vue'
 import AppSegments from '../shared/AppSegments.vue'
+import AppGroupedList from '../shared/AppGroupedList.vue'
+import AppGroupedSelect from '../shared/AppGroupedSelect.vue'
 import PluginsMenu from '../plugins/PluginsMenu.vue'
 import AppMenu from '../shared/AppMenu.vue'
 import { subfoldersApply } from '../sidebar/sidebar.js'
@@ -38,6 +40,7 @@ const lay = computed(() => L())
 const layoutPop = ref()
 const fieldsPickerOpen = ref(false)
 const histPop = ref()
+const scopeList = ref()
 const pluginMenu = ref()
 const stacked = computed(() => props.mode !== 'bar')
 
@@ -49,17 +52,35 @@ async function readViewHolds() {
   viewHolds.value = r ? { exts: new Set(Object.keys(r.exts || {})), kinds: new Set(Object.keys(r.kinds || {}).filter((k) => r.kinds[k] > 0)) } : { exts: null, kinds: null }
 }
 const TIMED = ['video', 'audio']
-const SORTS = computed(() => {
+const sortItems = computed(() => {
   const current = sortValue.value
   const fits = (value, ok) => ok || value === current
   const kinds = viewHolds.value.kinds
-  const base = [['imported', 'calendar-plus'], ['modified', 'calendar-event'], ['created', 'calendar'], ['name', 'letter-case'], ['ext', 'file-code'], ['size', 'file'], ['resolution', 'dimensions'], ['rating', 'star'], ['duration', 'clock'], ['random', 'arrows-shuffle']].map(([value, icon]) => ({ value, icon, label: t(`layout.sorts.${value}`) })).filter((s) => s.value !== 'duration' || fits(s.value, !kinds || [...kinds].every((k) => TIMED.includes(k))))
+  const base = [['imported', 'calendar-plus'], ['modified', 'calendar-event'], ['created', 'calendar'], ['name', 'letter-case'], ['ext', 'file-code'], ['size', 'file'], ['resolution', 'dimensions'], ['rating', 'star'], ['duration', 'clock'], ['random', 'arrows-shuffle']].map(([id, icon]) => ({ id, icon, label: t(`layout.sorts.${id}`) })).filter((s) => s.id !== 'duration' || fits(s.id, !kinds || [...kinds].every((k) => TIMED.includes(k))))
   // nothing reorders a folder's items by hand, so its order (an Eagle library's) stays listed only while in use
-  if (current === 'manual') base.unshift({ value: 'manual', label: t('layout.sorts.manual'), icon: 'hand-move' })
-  for (const f of S.sidebar.fields.filter(sortsBy)) if (fits('field:' + f.key, fitsView(f, viewHolds.value.exts))) base.push({ value: 'field:' + f.key, label: f.label, icon: 'forms' })
-  // a plugin's sort by a field switched off stays listed, saying so
-  for (const s of S.contrib.sorts || []) if (s.field && !base.some((b) => b.value === 'field:' + s.field) && fits('field:' + s.field, fitsView(S.sidebar.fields.find((f) => f.key === s.field) || {}, viewHolds.value.exts))) base.push({ value: 'field:' + s.field, label: S.sidebar.fields.some((f) => f.key === s.field && f.indexed === false) ? t('layout.sorts.notIndexed', { name: s.label }) : s.label, icon: 'puzzle' })
+  if (current === 'manual') base.unshift({ id: 'manual', label: t('layout.sorts.manual'), icon: 'hand-move' })
   return base
+})
+const sortGroups = computed(() => {
+  const current = sortValue.value
+  const fits = (value, ok) => ok || value === current
+  const fields = S.sidebar.fields.filter((f) => sortsBy(f) && fits('field:' + f.key, fitsView(f, viewHolds.value.exts)))
+  const groups = groupFields(fields, 'field:')
+  const seen = new Set(fields.map((f) => 'field:' + f.key))
+  // a plugin's sort by a field switched off stays listed under its plugin, saying so
+  for (const s of S.contrib.sorts || []) {
+    if (!s.field || seen.has('field:' + s.field)) continue
+    const fd = S.sidebar.fields.find((f) => f.key === s.field)
+    if (!fits('field:' + s.field, fitsView(fd || {}, viewHolds.value.exts))) continue
+    const owner = fd?.owner || s.plugin || 'plugin'
+    let g = groups.find((x) => x.id === owner)
+    if (!g) {
+      g = { id: owner, label: ownerName(owner), icon: ownerIcon(owner), items: [] }
+      groups.push(g)
+    }
+    g.items.push({ id: 'field:' + s.field, label: fd?.indexed === false ? t('layout.sorts.notIndexed', { name: s.label }) : s.label, icon: 'puzzle' })
+  }
+  return groups
 })
 const sortValue = computed({
   get: () => (lay.value.sort.key === 'field' ? 'field:' + lay.value.sort.field : lay.value.sort.key),
@@ -70,12 +91,13 @@ const sortValue = computed({
   },
 })
 const DESC_GROUPS = new Set(['imported', 'modified', 'created', 'rating', 'size'])
-const GROUPS = computed(() => {
+const groupItems = computed(() =>
+  [['none', 'minus'], ['kind', 'category'], ['ext', 'file-code'], ['imported', 'calendar-plus'], ['modified', 'calendar-event'], ['created', 'calendar'], ['rating', 'star'], ['size', 'file'], ['name', 'letter-case'], ['location', 'device-desktop']].map(([id, icon]) => ({ id, icon, label: t(`layout.groupBy.${id}`) })),
+)
+const groupGroups = computed(() => {
   const current = groupValue.value
   const fits = (value, ok) => ok || value === current
-  const base = [['none', 'minus'], ['kind', 'category'], ['ext', 'file-code'], ['imported', 'calendar-plus'], ['modified', 'calendar-event'], ['created', 'calendar'], ['rating', 'star'], ['size', 'file'], ['name', 'letter-case'], ['location', 'device-desktop']].map(([value, icon]) => ({ value, icon, label: t(`layout.groupBy.${value}`) }))
-  for (const f of S.sidebar.fields.filter(sortsBy)) if (fits('field:' + f.key, fitsView(f, viewHolds.value.exts))) base.push({ value: 'field:' + f.key, label: f.label, icon: 'forms' })
-  return base
+  return groupFields(S.sidebar.fields.filter((f) => sortsBy(f) && fits('field:' + f.key, fitsView(f, viewHolds.value.exts))), 'field:')
 })
 const groupValue = computed({
   get: () => {
@@ -136,20 +158,13 @@ function clearSearch() {
   searchText.value = ''
   if (!inTags.value) requestSearch()
 }
-// fields come in groups by where they come from, folded until opened
-const scopeGroups = computed(() => {
-  const m = new Map()
-  for (const f of searchableFields()) {
-    if (!m.has(f.owner)) m.set(f.owner, { owner: f.owner, name: ownerName(f.owner), fields: [] })
-    m.get(f.owner).fields.push(f)
-  }
-  return [...m.values()]
-})
-const openGroups = reactive({})
-const groupOn = (g) => g.fields.filter((f) => scopeOn('field:' + f.key)).length
+// search scope items and grouped searchable fields for AppGroupedList
+const scopeItems = computed(() => SEARCH_SCOPES.map(([id, icon]) => ({ id, icon, label: t(`filters.scopes.${id}`) })))
+const scopeGroups = computed(() => groupFields(searchableFields(), 'field:'))
+const scopeChecked = computed(() => [...SEARCH_SCOPES.map(([id]) => id), ...searchableFields().map((f) => 'field:' + f.key)].filter((id) => scopeOn(id)))
 function toggleGroup(g) {
-  const on = groupOn(g) < g.fields.length
-  S.ui.searchScope = { ...S.ui.searchScope, ...Object.fromEntries(g.fields.map((f) => ['field:' + f.key, on])) }
+  const on = g.items.some((it) => !scopeOn(it.id))
+  S.ui.searchScope = { ...S.ui.searchScope, ...Object.fromEntries(g.items.map((it) => [it.id, on])) }
   saveUi()
   if (S.search.trim()) requestSearch()
 }
@@ -378,20 +393,14 @@ function toggleScope(k) {
         </div>
         <div v-else class="lp-row"><span>{{ $t('layout.pop.sortBy') }}</span>
           <InputGroup class="lp-sort">
-            <Select v-model="sortValue" :options="SORTS" optionLabel="label" optionValue="value" class="lp-select" filter autoFilterFocus>
-              <template #value="{ value }"><span class="row"><AppIcon :name="SORTS.find((v) => v.value === value)?.icon || 'arrows-sort'" /> {{ SORTS.find((v) => v.value === value)?.label }}</span></template>
-              <template #option="{ option }"><span class="row"><AppIcon :name="option.icon" /> {{ option.label }}</span></template>
-            </Select>
+            <AppGroupedSelect v-model="sortValue" :items="sortItems" :groups="sortGroups" joined :showGroupHint="false" class="lp-select" @open-change="fieldsPickerOpen = $event" />
             <InputGroupAddon><button class="addon-btn" :class="{ on: !lay.sort.desc }" v-tooltip="$t('layout.pop.ascending')" :aria-label="$t('layout.pop.ascending')" @click="lay.sort = { ...lay.sort, desc: false }; saveUi()"><AppIcon name="sort-ascending" :size="17" /></button></InputGroupAddon>
             <InputGroupAddon><button class="addon-btn" :class="{ on: lay.sort.desc }" v-tooltip="$t('layout.pop.descending')" :aria-label="$t('layout.pop.descending')" @click="lay.sort = { ...lay.sort, desc: true }; saveUi()"><AppIcon name="sort-descending" :size="17" /></button></InputGroupAddon>
           </InputGroup>
         </div>
         <div v-if="lay.view !== 'spectrum'" class="lp-row"><span>{{ $t('layout.pop.groupBy') }}</span>
           <InputGroup class="lp-sort">
-            <Select v-model="groupValue" :options="GROUPS" optionLabel="label" optionValue="value" class="lp-select" filter autoFilterFocus>
-              <template #value="{ value }"><span class="row"><AppIcon :name="GROUPS.find((v) => v.value === value)?.icon || 'category'" /> {{ GROUPS.find((v) => v.value === value)?.label }}</span></template>
-              <template #option="{ option }"><span class="row"><AppIcon :name="option.icon" /> {{ option.label }}</span></template>
-            </Select>
+            <AppGroupedSelect v-model="groupValue" :items="groupItems" :groups="groupGroups" joined :showGroupHint="false" class="lp-select" @open-change="fieldsPickerOpen = $event" />
             <InputGroupAddon><button class="addon-btn" :class="{ on: !groupDesc && groupValue !== 'none' }" :disabled="groupValue === 'none'" v-tooltip="$t('layout.pop.ascending')" :aria-label="$t('layout.pop.ascending')" @click="setGroupDesc(false)"><AppIcon name="sort-ascending" :size="17" /></button></InputGroupAddon>
             <InputGroupAddon><button class="addon-btn" :class="{ on: groupDesc && groupValue !== 'none' }" :disabled="groupValue === 'none'" v-tooltip="$t('layout.pop.descending')" :aria-label="$t('layout.pop.descending')" @click="setGroupDesc(true)"><AppIcon name="sort-descending" :size="17" /></button></InputGroupAddon>
           </InputGroup>
@@ -425,37 +434,16 @@ function toggleScope(k) {
       <InputText id="search-box" v-model="searchText" :placeholder="$t('layout.search.placeholder')" spellcheck="false" @input="searchTyped" @keydown.enter="!inTags && requestSearch()" @keydown.esc="clearSearch" />
       <InputGroupAddon v-if="searchText"><button class="addon-btn" :aria-label="$t('layout.search.clear')" @click="clearSearch"><AppIcon name="x" :size="14" /></button></InputGroupAddon>
     </InputGroup>
-    <Popover ref="histPop">
-      <div class="hist">
-        <div class="section-title scope-title">{{ $t('layout.search.in') }}</div>
-        <div v-for="[k, ic] in SEARCH_SCOPES" :key="k" class="scope-row" @click="toggleScope(k)">
-          <AppIcon :name="ic" :size="18" /><span class="grow">{{ $t(`filters.scopes.${k}`) }}</span>
-          <AppIcon v-if="scopeOn(k)" name="check" :size="16" />
-        </div>
-        <template v-if="scopeGroups.length">
-          <hr />
-          <div class="scope-fields">
-            <template v-for="g in scopeGroups" :key="g.owner">
-              <div class="scope-row" @click="openGroups[g.owner] = !openGroups[g.owner]">
-                <AppIcon :name="openGroups[g.owner] ? 'chevron-down' : 'chevron-right'" :size="16" /><span class="grow ellipsis">{{ g.name }}</span>
-                <span class="count">{{ groupOn(g) }}/{{ g.fields.length }}</span>
-                <button class="icon-btn mini" v-tooltip="groupOn(g) < g.fields.length ? $t('layout.search.selectAll') : $t('layout.search.selectNone')" @click.stop="toggleGroup(g)"><AppIcon :name="groupOn(g) === g.fields.length ? 'square-check' : groupOn(g) ? 'square-minus' : 'square'" :size="16" /></button>
-              </div>
-              <template v-if="openGroups[g.owner]">
-                <div v-for="f in g.fields" :key="f.key" class="scope-row sub" @click="toggleScope('field:' + f.key)">
-                  <span class="grow ellipsis">{{ f.label }}</span>
-                  <AppIcon v-if="scopeOn('field:' + f.key)" name="check" :size="16" />
-                </div>
-              </template>
-            </template>
+    <Popover ref="histPop" class="list-pop" @show="scopeList?.reset()">
+      <AppGroupedList ref="scopeList" class="hist" mode="multi" groupToggle :items="scopeItems" :groups="scopeGroups" :modelValue="scopeChecked" maxHeight="42vh" @toggle="(it) => toggleScope(it.id)" @toggle-group="toggleGroup">
+        <template #header><div class="section-title scope-title">{{ $t('layout.search.in') }}</div></template>
+        <template v-if="recentWords.length" #footer>
+          <div class="hist-foot">
+            <div class="section-title scope-title">{{ $t('layout.search.recent') }}</div>
+            <div v-for="h in recentWords" :key="h" class="hist-row ellipsis" @click="pickHistory(h)">{{ h }}</div>
           </div>
         </template>
-        <template v-if="recentWords.length">
-          <hr />
-          <div class="section-title scope-title">{{ $t('layout.search.recent') }}</div>
-          <div v-for="h in recentWords" :key="h" class="hist-row ellipsis" @click="pickHistory(h)">{{ h }}</div>
-        </template>
-      </div>
+      </AppGroupedList>
     </Popover>
   </template>
 
@@ -503,18 +491,9 @@ function toggleScope(k) {
 .search.stacked { width: auto; margin: calc(0.42rem * var(--g)) calc(0.7rem * var(--g)); flex: none; }
 .search .p-inputtext { min-width: 0; }
 .search.error :is(.p-inputtext, .p-inputgroupaddon) { border-color: var(--danger); }
-.hist { width: round(17.48rem, 1px); display: flex; flex-direction: column; gap: 0.14rem; font-size: 1rem; }
-/* the fields scroll by themselves, so the menu never runs off the window */
-.scope-fields { max-height: 40vh; overflow-y: auto; display: flex; flex-direction: column; gap: 0.14rem; }
-/* rows keep their height in the scrolling list rather than squeezing to fit it */
-.scope-fields > .scope-row { flex: none; }
-.scope-row.sub { padding-left: calc(2.1rem * var(--g)); }
-.scope-row .count { color: var(--text-faint); font-size: 0.92rem; }
-.scope-row .icon-btn.mini { min-width: round(1.68rem, 1px); height: round(1.68rem, 1px); padding: 0; }
-.scope-title { padding: 0.14rem calc(0.42rem * var(--g)) calc(0.28rem * var(--g)); }
-.scope-row { display: flex; align-items: center; gap: calc(0.56rem * var(--g)); height: round(2.1rem, 1px); padding: 0 calc(0.42rem * var(--g)); border-radius: calc(6px * var(--r)); cursor: default; }
-.scope-row .ico { color: var(--text-muted); }
-.scope-row:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
+.hist { width: round(18.18rem, 1px); }
+.scope-title { padding: calc(0.42rem * var(--g)) calc(0.63rem * var(--g)) calc(0.14rem * var(--g)); }
+.hist-foot { border-top: 1px solid var(--border); padding: calc(0.28rem * var(--g)); display: flex; flex-direction: column; gap: 1px; }
 .hist-row { padding: calc(0.35rem * var(--g)) calc(0.56rem * var(--g)); border-radius: calc(6px * var(--r)); cursor: pointer; font-size: 0.85rem; }
 .hist-row:hover { background: var(--hover); }
 .lp-zoom { display: inline-flex; align-items: center; gap: 0.14rem; }

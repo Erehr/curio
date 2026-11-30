@@ -3,8 +3,9 @@ import { computed } from 'vue'
 import Select from 'openvue/select'
 import Button from 'openvue/button'
 import { S } from '../app/state.js'
-import { ownerName } from './query.js'
+import { groupFields, ownerName } from './query.js'
 import AppIcon from '../shared/AppIcon.vue'
+import AppGroupedSelect from '../shared/AppGroupedSelect.vue'
 import SmartFolderDialogRuleValue from './SmartFolderDialogRuleValue.vue'
 import { OPS, opLabel, propLabel, propsWith, allProps, fieldGroups, newGroup, newRule, ruleKey, ruleType, pairedField, fitValue, QUERY_PROP, FIELD_PROP } from './smartRules.js'
 
@@ -15,7 +16,7 @@ const ALL_PROPS = computed(() => allProps(S.sidebar.fields))
 const propsFor = (r) => (r.prop === QUERY_PROP[0] ? [QUERY_PROP, ...PROPS.value] : PROPS.value)
 const typeOf = (r) => ruleType(r, ALL_PROPS.value)
 const optionsOf = (r) => ALL_PROPS.value.find((p) => p[0] === ruleKey(r))?.[3] || []
-const anyFields = computed(() => fieldGroups(S.sidebar.fields, ownerName))
+const anyFieldGroups = computed(() => groupFields(fieldGroups(S.sidebar.fields, ownerName).flatMap((g) => g.items)))
 const pairOf = (r) => (r.op === '=' ? pairedField(ruleKey(r), S.sidebar.fields) : null)
 function removeRule(gi, ri) {
   const g = props.groups[gi]
@@ -59,7 +60,7 @@ function changeOp(r) {
         <div class="sf-group-body">
           <div v-for="(r, ri) in g.rules" :key="ri" class="rule-row">
             <Select v-model="r.prop" :options="propsFor(r)" :optionLabel="propLabel" :optionValue="(p) => p[0]" filter autoFilterFocus class="pp" @change="changeProp(r)" />
-            <Select v-if="r.prop === FIELD_PROP[0]" v-model="r.field" :options="anyFields" optionLabel="label" optionValue="key" optionGroupLabel="label" optionGroupChildren="items" filter autoFilterFocus :placeholder="$t('filters.rules.field')" class="pp" @change="changeField(r)" />
+            <AppGroupedSelect v-if="r.prop === FIELD_PROP[0]" v-model="r.field" :groups="anyFieldGroups" :placeholder="$t('filters.rules.field')" :showGroupHint="false" class="pp" @change="changeField(r)" />
             <Select v-if="typeOf(r) !== 'query'" v-model="r.op" :options="OPS[typeOf(r)]" :optionLabel="(o) => opLabel(typeOf(r), o)" :optionValue="(o) => o[0]" class="op" @change="changeOp(r)" />
             <SmartFolderDialogRuleValue :rule="r" :type="typeOf(r)" :options="optionsOf(r)" :paired="pairOf(r)" />
             <Button severity="secondary" size="small" class="step-btn" :aria-label="$t('filters.rules.remove')" @click="removeRule(gi, ri)"><template #icon><AppIcon name="minus" :size="15" /></template></Button>
