@@ -83,18 +83,22 @@ pub(super) async fn transfer(state: tauri::State<'_, AppState>, action: String, 
     })
 }
 
-/// How many files an import would copy onto names already taken in their folders; the window asks what to do with them before `add_paths`.
+/// How many files an import would copy onto names already taken in their folders, plus the library's clash policy.
 #[tauri::command]
 pub(super) async fn import_clashes(state: tauri::State<'_, AppState>, paths: Vec<String>, copy: bool, folder: Option<i64>) -> R<serde_json::Value> {
     let files: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
-    let scan = state.with_lib(|l| Ok(l.ctx_scan_options()))?;
-    let (count, names) = state.read(|db| crate::core::import::count_clashes(db, &files, copy, folder, &scan))?;
-    Ok(serde_json::json!({ "count": count, "names": names }))
+    let (scan, lp, policy) = state.with_lib(|l| Ok((l.ctx_scan_options(), l.paths().clone(), l.settings().import_clash)))?;
+    let (count, identical, names) = if policy == "ask" {
+        state.read(|db| crate::core::import::count_clashes(db, &lp, &files, copy, folder, &scan))?
+    } else {
+        (0, 0, vec![])
+    };
+    Ok(serde_json::json!({ "count": count, "identical": identical, "names": names, "policy": policy }))
 }
 
 /// Files handed over by another window, the API or the command line, linked where they are.
 pub(super) fn add_files(state: &AppState, paths: Vec<PathBuf>, how: &'static str) -> R<()> {
-    state.with_lib(|lib| edits::add_paths(lib, paths, false, false, None, OnClash::Keep, None, how))
+    state.with_lib(|lib| edits::add_paths(lib, paths, false, false, false, None, OnClash::Keep, None, how))
 }
 
 /// How often an import under way refreshes what's on screen.

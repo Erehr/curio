@@ -196,7 +196,15 @@
         "maintenanceLabel": "Maintenance interval",
         "minutes": "{minutes} min",
         "duplicateNames": "Duplicate names",
-        "exampleName": "photo"
+        "exampleName": "photo",
+        "importClash": "Existing files on import",
+        "importClashDesc": "What importing or dropping does when a folder already has a file of that name. In Ask mode, identical files are still skipped.",
+        "clashPolicies": {
+          "skip": "Skip",
+          "ask": "Ask",
+          "keep": "Keep both",
+          "replace": "Replace"
+        }
       }
     },
     "notifications": {
@@ -3605,7 +3613,12 @@
       "added": "Added {count} item | Added {count} items",
       "addedTo": "Added {count} item to {folder} | Added {count} items to {folder}",
       "moved": "Moved {count} item | Moved {count} items",
-      "movedTo": "Moved {count} item to {folder} | Moved {count} items to {folder}"
+      "movedTo": "Moved {count} item to {folder} | Moved {count} items to {folder}",
+      "skipped": "Skipped {count} existing file | Skipped {count} existing files",
+      "addedSkipped": "Added {count} item ({skipped} skipped) | Added {count} items ({skipped} skipped)",
+      "addedToSkipped": "Added {count} item to {folder} ({skipped} skipped) | Added {count} items to {folder} ({skipped} skipped)",
+      "movedSkipped": "Moved {count} item ({skipped} skipped) | Moved {count} items ({skipped} skipped)",
+      "movedToSkipped": "Moved {count} item to {folder} ({skipped} skipped) | Moved {count} items to {folder} ({skipped} skipped)"
     },
     "saved": {
       "one": "Saved {name}",

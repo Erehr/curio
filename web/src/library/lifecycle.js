@@ -67,16 +67,21 @@ export async function addPaths(paths, copy, folder = null, move = false) {
   await importPaths(paths, copy, target, move)
 }
 
-/** Import into `folder` (null = the library's top level). Copies or moves onto names already taken there ask first: keep both, replace or skip. */
+/** Import into `folder` (null = the library's top level). Existing names follow the library's import clash setting; in Ask mode, byte-identical files are skipped automatically. */
 export async function importPaths(paths, copy, folder, move = false) {
   const intoStore = copy || move
-  const go = async (clash) => {
-    await run('item.add.fromPaths', { paths, copy: intoStore, move, folders: folder != null ? [folder] : [], onClash: clash ?? null })
+  const go = async (clash, skipIdentical = false) => {
+    await run('item.add.fromPaths', { paths, copy: intoStore, move, folders: folder != null ? [folder] : [], onClash: clash ?? null, skipIdentical })
     if (folder != null) remember('folders', folder)
     pollStatus()
   }
-  const c = await call('import_clashes', { paths, copy: intoStore, folder }).catch(() => ({ count: 0 }))
-  if (!c.count) return go('keep')
+  if (!intoStore) return go('keep')
+  const c = await call('import_clashes', { paths, copy: intoStore, folder }).catch(() => ({ count: 0, identical: 0, names: [], policy: 'skip' }))
+  const policy = c.policy || 'skip'
+  if (policy === 'skip') return go('skip')
+  if (policy === 'keep') return go('keep')
+  if (policy === 'replace') return go('replace')
+  if (!c.count) return go(c.identical ? 'skip' : 'keep')
   const some = c.names.join(', ') + (c.count > c.names.length ? ', …' : '')
   S.dialogs.choice = {
     title: t('library.clash.title', { count: c.count }),
@@ -86,7 +91,7 @@ export async function importPaths(paths, copy, folder, move = false) {
       { label: t('library.clash.replace'), value: 'replace', severity: 'danger' },
       { label: t('library.clash.skip'), value: 'skip', severity: 'secondary' },
     ],
-    pick: go,
+    pick: (v) => go(v, true),
   }
 }
 

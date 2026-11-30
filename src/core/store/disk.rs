@@ -125,7 +125,7 @@ pub fn copy_verified(src: &Path, dest: &Path) -> io::Result<()> {
     res
 }
 
-pub(super) fn same_file(a: &Path, b: &Path) -> bool {
+pub(crate) fn same_file(a: &Path, b: &Path) -> bool {
     match (filesystem::file_key(a), filesystem::file_key(b)) {
         (Some(x), Some(y)) => x == y,
         _ => false,

@@ -246,6 +246,22 @@ impl Db {
         self.refresh_fts(&holders)
     }
 
+    /// Removes the retired Eagle `imported_id` custom field and its values from older libraries.
+    pub fn drop_legacy_imported_id(&self) -> DbResult<usize> {
+        let Some(id) = self.conn.query_row("SELECT id FROM fields WHERE key = 'imported_id' AND owner = 'import'", [], |r| r.get::<_, i64>(0)).optional().map_err(e)? else {
+            return Ok(0);
+        };
+        let holders: Vec<AssetId> = {
+            let mut st = self.conn.prepare("SELECT DISTINCT asset_id FROM field_values WHERE field_id = ?").map_err(e)?;
+            let rows = st.query_map([id], |r| r.get(0)).map_err(e)?;
+            rows.filter_map(|r| r.ok()).collect()
+        };
+        self.conn.execute("DELETE FROM field_values WHERE field_id = ?", [id]).map_err(e)?;
+        self.conn.execute("DELETE FROM fields WHERE id = ?", [id]).map_err(e)?;
+        self.refresh_fts(&holders)?;
+        Ok(holders.len())
+    }
+
     pub fn field_values(&self, asset: AssetId) -> DbResult<Vec<FieldValue>> {
         let mut st = self
             .conn

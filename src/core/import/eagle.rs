@@ -237,21 +237,8 @@ fn dot_library_item(info: &Path) -> Option<(serde_json::Value, String, PathBuf)>
     file.is_file().then_some((item, file_name, file))
 }
 
-/// The field that keeps an item's id from its `.library`, so importing it again leaves its items alone.
-fn imported_id_field(db: &Db) -> DbResult<FieldDef> {
-    let mut f = FieldDef::new("imported_id", "Imported ID", crate::core::model::FieldType::Text, "import");
-    f.id = db.define_field(&f)?;
-    Ok(f)
-}
-
-fn existing_imported_ids(db: &Db, field: &FieldDef) -> HashSet<String> {
-    let Ok(mut st) = db.conn.prepare("SELECT text_value FROM field_values WHERE field_id = ? AND text_value IS NOT NULL") else { return HashSet::new() };
-    let Ok(rows) = st.query_map([field.id], |r| r.get::<_, String>(0)) else { return HashSet::new() };
-    rows.flatten().collect()
-}
-
-/// Everything the `.library` knew about an item, onto `id`: tags, folders, rating, note, link, palette, dates, trash, and its id there.
-fn dot_library_metadata(db: &Db, id: AssetId, item: &serde_json::Value, folders: &HashMap<String, i64>, field: &FieldDef, already_in: Option<i64>) -> DbResult<()> {
+/// Everything the `.library` knew about an item, onto `id`: tags, folders, rating, note, link, palette, dates and trash.
+fn dot_library_metadata(db: &Db, id: AssetId, item: &serde_json::Value, folders: &HashMap<String, i64>, already_in: Option<i64>) -> DbResult<()> {
     if let Some(t) = item["modificationTime"].as_i64() {
         db.conn.prepare_cached("UPDATE assets SET added_at = ? WHERE id = ?").and_then(|mut st| st.execute(rusqlite::params![t, id])).map_err(|e| e.to_string())?;
     }
@@ -287,11 +274,6 @@ fn dot_library_metadata(db: &Db, id: AssetId, item: &serde_json::Value, folders:
             db.conn.prepare_cached("UPDATE assets SET palette = ? WHERE id = ?").and_then(|mut st| st.execute(rusqlite::params![crate::core::images::color::palette_to_json(&pal), id])).map_err(|e| e.to_string())?;
         }
     }
-    if let Some(eid) = item["id"].as_str() {
-        if db.set_field_no_fts(&[id], field, &RawValue::Text(eid.to_string()))? {
-            db.refresh_fts(&[id])?;
-        }
-    }
     if item["isDeleted"].as_bool() == Some(true) {
         db.set_deleted(&[id], true)?;
     }
@@ -310,7 +292,6 @@ pub fn import_dot_library(db: &mut Db, lib: &Path, under: Option<i64>) -> DbResu
     let mut made = ImportedStructure::load(db);
     let folder_map = dot_library_structure(db, lib, &meta, under, &mut made, &mut stats)?;
     made.save(db)?;
-    let field = imported_id_field(db)?;
     for chunk in dot_library_infos(lib)?.chunks(crate::core::consts::SCAN_BATCH) {
         // read and hash the batch first, so the transaction only writes
         let mut ready = Vec::with_capacity(chunk.len());
@@ -352,7 +333,7 @@ pub fn import_dot_library(db: &mut Db, lib: &Path, under: Option<i64>) -> DbResu
         db.tx(|db| {
             for (item, f) in &ready {
                 let id = db.insert_scanned(root_id, f)?;
-                dot_library_metadata(db, id, item, &folder_map, &field, None)?;
+                dot_library_metadata(db, id, item, &folder_map, None)?;
                 stats.items += 1;
             }
             Ok(())
@@ -372,7 +353,13 @@ fn links_reach(src: &Path, managed: &Path) -> bool {
     ok
 }
 
-/// Bring a `.library` into this library's store: each item's file goes into the directory of its first folder there under its name there (the others get links), with the same folders, tags, ratings, notes, links, palettes and smart folders; items in its trash land in the trash. With `link`, files on the store's drive come in as hard links to the `.library`'s own, so they take no more space and stay when it is deleted; the rest are copied. Items imported from it before are left alone. The `.library` itself is only read.
+fn existing_managed_keys(db: &Db, root_id: i64) -> HashSet<String> {
+    let Ok(mut st) = db.conn.prepare("SELECT file_key FROM assets WHERE root_id = ? AND file_key IS NOT NULL") else { return HashSet::new() };
+    let Ok(rows) = st.query_map([root_id], |r| r.get::<_, String>(0)) else { return HashSet::new() };
+    rows.flatten().collect()
+}
+
+/// Bring a `.library` into this library's store: each item's file goes into the directory of its first folder there under its name there (the others get links), with the same folders, tags, ratings, notes, links, palettes and smart folders; items in its trash land in the trash. With `link`, files on the store's drive come in as hard links to the `.library`'s own, so they take no more space and stay when it is deleted; the rest are copied. Items already in the store are skipped. The `.library` itself is only read.
 #[allow(clippy::too_many_arguments)]
 pub fn import_dot_library_copy(db: &mut Db, paths: &LibraryPaths, lib: &Path, under: Option<i64>, style: SuffixStyle, link: bool, step: &dyn Fn(ImportStep), cancel: &std::sync::atomic::AtomicBool) -> DbResult<(DotLibraryStats, Vec<AssetId>)> {
     let mut stats = DotLibraryStats::default();
@@ -380,9 +367,8 @@ pub fn import_dot_library_copy(db: &mut Db, paths: &LibraryPaths, lib: &Path, un
     let mut made = ImportedStructure::load(db);
     let folder_map = dot_library_structure(db, lib, &meta, under, &mut made, &mut stats)?;
     made.save(db)?;
-    let field = imported_id_field(db)?;
-    let mut existing = existing_imported_ids(db, &field);
     let root_id = managed_root(db, paths)?;
+    let mut existing_keys = existing_managed_keys(db, root_id);
     let infos = dot_library_infos(lib)?;
     // decided once, so a library on another drive doesn't try and fail for every file
     let mut linking: Option<bool> = (!link).then_some(false);
@@ -403,11 +389,18 @@ pub fn import_dot_library_copy(db: &mut Db, paths: &LibraryPaths, lib: &Path, un
                 stats.skipped += 1;
                 continue;
             };
-            if item["id"].as_str().is_some_and(|eid| existing.contains(eid)) {
+            let first = item["folders"].as_array().into_iter().flatten().filter_map(|f| f.as_str()).find_map(|f| folder_map.get(f).copied());
+            let key = filesystem::file_key(&file);
+            if key.as_deref().is_some_and(|k| existing_keys.contains(k)) {
                 stats.already += 1;
                 continue;
             }
-            let first = item["folders"].as_array().into_iter().flatten().filter_map(|f| f.as_str()).find_map(|f| folder_map.get(f).copied());
+            if let Some(clash_rel) = crate::core::store::clash_path(db, first, &file_name) {
+                if db.member_placement_at(&clash_rel, first).is_some() && crate::core::import::same_file_bytes(&file, &crate::core::store::abs(paths, &clash_rel)) {
+                    stats.already += 1;
+                    continue;
+                }
+            }
             let linked = *linking.get_or_insert_with(|| links_reach(&file, &paths.managed));
             let rel = match crate::core::store::target_for(db, paths, first, &file_name, OnClash::Keep, style) {
                 Ok(crate::core::store::Target::New(rel)) => rel,
@@ -428,8 +421,8 @@ pub fn import_dot_library_copy(db: &mut Db, paths: &LibraryPaths, lib: &Path, un
                 stats.skipped += 1;
                 continue;
             }
-            if let Some(eid) = item["id"].as_str() {
-                existing.insert(eid.to_string());
+            if let Some(k) = key.or_else(|| filesystem::file_key(&dest)) {
+                existing_keys.insert(k);
             }
             staged.push((item, file_name, dest, first));
         }
@@ -448,7 +441,7 @@ pub fn import_dot_library_copy(db: &mut Db, paths: &LibraryPaths, lib: &Path, un
                 if let (Some(w), Some(h)) = (item["width"].as_i64().filter(|w| *w > 0), item["height"].as_i64().filter(|h| *h > 0)) {
                     db.conn.prepare_cached("UPDATE assets SET width = COALESCE(width, ?), height = COALESCE(height, ?) WHERE id = ?").and_then(|mut st| st.execute(rusqlite::params![w, h, id])).map_err(|e| e.to_string())?;
                 }
-                dot_library_metadata(db, id, item, &folder_map, &field, *first)?;
+                dot_library_metadata(db, id, item, &folder_map, *first)?;
                 stats.items += 1;
                 batch_ids.push(id);
             }

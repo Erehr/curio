@@ -290,7 +290,7 @@ pub fn bring_in(
     cancel: &std::sync::atomic::AtomicBool,
 ) -> DbResult<Vec<AssetId>> {
     let step = |s: ImportStep| progress(s.done, s.name);
-    bring_in_stepped(db, paths, files, copy, false, folder, style, clash, transfer, scan, &step, cancel)
+    bring_in_stepped(db, paths, files, copy, false, false, folder, style, clash, transfer, scan, &step, cancel).map(|(ids, _)| ids)
 }
 
 /// Where an import has got to, reported after every file. `total` is 0 while a location's scan counts as it goes.
@@ -337,22 +337,54 @@ fn copies_in(f: &Path, copy: bool, locations: &[PathBuf]) -> bool {
     !locations.iter().any(|l| f.starts_with(l))
 }
 
-/// How many of the files an import would copy take a name already used in the folder they go to (by an item there, or by an earlier file of the same import), and the first few such names. Nothing is created.
-pub fn count_clashes(db: &Db, files: &[PathBuf], copy: bool, folder: Option<i64>, scan: &crate::core::scan::ScanOptions) -> DbResult<(usize, Vec<String>)> {
+/// Whether two files on disk have identical bytes: fast path via same `file_key` or size + quick hash, then full content hash.
+pub fn same_file_bytes(a: &Path, b: &Path) -> bool {
+    if store::disk::same_file(a, b) {
+        return true;
+    }
+    let (Ok(ma), Ok(mb)) = (std::fs::metadata(a), std::fs::metadata(b)) else { return false };
+    if ma.len() != mb.len() {
+        return false;
+    }
+    let len = ma.len();
+    if len == 0 {
+        return true;
+    }
+    let (Ok(qa), Ok(qb)) = (filesystem::quick_hash(a, len), filesystem::quick_hash(b, len)) else { return false };
+    if qa != qb {
+        return false;
+    }
+    if len <= 131_072 {
+        return true;
+    }
+    matches!((filesystem::content_hash(a), filesystem::content_hash(b)), (Ok(ha), Ok(hb)) if ha == hb)
+}
+
+/// How many of the files an import would copy clash with names already used in the folder they go to: returns `(differing_clashes, identical_clashes, first_differing_names)`. Nothing is created.
+pub fn count_clashes(db: &Db, paths: &LibraryPaths, files: &[PathBuf], copy: bool, folder: Option<i64>, scan: &crate::core::scan::ScanOptions) -> DbResult<(usize, usize, Vec<String>)> {
     let mut seen: HashSet<(String, String)> = HashSet::new();
-    let (mut n, mut names) = (0, vec![]);
+    let (mut diff, mut identical, mut names) = (0, 0, vec![]);
     let locations = folder_locations(db)?;
-    let mut check = |target: Result<Option<i64>, String>, name: String| {
+    let mut check = |src: &Path, target: Result<Option<i64>, String>, name: String| {
         // a folder not made yet has no items, only earlier files of this import
-        let taken = match &target {
-            Ok(f) => store::clash_path(db, *f, &name).is_some_and(|rel| db.member_placement_at(&rel, *f).is_some()),
-            Err(_) => false,
+        let existing = match &target {
+            Ok(f) => store::clash_path(db, *f, &name).filter(|rel| db.member_placement_at(rel, *f).is_some()),
+            Err(_) => None,
         };
         let key = (format!("{target:?}"), store::clean_name(&name, false).to_lowercase());
-        if !seen.insert(key) || taken {
-            n += 1;
+        if !seen.insert(key) {
+            diff += 1;
             if names.len() < 5 {
                 names.push(name);
+            }
+        } else if let Some(rel) = existing {
+            if same_file_bytes(src, &store::abs(paths, &rel)) {
+                identical += 1;
+            } else {
+                diff += 1;
+                if names.len() < 5 {
+                    names.push(name);
+                }
             }
         }
     };
@@ -361,7 +393,7 @@ pub fn count_clashes(db: &Db, files: &[PathBuf], copy: bool, folder: Option<i64>
             continue;
         }
         if !f.is_dir() {
-            check(Ok(folder), filesystem::name_of(f));
+            check(f, Ok(folder), filesystem::name_of(f));
             continue;
         }
         let top = f.parent().unwrap_or(f);
@@ -374,10 +406,10 @@ pub fn count_clashes(db: &Db, files: &[PathBuf], copy: bool, folder: Option<i64>
                     missing => missing,
                 };
             }
-            check(at, filesystem::name_of(&file));
+            check(&file, at, filesystem::name_of(&file));
         }
     }
-    Ok((n, names))
+    Ok((diff, identical, names))
 }
 
 /// Checks that none of `files` are unsafe to move out of their current place (a library's store, a folder containing this library, an Eagle library, or a read-only location).
@@ -411,7 +443,7 @@ fn prune_empty_dirs(dir: &Path) {
     }
 }
 
-/// Bring files in one at a time, so they show up (and land in `folder`) while the rest still copy or move. Copies and moves go straight into their folder's directory; a name already taken there follows `clash`.
+/// Bring files in one at a time, so they show up (and land in `folder`) while the rest still copy or move. Copies and moves go straight into their folder's directory; a name already taken there follows `clash`. Returns `(added_ids, skipped_count)`.
 #[allow(clippy::too_many_arguments)]
 pub fn bring_in_stepped(
     db: &mut Db,
@@ -419,6 +451,7 @@ pub fn bring_in_stepped(
     files: &[PathBuf],
     copy: bool,
     take: bool,
+    skip_identical: bool,
     folder: Option<i64>,
     style: SuffixStyle,
     clash: OnClash,
@@ -426,7 +459,7 @@ pub fn bring_in_stepped(
     scan: &crate::core::scan::ScanOptions,
     step: &dyn Fn(ImportStep),
     cancel: &std::sync::atomic::AtomicBool,
-) -> DbResult<Vec<AssetId>> {
+) -> DbResult<(Vec<AssetId>, usize)> {
     use std::sync::atomic::Ordering;
     if take {
         check_movable(db, paths, files)?;
@@ -476,6 +509,7 @@ pub fn bring_in_stepped(
     let mut copied: std::collections::HashMap<PathBuf, AssetId> = std::collections::HashMap::new();
     let mut made: std::collections::HashMap<(Option<i64>, String), i64> = std::collections::HashMap::new();
     let mut ids = Vec::new();
+    let mut skipped = 0usize;
     let mut done = 0;
     for f in &work {
         if cancel.load(Ordering::Relaxed) {
@@ -525,17 +559,25 @@ pub fn bring_in_stepped(
                 None => folder,
             };
             let clash = if brought.contains(f) { OnClash::Keep } else { clash };
-            let incoming = if take { Incoming::Moved(f) } else { Incoming::File(f) };
-            let (id, outcome) = import_one(db, paths, incoming, &filesystem::name_of(f), target, clash, style, None)?;
-            replaced = outcome == Outcome::Replaced;
-            already_in_target = outcome == Outcome::New;
-            if outcome == Outcome::New {
-                copied.insert(f.clone(), id);
-            }
-            if outcome == Outcome::Skipped {
+            let name = filesystem::name_of(f);
+            let same_existing = skip_identical && !brought.contains(f) && clash != OnClash::Skip && store::clash_path(db, target, &name).is_some_and(|rel| db.member_placement_at(&rel, target).is_some() && same_file_bytes(f, &store::abs(paths, &rel)));
+            if same_existing {
+                skipped += 1;
                 vec![]
             } else {
-                vec![id]
+                let incoming = if take { Incoming::Moved(f) } else { Incoming::File(f) };
+                let (id, outcome) = import_one(db, paths, incoming, &name, target, clash, style, None)?;
+                replaced = outcome == Outcome::Replaced;
+                already_in_target = outcome == Outcome::New;
+                if outcome == Outcome::New {
+                    copied.insert(f.clone(), id);
+                }
+                if outcome == Outcome::Skipped {
+                    skipped += 1;
+                    vec![]
+                } else {
+                    vec![id]
+                }
             }
         } else {
             crate::core::scan::add_loose_files(db, std::slice::from_ref(f), &scan.companions)?
@@ -587,7 +629,7 @@ pub fn bring_in_stepped(
             }
         }
     }
-    Ok(ids)
+    Ok((ids, skipped))
 }
 
 /// The library folder at `chain` below `parent`, made where missing; a folder of that name already there is used.

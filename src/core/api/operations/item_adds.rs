@@ -128,6 +128,9 @@ pub(super) struct PathsParams {
     /// When a copied file's name is taken in its folder: keep both (default), replace or skip.
     #[serde(default)]
     pub(super) on_clash: Option<String>,
+    /// Skip files whose name and content already match an item in the target folder, even when onClash is keep or replace.
+    #[serde(default)]
+    pub(super) skip_identical: bool,
     /// Answer once the items are in, with their ids, waiting up to two minutes, instead of at once.
     #[serde(default)]
     pub(super) wait: bool,
@@ -171,7 +174,7 @@ fn add_paths_once(c: &Ctx, p: PathsParams, req: Option<crate::core::api::request
         }
         r
     });
-    with_library(c.host, |lib| edits::add_paths(lib, paths, p.copy || p.take, p.take, first, clash, Some(after), how))?;
+    with_library(c.host, |lib| edits::add_paths(lib, paths, p.copy || p.take, p.take, p.skip_identical, first, clash, Some(after), how))?;
     if !wait {
         return Ok(json!({"success": true, "queued": true}));
     }

@@ -44,6 +44,9 @@ pub struct LibrarySettings {
     /// How a second file of the same name in one folder of the managed store is numbered.
     #[serde(default)]
     pub name_suffix: crate::core::store::SuffixStyle,
+    /// What importing or dropping does when a file name already exists in the target folder: `skip` (default), `ask`, `keep` or `replace`.
+    #[serde(default = "default_import_clash")]
+    pub import_clash: String,
     /// A camera RAW file and the JPEG or HEIC of the same name beside it: `off` keeps both as items, `jpeg` or `raw` makes that one the item.
     #[serde(default = "default_raw_pairs")]
     pub raw_pairs: String,
@@ -77,6 +80,10 @@ fn default_raw_pairs() -> String {
     "off".into()
 }
 
+fn default_import_clash() -> String {
+    "skip".into()
+}
+
 fn default_backup_keep() -> usize {
     10
 }
@@ -100,6 +107,7 @@ impl Default for LibrarySettings {
             backup_every_hours: default_backup_every_hours(),
             backup_dir: String::new(),
             name_suffix: Default::default(),
+            import_clash: default_import_clash(),
             raw_pairs: default_raw_pairs(),
         }
     }
@@ -128,6 +136,7 @@ impl LibrarySettings {
         read(map, "backup_every_hours", &mut s.backup_every_hours);
         read(map, "backup_dir", &mut s.backup_dir);
         read(map, "name_suffix", &mut s.name_suffix);
+        read(map, "import_clash", &mut s.import_clash);
         read(map, "raw_pairs", &mut s.raw_pairs);
         s
     }

@@ -798,6 +798,8 @@ declare namespace Curio {
     rating?: number;
     /** Names this add: a second call with the same id within ten minutes answers what the first did (`queued` while it runs), with `repeat: true`, and adds nothing. Up to 128 characters. */
     requestId?: string;
+    /** Skip files whose name and content already match an item in the target folder, even when onClash is keep or replace. */
+    skipIdentical?: boolean;
     /** Where the new items came from, such as the page a video was downloaded from. */
     sourceUrl?: string;
     /** Tags for the new items; new names are created. */

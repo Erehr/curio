@@ -264,6 +264,7 @@ impl Library {
         // journalled paths are resolved against the managed root, so it has to point here before recovery
         db.repoint_managed_root(&paths.managed.to_string_lossy())?;
         db.refold_placement_keys()?;
+        db.drop_legacy_imported_id()?;
         // a restored backup's file work was recorded against the files as they were then
         if !known_here || restored {
             let (why, whence) = if restored { (SET_ASIDE_RESTORED, "before the backup was restored") } else { (SET_ASIDE_NEW, "where this library came from") };

@@ -193,7 +193,7 @@ pub type AfterImport = Box<dyn FnOnce(&Db, &[AssetId]) -> DbResult<()> + Send>;
 
 /// Files and folders dropped or sent to the library, imported on the scanner thread with progress; `after` then runs on the new items, and `how` says where they came from (see `Changed::how`). With `take`, files and folders are moved into the library instead of copied.
 #[allow(clippy::too_many_arguments)]
-pub fn add_paths(lib: &Library, paths: Vec<PathBuf>, copy: bool, take: bool, folder: Option<i64>, clash: OnClash, after: Option<AfterImport>, how: &'static str) -> DbResult<()> {
+pub fn add_paths(lib: &Library, paths: Vec<PathBuf>, copy: bool, take: bool, skip_identical: bool, folder: Option<i64>, clash: OnClash, after: Option<AfterImport>, how: &'static str) -> DbResult<()> {
     // the first file is checked: very long folder names arrive as odd paths
     if let Some(first) = paths.first() {
         if !first.exists() {
@@ -259,12 +259,12 @@ pub fn add_paths(lib: &Library, paths: Vec<PathBuf>, copy: bool, take: bool, fol
             };
             told.push(crate::core::import::eagle::eagle_report(&s, copy));
         }
-        let got = if paths.is_empty() { Ok(vec![]) } else { crate::core::import::bring_in_stepped(db, &lp, &paths, copy, take, folder, style, clash, &transfer, &opts, &step, &ctx.cancel) };
+        let got = if paths.is_empty() { Ok((vec![], 0)) } else { crate::core::import::bring_in_stepped(db, &lp, &paths, copy, take, skip_identical, folder, style, clash, &transfer, &opts, &step, &ctx.cancel) };
         *ctx.import.lock() = None;
         for id in scanning.take() {
             ctx.scan_ended(id, Default::default());
         }
-        let rest_ids = got?;
+        let (rest_ids, skipped) = got?;
         let rest = rest_ids.len();
         let mut ids = eagle_ids;
         ids.extend(rest_ids);
@@ -279,11 +279,17 @@ pub fn add_paths(lib: &Library, paths: Vec<PathBuf>, copy: bool, take: bool, fol
         let target = folder.and_then(|f| db.folders().ok()?.into_iter().find(|x| x.id == f).map(|x| x.name));
         if !paths.is_empty() || eagle.is_empty() {
             let s = if rest == 1 { "" } else { "s" };
-            ctx.send(LibEvent::Done(match (take, target) {
-                (true, Some(name)) => Said::new("results.add.movedTo", json!({"count": rest, "folder": name}), format!("Moved {rest} item{s} to {name}")),
-                (true, None) => Said::new("results.add.moved", json!({"count": rest}), format!("Moved {rest} item{s}")),
-                (false, Some(name)) => Said::new("results.add.addedTo", json!({"count": rest, "folder": name}), format!("Added {rest} item{s} to {name}")),
-                (false, None) => Said::new("results.add.added", json!({"count": rest}), format!("Added {rest} item{s}")),
+            let ss = if skipped == 1 { "" } else { "s" };
+            ctx.send(LibEvent::Done(match (take, rest, skipped, target) {
+                (_, 0, sk, _) if sk > 0 => Said::new("results.add.skipped", json!({"count": sk}), format!("Skipped {sk} existing file{ss}")),
+                (true, _, sk, Some(name)) if sk > 0 => Said::new("results.add.movedToSkipped", json!({"count": rest, "folder": name, "skipped": sk}), format!("Moved {rest} item{s} to {name} ({sk} skipped)")),
+                (true, _, sk, None) if sk > 0 => Said::new("results.add.movedSkipped", json!({"count": rest, "skipped": sk}), format!("Moved {rest} item{s} ({sk} skipped)")),
+                (false, _, sk, Some(name)) if sk > 0 => Said::new("results.add.addedToSkipped", json!({"count": rest, "folder": name, "skipped": sk}), format!("Added {rest} item{s} to {name} ({sk} skipped)")),
+                (false, _, sk, None) if sk > 0 => Said::new("results.add.addedSkipped", json!({"count": rest, "skipped": sk}), format!("Added {rest} item{s} ({sk} skipped)")),
+                (true, _, _, Some(name)) => Said::new("results.add.movedTo", json!({"count": rest, "folder": name}), format!("Moved {rest} item{s} to {name}")),
+                (true, _, _, None) => Said::new("results.add.moved", json!({"count": rest}), format!("Moved {rest} item{s}")),
+                (false, _, _, Some(name)) => Said::new("results.add.addedTo", json!({"count": rest, "folder": name}), format!("Added {rest} item{s} to {name}")),
+                (false, _, _, None) => Said::new("results.add.added", json!({"count": rest}), format!("Added {rest} item{s}")),
             }));
         }
         for t in told {
