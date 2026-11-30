@@ -243,10 +243,23 @@ fn act(app: &tauri::AppHandle, n: &Notice, action: &str) -> Result<(), String> {
             if items.is_empty() {
                 return Ok(());
             }
+            let show_target = match n.folder_id {
+                Some(id) => json!({"what": "folder", "id": id}),
+                None => json!({"what": "all"}),
+            };
             // a window just made answers once it has loaded its library
             let mut last = String::new();
             for _ in 0..60 {
-                let shown = api::handle(&host, &window, "view.show", json!({"what": "recent"})).and_then(|_| api::handle(&host, &window, "selection.set", json!({"ids": items})));
+                let shown = api::handle(&host, &window, "view.show", show_target.clone())
+                    .or_else(|e| if n.folder_id.is_some() && e.code == "not_found" { api::handle(&host, &window, "view.show", json!({"what": "all"})) } else { Err(e) })
+                    .and_then(|_| api::handle(&host, &window, "selection.set", json!({"ids": items})))
+                    .and_then(|res| {
+                        if n.folder_id.is_some() && res["selected"].as_u64() == Some(0) {
+                            api::handle(&host, &window, "view.show", json!({"what": "all"})).and_then(|_| api::handle(&host, &window, "selection.set", json!({"ids": items})))
+                        } else {
+                            Ok(res)
+                        }
+                    });
                 match shown {
                     Ok(_) => return Ok(()),
                     Err(e) => last = e.message,

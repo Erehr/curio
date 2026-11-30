@@ -252,12 +252,19 @@ fn tell_added(app: &tauri::AppHandle, root: &Path, c: &Changed) {
         return;
     }
     let first = c.added[0];
-    let read = app.state::<AppState>().read(|db| Ok((db.uids(&c.added)?, db.asset(first)?.map(|a| a.name), db.asset_folders(first)?.into_iter().next().map(|f| f.name))));
+    let read = app.state::<AppState>().read(|db| {
+        let uids = db.uids(&c.added)?;
+        let name = db.asset(first)?.map(|a| a.name);
+        let folders = db.assets_folders(&c.added)?;
+        let common = folders.get(&first).and_then(|fs| fs.first()).filter(|f| c.added.iter().all(|id| folders.get(id).is_some_and(|list| list.iter().any(|x| x.id == f.id))));
+        Ok((uids, name, common.map(|f| (f.id, f.name.clone()))))
+    });
     let Ok((items, name, folder)) = read else { return };
     if items.is_empty() {
         return;
     }
-    crate::desktop::system::notifications::added(app, crate::core::import::notices::Notice { kind: crate::core::import::notices::Kind::Added, library: root.to_path_buf(), items: items.into_iter().map(|i| i.1).collect(), names: name.into_iter().collect(), folder, errors: vec![], of: None, again: vec![] });
+    let (folder_id, folder) = folder.unzip();
+    crate::desktop::system::notifications::added(app, crate::core::import::notices::Notice { kind: crate::core::import::notices::Kind::Added, library: root.to_path_buf(), items: items.into_iter().map(|i| i.1).collect(), names: name.into_iter().collect(), folder, folder_id, errors: vec![], of: None, again: vec![] });
 }
 
 /// The libraries on the list, in order, with their ids and looks: what `library.listChanged` is about.

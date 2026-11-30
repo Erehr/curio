@@ -71,6 +71,7 @@ const OPS = {
     S.selected = shown
     S.anchor = last
     S.focus = last
+    if (last != null) S.revealAt = last
     loadDetail()
     return { selected: shown.length, notShown: ids.length - shown.length }
   },

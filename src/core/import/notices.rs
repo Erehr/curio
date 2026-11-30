@@ -20,8 +20,9 @@ pub struct Notice {
     /// The items added, by id.
     pub items: Vec<String>,
     pub names: Vec<String>,
-    /// The folder they went to, by name.
+    /// The folder they went to, by name and id.
     pub folder: Option<String>,
+    pub folder_id: Option<i64>,
     /// What failed, in words, without the address.
     pub errors: Vec<String>,
     /// The item the library already held.
@@ -36,8 +37,9 @@ impl Notice {
         self.items.extend(o.items);
         self.names.extend(o.names);
         self.errors.extend(o.errors);
-        if self.folder != o.folder {
+        if self.folder_id != o.folder_id || self.folder != o.folder {
             self.folder = None;
+            self.folder_id = None;
         }
     }
 }
@@ -67,7 +69,7 @@ fn plain(e: &str) -> String {
 
 /// What is left to tell of an add made of `pieces` (`{ ids, names, errors, duplicates, folder }`, each with the download it came from, if any), its items being told of as the library adds them: what failed, or that all of it was there already.
 pub fn of_rest(library: PathBuf, pieces: &[(Value, Option<String>)]) -> Option<Notice> {
-    let mut n = Notice { kind: Kind::Failed, library, items: vec![], names: vec![], folder: None, errors: vec![], of: None, again: vec![] };
+    let mut n = Notice { kind: Kind::Failed, library, items: vec![], names: vec![], folder: None, folder_id: None, errors: vec![], of: None, again: vec![] };
     let strings = |v: &Value| -> Vec<String> { v.as_array().into_iter().flatten().filter_map(|x| x.as_str().map(String::from)).collect() };
     let (mut skipped, mut failed) = (vec![], vec![]);
     let mut added = false;
