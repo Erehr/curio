@@ -7,7 +7,8 @@ import AppMenu from '../shared/AppMenu.vue'
 import { S } from '../app/state.js'
 import { L } from '../layout/arrangement.js'
 import { saveUi } from '../app/preferences.js'
-import { allColumns, nextSort, sortedBy } from './listColumns.js'
+import { allColumns, listRowHeight, nextSort, sortedBy } from './listColumns.js'
+import { spacingScale } from '../app/appearance.js'
 import { beginDrag, finalIndex } from '../app/dragDrop.js'
 import { fuzzy } from '../shared/text.js'
 import AppIcon from '../shared/AppIcon.vue'
@@ -18,7 +19,10 @@ import { t } from '../shared/i18n.js'
 const props = defineProps({ pad: Number, scrollbar: Number, contentWidth: Number, room: Number, offset: Number, nameLead: Number })
 const lay = computed(() => L())
 const every = computed(() => allColumns(S.sidebar.fields, S.contrib.columns))
-const cols = computed(() => lay.value.listCols.map((c) => ({ ...every.value.find((x) => x.id === c.id), w: c.w })).filter((c) => c.id))
+const cols = computed(() => lay.value.listCols.map((c) => {
+  const def = every.value.find((x) => x.id === c.id)
+  return def ? { ...def, defW: def.w, w: c.w } : null
+}).filter(Boolean))
 const pop = ref()
 const menu = ref()
 const head = ref()
@@ -26,11 +30,22 @@ const q = ref('')
 // rem, but for MAX_FIT
 const MIN_COL = 3.5
 const MIN_NAME = 7
+const MAX_TAG_MIN = 12
 const MAX_FIT = 600
 const SORT_ICON = 1.19
 const CHIP_GAP = 0.28
+const TAG_PAD = 1.26
 // room after the last column for the + button, as the rows keep (DisplayGrid.vue)
 const ROW_END = 2.38
+const FLEX_IDS = new Set(['tags', 'folders', 'note', 'url', 'path'])
+const FLEX_FIELDS = new Set(['text', 'url', 'multi_select', 'single_select'])
+function flexWeight(c) {
+  if (c.id === 'name') return 1.5
+  if (FLEX_IDS.has(c.id)) return 1
+  if (c.field && FLEX_FIELDS.has(c.field.type)) return 1
+  if (c.id.startsWith('plugin:')) return 1
+  return 0
+}
 
 // a resize that ends over its own column is followed by a click on it, which isn't a sort
 let resized = false
@@ -53,41 +68,70 @@ function toggle(c) {
 }
 const entryOf = (c) => lay.value.listCols.find((x) => x.id === c.id)
 const cellsOf = (c) => document.querySelectorAll(`.lrow > [data-col="${CSS.escape(c.id)}"]`)
+const visibleRows = () => document.querySelectorAll('.lrow[data-item]')
+const previewWidth = () => Math.round(Math.max(0, listRowHeight(lay.value.size) - 10) * 1.25)
 // the name's column is as wide as its text; the thumbnail before it is the rows' own
 const widthOf = (c) => c.w + (c.id === 'name' ? props.nameLead || 0 : 0)
-// a name's width on one line, wrapped or not
+// text width on one line, independent of the element's current box width
 let measurer = null
 function textWidth(el) {
   measurer ||= document.createElement('canvas').getContext('2d')
   measurer.font = getComputedStyle(el).font
   return measurer.measureText(el.textContent).width
 }
-// a tag is never cut in half: the column is at least as wide as the widest tag in view
+function tagChipWidth(name) {
+  measurer ||= document.createElement('canvas').getContext('2d')
+  const root = parseFloat(getComputedStyle(document.documentElement).fontSize)
+  measurer.font = `${root * 0.85}px ${getComputedStyle(document.body).fontFamily}`
+  return Math.ceil(measurer.measureText(name).width + rem(TAG_PAD))
+}
+// a tag is never cut in half up to MAX_TAG_MIN: the column is at least as wide as the widest tag in view
 function minWidth(c) {
   let w = rem(c.id === 'name' ? MIN_NAME : MIN_COL)
-  if (c.render === 'tags') for (const cell of cellsOf(c)) for (const t of cell.querySelectorAll('.ltag')) w = Math.max(w, t.offsetWidth)
-  return w
+  if (c.render === 'tags') {
+    const cap = rem(MAX_TAG_MIN)
+    for (const row of visibleRows()) {
+      const tags = S.cells.get(Number(row.dataset.item))?.tags
+      if (!tags) continue
+      for (const tag of tags) w = Math.max(w, Math.min(cap, tagChipWidth(tag.name)))
+    }
+  }
+  return Math.ceil(w)
 }
-// what the column needs for its heading and the rows in view
+// what the column needs for its heading and the rows in view, measured from content so it never depends on current column width
 function fitWidth(c) {
   const label = head.value?.querySelector(`.lh[data-col="${CSS.escape(c.id)}"] .ellipsis`)
-  let w = (label?.scrollWidth || 0) + (c.sort ? rem(SORT_ICON) : 0)
+  let w = (label ? textWidth(label) : 0) + (c.sort ? rem(SORT_ICON) * Math.max(1, spacingScale()) : 0)
+  if (c.render === 'thumb') {
+    w = Math.max(w, previewWidth())
+    return Math.min(MAX_FIT, Math.max(minWidth(c), Math.ceil(w) + 2))
+  }
+  if (c.render === 'tags') {
+    const gap = rem(CHIP_GAP) * spacingScale()
+    for (const row of visibleRows()) {
+      const tags = S.cells.get(Number(row.dataset.item))?.tags
+      if (!tags?.length) continue
+      w = Math.max(w, tags.reduce((n, tag) => n + tagChipWidth(tag.name), 0) + gap * (tags.length - 1))
+    }
+    return Math.min(MAX_FIT, Math.max(minWidth(c), Math.ceil(w) + 2))
+  }
+  if (c.render === 'rating') w = Math.max(w, Math.ceil(5 * ((14 * rem(1)) / 14.3) + 4))
   for (const cell of cellsOf(c)) {
     if (c.id === 'name') {
       const text = cell.querySelector('.lname')
-      if (text) w = Math.max(w, textWidth(text) + (cell.querySelector('.warn')?.offsetWidth || 0))
+      if (text) w = Math.max(w, textWidth(text) + (cell.querySelector('.warn')?.offsetWidth || 0) + (cell.querySelector('.sub-lcount') ? rem(0.56) * spacingScale() : 0))
       continue
     }
     const inner = cell.firstElementChild
     if (!inner) continue
-    if (c.render === 'tags') {
-      const chips = [...inner.children]
-      w = Math.max(w, chips.reduce((n, t) => n + t.offsetWidth, 0) + rem(CHIP_GAP) * Math.max(0, chips.length - 1))
-    } else w = Math.max(w, inner.scrollWidth)
+    if (inner.classList.contains('ltext') || inner.classList.contains('fsample')) w = Math.max(w, textWidth(inner))
+    else w = Math.max(w, inner.scrollWidth)
   }
   return Math.min(MAX_FIT, Math.max(minWidth(c), Math.ceil(w) + 2))
 }
 function fit(list) {
+  const single = list.length === 1
+  if (single && lay.value.listAutoFit) lay.value.listAutoFit = false
   for (const c of list) {
     const e = entryOf(c)
     if (!e) continue
@@ -95,22 +139,54 @@ function fit(list) {
     e.w = w
     if (lay.value.listAutoFit) wanted[c.id] = w
   }
-  if (lay.value.listAutoFit && list.length > 1) share()
+  if (lay.value.listAutoFit && !single) share()
   saveUi()
 }
-// auto fit: what each column's content needs, by id; columns get it while the list is wide enough (with any leftover room going to the name) and share the room in proportion when it isn't
+// auto fit: what each column's content needs, by id; columns get it while the list is wide enough (with leftover room shared across flexible columns) and scale proportionally when narrow
 const wanted = {}
 function share() {
-  const parts = cols.value.map((c) => ({ id: c.id, e: entryOf(c), want: wanted[c.id] ?? entryOf(c).w, min: minWidth(c) })).filter((p) => p.e)
+  if (!props.room || props.room <= 0) return
+  const parts = cols.value.map((c) => ({ c, e: entryOf(c), want: wanted[c.id] ?? entryOf(c)?.w ?? c.defW, min: minWidth(c), flex: flexWeight(c) })).filter((p) => p.e)
+  if (!parts.length) return
   for (const p of parts) p.min = Math.min(p.min, p.want)
+  const room = Math.floor(props.room)
   const want = parts.reduce((n, p) => n + p.want, 0)
   const min = parts.reduce((n, p) => n + p.min, 0)
-  const k = want <= props.room ? 1 : Math.max(0, (props.room - min) / Math.max(1, want - min))
-  // down, so the rounded widths never add up past the room; anything left goes to the name
+  const k = want <= room ? 1 : Math.max(0, (room - min) / Math.max(1, want - min))
+  // down, so the rounded widths never add up past the room
   const widths = parts.map((p) => Math.floor(p.min + (p.want - p.min) * k))
-  const spare = Math.floor(props.room) - widths.reduce((n, w) => n + w, 0)
-  const nameAt = parts.findIndex((p) => p.id === 'name')
-  if (spare > 0 && nameAt >= 0) widths[nameAt] += spare
+  let spare = room - widths.reduce((n, w) => n + w, 0)
+  if (spare > 0) {
+    // bring empty or narrow flexible columns toward their default widths before distributing extra room
+    const deficits = parts.map((p, i) => (p.flex > 0 ? Math.max(0, p.c.defW - widths[i]) : 0))
+    const need = deficits.reduce((n, d) => n + d, 0)
+    if (need > 0) {
+      const f = Math.min(1, spare / need)
+      for (let i = 0; i < parts.length; i++) {
+        if (!deficits[i]) continue
+        const add = Math.floor(deficits[i] * f)
+        widths[i] += add
+        spare -= add
+      }
+    }
+  }
+  if (spare > 0) {
+    const totalFlex = parts.reduce((n, p) => n + p.flex, 0)
+    if (totalFlex > 0) {
+      let remSpare = spare
+      for (let i = 0; i < parts.length; i++) {
+        if (!parts[i].flex) continue
+        const add = Math.floor((spare * parts[i].flex) / totalFlex)
+        widths[i] += add
+        remSpare -= add
+      }
+      const nameAt = parts.findIndex((p) => p.c.id === 'name')
+      if (remSpare > 0 && nameAt >= 0) widths[nameAt] += remSpare
+    } else {
+      const nameAt = parts.findIndex((p) => p.c.id === 'name')
+      if (nameAt >= 0) widths[nameAt] += spare
+    }
+  }
   let changed = false
   for (let i = 0; i < parts.length; i++) {
     if (parts[i].e.w === widths[i]) continue
@@ -119,35 +195,96 @@ function share() {
   }
   if (changed) saveUi()
 }
-// measuring only widens columns while the same results scroll by, so they don't jump; new results are measured afresh
+// fit once per result set or newly shown column once initial cells arrive, never while scrolling
+let pending = null
 let fitTimer = null
-function autoFit(fresh) {
-  if (!lay.value.listAutoFit) return
+function clearPending() {
+  pending = null
   clearTimeout(fitTimer)
-  fitTimer = setTimeout(() => nextTick(() => {
-    for (const c of cols.value) wanted[c.id] = fresh ? fitWidth(c) : Math.max(wanted[c.id] || 0, fitWidth(c))
-    share()
-  }), 150)
+  fitTimer = null
+}
+function rowsReady() {
+  if (!props.room || props.room <= 0 || S.searchingAnew) return false
+  if (!S.results.ids.length) return true
+  const rows = visibleRows()
+  if (!rows.length) return !!document.querySelector('.sub-lrow')
+  const needCells = cols.value.some((c) => c.cell || c.render === 'tags' || c.render === 'colors')
+  for (const row of rows) {
+    const id = Number(row.dataset.item)
+    if (!S.items.has(id) || !row.querySelector('.lname')) return false
+    if (needCells && !S.cells.has(id)) return false
+  }
+  return true
+}
+function runPendingFit() {
+  const target = pending
+  clearPending()
+  if (!target || !lay.value.listAutoFit || !props.room || props.room <= 0) return
+  for (const c of cols.value) {
+    if (target === 'all' || target.has(c.id)) wanted[c.id] = fitWidth(c)
+  }
+  share()
+}
+function tryPendingFit() {
+  if (pending && rowsReady()) runPendingFit()
+}
+function requestFit(target) {
+  if (!lay.value.listAutoFit) return
+  if (pending === 'all' || target === 'all') pending = 'all'
+  else {
+    pending ||= new Set()
+    for (const id of target) pending.add(id)
+  }
+  clearTimeout(fitTimer)
+  fitTimer = setTimeout(runPendingFit, 300)
+  nextTick(tryPendingFit)
 }
 let roomFrame = 0
 watch(() => props.room, () => {
-  if (!lay.value.listAutoFit || roomFrame) return
+  if (!lay.value.listAutoFit || !props.room || props.room <= 0) return
+  if (pending) {
+    nextTick(tryPendingFit)
+    return
+  }
+  if (roomFrame) return
   roomFrame = requestAnimationFrame(() => {
     roomFrame = 0
     share()
   })
 })
-watch(() => S.resultsVer, () => autoFit(true))
-watch(() => S.cellsVer, () => autoFit(false))
-watch(() => lay.value.listAutoFit, (on) => on && autoFit(true), { immediate: true })
+watch(() => S.resultsVer, () => requestFit('all'))
+watch(() => [S.itemsVer, S.cellsVer, S.searchingAnew], () => {
+  if (pending) nextTick(tryPendingFit)
+})
+watch(() => lay.value.listAutoFit, (on) => {
+  if (on) requestFit('all')
+  else clearPending()
+}, { immediate: true })
 watch(
-  () => lay.value.listCols.map((c) => c.id).join(),
-  () => {
-    const live = new Set(lay.value.listCols.map((c) => c.id))
-    for (const id of Object.keys(wanted)) if (!live.has(id)) delete wanted[id]
-    if (lay.value.listAutoFit) autoFit(false)
+  () => lay.value.listCols.map((c) => c.id).join('\0'),
+  (nextStr, prevStr = '') => {
+    const next = nextStr ? nextStr.split('\0') : []
+    const prev = prevStr ? prevStr.split('\0') : []
+    const live = new Set(next)
+    const old = new Set(prev)
+    let removed = false
+    for (const id of Object.keys(wanted)) {
+      if (!live.has(id)) {
+        delete wanted[id]
+        removed = true
+      }
+    }
+    if (!lay.value.listAutoFit) return
+    const added = next.filter((id) => !old.has(id))
+    if (added.length) requestFit(added)
+    else if (removed) share()
   },
 )
+watch(() => lay.value.size, () => {
+  if (!lay.value.listAutoFit || pending || !cols.value.some((c) => c.render === 'thumb')) return
+  wanted.preview = previewWidth()
+  share()
+})
 
 let resizeOff = null
 function resize(e, c) {
@@ -157,16 +294,16 @@ function resize(e, c) {
   const entry = entryOf(c)
   const w0 = entry.w
   const min = minWidth(c)
-  const move = (ev) => (entry.w = Math.max(min, w0 + ev.clientX - x0))
+  const move = (ev) => (entry.w = Math.max(min, Math.round(w0 + ev.clientX - x0)))
   const up = (ev) => {
     resizeOff?.()
     if (ev.clientX !== x0) {
       resized = true
       // the click comes in the same task when it comes at all
       setTimeout(() => (resized = false))
+      // manual resizing takes over from auto-fit so widths stay where placed
+      if (lay.value.listAutoFit) lay.value.listAutoFit = false
     }
-    // with auto fit, the width set by hand is what the column wants from then on
-    if (lay.value.listAutoFit) wanted[c.id] = entry.w
     saveUi()
   }
   resizeOff = () => {
@@ -181,7 +318,7 @@ function resize(e, c) {
 }
 onBeforeUnmount(() => {
   resizeOff?.()
-  clearTimeout(fitTimer)
+  clearPending()
   cancelAnimationFrame(roomFrame)
 })
 function dragColumn(e, i) {
