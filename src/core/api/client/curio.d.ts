@@ -173,6 +173,7 @@ declare namespace Curio {
     sort: string | null;
     icon: string | null;
     groupBy: string | null;
+    groupMin: number | null;
     parentId: number | null;
     sortOrder: number;
     /** Tags matching items get now and on future updates. */
@@ -1253,6 +1254,8 @@ declare namespace Curio {
     autoTags?: string[];
     /** Virtual subfolders grouped by a property or field (e.g. `year:added`, `rating`, `field:genre`). */
     groupBy?: string;
+    /** Minimum items required for an automatic subfolder to appear (when `groupBy` is set). */
+    groupMin?: number;
     name: string;
     /** A smart folder to narrow. */
     parentId?: number;
@@ -1266,6 +1269,8 @@ declare namespace Curio {
     autoTags?: string[];
     /** Virtual subfolders grouped by a property or field; empty clears it. */
     groupBy?: string;
+    /** Minimum items required for an automatic subfolder to appear; 0 or 1 clears it. */
+    groupMin?: number;
     /** A Tabler icon name; empty clears it. */
     icon?: string;
     id: number;

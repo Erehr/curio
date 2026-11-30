@@ -308,6 +308,11 @@ pub(super) const MIGRATIONS: &[Migration] = &[
             ALTER TABLE roots ADD COLUMN auto_tags TEXT;
         "#,
     },
+    Migration {
+        floor: Floor::Keep,
+        catch_up: &[],
+        sql: "ALTER TABLE smart_folders ADD COLUMN group_min INTEGER;",
+    },
 ];
 
 pub const SCHEMA_VERSION: i64 = MIGRATIONS.len() as i64;

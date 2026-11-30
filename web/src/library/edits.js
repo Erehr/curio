@@ -145,8 +145,8 @@ export const edit = {
     return r
   },
   smart: (op, a) => {
-    if (op === 'create') return run('smartFolder.create', { name: a.name ?? t('library.newSmartName'), query: a.query ?? '', parentId: a.parent ?? null, groupBy: a.groupBy ?? null })
-    if (op === 'update') return shownAtOnce('smart', setRow(a.id, Object.fromEntries(Object.entries({ name: a.name, query: a.query, group_by: a.groupBy === undefined ? undefined : a.groupBy || null }).filter(([, v]) => v !== undefined))), () => run('smartFolder.update', { id: a.id, name: a.name ?? null, query: a.query ?? null, groupBy: a.groupBy ?? null }))
+    if (op === 'create') return run('smartFolder.create', { name: a.name ?? t('library.newSmartName'), query: a.query ?? '', parentId: a.parent ?? null, groupBy: a.groupBy ?? null, groupMin: a.groupMin > 1 ? a.groupMin : null })
+    if (op === 'update') return shownAtOnce('smart', a.name !== undefined ? setRow(a.id, { name: a.name }) : () => {}, () => run('smartFolder.update', { id: a.id, name: a.name ?? null, query: a.query ?? null, groupBy: a.groupBy ?? null, groupMin: a.groupMin === undefined ? null : (a.groupMin || 0) }))
     if (op === 'delete') return run('smartFolder.delete', { id: a.id })
     if (op === 'place') return shownAtOnce('smart', placeRow(a.id, a.parent ?? null, a.before ?? null), () => run('smart_op', { op, id: null, name: null, query: null, icon: null, ...a }))
     if (op === 'icon') return shownAtOnce('smart', setRow(a.id, { icon: a.icon || null }), () => run('smartFolder.update', { id: a.id, icon: a.icon ?? '' }))

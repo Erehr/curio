@@ -499,6 +499,8 @@ pub struct SmartArgs {
     pub query: Option<String>,
     pub icon: Option<String>,
     pub group_by: Option<String>,
+    /// Minimum items per automatic subfolder (`Some(0)` clears; `None` keeps current on update).
+    pub group_min: Option<i64>,
     /// `create` inside it, or `place` under it (none: top level).
     pub parent: Option<i64>,
     /// `place` just before this sibling (none: last).
@@ -512,7 +514,7 @@ pub fn smart_op(db: &Db, op: &str, a: SmartArgs) -> DbResult<Changed> {
     let mut tagged = Vec::new();
     match op {
         "create" => {
-            let new_id = db.create_smart_folder_in(a.name.as_deref().unwrap_or("Smart folder"), a.query.as_deref().unwrap_or(""), a.parent, a.group_by.as_deref())?;
+            let new_id = db.create_smart_folder_in(a.name.as_deref().unwrap_or("Smart folder"), a.query.as_deref().unwrap_or(""), a.parent, a.group_by.as_deref(), a.group_min)?;
             if let Some(tags) = &a.auto_tags {
                 tagged = db.set_smart_folder_auto_tags(new_id, tags)?;
             } else if a.parent.is_some() {
@@ -534,8 +536,12 @@ pub fn smart_op(db: &Db, op: &str, a: SmartArgs) -> DbResult<Changed> {
                 Some(s) => Some(s.as_str()),
                 None => cur.group_by.as_deref(),
             };
+            let gm = match a.group_min {
+                Some(n) => Some(n),
+                None => cur.group_min,
+            };
             let query_changed = a.query.as_deref().is_some_and(|q| q != cur.query);
-            db.update_smart_folder(id, a.name.as_deref().unwrap_or(&cur.name), a.query.as_deref().unwrap_or(&cur.query), gb)?;
+            db.update_smart_folder(id, a.name.as_deref().unwrap_or(&cur.name), a.query.as_deref().unwrap_or(&cur.query), gb, gm)?;
             if query_changed {
                 tagged = db.backfill_smart_related_auto_tags(id)?;
             }
@@ -552,6 +558,6 @@ pub fn smart_op(db: &Db, op: &str, a: SmartArgs) -> DbResult<Changed> {
         other => return Err(format!("unknown smart folder op {other}")),
     }
     // what a smart folder shows changes with its query, grouping, or subfolders
-    let base = if a.query.is_some() || a.group_by.is_some() || moved || matches!(op, "create" | "delete") { Changed::parts(Parts::SMART) } else { Changed::looks(Parts::SMART) };
+    let base = if a.query.is_some() || a.group_by.is_some() || a.group_min.is_some() || moved || matches!(op, "create" | "delete") { Changed::parts(Parts::SMART) } else { Changed::looks(Parts::SMART) };
     Ok(if tagged.is_empty() { base } else { Changed { skip_smart_auto_tags: true, ..base.and(Changed::items(&tagged).with(Parts::TAGS)) } })
 }

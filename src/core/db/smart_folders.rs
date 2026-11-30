@@ -8,18 +8,23 @@ use rusqlite::{params, OptionalExtension};
 use crate::core::model::*;
 use crate::core::query::{self, fields::FieldCatalog};
 
+fn clean_group_min(n: Option<i64>) -> Option<i64> {
+    n.filter(|&v| v > 1)
+}
+
 impl Db {
     pub fn create_smart_folder(&self, name: &str, query: &str) -> DbResult<i64> {
-        self.create_smart_folder_in(name, query, None, None)
+        self.create_smart_folder_in(name, query, None, None, None)
     }
 
-    pub fn create_smart_folder_in(&self, name: &str, query: &str, parent: Option<i64>, group_by: Option<&str>) -> DbResult<i64> {
+    pub fn create_smart_folder_in(&self, name: &str, query: &str, parent: Option<i64>, group_by: Option<&str>, group_min: Option<i64>) -> DbResult<i64> {
         let gb = group_by.map(str::trim).filter(|s| !s.is_empty());
+        let gm = gb.and_then(|_| clean_group_min(group_min));
         self.conn
             .execute(
-                "INSERT INTO smart_folders(uid, parent_id, name, query, group_by, created_at, sort_order)
-                 VALUES(uid_bytes(?1), ?2, ?3, ?4, ?5, ?6, (SELECT COALESCE(max(sort_order), 0) + 1 FROM smart_folders WHERE parent_id IS ?2))",
-                params![new_uid(), parent, name, query, gb, now_ms()],
+                "INSERT INTO smart_folders(uid, parent_id, name, query, group_by, group_min, created_at, sort_order)
+                 VALUES(uid_bytes(?1), ?2, ?3, ?4, ?5, ?6, ?7, (SELECT COALESCE(max(sort_order), 0) + 1 FROM smart_folders WHERE parent_id IS ?2))",
+                params![new_uid(), parent, name, query, gb, gm, now_ms()],
             )
             .map_err(e)?;
         Ok(self.conn.last_insert_rowid())
@@ -86,9 +91,10 @@ impl Db {
         Ok(())
     }
 
-    pub fn update_smart_folder(&self, id: i64, name: &str, query: &str, group_by: Option<&str>) -> DbResult<()> {
+    pub fn update_smart_folder(&self, id: i64, name: &str, query: &str, group_by: Option<&str>, group_min: Option<i64>) -> DbResult<()> {
         let gb = group_by.map(str::trim).filter(|s| !s.is_empty());
-        self.conn.execute("UPDATE smart_folders SET name = ?, query = ?, group_by = ? WHERE id = ?", params![name, query, gb, id]).map_err(e)?;
+        let gm = gb.and_then(|_| clean_group_min(group_min));
+        self.conn.execute("UPDATE smart_folders SET name = ?, query = ?, group_by = ?, group_min = ? WHERE id = ?", params![name, query, gb, gm, id]).map_err(e)?;
         Ok(())
     }
 
@@ -117,7 +123,7 @@ impl Db {
     pub fn smart_folders(&self) -> DbResult<Vec<SmartFolder>> {
         let mut st = self
             .conn
-            .prepare("SELECT id, name, query, sort, icon, group_by, parent_id, sort_order, auto_tags FROM smart_folders ORDER BY sort_order, name COLLATE NOCASE")
+            .prepare("SELECT id, name, query, sort, icon, group_by, group_min, parent_id, sort_order, auto_tags FROM smart_folders ORDER BY sort_order, name COLLATE NOCASE")
             .map_err(e)?;
         let rows = st
             .query_map([], |r| {
@@ -128,9 +134,10 @@ impl Db {
                     sort: r.get(3)?,
                     icon: r.get(4)?,
                     group_by: r.get(5)?,
-                    parent_id: r.get(6)?,
-                    sort_order: r.get(7)?,
-                    auto_tags: r.get::<_, Option<String>>(8)?.and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default(),
+                    group_min: r.get(6)?,
+                    parent_id: r.get(7)?,
+                    sort_order: r.get(8)?,
+                    auto_tags: r.get::<_, Option<String>>(9)?.and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default(),
                     count: None,
                 })
             })
@@ -288,14 +295,18 @@ impl Db {
     /// Virtual subfolders of a smart folder with `group_by` set, computed live from its matching items.
     pub fn smart_buckets(&self, id: i64) -> DbResult<Vec<SmartBucket>> {
         const MAX_BUCKETS: i64 = 200;
-        let Some(gb) = self.smart_group_by(id)? else { return Ok(vec![]) };
+        let row: Option<(Option<String>, Option<i64>)> = self.conn.query_row("SELECT group_by, group_min FROM smart_folders WHERE id = ?", [id], |r| Ok((r.get(0)?, r.get(1)?))).optional().map_err(e)?;
+        let Some((Some(gb), group_min)) = row.filter(|(g, _)| g.as_deref().is_some_and(|s| !s.is_empty())) else { return Ok(vec![]) };
+        let min = group_min.unwrap_or(1).max(1);
         let cat = self.field_catalog();
         let plan = self.search_plan(&Scope::SmartFolder(id), "", &Sort::default(), false, &cat)?;
         let from = format!("FROM assets a {} WHERE ({})", plan.joins, plan.filter);
+        let mut with_min = plan.params.clone();
+        with_min.push(Value::Integer(min));
         let date_buckets = |col: &str, fmt: &str| -> DbResult<Vec<SmartBucket>> {
-            let sql = format!("SELECT strftime('{fmt}', a.{col} / 1000, 'unixepoch', 'localtime') AS k, count(*) {from} AND a.{col} IS NOT NULL GROUP BY k HAVING k IS NOT NULL ORDER BY k DESC LIMIT {MAX_BUCKETS}");
+            let sql = format!("SELECT strftime('{fmt}', a.{col} / 1000, 'unixepoch', 'localtime') AS k, count(*) {from} AND a.{col} IS NOT NULL GROUP BY k HAVING k IS NOT NULL AND count(*) >= ? ORDER BY k DESC LIMIT {MAX_BUCKETS}");
             let mut st = self.conn.prepare(&sql).map_err(e)?;
-            let rows = st.query_map(rusqlite::params_from_iter(plan.params.iter()), |r| {
+            let rows = st.query_map(rusqlite::params_from_iter(with_min.iter()), |r| {
                 let v: String = r.get(0)?;
                 Ok(SmartBucket { value: v.clone(), label: v, count: r.get(1)? })
             }).map_err(e)?;
@@ -309,32 +320,32 @@ impl Db {
             "year:modified" => date_buckets("mtime", "%Y"),
             "month:modified" => date_buckets("mtime", "%Y-%m"),
             "rating" => {
-                let mut st = self.conn.prepare(&format!("SELECT a.rating, count(*) {from} GROUP BY a.rating ORDER BY a.rating DESC")).map_err(e)?;
-                let rows = st.query_map(rusqlite::params_from_iter(plan.params.iter()), |r| {
+                let mut st = self.conn.prepare(&format!("SELECT a.rating, count(*) {from} GROUP BY a.rating HAVING count(*) >= ? ORDER BY a.rating DESC")).map_err(e)?;
+                let rows = st.query_map(rusqlite::params_from_iter(with_min.iter()), |r| {
                     let n: i64 = r.get(0)?;
                     Ok(SmartBucket { value: n.to_string(), label: n.to_string(), count: r.get(1)? })
                 }).map_err(e)?;
                 Ok(rows.filter_map(|r| r.ok()).collect())
             }
             "kind" => {
-                let mut st = self.conn.prepare(&format!("SELECT a.kind, count(*) {from} GROUP BY a.kind ORDER BY 2 DESC, 1 ASC")).map_err(e)?;
-                let rows = st.query_map(rusqlite::params_from_iter(plan.params.iter()), |r| {
+                let mut st = self.conn.prepare(&format!("SELECT a.kind, count(*) {from} GROUP BY a.kind HAVING count(*) >= ? ORDER BY 2 DESC, 1 ASC")).map_err(e)?;
+                let rows = st.query_map(rusqlite::params_from_iter(with_min.iter()), |r| {
                     let v: String = r.get(0)?;
                     Ok(SmartBucket { value: v.clone(), label: v, count: r.get(1)? })
                 }).map_err(e)?;
                 Ok(rows.filter_map(|r| r.ok()).collect())
             }
             "ext" => {
-                let mut st = self.conn.prepare(&format!("SELECT a.ext, count(*) {from} AND a.ext <> '' GROUP BY a.ext ORDER BY 2 DESC, 1 ASC LIMIT {MAX_BUCKETS}")).map_err(e)?;
-                let rows = st.query_map(rusqlite::params_from_iter(plan.params.iter()), |r| {
+                let mut st = self.conn.prepare(&format!("SELECT a.ext, count(*) {from} AND a.ext <> '' GROUP BY a.ext HAVING count(*) >= ? ORDER BY 2 DESC, 1 ASC LIMIT {MAX_BUCKETS}")).map_err(e)?;
+                let rows = st.query_map(rusqlite::params_from_iter(with_min.iter()), |r| {
                     let v: String = r.get(0)?;
                     Ok(SmartBucket { value: v.clone(), label: v.to_uppercase(), count: r.get(1)? })
                 }).map_err(e)?;
                 Ok(rows.filter_map(|r| r.ok()).collect())
             }
             "tag" => {
-                let mut st = self.conn.prepare(&format!("SELECT t.name, count(DISTINCT x.asset_id) FROM assets a {} JOIN asset_tags x ON x.asset_id = a.id JOIN tags t ON t.id = x.tag_id WHERE ({}) GROUP BY t.id ORDER BY 2 DESC, t.name COLLATE NOCASE LIMIT {MAX_BUCKETS}", plan.joins, plan.filter)).map_err(e)?;
-                let rows = st.query_map(rusqlite::params_from_iter(plan.params.iter()), |r| {
+                let mut st = self.conn.prepare(&format!("SELECT t.name, count(DISTINCT x.asset_id) FROM assets a {} JOIN asset_tags x ON x.asset_id = a.id JOIN tags t ON t.id = x.tag_id WHERE ({}) GROUP BY t.id HAVING count(DISTINCT x.asset_id) >= ? ORDER BY 2 DESC, t.name COLLATE NOCASE LIMIT {MAX_BUCKETS}", plan.joins, plan.filter)).map_err(e)?;
+                let rows = st.query_map(rusqlite::params_from_iter(with_min.iter()), |r| {
                     let v: String = r.get(0)?;
                     Ok(SmartBucket { value: v.clone(), label: v, count: r.get(1)? })
                 }).map_err(e)?;
@@ -345,11 +356,12 @@ impl Db {
                 let Some(f) = cat.by_key.get(key) else { return Ok(vec![]) };
                 let mut params = plan.params.clone();
                 params.push(Value::Integer(f.id));
+                params.push(Value::Integer(min));
                 let mut st = self.conn.prepare(&format!(
                     "SELECT CASE WHEN fv.text_value IS NOT NULL THEN fv.text_value ELSE CAST(fv.num_value AS TEXT) END AS k, count(DISTINCT fv.asset_id)
                      FROM assets a {} JOIN field_values fv ON fv.asset_id = a.id
                      WHERE ({}) AND fv.field_id = ? AND (COALESCE(fv.text_value, '') <> '' OR fv.num_value IS NOT NULL)
-                     GROUP BY k ORDER BY 2 DESC, k COLLATE NOCASE LIMIT {MAX_BUCKETS}",
+                     GROUP BY k HAVING count(DISTINCT fv.asset_id) >= ? ORDER BY 2 DESC, k COLLATE NOCASE LIMIT {MAX_BUCKETS}",
                     plan.joins, plan.filter
                 )).map_err(e)?;
                 let rows = st.query_map(rusqlite::params_from_iter(params.iter()), |r| {

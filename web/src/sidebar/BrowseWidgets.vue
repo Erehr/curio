@@ -208,7 +208,7 @@ function openBucket(sf, b) {
   setScope('smartBucket', sf.id, null, b.value)
 }
 watch(
-  () => (isList.value && listId.value === 'smart' ? S.sidebar.smart.filter((s) => s.group_by && smartOpen[s.id]).map((s) => `${s.id}:${s.group_by}:${s.count}:${s.query}`).join() : ''),
+  () => (isList.value && listId.value === 'smart' ? S.sidebar.smart.filter((s) => s.group_by && smartOpen[s.id]).map((s) => `${s.id}:${s.group_by}:${s.group_min || ''}:${s.count}:${s.query}`).join() : ''),
   (key) => {
     if (!key) return
     for (const s of S.sidebar.smart) if (s.group_by && smartOpen[s.id]) loadSmartBuckets(s.id)

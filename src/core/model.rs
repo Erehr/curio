@@ -314,6 +314,7 @@ pub struct SmartFolder {
     pub sort: Option<String>,
     pub icon: Option<String>,
     pub group_by: Option<String>,
+    pub group_min: Option<i64>,
     pub parent_id: Option<i64>,
     pub sort_order: i64,
     pub auto_tags: Vec<String>,

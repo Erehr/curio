@@ -146,7 +146,7 @@ fn dot_library_smart_folders(db: &Db, meta: &serde_json::Value, folder_map: &Has
             Some(id) => Some(id),
             None => match crate::core::query::saved_rules::from_saved_rules(&sf["conditions"], &folder_name) {
                 Ok(q) => {
-                    let id = db.create_smart_folder_in(sf["name"].as_str().unwrap_or("Smart folder"), &q, parent, None)?;
+                    let id = db.create_smart_folder_in(sf["name"].as_str().unwrap_or("Smart folder"), &q, parent, None, None)?;
                     if let Some(e) = eid {
                         made.smart.insert(e.to_string(), ImportedStructure::uid_of(db, "smart_folders", id)?);
                     }

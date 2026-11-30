@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import Dialog from 'openvue/dialog'
 import InputText from 'openvue/inputtext'
+import InputNumber from 'openvue/inputnumber'
 import Select from 'openvue/select'
 import Button from 'openvue/button'
 import Tag from 'openvue/tag'
@@ -26,8 +27,9 @@ watch(() => S.dialogs.smart, (d) => {
   const existing = S.sidebar.smart.find((x) => x.id === d.id)
   const parent = d.parent ?? existing?.parent_id ?? null
   const groupBy = d.group_by ?? existing?.group_by ?? ''
+  const groupMin = d.group_min ?? existing?.group_min ?? null
   const groups = d.query?.trim() ? queryToGroups(d.query, S.sidebar.fields) : d.id ? [] : [newGroup(allProps(S.sidebar.fields))]
-  sf.value = { id: d.id, name: d.name, parent, groupBy, groups }
+  sf.value = { id: d.id, name: d.name, parent, groupBy, groupMin, groups }
 })
 const groupByOptions = computed(() => {
   const builtin = [
@@ -100,8 +102,9 @@ async function saveSmart() {
   const s = sf.value
   const q = sfQuery.value
   if (!s.name.trim() || unfilled.value || sfError.value) return
-  if (s.id) await edit.smart('update', { id: s.id, name: s.name, query: q, groupBy: s.groupBy || '' })
-  else await edit.smart('create', { name: s.name, query: q, parent: s.parent, groupBy: s.groupBy || '' })
+  const groupMin = s.groupBy ? (s.groupMin || 0) : 0
+  if (s.id) await edit.smart('update', { id: s.id, name: s.name, query: q, groupBy: s.groupBy || '', groupMin })
+  else await edit.smart('create', { name: s.name, query: q, parent: s.parent, groupBy: s.groupBy || '', groupMin })
   S.dialogs.smart = null
   if (s.id && (S.scope.kind === 'smart' || S.scope.kind === 'smartBucket') && S.scope.id === s.id) requestSearch()
 }
@@ -118,6 +121,10 @@ async function saveSmart() {
         <div class="sf-field gb-col">
           <label class="sf-lbl">{{ $t('filters.smart.groupBy') }}</label>
           <Select v-model="sf.groupBy" :options="groupByOptions" optionLabel="label" optionValue="value" optionGroupLabel="label" optionGroupChildren="items" :placeholder="$t('filters.smart.groupNone')" filter autoFilterFocus fluid />
+        </div>
+        <div v-if="sf.groupBy" class="sf-field min-col" v-tooltip.top="$t('filters.smart.groupMinTip')">
+          <label class="sf-lbl">{{ $t('filters.smart.groupMin') }}</label>
+          <InputNumber v-model="sf.groupMin" :min="1" :useGrouping="false" placeholder="1" fluid />
         </div>
       </div>
 
@@ -148,6 +155,7 @@ async function saveSmart() {
 .sf-field { display: flex; flex-direction: column; gap: calc(0.28rem * var(--g)); min-width: 0; }
 .sf-lbl { font-size: 0.82rem; font-weight: 500; color: var(--text-muted); }
 .gb-col { width: round(16.1rem, 1px); flex: none; }
+.min-col { width: round(6.5rem, 1px); flex: none; }
 .sf-hint { margin: 0; font-size: 0.85rem; color: var(--text-muted); }
 .sf-foot { display: flex; align-items: center; justify-content: space-between; gap: calc(0.7rem * var(--g)); width: 100%; }
 .sf-foot-left { display: flex; align-items: center; }

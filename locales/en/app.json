@@ -1232,6 +1232,8 @@
       "collects": "Collects items that match the rules.",
       "collectsWithin": "Collects items that match the rules within {path}.",
       "groupBy": "Automatic subfolders",
+      "groupMin": "Min. items",
+      "groupMinTip": "Hide automatic subfolders with fewer than this many items.",
       "groupNone": "None",
       "groups": {
         "builtin": "Built-in",

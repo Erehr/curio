@@ -125,6 +125,7 @@ interface SmartFolder {
   sort: string | null;
   icon: string | null;
   groupBy: string | null;
+  groupMin: number | null;
   parentId: number | null;
   sortOrder: number;
   /** Tags matching items get now and on future updates. */
