@@ -24,6 +24,8 @@ const cols = computed(() => lay.value.listCols.map((c) => {
   return def ? { ...def, defW: def.w, w: c.w } : null
 }).filter(Boolean))
 const pop = ref()
+const popAt = ref()
+const popX = ref(0)
 const menu = ref()
 const head = ref()
 const q = ref('')
@@ -342,6 +344,8 @@ const shown = computed(() => every.value.filter((c) => c.id !== 'name' && (!q.va
 const menuFor = ref(null)
 function headMenu(e, c = null) {
   menuFor.value = c
+  const rect = head.value?.getBoundingClientRect()
+  if (rect) popX.value = Math.max(0, Math.min(rect.width, Math.round(e.clientX - rect.left)))
   menu.value.show(e)
 }
 const menuItems = () => {
@@ -352,7 +356,7 @@ const menuItems = () => {
     { label: t('grid.header.fitAll'), icon: 'columns-3', command: () => fit(cols.value) },
     { label: t('grid.header.autoFit'), icon: 'wand', checked: !!lay.value.listAutoFit, command: () => { lay.value.listAutoFit = !lay.value.listAutoFit; saveUi() } },
     { separator: true },
-    { label: t('grid.header.columns'), icon: 'plus', command: (ev) => pop.value.show(ev, head.value.querySelector('.lh-add')) },
+    { label: t('grid.header.columns'), icon: 'plus', command: (ev) => pop.value.show(ev, popAt.value) },
   ]
 }
 </script>
@@ -366,6 +370,7 @@ const menuItems = () => {
       <span class="edge after" @pointerdown="resize($event, c)" @click.stop @dblclick.stop="fit([c])" />
     </div>
     </div>
+    <span ref="popAt" class="lh-anchor" :style="{ left: popX + 'px' }" />
     <button class="icon-btn lh-add" :style="{ right: scrollbar + 2 + 'px' }" v-tooltip.bottom="$t('grid.header.columns')" @click="pop.toggle($event)"><AppIcon name="plus" :size="18" /></button>
     <Popover ref="pop" class="list-pop">
       <div class="col-menu">
@@ -395,6 +400,7 @@ const menuItems = () => {
 .edge { position: absolute; top: 0.42rem; bottom: 0.42rem; width: round(0.56rem, 1px); cursor: col-resize; }
 .edge.after { right: -0.7rem; border-right: 1px solid transparent; }
 .lh:hover .edge.after { border-right-color: var(--border); }
+.lh-anchor { position: absolute; top: 0; bottom: 0; width: 0; pointer-events: none; }
 .lh-add { position: absolute; top: 0.28rem; height: round(1.96rem, 1px); min-width: round(1.96rem, 1px); background: var(--bg); }
 .col-menu { width: round(15.38rem, 1px); display: flex; flex-direction: column; font-size: 1rem; }
 .col-list { max-height: 23.78rem; overflow-y: auto; padding: calc(0.28rem * var(--g)); }
