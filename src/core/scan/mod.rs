@@ -588,6 +588,7 @@ pub fn add_loose_files(db: &mut Db, files: &[PathBuf], rules: &[crate::core::gro
     let mut ids = Vec::new();
     let roots = db.roots()?;
     let mut given: HashMap<i64, HashSet<String>> = HashMap::new();
+    let mut new_by_root: HashMap<i64, Vec<AssetId>> = HashMap::new();
     for f in files {
         let f = filesystem::canonical(f);
         let Ok(st) = filesystem::stat(&f) else { continue };
@@ -603,7 +604,11 @@ pub fn add_loose_files(db: &mut Db, files: &[PathBuf], rules: &[crate::core::gro
                 continue;
             }
             let sf = scanned(Path::new(&r.path), &f, &st);
-            ids.push(db.insert_scanned(r.id, &sf)?);
+            let id = db.insert_scanned(r.id, &sf)?;
+            ids.push(id);
+            if !r.auto_tags.is_empty() {
+                new_by_root.entry(r.id).or_default().push(id);
+            }
             continue;
         }
         let parent = f.parent().map(|p| p.to_path_buf()).unwrap_or_default();
@@ -620,6 +625,16 @@ pub fn add_loose_files(db: &mut Db, files: &[PathBuf], rules: &[crate::core::gro
             members.extend(crate::core::grouping::companions::after(db, &root, &dirs, rules, Some(&rels))?.into_iter().map(|p| p.1));
         }
         ids.retain(|id| !members.contains(id));
+        for list in new_by_root.values_mut() {
+            list.retain(|id| !members.contains(id));
+        }
+    }
+    for (root_id, list) in new_by_root {
+        if !list.is_empty() {
+            if let Some(r) = roots.iter().find(|r| r.id == root_id) {
+                db.add_tags_new(&list, &r.auto_tags)?;
+            }
+        }
     }
     Ok(ids)
 }

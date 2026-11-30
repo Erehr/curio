@@ -41,6 +41,40 @@ impl Db {
         self.refresh_fts(ids)
     }
 
+    /// Adds `names` to `ids`, returning only the items that gained at least one new tag.
+    pub fn add_tags_new(&self, ids: &[AssetId], names: &[String]) -> DbResult<Vec<AssetId>> {
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut tag_ids = Vec::new();
+        for n in names {
+            if !n.trim().is_empty() {
+                tag_ids.push(self.get_or_create_tag(n)?);
+            }
+        }
+        if tag_ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut st = self.conn.prepare_cached("INSERT OR IGNORE INTO asset_tags(tag_id, asset_id) VALUES(?, ?)").map_err(e)?;
+        let mut changed = Vec::new();
+        for id in ids {
+            let mut added = false;
+            for t in &tag_ids {
+                if st.execute(params![t, id]).map_err(e)? > 0 {
+                    added = true;
+                }
+            }
+            if added {
+                changed.push(*id);
+            }
+        }
+        if !changed.is_empty() {
+            self.touch(&changed)?;
+            self.refresh_fts(&changed)?;
+        }
+        Ok(changed)
+    }
+
     pub fn remove_tag(&self, ids: &[AssetId], tag_id: i64) -> DbResult<()> {
         let mut st = self.conn.prepare_cached("DELETE FROM asset_tags WHERE tag_id = ? AND asset_id = ?").map_err(e)?;
         for id in ids {

@@ -101,8 +101,16 @@ function runAction(id) {
     case 'thumb.fromFile': if (S.selected.length) customThumb(); return
     case 'thumb.fromClipboard': if (S.selected.length) clipboardThumb(); return
     case 'folder.defaultTags': {
-      const f = S.scope.kind === 'folder' && S.sidebar.folders.find((x) => x.id === S.scope.id)
-      if (f) S.dialogs.autoTag = { id: f.id, name: f.name, tags: [...(f.auto_tags || [])] }
+      if (S.scope.kind === 'folder') {
+        const f = S.sidebar.folders.find((x) => x.id === S.scope.id)
+        if (f) S.dialogs.autoTag = { kind: 'folder', id: f.id, name: f.name, tags: [...(f.auto_tags || [])] }
+      } else if (S.scope.kind === 'smart') {
+        const sf = S.sidebar.smart.find((x) => x.id === S.scope.id)
+        if (sf) S.dialogs.autoTag = { kind: 'smart', id: sf.id, name: sf.name, tags: [...(sf.auto_tags || [])] }
+      } else if (S.scope.kind === 'root') {
+        const r = S.sidebar.roots.find((x) => x.id === S.scope.id)
+        if (r) S.dialogs.autoTag = { kind: 'root', id: r.id, name: r.label, tags: [...(r.auto_tags || [])] }
+      }
       return
     }
     case 'viewer.rotate': return viewerMounted() ? rotate() : undefined

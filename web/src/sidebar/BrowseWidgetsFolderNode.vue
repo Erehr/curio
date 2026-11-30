@@ -167,6 +167,7 @@ function drag(e) {
       <AppIcon :name="folder.icon || (isOpen && children.length ? 'folder-open' : 'folder')" :size="18" :style="{ color: folder.color || undefined }" />
       <InputText v-if="renaming !== null" v-focus v-model="renaming" class="field inline" @keydown.enter="finishRename" @keydown.esc="renaming = null" @blur="finishRename" @click.stop @pointerdown.stop />
       <span v-else class="name"><AppHighlight :text="folder.name" :q="filter" /></span>
+      <AppIcon v-if="folder.auto_tags?.length" name="tag" :size="12" class="auto-tag-ico" v-tooltip.bottom="$t('sidebar.tips.autoTags', { tags: folder.auto_tags.join(', ') })" />
       <span class="count">{{ fmt(folder.count) }}</span>
     </div>
     <template v-if="isOpen">
@@ -188,6 +189,7 @@ function drag(e) {
 .item.active { background: var(--active); }
 .item.side-cur { box-shadow: inset 2px 0 0 var(--accent); }
 .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.auto-tag-ico { color: var(--text-faint); flex: none; opacity: 0.75; }
 .caret { position: absolute; top: 0; bottom: 0; width: round(0.98rem, 1px); display: inline-flex; align-items: center; justify-content: center; color: var(--text-faint); cursor: pointer; }
 .guide { position: absolute; top: 0; bottom: 0; width: 1px; background: color-mix(in srgb, var(--text) 16%, transparent); pointer-events: none; }
 /* the last branch turns towards its folder */

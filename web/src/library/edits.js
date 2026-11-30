@@ -102,6 +102,7 @@ export const edit = {
   },
   /** `look` is { icon } or { color }; null clears it. */
   locationLook: (id, look) => shownAtOnce('roots', setRow(id, look), () => run('location.setLook', { id, ...Object.fromEntries(Object.entries(look).map(([k, v]) => [k, v ?? ''])) })),
+  locationAutoTags: (id, autoTags) => shownAtOnce('roots', setRow(id, { auto_tags: autoTags }), () => run('location.setAutoTags', { id, autoTags })),
   /** Items dragged out of the trash onto a folder come back in it alone. */
   restoreTo: async (ids, folder) => {
     if (!ids.length) return
@@ -149,6 +150,7 @@ export const edit = {
     if (op === 'delete') return run('smartFolder.delete', { id: a.id })
     if (op === 'place') return shownAtOnce('smart', placeRow(a.id, a.parent ?? null, a.before ?? null), () => run('smart_op', { op, id: null, name: null, query: null, icon: null, ...a }))
     if (op === 'icon') return shownAtOnce('smart', setRow(a.id, { icon: a.icon || null }), () => run('smartFolder.update', { id: a.id, icon: a.icon ?? '' }))
+    if (op === 'auto_tags') return shownAtOnce('smart', setRow(a.id, { auto_tags: a.tags }), () => run('smartFolder.update', { id: a.id, autoTags: a.tags }))
     return run('smart_op', { op, id: null, name: null, query: null, icon: null, ...a })
   },
 }

@@ -117,14 +117,168 @@ impl Db {
     pub fn smart_folders(&self) -> DbResult<Vec<SmartFolder>> {
         let mut st = self
             .conn
-            .prepare("SELECT id, name, query, sort, icon, group_by, parent_id, sort_order FROM smart_folders ORDER BY sort_order, name COLLATE NOCASE")
+            .prepare("SELECT id, name, query, sort, icon, group_by, parent_id, sort_order, auto_tags FROM smart_folders ORDER BY sort_order, name COLLATE NOCASE")
             .map_err(e)?;
         let rows = st
             .query_map([], |r| {
-                Ok(SmartFolder { id: r.get(0)?, name: r.get(1)?, query: r.get(2)?, sort: r.get(3)?, icon: r.get(4)?, group_by: r.get(5)?, parent_id: r.get(6)?, sort_order: r.get(7)?, count: None })
+                Ok(SmartFolder {
+                    id: r.get(0)?,
+                    name: r.get(1)?,
+                    query: r.get(2)?,
+                    sort: r.get(3)?,
+                    icon: r.get(4)?,
+                    group_by: r.get(5)?,
+                    parent_id: r.get(6)?,
+                    sort_order: r.get(7)?,
+                    auto_tags: r.get::<_, Option<String>>(8)?.and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default(),
+                    count: None,
+                })
             })
             .map_err(e)?;
         Ok(rows.filter_map(|r| r.ok()).collect())
+    }
+
+    fn smart_auto_tag_rules(&self) -> DbResult<Vec<(i64, Vec<String>)>> {
+        let mut st = self.conn.prepare_cached("SELECT id, auto_tags FROM smart_folders WHERE auto_tags IS NOT NULL AND auto_tags <> ''").map_err(e)?;
+        let rows = st.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))).map_err(e)?;
+        let mut out = Vec::new();
+        for (id, raw) in rows.flatten() {
+            let tags: Vec<String> = serde_json::from_str::<Vec<String>>(&raw).unwrap_or_default().into_iter().map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
+            if !tags.is_empty() {
+                out.push((id, tags));
+            }
+        }
+        Ok(out)
+    }
+
+    fn backfill_smart_folder_auto_tags(&self, id: i64, tags: &[String], cat: &FieldCatalog) -> DbResult<Vec<AssetId>> {
+        if tags.is_empty() {
+            return Ok(Vec::new());
+        }
+        let plan = self.search_plan(&Scope::SmartFolder(id), "", &Sort::default(), false, cat)?;
+        let sql = format!("SELECT a.id FROM assets a{} WHERE {}", plan.joins, plan.filter);
+        let mut st = self.conn.prepare(&sql).map_err(e)?;
+        let matched: Vec<AssetId> = st.query_map(rusqlite::params_from_iter(plan.params.iter()), |r| r.get(0)).map_err(e)?.filter_map(|r| r.ok()).collect();
+        self.add_tags_new(&matched, tags)
+    }
+
+    /// Tags added to items matching this smart folder now and on future updates. Returns every item that gained at least one tag, including cascades.
+    pub fn set_smart_folder_auto_tags(&self, id: i64, tags: &[String]) -> DbResult<Vec<AssetId>> {
+        let clean: Vec<String> = tags.iter().map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
+        let json = if clean.is_empty() { None } else { serde_json::to_string(&clean).ok() };
+        self.conn.execute("UPDATE smart_folders SET auto_tags = ? WHERE id = ?", params![json, id]).map_err(e)?;
+        if clean.is_empty() {
+            return Ok(Vec::new());
+        }
+        let cat = self.field_catalog();
+        let mut tagged = self.backfill_smart_folder_auto_tags(id, &clean, &cat)?;
+        if !tagged.is_empty() {
+            let cascaded = self.apply_smart_auto_tags(&tagged)?;
+            tagged.extend(cascaded);
+            tagged.sort();
+            tagged.dedup();
+        }
+        Ok(tagged)
+    }
+
+    /// Backfills smart folders whose matches may have broadened after `id`'s rules or parent changed (itself, its descendants and its ancestors).
+    pub fn backfill_smart_related_auto_tags(&self, id: i64) -> DbResult<Vec<AssetId>> {
+        let rules = self.smart_auto_tag_rules()?;
+        if rules.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut related: std::collections::HashSet<i64> = {
+            let mut st = self
+                .conn
+                .prepare("WITH RECURSIVE sub(id) AS (SELECT ?1 UNION SELECT s.id FROM smart_folders s JOIN sub ON s.parent_id = sub.id) SELECT id FROM sub")
+                .map_err(e)?;
+            let rows = st.query_map([id], |r| r.get(0)).map_err(e)?;
+            rows.filter_map(|r| r.ok()).collect()
+        };
+        let mut cur = Some(id);
+        let mut hops = 0;
+        while let Some(cid) = cur {
+            let parent: Option<i64> = self.conn.query_row("SELECT parent_id FROM smart_folders WHERE id = ?", [cid], |r| r.get(0)).optional().map_err(e)?.flatten();
+            if let Some(pid) = parent {
+                if !related.insert(pid) {
+                    break;
+                }
+            }
+            cur = parent;
+            hops += 1;
+            if hops >= 64 {
+                break;
+            }
+        }
+        let cat = self.field_catalog();
+        let mut tagged = Vec::new();
+        for (sf_id, tags) in rules {
+            if related.contains(&sf_id) {
+                if let Ok(gained) = self.backfill_smart_folder_auto_tags(sf_id, &tags, &cat) {
+                    tagged.extend(gained);
+                }
+            }
+        }
+        tagged.sort();
+        tagged.dedup();
+        if !tagged.is_empty() {
+            let cascaded = self.apply_smart_auto_tags(&tagged)?;
+            tagged.extend(cascaded);
+            tagged.sort();
+            tagged.dedup();
+        }
+        Ok(tagged)
+    }
+
+    /// Evaluates smart folders with `auto_tags` against `ids`, cascading up to a small fixed-point limit when new tags trigger other rules.
+    pub fn apply_smart_auto_tags(&self, ids: &[AssetId]) -> DbResult<Vec<AssetId>> {
+        const MAX_PASSES: usize = 3;
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let rules = self.smart_auto_tag_rules()?;
+        if rules.is_empty() {
+            return Ok(Vec::new());
+        }
+        let cat = self.field_catalog();
+        let compiled: Vec<_> = rules.into_iter().filter_map(|(id, tags)| self.search_plan(&Scope::SmartFolder(id), "", &Sort::default(), false, &cat).ok().map(|plan| (plan, tags))).collect();
+        if compiled.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut frontier: Vec<AssetId> = ids.to_vec();
+        frontier.sort();
+        frontier.dedup();
+        let mut all_tagged: std::collections::HashSet<AssetId> = std::collections::HashSet::new();
+        for _ in 0..MAX_PASSES {
+            let mut next_frontier: std::collections::HashSet<AssetId> = std::collections::HashSet::new();
+            for (plan, tags) in &compiled {
+                let chunk_size = 900usize.saturating_sub(plan.params.len()).max(1);
+                let mut matched = Vec::new();
+                for chunk in frontier.chunks(chunk_size) {
+                    let ph = vec!["?"; chunk.len()].join(",");
+                    let sql = format!("SELECT a.id FROM assets a{} WHERE ({}) AND a.id IN ({ph})", plan.joins, plan.filter);
+                    let mut params = Vec::with_capacity(plan.params.len() + chunk.len());
+                    params.extend(plan.params.iter().cloned());
+                    params.extend(chunk.iter().map(|id| Value::Integer(*id)));
+                    let mut st = self.conn.prepare(&sql).map_err(e)?;
+                    let rows = st.query_map(rusqlite::params_from_iter(params.iter()), |r| r.get::<_, AssetId>(0)).map_err(e)?;
+                    matched.extend(rows.filter_map(|r| r.ok()));
+                }
+                if !matched.is_empty() {
+                    let gained = self.add_tags_new(&matched, tags)?;
+                    next_frontier.extend(gained);
+                }
+            }
+            if next_frontier.is_empty() {
+                break;
+            }
+            all_tagged.extend(&next_frontier);
+            frontier = next_frontier.into_iter().collect();
+            frontier.sort();
+        }
+        let mut out: Vec<AssetId> = all_tagged.into_iter().collect();
+        out.sort();
+        Ok(out)
     }
 
     pub fn smart_group_by(&self, id: i64) -> DbResult<Option<String>> {

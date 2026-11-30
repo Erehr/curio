@@ -197,7 +197,7 @@ pub(super) fn item_remove_tags(c: &Ctx, p: UntagItems) -> ApiResult {
     if p.all {
         return write(c, move |db| {
             db.clear_tags(&ids)?;
-            Ok(Changed::items(&ids))
+            Ok(Changed { skip_smart_auto_tags: true, ..Changed::items(&ids) })
         });
     }
     let tags = tag_ids(c, &p.tags)?;

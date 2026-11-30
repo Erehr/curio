@@ -300,6 +300,14 @@ pub(super) const MIGRATIONS: &[Migration] = &[
             ALTER TABLE folders ADD COLUMN cover_palette TEXT;
         "#,
     },
+    Migration {
+        floor: Floor::Keep,
+        catch_up: &[],
+        sql: r#"
+            ALTER TABLE smart_folders ADD COLUMN auto_tags TEXT;
+            ALTER TABLE roots ADD COLUMN auto_tags TEXT;
+        "#,
+    },
 ];
 
 pub const SCHEMA_VERSION: i64 = MIGRATIONS.len() as i64;

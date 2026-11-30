@@ -8,6 +8,7 @@ use crate::core::system::logging;
 use crate::core::model::*;
 use crate::core::library::changes::Aspect;
 use crate::core::library::changes::Changed;
+use crate::core::library::changes::Parts;
 use crate::core::library::metadata::apply_extracted;
 use crate::core::library::LibEvent;
 use crate::core::library::WriteFn;
@@ -79,7 +80,27 @@ pub fn reply_within<T>(rx: &Receiver<DbResult<T>>, timeout: Duration) -> DbResul
 
 /// One transaction per edit: a bulk change lands whole or not at all.
 fn run_edit(db: &mut Db, ctx: &Ctx, f: WriteFn) -> DbResult<()> {
-    match guard("an edit", || db.in_tx(|db| f(db, ctx))) {
+    match guard("an edit", || {
+        db.in_tx(|db| {
+            let mut ch = f(db, ctx)?;
+            if !ch.skip_smart_auto_tags {
+                let mut targets = Vec::with_capacity(ch.ids.len() + ch.added.len());
+                targets.extend_from_slice(&ch.ids);
+                targets.extend_from_slice(&ch.added);
+                if !targets.is_empty() {
+                    let tagged = db.apply_smart_auto_tags(&targets)?;
+                    if !tagged.is_empty() {
+                        ch.ids.extend(tagged);
+                        ch.ids.sort();
+                        ch.ids.dedup();
+                        ch.parts = ch.parts | Parts::TAGS | Parts::SMART;
+                        ch.requery = true;
+                    }
+                }
+            }
+            Ok(ch)
+        })
+    }) {
         Some(Ok(ch)) => {
             // the scanner reads the queue on a connection of its own, so only once the edit is committed
             if ch.purged {
@@ -118,6 +139,7 @@ fn flush_results(db: &mut Db, results: &mut Vec<WriterJob>, ctx: &Ctx, ready: &m
     let cat = db.field_catalog();
     let mut meta_changed = Vec::new();
     let mut searchable = Vec::new();
+    let mut auto_check = Vec::new();
     let mut reshaped = false;
     let r = db.tx(|db| {
         for j in jobs {
@@ -125,6 +147,7 @@ fn flush_results(db: &mut Db, results: &mut Vec<WriterJob>, ctx: &Ctx, ready: &m
                 WriterJob::ThumbWaiting { id } => db.set_thumb_waiting(id)?,
                 WriterJob::ThumbPage { id } => db.set_thumb_page(id)?,
                 WriterJob::ThumbDone { id, ok, dims, aspect, palette, look, duration, title } => {
+                    let has_attrs = dims.is_some() || duration.is_some() || !palette.is_empty();
                     db.set_thumb_done(id, ok, dims, if palette.is_empty() { None } else { Some(&palette) }, look.as_ref())?;
                     if let Some(d) = duration {
                         db.set_duration(id, d)?;
@@ -139,9 +162,15 @@ fn flush_results(db: &mut Db, results: &mut Vec<WriterJob>, ctx: &Ctx, ready: &m
                         db.conn.execute("UPDATE assets SET aspect = ?, width = CASE WHEN kind IN ('image', 'video') THEN width ELSE NULL END, height = CASE WHEN kind IN ('image', 'video') THEN height ELSE NULL END WHERE id = ?",
                             rusqlite::params![asp, id]).map_err(|e| e.to_string())?;
                     }
-                    if let Some(t) = title.filter(|t| !t.trim().is_empty()) {
+                    let titled = if let Some(t) = title.filter(|t| !t.trim().is_empty()) {
                         db.conn.execute("UPDATE assets SET display_name = ? WHERE id = ? AND display_name = ''", rusqlite::params![t.trim(), id]).map_err(|e| e.to_string())?;
                         searchable.push(id);
+                        true
+                    } else {
+                        false
+                    };
+                    if has_attrs || titled {
+                        auto_check.push(id);
                     }
                     ready.push(id);
                 }
@@ -158,15 +187,21 @@ fn flush_results(db: &mut Db, results: &mut Vec<WriterJob>, ctx: &Ctx, ready: &m
                     db.meta_read(id, &done, &ran, &failed, whole)?;
                     db.queue_item(id, &later)?;
                     meta_changed.push(id);
+                    auto_check.push(id);
                 }
                 WriterJob::Run(_) | WriterJob::RunThen(..) | WriterJob::Shutdown(_) => {}
             }
         }
-        db.refresh_fts(&searchable)
+        db.refresh_fts(&searchable)?;
+        db.apply_smart_auto_tags(&auto_check)
     });
-    if let Err(e) = r {
-        logging::error(&format!("writer batch failed: {e}"));
-    }
+    let auto_tagged = match r {
+        Ok(ids) => ids,
+        Err(e) => {
+            logging::error(&format!("writer batch failed: {e}"));
+            Vec::new()
+        }
+    };
     for id in ready.drain(..) {
         ctx.send(LibEvent::ThumbReady(id));
     }
@@ -176,5 +211,8 @@ fn flush_results(db: &mut Db, results: &mut Vec<WriterJob>, ctx: &Ctx, ready: &m
     }
     if !meta_changed.is_empty() {
         ctx.send(LibEvent::Changed(Changed::shown(&meta_changed, Aspect::File)));
+    }
+    if !auto_tagged.is_empty() {
+        ctx.send(LibEvent::Changed(Changed::items(&auto_tagged).with(Parts::TAGS | Parts::SMART)));
     }
 }

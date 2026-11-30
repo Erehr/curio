@@ -237,6 +237,7 @@ function smartRowItems(sf) {
     { label: t('sidebar.menu.newSubfolder'), icon: 'folder-plus', visible: !many, command: () => { smartOpen[sf.id] = true; newSmart(sf.id) } },
     { label: isFavorite('smart', sf.id) ? t('sidebar.menu.unpin') : t('sidebar.menu.pin'), icon: isFavorite('smart', sf.id) ? 'pinned-off' : 'pin', visible: !many, command: () => toggleFavorite('smart', sf.id) },
     { label: t('sidebar.menu.rename'), icon: 'cursor-text', visible: !many, command: () => (renaming.value = { id: sf.id, name: sf.name }) },
+    { label: t('sidebar.menu.autoTag'), icon: 'tag', shortcut: shortcutLabel(S.ui.keys, 'folder.defaultTags'), visible: !many, command: () => (S.dialogs.autoTag = { kind: 'smart', id: sf.id, name: sf.name, tags: [...(sf.auto_tags || [])] }) },
     { label: t('sidebar.menu.changeIcon'), icon: 'icons', visible: !many, command: () => (S.dialogs.icon = { kind: 'smart', id: sf.id, current: sf.icon }) },
     { separator: true },
     { label: many ? t('sidebar.menu.deleteSmarts', { count: ids.length }) : smartKids(sf.id).length ? t('sidebar.menu.deleteWithSubfolders') : t('sidebar.menu.delete'), icon: 'trash', danger: true, shortcut: 'Delete', command: () => deleteSide('smart', ids) },
@@ -355,6 +356,7 @@ function rootRowItems(r) {
     { label: t('sidebar.menu.copyIn'), icon: 'copy-plus', disabled: !r.asset_count, command: () => run('transfer', { action: 'copy_in', ids: [], root: r.id }) },
     { label: isFavorite('root', r.id) ? t('sidebar.menu.unpin') : t('sidebar.menu.pin'), icon: isFavorite('root', r.id) ? 'pinned-off' : 'pin', command: () => toggleFavorite('root', r.id) },
     { label: r.watch ? t('sidebar.menu.unwatch') : t('sidebar.menu.watch'), icon: r.watch ? 'eye-off' : 'eye', command: () => run('root_op', { op: 'watch', id: r.id, flag: !r.watch }) },
+    { label: t('sidebar.menu.autoTag'), icon: 'tag', shortcut: shortcutLabel(S.ui.keys, 'folder.defaultTags'), command: () => (S.dialogs.autoTag = { kind: 'root', id: r.id, name: r.label, tags: [...(r.auto_tags || [])] }) },
     {
       label: t('sidebar.menu.filesHere'), icon: r.access === 'read_only' ? 'lock' : r.access === 'organize' ? 'folders' : 'pencil',
       items: [['read_only', 'lock'], ['full', 'pencil'], ['organize', 'folders']].map(([v, icon]) => ({ label: t(`sidebar.access.${v}`), icon, current: r.access === v, command: () => run('location.setAccess', { id: r.id, access: v }) })),
@@ -701,6 +703,7 @@ function railClick(e) {
         <AppIcon :name="sf.icon || 'layout-grid'" :size="18" />
         <InputText v-if="renaming && renaming.id === sf.id" v-focus v-model="renaming.name" class="field inline" @keydown.enter="finishRename" @keydown.esc="renaming = null" @blur="finishRename" @click.stop />
         <span v-else class="name"><AppHighlight :text="sf.name" :q="q" /></span>
+        <AppIcon v-if="sf.auto_tags?.length" name="tag" :size="12" class="auto-tag-ico" v-tooltip.bottom="$t('sidebar.tips.autoTags', { tags: sf.auto_tags.join(', ') })" />
         <span class="count">{{ cnt(sf.count) }}</span>
       </div>
       <template v-if="sf.group_by && smartOpen[sf.id]">
@@ -743,6 +746,7 @@ function railClick(e) {
       <span v-if="!q && canOpen(r)" class="caret" :style="{ left: treePx(TREE_PAD - CARET) }" @click.stop="toggleRoot(r)" @pointerdown.stop><AppIcon :name="rootOpen[r.id] ? 'chevron-down' : 'chevron-right'" :size="12" /></span>
       <AppIcon :name="rootIcon(r)" :size="18" :class="{ spinning: S.scanning[r.id] }" :style="{ color: r.online ? r.color || undefined : undefined }" />
       <span class="name"><AppHighlight :text="r.label" :q="q" /></span>
+      <AppIcon v-if="r.auto_tags?.length" name="tag" :size="12" class="auto-tag-ico" v-tooltip.bottom="$t('sidebar.tips.autoTags', { tags: r.auto_tags.join(', ') })" />
       <span class="count">{{ cnt(r.asset_count) }}</span>
     </div>
     <template v-if="!q && rootOpen[r.id]">
@@ -791,6 +795,7 @@ function railClick(e) {
 .item.dim { opacity: .5; }
 .item.warn .ico, .item.warn .name { color: var(--warning); }
 .item .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.auto-tag-ico { color: var(--text-faint); flex: none; opacity: 0.75; }
 .caret-space { display: none; }
 .item { position: relative; }
 .caret { position: absolute; top: 0; bottom: 0; width: round(0.98rem, 1px); display: inline-flex; align-items: center; justify-content: center; color: var(--text-faint); cursor: pointer; }

@@ -34,7 +34,7 @@ pub(super) fn location_list(c: &Ctx, _: Nothing) -> ApiResult {
             .map(|r| {
                 let mut v = json!({
                     "id": r.id, "name": r.label, "online": r.online, "watch": r.watch, "access": r.access.as_str(),
-                    "count": r.asset_count, "lastScan": r.last_scan, "icon": r.icon, "color": r.color,
+                    "count": r.asset_count, "lastScan": r.last_scan, "icon": r.icon, "color": r.color, "autoTags": r.auto_tags,
                 });
                 if files {
                     v["path"] = json!(r.path);
@@ -169,6 +169,22 @@ pub(super) fn location_set_look(c: &Ctx, p: LocationLook) -> ApiResult {
             db.set_root_look(p.id, false, Some(col))?;
         }
         Ok(Changed::looks(Parts::LOCATIONS))
+    })
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct LocationAutoTags {
+    id: i64,
+    /// Tags given to files in this location.
+    auto_tags: Vec<String>,
+}
+
+pub(super) fn location_set_auto_tags(c: &Ctx, p: LocationAutoTags) -> ApiResult {
+    location_of(c, p.id)?;
+    write(c, move |db| {
+        let tagged = db.set_root_auto_tags(p.id, &p.auto_tags)?;
+        Ok(if tagged.is_empty() { Changed::looks(Parts::LOCATIONS) } else { Changed::items(&tagged).with(Parts::LOCATIONS | Parts::TAGS) })
     })
 }
 

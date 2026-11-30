@@ -73,9 +73,19 @@ const icons = computed(() => {
 })
 function saveAutoTag() {
   const d = S.dialogs.autoTag
-  edit.folder('auto_tags', { id: d.id, value: d.tags.join(', ') })
-  const f = S.sidebar.folders.find((x) => x.id === d.id)
-  if (f && d.name.trim() && d.name.trim() !== f.name) edit.folder('rename', { id: d.id, name: d.name.trim() })
+  const kind = d.kind || 'folder'
+  const name = d.name.trim()
+  if (kind === 'smart') {
+    const sf = S.sidebar.smart.find((x) => x.id === d.id)
+    edit.smart('auto_tags', { id: d.id, tags: [...d.tags] })
+    if (sf && name && name !== sf.name) edit.smart('update', { id: d.id, name, query: sf.query || '' })
+  } else if (kind === 'root') {
+    edit.locationAutoTags(d.id, [...d.tags])
+  } else {
+    edit.folder('auto_tags', { id: d.id, value: d.tags.join(', ') })
+    const f = S.sidebar.folders.find((x) => x.id === d.id)
+    if (f && name && name !== f.name) edit.folder('rename', { id: d.id, name })
+  }
   S.dialogs.autoTag = null
 }
 function pickAutoTags(e) {
@@ -139,17 +149,18 @@ async function makeExample() {
     <div class="row foot"><span class="faint small grow">{{ $t('app.icons.showing', { n: icons.length + (icons.length === 400 ? '+' : '') }) }}</span><Button :label="$t('app.icons.default')" text @click="pickIcon(null)" /></div>
   </Dialog>
 
-  <!-- Tags for whatever lands in a folder -->
+  <!-- Tags for whatever lands in a folder, smart folder or location -->
   <Dialog :visible="!!S.dialogs.autoTag" :header="$t('app.autoTag.title')" modal :style="{ width: '34.97rem' }" @update:visible="(v) => !v && (S.dialogs.autoTag = null)">
     <template v-if="S.dialogs.autoTag">
-      <div class="label">{{ $t('app.autoTag.folder') }}</div>
-      <InputText v-model="S.dialogs.autoTag.name" fluid />
+      <div class="label">{{ S.dialogs.autoTag.kind === 'smart' ? $t('app.autoTag.smartFolder') : S.dialogs.autoTag.kind === 'root' ? $t('app.autoTag.location') : $t('app.autoTag.folder') }}</div>
+      <InputText v-model="S.dialogs.autoTag.name" fluid :disabled="S.dialogs.autoTag.kind === 'root'" />
       <div class="label auto-label">{{ $t('app.autoTag.tags') }}</div>
       <div class="tag-box" tabindex="0" role="button" @click="pickAutoTags" @keydown.enter.space.prevent="pickAutoTags">
         <AppChip v-for="t in S.dialogs.autoTag.tags" :key="t" class="tag-chip" :label="t" :style="tagTint(t)" removable @remove="S.dialogs.autoTag.tags.splice(S.dialogs.autoTag.tags.indexOf(t), 1)" />
         <span v-if="!S.dialogs.autoTag.tags.length" class="faint">{{ $t('app.autoTag.newTag') }}</span>
       </div>
-      <p class="faint small">{{ $t('app.autoTag.about') }}</p>
+      <p class="faint small">{{ S.dialogs.autoTag.kind === 'smart' ? $t('app.autoTag.aboutSmart') : S.dialogs.autoTag.kind === 'root' ? $t('app.autoTag.aboutLocation') : $t('app.autoTag.about') }}</p>
+      <p v-if="S.dialogs.autoTag.kind === 'smart'" class="auto-notice small">{{ $t('app.autoTag.smartNotice') }}</p>
       <div class="row foot"><span class="grow" /><Button :label="$t('common.saveChanges')" @click="saveAutoTag" /><Button :label="$t('common.cancel')" severity="secondary" @click="S.dialogs.autoTag = null" /></div>
     </template>
   </Dialog>
@@ -208,6 +219,7 @@ async function makeExample() {
 .small { font-size: 0.85rem; }
 .label { font-weight: 500; margin-bottom: calc(0.42rem * var(--g)); }
 .auto-label { margin-top: calc(1.12rem * var(--g)); }
+.auto-notice { margin: calc(0.56rem * var(--g)) 0 0; padding: calc(0.49rem * var(--g)) calc(0.63rem * var(--g)); border-radius: calc(6px * var(--r)); background: color-mix(in srgb, var(--warning) 10%, transparent); border: 1px solid color-mix(in srgb, var(--warning) 28%, transparent); color: var(--text); }
 .tag-box { display: flex; flex-wrap: wrap; align-items: flex-start; gap: calc(0.42rem * var(--g)); min-height: round(5.31rem, 1px); padding: calc(0.56rem * var(--g)); border-radius: calc(6px * var(--r)); background: var(--input); border: 1px solid var(--input-border); cursor: pointer; }
 .tag-box:focus { border-color: var(--accent); outline: 0; }
 .links { font-family: var(--mono-font); font-size: 0.92rem; resize: vertical; }

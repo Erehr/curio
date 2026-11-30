@@ -143,7 +143,7 @@ pub fn remove_tags(db: &Db, ids: &[AssetId], tag_ids: &[i64]) -> DbResult<Change
     for t in tag_ids {
         db.remove_tag(ids, *t)?;
     }
-    Ok(Changed::items(ids))
+    Ok(Changed { skip_smart_auto_tags: true, ..Changed::items(ids) })
 }
 
 /// A thumbnail chosen by the user, for every item in `ids`.
@@ -269,6 +269,7 @@ pub fn add_paths(lib: &Library, paths: Vec<PathBuf>, copy: bool, folder: Option<
         if let Some(f) = after {
             db.tx(|db| f(db, &ids))?;
         }
+        let smart_tagged = db.tx(|db| db.apply_smart_auto_tags(&ids))?;
         ctx.thumbs_wanted.store(true, Ordering::Relaxed);
         logging::info(&format!("added {} item(s), folder {folder:?}", ids.len()));
         let target = folder.and_then(|f| db.folders().ok()?.into_iter().find(|x| x.id == f).map(|x| x.name));
@@ -286,8 +287,9 @@ pub fn add_paths(lib: &Library, paths: Vec<PathBuf>, copy: bool, folder: Option<
         let (earlier, last) = ids.split_at(announced);
         let c = Changed::added(last, how);
         let c = if placed { Changed::items(earlier).and(c) } else { c };
+        let c = if smart_tagged.is_empty() { c } else { c.and(Changed::items(&smart_tagged).with(Parts::TAGS | Parts::SMART)) };
         let c = if eagle.is_empty() { c } else { c.with(Parts::ALL) };
-        Ok(c.with(new_lists(db, before)?))
+        Ok(Changed { skip_smart_auto_tags: true, ..c.with(new_lists(db, before)?) })
     });
     lib.kick_thumbs();
     Ok(())
@@ -489,19 +491,29 @@ pub struct SmartArgs {
     pub parent: Option<i64>,
     /// `place` just before this sibling (none: last).
     pub before: Option<i64>,
+    pub auto_tags: Option<Vec<String>>,
 }
 
 /// `update` keeps the current name or query when one is not given.
 pub fn smart_op(db: &Db, op: &str, a: SmartArgs) -> DbResult<Changed> {
     let mut moved = false;
+    let mut tagged = Vec::new();
     match op {
         "create" => {
-            db.create_smart_folder_in(a.name.as_deref().unwrap_or("Smart folder"), a.query.as_deref().unwrap_or(""), a.parent, a.group_by.as_deref())?;
+            let new_id = db.create_smart_folder_in(a.name.as_deref().unwrap_or("Smart folder"), a.query.as_deref().unwrap_or(""), a.parent, a.group_by.as_deref())?;
+            if let Some(tags) = &a.auto_tags {
+                tagged = db.set_smart_folder_auto_tags(new_id, tags)?;
+            } else if a.parent.is_some() {
+                tagged = db.backfill_smart_related_auto_tags(new_id)?;
+            }
         }
         "place" => {
             let id = a.id.ok_or("id")?;
             moved = db.smart_folders()?.into_iter().find(|f| f.id == id).is_some_and(|f| f.parent_id != a.parent);
-            db.place_smart_folder(id, a.parent, a.before)?
+            db.place_smart_folder(id, a.parent, a.before)?;
+            if moved {
+                tagged = db.backfill_smart_related_auto_tags(id)?;
+            }
         }
         "update" => {
             let id = a.id.ok_or("id")?;
@@ -510,7 +522,16 @@ pub fn smart_op(db: &Db, op: &str, a: SmartArgs) -> DbResult<Changed> {
                 Some(s) => Some(s.as_str()),
                 None => cur.group_by.as_deref(),
             };
-            db.update_smart_folder(id, a.name.as_deref().unwrap_or(&cur.name), a.query.as_deref().unwrap_or(&cur.query), gb)?
+            let query_changed = a.query.as_deref().is_some_and(|q| q != cur.query);
+            db.update_smart_folder(id, a.name.as_deref().unwrap_or(&cur.name), a.query.as_deref().unwrap_or(&cur.query), gb)?;
+            if query_changed {
+                tagged = db.backfill_smart_related_auto_tags(id)?;
+            }
+        }
+        "auto_tags" => {
+            let id = a.id.ok_or("id")?;
+            tagged = db.set_smart_folder_auto_tags(id, a.auto_tags.as_deref().unwrap_or(&[]))?;
+            return Ok(if tagged.is_empty() { Changed::looks(Parts::SMART) } else { Changed { skip_smart_auto_tags: true, ..Changed::items(&tagged).with(Parts::SMART | Parts::TAGS) } });
         }
         "delete" => db.delete_smart_folder(a.id.ok_or("id")?)?,
         "icon" => {
@@ -519,5 +540,6 @@ pub fn smart_op(db: &Db, op: &str, a: SmartArgs) -> DbResult<Changed> {
         other => return Err(format!("unknown smart folder op {other}")),
     }
     // what a smart folder shows changes with its query, grouping, or subfolders
-    Ok(if a.query.is_some() || a.group_by.is_some() || moved || matches!(op, "create" | "delete") { Changed::parts(Parts::SMART) } else { Changed::looks(Parts::SMART) })
+    let base = if a.query.is_some() || a.group_by.is_some() || moved || matches!(op, "create" | "delete") { Changed::parts(Parts::SMART) } else { Changed::looks(Parts::SMART) };
+    Ok(if tagged.is_empty() { base } else { Changed { skip_smart_auto_tags: true, ..base.and(Changed::items(&tagged).with(Parts::TAGS)) } })
 }

@@ -44,13 +44,27 @@ pub(super) struct SmartCreate {
     /// Virtual subfolders grouped by a property or field (e.g. `year:added`, `rating`, `field:genre`).
     #[serde(default)]
     group_by: Option<String>,
+    /// Tags given to matching items now and on future updates.
+    #[serde(default)]
+    auto_tags: Option<Vec<String>>,
 }
 
 pub(super) fn smart_create(c: &Ctx, p: SmartCreate) -> ApiResult {
     check_query(c, Some(&p.query))?;
     let name = given_name(&p.name)?;
     // a new subfolder changes what a parent without rules shows
-    let id = write_for(c, move |db| Ok((db.create_smart_folder_in(&name, &p.query, p.parent_id, p.group_by.as_deref())?, Changed::parts(Parts::SMART))))?;
+    let id = write_for(c, move |db| {
+        let id = db.create_smart_folder_in(&name, &p.query, p.parent_id, p.group_by.as_deref())?;
+        let tagged = if let Some(tags) = &p.auto_tags {
+            db.set_smart_folder_auto_tags(id, tags)?
+        } else if p.parent_id.is_some() {
+            db.backfill_smart_related_auto_tags(id)?
+        } else {
+            Vec::new()
+        };
+        let ch = if tagged.is_empty() { Changed::parts(Parts::SMART) } else { Changed { skip_smart_auto_tags: true, ..Changed::parts(Parts::SMART).and(Changed::items(&tagged).with(Parts::TAGS)) } };
+        Ok((id, ch))
+    })?;
     Ok(json!({"success": true, "id": id}))
 }
 
@@ -68,20 +82,27 @@ pub(super) struct SmartUpdate {
     /// Virtual subfolders grouped by a property or field; empty clears it.
     #[serde(default)]
     group_by: Option<String>,
+    /// Tags given to matching items now and on future updates.
+    #[serde(default)]
+    auto_tags: Option<Vec<String>>,
 }
 
 pub(super) fn smart_update(c: &Ctx, mut p: SmartUpdate) -> ApiResult {
     check_query(c, p.query.as_deref())?;
     p.name = p.name.as_deref().map(given_name).transpose()?;
     write(c, move |db| {
-        let requery = p.query.is_some() || p.group_by.is_some();
+        let mut ch = if p.query.is_some() || p.group_by.is_some() { Changed::parts(Parts::SMART) } else { Changed::looks(Parts::SMART) };
         if p.name.is_some() || p.query.is_some() || p.group_by.is_some() {
-            edits::smart_op(db, "update", SmartArgs { id: Some(p.id), name: p.name, query: p.query, group_by: p.group_by, ..Default::default() })?;
+            ch = ch.and(edits::smart_op(db, "update", SmartArgs { id: Some(p.id), name: p.name, query: p.query, group_by: p.group_by, ..Default::default() })?);
         }
         if let Some(i) = p.icon {
             edits::smart_op(db, "icon", SmartArgs { id: Some(p.id), icon: Some(i).filter(|s| !s.is_empty()), ..Default::default() })?;
         }
-        Ok(if requery { Changed::parts(Parts::SMART) } else { Changed::looks(Parts::SMART) })
+        if let Some(tags) = p.auto_tags {
+            ch = ch.and(edits::smart_op(db, "auto_tags", SmartArgs { id: Some(p.id), auto_tags: Some(tags), ..Default::default() })?);
+        }
+        ch.skip_smart_auto_tags = true;
+        Ok(ch)
     })
 }
 

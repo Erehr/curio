@@ -27,6 +27,45 @@ use crate::core::library::Ctx;
 
 const UNSETTLED_TRIES: u32 = 8;
 
+/// Applies a location's auto-tags to newly discovered files, then evaluates reactive smart-folder auto-tags.
+fn apply_auto_tags(db: &mut Db, root: Option<&Root>, ch: &mut Changed) {
+    if ch.provisional {
+        return;
+    }
+    if let Some(r) = root {
+        if !r.auto_tags.is_empty() && !ch.added.is_empty() {
+            match db.tx(|db| db.add_tags_new(&ch.added, &r.auto_tags)) {
+                Ok(tagged) if !tagged.is_empty() => {
+                    ch.parts = ch.parts | Parts::TAGS | Parts::SMART;
+                    ch.requery = true;
+                }
+                Ok(_) => {}
+                Err(e) => logging::warn(&format!("location auto-tags: {e}")),
+            }
+        }
+    }
+    if ch.skip_smart_auto_tags {
+        return;
+    }
+    let mut targets = Vec::with_capacity(ch.added.len() + ch.ids.len());
+    targets.extend_from_slice(&ch.added);
+    targets.extend_from_slice(&ch.ids);
+    if targets.is_empty() {
+        return;
+    }
+    match db.tx(|db| db.apply_smart_auto_tags(&targets)) {
+        Ok(tagged) if !tagged.is_empty() => {
+            ch.ids.extend(tagged);
+            ch.ids.sort();
+            ch.ids.dedup();
+            ch.parts = ch.parts | Parts::TAGS | Parts::SMART;
+            ch.requery = true;
+        }
+        Ok(_) => {}
+        Err(e) => logging::warn(&format!("smart folder auto-tags: {e}")),
+    }
+}
+
 /// Follow changes made in the store outside Curio (`only` = the notified paths, `None` = everything), then arrange what they queued.
 fn reconcile_store(db: &mut Db, ctx: &Ctx, self_tx: &Sender<ScanJob>, only: Option<&[PathBuf]>, unsettled_tries: &mut HashMap<PathBuf, u32>, shutdown: &Arc<AtomicBool>) {
     *ctx.busy.lock() = Some("Checking the library's files".into());
@@ -40,7 +79,9 @@ fn reconcile_store(db: &mut Db, ctx: &Ctx, self_tx: &Sender<ScanJob>, only: Opti
                 Err(e) => logging::warn(&format!("grouping files added to the library's folder: {e}")),
             }
             if !r.is_empty() {
-                ctx.send(LibEvent::Changed(Changed::files(&r.changed).and(Changed::added(&r.adopted, "scan"))));
+                let mut ch = Changed::files(&r.changed).and(Changed::added(&r.adopted, "scan"));
+                apply_auto_tags(db, None, &mut ch);
+                ctx.send(LibEvent::Changed(ch));
             }
             if !r.adopted.is_empty() {
                 ctx.thumbs_wanted.store(true, Ordering::Relaxed);
@@ -292,7 +333,9 @@ pub(super) fn scanner_loop(mut db: Db, rx: Receiver<ScanJob>, self_tx: Sender<Sc
                     match scan::reconcile_paths(&mut db, &root, &b.paths, &opts) {
                         Ok((_, events)) => {
                             if !events.is_empty() {
-                                ctx.send(LibEvent::Changed(Changed::of_scan(&events)));
+                                let mut ch = Changed::of_scan(&events);
+                                apply_auto_tags(&mut db, Some(&root), &mut ch);
+                                ctx.send(LibEvent::Changed(ch));
                             }
                         }
                         Err(e) => logging::error(&e),
@@ -356,7 +399,10 @@ pub(super) fn scanner_loop(mut db: Db, rx: Receiver<ScanJob>, self_tx: Sender<Sc
             ScanJob::Run(f) => {
                 *ctx.busy.lock() = Some("Working".into());
                 match f(&mut db, &ctx) {
-                    Ok(ch) => ctx.send(LibEvent::Changed(ch)),
+                    Ok(mut ch) => {
+                        apply_auto_tags(&mut db, None, &mut ch);
+                        ctx.send(LibEvent::Changed(ch));
+                    }
                     Err(e) => {
                         logging::error(&e);
                         ctx.send(LibEvent::Error(e.into()));
@@ -414,7 +460,9 @@ fn auto_import(db: &mut Db, ctx: &Ctx) {
             if !r.ids.is_empty() {
                 logging::info(&format!("auto-import: {} file(s)", r.ids.len()));
                 ctx.send(LibEvent::Done(Said::new("results.autoImport.added", json!({"count": r.ids.len()}), format!("Auto-import: added {} item{}", r.ids.len(), if r.ids.len() == 1 { "" } else { "s" }))));
-                ctx.send(LibEvent::Changed(Changed::added(&r.ids, "autoImport")));
+                let mut ch = Changed::added(&r.ids, "autoImport");
+                apply_auto_tags(db, None, &mut ch);
+                ctx.send(LibEvent::Changed(ch));
             }
         }
         Err(e) => logging::error(&format!("auto-import: {e}")),
@@ -474,7 +522,9 @@ fn scan_one(db: &mut Db, ctx: &Ctx, watcher: &mut FsWatcher, self_tx: &Sender<Sc
                     ctx.send(LibEvent::Done(Said::new("results.scan.summary", args, text)));
                 }
             }
-            ctx.send(LibEvent::Changed(Changed::of_scan(&events).with(Parts::LOCATIONS)));
+            let mut ch = Changed::of_scan(&events).with(Parts::LOCATIONS);
+            apply_auto_tags(db, Some(&root), &mut ch);
+            ctx.send(LibEvent::Changed(ch));
             ctx.scan_ended(root_id, stats);
         }
         Err(e) => {

@@ -175,6 +175,8 @@ declare namespace Curio {
     groupBy: string | null;
     parentId: number | null;
     sortOrder: number;
+    /** Tags matching items get now and on future updates. */
+    autoTags: string[];
     count: number | null;
   }
 
@@ -265,6 +267,8 @@ declare namespace Curio {
     lastScan: number | null;
     icon: string | null;
     color: string | null;
+    /** Tags new files in this location get. */
+    autoTags: string[];
     path?: string;
   }
 
@@ -1243,6 +1247,8 @@ declare namespace Curio {
   }
 
   interface SmartFolderCreateParams {
+    /** Tags given to matching items now and on future updates. */
+    autoTags?: string[];
     /** Virtual subfolders grouped by a property or field (e.g. `year:added`, `rating`, `field:genre`). */
     groupBy?: string;
     name: string;
@@ -1254,6 +1260,8 @@ declare namespace Curio {
   }
 
   interface SmartFolderUpdateParams {
+    /** Tags given to matching items now and on future updates. */
+    autoTags?: string[];
     /** Virtual subfolders grouped by a property or field; empty clears it. */
     groupBy?: string;
     /** A Tabler icon name; empty clears it. */
@@ -1519,6 +1527,14 @@ declare namespace Curio {
     color?: string;
     /** A Tabler icon name; empty clears it. */
     icon?: string;
+    id: number;
+    /** The library to use: its id from library.list, its folder or its name. Without it, the library of the most recently used window. */
+    library?: string;
+  }
+
+  interface LocationSetAutoTagsParams {
+    /** Tags given to files in this location. */
+    autoTags: string[];
     id: number;
     /** The library to use: its id from library.list, its folder or its name. Without it, the library of the most recently used window. */
     library?: string;
@@ -2122,7 +2138,7 @@ declare namespace Curio {
       get(params: SmartFolderGetParams): Promise<SmartFolder>;
       /** Make a smart folder from a query; inside another one it narrows that one. Needs organize. Takes library. */
       create(params: SmartFolderCreateParams): Promise<{ success: true; id: number }>;
-      /** Rename a smart folder, change its query or icon. Needs organize. Takes library. */
+      /** Rename a smart folder, change its query, icon or automatic tags. Needs organize. Takes library. */
       update(params: SmartFolderUpdateParams): Promise<Done>;
       /** Delete a smart folder. Needs organize. Takes library. */
       delete(params: SmartFolderDeleteParams): Promise<Done>;
@@ -2192,6 +2208,8 @@ declare namespace Curio {
       setAccess(params: LocationSetAccessParams): Promise<Done>;
       /** Set a location's icon or colour. Needs organize. Takes library. */
       setLook(params: LocationSetLookParams): Promise<Done>;
+      /** Set tags given to files in a location. Needs organize. Takes library. */
+      setAutoTags(params: LocationSetAutoTagsParams): Promise<Done>;
       /** Point a location at the folder's new place after it was moved. Needs files.outside. Takes library. */
       relocate(params: LocationRelocateParams): Promise<Done>;
     };

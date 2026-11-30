@@ -147,11 +147,12 @@ pub(super) fn folder_update(c: &Ctx, p: FolderUpdate) -> ApiResult {
         if let Some(i) = &p.icon {
             edits::folder_op(db, "icon", args(Some(i.clone())))?;
         }
-        if let Some(t) = &p.auto_tags {
-            edits::folder_op(db, "auto_tags", FolderArgs { id: Some(p.id), value: Some(t.join(",")), ..Default::default() })?;
-        }
         // a search can ask for a folder's colour
-        Ok(if p.color.is_some() { Changed::parts(Parts::FOLDERS) } else { Changed::looks(Parts::FOLDERS) })
+        let mut ch = if p.color.is_some() { Changed::parts(Parts::FOLDERS) } else { Changed::looks(Parts::FOLDERS) };
+        if let Some(t) = &p.auto_tags {
+            ch = ch.and(edits::folder_op(db, "auto_tags", FolderArgs { id: Some(p.id), value: Some(t.join(",")), ..Default::default() })?);
+        }
+        Ok(ch)
     })
 }
 

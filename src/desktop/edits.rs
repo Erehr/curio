@@ -101,7 +101,7 @@ pub(super) async fn tag_op(state: tauri::State<'_, AppState>, op: String, id: Op
 
 #[tauri::command]
 pub(super) async fn smart_op(state: tauri::State<'_, AppState>, op: String, id: Option<i64>, name: Option<String>, query: Option<String>, icon: Option<String>, parent: Option<i64>, before: Option<i64>) -> R<()> {
-    state.write_answered(move |db| edits::smart_op(db, &op, edits::SmartArgs { id, name, query, icon, group_by: None, parent, before })).await
+    state.write_answered(move |db| edits::smart_op(db, &op, edits::SmartArgs { id, name, query, icon, group_by: None, parent, before, auto_tags: None })).await
 }
 
 /// Add, remove or reorder favorites. `kind` is folder, smart, root or tag.

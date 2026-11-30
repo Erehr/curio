@@ -105,9 +105,14 @@
     "autoTag": {
       "title": "Auto-tag",
       "folder": "Folder",
+      "smartFolder": "Smart folder",
+      "location": "Location",
       "tags": "Tags",
       "newTag": "New tag",
-      "about": "Saving also adds them to what is in the folder now."
+      "about": "Saving also adds them to what is in the folder now.",
+      "aboutLocation": "Saving also adds them to what is in the location now. New files found in it get these tags once.",
+      "aboutSmart": "Saving also adds them to every item that matches now, and to items that match after they are added or updated.",
+      "smartNotice": "If you remove one of these tags from a matching item, it will come back the next time that item is updated."
     },
     "links": {
       "title": "Add web addresses",
@@ -1136,7 +1141,7 @@
         "refresh": "Refresh thumbnail"
       },
       "folder": {
-        "defaultTags": "Folder auto-tags",
+        "defaultTags": "Auto-tags",
         "new": "New folder",
         "newInside": "New subfolder"
       },
@@ -2394,7 +2399,8 @@
       "openElsewhere": "Open in new window",
       "newSmart": "New smart folder",
       "newFolder": "New folder",
-      "addLocation": "Add location"
+      "addLocation": "Add location",
+      "autoTags": "Auto-tag: {tags}"
     },
     "filter": {
       "tip": "Filter",

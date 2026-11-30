@@ -82,6 +82,7 @@ pub struct Root {
     /// chosen in the sidebar; without one the icon follows the kind of drive
     pub icon: Option<String>,
     pub color: Option<String>,
+    pub auto_tags: Vec<String>,
 }
 
 /// File availability.
@@ -315,6 +316,7 @@ pub struct SmartFolder {
     pub group_by: Option<String>,
     pub parent_id: Option<i64>,
     pub sort_order: i64,
+    pub auto_tags: Vec<String>,
     /// items it finds, filled in for the sidebar
     pub count: Option<i64>,
 }

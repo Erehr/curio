@@ -31,6 +31,7 @@ fn root_row(r: &rusqlite::Row) -> rusqlite::Result<Root> {
         hint: None,
         icon: r.get(11)?,
         color: r.get(12)?,
+        auto_tags: r.get::<_, Option<String>>(13)?.and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default(),
     })
 }
 
@@ -130,7 +131,7 @@ impl Db {
             .conn
             .prepare(
                 "SELECT r.id, r.path, r.kind, r.label, r.enabled, r.watch, r.explicit_only, r.online, r.last_scan,
-                        (SELECT count(*) FROM assets a WHERE a.root_id = r.id AND a.deleted = 0 AND a.part_of IS NULL), r.access, r.icon, r.color
+                        (SELECT count(*) FROM assets a WHERE a.root_id = r.id AND a.deleted = 0 AND a.part_of IS NULL), r.access, r.icon, r.color, r.auto_tags
                  FROM roots r ORDER BY r.sort_order, r.kind DESC, r.label COLLATE NOCASE",
             )
             .map_err(e)?;
@@ -141,7 +142,7 @@ impl Db {
     /// One location, without the item count the sidebar shows.
     pub fn root(&self, id: i64) -> Option<Root> {
         self.conn
-            .query_row("SELECT r.id, r.path, r.kind, r.label, r.enabled, r.watch, r.explicit_only, r.online, r.last_scan, 0, r.access, r.icon, r.color FROM roots r WHERE r.id = ?", [id], root_row)
+            .query_row("SELECT r.id, r.path, r.kind, r.label, r.enabled, r.watch, r.explicit_only, r.online, r.last_scan, 0, r.access, r.icon, r.color, r.auto_tags FROM roots r WHERE r.id = ?", [id], root_row)
             .optional()
             .ok()
             .flatten()
@@ -218,6 +219,19 @@ impl Db {
         let v = value.filter(|v| !v.is_empty());
         self.conn.execute(&format!("UPDATE roots SET {col} = ? WHERE id = ?"), params![v, id]).map_err(e)?;
         Ok(())
+    }
+
+    /// Tags added to files discovered in this location. Returns existing items that gained at least one tag.
+    pub fn set_root_auto_tags(&self, id: i64, tags: &[String]) -> DbResult<Vec<AssetId>> {
+        let clean: Vec<String> = tags.iter().map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
+        let json = if clean.is_empty() { None } else { serde_json::to_string(&clean).ok() };
+        self.conn.execute("UPDATE roots SET auto_tags = ? WHERE id = ?", params![json, id]).map_err(e)?;
+        if clean.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut st = self.conn.prepare("SELECT id FROM assets WHERE root_id = ? AND deleted = 0 AND part_of IS NULL").map_err(e)?;
+        let inside: Vec<AssetId> = st.query_map([id], |r| r.get(0)).map_err(e)?.filter_map(|r| r.ok()).collect();
+        self.add_tags_new(&inside, &clean)
     }
 
     pub fn set_root_flags(&self, id: i64, enabled: bool, watch: bool) -> DbResult<()> {

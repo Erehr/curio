@@ -68,6 +68,7 @@ use crate::core::api::operations::windows::viewer_set_tools;
 use crate::core::api::operations::item_reads::query_facets;
 use crate::core::api::operations::item_reads::query_validate;
 use crate::core::api::operations::locations::location_relocate;
+use crate::core::api::operations::locations::location_set_auto_tags;
 use crate::core::api::operations::locations::location_set_look;
 use crate::core::api::operations::locations::location_set_access;
 use crate::core::api::operations::locations::location_rescan;
@@ -397,7 +398,7 @@ pub(super) fn all() -> Vec<Op> {
         op("smartFolder.list", MetadataRead, R, "Every smart folder with its query", smart_list).returns("SmartFolder[]"),
         op("smartFolder.get", MetadataRead, R, "One smart folder", smart_get).returns("SmartFolder"),
         op("smartFolder.create", Organize, Wr, "Make a smart folder from a query; inside another one it narrows that one", smart_create).returns("{ success: true; id: number }"),
-        op("smartFolder.update", Organize, Wr, "Rename a smart folder, change its query or icon", smart_update).returns("Done"),
+        op("smartFolder.update", Organize, Wr, "Rename a smart folder, change its query, icon or automatic tags", smart_update).returns("Done"),
         op("smartFolder.delete", Organize, Wr, "Delete a smart folder", smart_delete).returns("Done"),
         op("smartFolder.items", MetadataRead, R, "The items a smart folder shows", smart_items).returns("Page<Item>"),
         op("tag.list", MetadataRead, R, "Every tag with its item count and groups", tag_list).returns("Tag[]"),
@@ -428,6 +429,7 @@ pub(super) fn all() -> Vec<Op> {
         op("location.rescan", Organize, Wr, "Look through a location again for new, changed and missing files", location_rescan).returns("{ success: true; queued: true }"),
         op("location.setAccess", Organize, Wr, "What Curio may do to a location's files: read_only, full (edit files) or organize (edit and move them)", location_set_access).returns("Done"),
         op("location.setLook", Organize, Wr, "Set a location's icon or colour", location_set_look).returns("Done"),
+        op("location.setAutoTags", Organize, Wr, "Set tags given to files in a location", location_set_auto_tags).returns("Done"),
         op("location.relocate", FilesOutside, Wr, "Point a location at the folder's new place after it was moved", location_relocate).returns("Done"),
         op("query.validate", MetadataRead, R, "Check a query: whether it parses, and how many items it finds", query_validate).returns("{ valid: true; count: number } | { valid: false; error: string }"),
         op("query.facets", MetadataRead, R, "Ratings, shapes and kinds with their counts among the items a query finds", query_facets).returns("Facets"),

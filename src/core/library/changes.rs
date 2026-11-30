@@ -74,6 +74,8 @@ pub struct Changed {
     pub provisional: bool,
     /// Folders (their uids) whose cover pictures go from the thumbnail cache once the edit is committed: a cover cleared, or its folder deleted or merged away.
     pub covers_gone: Vec<String>,
+    /// Skip reactive smart-folder auto-tagging for this change (explicit tag removal, or already applied).
+    pub skip_smart_auto_tags: bool,
 }
 
 impl Changed {

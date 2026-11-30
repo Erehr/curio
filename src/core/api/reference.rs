@@ -127,6 +127,8 @@ interface SmartFolder {
   groupBy: string | null;
   parentId: number | null;
   sortOrder: number;
+  /** Tags matching items get now and on future updates. */
+  autoTags: string[];
   count: number | null;
 }
 
@@ -217,6 +219,8 @@ interface Location {
   lastScan: number | null;
   icon: string | null;
   color: string | null;
+  /** Tags new files in this location get. */
+  autoTags: string[];
   path?: string;
 }
 
