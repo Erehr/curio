@@ -122,7 +122,7 @@ pub(super) struct PathsParams {
     /// Copy folders into the library too, instead of making them locations; files outside the locations are always copied.
     #[serde(default)]
     pub(super) copy: bool,
-    /// Take the files into the library instead of copying them, as a downloader does with its temporary files; files only, not folders.
+    /// Move files or folders into the library instead of copying them; empty source folders are removed afterwards.
     #[serde(default, rename = "move")]
     pub(super) take: bool,
     /// When a copied file's name is taken in its folder: keep both (default), replace or skip.
@@ -156,23 +156,6 @@ fn add_paths_once(c: &Ctx, p: PathsParams, req: Option<crate::core::api::request
     folders_exist(c, &p.place.folders)?;
     crate::core::api::operations::item_edits::check_plugin_fields(c, p.place.fields.as_ref())?;
     let paths: Vec<PathBuf> = p.paths.iter().map(PathBuf::from).collect();
-    if p.take {
-        if let Some(d) = paths.iter().find(|f| !f.is_file()) {
-            return Err(bad(format!("`move` takes files; {} isn't one", d.display())));
-        }
-        return import_job(c, FILE_WAIT, p.place, req, move |db, _, lp, style, folder| {
-            let mut made = Made::default();
-            for f in &paths {
-                let name = crate::core::system::filesystem::name_of(f);
-                match crate::core::import::import_one(db, lp, crate::core::import::Incoming::Moved(f), &name, folder, clash, style, None) {
-                    Ok((_, crate::core::import::Outcome::Skipped)) => {}
-                    Ok((id, _)) => made.items.push((id, name)),
-                    Err(e) => made.errors.push(format!("{}: {e}", f.display())),
-                }
-            }
-            made
-        });
-    }
     let first = p.place.first();
     let place = p.place;
     let how = how(c);
@@ -188,7 +171,7 @@ fn add_paths_once(c: &Ctx, p: PathsParams, req: Option<crate::core::api::request
         }
         r
     });
-    with_library(c.host, |lib| edits::add_paths(lib, paths, p.copy, first, clash, Some(after), how))?;
+    with_library(c.host, |lib| edits::add_paths(lib, paths, p.copy || p.take, p.take, first, clash, Some(after), how))?;
     if !wait {
         return Ok(json!({"success": true, "queued": true}));
     }

@@ -2329,6 +2329,8 @@
       "addLocation": "Add location",
       "importFiles": "Import files",
       "importLinks": "Import from links",
+      "moveFolder": "Move folder into the library",
+      "moveFiles": "Move files into the library",
       "editLayout": "Edit layout",
       "fields": "Fields",
       "plugins": "Plugins",
@@ -3601,7 +3603,9 @@
   "results": {
     "add": {
       "added": "Added {count} item | Added {count} items",
-      "addedTo": "Added {count} item to {folder} | Added {count} items to {folder}"
+      "addedTo": "Added {count} item to {folder} | Added {count} items to {folder}",
+      "moved": "Moved {count} item | Moved {count} items",
+      "movedTo": "Moved {count} item to {folder} | Moved {count} items to {folder}"
     },
     "saved": {
       "one": "Saved {name}",

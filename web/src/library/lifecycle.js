@@ -60,21 +60,22 @@ export function saveLinks(urls, folder) {
     .catch((e) => toast(errorText(e), 'error'))
 }
 
-export async function addPaths(paths, copy, folder = null) {
+export async function addPaths(paths, copy, folder = null, move = false) {
   if (!paths?.length) return
   if (!S.libOpen) await startFirstLibrary()
   const target = folder ?? (S.scope.kind === 'folder' && S.view === 'grid' ? S.scope.id : null)
-  await importPaths(paths, copy, target)
+  await importPaths(paths, copy, target, move)
 }
 
-/** Import into `folder` (null = the library's top level). Copies onto names already taken there ask first: keep both, replace or skip. */
-export async function importPaths(paths, copy, folder) {
+/** Import into `folder` (null = the library's top level). Copies or moves onto names already taken there ask first: keep both, replace or skip. */
+export async function importPaths(paths, copy, folder, move = false) {
+  const intoStore = copy || move
   const go = async (clash) => {
-    await run('item.add.fromPaths', { paths, copy, folders: folder != null ? [folder] : [], onClash: clash ?? null })
+    await run('item.add.fromPaths', { paths, copy: intoStore, move, folders: folder != null ? [folder] : [], onClash: clash ?? null })
     if (folder != null) remember('folders', folder)
     pollStatus()
   }
-  const c = await call('import_clashes', { paths, copy, folder }).catch(() => ({ count: 0 }))
+  const c = await call('import_clashes', { paths, copy: intoStore, folder }).catch(() => ({ count: 0 }))
   if (!c.count) return go('keep')
   const some = c.names.join(', ') + (c.count > c.names.length ? ', …' : '')
   S.dialogs.choice = {

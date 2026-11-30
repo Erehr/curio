@@ -94,7 +94,7 @@ pub(super) async fn import_clashes(state: tauri::State<'_, AppState>, paths: Vec
 
 /// Files handed over by another window, the API or the command line, linked where they are.
 pub(super) fn add_files(state: &AppState, paths: Vec<PathBuf>, how: &'static str) -> R<()> {
-    state.with_lib(|lib| edits::add_paths(lib, paths, false, None, OnClash::Keep, None, how))
+    state.with_lib(|lib| edits::add_paths(lib, paths, false, false, None, OnClash::Keep, None, how))
 }
 
 /// How often an import under way refreshes what's on screen.

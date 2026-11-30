@@ -191,13 +191,17 @@ const IMPORT_REFRESH: std::time::Duration = std::time::Duration::from_millis(400
 /// Runs on what an import brought in, in the same job.
 pub type AfterImport = Box<dyn FnOnce(&Db, &[AssetId]) -> DbResult<()> + Send>;
 
-/// Files and folders dropped or sent to the library, imported on the scanner thread with progress; `after` then runs on the new items, and `how` says where they came from (see `Changed::how`).
-pub fn add_paths(lib: &Library, paths: Vec<PathBuf>, copy: bool, folder: Option<i64>, clash: OnClash, after: Option<AfterImport>, how: &'static str) -> DbResult<()> {
+/// Files and folders dropped or sent to the library, imported on the scanner thread with progress; `after` then runs on the new items, and `how` says where they came from (see `Changed::how`). With `take`, files and folders are moved into the library instead of copied.
+#[allow(clippy::too_many_arguments)]
+pub fn add_paths(lib: &Library, paths: Vec<PathBuf>, copy: bool, take: bool, folder: Option<i64>, clash: OnClash, after: Option<AfterImport>, how: &'static str) -> DbResult<()> {
     // the first file is checked: very long folder names arrive as odd paths
     if let Some(first) = paths.first() {
         if !first.exists() {
             return Err(format!("Couldn't add {}: the path is too long or the file is gone", first.display()));
         }
+    }
+    if take {
+        crate::core::import::check_movable(&lib.db, lib.paths(), &paths)?;
     }
     let transfer = crate::core::library::instance::read_transfer(&crate::core::system::app_dirs::data_dir());
     let style = lib.settings().name_suffix;
@@ -255,7 +259,7 @@ pub fn add_paths(lib: &Library, paths: Vec<PathBuf>, copy: bool, folder: Option<
             };
             told.push(crate::core::import::eagle::eagle_report(&s, copy));
         }
-        let got = if paths.is_empty() { Ok(vec![]) } else { crate::core::import::bring_in_stepped(db, &lp, &paths, copy, folder, style, clash, &transfer, &opts, &step, &ctx.cancel) };
+        let got = if paths.is_empty() { Ok(vec![]) } else { crate::core::import::bring_in_stepped(db, &lp, &paths, copy, take, folder, style, clash, &transfer, &opts, &step, &ctx.cancel) };
         *ctx.import.lock() = None;
         for id in scanning.take() {
             ctx.scan_ended(id, Default::default());
@@ -275,9 +279,11 @@ pub fn add_paths(lib: &Library, paths: Vec<PathBuf>, copy: bool, folder: Option<
         let target = folder.and_then(|f| db.folders().ok()?.into_iter().find(|x| x.id == f).map(|x| x.name));
         if !paths.is_empty() || eagle.is_empty() {
             let s = if rest == 1 { "" } else { "s" };
-            ctx.send(LibEvent::Done(match target {
-                Some(name) => Said::new("results.add.addedTo", json!({"count": rest, "folder": name}), format!("Added {rest} item{s} to {name}")),
-                None => Said::new("results.add.added", json!({"count": rest}), format!("Added {rest} item{s}")),
+            ctx.send(LibEvent::Done(match (take, target) {
+                (true, Some(name)) => Said::new("results.add.movedTo", json!({"count": rest, "folder": name}), format!("Moved {rest} item{s} to {name}")),
+                (true, None) => Said::new("results.add.moved", json!({"count": rest}), format!("Moved {rest} item{s}")),
+                (false, Some(name)) => Said::new("results.add.addedTo", json!({"count": rest, "folder": name}), format!("Added {rest} item{s} to {name}")),
+                (false, None) => Said::new("results.add.added", json!({"count": rest}), format!("Added {rest} item{s}")),
             }));
         }
         for t in told {

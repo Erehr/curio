@@ -290,7 +290,7 @@ pub fn bring_in(
     cancel: &std::sync::atomic::AtomicBool,
 ) -> DbResult<Vec<AssetId>> {
     let step = |s: ImportStep| progress(s.done, s.name);
-    bring_in_stepped(db, paths, files, copy, folder, style, clash, transfer, scan, &step, cancel)
+    bring_in_stepped(db, paths, files, copy, false, folder, style, clash, transfer, scan, &step, cancel)
 }
 
 /// Where an import has got to, reported after every file. `total` is 0 while a location's scan counts as it goes.
@@ -380,13 +380,45 @@ pub fn count_clashes(db: &Db, files: &[PathBuf], copy: bool, folder: Option<i64>
     Ok((n, names))
 }
 
-/// Bring files in one at a time, so they show up (and land in `folder`) while the rest still copy. Copies go straight into their folder's directory; a name already taken there follows `clash`.
+/// Checks that none of `files` are unsafe to move out of their current place (a library's store, a folder containing this library, an Eagle library, or a read-only location).
+pub fn check_movable(db: &Db, paths: &LibraryPaths, files: &[PathBuf]) -> DbResult<()> {
+    let lib_root = filesystem::canonical(&paths.root);
+    for f in files {
+        let canon = filesystem::canonical(f);
+        if crate::core::import::eagle::is_eagle_library(&canon) {
+            return Err("An Eagle library can't be moved in; use Import Eagle library instead".into());
+        }
+        if crate::core::library::instance::in_library_store(&canon) || canon.starts_with(&lib_root) || lib_root.starts_with(&canon) {
+            return Err("Can't move a library's own folder or a folder containing this library".into());
+        }
+        db.require_writable_path(&canon)?;
+    }
+    Ok(())
+}
+
+/// Remove empty directories under `dir` (and `dir` itself) bottom-up; anything still holding a file stays untouched.
+fn prune_empty_dirs(dir: &Path) {
+    let mut dirs: Vec<PathBuf> = walkdir::WalkDir::new(dir)
+        .follow_links(false)
+        .into_iter()
+        .filter_map(|e| e.ok())
+        .filter(|e| e.file_type().is_dir())
+        .map(|e| e.into_path())
+        .collect();
+    dirs.sort_by(|a, b| b.components().count().cmp(&a.components().count()));
+    for d in dirs {
+        let _ = std::fs::remove_dir(&d);
+    }
+}
+
+/// Bring files in one at a time, so they show up (and land in `folder`) while the rest still copy or move. Copies and moves go straight into their folder's directory; a name already taken there follows `clash`.
 #[allow(clippy::too_many_arguments)]
 pub fn bring_in_stepped(
     db: &mut Db,
     paths: &LibraryPaths,
     files: &[PathBuf],
     copy: bool,
+    take: bool,
     folder: Option<i64>,
     style: SuffixStyle,
     clash: OnClash,
@@ -396,6 +428,10 @@ pub fn bring_in_stepped(
     cancel: &std::sync::atomic::AtomicBool,
 ) -> DbResult<Vec<AssetId>> {
     use std::sync::atomic::Ordering;
+    if take {
+        check_movable(db, paths, files)?;
+    }
+    let copy = copy || take;
     // a folder being copied is opened up first, so the total is known from the start
     let mut work: Vec<PathBuf> = Vec::new();
     // a copied folder becomes a library folder of the same name, its subfolders too: each file's chain of names
@@ -489,7 +525,8 @@ pub fn bring_in_stepped(
                 None => folder,
             };
             let clash = if brought.contains(f) { OnClash::Keep } else { clash };
-            let (id, outcome) = import_one(db, paths, Incoming::File(f), &filesystem::name_of(f), target, clash, style, None)?;
+            let incoming = if take { Incoming::Moved(f) } else { Incoming::File(f) };
+            let (id, outcome) = import_one(db, paths, incoming, &filesystem::name_of(f), target, clash, style, None)?;
             replaced = outcome == Outcome::Replaced;
             already_in_target = outcome == Outcome::New;
             if outcome == Outcome::New {
@@ -543,6 +580,13 @@ pub fn bring_in_stepped(
         }
     }
     ids.retain(|id| !members.contains(id));
+    if take && !cancel.load(Ordering::Relaxed) {
+        for f in files {
+            if f.is_dir() {
+                prune_empty_dirs(f);
+            }
+        }
+    }
     Ok(ids)
 }
 

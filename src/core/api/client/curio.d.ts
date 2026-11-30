@@ -788,7 +788,7 @@ declare namespace Curio {
     fields?: Record<string, unknown>;
     /** Folders to put the new items in. */
     folders?: number[];
-    /** Take the files into the library instead of copying them, as a downloader does with its temporary files; files only, not folders. */
+    /** Move files or folders into the library instead of copying them; empty source folders are removed afterwards. */
     move?: boolean;
     /** When a copied file's name is taken in its folder: keep both (default), replace or skip. */
     onClash?: string;

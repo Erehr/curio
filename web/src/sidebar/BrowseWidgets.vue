@@ -127,15 +127,18 @@ const libItems = () => {
   ]
 }
 // imports land in the folder shown, a location is added beside the library's folders
-const addPick = async (kind, copy) => {
-  const p = await call('pick', { kind })
-  if (p) copy ? addPaths(p, true) : importPaths(p, false, null)
+const addPick = async (kind, copy, move = false, title = null) => {
+  const p = await call('pick', { kind, ...(title ? { title } : {}) })
+  if (p) copy || move ? addPaths(p, true, null, move) : importPaths(p, false, null)
 }
 const addItems = () => [
   { label: t('sidebar.menu.importFolder'), icon: 'folder-share', command: () => addPick('folder', true) },
   { label: t('sidebar.menu.addLocation'), icon: 'folder-plus', command: () => addPick('folder', false) },
   { label: t('sidebar.menu.importFiles'), icon: 'copy', command: () => addPick('files', true) },
   { label: t('sidebar.menu.importLinks'), icon: 'world-download', command: () => (S.dialogs.url = true) },
+  { separator: true },
+  { label: t('sidebar.menu.moveFolder'), icon: 'folder-up', command: () => addPick('folder', true, true, t('sidebar.menu.moveFolder')) },
+  { label: t('sidebar.menu.moveFiles'), icon: 'file-arrow-right', command: () => addPick('files', true, true, t('sidebar.menu.moveFiles')) },
   { separator: true },
   { label: t('sidebar.menu.importEagle'), icon: 'file-import', command: () => run('import_dot_library', { copy: true }) },
   { label: t('sidebar.menu.addEagle'), icon: 'file-import', command: () => run('import_dot_library', { copy: false }) },
