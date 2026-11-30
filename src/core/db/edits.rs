@@ -1,13 +1,13 @@
 //! Edits to what a person sets on items: names, ratings, notes, colors and the like.
 
-use crate::core::db::{find_link_recycles, insert_link_recycles};
+use crate::core::db::{find_link_recycles, insert_link_recycles, IN_TRASH};
 use crate::core::db::PURGE_FORGET;
 use crate::core::db::PURGE_OPS;
 use crate::core::db::e;
 use crate::core::db::DbResult;
 use crate::core::db::Db;
 use std::path::Path;
-use rusqlite::params;
+use rusqlite::{params, OptionalExtension};
 use crate::core::system::filesystem;
 use crate::core::model::*;
 
@@ -120,6 +120,24 @@ impl Db {
             st.execute(params![deleted as i64, id]).map_err(e)?;
         }
         Ok(())
+    }
+
+    /// True when every id is in the trash, either as a trashed item or through a trashed folder entry.
+    pub fn all_in_trash(&self, ids: &[AssetId]) -> DbResult<bool> {
+        let mut st = self.conn.prepare_cached(&format!("SELECT 1 FROM assets a WHERE a.id = ? AND ({IN_TRASH})")).map_err(e)?;
+        for id in ids {
+            if st.query_row([id], |_| Ok(())).optional().map_err(e)?.is_none() {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    /// Every item in the trash: whole trashed items and items with trashed folder entries.
+    pub fn trashed_ids(&self) -> DbResult<Vec<AssetId>> {
+        let mut st = self.conn.prepare_cached("SELECT id FROM assets WHERE deleted = 1 UNION SELECT DISTINCT asset_id FROM trashed_entries").map_err(e)?;
+        let rows = st.query_map([], |r| r.get(0)).map_err(e)?.collect::<Result<Vec<_>, _>>().map_err(e)?;
+        Ok(rows)
     }
 
     /// Forget these items if they are in the trash, and the folder entries of theirs that are. Anything else is left alone. The library's own copies of forgotten items are queued in `file_ops` for the Recycle Bin; a trashed entry's link goes once the store follows.

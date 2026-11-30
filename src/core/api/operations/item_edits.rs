@@ -284,8 +284,7 @@ pub(super) fn item_purge(c: &Ctx, p: Purge) -> ApiResult {
         return Err(bad("Give the `ids` of items in the trash, or `all: true` to empty it"));
     } else {
         let ids = items_of(c, &p.ids)?;
-        let kept = read(c.host, |db| Ok(db.assets(&ids)?.into_iter().filter(|a| !a.deleted).count()))?;
-        if kept > 0 {
+        if !read(c.host, |db| db.all_in_trash(&ids))? {
             return Err(said("bad_request", "errors.trash.notInTrash", Value::Null, "Only items in the trash can be deleted for good; move them to the trash first"));
         }
         Some(ids)

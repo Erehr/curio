@@ -481,8 +481,11 @@ impl Library {
         self.write(move |db, ctx| {
             let ids = match ids {
                 Some(ids) => ids,
-                None => db.conn.prepare("SELECT id FROM assets WHERE deleted = 1").and_then(|mut st| st.query_map([], |r| r.get(0))?.collect()).map_err(|e| e.to_string())?,
+                None => db.trashed_ids()?,
             };
+            if ids.is_empty() {
+                return Ok(Changed::default());
+            }
             purge_in_jobs(db, ctx, ids)
         });
     }
