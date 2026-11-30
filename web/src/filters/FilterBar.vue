@@ -30,8 +30,8 @@ import AppHighlight from '../shared/AppHighlight.vue'
 import { fuzzy } from '../shared/text.js'
 import ColorPicker from 'openvue/colorpicker'
 
-// All filters the bar can show; pinned ones appear as chips. `pages` shows only when a plugin (such as Reader) defines the field or the filter is active.
-const ALL = computed(() => [['color', 'palette'], ['tags', 'bookmark'], ['folder', 'folder'], ['folderColor', 'color-swatch'], ['shape', 'layout-board-split'], ['rating', 'star'], ['types', 'category'], ['ext', 'file-code'], ['dimensions', 'dimensions'], ['duration', 'clock'], ['size', 'file'], ...(S.sidebar.fields.some((x) => x.key === 'pages') || f.pagesMin || f.pagesMax ? [['pages', 'book-2']] : []), ['note', 'notes'], ['url', 'link'], ['added', 'calendar-plus'], ['modified', 'calendar-cog'], ['created', 'calendar'], ['fields', 'forms'], ['presets', 'bookmarks']].map(([id, icon]) => ({ id, icon, label: t(`filters.bar.${id}`) })))
+// All built-in filters the bar can show; pinned ones appear as chips.
+const ALL = computed(() => [['color', 'palette'], ['tags', 'bookmark'], ['folder', 'folder'], ['folderColor', 'color-swatch'], ['shape', 'layout-board-split'], ['rating', 'star'], ['types', 'category'], ['ext', 'file-code'], ['dimensions', 'dimensions'], ['duration', 'clock'], ['size', 'file'], ['note', 'notes'], ['url', 'link'], ['added', 'calendar-plus'], ['modified', 'calendar-cog'], ['created', 'calendar'], ['fields', 'forms'], ['presets', 'bookmarks']].map(([id, icon]) => ({ id, icon, label: t(`filters.bar.${id}`) })))
 defineProps({ mode: { type: String, default: 'bar' } })
 const pop = ref()
 const pinPop = ref()
@@ -53,7 +53,7 @@ const fieldSets = computed(() => {
     if (!m.has(k)) m.set(k, [])
     m.get(k).push(x)
   }
-  return [...m.values()].filter((xs) => xs.length > 1).map((xs) => ({ id: 'fset:' + xs[0].key, label: xs[0].filter_group, icon: 'dimensions', set: xs, main: xs.some((x) => x.own_filter) }))
+  return [...m.values()].filter((xs) => xs.length > 1).map((xs) => ({ id: 'fset:' + xs[0].key, label: xs[0].filter_group, icon: 'dimensions', set: xs }))
 })
 const setOf = (id) => fieldSets.value.find((s) => s.id === id) || null
 const setFor = (x) => fieldSets.value.find((s) => s.set.some((y) => y.key === x.key)) || null
@@ -64,14 +64,14 @@ function fieldItems(fields) {
     if (pairedTo(x)) continue
     const s = setFor(x)
     if (!s) out.push(asFilter(x))
-    else if (!s.main && !out.includes(s)) out.push(s)
+    else if (!out.includes(s)) out.push(s)
   }
   return out
 }
-const fieldFilters = computed(() => S.sidebar.fields.filter((x) => !pairedTo(x) && !setFor(x)).filter((x) => (x.own_filter && x.indexed !== false) || S.ui.pinnedFilters.includes('field:' + x.key) || fieldPickActive(f.fieldPick[x.key]) || current.value === 'field:' + x.key).map(asFilter))
-// every other indexed field, in groups by where it comes from, folded until opened
-const otherFields = computed(() => fieldGroups(S.sidebar.fields, ownerName).map((g) => ({ label: g.label, items: fieldItems(g.items) })).filter((g) => g.items.length))
-const mainFilters = computed(() => [...ALL.value.slice(0, -2), ...fieldFilters.value.filter((a) => a.field.own_filter && a.field.indexed !== false), ...fieldSets.value.filter((s) => s.main), ...ALL.value.slice(-2)])
+const fieldFilters = computed(() => S.sidebar.fields.filter((x) => !pairedTo(x) && !setFor(x)).filter((x) => S.ui.pinnedFilters.includes('field:' + x.key) || fieldPickActive(f.fieldPick[x.key]) || current.value === 'field:' + x.key).map(asFilter))
+// every indexed field, in groups by where it comes from, folded until opened
+const otherFields = computed(() => fieldGroups(S.sidebar.fields, ownerName, { all: true }).map((g) => ({ label: g.label, items: fieldItems(g.items) })).filter((g) => g.items.length))
+const mainFilters = computed(() => ALL.value)
 // a pinned field switched off stays where it was pinned, saying so
 const allFilters = computed(() => {
   const list = [...mainFilters.value, ...otherFields.value.flatMap((g) => g.items)]
@@ -234,7 +234,7 @@ const OPS = computed(() => [['=', '='], ['!=', '≠'], ['<', '<'], ['<=', '≤']
 const FILTER_KEYS = {
   color: ['color', 'gray', 'colorAccuracy'], tags: ['tags', 'tagsNot', 'untagged'], folder: ['folders', 'foldersNot'], folderColor: ['folderColors', 'folderColorsNot'], shape: ['shapes', 'shapesNot'], rating: ['ratings', 'ratingsNot', 'favorite', 'explicit'],
   types: ['kinds', 'kindsNot', 'animated'], ext: ['exts', 'extsNot'], dimensions: ['minW', 'maxW', 'minH', 'maxH'], duration: ['durMin', 'durMax'], size: ['sizeMin', 'sizeMax'],
-  pages: ['pagesMin', 'pagesMax'], note: ['note', 'noteHas'], url: ['url', 'urlHas'], added: ['addedWithin', 'addedFrom', 'addedTo'], modified: ['modifiedWithin', 'modifiedFrom', 'modifiedTo'], created: ['createdWithin', 'createdFrom', 'createdTo'], fields: ['fieldConds'],
+  note: ['note', 'noteHas'], url: ['url', 'urlHas'], added: ['addedWithin', 'addedFrom', 'addedTo'], modified: ['modifiedWithin', 'modifiedFrom', 'modifiedTo'], created: ['createdWithin', 'createdFrom', 'createdTo'], fields: ['fieldConds'],
 }
 function clearOne(id) {
   const s = setOf(id)
@@ -265,7 +265,6 @@ const active = (id) => {
     case 'dimensions': return !!(f.minW || f.maxW || f.minH || f.maxH)
     case 'duration': return !!(f.durMin || f.durMax)
     case 'size': return !!(f.sizeMin || f.sizeMax)
-    case 'pages': return !!(f.pagesMin || f.pagesMax)
     case 'note': return !!f.note.trim() || f.noteHas != null
     case 'url': return !!f.url.trim() || f.urlHas != null
     case 'added': case 'modified': case 'created': return !!(f[id + 'Within'] || f[id + 'From'] || f[id + 'To'])
@@ -576,13 +575,6 @@ watch(() => filterQuery(), () => requestSearch(150))
             <Select v-model="f.sizeUnit" :options="SIZE_UNITS" class="unit" />
           </div>
         </template>
-        <template v-else-if="current === 'pages'">
-          <div class="minmax">
-            <InputNumber v-model="f.pagesMin" class="mm" :min="0" :useGrouping="false" :maxFractionDigits="3" :placeholder="$t('filters.value.min')" />
-            <span class="faint">-</span>
-            <InputNumber v-model="f.pagesMax" class="mm" :min="0" :useGrouping="false" :maxFractionDigits="3" :placeholder="$t('filters.value.max')" />
-          </div>
-        </template>
         <template v-else-if="current === 'note' || current === 'url'">
           <AppCheckboxTristate v-if="current === 'note'" v-model="f.noteHas" :label="$t('filters.bar.hasNote')" />
           <AppCheckboxTristate v-else v-model="f.urlHas" :label="$t('filters.bar.hasUrl')" />
@@ -708,7 +700,6 @@ watch(() => filterQuery(), () => requestSearch(150))
 .fc-row { display: inline-flex; align-items: center; gap: calc(0.56rem * var(--g)); }
 .fc-row .swatch-dot { cursor: inherit; }
 .panel.menu-shape { width: round(15.52rem, 1px); gap: 0; }
-.panel.menu-pages { width: round(12.87rem, 1px); }
 .panel.menu-added, .panel.menu-modified, .panel.menu-created { width: round(23.08rem, 1px); gap: calc(0.42rem * var(--g)); }
 .range-cal :deep(.p-datepicker-panel) { border: 0; padding: 0; background: transparent; }
 /* the month and year in the middle between the menu's top and the line under them, as the menu has less room above than the header below */

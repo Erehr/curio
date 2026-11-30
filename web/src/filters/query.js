@@ -79,8 +79,6 @@ export function filterQuery(except = null) {
   const durU = { sec: 's', min: 'm', hour: 'h' }[f.durUnit]
   if (f.durMin > 0) p.push(`duration >= ${f.durMin}${durU}`)
   if (f.durMax > 0) p.push(`duration <= ${f.durMax}${durU}`)
-  if (f.pagesMin > 0) p.push(`pages >= ${f.pagesMin}`)
-  if (f.pagesMax > 0) p.push(`pages <= ${f.pagesMax}`)
   // any of them, all of them, or exactly them
   const tagConds = []
   if (f.tags.length) {

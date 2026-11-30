@@ -61,7 +61,7 @@ export const COLOR_ACCURACY = 50
 export function emptyFilters() {
   return {
     kinds: [], kindsNot: [], exts: [], extsNot: [], animated: null, ratings: [], ratingsNot: [], favorite: null, explicit: null, shapes: [], shapesNot: [], ratioW: null, ratioH: null, color: null, colorAccuracy: COLOR_ACCURACY, gray: null, addedWithin: null, modifiedWithin: null, createdWithin: null, addedFrom: null, addedTo: null, modifiedFrom: null, modifiedTo: null, createdFrom: null, createdTo: null,
-    sizeMin: null, sizeMax: null, sizeUnit: 'KB', durMin: null, durMax: null, durUnit: 'sec', pagesMin: null, pagesMax: null, preset: null, tags: [], tagsNot: [], tagRule: 'OR', untagged: null, folders: [], foldersNot: [], folderColors: [], folderColorsNot: [], note: '', noteHas: null, url: '', urlHas: null, minW: null, maxW: null, minH: null, maxH: null, fieldConds: [],
+    sizeMin: null, sizeMax: null, sizeUnit: 'KB', durMin: null, durMax: null, durUnit: 'sec', preset: null, tags: [], tagsNot: [], tagRule: 'OR', untagged: null, folders: [], foldersNot: [], folderColors: [], folderColorsNot: [], note: '', noteHas: null, url: '', urlHas: null, minW: null, maxW: null, minH: null, maxH: null, fieldConds: [],
     // a field's own filter chip, by key: { values, not, contains, min, max, has }
     fieldPick: {},
   }

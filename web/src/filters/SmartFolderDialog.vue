@@ -43,7 +43,7 @@ const groupByOptions = computed(() => {
     { value: 'ext', label: t('filters.smart.groups.ext') },
     { value: 'tag', label: t('filters.smart.groups.tag') },
   ]
-  const fields = fieldGroups(S.sidebar.fields, ownerName).map((g) => ({
+  const fields = fieldGroups(S.sidebar.fields, ownerName, { all: true }).map((g) => ({
     label: g.label,
     items: g.items.map((f) => ({ value: 'field:' + f.key, label: f.label })),
   }))

@@ -255,6 +255,7 @@ export function mergeUi(ui) {
   if (!Array.isArray(ui.grid?.pinnedCardFields)) out.grid.pinnedCardFields = defaultGrid().pinnedCardFields
   if (!Array.isArray(ui.grid?.pinnedListCols)) out.grid.pinnedListCols = out.grid.listCols.map((c) => c.id)
   if (!out.grid.pinnedListCols.includes('name')) out.grid.pinnedListCols = ['name', ...out.grid.pinnedListCols]
+  if (Array.isArray(out.pinnedFilters) && out.pinnedFilters.includes('pages')) out.pinnedFilters = [...new Set(out.pinnedFilters.map((id) => (id === 'pages' ? 'field:pages' : id)))]
   return out
 }
 

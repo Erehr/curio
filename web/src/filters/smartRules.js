@@ -17,7 +17,7 @@ export const TEXT_PROP = ['__text', null, 'words']
 export const BUILTIN_PROPS = [
   TEXT_PROP, ['name', null, 'text'], ['tag', null, 'tags'], ['folder', null, 'folders'], ['ext', null, 'text'], ['kind', null, 'kind'],
   ['rating', null, 'rating'], ['color', null, 'color'], ['shape', null, 'shape'],
-  ['width', null, 'num'], ['height', null, 'num'], ['aspect', null, 'num'], ['animated', null, 'yesno'], ['size', null, 'size'], ['duration', null, 'duration'], ['pages', null, 'num'],
+  ['width', null, 'num'], ['height', null, 'num'], ['aspect', null, 'num'], ['animated', null, 'yesno'], ['size', null, 'size'], ['duration', null, 'duration'],
   ['added', null, 'date'], ['created', null, 'date'], ['modified', null, 'date'],
   ['annotation', null, 'text'], ['url', null, 'text'], ['tag_count', null, 'num'], ['folder_color', null, 'foldercolor'],
   ['part', null, 'select', ['motion', 'raw', 'jpeg', 'edits', 'metadata', 'preview']],
@@ -71,10 +71,10 @@ export function propsWith(fields) {
   return [...BUILTIN_PROPS, ...indexed(fields).filter((f) => f.own_filter).map(fieldProp), FIELD_PROP]
 }
 
-/** The indexed fields a Custom field row offers, those without a filter of their own, in groups by where they come from: `[{ label, items }]`. */
-export function fieldGroups(fields, nameOf = (o) => o) {
+/** Indexed custom fields in groups by where they come from: `[{ label, items }]`. Excludes `own_filter` fields unless `all` is set. */
+export function fieldGroups(fields, nameOf = (o) => o, { all = false } = {}) {
   const m = new Map()
-  for (const f of indexed(fields).filter((f) => !f.own_filter)) {
+  for (const f of all ? indexed(fields) : indexed(fields).filter((f) => !f.own_filter)) {
     if (!m.has(f.owner)) m.set(f.owner, { label: nameOf(f.owner), items: [] })
     m.get(f.owner).items.push(f)
   }
