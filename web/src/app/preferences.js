@@ -27,7 +27,7 @@ const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v)
 const sortedKeys = (v) => (Array.isArray(v) ? v.map(sortedKeys) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sortedKeys(v[k])])) : v)
 const sameValue = (a, b) => JSON.stringify(sortedKeys(a)) === JSON.stringify(sortedKeys(b))
 // nested objects patched per key so unknown entries or values from newer builds stay untouched
-const PATCH_OBJECTS = new Set(['keys', 'layouts', 'layoutFor', 'grid', 'picker', 'textView', 'notifySoundEvents', 'searchScope'])
+const PATCH_OBJECTS = new Set(['keys', 'layouts', 'layoutFor', 'grid', 'picker', 'textView', 'notifySoundEvents', 'searchScope', 'folderViews'])
 function patchObject(stored, base, current, depth = 0, recurseChildren = false) {
   const out = isObj(stored) ? clone(stored) : {}
   const keys = new Set([...Object.keys(base || {}), ...Object.keys(current || {})])
@@ -36,7 +36,7 @@ function patchObject(stored, base, current, depth = 0, recurseChildren = false) 
       if (base && k in base && sameValue(current[k], base[k])) continue
       const recurse = depth === 0 ? PATCH_OBJECTS.has(k) : recurseChildren
       if (recurse && isObj(out[k]) && isObj(base?.[k]) && isObj(current[k])) {
-        out[k] = patchObject(out[k], base[k], current[k], depth + 1, k === 'layouts' || k === 'grid')
+        out[k] = patchObject(out[k], base[k], current[k], depth + 1, k === 'layouts' || k === 'grid' || k === 'folderViews')
       } else {
         out[k] = clone(current[k])
       }

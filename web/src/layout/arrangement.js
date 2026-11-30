@@ -23,9 +23,10 @@ export const panelsFor = (aspect) => arrangement(aspect)
 /** Whether cards show their format on a corner. */
 export const badgeShown = (l) => l.extBadge !== false && l.extBadge !== 'none'
 
-// the view settings a folder can have of its own
+// the view settings a library's All view and each folder can have of their own
 const FOLDER_VIEW_KEYS = ['view', 'size', 'sort', 'group']
 const FOLDER_VIEW_SET = new Set(FOLDER_VIEW_KEYS)
+const LIB_VIEW_KEY = 'all'
 const folderParent = computed(() => new Map(S.sidebar.folders.map((f) => [f.id, f.parent_id ?? null])))
 const ownViews = () => S.ui.folderViews?.[S.startup.current || '']
 
@@ -65,20 +66,27 @@ export const L = () => {
       get: (t, k, rec) => {
         if (isArrangeKey(k)) return arrangement(currentAspect())[k]
         if (FOLDER_VIEW_SET.has(k)) {
-          const id = shownFolder()
-          const from = id == null ? null : viewFolder(id)
-          if (from != null && ownViews()[from][k] !== undefined) return ownViews()[from][k]
+          const own = ownViews()
+          if (own) {
+            const id = shownFolder()
+            const from = id == null ? null : viewFolder(id)
+            if (from != null && own[from]?.[k] !== undefined) return own[from][k]
+            if (own[LIB_VIEW_KEY]?.[k] !== undefined) return own[LIB_VIEW_KEY][k]
+          }
         }
         return Reflect.get(t, k, rec)
       },
       set: (t, k, v) => {
         if (isArrangeKey(k)) arrangement(currentAspect())[k] = v
-        else if (FOLDER_VIEW_SET.has(k) && shownFolder() != null && S.startup.current) {
-          // a folder's first change gives it all of them, as it shows them now, so a parent's later changes no longer reach it
+        else if (FOLDER_VIEW_SET.has(k) && S.startup.current) {
+          // a folder's or library's first change snapshots all view keys as shown now, so changes above it no longer reach it
           const id = shownFolder()
+          const slot = id == null ? LIB_VIEW_KEY : id
           const lib = (S.ui.folderViews ||= {})[S.startup.current] ||= {}
-          if (!lib[id]) lib[id] = Object.fromEntries(FOLDER_VIEW_KEYS.map((key) => [key, structuredClone(toRaw(r[key]))]))
-          lib[id][k] = v
+          if (!lib[slot]) lib[slot] = Object.fromEntries(FOLDER_VIEW_KEYS.map((key) => [key, structuredClone(toRaw(r[key]))]))
+          lib[slot][k] = v
+          // mirror to grid when Per-library layout is on so the library's layout.json stays current
+          if (id == null && S.ui.layoutPerLibrary) t[k] = v
         } else t[k] = v
         return true
       },
