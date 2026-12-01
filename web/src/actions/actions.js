@@ -40,7 +40,7 @@ export function saveActions() {
 
 /** Turn one item by a quarter, the way Settings says. */
 export async function rotateItem(id, { item = S.items.get(id), bump = true } = {}) {
-  const it = item || (await call('grid_items', { ids: [id] }).catch(() => []))[0] || null
+  const it = item || (await call('item_summaries', { ids: [id] }).catch(() => []))[0] || null
   // a read-only location keeps its files as they are, so only the view turns
   if (S.ui.imageRotation === 'file' && !it?.read_only) return call('item.rotateFile', { id })
   const degrees = ((it?.rotation || 0) + 90) % 360
@@ -100,7 +100,7 @@ async function runStep(step, ids) {
       return
     case 'rotate': {
       const missing = ids.filter((id) => !S.items.has(id))
-      const fetched = missing.length ? new Map((await call('grid_items', { ids: missing }).catch(() => [])).map((r) => [r.id, r])) : null
+      const fetched = missing.length ? new Map((await call('item_summaries', { ids: missing }).catch(() => [])).map((r) => [r.id, r])) : null
       for (const id of ids) await rotateItem(id, { item: S.items.get(id) || fetched?.get(id), bump: false }).catch((e) => toast(errorText(e), 'error'))
       S.itemsVer++
       return

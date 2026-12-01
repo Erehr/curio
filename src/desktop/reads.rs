@@ -212,16 +212,16 @@ pub(super) async fn root_dirs(state: tauri::State<'_, AppState>, id: i64) -> R<V
 }
 
 #[tauri::command]
-pub(super) async fn grid_items(state: tauri::State<'_, AppState>, ids: Vec<i64>) -> R<Vec<GridItem>> {
-    state.read(|db| db.grid_items(&ids))
+pub(super) async fn item_summaries(state: tauri::State<'_, AppState>, ids: Vec<i64>) -> R<Vec<ItemSummary>> {
+    state.read(|db| db.item_summaries(&ids))
 }
 
-/// The grid's rows of items named by the API's ids, for the tool windows, which work with those; ids of no item are left out.
+/// Summary rows of items named by their lasting API ids, for tool and item windows; unknown ids are left out.
 #[tauri::command]
-pub(super) async fn grid_items_by_uid(state: tauri::State<'_, AppState>, uids: Vec<String>) -> R<Vec<GridItem>> {
+pub(super) async fn item_summaries_by_uid(state: tauri::State<'_, AppState>, uids: Vec<String>) -> R<Vec<ItemSummary>> {
     state.read(|db| {
         let ids: Vec<i64> = uids.iter().filter_map(|u| db.asset_by_uid(u)).collect();
-        db.grid_items(&ids)
+        db.item_summaries(&ids)
     })
 }
 
@@ -429,7 +429,7 @@ fn scope_covers(db: &crate::core::db::Db, entries: Vec<(String, Scope)>) -> crat
     let mut cover_ids = Vec::with_capacity(entries.len());
     for (key, scope) in entries {
         let first: Vec<i64> = db.search_first(&scope, "", &Sort::default(), true, &cat, Some(FOLDER_COVER_LOOK))?.into_iter().map(|(i, _)| i).collect();
-        let ready: Vec<_> = db.grid_items(&first)?.into_iter().filter(|g| g.thumb_state == 1).take(FOLDER_COVERS).collect();
+        let ready: Vec<_> = db.item_summaries(&first)?.into_iter().filter(|g| g.thumb_state == 1).take(FOLDER_COVERS).collect();
         let cover_id = ready.first().map(|g| g.id);
         if let Some(cid) = cover_id {
             cover_ids.push(cid);

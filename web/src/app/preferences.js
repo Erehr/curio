@@ -2,7 +2,7 @@
 import { toRaw } from 'vue'
 import { call, errorText } from '../platform/ipc.js'
 import { BUILTIN } from '../shared/theme.js'
-import { isBuiltinLayout, migrateWorkspaces, renameLayouts, LAYOUT_NAMES_V, LAYOUT_V, defaultArrangement, DEFAULT_FOR, defaultGrid } from '../layout/layouts.js'
+import { isBuiltinLayout, migrateWorkspaces, renameLayouts, LAYOUT_NAMES_V, LAYOUT_V, defaultArrangement, DEFAULT_FOR, defaultDisplay } from '../layout/layouts.js'
 import { DEFAULT_KEYS } from './shortcuts.js'
 import { S, DEFAULT_UI } from './state.js'
 import { toast } from './notify.js'
@@ -27,7 +27,7 @@ const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v)
 const sortedKeys = (v) => (Array.isArray(v) ? v.map(sortedKeys) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sortedKeys(v[k])])) : v)
 const sameValue = (a, b) => JSON.stringify(sortedKeys(a)) === JSON.stringify(sortedKeys(b))
 // nested objects patched per key so unknown entries or values from newer builds stay untouched
-const PATCH_OBJECTS = new Set(['keys', 'layouts', 'layoutFor', 'grid', 'picker', 'textView', 'notifySoundEvents', 'searchScope', 'folderViews'])
+const PATCH_OBJECTS = new Set(['keys', 'layouts', 'layoutFor', 'display', 'picker', 'textView', 'notifySoundEvents', 'searchScope', 'folderViews'])
 function patchObject(stored, base, current, depth = 0, recurseChildren = false) {
   const out = isObj(stored) ? clone(stored) : {}
   const keys = new Set([...Object.keys(base || {}), ...Object.keys(current || {})])
@@ -36,7 +36,7 @@ function patchObject(stored, base, current, depth = 0, recurseChildren = false) 
       if (base && k in base && sameValue(current[k], base[k])) continue
       const recurse = depth === 0 ? PATCH_OBJECTS.has(k) : recurseChildren
       if (recurse && isObj(out[k]) && isObj(base?.[k]) && isObj(current[k])) {
-        out[k] = patchObject(out[k], base[k], current[k], depth + 1, k === 'layouts' || k === 'grid' || k === 'folderViews')
+        out[k] = patchObject(out[k], base[k], current[k], depth + 1, k === 'layouts' || k === 'display' || k === 'folderViews')
       } else {
         out[k] = clone(current[k])
       }
@@ -108,7 +108,7 @@ export function saveUi() {
 }
 
 // what Settings › Layout can keep for each library (library_json `layout`); while it does, S.ui.sharedLayout holds every library's own
-const LIBRARY_UI = ['layouts', 'layoutFor', 'grid', 'pinnedFilters']
+const LIBRARY_UI = ['layouts', 'layoutFor', 'display', 'pinnedFilters']
 const libraryUiJson = (ui) => JSON.stringify(Object.fromEntries(LIBRARY_UI.map((k) => [k, ui[k]])))
 const libraryUi = (ui) => JSON.parse(libraryUiJson(ui))
 let libraryUiSaved = ''
@@ -144,7 +144,8 @@ export async function withLibraryUi(ui) {
   }
   const sharedLayout = ui.sharedLayout || libraryUi(ui)
   const own = await call('library_json', { name: 'layout', set: null }).catch(() => null)
-  const out = mergeUi({ ...ui, ...libraryUi(sharedLayout), ...(own || {}), sharedLayout })
+  const ownNormalized = own && !own.display && own.grid ? { ...own, display: own.grid } : own
+  const out = mergeUi({ ...ui, ...libraryUi(sharedLayout), ...(ownNormalized || {}), sharedLayout })
   storedLibLayout = isObj(own) ? clone(own) : null
   usedLibBase = libraryUi(out)
   libraryUiSaved = own ? JSON.stringify(own) : ''
@@ -171,15 +172,18 @@ export async function pickUpUi() {
   const next = { ...toRaw(S.ui) }
   // the switch for a layout in each library, turned on or off there: the file holds the layout every library shares
   const flipped = changed.includes('layoutPerLibrary') && !!file.layoutPerLibrary !== !!next.layoutPerLibrary
-  if (flipped && file.layoutPerLibrary) next.sharedLayout = libraryUi(file)
+  const fileView = file.display || !file.grid ? file : { ...file, display: file.grid }
+  if (flipped && file.layoutPerLibrary) next.sharedLayout = libraryUi(fileView)
   else if (flipped) {
     delete next.sharedLayout
-    for (const k of LIBRARY_UI) next[k] = file[k]
+    for (const k of LIBRARY_UI) next[k] = fileView[k]
   }
   for (const k of changed) {
-    if (LIBRARY_UI.includes(k) && next.sharedLayout) next.sharedLayout = { ...next.sharedLayout, [k]: file[k] }
-    else if (k in file) next[k] = file[k]
-    else delete next[k]
+    const target = k === 'grid' && !('display' in file) ? 'display' : k
+    if (target === 'grid') continue
+    if (LIBRARY_UI.includes(target) && next.sharedLayout) next.sharedLayout = { ...next.sharedLayout, [target]: file[k] }
+    else if (k in file) next[target] = file[k]
+    else delete next[target]
   }
   const ui = flipped && file.layoutPerLibrary ? await withLibraryUi(mergeUi(next)) : mergeUi(next)
   // a change made here meanwhile wins
@@ -240,17 +244,20 @@ export function mergeUi(ui) {
   out.layouts = Object.fromEntries(Object.entries(out.layouts || {}).filter(([, l]) => l?.zonesV === LAYOUT_V).map(([n, l]) => [n, knownModes({ ...defaultArrangement(), ...l })]))
   out.layoutFor = { ...DEFAULT_FOR, ...out.layoutFor }
   for (const slot of ['horizontal', 'vertical']) if (!out.layouts[out.layoutFor[slot]] && !isBuiltinLayout(out.layoutFor[slot])) out.layoutFor[slot] = DEFAULT_FOR[slot]
-  out.grid = { ...defaultGrid(), ...out.grid }
-  out.grid.group = { ...defaultGrid().group, ...(out.grid.group || {}) }
-  if (!VIEWS.includes(out.grid.view)) out.grid.view = defaultGrid().view
+  // `display` was stored as `grid` before 1.2.0
+  const rawDisplay = ui.display || ui.grid
+  delete out.grid
+  out.display = { ...defaultDisplay(), ...(out.display || {}), ...(rawDisplay || {}) }
+  out.display.group = { ...defaultDisplay().group, ...(out.display.group || {}) }
+  if (!VIEWS.includes(out.display.view)) out.display.view = defaultDisplay().view
   // the name was outside the columns until 1.1.0, always first
-  if (!(out.grid.listCols || []).some((c) => c.id === 'name')) out.grid.listCols = [{ id: 'name', w: 300 }, ...(out.grid.listCols || [])]
+  if (!(out.display.listCols || []).some((c) => c.id === 'name')) out.display.listCols = [{ id: 'name', w: 300 }, ...(out.display.listCols || [])]
   // dimensions and note were separate flags before cardFields
-  if (!Array.isArray(ui.grid?.cardFields)) {
+  if (!Array.isArray(rawDisplay?.cardFields)) {
     const legacy = []
-    if (out.grid.showInfo) legacy.push('dimensions')
-    if (out.grid.showNote) legacy.push('note')
-    out.grid.cardFields = legacy
+    if (out.display.showInfo) legacy.push('dimensions')
+    if (out.display.showNote) legacy.push('note')
+    out.display.cardFields = legacy
   }
   if (Array.isArray(out.pinnedFilters) && out.pinnedFilters.includes('pages')) out.pinnedFilters = [...new Set(out.pinnedFilters.map((id) => (id === 'pages' ? 'field:pages' : id)))]
   return out

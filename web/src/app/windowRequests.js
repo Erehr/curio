@@ -114,7 +114,7 @@ const OPS = {
       i = indexOf(id)
     }
     if (i == null) throw new Refused('not_found', 'The item is in the trash or hidden by a locked filter')
-    const [row] = await call('grid_items', { ids: [id] }).catch(() => [])
+    const [row] = await call('item_summaries', { ids: [id] }).catch(() => [])
     if (row && row.status !== 'Ok') throw new Refused('failed', row.status === 'Offline' ? "The item's storage is offline" : "The item's file is missing")
     S.view = 'grid'
     selectOnly(id, i)

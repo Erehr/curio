@@ -229,9 +229,9 @@ impl Asset {
     }
 }
 
-/// The light record the grid needs per visible cell.
+/// The lightweight summary record fetched per visible or referenced item.
 #[derive(Clone, Debug, Serialize)]
-pub struct GridItem {
+pub struct ItemSummary {
     pub id: AssetId,
     pub uid: String,
     pub title: String,

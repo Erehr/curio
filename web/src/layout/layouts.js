@@ -27,7 +27,7 @@ export function defaultArrangement() {
   return { ...defaultPanels(), zones: defaultZones(), screens: {}, zonesV: LAYOUT_V }
 }
 
-export function defaultGrid() {
+export function defaultDisplay() {
   return {
     view: 'masonry', size: 200, gap: 8, showName: false, showExt: false,
     extBadge: true, showSubfolders: true, subfolders: false,
@@ -93,12 +93,12 @@ function freeLayoutName(base, taken) {
 /**
  * Workspaces (one horizontal arrangement, its vertical copy, and the view) become layouts, the two chosen for the shapes, and the active workspace's view.
  * A workspace shaped as a built-in or as one already kept becomes that layout; the active workspace's sizes and widgets are kept in it.
- * Returns `{ layouts, layoutFor, grid }`.
+ * Returns `{ layouts, layoutFor, display }`.
  */
 export function migrateWorkspaces(workspaces, active) {
   const layouts = {}
   const layoutFor = { ...DEFAULT_FOR }
-  let grid = defaultGrid()
+  let display = defaultDisplay()
   const match = (a) => Object.keys(BUILTIN_LAYOUTS).find((n) => sameShape(BUILTIN_LAYOUTS[n](), a)) || Object.keys(layouts).find((n) => !isBuiltinLayout(n) && sameShape(layouts[n], a))
   const keep = (base, a, chosen) => {
     const m = match(a)
@@ -126,10 +126,10 @@ export function migrateWorkspaces(workspaces, active) {
     if (chosen) {
       layoutFor.horizontal = hName
       layoutFor.vertical = vName
-      grid = { ...grid, ...Object.fromEntries(Object.entries(w).filter(([k]) => !isArrangeKey(k) && !['vertical', 'zonesVertical', 'screensVertical'].includes(k))) }
+      display = { ...display, ...Object.fromEntries(Object.entries(w).filter(([k]) => !isArrangeKey(k) && !['vertical', 'zonesVertical', 'screensVertical'].includes(k))) }
     }
   }
-  return { layouts, layoutFor, grid }
+  return { layouts, layoutFor, display }
 }
 
 /** Stored layouts and choices under the built-ins' earlier names take their new ones; `namesV` is the names version they were saved with. */

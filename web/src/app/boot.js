@@ -280,7 +280,7 @@ export async function boot() {
   pollStatus()
   if (only && S.libOpen) {
     const uids = only.split(',').filter(Boolean)
-    const rows = await call('grid_items_by_uid', { uids }).catch(() => [])
+    const rows = await call('item_summaries_by_uid', { uids }).catch(() => [])
     const byUid = new Map(rows.map((r) => [r.uid, r]))
     const ordered = uids.map((u) => byUid.get(u)).filter(Boolean)
     if (!ordered.length) {

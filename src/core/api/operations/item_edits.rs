@@ -331,7 +331,7 @@ pub(super) fn writable(c: &Ctx, id: AssetId) -> Result<Asset, ApiError> {
 pub(super) fn item_rotate_file(c: &Ctx, p: RotateFile) -> ApiResult {
     let id = one_id(c, &p.id)?;
     let a = writable(c, id)?;
-    let animated = read(c.host, |db| Ok(db.grid_items(&[id])?.first().map(|g| g.animated).unwrap_or(false)))?;
+    let animated = read(c.host, |db| Ok(db.item_summaries(&[id])?.first().map(|g| g.animated).unwrap_or(false)))?;
     if !crate::core::images::rotate::can_rotate(&a.ext, animated) {
         return Err(said("bad_request", "errors.files.cantRotate", json!({"ext": a.ext}), format!(".{} files can't be turned; JPG, PNG, BMP and still WebP can", a.ext)));
     }

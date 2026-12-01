@@ -22,14 +22,14 @@ async function lastingIds(rows) {
 
 // ---------------------------------------------------------------- in a tool's window
 
-/** The grid's rows of the items a tool shows, by their lasting id, for thumbnails and previews. */
+/** Summary rows of the items a tool shows, by their lasting id, for thumbnails and previews. */
 export const rows = reactive(new Map())
 
 const ROWS_CHUNK = 1000
 
 export async function loadRows(ids) {
   const missing = [...new Set(ids)].filter((id) => !rows.has(id))
-  for (let i = 0; i < missing.length; i += ROWS_CHUNK) for (const r of await call('grid_items_by_uid', { uids: missing.slice(i, i + ROWS_CHUNK) }).catch(() => [])) rows.set(r.uid, r)
+  for (let i = 0; i < missing.length; i += ROWS_CHUNK) for (const r of await call('item_summaries_by_uid', { uids: missing.slice(i, i + ROWS_CHUNK) }).catch(() => [])) rows.set(r.uid, r)
 }
 
 /** Items through the API, a thousand at a time; `each` hears how many have come. */

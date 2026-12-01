@@ -433,8 +433,8 @@ impl Db {
         out
     }
 
-    /// Light rows for visible grid cells only.
-    pub fn grid_items(&self, ids: &[AssetId]) -> DbResult<Vec<GridItem>> {
+    /// Lightweight summary rows for the given item ids.
+    pub fn item_summaries(&self, ids: &[AssetId]) -> DbResult<Vec<ItemSummary>> {
         let mut out = Vec::with_capacity(ids.len());
         for chunk in ids.chunks(500) {
             let ph = vec!["?"; chunk.len()].join(",");
@@ -455,7 +455,7 @@ impl Db {
                 .map_err(e)?;
             let rows = st
                 .query_map(params_from_iter(chunk.iter()), |r| {
-                    Ok(GridItem {
+                    Ok(ItemSummary {
                         id: r.get(0)?,
                         uid: r.get(1)?,
                         title: r.get(2)?,

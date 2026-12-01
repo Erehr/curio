@@ -59,10 +59,10 @@ export function resetFolderView() {
 // what L() reads and writes: the arrangement keys go to the layout of the shape on show, a folder's own view settings to that folder, the rest to the view every layout shares
 const routed = new WeakMap()
 export const L = () => {
-  const g = S.ui.grid
-  let r = routed.get(g)
+  const d = S.ui.display
+  let r = routed.get(d)
   if (!r) {
-    r = new Proxy(g, {
+    r = new Proxy(d, {
       get: (t, k, rec) => {
         if (isArrangeKey(k)) return arrangement(currentAspect())[k]
         if (FOLDER_VIEW_SET.has(k)) {
@@ -85,13 +85,13 @@ export const L = () => {
           const lib = (S.ui.folderViews ||= {})[S.startup.current] ||= {}
           if (!lib[slot]) lib[slot] = Object.fromEntries(FOLDER_VIEW_KEYS.map((key) => [key, structuredClone(toRaw(r[key]))]))
           lib[slot][k] = v
-          // mirror to grid when Per-library layout is on so the library's layout.json stays current
+          // mirror to display when Per-library layout is on so the library's layout.json stays current
           if (id == null && S.ui.layoutPerLibrary) t[k] = v
         } else t[k] = v
         return true
       },
     })
-    routed.set(g, r)
+    routed.set(d, r)
   }
   return r
 }

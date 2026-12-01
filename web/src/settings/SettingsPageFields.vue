@@ -115,13 +115,13 @@ async function askOff(f) {
     for (const x of u.filters) deps.push({ icon: 'filter', label: [x.label, ownerName(x.plugin)].join(' · ') })
     for (const x of u.sorts) deps.push({ icon: 'arrows-sort', label: [x.label, ownerName(x.plugin)].join(' · ') })
   }
-  const grid = S.ui.grid || {}
-  const sort = L().sort || grid.sort
+  const display = S.ui.display || {}
+  const sort = L().sort || display.sort
   for (const k of keys) {
     const label = fields.value.find((x) => x.key === k)?.label || k
     if (S.ui.pinnedFilters.includes('field:' + k)) deps.push({ icon: 'pin', label: t('settings.fields.off.pinned', { name: label }) })
-    if ((grid.listCols || []).some((c) => c.id === 'field:' + k)) deps.push({ icon: 'columns', label: t('settings.fields.off.column', { name: label }) })
-    if ((grid.cardFields || []).includes('field:' + k)) deps.push({ icon: 'layout-cards', label: t('settings.fields.off.cardField', { name: label }) })
+    if ((display.listCols || []).some((c) => c.id === 'field:' + k)) deps.push({ icon: 'columns', label: t('settings.fields.off.column', { name: label }) })
+    if ((display.cardFields || []).includes('field:' + k)) deps.push({ icon: 'layout-cards', label: t('settings.fields.off.cardField', { name: label }) })
     if (sort?.key === 'field' && sort.field === k) deps.push({ icon: 'arrows-sort', label: t('settings.fields.off.sort', { name: label }) })
   }
   offAsk.value = { f, pair, deps }

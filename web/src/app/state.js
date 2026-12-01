@@ -1,10 +1,10 @@
 // The window's state, `S`, which components read and the modules beside them change, with its defaults.
 import { reactive, markRaw } from 'vue'
-import { DEFAULT_FOR, defaultGrid } from '../layout/layouts.js'
+import { DEFAULT_FOR, defaultDisplay } from '../layout/layouts.js'
 
 export const DEFAULT_UI = () => ({
   themeMode: 'dark', darkTheme: 'Dark', lightTheme: 'Light',
-  userCss: '', font: '', fontSystem: false, corners: 'normal', spacing: 'normal', customThemes: {}, layouts: {}, layoutFor: { ...DEFAULT_FOR }, grid: defaultGrid(),
+  userCss: '', font: '', fontSystem: false, corners: 'normal', spacing: 'normal', customThemes: {}, layouts: {}, layoutFor: { ...DEFAULT_FOR }, display: defaultDisplay(),
   // what the list's font samples and the Fonts viewer write, empty for their own line (view.setSample)
   fontSample: { text: '' },
   // the font viewer's view, text size and background (formats/FontView.vue)

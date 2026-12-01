@@ -271,7 +271,7 @@ async function flushItems() {
   // rows for a library that has since been closed must not land in the next one's cache
   const map = S.items
   try {
-    const rows = await call('grid_items', { ids })
+    const rows = await call('item_summaries', { ids })
     if (S.items !== map) return
     for (const id of ids) {
       tries.delete(id)
@@ -312,7 +312,7 @@ async function flushItems() {
     }
     if (again.length && !fetchTimer) fetchTimer = setTimeout(flushItems, RETRY_MS)
     else if (!again.length) {
-      console.warn('grid_items failed', e)
+      console.warn('item_summaries failed', e)
       // cards still empty ask again a little later, rather than waiting for a click to redraw them
       setTimeout(() => S.items === map && S.itemsVer++, GIVE_UP_RETRY_MS)
     }
