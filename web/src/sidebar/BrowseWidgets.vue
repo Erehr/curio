@@ -1,7 +1,7 @@
 <script setup>
 import { t } from '../shared/i18n.js'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
-import { listedRoot, sideClick, sideSelected, sideTargets, deleteSide, startNewFolder, finishNewFolder, newFolderListed, rootIcon, LOOK_COLORS, colorName, sideScoped, folderInScope, rootDirsMap, loadRootDirs, focusSide, sideCurrent, intoView } from './sidebar.js'
+import { listedRoot, sideClick, sideSelected, sideTargets, deleteSide, startNewFolder, finishNewFolder, newFolderListed, rootIcon, LOOK_COLORS, colorName, sideScoped, folderInScope, rootDirsMap, loadRootDirs, focusSide, sideCurrent, intoView, treeRowStyle, treeCaretLeft, treeGuides } from './sidebar.js'
 import { tagColor } from '../tags/tags.js'
 import { smartOpen, rootOpen, folderOpen, S } from '../app/state.js'
 import { openPrefs, saveUi, flushUi } from '../app/preferences.js'
@@ -18,7 +18,6 @@ import { beginDrag, finalIndex } from '../app/dragDrop.js'
 import { fmtSize } from '../library/itemSelectors.js'
 import { fuzzy } from '../shared/text.js'
 import AppIcon from '../shared/AppIcon.vue'
-import { rem } from '../shared/rem.js'
 import { WIDGETS } from '../layout/widgets.js'
 import AppSearchField from '../shared/AppSearchField.vue'
 import AppHighlight from '../shared/AppHighlight.vue'
@@ -170,29 +169,26 @@ function usePanelFilter(f) {
 }
 
 // ---------------------------------------------------------------- smart folders
-// the same indents as the folder tree: the arrow sits in the row's padding, left of the icon
-const TREE_PAD = 1.12
-const TREE_INDENT = 1.12
-const CARET = 0.98
-// whole px, so the rows' icons line up with each other
-const treePx = (n) => Math.round(rem(n)) + 'px'
 const smartKids = (parent) => S.sidebar.smart.filter((s) => (s.parent_id ?? null) === parent)
+const smartBucketsMap = reactive({})
+const smartBuckets = (sf) => (smartBucketsMap[sf.id] || []).filter((x) => !q.value || fuzzy(bucketLabel(sf, x), q.value))
 // a tree in the order they were dragged to; a filter shows the matches as one flat list
 const smart = computed(() => {
-  if (q.value) return S.sidebar.smart.filter((s) => fuzzy(s.name, q.value)).map((sf) => ({ sf, depth: 0, kids: false }))
+  if (q.value) return S.sidebar.smart.filter((s) => fuzzy(s.name, q.value)).map((sf) => ({ sf, depth: 0, kids: false, tail: [], first: false }))
   const out = []
-  const walk = (parent, depth) => {
-    for (const sf of smartKids(parent)) {
+  const walk = (parent, depth, tail, afterBuckets = false) => {
+    const list = smartKids(parent)
+    list.forEach((sf, i) => {
       const kids = smartKids(sf.id).length > 0
-      out.push({ sf, depth, kids })
-      if (kids && smartOpen[sf.id]) walk(sf.id, depth + 1)
-    }
+      const rowTail = depth ? [...tail, i === list.length - 1] : []
+      out.push({ sf, depth, kids, tail: rowTail, first: i === 0 && !afterBuckets })
+      if (kids && smartOpen[sf.id]) walk(sf.id, depth + 1, rowTail, !!(sf.group_by && smartBuckets(sf).length))
+    })
   }
-  walk(null, 0)
+  walk(null, 0, [])
   return out
 })
 const smartOrder = computed(() => smart.value.map((r) => r.sf.id))
-const smartBucketsMap = reactive({})
 async function loadSmartBuckets(id) {
   smartBucketsMap[id] = (await call('smart_buckets', { id }).catch(() => null)) || []
 }
@@ -299,7 +295,22 @@ function dirRows(r) {
     for (let at = parentOf(p); at; at = parentOf(at)) if (!rootOpen[r.id + ':' + at]) return false
     return true
   }
-  return list.filter(([p]) => shown(p)).map(([p, count]) => ({ path: p, count, name: p.slice(p.lastIndexOf('/') + 1), depth: p.split('/').length, kids: hasChild.has(p) }))
+  const visible = list.filter(([p]) => shown(p))
+  const firstChild = new Map()
+  const lastChild = new Map()
+  for (const [p] of visible) {
+    const parent = parentOf(p)
+    if (!firstChild.has(parent)) firstChild.set(parent, p)
+    lastChild.set(parent, p)
+  }
+  return visible.map(([p, count]) => {
+    const parts = p.split('/')
+    const tail = parts.map((_, i) => {
+      const sub = parts.slice(0, i + 1).join('/')
+      return lastChild.get(parentOf(sub)) === sub
+    })
+    return { path: p, count, name: parts.at(-1), depth: parts.length, kids: hasChild.has(p), tail, first: firstChild.get(parentOf(p)) === p }
+  })
 }
 const dirActive = (r, d) => S.scope.kind === 'rootdir' && S.scope.id === r.id && S.scope.path === d.path
 
@@ -699,10 +710,11 @@ function railClick(e) {
   <template v-else-if="id === 'smart'">
     <div class="head row" data-drop="smart-root"><span class="sec-toggle" @click="toggleSection"><span class="section-title">{{ $t('sidebar.sections.smart', { n: S.sidebar.smart.length }) }}</span><AppIcon :name="closed ? 'caret-right-filled' : 'caret-down-filled'" :size="11" class="sec-caret" /></span><span class="grow" />
       <button class="icon-btn mini" v-tooltip="$t('sidebar.tips.newSmart')" @click="newSmart()"><AppIcon name="plus" :size="14" /></button></div>
-    <template v-for="{ sf, depth, kids } in closed ? [] : smart" :key="sf.id">
-      <div class="item tree" :data-depth="depth" :data-side-nav="'smart:' + sf.id" :class="{ active: sideSelected('smart', sf.id), 'side-cur': sideCurrent('smart:' + sf.id) }" :style="{ paddingLeft: treePx(TREE_PAD + depth * TREE_INDENT) }" :data-drop="'smart:' + sf.id"
+    <template v-for="{ sf, depth, kids, tail, first } in closed ? [] : smart" :key="sf.id">
+      <div class="item tree" :data-depth="depth" :data-side-nav="'smart:' + sf.id" :class="{ active: sideSelected('smart', sf.id), 'side-cur': sideCurrent('smart:' + sf.id) }" :style="treeRowStyle(depth)" :data-drop="'smart:' + sf.id"
            @click="sideClick($event, 'smart', sf.id, smartOrder)" @dblclick="(kids || sf.group_by) && toggleSmart(sf)" @pointerdown="dragSmart($event, sf)" @contextmenu.prevent="openRow($event, smartRowItems(sf))">
-        <span v-if="kids || sf.group_by" class="caret" :style="{ left: treePx(TREE_PAD - CARET + depth * TREE_INDENT) }" @click.stop="toggleSmart(sf)" @pointerdown.stop><AppIcon :name="smartOpen[sf.id] ? 'chevron-down' : 'chevron-right'" :size="12" /></span>
+        <span v-for="(g, gi) in treeGuides(depth, tail, !!(kids || sf.group_by), first)" :key="gi" class="guide" :class="g.cls" :style="{ left: g.left }" />
+        <span v-if="kids || sf.group_by" class="caret" :style="{ left: treeCaretLeft(depth) }" @click.stop="toggleSmart(sf)" @pointerdown.stop><AppIcon :name="smartOpen[sf.id] ? 'caret-down-filled' : 'caret-right-filled'" :size="10" /></span>
         <AppIcon :name="sf.icon || 'layout-grid'" :size="18" />
         <InputText v-if="renaming && renaming.id === sf.id" v-focus v-model="renaming.name" class="field inline" @keydown.enter="finishRename" @keydown.esc="renaming = null" @blur="finishRename" @click.stop />
         <span v-else class="name"><AppHighlight :text="sf.name" :q="q" /></span>
@@ -710,7 +722,8 @@ function railClick(e) {
         <span class="count">{{ cnt(sf.count) }}</span>
       </div>
       <template v-if="sf.group_by && smartOpen[sf.id]">
-        <div v-for="b in (smartBucketsMap[sf.id] || []).filter((x) => !q || fuzzy(bucketLabel(sf, x), q))" :key="sf.id + ':' + b.value" class="item tree" :data-depth="depth + 1" :data-side-nav="`bucket:${sf.id}:${b.value}`" :class="{ active: S.view === 'grid' && S.scope.kind === 'smartBucket' && S.scope.id === sf.id && S.scope.path === b.value, 'side-cur': sideCurrent(`bucket:${sf.id}:${b.value}`) }" :style="{ paddingLeft: treePx(TREE_PAD + (depth + 1) * TREE_INDENT) }" @click="openBucket(sf, b)">
+        <div v-for="(b, bi) in smartBuckets(sf)" :key="sf.id + ':' + b.value" class="item tree" :data-depth="depth + 1" :data-side-nav="`bucket:${sf.id}:${b.value}`" :class="{ active: S.view === 'grid' && S.scope.kind === 'smartBucket' && S.scope.id === sf.id && S.scope.path === b.value, 'side-cur': sideCurrent(`bucket:${sf.id}:${b.value}`) }" :style="treeRowStyle(depth + 1)" @click="openBucket(sf, b)">
+          <span v-for="(g, gi) in treeGuides(depth + 1, [...tail, bi === smartBuckets(sf).length - 1 && !(kids && smartOpen[sf.id])], false, bi === 0)" :key="gi" class="guide" :class="g.cls" :style="{ left: g.left }" />
           <AppIcon :name="bucketIcon(sf)" :size="16" />
           <span class="name"><AppHighlight :text="bucketLabel(sf, b)" :q="q" /></span>
           <span class="count">{{ cnt(b.count) }}</span>
@@ -722,8 +735,8 @@ function railClick(e) {
   <template v-else-if="id === 'folders'">
     <div class="head row" data-drop="folders-root"><span class="sec-toggle" @click="toggleSection"><span class="section-title">{{ $t('sidebar.sections.folders', { n: S.sidebar.folders.length }) }}</span><AppIcon :name="closed ? 'caret-right-filled' : 'caret-down-filled'" :size="11" class="sec-caret" /></span><span class="grow" />
       <button class="icon-btn mini" v-tooltip="withKey($t('sidebar.tips.newFolder'), 'folder.new')" @click="startNewFolder()"><AppIcon name="plus" :size="14" /></button></div>
-    <BrowseWidgetsFolderNode v-for="f in closed ? [] : topFolders" :key="f.id" :folder="f" :depth="0" :filter="q" :tail="[]" />
-    <div v-if="S.newFolder && S.newFolder.parent == null && !newFolderListed()" class="item">
+    <BrowseWidgetsFolderNode v-for="(f, i) in closed ? [] : topFolders" :key="f.id" :folder="f" :depth="0" :filter="q" :first="i === 0" :tail="[]" />
+    <div v-if="S.newFolder && S.newFolder.parent == null && !newFolderListed()" class="item tree" :style="treeRowStyle(0)">
       <span class="caret-space" /><AppIcon name="folder" :size="18" />
       <InputText v-if="S.newFolder.name == null" v-focus v-model="newName" class="field inline" :placeholder="$t('sidebar.folderName')" @keydown.enter="endNewFolder" @keydown.esc="newName = ''; S.newFolder = null" @blur="endNewFolder" />
       <span v-else class="name">{{ S.newFolder.name }}</span>
@@ -743,18 +756,19 @@ function railClick(e) {
     <div class="head row"><span class="sec-toggle" @click="toggleSection"><span class="section-title">{{ $t('sidebar.sections.locations', { n: roots.length }) }}</span><AppIcon :name="closed ? 'caret-right-filled' : 'caret-down-filled'" :size="11" class="sec-caret" /></span><span class="grow" />
       <button class="icon-btn mini" v-tooltip="$t('sidebar.tips.addLocation')" @click="addPick('folder', false)"><AppIcon name="plus" :size="14" /></button></div>
     <template v-for="r in closed ? [] : roots" :key="r.id">
-    <div class="item" data-depth="0" :data-side-nav="'root:' + r.id" :class="{ active: sideSelected('root', r.id), 'side-cur': sideCurrent('root:' + r.id), warn: !r.online }" :style="{ paddingLeft: treePx(TREE_PAD) }" :data-drop="'root:' + r.id"
+    <div class="item tree" data-depth="0" :data-side-nav="'root:' + r.id" :class="{ active: sideSelected('root', r.id), 'side-cur': sideCurrent('root:' + r.id), warn: !r.online }" :style="treeRowStyle(0)" :data-drop="'root:' + r.id"
          v-tooltip.bottom="{ value: r.path + (S.scanning[r.id] ? '\n' + $t('sidebar.scanning') : r.online ? '' : '\n' + $t('sidebar.offline')), showDelay: 500 }"
          @click="sideClick($event, 'root', r.id, rootOrder)" @dblclick="!q && canOpen(r) && toggleRoot(r)" @pointerdown="!q && dragRoot($event, r)" @contextmenu.prevent="openRow($event, rootRowItems(r))">
-      <span v-if="!q && canOpen(r)" class="caret" :style="{ left: treePx(TREE_PAD - CARET) }" @click.stop="toggleRoot(r)" @pointerdown.stop><AppIcon :name="rootOpen[r.id] ? 'chevron-down' : 'chevron-right'" :size="12" /></span>
+      <span v-if="!q && canOpen(r)" class="caret" :style="{ left: treeCaretLeft(0) }" @click.stop="toggleRoot(r)" @pointerdown.stop><AppIcon :name="rootOpen[r.id] ? 'caret-down-filled' : 'caret-right-filled'" :size="10" /></span>
       <AppIcon :name="rootIcon(r)" :size="18" :class="{ spinning: S.scanning[r.id] }" :style="{ color: r.online ? r.color || undefined : undefined }" />
       <span class="name"><AppHighlight :text="r.label" :q="q" /></span>
       <AppIcon v-if="r.auto_tags?.length" name="tag" :size="12" class="auto-tag-ico" v-tooltip.bottom="$t('sidebar.tips.autoTags', { tags: r.auto_tags.join(', ') })" />
       <span class="count">{{ cnt(r.asset_count) }}</span>
     </div>
     <template v-if="!q && rootOpen[r.id]">
-      <div v-for="d in dirRows(r)" :key="d.path" class="item" data-drag-with :data-depth="d.depth" :data-side-nav="`dir:${r.id}:${d.path}`" :data-dir="r.id + ':' + d.path" :class="{ active: dirActive(r, d), 'side-cur': sideCurrent(`dir:${r.id}:${d.path}`) }" :style="{ paddingLeft: treePx(TREE_PAD + d.depth * TREE_INDENT) }" @click="openDir(r, d)" @dblclick="d.kids && (rootOpen[r.id + ':' + d.path] = !rootOpen[r.id + ':' + d.path])" @contextmenu.prevent="openRow($event, dirItems(r, d))">
-        <span v-if="d.kids" class="caret" :style="{ left: treePx(TREE_PAD - CARET + d.depth * TREE_INDENT) }" @click.stop="rootOpen[r.id + ':' + d.path] = !rootOpen[r.id + ':' + d.path]"><AppIcon :name="rootOpen[r.id + ':' + d.path] ? 'chevron-down' : 'chevron-right'" :size="12" /></span>
+      <div v-for="d in dirRows(r)" :key="d.path" class="item tree" data-drag-with :data-depth="d.depth" :data-side-nav="`dir:${r.id}:${d.path}`" :data-dir="r.id + ':' + d.path" :class="{ active: dirActive(r, d), 'side-cur': sideCurrent(`dir:${r.id}:${d.path}`) }" :style="treeRowStyle(d.depth)" @click="openDir(r, d)" @dblclick="d.kids && (rootOpen[r.id + ':' + d.path] = !rootOpen[r.id + ':' + d.path])" @contextmenu.prevent="openRow($event, dirItems(r, d))">
+        <span v-for="(g, gi) in treeGuides(d.depth, d.tail, d.kids, d.first)" :key="gi" class="guide" :class="g.cls" :style="{ left: g.left }" />
+        <span v-if="d.kids" class="caret" :style="{ left: treeCaretLeft(d.depth) }" @click.stop="rootOpen[r.id + ':' + d.path] = !rootOpen[r.id + ':' + d.path]"><AppIcon :name="rootOpen[r.id + ':' + d.path] ? 'caret-down-filled' : 'caret-right-filled'" :size="10" /></span>
         <AppIcon name="folder" :size="18" />
         <span class="name">{{ d.name }}</span>
         <span class="count">{{ cnt(d.count) }}</span>
@@ -790,18 +804,31 @@ function railClick(e) {
 .lib-name { font-weight: 600; font-size: 1rem; }
 .lib-sum { font-size: 0.85rem; color: var(--text-faint); }
 .lib-icon { display: inline-flex; align-items: center; justify-content: center; width: round(1.54rem, 1px); height: round(1.54rem, 1px); border-radius: calc(6px * var(--r)); background: var(--accent); color: var(--accent-text); }
-.item { display: flex; align-items: center; gap: calc(0.56rem * var(--g)); height: round(2.1rem * var(--row), 1px); padding: 0 calc(0.56rem * var(--g)); border-radius: calc(6px * var(--r)); color: var(--text); cursor: default; font-size: 1rem; }
+.item { position: relative; display: flex; align-items: center; gap: calc(0.56rem * var(--g)); height: round(2.1rem * var(--row), 1px); padding: 0 calc(0.56rem * var(--g)); border-radius: calc(6px * var(--r)); color: var(--text); cursor: default; font-size: 1rem; }
 .item .ico { color: var(--text-muted); }
 .item:hover { background: var(--hover); }
 .item.active { background: var(--active); }
 .item.side-cur { box-shadow: inset 2px 0 0 var(--accent); }
+.item.tree { z-index: 0; }
+.item.tree::before { content: ''; position: absolute; top: 0; bottom: 0; left: var(--pill-left, 0); right: 0; border-radius: calc(6px * var(--r)); z-index: -1; pointer-events: none; }
+.item.tree:hover { background: none; }
+.item.tree:hover::before { background: var(--hover); }
+.item.tree.active { background: none; }
+.item.tree.active::before { background: var(--active); }
+.item.tree.side-cur { box-shadow: none; }
+.item.tree.side-cur::before { box-shadow: inset 2px 0 0 var(--accent); }
 .item.dim { opacity: .5; }
 .item.warn .ico, .item.warn .name { color: var(--warning); }
 .item .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .auto-tag-ico { color: var(--text-faint); flex: none; opacity: 0.75; }
 .caret-space { display: none; }
-.item { position: relative; }
-.caret { position: absolute; top: 0; bottom: 0; width: round(0.98rem, 1px); display: inline-flex; align-items: center; justify-content: center; color: var(--text-faint); cursor: pointer; }
+.caret { position: absolute; top: 0; bottom: 0; width: round(0.84rem, 1px); display: inline-flex; align-items: center; justify-content: center; color: var(--text-faint); cursor: pointer; }
+.caret:hover { color: var(--text); }
+.guide { position: absolute; top: 0; bottom: 0; width: 1px; background: color-mix(in srgb, var(--text) 16%, transparent); pointer-events: none; }
+.guide.first { top: 0.14rem; }
+.guide.top-gap { bottom: calc(50% + 0.49rem); }
+.guide.bot-gap { top: calc(50% + 0.49rem); }
+.guide.elbow { bottom: 50%; width: 0.49rem; background: none; border: solid color-mix(in srgb, var(--text) 16%, transparent); border-width: 0 0 1px 1px; border-bottom-left-radius: calc(5px * var(--r)); }
 .head { margin: calc(1.12rem * var(--g)) 0 calc(0.28rem * var(--g)); padding: 0 0 0 0.14rem; height: round(1.68rem, 1px); }
 .sec-toggle { display: inline-flex; align-items: center; gap: calc(0.35rem * var(--g)); height: round(1.68rem, 1px); padding: 0 calc(0.42rem * var(--g)); border-radius: calc(6px * var(--r)); cursor: default; }
 .sec-toggle { white-space: nowrap; min-width: 0; }

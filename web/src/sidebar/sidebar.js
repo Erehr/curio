@@ -3,6 +3,7 @@ import { reactive } from 'vue'
 import { call, errorText } from '../platform/ipc.js'
 import { setFormatsOff, setPagedExts } from '../formats/index.js'
 import { t } from '../shared/i18n.js'
+import { rem } from '../shared/rem.js'
 import { S, folderOpen, rootOpen, smartOpen } from '../app/state.js'
 import { toast, run, playNotifySound } from '../app/notify.js'
 import { selectOnly } from '../library/selection.js'
@@ -88,6 +89,40 @@ export const colorName = (id) => t(`sidebar.colors.${id}`)
 const DRIVE_ICONS = { network: 'cloud-network', removable: 'usb', read_only_media: 'disc' }
 /** A location's own icon, else one for the kind of drive it is on; offline always shows as such, and a scan under way as a spinner. */
 export const rootIcon = (r) => (S.scanning[r.id] ? 'loader-2' : !r.online ? 'plug-connected-x' : r.icon || DRIVE_ICONS[r.hint] || 'device-desktop')
+
+// Sidebar tree geometry shared by Folders, Smart folders and Locations: whole px so guides stay sharp and carets sit centered on the parent's guide line.
+const TREE_PAD = 1.26
+const TREE_INDENT = 1.4
+const TREE_GUIDE = 0.63
+const TREE_PILL_PAD = 0.35
+const TREE_CARET = 0.84
+const treePx = (n) => Math.round(rem(n)) + 'px'
+export const treeRowStyle = (depth) => ({
+  paddingLeft: treePx(TREE_PAD + depth * TREE_INDENT),
+  '--pill-left': treePx(TREE_PAD + depth * TREE_INDENT - TREE_PILL_PAD),
+})
+export const treeCaretLeft = (depth) => treePx(TREE_PAD + TREE_GUIDE + (depth - 1) * TREE_INDENT - TREE_CARET / 2)
+/** Vertical tree guide segments for one row, leaving a clean gap around a row's own expand triangle. */
+export function treeGuides(depth, tail, hasCaret, isFirst) {
+  const out = []
+  for (let d = 1; d <= depth; d++) {
+    const left = treePx(TREE_PAD + TREE_GUIDE + (d - 1) * TREE_INDENT)
+    if (d < depth) {
+      if (!tail[d - 1]) out.push({ left, cls: '' })
+      continue
+    }
+    const isLast = !!tail[d - 1]
+    if (hasCaret) {
+      if (!isFirst) out.push({ left, cls: 'top-gap' })
+      if (!isLast) out.push({ left, cls: 'bot-gap' })
+    } else if (isLast) {
+      out.push({ left, cls: isFirst ? 'elbow first' : 'elbow' })
+    } else {
+      out.push({ left, cls: isFirst ? 'first' : '' })
+    }
+  }
+  return out
+}
 
 export function listedRoot(r) {
   return r.listed

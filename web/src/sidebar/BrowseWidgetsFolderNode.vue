@@ -8,13 +8,12 @@ import { edit, isFavorite, toggleFavorite } from '../library/edits.js'
 import { toast } from '../app/notify.js'
 import { saveUi } from '../app/preferences.js'
 import { exportFiles } from '../library/lifecycle.js'
-import { sideClick, sideSelected, sideCurrent, sideTargets, deleteSide, visibleFolderOrder, startNewFolder, finishNewFolder, newFolderListed, setAllFoldersOpen, moveFolders, folderInScope, sideScoped, hasSubfolders, LOOK_COLORS as COLORS, colorName } from './sidebar.js'
+import { sideClick, sideSelected, sideCurrent, sideTargets, deleteSide, visibleFolderOrder, startNewFolder, finishNewFolder, newFolderListed, setAllFoldersOpen, moveFolders, folderInScope, sideScoped, hasSubfolders, LOOK_COLORS as COLORS, colorName, treeRowStyle, treeCaretLeft, treeGuides } from './sidebar.js'
 import { openPicker } from '../tags/tags.js'
 import { call } from '../platform/ipc.js'
 import { beginDrag } from '../app/dragDrop.js'
 import { fuzzy } from '../shared/text.js'
 import AppIcon from '../shared/AppIcon.vue'
-import { rem } from '../shared/rem.js'
 import AppHighlight from '../shared/AppHighlight.vue'
 import AppMenu from '../shared/AppMenu.vue'
 import { shortcutLabel } from '../app/shortcuts.js'
@@ -22,7 +21,7 @@ import { shortcutLabel } from '../app/shortcuts.js'
 const sc = (id) => shortcutLabel(S.ui.keys, id)
 
 // tail: for each level above this row, whether its branch was the last one there
-const props = defineProps({ folder: Object, depth: Number, filter: String, tail: { type: Array, default: () => [] } })
+const props = defineProps({ folder: Object, depth: Number, filter: String, tail: { type: Array, default: () => [] }, first: { type: Boolean, default: false } })
 const open = folderOpen
 const menu = ref()
 const menuItems = ref([])
@@ -30,14 +29,6 @@ const renaming = ref(null)
 const adding = ref('')
 // left out when there is nothing to count
 const fmt = (n) => (n ? Number(n).toLocaleString() : '')
-// Every icon lines up with the rows above the tree; the arrow takes no room, it sits left of the icon.
-// the arrow sits in the row's padding, left of the icon
-const PAD = 1.12
-const INDENT = 1.12
-const CARET = 0.98
-const GUIDE = 0.56
-// whole px, so guides stay sharp and icons line up
-const at = (n) => Math.round(rem(n)) + 'px'
 
 const children = computed(() => S.sidebar.folders.filter((f) => f.parent_id === props.folder.id))
 const narrowed = computed(() => !!props.filter || sideScoped())
@@ -158,12 +149,10 @@ function drag(e) {
 
 <template>
   <template v-if="visible">
-    <div class="item" :data-depth="depth" :data-side-nav="'folder:' + folder.id" :class="{ active, 'side-cur': sideCurrent('folder:' + folder.id) }" :style="{ paddingLeft: at(PAD + depth * INDENT) }" :data-drop="'folder:' + folder.id"
+    <div class="item tree" :data-depth="depth" :data-side-nav="'folder:' + folder.id" :class="{ active, 'side-cur': sideCurrent('folder:' + folder.id) }" :style="treeRowStyle(depth)" :data-drop="'folder:' + folder.id"
          @click="click" @dblclick="dbl" @pointerdown="drag" @contextmenu.prevent="ctx">
-      <template v-for="d in depth" :key="d">
-        <span v-if="d === depth || !tail[d - 1]" class="guide" :class="{ elbow: d === depth && tail[d - 1] }" :style="{ left: at(PAD + GUIDE + (d - 1) * INDENT) }" />
-      </template>
-      <span v-if="children.length" class="caret" :style="{ left: at(PAD - CARET + depth * INDENT) }"><AppIcon :name="isOpen ? 'chevron-down' : 'chevron-right'" :size="12" /></span>
+      <span v-for="(g, gi) in treeGuides(depth, tail, children.length > 0, first)" :key="gi" class="guide" :class="g.cls" :style="{ left: g.left }" />
+      <span v-if="children.length" class="caret" :style="{ left: treeCaretLeft(depth) }"><AppIcon :name="isOpen ? 'caret-down-filled' : 'caret-right-filled'" :size="10" /></span>
       <AppIcon :name="folder.icon || (isOpen && children.length ? 'folder-open' : 'folder')" :size="18" :style="{ color: folder.color || undefined }" />
       <InputText v-if="renaming !== null" v-focus v-model="renaming" class="field inline" @keydown.enter="finishRename" @keydown.esc="renaming = null" @blur="finishRename" @click.stop @pointerdown.stop />
       <span v-else class="name"><AppHighlight :text="folder.name" :q="filter" /></span>
@@ -171,9 +160,10 @@ function drag(e) {
       <span class="count">{{ fmt(folder.count) }}</span>
     </div>
     <template v-if="isOpen">
-      <BrowseWidgetsFolderNode v-for="(c, i) in children" :key="c.id" :folder="c" :depth="depth + 1" :filter="filter" :tail="[...tail, i === children.length - 1 && !addingHere]" />
+      <BrowseWidgetsFolderNode v-for="(c, i) in children" :key="c.id" :folder="c" :depth="depth + 1" :filter="filter" :first="i === 0" :tail="[...tail, i === children.length - 1 && !addingHere]" />
     </template>
-    <div v-if="addingHere" class="item" :style="{ paddingLeft: at(PAD + (depth + 1) * INDENT) }">
+    <div v-if="addingHere" class="item tree" :style="treeRowStyle(depth + 1)">
+      <span v-for="(g, gi) in treeGuides(depth + 1, [...tail, true], false, !children.length)" :key="gi" class="guide" :class="g.cls" :style="{ left: g.left }" />
       <AppIcon name="folder" :size="18" />
       <InputText v-if="S.newFolder.name == null" v-focus v-model="adding" class="field inline" :placeholder="$t('sidebar.subfolderName')" @keydown.enter="finishAdd" @keydown.esc="adding = ''; S.newFolder = null" @blur="finishAdd" />
       <span v-else class="name">{{ S.newFolder.name }}</span>
@@ -183,15 +173,20 @@ function drag(e) {
 </template>
 
 <style scoped>
-.item { position: relative; display: flex; align-items: center; gap: calc(0.56rem * var(--g)); height: round(2.1rem * var(--row), 1px); padding-right: calc(0.56rem * var(--g)); border-radius: calc(6px * var(--r)); color: var(--text); font-size: 1rem; }
+.item { position: relative; z-index: 0; display: flex; align-items: center; gap: calc(0.56rem * var(--g)); height: round(2.1rem * var(--row), 1px); padding-right: calc(0.56rem * var(--g)); border-radius: calc(6px * var(--r)); color: var(--text); font-size: 1rem; }
+.item::before { content: ''; position: absolute; top: 0; bottom: 0; left: var(--pill-left, 0); right: 0; border-radius: calc(6px * var(--r)); z-index: -1; pointer-events: none; }
 .item .ico { color: var(--text-muted); }
-.item:hover { background: var(--hover); }
-.item.active { background: var(--active); }
-.item.side-cur { box-shadow: inset 2px 0 0 var(--accent); }
+.item:hover::before { background: var(--hover); }
+.item.active::before { background: var(--active); }
+.item.side-cur::before { box-shadow: inset 2px 0 0 var(--accent); }
 .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .auto-tag-ico { color: var(--text-faint); flex: none; opacity: 0.75; }
-.caret { position: absolute; top: 0; bottom: 0; width: round(0.98rem, 1px); display: inline-flex; align-items: center; justify-content: center; color: var(--text-faint); cursor: pointer; }
+.caret { position: absolute; top: 0; bottom: 0; width: round(0.84rem, 1px); display: inline-flex; align-items: center; justify-content: center; color: var(--text-faint); cursor: pointer; }
+.caret:hover { color: var(--text); }
 .guide { position: absolute; top: 0; bottom: 0; width: 1px; background: color-mix(in srgb, var(--text) 16%, transparent); pointer-events: none; }
+.guide.first { top: 0.14rem; }
+.guide.top-gap { bottom: calc(50% + 0.49rem); }
+.guide.bot-gap { top: calc(50% + 0.49rem); }
 /* the last branch turns towards its folder */
 .guide.elbow { bottom: 50%; width: 0.49rem; background: none; border: solid color-mix(in srgb, var(--text) 16%, transparent); border-width: 0 0 1px 1px; border-bottom-left-radius: calc(5px * var(--r)); }
 .field.inline { padding: 0.14rem calc(0.42rem * var(--g)); height: round(1.68rem, 1px); }
