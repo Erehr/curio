@@ -71,7 +71,7 @@ import { t } from './i18n.js'
 
 /** Two or more pictures, by address, compared: a slider, side by side, one over the other with its opacity, or their difference; wheel or right-drag zooms, drag pans.
  * Side by side, the pictures zoom and pan together unless unlinked. `toolbar` adds the zoom slider, actual size, fit and, side by side, the link; `labels` names the pictures on the stage. */
-const props = defineProps({ images: { type: Array, default: () => [] }, mode: { type: String, default: 'slider' }, toolbar: { type: Boolean, default: false }, labels: { type: Array, default: () => [] }, linked: { type: Boolean, default: true } })
+const props = defineProps({ images: { type: Array, default: () => [] }, mode: { type: String, default: 'slider' }, toolbar: { type: Boolean, default: false }, labels: { type: Array, default: () => [] }, linked: { type: Boolean, default: true }, resetKey: { type: [String, Number], default: null } })
 
 const box = ref(null)
 const split = ref(50)
@@ -87,10 +87,52 @@ const zoomOf = (i) => {
   return zooms[i]
 }
 const resetAll = () => zooms.forEach((z) => z.reset())
-// the same pictures given again, as a page redrawn after a rating, keep their zoom
-watch(() => props.images, (now, was) => {
-  if (!was || now.length !== was.length || now.some((u, i) => u !== was[i])) resetAll()
-})
+// decode the next set offscreen before swapping, so switching pictures never flashes an empty stage
+const shownImages = ref([...props.images])
+const shownLabels = ref([...props.labels])
+let swapSeq = 0
+function decodeUrl(url) {
+  if (!url) return Promise.resolve()
+  return new Promise((resolve) => {
+    const img = new Image()
+    img.src = url
+    if (img.complete) return img.decode ? img.decode().catch(() => {}).then(resolve) : resolve()
+    img.onload = () => (img.decode ? img.decode().catch(() => {}).then(resolve) : resolve())
+    img.onerror = () => resolve()
+  })
+}
+watch(() => props.resetKey, () => resetAll())
+watch(
+  () => props.images,
+  (now, was) => {
+    const same = was && now.length === was.length && now.every((u, i) => u === was[i])
+    if (same) return
+    const seq = ++swapSeq
+    const next = [...now]
+    const nextLabels = [...props.labels]
+    const shouldReset = props.resetKey == null || (was && now.length !== was.length)
+    if (!next.some(Boolean)) {
+      shownImages.value = next
+      shownLabels.value = nextLabels
+      if (shouldReset) resetAll()
+      return
+    }
+    Promise.all(next.map(decodeUrl)).then(() => {
+      if (seq !== swapSeq) return
+      shownImages.value = next
+      shownLabels.value = nextLabels
+      if (shouldReset) resetAll()
+    })
+  },
+)
+watch(
+  () => props.labels,
+  (next) => {
+    if (shownImages.value.length === props.images.length && shownImages.value.every((u, i) => u === props.images[i])) {
+      shownLabels.value = [...next]
+    }
+  },
+)
 // the share of the first picture's own pixels shown at fit size, so the zoom reads as a percentage of them
 const fit = ref(1)
 const measure = () => {
@@ -127,8 +169,8 @@ function grab(e) {
   e.stopPropagation()
   e.currentTarget.setPointerCapture(e.pointerId)
 }
-const a = computed(() => props.images[0])
-const b = computed(() => props.images[1])
+const a = computed(() => shownImages.value[0])
+const b = computed(() => shownImages.value[1])
 </script>
 
 <template>
@@ -136,9 +178,9 @@ const b = computed(() => props.images[1])
     <div ref="box" class="curio-compare-stage" v-bind="mode === 'side' ? {} : zooms[0].on">
       <span v-if="!a" class="faint">{{ t('shared.compare.empty') }}</span>
       <div v-else-if="mode === 'side'" class="curio-compare-side">
-        <div v-for="(u, i) in images" :key="i" class="curio-compare-cell" v-bind="zoomOf(i).on">
+        <div v-for="(u, i) in shownImages" :key="i" class="curio-compare-cell" v-bind="zoomOf(i).on">
           <div class="curio-compare-zoom" :style="zoomOf(i).style.value"><img :src="u" draggable="false" alt="" @load="measure" /></div>
-          <span v-if="labels[i]" class="curio-compare-label left">{{ labels[i] }}</span>
+          <span v-if="shownLabels[i]" class="curio-compare-label left">{{ shownLabels[i] }}</span>
         </div>
       </div>
       <template v-else>
@@ -149,8 +191,8 @@ const b = computed(() => props.images[1])
         <div v-if="b && mode === 'overlay'" class="curio-compare-zoom top" :style="{ ...zooms[0].style.value, opacity: opacity / 100 }"><img :src="b" draggable="false" alt="" @load="measure" /></div>
         <div v-if="b && mode === 'difference'" class="curio-compare-zoom top" :style="{ ...zooms[0].style.value, mixBlendMode: 'difference' }"><img :src="b" draggable="false" alt="" @load="measure" /></div>
         <div v-if="b && mode === 'slider'" class="curio-compare-handle" :style="{ left: `${split}%` }" tabindex="0" role="slider" :aria-label="t('shared.compare.divider')" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.round(split)" @keydown="slideKey" @pointerdown="grab" @pointermove="slide" @pointerup="dragging = false"><span><AppIcon name="arrows-horizontal" :size="16" /></span></div>
-        <span v-if="labels[0]" class="curio-compare-label left">{{ labels[0] }}</span>
-        <span v-if="labels[1]" class="curio-compare-label right">{{ labels[1] }}</span>
+        <span v-if="shownLabels[0]" class="curio-compare-label left">{{ shownLabels[0] }}</span>
+        <span v-if="shownLabels[1]" class="curio-compare-label right">{{ shownLabels[1] }}</span>
       </template>
     </div>
     <Slider v-if="mode === 'overlay'" v-model="opacity" :min="0" :max="100" class="curio-compare-opacity" :aria-label="t('shared.compare.opacity')" />

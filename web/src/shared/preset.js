@@ -187,7 +187,7 @@ export const Preset = definePreset(Aura, {
     inputnumber: { css: () => `.p-inputnumber { ${TALL} }` },
     // an addon holding text, as a unit beside a number, lines up with its field
     // an addon stretches to its field, which a feature may make taller than a control
-    inputgroup: { css: () => `.p-inputgroupaddon { min-height: var(--control-h); }` },
+    inputgroup: { addon: { padding: `0 ${g(0.65)}` }, css: () => `.p-inputgroupaddon { min-height: var(--control-h); }` },
     select: { css: () => `.p-select { ${TALL} align-items: center; } .p-select-overlay .p-virtualscroller { overflow-x: hidden; } ${LIST_SEARCH}` },
     multiselect: { css: () => `.p-multiselect { ${TALL} align-items: center; } ${LIST_SEARCH}` },
     listbox: { css: () => LIST_SEARCH },

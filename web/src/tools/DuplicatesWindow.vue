@@ -29,31 +29,24 @@ import AppImageCompare from '../shared/AppImageCompare.vue'
 import ToolPage from './ToolPage.vue'
 import ToolThumbnail from './ToolThumbnail.vue'
 import { asJob, itemsOf, loadRows, rows as gridRows } from './tools.js'
-import { WAYS, RANGE, KEEP_RULES, SORTS, complete, findArgs, prepare, keeper, freed, removed, settleArgs, matchOf, likeness, relation, dateText } from './duplicatesEngine.js'
+import { WAYS, RANGE, KEEP_RULES, SORTS, complete, findArgs, prepare, keeper, freed, removed, settleArgs, likeness, relation, dateText } from './duplicatesEngine.js'
 
 // The duplicate finder: where to look and the ways to compare in the side column, the groups found beside the active one with its members compared, and moving the copies to the trash in the footer.
 const title = (way) => t(`tools.duplicates.ways.${way}.title`)
 const hint = (way) => t(`tools.duplicates.ways.${way}.hint`)
+const WAY_ICON = { content: 'copy', looks: 'photo', video: 'video', sound: 'music', archive: 'file-zip' }
 // a count in a message: shown with its digits grouped, its form chosen by the number
 const tc = (key, n, named = {}) => t(key, { ...named, count: n.toLocaleString() }, n)
 // a score, rounded down: 99.6% alike isn't identical
 const percent = (score) => percentText(Math.floor(score * 100) / 100)
 const options = (values, label) => values.map((value) => ({ value, label: label(value) }))
-const ROW_H = 4.48
-// a group in the simple view: its line and a row of pictures with two lines under each
-const TILE_ROW_H = 14.97
-// a row's height in px, as the virtual scroller places them
-const rowPx = (details) => Math.round(rem(details ? ROW_H : TILE_ROW_H))
+const ROW_H = 4.06
+const rowPx = () => Math.round(rem(ROW_H))
 const CHUNK = 100
 const POLL_MS = 500
 const lengthText = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`
 const shapeText = (it) => (it?.kind === 'video' || it?.kind === 'audio' ? (it.duration ? lengthText(it.duration) : '') : it?.width ? `${it.width} × ${it.height}` : '')
 const placeText = (m) => [(m.item?.folders || []).map((f) => f.name).join(', '), m.store ? '' : t('tools.duplicates.detail.linked')].filter(Boolean).join(' · ')
-/** How a member matches the kept one, in words. */
-function matchText(g, i) {
-  const m = matchOf(g, i)
-  return m.is === 'way' ? t(`tools.duplicates.match.ways.${m.way}`, { percent: percent(m.score) }) : t(`tools.duplicates.match.${m.is}`)
-}
 
 const s = reactive(complete(S.ui.duplicates || {}))
 const open = ref(WAYS.find((w) => w !== 'content' && s.ways[w].on) || null)
@@ -70,9 +63,10 @@ const active = ref(null)
 // the groups' order, set when they come and when another order is chosen, so a group never moves while it is worked on
 const order = ref([])
 const focus = ref(null)
+const previewIdx = ref(null)
 const show = ref('all')
 const sort = ref('space')
-const mode = ref('side')
+const mode = ref('preview')
 const busy = ref(null)
 const done = ref(null)
 const loading = ref(null)
@@ -129,6 +123,10 @@ function scopeArgs() {
   return null
 }
 const canFind = computed(() => WAYS.some((w) => s.ways[w].on) && !(s.scope === 'folder' && !folder.value))
+const findKey = computed(() => JSON.stringify({ args: findArgs(s), scope: s.scope, against: against.value, folder: folder.value?.id ?? null, shown: s.scope === 'shown' ? view.value : null, items: s.scope === 'selected' ? opened.value.items : null }))
+const lastFindKey = ref(null)
+let pendingFindKey = null
+const canRunFind = computed(() => canFind.value && !job.value && !(result.value != null && lastFindKey.value === findKey.value))
 async function chooseFolder(title, selected = []) {
   const picked = await askHere({ kind: 'folders', title, selected }).catch(() => null)
   const id = picked?.[0]
@@ -151,9 +149,11 @@ async function setScope(v) {
 }
 
 async function find() {
-  if (!canFind.value || job.value) return
+  if (!canRunFind.value) return
   const scope = scopeArgs()
   const args = { ...findArgs(s), ...(scope || {}), ...(scope && against.value === 'library' ? { withLibrary: true } : {}) }
+  pendingFindKey = findKey.value
+  lastFindKey.value = null
   done.value = null
   result.value = null
   groups.value = []
@@ -184,6 +184,7 @@ async function finished(j) {
   progress.value = null
   if (j.state === 'failed') return toast(j.error || t('tools.duplicates.failed'), 'error')
   if (!j.result) return
+  lastFindKey.value = j.result.stopped ? null : pendingFindKey
   await present(j.result)
 }
 async function stop() {
@@ -203,8 +204,9 @@ async function present(r) {
   groups.value = list.map(markRaw)
   result.value = r
   reorder()
-  active.value = shown.value[0]?.key ?? null
+  active.value = null
   focus.value = null
+  previewIdx.value = null
   bump()
 }
 
@@ -220,10 +222,11 @@ const shown = computed(() => {
 })
 const current = computed(() => {
   tick.value
-  return shown.value.find((g) => g.key === active.value) || shown.value[0] || null
+  return active.value ? shown.value.find((g) => g.key === active.value) || null : null
 })
 /** After groups went: the one now where the active one was. */
 function keepPlace(at) {
+  if (!active.value) return
   const list = shown.value
   active.value = list[Math.min(at, list.length - 1)]?.key ?? null
 }
@@ -253,11 +256,7 @@ function setKeep(g, i) {
 function toggleRemove(g, i) {
   if (g.remove.has(i)) g.remove.delete(i)
   else g.remove.add(i)
-  if (!removed(g).length) g.include = false
-  bump()
-}
-function toggleInclude(g, on = !g.include) {
-  g.include = on && removed(g).length > 0
+  g.include = removed(g).length > 0
   bump()
 }
 function applyRule(rule, folderId = keepFolder.value?.id) {
@@ -266,6 +265,7 @@ function applyRule(rule, folderId = keepFolder.value?.id) {
     g.remove.delete(g.keep)
   }
   focus.value = null
+  previewIdx.value = null
   bump()
 }
 async function setRule(v) {
@@ -276,16 +276,6 @@ async function setRule(v) {
   }
   s.keep = v
   applyRule(v)
-}
-const allShownIncluded = computed(() => {
-  tick.value
-  const list = shown.value
-  const on = list.filter((g) => g.include).length
-  return { all: list.length > 0 && on === list.length, some: on > 0 && on < list.length }
-})
-function includeShown(on) {
-  for (const g of shown.value) g.include = on && removed(g).length > 0
-  bump()
 }
 /** Drops groups, or members of them, from what is shown; a group left with one member goes. */
 function drop(g, members = null) {
@@ -305,17 +295,35 @@ function drop(g, members = null) {
       left.include = g.include
       groups.value = groups.value.map((x) => (x === g ? markRaw(left) : x))
       focus.value = null
+      previewIdx.value = null
       return bump()
     }
   }
+  const wasActive = active.value === g.key
   const at = shown.value.indexOf(g)
   groups.value = groups.value.filter((x) => x !== g)
-  keepPlace(at)
-  focus.value = null
+  if (wasActive) {
+    keepPlace(at)
+    focus.value = null
+    previewIdx.value = null
+  }
   bump()
 }
 // skipping takes a group, or one member of it, out of these results only; nothing is changed in the library
 const skip = (g, i = null) => drop(g, i == null ? null : [i])
+
+function clearResults() {
+  if (busy.value || job.value) return
+  groups.value = []
+  order.value = []
+  result.value = null
+  lastFindKey.value = null
+  done.value = null
+  active.value = null
+  focus.value = null
+  previewIdx.value = null
+  bump()
+}
 
 // ------------------------------------------------------------ moving to the trash
 async function apply() {
@@ -354,24 +362,30 @@ const close = () => getCurrentWindow().close().catch(() => {})
 const typing = (e) => e.target.closest?.('input, textarea, [contenteditable], .p-select, .p-slider')
 function onKey(e) {
   if (S.apiAsk || S.picker) return
-  if (e.key === 'Escape' && !document.querySelector('.p-select-overlay')) return close()
+  if (e.key === 'Escape' && !document.querySelector('.p-select-overlay')) {
+    if (active.value) {
+      active.value = null
+      focus.value = null
+      previewIdx.value = null
+      return
+    }
+    return close()
+  }
   if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
     e.preventDefault()
     return groups.value.length ? apply() : find()
   }
-  if (typing(e) || !current.value) return
+  if (typing(e) || !shown.value.length) return
   const g = current.value
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     e.preventDefault()
     const list = shown.value
-    const at = Math.max(0, Math.min(list.length - 1, list.indexOf(g) + (e.key === 'ArrowDown' ? 1 : -1)))
+    const at = g ? Math.max(0, Math.min(list.length - 1, list.indexOf(g) + (e.key === 'ArrowDown' ? 1 : -1))) : e.key === 'ArrowDown' ? 0 : list.length - 1
     active.value = list[at]?.key ?? null
     focus.value = null
+    previewIdx.value = null
     scrollToActive()
-  } else if (e.key === ' ' && !e.target.closest?.('button, [role="button"]')) {
-    e.preventDefault()
-    toggleInclude(g)
-  } else if (/^[1-9]$/.test(e.key) && Number(e.key) <= g.members.length) {
+  } else if (g && /^[1-9]$/.test(e.key) && Number(e.key) <= g.members.length) {
     setKeep(g, Number(e.key) - 1)
   }
 }
@@ -385,14 +399,10 @@ onBeforeUnmount(() => {
   clearInterval(polling)
 })
 const list = ref(null)
-// the other view shows the same group where this one did
-function toggleDetails() {
-  s.details = !s.details
-  nextTick(() => setTimeout(scrollToActive, 30))
-}
 function scrollToActive() {
   const at = shown.value.indexOf(current.value)
-  nextTick(() => list.value?.$el?.querySelector('.p-virtualscroller')?.scrollTo?.({ top: Math.max(0, (at - 1) * rowPx(s.details)) }))
+  if (at < 0) return
+  nextTick(() => list.value?.$el?.querySelector('.p-virtualscroller')?.scrollTo?.({ top: Math.max(0, (at - 1) * rowPx()) }))
 }
 
 // ------------------------------------------------------------ the side column
@@ -432,44 +442,39 @@ const outcome = computed(() => {
 const showOptions = computed(() => options(['all', 'identical', 'similar'], (v) => t(`tools.duplicates.show.${v}`)))
 const sortOptions = computed(() => options(SORTS.map((x) => x.value), (v) => t(`tools.duplicates.sorts.${v}`)))
 const keepOptions = computed(() => KEEP_RULES.map((r) => ({ value: r.value, label: r.value === 'folder' && keepFolder.value ? t('tools.duplicates.keep.inFolder', { folder: keepFolder.value.name }) : t(`tools.duplicates.keep.rules.${r.value}`) })))
-const modeOptions = computed(() => options(['side', 'slider', 'difference'], (v) => t(`tools.duplicates.modes.${v}`)))
+const modeOptions = computed(() => options(['preview', 'side', 'slider', 'difference'], (v) => t(`tools.duplicates.modes.${v}`)))
 const againstOptions = computed(() => [{ value: 'each', label: t('tools.duplicates.against.each'), disabled: single.value }, { value: 'library', label: t('tools.duplicates.against.library') }])
 function setShow(v) {
   show.value = v
-  active.value = shown.value[0]?.key ?? null
+  if (active.value && !shown.value.some((g) => g.key === active.value)) {
+    active.value = null
+    focus.value = null
+    previewIdx.value = null
+  }
 }
 function setSort(v) {
   sort.value = v
   reorder()
-  active.value = shown.value[0]?.key ?? null
 }
-function groupLabel(g) {
-  const f = freed(g)
-  const what = g.identical ? t('tools.duplicates.group.identical') : t('tools.duplicates.group.alike', { percent: percent(likeness(g)) })
-  return [what, tc('tools.duplicates.group.copies', g.members.length), f.bytes ? t('tools.duplicates.group.frees', { size: sizeText(f.bytes) }) : ''].filter(Boolean).join(' · ')
-}
-// a click on a picture keeps it; the row stays the active one
+// a click on a thumbnail keeps that copy
 function keepTile(g, i) {
   if (i !== g.keep) setKeep(g, i)
   active.value = g.key
 }
-function tilesOf(g) {
-  return g.members.map((m, i) => {
-    const r = relation(g, i, g.keep)
-    return { i, id: m.id, name: m.item?.fileName || m.item?.name || '', kept: i === g.keep, going: g.include && i !== g.keep && !g.remove.has(i), match: i === g.keep ? t('tools.duplicates.keep.label') : !r ? t('tools.duplicates.match.alike') : r.way === 'content' ? t('tools.duplicates.match.identical') : percent(r.score), facts: [sizeText(m.item?.size || 0), shapeText(m.item)].filter(Boolean).join(' · ') }
-  })
-}
 // a row redraws only when its object changes, so each drawing gives every group a new one with what it shows
 const groupRows = computed(() => {
   tick.value
-  const simple = !s.details
-  return shown.value.map((g) => ({ key: g.key, g, include: g.include, keep: g.keep, removable: removed(g).length > 0, name: g.members[g.keep].item?.name || '', text: groupLabel(g), tiles: simple ? tilesOf(g) : null }))
+  return shown.value.map((g) => {
+    const f = freed(g)
+    const matchLabel = g.identical ? t('tools.duplicates.group.identical') : t('tools.duplicates.group.alike', { percent: percent(likeness(g)) })
+    return { key: g.key, g, keepId: g.members[g.keep].id, name: g.members[g.keep].item?.name || '', matchLabel, copies: g.members.length.toLocaleString(), freedLabel: f.bytes ? sizeText(f.bytes) : '—' }
+  })
 })
 const selectedRow = computed(() => groupRows.value.find((r) => r.key === current.value?.key) || null)
 function pickRow(r) {
-  if (!r) return
-  active.value = r.key
+  active.value = r ? r.key : null
   focus.value = null
+  previewIdx.value = null
 }
 
 /** The member compared with the kept one: the one clicked, else the least like it. */
@@ -490,13 +495,23 @@ const previewOf = (uid) => {
   const r = gridRows.get(uid)
   return r ? previewUrl(r.id, PREVIEW, r.thumb_ver) : ''
 }
+watch(() => current.value?.key, () => {
+  const g = current.value
+  if (!g) return
+  for (const m of g.members.slice(0, 8)) {
+    const u = previewOf(m.id)
+    if (u) new Image().src = u
+  }
+})
 const detail = computed(() => {
   tick.value
   const g = current.value
   if (!g) return null
   const o = other(g)
+  const p = previewIdx.value != null && previewIdx.value < g.members.length ? previewIdx.value : g.keep
   const k = g.members[g.keep]
   const b = g.members[o]
+  const pm = g.members[p]
   const differs = (i, f) => i !== g.keep && f(g.members[i].item) !== f(k.item)
   const members = g.members.map((m, i) => ({
     i,
@@ -505,18 +520,13 @@ const detail = computed(() => {
     key: m.id,
     kept: i === g.keep,
     removing: !g.remove.has(i),
-    match: m.file != null && g.members.some((x, j) => j !== i && x.file === m.file) ? t('tools.duplicates.match.sameFile', { match: matchText(g, i) }) : matchText(g, i),
     differs: { size: differs(i, (it) => it?.size), shape: differs(i, shapeText), added: differs(i, (it) => dateText(it?.imported)) },
   }))
-  return { g, o, images: [previewOf(k.id), previewOf(b.id)], labels: [t('tools.duplicates.keep.keptNamed', { name: k.item?.name || '' }), b.item?.name || ''], compareKey: `${g.key}-${g.keep}-${o}`, members }
+  return { g, o, p, previewImage: previewOf(pm.id), previewName: pm.item?.fileName || pm.item?.name || '', images: [previewOf(k.id), previewOf(b.id)], labels: [t('tools.duplicates.keep.keptNamed', { name: k.item?.name || '' }), b.item?.name || ''], compareKey: `${g.key}-${g.keep}-${o}`, members }
 })
-async function selectInCurio(g) {
-  const r = await call('selection.set', { ids: g.members.map((m) => m.id) }).catch(() => null)
-  if (r?.notShown) toast(tc('tools.duplicates.detail.notShown', r.notShown))
-}
 function focusMember(e) {
-  if (e.data.kept) return
-  focus.value = e.data.i
+  previewIdx.value = e.data.i
+  if (!e.data.kept) focus.value = e.data.i
   bump()
 }
 
@@ -549,14 +559,16 @@ const fraction = (p) => (p.total ? Math.round((p.done / p.total) * 100) : 0)
       <div class="methods">
         <div v-for="w in WAYS" :key="w" class="method" :class="{ open: w !== 'content' && open === w, on: s.ways[w].on, plain: w === 'content' }" :data-way="w">
           <div v-if="w === 'content'" v-tooltip.right="hint(w)" class="method-head" @click="s.ways[w].on = !s.ways[w].on">
+            <AppIcon :name="WAY_ICON[w]" :size="16" class="method-icon" />
             <span class="method-name">{{ title(w) }}</span>
             <span class="method-sum faint" />
-            <span @click.stop><ToggleSwitch v-model="s.ways[w].on" :aria-label="$t('tools.duplicates.use', { way: title(w) })" /></span>
+            <span class="method-toggle" @click.stop><ToggleSwitch v-model="s.ways[w].on" :aria-label="$t('tools.duplicates.use', { way: title(w) })" /></span>
           </div>
           <div v-else class="method-head" role="button" tabindex="0" :aria-expanded="open === w" @click="flip(w)" @keydown="headKey($event, w)">
+            <AppIcon :name="WAY_ICON[w]" :size="16" class="method-icon" />
             <span class="method-name">{{ title(w) }}</span>
             <span class="method-sum faint">{{ open === w ? '' : percent(s.ways[w].t) }}</span>
-            <span @click.stop><ToggleSwitch v-model="s.ways[w].on" :aria-label="$t('tools.duplicates.use', { way: title(w) })" /></span>
+            <span class="method-toggle" @click.stop><ToggleSwitch v-model="s.ways[w].on" :aria-label="$t('tools.duplicates.use', { way: title(w) })" /></span>
           </div>
           <div v-if="w !== 'content' && open === w" class="method-body">
             <p class="hint">{{ hint(w) }}</p>
@@ -578,7 +590,7 @@ const fraction = (p) => (p.total ? Math.round((p.done / p.total) * 100) : 0)
         </div>
       </div>
       <div class="side-foot">
-        <Button :label="job ? $t('tools.duplicates.scanning') : $t('tools.duplicates.find')" :loading="!!job" :disabled="!canFind || !!job" class="find" @click="find" />
+        <Button :label="job ? $t('tools.duplicates.scanning') : $t('tools.duplicates.find')" :loading="!!job" :disabled="!canRunFind" class="find" @click="find" />
       </div>
     </template>
 
@@ -606,56 +618,51 @@ const fraction = (p) => (p.total ? Math.round((p.done / p.total) * 100) : 0)
       </div>
       <template v-else>
         <div class="results-bar">
-          <Checkbox :model-value="allShownIncluded.all" :indeterminate="allShownIncluded.some" binary :aria-label="$t('tools.duplicates.results.includeAll')" @update:model-value="includeShown" />
-          <span class="grow faint">{{ tc('tools.duplicates.results.groups', groups.length) }}</span>
           <SelectButton :model-value="show" :options="showOptions" option-label="label" option-value="value" :allow-empty="false" size="small" @update:model-value="setShow" />
+          <span class="grow" />
           <Select :model-value="sort" :options="sortOptions" option-label="label" option-value="value" :aria-label="$t('tools.duplicates.sorts.label')" class="sort" @update:model-value="setSort" />
           <span class="side-label">{{ $t('tools.duplicates.keep.label') }}</span>
           <Select :model-value="s.keep" :options="keepOptions" option-label="label" option-value="value" :aria-label="$t('tools.duplicates.keep.rule')" class="keep" @update:model-value="setRule" />
-          <button v-tooltip.top="$t('tools.duplicates.results.details')" class="icon-btn" :class="{ on: s.details }" :aria-label="$t('tools.duplicates.results.details')" :aria-pressed="String(s.details)" @click="toggleDetails"><AppIcon name="layout-sidebar-right" :size="16" /></button>
         </div>
         <div class="split">
-          <div class="groups" :class="{ wide: !s.details }">
-            <DataTable :key="s.details ? 'list' : 'tiles'" ref="list" :value="groupRows" data-key="key" selection-mode="single" :selection="selectedRow" :meta-key-selection="false" size="small" class="tool-table group-table" :class="{ simple: !s.details }" striped-rows scrollable scroll-height="flex" :virtual-scroller-options="{ itemSize: rowPx(s.details) }" @update:selection="pickRow">
-              <Column header="">
+          <div class="groups" :class="{ wide: !detail }">
+            <DataTable ref="list" :value="groupRows" data-key="key" selection-mode="single" :selection="selectedRow" :meta-key-selection="false" size="small" class="tool-table group-table" striped-rows scrollable scroll-height="flex" :table-style="{ tableLayout: 'fixed', width: '100%' }" :virtual-scroller-options="{ itemSize: rowPx() }" @update:selection="pickRow">
+              <Column header="" :style="{ width: '4.5rem' }" :header-style="{ width: '4.5rem' }">
                 <template #body="{ data: r }">
-                  <div v-if="r.tiles" class="tile-row" :class="{ off: !r.include }">
-                    <div class="tile-head">
-                      <span @click.stop><Checkbox :model-value="r.include" binary :disabled="!r.removable" :aria-label="$t('tools.duplicates.results.include')" @update:model-value="(v) => toggleInclude(r.g, v)" /></span>
-                      <span class="group-sum faint ellipsis">{{ r.text }}</span>
-                      <button v-tooltip.top="$t('tools.duplicates.results.skip')" class="icon-btn leave" :aria-label="$t('tools.duplicates.results.skip')" @click.stop="skip(r.g)"><AppIcon name="x" :size="16" /></button>
-                    </div>
-                    <div class="tiles">
-                      <div v-for="tile in r.tiles" :key="tile.id" class="tile" :class="{ kept: tile.kept, going: tile.going }" role="button" tabindex="0" :title="tile.kept ? $t('tools.duplicates.keep.keptNamed', { name: tile.name }) : $t('tools.duplicates.keep.named', { name: tile.name })" :aria-pressed="String(tile.kept)" @click.stop="keepTile(r.g, tile.i)" @keydown.enter.space.prevent.stop="keepTile(r.g, tile.i)">
-                        <ToolThumbnail :item="tile.id" :size="120" />
-                        <span class="tile-match" :class="{ kept: tile.kept }">{{ tile.match }}</span>
-                        <span class="tile-facts faint">{{ tile.facts }}</span>
-                      </div>
-                    </div>
+                  <div class="dup-thumb"><ToolThumbnail :item="r.keepId" :size="44" /></div>
+                </template>
+              </Column>
+              <Column :header="$t('tools.duplicates.columns.itemsCount', { count: shown.length.toLocaleString() })">
+                <template #body="{ data: r }">
+                  <div class="dup-cell-item">
+                    <span class="dup-title ellipsis" :title="r.name">{{ r.name }}</span>
+                    <span class="faint small ellipsis">{{ r.matchLabel }}</span>
                   </div>
-                  <div v-else class="group-row" :class="{ off: !r.include }">
-                    <span @click.stop><Checkbox :model-value="r.include" binary :disabled="!r.removable" :aria-label="$t('tools.duplicates.results.include')" @update:model-value="(v) => toggleInclude(r.g, v)" /></span>
-                    <div class="strip">
-                      <div v-for="(m, i) in r.g.members.slice(0, 4)" :key="m.id" v-tooltip.top="i === r.keep ? $t('tools.duplicates.keep.kept') : $t('tools.duplicates.keep.this')" class="strip-thumb" :class="{ kept: i === r.keep }" @click.stop="keepTile(r.g, i)"><ToolThumbnail :item="m.id" :size="44" /></div>
-                      <span v-if="r.g.members.length > 4" class="more faint">+{{ r.g.members.length - 4 }}</span>
-                    </div>
-                    <div class="group-text"><span class="group-name ellipsis">{{ r.name }}</span><span class="group-sum faint ellipsis">{{ r.text }}</span></div>
-                    <button v-tooltip.top="$t('tools.duplicates.results.skip')" class="icon-btn leave" :aria-label="$t('tools.duplicates.results.skip')" @click.stop="skip(r.g)"><AppIcon name="x" :size="16" /></button>
+                </template>
+              </Column>
+              <Column :header="$t('tools.duplicates.columns.copies')" :style="{ width: '5rem' }" :header-style="{ width: '5rem' }">
+                <template #body="{ data: r }"><span class="faint">{{ r.copies }}</span></template>
+              </Column>
+              <Column :header="$t('tools.duplicates.columns.freed')" :style="{ width: '5.8rem' }" :header-style="{ width: '5.8rem' }">
+                <template #body="{ data: r }"><span class="faint">{{ r.freedLabel }}</span></template>
+              </Column>
+              <Column header="" :style="{ width: '3.7rem' }" :header-style="{ width: '3.7rem' }">
+                <template #body="{ data: r }">
+                  <div class="dup-actions">
+                    <Button severity="secondary" text size="small" v-tooltip.bottom="$t('tools.duplicates.results.skip')" :aria-label="$t('tools.duplicates.results.skip')" @click.stop="skip(r.g)"><template #icon><AppIcon name="trash" :size="15" /></template></Button>
                   </div>
                 </template>
               </Column>
             </DataTable>
           </div>
-          <div v-if="s.details && !detail" class="empty faint">{{ $t('tools.duplicates.detail.empty') }}</div>
-          <div v-else-if="s.details" class="detail">
+          <div v-if="detail" class="detail">
             <div class="detail-head">
               <SelectButton v-model="mode" :options="modeOptions" option-label="label" option-value="value" :allow-empty="false" size="small" :aria-label="$t('tools.duplicates.detail.compare')" />
-              <span class="grow" />
-              <Button :label="$t('tools.duplicates.detail.select')" text size="small" severity="secondary" @click="selectInCurio(detail.g)" />
-              <button v-tooltip.top="$t('tools.duplicates.results.skip')" class="icon-btn" :aria-label="$t('tools.duplicates.results.skip')" @click="skip(detail.g)"><AppIcon name="x" :size="16" /></button>
             </div>
-            <div class="compare"><AppImageCompare :key="detail.compareKey" :images="detail.images" :mode="mode" toolbar :labels="detail.labels" /></div>
-            <DataTable :value="detail.members" data-key="key" size="small" striped-rows class="tool-table members" :table-style="{ tableLayout: 'fixed', width: '100%' }" :row-class="(r) => ({ focused: r.i === detail.o, kept: r.kept })" @row-click="focusMember">
+            <div class="compare">
+              <AppImageCompare :images="mode === 'preview' ? [detail.previewImage] : detail.images" :mode="mode" :labels="mode === 'preview' ? [detail.previewName] : detail.labels" :reset-key="detail.g.key" />
+            </div>
+            <DataTable :value="detail.members" data-key="key" size="small" striped-rows class="tool-table members" :table-style="{ tableLayout: 'fixed', width: '100%' }" :row-class="(r) => ({ focused: mode === 'preview' ? r.i === detail.p : r.i === detail.o, kept: r.kept })" @row-click="focusMember">
               <Column :header="$t('tools.duplicates.columns.keep')" :style="{ width: '3.36rem' }" :header-style="{ width: '3.36rem' }">
                 <template #body="{ data }"><span @click.stop><RadioButton :model-value="data.kept" :value="true" :name="`keep-${data.g.key}`" :aria-label="$t('tools.duplicates.keep.named', { name: data.m.item?.name || '' })" @update:model-value="setKeep(data.g, data.i)" /></span></template>
               </Column>
@@ -663,7 +670,17 @@ const fraction = (p) => (p.total ? Math.round((p.done / p.total) * 100) : 0)
                 <template #body="{ data }"><div v-tooltip.top="data.kept ? $t('tools.duplicates.keep.kept') : $t('tools.duplicates.keep.this')" class="thumb-cell" @click.stop="keepTile(data.g, data.i)"><ToolThumbnail :item="data.m.id" :size="40" /></div></template>
               </Column>
               <Column :header="$t('tools.duplicates.columns.name')">
-                <template #body="{ data }"><div class="name-cell"><span class="name">{{ data.m.item?.fileName || data.m.item?.name || '' }}</span><span class="match" :class="{ kept: data.kept }">{{ data.match }}</span><span v-if="placeText(data.m)" class="faint place">{{ placeText(data.m) }}</span></div></template>
+                <template #body="{ data }">
+                  <div class="name-cell">
+                    <span class="name">{{ data.m.item?.fileName || data.m.item?.name || '' }}</span>
+                    <span class="meta-compact faint">
+                      <span :class="{ differs: data.differs.size }">{{ sizeText(data.m.item?.size || 0) }}</span>
+                      <template v-if="shapeText(data.m.item)"> · <span :class="{ differs: data.differs.shape }">{{ shapeText(data.m.item) }}</span></template>
+                      <template v-if="dateText(data.m.item?.imported)"> · <span :class="{ differs: data.differs.added }">{{ dateText(data.m.item?.imported) }}</span></template>
+                    </span>
+                    <span v-if="placeText(data.m)" class="faint place">{{ placeText(data.m) }}</span>
+                  </div>
+                </template>
               </Column>
               <Column :header="$t('tools.duplicates.columns.size')" :style="{ width: '7.55rem' }" :header-style="{ width: '7.55rem' }">
                 <template #body="{ data }"><div class="name-cell"><span :class="{ differs: data.differs.size }">{{ sizeText(data.m.item?.size || 0) }}</span><span :class="{ differs: data.differs.shape }">{{ shapeText(data.m.item) }}</span></div></template>
@@ -671,7 +688,7 @@ const fraction = (p) => (p.total ? Math.round((p.done / p.total) * 100) : 0)
               <Column :header="$t('tools.duplicates.columns.added')" :style="{ width: '6.43rem' }" :header-style="{ width: '6.43rem' }">
                 <template #body="{ data }"><span :class="{ differs: data.differs.added }">{{ dateText(data.m.item?.imported) }}</span></template>
               </Column>
-              <Column :header="$t('tools.duplicates.columns.remove')" :style="{ width: '6.71rem' }" :header-style="{ width: '6.71rem' }">
+              <Column header="" :style="{ width: '5.1rem' }" :header-style="{ width: '5.1rem' }">
                 <template #body="{ data }">
                   <span v-if="!data.kept" class="remove-cell" @click.stop>
                     <Checkbox :model-value="data.removing" binary :aria-label="$t('tools.duplicates.columns.removeNamed', { name: data.m.item?.name || '' })" @update:model-value="toggleRemove(data.g, data.i)" />
@@ -688,7 +705,7 @@ const fraction = (p) => (p.total ? Math.round((p.done / p.total) * 100) : 0)
     <template #foot>
       <label v-tooltip.top="$t('tools.duplicates.foot.combineHint')" class="tool-check combine"><Checkbox v-model="s.combine" binary /><span>{{ $t('tools.duplicates.foot.combine') }}</span></label>
       <span class="grow faint">{{ summary }}</span>
-      <Button :label="done ? $t('tools.duplicates.foot.close') : $t('tools.duplicates.foot.cancel')" severity="secondary" @click="close" />
+      <Button :label="$t('tools.duplicates.foot.clear')" severity="secondary" :disabled="(!groups.length && !result && !done) || !!busy || !!job" @click="clearResults" />
       <Button :label="totals.count ? tc('tools.duplicates.foot.apply', totals.count) : $t('tools.duplicates.foot.applyNone')" :disabled="!totals.count || !!busy || !!job" :loading="!!busy" @click="apply" />
     </template>
   </ToolPage>
@@ -701,11 +718,10 @@ const fraction = (p) => (p.total ? Math.round((p.done / p.total) * 100) : 0)
 .duplicates-tool .scope .p-select { width: 100%; }
 .duplicates-tool .scope .p-selectbutton { display: flex; }
 .duplicates-tool .scope .p-selectbutton .p-togglebutton { flex: 1; }
-.duplicates-tool .method-body { display: flex; flex-direction: column; gap: calc(0.7rem * var(--g)); padding: calc(0.28rem * var(--g)) calc(0.98rem * var(--g)) calc(0.98rem * var(--g)); }
 .duplicates-tool .method-body .p-slider { margin: calc(0.42rem * var(--g)) calc(0.42rem * var(--g)) 0; }
 .duplicates-tool .side-more { padding: calc(0.84rem * var(--g)) calc(0.98rem * var(--g)); }
 .duplicates-tool .side-more .p-inputnumber-input { width: 100%; min-width: 0; }
-.duplicates-tool .side-foot { display: flex; align-items: center; gap: 0.56rem; padding: calc(0.7rem * var(--g)) calc(0.56rem * var(--g)) calc(0.98rem * var(--g)) calc(0.98rem * var(--g)); margin-top: auto; }
+.duplicates-tool .side-foot { display: flex; align-items: center; gap: 0.56rem; padding: calc(0.7rem * var(--g)) calc(0.98rem * var(--g)) calc(0.98rem * var(--g)); margin-top: auto; }
 .duplicates-tool .side-foot .find { flex: 1; }
 .duplicates-tool .note { margin: 0.7rem 0.98rem 0; }
 .duplicates-tool .empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.42rem; text-align: center; padding: 1.68rem; }
@@ -714,59 +730,38 @@ const fraction = (p) => (p.total ? Math.round((p.done / p.total) * 100) : 0)
 .duplicates-tool .results-bar .sort { width: round(11.89rem, 1px); }
 .duplicates-tool .results-bar .keep { width: round(13.99rem, 1px); }
 .duplicates-tool .split { flex: 1; min-height: 0; display: flex; }
-.duplicates-tool .groups { width: round(23.78rem, 1px); flex: none; border-right: 1px solid var(--border); min-height: 0; display: flex; flex-direction: column; }
+.duplicates-tool .groups { width: clamp(round(20rem, 1px), 38%, round(28rem, 1px)); flex: none; border-right: 1px solid var(--border); min-height: 0; display: flex; flex-direction: column; }
 .duplicates-tool .groups .p-datatable { flex: 1; min-height: 0; }
 .duplicates-tool .groups.wide { flex: 1; width: auto; border-right: 0; }
-.duplicates-tool .results-bar .on { color: var(--accent); }
-.duplicates-tool .strip-thumb, .duplicates-tool .thumb-cell { cursor: pointer; }
-.duplicates-tool .tile-row { height: round(14.97rem, 1px); box-sizing: border-box; display: flex; flex-direction: column; gap: 0.42rem; padding: calc(0.56rem * var(--g)) calc(0.98rem * var(--g)); }
-.duplicates-tool .tile-head { display: flex; align-items: center; gap: 0.7rem; min-width: 0; }
-.duplicates-tool .tile-row.off .tiles { opacity: 0.75; }
-.duplicates-tool .tiles { display: flex; gap: calc(0.7rem * var(--g)); overflow-x: auto; overflow-y: hidden; flex: 1; min-height: 0; }
-.duplicates-tool .tile { box-sizing: border-box; flex: none; width: round(8.39rem, 1px); display: flex; flex-direction: column; gap: 0.14rem; cursor: pointer; }
-.duplicates-tool .tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: calc(4px * var(--r)); }
-.duplicates-tool .tile .tool-thumb { width: round(8.39rem, 1px) !important; height: round(8.39rem, 1px) !important; border-radius: calc(6px * var(--r)); }
-.duplicates-tool .tile.kept .tool-thumb { outline: 2px solid var(--accent); outline-offset: -2px; }
-.duplicates-tool .tile.going .tool-thumb { opacity: 0.55; }
-.duplicates-tool .tile:hover .tool-thumb { opacity: 1; }
-.duplicates-tool .tile-match { font-size: 0.85rem; }
-.duplicates-tool .tile-match.kept { color: var(--accent); font-weight: 500; }
-.duplicates-tool .tile-facts { font-size: 0.85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.duplicates-tool .group-table .p-datatable-thead { display: none; }
-.duplicates-tool .group-table td { padding: 0 !important; }
-.duplicates-tool .group-row { display: flex; align-items: center; gap: 0.7rem; height: round(4.48rem, 1px); padding: 0 calc(0.84rem * var(--g)); box-sizing: border-box; }
-.duplicates-tool .group-row.off .group-name { color: var(--text-muted); }
-.duplicates-tool .strip { display: flex; align-items: center; gap: 0.21rem; flex: none; }
-.duplicates-tool .strip-thumb { width: round(3.08rem, 1px); height: round(3.08rem, 1px); }
-.duplicates-tool .strip-thumb .tool-thumb { width: round(3.08rem, 1px) !important; height: round(3.08rem, 1px) !important; border-radius: calc(4px * var(--r)); }
-.duplicates-tool .strip-thumb.kept .tool-thumb { outline: 2px solid var(--accent); outline-offset: -2px; }
-.duplicates-tool .more { font-size: 0.85rem; padding: 0 0.14rem; }
-.duplicates-tool .group-text { display: flex; flex-direction: column; min-width: 0; flex: 1; gap: 0.14rem; }
-.duplicates-tool .group-name { font-weight: 500; }
-.duplicates-tool .group-sum { font-size: 0.85rem; }
-.duplicates-tool .detail { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; }
-.duplicates-tool .detail-head { display: flex; align-items: center; gap: calc(0.42rem * var(--g)); padding: calc(0.56rem * var(--g)) calc(0.7rem * var(--g)) calc(0.56rem * var(--g)) calc(0.98rem * var(--g)); border-bottom: 1px solid var(--border); }
-.duplicates-tool .detail-head .grow { flex: 1; }
-.duplicates-tool .compare { flex: 1; min-height: round(11.19rem, 1px); display: flex; flex-direction: column; }
+.duplicates-tool .group-table .p-datatable-tbody > tr { height: round(4.06rem, 1px); cursor: pointer; }
+.duplicates-tool .group-table td { vertical-align: middle; }
+.duplicates-tool .dup-thumb { width: round(2.9rem, 1px); height: round(2.9rem, 1px); border-radius: calc(6px * var(--r)); overflow: hidden; }
+.duplicates-tool .dup-thumb .tool-thumb { width: round(2.9rem, 1px) !important; height: round(2.9rem, 1px) !important; border-radius: calc(6px * var(--r)); }
+.duplicates-tool .dup-cell-item { display: flex; flex-direction: column; gap: calc(0.14rem * var(--g)); min-width: 0; }
+.duplicates-tool .dup-title { font-weight: 500; min-width: 0; max-width: 100%; }
+.duplicates-tool .dup-actions { display: flex; align-items: center; justify-content: flex-end; }
+.duplicates-tool .detail { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; container-type: inline-size; container-name: dup-detail; }
+.duplicates-tool .detail-head { display: flex; align-items: center; gap: calc(0.42rem * var(--g)); padding: calc(0.56rem * var(--g)) calc(0.98rem * var(--g)); border-bottom: 1px solid var(--border); }
+.duplicates-tool .compare { flex: 1; min-height: round(11.19rem, 1px); display: flex; flex-direction: column; overflow: hidden; }
 .duplicates-tool .compare .curio-compare { flex: 1; min-height: 0; }
 .duplicates-tool .members { flex: none; max-height: 40%; overflow: auto; border-top: 1px solid var(--border); }
 .duplicates-tool .members td { vertical-align: middle; }
+.duplicates-tool .members tr { cursor: pointer; }
 .duplicates-tool .members tr.focused > td { background: var(--hover); }
-.duplicates-tool .members .match.kept { color: var(--accent); }
-.duplicates-tool .match { font-size: 0.92rem; }
 .duplicates-tool .members .differs { color: var(--warning); }
-.duplicates-tool .thumb-cell { width: round(2.8rem, 1px); height: round(2.24rem, 1px); }
+.duplicates-tool .meta-compact { display: none; font-size: 0.85rem; }
+@container dup-detail (max-width: 38rem) {
+  .duplicates-tool .members :is(th, td):nth-child(4), .duplicates-tool .members :is(th, td):nth-child(5) { display: none; }
+  .duplicates-tool .meta-compact { display: block; }
+}
+.duplicates-tool .thumb-cell { width: round(2.8rem, 1px); height: round(2.24rem, 1px); cursor: pointer; }
 .duplicates-tool .thumb-cell .tool-thumb { width: round(2.8rem, 1px) !important; height: round(2.24rem, 1px) !important; border-radius: calc(4px * var(--r)); }
-.duplicates-tool .name-cell { display: flex; flex-direction: column; min-width: 0; }
+.duplicates-tool .name-cell { display: flex; flex-direction: column; min-width: 0; gap: calc(0.1rem * var(--g)); }
 .duplicates-tool .name { overflow-wrap: anywhere; line-height: 1.3; }
 .duplicates-tool .place { font-size: 0.85rem; overflow-wrap: anywhere; }
-.duplicates-tool .remove-cell { display: flex; align-items: center; gap: 0.42rem; }
-.duplicates-tool :is(.members, .group-table) tr:is(:hover, .p-datatable-row-selected) .leave, .duplicates-tool .leave:focus-visible { visibility: visible; }
-.duplicates-tool .tile-head .group-sum { flex: 1; }
-.duplicates-tool .group-row .leave { margin-left: auto; }
-/* the zoom slider's track, its handle reaching 8px past it, starts where the heading's controls do */
-.duplicates-tool .detail .curio-compare-tools { padding-left: calc(0.98rem * var(--g) - 0.56rem); padding-right: calc(0.7rem * var(--g)); }
-.duplicates-tool .members.p-datatable :is(.p-datatable-thead > tr > th, .p-datatable-tbody > tr > td):first-child { padding-left: calc(0.98rem * var(--g)); }
-.duplicates-tool .members.p-datatable :is(.p-datatable-thead > tr > th, .p-datatable-tbody > tr > td):last-child { padding-right: calc(0.7rem * var(--g)); }
+.duplicates-tool .remove-cell { display: flex; align-items: center; justify-content: flex-end; gap: 0.28rem; }
+.duplicates-tool .members tr:is(:hover, .p-datatable-row-selected) .leave, .duplicates-tool .leave:focus-visible { visibility: visible; }
+.duplicates-tool :is(.group-table, .members).p-datatable :is(.p-datatable-thead > tr > th, .p-datatable-tbody > tr > td):first-child { padding-left: calc(0.98rem * var(--g)); }
+.duplicates-tool :is(.group-table, .members).p-datatable :is(.p-datatable-thead > tr > th, .p-datatable-tbody > tr > td):last-child { padding-right: calc(0.98rem * var(--g)); }
 .duplicates-tool .combine { white-space: nowrap; }
 </style>

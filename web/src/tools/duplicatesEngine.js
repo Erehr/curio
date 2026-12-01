@@ -15,7 +15,6 @@ export function complete(v = {}) {
     minKb: Math.max(0, Number(v.minKb) || 0),
     keep: KEEP_RULES.some((r) => r.value === v.keep) ? v.keep : 'biggest',
     combine: v.combine !== false,
-    details: v.details === true,
   }
 }
 
@@ -32,7 +31,7 @@ export function prepare(g, items, key) {
   const links = new Map()
   for (const [a, b, way, score] of g.links) links.set(pairKey(a, b), { way, score })
   const identical = members.every((m) => m.same != null && m.same === members[0].same)
-  return { key, members, links, identical, keep: 0, remove: new Set(), include: identical, touched: false }
+  return { key, members, links, identical, keep: 0, remove: new Set(), include: true, touched: false }
 }
 
 const pairKey = (a, b) => (a < b ? `${a}-${b}` : `${b}-${a}`)
@@ -117,17 +116,6 @@ export const SORTS = [
   { value: 'alike', order: (a, b) => likeness(a) - likeness(b) },
   { value: 'name', order: (a, b) => (a.members[a.keep].item?.name || '').localeCompare(b.members[b.keep].item?.name || '') },
 ]
-
-
-/** How a member matches the kept one: `kept`, `alike` (no link between them), `identical`, `samePages`, else `way` with the link's way and score. */
-export function matchOf(g, i) {
-  if (i === g.keep) return { is: 'kept' }
-  const r = relation(g, i, g.keep)
-  if (!r) return { is: 'alike' }
-  if (r.way === 'content') return { is: 'identical' }
-  if (r.way === 'archive' && r.score >= 1) return { is: 'samePages' }
-  return { is: 'way', way: r.way, score: r.score }
-}
 
 export function dateText(ms) {
   if (!ms) return ''

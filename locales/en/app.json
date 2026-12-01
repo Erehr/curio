@@ -168,7 +168,7 @@
         "portable": "Portable copy: skipped while its drive is disconnected.",
         "onClose": "On close",
         "toTray": "Minimize to tray",
-      "toTrayMac": "Keep in menu bar",
+        "toTrayMac": "Keep in menu bar",
         "quit": "Quit",
         "gpu": "GPU acceleration",
         "restart": "Restart required"
@@ -290,7 +290,7 @@
         "servedElsewhere": "another window or program",
         "local": "Local only (127.0.0.1). Every call needs a token below.",
         "browserStartHint": "curio:// links start Curio in the tray",
-      "browserStartHintMac": "curio:// links start Curio in the menu bar",
+        "browserStartHintMac": "curio:// links start Curio in the menu bar",
         "browserStart": "Open from the browser",
         "browserStartOff": "Unavailable in portable and debug builds."
       },
@@ -2339,7 +2339,7 @@
       "editLayout": "Edit layout",
       "fields": "Fields",
       "plugins": "Plugins",
-      "duplicates": "Find duplicates",
+      "duplicates": "Duplicates",
       "newWindow": "New window",
       "onTop": "Always on top",
       "exportJson": "Export metadata (JSON)",
@@ -3271,6 +3271,7 @@
         "similar": "Similar"
       },
       "modes": {
+        "preview": "Preview",
         "side": "Side by side",
         "slider": "Slider",
         "difference": "Difference"
@@ -3354,45 +3355,25 @@
         "left": "Left as they were: {list}."
       },
       "results": {
-        "includeAll": "Include every group shown",
-        "groups": "{count} group | {count} groups",
-        "details": "Details",
-        "include": "Include this group",
         "skip": "Skip"
       },
       "group": {
         "identical": "Identical",
-        "alike": "{percent} alike",
-        "copies": "{count} copy | {count} copies",
-        "frees": "frees {size}"
-      },
-      "match": {
-        "kept": "Kept",
-        "alike": "Alike",
-        "identical": "Identical",
-        "samePages": "Same pages",
-        "ways": {
-          "looks": "Looks alike, {percent}",
-          "video": "Plays alike, {percent}",
-          "sound": "Sounds alike, {percent}",
-          "archive": "Same pages, {percent}"
-        },
-        "sameFile": "{match}, same file"
+        "alike": "{percent} alike"
       },
       "detail": {
-        "empty": "No group shown.",
         "compare": "Compare",
-        "select": "Select in Curio",
-        "notShown": "{count} item isn't in what the window shows | {count} items aren't in what the window shows",
         "linked": "Linked in place"
       },
       "columns": {
+        "copies": "Copies",
+        "freed": "Freed",
         "keep": "Keep",
         "name": "Name",
         "size": "Size",
         "added": "Added",
-        "remove": "Remove",
-        "removeNamed": "Remove {name}"
+        "removeNamed": "Remove {name}",
+        "itemsCount": "Items ({count})"
       },
       "empty": {
         "none": "No duplicates found.",
@@ -3408,10 +3389,9 @@
       "foot": {
         "combine": "Combine tags, folders and ratings",
         "combineHint": "The kept item also takes notes, a source address and user fields it has none of. Its own values stay.",
-        "close": "Close",
-        "cancel": "Cancel",
         "apply": "Move {count} duplicate to the trash | Move {count} duplicates to the trash",
-        "applyNone": "Move to the trash"
+        "applyNone": "Move to the trash",
+        "clear": "Clear"
       }
     },
     "rename": {

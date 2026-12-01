@@ -362,7 +362,7 @@ const footText = computed(() => (items.value.length ? (left.value.size ? tc('too
           <div class="method-head" role="button" tabindex="0" :aria-expanded="open === m" @click="flip(m)" @keydown="headKey($event, m)">
             <span class="method-name">{{ title(m) }}</span>
             <span class="method-sum faint">{{ open === m ? '' : summary(m) }}</span>
-            <span @click.stop><ToggleSwitch v-model="setup[m].on" :aria-label="$t('tools.rename.use', { method: title(m) })" /></span>
+            <span class="method-toggle" @click.stop><ToggleSwitch v-model="setup[m].on" :aria-label="$t('tools.rename.use', { method: title(m) })" /></span>
           </div>
           <!-- typing in a method that is off turns it on -->
           <div v-if="open === m" class="method-body" @input="setup[m].on = true">
@@ -503,7 +503,6 @@ const footText = computed(() => (items.value.length ? (left.value.size ? tc('too
 
 <style>
 .rename-tool .method.bad .method-name { color: var(--danger); }
-.rename-tool .method-body { display: flex; flex-direction: column; gap: calc(0.56rem * var(--g)); padding: calc(0.84rem * var(--g)) calc(0.98rem * var(--g)) calc(0.98rem * var(--g)); }
 .rename-tool .method-body .p-inputtext, .rename-tool .method-body .p-inputnumber, .rename-tool .method-body .p-select { width: 100%; }
 .rename-tool .method-body .p-inputgroup .p-inputtext { width: auto; flex: 1; min-width: 0; }
 .rename-tool .method-body .p-inputnumber-input { width: 100%; min-width: 0; }

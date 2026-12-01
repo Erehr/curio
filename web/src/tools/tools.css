@@ -22,12 +22,17 @@
 .tool-thumb { display: flex; align-items: center; justify-content: center; background: var(--grid-item); border-radius: calc(6px * var(--r)); overflow: hidden; color: var(--text-faint); flex: none; }
 .tool-thumb img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
 
-.tool-page .method { border-bottom: 1px solid var(--border); }
-.tool-page .method-head { display: flex; align-items: center; gap: calc(0.7rem * var(--g)); min-height: round(3.22rem, 1px); padding: calc(0.35rem * var(--g)) calc(0.84rem * var(--g)) calc(0.35rem * var(--g)) calc(0.98rem * var(--g)); cursor: default; }
+.tool-page .methods { display: flex; flex-direction: column; gap: calc(0.42rem * var(--g)); padding: calc(0.7rem * var(--g)); }
+.tool-page .method { flex: none; border-radius: calc(8px * var(--r)); background: var(--surface-2); overflow: hidden; }
+.tool-page .method-head { display: flex; align-items: center; gap: calc(0.56rem * var(--g)); min-height: round(2.8rem, 1px); padding: calc(0.42rem * var(--g)) calc(0.7rem * var(--g)); cursor: pointer; }
 .tool-page .method-head:hover, .tool-page .method.open .method-head { background: var(--hover); }
+.tool-page .method-icon { flex: none; color: var(--text-muted); }
+.tool-page .method:not(.on) .method-icon { opacity: 0.55; }
 .tool-page .method-name { font-weight: 500; white-space: nowrap; }
 .tool-page .method:not(.on) .method-name { color: var(--text-muted); }
 .tool-page .method-sum { flex: 1; min-width: 0; font-size: 0.92rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tool-page .method-toggle { display: inline-flex; align-items: center; flex: none; }
+.tool-page .method-body { display: flex; flex-direction: column; gap: calc(0.63rem * var(--g)); padding: calc(0.56rem * var(--g)) calc(0.7rem * var(--g)) calc(0.77rem * var(--g)); }
 .tool-page .opt { display: flex; flex-direction: column; gap: 0.28rem; }
 .tool-page .side-label { color: var(--text-muted); font-size: 0.92rem; white-space: nowrap; }
 .tool-page .hint { margin: 0; font-size: 0.85rem; color: var(--text-faint); }
