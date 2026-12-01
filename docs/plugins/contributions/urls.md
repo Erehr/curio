@@ -2,6 +2,8 @@
 
 URL handlers (`urls[]`) intercept matching web addresses when a user drops a link into Curio, pastes URLs with ++ctrl+v++, sends a link from the **Send to Curio** browser extension or calls [`item.add.fromUrls`](../../api/operations/item-add.md#item-add-fromurls).
 
+For downloaders that should run inside Curio's **Downloads** tab with live progress, concurrency limits, cancellation, retries and embedded settings, declare [`downloaders[]`](downloaders.md) instead. Enabled `downloaders[]` match before `urls[]`.
+
 See [Action and URL handler declarations](../manifest/actions.md#urls-id) for every key and default.
 
 ## Patterns

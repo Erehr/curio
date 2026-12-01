@@ -40,7 +40,7 @@ Map of required plugin IDs to version requirements (such as `"1.2"`, `">=1.0.0"`
 
 ## permissions {#permissions}
 <div class="curio-meta"><span class="curio-badge">string[]</span><span class="curio-badge curio-badge--muted">Default: []</span></div>
-Requested permissions: `metadata.read`, `metadata.write`, `organize`, `files.read`, `files.write`, `files.outside`, `ui`, `exec`, `network`. `library.read` is always granted implicitly; `library.manage` is never allowed. See [Permissions and isolation](../start/permissions.md).
+Requested permissions: `metadata.read`, `metadata.write`, `organize`, `files.read`, `files.write`, `files.outside`, `ui`, `exec`, `network`, `cookies`. `library.read` is always granted implicitly; `library.manage` is never allowed. See [Permissions and isolation](../start/permissions.md).
 
 ## fields {#fields}
 <div class="curio-meta"><span class="curio-badge">object[]</span><span class="curio-badge curio-badge--muted">Default: []</span></div>

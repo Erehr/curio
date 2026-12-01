@@ -167,6 +167,7 @@ nav = [
       { "Extractors" = "plugins/contributions/extractors.md" },
       { "Actions" = "plugins/contributions/actions.md" },
       { "URLs" = "plugins/contributions/urls.md" },
+      { "Downloaders" = "plugins/contributions/downloaders.md" },
     ] },
     { "Pages" = [
       { "Runtime" = "plugins/pages/runtime.md" },

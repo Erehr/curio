@@ -1,6 +1,6 @@
 # Starters
 
-Curio includes six starter templates available from **Settings › Plugins › New example plugin**. Each template creates a numbered folder (`example-<kind>`) with a unique `id`, enables it for the current library and runs with no build step.
+Curio includes seven starter templates available from **Settings › Plugins › New example plugin**. Each template creates a numbered folder (`example-<kind>`) with a unique `id`, enables it for the current library and runs with no build step.
 
 ## Window
 
@@ -48,4 +48,12 @@ Runs a Python action (`actions[].run`) from the item menu or a reusable action s
 
 Intercepts dropped, pasted or captured `example.com` links (`urls[]` with `patterns[]` and `opens`) in a review window. It receives `{ urls, place }` through `plugin.run`, lets the user enter a note and saves the links via `item.add.fromUrls` with the destination metadata from `place`.
 
-- **Best starting point for**: Site-specific downloaders, bookmark enrichers or gallery importers.
+- **Best starting point for**: Site-specific review dialogs, bookmark enrichers or custom interactive importers.
+
+## Downloader
+
+**Files**: `plugin.json`, `runner.html`, `runner.js`, `settings.html`, `settings.js`
+
+Registers a queue-integrated downloader (`downloaders[]` with `domains`, `page` and embedded `settings`) for `example.com`. Its hidden runner listens for `plugin.download` and `plugin.downloadCancel`, reports progress through `download.progress` and completes via `download.finish`, while `settings.html` renders inside the **Downloads** tab's sidebar.
+
+- **Best starting point for**: Video, audio or gallery downloaders built around external tools (`yt-dlp`, `gallery-dl`) or custom scripts.

@@ -45,6 +45,11 @@ Every active plugin receives **`library.read`** and access to its own storage an
 - **Without `network`**: Plugin pages are restricted by Content Security Policy (`connect-src`) to their own plugin origin, `/curio/ui/`, `data:` and `blob:`.
 - **With `network`**: Pages can connect only to the hostnames listed in `plugin.json`'s `network[]` array, or to any `https:` or `wss:` host when `network[]` is empty.
 
+## cookies
+
+- **Downloader cookies**: Allows a downloader plugin (`downloaders[]`) to receive temporary Netscape `cookies.txt` files for downloads that arrived with site cookies from **Send to Curio** (via `process.run` `{cookies}` substitution for `page` runners, or `cookiesFile` for `run` programs).
+- **In-memory only**: Cookies are never persisted in the download queue, never exposed directly to plugin JavaScript, and the temporary file is deleted immediately when the child process exits or is cancelled. Without `cookies`, Curio omits cookies completely (`hasCookies: false`, `cookiesFile: null`).
+
 ## Reapproval
 
 Plugins bundled inside `<Library>.curio/plugins/` never run until approved on the current computer:

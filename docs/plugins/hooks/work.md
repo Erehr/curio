@@ -86,3 +86,37 @@ curio.on('plugin.extract', async ({ data }) => {
 ```
 
 Reply payloads are capped at **4 MB**. Unanswered requests time out after 60 seconds, and Curio logs them in **Settings › Fields**. See [Complete a thumbnail or extraction request](../pages/completions.md) for Range requests, clearing rules and error handling.
+
+---
+
+## plugin.download {#plugin-download}
+
+<div class="curio-meta">
+  <span class="curio-badge">Delivery: Queued</span>
+  <span class="curio-badge curio-badge--muted">Roles: downloader</span>
+  <span class="curio-badge curio-badge--muted">Reply: download.progress / file / finish</span>
+</div>
+
+Curio sends this event to a hidden `downloaders[].page` runner when a queued URL matching that downloader starts.
+
+**Payload**
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | `string` | Download record ID to pass back to `download.progress`, `download.file` and `download.finish`. |
+| `handler` | `string` | Matched `downloaders[].id`. |
+| `url` | `string` | URL to download. |
+| `referer` | `string | null` | Optional referrer URL if supplied by the caller. |
+| `name` | `string | null` | Optional suggested filename. |
+| `place` | `object` | Destination metadata (`folders`, `tags`, `annotation`, `sourceUrl`, `rating`, `fields`). |
+
+---
+
+## plugin.downloadCancel {#plugin-downloadcancel}
+
+<div class="curio-meta">
+  <span class="curio-badge">Delivery: Queued</span>
+  <span class="curio-badge curio-badge--muted">Roles: downloader</span>
+</div>
+
+Curio sends `{ id }` to a hidden `downloaders[].page` runner when the user cancels a running download. Stop any child job started for that download via `curio.job.cancel({ job })`.

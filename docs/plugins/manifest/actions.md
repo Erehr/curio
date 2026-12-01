@@ -1,6 +1,6 @@
-# Actions & URLs
+# Actions, URLs & downloaders
 
-Keys inside `plugin.json`'s `actions[]` and `urls[]` arrays. See [Actions](../contributions/actions.md) and [URL handlers](../contributions/urls.md).
+Keys inside `plugin.json`'s `actions[]`, `urls[]` and `downloaders[]` arrays. See [Actions](../contributions/actions.md), [URL handlers](../contributions/urls.md) and [Downloaders](../contributions/downloaders.md).
 
 ## actions[].id {#actions-id}
 <div class="curio-meta"><span class="curio-badge">string</span><span class="curio-badge">Required</span></div>
@@ -75,6 +75,50 @@ Window ID or `"tab:<id>"` opened with the matched URLs delivered in [`plugin.run
 ## urls[].run {#urls-run}
 <div class="curio-meta"><span class="curio-badge">string[]</span><span class="curio-badge curio-badge--muted">Default: []</span></div>
 Argv array of a program executed with the matched URLs on `stdin` (requires the `exec` permission). Relative executable paths resolve against the plugin folder. See [Action and URL handler programs](../programs/action-url.md). Mutually exclusive with `opens`.
+
+## downloaders[].id {#downloaders-id}
+<div class="curio-meta"><span class="curio-badge">string</span><span class="curio-badge">Required</span></div>
+Unique downloader identifier within the plugin. Combined with the plugin ID (`<plugin>/<id>`) for enable/disable toggles and concurrency tracking.
+
+## downloaders[].title {#downloaders-title}
+<div class="curio-meta"><span class="curio-badge">string</span><span class="curio-badge">Required</span></div>
+Display label shown in the **Downloads** window, route preview and **Settings › Plugins**.
+
+## downloaders[].icon {#downloaders-icon}
+<div class="curio-meta"><span class="curio-badge">string</span><span class="curio-badge curio-badge--muted">Default: ""</span></div>
+Tabler icon name rendered beside the downloader title in the **Downloads** window.
+
+## downloaders[].domains {#downloaders-domains}
+<div class="curio-meta"><span class="curio-badge">string[]</span><span class="curio-badge curio-badge--muted">Default: []</span></div>
+Hostnames matched case-insensitively against URL hosts and subdomains (for example `"youtube.com"` matches `www.youtube.com` and `music.youtube.com`). At least one of `domains` or `patterns` must be non-empty.
+
+## downloaders[].patterns {#downloaders-patterns}
+<div class="curio-meta"><span class="curio-badge">string[]</span><span class="curio-badge curio-badge--muted">Default: []</span></div>
+Whole-URL wildcard patterns (`*`) matched case-insensitively against the full URL. Specific `patterns` outrank `domains` when multiple downloaders match the same URL.
+
+## downloaders[].page {#downloaders-page}
+<div class="curio-meta"><span class="curio-badge">string | null</span><span class="curio-badge curio-badge--muted">Default: null</span></div>
+HTML file inside the plugin folder loaded as a hidden downloader runner frame (`plugin.download` / `plugin.downloadCancel`). Mutually exclusive with `run`.
+
+## downloaders[].run {#downloaders-run}
+<div class="curio-meta"><span class="curio-badge">string[]</span><span class="curio-badge curio-badge--muted">Default: []</span></div>
+Argv array of a program executed directly by the download queue (requires `exec`). Supports `{os}`, `{arch}` and `{exe}` placeholders in executable paths. Reads one JSON line on `stdin` and writes JSON-lines events to `stdout`. Mutually exclusive with `page`.
+
+## downloaders[].settings {#downloaders-settings}
+<div class="curio-meta"><span class="curio-badge">string | null</span><span class="curio-badge curio-badge--muted">Default: null</span></div>
+Optional HTML file inside the plugin folder rendered inside the downloader's collapsible card in the **Downloads** window.
+
+## downloaders[].concurrency {#downloaders-concurrency}
+<div class="curio-meta"><span class="curio-badge">number</span><span class="curio-badge curio-badge--muted">Default: 2</span></div>
+Maximum simultaneous active downloads for this downloader (clamped to `1..=8`).
+
+## downloaders[].priority {#downloaders-priority}
+<div class="curio-meta"><span class="curio-badge">number</span><span class="curio-badge curio-badge--muted">Default: 0</span></div>
+Tie-breaker when two enabled downloaders match a URL with equal specificity; higher values win.
+
+## downloaders[].tools {#downloaders-tools}
+<div class="curio-meta"><span class="curio-badge">string[]</span><span class="curio-badge curio-badge--muted">Default: []</span></div>
+Optional subset of the plugin's declared `tools[]` required by this specific downloader (used for missing-tool notices in the **Downloads** window). Defaults to the plugin's `tools[]`.
 
 ## Example
 
