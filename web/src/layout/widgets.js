@@ -51,6 +51,7 @@ export const WIDGETS = {
   'b.duplicates': { icon: 'copy-check', group: 'buttons' },
   'b.rename': { icon: 'cursor-text', group: 'buttons' },
   'b.compare': { icon: 'layout-columns', group: 'buttons' },
+  'b.downloads': { icon: 'world-download', group: 'buttons' },
   'm.quick': { icon: 'inbox', group: 'buttons', hint: true },
   'm.favorites': { icon: 'pin', group: 'buttons' },
   'm.smart': { icon: 'layout-grid', group: 'buttons' },
@@ -232,7 +233,8 @@ export function pluginToolbar(v, contrib) {
 /** What a screen shows until it is given a layout of its own: the main one, with its own toolbar. */
 export function screenDefaults(screen, main) {
   if (!SCREEN_TOPS[screen]) return main
-  return { ...main, toolbar: SCREEN_TOPS[screen], filterbar: [], inspector: screen === 'tags' ? [PIN_TOP, 't.best', PIN_BOTTOM] : [PIN_TOP, ...ITEM_DEFAULT, PIN_BOTTOM] }
+  const inspector = screen === 'tags' ? [PIN_TOP, 't.best', PIN_BOTTOM] : [PIN_TOP, ...ITEM_DEFAULT, PIN_BOTTOM]
+  return { ...main, toolbar: SCREEN_TOPS[screen], filterbar: [], inspector }
 }
 
 /** Whether a widget belongs on a screen: widgets for selected items on the items' screens, the rest where nothing is selected. */

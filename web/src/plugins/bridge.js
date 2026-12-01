@@ -12,11 +12,11 @@ import { pluginKeys } from './pluginActions.js'
 import { language } from '../shared/i18n.js'
 
 /** Events the page showing a frame tells it itself; the rest come from the API. */
-const LOCAL = ['plugin.run', 'plugin.show', 'plugin.hide', 'plugin.beforeExit', 'plugin.item', 'plugin.selection', 'plugin.drop', 'plugin.dragOver', 'plugin.tool', 'plugin.thumbnail', 'plugin.extract', 'plugin.settingsChanged', 'plugin.keys']
+const LOCAL = ['plugin.run', 'plugin.show', 'plugin.hide', 'plugin.beforeExit', 'plugin.item', 'plugin.selection', 'plugin.drop', 'plugin.dragOver', 'plugin.tool', 'plugin.thumbnail', 'plugin.extract', 'plugin.download', 'plugin.downloadCancel', 'plugin.settingsChanged', 'plugin.keys']
 /** Told once more to a page that starts listening late: what it was opened for and what it shows. */
 const STICKY = ['plugin.run', 'plugin.item', 'plugin.selection', 'plugin.keys']
 /** Kept until the page listens, so none is lost while it loads. */
-const QUEUED = ['plugin.thumbnail', 'plugin.extract']
+const QUEUED = ['plugin.thumbnail', 'plugin.extract', 'plugin.download', 'plugin.downloadCancel']
 /** Operations the page showing the frame answers itself. */
 const PAGE_OPS = { 'viewer.setTools': setTools, 'plugin.close': closeWindow, 'ui.choose': chooseOption, 'ui.popover': openPopover }
 

@@ -100,7 +100,7 @@ export const S = reactive({
   sidebar: { counts: {}, folders: [], tags: [], tagGroups: [], smart: [], roots: [], fields: [], history: [], favorites: [] },
   // locations being scanned, by id: their sidebar rows show it
   scanning: {},
-  contrib: { widgets: [], actions: [], filters: [], sorts: [], panels: [], columns: [], tabs: [], viewers: [], viewerTools: [], opensAsFilter: [], formatTypes: [], themeVariables: {} },
+  contrib: { widgets: [], actions: [], filters: [], sorts: [], panels: [], columns: [], tabs: [], viewers: [], viewerTools: [], opensAsFilter: [], formatTypes: [], downloaders: [], themeVariables: {} },
   selected: [],
   focus: null,
   anchor: null,
@@ -114,12 +114,12 @@ export const S = reactive({
   viewerTools: null,
   // what an action or address opened a plugin's tab for: { key, data, seq }
   tabRun: null,
-  status: { busy: null, thumbs: 0 },
+  status: { busy: null, thumbs: 0, downloads: { active: 0, waiting: 0, failed: 0, progress: null } },
   ui: DEFAULT_UI(),
   copiedTags: null,
   // this window kept above the others
   onTop: false,
-  dialogs: { prefs: false, prefsTab: 'general', smart: null, libName: null, name: null, icon: null, url: false, confirm: null, choice: null, autoTag: null, action: null, examplePlugin: null },
+  dialogs: { prefs: false, prefsTab: 'general', smart: null, libName: null, name: null, icon: null, confirm: null, choice: null, autoTag: null, action: null, examplePlugin: null },
   // what F2 should start renaming in the sidebar or tag manager
   renameSide: null,
   // bumped when the list of libraries changed outside a library list

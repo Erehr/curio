@@ -25,7 +25,7 @@ async function reloadPlugins() {
   // the main window's widgets follow
   saveUi()
 }
-const PLUGIN_TABS = [['format', 'file-code'], ['widget', 'layout-sidebar-right'], ['window', 'app-window']]
+const PLUGIN_TABS = [['format', 'file-code'], ['widget', 'layout-sidebar-right'], ['window', 'app-window'], ['downloader', 'world-download']]
 const tabs = computed(() => [...PLUGIN_TABS.map(([value, icon]) => ({ value, label: t(`settings.plugins.tabs.${value}`), icon, count: pluginsOf(value).length })), { value: 'tools', label: t('settings.plugins.tabs.tools'), icon: 'tool' }])
 const pluginTab = ref('format')
 const pluginOpen = ref(null)
@@ -55,9 +55,14 @@ function readAllAgain(p) {
   S.dialogs.confirm = { title: t('settings.plugins.rescan.title', { name: p.name }), body: t('settings.plugins.rescan.body'), okLabel: t('settings.plugins.rescan.ok'), ok: () => pluginOp('read-again', { id: p.id, kind: 'all' }) }
 }
 // the permissions a plugin can ask for; what each allows is in the catalog under its id
-const PERMS = ['metadata.read', 'metadata.write', 'organize', 'files.read', 'files.write', 'files.outside', 'ui', 'exec', 'network']
+const PERMS = ['metadata.read', 'metadata.write', 'organize', 'files.read', 'files.write', 'files.outside', 'ui', 'exec', 'network', 'cookies']
 const overriddenText = (p) => p.overriddenBy.map((o) => t('settings.plugins.more.overriddenEach', { exts: o.exts.map((e) => '.' + e).join(', '), plugin: o.plugin })).join('; ')
 const urlsText = (p) => p.urls.map((u) => u.title + ' (' + u.patterns.join(', ') + ')').join('; ')
+const downloadersText = (p) => p.downloaders.map((d) => {
+  const all = [...(d.domains || []), ...(d.patterns || [])]
+  const shown = all.length > 4 ? `${all.slice(0, 4).join(', ')} +${(all.length - 4).toLocaleString()}` : all.join(', ')
+  return `${d.title} (${shown})`
+}).join('; ')
 const countsText = (p) => [t('settings.plugins.more.version', { version: p.version }), ...['widgets', 'fields', 'actions', 'filters'].map((k) => t(`settings.plugins.more.counts.${k}`, { count: p[k] }, p[k])), t('settings.plugins.more.counts.formats', { count: p.formats.length }, p.formats.length)].join(' · ')
 function togglePlugin(p, v) {
   const granted = v && !p.configured && !p.granted.length ? p.requested : p.granted
@@ -144,6 +149,7 @@ function togglePerm(p, perm, on) {
             <Button v-for="w in p.windows" :key="w.id" :label="$t('settings.plugins.more.open', { title: w.title })" severity="secondary" size="small" @click.stop="run('plugin_window', { plugin: p.id, window: w.id, items: null, run: null })"><template v-if="w.icon" #icon><AppIcon :name="w.icon" :size="15" /></template></Button>
           </div>
           <div v-if="p.urls?.length" class="s-desc">{{ $t('settings.plugins.more.urls', { list: urlsText(p) }) }}</div>
+          <div v-if="p.downloaders?.length" class="s-desc">{{ $t('settings.plugins.more.downloaders', { list: downloadersText(p) }) }}</div>
           <div v-if="p.formats.length" class="s-actions" @click.stop>
             <Button :label="$t('settings.plugins.more.rescanMissing')" severity="secondary" size="small" :disabled="!p.enabled || !!p.problem" @click="pluginOp('read-again', { id: p.id, kind: 'missing' })" />
             <Button :label="$t('settings.plugins.more.rescanAll')" severity="secondary" text size="small" :disabled="!p.enabled || !!p.problem" @click="readAllAgain(p)" />

@@ -12,9 +12,10 @@ import TheToasts from '../app/TheToasts.vue'
 import DuplicatesWindow from './DuplicatesWindow.vue'
 import RenameWindow from './RenameWindow.vue'
 import CompareWindow from './CompareWindow.vue'
+import DownloadsWindow from './DownloadsWindow.vue'
 
 // One of Curio's tools: the app's frame and title bar around it, its questions asked over it.
-const TOOL = { duplicates: DuplicatesWindow, rename: RenameWindow, compare: CompareWindow }
+const TOOL = { duplicates: DuplicatesWindow, rename: RenameWindow, compare: CompareWindow, downloads: DownloadsWindow }
 let off = null
 let gone = false
 // opened again for other items while open: the tool takes the new run

@@ -112,10 +112,11 @@ textarea.field { resize: vertical; min-height: round(2.8rem, 1px); }
 :root.curio-kit .btn.text:hover { background: var(--hover); color: var(--text); }
 :root.curio-kit .btn.small { height: round(1.82rem, 1px); padding: 0 calc(0.56rem * var(--g)); font-size: 0.88rem; }
 :root.curio-kit button:disabled { opacity: 0.45; cursor: default; }
-:root.curio-kit input:not([type]), :root.curio-kit input[type='text'], :root.curio-kit input[type='search'], :root.curio-kit input[type='number'], :root.curio-kit select, :root.curio-kit textarea {
+:root.curio-kit input:not([type]), :root.curio-kit input[type='text'], :root.curio-kit input[type='password'], :root.curio-kit input[type='url'], :root.curio-kit input[type='email'], :root.curio-kit input[type='search'], :root.curio-kit input[type='number'], :root.curio-kit select, :root.curio-kit textarea {
   background: var(--input); color: var(--text); border: 1px solid var(--input-border); border-radius: calc(6px * var(--r));
   padding: calc(0.42rem * var(--g)) calc(0.63rem * var(--g)); font: inherit; font-size: 0.92rem; outline: none;
 }
+:root.curio-kit input::placeholder, :root.curio-kit textarea::placeholder { color: var(--text-faint); }
 :root.curio-kit input:focus, :root.curio-kit select:focus, :root.curio-kit textarea:focus { border-color: var(--accent); }
 :root.curio-kit input[type='checkbox'], :root.curio-kit input[type='radio'], :root.curio-kit input[type='range'] { accent-color: var(--accent); }
 :root.curio-kit label.check { display: inline-flex; align-items: center; gap: calc(0.42rem * var(--g)); }

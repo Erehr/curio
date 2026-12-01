@@ -22,6 +22,26 @@ const AT_ONCE = 3
 const BATCH = 32
 
 export const setFrameRef = (key, c) => (c ? refs.set(key, c) : refs.delete(key))
+export const frameRef = (key) => refs.get(key) || null
+
+/** Ensures a hidden plugin frame is mounted and pinned active until `releaseFrame(key)` is called. */
+export async function acquireFrame(role, plugin, page) {
+  const key = `${role}|${plugin}|${page}`
+  let f = PJ.frames.find((x) => x.key === key)
+  if (!f) PJ.frames.push((f = { key, role, plugin, page, used: Date.now(), active: 0 }))
+  f.used = Date.now()
+  f.active++
+  for (let i = 0; i < 20 && !refs.get(key); i++) await nextTick()
+  return { key, frame: refs.get(key) || null }
+}
+
+/** Releases one active lease on a hidden plugin frame so idle cleanup can close it later. */
+export function releaseFrame(key) {
+  const f = PJ.frames.find((x) => x.key === key)
+  if (!f) return
+  f.active = Math.max(0, f.active - 1)
+  f.used = Date.now()
+}
 
 /** A page's answer, from the bridge. */
 export function pageAnswered(a) {

@@ -89,6 +89,10 @@
         "url": {
           "label": "URL handler",
           "hint": "Handles addresses dropped or pasted into Curio. Takes example.com links."
+        },
+        "downloader": {
+          "label": "Downloader",
+          "hint": "Downloads addresses inside the Downloads queue. Takes example.com links."
         }
       },
       "title": "New example plugin",
@@ -113,14 +117,6 @@
       "aboutLocation": "Saving also adds them to what is in the location now. New files found in it get these tags once.",
       "aboutSmart": "Saving also adds them to every item that matches now, and to items that match after they are added or updated.",
       "smartNotice": "If you remove one of these tags from a matching item, it will come back the next time that item is updated."
-    },
-    "links": {
-      "title": "Add web addresses",
-      "placeholder": "One link per line",
-      "found": "{count} link found. | {count} links found.",
-      "about": "Pictures are downloaded; web pages are saved as bookmarks.",
-      "import": "Import",
-      "importCount": "Import {count}"
     },
     "libName": {
       "rename": "Rename library",
@@ -740,6 +736,7 @@
         "format": "Formats",
         "widget": "Widgets",
         "window": "Windows",
+        "downloader": "Downloaders",
         "tools": "Tools"
       },
       "tools": {
@@ -778,7 +775,8 @@
         },
         "ui": "Use the window's selection, dialogs and notifications",
         "exec": "Run its own programs",
-        "network": "Connect to the internet from its pages"
+        "network": "Connect to the internet from its pages",
+        "cookies": "Use site cookies sent from the browser extension during downloads"
       },
       "addFolder": "Add plugin",
       "remove": "Remove plugin (keeps files on disk)",
@@ -799,6 +797,7 @@
         "allow": "Allow",
         "open": "Open {title}",
         "urls": "Takes over addresses: {list}",
+        "downloaders": "Handles downloads: {list}",
         "rescanMissing": "Rescan missing",
         "rescanAll": "Rescan all",
         "version": "Version {version}",
@@ -1622,6 +1621,9 @@
         },
         "compare": {
           "label": "Compare"
+        },
+        "downloads": {
+          "label": "Downloads"
         }
       },
       "m": {
@@ -2340,6 +2342,7 @@
       "fields": "Fields",
       "plugins": "Plugins",
       "duplicates": "Duplicates",
+      "downloads": "Downloads",
       "newWindow": "New window",
       "onTop": "Always on top",
       "exportJson": "Export metadata (JSON)",
@@ -3239,7 +3242,8 @@
     "titles": {
       "duplicates": "Duplicates",
       "rename": "Batch rename",
-      "compare": "Compare"
+      "compare": "Compare",
+      "downloads": "Downloads"
     },
     "duplicates": {
       "ways": {
@@ -3701,6 +3705,85 @@
     },
     "trash": {
       "notInTrash": "Only items in the trash can be deleted for good; move them to the trash first"
+    }
+  },
+  "downloads": {
+    "addTitle": "Add links",
+    "paste": "Paste from clipboard",
+    "clearInput": "Clear",
+    "placeholder": "Paste links, one per line",
+    "hint": "Direct files are downloaded. Web pages are saved as links unless a downloader plugin handles them.",
+    "downloadWith": "Download with",
+    "mode": {
+      "plugin": "Plugin",
+      "direct": "Direct",
+      "link": "URL"
+    },
+    "topLevel": "Library top level",
+    "clearFolder": "Clear folder",
+    "pickFolder": "Choose destination folder",
+    "tags": "Tags",
+    "tagsCount": "{count} tag | {count} tags",
+    "pickTags": "Choose tags",
+    "fetch": "Fetch",
+    "fetchTip": "Fetch titles, thumbnails and sizes without starting downloads yet",
+    "saveLinks": "Save link",
+    "saveLinksCount": "Save {count} link | Save {count} links",
+    "missingTools": "{tools} not found",
+    "noSettings": "This downloader has no settings.",
+    "concurrent": "Max concurrent",
+    "startOne": "Start download",
+    "retryFailed": "Retry failed",
+    "cancelAll": "Cancel all",
+    "columns": {
+      "item": "Item",
+      "source": "Source",
+      "status": "Status"
+    },
+    "foot": {
+      "clear": "Clear",
+      "readyCount": "{count} ready",
+      "activeCount": "{count} active",
+      "doneCount": "{count} completed",
+      "failedCount": "{count} failed",
+      "downloadAll": "Download All"
+    },
+    "kindLink": "Link",
+    "kindDirect": "Direct",
+    "savedCount": "Saved {count} item | Saved {count} items",
+    "hideLog": "Hide log",
+    "showLog": "Show log",
+    "cancel": "Cancel",
+    "reveal": "Show in library",
+    "retry": "Retry",
+    "remove": "Remove from list",
+    "itemMissing": "That item is no longer in the library.",
+    "emptyTitle": "No downloads yet",
+    "emptyHint": "Paste links on the left, drop them onto this window or send them from the browser extension.",
+    "emptyFiltered": "No matching downloads",
+    "emptyFilteredHint": "Switch the filter above to see the rest of the queue.",
+    "openPlugins": "Browse plugins",
+    "filter": {
+      "all": "All",
+      "active": "Active",
+      "ready": "Ready",
+      "done": "Completed",
+      "failed": "Failed"
+    },
+    "route": {
+      "asLinks": "Saves {count} link as URL only | Saves {count} links as URL only",
+      "via": "{count} via {name}",
+      "direct": "{count} direct"
+    },
+    "state": {
+      "waiting": "Queued",
+      "running": "Downloading",
+      "probing": "Fetching info",
+      "importing": "Importing",
+      "ready": "Ready",
+      "done": "Done",
+      "failed": "Failed",
+      "cancelled": "Cancelled"
     }
   }
 }

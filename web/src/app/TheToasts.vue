@@ -7,6 +7,7 @@ import { closeToast, run } from './notify.js'
 import AppIcon from '../shared/AppIcon.vue'
 import { fmtTime } from '../formats/index.js'
 import { englishText, t } from '../shared/i18n.js'
+import { isDownloadChildJob, isDownloadJob, openDownloads } from '../tools/downloads.js'
 
 // The notices and live import/job progress bars at the bottom right, and the thumbnails and reads still under way after files are added; progress toasts stay until finished or cancelled.
 const NOTICE_MS = 5000
@@ -20,7 +21,10 @@ const shown = new Map()
 const ours = (m) => S.toasts.find((x) => 'curio-' + x.id === m.id)
 
 const importJob = computed(() => (props.progress ? S.status.import : null))
-const jobs = computed(() => (props.progress ? S.status.jobs || [] : []))
+const jobs = computed(() => {
+  if (!props.progress) return []
+  return (S.status.jobs || []).filter((j) => !isDownloadChildJob(j.id))
+})
 const jobOf = (m) => (typeof m.id === 'string' && m.id.startsWith(JOB_PREFIX) ? jobs.value.find((j) => JOB_PREFIX + j.id === m.id) : null)
 const fraction = (done, total) => (total ? Math.min(1, done / total) : 0)
 
@@ -152,7 +156,7 @@ function undo(message) {
       </template>
       <template v-else-if="jobOf(message)">
         <div class="toast-fill" :class="{ endless: !jobOf(message).total }" :style="{ width: fraction(jobOf(message).done, jobOf(message).total) * 100 + '%' }" />
-        <span class="toast-progress-text" :data-job="jobOf(message).id">
+        <span class="toast-progress-text" :class="{ 'toast-clickable': isDownloadJob(jobOf(message).id) }" :data-job="jobOf(message).id" @click="isDownloadJob(jobOf(message).id) && openDownloads()">
           <span class="toast-job-title">{{ titleOf(jobOf(message)) }}</span>
           <span v-if="jobOf(message).text" class="toast-job-sub">{{ jobOf(message).text }}</span>
           <span class="mono toast-time">{{ count(jobOf(message)) }} ({{ fmtTime(since(jobOf(message).started)) }})</span>
@@ -192,6 +196,7 @@ function undo(message) {
 .p-toast .toast .toast-fill.endless { width: 30% !important; animation: toast-pass 1.6s ease-in-out infinite; }
 @keyframes toast-pass { from { left: -30%; } to { left: 100%; } }
 .p-toast .toast .toast-progress-text { position: relative; z-index: 1; flex: 1; min-width: 0; display: flex; align-items: center; gap: calc(0.56rem * var(--g)); white-space: nowrap; }
+.p-toast .toast .toast-progress-text.toast-clickable { cursor: pointer; }
 .p-toast .toast .toast-job-title { flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; }
 .p-toast .toast .toast-job-sub { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text-muted); }
 .p-toast .toast .toast-time { color: var(--text-muted); font-size: 0.92rem; margin-left: auto; }

@@ -28,6 +28,7 @@ import BrowseWidgetsSideScope from './BrowseWidgetsSideScope.vue'
 import BrowseWidgetsFolderNode from './BrowseWidgetsFolderNode.vue'
 import { shortcutLabel, withKey } from '../app/shortcuts.js'
 import { openTool } from '../tools/tools.js'
+import { openDownloads } from '../tools/downloads.js'
 
 // Everything for finding your way around a library: lists in a sidebar, or an icon with a menu
 // when the part sits in a toolbar or in the compact sidebar.
@@ -134,7 +135,7 @@ const addItems = () => [
   { label: t('sidebar.menu.importFolder'), icon: 'folder-share', command: () => addPick('folder', true) },
   { label: t('sidebar.menu.addLocation'), icon: 'folder-plus', command: () => addPick('folder', false) },
   { label: t('sidebar.menu.importFiles'), icon: 'copy', command: () => addPick('files', true) },
-  { label: t('sidebar.menu.importLinks'), icon: 'world-download', command: () => (S.dialogs.url = true) },
+  { label: t('sidebar.menu.importLinks'), icon: 'world-download', command: () => openDownloads() },
   { separator: true },
   { label: t('sidebar.menu.moveFolder'), icon: 'folder-up', command: () => addPick('folder', true, true, t('sidebar.menu.moveFolder')) },
   { label: t('sidebar.menu.moveFiles'), icon: 'file-arrow-right', command: () => addPick('files', true, true, t('sidebar.menu.moveFiles')) },
@@ -151,6 +152,7 @@ const mainItems = () => [
   { label: t('sidebar.menu.fields'), icon: 'forms', command: () => { openPrefs('fields') } },
   { label: t('sidebar.menu.plugins'), icon: 'puzzle', command: () => { openPrefs('plugins') } },
   { label: t('sidebar.menu.duplicates'), icon: 'copy-check', command: () => openTool('duplicates') },
+  { label: t('sidebar.menu.downloads'), icon: 'world-download', shortcut: shortcutLabel(S.ui.keys, 'links.add'), command: () => openDownloads() },
   { separator: true },
   { label: t('sidebar.menu.newWindow'), icon: 'app-window', command: () => newWindow() },
   { label: t('sidebar.menu.onTop'), icon: 'pin', checked: S.onTop, command: toggleOnTop },

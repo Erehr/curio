@@ -31,6 +31,7 @@ import AppMenu from '../shared/AppMenu.vue'
 import { subfoldersApply } from '../sidebar/sidebar.js'
 import ActionButton from '../actions/ActionButton.vue'
 import { openTool } from '../tools/tools.js'
+import { DL, openDownloads } from '../tools/downloads.js'
 import { actionFits, openPluginWindow, pluginActions, runPluginAction } from '../plugins/pluginActions.js'
 import ToolbarWidgetsFieldList from './ToolbarWidgetsFieldList.vue'
 
@@ -209,7 +210,7 @@ const crumbs = computed(() => {
   const out = []
   const { kind, id } = S.scope
   const here = (label, go = null) => out.push({ label, go })
-  if (S.view === 'tags') here(scopeTitle())
+  if (S.view === 'tags' || S.view.startsWith('tab:')) here(scopeTitle())
   else if (kind === 'folder') {
     const chain = []
     let f = S.sidebar.folders.find((x) => x.id === id)
@@ -267,6 +268,11 @@ function toggleScope(k) {
   saveUi()
   if (S.search.trim()) requestSearch()
 }
+const dlActive = computed(() => {
+  const dl = DL.loaded ? DL.summary : S.status.downloads || {}
+  return (dl.active || 0) + (dl.waiting || 0)
+})
+const dlFailed = computed(() => (DL.loaded ? DL.summary.failed : S.status.downloads?.failed) || 0)
 </script>
 
 <template>
@@ -344,6 +350,7 @@ function toggleScope(k) {
   <button v-else-if="id === 'b.duplicates'" class="icon-btn" v-tooltip.bottom="$t('library.menu.items.findDuplicates')" @click="openTool('duplicates', S.selected, { action: 'find' })"><AppIcon name="copy-check" :size="18" /></button>
   <button v-else-if="id === 'b.rename'" class="icon-btn" :disabled="!S.customize && S.selected.length < 2" v-tooltip.bottom="withKey($t('library.menu.items.renameAll'), 'item.rename')" @click="openTool('rename', S.selected)"><AppIcon name="cursor-text" :size="18" /></button>
   <button v-else-if="id === 'b.compare'" class="icon-btn" :disabled="!S.customize && S.selected.length < 2" v-tooltip.bottom="$t('library.menu.items.compare')" @click="openTool('compare', S.selected.slice(0, 2))"><AppIcon name="layout-columns" :size="18" /></button>
+  <button v-else-if="id === 'b.downloads'" class="icon-btn dl-tb-btn" :class="{ on: dlActive > 0, warn: !dlActive && dlFailed > 0 }" v-tooltip.bottom="withKey(dlActive ? `${$t('tools.titles.downloads')} (${dlActive.toLocaleString()})` : $t('tools.titles.downloads'), 'links.add')" @click="openDownloads()"><AppIcon name="world-download" :size="18" /><span v-if="dlActive || dlFailed" class="dl-tb-dot" /></button>
   <button v-else-if="id === 'b.inspector'" class="icon-btn" v-tooltip.bottom="!lay.inspector ? $t('layout.tips.showInspector') : lay.inspectorCompact || dockSide() === 'bottom' ? $t('layout.tips.hideInspector') : $t('layout.tips.compactInspector')" @click="cycleInspector"><AppIcon name="layout-sidebar-right" :size="18" /></button>
 
   <button v-else-if="winOf" class="icon-btn" :class="{ wide: stacked }" v-tooltip.bottom="winOf.title" @click="openPluginWindow(winOf.plugin, winOf.id)"><AppIcon :name="winOf.icon || 'app-window'" :size="18" /><span v-if="stacked" class="action-name ellipsis">{{ winOf.title }}</span></button>
@@ -486,6 +493,10 @@ function toggleScope(k) {
 .size-slider { width: round(6.99rem, 1px); margin: 0 calc(0.56rem * var(--g)); }
 .zoom.pad .size-slider { flex: 1; }
 .icon-btn.small { min-width: round(1.54rem, 1px); height: round(1.68rem, 1px); padding: 0 calc(0.21rem * var(--g)); gap: 1px; }
+.dl-tb-btn { position: relative; }
+.dl-tb-btn.warn { color: var(--warning); }
+.dl-tb-dot { position: absolute; top: 0.28rem; right: 0.28rem; width: 0.35rem; height: 0.35rem; border-radius: var(--round); background: var(--accent); }
+.dl-tb-btn.warn .dl-tb-dot { background: var(--warning); }
 /* narrows with the window, down to a small box, before the toolbar wraps it onto a row of its own */
 .search { flex: 1 1 9.79rem; width: auto; max-width: 18.18rem; height: var(--control-h); margin-left: calc(0.42rem * var(--g)); }
 .search.stacked { width: auto; margin: calc(0.42rem * var(--g)) calc(0.7rem * var(--g)); flex: none; }

@@ -6,7 +6,7 @@ import { S } from '../app/state.js'
 import { run } from '../app/notify.js'
 import { t } from '../shared/i18n.js'
 
-export const TOOLS = ['duplicates', 'rename', 'compare']
+export const TOOLS = ['duplicates', 'rename', 'compare', 'downloads']
 
 /** A tool's window, opened or brought forward for these items (the window's own ids); `run` tells it more, as which entry opened it. */
 export async function openTool(tool, rows = [], more = {}) {

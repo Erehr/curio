@@ -5,12 +5,11 @@ import Dialog from 'openvue/dialog'
 import Select from 'openvue/select'
 import InputText from 'openvue/inputtext'
 import Button from 'openvue/button'
-import Textarea from 'openvue/textarea'
 import { S } from './state.js'
 import { edit } from '../library/edits.js'
 import { run, toast } from './notify.js'
 import { openPicker, tagTint } from '../tags/tags.js'
-import { refreshLibraries, saveLinks } from '../library/lifecycle.js'
+import { refreshLibraries } from '../library/lifecycle.js'
 import { refreshSidebar } from '../sidebar/sidebar.js'
 import { flushUi } from './preferences.js'
 import { call, errorText } from '../platform/ipc.js'
@@ -112,17 +111,8 @@ function pickIcon(name) {
 }
 
 // ---------------------------------------------------------------- misc dialogs
-// Add web addresses: any text with addresses in it, such as a column pasted from a spreadsheet
-const linkText = ref('')
-const links = computed(() => [...new Set(linkText.value.match(/https?:\/\/[^\s,;"'<>]+/g) || [])])
-function importLinks() {
-  const folder = S.scope.kind === 'folder' && S.view === 'grid' ? S.scope.id : null
-  saveLinks(links.value, folder)
-  linkText.value = ''
-  S.dialogs.url = false
-}
 // Create an example plugin: the kinds src/core/plugins/mod.rs can write
-const EXAMPLE_KINDS = computed(() => [['window', 'app-window'], ['tab', 'layout-grid'], ['widget', 'layout-sidebar-right'], ['viewer', 'file-text'], ['program', 'terminal-2'], ['url', 'link']].map(([value, icon]) => ({ value, icon, label: t(`app.example.kinds.${value}.label`), hint: t(`app.example.kinds.${value}.hint`) })))
+const EXAMPLE_KINDS = computed(() => [['window', 'app-window'], ['tab', 'layout-grid'], ['widget', 'layout-sidebar-right'], ['viewer', 'file-text'], ['program', 'terminal-2'], ['url', 'link'], ['downloader', 'world-download']].map(([value, icon]) => ({ value, icon, label: t(`app.example.kinds.${value}.label`), hint: t(`app.example.kinds.${value}.hint`) })))
 async function makeExample() {
   const msg = await run('plugin_op', { op: 'example', kind: S.dialogs.examplePlugin.kind }).catch(() => '')
   if (!msg) return
@@ -181,12 +171,6 @@ async function makeExample() {
     </template>
   </Dialog>
 
-
-  <Dialog v-model:visible="S.dialogs.url" :header="$t('app.links.title')" modal :style="{ width: '43.36rem' }">
-    <Textarea v-model="linkText" v-focus class="field links" rows="10" spellcheck="false" :placeholder="$t('app.links.placeholder')" />
-    <div class="row foot"><span class="grow faint small">{{ links.length ? $t('app.links.found', { count: links.length }) + ' ' : '' }}{{ $t('app.links.about') }}</span><Button :label="links.length ? $t('app.links.importCount', { count: links.length }) : $t('app.links.import')" :disabled="!links.length" @click="importLinks" /></div>
-  </Dialog>
-
   <Dialog :visible="!!S.dialogs.libName" @update:visible="(v) => !v && (S.dialogs.libName = null)" modal :header="S.dialogs.libName?.mode === 'rename' ? $t('app.libName.rename') : $t('app.libName.new')" :style="{ width: '32.17rem' }">
     <template v-if="S.dialogs.libName">
       <div class="label">{{ $t('app.name.name') }}</div>
@@ -222,8 +206,6 @@ async function makeExample() {
 .auto-notice { margin: calc(0.56rem * var(--g)) 0 0; padding: calc(0.49rem * var(--g)) calc(0.63rem * var(--g)); border-radius: calc(6px * var(--r)); background: color-mix(in srgb, var(--warning) 10%, transparent); border: 1px solid color-mix(in srgb, var(--warning) 28%, transparent); color: var(--text); }
 .tag-box { display: flex; flex-wrap: wrap; align-items: flex-start; gap: calc(0.42rem * var(--g)); min-height: round(5.31rem, 1px); padding: calc(0.56rem * var(--g)); border-radius: calc(6px * var(--r)); background: var(--input); border: 1px solid var(--input-border); cursor: pointer; }
 .tag-box:focus { border-color: var(--accent); outline: 0; }
-.links { font-family: var(--mono-font); font-size: 0.92rem; resize: vertical; }
-.links::placeholder { color: var(--text-faint); opacity: 1; }
 .foot { margin-top: calc(1.12rem * var(--g)); gap: calc(0.7rem * var(--g)); }
 .icons { display: grid; grid-template-columns: repeat(auto-fill, minmax(3.08rem, 1fr)); gap: calc(0.28rem * var(--g)); max-height: 29.37rem; overflow-y: auto; margin-top: calc(0.7rem * var(--g)); }
 .ic { height: round(3.08rem, 1px); border-radius: calc(8px * var(--r)); border: 1px solid transparent; background: transparent; color: var(--text); cursor: pointer; }

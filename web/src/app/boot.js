@@ -18,6 +18,7 @@ import { loadThemeFile, refreshTheme } from './appearance.js'
 import { pickUpUi, openPrefs, withLibraryUi, sendUi, loadUi, receiveUi, WINDOW_ID, markReceived } from './preferences.js'
 import { refreshSidebar, refreshSidebarSoon, clearRootDirs } from '../sidebar/sidebar.js'
 import { refreshLibraries, openLibrary, saveLinks, addPaths, pollStatus } from '../library/lifecycle.js'
+import { refreshDownloads, refreshDownloadThumbs, claimPageDownloads, notifyPageCancel } from '../tools/downloads.js'
 
 window.addEventListener('focus', async () => {
   await pickUpUi()
@@ -99,6 +100,7 @@ async function runAfterOpen() {
   refreshTheme()
   requestSearch()
   await sidebar
+  if (!S.itemWindow && !S.pluginWindow && !S.toolWindow) refreshDownloads().then(claimPageDownloads)
 }
 
 // ------------------------------------------------------------------ boot
@@ -183,10 +185,18 @@ export async function boot() {
       else if (ev.reshaped && L().sort.key !== 'random') reshapeSoon()
     } else if (ev.kind === 'thumbs') {
       invalidateItems(ev.ids)
+      if (S.toolWindow?.tool === 'downloads') refreshDownloadThumbs(ev.ids)
       if (cardFieldsFor(L()).includes('colors') && L().sort.key !== 'random') reshapeSoon()
     } else if (ev.kind === 'scan') {
       if (ev.done) delete S.scanning[ev.location]
       else S.scanning[ev.location] = true
+    } else if (ev.kind === 'downloads') {
+      if (!S.prefsWindow && !S.itemWindow && !S.pluginWindow && !S.toolWindow) refreshDownloads().then(claimPageDownloads)
+      else if (S.toolWindow?.tool === 'downloads') refreshDownloads()
+    } else if (ev.kind === 'download-cancel') {
+      if (!S.prefsWindow && !S.itemWindow && !S.pluginWindow && !S.toolWindow) notifyPageCancel(ev.items)
+    } else if (ev.kind === 'downloaders') {
+      refreshSidebarSoon(50)
     } else if (ev.text && !S.prefsWindow && !S.itemWindow && !S.pluginWindow && !S.toolWindow) {
       // the library's own notices show in the main window alone; every window hears them
       toast(saidText(ev.said, ev.text), ev.kind === 'error' ? 'error' : 'info', undefined, null, ev.kind === 'error' ? 'error' : 'import')
@@ -252,6 +262,10 @@ export async function boot() {
       return import('../plugins/bridge.js').then((b) => b.dropFilesOnWindow(paths, p.position))
     }
     if (S.toolWindow) {
+      if (S.toolWindow.tool === 'downloads' && urls.length) {
+        S.toolWindow.drop = { urls, seq: (S.toolWindow.drop?.seq || 0) + 1 }
+        return
+      }
       if (!paths.length) return toast(t('app.dropLinksOnLibrary'), 'warn')
       return import('../tools/tools.js').then((x) => x.dropFilesOnTool(paths, p.position))
     }

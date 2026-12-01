@@ -14,6 +14,7 @@ import DisplayGrid from './display/DisplayGrid.vue'
 import DisplaySpectrum from './display/DisplaySpectrum.vue'
 import ItemViewer from './viewer/ItemViewer.vue'
 import TagsView from './tags/TagsView.vue'
+import { startDownloads } from './tools/downloads.js'
 import WelcomeScreen from './library/WelcomeScreen.vue'
 import SettingsWindow from './settings/SettingsWindow.vue'
 import TheDialogs from './app/TheDialogs.vue'
@@ -208,6 +209,7 @@ const stopWaiting = watch(() => S.ready, (ready) => {
   if (!S.prefsWindow && !S.itemWindow && !S.pluginWindow && !S.toolWindow) {
     reportCodecs()
     startPageJobs()
+    startDownloads()
   }
   queueMicrotask(() => stopWaiting())
 }, { immediate: true })
