@@ -231,7 +231,16 @@ pub(super) fn serve(app: &tauri::AppHandle, path: &str, range: Option<&str>) -> 
                     let mime = if b.starts_with(b"\x89PNG") { "image/png" } else { "image/jpeg" };
                     http_response(200, mime, b)
                 }
-                Err(e) => http_response(415, "text/plain", e.into_bytes()),
+                Err(e) => {
+                    // formats without a direct preview (custom covers, archives without readable images, offline items) fall back to their saved thumbnail
+                    if let Some(dir) = st.thumbs_dir.read().clone() {
+                        if let Ok(b) = std::fs::read(crate::core::thumbs::thumb_path(&dir, &uid, ver)) {
+                            let mime = if b.starts_with(b"\x89PNG") { "image/png" } else { "image/jpeg" };
+                            return http_response(200, mime, b);
+                        }
+                    }
+                    http_response(415, "text/plain", e.into_bytes())
+                }
             }
         }
         // /w/<id> — loudness peaks of a sound, for waveforms

@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
-import { playUrl, playCompatUrl, thumbUrl } from '../platform/fileUrls.js'
+import { playUrl, playCompatUrl, previewUrl, thumbUrl } from '../platform/fileUrls.js'
 import AppIcon from '../shared/AppIcon.vue'
 import { releaseMedia } from './index.js'
 import { loadWave } from './mediaEngine.js'
@@ -13,7 +13,7 @@ const src = ref(null)
 let retried = false
 const wave = shallowRef(null)
 const hasCover = computed(() => props.item?.thumb_state === 1)
-const cover = computed(() => (hasCover.value ? thumbUrl(props.item.uid, props.item.thumb_ver) : null))
+const cover = computed(() => (hasCover.value ? previewUrl(props.item.id, 1600, props.item.thumb_ver) : null))
 const smallCover = computed(() => (hasCover.value ? thumbUrl(props.item.uid, props.item.thumb_ver) : null))
 function failed() {
   if (retried || !src.value || props.item?.id == null) return
