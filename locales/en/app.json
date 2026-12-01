@@ -377,14 +377,13 @@
       "empty": "No watched folders yet.",
       "errorTag": "Error",
       "optionsTitle": "Options",
-      "optionsDefault": "Using defaults: no folder, flatten subfolders, originals moved to .imported.",
+      "optionsDefault": "Using defaults: no folder, flatten subfolders, all file types.",
       "addOption": "Add option",
       "removeOption": "Remove option",
       "options": {
         "folder": "Destination",
         "tags": "Tags",
         "subfolders": "Subfolders",
-        "after": "Originals",
         "extensions": "File types",
         "ignore": "Ignore"
       },
@@ -416,9 +415,9 @@
         "match": "Existing folders only"
       },
       "after": {
-        "move": "Move to .imported",
-        "delete": "Move to Recycle Bin",
-        "keep": "Leave in place"
+        "transfer": "Move into library",
+        "move": "Copy, move originals to .imported",
+        "delete": "Copy, move originals to Recycle Bin"
       },
       "summary": {
         "to": "to {folder}",
@@ -426,9 +425,9 @@
         "tags": "{count} tag | {count} tags",
         "rules": "{count} rule | {count} rules",
         "after": {
-          "move": "originals moved aside",
-          "delete": "originals recycled",
-          "keep": "originals left in place"
+          "transfer": "moved into library",
+          "move": "copied, originals moved aside",
+          "delete": "copied, originals recycled"
         }
       },
       "rule": {
@@ -470,6 +469,7 @@
         "untitled": "New folder",
         "chooseFolder": "Choose a folder",
         "name": "Name",
+        "action": "Action",
         "source": "Source",
         "sourcePlaceholder": "Folder to watch",
         "choose": "Choose",

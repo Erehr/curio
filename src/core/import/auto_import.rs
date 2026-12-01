@@ -17,7 +17,7 @@ use serde_json::Value;
 
 use crate::core::db::{Db, DbResult};
 use crate::core::system::filesystem;
-use crate::core::import::import_managed;
+use crate::core::import::{import_one, Incoming, Outcome as ImportOutcome};
 use crate::core::library::paths::LibraryPaths;
 use crate::core::model::AssetId;
 use crate::core::said::Said;
@@ -33,8 +33,8 @@ fn yes() -> bool {
 fn flat() -> String {
     "flat".into()
 }
-fn keep() -> String {
-    "move".into()
+fn default_after() -> String {
+    "transfer".into()
 }
 fn all() -> String {
     "all".into()
@@ -73,9 +73,8 @@ pub struct Watch {
     pub folder: Option<i64>,
     #[serde(default)]
     pub tags: Vec<String>,
-    /// move: into `.imported` beside the files; delete: to the Recycle Bin, after verifying the
-    /// copy; keep: leave it.
-    #[serde(default = "keep")]
+    /// transfer: move directly into the library (default); move: copy and move original to `.imported`; delete: copy, verify, and move original to Recycle Bin; legacy keep: copy and leave original in place.
+    #[serde(default = "default_after")]
     pub after: String,
     #[serde(default)]
     pub rules: Vec<Rule>,
@@ -480,6 +479,17 @@ fn mirror(db: &Db, base: Option<i64>, rel: &str) -> DbResult<Option<i64>> {
     Ok(cur)
 }
 
+/// Remove empty source subfolders up to (but not including) the watched root.
+fn prune_empty_dirs(file: &Path, root: &Path) {
+    let mut dir = file.parent().map(Path::to_path_buf);
+    while let Some(d) = dir {
+        if d == root || std::fs::remove_dir(&d).is_err() {
+            break;
+        }
+        dir = d.parent().map(Path::to_path_buf);
+    }
+}
+
 /// Deal with the original now that its copy is safely in the library.
 fn after_import(w: &Watch, file: &Path, root: &Path, md: &std::fs::Metadata, copy: Option<&Path>) -> Result<bool, String> {
     match w.after.as_str() {
@@ -515,14 +525,7 @@ fn after_import(w: &Watch, file: &Path, root: &Path, md: &std::fs::Metadata, cop
             std::fs::rename(file, &target).map_err(|e| e.to_string())?;
         }
     }
-    // a source subfolder left empty goes too; the watched folder itself stays
-    let mut dir = file.parent().map(Path::to_path_buf);
-    while let Some(d) = dir {
-        if d == root || std::fs::remove_dir(&d).is_err() {
-            break;
-        }
-        dir = d.parent().map(Path::to_path_buf);
-    }
+    prune_empty_dirs(file, root);
     Ok(true)
 }
 
@@ -771,9 +774,18 @@ fn run_watch(db: &mut Db, paths: &LibraryPaths, w: &Watch, style: crate::core::s
             "mirror" => mirror(db, o.folder, &facts.relpath)?,
             _ => o.folder,
         };
+        let moving = w.after == "transfer";
+        if moving {
+            if let Err(why) = db.require_writable_path(&file) {
+                out.messages.push(format!("{}: {why}", facts.filename));
+                continue;
+            }
+        }
         // one file that can't be read mustn't hold back the rest
-        let ids = match import_managed(db, paths, std::slice::from_ref(&file), folder, crate::core::store::OnClash::Keep, style) {
-            Ok(ids) => ids,
+        let incoming = if moving { Incoming::Moved(&file) } else { Incoming::File(&file) };
+        let ids = match import_one(db, paths, incoming, &facts.filename, folder, crate::core::store::OnClash::Keep, style, None) {
+            Ok((id, outcome)) if outcome != ImportOutcome::Skipped => vec![id],
+            Ok(_) => vec![],
             Err(e) => {
                 out.messages.push(format!("{}: {e}", facts.filename));
                 continue;
@@ -794,24 +806,37 @@ fn run_watch(db: &mut Db, paths: &LibraryPaths, w: &Watch, style: crate::core::s
             Ok(())
         })?;
         states.insert(key.clone(), (size, mtime, now, 1));
-        let copy = ids.first().and_then(|id| db.abs_path(*id));
-        let done = match db.require_writable_path(&file) {
-            Err(why) if w.after != "keep" => Err(format!("the original was kept: {why}")),
-            _ => after_import(w, &file, &root, &md, copy.as_deref()),
-        };
-        match done {
-            Ok(true) => {
-                let _ = db.conn.prepare_cached("DELETE FROM auto_import_state WHERE path = ?").and_then(|mut st| st.execute([&key]));
+        if moving {
+            prune_empty_dirs(&file, &root);
+            let _ = db.conn.prepare_cached("DELETE FROM auto_import_state WHERE path = ?").and_then(|mut st| st.execute([&key]));
+        } else {
+            let copy = ids.first().and_then(|id| db.abs_path(*id));
+            let done = match db.require_writable_path(&file) {
+                Err(why) if w.after != "keep" => Err(format!("the original was kept: {why}")),
+                _ => after_import(w, &file, &root, &md, copy.as_deref()),
+            };
+            match done {
+                Ok(true) => {
+                    let _ = db.conn.prepare_cached("DELETE FROM auto_import_state WHERE path = ?").and_then(|mut st| st.execute([&key]));
+                }
+                Ok(false) => {}
+                Err(e) => out.messages.push(format!("{}: {e}", facts.filename)),
             }
-            Ok(false) => {}
-            Err(e) => out.messages.push(format!("{}: {e}", facts.filename)),
         }
         if let Some(item) = ids.first().copied() {
             for (member, pair, mmd) in bring {
                 let name = filesystem::name_of(&member);
                 let mkey = member.to_string_lossy().to_string();
-                let mid = match import_managed(db, paths, std::slice::from_ref(&member), folder, crate::core::store::OnClash::Keep, style) {
-                    Ok(m) => m.first().copied(),
+                if moving {
+                    if let Err(why) = db.require_writable_path(&member) {
+                        out.messages.push(format!("{name}: {why}"));
+                        continue;
+                    }
+                }
+                let mincoming = if moving { Incoming::Moved(&member) } else { Incoming::File(&member) };
+                let mid = match import_one(db, paths, mincoming, &name, folder, crate::core::store::OnClash::Keep, style, None) {
+                    Ok((id, outcome)) if outcome != ImportOutcome::Skipped => Some(id),
+                    Ok(_) => None,
                     Err(e) => {
                         out.messages.push(format!("{name}: {e}"));
                         continue;
@@ -825,17 +850,22 @@ fn run_watch(db: &mut Db, paths: &LibraryPaths, w: &Watch, style: crate::core::s
                     out.messages.push(format!("{name}: {e}"));
                     out.ids.push(mid);
                 }
-                let copy = db.abs_path(mid);
-                let done = match db.require_writable_path(&member) {
-                    Err(why) if w.after != "keep" => Err(format!("the original was kept: {why}")),
-                    _ => after_import(w, &member, &root, &mmd, copy.as_deref()),
-                };
-                match done {
-                    Ok(true) => {
-                        let _ = db.conn.prepare_cached("DELETE FROM auto_import_state WHERE path = ?").and_then(|mut st| st.execute([&mkey]));
+                if moving {
+                    prune_empty_dirs(&member, &root);
+                    let _ = db.conn.prepare_cached("DELETE FROM auto_import_state WHERE path = ?").and_then(|mut st| st.execute([&mkey]));
+                } else {
+                    let copy = db.abs_path(mid);
+                    let done = match db.require_writable_path(&member) {
+                        Err(why) if w.after != "keep" => Err(format!("the original was kept: {why}")),
+                        _ => after_import(w, &member, &root, &mmd, copy.as_deref()),
+                    };
+                    match done {
+                        Ok(true) => {
+                            let _ = db.conn.prepare_cached("DELETE FROM auto_import_state WHERE path = ?").and_then(|mut st| st.execute([&mkey]));
+                        }
+                        Ok(false) => {}
+                        Err(e) => out.messages.push(format!("{name}: {e}")),
                     }
-                    Ok(false) => {}
-                    Err(e) => out.messages.push(format!("{name}: {e}")),
                 }
             }
         }

@@ -1,6 +1,6 @@
 # Auto-Import
 
-**Auto-Import** (**Settings › Auto-Import**) watches disk folders you choose and copies new files into the active library. It files, tags, rates and annotates each asset according to your folder options and ordered rules. Auto-Import settings are stored **per library**.
+**Auto-Import** (**Settings › Auto-Import**) watches disk folders you choose and moves or copies new files into the active library. It files, tags, rates and annotates each asset according to your folder options and ordered rules. Auto-Import settings are stored **per library**.
 
 <figure class="curio-shot" markdown>
 ![Curio Settings Auto-Import page showing watched folders, override options and an ordered import rule](../../assets/screenshots/cutout-auto-import.png)
@@ -11,10 +11,10 @@
 
 1. Open **Settings › Auto-Import** and turn on **Auto-import service**.
 2. Click **Add folder** and choose the directory on disk.
-3. Give the folder a **Name** and add any **Options** you want to override (**Destination**, **Tags**, **Subfolders**, **Originals**, **File types** or **Ignore**).
+3. Give the folder a **Name**, choose its **Action** (**Move into library**, **Copy, move originals to `.imported`**, or **Copy, move originals to Recycle Bin**), and add any **Options** you want to override (**Destination**, **Tags**, **Subfolders**, **File types** or **Ignore**).
 4. Add optional **Rules**, then switch the watched folder on. Changes save automatically.
 
-By default, a watched folder uses no destination folder, flattens subfolders, accepts all supported file types and moves imported originals to `.imported`.
+By default, a watched folder moves files into the library with no destination folder, flattens subfolders and accepts all supported file types.
 
 !!! note "Folders that cannot be watched"
     For safety, Curio refuses to watch whole drives, your user home folder (or any parent folder containing it), OS system directories, the current `.curio` library folder or any other `.curio` library folder.
@@ -64,15 +64,17 @@ In the rule editor, check **Skip file** or add any combination of actions:
 - **Set rating**: Assigns a `0`–`5` star rating.
 - **Set note**: Sets annotation text on the imported asset.
 
-## Originals
+## Action
 
-Choose what happens to the source file on disk after Curio copies it into managed storage:
+Choose how Curio brings each file into managed storage:
 
-| After importing | Behavior |
+| Action | Behavior |
 |---|---|
-| **Move to `.imported`** | Moves originals into a `.imported` subdirectory beside the watched folder while keeping their relative subfolder structure. |
-| **Move to Recycle Bin** | Sends the original to the OS Recycle Bin or Trash only after verifying the original did not change and the library copy matches byte for byte. |
-| **Leave in place** | Keeps the original file untouched on disk. Curio remembers each imported version so it is not re-imported unless modified. |
+| **Move into library** | Moves the file directly into the library (instant rename on the same drive, copy and remove across drives) and prunes empty source subfolders. |
+| **Copy, move originals to `.imported`** | Copies the file into the library, then moves the original into a `.imported` subdirectory beside the watched folder while keeping its relative subfolder structure. |
+| **Copy, move originals to Recycle Bin** | Copies the file into the library, verifies the original did not change and the copy matches byte for byte, then sends the original to the OS Recycle Bin or Trash. |
+
+To index files without moving or copying them, add the folder as a [Location](../libraries/locations.md) instead.
 
 ## Settling & approval
 

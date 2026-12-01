@@ -25,9 +25,9 @@ const editingRule = ref(null)
 const SAVE_DELAY_MS = 450
 const IGNORE_EXAMPLE = '*.txt, temp_*, raw/**'
 
-const OPT_KEYS = ['folder', 'tags', 'subfolders', 'after', 'extensions', 'ignore']
+const OPT_KEYS = ['folder', 'tags', 'subfolders', 'extensions', 'ignore']
 const SUB = [['off'], ['flat'], ['mirror'], ['match']]
-const AFTER = [['move'], ['delete'], ['keep']]
+const AFTER = [['transfer'], ['move'], ['delete']]
 const subName = (o) => t(`settings.autoImport.subfolders.${o[0]}`)
 const afterName = (o) => t(`settings.autoImport.after.${o[0]}`)
 const optLabel = (k) => t(`settings.autoImport.options.${k}`)
@@ -42,6 +42,9 @@ onMounted(async () => {
   })
   if (!alive) return
   cfg.value = r.config
+  for (const w of cfg.value.watches || []) {
+    if (!AFTER.some((o) => o[0] === w.after)) w.after = 'move'
+  }
   report.value = r.watches
   lastSaved = snapshot()
 })
@@ -81,7 +84,6 @@ function optsFor(w) {
     if (w.folder != null) list.push('folder')
     if (w.tags?.length) list.push('tags')
     if (w.subfolders && w.subfolders !== 'flat') list.push('subfolders')
-    if (w.after && w.after !== 'move') list.push('after')
     if (w.extensions) list.push('extensions')
     if (w.ignore) list.push('ignore')
     watchOpts[w.id] = list
@@ -92,7 +94,6 @@ function resetOpt(w, k) {
   if (k === 'folder') w.folder = null
   else if (k === 'tags') w.tags = []
   else if (k === 'subfolders') w.subfolders = 'flat'
-  else if (k === 'after') w.after = 'move'
   else if (k === 'extensions') w.extensions = ''
   else if (k === 'ignore') w.ignore = ''
 }
@@ -120,7 +121,7 @@ async function addWatch() {
   if (!p) return
   const id = newId()
   // off until the person has set it up and switches it on
-  cfg.value.watches.push({ id, enabled: false, name: p[0].split(/[\\/]/).pop(), path: p[0], subfolders: 'flat', extensions: '', ignore: '', folder: null, tags: [], after: 'move', rules: [] })
+  cfg.value.watches.push({ id, enabled: false, name: p[0].split(/[\\/]/).pop(), path: p[0], subfolders: 'flat', extensions: '', ignore: '', folder: null, tags: [], after: 'transfer', rules: [] })
   open[id] = true
 }
 async function choosePath(w) {
@@ -172,7 +173,7 @@ function summary(w) {
   parts.push(w.folder && folderById(w.folder) ? t('settings.autoImport.summary.to', { folder: folderById(w.folder).name }) : t('settings.autoImport.summary.noFolder'))
   if (w.tags.length) parts.push(t('settings.autoImport.summary.tags', { count: w.tags.length }, w.tags.length))
   if (w.rules.length) parts.push(t('settings.autoImport.summary.rules', { count: w.rules.length }, w.rules.length))
-  if (['move', 'delete', 'keep'].includes(w.after)) parts.push(t(`settings.autoImport.summary.after.${w.after}`))
+  if (['transfer', 'move', 'delete'].includes(w.after)) parts.push(t(`settings.autoImport.summary.after.${w.after}`))
   return parts.join(' · ')
 }
 function ruleSummary(r) {
@@ -246,6 +247,10 @@ const allOn = computed({ get: () => !!cfg.value?.enabled, set: (v) => (cfg.value
                 <InputText v-model="w.name" :placeholder="$t('settings.autoImport.watch.name')" />
               </div>
               <div class="s-field">
+                <label class="s-field-label">{{ $t('settings.autoImport.watch.action') }}</label>
+                <Select v-model="w.after" :options="AFTER" :optionLabel="afterName" :optionValue="(o) => o[0]" class="full" />
+              </div>
+              <div class="s-field field-span">
                 <label class="s-field-label">{{ $t('settings.autoImport.watch.source') }}</label>
                 <InputGroup>
                   <InputText v-model="w.path" class="s-mono" :placeholder="$t('settings.autoImport.watch.sourcePlaceholder')" />
@@ -273,7 +278,6 @@ const allOn = computed({ get: () => !!cfg.value?.enabled, set: (v) => (cfg.value
                       <span v-if="!w.tags?.length" class="faint">{{ $t('actions.dialog.chooseTags') }}</span>
                     </div>
                     <Select v-else-if="ok === 'subfolders'" v-model="w.subfolders" :options="SUB" :optionLabel="subName" :optionValue="(o) => o[0]" class="full" />
-                    <Select v-else-if="ok === 'after'" v-model="w.after" :options="AFTER" :optionLabel="afterName" :optionValue="(o) => o[0]" class="full" />
                     <InputText v-else-if="ok === 'extensions'" v-model="w.extensions" :placeholder="$t('settings.autoImport.watch.allTypes')" class="full" />
                     <InputText v-else-if="ok === 'ignore'" v-model="w.ignore" :placeholder="IGNORE_EXAMPLE" class="full" />
                   </div>
@@ -332,6 +336,7 @@ const allOn = computed({ get: () => !!cfg.value?.enabled, set: (v) => (cfg.value
 .opt-sel { width: round(11.2rem, 1px); flex: none; }
 .opt-val { display: flex; align-items: center; gap: calc(0.42rem * var(--g)); min-width: 0; }
 .full { width: 100%; }
+.field-span { grid-column: 1 / -1; }
 .pickbox { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: calc(0.35rem * var(--g)); min-height: var(--control-h); padding: 0.14rem calc(0.56rem * var(--g)); border-radius: calc(6px * var(--r)); background: var(--input); border: 1px solid var(--input-border); cursor: pointer; }
 .pickbox:focus { border-color: var(--accent); outline: 0; }
 .step-btn { width: var(--control-h); min-width: var(--control-h); height: var(--control-h); padding: 0; flex: none; }
