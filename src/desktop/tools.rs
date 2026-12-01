@@ -12,7 +12,7 @@ use tauri::{Emitter, Manager};
 const TOOL_WINDOW_PREFIX: &str = "tool";
 
 /// The tools, with their windows' sizes; one window each, raised and told the new run when opened again.
-const TOOLS: &[(&str, f64, f64)] = &[("duplicates", 1280.0, 800.0), ("rename", 1080.0, 700.0), ("compare", 1100.0, 760.0)];
+const TOOLS: &[(&str, f64, f64)] = &[("duplicates", 1280.0, 800.0), ("rename", 1080.0, 700.0), ("compare", 1100.0, 760.0), ("downloads", 1080.0, 720.0)];
 
 /// Opens a tool's window for these items (the API's item ids), or brings it forward with them.
 #[tauri::command]

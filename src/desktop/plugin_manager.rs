@@ -120,7 +120,7 @@ pub(super) async fn plugin_list(state: tauri::State<'_, AppState>) -> R<serde_js
                         "enabled": p.enabled, "configured": p.configured, "removable": removable, "granted": p.granted, "requested": m.permissions, "problem": p.problem, "waitingApproval": p.problem.as_deref() == Some(plugins::loading::WAITING_APPROVAL),
                         "locked": plugins::always_on(&m.id), "dir": p.dir, "icon": m.icon.clone().unwrap_or_else(|| plugin_icon(&m.id).to_string()), "types": plugins::contributions::plugin_types(m), "fields": m.fields.len(), "widgets": m.widgets.len(), "actions": m.actions.len(),
                         "filters": m.filters.len(), "formats": m.formats.iter().map(|f| serde_json::json!({"exts": f.exts, "thumbnail": f.thumbnail.as_ref().map(|t| &t.command)})).collect::<Vec<_>>(),
-                        "urls": m.urls.iter().map(|u| serde_json::json!({"title": u.title, "patterns": u.patterns})).collect::<Vec<_>>(), "settings": m.settings, "author": m.author, "detail": plugin_detail(&m.id), "windows": m.windows, "tabs": m.tabs, "network": m.network, "overriddenBy": overridden,
+                        "urls": m.urls.iter().map(|u| serde_json::json!({"title": u.title, "patterns": u.patterns})).collect::<Vec<_>>(), "downloaders": m.downloaders.iter().map(|d| serde_json::json!({"id": d.id, "title": d.title, "domains": d.domains, "patterns": d.patterns})).collect::<Vec<_>>(), "settings": m.settings, "author": m.author, "detail": plugin_detail(&m.id), "windows": m.windows, "tabs": m.tabs, "network": m.network, "overriddenBy": overridden,
                     })
                 })
                 .collect(),
@@ -278,4 +278,22 @@ pub(super) async fn plugin_op(state: tauri::State<'_, AppState>, op: String, id:
     let _ = state.with_lib(|l| Ok(l.reload_plugins(&plugin_dirs(&cfg))))?.recv();
     state.refresh_handlers();
     Ok(String::new())
+}
+
+/// Reads one plugin's persisted settings object for native declarative controls in Curio's own windows.
+#[tauri::command]
+pub(super) async fn plugin_settings_get(plugin: String) -> R<serde_json::Value> {
+    let dir = crate::core::system::app_dirs::data_dir().join("plugin-settings");
+    Ok(serde_json::Value::Object(crate::core::api::operations::plugin_data::read_plugin_settings(&dir, &plugin)))
+}
+
+/// Writes keys into one plugin's persisted settings object and broadcasts the updated object to open plugin frames.
+#[tauri::command]
+pub(super) async fn plugin_settings_set(app: tauri::AppHandle, plugin: String, values: serde_json::Map<String, serde_json::Value>) -> R<serde_json::Value> {
+    use tauri::Emitter;
+    let dir = crate::core::system::app_dirs::data_dir().join("plugin-settings");
+    let all = crate::core::api::operations::plugin_data::write_plugin_settings(&dir, &plugin, values)?;
+    let out = serde_json::Value::Object(all);
+    let _ = app.emit("plugin-settings", serde_json::json!({ "plugin": plugin, "from": "curio", "values": out }));
+    Ok(out)
 }

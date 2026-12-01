@@ -818,8 +818,12 @@ declare namespace Curio {
     annotation?: string;
     /** `auto` (unless set): a file, except that an address that looks like a page is asked first and kept as a link unless it answers with a picture, video, sound, PDF or archive. `file` always downloads, `link` never does. */
     as?: string;
+    /** Structured browser cookies for each download (domain, path, secure, expires, name, value): held in memory only and materialized as a temporary Netscape `cookies.txt` for downloader plugins with the `cookies` permission. Not for plugins. */
+    cookieJar?: ({ domain: string; expires?: number; name: string; path?: string; secure?: boolean; value: string })[];
     /** A `Cookie` header for each download, as the browser sends it to that site: sent to the address's own host only, never to one a redirect leads to, and never stored. Not for plugins. */
     cookies?: string;
+    /** Force a specific active downloader plugin by `"<plugin>/<id>"`, handling any address regardless of its declared domains or patterns. */
+    downloader?: string;
     /** Mark the new items as explicit. */
     explicit?: boolean;
     /** Mark the new items as favorites. */
@@ -828,12 +832,14 @@ declare namespace Curio {
     fields?: Record<string, unknown>;
     /** Folders to put the new items in. */
     folders?: number[];
-    /** Hand addresses a plugin takes over (its `urls` in plugin.json) to that plugin; true unless set to false. A plugin's own addresses never come back to it. */
+    /** Hand addresses a plugin takes over (its `downloaders` or `urls` in plugin.json) to that plugin; true unless set to false. A plugin's own addresses never come back to it. */
     handlers?: boolean;
     /** A name for the item, when only one address is given. */
     name?: string;
     /** A downloaded file whose bytes the library already holds, or a link to an address the library already has a link to: `keep` it (unless set), `skip` it, or keep it and `tell`; the answer's `duplicates` lists `{ id, of }`, or `{ of, skipped: true }`. */
     onDuplicate?: string;
+    /** Fetch title, thumbnail and size only, parking each item paused in the Downloads window until started. */
+    probe?: boolean;
     /** 0 to 5. */
     rating?: number;
     /** Sent as the `Referer` of each download, as the page that showed the file would; http and https only. */
@@ -1019,6 +1025,8 @@ declare namespace Curio {
   interface ProcessRunParams {
     /** The tool's arguments. */
     args?: string[];
+    /** Running download id owned by this plugin; required to substitute `{cookies}` in `args` with a temporary Netscape `cookies.txt` file (needs the `cookies` permission). */
+    download?: string;
     /** A program and its arguments; a first element naming a file in the plugin's folder runs that file (`["bin/convert", "--fast"]`), anything else is looked for on the system's path. */
     program?: string[];
     /** Text given to the program on its input. */
@@ -1031,6 +1039,106 @@ declare namespace Curio {
     tool?: string;
     /** Answer when the program ends, waiting up to two minutes, with its exit code and output. */
     wait?: boolean;
+  }
+
+  interface DownloadProgressParams {
+    done?: number;
+    /** Download record id given in `plugin.download`. */
+    id: string;
+    /** Optional `process.run` job id started by this plugin, cancelled automatically if the user cancels the download. */
+    job?: string;
+    /** Live status line shown under the progress bar. */
+    text?: string;
+    /** Optional public cover image URL fetched in the background and shown on the queue row while downloading. */
+    thumbnail?: string;
+    /** Resolved title replacing the raw URL in the Downloads list. */
+    title?: string;
+    total?: number;
+    /** The library to use: its id from library.list, its folder or its name. Without it, the library of the most recently used window. */
+    library?: string;
+  }
+
+  interface DownloadExpandParams {
+    /** Individual entries (1..=500) inheriting destination, handler and in-memory cookies. */
+    entries: ({ name?: string; referer?: string; statusText?: string; thumbnail?: string; title?: string; total?: number; url: string })[];
+    /** Running playlist or multi-item post download id to split into separate queue rows. */
+    id: string;
+    /** When true, park each expanded entry paused in `ready` state until the user starts downloading it. */
+    ready?: boolean;
+    /** The library to use: its id from library.list, its folder or its name. Without it, the library of the most recently used window. */
+    library?: string;
+  }
+
+  interface DownloadRequestParams {
+    /** Optional request headers such as `Authorization` (sent only to the initial host, stripped on cross-host redirects). */
+    headers?: Record<string, string>;
+    /** Running download id owned by this plugin. */
+    id: string;
+    /** Public web URL to GET (must match the plugin's `network` allowlist when set). */
+    url: string;
+    /** Attach in-memory browser cookies from the download on the initial host (requires the `cookies` permission). */
+    useCookies?: boolean;
+    /** The library to use: its id from library.list, its folder or its name. Without it, the library of the most recently used window. */
+    library?: string;
+  }
+
+  interface DownloadFetchParams {
+    /** Optional note applied when the caller did not specify one. */
+    annotation?: string;
+    /** Optional companion files (such as a cover preview image or `.metadata.json` sidecar) grouped onto the imported asset. */
+    companions?: ({ cover?: boolean; role: string; suffix: string; text?: string; url?: string })[];
+    /** Optional custom fields (plugin-owned or user fields only). */
+    fields?: Record<string, unknown>;
+    /** Optional filename with extension (otherwise inferred from `Content-Disposition`, URL path or `Content-Type`). */
+    filename?: string;
+    /** Optional request headers such as `Authorization` (sent only to the initial host, stripped on cross-host redirects). */
+    headers?: Record<string, string>;
+    /** Running download id owned by this plugin. */
+    id: string;
+    /** Optional display name override for the imported asset. */
+    name?: string;
+    /** Optional source URL override (defaults to the download URL). */
+    sourceUrl?: string;
+    /** Optional tags merged with the caller's destination tags. */
+    tags?: string[];
+    /** Public web URL of the primary file to stream to disk and import into the library. */
+    url: string;
+    /** Attach in-memory browser cookies from the download on the initial host (requires the `cookies` permission). */
+    useCookies?: boolean;
+    /** The library to use: its id from library.list, its folder or its name. Without it, the library of the most recently used window. */
+    library?: string;
+  }
+
+  interface DownloadFileParams {
+    /** Optional note applied when the caller did not specify one. */
+    annotation?: string;
+    /** Optional custom fields (plugin-owned or user fields only). */
+    fields?: Record<string, unknown>;
+    /** Download record id given in `plugin.download`. */
+    id: string;
+    /** Optional filename/title override for the imported asset. */
+    name?: string;
+    /** Path to a downloaded file inside one of the plugin's own `process.run` folders (or anywhere with `files.outside`). */
+    path: string;
+    /** Optional tags merged with the caller's destination tags. */
+    tags?: string[];
+    /** Optional source URL override (defaults to the download URL). */
+    url?: string;
+    /** The library to use: its id from library.list, its folder or its name. Without it, the library of the most recently used window. */
+    library?: string;
+  }
+
+  interface DownloadFinishParams {
+    /** Error message when the download failed. */
+    error?: string;
+    /** Download record id given in `plugin.download`. */
+    id: string;
+    /** Diagnostic output tail shown under an expandable log disclosure on failure. */
+    log?: string;
+    /** When true (with no `error`), park the record paused in `ready` state after fetching metadata instead of marking it done. */
+    ready?: boolean;
+    /** The library to use: its id from library.list, its folder or its name. Without it, the library of the most recently used window. */
+    library?: string;
   }
 
   interface ArchiveListParams {
@@ -2091,6 +2199,20 @@ declare namespace Curio {
     process: {
       /** Run one of the plugin's programs, or a tool it lists in `tools`, as a job: its output comes as job.output events, cancelling stops it and everything it started, and it works in a folder of its own in Curio's temporary space. Answers at once with the job, or with `wait` when it ends. Needs exec. Plugins only: their pages and programs. */
       run(params?: ProcessRunParams): Promise<ProcessRun>;
+    };
+    download: {
+      /** Report progress, resolved title, status text, preview thumbnail URL or a child process.run job for a running downloader entry; answers whether the download was cancelled. Needs library.read. Plugins only: their pages and programs. */
+      progress(params: DownloadProgressParams): Promise<{ cancelled: boolean }>;
+      /** Replace a running playlist or multi-item post download with individual queue entries inheriting destination metadata and cookies. Needs library.read. Plugins only: their pages and programs. */
+      expand(params: DownloadExpandParams): Promise<{ ids: string[] }>;
+      /** Fetch a small UTF-8 HTTP response (up to 2 MB) for a running downloader entry, enforcing the plugin's network allowlist. Needs network. Plugins only: their pages and programs. */
+      request(params: DownloadRequestParams): Promise<{ status: number; url: string; contentType: string; body: string; json: unknown }>;
+      /** Stream a file (and optional preview/metadata companions) over HTTP in Curio with live progress and import it under the download's destination metadata. Needs files.write. Plugins only: their pages and programs. */
+      fetch(params: DownloadFetchParams): Promise<{ ids: string[]; names: string[]; errors: string[]; duplicates: unknown[]; folder: string | null }>;
+      /** Import a downloaded file from the plugin's own process.run folder into the library under the download's destination metadata. Needs files.write. Plugins only: their pages and programs. */
+      file(params: DownloadFileParams): Promise<{ ids: string[]; names: string[]; errors: string[]; duplicates: unknown[]; folder: string | null }>;
+      /** Mark a running downloader entry as completed, or failed with an optional error message and log tail. Needs library.read. Plugins only: their pages and programs. */
+      finish(params: DownloadFinishParams): Promise<Done>;
     };
     archive: {
       /** What a ZIP, CBZ, EPUB, 7z or CB7 item holds, in reading order (folder by folder, `page2` before `page10`), each entry with its size and whether it is a picture; pictures with the size they show at and whether they move, read from their first bytes (in a 7z, once it has been unpacked for reading), unless `sizes` is false. Needs files.read. Takes library. */

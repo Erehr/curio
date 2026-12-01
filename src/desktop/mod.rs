@@ -4,6 +4,7 @@
 //! so the web view gets no general file access).
 
 mod app_windows;
+mod downloads;
 mod edits;
 mod files;
 mod fonts;
@@ -198,6 +199,12 @@ struct AppConfig {
     /// MCP tools turned off in Settings
     #[serde(default)]
     mcp_disabled: Vec<String>,
+    /// Downloader handlers switched off in the Downloads window (`"<plugin>/<id>"`)
+    #[serde(default)]
+    disabled_downloaders: Vec<String>,
+    /// Maximum simultaneous active downloads (1 to 6; 3 unless set)
+    #[serde(default)]
+    max_concurrent_downloads: Option<usize>,
     /// fetch previews of web links (off by default: a scanned link file must not make requests by itself)
     #[serde(default)]
     link_previews: bool,
@@ -241,6 +248,8 @@ impl Default for AppConfig {
             api_tokens: Vec::new(),
             mcp_enabled: false,
             mcp_disabled: Vec::new(),
+            disabled_downloaders: Vec::new(),
+            max_concurrent_downloads: None,
             link_previews: false,
             installation_id: String::new(),
             close_to_tray: true,
@@ -714,6 +723,15 @@ pub fn run(mut opts: StartOptions) {
             edits::smart_op,
             import::pick,
             import::import_clashes,
+            downloads::downloads_list,
+            downloads::downloads_cancel,
+            downloads::downloads_retry,
+            downloads::downloads_start,
+            downloads::downloads_remove,
+            downloads::downloads_clear,
+            downloads::downloads_page_claim,
+            downloads::downloader_toggle,
+            downloads::downloads_concurrency_set,
             import::transfer,
             import::import_clipboard,
             import::import_dot_library,
@@ -729,6 +747,8 @@ pub fn run(mut opts: StartOptions) {
             maintenance::backup_restore,
             plugin_manager::plugin_list,
             plugin_manager::plugin_op,
+            plugin_manager::plugin_settings_get,
+            plugin_manager::plugin_settings_set,
             files::save_text,
             files::pick_text_file,
             files::pick_theme_file,

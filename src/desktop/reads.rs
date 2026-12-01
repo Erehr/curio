@@ -339,8 +339,8 @@ pub(super) async fn status(state: tauri::State<'_, AppState>) -> R<serde_json::V
     let pages = state.with_lib(|l| Ok(l.page_readers())).and_then(|readers| state.read(|db| Ok((db.page_jobs_left()?, db.queue_left(&readers, None, true))))).unwrap_or((0, 0));
     let g = state.lib.lock();
     Ok(match g.as_ref() {
-        Some(l) => serde_json::json!({"open": true, "busy": l.busy(), "thumbs": l.thumbs_pending(), "pageThumbs": pages.0, "reads": pages.1, "import": l.import_state(), "jobs": api::jobs::running()}),
-        None => serde_json::json!({"open": false, "jobs": api::jobs::running()}),
+        Some(l) => serde_json::json!({"open": true, "busy": l.busy(), "thumbs": l.thumbs_pending(), "pageThumbs": pages.0, "reads": pages.1, "import": l.import_state(), "jobs": api::jobs::running(), "downloads": l.downloads_summary()}),
+        None => serde_json::json!({"open": false, "jobs": api::jobs::running(), "downloads": {"active": 0, "waiting": 0, "failed": 0, "progress": null}}),
     })
 }
 
@@ -356,6 +356,40 @@ pub(super) fn prioritize_thumbs(state: tauri::State<AppState>, ids: Vec<i64>) ->
 pub(super) fn contributions(state: tauri::State<AppState>) -> R<serde_json::Value> {
     state.with_lib(|l| {
         let c = l.contributions();
+        let disabled_dl = crate::desktop::config::load_config().disabled_downloaders;
+        let all_plugins = l.plugins();
+        let downloaders: Vec<serde_json::Value> = c
+            .downloaders
+            .iter()
+            .map(|(p, d)| {
+                let key = crate::core::plugins::contributions::downloader_key(p, &d.id);
+                let tool_names: Vec<String> = if !d.tools.is_empty() {
+                    d.tools.clone()
+                } else {
+                    all_plugins.iter().find(|x| x.manifest.id == *p).map(|x| x.manifest.tools.clone()).unwrap_or_default()
+                };
+                let tools: Vec<serde_json::Value> = tool_names
+                    .iter()
+                    .filter_map(|name| crate::core::plugins::tools::tool(name).map(|t| crate::core::plugins::tools::describe(t, false)))
+                    .collect();
+                serde_json::json!({
+                    "key": key,
+                    "plugin": p,
+                    "id": d.id,
+                    "title": d.title,
+                    "icon": d.icon,
+                    "domains": d.domains,
+                    "patterns": d.patterns,
+                    "page": d.page,
+                    "settingsKey": d.settings_key.as_deref().unwrap_or(&d.id),
+                    "options": d.options,
+                    "settings": d.settings,
+                    "priority": d.priority,
+                    "enabled": !disabled_dl.contains(&key),
+                    "tools": tools,
+                })
+            })
+            .collect();
         Ok(serde_json::json!({
             "widgets": c.widgets.iter().map(|(p, w)| serde_json::json!({"plugin": p, "id": w.id, "title": w.title, "fields": w.fields, "kinds": w.kinds, "exts": w.exts, "defaultVisible": w.default_visible, "page": w.page, "height": w.height, "selection": w.selection, "icon": w.icon, "headless": w.headless})).collect::<Vec<_>>(),
             "tabs": c.tabs.iter().map(|(p, t)| serde_json::json!({"plugin": p, "id": t.id, "title": t.title, "icon": t.icon, "page": t.page})).collect::<Vec<_>>(),
@@ -374,6 +408,7 @@ pub(super) fn contributions(state: tauri::State<AppState>) -> R<serde_json::Valu
             "panels": c.panels.iter().map(|(p, x)| serde_json::json!({"plugin": p, "id": x.id, "title": x.title, "text": x.text, "filters": x.filters.iter().map(|f| serde_json::json!({"label": f.label, "query": f.query})).collect::<Vec<_>>()})).collect::<Vec<_>>(),
             "columns": c.columns.iter().map(|(p, x)| serde_json::json!({"plugin": p, "id": x.id, "label": x.label, "render": x.render, "width": x.width, "kinds": x.kinds})).collect::<Vec<_>>(),
             "formatTypes": c.format_types.iter().map(|(label, exts)| serde_json::json!({"label": label, "exts": exts})).collect::<Vec<_>>(),
+            "downloaders": downloaders,
             "themeVariables": c.theme_variables,
             // plugins allowed to change items' metadata, whose pages may pass on the rating keys
             "writers": l.plugins().iter().filter(|p| p.active() && p.api_perms().contains(&crate::core::api::Perm::MetadataWrite)).map(|p| p.manifest.id.clone()).collect::<Vec<_>>(),

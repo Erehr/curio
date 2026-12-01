@@ -58,6 +58,8 @@ fn parse_config(text: &str) -> Result<AppConfig, String> {
     }
     take(&mut map, &mut c.raw_fallbacks, "mcp_enabled", &mut c.mcp_enabled);
     take(&mut map, &mut c.raw_fallbacks, "mcp_disabled", &mut c.mcp_disabled);
+    take(&mut map, &mut c.raw_fallbacks, "disabled_downloaders", &mut c.disabled_downloaders);
+    take(&mut map, &mut c.raw_fallbacks, "max_concurrent_downloads", &mut c.max_concurrent_downloads);
     take(&mut map, &mut c.raw_fallbacks, "link_previews", &mut c.link_previews);
     take(&mut map, &mut c.raw_fallbacks, "installation_id", &mut c.installation_id);
     take(&mut map, &mut c.raw_fallbacks, "close_to_tray", &mut c.close_to_tray);

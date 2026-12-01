@@ -242,7 +242,7 @@ impl api::Host for AppHost {
                 api::KnownLibrary { path: p.clone(), id: cfg.library_ids.get(p).cloned(), icon: look.icon, color: look.color }
             })
             .collect();
-        api::ApiConfig { libraries, tokens: cfg.api_tokens, mcp_enabled: cfg.mcp_enabled, mcp_disabled: cfg.mcp_disabled, current: cfg.current_library }
+        api::ApiConfig { libraries, tokens: cfg.api_tokens, mcp_enabled: cfg.mcp_enabled, mcp_disabled: cfg.mcp_disabled, disabled_downloaders: cfg.disabled_downloaders, current: cfg.current_library }
     }
 
     fn add_token(&self, token: api::tokens::ApiToken) -> R<()> {

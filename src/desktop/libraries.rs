@@ -198,6 +198,7 @@ pub(super) fn open_library_inner(app: &tauri::AppHandle, state: &AppState, path:
                     // a location's scan starting or ending: its sidebar row shows it under way
                     LibEvent::Scan(n) if n.files == 0 || n.done.is_some() => serde_json::json!({"kind": "scan", "location": n.location, "done": n.done.is_some()}),
                     LibEvent::Scan(_) => return true,
+                    LibEvent::Downloads => serde_json::json!({"kind": "downloads"}),
                 };
                 // what waits goes first, so the window sees events in order
                 batch.send(&app2);

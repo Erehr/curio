@@ -1,0 +1,20 @@
+{
+  "id": "example.downloader",
+  "name": "Example downloader",
+  "version": "1.0.0",
+  "author": "You",
+  "icon": "world-download",
+  "description": "Downloads example.com links through Curio's Downloads queue.",
+  "permissions": ["library.read", "files.write", "metadata.write", "exec"],
+  "tools": ["yt-dlp"],
+  "downloaders": [
+    {
+      "id": "example",
+      "title": "Example downloader",
+      "icon": "world-download",
+      "domains": ["example.com"],
+      "page": "runner.html",
+      "settings": "settings.html"
+    }
+  ]
+}

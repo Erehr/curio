@@ -58,11 +58,13 @@ pub enum Perm {
     Exec,
     #[serde(rename = "network")]
     Network,
+    #[serde(rename = "cookies")]
+    Cookies,
 }
 
 impl Perm {
-    pub const ALL: [Perm; 11] = [Perm::LibraryRead, Perm::MetadataRead, Perm::MetadataWrite, Perm::Organize, Perm::FilesRead, Perm::FilesWrite, Perm::FilesOutside, Perm::LibraryManage, Perm::Ui, Perm::Exec, Perm::Network];
-    /// `exec` and `network` belong to plugins.
+    pub const ALL: [Perm; 12] = [Perm::LibraryRead, Perm::MetadataRead, Perm::MetadataWrite, Perm::Organize, Perm::FilesRead, Perm::FilesWrite, Perm::FilesOutside, Perm::LibraryManage, Perm::Ui, Perm::Exec, Perm::Network, Perm::Cookies];
+    /// `exec`, `network` and `cookies` belong to plugins.
     pub const FOR_TOKENS: [Perm; 9] = [Perm::LibraryRead, Perm::MetadataRead, Perm::MetadataWrite, Perm::Organize, Perm::FilesRead, Perm::FilesWrite, Perm::FilesOutside, Perm::LibraryManage, Perm::Ui];
 
     pub fn name(self) -> &'static str {
@@ -78,6 +80,7 @@ impl Perm {
             Perm::Ui => "ui",
             Perm::Exec => "exec",
             Perm::Network => "network",
+            Perm::Cookies => "cookies",
         }
     }
 
@@ -206,6 +209,8 @@ pub struct ApiConfig {
     pub tokens: Vec<tokens::ApiToken>,
     pub mcp_enabled: bool,
     pub mcp_disabled: Vec<String>,
+    /// Downloader handlers switched off by the user (`"<plugin>/<id>"`).
+    pub disabled_downloaders: Vec<String>,
     /// The library last open in a window, for calls that name none while no window has one.
     pub current: Option<PathBuf>,
 }

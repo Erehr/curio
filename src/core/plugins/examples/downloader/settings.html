@@ -1,0 +1,23 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="/curio/ui/curio.css">
+  <script src="/curio/ui/curio.js"></script>
+  <style>
+    :root.curio-kit body { background: transparent; padding: 6px 2px 4px; display: flex; flex-direction: column; gap: 8px; }
+    .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  </style>
+</head>
+<body>
+  <div class="row">
+    <label for="height">Max resolution</label>
+    <select id="height" class="field">
+      <option value="">Best available</option>
+      <option value="1080">1080p</option>
+      <option value="720">720p</option>
+    </select>
+  </div>
+  <script type="module" src="settings.js"></script>
+</body>
+</html>

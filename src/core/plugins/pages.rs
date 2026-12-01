@@ -8,6 +8,31 @@ pub fn network_host_ok(h: &str) -> bool {
     !name.is_empty() && name.len() <= 253 && name.contains('.') && name.split('.').all(|l| !l.is_empty() && l.len() <= 63 && l.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') && !l.starts_with('-'))
 }
 
+/// Checks whether `url` is allowed under a plugin's `network` host allowlist (empty allowlist allows any public web host).
+pub fn network_url_allowed(url: &str, allowed: &[String]) -> Result<(), String> {
+    let parsed = url::Url::parse(url).map_err(|_| "Not a valid web address".to_string())?;
+    if !matches!(parsed.scheme(), "http" | "https") {
+        return Err("Only http and https addresses are allowed".into());
+    }
+    let host = parsed.host_str().ok_or("Address has no host")?.to_ascii_lowercase();
+    if allowed.is_empty() {
+        return Ok(());
+    }
+    let ok = allowed.iter().filter(|h| network_host_ok(h)).any(|h| {
+        let pat = h.to_ascii_lowercase();
+        if let Some(sub) = pat.strip_prefix("*.") {
+            host.ends_with(&format!(".{sub}"))
+        } else {
+            host == pat
+        }
+    });
+    if ok {
+        Ok(())
+    } else {
+        Err(format!("{host} is not in this plugin's network allowlist"))
+    }
+}
+
 /// An id that can stand as one segment of a page's address.
 pub fn page_id_ok(id: &str) -> bool {
     !id.is_empty() && id.len() <= 100 && !id.starts_with('.') && id.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))

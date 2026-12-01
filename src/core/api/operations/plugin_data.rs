@@ -89,17 +89,43 @@ pub(super) fn plugin_item_state_set(c: &Ctx, p: ItemStateSet) -> ApiResult {
 }
 
 /// One file per plugin, named after its id.
-fn settings_file(c: &Ctx, plugin: &str) -> PathBuf {
+fn settings_file(dir: &std::path::Path, plugin: &str) -> PathBuf {
     let name: String = plugin.chars().map(|ch| if ch.is_ascii_alphanumeric() || matches!(ch, '.' | '-' | '_') { ch } else { '_' }).collect();
-    c.host.plugin_settings_dir().join(format!("{name}.json"))
+    dir.join(format!("{name}.json"))
 }
 
-fn read_settings(c: &Ctx, plugin: &str) -> serde_json::Map<String, Value> {
-    std::fs::read_to_string(settings_file(c, plugin)).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+pub(crate) fn read_plugin_settings(dir: &std::path::Path, plugin: &str) -> serde_json::Map<String, Value> {
+    std::fs::read_to_string(settings_file(dir, plugin)).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+}
+
+pub(crate) fn write_plugin_settings(dir: &std::path::Path, plugin: &str, values: serde_json::Map<String, Value>) -> Result<serde_json::Map<String, Value>, String> {
+    let file = settings_file(dir, plugin);
+    if let Some(d) = file.parent() {
+        std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+    }
+    // every process holding a library shares these files, so one save at a time across all of them
+    let lock = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(file.with_extension("json.lock")).map_err(|e| format!("Couldn't save the settings: {e}"))?;
+    lock.lock().map_err(|e| format!("Couldn't save the settings: {e}"))?;
+    let mut all = read_plugin_settings(dir, plugin);
+    for (k, v) in values {
+        if v.is_null() {
+            all.remove(&k);
+        } else {
+            all.insert(k, v);
+        }
+    }
+    let text = serde_json::to_string_pretty(&all).map_err(|e| e.to_string())?;
+    if text.len() > STATE_LIMIT {
+        return Err("A plugin's settings are kept up to 1 MB".into());
+    }
+    let tmp = file.with_extension(format!("json.{}.partial", std::process::id()));
+    std::fs::write(&tmp, text).and_then(|_| std::fs::rename(&tmp, &file)).map_err(|e| format!("Couldn't save the settings: {e}"))?;
+    drop(lock);
+    Ok(all)
 }
 
 pub(super) fn plugin_settings_get(c: &Ctx, _: Nothing) -> ApiResult {
-    Ok(Value::Object(read_settings(c, &plugin_id(c)?)))
+    Ok(Value::Object(read_plugin_settings(&c.host.plugin_settings_dir(), &plugin_id(c)?)))
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -110,28 +136,7 @@ pub(super) struct SettingsSet {
 
 pub(super) fn plugin_settings_set(c: &Ctx, p: SettingsSet) -> ApiResult {
     let plugin = plugin_id(c)?;
-    let file = settings_file(c, &plugin);
-    if let Some(d) = file.parent() {
-        std::fs::create_dir_all(d).map_err(|e| ApiError::new("failed", e.to_string()))?;
-    }
-    // every process holding a library shares these files, so one save at a time across all of them
-    let lock = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(file.with_extension("json.lock")).map_err(|e| ApiError::new("failed", format!("Couldn't save the settings: {e}")))?;
-    lock.lock().map_err(|e| ApiError::new("failed", format!("Couldn't save the settings: {e}")))?;
-    let mut all = read_settings(c, &plugin);
-    for (k, v) in p.values {
-        if v.is_null() {
-            all.remove(&k);
-        } else {
-            all.insert(k, v);
-        }
-    }
-    let text = serde_json::to_string_pretty(&all).map_err(|e| ApiError::new("failed", e.to_string()))?;
-    if text.len() > STATE_LIMIT {
-        return Err(bad("A plugin's settings are kept up to 1 MB"));
-    }
-    let tmp = file.with_extension(format!("json.{}.partial", std::process::id()));
-    std::fs::write(&tmp, text).and_then(|_| std::fs::rename(&tmp, &file)).map_err(|e| ApiError::new("failed", format!("Couldn't save the settings: {e}")))?;
-    drop(lock);
+    let all = write_plugin_settings(&c.host.plugin_settings_dir(), &plugin, p.values).map_err(|e| ApiError::new("failed", e))?;
     Ok(Value::Object(all))
 }
 

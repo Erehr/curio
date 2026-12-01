@@ -10,6 +10,7 @@ fn example_files(kind: &str) -> Option<&'static [(&'static str, &'static str)]> 
         "viewer" => &[("plugin.json", include_str!("examples/viewer/plugin.json")), ("viewer.html", include_str!("examples/viewer/viewer.html")), ("viewer.js", include_str!("examples/viewer/viewer.js"))],
         "program" => &[("plugin.json", include_str!("examples/program/plugin.json")), ("program.py", include_str!("examples/program/program.py"))],
         "url" => &[("plugin.json", include_str!("examples/url/plugin.json")), ("index.html", include_str!("examples/url/index.html")), ("links.js", include_str!("examples/url/links.js"))],
+        "downloader" => &[("plugin.json", include_str!("examples/downloader/plugin.json")), ("runner.html", include_str!("examples/downloader/runner.html")), ("runner.js", include_str!("examples/downloader/runner.js")), ("settings.html", include_str!("examples/downloader/settings.html")), ("settings.js", include_str!("examples/downloader/settings.js"))],
         _ => return None,
     })
 }

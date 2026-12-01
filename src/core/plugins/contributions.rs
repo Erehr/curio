@@ -18,6 +18,7 @@ use crate::core::plugins::manifest::PanelDecl;
 use crate::core::plugins::manifest::SortDecl;
 use crate::core::plugins::manifest::FilterDecl;
 use crate::core::plugins::manifest::UrlDecl;
+use crate::core::plugins::manifest::DownloaderDecl;
 use crate::core::plugins::manifest::ActionDecl;
 use crate::core::plugins::manifest::WidgetDecl;
 
@@ -44,6 +45,48 @@ pub fn url_matches(pattern: &str, url: &str) -> bool {
     p[pi..].iter().all(|c| *c == '*')
 }
 
+/// Whether `url` is an `http(s)` address whose host is `domain` or a subdomain of it.
+pub fn domain_matches(domain: &str, url: &str) -> bool {
+    let clean = domain.trim().trim_start_matches('.').to_ascii_lowercase();
+    if clean.is_empty() {
+        return false;
+    }
+    let Ok(parsed) = url::Url::parse(url) else { return false };
+    if !matches!(parsed.scheme(), "http" | "https") {
+        return false;
+    }
+    let Some(host) = parsed.host_str().map(str::to_ascii_lowercase) else { return false };
+    host == clean || host.ends_with(&format!(".{clean}"))
+}
+
+/// Specificity score for a downloader matching `url`: explicit patterns rank above bare domain matches, which rank above catch-all wildcards.
+pub fn downloader_match_score(d: &DownloaderDecl, url: &str) -> Option<(u8, usize)> {
+    let mut best: Option<(u8, usize)> = None;
+    for pat in &d.patterns {
+        if url_matches(pat, url) {
+            let lit = pat.chars().filter(|c| *c != '*').count();
+            let tier = if lit <= 8 { 0 } else { 2 };
+            let score = (tier, lit);
+            if best.is_none_or(|b| score > b) {
+                best = Some(score);
+            }
+        }
+    }
+    for dom in &d.domains {
+        if domain_matches(dom, url) {
+            let score = (1, dom.trim().trim_start_matches('.').len());
+            if best.is_none_or(|b| score > b) {
+                best = Some(score);
+            }
+        }
+    }
+    best
+}
+
+pub fn downloader_key(plugin: &str, id: &str) -> String {
+    format!("{plugin}/{id}")
+}
+
 /// Everything the rest of the app needs from active plugins, flattened.
 #[derive(Clone, Default)]
 pub struct Contributions {
@@ -51,6 +94,7 @@ pub struct Contributions {
     pub widgets: Vec<(String, WidgetDecl)>,
     pub actions: Vec<(String, ActionDecl)>,
     pub urls: Vec<(String, UrlDecl)>,
+    pub downloaders: Vec<(String, DownloaderDecl)>,
     pub filters: Vec<(String, FilterDecl)>,
     pub sorts: Vec<(String, SortDecl)>,
     pub panels: Vec<(String, PanelDecl)>,
@@ -99,6 +143,25 @@ impl Contributions {
     pub fn url_handler(&self, url: &str, besides: Option<&str>) -> Option<&(String, UrlDecl)> {
         self.urls.iter().filter(|(p, _)| Some(p.as_str()) != besides).find(|(_, u)| u.patterns.iter().any(|pat| url_matches(pat, url)))
     }
+
+    /// Best matching enabled downloader for `url`, ranked by pattern specificity, then priority, then load order.
+    pub fn downloader_for(&self, url: &str, besides: Option<&str>, disabled: &[String]) -> Option<&(String, DownloaderDecl)> {
+        let mut best: Option<((u8, usize, i32), &(String, DownloaderDecl))> = None;
+        for entry @ (plugin, d) in &self.downloaders {
+            if Some(plugin.as_str()) == besides {
+                continue;
+            }
+            if disabled.iter().any(|k| k == &downloader_key(plugin, &d.id)) {
+                continue;
+            }
+            let Some((tier, len)) = downloader_match_score(d, url) else { continue };
+            let rank = (tier, len, d.priority);
+            if best.is_none_or(|(b, _)| rank > b) {
+                best = Some((rank, entry));
+            }
+        }
+        best.map(|(_, e)| e)
+    }
 }
 
 /// What an action or URL handler opens, when it is one of the plugin's pages: its window, or its tab as `tab:<id>`.
@@ -125,6 +188,9 @@ pub fn plugin_types(m: &Manifest) -> Vec<&'static str> {
     }
     if !m.formats.is_empty() || !m.extractors.is_empty() {
         t.push("format");
+    }
+    if !m.downloaders.is_empty() {
+        t.push("downloader");
     }
     if t.is_empty() {
         t.push(if m.fields.is_empty() { "widget" } else { "format" });
@@ -216,6 +282,26 @@ pub fn contributions(plugins: &[Plugin]) -> Contributions {
             u.run = p.resolve(&u.run);
             u.dir = Some(p.dir.clone());
             c.urls.push((id.clone(), u));
+        }
+        for d in &p.manifest.downloaders {
+            let mut d = d.clone();
+            let has_page = d.page.as_deref().is_some_and(|s| !s.trim().is_empty());
+            let has_run = !d.run.is_empty();
+            let ok = !d.id.trim().is_empty() && !d.title.trim().is_empty() && (!d.domains.is_empty() || !d.patterns.is_empty()) && match (has_page, has_run) {
+                (true, false) => true,
+                (false, true) => p.has("exec"),
+                _ => false,
+            };
+            if !ok {
+                crate::core::system::logging::warn(&format!("plugin {id}: downloader {} needs domains or patterns and either `page` or `run` with the 'exec' permission", d.id));
+                continue;
+            }
+            if c.downloaders.iter().any(|(other, x)| other == &id && x.id == d.id) {
+                continue;
+            }
+            d.run = p.resolve(&d.run);
+            d.dir = Some(p.dir.clone());
+            c.downloaders.push((id.clone(), d));
         }
         for f in &p.manifest.filters {
             c.filters.push((id.clone(), f.clone()));

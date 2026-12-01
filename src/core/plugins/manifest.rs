@@ -145,6 +145,82 @@ pub struct UrlDecl {
     pub dir: Option<PathBuf>,
 }
 
+/// One selectable choice inside a declarative downloader option (`kind: "select"`).
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct DownloaderChoiceDecl {
+    pub value: String,
+    pub label: String,
+}
+
+/// A declarative setting rendered natively with Curio's UI controls inside the Downloads sidebar.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct DownloaderOptionDecl {
+    pub key: String,
+    pub label: String,
+    /// `select`, `text`, `password`, or `boolean`.
+    #[serde(default)]
+    pub kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default: Option<serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub placeholder: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hint: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub options: Vec<DownloaderChoiceDecl>,
+    /// Option values that trigger `warn_text` (optionally limited to `warn_os`, e.g. `"windows"`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub warn_on: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub warn_text: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub warn_os: Option<String>,
+}
+
+/// A downloader registered into Curio's download queue (`downloaders[]`), backed by either a hidden runner page (`page`) or an external program (`run`).
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct DownloaderDecl {
+    pub id: String,
+    pub title: String,
+    #[serde(default)]
+    pub icon: Option<String>,
+    /// Hostnames (e.g. `youtube.com`) matching `http(s)://<domain>/*` and subdomains.
+    #[serde(default)]
+    pub domains: Vec<String>,
+    /// Whole addresses with `*` wildcards, as in `urls[]`.
+    #[serde(default)]
+    pub patterns: Vec<String>,
+    /// A hidden page of the plugin's own (`plugin.download`) that runs tools via `process.run`.
+    #[serde(default)]
+    pub page: Option<String>,
+    /// An external program given download details on stdin and emitting JSON lines on stdout.
+    #[serde(default)]
+    pub run: Vec<String>,
+    /// Key inside the plugin's settings object holding this downloader's declarative `options` (defaults to `id`).
+    #[serde(default)]
+    pub settings_key: Option<String>,
+    /// Declarative settings rendered natively by Curio with its own UI controls.
+    #[serde(default)]
+    pub options: Vec<DownloaderOptionDecl>,
+    /// An optional custom HTML settings page embedded inside the Downloads sidebar when `options` is empty.
+    #[serde(default)]
+    pub settings: Option<String>,
+    /// Tie-breaker when multiple downloaders match with equal specificity.
+    #[serde(default)]
+    pub priority: i32,
+    /// Simultaneous downloads for this handler (1 by default, up to 3).
+    #[serde(default)]
+    pub concurrency: Option<usize>,
+    /// Timeout in seconds for external program runs (7200 by default, up to 86400).
+    #[serde(default)]
+    pub timeout: Option<u64>,
+    /// Optional subset of the plugin's declared `tools[]` required by this specific downloader.
+    #[serde(default)]
+    pub tools: Vec<String>,
+    #[serde(skip)]
+    pub dir: Option<PathBuf>,
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct FilterDecl {
     pub id: String,
@@ -341,6 +417,8 @@ pub struct Manifest {
     #[serde(default)]
     pub urls: Vec<UrlDecl>,
     #[serde(default)]
+    pub downloaders: Vec<DownloaderDecl>,
+    #[serde(default)]
     pub filters: Vec<FilterDecl>,
     #[serde(default)]
     pub sorts: Vec<SortDecl>,
@@ -394,7 +472,7 @@ pub struct Plugin {
 impl Manifest {
     /// Whether it shows pages of its own, whose addresses carry its id.
     pub fn has_pages(&self) -> bool {
-        !self.windows.is_empty() || !self.tabs.is_empty() || self.settings.is_some() || self.widgets.iter().any(|w| w.page.is_some()) || self.formats.iter().any(|f| f.viewer.is_some() || f.thumbnail_page.is_some()) || self.extractors.iter().any(|e| e.page.is_some())
+        !self.windows.is_empty() || !self.tabs.is_empty() || self.settings.is_some() || self.widgets.iter().any(|w| w.page.is_some()) || self.formats.iter().any(|f| f.viewer.is_some() || f.thumbnail_page.is_some()) || self.extractors.iter().any(|e| e.page.is_some()) || self.downloaders.iter().any(|d| d.page.is_some() || d.settings.is_some())
     }
 }
 
@@ -407,10 +485,12 @@ impl Plugin {
         self.source == Source::Builtin || self.granted.iter().any(|g| g == perm)
     }
 
-    /// Resolve a command whose program may be relative to the plugin folder.
+    /// Resolve a command whose program may be relative to the plugin folder, expanding `{os}`, `{arch}` and `{exe}` placeholders.
     pub fn resolve(&self, argv: &[String]) -> Vec<String> {
         let mut v = argv.to_vec();
         if let Some(first) = v.first_mut() {
+            let exe = if cfg!(windows) { ".exe" } else { "" };
+            *first = first.replace("{os}", std::env::consts::OS).replace("{arch}", std::env::consts::ARCH).replace("{exe}", exe);
             let candidate = self.dir.join(&*first);
             if candidate.exists() {
                 *first = candidate.to_string_lossy().to_string();

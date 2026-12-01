@@ -191,9 +191,15 @@ pub(super) struct UrlsParams {
     /// A name for the item, when only one address is given.
     #[serde(default)]
     name: Option<String>,
-    /// Hand addresses a plugin takes over (its `urls` in plugin.json) to that plugin; true unless set to false. A plugin's own addresses never come back to it.
+    /// Hand addresses a plugin takes over (its `downloaders` or `urls` in plugin.json) to that plugin; true unless set to false. A plugin's own addresses never come back to it.
     #[serde(default)]
     handlers: Option<bool>,
+    /// Force a specific active downloader plugin by `"<plugin>/<id>"`, handling any address regardless of its declared domains or patterns.
+    #[serde(default)]
+    downloader: Option<String>,
+    /// Fetch title, thumbnail and size only, parking each item paused in the Downloads window until started.
+    #[serde(default)]
+    probe: bool,
     /// Sent as the `Referer` of each download, as the page that showed the file would; http and https only.
     #[serde(default)]
     referer: Option<String>,
@@ -209,6 +215,9 @@ pub(super) struct UrlsParams {
     /// A `Cookie` header for each download, as the browser sends it to that site: sent to the address's own host only, never to one a redirect leads to, and never stored. Not for plugins.
     #[serde(default)]
     cookies: Option<String>,
+    /// Structured browser cookies for each download (domain, path, secure, expires, name, value): held in memory only and materialized as a temporary Netscape `cookies.txt` for downloader plugins with the `cookies` permission. Not for plugins.
+    #[serde(default, rename = "cookieJar")]
+    cookie_jar: Option<Vec<downloads::CookieEntry>>,
     /// The `User-Agent` of each download, such as the browser's own.
     #[serde(default, rename = "userAgent")]
     user_agent: Option<String>,
@@ -368,6 +377,99 @@ pub(crate) fn import_download(db: &mut Db, ctx: &LibCtx, rec: &downloads::Record
     (piece_of(db, &place, &made, &answer), changed)
 }
 
+/// Imports one file emitted by a downloader plugin, merging optional per-file metadata while preserving the caller's destination and enforcing plugin field ownership.
+pub(crate) fn import_download_file(db: &mut Db, ctx: &LibCtx, rec: &downloads::Record, path: &Path, meta: downloads::FileMeta, plugin_id: &str) -> (Value, Changed) {
+    import_download_file_with_companions(db, ctx, rec, path, meta, Vec::new(), plugin_id)
+}
+
+/// Imports a downloaded primary file along with optional companion files (such as a model preview image and `.metadata.json` sidecar) grouped onto the created asset.
+pub(crate) fn import_download_file_with_companions(
+    db: &mut Db,
+    ctx: &LibCtx,
+    rec: &downloads::Record,
+    path: &Path,
+    meta: downloads::FileMeta,
+    companions: Vec<downloads::PreparedCompanion>,
+    plugin_id: &str,
+) -> (Value, Changed) {
+    let mut place: Placing = serde_json::from_value(rec.place.clone()).unwrap_or_default();
+    if let Ok(have) = db.folders() {
+        place.folders.retain(|f| have.iter().any(|h| h.id == *f));
+    }
+    if place.annotation.as_deref().is_none_or(|a| a.trim().is_empty()) {
+        if let Some(a) = meta.annotation.filter(|s| !s.trim().is_empty()) {
+            place.annotation = Some(a);
+        }
+    }
+    for tag in meta.tags {
+        let t = tag.trim();
+        if !t.is_empty() && !place.tags.iter().any(|x| x.eq_ignore_ascii_case(t)) {
+            place.tags.push(t.to_string());
+        }
+    }
+    if let Some(mf) = meta.fields {
+        let defs = db.fields().unwrap_or_default();
+        let target = place.fields.get_or_insert_with(serde_json::Map::new);
+        for (k, v) in mf {
+            if target.contains_key(&k) {
+                continue;
+            }
+            if defs.iter().find(|f| f.key == k).is_some_and(|f| crate::core::plugins::may_write_field(plugin_id, f)) {
+                target.insert(k, v);
+            }
+        }
+    }
+    let dup = on_duplicate(Some(&rec.on_duplicate)).unwrap_or_default();
+    let how = if rec.how == "window" { "window" } else { "api" };
+    let style = ctx.settings.read().name_suffix;
+    let folder = place.first();
+    let url = meta.url.filter(|u| !u.trim().is_empty()).or_else(|| place.source_url.clone()).unwrap_or_else(|| rec.url.clone());
+    let file_name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "download".into());
+    let raw_name = meta.name.filter(|n| !n.trim().is_empty()).or_else(|| rec.name.clone().filter(|n| !n.trim().is_empty())).unwrap_or_else(|| file_name.clone());
+    let ext = crate::core::system::filesystem::ext_of(Path::new(&file_name));
+    let name = if !ext.is_empty() && !crate::core::system::filesystem::ext_of(Path::new(&raw_name)).eq_ignore_ascii_case(&ext) {
+        crate::core::import::sanitize_name(&format!("{raw_name}.{ext}"))
+    } else {
+        crate::core::import::sanitize_name(&raw_name)
+    };
+    let failed = |e: String| (json!({"ids": [], "errors": [if e.starts_with(url.as_str()) { e } else { format!("{url}: {e}") }]}), Changed::default());
+    let before = match db.list_sizes() {
+        Ok(b) => b,
+        Err(e) => return failed(e),
+    };
+    let r = edits::import_checked(db, &ctx.paths, crate::core::import::Incoming::Moved(path), &name, Some(&url), folder, style, dup);
+    let _ = std::fs::remove_file(path);
+    let primary_id = r.as_ref().ok().and_then(|(id, _)| *id);
+    if let (Some(pid), false) = (primary_id, companions.is_empty()) {
+        // Match the primary file's stored stem so companions pair cleanly even when a filename clash appended a suffix.
+        let stored_name = db.asset(pid).ok().flatten().map(|a| a.name).unwrap_or_else(|| name.clone());
+        let stem = Path::new(&stored_name).file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| stored_name.clone());
+        let rule = format!("plugin:{plugin_id}");
+        for comp in companions {
+            let comp_name = crate::core::import::sanitize_name(&format!("{stem}{}", comp.suffix));
+            let imported = crate::core::import::import_one(db, &ctx.paths, crate::core::import::Incoming::Moved(&comp.path), &comp_name, None, OnClash::Keep, style, None);
+            let _ = std::fs::remove_file(&comp.path);
+            if let Ok((cid, _)) = imported {
+                let _ = db.group(pid, cid, &comp.role, &rule, Some(&comp.suffix), comp.cover);
+            }
+        }
+    } else {
+        for comp in companions {
+            let _ = std::fs::remove_file(&comp.path);
+        }
+    }
+    let mut made = Made::one(r, name);
+    for e in made.errors.iter_mut().filter(|e| !e.starts_with(url.as_str())) {
+        *e = format!("{url}: {e}");
+    }
+    let (answer, mut changed) = match settle(db, ctx, &place, &made, how, before) {
+        Ok(x) => x,
+        Err(e) => return failed(e),
+    };
+    changed.request = rec.request_id.clone();
+    (piece_of(db, &place, &made, &answer), changed)
+}
+
 /// An add's part of its call's answer, with what its notice shows: `{ ids, names, errors, duplicates, folder }`.
 fn piece_of(db: &Db, place: &Placing, made: &Made, answer: &ApiResult) -> Value {
     let ids: Vec<AssetId> = made.items.iter().map(|m| m.0).collect();
@@ -465,6 +567,25 @@ fn add_urls_once(c: &Ctx, p: UrlsParams, req: Option<crate::core::api::requests:
             return Err(bad("`cookies` is one `Cookie` header, up to 16 KB"));
         }
     }
+    if let Some(jar) = &p.cookie_jar {
+        if c.caller.plugin.is_some() {
+            return Err(ApiError::new("not_allowed", "`cookieJar` isn't for plugins"));
+        }
+        if jar.len() > 250 {
+            return Err(bad("`cookieJar` takes at most 250 entries"));
+        }
+        let mut total = 0usize;
+        for entry in jar {
+            let bad_field = |s: &str| s.contains(['\r', '\n', '\t', '\0']);
+            if entry.domain.trim().is_empty() || entry.name.trim().is_empty() || bad_field(&entry.domain) || bad_field(&entry.name) || bad_field(&entry.value) || entry.path.as_deref().is_some_and(bad_field) {
+                return Err(bad("`cookieJar` entries need clean domain, path, name and value fields"));
+            }
+            total += entry.domain.len() + entry.name.len() + entry.value.len() + entry.path.as_deref().map_or(1, str::len);
+            if total > 64 << 10 {
+                return Err(bad("`cookieJar` is up to 64 KB"));
+            }
+        }
+    }
     if p.user_agent.as_deref().is_some_and(|u| u.trim().is_empty() || u.len() > 512 || u.contains(['\r', '\n'])) {
         return Err(bad("`userAgent` is one line, up to 512 characters"));
     }
@@ -480,8 +601,36 @@ fn add_urls_once(c: &Ctx, p: UrlsParams, req: Option<crate::core::api::requests:
     if let Some(v) = req.as_ref().and_then(|r| queue.repeat(&r.key())) {
         return Ok(v);
     }
-    let (urls, handed, refused) = if p.handlers.unwrap_or(true) { hand_over(c, p.urls, &p.place)? } else { (p.urls, vec![], vec![]) };
-    if urls.is_empty() {
+    let (entries, handed, refused) = if let Some(forced) = p.downloader.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        let contrib = with_library(c.host, |lib| Ok(lib.contributions()))?;
+        let Some((plugin, d)) = contrib.downloaders.iter().find(|(pl, d)| crate::core::plugins::contributions::downloader_key(pl, &d.id) == forced && Some(pl.as_str()) != c.caller.plugin.as_deref()) else {
+            return Err(ApiError::new("not_found", format!("Downloader {forced} isn't active")));
+        };
+        let kind = if d.page.is_some() { downloads::RunnerKind::Page } else { downloads::RunnerKind::Program };
+        let dref = downloads::DownloaderRef { plugin: plugin.clone(), id: d.id.clone(), title: d.title.clone(), kind, page: d.page.clone() };
+        (p.urls.into_iter().map(|u| (u, Some(dref.clone()))).collect(), vec![], vec![])
+    } else if p.handlers.unwrap_or(true) {
+        let contrib = with_library(c.host, |lib| Ok(lib.contributions()))?;
+        let disabled = c.host.config().disabled_downloaders;
+        let mut matched: Vec<(String, Option<downloads::DownloaderRef>)> = Vec::new();
+        let mut rest_urls = Vec::new();
+        for u in p.urls {
+            if let Some((plugin, d)) = contrib.downloader_for(&u, c.caller.plugin.as_deref(), &disabled) {
+                let kind = if d.page.is_some() { downloads::RunnerKind::Page } else { downloads::RunnerKind::Program };
+                matched.push((u, Some(downloads::DownloaderRef { plugin: plugin.clone(), id: d.id.clone(), title: d.title.clone(), kind, page: d.page.clone() })));
+            } else {
+                rest_urls.push(u);
+            }
+        }
+        let (rest, handed, refused) = hand_over(c, rest_urls, &p.place)?;
+        for u in rest {
+            matched.push((u, None));
+        }
+        (matched, handed, refused)
+    } else {
+        (p.urls.into_iter().map(|u| (u, None)).collect(), vec![], vec![])
+    };
+    if entries.is_empty() {
         if handed.is_empty() {
             return Err(ApiError::new("failed", refused.join("; ")));
         }
@@ -491,21 +640,24 @@ fn add_urls_once(c: &Ctx, p: UrlsParams, req: Option<crate::core::api::requests:
     crate::core::api::operations::item_edits::check_plugin_fields(c, p.place.fields.as_ref())?;
     let (place, how) = (p.place.json(), how(c));
     let on_duplicate = p.on_duplicate.unwrap_or_else(|| "keep".into());
-    let news = urls
+    let has_plugin_dl = entries.iter().any(|(_, d)| d.is_some());
+    let news: Vec<downloads::New> = entries
         .into_iter()
-        .map(|url| {
-            let link = save_as == "link" || (save_as == "auto" && crate::core::thumbs::links::youtube_id(&url).is_some());
+        .map(|(url, downloader)| {
+            let link = downloader.is_none() && (save_as == "link" || (save_as == "auto" && crate::core::thumbs::links::youtube_id(&url).is_some()));
             downloads::New {
-                ask: downloads::Ask { url, referer: p.referer.clone(), cookies: p.cookies.clone(), user_agent: p.user_agent.clone() },
+                ask: downloads::Ask { url, referer: p.referer.clone(), cookies: p.cookies.clone(), cookie_jar: p.cookie_jar.clone(), user_agent: p.user_agent.clone() },
                 alternates: p.alternates.clone(),
                 place: place.clone(),
                 name: name.clone(),
-                save_as: if link { "link" } else { save_as },
+                save_as: if downloader.is_some() { "auto" } else if link { "link" } else { save_as },
                 on_duplicate: on_duplicate.clone(),
                 how,
                 request_id: req.as_ref().map(|r| r.id.clone()),
                 request_key: req.as_ref().map(|r| r.key()),
                 notify: c.caller.kind == CallerKind::Web,
+                downloader,
+                probe: p.probe,
             }
         })
         .collect();
@@ -524,7 +676,7 @@ fn add_urls_once(c: &Ctx, p: UrlsParams, req: Option<crate::core::api::requests:
         })),
     );
     let queued = json!({"success": true, "queued": true});
-    let mut out = if p.wait.unwrap_or(true) { rx.recv_timeout(URL_WAIT).unwrap_or(Ok(queued))? } else { queued };
+    let mut out = if p.wait.unwrap_or(true) && !has_plugin_dl && !p.probe { rx.recv_timeout(URL_WAIT).unwrap_or(Ok(queued))? } else { queued };
     if !handed.is_empty() || !refused.is_empty() {
         if let Some(e) = out["errors"].as_array_mut() {
             e.extend(refused.into_iter().map(Value::String));

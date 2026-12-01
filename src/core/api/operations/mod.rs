@@ -1,6 +1,7 @@
 //! The operations. Parameters are typed structs: their doc comments and serde shape give the schema MCP and the docs show.
 
 mod archives;
+mod downloads;
 mod fields;
 mod folders;
 pub(crate) mod item_adds;
@@ -11,7 +12,7 @@ mod jobs;
 mod libraries;
 mod library_data;
 mod locations;
-mod plugin_data;
+pub(crate) mod plugin_data;
 mod smart_folders;
 mod tags;
 mod windows;
@@ -373,6 +374,12 @@ pub(super) fn all() -> Vec<Op> {
         op("job.list", LibraryRead, R, "Running jobs and those that ended in the last ten minutes; a plugin gets its own", job_list).app().returns("Job[]"),
         op("job.get", LibraryRead, R, "One job: its progress, and once it ends its result or error", job_get).app().returns("Job"),
         op("process.run", Exec, Wr, "Run one of the plugin's programs, or a tool it lists in `tools`, as a job: its output comes as job.output events, cancelling stops it and everything it started, and it works in a folder of its own in Curio's temporary space. Answers at once with the job, or with `wait` when it ends", process_run).app().plugins().returns("ProcessRun"),
+        op("download.progress", LibraryRead, Wr, "Report progress, resolved title, status text, preview thumbnail URL or a child process.run job for a running downloader entry; answers whether the download was cancelled", downloads::download_progress).plugins().returns("{ cancelled: boolean }"),
+        op("download.expand", LibraryRead, Wr, "Replace a running playlist or multi-item post download with individual queue entries inheriting destination metadata and cookies", downloads::download_expand).plugins().returns("{ ids: string[] }"),
+        op("download.request", Network, Wr, "Fetch a small UTF-8 HTTP response (up to 2 MB) for a running downloader entry, enforcing the plugin's network allowlist", downloads::download_request).plugins().returns("{ status: number; url: string; contentType: string; body: string; json: unknown }"),
+        op("download.fetch", FilesWrite, Wr, "Stream a file (and optional preview/metadata companions) over HTTP in Curio with live progress and import it under the download's destination metadata", downloads::download_fetch).plugins().returns("{ ids: string[]; names: string[]; errors: string[]; duplicates: unknown[]; folder: string | null }"),
+        op("download.file", FilesWrite, Wr, "Import a downloaded file from the plugin's own process.run folder into the library under the download's destination metadata", downloads::download_file).plugins().returns("{ ids: string[]; names: string[]; errors: string[]; duplicates: unknown[]; folder: string | null }"),
+        op("download.finish", LibraryRead, Wr, "Mark a running downloader entry as completed, or failed with an optional error message and log tail", downloads::download_finish).plugins().returns("Done"),
         op("archive.list", FilesRead, R, "What a ZIP, CBZ, EPUB, 7z or CB7 item holds, in reading order (folder by folder, `page2` before `page10`), each entry with its size and whether it is a picture; pictures with the size they show at and whether they move, read from their first bytes (in a 7z, once it has been unpacked for reading), unless `sizes` is false", archive_list).returns("{ entries: { name: string; size: number; picture: boolean; width?: number; height?: number; animated?: boolean }[] }"),
         op("archive.entry", FilesRead, R, "One entry of an archive item; over HTTP the answer is the entry itself", archive_entry).bytes(false).returns("Blob"),
         op("archive.entryUrl", FilesRead, R, "An address a plugin's page shows an archive's entry from, as `<img>` takes it; with `size` a picture comes scaled to that long edge, as item.previewUrl does", archive_entry_url).pages().returns("{ url: string }"),

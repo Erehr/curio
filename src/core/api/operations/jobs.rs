@@ -105,6 +105,9 @@ pub(super) struct ProcessRun {
     /// Seconds before the program is stopped: an hour unless set, at most a day.
     #[serde(default)]
     timeout: Option<u64>,
+    /// Running download id owned by this plugin; required to substitute `{cookies}` in `args` with a temporary Netscape `cookies.txt` file (needs the `cookies` permission).
+    #[serde(default)]
+    download: Option<String>,
 }
 
 /// What a run keeps of each pipe for its result.
@@ -139,7 +142,11 @@ fn clear_old_runs() {
     let day = std::time::SystemTime::now() - Duration::from_secs(24 * 3600);
     for e in rd.flatten() {
         if e.metadata().and_then(|m| m.modified()).is_ok_and(|t| t < day) {
-            let _ = std::fs::remove_dir_all(e.path());
+            if e.path().is_dir() {
+                let _ = std::fs::remove_dir_all(e.path());
+            } else {
+                let _ = std::fs::remove_file(e.path());
+            }
         }
     }
 }
@@ -149,7 +156,7 @@ pub(super) fn process_run(c: &Ctx, p: ProcessRun) -> ApiResult {
     let mut found = None;
     let _ = c.host.with_library(&mut |lib| found = lib.plugins().into_iter().find(|x| x.manifest.id == id));
     let plugin = found.ok_or_else(|| ApiError::new("not_allowed", format!("The plugin {id} isn't loaded")))?;
-    let (argv, name) = match (p.program, p.tool) {
+    let (mut argv, name) = match (p.program, p.tool) {
         (Some(prog), None) if !prog.is_empty() => {
             let name = Path::new(&prog[0]).file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
             (plugin.resolve(&prog), name)
@@ -166,6 +173,22 @@ pub(super) fn process_run(c: &Ctx, p: ProcessRun) -> ApiResult {
         }
         _ => return Err(bad("Give either `program` or `tool`")),
     };
+    let wants_cookies = argv.iter().skip(1).any(|a| a.contains("{cookies}"));
+    let cookie_text = if wants_cookies {
+        let dl_id = p.download.as_deref().map(str::trim).filter(|s| !s.is_empty()).ok_or_else(|| bad("Using `{cookies}` requires `download` naming a running download"))?;
+        if !c.caller.may(Perm::Cookies) {
+            return Err(ApiError::new("not_allowed", format!("Using browser cookies needs the cookies permission, which {} doesn't have", c.caller.name)));
+        }
+        let mut res: Option<Result<Option<String>, String>> = None;
+        let _ = c.host.with_library(&mut |lib| {
+            let q = lib.downloads(&c.host.data_dir(), c.host.events());
+            res = Some(q.cookies_for_plugin(dl_id, &id));
+        });
+        let text = res.ok_or_else(|| ApiError::new("no_library", "No library open"))?.map_err(|e| ApiError::new("not_allowed", e))?;
+        Some(text.ok_or_else(|| bad("That download has no cookies"))?)
+    } else {
+        None
+    };
     clear_old_runs();
     let title = p.title.filter(|t| !t.trim().is_empty()).unwrap_or(name);
     let (job, stop) = crate::core::api::jobs::start(c.host.events(), Some(&id), &title, 0.0);
@@ -174,11 +197,28 @@ pub(super) fn process_run(c: &Ctx, p: ProcessRun) -> ApiResult {
         let _ = crate::core::api::jobs::finish(&job, None, None, Some(e.to_string()));
         return Err(ApiError::new("failed", format!("Couldn't make the run's folder: {e}")));
     }
+    let mut cookie_guard = crate::core::import::downloads::RemoveOnDrop(None);
+    if let Some(text) = cookie_text {
+        // Keep the temporary cookie jar outside `CURIO_RUN_FOLDER` so `download.file` and `may_name` cannot import it.
+        let cookie_path = runs_dir().join(format!("{job}.cookies.txt"));
+        if let Err(e) = crate::core::import::downloads::write_private_file(&cookie_path, text.as_bytes()) {
+            let _ = crate::core::api::jobs::finish(&job, None, None, Some(e.to_string()));
+            return Err(ApiError::new("failed", format!("Couldn't write temporary cookies file: {e}")));
+        }
+        let path_str = cookie_path.to_string_lossy().to_string();
+        for arg in argv.iter_mut().skip(1) {
+            if arg.contains("{cookies}") {
+                *arg = arg.replace("{cookies}", &path_str);
+            }
+        }
+        cookie_guard.0 = Some(cookie_path);
+    }
     let timeout = Duration::from_secs(p.timeout.unwrap_or(3600).clamp(1, 24 * 3600));
     let (tx, rx) = crossbeam_channel::bounded::<Value>(1);
     let (job2, folder2, plugin_id) = (job.clone(), folder.clone(), id.clone());
     let stdin = p.stdin;
     std::thread::spawn(move || {
+        let _cookie_guard = cookie_guard;
         let token = crate::core::api::programs::issue(&plugin_id);
         let mut env = token.env.clone();
         env.push(("CURIO_JOB".into(), job2.clone()));
@@ -194,6 +234,7 @@ pub(super) fn process_run(c: &Ctx, p: ProcessRun) -> ApiResult {
             }
         };
         let r = crate::core::system::process::run_lines(&argv[0], &argv[1..], stdin.as_deref().map(str::as_bytes), Some(&folder2), &env, timeout, &stop, &mut each, RUN_KEEP);
+        drop(_cookie_guard);
         for (k, (lines, _)) in held.into_iter().enumerate() {
             if !lines.is_empty() {
                 flush(k, lines);

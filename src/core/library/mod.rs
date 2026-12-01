@@ -71,6 +71,7 @@ pub enum LibEvent {
     Progress(Said),
     Done(Said),
     Error(Said),
+    Downloads,
 }
 
 type WriteFn = Box<dyn FnOnce(&mut Db, &Ctx) -> DbResult<Changed> + Send>;
@@ -497,7 +498,12 @@ impl Library {
 
     /// The library's downloads, read from the app's data in `data_dir` the first time, when unfinished ones go on.
     pub fn downloads(&self, data_dir: &Path, hub: Option<Arc<crate::core::api::events::Hub>>) -> Arc<crate::core::import::downloads::Queue> {
-        self.downloads.get_or_init(|| crate::core::import::downloads::Queue::open(data_dir, self.paths(), self.poster(), hub)).clone()
+        self.downloads.get_or_init(|| crate::core::import::downloads::Queue::open(data_dir, self.paths(), self.poster(), self.ctx.clone(), hub)).clone()
+    }
+
+    /// Compact summary of active/waiting/failed downloads for the window's status poll.
+    pub fn downloads_summary(&self) -> serde_json::Value {
+        self.downloads.get().map(|q| q.summary()).unwrap_or_else(|| serde_json::json!({"active": 0, "waiting": 0, "failed": 0, "progress": null}))
     }
 
     /// Downloads waiting or running.
