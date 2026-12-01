@@ -85,14 +85,16 @@ const COL_GAP = 0.84
 const ROW_END = 2.38
 const listGaps = computed(() => Math.ceil(Math.max(0, columns.value.length - 1) * rem(COL_GAP) * spacingScale()))
 const rowEndPx = computed(() => Math.ceil(rem(ROW_END)))
+const listPad = computed(() => Math.round(rem(0.98) * spacingScale()))
+const gridPad = computed(() => (isList.value ? 0 : PAD))
 const listContentW = computed(() => {
   const cols = columns.value.reduce((n, c) => n + c.w, 0)
-  return Math.max(width.value, PAD * 2 + nameLead.value + cols + listGaps.value + rowEndPx.value)
+  return Math.max(width.value, listPad.value * 2 + nameLead.value + cols + listGaps.value + rowEndPx.value)
 })
 // the width the columns have before the list scrolls sideways, which auto fit shares out
-const columnRoom = computed(() => width.value - PAD * 2 - nameLead.value - rowEndPx.value - listGaps.value)
+const columnRoom = computed(() => width.value - listPad.value * 2 - nameLead.value - rowEndPx.value - listGaps.value)
 const scrollLeft = ref(0)
-const contentW = computed(() => Math.max(80, (isList.value ? listContentW.value : width.value) - PAD * 2))
+const contentW = computed(() => Math.max(80, isList.value ? listContentW.value : width.value - PAD * 2))
 const gapPx = computed(() => Math.round(GRID_GAP * spacingScale()))
 const headH = computed(() => Math.round(rem(2.38)))
 const secGap = computed(() => Math.round(rem(1.12) * spacingScale()))
@@ -113,7 +115,7 @@ const subLayout = computed(() => computeFolderSection(lay.value.view, subs.value
 const subStackPad = computed(() => (subLayout.value.faceH >= 56 ? Math.round(Math.min(8, Math.max(4, subLayout.value.faceH * 0.05))) : 0))
 const subIconSize = computed(() => Math.min(48, Math.max(20, Math.round((subLayout.value.w[0] || lay.value.size) / 4))))
 const subListIcon = computed(() => Math.min(28, Math.max(18, Math.round(rowH.value * 0.55))))
-const itemsTop = computed(() => PAD + (hasSubs.value ? subLayout.value.height : 0))
+const itemsTop = computed(() => gridPad.value + (hasSubs.value ? subLayout.value.height : 0))
 
 const pickedSub = ref(null)
 let firstSubClick = null
@@ -156,7 +158,7 @@ function toggleSubsOpen() {
 const subCount = (sub) => coverOf(sub)?.count ?? sub.count
 function subStyle(i) {
   const F = subLayout.value
-  return { left: F.x[i] + PAD + 'px', top: F.y[i] + PAD + 'px', width: F.w[i] + 'px', height: F.h[i] + 'px' }
+  return { left: F.x[i] + gridPad.value + 'px', top: F.y[i] + gridPad.value + 'px', width: F.w[i] + 'px', height: F.h[i] + 'px' }
 }
 function subCellText(c, sub) {
   if (c.id === 'kind') return t('grid.subfolders.kind')
@@ -268,7 +270,7 @@ function moved(y, dy) {
 const visibleSubs = computed(() => {
   const F = subLayout.value
   if (!F.count || F.collapsed) return []
-  const y0 = scrollTop.value - PAD
+  const y0 = scrollTop.value - gridPad.value
   const y1 = y0 + height.value
   const idxs = visibleFolderIndices(F, y0 - READY, y1 + READY)
   const out = idxs.map((i) => ({ i, sub: subs.value[i] })).filter((x) => x.sub)
@@ -551,7 +553,7 @@ defineExpose({
 
 function cellStyle(i) {
   const L0 = layoutRef.value
-  return { left: L0.x[i] + PAD + 'px', top: L0.y[i] + itemsTop.value + 'px', width: L0.w[i] + 'px', height: L0.h[i] + 'px' }
+  return { left: L0.x[i] + gridPad.value + 'px', top: L0.y[i] + itemsTop.value + 'px', width: L0.w[i] + 'px', height: L0.h[i] + 'px' }
 }
 
 // a double-click must begin on the same item, so a click carried over from a replaced view (such as opening a folder) only selects
@@ -573,6 +575,12 @@ function dbl(e, i, id) {
 }
 function down(e, i, id) {
   if (e.button !== 0) return
+  // Shift+drag starts rubber-band selection over items (needed in full-width list view and convenient in all views); a Shift+click without moving still runs selectRange in `click`.
+  if (e.shiftKey) {
+    e.stopPropagation()
+    startBand(e, true)
+    return
+  }
   const from = S.scope.kind === 'folder' ? S.scope.id : null
   const root = S.scope.kind === 'root' ? S.scope.id : null
   const trashed = S.scope.kind === 'trash'
@@ -730,11 +738,15 @@ function listEnter(e, it) {
 }
 const bgClass = computed(() => 'bg-' + (lay.value.thumbBg || 'auto'))
 
-// rubber-band selection on the empty background
+// rubber-band selection on the empty background, or over items while holding Shift
 let bandOff = null
 function bgDown(e) {
   if (e.button === 1 && e.currentTarget === scroller.value) return middleScroll(e)
   if (e.button !== 0 || e.target !== e.currentTarget) return
+  startBand(e, false)
+}
+function startBand(e, onItem) {
+  if (onItem) e.preventDefault()
   bandOff?.()
   firstClickId = null
   pickedSub.value = null
@@ -754,7 +766,7 @@ function bgDown(e) {
     band.value = b
     const L0 = layoutRef.value
     const hits = visibleRange(L0, b.y - itemsTop.value, b.y + b.h - itemsTop.value).filter((i) => {
-      const x = L0.x[i] + PAD
+      const x = L0.x[i] + gridPad.value
       const y = L0.y[i] + itemsTop.value
       return x < b.x + b.w && x + L0.w[i] > b.x && y < b.y + b.h && y + L0.h[i] > b.y
     })
@@ -765,8 +777,13 @@ function bgDown(e) {
   const up = () => {
     bandOff?.()
     band.value = null
-    if (!moved && !additive) clearSelection()
-    else loadDetail()
+    if (moved && onItem) {
+      const swallow = (ev) => ev.stopPropagation()
+      window.addEventListener('click', swallow, { capture: true, once: true })
+      setTimeout(() => window.removeEventListener('click', swallow, { capture: true }), 0)
+    }
+    if (!moved && !additive && !onItem) clearSelection()
+    else if (moved) loadDetail()
   }
   bandOff = () => {
     window.removeEventListener('pointermove', move)
@@ -815,15 +832,15 @@ const thumb = thumbOf
     </div>
 
     <template v-else>
-      <DisplayGridListHeader v-if="isList" :pad="PAD" :scrollbar="scrollbarW" :content-width="listContentW" :room="columnRoom" :name-lead="nameLead" :offset="scrollLeft" />
+      <DisplayGridListHeader v-if="isList" :pad="listPad" :scrollbar="scrollbarW" :content-width="listContentW" :room="columnRoom" :name-lead="nameLead" :offset="scrollLeft" />
       <div ref="scroller" class="scroller" :class="{ sideways: isList }" @scroll="onScroll" @pointerdown="bgDown" @mousedown.middle.prevent @wheel="wheel" @contextmenu="bgContext">
-        <div class="inner" :style="{ height: (layoutRef?.height || 0) + itemsTop + PAD + 'px', width: isList ? listContentW + 'px' : undefined }" @pointerdown="bgDown">
+        <div class="inner" :style="{ height: (layoutRef?.height || 0) + itemsTop + gridPad + 'px', width: isList ? listContentW + 'px' : undefined, '--list-pad': listPad + 'px' }" @pointerdown="bgDown">
           <template v-if="hasSubs">
             <DisplayGridSectionHeader
               :title="$t('grid.subfolders.title')"
               :count="subs.length"
               :collapsed="!!lay.subfoldersClosed"
-              :style="{ left: PAD + 'px', top: PAD + subLayout.headerY + 'px', width: contentW + 'px' }"
+              :style="{ left: gridPad + 'px', top: gridPad + subLayout.headerY + 'px', width: contentW + 'px', paddingInline: isList ? listPad + 'px' : undefined }"
               @toggle="toggleSubsOpen"
             >
               <template #right>
@@ -907,7 +924,7 @@ const thumb = thumbOf
             :title="sectionTitle(sec)"
             :count="sec.count"
             :collapsed="sec.collapsed"
-            :style="{ left: PAD + 'px', top: sec.headerY + itemsTop + 'px', width: contentW + 'px' }"
+            :style="{ left: gridPad + 'px', top: sec.headerY + itemsTop + 'px', width: contentW + 'px', paddingInline: isList ? listPad + 'px' : undefined }"
             @toggle="toggleGroup(sec.key)"
             @contextmenu="openSecMenu($event, sec)"
           />
@@ -1029,7 +1046,7 @@ const thumb = thumbOf
 .cap-dots { display: flex; align-items: center; justify-content: center; gap: calc(0.21rem * var(--g)); height: round(1.12rem, 1px); }
 .cap-dots i { width: round(0.77rem, 1px); height: round(0.77rem, 1px); border-radius: var(--round); display: block; }
 .band { position: absolute; border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 15%, transparent); pointer-events: none; }
-.lrow { position: absolute; display: flex; align-items: center; gap: calc(0.84rem * var(--g)); padding-right: 2.38rem; border-radius: calc(6px * var(--r)); font-size: 1rem; }
+.lrow { position: absolute; display: flex; align-items: center; gap: calc(0.84rem * var(--g)); padding-left: var(--list-pad); padding-right: calc(var(--list-pad) + 2.38rem); box-sizing: border-box; border-radius: 0; font-size: 0.92rem; }
 .lrow.odd { background: color-mix(in srgb, var(--hover) 45%, transparent); }
 .lrow:hover { background: var(--hover); }
 .lrow.sel { background: var(--selection); }

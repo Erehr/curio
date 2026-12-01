@@ -384,7 +384,7 @@ const menuItems = () => {
 </template>
 
 <style scoped>
-.list-head { position: relative; flex: none; height: round(2.52rem, 1px); overflow: hidden; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); font-size: 1rem; color: var(--text-muted); }
+.list-head { position: relative; flex: none; height: round(2.52rem, 1px); overflow: hidden; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); font-size: 0.92rem; font-weight: 500; color: var(--text-muted); }
 .lh-inner { display: flex; align-items: center; gap: calc(0.84rem * var(--g)); height: 100%; }
 .lh { position: relative; display: flex; align-items: center; gap: calc(0.28rem * var(--g)); flex: none; height: 100%; min-width: 0; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; text-align: left; }
 .lh.fixed { cursor: default; }
@@ -396,6 +396,6 @@ const menuItems = () => {
 .edge.after { right: -0.7rem; border-right: 1px solid transparent; }
 .lh:hover .edge.after { border-right-color: var(--border); }
 .lh-anchor { position: absolute; top: 0; bottom: 0; width: 0; pointer-events: none; }
-.lh-add { position: absolute; top: 0.28rem; height: round(1.96rem, 1px); min-width: round(1.96rem, 1px); background: var(--bg); }
+.lh-add { position: absolute; top: 0.28rem; height: round(1.96rem, 1px); min-width: round(1.96rem, 1px); }
 .col-menu { width: round(17.5rem, 1px); }
 </style>
