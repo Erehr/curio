@@ -32,10 +32,9 @@ const smartParent = computed(() => new Map(S.sidebar.smart.map((s) => [s.id, s.p
 const ownViews = () => S.ui.folderViews?.[S.startup.current || '']
 const normDir = (p) => String(p || '').replace(/\\/g, '/').replace(/^\/+|\/+$/g, '')
 
-/** Override keys from the current folder, smart folder or location up to its topmost ancestor (excluding `'all'`). */
-function scopeChain() {
-  const sc = S.scope
-  if (sc.ids) return []
+/** Override keys from a folder, smart folder or location up to its topmost ancestor (excluding `'all'`). */
+function scopeChain(sc = S.scope) {
+  if (!sc || sc.ids) return []
   if (sc.kind === 'folder' && sc.path == null && sc.id != null) {
     const out = []
     for (let id = sc.id, n = 0; id != null && n < 64; n++, id = folderParent.value.get(id)) out.push(String(id))
@@ -131,6 +130,34 @@ export const L = () => {
       },
     })
     routed.set(d, r)
+  }
+  return r
+}
+
+const routedShown = new WeakMap()
+/** The display layout for the results currently on screen (`S.resultsScope`), so switching scopes keeps the old layout until the new scope's results arrive. */
+export const shownL = () => {
+  const d = S.ui.display
+  let r = routedShown.get(d)
+  if (!r) {
+    r = new Proxy(d, {
+      get: (t, k, rec) => {
+        if (isArrangeKey(k)) return arrangement(currentAspect())[k]
+        if (FOLDER_VIEW_SET.has(k)) {
+          const own = ownViews()
+          if (own) {
+            for (const key of scopeChain(S.resultsScope || S.scope)) if (own[key]?.[k] !== undefined) return own[key][k]
+            if (own[LIB_VIEW_KEY]?.[k] !== undefined) return own[LIB_VIEW_KEY][k]
+          }
+        }
+        return Reflect.get(t, k, rec)
+      },
+      set: (_t, k, v) => {
+        L()[k] = v
+        return true
+      },
+    })
+    routedShown.set(d, r)
   }
   return r
 }

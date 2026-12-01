@@ -6,7 +6,7 @@ let kept = null
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, reactive } from 'vue'
 import Checkbox from 'openvue/checkbox'
-import { badgeShown, L } from '../layout/arrangement.js'
+import { badgeShown, shownL } from '../layout/arrangement.js'
 import { filterQuery } from '../filters/query.js'
 import { tagTint } from '../tags/tags.js'
 import { S } from '../app/state.js'
@@ -39,7 +39,7 @@ import { allColumns, activeCardFields, fmtDay, fmtDate, listRowHeight } from './
 import { sectionTitle, scopeSubs, openSubfolder, coverOf, coverPic, ensureSubCovers, retryEmptyCovers, subfolderMenuItems, renameSubfolder, deleteSubfolder } from './groupLabels.js'
 import { t } from '../shared/i18n.js'
 
-const lay = computed(() => L())
+const lay = computed(() => shownL())
 const scroller = ref()
 const width = ref(800)
 const height = ref(600)

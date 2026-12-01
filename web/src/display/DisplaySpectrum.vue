@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { L } from '../layout/arrangement.js'
+import { shownL } from '../layout/arrangement.js'
 import { S } from '../app/state.js'
 import { ensureItems, viewRequest } from '../library/results.js'
 import { selectOnly, toggleSelect, selectRange, clearSelection, loadDetail } from '../library/selection.js'
@@ -25,7 +25,7 @@ import { scopeSubs, openSubfolder, coverOf, coverPic, coverColor, ensureSubCover
 
 // The Spectrum view: pictures on a disc by hue and lightness (spectrumLayout.js). The middle button moves about, and the wheel zooms about the pointer.
 // Moving about moves one layer under the pictures; which pictures are there is worked out again only every STEP units, so a pan redraws nothing in between.
-const lay = computed(() => L())
+const lay = computed(() => shownL())
 const host = ref()
 const menu = ref()
 const subMenu = ref()

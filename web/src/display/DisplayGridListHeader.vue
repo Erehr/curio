@@ -4,7 +4,7 @@ import Popover from 'openvue/popover'
 import AppGroupedList from '../shared/AppGroupedList.vue'
 import AppMenu from '../shared/AppMenu.vue'
 import { S } from '../app/state.js'
-import { L } from '../layout/arrangement.js'
+import { shownL } from '../layout/arrangement.js'
 import { saveUi } from '../app/preferences.js'
 import { allColumns, listRowHeight, nextSort, sortedBy } from './listColumns.js'
 import { ownerIcon, ownerName } from '../filters/query.js'
@@ -16,7 +16,7 @@ import { t } from '../shared/i18n.js'
 
 // The list view's header: click a column to sort by it (again to turn it around), drag the edge on its right to resize it, drag the name to move it, right-click for fitting and hiding. The + opens the list of every column there is.
 const props = defineProps({ pad: Number, scrollbar: Number, contentWidth: Number, room: Number, offset: Number, nameLead: Number })
-const lay = computed(() => L())
+const lay = computed(() => shownL())
 const every = computed(() => allColumns(S.sidebar.fields, S.contrib.columns))
 const cols = computed(() => lay.value.listCols.map((c) => {
   const def = every.value.find((x) => x.id === c.id)

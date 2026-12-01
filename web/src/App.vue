@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onMounted, onBeforeUnmount, provide, ref, watch } from 'vue'
 import { S } from './app/state.js'
-import { L, activeZone, dockSide, currentAspect, liveScreen } from './layout/arrangement.js'
+import { L, shownL, activeZone, dockSide, currentAspect, liveScreen } from './layout/arrangement.js'
 import { cardFieldsFor } from './display/listColumns.js'
 import { saveUi } from './app/preferences.js'
 import { requestSearch } from './library/results.js'
@@ -37,6 +37,7 @@ import { startPageJobs } from './plugins/pageJobs.js'
 import { PIN_TOP, baseOf, tabKey } from './layout/widgets.js'
 
 const lay = computed(() => L())
+const shownLay = computed(() => shownL())
 const gridRef = ref(null)
 // Tab plugins opened so far; a tab whose plugin went away returns the view to the grid
 const visitedTabs = ref([])
@@ -290,7 +291,7 @@ void currentAspect
           <WelcomeScreen v-if="!S.libOpen" />
           <template v-else>
             <TagsView v-if="!S.viewer && S.view === 'tags'" />
-            <DisplaySpectrum v-else-if="!S.view.startsWith('tab:') && S.view !== 'tags' && lay.view === 'spectrum'" ref="gridRef" :class="{ behind: !!S.viewer }" :inert="!!S.viewer" />
+            <DisplaySpectrum v-else-if="!S.view.startsWith('tab:') && S.view !== 'tags' && shownLay.view === 'spectrum'" ref="gridRef" :class="{ behind: !!S.viewer }" :inert="!!S.viewer" />
             <DisplayGrid v-else-if="!S.view.startsWith('tab:') && S.view !== 'tags'" ref="gridRef" :class="{ behind: !!S.viewer }" :inert="!!S.viewer" />
             <ItemViewer v-if="S.viewer" />
           </template>
