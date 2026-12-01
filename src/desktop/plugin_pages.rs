@@ -343,7 +343,7 @@ pub(super) async fn plugin_window(app: tauri::AppHandle, state: tauri::State<'_,
         }
     }
     let label = format!("{PLUGIN_WINDOW_PREFIX}{}", fastrand::u32(..));
-    state.plugin_windows.lock().insert(label.clone(), PluginWin { plugin: plugin.clone(), window: w.id.clone(), page: w.page.clone(), title: w.title.clone(), run });
+    state.plugin_windows.lock().insert(label.clone(), PluginWin { plugin: plugin.clone(), window: w.id.clone(), page: w.page.clone(), title: w.title.clone(), library_id: state.library_id(), run });
     let url = format!("index.html?plugin={}&page={}", p.manifest.id, w.id);
     let built = crate::desktop::system::material::sized(crate::desktop::system::material::frame(own_data(tauri::WebviewWindowBuilder::new(&app, label, tauri::WebviewUrl::App(url.into())))), &app, w.width.unwrap_or(900).clamp(320, 4000) as f64, w.height.unwrap_or(640).clamp(240, 3000) as f64)
         .focused(!background())
@@ -363,6 +363,9 @@ pub(super) async fn plugin_window(app: tauri::AppHandle, state: tauri::State<'_,
 #[tauri::command]
 pub(super) fn plugin_window_info(window: tauri::WebviewWindow, state: tauri::State<AppState>) -> Option<serde_json::Value> {
     let w = state.plugin_windows.lock().get(window.label()).cloned()?;
+    if w.library_id != state.library_id() {
+        return None;
+    }
     Some(serde_json::json!({ "plugin": w.plugin, "window": w.window, "page": w.page, "title": w.title, "run": w.run }))
 }
 

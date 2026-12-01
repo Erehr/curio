@@ -53,6 +53,19 @@ fn viewer_page_label(window: &str) -> String {
     format!("{WEB_WINDOW_PREFIX}-in-{window}")
 }
 
+/// Closes the embedded link viewer page attached to `window`, if one is open.
+pub(super) fn close_viewer_page(app: &tauri::AppHandle, window: &str) {
+    let label = viewer_page_label(window);
+    if let Some(p) = app.get_webview(&label) {
+        let _ = p.close();
+        #[cfg(target_os = "macos")]
+        {
+            let window = window.to_string();
+            let _ = app.run_on_main_thread(move || forget_escape(&window));
+        }
+    }
+}
+
 /// A link's page in the viewer: a web view of its own laid over the viewer's stage, in physical pixels of the window. `open` loads `url` there, `place` moves it or, with no `rect`, hides it under an overlay, `close` ends it.
 #[tauri::command]
 pub(super) async fn viewer_page(window: tauri::Window, op: String, url: Option<String>, rect: Option<[f64; 4]>) -> R<()> {

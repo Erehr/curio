@@ -72,18 +72,23 @@ async function runAfterOpen() {
   clearRootDirs()
   clearSelection()
   S.scanning = {}
+  S.viewer = null
   S.scope = { kind: 'all', id: 0 }
   S.sideSel = { kind: null, ids: [], anchor: null }
   if (!S.libOpen) {
-    S.viewer = null
     S.view = 'grid'
     S.sidebar = { counts: {}, folders: [], tags: [], tagGroups: [], smart: [], roots: [], fields: [], history: [], favorites: [] }
     return
   }
   // the sidebar starts at once, beside the layout and the search, rather than after them
   const sidebar = refreshSidebar()
+  if (S.prefsWindow) {
+    refreshTheme()
+    await sidebar
+    return
+  }
   // this library's own layout, which the app's other windows take too
-  if (S.ui.layoutPerLibrary && !S.prefsWindow) {
+  if (S.ui.layoutPerLibrary) {
     const ui = await withLibraryUi(toRaw(S.ui))
     if (seq !== openSeq) return
     S.ui = ui
@@ -104,6 +109,7 @@ export async function boot() {
   const tool = qs.get('tool')
   const prefsTab = qs.get('prefs')
   const only = qs.get('items')
+  const expectedLib = qs.get('lib')
   const secondary = !!(plugin || tool || prefsTab || only)
   const [st, saved, toolInfo, pluginInfo] = await Promise.all([
     call('startup'),
@@ -111,11 +117,16 @@ export async function boot() {
     tool ? call('tool_window_info').catch(() => null) : Promise.resolve(null),
     plugin ? call('plugin_window_info').catch(() => null) : Promise.resolve(null),
   ])
+  // Secondary windows bound to a library close if that library already switched away before boot finished.
+  if ((only && expectedLib && st.libraryId && expectedLib !== st.libraryId) || (tool && !toolInfo) || (plugin && !pluginInfo)) {
+    getCurrentWindow().close().catch(() => {})
+    return
+  }
   setMediaBase(st.mediaBase)
   S.startup = st
   S.libOpen = !!st.current
-  if (plugin) S.pluginWindow = pluginInfo ? { plugin: pluginInfo.plugin, page: pluginInfo.page, title: pluginInfo.title, run: pluginInfo.run } : { plugin, page: 'index.html', title: plugin, run: {} }
-  if (tool) S.toolWindow = { tool, run: toolInfo?.run || {}, seq: toolInfo ? 1 : 0, drop: null, over: null }
+  if (plugin) S.pluginWindow = { plugin: pluginInfo.plugin, page: pluginInfo.page, title: pluginInfo.title, run: pluginInfo.run }
+  if (tool) S.toolWindow = { tool, run: toolInfo.run || {}, seq: 1, drop: null, over: null }
   if (prefsTab) {
     S.prefsWindow = true
     S.dialogs.prefsTab = prefsTab
@@ -153,6 +164,10 @@ export async function boot() {
     if (e.name === 'library.listChanged') refreshLibraries()
   })
   on('library-switched', (path) => {
+    if (S.itemWindow || S.toolWindow || S.pluginWindow) {
+      getCurrentWindow().close().catch(() => {})
+      return
+    }
     if (S.startup.current !== path) afterOpen(path)
   })
   on('lib', (ev) => {
@@ -264,13 +279,26 @@ export async function boot() {
   getCurrentWebview().listen('drop-in', ({ payload: p }) => fileDrag(p)).then(() => call('take_drops')).catch(() => {})
   pollStatus()
   if (only && S.libOpen) {
-    const ids = only.split(',').map(Number).filter(Boolean)
+    const uids = only.split(',').filter(Boolean)
+    const rows = await call('grid_items_by_uid', { uids }).catch(() => [])
+    const byUid = new Map(rows.map((r) => [r.uid, r]))
+    const ordered = uids.map((u) => byUid.get(u)).filter(Boolean)
+    if (!ordered.length) {
+      getCurrentWindow().close().catch(() => {})
+      return
+    }
+    for (const r of ordered) S.items.set(r.id, r)
+    S.itemsVer++
+    const ids = ordered.map((r) => r.id)
     S.itemWindow = true
     S.results = markRaw({ ids: Uint32Array.from(ids), aspects: new Float32Array(ids.length).fill(1) })
     S.resultsVer++
     refreshSidebar().catch(() => {})
     selectOnly(ids[0], 0)
     S.viewer = { index: 0, id: ids[0] }
+  } else if (only) {
+    getCurrentWindow().close().catch(() => {})
+    return
   } else if (S.libOpen && (S.toolWindow || S.pluginWindow)) {
     refreshSidebar().catch(() => {})
   } else if (S.libOpen && S.prefsWindow) {

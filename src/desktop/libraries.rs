@@ -18,9 +18,22 @@ use crate::desktop::config::plugin_dirs;
 use crate::desktop::config::prune_plugin_dirs;
 use crate::desktop::config::load_config;
 use crate::desktop::app_windows::other_holders;
+use crate::desktop::viewer_page::close_viewer_page;
 
 /// Reported to the window when a library was already open elsewhere and that window was raised.
 const OPEN_ELSEWHERE: &str = "This library is already open in another window.";
+
+/// Closes secondary windows tied to the open library (popped-out item viewers, tools, plugin windows) and any embedded link viewer page in `main`.
+fn close_library_windows(app: &tauri::AppHandle, state: &AppState) {
+    state.tool_windows.lock().clear();
+    state.plugin_windows.lock().clear();
+    close_viewer_page(app, "main");
+    for (label, w) in app.webview_windows() {
+        if label.starts_with("item") || label.starts_with("tool") || label.starts_with("plugin") {
+            let _ = w.close();
+        }
+    }
+}
 
 pub(super) fn library_title(path: &Path) -> String {
     let name = instance::library_name(path);
@@ -34,6 +47,7 @@ pub(super) fn library_title(path: &Path) -> String {
 pub(super) fn close_library_inner(app: &tauri::AppHandle, state: &AppState) {
     let _one = state.switching.lock();
     *state.lib_gen.lock() += 1;
+    close_library_windows(app, state);
     if let Some(old) = state.lib.lock().take() {
         old.shutdown();
     }
@@ -95,6 +109,7 @@ pub(super) fn open_library_inner(app: &tauri::AppHandle, state: &AppState, path:
     let mut from = None;
     if let Some(old) = state.lib.lock().take() {
         from = Some(old.ctx.library_id.clone());
+        close_library_windows(app, state);
         old.shutdown();
     }
     state.selection.lock().clear();
@@ -308,6 +323,7 @@ pub(super) async fn startup(state: tauri::State<'_, AppState>) -> R<serde_json::
         "safeMode": state.opts.safe_mode,
         "libraries": cfg.libraries,
         "current": state.db_path.read().as_ref().and_then(|p| p.parent()).map(|p| p.to_path_buf()),
+        "libraryId": state.library_id(),
         "problems": state.lib.lock().as_ref().map(|l| l.problems.clone()).unwrap_or_default(),
         "warnings": state.lib.lock().as_ref().map(|l| l.warnings.clone()).unwrap_or_default().into_iter().chain(crate::core::system::app_dirs::problem().map(str::to_string)).collect::<Vec<_>>(),
         "platform": std::env::consts::OS,

@@ -127,6 +127,7 @@ struct FileToken {
 #[derive(Clone)]
 struct ToolWin {
     tool: String,
+    library_id: Option<String>,
     run: serde_json::Value,
 }
 
@@ -137,6 +138,7 @@ struct PluginWin {
     window: String,
     page: String,
     title: String,
+    library_id: Option<String>,
     run: serde_json::Value,
 }
 

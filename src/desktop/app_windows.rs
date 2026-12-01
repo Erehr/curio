@@ -189,8 +189,14 @@ pub(super) async fn open_item_window(app: tauri::AppHandle, ids: Vec<i64>) -> R<
 }
 
 pub(super) fn item_window(app: &tauri::AppHandle, ids: &[i64]) -> R<()> {
-    let list: Vec<String> = ids.iter().map(i64::to_string).collect();
-    let url = format!("index.html?items={}", list.join(","));
+    let state = app.state::<AppState>();
+    let lib_id = state.library_id().unwrap_or_default();
+    let by_id: std::collections::HashMap<i64, String> = state.read(|db| db.uids(ids))?.into_iter().collect();
+    let uids: Vec<&str> = ids.iter().filter_map(|id| by_id.get(id).map(String::as_str)).collect();
+    if uids.is_empty() {
+        return Ok(());
+    }
+    let url = if lib_id.is_empty() { format!("index.html?items={}", uids.join(",")) } else { format!("index.html?items={}&lib={lib_id}", uids.join(",")) };
     let w = crate::desktop::system::material::sized(crate::desktop::system::material::frame(own_data(tauri::WebviewWindowBuilder::new(app, format!("item{}", fastrand::u32(..)), tauri::WebviewUrl::App(url.into())))), app, ITEM_WINDOW_WIDTH, ITEM_WINDOW_HEIGHT)
         .focused(!background())
         .always_on_bottom(background())

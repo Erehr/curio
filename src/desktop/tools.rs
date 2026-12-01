@@ -40,7 +40,7 @@ pub(super) async fn tool_window(app: tauri::AppHandle, state: tauri::State<'_, A
         }
     }
     let label = format!("{TOOL_WINDOW_PREFIX}{}", fastrand::u32(..));
-    state.tool_windows.lock().insert(label.clone(), ToolWin { tool: id.to_string(), run });
+    state.tool_windows.lock().insert(label.clone(), ToolWin { tool: id.to_string(), library_id: state.library_id(), run });
     let url = format!("index.html?tool={id}");
     let built = crate::desktop::system::material::sized(crate::desktop::system::material::frame(own_data(tauri::WebviewWindowBuilder::new(&app, label, tauri::WebviewUrl::App(url.into())))), &app, width, height)
         .focused(!background())
@@ -60,5 +60,8 @@ pub(super) async fn tool_window(app: tauri::AppHandle, state: tauri::State<'_, A
 #[tauri::command]
 pub(super) fn tool_window_info(window: tauri::WebviewWindow, state: tauri::State<AppState>) -> Option<serde_json::Value> {
     let w = state.tool_windows.lock().get(window.label()).cloned()?;
+    if w.library_id != state.library_id() {
+        return None;
+    }
     Some(serde_json::json!({ "tool": w.tool, "run": w.run }))
 }
