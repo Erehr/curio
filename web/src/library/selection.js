@@ -22,13 +22,17 @@ export function toggleSelect(id, idx) {
 
 export function selectRange(to, layout = null) {
   const from = S.anchor ?? to
-  const [a, b] = from <= to ? [from, to] : [to, from]
   let ids
-  if (layout?.sections?.some((s) => s.collapsed)) {
-    ids = []
-    for (let i = a; i <= b; i++) if (layout.h[i] > 0) ids.push(S.results.ids[i])
+  if (layout?.range) {
+    ids = layout.range(from, to)
   } else {
-    ids = Array.from(S.results.ids.subarray(a, b + 1))
+    const [a, b] = from <= to ? [from, to] : [to, from]
+    if (layout?.sections?.some((s) => s.collapsed)) {
+      ids = []
+      for (let i = a; i <= b; i++) if (layout.h[i] > 0) ids.push(S.results.ids[i])
+    } else {
+      ids = Array.from(S.results.ids.subarray(a, b + 1))
+    }
   }
   const target = S.results.ids[to]
   S.selected = [...ids.filter((x) => x !== target), target]

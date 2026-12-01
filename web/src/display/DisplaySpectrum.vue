@@ -264,13 +264,34 @@ function pointIndex(e) {
   const j = V.layout ? pointAt(V.layout, x, y) : null
   return j == null ? null : indexOf[j]
 }
+/** Spatial 2D bounding-box selection between two result indices on the spectrum disc. */
+function spectrumRange(from, to) {
+  const A = V.layout
+  const ja = pointOf[from]
+  const jb = pointOf[to]
+  if (!A || ja == null || ja < 0 || jb == null || jb < 0) return [S.results.ids[to]]
+  const x0 = Math.min(A.x[ja], A.x[jb]) + 1e-4
+  const x1 = Math.max(A.x[ja] + A.w[ja], A.x[jb] + A.w[jb]) - 1e-4
+  const y0 = Math.min(A.row[ja], A.row[jb])
+  const y1 = Math.max(A.row[ja], A.row[jb])
+  const ids = []
+  for (let y = y0; y <= y1; y++) {
+    const r = A.rows.get(y)
+    if (!r) continue
+    for (let k = 0; k < r.members.length; k++) {
+      const j = r.members[k]
+      if (A.x[j] <= x1 && A.x[j] + A.w[j] >= x0) ids.push(S.results.ids[indexOf[j]])
+    }
+  }
+  return ids
+}
 let firstClickId = null
 watch(() => S.scope, () => { firstClickId = null })
 function click(e, i, id) {
   if (e.detail === 1) firstClickId = id
   S.sideFocus = false
   if (e.ctrlKey || e.metaKey) toggleSelect(id, i)
-  else if (e.shiftKey) selectRange(i)
+  else if (e.shiftKey) selectRange(i, { range: spectrumRange })
   else selectOnly(id, i)
 }
 function dbl(e, i, id) {
@@ -282,6 +303,12 @@ function dbl(e, i, id) {
 }
 function dragItems(e, i, id) {
   if (e.button !== 0) return
+  // Shift+drag starts rubber-band selection over items; a Shift+click without moving still runs selectRange in `click`.
+  if (e.shiftKey) {
+    e.stopPropagation()
+    rubberBand(e, true)
+    return
+  }
   const from = S.scope.kind === 'folder' ? S.scope.id : null
   const root = S.scope.kind === 'root' ? S.scope.id : null
   const trashed = S.scope.kind === 'trash'
@@ -306,11 +333,12 @@ function context(e, i, id) {
 
 function down(e) {
   if (e.button === 1) return pan(e)
-  if (e.button === 0 && !e.target.closest('[data-item], [data-sub]')) {
+  const onTile = !!e.target.closest('[data-item], [data-sub]')
+  if (e.button === 0 && (e.shiftKey || !onTile)) {
     firstClickId = null
     pickedSub.value = null
     firstSubClick = null
-    rubberBand(e)
+    rubberBand(e, onTile)
   }
 }
 // the middle button held moves the disc; let go where it went down, it is a middle click on what is there
@@ -348,7 +376,8 @@ function pan(e) {
   window.addEventListener('pointerup', up)
   window.addEventListener('pointercancel', up)
 }
-function rubberBand(e) {
+function rubberBand(e, onItem = false) {
+  if (onItem) e.preventDefault()
   dragOff?.()
   const r = host.value.getBoundingClientRect()
   const x0 = e.clientX - r.left
@@ -365,14 +394,19 @@ function rubberBand(e) {
     const [ax, ay] = toUnits(band.value.x, band.value.y)
     const [bx, by] = toUnits(band.value.x + band.value.w, band.value.y + band.value.h)
     const set = new Set(base)
-    for (const j of pointsIn(V.layout, ax, ay, bx, by)) set.add(S.results.ids[indexOf[j]])
+    if (V.layout) for (const j of pointsIn(V.layout, ax, ay, bx, by)) set.add(S.results.ids[indexOf[j]])
     S.selected = [...set]
   }
   const up = () => {
     dragOff?.()
     band.value = null
-    if (!moved && !additive) clearSelection()
-    else loadDetail()
+    if (moved && onItem) {
+      const swallow = (ev) => ev.stopPropagation()
+      window.addEventListener('click', swallow, { capture: true, once: true })
+      setTimeout(() => window.removeEventListener('click', swallow, { capture: true }), 0)
+    }
+    if (!moved && !additive && !onItem) clearSelection()
+    else if (moved) loadDetail()
   }
   dragOff = () => {
     window.removeEventListener('pointermove', move)
@@ -455,7 +489,7 @@ function step(from, dx, dy) {
   return j == null ? null : indexOf[j]
 }
 defineExpose({
-  layout: () => ({ mode: 'spectrum', n: S.results.ids.length, step }),
+  layout: () => ({ mode: 'spectrum', n: S.results.ids.length, step, range: spectrumRange }),
   reveal,
   pageDown: (d) => (V.y += d * V.h * 0.9),
 })
