@@ -59,10 +59,11 @@ app.directive('focus', {
 })
 // a window of Curio's is never a frame: a plugin's frame that navigates here gets nothing but this page, never a second window's state and calls
 if (window.top === window) {
-  Promise.all([startLanguage(), loadIcons()]).then(() => {
+  const lang = startLanguage()
+  const mounted = Promise.all([lang, loadIcons()]).then(() => {
     app.mount('#app')
     installWindowDrag()
     followSetting()
-    boot().catch((e) => console.error(e))
   })
+  lang.then(() => boot(mounted).catch((e) => console.error(e)))
 }

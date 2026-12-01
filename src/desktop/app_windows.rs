@@ -211,9 +211,12 @@ pub(super) fn item_window(app: &tauri::AppHandle, ids: &[i64]) -> R<()> {
     Ok(())
 }
 
-/// Reveals a secondary window once its page has painted its first frame, avoiding white/transparent startup flashes.
+/// Reveals a window once its page has painted its first frame, avoiding white/transparent and pre-restore size flashes.
 #[tauri::command]
 pub(super) fn reveal_window(window: tauri::WebviewWindow) {
+    if window.label() == "main" && !window.app_handle().state::<AppState>().main_reveal.swap(false, Ordering::Relaxed) {
+        return;
+    }
     if window.is_visible().unwrap_or(false) {
         return;
     }
@@ -221,8 +224,55 @@ pub(super) fn reveal_window(window: tauri::WebviewWindow) {
         keep_behind(&window.as_ref().window());
         return;
     }
+    #[cfg(windows)]
+    if window.label() == "main" && window.is_maximized().unwrap_or(false) {
+        let normal = window.app_handle().state::<AppState>().main_normal_rect.lock().take();
+        reveal_maximized_win(&window, normal);
+        return;
+    }
     let _ = window.show();
     let _ = window.set_focus();
+}
+
+#[cfg(windows)]
+fn reveal_maximized_win(window: &tauri::WebviewWindow, normal: Option<[i32; 4]>) {
+    use windows::core::BOOL;
+    use windows::Win32::Foundation::{HWND, RECT};
+    use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_TRANSITIONS_FORCEDISABLED};
+    use windows::Win32::UI::WindowsAndMessaging::{GetWindowPlacement, SetWindowPlacement, SW_SHOWMAXIMIZED, WINDOWPLACEMENT};
+
+    let w = window.clone();
+    let _ = window.run_on_main_thread(move || {
+        let hwnd = w.hwnd().ok().map(|h| h.0 as isize);
+        if let Some(h) = hwnd {
+            let on = BOOL::from(true);
+            unsafe {
+                let _ = DwmSetWindowAttribute(HWND(h as _), DWMWA_TRANSITIONS_FORCEDISABLED, &on as *const _ as _, size_of::<BOOL>() as u32);
+            }
+        }
+        let _ = w.show();
+        let _ = w.set_focus();
+        if let (Some(h), Some([x, y, width, height])) = (hwnd, normal) {
+            unsafe {
+                let mut wp = WINDOWPLACEMENT { length: size_of::<WINDOWPLACEMENT>() as u32, ..Default::default() };
+                if GetWindowPlacement(HWND(h as _), &mut wp).is_ok() {
+                    wp.rcNormalPosition = RECT { left: x, top: y, right: x + width, bottom: y + height };
+                    wp.showCmd = SW_SHOWMAXIMIZED.0 as u32;
+                    let _ = SetWindowPlacement(HWND(h as _), &wp);
+                }
+            }
+        }
+        if let Some(h) = hwnd {
+            let w2 = w.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_millis(120));
+                let _ = w2.run_on_main_thread(move || unsafe {
+                    let off = BOOL::from(false);
+                    let _ = DwmSetWindowAttribute(HWND(h as _), DWMWA_TRANSITIONS_FORCEDISABLED, &off as *const _ as _, size_of::<BOOL>() as u32);
+                });
+            });
+        }
+    });
 }
 
 /// Safety net so a secondary window built hidden still appears if its page fails before calling `reveal_window`.
@@ -244,6 +294,12 @@ const ITEM_WINDOW_HEIGHT: f64 = 760.0;
 pub(crate) fn show_library_window(app: &tauri::AppHandle) {
     match app.get_webview_window("main") {
         Some(w) => {
+            #[cfg(windows)]
+            if !w.is_visible().unwrap_or(false) && w.is_maximized().unwrap_or(false) {
+                let normal = app.state::<AppState>().main_normal_rect.lock().take();
+                reveal_maximized_win(&w, normal);
+                return;
+            }
             let _ = w.show();
             let _ = w.unminimize();
             let _ = w.set_focus();
@@ -284,24 +340,86 @@ pub(super) fn show_main(app: &tauri::AppHandle) {
     crate::desktop::system::tray::start(app);
 }
 
+#[cfg(windows)]
+#[derive(serde::Deserialize)]
+struct SavedMainState {
+    #[serde(default)]
+    width: u32,
+    #[serde(default)]
+    height: u32,
+    #[serde(default)]
+    prev_x: i32,
+    #[serde(default)]
+    prev_y: i32,
+    #[serde(default)]
+    maximized: bool,
+}
+
+#[cfg(windows)]
+fn saved_main_state() -> Option<SavedMainState> {
+    let text = std::fs::read_to_string(crate::core::system::app_dirs::config_dir().join("window-state.json")).ok()?;
+    let mut map: std::collections::HashMap<String, SavedMainState> = serde_json::from_str(&text).ok()?;
+    map.remove("main")
+}
+
+#[cfg(windows)]
+fn saved_maximized_monitor(app: &tauri::AppHandle, s: &SavedMainState) -> Option<tauri::Monitor> {
+    let monitors = app.available_monitors().ok()?;
+    let (px, py, pw, ph) = (s.prev_x, s.prev_y, s.width as i32, s.height as i32);
+    monitors
+        .into_iter()
+        .find(|m| {
+            let p = m.position();
+            let sz = m.size();
+            px < p.x + sz.width as i32 && px + pw > p.x && py < p.y + sz.height as i32 && py + ph > p.y
+        })
+        .or_else(|| app.primary_monitor().ok().flatten())
+}
+
 pub(super) fn build_main_window(app: &tauri::AppHandle, hidden: bool) -> tauri::Result<tauri::WebviewWindow> {
+    use tauri_plugin_window_state::WindowExt;
+
     let st = app.state::<AppState>();
     st.window_ready.store(false, Ordering::Relaxed);
+    st.main_reveal.store(!hidden, Ordering::Relaxed);
+    *st.main_normal_rect.lock() = None;
     let title = st.db_path.read().as_ref().and_then(|p| p.parent()).map(library_title).unwrap_or_else(|| "Curio".into());
-    let mut b = crate::desktop::system::material::sized(crate::desktop::system::material::frame(own_data(tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::App("index.html".into())))).title(title), app, 1440.0, 900.0).min_inner_size(720.0, 480.0);
+    let base = crate::desktop::system::material::frame(own_data(tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::App("index.html".into())))).title(title).min_inner_size(720.0, 480.0).visible(false);
+    #[cfg(windows)]
+    let (mut b, pre_maximized) = if let Some(saved) = saved_main_state().filter(|s| s.maximized) {
+        if let Some(m) = saved_maximized_monitor(app, &saved) {
+            let scale = m.scale_factor();
+            let wa = m.work_area();
+            let pos = wa.position.to_logical::<f64>(scale);
+            let sz = wa.size.to_logical::<f64>(scale);
+            if saved.width > 0 && saved.height > 0 {
+                // Keep the unmaximized rect inside the target work area so clicking Restore never puts the window off-screen.
+                let nx = saved.prev_x.max(wa.position.x).min(wa.position.x + (wa.size.width as i32 - 200).max(0));
+                let ny = saved.prev_y.max(wa.position.y).min(wa.position.y + (wa.size.height as i32 - 200).max(0));
+                *st.main_normal_rect.lock() = Some([nx, ny, saved.width as i32, saved.height as i32]);
+            }
+            (base.position(pos.x, pos.y).inner_size(sz.width, sz.height).maximized(true), true)
+        } else {
+            (crate::desktop::system::material::sized(base, app, 1440.0, 900.0), false)
+        }
+    } else {
+        (crate::desktop::system::material::sized(base, app, 1440.0, 900.0), false)
+    };
+    #[cfg(not(windows))]
+    let (mut b, pre_maximized) = (crate::desktop::system::material::sized(base, app, 1440.0, 900.0), false);
     if background() {
         // stays behind whatever the user is working in
-        b = b.focused(false).always_on_bottom(true).visible(false);
+        b = b.focused(false).always_on_bottom(true);
     }
     b = b.additional_browser_args(&browser_args());
-    if hidden {
-        b = b.visible(false);
-    }
     let w = b.build()?;
-    if !hidden {
-        keep_behind(&w.as_ref().window());
+    if !pre_maximized {
+        let _ = w.restore_state(crate::desktop::MAIN_WINDOW_FLAGS);
     }
     crate::desktop::system::material::apply(&w, saved_look());
+    if !hidden {
+        reveal_fallback(&w);
+    }
     Ok(w)
 }
 

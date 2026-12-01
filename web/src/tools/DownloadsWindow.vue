@@ -41,6 +41,7 @@ const openHandler = ref(null)
 const settingsHeight = reactive({})
 const pluginSettings = reactive({})
 const openLogs = reactive({})
+const toolVersions = reactive({})
 const inputWrap = ref(null)
 const saveTimers = new Map()
 const pendingSaves = new Map()
@@ -65,7 +66,15 @@ function setMode(v) {
 
 watch(downloaders, (list) => {
   loadAllPluginSettings(list)
+  loadToolVersions(list)
 }, { immediate: true })
+
+async function loadToolVersions(list) {
+  const need = (list || []).some((d) => (d.tools || []).some((x) => x.found && !x.version && !(x.name in toolVersions)))
+  if (!need) return
+  const tools = await call('tool_op', { op: 'list' }).catch(() => [])
+  for (const x of tools || []) if (x?.name) toolVersions[x.name] = x.version || ''
+}
 
 watch(hasEnabledPlugin, (has) => {
   if (!has && mode.value === 'auto') mode.value = 'direct'
@@ -256,6 +265,7 @@ async function submit(probe = false) {
 async function chooseTool(tool) {
   const [path] = (await call('pick', { kind: 'file', title: t('settings.plugins.tools.locate', { name: tool.title }) })) || []
   if (!path) return
+  delete toolVersions[tool.name]
   await run('tool_op', { op: 'set', name: tool.name, path }).catch(() => {})
   await refreshSidebar()
 }
@@ -282,7 +292,10 @@ function missingTools(d) {
 }
 
 function foundToolsSummary(d) {
-  const parts = (d.tools || []).filter((x) => x.found).map((x) => (x.version ? `${x.title} ${x.version}` : x.title))
+  const parts = (d.tools || []).filter((x) => x.found).map((x) => {
+    const v = x.version || toolVersions[x.name]
+    return v ? `${x.title} ${v}` : x.title
+  })
   return parts.join(' · ')
 }
 

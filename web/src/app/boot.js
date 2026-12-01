@@ -105,14 +105,13 @@ async function runAfterOpen() {
 
 // ------------------------------------------------------------------ boot
 
-export async function boot() {
+export async function boot(mounted = Promise.resolve()) {
   const qs = new URLSearchParams(location.search)
   const plugin = qs.get('plugin')
   const tool = qs.get('tool')
   const prefsTab = qs.get('prefs')
   const only = qs.get('items')
   const expectedLib = qs.get('lib')
-  const secondary = !!(plugin || tool || prefsTab || only)
   const [st, saved, toolInfo, pluginInfo] = await Promise.all([
     call('startup'),
     call('ui_settings_load').catch(() => null),
@@ -318,13 +317,12 @@ export async function boot() {
   } else if (S.libOpen && S.prefsWindow) {
     refreshSidebar().catch(() => {})
   } else if (S.libOpen) {
-    await refreshSidebar()
-    await loadSavedFilters()
-    await loadActions()
-    refreshTheme()
     requestSearch()
+    await Promise.all([refreshSidebar(), loadSavedFilters(), loadActions()])
+    if (S.contrib.themeVariables && Object.keys(S.contrib.themeVariables).length) refreshTheme()
   }
   serveWindowApi().catch(() => {})
   S.ready = true
-  if (secondary) nextTick(() => requestAnimationFrame(() => requestAnimationFrame(() => call('reveal_window').catch(() => {}))))
+  await mounted
+  nextTick(() => requestAnimationFrame(() => requestAnimationFrame(() => call('reveal_window').catch(() => {}))))
 }

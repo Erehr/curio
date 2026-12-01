@@ -358,6 +358,7 @@ pub(super) fn contributions(state: tauri::State<AppState>) -> R<serde_json::Valu
         let c = l.contributions();
         let disabled_dl = crate::desktop::config::load_config().disabled_downloaders;
         let all_plugins = l.plugins();
+        let mut tool_cache: std::collections::HashMap<String, serde_json::Value> = std::collections::HashMap::new();
         let downloaders: Vec<serde_json::Value> = c
             .downloaders
             .iter()
@@ -370,7 +371,14 @@ pub(super) fn contributions(state: tauri::State<AppState>) -> R<serde_json::Valu
                 };
                 let tools: Vec<serde_json::Value> = tool_names
                     .iter()
-                    .filter_map(|name| crate::core::plugins::tools::tool(name).map(|t| crate::core::plugins::tools::describe(t, false)))
+                    .filter_map(|name| {
+                        if let Some(v) = tool_cache.get(name) {
+                            return Some(v.clone());
+                        }
+                        let v = crate::core::plugins::tools::tool(name).map(|t| crate::core::plugins::tools::describe_fast(t, false))?;
+                        tool_cache.insert(name.clone(), v.clone());
+                        Some(v)
+                    })
                     .collect();
                 serde_json::json!({
                     "key": key,

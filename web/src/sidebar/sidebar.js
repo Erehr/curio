@@ -139,7 +139,7 @@ export async function refreshSidebar() {
   const seq = ++sidebarSeq
   try {
     const before = rootAccessKey()
-    const sidebar = await call('sidebar', { sent: Date.now() })
+    const [sidebar, contrib] = await Promise.all([call('sidebar', { sent: Date.now() }), call('contributions')])
     if (seq !== sidebarSeq || sidebar.library !== S.startup.current) return
     rawFields = sidebar.fields
     S.sidebar = { ...sidebar, fields: localizeFields(rawFields) }
@@ -154,8 +154,6 @@ export async function refreshSidebar() {
     }
     // cached items carry their location's read-only flag
     if (before !== null && before !== rootAccessKey()) invalidateItems([...S.items.keys()])
-    const contrib = await call('contributions')
-    if (seq !== sidebarSeq) return
     rawContrib = contrib
     S.contrib = localizeContrib(rawContrib)
     setFormatsOff(S.contrib.disabledExts)

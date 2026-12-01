@@ -46,6 +46,10 @@ use crate::core::model::*;
 
 type R<T> = Result<T, String>;
 
+pub(super) const MAIN_WINDOW_FLAGS: tauri_plugin_window_state::StateFlags = tauri_plugin_window_state::StateFlags::from_bits_truncate(
+    tauri_plugin_window_state::StateFlags::POSITION.bits() | tauri_plugin_window_state::StateFlags::SIZE.bits() | tauri_plugin_window_state::StateFlags::MAXIMIZED.bits(),
+);
+
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct StartOptions {
     pub library: Option<PathBuf>,
@@ -98,6 +102,10 @@ pub struct AppState {
     viewer_shown: Mutex<Option<(String, String)>>,
     /// The main window's page listens for the API's calls (see web/src/app/windowRequests.js).
     window_ready: AtomicBool,
+    /// True while the main window waits for its first frame before showing (false when started to tray or already shown).
+    main_reveal: AtomicBool,
+    /// Unmaximized physical rect `[x, y, width, height]` to restore in Win32 placement after revealing a maximized main window.
+    main_normal_rect: Mutex<Option<[i32; 4]>>,
     /// What the main window shows, for `app.theme` and plugin pages.
     theme: Mutex<Option<serde_json::Value>>,
     /// Files plugin pages asked for, until their bytes are fetched (see `plugin_api`).
@@ -543,6 +551,8 @@ pub fn run(mut opts: StartOptions) {
         switching: Mutex::new(()),
         viewer_shown: Mutex::new(None),
         window_ready: AtomicBool::new(false),
+        main_reveal: AtomicBool::new(false),
+        main_normal_rect: Mutex::new(None),
         theme: Mutex::new(None),
         frame_files: Mutex::new(HashMap::new()),
         frame_subs: Mutex::new(HashMap::new()),
@@ -558,9 +568,10 @@ pub fn run(mut opts: StartOptions) {
         // the main window opens where it was, at its size or maximized; kept beside app.json, so a portable copy keeps its own
         .plugin(
             tauri_plugin_window_state::Builder::new()
-                .with_state_flags(tauri_plugin_window_state::StateFlags::POSITION | tauri_plugin_window_state::StateFlags::SIZE | tauri_plugin_window_state::StateFlags::MAXIMIZED)
+                .with_state_flags(MAIN_WINDOW_FLAGS)
                 .with_filename(crate::core::system::app_dirs::config_dir().join("window-state.json").to_string_lossy())
                 .with_filter(|label| label == "main")
+                .skip_initial_state("main")
                 .build(),
         )
         .register_asynchronous_uri_scheme_protocol("thumb", |ctx, req, responder| {
@@ -656,6 +667,7 @@ pub fn run(mut opts: StartOptions) {
                 let (app, w) = (handle.clone(), w.clone());
                 std::thread::spawn(move || {
                     if crate::desktop::system::tray::claim(&app) == crate::desktop::system::tray::Tray::None {
+                        app.state::<AppState>().main_reveal.store(false, std::sync::atomic::Ordering::Relaxed);
                         let _ = w.show();
                     }
                 });

@@ -83,10 +83,8 @@ pub(crate) fn usual_dirs() -> Vec<PathBuf> {
     v
 }
 
-/// Where a tool is: the path chosen in Settings, the PATH, then the usual install folders; FFmpeg's two programs as Curio finds its own. Looked up each time, so a program put in place is seen without restarting.
-pub fn find(name: &str) -> Option<PathBuf> {
-    let t = tool(name)?;
-    if let Some(p) = overrides().get(t.name).filter(|p| p.is_file()) {
+fn find_with(t: &'static Tool, ov: &HashMap<String, PathBuf>) -> Option<PathBuf> {
+    if let Some(p) = ov.get(t.name).filter(|p| p.is_file()) {
         return Some(p.clone());
     }
     let found = match t.name {
@@ -99,7 +97,18 @@ pub fn find(name: &str) -> Option<PathBuf> {
     })
 }
 
+/// Where a tool is: the path chosen in Settings, the PATH, then the usual install folders; FFmpeg's two programs as Curio finds its own. Looked up each time, so a program put in place is seen without restarting.
+pub fn find(name: &str) -> Option<PathBuf> {
+    find_with(tool(name)?, &overrides())
+}
+
 static VERSIONS: Mutex<Option<HashMap<PathBuf, (SystemTime, Option<String>)>>> = Mutex::new(None);
+
+/// The version already probed for this executable, without running it.
+fn cached_version(path: &Path) -> Option<String> {
+    let changed = std::fs::metadata(path).and_then(|m| m.modified()).unwrap_or(SystemTime::UNIX_EPOCH);
+    VERSIONS.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|m| m.get(path)).and_then(|(at, v)| (*at == changed).then(|| v.clone()).flatten())
+}
 
 /// The first line the program prints about its version, kept until the file changes.
 pub fn version(t: &Tool, path: &Path) -> Option<String> {
@@ -127,13 +136,23 @@ fn short_version(line: &str) -> String {
     v.chars().take(60).collect()
 }
 
-/// What Settings and `tool.list` show for a tool; `path` only when `paths` is set.
-pub fn describe(t: &Tool, paths: bool) -> Value {
-    let found = find(t.name);
-    let version = found.as_deref().and_then(|p| version(t, p));
-    let mut v = json!({"name": t.name, "title": t.title, "about": t.about, "found": found.is_some(), "version": version, "homepage": t.homepage, "chosen": overrides().contains_key(t.name)});
+fn describe_with(t: &'static Tool, paths: bool, probe_version: bool) -> Value {
+    let ov = overrides();
+    let found = find_with(t, &ov);
+    let version = found.as_deref().and_then(|p| if probe_version { version(t, p) } else { cached_version(p) });
+    let mut v = json!({"name": t.name, "title": t.title, "about": t.about, "found": found.is_some(), "version": version, "homepage": t.homepage, "chosen": ov.contains_key(t.name)});
     if paths {
         v["path"] = json!(found.map(|p| p.to_string_lossy().to_string()));
     }
     v
+}
+
+/// What Settings and `tool.list` show for a tool; `path` only when `paths` is set.
+pub fn describe(t: &'static Tool, paths: bool) -> Value {
+    describe_with(t, paths, true)
+}
+
+/// Like `describe`, without spawning the program to probe its version; uses any already-cached version.
+pub fn describe_fast(t: &'static Tool, paths: bool) -> Value {
+    describe_with(t, paths, false)
 }
