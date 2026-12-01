@@ -61,10 +61,11 @@ function clickColumn(c) {
 }
 const isOn = (id) => lay.value.listCols.some((c) => c.id === id)
 function toggle(c) {
-  const list = lay.value.listCols
+  const list = lay.value.listCols.map((x) => ({ ...x }))
   const i = list.findIndex((x) => x.id === c.id)
   if (i >= 0) list.splice(i, 1)
   else list.push({ id: c.id, w: c.w })
+  lay.value.listCols = list
   saveUi()
 }
 const entryOf = (c) => lay.value.listCols.find((x) => x.id === c.id)
@@ -133,13 +134,15 @@ function fitWidth(c) {
 function fit(list) {
   const single = list.length === 1
   if (single && lay.value.listAutoFit) lay.value.listAutoFit = false
+  const next = lay.value.listCols.map((x) => ({ ...x }))
   for (const c of list) {
-    const e = entryOf(c)
+    const e = next.find((x) => x.id === c.id)
     if (!e) continue
     const w = fitWidth(c)
     e.w = w
     if (lay.value.listAutoFit) wanted[c.id] = w
   }
+  lay.value.listCols = next
   if (lay.value.listAutoFit && !single) share()
   saveUi()
 }
@@ -292,10 +295,19 @@ function resize(e, c) {
   e.stopPropagation()
   resizeOff?.()
   const x0 = e.clientX
-  const entry = entryOf(c)
+  let entry = entryOf(c)
   const w0 = entry.w
   const min = minWidth(c)
-  const move = (ev) => (entry.w = Math.max(min, Math.round(w0 + ev.clientX - x0)))
+  let detached = false
+  const move = (ev) => {
+    if (!detached && ev.clientX !== x0) {
+      // clone before mutating so resizing a column in a folder/smart folder/location creates its own override instead of mutating All
+      lay.value.listCols = lay.value.listCols.map((x) => ({ ...x }))
+      entry = entryOf(c)
+      detached = true
+    }
+    if (detached) entry.w = Math.max(min, Math.round(w0 + ev.clientX - x0))
+  }
   const up = (ev) => {
     resizeOff?.()
     if (ev.clientX !== x0) {
@@ -325,9 +337,10 @@ onBeforeUnmount(() => {
 function dragColumn(e, i) {
   beginDrag(e, {
     drop: (t, zone) => {
-      const list = lay.value.listCols
+      const list = lay.value.listCols.map((x) => ({ ...x }))
       const [x] = list.splice(i, 1)
       list.splice(finalIndex(i, t, zone), 0, x)
+      lay.value.listCols = list
       saveUi()
     },
   }, cols.value[i].label, { sort: true, accept: (t) => t.startsWith('lcol:') })

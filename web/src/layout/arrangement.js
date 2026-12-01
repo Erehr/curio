@@ -23,40 +23,81 @@ export const panelsFor = (aspect) => arrangement(aspect)
 /** Whether cards show their format on a corner. */
 export const badgeShown = (l) => l.extBadge !== false && l.extBadge !== 'none'
 
-// the view settings a library's All view and each folder can have of their own
-const FOLDER_VIEW_KEYS = ['view', 'size', 'sort', 'group']
+// the view settings a library's All view and each folder, smart folder or location can have of their own
+const FOLDER_VIEW_KEYS = ['view', 'size', 'sort', 'group', 'showName', 'showExt', 'extBadge', 'cardFields', 'listCols', 'listAutoFit']
 const FOLDER_VIEW_SET = new Set(FOLDER_VIEW_KEYS)
 const LIB_VIEW_KEY = 'all'
 const folderParent = computed(() => new Map(S.sidebar.folders.map((f) => [f.id, f.parent_id ?? null])))
+const smartParent = computed(() => new Map(S.sidebar.smart.map((s) => [s.id, s.parent_id ?? null])))
 const ownViews = () => S.ui.folderViews?.[S.startup.current || '']
+const normDir = (p) => String(p || '').replace(/\\/g, '/').replace(/^\/+|\/+$/g, '')
 
-/** The folder whose own view settings apply to `id`: itself, or its nearest parent that has some. */
-function viewFolder(id) {
-  const own = ownViews()
-  if (!own) return null
-  for (let n = 0; id != null && n < 64; n++, id = folderParent.value.get(id)) if (own[id]) return id
-  return null
+/** Override keys from the current folder, smart folder or location up to its topmost ancestor (excluding `'all'`). */
+function scopeChain() {
+  const sc = S.scope
+  if (sc.ids) return []
+  if (sc.kind === 'folder' && sc.path == null && sc.id != null) {
+    const out = []
+    for (let id = sc.id, n = 0; id != null && n < 64; n++, id = folderParent.value.get(id)) out.push(String(id))
+    return out
+  }
+  if ((sc.kind === 'smart' || sc.kind === 'smartBucket') && sc.id != null) {
+    const out = []
+    if (sc.kind === 'smartBucket' && sc.path != null) out.push(`smartBucket:${sc.id}:${sc.path}`)
+    for (let id = sc.id, n = 0; id != null && n < 64; n++, id = smartParent.value.get(id)) out.push(`smart:${id}`)
+    return out
+  }
+  if ((sc.kind === 'root' || sc.kind === 'rootdir') && sc.id != null) {
+    const out = []
+    if (sc.kind === 'rootdir' && sc.path) {
+      const parts = normDir(sc.path).split('/').filter(Boolean)
+      for (let i = parts.length; i >= 1; i--) out.push(`rootdir:${sc.id}:${parts.slice(0, i).join('/')}`)
+    }
+    out.push(`root:${sc.id}`)
+    return out
+  }
+  return []
 }
-const shownFolder = () => (S.scope.kind === 'folder' && !S.scope.ids && S.scope.path == null ? S.scope.id : null)
 
-/** Whether the folder shown has a layout of its own, and whose it follows once that goes: a parent folder's name, or null for All's. */
+function scopeLabel(key) {
+  if (key.startsWith('smart:')) {
+    const id = Number(key.slice(6))
+    return S.sidebar.smart.find((s) => s.id === id)?.name || null
+  }
+  if (key.startsWith('root:')) {
+    const id = Number(key.slice(5))
+    return S.sidebar.roots.find((r) => r.id === id)?.label || null
+  }
+  if (key.startsWith('rootdir:')) {
+    const rest = key.slice(8)
+    const slash = rest.indexOf(':')
+    const dir = slash >= 0 ? rest.slice(slash + 1) : ''
+    return dir.split('/').filter(Boolean).pop() || null
+  }
+  const id = Number(key)
+  return Number.isFinite(id) ? S.sidebar.folders.find((f) => f.id === id)?.name || null : null
+}
+
+/** Whether the scope shown has a layout of its own, and whose it follows once that goes: an ancestor's name, or null for All's. */
 export function folderViewState() {
-  const id = shownFolder()
-  if (id == null || !ownViews()?.[id]) return null
-  const from = viewFolder(folderParent.value.get(id))
-  return { inherits: from == null ? null : S.sidebar.folders.find((f) => f.id === from)?.name || null }
+  const chain = scopeChain()
+  if (!chain.length) return null
+  const own = ownViews()
+  if (!own?.[chain[0]]) return null
+  const from = chain.slice(1).find((k) => own[k])
+  return { inherits: from == null ? null : scopeLabel(from) }
 }
 
-/** The folder shown follows its parent's layout again, or All's. */
+/** The scope shown follows its parent's layout again, or All's. */
 export function resetFolderView() {
-  const id = shownFolder()
+  const chain = scopeChain()
   const own = ownViews()
-  if (id == null || !own?.[id]) return
-  delete own[id]
+  if (!chain.length || !own?.[chain[0]]) return
+  delete own[chain[0]]
   saveUi()
 }
 
-// what L() reads and writes: the arrangement keys go to the layout of the shape on show, a folder's own view settings to that folder, the rest to the view every layout shares
+// what L() reads and writes: the arrangement keys go to the layout of the shape on show, a scope's own view settings to that scope, the rest to the view every layout shares
 const routed = new WeakMap()
 export const L = () => {
   const d = S.ui.display
@@ -68,9 +109,7 @@ export const L = () => {
         if (FOLDER_VIEW_SET.has(k)) {
           const own = ownViews()
           if (own) {
-            const id = shownFolder()
-            const from = id == null ? null : viewFolder(id)
-            if (from != null && own[from]?.[k] !== undefined) return own[from][k]
+            for (const key of scopeChain()) if (own[key]?.[k] !== undefined) return own[key][k]
             if (own[LIB_VIEW_KEY]?.[k] !== undefined) return own[LIB_VIEW_KEY][k]
           }
         }
@@ -79,14 +118,14 @@ export const L = () => {
       set: (t, k, v) => {
         if (isArrangeKey(k)) arrangement(currentAspect())[k] = v
         else if (FOLDER_VIEW_SET.has(k) && S.startup.current) {
-          // a folder's or library's first change snapshots all view keys as shown now, so changes above it no longer reach it
-          const id = shownFolder()
-          const slot = id == null ? LIB_VIEW_KEY : id
+          // a scope's or library's first change snapshots all view keys as shown now, so changes above it no longer reach it
+          const chain = scopeChain()
+          const slot = chain[0] ?? LIB_VIEW_KEY
           const lib = (S.ui.folderViews ||= {})[S.startup.current] ||= {}
           if (!lib[slot]) lib[slot] = Object.fromEntries(FOLDER_VIEW_KEYS.map((key) => [key, structuredClone(toRaw(r[key]))]))
           lib[slot][k] = v
           // mirror to display when Per-library layout is on so the library's layout.json stays current
-          if (id == null && S.ui.layoutPerLibrary) t[k] = v
+          if (!chain.length && S.ui.layoutPerLibrary) t[k] = v
         } else t[k] = v
         return true
       },
