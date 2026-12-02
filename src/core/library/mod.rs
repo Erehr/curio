@@ -72,6 +72,8 @@ pub enum LibEvent {
     Done(Said),
     Error(Said),
     Downloads,
+    /// Running page downloads that were cancelled, as `{ id, plugin, page }`.
+    DownloadCancel(Vec<serde_json::Value>),
 }
 
 type WriteFn = Box<dyn FnOnce(&mut Db, &Ctx) -> DbResult<Changed> + Send>;
@@ -504,6 +506,11 @@ impl Library {
     /// Compact summary of active/waiting/failed downloads for the window's status poll.
     pub fn downloads_summary(&self) -> serde_json::Value {
         self.downloads.get().map(|q| q.summary()).unwrap_or_else(|| serde_json::json!({"active": 0, "waiting": 0, "failed": 0, "progress": null}))
+    }
+
+    /// The download queue, where one was needed already.
+    pub fn open_downloads(&self) -> Option<Arc<crate::core::import::downloads::Queue>> {
+        self.downloads.get().cloned()
     }
 
     /// Downloads waiting or running.

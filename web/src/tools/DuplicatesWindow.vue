@@ -235,7 +235,7 @@ const totals = computed(() => {
   let count = 0
   let bytes = 0
   let stay = 0
-  for (const g of groups.value) {
+  for (const g of shown.value) {
     if (!g.include) continue
     const f = freed(g)
     count += f.count
@@ -257,6 +257,19 @@ function toggleRemove(g, i) {
   if (g.remove.has(i)) g.remove.delete(i)
   else g.remove.add(i)
   g.include = removed(g).length > 0
+  bump()
+}
+function toggleInclude(g, on = !g.include) {
+  g.include = on && removed(g).length > 0
+  bump()
+}
+const shownIncluded = computed(() => {
+  const list = shown.value
+  const on = list.filter((g) => g.include).length
+  return { all: list.length > 0 && on === list.length, some: on > 0 && on < list.length }
+})
+function includeShown(on) {
+  for (const g of shown.value) g.include = on && removed(g).length > 0
   bump()
 }
 function applyRule(rule, folderId = keepFolder.value?.id) {
@@ -327,7 +340,7 @@ function clearResults() {
 
 // ------------------------------------------------------------ moving to the trash
 async function apply() {
-  const list = groups.value.filter((g) => g.include && removed(g).length)
+  const list = shown.value.filter((g) => g.include && removed(g).length)
   if (!list.length || busy.value) return
   const n = totals.value.count
   const ok = await askHere({ kind: 'confirm', title: tc('tools.duplicates.confirm.title', n), body: s.combine ? t('tools.duplicates.confirm.combine') : t('tools.duplicates.confirm.plain'), okLabel: t('tools.duplicates.confirm.ok') }).catch(() => false)
@@ -385,6 +398,9 @@ function onKey(e) {
     focus.value = null
     previewIdx.value = null
     scrollToActive()
+  } else if (g && e.key === ' ' && !e.target.closest?.('button, [role="button"]')) {
+    e.preventDefault()
+    toggleInclude(g)
   } else if (g && /^[1-9]$/.test(e.key) && Number(e.key) <= g.members.length) {
     setKeep(g, Number(e.key) - 1)
   }
@@ -467,7 +483,7 @@ const groupRows = computed(() => {
   return shown.value.map((g) => {
     const f = freed(g)
     const matchLabel = g.identical ? t('tools.duplicates.group.identical') : t('tools.duplicates.group.alike', { percent: percent(likeness(g)) })
-    return { key: g.key, g, keepId: g.members[g.keep].id, name: g.members[g.keep].item?.name || '', matchLabel, copies: g.members.length.toLocaleString(), freedLabel: f.bytes ? sizeText(f.bytes) : '—' }
+    return { key: g.key, g, include: g.include, removable: f.count > 0, keepId: g.members[g.keep].id, name: g.members[g.keep].item?.name || '', matchLabel, copies: g.members.length.toLocaleString(), freedLabel: f.bytes ? sizeText(f.bytes) : '—' }
   })
 })
 const selectedRow = computed(() => groupRows.value.find((r) => r.key === current.value?.key) || null)
@@ -627,6 +643,10 @@ const fraction = (p) => (p.total ? Math.round((p.done / p.total) * 100) : 0)
         <div class="split">
           <div class="groups" :class="{ wide: !detail }">
             <DataTable ref="list" :value="groupRows" data-key="key" selection-mode="single" :selection="selectedRow" :meta-key-selection="false" size="small" class="tool-table group-table" striped-rows scrollable scroll-height="flex" :table-style="{ tableLayout: 'fixed', width: '100%' }" :virtual-scroller-options="{ itemSize: rowPx() }" @update:selection="pickRow">
+              <Column :style="{ width: '2.9rem' }" :header-style="{ width: '2.9rem' }">
+                <template #header><Checkbox :model-value="shownIncluded.all" :indeterminate="shownIncluded.some" binary :aria-label="$t('tools.duplicates.results.includeAll')" @update:model-value="includeShown" /></template>
+                <template #body="{ data: r }"><span @click.stop><Checkbox :model-value="r.include" binary :disabled="!r.removable" :aria-label="$t('tools.duplicates.results.include')" @update:model-value="(v) => toggleInclude(r.g, v)" /></span></template>
+              </Column>
               <Column header="" :style="{ width: '4.5rem' }" :header-style="{ width: '4.5rem' }">
                 <template #body="{ data: r }">
                   <div class="dup-thumb"><ToolThumbnail :item="r.keepId" :size="44" /></div>

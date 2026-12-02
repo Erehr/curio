@@ -129,8 +129,12 @@ pub(super) async fn plugin_list(state: tauri::State<'_, AppState>) -> R<serde_js
 }
 
 #[tauri::command]
-pub(super) fn job_cancel(id: String) -> R<()> {
-    api::jobs::cancel(&id, None)
+pub(super) async fn job_cancel(state: tauri::State<'_, AppState>, id: String) -> R<()> {
+    api::jobs::cancel(&id, None)?;
+    if let Ok(Some(q)) = state.with_lib(|l| Ok(l.open_downloads())) {
+        q.cancel_job(&id);
+    }
+    Ok(())
 }
 
 /// The tools plugins use, with which plugins list each; `set` chooses a tool's program, or with no path forgets the choice.

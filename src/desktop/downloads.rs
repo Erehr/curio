@@ -22,13 +22,8 @@ pub(super) async fn downloads_list(state: tauri::State<'_, AppState>) -> R<serde
 }
 
 #[tauri::command]
-pub(super) async fn downloads_cancel(app: tauri::AppHandle, state: tauri::State<'_, AppState>, ids: Option<Vec<String>>, all: Option<bool>) -> R<()> {
-    let queue = queue_for(&state)?;
-    let pages = queue.cancel(&ids.unwrap_or_default(), all.unwrap_or(false));
-    if !pages.is_empty() {
-        let list: Vec<serde_json::Value> = pages.into_iter().map(|(id, plugin, page)| serde_json::json!({"id": id, "plugin": plugin, "page": page})).collect();
-        let _ = app.emit("lib", serde_json::json!({"kind": "download-cancel", "items": list}));
-    }
+pub(super) async fn downloads_cancel(state: tauri::State<'_, AppState>, ids: Option<Vec<String>>, all: Option<bool>) -> R<()> {
+    queue_for(&state)?.cancel(&ids.unwrap_or_default(), all.unwrap_or(false));
     Ok(())
 }
 
@@ -55,8 +50,14 @@ pub(super) async fn downloads_clear(state: tauri::State<'_, AppState>, scope: St
 }
 
 #[tauri::command]
-pub(super) async fn downloads_page_claim(state: tauri::State<'_, AppState>) -> R<Vec<serde_json::Value>> {
-    Ok(queue_for(&state)?.claim_page())
+pub(super) async fn downloads_page_claim(state: tauri::State<'_, AppState>, fresh: Option<bool>) -> R<Vec<serde_json::Value>> {
+    Ok(queue_for(&state)?.claim_page(fresh.unwrap_or(false)))
+}
+
+#[tauri::command]
+pub(super) async fn downloads_page_unopened(state: tauri::State<'_, AppState>, id: String) -> R<()> {
+    queue_for(&state)?.page_unopened(&id);
+    Ok(())
 }
 
 #[tauri::command]

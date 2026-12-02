@@ -363,6 +363,8 @@ const AT_ONCE: usize = 3;
 const TRIES: u32 = 3;
 const KEEP_MS: i64 = 24 * 3600 * 1000;
 const KEEP_FINISHED: usize = 200;
+/// A page runner silent this long, with no program of its own running, is taken as lost; a library scan can hold an import back for minutes.
+const PAGE_SILENT: Duration = Duration::from_secs(15 * 60);
 const PROGRESS_EVERY: Duration = Duration::from_millis(300);
 const LOG_LIMIT: usize = 8 << 10;
 
@@ -613,6 +615,8 @@ struct Live {
     child_job: Option<String>,
     cancel: Arc<AtomicBool>,
     pieces: Vec<Value>,
+    /// When a page runner last said something.
+    heard: Instant,
 }
 
 impl Live {
@@ -688,6 +692,16 @@ fn named(given: Option<&str>, fetched: &str) -> String {
         return crate::core::import::sanitize_name(g);
     }
     crate::core::import::sanitize_name(&format!("{g}.{ext}"))
+}
+
+fn release_slot(active: &mut HashMap<String, usize>, d: &DownloaderRef) {
+    let key = downloader_key(&d.plugin, &d.id);
+    if let Some(n) = active.get_mut(&key) {
+        *n = n.saturating_sub(1);
+        if *n == 0 {
+            active.remove(&key);
+        }
+    }
 }
 
 fn failed_piece(url: &str, e: &str) -> Value {
@@ -786,7 +800,7 @@ impl Queue {
                 }
             }
             let (job, cancel) = jobs::start(hub.clone(), None, &r.display_title(), r.part.total.unwrap_or(0) as f64);
-            live.insert(r.id.clone(), Live { cookies: None, cookie_jar: None, user_agent: None, batch: None, job, child_job: None, cancel, pieces: Vec::new() });
+            live.insert(r.id.clone(), Live { cookies: None, cookie_jar: None, user_agent: None, batch: None, job, child_job: None, cancel, pieces: Vec::new(), heard: Instant::now() });
         }
         if let Ok(list) = std::fs::read_dir(&dir) {
             for e in list.flatten() {
@@ -880,7 +894,7 @@ impl Queue {
                 };
                 let (job, cancel) = jobs::start(self.hub.clone(), None, &r.display_title(), 0.0);
                 let _ = jobs::progress(&job, None, None, None, Some(&host_key(&r.url)));
-                inner.live.insert(id, Live { cookies: n.ask.cookies, cookie_jar: n.ask.cookie_jar, user_agent: n.ask.user_agent, batch: batch.clone().map(|b| (b, i)), job, child_job: None, cancel, pieces: Vec::new() });
+                inner.live.insert(id, Live { cookies: n.ask.cookies, cookie_jar: n.ask.cookie_jar, user_agent: n.ask.user_agent, batch: batch.clone().map(|b| (b, i)), job, child_job: None, cancel, pieces: Vec::new(), heard: Instant::now() });
                 inner.records.push(r);
             }
             self.save(&mut inner);
@@ -967,11 +981,88 @@ impl Queue {
         json!({"records": records, "summary": summary, "maxConcurrent": self.max_concurrent()})
     }
 
-    /// Claims waiting `Page`-backed downloads respecting concurrency limits, for the main window's hidden runner frame.
-    pub fn claim_page(self: &Arc<Self>) -> Vec<Value> {
+    /// Running `Page` downloads whose window was loaded again wait once more: the frames that ran them are gone.
+    fn requeue_pages(&self) {
+        let mut child_jobs = Vec::new();
+        {
+            let mut inner = self.inner.lock();
+            let Inner { records, live, downloader_active, .. } = &mut *inner;
+            for r in records.iter_mut().filter(|r| r.state == State::Running) {
+                let Some(d) = r.downloader.as_ref().filter(|d| d.kind == RunnerKind::Page) else { continue };
+                release_slot(downloader_active, d);
+                if let Some(l) = live.get_mut(&r.id) {
+                    child_jobs.extend(l.child_job.take());
+                    // a fetch still under way for the lost page stops
+                    std::mem::take(&mut l.cancel).store(true, Ordering::Relaxed);
+                }
+                r.state = State::Waiting;
+                r.progress = None;
+                r.done = 0;
+                r.status_text = None;
+            }
+            self.save(&mut inner);
+        }
+        for j in child_jobs {
+            let _ = jobs::cancel(&j, None);
+        }
+    }
+
+    /// Ends running `Page` downloads whose downloader is gone, or whose page has been silent for long with no program of its own running.
+    fn end_lost_pages(self: &Arc<Self>) {
+        let contrib = self.ctx.contrib.read().clone();
+        let lost: Vec<(String, String, String, Option<String>)> = {
+            let inner = self.inner.lock();
+            let running = inner.records.iter().filter(|r| r.state == State::Running);
+            running
+                .filter_map(|r| {
+                    let d = r.downloader.as_ref().filter(|d| d.kind == RunnerKind::Page)?;
+                    let live = inner.live.get(&r.id)?;
+                    let why = if !contrib.downloaders.iter().any(|(p, x)| *p == d.plugin && x.id == d.id && x.page.is_some()) {
+                        format!("{} is no longer active", d.title)
+                    } else if live.heard.elapsed() > PAGE_SILENT && !live.child_job.as_deref().is_some_and(jobs::is_running) {
+                        format!("{} stopped answering", d.title)
+                    } else {
+                        return None;
+                    };
+                    Some((r.id.clone(), r.url.clone(), why, live.child_job.clone()))
+                })
+                .collect()
+        };
+        for (id, url, why, child) in lost {
+            if let Some(j) = child {
+                let _ = jobs::cancel(&j, None);
+            }
+            self.end_page(&id, &url, &why);
+        }
+    }
+
+    /// Fails a page download from outside its plugin, keeping what it added so far.
+    fn end_page(self: &Arc<Self>, id: &str, url: &str, why: &str) {
+        let pieces = self.inner.lock().live.get(id).map(|l| l.pieces.clone()).unwrap_or_default();
+        let mut piece = combine_pieces(&pieces);
+        if let Some(arr) = piece["errors"].as_array_mut() {
+            arr.push(json!(format!("{url}: {why}")));
+        }
+        self.finish(id, piece, State::Failed);
+    }
+
+    /// A claimed download whose page couldn't be opened in the window.
+    pub fn page_unopened(self: &Arc<Self>, id: &str) {
+        let found = self.inner.lock().records.iter().find(|r| r.id == id && r.state == State::Running).and_then(|r| Some((r.url.clone(), r.downloader.as_ref()?.title.clone())));
+        if let Some((url, title)) = found {
+            self.end_page(id, &url, &format!("{title} couldn't be opened"));
+        }
+    }
+
+    /// Claims waiting `Page`-backed downloads respecting concurrency limits, for the main window's hidden runner frame; `fresh` on a window's first claim.
+    pub fn claim_page(self: &Arc<Self>, fresh: bool) -> Vec<Value> {
         if self.closed.load(Ordering::Relaxed) {
             return vec![];
         }
+        if fresh {
+            self.requeue_pages();
+        }
+        self.end_lost_pages();
         let contrib = self.ctx.contrib.read().clone();
         let plugins = self.ctx.plugins.read().clone();
         let cap = self.max_concurrent();
@@ -1003,6 +1094,9 @@ impl Queue {
                 let has_cookies = may_cookies && inner.live.get(&id).is_some_and(Live::has_cookies);
                 if let Some(rec) = inner.records.iter_mut().find(|x| x.id == id) {
                     rec.state = State::Running;
+                }
+                if let Some(l) = inner.live.get_mut(&id) {
+                    l.heard = Instant::now();
                 }
                 claimed.push(json!({
                     "id": r.id,
@@ -1082,6 +1176,7 @@ impl Queue {
                 r.title = Some(t.chars().take(240).collect());
             }
             if let Some(entry) = live.get_mut(id) {
+                entry.heard = Instant::now();
                 if let Some(cj) = child_job {
                     if jobs::get(cj, Some(plugin)).is_ok() {
                         entry.child_job = Some(cj.to_string());
@@ -1203,6 +1298,8 @@ impl Queue {
             let base_ts = now_ms();
             for (idx, e) in entries.into_iter().enumerate() {
                 let child_id = format!("dl-{}", uuid::Uuid::new_v4().simple());
+                // the plain header was made for the parent's host
+                let cookies = cookies.clone().filter(|_| host_of(&e.url) == host_of(&parent.url));
                 let title = e.title.map(|s| s.trim().chars().take(240).collect::<String>()).filter(|s| !s.is_empty());
                 let name = e.name.map(|s| s.trim().chars().take(240).collect::<String>()).filter(|s| !s.is_empty());
                 let status_text = e.status_text.map(|s| s.trim().chars().take(240).collect::<String>()).filter(|s| !s.is_empty());
@@ -1245,11 +1342,11 @@ impl Queue {
                 }
                 if ready {
                     // Keep in-memory cookies for when the user starts downloading, without opening active status jobs yet.
-                    inner.live.insert(child_id.clone(), Live { cookies: cookies.clone(), cookie_jar: cookie_jar.clone(), user_agent: user_agent.clone(), batch: None, job: String::new(), child_job: None, cancel: Arc::new(AtomicBool::new(false)), pieces: Vec::new() });
+                    inner.live.insert(child_id.clone(), Live { cookies, cookie_jar: cookie_jar.clone(), user_agent: user_agent.clone(), batch: None, job: String::new(), child_job: None, cancel: Arc::new(AtomicBool::new(false)), pieces: Vec::new(), heard: Instant::now() });
                 } else {
                     let (job, cancel) = jobs::start(self.hub.clone(), None, &child.display_title(), 0.0);
                     let _ = jobs::progress(&job, None, None, None, Some(&host_key(&child.url)));
-                    inner.live.insert(child_id.clone(), Live { cookies: cookies.clone(), cookie_jar: cookie_jar.clone(), user_agent: user_agent.clone(), batch: None, job, child_job: None, cancel, pieces: Vec::new() });
+                    inner.live.insert(child_id.clone(), Live { cookies, cookie_jar: cookie_jar.clone(), user_agent: user_agent.clone(), batch: None, job, child_job: None, cancel, pieces: Vec::new(), heard: Instant::now() });
                 }
                 inner.records.push(child);
                 created_ids.push(child_id);
@@ -1297,7 +1394,7 @@ impl Queue {
             }
             let live = inner.live.get(id);
             let ck = if use_cookies {
-                live.and_then(|l| cookie_header_for_url(url, l.cookie_jar.as_deref(), l.cookies.as_deref()))
+                live.and_then(|l| cookie_header_for_url(url, &r.url, l.cookie_jar.as_deref(), l.cookies.as_deref()))
             } else {
                 None
             };
@@ -1333,7 +1430,7 @@ impl Queue {
             }
             let live = inner.live.get(id);
             let ck = if req.use_cookies {
-                live.and_then(|l| cookie_header_for_url(&req.url, l.cookie_jar.as_deref(), l.cookies.as_deref()))
+                live.and_then(|l| cookie_header_for_url(&req.url, &r.url, l.cookie_jar.as_deref(), l.cookies.as_deref()))
             } else {
                 None
             };
@@ -1414,6 +1511,9 @@ impl Queue {
                         r.progress = total.filter(|t| *t > 0).map(|t| (received as f64 / t as f64).clamp(0.0, 1.0));
                         r.status_text = Some(status_line.clone());
                     }
+                    if let Some(l) = inner.live.get_mut(id) {
+                        l.heard = Instant::now();
+                    }
                 }
                 if !job.is_empty() {
                     let _ = jobs::progress(&job, None, Some(received as f64), total.map(|t| t as f64), Some(&status_line));
@@ -1439,7 +1539,7 @@ impl Queue {
                 text.len() <= (4 << 20) && std::fs::write(&staged, text.as_bytes()).is_ok()
             } else if let Some(comp_url) = comp.url {
                 let comp_ck = if req.use_cookies {
-                    self.inner.lock().live.get(id).and_then(|l| cookie_header_for_url(&comp_url, l.cookie_jar.as_deref(), l.cookies.as_deref()))
+                    self.inner.lock().live.get(id).and_then(|l| cookie_header_for_url(&comp_url, &rec.url, l.cookie_jar.as_deref(), l.cookies.as_deref()))
                 } else {
                     None
                 };
@@ -1485,6 +1585,7 @@ impl Queue {
                 }
             }
             if let Some(live) = inner.live.get_mut(id) {
+                live.heard = Instant::now();
                 live.pieces.push(piece.clone());
             }
             self.save(&mut inner);
@@ -1530,6 +1631,7 @@ impl Queue {
                 }
             }
             if let Some(live) = inner.live.get_mut(id) {
+                live.heard = Instant::now();
                 live.pieces.push(piece.clone());
             }
             self.save(&mut inner);
@@ -1655,7 +1757,7 @@ impl Queue {
                     existing.child_job = None;
                     existing.pieces.clear();
                 } else {
-                    live.insert(r.id.clone(), Live { cookies: None, cookie_jar: None, user_agent: None, batch: None, job, child_job: None, cancel, pieces: Vec::new() });
+                    live.insert(r.id.clone(), Live { cookies: None, cookie_jar: None, user_agent: None, batch: None, job, child_job: None, cancel, pieces: Vec::new(), heard: Instant::now() });
                 }
                 count += 1;
             }
@@ -1670,8 +1772,16 @@ impl Queue {
         count
     }
 
-    /// Cancels selected (or all open) downloads; returns `(id, plugin, page)` for running `Page` downloads so the window notifies their frames.
-    pub fn cancel(self: &Arc<Self>, ids: &[String], all: bool) -> Vec<(String, String, String)> {
+    /// Cancels the download a job stands for, as cancelling it in the Downloads window does.
+    pub fn cancel_job(self: &Arc<Self>, job: &str) {
+        let id = self.inner.lock().live.iter().find(|(_, l)| l.job == job).map(|(id, _)| id.clone());
+        if let Some(id) = id {
+            self.cancel(&[id], false);
+        }
+    }
+
+    /// Cancels selected (or all open) downloads; the window tells the frames of running `Page` downloads.
+    pub fn cancel(self: &Arc<Self>, ids: &[String], all: bool) {
         let mut to_finish = Vec::new();
         let mut notify_pages = Vec::new();
         let mut jobs_to_cancel = Vec::new();
@@ -1694,7 +1804,7 @@ impl Queue {
                     if let Some(d) = &r.downloader {
                         if d.kind == RunnerKind::Page {
                             if let Some(page) = &d.page {
-                                notify_pages.push((r.id.clone(), d.plugin.clone(), page.clone()));
+                                notify_pages.push(json!({"id": r.id, "plugin": d.plugin, "page": page}));
                             }
                             to_finish.push((r.id.clone(), r.url.clone()));
                         }
@@ -1712,8 +1822,10 @@ impl Queue {
             piece["cancelled"] = json!(true);
             self.finish(&id, piece, State::Cancelled);
         }
+        if !notify_pages.is_empty() {
+            self.ctx.send(LibEvent::DownloadCancel(notify_pages));
+        }
         self.emit_now();
-        notify_pages
     }
 
     /// Re-queues failed or cancelled downloads, re-matching active enabled downloaders unless the record was saved as a plain link.
@@ -1759,7 +1871,7 @@ impl Queue {
                 r.ended = None;
                 r.answer = None;
                 let (job, cancel) = jobs::start(self.hub.clone(), None, &r.display_title(), 0.0);
-                live.insert(r.id.clone(), Live { cookies: None, cookie_jar: None, user_agent: None, batch: None, job, child_job: None, cancel, pieces: Vec::new() });
+                live.insert(r.id.clone(), Live { cookies: None, cookie_jar: None, user_agent: None, batch: None, job, child_job: None, cancel, pieces: Vec::new(), heard: Instant::now() });
                 count += 1;
             }
             if count > 0 {
@@ -2547,7 +2659,8 @@ fn fetch_preview_data_url(agent: &ureq::Agent, raw_url: &str) -> Option<String> 
     Some(format!("data:image/jpeg;base64,{}", base64::engine::general_purpose::STANDARD.encode(&jpeg)))
 }
 
-fn cookie_header_for_url(url: &str, jar: Option<&[CookieEntry]>, header: Option<&str>) -> Option<String> {
+/// The cookies for one request: the jar's entries that match it, or the plain header, which was made for `given_for` and goes to that scheme and host alone.
+fn cookie_header_for_url(url: &str, given_for: &str, jar: Option<&[CookieEntry]>, header: Option<&str>) -> Option<String> {
     let parsed = url::Url::parse(url).ok()?;
     let host = parsed.host_str()?.to_ascii_lowercase();
     let is_https = parsed.scheme() == "https";
@@ -2559,14 +2672,16 @@ fn cookie_header_for_url(url: &str, jar: Option<&[CookieEntry]>, header: Option<
             }
             let dom = c.domain.trim().to_ascii_lowercase();
             let matches = if let Some(sub) = dom.strip_prefix('.') { host == sub || host.ends_with(&format!(".{sub}")) } else { host == dom };
-            if matches && !c.name.trim().is_empty() {
+            let path = c.path.as_deref().map(str::trim).filter(|p| p.starts_with('/')).unwrap_or("/");
+            let under = parsed.path().strip_prefix(path).is_some_and(|rest| path.ends_with('/') || rest.is_empty() || rest.starts_with('/'));
+            if matches && under && !c.name.trim().is_empty() {
                 parts.push(format!("{}={}", c.name.trim(), c.value));
             }
         }
         let joined = parts.join("; ");
         return (!joined.is_empty()).then_some(joined);
     }
-    header.map(str::trim).filter(|s| !s.is_empty()).map(String::from)
+    header.map(str::trim).filter(|s| !s.is_empty() && host_of(url) == host_of(given_for)).map(String::from)
 }
 
 fn header_clean(s: &str) -> bool {

@@ -71,6 +71,11 @@ pub(super) struct JobId {
 
 pub(super) fn job_cancel(c: &Ctx, p: JobId) -> ApiResult {
     crate::core::api::jobs::cancel(&p.job, job_owner(c).as_deref()).map_err(not_found)?;
+    let mut queue = None;
+    let _ = c.host.with_library(&mut |lib| queue = lib.open_downloads());
+    if let Some(q) = queue {
+        q.cancel_job(&p.job);
+    }
     Ok(done())
 }
 
@@ -116,7 +121,7 @@ const RUN_KEEP: usize = 1 << 20;
 const RUN_WAIT: Duration = Duration::from_secs(120);
 
 /// Where runs work, one folder each; folders a day old go when the next run starts.
-fn runs_dir() -> PathBuf {
+pub(super) fn runs_dir() -> PathBuf {
     std::env::temp_dir().join("curio-runs")
 }
 

@@ -199,6 +199,7 @@ pub(super) fn open_library_inner(app: &tauri::AppHandle, state: &AppState, path:
                     LibEvent::Scan(n) if n.files == 0 || n.done.is_some() => serde_json::json!({"kind": "scan", "location": n.location, "done": n.done.is_some()}),
                     LibEvent::Scan(_) => return true,
                     LibEvent::Downloads => serde_json::json!({"kind": "downloads"}),
+                    LibEvent::DownloadCancel(items) => serde_json::json!({"kind": "download-cancel", "items": items}),
                 };
                 // what waits goes first, so the window sees events in order
                 batch.send(&app2);

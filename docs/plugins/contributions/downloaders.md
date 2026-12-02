@@ -83,12 +83,12 @@ curio.on('plugin.downloadCancel', ({ data }) => {
 })
 ```
 
-- **Path sandboxing**: `download.file` accepts only files inside the plugin's own process scratch directories (or files allowed when `files.outside` is granted). Passing any other path fails with `not_allowed`.
+- **Path sandboxing**: `download.file` accepts only files inside the plugin's own process scratch directories (or files allowed when `files.outside` is granted). Passing any other path fails with `not_allowed`. A file in the scratch directories is moved into the library; one elsewhere is copied and stays where it is.
 - **Live cover thumbnails**: Passing `thumbnail: "https://..."` to `download.progress` (or on each entry in `download.expand`) asks Curio to fetch and scale the cover image in the background and show it on the queue row before the file finishes importing.
 - **Playlist and multi-item expansion**: Call `download.expand({ id, entries, ready? })` to replace a running playlist or multi-image post row with separate queue rows (1–500 entries) inheriting destination metadata, handler and in-memory cookies. Expanded child records receive `expanded: true` in `plugin.download`.
 - **Fetch / preview mode (`probe`)**: When the user clicks **Fetch** in the **Downloads** window, `plugin.download` receives `probe: true`. Fetch only titles, thumbnails and sizes (without downloading full media), then call `download.finish({ id, ready: true })` (or `download.expand({ id, entries, ready: true })`) to park each item paused on the list until the user starts it.
 - **Direct HTTP without `exec`**: Pure-JS downloaders with `network` permission can call `download.request` (small UTF-8/JSON GET up to 2 MB, enforcing `network[]` on every hop) and `download.fetch` (streaming download to disk with live progress, cancellation, cross-host `Authorization`/`Cookie` stripping on redirect, and optional grouped `companions[]` such as cover previews and `.metadata.json` sidecars).
-- **Window requirement**: Page runners execute while a main Curio window is open for the library. Queued items resume automatically the next time a window opens.
+- **Window requirement**: Page runners execute while a main Curio window is open for the library. Queued items resume automatically the next time a window opens, and a download whose window was reloaded starts again. A page silent for 15 minutes, with no `process.run` job of its own running, fails its download.
 
 ### Program runner (`run`)
 

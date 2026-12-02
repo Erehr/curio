@@ -171,6 +171,10 @@ pub fn finish(id: &str, plugin: Option<&str>, result: Option<Value>, error: Opti
     Ok(())
 }
 
+pub fn is_running(id: &str) -> bool {
+    with(|all| all.iter().any(|j| j.id == id && j.state == State::Running))
+}
+
 /// Cancels a running job: its program is stopped, or a page doing the work hears `job.finished` with `cancelled`.
 pub fn cancel(id: &str, plugin: Option<&str>) -> Result<(), String> {
     let (hub, data) = with(|all| {

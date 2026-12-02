@@ -437,8 +437,15 @@ pub(crate) fn import_download_file_with_companions(
         Ok(b) => b,
         Err(e) => return failed(e),
     };
-    let r = edits::import_checked(db, &ctx.paths, crate::core::import::Incoming::Moved(path), &name, Some(&url), folder, style, dup);
-    let _ = std::fs::remove_file(path);
+    // only what lies in a folder Curio made for the download is taken and emptied
+    let inside = |dir: &Path| matches!((std::fs::canonicalize(dir), std::fs::canonicalize(path)), (Ok(d), Ok(p)) if p.starts_with(&d));
+    let own = inside(&super::jobs::runs_dir()) || inside(&ctx.paths.root.join("downloading"));
+    let incoming = if own { crate::core::import::Incoming::Moved(path) } else { crate::core::import::Incoming::File(path) };
+    let r = edits::import_checked(db, &ctx.paths, incoming, &name, Some(&url), folder, style, dup);
+    // left behind when skipped as a duplicate; a file that couldn't be imported stays for another try
+    if own && r.is_ok() {
+        let _ = std::fs::remove_file(path);
+    }
     let primary_id = r.as_ref().ok().and_then(|(id, _)| *id);
     if let (Some(pid), false) = (primary_id, companions.is_empty()) {
         // Match the primary file's stored stem so companions pair cleanly even when a filename clash appended a suffix.

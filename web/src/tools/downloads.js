@@ -21,6 +21,8 @@ let refreshing = null
 let refreshAgain = false
 let claiming = false
 let claimAgain = false
+// whether this load of the window has claimed yet: what ran before it lost its frames
+let claimed = false
 let started = false
 
 /** Deduplicated `http(s)://` addresses found anywhere in `text`. */
@@ -196,12 +198,14 @@ export async function claimPageDownloads() {
   claiming = true
   claimAgain = false
   try {
-    const claimed = await call('downloads_page_claim').catch(() => [])
-    for (const job of claimed || []) {
+    const list = await call('downloads_page_claim', { fresh: !claimed }).catch(() => null)
+    if (list) claimed = true
+    for (const job of list || []) {
       if (!job?.page || !job?.plugin) continue
       const { key, frame } = await acquireFrame('downloader', job.plugin, job.page)
       if (!frame) {
         releaseFrame(key)
+        call('downloads_page_unopened', { id: job.id }).catch(() => {})
         continue
       }
       activePageFrames.set(job.id, key)
@@ -230,7 +234,7 @@ export function startDownloads() {
   started = true
   const tick = async () => {
     if (S.libOpen) {
-      if (DL.summary.waiting > 0) await claimPageDownloads()
+      if (DL.summary.waiting > 0 || activePageFrames.size) await claimPageDownloads()
     }
     setTimeout(tick, 1500)
   }

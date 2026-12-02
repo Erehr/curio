@@ -742,6 +742,7 @@ pub fn run(mut opts: StartOptions) {
             downloads::downloads_remove,
             downloads::downloads_clear,
             downloads::downloads_page_claim,
+            downloads::downloads_page_unopened,
             downloads::downloader_toggle,
             downloads::downloads_concurrency_set,
             import::transfer,
