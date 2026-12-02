@@ -181,18 +181,31 @@ fn window_thumb_done(state: &AppState, id: i64, image: Option<String>, width: Op
     let picture = image
         .and_then(|data| decode_picture(&data).ok())
         .or_else(|| crate::core::thumbs::shell::thumbnail(Path::new(&a.abs_path), crate::core::thumbs::shell::NATIVE_THUMB_DEFAULT).ok());
-    let dest = crate::core::thumbs::thumb_path(&dir, &a.uid, a.thumb_ver);
+    let ver = a.thumb_ver;
+    let dest = crate::core::thumbs::thumb_path(&dir, &a.uid, ver);
+    let current = state.read(|db| Ok(db.conn.query_row("SELECT thumb_ver FROM assets WHERE id = ?", [id], |r| r.get::<_, i64>(0)).ok()))?;
+    if current != Some(ver) {
+        return Ok(());
+    }
     let written = picture.and_then(|p| crate::core::thumbs::write_custom_thumbnail(&p, &dest).ok());
     if written.is_some() {
-        crate::core::thumbs::remove_older(&dir, &a.uid, a.thumb_ver);
+        let after = state.read(|db| Ok(db.conn.query_row("SELECT thumb_ver FROM assets WHERE id = ?", [id], |r| r.get::<_, i64>(0)).ok()))?;
+        if after != Some(ver) {
+            let _ = std::fs::remove_file(&dest);
+            return Ok(());
+        }
+        crate::core::thumbs::remove_older(&dir, &a.uid, ver);
     }
     let visual = matches!(a.kind, crate::core::model::AssetKind::Image | crate::core::model::AssetKind::Video);
     let dims = visual.then(|| width.zip(height).filter(|(w, h)| *w > 0 && *h > 0)).flatten();
     let aspect = written.as_ref().map(|(_, _, asp)| *asp).filter(|a| a.is_finite() && *a > 0.0);
     state.write(move |db| {
-        match &written {
-            Some((palette, look, _)) => db.set_thumb_done(id, true, dims, Some(palette), Some(look))?,
-            None => db.set_thumb_done(id, false, dims, None, None)?,
+        let applied = match &written {
+            Some((palette, look, _)) => db.set_thumb_done_at(id, ver, true, dims, Some(palette), Some(look))?,
+            None => db.set_thumb_done_at(id, ver, false, dims, None, None)?,
+        };
+        if !applied {
+            return Ok(Changed::default());
         }
         if let Some(d) = duration.filter(|d| d.is_finite() && *d > 0.0) {
             db.set_duration(id, d)?;

@@ -319,6 +319,12 @@ pub enum OnDuplicate {
 /// One file into the store, compared with what the library holds unless `dup` is Keep: the item made (none when skipped as a duplicate) and the item it duplicates.
 #[allow(clippy::too_many_arguments)]
 pub fn import_checked(db: &mut Db, lp: &LibraryPaths, src: crate::core::import::Incoming, name: &str, url: Option<&str>, folder: Option<i64>, style: crate::core::store::SuffixStyle, dup: OnDuplicate) -> DbResult<(Option<AssetId>, Option<AssetId>)> {
+    import_checked_with_thumb(db, lp, src, name, url, folder, style, dup, None)
+}
+
+/// Like `import_checked`, applying `thumb` inside the insert transaction when the item is added.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn import_checked_with_thumb(db: &mut Db, lp: &LibraryPaths, src: crate::core::import::Incoming, name: &str, url: Option<&str>, folder: Option<i64>, style: crate::core::store::SuffixStyle, dup: OnDuplicate, thumb: Option<&CustomThumb>) -> DbResult<(Option<AssetId>, Option<AssetId>)> {
     let found = if dup == OnDuplicate::Keep {
         None
     } else {
@@ -332,7 +338,7 @@ pub fn import_checked(db: &mut Db, lp: &LibraryPaths, src: crate::core::import::
     if let (Some((_, Some(of))), OnDuplicate::Skip) = (&found, dup) {
         return Ok((None, Some(*of)));
     }
-    let (id, _) = crate::core::import::import_one(db, lp, src, name, folder, crate::core::store::OnClash::Keep, style, url)?;
+    let (id, _) = crate::core::import::import_one_with_thumb(db, lp, src, name, folder, crate::core::store::OnClash::Keep, style, url, thumb)?;
     if let Some((hash, _)) = &found {
         db.set_content_hash(id, hash)?;
     }

@@ -603,6 +603,7 @@ pub struct New {
     pub notify: bool,
     pub downloader: Option<DownloaderRef>,
     pub probe: bool,
+    pub thumbnail: Option<Arc<crate::core::thumbs::CustomThumb>>,
 }
 
 /// Hears a call's answer once every address it gave has ended.
@@ -621,6 +622,7 @@ struct Live {
     cookies: Option<String>,
     cookie_jar: Option<Vec<CookieEntry>>,
     user_agent: Option<String>,
+    thumbnail: Option<Arc<crate::core::thumbs::CustomThumb>>,
     batch: Option<(Arc<Mutex<Batch>>, usize)>,
     job: String,
     child_job: Option<String>,
@@ -819,7 +821,7 @@ impl Queue {
                 }
             }
             let (job, cancel) = jobs::start(hub.clone(), None, &r.display_title(), r.part.total.unwrap_or(0) as f64);
-            live.insert(r.id.clone(), Live { cookies: None, cookie_jar: None, user_agent: None, batch: None, job, child_job: None, runs: Vec::new(), cancel, pieces: Vec::new(), heard: Instant::now() });
+            live.insert(r.id.clone(), Live { cookies: None, cookie_jar: None, user_agent: None, thumbnail: None, batch: None, job, child_job: None, runs: Vec::new(), cancel, pieces: Vec::new(), heard: Instant::now() });
         }
         if let Ok(list) = std::fs::read_dir(&dir) {
             for e in list.flatten() {
@@ -913,7 +915,7 @@ impl Queue {
                 };
                 let (job, cancel) = jobs::start(self.hub.clone(), None, &r.display_title(), 0.0);
                 let _ = jobs::progress(&job, None, None, None, Some(&host_key(&r.url)));
-                inner.live.insert(id, Live { cookies: n.ask.cookies, cookie_jar: n.ask.cookie_jar, user_agent: n.ask.user_agent, batch: batch.clone().map(|b| (b, i)), job, child_job: None, runs: Vec::new(), cancel, pieces: Vec::new(), heard: Instant::now() });
+                inner.live.insert(id, Live { cookies: n.ask.cookies, cookie_jar: n.ask.cookie_jar, user_agent: n.ask.user_agent, thumbnail: n.thumbnail, batch: batch.clone().map(|b| (b, i)), job, child_job: None, runs: Vec::new(), cancel, pieces: Vec::new(), heard: Instant::now() });
                 inner.records.push(r);
             }
             self.save(&mut inner);
@@ -1402,7 +1404,7 @@ impl Queue {
                 }
                 if ready {
                     // Keep in-memory cookies for when the user starts downloading, without opening active status jobs yet.
-                    inner.live.insert(child_id.clone(), Live { cookies, cookie_jar: cookie_jar.clone(), user_agent: user_agent.clone(), batch: None, job: String::new(), child_job: None, runs: Vec::new(), cancel: Arc::new(AtomicBool::new(false)), pieces: Vec::new(), heard: Instant::now() });
+                    inner.live.insert(child_id.clone(), Live { cookies, cookie_jar: cookie_jar.clone(), user_agent: user_agent.clone(), thumbnail: None, batch: None, job: String::new(), child_job: None, runs: Vec::new(), cancel: Arc::new(AtomicBool::new(false)), pieces: Vec::new(), heard: Instant::now() });
                 } else {
                     let (job, cancel) = jobs::start(self.hub.clone(), None, &child.display_title(), 0.0);
                     let _ = jobs::progress(&job, None, None, None, Some(&host_key(&child.url)));
@@ -1413,7 +1415,7 @@ impl Queue {
                         slots.records.push(child_id.clone());
                         (b.clone(), slots.pieces.len() - 1)
                     });
-                    inner.live.insert(child_id.clone(), Live { cookies, cookie_jar: cookie_jar.clone(), user_agent: user_agent.clone(), batch, job, child_job: None, runs: Vec::new(), cancel, pieces: Vec::new(), heard: Instant::now() });
+                    inner.live.insert(child_id.clone(), Live { cookies, cookie_jar: cookie_jar.clone(), user_agent: user_agent.clone(), thumbnail: None, batch, job, child_job: None, runs: Vec::new(), cancel, pieces: Vec::new(), heard: Instant::now() });
                 }
                 inner.records.push(child);
                 created_ids.push(child_id);
@@ -1849,7 +1851,7 @@ impl Queue {
                     existing.child_job = None;
                     existing.pieces.clear();
                 } else {
-                    live.insert(r.id.clone(), Live { cookies: None, cookie_jar: None, user_agent: None, batch: None, job, child_job: None, runs: Vec::new(), cancel, pieces: Vec::new(), heard: Instant::now() });
+                    live.insert(r.id.clone(), Live { cookies: None, cookie_jar: None, user_agent: None, thumbnail: None, batch: None, job, child_job: None, runs: Vec::new(), cancel, pieces: Vec::new(), heard: Instant::now() });
                 }
                 count += 1;
             }
@@ -1963,7 +1965,7 @@ impl Queue {
                 r.ended = None;
                 r.answer = None;
                 let (job, cancel) = jobs::start(self.hub.clone(), None, &r.display_title(), 0.0);
-                live.insert(r.id.clone(), Live { cookies: None, cookie_jar: None, user_agent: None, batch: None, job, child_job: None, runs: Vec::new(), cancel, pieces: Vec::new(), heard: Instant::now() });
+                live.insert(r.id.clone(), Live { cookies: None, cookie_jar: None, user_agent: None, thumbnail: None, batch: None, job, child_job: None, runs: Vec::new(), cancel, pieces: Vec::new(), heard: Instant::now() });
                 count += 1;
             }
             if count > 0 {
@@ -2081,6 +2083,7 @@ impl Queue {
                     notify: true,
                     downloader: r.downloader.clone(),
                     probe: false,
+                    thumbnail: None,
                 })
                 .collect()
         };
@@ -2123,7 +2126,7 @@ impl Queue {
 
     /// Marks the record as importing before the library's job takes the file, so a process ending in between neither loses it nor adds it twice.
     fn import(self: &Arc<Self>, mut rec: Record, outcome: Outcome) {
-        {
+        let thumb = {
             let mut inner = self.inner.lock();
             if let Some(r) = inner.records.iter_mut().find(|r| r.id == rec.id) {
                 r.state = State::Importing;
@@ -2133,12 +2136,14 @@ impl Queue {
                 }
                 rec = r.clone();
             }
+            let thumb = inner.live.get_mut(&rec.id).and_then(|l| l.thumbnail.take());
             self.save(&mut inner);
-        }
+            thumb
+        };
         self.emit_now();
         let q = self.clone();
         self.post.job(move |db, ctx| {
-            let (piece, changed) = crate::core::api::operations::item_adds::import_download(db, ctx, &rec, outcome);
+            let (piece, changed) = crate::core::api::operations::item_adds::import_download(db, ctx, &rec, outcome, thumb.as_deref());
             let failed = piece["ids"].as_array().is_some_and(|a| a.is_empty()) && piece["errors"].as_array().is_some_and(|a| !a.is_empty());
             q.finish(&rec.id, piece, if failed { State::Failed } else { State::Done });
             q.post.kick_thumbs();

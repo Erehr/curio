@@ -241,6 +241,7 @@ pub fn generate(src: &Path, ext: &str, kind: AssetKind, dest: &Path, handlers: &
 }
 
 /// A picture chosen by the person as the thumbnail, sized and encoded.
+#[derive(Clone)]
 pub struct CustomThumb {
     pub bytes: Vec<u8>,
     pub aspect: f64,

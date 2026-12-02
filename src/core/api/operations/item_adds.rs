@@ -247,8 +247,18 @@ pub(super) struct UrlsParams {
     /// With one address in `urls`: other addresses of the same file, such as larger versions, tried in order before it; the first that answers with a file is kept.
     #[serde(default)]
     alternates: Vec<String>,
+    /// With one address in `urls`: a custom thumbnail as base64 or a `data:` picture, scaled to 512 px; applied as the item is created so background link previews aren't fetched.
+    #[serde(default)]
+    thumbnail: Option<String>,
     #[serde(flatten)]
     place: Placing,
+}
+
+fn parse_thumbnail(data: Option<&str>) -> Result<Option<std::sync::Arc<crate::core::thumbs::CustomThumb>>, ApiError> {
+    let Some(d) = data else { return Ok(None) };
+    let bytes = base64_bytes(d)?;
+    let t = crate::core::thumbs::custom_thumbnail_from_bytes(&bytes).map_err(|e| bad(format!("`thumbnail` isn't a picture: {e}")))?;
+    Ok(Some(std::sync::Arc::new(t)))
 }
 
 /// Where new items came from, for `items.added`.
@@ -364,7 +374,7 @@ fn settle(db: &mut Db, ctx: &LibCtx, place: &Placing, made: &Made, how: &'static
 }
 
 /// Imports a finished download on the library's job: its piece of the call's answer (`{ ids, errors, duplicates }`), and the change to publish.
-pub(crate) fn import_download(db: &mut Db, ctx: &LibCtx, rec: &downloads::Record, outcome: downloads::Outcome) -> (Value, Changed) {
+pub(crate) fn import_download(db: &mut Db, ctx: &LibCtx, rec: &downloads::Record, outcome: downloads::Outcome, thumb: Option<&crate::core::thumbs::CustomThumb>) -> (Value, Changed) {
     let mut place: Placing = serde_json::from_value(rec.place.clone()).unwrap_or_default();
     // a folder deleted while the file came is left out; with none left, the item goes to the top level
     if let Ok(have) = db.folders() {
@@ -382,12 +392,12 @@ pub(crate) fn import_download(db: &mut Db, ctx: &LibCtx, rec: &downloads::Record
     };
     let mut made = match outcome {
         downloads::Outcome::File { path, name, url } => {
-            let r = edits::import_checked(db, &ctx.paths, crate::core::import::Incoming::Moved(&path), &name, Some(&url), folder, style, dup);
+            let r = edits::import_checked_with_thumb(db, &ctx.paths, crate::core::import::Incoming::Moved(&path), &name, Some(&url), folder, style, dup, thumb);
             // taken into the store, or left here when skipped as a duplicate
             let _ = std::fs::remove_file(&path);
             Made::one(r, name)
         }
-        downloads::Outcome::Link => Made::one(link_checked(db, &ctx.paths, &rec.url, rec.name.as_deref(), folder, style, dup), rec.name.clone().unwrap_or_else(|| rec.url.clone())),
+        downloads::Outcome::Link => Made::one(link_checked(db, &ctx.paths, &rec.url, rec.name.as_deref(), folder, style, dup, thumb), rec.name.clone().unwrap_or_else(|| rec.url.clone())),
     };
     for e in made.errors.iter_mut().filter(|e| !e.starts_with(url.as_str())) {
         *e = format!("{url}: {e}");
@@ -526,12 +536,12 @@ fn piece_of(db: &Db, place: &Placing, made: &Made, answer: &ApiResult) -> Value 
 
 /// A link, compared with the library's links by address unless `dup` is Keep: the item made (none when skipped) and the link it repeats.
 #[allow(clippy::too_many_arguments)]
-fn link_checked(db: &mut Db, paths: &crate::core::library::paths::LibraryPaths, url: &str, title: Option<&str>, folder: Option<i64>, style: crate::core::store::SuffixStyle, dup: edits::OnDuplicate) -> DbResult<(Option<AssetId>, Option<AssetId>)> {
+fn link_checked(db: &mut Db, paths: &crate::core::library::paths::LibraryPaths, url: &str, title: Option<&str>, folder: Option<i64>, style: crate::core::store::SuffixStyle, dup: edits::OnDuplicate, thumb: Option<&crate::core::thumbs::CustomThumb>) -> DbResult<(Option<AssetId>, Option<AssetId>)> {
     let of = if dup == edits::OnDuplicate::Keep { None } else { db.link_with_address(url)? };
     if let (Some(o), edits::OnDuplicate::Skip) = (of, dup) {
         return Ok((None, Some(o)));
     }
-    Ok((Some(crate::core::import::import_link(db, paths, url, title, folder, style)?), of))
+    Ok((Some(crate::core::import::import_link_with_thumb(db, paths, url, title, folder, style, thumb)?), of))
 }
 
 /// Addresses plugins take over go to them: a program runs with them, or the plugin's page opens in the window with them in `plugin.run`. Answers the addresses left, what was handed over and what couldn't be.
@@ -639,6 +649,10 @@ fn add_urls_once(c: &Ctx, p: UrlsParams, req: Option<crate::core::api::requests:
             crate::core::import::links::check_web_url(a).map_err(bad)?;
         }
     }
+    if p.thumbnail.is_some() && p.urls.len() != 1 {
+        return Err(bad("`thumbnail` goes with one address in `urls`"));
+    }
+    let thumbnail = parse_thumbnail(p.thumbnail.as_deref())?;
     let queue = with_library(c.host, |lib| Ok(lib.downloads(&c.host.data_dir(), c.host.events())))?;
     if let Some(v) = req.as_ref().and_then(|r| queue.repeat(&r.key())) {
         return Ok(v);
@@ -702,6 +716,7 @@ fn add_urls_once(c: &Ctx, p: UrlsParams, req: Option<crate::core::api::requests:
                 notify: c.caller.kind == CallerKind::Web,
                 downloader,
                 probe: p.probe,
+                thumbnail: thumbnail.clone(),
             }
         })
         .collect();
@@ -795,15 +810,19 @@ pub(super) struct BookmarkParams {
     /// The link's name; the address without one.
     #[serde(default)]
     name: Option<String>,
+    /// A custom thumbnail as base64 or a `data:` picture, scaled to 512 px; applied as the link is created so background link previews aren't fetched.
+    #[serde(default)]
+    thumbnail: Option<String>,
     #[serde(flatten)]
     place: Placing,
 }
 
 pub(super) fn item_add_bookmark(c: &Ctx, p: BookmarkParams) -> ApiResult {
+    let thumb = parse_thumbnail(p.thumbnail.as_deref())?;
     once(c, p.place.request_id.clone(), |req| {
         let (url, name) = (p.url, p.name);
         import_job(c, WRITE_WAIT, p.place, req, move |db, _, lp, style, folder| {
-            let made = crate::core::import::import_link(db, lp, &url, name.as_deref(), folder, style).map(|id| (Some(id), None));
+            let made = crate::core::import::import_link_with_thumb(db, lp, &url, name.as_deref(), folder, style, thumb.as_deref()).map(|id| (Some(id), None));
             Made::one(made, name.unwrap_or(url))
         })
     })

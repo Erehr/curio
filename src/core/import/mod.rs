@@ -93,6 +93,12 @@ pub enum Incoming<'a> {
 
 /// Bring one file into the store straight into `folder`'s directory (`None` = store root) under `name`. A name taken by an item there follows `clash`. Returns the item it became, replaced or was skipped for.
 pub fn import_one(db: &mut Db, paths: &LibraryPaths, src: Incoming, name: &str, folder: Option<i64>, clash: OnClash, style: SuffixStyle, source_url: Option<&str>) -> DbResult<(AssetId, Outcome)> {
+    import_one_with_thumb(db, paths, src, name, folder, clash, style, source_url, None)
+}
+
+/// Like `import_one`, applying `thumb` inside the insert transaction so the item is born with `thumb_state = 1` and background thumbnailers never fetch it.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn import_one_with_thumb(db: &mut Db, paths: &LibraryPaths, src: Incoming, name: &str, folder: Option<i64>, clash: OnClash, style: SuffixStyle, source_url: Option<&str>, thumb: Option<&crate::core::thumbs::CustomThumb>) -> DbResult<(AssetId, Outcome)> {
     let root_id = managed_root(db, paths)?;
     let rel = match store::target_for(db, paths, folder, name, clash, style)? {
         store::Target::Existing(p) if clash == OnClash::Skip => return Ok((p.asset_id, Outcome::Skipped)),
@@ -114,6 +120,9 @@ pub fn import_one(db: &mut Db, paths: &LibraryPaths, src: Incoming, name: &str, 
             }
             if let Err(e) = store::relink(db, paths, p.asset_id) {
                 crate::core::system::logging::warn(&e);
+            }
+            if let Some(t) = thumb {
+                db.tx(|db| crate::core::library::edits::custom_thumbnail(db, &paths.thumbs, &[p.asset_id], t).map(|_| ()))?;
             }
             return Ok((p.asset_id, Outcome::Replaced));
         }
@@ -137,6 +146,9 @@ pub fn import_one(db: &mut Db, paths: &LibraryPaths, src: Incoming, name: &str, 
         let clean = store::clean_name(name, false);
         if filesystem::name_of(&dest) != clean {
             db.set_file_name(id, &clean)?;
+        }
+        if let Some(t) = thumb {
+            crate::core::library::edits::custom_thumbnail(db, &paths.thumbs, &[id], t)?;
         }
         Ok(id)
     })?;
@@ -204,18 +216,52 @@ pub fn import_bytes(db: &mut Db, paths: &LibraryPaths, name: &str, bytes: &[u8],
     import_one(db, paths, Incoming::Bytes(bytes), name, folder, OnClash::Keep, style, source_url).map(|(id, _)| id)
 }
 
+/// Fallback filename (with `.url`) for a link imported without an explicit title.
+fn default_link_file(url: &str) -> String {
+    let raw: String = url.trim_start_matches("https://").trim_start_matches("http://").trim_start_matches("www.").chars().take(80).collect();
+    let stem = sanitize_name(&raw).trim_end_matches('.').to_string();
+    crate::core::store::clean_name(&format!("{stem}.url"), false)
+}
+
+/// True when `name` is still the auto-generated URL fallback filename from `import_link` (including any clash suffix).
+pub(crate) fn is_default_link_name(name: &str, url: &str) -> bool {
+    if url.is_empty() {
+        return false;
+    }
+    let Some((stem, ext)) = name.rsplit_once('.') else { return false };
+    if !matches!(ext.to_ascii_lowercase().as_str(), "url" | "webloc" | "website") {
+        return false;
+    }
+    let fallback = default_link_file(url);
+    let fallback_stem = fallback.strip_suffix(".url").unwrap_or(&fallback);
+    if fallback_stem.is_empty() {
+        return false;
+    }
+    let Some(rest) = stem.strip_prefix(fallback_stem) else { return false };
+    if rest.is_empty() {
+        return true;
+    }
+    let digits = rest.strip_prefix(" (").and_then(|s| s.strip_suffix(')')).or_else(|| rest.strip_prefix(" #")).or_else(|| rest.strip_prefix(" - "));
+    digits.is_some_and(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit()))
+}
+
 /// Save a link as a bookmark item: an InternetShortcut `.url` file in managed storage with the
 /// address as its source URL. Its thumbnail is generated from the
 /// page (or the YouTube poster).
 pub fn import_link(db: &mut Db, paths: &LibraryPaths, url: &str, title: Option<&str>, folder: Option<i64>, style: SuffixStyle) -> DbResult<AssetId> {
+    import_link_with_thumb(db, paths, url, title, folder, style, None)
+}
+
+/// Like `import_link`, storing `thumb` atomically with the new item when supplied.
+pub(crate) fn import_link_with_thumb(db: &mut Db, paths: &LibraryPaths, url: &str, title: Option<&str>, folder: Option<i64>, style: SuffixStyle, thumb: Option<&crate::core::thumbs::CustomThumb>) -> DbResult<AssetId> {
     check_web_url(url)?;
-    let name = title
-        .map(|t| t.trim().to_string())
+    let file = title
+        .map(|t| sanitize_name(t.trim()).trim_end_matches('.').to_string())
         .filter(|t| !t.is_empty())
-        .unwrap_or_else(|| url.trim_start_matches("https://").trim_start_matches("http://").trim_start_matches("www.").chars().take(80).collect());
-    let file = format!("{}.url", sanitize_name(&name).trim_end_matches('.'));
+        .map(|stem| format!("{stem}.url"))
+        .unwrap_or_else(|| default_link_file(url));
     let body = format!("[InternetShortcut]\r\nURL={url}\r\n");
-    import_bytes(db, paths, &file, body.as_bytes(), Some(url), folder, style)
+    import_one_with_thumb(db, paths, Incoming::Bytes(body.as_bytes()), &file, folder, OnClash::Keep, style, Some(url), thumb).map(|(id, _)| id)
 }
 
 /// What another library knows about a file, in the shape of `asset_json`.

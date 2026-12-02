@@ -473,21 +473,24 @@ pub(super) fn item_refresh_thumbnail(c: &Ctx, p: Items) -> ApiResult {
 pub(super) fn item_refresh_palette(c: &Ctx, p: Items) -> ApiResult {
     let ids = items_of(c, &p.ids)?;
     let (dir, ctx) = with_library(c.host, |lib| Ok((lib.paths().thumbs.clone(), lib.ctx.clone())))?;
-    let thumbs: Vec<(i64, PathBuf)> = read(c.host, |db| Ok(db.assets(&ids)?.into_iter().map(|a| (a.id, thumbs::thumb_path(&dir, &a.uid, a.thumb_ver))).collect()))?;
+    let thumbs: Vec<(i64, i64, PathBuf)> = read(c.host, |db| Ok(db.assets(&ids)?.into_iter().map(|a| (a.id, a.thumb_ver, thumbs::thumb_path(&dir, &a.uid, a.thumb_ver))).collect()))?;
     std::thread::spawn(move || {
         // thumbnails carry no extension that names their format, so it is read from the bytes
-        let palettes: Vec<(i64, Vec<PaletteColor>)> = thumbs
+        let palettes: Vec<(i64, i64, Vec<PaletteColor>)> = thumbs
             .into_iter()
-            .filter_map(|(id, p)| {
+            .filter_map(|(id, ver, p)| {
                 let img = image::load_from_memory(&std::fs::read(p).ok()?).ok()?;
-                Some((id, crate::core::images::color::palette_from_rgba(img.to_rgba8().as_raw())))
+                Some((id, ver, crate::core::images::color::palette_from_rgba(img.to_rgba8().as_raw())))
             })
             .collect();
         ctx.write(move |db, _| {
-            for (id, palette) in &palettes {
-                db.set_thumb_done(*id, true, None, Some(palette), None)?;
+            let mut applied = Vec::new();
+            for (id, ver, palette) in &palettes {
+                if db.set_thumb_done_at(*id, *ver, true, None, Some(palette), None)? {
+                    applied.push(*id);
+                }
             }
-            Ok(Changed::shown(&palettes.iter().map(|p| p.0).collect::<Vec<_>>(), Aspect::Palette))
+            Ok(Changed::shown(&applied, Aspect::Palette))
         });
     });
     Ok(json!({"success": true, "queued": true}))

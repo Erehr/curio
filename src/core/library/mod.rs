@@ -83,11 +83,11 @@ enum WriterJob {
     Run(WriteFn),
     /// An edit whose caller waits; told the outcome once the transaction is committed or rolled back.
     RunThen(WriteFn, DoneFn),
-    ThumbDone { id: AssetId, ok: bool, dims: Option<(i64, i64)>, aspect: Option<f64>, palette: Vec<PaletteColor>, look: Option<crate::core::duplicates::fingerprints::Look>, duration: Option<f64>, title: Option<String> },
+    ThumbDone { id: AssetId, ver: i64, uid: String, ok: bool, dims: Option<(i64, i64)>, aspect: Option<f64>, palette: Vec<PaletteColor>, look: Option<crate::core::duplicates::fingerprints::Look>, duration: Option<f64>, title: Option<String> },
     /// Waits for FFmpeg to be found.
-    ThumbWaiting { id: AssetId },
+    ThumbWaiting { id: AssetId, ver: i64 },
     /// Left to a plugin's thumbnail page.
-    ThumbPage { id: AssetId },
+    ThumbPage { id: AssetId, ver: i64 },
     /// What reading a file found. `whole`: every reader ran, for a new or changed file; otherwise the queued readers `done` ran. `ran` names every reader run, whose errors `failed` replaces. `later`: the page readers the file is queued for afterwards.
     Meta { id: AssetId, plan: readers::Plan, whole: bool, done: Vec<String>, ran: Vec<String>, failed: Vec<(String, String)>, duration: Option<f64>, dims: Option<(i64, i64)>, later: Vec<String> },
     /// Flushes queued work, drops the writer's DB handle and `Ctx` (breaking the `Arc<Ctx>` cycle), then signals completion.

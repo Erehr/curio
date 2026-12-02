@@ -202,6 +202,28 @@ impl Db {
         Ok(())
     }
 
+    /// Updates thumbnail state, palette and look only while `ver` is still the asset's thumbnail version, so an in-flight worker cannot overwrite a newer thumbnail.
+    pub(crate) fn set_thumb_done_at(&self, id: AssetId, ver: i64, ok: bool, dims: Option<(i64, i64)>, palette: Option<&[PaletteColor]>, look: Option<&Look>) -> DbResult<bool> {
+        let pal = palette.map(color::palette_to_json);
+        let (w, h) = dims.map(|(w, h)| (Some(w), Some(h))).unwrap_or((None, None));
+        let n = self
+            .conn
+            .execute(
+                "UPDATE assets SET thumb_state = ?, width = COALESCE(width, ?), height = COALESCE(height, ?),
+                   aspect = CASE WHEN width IS NULL AND ? IS NOT NULL THEN ? * 1.0 / ? ELSE aspect END,
+                   palette = COALESCE(?, palette) WHERE id = ? AND thumb_ver = ?",
+                params![if ok { 1 } else { 2 }, w, h, w, w, h.unwrap_or(1).max(1), pal, id, ver],
+            )
+            .map_err(e)?;
+        if n == 0 {
+            return Ok(false);
+        }
+        if let Some(l) = look {
+            self.set_look_at(id, l, ver)?;
+        }
+        Ok(true)
+    }
+
     /// The look of the item's current thumbnail.
     pub fn set_look(&self, id: AssetId, l: &Look) -> DbResult<()> {
         self.conn
@@ -238,9 +260,9 @@ impl Db {
     }
 
     /// The thumbnail is left to a plugin's page (thumb_state 5), which the window runs for `page_jobs`.
-    pub fn set_thumb_page(&self, id: AssetId) -> DbResult<()> {
-        self.conn.execute("UPDATE assets SET thumb_state = 5 WHERE id = ?", params![id]).map_err(e)?;
-        Ok(())
+    pub(crate) fn set_thumb_page(&self, id: AssetId, ver: i64) -> DbResult<bool> {
+        let n = self.conn.execute("UPDATE assets SET thumb_state = 5 WHERE id = ? AND thumb_ver = ?", params![id, ver]).map_err(e)?;
+        Ok(n > 0)
     }
 
     /// Items waiting for a plugin page's thumbnail: id, uid and extension, excluding `skip`.
@@ -302,6 +324,12 @@ impl Db {
     pub fn set_thumb_waiting(&self, id: AssetId) -> DbResult<()> {
         self.conn.execute("UPDATE assets SET thumb_state = 4 WHERE id = ?", params![id]).map_err(e)?;
         Ok(())
+    }
+
+    /// Marks the thumbnail waiting for FFmpeg only while `ver` is still current.
+    pub(crate) fn set_thumb_waiting_at(&self, id: AssetId, ver: i64) -> DbResult<bool> {
+        let n = self.conn.execute("UPDATE assets SET thumb_state = 4 WHERE id = ? AND thumb_ver = ?", params![id, ver]).map_err(e)?;
+        Ok(n > 0)
     }
 
     /// Thumbnails that waited for FFmpeg are made again, and the lengths and encodings of those files read.

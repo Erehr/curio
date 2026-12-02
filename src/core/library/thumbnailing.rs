@@ -99,8 +99,18 @@ pub(super) fn thumb_loop(db: Db, q: Arc<ThumbQueue>, writer: Sender<WriterJob>, 
             q.inner.lock().in_flight.remove(&id);
             continue;
         }
-        let job = guard("a thumbnail", || make_thumb(&db, &ctx, id)).unwrap_or(Some(WriterJob::ThumbDone { id, ok: false, dims: None, aspect: None, palette: vec![], look: None, duration: None, title: None }));
-        q.inner.lock().in_flight.remove(&id);
+        let (job, requeue) = run_thumb(&db, &ctx, id);
+        {
+            let mut g = q.inner.lock();
+            g.in_flight.remove(&id);
+            if requeue {
+                g.exhausted_at = None;
+            }
+        }
+        if requeue {
+            ctx.thumbs_wanted.store(true, Ordering::Relaxed);
+            q.cv.notify_all();
+        }
         if let Some(j) = job {
             let _ = writer.send(j);
             ctx.thumbs_done.fetch_add(1, Ordering::Relaxed);
@@ -108,22 +118,40 @@ pub(super) fn thumb_loop(db: Db, q: Arc<ThumbQueue>, writer: Sender<WriterJob>, 
     }
 }
 
-fn make_thumb(db: &Db, ctx: &Ctx, id: AssetId) -> Option<WriterJob> {
-    let row: Option<(String, String, String, String, String, i64, i64, i64, String)> = db
+struct ThumbRow {
+    root: String,
+    rel: String,
+    ext: String,
+    kind: String,
+    uid: String,
+    ver: i64,
+    state: i64,
+    status: i64,
+    source_url: String,
+}
+
+fn run_thumb(db: &Db, ctx: &Ctx, id: AssetId) -> (Option<WriterJob>, bool) {
+    let row: Option<ThumbRow> = db
         .conn
         .query_row(
             "SELECT r.path, a.rel_path, a.ext, a.kind, uid_text(a.uid), a.thumb_ver, a.thumb_state, a.status, a.source_url FROM assets a JOIN roots r ON r.id = a.root_id WHERE a.id = ?",
             [id],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?, r.get(8)?)),
+            |r| Ok(ThumbRow { root: r.get(0)?, rel: r.get(1)?, ext: r.get(2)?, kind: r.get(3)?, uid: r.get(4)?, ver: r.get(5)?, state: r.get(6)?, status: r.get(7)?, source_url: r.get(8)? }),
         )
         .ok();
-    let (root, rel, ext, kind, uid, ver, state, status, source_url) = row?;
+    let Some(row) = row else { return (None, false) };
+    let (ver, uid) = (row.ver, row.uid.clone());
+    guard("a thumbnail", || make_thumb(db, ctx, id, row)).unwrap_or((Some(WriterJob::ThumbDone { id, ver, uid, ok: false, dims: None, aspect: None, palette: vec![], look: None, duration: None, title: None }), false))
+}
+
+fn make_thumb(db: &Db, ctx: &Ctx, id: AssetId, row: ThumbRow) -> (Option<WriterJob>, bool) {
+    let ThumbRow { root, rel, ext, kind, uid, ver, state, status, source_url } = row;
     let dest = thumbs::thumb_path(&ctx.paths.thumbs, &uid, ver);
     if state == 1 && dest.exists() {
-        return None;
+        return (None, false);
     }
     if status != 0 {
-        return None;
+        return (None, false);
     }
     // a cover grouped into the item draws it while its file is there
     let cover: Option<(String, String, String, String)> = db
@@ -138,21 +166,39 @@ fn make_thumb(db: &Db, ctx: &Ctx, id: AssetId) -> Option<WriterJob> {
     let _ = std::fs::create_dir_all(&ctx.paths.tmp);
     let kind = AssetKind::parse(&kind);
     if ctx.contrib.read().disabled_exts.contains(&ext) {
-        return Some(WriterJob::ThumbDone { id, ok: false, dims: None, aspect: None, palette: vec![], look: None, duration: None, title: None });
+        return (Some(WriterJob::ThumbDone { id, ver, uid, ok: false, dims: None, aspect: None, palette: vec![], look: None, duration: None, title: None }), false);
     }
     if paged {
-        return Some(WriterJob::ThumbPage { id });
+        return (Some(WriterJob::ThumbPage { id, ver }), false);
     }
     let link = if matches!(ext.as_str(), "url" | "webloc" | "website") && !source_url.is_empty() { Some(source_url.as_str()) } else { None };
     match thumbs::generate_with(&src, &ext, kind, &dest, &handlers, &ctx.paths.tmp, link) {
         Ok(r) => {
-            thumbs::remove_older(&ctx.paths.thumbs, &uid, ver);
-            Some(WriterJob::ThumbDone { id, ok: r.has_thumb, dims: r.dims, aspect: r.aspect, palette: r.palette, look: r.look, duration: r.duration, title: r.title })
+            // drop the result if a custom thumbnail or invalidation moved thumb_ver on while we worked
+            let current: Option<(i64, i64)> = db.conn.query_row("SELECT thumb_ver, thumb_state FROM assets WHERE id = ?", [id], |r| Ok((r.get(0)?, r.get(1)?))).ok();
+            match current {
+                Some((cur_ver, _)) if cur_ver == ver => {
+                    thumbs::remove_older(&ctx.paths.thumbs, &uid, ver);
+                    (Some(WriterJob::ThumbDone { id, ver, uid, ok: r.has_thumb, dims: r.dims, aspect: r.aspect, palette: r.palette, look: r.look, duration: r.duration, title: r.title }), false)
+                }
+                Some((_, cur_state)) => {
+                    let _ = std::fs::remove_file(&dest);
+                    (None, cur_state != 1)
+                }
+                None => {
+                    let _ = std::fs::remove_file(&dest);
+                    (None, false)
+                }
+            }
         }
-        Err(e) if e == crate::core::media::NEEDS_FFMPEG => Some(WriterJob::ThumbWaiting { id }),
+        Err(e) if e == crate::core::media::NEEDS_FFMPEG => (Some(WriterJob::ThumbWaiting { id, ver }), false),
         Err(e) => {
             logging::warn(&format!("thumbnail {}: {e}", src.display()));
-            Some(WriterJob::ThumbDone { id, ok: false, dims: None, aspect: None, palette: vec![], look: None, duration: None, title: None })
+            let current: Option<(i64, i64)> = db.conn.query_row("SELECT thumb_ver, thumb_state FROM assets WHERE id = ?", [id], |r| Ok((r.get(0)?, r.get(1)?))).ok();
+            if let Some((_, cur_state)) = current.filter(|(v, _)| *v != ver) {
+                return (None, cur_state != 1);
+            }
+            (Some(WriterJob::ThumbDone { id, ver, uid, ok: false, dims: None, aspect: None, palette: vec![], look: None, duration: None, title: None }), false)
         }
     }
 }

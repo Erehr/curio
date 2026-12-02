@@ -95,6 +95,7 @@ Download remote images or files into managed storage, or save web pages as `.url
 | `name` | `string` | No | Derived from URL/response | Explicit display name (when passing a single URL). |
 | `as` | `string` | No | `"auto"` | `auto` (download files, save pages as links), `file` (always download) or `link` (always save bookmark). |
 | `alternates` | `string[]` | No | `[]` | Higher-resolution/alternate URLs tried in order before `urls[0]` (single-URL calls only). |
+| `thumbnail` | `string` | No | — | Custom thumbnail as base64 or a `data:` picture, scaled to 512 px and stored as the item is created (single-URL calls only; skips background link preview fetching). |
 | `referer` | `string` | No | — | `Referer` header (`http`/`https` only). |
 | `userAgent` | `string` | No | Curio default | Custom `User-Agent` header. |
 | `cookies` | `string` | No | — | Per-request `Cookie` header sent strictly to the URL's own host (stripped on cross-host redirects, never stored; disallowed for plugins). |
@@ -248,6 +249,7 @@ Save any web address directly as a `.url` link item without downloading the targ
 |---|---|---|---|---|
 | `url` | `string` | Yes | — | Target web URL saved in the `.url` link and recorded as the item's source URL. |
 | `name` | `string` | No | `url` | Bookmark title. |
+| `thumbnail` | `string` | No | — | Custom thumbnail as base64 or a `data:` picture, scaled to 512 px and stored as the link is created (skips background link preview fetching). |
 | `folders` | `number[]` | No | `[]` | Library folder IDs to place the new item in (first folder determines managed disk location). |
 | `tags` | `string[]` | No | `[]` | Tag names to assign (created automatically if missing). |
 | `annotation` | `string` | No | — | Notes for the new item. |

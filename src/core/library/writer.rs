@@ -140,15 +140,25 @@ fn flush_results(db: &mut Db, results: &mut Vec<WriterJob>, ctx: &Ctx, ready: &m
     let mut meta_changed = Vec::new();
     let mut searchable = Vec::new();
     let mut auto_check = Vec::new();
+    let mut stale_thumbs = Vec::new();
     let mut reshaped = false;
     let r = db.tx(|db| {
         for j in jobs {
             match j {
-                WriterJob::ThumbWaiting { id } => db.set_thumb_waiting(id)?,
-                WriterJob::ThumbPage { id } => db.set_thumb_page(id)?,
-                WriterJob::ThumbDone { id, ok, dims, aspect, palette, look, duration, title } => {
+                WriterJob::ThumbWaiting { id, ver } => {
+                    db.set_thumb_waiting_at(id, ver)?;
+                }
+                WriterJob::ThumbPage { id, ver } => {
+                    db.set_thumb_page(id, ver)?;
+                }
+                WriterJob::ThumbDone { id, ver, uid, ok, dims, aspect, palette, look, duration, title } => {
                     let has_attrs = dims.is_some() || duration.is_some() || !palette.is_empty();
-                    db.set_thumb_done(id, ok, dims, if palette.is_empty() { None } else { Some(&palette) }, look.as_ref())?;
+                    if !db.set_thumb_done_at(id, ver, ok, dims, if palette.is_empty() { None } else { Some(&palette) }, look.as_ref())? {
+                        if ok {
+                            stale_thumbs.push(crate::core::thumbs::thumb_path(&ctx.paths.thumbs, &uid, ver));
+                        }
+                        continue;
+                    }
                     if let Some(d) = duration {
                         db.set_duration(id, d)?;
                     }
@@ -162,10 +172,17 @@ fn flush_results(db: &mut Db, results: &mut Vec<WriterJob>, ctx: &Ctx, ready: &m
                         db.conn.execute("UPDATE assets SET aspect = ?, width = CASE WHEN kind IN ('image', 'video') THEN width ELSE NULL END, height = CASE WHEN kind IN ('image', 'video') THEN height ELSE NULL END WHERE id = ?",
                             rusqlite::params![asp, id]).map_err(|e| e.to_string())?;
                     }
+                    // only populate a scraped link title when the bookmark still has its auto-generated URL filename
                     let titled = if let Some(t) = title.filter(|t| !t.trim().is_empty()) {
-                        db.conn.execute("UPDATE assets SET display_name = ? WHERE id = ? AND display_name = ''", rusqlite::params![t.trim(), id]).map_err(|e| e.to_string())?;
-                        searchable.push(id);
-                        true
+                        let row: Option<(String, String, String)> = db.conn.query_row("SELECT name, display_name, source_url FROM assets WHERE id = ?", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).ok();
+                        if row.is_some_and(|(name, display_name, url)| display_name.is_empty() && crate::core::import::is_default_link_name(&name, &url)) {
+                            db.conn.execute("UPDATE assets SET display_name = ? WHERE id = ? AND display_name = ''", rusqlite::params![t.trim(), id]).map_err(|e| e.to_string())?;
+                            searchable.push(id);
+                            meta_changed.push(id);
+                            true
+                        } else {
+                            false
+                        }
                     } else {
                         false
                     };
@@ -202,6 +219,9 @@ fn flush_results(db: &mut Db, results: &mut Vec<WriterJob>, ctx: &Ctx, ready: &m
             Vec::new()
         }
     };
+    for p in stale_thumbs {
+        let _ = std::fs::remove_file(p);
+    }
     for id in ready.drain(..) {
         ctx.send(LibEvent::ThumbReady(id));
     }

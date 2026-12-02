@@ -77,6 +77,48 @@ fn absolutize(base: &str, href: &str) -> String {
     href.to_string()
 }
 
+fn decode_html_entities(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    while let Some(amp) = rest.find('&') {
+        out.push_str(&rest[..amp]);
+        rest = &rest[amp..];
+        let Some(semi) = rest.find(';').filter(|&i| i > 1 && i <= 12) else {
+            out.push('&');
+            rest = &rest[1..];
+            continue;
+        };
+        let ent = &rest[1..semi];
+        let decoded = match ent {
+            "amp" => Some('&'),
+            "lt" => Some('<'),
+            "gt" => Some('>'),
+            "quot" => Some('"'),
+            "apos" => Some('\''),
+            "nbsp" => Some(' '),
+            _ if ent.starts_with("#x") || ent.starts_with("#X") => u32::from_str_radix(&ent[2..], 16).ok().and_then(char::from_u32).filter(|c| !c.is_control()),
+            _ if ent.starts_with('#') => ent[1..].parse::<u32>().ok().and_then(char::from_u32).filter(|c| !c.is_control()),
+            _ => None,
+        };
+        if let Some(ch) = decoded {
+            out.push(ch);
+            rest = &rest[semi + 1..];
+        } else {
+            out.push('&');
+            rest = &rest[1..];
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+fn page_title(html: &str) -> Option<String> {
+    let raw = TITLE_RE.captures(html)?.get(1)?.as_str().trim();
+    let decoded = decode_html_entities(raw);
+    let clean = decoded.split_whitespace().collect::<Vec<_>>().join(" ");
+    (!clean.is_empty()).then_some(clean)
+}
+
 /// Thumbnail for a link. YouTube: the largest video poster it offers.
 /// Websites: a page capture when a browser is available, else the page's og:image / icon.
 pub(super) fn link_image(url: &str, tmp_dir: &Path) -> Result<(DynamicImage, Option<String>), String> {
@@ -115,7 +157,7 @@ pub(super) fn link_image(url: &str, tmp_dir: &Path) -> Result<(DynamicImage, Opt
         (Ok(p), c) => {
             if let Some(img) = c {
                 let text = String::from_utf8_lossy(&p.0);
-                let title = TITLE_RE.captures(&text).map(|c| c[1].trim().to_string());
+                let title = page_title(&text);
                 return Ok((img, title));
             }
             p
@@ -127,7 +169,7 @@ pub(super) fn link_image(url: &str, tmp_dir: &Path) -> Result<(DynamicImage, Opt
         return image::load_from_memory(&html).map(|i| (i, None)).map_err(|e| e.to_string());
     }
     let html = String::from_utf8_lossy(&html);
-    let title = TITLE_RE.captures(&html).map(|c| c[1].trim().to_string());
+    let title = page_title(&html);
     let (meta, icon) = (&*META_IMAGE_RE, &*ICON_RE);
     let mut candidates: Vec<String> = Vec::new();
     if let Some(c) = meta.captures(&html) {
