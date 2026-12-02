@@ -26,7 +26,7 @@ Reader adds ebook, PDF and comic reading with archive streaming, cover thumbnail
 AI generation extracts prompt and model metadata from generated images and model weight bundles without custom UI pages. It pairs multi-value LoRA tags with numeric strengths and turns double-clicking a model file into a filtered search.
 
 - **Minimal permissions**: Requires only `["files.read"]`.
-- **Paired fields**: Declares `lora` (`multi_select`, `own_filter: true`) paired with `lora_strength` (`float`, `"pair": "lora"`), enabling per-LoRA strength filters in the Filter bar and `lora = X WITH lora_strength >= 0.7` queries.
+- **Paired fields**: Declares `lora` (`multi_select`) paired with `lora_strength` (`float`, `"pair": "lora"`), enabling per-LoRA strength filters in the Filter bar and `lora = X WITH lora_strength >= 0.7` queries.
 - **Model bundles**: Registers `.safetensors`, `.sft`, `.ckpt` and `.gguf` under custom `"type": "Models"` with two companion rules (`preview` with `"cover": true` and `metadata` for `.metadata.json`, `.civitai.info`, `.json` and `.txt`).
 - **Open-as-filter**: Declares `"open": { "show_with": ["lora", "model"] }` so double-clicking a model item switches Curio to **All** filtered to every picture generated with that checkpoint or LoRA.
 - **Named filters & sorts**: Contributes `AI-generated`, `AI models` and `≤ 12 steps` filters plus `Steps` and `CFG` sorts.

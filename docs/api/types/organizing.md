@@ -78,7 +78,7 @@ A custom or file-reading metadata field definition returned by [`field.list`](..
 | `owner` | `string` | `'user'`, `'builtin.format.<family>'` or the defining plugin ID. |
 | `visible` | `boolean` | Whether shown in the Inspector and List column picker. |
 | `sortOrder` | `number` | Display order. |
-| `ownFilter` | `boolean` | Whether listed as a top-level filter chip and standalone Smart Folder rule. |
+| `ownFilter` | `boolean` | Whether listed by name among the Smart Folder rules. |
 | `filterKind` | `string` | `'list'`, `'range'`, `'text'`, `'has'` or `''` (auto by type). |
 | `indexed` | `boolean` | Whether Curio stores values and includes the field in search, filters, sorts and columns. |
 | `pair` | `string \| null` | Primary field key this field pairs with (e.g. `lora_strength` pairs with `lora`). |

@@ -81,7 +81,7 @@ pub(super) struct FieldDefine {
     visible: Option<bool>,
     #[serde(default)]
     sort_order: Option<i64>,
-    /// A filter of its own in the filter bar and smart folder rules.
+    /// Listed by name among the smart folder rules.
     #[serde(default)]
     own_filter: Option<bool>,
     /// How that filter asks: list, range, text or has; empty picks by type.

@@ -19,7 +19,6 @@ function arrangement(aspect) {
 /** The panel settings of one window shape. */
 export const panelsFor = (aspect) => arrangement(aspect)
 
-/** Which cards show their format badge: all, unsupported or none (once a plain on or off). */
 /** Whether cards show their format on a corner. */
 export const badgeShown = (l) => l.extBadge !== false && l.extBadge !== 'none'
 
@@ -85,6 +84,23 @@ export function folderViewState() {
   if (!own?.[chain[0]]) return null
   const from = chain.slice(1).find((k) => own[k])
   return { inherits: from == null ? null : scopeLabel(from) }
+}
+
+/** Drops the views of folders, smart folders and locations the library no longer has: a new one may get a deleted one's number. */
+export function dropGoneViews() {
+  const own = ownViews()
+  if (!own || S.sidebar.library !== S.startup.current) return
+  const has = { folder: new Set(S.sidebar.folders.map((f) => f.id)), smart: new Set(S.sidebar.smart.map((s) => s.id)), root: new Set(S.sidebar.roots.map((r) => r.id)) }
+  const kinds = { smart: 'smart', smartBucket: 'smart', root: 'root', rootdir: 'root' }
+  const gone = Object.keys(own).filter((key) => {
+    if (key === LIB_VIEW_KEY) return false
+    const [kind, id] = key.includes(':') ? key.split(':') : ['folder', key]
+    const set = has[kind === 'folder' ? 'folder' : kinds[kind]]
+    return !!set && !set.has(Number(id))
+  })
+  if (!gone.length) return
+  for (const key of gone) delete own[key]
+  saveUi()
 }
 
 /** The scope shown follows its parent's layout again, or All's. */
@@ -249,7 +265,6 @@ function selectionScreens() {
   return kinds.size ? [...kinds] : ['image']
 }
 
-/** The widgets to show now. Selected items get the Inspector of their kind's screen; items of several kinds, the widgets those screens share. */
 /** Tab plugins' pages not placed anywhere sit with the library's own views, after the last of them. */
 function withTabs(zones) {
   const placed = new Set(Object.values(zones).flat())
@@ -275,6 +290,7 @@ const inspectorZone = computed(() => {
   return lists[0].filter((id) => lists.every((l) => l.includes(id)))
 })
 
+/** The widgets to show now. Selected items get the Inspector of their kind's screen; items of several kinds, the widgets those screens share. */
 const mergedZones = computed(() => {
   const z = screenZones.value
   const ins = inspectorZone.value

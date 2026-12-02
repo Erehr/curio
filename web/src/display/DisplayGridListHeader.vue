@@ -191,13 +191,8 @@ function share() {
       if (nameAt >= 0) widths[nameAt] += spare
     }
   }
-  let changed = false
-  for (let i = 0; i < parts.length; i++) {
-    if (parts[i].e.w === widths[i]) continue
-    parts[i].e.w = widths[i]
-    changed = true
-  }
-  if (changed) saveUi()
+  // kept with the next setting saved: they are worked out again for every list
+  for (let i = 0; i < parts.length; i++) parts[i].e.w = widths[i]
 }
 // fit once per result set or newly shown column once initial cells arrive, never while scrolling
 let pending = null

@@ -22,7 +22,7 @@ Each entry appears in the **Filter bar** menu, combines via `AND` with other act
 
 ## Field filters
 
-- **Promoted filters**: Set `"own_filter": true` on a field in `fields[]` to place it beside Curio's main filter chips and top-level Smart Folder rules.
+- **Promoted filters**: Set `"own_filter": true` on a field in `fields[]` to list it by name among the Smart Folder rules.
 - **Grouped numeric ranges**: Set `"filter_group": "Model size (mm)"` on multiple numeric fields of the same plugin (`model_width`, `model_depth`, `model_height`) to combine their Min/Max inputs in one Filter bar popover.
 - **Paired ranges**: Set `"pair": "lora"` on a numeric field (`lora_strength`) paired with a multi-value field (`lora`) so users can filter value and strength ranges together inside the parent popover, compiling to a `WITH` expression.
 

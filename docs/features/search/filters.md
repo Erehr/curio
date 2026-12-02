@@ -36,7 +36,7 @@ Click the **Color** chip to filter by dominant palette color:
 
 Indexed custom fields and plugin contributions integrate directly into the **Filter bar**:
 
-- **Dedicated filter chips**: Fields configured to appear with the main filters (such as **Model** and **LoRA** from the **AI generation** plugin) show as standalone chips. Other indexed fields appear under **More filters**.
+- **Dedicated filter chips**: Any indexed field can be pinned to the filter bar as a chip of its own. All of them are listed under **More filters**, grouped by the plugin they come from.
 - **Multi-value lists and paired ranges**: Custom list filters include a search box above their values. Paired numeric ranges for multi-value fields (such as **LoRA strength** for **LoRA**) appear inside the parent popover instead of **More filters**. Single-value paired fields (such as **Number in series** for **Series**) stay available both standalone and inside their parent filter.
 - **Grouped numeric filters**: Related numeric fields (such as Width, Depth and Height in the **3D models** plugin) appear together in one multi-range popover (**Model size (mm)**).
 - **Plugin presets**: Plugins can register named one-click filters (such as *Textured models* or *≤ 12 steps*) in the **Presets** menu.

@@ -57,7 +57,7 @@ One `plugin.json` can combine all three implementation styles. Start declarative
 | Goal | Extension point(s) | Start here |
 |---|---|---|
 | Add searchable properties read from PNG chunks, JSON sidecars or files | `fields[]` + `extractors[]` | [Register indexable fields](contributions/fields.md) · [Register a metadata reader](contributions/extractors.md) |
-| Add sidebar query lists, filter bar chips, sorts or Group by choices | `filters[]`, `sorts[]`, `panels[]`, `fields[].own_filter`, `formats[].type` | [Add searches, filters, sorts and panels](contributions/search.md) · [Add columns and Group by choices](contributions/display.md) |
+| Add sidebar query lists, filter bar chips, sorts or Group by choices | `filters[]`, `sorts[]`, `panels[]`, `formats[].type` | [Add searches, filters, sorts and panels](contributions/search.md) · [Add columns and Group by choices](contributions/display.md) |
 | Show custom readouts or controls for selected items | `widgets[]` (field list or HTML page) | [Register an Inspector or sidebar widget](contributions/widgets.md) |
 | Build a full-screen workspace tab or standalone tool window | `tabs[]` or `windows[]` | [Register windows, tabs and settings pages](contributions/surfaces.md) |
 | Support a new file type with thumbnails and a custom viewer | `formats[]`, `viewer_tools[]`, `viewer_keys[]` | [Register a format and viewer](contributions/formats.md) · [Build viewer controls and shortcuts](pages/viewer-tools.md) |

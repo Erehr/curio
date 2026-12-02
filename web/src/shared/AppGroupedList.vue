@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref, useId, watch } from 'vue'
 import Checkbox from 'openvue/checkbox'
 import AppIcon from './AppIcon.vue'
 import AppListSearch from './AppListSearch.vue'
@@ -132,6 +132,10 @@ function reset(revealSelected = false) {
     listEl.value?.querySelector('.gl-row.sel')?.scrollIntoView({ block: 'nearest' })
   })
 }
+const uid = useId()
+const rowId = (key) => `${uid}-${flatRows.value.findIndex((r) => r.key === key)}`
+const focusedId = computed(() => (focusIdx.value >= 0 ? `${uid}-${focusIdx.value}` : undefined))
+const isChosen = (id) => (props.mode === 'single' ? props.modelValue === id : activeSet.value.has(id))
 const isFocused = (key) => focusIdx.value >= 0 && flatRows.value[focusIdx.value]?.key === key
 
 defineExpose({ reset, focus: () => searchEl.value?.focus() })
@@ -139,12 +143,15 @@ defineExpose({ reset, focus: () => searchEl.value?.focus() })
 
 <template>
   <div class="gl-wrap" @keydown="!searchable && onKey($event)">
-    <AppListSearch v-if="searchable" ref="searchEl" v-focus v-model="q" @keydown="onKey" />
+    <AppListSearch v-if="searchable" ref="searchEl" v-focus v-model="q" :aria-controls="uid" :aria-activedescendant="focusedId" @keydown="onKey" />
     <slot name="header" />
-    <div ref="listEl" class="gl-list" :style="maxHeight ? { maxHeight } : undefined">
+    <div :id="uid" ref="listEl" role="tree" :aria-multiselectable="mode !== 'single'" class="gl-list" :style="maxHeight ? { maxHeight } : undefined">
       <div
         v-for="it in mainShown"
         :key="it.id"
+        :id="rowId('i:' + it.id)"
+        role="treeitem"
+        :aria-selected="isChosen(it.id)"
         class="gl-row"
         :class="{ sel: mode === 'single' && modelValue === it.id, focused: isFocused('i:' + it.id) }"
         @click="clickItem(it)"
@@ -163,7 +170,7 @@ defineExpose({ reset, focus: () => searchEl.value?.focus() })
       <hr v-if="mainShown.length && groupsShown.length" class="gl-hr" />
 
       <template v-for="g in groupsShown" :key="g._key">
-        <div class="gl-row gl-grp" :class="{ focused: isFocused('g:' + g._key) }" @click="toggleGroupOpen(g)">
+        <div :id="rowId('g:' + g._key)" role="treeitem" :aria-expanded="isOpen(g)" class="gl-row gl-grp" :class="{ focused: isFocused('g:' + g._key) }" @click="toggleGroupOpen(g)">
           <AppIcon :name="g.icon || 'forms'" :size="16" class="gl-ico" />
           <span class="gl-grp-lbl">
             <span class="ellipsis"><AppHighlight :text="g.label" :q="term" /></span>
@@ -181,10 +188,13 @@ defineExpose({ reset, focus: () => searchEl.value?.focus() })
             @update:modelValue="emit('toggle-group', g)"
           />
         </div>
-        <div v-if="isOpen(g)" class="gl-sub">
+        <div v-if="isOpen(g)" role="group" :aria-label="g.label" class="gl-sub">
           <div
             v-for="it in g._items"
             :key="it.id"
+            :id="rowId('i:' + it.id)"
+            role="treeitem"
+            :aria-selected="isChosen(it.id)"
             class="gl-row"
             :class="{ sel: mode === 'single' && modelValue === it.id, focused: isFocused('i:' + it.id) }"
             @click="clickItem(it)"

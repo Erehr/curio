@@ -38,7 +38,7 @@ Set [`indexed: false`](../manifest/fields.md#fields-indexed) on high-cardinality
 
 ## Filters & pairs
 
-- **`own_filter`**: Set to `true` to promote a field (such as `model` or `lora`) to a top-level Filter bar chip and standalone Smart Folder rule.
+- **`own_filter`**: Set to `true` to list a field by name among the Smart Folder rules rather than under **Custom fields**.
 - **`filter_kind`**: Overrides the default filter control with `"list"`, `"range"`, `"text"` or `"has"`.
 - **`pair`**: Binds a secondary field to a primary field (for example `lora_strength` to `lora`, or `series_index` to `series`). Indexing toggles both fields together. Sorting by the primary field tie-breaks ascending on the paired field, and multi-value pairs support `WITH` queries and inline Min/Max ranges inside the primary field's filter popover.
 - **`filter_group`**: Combines multiple numeric fields owned by the same plugin (such as `model_width`, `model_depth` and `model_height`) into one multi-range filter popover under the given label.

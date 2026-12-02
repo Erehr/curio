@@ -76,10 +76,10 @@ const many = computed(() => S.selected.length > 1)
 const sum = computed(() => (many.value ? S.summary : null))
 const shown = computed(() => (many.value ? sum.value : a.value))
 const stackBad = ref(new Set())
+watch(() => [S.selected.slice(-3), S.itemsVer], ([ids]) => many.value && ensureItems(ids), { immediate: true })
 const stackCards = computed(() => {
   void S.itemsVer
   const slice = S.selected.slice(-3)
-  ensureItems(slice)
   const poses = slice.length === 2 ? ['translate(-11%, 4%) rotate(-5deg) scale(0.92)', 'translate(6%, 0) scale(1)'] : ['translate(-15%, 5%) rotate(-6deg) scale(0.9)', 'translate(15%, 5%) rotate(6deg) scale(0.9)', 'translate(0, 0) scale(1)']
   return slice.map((id, k) => {
     const item = S.items.get(id)

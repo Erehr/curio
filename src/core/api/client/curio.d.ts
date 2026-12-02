@@ -1524,7 +1524,7 @@ declare namespace Curio {
     needsScan?: boolean;
     /** The choices of a select or multiselect field. */
     options?: string[];
-    /** A filter of its own in the filter bar and smart folder rules. */
+    /** Listed by name among the smart folder rules. */
     ownFilter?: boolean;
     /** The key of the field this one only makes sense with, as `lora_strength` with `lora`. */
     pair?: string;

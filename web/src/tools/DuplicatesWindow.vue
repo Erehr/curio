@@ -662,7 +662,7 @@ const fraction = (p) => (p.total ? Math.round((p.done / p.total) * 100) : 0)
               <Column header="" :style="{ width: '3.7rem' }" :header-style="{ width: '3.7rem' }">
                 <template #body="{ data: r }">
                   <div class="dup-actions">
-                    <Button severity="secondary" text size="small" v-tooltip.bottom="$t('tools.duplicates.results.skip')" :aria-label="$t('tools.duplicates.results.skip')" @click.stop="skip(r.g)"><template #icon><AppIcon name="trash" :size="15" /></template></Button>
+                    <Button severity="secondary" text size="small" v-tooltip.bottom="$t('tools.duplicates.results.skip')" :aria-label="$t('tools.duplicates.results.skip')" @click.stop="skip(r.g)"><template #icon><AppIcon name="x" :size="15" /></template></Button>
                   </div>
                 </template>
               </Column>

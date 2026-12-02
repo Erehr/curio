@@ -52,6 +52,8 @@ const slot = ref(null)
 // the address the viewer should show, the one its web view has, and where that lies
 let want = null
 let shown = null
+let waiting = null
+const WAIT_MS = 400
 let last = ''
 
 // the page's web view lies above everything this window draws, so it steps aside while a menu or dialog is over its place
@@ -90,8 +92,15 @@ function sync() {
   }
 }
 watch([page, link, pending], ([show, url, wait]) => {
-  // keep the child web view alive across link-to-link steps while asset_detail resolves
-  if (wait) return
+  clearTimeout(waiting)
+  // keep the child web view alive across link-to-link steps while asset_detail resolves; a slow answer doesn't leave the last page under the new item
+  if (wait) {
+    waiting = setTimeout(() => {
+      want = null
+      sync()
+    }, WAIT_MS)
+    return
+  }
   want = show ? url : null
   sync()
 }, { flush: 'post', immediate: true })
@@ -121,6 +130,7 @@ onMounted(async () => {
 })
 onBeforeUnmount(() => {
   gone = true
+  clearTimeout(waiting)
   window.removeEventListener('blur', keysBack)
   clearInterval(timer)
   ro?.disconnect()

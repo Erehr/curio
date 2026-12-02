@@ -12,7 +12,7 @@ import { clearSelection, loadDetail, selectOnly } from '../library/selection.js'
 import { loadSavedFilters } from '../filters/query.js'
 import { resetResults, requestSearch, reshapeSoon, patchCardMeta, searchSoon, invalidateItems } from '../library/results.js'
 import { edit } from '../library/edits.js'
-import { watchWindowShape, L } from '../layout/arrangement.js'
+import { dropGoneViews, watchWindowShape, L } from '../layout/arrangement.js'
 import { cardFieldsFor } from '../display/listColumns.js'
 import { loadThemeFile, refreshTheme } from './appearance.js'
 import { pickUpUi, openPrefs, withLibraryUi, sendUi, loadUi, receiveUi, WINDOW_ID, markReceived } from './preferences.js'
@@ -100,7 +100,11 @@ async function runAfterOpen() {
   refreshTheme()
   requestSearch()
   await sidebar
-  if (!S.itemWindow && !S.pluginWindow && !S.toolWindow) refreshDownloads().then(claimPageDownloads)
+  if (seq !== openSeq) return
+  if (!S.itemWindow && !S.pluginWindow && !S.toolWindow) {
+    dropGoneViews()
+    refreshDownloads().then(claimPageDownloads)
+  }
 }
 
 // ------------------------------------------------------------------ boot
@@ -320,6 +324,7 @@ export async function boot(mounted = Promise.resolve()) {
   } else if (S.libOpen) {
     requestSearch()
     await Promise.all([refreshSidebar(), loadSavedFilters(), loadActions()])
+    dropGoneViews()
     if (S.contrib.themeVariables && Object.keys(S.contrib.themeVariables).length) refreshTheme()
   }
   serveWindowApi().catch(() => {})

@@ -16,8 +16,8 @@ import ToggleSwitch from 'openvue/toggleswitch'
 import { S } from '../app/state.js'
 import { openPrefs } from '../app/preferences.js'
 import { askHere } from '../app/windowRequests.js'
-import { run } from '../app/notify.js'
-import { call } from '../platform/ipc.js'
+import { run, toast } from '../app/notify.js'
+import { call, errorText } from '../platform/ipc.js'
 import { thumbUrl } from '../platform/fileUrls.js'
 import { refreshSidebar } from '../sidebar/sidebar.js'
 import AppIcon from '../shared/AppIcon.vue'
@@ -116,7 +116,13 @@ function flushSave(timerKey) {
   const job = pendingSaves.get(timerKey)
   if (!job) return
   pendingSaves.delete(timerKey)
-  call('plugin_settings_set', { plugin: job.plugin, values: { [job.secKey]: job.nextSec } }).catch(() => {})
+  saveOptions(job).catch((e) => toast(errorText(e), 'error'))
+}
+
+// only the options changed here, over the section as it is saved now: the plugin's own page may have changed others
+async function saveOptions({ plugin, secKey, changes }) {
+  const saved = await call('plugin_settings_get', { plugin })
+  await call('plugin_settings_set', { plugin, values: { [secKey]: { ...(saved?.[secKey] || {}), ...changes } } })
 }
 
 function setOpt(d, opt, val) {
@@ -126,7 +132,7 @@ function setOpt(d, opt, val) {
   const nextSec = { ...sectionOf(d), [opt.key]: val }
   pluginSettings[plugin] = { ...pluginSettings[plugin], [secKey]: nextSec }
   const timerKey = `${plugin}:${secKey}`
-  pendingSaves.set(timerKey, { plugin, secKey, nextSec })
+  pendingSaves.set(timerKey, { plugin, secKey, changes: { ...pendingSaves.get(timerKey)?.changes, [opt.key]: val } })
   if (opt.kind === 'select' || opt.kind === 'boolean') {
     flushSave(timerKey)
     return
@@ -174,6 +180,8 @@ const counts = computed(() => {
   }
   return { all: DL.records.length, active, ready, done, failed, readyBytes }
 })
+
+const failedIds = computed(() => DL.records.filter((r) => r.state === 'failed').map((r) => r.id))
 
 const filterOptions = computed(() => {
   const c = counts.value
@@ -254,9 +262,10 @@ async function submit(probe = false) {
   if (!urls.value.length || sending.value) return
   sending.value = true
   try {
-    const list = [...urls.value]
-    urlText.value = ''
-    await enqueueLinks({ urls: list, folder: folder.value, tags: tags.value, mode: mode.value, probe: probe && mode.value !== 'link' })
+    const text = urlText.value
+    const sent = await enqueueLinks({ urls: [...urls.value], folder: folder.value, tags: tags.value, mode: mode.value, probe: probe && mode.value !== 'link' })
+    // what couldn't be added, or was typed meanwhile, stays
+    if (sent && urlText.value === text) urlText.value = ''
   } finally {
     sending.value = false
   }
@@ -490,7 +499,7 @@ function openExternal(url) {
         <span class="faint small">{{ $t('downloads.concurrent') }}</span>
         <Select :model-value="DL.maxConcurrent" :options="CONCURRENCY_OPTIONS" option-label="label" option-value="value" size="small" class="dl-conc-sel" @update:model-value="setConcurrency" />
       </div>
-      <Button v-if="counts.failed" :label="$t('downloads.retryFailed')" severity="secondary" size="small" @click="retryDownloads()"><template #icon><AppIcon name="refresh" :size="14" /></template></Button>
+      <Button v-if="failedIds.length" :label="$t('downloads.retryFailed')" severity="secondary" size="small" @click="retryDownloads(failedIds)"><template #icon><AppIcon name="refresh" :size="14" /></template></Button>
     </div>
 
     <div v-if="shownRecords.length" class="dl-table-wrap">

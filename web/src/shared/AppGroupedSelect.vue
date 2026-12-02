@@ -85,7 +85,7 @@ function onTriggerKey(e) {
     :class="{ fluid, joined, open: pop?.visible, empty: !selected, disabled }"
     :aria-disabled="disabled || undefined"
     :aria-label="ariaLabel || undefined"
-    aria-haspopup="listbox"
+    aria-haspopup="tree"
     :aria-expanded="!!pop?.visible"
     @click="onTriggerClick"
     @keydown="onTriggerKey"

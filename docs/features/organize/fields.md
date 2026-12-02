@@ -65,7 +65,7 @@ Expand any active field row in **Settings › Fields** to control where and how 
 |---|---|
 | **Shown › Inspector and columns** | Controls whether the field appears in the Inspector (for custom fields inside **Properties**) and as a List view column. You can also place any field as its own Inspector widget in **Edit layout**. |
 | **Filter** | Sets the filter popover style: **Auto** (chosen from the field type), **List** (checklist where each value can be included, excluded or ignored), **Range** (min/max numeric or date bounds), **Keywords** (comma-separated word matching) or **Yes / No** (has a value or empty). |
-| **Listed › With the main filters** | Moves the field out of **Custom fields** into the main filter bar and smart folder rule list, and pins or unpins its chip on the filter bar. |
+| **Listed › On the filter bar and among smart folder rules** | Pins or unpins the field's chip on the filter bar, and lists it by name among the smart folder rules rather than under **Custom fields**. |
 
 ## Pairs & groups
 

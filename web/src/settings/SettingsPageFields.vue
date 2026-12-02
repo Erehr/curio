@@ -73,7 +73,7 @@ const open = ref(null)
 const toggle = (key) => (open.value = open.value === key ? null : key)
 const update = (f, patch) => run('field.define', { key: f.key, ...patch })
 const KINDS = ['list', 'range', 'text', 'has']
-// how a field filters, wherever it is picked from; `own_filter` lists it with the main filters and smart folder rules rather than in its group
+// how a field filters, wherever it is picked from; `own_filter` lists it among the smart folder rules rather than in its group, and pins its chip
 const kindOptions = (f) => [['auto', filterKindOf({ ...f, filter_kind: '' })], ...KINDS.map((k) => [k])]
 const kindName = (o) => (o[0] === 'auto' ? t('settings.fields.kinds.auto', { kind: t(`settings.fields.kinds.${o[1]}`) }) : t(`settings.fields.kinds.${o[0]}`))
 function setListed(f, on) {

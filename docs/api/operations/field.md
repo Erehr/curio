@@ -179,7 +179,7 @@ Create a new custom field or update an existing field's settings. Omitted proper
 | `widget` | `string` | No | `"row"` | Editor widget style: `row`, `block` or `code` (`multi_select` renders as chips automatically). |
 | `visible` | `boolean` | No | `true` | Show in Inspector and List column picker. |
 | `sortOrder` | `number` | No | `0` | Display order. |
-| `ownFilter` | `boolean` | No | `false` | Expose as a standalone Filter bar chip and Smart Folder rule. |
+| `ownFilter` | `boolean` | No | `false` | List by name among the Smart Folder rules. |
 | `filterKind` | `string` | No | `""` | `list`, `range`, `text`, `has` or `""` (auto by type). |
 | `indexed` | `boolean` | No | `true` | Enable/disable indexing and storage (switching a paired field switches its pair too). |
 | `pair` | `string` | No | — | Key of the primary field this one pairs with (e.g. `lora_strength` → `lora`). |

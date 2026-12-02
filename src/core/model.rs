@@ -450,7 +450,7 @@ pub struct FieldDef {
     pub visible: bool,
     #[serde(default)]
     pub sort_order: i64,
-    /// a filter chip and a smart folder rule of its own; any field can still be filtered as a "Custom field"
+    /// a smart folder rule of its own; any field can still be one as a "Custom field"
     #[serde(default)]
     pub own_filter: bool,
     /// how that filter asks: "list", "range", "text" or "has"; empty picks by type
