@@ -2,7 +2,9 @@
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { playUrl, playCompatUrl, previewUrl, thumbUrl } from '../platform/fileUrls.js'
 import AppIcon from '../shared/AppIcon.vue'
-import { releaseMedia } from './index.js'
+import { toast } from '../app/notify.js'
+import { t } from '../shared/i18n.js'
+import { cantDecode, releaseMedia } from './index.js'
 import { loadWave } from './mediaEngine.js'
 import PlayerBar from './PlayerBar.vue'
 
@@ -16,9 +18,13 @@ const hasCover = computed(() => props.item?.thumb_state === 1)
 const cover = computed(() => (hasCover.value ? previewUrl(props.item.id, 1600, props.item.thumb_ver) : null))
 const smallCover = computed(() => (hasCover.value ? thumbUrl(props.item.uid, props.item.thumb_ver) : null))
 function failed() {
-  if (retried || !src.value || props.item?.id == null) return
-  retried = true
-  src.value = playCompatUrl(props.item.id)
+  if (!src.value || props.item?.id == null) return
+  if (!retried && cantDecode(el.value)) {
+    retried = true
+    src.value = playCompatUrl(props.item.id)
+    return
+  }
+  toast(t('formats.video.cantPlay', { ext: props.item.ext }), 'error')
 }
 watch(() => props.item?.id, async (id) => {
   retried = false

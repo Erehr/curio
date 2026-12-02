@@ -465,6 +465,7 @@ pub(crate) fn import_download_file(
         let _ = std::fs::remove_file(path);
     }
     let primary_id = r.as_ref().ok().and_then(|(id, _)| *id);
+    let mut apart = Made::default();
     if let (Some(pid), false) = (primary_id, companions.is_empty()) {
         // Match the primary file's stored stem so companions pair cleanly even when a filename clash appended a suffix.
         let stored_name = db.asset(pid).ok().flatten().map(|a| a.name).unwrap_or_else(|| name.clone());
@@ -477,12 +478,21 @@ pub(crate) fn import_download_file(
             if comp_own && imported.is_ok() {
                 let _ = std::fs::remove_file(&comp.path);
             }
-            if let Ok((cid, _)) = imported {
-                let _ = db.group(pid, cid, &comp.role, &rule, Some(&comp.suffix), comp.cover);
+            match imported {
+                // one that can't join stays an item of its own
+                Ok((cid, _)) => {
+                    if let Err(e) = db.group(pid, cid, &comp.role, &rule, Some(&comp.suffix), comp.cover) {
+                        apart.errors.push(format!("{comp_name}: {e}"));
+                        apart.items.push((cid, comp_name));
+                    }
+                }
+                Err(e) => apart.errors.push(format!("{comp_name}: {e}")),
             }
         }
     }
     let mut made = Made::one(r, name);
+    made.items.extend(apart.items);
+    made.errors.extend(apart.errors);
     for e in made.errors.iter_mut().filter(|e| !e.starts_with(url.as_str())) {
         *e = format!("{url}: {e}");
     }

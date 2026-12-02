@@ -18,6 +18,9 @@ export function releaseMedia(m) {
   m.load()
 }
 
+// Whether a player gave up on what the file holds, rather than on reaching it.
+export const cantDecode = (m) => m?.error?.code === MediaError.MEDIA_ERR_DECODE || m?.error?.code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED
+
 // the extensions of switched-off kinds: their files show as plain files, without a player or a preview of their own
 let formatsOff = new Set()
 export const setFormatsOff = (exts) => (formatsOff = new Set(exts || []))

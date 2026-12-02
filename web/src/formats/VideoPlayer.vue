@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { S } from '../app/state.js'
 import { toast } from '../app/notify.js'
-import { releaseMedia, thumbOf } from './index.js'
+import { cantDecode, releaseMedia, thumbOf } from './index.js'
 import { playUrl, playCompatUrl } from '../platform/fileUrls.js'
 import { P, loadSiblingSubtitles, resetPlayer, showSubtitle } from './playerState.js'
 import PlayerBar from './PlayerBar.vue'
@@ -90,7 +90,7 @@ let retried = false
 function failed() {
   if (!src.value) return
   // the browser can report a codec as playable (such as HEVC on Windows) and still fail to decode the stream; fall back once to a re-encoded H.264/AAC copy
-  if (!retried && props.item?.id != null) {
+  if (!retried && props.item?.id != null && cantDecode(el.value)) {
     retried = true
     src.value = playCompatUrl(props.item.id)
     return

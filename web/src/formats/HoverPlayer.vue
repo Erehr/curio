@@ -4,7 +4,7 @@ import { S } from '../app/state.js'
 import { saveUi } from '../app/preferences.js'
 import AppIcon from '../shared/AppIcon.vue'
 import { fmtTime, releaseMedia } from './index.js'
-import { playUrl, playCompatUrl } from '../platform/fileUrls.js'
+import { playUrl } from '../platform/fileUrls.js'
 import { loadWave } from './mediaEngine.js'
 import AudioWaveform from './AudioWaveform.vue'
 
@@ -37,12 +37,6 @@ const TIME_SHOWN_MS = 900
 // a song starts over shortly after it ends
 const RESTART_AFTER_MS = 400
 const src = ref(null)
-let retried = false
-function failed() {
-  if (retried || !src.value || props.item?.id == null) return
-  retried = true
-  src.value = playCompatUrl(props.item.id)
-}
 // compact video lies over the thumbnail beside it, which is fitted inside a box of another shape, so the bar runs along the picture's edge
 const over = ref(null)
 let startTimer = null
@@ -165,8 +159,8 @@ onBeforeUnmount(() => {
 <template>
   <div ref="root" class="hover-player" :class="{ audio: isAudio, compact }" :style="over" @pointermove="move" @pointerleave="hover = null" @pointerdown="press">
     <template v-if="src">
-      <audio v-if="isAudio" ref="el" :src="src" :autoplay="audioPlays" @loadedmetadata="setUp" @seeked="seeked" @ended="ended" @error="failed" />
-      <video v-else ref="el" :src="src" :muted="muted" autoplay loop playsinline class="clip" :class="{ ready }" @loadedmetadata="setUp" @playing="ready = true" @seeked="seeked" @error="failed" />
+      <audio v-if="isAudio" ref="el" :src="src" :autoplay="audioPlays" @loadedmetadata="setUp" @seeked="seeked" @ended="ended" />
+      <video v-else ref="el" :src="src" :muted="muted" autoplay loop playsinline class="clip" :class="{ ready }" @loadedmetadata="setUp" @playing="ready = true" @seeked="seeked" />
     </template>
 
     <template v-if="isAudio">

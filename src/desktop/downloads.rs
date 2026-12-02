@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 use tauri::Emitter;
-use crate::core::import::downloads::Queue;
+use crate::core::import::downloads::{sync_concurrency, Queue};
 use crate::core::system::app_dirs::data_dir;
 use crate::desktop::config::{load_config, update_config};
 use crate::desktop::{AppState, R};
@@ -11,7 +11,7 @@ fn queue_for(state: &AppState) -> R<Arc<Queue>> {
     let hub = Some(state.hub.clone());
     let queue = state.with_lib(|l| Ok(l.downloads(&data_dir(), hub)))?;
     if let Some(limit) = load_config().max_concurrent_downloads {
-        queue.sync_concurrency(limit);
+        sync_concurrency(limit);
     }
     Ok(queue)
 }

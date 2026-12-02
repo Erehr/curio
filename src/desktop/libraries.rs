@@ -131,6 +131,9 @@ pub(super) fn open_library_inner(app: &tauri::AppHandle, state: &AppState, path:
         *g
     };
     let id = lib.ctx.library_id.clone();
+    if let Some(limit) = load_config().max_concurrent_downloads {
+        crate::core::import::downloads::sync_concurrency(limit);
+    }
     // downloads left unfinished go on
     lib.downloads(&crate::core::system::app_dirs::data_dir(), Some(state.hub.clone()));
     *state.lib.lock() = Some(lib);

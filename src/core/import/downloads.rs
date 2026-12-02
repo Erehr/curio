@@ -44,6 +44,15 @@ pub struct CookieEntry {
     pub value: String,
 }
 
+/// A folder that goes with what worked in it.
+struct Scratch(PathBuf);
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
 /// Removes a short-lived secret file (such as a temporary Netscape cookie jar) as soon as its scope ends.
 pub(crate) struct RemoveOnDrop(pub Option<PathBuf>);
 
@@ -357,8 +366,10 @@ pub fn transfer(agent: &ureq::Agent, ask: &Ask, file: &Path, part: &mut Partial,
 
 // ------------------------------------------------------------------ the queue
 
-/// How many files download at once in one library; never two from one host.
+/// How many files download at once in one library unless the settings say otherwise; never two from one host.
 const AT_ONCE: usize = 3;
+/// The most files each library downloads at once, as the settings have it.
+static MAX_ACTIVE: AtomicUsize = AtomicUsize::new(AT_ONCE);
 /// Tries after the first, for a failure that may pass.
 const TRIES: u32 = 3;
 const KEEP_MS: i64 = 24 * 3600 * 1000;
@@ -655,7 +666,6 @@ pub struct Queue {
     hub: Option<Arc<Hub>>,
     inner: Mutex<Inner>,
     last_emit: Mutex<Instant>,
-    max_active: AtomicUsize,
     closed: AtomicBool,
 }
 
@@ -768,6 +778,11 @@ fn plugin_settings(data_dir: &Path, plugin: &str) -> Value {
     std::fs::read_to_string(data_dir.join("plugin-settings").join(format!("{name}.json"))).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_else(|| json!({}))
 }
 
+/// Takes the number of simultaneous downloads the settings have.
+pub fn sync_concurrency(limit: usize) {
+    MAX_ACTIVE.store(limit.clamp(1, 6), Ordering::Relaxed);
+}
+
 impl Queue {
     /// Reads the library's queue file and goes on with what it left unfinished, without the cookies it had.
     pub fn open(data_dir: &Path, paths: &crate::core::library::paths::LibraryPaths, post: Poster, ctx: Arc<LibCtx>, hub: Option<Arc<Hub>>) -> Arc<Queue> {
@@ -827,7 +842,6 @@ impl Queue {
             hub,
             inner: Mutex::new(Inner { records, live, hosts: vec![], downloader_active: HashMap::new(), previews: HashMap::new(), preview_urls: HashMap::new(), thumb_queue: VecDeque::new(), thumb_workers: 0 }),
             last_emit: Mutex::new(Instant::now() - PROGRESS_EVERY),
-            max_active: AtomicUsize::new(AT_ONCE),
             closed: AtomicBool::new(false),
         });
         for id in import {
@@ -936,16 +950,12 @@ impl Queue {
 
     /// Full queue snapshot for the Downloads view: open records first, then newest finished.
     pub fn max_concurrent(&self) -> usize {
-        self.max_active.load(Ordering::Relaxed).clamp(1, 6)
-    }
-
-    pub fn sync_concurrency(&self, limit: usize) {
-        self.max_active.store(limit.clamp(1, 6), Ordering::Relaxed);
+        MAX_ACTIVE.load(Ordering::Relaxed).clamp(1, 6)
     }
 
     pub fn set_concurrency(self: &Arc<Self>, limit: usize) -> usize {
         let clamped = limit.clamp(1, 6);
-        self.max_active.store(clamped, Ordering::Relaxed);
+        sync_concurrency(clamped);
         self.emit_now();
         self.pump();
         clamped
@@ -1032,12 +1042,12 @@ impl Queue {
             if let Some(j) = child {
                 let _ = jobs::cancel(&j, None);
             }
-            self.end_page(&id, &url, &why);
+            self.end_failed(&id, &url, &why);
         }
     }
 
-    /// Fails a page download from outside its plugin, keeping what it added so far.
-    fn end_page(self: &Arc<Self>, id: &str, url: &str, why: &str) {
+    /// Fails a plugin's download, keeping what it added so far.
+    fn end_failed(self: &Arc<Self>, id: &str, url: &str, why: &str) {
         let pieces = self.inner.lock().live.get(id).map(|l| l.pieces.clone()).unwrap_or_default();
         let mut piece = combine_pieces(&pieces);
         if let Some(arr) = piece["errors"].as_array_mut() {
@@ -1050,7 +1060,7 @@ impl Queue {
     pub fn page_unopened(self: &Arc<Self>, id: &str) {
         let found = self.inner.lock().records.iter().find(|r| r.id == id && r.state == State::Running).and_then(|r| Some((r.url.clone(), r.downloader.as_ref()?.title.clone())));
         if let Some((url, title)) = found {
-            self.end_page(id, &url, &format!("{title} couldn't be opened"));
+            self.end_failed(id, &url, &format!("{title} couldn't be opened"));
         }
     }
 
@@ -1282,6 +1292,9 @@ impl Queue {
             if inner.records[pos].state != State::Running {
                 return Err("That download is no longer running".into());
             }
+            if inner.records[pos].expanded {
+                return Err("That download is an entry of an expanded one already".into());
+            }
             let parent = inner.records.remove(pos);
             let parent_live = inner.live.remove(id);
             inner.previews.remove(id);
@@ -1325,8 +1338,8 @@ impl Queue {
                     ended: None,
                     file: format!("{child_id}.part"),
                     from: None,
-                    request_id: None,
-                    request_key: None,
+                    request_id: parent.request_id.clone(),
+                    request_key: parent.request_key.clone(),
                     answer: None,
                     notify: parent.notify,
                     downloader: parent.downloader.clone(),
@@ -1349,12 +1362,22 @@ impl Queue {
                 } else {
                     let (job, cancel) = jobs::start(self.hub.clone(), None, &child.display_title(), 0.0);
                     let _ = jobs::progress(&job, None, None, None, Some(&host_key(&child.url)));
-                    inner.live.insert(child_id.clone(), Live { cookies, cookie_jar: cookie_jar.clone(), user_agent: user_agent.clone(), batch: None, job, child_job: None, runs: Vec::new(), cancel, pieces: Vec::new(), heard: Instant::now() });
+                    // the call that queued the parent is answered once its entries ended too
+                    let batch = parent_live.as_ref().and_then(|l| l.batch.as_ref()).map(|(b, _)| {
+                        let mut slots = b.lock();
+                        slots.pieces.push(None);
+                        slots.records.push(child_id.clone());
+                        (b.clone(), slots.pieces.len() - 1)
+                    });
+                    inner.live.insert(child_id.clone(), Live { cookies, cookie_jar: cookie_jar.clone(), user_agent: user_agent.clone(), batch, job, child_job: None, runs: Vec::new(), cancel, pieces: Vec::new(), heard: Instant::now() });
                 }
                 inner.records.push(child);
                 created_ids.push(child_id);
             }
             self.save(&mut inner);
+            if let Some(l) = &parent_live {
+                crate::core::api::operations::jobs::empty_runs(l.runs.clone(), false);
+            }
             (parent_live.as_ref().map(|l| l.job.clone()), parent_live.and_then(|l| l.batch))
         };
         if let Some(job) = parent_job {
@@ -1448,8 +1471,10 @@ impl Queue {
         for c in &req.companions {
             validate_companion_spec(c)?;
         }
-        let work_dir = self.dir.join(&rec.id);
+        // one download may fetch several files at once
+        let work_dir = self.dir.join(format!("{}-{}", rec.id, uuid::Uuid::new_v4().simple()));
         std::fs::create_dir_all(&work_dir).map_err(|e| format!("Couldn't prepare download folder: {e}"))?;
+        let _scratch = Scratch(work_dir.clone());
         let agent = crate::core::system::net::download_agent();
         let (resp, final_url) = open_plugin_http(&agent, &req.url, &req.headers, cookie_hdr.as_deref(), ua.as_deref(), allowed_hosts, false).map_err(|f| f.words())?;
         let status = resp.status();
@@ -1474,29 +1499,19 @@ impl Queue {
         let mut last = Instant::now() - PROGRESS_EVERY;
         loop {
             if cancel.load(Ordering::Relaxed) || self.closed.load(Ordering::Relaxed) {
-                drop(out);
-                let _ = std::fs::remove_dir_all(&work_dir);
                 return Err(Failed::Cancelled.words());
             }
             let n = match reader.read(&mut buf) {
                 Ok(0) => break,
                 Ok(n) => n,
-                Err(e) => {
-                    drop(out);
-                    let _ = std::fs::remove_dir_all(&work_dir);
-                    return Err(Failed::Net(e.to_string()).words());
-                }
+                Err(e) => return Err(Failed::Net(e.to_string()).words()),
             };
             out.write_all(&buf[..n]).map_err(|e| e.to_string())?;
             received += n as u64;
             since_room += n as u64;
             if since_room >= ROOM_EVERY {
                 since_room = 0;
-                if let Err(f) = room(&work_dir, 0) {
-                    drop(out);
-                    let _ = std::fs::remove_dir_all(&work_dir);
-                    return Err(f.words());
-                }
+                room(&work_dir, 0).map_err(|f| f.words())?;
             }
             if last.elapsed() >= PROGRESS_EVERY || total == Some(received) {
                 last = Instant::now();
@@ -1527,14 +1542,12 @@ impl Queue {
         out.flush().map_err(|e| e.to_string())?;
         drop(out);
         if total.is_some_and(|t| t != received) {
-            let _ = std::fs::remove_dir_all(&work_dir);
             return Err("Connection lost".into());
         }
         // Stage optional companion files (preview cover, LoRA Manager `.metadata.json`, etc.).
         let mut prepared = Vec::new();
         for (idx, comp) in req.companions.into_iter().enumerate() {
             if cancel.load(Ordering::Relaxed) || self.closed.load(Ordering::Relaxed) {
-                let _ = std::fs::remove_dir_all(&work_dir);
                 return Err(Failed::Cancelled.words());
             }
             let staged = work_dir.join(format!("companion-{idx}{}", comp.suffix));
@@ -1578,7 +1591,6 @@ impl Queue {
             Ok(changed)
         });
         let piece = self.imported(id, &rx)?;
-        let _ = std::fs::remove_dir_all(&work_dir);
         self.post.kick_thumbs();
         {
             let mut inner = self.inner.lock();
@@ -2114,7 +2126,7 @@ impl Queue {
         }
     }
 
-    /// Starts what may start: links at once, direct files and `Program` downloaders up to `AT_ONCE`; `Page` downloaders stay waiting for `claim_page`.
+    /// Starts what may start: links at once, direct files and `Program` downloaders up to `MAX_ACTIVE`; `Page` downloaders stay waiting for `claim_page`.
     fn pump(self: &Arc<Self>) {
         if self.closed.load(Ordering::Relaxed) {
             return;
@@ -2222,7 +2234,8 @@ impl Queue {
                     r.log = Some(l);
                 }
             }
-            self.finish(&rec.id, failed_piece(&rec.url, &msg), State::Failed);
+            let _ = std::fs::remove_dir_all(self.dir.join(&rec.id));
+            self.end_failed(&rec.id, &rec.url, &msg);
         };
         let plugin = self.ctx.plugins.read().iter().find(|p| p.manifest.id == dref.plugin).cloned();
         let Some(plugin) = plugin.filter(|p| p.active() && p.has("exec")) else {
@@ -2864,7 +2877,7 @@ fn probe_head_or_range(agent: &ureq::Agent, ask: &Ask) -> Result<(String, Option
         Err(Failed::Net(format!("Too many redirects (over {MAX_HOPS})")))
     };
     let (resp, final_url) = match run("HEAD", false) {
-        Ok((r, _)) if matches!(r.status(), 403 | 405 | 501) => run("GET", true).map_err(|f| f.words())?,
+        Ok((r, _)) if r.status() >= 400 => run("GET", true).map_err(|f| f.words())?,
         Ok(x) => x,
         Err(e) => return Err(e.words()),
     };
