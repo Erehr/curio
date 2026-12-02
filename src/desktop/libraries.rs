@@ -140,7 +140,7 @@ pub(super) fn open_library_inner(app: &tauri::AppHandle, state: &AppState, path:
         let (path, id) = (path.clone(), id.clone());
         change_list(app, move |cfg| {
             if !background && !cfg.libraries.contains(&path) {
-                cfg.libraries.insert(0, path.clone());
+                cfg.libraries.push(path.clone());
             }
             if !id.is_empty() && cfg.library_ids.get(&path) != Some(&id) {
                 cfg.library_ids.insert(path.clone(), id);
