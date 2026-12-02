@@ -150,6 +150,14 @@ pub(super) async fn search(state: tauri::State<'_, AppState>, req: SearchReq) ->
     Ok(tauri::ipc::Response::new(buf))
 }
 
+/// The card-field bytes of these items, in their order, as `search` gives them for its matches.
+#[tauri::command]
+pub(super) async fn card_field_counts(state: tauri::State<'_, AppState>, ids: Vec<i64>, fields: Vec<String>) -> R<tauri::ipc::Response> {
+    let rows: Vec<(i64, f32)> = ids.into_iter().map(|id| (id, 0.0)).collect();
+    let buf = state.read(|db| db.card_field_counts(&rows, &fields, &db.field_catalog()))?;
+    Ok(tauri::ipc::Response::new(buf))
+}
+
 /// Where each match sits in the Spectrum view, in the search's order, for those with a palette: packed little-endian u32 id, u16 hue in tenths of a degree, u8 chroma, u8 lightness (0 to 255), and the picture's main colour as three bytes and one spare.
 #[tauri::command]
 pub(super) async fn spectrum_colors(state: tauri::State<'_, AppState>, req: SearchReq) -> R<tauri::ipc::Response> {
@@ -352,34 +360,32 @@ pub(super) fn prioritize_thumbs(state: tauri::State<AppState>, ids: Vec<i64>) ->
     })
 }
 
+/// The tools a downloader uses: its own, else its plugin's.
+fn downloader_tools(plugins: &[plugins::manifest::Plugin], plugin: &str, d: &plugins::manifest::DownloaderDecl) -> Vec<String> {
+    if !d.tools.is_empty() {
+        return d.tools.clone();
+    }
+    plugins.iter().find(|x| x.manifest.id == plugin).map(|x| x.manifest.tools.clone()).unwrap_or_default()
+}
+
 #[tauri::command]
-pub(super) fn contributions(state: tauri::State<AppState>) -> R<serde_json::Value> {
+pub(super) async fn contributions(state: tauri::State<'_, AppState>) -> R<serde_json::Value> {
+    // what is looked for on the disk, before the library is held
+    let disabled_dl = crate::desktop::config::load_config().disabled_downloaders;
+    let used: std::collections::HashSet<String> = state.with_lib(|l| {
+        let plugins = l.plugins();
+        Ok(l.contributions().downloaders.iter().flat_map(|(p, d)| downloader_tools(&plugins, p, d)).collect())
+    })?;
+    let found: std::collections::HashMap<String, serde_json::Value> = used.into_iter().filter_map(|name| Some((crate::core::plugins::tools::describe_fast(crate::core::plugins::tools::tool(&name)?, false), name))).map(|(v, name)| (name, v)).collect();
     state.with_lib(|l| {
         let c = l.contributions();
-        let disabled_dl = crate::desktop::config::load_config().disabled_downloaders;
         let all_plugins = l.plugins();
-        let mut tool_cache: std::collections::HashMap<String, serde_json::Value> = std::collections::HashMap::new();
         let downloaders: Vec<serde_json::Value> = c
             .downloaders
             .iter()
             .map(|(p, d)| {
                 let key = crate::core::plugins::contributions::downloader_key(p, &d.id);
-                let tool_names: Vec<String> = if !d.tools.is_empty() {
-                    d.tools.clone()
-                } else {
-                    all_plugins.iter().find(|x| x.manifest.id == *p).map(|x| x.manifest.tools.clone()).unwrap_or_default()
-                };
-                let tools: Vec<serde_json::Value> = tool_names
-                    .iter()
-                    .filter_map(|name| {
-                        if let Some(v) = tool_cache.get(name) {
-                            return Some(v.clone());
-                        }
-                        let v = crate::core::plugins::tools::tool(name).map(|t| crate::core::plugins::tools::describe_fast(t, false))?;
-                        tool_cache.insert(name.clone(), v.clone());
-                        Some(v)
-                    })
-                    .collect();
+                let tools: Vec<serde_json::Value> = downloader_tools(&all_plugins, p, d).iter().filter_map(|name| found.get(name).cloned()).collect();
                 serde_json::json!({
                     "key": key,
                     "plugin": p,

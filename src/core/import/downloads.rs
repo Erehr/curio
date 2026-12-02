@@ -649,7 +649,9 @@ struct Inner {
     live: HashMap<String, Live>,
     hosts: Vec<String>,
     downloader_active: HashMap<String, usize>,
-    previews: HashMap<String, String>,
+    /// Covers as data addresses, each with a number that changes with it.
+    previews: HashMap<String, (u32, String)>,
+    preview_count: u32,
     preview_urls: HashMap<String, String>,
     thumb_queue: VecDeque<(String, String)>,
     thumb_workers: usize,
@@ -840,7 +842,7 @@ impl Queue {
             post,
             ctx,
             hub,
-            inner: Mutex::new(Inner { records, live, hosts: vec![], downloader_active: HashMap::new(), previews: HashMap::new(), preview_urls: HashMap::new(), thumb_queue: VecDeque::new(), thumb_workers: 0 }),
+            inner: Mutex::new(Inner { records, live, hosts: vec![], downloader_active: HashMap::new(), previews: HashMap::new(), preview_count: 0, preview_urls: HashMap::new(), thumb_queue: VecDeque::new(), thumb_workers: 0 }),
             last_emit: Mutex::new(Instant::now() - PROGRESS_EVERY),
             closed: AtomicBool::new(false),
         });
@@ -961,7 +963,27 @@ impl Queue {
         clamped
     }
 
-    pub fn list(&self) -> Value {
+    /// What the main window needs of the downloads: the open ones' states and jobs.
+    pub fn brief(&self) -> Value {
+        let records: Vec<Value> = {
+            let inner = self.inner.lock();
+            let open = inner.records.iter().filter(|r| r.open());
+            open.map(|r| {
+                let live = inner.live.get(&r.id);
+                json!({"id": r.id, "state": r.state, "jobId": live.map(|l| &l.job), "childJobId": live.and_then(|l| l.child_job.as_ref())})
+            })
+            .collect()
+        };
+        json!({"records": records, "summary": self.summary(), "maxConcurrent": self.max_concurrent()})
+    }
+
+    /// The log of one download.
+    pub fn log_of(&self, id: &str) -> Option<String> {
+        self.inner.lock().records.iter().find(|r| r.id == id).and_then(|r| r.log.clone())
+    }
+
+    /// The downloads as their window shows them; `have`, the number of each cover it holds already.
+    pub fn list(&self, have: &HashMap<String, u32>) -> Value {
         let summary = self.summary();
         let records: Vec<Value> = {
             let inner = self.inner.lock();
@@ -973,15 +995,28 @@ impl Queue {
             sorted
                 .into_iter()
                 .map(|r| {
-                    let mut v = serde_json::to_value(r).unwrap_or_default();
-                    v["displayTitle"] = json!(r.display_title());
-                    if let Some(pt) = inner.previews.get(&r.id) {
-                        v["previewThumb"] = json!(pt);
-                    }
-                    if let Some(l) = inner.live.get(&r.id) {
-                        v["jobId"] = json!(l.job);
-                        if let Some(cj) = &l.child_job {
-                            v["childJobId"] = json!(cj);
+                    let mut v = json!({
+                        "id": r.id,
+                        "url": r.url,
+                        "displayTitle": r.display_title(),
+                        "state": r.state,
+                        "probe": r.probe,
+                        "saveAs": r.save_as,
+                        "downloader": r.downloader,
+                        "statusText": r.status_text,
+                        "done": r.done,
+                        "total": r.total,
+                        "progress": r.progress,
+                        "items": r.items.iter().take(4).collect::<Vec<_>>(),
+                        "itemCount": r.items.len(),
+                        "error": r.error,
+                        "hasLog": r.log.is_some(),
+                        "folder": r.place["folders"][0],
+                    });
+                    if let Some((n, data)) = inner.previews.get(&r.id) {
+                        v["previewNumber"] = json!(n);
+                        if have.get(&r.id) != Some(n) {
+                            v["preview"] = json!(data);
                         }
                     }
                     v
@@ -1255,7 +1290,9 @@ impl Queue {
                 let (updated, drained) = {
                     let mut inner = self.inner.lock();
                     let u = if inner.records.iter().any(|r| r.id == id) {
-                        inner.previews.insert(id, data_url);
+                        inner.preview_count += 1;
+                        let n = inner.preview_count;
+                        inner.previews.insert(id, (n, data_url));
                         true
                     } else {
                         false
@@ -2669,6 +2706,10 @@ impl Queue {
     }
 }
 
+/// A cover's picture larger than this isn't decoded: it comes from the web, and several are read at once.
+const PREVIEW_SIDE: u32 = 8192;
+const PREVIEW_ALLOC: u64 = 128 << 20;
+
 fn fetch_preview_data_url(agent: &ureq::Agent, raw_url: &str) -> Option<String> {
     let mut url = raw_url.to_string();
     let resp = loop {
@@ -2700,8 +2741,13 @@ fn fetch_preview_data_url(agent: &ureq::Agent, raw_url: &str) -> Option<String> 
     if raw.is_empty() || raw.len() > (1 << 20) {
         return None;
     }
-    let img = image::load_from_memory(&raw).ok()?;
-    let small = img.thumbnail(160, 160).to_rgb8();
+    let mut reader = image::ImageReader::new(std::io::Cursor::new(&raw)).with_guessed_format().ok()?;
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(PREVIEW_SIDE);
+    limits.max_image_height = Some(PREVIEW_SIDE);
+    limits.max_alloc = Some(PREVIEW_ALLOC);
+    reader.limits(limits);
+    let small = reader.decode().ok()?.thumbnail(160, 160).to_rgb8();
     let mut jpeg = Vec::new();
     let mut enc = jpeg_encoder::Encoder::new(&mut jpeg, 78);
     enc.set_sampling_factor(jpeg_encoder::SamplingFactor::R_4_2_0);

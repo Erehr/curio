@@ -34,6 +34,11 @@ export { emit } from '@tauri-apps/api/event'
 // for plugin pages' own calls (plugins/bridge.js, plugins/pageJobs.js): call() would send a dotted name through the trusted api command
 export { invoke }
 
+/** The card-field bytes of these items, in their order, as `search` gives them. */
+export async function cardFieldCounts(ids, fields) {
+  return new Uint8Array(await invoke('card_field_counts', { ids, fields }))
+}
+
 /** search() returns an 8-byte header (u32 count, u32 groups_json_len), then packed (u32 id, f32 aspect) pairs, optional card-field bytes, and trailing UTF-8 JSON for groups. */
 const utf8 = new TextDecoder()
 export async function search(req) {

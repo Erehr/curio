@@ -12,6 +12,8 @@ export const DL = reactive({
   summary: { active: 0, waiting: 0, failed: 0, progress: null },
   maxConcurrent: 3,
   items: new Map(),
+  // download id -> { number, url } of its cover (Downloads window only)
+  previews: new Map(),
   loaded: false,
 })
 
@@ -24,6 +26,9 @@ let claimAgain = false
 // whether this load of the window has claimed yet: what ran before it lost its frames
 let claimed = false
 let started = false
+let ticking = null
+// items asked for and gone from the library
+const goneItems = new Set()
 
 /** Deduplicated `http(s)://` addresses found anywhere in `text`. */
 export function extractUrls(text) {
@@ -121,10 +126,13 @@ export function isDownloadChildJob(jobId) {
 }
 
 async function hydrateItems(uids) {
-  const missing = [...new Set(uids)].filter((u) => u && !DL.items.has(u))
+  const missing = [...new Set(uids)].filter((u) => u && !DL.items.has(u) && !goneItems.has(u))
   if (!missing.length) return
-  const rows = await call('item_summaries_by_uid', { uids: missing.slice(0, 200) }).catch(() => [])
+  const asked = missing.slice(0, 200)
+  const rows = await call('item_summaries_by_uid', { uids: asked }).catch(() => null)
+  if (!rows) return
   for (const r of rows) DL.items.set(r.uid, r)
+  for (const u of asked) if (!DL.items.has(u)) goneItems.add(u)
   const want = rows.filter((r) => r.thumb_state === 0 || r.thumb_state === 3).map((r) => r.id)
   if (want.length) call('prioritize_thumbs', { ids: want }).catch(() => {})
 }
@@ -133,7 +141,7 @@ export function refreshDownloadThumbs(ids) {
   const set = ids?.length ? new Set(ids) : null
   const uids = []
   for (const r of DL.records) {
-    for (const u of (r.items || []).slice(0, 4)) {
+    for (const u of r.items || []) {
       const row = DL.items.get(u)
       if (!row || (set ? set.has(row.id) : row.thumb_state !== 1)) {
         DL.items.delete(u)
@@ -158,7 +166,10 @@ export function refreshDownloads() {
     return refreshing
   }
   refreshAgain = false
-  refreshing = call('downloads_list')
+  // the main window only needs to know what runs
+  const brief = S.toolWindow?.tool !== 'downloads'
+  const have = brief ? null : Object.fromEntries([...DL.previews].map(([id, p]) => [id, p.number]))
+  refreshing = call('downloads_list', { brief, have })
     .then((res) => {
       if (!res) return
       DL.records = res.records || []
@@ -173,9 +184,18 @@ export function refreshDownloads() {
           activePageFrames.delete(id)
         }
       }
-      const uids = []
-      for (const r of DL.records) for (const u of (r.items || []).slice(0, 4)) uids.push(u)
-      if (uids.length) hydrateItems(uids)
+      keepTicking()
+      if (brief) return
+      const uids = new Set()
+      const ids = new Set()
+      for (const r of DL.records) {
+        ids.add(r.id)
+        for (const u of r.items) uids.add(u)
+        if (r.preview) DL.previews.set(r.id, { number: r.previewNumber, url: r.preview })
+      }
+      for (const id of [...DL.previews.keys()]) if (!ids.has(id)) DL.previews.delete(id)
+      for (const u of [...DL.items.keys()]) if (!uids.has(u)) DL.items.delete(u)
+      if (uids.size) hydrateItems(uids)
     })
     .catch(() => {})
     .finally(() => {
@@ -209,6 +229,7 @@ export async function claimPageDownloads() {
         continue
       }
       activePageFrames.set(job.id, key)
+      keepTicking()
       frame.tell('plugin.download', { id: job.id, handler: job.handler, url: job.url, referer: job.referer ?? null, name: job.name ?? null, hasCookies: !!job.hasCookies, expanded: !!job.expanded, probe: !!job.probe, place: job.place || {} })
     }
   } finally {
@@ -232,14 +253,18 @@ export function notifyPageCancel(items) {
 export function startDownloads() {
   if (started) return
   started = true
-  const tick = async () => {
-    if (S.libOpen) {
-      if (DL.summary.waiting > 0 || activePageFrames.size) await claimPageDownloads()
-    }
-    setTimeout(tick, 1500)
-  }
   refreshDownloads().then(claimPageDownloads)
-  tick()
+}
+
+// while downloads wait or a plugin's page runs one, a page that went silent is ended and the next one claimed
+function keepTicking() {
+  if (!started || ticking || !(DL.summary.waiting > 0 || activePageFrames.size)) return
+  ticking = setTimeout(async () => {
+    ticking = null
+    if (!S.libOpen) return
+    await claimPageDownloads()
+    keepTicking()
+  }, 1500)
 }
 
 export async function enqueueLinks({ urls, folder = null, tags = [], mode = 'auto', probe = false }) {
@@ -289,6 +314,9 @@ export async function removeDownload(id) {
   await run('downloads_remove', { ids: [id] }).catch(() => {})
   await refreshDownloads()
 }
+
+/** A download's log, for its window. */
+export const downloadLog = (id) => call('downloads_log', { id }).catch(() => null)
 
 export async function clearDownloads(scope = 'finished') {
   await run('downloads_clear', { scope }).catch(() => {})

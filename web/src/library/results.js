@@ -1,6 +1,6 @@
 // The search and its results: the ids in order, the rows fetched for what shows, and the Random view's order.
 import { markRaw } from 'vue'
-import { call, errorText, search as apiSearch } from '../platform/ipc.js'
+import { call, cardFieldCounts, errorText, search as apiSearch } from '../platform/ipc.js'
 import { arrangeLike } from './shuffle.js'
 import { touch, trimOldest } from './rowCache.js'
 import { S } from '../app/state.js'
@@ -41,6 +41,40 @@ export function reshapeSoon() {
     reshapeTimer = null
     searchSoon(0)
   }, RESHAPE_MS)
+}
+
+// more changed items than this are counted by a search
+const PATCH_MAX = 2000
+const toPatch = new Set()
+let patchTimer = null
+/** The card fields of changed items counted again, for a change that leaves the list as it is. */
+export function patchCardMeta(ids) {
+  for (const id of ids) toPatch.add(id)
+  if (!patchTimer) patchTimer = setTimeout(countPatched, 150)
+}
+async function countPatched() {
+  // the answer under way may be older than the change
+  if (searchQueued || S.searching) return void (patchTimer = setTimeout(countPatched, 150))
+  patchTimer = null
+  const ids = [...toPatch]
+  toPatch.clear()
+  const fields = cardFieldsFor(L())
+  if (!fields.length || !S.results.cardMeta) return
+  if (ids.length > PATCH_MAX) return L().sort.key === 'random' ? undefined : searchSoon(0)
+  const counted = await cardFieldCounts(ids, fields).catch(() => null)
+  const r = S.results
+  if (!counted || !r.cardMeta || searchQueued || S.searching) return
+  const at = new Map(ids.map((id, i) => [id, counted[i]]))
+  let meta = null
+  for (let i = 0; i < r.ids.length; i++) {
+    const v = at.get(r.ids[i])
+    if (v === undefined || v === r.cardMeta[i]) continue
+    meta ??= r.cardMeta.slice()
+    meta[i] = v
+  }
+  if (!meta) return
+  S.results = markRaw({ ...r, cardMeta: meta })
+  S.resultsVer++
 }
 
 /** Resolves once the search asked for last is shown. */

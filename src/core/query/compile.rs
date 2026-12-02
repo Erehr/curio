@@ -249,19 +249,21 @@ impl<'a> Compiler<'a> {
                     let (pw, pe) = (self.pnum(west), self.pnum(east));
                     format!("lo.num_value BETWEEN {pw} AND {pe}")
                 };
+                let own = self.own("la.asset_id");
                 let p_scale1 = self.pnum(scale);
                 let p_scale2 = self.pnum(scale);
                 let p_km2 = self.pnum(km * km);
                 format!(
-                    "a.id IN (SELECT asset_id FROM (SELECT la.asset_id, (la.num_value - {p_lat}) * 110.574 AS dy, (lo.num_value - {p_lon}) AS dlo FROM field_values la JOIN field_values lo ON lo.asset_id = la.asset_id AND lo.field_id = {lon_id} WHERE la.field_id = {lat_id} AND la.num_value BETWEEN {p_la_lo} AND {p_la_hi} AND {lon_box}) WHERE dy * dy + ((CASE WHEN dlo > 180 THEN dlo - 360 WHEN dlo < -180 THEN dlo + 360 ELSE dlo END) * {p_scale1}) * ((CASE WHEN dlo > 180 THEN dlo - 360 WHEN dlo < -180 THEN dlo + 360 ELSE dlo END) * {p_scale2}) <= {p_km2})"
+                    "a.id IN (SELECT asset_id FROM (SELECT la.asset_id, (la.num_value - {p_lat}) * 110.574 AS dy, (lo.num_value - {p_lon}) AS dlo FROM field_values la JOIN field_values lo ON lo.asset_id = la.asset_id AND lo.field_id = {lon_id} WHERE la.field_id = {lat_id}{own} AND la.num_value BETWEEN {p_la_lo} AND {p_la_hi} AND {lon_box}) WHERE dy * dy + ((CASE WHEN dlo > 180 THEN dlo - 360 WHEN dlo < -180 THEN dlo + 360 ELSE dlo END) * {p_scale1}) * ((CASE WHEN dlo > 180 THEN dlo - 360 WHEN dlo < -180 THEN dlo + 360 ELSE dlo END) * {p_scale2}) <= {p_km2})"
                 )
             }
             Expr::Inside { south, west, north, east } => {
                 let (lat_id, lon_id) = self.gps_ids()?;
+                let own = self.own("la.asset_id");
                 let (ps, pn) = (self.pnum(*south), self.pnum(*north));
                 let (pw, pe) = (self.pnum(*west), self.pnum(*east));
                 let lon = if west <= east { format!("lo.num_value BETWEEN {pw} AND {pe}") } else { format!("(lo.num_value >= {pw} OR lo.num_value <= {pe})") };
-                format!("a.id IN (SELECT la.asset_id FROM field_values la JOIN field_values lo ON lo.asset_id = la.asset_id AND lo.field_id = {lon_id} WHERE la.field_id = {lat_id} AND la.num_value BETWEEN {ps} AND {pn} AND {lon})")
+                format!("a.id IN (SELECT la.asset_id FROM field_values la JOIN field_values lo ON lo.asset_id = la.asset_id AND lo.field_id = {lon_id} WHERE la.field_id = {lat_id}{own} AND la.num_value BETWEEN {ps} AND {pn} AND {lon})")
             }
             Expr::With(all) => self.with(all)?,
             Expr::Cmp { field, op, value } => {
@@ -277,6 +279,11 @@ impl<'a> Compiler<'a> {
                 }
             }
         })
+    }
+
+    /// Ties a positive set condition's `col` to the item asked about, for a search of a few items: the whole set would be built otherwise.
+    fn own(&self, col: &str) -> String {
+        if self.cat.few { format!(" AND {col} = a.id") } else { String::new() }
     }
 
     fn text(&mut self, t: &str) -> String {
@@ -527,7 +534,8 @@ impl<'a> Compiler<'a> {
         if neg {
             format!("NOT EXISTS (SELECT 1 FROM {table} x JOIN {names} n ON n.id = x.{key} WHERE x.asset_id = a.id AND n.{col} {cmp} {p}{tail})")
         } else {
-            format!("a.id IN (SELECT x.asset_id FROM {table} x JOIN {names} n ON n.id = x.{key} WHERE n.{col} {cmp} {p}{tail})")
+            let own = self.own("x.asset_id");
+            format!("a.id IN (SELECT x.asset_id FROM {table} x JOIN {names} n ON n.id = x.{key} WHERE n.{col} {cmp} {p}{tail}{own})")
         }
     }
 
@@ -547,7 +555,7 @@ impl<'a> Compiler<'a> {
                 match op {
                     Op::In => {
                         let ph: Vec<String> = items.iter().map(|x| self.ptext(&x.as_text())).collect();
-                        format!("a.id IN (SELECT x.asset_id FROM {table} x JOIN {names} n ON n.id = x.{key} WHERE n.name COLLATE NOCASE IN ({}))", ph.join(","))
+                        format!("a.id IN (SELECT x.asset_id FROM {table} x JOIN {names} n ON n.id = x.{key} WHERE n.name COLLATE NOCASE IN ({}){})", ph.join(","), self.own("x.asset_id"))
                     }
                     Op::HasAll => {
                         let parts: Vec<String> = items.iter().map(|x| self.set_one(table, key, names, &x.as_text(), "eq", false)).collect();
@@ -578,13 +586,13 @@ impl<'a> Compiler<'a> {
                 }
                 let ph: Vec<String> = items.iter().map(|x| self.ptext(&x.as_text())).collect();
                 if *op == Op::In {
-                    format!("a.id IN (SELECT x.asset_id FROM asset_folders x JOIN folders n ON n.id = x.folder_id WHERE n.color COLLATE NOCASE IN ({}))", ph.join(","))
+                    format!("a.id IN (SELECT x.asset_id FROM asset_folders x JOIN folders n ON n.id = x.folder_id WHERE n.color COLLATE NOCASE IN ({}){})", ph.join(","), self.own("x.asset_id"))
                 } else {
                     format!("NOT EXISTS (SELECT 1 FROM asset_folders x JOIN folders n ON n.id = x.folder_id WHERE x.asset_id = a.id AND n.color COLLATE NOCASE IN ({}))", ph.join(","))
                 }
             }
             Op::Empty => "NOT EXISTS (SELECT 1 FROM asset_folders x JOIN folders n ON n.id = x.folder_id WHERE x.asset_id = a.id AND COALESCE(n.color, '') <> '')".into(),
-            Op::NotEmpty => "a.id IN (SELECT x.asset_id FROM asset_folders x JOIN folders n ON n.id = x.folder_id WHERE COALESCE(n.color, '') <> '')".into(),
+            Op::NotEmpty => format!("a.id IN (SELECT x.asset_id FROM asset_folders x JOIN folders n ON n.id = x.folder_id WHERE COALESCE(n.color, '') <> ''{})", self.own("x.asset_id")),
             _ => return Err(format!("Operator {op:?} doesn't apply to folder_color")),
         })
     }
@@ -682,7 +690,7 @@ impl<'a> Compiler<'a> {
                 if neg {
                     format!("NOT EXISTS (SELECT 1 FROM assets m WHERE m.part_of = a.id AND {inner})")
                 } else {
-                    format!("a.id IN (SELECT m.part_of FROM assets m WHERE m.part_of IS NOT NULL AND {inner})")
+                    format!("a.id IN (SELECT m.part_of FROM assets m WHERE m.part_of IS NOT NULL{} AND {inner})", self.own("m.part_of"))
                 }
             }
             Builtin::Rating => {
@@ -812,7 +820,7 @@ impl<'a> Compiler<'a> {
                 wh.push(cond);
             }
         }
-        Ok(format!("a.id IN (SELECT w0.asset_id FROM {from} WHERE {})", wh.join(" AND ")))
+        Ok(format!("a.id IN (SELECT w0.asset_id FROM {from} WHERE 1{} AND {})", self.own("w0.asset_id"), wh.join(" AND ")))
     }
 
     /// A condition one stored value of the field meets, in table `alias`.
@@ -834,7 +842,8 @@ impl<'a> Compiler<'a> {
     fn custom(&mut self, f: &FieldDef, op: &Op, v: &Val) -> Result<String, String> {
         let fid = f.id;
         // positive filters use uncorrelated IN so SQLite drives from idx_fv_text / idx_fv_num; negations keep NOT EXISTS
-        let has = move |inner: String| format!("a.id IN (SELECT fv.asset_id FROM field_values fv WHERE fv.field_id = {fid} AND {inner})");
+        let own = self.own("fv.asset_id");
+        let has = move |inner: String| format!("a.id IN (SELECT fv.asset_id FROM field_values fv WHERE fv.field_id = {fid}{own} AND {inner})");
         let not_has = move |inner: String| format!("NOT EXISTS (SELECT 1 FROM field_values fv WHERE fv.asset_id = a.id AND fv.field_id = {fid} AND {inner})");
         let numeric = f.ftype.is_numeric();
         let is_date = matches!(f.ftype, FieldType::Date | FieldType::DateTime);

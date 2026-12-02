@@ -1,5 +1,6 @@
 //! Window commands for the Downloads tool window: listing, cancelling, retrying, clearing, concurrency, claiming page-backed downloads, and toggling downloader plugins.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 use tauri::Emitter;
 use crate::core::import::downloads::{sync_concurrency, Queue};
@@ -17,8 +18,14 @@ fn queue_for(state: &AppState) -> R<Arc<Queue>> {
 }
 
 #[tauri::command]
-pub(super) async fn downloads_list(state: tauri::State<'_, AppState>) -> R<serde_json::Value> {
-    Ok(queue_for(&state)?.list())
+pub(super) async fn downloads_list(state: tauri::State<'_, AppState>, brief: bool, have: Option<HashMap<String, u32>>) -> R<serde_json::Value> {
+    let queue = queue_for(&state)?;
+    Ok(if brief { queue.brief() } else { queue.list(&have.unwrap_or_default()) })
+}
+
+#[tauri::command]
+pub(super) async fn downloads_log(state: tauri::State<'_, AppState>, id: String) -> R<Option<String>> {
+    Ok(queue_for(&state)?.log_of(&id))
 }
 
 #[tauri::command]

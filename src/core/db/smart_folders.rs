@@ -247,7 +247,7 @@ impl Db {
         if rules.is_empty() {
             return Ok(Vec::new());
         }
-        let cat = self.field_catalog();
+        let cat = FieldCatalog { few: true, ..self.field_catalog() };
         let compiled: Vec<_> = rules.into_iter().filter_map(|(id, tags)| self.search_plan(&Scope::SmartFolder(id), "", &Sort::default(), false, &cat).ok().map(|plan| (id, plan, tags))).collect();
         if compiled.is_empty() {
             return Ok(Vec::new());

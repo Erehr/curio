@@ -516,10 +516,23 @@ impl Db {
         let mut always = 0u8;
         let mut has_tags = false;
         let mut sets: Vec<HashSet<AssetId>> = Vec::new();
-        let query_ids = |sql: &str| -> DbResult<HashSet<AssetId>> {
-            let mut st = self.conn.prepare_cached(sql).map_err(e)?;
-            let ids = st.query_map([], |r| r.get::<_, AssetId>(0)).map_err(e)?;
-            Ok(ids.filter_map(|r| r.ok()).collect())
+        // a few items are looked up by themselves, not through the whole library
+        const FEW: usize = 2000;
+        let few: Vec<String> = if rows.len() <= FEW { rows.chunks(500).map(|c| c.iter().map(|(id, _)| id.to_string()).collect::<Vec<_>>().join(",")).collect() } else { vec![] };
+        // `sql` ends in its conditions; `col` is the item's id in it
+        let query_ids = |sql: &str, col: &str| -> DbResult<HashSet<AssetId>> {
+            let mut out = HashSet::new();
+            if few.is_empty() {
+                let mut st = self.conn.prepare_cached(sql).map_err(e)?;
+                let ids = st.query_map([], |r| r.get::<_, AssetId>(0)).map_err(e)?;
+                out.extend(ids.filter_map(|r| r.ok()));
+            }
+            for list in &few {
+                let mut st = self.conn.prepare(&format!("{sql} AND {col} IN ({list})")).map_err(e)?;
+                let ids = st.query_map([], |r| r.get::<_, AssetId>(0)).map_err(e)?;
+                out.extend(ids.filter_map(|r| r.ok()));
+            }
+            Ok(out)
         };
         for raw in keys {
             let key = raw.as_str();
@@ -529,30 +542,28 @@ impl Db {
             match key {
                 "tags" => has_tags = true,
                 "size" | "added" | "kind" | "path" => always = always.saturating_add(1),
-                "note" => sets.push(query_ids("SELECT id FROM assets WHERE annotation <> ''")?),
-                "dimensions" => sets.push(query_ids("SELECT id FROM assets WHERE width > 0 AND height > 0 AND kind IN ('image', 'video')")?),
-                "rating" => sets.push(query_ids("SELECT id FROM assets WHERE rating > 0")?),
-                "ext" => sets.push(query_ids("SELECT id FROM assets WHERE ext <> ''")?),
-                "modified" => sets.push(query_ids("SELECT id FROM assets WHERE mtime IS NOT NULL AND mtime <> 0")?),
-                "created" => sets.push(query_ids("SELECT id FROM assets WHERE ctime IS NOT NULL AND ctime <> 0")?),
-                "duration" => sets.push(query_ids("SELECT id FROM assets WHERE duration IS NOT NULL AND duration > 0")?),
-                "colors" => sets.push(query_ids("SELECT id FROM assets WHERE palette IS NOT NULL AND palette <> '' AND palette <> '[]'")?),
-                "folders" => sets.push(query_ids("SELECT DISTINCT asset_id FROM asset_folders")?),
-                "url" => sets.push(query_ids("SELECT id FROM assets WHERE source_url <> ''")?),
+                "note" => sets.push(query_ids("SELECT id FROM assets WHERE annotation <> ''", "id")?),
+                "dimensions" => sets.push(query_ids("SELECT id FROM assets WHERE width > 0 AND height > 0 AND kind IN ('image', 'video')", "id")?),
+                "rating" => sets.push(query_ids("SELECT id FROM assets WHERE rating > 0", "id")?),
+                "ext" => sets.push(query_ids("SELECT id FROM assets WHERE ext <> ''", "id")?),
+                "modified" => sets.push(query_ids("SELECT id FROM assets WHERE mtime IS NOT NULL AND mtime <> 0", "id")?),
+                "created" => sets.push(query_ids("SELECT id FROM assets WHERE ctime IS NOT NULL AND ctime <> 0", "id")?),
+                "duration" => sets.push(query_ids("SELECT id FROM assets WHERE duration IS NOT NULL AND duration > 0", "id")?),
+                "colors" => sets.push(query_ids("SELECT id FROM assets WHERE palette IS NOT NULL AND palette <> '' AND palette <> '[]'", "id")?),
+                "folders" => sets.push(query_ids("SELECT DISTINCT asset_id FROM asset_folders WHERE true", "asset_id")?),
+                "url" => sets.push(query_ids("SELECT id FROM assets WHERE source_url <> ''", "id")?),
                 _ => {
                     if let Some(fk) = key.strip_prefix("field:") {
                         if let Some(f) = cat.by_key.get(&fk.to_lowercase()) {
                             if f.visible && f.indexed && f.ftype != FieldType::Json {
-                                let mut st = self.conn.prepare_cached("SELECT DISTINCT asset_id FROM field_values WHERE field_id = ?1 AND ((text_value IS NOT NULL AND text_value <> '') OR num_value IS NOT NULL)").map_err(e)?;
-                                let ids = st.query_map([f.id], |r| r.get::<_, AssetId>(0)).map_err(e)?;
-                                sets.push(ids.filter_map(|r| r.ok()).collect());
+                                sets.push(query_ids(&format!("SELECT DISTINCT asset_id FROM field_values WHERE field_id = {} AND ((text_value IS NOT NULL AND text_value <> '') OR num_value IS NOT NULL)", f.id), "asset_id")?);
                             }
                         }
                     }
                 }
             }
         }
-        let tagged = if has_tags { Some(query_ids("SELECT DISTINCT asset_id FROM asset_tags")?) } else { None };
+        let tagged = if has_tags { Some(query_ids("SELECT DISTINCT asset_id FROM asset_tags WHERE true", "asset_id")?) } else { None };
         for (i, (id, _)) in rows.iter().enumerate() {
             let mut count = always;
             for s in &sets {

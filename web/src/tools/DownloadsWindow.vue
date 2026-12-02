@@ -26,7 +26,7 @@ import PluginFrame from '../plugins/PluginFrame.vue'
 import ToolPage from './ToolPage.vue'
 import { percentText, sizeText } from '../shared/numbers.js'
 import { t } from '../shared/i18n.js'
-import { DL, cancelDownloads, clearDownloads, enqueueLinks, extractUrls, matchDownloader, refreshDownloads, removeDownload, retryDownloads, revealDownloadedItem, setConcurrency, startReadyDownloads, toggleDownloader } from './downloads.js'
+import { DL, cancelDownloads, clearDownloads, downloadLog, enqueueLinks, extractUrls, matchDownloader, refreshDownloads, removeDownload, retryDownloads, revealDownloadedItem, setConcurrency, startReadyDownloads, toggleDownloader } from './downloads.js'
 
 const CURRENT_OS = /Windows/i.test(navigator.userAgent) ? 'windows' : /Mac/i.test(navigator.userAgent) ? 'macos' : 'linux'
 const CONCURRENCY_OPTIONS = [1, 2, 3, 4, 5, 6].map((value) => ({ value, label: value.toLocaleString() }))
@@ -299,13 +299,21 @@ function foundToolsSummary(d) {
   return parts.join(' · ')
 }
 
+async function toggleLog(id) {
+  openLogs[id] = openLogs[id] ? null : await downloadLog(id)
+}
+// a retried download has another log
+watch(() => DL.records, (list) => {
+  for (const id of Object.keys(openLogs)) if (!list.some((r) => r.id === id && r.hasLog)) delete openLogs[id]
+})
+
 function recordFolderName(r) {
-  const id = r.place?.folders?.[0]
+  const id = r.folder
   return id != null ? folderById.value.get(id) || null : null
 }
 
 function recordThumbs(r) {
-  return (r.items || []).slice(0, 4).map((uid) => DL.items.get(uid)).filter((it) => it && it.thumb_state === 1)
+  return r.items.map((uid) => DL.items.get(uid)).filter((it) => it && it.thumb_state === 1)
 }
 
 function progressLabel(r) {
@@ -489,12 +497,12 @@ function openExternal(url) {
       <DataTable :value="shownRecords" data-key="id" size="small" striped-rows scrollable scroll-height="flex" class="tool-table dl-table" :table-style="{ tableLayout: 'fixed', width: '100%' }">
         <Column header="" :style="{ width: '4.5rem' }" :header-style="{ width: '4.5rem' }">
           <template #body="{ data: r }">
-            <div class="dl-thumb" :class="{ clickable: r.state === 'done' && r.items?.length }" @click="r.state === 'done' && r.items?.length && revealDownloadedItem(r.items[0], r.place?.folders?.[0])">
+            <div class="dl-thumb" :class="{ clickable: r.state === 'done' && r.items?.length }" @click="r.state === 'done' && r.items?.length && revealDownloadedItem(r.items[0], r.folder)">
               <template v-if="recordThumbs(r).length">
                 <img :src="thumbUrl(recordThumbs(r)[0].uid, recordThumbs(r)[0].thumb_ver)" :alt="r.displayTitle" />
-                <span v-if="r.items.length > 1" class="dl-thumb-count">+{{ (r.items.length - 1).toLocaleString() }}</span>
+                <span v-if="r.itemCount > 1" class="dl-thumb-count">+{{ (r.itemCount - 1).toLocaleString() }}</span>
               </template>
-              <img v-else-if="r.previewThumb" :src="r.previewThumb" :alt="r.displayTitle" />
+              <img v-else-if="DL.previews.get(r.id)" :src="DL.previews.get(r.id).url" :alt="r.displayTitle" />
               <AppIcon v-else :name="r.state === 'failed' ? 'alert-circle' : r.state === 'cancelled' ? 'ban' : r.state === 'done' ? (r.saveAs === 'link' && !r.downloader ? 'link' : 'check') : r.downloader ? 'world-download' : 'download'" :size="18" class="faint" />
             </div>
           </template>
@@ -510,17 +518,17 @@ function openExternal(url) {
                 <span class="faint small">{{ progressLabel(r) }}</span>
               </div>
               <span v-else-if="r.state === 'ready' && readyMeta(r)" class="faint small">{{ readyMeta(r) }}</span>
-              <div v-else-if="r.state === 'done' && r.items?.length > 1" class="dl-multi">
-                <button v-for="it in recordThumbs(r).slice(1)" :key="it.uid" type="button" class="dl-mini-thumb" :title="it.title" @click="revealDownloadedItem(it.uid, r.place?.folders?.[0])">
+              <div v-else-if="r.state === 'done' && r.itemCount > 1" class="dl-multi">
+                <button v-for="it in recordThumbs(r).slice(1)" :key="it.uid" type="button" class="dl-mini-thumb" :title="it.title" @click="revealDownloadedItem(it.uid, r.folder)">
                   <img :src="thumbUrl(it.uid, it.thumb_ver)" :alt="it.title" />
                 </button>
-                <span class="faint small">{{ $t('downloads.savedCount', { count: r.items.length.toLocaleString() }, r.items.length) }}</span>
+                <span class="faint small">{{ $t('downloads.savedCount', { count: r.itemCount.toLocaleString() }, r.itemCount) }}</span>
               </div>
               <div v-else-if="r.error" class="dl-error small">
                 <span>{{ errorLabel(r) }}</span>
-                <Button v-if="r.log" :label="openLogs[r.id] ? $t('downloads.hideLog') : $t('downloads.showLog')" severity="secondary" text size="small" @click="openLogs[r.id] = !openLogs[r.id]" />
+                <Button v-if="r.hasLog" :label="openLogs[r.id] ? $t('downloads.hideLog') : $t('downloads.showLog')" severity="secondary" text size="small" @click="toggleLog(r.id)" />
               </div>
-              <pre v-if="r.log && openLogs[r.id]" class="dl-log">{{ r.log }}</pre>
+              <pre v-if="r.hasLog && openLogs[r.id]" class="dl-log">{{ openLogs[r.id] }}</pre>
             </div>
           </template>
         </Column>
@@ -545,7 +553,7 @@ function openExternal(url) {
             <div class="dl-actions">
               <Button v-if="r.state === 'ready'" severity="secondary" text size="small" v-tooltip.bottom="$t('downloads.startOne')" :aria-label="$t('downloads.startOne')" @click="startReadyDownloads([r.id])"><template #icon><AppIcon name="player-play" :size="16" /></template></Button>
               <Button v-if="r.state === 'running' || r.state === 'waiting'" severity="secondary" text size="small" v-tooltip.bottom="$t('downloads.cancel')" :aria-label="$t('downloads.cancel')" @click="cancelDownloads([r.id])"><template #icon><AppIcon name="x" :size="16" /></template></Button>
-              <Button v-if="r.state === 'done' && r.items?.length" severity="secondary" text size="small" v-tooltip.bottom="$t('downloads.reveal')" :aria-label="$t('downloads.reveal')" @click="revealDownloadedItem(r.items[0], r.place?.folders?.[0])"><template #icon><AppIcon name="folder-open" :size="16" /></template></Button>
+              <Button v-if="r.state === 'done' && r.items?.length" severity="secondary" text size="small" v-tooltip.bottom="$t('downloads.reveal')" :aria-label="$t('downloads.reveal')" @click="revealDownloadedItem(r.items[0], r.folder)"><template #icon><AppIcon name="folder-open" :size="16" /></template></Button>
               <Button v-if="r.state === 'failed' || r.state === 'cancelled'" severity="secondary" text size="small" v-tooltip.bottom="$t('downloads.retry')" :aria-label="$t('downloads.retry')" @click="retryDownloads([r.id])"><template #icon><AppIcon name="refresh" :size="16" /></template></Button>
               <Button v-if="r.state !== 'running' && r.state !== 'waiting' && r.state !== 'importing'" severity="secondary" text size="small" v-tooltip.bottom="$t('downloads.remove')" :aria-label="$t('downloads.remove')" @click="removeDownload(r.id)"><template #icon><AppIcon name="trash" :size="15" /></template></Button>
             </div>

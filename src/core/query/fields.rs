@@ -84,6 +84,8 @@ pub fn builtin_for(name: &str) -> Option<Builtin> {
 #[derive(Clone, Default)]
 pub struct FieldCatalog {
     pub by_key: HashMap<String, FieldDef>,
+    /// Compiles filters for a search of a few items named in it: sets are asked about those, not built whole.
+    pub few: bool,
 }
 
 impl FieldCatalog {
@@ -96,7 +98,7 @@ impl FieldCatalog {
             let label_key = f.label.to_lowercase().replace([' ', '-'], "_");
             by_key.entry(label_key).or_insert_with(|| f.clone());
         }
-        FieldCatalog { by_key }
+        FieldCatalog { by_key, few: false }
     }
     pub fn custom(&self, name: &str) -> Option<&FieldDef> {
         self.by_key.get(&strip_field_prefix(name).to_lowercase())
