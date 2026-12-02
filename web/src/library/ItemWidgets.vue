@@ -11,7 +11,7 @@ import { L } from '../layout/arrangement.js'
 import { saveUi } from '../app/preferences.js'
 import { edit } from './edits.js'
 import { setScope, filterByTag, filterByFolder } from './navigation.js'
-import { requestSearch } from './results.js'
+import { ensureItems, requestSearch } from './results.js'
 import { run, toast } from '../app/notify.js'
 import { openItem, exportFiles } from './lifecycle.js'
 import { loadDetail } from './selection.js'
@@ -24,7 +24,7 @@ import AppRating from '../shared/AppRating.vue'
 import AppMenu from '../shared/AppMenu.vue'
 import FieldEditor from './FieldEditor.vue'
 import ItemPreview from '../formats/ItemPreview.vue'
-import { fitBox } from '../formats/index.js'
+import { KIND_ICON, fitBox, thumbOf } from '../formats/index.js'
 import { asset as a, detail as d, fieldValues as values, fmtDate, fmtDur, fmtSize, hasDimensions, pageCount, selectedIds as ids, userFields, pluginFieldsOf, widgetEmpty } from './itemSelectors.js'
 import { t, hasText } from '../shared/i18n.js'
 import { numberText, percentText } from '../shared/numbers.js'
@@ -75,6 +75,22 @@ const nothingToShow = computed(() => widgetEmpty(info.value, type.value))
 const many = computed(() => S.selected.length > 1)
 const sum = computed(() => (many.value ? S.summary : null))
 const shown = computed(() => (many.value ? sum.value : a.value))
+const stackBad = ref(new Set())
+const stackCards = computed(() => {
+  void S.itemsVer
+  const slice = S.selected.slice(-3)
+  ensureItems(slice)
+  const poses = slice.length === 2 ? ['translate(-11%, 4%) rotate(-5deg) scale(0.92)', 'translate(6%, 0) scale(1)'] : ['translate(-15%, 5%) rotate(-6deg) scale(0.9)', 'translate(15%, 5%) rotate(6deg) scale(0.9)', 'translate(0, 0) scale(1)']
+  return slice.map((id, k) => {
+    const item = S.items.get(id)
+    const src = thumbOf(item)
+    return { id, thumb: src && !stackBad.value.has(src) ? src : null, icon: KIND_ICON[item?.kind] || 'file', ext: item?.ext?.toUpperCase() || '', explicit: !!item?.explicit, pose: poses[k], back: k < slice.length - 1 }
+  })
+})
+const markStackBad = (src) => {
+  if (!src || stackBad.value.has(src)) return
+  stackBad.value = new Set([...stackBad.value, src])
+}
 // named as the sidebar has them now: a tag or folder renamed since the detail was read shows its new name
 function named(list, rows) {
   const names = new Map(rows.map((r) => [r.id, r.name]))
@@ -248,8 +264,11 @@ const partTip = (p) => (p.status === 'Ok' ? p.name : p.status === 'Offline' ? t(
     <AppMenu v-if="type === 'w.tags'" ref="tagMenu" :model="() => tagMenuItems" />
     <div v-if="!headed || !collapsed" class="w-body" :class="{ list: !!info?.plugin, empty: (type === 'w.tags' && !tagList.length) || (type === 'w.folders' && !folderList.length) }">
       <template v-if="type === 'w.preview' && many">
-        <div class="stack" :style="{ height: (state.height || 220) + 'px' }">
-          <div v-for="(id, k) in S.selected.slice(-3)" :key="id" class="stack-card" :style="{ transform: `rotate(${(k - 1) * 5}deg)` }"><ItemPreview :id="id" compact /></div>
+        <div class="stack">
+          <div v-for="c in stackCards" :key="c.id" class="stack-card" :class="{ back: c.back, explicit: c.explicit }" :style="{ transform: c.pose }">
+            <img v-if="c.thumb" :src="c.thumb" class="stack-pic" draggable="false" @error="markStackBad(c.thumb)" />
+            <div v-else class="stack-ph"><AppIcon :name="c.icon" :size="26" class="faint" /><span v-if="c.ext" class="faint">{{ c.ext }}</span></div>
+          </div>
         </div>
         <div class="count-head"><span class="accent-num">{{ S.selected.length.toLocaleString() }}</span> {{ $t('inspector.selected', S.selected.length) }}</div>
       </template>
@@ -396,9 +415,13 @@ textarea.field { line-height: 1.5; }
 .add-btn:hover { background: var(--button-hover); }
 .add-btn.wide { width: 100%; }
 .add-btn.export { margin-top: calc(0.56rem * var(--g)); }
-.stack { position: relative; margin: calc(0.7rem * var(--g)) calc(1.12rem * var(--g)) 0; }
-.stack-card { position: absolute; inset: 0 2.1rem; border-radius: calc(8px * var(--r)); overflow: hidden; background: var(--grid-item); }
-.count-head { text-align: center; font-size: 1rem; margin-top: calc(0.98rem * var(--g)); }
+.stack { position: relative; width: 100%; max-width: round(21rem, 1px); aspect-ratio: 16 / 9; margin: calc(0.42rem * var(--g)) auto 0; }
+.stack-card { position: absolute; left: 14%; top: 10%; width: 72%; height: 80%; border-radius: calc(8px * var(--r)); overflow: hidden; background: var(--grid-item); border: 1px solid var(--float-border); display: flex; align-items: center; justify-content: center; transition: transform 160ms ease; }
+.stack-pic { width: 100%; height: 100%; object-fit: cover; display: block; user-select: none; }
+.stack-card.back .stack-pic, .stack-card.back .stack-ph { opacity: 0.72; }
+.stack-card.explicit .stack-pic { filter: blur(10px); transform: scale(1.06); }
+.stack-ph { display: flex; flex-direction: column; align-items: center; gap: calc(0.28rem * var(--g)); font-size: 0.85rem; font-weight: 600; letter-spacing: 0.04em; }
+.count-head { text-align: center; font-size: 1rem; margin-top: calc(0.28rem * var(--g)); }
 .accent-num { color: var(--accent); font-weight: 600; }
 .props { display: flex; flex-direction: column; gap: 0; }
 .rating-row { display: flex; align-items: center; gap: calc(0.28rem * var(--g)); min-height: round(2.1rem * var(--row), 1px); }

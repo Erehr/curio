@@ -70,11 +70,8 @@ onBeforeUnmount(() => clearTimeout(sumTimer))
 /* its heading sits level with the toolbar's first row, as a picture at the top does */
 .summary { gap: 0.14rem; padding-top: calc(0.7rem * var(--g)); }
 .batch { gap: calc(0.56rem * var(--g)); padding-top: calc(0.84rem * var(--g)); }
-.count-head { font-size: 0.92rem; color: var(--text-faint); font-weight: 500; }
 /* the same heading as the other widgets' */
 .folder-head { padding: calc(0.56rem * var(--g)) 0 calc(0.42rem * var(--g)); font-size: 0.92rem; font-weight: 500; color: var(--text-faint); }
-.stack { position: relative; height: round(11.89rem, 1px); margin: calc(0.42rem * var(--g)) 0 calc(0.98rem * var(--g)); flex: none; }
-.stack-card { position: absolute; inset: 0 2.1rem; border-radius: calc(8px * var(--r)); overflow: hidden; background: var(--grid-item); }
 .kv { display: flex; justify-content: space-between; align-items: center; gap: calc(1.12rem * var(--g)); min-height: round(2.1rem * var(--row), 1px); line-height: 1.3; font-size: 1rem; }
 /* a label longer than the room wraps, in any language, and dates and sizes stay whole */
 .kv > span:first-child { flex: 0 1 auto; min-width: 0; color: var(--text); overflow-wrap: break-word; }
