@@ -330,6 +330,58 @@ Set or clear a location's sidebar icon and color swatch.
 
 ---
 
+## location.setAutoTags {#location-setautotags}
+
+<div class="curio-meta">
+  <span class="curio-badge">POST /api/v1/location/setAutoTags</span>
+  <span class="curio-badge">Permission: organize</span>
+  <span class="curio-badge curio-badge--muted">Target: Library</span>
+  <span class="curio-badge curio-badge--muted">Callers: Web, MCP, Plugin</span>
+  <span class="curio-badge">MCP: location_setAutoTags</span>
+</div>
+
+Set the tags given to assets in a location. Assets already there get the new tags too; tags taken off the list stay on the assets.
+
+**Parameters**
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `id` | `number` | Yes | — | Location ID. |
+| `autoTags` | `string[]` | Yes | — | Tags for assets in this location; `[]` clears. |
+| `library` | `string` | No | Default library | Target library (ID, path or unique name). Not allowed for plugin callers. |
+
+**Returns** [`Done`](../types/runtime.md#done).
+
+**Example request**
+
+=== "HTTP"
+
+    ```bash
+    curl -s -X POST http://127.0.0.1:41733/api/v1/location/setAutoTags       -H "Authorization: Bearer curio_..."       -H "Content-Type: application/json" -d '{"id":2,"autoTags":["photos"]}'
+    ```
+
+=== "JavaScript"
+
+    ```javascript
+    await curio.location.setAutoTags({ id: 2, autoTags: ['photos'] })
+    ```
+
+=== "MCP"
+
+    ```json
+    {"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"location_setAutoTags","arguments":{"id":2,"autoTags":["photos"]}}}
+    ```
+
+**Example response**
+
+```json
+{ "success": true }
+```
+
+**Events and errors** Emits [`locations.changed`](../events/scans.md#locations-changed), and [`items.changed`](../events/items.md#items-changed) for assets tagged. Returns `403 not_allowed` without `organize`, `404 not_found` if no location has `id`, `404 unknown_library` or `409 library_closed` / `library_offline`.
+
+---
+
 ## location.relocate {#location-relocate}
 
 <div class="curio-meta">

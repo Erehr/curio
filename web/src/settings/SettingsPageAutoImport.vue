@@ -28,6 +28,9 @@ const IGNORE_EXAMPLE = '*.txt, temp_*, raw/**'
 const OPT_KEYS = ['folder', 'tags', 'subfolders', 'extensions', 'ignore']
 const SUB = [['off'], ['flat'], ['mirror'], ['match']]
 const AFTER = [['transfer'], ['move'], ['delete']]
+// leaving originals in place is offered only to the folders already set to it
+const keeping = ref(new Set())
+const afterOptions = (w) => (keeping.value.has(w.id) ? [...AFTER, ['keep']] : AFTER)
 const subName = (o) => t(`settings.autoImport.subfolders.${o[0]}`)
 const afterName = (o) => t(`settings.autoImport.after.${o[0]}`)
 const optLabel = (k) => t(`settings.autoImport.options.${k}`)
@@ -42,9 +45,7 @@ onMounted(async () => {
   })
   if (!alive) return
   cfg.value = r.config
-  for (const w of cfg.value.watches || []) {
-    if (!AFTER.some((o) => o[0] === w.after)) w.after = 'move'
-  }
+  keeping.value = new Set((cfg.value.watches || []).filter((w) => w.after === 'keep').map((w) => w.id))
   report.value = r.watches
   lastSaved = snapshot()
 })
@@ -173,7 +174,7 @@ function summary(w) {
   parts.push(w.folder && folderById(w.folder) ? t('settings.autoImport.summary.to', { folder: folderById(w.folder).name }) : t('settings.autoImport.summary.noFolder'))
   if (w.tags.length) parts.push(t('settings.autoImport.summary.tags', { count: w.tags.length }, w.tags.length))
   if (w.rules.length) parts.push(t('settings.autoImport.summary.rules', { count: w.rules.length }, w.rules.length))
-  if (['transfer', 'move', 'delete'].includes(w.after)) parts.push(t(`settings.autoImport.summary.after.${w.after}`))
+  if (['transfer', 'move', 'delete', 'keep'].includes(w.after)) parts.push(t(`settings.autoImport.summary.after.${w.after}`))
   return parts.join(' · ')
 }
 function ruleSummary(r) {
@@ -248,7 +249,7 @@ const allOn = computed({ get: () => !!cfg.value?.enabled, set: (v) => (cfg.value
               </div>
               <div class="s-field">
                 <label class="s-field-label">{{ $t('settings.autoImport.watch.action') }}</label>
-                <Select v-model="w.after" :options="AFTER" :optionLabel="afterName" :optionValue="(o) => o[0]" class="full" />
+                <Select v-model="w.after" :options="afterOptions(w)" :optionLabel="afterName" :optionValue="(o) => o[0]" class="full" />
               </div>
               <div class="s-field field-span">
                 <label class="s-field-label">{{ $t('settings.autoImport.watch.source') }}</label>

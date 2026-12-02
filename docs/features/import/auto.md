@@ -73,6 +73,7 @@ Choose how Curio brings each file into managed storage:
 | **Move into library** | Moves the file directly into the library (instant rename on the same drive, copy and remove across drives) and prunes empty source subfolders. |
 | **Copy, move originals to `.imported`** | Copies the file into the library, then moves the original into a `.imported` subdirectory beside the watched folder while keeping its relative subfolder structure. |
 | **Copy, move originals to Recycle Bin** | Copies the file into the library, verifies the original did not change and the copy matches byte for byte, then sends the original to the OS Recycle Bin or Trash. |
+| **Copy, leave originals in place** | Copies the file and leaves the original untouched. Offered only to folders set to it in an earlier version. |
 
 To index files without moving or copying them, add the folder as a [Location](../libraries/locations.md) instead.
 

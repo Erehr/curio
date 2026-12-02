@@ -417,7 +417,8 @@
       "after": {
         "transfer": "Move into library",
         "move": "Copy, move originals to .imported",
-        "delete": "Copy, move originals to Recycle Bin"
+        "delete": "Copy, move originals to Recycle Bin",
+        "keep": "Copy, leave originals in place"
       },
       "summary": {
         "to": "to {folder}",
@@ -427,7 +428,8 @@
         "after": {
           "transfer": "moved into library",
           "move": "copied, originals moved aside",
-          "delete": "copied, originals recycled"
+          "delete": "copied, originals recycled",
+          "keep": "copied, originals left in place"
         }
       },
       "rule": {

@@ -154,7 +154,10 @@ fn playable_file(st: &AppState, id: i64, compat: bool) -> Result<(PathBuf, Strin
         let key = (abs.clone(), ver);
         let hit = known.lock().get(&key).copied();
         hit.unwrap_or_else(|| {
-            let n = crate::core::media::ffmpeg::probe(src).is_ok_and(|p| crate::core::media::ffmpeg::natively_playable(&ext, &p));
+            let Ok(p) = crate::core::media::ffmpeg::probe(src) else {
+                return crate::core::media::ffmpeg::natively_playable(&ext, &Default::default());
+            };
+            let n = crate::core::media::ffmpeg::natively_playable(&ext, &p);
             let mut g = known.lock();
             if g.len() >= 4096 {
                 g.clear();

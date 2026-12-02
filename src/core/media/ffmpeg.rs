@@ -284,7 +284,8 @@ fn h264_encoders() -> Vec<(&'static str, &'static [&'static str])> {
 }
 
 fn transcode(ff: &Path, src: &Path, cache: &Path, key: &str, out: PathBuf, force_reencode: bool) -> Result<PathBuf, String> {
-    let p = probe(src).unwrap_or_default();
+    // a file that couldn't be probed isn't taken for one without a video
+    let p = probe(src)?;
     let audio_only = p.video_codec.is_none();
     let copy_video = !force_reencode && matches!(p.video_codec.as_deref(), Some("h264")) && is_web_pix_fmt(p.pix_fmt.as_deref());
     let copy_audio = !force_reencode && matches!(p.audio_codec.as_deref(), Some("aac") | Some("mp3"));

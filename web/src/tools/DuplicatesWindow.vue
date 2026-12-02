@@ -123,10 +123,7 @@ function scopeArgs() {
   return null
 }
 const canFind = computed(() => WAYS.some((w) => s.ways[w].on) && !(s.scope === 'folder' && !folder.value))
-const findKey = computed(() => JSON.stringify({ args: findArgs(s), scope: s.scope, against: against.value, folder: folder.value?.id ?? null, shown: s.scope === 'shown' ? view.value : null, items: s.scope === 'selected' ? opened.value.items : null }))
-const lastFindKey = ref(null)
-let pendingFindKey = null
-const canRunFind = computed(() => canFind.value && !job.value && !(result.value != null && lastFindKey.value === findKey.value))
+const canRunFind = computed(() => canFind.value && !job.value)
 async function chooseFolder(title, selected = []) {
   const picked = await askHere({ kind: 'folders', title, selected }).catch(() => null)
   const id = picked?.[0]
@@ -152,8 +149,6 @@ async function find() {
   if (!canRunFind.value) return
   const scope = scopeArgs()
   const args = { ...findArgs(s), ...(scope || {}), ...(scope && against.value === 'library' ? { withLibrary: true } : {}) }
-  pendingFindKey = findKey.value
-  lastFindKey.value = null
   done.value = null
   result.value = null
   groups.value = []
@@ -184,7 +179,6 @@ async function finished(j) {
   progress.value = null
   if (j.state === 'failed') return toast(j.error || t('tools.duplicates.failed'), 'error')
   if (!j.result) return
-  lastFindKey.value = j.result.stopped ? null : pendingFindKey
   await present(j.result)
 }
 async function stop() {
@@ -330,7 +324,6 @@ function clearResults() {
   groups.value = []
   order.value = []
   result.value = null
-  lastFindKey.value = null
   done.value = null
   active.value = null
   focus.value = null

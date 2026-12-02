@@ -34,7 +34,7 @@ fn flat() -> String {
     "flat".into()
 }
 fn default_after() -> String {
-    "transfer".into()
+    "move".into()
 }
 fn all() -> String {
     "all".into()
@@ -73,7 +73,7 @@ pub struct Watch {
     pub folder: Option<i64>,
     #[serde(default)]
     pub tags: Vec<String>,
-    /// transfer: move directly into the library (default); move: copy and move original to `.imported`; delete: copy, verify, and move original to Recycle Bin; legacy keep: copy and leave original in place.
+    /// transfer: move directly into the library; move: copy and move original to `.imported` (what a watch saved without one means); delete: copy, verify, and move original to Recycle Bin; keep: copy and leave original in place.
     #[serde(default = "default_after")]
     pub after: String,
     #[serde(default)]
