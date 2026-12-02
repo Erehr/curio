@@ -7,7 +7,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use crate::core::api::{with_library, ApiError, ApiResult, Ctx, Perm};
 use crate::core::api::operations::{done, jobs::may_name, plugin_data::plugin_id};
-use crate::core::import::downloads::{CompanionSpec, ExpandEntry, FileMeta, PluginFetch};
+use crate::core::import::downloads::{CompanionSpec, ExpandEntry, FileMeta, PluginFetch, PreparedCompanion};
 
 #[derive(Deserialize, JsonSchema)]
 pub(super) struct DownloadProgress {
@@ -164,14 +164,34 @@ pub(super) struct DownloadFile {
     /// Optional custom fields (plugin-owned or user fields only).
     #[serde(default)]
     fields: Option<serde_json::Map<String, Value>>,
+    /// Files grouped onto the imported asset, such as a video's subtitles.
+    #[serde(default)]
+    companions: Vec<FileCompanion>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub(super) struct FileCompanion {
+    /// Path, under the same rule as the file's own.
+    path: String,
+    /// Companion role, e.g. `"subtitles"`.
+    role: String,
+    /// Suffix appended to the file's stem, e.g. `".vtt"`.
+    suffix: String,
+    /// Whether this companion supplies the asset's cover thumbnail.
+    #[serde(default)]
+    cover: bool,
 }
 
 pub(super) fn download_file(c: &Ctx, p: DownloadFile) -> ApiResult {
     let plugin = plugin_id(c)?;
     may_name(c, std::slice::from_ref(&p.path))?;
+    for f in &p.companions {
+        may_name(c, std::slice::from_ref(&f.path))?;
+    }
     let queue = with_library(c.host, |lib| Ok(lib.downloads(&c.host.data_dir(), c.host.events())))?;
     let meta = FileMeta { name: p.name, url: p.url, annotation: p.annotation, tags: p.tags, fields: p.fields };
-    queue.import_plugin_file(&p.id, &plugin, PathBuf::from(&p.path), meta).map_err(|e| ApiError::new("failed", e))
+    let companions = p.companions.into_iter().map(|f| PreparedCompanion { path: PathBuf::from(f.path), role: f.role, suffix: f.suffix, cover: f.cover }).collect();
+    queue.import_plugin_file(&p.id, &plugin, PathBuf::from(&p.path), meta, companions).map_err(|e| ApiError::new("failed", e))
 }
 
 #[derive(Deserialize, JsonSchema)]

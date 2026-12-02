@@ -142,6 +142,36 @@ pub(super) fn may_name(c: &Ctx, paths: &[String]) -> Result<(), ApiError> {
     Err(ApiError::new("not_allowed", format!("Files outside the library need the files.outside permission, which {} doesn't have", c.caller.name)))
 }
 
+/// Empties the folders of runs whose download ended, once their programs let go of them; of a failed one only the unfinished parts go, so files that came whole can still be fetched by hand for a day.
+pub(crate) fn empty_runs(jobs: Vec<String>, failed: bool) {
+    if jobs.is_empty() {
+        return;
+    }
+    std::thread::spawn(move || {
+        for job in jobs {
+            let dir = runs_dir().join(&job);
+            for _ in 0..20 {
+                let gone = !crate::core::api::jobs::is_running(&job) && if failed { remove_parts(&dir) } else { std::fs::remove_dir_all(&dir).is_ok() };
+                if gone || !dir.exists() {
+                    break;
+                }
+                std::thread::sleep(Duration::from_secs(1));
+            }
+        }
+    });
+}
+
+fn remove_parts(dir: &Path) -> bool {
+    let part = |name: &str| name.ends_with(".part") || name.ends_with(".ytdl") || name.contains(".part-Frag");
+    let mut all = true;
+    for e in walkdir::WalkDir::new(dir).into_iter().flatten() {
+        if e.file_type().is_file() && part(&e.file_name().to_string_lossy()) {
+            all &= std::fs::remove_file(e.path()).is_ok();
+        }
+    }
+    all
+}
+
 fn clear_old_runs() {
     let Ok(rd) = std::fs::read_dir(runs_dir()) else { return };
     let day = std::time::SystemTime::now() - Duration::from_secs(24 * 3600);

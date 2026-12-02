@@ -14,7 +14,7 @@ use serde_json::{json, Value};
 
 use crate::core::api::events::Hub;
 use crate::core::api::{jobs, ApiError};
-use crate::core::library::{thumbnailing::Poster, Ctx as LibCtx, LibEvent};
+use crate::core::library::{changes::Changed, thumbnailing::Poster, Ctx as LibCtx, LibEvent};
 use crate::core::plugins::contributions::downloader_key;
 use crate::core::system::logging;
 use crate::core::model::now_ms;
@@ -363,7 +363,7 @@ const AT_ONCE: usize = 3;
 const TRIES: u32 = 3;
 const KEEP_MS: i64 = 24 * 3600 * 1000;
 const KEEP_FINISHED: usize = 200;
-/// A page runner silent this long, with no program of its own running, is taken as lost; a library scan can hold an import back for minutes.
+/// A page runner silent this long, with no program of its own running and no import under way, is taken as lost.
 const PAGE_SILENT: Duration = Duration::from_secs(15 * 60);
 const PROGRESS_EVERY: Duration = Duration::from_millis(300);
 const LOG_LIMIT: usize = 8 << 10;
@@ -450,7 +450,7 @@ pub struct CompanionSpec {
 }
 
 /// Staged companion file on disk ready to be imported and grouped onto its primary asset.
-pub(crate) struct PreparedCompanion {
+pub struct PreparedCompanion {
     pub path: PathBuf,
     pub role: String,
     pub suffix: String,
@@ -613,6 +613,8 @@ struct Live {
     batch: Option<(Arc<Mutex<Batch>>, usize)>,
     job: String,
     child_job: Option<String>,
+    /// Every program run bound to the download, whose folders go with it.
+    runs: Vec<String>,
     cancel: Arc<AtomicBool>,
     pieces: Vec<Value>,
     /// When a page runner last said something.
@@ -800,7 +802,7 @@ impl Queue {
                 }
             }
             let (job, cancel) = jobs::start(hub.clone(), None, &r.display_title(), r.part.total.unwrap_or(0) as f64);
-            live.insert(r.id.clone(), Live { cookies: None, cookie_jar: None, user_agent: None, batch: None, job, child_job: None, cancel, pieces: Vec::new(), heard: Instant::now() });
+            live.insert(r.id.clone(), Live { cookies: None, cookie_jar: None, user_agent: None, batch: None, job, child_job: None, runs: Vec::new(), cancel, pieces: Vec::new(), heard: Instant::now() });
         }
         if let Ok(list) = std::fs::read_dir(&dir) {
             for e in list.flatten() {
@@ -894,7 +896,7 @@ impl Queue {
                 };
                 let (job, cancel) = jobs::start(self.hub.clone(), None, &r.display_title(), 0.0);
                 let _ = jobs::progress(&job, None, None, None, Some(&host_key(&r.url)));
-                inner.live.insert(id, Live { cookies: n.ask.cookies, cookie_jar: n.ask.cookie_jar, user_agent: n.ask.user_agent, batch: batch.clone().map(|b| (b, i)), job, child_job: None, cancel, pieces: Vec::new(), heard: Instant::now() });
+                inner.live.insert(id, Live { cookies: n.ask.cookies, cookie_jar: n.ask.cookie_jar, user_agent: n.ask.user_agent, batch: batch.clone().map(|b| (b, i)), job, child_job: None, runs: Vec::new(), cancel, pieces: Vec::new(), heard: Instant::now() });
                 inner.records.push(r);
             }
             self.save(&mut inner);
@@ -950,7 +952,7 @@ impl Queue {
 
     pub fn list(&self) -> Value {
         let summary = self.summary();
-        let mut records: Vec<Value> = {
+        let records: Vec<Value> = {
             let inner = self.inner.lock();
             let mut sorted: Vec<&Record> = inner.records.iter().collect();
             sorted.sort_by(|a, b| {
@@ -975,9 +977,6 @@ impl Queue {
                 })
                 .collect()
         };
-        if records.len() > KEEP_FINISHED + 50 {
-            records.truncate(KEEP_FINISHED + 50);
-        }
         json!({"records": records, "summary": summary, "maxConcurrent": self.max_concurrent()})
     }
 
@@ -1180,6 +1179,9 @@ impl Queue {
                 if let Some(cj) = child_job {
                     if jobs::get(cj, Some(plugin)).is_ok() {
                         entry.child_job = Some(cj.to_string());
+                        if !entry.runs.iter().any(|x| x == cj) {
+                            entry.runs.push(cj.to_string());
+                        }
                     }
                 }
                 job_update = Some((entry.job.clone(), done, total, r.status_text.clone()));
@@ -1342,11 +1344,11 @@ impl Queue {
                 }
                 if ready {
                     // Keep in-memory cookies for when the user starts downloading, without opening active status jobs yet.
-                    inner.live.insert(child_id.clone(), Live { cookies, cookie_jar: cookie_jar.clone(), user_agent: user_agent.clone(), batch: None, job: String::new(), child_job: None, cancel: Arc::new(AtomicBool::new(false)), pieces: Vec::new(), heard: Instant::now() });
+                    inner.live.insert(child_id.clone(), Live { cookies, cookie_jar: cookie_jar.clone(), user_agent: user_agent.clone(), batch: None, job: String::new(), child_job: None, runs: Vec::new(), cancel: Arc::new(AtomicBool::new(false)), pieces: Vec::new(), heard: Instant::now() });
                 } else {
                     let (job, cancel) = jobs::start(self.hub.clone(), None, &child.display_title(), 0.0);
                     let _ = jobs::progress(&job, None, None, None, Some(&host_key(&child.url)));
-                    inner.live.insert(child_id.clone(), Live { cookies, cookie_jar: cookie_jar.clone(), user_agent: user_agent.clone(), batch: None, job, child_job: None, cancel, pieces: Vec::new(), heard: Instant::now() });
+                    inner.live.insert(child_id.clone(), Live { cookies, cookie_jar: cookie_jar.clone(), user_agent: user_agent.clone(), batch: None, job, child_job: None, runs: Vec::new(), cancel, pieces: Vec::new(), heard: Instant::now() });
                 }
                 inner.records.push(child);
                 created_ids.push(child_id);
@@ -1565,12 +1567,16 @@ impl Queue {
         let (tx, rx) = crossbeam_channel::bounded(1);
         let plugin_owned = plugin.to_string();
         let meta = req.meta;
+        let q = self.clone();
         self.post.job(move |db, ctx| {
-            let (piece, changed) = crate::core::api::operations::item_adds::import_download_file_with_companions(db, ctx, &rec, &primary_path, meta, prepared, &plugin_owned);
+            if !q.still_running(&rec.id) {
+                return Ok(Changed::default());
+            }
+            let (piece, changed) = crate::core::api::operations::item_adds::import_download_file(db, ctx, &rec, &primary_path, meta, prepared, &plugin_owned);
             let _ = tx.send(piece);
             Ok(changed)
         });
-        let piece = rx.recv_timeout(Duration::from_secs(120)).map_err(|_| "Timed out importing downloaded file".to_string())?;
+        let piece = self.imported(id, &rx)?;
         let _ = std::fs::remove_dir_all(&work_dir);
         self.post.kick_thumbs();
         {
@@ -1594,8 +1600,33 @@ impl Queue {
         Ok(piece)
     }
 
-    /// Imports one file produced by a running downloader plugin, merging its optional metadata with the download's destination.
-    pub fn import_plugin_file(self: &Arc<Self>, id: &str, plugin: &str, path: PathBuf, meta: FileMeta) -> Result<Value, String> {
+    fn still_running(&self, id: &str) -> bool {
+        self.inner.lock().records.iter().any(|r| r.id == id && r.state == State::Running)
+    }
+
+    /// Waits for the library's job to take a download's file, however long a scan holds it back, while the download runs.
+    fn imported(&self, id: &str, rx: &crossbeam_channel::Receiver<Value>) -> Result<Value, String> {
+        loop {
+            match rx.recv_timeout(Duration::from_millis(500)) {
+                Ok(piece) => return Ok(piece),
+                Err(crossbeam_channel::RecvTimeoutError::Disconnected) => return Err(Failed::Cancelled.words()),
+                Err(crossbeam_channel::RecvTimeoutError::Timeout) => {
+                    if self.closed.load(Ordering::Relaxed) || !self.still_running(id) {
+                        return Err(Failed::Cancelled.words());
+                    }
+                    if let Some(l) = self.inner.lock().live.get_mut(id) {
+                        l.heard = Instant::now();
+                    }
+                }
+            }
+        }
+    }
+
+    /// Imports one file produced by a running downloader plugin, merging its optional metadata with the download's destination and grouping its companions onto it.
+    pub fn import_plugin_file(self: &Arc<Self>, id: &str, plugin: &str, path: PathBuf, meta: FileMeta, companions: Vec<PreparedCompanion>) -> Result<Value, String> {
+        for c in &companions {
+            validate_companion(&c.role, &c.suffix)?;
+        }
         let rec = {
             let inner = self.inner.lock();
             let Some(r) = inner.records.iter().find(|r| r.id == id) else { return Err(format!("No download {id}")) };
@@ -1612,12 +1643,16 @@ impl Queue {
         }
         let (tx, rx) = crossbeam_channel::bounded(1);
         let plugin_owned = plugin.to_string();
+        let q = self.clone();
         self.post.job(move |db, ctx| {
-            let (piece, changed) = crate::core::api::operations::item_adds::import_download_file(db, ctx, &rec, &path, meta, &plugin_owned);
+            if !q.still_running(&rec.id) {
+                return Ok(Changed::default());
+            }
+            let (piece, changed) = crate::core::api::operations::item_adds::import_download_file(db, ctx, &rec, &path, meta, companions, &plugin_owned);
             let _ = tx.send(piece);
             Ok(changed)
         });
-        let piece = rx.recv_timeout(Duration::from_secs(120)).map_err(|_| "Timed out importing downloaded file".to_string())?;
+        let piece = self.imported(id, &rx)?;
         self.post.kick_thumbs();
         {
             let mut inner = self.inner.lock();
@@ -1757,7 +1792,7 @@ impl Queue {
                     existing.child_job = None;
                     existing.pieces.clear();
                 } else {
-                    live.insert(r.id.clone(), Live { cookies: None, cookie_jar: None, user_agent: None, batch: None, job, child_job: None, cancel, pieces: Vec::new(), heard: Instant::now() });
+                    live.insert(r.id.clone(), Live { cookies: None, cookie_jar: None, user_agent: None, batch: None, job, child_job: None, runs: Vec::new(), cancel, pieces: Vec::new(), heard: Instant::now() });
                 }
                 count += 1;
             }
@@ -1871,7 +1906,7 @@ impl Queue {
                 r.ended = None;
                 r.answer = None;
                 let (job, cancel) = jobs::start(self.hub.clone(), None, &r.display_title(), 0.0);
-                live.insert(r.id.clone(), Live { cookies: None, cookie_jar: None, user_agent: None, batch: None, job, child_job: None, cancel, pieces: Vec::new(), heard: Instant::now() });
+                live.insert(r.id.clone(), Live { cookies: None, cookie_jar: None, user_agent: None, batch: None, job, child_job: None, runs: Vec::new(), cancel, pieces: Vec::new(), heard: Instant::now() });
                 count += 1;
             }
             if count > 0 {
@@ -2277,7 +2312,7 @@ impl Queue {
                                             tags: v["tags"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default(),
                                             fields: v["fields"].as_object().cloned(),
                                         };
-                                        match self.import_plugin_file(&rec.id, &dref.plugin, canon, meta) {
+                                        match self.import_plugin_file(&rec.id, &dref.plugin, canon, meta, Vec::new()) {
                                             Ok(_) => imported_any = true,
                                             Err(e) => append_log(&mut log_buf, &format!("import error: {e}")),
                                         }
@@ -2575,6 +2610,7 @@ impl Queue {
         self.emit_now();
         let notify = self.record(id).is_some_and(|r| r.notify);
         let Some(live) = live else { return self.pump() };
+        crate::core::api::operations::jobs::empty_runs(live.runs.clone(), state == State::Failed);
         match state {
             State::Done => {
                 let _ = jobs::finish(&live.job, None, Some(piece.clone()), None);
@@ -2739,13 +2775,18 @@ fn open_plugin_http(agent: &ureq::Agent, raw_url: &str, headers: &HashMap<String
     Err(Failed::Net(format!("Too many redirects (over {MAX_HOPS})")))
 }
 
-fn validate_companion_spec(c: &CompanionSpec) -> Result<(), String> {
-    if c.role.trim().is_empty() || c.role.len() > 32 {
+fn validate_companion(role: &str, suffix: &str) -> Result<(), String> {
+    if role.trim().is_empty() || role.len() > 32 {
         return Err("Companion `role` must be non-empty".into());
     }
-    if !c.suffix.starts_with('.') || c.suffix.len() > 64 || c.suffix.contains(['/', '\\', '\0']) || c.suffix.contains("..") {
-        return Err(format!("Invalid companion suffix: {}", c.suffix));
+    if !suffix.starts_with('.') || suffix.len() > 64 || suffix.contains(['/', '\\', '\0']) || suffix.contains("..") {
+        return Err(format!("Invalid companion suffix: {suffix}"));
     }
+    Ok(())
+}
+
+fn validate_companion_spec(c: &CompanionSpec) -> Result<(), String> {
+    validate_companion(&c.role, &c.suffix)?;
     match (&c.url, &c.text) {
         (Some(u), None) => crate::core::import::links::check_web_url(u),
         (None, Some(_)) => Ok(()),

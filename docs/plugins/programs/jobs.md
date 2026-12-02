@@ -47,7 +47,7 @@ const { job, folder } = await curio.process.run({
 
 Every `process.run` invocation provides:
 
-- **Temporary working directory**: Returned as `folder` and passed in the child environment as `CURIO_RUN_FOLDER`. Curio deletes the directory 24 hours later.
+- **Temporary working directory**: Returned as `folder` and passed in the child environment as `CURIO_RUN_FOLDER`. Curio deletes the directory 24 hours later, or when the download it is bound to (`download.progress({ id, job })`) ends; of a failed download only unfinished parts go at once.
 - **`CURIO_JOB`**: Active job ID, letting the spawned script call `job.update` to report percentage progress to Curio's progress bar.
 - **API credentials**: `CURIO_API_URL`, `CURIO_API_TOKEN` and `CURIO_PLUGIN` for live API calls.
 

@@ -248,7 +248,7 @@ impl Db {
             return Ok(Vec::new());
         }
         let cat = self.field_catalog();
-        let compiled: Vec<_> = rules.into_iter().filter_map(|(id, tags)| self.search_plan(&Scope::SmartFolder(id), "", &Sort::default(), false, &cat).ok().map(|plan| (plan, tags))).collect();
+        let compiled: Vec<_> = rules.into_iter().filter_map(|(id, tags)| self.search_plan(&Scope::SmartFolder(id), "", &Sort::default(), false, &cat).ok().map(|plan| (id, plan, tags))).collect();
         if compiled.is_empty() {
             return Ok(Vec::new());
         }
@@ -258,19 +258,15 @@ impl Db {
         let mut all_tagged: std::collections::HashSet<AssetId> = std::collections::HashSet::new();
         for _ in 0..MAX_PASSES {
             let mut next_frontier: std::collections::HashSet<AssetId> = std::collections::HashSet::new();
-            for (plan, tags) in &compiled {
-                let chunk_size = 900usize.saturating_sub(plan.params.len()).max(1);
-                let mut matched = Vec::new();
-                for chunk in frontier.chunks(chunk_size) {
-                    let ph = vec!["?"; chunk.len()].join(",");
-                    let sql = format!("SELECT a.id FROM assets a{} WHERE ({}) AND a.id IN ({ph})", plan.joins, plan.filter);
-                    let mut params = Vec::with_capacity(plan.params.len() + chunk.len());
-                    params.extend(plan.params.iter().cloned());
-                    params.extend(chunk.iter().map(|id| Value::Integer(*id)));
-                    let mut st = self.conn.prepare(&sql).map_err(e)?;
-                    let rows = st.query_map(rusqlite::params_from_iter(params.iter()), |r| r.get::<_, AssetId>(0)).map_err(e)?;
-                    matched.extend(rows.filter_map(|r| r.ok()));
-                }
+            for (id, plan, tags) in &compiled {
+                // a rule that can't run leaves the edit and the other rules alone
+                let matched = match self.smart_matches(plan, &frontier) {
+                    Ok(m) => m,
+                    Err(why) => {
+                        crate::core::system::logging::warn(&format!("auto-tags of smart folder {id}: {why}"));
+                        continue;
+                    }
+                };
                 if !matched.is_empty() {
                     let gained = self.add_tags_new(&matched, tags)?;
                     next_frontier.extend(gained);
@@ -286,6 +282,23 @@ impl Db {
         let mut out: Vec<AssetId> = all_tagged.into_iter().collect();
         out.sort();
         Ok(out)
+    }
+
+    /// Which of `ids` a compiled smart folder rule finds.
+    fn smart_matches(&self, plan: &crate::core::db::search::SearchPlan, ids: &[AssetId]) -> DbResult<Vec<AssetId>> {
+        let chunk_size = 900usize.saturating_sub(plan.params.len()).max(1);
+        let mut matched = Vec::new();
+        for chunk in ids.chunks(chunk_size) {
+            let ph = vec!["?"; chunk.len()].join(",");
+            let sql = format!("SELECT a.id FROM assets a{} WHERE ({}) AND a.id IN ({ph})", plan.joins, plan.filter);
+            let mut params = Vec::with_capacity(plan.params.len() + chunk.len());
+            params.extend(plan.params.iter().cloned());
+            params.extend(chunk.iter().map(|id| Value::Integer(*id)));
+            let mut st = self.conn.prepare(&sql).map_err(e)?;
+            let rows = st.query_map(rusqlite::params_from_iter(params.iter()), |r| r.get::<_, AssetId>(0)).map_err(e)?;
+            matched.extend(rows.filter_map(|r| r.ok()));
+        }
+        Ok(matched)
     }
 
     pub fn smart_group_by(&self, id: i64) -> DbResult<Option<String>> {

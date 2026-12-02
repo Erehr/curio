@@ -1112,6 +1112,8 @@ declare namespace Curio {
   interface DownloadFileParams {
     /** Optional note applied when the caller did not specify one. */
     annotation?: string;
+    /** Files grouped onto the imported asset, such as a video's subtitles. */
+    companions?: ({ cover?: boolean; path: string; role: string; suffix: string })[];
     /** Optional custom fields (plugin-owned or user fields only). */
     fields?: Record<string, unknown>;
     /** Download record id given in `plugin.download`. */

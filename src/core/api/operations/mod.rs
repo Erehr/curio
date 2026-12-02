@@ -8,7 +8,7 @@ pub(crate) mod item_adds;
 mod item_edits;
 mod item_grouping;
 mod item_reads;
-mod jobs;
+pub(crate) mod jobs;
 mod libraries;
 mod library_data;
 mod locations;

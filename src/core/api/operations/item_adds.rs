@@ -377,13 +377,8 @@ pub(crate) fn import_download(db: &mut Db, ctx: &LibCtx, rec: &downloads::Record
     (piece_of(db, &place, &made, &answer), changed)
 }
 
-/// Imports one file emitted by a downloader plugin, merging optional per-file metadata while preserving the caller's destination and enforcing plugin field ownership.
-pub(crate) fn import_download_file(db: &mut Db, ctx: &LibCtx, rec: &downloads::Record, path: &Path, meta: downloads::FileMeta, plugin_id: &str) -> (Value, Changed) {
-    import_download_file_with_companions(db, ctx, rec, path, meta, Vec::new(), plugin_id)
-}
-
-/// Imports a downloaded primary file along with optional companion files (such as a model preview image and `.metadata.json` sidecar) grouped onto the created asset.
-pub(crate) fn import_download_file_with_companions(
+/// Imports a file a downloader plugin brought, merging optional per-file metadata while preserving the caller's destination and enforcing plugin field ownership, with companion files (such as a model's preview or a video's subtitles) grouped onto the item.
+pub(crate) fn import_download_file(
     db: &mut Db,
     ctx: &LibCtx,
     rec: &downloads::Record,
@@ -438,12 +433,12 @@ pub(crate) fn import_download_file_with_companions(
         Err(e) => return failed(e),
     };
     // only what lies in a folder Curio made for the download is taken and emptied
-    let inside = |dir: &Path| matches!((std::fs::canonicalize(dir), std::fs::canonicalize(path)), (Ok(d), Ok(p)) if p.starts_with(&d));
-    let own = inside(&super::jobs::runs_dir()) || inside(&ctx.paths.root.join("downloading"));
-    let incoming = if own { crate::core::import::Incoming::Moved(path) } else { crate::core::import::Incoming::File(path) };
-    let r = edits::import_checked(db, &ctx.paths, incoming, &name, Some(&url), folder, style, dup);
+    let homes: Vec<PathBuf> = [super::jobs::runs_dir(), ctx.paths.root.join("downloading")].iter().filter_map(|d| std::fs::canonicalize(d).ok()).collect();
+    let own = |p: &Path| std::fs::canonicalize(p).is_ok_and(|p| homes.iter().any(|d| p.starts_with(d)));
+    let (primary_own, primary_in) = incoming_of(path, &own);
+    let r = edits::import_checked(db, &ctx.paths, primary_in, &name, Some(&url), folder, style, dup);
     // left behind when skipped as a duplicate; a file that couldn't be imported stays for another try
-    if own && r.is_ok() {
+    if primary_own && r.is_ok() {
         let _ = std::fs::remove_file(path);
     }
     let primary_id = r.as_ref().ok().and_then(|(id, _)| *id);
@@ -454,15 +449,14 @@ pub(crate) fn import_download_file_with_companions(
         let rule = format!("plugin:{plugin_id}");
         for comp in companions {
             let comp_name = crate::core::import::sanitize_name(&format!("{stem}{}", comp.suffix));
-            let imported = crate::core::import::import_one(db, &ctx.paths, crate::core::import::Incoming::Moved(&comp.path), &comp_name, None, OnClash::Keep, style, None);
-            let _ = std::fs::remove_file(&comp.path);
+            let (comp_own, comp_in) = incoming_of(&comp.path, &own);
+            let imported = crate::core::import::import_one(db, &ctx.paths, comp_in, &comp_name, None, OnClash::Keep, style, None);
+            if comp_own && imported.is_ok() {
+                let _ = std::fs::remove_file(&comp.path);
+            }
             if let Ok((cid, _)) = imported {
                 let _ = db.group(pid, cid, &comp.role, &rule, Some(&comp.suffix), comp.cover);
             }
-        }
-    } else {
-        for comp in companions {
-            let _ = std::fs::remove_file(&comp.path);
         }
     }
     let mut made = Made::one(r, name);
@@ -475,6 +469,14 @@ pub(crate) fn import_download_file_with_companions(
     };
     changed.request = rec.request_id.clone();
     (piece_of(db, &place, &made, &answer), changed)
+}
+
+fn incoming_of<'a>(path: &'a Path, own: &dyn Fn(&Path) -> bool) -> (bool, crate::core::import::Incoming<'a>) {
+    if own(path) {
+        (true, crate::core::import::Incoming::Moved(path))
+    } else {
+        (false, crate::core::import::Incoming::File(path))
+    }
 }
 
 /// An add's part of its call's answer, with what its notice shows: `{ ids, names, errors, duplicates, folder }`.
