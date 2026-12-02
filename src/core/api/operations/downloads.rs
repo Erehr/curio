@@ -71,7 +71,7 @@ pub(super) struct DownloadRequest {
     id: String,
     /// Public web URL to GET (must match the plugin's `network` allowlist when set).
     url: String,
-    /// Optional request headers such as `Authorization` (sent only to the initial host, stripped on cross-host redirects).
+    /// Optional request headers such as `Authorization`, sent only to the initial host (`Accept` and `Accept-Language` follow redirects).
     #[serde(default)]
     headers: HashMap<String, String>,
     /// Attach in-memory browser cookies from the download on the initial host (requires the `cookies` permission).
@@ -99,7 +99,7 @@ pub(super) struct DownloadFetch {
     /// Optional filename with extension (otherwise inferred from `Content-Disposition`, URL path or `Content-Type`).
     #[serde(default)]
     filename: Option<String>,
-    /// Optional request headers such as `Authorization` (sent only to the initial host, stripped on cross-host redirects).
+    /// Optional request headers such as `Authorization`, sent only to the initial host (`Accept` and `Accept-Language` follow redirects).
     #[serde(default)]
     headers: HashMap<String, String>,
     /// Attach in-memory browser cookies from the download on the initial host (requires the `cookies` permission).

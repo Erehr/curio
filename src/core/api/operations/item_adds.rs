@@ -122,7 +122,7 @@ pub(super) struct PathsParams {
     /// Copy folders into the library too, instead of making them locations; files outside the locations are always copied.
     #[serde(default)]
     pub(super) copy: bool,
-    /// Move files or folders into the library instead of copying them; empty source folders are removed afterwards.
+    /// Move files or folders into the library instead of copying them; empty source folders are removed afterwards. Files alone are answered once they are in, with the ids and an error for each that couldn't be moved.
     #[serde(default, rename = "move")]
     pub(super) take: bool,
     /// When a copied file's name is taken in its folder: keep both (default), replace or skip.
@@ -159,6 +159,29 @@ fn add_paths_once(c: &Ctx, p: PathsParams, req: Option<crate::core::api::request
     folders_exist(c, &p.place.folders)?;
     crate::core::api::operations::item_edits::check_plugin_fields(c, p.place.fields.as_ref())?;
     let paths: Vec<PathBuf> = p.paths.iter().map(PathBuf::from).collect();
+    // a caller handing over files hears what came of each; the window shows its moves as they go
+    if p.take && c.caller.kind != CallerKind::Window && paths.iter().all(|f| f.is_file()) {
+        let same = p.skip_identical;
+        return import_job(c, FILE_WAIT, p.place, req, move |db, _, lp, style, folder| {
+            let mut made = Made::default();
+            for f in &paths {
+                let name = crate::core::system::filesystem::name_of(f);
+                let one = crate::core::import::check_movable(db, lp, std::slice::from_ref(f)).and_then(|_| {
+                    if same && crate::core::import::identical_there(db, lp, f, folder) {
+                        return Ok(None);
+                    }
+                    let (id, outcome) = crate::core::import::import_one(db, lp, crate::core::import::Incoming::Moved(f), &name, folder, clash, style, None)?;
+                    Ok((outcome != crate::core::import::Outcome::Skipped).then_some(id))
+                });
+                match one {
+                    Ok(Some(id)) => made.items.push((id, name)),
+                    Ok(None) => {}
+                    Err(e) => made.errors.push(format!("{}: {e}", f.display())),
+                }
+            }
+            made
+        });
+    }
     let first = p.place.first();
     let place = p.place;
     let how = how(c);
@@ -191,7 +214,7 @@ pub(super) struct UrlsParams {
     /// A name for the item, when only one address is given.
     #[serde(default)]
     name: Option<String>,
-    /// Hand addresses a plugin takes over (its `downloaders` or `urls` in plugin.json) to that plugin; true unless set to false. A plugin's own addresses never come back to it.
+    /// Hand addresses a plugin takes over (its `downloaders`, unless `as` is file or link, or `urls` in plugin.json) to that plugin; true unless set to false. A plugin's own addresses never come back to it.
     #[serde(default)]
     handlers: Option<bool>,
     /// Force a specific active downloader plugin by `"<plugin>/<id>"`, handling any address regardless of its declared domains or patterns.
@@ -209,7 +232,7 @@ pub(super) struct UrlsParams {
     /// A downloaded file whose bytes the library already holds, or a link to an address the library already has a link to: `keep` it (unless set), `skip` it, or keep it and `tell`; the answer's `duplicates` lists `{ id, of }`, or `{ of, skipped: true }`.
     #[serde(default, rename = "onDuplicate")]
     on_duplicate: Option<String>,
-    /// Wait for the downloads, up to a minute, and answer what they added (unless set to false); with false the answer is `queued` at once, and `items.added` tells of each item with this call's `requestId`.
+    /// Wait for the downloads, up to a minute, and answer what they added (unless set to false, and never for a downloader plugin's or with `probe`); with false the answer is `queued` at once, and `items.added` tells of each item with this call's `requestId`.
     #[serde(default)]
     wait: Option<bool>,
     /// A `Cookie` header for each download, as the browser sends it to that site: sent to the address's own host only, never to one a redirect leads to, and never stored. Not for plugins.
@@ -624,7 +647,9 @@ fn add_urls_once(c: &Ctx, p: UrlsParams, req: Option<crate::core::api::requests:
         let mut matched: Vec<(String, Option<downloads::DownloaderRef>)> = Vec::new();
         let mut rest_urls = Vec::new();
         for u in p.urls {
-            if let Some((plugin, d)) = contrib.downloader_for(&u, c.caller.plugin.as_deref(), &disabled) {
+            // a caller that says file or link means just that
+            let found = if save_as == "auto" { contrib.downloader_for(&u, c.caller.plugin.as_deref(), &disabled) } else { None };
+            if let Some((plugin, d)) = found {
                 let kind = if d.page.is_some() { downloads::RunnerKind::Page } else { downloads::RunnerKind::Program };
                 matched.push((u, Some(downloads::DownloaderRef { plugin: plugin.clone(), id: d.id.clone(), title: d.title.clone(), kind, page: d.page.clone() })));
             } else {

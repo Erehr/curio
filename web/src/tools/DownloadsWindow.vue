@@ -456,6 +456,7 @@ function openExternal(url) {
                 </div>
                 <p v-if="optWarning(d, opt)" class="hint dl-warn-text">{{ optWarning(d, opt) }}</p>
                 <p v-else-if="opt.hint" class="hint">{{ opt.hint }}</p>
+                <p v-else-if="opt.kind === 'password'" class="hint">{{ $t('downloads.storedPlain') }}</p>
               </div>
               <p v-if="foundToolsSummary(d)" class="hint">{{ foundToolsSummary(d) }}</p>
             </template>

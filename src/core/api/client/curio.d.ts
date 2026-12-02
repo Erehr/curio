@@ -789,7 +789,7 @@ declare namespace Curio {
     fields?: Record<string, unknown>;
     /** Folders to put the new items in. */
     folders?: number[];
-    /** Move files or folders into the library instead of copying them; empty source folders are removed afterwards. */
+    /** Move files or folders into the library instead of copying them; empty source folders are removed afterwards. Files alone are answered once they are in, with the ids and an error for each that couldn't be moved. */
     move?: boolean;
     /** When a copied file's name is taken in its folder: keep both (default), replace or skip. */
     onClash?: string;
@@ -832,7 +832,7 @@ declare namespace Curio {
     fields?: Record<string, unknown>;
     /** Folders to put the new items in. */
     folders?: number[];
-    /** Hand addresses a plugin takes over (its `downloaders` or `urls` in plugin.json) to that plugin; true unless set to false. A plugin's own addresses never come back to it. */
+    /** Hand addresses a plugin takes over (its `downloaders`, unless `as` is file or link, or `urls` in plugin.json) to that plugin; true unless set to false. A plugin's own addresses never come back to it. */
     handlers?: boolean;
     /** A name for the item, when only one address is given. */
     name?: string;
@@ -854,7 +854,7 @@ declare namespace Curio {
     urls: string[];
     /** The `User-Agent` of each download, such as the browser's own. */
     userAgent?: string;
-    /** Wait for the downloads, up to a minute, and answer what they added (unless set to false); with false the answer is `queued` at once, and `items.added` tells of each item with this call's `requestId`. */
+    /** Wait for the downloads, up to a minute, and answer what they added (unless set to false, and never for a downloader plugin's or with `probe`); with false the answer is `queued` at once, and `items.added` tells of each item with this call's `requestId`. */
     wait?: boolean;
     /** The library to use: its id from library.list, its folder or its name. Without it, the library of the most recently used window. */
     library?: string;
@@ -1070,7 +1070,7 @@ declare namespace Curio {
   }
 
   interface DownloadRequestParams {
-    /** Optional request headers such as `Authorization` (sent only to the initial host, stripped on cross-host redirects). */
+    /** Optional request headers such as `Authorization`, sent only to the initial host (`Accept` and `Accept-Language` follow redirects). */
     headers?: Record<string, string>;
     /** Running download id owned by this plugin. */
     id: string;
@@ -1091,7 +1091,7 @@ declare namespace Curio {
     fields?: Record<string, unknown>;
     /** Optional filename with extension (otherwise inferred from `Content-Disposition`, URL path or `Content-Type`). */
     filename?: string;
-    /** Optional request headers such as `Authorization` (sent only to the initial host, stripped on cross-host redirects). */
+    /** Optional request headers such as `Authorization`, sent only to the initial host (`Accept` and `Accept-Language` follow redirects). */
     headers?: Record<string, string>;
     /** Running download id owned by this plugin. */
     id: string;

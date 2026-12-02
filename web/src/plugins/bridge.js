@@ -128,7 +128,7 @@ async function answer(f, m) {
       return { ok: new Blob([bytes], { type: r.file.type }) }
     }
     // the plugin's other pages, in every window: its settings page is in Settings' own
-    if (m.op === 'plugin.settings.set' && r.ok) emit('plugin-settings', { plugin: f.plugin, values: plain(r.ok), from: `${label}:${f.n}` }).catch(() => {})
+    if (m.op === 'plugin.settings.set' && r.ok) emit('plugin-settings', { plugin: f.plugin, from: `${label}:${f.n}` }).catch(() => {})
     return r
   }
   if (m.subscribe) {
@@ -231,8 +231,12 @@ function start() {
     }
     post(f, { id: m.id, ...r })
   })
-  on('plugin-settings', ({ plugin, values, from }) => {
-    for (const f of frames.values()) if (f.plugin === plugin && `${label}:${f.n}` !== from) tellLocal(f, 'plugin.settingsChanged', values)
+  // the event holds no values, which can be keys and passwords: only a window with a frame of that plugin reads them
+  on('plugin-settings', async ({ plugin, from }) => {
+    const theirs = () => [...frames.values()].filter((f) => f.plugin === plugin && `${label}:${f.n}` !== from)
+    if (!theirs().length) return
+    const values = await call('plugin_settings_get', { plugin }).catch(() => null)
+    if (values) for (const f of theirs()) tellLocal(f, 'plugin.settingsChanged', values)
   })
   on('plugin-event', ({ sub, to, event }) => {
     if (to !== label) return

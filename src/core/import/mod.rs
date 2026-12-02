@@ -412,6 +412,11 @@ pub fn count_clashes(db: &Db, paths: &LibraryPaths, files: &[PathBuf], copy: boo
     Ok((diff, identical, names))
 }
 
+/// Whether `folder` holds an item with this file's name and bytes.
+pub fn identical_there(db: &Db, paths: &LibraryPaths, f: &Path, folder: Option<i64>) -> bool {
+    store::clash_path(db, folder, &filesystem::name_of(f)).is_some_and(|rel| db.member_placement_at(&rel, folder).is_some() && same_file_bytes(f, &store::abs(paths, &rel)))
+}
+
 /// Checks that none of `files` are unsafe to move out of their current place (a library's store, a folder containing this library, an Eagle library, or a read-only location).
 pub fn check_movable(db: &Db, paths: &LibraryPaths, files: &[PathBuf]) -> DbResult<()> {
     let lib_root = filesystem::canonical(&paths.root);
@@ -560,7 +565,7 @@ pub fn bring_in_stepped(
             };
             let clash = if brought.contains(f) { OnClash::Keep } else { clash };
             let name = filesystem::name_of(f);
-            let same_existing = skip_identical && !brought.contains(f) && clash != OnClash::Skip && store::clash_path(db, target, &name).is_some_and(|rel| db.member_placement_at(&rel, target).is_some() && same_file_bytes(f, &store::abs(paths, &rel)));
+            let same_existing = skip_identical && !brought.contains(f) && clash != OnClash::Skip && identical_there(db, paths, f, target);
             if same_existing {
                 skipped += 1;
                 vec![]

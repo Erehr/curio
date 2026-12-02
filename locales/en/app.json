@@ -3735,6 +3735,7 @@
     "saveLinksCount": "Save {count} link | Save {count} links",
     "missingTools": "{tools} not found",
     "noSettings": "This downloader has no settings.",
+    "storedPlain": "Kept unencrypted on this computer.",
     "concurrent": "Max concurrent",
     "startOne": "Start download",
     "retryFailed": "Retry failed",

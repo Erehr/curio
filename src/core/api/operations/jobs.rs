@@ -118,6 +118,9 @@ pub(super) struct ProcessRun {
 /// What a run keeps of each pipe for its result.
 const RUN_KEEP: usize = 1 << 20;
 
+/// A cookie file this old belongs to a program that has read it, or to a run that was cut short.
+const COOKIES_OLD: Duration = Duration::from_secs(10 * 60);
+
 const RUN_WAIT: Duration = Duration::from_secs(120);
 
 /// Where runs work, one folder each; folders a day old go when the next run starts.
@@ -172,11 +175,22 @@ fn remove_parts(dir: &Path) -> bool {
     all
 }
 
+/// What runs left behind when Curio ended in the middle of one: cleared now, and once the cookie files another process may have just written are old enough.
+pub(crate) fn sweep_runs() {
+    std::thread::spawn(|| {
+        clear_old_runs();
+        std::thread::sleep(COOKIES_OLD + Duration::from_secs(60));
+        clear_old_runs();
+    });
+}
+
 fn clear_old_runs() {
     let Ok(rd) = std::fs::read_dir(runs_dir()) else { return };
-    let day = std::time::SystemTime::now() - Duration::from_secs(24 * 3600);
+    let now = std::time::SystemTime::now();
     for e in rd.flatten() {
-        if e.metadata().and_then(|m| m.modified()).is_ok_and(|t| t < day) {
+        // a program reads its cookies when it starts
+        let keep = if e.file_name().to_string_lossy().ends_with(".cookies.txt") { COOKIES_OLD } else { Duration::from_secs(24 * 3600) };
+        if e.metadata().and_then(|m| m.modified()).is_ok_and(|t| t < now - keep) {
             if e.path().is_dir() {
                 let _ = std::fs::remove_dir_all(e.path());
             } else {

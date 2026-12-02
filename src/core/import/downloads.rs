@@ -816,6 +816,7 @@ impl Queue {
                 }
             }
         }
+        crate::core::api::operations::jobs::sweep_runs();
         let q = Arc::new(Queue {
             library: paths.root.clone(),
             data_dir: data_dir.to_path_buf(),
@@ -1548,7 +1549,7 @@ impl Queue {
                 let comp_headers: HashMap<String, String> = if host_of(&comp_url) == host_of(&req.url) {
                     req.headers.clone()
                 } else {
-                    req.headers.iter().filter(|(k, _)| !k.trim().eq_ignore_ascii_case("authorization")).map(|(k, v)| (k.clone(), v.clone())).collect()
+                    req.headers.iter().filter(|(k, _)| goes_anywhere(&k.trim().to_ascii_lowercase())).map(|(k, v)| (k.clone(), v.clone())).collect()
                 };
                 match open_plugin_http(&agent, &comp_url, &comp_headers, comp_ck.as_deref(), ua.as_deref(), allowed_hosts, false) {
                     Ok((cresp, _)) if (200..300).contains(&cresp.status()) => {
@@ -2724,7 +2725,12 @@ fn header_clean(s: &str) -> bool {
     !s.contains(['\r', '\n', '\0'])
 }
 
-/// Manual-redirect HTTP GET for plugins: validates public URLs and allowlists, and strips `Authorization` and `Cookie` on cross-host redirects.
+/// Whether a plugin's header goes along to a host other than the first.
+fn goes_anywhere(lower: &str) -> bool {
+    matches!(lower, "accept" | "accept-language")
+}
+
+/// Manual-redirect HTTP GET for plugins: validates public URLs and allowlists, and sends `Cookie` and headers other than `Accept` to the first host only.
 fn open_plugin_http(agent: &ureq::Agent, raw_url: &str, headers: &HashMap<String, String>, cookies: Option<&str>, user_agent: Option<&str>, allowed_hosts: &[String], enforce_hops: bool) -> Result<(ureq::Response, String), Failed> {
     let mut url = raw_url.to_string();
     let first = host_of(&url);
@@ -2748,8 +2754,8 @@ fn open_plugin_http(agent: &ureq::Agent, raw_url: &str, headers: &HashMap<String
             if matches!(lower.as_str(), "host" | "cookie" | "content-length" | "transfer-encoding") {
                 continue;
             }
-            // Never leak Authorization tokens to third-party redirect targets (e.g. Cloudflare R2 presigned URLs).
-            if lower == "authorization" && !same_host {
+            // a plugin's keys and tokens, under whatever name, stay with the host they were given for
+            if !same_host && !goes_anywhere(&lower) {
                 continue;
             }
             req = req.set(k.trim(), v.trim());

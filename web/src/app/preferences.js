@@ -47,6 +47,18 @@ function patchObject(stored, base, current, depth = 0, recurseChildren = false) 
   return out
 }
 
+// the settings files keep the name `grid` for what is `display` here, so that older versions and this one share it
+const fromFile = (o) => {
+  if (!isObj(o) || !('grid' in o)) return o
+  const { grid, ...rest } = o
+  return { display: grid, ...rest }
+}
+const toFile = (o) => {
+  if (!isObj(o) || !('display' in o)) return o
+  const { display, ...rest } = o
+  return { ...rest, grid: display }
+}
+
 // Settings are shared by this program's windows: each change is passed on right away, and kept on
 // disk a moment later. Stored copies stay separate from the coerced live `S.ui` so unknown keys and
 // values from newer builds survive a save unless explicitly replaced.
@@ -73,7 +85,8 @@ const buildStoredLib = (ui) => {
   return storedLibLayout && usedLibBase ? patchObject(storedLibLayout, usedLibBase, live) : clone(live)
 }
 
-export function loadUi(raw) {
+export function loadUi(file) {
+  const raw = fromFile(file)
   storedUi = isObj(raw) ? clone(raw) : null
   const merged = mergeUi(raw || {})
   usedBase = clone(liveSharedOf(merged))
@@ -121,15 +134,16 @@ function writeUi() {
   const nextStored = buildStoredUi(raw)
   storedUi = nextStored
   usedBase = clone(liveSharedOf(raw))
-  const jobs = [call('ui_settings_save', { json: JSON.stringify(nextStored) })]
+  const jobs = [call('ui_settings_save', { json: JSON.stringify(toFile(nextStored)) })]
   if (raw.sharedLayout && S.libOpen) {
     const nextLib = buildStoredLib(raw)
-    const json = JSON.stringify(nextLib)
+    const libFile = toFile(nextLib)
+    const json = JSON.stringify(libFile)
     if (json !== libraryUiSaved) {
       libraryUiSaved = json
       storedLibLayout = nextLib
       usedLibBase = libraryUi(raw)
-      jobs.push(call('library_json', { name: 'layout', set: nextLib }))
+      jobs.push(call('library_json', { name: 'layout', set: libFile }))
     }
   }
   return Promise.all(jobs.map((p) => p.catch(() => {})))
@@ -143,12 +157,11 @@ export async function withLibraryUi(ui) {
     return ui
   }
   const sharedLayout = ui.sharedLayout || libraryUi(ui)
-  const own = await call('library_json', { name: 'layout', set: null }).catch(() => null)
-  const ownNormalized = own && !own.display && own.grid ? { ...own, display: own.grid } : own
-  const out = mergeUi({ ...ui, ...libraryUi(sharedLayout), ...(ownNormalized || {}), sharedLayout })
+  const own = fromFile(await call('library_json', { name: 'layout', set: null }).catch(() => null))
+  const out = mergeUi({ ...ui, ...libraryUi(sharedLayout), ...(own || {}), sharedLayout })
   storedLibLayout = isObj(own) ? clone(own) : null
   usedLibBase = libraryUi(out)
-  libraryUiSaved = own ? JSON.stringify(own) : ''
+  libraryUiSaved = own ? JSON.stringify(toFile(own)) : ''
   return out
 }
 
@@ -162,8 +175,8 @@ export async function pickUpUi() {
   if (!got) return
   let file, base
   try {
-    file = JSON.parse(got.text)
-    base = got.base ? JSON.parse(got.base) : {}
+    file = fromFile(JSON.parse(got.text))
+    base = got.base ? fromFile(JSON.parse(got.base)) : {}
   } catch {
     return
   }
@@ -172,18 +185,15 @@ export async function pickUpUi() {
   const next = { ...toRaw(S.ui) }
   // the switch for a layout in each library, turned on or off there: the file holds the layout every library shares
   const flipped = changed.includes('layoutPerLibrary') && !!file.layoutPerLibrary !== !!next.layoutPerLibrary
-  const fileView = file.display || !file.grid ? file : { ...file, display: file.grid }
-  if (flipped && file.layoutPerLibrary) next.sharedLayout = libraryUi(fileView)
+  if (flipped && file.layoutPerLibrary) next.sharedLayout = libraryUi(file)
   else if (flipped) {
     delete next.sharedLayout
-    for (const k of LIBRARY_UI) next[k] = fileView[k]
+    for (const k of LIBRARY_UI) next[k] = file[k]
   }
   for (const k of changed) {
-    const target = k === 'grid' && !('display' in file) ? 'display' : k
-    if (target === 'grid') continue
-    if (LIBRARY_UI.includes(target) && next.sharedLayout) next.sharedLayout = { ...next.sharedLayout, [target]: file[k] }
-    else if (k in file) next[target] = file[k]
-    else delete next[target]
+    if (LIBRARY_UI.includes(k) && next.sharedLayout) next.sharedLayout = { ...next.sharedLayout, [k]: file[k] }
+    else if (k in file) next[k] = file[k]
+    else delete next[k]
   }
   const ui = flipped && file.layoutPerLibrary ? await withLibraryUi(mergeUi(next)) : mergeUi(next)
   // a change made here meanwhile wins
@@ -244,9 +254,7 @@ export function mergeUi(ui) {
   out.layouts = Object.fromEntries(Object.entries(out.layouts || {}).filter(([, l]) => l?.zonesV === LAYOUT_V).map(([n, l]) => [n, knownModes({ ...defaultArrangement(), ...l })]))
   out.layoutFor = { ...DEFAULT_FOR, ...out.layoutFor }
   for (const slot of ['horizontal', 'vertical']) if (!out.layouts[out.layoutFor[slot]] && !isBuiltinLayout(out.layoutFor[slot])) out.layoutFor[slot] = DEFAULT_FOR[slot]
-  // `display` was stored as `grid` before 1.2.0
-  const rawDisplay = ui.display || ui.grid
-  delete out.grid
+  const rawDisplay = ui.display
   out.display = { ...defaultDisplay(), ...(out.display || {}), ...(rawDisplay || {}) }
   out.display.group = { ...defaultDisplay().group, ...(out.display.group || {}) }
   if (!VIEWS.includes(out.display.view)) out.display.view = defaultDisplay().view

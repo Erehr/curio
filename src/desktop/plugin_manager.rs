@@ -291,13 +291,13 @@ pub(super) async fn plugin_settings_get(plugin: String) -> R<serde_json::Value> 
     Ok(serde_json::Value::Object(crate::core::api::operations::plugin_data::read_plugin_settings(&dir, &plugin)))
 }
 
-/// Writes keys into one plugin's persisted settings object and broadcasts the updated object to open plugin frames.
+/// Writes keys into one plugin's persisted settings object and tells the windows, whose frames of that plugin read them again.
 #[tauri::command]
 pub(super) async fn plugin_settings_set(app: tauri::AppHandle, plugin: String, values: serde_json::Map<String, serde_json::Value>) -> R<serde_json::Value> {
     use tauri::Emitter;
     let dir = crate::core::system::app_dirs::data_dir().join("plugin-settings");
     let all = crate::core::api::operations::plugin_data::write_plugin_settings(&dir, &plugin, values)?;
     let out = serde_json::Value::Object(all);
-    let _ = app.emit("plugin-settings", serde_json::json!({ "plugin": plugin, "from": "curio", "values": out }));
+    let _ = app.emit("plugin-settings", serde_json::json!({ "plugin": plugin, "from": "curio" }));
     Ok(out)
 }

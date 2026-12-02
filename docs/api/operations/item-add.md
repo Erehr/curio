@@ -20,9 +20,10 @@ Import files or directories from the local computer. Files outside existing loca
 |---|---|---|---|---|
 | `paths` | `string[]` | Yes | — | Non-empty list of absolute file or folder paths on disk. |
 | `copy` | `boolean` | No | `false` | Copy directories into managed storage as library folders instead of adding them as locations. |
-| `move` | `boolean` | No | `false` | Move files into managed storage instead of copying (files only, not directories). |
+| `move` | `boolean` | No | `false` | Move files or directories into managed storage instead of copying; empty source directories are removed. |
 | `onClash` | `string` | No | `"keep"` | Filename collision policy in destination folder: `keep` (number suffix), `replace` or `skip`. |
-| `wait` | `boolean` | No | `false` | Wait up to 120 s and return created `ids` instead of returning `{ queued: true }` immediately. |
+| `skipIdentical` | `boolean` | No | `false` | Skip files whose name and content match an item in the destination folder, even with `onClash` `keep` or `replace`. |
+| `wait` | `boolean` | No | `false` | Wait up to 120 s and return created `ids` instead of returning `{ queued: true }` immediately. Moving files alone always waits, and returns an error for each file that couldn't be moved. |
 | `folders` | `number[]` | No | `[]` | Library folder IDs to place new items in (first folder determines managed disk location). |
 | `tags` | `string[]` | No | `[]` | Tag names to assign (created automatically if missing). |
 | `annotation` | `string` | No | — | Notes for the new items. |
@@ -34,7 +35,7 @@ Import files or directories from the local computer. Files outside existing loca
 | `requestId` | `string` | No | — | Idempotency token (max 128 chars, 10-minute window). |
 | `library` | `string` | No | Default library | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. |
 
-**Returns** `{ success: true; queued: true } | { success: true; ids: string[] }` (with optional `repeat: true`).
+**Returns** `{ success: true; queued: true } | { success: true; ids: string[]; errors?: string[] }` (with optional `repeat: true`).
 
 **Example request**
 
@@ -70,7 +71,7 @@ Import files or directories from the local computer. Files outside existing loca
 { "success": true, "ids": ["0194b7c0-1a2b-7c3d-8e4f-5a6b7c8d9e0f"] }
 ```
 
-**Events and errors** Emits [`items.added`](../events/items.md#items-added) (with `requestId` if supplied). Returns `400 bad_request` for empty `paths`, `move: true` on a directory or unknown `onClash`; `403 not_allowed` without `files.outside` for external paths; `404 not_found` for unknown folder IDs.
+**Events and errors** Emits [`items.added`](../events/items.md#items-added) (with `requestId` if supplied). Returns `400 bad_request` for empty `paths` or unknown `onClash`; `403 not_allowed` without `files.outside` for external paths; `404 not_found` for unknown folder IDs.
 
 ---
 
@@ -97,9 +98,12 @@ Download remote images or files into managed storage, or save web pages as `.url
 | `referer` | `string` | No | — | `Referer` header (`http`/`https` only). |
 | `userAgent` | `string` | No | Curio default | Custom `User-Agent` header. |
 | `cookies` | `string` | No | — | Per-request `Cookie` header sent strictly to the URL's own host (stripped on cross-host redirects, never stored; disallowed for plugins). |
-| `handlers` | `boolean` | No | `true` | Allow matching plugin URL handlers to claim matching URLs (`false` bypasses them). |
+| `cookieJar` | `object[]` | No | — | Structured cookies (`domain`, `path`, `secure`, `expires`, `name`, `value`; up to 250 entries, 64 KB) for downloader plugins, kept in memory only; disallowed for plugins. |
+| `handlers` | `boolean` | No | `true` | Allow matching downloader plugins (with `as: "auto"`) and URL handlers to claim matching URLs (`false` bypasses them). |
+| `downloader` | `string` | No | — | Downloader to use for every URL, as `"<plugin>/<id>"`. |
+| `probe` | `boolean` | No | `false` | Fetch titles, thumbnails and sizes only, leaving each item paused in the Downloads window. |
 | `onDuplicate` | `string` | No | `"keep"` | Byte/URL duplicate policy: `keep`, `skip` or `tell` (returns `duplicates` list). |
-| `wait` | `boolean` | No | `true` | Wait up to 60 s for results (`false` queues immediately and returns `{ queued: true }`). |
+| `wait` | `boolean` | No | `true` | Wait up to 60 s for results (`false`, a downloader plugin or `probe` queues immediately and returns `{ queued: true }`). |
 | `folders` | `number[]` | No | `[]` | Library folder IDs to place new items in (first folder determines managed disk location). |
 | `tags` | `string[]` | No | `[]` | Tag names to assign (created automatically if missing). |
 | `annotation` | `string` | No | — | Notes for the new items. |
