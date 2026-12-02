@@ -44,7 +44,7 @@ pub struct LibrarySettings {
     /// How a second file of the same name in one folder of the managed store is numbered.
     #[serde(default)]
     pub name_suffix: crate::core::store::SuffixStyle,
-    /// What importing or dropping does when a file name already exists in the target folder: `ask` (default), `skip`, `keep` or `replace`.
+    /// What importing or dropping does when a file name already exists in the target folder: `skip` (default), `ask`, `keep` or `replace`.
     #[serde(default = "default_import_clash")]
     pub import_clash: String,
     /// A camera RAW file and the JPEG or HEIC of the same name beside it: `off` keeps both as items, `jpeg` or `raw` makes that one the item.
@@ -81,7 +81,7 @@ fn default_raw_pairs() -> String {
 }
 
 fn default_import_clash() -> String {
-    "ask".into()
+    "skip".into()
 }
 
 fn default_backup_keep() -> usize {

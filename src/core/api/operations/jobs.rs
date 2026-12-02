@@ -188,8 +188,17 @@ fn clear_old_runs() {
     let Ok(rd) = std::fs::read_dir(runs_dir()) else { return };
     let now = std::time::SystemTime::now();
     for e in rd.flatten() {
-        // a program reads its cookies when it starts
-        let keep = if e.file_name().to_string_lossy().ends_with(".cookies.txt") { COOKIES_OLD } else { Duration::from_secs(24 * 3600) };
+        let name = e.file_name();
+        let name = name.to_string_lossy();
+        // a program reads its cookies when it starts, and a running job keeps its own
+        let keep = if let Some(job) = name.strip_suffix(".cookies.txt") {
+            if crate::core::api::jobs::is_running(job) {
+                continue;
+            }
+            COOKIES_OLD
+        } else {
+            Duration::from_secs(24 * 3600)
+        };
         if e.metadata().and_then(|m| m.modified()).is_ok_and(|t| t < now - keep) {
             if e.path().is_dir() {
                 let _ = std::fs::remove_dir_all(e.path());

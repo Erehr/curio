@@ -253,19 +253,6 @@ function toggleRemove(g, i) {
   g.include = removed(g).length > 0
   bump()
 }
-function toggleInclude(g, on = !g.include) {
-  g.include = on && removed(g).length > 0
-  bump()
-}
-const shownIncluded = computed(() => {
-  const list = shown.value
-  const on = list.filter((g) => g.include).length
-  return { all: list.length > 0 && on === list.length, some: on > 0 && on < list.length }
-})
-function includeShown(on) {
-  for (const g of shown.value) g.include = on && removed(g).length > 0
-  bump()
-}
 function applyRule(rule, folderId = keepFolder.value?.id) {
   for (const g of groups.value) {
     g.keep = keeper(g, rule, folderId)
@@ -391,9 +378,6 @@ function onKey(e) {
     focus.value = null
     previewIdx.value = null
     scrollToActive()
-  } else if (g && e.key === ' ' && !e.target.closest?.('button, [role="button"]')) {
-    e.preventDefault()
-    toggleInclude(g)
   } else if (g && /^[1-9]$/.test(e.key) && Number(e.key) <= g.members.length) {
     setKeep(g, Number(e.key) - 1)
   }
@@ -476,7 +460,7 @@ const groupRows = computed(() => {
   return shown.value.map((g) => {
     const f = freed(g)
     const matchLabel = g.identical ? t('tools.duplicates.group.identical') : t('tools.duplicates.group.alike', { percent: percent(likeness(g)) })
-    return { key: g.key, g, include: g.include, removable: f.count > 0, keepId: g.members[g.keep].id, name: g.members[g.keep].item?.name || '', matchLabel, copies: g.members.length.toLocaleString(), freedLabel: f.bytes ? sizeText(f.bytes) : '—' }
+    return { key: g.key, g, keepId: g.members[g.keep].id, name: g.members[g.keep].item?.name || '', matchLabel, copies: g.members.length.toLocaleString(), freedLabel: f.bytes ? sizeText(f.bytes) : '—' }
   })
 })
 const selectedRow = computed(() => groupRows.value.find((r) => r.key === current.value?.key) || null)
@@ -636,10 +620,6 @@ const fraction = (p) => (p.total ? Math.round((p.done / p.total) * 100) : 0)
         <div class="split">
           <div class="groups" :class="{ wide: !detail }">
             <DataTable ref="list" :value="groupRows" data-key="key" selection-mode="single" :selection="selectedRow" :meta-key-selection="false" size="small" class="tool-table group-table" striped-rows scrollable scroll-height="flex" :table-style="{ tableLayout: 'fixed', width: '100%' }" :virtual-scroller-options="{ itemSize: rowPx() }" @update:selection="pickRow">
-              <Column :style="{ width: '2.9rem' }" :header-style="{ width: '2.9rem' }">
-                <template #header><Checkbox :model-value="shownIncluded.all" :indeterminate="shownIncluded.some" binary :aria-label="$t('tools.duplicates.results.includeAll')" @update:model-value="includeShown" /></template>
-                <template #body="{ data: r }"><span @click.stop><Checkbox :model-value="r.include" binary :disabled="!r.removable" :aria-label="$t('tools.duplicates.results.include')" @update:model-value="(v) => toggleInclude(r.g, v)" /></span></template>
-              </Column>
               <Column header="" :style="{ width: '4.5rem' }" :header-style="{ width: '4.5rem' }">
                 <template #body="{ data: r }">
                   <div class="dup-thumb"><ToolThumbnail :item="r.keepId" :size="44" /></div>

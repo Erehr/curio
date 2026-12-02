@@ -1029,6 +1029,7 @@ impl Queue {
     /// Running `Page` downloads whose window was loaded again wait once more: the frames that ran them are gone.
     fn requeue_pages(&self) {
         let mut child_jobs = Vec::new();
+        let mut old_jobs = Vec::new();
         {
             let mut inner = self.inner.lock();
             let Inner { records, live, downloader_active, .. } = &mut *inner;
@@ -1037,8 +1038,14 @@ impl Queue {
                 release_slot(downloader_active, d);
                 if let Some(l) = live.get_mut(&r.id) {
                     child_jobs.extend(l.child_job.take());
-                    // a fetch still under way for the lost page stops
-                    std::mem::take(&mut l.cancel).store(true, Ordering::Relaxed);
+                    // a fetch still under way for the lost page stops, and the re-queued run gets a fresh job and cancel flag
+                    l.cancel.store(true, Ordering::Relaxed);
+                    let (job, cancel) = jobs::start(self.hub.clone(), None, &r.display_title(), r.part.total.unwrap_or(0) as f64);
+                    let old = std::mem::replace(&mut l.job, job);
+                    if !old.is_empty() {
+                        old_jobs.push(old);
+                    }
+                    l.cancel = cancel;
                 }
                 r.state = State::Waiting;
                 r.progress = None;
@@ -1047,7 +1054,7 @@ impl Queue {
             }
             self.save(&mut inner);
         }
-        for j in child_jobs {
+        for j in child_jobs.into_iter().chain(old_jobs) {
             let _ = jobs::cancel(&j, None);
         }
     }

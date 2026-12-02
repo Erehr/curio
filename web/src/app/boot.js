@@ -183,14 +183,15 @@ export async function boot(mounted = Promise.resolve()) {
         refreshSidebarSoon(250)
       }
       // what's shown follows every change; a sort set to random would deal again, so it waits
-      const needCardMeta = !!ev.ids?.length && !ev.reshaped && cardFieldsFor(L()).length > 0
-      if (ev.requery && L().sort.key !== 'random') searchSoon(150)
+      const lay = L(S.resultsScope)
+      const needCardMeta = !!ev.ids?.length && cardFieldsFor(lay).length > 0
+      if (ev.requery && lay.sort.key !== 'random') searchSoon(150)
+      else if (ev.reshaped && lay.sort.key !== 'random') reshapeSoon()
       else if (needCardMeta) patchCardMeta(ev.ids)
-      else if (ev.reshaped && L().sort.key !== 'random') reshapeSoon()
     } else if (ev.kind === 'thumbs') {
       invalidateItems(ev.ids)
       if (S.toolWindow?.tool === 'downloads') refreshDownloadThumbs(ev.ids)
-      if (cardFieldsFor(L()).includes('colors')) patchCardMeta(ev.ids)
+      if (cardFieldsFor(L(S.resultsScope)).includes('colors')) patchCardMeta(ev.ids)
     } else if (ev.kind === 'scan') {
       if (ev.done) delete S.scanning[ev.location]
       else S.scanning[ev.location] = true

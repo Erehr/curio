@@ -58,12 +58,14 @@ async function countPatched() {
   patchTimer = null
   const ids = [...toPatch]
   toPatch.clear()
-  const fields = cardFieldsFor(L())
-  if (!fields.length || !S.results.cardMeta) return
-  if (ids.length > PATCH_MAX) return L().sort.key === 'random' ? undefined : searchSoon(0)
+  const before = S.results
+  const lay = L(S.resultsScope)
+  const fields = cardFieldsFor(lay)
+  if (!fields.length || !before.cardMeta) return
+  if (ids.length > PATCH_MAX) return lay.sort.key === 'random' ? undefined : searchSoon(0)
   const counted = await cardFieldCounts(ids, fields).catch(() => null)
   const r = S.results
-  if (!counted || !r.cardMeta || searchQueued || S.searching) return
+  if (!counted || r !== before || !r.cardMeta || searchQueued || S.searching) return
   const at = new Map(ids.map((id, i) => [id, counted[i]]))
   let meta = null
   for (let i = 0; i < r.ids.length; i++) {

@@ -77,7 +77,7 @@ export async function importPaths(paths, copy, folder, move = false) {
   }
   if (!intoStore) return go('keep')
   const c = await call('import_clashes', { paths, copy: intoStore, folder }).catch(() => ({ count: 0, identical: 0, names: [], policy: 'keep' }))
-  const policy = c.policy || 'ask'
+  const policy = c.policy || 'skip'
   if (policy === 'skip') return go('skip')
   if (policy === 'keep') return go('keep')
   if (policy === 'replace') return go('replace')

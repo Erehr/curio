@@ -107,6 +107,7 @@ function optVal(d, opt) {
   return opt.kind === 'boolean' ? false : ''
 }
 
+const saveChains = new Map()
 function flushSave(timerKey) {
   const timer = saveTimers.get(timerKey)
   if (timer) {
@@ -116,7 +117,13 @@ function flushSave(timerKey) {
   const job = pendingSaves.get(timerKey)
   if (!job) return
   pendingSaves.delete(timerKey)
-  saveOptions(job).catch((e) => toast(errorText(e), 'error'))
+  // serialize per plugin so rapid toggles cannot race on get/set and clobber each other
+  const prev = saveChains.get(job.plugin) || Promise.resolve()
+  const next = prev.then(() => saveOptions(job)).catch((e) => toast(errorText(e), 'error'))
+  saveChains.set(job.plugin, next)
+  next.finally(() => {
+    if (saveChains.get(job.plugin) === next) saveChains.delete(job.plugin)
+  })
 }
 
 // only the options changed here, over the section as it is saved now: the plugin's own page may have changed others

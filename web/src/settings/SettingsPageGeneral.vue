@@ -12,7 +12,7 @@ import { useSettingsData, setUi } from './settingsData.js'
 
 const { appCfg, libSettings, setCfg, saveLib } = useSettingsData()
 const NAME_SUFFIXES = computed(() => [{ v: 'paren', l: `${t('settings.general.background.exampleName')} (2).png` }, { v: 'hash', l: `${t('settings.general.background.exampleName')} #2.png` }, { v: 'dash', l: `${t('settings.general.background.exampleName')} - 2.png` }])
-const IMPORT_CLASH = computed(() => ['ask', 'skip', 'keep', 'replace'].map((v) => ({ v, l: t(`settings.general.background.clashPolicies.${v}`) })))
+const IMPORT_CLASH = computed(() => ['skip', 'ask', 'keep', 'replace'].map((v) => ({ v, l: t(`settings.general.background.clashPolicies.${v}`) })))
 const options = (keys, label) => keys.map((v) => ({ v, l: label(v) }))
 const materialOptions = computed(() => options(['off', 'mica', 'acrylic'], (v) => t(`settings.general.appearance.materials.${v}`)).filter((m) => (S.startup.materials || []).includes(m.v)))
 const ACRYLIC_OPACITY = computed(() => options(['low', 'medium', 'high'], (v) => t(`settings.general.appearance.transparencies.${v}`)))
@@ -144,7 +144,7 @@ const languageOptions = computed(() => [{ v: SYSTEM, l: t('settings.general.lang
             <span class="s-label">{{ $t('settings.general.background.importClash') }}</span>
             <span class="s-desc">{{ $t('settings.general.background.importClashDesc') }}</span>
           </div>
-          <div class="s-ctrl"><SelectButton :modelValue="libSettings.import_clash || 'ask'" :options="IMPORT_CLASH" optionLabel="l" optionValue="v" :allowEmpty="false" @update:modelValue="(v) => { libSettings.import_clash = v; saveLib() }" /></div>
+          <div class="s-ctrl"><SelectButton :modelValue="libSettings.import_clash || 'skip'" :options="IMPORT_CLASH" optionLabel="l" optionValue="v" :allowEmpty="false" @update:modelValue="(v) => { libSettings.import_clash = v; saveLib() }" /></div>
         </div>
         <div class="s-row">
           <div class="s-meta"><span class="s-label">{{ $t('settings.general.background.duplicateNames') }}</span></div>

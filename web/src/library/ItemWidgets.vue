@@ -76,7 +76,7 @@ const many = computed(() => S.selected.length > 1)
 const sum = computed(() => (many.value ? S.summary : null))
 const shown = computed(() => (many.value ? sum.value : a.value))
 const stackBad = ref(new Set())
-watch(() => [S.selected.slice(-3), S.itemsVer], ([ids]) => many.value && ensureItems(ids), { immediate: true })
+watch(() => (type.value === 'w.preview' && many.value ? [S.selected.slice(-3), S.itemsVer] : null), (v) => v && ensureItems(v[0]), { immediate: true })
 const stackCards = computed(() => {
   void S.itemsVer
   const slice = S.selected.slice(-3)

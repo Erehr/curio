@@ -87,7 +87,7 @@ Curio keeps your original filenames wherever the filesystem allows them, adjusti
 
 When two files land on the same name in one folder:
 
-- **Manual imports, drops and folder copies**: Curio checks for clashes up front and asks once per batch. Choose **Keep both** (numbers the incoming file), **Replace** (keeps the existing asset's tags, notes and folders while swapping in the new file) or **Skip**.
+- **Manual imports, drops and folder copies**: Controlled by **Settings › General › Background work › Existing files on import** — **Skip** by default, or **Ask** (prompts once per batch), **Keep both** (numbers the incoming file) or **Replace** (keeps the existing asset's tags, notes and folders while swapping in the new file).
 - **Pasted images, saved web links, Auto-Import and Duplicate**: Curio always keeps both with a numbered suffix.
 - **Grouped assets**: A clash on either the primary file or any companion file numbers the whole group together so stems stay aligned.
 - **Numbering style**: Choose `photo (2).png`, `photo #2.png` or `photo - 2.png` under **Settings › General › Background work › Duplicate names**.

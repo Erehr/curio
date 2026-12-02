@@ -160,7 +160,7 @@ fn add_paths_once(c: &Ctx, p: PathsParams, req: Option<crate::core::api::request
     crate::core::api::operations::item_edits::check_plugin_fields(c, p.place.fields.as_ref())?;
     let paths: Vec<PathBuf> = p.paths.iter().map(PathBuf::from).collect();
     // a caller handing over files hears what came of each; the window shows its moves as they go
-    if p.take && c.caller.kind != CallerKind::Window && paths.iter().all(|f| f.is_file()) {
+    if p.take && c.caller.kind != CallerKind::Window && !paths.iter().any(|f| f.is_dir()) {
         let same = p.skip_identical;
         return import_job(c, FILE_WAIT, p.place, req, move |db, _, lp, style, folder| {
             let mut made = Made::default();

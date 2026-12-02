@@ -29,6 +29,7 @@ let started = false
 let ticking = null
 // items asked for and gone from the library
 const goneItems = new Set()
+let goneLib = null
 
 /** Deduplicated `http(s)://` addresses found anywhere in `text`. */
 export function extractUrls(text) {
@@ -126,11 +127,12 @@ export function isDownloadChildJob(jobId) {
 }
 
 async function hydrateItems(uids) {
+  const lib = S.startup.current
   const missing = [...new Set(uids)].filter((u) => u && !DL.items.has(u) && !goneItems.has(u))
   if (!missing.length) return
   const asked = missing.slice(0, 200)
   const rows = await call('item_summaries_by_uid', { uids: asked }).catch(() => null)
-  if (!rows) return
+  if (!rows || !S.libOpen || S.startup.current !== lib) return
   for (const r of rows) DL.items.set(r.uid, r)
   for (const u of asked) if (!DL.items.has(u)) goneItems.add(u)
   const want = rows.filter((r) => r.thumb_state === 0 || r.thumb_state === 3).map((r) => r.id)
@@ -153,6 +155,10 @@ export function refreshDownloadThumbs(ids) {
 }
 
 export function refreshDownloads() {
+  if (goneLib !== S.startup.current || !S.libOpen) {
+    goneItems.clear()
+    goneLib = S.libOpen ? S.startup.current : null
+  }
   if (!S.libOpen) {
     DL.records = []
     DL.summary = { active: 0, waiting: 0, failed: 0, progress: null }
