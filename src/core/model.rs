@@ -187,7 +187,6 @@ pub struct Asset {
     pub rel_path: String,
     pub abs_path: String,
     pub name: String,
-    pub display_name: String,
     pub ext: String,
     pub mime: String,
     pub kind: AssetKind,
@@ -221,11 +220,7 @@ pub struct Asset {
 
 impl Asset {
     pub fn title(&self) -> &str {
-        if self.display_name.is_empty() {
-            &self.name
-        } else {
-            &self.display_name
-        }
+        &self.name
     }
 }
 

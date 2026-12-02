@@ -172,12 +172,10 @@ fn flush_results(db: &mut Db, results: &mut Vec<WriterJob>, ctx: &Ctx, ready: &m
                         db.conn.execute("UPDATE assets SET aspect = ?, width = CASE WHEN kind IN ('image', 'video') THEN width ELSE NULL END, height = CASE WHEN kind IN ('image', 'video') THEN height ELSE NULL END WHERE id = ?",
                             rusqlite::params![asp, id]).map_err(|e| e.to_string())?;
                     }
-                    // only populate a scraped link title when the bookmark still has its auto-generated URL filename
+                    // rename an untitled managed bookmark to the page title so disk and app stay in sync
                     let titled = if let Some(t) = title.filter(|t| !t.trim().is_empty()) {
-                        let row: Option<(String, String, String)> = db.conn.query_row("SELECT name, display_name, source_url FROM assets WHERE id = ?", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).ok();
-                        if row.is_some_and(|(name, display_name, url)| display_name.is_empty() && crate::core::import::is_default_link_name(&name, &url)) {
-                            db.conn.execute("UPDATE assets SET display_name = ? WHERE id = ? AND display_name = ''", rusqlite::params![t.trim(), id]).map_err(|e| e.to_string())?;
-                            searchable.push(id);
+                        let row: Option<(String, String)> = db.conn.query_row("SELECT name, source_url FROM assets WHERE id = ?", [id], |r| Ok((r.get(0)?, r.get(1)?))).ok();
+                        if row.is_some_and(|(name, url)| crate::core::import::is_default_link_name(&name, &url)) && db.rename_item(id, t.trim()).is_ok() {
                             meta_changed.push(id);
                             true
                         } else {
@@ -234,5 +232,8 @@ fn flush_results(db: &mut Db, results: &mut Vec<WriterJob>, ctx: &Ctx, ready: &m
     }
     if !auto_tagged.is_empty() {
         ctx.send(LibEvent::Changed(Changed::items(&auto_tagged).with(Parts::TAGS | Parts::SMART)));
+    }
+    if db.store_dirty_any() {
+        ctx.kick_store();
     }
 }

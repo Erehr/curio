@@ -16,7 +16,6 @@ When invoked from the item menu, toolbar, viewer, shortcut or a reusable action 
       "uid": "0190f5e2-7c4b-7a31-9d2e-5b8c41f07a6e",
       "path": "D:\\Art\\a.png",
       "name": "a.png",
-      "display_name": "",
       "ext": "png",
       "kind": "image",
       "size": 182733,

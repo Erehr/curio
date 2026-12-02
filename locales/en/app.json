@@ -2770,7 +2770,8 @@
     "newTag": "New tag",
     "addToFolders": "Add to folders",
     "selected": "item selected | items selected",
-    "displayName": "Display name",
+    "fileName": "File name",
+    "nameReadOnly": "Set this location's access to Edit and organize in Settings › Storage & backup to rename files.",
     "notes": "Notes",
     "notesDiffer": "Different notes; typing sets them for all",
     "urlsDiffer": "multiple URLs",
@@ -3524,7 +3525,8 @@
       },
       "states": {
         "dup": "Same as another item's",
-        "long": "Over 255 characters"
+        "long": "Over 255 characters",
+        "locked": "Location doesn't allow renaming; set its access to Edit and organize in Settings › Storage & backup."
       },
       "presets": {
         "preset": "Preset",

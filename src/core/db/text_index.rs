@@ -13,7 +13,7 @@ impl Db {
         let mut get = self
             .conn
             .prepare_cached(
-                "SELECT a.name || ' ' || a.display_name, a.annotation, a.source_url,
+                "SELECT a.name, a.annotation, a.source_url,
                    (SELECT group_concat(t.name, ' ') FROM asset_tags x JOIN tags t ON t.id = x.tag_id WHERE x.asset_id = a.id),
                    (SELECT group_concat(fv.text_value, ' ') FROM field_values fv JOIN fields f ON f.id = fv.field_id
                       WHERE fv.asset_id = a.id AND fv.text_value IS NOT NULL AND f.type IN ('text', 'single_select', 'multi_select', 'url') AND json_extract(f.def, '$.indexed') IS NOT 0)

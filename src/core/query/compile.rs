@@ -599,8 +599,7 @@ impl<'a> Compiler<'a> {
 
     fn builtin(&mut self, b: Builtin, op: &Op, v: &Val) -> Result<String, String> {
         Ok(match b {
-            Builtin::FileName => self.string_cond("a.name", op, v)?,
-            Builtin::Name => self.string_cond("COALESCE(NULLIF(a.display_name,''), a.name)", op, v)?,
+            Builtin::FileName | Builtin::Name => self.string_cond("a.name", op, v)?,
             Builtin::Ext => {
                 let v2 = match v {
                     Val::Str(s) => Val::Str(s.trim_start_matches('.').to_string()),

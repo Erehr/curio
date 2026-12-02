@@ -18,7 +18,7 @@ use crate::core::library::changes::Changed;
 use crate::core::library::Ctx;
 use crate::core::library::WriterJob;
 
-/// Writes what readers found: fields, and `__source_url`, `__annotation` and `__title` into an item's source, notes and shown name when they are empty; answers whether searchable text changed. Fields that aren't indexed and values set by hand are left alone.
+/// Writes what readers found: fields, and `__source_url` and `__annotation` into an item's source and notes when they are empty; answers whether searchable text changed. Fields that aren't indexed and values set by hand are left alone.
 pub fn apply_extracted(db: &Db, cat: &crate::core::query::fields::FieldCatalog, id: AssetId, plan: &readers::Plan) -> Result<bool, String> {
     // grouped while it was being read: its item's readers read it now
     if db.conn.query_row("SELECT part_of IS NOT NULL FROM assets WHERE id = ?", [id], |r| r.get::<_, bool>(0)).unwrap_or(false) {
@@ -30,7 +30,6 @@ pub fn apply_extracted(db: &Db, cat: &crate::core::query::fields::FieldCatalog, 
         let column = match k.as_str() {
             "__source_url" => Some("source_url"),
             "__annotation" => Some("annotation"),
-            "__title" => Some("display_name"),
             _ => None,
         };
         if let Some(column) = column {

@@ -212,9 +212,10 @@ fn move_to(db: &mut Db, p: &Placement, rel: &str, d: &OnDisk) -> DbResult<()> {
         return member_moved(db, p, rel, d);
     }
     let folder = folder_of_dir(db, parent_of(rel))?;
-    let name: String = db.conn.query_row("SELECT name FROM assets WHERE id = ?", [p.asset_id], |r| r.get(0)).map_err(|e| e.to_string())?;
+    let (name, primary_rel): (String, String) = db.conn.query_row("SELECT name, rel_path FROM assets WHERE id = ?", [p.asset_id], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|e| e.to_string())?;
     let indexed = !db.in_store(p.asset_id);
-    let renamed = !store::is_variant(base_of(rel), &store::clean_name(&name, false));
+    let primary = fold_path(&p.rel_path) == fold_path(&primary_rel);
+    let renamed = if primary { base_of(rel) != name } else { !store::is_variant(base_of(rel), &store::clean_name(&name, false)) };
     db.tx(|db| {
         let clash = folder.is_some() && folder != p.folder_id && db.placements_of(p.asset_id)?.iter().any(|o| o.folder_id == folder);
         // a second entry of the item in a folder that already has one: the store removes the extra link

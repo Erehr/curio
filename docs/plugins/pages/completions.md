@@ -58,7 +58,7 @@ curio.on('plugin.extract', async ({ data }) => {
 })
 ```
 
-- **Field filtering**: Only field keys declared in `extractors[].fields` (plus `__title`, `__annotation` and `__source_url` for empty item metadata) are stored. Listed fields omitted from `values` are cleared on rescan, while manual user overrides are preserved.
+- **Field filtering**: Only field keys declared in `extractors[].fields` (plus `__annotation` and `__source_url` for empty item metadata) are stored. Listed fields omitted from `values` are cleared on rescan, while manual user overrides are preserved.
 - **Reply size**: Extraction replies must stay under **4 MB**.
 
 ## Timeouts

@@ -114,13 +114,17 @@ const name = ref('')
 const note = ref('')
 const url = ref('')
 // the extension belongs to the file, so it isn't part of the name you edit
+const canRename = computed(() => {
+  const r = S.sidebar.roots.find((x) => x.id === a.value?.root_id)
+  return !r || r.kind === 'Managed' || r.access === 'organize'
+})
 const extTail = computed(() => {
   const x = a.value
-  const n = x ? x.display_name || x.name : ''
+  const n = x ? x.name : ''
   return x?.ext && n.toLowerCase().endsWith('.' + x.ext.toLowerCase()) ? n.slice(n.length - x.ext.length - 1) : ''
 })
 const bareName = () => {
-  const n = a.value ? a.value.display_name || a.value.name : ''
+  const n = a.value ? a.value.name : ''
   return extTail.value ? n.slice(0, -extTail.value.length) : n
 }
 watch([a, sum], ([x, s]) => {
@@ -129,7 +133,7 @@ watch([a, sum], ([x, s]) => {
   url.value = (s ? s.url : x?.source_url) || ''
 }, { immediate: true })
 function saveName() {
-  if (!a.value) return
+  if (!a.value || !canRename.value) return
   if (!name.value.trim()) name.value = bareName()
   else if (name.value !== bareName()) edit.text([a.value.id], 'name', name.value + extTail.value)
 }
@@ -284,7 +288,7 @@ const partTip = (p) => (p.status === 'Ok' ? p.name : p.status === 'Offline' ? t(
         <span v-for="(p, k) in palette" :key="k" class="band" :style="{ background: `rgb(${p.color.join(',')})`, flexGrow: p.share }" v-tooltip.bottom="colorTip(p)" @click="pickColor(p.color)" @contextmenu.prevent="copyColor(p.color)" />
       </div>
 
-      <InputText v-else-if="type === 'w.name'" id="item-name" v-model="name" class="field big" @blur="saveName" @keydown.enter="$event.target.blur()" v-tooltip.bottom="{ value: $t('inspector.displayName'), showDelay: 800 }" />
+      <InputText v-else-if="type === 'w.name'" id="item-name" v-model="name" class="field big" :readonly="!canRename" @blur="saveName" @keydown.enter="$event.target.blur()" v-tooltip.bottom="{ value: canRename ? $t('inspector.fileName') : $t('inspector.nameReadOnly'), showDelay: 800 }" />
       <Textarea v-else-if="type === 'w.annotation'" v-model="note" class="field" rows="2" :placeholder="sum && sum.annotation == null ? $t('inspector.notesDiffer') : $t('inspector.notes')" @blur="saveNote" />
 
       <InputGroup v-else-if="type === 'w.url'">
@@ -405,6 +409,7 @@ const partTip = (p) => (p.status === 'Ok' ? p.name : p.status === 'Offline' ? t(
 .parts .acts { grid-area: acts; display: flex; }
 .parts .part.warn .pname { color: var(--warning); }
 .field { min-height: round(2.38rem, 1px); }
+.field[readonly] { color: var(--text-muted); }
 .field.big { font-size: 1rem; }
 textarea.field { line-height: 1.5; }
 .chips { display: flex; flex-wrap: wrap; gap: calc(0.56rem * var(--g)); align-items: center; }

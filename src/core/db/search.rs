@@ -135,7 +135,7 @@ fn group_sql(group: &GroupBy, cat: &FieldCatalog) -> Option<GroupSql> {
             "CASE WHEN a.size <= 0 THEN 0 WHEN a.size < 102400 THEN 1 WHEN a.size < 1048576 THEN 2 WHEN a.size < 16777216 THEN 3 WHEN a.size < 134217728 THEN 4 ELSE 5 END".into(),
         ),
         GroupKey::Name => {
-            let ch = "upper(substr(trim(COALESCE(NULLIF(a.display_name,''), a.name)), 1, 1))";
+            let ch = "upper(substr(trim(a.name), 1, 1))";
             (
                 format!("CASE WHEN {ch} BETWEEN 'A' AND 'Z' THEN 'name:' || {ch} WHEN {ch} BETWEEN '0' AND '9' THEN 'name:0-9' ELSE 'name:#' END"),
                 format!("CASE WHEN ({ch} BETWEEN 'A' AND 'Z') OR ({ch} BETWEEN '0' AND '9') THEN 0 ELSE 1 END"),
@@ -208,7 +208,7 @@ fn sort_sql(sort: &Sort, cat: &FieldCatalog) -> SortSql {
         SortKey::Manual | SortKey::Imported => plain(format!("a.added_at {dir}")),
         SortKey::Modified => plain(format!("a.mtime {dir}")),
         SortKey::Created => plain(format!("a.ctime {dir}")),
-        SortKey::Name => plain(format!("COALESCE(NULLIF(a.display_name,''), a.name) COLLATE NOCASE {dir}")),
+        SortKey::Name => plain(format!("a.name COLLATE NOCASE {dir}")),
         SortKey::Ext => plain(format!("a.ext {dir}, a.name COLLATE NOCASE")),
         SortKey::Size => plain(format!("a.size {dir}")),
         SortKey::Resolution => plain(format!("(COALESCE(a.width,0) * COALESCE(a.height,0)) {dir}")),

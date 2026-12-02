@@ -24,11 +24,11 @@ import { rem } from '../shared/rem.js'
 import AppIcon from '../shared/AppIcon.vue'
 import ToolPage from './ToolPage.vue'
 import ToolThumbnail from './ToolThumbnail.vue'
-import { asJob, itemsOf, loadRows } from './tools.js'
+import { asJob, itemsOf, loadRows, rows as toolRows } from './tools.js'
 import { METHODS, TAGS, complete, plan } from './renameEngine.js'
 
 // Batch rename: methods in the side column, run top to bottom, every item's new name in the table as it is typed, clashes marked before anything changes.
-// It changes the names shown in the library; files on disk keep theirs.
+// It renames items' files on disk; items in locations without organize access are locked.
 const title = (m) => t(`tools.rename.methods.${m}`)
 const removeName = (type) => t(`tools.rename.remove.types.${type}`)
 const caseName = (how) => t(`tools.rename.case.names.${how}`)
@@ -37,7 +37,7 @@ const ADD = ['start', 'end', 'position', 'before', 'after']
 const CASES = ['lower', 'upper', 'title', 'sentence', 'invert']
 const opts = (list, label) => list.map((value) => ({ value, label: label(value) }))
 // an empty result keeps the name, which shows as unchanged; these can't be used as they are
-const STATES = { dup: () => t('tools.rename.states.dup'), long: () => t('tools.rename.states.long') }
+const STATES = { dup: () => t('tools.rename.states.dup'), long: () => t('tools.rename.states.long'), locked: () => t('tools.rename.states.locked') }
 // the examples in the fields, written as the methods read them
 const NAME_EXAMPLE = '<Name> <Inc Nr:001>'
 const COUNTER_EXAMPLE = '<Inc Nr:001>'
@@ -138,6 +138,8 @@ const kept = computed(() => items.value.filter((it) => !left.value.has(it.id)))
 const rows = computed(() => {
   const names = planned.value.names(kept.value)
   const list = kept.value.map((it, i) => {
+    const s = toolRows.get(it.id)
+    if (s && !s.managed && !s.organize) return { id: it.id, it, before: it.name, after: it.name, state: 'locked' }
     const { stem, ext } = names[i]
     const after = stem ? stem + ext : ''
     return { id: it.id, it, before: it.name, after, state: !stem ? 'empty' : after === it.name ? 'same' : 'ok' }
@@ -475,7 +477,8 @@ const footText = computed(() => (items.value.length ? (left.value.size ? tc('too
         </Column>
         <Column :header="$t('tools.rename.columns.new')">
           <template #body="{ data }">
-            <span v-if="data.state === 'empty' || data.state === 'same'" class="name faint">{{ data.state === 'empty' ? data.before : data.after }}</span>
+            <span v-if="data.state === 'locked'" class="name faint">{{ data.before }}<span v-tooltip.top="STATES.locked()" class="mark" :aria-label="STATES.locked()"><AppIcon name="lock" :size="15" /></span></span>
+            <span v-else-if="data.state === 'empty' || data.state === 'same'" class="name faint">{{ data.state === 'empty' ? data.before : data.after }}</span>
             <span v-else class="name after changed">{{ parts(data)[0] }}<mark v-if="parts(data)[1]">{{ parts(data)[1] }}</mark>{{ parts(data)[2] }}<span v-if="STATES[data.state]" v-tooltip.top="STATES[data.state]()" class="mark warn" :aria-label="STATES[data.state]()"><AppIcon name="alert-triangle" :size="15" /></span></span>
           </template>
         </Column>

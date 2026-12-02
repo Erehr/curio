@@ -203,6 +203,10 @@ const viewerActions = computed(() => {
   void S.itemsVer
   return S.viewer ? pluginActions('viewer').filter((a) => !a.disabled && actionFits(a, [S.viewer.id])) : []
 })
+const someRenamable = computed(() => {
+  void S.itemsVer
+  return S.selected.some((id) => { const x = S.items.get(id); return !x || x.managed || x.organize })
+})
 void V
 
 // ---------------------------------------------------------------- breadcrumb
@@ -348,7 +352,7 @@ const dlFailed = computed(() => (DL.loaded ? DL.summary.failed : S.status.downlo
   <button v-else-if="id === 'shuffle' && (S.customize || (S.libOpen && S.scope.kind === 'random' && S.view === 'grid' && !S.viewer))" class="icon-btn" v-tooltip.bottom="$t('layout.tips.shuffle')" @click="reshuffle"><AppIcon name="refresh" :size="16" /></button>
   <button v-else-if="id === 'b.ontop'" class="icon-btn" :class="{ on: S.onTop }" v-tooltip.bottom="$t('layout.tips.onTop')" @click="toggleOnTop"><AppIcon :name="S.onTop ? 'pinned-filled' : 'pin'" :size="18" /></button>
   <button v-else-if="id === 'b.duplicates'" class="icon-btn" v-tooltip.bottom="$t('library.menu.items.findDuplicates')" @click="openTool('duplicates', S.selected, { action: 'find' })"><AppIcon name="copy-check" :size="18" /></button>
-  <button v-else-if="id === 'b.rename'" class="icon-btn" :disabled="!S.customize && S.selected.length < 2" v-tooltip.bottom="withKey($t('library.menu.items.renameAll'), 'item.rename')" @click="openTool('rename', S.selected)"><AppIcon name="cursor-text" :size="18" /></button>
+  <button v-else-if="id === 'b.rename'" class="icon-btn" :disabled="!S.customize && (S.selected.length < 2 || !someRenamable)" v-tooltip.bottom="withKey($t('library.menu.items.renameAll'), 'item.rename')" @click="openTool('rename', S.selected)"><AppIcon name="cursor-text" :size="18" /></button>
   <button v-else-if="id === 'b.compare'" class="icon-btn" :disabled="!S.customize && S.selected.length < 2" v-tooltip.bottom="$t('library.menu.items.compare')" @click="openTool('compare', S.selected.slice(0, 2))"><AppIcon name="layout-columns" :size="18" /></button>
   <button v-else-if="id === 'b.downloads'" class="icon-btn dl-tb-btn" :class="{ on: dlActive > 0, warn: !dlActive && dlFailed > 0 }" v-tooltip.bottom="withKey(dlActive ? `${$t('tools.titles.downloads')} (${dlActive.toLocaleString()})` : $t('tools.titles.downloads'), 'links.add')" @click="openDownloads()"><AppIcon name="world-download" :size="18" /><span v-if="dlActive || dlFailed" class="dl-tb-dot" /></button>
   <button v-else-if="id === 'b.inspector'" class="icon-btn" v-tooltip.bottom="!lay.inspector ? $t('layout.tips.showInspector') : lay.inspectorCompact || dockSide() === 'bottom' ? $t('layout.tips.hideInspector') : $t('layout.tips.compactInspector')" @click="cycleInspector"><AppIcon name="layout-sidebar-right" :size="18" /></button>

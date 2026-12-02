@@ -177,7 +177,7 @@ fn finish(db: &mut Db, op: &FileOp, d: &Detail, copied: bool) -> DbResult<()> {
             // its other folders get links through the store queue
             db.mark_store_dirty(&[asset])?;
         } else {
-            db.conn.execute("UPDATE assets SET root_id = ?, rel_path = ?, name = ? WHERE id = ?", rusqlite::params![d.to_root, to_rel, d.name, asset]).map_err(|e| e.to_string())?;
+            db.conn.execute("UPDATE assets SET root_id = ?, rel_path = ?, name = ?, display_name = '' WHERE id = ?", rusqlite::params![d.to_root, to_rel, d.name, asset]).map_err(|e| e.to_string())?;
         }
         db.conn.execute("UPDATE assets SET file_key = ?, size = ?, mtime = ?, status = 0 WHERE id = ?", rusqlite::params![st.file_key, st.size as i64, st.mtime, asset]).map_err(|e| e.to_string())?;
         // its name may have changed, and a name given in Curio is gone
@@ -262,16 +262,6 @@ pub struct Outcome {
     pub linked: usize,
 }
 
-/// The title an item coming into the store takes as its file name: the name it shows, with its extension.
-fn title_of(display: &str, name: &str, ext: &str) -> String {
-    let t = if display.trim().is_empty() { name } else { display.trim() };
-    if ext.is_empty() || t.to_lowercase().ends_with(&format!(".{ext}")) {
-        t.to_string()
-    } else {
-        format!("{t}.{ext}")
-    }
-}
-
 /// Copy or move linked items into the library's store, into the directory of `target` (a folder they join first, as a drop onto it does) or else of their first folder. Moving needs a location set to organize files. A copy out of an Eagle library is a hard link where the drive allows, as importing one is.
 pub fn into_library(db: &mut Db, paths: &LibraryPaths, ids: &[AssetId], mode: Mode, target: Option<i64>, style: SuffixStyle) -> DbResult<Outcome> {
     let managed = managed_root(db, paths)?;
@@ -304,9 +294,8 @@ pub fn into_library(db: &mut Db, paths: &LibraryPaths, ids: &[AssetId], mode: Mo
         }
         let folder: Option<i64> = target.or_else(|| db.conn.query_row("SELECT folder_id FROM asset_folders WHERE asset_id = ? ORDER BY folder_id LIMIT 1", [id], |r| r.get(0)).ok());
         let dir = store::folder_dir(db, paths, folder)?;
-        let title = title_of(&a.display_name, &a.name, &a.ext);
-        let rel = store::free_for(db, paths, &dir, &title, style, &store::own_of(db, id, None));
-        match move_item(db, id, managed, &rel, mode, folder, &title) {
+        let rel = store::free_for(db, paths, &dir, &a.name, style, &store::own_of(db, id, None));
+        match move_item(db, id, managed, &rel, mode, folder, base_of(&rel)) {
             Ok(()) => {
                 bring_members(db, id, managed, &rel, mode, folder, &mut out.problems, &|db, dir, name| Ok(store::free_name(db, paths, dir, name, style)))?;
                 if mode == Mode::Link && filesystem::file_key(Path::new(&a.abs_path)).is_some_and(|k| filesystem::file_key(&store::abs(paths, &rel)) == Some(k)) {
@@ -371,10 +360,14 @@ pub fn follow_name(db: &mut Db, asset: AssetId, style: SuffixStyle) -> DbResult<
         return Ok(false);
     }
     let mut moved = false;
-    if !store::is_variant(base_of(&a.rel_path), &store::clean_name(&a.name, false)) && Path::new(&a.abs_path).exists() {
+    if base_of(&a.rel_path) != store::clean_name(&a.name, false) && Path::new(&a.abs_path).exists() {
         let suffixes: Vec<(String, String)> = followers(db, asset)?.into_iter().map(|(_, s, r)| (s, r)).collect();
         let to = free_in_dir_with(db, root.id, parent_of(&a.rel_path), &a.name, Some(&a.rel_path), style, &suffixes)?;
-        move_item(db, asset, root.id, &to, Mode::Move, None, base_of(&to))?;
+        if to == a.rel_path {
+            db.set_file_name(asset, base_of(&a.rel_path))?;
+        } else {
+            move_item(db, asset, root.id, &to, Mode::Move, None, base_of(&to))?;
+        }
         moved = true;
     }
     // the files grouped into it take its stem; one that couldn't before tries again

@@ -19,7 +19,7 @@ Every active plugin receives **`library.read`** and access to its own storage an
 ## organize
 
 - **Library structure**: Grants creating, renaming, moving, styling and deleting folders, smart folders, tags, tag groups, locations and user-defined fields.
-- **Field ownership**: Even with `metadata.write`, a plugin may only write fields **it owns** (or shares with the same type) and **user-defined fields**. It cannot write another plugin's fields or built-in reader fields. Keys starting with `__` are ignored except an extractor's `__title`, `__annotation` and `__source_url` (which only fill empty metadata).
+- **Field ownership**: Even with `metadata.write`, a plugin may only write fields **it owns** (or shares with the same type) and **user-defined fields**. It cannot write another plugin's fields or built-in reader fields. Keys starting with `__` are ignored except an extractor's `__annotation` and `__source_url` (which only fill empty metadata).
 
 ## files.*
 

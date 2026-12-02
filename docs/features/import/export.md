@@ -28,7 +28,6 @@ For selected assets, right-click and open **Export** (**Metadata as JSON** or **
           "uid": "a1b2c3d4-...",
           "path": "C:\\Users\\You\\Pictures\\hero.png",
           "name": "hero.png",
-          "display_name": "Hero concept",
           "ext": "png",
           "mime": "image/png",
           "kind": "image",

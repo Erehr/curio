@@ -16,7 +16,7 @@ use crate::core::model::*;
 use crate::core::query::fields::FieldCatalog;
 use crate::core::db::search::not_in_roots;
 
-const ASSET_COLS: &str = "a.id, uid_text(a.uid), a.root_id, a.rel_path, a.name, a.display_name, a.ext, a.mime, a.kind, a.size, \
+const ASSET_COLS: &str = "a.id, uid_text(a.uid), a.root_id, a.rel_path, a.name, a.ext, a.mime, a.kind, a.size, \
     a.width, a.height, a.aspect, a.duration, a.ctime, a.mtime, a.added_at, a.modified_at, a.rating, a.annotation, \
     a.source_url, a.palette, a.quick_hash, a.content_hash, a.status, a.deleted, a.thumb_state, a.thumb_ver, r.path, \
     a.part_of, a.part_role, (SELECT count(*) FROM assets m WHERE m.part_of = a.id), a.favorite, a.explicit";
@@ -376,9 +376,9 @@ impl Db {
     }
 
     fn row_to_asset(r: &rusqlite::Row) -> rusqlite::Result<Asset> {
-        let root_path: String = r.get(28)?;
+        let root_path: String = r.get(27)?;
         let rel: String = r.get(3)?;
-        let pal: Option<String> = r.get(21)?;
+        let pal: Option<String> = r.get(20)?;
         Ok(Asset {
             id: r.get(0)?,
             uid: r.get(1)?,
@@ -386,34 +386,33 @@ impl Db {
             abs_path: filesystem::db_to_abs(&root_path, &rel).to_string_lossy().to_string(),
             rel_path: rel,
             name: r.get(4)?,
-            display_name: r.get(5)?,
-            ext: r.get(6)?,
-            mime: r.get(7)?,
-            kind: AssetKind::parse(&r.get::<_, String>(8)?),
-            size: r.get(9)?,
-            width: r.get(10)?,
-            height: r.get(11)?,
-            aspect: r.get::<_, f64>(12)? as f32,
-            duration: r.get(13)?,
-            ctime: r.get(14)?,
-            mtime: r.get(15)?,
-            added_at: r.get(16)?,
-            modified_at: r.get(17)?,
-            rating: r.get(18)?,
-            favorite: r.get::<_, i64>(32)? != 0,
-            explicit: r.get::<_, i64>(33)? != 0,
-            annotation: r.get(19)?,
-            source_url: r.get(20)?,
+            ext: r.get(5)?,
+            mime: r.get(6)?,
+            kind: AssetKind::parse(&r.get::<_, String>(7)?),
+            size: r.get(8)?,
+            width: r.get(9)?,
+            height: r.get(10)?,
+            aspect: r.get::<_, f64>(11)? as f32,
+            duration: r.get(12)?,
+            ctime: r.get(13)?,
+            mtime: r.get(14)?,
+            added_at: r.get(15)?,
+            modified_at: r.get(16)?,
+            rating: r.get(17)?,
+            favorite: r.get::<_, i64>(31)? != 0,
+            explicit: r.get::<_, i64>(32)? != 0,
+            annotation: r.get(18)?,
+            source_url: r.get(19)?,
             palette: pal.map(|p| color::palette_from_json(&p)).unwrap_or_default(),
-            quick_hash: r.get(22)?,
-            content_hash: r.get(23)?,
-            status: Availability::from_i64(r.get(24)?),
-            deleted: r.get::<_, i64>(25)? != 0,
-            thumb_state: r.get(26)?,
-            thumb_ver: r.get(27)?,
-            part_of: r.get(29)?,
-            part_role: r.get(30)?,
-            parts: r.get(31)?,
+            quick_hash: r.get(21)?,
+            content_hash: r.get(22)?,
+            status: Availability::from_i64(r.get(23)?),
+            deleted: r.get::<_, i64>(24)? != 0,
+            thumb_state: r.get(25)?,
+            thumb_ver: r.get(26)?,
+            part_of: r.get(28)?,
+            part_role: r.get(29)?,
+            parts: r.get(30)?,
         })
     }
 
@@ -469,7 +468,7 @@ impl Db {
             let mut st = self
                 .conn
                 .prepare(&format!(
-                    "SELECT a.id, uid_text(a.uid), COALESCE(NULLIF(a.display_name,''), a.name), a.ext, a.kind, a.width, a.height, a.aspect, a.size,
+                    "SELECT a.id, uid_text(a.uid), a.name, a.ext, a.kind, a.width, a.height, a.aspect, a.size,
                             a.rating, a.status, a.thumb_state, a.thumb_ver, a.mtime, COALESCE(a.animated, 0),
                             (SELECT group_concat(t.name, ', ') FROM (SELECT t.name FROM asset_tags x JOIN tags t ON t.id = x.tag_id
                                WHERE x.asset_id = a.id LIMIT 4) t),

@@ -50,7 +50,6 @@ struct Saved {
     rating: i64,
     annotation: String,
     url: String,
-    display_name: String,
     /// field, idx, text, number, set by hand
     values: Vec<(i64, i64, Option<String>, Option<f64>, bool)>,
 }
@@ -161,9 +160,9 @@ impl Db {
             let rows = st.query_map([id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).map_err(e)?;
             rows.collect::<Result<_, _>>().map_err(e)?
         };
-        let (rating, annotation, url, display_name) = self
+        let (rating, annotation, url) = self
             .conn
-            .query_row("SELECT rating, annotation, source_url, display_name FROM assets WHERE id = ?", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+            .query_row("SELECT rating, annotation, source_url FROM assets WHERE id = ?", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
             .map_err(e)?;
         let by_hand = self.overridden_ids(id);
         let values = {
@@ -171,7 +170,7 @@ impl Db {
             let rows = st.query_map([id], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?, r.get::<_, Option<String>>(2)?, r.get::<_, Option<f64>>(3)?, r.get::<_, String>(4)?))).map_err(e)?;
             rows.filter_map(|r| r.ok()).filter(|v| !read.contains(&v.4) || by_hand.contains(&v.0)).map(|v| (v.0, v.1, v.2, v.3, by_hand.contains(&v.0))).collect()
         };
-        Ok(Saved { tags, folders, trashed, rating, annotation, url, display_name, values })
+        Ok(Saved { tags, folders, trashed, rating, annotation, url, values })
     }
 
     /// Give a member back what it had as an item, and the folders its item is in now, so its files stay where they are. `solo`: split off by hand, so rules never group it again.
@@ -202,8 +201,8 @@ impl Db {
         }
         self.conn
             .execute(
-                "UPDATE assets SET part_of = NULL, part_role = NULL, part_rule = NULL, part_suffix = NULL, part_saved = NULL, part_cover = 0, solo = MAX(solo, ?6), meta_state = 0, rating = ?2, annotation = ?3, source_url = ?4, display_name = ?5 WHERE id = ?1",
-                params![member, saved.rating, saved.annotation, saved.url, saved.display_name, solo],
+                "UPDATE assets SET part_of = NULL, part_role = NULL, part_rule = NULL, part_suffix = NULL, part_saved = NULL, part_cover = 0, solo = MAX(solo, ?5), meta_state = 0, rating = ?2, annotation = ?3, source_url = ?4, display_name = '' WHERE id = ?1",
+                params![member, saved.rating, saved.annotation, saved.url, solo],
             )
             .map_err(e)?;
         self.refresh_fts(&[member])?;

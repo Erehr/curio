@@ -107,7 +107,6 @@ fn one_json(a: &Asset, fields: &HashMap<i64, FieldDef>, tags: Vec<String>, folde
         "uid": a.uid,
         "path": a.abs_path,
         "name": a.name,
-        "display_name": a.display_name,
         "ext": a.ext,
         "mime": a.mime,
         "kind": a.kind.as_str(),

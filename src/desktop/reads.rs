@@ -270,7 +270,7 @@ pub(super) async fn assets_brief(state: tauri::State<'_, AppState>, ids: Vec<i64
         let (tags, folders) = crate::core::export::tag_and_folder_names(db, &ids);
         let mut out = serde_json::Map::new();
         for a in db.assets(&ids)? {
-            out.insert(a.id.to_string(), serde_json::json!({ "name": a.name, "display_name": a.display_name, "source_url": a.source_url, "tags": tags.get(&a.id).cloned().unwrap_or_default(), "folders": folders.get(&a.id).cloned().unwrap_or_default(), "annotation": a.annotation }));
+            out.insert(a.id.to_string(), serde_json::json!({ "name": a.name, "source_url": a.source_url, "tags": tags.get(&a.id).cloned().unwrap_or_default(), "folders": folders.get(&a.id).cloned().unwrap_or_default(), "annotation": a.annotation }));
         }
         Ok(serde_json::Value::Object(out))
     })

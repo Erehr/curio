@@ -48,7 +48,7 @@ Case-insensitive filename suffix filter matching the first companion of `role` w
 
 ## extractors[].json.fields {#extractors-json-fields}
 <div class="curio-meta"><span class="curio-badge">Record&lt;string, string&gt;</span><span class="curio-badge">Required inside json</span></div>
-Map of output field key (or `__title`, `__annotation` or `__source_url` to fill empty item metadata) to RFC 6901 JSON Pointer (for example `"/civitai/trainedWords"`).
+Map of output field key (or `__annotation` or `__source_url` to fill empty item metadata) to RFC 6901 JSON Pointer (for example `"/civitai/trainedWords"`).
 
 ## extractors[].regex[].chunk {#extractors-regex-chunk}
 <div class="curio-meta"><span class="curio-badge">string</span><span class="curio-badge">Required inside regex[]</span></div>

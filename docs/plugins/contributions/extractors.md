@@ -85,9 +85,8 @@ When binary parsing, archive inspection or custom logic is needed:
 
 ## Special fields
 
-In addition to declared custom fields, any extractor can emit three reserved keys:
+In addition to declared custom fields, any extractor can emit two reserved keys:
 
-- **`__title`**: Fills the item's display name if empty.
 - **`__annotation`**: Fills the item's notes if empty.
 - **`__source_url`**: Fills the item's source URL if empty.
 

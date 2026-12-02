@@ -432,12 +432,8 @@ pub fn import_dot_library_copy(db: &mut Db, paths: &LibraryPaths, lib: &Path, un
         let mut batch_ids = Vec::with_capacity(staged.len());
         let last_name = staged.last().map(|(_, n, _, _)| n.clone()).unwrap_or_default();
         db.tx(|db| {
-            for (item, file_name, dest, first) in &staged {
+            for (item, _file_name, dest, first) in &staged {
                 let id = insert_managed_file(db, paths, root_id, dest, None, *first)?;
-                let clean = crate::core::store::clean_name(file_name, false);
-                if filesystem::name_of(dest) != clean {
-                    db.set_file_name(id, &clean)?;
-                }
                 if let (Some(w), Some(h)) = (item["width"].as_i64().filter(|w| *w > 0), item["height"].as_i64().filter(|h| *h > 0)) {
                     db.conn.prepare_cached("UPDATE assets SET width = COALESCE(width, ?), height = COALESCE(height, ?) WHERE id = ?").and_then(|mut st| st.execute(rusqlite::params![w, h, id])).map_err(|e| e.to_string())?;
                 }

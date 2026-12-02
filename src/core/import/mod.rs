@@ -142,11 +142,6 @@ pub(crate) fn import_one_with_thumb(db: &mut Db, paths: &LibraryPaths, src: Inco
     .map_err(|e| format!("copy {what}: {e}"))?;
     let id = db.tx(|db| {
         let id = insert_managed_file(db, paths, root_id, &dest, source_url, folder)?;
-        // a numbered file keeps the item's own name; the number is only on disk
-        let clean = store::clean_name(name, false);
-        if filesystem::name_of(&dest) != clean {
-            db.set_file_name(id, &clean)?;
-        }
         if let Some(t) = thumb {
             crate::core::library::edits::custom_thumbnail(db, &paths.thumbs, &[id], t)?;
         }
@@ -272,7 +267,7 @@ fn neighbour_metadata(src: &Path) -> Option<serde_json::Value> {
     }
     let meta: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(dir.join("metadata.json")).ok()?).ok()?;
     Some(serde_json::json!({
-        "display_name": meta["name"], "tags": meta["tags"], "rating": meta["star"],
+        "tags": meta["tags"], "rating": meta["star"],
         "annotation": meta["annotation"], "source_url": meta["url"],
     }))
 }
@@ -293,9 +288,6 @@ pub fn apply_incoming(db: &Db, id: AssetId, meta: &serde_json::Value) -> DbResul
     }
     if let Some(t) = meta["source_url"].as_str().filter(|t| !t.is_empty()) {
         db.set_source_url(&[id], t)?;
-    }
-    if let Some(t) = meta["display_name"].as_str().filter(|t| !t.is_empty()) {
-        db.set_display_name(id, t)?;
     }
     if let Some(fields) = meta["fields"].as_object() {
         let cat = db.field_catalog();

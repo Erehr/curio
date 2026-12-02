@@ -22,7 +22,6 @@ use crate::core::store::member_name;
 use crate::core::store::placing::place_in;
 use crate::core::store::placing::place;
 use crate::core::store::base_of;
-use crate::core::store::is_variant;
 use crate::core::store::folder_dir;
 use crate::core::store::clean_name;
 use crate::core::store::disk::exists;
@@ -54,9 +53,10 @@ pub fn sync_item(db: &mut Db, paths: &LibraryPaths, asset: AssetId, links: bool,
     if managed {
         return follow_folders(db, paths, asset, deleted, name, Some(&rel), links, style);
     }
-    let followed = crate::core::store::transfer::follow_name(db, asset, style);
+    let followed = crate::core::store::transfer::follow_name(db, asset, style)?;
+    let name = if followed { db.conn.query_row("SELECT name FROM assets WHERE id = ?", [asset], |r| r.get(0)).unwrap_or(name) } else { name };
     let synced = follow_folders(db, paths, asset, deleted, name, None, links, style)?;
-    Ok(followed? || synced)
+    Ok(followed || synced)
 }
 
 /// Whether a link of an item indexed in place no longer has its location file's data: a hard link whose location file was replaced, or a copy of another size or older than it.
@@ -179,9 +179,11 @@ fn follow_folders(db: &mut Db, paths: &LibraryPaths, asset: AssetId, deleted: bo
         }
         if want.contains(&p.folder_id) && !done.contains(&p.folder_id) {
             let dir = folder_dir(db, paths, p.folder_id)?;
-            if parent_of(&p.rel_path) != dir || !is_variant(base_of(&p.rel_path), &clean) {
-                relocate_to(db, paths, p.id, p.folder_id, &dir, Some(&name), style)?;
-                moved = true;
+            if parent_of(&p.rel_path) != dir || base_of(&p.rel_path) != clean {
+                let after = relocate_to(db, paths, p.id, p.folder_id, &dir, Some(&name), style)?;
+                if after.rel_path != p.rel_path || after.folder_id != p.folder_id {
+                    moved = true;
+                }
             }
             done.insert(p.folder_id);
         } else {
@@ -216,6 +218,15 @@ fn follow_folders(db: &mut Db, paths: &LibraryPaths, asset: AssetId, deleted: bo
     for p in spare {
         unplace(db, paths, p.id)?;
         moved = true;
+    }
+    if own.is_some() {
+        // keep assets.name equal to the primary placement's real filename (including clash suffixes like " (2)")
+        let rel: String = db.conn.query_row("SELECT rel_path FROM assets WHERE id = ?", [asset], |r| r.get(0)).map_err(|e| e.to_string())?;
+        let disk_name = base_of(&rel);
+        if disk_name != name {
+            db.set_file_name(asset, disk_name)?;
+            moved = true;
+        }
     }
     Ok(moved)
 }
@@ -300,6 +311,12 @@ fn follow_item(db: &mut Db, paths: &LibraryPaths, member: AssetId, item: AssetId
             let to = free_for(db, paths, parent_of(&ip.rel_path), &item_name, style, &own_of(db, item, Some(ip.id)));
             if to != ip.rel_path {
                 move_entry(db, paths, &ip, ip.folder_id, &to)?;
+                if db.in_store(item) {
+                    let primary: Option<String> = db.conn.query_row("SELECT rel_path FROM assets WHERE id = ?", [item], |r| r.get(0)).ok();
+                    if primary.as_deref() == Some(to.as_str()) && base_of(&to) != item_name {
+                        db.set_file_name(item, base_of(&to))?;
+                    }
+                }
                 db.mark_store_dirty(&[member])?;
                 moved = true;
             }

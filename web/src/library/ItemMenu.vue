@@ -207,9 +207,12 @@ function model() {
       { label: t('library.menu.items.toDiskFolder'), icon: 'folder-share', visible: someMovable, command: () => run('transfer', { action: 'to_folder', ids: ids() }) },
     ],
   })
+  const one = !many ? S.items.get(S.selected[0]) : null
+  const canRenameOne = !one || one.managed || one.organize
+  const someRenamable = someMovable || loadedCount < S.selected.length
   list.push({ separator: true })
-  list.push({ label: t('library.menu.items.rename'), icon: 'cursor-text', shortcut: sc('item.rename'), visible: !many, command: () => document.getElementById('item-name')?.focus() })
-  list.push({ label: t('library.menu.items.renameAll'), icon: 'cursor-text', shortcut: sc('item.rename'), visible: many, command: () => openTool('rename', ids()) })
+  list.push({ label: t('library.menu.items.rename'), icon: 'cursor-text', shortcut: sc('item.rename'), visible: !many, disabled: !canRenameOne, command: () => document.getElementById('item-name')?.focus() })
+  list.push({ label: t('library.menu.items.renameAll'), icon: 'cursor-text', shortcut: sc('item.rename'), visible: many, disabled: !someRenamable, command: () => openTool('rename', ids()) })
   list.push({ label: t('library.menu.items.findDuplicates'), icon: 'copy-check', command: () => openTool('duplicates', ids(), { action: 'find' }) })
   list.push({ label: t('library.menu.items.compare'), icon: 'layout-columns', visible: many && loadedCount === S.selected.length && allImages, command: () => openTool('compare', ids().slice(0, 2)) })
   list.push({
@@ -219,7 +222,7 @@ function model() {
       { label: t('library.menu.items.copyPath'), icon: 'terminal-2', shortcut: sc('item.copyPath'), command: () => copyText(async () => (await paths()).join('\n'), t('library.menu.copied.path')) },
       { label: t('library.menu.items.copyFolder'), icon: 'folder', command: () => copyText(async () => [...new Set((await paths()).map((p) => p.replace(/[\\/][^\\/]*$/, '')))].join('\n'), t('library.menu.copied.folder')) },
       { separator: true },
-      { label: t('library.menu.items.copyName'), icon: 'letter-case', command: () => copyText(async () => (await briefs()).map((d) => d.display_name || d.name).join('\n'), t('library.menu.copied.name')) },
+      { label: t('library.menu.items.copyName'), icon: 'letter-case', command: () => copyText(async () => (await briefs()).map((d) => d.name).join('\n'), t('library.menu.copied.name')) },
       { label: t('library.menu.items.copyLink'), icon: 'link', command: () => copyText(async () => (await briefs()).map((d) => d.source_url).filter(Boolean).join('\n'), t('library.menu.copied.link')) },
       { label: t('library.menu.items.copyNotes'), icon: 'notes', command: () => copyText(async () => (await briefs()).map((d) => d.annotation).filter(Boolean).join('\n'), t('library.menu.copied.notes')) },
       { separator: true },

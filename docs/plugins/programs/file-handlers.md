@@ -38,11 +38,11 @@ parts = json.loads(sys.argv[2]) if len(sys.argv) > 2 else []
 json.dump({
     "cad_parts": 14,
     "cad_units": "mm",
-    "__title": "Gearbox Assembly"
+    "__annotation": "Gearbox Assembly"
 }, sys.stdout)
 ```
 
-- Curio applies only keys listed in `extractors[].fields`, plus `__title`, `__annotation` and `__source_url` for empty item metadata.
+- Curio applies only keys listed in `extractors[].fields`, plus `__annotation` and `__source_url` for empty item metadata.
 - Curio clears listed fields omitted from the JSON object on rescan while preserving hand-edited user overrides.
 - Curio records output exceeding 4 MB, invalid JSON, non-zero exit codes or timeouts in **Settings › Fields** (`field.failures`).
 

@@ -162,10 +162,11 @@ function runAction(id) {
     case 'item.newWindow': if (last() != null) inNewWindow(); return
     case 'item.rename': {
       const s = S.sideSel
+      const canRename = (id) => { const x = S.items.get(id); return !x || x.managed || x.organize }
       if (S.view === 'tags') S.renameSide = { kind: 'tagGroup' }
       else if (S.sideFocus && s.kind && s.ids.length === 1 && s.kind !== 'root') S.renameSide = { kind: s.kind, id: s.ids[0] }
-      else if (S.selected.length === 1) document.getElementById('item-name')?.focus()
-      else if (S.selected.length > 1) openTool('rename', [...S.selected])
+      else if (S.selected.length === 1) { if (canRename(S.selected[0])) document.getElementById('item-name')?.focus() }
+      else if (S.selected.length > 1 && S.selected.some(canRename)) openTool('rename', [...S.selected])
       return
     }
     case 'tags.pick': return S.selected.length ? openPicker('tags', null) : undefined

@@ -6,8 +6,8 @@ Every built-in field and alias recognized by Curio's query language, plus how cu
 
 | Canonical field | Aliases | Value type | Example |
 |---|---|---|---|
-| `name` | `display`, `display_name` | Text (display title) | `name CONTAINS "poster"` |
-| `filename` | `file`, `file_name` | Text (actual filename on disk) | `filename MATCHES "^IMG_\\d+"` |
+| `name` | `display`, `display_name` | Text (file name) | `name CONTAINS "poster"` |
+| `filename` | `file`, `file_name` | Text (file name) | `filename MATCHES "^IMG_\\d+"` |
 | `ext` | `extension`, `type`, `format` | Text (lowercase, without dot) | `ext IN (png, webp, avif)` |
 | `kind` | `media` | Enum: `image`, `video`, `audio`, `document`, `code`, `link`, `archive`, `font`, `model`, `other` | `kind = code OR kind = link` |
 | `mime` | - | Text (MIME type) | `mime STARTS WITH "video/"` |

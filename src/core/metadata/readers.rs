@@ -250,8 +250,8 @@ pub fn extractor_readers(plugin: &str, decls: &[ExtractorDecl]) -> Vec<Reader> {
         .collect()
 }
 
-/// Keys a reader fills into the item itself, its source, notes and shown name, when they are empty.
-pub const ITEM_KEYS: [&str; 3] = ["__source_url", "__annotation", "__title"];
+/// Keys a reader fills into the item itself, its source and notes, when they are empty.
+pub const ITEM_KEYS: [&str; 2] = ["__source_url", "__annotation"];
 
 /// Runs one reader on one file; a plugin's values come as JSON and are turned into raw values here.
 pub fn run(r: &Reader, path: &Path, f: &FileInfo, c: &mut Cache) -> Outcome {

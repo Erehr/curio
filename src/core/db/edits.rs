@@ -52,19 +52,21 @@ impl Db {
         self.touch(ids)
     }
 
-    /// Rename an item. A copied item, or one in a location set to organize files, changes its file name (its extension stays; its files are renamed to match); another linked item only shows the new name, unless it equals the file's.
+    /// Rename an item's file in the managed store or an organizing location (keeping its extension); refuses locations without rename rights.
     pub fn rename_item(&self, id: AssetId, value: &str) -> DbResult<()> {
-        let (name, ext, managed): (String, String, bool) = self
+        let (ext, can_rename): (String, bool) = self
             .conn
-            .query_row("SELECT a.name, a.ext, r.kind = 'managed' OR r.access = 'organize' FROM assets a JOIN roots r ON r.id = a.root_id WHERE a.id = ?", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .query_row("SELECT a.ext, r.kind = 'managed' OR r.access = 'organize' FROM assets a JOIN roots r ON r.id = a.root_id WHERE a.id = ?", [id], |r| Ok((r.get(0)?, r.get(1)?)))
             .map_err(|_| format!("no item {id}"))?;
-        let value = value.trim();
-        if !managed {
-            return self.set_display_name(id, if value == name { "" } else { value });
+        if !can_rename {
+            return Err("Files in this location can't be renamed. Set its access to Edit and organize in Settings › Storage & backup.".into());
         }
+        let value = value.trim();
         let has_ext = !ext.is_empty() && value.to_lowercase().ends_with(&format!(".{ext}"));
-        let file = if has_ext || ext.is_empty() { value.to_string() } else { format!("{value}.{ext}") };
-        if file.trim_end_matches(&format!(".{ext}")).trim().is_empty() {
+        let raw = if has_ext || ext.is_empty() { value.to_string() } else { format!("{value}.{ext}") };
+        let file = crate::core::store::clean_name(&raw, false);
+        let stem = if !ext.is_empty() && file.to_lowercase().ends_with(&format!(".{ext}")) { &file[..file.len() - ext.len() - 1] } else { file.as_str() };
+        if stem.trim().is_empty() {
             return Err("A name can't be empty".into());
         }
         self.conn.execute("UPDATE assets SET name = ?, display_name = '' WHERE id = ?", params![file, id]).map_err(e)?;
@@ -87,12 +89,6 @@ impl Db {
             return Err("Sidecars can't be written for items copied into the library.".into());
         }
         Ok(())
-    }
-
-    pub fn set_display_name(&self, id: AssetId, name: &str) -> DbResult<()> {
-        self.conn.execute("UPDATE assets SET display_name = ? WHERE id = ?", params![name, id]).map_err(e)?;
-        self.touch(&[id])?;
-        self.refresh_fts(&[id])
     }
 
     pub fn set_annotation(&self, ids: &[AssetId], text: &str) -> DbResult<()> {
