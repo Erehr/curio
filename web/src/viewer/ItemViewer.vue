@@ -21,7 +21,7 @@ import { t } from '../shared/i18n.js'
 //   wheel            → previous / next item  (Settings: "wheel zooms" swaps these)
 //   Ctrl + wheel     → zoom at the pointer
 //   right-drag up or down → zoom at where the button went down
-//   left-drag → pan;  double-click → close;  middle-click → open with default app
+//   left-drag → pan;  middle-click → open with default app
 // Over text the wheel scrolls, Ctrl + wheel and the right-button gesture change its size, and left-drag and double-click select.
 // opening the viewer starts as new; stepping to another item keeps the zoom when Settings ask for it
 const startView = (opening) => {
@@ -225,7 +225,7 @@ defineExpose({ close: closeViewer })
 
 <template>
   <div class="viewer" :class="['strip-' + (S.ui.viewerStripSide || 'bottom'), { show: S.fullscreen, pixelated: S.ui.pixelated, gray: L().grayscale, checker: S.ui.transparency }]">
-    <div ref="stage" class="stage" :class="{ player: isPlayer }" @wheel="wheel" @pointerdown="down" @contextmenu.prevent="context" @dblclick="!isText && closeViewer()">
+    <div ref="stage" class="stage" :class="{ player: isPlayer }" @wheel="wheel" @pointerdown="down" @contextmenu.prevent="context">
       <ItemPreview :id="shownId()" :zoom="V.zoom" :pan="V.pan" :rotation="V.rotation" :flip="V.flip" />
       <video v-if="V.live && liveClip" class="live-clip" :src="playUrl(liveClip)" autoplay :muted="S.ui.hoverMuted !== false" @ended="V.live = false" @pointerdown.stop @dblclick.stop="V.live = false" />
     </div>

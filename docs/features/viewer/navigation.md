@@ -52,7 +52,7 @@ Configure viewer mouse and key actions in **Settings › Controls** and **Settin
 
 - **Mouse wheel**: Steps between assets by default over images (**Settings › Controls › Mouse wheel in the viewer** can switch it to **Zoom** or **Pan**). Over text, the wheel scrolls normally; ++ctrl++ + mouse wheel always zooms images and text.
 - **Right-drag**: Hold the right mouse button and drag up or down to zoom around the pointer (toggle in **Settings › Controls › Right-click drag to zoom**). Right-clicking without dragging opens the context menu.
-- **Left-drag and clicks**: Left-drag pans a zoomed image or selects text. Double-click closes the viewer (except over text, where it selects a word). Middle-click opens the shown file with the default app.
+- **Left-drag and clicks**: Left-drag pans a zoomed image or selects text. Middle-click opens the shown file with the default app.
 - **Space and fullscreen**: ++space++ toggles the viewer (or plays and pauses media); configure its mode in **Settings › Controls › Space**. Press ++f11++ to toggle fullscreen mode.
 
 For the complete list of keyboard shortcuts, mouse actions and media controls, see [Keyboard and mouse reference](../customize/shortcuts.md).
@@ -63,6 +63,5 @@ Close the viewer and return to the grid at your current selection in any of thes
 
 - Press ++escape++ (exits fullscreen first if active, otherwise closes the viewer or separate asset window).
 - Click the **Close** button in the viewer toolbar.
-- Double-click the stage on non-text assets.
 - Press ++alt+left++ or your mouse's **Back** side button (when set to **Back / forward**): **Back** closes an open viewer before stepping back through view history.
 - Press ++space++ (when **Space** is set to **Toggle viewer**) or release ++space++ (when set to **Hold to preview**).

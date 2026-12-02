@@ -35,7 +35,7 @@ On macOS, `Ctrl` shortcuts map to `Cmd` (`⌘`) and `Alt` shortcuts map to `Opti
 |---|---|
 | ++left++ / ++right++ (or ++up++ / ++down++) | Previous or next asset in results |
 | ++page-up++ / ++page-down++ | Previous or next file inside a manually grouped asset |
-| ++escape++ / double-click / **Back** | Close viewer and return to the grid |
+| ++escape++ / **Back** | Close viewer and return to the grid |
 | ++ctrl+equal++ / ++ctrl+minus++ / ++ctrl+0++ | Zoom in, zoom out or fit / actual size (text viewer: reset to 100%) |
 | ++r++ / ++h++ | Turn view 90° / Mirror horizontally |
 | ++m++ / ++alt+z++ / ++l++ | Text viewer: cycle Markdown view (Rendered, Source, Side by side), wrap lines or toggle line numbers |
