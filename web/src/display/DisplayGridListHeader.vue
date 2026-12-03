@@ -30,7 +30,6 @@ const menu = ref()
 const head = ref()
 // rem, but for MAX_FIT
 const MIN_COL = 3.5
-const MIN_NAME = 7
 const MAX_TAG_MIN = 12
 const MAX_FIT = 600
 const SORT_ICON = 1.19
@@ -63,8 +62,10 @@ const isOn = (id) => lay.value.listCols.some((c) => c.id === id)
 function toggle(c) {
   const list = lay.value.listCols.map((x) => ({ ...x }))
   const i = list.findIndex((x) => x.id === c.id)
-  if (i >= 0) list.splice(i, 1)
-  else list.push({ id: c.id, w: c.w })
+  if (i >= 0) {
+    if (list.length <= 1) return
+    list.splice(i, 1)
+  } else list.push({ id: c.id, w: c.w })
   lay.value.listCols = list
   saveUi()
 }
@@ -89,7 +90,7 @@ function tagChipWidth(name) {
 }
 // a tag is never cut in half up to MAX_TAG_MIN: the column is at least as wide as the widest tag in view
 function minWidth(c) {
-  let w = rem(c.id === 'name' ? MIN_NAME : MIN_COL)
+  let w = rem(MIN_COL)
   if (c.render === 'tags') {
     const cap = rem(MAX_TAG_MIN)
     for (const row of visibleRows()) {
@@ -175,6 +176,12 @@ function share() {
     }
   }
   if (spare > 0) {
+    const spareAt = () => {
+      const nameAt = parts.findIndex((p) => p.c.id === 'name')
+      if (nameAt >= 0) return nameAt
+      const flexAt = parts.findIndex((p) => p.flex > 0)
+      return flexAt >= 0 ? flexAt : 0
+    }
     const totalFlex = parts.reduce((n, p) => n + p.flex, 0)
     if (totalFlex > 0) {
       let remSpare = spare
@@ -184,11 +191,9 @@ function share() {
         widths[i] += add
         remSpare -= add
       }
-      const nameAt = parts.findIndex((p) => p.c.id === 'name')
-      if (remSpare > 0 && nameAt >= 0) widths[nameAt] += remSpare
+      if (remSpare > 0) widths[spareAt()] += remSpare
     } else {
-      const nameAt = parts.findIndex((p) => p.c.id === 'name')
-      if (nameAt >= 0) widths[nameAt] += spare
+      widths[spareAt()] += spare
     }
   }
   // kept with the next setting saved: they are worked out again for every list
@@ -210,7 +215,7 @@ function rowsReady() {
   const needCells = cols.value.some((c) => c.cell || c.render === 'tags' || c.render === 'colors')
   for (const row of rows) {
     const id = Number(row.dataset.item)
-    if (!S.items.has(id) || !row.querySelector('.lname')) return false
+    if (!S.items.has(id) || !row.querySelector('[data-col]')) return false
     if (needCells && !S.cells.has(id)) return false
   }
   return true
@@ -340,8 +345,7 @@ function dragColumn(e, i) {
     },
   }, cols.value[i].label, { sort: true, accept: (t) => t.startsWith('lcol:') })
 }
-// the name is always shown
-const colMainItems = computed(() => every.value.filter((c) => c.id !== 'name' && !c.field))
+const colMainItems = computed(() => every.value.filter((c) => !c.field))
 const colGroups = computed(() => {
   const m = new Map()
   for (const c of every.value) {
@@ -364,7 +368,7 @@ function headMenu(e, c = null) {
 const menuItems = () => {
   const c = menuFor.value
   return [
-    { label: c ? t('grid.header.hideColumn', { name: c.label }) : t('grid.header.hide'), icon: 'eye-off', visible: !!c && c.id !== 'name', command: () => toggle(c) },
+    { label: c ? t('grid.header.hideColumn', { name: c.label }) : t('grid.header.hide'), icon: 'eye-off', visible: !!c && cols.value.length > 1, command: () => toggle(c) },
     { label: t('grid.header.fit'), icon: 'arrows-horizontal', visible: !!c, command: () => fit([c]) },
     { label: t('grid.header.fitAll'), icon: 'columns-3', command: () => fit(cols.value) },
     { label: t('grid.header.autoFit'), icon: 'wand', checked: !!lay.value.listAutoFit, command: () => { lay.value.listAutoFit = !lay.value.listAutoFit; saveUi() } },

@@ -78,9 +78,11 @@ const columns = computed(() => {
 })
 const rowH = computed(() => listRowHeight(lay.value.size))
 const previewCol = computed(() => columns.value.some((c) => c.render === 'thumb'))
+const hasNameCol = computed(() => columns.value.some((c) => c.id === 'name'))
+const subTitleColId = computed(() => (hasNameCol.value ? 'name' : (columns.value.find((c) => c.render !== 'thumb') || columns.value[0])?.id))
 // columns that don't fit scroll sideways rather than squeezing them
 // what the name's column has before its text: the thumbnail and the space around it, or without the thumbnail (a column of its own) a margin; in rem as the rows' CSS has them
-const nameLead = computed(() => Math.round(previewCol.value ? rem(0.7) * spacingScale() : rowH.value * 1.25 + rem(0.35 + 0.84) * spacingScale()))
+const nameLead = computed(() => (!hasNameCol.value ? 0 : Math.round(previewCol.value ? rem(0.7) * spacingScale() : rowH.value * 1.25 + rem(0.35 + 0.84) * spacingScale())))
 const COL_GAP = 0.84
 const ROW_END = 2.38
 const listGaps = computed(() => Math.ceil(Math.max(0, columns.value.length - 1) * rem(COL_GAP) * spacingScale()))
@@ -880,6 +882,10 @@ const thumb = thumbOf
                       <img v-if="coverPic(v.sub)" :src="coverPic(v.sub)" class="sub-lpic" draggable="false" />
                       <AppIcon v-else :name="v.sub.icon || 'folder'" :size="subListIcon" class="faint" :style="{ color: v.sub.color || undefined }" />
                     </div>
+                    <span v-else-if="c.id === subTitleColId" class="lname sub-lname">
+                      <span class="ellipsis">{{ v.sub.name }}</span>
+                      <span class="sub-lcount">{{ $t('grid.subfolders.items', { count: subCount(v.sub).toLocaleString() }, subCount(v.sub)) }}</span>
+                    </span>
                     <span v-else class="ltext">{{ subCellText(c, v.sub) }}</span>
                   </div>
                 </template>

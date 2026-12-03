@@ -268,8 +268,13 @@ export function mergeUi(ui) {
   out.display = { ...defaultDisplay(), ...(out.display || {}), ...(rawDisplay || {}) }
   out.display.group = { ...defaultDisplay().group, ...(out.display.group || {}) }
   if (!VIEWS.includes(out.display.view)) out.display.view = defaultDisplay().view
-  // the name was outside the columns until 1.1.0, always first
-  if (!(out.display.listCols || []).some((c) => c.id === 'name')) out.display.listCols = [{ id: 'name', w: 300 }, ...(out.display.listCols || [])]
+  // the name was outside the columns until 1.1.0, always first; migrate once so hiding Name stays saved
+  if (!out.listNameColumnMigrated) {
+    if (!(out.display.listCols || []).some((c) => c.id === 'name')) out.display.listCols = [{ id: 'name', w: 300 }, ...(out.display.listCols || [])]
+    out.listNameColumnMigrated = true
+  } else if (!out.display.listCols?.length) {
+    out.display.listCols = defaultDisplay().listCols
+  }
   // dimensions and note were separate flags before cardFields
   if (!Array.isArray(rawDisplay?.cardFields)) {
     const legacy = []

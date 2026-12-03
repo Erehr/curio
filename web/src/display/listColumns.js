@@ -1,4 +1,4 @@
-// The list view's columns: the name, always shown but sized and placed like the rest, and the person's choice of
+// The list view's columns: the name, shown by default but sized, moved and hidden like the rest, and the person's choice of
 // the others, including every custom field. `sort` is the sort key clicking the header asks for; a column without
 // one can't be sorted.
 import { rem } from '../shared/rem.js'

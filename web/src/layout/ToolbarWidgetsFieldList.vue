@@ -39,7 +39,7 @@ const byId = computed(() => new Map(every.value.map((c) => [c.id, c])))
 const activeList = computed(() => (props.mode === 'list' ? (lay.value.listCols || []).map((c) => c.id) : lay.value.cardFields || []))
 const activeSet = computed(() => new Set(activeList.value))
 const isOn = (id) => activeSet.value.has(id)
-const isLocked = (id) => props.mode === 'list' && id === 'name'
+const isLocked = (id) => props.mode === 'list' && activeList.value.length <= 1 && isOn(id)
 
 const sessionOrder = ref([...activeList.value])
 watch(() => props.mode, () => { sessionOrder.value = [...activeList.value] })
@@ -60,7 +60,7 @@ const rows = computed(() => {
   return out
 })
 
-const mainItems = computed(() => every.value.filter((c) => !c.field && !isLocked(c.id)))
+const mainItems = computed(() => every.value.filter((c) => !c.field))
 const customGroups = computed(() => {
   const m = new Map()
   for (const c of every.value) {
@@ -138,7 +138,7 @@ function dragRow(e, i, item) {
       <div v-for="(item, i) in rows" :key="item.id" class="lp-frow" :data-drop="'lpfield:' + i" @pointerdown="dragRow($event, i, item)">
         <AppIcon :name="item.icon || 'forms'" :size="15" class="faint lp-fico" />
         <span class="ellipsis grow">{{ item.label }}</span>
-        <span v-if="item.locked" v-tooltip.left="$t('layout.pop.alwaysShown')"><ToggleSwitch :modelValue="true" disabled /></span>
+        <span v-if="item.locked" v-tooltip.left="$t('layout.pop.keepOneColumn')"><ToggleSwitch :modelValue="true" disabled /></span>
         <ToggleSwitch v-else :modelValue="isOn(item.id)" @update:modelValue="toggle(item.id)" />
       </div>
     </div>

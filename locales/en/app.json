@@ -2110,7 +2110,7 @@
       "cardFields": "Card info",
       "listColumns": "Columns",
       "moreFields": "More fields",
-      "alwaysShown": "Always shown",
+      "keepOneColumn": "Keep at least one column",
       "library": "Library",
       "inspector": "Inspector",
       "edit": "Edit layout",
@@ -3042,6 +3042,9 @@
         "fields": {
           "title": {
             "label": "Title"
+          },
+          "artist": {
+            "label": "Artist"
           },
           "genre": {
             "label": "Genre"

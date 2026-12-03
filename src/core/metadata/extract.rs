@@ -48,6 +48,7 @@ pub fn builtin_schemas() -> Vec<FieldDef> {
         mk("channels", "Channels", FieldType::Integer, AUDIO_OWNER, "row", ""),
         mk("sample_rate", "Sample rate (Hz)", FieldType::Integer, AUDIO_OWNER, "row", ""),
         mk("title", "Title", FieldType::Text, AUDIO_OWNER, "row", ""),
+        mk("artist", "Artist", FieldType::Text, AUDIO_OWNER, "row", ""),
         mk("album", "Album", FieldType::Text, AUDIO_OWNER, "row", ""),
         mk("album_artist", "Album artist", FieldType::Text, AUDIO_OWNER, "row", ""),
         mk("track", "Track", FieldType::Integer, AUDIO_OWNER, "row", ""),
