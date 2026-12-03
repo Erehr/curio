@@ -80,12 +80,12 @@ const rowH = computed(() => listRowHeight(lay.value.size))
 const hasNameCol = computed(() => columns.value.some((c) => c.id === 'name'))
 const subTitleColId = computed(() => (hasNameCol.value ? 'name' : (columns.value.find((c) => c.render !== 'thumb') || columns.value[0])?.id))
 const brightCol = (c) => c.id === 'field:title' || sortedBy(lay.value.sort, c)
-// columns that don't fit scroll sideways rather than squeezing them; each column holds its own horizontal padding (half the inter-column spacing)
-const CELL_PAD = 0.42
+// columns that don't fit scroll sideways rather than squeezing them; outer listPad and cellPad match the filter bar and its chips
+const CELL_PAD = 0.49
 const ROW_END = 2.38
 const cellPad = computed(() => Math.round(rem(CELL_PAD) * spacingScale()))
 const rowEndPx = computed(() => Math.ceil(rem(ROW_END)))
-const listPad = computed(() => Math.round(rem(0.56) * spacingScale()))
+const listPad = computed(() => Math.round(rem(0.84) * spacingScale()))
 const gridPad = computed(() => (isList.value ? 0 : PAD))
 const listContentW = computed(() => {
   const cols = columns.value.reduce((n, c) => n + c.w, 0)

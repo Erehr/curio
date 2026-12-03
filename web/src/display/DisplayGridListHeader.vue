@@ -388,7 +388,7 @@ const menuItems = () => {
     <div v-for="(c, i) in cols" :key="c.id" class="lh" :class="{ on: sortedBy(lay.sort, c), fixed: !c.sort }" :style="{ width: c.w + 'px' }" :data-col="c.id" :data-drop="'lcol:' + i" @pointerdown="dragColumn($event, i)" @click="clickColumn(c)" @contextmenu.prevent.stop="headMenu($event, c)">
       <span class="ellipsis">{{ c.label }}</span>
       <AppIcon v-if="sortedBy(lay.sort, c)" :name="lay.sort.desc ? 'arrow-down' : 'arrow-up'" :size="13" />
-      <span class="edge after" @pointerdown="resize($event, c)" @click.stop @dblclick.stop="fit([c])" />
+      <span class="edge after" data-drag-skip @pointerdown="resize($event, c)" @click.stop @dblclick.stop="fit([c])" />
     </div>
     </div>
     <span ref="popAt" class="lh-anchor" :style="{ left: popX + 'px' }" />

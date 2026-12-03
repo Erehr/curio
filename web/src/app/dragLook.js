@@ -42,6 +42,7 @@ function copyOf(src) {
     el.removeAttribute('data-drop-list')
     el.classList.remove('drop-hover', 'drag-source')
   }
+  for (const el of copy.querySelectorAll('[data-drag-skip]')) el.remove()
   for (const el of copy.querySelectorAll(LIVE)) {
     const box = document.createElement('div')
     box.style.cssText = el.style.cssText
