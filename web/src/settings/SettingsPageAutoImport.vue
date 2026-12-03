@@ -25,14 +25,18 @@ const editingRule = ref(null)
 const SAVE_DELAY_MS = 450
 const IGNORE_EXAMPLE = '*.txt, temp_*, raw/**'
 
-const OPT_KEYS = ['folder', 'tags', 'subfolders', 'extensions', 'ignore']
+const OPT_KEYS = ['folder', 'tags', 'subfolders', 'extensions', 'ignore', 'interval', 'delay']
 const SUB = [['off'], ['flat'], ['mirror'], ['match']]
 const AFTER = [['transfer'], ['move'], ['delete']]
+const INTERVAL = [['live'], ['5m'], ['15m'], ['30m'], ['1h'], ['6h'], ['1d'], ['reconnect'], ['manual']]
+const DELAY = [['off'], ['1m'], ['5m'], ['15m'], ['30m'], ['1h'], ['1d']]
 // leaving originals in place is offered only to the folders already set to it
 const keeping = ref(new Set())
 const afterOptions = (w) => (keeping.value.has(w.id) ? [...AFTER, ['keep']] : AFTER)
 const subName = (o) => t(`settings.autoImport.subfolders.${o[0]}`)
 const afterName = (o) => t(`settings.autoImport.after.${o[0]}`)
+const intervalName = (o) => t(`settings.autoImport.interval.${o[0]}`)
+const delayName = (o) => t(`settings.autoImport.delay.${o[0]}`)
 const optLabel = (k) => t(`settings.autoImport.options.${k}`)
 
 let lastSaved = ''
@@ -45,6 +49,10 @@ onMounted(async () => {
   })
   if (!alive) return
   cfg.value = r.config
+  for (const w of cfg.value.watches || []) {
+    w.interval ||= 'live'
+    w.delay ||= 'off'
+  }
   keeping.value = new Set((cfg.value.watches || []).filter((w) => w.after === 'keep').map((w) => w.id))
   report.value = r.watches
   lastSaved = snapshot()
@@ -87,6 +95,8 @@ function optsFor(w) {
     if (w.subfolders && w.subfolders !== 'flat') list.push('subfolders')
     if (w.extensions) list.push('extensions')
     if (w.ignore) list.push('ignore')
+    if (w.interval && w.interval !== 'live') list.push('interval')
+    if (w.delay && w.delay !== 'off') list.push('delay')
     watchOpts[w.id] = list
   }
   return watchOpts[w.id]
@@ -97,6 +107,8 @@ function resetOpt(w, k) {
   else if (k === 'subfolders') w.subfolders = 'flat'
   else if (k === 'extensions') w.extensions = ''
   else if (k === 'ignore') w.ignore = ''
+  else if (k === 'interval') w.interval = 'live'
+  else if (k === 'delay') w.delay = 'off'
 }
 const unusedOpts = (w) => OPT_KEYS.filter((k) => !optsFor(w).includes(k))
 const availableOpts = (w, cur) => OPT_KEYS.filter((k) => k === cur || !optsFor(w).includes(k)).map((v) => ({ v, l: optLabel(v) }))
@@ -122,7 +134,7 @@ async function addWatch() {
   if (!p) return
   const id = newId()
   // off until the person has set it up and switches it on
-  cfg.value.watches.push({ id, enabled: false, name: p[0].split(/[\\/]/).pop(), path: p[0], subfolders: 'flat', extensions: '', ignore: '', folder: null, tags: [], after: 'transfer', rules: [] })
+  cfg.value.watches.push({ id, enabled: false, name: p[0].split(/[\\/]/).pop(), path: p[0], subfolders: 'flat', extensions: '', ignore: '', folder: null, tags: [], after: 'transfer', interval: 'live', delay: 'off', rules: [] })
   open[id] = true
 }
 async function choosePath(w) {
@@ -169,12 +181,19 @@ async function allow(w) {
   const r = await call('auto_import_allow', { id: w.id })
   report.value = r.watches
 }
+async function runWatch(w) {
+  clearTimeout(timer)
+  await save()
+  await call('auto_import_run', { id: w.id }).catch((e) => toast(errorText(e), 'error'))
+}
 function summary(w) {
   const parts = []
   parts.push(w.folder && folderById(w.folder) ? t('settings.autoImport.summary.to', { folder: folderById(w.folder).name }) : t('settings.autoImport.summary.noFolder'))
   if (w.tags.length) parts.push(t('settings.autoImport.summary.tags', { count: w.tags.length }, w.tags.length))
   if (w.rules.length) parts.push(t('settings.autoImport.summary.rules', { count: w.rules.length }, w.rules.length))
   if (['transfer', 'move', 'delete', 'keep'].includes(w.after)) parts.push(t(`settings.autoImport.summary.after.${w.after}`))
+  if (w.interval && w.interval !== 'live') parts.push(t(`settings.autoImport.interval.${w.interval}`))
+  if (w.delay && w.delay !== 'off') parts.push(t('settings.autoImport.summary.delay', { delay: t(`settings.autoImport.delay.${w.delay}`) }))
   return parts.join(' · ')
 }
 function ruleSummary(r) {
@@ -229,8 +248,12 @@ const allOn = computed({ get: () => !!cfg.value?.enabled, set: (v) => (cfg.value
               <span class="s-desc ellipsis">{{ summary(w) }}</span>
             </div>
             <Tag v-if="stateOf(w.id)?.problem" severity="danger" :value="$t('settings.autoImport.errorTag')" v-tooltip.bottom="saidText(stateOf(w.id).problem)" />
+            <Tag v-else-if="stateOf(w.id)?.offline" severity="secondary" :value="$t('settings.autoImport.disconnected')" />
             <Tag v-else-if="stateOf(w.id) && !stateOf(w.id).allowed" severity="warn" :value="$t('settings.autoImport.waiting')" />
-            <span @click.stop><ToggleSwitch v-model="w.enabled" :aria-label="w.name || w.path" /></span>
+            <div class="s-actions" @click.stop>
+              <Button severity="secondary" text size="small" :disabled="!stateOf(w.id)?.allowed || !!stateOf(w.id)?.problem || !!stateOf(w.id)?.offline" v-tooltip.bottom="$t('settings.autoImport.runNow')" :aria-label="$t('settings.autoImport.runNow')" @click="runWatch(w)"><template #icon><AppIcon name="player-play" :size="15" /></template></Button>
+              <ToggleSwitch v-model="w.enabled" :aria-label="w.name || w.path" />
+            </div>
           </div>
 
           <div v-if="open[w.id]" class="s-exp-body">
@@ -281,6 +304,8 @@ const allOn = computed({ get: () => !!cfg.value?.enabled, set: (v) => (cfg.value
                     <Select v-else-if="ok === 'subfolders'" v-model="w.subfolders" :options="SUB" :optionLabel="subName" :optionValue="(o) => o[0]" class="full" />
                     <InputText v-else-if="ok === 'extensions'" v-model="w.extensions" :placeholder="$t('settings.autoImport.watch.allTypes')" class="full" />
                     <InputText v-else-if="ok === 'ignore'" v-model="w.ignore" :placeholder="IGNORE_EXAMPLE" class="full" />
+                    <Select v-else-if="ok === 'interval'" v-model="w.interval" :options="INTERVAL" :optionLabel="intervalName" :optionValue="(o) => o[0]" class="full" />
+                    <Select v-else-if="ok === 'delay'" v-model="w.delay" :options="DELAY" :optionLabel="delayName" :optionValue="(o) => o[0]" class="full" />
                   </div>
                   <Button severity="secondary" size="small" class="step-btn" :aria-label="$t('settings.autoImport.removeOption')" @click="removeOpt(w, idx)"><template #icon><AppIcon name="minus" :size="15" /></template></Button>
                   <Button severity="secondary" size="small" class="step-btn" :disabled="!unusedOpts(w).length" :aria-label="$t('settings.autoImport.addOption')" @click="addOpt(w, idx)"><template #icon><AppIcon name="plus" :size="15" /></template></Button>

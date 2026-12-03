@@ -11,10 +11,10 @@
 
 1. Open **Settings › Auto-Import** and turn on **Auto-import service**.
 2. Click **Add folder** and choose the directory on disk.
-3. Give the folder a **Name**, choose its **Action** (**Move into library**, **Copy, move originals to `.imported`**, or **Copy, move originals to Recycle Bin**), and add any **Options** you want to override (**Destination**, **Tags**, **Subfolders**, **File types** or **Ignore**).
-4. Add optional **Rules**, then switch the watched folder on. Changes save automatically.
+3. Give the folder a **Name**, choose its **Action** (**Move into library**, **Copy, move originals to `.imported`**, or **Copy, move originals to Recycle Bin**), and add any **Options** you want to override (**Destination**, **Tags**, **Subfolders**, **File types**, **Ignore**, **Schedule** or **Import delay**).
+4. Add optional **Rules**, then switch the watched folder on. Changes save automatically. Use the play button on a folder row to check it immediately on demand.
 
-By default, a watched folder moves files into the library with no destination folder, flattens subfolders and accepts all supported file types.
+By default, a watched folder moves files into the library with no destination folder, flattens subfolders, accepts all supported file types and checks live.
 
 !!! note "Folders that cannot be watched"
     For safety, Curio refuses to watch whole drives, your user home folder (or any parent folder containing it), OS system directories, the current `.curio` library folder or any other `.curio` library folder.
@@ -77,10 +77,21 @@ Choose how Curio brings each file into managed storage:
 
 To index files without moving or copying them, add the folder as a [Location](../libraries/locations.md) instead.
 
+## Schedule & import delay
+
+Each watched folder can override how often Curio checks it and how long new files must sit untouched before importing:
+
+- **Schedule**:
+  - **Live** (default): Checks continuously every few seconds, throttled on large trees to stay within `5%` of elapsed wall time.
+  - **Every 5 minutes / 15 minutes / 30 minutes / hour / 6 hours / day**: Runs on a fixed interval whose last-run time is persisted per library across restarts. Useful for NAS shares, sleeping drives or batched output folders.
+  - **When connected**: Lightweight availability check without walking the folder while mounted. Runs once when the drive or network share connects (or when the library opens while already connected), then stays quiet until it disconnects and returns. Shows as **Disconnected** instead of an error while unmounted.
+  - **Manual only**: Never runs automatically; imports only when you click **Check folder now** on the watch row.
+- **Import delay**: Optional wait (`1 minute` to `1 day`) from when Curio first sees a file unchanged before importing it, giving you time to inspect, rename or delete files in folders like Downloads or Screenshots. Clicking **Check folder now** bypasses the configured import delay while keeping the safety settle check.
+
 ## Settling & approval
 
-- **3-second settle delay**: A file must stay unchanged for at least `3` seconds before Curio imports it (and unlocked on Windows). This prevents half-written downloads or exports from importing too early.
-- **Polling budget**: Curio checks watched folders every `4` seconds and throttles scans on large trees so they stay within `5%` of elapsed wall time. Auto-Import runs only while the library is open in a window or background holder.
+- **Settle check**: A file must stay unchanged for at least `2.5` seconds (or the configured **Import delay**) and unlocked before Curio imports it. This prevents half-written downloads or exports from importing too early. When a scheduled, reconnect or manual pass discovers new files, Curio automatically schedules a short follow-up pass once they settle instead of waiting for the next interval.
+- **Library lifetime**: Auto-Import runs only while the library is open in a window or background holder.
 
 !!! note "Per-computer approval"
     Auto-Import watches live inside the `.curio` library database, so moving a library to another computer could otherwise trigger unexpected disk moves on the new machine. Watches created on this computer run immediately, while watches brought from another computer start paused with an **Allow** button until you approve them. Changing a watch's folder path, subfolder mode, file types, ignore patterns or after-import action requires approval on this computer again.

@@ -166,10 +166,12 @@ fn auto_import_report(lib: &Library) -> serde_json::Value {
         .watches
         .iter()
         .map(|w| {
+            let offline = ai::watch_offline(w);
             serde_json::json!({
                 "id": w.id,
                 "allowed": approved.contains(&ai::fingerprint(w)),
-                "problem": ai::watch_problem(&w.path, &lib.paths().root),
+                "problem": if offline { None } else { ai::watch_problem(&w.path, &lib.paths().root) },
+                "offline": offline,
             })
         })
         .collect();
@@ -206,5 +208,22 @@ pub(super) async fn auto_import_allow(state: tauri::State<'_, AppState>, id: Str
             ai::allow(&[ai::fingerprint(w)]);
         }
         Ok(auto_import_report(l))
+    })
+}
+
+#[tauri::command]
+pub(super) async fn auto_import_run(state: tauri::State<'_, AppState>, id: String) -> R<()> {
+    use crate::core::import::auto_import as ai;
+    state.with_lib(|l| {
+        let cfg = l.settings().auto_import;
+        let w = cfg.watches.iter().find(|w| w.id == id).ok_or("That watched folder isn't there.")?;
+        if !ai::load_approvals().contains(&ai::fingerprint(w)) {
+            return Err("Allow this folder on this computer first.".into());
+        }
+        if let Some(p) = ai::watch_problem(&w.path, &l.paths().root) {
+            return Err(p.text().to_string());
+        }
+        l.run_auto_import_watch(id);
+        Ok(())
     })
 }

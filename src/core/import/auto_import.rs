@@ -76,10 +76,42 @@ pub struct Watch {
     /// transfer: move directly into the library; move: copy and move original to `.imported` (what a watch saved without one means); delete: copy, verify, and move original to Recycle Bin; keep: copy and leave original in place.
     #[serde(default = "default_after")]
     pub after: String,
+    /// live (default): poll continuously; 5m/15m/30m/1h/6h/1d: periodic; reconnect: run once when the folder comes online; manual: run only on demand.
+    #[serde(default)]
+    pub interval: String,
+    /// Minimum time a file must stay unchanged before importing (empty/off, 1m, 5m, 15m, 30m, 1h, 1d).
+    #[serde(default)]
+    pub delay: String,
     #[serde(default)]
     pub rules: Vec<Rule>,
     #[serde(flatten, default, skip_serializing_if = "BTreeMap::is_empty")]
     pub extra: BTreeMap<String, Value>,
+}
+
+/// Milliseconds between scheduled scans for a periodic interval value, or `None` for live/reconnect/manual.
+pub fn interval_ms(v: &str) -> Option<i64> {
+    match v {
+        "5m" => Some(5 * 60_000),
+        "15m" => Some(15 * 60_000),
+        "30m" => Some(30 * 60_000),
+        "1h" => Some(60 * 60_000),
+        "6h" => Some(6 * 60 * 60_000),
+        "1d" => Some(24 * 60 * 60_000),
+        _ => None,
+    }
+}
+
+/// Minimum unchanged duration in milliseconds before importing a file, or `0` for the default settle check only.
+pub fn delay_ms(v: &str) -> i64 {
+    match v {
+        "1m" => 60_000,
+        "5m" => 5 * 60_000,
+        "15m" => 15 * 60_000,
+        "30m" => 30 * 60_000,
+        "1h" => 60 * 60_000,
+        "1d" => 24 * 60 * 60_000,
+        _ => 0,
+    }
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -153,6 +185,19 @@ pub fn dir_is_skipped(name: &str) -> bool {
         return true;
     }
     lower.rsplit_once('.').map(|x| SKIP_DIR_EXTS.contains(&x.1)).unwrap_or(false)
+}
+
+/// Whether a `reconnect` watch points to a valid absolute path that is simply disconnected right now.
+pub fn watch_offline(w: &Watch) -> bool {
+    if w.interval != "reconnect" {
+        return false;
+    }
+    let p = w.path.trim();
+    if p.is_empty() {
+        return false;
+    }
+    let pb = Path::new(p);
+    pb.is_absolute() && (!filesystem::root_online(pb) || !pb.is_dir())
 }
 
 /// Why this folder can't be watched, if it can't.
@@ -533,6 +578,181 @@ fn after_import(w: &Watch, file: &Path, root: &Path, md: &std::fs::Metadata, cop
 pub struct RunResult {
     pub ids: Vec<AssetId>,
     pub messages: Vec<String>,
+    /// Earliest epoch ms when a currently unsettled matching file will be ready to import.
+    pub next_settle: Option<i64>,
+}
+
+const RUNS_META_KEY: &str = "auto_import_runs";
+const MAX_RECHECK_RETRIES: u32 = 5;
+
+/// Tracks per-watch periodic schedules, reconnect transitions and stability confirmation follow-ups.
+#[derive(Default)]
+pub struct Schedule {
+    last_run: HashMap<String, i64>,
+    /// Pending follow-up pass per watch id: `(due_at_ms, retries, bypass_delay, notify_empty)`.
+    recheck: HashMap<String, (i64, u32, bool, bool)>,
+    was_online: HashMap<String, bool>,
+}
+
+impl Schedule {
+    pub fn load(db: &Db) -> Self {
+        let last_run = db.meta_get(RUNS_META_KEY).and_then(|s| serde_json::from_str::<HashMap<String, i64>>(&s).ok()).unwrap_or_default();
+        Self { last_run, ..Default::default() }
+    }
+
+    fn save(&self, db: &Db) {
+        if let Ok(json) = serde_json::to_string(&self.last_run) {
+            let _ = db.meta_set(RUNS_META_KEY, &json);
+        }
+    }
+
+    /// Milliseconds until the next stability confirmation pass is due, or `None` when none are pending.
+    pub fn next_recheck_ms(&self, now: i64) -> Option<u64> {
+        self.recheck.values().map(|(at, _, _, _)| (*at - now).max(0) as u64).min()
+    }
+
+    /// Run watches that are due on this tick: pending stability rechecks, and (when `poll_due` is true) live, periodic and reconnected watches. Returns `(result, notify_empty)`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn run_due(&mut self, db: &mut Db, paths: &LibraryPaths, cfg: &AutoImportConfig, approved: &HashSet<String>, style: crate::core::store::SuffixStyle, now: i64, rules: &[crate::core::grouping::companions::Rule], poll_due: bool) -> DbResult<(RunResult, bool)> {
+        let mut out = RunResult::default();
+        let mut notify_empty = false;
+        let mut dirty = false;
+        let valid_ids: HashSet<&str> = cfg.watches.iter().map(|w| w.id.as_str()).collect();
+        let before_runs = self.last_run.len();
+        self.last_run.retain(|id, _| valid_ids.contains(id.as_str()));
+        if self.last_run.len() != before_runs {
+            dirty = true;
+        }
+        self.recheck.retain(|id, _| valid_ids.contains(id.as_str()));
+        self.was_online.retain(|id, _| valid_ids.contains(id.as_str()));
+
+        for w in &cfg.watches {
+            if !approved.contains(&fingerprint(w)) {
+                self.recheck.remove(&w.id);
+                continue;
+            }
+            if let Some(&(at, retries, bypass_delay, want_empty)) = self.recheck.get(&w.id) {
+                if now >= at {
+                    self.recheck.remove(&w.id);
+                    if watch_problem(&w.path, &paths.root).is_some() {
+                        continue;
+                    }
+                    let mut one = RunResult::default();
+                    if let Err(e) = run_watch(db, paths, w, style, now, rules, bypass_delay, &mut one) {
+                        one.messages.push(format!("{}: {e}", w.path.trim()));
+                    }
+                    let mut rescheduled = false;
+                    if let Some(next_at) = one.next_settle {
+                        let allow = if !bypass_delay && delay_ms(&w.delay) > STABLE_MS {
+                            interval_ms(&w.interval).is_none_or(|gap| next_at < self.last_run.get(&w.id).copied().unwrap_or(now) + gap)
+                        } else {
+                            retries < MAX_RECHECK_RETRIES
+                        };
+                        if allow {
+                            self.recheck.insert(w.id.clone(), (next_at, retries + 1, bypass_delay, want_empty && one.ids.is_empty()));
+                            rescheduled = true;
+                        }
+                    }
+                    if want_empty && one.ids.is_empty() && !rescheduled {
+                        notify_empty = true;
+                    }
+                    out.ids.extend(one.ids);
+                    out.messages.extend(one.messages);
+                    continue;
+                }
+            }
+            if !poll_due || !cfg.enabled || !w.enabled {
+                continue;
+            }
+            if w.interval != "reconnect" {
+                self.was_online.remove(&w.id);
+            }
+            match w.interval.as_str() {
+                "manual" => continue,
+                "reconnect" => {
+                    let pb = Path::new(w.path.trim());
+                    let online = filesystem::root_online(pb) && pb.is_dir() && watch_problem(&w.path, &paths.root).is_none();
+                    let prev = self.was_online.insert(w.id.clone(), online);
+                    if !online {
+                        self.recheck.remove(&w.id);
+                        continue;
+                    }
+                    if prev == Some(true) {
+                        continue;
+                    }
+                    self.last_run.insert(w.id.clone(), now);
+                    dirty = true;
+                    let mut one = RunResult::default();
+                    if let Err(e) = run_watch(db, paths, w, style, now, rules, false, &mut one) {
+                        one.messages.push(format!("{}: {e}", w.path.trim()));
+                    }
+                    if let Some(next_at) = one.next_settle {
+                        self.recheck.insert(w.id.clone(), (next_at, 0, false, false));
+                    }
+                    out.ids.extend(one.ids);
+                    out.messages.extend(one.messages);
+                }
+                iv if interval_ms(iv).is_some() => {
+                    let gap = interval_ms(iv).unwrap();
+                    if watch_problem(&w.path, &paths.root).is_some() {
+                        continue;
+                    }
+                    let last = self.last_run.get(&w.id).copied().unwrap_or(0);
+                    if now - last < gap {
+                        continue;
+                    }
+                    self.last_run.insert(w.id.clone(), now);
+                    dirty = true;
+                    let mut one = RunResult::default();
+                    if let Err(e) = run_watch(db, paths, w, style, now, rules, false, &mut one) {
+                        one.messages.push(format!("{}: {e}", w.path.trim()));
+                    }
+                    if let Some(next_at) = one.next_settle {
+                        if next_at < now + gap {
+                            self.recheck.insert(w.id.clone(), (next_at, 0, false, false));
+                        }
+                    }
+                    out.ids.extend(one.ids);
+                    out.messages.extend(one.messages);
+                }
+                _ => {
+                    if watch_problem(&w.path, &paths.root).is_some() {
+                        continue;
+                    }
+                    if let Err(e) = run_watch(db, paths, w, style, now, rules, false, &mut out) {
+                        out.messages.push(format!("{}: {e}", w.path.trim()));
+                    }
+                }
+            }
+        }
+        if dirty {
+            self.save(db);
+        }
+        Ok((out, notify_empty))
+    }
+
+    /// Run one watch right now (bypassing any configured wait delay while still checking basic stability). Returns `(result, notify_empty)`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn run_now(&mut self, db: &mut Db, paths: &LibraryPaths, w: &Watch, approved: &HashSet<String>, style: crate::core::store::SuffixStyle, now: i64, rules: &[crate::core::grouping::companions::Rule]) -> DbResult<(RunResult, bool)> {
+        let mut out = RunResult::default();
+        if !approved.contains(&fingerprint(w)) || watch_problem(&w.path, &paths.root).is_some() {
+            return Ok((out, false));
+        }
+        self.last_run.insert(w.id.clone(), now);
+        self.save(db);
+        if w.interval == "reconnect" {
+            self.was_online.insert(w.id.clone(), true);
+        }
+        if let Err(e) = run_watch(db, paths, w, style, now, rules, true, &mut out) {
+            out.messages.push(format!("{}: {e}", w.path.trim()));
+        }
+        if let Some(next_at) = out.next_settle {
+            self.recheck.insert(w.id.clone(), (next_at, 0, true, out.ids.is_empty()));
+            return Ok((out, false));
+        }
+        let notify_empty = out.ids.is_empty();
+        Ok((out, notify_empty))
+    }
 }
 
 /// As `run`, with the rules grouping files into one item: the files a rule gives an imported one come with it, whatever the watch takes, and go the way of its original.
@@ -545,7 +765,7 @@ pub fn run_with(db: &mut Db, paths: &LibraryPaths, cfg: &AutoImportConfig, appro
         if !approved.contains(&fingerprint(w)) || watch_problem(&w.path, &paths.root).is_some() {
             continue;
         }
-        if let Err(e) = run_watch(db, paths, w, style, now, rules, &mut out) {
+        if let Err(e) = run_watch(db, paths, w, style, now, rules, false, &mut out) {
             out.messages.push(format!("{}: {e}", w.path.trim()));
         }
     }
@@ -660,15 +880,20 @@ fn load_watch_states(db: &Db, keys: &[String]) -> HashMap<String, (i64, i64, i64
     out
 }
 
-fn settled_from(states: &HashMap<String, (i64, i64, i64, i64)>, file: &Path, md: &std::fs::Metadata, now: i64) -> Settled {
+fn settled_from(states: &HashMap<String, (i64, i64, i64, i64)>, file: &Path, md: &std::fs::Metadata, now: i64, settle_ms: i64) -> Settled {
     match states.get(file.to_string_lossy().as_ref()) {
         Some(&(s, m, _, 1)) if s == md.len() as i64 && m == mtime_ms(md) => Settled::Imported,
-        Some(&(s, m, since, 0)) if s == md.len() as i64 && m == mtime_ms(md) && now - since >= STABLE_MS => Settled::Yes,
+        Some(&(s, m, since, 0)) if s == md.len() as i64 && m == mtime_ms(md) && now - since >= settle_ms => Settled::Yes,
         _ => Settled::NotYet,
     }
 }
 
-fn run_watch(db: &mut Db, paths: &LibraryPaths, w: &Watch, style: crate::core::store::SuffixStyle, now: i64, rules: &[crate::core::grouping::companions::Rule], out: &mut RunResult) -> DbResult<()> {
+#[allow(clippy::too_many_arguments)]
+fn run_watch(db: &mut Db, paths: &LibraryPaths, w: &Watch, style: crate::core::store::SuffixStyle, now: i64, rules: &[crate::core::grouping::companions::Rule], bypass_delay: bool, out: &mut RunResult) -> DbResult<()> {
+    let settle_ms = if bypass_delay { STABLE_MS } else { delay_ms(&w.delay).max(STABLE_MS) };
+    let note_settle = |out: &mut RunResult, at: i64| {
+        out.next_settle = Some(out.next_settle.map_or(at, |prev| prev.min(at)));
+    };
     let root = PathBuf::from(w.path.trim());
     let needs_dims = w.rules.iter().any(|r| r.conditions.iter().any(|c| c.field == "width" || c.field == "height"));
     let compiled = CompiledWatch::of(w);
@@ -731,21 +956,32 @@ fn run_watch(db: &mut Db, paths: &LibraryPaths, w: &Watch, style: crate::core::s
         }
         let mtime = mtime_ms(&md);
         match states.get(&key) {
-            Some(&(s, m, since, 0)) if s == size && m == mtime && now - since >= STABLE_MS => {}
+            Some(&(s, m, since, 0)) if s == size && m == mtime => {
+                if now - since < settle_ms {
+                    if !is_sidecar(&filesystem::name_of(&file)) && taken(&file, &md) {
+                        note_settle(out, since + settle_ms);
+                    }
+                    continue;
+                }
+            }
             _ => continue,
         }
         // a file a rule gives another in its folder comes in with that one, when the watch takes that one
         let plan = plan_of(file.parent().unwrap_or(&root));
-        if is_sidecar(&filesystem::name_of(&file)) || plan.iter().any(|(item, member, _)| *member == file && seen.get(item).is_some_and(|imd| settled_from(&states, item, imd, now) != Settled::Imported && taken(item, imd))) {
+        if is_sidecar(&filesystem::name_of(&file)) || plan.iter().any(|(item, member, _)| *member == file && seen.get(item).is_some_and(|imd| settled_from(&states, item, imd, now, settle_ms) != Settled::Imported && taken(item, imd))) {
             continue;
         }
         let age = (now - mtime).max(0) as f64 / 86_400_000.0;
         let facts = facts_of(&file, &root, size, age, needs_dims);
-        if !compiled.selected(&facts) || !free_to_read(&file) {
+        if !compiled.selected(&facts) {
             continue;
         }
         let o = compiled.decide(w, &facts);
         if o.skip {
+            continue;
+        }
+        if !free_to_read(&file) {
+            note_settle(out, now + STABLE_MS);
             continue;
         }
         // the files a rule gives this one come with it: one still being written holds it back, one imported before stays where it is
@@ -754,10 +990,13 @@ fn run_watch(db: &mut Db, paths: &LibraryPaths, w: &Watch, style: crate::core::s
         for (_, member, pair) in plan.iter().filter(|(item, _, _)| *item == file) {
             // an empty one is never imported, so it holds nothing back
             let Some(mmd) = seen.get(member).filter(|m| m.len() > 0) else { continue };
-            match settled_from(&states, member, mmd, now) {
+            match settled_from(&states, member, mmd, now, settle_ms) {
                 Settled::Imported => {}
                 Settled::Yes if free_to_read(member) => bring.push((member.clone(), pair.clone(), mmd.clone())),
-                _ => wait = true,
+                _ => {
+                    wait = true;
+                    note_settle(out, now + STABLE_MS);
+                }
             }
         }
         if wait {

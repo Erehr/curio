@@ -781,6 +781,7 @@ pub fn run(mut opts: StartOptions) {
             settings::auto_import_get,
             settings::auto_import_save,
             settings::auto_import_allow,
+            settings::auto_import_run,
             app_windows::new_window,
             app_windows::quit_app,
             import::copy_to_folder,

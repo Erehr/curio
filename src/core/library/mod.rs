@@ -108,6 +108,8 @@ enum ScanJob {
     CheckStore,
     /// queued entries whose store pass failed (`0` the folder tree), queued again after a pause
     RetryStore(Vec<AssetId>),
+    /// run one auto-import watch immediately on user request
+    AutoImportWatch(String),
     Run(WriteFn),
     Shutdown,
 }
@@ -501,6 +503,10 @@ impl Library {
 
     pub fn kick_file_ops(&self) {
         let _ = self.scanner.send(ScanJob::FileOps);
+    }
+
+    pub fn run_auto_import_watch(&self, id: String) {
+        let _ = self.scanner.send(ScanJob::AutoImportWatch(id));
     }
 
     /// The library's downloads, read from the app's data in `data_dir` the first time, when unfinished ones go on.

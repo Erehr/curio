@@ -376,8 +376,10 @@
       "foldersTitle": "Watched folders",
       "empty": "No watched folders yet.",
       "errorTag": "Error",
+      "disconnected": "Disconnected",
+      "runNow": "Check folder now",
       "optionsTitle": "Options",
-      "optionsDefault": "Using defaults: no folder, flatten subfolders, all file types.",
+      "optionsDefault": "Using defaults: no folder, flatten subfolders, all file types, check live.",
       "addOption": "Add option",
       "removeOption": "Remove option",
       "options": {
@@ -385,7 +387,29 @@
         "tags": "Tags",
         "subfolders": "Subfolders",
         "extensions": "File types",
-        "ignore": "Ignore"
+        "ignore": "Ignore",
+        "interval": "Schedule",
+        "delay": "Import delay"
+      },
+      "interval": {
+        "live": "Live",
+        "5m": "Every 5 minutes",
+        "15m": "Every 15 minutes",
+        "30m": "Every 30 minutes",
+        "1h": "Every hour",
+        "6h": "Every 6 hours",
+        "1d": "Every day",
+        "reconnect": "When connected",
+        "manual": "Manual only"
+      },
+      "delay": {
+        "off": "No wait",
+        "1m": "1 minute",
+        "5m": "5 minutes",
+        "15m": "15 minutes",
+        "30m": "30 minutes",
+        "1h": "1 hour",
+        "1d": "1 day"
       },
       "fields": {
         "name": "Base name",
@@ -430,7 +454,8 @@
           "move": "copied, originals moved aside",
           "delete": "copied, originals recycled",
           "keep": "copied, originals left in place"
-        }
+        },
+        "delay": "wait {delay}"
       },
       "rule": {
         "editTitle": "Edit import rule",
@@ -3616,7 +3641,8 @@
       "saved": "Backup saved to {folder}"
     },
     "autoImport": {
-      "added": "Auto-import: added {count} item | Auto-import: added {count} items"
+      "added": "Auto-import: added {count} item | Auto-import: added {count} items",
+      "none": "Auto-import: no new files"
     },
     "scan": {
       "summary": "{location}: checked {count} file in {seconds} s. New: {added}, changed: {changed}, moved: {moved}, missing: {missing}. | {location}: checked {count} files in {seconds} s. New: {added}, changed: {changed}, moved: {moved}, missing: {missing}."

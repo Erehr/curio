@@ -224,6 +224,7 @@ pub(super) fn scanner_loop(mut db: Db, rx: Receiver<ScanJob>, self_tx: Sender<Sc
     let mut last_online_check = Instant::now();
     let mut last_auto_import = Instant::now();
     let mut auto_import_gap = Duration::from_secs(crate::core::consts::AUTO_IMPORT_POLL_SECS);
+    let mut ai_schedule = crate::core::import::auto_import::Schedule::load(&db);
     // `meta.backup_dirty` already says "changed"
     let mut dirty_saved = false;
     // not while the library is still being reconciled after opening
@@ -244,7 +245,10 @@ pub(super) fn scanner_loop(mut db: Db, rx: Receiver<ScanJob>, self_tx: Sender<Sc
         if shutdown.load(Ordering::Relaxed) {
             break;
         }
-        let wait = if animated_pending { Duration::from_millis(50) } else { Duration::from_secs(4) };
+        let mut wait = if animated_pending { Duration::from_millis(50) } else { Duration::from_secs(4) };
+        if let Some(ms) = ai_schedule.next_recheck_ms(crate::core::model::now_ms()) {
+            wait = wait.min(Duration::from_millis(ms.max(100)));
+        }
         let job = match rx.recv_timeout(wait) {
             Ok(ScanJob::Shutdown) => break,
             Ok(j) => Some(j),
@@ -273,13 +277,18 @@ pub(super) fn scanner_loop(mut db: Db, rx: Receiver<ScanJob>, self_tx: Sender<Sc
                 }
             }
         }
-        if last_auto_import.elapsed() > auto_import_gap {
-            last_auto_import = Instant::now();
-            if guard("auto-import", || auto_import(&mut db, &ctx)).is_none() {
+        let poll_due = last_auto_import.elapsed() > auto_import_gap;
+        let recheck_due = ai_schedule.next_recheck_ms(crate::core::model::now_ms()) == Some(0);
+        if poll_due || recheck_due {
+            let started = Instant::now();
+            if guard("auto-import", || auto_import(&mut db, &ctx, &mut ai_schedule, poll_due)).is_none() {
                 db.rollback_open();
             }
-            // a big watched tree is walked less often: a pass may not take over 5 % of the time
-            auto_import_gap = Duration::from_secs(crate::core::consts::AUTO_IMPORT_POLL_SECS).max(last_auto_import.elapsed() * 20);
+            if poll_due {
+                last_auto_import = Instant::now();
+                // a big watched tree is walked less often: a pass may not take over 5 % of the time
+                auto_import_gap = Duration::from_secs(crate::core::consts::AUTO_IMPORT_POLL_SECS).max(started.elapsed() * 20);
+            }
         }
         if animated_pending {
             match db.backfill_animated(ANIMATED_BATCH) {
@@ -363,6 +372,7 @@ pub(super) fn scanner_loop(mut db: Db, rx: Receiver<ScanJob>, self_tx: Sender<Sc
                     store_tries.remove(id);
                 }
             }
+            ScanJob::AutoImportWatch(id) => auto_import_watch(&mut db, &ctx, &mut ai_schedule, &id),
             ScanJob::CheckStore => {
                 reconcile_store(&mut db, &ctx, &self_tx, None, &mut unsettled_tries, &shutdown);
                 if let Err(e) = db.drop_empty_loose_roots() {
@@ -435,36 +445,50 @@ pub(super) fn scanner_loop(mut db: Db, rx: Receiver<ScanJob>, self_tx: Sender<Sc
 /// How many images each background tick checks for animation.
 const ANIMATED_BATCH: i64 = 500;
 
-fn auto_import(db: &mut Db, ctx: &Ctx) {
+fn finish_auto_import(db: &mut Db, ctx: &Ctx, mut r: crate::core::import::auto_import::RunResult, notify_empty: bool) {
+    match crate::core::grouping::companions::after_store_items(db, &ctx.paths, &r.ids, &ctx.scan_options().companions) {
+        Ok(pairs) => {
+            r.ids.retain(|id| !pairs.iter().any(|p| p.1 == *id));
+            let older: Vec<AssetId> = pairs.iter().map(|p| p.0).filter(|i| !r.ids.contains(i)).collect();
+            if !older.is_empty() {
+                ctx.send(LibEvent::Changed(Changed::items(&older)));
+            }
+        }
+        Err(e) => logging::warn(&format!("auto-import: grouping files: {e}")),
+    }
+    for m in &r.messages {
+        logging::warn(&format!("auto-import: {m}"));
+    }
+    if !r.ids.is_empty() {
+        logging::info(&format!("auto-import: {} file(s)", r.ids.len()));
+        ctx.send(LibEvent::Done(Said::new("results.autoImport.added", json!({"count": r.ids.len()}), format!("Auto-import: added {} item{}", r.ids.len(), if r.ids.len() == 1 { "" } else { "s" }))));
+        let mut ch = Changed::added(&r.ids, "autoImport");
+        apply_auto_tags(db, None, &mut ch);
+        ctx.send(LibEvent::Changed(ch));
+    } else if notify_empty {
+        ctx.send(LibEvent::Done(Said::new("results.autoImport.none", Value::Null, "Auto-import: no new files")));
+    }
+}
+
+fn auto_import(db: &mut Db, ctx: &Ctx, schedule: &mut crate::core::import::auto_import::Schedule, poll_due: bool) {
     let settings = ctx.settings.read().clone();
     let cfg = settings.auto_import.clone();
-    if !cfg.enabled || cfg.watches.is_empty() {
+    if cfg.watches.is_empty() {
         return;
     }
     let approved = crate::core::import::auto_import::load_approvals();
-    match crate::core::import::auto_import::run_with(db, &ctx.paths, &cfg, &approved, settings.name_suffix, crate::core::model::now_ms(), &ctx.scan_options().companions) {
-        Ok(mut r) => {
-            match crate::core::grouping::companions::after_store_items(db, &ctx.paths, &r.ids, &ctx.scan_options().companions) {
-                Ok(pairs) => {
-                    r.ids.retain(|id| !pairs.iter().any(|p| p.1 == *id));
-                    let older: Vec<AssetId> = pairs.iter().map(|p| p.0).filter(|i| !r.ids.contains(i)).collect();
-                    if !older.is_empty() {
-                        ctx.send(LibEvent::Changed(Changed::items(&older)));
-                    }
-                }
-                Err(e) => logging::warn(&format!("auto-import: grouping files: {e}")),
-            }
-            for m in &r.messages {
-                logging::warn(&format!("auto-import: {m}"));
-            }
-            if !r.ids.is_empty() {
-                logging::info(&format!("auto-import: {} file(s)", r.ids.len()));
-                ctx.send(LibEvent::Done(Said::new("results.autoImport.added", json!({"count": r.ids.len()}), format!("Auto-import: added {} item{}", r.ids.len(), if r.ids.len() == 1 { "" } else { "s" }))));
-                let mut ch = Changed::added(&r.ids, "autoImport");
-                apply_auto_tags(db, None, &mut ch);
-                ctx.send(LibEvent::Changed(ch));
-            }
-        }
+    match schedule.run_due(db, &ctx.paths, &cfg, &approved, settings.name_suffix, crate::core::model::now_ms(), &ctx.scan_options().companions, poll_due) {
+        Ok((r, notify_empty)) => finish_auto_import(db, ctx, r, notify_empty),
+        Err(e) => logging::error(&format!("auto-import: {e}")),
+    }
+}
+
+fn auto_import_watch(db: &mut Db, ctx: &Ctx, schedule: &mut crate::core::import::auto_import::Schedule, id: &str) {
+    let settings = ctx.settings.read().clone();
+    let Some(w) = settings.auto_import.watches.iter().find(|w| w.id == id) else { return };
+    let approved = crate::core::import::auto_import::load_approvals();
+    match schedule.run_now(db, &ctx.paths, w, &approved, settings.name_suffix, crate::core::model::now_ms(), &ctx.scan_options().companions) {
+        Ok((r, notify_empty)) => finish_auto_import(db, ctx, r, notify_empty),
         Err(e) => logging::error(&format!("auto-import: {e}")),
     }
 }
