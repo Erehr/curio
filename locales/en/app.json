@@ -629,6 +629,10 @@
         "key": "Key",
         "shown": "Shown",
         "inspector": "Inspector and columns",
+        "readOnly": "Read-only",
+        "readOnlyDesc": "Show like Properties and hide when empty",
+        "appliesTo": "Applies to",
+        "extsPlaceholder": "Extensions (optional, e.g. psd, pdf)",
         "filter": "Filter",
         "listed": "Listed",
         "mainFilters": "On the filter bar and among smart folder rules",
@@ -1871,6 +1875,9 @@
         "properties": {
           "label": "Properties"
         },
+        "fields": {
+          "label": "Custom fields"
+        },
         "rating": {
           "label": "Rating"
         },
@@ -2748,6 +2755,7 @@
       "tags": "Tags",
       "folders": "Folders",
       "properties": "Properties",
+      "fields": "Custom fields",
       "file": "File & location",
       "parts": "Files"
     },

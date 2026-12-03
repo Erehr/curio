@@ -179,6 +179,12 @@ interface Field {
   readers: string[];
   /** Switched on without reading its files yet. */
   needsScan: boolean;
+  /** Shown as a read-only row in the Inspector and hidden when empty. */
+  readOnly: boolean;
+  /** Asset kinds this field applies to; empty means all unless exts is set. */
+  kinds: string[];
+  /** File extensions this field applies to; empty means all unless kinds is set. */
+  exts: string[];
 }
 
 interface FieldCoverage {

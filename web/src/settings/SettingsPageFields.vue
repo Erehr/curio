@@ -88,8 +88,20 @@ function setListed(f, on) {
 // your own fields
 const nf = ref({ label: '', key: '', type: 'text', options: '' })
 const TYPES = ['text', 'integer', 'float', 'boolean', 'date', 'datetime', 'single_select', 'multi_select', 'json', 'url', 'file_ref']
+const ASSET_KINDS = ['image', 'video', 'audio', 'document', 'code', 'link', 'archive', 'font', 'model', 'other']
 // a type a plugin's field may have and Curio has no name for shows its id
 const typeName = (type) => (TYPES.includes(type) ? t(`settings.fields.types.${type}`) : type)
+const kindLabel = (k) => t(`grid.groups.kinds.${k}`)
+const toggleKind = (f, k) => {
+  const cur = f.kinds || []
+  update(f, { kinds: cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k] })
+}
+const saveExts = (f, raw) => {
+  const next = raw.split(',').map((s) => s.trim().replace(/^\./, '').toLowerCase()).filter(Boolean)
+  const cur = f.exts || []
+  if (next.join(',') !== cur.join(',')) update(f, { exts: next })
+}
+const scopeSummary = (f) => [...(f.kinds || []).map(kindLabel), ...(f.exts || []).map((e) => '.' + e)].join(', ')
 async function createField() {
   const x = nf.value
   if (!x.label.trim()) return
@@ -183,7 +195,7 @@ const cleanCount = computed(() => (clean.value || []).filter((x) => x.on).reduce
 <template>
   <section class="s-section">
     <div class="s-section-head">
-      <span class="s-section-title">{{ $t('settings.fields.own.title') }} <Tag severity="secondary" :value="String(own.length)" /></span>
+      <span class="s-section-title"><AppIcon name="forms" :size="15" /><span>{{ $t('settings.fields.own.title') }}</span><Tag severity="secondary" :value="String(own.length)" /></span>
     </div>
     <div class="s-card">
       <div class="s-subblock create-bar">
@@ -199,7 +211,12 @@ const cleanCount = computed(() => (clean.value || []).filter((x) => x.on).reduce
         <div v-if="f.indexed !== false" class="s-row frow" :class="{ open: open === f.key }" :data-field="f.key" @click="toggle(f.key)">
           <AppIcon name="chevron-right" :size="15" class="s-exp-chev" />
           <div class="s-meta">
-            <span class="s-label">{{ f.label }} <Tag severity="secondary" :value="typeName(f.type)" /></span>
+            <span class="s-label">
+              <span>{{ f.label }}</span>
+              <Tag severity="secondary" :value="typeName(f.type)" />
+              <Tag v-if="f.read_only" severity="secondary" :value="$t('settings.fields.row.readOnly')" />
+              <span v-if="scopeSummary(f)" class="s-desc ellipsis">{{ scopeSummary(f) }}</span>
+            </span>
           </div>
           <div class="s-ctrl" @click.stop>
             <ToggleSwitch :modelValue="true" :aria-label="f.label" @update:modelValue="() => askOff(f)" />
@@ -217,6 +234,14 @@ const cleanCount = computed(() => (clean.value || []).filter((x) => x.on).reduce
         <div v-if="f.indexed !== false && open === f.key" class="fbody">
           <span class="s-desc">{{ $t('settings.fields.row.key') }}</span><span><code>{{ f.key }}</code> <span class="s-desc">{{ typeName(f.type) }}<template v-if="f.options?.length"> · {{ f.options.join(', ') }}</template></span></span>
           <span class="s-desc">{{ $t('settings.fields.row.shown') }}</span><label class="opt"><Checkbox :modelValue="f.visible" binary @update:modelValue="(v) => update(f, { visible: v })" /> {{ $t('settings.fields.row.inspector') }}</label>
+          <span class="s-desc">{{ $t('settings.fields.row.readOnly') }}</span><label class="opt"><Checkbox :modelValue="!!f.read_only" binary @update:modelValue="(v) => update(f, { readOnly: v })" /> {{ $t('settings.fields.row.readOnlyDesc') }}</label>
+          <span class="s-desc scope-lbl">{{ $t('settings.fields.row.appliesTo') }}</span>
+          <div class="scope-box">
+            <div class="kind-pills">
+              <button v-for="k in ASSET_KINDS" :key="k" type="button" class="kind-pill" :class="{ on: (f.kinds || []).includes(k) }" @click="toggleKind(f, k)">{{ kindLabel(k) }}</button>
+            </div>
+            <InputText :modelValue="(f.exts || []).join(', ')" size="small" class="exts-in" :placeholder="$t('settings.fields.row.extsPlaceholder')" @blur="saveExts(f, $event.target.value)" @keydown.enter="$event.target.blur()" />
+          </div>
           <span class="s-desc">{{ $t('settings.fields.row.filter') }}</span><Select :modelValue="f.filter_kind || 'auto'" :options="kindOptions(f)" :optionLabel="kindName" :optionValue="(o) => o[0]" size="small" class="fkind" @update:modelValue="(v) => update(f, { filterKind: v === 'auto' ? '' : v })" />
           <span class="s-desc">{{ $t('settings.fields.row.listed') }}</span><label class="opt"><Checkbox :modelValue="!!f.own_filter" binary @update:modelValue="(v) => setListed(f, v)" /> {{ $t('settings.fields.row.mainFilters') }}</label>
         </div>
@@ -340,6 +365,13 @@ const cleanCount = computed(() => (clean.value || []).filter((x) => x.on).reduce
 .frow.off .s-meta { opacity: 0.55; }
 .chev-pad { visibility: hidden; flex: none; }
 .fbody { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); align-items: center; gap: calc(0.56rem * var(--g)) calc(0.7rem * var(--g)); padding: calc(0.35rem * var(--g)) calc(1.05rem * var(--g)) calc(0.84rem * var(--g)) calc(2.45rem * var(--g)); background: var(--surface-3); }
+.scope-lbl { align-self: start; padding-top: 0.28rem; }
+.scope-box { display: flex; flex-direction: column; gap: calc(0.42rem * var(--g)); }
+.kind-pills { display: flex; flex-wrap: wrap; gap: calc(0.28rem * var(--g)); }
+.kind-pill { border: 1px solid var(--border); background: var(--surface-2); color: var(--text-muted); border-radius: calc(5px * var(--r)); padding: 0.18rem 0.52rem; font: inherit; font-size: 0.85rem; cursor: pointer; }
+.kind-pill:hover { color: var(--text); background: var(--hover); }
+.kind-pill.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--text); }
+.exts-in { width: min(22rem, 100%); }
 .fkind { width: round(11.2rem, 1px); }
 .bar { height: 0.21rem; background: var(--surface-3); overflow: hidden; }
 .bar .fill { height: 100%; background: var(--accent); transition: width 0.2s linear; }

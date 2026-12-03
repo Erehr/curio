@@ -26,6 +26,9 @@ fn field_json(f: &FieldDef, readers: &[crate::core::metadata::readers::ReaderInf
     let mut j = to_json(f)?;
     j["readers"] = json!(readers.iter().filter(|r| r.fills(&f.key)).map(|r| r.id.clone()).collect::<Vec<_>>());
     j["needsScan"] = json!(f.needs_scan);
+    j["readOnly"] = json!(f.read_only);
+    j["kinds"] = json!(f.kinds);
+    j["exts"] = json!(f.exts);
     j["pair"] = json!(f.pair);
     j["filterGroup"] = json!(f.filter_group);
     Ok(j)
@@ -99,6 +102,15 @@ pub(super) struct FieldDefine {
     /// Switched on without reading the files yet; `field.rescan` reads them.
     #[serde(default)]
     needs_scan: Option<bool>,
+    /// Shown as a read-only row in the Inspector and hidden when empty.
+    #[serde(default)]
+    read_only: Option<bool>,
+    /// Asset kinds this field applies to (empty means all, unless `exts` is set).
+    #[serde(default)]
+    kinds: Option<Vec<String>>,
+    /// File extensions this field applies to, lowercase without dot (empty means all, unless `kinds` is set).
+    #[serde(default)]
+    exts: Option<Vec<String>>,
 }
 
 pub(super) fn field_define(c: &Ctx, p: FieldDefine) -> ApiResult {
@@ -128,7 +140,13 @@ pub(super) fn field_define(c: &Ctx, p: FieldDefine) -> ApiResult {
     macro_rules! set {
         ($($name:ident),*) => { $(if let Some(v) = p.$name { f.$name = v; })* };
     }
-    set!(label, description, options, format, widget, visible, sort_order, own_filter, filter_kind, needs_scan);
+    set!(label, description, options, format, widget, visible, sort_order, own_filter, filter_kind, needs_scan, read_only);
+    if let Some(kinds) = p.kinds {
+        f.kinds = kinds.into_iter().map(|s| s.trim().to_ascii_lowercase()).filter(|s| !s.is_empty()).collect();
+    }
+    if let Some(exts) = p.exts {
+        f.exts = exts.into_iter().map(|s| s.trim().trim_start_matches('.').to_ascii_lowercase()).filter(|s| !s.is_empty()).collect();
+    }
     if p.default_value.is_some() {
         f.default_value = p.default_value.filter(|s| !s.is_empty());
     }

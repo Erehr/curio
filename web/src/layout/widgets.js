@@ -123,6 +123,7 @@ export const WIDGETS = {
   'w.tags': { icon: 'bookmark', group: 'item', scroll: true, panel: true, when: 'some' },
   'w.folders': { icon: 'folder', group: 'item', scroll: true, panel: true, when: 'some' },
   'w.properties': { icon: 'list-details', group: 'item', scroll: true, panel: true, when: 'some' },
+  'w.fields': { icon: 'forms', group: 'item', scroll: true, panel: true, when: 'one' },
   'w.rating': { icon: 'star', group: 'item', scroll: true, panel: true, when: 'some', headless: true },
   'w.dimensions': { icon: 'dimensions', group: 'property', scroll: true, panel: true, when: 'one', headless: true },
   'w.duration': { icon: 'clock', group: 'property', scroll: true, panel: true, when: 'one', headless: true },
@@ -191,7 +192,7 @@ export function widgetInfo(id, contrib = null, fields = null, actions = null) {
 
 const HEADER_ROW = ['b.menu', 'spacer@2', 'b.add', 'b.libswitch', 'b.library']
 // what the Inspector shows for selected items, on the screens of each kind of item (image, video, other)
-const ITEM_DEFAULT = ['w.preview', 'w.palette', 'w.name', 'w.annotation', 'w.url', 'w.rating', 'w.tags', 'w.folders', 'w.parts', 'w.properties', 'exif.camera', 'ai.generation', 'ai.model', 'curio.fonts.info', 'curio.models.info', 'audio.tags', 'audio.info', 'video.info', 'w.batch']
+const ITEM_DEFAULT = ['w.preview', 'w.palette', 'w.name', 'w.annotation', 'w.url', 'w.rating', 'w.tags', 'w.folders', 'w.parts', 'w.properties', 'w.fields', 'exif.camera', 'ai.generation', 'ai.model', 'curio.fonts.info', 'curio.models.info', 'audio.tags', 'audio.info', 'video.info', 'w.batch']
 // the screens items show on, whose Inspector is the one a selection of them gets
 export const ITEM_SCREENS = ['image', 'video', 'other']
 // and Format plugins' screens, which are those of items too

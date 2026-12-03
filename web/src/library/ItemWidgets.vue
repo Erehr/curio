@@ -48,7 +48,7 @@ function toggleCollapsed() {
   state.value.collapsed = !collapsed.value
   saveUi()
 }
-const HEADED = new Set(['w.tags', 'w.folders', 'w.properties', 'w.file', 'w.parts'])
+const HEADED = new Set(['w.tags', 'w.folders', 'w.properties', 'w.fields', 'w.file', 'w.parts'])
 const headed = computed(() => HEADED.has(type.value) || (!!info.value?.plugin && !info.value.headless) || !!info.value?.field)
 const heading = computed(() => (HEADED.has(type.value) ? t(`inspector.headings.${type.value.slice(2)}`) : info.value?.label))
 // the files grouped into the item, with the item's own file first
@@ -327,7 +327,13 @@ const partTip = (p) => (p.status === 'Ok' ? p.name : p.status === 'Offline' ? t(
           <div class="kv"><span>{{ $t('inspector.props.created') }}</span><span class="mono">{{ fmtDate(a.ctime) }}</span></div>
           <div class="kv"><span>{{ $t('inspector.props.modified') }}</span><span class="mono">{{ fmtDate(a.mtime) }}</span></div>
         </div>
-        <FieldEditor v-for="f in userFields" :key="f.id" :field="f" :values="values[f.id] || []" :ids="[a.id]" />
+      </template>
+
+      <template v-else-if="type === 'w.fields'">
+        <div v-if="userFields.some((f) => f.read_only)" class="props">
+          <FieldEditor v-for="f in userFields.filter((x) => x.read_only)" :key="f.id" :field="f" :values="values[f.id] || []" :ids="[a.id]" readonly />
+        </div>
+        <FieldEditor v-for="f in userFields.filter((x) => !x.read_only)" :key="f.id" :field="f" :values="values[f.id] || []" :ids="[a.id]" />
       </template>
 
       <div v-else-if="type === 'w.rating'" class="rating-row">
@@ -379,7 +385,7 @@ const partTip = (p) => (p.status === 'Ok' ? p.name : p.status === 'Offline' ? t(
         <div class="row wrap"><button class="add-btn" @click="splitItem"><AppIcon name="arrows-split-2" /> {{ $t('inspector.parts.split') }}</button></div>
       </div>
 
-      <FieldEditor v-else-if="info?.field" :field="info.field" :values="values[info.field.id] || []" :ids="[a.id]" />
+      <FieldEditor v-else-if="info?.field" :field="info.field" :values="values[info.field.id] || []" :ids="[a.id]" :readonly="!!info.field.read_only" no-label />
       <template v-else-if="info?.plugin">
         <FieldEditor v-for="f in pluginFields" :key="f.id" :field="f" :values="values[f.id] || []" :ids="[a.id]" :suffixes="suffixesOf(f)" readonly />
       </template>

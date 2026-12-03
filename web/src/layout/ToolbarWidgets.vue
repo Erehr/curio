@@ -65,14 +65,14 @@ const sortItems = computed(() => {
 const sortGroups = computed(() => {
   const current = sortValue.value
   const fits = (value, ok) => ok || value === current
-  const fields = S.sidebar.fields.filter((f) => sortsBy(f) && fits('field:' + f.key, fitsView(f, viewHolds.value.exts)))
+  const fields = S.sidebar.fields.filter((f) => sortsBy(f) && fits('field:' + f.key, fitsView(f, viewHolds.value.exts, viewHolds.value.kinds)))
   const groups = groupFields(fields, 'field:')
   const seen = new Set(fields.map((f) => 'field:' + f.key))
   // a plugin's sort by a field switched off stays listed under its plugin, saying so
   for (const s of S.contrib.sorts || []) {
     if (!s.field || seen.has('field:' + s.field)) continue
     const fd = S.sidebar.fields.find((f) => f.key === s.field)
-    if (!fits('field:' + s.field, fitsView(fd || {}, viewHolds.value.exts))) continue
+    if (!fits('field:' + s.field, fitsView(fd || {}, viewHolds.value.exts, viewHolds.value.kinds))) continue
     const owner = fd?.owner || s.plugin || 'plugin'
     let g = groups.find((x) => x.id === owner)
     if (!g) {
@@ -98,7 +98,7 @@ const groupItems = computed(() =>
 const groupGroups = computed(() => {
   const current = groupValue.value
   const fits = (value, ok) => ok || value === current
-  return groupFields(S.sidebar.fields.filter((f) => sortsBy(f) && fits('field:' + f.key, fitsView(f, viewHolds.value.exts))), 'field:')
+  return groupFields(S.sidebar.fields.filter((f) => sortsBy(f) && fits('field:' + f.key, fitsView(f, viewHolds.value.exts, viewHolds.value.kinds))), 'field:')
 })
 const groupValue = computed({
   get: () => {

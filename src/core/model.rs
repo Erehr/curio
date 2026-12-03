@@ -463,6 +463,15 @@ pub struct FieldDef {
     /// Switched on without reading the files it applies to.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub needs_scan: bool,
+    /// Shown as a read-only Properties-style row in the Inspector (hidden when empty); values can still be set via API, actions or batch edit.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub read_only: bool,
+    /// Asset kinds this field applies to (empty = all, unless `exts` is set).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub kinds: Vec<String>,
+    /// File extensions this field applies to, lowercase without dot (empty = all, unless `kinds` is set).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub exts: Vec<String>,
     /// Unknown keys from a newer version of Curio, preserved on save.
     #[serde(flatten, default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub extra: std::collections::BTreeMap<String, serde_json::Value>,
@@ -505,6 +514,9 @@ impl FieldDef {
             pair: None,
             filter_group: None,
             needs_scan: false,
+            read_only: false,
+            kinds: vec![],
+            exts: vec![],
             extra: std::collections::BTreeMap::new(),
         }
     }

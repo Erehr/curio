@@ -297,7 +297,13 @@ pub(super) async fn sidebar(state: tauri::State<'_, AppState>, sent: Option<f64>
             j["readers"] = serde_json::json!(fill.iter().map(|r| r.id.as_str()).collect::<Vec<_>>());
             // the extensions of the files it applies to; null when it applies to every file
             let every = fill.is_empty() || fill.iter().any(|r| r.exts.is_empty());
-            j["exts"] = if every { serde_json::Value::Null } else { serde_json::json!(fill.iter().flat_map(|r| r.exts.iter()).collect::<std::collections::BTreeSet<_>>()) };
+            j["exts"] = if !f.exts.is_empty() {
+                serde_json::json!(f.exts)
+            } else if every {
+                serde_json::Value::Null
+            } else {
+                serde_json::json!(fill.iter().flat_map(|r| r.exts.iter()).collect::<std::collections::BTreeSet<_>>())
+            };
             j
         }).collect();
         lap("fields");

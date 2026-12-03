@@ -252,6 +252,16 @@ export function mergeUi(ui) {
   delete out.workspaces
   delete out.workspace
   out.layouts = Object.fromEntries(Object.entries(out.layouts || {}).filter(([, l]) => l?.zonesV === LAYOUT_V).map(([n, l]) => [n, knownModes({ ...defaultArrangement(), ...l })]))
+  // add the Custom fields widget once to saved screen layouts that already had Properties
+  if (!out.fieldsWidgetMigrated) {
+    for (const l of Object.values(out.layouts)) {
+      for (const sc of Object.values(l.screens || {})) {
+        const ins = sc?.inspector
+        if (Array.isArray(ins) && ins.includes('w.properties') && !ins.includes('w.fields')) ins.splice(ins.indexOf('w.properties') + 1, 0, 'w.fields')
+      }
+    }
+    out.fieldsWidgetMigrated = true
+  }
   out.layoutFor = { ...DEFAULT_FOR, ...out.layoutFor }
   for (const slot of ['horizontal', 'vertical']) if (!out.layouts[out.layoutFor[slot]] && !isBuiltinLayout(out.layoutFor[slot])) out.layoutFor[slot] = DEFAULT_FOR[slot]
   const rawDisplay = ui.display

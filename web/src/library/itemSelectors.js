@@ -2,6 +2,9 @@
 import { computed } from 'vue'
 import { S } from '../app/state.js'
 import { sizeText } from '../shared/numbers.js'
+import { fieldFitsAsset } from '../filters/query.js'
+import { activeZones } from '../layout/arrangement.js'
+import { baseOf } from '../layout/widgets.js'
 
 export const detail = computed(() => S.detail)
 export const asset = computed(() => S.detail?.asset)
@@ -32,8 +35,11 @@ export const pageCount = computed(() => {
   return v ? v.num ?? v.text : null
 })
 
-/** Fields the person made themselves, shown with the properties. */
-export const userFields = computed(() => S.sidebar.fields.filter((f) => f.visible && f.owner === 'user'))
+/** Fields the person made themselves for this item, shown in the Custom fields widget (skipping any placed as their own widget, and read-only ones that are empty). */
+export const userFields = computed(() => {
+  const placed = new Set(Object.values(activeZones() || {}).flat().map(baseOf).filter((id) => id.startsWith('field:')).map((id) => id.slice(6)))
+  return S.sidebar.fields.filter((f) => f.visible && f.indexed !== false && f.owner === 'user' && !placed.has(f.key) && fieldFitsAsset(f, asset.value) && (!f.read_only || (fieldValues.value[f.id] || []).length > 0))
+})
 
 /** A plugin widget's fields for this item: those with a value, and the plugin's own filled by hand (which can be filled in); a field paired with another listed one (each LoRA's strength with its LoRA) goes on that one's rows. */
 export function pluginFieldsOf(w) {
@@ -50,5 +56,9 @@ export function widgetEmpty(info, type) {
   const a = asset.value
   const w = info?.plugin
   if (w) return (!!w.kinds?.length && !w.kinds.includes(a?.kind)) || (!!w.exts?.length && !w.exts.includes(String(a?.ext).toLowerCase())) || !pluginFieldsOf(w).length
-  return (type === 'w.parts' && !a?.parts) || (type === 'w.palette' && !a?.palette?.length) || (type === 'w.dimensions' && !hasDimensions(a)) || (type === 'w.duration' && !a?.duration) || (type === 'w.pages' && !pageCount.value)
+  if (info?.field) {
+    const f = info.field
+    return f.indexed === false || !fieldFitsAsset(f, a) || (f.read_only && !(fieldValues.value[f.id] || []).length)
+  }
+  return (type === 'w.fields' && !userFields.value.length) || (type === 'w.parts' && !a?.parts) || (type === 'w.palette' && !a?.palette?.length) || (type === 'w.dimensions' && !hasDimensions(a)) || (type === 'w.duration' && !a?.duration) || (type === 'w.pages' && !pageCount.value)
 }

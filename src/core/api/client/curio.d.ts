@@ -227,6 +227,12 @@ declare namespace Curio {
     readers: string[];
     /** Switched on without reading its files yet. */
     needsScan: boolean;
+    /** Shown as a read-only row in the Inspector and hidden when empty. */
+    readOnly: boolean;
+    /** Asset kinds this field applies to; empty means all unless exts is set. */
+    kinds: string[];
+    /** File extensions this field applies to; empty means all unless kinds is set. */
+    exts: string[];
   }
 
   interface FieldCoverage {
@@ -1514,6 +1520,8 @@ declare namespace Curio {
   interface FieldDefineParams {
     defaultValue?: string;
     description?: string;
+    /** File extensions this field applies to, lowercase without dot (empty means all, unless `kinds` is set). */
+    exts?: string[];
     /** Number fields of one owner with the same name here are one filter of that name, with a range for each; empty takes the field out. */
     filterGroup?: string;
     /** How that filter asks: list, range, text or has; empty picks by type. */
@@ -1523,6 +1531,8 @@ declare namespace Curio {
     indexed?: boolean;
     /** Lower case, used in queries: `steps >= 20`. */
     key: string;
+    /** Asset kinds this field applies to (empty means all, unless `exts` is set). */
+    kinds?: string[];
     label?: string;
     /** Switched on without reading the files yet; `field.rescan` reads them. */
     needsScan?: boolean;
@@ -1532,6 +1542,8 @@ declare namespace Curio {
     ownFilter?: boolean;
     /** The key of the field this one only makes sense with, as `lora_strength` with `lora`. */
     pair?: string;
+    /** Shown as a read-only row in the Inspector and hidden when empty. */
+    readOnly?: boolean;
     sortOrder?: number;
     /** text, integer, float, boolean, date, datetime, single_select, multi_select, json, url or file_ref; needed for a new field. */
     type?: string;

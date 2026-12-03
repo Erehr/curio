@@ -165,7 +165,7 @@ const STRUCTURED = /[=<>~]|\b[\w.]+:|\b(AND|OR|NOT|CONTAINS|IS|IN|HAS|WITHIN|BET
 
 // what a field's owner is called and its icon where fields are grouped by it
 const OWNERS = { user: 'user', 'builtin.format.image': 'image', 'builtin.format.video': 'video', 'builtin.format.audio': 'audio', 'builtin.format.document': 'document', 'builtin.format.archive': 'archive', 'builtin.format': 'format' }
-const OWNER_ICONS = { user: 'user', 'builtin.format.image': 'photo', 'builtin.format.video': 'video', 'builtin.format.audio': 'music', 'builtin.format.font': 'typography', 'builtin.format.document': 'file-text', 'builtin.format.archive': 'file-zip', 'builtin.format': 'puzzle' }
+const OWNER_ICONS = { user: 'forms', 'builtin.format.image': 'photo', 'builtin.format.video': 'video', 'builtin.format.audio': 'music', 'builtin.format.font': 'typography', 'builtin.format.document': 'file-text', 'builtin.format.archive': 'file-zip', 'builtin.format': 'puzzle' }
 export const ownerName = (o) => (OWNERS[o] ? t(`filters.owners.${OWNERS[o]}`) : null) || S.contrib.names?.[o] || (o || '').split('.').pop().replace(/[-_]/g, ' ').replace(/^./, (c) => c.toUpperCase())
 export const ownerIcon = (o) => S.contrib.icons?.[o] || OWNER_ICONS[o] || 'puzzle'
 export const FIELD_ICONS = { integer: 'numbers', float: 'numbers', boolean: 'toggle-left', date: 'calendar', datetime: 'calendar', multi_select: 'tags', single_select: 'list', url: 'link', json: 'braces' }
@@ -185,8 +185,24 @@ export const indexedFields = () => S.sidebar.fields.filter((f) => f.indexed !== 
 /** Items can be sorted by it. */
 const SORTABLE_TYPES = new Set(['text', 'integer', 'float', 'boolean', 'date', 'datetime', 'single_select', 'url', 'file_ref'])
 export const sortsBy = (f) => f.indexed !== false && !f.pair && SORTABLE_TYPES.has(f.type)
-/** A field fits a view when its readers apply to every kind of file in it, so each item can have a value; one filled by hand, or by readers of every file, fits any. `exts`: the view's extensions, null while not known. */
-export const fitsView = (f, exts) => !exts || !f.exts || [...exts].every((e) => f.exts.includes(e))
+/** Whether a field applies to an asset's kind/extension. Empty kinds and exts means all items; when either is set, a match on either applies. */
+export function fieldFitsAsset(f, item) {
+  if (!f || !item) return true
+  const kinds = f.kinds || []
+  const exts = f.exts || []
+  if (!kinds.length && !exts.length) return true
+  const ext = String(item.ext || '').toLowerCase()
+  return kinds.includes(item.kind) || exts.includes(ext)
+}
+/** A field fits a view when its readers or scope apply to the files in it. `exts`/`kinds`: the view's extensions and kinds, null while not known. */
+export function fitsView(f, exts, kinds = null) {
+  const fk = f.kinds || []
+  const fe = f.exts || []
+  if (!fk.length && !fe.length) return true
+  if (fk.length && kinds && [...kinds].some((k) => fk.includes(k))) return true
+  if (fe.length && exts && [...exts].some((e) => fe.includes(e))) return true
+  return (!fk.length || !kinds) && (!fe.length || !exts)
+}
 /** The fields offered in the search scope: the indexed ones the full-text index holds. */
 export const searchableFields = () => indexedFields().filter((f) => ['text', 'single_select', 'multi_select', 'url'].includes(f.type))
 
