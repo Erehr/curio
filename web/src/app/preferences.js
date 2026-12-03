@@ -275,6 +275,20 @@ export function mergeUi(ui) {
   } else if (!out.display.listCols?.length) {
     out.display.listCols = defaultDisplay().listCols
   }
+  // preview moved out of the name column into its own default column; migrate once so hiding Preview stays saved
+  if (!out.listPreviewColumnMigrated) {
+    if (out.display.listCols?.some((c) => c.id === 'name') && !out.display.listCols.some((c) => c.id === 'preview')) {
+      out.display.listCols = [{ id: 'preview', w: 90 }, ...out.display.listCols]
+    }
+    for (const libViews of Object.values(out.folderViews || {})) {
+      for (const v of Object.values(libViews || {})) {
+        if (Array.isArray(v?.listCols) && v.listCols.some((c) => c.id === 'name') && !v.listCols.some((c) => c.id === 'preview')) {
+          v.listCols = [{ id: 'preview', w: 90 }, ...v.listCols]
+        }
+      }
+    }
+    out.listPreviewColumnMigrated = true
+  }
   // dimensions and note were separate flags before cardFields
   if (!Array.isArray(rawDisplay?.cardFields)) {
     const legacy = []

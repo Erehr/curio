@@ -541,8 +541,8 @@ impl Db {
         }
         let mut seen: HashSet<&str> = HashSet::new();
         let mut always = 0u8;
-        let mut has_tags = false;
         let mut sets: Vec<HashSet<AssetId>> = Vec::new();
+        let mut chip_sets: Vec<HashSet<AssetId>> = Vec::new();
         // a few items are looked up by themselves, not through the whole library
         const FEW: usize = 2000;
         let few: Vec<String> = if rows.len() <= FEW { rows.chunks(500).map(|c| c.iter().map(|(id, _)| id.to_string()).collect::<Vec<_>>().join(",")).collect() } else { vec![] };
@@ -567,7 +567,7 @@ impl Db {
                 continue;
             }
             match key {
-                "tags" => has_tags = true,
+                "tags" => chip_sets.push(query_ids("SELECT DISTINCT asset_id FROM asset_tags WHERE true", "asset_id")?),
                 "size" | "added" | "kind" | "path" => always = always.saturating_add(1),
                 "note" => sets.push(query_ids("SELECT id FROM assets WHERE annotation <> ''", "id")?),
                 "dimensions" => sets.push(query_ids("SELECT id FROM assets WHERE width > 0 AND height > 0 AND kind IN ('image', 'video')", "id")?),
@@ -582,15 +582,20 @@ impl Db {
                 _ => {
                     if let Some(fk) = key.strip_prefix("field:") {
                         if let Some(f) = cat.by_key.get(&fk.to_lowercase()) {
-                            if f.visible && f.indexed && f.ftype != FieldType::Json {
-                                sets.push(query_ids(&format!("SELECT DISTINCT asset_id FROM field_values WHERE field_id = {} AND ((text_value IS NOT NULL AND text_value <> '') OR num_value IS NOT NULL)", f.id), "asset_id")?);
+                            let paired_hidden = f.pair.as_deref().is_some_and(|pk| pk != f.key && cat.by_key.get(&pk.to_lowercase()).is_some_and(|g| g.visible && g.indexed));
+                            if f.visible && f.indexed && f.ftype != FieldType::Json && !paired_hidden {
+                                let ids = query_ids(&format!("SELECT DISTINCT asset_id FROM field_values WHERE field_id = {} AND ((text_value IS NOT NULL AND text_value <> '') OR num_value IS NOT NULL)", f.id), "asset_id")?;
+                                if f.ftype == FieldType::MultiSelect {
+                                    chip_sets.push(ids);
+                                } else {
+                                    sets.push(ids);
+                                }
                             }
                         }
                     }
                 }
             }
         }
-        let tagged = if has_tags { Some(query_ids("SELECT DISTINCT asset_id FROM asset_tags WHERE true", "asset_id")?) } else { None };
         for (i, (id, _)) in rows.iter().enumerate() {
             let mut count = always;
             for s in &sets {
@@ -598,8 +603,13 @@ impl Db {
                     count = count.saturating_add(1);
                 }
             }
-            let tag_bit = tagged.as_ref().map_or(0u8, |t| t.contains(id) as u8);
-            out[i] = (count.min(127) << 1) | tag_bit;
+            let mut chips = 0u8;
+            for s in &chip_sets {
+                if s.contains(id) {
+                    chips = chips.saturating_add(1);
+                }
+            }
+            out[i] = (count.min(31) << 3) | chips.min(7);
         }
         Ok(out)
     }

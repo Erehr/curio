@@ -30,7 +30,7 @@ pub(super) struct SearchReq {
     /// A folder inside a location (`scope` = "rootdir"), relative, with `/` between levels.
     #[serde(default)]
     scope_path: String,
-    /// Active tile card field ids: when non-empty, the answer includes one byte per match encoding whether `tags` is present (bit 0) and the count of populated non-tag card fields (bits 1..7).
+    /// Active tile card field ids: when non-empty, the answer includes one byte per match encoding the count of populated pill rows (`tags` and multi-select fields, bits 0..2) and populated regular card fields (bits 3..7).
     #[serde(default)]
     card_fields: Vec<String>,
     #[serde(default)]

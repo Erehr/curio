@@ -15,7 +15,7 @@ import { rem } from '../shared/rem.js'
 import { t } from '../shared/i18n.js'
 
 // The list view's header: click a column to sort by it (again to turn it around), drag the edge on its right to resize it, drag the name to move it, right-click for fitting and hiding. The + opens the list of every column there is.
-const props = defineProps({ pad: Number, scrollbar: Number, contentWidth: Number, room: Number, offset: Number, nameLead: Number })
+const props = defineProps({ pad: Number, scrollbar: Number, contentWidth: Number, room: Number, offset: Number })
 const lay = computed(() => shownL())
 const every = computed(() => allColumns(S.sidebar.fields, S.contrib.columns))
 const cols = computed(() => lay.value.listCols.map((c) => {
@@ -73,8 +73,6 @@ const entryOf = (c) => lay.value.listCols.find((x) => x.id === c.id)
 const cellsOf = (c) => document.querySelectorAll(`.lrow > [data-col="${CSS.escape(c.id)}"]`)
 const visibleRows = () => document.querySelectorAll('.lrow[data-item]')
 const previewWidth = () => Math.round(Math.max(0, listRowHeight(lay.value.size) - 10) * 1.25)
-// the name's column is as wide as its text; the thumbnail before it is the rows' own
-const widthOf = (c) => c.w + (c.id === 'name' ? props.nameLead || 0 : 0)
 // text width on one line, independent of the element's current box width
 let measurer = null
 function textWidth(el) {
@@ -88,15 +86,15 @@ function tagChipWidth(name) {
   measurer.font = `${root * 0.85}px ${getComputedStyle(document.body).fontFamily}`
   return Math.ceil(measurer.measureText(name).width + rem(TAG_PAD))
 }
-// a tag is never cut in half up to MAX_TAG_MIN: the column is at least as wide as the widest tag in view
+// a tag or chip is never cut in half up to MAX_TAG_MIN: the column is at least as wide as the widest pill in view
 function minWidth(c) {
   let w = rem(MIN_COL)
-  if (c.render === 'tags') {
+  if (c.render === 'tags' || c.render === 'chips') {
     const cap = rem(MAX_TAG_MIN)
     for (const row of visibleRows()) {
-      const tags = S.cells.get(Number(row.dataset.item))?.tags
-      if (!tags) continue
-      for (const tag of tags) w = Math.max(w, Math.min(cap, tagChipWidth(tag.name)))
+      const cell = S.cells.get(Number(row.dataset.item))
+      const names = c.render === 'tags' ? (cell?.tags || []).map((t) => t.name) : c.chips?.(cell) || []
+      for (const name of names) w = Math.max(w, Math.min(cap, tagChipWidth(name)))
     }
   }
   return Math.ceil(w)
@@ -109,12 +107,13 @@ function fitWidth(c) {
     w = Math.max(w, previewWidth())
     return Math.min(MAX_FIT, Math.max(minWidth(c), Math.ceil(w) + 2))
   }
-  if (c.render === 'tags') {
+  if (c.render === 'tags' || c.render === 'chips') {
     const gap = rem(CHIP_GAP) * spacingScale()
     for (const row of visibleRows()) {
-      const tags = S.cells.get(Number(row.dataset.item))?.tags
-      if (!tags?.length) continue
-      w = Math.max(w, tags.reduce((n, tag) => n + tagChipWidth(tag.name), 0) + gap * (tags.length - 1))
+      const cell = S.cells.get(Number(row.dataset.item))
+      const names = c.render === 'tags' ? (cell?.tags || []).map((t) => t.name) : c.chips?.(cell) || []
+      if (!names.length) continue
+      w = Math.max(w, names.reduce((n, name) => n + tagChipWidth(name), 0) + gap * (names.length - 1))
     }
     return Math.min(MAX_FIT, Math.max(minWidth(c), Math.ceil(w) + 2))
   }
@@ -381,7 +380,7 @@ const menuItems = () => {
 <template>
   <div ref="head" class="list-head" @contextmenu.prevent="headMenu($event)">
     <div class="lh-inner" :style="{ width: contentWidth + 'px', transform: `translateX(${-offset}px)`, paddingLeft: pad + 'px', paddingRight: pad + Math.round(rem(ROW_END)) + 'px' }">
-    <div v-for="(c, i) in cols" :key="c.id" class="lh" :class="{ on: sortedBy(lay.sort, c), fixed: !c.sort }" :style="{ width: widthOf(c) + 'px' }" :data-col="c.id" :data-drop="'lcol:' + i" @pointerdown="dragColumn($event, i)" @click="clickColumn(c)" @contextmenu.prevent.stop="headMenu($event, c)">
+    <div v-for="(c, i) in cols" :key="c.id" class="lh" :class="{ on: sortedBy(lay.sort, c), fixed: !c.sort }" :style="{ width: c.w + 'px' }" :data-col="c.id" :data-drop="'lcol:' + i" @pointerdown="dragColumn($event, i)" @click="clickColumn(c)" @contextmenu.prevent.stop="headMenu($event, c)">
       <span class="ellipsis">{{ c.label }}</span>
       <AppIcon v-if="sortedBy(lay.sort, c)" :name="lay.sort.desc ? 'arrow-down' : 'arrow-up'" :size="13" />
       <span class="edge after" @pointerdown="resize($event, c)" @click.stop @dblclick.stop="fit([c])" />

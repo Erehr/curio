@@ -63,7 +63,7 @@ export function visibleFolderIndices(F, lo, hi) {
   return out
 }
 
-// `extra` (one byte per item, or null) encodes active card fields present on each card: bit 0 adds `tagsH`, bits 1..7 multiply `infoH`, plus `padH` once when `caption` is 0; rows in Grid/Justified keep their row's tallest caption.
+// `extra` (one byte per item, or null) encodes active card fields present on each card: bits 0..2 count pill rows (`tagsH`), bits 3..7 count regular rows (`infoH`), plus `padH` once when `caption` is 0; rows in Grid/Justified keep their row's tallest caption.
 // When `secOpts` (`{ groups, collapsed, headerH, sectionGap, collapsedGap }`) is given, items are laid out per collapsible section with Masonry columns and Justified rows resetting cleanly at each header.
 export function computeLayout(mode, aspects, width, size, gap, caption, extra = null, infoH = 0, tagsH = 0, padH = 0, secOpts = null) {
   width = Math.max(50, width)
@@ -79,7 +79,7 @@ export function computeLayout(mode, aspects, width, size, gap, caption, extra = 
   const extraH = (i) => {
     const b = extra?.[i] || 0
     if (!b) return 0
-    return (caption ? 0 : padH) + (b & 1 ? tagsH : 0) + (b >> 1) * infoH
+    return (caption ? 0 : padH) + (b & 7) * tagsH + (b >> 3) * infoH
   }
   const rowExtra = (from, to) => {
     if (!extra) return 0

@@ -29,10 +29,8 @@ const kindOfItem = (it) => {
   return KINDS.has(it.kind) ? t(`filters.kinds.${it.kind}`) : it.kind
 }
 const col = (id, rest) => ({ id, get label() { return t(`grid.columns.${id}`) }, ...rest })
-// its width is the text's; the thumbnail before it, when there is no preview column, is sized by the rows
 export const NAME_COLUMN = { id: 'name', get label() { return t('grid.header.name') }, icon: 'file-text', w: 300, sort: 'name', render: 'name' }
 export const BUILTIN_COLUMNS = [
-  // the thumbnail as a column of its own, to move or size; the name then goes without it
   col('preview', { icon: 'photo', w: 90, render: 'thumb' }),
   col('tags', { icon: 'bookmark', w: 150, render: 'tags' }),
   col('dimensions', { icon: 'dimensions', w: 96, sort: 'resolution', mono: true, value: (it) => (it.width && it.height && (it.kind === 'image' || it.kind === 'video') ? `${it.width} × ${it.height}` : '') }),
@@ -51,6 +49,7 @@ export const BUILTIN_COLUMNS = [
   col('path', { icon: 'folder-open', w: 260, mono: true, cell: (c) => c?.asset?.abs_path || '' }),
 ]
 const FIELD_ICONS = { integer: 'numbers', float: 'numbers', boolean: 'toggle-left', date: 'calendar', datetime: 'calendar', multi_select: 'tags', single_select: 'list', url: 'link', json: 'braces' }
+const MONO_TYPES = new Set(['integer', 'float', 'date', 'datetime', 'url', 'file_ref'])
 // numeric field labels like "Progress (%)" or "Bit rate (kb/s)" carry their unit in trailing parentheses
 const UNIT_RE = /^(.*?)\s*\(([^()]+)\)$/
 function parseUnit(label) {
@@ -66,12 +65,33 @@ function fieldValue(f, v, unit = '') {
   return ''
 }
 
-/** Everything that can be a column right now: Curio's own, every custom field, and plugins' columns drawn by one of the window's renderers. */
+/** Everything that can be a column right now: Curio's own, every custom field (with paired fields folded into their parent), and plugins' columns drawn by one of the window's renderers. */
 export function allColumns(fields, pluginColumns = []) {
-  const custom = fields.filter((f) => f.visible !== false && f.indexed !== false && f.type !== 'json').map((f) => {
+  const shown = fields.filter((f) => f.visible !== false && f.indexed !== false && f.type !== 'json')
+  const shownKeys = new Set(shown.map((f) => f.key))
+  const pairedFor = (f) => shown.find((g) => g.pair === f.key && g.key !== f.key) || null
+  const custom = shown.filter((f) => !f.pair || f.pair === f.key || !shownKeys.has(f.pair)).map((f) => {
     const numeric = f.type === 'integer' || f.type === 'float'
     const { base, unit } = numeric ? parseUnit(f.label) : { base: f.label, unit: '' }
-    const fmt = (c) => (c?.values || []).filter((v) => v.field_id === f.id).map((v) => fieldValue(f, v, unit)).filter(Boolean).join(', ')
+    const paired = pairedFor(f)
+    const pNumeric = paired && (paired.type === 'integer' || paired.type === 'float')
+    const pUnit = pNumeric ? parseUnit(paired.label).unit : ''
+    const isChips = f.type === 'multi_select'
+    const itemsOf = (c) => {
+      const vals = (c?.values || []).filter((v) => v.field_id === f.id)
+      const pVals = paired ? (c?.values || []).filter((v) => v.field_id === paired.id) : null
+      const pByIdx = pVals ? new Map(pVals.map((v, i) => [v.idx ?? i, fieldValue(paired, v, pUnit)])) : null
+      const out = []
+      for (let i = 0; i < vals.length; i++) {
+        const text = fieldValue(f, vals[i], unit)
+        if (!text) continue
+        const pv = pByIdx?.get(vals[i].idx ?? i)
+        if (pv) out.push(!isChips && pNumeric ? `${text} #${pv}` : `${text} (${pv})`)
+        else out.push(text)
+      }
+      return out
+    }
+    const fmt = (c) => itemsOf(c).join(', ')
     const cardCell = numeric || f.type === 'boolean' ? (c) => {
       const s = fmt(c)
       return s ? `${base}: ${s}` : ''
@@ -81,9 +101,11 @@ export function allColumns(fields, pluginColumns = []) {
       label: f.label,
       icon: FIELD_ICONS[f.type] || 'forms',
       field: f,
-      w: f.type === 'text' ? 180 : 100,
-      sort: f.type !== 'multi_select' ? 'field:' + f.key : null,
-      mono: f.type !== 'text',
+      w: f.type === 'text' || isChips ? 180 : 100,
+      sort: !isChips ? 'field:' + f.key : null,
+      mono: MONO_TYPES.has(f.type),
+      render: isChips ? 'chips' : undefined,
+      chips: isChips ? itemsOf : undefined,
       fieldId: f.id,
       cell: fmt,
       cardCell,
