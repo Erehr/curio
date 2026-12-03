@@ -35,7 +35,7 @@ import DisplayGridListHeader from './DisplayGridListHeader.vue'
 import DisplayGridSectionHeader from './DisplayGridSectionHeader.vue'
 import HoverPlayer from '../formats/HoverPlayer.vue'
 import FontSample from '../formats/FontSample.vue'
-import { allColumns, activeCardFields, fmtDay, fmtDate, listRowHeight } from './listColumns.js'
+import { allColumns, activeCardFields, fmtDay, fmtDate, listRowHeight, sortedBy } from './listColumns.js'
 import { sectionTitle, scopeSubs, openSubfolder, coverOf, coverPic, ensureSubCovers, retryEmptyCovers, subfolderMenuItems, renameSubfolder, deleteSubfolder } from './groupLabels.js'
 import { t } from '../shared/i18n.js'
 
@@ -79,6 +79,7 @@ const columns = computed(() => {
 const rowH = computed(() => listRowHeight(lay.value.size))
 const hasNameCol = computed(() => columns.value.some((c) => c.id === 'name'))
 const subTitleColId = computed(() => (hasNameCol.value ? 'name' : (columns.value.find((c) => c.render !== 'thumb') || columns.value[0])?.id))
+const brightCol = (c) => c.id === 'field:title' || sortedBy(lay.value.sort, c)
 // columns that don't fit scroll sideways rather than squeezing them; each column holds its own horizontal padding (half the inter-column spacing)
 const CELL_PAD = 0.42
 const ROW_END = 2.38
@@ -871,7 +872,7 @@ const thumb = thumbOf
                       <span class="sub-lcount">{{ $t('grid.subfolders.items', { count: subCount(v.sub).toLocaleString() }, subCount(v.sub)) }}</span>
                     </span>
                   </div>
-                  <div v-else class="lcell" :class="{ mono: c.mono }" :style="{ width: c.w + 'px' }" :data-col="c.id">
+                  <div v-else class="lcell" :class="{ mono: c.mono, primary: c.id === subTitleColId || brightCol(c) }" :style="{ width: c.w + 'px' }" :data-col="c.id">
                     <div v-if="c.render === 'thumb'" class="lpic" :style="{ height: rowH - 10 + 'px' }">
                       <img v-if="coverPic(v.sub)" :src="coverPic(v.sub)" class="sub-lpic" draggable="false" />
                       <AppIcon v-else :name="v.sub.icon || 'folder'" :size="subListIcon" class="faint" :style="{ color: v.sub.color || undefined }" />
@@ -938,7 +939,7 @@ const thumb = thumbOf
                     <span class="lname">{{ shownTitle(v.item) }}</span>
                     <AppIcon v-if="v.item.status !== 'Ok'" name="alert-triangle" class="warn" />
                   </div>
-                  <div v-else class="lcell" :class="{ mono: c.mono }" :style="{ width: c.w + 'px' }" :data-col="c.id">
+                  <div v-else class="lcell" :class="{ mono: c.mono, primary: brightCol(c) }" :style="{ width: c.w + 'px' }" :data-col="c.id">
                     <div v-if="c.render === 'thumb'" class="lpic" :class="{ explicit: v.item.explicit }" :style="{ height: rowH - 10 + 'px' }" @mouseenter="listEnter($event, v.item)" @mouseleave="leave(v.item)">
                       <img v-if="v.pic && listSrc(v.item)" :src="listSrc(v.item)" draggable="false" @error="loadFailed(listSrc(v.item))" />
                       <AppIcon v-else-if="!listSrc(v.item)" :name="KIND_ICON[v.item.kind] || 'file'" :size="24" class="faint" />
@@ -1054,6 +1055,7 @@ const thumb = thumbOf
 .lpic img.sub-lpic { width: 100%; height: 100%; object-fit: cover; border-radius: calc(4px * var(--r)); }
 .lname { flex: 1; min-width: 0; line-height: 1.3; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; word-break: break-word; }
 .lcell { flex: none; min-width: 0; box-sizing: border-box; padding-inline: var(--cell-pad); font-size: 0.92rem; color: var(--text-muted); overflow: hidden; }
+.lcell.primary { color: var(--text); }
 .lcell.mono { font-size: 0.85rem; }
 .ltext { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ltags { display: flex; flex-wrap: wrap; gap: calc(0.28rem * var(--g)); overflow: hidden; }

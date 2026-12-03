@@ -36,7 +36,7 @@ function onPickHide() {
 
 const every = computed(() => (props.mode === 'list' ? allColumns(S.sidebar.fields, S.contrib.columns) : cardColumns(S.sidebar.fields, S.contrib.columns)))
 const byId = computed(() => new Map(every.value.map((c) => [c.id, c])))
-const activeList = computed(() => (props.mode === 'list' ? (lay.value.listCols || []).map((c) => c.id) : lay.value.cardFields || []))
+const activeList = computed(() => (props.mode === 'list' ? (lay.value.listCols || []).map((c) => c.id) : lay.value.cardFields || []).filter((id) => byId.value.has(id)))
 const activeSet = computed(() => new Set(activeList.value))
 const isOn = (id) => activeSet.value.has(id)
 const isLocked = (id) => props.mode === 'list' && activeList.value.length <= 1 && isOn(id)

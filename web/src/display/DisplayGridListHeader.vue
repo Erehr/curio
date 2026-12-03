@@ -63,7 +63,7 @@ function toggle(c) {
   const list = lay.value.listCols.map((x) => ({ ...x }))
   const i = list.findIndex((x) => x.id === c.id)
   if (i >= 0) {
-    if (list.length <= 1) return
+    if (cols.value.length <= 1) return
     list.splice(i, 1)
   } else list.push({ id: c.id, w: c.w })
   lay.value.listCols = list
@@ -335,15 +335,19 @@ onBeforeUnmount(() => {
   cancelAnimationFrame(roomFrame)
 })
 function dragColumn(e, i) {
+  const dragged = cols.value[i]
+  if (!dragged) return
   beginDrag(e, {
     drop: (t, zone) => {
-      const list = lay.value.listCols.map((x) => ({ ...x }))
-      const [x] = list.splice(i, 1)
-      list.splice(finalIndex(i, t, zone), 0, x)
-      lay.value.listCols = list
+      const visible = cols.value.map((c) => ({ id: c.id, w: c.w }))
+      const [x] = visible.splice(i, 1)
+      visible.splice(finalIndex(i, t, zone), 0, x)
+      const visibleIds = new Set(visible.map((c) => c.id))
+      const hidden = lay.value.listCols.filter((c) => !visibleIds.has(c.id)).map((c) => ({ ...c }))
+      lay.value.listCols = [...visible, ...hidden]
       saveUi()
     },
-  }, cols.value[i].label, { sort: true, accept: (t) => t.startsWith('lcol:') })
+  }, dragged.label, { sort: true, accept: (t) => t.startsWith('lcol:') })
 }
 const colMainItems = computed(() => every.value.filter((c) => !c.field))
 const colGroups = computed(() => {
