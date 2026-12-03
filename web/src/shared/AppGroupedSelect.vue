@@ -27,11 +27,20 @@ const popMaxH = ref('')
 
 const selected = computed(() => {
   for (const it of props.items) if (it.id === props.modelValue) return { item: it, group: null }
+  let hit = null
+  let group = null
+  let matches = 0
   for (const g of props.groups) {
-    const hit = g.items.find((it) => it.id === props.modelValue)
-    if (hit) return { item: hit, group: g.label }
+    const found = g.items.find((it) => it.id === props.modelValue)
+    if (found) {
+      if (!hit) {
+        hit = found
+        group = g.label
+      }
+      matches++
+    }
   }
-  return null
+  return hit ? { item: hit, group: matches > 1 ? null : group } : null
 })
 
 function toggle(e) {

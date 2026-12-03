@@ -3,11 +3,11 @@ import { computed } from 'vue'
 import Select from 'openvue/select'
 import Button from 'openvue/button'
 import { S } from '../app/state.js'
-import { groupFields, ownerName } from './query.js'
+import { groupFields } from './query.js'
 import AppIcon from '../shared/AppIcon.vue'
 import AppGroupedSelect from '../shared/AppGroupedSelect.vue'
 import SmartFolderDialogRuleValue from './SmartFolderDialogRuleValue.vue'
-import { OPS, opLabel, propLabel, propsWith, allProps, fieldGroups, newGroup, newRule, ruleKey, ruleType, pairedField, fitValue, QUERY_PROP, FIELD_PROP } from './smartRules.js'
+import { BUILTIN_PROPS, OPS, opLabel, propLabel, propsWith, allProps, newGroup, newRule, ruleKey, ruleType, pairedField, fitValue, QUERY_PROP, FIELD_PROP } from './smartRules.js'
 
 // Flat list of rule groups joined by AND; removing every group turns the smart folder into a container for its subfolders.
 const props = defineProps({ groups: { type: Array, required: true }, emptyText: { type: String, default: '' } })
@@ -16,7 +16,7 @@ const ALL_PROPS = computed(() => allProps(S.sidebar.fields))
 const propsFor = (r) => (r.prop === QUERY_PROP[0] ? [QUERY_PROP, ...PROPS.value] : PROPS.value)
 const typeOf = (r) => ruleType(r, ALL_PROPS.value)
 const optionsOf = (r) => ALL_PROPS.value.find((p) => p[0] === ruleKey(r))?.[3] || []
-const anyFieldGroups = computed(() => groupFields(fieldGroups(S.sidebar.fields, ownerName).flatMap((g) => g.items)))
+const anyFieldGroups = computed(() => groupFields(S.sidebar.fields.filter((f) => f.indexed !== false && !f.own_filter && !BUILTIN_PROPS.some((p) => p[0] === f.key))))
 const pairOf = (r) => (r.op === '=' ? pairedField(ruleKey(r), S.sidebar.fields) : null)
 function removeRule(gi, ri) {
   const g = props.groups[gi]

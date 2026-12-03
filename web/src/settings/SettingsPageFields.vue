@@ -10,7 +10,7 @@ import Tag from 'openvue/tag'
 import { S } from '../app/state.js'
 import { L } from '../layout/arrangement.js'
 import { run, toast } from '../app/notify.js'
-import { ownerName, filterKindOf } from '../filters/query.js'
+import { fieldOwners, ownerName, filterKindOf } from '../filters/query.js'
 import { pollStatus } from '../library/lifecycle.js'
 import { call, errorText } from '../platform/ipc.js'
 import AppIcon from '../shared/AppIcon.vue'
@@ -21,12 +21,16 @@ import { t } from '../shared/i18n.js'
 const props = defineProps({ plugins: { type: Array, default: () => [] } })
 const n = (x) => (x || 0).toLocaleString()
 const readsFiles = (f) => !!f.readers?.length
+const readsFilesFor = (f, owner) => (f.readers || []).some((id) => id.startsWith(owner + '/'))
+const otherOwners = (f, owner) => fieldOwners(f).filter((o) => o !== owner)
 const fields = computed(() => S.sidebar.fields)
 const own = computed(() => fields.value.filter((f) => f.owner === 'user'))
 const iconOf = (owner) => props.plugins.find((p) => p.id === owner)?.icon || 'puzzle'
 function groupsOf(list) {
   const m = new Map()
-  for (const f of list) m.has(f.owner) ? m.get(f.owner).push(f) : m.set(f.owner, [f])
+  for (const f of list) {
+    for (const owner of fieldOwners(f)) m.has(owner) ? m.get(owner).push(f) : m.set(owner, [f])
+  }
   return [...m].map(([owner, items]) => ({ owner, label: ownerName(owner), icon: iconOf(owner), items: items.sort((a, b) => a.label.localeCompare(b.label)) })).sort((a, b) => a.label.localeCompare(b.label))
 }
 const sourceGroups = computed(() => groupsOf(fields.value.filter((f) => f.owner !== 'user')))
@@ -43,15 +47,15 @@ async function loadCoverage() {
 onMounted(loadCoverage)
 watch(() => fields.value.map((f) => f.key + (f.indexed === false ? '-' : '+')).join(), loadCoverage)
 watch(() => (S.status.jobs || []).map((j) => j.id), (now, before) => before?.some((id) => !now.includes(id)) && loadCoverage())
-const keysOf = (list) => list.filter((f) => f.indexed !== false && readsFiles(f)).map((f) => f.key)
+const keysOf = (list, owner) => list.filter((f) => f.indexed !== false && readsFilesFor(f, owner)).map((f) => f.key)
 const sumOf = (list, k) => list.reduce((s, f) => s + (cov.value[f.key]?.[k] || 0), 0)
 const kept = computed(() => offFields.value.filter((f) => f.owner !== 'user').reduce((s, f) => s + (cov.value[f.key]?.withValue || 0), 0))
 
 // reading again, per group or per field, with the job it started
 const jobs = ref({})
 const running = (tag) => (S.status.jobs || []).find((j) => j.id === jobs.value[tag])
-async function readAgain(tag, keys, mode) {
-  const r = await run('field.rescan', { keys, mode }).catch(() => null)
+async function readAgain(tag, keys, mode, plugin = null) {
+  const r = await run('field.rescan', { keys, mode, ...(plugin ? { plugin } : {}) }).catch(() => null)
   if (!r) return
   if (!r.files) return toast(t('settings.fields.nothingToRescan'))
   if (r.job) jobs.value[tag] = r.job
@@ -59,10 +63,10 @@ async function readAgain(tag, keys, mode) {
 }
 const menu = ref()
 const menuModel = ref([])
-function readMenu(e, tag, keys) {
+function readMenu(e, tag, keys, plugin = null) {
   menuModel.value = [
-    { label: t('settings.fields.rescan.missing'), icon: 'file-plus', command: () => readAgain(tag, keys, 'missing') },
-    { label: t('settings.fields.rescan.all'), icon: 'refresh', command: () => readAgain(tag, keys, 'all') },
+    { label: t('settings.fields.rescan.missing'), icon: 'file-plus', command: () => readAgain(tag, keys, 'missing', plugin) },
+    { label: t('settings.fields.rescan.all'), icon: 'refresh', command: () => readAgain(tag, keys, 'all', plugin) },
   ]
   menu.value.show(e)
 }
@@ -70,6 +74,7 @@ function readMenu(e, tag, keys) {
 // a row opens to its details
 const open = ref(null)
 const toggle = (key) => (open.value = open.value === key ? null : key)
+const rowKey = (owner, key) => `${owner}\0${key}`
 const update = (f, patch) => run('field.define', { key: f.key, ...patch })
 const KINDS = ['list', 'range', 'text', 'has']
 const LABEL_STYLES = ['hidden', 'inline', 'above']
@@ -152,14 +157,14 @@ async function switchOn(now) {
 
 // what readers failed on
 const failures = ref(null)
-async function showFailures(keys) {
-  const r = await call('field.failures', { keys }).catch((e) => (toast(errorText(e), 'error'), null))
-  if (r) failures.value = { keys, list: r.failures }
+async function showFailures(keys, plugin = null) {
+  const r = await call('field.failures', { keys, ...(plugin ? { plugin } : {}) }).catch((e) => (toast(errorText(e), 'error'), null))
+  if (r) failures.value = { keys, plugin, list: r.failures }
 }
 async function tryAgain() {
-  const { keys, list } = failures.value
+  const { keys, plugin, list } = failures.value
   failures.value = null
-  const r = await run('field.rescan', { keys, items: [...new Set(list.map((x) => x.id))], mode: 'all' }).catch(() => null)
+  const r = await run('field.rescan', { keys, ...(plugin ? { plugin } : {}), items: [...new Set(list.map((x) => x.id))], mode: 'all' }).catch(() => null)
   if (r?.job) (jobs.value[keys.join()] = r.job), pollStatus()
 }
 
@@ -251,18 +256,18 @@ const cleanCount = computed(() => (clean.value || []).filter((x) => x.on).reduce
         <Tag severity="secondary" :value="onCount(g) === g.items.length ? String(g.items.length) : `${onCount(g)}/${g.items.length}`" />
       </span>
       <div class="s-section-actions">
-        <Button v-if="sumOf(g.items, 'failed')" :label="$t('settings.fields.failed', { count: n(sumOf(g.items, 'failed')) }, sumOf(g.items, 'failed'))" severity="danger" text size="small" @click="showFailures(keysOf(g.items))" />
+        <Button v-if="sumOf(g.items, 'failed')" :label="$t('settings.fields.failed', { count: n(sumOf(g.items, 'failed')) }, sumOf(g.items, 'failed'))" severity="danger" text size="small" @click="showFailures(keysOf(g.items, g.owner), g.owner)" />
         <template v-if="running(g.owner)">
           <span class="s-mono s-desc">{{ n(running(g.owner).done) }}/{{ n(running(g.owner).total) }}</span>
           <Button :label="$t('settings.fields.group.stop')" severity="secondary" size="small" @click="run('job_cancel', { id: running(g.owner).id })"><template #icon><AppIcon name="player-stop" :size="14" /></template></Button>
         </template>
-        <Button v-else-if="keysOf(g.items).length" :label="$t('settings.fields.group.rescan')" severity="secondary" size="small" @click="readMenu($event, g.owner, keysOf(g.items))"><template #icon><AppIcon name="refresh" :size="14" /></template></Button>
+        <Button v-else-if="keysOf(g.items, g.owner).length" :label="$t('settings.fields.group.rescan')" severity="secondary" size="small" @click="readMenu($event, g.owner, keysOf(g.items, g.owner), g.owner)"><template #icon><AppIcon name="refresh" :size="14" /></template></Button>
       </div>
     </div>
     <div class="s-card">
       <div v-if="running(g.owner)" class="bar"><div class="fill" :style="{ width: (running(g.owner).total ? (100 * running(g.owner).done) / running(g.owner).total : 0) + '%' }" /></div>
       <template v-for="f in g.items" :key="f.key">
-        <div v-if="f.indexed !== false" class="s-row frow" :class="{ open: open === f.key }" :data-field="f.key" @click="toggle(f.key)">
+        <div v-if="f.indexed !== false" class="s-row frow" :class="{ open: open === rowKey(g.owner, f.key) }" :data-field="f.key" @click="toggle(rowKey(g.owner, f.key))">
           <AppIcon name="chevron-right" :size="15" class="s-exp-chev" />
           <div class="s-meta">
             <span class="s-label">
@@ -271,10 +276,10 @@ const cleanCount = computed(() => (clean.value || []).filter((x) => x.on).reduce
             </span>
           </div>
           <div class="s-ctrl" @click.stop>
-            <template v-if="readsFiles(f)">
-              <Button v-if="open === f.key && cov[f.key]?.failed" :label="$t('settings.fields.failed', { count: n(cov[f.key].failed) }, cov[f.key].failed)" severity="danger" text size="small" @click="showFailures([f.key])" />
-              <Button v-if="open === f.key" :label="$t('settings.fields.group.rescan')" severity="secondary" size="small" @click="readMenu($event, g.owner, [f.key])" />
-              <Button v-else-if="f.needs_scan" :label="$t('settings.fields.row.notScanned')" severity="secondary" text size="small" @click="readAgain(g.owner, [f.key], 'missing')" />
+            <template v-if="readsFilesFor(f, g.owner)">
+              <Button v-if="open === rowKey(g.owner, f.key) && cov[f.key]?.failed" :label="$t('settings.fields.failed', { count: n(cov[f.key].failed) }, cov[f.key].failed)" severity="danger" text size="small" @click="showFailures([f.key], g.owner)" />
+              <Button v-if="open === rowKey(g.owner, f.key)" :label="$t('settings.fields.group.rescan')" severity="secondary" size="small" @click="readMenu($event, g.owner, [f.key], g.owner)" />
+              <Button v-else-if="f.needs_scan" :label="$t('settings.fields.row.notScanned')" severity="secondary" text size="small" @click="readAgain(g.owner, [f.key], 'missing', g.owner)" />
               <Tag v-else-if="cov[f.key]?.waiting" severity="info" :value="$t('settings.fields.waiting', { count: n(cov[f.key].waiting) }, cov[f.key].waiting)" />
             </template>
             <ToggleSwitch :modelValue="true" :aria-label="f.label" @update:modelValue="() => askOff(f)" />
@@ -288,9 +293,10 @@ const cleanCount = computed(() => (clean.value || []).filter((x) => x.on).reduce
             <Tag v-else severity="secondary" :value="$t('settings.fields.pluginGone')" />
           </div>
         </div>
-        <div v-if="f.indexed !== false && open === f.key" class="fbody">
+        <div v-if="f.indexed !== false && open === rowKey(g.owner, f.key)" class="fbody">
           <span class="s-desc">{{ $t('settings.fields.row.key') }}</span><span><code>{{ f.key }}</code> <span class="s-desc">{{ f.type }}</span></span>
           <template v-if="f.description"><span class="s-desc">{{ $t('settings.fields.row.about') }}</span><span class="s-desc">{{ f.description }}</span></template>
+          <template v-if="otherOwners(f, g.owner).length"><span class="s-desc">{{ $t('settings.fields.row.shared') }}</span><span class="s-desc">{{ otherOwners(f, g.owner).map(ownerName).join(', ') }}</span></template>
           <span class="s-desc">{{ $t('settings.fields.row.shown') }}</span><label class="opt"><Checkbox :modelValue="f.visible" binary @update:modelValue="(v) => update(f, { visible: v })" /> {{ $t('settings.fields.row.inspector') }}</label>
           <template v-if="pairedTo(f)"><span class="s-desc">{{ $t('settings.fields.row.filter') }}</span><span class="s-desc">{{ $t('settings.fields.pairedFilter', { name: pairedTo(f).label }) }}</span></template>
           <template v-else>

@@ -6,7 +6,7 @@ import { S } from '../app/state.js'
 import { L } from './arrangement.js'
 import { saveUi } from '../app/preferences.js'
 import { allColumns, cardColumns } from '../display/listColumns.js'
-import { ownerName, ownerIcon } from '../filters/query.js'
+import { fieldOwners, ownerName, ownerIcon } from '../filters/query.js'
 import { beginDrag, finalIndex } from '../app/dragDrop.js'
 import { rem } from '../shared/rem.js'
 import AppIcon from '../shared/AppIcon.vue'
@@ -65,9 +65,10 @@ const customGroups = computed(() => {
   const m = new Map()
   for (const c of every.value) {
     if (!c.field) continue
-    const owner = c.field.owner
-    if (!m.has(owner)) m.set(owner, { id: owner, label: ownerName(owner), icon: ownerIcon(owner), items: [] })
-    m.get(owner).items.push(c)
+    for (const owner of fieldOwners(c.field)) {
+      if (!m.has(owner)) m.set(owner, { id: owner, label: ownerName(owner), icon: ownerIcon(owner), items: [] })
+      m.get(owner).items.push(c)
+    }
   }
   return [...m.values()]
 })

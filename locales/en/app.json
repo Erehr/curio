@@ -636,6 +636,7 @@
         "extsPlaceholder": "Extensions (optional, e.g. psd, pdf)",
         "filter": "Filter",
         "about": "About",
+        "shared": "Shared with",
         "notScanned": "Not scanned · Scan now",
         "switchOff": "Switch off"
       },

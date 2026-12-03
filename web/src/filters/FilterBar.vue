@@ -74,8 +74,14 @@ const otherFields = computed(() => fieldGroups(S.sidebar.fields, ownerName, { al
 const mainFilters = computed(() => ALL.value)
 // a pinned field switched off stays where it was pinned, saying so
 const allFilters = computed(() => {
-  const list = [...mainFilters.value, ...otherFields.value.flatMap((g) => g.items)]
-  return [...list, ...fieldFilters.value.filter((a) => !list.some((b) => b.id === a.id))]
+  const seen = new Set()
+  const list = []
+  for (const a of [...mainFilters.value, ...otherFields.value.flatMap((g) => g.items), ...fieldFilters.value]) {
+    if (seen.has(a.id)) continue
+    seen.add(a.id)
+    list.push(a)
+  }
+  return list
 })
 const activeFilterIds = computed(() => allFilters.value.filter((a) => active(a.id)).map((a) => a.id))
 const conditionGroups = computed(() => groupFields(indexedFields()))

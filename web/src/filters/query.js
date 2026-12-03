@@ -170,12 +170,18 @@ export const ownerName = (o) => (OWNERS[o] ? t(`filters.owners.${OWNERS[o]}`) : 
 export const ownerIcon = (o) => S.contrib.icons?.[o] || OWNER_ICONS[o] || 'puzzle'
 export const FIELD_ICONS = { integer: 'numbers', float: 'numbers', boolean: 'toggle-left', date: 'calendar', datetime: 'calendar', multi_select: 'tags', single_select: 'list', url: 'link', json: 'braces' }
 export const fieldIcon = (f) => FIELD_ICONS[f?.type] || 'forms'
-/** Group fields by owner for AppGroupedList / AppGroupedSelect. */
+/** Every source that declares a field: its owner followed by any plugin sharing it. */
+export const fieldOwners = (f) => [...new Set([f?.owner, ...(f?.shared_with || [])].filter(Boolean))]
+/** Group fields by owner (including plugins sharing a field) for AppGroupedList / AppGroupedSelect. */
 export function groupFields(list, idPrefix = '') {
   const m = new Map()
   for (const f of list) {
-    if (!m.has(f.owner)) m.set(f.owner, { id: f.owner, label: ownerName(f.owner), icon: ownerIcon(f.owner), items: [] })
-    m.get(f.owner).items.push({ id: idPrefix + f.key, label: f.label, icon: fieldIcon(f), field: f })
+    const id = idPrefix + f.key
+    for (const owner of fieldOwners(f)) {
+      if (!m.has(owner)) m.set(owner, { id: owner, label: ownerName(owner), icon: ownerIcon(owner), items: [] })
+      const items = m.get(owner).items
+      if (!items.some((x) => x.id === id)) items.push({ id, label: f.label, icon: fieldIcon(f), field: f })
+    }
   }
   return [...m.values()]
 }

@@ -52,7 +52,7 @@ const flatRows = computed(() => {
   for (const g of groupsShown.value) {
     out.push({ kind: 'group', key: 'g:' + g._key, group: g, parent: null })
     if (isOpen(g)) {
-      for (const item of g._items) out.push({ kind: 'item', key: 'i:' + item.id, item, parent: g._key })
+      for (const item of g._items) out.push({ kind: 'item', key: 'i:' + g._key + ':' + item.id, item, parent: g._key })
     }
   }
   return out
@@ -191,12 +191,12 @@ defineExpose({ reset, focus: () => searchEl.value?.focus() })
         <div v-if="isOpen(g)" role="group" :aria-label="g.label" class="gl-sub">
           <div
             v-for="it in g._items"
-            :key="it.id"
-            :id="rowId('i:' + it.id)"
+            :key="g._key + ':' + it.id"
+            :id="rowId('i:' + g._key + ':' + it.id)"
             role="treeitem"
             :aria-selected="isChosen(it.id)"
             class="gl-row"
-            :class="{ sel: mode === 'single' && modelValue === it.id, focused: isFocused('i:' + it.id) }"
+            :class="{ sel: mode === 'single' && modelValue === it.id, focused: isFocused('i:' + g._key + ':' + it.id) }"
             @click="clickItem(it)"
           >
             <AppIcon v-if="it.icon" :name="it.icon" :size="16" class="gl-ico" />
