@@ -168,7 +168,7 @@ pub fn builtin_plugins() -> Vec<Plugin> {
         }
         m
     });
-    families.map(|m| Plugin { manifest: m, dir: PathBuf::new(), source: Source::Builtin, enabled: true, configured: true, granted: vec![], problem: None }).collect()
+    families.map(|m| Plugin { manifest: m, dir: PathBuf::new(), source: Source::Builtin, enabled: true, configured: true, granted: vec![], problem: None, blocked: false }).collect()
 }
 
 /// The Fonts entry shows its files in the window's own viewer (`web/src/formats/FontView.vue`), with its tools in Curio's toolbar, and draws their thumbnails there: what a Format plugin declares, with no page of its own.
@@ -241,7 +241,11 @@ pub fn load_dir(p: &Path) -> Option<Plugin> {
     }
     let (res, source) = (std::fs::read_to_string(&native).map_err(|e| e.to_string()).and_then(|t| parse_manifest(&t)), Source::Native);
     Some(match res {
-        Ok(m) => Plugin { manifest: m, dir: p.to_path_buf(), source, enabled: false, configured: false, granted: vec![], problem: None },
+        Ok(m) => {
+            let problem = compatibility_problem(&m, source);
+            let blocked = problem.is_some();
+            Plugin { manifest: m, dir: p.to_path_buf(), source, enabled: false, configured: false, granted: vec![], problem, blocked }
+        }
         Err(err) => Plugin {
             manifest: Manifest { id: format!("broken:{}", p.display()), name: crate::core::system::filesystem::name_of(p), ..Default::default() },
             dir: p.to_path_buf(),
@@ -250,6 +254,7 @@ pub fn load_dir(p: &Path) -> Option<Plugin> {
             configured: false,
             granted: vec![],
             problem: Some(err),
+            blocked: true,
         },
     })
 }
@@ -300,19 +305,31 @@ pub fn min_curio_satisfied(have: &str, min: &str) -> bool {
     version_satisfies(have, &format!(">={bare}"))
 }
 
+/// Manifest compatibility checks that prevent a plugin from loading in this Curio version.
+pub fn compatibility_problem(m: &Manifest, source: Source) -> Option<String> {
+    let app_ver = env!("CURIO_VERSION");
+    if m.api > PLUGIN_API_VERSION {
+        Some(format!("needs plugin API v{} (this app has v{PLUGIN_API_VERSION})", m.api))
+    } else if m.min_curio.as_deref().is_some_and(|v| !min_curio_satisfied(app_ver, v)) {
+        let min = m.min_curio.as_deref().unwrap_or("").trim().trim_start_matches(">=").trim();
+        Some(format!("needs Curio {min} or newer (this app is {app_ver})"))
+    } else if source == Source::Native && m.id.eq_ignore_ascii_case(RESERVED_ID) {
+        Some(format!("the id '{RESERVED_ID}' belongs to Curio itself"))
+    } else if m.has_pages() && !page_id_ok(&m.id) {
+        Some("a plugin with pages needs an id of letters, digits, dots, dashes and underscores".into())
+    } else {
+        None
+    }
+}
+
 /// Mark plugins whose api version, min_curio, or dependencies aren't satisfied.
 pub fn resolve_dependencies(plugins: &mut [Plugin]) {
-    let app_ver = env!("CURIO_VERSION");
     for p in plugins.iter_mut() {
-        if p.manifest.api > PLUGIN_API_VERSION {
-            p.problem = Some(format!("needs plugin API v{} (this app has v{PLUGIN_API_VERSION})", p.manifest.api));
-        } else if p.manifest.min_curio.as_deref().is_some_and(|m| !min_curio_satisfied(app_ver, m)) {
-            let min = p.manifest.min_curio.as_deref().unwrap_or("").trim().trim_start_matches(">=").trim();
-            p.problem = Some(format!("needs Curio {min} or newer (this app is {app_ver})"));
-        } else if p.source == Source::Native && p.manifest.id.eq_ignore_ascii_case(RESERVED_ID) {
-            p.problem = Some(format!("the id '{RESERVED_ID}' belongs to Curio itself"));
-        } else if p.manifest.has_pages() && !page_id_ok(&p.manifest.id) {
-            p.problem = Some("a plugin with pages needs an id of letters, digits, dots, dashes and underscores".into());
+        if p.problem.is_none() {
+            if let Some(err) = compatibility_problem(&p.manifest, p.source) {
+                p.problem = Some(err);
+                p.blocked = true;
+            }
         }
     }
     // iterate until stable: a plugin is blocked if a dependency is missing, inactive or too old
@@ -328,6 +345,7 @@ pub fn resolve_dependencies(plugins: &mut [Plugin]) {
                 let ok = active.get(dep).map(|v| version_satisfies(v, req)).unwrap_or(false);
                 if !ok {
                     p.problem = Some(format!("needs plugin '{dep}' {req}"));
+                    p.blocked = true;
                     changed = true;
                     break;
                 }
@@ -342,6 +360,7 @@ pub fn resolve_dependencies(plugins: &mut [Plugin]) {
     for p in plugins.iter_mut() {
         if !seen.insert(p.manifest.id.clone()) && p.problem.is_none() {
             p.problem = Some("another plugin already uses this id".into());
+            p.blocked = true;
         }
     }
 }

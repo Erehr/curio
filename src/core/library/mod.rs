@@ -411,6 +411,11 @@ impl Library {
         if crate::core::system::filesystem::volume_hint(root) == Some("network") {
             warnings.push("This library is on a network drive and can be damaged if the connection drops. A local drive is safer.".to_string());
         }
+        for p in ctx.plugins.read().iter().filter(|p| p.blocked) {
+            if let Some(err) = &p.problem {
+                warnings.push(format!("Plugin {} wasn't loaded: {err}.", p.manifest.name));
+            }
+        }
         let lib = Library { ctx, db, writer: w_tx, scanner: s_tx, events: ev_rx, thumbq, shutdown, downloads: std::sync::OnceLock::new(), problems, warnings };
         if !replaced.is_empty() {
             lib.kick_thumbs();

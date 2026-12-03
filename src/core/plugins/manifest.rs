@@ -467,6 +467,8 @@ pub struct Plugin {
     pub granted: Vec<String>,
     /// why it is not active (bad api version, missing dependency, too many failures…)
     pub problem: Option<String>,
+    /// cannot be switched on until the app, manifest or dependencies satisfy its requirements
+    pub blocked: bool,
 }
 
 impl Manifest {

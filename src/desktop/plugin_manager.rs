@@ -117,7 +117,7 @@ pub(super) async fn plugin_list(state: tauri::State<'_, AppState>) -> R<serde_js
                     serde_json::json!({
                         "id": m.id, "name": m.name, "version": m.version, "description": m.description,
                         "source": match p.source { plugins::manifest::Source::Builtin => "builtin", plugins::manifest::Source::Native => "plugin" },
-                        "enabled": p.enabled, "configured": p.configured, "removable": removable, "granted": p.granted, "requested": m.permissions, "problem": p.problem, "waitingApproval": p.problem.as_deref() == Some(plugins::loading::WAITING_APPROVAL),
+                        "enabled": p.enabled, "configured": p.configured, "removable": removable, "granted": p.granted, "requested": m.permissions, "problem": p.problem, "blocked": p.blocked, "waitingApproval": p.problem.as_deref() == Some(plugins::loading::WAITING_APPROVAL),
                         "locked": plugins::always_on(&m.id), "dir": p.dir, "icon": m.icon.clone().unwrap_or_else(|| plugin_icon(&m.id).to_string()), "types": plugins::contributions::plugin_types(m), "fields": m.fields.len(), "widgets": m.widgets.len(), "actions": m.actions.len(),
                         "filters": m.filters.len(), "formats": m.formats.iter().map(|f| serde_json::json!({"exts": f.exts, "thumbnail": f.thumbnail.as_ref().map(|t| &t.command)})).collect::<Vec<_>>(),
                         "urls": m.urls.iter().map(|u| serde_json::json!({"title": u.title, "patterns": u.patterns})).collect::<Vec<_>>(), "downloaders": m.downloaders.iter().map(|d| serde_json::json!({"id": d.id, "title": d.title, "domains": d.domains, "patterns": d.patterns})).collect::<Vec<_>>(), "settings": m.settings, "author": m.author, "detail": plugin_detail(&m.id), "windows": m.windows, "tabs": m.tabs, "network": m.network, "overriddenBy": overridden,
@@ -166,7 +166,7 @@ pub(super) async fn plugin_op(state: tauri::State<'_, AppState>, op: String, id:
             }
             let loaded = plugins::loading::load_dir(&d).ok_or("Couldn't read plugin.json in that folder.")?;
             if let Some(err) = loaded.problem {
-                return Err(err);
+                return Err(format!("{}: {err}", loaded.manifest.name));
             }
             let pid = loaded.manifest.id;
             let asks = loaded.manifest.permissions;
@@ -177,6 +177,10 @@ pub(super) async fn plugin_op(state: tauri::State<'_, AppState>, op: String, id:
             }
             let rx1 = state.with_lib(|l| Ok(l.reload_plugins(&plugin_dirs(&cfg))))?;
             let _ = tauri::async_runtime::spawn_blocking(move || rx1.recv()).await;
+            if let Ok(Some(err)) = state.with_lib(|l| Ok(l.plugins().into_iter().find(|p| p.manifest.id == pid && p.blocked).map(|p| format!("{}: {}", p.manifest.name, p.problem.as_deref().unwrap_or("can't be loaded"))))) {
+                state.refresh_handlers();
+                return Err(err);
+            }
             let rx2 = state.with_lib(|l| Ok(l.set_plugin(&pid, true, asks, &plugin_dirs(&cfg))))?;
             let _ = tauri::async_runtime::spawn_blocking(move || rx2.recv()).await;
             state.refresh_handlers();
@@ -224,6 +228,11 @@ pub(super) async fn plugin_op(state: tauri::State<'_, AppState>, op: String, id:
             let turning_on = enabled.unwrap_or(false);
             if !turning_on && plugins::always_on(&id) {
                 return Err("Built-in formats can't be switched off".into());
+            }
+            if turning_on {
+                if let Ok(Some(err)) = state.with_lib(|l| Ok(l.plugins().into_iter().find(|p| p.manifest.id == id && p.blocked).map(|p| format!("{}: {}", p.manifest.name, p.problem.as_deref().unwrap_or("can't be enabled"))))) {
+                    return Err(err);
+                }
             }
             // waited for outside the library lock
             let done = state.with_lib(|l| Ok(l.set_plugin(&id, turning_on, granted.clone().unwrap_or_default(), &plugin_dirs(&cfg))))?;

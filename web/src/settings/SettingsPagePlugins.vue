@@ -47,9 +47,12 @@ async function chooseTool(tool) {
 }
 watch(pluginTab, (tab) => tab === 'tools' && toolOp())
 async function pluginOp(op, extra = {}) {
-  const msg = await run('plugin_op', { op, id: null, enabled: null, granted: null, ids: null, kind: null, ...extra })
-  if (msg) toast(msg)
-  await reloadPlugins()
+  try {
+    const msg = await run('plugin_op', { op, id: null, enabled: null, granted: null, ids: null, kind: null, ...extra })
+    if (msg) toast(msg)
+  } finally {
+    await reloadPlugins()
+  }
 }
 function readAllAgain(p) {
   S.dialogs.confirm = { title: t('settings.plugins.rescan.title', { name: p.name }), body: t('settings.plugins.rescan.body'), okLabel: t('settings.plugins.rescan.ok'), ok: () => pluginOp('read-again', { id: p.id, kind: 'all' }) }
@@ -110,7 +113,7 @@ function togglePerm(p, perm, on) {
   <section v-else class="s-section">
     <div v-if="!pluginsOf(pluginTab).length" class="s-card s-empty">{{ $t('settings.plugins.none') }}</div>
     <div v-else class="s-exp-list">
-      <div v-for="p in pluginsOf(pluginTab)" :key="p.id" class="s-exp-item" :class="{ open: pluginOpen === p.id, off: !p.enabled }">
+      <div v-for="p in pluginsOf(pluginTab)" :key="p.id" class="s-exp-item" :class="{ open: pluginOpen === p.id, off: !p.enabled || p.blocked }">
         <div class="s-exp-head" @click="pluginOpen = pluginOpen === p.id ? null : p.id">
           <AppIcon name="chevron-right" :size="15" class="s-exp-chev" />
           <span class="plug-icon"><AppIcon :name="p.icon || 'puzzle'" :size="18" /></span>
@@ -125,7 +128,7 @@ function togglePerm(p, perm, on) {
           <div class="s-ctrl" @click.stop>
             <Button v-if="p.removable" severity="secondary" text size="small" v-tooltip.bottom="$t('settings.plugins.remove')" :aria-label="$t('settings.plugins.remove')" @click="pluginOp('remove', { id: p.id })"><template #icon><AppIcon name="unlink" :size="16" /></template></Button>
             <AppIcon v-if="p.locked" name="lock" :size="15" class="faint" v-tooltip.bottom="$t('settings.plugins.builtIn')" />
-            <ToggleSwitch v-else :modelValue="p.enabled" :aria-label="p.name" @update:modelValue="(v) => togglePlugin(p, v)" />
+            <ToggleSwitch v-else :modelValue="p.enabled && !p.blocked" :disabled="p.blocked" :aria-label="p.name" @update:modelValue="(v) => togglePlugin(p, v)" />
           </div>
         </div>
 
