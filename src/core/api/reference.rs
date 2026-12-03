@@ -185,6 +185,8 @@ interface Field {
   kinds: string[];
   /** File extensions this field applies to; empty means all unless kinds is set. */
   exts: string[];
+  /** Inspector label placement for editable fields: hidden (empty), inline or above. */
+  labelStyle: string;
 }
 
 interface FieldCoverage {

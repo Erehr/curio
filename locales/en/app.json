@@ -631,14 +631,18 @@
         "inspector": "Inspector and columns",
         "readOnly": "Read-only",
         "readOnlyDesc": "Show like Properties and hide when empty",
+        "label": "Label",
         "appliesTo": "Applies to",
         "extsPlaceholder": "Extensions (optional, e.g. psd, pdf)",
         "filter": "Filter",
-        "listed": "Listed",
-        "mainFilters": "On the filter bar and among smart folder rules",
         "about": "About",
         "notScanned": "Not scanned · Scan now",
         "switchOff": "Switch off"
+      },
+      "labelStyles": {
+        "hidden": "Hidden",
+        "inline": "Inline",
+        "above": "Above"
       },
       "group": {
         "stop": "Stop",

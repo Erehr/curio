@@ -11,7 +11,6 @@ import { S } from '../app/state.js'
 import { L } from '../layout/arrangement.js'
 import { run, toast } from '../app/notify.js'
 import { ownerName, filterKindOf } from '../filters/query.js'
-import { saveUi } from '../app/preferences.js'
 import { pollStatus } from '../library/lifecycle.js'
 import { call, errorText } from '../platform/ipc.js'
 import AppIcon from '../shared/AppIcon.vue'
@@ -73,17 +72,10 @@ const open = ref(null)
 const toggle = (key) => (open.value = open.value === key ? null : key)
 const update = (f, patch) => run('field.define', { key: f.key, ...patch })
 const KINDS = ['list', 'range', 'text', 'has']
-// how a field filters, wherever it is picked from; `own_filter` lists it among the smart folder rules rather than in its group, and pins its chip
+const LABEL_STYLES = ['hidden', 'inline', 'above']
 const kindOptions = (f) => [['auto', filterKindOf({ ...f, filter_kind: '' })], ...KINDS.map((k) => [k])]
 const kindName = (o) => (o[0] === 'auto' ? t('settings.fields.kinds.auto', { kind: t(`settings.fields.kinds.${o[1]}`) }) : t(`settings.fields.kinds.${o[0]}`))
-function setListed(f, on) {
-  update(f, { ownFilter: on })
-  const id = 'field:' + f.key
-  const pins = S.ui.pinnedFilters
-  if (on && !pins.includes(id)) pins.push(id)
-  if (!on && pins.includes(id)) pins.splice(pins.indexOf(id), 1)
-  saveUi()
-}
+const labelStyleName = (s) => t(`settings.fields.labelStyles.${s}`)
 
 // your own fields
 const nf = ref({ label: '', key: '', type: 'text', options: '' })
@@ -219,22 +211,25 @@ const cleanCount = computed(() => (clean.value || []).filter((x) => x.on).reduce
             </span>
           </div>
           <div class="s-ctrl" @click.stop>
-            <ToggleSwitch :modelValue="true" :aria-label="f.label" @update:modelValue="() => askOff(f)" />
             <Button severity="secondary" text size="small" v-tooltip="$t('settings.fields.own.delete')" :aria-label="$t('settings.fields.own.deleteField')" @click="askDelete(f)"><template #icon><AppIcon name="trash" :size="15" /></template></Button>
+            <ToggleSwitch :modelValue="true" :aria-label="f.label" @update:modelValue="() => askOff(f)" />
           </div>
         </div>
         <div v-else class="s-row frow off" :data-field="f.key">
           <AppIcon name="chevron-right" :size="15" class="chev-pad" />
           <div class="s-meta"><span class="s-label">{{ f.label }}</span></div>
           <div class="s-ctrl">
-            <ToggleSwitch :modelValue="false" :aria-label="f.label" @update:modelValue="() => toggleOn(f)" />
             <Button severity="secondary" text size="small" v-tooltip="$t('settings.fields.own.delete')" :aria-label="$t('settings.fields.own.deleteField')" @click="askDelete(f)"><template #icon><AppIcon name="trash" :size="15" /></template></Button>
+            <ToggleSwitch :modelValue="false" :aria-label="f.label" @update:modelValue="() => toggleOn(f)" />
           </div>
         </div>
         <div v-if="f.indexed !== false && open === f.key" class="fbody">
           <span class="s-desc">{{ $t('settings.fields.row.key') }}</span><span><code>{{ f.key }}</code> <span class="s-desc">{{ typeName(f.type) }}<template v-if="f.options?.length"> · {{ f.options.join(', ') }}</template></span></span>
           <span class="s-desc">{{ $t('settings.fields.row.shown') }}</span><label class="opt"><Checkbox :modelValue="f.visible" binary @update:modelValue="(v) => update(f, { visible: v })" /> {{ $t('settings.fields.row.inspector') }}</label>
           <span class="s-desc">{{ $t('settings.fields.row.readOnly') }}</span><label class="opt"><Checkbox :modelValue="!!f.read_only" binary @update:modelValue="(v) => update(f, { readOnly: v })" /> {{ $t('settings.fields.row.readOnlyDesc') }}</label>
+          <template v-if="!f.read_only">
+            <span class="s-desc">{{ $t('settings.fields.row.label') }}</span><Select :modelValue="f.label_style || 'hidden'" :options="LABEL_STYLES" :optionLabel="labelStyleName" size="small" class="fkind" @update:modelValue="(v) => update(f, { labelStyle: v === 'hidden' ? '' : v })" />
+          </template>
           <span class="s-desc scope-lbl">{{ $t('settings.fields.row.appliesTo') }}</span>
           <div class="scope-box">
             <div class="kind-pills">
@@ -243,7 +238,6 @@ const cleanCount = computed(() => (clean.value || []).filter((x) => x.on).reduce
             <InputText :modelValue="(f.exts || []).join(', ')" size="small" class="exts-in" :placeholder="$t('settings.fields.row.extsPlaceholder')" @blur="saveExts(f, $event.target.value)" @keydown.enter="$event.target.blur()" />
           </div>
           <span class="s-desc">{{ $t('settings.fields.row.filter') }}</span><Select :modelValue="f.filter_kind || 'auto'" :options="kindOptions(f)" :optionLabel="kindName" :optionValue="(o) => o[0]" size="small" class="fkind" @update:modelValue="(v) => update(f, { filterKind: v === 'auto' ? '' : v })" />
-          <span class="s-desc">{{ $t('settings.fields.row.listed') }}</span><label class="opt"><Checkbox :modelValue="!!f.own_filter" binary @update:modelValue="(v) => setListed(f, v)" /> {{ $t('settings.fields.row.mainFilters') }}</label>
         </div>
       </template>
     </div>
@@ -301,7 +295,6 @@ const cleanCount = computed(() => (clean.value || []).filter((x) => x.on).reduce
           <template v-if="pairedTo(f)"><span class="s-desc">{{ $t('settings.fields.row.filter') }}</span><span class="s-desc">{{ $t('settings.fields.pairedFilter', { name: pairedTo(f).label }) }}</span></template>
           <template v-else>
             <span class="s-desc">{{ $t('settings.fields.row.filter') }}</span><Select :modelValue="f.filter_kind || 'auto'" :options="kindOptions(f)" :optionLabel="kindName" :optionValue="(o) => o[0]" size="small" class="fkind" @update:modelValue="(v) => update(f, { filterKind: v === 'auto' ? '' : v })" />
-            <span class="s-desc">{{ $t('settings.fields.row.listed') }}</span><label class="opt"><Checkbox :modelValue="!!f.own_filter" binary @update:modelValue="(v) => setListed(f, v)" /> {{ $t('settings.fields.row.mainFilters') }}</label>
           </template>
         </div>
       </template>

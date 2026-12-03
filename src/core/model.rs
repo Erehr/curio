@@ -472,6 +472,9 @@ pub struct FieldDef {
     /// File extensions this field applies to, lowercase without dot (empty = all, unless `kinds` is set).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub exts: Vec<String>,
+    /// Inspector label placement for editable custom fields: "" / "hidden" (placeholder only), "inline" (InputGroup addon), or "above".
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub label_style: String,
     /// Unknown keys from a newer version of Curio, preserved on save.
     #[serde(flatten, default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub extra: std::collections::BTreeMap<String, serde_json::Value>,
@@ -517,6 +520,7 @@ impl FieldDef {
             read_only: false,
             kinds: vec![],
             exts: vec![],
+            label_style: String::new(),
             extra: std::collections::BTreeMap::new(),
         }
     }

@@ -29,6 +29,7 @@ fn field_json(f: &FieldDef, readers: &[crate::core::metadata::readers::ReaderInf
     j["readOnly"] = json!(f.read_only);
     j["kinds"] = json!(f.kinds);
     j["exts"] = json!(f.exts);
+    j["labelStyle"] = json!(f.label_style);
     j["pair"] = json!(f.pair);
     j["filterGroup"] = json!(f.filter_group);
     Ok(j)
@@ -111,6 +112,9 @@ pub(super) struct FieldDefine {
     /// File extensions this field applies to, lowercase without dot (empty means all, unless `kinds` is set).
     #[serde(default)]
     exts: Option<Vec<String>>,
+    /// Inspector label placement for editable fields: hidden (default), inline or above.
+    #[serde(default)]
+    label_style: Option<String>,
 }
 
 pub(super) fn field_define(c: &Ctx, p: FieldDefine) -> ApiResult {
@@ -140,7 +144,7 @@ pub(super) fn field_define(c: &Ctx, p: FieldDefine) -> ApiResult {
     macro_rules! set {
         ($($name:ident),*) => { $(if let Some(v) = p.$name { f.$name = v; })* };
     }
-    set!(label, description, options, format, widget, visible, sort_order, own_filter, filter_kind, needs_scan, read_only);
+    set!(label, description, options, format, widget, visible, sort_order, own_filter, filter_kind, needs_scan, read_only, label_style);
     if let Some(kinds) = p.kinds {
         f.kinds = kinds.into_iter().map(|s| s.trim().to_ascii_lowercase()).filter(|s| !s.is_empty()).collect();
     }

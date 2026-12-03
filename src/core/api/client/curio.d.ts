@@ -233,6 +233,8 @@ declare namespace Curio {
     kinds: string[];
     /** File extensions this field applies to; empty means all unless kinds is set. */
     exts: string[];
+    /** Inspector label placement for editable fields: hidden (empty), inline or above. */
+    labelStyle: string;
   }
 
   interface FieldCoverage {
@@ -1534,6 +1536,8 @@ declare namespace Curio {
     /** Asset kinds this field applies to (empty means all, unless `exts` is set). */
     kinds?: string[];
     label?: string;
+    /** Inspector label placement for editable fields: hidden (default), inline or above. */
+    labelStyle?: string;
     /** Switched on without reading the files yet; `field.rescan` reads them. */
     needsScan?: boolean;
     /** The choices of a select or multiselect field. */

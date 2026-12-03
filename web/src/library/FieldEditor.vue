@@ -98,10 +98,14 @@ const rowLabel = computed(() => f.value?.label)
 // switched off: read from the file just now, so it can't be filtered by or edited
 const off = computed(() => f.value?.indexed === false)
 const byHand = computed(() => !props.batch && props.ids?.length === 1 && f.value?.readers?.length && S.detail?.asset?.id === props.ids[0] && (S.detail.overridden || []).includes(f.value.id))
-const hint = computed(() => ({ date: 'YYYY-MM-DD', datetime: 'YYYY-MM-DD HH:MM', integer: t('inspector.field.number'), float: t('inspector.field.number'), url: 'https://example.com', file_ref: t('inspector.field.path') })[f.value?.type] || f.value?.label || '')
+const labelMode = computed(() => (props.noLabel ? 'hidden' : ['hidden', 'inline', 'above'].includes(f.value?.label_style) ? f.value.label_style : 'hidden'))
+const typeHint = computed(() => ({ date: 'YYYY-MM-DD', datetime: 'YYYY-MM-DD HH:MM', integer: t('inspector.field.number'), float: t('inspector.field.number'), url: 'https://example.com', file_ref: t('inspector.field.path') })[f.value?.type] || '')
+const hint = computed(() => (labelMode.value === 'hidden' ? f.value?.label || typeHint.value : typeHint.value))
 // for whoever writes queries and plugins: the field's key, type and owner
-const fieldTip = (x) => [x.key, x.type, x.owner].join(' · ') + (x.description ? '\n' + x.description : '')
-const showLabelRow = computed(() => !props.noLabel || byHand.value || (block.value && !props.batch && current.value))
+const fieldTip = (x) => [x.label, x.key, x.type, x.owner].filter(Boolean).join(' · ') + (typeHint.value && labelMode.value === 'hidden' ? ` (${typeHint.value})` : '') + (x.description ? '\n' + x.description : '')
+const showAbove = computed(() => !props.noLabel && (labelMode.value === 'above' || (labelMode.value === 'inline' && (block.value || multi.value))))
+const showLabelRow = computed(() => showAbove.value || byHand.value || (block.value && !props.batch && current.value))
+const inlineAddon = computed(() => !props.noLabel && labelMode.value === 'inline' && !block.value && !multi.value)
 </script>
 
 <template>
@@ -133,7 +137,7 @@ const showLabelRow = computed(() => !props.noLabel || byHand.value || (block.val
       </div>
       <template v-else>
         <div v-if="showLabelRow" class="lab row stacked">
-          <span v-if="!noLabel" class="name ellipsis" v-tooltip.bottom="{ value: fieldTip(f), showDelay: 500 }">{{ f.label }}</span>
+          <span v-if="showAbove" class="name ellipsis" v-tooltip.bottom="{ value: fieldTip(f), showDelay: 500 }">{{ f.label }}</span>
           <span v-else class="grow" />
           <button v-if="byHand" class="icon-btn mini" v-tooltip="$t('inspector.field.restoreTip')" :aria-label="$t('inspector.field.restore')" @click="commit(null)"><AppIcon name="pencil-check" :size="13" /></button>
           <template v-if="block && !batch && current">
@@ -141,17 +145,19 @@ const showLabelRow = computed(() => !props.noLabel || byHand.value || (block.val
             <button class="icon-btn mini" v-tooltip="$t('inspector.field.copy')" @click="copy()"><AppIcon name="copy" :size="13" /></button>
           </template>
         </div>
-        <Textarea v-if="block" v-model="text" class="field" :class="{ mono: f.type === 'json' || f.widget === 'code' }" :spellcheck="f.type !== 'json' && f.widget !== 'code'" :rows="f.type === 'json' ? 5 : 3" :placeholder="hint" @blur="save" />
+        <Textarea v-if="block" v-model="text" class="field" :class="{ mono: f.type === 'json' || f.widget === 'code' }" :spellcheck="f.type !== 'json' && f.widget !== 'code'" :rows="f.type === 'json' ? 5 : 3" :placeholder="hint" v-tooltip.bottom="showAbove ? undefined : { value: fieldTip(f), showDelay: 700 }" @blur="save" />
         <div v-else-if="multi" class="chips">
           <AppChip v-for="(c, i) in chips" :key="i + ':' + c" :label="c" removable @remove="commit(chips.filter((_, j) => j !== i))" />
-          <InputText v-model="newChip" class="field small" :placeholder="$t('inspector.field.add')" @keydown.enter="addChip" @blur="addChip" />
+          <InputText v-model="newChip" class="field small" :placeholder="showAbove ? $t('inspector.field.add') : f.label" v-tooltip.bottom="showAbove ? undefined : { value: fieldTip(f), showDelay: 700 }" @keydown.enter="addChip" @blur="addChip" />
         </div>
-        <Select v-else-if="f.type === 'single_select' && f.options.length" :modelValue="current || null" :options="f.options" :placeholder="hint" showClear class="field full" @update:modelValue="(v) => commit(v || null)" />
-        <InputGroup v-else-if="f.type === 'url'">
-          <InputText v-model="text" class="field" :placeholder="hint" @blur="save" @keydown.enter="$event.target.blur()" />
-          <InputGroupAddon v-if="current"><button class="addon-btn" v-tooltip.bottom="$t('inspector.openUrl')" :aria-label="$t('inspector.openUrl')" @click="openUrl(current)"><AppIcon name="external-link" :size="16" /></button></InputGroupAddon>
+        <InputGroup v-else-if="inlineAddon || f.type === 'url'">
+          <InputGroupAddon v-if="inlineAddon" class="fe-addon" v-tooltip.bottom="{ value: fieldTip(f), showDelay: 500 }"><span class="ellipsis">{{ f.label }}</span></InputGroupAddon>
+          <Select v-if="f.type === 'single_select' && f.options.length" :modelValue="current || null" :options="f.options" :placeholder="hint" showClear class="field full" @update:modelValue="(v) => commit(v || null)" />
+          <InputText v-else v-model="text" class="field" :placeholder="hint" v-tooltip.bottom="inlineAddon || showAbove ? undefined : { value: fieldTip(f), showDelay: 700 }" @blur="save" @keydown.enter="$event.target.blur()" />
+          <InputGroupAddon v-if="f.type === 'url' && current"><button class="addon-btn" v-tooltip.bottom="$t('inspector.openUrl')" :aria-label="$t('inspector.openUrl')" @click="openUrl(current)"><AppIcon name="external-link" :size="16" /></button></InputGroupAddon>
         </InputGroup>
-        <InputText v-else v-model="text" class="field full" :placeholder="hint" @blur="save" @keydown.enter="$event.target.blur()" />
+        <Select v-else-if="f.type === 'single_select' && f.options.length" :modelValue="current || null" :options="f.options" :placeholder="hint" showClear class="field full" v-tooltip.bottom="showAbove ? undefined : { value: fieldTip(f), showDelay: 700 }" @update:modelValue="(v) => commit(v || null)" />
+        <InputText v-else v-model="text" class="field full" :placeholder="hint" v-tooltip.bottom="showAbove ? undefined : { value: fieldTip(f), showDelay: 700 }" @blur="save" @keydown.enter="$event.target.blur()" />
       </template>
       <button v-if="batch" class="clear" @click="commit(null)">{{ $t('inspector.field.clearAll') }}</button>
     </template>
@@ -168,6 +174,7 @@ const showLabelRow = computed(() => !props.noLabel || byHand.value || (block.val
 .lab.toggle-row .name { flex: 1; min-width: 0; color: var(--text); font-size: 1rem; }
 .lab.block { min-height: round(2.1rem, 1px); }
 .lab.block .name { flex: 1; }
+.fe-addon { font-size: 0.85rem; color: var(--text-muted); max-width: round(7.5rem, 1px); padding-inline: calc(0.56rem * var(--g)); }
 .full { width: 100%; }
 .field { min-height: round(2.38rem, 1px); }
 .ro-row { display: flex; justify-content: space-between; align-items: center; gap: calc(1.12rem * var(--g)); min-height: round(2.1rem * var(--row), 1px); margin: 0 calc(-0.42rem * var(--g)); padding: 0 calc(0.42rem * var(--g)); border-radius: calc(6px * var(--r)); line-height: 1.3; font-size: 1rem; cursor: pointer; }

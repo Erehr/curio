@@ -12,7 +12,7 @@ Open **Settings › Fields** (from the main menu › **Fields** or **Settings �
 4. For **Single choice** or **Multiple choice**, optionally enter comma-separated allowed options (`a, b, c`). Leave options empty to allow free-form values.
 5. Click **Create** (or press ++enter++).
 
-Field keys cannot collide with built-in query properties (`name`, `tag`, `rating`, `size` and similar). Click any custom field row to expand its settings and inspect its key, type and options. From there you can toggle **Inspector and columns**, mark it **Read-only** (rendered like **Properties** rows and hidden when empty, for values populated via the API, actions or batch edit), limit **Applies to** by asset kinds or file extensions, choose its **Filter** control or promote it to **On the filter bar and among smart folder rules**. Use the row's switch to turn a field off without losing its stored values.
+Field keys cannot collide with built-in query properties (`name`, `tag`, `rating`, `size` and similar). Click any custom field row to expand its settings and inspect its key, type and options. From there you can toggle **Inspector and columns**, mark it **Read-only** (rendered like **Properties** rows and hidden when empty, for values populated via the API, actions or batch edit), choose its Inspector **Label** placement (**Hidden**, **Inline** or **Above**), limit **Applies to** by asset kinds or file extensions, or choose its **Filter** control. Use the row's switch to turn a field off without losing its stored values.
 
 !!! warning "Deleting a custom field removes all its values"
     Clicking the trash button on a custom field deletes the field definition and permanently removes all of its stored values from every asset. Switch the field off instead if you might need that data later.
@@ -65,9 +65,9 @@ Expand any active field row in **Settings › Fields** to control where and how 
 |---|---|
 | **Shown › Inspector and columns** | Controls whether the field appears in the Inspector (**Custom fields** widget) and as a List view column. You can also place any field as its own Inspector widget in **Edit layout** (which moves it out of **Custom fields** to avoid duplicates). |
 | **Read-only** *(custom fields)* | Displays the field as a read-only `Properties`-style row and hides it when empty; values can still be set through the API, actions or batch edit. |
+| **Label** *(custom fields)* | Sets how editable fields show their label in the Inspector: **Hidden** (placeholder only, default), **Inline** (prefix addon inside the input) or **Above**. |
 | **Applies to** *(custom fields)* | Optional asset kinds and/or comma-separated file extensions. Leave both blank to apply to every file; when either is set, the field appears only on matching items. |
 | **Filter** | Sets the filter popover style: **Auto** (chosen from the field type), **List** (checklist where each value can be included, excluded or ignored), **Range** (min/max numeric or date bounds), **Keywords** (comma-separated word matching) or **Yes / No** (has a value or empty). |
-| **Listed › On the filter bar and among smart folder rules** | Pins or unpins the field's chip on the filter bar, and lists it by name among the smart folder rules rather than under **Custom fields**. |
 
 ## Pairs & groups
 
