@@ -15,7 +15,7 @@ import { rem } from '../shared/rem.js'
 import { t } from '../shared/i18n.js'
 
 // The list view's header: click a column to sort by it (again to turn it around), drag the edge on its right to resize it, drag the name to move it, right-click for fitting and hiding. The + opens the list of every column there is.
-const props = defineProps({ pad: Number, scrollbar: Number, contentWidth: Number, room: Number, offset: Number })
+const props = defineProps({ pad: Number, cellPad: Number, scrollbar: Number, contentWidth: Number, room: Number, offset: Number })
 const lay = computed(() => shownL())
 const every = computed(() => allColumns(S.sidebar.fields, S.contrib.columns))
 const cols = computed(() => lay.value.listCols.map((c) => {
@@ -86,6 +86,7 @@ function tagChipWidth(name) {
   measurer.font = `${root * 0.85}px ${getComputedStyle(document.body).fontFamily}`
   return Math.ceil(measurer.measureText(name).width + rem(TAG_PAD))
 }
+const padX = () => (props.cellPad || 0) * 2
 // a tag or chip is never cut in half up to MAX_TAG_MIN: the column is at least as wide as the widest pill in view
 function minWidth(c) {
   let w = rem(MIN_COL)
@@ -97,7 +98,7 @@ function minWidth(c) {
       for (const name of names) w = Math.max(w, Math.min(cap, tagChipWidth(name)))
     }
   }
-  return Math.ceil(w)
+  return Math.ceil(w) + padX()
 }
 // what the column needs for its heading and the rows in view, measured from content so it never depends on current column width
 function fitWidth(c) {
@@ -105,7 +106,7 @@ function fitWidth(c) {
   let w = (label ? textWidth(label) : 0) + (c.sort ? rem(SORT_ICON) * Math.max(1, spacingScale()) : 0)
   if (c.render === 'thumb') {
     w = Math.max(w, previewWidth())
-    return Math.min(MAX_FIT, Math.max(minWidth(c), Math.ceil(w) + 2))
+    return Math.min(MAX_FIT, Math.max(minWidth(c), Math.ceil(w) + padX() + 2))
   }
   if (c.render === 'tags' || c.render === 'chips') {
     const gap = rem(CHIP_GAP) * spacingScale()
@@ -115,7 +116,7 @@ function fitWidth(c) {
       if (!names.length) continue
       w = Math.max(w, names.reduce((n, name) => n + tagChipWidth(name), 0) + gap * (names.length - 1))
     }
-    return Math.min(MAX_FIT, Math.max(minWidth(c), Math.ceil(w) + 2))
+    return Math.min(MAX_FIT, Math.max(minWidth(c), Math.ceil(w) + padX() + 2))
   }
   if (c.render === 'rating') w = Math.max(w, Math.ceil(5 * ((14 * rem(1)) / 14.3) + 4))
   for (const cell of cellsOf(c)) {
@@ -129,7 +130,7 @@ function fitWidth(c) {
     if (inner.classList.contains('ltext') || inner.classList.contains('fsample')) w = Math.max(w, textWidth(inner))
     else w = Math.max(w, inner.scrollWidth)
   }
-  return Math.min(MAX_FIT, Math.max(minWidth(c), Math.ceil(w) + 2))
+  return Math.min(MAX_FIT, Math.max(minWidth(c), Math.ceil(w) + padX() + 2))
 }
 function fit(list) {
   const single = list.length === 1
@@ -285,7 +286,7 @@ watch(
 )
 watch(() => lay.value.size, () => {
   if (!lay.value.listAutoFit || pending || !cols.value.some((c) => c.render === 'thumb')) return
-  wanted.preview = previewWidth()
+  wanted.preview = previewWidth() + padX()
   share()
 })
 
@@ -379,7 +380,7 @@ const menuItems = () => {
 
 <template>
   <div ref="head" class="list-head" @contextmenu.prevent="headMenu($event)">
-    <div class="lh-inner" :style="{ width: contentWidth + 'px', transform: `translateX(${-offset}px)`, paddingLeft: pad + 'px', paddingRight: pad + Math.round(rem(ROW_END)) + 'px' }">
+    <div class="lh-inner" :style="{ width: contentWidth + 'px', transform: `translateX(${-offset}px)`, paddingLeft: pad + 'px', paddingRight: pad + Math.round(rem(ROW_END)) + 'px', '--cell-pad': (cellPad || 0) + 'px' }">
     <div v-for="(c, i) in cols" :key="c.id" class="lh" :class="{ on: sortedBy(lay.sort, c), fixed: !c.sort }" :style="{ width: c.w + 'px' }" :data-col="c.id" :data-drop="'lcol:' + i" @pointerdown="dragColumn($event, i)" @click="clickColumn(c)" @contextmenu.prevent.stop="headMenu($event, c)">
       <span class="ellipsis">{{ c.label }}</span>
       <AppIcon v-if="sortedBy(lay.sort, c)" :name="lay.sort.desc ? 'arrow-down' : 'arrow-up'" :size="13" />
@@ -397,15 +398,15 @@ const menuItems = () => {
 
 <style scoped>
 .list-head { position: relative; flex: none; height: round(2.52rem, 1px); overflow: hidden; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); font-size: 0.92rem; font-weight: 500; color: var(--text-muted); }
-.lh-inner { display: flex; align-items: center; gap: calc(0.84rem * var(--g)); height: 100%; }
-.lh { position: relative; display: flex; align-items: center; gap: calc(0.28rem * var(--g)); flex: none; height: 100%; min-width: 0; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; text-align: left; }
+.lh-inner { display: flex; align-items: center; height: 100%; }
+.lh { position: relative; display: flex; align-items: center; gap: calc(0.28rem * var(--g)); flex: none; height: 100%; min-width: 0; box-sizing: border-box; padding: 0 var(--cell-pad); border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; text-align: left; }
 .lh.fixed { cursor: default; }
 .lh.on { color: var(--text); font-weight: 500; }
 .lh:hover:not(.fixed) { color: var(--text); }
 .lh.drop-hover { color: var(--accent); }
-/* the handle sits in the gap after the column and resizes that column */
+/* the handle sits on the column's right edge and resizes that column */
 .edge { position: absolute; top: 0.42rem; bottom: 0.42rem; width: round(0.56rem, 1px); cursor: col-resize; }
-.edge.after { right: -0.7rem; border-right: 1px solid transparent; }
+.edge.after { right: 0; border-right: 1px solid transparent; }
 .lh:hover .edge.after { border-right-color: var(--border); }
 .lh-anchor { position: absolute; top: 0; bottom: 0; width: 0; pointer-events: none; }
 .lh-add { position: absolute; top: 0.28rem; height: round(1.96rem, 1px); min-width: round(1.96rem, 1px); }

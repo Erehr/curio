@@ -65,8 +65,10 @@ export function liftCopy(src, x, y, { count = 1, text = '', near = false } = {})
   // where the pointer is on the copy as drawn
   const ax = near ? -NEAR : ox * k
   const ay = near ? -NEAR : oy * k
+  const pad = row && clear(cs.backgroundColor) && !parseFloat(cs.paddingLeft) && !parseFloat(cs.paddingRight) ? Math.round(rem(0.56)) : 0
   node.classList.add('drag-lift')
-  Object.assign(node.style, { position: 'fixed', left: r.left + 'px', top: r.top + 'px', width: w + 'px', height: r.height + 'px', margin: '0', transformOrigin: '0 0', visibility: 'visible', opacity: '0.94' })
+  Object.assign(node.style, { position: 'fixed', left: r.left - pad + 'px', top: r.top + 'px', width: w + pad * 2 + 'px', height: r.height + 'px', margin: '0', boxSizing: 'border-box', overflow: 'hidden', transformOrigin: '0 0', visibility: 'visible', opacity: '0.94' })
+  if (pad) Object.assign(node.style, { paddingLeft: pad + 'px', paddingRight: pad + 'px' })
   if (clear(cs.backgroundColor)) node.style.backgroundColor = 'var(--surface-2)'
   if (!parseFloat(cs.borderTopLeftRadius)) node.style.borderRadius = 'calc(6px * var(--r))'
   if (count > 1) {

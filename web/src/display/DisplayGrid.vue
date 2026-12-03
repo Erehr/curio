@@ -79,19 +79,19 @@ const columns = computed(() => {
 const rowH = computed(() => listRowHeight(lay.value.size))
 const hasNameCol = computed(() => columns.value.some((c) => c.id === 'name'))
 const subTitleColId = computed(() => (hasNameCol.value ? 'name' : (columns.value.find((c) => c.render !== 'thumb') || columns.value[0])?.id))
-// columns that don't fit scroll sideways rather than squeezing them
-const COL_GAP = 0.84
+// columns that don't fit scroll sideways rather than squeezing them; each column holds its own horizontal padding (half the inter-column spacing)
+const CELL_PAD = 0.42
 const ROW_END = 2.38
-const listGaps = computed(() => Math.ceil(Math.max(0, columns.value.length - 1) * rem(COL_GAP) * spacingScale()))
+const cellPad = computed(() => Math.round(rem(CELL_PAD) * spacingScale()))
 const rowEndPx = computed(() => Math.ceil(rem(ROW_END)))
-const listPad = computed(() => Math.round(rem(0.98) * spacingScale()))
+const listPad = computed(() => Math.round(rem(0.56) * spacingScale()))
 const gridPad = computed(() => (isList.value ? 0 : PAD))
 const listContentW = computed(() => {
   const cols = columns.value.reduce((n, c) => n + c.w, 0)
-  return Math.max(width.value, listPad.value * 2 + cols + listGaps.value + rowEndPx.value)
+  return Math.max(width.value, listPad.value * 2 + cols + rowEndPx.value)
 })
 // the width the columns have before the list scrolls sideways, which auto fit shares out
-const columnRoom = computed(() => width.value - listPad.value * 2 - rowEndPx.value - listGaps.value)
+const columnRoom = computed(() => width.value - listPad.value * 2 - rowEndPx.value)
 const scrollLeft = ref(0)
 const contentW = computed(() => Math.max(80, isList.value ? listContentW.value : width.value - PAD * 2))
 const gapPx = computed(() => Math.round(GRID_GAP * spacingScale()))
@@ -832,9 +832,9 @@ const thumb = thumbOf
     </div>
 
     <template v-else>
-      <DisplayGridListHeader v-if="isList" :pad="listPad" :scrollbar="scrollbarW" :content-width="listContentW" :room="columnRoom" :offset="scrollLeft" />
+      <DisplayGridListHeader v-if="isList" :pad="listPad" :cell-pad="cellPad" :scrollbar="scrollbarW" :content-width="listContentW" :room="columnRoom" :offset="scrollLeft" />
       <div ref="scroller" class="scroller" :class="{ sideways: isList }" @scroll="onScroll" @pointerdown="bgDown" @mousedown.middle.prevent @wheel="wheel" @contextmenu="bgContext">
-        <div class="inner" :style="{ height: (layoutRef?.height || 0) + itemsTop + gridPad + 'px', width: isList ? listContentW + 'px' : undefined, '--list-pad': listPad + 'px' }" @pointerdown="bgDown">
+        <div class="inner" :style="{ height: (layoutRef?.height || 0) + itemsTop + gridPad + 'px', width: isList ? listContentW + 'px' : undefined, '--list-pad': listPad + 'px', '--cell-pad': cellPad + 'px' }" @pointerdown="bgDown">
           <template v-if="hasSubs">
             <DisplayGridSectionHeader
               :title="$t('grid.subfolders.title')"
@@ -944,8 +944,8 @@ const thumb = thumbOf
                       <AppIcon v-else-if="!listSrc(v.item)" :name="KIND_ICON[v.item.kind] || 'file'" :size="24" class="faint" />
                       <HoverPlayer v-if="hoverPlayable(v.item)" :key="v.id" :item="hoverItem(v.item)" compact />
                     </div>
-                    <div v-else-if="c.render === 'tags'" class="ltags"><template v-for="r in [rowTags(v.id, c.w)]" :key="v.id"><span v-for="t in r.shown" :key="t.id" class="ltag" :style="tagTint(t.name)">{{ t.name }}</span><span v-if="r.rest.length" class="ltag more" v-tooltip.bottom="r.rest.map((t) => t.name).join(', ')">+{{ r.rest.length }}</span></template></div>
-                    <div v-else-if="c.render === 'chips'" class="ltags"><template v-for="r in [rowChips(c, v.id, c.w)]" :key="v.id"><span v-for="(s, k) in r.shown" :key="k" class="ltag">{{ s }}</span><span v-if="r.rest.length" class="ltag more" v-tooltip.bottom="r.rest.join(', ')">+{{ r.rest.length }}</span></template></div>
+                    <div v-else-if="c.render === 'tags'" class="ltags"><template v-for="r in [rowTags(v.id, Math.max(0, c.w - cellPad * 2))]" :key="v.id"><span v-for="t in r.shown" :key="t.id" class="ltag" :style="tagTint(t.name)">{{ t.name }}</span><span v-if="r.rest.length" class="ltag more" v-tooltip.bottom="r.rest.map((t) => t.name).join(', ')">+{{ r.rest.length }}</span></template></div>
+                    <div v-else-if="c.render === 'chips'" class="ltags"><template v-for="r in [rowChips(c, v.id, Math.max(0, c.w - cellPad * 2))]" :key="v.id"><span v-for="(s, k) in r.shown" :key="k" class="ltag">{{ s }}</span><span v-if="r.rest.length" class="ltag more" v-tooltip.bottom="r.rest.join(', ')">+{{ r.rest.length }}</span></template></div>
                     <span v-else-if="c.render === 'rating'" class="lstars"><AppIcon v-for="n in v.item.rating" :key="n" name="star-filled" :size="14" /></span>
                     <FontSample v-else-if="c.render === 'font'" :item="v.item" :height="rowH - 10" />
                     <span v-else-if="c.render === 'colors'" class="ldots"><i v-for="(p, k) in (rowCells(v.id)?.asset?.palette || []).slice(0, 6)" :key="k" :style="{ background: `rgb(${p.color.join(',')})` }" /></span>
@@ -1043,17 +1043,17 @@ const thumb = thumbOf
 .cap-dots { display: flex; align-items: center; justify-content: center; gap: calc(0.21rem * var(--g)); height: round(1.12rem, 1px); }
 .cap-dots i { width: round(0.77rem, 1px); height: round(0.77rem, 1px); border-radius: var(--round); display: block; }
 .band { position: absolute; border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 15%, transparent); pointer-events: none; }
-.lrow { position: absolute; display: flex; align-items: center; gap: calc(0.84rem * var(--g)); padding-left: var(--list-pad); padding-right: calc(var(--list-pad) + 2.38rem); box-sizing: border-box; border-radius: 0; font-size: 0.92rem; }
+.lrow { position: absolute; display: flex; align-items: center; padding-left: var(--list-pad); padding-right: calc(var(--list-pad) + 2.38rem); box-sizing: border-box; border-radius: 0; font-size: 0.92rem; }
 .lrow.odd { background: color-mix(in srgb, var(--hover) 45%, transparent); }
 .lrow:hover { background: var(--hover); }
 .lrow.sel { background: var(--selection); }
-.lmain { flex: none; min-width: 0; height: 100%; display: flex; align-items: center; gap: calc(0.84rem * var(--g)); }
+.lmain { flex: none; min-width: 0; height: 100%; box-sizing: border-box; padding-inline: var(--cell-pad); display: flex; align-items: center; gap: calc(0.42rem * var(--g)); }
 /* the thumbnail keeps its own shape, centered inside the preview column */
 .lpic { position: relative; height: calc(100% - 10px); flex: none; display: flex; align-items: center; justify-content: center; }
 .lpic img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: calc(3px * var(--r)); display: block; }
 .lpic img.sub-lpic { width: 100%; height: 100%; object-fit: cover; border-radius: calc(4px * var(--r)); }
 .lname { flex: 1; min-width: 0; line-height: 1.3; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; word-break: break-word; }
-.lcell { flex: none; min-width: 0; font-size: 0.92rem; color: var(--text-muted); overflow: hidden; }
+.lcell { flex: none; min-width: 0; box-sizing: border-box; padding-inline: var(--cell-pad); font-size: 0.92rem; color: var(--text-muted); overflow: hidden; }
 .lcell.mono { font-size: 0.85rem; }
 .ltext { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ltags { display: flex; flex-wrap: wrap; gap: calc(0.28rem * var(--g)); overflow: hidden; }
