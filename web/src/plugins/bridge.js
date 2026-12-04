@@ -32,6 +32,7 @@ function openPopover(f, args) {
 }
 
 const frames = new Map()
+const closing = new Set()
 let seq = 0
 let started = false
 const label = getCurrentWindow().label
@@ -201,10 +202,15 @@ function start() {
   // what an earlier page of this window followed ended with it
   invoke('plugin_unsubscribe', { sub: null }).catch(() => {})
   window.addEventListener('message', async (e) => {
-    const f = [...frames.values()].find((x) => x.win === e.source)
+    let f = [...frames.values()].find((x) => x.win === e.source)
+    const leaving = !f && !!(f = [...closing].find((x) => x.win === e.source))
     const m = e.data
     if (!f || !m || m.curio !== 1 || !originAllowed(f, e.origin)) return
     if (!f.iframe.getAttribute('src')?.startsWith(f.origin + '/')) return
+    if (leaving) {
+      if (m.id != null && m.op && !PAGE_OPS[m.op]) answer(f, m).catch(() => {})
+      return
+    }
     f.replyOrigin = e.origin === f.origin ? f.origin : '*'
     if (m.key) return replayKey(f, m.key)
     // a press in a page, which the window's own listeners never hear: its menus and popovers close as for a press anywhere else
@@ -295,6 +301,9 @@ export function attachFrame(iframe, plugin, { role = 'window', run = {}, onAnswe
       endSubs(f)
       if (S.viewerTools?.frame === f.n) S.viewerTools = null
       frames.delete(f.n)
+      // a detached page can still flush its last state writes from pagehide or plugin.beforeExit
+      closing.add(f)
+      setTimeout(() => closing.delete(f), 500)
     },
   }
 }
