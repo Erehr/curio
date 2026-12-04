@@ -113,6 +113,7 @@ export const WIDGETS = {
   't.mode': { icon: 'markdown', group: 'viewer', hint: true },
   't.wrap': { icon: 'text-wrap', group: 'viewer', form: 'launcher' },
   't.lines': { icon: 'list-numbers', group: 'viewer', form: 'launcher' },
+  't.colors': { icon: 'palette', group: 'viewer', form: 'launcher' },
   // about what is selected: shown only while it applies
   // `some`: one item or several, each acting on all of them
   'w.preview': { icon: 'photo', group: 'item', scroll: true, panel: true, when: 'some', headless: true },
@@ -221,7 +222,7 @@ const SCREEN_TOPS = {
   tags: ['librarytoggle', 'nav', 'title', 'spacer', 'tagview', 'tagsort', 'search'],
   image: [...VIEW_BAR_START, 'v.zoom', 'spacer', 'v.live', 'v.pair', 'v.reveal', 'v.open', 'v.flip', 'v.rotate', 'v.actual', 'v.fit', ...VIEW_BAR_END],
   video: [...VIEW_BAR_START, 'spacer', 'v.reveal', 'v.open', 'v.flip', 'v.rotate', ...VIEW_BAR_END],
-  other: [...VIEW_BAR_START, 'v.zoom', 'spacer', 't.mode', 't.wrap', 't.lines', 'v.reveal', 'v.open', 'v.actual', ...VIEW_BAR_END],
+  other: [...VIEW_BAR_START, 'v.zoom', 'spacer', 't.mode', 't.wrap', 't.lines', 't.colors', 'v.reveal', 'v.open', 'v.actual', ...VIEW_BAR_END],
 }
 
 /** A Format plugin's screen's toolbar as it declares it: its own tools by their ids, Curio's widgets by their names where no tool takes them. */

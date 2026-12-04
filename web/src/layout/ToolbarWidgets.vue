@@ -20,7 +20,7 @@ import { call } from '../platform/ipc.js'
 import { toggleOnTop } from '../app/windowChrome.js'
 import { stepViewer, itemFiles, stepFile, viewerFile, viewerPosition } from '../viewer/session.js'
 import { withKey } from '../app/shortcuts.js'
-import { closeViewer, fit, flip, isMarkdown, isPicture, isText, isVideo, liveClip, oneToOne, openExternally, pairFile, percent, revealItem, rotate, setTextView, textAsWritten, textView, toggleStrip, toggleText, V, zoomSlider } from '../viewer/viewerControls.js'
+import { closeViewer, fit, flip, isPicture, isText, isVideo, liveClip, oneToOne, openExternally, pairFile, percent, revealItem, rotate, setTextMode, textAsWritten, textMode, textModes, textRendered, textView, toggleStrip, toggleText, V, zoomSlider } from '../viewer/viewerControls.js'
 import { runUserAction } from '../actions/actions.js'
 import AppIcon from '../shared/AppIcon.vue'
 import AppSegments from '../shared/AppSegments.vue'
@@ -189,7 +189,13 @@ function toggleFitActual() {
   if (Math.abs(V.zoom - 1) < 0.01) oneToOne()
   else fit()
 }
-const TEXT_MODES = computed(() => [['rendered', 'markdown'], ['source', 'code'], ['split', 'layout-columns']].map(([value, icon]) => ({ value, icon, label: t(`layout.textModes.${value}`) })))
+// a JSON file's rendered view is its tree; while the toolbar is being arranged, Markdown's stand in
+const RENDERED_ICON = { markdown: 'markdown', web: 'world', json: 'binary-tree' }
+const MODE_ICON = { source: 'code', split: 'layout-columns' }
+const TEXT_MODES = computed(() => (textModes.value.length ? textModes.value : ['rendered', 'source', 'split']).map((value) => {
+  const tree = value === 'rendered' && textRendered.value === 'json'
+  return { value, icon: value === 'rendered' ? RENDERED_ICON[textRendered.value] || 'markdown' : MODE_ICON[value], label: tree ? t('layout.textModes.tree') : t(`layout.textModes.${value}`) }
+}))
 const viewPos = computed(() => {
   void S.resultsVer
   return S.viewer ? viewerPosition() : { pos: 0, length: 1 }
@@ -342,9 +348,10 @@ const dlFailed = computed(() => (DL.loaded ? DL.summary.failed : S.status.downlo
   <button v-else-if="id === 'v.rotate'" v-show="showTurn" class="icon-btn" v-tooltip.bottom="withKey($t('layout.tips.turn'), 'viewer.rotate')" @click="S.viewer && rotate()"><AppIcon name="rotate-clockwise-2" :size="19" /></button>
   <button v-else-if="id === 'v.actual'" v-show="showZoom" class="icon-btn" v-tooltip.bottom="isText ? withKey($t('layout.tips.actualSize'), 'viewer.zoomReset') : $t('layout.tips.actualSize')" @click="oneToOne"><AppIcon name="circle-dashed-number-1" :size="19" /></button>
   <button v-else-if="id === 'v.fit'" v-show="S.customize || isPicture" class="icon-btn" v-tooltip.bottom="withKey($t('layout.tips.fit'), 'viewer.zoomReset')" @click="fit"><AppIcon name="arrows-maximize" :size="19" /></button>
-  <AppSegments v-else-if="id === 't.mode'" v-show="S.customize || isMarkdown" :modelValue="textView.mode" :options="TEXT_MODES" iconOnly @update:modelValue="(v) => v && setTextView('mode', v)" />
+  <AppSegments v-else-if="id === 't.mode'" v-show="S.customize || textModes.length" :modelValue="textMode" :options="TEXT_MODES" iconOnly @update:modelValue="(v) => v && setTextMode(v)" />
   <button v-else-if="id === 't.wrap'" v-show="S.customize || textAsWritten" class="icon-btn" :class="{ on: textView.wrap }" v-tooltip.bottom="withKey($t('layout.tips.wrap'), 'text.wrap')" @click="toggleText('wrap')"><AppIcon name="text-wrap" :size="19" /></button>
   <button v-else-if="id === 't.lines'" v-show="S.customize || textAsWritten" class="icon-btn" :class="{ on: textView.lines }" v-tooltip.bottom="withKey($t('layout.tips.lines'), 'text.lines')" @click="toggleText('lines')"><AppIcon name="list-numbers" :size="19" /></button>
+  <button v-else-if="id === 't.colors'" v-show="S.customize || textAsWritten" class="icon-btn" :class="{ on: textView.colors }" v-tooltip.bottom="withKey($t('layout.tips.colors'), 'text.colors')" @click="toggleText('colors')"><AppIcon name="palette" :size="19" /></button>
   <button v-else-if="id === 'v.strip'" v-show="!S.itemWindow" class="icon-btn" :class="{ on: S.ui.viewerStrip }" v-tooltip.bottom="$t('layout.tips.strip')" @click="toggleStrip"><AppIcon :name="{ left: 'layout-sidebar', right: 'layout-sidebar-right' }[S.ui.viewerStripSide] || 'layout-bottombar'" :size="19" /></button>
 
   <button v-else-if="id === 'b.prefs'" class="icon-btn" v-tooltip.bottom="$t('layout.tips.settings')" @click="openPrefs()"><AppIcon name="settings" :size="18" /></button>

@@ -11,6 +11,7 @@ import { playUrl } from '../platform/fileUrls.js'
 import { call } from '../platform/ipc.js'
 import ItemPreview from '../formats/ItemPreview.vue'
 import ItemViewerStrip from './ItemViewerStrip.vue'
+import { autoscroll } from './autoscroll.js'
 import ItemMenu from '../library/ItemMenu.vue'
 import { shortcutLabel } from '../app/shortcuts.js'
 import { preloadAround } from '../formats/imagePool.js'
@@ -21,7 +22,7 @@ import { t } from '../shared/i18n.js'
 //   wheel            → previous / next item  (Settings: "wheel zooms" swaps these)
 //   Ctrl + wheel     → zoom at the pointer
 //   right-drag up or down → zoom at where the button went down
-//   left-drag → pan;  middle-click → open with default app
+//   left-drag → pan;  middle-click → open with default app (over text: scroll)
 // Over text the wheel scrolls, Ctrl + wheel and the right-button gesture change its size, and left-drag and double-click select.
 // opening the viewer starts as new; stepping to another item keeps the zoom when Settings ask for it
 const startView = (opening) => {
@@ -199,6 +200,11 @@ function rightGesture(e) {
 }
 function down(e) {
   if (e.button === 1) {
+    // over text the middle button scrolls, as in a browser, and never opens the file elsewhere
+    if (isText.value) {
+      if (!e.target.closest?.('a[href]')) autoscroll(e, e.target.closest?.('.pane'))
+      return
+    }
     openItem(shownId(), 'open')
     return
   }

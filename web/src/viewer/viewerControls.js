@@ -6,8 +6,7 @@ import { openItem } from '../library/lifecycle.js'
 import { saveUi } from '../app/preferences.js'
 import { stepViewer, viewerFile } from './session.js'
 import { toast } from '../app/notify.js'
-import { fitBox, kindOf } from '../formats/index.js'
-import { MARKDOWN } from '../formats/markdown.js'
+import { fitBox, kindOf, renderedAs, textModesFor } from '../formats/index.js'
 import { rotateItem } from '../actions/actions.js'
 import { errorText } from '../platform/ipc.js'
 
@@ -31,7 +30,9 @@ export const isPicture = computed(() => viewerKind.value === 'image')
 export const isVideo = computed(() => viewerKind.value === 'video')
 export const isPlayer = computed(() => ['video', 'audio'].includes(viewerKind.value))
 export const isText = computed(() => viewerKind.value === 'text')
-export const isMarkdown = computed(() => isText.value && MARKDOWN.includes(shownItem.value?.ext))
+/** What the text on show renders as (`markdown`, `web`, `json`), null when it is only shown as written. */
+export const textRendered = computed(() => (isText.value ? renderedAs(shownItem.value?.ext) : null))
+export const textModes = computed(() => textModesFor(textRendered.value))
 
 const dpr = () => window.devicePixelRatio || 1
 const fitted = computed(() => fitBox(shownItem.value, V.stageW, V.stageH, null, shownItem.value?.rotation || 0))
@@ -121,8 +122,7 @@ export function zoomStep(dir) {
   } else if (isPicture.value) setZoomCentered(clampZoom(V.zoom * KEY_ZOOM ** dir))
 }
 
-// Text and Markdown: one size, view and wrapping for every file, kept with the settings.
-export const TEXT_MODES = ['rendered', 'source', 'split']
+// Text: one size, wrapping, line numbers and colours for every file, and a view for each kind that renders, kept with the settings.
 const TEXT_MIN = 50
 const TEXT_MAX = 400
 const TEXT_RANGE = Math.log(TEXT_MAX / TEXT_MIN)
@@ -133,11 +133,22 @@ export function setTextView(key, value) {
 }
 export const setTextZoom = (z) => setTextView('zoom', Math.min(TEXT_MAX / 100, Math.max(TEXT_MIN / 100, z)))
 export const textPercentFrom = (d) => Math.min(TEXT_MAX, Math.max(TEXT_MIN, d))
-export function nextTextMode() {
-  if (isMarkdown.value) setTextView('mode', TEXT_MODES[(TEXT_MODES.indexOf(textView.value.mode) + 1) % TEXT_MODES.length])
+// Markdown, web pages and JSON each keep their own view
+const modeKey = (rendered) => (rendered === 'web' ? 'modeWeb' : rendered === 'json' ? 'modeJson' : 'mode')
+/** The view of a text file of this kind (`renderedAs`), one it has even when the one kept is another kind's. */
+export function textModeFor(rendered) {
+  const modes = textModesFor(rendered)
+  const kept = textView.value[modeKey(rendered)]
+  return modes.includes(kept) ? kept : modes[0] || 'source'
 }
-/** Whether the text on show is drawn as written, where wrapping and line numbers apply. */
-export const textAsWritten = computed(() => isText.value && !(isMarkdown.value && textView.value.mode === 'rendered'))
+export const textMode = computed(() => textModeFor(textRendered.value))
+export const setTextMode = (mode) => setTextView(modeKey(textRendered.value), mode)
+export function nextTextMode() {
+  const modes = textModes.value
+  if (modes.length) setTextMode(modes[(modes.indexOf(textMode.value) + 1) % modes.length])
+}
+/** Whether the text on show is drawn as written, where wrapping, line numbers and colours apply. */
+export const textAsWritten = computed(() => isText.value && textMode.value !== 'rendered')
 export function toggleText(key) {
   if (textAsWritten.value) setTextView(key, !textView.value[key])
 }

@@ -1,7 +1,6 @@
 // Markdown drawn in the window itself, kept to an allowlist so a file can't run script, restyle the window or fetch anything.
 import { marked } from 'marked'
 
-export const MARKDOWN = ['md', 'markdown']
 export const MAX_RENDER = 400000
 
 const KEEP = new Set(['a', 'abbr', 'b', 'blockquote', 'br', 'code', 'dd', 'del', 'details', 'div', 'dl', 'dt', 'em', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'hr', 'i', 'img', 'input', 'ins', 'kbd', 'li', 'mark', 'ol', 'p', 'pre', 's', 'samp', 'small', 'span', 'strong', 'sub', 'summary', 'sup', 'table', 'tbody', 'td', 'tfoot', 'th', 'thead', 'tr', 'u', 'ul', 'var'])

@@ -128,6 +128,7 @@ function runAction(id) {
     case 'text.mode': return nextTextMode()
     case 'text.wrap': return toggleText('wrap')
     case 'text.lines': return toggleText('lines')
+    case 'text.colors': return toggleText('colors')
     case 'scroll.top': if (S.viewer) return void scrollText('top'); if (S.sideFocus && jumpSidebar(-1)) return; S.scrollTo = 0; return
     case 'scroll.bottom': if (S.viewer) return void scrollText('bottom'); if (S.sideFocus && jumpSidebar(1)) return; S.scrollTo = 1e12; return
     case 'look.gray': l.grayscale = !l.grayscale; return saveUi()

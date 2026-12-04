@@ -20,7 +20,7 @@ export const DEFAULT_UI = () => ({
   videoWheel: 'seek', doubleClick: 'here', middleClick: 'window', sideButtons: 'history', gifAlways: false,
   pixelated: false, transparency: false, rememberZoom: false,
   // the text viewer's size, Markdown view (rendered, source or split) and wrapping, the same for every file
-  textView: { zoom: 1, mode: 'rendered', wrap: true, lines: false },
+  textView: { zoom: 1, mode: 'rendered', modeWeb: 'rendered', modeJson: 'rendered', wrap: true, lines: false, colors: true },
   picker: { sidebar: true, starred: true, recent: true },
   recents: {},
   // per library, by folder id: the view settings a folder has of its own, which its subfolders take too

@@ -4,7 +4,14 @@ import { originalUrl, previewUrl, thumbUrl } from '../platform/fileUrls.js'
 
 export const VIDEO = ['3gp', 'avi', 'av1', 'f4v', 'flv', 'hevc', 'm4v', 'mkv', 'mov', 'mp4', 'mpeg', 'mpg', 'ogv', 'ogm', 'rm', 'rmvb', 'ts', 'vp8', 'vp9', 'webm', 'wmv', 'mts', 'm2ts']
 export const AUDIO = ['mp3', 'wav', 'ogg', 'oga', 'm4a', 'flac', 'aac', 'opus', 'wma', 'aiff', 'aif']
-export const TEXT = ['txt', 'md', 'markdown', 'json', 'csv', 'tsv', 'log', 'xml', 'yaml', 'yml', 'ini', 'toml', 'js', 'py', 'rs', 'css', 'scss', 'sh', 'bat', 'ps1', 'c', 'cpp', 'h', 'java', 'go', 'lua', 'sql', 'srt', 'vtt']
+// text documents; every file of the code kind is shown as text too
+export const TEXT = ['txt', 'md', 'markdown', 'csv', 'tsv', 'log', 'srt', 'vtt', 'rst', 'adoc', 'tex', 'nfo', 'org']
+// what the text viewer can show other than as written, by extension
+const RENDERED = { md: 'markdown', markdown: 'markdown', html: 'web', htm: 'web', xhtml: 'web', mhtml: 'web', mht: 'web', json: 'json', jsonc: 'json', geojson: 'json', webmanifest: 'json', ipynb: 'json' }
+/** How the text viewer renders a file: `markdown`, `web`, `json`, or null when only as written. */
+export const renderedAs = (ext) => RENDERED[ext] || null
+/** The views of a text file that renders as `rendered`: rendered, as written, or both side by side (not for a JSON tree); none for one only shown as written. */
+export const textModesFor = (rendered) => (!rendered ? [] : rendered === 'json' ? ['rendered', 'source'] : ['rendered', 'source', 'split'])
 // the web view draws these itself, so the original file can be shown as it is
 export const WEB_IMAGE = ['jpg', 'jpeg', 'jfif', 'jpe', 'png', 'apng', 'gif', 'webp', 'avif', 'svg', 'bmp', 'ico']
 
@@ -34,9 +41,10 @@ export function kindOf(item) {
   const e = item.ext
   if (formatsOff.has(e)) return 'other'
   if (e === 'url' || e === 'webloc') return 'link'
+  // the engine tells TypeScript from video by the file's bytes (.ts, .mts)
+  if (TEXT.includes(e) || item.kind === 'code') return 'text'
   if (VIDEO.includes(e)) return 'video'
   if (AUDIO.includes(e)) return 'audio'
-  if (TEXT.includes(e)) return 'text'
   if (e === 'pdf') return 'pdf'
   if (item.kind === 'font') return 'font'
   // a picture a plugin's page draws is the thumbnail alone; a larger one would be the system's

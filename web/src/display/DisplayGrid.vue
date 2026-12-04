@@ -23,7 +23,7 @@ import { edit } from '../library/edits.js'
 import { GRID_GAP, computeFolderSection, visibleFolderIndices, layoutFor, visibleItems, visibleRange, visibleSections, sectionOfIndex } from '../shared/gridLayout.js'
 import { call, errorText } from '../platform/ipc.js'
 import { originalUrl, textUrl } from '../platform/fileUrls.js'
-import { KIND_ICON, formatOff, thumbOf } from '../formats/index.js'
+import { KIND_ICON, formatOff, kindOf, thumbOf } from '../formats/index.js'
 import { beginDrag } from '../app/dragDrop.js'
 import { itemDropText } from '../app/drops.js'
 import AppIcon from '../shared/AppIcon.vue'
@@ -797,12 +797,11 @@ function startBand(e, onItem) {
   window.addEventListener('pointercancel', up)
 }
 
-// a text card shows the start of the file while the pointer is on it
-const TEXT_EXT = new Set(['txt', 'md', 'markdown', 'json', 'csv', 'tsv', 'log', 'xml', 'yaml', 'yml', 'ini', 'toml', 'js', 'ts', 'py', 'rs', 'css', 'sh', 'bat', 'ps1', 'c', 'cpp', 'h', 'java', 'go', 'lua', 'sql', 'srt', 'vtt'])
+// a text card shows the start of the file while the pointer is on it; a saved page's start is its message headers
 const snippets = new Map()
 const snippetVer = ref(0)
 function snippet(it) {
-  if (!it || !TEXT_EXT.has(it.ext)) return null
+  if (kindOf(it) !== 'text' || it.ext === 'mhtml' || it.ext === 'mht') return null
   void snippetVer.value
   if (!snippets.has(it.id)) {
     snippets.set(it.id, '')

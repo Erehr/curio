@@ -1,33 +1,40 @@
 # Text & links
 
-Curio opens plain text, Markdown, structured data, common source code files and saved web links inside the viewer. Text preferences (size, line wrapping, line numbers and Markdown mode) persist across files, while web links render in an embedded YouTube player or an isolated web page view.
+Curio opens plain text, Markdown, structured data, source code, saved web pages and web links inside the viewer. Text preferences (size, line wrapping, line numbers, syntax colors and each view mode) persist across files, while web links render in an embedded YouTube player or an isolated web page view.
 
-## Text & JSON
+## Text & code
 
-The built-in text viewer opens `.txt`, `.md`, `.markdown`, `.json`, `.csv`, `.tsv`, `.log`, `.xml`, `.yaml`, `.yml`, `.ini`, `.toml`, `.js`, `.py`, `.rs`, `.css`, `.scss`, `.sh`, `.bat`, `.ps1`, `.c`, `.cpp`, `.h`, `.java`, `.go`, `.lua`, `.sql`, `.srt` and `.vtt` files. The Inspector's compact preview displays the first 3,000 characters.
+Every file under the **Documents** text extensions (`.txt`, `.md`, `.csv`, `.log`, `.srt`, `.vtt`, `.rst`, `.adoc`, `.tex`, `.nfo`, `.org` and similar) and every **Code** file opens in the built-in text viewer. The Inspector's compact preview displays the first 3,000 characters.
 
-- **Formatted JSON**: Valid `.json` files format automatically with 2-space indentation; malformed JSON displays as raw text.
+- **Syntax colors**: Code is colored by language using your active theme's colors. Toggle **Syntax colors** in the viewer toolbar. Files over 500,000 characters stay plain.
 - **Wrap lines**: Toggle **Wrap lines** in the viewer toolbar or press ++alt+z++. Unwrapped lines scroll horizontally; wrapped lines break within the reading column.
 - **Line numbers**: Toggle **Line numbers** in the viewer toolbar or press ++l++ to show a line-number gutter alongside raw text and code.
 - **Text scaling**: Scale text between **50%** and **400%** using the toolbar zoom slider, ++ctrl+equal++ / ++ctrl+minus++, ++ctrl++ + mouse wheel or right-drag up and down. Press ++ctrl+0++ or click **Actual size** to reset to 100%.
-- **Scrolling and selection**: The mouse wheel scrolls normally, while left-drag and double-click select text for copying. Press ++page-up++, ++page-down++, ++home++ and ++end++ to navigate (manually grouped files take precedence for ++page-up++ and ++page-down++). Changing zoom, wrap, line numbers or Markdown mode preserves your scroll position.
+- **Scrolling and selection**: The mouse wheel scrolls normally, while left-drag and double-click select text for copying. Press the middle button to scroll by moving the pointer: hold it and the text scrolls until you let go, or click it and the text scrolls until the next click or ++escape++. Press ++page-up++, ++page-down++, ++home++ and ++end++ to navigate (manually grouped files take precedence for ++page-up++ and ++page-down++). Changing zoom, wrap, line numbers or view mode preserves your scroll position.
 
-!!! note "Other Code extensions"
-    Curio indexes many programming languages under the **Code** asset type (including `.html`, `.ts`, `.tsx`, `.vue`, `.php`, `.rb`, `.kt`, `.swift` and `.zig`) and draws text-card thumbnails for them. Extensions outside the built-in text viewer list open in your default editor with ++shift+alt+o++ or middle-click.
+## Views
 
-## Markdown
+Markdown, web pages and JSON have more than one view. Switch in the viewer toolbar or cycle with ++m++:
 
-When viewing `.md` or `.markdown` files, switch between three modes in the viewer toolbar or cycle with ++m++:
+- **Rendered**: Markdown as formatted text, HTML and saved pages as the page, JSON as a tree.
+- **Source**: The file as written in the monospace pane, with optional **Wrap lines** (++alt+z++), **Line numbers** (++l++) and **Syntax colors**.
+- **Side by side**: Source on the left and rendered output on the right with synchronized scrolling (Markdown and web pages).
 
-- **Rendered**: Parses Markdown (up to 400,000 characters) into headings, tables, task lists, blockquotes and code blocks styled with your active Curio theme.
-- **Source**: Shows raw Markdown source in the monospace pane, with optional **Wrap lines** (++alt+z++) and **Line numbers** (++l++).
-- **Side by side**: Shows source on the left and rendered output on the right with synchronized scrolling.
+### Markdown
 
-Rendered Markdown passes through an HTML allowlist for safety:
+Rendered Markdown (up to 400,000 characters) shows headings, tables, task lists, blockquotes and code blocks styled with your active Curio theme. It passes through an HTML allowlist for safety:
 
 - Scripts, `<style>`, `<iframe>`, forms and embedded `<svg>`, `<video>` and `<audio>` elements are stripped. Untrusted `.md` files cannot run code, alter Curio's styles or make network requests.
 - Only inline `data:image/*;base64,...` images render; remote or relative image URLs display their alt text or path instead of fetching.
 - Clicking a `#heading` anchor scrolls to that heading; clicking an `http://` or `https://` link opens it in your default browser.
+
+### Web pages
+
+HTML files (`.html`, `.htm`, `.xhtml`) and saved pages (`.mhtml`, `.mht`) render in a sandboxed frame without scripts. A saved page shows its own pictures, styles and fonts. Nothing else loads: remote addresses stay blank, and links show where they go when you point at them without opening.
+
+### JSON
+
+JSON files (`.json`, `.jsonc`, `.geojson`, `.webmanifest`, `.ipynb`) open as a tree whose objects and arrays open and close. Small files open fully, while files of 3,000 values or more open their first two levels. Alt+click a toggle to open or close everything inside it. Keys keep the file's order and numbers keep their digits. Comments and trailing commas are allowed. **Source** shows a `.json` file indented by two spaces, and files that are not valid JSON show as written.
 
 ## Links
 

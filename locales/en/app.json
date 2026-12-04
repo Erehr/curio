@@ -1196,9 +1196,10 @@
         "zoomReset": "Fit or actual size"
       },
       "text": {
-        "mode": "Next Markdown view",
+        "mode": "Next text view",
         "wrap": "Wrap lines",
-        "lines": "Line numbers"
+        "lines": "Line numbers",
+        "colors": "Syntax colors"
       },
       "player": {
         "copyFrame": "Copy this frame",
@@ -1842,7 +1843,7 @@
       },
       "t": {
         "mode": {
-          "label": "Markdown view",
+          "label": "Text view",
           "hint": "Rendered, source, or both side by side"
         },
         "wrap": {
@@ -1850,6 +1851,9 @@
         },
         "lines": {
           "label": "Line numbers"
+        },
+        "colors": {
+          "label": "Syntax colors"
         },
         "best": {
           "label": "Top rated"
@@ -2053,7 +2057,8 @@
     "textModes": {
       "rendered": "Rendered",
       "source": "Source",
-      "split": "Side by side"
+      "split": "Side by side",
+      "tree": "Tree"
     },
     "crumbs": {
       "all": "All",
@@ -2093,7 +2098,8 @@
       "compactInspector": "Compact",
       "plugins": "Plugins",
       "layout": "Layout",
-      "filters": "Filters"
+      "filters": "Filters",
+      "colors": "Syntax colors"
     },
     "pop": {
       "layout": "Layout",
@@ -2988,6 +2994,11 @@
         "licenseText": "License text"
       },
       "problem": "This font can't be shown: {error}"
+    },
+    "json": {
+      "items": "{count} item | {count} items",
+      "more": "Show {count} more | Show {count} more",
+      "toggleAll": "Alt+click opens or closes everything inside"
     }
   },
   "plugins": {
