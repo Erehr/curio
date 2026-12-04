@@ -32,6 +32,9 @@ const head = ref()
 const MIN_COL = 3.5
 const MAX_TAG_MIN = 12
 const MAX_FIT = 600
+const CHIP_SINGLE = 16
+const MAX_CHIP_FIT = 22
+const TAG_LINE = 1.75
 const SORT_ICON = 1.19
 const CHIP_GAP = 0.28
 const TAG_PAD = 1.26
@@ -39,8 +42,10 @@ const TAG_PAD = 1.26
 const ROW_END = 2.38
 const FLEX_IDS = new Set(['tags', 'folders', 'note', 'url', 'path'])
 const FLEX_FIELDS = new Set(['text', 'url', 'multi_select', 'single_select'])
+const isChips = (c) => c.render === 'tags' || c.render === 'chips'
 function flexWeight(c) {
   if (c.id === 'name') return 1.5
+  if (isChips(c)) return 0.25
   if (FLEX_IDS.has(c.id)) return 1
   if (c.field && FLEX_FIELDS.has(c.field.type)) return 1
   if (c.id.startsWith('plugin:')) return 1
@@ -100,6 +105,30 @@ function minWidth(c) {
   }
   return Math.ceil(w) + padX()
 }
+function packedChipWidth(widths, lines, gap) {
+  let lo = 0
+  let hi = -gap
+  for (const w of widths) {
+    if (w > lo) lo = w
+    hi += w + gap
+  }
+  if (lines <= 1 || widths.length <= 1 || hi <= lo) return hi
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1
+    let row = 1
+    let x = 0
+    for (const w of widths) {
+      if (x && x + w > mid) {
+        row++
+        x = 0
+      }
+      x += w + gap
+    }
+    if (row <= lines) hi = mid
+    else lo = mid + 1
+  }
+  return lo
+}
 // what the column needs for its heading and the rows in view, measured from content so it never depends on current column width
 function fitWidth(c) {
   const label = head.value?.querySelector(`.lh[data-col="${CSS.escape(c.id)}"] .ellipsis`)
@@ -108,15 +137,20 @@ function fitWidth(c) {
     w = Math.max(w, previewWidth())
     return Math.min(MAX_FIT, Math.max(minWidth(c), Math.ceil(w) + padX() + 2))
   }
-  if (c.render === 'tags' || c.render === 'chips') {
+  if (isChips(c)) {
     const gap = rem(CHIP_GAP) * spacingScale()
+    const lines = Math.max(1, Math.min(2, Math.floor((listRowHeight(lay.value.size) - rem(0.56)) / rem(TAG_LINE))))
+    const singleCap = rem(CHIP_SINGLE)
     for (const row of visibleRows()) {
       const cell = S.cells.get(Number(row.dataset.item))
       const names = c.render === 'tags' ? (cell?.tags || []).map((t) => t.name) : c.chips?.(cell) || []
       if (!names.length) continue
-      w = Math.max(w, names.reduce((n, name) => n + tagChipWidth(name), 0) + gap * (names.length - 1))
+      const ws = names.map(tagChipWidth)
+      const one = ws.reduce((n, x) => n + x, 0) + gap * (ws.length - 1)
+      const need = lines > 1 && one > singleCap ? Math.max(singleCap, packedChipWidth(ws, lines, gap)) : one
+      w = Math.max(w, need)
     }
-    return Math.min(MAX_FIT, Math.max(minWidth(c), Math.ceil(w) + padX() + 2))
+    return Math.max(minWidth(c), Math.min(Math.round(rem(MAX_CHIP_FIT)), Math.ceil(w) + padX() + 2))
   }
   if (c.render === 'rating') w = Math.max(w, Math.ceil(5 * ((14 * rem(1)) / 14.3) + 4))
   for (const cell of cellsOf(c)) {
@@ -151,21 +185,40 @@ function fit(list) {
 const wanted = {}
 function share() {
   if (!props.room || props.room <= 0) return
-  const parts = cols.value.map((c) => ({ c, e: entryOf(c), want: wanted[c.id] ?? entryOf(c)?.w ?? c.defW, min: minWidth(c), flex: flexWeight(c) })).filter((p) => p.e)
+  const baseMin = Math.ceil(rem(MIN_COL)) + padX()
+  const parts = cols.value.map((c) => ({ c, e: entryOf(c), want: wanted[c.id] ?? entryOf(c)?.w ?? c.defW, min: minWidth(c), floor: baseMin, flex: flexWeight(c), chip: isChips(c) })).filter((p) => p.e)
   if (!parts.length) return
-  for (const p of parts) p.min = Math.min(p.min, p.want)
+  for (const p of parts) {
+    p.min = Math.min(p.min, p.want)
+    p.floor = Math.min(p.floor, p.min)
+  }
   const room = Math.floor(props.room)
-  const want = parts.reduce((n, p) => n + p.want, 0)
-  const min = parts.reduce((n, p) => n + p.min, 0)
-  const k = want <= room ? 1 : Math.max(0, (room - min) / Math.max(1, want - min))
-  // down, so the rounded widths never add up past the room
-  const widths = parts.map((p) => Math.floor(p.min + (p.want - p.min) * k))
+  const widths = parts.map((p) => p.want)
+  let over = widths.reduce((n, w) => n + w, 0) - room
+  if (over > 0) {
+    // chip columns wrap across lines, so shrink them to their pill floor before truncating text; only squeeze past that if the list is still too narrow
+    for (const stage of ['chips', 'all']) {
+      if (over <= 0) break
+      const give = parts.map((p, i) => (stage === 'chips' ? (p.chip ? Math.max(0, widths[i] - p.min) : 0) : Math.max(0, widths[i] - p.floor)))
+      const total = give.reduce((n, g) => n + g, 0)
+      if (!total) continue
+      const f = Math.min(1, over / total)
+      for (let i = 0; i < parts.length; i++) {
+        if (!give[i]) continue
+        const take = Math.min(give[i], Math.ceil(give[i] * f))
+        widths[i] -= take
+        over -= take
+      }
+    }
+  }
   let spare = room - widths.reduce((n, w) => n + w, 0)
   if (spare > 0) {
-    // bring empty or narrow flexible columns toward their default widths before distributing extra room
-    const deficits = parts.map((p, i) => (p.flex > 0 ? Math.max(0, p.c.defW - widths[i]) : 0))
-    const need = deficits.reduce((n, d) => n + d, 0)
-    if (need > 0) {
+    // bring empty or narrow text columns toward their default widths before chip columns and extra-room sharing
+    for (const onlyChips of [false, true]) {
+      if (spare <= 0) break
+      const deficits = parts.map((p, i) => (p.flex > 0 && p.chip === onlyChips ? Math.max(0, p.c.defW - widths[i]) : 0))
+      const need = deficits.reduce((n, d) => n + d, 0)
+      if (!need) continue
       const f = Math.min(1, spare / need)
       for (let i = 0; i < parts.length; i++) {
         if (!deficits[i]) continue
@@ -179,6 +232,8 @@ function share() {
     const spareAt = () => {
       const nameAt = parts.findIndex((p) => p.c.id === 'name')
       if (nameAt >= 0) return nameAt
+      const textAt = parts.findIndex((p) => p.flex > 0 && !p.chip)
+      if (textAt >= 0) return textAt
       const flexAt = parts.findIndex((p) => p.flex > 0)
       return flexAt >= 0 ? flexAt : 0
     }
@@ -285,9 +340,18 @@ watch(
   },
 )
 watch(() => lay.value.size, () => {
-  if (!lay.value.listAutoFit || pending || !cols.value.some((c) => c.render === 'thumb')) return
-  wanted.preview = previewWidth() + padX()
-  share()
+  if (!lay.value.listAutoFit || pending) return
+  let changed = false
+  for (const c of cols.value) {
+    if (c.render === 'thumb') {
+      wanted[c.id] = previewWidth() + padX()
+      changed = true
+    } else if (isChips(c)) {
+      wanted[c.id] = fitWidth(c)
+      changed = true
+    }
+  }
+  if (changed) share()
 })
 
 let resizeOff = null
