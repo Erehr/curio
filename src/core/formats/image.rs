@@ -12,7 +12,7 @@ pub const FAMILY: Family = Family {
         "png", "jpg", "jpeg", "jfif", "jpe", "insp", "webp", "avif", "gif", "apng", "svg", "tif", "tiff",
         "bmp", "ico", "icns", "heic", "heif", "hif", "jxl", "tga", "psd", "psdt", "psb", "exr", "hdr", "dds",
         "qoi", "pnm", "ppm", "pgm", "arw", "cr2", "cr3", "crw", "dng", "nef", "nrw", "orf", "raf", "rw2",
-        "pef", "srw", "sr2", "raw", "3fr", "erf", "x3f", "mrw", "kra", "xcf", "ai", "ait", "eps",
+        "pef", "srw", "sr2", "raw", "3fr", "erf", "x3f", "mrw", "kra", "ora", "pcraft", "pdn", "procreate", "xcf", "ai", "ait", "eps",
     ],
 };
 

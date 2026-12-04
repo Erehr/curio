@@ -10,6 +10,6 @@ pub const FAMILY: Family = Family {
     kind: AssetKind::Document,
     exts: &[
         "xd", "cdr", "skp", "dwg", "clip", "af", "afpub", "afdesign", "afphoto", "indd", "indt", "idml",
-        "prd", "fig", "sketch", "pxd", "skt", "graffle", "mindnode", "xmind", "eddx", "emmx", "ps",
+        "prd", "fig", "sketch", "pxd", "skt", "graffle", "mindnode", "xmind", "eddx", "emmx", "ps", "vectorcraft",
     ],
 };

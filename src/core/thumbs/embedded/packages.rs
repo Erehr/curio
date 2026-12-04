@@ -1,4 +1,4 @@
-//! Zip packages of Sketch, XMind, Keynote and IDML, and SketchUp models saved as zips, read through `archive` as comics are.
+//! Zip packages: Sketch, XMind, Keynote, IDML, XD, Figma, Krita, OpenRaster, PhotoCraft, Procreate, CorelDRAW, OpenDocument and Office files, and SketchUp models saved as zips, read through `archive` as comics are.
 //! Their preview is a known entry; the first picture in reading order is usually one the document contains instead.
 
 use std::path::Path;
@@ -8,7 +8,12 @@ use image::DynamicImage;
 use crate::core::archive;
 
 pub fn handles(ext: &str) -> bool {
-    matches!(ext, "sketch" | "xmind" | "key" | "idml")
+    matches!(ext, "sketch" | "xmind" | "key" | "idml" | "xd" | "fig" | "kra" | "ora" | "pcraft" | "procreate") || small(ext)
+}
+
+/// Documents whose preview is small and often missing: the system's thumbnail is tried before it.
+pub fn small(ext: &str) -> bool {
+    matches!(ext, "odt" | "ods" | "odp" | "odg" | "docx" | "xlsx" | "pptx" | "potx")
 }
 
 /// How well an entry, by its lowercase name, serves as the package's preview: lower is better, `None` not at all.
@@ -30,7 +35,32 @@ fn rank(ext: &str, name: &str) -> Option<u32> {
             _ if picture && inner.strip_prefix("data/").is_some_and(|f| f.starts_with("st-") && !f.contains('/')) => Some(2),
             _ => None,
         },
-        "idml" | "skp" => (picture && (file.starts_with("thumbnail") || file.starts_with("preview"))).then_some(0),
+        "idml" | "skp" | "xd" | "fig" => (picture && (file.starts_with("thumbnail") || file.starts_with("preview"))).then_some(0),
+        // the flattened picture at full size, then the small preview
+        "kra" => match name {
+            "mergedimage.png" => Some(0),
+            "preview.png" => Some(1),
+            _ => None,
+        },
+        "ora" => match name {
+            "mergedimage.png" => Some(0),
+            "thumbnails/thumbnail.png" => Some(1),
+            _ => None,
+        },
+        "procreate" => (name == "quicklook/thumbnail.png").then_some(0),
+        "cdr" => match name {
+            "previews/thumbnail.png" => Some(0),
+            "metadata/thumbnails/thumbnail.bmp" => Some(1),
+            _ => None,
+        },
+        "odt" | "ods" | "odp" | "odg" => (name == "thumbnails/thumbnail.png").then_some(0),
+        "docx" | "xlsx" | "pptx" | "potx" => (picture && name.starts_with("docprops/thumbnail.")).then_some(0),
+        "pcraft" => match name {
+            "composite/full.png" => Some(0),
+            "composite/preview.png" => Some(1),
+            "thumb.png" => Some(2),
+            _ => None,
+        },
         _ => None,
     }
 }

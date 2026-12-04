@@ -57,8 +57,8 @@ pub(super) fn decode_full(
             return Ok(plain(img));
         }
     }
-    // the preview the file carries; PostScript's are small, so a render is tried before them
-    if crate::core::thumbs::embedded::handles(ext) && !crate::core::thumbs::embedded::postscript(ext) {
+    // the preview the file carries; small ones (PostScript, office documents) wait for a render or the system's thumbnail
+    if crate::core::thumbs::embedded::handles(ext) && !crate::core::thumbs::embedded::small(ext) {
         if let Some(img) = crate::core::thumbs::embedded::preview(src, ext, max) {
             return Ok(plain(img));
         }
@@ -182,7 +182,7 @@ pub(super) fn decode_full(
             return Ok(plain(img));
         }
     }
-    if crate::core::thumbs::embedded::postscript(ext) {
+    if crate::core::thumbs::embedded::small(ext) {
         if let Some(img) = crate::core::thumbs::embedded::preview(src, ext, max) {
             return Ok(plain(img));
         }

@@ -261,7 +261,9 @@ pub(super) fn serve(app: &tauri::AppHandle, path: &str, range: Option<&str>) -> 
             let native = matches!(ext.as_str(), "jpg" | "jpeg" | "jfif" | "jpe" | "png" | "apng" | "gif" | "webp" | "avif" | "svg" | "bmp" | "ico")
                 || matches!(ext.as_str(), "mp4" | "webm" | "m4v" | "mp3" | "wav" | "ogg" | "oga" | "m4a" | "flac" | "aac" | "opus" | "pdf")
                 // the list's font samples load the file itself
-                || matches!(ext.as_str(), "ttf" | "otf" | "ttc" | "otc" | "woff" | "woff2");
+                || matches!(ext.as_str(), "ttf" | "otf" | "ttc" | "otc" | "woff" | "woff2")
+                // the text viewer unpacks a saved page's parts itself, past the text's limit
+                || matches!(ext.as_str(), "mhtml" | "mht");
             if native {
                 return serve_file(Path::new(&abs), mime_for_ext(&ext), range);
             }

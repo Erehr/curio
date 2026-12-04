@@ -1,5 +1,5 @@
 //! Blender keeps the thumbnail of a saved scene in a `TEST` block near the start of the file: width, height, then RGBA rows from the bottom.
-//! Files saved compressed are gzip (read) or, from Blender 3.0, zstd (not read).
+//! Files saved compressed are gzip or, from Blender 3.0, zstd in frames one after another.
 
 use std::io::{BufReader, Read, Seek, SeekFrom};
 use std::path::Path;
@@ -14,10 +14,14 @@ pub fn preview(path: &Path) -> Option<DynamicImage> {
     let mut file = std::fs::File::open(path).ok()?;
     let mut magic = [0u8; 7];
     let n = file.read(&mut magic).ok()?;
-    if n < 4 || magic[..4] == [0x28, 0xB5, 0x2F, 0xFD] {
+    if n < 4 {
         return None;
     }
     file.seek(SeekFrom::Start(0)).ok()?;
+    if magic[..4] == [0x28, 0xB5, 0x2F, 0xFD] {
+        let dec = ruzstd::decoding::StreamingDecoder::new(BufReader::new(file)).ok()?;
+        return thumbnail_from_reader(ZstdFrames(Some(dec)).take(START));
+    }
     if magic[..2] == [0x1F, 0x8B] {
         let dec = flate2::read::GzDecoder::new(BufReader::new(file)).take(START);
         return thumbnail_from_reader(dec);
@@ -26,6 +30,23 @@ pub fn preview(path: &Path) -> Option<DynamicImage> {
         return None;
     }
     thumbnail_from_reader(BufReader::new(file).take(START))
+}
+
+/// zstd frames read as one stream: the crate's decoder ends with its frame, and Blender writes many; the seek table's skippable frame at the end ends the stream.
+struct ZstdFrames<R: Read>(Option<ruzstd::decoding::StreamingDecoder<R, ruzstd::decoding::FrameDecoder>>);
+
+impl<R: Read> Read for ZstdFrames<R> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        loop {
+            let Some(dec) = self.0.as_mut() else { return Ok(0) };
+            let n = dec.read(buf)?;
+            if n > 0 || buf.is_empty() {
+                return Ok(n);
+            }
+            let source = self.0.take().map(|d| d.into_inner());
+            self.0 = source.and_then(|s| ruzstd::decoding::StreamingDecoder::new(s).ok());
+        }
+    }
 }
 
 /// How blocks are laid out, from the file header.

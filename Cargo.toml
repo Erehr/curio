@@ -40,6 +40,8 @@ kamadak-exif = "0.5"
 resvg = "0.44"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 flate2 = "1"
+# Blender scenes saved compressed
+ruzstd = "0.8"
 xxhash-rust = { version = "0.8", features = ["xxh3"] }
 blake3 = "1"
 serde = { version = "1", features = ["derive"] }

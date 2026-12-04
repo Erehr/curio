@@ -10,6 +10,7 @@ pub const FAMILY: Family = Family {
     kind: AssetKind::Document,
     exts: &[
         "pdf", "txt", "md", "markdown", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "potx",
-        "odt", "ods", "odp", "rtf", "csv", "tsv", "log", "srt", "vtt", "key", "pages", "number", "numbers",
+        "odt", "ods", "odp", "odg", "rtf", "csv", "tsv", "log", "srt", "vtt", "key", "pages", "number", "numbers",
+        "rst", "adoc", "tex", "nfo", "org",
     ],
 };
