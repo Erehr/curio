@@ -536,7 +536,7 @@ fn prune_empty_dirs(file: &Path, root: &Path) {
 }
 
 /// Deal with the original now that its copy is safely in the library.
-fn after_import(w: &Watch, file: &Path, root: &Path, md: &std::fs::Metadata, copy: Option<&Path>) -> Result<bool, String> {
+fn after_import(w: &Watch, file: &Path, root: &Path, md: &std::fs::Metadata, copy: Option<&Path>, style: crate::core::store::SuffixStyle) -> Result<bool, String> {
     match w.after.as_str() {
         "keep" => return Ok(false),
         "delete" => {
@@ -558,14 +558,12 @@ fn after_import(w: &Watch, file: &Path, root: &Path, md: &std::fs::Metadata, cop
             if let Some(d) = dest.parent() {
                 std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
             }
+            let base = filesystem::name_of(&dest);
             let mut target = dest.clone();
             let mut n = 1;
             while target.exists() {
-                let stem = filesystem::stem_of(&dest);
-                let ext = filesystem::ext_of(&dest);
-                let name = if ext.is_empty() { format!("{stem} ({n})") } else { format!("{stem} ({n}).{ext}") };
-                target = dest.with_file_name(name);
                 n += 1;
+                target = dest.with_file_name(style.apply(&base, n));
             }
             std::fs::rename(file, &target).map_err(|e| e.to_string())?;
         }
@@ -1052,7 +1050,7 @@ fn run_watch(db: &mut Db, paths: &LibraryPaths, w: &Watch, style: crate::core::s
             let copy = ids.first().and_then(|id| db.abs_path(*id));
             let done = match db.require_writable_path(&file) {
                 Err(why) if w.after != "keep" => Err(format!("the original was kept: {why}")),
-                _ => after_import(w, &file, &root, &md, copy.as_deref()),
+                _ => after_import(w, &file, &root, &md, copy.as_deref(), style),
             };
             match done {
                 Ok(true) => {
@@ -1096,7 +1094,7 @@ fn run_watch(db: &mut Db, paths: &LibraryPaths, w: &Watch, style: crate::core::s
                     let copy = db.abs_path(mid);
                     let done = match db.require_writable_path(&member) {
                         Err(why) if w.after != "keep" => Err(format!("the original was kept: {why}")),
-                        _ => after_import(w, &member, &root, &mmd, copy.as_deref()),
+                        _ => after_import(w, &member, &root, &mmd, copy.as_deref(), style),
                     };
                     match done {
                         Ok(true) => {

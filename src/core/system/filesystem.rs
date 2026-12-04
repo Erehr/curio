@@ -398,19 +398,23 @@ pub fn content_hash(path: &Path) -> std::io::Result<String> {
     Ok(h.finalize().to_hex().to_string())
 }
 
-/// Copy a file into the library without ever overwriting: picks a free name.
+/// Copy a file into the library without ever overwriting: picks a free name numbered from 2.
 pub fn copy_no_clobber(src: &Path, dest: &Path) -> std::io::Result<PathBuf> {
+    let stem = stem_of(dest);
+    let ext = ext_of(dest);
+    copy_no_clobber_with(src, dest, |n| if ext.is_empty() { format!("{stem} ({n})") } else { format!("{stem} ({n}).{ext}") })
+}
+
+/// Copy a file without overwriting, naming clashing copies with `numbered(n)` starting at 2.
+pub(crate) fn copy_no_clobber_with(src: &Path, dest: &Path, numbered: impl Fn(usize) -> String) -> std::io::Result<PathBuf> {
     if let Some(parent) = dest.parent() {
         fs::create_dir_all(parent)?;
     }
     let mut target = dest.to_path_buf();
     let mut n = 1;
     while target.exists() {
-        let stem = stem_of(dest);
-        let ext = ext_of(dest);
-        let name = if ext.is_empty() { format!("{stem} ({n})") } else { format!("{stem} ({n}).{ext}") };
-        target = dest.with_file_name(name);
         n += 1;
+        target = dest.with_file_name(numbered(n));
     }
     let tmp = target.with_extension("partial-copy");
     if let Err(e) = fs::copy(src, &tmp).and_then(|_| fs::rename(&tmp, &target)) {

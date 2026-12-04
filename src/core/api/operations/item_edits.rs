@@ -616,9 +616,11 @@ pub(super) fn item_export(c: &Ctx, p: Export) -> ApiResult {
         }
         Ok(files)
     })?;
+    let style = with_library(c.host, |lib| Ok(lib.settings().name_suffix))?;
     for f in &files {
-        let dest = dir.join(crate::core::system::filesystem::name_of(f));
-        crate::core::system::filesystem::copy_no_clobber(f, &dest).map_err(|e| format!("copy {}: {e}", f.display()))?;
+        let base = crate::core::system::filesystem::name_of(f);
+        let dest = dir.join(&base);
+        crate::core::system::filesystem::copy_no_clobber_with(f, &dest, |n| style.apply(&base, n)).map_err(|e| format!("copy {}: {e}", f.display()))?;
     }
     Ok(json!({"success": true, "count": ids.len()}))
 }

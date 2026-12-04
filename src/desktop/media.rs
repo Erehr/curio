@@ -77,13 +77,14 @@ pub(super) async fn video_frame_op(app: tauri::AppHandle, id: i64, time: f64, op
                     })?;
                     return Ok(format!("Saved {shown}"));
                 }
+                let style = state.with_lib(|l| Ok(l.settings().name_suffix))?;
                 let dir = src.parent().ok_or("no folder")?.to_path_buf();
                 let wanted = crate::core::media::frame_file_name(&stem, time);
                 let mut dest = dir.join(&wanted);
-                let mut n = 2;
+                let mut n = 1;
                 while dest.exists() {
-                    dest = dir.join(wanted.replace(".jpg", &format!(" {n}.jpg")));
                     n += 1;
+                    dest = dir.join(style.apply(&wanted, n));
                 }
                 let img = frame.to_rgb8();
                 let enc = jpeg_encoder::Encoder::new_file(&dest, FRAME_JPEG_QUALITY).map_err(|e| e.to_string())?;

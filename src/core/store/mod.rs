@@ -214,6 +214,7 @@ pub fn plan_folder_dirs(db: &Db, paths: &LibraryPaths) -> DbResult<Vec<(i64, Str
     for r in &rows {
         kids.entry(r.parent).or_default().push(r);
     }
+    let style = db.name_suffix();
     let mut out = vec![];
     let mut queue: std::collections::VecDeque<(Option<i64>, String)> = [(None, String::new())].into();
     while let Some((parent, up)) = queue.pop_front() {
@@ -252,7 +253,7 @@ pub fn plan_folder_dirs(db: &Db, paths: &LibraryPaths) -> DbResult<Vec<(i64, Str
                     break;
                 }
                 n += 1;
-                cand = SuffixStyle::Paren.apply(&base, n);
+                cand = style.apply(&base, n);
             }
             taken.insert(fold_path(&cand));
             want.insert(f.id, join(&up, &cand));
