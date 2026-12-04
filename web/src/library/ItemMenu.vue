@@ -94,18 +94,15 @@ function locationEntry(many) {
 }
 
 function coverEntry(many) {
-  if (many || S.scope.kind === 'trash') return null
+  if (many || S.itemWindow || S.scope.kind !== 'folder') return null
+  const current = S.sidebar.folders.find((f) => f.id === S.scope.id)
+  if (!current) return null
   const folders = place?.folders || []
-  const current = S.scope.kind === 'folder' ? S.sidebar.folders.find((f) => f.id === S.scope.id) : null
   const id = first()
-  if (current && (!folders.length || folders.some((f) => f.id === current.id))) {
+  if (!folders.length || folders.some((f) => f.id === current.id)) {
     return { label: t('library.menu.items.setFolderCover'), icon: 'photo', command: () => setFolderCover(current.id, id) }
   }
-  const targets = current ? [current, ...folders.filter((f) => f.id !== current.id)] : folders
-  if (!targets.length) return null
-  if (targets.length === 1) {
-    return { label: t('library.menu.items.setFolderCover'), icon: 'photo', command: () => setFolderCover(targets[0].id, id) }
-  }
+  const targets = [current, ...folders.filter((f) => f.id !== current.id)]
   return {
     label: t('library.menu.items.setFolderCover'),
     icon: 'photo',
