@@ -182,10 +182,8 @@ pub(super) fn decode_full(
             return Ok(plain(img));
         }
     }
-    if crate::core::thumbs::embedded::small(ext) {
-        if let Some(img) = crate::core::thumbs::embedded::preview(src, ext, max) {
-            return Ok(plain(img));
-        }
+    if let Some(img) = crate::core::thumbs::embedded::fallback(src, ext, max) {
+        return Ok(plain(img));
     }
     Err(format!("no thumbnail generator for .{ext}"))
 }

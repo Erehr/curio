@@ -1,4 +1,4 @@
-//! Preview pictures that files carry inside them, for formats Curio can't draw itself: camera RAW, PostScript (EPS, AI), InDesign, Blender, SketchUp, AutoCAD, Affinity, CorelDRAW, VectorCraft, Paint.NET, and zip packages (`packages`).
+//! Preview pictures that files carry inside them, for formats Curio can't draw itself: camera RAW, PostScript (EPS, AI), Photoshop, GIMP (drawn from its layers), InDesign, Blender, SketchUp, AutoCAD, Affinity, CorelDRAW, VectorCraft, Paint.NET, and zip packages (`packages`).
 //! Files are untrusted: every read and decode is bounded, and a malformed file means no picture, never a panic.
 
 mod affinity;
@@ -9,9 +9,11 @@ mod indesign;
 mod packages;
 mod paintnet;
 mod postscript;
+mod psd;
 pub mod raw;
 mod sketchup;
 mod vectorcraft;
+mod xcf;
 
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
@@ -25,7 +27,7 @@ const MAX_SIDE: u32 = 16_384;
 const MAX_ALLOC: u64 = 256 << 20;
 
 pub fn handles(ext: &str) -> bool {
-    raw::handles(ext) || packages::handles(ext) || matches!(ext, "eps" | "ai" | "ait" | "indd" | "indt" | "blend" | "skp" | "dwg" | "af" | "afdesign" | "afphoto" | "afpub" | "cdr" | "vectorcraft" | "pdn")
+    raw::handles(ext) || packages::handles(ext) || matches!(ext, "eps" | "ai" | "ait" | "indd" | "indt" | "blend" | "skp" | "dwg" | "af" | "afdesign" | "afphoto" | "afpub" | "cdr" | "vectorcraft" | "pdn" | "psd" | "psdt" | "psb" | "xcf")
 }
 
 /// Files whose previews are small: a render, or the system's thumbnail, is tried before them.
@@ -47,6 +49,17 @@ pub fn preview(path: &Path, ext: &str, max: u32) -> Option<DynamicImage> {
         "cdr" => packages::preview(path, "cdr").or_else(|| coreldraw::preview(path)),
         "vectorcraft" => vectorcraft::preview(path),
         "pdn" => paintnet::preview(path),
+        "psd" | "psdt" | "psb" => psd::preview(path, max),
+        "xcf" => xcf::preview(path, max),
+        _ => None,
+    }
+}
+
+/// What is left when nothing drew the file: the small previews, and the thumbnail a Photoshop document keeps beside a merged picture Curio couldn't read.
+pub fn fallback(path: &Path, ext: &str, max: u32) -> Option<DynamicImage> {
+    match ext {
+        "psd" | "psdt" | "psb" => psd::thumbnail(path),
+        _ if small(ext) => preview(path, ext, max),
         _ => None,
     }
 }
