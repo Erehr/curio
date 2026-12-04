@@ -46,7 +46,7 @@ const originAllowed = (f, origin) => origin === f.origin || (isLinux && origin =
 const plain = (v) => JSON.parse(JSON.stringify(v ?? {}))
 
 function tellTheme(f) {
-  if (themeShown.theme) post(f, { theme: themeShown.theme, seeThrough: themeShown.seeThrough, inactive: !document.hasFocus(), role: f.role, overlayScroll: S.ui.overlayScrollbars !== false, lang: language(), wheel: S.ui.viewerWheel || 'navigate', rememberZoom: !!S.ui.rememberZoom })
+  if (themeShown.theme) post(f, { theme: themeShown.theme, seeThrough: themeShown.seeThrough, inactive: document.documentElement.classList.contains('fx-inactive'), role: f.role, overlayScroll: S.ui.overlayScrollbars !== false, lang: language(), wheel: S.ui.viewerWheel || 'navigate', rememberZoom: !!S.ui.rememberZoom })
 }
 
 const listens = (f, name) => [...f.local.values()].some((names) => names.includes(name) || names.includes('plugin.*'))
@@ -250,8 +250,14 @@ function start() {
   })
   // started by the first frame's component, whose unmounting would stop a watch of its own: this one serves every frame from then on
   effectScope(true).run(() => watch(() => [S.themeVer, S.ui.overlayScrollbars, S.ui.viewerWheel, S.ui.rememberZoom, language()], () => frames.forEach(tellTheme)))
-  // an inactive window's panels turn solid, the pages' with them
-  for (const e of ['focus', 'blur']) window.addEventListener(e, () => themeShown.seeThrough && frames.forEach(tellTheme))
+  // an inactive window's panels turn solid, the pages' with them, following windowFrame's fx-inactive so Keep material when inactive applies
+  let wasInactive = document.documentElement.classList.contains('fx-inactive')
+  new MutationObserver(() => {
+    const now = document.documentElement.classList.contains('fx-inactive')
+    if (now === wasInactive) return
+    wasInactive = now
+    if (themeShown.seeThrough) frames.forEach(tellTheme)
+  }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
   document.addEventListener('visibilitychange', () => frames.forEach((f) => f.visible && tellLocal(f, document.hidden ? 'plugin.hide' : 'plugin.show')))
   window.addEventListener('pagehide', () => frames.forEach((f) => tellLocal(f, 'plugin.beforeExit')))
 }
