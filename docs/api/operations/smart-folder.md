@@ -4,14 +4,14 @@ Smart folder operations read, create, edit, delete and evaluate saved [query lan
 
 Every operation in this namespace targets a single library (see [Choose a library or window](../connect/routing.md)).
 
-| Operation | HTTP Endpoint | Permission | MCP Tool | Summary |
-|---|---|---|---|---|
-| [`smartFolder.list`](#smartfolder-list) | `POST /api/v1/smartFolder/list` | `metadata.read` | `smartFolder_list` | List all smart folders with their queries and grouping settings. |
-| [`smartFolder.get`](#smartfolder-get) | `POST /api/v1/smartFolder/get` | `metadata.read` | `smartFolder_get` | Fetch one smart folder with its live item count. |
-| [`smartFolder.create`](#smartfolder-create) | `POST /api/v1/smartFolder/create` | `organize` | `smartFolder_create` | Create a smart folder from a query, optional parent and optional `groupBy`. |
-| [`smartFolder.update`](#smartfolder-update) | `POST /api/v1/smartFolder/update` | `organize` | `smartFolder_update` | Update a smart folder's name, query, icon or `groupBy`. |
-| [`smartFolder.delete`](#smartfolder-delete) | `POST /api/v1/smartFolder/delete` | `organize` | `smartFolder_delete` | Delete a smart folder and its child smart folders. |
-| [`smartFolder.items`](#smartfolder-items) | `POST /api/v1/smartFolder/items` | `metadata.read` | `smartFolder_items` | Paginate the items matched by a smart folder. |
+| Operation | Permission | Summary |
+|---|---|---|
+| [`smartFolder.list`](#smartfolder-list) | `metadata.read` | List all smart folders with their queries and grouping settings. |
+| [`smartFolder.get`](#smartfolder-get) | `metadata.read` | Fetch one smart folder with its live item count. |
+| [`smartFolder.create`](#smartfolder-create) | `organize` | Create a smart folder from a query, optional parent and optional `groupBy`. |
+| [`smartFolder.update`](#smartfolder-update) | `organize` | Update a smart folder's name, query, icon or `groupBy`. |
+| [`smartFolder.delete`](#smartfolder-delete) | `organize` | Delete a smart folder and its child smart folders. |
+| [`smartFolder.items`](#smartfolder-items) | `metadata.read` | Paginate the items matched by a smart folder. |
 
 ## smartFolder.list {#smartfolder-list}
 
@@ -27,9 +27,9 @@ Returns every smart folder in the library as a flat array ordered by `sortOrder`
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `library` | `string` | No | Active window's library | Library ID from `library.list`, folder path or library name. |
+| Parameter | Type | Description |
+|---|---|---|
+| `library` | `string` | Library ID from `library.list`, folder path or library name. Defaults to the active window's library. |
 
 **Returns**
 
@@ -99,10 +99,10 @@ Returns a single smart folder with its live evaluated `count` populated. Because
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `id` | `number` | Yes | — | Integer smart folder ID. |
-| `library` | `string` | No | Active window's library | Library ID from `library.list`, folder path or library name. |
+| Parameter | Type | Description |
+|---|---|---|
+| `id` *(required)* | `number` | Integer smart folder ID. |
+| `library` | `string` | Library ID from `library.list`, folder path or library name. Defaults to the active window's library. |
 
 **Returns**
 
@@ -178,13 +178,13 @@ When `parentId` is provided, the new smart folder is nested inside that parent a
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `name` | `string` | Yes | — | Smart folder name; trimmed, must not be blank. |
-| `query` | `string` | Yes | — | Query language expression (may be `""` for a grouping container); validated before saving. |
-| `parentId` | `number` | No | `null` | Parent smart folder ID to narrow; omit or pass `null` for top level. |
-| `groupBy` | `string` | No | `null` | Virtual subfolder grouping key (`year:added`, `month:added`, `year:created`, `month:created`, `year:modified`, `month:modified`, `rating`, `kind`, `ext`, `tag` or `field:<key>`). Blank strings are stored as `null`. |
-| `library` | `string` | No | Active window's library | Library ID from `library.list`, folder path or library name. |
+| Parameter | Type | Description |
+|---|---|---|
+| `name` *(required)* | `string` | Smart folder name; trimmed, must not be blank. |
+| `query` *(required)* | `string` | Query language expression (may be `""` for a grouping container); validated before saving. |
+| `parentId` | `number` | Parent smart folder ID to narrow; omit or pass `null` for top level. Default: `null`. |
+| `groupBy` | `string` | Virtual subfolder grouping key (`year:added`, `month:added`, `year:created`, `month:created`, `year:modified`, `month:modified`, `rating`, `kind`, `ext`, `tag` or `field:<key>`). Blank strings are stored as `null`. Default: `null`. |
+| `library` | `string` | Library ID from `library.list`, folder path or library name. Defaults to the active window's library. |
 
 **Returns**
 
@@ -258,14 +258,14 @@ Updates a smart folder's `name`, `query`, `icon` or `groupBy`. Omitted propertie
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `id` | `number` | Yes | — | Smart folder ID to update. |
-| `name` | `string` | No | Unchanged | New name; trimmed, must not be blank when provided. |
-| `query` | `string` | No | Unchanged | New query expression; validated before saving. |
-| `icon` | `string` | No | Unchanged | Tabler icon name; pass `""` to clear. |
-| `groupBy` | `string` | No | Unchanged | Virtual subfolder grouping key (see [`smartFolder.create`](#smartfolder-create)); pass `""` to clear. |
-| `library` | `string` | No | Active window's library | Library ID from `library.list`, folder path or library name. |
+| Parameter | Type | Description |
+|---|---|---|
+| `id` *(required)* | `number` | Smart folder ID to update. |
+| `name` | `string` | New name; trimmed, must not be blank when provided. Default: Unchanged. |
+| `query` | `string` | New query expression; validated before saving. Default: Unchanged. |
+| `icon` | `string` | Tabler icon name; pass `""` to clear. Default: Unchanged. |
+| `groupBy` | `string` | Virtual subfolder grouping key (see [`smartFolder.create`](#smartfolder-create)); pass `""` to clear. Default: Unchanged. |
+| `library` | `string` | Library ID from `library.list`, folder path or library name. Defaults to the active window's library. |
 
 **Returns**
 
@@ -335,10 +335,10 @@ Deletes a smart folder and all of its descendant smart folders recursively. Beca
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `id` | `number` | Yes | — | Smart folder ID to delete. |
-| `library` | `string` | No | Active window's library | Library ID from `library.list`, folder path or library name. |
+| Parameter | Type | Description |
+|---|---|---|
+| `id` *(required)* | `number` | Smart folder ID to delete. |
+| `library` | `string` | Library ID from `library.list`, folder path or library name. Defaults to the active window's library. |
 
 **Returns**
 
@@ -400,12 +400,12 @@ Evaluates a smart folder's query (including any ancestor smart folders' queries,
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `id` | `number` | Yes | — | Smart folder ID to evaluate. |
-| `offset` | `number` | No | `0` | Zero-based starting index into the matched items. |
-| `limit` | `number` | No | `50` | Maximum items to return; clamped to `1000`. |
-| `library` | `string` | No | Active window's library | Library ID from `library.list`, folder path or library name. |
+| Parameter | Type | Description |
+|---|---|---|
+| `id` *(required)* | `number` | Smart folder ID to evaluate. |
+| `offset` | `number` | Zero-based starting index into the matched items. Default: `0`. |
+| `limit` | `number` | Maximum items to return; clamped to `1000`. Default: `50`. |
+| `library` | `string` | Library ID from `library.list`, folder path or library name. Defaults to the active window's library. |
 
 **Returns**
 

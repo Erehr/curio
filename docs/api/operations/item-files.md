@@ -16,10 +16,10 @@ Return an item's raw original file bytes. Over HTTP the response body is binary 
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `id` | `string \| number` | Yes | — | Item UUID or row ID. |
-| `library` | `string` | No | Default library | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `id` *(required)* | `string \| number` | Item UUID or row ID. |
+| `library` | `string` | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** Binary response (`Blob` in `curio.js`).
 
@@ -62,9 +62,9 @@ Obtain a scoped URL a plugin page can read via `fetch()`, `<video>`, `<audio>`, 
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `id` | `string \| number` | Yes | — | Item UUID or row ID. |
+| Parameter | Type | Description |
+|---|---|---|
+| `id` *(required)* | `string \| number` | Item UUID or row ID. |
 
 **Returns** `{ url: string }`.
 
@@ -102,10 +102,10 @@ Obtain a scoped URL serving a scaled preview of any visual item (including camer
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `id` | `string \| number` | Yes | — | Item UUID or row ID. |
-| `size` | `number` | Yes | — | Target long edge in pixels (rounded up to multiples of `256`, clamped `256`–`8192`). |
+| Parameter | Type | Description |
+|---|---|---|
+| `id` *(required)* | `string \| number` | Item UUID or row ID. |
+| `size` *(required)* | `number` | Target long edge in pixels (rounded up to multiples of `256`, clamped `256`–`8192`). |
 
 **Returns** `{ url: string }`.
 
@@ -142,10 +142,10 @@ Return an item's cached thumbnail image (`image/jpeg`, `image/png` or `image/web
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `id` | `string \| number` | Yes | — | Item UUID or row ID. |
-| `library` | `string` | No | Default library | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `id` *(required)* | `string \| number` | Item UUID or row ID. |
+| `library` | `string` | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** Binary image (`Blob` in `curio.js`, `image` content block in MCP).
 
@@ -194,11 +194,11 @@ Set non-destructive display rotation in the database without modifying the origi
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `ids` | `(string \| number)[]` | Yes | — | Target item IDs. |
-| `degrees` | `number` | Yes | — | Clockwise rotation angle: `0`, `90`, `180` or `270`. |
-| `library` | `string` | No | Default library | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `ids` *(required)* | `(string \| number)[]` | Target item IDs. |
+| `degrees` *(required)* | `number` | Clockwise rotation angle: `0`, `90`, `180` or `270`. |
+| `library` | `string` | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** [`Done`](../types/runtime.md#done).
 
@@ -249,11 +249,11 @@ Rotate the actual image file on disk clockwise in 90° quarter-turns (supports J
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `id` | `string \| number` | Yes | — | Item UUID or row ID. |
-| `turns` | `number` | No | `1` | Number of 90° clockwise turns. |
-| `library` | `string` | No | Default library | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `id` *(required)* | `string \| number` | Item UUID or row ID. |
+| `turns` | `number` | Number of 90° clockwise turns. Default: `1`. |
+| `library` | `string` | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** [`Done`](../types/runtime.md#done).
 
@@ -304,12 +304,12 @@ Replace an item's file on disk with another file of the same type while preservi
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `id` | `string \| number` | Yes | — | Item UUID or row ID. |
-| `path` | `string` | One of `path` / `data` | — | Replacement file path on disk (requires `files.outside` unless created in plugin run folder). |
-| `data` | `string` | One of `path` / `data` | — | Replacement file bytes as base64 or `data:` URI. |
-| `library` | `string` | No | Default library | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `id` *(required)* | `string \| number` | Item UUID or row ID. |
+| `path` | `string` | *One of `path` / `data`.* Replacement file path on disk (requires `files.outside` unless created in plugin run folder). |
+| `data` | `string` | *One of `path` / `data`.* Replacement file bytes as base64 or `data:` URI. |
+| `library` | `string` | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** [`Done`](../types/runtime.md#done).
 
@@ -360,11 +360,11 @@ Create a single-use loopback URL that a plugin page can `PUT` binary file bytes 
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `id` | `string \| number` | Yes | — | Target item UUID or row ID. |
-| `mode` | `string` | No | `"replace"` | `replace` (acts like `item.replaceFile`) or `beside` (acts like `item.add.beside`). |
-| `name` | `string` | For `beside` | — | New filename with extension when `mode === "beside"`. |
+| Parameter | Type | Description |
+|---|---|---|
+| `id` *(required)* | `string \| number` | Target item UUID or row ID. |
+| `mode` | `string` | `replace` (acts like `item.replaceFile`) or `beside` (acts like `item.add.beside`). Default: `"replace"`. |
+| `name` | `string` | *For `beside`.* New filename with extension when `mode === "beside"`. |
 
 **Returns** `{ url: string }`. The subsequent `PUT` returns `{ success: true; id: string }` (for `replace`) or [`Added`](../types/item.md#added) (for `beside`).
 
@@ -402,12 +402,12 @@ Assign a custom thumbnail cover to one or more items from a local image file or 
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `ids` | `(string \| number)[]` | Yes | — | Target item IDs. |
-| `path` | `string` | One of `path` / `data` | — | Image file path on disk (requires `files.outside` unless plugin run folder). |
-| `data` | `string` | One of `path` / `data` | — | Image bytes as base64 or `data:` URI. |
-| `library` | `string` | No | Default library | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `ids` *(required)* | `(string \| number)[]` | Target item IDs. |
+| `path` | `string` | *One of `path` / `data`.* Image file path on disk (requires `files.outside` unless plugin run folder). |
+| `data` | `string` | *One of `path` / `data`.* Image bytes as base64 or `data:` URI. |
+| `library` | `string` | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** [`Done`](../types/runtime.md#done).
 
@@ -458,10 +458,10 @@ Invalidate and queue regeneration of thumbnails for the given items (reverting c
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `ids` | `(string \| number)[]` | Yes | — | Target item IDs. |
-| `library` | `string` | No | Default library | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `ids` *(required)* | `(string \| number)[]` | Target item IDs. |
+| `library` | `string` | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** [`Done`](../types/runtime.md#done).
 
@@ -512,10 +512,10 @@ Re-extract dominant color palettes from items' current thumbnails for Color filt
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `ids` | `(string \| number)[]` | Yes | — | Target item IDs. |
-| `library` | `string` | No | Default library | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `ids` *(required)* | `(string \| number)[]` | Target item IDs. |
+| `library` | `string` | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** `{ success: true; queued?: true }` (always includes `queued: true` because palette extraction runs in the background).
 

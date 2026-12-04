@@ -78,14 +78,15 @@ Curio can write one `.curio.json` sidecar file per asset using the `curio-metada
 
 ## Included fields
 
-| Metadata | File export | JSON & Sidecar (`curio-metadata/1`) | CSV |
-|---|---|---|---|
-| Original file bytes | Yes | No (path recorded) | No (path recorded) |
-| Stable UID, filename, display name, extension, size, dimensions | Filename only | Yes | Yes (`name` uses display name if set, else filename) |
-| Rating, favorite, explicit, notes (`annotation`), source URL, tags, folder names | No | Yes | Yes |
-| Custom field values | No | Yes (typed JSON) | Yes (stringified; `; ` for lists) |
-| Custom field definitions & manual override list (`overrides`) | No | Yes | No |
-| Color palette, MIME type, timestamps, hashes, grouped `parts` | No | Yes | No |
+**File export** copies the original file bytes under its filename without Curio metadata. **JSON / Sidecar** and **CSV** exports record file paths instead of file bytes and include:
+
+| Metadata | JSON & Sidecar (`curio-metadata/1`) | CSV |
+|---|---|---|
+| Stable UID, path, filename, display name, extension, size, dimensions | Yes | Yes (`name` uses display name if set, else filename) |
+| Rating, favorite, explicit, notes (`annotation`), source URL, tags, folder names | Yes | Yes |
+| Custom field values | Yes (typed JSON) | Yes (stringified; `; ` for lists) |
+| Custom field definitions & manual override list (`overrides`) | Yes | No |
+| Color palette, MIME type, timestamps, hashes, grouped `parts` | Yes | No |
 
 ## Backups
 

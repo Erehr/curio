@@ -6,28 +6,48 @@ On macOS, `Ctrl` shortcuts map to `Cmd` (`⌘`) and `Alt` shortcuts map to `Opti
 
 ## Main window
 
-| Action | Default shortcut | Action | Default shortcut |
-|---|---|---|---|
-| Cycle Library sidebar | ++ctrl+b++ | Search | ++ctrl+f++ |
-| Cycle Inspector | ++ctrl+alt+b++ | Toggle Filter bar | ++ctrl+shift+l++ |
-| Toggle both panels | ++ctrl+shift+b++ | Clear filters | ++ctrl+shift+backspace++ |
-| Filter Library sidebar | ++ctrl+alt+f++ | Settings | ++ctrl+comma++ |
-| All / Uncategorized / Untagged | ++ctrl+1++ / ++ctrl+2++ / ++ctrl+3++ | Switch library | ++ctrl+shift+o++ |
-| Recently used / Random | ++ctrl+4++ / ++ctrl+5++ | Back / Forward | ++alt+left++ / ++alt+right++ |
-| Tag manager / Trash | ++ctrl+6++ / ++ctrl+7++ | Preview | ++space++ |
-| Grid / Justified / Masonry / List / Spectrum | ++ctrl+shift+1++ … ++ctrl+shift+5++ | Open with default app | ++shift+alt+o++ |
-| Zoom thumbnails or viewer in / out | ++ctrl+equal++ / ++ctrl+minus++ | Show in file manager | ++shift+alt+r++ |
-| Scroll to top / bottom | ++home++ / ++end++ | Open in new window | ++shift+alt+w++ |
-| Page up / down | ++page-up++ / ++page-down++ | Rename / Batch rename | ++f2++ |
-| New folder / New subfolder | ++ctrl+shift+n++ / ++shift+alt+n++ | Copy files / Copy file path | ++ctrl+c++ / ++shift+alt+c++ |
-| Expand / collapse all folders | ++slash++ | Copy tags / Paste tags | ++ctrl+shift+c++ / ++ctrl+shift+v++ |
-| Export files | ++ctrl+shift+s++ | Paste files, image, link or path | ++ctrl+v++ |
-| Duplicate | ++ctrl+d++ | Select all | ++ctrl+a++ |
-| Delete / Move to Trash | ++delete++ (macOS: ++cmd+backspace++) | Add tags / Tags picker | ++ctrl+k++ / ++t++ |
-| Add to folders / Folders picker | ++ctrl+shift+d++ / ++f++ | Add to last folder | ++alt+d++ |
-| Rate 0–5 stars | ++0++ … ++5++ | Actions menu | ++g++ |
-| Toggle favorite / Toggle explicit | *(Unbound; bind in Settings)* | Black and white | ++alt+g++ |
-| Thumbnail from file | ++ctrl+shift+t++ | Quit Curio | ++ctrl+q++ |
+| Action | Default shortcut |
+|---|---|
+| Cycle Library sidebar | ++ctrl+b++ |
+| Cycle Inspector | ++ctrl+alt+b++ |
+| Toggle both panels | ++ctrl+shift+b++ |
+| Filter Library sidebar | ++ctrl+alt+f++ |
+| Search | ++ctrl+f++ |
+| Toggle Filter bar | ++ctrl+shift+l++ |
+| Clear filters | ++ctrl+shift+backspace++ |
+| Settings | ++ctrl+comma++ |
+| Switch library | ++ctrl+shift+o++ |
+| Back / Forward | ++alt+left++ / ++alt+right++ |
+| All / Uncategorized / Untagged | ++ctrl+1++ / ++ctrl+2++ / ++ctrl+3++ |
+| Recently used / Random | ++ctrl+4++ / ++ctrl+5++ |
+| Tag manager / Trash | ++ctrl+6++ / ++ctrl+7++ |
+| Grid / Justified / Masonry / List / Spectrum | ++ctrl+shift+1++ … ++ctrl+shift+5++ |
+| Zoom thumbnails or viewer in / out | ++ctrl+equal++ / ++ctrl+minus++ |
+| Scroll to top / bottom | ++home++ / ++end++ |
+| Page up / down | ++page-up++ / ++page-down++ |
+| Expand / collapse all folders | ++slash++ |
+| Preview | ++space++ |
+| Open with default app | ++shift+alt+o++ |
+| Show in file manager | ++shift+alt+r++ |
+| Open in new window | ++shift+alt+w++ |
+| New folder / New subfolder | ++ctrl+shift+n++ / ++shift+alt+n++ |
+| Rename / Batch rename | ++f2++ |
+| Copy files / Copy file path | ++ctrl+c++ / ++shift+alt+c++ |
+| Copy tags / Paste tags | ++ctrl+shift+c++ / ++ctrl+shift+v++ |
+| Paste files, image, link or path | ++ctrl+v++ |
+| Select all | ++ctrl+a++ |
+| Export files | ++ctrl+shift+s++ |
+| Duplicate | ++ctrl+d++ |
+| Delete / Move to Trash | ++delete++ (macOS: ++cmd+backspace++) |
+| Add tags / Tags picker | ++ctrl+k++ / ++t++ |
+| Add to folders / Folders picker | ++ctrl+shift+d++ / ++f++ |
+| Add to last folder | ++alt+d++ |
+| Rate 0–5 stars | ++0++ … ++5++ |
+| Actions menu | ++g++ |
+| Toggle favorite / Toggle explicit | *(Unbound; bind in Settings)* |
+| Black and white | ++alt+g++ |
+| Thumbnail from file | ++ctrl+shift+t++ |
+| Quit Curio | ++ctrl+q++ |
 
 ## Viewer
 

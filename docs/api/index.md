@@ -22,12 +22,12 @@ flowchart LR
 
 ## Transports
 
-| Caller | Transport | Authentication | Best for |
-|---|---|---|---|
-| **HTTP scripts & backends** | `POST http://127.0.0.1:41733/api/v1/<namespace>/<method>` | `Authorization: Bearer curio_...` token from **Settings › API** | Python, PowerShell, curl, Rust, shell pipelines and custom integrations. See [Web API and service discovery](connect/http.md). |
-| **JavaScript / TypeScript** | Served client `/api/v1/curio.js` + `/api/v1/curio.d.ts` | Token (or automatic in plugin pages and plugin Node programs) | Browser extensions, Node.js tools and web apps. See [JavaScript and TypeScript client](connect/client.md). |
-| **MCP clients (AI assistants)** | Streamable HTTP JSON-RPC at `POST http://127.0.0.1:41733/mcp` | Bearer token + tool allowlist in **Settings › MCP** | Claude Desktop, IDEs and agents querying or organizing libraries. See [Connect an MCP client](connect/mcp.md). |
-| **Plugins (pages & programs)** | Sandboxed postMessage bridge (pages) or loopback HTTP (`CURIO_API_TOKEN`) | Plugin manifest permissions granted per library (implicit `library.read`, never `library.manage`) | Extending Curio's UI, viewers, metadata readers, actions and URL handlers. See [Plugins](../plugins/index.md). |
+| Caller | Transport & auth | Best for |
+|---|---|---|
+| **HTTP scripts & backends** | `POST http://127.0.0.1:41733/api/v1/<ns>/<method>` with `Authorization: Bearer curio_...` token from **Settings › API** | Python, PowerShell, curl, Rust, shell pipelines and custom integrations. See [Web API and service discovery](connect/http.md). |
+| **JavaScript / TypeScript** | Served client `/api/v1/curio.js` + `/api/v1/curio.d.ts` with token (automatic in plugin pages and Node programs) | Browser extensions, Node.js tools and web apps. See [JavaScript and TypeScript client](connect/client.md). |
+| **MCP clients (AI assistants)** | Streamable HTTP JSON-RPC at `POST http://127.0.0.1:41733/mcp` with bearer token + tool allowlist in **Settings › MCP** | Claude Desktop, IDEs and agents querying or organizing libraries. See [Connect an MCP client](connect/mcp.md). |
+| **Plugins (pages & programs)** | Sandboxed postMessage bridge (pages) or loopback HTTP (`CURIO_API_TOKEN`), using manifest permissions granted per library (implicit `library.read`, never `library.manage`) | Extending Curio's UI, viewers, metadata readers, actions and URL handlers. See [Plugins](../plugins/index.md). |
 
 ## Quick start
 

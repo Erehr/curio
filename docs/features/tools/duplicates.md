@@ -29,13 +29,13 @@ Assets in **Trash**, companion files grouped inside another asset and missing or
 
 Turn on any combination of Curio's five comparison methods:
 
-| Method | How it compares | Finds | Does not find |
-|---|---|---|---|
-| **Identical assets** | Full BLAKE3 hash for files sharing an exact byte size | Exact byte-for-byte copies under any filename or extension | Re-encoded or edited copies |
-| **Similar pictures** | Perceptual thumbnail fingerprint (DCT hash, gradient hash and quarter-color balance) | Resized, recompressed and format-converted pictures (plus covers when **Covers of other files** is on) | Crops, rotations, mirrors, recolored edits or different aspect ratios |
-| **Similar videos** | Six sampled frames spread across the clip (requires FFmpeg) | Same clip at different resolutions, bitrates or containers | Heavily trimmed or re-edited cuts |
-| **Similar sounds** | Acoustic fingerprint of the first minute from audio onset (requires FFmpeg) | Same recording at different bitrates, formats or loudness | Recordings starting at a different offset or live takes |
-| **Same archive contents** | CRC-32 and size of every entry inside ZIP, CBZ, EPUB, 7z or CB7 | Repacked or renamed archives, or archives differing by a few entries | Archives whose inner images were recompressed (use *Similar pictures* on covers instead) |
+| Method | How it compares | Scope |
+|---|---|---|
+| **Identical assets** | Full BLAKE3 hash for files sharing an exact byte size | **Finds:** Exact byte-for-byte copies under any filename or extension.<br>**Skips:** Re-encoded or edited copies. |
+| **Similar pictures** | Perceptual thumbnail fingerprint (DCT hash, gradient hash and quarter-color balance) | **Finds:** Resized, recompressed and format-converted pictures (plus covers when **Covers of other files** is on).<br>**Skips:** Crops, rotations, mirrors, recolored edits or different aspect ratios. |
+| **Similar videos** | Six sampled frames spread across the clip (requires FFmpeg) | **Finds:** Same clip at different resolutions, bitrates or containers.<br>**Skips:** Heavily trimmed or re-edited cuts. |
+| **Similar sounds** | Acoustic fingerprint of the first minute from audio onset (requires FFmpeg) | **Finds:** Same recording at different bitrates, formats or loudness.<br>**Skips:** Recordings starting at a different offset or live takes. |
+| **Same archive contents** | CRC-32 and size of every entry inside ZIP, CBZ, EPUB, 7z or CB7 | **Finds:** Repacked or renamed archives, or archives differing by a few entries.<br>**Skips:** Archives whose inner images were recompressed (use *Similar pictures* on covers instead). |
 
 !!! warning "Only *Identical assets* proves byte equality"
     Perceptual methods show candidates for your review. Curio never removes similar assets unless you include their group.

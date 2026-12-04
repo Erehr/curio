@@ -16,11 +16,11 @@ Compile a query string against the library's active field catalog and return eit
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `query` | `string` | No | `""` | Query expression to validate. |
-| `scope` | `string` | No | `"all"` | `all`, `uncategorized`, `untagged`, `recent`, `trash` or `missing`. |
-| `library` | `string` | No | Default library | Target library (ID, path or unique name). Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `query` | `string` | Query expression to validate. Default: `""`. |
+| `scope` | `string` | `all`, `uncategorized`, `untagged`, `recent`, `trash` or `missing`. Default: `"all"`. |
+| `library` | `string` | Target library (ID, path or unique name). Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** `{ valid: true; count: number } | { valid: false; error: string }`.
 
@@ -77,11 +77,11 @@ Compute facet histograms (star ratings, shapes, kinds, extensions, animated coun
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `query` | `string` | No | `""` | Query string narrowing the facet population. |
-| `scope` | `string` | No | `"all"` | `all`, `uncategorized`, `untagged`, `recent`, `trash` or `missing`. |
-| `library` | `string` | No | Default library | Target library (ID, path or unique name). Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `query` | `string` | Query string narrowing the facet population. Default: `""`. |
+| `scope` | `string` | `all`, `uncategorized`, `untagged`, `recent`, `trash` or `missing`. Default: `"all"`. |
+| `library` | `string` | Target library (ID, path or unique name). Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** [`Facets`](../types/organizing.md#facets).
 

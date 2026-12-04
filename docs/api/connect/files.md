@@ -4,13 +4,13 @@ Curio supports binary reads, 2 GiB spool uploads, plugin range streaming, single
 
 ## Binary reads
 
-Three operations return raw file bytes instead of JSON:
+Three operations return raw file bytes instead of JSON (resolving to a `Blob` in `curio.js`):
 
-| Operation | HTTP response | `curio.js` return | MCP response |
-|---|---|---|---|
-| [`item.thumbnail`](../operations/item-files.md#item-thumbnail) | Raw image bytes (`image/jpeg`, `image/png` or `image/webp`) | `Blob` | `image` content block (base64 + `mimeType`, up to **4 MiB**; larger images return an error) |
-| [`item.file`](../operations/item-files.md#item-file) | Raw item bytes with detected MIME `Content-Type` | `Blob` | Not exposed as an MCP tool |
-| [`archive.entry`](../operations/archive.md#archive-entry) | Raw archive member bytes | `Blob` | Not exposed as an MCP tool |
+| Operation | HTTP response | MCP response |
+|---|---|---|
+| [`item.thumbnail`](../operations/item-files.md#item-thumbnail) | Raw image bytes (`image/jpeg`, `image/png` or `image/webp`) | `image` content block (base64 + `mimeType`, up to **4 MiB**; larger images return an error) |
+| [`item.file`](../operations/item-files.md#item-file) | Raw item bytes with detected MIME `Content-Type` | Not exposed as an MCP tool |
+| [`archive.entry`](../operations/archive.md#archive-entry) | Raw archive member bytes | Not exposed as an MCP tool |
 
 ```javascript
 const blob = await curio.item.thumbnail({ id: item.id })

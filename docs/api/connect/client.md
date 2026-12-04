@@ -20,14 +20,14 @@ const curio = Curio.connect({
 })
 ```
 
-| Option | Type | Default | Description |
-|---|---|---|---|
-| `token` | `string` | `process.env.CURIO_API_TOKEN` (plugin Node programs) or omitted in plugin pages | Bearer token from **Settings › API**. Required for HTTP callers outside plugin pages and plugin programs. |
-| `url` | `string` | `http://<host>:<port>/api/v1/` | Full base API URL; overrides `host` and `port`. Populated from `CURIO_API_URL` in plugin Node programs. |
-| `host` | `string` | `'127.0.0.1'` | Loopback host name. |
-| `port` | `number` | `41733` | Port configured in **Settings › API**. |
-| `library` | `string` | None (uses default library) | Library ID, folder path or name sent as `?library=` on every call. |
-| `transport` | `'fetch' \| 'gm' \| 'bridge'` | Auto-detected | Forces a specific transport instead of automatic detection. |
+| Option | Type | Description |
+|---|---|---|
+| `token` | `string` | Bearer token from **Settings › API**. Required for HTTP callers outside plugin pages and programs. Default: `process.env.CURIO_API_TOKEN` in plugin Node programs, or omitted in plugin pages. |
+| `url` | `string` | Full base API URL; overrides `host` and `port`. Default: `http://<host>:<port>/api/v1/` (or `CURIO_API_URL` in plugin Node programs). |
+| `host` | `string` | Loopback host name. Default: `'127.0.0.1'`. |
+| `port` | `number` | Port configured in **Settings › API**. Default: `41733`. |
+| `library` | `string` | Library ID, folder path or name sent as `?library=` on every call. Default: none (uses default library). |
+| `transport` | `'fetch' \| 'gm' \| 'bridge'` | Forces a specific transport instead of automatic detection. |
 
 Calling `Curio.connect()` without arguments works inside **plugin pages** (using `bridge`) and **plugin Node.js programs** (reading `CURIO_API_TOKEN` and `CURIO_API_URL` from `process.env`).
 

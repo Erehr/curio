@@ -48,16 +48,16 @@ The **Appearance** popover also adjusts lighting, background and shading prefere
 
 The plugin reads each supported mesh in the background and populates the **3D model** widget, a **Triangles** sort option and a **Textured models** preset in the **Filter bar**:
 
-| Field key | Label | Type | Indexed by default | Notes |
-|---|---|---|---|---|
-| `model_triangles` | Triangles | Whole number | Yes | Total triangle face count; also available in **Sort by** |
-| `model_width` | Width (mm) | Decimal number | Yes | Grouped under the **Model size (mm)** filter |
-| `model_depth` | Depth (mm) | Decimal number | Yes | Grouped under the **Model size (mm)** filter |
-| `model_height` | Height (mm) | Decimal number | Yes | Height along the standing axis; grouped under **Model size (mm)** |
-| `model_unit` | Model unit | Single choice | Yes | `µm`, `mm`, `cm`, `m`, `in`, `ft` (files without declared units default to `mm`) |
-| `model_textured` | Textured | Yes / No | Yes | True when materials reference image textures |
-| `model_vertices` | Vertices | Whole number | No (on-demand) | Enable in **Settings › Fields** to filter or search by vertex count |
-| `model_objects` | Objects | Whole number | No (on-demand) | Separate meshes or objects inside the file |
+| Field | Type | Notes |
+|---|---|---|
+| **Triangles** (`model_triangles`) | Whole number | Total triangle face count; also available in **Sort by** |
+| **Width (mm)** (`model_width`) | Decimal number | Grouped under the **Model size (mm)** filter |
+| **Depth (mm)** (`model_depth`) | Decimal number | Grouped under the **Model size (mm)** filter |
+| **Height (mm)** (`model_height`) | Decimal number | Height along the standing axis; grouped under **Model size (mm)** |
+| **Model unit** (`model_unit`) | Single choice | `µm`, `mm`, `cm`, `m`, `in`, `ft` (files without declared units default to `mm`) |
+| **Textured** (`model_textured`) | Yes / No | True when materials reference image textures |
+| **Vertices** (`model_vertices`) | Whole number | *Off by default.* Enable in **Settings › Fields** to filter or search by vertex count |
+| **Objects** (`model_objects`) | Whole number | *Off by default.* Separate meshes or objects inside the file |
 
 ## Companions
 

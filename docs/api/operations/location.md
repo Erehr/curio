@@ -18,9 +18,9 @@ Return all listed in-place locations in the library. `Location.path` is omitted 
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `library` | `string` | No | Default library | Target library (ID, path or unique name). Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `library` | `string` | Target library (ID, path or unique name). Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** [`Location[]`](../types/library.md#location).
 
@@ -72,13 +72,13 @@ Add an existing directory on disk as an in-place location and start scanning it.
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `path` | `string` | Yes | — | Absolute path to an existing directory on disk. |
-| `label` | `string` | No | Folder basename | Sidebar display label. |
-| `access` | `string` | No | `"full"` | `read_only`, `full` (edit files in place) or `organize` (edit, rename and move). |
-| `watch` | `boolean` | No | `true` | Watch filesystem events automatically. |
-| `library` | `string` | No | Default library | Target library (ID, path or unique name). Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `path` *(required)* | `string` | Absolute path to an existing directory on disk. |
+| `label` | `string` | Sidebar display label. Default: Folder basename. |
+| `access` | `string` | `read_only`, `full` (edit files in place) or `organize` (edit, rename and move). Default: `"full"`. |
+| `watch` | `boolean` | Watch filesystem events automatically. Default: `true`. |
+| `library` | `string` | Target library (ID, path or unique name). Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** `{ success: true; id: number }`.
 
@@ -129,10 +129,10 @@ Stop indexing a location and remove its entries from the library database. Files
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `id` | `number` | Yes | — | Location ID from `location.list`. |
-| `library` | `string` | No | Default library | Target library (ID, path or unique name). Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `id` *(required)* | `number` | Location ID from `location.list`. |
+| `library` | `string` | Target library (ID, path or unique name). Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** [`Done`](../types/runtime.md#done).
 
@@ -182,10 +182,10 @@ Queue a full directory walk of a location to detect new, modified, moved or miss
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `id` | `number` | Yes | — | Location ID. |
-| `library` | `string` | No | Default library | Target library (ID, path or unique name). Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `id` *(required)* | `number` | Location ID. |
+| `library` | `string` | Target library (ID, path or unique name). Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** `{ success: true; queued: true }`.
 
@@ -235,11 +235,11 @@ Change Curio's disk write policy for an indexed location.
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `id` | `number` | Yes | — | Location ID. |
-| `access` | `string` | Yes | — | `read_only`, `full` or `organize`. |
-| `library` | `string` | No | Default library | Target library (ID, path or unique name). Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `id` *(required)* | `number` | Location ID. |
+| `access` *(required)* | `string` | `read_only`, `full` or `organize`. |
+| `library` | `string` | Target library (ID, path or unique name). Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** [`Done`](../types/runtime.md#done).
 
@@ -289,12 +289,12 @@ Set or clear a location's sidebar icon and color swatch.
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `id` | `number` | Yes | — | Location ID. |
-| `icon` | `string` | No | — | Tabler icon name; `""` clears back to drive-type icon. |
-| `color` | `string` | No | — | CSS color (`#rrggbb` or `var(--accent)`); `""` clears. |
-| `library` | `string` | No | Default library | Target library (ID, path or unique name). Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `id` *(required)* | `number` | Location ID. |
+| `icon` | `string` | Tabler icon name; `""` clears back to drive-type icon. |
+| `color` | `string` | CSS color (`#rrggbb` or `var(--accent)`); `""` clears. |
+| `library` | `string` | Target library (ID, path or unique name). Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** [`Done`](../types/runtime.md#done).
 
@@ -344,11 +344,11 @@ Set the tags given to assets in a location. Assets already there get the new tag
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `id` | `number` | Yes | — | Location ID. |
-| `autoTags` | `string[]` | Yes | — | Tags for assets in this location; `[]` clears. |
-| `library` | `string` | No | Default library | Target library (ID, path or unique name). Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `id` *(required)* | `number` | Location ID. |
+| `autoTags` *(required)* | `string[]` | Tags for assets in this location; `[]` clears. |
+| `library` | `string` | Target library (ID, path or unique name). Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** [`Done`](../types/runtime.md#done).
 
@@ -396,11 +396,11 @@ Update a location's root path after its directory was moved on disk (or mounted 
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `id` | `number` | Yes | — | Location ID. |
-| `path` | `string` | Yes | — | New absolute directory path. |
-| `library` | `string` | No | Default library | Target library (ID, path or unique name). Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `id` *(required)* | `number` | Location ID. |
+| `path` *(required)* | `string` | New absolute directory path. |
+| `library` | `string` | Target library (ID, path or unique name). Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** [`Done`](../types/runtime.md#done).
 

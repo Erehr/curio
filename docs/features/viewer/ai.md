@@ -14,16 +14,16 @@ The plugin requests only `files.read` and activates with two background extracto
 
 Curio reads embedded PNG text chunks, EXIF UserComment and WebP or JPEG metadata (from Automatic1111, ComfyUI, Forge, SwarmUI, NovelAI, InvokeAI and similar tools). Supported extensions are `.png`, `.jpg`, `.jpeg`, `.jfif`, `.tif`, `.tiff`, `.webp`, `.heic`, `.heif`, `.avif`, `.dng`, `.nef`, `.cr2` and `.arw`:
 
-| Field key | Label | Type | Notes |
-|---|---|---|---|
-| `prompt`, `negative_prompt` | Prompt, Negative prompt | Text | Full-text searchable (`prompt CONTAINS "sunset"`) |
-| `model`, `model_hash`, `vae` | Model, Model hash, VAE | Text | **Model** has a dedicated chip on the **Filter bar** |
-| `lora` | LoRA | Multiple choice | Dedicated chip on the **Filter bar**; paired with `lora_strength` |
-| `lora_strength` | LoRA strength | Decimal number | Paired secondary field with one weight per LoRA in matching order |
-| `sampler`, `scheduler`, `software` | Sampler, Scheduler, Generation software | Text | Generator tool and sampling method |
-| `steps`, `clip_skip` | Steps, Clip skip | Whole number | **Steps** is available in **Sort by** |
-| `cfg`, `denoise` | CFG scale, Denoise | Decimal number | **CFG** is available in **Sort by** |
-| `seed` | Seed | Text | Unindexed by default to keep the index compact; enable in **Settings › Fields** to search by seed |
+| Field | Type | Notes |
+|---|---|---|
+| **Prompt**, **Negative prompt** (`prompt`, `negative_prompt`) | Text | Full-text searchable (`prompt CONTAINS "sunset"`) |
+| **Model**, **Model hash**, **VAE** (`model`, `model_hash`, `vae`) | Text | **Model** has a dedicated chip on the **Filter bar** |
+| **LoRA** (`lora`) | Multiple choice | Dedicated chip on the **Filter bar**; paired with `lora_strength` |
+| **LoRA strength** (`lora_strength`) | Decimal number | Paired secondary field with one weight per LoRA in matching order |
+| **Sampler**, **Scheduler**, **Generation software** (`sampler`, `scheduler`, `software`) | Text | Generator tool and sampling method |
+| **Steps**, **Clip skip** (`steps`, `clip_skip`) | Whole number | **Steps** is available in **Sort by** |
+| **CFG scale**, **Denoise** (`cfg`, `denoise`) | Decimal number | **CFG** is available in **Sort by** |
+| **Seed** (`seed`) | Text | *Off by default* to keep the index compact; enable in **Settings › Fields** to search by seed |
 
 ## LoRAs
 

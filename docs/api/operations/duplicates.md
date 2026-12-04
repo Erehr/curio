@@ -16,17 +16,17 @@ Start a background duplicate-detection job (canceling any duplicate scan already
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `ways` | `string[]` | No | `["content"]` | Comparison modes: `content` (exact BLAKE3 bytes), `looks` (perceptual thumbnails), `video` (6 sampled frames), `sound` (first minute audio fingerprint), `archive` (ZIP/CBZ/EPUB/7z entry CRC-32s). |
-| `thresholds` | `Record<string, number>` | No | `{ looks: 0.9, video: 0.9, sound: 0.7, archive: 0.9 }` | Per-mode similarity thresholds (`0.0`–`1.0`). |
-| `lookKinds` | `string[]` | No | All except `video`/`audio` | Item kinds compared by `looks`. |
-| `folder` | `number` | No | — | Limit scope to a folder and its subfolders. |
-| `ids` | `(string \| number)[]` | No | — | Limit scope to specific items. |
-| `query` | `string` | No | — | Limit scope to items matching this query. |
-| `withLibrary` | `boolean` | No | `false` | Compare scoped items against the entire library instead of only against each other. |
-| `minSize` | `number` | No | `0` | Skip files smaller than this many bytes. |
-| `library` | `string` | No | Default library | Target library (ID, path or unique name). Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `ways` | `string[]` | Comparison modes: `content` (exact BLAKE3 bytes), `looks` (perceptual thumbnails), `video` (6 sampled frames), `sound` (first minute audio fingerprint), `archive` (ZIP/CBZ/EPUB/7z entry CRC-32s). Default: `["content"]`. |
+| `thresholds` | `Record<string, number>` | Per-mode similarity thresholds (`0.0`–`1.0`). Default: `{ looks: 0.9, video: 0.9, sound: 0.7, archive: 0.9 }`. |
+| `lookKinds` | `string[]` | Item kinds compared by `looks`. Default: All except `video`/`audio`. |
+| `folder` | `number` | Limit scope to a folder and its subfolders. |
+| `ids` | `(string \| number)[]` | Limit scope to specific items. |
+| `query` | `string` | Limit scope to items matching this query. |
+| `withLibrary` | `boolean` | Compare scoped items against the entire library instead of only against each other. Default: `false`. |
+| `minSize` | `number` | Skip files smaller than this many bytes. Default: `0`. |
+| `library` | `string` | Target library (ID, path or unique name). Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** `{ job: string }`. Once finished, `Job.result` holds the duplicate groups and omitted counts.
 
@@ -80,11 +80,11 @@ Keep one item in each duplicate group and move the remaining copies to Trash aft
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `groups` | `{ keep: string \| number; remove: (string \| number)[]; identical?: (string \| number)[] }[]` | Yes | — | Up to `1000` groups to resolve. IDs in `identical` are byte-rechecked against `keep` before trashing. |
-| `combine` | `boolean` | No | `true` | Merge tags, folders, highest rating, notes, source URL and empty user custom fields from removed copies onto `keep`. |
-| `library` | `string` | No | Default library | Target library (ID, path or unique name). Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `groups` *(required)* | `{ keep: string \| number; remove: (string \| number)[]; identical?: (string \| number)[] }[]` | Up to `1000` groups to resolve. IDs in `identical` are byte-rechecked against `keep` before trashing. |
+| `combine` | `boolean` | Merge tags, folders, highest rating, notes, source URL and empty user custom fields from removed copies onto `keep`. Default: `true`. |
+| `library` | `string` | Target library (ID, path or unique name). Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** `{ removed: number; kept: number; skipped: { id: string; reason: string }[] }`:
 
@@ -142,10 +142,10 @@ Permanently mark all pairs among two or more items as **not duplicates** so futu
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `ids` | `(string \| number)[]` | Yes | — | At least two item IDs. |
-| `library` | `string` | No | Default library | Target library (ID, path or unique name). Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `ids` *(required)* | `(string \| number)[]` | At least two item IDs. |
+| `library` | `string` | Target library (ID, path or unique name). Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** `{ pairs: number }` — number of ignored pairs recorded.
 
@@ -196,10 +196,10 @@ Remove persistent duplicate-ignore marks for specific items, or clear all ignore
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `ids` | `(string \| number)[]` | No | *(all ignored pairs)* | Clear marks involving these item IDs. |
-| `library` | `string` | No | Default library | Target library (ID, path or unique name). Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `ids` | `(string \| number)[]` | Clear marks involving these item IDs. Default: *(all ignored pairs)*. |
+| `library` | `string` | Target library (ID, path or unique name). Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** `{ pairs: number }` — number of ignored pairs removed.
 

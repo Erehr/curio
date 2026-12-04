@@ -107,9 +107,9 @@ Returns metadata, schema version and summary item and size counts for a single l
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `library` | `string` | No | Default library | Routing parameter: library ID, folder path or unique name. Not allowed for plugin callers (plugins always target their own library). |
+| Parameter | Type | Description |
+|---|---|---|
+| `library` | `string` | Routing parameter: library ID, folder path or unique name. Not allowed for plugin callers (plugins always target their own library). Defaults to the default library. |
 
 **Returns**
 
@@ -198,9 +198,9 @@ Opens a registered library in its own Curio window. If a window already has that
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `library` | `string` | Yes | — | Target library ID from [`library.list`](#library-list), folder path or unique name. |
+| Parameter | Type | Description |
+|---|---|---|
+| `library` *(required)* | `string` | Target library ID from [`library.list`](#library-list), folder path or unique name. |
 
 **Returns**
 
@@ -265,11 +265,11 @@ Creates a new empty `.curio` library folder, initializes its `library.db` with a
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `name` | `string` | Yes | — | Display name for the new library (trimmed; must not be empty). The created folder is `<sanitized-name>.curio`. |
-| `folder` | `string` | No | Curio's `Libraries` data directory | Parent directory in which to create `<name>.curio`. |
-| `open` | `boolean` | No | `false` | When `true`, opens the new library immediately in a window of its own. |
+| Parameter | Type | Description |
+|---|---|---|
+| `name` *(required)* | `string` | Display name for the new library (trimmed; must not be empty). The created folder is `<sanitized-name>.curio`. |
+| `folder` | `string` | Parent directory in which to create `<name>.curio`. Default: Curio's `Libraries` data directory. |
+| `open` | `boolean` | When `true`, opens the new library immediately in a window of its own. Default: `false`. |
 
 **Returns**
 
@@ -346,10 +346,10 @@ Renames a library's `.curio` folder on disk beside its current location and upda
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `library` | `string` | Yes | — | Target library ID, folder path or unique name. |
-| `name` | `string` | Yes | — | New display name; the folder becomes `<name>.curio` beside the previous folder. |
+| Parameter | Type | Description |
+|---|---|---|
+| `library` *(required)* | `string` | Target library ID, folder path or unique name. |
+| `name` *(required)* | `string` | New display name; the folder becomes `<name>.curio` beside the previous folder. |
 
 **Returns**
 
@@ -423,9 +423,9 @@ Removes a library from this computer's library list without deleting or altering
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `library` | `string` | Yes | — | Target library ID, folder path or unique name. |
+| Parameter | Type | Description |
+|---|---|---|
+| `library` *(required)* | `string` | Target library ID, folder path or unique name. |
 
 **Returns**
 
@@ -490,10 +490,10 @@ Reorders a library in this computer's library list by moving it immediately befo
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `library` | `string` | Yes | — | Library to move (ID, folder path or unique name). |
-| `before` | `string` | No | End of list | Library ID, folder path or unique name to place `library` immediately before. Omit to move to the end. |
+| Parameter | Type | Description |
+|---|---|---|
+| `library` *(required)* | `string` | Library to move (ID, folder path or unique name). |
+| `before` | `string` | Library ID, folder path or unique name to place `library` immediately before. Omit to move to the end. Default: End of list. |
 
 **Returns**
 
@@ -559,11 +559,11 @@ Sets or clears the custom icon and accent color shown for a library in Curio's l
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `library` | `string` | Yes | — | Target library ID, folder path or unique name. |
-| `icon` | `string` | No | Unchanged | Tabler icon name (for example `"camera"` or `"palette"`). Pass `""` to clear. |
-| `color` | `string` | No | Unchanged | CSS color value (for example `"#3b9160"`). Pass `""` to clear. |
+| Parameter | Type | Description |
+|---|---|---|
+| `library` *(required)* | `string` | Target library ID, folder path or unique name. |
+| `icon` | `string` | Tabler icon name (for example `"camera"` or `"palette"`). Pass `""` to clear. Default: Unchanged. |
+| `color` | `string` | CSS color value (for example `"#3b9160"`). Pass `""` to clear. Default: Unchanged. |
 
 **Returns**
 
@@ -632,11 +632,11 @@ When grouping by `folder`, each folder's count and bytes include its entire subf
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `by` | `string` | Yes | — | Grouping dimension: `kind`, `ext`, `folder`, `tag` or `month`. |
-| `query` | `string` | No | `""` | Query language expression restricting which items are aggregated; empty includes all active items. See [Query language](../query/syntax.md). |
-| `library` | `string` | No | Default library | Routing parameter: library ID, folder path or unique name. Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `by` *(required)* | `string` | Grouping dimension: `kind`, `ext`, `folder`, `tag` or `month`. |
+| `query` | `string` | Query language expression restricting which items are aggregated; empty includes all active items. See [Query language](../query/syntax.md). Default: `""`. |
+| `library` | `string` | Routing parameter: library ID, folder path or unique name. Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns**
 
@@ -717,11 +717,11 @@ Switches an open Curio window to show a different library. If the targeted windo
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `to` | `string` | Yes | — | Destination library ID from [`library.list`](#library-list), folder path or unique name. |
-| `window` | `string` | No | Most recently focused window | Routing parameter: window ID to switch. Not allowed for plugin callers. |
-| `library` | `string` | No | Most recently focused window | Routing parameter: library whose window should be switched. Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `to` *(required)* | `string` | Destination library ID from [`library.list`](#library-list), folder path or unique name. |
+| `window` | `string` | Routing parameter: window ID to switch. Not allowed for plugin callers. Defaults to the most recently focused window. |
+| `library` | `string` | Routing parameter: library whose window should be switched. Not allowed for plugin callers. Defaults to the most recently focused window. |
 
 **Returns**
 

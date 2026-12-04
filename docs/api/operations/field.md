@@ -16,9 +16,9 @@ Return every custom, built-in reader and plugin-declared metadata field defined 
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `library` | `string` | No | Default library | Target library (ID, path or unique name). Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `library` | `string` | Target library (ID, path or unique name). Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** [`Field[]`](../types/organizing.md#field).
 
@@ -91,10 +91,10 @@ Fetch a single metadata field definition by its key.
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `key` | `string` | Yes | — | Field key (e.g. `"camera"`, `"steps"`). |
-| `library` | `string` | No | Default library | Target library (ID, path or unique name). Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `key` *(required)* | `string` | Field key (e.g. `"camera"`, `"steps"`). |
+| `library` | `string` | Target library (ID, path or unique name). Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** [`Field`](../types/organizing.md#field).
 
@@ -166,26 +166,26 @@ Create a new custom field or update an existing field's settings. Omitted proper
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `key` | `string` | Yes | — | Lowercase machine key used in queries (e.g. `client_project`). |
-| `type` | `string` | For new fields | — | `text`, `integer`, `float`, `boolean`, `date`, `datetime`, `single_select`, `multi_select`, `json`, `url` or `file_ref`. |
-| `label` | `string` | No | `key` | Display label. |
-| `description` | `string` | No | `""` | Help text. |
-| `defaultValue` | `string` | No | `null` | Default value. |
-| `options` | `string[]` | No | `[]` | Choices for `single_select` or `multi_select`. |
-| `validation` | `object` | No | `{}` | `{ min?, max?, maxLength?, pattern?, required? }`. |
-| `format` | `string` | No | `""` | Display format hint. |
-| `widget` | `string` | No | `"row"` | Editor widget style: `row`, `block` or `code` (`multi_select` renders as chips automatically). |
-| `visible` | `boolean` | No | `true` | Show in Inspector and List column picker. |
-| `sortOrder` | `number` | No | `0` | Display order. |
-| `ownFilter` | `boolean` | No | `false` | List by name among the Smart Folder rules. |
-| `filterKind` | `string` | No | `""` | `list`, `range`, `text`, `has` or `""` (auto by type). |
-| `indexed` | `boolean` | No | `true` | Enable/disable indexing and storage (switching a paired field switches its pair too). |
-| `pair` | `string` | No | — | Key of the primary field this one pairs with (e.g. `lora_strength` → `lora`). |
-| `filterGroup` | `string` | No | — | Shared numeric filter group name; empty string removes from group. |
-| `needsScan` | `boolean` | No | `false` | Mark as switched on without having scanned existing files yet. |
-| `library` | `string` | No | Default library | Target library (ID, path or unique name). Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `key` *(required)* | `string` | Lowercase machine key used in queries (e.g. `client_project`). |
+| `type` | `string` | *For new fields.* `text`, `integer`, `float`, `boolean`, `date`, `datetime`, `single_select`, `multi_select`, `json`, `url` or `file_ref`. |
+| `label` | `string` | Display label. Default: `key`. |
+| `description` | `string` | Help text. Default: `""`. |
+| `defaultValue` | `string` | Default value. Default: `null`. |
+| `options` | `string[]` | Choices for `single_select` or `multi_select`. Default: `[]`. |
+| `validation` | `object` | `{ min?, max?, maxLength?, pattern?, required? }`. Default: `{}`. |
+| `format` | `string` | Display format hint. Default: `""`. |
+| `widget` | `string` | Editor widget style: `row`, `block` or `code` (`multi_select` renders as chips automatically). Default: `"row"`. |
+| `visible` | `boolean` | Show in Inspector and List column picker. Default: `true`. |
+| `sortOrder` | `number` | Display order. Default: `0`. |
+| `ownFilter` | `boolean` | List by name among the Smart Folder rules. Default: `false`. |
+| `filterKind` | `string` | `list`, `range`, `text`, `has` or `""` (auto by type). Default: `""`. |
+| `indexed` | `boolean` | Enable/disable indexing and storage (switching a paired field switches its pair too). Default: `true`. |
+| `pair` | `string` | Key of the primary field this one pairs with (e.g. `lora_strength` → `lora`). |
+| `filterGroup` | `string` | Shared numeric filter group name; empty string removes from group. |
+| `needsScan` | `boolean` | Mark as switched on without having scanned existing files yet. Default: `false`. |
+| `library` | `string` | Target library (ID, path or unique name). Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** [`Done`](../types/runtime.md#done).
 
@@ -242,10 +242,10 @@ Delete a user-defined custom field (`owner === "user"`) along with all of its st
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `key` | `string` | Yes | — | Key of the user field to delete. |
-| `library` | `string` | No | Default library | Target library (ID, path or unique name). Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `key` *(required)* | `string` | Key of the user field to delete. |
+| `library` | `string` | Target library (ID, path or unique name). Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** [`Done`](../types/runtime.md#done).
 
@@ -296,12 +296,12 @@ Count distinct values of a field across items matching an optional query and sco
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `key` | `string` | Yes | — | Indexed field key. |
-| `query` | `string` | No | `""` | Restrict counts to items matching this query. |
-| `scope` | `string` | No | `"all"` | `all`, `uncategorized`, `untagged`, `recent`, `trash` or `missing`. |
-| `library` | `string` | No | Default library | Target library (ID, path or unique name). Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `key` *(required)* | `string` | Indexed field key. |
+| `query` | `string` | Restrict counts to items matching this query. Default: `""`. |
+| `scope` | `string` | `all`, `uncategorized`, `untagged`, `recent`, `trash` or `missing`. Default: `"all"`. |
+| `library` | `string` | Target library (ID, path or unique name). Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** [`FieldFacets`](../types/organizing.md#fieldfacets).
 
@@ -352,10 +352,10 @@ Report extraction coverage (`withValue`, `applies`, `waiting`, `failed`) for fil
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `keys` | `string[]` | No | All file-reading fields | Restrict report to specific field keys. |
-| `library` | `string` | No | Default library | Target library (ID, path or unique name). Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `keys` | `string[]` | Restrict report to specific field keys. Default: All file-reading fields. |
+| `library` | `string` | Target library (ID, path or unique name). Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** `{ fields: FieldCoverage[] }` ([`FieldCoverage`](../types/organizing.md#fieldcoverage)).
 
@@ -406,12 +406,12 @@ List files on which metadata readers failed, newest first.
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `keys` | `string[]` | No | All | Filter by field keys. |
-| `plugin` | `string` | No | All | Filter by plugin ID. |
-| `limit` | `number` | No | `200` | Maximum entries (`1`–`2000`). |
-| `library` | `string` | No | Default library | Target library (ID, path or unique name). Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `keys` | `string[]` | Filter by field keys. Default: All. |
+| `plugin` | `string` | Filter by plugin ID. Default: All. |
+| `limit` | `number` | Maximum entries (`1`–`2000`). Default: `200`. |
+| `library` | `string` | Target library (ID, path or unique name). Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** `{ failures: { id: string; name: string; reader: string; error: string; at: number }[] }`:
 
@@ -472,10 +472,10 @@ Find every smart folder, plugin filter and plugin sort that references a field k
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `key` | `string` | Yes | — | Field key to inspect. |
-| `library` | `string` | No | Default library | Target library (ID, path or unique name). Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `key` *(required)* | `string` | Field key to inspect. |
+| `library` | `string` | Target library (ID, path or unique name). Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** `{ smartFolders: { id: number; name: string }[]; filters: { plugin: string; label: string }[]; sorts: { plugin: string; label: string }[] }`:
 
@@ -534,11 +534,11 @@ Delete stored values belonging to unindexed file-reading fields (excluding manua
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `dryRun` | `boolean` | No | `false` | When `true`, only counts eligible values without deleting anything. |
-| `keys` | `string[]` | No | All unindexed fields whose plugin is still present | Restrict cleanup to specific keys (required to clean fields whose plugin is gone). |
-| `library` | `string` | No | Default library | Target library (ID, path or unique name). Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `dryRun` | `boolean` | When `true`, only counts eligible values without deleting anything. Default: `false`. |
+| `keys` | `string[]` | Restrict cleanup to specific keys (required to clean fields whose plugin is gone). Default: All unindexed fields whose plugin is still present. |
+| `library` | `string` | Target library (ID, path or unique name). Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** `{ fields: { key: string; values: number; pluginGone: boolean }[]; removed: number }`:
 
@@ -594,13 +594,13 @@ Re-run metadata readers as a background job for specific fields, a plugin's read
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `keys` | `string[]` | No | — | Field keys to re-extract. |
-| `plugin` | `string` | No | — | Plugin ID whose readers should run. |
-| `items` | `(string \| number)[]` | No | All matching files | Restrict extraction to specific items. |
-| `mode` | `string` | No | `"all"` | `missing` (only files with none of the readers' fields) or `all` (re-read and replace prior reader values). |
-| `library` | `string` | No | Default library | Target library (ID, path or unique name). Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `keys` | `string[]` | Field keys to re-extract. |
+| `plugin` | `string` | Plugin ID whose readers should run. |
+| `items` | `(string \| number)[]` | Restrict extraction to specific items. Default: All matching files. |
+| `mode` | `string` | `missing` (only files with none of the readers' fields) or `all` (re-read and replace prior reader values). Default: `"all"`. |
+| `library` | `string` | Target library (ID, path or unique name). Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** `{ job: string | null; files: number }`: background job ID (`null` when `files === 0`) and count of queued files.
 

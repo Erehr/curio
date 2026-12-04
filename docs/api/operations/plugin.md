@@ -16,9 +16,9 @@ Read a private JSON value stored by this plugin for the current library under `k
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `key` | `string` | Yes | — | Storage key within this plugin's namespace. |
+| Parameter | Type | Description |
+|---|---|---|
+| `key` *(required)* | `string` | Storage key within this plugin's namespace. |
 
 **Returns** `{ value: unknown }`.
 
@@ -54,10 +54,10 @@ Store any JSON value (up to **1 MiB**) for this plugin in the current library. P
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `key` | `string` | Yes | — | Storage key (1–200 characters). |
-| `value` | `unknown` | Yes | — | Any JSON-serializable value (≤ 1 MiB), or `null` to delete. |
+| Parameter | Type | Description |
+|---|---|---|
+| `key` *(required)* | `string` | Storage key (1–200 characters). |
+| `value` *(required)* | `unknown` | Any JSON-serializable value (≤ 1 MiB), or `null` to delete. |
 
 **Returns** [`Done`](../types/runtime.md#done).
 
@@ -93,9 +93,9 @@ Read private data stored by this plugin for one item (such as a Reader page posi
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `id` | `string \| number` | Yes | — | Item UUID or row ID. |
+| Parameter | Type | Description |
+|---|---|---|
+| `id` *(required)* | `string \| number` | Item UUID or row ID. |
 
 **Returns** `{ value: unknown }`.
 
@@ -131,9 +131,9 @@ Batch-read private plugin item state for multiple items at once. Items with no s
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `ids` | `(string \| number)[]` | Yes | — | Item IDs to read. |
+| Parameter | Type | Description |
+|---|---|---|
+| `ids` *(required)* | `(string \| number)[]` | Item IDs to read. |
 
 **Returns** `Record<string, unknown>` (keyed by item UUID).
 
@@ -169,10 +169,10 @@ Store private JSON data (up to **64 KiB**) attached to an item, automatically de
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `id` | `string \| number` | Yes | — | Item UUID or row ID. |
-| `value` | `unknown` | Yes | — | JSON value (≤ 64 KiB), or `null` to delete. |
+| Parameter | Type | Description |
+|---|---|---|
+| `id` *(required)* | `string \| number` | Item UUID or row ID. |
+| `value` *(required)* | `unknown` | JSON value (≤ 64 KiB), or `null` to delete. |
 
 **Returns** [`Done`](../types/runtime.md#done).
 
@@ -242,9 +242,9 @@ Merge key-value updates into the plugin's computer-wide settings (up to **1 MiB*
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `values` | `Record<string, unknown>` | Yes | — | Keys to set or clear (`null`). |
+| Parameter | Type | Description |
+|---|---|---|
+| `values` *(required)* | `Record<string, unknown>` | Keys to set or clear (`null`). |
 
 **Returns** `Record<string, unknown>` — the full merged settings object.
 
@@ -280,10 +280,10 @@ Append a line tagged with this plugin's ID to Curio's diagnostic log (`curio.log
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `message` | `string` | Yes | — | Log line text. |
-| `level` | `string` | No | `"info"` | `info`, `warn` or `error`. |
+| Parameter | Type | Description |
+|---|---|---|
+| `message` *(required)* | `string` | Log line text. |
+| `level` | `string` | `info`, `warn` or `error`. Default: `"info"`. |
 
 **Returns** [`Done`](../types/runtime.md#done).
 
@@ -319,9 +319,9 @@ Close the standalone plugin window hosting this page, or close a popover opened 
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `result` | `unknown` | No | `null` | Value returned to the `ui.popover` caller when closing a popover. |
+| Parameter | Type | Description |
+|---|---|---|
+| `result` | `unknown` | Value returned to the `ui.popover` caller when closing a popover. Default: `null`. |
 
 **Returns** [`Done`](../types/runtime.md#done).
 

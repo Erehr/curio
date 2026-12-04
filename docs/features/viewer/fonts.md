@@ -57,24 +57,24 @@ Curio also keeps a shared sample text string across the window:
 
 In **List** view, click the `+` button on the column header to enable the **Font sample** column. It loads each visible row's font file on demand (caching the last 200 loaded faces) and scales with the List row size.
 
-Scanning fonts populates typographic fields in the library index. Fields marked *Offered (off)* start disabled and can be turned on in **Settings › Fields** followed by a rescan:
+Scanning fonts populates typographic fields in the library index. Fields marked *Off* start disabled and can be turned on in **Settings › Fields** followed by a rescan:
 
-| Field | Query key | Enabled by default | Source |
-|---|---|---|---|
-| **Font family** | `font_family` | Offered (off) | Typographic family, falling back to family name |
-| **Font style** | `font_style` | On | Typographic style, falling back to style name (`Regular`, `Bold Italic`) |
-| **Font weight** | `font_weight` | On | CSS weight `100–900` (corrects fonts reporting `250` for Thin or ExtraLight) |
-| **Font width** | `font_width` | On | `Ultra condensed` through `Ultra expanded` |
-| **Italic** | `font_italic` | On | Italic or oblique flags or style name |
-| **Font category** | `font_class` | On | Detected category (Serif, Sans serif, Slab serif, Monospace, Display, Handwriting, Symbol) |
-| **Scripts** | `font_scripts` | On | Detected writing systems |
-| **Variable axes** | `font_axes` | On | Axis names (`Weight`, `Width`, `Slant`, `Italic`, `Optical size` or custom) |
-| **Glyphs** | `glyphs` | Offered (off) | Total glyph count |
-| **Faces** | `font_faces` | Offered (off) | Face count in a collection (when greater than 1) |
-| **Designer** | `designer` | On | Font designer name |
-| **Foundry** | `foundry` | Offered (off) | Font foundry or vendor name |
-| **Font version** | `font_version` | Offered (off) | Cleaned version string |
-| **Font license** | `font_license` | On | Short SPDX-style name (`OFL-1.1`, `Apache-2.0`, `MIT`, `GPL`) or first license sentence |
+| Field | Default | Source |
+|---|---|---|
+| **Font family** (`font_family`) | Off | Typographic family, falling back to family name |
+| **Font style** (`font_style`) | On | Typographic style, falling back to style name (`Regular`, `Bold Italic`) |
+| **Font weight** (`font_weight`) | On | CSS weight `100–900` (corrects fonts reporting `250` for Thin or ExtraLight) |
+| **Font width** (`font_width`) | On | `Ultra condensed` through `Ultra expanded` |
+| **Italic** (`font_italic`) | On | Italic or oblique flags or style name |
+| **Font category** (`font_class`) | On | Detected category (Serif, Sans serif, Slab serif, Monospace, Display, Handwriting, Symbol) |
+| **Scripts** (`font_scripts`) | On | Detected writing systems |
+| **Variable axes** (`font_axes`) | On | Axis names (`Weight`, `Width`, `Slant`, `Italic`, `Optical size` or custom) |
+| **Glyphs** (`glyphs`) | Off | Total glyph count |
+| **Faces** (`font_faces`) | Off | Face count in a collection (when greater than 1) |
+| **Designer** (`designer`) | On | Font designer name |
+| **Foundry** (`foundry`) | Off | Font foundry or vendor name |
+| **Font version** (`font_version`) | Off | Cleaned version string |
+| **Font license** (`font_license`) | On | Short SPDX-style name (`OFL-1.1`, `Apache-2.0`, `MIT`, `GPL`) or first license sentence |
 
 Enabled font fields appear in the Inspector's **Font** widget, the **Filter bar** (**Font category**, **Scripts** and **Font weight**), sort and group menus, search queries and smart folders:
 

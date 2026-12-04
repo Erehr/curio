@@ -4,13 +4,13 @@ Curio shows a live drop preview while you drag so you know whether a drop will *
 
 ## From desktop
 
-| Drag source | Drop target | Disk effect | Library effect | Drop preview |
-|---|---|---|---|---|
-| Files or folders from OS file manager | Main grid (outside a folder) | New files copy into `<library>.curio/files/`; files already in this library are not duplicated | New assets added; dropped directories become nested Curio folders | *Copy into the library* |
-| Files or folders from OS file manager | Sidebar folder, Pinned folder, subfolder card or grid inside a folder | Same as above | New assets added and filed into that folder (receiving its auto-tags); already-known assets join that folder | *Copy into \<folder\>* |
-| Files from another `.curio` library's `files/` folder | Curio window | Always copied (libraries never share hard links) | New assets in this library | *Copy into the library* |
-| One `.curio` library folder | Curio window | Untouched | Opens that library | *Open this library* |
-| One Eagle `.library` folder | Curio window or folder | Hard-linked on the same drive, or copied across drives | Imports its assets, folders, tags and smart folders | *Copy into the library* |
+| Drop | Disk effect | Library effect |
+|---|---|---|
+| **Desktop files or folders** → main grid (outside a folder) | New files copy into `<library>.curio/files/`; files already in this library are not duplicated | New assets added; dropped directories become nested Curio folders |
+| **Desktop files or folders** → sidebar folder, Pinned folder, subfolder card or grid inside a folder | Same as above | New assets added and filed into that folder (receiving its auto-tags); already-known assets join that folder |
+| **Files from another `.curio`'s `files/`** → Curio window | Always copied (libraries never share hard links) | New assets in this library |
+| **One `.curio` library folder** → Curio window | Untouched | Opens that library |
+| **One Eagle `.library` folder** → Curio window or folder | Hard-linked on the same drive, or copied across drives | Imports its assets, folders, tags and smart folders |
 
 Indexed locations in the sidebar are not drop targets for desktop files. To add files into an indexed location on disk, copy or move them into that directory using your OS file manager (while Curio watches or rescans it), or use **Storage › Move to folder on disk** for existing assets.
 
@@ -24,14 +24,14 @@ Drag a picture or link from a web browser onto Curio's window or a sidebar folde
 
 ## Within library
 
-Dragging assets **inside** Curio depends on where the drag starts:
+Dragging assets **inside** Curio onto a library folder (sidebar, Pinned or subfolder card) depends on where the drag starts:
 
-| Drag starts in | Drop target | Disk effect (`files/` hard links) | Library effect |
-|---|---|---|---|
-| **A library folder** | Another folder (sidebar, Pinned or subfolder card) | Managed file or location hard link moves into the target folder's directory | **Moves** assets out of the source folder (and shown subfolders) into the target folder |
-| **All**, **Favorites**, **Tag**, **Smart folder** or a **Read-only** / **Edit files** location | A library folder | Creates a hard link (or copy across drives) in the target folder's directory; location original stays untouched | **Links** the asset into the target folder while keeping existing memberships |
-| An indexed location set to **Edit and organize** | A library folder | After confirmation, moves files into `files/<folder>/` (across drives: verified copy, then original to OS Recycle Bin or Trash) | Converts assets to managed copies inside that folder |
-| **Trash** | A library folder | Moves file out of `files/.trash/` into `<folder>/` | **Restores** assets into that target folder only |
+| Drag starts in | Disk effect (`files/` hard links) | Library effect |
+|---|---|---|
+| **A library folder** | Managed file or location hard link moves into the target folder's directory | **Moves** assets out of the source folder (and shown subfolders) into the target folder |
+| **All**, **Favorites**, **Tag**, **Smart folder** or a **Read-only** / **Edit files** location | Creates a hard link (or copy across drives) in the target folder's directory; location original stays untouched | **Links** the asset into the target folder while keeping existing memberships |
+| An indexed location set to **Edit and organize** | After confirmation, moves files into `files/<folder>/` (across drives: verified copy, then original to OS Recycle Bin or Trash) | Converts assets to managed copies inside that folder |
+| **Trash** | Moves file out of `files/.trash/` into `<folder>/` | **Restores** assets into that target folder only |
 
 ## Modifiers
 

@@ -2,12 +2,12 @@
 
 Curio provides four storage scopes for plugins, all isolated to your plugin's ID and covered by implicit `library.read` with no extra permissions.
 
-| Storage API | Scope | Size limit | Visible/searchable by user | Triggers `items.changed` | Survives library move |
-|---|---|---|---|---|---|
-| [`plugin.state`](../../api/operations/plugin.md#plugin-state-set) | Per library, per key | 1 MB / key | No (private JSON) | No | Yes (in `library.db`) |
-| [`plugin.itemState`](../../api/operations/plugin.md#plugin-itemstate-set) | Per library, per item | 64 KB / item | No (private JSON) | No | Yes (deleted with item) |
-| [`plugin.settings`](../../api/operations/plugin.md#plugin-settings-set) | Per computer (all libraries) | Config JSON | Via your `settings` page | Fires `plugin.settingsChanged` | No (machine config) |
-| [`fields[]`](../contributions/fields.md) | Per library, per item | Typed EAV | **Yes** (Inspector, Search, Filter, Sort, Export) | **Yes** | Yes (in `library.db`) |
+| Storage API | Scope & limit | Visibility & persistence |
+|---|---|---|
+| [`plugin.state`](../../api/operations/plugin.md#plugin-state-set) | Per library, per key (`1 MB` / key) | Private JSON; no `items.changed` event; stored in `library.db` (survives library move) |
+| [`plugin.itemState`](../../api/operations/plugin.md#plugin-itemstate-set) | Per library, per item (`64 KB` / item) | Private JSON; no `items.changed` event; stored in `library.db` (deleted with item) |
+| [`plugin.settings`](../../api/operations/plugin.md#plugin-settings-set) | Per computer across all libraries (config JSON) | Shown via your `settings` page; fires `plugin.settingsChanged`; machine config (not in library) |
+| [`fields[]`](../contributions/fields.md) | Per library, per item (typed EAV) | **Visible and searchable** (Inspector, Search, Filter, Sort, Export); triggers `items.changed`; stored in `library.db` |
 
 ## plugin.state
 

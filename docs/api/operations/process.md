@@ -16,15 +16,15 @@ Launch a plugin executable (`program`) or a discovered external tool declared in
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `tool` | `string` | One of `tool` / `program` | — | Discovered tool declared in `plugin.json`'s `tools[]`: `ffmpeg`, `ffprobe`, `yt-dlp`, `gallery-dl`, `exiftool`, `magick` or `7z`. |
-| `args` | `string[]` | No | `[]` | Arguments passed to `tool`. |
-| `program` | `string[]` | One of `tool` / `program` | — | Command vector (`["bin/worker", "--fast"]`); relative first element resolves inside the plugin folder, otherwise resolved via `PATH`. |
-| `stdin` | `string` | No | — | UTF-8 text piped to the process's standard input. |
-| `title` | `string` | No | Program/tool name | Title shown in Curio's progress toast. |
-| `timeout` | `number` | No | `3600` (1 hour) | Max execution time in seconds (up to `86400`, 24 hours). |
-| `wait` | `boolean` | No | `false` | When `true`, waits up to 120 s and includes `code`, `stdout`, `stderr` and `error` directly in the response. |
+| Parameter | Type | Description |
+|---|---|---|
+| `tool` | `string` | *One of `tool` / `program`.* Discovered tool declared in `plugin.json`'s `tools[]`: `ffmpeg`, `ffprobe`, `yt-dlp`, `gallery-dl`, `exiftool`, `magick` or `7z`. |
+| `args` | `string[]` | Arguments passed to `tool`. Default: `[]`. |
+| `program` | `string[]` | *One of `tool` / `program`.* Command vector (`["bin/worker", "--fast"]`); relative first element resolves inside the plugin folder, otherwise resolved via `PATH`. |
+| `stdin` | `string` | UTF-8 text piped to the process's standard input. |
+| `title` | `string` | Title shown in Curio's progress toast. Default: Program/tool name. |
+| `timeout` | `number` | Max execution time in seconds (up to `86400`, 24 hours). Default: `3600` (1 hour). |
+| `wait` | `boolean` | When `true`, waits up to 120 s and includes `code`, `stdout`, `stderr` and `error` directly in the response. Default: `false`. |
 
 **Returns** [`ProcessRun`](../types/runtime.md#processrun) (`{ job, folder, state, code?, stdout?, stderr?, error? }`).
 

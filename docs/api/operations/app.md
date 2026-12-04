@@ -253,10 +253,10 @@ Returns the active theme shown by a Curio window: its name, whether it is dark a
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `window` | `string` | No | Most recently focused window | Routing parameter: window ID from [`library.list`](./libraries.md#library-list). Not allowed for plugin callers. |
-| `library` | `string` | No | Most recently focused window | Routing parameter: library ID, folder path or name whose open window should answer. Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `window` | `string` | Routing parameter: window ID from [`library.list`](./libraries.md#library-list). Not allowed for plugin callers. Defaults to the most recently focused window. |
+| `library` | `string` | Routing parameter: library ID, folder path or name whose open window should answer. Not allowed for plugin callers. Defaults to the most recently focused window. |
 
 See [Choose a library or window](../connect/routing.md) for window routing precedence.
 
@@ -341,11 +341,11 @@ Prompts the user in a Curio window with a confirmation dialog displaying the ful
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `url` | `string` | Yes | — | Target address to open. Leading/trailing whitespace is trimmed; maximum 2,000 characters; must start with `http://`, `https://` or `mailto:` and contain no control characters. |
-| `window` | `string` | No | Most recently focused window | Routing parameter: window ID from [`library.list`](./libraries.md#library-list). Not allowed for plugin callers. |
-| `library` | `string` | No | Most recently focused window | Routing parameter: library ID, folder path or name whose open window displays the confirmation dialog. Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `url` *(required)* | `string` | Target address to open. Leading/trailing whitespace is trimmed; maximum 2,000 characters; must start with `http://`, `https://` or `mailto:` and contain no control characters. |
+| `window` | `string` | Routing parameter: window ID from [`library.list`](./libraries.md#library-list). Not allowed for plugin callers. Defaults to the most recently focused window. |
+| `library` | `string` | Routing parameter: library ID, folder path or name whose open window displays the confirmation dialog. Not allowed for plugin callers. Defaults to the most recently focused window. |
 
 **Returns**
 

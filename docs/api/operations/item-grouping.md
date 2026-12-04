@@ -16,12 +16,12 @@ Collapse `members` into the primary item `id`. The primary item absorbs members'
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `id` | `string \| number` | Yes | — | Primary item UUID or row ID. |
-| `members` | `(string \| number)[]` | Yes | — | Item IDs to attach as grouped files of `id`. |
-| `role` | `string` | No | `"part"` | Companion role label (letters, digits, `-` or `_`, max 40 characters; e.g. `preview`, `metadata` or `part`). |
-| `library` | `string` | No | Default library | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `id` *(required)* | `string \| number` | Primary item UUID or row ID. |
+| `members` *(required)* | `(string \| number)[]` | Item IDs to attach as grouped files of `id`. |
+| `role` | `string` | Companion role label (letters, digits, `-` or `_`, max 40 characters; e.g. `preview`, `metadata` or `part`). Default: `"part"`. |
+| `library` | `string` | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** [`Done`](../types/runtime.md#done).
 
@@ -72,10 +72,10 @@ Split grouped items back into independent items, restoring each member's prior m
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `ids` | `(string \| number)[]` | Yes | — | Grouped item IDs to split. |
-| `library` | `string` | No | Default library | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `ids` *(required)* | `(string \| number)[]` | Grouped item IDs to split. |
+| `library` | `string` | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** `{ ids: string[] }` — UUIDs of the newly independent member items.
 
@@ -126,10 +126,10 @@ Detach a single member file from its parent grouped item, turning that member ba
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `id` | `string \| number` | Yes | — | Member item UUID (from `ItemWithFields.parts[].id`). |
-| `library` | `string` | No | Default library | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `id` *(required)* | `string \| number` | Member item UUID (from `ItemWithFields.parts[].id`). |
+| `library` | `string` | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** [`Done`](../types/runtime.md#done).
 
@@ -180,10 +180,10 @@ Remove a missing or offline member file from its parent grouped item and from th
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `id` | `string \| number` | Yes | — | Missing/offline member UUID. |
-| `library` | `string` | No | Default library | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `id` *(required)* | `string \| number` | Missing/offline member UUID. |
+| `library` | `string` | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** [`Done`](../types/runtime.md#done).
 
@@ -234,10 +234,10 @@ Clear the manual `solo` exclusion flag on previously split items so automatic co
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `ids` | `(string \| number)[]` | Yes | — | Item IDs to re-allow for automatic grouping. |
-| `library` | `string` | No | Default library | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `ids` *(required)* | `(string \| number)[]` | Item IDs to re-allow for automatic grouping. |
+| `library` | `string` | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** [`Done`](../types/runtime.md#done).
 

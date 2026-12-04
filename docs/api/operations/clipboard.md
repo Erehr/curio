@@ -88,9 +88,9 @@ Replace the system clipboard contents with plain text.
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `text` | `string` | Yes | — | Plain text to place on the clipboard. |
+| Parameter | Type | Description |
+|---|---|---|
+| `text` *(required)* | `string` | Plain text to place on the clipboard. |
 
 **Returns**
 
@@ -162,10 +162,10 @@ Place the on-disk file paths of one or more library items onto the system clipbo
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `ids` | `(string \| number)[]` | Yes | — | Item UUIDs or internal row IDs whose files should be copied to the clipboard. |
-| `library` | `string` | No | Default library | Target library (ID, path or unique name). Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `ids` *(required)* | `(string \| number)[]` | Item UUIDs or internal row IDs whose files should be copied to the clipboard. |
+| `library` | `string` | Target library (ID, path or unique name). Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns**
 

@@ -16,11 +16,11 @@ Open an item in Curio's viewer, in a standalone item window or in the operating 
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `id` | `string \| number` | Yes | — | Item UUID or row ID. |
-| `how` | `string` | No | `"viewer"` | `viewer` (in the library window's viewer), `window` (new standalone item window) or `app` (OS default app). |
-| `library` | `string` | No | Default library | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `id` *(required)* | `string \| number` | Item UUID or row ID. |
+| `how` | `string` | `viewer` (in the library window's viewer), `window` (new standalone item window) or `app` (OS default app). Default: `"viewer"`. |
+| `library` | `string` | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** [`Done`](../types/runtime.md#done).
 
@@ -71,10 +71,10 @@ Open the operating system's file manager (Windows Explorer, Dolphin, Nautilus or
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `id` | `string \| number` | Yes | — | Item UUID or row ID. |
-| `library` | `string` | No | Default library | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `id` *(required)* | `string \| number` | Item UUID or row ID. |
+| `library` | `string` | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** [`Done`](../types/runtime.md#done).
 

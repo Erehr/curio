@@ -17,11 +17,11 @@ External plugins added from a folder activate with their requested permissions (
 
 ## Formats
 
-| Format family | Extensions | With Reader enabled | Without Reader |
-|---|---|---|---|
-| **Comics** | `.cbz`, `.cb7` | Comic viewer, cover extraction, page count and ComicInfo metadata | Treated as generic archives; opens in the default app |
-| **PDF** | `.pdf` | Interactive reader with text search, outline, appearance themes and cover rendering | Opens in Curio's built-in WebView PDF viewer; thumbnails use `pdftoppm` or the OS thumbnailer |
-| **Ebooks** | `.epub`, `.fb2`, `.fbz`, `.mobi`, `.azw3`, `.azw`, `.prc` | Interactive ebook reader with typography controls, table of contents, footnotes, covers and metadata; registered under **Books** | Treated as generic documents; opens in the default app |
+| Format | With Reader enabled | Without Reader |
+|---|---|---|
+| **Comics**<br>`.cbz`, `.cb7` | Comic viewer, cover extraction, page count and ComicInfo metadata | Treated as generic archives; opens in the default app |
+| **PDF**<br>`.pdf` | Interactive reader with text search, outline, appearance themes and cover rendering | Opens in Curio's built-in WebView PDF viewer; thumbnails use `pdftoppm` or the OS thumbnailer |
+| **Ebooks**<br>`.epub`, `.fb2`, `.fbz`, `.mobi`, `.azw3`, `.azw`, `.prc` | Interactive ebook reader with typography controls, table of contents, footnotes, covers and metadata; registered under **Books** | Treated as generic documents; opens in the default app |
 
 When Reader is active, ebooks appear under the **Books** custom type in **Group by › Type**, the **Types** filter and the List **Type** column.
 
@@ -59,14 +59,14 @@ Comics, picture archives, PDFs and ebooks each remember their own layout and the
 
 Reader saves your exact reading position per asset privately (avoiding unnecessary library change events while turning pages) and updates searchable library fields:
 
-| Field key | Label | Type | Notes |
-|---|---|---|---|
-| `read_state` | Reading status | Single choice | `unread`, `want`, `reading`, `finished`, `dropped` |
-| `read_progress` | Progress (%) | Whole number | Updated automatically as you read |
-| `pages`, `words` | Pages, Words | Whole number | PDF or comic pages, printed pages or estimated at 1,500 chars/page |
-| `title`, `author`, `publisher`, `language`, `isbn`, `identifiers` | Bibliographic metadata | Text | Extracted from EPUB, OPF, PDF and ComicInfo |
-| `series`, `series_index` | Series and Number in series | Text + paired Decimal number | Sorting by **Series** breaks ties ascending by **Number in series** |
-| `published` | Published | Date | Publication date |
-| `genre` | Genre | Multiple choice | Displayed in the **Genres** widget |
+| Field | Type | Notes |
+|---|---|---|
+| **Reading status** (`read_state`) | Single choice | `unread`, `want`, `reading`, `finished`, `dropped` |
+| **Progress (%)** (`read_progress`) | Whole number | Updated automatically as you read |
+| **Pages**, **Words** (`pages`, `words`) | Whole number | PDF or comic pages, printed pages or estimated at 1,500 chars/page |
+| **Bibliographic metadata** (`title`, `author`, `publisher`, `language`, `isbn`, `identifiers`) | Text | Extracted from EPUB, OPF, PDF and ComicInfo |
+| **Series**, **Number in series** (`series`, `series_index`) | Text + paired Decimal number | Sorting by **Series** breaks ties ascending by **Number in series** |
+| **Published** (`published`) | Date | Publication date |
+| **Genre** (`genre`) | Multiple choice | Displayed in the **Genres** widget |
 
 Reader also adds three widgets (**Genres**, **Book** and **Series**) placed on the Reader viewer screen and available in the layout editor for any screen.

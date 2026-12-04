@@ -16,10 +16,10 @@ Return the full `Item` objects currently selected in the target window, in selec
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `window` | `string` | No | Most recently focused window | Target window ID from [`library.list`](libraries.md#library-list). Not allowed for plugin callers. |
-| `library` | `string` | No | Default window's library | Target the window showing this library (ID, path or unique name). Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `window` | `string` | Target window ID from [`library.list`](libraries.md#library-list). Not allowed for plugin callers. Defaults to the most recently focused window. |
+| `library` | `string` | Target the window showing this library (ID, path or unique name). Not allowed for plugin callers. Defaults to the active window's library. |
 
 **Returns** [`Item[]`](../types/item.md#item).
 
@@ -92,11 +92,11 @@ Replace the active selection in the target window. Items not present in the wind
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `ids` | `(string \| number)[]` | Yes | — | Item IDs to select. |
-| `window` | `string` | No | Most recently focused window | Target window ID from [`library.list`](libraries.md#library-list). Not allowed for plugin callers. |
-| `library` | `string` | No | Default window's library | Target the window showing this library (ID, path or unique name). Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `ids` *(required)* | `(string \| number)[]` | Item IDs to select. |
+| `window` | `string` | Target window ID from [`library.list`](libraries.md#library-list). Not allowed for plugin callers. Defaults to the most recently focused window. |
+| `library` | `string` | Target the window showing this library (ID, path or unique name). Not allowed for plugin callers. Defaults to the active window's library. |
 
 **Returns** `{ selected: number; notShown: number }`.
 

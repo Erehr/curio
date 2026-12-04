@@ -89,13 +89,13 @@ Pass flags to `Curio.exe` (Windows), `curio` (Linux) or `/Applications/Curio.app
 
 ## Updates
 
-Curio keeps application settings and library data separate from the program binary, so upgrading or reinstalling never overwrites libraries or preferences:
+Curio keeps application settings and library data separate from the program binary, so upgrading or reinstalling never overwrites libraries or preferences. Each library's database, thumbnails, backups and managed files live inside its `<Name>.curio` folder:
 
-| Data | Windows (installed) | Linux | macOS |
-|---|---|---|---|
-| Settings, themes, API tokens, recent list and `curio.log` | `%APPDATA%\Curio` | `~/.config/Curio` | `~/Library/Application Support/Curio` |
-| Default folder for new libraries and app-level plugins | `%APPDATA%\Curio` | `~/.local/share/Curio` | `~/Library/Application Support/Curio` |
-| Library database, thumbnails, backups and managed files | Inside each `<Name>.curio` folder | Inside each `<Name>.curio` folder | Inside each `<Name>.curio` folder |
+| Platform | Settings, themes, API tokens & `curio.log` | Default libraries & app-level plugins |
+|---|---|---|
+| **Windows** (installed) | `%APPDATA%\Curio` | `%APPDATA%\Curio` |
+| **Linux** | `~/.config/Curio` | `~/.local/share/Curio` |
+| **macOS** | `~/Library/Application Support/Curio` | `~/Library/Application Support/Curio` |
 
 !!! tip "Updating"
     Curio doesn't update itself or check for updates online. To update, install the newer package over your existing installation, or replace the program files in a portable folder while keeping `Curio data/`.

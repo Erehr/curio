@@ -16,10 +16,10 @@ Register a new tracked background job shown in Curio's progress toast area with 
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `title` | `string` | Yes | — | Job title displayed to the user. |
-| `total` | `number` | No | `0` | Total work units (`0` for indeterminate spinner). |
+| Parameter | Type | Description |
+|---|---|---|
+| `title` *(required)* | `string` | Job title displayed to the user. |
+| `total` | `number` | Total work units (`0` for indeterminate spinner). Default: `0`. |
 
 **Returns** `{ job: string }`.
 
@@ -55,12 +55,12 @@ Update progress counters and status text on a running job, and check whether the
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `job` | `string` | Yes | — | Job ID from `job.start`. |
-| `done` | `number` | No | — | Completed units so far. |
-| `total` | `number` | No | — | Updated total units. |
-| `text` | `string` | No | — | Status line text. |
+| Parameter | Type | Description |
+|---|---|---|
+| `job` *(required)* | `string` | Job ID from `job.start`. |
+| `done` | `number` | Completed units so far. |
+| `total` | `number` | Updated total units. |
+| `text` | `string` | Status line text. |
 
 **Returns** `{ cancelled: boolean }`. Stop working when `cancelled === true`.
 
@@ -97,11 +97,11 @@ Mark a job complete with an optional `result` payload (retained for 10 minutes),
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `job` | `string` | Yes | — | Job ID. |
-| `result` | `unknown` | No | `null` | Structured completion payload retrievable via `job.get`. |
-| `error` | `string` | No | — | Non-empty error message marks the job `failed`. |
+| Parameter | Type | Description |
+|---|---|---|
+| `job` *(required)* | `string` | Job ID. |
+| `result` | `unknown` | Structured completion payload retrievable via `job.get`. Default: `null`. |
+| `error` | `string` | Non-empty error message marks the job `failed`. |
 
 **Returns** [`Done`](../types/runtime.md#done).
 
@@ -137,9 +137,9 @@ Cancel a running job. If the job was started by [`process.run`](process.md#proce
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `job` | `string` | Yes | — | Job ID to cancel. |
+| Parameter | Type | Description |
+|---|---|---|
+| `job` *(required)* | `string` | Job ID to cancel. |
 
 **Returns** [`Done`](../types/runtime.md#done).
 
@@ -225,9 +225,9 @@ Inspect one job's live progress or final `result`/`error` (available for 10 minu
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `job` | `string` | Yes | — | Job ID. |
+| Parameter | Type | Description |
+|---|---|---|
+| `job` *(required)* | `string` | Job ID. |
 
 **Returns** [`Job`](../types/runtime.md#job).
 

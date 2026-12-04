@@ -108,10 +108,10 @@ sequenceDiagram
 
 **Request body parameters:**
 
-| Field | Type | Required | Rules |
-|---|---|---|---|
-| `name` | `string` | No | Display name shown in the prompt and saved on the token. Curio replaces control characters with spaces, collapses whitespace and truncates to 60 characters (default `"Browser extension"`). |
-| `code` | `string` | Yes | 4 to 8 ASCII digits (`0`-`9`) shown by the extension so the user can confirm the prompt matches. |
+| Field | Type | Rules |
+|---|---|---|
+| `name` | `string` | Display name shown in the prompt and saved on the token. Curio replaces control characters with spaces, collapses whitespace and truncates to 60 characters (default `"Browser extension"`). |
+| `code` *(required)* | `string` | 4 to 8 ASCII digits (`0`-`9`) shown by the extension so the user can confirm the prompt matches. |
 
 **Response fields (HTTP `200`):**
 
@@ -138,16 +138,16 @@ When a valid pairing request arrives:
 
 ## Errors & disconnect
 
-| Condition | HTTP status | Error `code` | Details |
-|---|---|---|---|
-| Invalid or missing extension `Origin` | `403` | `not_allowed` | Only `chrome-extension://` and `moz-extension://` origins can pair. |
-| Malformed JSON or invalid `code` | `400` | `bad_request` | `code` must contain 4 to 8 ASCII digits. |
-| No Curio window is open | `409` | `no_window` | Background holders cannot approve pairing; open a Curio window first. |
-| Another pairing prompt is open | `503` | `busy` | Curio allows only one pairing prompt at a time. |
-| Window is showing another modal prompt | `503` | `busy` | Retry after the user closes the active prompt. |
-| User clicks **Deny** or closes the dialog | `403` | `not_allowed` | Counts as a refusal (`"Not allowed in Curio"`). |
-| No response within **120 seconds** | `403` | `not_allowed` | Counts as a refusal (`"Nobody answered in Curio"`). |
-| **3 refusals in a row** | `403` | `not_allowed` | Locks pairing for **10 minutes**. An approval resets the counter to `0`. |
+| Condition | Error | Details |
+|---|---|---|
+| Invalid or missing extension `Origin` | `403` `not_allowed` | Only `chrome-extension://` and `moz-extension://` origins can pair. |
+| Malformed JSON or invalid `code` | `400` `bad_request` | `code` must contain 4 to 8 ASCII digits. |
+| No Curio window is open | `409` `no_window` | Background holders cannot approve pairing; open a Curio window first. |
+| Another pairing prompt is open | `503` `busy` | Curio allows only one pairing prompt at a time. |
+| Window is showing another modal prompt | `503` `busy` | Retry after the user closes the active prompt. |
+| User clicks **Deny** or closes the dialog | `403` `not_allowed` | Counts as a refusal (`"Not allowed in Curio"`). |
+| No response within **120 seconds** | `403` `not_allowed` | Counts as a refusal (`"Nobody answered in Curio"`). |
+| **3 refusals in a row** | `403` `not_allowed` | Locks pairing for **10 minutes**. An approval resets the counter to `0`. |
 
 **Disconnecting an extension:**
 

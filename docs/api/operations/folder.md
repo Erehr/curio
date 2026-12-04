@@ -2,17 +2,17 @@
 
 Folder operations read and organize a library's hierarchical folder tree and list the items inside a folder. Library folders are managed collections inside the library; for watched in-place disk directories, see [Locations](location.md). Every operation in this namespace targets a single library; pass `library` to address a specific library, or omit it to target the library in the most recently focused window (see [Choose a library or window](../connect/routing.md)).
 
-| Operation | HTTP Endpoint | Permission | MCP Tool | Summary |
-|---|---|---|---|---|
-| [`folder.list`](#folder-list) | `POST /api/v1/folder/list` | `metadata.read` | `folder_list` | List all folders as a flat array with parent links and item counts. |
-| [`folder.get`](#folder-get) | `POST /api/v1/folder/get` | `metadata.read` | `folder_get` | Fetch one folder with its direct subfolder IDs. |
-| [`folder.recent`](#folder-recent) | `POST /api/v1/folder/recent` | `metadata.read` | `folder_recent` | List folders most recently used in the library's window. |
-| [`folder.items`](#folder-items) | `POST /api/v1/folder/items` | `metadata.read` | `folder_items` | Paginate items in a folder, optionally including subfolders. |
-| [`folder.create`](#folder-create) | `POST /api/v1/folder/create` | `organize` | `folder_create` | Create a new folder at the top level or under a parent folder. |
-| [`folder.rename`](#folder-rename) | `POST /api/v1/folder/rename` | `organize` | `folder_rename` | Rename an existing folder. |
-| [`folder.move`](#folder-move) | `POST /api/v1/folder/move` | `organize` | `folder_move` | Move a folder under another parent or to the top level. |
-| [`folder.update`](#folder-update) | `POST /api/v1/folder/update` | `organize` | `folder_update` | Update a folder's color, icon or automatic tags. |
-| [`folder.delete`](#folder-delete) | `POST /api/v1/folder/delete` | `organize` | `folder_delete` | Delete a folder and its subfolders recursively. |
+| Operation | Permission | Summary |
+|---|---|---|
+| [`folder.list`](#folder-list) | `metadata.read` | List all folders as a flat array with parent links and item counts. |
+| [`folder.get`](#folder-get) | `metadata.read` | Fetch one folder with its direct subfolder IDs. |
+| [`folder.recent`](#folder-recent) | `metadata.read` | List folders most recently used in the library's window. |
+| [`folder.items`](#folder-items) | `metadata.read` | Paginate items in a folder, optionally including subfolders. |
+| [`folder.create`](#folder-create) | `organize` | Create a new folder at the top level or under a parent folder. |
+| [`folder.rename`](#folder-rename) | `organize` | Rename an existing folder. |
+| [`folder.move`](#folder-move) | `organize` | Move a folder under another parent or to the top level. |
+| [`folder.update`](#folder-update) | `organize` | Update a folder's color, icon or automatic tags. |
+| [`folder.delete`](#folder-delete) | `organize` | Delete a folder and its subfolders recursively. |
 
 ## folder.list {#folder-list}
 
@@ -28,9 +28,9 @@ Returns every folder in the library as a flat array ordered by `sortOrder` and t
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `library` | `string` | No | Active window's library | Library ID from `library.list`, folder path or library name. |
+| Parameter | Type | Description |
+|---|---|---|
+| `library` | `string` | Library ID from `library.list`, folder path or library name. Defaults to the active window's library. |
 
 **Returns**
 
@@ -111,10 +111,10 @@ Returns a single folder record together with the IDs of its direct child subfold
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `id` | `number` | Yes | — | Integer folder ID. |
-| `library` | `string` | No | Active window's library | Library ID from `library.list`, folder path or library name. |
+| Parameter | Type | Description |
+|---|---|---|
+| `id` *(required)* | `number` | Integer folder ID. |
+| `library` | `string` | Library ID from `library.list`, folder path or library name. Defaults to the active window's library. |
 
 **Returns**
 
@@ -189,9 +189,9 @@ Returns the folders most recently used in this library's window, ordered newest 
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `library` | `string` | No | Active window's library | Library ID from `library.list`, folder path or library name. |
+| Parameter | Type | Description |
+|---|---|---|
+| `library` | `string` | Library ID from `library.list`, folder path or library name. Defaults to the active window's library. |
 
 **Returns**
 
@@ -261,15 +261,15 @@ Returns a paginated slice of non-trashed top-level items in a folder. By default
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `id` | `number` | Yes | — | Folder ID to read. |
-| `subfolders` | `boolean` | No | `true` | When `true`, includes items from all descendant subfolders; when `false`, returns only direct members of the folder. |
-| `sort` | `string` | No | `"imported"` | Sort key: `imported`, `modified`, `created`, `name`, `size`, `rating`, `resolution`, `duration` or `field:<key>` for an indexed sortable custom field. |
-| `descending` | `boolean` | No | `true` | Sort newest, largest or highest first when `true`; ascending when `false`. |
-| `offset` | `number` | No | `0` | Zero-based starting index into the sorted results. |
-| `limit` | `number` | No | `50` | Maximum items to return; clamped to `1000`. |
-| `library` | `string` | No | Active window's library | Library ID from `library.list`, folder path or library name. |
+| Parameter | Type | Description |
+|---|---|---|
+| `id` *(required)* | `number` | Folder ID to read. |
+| `subfolders` | `boolean` | When `true`, includes items from all descendant subfolders; when `false`, returns only direct members of the folder. Default: `true`. |
+| `sort` | `string` | Sort key: `imported`, `modified`, `created`, `name`, `size`, `rating`, `resolution`, `duration` or `field:<key>` for an indexed sortable custom field. Default: `"imported"`. |
+| `descending` | `boolean` | Sort newest, largest or highest first when `true`; ascending when `false`. Default: `true`. |
+| `offset` | `number` | Zero-based starting index into the sorted results. Default: `0`. |
+| `limit` | `number` | Maximum items to return; clamped to `1000`. Default: `50`. |
+| `library` | `string` | Library ID from `library.list`, folder path or library name. Defaults to the active window's library. |
 
 **Returns**
 
@@ -366,11 +366,11 @@ Creates a new folder at the top level or under an existing `parent` folder, appe
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `name` | `string` | Yes | — | Folder name; trimmed, must not be blank. |
-| `parent` | `number` | No | `null` | Parent folder ID; omit or pass `null` to create a top-level folder. |
-| `library` | `string` | No | Active window's library | Library ID from `library.list`, folder path or library name. |
+| Parameter | Type | Description |
+|---|---|---|
+| `name` *(required)* | `string` | Folder name; trimmed, must not be blank. |
+| `parent` | `number` | Parent folder ID; omit or pass `null` to create a top-level folder. Default: `null`. |
+| `library` | `string` | Library ID from `library.list`, folder path or library name. Defaults to the active window's library. |
 
 **Returns**
 
@@ -439,11 +439,11 @@ Renames an existing folder. Leading and trailing whitespace is trimmed. Unlike [
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `id` | `number` | Yes | — | Folder ID to rename. |
-| `name` | `string` | Yes | — | New folder name; trimmed, must not be blank or collide with a sibling. |
-| `library` | `string` | No | Active window's library | Library ID from `library.list`, folder path or library name. |
+| Parameter | Type | Description |
+|---|---|---|
+| `id` *(required)* | `number` | Folder ID to rename. |
+| `name` *(required)* | `string` | New folder name; trimmed, must not be blank or collide with a sibling. |
+| `library` | `string` | Library ID from `library.list`, folder path or library name. Defaults to the active window's library. |
 
 **Returns**
 
@@ -506,11 +506,11 @@ Moves a folder (with its entire subtree) under another folder or to the top leve
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `id` | `number` | Yes | — | Folder ID to move. |
-| `parent` | `number` | No | `null` | Destination parent folder ID; pass `null` or omit to move to the top level. |
-| `library` | `string` | No | Active window's library | Library ID from `library.list`, folder path or library name. |
+| Parameter | Type | Description |
+|---|---|---|
+| `id` *(required)* | `number` | Folder ID to move. |
+| `parent` | `number` | Destination parent folder ID; pass `null` or omit to move to the top level. Default: `null`. |
+| `library` | `string` | Library ID from `library.list`, folder path or library name. Defaults to the active window's library. |
 
 **Returns**
 
@@ -573,13 +573,13 @@ Updates a folder's visual styling (`color`, `icon`) and/or its automatic tags (`
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `id` | `number` | Yes | — | Folder ID to update. |
-| `color` | `string` | No | Unchanged | CSS color value (for example `"#3b9160"`); pass `""` to clear. Folder colors can be queried with `folder_color`. |
-| `icon` | `string` | No | Unchanged | Tabler icon name (for example `"palette"`); pass `""` to clear. |
-| `autoTags` | `string[]` | No | Unchanged | Tag names automatically applied whenever an item is added to this folder; pass `[]` to clear. |
-| `library` | `string` | No | Active window's library | Library ID from `library.list`, folder path or library name. |
+| Parameter | Type | Description |
+|---|---|---|
+| `id` *(required)* | `number` | Folder ID to update. |
+| `color` | `string` | CSS color value (for example `"#3b9160"`); pass `""` to clear. Folder colors can be queried with `folder_color`. Default: Unchanged. |
+| `icon` | `string` | Tabler icon name (for example `"palette"`); pass `""` to clear. Default: Unchanged. |
+| `autoTags` | `string[]` | Tag names automatically applied whenever an item is added to this folder; pass `[]` to clear. Default: Unchanged. |
+| `library` | `string` | Library ID from `library.list`, folder path or library name. Defaults to the active window's library. |
 
 **Returns**
 
@@ -644,14 +644,14 @@ Sets a custom cover image for a folder from an existing library item's thumbnail
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `id` | `number` | Yes | — | Folder ID to update. |
-| `item` | `string \| number` | No | — | Item UID or row ID whose thumbnail becomes the folder's cover. |
-| `path` | `string` | No | — | Path to a picture file on this computer. Requires `files.outside`. |
-| `data` | `string` | No | — | Picture bytes as base64 or a `data:` URL. |
-| `clear` | `boolean` | No | `false` | When `true`, removes the custom cover so the folder falls back to its automatic cover. |
-| `library` | `string` | No | Active window's library | Library ID from `library.list`, folder path or library name. |
+| Parameter | Type | Description |
+|---|---|---|
+| `id` *(required)* | `number` | Folder ID to update. |
+| `item` | `string \| number` | Item UID or row ID whose thumbnail becomes the folder's cover. |
+| `path` | `string` | Path to a picture file on this computer. Requires `files.outside`. |
+| `data` | `string` | Picture bytes as base64 or a `data:` URL. |
+| `clear` | `boolean` | When `true`, removes the custom cover so the folder falls back to its automatic cover. Default: `false`. |
+| `library` | `string` | Library ID from `library.list`, folder path or library name. Defaults to the active window's library. |
 
 **Returns**
 
@@ -716,10 +716,10 @@ Items whose only folder memberships were inside the deleted subtree move to the 
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `id` | `number` | Yes | — | Folder ID to delete (along with all descendant subfolders). |
-| `library` | `string` | No | Active window's library | Library ID from `library.list`, folder path or library name. |
+| Parameter | Type | Description |
+|---|---|---|
+| `id` *(required)* | `number` | Folder ID to delete (along with all descendant subfolders). |
+| `library` | `string` | Library ID from `library.list`, folder path or library name. Defaults to the active window's library. |
 
 **Returns**
 

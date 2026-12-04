@@ -16,9 +16,9 @@ Lists the companion grouping rules currently active in the library in evaluation
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `library` | `string` | No | Default library | Routing parameter: library ID, folder path or unique name. Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `library` | `string` | Routing parameter: library ID, folder path or unique name. Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns**
 
@@ -108,9 +108,9 @@ Performs a read-only dry run of all active grouping rules against the files curr
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `library` | `string` | No | Default library | Routing parameter: library ID, folder path or unique name. Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `library` | `string` | Routing parameter: library ID, folder path or unique name. Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns**
 
@@ -179,19 +179,19 @@ Applies active companion grouping rules (or only the subset named in `rules`) to
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `rules` | `string[]` | No | All active rules | Optional list of rule IDs (from [`library.grouping`](#library-grouping)) to apply. Unknown or inactive rule IDs are ignored. |
-| `library` | `string` | No | Default library | Routing parameter: library ID, folder path or unique name. Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `rules` | `string[]` | Optional list of rule IDs (from [`library.grouping`](#library-grouping)) to apply. Unknown or inactive rule IDs are ignored. Default: All active rules. |
+| `library` | `string` | Routing parameter: library ID, folder path or unique name. Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns**
 
 A union of two inline JSON objects:
 
-| Shape | Field | Type | Description |
-|---|---|---|---|
-| Completed | `count` | `number` | Number of member files newly grouped into parent items. |
-| Timed out (> 120s) | `queued` | `true` | Returned when grouping is still running in the background. |
+| Field | Type | Description |
+|---|---|---|
+| `count` | `number` | *Completed:* Number of member files newly grouped into parent items. |
+| `queued` | `true` | *Timed out (> 120s):* Returned when grouping is still running in the background. |
 
 **Example request**
 
@@ -262,19 +262,19 @@ Unlike [`item.split`](./item-grouping.md#item-split), files released by `library
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `rule` | `string` | Yes | — | Rule ID (as listed by [`library.grouping`](#library-grouping), including inactive rule IDs or `"user"`). |
-| `library` | `string` | No | Default library | Routing parameter: library ID, folder path or unique name. Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `rule` *(required)* | `string` | Rule ID (as listed by [`library.grouping`](#library-grouping), including inactive rule IDs or `"user"`). |
+| `library` | `string` | Routing parameter: library ID, folder path or unique name. Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns**
 
 A union of two inline JSON objects:
 
-| Shape | Field | Type | Description |
-|---|---|---|---|
-| Completed | `count` | `number` | Number of member files released back into standalone items. |
-| Timed out (> 120s) | `queued` | `true` | Returned when splitting is still running in the background. |
+| Field | Type | Description |
+|---|---|---|
+| `count` | `number` | *Completed:* Number of member files released back into standalone items. |
+| `queued` | `true` | *Timed out (> 120s):* Returned when splitting is still running in the background. |
 
 **Example request**
 

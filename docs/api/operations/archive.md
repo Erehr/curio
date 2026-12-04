@@ -16,11 +16,11 @@ List every entry inside a ZIP, CBZ, EPUB, 7z or CB7 item in natural reading orde
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `id` | `string \| number` | Yes | — | Archive item UUID or row ID. |
-| `sizes` | `boolean` | No | `true` | Whether image entries include `width`, `height` and `animated`. |
-| `library` | `string` | No | Default library | Target library (ID, path or unique name). Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `id` *(required)* | `string \| number` | Archive item UUID or row ID. |
+| `sizes` | `boolean` | Whether image entries include `width`, `height` and `animated`. Default: `true`. |
+| `library` | `string` | Target library (ID, path or unique name). Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** `{ entries: { name: string; size: number; picture: boolean; width?: number; height?: number; animated?: boolean }[] }`:
 
@@ -83,11 +83,11 @@ Stream the raw bytes of a single archive entry. Over HTTP returns binary bytes; 
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `id` | `string \| number` | Yes | — | Archive item UUID or row ID. |
-| `name` | `string` | Yes | — | Exact entry name from [`archive.list`](#archive-list). |
-| `library` | `string` | No | Default library | Target library (ID, path or unique name). Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `id` *(required)* | `string \| number` | Archive item UUID or row ID. |
+| `name` *(required)* | `string` | Exact entry name from [`archive.list`](#archive-list). |
+| `library` | `string` | Target library (ID, path or unique name). Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** Binary response (`Blob` in `curio.js`).
 
@@ -129,11 +129,11 @@ Obtain a scoped URL for a plugin page to display an archive entry directly (for 
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `id` | `string \| number` | Yes | — | Archive item UUID or row ID. |
-| `name` | `string` | Yes | — | Exact entry name from `archive.list`. |
-| `size` | `number` | No | Full size | Optional target long edge in pixels (`64`–`8192`) for image entries. |
+| Parameter | Type | Description |
+|---|---|---|
+| `id` *(required)* | `string \| number` | Archive item UUID or row ID. |
+| `name` *(required)* | `string` | Exact entry name from `archive.list`. |
+| `size` | `number` | Optional target long edge in pixels (`64`–`8192`) for image entries. Default: Full size. |
 
 **Returns** `{ url: string }`.
 
@@ -170,20 +170,20 @@ Pack existing library items into a new `.cbz` or `.zip` item in the exact order 
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `name` | `string` | Yes | — | Output filename (`.cbz` appended automatically unless ending with `.cbz` or `.zip`). |
-| `items` | `(string \| number)[]` | Yes | — | Ordered list of item IDs to pack into the archive. |
-| `folders` | `number[]` | No | `[]` | Library folder IDs to place the new archive item in (first folder determines managed disk location). |
-| `tags` | `string[]` | No | `[]` | Tag names to assign (created automatically if missing). |
-| `annotation` | `string` | No | — | Notes for the new archive item. |
-| `sourceUrl` | `string` | No | — | Source URL recorded on the new archive item. |
-| `rating` | `number` | No | — | Star rating `0`–`5`. |
-| `favorite` | `boolean` | No | — | Mark the new archive item as a favorite. |
-| `explicit` | `boolean` | No | — | Mark the new archive item as explicit. |
-| `fields` | `Record<string, unknown>` | No | — | Custom field values by key. |
-| `requestId` | `string` | No | — | Idempotency token (max 128 characters, 10-minute window). |
-| `library` | `string` | No | Default library | Target library (ID, path or unique name). Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `name` *(required)* | `string` | Output filename (`.cbz` appended automatically unless ending with `.cbz` or `.zip`). |
+| `items` *(required)* | `(string \| number)[]` | Ordered list of item IDs to pack into the archive. |
+| `folders` | `number[]` | Library folder IDs to place the new archive item in (first folder determines managed disk location). Default: `[]`. |
+| `tags` | `string[]` | Tag names to assign (created automatically if missing). Default: `[]`. |
+| `annotation` | `string` | Notes for the new archive item. |
+| `sourceUrl` | `string` | Source URL recorded on the new archive item. |
+| `rating` | `number` | Star rating `0`–`5`. |
+| `favorite` | `boolean` | Mark the new archive item as a favorite. |
+| `explicit` | `boolean` | Mark the new archive item as explicit. |
+| `fields` | `Record<string, unknown>` | Custom field values by key. |
+| `requestId` | `string` | Idempotency token (max 128 characters, 10-minute window). |
+| `library` | `string` | Target library (ID, path or unique name). Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** [`Added`](../types/item.md#added).
 

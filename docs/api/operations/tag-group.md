@@ -4,14 +4,14 @@ Tag group operations organize tags into named collections with optional colors, 
 
 Every operation in this namespace targets a single library (see [Choose a library or window](../connect/routing.md)).
 
-| Operation | HTTP Endpoint | Permission | MCP Tool | Summary |
-|---|---|---|---|---|
-| [`tagGroup.list`](#taggroup-list) | `POST /api/v1/tagGroup/list` | `metadata.read` | `tagGroup_list` | List all tag groups in display order. |
-| [`tagGroup.create`](#taggroup-create) | `POST /api/v1/tagGroup/create` | `organize` | `tagGroup_create` | Create a new tag group. |
-| [`tagGroup.update`](#taggroup-update) | `POST /api/v1/tagGroup/update` | `organize` | `tagGroup_update` | Update a tag group's name, color, icon or description. |
-| [`tagGroup.delete`](#taggroup-delete) | `POST /api/v1/tagGroup/delete` | `organize` | `tagGroup_delete` | Delete a tag group while keeping all its tags. |
-| [`tagGroup.addTags`](#taggroup-addtags) | `POST /api/v1/tagGroup/addTags` | `organize` | `tagGroup_addTags` | Add existing or new tags to a tag group. |
-| [`tagGroup.removeTags`](#taggroup-removetags) | `POST /api/v1/tagGroup/removeTags` | `organize` | `tagGroup_removeTags` | Remove tags from a tag group. |
+| Operation | Permission | Summary |
+|---|---|---|
+| [`tagGroup.list`](#taggroup-list) | `metadata.read` | List all tag groups in display order. |
+| [`tagGroup.create`](#taggroup-create) | `organize` | Create a new tag group. |
+| [`tagGroup.update`](#taggroup-update) | `organize` | Update a tag group's name, color, icon or description. |
+| [`tagGroup.delete`](#taggroup-delete) | `organize` | Delete a tag group while keeping all its tags. |
+| [`tagGroup.addTags`](#taggroup-addtags) | `organize` | Add existing or new tags to a tag group. |
+| [`tagGroup.removeTags`](#taggroup-removetags) | `organize` | Remove tags from a tag group. |
 
 ## tagGroup.list {#taggroup-list}
 
@@ -27,9 +27,9 @@ Returns every tag group in the library in display order, then by `name`. To see 
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `library` | `string` | No | Active window's library | Library ID from `library.list`, folder path or library name. |
+| Parameter | Type | Description |
+|---|---|---|
+| `library` | `string` | Library ID from `library.list`, folder path or library name. Defaults to the active window's library. |
 
 **Returns**
 
@@ -102,11 +102,11 @@ Creates a new tag group with a trimmed non-empty name and an optional CSS color.
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `name` | `string` | Yes | — | Tag group name; trimmed, must not be blank. |
-| `color` | `string` | No | `null` | Optional CSS color value (for example `"#3b9160"`). |
-| `library` | `string` | No | Active window's library | Library ID from `library.list`, folder path or library name. |
+| Parameter | Type | Description |
+|---|---|---|
+| `name` *(required)* | `string` | Tag group name; trimmed, must not be blank. |
+| `color` | `string` | Optional CSS color value (for example `"#3b9160"`). Default: `null`. |
+| `library` | `string` | Library ID from `library.list`, folder path or library name. Defaults to the active window's library. |
 
 **Returns**
 
@@ -175,14 +175,14 @@ Renames a tag group or updates its `color`, `icon` or `description`. Omitted fie
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `id` | `number` | Yes | — | Integer tag group ID to update. |
-| `name` | `string` | No | Unchanged | New group name; trimmed, must not be blank when supplied. |
-| `color` | `string` | No | Unchanged | CSS color value; pass `""` to clear. |
-| `icon` | `string` | No | Unchanged | Tabler icon name; pass `""` to clear. |
-| `description` | `string` | No | Unchanged | Descriptive note shown in the tag manager. |
-| `library` | `string` | No | Active window's library | Library ID from `library.list`, folder path or library name. |
+| Parameter | Type | Description |
+|---|---|---|
+| `id` *(required)* | `number` | Integer tag group ID to update. |
+| `name` | `string` | New group name; trimmed, must not be blank when supplied. Default: Unchanged. |
+| `color` | `string` | CSS color value; pass `""` to clear. Default: Unchanged. |
+| `icon` | `string` | Tabler icon name; pass `""` to clear. Default: Unchanged. |
+| `description` | `string` | Descriptive note shown in the tag manager. Default: Unchanged. |
+| `library` | `string` | Library ID from `library.list`, folder path or library name. Defaults to the active window's library. |
 
 **Returns**
 
@@ -246,10 +246,10 @@ Deletes a tag group and removes its membership links. All tags that belonged to 
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `id` | `number` | Yes | — | Integer tag group ID to delete. |
-| `library` | `string` | No | Active window's library | Library ID from `library.list`, folder path or library name. |
+| Parameter | Type | Description |
+|---|---|---|
+| `id` *(required)* | `number` | Integer tag group ID to delete. |
+| `library` | `string` | Library ID from `library.list`, folder path or library name. Defaults to the active window's library. |
 
 **Returns**
 
@@ -311,11 +311,11 @@ Adds one or more tags to a tag group without removing them from any other groups
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `groupId` | `number` | Yes | — | Destination tag group ID. |
-| `tags` | `(string \| number)[]` | Yes | — | Tag names (created if new) or existing integer tag IDs. |
-| `library` | `string` | No | Active window's library | Library ID from `library.list`, folder path or library name. |
+| Parameter | Type | Description |
+|---|---|---|
+| `groupId` *(required)* | `number` | Destination tag group ID. |
+| `tags` *(required)* | `(string \| number)[]` | Tag names (created if new) or existing integer tag IDs. |
+| `library` | `string` | Library ID from `library.list`, folder path or library name. Defaults to the active window's library. |
 
 **Returns**
 
@@ -378,11 +378,11 @@ Removes one or more tags from a tag group. Every tag referenced in `tags` must e
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `groupId` | `number` | Yes | — | Tag group ID to remove the tags from. |
-| `tags` | `(string \| number)[]` | Yes | — | Existing tag names or integer tag IDs to detach from the group. |
-| `library` | `string` | No | Active window's library | Library ID from `library.list`, folder path or library name. |
+| Parameter | Type | Description |
+|---|---|---|
+| `groupId` *(required)* | `number` | Tag group ID to remove the tags from. |
+| `tags` *(required)* | `(string \| number)[]` | Existing tag names or integer tag IDs to detach from the group. |
+| `library` | `string` | Library ID from `library.list`, folder path or library name. Defaults to the active window's library. |
 
 **Returns**
 

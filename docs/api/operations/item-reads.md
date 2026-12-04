@@ -16,15 +16,15 @@ Search and paginate items in a library using the [Query language](../query/synta
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `query` | `string` | No | `""` | Query language expression (e.g. `tag = sky AND rating >= 4`). Empty matches every item in `scope`. |
-| `scope` | `string` | No | `"all"` | One of `all`, `uncategorized`, `untagged`, `recent`, `trash`, `missing`. |
-| `sort` | `string` | No | `"imported"` | One of `imported`, `modified`, `created`, `name`, `size`, `rating`, `resolution`, `duration` or `field:<key>`. |
-| `descending` | `boolean` | No | `true` | `true` for newest/largest/highest first; `false` for ascending. |
-| `offset` | `number` | No | `0` | Zero-based pagination offset. |
-| `limit` | `number` | No | `50` | Maximum items to return (`1`–`1000`). |
-| `library` | `string` | No | Default library | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `query` | `string` | Query language expression (e.g. `tag = sky AND rating >= 4`). Empty matches every item in `scope`. Default: `""`. |
+| `scope` | `string` | One of `all`, `uncategorized`, `untagged`, `recent`, `trash`, `missing`. Default: `"all"`. |
+| `sort` | `string` | One of `imported`, `modified`, `created`, `name`, `size`, `rating`, `resolution`, `duration` or `field:<key>`. Default: `"imported"`. |
+| `descending` | `boolean` | `true` for newest/largest/highest first; `false` for ascending. Default: `true`. |
+| `offset` | `number` | Zero-based pagination offset. Default: `0`. |
+| `limit` | `number` | Maximum items to return (`1`–`1000`). Default: `50`. |
+| `library` | `string` | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** [`Page<Item>`](../types/item.md#page) (`{ total, offset, items }`). `Item.path` is included only with `files.read`.
 
@@ -107,11 +107,11 @@ Count items matching a query without fetching item rows.
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `query` | `string` | No | `""` | Query language expression; empty counts all items in `scope`. |
-| `scope` | `string` | No | `"all"` | `all`, `uncategorized`, `untagged`, `recent`, `trash` or `missing`. |
-| `library` | `string` | No | Default library | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `query` | `string` | Query language expression; empty counts all items in `scope`. Default: `""`. |
+| `scope` | `string` | `all`, `uncategorized`, `untagged`, `recent`, `trash` or `missing`. Default: `"all"`. |
+| `library` | `string` | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** `{ count: number }`.
 
@@ -162,10 +162,10 @@ Fetch a single item along with all of its stored custom field values and (when g
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `id` | `string \| number` | Yes | — | Item UUIDv7 or integer row ID. |
-| `library` | `string` | No | Default library | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `id` *(required)* | `string \| number` | Item UUIDv7 or integer row ID. |
+| `library` | `string` | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** [`ItemWithFields`](../types/item.md#itemwithfields).
 
@@ -238,10 +238,10 @@ Fetch multiple items with their custom fields and grouped members in one call, p
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `ids` | `(string \| number)[]` | Yes | — | Item UUIDs or row IDs. |
-| `library` | `string` | No | Default library | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `ids` *(required)* | `(string \| number)[]` | Item UUIDs or row IDs. |
+| `library` | `string` | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** [`ItemWithFields[]`](../types/item.md#itemwithfields).
 
@@ -316,11 +316,11 @@ Run Curio's built-in file readers and plugins' declarative readers (`png_text`, 
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `id` | `string \| number` | Yes | — | Item UUID or row ID. |
-| `keys` | `string[]` | No | All unindexed file-reading fields | Restrict reading to specific field keys. |
-| `library` | `string` | No | Default library | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `id` *(required)* | `string \| number` | Item UUID or row ID. |
+| `keys` | `string[]` | Restrict reading to specific field keys. Default: All unindexed file-reading fields. |
+| `library` | `string` | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** `{ fields: Record<string, unknown> }`.
 
@@ -371,10 +371,10 @@ Read raw EXIF tags directly from an image item on disk as a key-to-string map. R
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `id` | `string \| number` | Yes | — | Item UUID or row ID. |
-| `library` | `string` | No | Default library | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `id` *(required)* | `string \| number` | Item UUID or row ID. |
+| `library` | `string` | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** `{ tags: Record<string, string> }`.
 
@@ -433,10 +433,10 @@ Read PNG `tEXt`, `zTXt` and `iTXt` metadata chunks by keyword (commonly used for
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `id` | `string \| number` | Yes | — | Item UUID or row ID. |
-| `library` | `string` | No | Default library | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `id` *(required)* | `string \| number` | Item UUID or row ID. |
+| `library` | `string` | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** `{ chunks: Record<string, string> }`.
 
@@ -491,12 +491,12 @@ Find visually similar items ordered from highest to lowest similarity using Curi
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `id` | `string \| number` | Yes | — | Reference item UUID or row ID. |
-| `threshold` | `number` | No | `0.8` | Minimum similarity score (`0.0`–`1.0`, fraction of agreeing fingerprint bits). |
-| `limit` | `number` | No | `50` | Maximum matches to return (`1`–`1000`). |
-| `library` | `string` | No | Default library | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `id` *(required)* | `string \| number` | Reference item UUID or row ID. |
+| `threshold` | `number` | Minimum similarity score (`0.0`–`1.0`, fraction of agreeing fingerprint bits). Default: `0.8`. |
+| `limit` | `number` | Maximum matches to return (`1`–`1000`). Default: `50`. |
+| `library` | `string` | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** `{ id: string; similarity: number }[]`.
 

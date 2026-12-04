@@ -4,14 +4,14 @@ Tag operations list, inspect, rename, merge, recolor and delete tags across a li
 
 Every operation in this namespace targets a single library (see [Choose a library or window](../connect/routing.md)).
 
-| Operation | HTTP Endpoint | Permission | MCP Tool | Summary |
-|---|---|---|---|---|
-| [`tag.list`](#tag-list) | `POST /api/v1/tag/list` | `metadata.read` | `tag_list` | List every tag with its item count, color and groups. |
-| [`tag.get`](#tag-get) | `POST /api/v1/tag/get` | `metadata.read` | `tag_get` | Fetch one tag by name or ID. |
-| [`tag.rename`](#tag-rename) | `POST /api/v1/tag/rename` | `organize` | `tag_rename` | Rename a tag, merging automatically if the target name exists. |
-| [`tag.merge`](#tag-merge) | `POST /api/v1/tag/merge` | `organize` | `tag_merge` | Merge one or more tags into a single target tag name. |
-| [`tag.delete`](#tag-delete) | `POST /api/v1/tag/delete` | `organize` | `tag_delete` | Delete a tag and remove it from every item. |
-| [`tag.setColor`](#tag-setcolor) | `POST /api/v1/tag/setColor` | `organize` | `tag_setColor` | Set or clear a tag's own color override. |
+| Operation | Permission | Summary |
+|---|---|---|
+| [`tag.list`](#tag-list) | `metadata.read` | List every tag with its item count, color and groups. |
+| [`tag.get`](#tag-get) | `metadata.read` | Fetch one tag by name or ID. |
+| [`tag.rename`](#tag-rename) | `organize` | Rename a tag, merging automatically if the target name exists. |
+| [`tag.merge`](#tag-merge) | `organize` | Merge one or more tags into a single target tag name. |
+| [`tag.delete`](#tag-delete) | `organize` | Delete a tag and remove it from every item. |
+| [`tag.setColor`](#tag-setcolor) | `organize` | Set or clear a tag's own color override. |
 
 ## tag.list {#tag-list}
 
@@ -27,9 +27,9 @@ Returns every tag in the library ordered alphabetically (case-insensitive) by `n
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `library` | `string` | No | Active window's library | Library ID from `library.list`, folder path or library name. |
+| Parameter | Type | Description |
+|---|---|---|
+| `library` | `string` | Library ID from `library.list`, folder path or library name. Defaults to the active window's library. |
 
 **Returns**
 
@@ -106,10 +106,10 @@ Returns a single tag record by its name or integer ID. Name lookup trims surroun
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `tag` | `string \| number` | Yes | — | Tag name or integer tag ID. |
-| `library` | `string` | No | Active window's library | Library ID from `library.list`, folder path or library name. |
+| Parameter | Type | Description |
+|---|---|---|
+| `tag` *(required)* | `string \| number` | Tag name or integer tag ID. |
+| `library` | `string` | Library ID from `library.list`, folder path or library name. Defaults to the active window's library. |
 
 **Returns**
 
@@ -177,11 +177,11 @@ Renames a tag and refreshes the full-text search index for every item carrying i
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `tag` | `string \| number` | Yes | — | Existing tag name or integer tag ID. |
-| `newName` | `string` | Yes | — | Replacement tag name (trimmed before matching or saving). |
-| `library` | `string` | No | Active window's library | Library ID from `library.list`, folder path or library name. |
+| Parameter | Type | Description |
+|---|---|---|
+| `tag` *(required)* | `string \| number` | Existing tag name or integer tag ID. |
+| `newName` *(required)* | `string` | Replacement tag name (trimmed before matching or saving). |
+| `library` | `string` | Library ID from `library.list`, folder path or library name. Defaults to the active window's library. |
 
 **Returns**
 
@@ -244,11 +244,11 @@ Merges one or more existing tags (`sources`) into a single `target` tag name in 
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `sources` | `(string \| number)[]` | Yes | — | Existing tag names or integer IDs to merge into `target`. |
-| `target` | `string` | Yes | — | Destination tag name; created automatically if it does not exist. |
-| `library` | `string` | No | Active window's library | Library ID from `library.list`, folder path or library name. |
+| Parameter | Type | Description |
+|---|---|---|
+| `sources` *(required)* | `(string \| number)[]` | Existing tag names or integer IDs to merge into `target`. |
+| `target` *(required)* | `string` | Destination tag name; created automatically if it does not exist. |
+| `library` | `string` | Library ID from `library.list`, folder path or library name. Defaults to the active window's library. |
 
 **Returns**
 
@@ -311,10 +311,10 @@ Permanently deletes a tag from the library, removes it from all items and tag gr
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `tag` | `string \| number` | Yes | — | Tag name or integer tag ID to delete. |
-| `library` | `string` | No | Active window's library | Library ID from `library.list`, folder path or library name. |
+| Parameter | Type | Description |
+|---|---|---|
+| `tag` *(required)* | `string \| number` | Tag name or integer tag ID to delete. |
+| `library` | `string` | Library ID from `library.list`, folder path or library name. Defaults to the active window's library. |
 
 **Returns**
 
@@ -376,11 +376,11 @@ Sets or clears a tag's own color override. When a tag has no color of its own (`
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `tag` | `string \| number` | Yes | — | Tag name or integer tag ID. |
-| `color` | `string` | No | `null` | CSS color string (for example `"#3b82f6"`); omit, pass `null` or pass `""` to clear the override. |
-| `library` | `string` | No | Active window's library | Library ID from `library.list`, folder path or library name. |
+| Parameter | Type | Description |
+|---|---|---|
+| `tag` *(required)* | `string \| number` | Tag name or integer tag ID. |
+| `color` | `string` | CSS color string (for example `"#3b82f6"`); omit, pass `null` or pass `""` to clear the override. Default: `null`. |
+| `library` | `string` | Library ID from `library.list`, folder path or library name. Defaults to the active window's library. |
 
 **Returns**
 

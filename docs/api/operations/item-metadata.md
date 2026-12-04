@@ -16,18 +16,18 @@ Update display name, notes, source URL, star rating, favorite/explicit flags or 
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `id` | `string \| number` | One of `id` / `ids` | — | Single item UUID or row ID. |
-| `ids` | `(string \| number)[]` | One of `id` / `ids` | — | Multiple item IDs all receiving the same updates. |
-| `name` | `string` | No | — | New display name (also renames managed files and `organize` location files on disk). |
-| `annotation` | `string` | No | — | New notes text. |
-| `url` | `string` | No | — | New source URL (`item.update` uses `url`, matching `Item.url`, while `item.add.*` uses `sourceUrl`). |
-| `rating` | `number` | No | — | Star rating `0`–`5`. |
-| `favorite` | `boolean` | No | — | Set or clear the Favorite heart flag. |
-| `explicit` | `boolean` | No | — | Set or clear the Explicit blur flag. |
-| `fields` | `Record<string, unknown>` | No | — | Map of custom field keys to values (`null` clears a field; writing to a file-reading field marks it as a manual override; writing to an unindexed field is refused). |
-| `library` | `string` | No | Default library | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `id` | `string \| number` | *One of `id` / `ids`.* Single item UUID or row ID. |
+| `ids` | `(string \| number)[]` | *One of `id` / `ids`.* Multiple item IDs all receiving the same updates. |
+| `name` | `string` | New display name (also renames managed files and `organize` location files on disk). |
+| `annotation` | `string` | New notes text. |
+| `url` | `string` | New source URL (`item.update` uses `url`, matching `Item.url`, while `item.add.*` uses `sourceUrl`). |
+| `rating` | `number` | Star rating `0`–`5`. |
+| `favorite` | `boolean` | Set or clear the Favorite heart flag. |
+| `explicit` | `boolean` | Set or clear the Explicit blur flag. |
+| `fields` | `Record<string, unknown>` | Map of custom field keys to values (`null` clears a field; writing to a file-reading field marks it as a manual override; writing to an unindexed field is refused). |
+| `library` | `string` | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** [`Done`](../types/runtime.md#done).
 
@@ -83,10 +83,10 @@ Assign distinct names to multiple items in a single atomic transaction (used by 
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `items` | `{ id: string \| number; name: string }[]` | Yes | — | List of `{ id, name }` rename entries. |
-| `library` | `string` | No | Default library | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `items` *(required)* | `{ id: string \| number; name: string }[]` | List of `{ id, name }` rename entries. |
+| `library` | `string` | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** [`Done`](../types/runtime.md#done).
 
@@ -142,11 +142,11 @@ Attach one or more tags to items, creating any tag names that do not exist yet.
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `ids` | `(string \| number)[]` | Yes | — | Target item IDs. |
-| `tags` | `string[]` | Yes | — | Tag names to add (case-insensitive deduplication). |
-| `library` | `string` | No | Default library | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `ids` *(required)* | `(string \| number)[]` | Target item IDs. |
+| `tags` *(required)* | `string[]` | Tag names to add (case-insensitive deduplication). |
+| `library` | `string` | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** [`Done`](../types/runtime.md#done).
 
@@ -197,12 +197,12 @@ Remove specific tags, or all tags, from items.
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `ids` | `(string \| number)[]` | Yes | — | Target item IDs. |
-| `tags` | `(string \| number)[]` | Unless `all: true` | — | Tag names or numeric IDs to remove. |
-| `all` | `boolean` | No | `false` | Remove every tag from the given items. |
-| `library` | `string` | No | Default library | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `ids` *(required)* | `(string \| number)[]` | Target item IDs. |
+| `tags` | `(string \| number)[]` | *Unless `all: true`.* Tag names or numeric IDs to remove. |
+| `all` | `boolean` | Remove every tag from the given items. Default: `false`. |
+| `library` | `string` | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** [`Done`](../types/runtime.md#done).
 
@@ -253,11 +253,11 @@ Add items to one or more folders without removing existing folder memberships (a
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `ids` | `(string \| number)[]` | Yes | — | Target item IDs. |
-| `folders` | `number[]` | Yes | — | Destination folder IDs. |
-| `library` | `string` | No | Default library | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `ids` *(required)* | `(string \| number)[]` | Target item IDs. |
+| `folders` *(required)* | `number[]` | Destination folder IDs. |
+| `library` | `string` | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** [`Done`](../types/runtime.md#done).
 
@@ -308,11 +308,11 @@ Remove items from the specified folders while keeping the items in the library (
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `ids` | `(string \| number)[]` | Yes | — | Target item IDs. |
-| `folders` | `number[]` | Yes | — | Folder IDs to remove items from. |
-| `library` | `string` | No | Default library | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `ids` *(required)* | `(string \| number)[]` | Target item IDs. |
+| `folders` *(required)* | `number[]` | Folder IDs to remove items from. |
+| `library` | `string` | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** [`Done`](../types/runtime.md#done).
 
@@ -363,12 +363,12 @@ Place items into `folder` while removing them from `from` (including its subfold
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `ids` | `(string \| number)[]` | Yes | — | Target item IDs. |
-| `folder` | `number` | Yes | — | Destination folder ID. |
-| `from` | `number` | No | *(all other folders)* | Source folder ID to leave (with its subfolders). |
-| `library` | `string` | No | Default library | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `ids` *(required)* | `(string \| number)[]` | Target item IDs. |
+| `folder` *(required)* | `number` | Destination folder ID. |
+| `from` | `number` | Source folder ID to leave (with its subfolders). Default: *(all other folders)*. |
+| `library` | `string` | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** [`Done`](../types/runtime.md#done).
 

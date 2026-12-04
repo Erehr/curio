@@ -16,10 +16,10 @@ Return the active scope, search text, effective combined query, item count, work
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `window` | `string` | No | Most recently focused window | Target window ID from [`library.list`](libraries.md#library-list). Not allowed for plugin callers. |
-| `library` | `string` | No | Default window's library | Target the window showing this library (ID, path or unique name). Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `window` | `string` | Target window ID from [`library.list`](libraries.md#library-list). Not allowed for plugin callers. Defaults to the most recently focused window. |
+| `library` | `string` | Target the window showing this library (ID, path or unique name). Not allowed for plugin callers. Defaults to the active window's library. |
 
 **Returns** [`View`](../types/runtime.md#view).
 
@@ -79,12 +79,12 @@ Navigate the target window to a quick view, folder, smart folder, tag or locatio
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `what` | `string` | Yes | — | `all`, `favorites`, `uncategorized`, `untagged`, `recent`, `random`, `trash`, `missing`, `folder`, `smartFolder`, `tag` or `location`. |
-| `id` | `string \| number` | For `folder`, `smartFolder`, `tag`, `location` | — | Numeric ID for folder/smartFolder/location; name or numeric ID for `tag`. |
-| `window` | `string` | No | Most recently focused window | Target window ID from [`library.list`](libraries.md#library-list). Not allowed for plugin callers. |
-| `library` | `string` | No | Default window's library | Target the window showing this library (ID, path or unique name). Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `what` *(required)* | `string` | `all`, `favorites`, `uncategorized`, `untagged`, `recent`, `random`, `trash`, `missing`, `folder`, `smartFolder`, `tag` or `location`. |
+| `id` | `string \| number` | *For `folder`, `smartFolder`, `tag`, `location`.* Numeric ID for folder/smartFolder/location; name or numeric ID for `tag`. |
+| `window` | `string` | Target window ID from [`library.list`](libraries.md#library-list). Not allowed for plugin callers. Defaults to the most recently focused window. |
+| `library` | `string` | Target the window showing this library (ID, path or unique name). Not allowed for plugin callers. Defaults to the active window's library. |
 
 **Returns** [`View`](../types/runtime.md#view).
 
@@ -135,11 +135,11 @@ Set the text in the target window's search box (plain words or [Query language](
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `text` | `string` | Yes | — | Search text or query expression (max 10,000 characters; empty string clears). |
-| `window` | `string` | No | Most recently focused window | Target window ID from [`library.list`](libraries.md#library-list). Not allowed for plugin callers. |
-| `library` | `string` | No | Default window's library | Target the window showing this library (ID, path or unique name). Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `text` *(required)* | `string` | Search text or query expression (max 10,000 characters; empty string clears). |
+| `window` | `string` | Target window ID from [`library.list`](libraries.md#library-list). Not allowed for plugin callers. Defaults to the most recently focused window. |
+| `library` | `string` | Target the window showing this library (ID, path or unique name). Not allowed for plugin callers. Defaults to the active window's library. |
 
 **Returns** [`View`](../types/runtime.md#view).
 
@@ -190,11 +190,11 @@ Set the shared sample string rendered by the List view's **Font sample** column 
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `text` | `string` | No | Unchanged | Sample text (max 1,000 characters; `""` resets to per-font default). |
-| `window` | `string` | No | Most recently focused window | Target window ID from [`library.list`](libraries.md#library-list). Not allowed for plugin callers. |
-| `library` | `string` | No | Default window's library | Target the window showing this library (ID, path or unique name). Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `text` | `string` | Sample text (max 1,000 characters; `""` resets to per-font default). Default: Unchanged. |
+| `window` | `string` | Target window ID from [`library.list`](libraries.md#library-list). Not allowed for plugin callers. Defaults to the most recently focused window. |
+| `library` | `string` | Target the window showing this library (ID, path or unique name). Not allowed for plugin callers. Defaults to the active window's library. |
 
 **Returns** [`View`](../types/runtime.md#view).
 
@@ -245,27 +245,27 @@ Replace the active Filter bar selections in the target window. Any filter omitte
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `tags` | `(string \| number)[]` | No | `[]` | Include tags by name or ID. |
-| `tagRule` | `string` | No | `"any"` | `any`, `all` or `exactly`. |
-| `tagsNot` | `(string \| number)[]` | No | `[]` | Exclude tags by name or ID. |
-| `untagged` | `boolean` | No | `false` | Include untagged items. |
-| `folders` | `number[]` | No | `[]` | Include folder IDs. |
-| `foldersNot` | `number[]` | No | `[]` | Exclude folder IDs. |
-| `ratings` | `number[]` | No | `[]` | Star ratings `0`–`5`. |
-| `favorite` | `boolean` | No | — | `true` for favorites only, `false` to exclude favorites. |
-| `explicit` | `boolean` | No | — | `true` for explicit items only, `false` to exclude explicit items. |
-| `kinds` | `string[]` | No | `[]` | Item kinds (`image`, `video`, `audio`, `document`, `code`, `link`, `archive`, `font`, `model`, `other`). |
-| `exts` | `string[]` | No | `[]` | Lowercase extensions (`["png","webp"]`). |
-| `color` | `string` | No | — | `#rrggbb` or `"grayscale"`. |
-| `shapes` | `string[]` | No | `[]` | `landscape`, `portrait`, `square`, `wide`, `tall`, `4:3`, `16:9`. |
-| `addedWithin` | `number` | No | — | Added within N days. |
-| `addedFrom`, `addedTo` | `string` | No | — | `YYYY-MM-DD` date bounds on import date. |
-| `modifiedFrom`, `modifiedTo` | `string` | No | — | `YYYY-MM-DD` date bounds on file modification date. |
-| `createdFrom`, `createdTo` | `string` | No | — | `YYYY-MM-DD` date bounds on file creation date. |
-| `window` | `string` | No | Most recently focused window | Target window ID from [`library.list`](libraries.md#library-list). Not allowed for plugin callers. |
-| `library` | `string` | No | Default window's library | Target the window showing this library (ID, path or unique name). Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `tags` | `(string \| number)[]` | Include tags by name or ID. Default: `[]`. |
+| `tagRule` | `string` | `any`, `all` or `exactly`. Default: `"any"`. |
+| `tagsNot` | `(string \| number)[]` | Exclude tags by name or ID. Default: `[]`. |
+| `untagged` | `boolean` | Include untagged items. Default: `false`. |
+| `folders` | `number[]` | Include folder IDs. Default: `[]`. |
+| `foldersNot` | `number[]` | Exclude folder IDs. Default: `[]`. |
+| `ratings` | `number[]` | Star ratings `0`–`5`. Default: `[]`. |
+| `favorite` | `boolean` | `true` for favorites only, `false` to exclude favorites. |
+| `explicit` | `boolean` | `true` for explicit items only, `false` to exclude explicit items. |
+| `kinds` | `string[]` | Item kinds (`image`, `video`, `audio`, `document`, `code`, `link`, `archive`, `font`, `model`, `other`). Default: `[]`. |
+| `exts` | `string[]` | Lowercase extensions (`["png","webp"]`). Default: `[]`. |
+| `color` | `string` | `#rrggbb` or `"grayscale"`. |
+| `shapes` | `string[]` | `landscape`, `portrait`, `square`, `wide`, `tall`, `4:3`, `16:9`. Default: `[]`. |
+| `addedWithin` | `number` | Added within N days. |
+| `addedFrom`, `addedTo` | `string` | `YYYY-MM-DD` date bounds on import date. |
+| `modifiedFrom`, `modifiedTo` | `string` | `YYYY-MM-DD` date bounds on file modification date. |
+| `createdFrom`, `createdTo` | `string` | `YYYY-MM-DD` date bounds on file creation date. |
+| `window` | `string` | Target window ID from [`library.list`](libraries.md#library-list). Not allowed for plugin callers. Defaults to the most recently focused window. |
+| `library` | `string` | Target the window showing this library (ID, path or unique name). Not allowed for plugin callers. Defaults to the active window's library. |
 
 **Returns** [`View`](../types/runtime.md#view).
 
@@ -321,13 +321,13 @@ Switch the window to **All** filtered by a single tag or custom field value. Thi
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `tag` | `string` | Either `tag` or (`field` + `value`) | — | Tag name (max 500 characters). |
-| `field` | `string` | With `value` | — | Custom field key. |
-| `value` | `string \| number` | With `field` | — | Field value (max 1,000 characters). |
-| `window` | `string` | No | Most recently focused window | Target window ID from [`library.list`](libraries.md#library-list). Not allowed for plugin callers. |
-| `library` | `string` | No | Default window's library | Target the window showing this library (ID, path or unique name). Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `tag` | `string` | *Either `tag` or (`field` + `value`).* Tag name (max 500 characters). |
+| `field` | `string` | *With `value`.* Custom field key. |
+| `value` | `string \| number` | *With `field`.* Field value (max 1,000 characters). |
+| `window` | `string` | Target window ID from [`library.list`](libraries.md#library-list). Not allowed for plugin callers. Defaults to the most recently focused window. |
+| `library` | `string` | Target the window showing this library (ID, path or unique name). Not allowed for plugin callers. Defaults to the active window's library. |
 
 **Returns** [`View`](../types/runtime.md#view).
 

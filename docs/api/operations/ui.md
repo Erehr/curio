@@ -30,12 +30,12 @@ Show a transient toast notification in a Curio window. Unlike interactive prompt
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `text` | `string` | Yes | — | Notification message text. Maximum 2,000 characters. |
-| `kind` | `'info' \| 'error'` | No | `'info'` | Visual severity of the toast. |
-| `window` | `string` | No | Most recently focused window | Target window ID from [`library.list`](libraries.md#library-list). Not allowed for plugin callers. |
-| `library` | `string` | No | Default window's library | Target the window showing this library (ID, path or unique name). Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `text` *(required)* | `string` | Notification message text. Maximum 2,000 characters. |
+| `kind` | `'info' \| 'error'` | Visual severity of the toast. Default: `'info'`. |
+| `window` | `string` | Target window ID from [`library.list`](libraries.md#library-list). Not allowed for plugin callers. Defaults to the most recently focused window. |
+| `library` | `string` | Target the window showing this library (ID, path or unique name). Not allowed for plugin callers. Defaults to the active window's library. |
 
 **Returns**
 
@@ -111,13 +111,13 @@ Display a modal confirmation dialog in a Curio window and wait for the user to c
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `title` | `string` | Yes | — | Dialog header text. Maximum 200 characters. |
-| `body` | `string` | No | — | Explanatory message shown above the buttons (whitespace preserved). Maximum 4,000 characters. |
-| `okLabel` | `string` | No | Localized `OK` | Label for the confirming button. |
-| `window` | `string` | No | Most recently focused window | Target window ID from [`library.list`](libraries.md#library-list). Not allowed for plugin callers. |
-| `library` | `string` | No | Default window's library | Target the window showing this library. Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `title` *(required)* | `string` | Dialog header text. Maximum 200 characters. |
+| `body` | `string` | Explanatory message shown above the buttons (whitespace preserved). Maximum 4,000 characters. |
+| `okLabel` | `string` | Label for the confirming button. Default: Localized `OK`. |
+| `window` | `string` | Target window ID from [`library.list`](libraries.md#library-list). Not allowed for plugin callers. Defaults to the most recently focused window. |
+| `library` | `string` | Target the window showing this library. Not allowed for plugin callers. Defaults to the active window's library. |
 
 **Returns**
 
@@ -195,15 +195,15 @@ Display a modal single-line text input dialog in a Curio window and wait for the
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `title` | `string` | Yes | — | Dialog header text. Maximum 200 characters. |
-| `body` | `string` | No | — | Explanatory message shown above the text field. Maximum 4,000 characters. |
-| `value` | `string` | No | `""` | Initial text pre-filled in the input box. |
-| `placeholder` | `string` | No | `""` | Placeholder hint shown when the input is empty. |
-| `okLabel` | `string` | No | Localized `OK` | Label for the confirming button. |
-| `window` | `string` | No | Most recently focused window | Target window ID from [`library.list`](libraries.md#library-list). Not allowed for plugin callers. |
-| `library` | `string` | No | Default window's library | Target the window showing this library. Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `title` *(required)* | `string` | Dialog header text. Maximum 200 characters. |
+| `body` | `string` | Explanatory message shown above the text field. Maximum 4,000 characters. |
+| `value` | `string` | Initial text pre-filled in the input box. Default: `""`. |
+| `placeholder` | `string` | Placeholder hint shown when the input is empty. Default: `""`. |
+| `okLabel` | `string` | Label for the confirming button. Default: Localized `OK`. |
+| `window` | `string` | Target window ID from [`library.list`](libraries.md#library-list). Not allowed for plugin callers. Defaults to the most recently focused window. |
+| `library` | `string` | Target the window showing this library. Not allowed for plugin callers. Defaults to the active window's library. |
 
 **Returns**
 
@@ -281,12 +281,12 @@ Open Curio's tag picker popover at the window's last pointer position so the use
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `title` | `string` | No | — | Optional title accepted on the wire. Curio's inline tag picker popover does not render a separate header bar. |
-| `selected` | `(string \| number)[]` | No | `[]` | Tags pre-selected when the picker opens, given by tag name or numeric tag ID. Names or IDs that do not exist in the library are ignored. |
-| `window` | `string` | No | Most recently focused window | Target window ID from [`library.list`](libraries.md#library-list). Not allowed for plugin callers. |
-| `library` | `string` | No | Default window's library | Target the window showing this library. Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `title` | `string` | Optional title accepted on the wire. Curio's inline tag picker popover does not render a separate header bar. |
+| `selected` | `(string \| number)[]` | Tags pre-selected when the picker opens, given by tag name or numeric tag ID. Names or IDs that do not exist in the library are ignored. Default: `[]`. |
+| `window` | `string` | Target window ID from [`library.list`](libraries.md#library-list). Not allowed for plugin callers. Defaults to the most recently focused window. |
+| `library` | `string` | Target the window showing this library. Not allowed for plugin callers. Defaults to the active window's library. |
 
 **Returns**
 
@@ -361,12 +361,12 @@ Open Curio's folder picker popover at the window's last pointer position so the 
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `title` | `string` | No | — | Optional title accepted on the wire. Curio's inline folder picker popover does not render a separate header bar. |
-| `selected` | `number[]` | No | `[]` | Folder IDs pre-selected when the picker opens. Every ID must exist in the library. |
-| `window` | `string` | No | Most recently focused window | Target window ID from [`library.list`](libraries.md#library-list). Not allowed for plugin callers. |
-| `library` | `string` | No | Default window's library | Target the window showing this library. Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `title` | `string` | Optional title accepted on the wire. Curio's inline folder picker popover does not render a separate header bar. |
+| `selected` | `number[]` | Folder IDs pre-selected when the picker opens. Every ID must exist in the library. Default: `[]`. |
+| `window` | `string` | Target window ID from [`library.list`](libraries.md#library-list). Not allowed for plugin callers. Defaults to the most recently focused window. |
+| `library` | `string` | Target the window showing this library. Not allowed for plugin callers. Defaults to the active window's library. |
 
 **Returns**
 
@@ -438,11 +438,11 @@ Display a searchable modal list of the library's custom fields and wait for the 
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `title` | `string` | No | Localized default header | Dialog header text. |
-| `window` | `string` | No | Most recently focused window | Target window ID from [`library.list`](libraries.md#library-list). Not allowed for plugin callers. |
-| `library` | `string` | No | Default window's library | Target the window showing this library. Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `title` | `string` | Dialog header text. Default: Localized default header. |
+| `window` | `string` | Target window ID from [`library.list`](libraries.md#library-list). Not allowed for plugin callers. Defaults to the most recently focused window. |
+| `library` | `string` | Target the window showing this library. Not allowed for plugin callers. Defaults to the active window's library. |
 
 **Returns**
 
@@ -514,12 +514,12 @@ Display a modal color picker dialog in a Curio window and wait for the user to c
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `title` | `string` | No | Localized default header | Dialog header text. |
-| `value` | `string` | No | `'#808080'` | Starting color as `#rrggbb` (or 6 hex digits without `#`). Invalid strings fall back to `#808080`. |
-| `window` | `string` | No | Most recently focused window | Target window ID from [`library.list`](libraries.md#library-list). Not allowed for plugin callers. |
-| `library` | `string` | No | Default window's library | Target the window showing this library. Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `title` | `string` | Dialog header text. Default: Localized default header. |
+| `value` | `string` | Starting color as `#rrggbb` (or 6 hex digits without `#`). Invalid strings fall back to `#808080`. Default: `'#808080'`. |
+| `window` | `string` | Target window ID from [`library.list`](libraries.md#library-list). Not allowed for plugin callers. Defaults to the most recently focused window. |
+| `library` | `string` | Target the window showing this library. Not allowed for plugin callers. Defaults to the active window's library. |
 
 **Returns**
 
@@ -592,17 +592,17 @@ Show a context menu at the last pointer position in a Curio window and return th
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `items` | `MenuItem[]` | Yes | — | Top-level menu entries. Total count across top-level entries and all submenu entries must be between 1 and 200. |
-| `items[].id` | `string` | Conditional | — | Value returned when chosen. Required unless `separator: true` or the entry has non-empty `items`. |
-| `items[].label` | `string` | Conditional | — | Entry text. Required unless `separator: true`. Maximum 200 characters. |
-| `items[].icon` | `string` | No | — | Tabler icon name (for example `tag`, `folder`, `download`). |
-| `items[].disabled` | `boolean` | No | `false` | Disables selection when `true`. |
-| `items[].separator` | `boolean` | No | `false` | Renders a horizontal divider line; other fields on the entry are ignored. |
-| `items[].items` | `MenuEntry[]` | No | `[]` | Submenu entries (one level deep; submenu entries cannot declare nested `items`). Each non-separator submenu entry requires both `id` and `label`. |
-| `window` | `string` | No | Most recently focused window | Target window ID from [`library.list`](libraries.md#library-list). Not allowed for plugin callers. |
-| `library` | `string` | No | Default window's library | Target the window showing this library. Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `items` *(required)* | `MenuItem[]` | Top-level menu entries. Total count across top-level entries and all submenu entries must be between 1 and 200. |
+| `items[].id` | `string` | *Conditional.* Value returned when chosen. Required unless `separator: true` or the entry has non-empty `items`. |
+| `items[].label` | `string` | *Conditional.* Entry text. Required unless `separator: true`. Maximum 200 characters. |
+| `items[].icon` | `string` | Tabler icon name (for example `tag`, `folder`, `download`). |
+| `items[].disabled` | `boolean` | Disables selection when `true`. Default: `false`. |
+| `items[].separator` | `boolean` | Renders a horizontal divider line; other fields on the entry are ignored. Default: `false`. |
+| `items[].items` | `MenuEntry[]` | Submenu entries (one level deep; submenu entries cannot declare nested `items`). Each non-separator submenu entry requires both `id` and `label`. Default: `[]`. |
+| `window` | `string` | Target window ID from [`library.list`](libraries.md#library-list). Not allowed for plugin callers. Defaults to the most recently focused window. |
+| `library` | `string` | Target the window showing this library. Not allowed for plugin callers. Defaults to the active window's library. |
 
 Inline entry shapes:
 
@@ -708,18 +708,18 @@ Open a native-styled option list anchored below a control in a plugin page, rend
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `options` | `(string \| number \| boolean \| ChooseOption)[]` | Yes | — | Non-empty array of primitive values or `ChooseOption` objects (truncated at 1,000 entries). Primitives become `{ value: entry, label: String(entry) }`. |
-| `options[].value` | `string \| number \| boolean \| null` | No | `null` | Value returned when chosen (non-primitive values become `null`). |
-| `options[].label` | `string` | No | `String(value ?? '')` | Display label (max 200 characters). |
-| `options[].icon` | `string` | No | — | Tabler icon name (max 60 characters). |
-| `options[].hint` | `string` | No | — | Right-aligned faint text (max 120 characters). |
-| `options[].heading` | `boolean` | No | `false` | Renders a non-selectable section header when `true`. |
-| `options[].disabled` | `boolean` | No | `false` | Disables selection when `true`. |
-| `value` | `string \| number \| boolean \| null` | No | `null` | Value of the currently selected option, highlighted with a checkmark. |
-| `search` | `boolean` | No | `false` | Adds a live filter box at the top of the list. |
-| `at` | `{ x: number; y: number; w: number; h: number }` | No | `{ x: 0, y: 0, w: 0, h: 0 }` | Anchor rectangle in CSS pixels relative to the plugin page's viewport (typically from `element.getBoundingClientRect()`). |
+| Parameter | Type | Description |
+|---|---|---|
+| `options` *(required)* | `(string \| number \| boolean \| ChooseOption)[]` | Non-empty array of primitive values or `ChooseOption` objects (truncated at 1,000 entries). Primitives become `{ value: entry, label: String(entry) }`. |
+| `options[].value` | `string \| number \| boolean \| null` | Value returned when chosen (non-primitive values become `null`). Default: `null`. |
+| `options[].label` | `string` | Display label (max 200 characters). Default: `String(value ?? '')`. |
+| `options[].icon` | `string` | Tabler icon name (max 60 characters). |
+| `options[].hint` | `string` | Right-aligned faint text (max 120 characters). |
+| `options[].heading` | `boolean` | Renders a non-selectable section header when `true`. Default: `false`. |
+| `options[].disabled` | `boolean` | Disables selection when `true`. Default: `false`. |
+| `value` | `string \| number \| boolean \| null` | Value of the currently selected option, highlighted with a checkmark. Default: `null`. |
+| `search` | `boolean` | Adds a live filter box at the top of the list. Default: `false`. |
+| `at` | `{ x: number; y: number; w: number; h: number }` | Anchor rectangle in CSS pixels relative to the plugin page's viewport (typically from `element.getBoundingClientRect()`). Default: `{ x: 0, y: 0, w: 0, h: 0 }`. |
 
 Inline option shape:
 
@@ -781,12 +781,12 @@ The popover page receives `data` via the [`plugin.run`](../../plugins/hooks/life
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `page` | `string` | Yes | — | Relative path to an HTML page inside the plugin's folder (max 300 characters). Absolute paths, URL schemes and `..` segments are rejected. |
-| `data` | `unknown` | No | `null` | Initial payload delivered to the popover page as `plugin.run`. |
-| `width` | `number` | No | `300` | Popover width in CSS pixels, clamped to `160`–`640`. |
-| `at` | `{ x: number; y: number; w: number; h: number }` | No | `{ x: 0, y: 0, w: 0, h: 0 }` | Anchor rectangle in CSS pixels relative to the calling page's viewport. The window places the popover below `at`, flipping above if there is insufficient vertical space. |
+| Parameter | Type | Description |
+|---|---|---|
+| `page` *(required)* | `string` | Relative path to an HTML page inside the plugin's folder (max 300 characters). Absolute paths, URL schemes and `..` segments are rejected. |
+| `data` | `unknown` | Initial payload delivered to the popover page as `plugin.run`. Default: `null`. |
+| `width` | `number` | Popover width in CSS pixels, clamped to `160`–`640`. Default: `300`. |
+| `at` | `{ x: number; y: number; w: number; h: number }` | Anchor rectangle in CSS pixels relative to the calling page's viewport. The window places the popover below `at`, flipping above if there is insufficient vertical space. Default: `{ x: 0, y: 0, w: 0, h: 0 }`. |
 
 !!! note "Optional initial height fallback"
     The host window bridge also accepts an optional `height` number (CSS pixels) as an initial height before the popover page reports its measured body height via `ResizeObserver` (defaulting to `200` px until measured), though `height` is not declared in the generated `curio.d.ts` schema.

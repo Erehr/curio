@@ -56,12 +56,12 @@ Pressing ++delete++ inside a folder affects only that folder when an asset belon
 
 ## Disk effects
 
-| Operation | Managed (copied) files in `files/` | Location (**Read-only**) | Location (**Edit files**) | Location (**Edit and organize**) |
-|---|---|---|---|---|
-| **Move to Trash** | Hard link moves to `files/.trash/` | Removed from active views (file untouched) | Removed from active views (file untouched) | Removed from active views (file untouched) |
-| **Empty trash / Purge** | Managed file sent to OS Recycle Bin or Trash | Index entry deleted; original file **never** deleted | Index entry deleted; original file **never** deleted | Index entry deleted; original file **never** deleted |
-| **Rotate file / Replace file** | Updates file in `files/` across all folder links | Refused | Modifies file in place | Modifies file in place |
-| **Rename asset** | Renames file in `files/` | Index name only | Index name only | Renames file on disk |
+| Operation | Managed (`files/`) | Indexed location |
+|---|---|---|
+| **Move to Trash** | Hard link moves to `files/.trash/` | Removed from active views; original file untouched |
+| **Empty trash / Purge** | Managed file sent to OS Recycle Bin or Trash | Index entry deleted; original file **never** deleted |
+| **Rotate / Replace file** | Updates file in `files/` across all folder links | Refused (**Read-only**); modifies file in place (**Edit files** / **Edit and organize**) |
+| **Rename asset** | Renames file in `files/` | Index name only (**Read-only** / **Edit files**); renames file on disk (**Edit and organize**) |
 
 !!! warning "Curio never deletes linked originals when emptying Trash"
     Emptying Curio's Trash only sends library-owned copies inside `<library>.curio/files/` to the OS Recycle Bin or Trash and removes folder hard links. Original files in indexed locations are **never** deleted from disk by Trash or Purge.

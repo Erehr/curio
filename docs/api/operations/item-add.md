@@ -16,24 +16,24 @@ Import files or directories from the local computer. Files outside existing loca
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `paths` | `string[]` | Yes | — | Non-empty list of absolute file or folder paths on disk. |
-| `copy` | `boolean` | No | `false` | Copy directories into managed storage as library folders instead of adding them as locations. |
-| `move` | `boolean` | No | `false` | Move files or directories into managed storage instead of copying; empty source directories are removed. |
-| `onClash` | `string` | No | `"keep"` | Filename collision policy in destination folder: `keep` (number suffix), `replace` or `skip`. |
-| `skipIdentical` | `boolean` | No | `false` | Skip files whose name and content match an item in the destination folder, even with `onClash` `keep` or `replace`. |
-| `wait` | `boolean` | No | `false` | Wait up to 120 s and return created `ids` instead of returning `{ queued: true }` immediately. Moving files alone always waits, and returns an error for each file that couldn't be moved. |
-| `folders` | `number[]` | No | `[]` | Library folder IDs to place new items in (first folder determines managed disk location). |
-| `tags` | `string[]` | No | `[]` | Tag names to assign (created automatically if missing). |
-| `annotation` | `string` | No | — | Notes for the new items. |
-| `sourceUrl` | `string` | No | — | Source URL recorded on new items. |
-| `rating` | `number` | No | — | Star rating `0`–`5`. |
-| `favorite` | `boolean` | No | — | Mark the new items as favorites. |
-| `explicit` | `boolean` | No | — | Mark the new items as explicit. |
-| `fields` | `Record<string, unknown>` | No | — | Custom field values by key. |
-| `requestId` | `string` | No | — | Idempotency token (max 128 chars, 10-minute window). |
-| `library` | `string` | No | Default library | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `paths` *(required)* | `string[]` | Non-empty list of absolute file or folder paths on disk. |
+| `copy` | `boolean` | Copy directories into managed storage as library folders instead of adding them as locations. Default: `false`. |
+| `move` | `boolean` | Move files or directories into managed storage instead of copying; empty source directories are removed. Default: `false`. |
+| `onClash` | `string` | Filename collision policy in destination folder: `keep` (number suffix), `replace` or `skip`. Default: `"keep"`. |
+| `skipIdentical` | `boolean` | Skip files whose name and content match an item in the destination folder, even with `onClash` `keep` or `replace`. Default: `false`. |
+| `wait` | `boolean` | Wait up to 120 s and return created `ids` instead of returning `{ queued: true }` immediately. Moving files alone always waits, and returns an error for each file that couldn't be moved. Default: `false`. |
+| `folders` | `number[]` | Library folder IDs to place new items in (first folder determines managed disk location). Default: `[]`. |
+| `tags` | `string[]` | Tag names to assign (created automatically if missing). Default: `[]`. |
+| `annotation` | `string` | Notes for the new items. |
+| `sourceUrl` | `string` | Source URL recorded on new items. |
+| `rating` | `number` | Star rating `0`–`5`. |
+| `favorite` | `boolean` | Mark the new items as favorites. |
+| `explicit` | `boolean` | Mark the new items as explicit. |
+| `fields` | `Record<string, unknown>` | Custom field values by key. |
+| `requestId` | `string` | Idempotency token (max 128 chars, 10-minute window). |
+| `library` | `string` | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** `{ success: true; queued: true } | { success: true; ids: string[]; errors?: string[] }` (with optional `repeat: true`).
 
@@ -89,32 +89,32 @@ Download remote images or files into managed storage, or save web pages as `.url
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `urls` | `string[]` | Yes | — | Public `http://` or `https://` URLs. |
-| `name` | `string` | No | Derived from URL/response | Explicit display name (when passing a single URL). |
-| `as` | `string` | No | `"auto"` | `auto` (download files, save pages as links), `file` (always download) or `link` (always save bookmark). |
-| `alternates` | `string[]` | No | `[]` | Higher-resolution/alternate URLs tried in order before `urls[0]` (single-URL calls only). |
-| `thumbnail` | `string` | No | — | Custom thumbnail as base64 or a `data:` picture, scaled to 512 px and stored as the item is created (single-URL calls only; skips background link preview fetching). |
-| `referer` | `string` | No | — | `Referer` header (`http`/`https` only). |
-| `userAgent` | `string` | No | Curio default | Custom `User-Agent` header. |
-| `cookies` | `string` | No | — | Per-request `Cookie` header sent strictly to the URL's own host (stripped on cross-host redirects, never stored; disallowed for plugins). |
-| `cookieJar` | `object[]` | No | — | Structured cookies (`domain`, `path`, `secure`, `expires`, `name`, `value`; up to 250 entries, 64 KB) for downloader plugins, kept in memory only; disallowed for plugins. |
-| `handlers` | `boolean` | No | `true` | Allow matching downloader plugins (with `as: "auto"`) and URL handlers to claim matching URLs (`false` bypasses them). |
-| `downloader` | `string` | No | — | Downloader to use for every URL, as `"<plugin>/<id>"`. |
-| `probe` | `boolean` | No | `false` | Fetch titles, thumbnails and sizes only, leaving each item paused in the Downloads window. |
-| `onDuplicate` | `string` | No | `"keep"` | Byte/URL duplicate policy: `keep`, `skip` or `tell` (returns `duplicates` list). |
-| `wait` | `boolean` | No | `true` | Wait up to 60 s for results (`false`, a downloader plugin or `probe` queues immediately and returns `{ queued: true }`). |
-| `folders` | `number[]` | No | `[]` | Library folder IDs to place new items in (first folder determines managed disk location). |
-| `tags` | `string[]` | No | `[]` | Tag names to assign (created automatically if missing). |
-| `annotation` | `string` | No | — | Notes for the new items. |
-| `sourceUrl` | `string` | No | — | Source URL recorded on new items (overrides the downloaded URL when set). |
-| `rating` | `number` | No | — | Star rating `0`–`5`. |
-| `favorite` | `boolean` | No | — | Mark the new items as favorites. |
-| `explicit` | `boolean` | No | — | Mark the new items as explicit. |
-| `fields` | `Record<string, unknown>` | No | — | Custom field values by key. |
-| `requestId` | `string` | No | — | Idempotency token (max 128 chars, 10-minute window). |
-| `library` | `string` | No | Default library | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `urls` *(required)* | `string[]` | Public `http://` or `https://` URLs. |
+| `name` | `string` | Explicit display name (when passing a single URL). Default: Derived from URL/response. |
+| `as` | `string` | `auto` (download files, save pages as links), `file` (always download) or `link` (always save bookmark). Default: `"auto"`. |
+| `alternates` | `string[]` | Higher-resolution/alternate URLs tried in order before `urls[0]` (single-URL calls only). Default: `[]`. |
+| `thumbnail` | `string` | Custom thumbnail as base64 or a `data:` picture, scaled to 512 px and stored as the item is created (single-URL calls only; skips background link preview fetching). |
+| `referer` | `string` | `Referer` header (`http`/`https` only). |
+| `userAgent` | `string` | Custom `User-Agent` header. Default: Curio default. |
+| `cookies` | `string` | Per-request `Cookie` header sent strictly to the URL's own host (stripped on cross-host redirects, never stored; disallowed for plugins). |
+| `cookieJar` | `object[]` | Structured cookies (`domain`, `path`, `secure`, `expires`, `name`, `value`; up to 250 entries, 64 KB) for downloader plugins, kept in memory only; disallowed for plugins. |
+| `handlers` | `boolean` | Allow matching downloader plugins (with `as: "auto"`) and URL handlers to claim matching URLs (`false` bypasses them). Default: `true`. |
+| `downloader` | `string` | Downloader to use for every URL, as `"<plugin>/<id>"`. |
+| `probe` | `boolean` | Fetch titles, thumbnails and sizes only, leaving each item paused in the Downloads window. Default: `false`. |
+| `onDuplicate` | `string` | Byte/URL duplicate policy: `keep`, `skip` or `tell` (returns `duplicates` list). Default: `"keep"`. |
+| `wait` | `boolean` | Wait up to 60 s for results (`false`, a downloader plugin or `probe` queues immediately and returns `{ queued: true }`). Default: `true`. |
+| `folders` | `number[]` | Library folder IDs to place new items in (first folder determines managed disk location). Default: `[]`. |
+| `tags` | `string[]` | Tag names to assign (created automatically if missing). Default: `[]`. |
+| `annotation` | `string` | Notes for the new items. |
+| `sourceUrl` | `string` | Source URL recorded on new items (overrides the downloaded URL when set). |
+| `rating` | `number` | Star rating `0`–`5`. |
+| `favorite` | `boolean` | Mark the new items as favorites. |
+| `explicit` | `boolean` | Mark the new items as explicit. |
+| `fields` | `Record<string, unknown>` | Custom field values by key. |
+| `requestId` | `string` | Idempotency token (max 128 chars, 10-minute window). |
+| `library` | `string` | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** [`Added`](../types/item.md#added).
 
@@ -174,23 +174,23 @@ Import a file from inline base64 data (up to 64 MiB HTTP body) or from a previou
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `name` | `string` | Yes | — | Filename with extension (e.g. `screenshot.png`). |
-| `data` | `string` | One of `data` / `upload` | — | Raw base64 string or `data:<mime>;base64,...` URI. |
-| `upload` | `string` | One of `data` / `upload` | — | 32-hex upload ID returned by `POST /api/v1/upload` (web tokens only, single-use, 10-minute expiry). |
-| `url` | `string` | No | — | Source URL recorded on the item (overridden by `sourceUrl` if both are given). |
-| `onDuplicate` | `string` | No | `"keep"` | `keep`, `skip` or `tell`. |
-| `folders` | `number[]` | No | `[]` | Library folder IDs to place the new item in (first folder determines managed disk location). |
-| `tags` | `string[]` | No | `[]` | Tag names to assign (created automatically if missing). |
-| `annotation` | `string` | No | — | Notes for the new item. |
-| `sourceUrl` | `string` | No | — | Source URL recorded on the new item (takes precedence over `url` if both are given). |
-| `rating` | `number` | No | — | Star rating `0`–`5`. |
-| `favorite` | `boolean` | No | — | Mark the new item as a favorite. |
-| `explicit` | `boolean` | No | — | Mark the new item as explicit. |
-| `fields` | `Record<string, unknown>` | No | — | Custom field values by key. |
-| `requestId` | `string` | No | — | Idempotency token (max 128 chars, 10-minute window). |
-| `library` | `string` | No | Default library | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `name` *(required)* | `string` | Filename with extension (e.g. `screenshot.png`). |
+| `data` | `string` | *One of `data` / `upload`.* Raw base64 string or `data:<mime>;base64,...` URI. |
+| `upload` | `string` | *One of `data` / `upload`.* 32-hex upload ID returned by `POST /api/v1/upload` (web tokens only, single-use, 10-minute expiry). |
+| `url` | `string` | Source URL recorded on the item (overridden by `sourceUrl` if both are given). |
+| `onDuplicate` | `string` | `keep`, `skip` or `tell`. Default: `"keep"`. |
+| `folders` | `number[]` | Library folder IDs to place the new item in (first folder determines managed disk location). Default: `[]`. |
+| `tags` | `string[]` | Tag names to assign (created automatically if missing). Default: `[]`. |
+| `annotation` | `string` | Notes for the new item. |
+| `sourceUrl` | `string` | Source URL recorded on the new item (takes precedence over `url` if both are given). |
+| `rating` | `number` | Star rating `0`–`5`. |
+| `favorite` | `boolean` | Mark the new item as a favorite. |
+| `explicit` | `boolean` | Mark the new item as explicit. |
+| `fields` | `Record<string, unknown>` | Custom field values by key. |
+| `requestId` | `string` | Idempotency token (max 128 chars, 10-minute window). |
+| `library` | `string` | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** [`Added`](../types/item.md#added).
 
@@ -245,21 +245,21 @@ Save any web address directly as a `.url` link item without downloading the targ
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `url` | `string` | Yes | — | Target web URL saved in the `.url` link and recorded as the item's source URL. |
-| `name` | `string` | No | `url` | Bookmark title. |
-| `thumbnail` | `string` | No | — | Custom thumbnail as base64 or a `data:` picture, scaled to 512 px and stored as the link is created (skips background link preview fetching). |
-| `folders` | `number[]` | No | `[]` | Library folder IDs to place the new item in (first folder determines managed disk location). |
-| `tags` | `string[]` | No | `[]` | Tag names to assign (created automatically if missing). |
-| `annotation` | `string` | No | — | Notes for the new item. |
-| `sourceUrl` | `string` | No | — | Optional source URL metadata override (defaults to `url` if omitted; does not change the `.url` link target). |
-| `rating` | `number` | No | — | Star rating `0`–`5`. |
-| `favorite` | `boolean` | No | — | Mark the new item as a favorite. |
-| `explicit` | `boolean` | No | — | Mark the new item as explicit. |
-| `fields` | `Record<string, unknown>` | No | — | Custom field values by key. |
-| `requestId` | `string` | No | — | Idempotency token (max 128 chars, 10-minute window). |
-| `library` | `string` | No | Default library | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `url` *(required)* | `string` | Target web URL saved in the `.url` link and recorded as the item's source URL. |
+| `name` | `string` | Bookmark title. Default: `url`. |
+| `thumbnail` | `string` | Custom thumbnail as base64 or a `data:` picture, scaled to 512 px and stored as the link is created (skips background link preview fetching). |
+| `folders` | `number[]` | Library folder IDs to place the new item in (first folder determines managed disk location). Default: `[]`. |
+| `tags` | `string[]` | Tag names to assign (created automatically if missing). Default: `[]`. |
+| `annotation` | `string` | Notes for the new item. |
+| `sourceUrl` | `string` | Optional source URL metadata override (defaults to `url` if omitted; does not change the `.url` link target). |
+| `rating` | `number` | Star rating `0`–`5`. |
+| `favorite` | `boolean` | Mark the new item as a favorite. |
+| `explicit` | `boolean` | Mark the new item as explicit. |
+| `fields` | `Record<string, unknown>` | Custom field values by key. |
+| `requestId` | `string` | Idempotency token (max 128 chars, 10-minute window). |
+| `library` | `string` | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** [`Added`](../types/item.md#added).
 
@@ -314,13 +314,13 @@ Create a new item beside an existing item, copying its folder memberships, tags,
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `id` | `string \| number` | Yes | — | Existing item UUID or row ID to inherit metadata and folders from. |
-| `path` | `string` | One of `path` / `data` | — | File path on disk (requires `files.outside` unless created in plugin's run folder). |
-| `data` | `string` | One of `path` / `data` | — | File bytes as base64 or `data:` URI. |
-| `name` | `string` | No | Source item name + new extension | Filename with extension for the new item. |
-| `library` | `string` | No | Default library | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `id` *(required)* | `string \| number` | Existing item UUID or row ID to inherit metadata and folders from. |
+| `path` | `string` | *One of `path` / `data`.* File path on disk (requires `files.outside` unless created in plugin's run folder). |
+| `data` | `string` | *One of `path` / `data`.* File bytes as base64 or `data:` URI. |
+| `name` | `string` | Filename with extension for the new item. Default: Source item name + new extension. |
+| `library` | `string` | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** [`Added`](../types/item.md#added).
 

@@ -6,15 +6,15 @@ Curio ships with six built-in metadata readers covering photos, fonts, audio tag
 
 The built-in EXIF reader runs on `png`, `jpg`, `jpeg`, `jfif`, `tif`, `tiff`, `webp`, `heic`, `heif`, `avif`, `dng`, `nef`, `cr2` and `arw` files. It reads EXIF metadata from WebP files as well, including files exported by Pillow or ComfyUI. Text values that look like embedded ComfyUI JSON graphs (`prompt:{...}` or `workflow:{...}` stored inside `Make` or `Model`) are ignored so they are not mistaken for camera models.
 
-| Field key | Label | Type | Notes |
-|---|---|---|---|
-| `camera` | **Camera** | Text | Combines EXIF `Make` and `Model` without duplicating the manufacturer prefix |
-| `lens` | **Lens** | Text | EXIF `LensModel` |
-| `iso` | **ISO** | Whole number | EXIF `PhotographicSensitivity` |
-| `aperture` | **Aperture** | Decimal number | EXIF `FNumber`, rounded to 1 decimal place |
-| `shutter` | **Shutter** | Text | EXIF `ExposureTime` formatted display value (such as `1/250`) |
-| `focal_length` | **Focal length** | Decimal number | EXIF `FocalLength` in mm, rounded to 1 decimal place |
-| `taken_at` | **Date taken** | Date and time | EXIF `DateTimeOriginal` normalized to `YYYY-MM-DD HH:MM:SS` |
+| Field | Type | Notes |
+|---|---|---|
+| **Camera** (`camera`) | Text | Combines EXIF `Make` and `Model` without duplicating the manufacturer prefix |
+| **Lens** (`lens`) | Text | EXIF `LensModel` |
+| **ISO** (`iso`) | Whole number | EXIF `PhotographicSensitivity` |
+| **Aperture** (`aperture`) | Decimal number | EXIF `FNumber`, rounded to 1 decimal place |
+| **Shutter** (`shutter`) | Text | EXIF `ExposureTime` formatted display value (such as `1/250`) |
+| **Focal length** (`focal_length`) | Decimal number | EXIF `FocalLength` in mm, rounded to 1 decimal place |
+| **Date taken** (`taken_at`) | Date and time | EXIF `DateTimeOriginal` normalized to `YYYY-MM-DD HH:MM:SS` |
 
 In the default Inspector layout, these fields appear inside the **Camera** widget, which starts collapsed.
 
@@ -22,11 +22,11 @@ In the default Inspector layout, these fields appear inside the **Camera** widge
 
 The EXIF reader extracts geographic coordinates whenever valid GPS tags are present:
 
-| Field key | Label | Type | Notes |
-|---|---|---|---|
-| `gps_lat` | **Latitude** | Decimal number | Signed degrees (`S` negative), rounded to 6 decimal places |
-| `gps_lon` | **Longitude** | Decimal number | Signed degrees (`W` negative), rounded to 6 decimal places |
-| `gps_alt` | **Altitude** | Decimal number | Meters above sea level (`GPSAltitudeRef = 1` negative), rounded to 1 decimal place |
+| Field | Type | Notes |
+|---|---|---|
+| **Latitude** (`gps_lat`) | Decimal number | Signed degrees (`S` negative), rounded to 6 decimal places |
+| **Longitude** (`gps_lon`) | Decimal number | Signed degrees (`W` negative), rounded to 6 decimal places |
+| **Altitude** (`gps_alt`) | Decimal number | Meters above sea level (`GPSAltitudeRef = 1` negative), rounded to 1 decimal place |
 
 Files with no GPS tags, `0, 0` placeholder coordinates or out-of-range values (`|lat| > 90` or `|lon| > 180`) leave `gps_lat`, `gps_lon` and `gps_alt` empty. Search by bounding box or presence using the [Query language](../../api/query/syntax.md):
 
@@ -65,22 +65,22 @@ Three built-in readers extract audio and video metadata:
 
 The built-in font reader inspects the first face of `ttf`, `otf`, `ttc`, `otc`, `woff`, `woff2` and `dfont` files. To keep indexes lean, Curio enables the most filter-useful font fields by default and leaves the rest off until you enable them in **Settings › Fields**:
 
-| Field key | Label | Type | Indexed by default | Notes |
-|---|---|---|---|---|
-| `font_style` | **Font style** | Text | On | Style within the family (such as `Bold Italic`) |
-| `font_weight` | **Font weight** | Whole number (List filter) | On | `100` (thin) to `900` (black); `400` regular, `700` bold |
-| `font_width` | **Font width** | Single choice | On | 9 options from `Ultra condensed` to `Ultra expanded` |
-| `font_italic` | **Italic** | Yes / No | On | Whether the face is italic |
-| `font_class` | **Font category** | Single choice | On | `Sans serif`, `Serif`, `Slab serif`, `Monospace`, `Handwriting`, `Display` or `Symbol` (inferred from font tables, name clues and glyph proportions) |
-| `font_scripts` | **Scripts** | Multiple choice | On | Writing systems supported by the font's glyphs |
-| `font_axes` | **Variable axes** | Multiple choice | On | Variable font axes such as weight or width |
-| `designer` | **Designer** | Text | On | Designer name table entry |
-| `font_license` | **Font license** | Text | On | Short SPDX-style name (such as `OFL-1.1`) or first sentence of the license entry |
-| `font_family` | **Font family** | Text | Off | Family name (enable in **Settings › Fields** to filter or sort by family) |
-| `glyphs` | **Glyphs** | Whole number | Off | Total glyph count |
-| `font_faces` | **Faces** | Whole number | Off | Number of faces inside a `.ttc`, `.otc` or `.dfont` collection |
-| `foundry` | **Foundry** | Text | Off | Manufacturer or foundry name |
-| `font_version` | **Font version** | Text | Off | Font version string |
+| Field | Type | Notes |
+|---|---|---|
+| **Font style** (`font_style`) | Text | Style within the family (such as `Bold Italic`) |
+| **Font weight** (`font_weight`) | Whole number (List filter) | `100` (thin) to `900` (black); `400` regular, `700` bold |
+| **Font width** (`font_width`) | Single choice | 9 options from `Ultra condensed` to `Ultra expanded` |
+| **Italic** (`font_italic`) | Yes / No | Whether the face is italic |
+| **Font category** (`font_class`) | Single choice | `Sans serif`, `Serif`, `Slab serif`, `Monospace`, `Handwriting`, `Display` or `Symbol` (inferred from font tables, name clues and glyph proportions) |
+| **Scripts** (`font_scripts`) | Multiple choice | Writing systems supported by the font's glyphs |
+| **Variable axes** (`font_axes`) | Multiple choice | Variable font axes such as weight or width |
+| **Designer** (`designer`) | Text | Designer name table entry |
+| **Font license** (`font_license`) | Text | Short SPDX-style name (such as `OFL-1.1`) or first sentence of the license entry |
+| **Font family** (`font_family`) | Text | *Off by default.* Family name |
+| **Glyphs** (`glyphs`) | Whole number | *Off by default.* Total glyph count |
+| **Faces** (`font_faces`) | Whole number | *Off by default.* Number of faces inside a `.ttc`, `.otc` or `.dfont` collection |
+| **Foundry** (`foundry`) | Text | *Off by default.* Manufacturer or foundry name |
+| **Font version** (`font_version`) | Text | *Off by default.* Font version string |
 
 See [Preview fonts](../viewer/fonts.md) for the interactive font viewer, specimen controls and **Font sample** column.
 

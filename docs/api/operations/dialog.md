@@ -18,13 +18,13 @@ Open the operating system's file picker dialog over a Curio window and return th
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `title` | `string` | No | System default | Dialog window title. |
-| `multiple` | `boolean` | No | `false` | Allow selecting multiple files at once. |
-| `filters` | `{ name: string; extensions: string[] }[]` | No | `[]` | File type filters shown in the dialog. Leading `.` characters are stripped from extensions (for example `["png", "jpg", "webp"]`). |
-| `window` | `string` | No | Most recently focused window | Target window ID from [`library.list`](libraries.md#library-list). Not allowed for plugin callers. |
-| `library` | `string` | No | Default window's library | Target the window showing this library. Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `title` | `string` | Dialog window title. Default: System default. |
+| `multiple` | `boolean` | Allow selecting multiple files at once. Default: `false`. |
+| `filters` | `{ name: string; extensions: string[] }[]` | File type filters shown in the dialog. Leading `.` characters are stripped from extensions (for example `["png", "jpg", "webp"]`). Default: `[]`. |
+| `window` | `string` | Target window ID from [`library.list`](libraries.md#library-list). Not allowed for plugin callers. Defaults to the most recently focused window. |
+| `library` | `string` | Target the window showing this library. Not allowed for plugin callers. Defaults to the active window's library. |
 
 **Returns**
 
@@ -108,11 +108,11 @@ Open the operating system's folder picker dialog over a Curio window and return 
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `title` | `string` | No | System default | Dialog window title. |
-| `window` | `string` | No | Most recently focused window | Target window ID from [`library.list`](libraries.md#library-list). Not allowed for plugin callers. |
-| `library` | `string` | No | Default window's library | Target the window showing this library. Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `title` | `string` | Dialog window title. Default: System default. |
+| `window` | `string` | Target window ID from [`library.list`](libraries.md#library-list). Not allowed for plugin callers. Defaults to the most recently focused window. |
+| `library` | `string` | Target the window showing this library. Not allowed for plugin callers. Defaults to the active window's library. |
 
 **Returns**
 
@@ -184,13 +184,13 @@ Open the operating system's Save As dialog over a Curio window and return the ch
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `title` | `string` | No | System default | Dialog window title. |
-| `fileName` | `string` | No | — | Suggested file name pre-filled in the save dialog. |
-| `filters` | `{ name: string; extensions: string[] }[]` | No | `[]` | File type filters shown in the dialog. Leading `.` characters are stripped from extensions. |
-| `window` | `string` | No | Most recently focused window | Target window ID from [`library.list`](libraries.md#library-list). Not allowed for plugin callers. |
-| `library` | `string` | No | Default window's library | Target the window showing this library. Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `title` | `string` | Dialog window title. Default: System default. |
+| `fileName` | `string` | Suggested file name pre-filled in the save dialog. |
+| `filters` | `{ name: string; extensions: string[] }[]` | File type filters shown in the dialog. Leading `.` characters are stripped from extensions. Default: `[]`. |
+| `window` | `string` | Target window ID from [`library.list`](libraries.md#library-list). Not allowed for plugin callers. Defaults to the most recently focused window. |
+| `library` | `string` | Target the window showing this library. Not allowed for plugin callers. Defaults to the active window's library. |
 
 **Returns**
 

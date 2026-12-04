@@ -16,12 +16,12 @@ Publish the buttons, dropdown panels, progress slider, text labels and active `v
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `buttons` | `{ id: string; label: string; icon?: string; on?: boolean; panel?: unknown[] }[]` | No | `[]` | Up to 12 toolbar buttons, each with an optional native popover `panel`. |
-| `slider` | `{ id: string; label?: string; min: number; max: number; step?: number; value: number; dir?: 'ltr' \| 'rtl' }` | No | `null` | Native toolbar progress slider (supports `dir: 'rtl'` for right-to-left comics/manga). |
-| `labels` | `{ id: string; text: string }[]` | No | `[]` | Up to 12 text readouts matching `viewer_tools` with `kind: "text"` (e.g. chapter title or page counter). |
-| `keys` | `string[]` | No | All declared `viewer_keys` | Up to 64 active `viewer_keys` IDs currently enabled. |
+| Parameter | Type | Description |
+|---|---|---|
+| `buttons` | `{ id: string; label: string; icon?: string; on?: boolean; panel?: unknown[] }[]` | Up to 12 toolbar buttons, each with an optional native popover `panel`. Default: `[]`. |
+| `slider` | `{ id: string; label?: string; min: number; max: number; step?: number; value: number; dir?: 'ltr' \| 'rtl' }` | Native toolbar progress slider (supports `dir: 'rtl'` for right-to-left comics/manga). Default: `null`. |
+| `labels` | `{ id: string; text: string }[]` | Up to 12 text readouts matching `viewer_tools` with `kind: "text"` (e.g. chapter title or page counter). Default: `[]`. |
+| `keys` | `string[]` | Up to 64 active `viewer_keys` IDs currently enabled. Default: All declared `viewer_keys`. |
 
 A button `panel` accepts either a flat list of controls or up to 6 tabs (`{ tab, icon?, controls }`). Supported control types are `section`, `separator`, `slider`, `toggle`, `choice`, `select` and `swatches`.
 
@@ -76,11 +76,11 @@ Open an item in the target window's viewer. If the item is not currently shown i
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `id` | `string \| number` | Yes | — | Item (or grouped member) UUID or row ID. |
-| `window` | `string` | No | Most recently focused window | Target window ID from [`library.list`](libraries.md#library-list). Not allowed for plugin callers. |
-| `library` | `string` | No | Default window's library | Target the window showing this library (ID, path or unique name). Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `id` *(required)* | `string \| number` | Item (or grouped member) UUID or row ID. |
+| `window` | `string` | Target window ID from [`library.list`](libraries.md#library-list). Not allowed for plugin callers. Defaults to the most recently focused window. |
+| `library` | `string` | Target the window showing this library (ID, path or unique name). Not allowed for plugin callers. Defaults to the active window's library. |
 
 **Returns** [`Done`](../types/runtime.md#done).
 
@@ -131,10 +131,10 @@ Close the target window's viewer back to the item grid.
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `window` | `string` | No | Most recently focused window | Target window ID from [`library.list`](libraries.md#library-list). Not allowed for plugin callers. |
-| `library` | `string` | No | Default window's library | Target the window showing this library (ID, path or unique name). Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `window` | `string` | Target window ID from [`library.list`](libraries.md#library-list). Not allowed for plugin callers. Defaults to the most recently focused window. |
+| `library` | `string` | Target the window showing this library (ID, path or unique name). Not allowed for plugin callers. Defaults to the active window's library. |
 
 **Returns** `{ closed: boolean }` (`false` if the viewer was already closed).
 
@@ -184,10 +184,10 @@ Return the item ID and specific member file ID currently displayed in the target
 
 **Parameters**
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `window` | `string` | No | Most recently focused window | Target window ID from [`library.list`](libraries.md#library-list). Not allowed for plugin callers. |
-| `library` | `string` | No | Default window's library | Target the window showing this library (ID, path or unique name). Not allowed for plugin callers. |
+| Parameter | Type | Description |
+|---|---|---|
+| `window` | `string` | Target window ID from [`library.list`](libraries.md#library-list). Not allowed for plugin callers. Defaults to the most recently focused window. |
+| `library` | `string` | Target the window showing this library (ID, path or unique name). Not allowed for plugin callers. Defaults to the active window's library. |
 
 **Returns** `{ id: string | null; file: string | null }`.
 
