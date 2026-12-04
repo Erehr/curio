@@ -359,7 +359,9 @@ export function viewerKeyPressed(id) {
   // a viewer of the window's own (formats/FontView.vue) takes its keys itself
   if (S.viewerTools?.onKey) return S.viewerTools.onKey(id)
   const f = [...frames.values()].find((x) => x.role === 'viewer')
-  if (f) tellLocal(f, 'plugin.tool', { id, key: true })
+  if (!f) return
+  f.iframe.focus()
+  tellLocal(f, 'plugin.tool', { id, key: true })
 }
 
 /** A click on one of a viewer page's toolbar buttons; a right-click (or a long press) asks for its menu. */
@@ -370,7 +372,7 @@ export function toolClicked(id, e = null) {
   if (e) {
     const r = e.currentTarget.getBoundingClientRect()
     f.toolAt = { x: r.left, y: r.bottom + 4, until: performance.now() + 2000 }
-  }
+  } else f.iframe.focus()
   tellLocal(f, 'plugin.tool', e ? { id, menu: true } : { id })
 }
 

@@ -343,7 +343,6 @@ void currentAspect
 .panel-tabs :deep(.p-togglebutton) { flex: 1; }
 .center { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--bg); }
 .top-zone { min-height: round(3.36rem * var(--row), 1px); flex: none; padding: 0.49rem calc(0.7rem + var(--controls-pad, 0px)) 0.49rem 0.7rem; }
-.center.viewing > .top-zone { border-bottom: 1px solid var(--border); }
 .top-zone :deep(.icon-btn:not(.mini):not(.small)) { height: var(--control-h); min-width: var(--control-h); }
 .win-head { display: flex; align-items: center; height: round(3.36rem, 1px); flex: none; padding-left: 0.7rem; }
 /* A sidebar of icons that doesn't start with a row of buttons (which has its own room above) starts level with the toolbar's buttons (34px each with a 1px margin), or under the window's buttons where an open sidebar's first widget does. */

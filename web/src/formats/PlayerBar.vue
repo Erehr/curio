@@ -232,7 +232,7 @@ const volIcon = computed(() => (muted.value || volume.value === 0 ? 'volume-off'
 </template>
 
 <style scoped>
-.player-bar { flex: none; display: flex; align-items: center; gap: calc(0.42rem * var(--g)); height: round(3.92rem, 1px); padding: 0 calc(0.98rem * var(--g)); background: var(--bg); border-top: 1px solid var(--border); color: var(--text); cursor: default; }
+.player-bar { flex: none; display: flex; align-items: center; gap: calc(0.42rem * var(--g)); height: round(3.92rem, 1px); padding: 0 calc(0.98rem * var(--g)); background: var(--bg); color: var(--text); cursor: default; }
 .pb { display: inline-flex; align-items: center; justify-content: center; min-width: round(2.1rem, 1px); height: round(2.1rem, 1px); padding: 0 calc(0.28rem * var(--g)); border: 0; border-radius: calc(6px * var(--r)); background: transparent; color: var(--text-muted); font: inherit; cursor: pointer; flex: none; }
 .pb:hover:not(:disabled) { background: var(--hover); color: var(--text); }
 .pb:disabled { opacity: 0.35; cursor: default; }
