@@ -17,7 +17,7 @@ Send a GET request to a public `https:` address and return the answer as text or
 - **Allowlist**: the address, and every address a redirect leads to, must match a host in `plugin.json`'s [`network[]`](../../plugins/manifest/index.md#network). An empty `network[]` allows any `https:` host, as it does for the page itself.
 - **Public hosts only**: an address that resolves to this computer or the local network is refused, on every redirect too. Plain `http:` is refused.
 - **No cookies**: no browser or download cookies are sent. Headers the plugin gives go to the first host only, except `Accept` and `Accept-Language`, which follow redirects.
-- **Limits**: 2 MB of text or 25 MB of bytes, 60 seconds for the whole request, at most 5 redirects, and 6 requests open at once per plugin.
+- **Limits**: 2 MB of text or 25 MB of bytes, 60 seconds for each request unless `timeout` says less, at most 5 redirects, and 6 requests open at once per plugin.
 
 **Parameters**
 
@@ -26,6 +26,7 @@ Send a GET request to a public `https:` address and return the answer as text or
 | `url` *(required)* | `string` | Public `https:` address to GET. |
 | `headers` | `Record<string, string>` | Request headers such as `Authorization`, `Accept-Language` or `User-Agent`. `Host`, `Cookie`, `Content-Length` and `Transfer-Encoding` are dropped. Default: none, with a browser's `User-Agent`. |
 | `as` | `"text" \| "bytes"` | `text` returns the body as UTF-8 text with its status; `bytes` returns the body itself. Default: `text`. |
+| `timeout` | `number` | Seconds the request may take, 1 to 60, so a site that sometimes never answers can be given up on and asked again. Default: `60`. |
 
 **Returns** for `as: "text"`: `{ status: number; url: string; contentType: string; body: string; json: unknown }`:
 
@@ -70,4 +71,4 @@ For `as: "bytes"`: the body itself, as a `Blob` typed with the response's `Conte
 }
 ```
 
-**Errors** Returns `400 bad_request` for an unknown parameter; `403 not_allowed` outside plugin callers, without the `network` permission or when the plugin isn't loaded; `422 failed` when the address isn't `https:`, isn't in the allowlist, resolves to a private address, can't be reached, takes over 60 seconds, is over its size limit or (with `as: "bytes"`) answers with a status other than 2xx; or `503 busy` while the plugin already has 6 requests open.
+**Errors** Returns `400 bad_request` for an unknown parameter; `403 not_allowed` outside plugin callers, without the `network` permission or when the plugin isn't loaded; `422 failed` when the address isn't `https:`, isn't in the allowlist, resolves to a private address, can't be reached, takes longer than its `timeout`, is over its size limit or (with `as: "bytes"`) answers with a status other than 2xx; or `503 busy` while the plugin already has 6 requests open.

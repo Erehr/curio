@@ -1147,6 +1147,8 @@ declare namespace Curio {
     as?: "text" | "bytes";
     /** Request headers such as `Authorization` or `User-Agent`, sent to the first host only (`Accept` and `Accept-Language` follow redirects). */
     headers?: Record<string, string>;
+    /** Seconds the request may take, 1 to 60: a site that sometimes never answers can be given up on sooner and asked again. Default: 60. */
+    timeout?: number;
     /** Public https address to GET; it and every redirect must match the plugin's `network` allowlist when that lists hosts. */
     url: string;
   }

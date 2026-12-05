@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 use std::sync::LazyLock;
+use std::time::Duration;
 use parking_lot::Mutex;
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -61,6 +62,9 @@ pub(super) struct NetRequest {
     /// `text`: the answer as UTF-8 text up to 2 MB, with `json` when it parses. `bytes`: the answer itself up to 25 MB, a Blob in a page; a status other than 2xx is an error. Default: `text`.
     #[serde(default, rename = "as")]
     body: Body,
+    /// Seconds the request may take, 1 to 60: a site that sometimes never answers can be given up on sooner and asked again. Default: 60.
+    #[serde(default)]
+    timeout: Option<u64>,
 }
 
 /// A response's type as a Blob may carry it: `type/subtype` only.
@@ -75,7 +79,7 @@ pub(super) fn net_request(c: &Ctx, p: NetRequest) -> ApiResult {
     let allowed = plugin_network_hosts(c, &plugin)?;
     let _slot = Slot::take(&plugin)?;
     let limit = if p.body == Body::Bytes { BYTES_LIMIT } else { TEXT_LIMIT };
-    let reply = crate::core::import::downloads::plugin_get(&p.url, &p.headers, &allowed, limit).map_err(|e| ApiError::new("failed", e))?;
+    let reply = crate::core::import::downloads::plugin_get(&p.url, &p.headers, &allowed, limit, Duration::from_secs(p.timeout.unwrap_or(60).clamp(1, 60))).map_err(|e| ApiError::new("failed", e))?;
     if p.body == Body::Text {
         let body = String::from_utf8_lossy(&reply.body).into_owned();
         let parsed = serde_json::from_str::<Value>(&body).ok();
