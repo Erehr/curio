@@ -89,7 +89,7 @@ Every operation has a dotted name (`item.add.fromUrls`), an HTTP path (`POST /ap
 | Manage folders, smart folders, tags, tag groups, fields, locations | `folder.*`, `smartFolder.*`, `tag.*`, `tagGroup.*`, `field.*`, `location.*` | [Folders](operations/folder.md) · [Smart folders](operations/smart-folder.md) · [Tags](operations/tag.md) · [Tag groups](operations/tag-group.md) · [Fields](operations/field.md) · [Locations](operations/location.md) |
 | Validate queries, count facets, read/create archives, find/resolve duplicates | `query.*`, `archive.*`, `duplicates.*` | [Query](operations/query.md) · [Archive](operations/archive.md) · [Duplicates](operations/duplicates.md) |
 | Control window selection, scope, search, filters, viewer, dialogs, clipboard | `selection.*`, `view.*`, `viewer.*`, `ui.*`, `dialog.*`, `clipboard.*` | [Selection](operations/selection.md) · [View](operations/view.md) · [Viewer](operations/viewer.md) · [UI](operations/ui.md) · [Dialogs](operations/dialog.md) · [Clipboard](operations/clipboard.md) |
-| Plugin state/settings/logging, background jobs, external processes & tools | `plugin.*`, `job.*`, `process.*`, `tool.*` | [Plugin](operations/plugin.md) · [Jobs](operations/job.md) · [Process](operations/process.md) · [Tools](operations/tool.md) |
+| Plugin state/settings/logging, background jobs, external processes & tools, web requests | `plugin.*`, `job.*`, `process.*`, `tool.*`, `net.*` | [Plugin](operations/plugin.md) · [Jobs](operations/job.md) · [Process](operations/process.md) · [Tools](operations/tool.md) · [Net](operations/net.md) |
 
 ## Events & types
 

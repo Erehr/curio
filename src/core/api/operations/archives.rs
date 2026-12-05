@@ -67,8 +67,8 @@ pub(super) struct EntryParams {
     name: String,
 }
 
-/// Where entries are put for the answer, cleared of those an hour old.
-fn entries_dir() -> PathBuf {
+/// Where entries and fetched files are put for the answer, cleared of those an hour old.
+pub(super) fn entries_dir() -> PathBuf {
     let d = std::env::temp_dir().join("curio-entries");
     if let Ok(rd) = std::fs::read_dir(&d) {
         let hour = std::time::SystemTime::now() - Duration::from_secs(3600);

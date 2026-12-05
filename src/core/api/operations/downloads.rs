@@ -56,7 +56,7 @@ pub(super) fn download_expand(c: &Ctx, p: DownloadExpand) -> ApiResult {
     Ok(json!({ "ids": ids }))
 }
 
-fn plugin_network_hosts(c: &Ctx, plugin: &str) -> Result<Vec<String>, ApiError> {
+pub(super) fn plugin_network_hosts(c: &Ctx, plugin: &str) -> Result<Vec<String>, ApiError> {
     if !c.caller.may(Perm::Network) {
         return Err(ApiError::new("not_allowed", format!("Connecting to the internet needs the network permission, which {} doesn't have", c.caller.name)));
     }

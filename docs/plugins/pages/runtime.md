@@ -32,7 +32,7 @@ Curio serves plugin pages with a strict Content Security Policy:
 - **No inline `<script>` or `eval`**: Load JavaScript from external files (`<script src="/curio/ui/curio.js"></script>` and `<script type="module" src="app.js"></script>`).
 - **No form navigation**: The sandbox omits `allow-forms`; handle button `click` events or call `e.preventDefault()` on `submit`.
 - **WebAssembly & blobs**: WebAssembly (`wasm-unsafe-eval`) is allowed, along with `data:` or `blob:` images and `blob:` styles, fonts and child iframes (used by `foliate-js` book sections). Scripts inside `blob:` child iframes are blocked.
-- **Network isolation**: Without `network`, `connect-src` allows only the plugin's own origin, `/curio/ui/`, `data:` and `blob:`. With `network`, it allows only the hostnames declared in `plugin.json`'s `network[]` (or any `https:` or `wss:` host when `network[]` is empty).
+- **Network isolation**: Without `network`, `connect-src` allows only the plugin's own origin, `/curio/ui/`, `data:` and `blob:`. With `network`, it allows only the hostnames declared in `plugin.json`'s `network[]` (or any `https:` or `wss:` host when `network[]` is empty). A site that sends no CORS headers is read with [`net.request`](../../api/operations/net.md) instead of `fetch`.
 - **WebView storage**: Each plugin origin gets isolated `localStorage` and IndexedDB, but treat them as caches only and use [`plugin.state` or `plugin.settings`](state.md) for persistent data. Service workers are blocked.
 
 ## Connecting

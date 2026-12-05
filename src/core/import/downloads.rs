@@ -1476,7 +1476,7 @@ impl Queue {
             return Err("Cancelled".into());
         }
         let agent = crate::core::system::net::download_agent();
-        let (resp, final_url) = open_plugin_http(&agent, url, headers, cookie_hdr.as_deref(), ua.as_deref(), allowed_hosts, true).map_err(|f| f.words())?;
+        let (resp, final_url) = open_plugin_http(&agent, url, headers, cookie_hdr.as_deref(), ua.as_deref(), allowed_hosts, true, false).map_err(|f| f.words())?;
         let status = resp.status();
         let content_type = resp.header("content-type").unwrap_or("").to_string();
         let mut buf = Vec::new();
@@ -1522,7 +1522,7 @@ impl Queue {
         std::fs::create_dir_all(&work_dir).map_err(|e| format!("Couldn't prepare download folder: {e}"))?;
         let _scratch = Scratch(work_dir.clone());
         let agent = crate::core::system::net::download_agent();
-        let (resp, final_url) = open_plugin_http(&agent, &req.url, &req.headers, cookie_hdr.as_deref(), ua.as_deref(), allowed_hosts, false).map_err(|f| f.words())?;
+        let (resp, final_url) = open_plugin_http(&agent, &req.url, &req.headers, cookie_hdr.as_deref(), ua.as_deref(), allowed_hosts, false, false).map_err(|f| f.words())?;
         let status = resp.status();
         if !(200..300).contains(&status) {
             return Err(Failed::Status(status).words());
@@ -1610,7 +1610,7 @@ impl Queue {
                 } else {
                     req.headers.iter().filter(|(k, _)| goes_anywhere(&k.trim().to_ascii_lowercase())).map(|(k, v)| (k.clone(), v.clone())).collect()
                 };
-                match open_plugin_http(&agent, &comp_url, &comp_headers, comp_ck.as_deref(), ua.as_deref(), allowed_hosts, false) {
+                match open_plugin_http(&agent, &comp_url, &comp_headers, comp_ck.as_deref(), ua.as_deref(), allowed_hosts, false, false) {
                     Ok((cresp, _)) if (200..300).contains(&cresp.status()) => {
                         let mut cbytes = Vec::new();
                         cresp.into_reader().take((64 << 20) + 1).read_to_end(&mut cbytes).is_ok() && cbytes.len() <= (64 << 20) && std::fs::write(&staged, &cbytes).is_ok()
@@ -2802,7 +2802,8 @@ fn goes_anywhere(lower: &str) -> bool {
 }
 
 /// Manual-redirect HTTP GET for plugins: validates public URLs and allowlists, and sends `Cookie` and headers other than `Accept` to the first host only.
-fn open_plugin_http(agent: &ureq::Agent, raw_url: &str, headers: &HashMap<String, String>, cookies: Option<&str>, user_agent: Option<&str>, allowed_hosts: &[String], enforce_hops: bool) -> Result<(ureq::Response, String), Failed> {
+#[allow(clippy::too_many_arguments)]
+fn open_plugin_http(agent: &ureq::Agent, raw_url: &str, headers: &HashMap<String, String>, cookies: Option<&str>, user_agent: Option<&str>, allowed_hosts: &[String], enforce_hops: bool, https_only: bool) -> Result<(ureq::Response, String), Failed> {
     let mut url = raw_url.to_string();
     let first = host_of(&url);
     crate::core::import::links::check_web_url(&url).map_err(Failed::Refused)?;
@@ -2811,6 +2812,9 @@ fn open_plugin_http(agent: &ureq::Agent, raw_url: &str, headers: &HashMap<String
         crate::core::import::links::check_web_url(&url).map_err(Failed::Refused)?;
         if enforce_hops {
             crate::core::plugins::pages::network_url_allowed(&url, allowed_hosts).map_err(Failed::Refused)?;
+        }
+        if https_only && !url::Url::parse(&url).is_ok_and(|u| u.scheme() == "https") {
+            return Err(Failed::Refused(format!("{url} isn't an https address")));
         }
         let same_host = host_of(&url) == first;
         let mut req = agent.get(&url).set("Accept-Encoding", "identity");
@@ -2850,6 +2854,28 @@ fn open_plugin_http(agent: &ureq::Agent, raw_url: &str, headers: &HashMap<String
         return Ok((resp, url));
     }
     Err(Failed::Net(format!("Too many redirects (over {MAX_HOPS})")))
+}
+
+/// What a plugin's request outside a download answered.
+pub(crate) struct PluginReply {
+    pub status: u16,
+    pub url: String,
+    pub content_type: String,
+    pub body: Vec<u8>,
+}
+
+/// A plugin's GET outside any download: https only, `manifest.network` checked on every hop, no cookies, a body of at most `limit` bytes and the whole request within `wait`.
+pub(crate) fn plugin_get(url: &str, headers: &HashMap<String, String>, allowed_hosts: &[String], limit: u64, wait: Duration) -> Result<PluginReply, String> {
+    let agent = crate::core::system::net::request_agent(wait);
+    let (resp, final_url) = open_plugin_http(&agent, url, headers, None, None, allowed_hosts, true, true).map_err(|f| f.words())?;
+    let status = resp.status();
+    let content_type = resp.header("content-type").unwrap_or("").to_string();
+    let mut body = Vec::new();
+    resp.into_reader().take(limit + 1).read_to_end(&mut body).map_err(|e| Failed::Net(e.to_string()).words())?;
+    if body.len() as u64 > limit {
+        return Err(format!("The answer is over {} MB", limit >> 20));
+    }
+    Ok(PluginReply { status, url: final_url, content_type, body })
 }
 
 fn validate_companion(role: &str, suffix: &str) -> Result<(), String> {

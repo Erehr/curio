@@ -139,6 +139,7 @@ nav = [
       { "plugin" = "api/operations/plugin.md" },
       { "job" = "api/operations/job.md" },
       { "process" = "api/operations/process.md" },
+      { "net" = "api/operations/net.md" },
       { "tool" = "api/operations/tool.md" },
     ] },
     { "Events" = [

@@ -43,7 +43,7 @@ Every active plugin receives **`library.read`** and access to its own storage an
 ## network
 
 - **Without `network`**: Plugin pages are restricted by Content Security Policy (`connect-src`) to their own plugin origin, `/curio/ui/`, `data:` and `blob:`.
-- **With `network`**: Pages can connect only to the hostnames listed in `plugin.json`'s `network[]` array, or to any `https:` or `wss:` host when `network[]` is empty.
+- **With `network`**: Pages can connect only to the hostnames listed in `plugin.json`'s `network[]` array, or to any `https:` or `wss:` host when `network[]` is empty. For sites that send no CORS headers, [`net.request`](../../api/operations/net.md) makes the request in Curio under the same list, refusing addresses on this computer or the local network and sending no cookies.
 
 ## cookies
 

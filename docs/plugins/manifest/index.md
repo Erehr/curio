@@ -104,7 +104,7 @@ Declared external CLI tools discoverable via `tool.list` and runnable via `proce
 
 ## network {#network}
 <div class="curio-meta"><span class="curio-badge">string[]</span><span class="curio-badge curio-badge--muted">Default: []</span></div>
-Host allowlist for page network access (`connect-src`, `img-src` and `media-src` CSP) when the `network` permission is granted (for example `["openlibrary.org", "*.openstreetmap.org"]`). Empty allows any `https:`/`wss:` host when `network` is granted.
+Host allowlist for page network access (`connect-src`, `img-src` and `media-src` CSP) when the `network` permission is granted (for example `["openlibrary.org", "*.openstreetmap.org"]`). Empty allows any `https:`/`wss:` host when `network` is granted. The same list governs [`net.request`](../../api/operations/net.md), which reads sites that send no CORS headers, and the downloader calls `download.request` and `download.fetch`.
 
 ## settings {#settings}
 <div class="curio-meta"><span class="curio-badge">string | null</span><span class="curio-badge curio-badge--muted">Default: null</span></div>

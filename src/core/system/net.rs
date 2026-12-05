@@ -46,6 +46,11 @@ pub fn download_agent() -> ureq::Agent {
     ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(15)).timeout_read(Duration::from_secs(30)).redirects(0).user_agent(USER_AGENT).resolver(download_resolver).build()
 }
 
+/// For a plugin's small request: `download_agent` with a limit on the whole transfer, so a server sending slowly can't hold the request open.
+pub fn request_agent(limit: Duration) -> ureq::Agent {
+    ureq::AgentBuilder::new().timeout(limit).timeout_connect(Duration::from_secs(15)).redirects(0).user_agent(USER_AGENT).resolver(download_resolver).build()
+}
+
 /// `public_only`, and in a debug build the one port on this computer `CURIO_DEBUG_LOOPBACK_PORT` names, for the fixture site of the browser extension's end-to-end check (its repository's `tools/ext.mjs`).
 fn download_resolver(netloc: &str) -> std::io::Result<Vec<SocketAddr>> {
     #[cfg(debug_assertions)]

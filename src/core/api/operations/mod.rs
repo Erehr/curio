@@ -12,6 +12,7 @@ pub(crate) mod jobs;
 mod libraries;
 mod library_data;
 mod locations;
+mod net;
 pub(crate) mod plugin_data;
 mod smart_folders;
 mod tags;
@@ -379,6 +380,7 @@ pub(super) fn all() -> Vec<Op> {
         op("download.request", Network, Wr, "Fetch a small UTF-8 HTTP response (up to 2 MB) for a running downloader entry, enforcing the plugin's network allowlist", downloads::download_request).plugins().returns("{ status: number; url: string; contentType: string; body: string; json: unknown }"),
         op("download.fetch", FilesWrite, Wr, "Stream a file (and optional preview/metadata companions) over HTTP in Curio with live progress and import it under the download's destination metadata", downloads::download_fetch).plugins().returns("{ ids: string[]; names: string[]; errors: string[]; duplicates: unknown[]; folder: string | null }"),
         op("download.file", FilesWrite, Wr, "Import a downloaded file from the plugin's own process.run folder into the library under the download's destination metadata", downloads::download_file).plugins().returns("{ ids: string[]; names: string[]; errors: string[]; duplicates: unknown[]; folder: string | null }"),
+        op("net.request", Network, Wr, "GET a public https address the plugin's network allowlist allows, as text up to 2 MB or as bytes up to 25 MB: for sites whose answers a page's own fetch can't read. No cookies are sent, and a plugin may have 6 requests open at once", net::net_request).app().plugins().bytes(false).returns("{ status: number; url: string; contentType: string; body: string; json: unknown } | Blob"),
         op("download.finish", LibraryRead, Wr, "Mark a running downloader entry as completed, or failed with an optional error message and log tail", downloads::download_finish).plugins().returns("Done"),
         op("archive.list", FilesRead, R, "What a ZIP, CBZ, EPUB, 7z or CB7 item holds, in reading order (folder by folder, `page2` before `page10`), each entry with its size and whether it is a picture; pictures with the size they show at and whether they move, read from their first bytes (in a 7z, once it has been unpacked for reading), unless `sizes` is false", archive_list).returns("{ entries: { name: string; size: number; picture: boolean; width?: number; height?: number; animated?: boolean }[] }"),
         op("archive.entry", FilesRead, R, "One entry of an archive item; over HTTP the answer is the entry itself", archive_entry).bytes(false).returns("Blob"),

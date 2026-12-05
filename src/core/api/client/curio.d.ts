@@ -1142,6 +1142,15 @@ declare namespace Curio {
     library?: string;
   }
 
+  interface NetRequestParams {
+    /** `text`: the answer as UTF-8 text up to 2 MB, with `json` when it parses. `bytes`: the answer itself up to 25 MB, a Blob in a page; a status other than 2xx is an error. Default: `text`. */
+    as?: "text" | "bytes";
+    /** Request headers such as `Authorization` or `User-Agent`, sent to the first host only (`Accept` and `Accept-Language` follow redirects). */
+    headers?: Record<string, string>;
+    /** Public https address to GET; it and every redirect must match the plugin's `network` allowlist when that lists hosts. */
+    url: string;
+  }
+
   interface DownloadFinishParams {
     /** Error message when the download failed. */
     error?: string;
@@ -2235,6 +2244,10 @@ declare namespace Curio {
       file(params: DownloadFileParams): Promise<{ ids: string[]; names: string[]; errors: string[]; duplicates: unknown[]; folder: string | null }>;
       /** Mark a running downloader entry as completed, or failed with an optional error message and log tail. Needs library.read. Plugins only: their pages and programs. */
       finish(params: DownloadFinishParams): Promise<Done>;
+    };
+    net: {
+      /** GET a public https address the plugin's network allowlist allows, as text up to 2 MB or as bytes up to 25 MB: for sites whose answers a page's own fetch can't read. No cookies are sent, and a plugin may have 6 requests open at once. Needs network. Plugins only: their pages and programs. */
+      request(params: NetRequestParams): Promise<{ status: number; url: string; contentType: string; body: string; json: unknown } | Blob>;
     };
     archive: {
       /** What a ZIP, CBZ, EPUB, 7z or CB7 item holds, in reading order (folder by folder, `page2` before `page10`), each entry with its size and whether it is a picture; pictures with the size they show at and whether they move, read from their first bytes (in a 7z, once it has been unpacked for reading), unless `sizes` is false. Needs files.read. Takes library. */
