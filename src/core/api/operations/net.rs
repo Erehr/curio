@@ -2,7 +2,6 @@
 
 use std::collections::HashMap;
 use std::sync::LazyLock;
-use std::time::Duration;
 use parking_lot::Mutex;
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -12,7 +11,6 @@ use crate::core::api::operations::{archives::entries_dir, downloads::plugin_netw
 
 const TEXT_LIMIT: u64 = 2 << 20;
 const BYTES_LIMIT: u64 = 25 << 20;
-const WAIT: Duration = Duration::from_secs(60);
 /// Requests one plugin may have open at once, so a page looping over a library can't flood a site from this computer.
 const PER_PLUGIN: usize = 6;
 
@@ -77,7 +75,7 @@ pub(super) fn net_request(c: &Ctx, p: NetRequest) -> ApiResult {
     let allowed = plugin_network_hosts(c, &plugin)?;
     let _slot = Slot::take(&plugin)?;
     let limit = if p.body == Body::Bytes { BYTES_LIMIT } else { TEXT_LIMIT };
-    let reply = crate::core::import::downloads::plugin_get(&p.url, &p.headers, &allowed, limit, WAIT).map_err(|e| ApiError::new("failed", e))?;
+    let reply = crate::core::import::downloads::plugin_get(&p.url, &p.headers, &allowed, limit).map_err(|e| ApiError::new("failed", e))?;
     if p.body == Body::Text {
         let body = String::from_utf8_lossy(&reply.body).into_owned();
         let parsed = serde_json::from_str::<Value>(&body).ok();

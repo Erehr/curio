@@ -1,7 +1,9 @@
 //! Outgoing web requests. Every request resolves through `public_only`, so neither a link nor a redirect can reach this computer or the local network.
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, ToSocketAddrs};
-use std::time::Duration;
+use std::collections::HashMap;
+use std::sync::{LazyLock, Mutex};
+use std::time::{Duration, Instant};
 
 pub const USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36";
 
@@ -46,9 +48,19 @@ pub fn download_agent() -> ureq::Agent {
     ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(15)).timeout_read(Duration::from_secs(30)).redirects(0).user_agent(USER_AGENT).resolver(download_resolver).build()
 }
 
-/// For a plugin's small request: `download_agent` with a limit on the whole transfer, so a server sending slowly can't hold the request open.
-pub fn request_agent(limit: Duration) -> ureq::Agent {
-    ureq::AgentBuilder::new().timeout(limit).timeout_connect(Duration::from_secs(15)).redirects(0).user_agent(USER_AGENT).resolver(download_resolver).build()
+/// Connections a plugin's requests left open are used again only this soon: an older one may have been dropped on the way without the site saying so, and a request sent on it waits out its whole minute.
+const REQUEST_IDLE: Duration = Duration::from_secs(10);
+
+/// For plugins' small requests to `host`: `download_agent` with a minute for the whole transfer, so a server sending slowly can't hold one open.
+/// Requests to one site in quick succession share an agent and so its open connections, as a plugin asks one site many times in a row.
+pub fn request_agent(host: &str) -> ureq::Agent {
+    static AGENTS: LazyLock<Mutex<HashMap<String, (Instant, ureq::Agent)>>> = LazyLock::new(Default::default);
+    let now = Instant::now();
+    let mut agents = AGENTS.lock().unwrap_or_else(|e| e.into_inner());
+    agents.retain(|_, (used, _)| now.duration_since(*used) < REQUEST_IDLE);
+    let (used, agent) = agents.entry(host.to_ascii_lowercase()).or_insert_with(|| (now, ureq::AgentBuilder::new().timeout(Duration::from_secs(60)).timeout_connect(Duration::from_secs(15)).redirects(0).max_idle_connections_per_host(6).user_agent(USER_AGENT).resolver(download_resolver).build()));
+    *used = now;
+    agent.clone()
 }
 
 /// `public_only`, and in a debug build the one port on this computer `CURIO_DEBUG_LOOPBACK_PORT` names, for the fixture site of the browser extension's end-to-end check (its repository's `tools/ext.mjs`).

@@ -2864,9 +2864,9 @@ pub(crate) struct PluginReply {
     pub body: Vec<u8>,
 }
 
-/// A plugin's GET outside any download: https only, `manifest.network` checked on every hop, no cookies, a body of at most `limit` bytes and the whole request within `wait`.
-pub(crate) fn plugin_get(url: &str, headers: &HashMap<String, String>, allowed_hosts: &[String], limit: u64, wait: Duration) -> Result<PluginReply, String> {
-    let agent = crate::core::system::net::request_agent(wait);
+/// A plugin's GET outside any download: https only, `manifest.network` checked on every hop, no cookies, a body of at most `limit` bytes.
+pub(crate) fn plugin_get(url: &str, headers: &HashMap<String, String>, allowed_hosts: &[String], limit: u64) -> Result<PluginReply, String> {
+    let agent = crate::core::system::net::request_agent(&host_of(url).map(|(_, h)| h).unwrap_or_default());
     let (resp, final_url) = open_plugin_http(&agent, url, headers, None, None, allowed_hosts, true, true).map_err(|f| f.words())?;
     let status = resp.status();
     let content_type = resp.header("content-type").unwrap_or("").to_string();
