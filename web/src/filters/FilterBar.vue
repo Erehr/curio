@@ -15,7 +15,7 @@ import DatePicker from 'openvue/datepicker'
 import { S, emptyFilters } from '../app/state.js'
 import { saveUi } from '../app/preferences.js'
 import { requestSearch, viewRequest } from '../library/results.js'
-import { filterQuery, fullQuery, storeSavedFilters, fieldPickActive, filterKindOf, indexedFields, ownerName, ownerIcon, fieldIcon, groupFields } from './query.js'
+import { filterQuery, fullQuery, storeSavedFilters, fieldPickActive, filterKindOf, formatFieldText, indexedFields, ownerName, ownerIcon, fieldIcon, groupFields } from './query.js'
 import { openPicker } from '../tags/tags.js'
 import { resetFilters } from '../library/navigation.js'
 import { withKey } from '../app/shortcuts.js'
@@ -118,7 +118,7 @@ function setRange(v, end, n) {
   if (n != null && !p.values.includes(v)) pick(p.values, p.not, v)
 }
 const fieldFacets = reactive({ values: [], set: 0, total: 0 })
-const fmtValue = (field, v) => (field?.type === 'boolean' ? (Number(v) ? t('filters.value.yes') : t('filters.value.no')) : typeof v === 'number' ? numberText(v, { digits: 6, grouping: false }) : String(v))
+const fmtValue = (field, v) => (field?.type === 'boolean' ? (Number(v) ? t('filters.value.yes') : t('filters.value.no')) : typeof v === 'number' ? (field?.format === 'number' ? formatFieldText(field, v) : numberText(v, { digits: 6, grouping: false })) : formatFieldText(field, v))
 const fieldRows = computed(() => {
   const field = curField.value
   const p = curPick.value
@@ -183,7 +183,7 @@ const listQ = ref('')
 const showPaired = ref(false)
 const filteredFieldOpts = computed(() => {
   const q = listQ.value.trim()
-  return q ? fieldOpts.value.filter((o) => fuzzy(o.label, q)) : fieldOpts.value
+  return q ? fieldOpts.value.filter((o) => fuzzy(o.label, q) || fuzzy(String(o.value), q)) : fieldOpts.value
 })
 // the colours folders have, in the order the colour menus list them, and any other a plugin gave one
 const folderColorName = (c) => {

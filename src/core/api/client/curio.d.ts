@@ -1566,6 +1566,8 @@ declare namespace Curio {
     type?: string;
     /** `{ min, max, required }`. */
     validation?: unknown;
+    /** Optional per-value display metadata (`value -> { label }`). */
+    values?: Record<string, { label?: string }>;
     visible?: boolean;
     /** row (default), block, code or chips. */
     widget?: string;
@@ -2419,7 +2421,7 @@ declare namespace Curio {
       get(params?: ViewGetParams): Promise<View>;
       /** Show a folder, smart folder, tag, location, or all, uncategorized, untagged, recent, random, trash or missing items in a window; its search and filters are cleared unless its filter lock is on. Needs ui. Takes window or library. */
       show(params: ViewShowParams): Promise<View>;
-      /** Search in a window: words, or a query such as `rating >= 4`. Needs ui. Takes window or library. */
+      /** Set the text in a window's search box (plain words searched across the ticked search scopes). Needs ui. Takes window or library. */
       setSearch(params: ViewSetSearchParams): Promise<View>;
       /** The text a window's font samples are written in (the list's Font sample column, the Fonts viewer); an empty text goes back to their own. Needs ui. Takes window or library. */
       setSample(params?: ViewSetSampleParams): Promise<View>;

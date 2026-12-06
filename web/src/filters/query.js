@@ -1,6 +1,6 @@
 // The query the filters, the search field and the scope make, in the query language (docs/api/query/syntax.md).
 import { call } from '../platform/ipc.js'
-import { t } from '../shared/i18n.js'
+import { language, t } from '../shared/i18n.js'
 import { S, COLOR_ACCURACY } from '../app/state.js'
 import { run } from '../app/notify.js'
 import { wordClause, wordsOf, pairedField, withRange } from './smartRules.js'
@@ -161,7 +161,48 @@ export function storeSavedFilters(list) {
 
 // the places words are looked for, and their icons; their names are `filters.scopes.<id>` in the catalogs
 export const SEARCH_SCOPES = [['name', 'square-letter-t'], ['folder', 'folder'], ['ext', 'file-code'], ['tag', 'bookmark'], ['url', 'link'], ['annotation', 'notes']]
-const STRUCTURED = /[=<>~]|\b[\w.]+:|\b(AND|OR|NOT|CONTAINS|IS|IN|HAS|WITHIN|BETWEEN|MATCHES|STARTS|ENDS)\b/
+
+/** Display text for a field's raw stored value: explicit `values[raw].label` first, then `format` (`language`, `number`, `year-date`). */
+export function formatFieldText(field, raw) {
+  if (raw == null || raw === '') return ''
+  const s = String(raw)
+  const meta = field?.values && Object.prototype.hasOwnProperty.call(field.values, s) ? field.values[s] : null
+  if (meta?.label) return meta.label
+  if (field?.format === 'language') {
+    try { return new Intl.DisplayNames(language(), { type: 'language' }).of(s) || s } catch { return s }
+  }
+  if (field?.format === 'number' && typeof raw === 'number' && Number.isFinite(raw)) return Math.round(raw).toLocaleString()
+  if (field?.format === 'year-date') {
+    if (/-01-01$/.test(s)) return s.slice(0, 4)
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s)
+    if (m) return `${m[1]}/${m[2]}/${m[3]}`
+  }
+  return s
+}
+
+/** Parse comma-separated choices, each either `value` or `value: label`. */
+export function parseOptionPairs(raw) {
+  const options = []
+  const values = {}
+  for (const part of String(raw || '').split(',')) {
+    const trimmed = part.trim()
+    if (!trimmed) continue
+    const colon = trimmed.indexOf(':')
+    if (colon > 0) {
+      const val = trimmed.slice(0, colon).trim()
+      const lab = trimmed.slice(colon + 1).trim()
+      if (!val) continue
+      if (!options.includes(val)) options.push(val)
+      if (lab) values[val] = { label: lab }
+    } else if (!options.includes(trimmed)) {
+      options.push(trimmed)
+    }
+  }
+  return { options, values }
+}
+
+/** Format choices back to comma-separated `value` or `value: label` entries. */
+export const formatOptionPairs = (options = [], values = {}) => options.map((v) => (values?.[v]?.label ? `${v}: ${values[v].label}` : v)).join(', ')
 
 // what a field's owner is called and its icon where fields are grouped by it
 const OWNERS = { user: 'user', 'builtin.format.image': 'image', 'builtin.format.video': 'video', 'builtin.format.audio': 'audio', 'builtin.format.document': 'document', 'builtin.format.archive': 'archive', 'builtin.format': 'format' }
@@ -212,21 +253,22 @@ export function fitsView(f, exts, kinds = null) {
 /** The fields offered in the search scope: the indexed ones the full-text index holds. */
 export const searchableFields = () => indexedFields().filter((f) => ['text', 'single_select', 'multi_select', 'url'].includes(f.type))
 
-/** Words typed to look for, not a written-out query: only these are kept as recent searches. */
-export const plainWords = (text) => !!text.trim() && !STRUCTURED.test(text)
+/** Non-empty search box text kept as recent searches. */
+export const plainWords = (text) => !!text.trim()
 
-/** Plain words looked for in the ticked places. A written-out query is left as it is. */
+/** Search box text is always treated as plain words (with optional "quoted phrases") across the ticked search scopes. */
 export function scopedSearch(text) {
-  if (!text || STRUCTURED.test(text)) return text
+  if (!text) return ''
+  const terms = wordsOf(text).map((raw) => raw.replace(/^"|"$/g, '')).filter(Boolean)
+  if (!terms.length) return ''
   const on = (k) => S.ui.searchScope?.[k] !== false
   const chosen = SEARCH_SCOPES.filter(([k]) => on(k)).map(([k]) => k)
   const fields = searchableFields().filter((f) => on('field:' + f.key)).map((f) => f.key)
-  if (!chosen.length && !fields.length) return text
-  const all = chosen.length === SEARCH_SCOPES.length && fields.length === searchableFields().length
-  const groups = wordsOf(text).map((raw) => {
-    const w = JSON.stringify(raw.replace(/^"|"$/g, ''))
+  const all = (!chosen.length && !fields.length) || (chosen.length === SEARCH_SCOPES.length && fields.length === searchableFields().length)
+  const groups = terms.map((term) => {
     // everything ticked: the fast full-text index, plus what it doesn't hold
-    if (all) return wordClause(raw)
+    if (all) return wordClause(term)
+    const w = JSON.stringify(term)
     const parts = [...chosen, ...fields].map((k) => `${k} CONTAINS ${w}`)
     return `(${parts.join(' OR ')})`
   })

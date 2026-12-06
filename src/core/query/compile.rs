@@ -860,7 +860,7 @@ impl<'a> Compiler<'a> {
                 let inner = if numeric { self.num_cond("fv.num_value", &Op::In, v, unit_one)? } else { self.string_cond("fv.text_value", &Op::In, v)? };
                 not_has(inner)
             }
-            Op::NotContains => not_has(self.string_cond("fv.text_value", &Op::Contains, v)?),
+            Op::NotContains => not_has(self.custom_contains(f, v)?),
             Op::HasAll => {
                 let mut parts = Vec::new();
                 for x in v.items() {
@@ -870,7 +870,8 @@ impl<'a> Compiler<'a> {
                 format!("({})", parts.join(" AND "))
             }
             _ if is_date => has(self.date_cond("fv.num_value", op, v)?),
-            Op::Contains | Op::Starts | Op::Ends | Op::Matches => has(self.string_cond("fv.text_value", op, v)?),
+            Op::Contains => has(self.custom_contains(f, v)?),
+            Op::Starts | Op::Ends | Op::Matches => has(self.string_cond("fv.text_value", op, v)?),
             _ if f.ftype == FieldType::Boolean => {
                 let b = parse_bool(&v.as_text()).map_err(|_| format!("'{}' is not true/false", v.as_text()))?;
                 if b { has("fv.num_value = 1".into()) } else { not_has("fv.num_value = 1".into()) }
@@ -897,6 +898,22 @@ impl<'a> Compiler<'a> {
             }
             _ => has(self.string_cond("fv.text_value", op, v)?),
         })
+    }
+
+    fn custom_contains(&mut self, f: &FieldDef, v: &Val) -> Result<String, String> {
+        let base = self.string_cond("fv.text_value", &Op::Contains, v)?;
+        if f.values.is_empty() {
+            return Ok(base);
+        }
+        let needle = v.as_text().to_lowercase();
+        if needle.is_empty() {
+            return Ok(base);
+        }
+        let matched: Vec<String> = f.values.iter().filter(|(_, m)| !m.label.is_empty() && m.label.to_lowercase().contains(&needle)).map(|(k, _)| self.ptext(k)).collect();
+        if matched.is_empty() {
+            return Ok(base);
+        }
+        Ok(format!("({base} OR fv.text_value COLLATE NOCASE IN ({}))", matched.join(",")))
     }
 }
 

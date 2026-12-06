@@ -11,11 +11,11 @@ import { edit } from './edits.js'
 import { toast } from '../app/notify.js'
 import { call } from '../platform/ipc.js'
 import { filterByField } from './navigation.js'
-import { fieldFitsAsset, filterKindOf, groupFields, indexedFields } from '../filters/query.js'
+import { fieldFitsAsset, filterKindOf, formatFieldText, groupFields, indexedFields } from '../filters/query.js'
 import AppIcon from '../shared/AppIcon.vue'
 import AppChip from '../shared/AppChip.vue'
 import AppGroupedSelect from '../shared/AppGroupedSelect.vue'
-import { language, t } from '../shared/i18n.js'
+import { t } from '../shared/i18n.js'
 
 // Type-aware editor for one custom field (or, with `batch`, a picker that sets any field
 // on many items). Values are validated by the core (types, options, min/max, patterns).
@@ -36,35 +36,21 @@ watch(batchFields, (list) => {
   if (chosenKey.value && !list.some((x) => x.key === chosenKey.value)) chosenKey.value = null
 })
 
-function formatLanguage(code) {
-  if (!code) return ''
-  try {
-    return new Intl.DisplayNames(language(), { type: 'language' }).of(code) || code
-  } catch {
-    return code
-  }
-}
-
-function display(field, vals) {
+function display(field, vals, formatted = false) {
   if (!field) return ''
   return vals
     .map((v) => {
       switch (field.type) {
         case 'boolean': return v.num ? 'true' : 'false'
-        case 'integer': return v.num != null ? (field.format === 'number' ? Math.round(v.num).toLocaleString() : String(Math.round(v.num))) : ''
+        case 'integer': return v.num != null ? (formatted ? formatFieldText(field, Math.round(v.num)) : String(Math.round(v.num))) : ''
         case 'float': return v.num != null ? String(+v.num.toFixed(6)) : ''
         case 'date': case 'datetime': {
           const s = v.text || (v.num ? new Date(v.num).toISOString().slice(0, 10) : '')
-          if (field.format === 'year-date' && s) {
-            if (/-01-01$/.test(s)) return s.slice(0, 4)
-            const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s)
-            if (m) return `${m[1]}/${m[2]}/${m[3]}`
-          }
-          return s
+          return formatted ? formatFieldText(field, s) : s
         }
         default: {
           const s = v.text ?? (v.num != null ? String(v.num) : '')
-          return field.format === 'language' ? formatLanguage(s) : s
+          return formatted ? formatFieldText(field, s) : s
         }
       }
     })
@@ -93,7 +79,13 @@ function save() {
   else commit(text.value)
 }
 function addChip() {
-  const parts = newChip.value.split(',').map((x) => x.trim()).filter(Boolean)
+  const values = f.value?.values || {}
+  const byLabel = (s) => {
+    const low = s.toLowerCase()
+    const hit = Object.entries(values).find(([, m]) => m?.label?.toLowerCase() === low)
+    return hit ? hit[0] : s
+  }
+  const parts = newChip.value.split(',').map((x) => x.trim()).filter(Boolean).map(byLabel)
   newChip.value = ''
   if (parts.length) commit([...chips.value, ...parts])
 }
@@ -111,10 +103,11 @@ const pairedField = computed(() => (f.value ? S.sidebar.fields.find((g) => g.pai
 const pairHash = computed(() => f.value?.type !== 'multi_select' && ['integer', 'float'].includes(pairedField.value?.type))
 // one row per value, each found by itself
 const roRows2 = computed(() => props.values.map((v, i) => {
-  const shown = display(f.value, [v])
+  const raw = display(f.value, [v], false)
+  const shown = display(f.value, [v], true)
   const value = ['integer', 'float', 'boolean'].includes(f.value?.type) ? v.num : v.text
   const s = props.suffixes?.[i]
-  const href = f.value?.type === 'url' ? (shown || '') : linkHref(shown)
+  const href = f.value?.type === 'url' ? (raw || '') : linkHref(raw)
   return { value, label: s ? (pairHash.value ? `${shown} #${s}` : `${shown} (${s})`) : shown, href }
 }).filter((r) => r.label))
 const keyedRows = computed(() => {
@@ -213,16 +206,16 @@ const inlineAddon = computed(() => !props.noLabel && labelMode.value === 'inline
         </div>
         <Textarea v-if="block" v-model="text" class="field" :class="{ mono: f.type === 'json' || f.widget === 'code' }" :spellcheck="f.type !== 'json' && f.widget !== 'code'" :rows="f.type === 'json' ? 5 : 3" :placeholder="hint" v-tooltip.bottom="showAbove ? undefined : { value: fieldTip(f), showDelay: 700 }" @blur="save" />
         <div v-else-if="multi" class="chips">
-          <AppChip v-for="(c, i) in chips" :key="i + ':' + c" :label="c" removable @remove="commit(chips.filter((_, j) => j !== i))" />
+          <AppChip v-for="(c, i) in chips" :key="i + ':' + c" :label="formatFieldText(f, c)" removable @remove="commit(chips.filter((_, j) => j !== i))" />
           <InputText v-model="newChip" class="field small" :placeholder="showAbove ? $t('inspector.field.add') : f.label" v-tooltip.bottom="showAbove ? undefined : { value: fieldTip(f), showDelay: 700 }" @keydown.enter="addChip" @blur="addChip" />
         </div>
         <InputGroup v-else-if="inlineAddon || f.type === 'url'">
           <InputGroupAddon v-if="inlineAddon" class="fe-addon" v-tooltip.bottom="{ value: fieldTip(f), showDelay: 500 }"><span class="ellipsis">{{ f.label }}</span></InputGroupAddon>
-          <Select v-if="f.type === 'single_select' && f.options.length" :modelValue="current || null" :options="f.options" :placeholder="hint" showClear class="field full" @update:modelValue="(v) => commit(v || null)" />
+          <Select v-if="f.type === 'single_select' && f.options.length" :modelValue="current || null" :options="f.options" :optionLabel="(o) => formatFieldText(f, o)" :placeholder="hint" showClear class="field full" @update:modelValue="(v) => commit(v || null)" />
           <InputText v-else v-model="text" class="field" :placeholder="hint" v-tooltip.bottom="inlineAddon || showAbove ? undefined : { value: fieldTip(f), showDelay: 700 }" @blur="save" @keydown.enter="$event.target.blur()" />
           <InputGroupAddon v-if="f.type === 'url' && current"><button class="addon-btn" v-tooltip.bottom="$t('inspector.openUrl')" :aria-label="$t('inspector.openUrl')" @click="openUrl(current)"><AppIcon name="external-link" :size="16" /></button></InputGroupAddon>
         </InputGroup>
-        <Select v-else-if="f.type === 'single_select' && f.options.length" :modelValue="current || null" :options="f.options" :placeholder="hint" showClear class="field full" v-tooltip.bottom="showAbove ? undefined : { value: fieldTip(f), showDelay: 700 }" @update:modelValue="(v) => commit(v || null)" />
+        <Select v-else-if="f.type === 'single_select' && f.options.length" :modelValue="current || null" :options="f.options" :optionLabel="(o) => formatFieldText(f, o)" :placeholder="hint" showClear class="field full" v-tooltip.bottom="showAbove ? undefined : { value: fieldTip(f), showDelay: 700 }" @update:modelValue="(v) => commit(v || null)" />
         <InputText v-else v-model="text" class="field full" :placeholder="hint" v-tooltip.bottom="showAbove ? undefined : { value: fieldTip(f), showDelay: 700 }" @blur="save" @keydown.enter="$event.target.blur()" />
       </template>
       <button v-if="batch" class="clear" @click="commit(null)">{{ $t('inspector.field.clearAll') }}</button>

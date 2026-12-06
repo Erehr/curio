@@ -16,6 +16,7 @@ const ALL_PROPS = computed(() => allProps(S.sidebar.fields))
 const propsFor = (r) => (r.prop === QUERY_PROP[0] ? [QUERY_PROP, ...PROPS.value] : PROPS.value)
 const typeOf = (r) => ruleType(r, ALL_PROPS.value)
 const optionsOf = (r) => ALL_PROPS.value.find((p) => p[0] === ruleKey(r))?.[3] || []
+const fieldOf = (r) => S.sidebar.fields.find((f) => f.key === ruleKey(r)) || null
 const anyFieldGroups = computed(() => groupFields(S.sidebar.fields.filter((f) => f.indexed !== false && !f.own_filter && !BUILTIN_PROPS.some((p) => p[0] === f.key))))
 const pairOf = (r) => (r.op === '=' ? pairedField(ruleKey(r), S.sidebar.fields) : null)
 function removeRule(gi, ri) {
@@ -62,7 +63,7 @@ function changeOp(r) {
             <Select v-model="r.prop" :options="propsFor(r)" :optionLabel="propLabel" :optionValue="(p) => p[0]" filter autoFilterFocus class="pp" @change="changeProp(r)" />
             <AppGroupedSelect v-if="r.prop === FIELD_PROP[0]" v-model="r.field" :groups="anyFieldGroups" :placeholder="$t('filters.rules.field')" :showGroupHint="false" class="pp" @change="changeField(r)" />
             <Select v-if="typeOf(r) !== 'query'" v-model="r.op" :options="OPS[typeOf(r)]" :optionLabel="(o) => opLabel(typeOf(r), o)" :optionValue="(o) => o[0]" class="op" @change="changeOp(r)" />
-            <SmartFolderDialogRuleValue :rule="r" :type="typeOf(r)" :options="optionsOf(r)" :paired="pairOf(r)" />
+            <SmartFolderDialogRuleValue :rule="r" :type="typeOf(r)" :options="optionsOf(r)" :field="fieldOf(r)" :paired="pairOf(r)" />
             <Button severity="secondary" size="small" class="step-btn" :aria-label="$t('filters.rules.remove')" @click="removeRule(gi, ri)"><template #icon><AppIcon name="minus" :size="15" /></template></Button>
             <Button severity="secondary" size="small" class="step-btn" :aria-label="$t('filters.rules.addBelow')" @click="g.rules.splice(ri + 1, 0, newRule(r.prop, ALL_PROPS, r.field))"><template #icon><AppIcon name="plus" :size="15" /></template></Button>
           </div>

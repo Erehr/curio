@@ -10,7 +10,7 @@ import Tag from 'openvue/tag'
 import { S } from '../app/state.js'
 import { L } from '../layout/arrangement.js'
 import { run, toast } from '../app/notify.js'
-import { fieldOwners, ownerName, filterKindOf } from '../filters/query.js'
+import { fieldOwners, ownerName, filterKindOf, parseOptionPairs, formatOptionPairs } from '../filters/query.js'
 import { pollStatus } from '../library/lifecycle.js'
 import { call, errorText } from '../platform/ipc.js'
 import AppIcon from '../shared/AppIcon.vue'
@@ -98,12 +98,17 @@ const saveExts = (f, raw) => {
   const cur = f.exts || []
   if (next.join(',') !== cur.join(',')) update(f, { exts: next })
 }
+const saveOptions = (f, raw) => {
+  const next = parseOptionPairs(raw)
+  if (formatOptionPairs(next.options, next.values) !== formatOptionPairs(f.options, f.values)) update(f, next)
+}
 const scopeSummary = (f) => [...(f.kinds || []).map(kindLabel), ...(f.exts || []).map((e) => '.' + e)].join(', ')
 async function createField() {
   const x = nf.value
   if (!x.label.trim()) return
   const key = x.key.trim() || x.label.trim().toLowerCase().replace(/[^a-z0-9_.]+/g, '_')
-  const def = { key, label: x.label.trim(), type: x.type, description: '', defaultValue: null, options: x.options.split(',').map((s) => s.trim()).filter(Boolean), validation: { required: false }, format: '', widget: '', visible: true, sortOrder: 0 }
+  const { options, values } = x.type.endsWith('select') ? parseOptionPairs(x.options) : { options: [], values: {} }
+  const def = { key, label: x.label.trim(), type: x.type, description: '', defaultValue: null, options, values, validation: { required: false }, format: '', widget: '', visible: true, sortOrder: 0 }
   await run('field.define', def, t('settings.fields.created', { name: def.label }))
   nf.value = { label: '', key: '', type: 'text', options: '' }
 }
@@ -228,7 +233,7 @@ async function doPrune() {
           <InputText v-model="nf.label" :placeholder="$t('settings.fields.own.label')" class="grow-in" @keydown.enter="createField" />
           <InputText v-model="nf.key" :placeholder="$t('settings.fields.own.key')" class="narrow" />
           <Select v-model="nf.type" :options="TYPES" :optionLabel="typeName" class="type-in" />
-          <InputText v-if="nf.type.endsWith('select')" v-model="nf.options" placeholder="a, b, c" class="narrow" />
+          <InputText v-if="nf.type.endsWith('select')" v-model="nf.options" :placeholder="$t('settings.fields.own.options')" class="opts-in" />
           <Button :label="$t('settings.fields.own.create')" size="small" :disabled="!nf.label.trim()" @click="createField" />
         </div>
       </div>
@@ -257,7 +262,10 @@ async function doPrune() {
           </div>
         </div>
         <div v-if="f.indexed !== false && open === f.key" class="fbody">
-          <span class="s-desc">{{ $t('settings.fields.row.key') }}</span><span><code>{{ f.key }}</code> <span class="s-desc">{{ typeName(f.type) }}<template v-if="f.options?.length"> · {{ f.options.join(', ') }}</template></span></span>
+          <span class="s-desc">{{ $t('settings.fields.row.key') }}</span><span><code>{{ f.key }}</code> <span class="s-desc">{{ typeName(f.type) }}</span></span>
+          <template v-if="f.type.endsWith('select')">
+            <span class="s-desc">{{ $t('settings.fields.row.options') }}</span><InputText :modelValue="formatOptionPairs(f.options, f.values)" size="small" class="exts-in" :placeholder="$t('settings.fields.own.options')" @blur="saveOptions(f, $event.target.value)" @keydown.enter="$event.target.blur()" />
+          </template>
           <span class="s-desc">{{ $t('settings.fields.row.shown') }}</span><label class="opt"><Checkbox :modelValue="f.visible" binary @update:modelValue="(v) => update(f, { visible: v })" /> {{ $t('settings.fields.row.inspector') }}</label>
           <span class="s-desc">{{ $t('settings.fields.row.readOnly') }}</span><label class="opt"><Checkbox :modelValue="!!f.read_only" binary @update:modelValue="(v) => update(f, { readOnly: v })" /> {{ $t('settings.fields.row.readOnlyDesc') }}</label>
           <template v-if="!f.read_only">
@@ -395,6 +403,7 @@ async function doPrune() {
 <style scoped>
 .grow-in { flex: 1 1 11.19rem; min-width: 0; }
 .narrow { width: round(8.39rem, 1px); }
+.opts-in { width: round(12.5rem, 1px); }
 .type-in { width: round(9.79rem, 1px); }
 .frow { cursor: pointer; padding: calc(0.56rem * var(--g)) calc(0.98rem * var(--g)); min-height: round(2.8rem, 1px); gap: calc(0.63rem * var(--g)); }
 .frow:hover { background: var(--hover); }

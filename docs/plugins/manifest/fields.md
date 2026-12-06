@@ -26,6 +26,10 @@ Optional default string value for new manual entries.
 <div class="curio-meta"><span class="curio-badge">string[]</span><span class="curio-badge curio-badge--muted">Default: []</span></div>
 Predefined choice values for `single_select` and `multi_select` fields (for example `["unread", "reading", "finished"]`).
 
+## fields[].values {#fields-values}
+<div class="curio-meta"><span class="curio-badge">Record&lt;string, { label?: string }&gt;</span><span class="curio-badge curio-badge--muted">Default: {}</span></div>
+Optional per-value metadata map (for example `{ "unread": { "label": "Not started" }, "reading": { "label": "Reading" } }`). Display labels appear in the Inspector, Filter bar, List view, cards and Smart Folder pickers, and are indexed alongside the raw value in full-text search. Unknown keys inside each value object are preserved for future compatibility.
+
 ## fields[].validation {#fields-validation}
 <div class="curio-meta"><span class="curio-badge">object</span><span class="curio-badge curio-badge--muted">Default: {}</span></div>
 Validation constraints (`min`, `max`, `max_length`, `pattern`, `required`).

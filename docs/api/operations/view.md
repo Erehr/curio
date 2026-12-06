@@ -131,13 +131,13 @@ Navigate the target window to a quick view, folder, smart folder, tag or locatio
   <span class="curio-badge">MCP: view_setSearch</span>
 </div>
 
-Set the text in the target window's search box (plain words or [Query language](../query/syntax.md)). Pass `""` to clear.
+Set the text in the target window's search box (plain words and optional `"quoted phrases"`, searched across the ticked search scopes). Pass `""` to clear.
 
 **Parameters**
 
 | Parameter | Type | Description |
 |---|---|---|
-| `text` *(required)* | `string` | Search text or query expression (max 10,000 characters; empty string clears). |
+| `text` *(required)* | `string` | Plain search text (max 10,000 characters; empty string clears). |
 | `window` | `string` | Target window ID from [`library.list`](libraries.md#library-list). Not allowed for plugin callers. Defaults to the most recently focused window. |
 | `library` | `string` | Target the window showing this library (ID, path or unique name). Not allowed for plugin callers. Defaults to the active window's library. |
 
@@ -151,28 +151,28 @@ Set the text in the target window's search box (plain words or [Query language](
     curl -s -X POST http://127.0.0.1:41733/api/v1/view/setSearch \
       -H "Authorization: Bearer curio_..." \
       -H "Content-Type: application/json" \
-      -d '{"text":"rating >= 4 AND tag = landscape"}'
+      -d '{"text":"landscape sunset"}'
     ```
 
 === "JavaScript"
 
     ```javascript
-    const view = await curio.view.setSearch({ text: 'rating >= 4 AND tag = landscape' })
+    const view = await curio.view.setSearch({ text: 'landscape sunset' })
     ```
 
 === "MCP"
 
     ```json
-    {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"view_setSearch","arguments":{"text":"rating >= 4"}}}
+    {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"view_setSearch","arguments":{"text":"landscape sunset"}}}
     ```
 
 **Example response**
 
 ```json
-{ "show": "all", "id": null, "path": null, "name": "All", "search": "rating >= 4 AND tag = landscape", "query": "rating >= 4 AND tag = landscape", "count": 29, "view": "grid", "sample": { "text": "" } }
+{ "show": "all", "id": null, "path": null, "name": "All", "search": "landscape sunset", "query": "(\"landscape\" OR folder CONTAINS \"landscape\" OR ext CONTAINS \"landscape\") AND (\"sunset\" OR folder CONTAINS \"sunset\" OR ext CONTAINS \"sunset\")", "count": 29, "view": "grid", "sample": { "text": "" } }
 ```
 
-**Events and errors** Emits [`view.changed`](../events/windows.md#view-changed). Returns `400 bad_request` if `text` exceeds 10,000 characters or has invalid query syntax, `403 not_allowed` without `ui`, `404 not_found` for an unknown `window`, `404 unknown_library`, `409 no_window` or `503 busy`.
+**Events and errors** Emits [`view.changed`](../events/windows.md#view-changed). Returns `400 bad_request` if `text` exceeds 10,000 characters, `403 not_allowed` without `ui`, `404 not_found` for an unknown `window`, `404 unknown_library`, `409 no_window` or `503 busy`.
 
 ---
 

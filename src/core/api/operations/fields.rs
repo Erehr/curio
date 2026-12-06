@@ -55,6 +55,14 @@ pub(super) fn field_get(c: &Ctx, p: FieldKey) -> ApiResult {
     field_json(&f, &read(c.host, |db| Ok(db.known_readers()))?)
 }
 
+#[derive(Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct FieldValueMetaParam {
+    /// Display label shown instead of the stored value.
+    #[serde(default)]
+    label: String,
+}
+
 /// The properties `field.list` shows; on a field that exists, those left out keep their values.
 #[derive(Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -71,6 +79,9 @@ pub(super) struct FieldDefine {
     /// The choices of a select or multiselect field.
     #[serde(default)]
     options: Option<Vec<String>>,
+    /// Optional per-value display metadata (`value -> { label }`).
+    #[serde(default)]
+    values: Option<std::collections::BTreeMap<String, FieldValueMetaParam>>,
     /// `{ min, max, required }`.
     #[serde(default)]
     validation: Option<Value>,
@@ -148,6 +159,12 @@ pub(super) fn field_define(c: &Ctx, p: FieldDefine) -> ApiResult {
         ($($name:ident),*) => { $(if let Some(v) = p.$name { f.$name = v; })* };
     }
     set!(label, description, options, format, widget, visible, sort_order, own_filter, filter_kind, needs_scan, read_only, label_style);
+    if let Some(values) = p.values {
+        f.values = values.into_iter().filter_map(|(k, v)| {
+            let (k, label) = (k.trim().to_string(), v.label.trim().to_string());
+            (!k.is_empty() && !label.is_empty()).then_some((k, FieldValueMeta { label, extra: Default::default() }))
+        }).collect();
+    }
     if let Some(kinds) = p.kinds {
         f.kinds = kinds.into_iter().map(|s| s.trim().to_ascii_lowercase()).filter(|s| !s.is_empty()).collect();
     }

@@ -8,6 +8,7 @@ import DatePicker from 'openvue/datepicker'
 import { S } from '../app/state.js'
 import { call } from '../platform/ipc.js'
 import { SHAPES, KINDS, SIZE_UNITS, DURATION_UNITS, AGE_UNITS, ruleKey, isListRule } from './smartRules.js'
+import { formatFieldText } from './query.js'
 import { openPicker, tagTint } from '../tags/tags.js'
 import AppChip from '../shared/AppChip.vue'
 import { LOOK_COLORS, colorName } from '../sidebar/sidebar.js'
@@ -15,7 +16,7 @@ import ColorPicker from 'openvue/colorpicker'
 
 // The value of one smart folder rule, in the control that suits its type.
 // `paired`: the field holding one value for each of this one's (a LoRA's strength), whose range goes beside the value
-const props = defineProps({ rule: Object, type: String, options: { type: Array, default: () => [] }, paired: { type: Object, default: null } })
+const props = defineProps({ rule: Object, type: String, options: { type: Array, default: () => [] }, field: { type: Object, default: null }, paired: { type: Object, default: null } })
 const pop = ref()
 const STARS = [5, 4, 3, 2, 1, 0]
 const r = computed(() => props.rule)
@@ -63,7 +64,7 @@ const fromDate = (d) => (d instanceof Date ? `${d.getFullYear()}-${pad(d.getMont
     </Select>
     <span v-else-if="type === 'query'" class="faint grow">{{ $t('filters.value.kept') }}</span>
     <template v-else-if="type === 'select' && !typed">
-      <Select v-model="r.value" :options="choices" :filter="choices.length > 8" autoFilterFocus class="grow" />
+      <Select v-model="r.value" :options="choices" :optionLabel="(o) => formatFieldText(field, o)" :filter="choices.length > 8" autoFilterFocus class="grow" />
       <template v-if="paired">
         <InputNumber :modelValue="toNum(r.pmin)" :useGrouping="false" :maxFractionDigits="6" :placeholder="$t('filters.value.min')" class="rv-pair" :aria-label="$t('filters.value.from', { name: paired.label })" v-tooltip.bottom="$t('filters.value.from', { name: paired.label })" @update:modelValue="(v) => (r.pmin = v ?? '')" />
         <span class="faint">-</span>

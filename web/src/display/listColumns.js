@@ -3,6 +3,7 @@
 // one can't be sorted.
 import { rem } from '../shared/rem.js'
 import { t } from '../shared/i18n.js'
+import { formatFieldText } from '../filters/query.js'
 import { sizeText } from '../shared/numbers.js'
 import { S } from '../app/state.js'
 
@@ -59,9 +60,15 @@ function parseUnit(label) {
 const withUnit = (text, unit) => (!unit || text === '' ? text : unit === '%' ? `${text}%` : `${text} ${unit}`)
 function fieldValue(f, v, unit = '') {
   if (f.type === 'boolean') return v.num ? t('filters.value.yes') : t('filters.value.no')
-  if (f.type === 'date' || f.type === 'datetime') return v.text || (v.num ? (f.type === 'date' ? fmtDay(v.num) : fmtDate(v.num)) : '')
-  if (v.text != null && v.text !== '') return withUnit(String(v.text), unit)
-  if (v.num != null && Number.isFinite(v.num)) return withUnit(f.type === 'integer' ? String(Math.round(v.num)) : String(+v.num.toFixed(6)), unit)
+  if (f.type === 'date' || f.type === 'datetime') {
+    const raw = v.text || (v.num ? (f.type === 'date' ? fmtDay(v.num) : fmtDate(v.num)) : '')
+    return formatFieldText(f, raw)
+  }
+  if (v.text != null && v.text !== '') return withUnit(formatFieldText(f, String(v.text)), unit)
+  if (v.num != null && Number.isFinite(v.num)) {
+    const text = f.type === 'integer' ? formatFieldText(f, Math.round(v.num)) : String(+v.num.toFixed(6))
+    return withUnit(text, unit)
+  }
   return ''
 }
 

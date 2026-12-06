@@ -413,6 +413,15 @@ pub struct Validation {
     pub required: bool,
 }
 
+/// Display metadata for one stored value of a field (`value -> { label, ... }`).
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct FieldValueMeta {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub label: String,
+    #[serde(flatten, default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub extra: std::collections::BTreeMap<String, serde_json::Value>,
+}
+
 /// An external URL template for one `scheme:value` entry of a keyed identifier field.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct FieldLink {
@@ -437,6 +446,9 @@ pub struct FieldDef {
     pub default_value: Option<String>,
     #[serde(default)]
     pub options: Vec<String>,
+    /// Optional per-value display metadata (`value -> { label, ... }`, e.g. `"unread": { "label": "Not started" }`).
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub values: std::collections::BTreeMap<String, FieldValueMeta>,
     #[serde(default)]
     pub validation: Validation,
     #[serde(default)]
@@ -519,6 +531,7 @@ impl FieldDef {
             description: String::new(),
             default_value: None,
             options: vec![],
+            values: Default::default(),
             validation: Validation::default(),
             format: String::new(),
             widget: String::new(),
