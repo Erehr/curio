@@ -135,38 +135,38 @@
 :root.fx-see-through .tool-page-side { background: color-mix(in srgb, var(--panel) var(--fx-side, 85%), transparent); }
 .tool-page-body { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; background: transparent; }
 .tool-page-foot { display: flex; align-items: center; justify-content: flex-end; gap: calc(0.56rem * var(--g)); padding: calc(0.7rem * var(--g)) calc(1.12rem * var(--g)); border-top: 1px solid var(--border); background: transparent; flex: none; }
-.side-scope { display: flex; flex-direction: column; gap: calc(0.56rem * var(--g)); padding: calc(0.84rem * var(--g)) calc(0.98rem * var(--g)) calc(0.98rem * var(--g)); border-bottom: 1px solid var(--border); }
-.scope-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
-.scope-title { font-weight: 500; font-size: 0.96rem; }
-.scope-hint { font-size: 0.85rem; color: var(--text-faint); margin: 0; line-height: 1.35; }
-.scope-actions { display: flex; gap: calc(0.42rem * var(--g)); }
-.scope-actions .btn { flex: 1; }
-.methods { display: flex; flex-direction: column; gap: calc(0.42rem * var(--g)); padding: calc(0.7rem * var(--g)); }
-.method { flex: none; border-radius: calc(8px * var(--r)); background: var(--surface-2); overflow: hidden; }
-.method-head { display: flex; align-items: center; gap: calc(0.56rem * var(--g)); min-height: round(2.8rem, 1px); padding: calc(0.42rem * var(--g)) calc(0.7rem * var(--g)); cursor: pointer; }
-.method-head:hover, .method.open .method-head { background: var(--hover); }
-.method-icon { flex: none; color: var(--text-muted); width: round(1.15rem, 1px); height: round(1.15rem, 1px); }
-.method:not(.on) .method-icon { opacity: 0.55; }
-.method-name { font-weight: 500; white-space: nowrap; }
-.method:not(.on) .method-name { color: var(--text-muted); }
-.method-sum { flex: 1; min-width: 0; font-size: 0.92rem; color: var(--text-faint); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.method-body { display: flex; flex-direction: column; gap: calc(0.63rem * var(--g)); padding: calc(0.56rem * var(--g)) calc(0.7rem * var(--g)) calc(0.77rem * var(--g)); }
-.method:not(.open) .method-body { display: none; }
-.opt { display: flex; flex-direction: column; gap: 0.28rem; }
-.opt-row { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.tool-page .side-scope { display: flex; flex-direction: column; gap: calc(0.56rem * var(--g)); padding: calc(0.84rem * var(--g)) calc(0.98rem * var(--g)) calc(0.98rem * var(--g)); border-bottom: 1px solid var(--border); }
+.tool-page .scope-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.tool-page .scope-title { font-weight: 500; font-size: 0.96rem; }
+.tool-page .scope-hint { font-size: 0.85rem; color: var(--text-faint); margin: 0; line-height: 1.35; }
+.tool-page .scope-actions { display: flex; gap: calc(0.42rem * var(--g)); }
+.tool-page .scope-actions .btn { flex: 1; }
+.tool-page .methods { display: flex; flex-direction: column; gap: calc(0.42rem * var(--g)); padding: calc(0.7rem * var(--g)); }
+.tool-page .method { flex: none; border-radius: calc(8px * var(--r)); background: var(--surface-2); overflow: hidden; }
+.tool-page .method-head { display: flex; align-items: center; gap: calc(0.56rem * var(--g)); min-height: round(2.8rem, 1px); padding: calc(0.42rem * var(--g)) calc(0.7rem * var(--g)); cursor: pointer; }
+.tool-page .method-head:hover, .tool-page .method.open .method-head { background: var(--hover); }
+.tool-page .method-icon { flex: none; color: var(--text-muted); width: round(1.15rem, 1px); height: round(1.15rem, 1px); }
+.tool-page .method:not(.on) .method-icon { opacity: 0.55; }
+.tool-page .method-name { font-weight: 500; white-space: nowrap; }
+.tool-page .method:not(.on) .method-name { color: var(--text-muted); }
+.tool-page .method-sum { flex: 1; min-width: 0; font-size: 0.92rem; color: var(--text-faint); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tool-page .method-body { display: flex; flex-direction: column; gap: calc(0.63rem * var(--g)); padding: calc(0.56rem * var(--g)) calc(0.7rem * var(--g)) calc(0.77rem * var(--g)); }
+.tool-page .method:not(.open) .method-body { display: none; }
+.tool-page .opt { display: flex; flex-direction: column; gap: 0.28rem; }
+.tool-page .opt-row { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
 .tool-check { display: flex; align-items: center; gap: calc(0.42rem * var(--g)); cursor: pointer; font-size: 0.92rem; }
-.sub-opts { display: flex; flex-direction: column; gap: calc(0.45rem * var(--g)); padding-left: 1.35rem; }
-.sub-opts.disabled { opacity: 0.45; pointer-events: none; }
-.side-label { color: var(--text-muted); font-size: 0.92rem; white-space: nowrap; }
-.side-hint { margin: 0; font-size: 0.85rem; color: var(--text-faint); line-height: 1.35; }
-.side-foot { display: flex; align-items: center; gap: 0.56rem; padding: calc(0.7rem * var(--g)) calc(0.98rem * var(--g)) calc(0.98rem * var(--g)); margin-top: auto; }
-.side-foot .btn { flex: 1; }
-.working { display: flex; align-items: center; gap: 0.84rem; padding: 0.7rem calc(0.98rem * var(--g)); color: var(--text-muted); font-size: 0.92rem; border-bottom: 1px solid var(--border); flex: none; }
-.working-text { min-width: 0; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.working .progress { flex: 1; height: 0.42rem; }
-.results-bar { display: flex; align-items: center; flex-wrap: wrap; gap: calc(0.56rem * var(--g)); padding: calc(0.56rem * var(--g)) calc(0.98rem * var(--g)); border-bottom: 1px solid var(--border); flex: none; }
-.split { flex: 1; min-height: 0; display: flex; }
-.empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.42rem; text-align: center; padding: 1.68rem; }
-.empty svg { color: var(--text-faint); }
-.empty p { margin: 0; max-width: 28rem; }
-.drop-overlay { position: absolute; inset: 0; z-index: 40; pointer-events: none; background: color-mix(in srgb, var(--accent) 14%, var(--bg)); border: 2px dashed var(--accent); display: flex; align-items: center; justify-content: center; font-size: 1.15rem; font-weight: 500; color: var(--accent); }
+.tool-page .sub-opts { display: flex; flex-direction: column; gap: calc(0.45rem * var(--g)); padding-left: 1.35rem; }
+.tool-page .sub-opts.disabled { opacity: 0.45; pointer-events: none; }
+.tool-page .side-label { color: var(--text-muted); font-size: 0.92rem; white-space: nowrap; }
+.tool-page .side-hint { margin: 0; font-size: 0.85rem; color: var(--text-faint); line-height: 1.35; }
+.tool-page .side-foot { display: flex; align-items: center; gap: 0.56rem; padding: calc(0.7rem * var(--g)) calc(0.98rem * var(--g)) calc(0.98rem * var(--g)); margin-top: auto; }
+.tool-page .side-foot .btn { flex: 1; }
+.tool-page .working { display: flex; align-items: center; gap: 0.84rem; padding: 0.7rem calc(0.98rem * var(--g)); color: var(--text-muted); font-size: 0.92rem; border-bottom: 1px solid var(--border); flex: none; }
+.tool-page .working-text { min-width: 0; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tool-page .working .progress { flex: 1; height: 0.42rem; }
+.tool-page .results-bar { display: flex; align-items: center; flex-wrap: wrap; gap: calc(0.56rem * var(--g)); padding: calc(0.56rem * var(--g)) calc(0.98rem * var(--g)); border-bottom: 1px solid var(--border); flex: none; }
+.tool-page .split { flex: 1; min-height: 0; display: flex; }
+.tool-page .empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.42rem; text-align: center; padding: 1.68rem; }
+.tool-page .empty svg { color: var(--text-faint); }
+.tool-page .empty p { margin: 0; max-width: 28rem; }
+.tool-page .drop-overlay { position: absolute; inset: 0; z-index: 40; pointer-events: none; background: color-mix(in srgb, var(--accent) 14%, var(--bg)); border: 2px dashed var(--accent); display: flex; align-items: center; justify-content: center; font-size: 1.15rem; font-weight: 500; color: var(--accent); }
