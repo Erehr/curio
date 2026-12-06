@@ -232,6 +232,13 @@ pub fn contributions(plugins: &[Plugin]) -> Contributions {
         for f in &p.manifest.fields {
             let mut f = f.clone();
             f.owner = id.clone();
+            let ok_url = |u: &str| (u.starts_with("https://") || u.starts_with("http://")) && u.contains("{value}");
+            f.link = f.link.filter(|l| ok_url(l));
+            for entry in f.links.values_mut() {
+                if !entry.url.is_empty() && !ok_url(&entry.url) {
+                    entry.url.clear();
+                }
+            }
             c.fields.push(f);
         }
         // layouts place a widget by its id alone, so the first plugin to declare an id keeps it

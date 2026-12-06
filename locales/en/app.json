@@ -568,7 +568,8 @@
         "list": "List",
         "range": "Range",
         "text": "Keywords",
-        "has": "Yes / No"
+        "has": "Yes / No",
+        "none": "None"
       },
       "types": {
         "text": "Text",
@@ -606,6 +607,14 @@
         "remove": "Remove {n}",
         "button": "Clean up",
         "body": "Removes values read from files. Manual values stay."
+      },
+      "orphans": {
+        "summary": "{count} orphaned field no longer declared by any plugin | {count} orphaned fields no longer declared by any plugin",
+        "button": "Remove orphaned",
+        "title": "Remove orphaned fields",
+        "body": "Permanently deletes the selected fields and all stored values, including manual edits. This cannot be undone.",
+        "confirm": "Remove {count} field | Remove {count} fields",
+        "removed": "Removed {count} orphaned field | Removed {count} orphaned fields"
       },
       "own": {
         "title": "Custom",
@@ -2871,7 +2880,6 @@
       "choose": "Choose a field",
       "restoreTip": "Edited · Restore file value",
       "restore": "Restore file value",
-      "find": "Find items",
       "copy": "Copy",
       "notIndexed": "Not indexed",
       "add": "add",

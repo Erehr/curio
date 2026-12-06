@@ -298,7 +298,8 @@ onMounted(() => nextTick(() => grid.value && (scroll.value = grid.value.scrollTo
 .details { max-width: 62.94rem; }
 .props { display: flex; flex-direction: column; gap: calc(0.42rem * var(--g)); }
 .kv { display: flex; justify-content: space-between; gap: calc(1.12rem * var(--g)); }
-.kv > :last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); text-align: right; }
+.kv > :first-child { flex: none; white-space: nowrap; }
+.kv > :last-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); text-align: right; }
 .kv a { color: var(--accent); text-decoration: none; }
 .mono { font-family: var(--mono-font); }
 .details h3 { margin: calc(1.68rem * var(--g)) 0 calc(0.56rem * var(--g)); }

@@ -149,7 +149,9 @@ impl Db {
         if let Some(old) = old.and_then(|j| serde_json::from_str::<FieldDef>(&j).ok()) {
             d.visible = old.visible;
             d.own_filter = old.own_filter;
-            d.filter_kind = old.filter_kind;
+            if !old.filter_kind.is_empty() {
+                d.filter_kind = old.filter_kind;
+            }
             d.sort_order = old.sort_order;
             d.indexed = old.indexed;
             d.pair = d.pair.or(old.pair);
@@ -244,6 +246,50 @@ impl Db {
         };
         self.conn.execute("DELETE FROM fields WHERE id = ?", [id]).map_err(e)?;
         self.refresh_fts(&holders)
+    }
+
+    /// Permanently delete field definitions (cascading values and overrides) and refresh FTS for affected assets.
+    pub fn drop_fields(&self, ids: &[i64]) -> DbResult<usize> {
+        if ids.is_empty() {
+            return Ok(0);
+        }
+        let holders = self.holders(ids)?;
+        let ph = vec!["?"; ids.len()].join(", ");
+        let removed: usize = self.conn.query_row(&format!("SELECT count(*) FROM field_values WHERE field_id IN ({ph})"), params_from_iter(ids.iter()), |r| r.get::<_, i64>(0)).map_err(e)? as usize;
+        self.conn.execute(&format!("DELETE FROM fields WHERE id IN ({ph})"), params_from_iter(ids.iter())).map_err(e)?;
+        self.refresh_fts(&holders)?;
+        Ok(removed)
+    }
+
+    /// Total stored rows in `field_values` per field id.
+    pub fn field_value_counts(&self) -> DbResult<std::collections::HashMap<i64, i64>> {
+        let mut st = self.conn.prepare("SELECT field_id, count(*) FROM field_values GROUP BY field_id").map_err(e)?;
+        let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).map_err(e)?;
+        rows.collect::<Result<_, _>>().map_err(e)
+    }
+
+    /// Drop stale `shared_with` entries for plugins that no longer declare a field; when `only_present` is set, only plugins in that set are pruned.
+    pub fn prune_shared_with(&self, declared: &std::collections::HashMap<String, HashSet<String>>, only_present: Option<&HashSet<String>>) -> DbResult<usize> {
+        let now = now_ms();
+        let mut changed = 0usize;
+        for mut f in self.fields()? {
+            if f.shared_with.is_empty() {
+                continue;
+            }
+            let before = f.shared_with.len();
+            f.shared_with.retain(|pid| {
+                if only_present.is_some_and(|p| !p.contains(pid)) {
+                    return true;
+                }
+                declared.get(pid).is_some_and(|keys| keys.contains(&f.key))
+            });
+            if f.shared_with.len() != before {
+                let json = serde_json::to_string(&f).map_err(e)?;
+                self.conn.execute("UPDATE fields SET def = ?, updated_at = ? WHERE id = ?", params![json, now, f.id]).map_err(e)?;
+                changed += 1;
+            }
+        }
+        Ok(changed)
     }
 
     /// Removes the retired Eagle `imported_id` custom field and its values from older libraries.

@@ -1,7 +1,7 @@
 //! Custom fields and the readers that fill them.
 
 use crate::core::api::operations::write;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -78,9 +78,12 @@ pub(super) struct FieldDefine {
     default_value: Option<String>,
     #[serde(default)]
     format: Option<String>,
-    /// row (default), block or code.
+    /// row (default), block, code or chips.
     #[serde(default)]
     widget: Option<String>,
+    /// Optional http(s) URL template with `{value}` for opening an identifier externally.
+    #[serde(default)]
+    link: Option<String>,
     #[serde(default)]
     visible: Option<bool>,
     #[serde(default)]
@@ -88,7 +91,7 @@ pub(super) struct FieldDefine {
     /// Listed by name among the smart folder rules.
     #[serde(default)]
     own_filter: Option<bool>,
-    /// How that filter asks: list, range, text or has; empty picks by type.
+    /// How that filter asks: list, range, text, has or none; empty picks by type.
     #[serde(default)]
     filter_kind: Option<String>,
     /// Curio keeps what readers find for it, and it takes part in filters, sorts, columns and search; its pair follows.
@@ -153,6 +156,16 @@ pub(super) fn field_define(c: &Ctx, p: FieldDefine) -> ApiResult {
     }
     if p.default_value.is_some() {
         f.default_value = p.default_value.filter(|s| !s.is_empty());
+    }
+    if let Some(link) = p.link {
+        let t = link.trim();
+        if t.is_empty() {
+            f.link = None;
+        } else if (t.starts_with("https://") || t.starts_with("http://")) && t.contains("{value}") {
+            f.link = Some(t.to_string());
+        } else {
+            return Err(bad("`link` must be an http(s) URL template containing `{value}`"));
+        }
     }
     if let Some(pair) = p.pair {
         f.pair = Some(pair).filter(|s| !s.trim().is_empty());
@@ -345,6 +358,62 @@ pub(super) fn field_cleanup(c: &Ctx, p: FieldCleanup) -> ApiResult {
         }
     }
     Ok(json!({ "fields": counts.iter().map(|(k, n, gone)| json!({ "key": k, "values": n, "pluginGone": gone })).collect::<Vec<_>>(), "removed": removed }))
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct FieldPrune {
+    /// Only these orphaned field keys; without them, every orphaned field.
+    #[serde(default)]
+    keys: Option<Vec<String>>,
+    /// List and count orphaned fields without deleting them.
+    #[serde(default)]
+    dry_run: bool,
+}
+
+pub(super) fn field_prune(c: &Ctx, p: FieldPrune) -> ApiResult {
+    let mut declared: HashSet<String> = HashSet::new();
+    let mut declared_by_owner: HashMap<String, HashSet<String>> = HashMap::new();
+    for f in crate::core::metadata::extract::builtin_schemas() {
+        declared.insert(f.key.clone());
+        declared_by_owner.entry(f.owner).or_default().insert(f.key);
+    }
+    for plugin in with_library(c.host, |lib| Ok(lib.plugins())).map_err(bad)? {
+        let entry = declared_by_owner.entry(plugin.manifest.id.clone()).or_default();
+        for f in &plugin.manifest.fields {
+            declared.insert(f.key.clone());
+            entry.insert(f.key.clone());
+        }
+    }
+    let (all_fields, counts) = read(c.host, |db| Ok((db.fields()?, db.field_value_counts()?)))?;
+    let orphans: Vec<(FieldDef, i64)> = all_fields
+        .into_iter()
+        .filter(|f| f.owner != "user" && !declared.contains(&f.key))
+        .filter(|f| p.keys.as_ref().is_none_or(|keys| keys.contains(&f.key)))
+        .map(|f| {
+            let n = counts.get(&f.id).copied().unwrap_or(0);
+            (f, n)
+        })
+        .collect();
+    let mut removed = 0usize;
+    let mut removed_values = 0usize;
+    if !p.dry_run {
+        let ids: Vec<i64> = orphans.iter().map(|(f, _)| f.id).collect();
+        let prune_all_shared = p.keys.is_none();
+        let (n_fields, n_vals) = write_for(c, move |db| {
+            let vals = db.drop_fields(&ids)?;
+            let shared = if !ids.is_empty() || prune_all_shared { db.prune_shared_with(&declared_by_owner, None)? } else { 0 };
+            let changed = if !ids.is_empty() || shared > 0 { Changed::parts(Parts::FIELDS) } else { Changed::default() };
+            Ok(((ids.len(), vals), changed))
+        })?;
+        removed = n_fields;
+        removed_values = n_vals;
+    }
+    Ok(json!({
+        "fields": orphans.iter().map(|(f, n)| json!({ "key": f.key, "label": f.label, "owner": f.owner, "values": n })).collect::<Vec<_>>(),
+        "removed": removed,
+        "removedValues": removed_values
+    }))
 }
 
 #[derive(Deserialize, JsonSchema)]

@@ -413,6 +413,15 @@ pub struct Validation {
     pub required: bool,
 }
 
+/// An external URL template for one `scheme:value` entry of a keyed identifier field.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct FieldLink {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub label: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub url: String,
+}
+
 /// A custom metadata field definition (user- or plugin-owned).
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct FieldDef {
@@ -432,9 +441,15 @@ pub struct FieldDef {
     pub validation: Validation,
     #[serde(default)]
     pub format: String,
-    /// Presentation: "row" (default), "block" or "code".
+    /// Presentation: "row" (default), "block", "code" or "chips".
     #[serde(default)]
     pub widget: String,
+    /// Optional http(s) URL template with `{value}` for opening an identifier externally.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<String>,
+    /// Optional map of `scheme -> { label, url }` for comma-separated `scheme:value` fields (e.g. `identifiers`).
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub links: std::collections::BTreeMap<String, FieldLink>,
     /// "user" or the id of the plugin that registered it.
     #[serde(default = "user_owner")]
     pub owner: String,
@@ -507,6 +522,8 @@ impl FieldDef {
             validation: Validation::default(),
             format: String::new(),
             widget: String::new(),
+            link: None,
+            links: std::collections::BTreeMap::new(),
             owner: owner.into(),
             shared_with: vec![],
             visible: true,

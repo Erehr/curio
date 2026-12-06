@@ -61,7 +61,7 @@ const setFor = (x) => fieldSets.value.find((s) => s.set.some((y) => y.key === x.
 function fieldItems(fields) {
   const out = []
   for (const x of fields) {
-    if (pairedTo(x)) continue
+    if (pairedTo(x) || filterKindOf(x) === 'none') continue
     const s = setFor(x)
     if (!s) out.push(asFilter(x))
     else if (!out.includes(s)) out.push(s)

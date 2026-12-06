@@ -1537,7 +1537,7 @@ declare namespace Curio {
     exts?: string[];
     /** Number fields of one owner with the same name here are one filter of that name, with a range for each; empty takes the field out. */
     filterGroup?: string;
-    /** How that filter asks: list, range, text or has; empty picks by type. */
+    /** How that filter asks: list, range, text, has or none; empty picks by type. */
     filterKind?: string;
     format?: string;
     /** Curio keeps what readers find for it, and it takes part in filters, sorts, columns and search; its pair follows. */
@@ -1549,6 +1549,8 @@ declare namespace Curio {
     label?: string;
     /** Inspector label placement for editable fields: hidden (default), inline or above. */
     labelStyle?: string;
+    /** Optional http(s) URL template with `{value}` for opening an identifier externally. */
+    link?: string;
     /** Switched on without reading the files yet; `field.rescan` reads them. */
     needsScan?: boolean;
     /** The choices of a select or multiselect field. */
@@ -1565,7 +1567,7 @@ declare namespace Curio {
     /** `{ min, max, required }`. */
     validation?: unknown;
     visible?: boolean;
-    /** row (default), block or code. */
+    /** row (default), block, code or chips. */
     widget?: string;
     /** The library to use: its id from library.list, its folder or its name. Without it, the library of the most recently used window. */
     library?: string;
@@ -1614,6 +1616,15 @@ declare namespace Curio {
     /** Count only. */
     dryRun?: boolean;
     /** Only these fields. A field whose plugin is gone, which can't be read again, is cleaned only when named here. */
+    keys?: string[];
+    /** The library to use: its id from library.list, its folder or its name. Without it, the library of the most recently used window. */
+    library?: string;
+  }
+
+  interface FieldPruneParams {
+    /** List and count orphaned fields without deleting them. */
+    dryRun?: boolean;
+    /** Only these orphaned field keys; without them, every orphaned field. */
     keys?: string[];
     /** The library to use: its id from library.list, its folder or its name. Without it, the library of the most recently used window. */
     library?: string;
@@ -2358,6 +2369,8 @@ declare namespace Curio {
       usedBy(params: FieldUsedByParams): Promise<{ smartFolders: { id: number; name: string }[]; filters: { plugin: string; label: string }[]; sorts: { plugin: string; label: string }[] }>;
       /** Remove the stored values of fields read from files that are switched off, all but those set by hand; with dryRun, only count them. Definitions and what names the fields stay. Needs metadata.write. Takes library. */
       cleanup(params?: FieldCleanupParams): Promise<{ fields: { key: string; values: number; pluginGone: boolean }[]; removed: number }>;
+      /** Permanently delete orphaned plugin fields no longer declared by any installed plugin, along with all stored values; with dryRun, only list them. Needs organize. Takes library. */
+      prune(params?: FieldPruneParams): Promise<{ fields: { key: string; label: string; owner: string; values: number }[]; removed: number; removedValues: number }>;
       /** Read fields from files again: those of some fields or of a plugin's readers, for some items or every file they apply to; answers the job that follows the reading. Needs metadata.write. Takes library. */
       rescan(params?: FieldRescanParams): Promise<{ job: string | null; files: number }>;
     };

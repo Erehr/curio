@@ -73,12 +73,9 @@ onBeforeUnmount(() => clearTimeout(sumTimer))
 /* the same heading as the other widgets' */
 .folder-head { padding: calc(0.56rem * var(--g)) 0 calc(0.42rem * var(--g)); font-size: 0.92rem; font-weight: 500; color: var(--text-faint); }
 .kv { display: flex; justify-content: space-between; align-items: center; gap: calc(1.12rem * var(--g)); min-height: round(2.1rem * var(--row), 1px); line-height: 1.3; font-size: 1rem; }
-/* a label longer than the room wraps, in any language, and dates and sizes stay whole */
-.kv > span:first-child { flex: 0 1 auto; min-width: 0; color: var(--text); overflow-wrap: break-word; }
-.kv > span:last-child { min-width: 0; text-align: right; }
-.kv .mono { flex-shrink: 0; color: var(--text-muted); font-size: 0.92rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* a list of types is the one value long enough to give way: it takes the room the label leaves and ends in an ellipsis */
-.kv .mono.long { flex: 1 1 0; min-width: 0; }
+.kv > span:first-child { flex: none; color: var(--text); white-space: nowrap; }
+.kv > span:last-child { flex: 0 1 auto; min-width: 0; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kv .mono { color: var(--text-muted); font-size: 0.92rem; }
 .label { font-size: 0.92rem; font-weight: 500; color: var(--text-faint); margin-top: calc(0.84rem * var(--g)); padding-top: calc(0.84rem * var(--g)); }
 .chips { display: flex; flex-wrap: wrap; gap: calc(0.56rem * var(--g)); align-items: center; }
 .add-btn { display: inline-flex; align-items: center; justify-content: center; gap: calc(0.42rem * var(--g)); height: var(--control-h); padding: 0 calc(0.7rem * var(--g)); border-radius: calc(6px * var(--r)); border: 0; background: var(--button); color: var(--text); font: inherit; font-size: 0.92rem; cursor: pointer; }

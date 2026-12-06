@@ -32,11 +32,19 @@ Validation constraints (`min`, `max`, `max_length`, `pattern`, `required`).
 
 ## fields[].format {#fields-format}
 <div class="curio-meta"><span class="curio-badge">string</span><span class="curio-badge curio-badge--muted">Default: ""</span></div>
-Optional display formatting hint.
+Optional Inspector display formatting hint: `"language"` (display ISO language code via `Intl.DisplayNames`), `"number"` (locale thousand separators for integers) or `"year-date"` (`YYYY` when stored as `YYYY-01-01`, otherwise `YYYY/MM/DD`).
 
 ## fields[].widget {#fields-widget}
 <div class="curio-meta"><span class="curio-badge">string</span><span class="curio-badge curio-badge--muted">Default: "" ("row")</span></div>
-Inspector editor presentation: `"row"` (single line, default when empty), `"block"` (multi-line text box) or `"code"` (monospace multi-line text box). Multi-value `multi_select` fields render as chips automatically.
+Inspector presentation: `"row"` (single line, default when empty), `"block"` (multi-line text box), `"code"` (monospace multi-line text box) or `"chips"` (clickable pill chips for unpaired `multi_select` fields).
+
+## fields[].link {#fields-link}
+<div class="curio-meta"><span class="curio-badge">string | null</span><span class="curio-badge curio-badge--muted">Default: null</span></div>
+Optional `http://` or `https://` URL template containing `{value}` (for example `"https://www.worldcat.org/isbn/{value}"`). Turns read-only Inspector values for the field into clickable links opening the URL with the URL-encoded value.
+
+## fields[].links {#fields-links}
+<div class="curio-meta"><span class="curio-badge">Record&lt;string, { label?: string, url?: string }&gt;</span><span class="curio-badge curio-badge--muted">Default: {}</span></div>
+Optional map of scheme names to row labels and `http(s)://` `{value}` URL templates for unified `scheme:value` fields (such as comma-separated book identifiers). Each entry whose scheme appears in `links` renders as its own Inspector row whose value links to the matching URL template; entries with unlisted schemes remain stored in the field without displaying.
 
 ## fields[].visible {#fields-visible}
 <div class="curio-meta"><span class="curio-badge">boolean</span><span class="curio-badge curio-badge--muted">Default: true</span></div>
@@ -52,7 +60,7 @@ When `true`, lists the field by name among the Smart Folder rules rather than un
 
 ## fields[].filter_kind {#fields-filter_kind}
 <div class="curio-meta"><span class="curio-badge">string</span><span class="curio-badge curio-badge--muted">Default: "" (auto)</span></div>
-Filter UI style: `"list"`, `"range"`, `"text"`, `"has"` or `""` (selected automatically from `type`).
+Filter UI style: `"list"`, `"range"`, `"text"`, `"has"`, `"none"` (omitted from the Filter bar) or `""` (selected automatically from `type`).
 
 ## fields[].indexed {#fields-indexed}
 <div class="curio-meta"><span class="curio-badge">boolean</span><span class="curio-badge curio-badge--muted">Default: true</span></div>

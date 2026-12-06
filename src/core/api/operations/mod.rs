@@ -79,6 +79,7 @@ use crate::core::api::operations::locations::location_add;
 use crate::core::api::operations::locations::location_list;
 use crate::core::api::operations::fields::field_rescan;
 use crate::core::api::operations::fields::field_cleanup;
+use crate::core::api::operations::fields::field_prune;
 use crate::core::api::operations::fields::field_used_by;
 use crate::core::api::operations::fields::field_failures;
 use crate::core::api::operations::fields::field_coverage;
@@ -431,6 +432,7 @@ pub(super) fn all() -> Vec<Op> {
         op("field.failures", MetadataRead, R, "The files readers failed on, newest first: for some fields or a plugin's readers, or all", field_failures).returns("{ failures: { id: string; name: string; reader: string; error: string; at: number }[] }"),
         op("field.usedBy", MetadataRead, R, "What names a field: smart folders, and plugins' filters, panels and sorts", field_used_by).returns("{ smartFolders: { id: number; name: string }[]; filters: { plugin: string; label: string }[]; sorts: { plugin: string; label: string }[] }"),
         op("field.cleanup", MetadataWrite, Wr, "Remove the stored values of fields read from files that are switched off, all but those set by hand; with dryRun, only count them. Definitions and what names the fields stay", field_cleanup).returns("{ fields: { key: string; values: number; pluginGone: boolean }[]; removed: number }"),
+        op("field.prune", Organize, Wr, "Permanently delete orphaned plugin fields no longer declared by any installed plugin, along with all stored values; with dryRun, only list them", field_prune).returns("{ fields: { key: string; label: string; owner: string; values: number }[]; removed: number; removedValues: number }"),
         op("field.rescan", MetadataWrite, Wr, "Read fields from files again: those of some fields or of a plugin's readers, for some items or every file they apply to; answers the job that follows the reading", field_rescan).returns("{ job: string | null; files: number }"),
         op("location.list", MetadataRead, R, "The folders on this computer the library indexes in place", location_list).returns("Location[]"),
         op("location.add", FilesOutside, Wr, "Index a folder in place: its files join the library where they are. An Eagle library (a `.library` folder) is indexed as its items, with its folders and tags, and the other options don't apply to it", location_add).returns("{ success: true; id: number }"),

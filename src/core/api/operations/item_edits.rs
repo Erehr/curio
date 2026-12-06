@@ -73,7 +73,7 @@ pub(super) fn check_plugin_fields(c: &Ctx, fields: Option<&serde_json::Map<Strin
     let cat = read(c.host, |db| Ok(db.field_catalog()))?;
     for k in map.keys() {
         if let Some(f) = cat.custom(k) {
-            if !crate::core::plugins::may_write_field(plugin_id, f) {
+            if !crate::core::plugins::may_write_field(plugin_id, f) && !c.caller.write_fields.iter().any(|w| w == k) {
                 return Err(ApiError::new("not_allowed", format!("{plugin_id} may not write field '{k}', which belongs to {}", f.owner)));
             }
         }

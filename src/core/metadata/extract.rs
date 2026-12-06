@@ -47,7 +47,11 @@ pub fn builtin_schemas() -> Vec<FieldDef> {
         mk("bit_rate", "Bit rate (kb/s)", FieldType::Integer, AUDIO_OWNER, "row", ""),
         mk("channels", "Channels", FieldType::Integer, AUDIO_OWNER, "row", ""),
         mk("sample_rate", "Sample rate (Hz)", FieldType::Integer, AUDIO_OWNER, "row", ""),
-        mk("title", "Title", FieldType::Text, AUDIO_OWNER, "row", ""),
+        {
+            let mut f = mk("title", "Title", FieldType::Text, AUDIO_OWNER, "row", "");
+            f.filter_kind = "text".into();
+            f
+        },
         mk("artist", "Artist", FieldType::Text, AUDIO_OWNER, "row", ""),
         mk("album", "Album", FieldType::Text, AUDIO_OWNER, "row", ""),
         mk("album_artist", "Album artist", FieldType::Text, AUDIO_OWNER, "row", ""),

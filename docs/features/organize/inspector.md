@@ -31,11 +31,12 @@ In the default Inspector layout, the primary editable fields sit directly under 
 - **Tags**: Shows all tags on one asset, or tags shared by **all** selected assets. Click **+** (or press ++t++ / ++ctrl+k++) to open the tag picker. Click a chip to filter by that tag, or middle-click or click its remove button to remove it. Right-click a chip to **Rename tag** (globally), **Copy tag**, **Paste tags** or **Remove**. Right-click the **Tags** heading to **Copy tags**, **Paste tags** or **Remove all tags**.
 - **Folders**: Shows every folder containing the asset (or containing **all** selected assets). Click **+** (or press ++f++ / ++ctrl+shift+d++) to open the folder picker. Click a folder chip to open that folder. Middle-click a chip or click its remove button to remove the selection from that folder without deleting the asset.
 - **Custom and plugin fields**: Visible custom fields appear at the bottom of **Properties**, and any field can be placed as its own widget in **Edit layout**. Plugin and built-in reader widgets render populated fields as type-aware editors or read-only rows:
-    - Click a read-only value to filter the library by that exact value, or right-click it to copy the value.
-    - Multi-value read-only fields and paired fields (such as LoRAs with strengths) stay as individual clickable rows with their paired value in parentheses.
-    - Long text, code and JSON fields open in a vertically resizable box with **Find items** (searches selected text, or the first 60 characters if none is selected) and **Copy** buttons.
+    - Read-only field rows are informational; linked values (such as book identifiers or URLs) open in your browser when clicked.
+    - Chip fields (such as **Genres** or **Trigger words**) click to filter the library by that value.
+    - Multi-value read-only fields and paired fields (such as LoRAs with strengths or a series with its number) display each value on its own row with its paired value.
+    - Long text, code and JSON fields open in a vertically resizable box with a **Copy** button.
     - When you edit a file-backed field by hand, a pencil-check button appears beside its label. Click it to **Restore file value** so metadata readers fill it again.
-    - Fields switched off in **Settings › Fields** still show values read on demand from the file in read-only mode, marked **Not indexed** (not clickable for filtering).
+    - Fields switched off in **Settings › Fields** still show values read on demand from the file in read-only mode, marked **Not indexed**.
 
 ## Properties
 

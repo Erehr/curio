@@ -71,6 +71,20 @@ pub(super) fn load_plugins(db: &Db, ctx: &Ctx, dirs: &[PathBuf]) {
             logging::warn(&format!("plugin field {}: {e}", f.key));
         }
     }
+    let mut declared_by_owner: HashMap<String, HashSet<String>> = HashMap::new();
+    for f in crate::core::metadata::extract::builtin_schemas() {
+        declared_by_owner.entry(f.owner).or_default().insert(f.key);
+    }
+    for p in &list {
+        let entry = declared_by_owner.entry(p.manifest.id.clone()).or_default();
+        for f in &p.manifest.fields {
+            entry.insert(f.key.clone());
+        }
+    }
+    let present_owned: HashSet<String> = present.iter().map(|s| (*s).to_string()).collect();
+    if let Err(e) = db.prune_shared_with(&declared_by_owner, Some(&present_owned)) {
+        logging::warn(&format!("prune shared fields: {e}"));
+    }
     for (ext, kind) in &contrib.ext_kinds {
         if let Err(e) = db.conn.execute("UPDATE assets SET kind = ? WHERE ext = ? AND kind = 'other'", rusqlite::params![kind.as_str(), ext]) {
             logging::warn(&format!("plugin format kind {ext}: {e}"));

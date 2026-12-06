@@ -76,7 +76,7 @@ const open = ref(null)
 const toggle = (key) => (open.value = open.value === key ? null : key)
 const rowKey = (owner, key) => `${owner}\0${key}`
 const update = (f, patch) => run('field.define', { key: f.key, ...patch })
-const KINDS = ['list', 'range', 'text', 'has']
+const KINDS = ['list', 'range', 'text', 'has', 'none']
 const LABEL_STYLES = ['hidden', 'inline', 'above']
 const kindOptions = (f) => [['auto', filterKindOf({ ...f, filter_kind: '' })], ...KINDS.map((k) => [k])]
 const kindName = (o) => (o[0] === 'auto' ? t('settings.fields.kinds.auto', { kind: t(`settings.fields.kinds.${o[1]}`) }) : t(`settings.fields.kinds.${o[0]}`))
@@ -187,6 +187,34 @@ async function doClean() {
   loadCoverage()
 }
 const cleanCount = computed(() => (clean.value || []).filter((x) => x.on).reduce((s, x) => s + x.values, 0))
+
+// Orphaned fields: plugin fields left in the database that no installed plugin declares anymore
+const orphans = ref([])
+async function loadOrphans() {
+  if (!S.libOpen) return
+  const r = await call('field.prune', { dryRun: true }).catch(() => null)
+  if (r) orphans.value = r.fields || []
+}
+onMounted(loadOrphans)
+watch(() => [fields.value.map((f) => f.key).join(), props.plugins.map((p) => p.id).join()], loadOrphans)
+const pruneAsk = ref(null)
+async function askPrune() {
+  const r = await call('field.prune', { dryRun: true }).catch((e) => (toast(errorText(e), 'error'), null))
+  if (!r) return
+  const rows = (r.fields || []).map((x) => ({ ...x, on: true }))
+  orphans.value = r.fields || []
+  if (rows.length) pruneAsk.value = rows
+}
+const pruneSelected = computed(() => (pruneAsk.value || []).filter((x) => x.on))
+async function doPrune() {
+  const keys = pruneSelected.value.map((x) => x.key)
+  pruneAsk.value = null
+  if (!keys.length) return
+  const r = await run('field.prune', { keys }).catch(() => null)
+  if (r) toast(t('settings.fields.orphans.removed', { count: n(r.removed) }, r.removed))
+  loadOrphans()
+  loadCoverage()
+}
 </script>
 
 <template>
@@ -307,10 +335,14 @@ const cleanCount = computed(() => (clean.value || []).filter((x) => x.on).reduce
     </div>
   </section>
 
-  <div v-if="kept" class="s-card">
-    <div class="s-row">
+  <div v-if="kept || orphans.length" class="s-card">
+    <div v-if="kept" class="s-row">
       <div class="s-meta"><span class="s-desc">{{ $t('settings.fields.kept', { count: n(kept) }, kept) }}</span></div>
       <div class="s-ctrl"><Button :label="$t('settings.fields.clean.button')" severity="secondary" size="small" @click="askClean" /></div>
+    </div>
+    <div v-if="orphans.length" class="s-row">
+      <div class="s-meta"><span class="s-desc">{{ $t('settings.fields.orphans.summary', { count: n(orphans.length) }, orphans.length) }}</span></div>
+      <div class="s-ctrl"><Button :label="$t('settings.fields.orphans.button')" severity="secondary" size="small" @click="askPrune" /></div>
     </div>
   </div>
 
@@ -348,6 +380,14 @@ const cleanCount = computed(() => (clean.value || []).filter((x) => x.on).reduce
       <label v-for="x in clean" :key="x.key" class="opt"><Checkbox v-model="x.on" binary /><span class="grow ellipsis">{{ x.label }}<span v-if="x.pluginGone" class="faint"> · {{ $t('settings.fields.clean.pluginGone') }}</span></span><span class="mono small faint">{{ n(x.values) }}</span></label>
     </div>
     <div class="row dfoot"><span class="grow" /><Button :label="$t('settings.fields.clean.remove', { n: n(cleanCount) })" severity="danger" :disabled="!cleanCount" @click="doClean" /><Button :label="$t('common.cancel')" severity="secondary" @click="clean = null" /></div>
+  </Dialog>
+
+  <Dialog :visible="!!pruneAsk" @update:visible="(v) => !v && (pruneAsk = null)" modal :header="$t('settings.fields.orphans.title')" :style="{ width: 'min(33.57rem, 92vw)' }">
+    <p>{{ $t('settings.fields.orphans.body') }}</p>
+    <div class="deps">
+      <label v-for="x in pruneAsk" :key="x.key" class="opt"><Checkbox v-model="x.on" binary /><span class="grow ellipsis">{{ x.label }} <span class="faint">· {{ ownerName(x.owner) }} · <span class="mono">{{ x.key }}</span></span></span><span class="mono small faint">{{ n(x.values) }}</span></label>
+    </div>
+    <div class="row dfoot"><span class="grow" /><Button :label="$t('settings.fields.orphans.confirm', { count: n(pruneSelected.length) }, pruneSelected.length)" severity="danger" :disabled="!pruneSelected.length" @click="doPrune" /><Button :label="$t('common.cancel')" severity="secondary" @click="pruneAsk = null" /></div>
   </Dialog>
 </template>
 

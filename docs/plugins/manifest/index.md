@@ -46,6 +46,10 @@ Requested permissions: `metadata.read`, `metadata.write`, `organize`, `files.rea
 <div class="curio-meta"><span class="curio-badge">object[]</span><span class="curio-badge curio-badge--muted">Default: []</span></div>
 Typed custom metadata fields registered by this plugin. See [Field declarations](fields.md).
 
+## write_fields {#write-fields}
+<div class="curio-meta"><span class="curio-badge">string[]</span><span class="curio-badge curio-badge--muted">Default: []</span></div>
+Existing field keys owned by other plugins that this plugin may write through `item.update` (with `metadata.write` granted) without registering, indexing or duplicating those fields in filters.
+
 ## extractors {#extractors}
 <div class="curio-meta"><span class="curio-badge">object[]</span><span class="curio-badge curio-badge--muted">Default: []</span></div>
 Declarative (`png_text`, `regex`, `json`), hidden-page (`page`) or CLI (`command`) metadata readers. See [Extractor declarations](extractors.md).

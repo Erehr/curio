@@ -120,20 +120,23 @@ pub struct Caller {
     /// A paired browser extension's token (`pair::REFUSED`).
     #[serde(default)]
     pub paired: bool,
+    /// Existing field keys this plugin declared in `write_fields` to update without owning them.
+    #[serde(default)]
+    pub write_fields: Vec<String>,
 }
 
 impl Caller {
     pub fn window() -> Caller {
-        Caller { kind: CallerKind::Window, name: "window".into(), perms: Perm::ALL.to_vec(), libraries: vec![], plugin: None, token: None, paired: false }
+        Caller { kind: CallerKind::Window, name: "window".into(), perms: Perm::ALL.to_vec(), libraries: vec![], plugin: None, token: None, paired: false, write_fields: vec![] }
     }
 
     pub fn from_token(t: &tokens::ApiToken, kind: CallerKind) -> Caller {
-        Caller { kind, name: t.name.clone(), perms: t.known_perms(), libraries: t.libraries.clone(), plugin: None, token: Some(t.id.clone()), paired: t.paired }
+        Caller { kind, name: t.name.clone(), perms: t.known_perms(), libraries: t.libraries.clone(), plugin: None, token: Some(t.id.clone()), paired: t.paired, write_fields: vec![] }
     }
 
     /// A plugin's pages and programs, with what was granted to it.
     pub fn plugin(p: &crate::core::plugins::manifest::Plugin) -> Caller {
-        Caller { kind: CallerKind::Plugin, name: p.manifest.name.clone(), perms: p.api_perms(), libraries: vec![], plugin: Some(p.manifest.id.clone()), token: None, paired: false }
+        Caller { kind: CallerKind::Plugin, name: p.manifest.name.clone(), perms: p.api_perms(), libraries: vec![], plugin: Some(p.manifest.id.clone()), token: None, paired: false, write_fields: p.manifest.write_fields.clone() }
     }
 
     pub fn may(&self, p: Perm) -> bool {

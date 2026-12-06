@@ -407,6 +407,9 @@ pub struct Manifest {
     pub permissions: Vec<String>,
     #[serde(default)]
     pub fields: Vec<FieldDef>,
+    /// Existing field keys owned by other plugins that this plugin may write via `item.update` without declaring or indexing them itself.
+    #[serde(default)]
+    pub write_fields: Vec<String>,
     #[serde(default)]
     pub extractors: Vec<ExtractorDecl>,
     /// one plugin can register any number of widgets

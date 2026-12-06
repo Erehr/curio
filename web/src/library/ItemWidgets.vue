@@ -387,7 +387,7 @@ const partTip = (p) => (p.status === 'Ok' ? p.name : p.status === 'Offline' ? t(
 
       <FieldEditor v-else-if="info?.field" :field="info.field" :values="values[info.field.id] || []" :ids="[a.id]" :readonly="!!info.field.read_only" no-label />
       <template v-else-if="info?.plugin">
-        <FieldEditor v-for="f in pluginFields" :key="f.id" :field="f" :values="values[f.id] || []" :ids="[a.id]" :suffixes="suffixesOf(f)" readonly />
+        <FieldEditor v-for="f in pluginFields" :key="f.id" :field="f" :values="values[f.id] || []" :ids="[a.id]" :suffixes="suffixesOf(f)" readonly :no-label="pluginFields.length === 1 && f.widget === 'chips'" />
       </template>
     </div>
   </div>
@@ -441,12 +441,9 @@ textarea.field { line-height: 1.5; }
 .flag-btn.exp { color: var(--warning); }
 /* rows as tall and as large as the Library's folders, so the two sidebars' lists read alike */
 .kv { display: flex; justify-content: space-between; align-items: center; gap: calc(0.84rem * var(--g)); min-height: round(2.1rem * var(--row), 1px); line-height: 1.3; font-size: 1rem; }
-/* a label longer than the room wraps, in any language, and dates and sizes stay whole */
-.kv > span:first-child { flex: 0 1 auto; min-width: 0; color: var(--text); overflow-wrap: break-word; }
-.kv > span:last-child { min-width: 0; text-align: right; }
-.kv .mono { flex-shrink: 0; color: var(--text-muted); font-size: 0.92rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* a list of types is the one value long enough to give way: it takes the room the label leaves and ends in an ellipsis */
-.kv .mono.long { flex: 1 1 0; min-width: 0; }
+.kv > span:first-child { flex: none; color: var(--text); white-space: nowrap; }
+.kv > span:last-child { flex: 0 1 auto; min-width: 0; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kv .mono { color: var(--text-muted); font-size: 0.92rem; }
 .path { font-size: 0.92rem; color: var(--text-muted); word-break: break-all; user-select: text; margin: calc(0.42rem * var(--g)) 0; }
 .wrap { flex-wrap: wrap; }
 .ok { color: var(--success); }
