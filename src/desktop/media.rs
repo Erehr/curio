@@ -164,25 +164,29 @@ pub(super) async fn page_jobs(state: tauri::State<'_, AppState>, limit: i64, ski
     let contrib = state.with_lib(|l| Ok(l.contributions()))?;
     Ok(rows
         .into_iter()
-        .filter_map(|(id, uid, ext)| contrib.page_thumb(&ext).map(|t| serde_json::json!({ "id": id, "uid": uid, "ext": ext, "plugin": t.plugin, "page": t.page, "size": t.size })))
+        .filter_map(|(id, uid, ext, ver)| contrib.page_thumb(&ext).map(|t| serde_json::json!({ "id": id, "uid": uid, "ext": ext, "ver": ver, "plugin": t.plugin, "page": t.page, "size": t.size })))
         .collect())
 }
 
 /// A plugin page's thumbnail, or none: the system's thumbnailer then gets a try.
 #[tauri::command]
-pub(super) async fn page_job_done(app: tauri::AppHandle, id: i64, image: Option<String>, width: Option<i64>, height: Option<i64>) -> R<()> {
-    tauri::async_runtime::spawn_blocking(move || window_thumb_done(&app.state::<AppState>(), id, image, width, height, None))
+pub(super) async fn page_job_done(app: tauri::AppHandle, id: i64, ver: Option<i64>, image: Option<String>, width: Option<i64>, height: Option<i64>) -> R<()> {
+    tauri::async_runtime::spawn_blocking(move || window_thumb_done(&app.state::<AppState>(), id, ver, image, width, height, None))
         .await
         .map_err(|e| e.to_string())?
 }
 
-fn window_thumb_done(state: &AppState, id: i64, image: Option<String>, width: Option<i64>, height: Option<i64>, duration: Option<f64>) -> R<()> {
+fn window_thumb_done(state: &AppState, id: i64, expected_ver: Option<i64>, image: Option<String>, width: Option<i64>, height: Option<i64>, duration: Option<f64>) -> R<()> {
     let a = state.read(|db| db.asset(id)?.ok_or_else(|| "not found".to_string()))?;
+    let ver = expected_ver.unwrap_or(a.thumb_ver);
+    // drop stale answers (especially failures) if the item was invalidated again while the page worked
+    if a.thumb_ver != ver {
+        return Ok(());
+    }
     let dir = state.thumbs_dir.read().clone().ok_or("No library is open")?;
     let picture = image
         .and_then(|data| decode_picture(&data).ok())
         .or_else(|| crate::core::thumbs::shell::thumbnail(Path::new(&a.abs_path), crate::core::thumbs::shell::NATIVE_THUMB_DEFAULT).ok());
-    let ver = a.thumb_ver;
     let dest = crate::core::thumbs::thumb_path(&dir, &a.uid, ver);
     let current = state.read(|db| Ok(db.conn.query_row("SELECT thumb_ver FROM assets WHERE id = ?", [id], |r| r.get::<_, i64>(0)).ok()))?;
     if current != Some(ver) {

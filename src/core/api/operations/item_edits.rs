@@ -426,12 +426,13 @@ pub(super) fn item_preview_url(c: &Ctx, p: PreviewParams) -> ApiResult {
 pub(super) fn item_file_url(c: &Ctx, p: OneItem) -> ApiResult {
     let id = one_id(c, &p.id)?;
     // judged by the item's state rather than the file this instant, which may be in the middle of being replaced
-    let (ok, ext) = read_checked(c, |db| Ok(db.asset(id)?.map(|a| (a.status == crate::core::model::Availability::Ok, a.ext)).ok_or_else(|| not_found("No such item"))))?;
+    let (ok, ext, ver) = read_checked(c, |db| Ok(db.asset(id)?.map(|a| (a.status == crate::core::model::Availability::Ok, a.ext, a.thumb_ver)).ok_or_else(|| not_found("No such item"))))?;
     if !ok {
         return Err(file_missing());
     }
     let url = c.host.page_file(id, &ext).ok_or_else(|| ApiError::new("not_allowed", "Only a plugin's page reads files by address"))?;
-    Ok(json!({ "url": url }))
+    // cache-bust across file rewrites so WebView2 never mixes cached 206 byte ranges from an older file version
+    Ok(json!({ "url": format!("{url}?v={ver}") }))
 }
 
 #[derive(Deserialize, JsonSchema)]

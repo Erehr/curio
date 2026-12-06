@@ -271,18 +271,18 @@ impl Db {
         self.conn.query_row("SELECT count(*) FROM assets WHERE thumb_state = 5 AND status = 0 AND deleted = 0 AND part_of IS NULL", [], |r| r.get(0)).map_err(e)
     }
 
-    pub fn page_jobs(&self, limit: i64, skip: &[AssetId]) -> DbResult<Vec<(AssetId, String, String)>> {
+    pub fn page_jobs(&self, limit: i64, skip: &[AssetId]) -> DbResult<Vec<(AssetId, String, String, i64)>> {
         if skip.is_empty() {
-            let mut st = self.conn.prepare_cached("SELECT id, uid_text(uid), ext FROM assets WHERE thumb_state = 5 AND status = 0 AND deleted = 0 AND part_of IS NULL ORDER BY added_at DESC LIMIT ?").map_err(e)?;
-            let rows = st.query_map(params![limit], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).map_err(e)?;
+            let mut st = self.conn.prepare_cached("SELECT id, uid_text(uid), ext, thumb_ver FROM assets WHERE thumb_state = 5 AND status = 0 AND deleted = 0 AND part_of IS NULL ORDER BY added_at DESC LIMIT ?").map_err(e)?;
+            let rows = st.query_map(params![limit], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))).map_err(e)?;
             return rows.collect::<Result<Vec<_>, _>>().map_err(e);
         }
         let skip = &skip[..skip.len().min(500)];
-        let sql = format!("SELECT id, uid_text(uid), ext FROM assets WHERE thumb_state = 5 AND status = 0 AND deleted = 0 AND part_of IS NULL AND id NOT IN ({}) ORDER BY added_at DESC LIMIT ?", vec!["?"; skip.len()].join(", "));
+        let sql = format!("SELECT id, uid_text(uid), ext, thumb_ver FROM assets WHERE thumb_state = 5 AND status = 0 AND deleted = 0 AND part_of IS NULL AND id NOT IN ({}) ORDER BY added_at DESC LIMIT ?", vec!["?"; skip.len()].join(", "));
         let mut p: Vec<rusqlite::types::Value> = skip.iter().map(|i| rusqlite::types::Value::Integer(*i)).collect();
         p.push(rusqlite::types::Value::Integer(limit));
         let mut st = self.conn.prepare(&sql).map_err(e)?;
-        let rows = st.query_map(rusqlite::params_from_iter(p.iter()), |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).map_err(e)?;
+        let rows = st.query_map(rusqlite::params_from_iter(p.iter()), |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))).map_err(e)?;
         rows.collect::<Result<Vec<_>, _>>().map_err(e)
     }
 

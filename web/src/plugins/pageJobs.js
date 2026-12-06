@@ -95,7 +95,7 @@ async function thumbnail(job) {
   } catch {
     /* reported as no picture: the system's thumbnailer then gets a try */
   }
-  await call('page_job_done', { id: job.id, image: answer?.data ?? null, width: answer?.width ?? null, height: answer?.height ?? null })
+  await call('page_job_done', { id: job.id, ver: job.ver ?? null, image: answer?.data ?? null, width: answer?.width ?? null, height: answer?.height ?? null })
 }
 
 // a frame or an address that can't be had leaves the file queued, for this window's next start
@@ -170,17 +170,18 @@ export function startPageJobs() {
     }
     tick()
   }
+  const thumbKey = (j) => `${j.id}:${j.ver ?? 0}`
   loop(() =>
     drain(
       async (under) => {
         const now = Date.now()
-        for (const [id, at] of madeThumbs) if (now - at > ANSWERED_MS) madeThumbs.delete(id)
-        // the library reads only so many: those under way and the latest made first
-        const skip = [...under.map((j) => j.id), ...[...madeThumbs.keys()].reverse(), ...gaveUpThumbs]
-        return (await call('page_jobs', { limit: BATCH, skip })).filter((j) => !gaveUpThumbs.has(j.id) && !madeThumbs.has(j.id))
+        for (const [k, at] of madeThumbs) if (now - at > ANSWERED_MS) madeThumbs.delete(k)
+        // pass only active and failed ids to skip so an item whose thumb_ver moved on is picked up right away
+        const skip = [...under.map((j) => j.id), ...gaveUpThumbs]
+        return (await call('page_jobs', { limit: BATCH, skip })).filter((j) => !gaveUpThumbs.has(j.id) && !madeThumbs.has(thumbKey(j)))
       },
       (j) => j.id,
-      (j) => thumbnail(j).then(() => madeThumbs.set(j.id, Date.now()), () => gaveUpThumbs.add(j.id)),
+      (j) => thumbnail(j).then(() => madeThumbs.set(thumbKey(j), Date.now()), () => gaveUpThumbs.add(j.id)),
     ),
   )
   const readKey = (j) => `${j.id}|${j.reader}`

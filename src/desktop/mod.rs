@@ -130,6 +130,7 @@ struct FileToken {
     item: AssetId,
     siblings: bool,
     seq: u64,
+    own_names: Vec<String>,
 }
 
 /// A tool's window.

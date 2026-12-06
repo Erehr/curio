@@ -145,6 +145,12 @@ impl api::Host for FrameHost {
         // the same item keeps its token, so a page's addresses for it stay the same and what the web view kept of them serves again
         if let Some((token, t)) = map.iter_mut().find(|(_, t)| t.plugin == self.plugin && t.item == item && t.siblings == siblings) {
             t.seq = seq;
+            if !t.own_names.iter().any(|n| n == &name) {
+                if t.own_names.len() >= 8 {
+                    t.own_names.remove(0);
+                }
+                t.own_names.push(name.clone());
+            }
             return Some(format!("{}/{}/~item/{token}/{}", plugin_origin(&self.plugin), self.plugin, url_segment(&name)));
         }
         let token = new_token();
@@ -152,7 +158,7 @@ impl api::Host for FrameHost {
             let floor = seq.saturating_sub(FRAME_TOKENS as u64 / 2);
             map.retain(|_, t| t.seq >= floor);
         }
-        map.insert(token.clone(), FileToken { plugin: self.plugin.clone(), item, siblings, seq });
+        map.insert(token.clone(), FileToken { plugin: self.plugin.clone(), item, siblings, seq, own_names: vec![name.clone()] });
         Some(format!("{}/{}/~item/{token}/{}", plugin_origin(&self.plugin), self.plugin, url_segment(&name)))
     }
     fn page_write(&self, w: api::PageWrite) -> Option<String> {
@@ -420,8 +426,12 @@ fn serve_item_file(app: &tauri::AppHandle, id: &str, rest: &str, range: Option<&
     // a file grouped into the item, by its name, wherever it is and whatever the page's formats; a model names its textures with the folders they were in when it was made
     let Ok(Some(file)) = app.state::<AppState>().read(|db| Ok(db.abs_path(t.item))) else { return missing() };
     let (Some(dir), Ok(own)) = (file.parent(), file.canonicalize()) else { return missing() };
+    let decoded_rel = plugins::pages::percent_decode(rel);
     let file = if let Some(f) = plugins::pages::page_file(dir, rel).filter(|f| *f == own) {
         f
+    } else if decoded_rel.as_deref().is_some_and(|r| !r.contains('/') && !r.contains('\\') && t.own_names.iter().any(|n| n == r)) && own.is_file() {
+        // the item was renamed while a plugin page was still reading slices of it via its previous address
+        own
     } else {
         let wanted = plugins::pages::percent_decode(rel).unwrap_or_default().to_lowercase();
         let wanted = wanted.rsplit('/').next().unwrap_or_default().to_string();
