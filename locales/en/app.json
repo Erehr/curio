@@ -621,7 +621,7 @@
         "deleteField": "Delete field",
         "label": "Label",
         "key": "key (auto)",
-        "options": "a, b or value: label",
+        "optionsHint": "One option per line. To show a different label, write value : label.",
         "create": "Create",
         "delete": "Delete"
       },

@@ -168,7 +168,7 @@ const inlineAddon = computed(() => !props.noLabel && labelMode.value === 'inline
       <template v-else-if="hasLinks">
         <div v-for="(r, i) in keyedRows" :key="i" class="ro-row">
           <span class="ro-name">{{ r.name }}</span>
-          <a v-if="r.href" class="ro-val ro-link" :href="r.href" @click.prevent.stop="openUrl(r.href)">{{ r.label }}</a>
+          <a v-if="r.href" class="ro-val ro-link" :href="r.href" draggable="false" @click.prevent.stop="openUrl(r.href)" @mousedown.middle.prevent @auxclick.prevent @dragstart.prevent>{{ r.label }}</a>
           <span v-else class="ro-val">{{ r.label }}</span>
           <button v-if="byHand && i === 0" class="icon-btn mini" v-tooltip="$t('inspector.field.restoreTip')" :aria-label="$t('inspector.field.restore')" @click.stop="commit(null)"><AppIcon name="pencil-check" :size="13" /></button>
         </div>
@@ -185,7 +185,7 @@ const inlineAddon = computed(() => !props.noLabel && labelMode.value === 'inline
       <template v-else>
         <div v-for="(r, i) in roRows2" :key="i" class="ro-row" v-tooltip="off ? { value: $t('inspector.field.notIndexed'), showDelay: 800 } : undefined">
           <span class="ro-name">{{ rowLabel }}</span>
-          <a v-if="r.href" class="ro-val ro-link" :href="r.href" @click.prevent.stop="openUrl(r.href)">{{ r.label }}</a>
+          <a v-if="r.href" class="ro-val ro-link" :href="r.href" draggable="false" @click.prevent.stop="openUrl(r.href)" @mousedown.middle.prevent @auxclick.prevent @dragstart.prevent>{{ r.label }}</a>
           <span v-else class="ro-val">{{ r.label }}</span>
           <button v-if="byHand && i === 0" class="icon-btn mini" v-tooltip="$t('inspector.field.restoreTip')" :aria-label="$t('inspector.field.restore')" @click.stop="commit(null)"><AppIcon name="pencil-check" :size="13" /></button>
         </div>

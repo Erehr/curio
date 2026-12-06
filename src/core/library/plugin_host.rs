@@ -66,9 +66,17 @@ pub(super) fn load_plugins(db: &Db, ctx: &Ctx, dirs: &[PathBuf]) {
     if let Err(e) = db.prune_plugin_states(&present) {
         logging::warn(&format!("prune plugin states: {e}"));
     }
+    // the full-text index holds value labels too: fields whose labels changed have their items' rows rebuilt once the writer runs
+    let labels_before: HashMap<String, std::collections::BTreeMap<String, FieldValueMeta>> = db.fields().unwrap_or_default().into_iter().map(|f| (f.key, f.values)).collect();
+    let mut relabelled = Vec::new();
     for f in &contrib.fields {
-        if let Err(e) = db.register_field(f) {
-            logging::warn(&format!("plugin field {}: {e}", f.key));
+        match db.register_field(f) {
+            Ok(id) => {
+                if f.in_text_search() && labels_before.get(&f.key).is_some_and(|old| *old != f.values) {
+                    relabelled.push(id);
+                }
+            }
+            Err(e) => logging::warn(&format!("plugin field {}: {e}", f.key)),
         }
     }
     let mut declared_by_owner: HashMap<String, HashSet<String>> = HashMap::new();
@@ -95,6 +103,7 @@ pub(super) fn load_plugins(db: &Db, ctx: &Ctx, dirs: &[PathBuf]) {
             logging::warn(&format!("plugin fields: {e}"));
         }
     }
+    ctx.reindex_text(db, &relabelled);
     if let Err(e) = db.set_known_readers(&contrib.known_readers) {
         logging::warn(&format!("readers: {e}"));
     }

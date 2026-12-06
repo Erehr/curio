@@ -9,7 +9,7 @@ Open **Settings › Fields** (from the main menu › **Fields** or **Settings �
 1. Enter a **Label** (required).
 2. Optionally enter a **key**. If left blank, Curio derives one from the label using lowercase letters, digits, `_` and `.`.
 3. Choose one of the 11 supported types from **Type**.
-4. For **Single choice** or **Multiple choice**, optionally enter comma-separated allowed options (`a, b, c`). Leave options empty to allow free-form values.
+4. For **Single choice** or **Multiple choice**, optionally enter the allowed options, one per line. To show a label other than the stored value, write `value : label` (for example `unread : Not started`); only a colon followed by a space splits a line, so values such as `16:9` stay whole. Leave options empty to allow free-form values.
 5. Click **Create** (or press ++enter++).
 
 Field keys cannot collide with built-in query properties (`name`, `tag`, `rating`, `size` and similar). Click any custom field row to expand its settings and inspect its key, type and options. From there you can toggle **Inspector and columns**, mark it **Read-only** (rendered like **Properties** rows and hidden when empty, for values populated via the API, actions or batch edit), choose its Inspector **Label** placement (**Hidden**, **Inline** or **Above**), limit **Applies to** by asset kinds or file extensions, or choose its **Filter** control. Use the row's switch to turn a field off without losing its stored values.
@@ -64,10 +64,11 @@ Expand any active field row in **Settings › Fields** to control where and how 
 | Setting | What it controls |
 |---|---|
 | **Shown › Inspector and columns** | Controls whether the field appears in the Inspector (**Custom fields** widget) and as a List view column. You can also place any field as its own Inspector widget in **Edit layout** (which moves it out of **Custom fields** to avoid duplicates). |
+| **Options** *(custom choice fields)* | The allowed options, one per line, each `value` or `value : label`. Labels show in the Inspector, filters, columns and smart folder rules, and search finds items by them. |
 | **Read-only** *(custom fields)* | Displays the field as a read-only `Properties`-style row and hides it when empty; values can still be set through the API, actions or batch edit. |
 | **Label** *(custom fields)* | Sets how editable fields show their label in the Inspector: **Hidden** (placeholder only, default), **Inline** (prefix addon inside the input) or **Above**. |
 | **Applies to** *(custom fields)* | Optional asset kinds and/or comma-separated file extensions. Leave both blank to apply to every file; when either is set, the field appears only on matching items. |
-| **Filter** | Sets the filter popover style: **Auto** (chosen from the field type), **List** (checklist where each value can be included, excluded or ignored), **Range** (min/max numeric or date bounds), **Keywords** (comma-separated word matching) or **Yes / No** (has a value or empty). |
+| **Filter** | Sets the filter popover style: **Auto** (chosen from the field type), **List** (checklist where each value can be included, excluded or ignored), **Range** (min/max numeric or date bounds), **Keywords** (comma-separated word matching), **Yes / No** (has a value or empty) or **None** (left out of the Filter bar). |
 
 ## Pairs & groups
 

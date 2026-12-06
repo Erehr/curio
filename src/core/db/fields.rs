@@ -228,12 +228,6 @@ impl Db {
                         params![json, d.ftype.as_str(), now, id],
                     )
                     .map_err(e)?;
-                if old.values != d.values && d.in_text_search() {
-                    let holders = self.holders(&[id])?;
-                    if !holders.is_empty() {
-                        self.refresh_fts(&holders)?;
-                    }
-                }
                 Ok(id)
             }
         }

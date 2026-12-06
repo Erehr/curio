@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import Select from 'openvue/select'
 import InputText from 'openvue/inputtext'
+import Textarea from 'openvue/textarea'
 import Button from 'openvue/button'
 import Checkbox from 'openvue/checkbox'
 import Dialog from 'openvue/dialog'
@@ -98,10 +99,12 @@ const saveExts = (f, raw) => {
   const cur = f.exts || []
   if (next.join(',') !== cur.join(',')) update(f, { exts: next })
 }
+// text left as it was isn't read again, so a choice that only reads as `value : label` (`Note: draft`) keeps its meaning
 const saveOptions = (f, raw) => {
-  const next = parseOptionPairs(raw)
-  if (formatOptionPairs(next.options, next.values) !== formatOptionPairs(f.options, f.values)) update(f, next)
+  const lines = raw.split('\n').map((s) => s.trim()).filter(Boolean).join('\n')
+  if (lines !== formatOptionPairs(f.options, f.values)) update(f, parseOptionPairs(raw))
 }
+const optionRows = (text) => Math.min(8, Math.max(3, String(text || '').split('\n').length))
 const scopeSummary = (f) => [...(f.kinds || []).map(kindLabel), ...(f.exts || []).map((e) => '.' + e)].join(', ')
 async function createField() {
   const x = nf.value
@@ -233,8 +236,11 @@ async function doPrune() {
           <InputText v-model="nf.label" :placeholder="$t('settings.fields.own.label')" class="grow-in" @keydown.enter="createField" />
           <InputText v-model="nf.key" :placeholder="$t('settings.fields.own.key')" class="narrow" />
           <Select v-model="nf.type" :options="TYPES" :optionLabel="typeName" class="type-in" />
-          <InputText v-if="nf.type.endsWith('select')" v-model="nf.options" :placeholder="$t('settings.fields.own.options')" class="opts-in" />
           <Button :label="$t('settings.fields.own.create')" size="small" :disabled="!nf.label.trim()" @click="createField" />
+        </div>
+        <div v-if="nf.type.endsWith('select')" class="opts-box">
+          <Textarea v-model="nf.options" :rows="optionRows(nf.options)" :aria-label="$t('settings.fields.row.options')" class="opts-in" spellcheck="false" />
+          <span class="s-desc">{{ $t('settings.fields.own.optionsHint') }}</span>
         </div>
       </div>
       <template v-for="f in own" :key="f.key">
@@ -264,7 +270,11 @@ async function doPrune() {
         <div v-if="f.indexed !== false && open === f.key" class="fbody">
           <span class="s-desc">{{ $t('settings.fields.row.key') }}</span><span><code>{{ f.key }}</code> <span class="s-desc">{{ typeName(f.type) }}</span></span>
           <template v-if="f.type.endsWith('select')">
-            <span class="s-desc">{{ $t('settings.fields.row.options') }}</span><InputText :modelValue="formatOptionPairs(f.options, f.values)" size="small" class="exts-in" :placeholder="$t('settings.fields.own.options')" @blur="saveOptions(f, $event.target.value)" @keydown.enter="$event.target.blur()" />
+            <span class="s-desc opts-lbl">{{ $t('settings.fields.row.options') }}</span>
+            <div class="opts-box">
+              <Textarea :modelValue="formatOptionPairs(f.options, f.values)" :rows="optionRows(formatOptionPairs(f.options, f.values))" class="opts-in" spellcheck="false" :aria-label="$t('settings.fields.row.options')" @blur="saveOptions(f, $event.target.value)" />
+              <span class="s-desc">{{ $t('settings.fields.own.optionsHint') }}</span>
+            </div>
           </template>
           <span class="s-desc">{{ $t('settings.fields.row.shown') }}</span><label class="opt"><Checkbox :modelValue="f.visible" binary @update:modelValue="(v) => update(f, { visible: v })" /> {{ $t('settings.fields.row.inspector') }}</label>
           <span class="s-desc">{{ $t('settings.fields.row.readOnly') }}</span><label class="opt"><Checkbox :modelValue="!!f.read_only" binary @update:modelValue="(v) => update(f, { readOnly: v })" /> {{ $t('settings.fields.row.readOnlyDesc') }}</label>
@@ -403,7 +413,9 @@ async function doPrune() {
 <style scoped>
 .grow-in { flex: 1 1 11.19rem; min-width: 0; }
 .narrow { width: round(8.39rem, 1px); }
-.opts-in { width: round(12.5rem, 1px); }
+.opts-box { display: flex; flex-direction: column; gap: calc(0.28rem * var(--g)); }
+.create-bar .opts-box { margin-top: calc(0.56rem * var(--g)); }
+.opts-in { width: min(22rem, 100%); font-size: 0.92rem; resize: vertical; }
 .type-in { width: round(9.79rem, 1px); }
 .frow { cursor: pointer; padding: calc(0.56rem * var(--g)) calc(0.98rem * var(--g)); min-height: round(2.8rem, 1px); gap: calc(0.63rem * var(--g)); }
 .frow:hover { background: var(--hover); }
@@ -413,7 +425,7 @@ async function doPrune() {
 .frow.off .s-meta { opacity: 0.55; }
 .chev-pad { visibility: hidden; flex: none; }
 .fbody { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); align-items: center; gap: calc(0.56rem * var(--g)) calc(0.7rem * var(--g)); padding: calc(0.35rem * var(--g)) calc(1.05rem * var(--g)) calc(0.84rem * var(--g)) calc(2.45rem * var(--g)); background: var(--surface-3); }
-.scope-lbl { align-self: start; padding-top: 0.28rem; }
+.scope-lbl, .opts-lbl { align-self: start; padding-top: 0.28rem; }
 .scope-box { display: flex; flex-direction: column; gap: calc(0.42rem * var(--g)); }
 .kind-pills { display: flex; flex-wrap: wrap; gap: calc(0.28rem * var(--g)); }
 .kind-pill { border: 1px solid var(--border); background: var(--surface-2); color: var(--text-muted); border-radius: calc(5px * var(--r)); padding: 0.18rem 0.52rem; font: inherit; font-size: 0.85rem; cursor: pointer; }

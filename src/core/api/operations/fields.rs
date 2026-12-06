@@ -1,7 +1,7 @@
 //! Custom fields and the readers that fill them.
 
 use crate::core::api::operations::write;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -159,11 +159,15 @@ pub(super) fn field_define(c: &Ctx, p: FieldDefine) -> ApiResult {
         ($($name:ident),*) => { $(if let Some(v) = p.$name { f.$name = v; })* };
     }
     set!(label, description, options, format, widget, visible, sort_order, own_filter, filter_kind, needs_scan, read_only, label_style);
+    let mut relabelled = false;
     if let Some(values) = p.values {
-        f.values = values.into_iter().filter_map(|(k, v)| {
+        let next: BTreeMap<String, FieldValueMeta> = values.into_iter().filter_map(|(k, v)| {
             let (k, label) = (k.trim().to_string(), v.label.trim().to_string());
-            (!k.is_empty() && !label.is_empty()).then_some((k, FieldValueMeta { label, extra: Default::default() }))
+            let extra = f.values.get(&k).map(|m| m.extra.clone()).unwrap_or_default();
+            (!k.is_empty() && !label.is_empty()).then_some((k, FieldValueMeta { label, extra }))
         }).collect();
+        relabelled = f.id != 0 && next != f.values;
+        f.values = next;
     }
     if let Some(kinds) = p.kinds {
         f.kinds = kinds.into_iter().map(|s| s.trim().to_ascii_lowercase()).filter(|s| !s.is_empty()).collect();
@@ -197,6 +201,7 @@ pub(super) fn field_define(c: &Ctx, p: FieldDefine) -> ApiResult {
             f.needs_scan = false;
         }
     }
+    let relabelled = (relabelled && switch.is_none() && f.in_text_search()).then_some(f.id);
     let switched = write_for(c, move |db| {
         db.define_field(&f)?;
         let mut switched = vec![f.clone()];
@@ -213,8 +218,8 @@ pub(super) fn field_define(c: &Ctx, p: FieldDefine) -> ApiResult {
         }
         Ok((if switch.is_some() { switched } else { vec![] }, Changed::parts(Parts::FIELDS)))
     })?;
-    // the full-text index holds the indexed fields' text: switching one rebuilds the rows of the items holding it
-    let text: Vec<i64> = switched.iter().filter(|g| matches!(g.ftype, FieldType::Text | FieldType::SingleSelect | FieldType::MultiSelect | FieldType::Url)).map(|g| g.id).collect();
+    // the full-text index holds the indexed fields' text and value labels: switching one or changing its labels rebuilds the rows of the items holding it
+    let text: Vec<i64> = switched.iter().filter(|g| matches!(g.ftype, FieldType::Text | FieldType::SingleSelect | FieldType::MultiSelect | FieldType::Url)).map(|g| g.id).chain(relabelled).collect();
     if !text.is_empty() {
         with_library(c.host, |lib| {
             lib.reindex_text(text);

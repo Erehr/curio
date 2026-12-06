@@ -180,29 +180,23 @@ export function formatFieldText(field, raw) {
   return s
 }
 
-/** Parse comma-separated choices, each either `value` or `value: label`. */
+/** Choices one per line, each `value` or `value : label`; only a colon followed by a space splits, so `16:9` and addresses stay whole. */
 export function parseOptionPairs(raw) {
   const options = []
   const values = {}
-  for (const part of String(raw || '').split(',')) {
-    const trimmed = part.trim()
-    if (!trimmed) continue
-    const colon = trimmed.indexOf(':')
-    if (colon > 0) {
-      const val = trimmed.slice(0, colon).trim()
-      const lab = trimmed.slice(colon + 1).trim()
-      if (!val) continue
-      if (!options.includes(val)) options.push(val)
-      if (lab) values[val] = { label: lab }
-    } else if (!options.includes(trimmed)) {
-      options.push(trimmed)
-    }
+  for (const line of String(raw || '').split('\n')) {
+    const m = /^(.*?):\s+(.*)$/.exec(line.trim())
+    const val = (m ? m[1] : line).trim()
+    const lab = m ? m[2].trim() : ''
+    if (!val) continue
+    if (!options.includes(val)) options.push(val)
+    if (lab && lab !== val) values[val] = { label: lab }
   }
   return { options, values }
 }
 
-/** Format choices back to comma-separated `value` or `value: label` entries. */
-export const formatOptionPairs = (options = [], values = {}) => options.map((v) => (values?.[v]?.label ? `${v}: ${values[v].label}` : v)).join(', ')
+/** Choices back to one `value` or `value : label` per line. */
+export const formatOptionPairs = (options = [], values = {}) => options.map((v) => (values?.[v]?.label ? `${v} : ${values[v].label}` : v)).join('\n')
 
 // what a field's owner is called and its icon where fields are grouped by it
 const OWNERS = { user: 'user', 'builtin.format.image': 'image', 'builtin.format.video': 'video', 'builtin.format.audio': 'audio', 'builtin.format.document': 'document', 'builtin.format.archive': 'archive', 'builtin.format': 'format' }

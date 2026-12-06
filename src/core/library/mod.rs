@@ -191,6 +191,18 @@ impl Ctx {
         let _ = self.writer.send(WriterJob::Run(Box::new(f)));
     }
 
+    /// Rebuilds the full-text rows of the items holding these fields' values, a chunk per edit so other edits get their turn.
+    pub fn reindex_text(&self, db: &Db, field_ids: &[i64]) {
+        let ids = match db.holders(field_ids) {
+            Ok(ids) => ids,
+            Err(e) => return logging::warn(&format!("search index: {e}")),
+        };
+        for chunk in ids.chunks(2000) {
+            let chunk = chunk.to_vec();
+            self.write(move |db, _| db.refresh_fts(&chunk).map(|_| Changed::default()));
+        }
+    }
+
     /// Have the scanner thread move managed files after their folders or trash state changed.
     pub fn kick_store(&self) {
         let _ = self.scanner.send(ScanJob::SyncStore);
@@ -658,14 +670,7 @@ impl Library {
 
     /// Rebuilds the full-text rows of the items holding these fields' values, a chunk per edit so other edits get their turn.
     pub fn reindex_text(&self, field_ids: Vec<i64>) {
-        let ids = match self.db.holders(&field_ids) {
-            Ok(ids) => ids,
-            Err(e) => return logging::warn(&format!("search index: {e}")),
-        };
-        for chunk in ids.chunks(2000) {
-            let chunk = chunk.to_vec();
-            self.write(move |db, _| db.refresh_fts(&chunk).map(|_| Changed::default()));
-        }
+        self.ctx.reindex_text(&self.db, &field_ids);
     }
 
     /// Queues readers for their files again (`scope`: only these items) and follows the queue as a job, "Reading metadata", which stops the read when cancelled. The receiver gets the job, none when nothing was queued, and how many files, once they are queued.
