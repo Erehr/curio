@@ -13,7 +13,7 @@ Click the **Actions** lightning button in the toolbar (or press ++g++) to open t
 
 - **Create**: Click **New action** at the bottom of the menu and enter a **Name** (required). Click the icon button beside it to pick a Tabler icon (defaults to the lightning bolt), optionally record a **Shortcut** and configure one or more **Steps**.
 - **Edit, duplicate or remove**: Hover an action in the **Actions** menu and open its overflow menu to **Edit**, **Duplicate** (creates `<Name> copy` directly below with no shortcut so keys do not collide) or **Remove** it.
-- **Add, remove and reorder steps**: Click **Add step** at the top of **Steps**, or click **+** or **−** on any row to insert or remove steps (at least one step is required). Drag a step's grip handle or use its up and down buttons to reorder steps. Steps run from top to bottom.
+- **Add, remove and reorder steps**: Click **Add step** at the top of **Steps**, or click **+** or **−** on any row to insert or remove steps (at least one step is required). Drag a step's grip handle to reorder steps. Steps run from top to bottom.
 
 Actions are stored in `<library>.curio/actions.json`, so each library keeps its own workflow set.
 
@@ -38,21 +38,23 @@ Five built-in steps edit metadata directly:
 
 | Step | What it takes | Behavior |
 |---|---|---|
-| **Rating** | `5` down to `1` stars, or **No rating** (`0`) | Sets the star rating on every selected asset |
+| **Rating** | **Stars** (`5` down to `1`, or **No rating**), **Favorite** (**On**, **Off** or **Toggle**) or **Explicit** (**On**, **Off** or **Toggle**) | Sets the star rating or updates the Favorite or Explicit flag on every selected asset |
 | **Set notes** | Text | Replaces the notes of every selected asset |
 | **Add to notes** | Text | Appends the text on a new line after each asset's existing notes (sets it directly if empty) |
 | **Set source URL** | Text | Replaces the source link of every selected asset |
 | **Set field** | Searchable field selector and value text | Sets the chosen custom or visible field to that value on every selected asset (creates a manual override for file-backed fields) |
 
-## File steps
+## File & window steps
 
-Four built-in steps act on previews, orientation or lifecycle:
+Six built-in steps act on previews, metadata, orientation, windows or lifecycle:
 
 | Step | Behavior |
 |---|---|
 | **Rotate** | Rotates each selected asset 90 degrees clockwise, following **Settings › Preview › Image viewer › Rotation** (**View only** or **Save to file**; **Read-only** locations always rotate view-only) |
 | **Refresh thumbnail** | Clears cached thumbnails for the selection and queues thumbnail regeneration |
 | **Refresh colors** | Re-extracts the dominant color palette for every selected asset |
+| **Refresh metadata** | Re-reads file metadata with active readers for every selected asset (manual overrides stay) |
+| **Open window** | Opens a built-in tool window (**Duplicates**, **Downloads**, **Batch rename**, **Compare**) or any window registered by an enabled plugin, passing the current selection; actions containing only **Open window** steps can run without a selection |
 | **Move to Trash** | Moves the selected assets to Trash (or trashes their membership in the active folder when run inside a folder view, matching ++delete++). See [File operations and trash](file-actions.md) |
 
 ## Plugin steps

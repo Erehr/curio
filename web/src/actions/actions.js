@@ -7,6 +7,9 @@ import { loadDetail } from '../library/selection.js'
 import { run, toast } from '../app/notify.js'
 import { call, errorText } from '../platform/ipc.js'
 import { t } from '../shared/i18n.js'
+import { openTool } from '../tools/tools.js'
+import { openDownloads } from '../tools/downloads.js'
+import { openPluginWindow } from '../plugins/pluginActions.js'
 
 // each step's type and what it takes; its name is `actions.steps.<type>` in the catalogs
 export const STEP_TYPES = [
@@ -24,11 +27,13 @@ export const STEP_TYPES = [
   ['rotate', null],
   ['thumb_refresh', null],
   ['colors_refresh', null],
+  ['metadata_refresh', null],
+  ['open_window', 'window'],
   ['trash', null],
 ]
 
 export const stepValue = (type) => STEP_TYPES.find((s) => s[0] === type)?.[1]
-export const newStep = (type = 'tags_add') => ({ type, tags: [], folders: [], rating: 5, text: '', field: '', value: '' })
+export const newStep = (type = 'tags_add') => ({ type, tags: [], folders: [], ratingKind: 'stars', rating: 5, flag: 'on', text: '', field: '', value: '', window: '' })
 
 export async function loadActions() {
   const list = await call('library_json', { name: 'actions', set: null }).catch(() => [])
@@ -73,9 +78,16 @@ async function runStep(step, ids) {
     case 'folders_clear':
       await edit.folder('clear', { ids })
       return
-    case 'rating':
-      await edit.rating(ids, Number(step.rating))
-      return
+    case 'rating': {
+      const kind = step.ratingKind || 'stars'
+      if (kind === 'stars') return edit.rating(ids, Number(step.rating))
+      const flag = step.flag || 'on'
+      if (flag === 'on' || flag === 'off') return edit[kind](ids, flag === 'on')
+      const missing = ids.filter((id) => !S.items.has(id) && S.detail?.asset?.id !== id)
+      const fetched = missing.length ? new Map((await call('item_summaries', { ids: missing }).catch(() => [])).map((r) => [r.id, r])) : null
+      const allOn = ids.every((id) => (S.items.get(id) || (S.detail?.asset?.id === id ? S.detail.asset : null) || fetched?.get(id))?.[kind])
+      return edit[kind](ids, !allOn)
+    }
     case 'note_set':
       await edit.text(ids, 'annotation', step.text)
       return
@@ -112,6 +124,12 @@ async function runStep(step, ids) {
     case 'colors_refresh':
       await call('item.refreshPalette', { ids })
       return
+    case 'metadata_refresh':
+      await call('field.rescan', { items: ids, mode: 'all' })
+      return
+    case 'open_window':
+      if (step.window) await openStepWindow(step.window, ids)
+      return
     case 'trash':
       edit.trash(ids, true)
       return
@@ -123,13 +141,38 @@ async function runStep(step, ids) {
   }
 }
 
+async function openStepWindow(target, ids) {
+  if (target === 'tool:downloads') return openDownloads()
+  if (target === 'tool:duplicates') return openTool('duplicates', ids, { action: 'find' })
+  if (target === 'tool:rename') return openTool('rename', ids)
+  if (target === 'tool:compare') return openTool('compare', ids.slice(0, 2))
+  if (target.startsWith('plugin:')) {
+    const rest = target.slice(7)
+    const slash = rest.indexOf('/')
+    if (slash > 0) return openPluginWindow(rest.slice(0, slash), rest.slice(slash + 1))
+  }
+}
+
+function stepNeedsItems(step) {
+  if (step.type === 'open_window') return false
+  if (step.type.startsWith('plugin:')) {
+    const key = step.type.slice(7)
+    const a = (S.contrib.actions || []).find((x) => `${x.plugin}::${x.id}` === key)
+    if (a?.selection === 'any') return false
+  }
+  return true
+}
+
 export async function runUserAction(a) {
   const ids = [...S.selected]
-  if (!ids.length) return toast(t('common.selectFirst'), 'error')
+  const needsItems = a.steps.some(stepNeedsItems)
+  if (needsItems && !ids.length) return toast(t('common.selectFirst'), 'error')
   try {
     for (const step of a.steps) await runStep(step, ids)
-    toast(t('actions.done', { name: a.name, count: ids.length }))
-    loadDetail()
+    if (needsItems) {
+      toast(t('actions.done', { name: a.name, count: ids.length }))
+      loadDetail()
+    }
   } catch (e) {
     toast(errorText(e), 'error')
   }

@@ -19,13 +19,19 @@ import { beginDrag, finalIndex } from '../app/dragDrop.js'
 import AppIcon from '../shared/AppIcon.vue'
 import AppChip from '../shared/AppChip.vue'
 import AppGroupedSelect from '../shared/AppGroupedSelect.vue'
-import { groupFields } from '../filters/query.js'
+import { groupFields, ownerName } from '../filters/query.js'
 
 // Create or edit an Action: a name, a shortcut and its steps.
 const form = ref(null)
 const open = computed(() => S.dialogs.action)
 watch(open, (a) => {
-  form.value = a ? JSON.parse(JSON.stringify(a.id ? a : { id: null, name: '', shortcut: '', steps: [newStep()] })) : null
+  if (!a) {
+    form.value = null
+    return
+  }
+  const copy = JSON.parse(JSON.stringify(a.id ? a : { id: null, name: '', shortcut: '', steps: [newStep()] }))
+  copy.steps = (copy.steps || []).map((s) => ({ ...newStep(s.type), ...s }))
+  form.value = copy
 })
 const canSave = computed(() => form.value?.name.trim() && form.value.steps.length)
 // what else has the key typed: saving takes it from them, as Settings › Shortcuts does
@@ -88,11 +94,6 @@ function pickFolders(e, step) {
   })
 }
 const folderName = (id) => S.sidebar.folders.find((f) => f.id === id)?.name || '?'
-function moveStep(i, d) {
-  const j = i + d
-  if (j < 0 || j >= form.value.steps.length) return
-  ;[form.value.steps[i], form.value.steps[j]] = [form.value.steps[j], form.value.steps[i]]
-}
 function dragStep(e, i) {
   beginDrag(e, {
     drop: (t, zone) => {
@@ -103,6 +104,42 @@ function dragStep(e, i) {
 }
 const fields = computed(() => S.sidebar.fields.filter((f) => f.owner === 'user' || f.visible))
 const fieldGroups = computed(() => groupFields(fields.value))
+const ratingKinds = computed(() => [
+  { value: 'stars', label: t('actions.dialog.stars'), icon: 'star' },
+  { value: 'favorite', label: t('inspector.favorite'), icon: 'heart' },
+  { value: 'explicit', label: t('inspector.explicit'), icon: 'shield-exclamation' },
+])
+const ratingKindOf = (v) => ratingKinds.value.find((x) => x.value === (v || 'stars')) || ratingKinds.value[0]
+// objects rather than bare numbers: OpenVue's Select skips function optionLabel on primitives
+const starOptions = computed(() => [5, 4, 3, 2, 1, 0].map((value) => ({ value, label: value ? '★'.repeat(value) : t('actions.dialog.noRating') })))
+const flagOptions = computed(() => [
+  { value: 'on', label: t('actions.dialog.flagOn') },
+  { value: 'off', label: t('actions.dialog.flagOff') },
+  { value: 'toggle', label: t('actions.dialog.flagToggle') },
+])
+const BUILTIN_WINDOWS = [
+  ['duplicates', 'copy-check'],
+  ['downloads', 'world-download'],
+  ['rename', 'cursor-text'],
+  ['compare', 'layout-columns'],
+]
+const windowGroups = computed(() => {
+  const builtin = BUILTIN_WINDOWS.map(([id, icon]) => ({ value: `tool:${id}`, label: t(`tools.titles.${id}`), icon }))
+  const plugins = (S.contrib.windows || []).map((w) => {
+    const plugin = ownerName(w.plugin)
+    return { value: `plugin:${w.plugin}/${w.id}`, label: w.title, hint: plugin && plugin.toLowerCase() !== w.title.toLowerCase() ? plugin : '', icon: w.icon || 'app-window' }
+  })
+  const groups = [{ label: t('actions.dialog.builtinWindows'), items: builtin }]
+  if (plugins.length) groups.push({ label: t('actions.dialog.pluginWindows'), items: plugins })
+  return groups
+})
+const windowOf = (v) => {
+  for (const g of windowGroups.value) {
+    const hit = g.items.find((x) => x.value === v)
+    if (hit) return hit
+  }
+  return null
+}
 // plugins' programs offered as steps, after Curio's own
 const stepTypes = computed(() => [...STEP_TYPES.map(([id, value]) => [id, t(`actions.steps.${id}`), value]), ...pluginActions('step').map((a) => [`plugin:${a.plugin}::${a.id}`, a.title, null])])
 </script>
@@ -138,7 +175,7 @@ const stepTypes = computed(() => [...STEP_TYPES.map(([id, value]) => [id, t(`act
         <div class="steps-list">
           <div v-for="(s, i) in form.steps" :key="i" class="step" :data-drop="'astep:' + i">
             <span class="grip" @pointerdown="dragStep($event, i)"><AppIcon name="grip-vertical" :size="16" class="faint" /></span>
-            <Select v-model="s.type" :options="stepTypes" :optionLabel="(o) => o[1]" :optionValue="(o) => o[0]" class="step-type" />
+            <Select v-model="s.type" :options="stepTypes" :optionLabel="(o) => o[1]" :optionValue="(o) => o[0]" :class="stepValue(s.type) ? 'step-type' : 'grow'" />
             <div v-if="stepValue(s.type) === 'tags'" class="pickbox" tabindex="0" role="button" @click="pickTags($event, s)" @keydown.enter.space.prevent="pickTags($event, s)">
               <AppChip v-for="tag in s.tags" :key="tag" :label="tag" :style="tagTint(tag)" removable @click.stop @remove="s.tags.splice(s.tags.indexOf(tag), 1)" />
               <span v-if="!s.tags.length" class="faint">{{ $t('actions.dialog.chooseTags') }}</span>
@@ -147,15 +184,28 @@ const stepTypes = computed(() => [...STEP_TYPES.map(([id, value]) => [id, t(`act
               <AppChip v-for="f in s.folders" :key="f" :label="folderName(f)" removable @click.stop @remove="s.folders.splice(s.folders.indexOf(f), 1)" />
               <span v-if="!s.folders.length" class="faint">{{ $t('actions.dialog.chooseFolders') }}</span>
             </div>
-            <Select v-else-if="stepValue(s.type) === 'rating'" v-model="s.rating" :options="[5, 4, 3, 2, 1, 0]" :optionLabel="(n) => (n ? '★'.repeat(n) : $t('actions.dialog.noRating'))" class="grow" />
+            <template v-else-if="stepValue(s.type) === 'rating'">
+              <Select v-model="s.ratingKind" :options="ratingKinds" optionLabel="label" optionValue="value" class="step-field">
+                <template #value="{ value }"><span class="row tight"><AppIcon :name="ratingKindOf(value).icon" :size="15" /> {{ ratingKindOf(value).label }}</span></template>
+                <template #option="{ option }"><span class="row tight"><AppIcon :name="option.icon" :size="15" /> {{ option.label }}</span></template>
+              </Select>
+              <Select v-if="(s.ratingKind || 'stars') === 'stars'" v-model="s.rating" :options="starOptions" optionLabel="label" optionValue="value" class="grow" />
+              <Select v-else v-model="s.flag" :options="flagOptions" optionLabel="label" optionValue="value" class="grow" />
+            </template>
             <InputText v-else-if="stepValue(s.type) === 'text'" v-model="s.text" class="grow" spellcheck="false" />
             <template v-else-if="stepValue(s.type) === 'field'">
               <AppGroupedSelect v-model="s.field" :groups="fieldGroups" :placeholder="$t('actions.dialog.field')" :showGroupHint="false" class="step-field" />
               <InputText v-model="s.value" class="grow" :placeholder="$t('actions.dialog.value')" spellcheck="false" />
             </template>
-            <span v-else class="grow" />
-            <Button severity="secondary" text size="small" class="step-btn" :disabled="i === 0" :aria-label="$t('settings.autoImport.rule.up')" @click="moveStep(i, -1)"><template #icon><AppIcon name="arrow-up" :size="14" /></template></Button>
-            <Button severity="secondary" text size="small" class="step-btn" :disabled="i === form.steps.length - 1" :aria-label="$t('settings.autoImport.rule.down')" @click="moveStep(i, 1)"><template #icon><AppIcon name="arrow-down" :size="14" /></template></Button>
+            <Select v-else-if="stepValue(s.type) === 'window'" v-model="s.window" :options="windowGroups" optionGroupLabel="label" optionGroupChildren="items" optionLabel="label" optionValue="value" scrollHeight="22rem" :placeholder="$t('actions.dialog.chooseWindow')" class="grow">
+              <template #value="{ value, placeholder }">
+                <span v-if="windowOf(value)" class="row tight ellipsis"><AppIcon :name="windowOf(value).icon" :size="15" /> {{ windowOf(value).label }}<span v-if="windowOf(value).hint" class="faint"> · {{ windowOf(value).hint }}</span></span>
+                <span v-else class="faint">{{ placeholder }}</span>
+              </template>
+              <template #option="{ option }">
+                <span class="row tight"><AppIcon :name="option.icon" :size="15" /> {{ option.label }}<span v-if="option.hint" class="faint"> · {{ option.hint }}</span></span>
+              </template>
+            </Select>
             <Button severity="secondary" size="small" class="step-btn" :disabled="form.steps.length < 2" :aria-label="$t('actions.dialog.removeStep')" @click="form.steps.splice(i, 1)"><template #icon><AppIcon name="minus" :size="15" /></template></Button>
             <Button severity="secondary" size="small" class="step-btn" :aria-label="$t('actions.dialog.addBelow')" @click="form.steps.splice(i + 1, 0, newStep())"><template #icon><AppIcon name="plus" :size="15" /></template></Button>
           </div>
@@ -187,8 +237,9 @@ const stepTypes = computed(() => [...STEP_TYPES.map(([id, value]) => [id, t(`act
 .step.drop-hover { outline: 1px solid var(--accent); outline-offset: 2px; }
 .step > .grow { min-width: 0; }
 .grip { display: inline-flex; flex: none; cursor: grab; }
-.step-type { width: round(11.4rem, 1px); flex: none; }
+.step-type { width: round(13.2rem, 1px); flex: none; }
 .step-field { width: round(10.2rem, 1px); flex: none; }
+.tight { gap: calc(0.35rem * var(--g)); }
 .pickbox { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: calc(0.35rem * var(--g)); min-height: var(--control-h); padding: 0.14rem calc(0.56rem * var(--g)); border-radius: calc(6px * var(--r)); background: var(--input); border: 1px solid var(--input-border); cursor: pointer; }
 .pickbox:focus { border-color: var(--accent); outline: 0; }
 .step-btn { width: var(--control-h); min-width: var(--control-h); height: var(--control-h); padding: 0; flex: none; }
