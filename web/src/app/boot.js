@@ -203,8 +203,8 @@ export async function boot(mounted = Promise.resolve()) {
     } else if (ev.kind === 'downloaders') {
       refreshSidebarSoon(50)
     } else if (ev.text && !S.prefsWindow && !S.itemWindow && !S.pluginWindow && !S.toolWindow) {
-      // the library's own notices show in the main window alone; every window hears them
-      toast(saidText(ev.said, ev.text), ev.kind === 'error' ? 'error' : 'info', undefined, null, ev.kind === 'error' ? 'error' : 'import')
+      // the library's own notices show in the main window alone, and not while it is hidden or minimized
+      if (!document.hidden) toast(saidText(ev.said, ev.text), ev.kind === 'error' ? 'error' : 'info', undefined, null, ev.kind === 'error' ? 'error' : 'import')
     }
   })
   // files dragged in from outside: show where they would land, and open a folder held over

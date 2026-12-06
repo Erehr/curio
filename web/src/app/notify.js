@@ -14,6 +14,8 @@ let lastSoundAt = 0
 export function playNotifySound(what = 'other') {
   const force = what === true
   if (!force && (S.ui.notifySound === false || !S.ui.notifySoundEvents?.[what])) return
+  // unfocused or tray windows stay quiet so system notifications handle background audio alone
+  if (!force && !document.hasFocus()) return
   const now = performance.now()
   if (!force && now - lastSoundAt < SOUND_GAP_MS) return
   lastSoundAt = now

@@ -67,6 +67,10 @@ fn read_ui() -> Value {
     crate::desktop::settings::read_ui_settings().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
 }
 
+fn main_focused(app: &tauri::AppHandle) -> bool {
+    app.get_webview_window("main").is_some_and(|w| w.is_focused().unwrap_or(false))
+}
+
 fn sound_enabled(kind: Kind) -> bool {
     let ui = read_ui();
     if !ui["notifySound"].as_bool().unwrap_or(true) || !ui["notifySoundOs"].as_bool().unwrap_or(true) {
@@ -219,7 +223,7 @@ fn present(app: &tauri::AppHandle, n: Notice) {
     }
     if let Err(e) = b.show() {
         logging::warn(&format!("no notification: {e}"));
-    } else if sound_enabled(notice_kind) {
+    } else if sound_enabled(notice_kind) && !(notice_kind == Kind::Added && main_focused(app)) {
         play_sound();
     }
 }
