@@ -14,7 +14,7 @@ With the `ui` permission, any plugin page can invoke Curio's native dialogs and 
 
 ## ui.choose
 
-[`ui.choose`](../../api/operations/ui.md#ui-choose) requires **no extra permission** (covered by `library.read`) and renders a native Curio dropdown menu anchored under any button or `.curio-select-btn` in your page:
+[`ui.choose`](../../api/operations/ui.md#ui-choose) requires **no extra permission** (covered by `library.read`) and renders a native Curio dropdown menu anchored under any button or `.select-btn` in your page:
 
 ```javascript
 const btn = document.querySelector('#status-btn')

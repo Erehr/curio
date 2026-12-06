@@ -48,25 +48,25 @@ Link `/curio/ui/curio.css` to opt into Curio's base styles, root `rem` font scal
 | `.btn`, `.btn.primary`, `.btn.text`, `.btn.small`, `.icon-btn` | Primary accent, secondary, quiet text, compact and icon buttons |
 | `<label class="check">`, `<label class="tool-check">` | Styled checkbox rows |
 | `.switch` (`<input type="checkbox">` + `.switch-track`) | Toggle switch matching Curio's switches |
-| `select.curio-select` | Styled native `<select>` aligned to `--control-h` |
+| `select.select` | Styled native `<select>` aligned to `--control-h` |
 | `.seg`, `.seg-btn`, `.seg-btn.active` | Segmented toggle buttons |
 | `.input-group`, `.input-addon`, `.input-addon.addon-action`, `.addon-btn` | Joined inputs with text prefixes or trailing icon buttons |
 | `.tag`, `.tag.ok`, `.tag.warn`, `.tag.err`, `.tag.info`, `.tag.accent` | Compact status pills |
 | `.message`, `.message.info`, `.message.warn`, `.message.err`, `.message.ok` | Borderless inline notices and warnings |
 | `.card`, `.field`, `.row`, `.grow`, `.muted`, `.faint`, `.kbd` | Surface cards, inputs, flex rows, subtle text and keycaps |
 | `.chip`, `.chip.chip-link`, `.chips-box` | Tag/value chips, clickable filter chips and editable chip containers |
-| `.curio-page`, `.curio-page-head`, `.curio-page-main`, `.curio-page-side`, `.curio-page-body`, `.curio-page-foot` | Window or tab page layout with header, sidebar, scrolling body and action footer |
+| `.page`, `.page-head`, `.page-main`, `.page-side`, `.page-body`, `.page-foot` | Window or tab page layout with header, sidebar, scrolling body and action footer |
 | `.tool-page`, `.tool-page-main`, `.tool-page-side`, `.tool-page-body`, `.tool-page-foot`, `.side-scope`, `.methods`, `.method`, `.working`, `.results-bar`, `.split`, `.empty`, `.drop-overlay` | Full tool-window shell matching Curio's Duplicates and Downloads windows |
-| `.curio-section`, `.curio-row`, `.curio-toolbar`, `.curio-sidebar` | Section cards, labeled rows, toolbars and side panels |
+| `.section`, `.form-row`, `.toolbar`, `.sidebar` (with `.side-head` and `.side-item`) | Section cards, rows of a label and its control, toolbars and side panels |
 
 ## Inspector styles
 
 Additional classes match Curio's Inspector widgets:
 
-- **`.curio-props`**: Key/value metadata rows aligned with Curio's Properties widget.
-- **`.curio-progress`**: Compact progress bar (used by Reader's Book and Series widgets).
-- **`.curio-select-btn`**: Dropdown trigger button paired with [`ui.choose`](overlays.md#uichoose) so menus render outside the iframe bounds.
-- **`.curio-thumb`**: Framed thumbnail tile matching Curio's cover corners.
+- **`.props`**: Key/value metadata rows aligned with Curio's Properties widget.
+- **`.progress`**: Compact progress bar (add `indet` to its inner `<span>` for an indeterminate bar).
+- **`.select-btn`**: Dropdown trigger button paired with [`ui.choose`](overlays.md#uichoose) so menus render outside the iframe bounds.
+- **`.thumb`**: Framed thumbnail tile matching Curio's cover corners.
 
 ## Theme tokens
 

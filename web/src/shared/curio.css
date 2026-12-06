@@ -57,12 +57,6 @@ html.overlay-scroll, html.overlay-scroll * { scrollbar-width: none; }
 .chip.chip-link[style*='--tint'], .p-chip.chip.chip-link[style*='--tint'] { background: color-mix(in srgb, var(--tint) 18%, transparent); }
 .chip.chip-link[style*='--tint']:hover, .p-chip.chip.chip-link[style*='--tint']:hover { background: color-mix(in srgb, var(--tint) 26%, transparent); }
 
-/* stars: OpenVue's Rating in the app */
-.curio-rating.p-rating { gap: 0.14rem; }
-.curio-rating .p-rating-option { color: color-mix(in srgb, var(--text) 22%, transparent); cursor: pointer; }
-.curio-rating .p-rating-option.p-rating-option-active { color: var(--star); }
-.curio-rating.p-readonly .p-rating-option { cursor: default; }
-
 .section-title { font-size: 0.92rem; color: var(--text-faint); font-weight: 500; }
 .muted { color: var(--text-muted); }
 .faint { color: var(--text-faint); }

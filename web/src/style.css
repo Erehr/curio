@@ -8,6 +8,12 @@ html.mac-window #app { background: var(--bg); border-radius: 10px; }
 /* where the keyboard is, on Curio's own buttons; OpenVue's controls draw their own */
 button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
+/* stars: OpenVue's Rating in the app */
+.curio-rating.p-rating { gap: 0.14rem; }
+.curio-rating .p-rating-option { color: color-mix(in srgb, var(--text) 22%, transparent); cursor: pointer; }
+.curio-rating .p-rating-option.p-rating-option-active { color: var(--star); }
+.curio-rating.p-readonly .p-rating-option { cursor: default; }
+
 /* dragging (app/dragLook.js): the copy lifted under the pointer, what the drop will do under it, the room made where it lands */
 .drag-lift { z-index: 9999; pointer-events: none; overflow: hidden; outline: 1px solid var(--float-border); }
 .drag-count { position: absolute; top: 0.28rem; right: 0.28rem; min-width: round(1.4rem, 1px); height: round(1.4rem, 1px); padding: 0 0.42rem; box-sizing: border-box; border-radius: var(--round); background: var(--accent); color: var(--accent-text); font-size: 0.85rem; font-weight: 600; line-height: round(1.4rem, 1px); text-align: center; }
