@@ -38,7 +38,7 @@ const props = defineProps({ id: String, popup: Boolean })
 const type = computed(() => baseOf(props.id))
 const info = computed(() => widgetInfo(props.id, S.contrib, S.sidebar.fields))
 
-// Remembered per placed widget: closed or open, and the preview's height.
+// Remembered per placed widget: closed or open, and the preview's or note's height.
 const state = computed(() => {
   const l = L()
   l.widgetState ||= {}
@@ -202,8 +202,49 @@ watch(pvBox, (el) => {
   pvRo = new ResizeObserver(() => (pvSize.value = { w: el.clientWidth, h: el.clientHeight }))
   pvRo.observe(el)
 })
+const noteEl = ref(null)
+let noteRo = null
+let noteResizeTimer = null
+function commitNoteHeight(el) {
+  clearTimeout(noteResizeTimer)
+  noteResizeTimer = null
+  if (!el?.style?.height) return
+  const h = Math.round(parseFloat(el.style.height))
+  if (!Number.isFinite(h) || h <= 0) return
+  const clamped = Math.max(40, Math.min(1200, h))
+  if (clamped !== state.value.height) {
+    state.value.height = clamped
+    saveUi()
+  }
+}
+watch(noteEl, (comp) => {
+  noteRo?.disconnect()
+  noteRo = null
+  clearTimeout(noteResizeTimer)
+  noteResizeTimer = null
+  const el = comp?.$el
+  if (!el) return
+  if (state.value.height) el.style.height = state.value.height + 'px'
+  noteRo = new ResizeObserver(() => {
+    if (!el.style.height) return
+    const h = Math.round(parseFloat(el.style.height))
+    if (!Number.isFinite(h) || h <= 0 || h === state.value.height) return
+    clearTimeout(noteResizeTimer)
+    noteResizeTimer = setTimeout(() => commitNoteHeight(el), 120)
+  })
+  noteRo.observe(el)
+})
+watch(() => (type.value === 'w.annotation' ? state.value.height : null), (h) => {
+  const el = noteEl.value?.$el
+  if (!el) return
+  const cur = el.style.height ? Math.round(parseFloat(el.style.height)) : null
+  if (h && cur !== h) el.style.height = h + 'px'
+  else if (!h && el.style.height) el.style.height = ''
+})
 onBeforeUnmount(() => {
   pvRo?.disconnect()
+  noteRo?.disconnect()
+  if (noteResizeTimer) commitNoteHeight(noteEl.value?.$el)
   resizeOff?.()
 })
 const badgeStyle = computed(() => {
@@ -293,7 +334,7 @@ const partTip = (p) => (p.status === 'Ok' ? p.name : p.status === 'Offline' ? t(
       </div>
 
       <InputText v-else-if="type === 'w.name'" id="item-name" v-model="name" class="field big" :readonly="!canRename" @blur="saveName" @keydown.enter="$event.target.blur()" v-tooltip.bottom="{ value: canRename ? $t('inspector.fileName') : $t('inspector.nameReadOnly'), showDelay: 800 }" />
-      <Textarea v-else-if="type === 'w.annotation'" v-model="note" class="field" rows="2" :placeholder="sum && sum.annotation == null ? $t('inspector.notesDiffer') : $t('inspector.notes')" @blur="saveNote" />
+      <Textarea v-else-if="type === 'w.annotation'" ref="noteEl" v-model="note" class="field" rows="2" :placeholder="sum && sum.annotation == null ? $t('inspector.notesDiffer') : $t('inspector.notes')" @blur="saveNote" @pointerup="commitNoteHeight($event.target)" />
 
       <InputGroup v-else-if="type === 'w.url'">
         <InputText v-model="url" class="field" :placeholder="sum && sum.url == null ? $t('inspector.urlsDiffer') : 'http://'" @blur="saveUrl" @keydown.enter="$event.target.blur()" />
