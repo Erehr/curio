@@ -567,3 +567,42 @@ pub fn smart_op(db: &Db, op: &str, a: SmartArgs) -> DbResult<Changed> {
     let base = if a.query.is_some() || a.group_by.is_some() || a.group_min.is_some() || moved || matches!(op, "create" | "delete") { Changed::parts(Parts::SMART) } else { Changed::looks(Parts::SMART) };
     Ok(if tagged.is_empty() { base } else { Changed { skip_smart_auto_tags: true, ..base.and(Changed::items(&tagged).with(Parts::TAGS)) } })
 }
+
+/// Adds, removes or reorders the sidebar's favorites: `add` and `remove` one `{kind, id}` (kind folder, smart, root or tag), `set` the whole list.
+pub(crate) fn favorite_op(db: &Db, op: &str, kind: Option<&str>, id: Option<i64>, list: Option<Vec<Value>>) -> DbResult<Changed> {
+    let mut favs = db.favorites();
+    let same = |v: &Value| v["kind"].as_str() == kind && v["id"].as_i64() == id;
+    match op {
+        "add" => {
+            if !favs.iter().any(same) {
+                favs.push(json!({ "kind": kind, "id": id }));
+            }
+        }
+        "remove" => favs.retain(|v| !same(v)),
+        "set" => favs = list.unwrap_or_default(),
+        other => return Err(format!("unknown favorite op {other}")),
+    }
+    db.set_favorites(&favs)?;
+    Ok(Changed { parts: Parts::SIDEBAR, ..Default::default() })
+}
+
+/// Failed file work done again (`retry` true) or forgotten, the file staying where it is.
+pub(crate) fn retry_file_ops(db: &mut Db, ids: &[i64], retry: bool) -> DbResult<()> {
+    db.tx(|db| {
+        for id in ids {
+            if retry {
+                db.conn.execute("UPDATE file_ops SET state = 'pending', error = NULL WHERE id = ? AND state = 'failed' AND kind IN ('recycle', 'place', 'unplace', 'move', 'move_dir')", [id]).map_err(|e| e.to_string())?;
+            } else {
+                db.conn.execute("DELETE FROM file_ops WHERE id = ? AND state = 'failed'", [id]).map_err(|e| e.to_string())?;
+            }
+        }
+        Ok(())
+    })
+}
+
+/// Saves or clears viewer state kept per item under a plugin namespace (`curio.reader`, `curio.models`), without changing anything the window lists.
+pub(crate) fn set_item_state(db: &Db, namespace: &str, id: AssetId, value: &Value) -> DbResult<Changed> {
+    db.set_plugin_item_data(namespace, id, Some(value).filter(|v| !v.is_null()))?;
+    Ok(Changed::default())
+}
+

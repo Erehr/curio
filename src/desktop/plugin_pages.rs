@@ -20,8 +20,7 @@ use crate::core::library::Library;
 use crate::core::model::*;
 use crate::core::plugins;
 use crate::desktop::protocol::APP_ORIGIN;
-use crate::desktop::protocol::preview_key;
-use crate::desktop::protocol::asset_info;
+use crate::core::session::media;
 use crate::desktop::protocol::serve_file_for;
 use crate::desktop::protocol::browser_args;
 use crate::desktop::config::own_data;
@@ -486,8 +485,8 @@ fn kept(mut r: tauri::http::Response<Vec<u8>>) -> tauri::http::Response<Vec<u8>>
 /// `archive.entryUrl`: one entry; a picture asked for at `size` comes scaled, made when asked for, unless it is smaller already or moves, which come as they are.
 pub(super) fn serve_archive_entry(app: &tauri::AppHandle, item: AssetId, name: &str, size: u32) -> tauri::http::Response<Vec<u8>> {
     let st = app.state::<AppState>();
-    let Some((abs, _, _, uid, ver, _)) = asset_info(&st, item) else { return page_response(404, "text/plain", b"not found".to_vec(), None) };
-    let file = Path::new(&abs);
+    let Some(src) = media::source(&st, item) else { return page_response(404, "text/plain", b"not found".to_vec(), None) };
+    let file = src.abs.as_path();
     let as_is = |bytes: Vec<u8>| page_response(200, plugins::pages::page_mime(Path::new(name)), bytes, Some(ITEM_FILE_CSP.into()));
     if size == 0 || !crate::core::archive::is_picture(name) {
         return match crate::core::archive::read(file, name) {
@@ -498,7 +497,7 @@ pub(super) fn serve_archive_entry(app: &tauri::AppHandle, item: AssetId, name: &
     let size = size.clamp(64, 8192);
     let mut original = None;
     let scaled = crate::core::thumbs::previews::bytes_preview(
-        &format!("{}|{name}", preview_key(&st, &uid, ver)),
+        &format!("{}|{name}", media::preview_key(&st, &src.uid, src.ver)),
         || {
             let bytes = crate::core::archive::read(file, name)?;
             // pictures Curio can't scale (AVIF, JPEG XL) go as they are, without reading them a second time
@@ -531,17 +530,10 @@ pub(super) fn serve_archive_entry(app: &tauri::AppHandle, item: AssetId, name: &
 /// `item.previewUrl`: the item's picture at `size` on its long edge, made by the viewer's own scaler when asked for.
 fn serve_item_preview(app: &tauri::AppHandle, item: AssetId, size: u32) -> tauri::http::Response<Vec<u8>> {
     let st = app.state::<AppState>();
-    let Some((abs, ext, kind, uid, ver, _)) = asset_info(&st, item) else { return page_response(404, "text/plain", b"not found".to_vec(), None) };
-    let size = size.clamp(256, 8192);
-    let handlers = st.handlers.read().clone();
-    let tmp = st.tmp_dir.read().clone().unwrap_or_else(std::env::temp_dir);
-    match crate::core::thumbs::previews::preview(&preview_key(&st, &uid, ver), Path::new(&abs), &ext, kind, size, &handlers, &tmp) {
-        Ok(b) => {
-            let b = b.to_vec();
-            let mime = if b.starts_with(b"\x89PNG") { "image/png" } else { "image/jpeg" };
-            page_response(200, mime, b, Some(ITEM_FILE_CSP.into()))
-        }
-        Err(e) => page_response(415, "text/plain", e.into_bytes(), None),
+    match media::scaled(&st, item, size.clamp(256, 8192)) {
+        Ok(b) => page_response(200, media::picture_mime(&b), b, Some(ITEM_FILE_CSP.into())),
+        Err(media::MediaError::NotFound) => page_response(404, "text/plain", b"not found".to_vec(), None),
+        Err(media::MediaError::Unreadable(e)) => page_response(415, "text/plain", e.into_bytes(), None),
     }
 }
 

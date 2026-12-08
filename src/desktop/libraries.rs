@@ -54,12 +54,7 @@ pub(super) fn close_library_inner(app: &tauri::AppHandle, state: &AppState) {
     state.selection.lock().clear();
     *state.viewer_shown.lock() = None;
     *state.instance.lock() = None;
-    *state.db_path.write() = None;
-    state.readers.lock().clear();
-    *state.thumbs_dir.write() = None;
-    *state.tmp_dir.write() = None;
-    *state.previews_dir.write() = None;
-    state.handlers.write().clear();
+    state.clear_folders();
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.set_title("Curio");
     }
@@ -118,12 +113,7 @@ pub(super) fn open_library_inner(app: &tauri::AppHandle, state: &AppState, path:
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.set_title(&library_title(&path));
     }
-    *state.db_path.write() = Some(lib.paths().db.clone());
-    state.readers.lock().clear();
-    *state.thumbs_dir.write() = Some(lib.paths().thumbs.clone());
-    *state.tmp_dir.write() = Some(lib.paths().tmp.clone());
-    *state.previews_dir.write() = Some(lib.paths().previews.clone());
-    *state.handlers.write() = lib.contributions().thumb_handlers.clone();
+    state.set_folders(&lib);
     let rx = lib.subscribe();
     let gen = {
         let mut g = state.lib_gen.lock();

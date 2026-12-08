@@ -19,6 +19,7 @@ pub mod plugins;
 pub mod query;
 pub mod said;
 pub mod scan;
+pub(crate) mod session;
 pub mod store;
 pub mod system;
 pub mod thumbs;

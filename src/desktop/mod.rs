@@ -33,15 +33,16 @@ use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::Arc;
 use std::time::Duration;
 
-use parking_lot::{Mutex, RwLock};
+use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use tauri::Manager;
 
 use crate::core::api;
 use crate::core::library::instance;
 use crate::core::db::Db;
-use crate::core::library::{changes::Changed, settings::HashPolicy, Library};
+use crate::core::library::{changes::Changed, settings::HashPolicy};
 use crate::core::system::logging;
+use crate::core::session::Session;
 use crate::core::model::*;
 
 type R<T> = Result<T, String>;
@@ -70,18 +71,12 @@ pub struct StartOptions {
 }
 
 pub struct AppState {
-    lib: Mutex<Option<Library>>,
+    /// The open library and what reading it needs; `AppState` dereferences to it.
+    session: Session,
     /// Keeps this library to this window (see core/library/instance.rs).
     instance: Mutex<Option<instance::InstanceLock>>,
     me: Mutex<instance::Holder>,
-    readers: Mutex<Vec<Db>>,
-    db_path: RwLock<Option<PathBuf>>,
-    thumbs_dir: RwLock<Option<PathBuf>>,
-    tmp_dir: RwLock<Option<PathBuf>>,
-    previews_dir: RwLock<Option<PathBuf>>,
-    handlers: RwLock<Vec<crate::core::thumbs::ExternalHandler>>,
     opts: StartOptions,
-    lib_gen: Mutex<u64>,
     /// current selection in the window, for the API's `selection.get`
     pub selection: Mutex<Vec<i64>>,
     /// set while this process answers on the API's port
@@ -292,40 +287,15 @@ fn yes() -> bool {
     true
 }
 
+impl std::ops::Deref for AppState {
+    type Target = Session;
+
+    fn deref(&self) -> &Session {
+        &self.session
+    }
+}
+
 impl AppState {
-    /// The open library's id, once it has one.
-    fn library_id(&self) -> Option<String> {
-        self.lib.lock().as_ref().map(|l| l.ctx.library_id.clone()).filter(|i| !i.is_empty())
-    }
-
-    fn with_lib<T>(&self, f: impl FnOnce(&Library) -> R<T>) -> R<T> {
-        let g = self.lib.lock();
-        let lib = g.as_ref().ok_or("No library is open")?;
-        f(lib)
-    }
-
-    /// Run a read on a pooled connection (keeps the UI's reads off the writer).
-    fn read<T>(&self, f: impl FnOnce(&Db) -> R<T>) -> R<T> {
-        let db = match self.readers.lock().pop() {
-            Some(d) => d,
-            None => {
-                let p = self.db_path.read().clone().ok_or("No library is open")?;
-                let t = std::time::Instant::now();
-                let db = Db::open(&p)?;
-                if t.elapsed().as_millis() > 200 {
-                    crate::core::system::logging::info(&format!("opening a reading connection took {} ms", t.elapsed().as_millis()));
-                }
-                db
-            }
-        };
-        let out = f(&db);
-        let mut pool = self.readers.lock();
-        if pool.len() < 12 && self.db_path.read().as_deref() == Some(db.path.as_path()) {
-            pool.push(db);
-        }
-        out
-    }
-
     /// Run an edit on the writer and wait for its result without blocking an async worker thread.
     async fn write_wait_async<T: Send + 'static>(&self, f: impl FnOnce(&mut Db) -> R<T> + Send + 'static) -> R<T> {
         let slot = Arc::new(Mutex::new(None));
@@ -343,43 +313,10 @@ impl AppState {
         r.ok_or_else(lost)?
     }
 
-    /// Run an edit on the writer and wait for its result, without holding the library lock meanwhile.
-    /// The result is handed over only once the edit is committed.
-    #[allow(dead_code)]
-    fn write_wait<T: Send + 'static>(&self, f: impl FnOnce(&mut Db) -> R<T> + Send + 'static) -> R<T> {
-        let slot = Arc::new(Mutex::new(None));
-        let put = slot.clone();
-        let done = self.with_lib(|lib| {
-            lib.write(move |db, _| {
-                *put.lock() = Some(f(db));
-                Ok(Changed::default())
-            });
-            Ok(lib.after_writes())
-        })?;
-        let lost = || "The library closed before the edit was saved".to_string();
-        done.recv().map_err(|_| lost())?;
-        let r = slot.lock().take();
-        r.ok_or_else(lost)?
-    }
-
-    fn write(&self, f: impl FnOnce(&mut Db) -> R<Changed> + Send + 'static) -> R<()> {
-        self.with_lib(|lib| {
-            lib.write(move |db, _| f(db));
-            Ok(())
-        })
-    }
-
     /// An edit the window waits for, so one refused reaches it as an error and what it showed at once is put back; one still waiting its turn after a while is taken as made.
     async fn write_answered(&self, f: impl FnOnce(&mut Db) -> R<Changed> + Send + 'static) -> R<()> {
         let rx = self.with_lib(|lib| Ok(lib.write_reply(move |db, _| f(db).map(|c| ((), c)))))?;
         tauri::async_runtime::spawn_blocking(move || rx.recv_timeout(std::time::Duration::from_secs(30)).unwrap_or(Ok(()))).await.map_err(|e| e.to_string())?
-    }
-
-    /// Previews in the viewer use the plugins' thumbnail handlers as they are now.
-    fn refresh_handlers(&self) {
-        if let Ok(h) = self.with_lib(|lib| Ok(lib.contributions().thumb_handlers)) {
-            *self.handlers.write() = h;
-        }
     }
 }
 
@@ -530,17 +467,10 @@ pub fn run(mut opts: StartOptions) {
         }
     }
     let state = AppState {
-        lib: Mutex::new(None),
+        session: Session::default(),
         instance: Mutex::new(None),
         me: Mutex::new(instance::Holder { pid: std::process::id(), port: 0, token: new_token(), background: opts.headless, window: format!("{:08x}", fastrand::u32(..)), ..Default::default() }),
-        readers: Mutex::new(Vec::new()),
-        db_path: RwLock::new(None),
-        thumbs_dir: RwLock::new(None),
-        tmp_dir: RwLock::new(None),
-        previews_dir: RwLock::new(None),
-        handlers: RwLock::new(Vec::new()),
         opts: opts.clone(),
-        lib_gen: Mutex::new(0),
         selection: Mutex::new(Vec::new()),
         api: Mutex::new(None),
         activity: api::Activity::default(),

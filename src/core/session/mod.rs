@@ -1,0 +1,104 @@
+//! What a front end holds of the library it shows: the open `Library`, a pool of read connections and the library's folders, with the reads and media answers every window needs.
+//! The Tauri shell holds one today; nothing here knows how the answers reach a window.
+
+pub(crate) mod media;
+pub(crate) mod reads;
+
+use std::path::PathBuf;
+use parking_lot::{Mutex, RwLock};
+
+use crate::core::db::Db;
+use crate::core::library::changes::Changed;
+use crate::core::library::Library;
+
+/// What every call here fails with when no library is open.
+pub(crate) const NO_LIBRARY: &str = "No library is open";
+
+/// Read connections kept for reuse; more are opened when needed and closed after.
+const READ_POOL: usize = 12;
+
+/// A read connection opening this slowly is written to the log.
+const SLOW_OPEN_MS: u128 = 200;
+
+#[derive(Default)]
+pub struct Session {
+    pub(crate) lib: Mutex<Option<Library>>,
+    pub(crate) readers: Mutex<Vec<Db>>,
+    pub(crate) db_path: RwLock<Option<PathBuf>>,
+    pub(crate) thumbs_dir: RwLock<Option<PathBuf>>,
+    pub(crate) tmp_dir: RwLock<Option<PathBuf>>,
+    pub(crate) previews_dir: RwLock<Option<PathBuf>>,
+    pub(crate) handlers: RwLock<Vec<crate::core::thumbs::ExternalHandler>>,
+    /// Counts library switches, so work started for one library drops its answer once another is open.
+    pub(crate) lib_gen: Mutex<u64>,
+}
+
+impl Session {
+    /// The open library's id, once it has one.
+    pub(crate) fn library_id(&self) -> Option<String> {
+        self.lib.lock().as_ref().map(|l| l.ctx.library_id.clone()).filter(|i| !i.is_empty())
+    }
+
+    pub(crate) fn with_lib<T>(&self, f: impl FnOnce(&Library) -> Result<T, String>) -> Result<T, String> {
+        let g = self.lib.lock();
+        let lib = g.as_ref().ok_or(NO_LIBRARY)?;
+        f(lib)
+    }
+
+    /// Run a read on a pooled connection, which keeps a window's reads off the writer.
+    pub(crate) fn read<T>(&self, f: impl FnOnce(&Db) -> Result<T, String>) -> Result<T, String> {
+        let db = match self.readers.lock().pop() {
+            Some(d) => d,
+            None => {
+                let p = self.db_path.read().clone().ok_or(NO_LIBRARY)?;
+                let t = std::time::Instant::now();
+                let db = Db::open(&p)?;
+                if t.elapsed().as_millis() > SLOW_OPEN_MS {
+                    crate::core::system::logging::info(&format!("opening a reading connection took {} ms", t.elapsed().as_millis()));
+                }
+                db
+            }
+        };
+        let out = f(&db);
+        let mut pool = self.readers.lock();
+        if pool.len() < READ_POOL && self.db_path.read().as_deref() == Some(db.path.as_path()) {
+            pool.push(db);
+        }
+        out
+    }
+
+    /// Queue an edit on the writer; its changes reach every window as events.
+    pub(crate) fn write(&self, f: impl FnOnce(&mut Db) -> Result<Changed, String> + Send + 'static) -> Result<(), String> {
+        self.with_lib(|lib| {
+            lib.write(move |db, _| f(db));
+            Ok(())
+        })
+    }
+
+    /// Points the read pool and the media answers at a library being opened.
+    pub(crate) fn set_folders(&self, lib: &Library) {
+        *self.db_path.write() = Some(lib.paths().db.clone());
+        self.readers.lock().clear();
+        *self.thumbs_dir.write() = Some(lib.paths().thumbs.clone());
+        *self.tmp_dir.write() = Some(lib.paths().tmp.clone());
+        *self.previews_dir.write() = Some(lib.paths().previews.clone());
+        *self.handlers.write() = lib.contributions().thumb_handlers.clone();
+    }
+
+    /// Forgets the closed library's folders and read connections.
+    pub(crate) fn clear_folders(&self) {
+        *self.db_path.write() = None;
+        self.readers.lock().clear();
+        *self.thumbs_dir.write() = None;
+        *self.tmp_dir.write() = None;
+        *self.previews_dir.write() = None;
+        self.handlers.write().clear();
+    }
+
+    /// Previews use the plugins' thumbnail handlers as they are now.
+    pub(crate) fn refresh_handlers(&self) {
+        if let Ok(h) = self.with_lib(|lib| Ok(lib.contributions().thumb_handlers)) {
+            *self.handlers.write() = h;
+        }
+    }
+}

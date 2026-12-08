@@ -1,0 +1,442 @@
+//! What a window shows of an item's files, without saying how it travels: thumbnails, scaled previews, the original or a decoded copy, what a player can play, waveforms, text and a 3D model's companion files.
+//! Also video frames kept as thumbnails, copies or files, the thumbnails plugin pages make, and subtitles.
+
+use std::path::{Path, PathBuf};
+
+use base64::Engine;
+use parking_lot::Mutex;
+
+use crate::core::library::changes::{Aspect, Changed};
+use crate::core::library::edits;
+use crate::core::model::*;
+use crate::core::session::{Session, NO_LIBRARY};
+
+type R<T> = Result<T, String>;
+
+/// Why an item's media isn't answered.
+pub(crate) enum MediaError {
+    /// No such item, file or library.
+    NotFound,
+    /// The file is there but can't be made into what was asked for.
+    Unreadable(String),
+}
+
+/// The file behind an item and the version its thumbnails and previews are kept under.
+pub(crate) struct Source {
+    pub(crate) abs: PathBuf,
+    pub(crate) ext: String,
+    pub(crate) kind: AssetKind,
+    pub(crate) uid: String,
+    pub(crate) ver: i64,
+}
+
+pub(crate) fn source(s: &Session, id: AssetId) -> Option<Source> {
+    s.read(|db| Ok(db.asset(id)?.map(|a| Source { abs: PathBuf::from(a.abs_path), ext: a.ext, kind: a.kind, uid: a.uid, ver: a.thumb_ver }))).ok().flatten()
+}
+
+/// Names an item's version among the previews held in memory; the library's file tells one library's items from another's.
+pub(crate) fn preview_key(s: &Session, uid: &str, ver: i64) -> String {
+    format!("{}|{uid}_{ver}", s.db_path.read().as_deref().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default())
+}
+
+/// PNG or JPEG, which are all previews and thumbnails are written as.
+pub(crate) fn picture_mime(bytes: &[u8]) -> &'static str {
+    if bytes.starts_with(b"\x89PNG") { "image/png" } else { "image/jpeg" }
+}
+
+/// A saved thumbnail; a missing one is made again in the background and asked for again by the window.
+pub(crate) fn thumbnail(s: &Session, uid: &str, ver: i64) -> Option<Vec<u8>> {
+    let dir = s.thumbs_dir.read().clone()?;
+    match std::fs::read(crate::core::thumbs::thumb_path(&dir, uid, ver)) {
+        Ok(b) => Some(b),
+        Err(e) => {
+            if e.kind() == std::io::ErrorKind::NotFound {
+                let _ = s.with_lib(|lib| {
+                    lib.remake_missing_thumb(uid.to_string(), ver);
+                    Ok(())
+                });
+            }
+            None
+        }
+    }
+}
+
+/// The item's picture at `size` on its long edge, decoded by the viewer's own scaler.
+pub(crate) fn scaled(s: &Session, id: AssetId, size: u32) -> Result<Vec<u8>, MediaError> {
+    let src = source(s, id).ok_or(MediaError::NotFound)?;
+    scaled_source(s, &src, size).map_err(MediaError::Unreadable)
+}
+
+fn scaled_source(s: &Session, src: &Source, size: u32) -> R<Vec<u8>> {
+    let handlers = s.handlers.read().clone();
+    let tmp = s.tmp_dir.read().clone().unwrap_or_else(std::env::temp_dir);
+    crate::core::thumbs::previews::preview(&preview_key(s, &src.uid, src.ver), &src.abs, &src.ext, src.kind, size, &handlers, &tmp).map(|b| b.to_vec())
+}
+
+/// Like `scaled`, but formats without a preview of their own (custom covers, archives without readable pictures, offline items) answer with their saved thumbnail.
+pub(crate) fn preview(s: &Session, id: AssetId, size: u32) -> Result<Vec<u8>, MediaError> {
+    let src = source(s, id).ok_or(MediaError::NotFound)?;
+    scaled_source(s, &src, size).or_else(|e| {
+        let dir = s.thumbs_dir.read().clone();
+        dir.and_then(|d| std::fs::read(crate::core::thumbs::thumb_path(&d, &src.uid, src.ver)).ok()).ok_or(MediaError::Unreadable(e))
+    })
+}
+
+/// Formats a window can't draw itself are decoded once at up to this size.
+const FULL_PREVIEW: u32 = 8192;
+
+/// What the full view of an item shows.
+pub(crate) enum Full {
+    /// The file itself, with its type.
+    File(PathBuf, &'static str),
+    /// A decoded copy, PNG or JPEG.
+    Decoded(Vec<u8>),
+}
+
+/// The original when `shows` says the front end draws its extension itself, else a full-size decoded copy.
+pub(crate) fn full(s: &Session, id: AssetId, shows: impl Fn(&str) -> bool) -> Result<Full, MediaError> {
+    let src = source(s, id).ok_or(MediaError::NotFound)?;
+    if shows(&src.ext) {
+        return Ok(Full::File(src.abs.clone(), mime_for_ext(&src.ext)));
+    }
+    scaled_source(s, &src, FULL_PREVIEW).map(Full::Decoded).map_err(MediaError::Unreadable)
+}
+
+/// The copy FFmpeg made for the player, of a file it can't read itself.
+pub(crate) fn copy_file(s: &Session, uid: &str, ver: i64) -> Option<PathBuf> {
+    let dir = s.previews_dir.read().clone()?.join("video");
+    let key = format!("{}_{ver}", crate::core::thumbs::cache_key(uid));
+    let compat = dir.join(format!("{key}_c.mp4"));
+    Some(if compat.exists() { compat } else { dir.join(format!("{key}.mp4")) })
+}
+
+/// The file to play for an item without FFmpeg: the copy it made earlier when there is one, else the original.
+fn playable_plain(s: &Session, id: AssetId) -> Result<(PathBuf, String), MediaError> {
+    let src = source(s, id).ok_or(MediaError::NotFound)?;
+    if let Some(copy) = copy_file(s, &src.uid, src.ver).filter(|p| p.exists()) {
+        return Ok((copy, "video/mp4".to_string()));
+    }
+    Ok((src.abs, mime_for_ext(&src.ext).to_string()))
+}
+
+/// Whether the player reads a file as it is, by its path and version; asked on every seek, so kept.
+static KNOWN: std::sync::OnceLock<Mutex<std::collections::HashMap<(PathBuf, i64), bool>>> = std::sync::OnceLock::new();
+
+/// Forgets what the player was found to read, after it reports its codecs.
+pub(crate) fn clear_playable_cache() {
+    if let Some(known) = KNOWN.get() {
+        known.lock().clear();
+    }
+}
+
+/// The file to play for an item: the original when the player can play it, else a copy FFmpeg converts now and keeps.
+/// `compat` forces a re-encoded 8-bit H.264/AAC copy after the player failed to decode what looked playable.
+pub(crate) fn playable(s: &Session, id: AssetId, compat: bool) -> Result<(PathBuf, String), MediaError> {
+    if crate::core::media::engine() != crate::core::media::Engine::Ffmpeg {
+        return if compat { Err(MediaError::Unreadable("ffmpeg is not available".to_string())) } else { playable_plain(s, id) };
+    }
+    let src = source(s, id).ok_or(MediaError::NotFound)?;
+    let key_base = format!("{}_{}", crate::core::thumbs::cache_key(&src.uid), src.ver);
+    let prev = s.previews_dir.read().clone();
+    if let Some(prev) = &prev {
+        let compat_path = prev.join("video").join(format!("{key_base}_c.mp4"));
+        if compat_path.exists() {
+            return Ok((compat_path, "video/mp4".to_string()));
+        }
+    }
+    if compat {
+        let prev = prev.ok_or(MediaError::NotFound)?;
+        return crate::core::media::ffmpeg::playable_copy(&src.abs, &prev.join("video"), &format!("{key_base}_c"), true).map(|p| (p, "video/mp4".to_string())).map_err(MediaError::Unreadable);
+    }
+    let native = {
+        let known = KNOWN.get_or_init(Default::default);
+        let key = (src.abs.clone(), src.ver);
+        let hit = known.lock().get(&key).copied();
+        hit.unwrap_or_else(|| {
+            let Ok(p) = crate::core::media::ffmpeg::probe(&src.abs) else {
+                return crate::core::media::ffmpeg::natively_playable(&src.ext, &Default::default());
+            };
+            let n = crate::core::media::ffmpeg::natively_playable(&src.ext, &p);
+            let mut g = known.lock();
+            if g.len() >= KNOWN_CAP {
+                g.clear();
+            }
+            g.insert(key, n);
+            n
+        })
+    };
+    if native {
+        return Ok((src.abs, mime_for_ext(&src.ext).to_string()));
+    }
+    let prev = prev.ok_or(MediaError::NotFound)?;
+    crate::core::media::ffmpeg::playable_copy(&src.abs, &prev.join("video"), &key_base, false).map(|p| (p, "video/mp4".to_string())).map_err(MediaError::Unreadable)
+}
+
+const KNOWN_CAP: usize = 4096;
+
+/// Loudness peaks of a sound, for waveforms.
+pub(crate) fn waveform(s: &Session, id: AssetId) -> Result<Vec<u8>, MediaError> {
+    let src = source(s, id).ok_or(MediaError::NotFound)?;
+    let prev = s.previews_dir.read().clone().ok_or(MediaError::NotFound)?;
+    crate::core::media::ffmpeg::waveform(&src.abs, &prev.join("wave"), &format!("{}_{}", crate::core::thumbs::cache_key(&src.uid), src.ver)).map_err(MediaError::Unreadable)
+}
+
+/// The text viewer reads at most this much of a file.
+pub(crate) const TEXT_CAP: u64 = 4 << 20;
+
+/// The start of a text file, up to `cap` bytes (at most `TEXT_CAP`), never cutting a UTF-8 character in half.
+pub(crate) fn text(s: &Session, id: AssetId, cap: u64) -> Result<Vec<u8>, MediaError> {
+    use std::io::Read;
+    let src = source(s, id).ok_or(MediaError::NotFound)?;
+    let cap = cap.min(TEXT_CAP);
+    let mut buf = Vec::new();
+    if let Ok(f) = std::fs::File::open(&src.abs) {
+        let _ = f.take(cap).read_to_end(&mut buf);
+    }
+    while !buf.is_empty() && std::str::from_utf8(&buf).is_err() && buf.len() as u64 >= cap.saturating_sub(4) {
+        buf.pop();
+    }
+    Ok(buf)
+}
+
+/// A 3D model item (`rel` = `_`), one of its grouped members, or a texture, material or buffer beside it, never outside the item's folder.
+pub(crate) fn model_file(s: &Session, item: AssetId, rel: &str) -> Option<PathBuf> {
+    let abs = s.read(|db| Ok(db.abs_path(item))).ok().flatten()?;
+    let (dir, own) = (abs.parent()?, abs.canonicalize().ok()?);
+    if rel == "_" {
+        return Some(own);
+    }
+    if let Some(f) = crate::core::plugins::pages::page_file(dir, rel).filter(|f| *f == own) {
+        return Some(f);
+    }
+    let wanted = crate::core::plugins::pages::percent_decode(rel).unwrap_or_default().to_lowercase();
+    let wanted = wanted.rsplit('/').next().unwrap_or_default().to_string();
+    let member = s
+        .read(|db| {
+            let parts = db.members_of(item)?;
+            if parts.is_empty() {
+                return Ok(None);
+            }
+            let ids: Vec<_> = parts.iter().map(|p| p.id).collect();
+            let paths = db.abs_paths(&ids);
+            Ok(ids.into_iter().filter_map(|pid| paths.get(&pid).cloned()).find(|f| f.file_name().is_some_and(|n| n.to_string_lossy().to_lowercase() == wanted)))
+        })
+        .ok()
+        .flatten();
+    let allowed = |rel_path: &str, f: &Path| {
+        let decoded = crate::core::plugins::pages::percent_decode(rel_path).unwrap_or_default();
+        let segs: Vec<&str> = decoded.split('/').collect();
+        if segs.len() > 4 || segs.iter().any(|s| s.starts_with('.')) {
+            return false;
+        }
+        let ext = f.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+        matches!(ext.as_str(), "mtl" | "bin" | "tga" | "dds" | "ktx" | "ktx2" | "hdr" | "exr") || kind_for_ext(&ext) == AssetKind::Image || crate::core::formats::model3d::FAMILY.exts.contains(&ext.as_str())
+    };
+    let beside = |r: &str| crate::core::plugins::pages::page_file(dir, r).filter(|f| allowed(r, f));
+    let flat = rel.rsplit('/').next().unwrap_or(rel);
+    member.filter(|f| f.is_file()).or_else(|| beside(rel)).or_else(|| (flat != rel).then(|| beside(flat)).flatten())
+}
+
+/// Use a picture as the thumbnail of these items. Refresh Thumbnail goes back to the automatic one.
+fn apply_thumbnail(s: &Session, ids: Vec<i64>, img: image::DynamicImage) -> R<()> {
+    let dir = s.thumbs_dir.read().clone().ok_or(NO_LIBRARY)?;
+    let t = crate::core::thumbs::custom_thumbnail(&img)?;
+    s.write(move |db| edits::custom_thumbnail(db, &dir, &ids, &t))
+}
+
+/// The picture on the clipboard as the thumbnail of these items.
+pub(crate) fn clipboard_thumbnail(s: &Session, ids: Vec<i64>) -> R<()> {
+    let img = image::load_from_memory(&crate::core::import::clipboard::clipboard_image_png()?).map_err(|e| e.to_string())?;
+    apply_thumbnail(s, ids, img)
+}
+
+const FRAME_MAX_WIDTH: u32 = 16384;
+
+const FRAME_JPEG_QUALITY: u8 = 92;
+
+fn frame_with_ffmpeg(s: &Session, src: &Path, time: f64) -> R<image::DynamicImage> {
+    if crate::core::media::engine() != crate::core::media::Engine::Ffmpeg {
+        return Err(crate::core::media::ffmpeg::missing_message());
+    }
+    let tmp = s.tmp_dir.read().clone().unwrap_or_else(std::env::temp_dir);
+    let _ = std::fs::create_dir_all(&tmp);
+    let out = tmp.join(format!("frame_{}.png", fastrand::u64(..)));
+    crate::core::media::ffmpeg::video_frame(src, &out, FRAME_MAX_WIDTH, Some(time))?;
+    let img = image::open(&out).map_err(|e| e.to_string());
+    let _ = std::fs::remove_file(&out);
+    img
+}
+
+/// A video's frame at a moment: as its thumbnail (`thumb`), on the clipboard (`copy`), or saved beside it (`save`). Blocks while FFmpeg runs; answers what was done.
+pub(crate) fn video_frame(s: &Session, id: i64, time: f64, op: &str) -> R<String> {
+    let a = s.read(|db| db.asset(id)?.ok_or_else(|| "not found".to_string()))?;
+    let src = PathBuf::from(&a.abs_path);
+    let frame = frame_with_ffmpeg(s, &src, time)?;
+    match op {
+        "thumb" => {
+            apply_thumbnail(s, vec![id], frame)?;
+            Ok("Thumbnail set".into())
+        }
+        "copy" => {
+            let img = frame.to_rgba8();
+            let (w, h) = (img.width() as usize, img.height() as usize);
+            let mut cb = arboard::Clipboard::new().map_err(|e| e.to_string())?;
+            cb.set_image(arboard::ImageData { width: w, height: h, bytes: std::borrow::Cow::Owned(img.into_raw()) }).map_err(|e| e.to_string())?;
+            Ok("Copied to clipboard".into())
+        }
+        "save" => save_frame(s, &a, &src, time, frame),
+        other => Err(format!("unknown frame action {other}")),
+    }
+}
+
+/// Next to the video, as a JPEG, in the same folders with the same source link.
+fn save_frame(s: &Session, a: &Asset, src: &Path, time: f64, frame: image::DynamicImage) -> R<String> {
+    let id = a.id;
+    s.read(|db| db.require_writable(a.root_id))?;
+    let stem = src.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "frame".into());
+    let managed = s.read(|db| Ok(db.root(a.root_id).is_some_and(|r| r.kind == RootKind::Managed)))?;
+    if managed {
+        // a copied video's frame becomes a copied item of its own, in each of the video's folders
+        let img = frame.to_rgb8();
+        let mut bytes = Vec::new();
+        let enc = jpeg_encoder::Encoder::new(&mut bytes, FRAME_JPEG_QUALITY);
+        enc.encode(img.as_raw(), img.width() as u16, img.height() as u16, jpeg_encoder::ColorType::Rgb).map_err(|e| e.to_string())?;
+        let name = crate::core::media::frame_file_name(&stem, time);
+        let source_url = a.source_url.clone();
+        let shown = name.clone();
+        s.with_lib(|l| {
+            let style = l.settings().name_suffix;
+            let lp = l.paths().clone();
+            l.job(move |db, _| {
+                let folders: Vec<i64> = db.asset_folders(id)?.into_iter().map(|f| f.id).collect();
+                let url = (!source_url.is_empty()).then_some(source_url.as_str());
+                let new = crate::core::import::import_bytes(db, &lp, &name, &bytes, url, folders.first().copied(), style)?;
+                db.tx(|db| {
+                    for f in folders.iter().skip(1) {
+                        db.add_to_folder(&[new], *f)?;
+                    }
+                    Ok(())
+                })?;
+                Ok(Changed::added(&[new], "window"))
+            });
+            l.kick_thumbs();
+            Ok(())
+        })?;
+        return Ok(format!("Saved {shown}"));
+    }
+    let style = s.with_lib(|l| Ok(l.settings().name_suffix))?;
+    let dir = src.parent().ok_or("no folder")?.to_path_buf();
+    let wanted = crate::core::media::frame_file_name(&stem, time);
+    let mut dest = dir.join(&wanted);
+    let mut n = 1;
+    while dest.exists() {
+        n += 1;
+        dest = dir.join(style.apply(&wanted, n));
+    }
+    let img = frame.to_rgb8();
+    let enc = jpeg_encoder::Encoder::new_file(&dest, FRAME_JPEG_QUALITY).map_err(|e| e.to_string())?;
+    enc.encode(img.as_raw(), img.width() as u16, img.height() as u16, jpeg_encoder::ColorType::Rgb).map_err(|e| e.to_string())?;
+    // just after the video when sorted by date
+    if let Ok(t) = std::fs::metadata(src).and_then(|m| m.modified()) {
+        if let Ok(f) = std::fs::OpenOptions::new().write(true).open(&dest) {
+            let _ = f.set_modified(t + std::time::Duration::from_millis(1));
+        }
+    }
+    let source_url = a.source_url.clone();
+    let name = dest.file_name().map(|x| x.to_string_lossy().to_string()).unwrap_or_default();
+    s.with_lib(|l| {
+        l.write(move |db, _| {
+            let new = crate::core::scan::add_loose_files(db, &[dest], &[])?;
+            for f in db.asset_folders(id)? {
+                db.add_to_folder(&new, f.id)?;
+            }
+            if !source_url.is_empty() {
+                db.set_source_url(&new, &source_url)?;
+            }
+            Ok(Changed::added(&new, "window"))
+        });
+        l.kick_thumbs();
+        Ok(())
+    })?;
+    Ok(format!("Saved {name}"))
+}
+
+/// Items whose thumbnails plugin pages make, while a window is open (see web/src/plugins/pageJobs.js).
+pub(crate) fn page_jobs(s: &Session, limit: i64, skip: &[i64]) -> R<Vec<serde_json::Value>> {
+    let rows = s.read(|db| db.page_jobs(limit, skip))?;
+    let contrib = s.with_lib(|l| Ok(l.contributions()))?;
+    Ok(rows
+        .into_iter()
+        .filter_map(|(id, uid, ext, ver)| contrib.page_thumb(&ext).map(|t| serde_json::json!({ "id": id, "uid": uid, "ext": ext, "ver": ver, "plugin": t.plugin, "page": t.page, "size": t.size })))
+        .collect())
+}
+
+/// A picture as base64 or a data: address, as plugin pages send them.
+fn decode_picture(data: &str) -> R<image::DynamicImage> {
+    let b64 = data.split_once(";base64,").map_or(data, |(_, b)| b);
+    let bytes = base64::engine::general_purpose::STANDARD.decode(b64.trim()).map_err(|e| e.to_string())?;
+    image::load_from_memory(&bytes).map_err(|e| e.to_string())
+}
+
+/// A thumbnail a plugin page made (`image`, base64), or none: the system's thumbnailer then gets a try. Blocks while it decodes and writes.
+pub(crate) fn page_thumb_done(s: &Session, id: i64, expected_ver: Option<i64>, image: Option<String>, width: Option<i64>, height: Option<i64>) -> R<()> {
+    let a = s.read(|db| db.asset(id)?.ok_or_else(|| "not found".to_string()))?;
+    let ver = expected_ver.unwrap_or(a.thumb_ver);
+    // drop stale answers (especially failures) if the item was invalidated again while the page worked
+    if a.thumb_ver != ver {
+        return Ok(());
+    }
+    let dir = s.thumbs_dir.read().clone().ok_or(NO_LIBRARY)?;
+    let picture = image
+        .and_then(|data| decode_picture(&data).ok())
+        .or_else(|| crate::core::thumbs::shell::thumbnail(Path::new(&a.abs_path), crate::core::thumbs::shell::NATIVE_THUMB_DEFAULT).ok());
+    let dest = crate::core::thumbs::thumb_path(&dir, &a.uid, ver);
+    let current_ver = || s.read(|db| Ok(db.conn.query_row("SELECT thumb_ver FROM assets WHERE id = ?", [id], |r| r.get::<_, i64>(0)).ok()));
+    if current_ver()? != Some(ver) {
+        return Ok(());
+    }
+    let written = picture.and_then(|p| crate::core::thumbs::write_custom_thumbnail(&p, &dest).ok());
+    if written.is_some() {
+        if current_ver()? != Some(ver) {
+            let _ = std::fs::remove_file(&dest);
+            return Ok(());
+        }
+        crate::core::thumbs::remove_older(&dir, &a.uid, ver);
+    }
+    let visual = matches!(a.kind, AssetKind::Image | AssetKind::Video);
+    let dims = visual.then(|| width.zip(height).filter(|(w, h)| *w > 0 && *h > 0)).flatten();
+    let aspect = written.as_ref().map(|(_, _, asp)| *asp).filter(|a| a.is_finite() && *a > 0.0);
+    s.write(move |db| {
+        let applied = match &written {
+            Some((palette, look, _)) => db.set_thumb_done_at(id, ver, true, dims, Some(palette), Some(look))?,
+            None => db.set_thumb_done_at(id, ver, false, dims, None, None)?,
+        };
+        if !applied {
+            return Ok(Changed::default());
+        }
+        if let Some((w, h)) = dims {
+            db.conn.execute("UPDATE assets SET width = ?, height = ?, aspect = ? WHERE id = ?", rusqlite::params![w, h, w as f64 / h as f64, id]).map_err(|e| e.to_string())?;
+        } else if let Some(asp) = aspect {
+            // plugin-rendered covers (books, PDFs, comics, 3D) set their grid aspect without storing thumbnail dimensions
+            db.conn
+                .execute("UPDATE assets SET aspect = ?, width = CASE WHEN kind IN ('image', 'video') THEN width ELSE NULL END, height = CASE WHEN kind IN ('image', 'video') THEN height ELSE NULL END WHERE id = ?", rusqlite::params![asp, id])
+                .map_err(|e| e.to_string())?;
+        }
+        // a new shape is asked for in a while, not with a search of the whole library for each cover
+        Ok(if dims.is_some() || aspect.is_some() { Changed::reshaped(&[id]) } else { Changed::shown(&[id], Aspect::Thumbnail) })
+    })
+}
+
+/// Subtitle files beside a video, with their text.
+pub(crate) fn subtitle_tracks(s: &Session, id: i64) -> R<Vec<serde_json::Value>> {
+    let a = s.read(|db| db.asset(id)?.ok_or_else(|| "not found".to_string()))?;
+    Ok(crate::core::media::sibling_subtitles(Path::new(&a.abs_path)).into_iter().map(|(name, text)| serde_json::json!({ "name": name, "text": text })).collect())
+}
+
+/// A subtitle file the person picked, copied beside the video where its location allows.
+pub(crate) fn subtitle_load(s: &Session, id: i64, path: &Path) -> R<serde_json::Value> {
+    let a = s.read(|db| db.asset(id)?.ok_or_else(|| "not found".to_string()))?;
+    let why = s.read(|db| Ok(db.writes_beside(a.root_id).err()))?;
+    let (name, text, saved) = crate::core::media::adopt_subtitle(Path::new(&a.abs_path), path, why.is_none())?;
+    Ok(serde_json::json!({ "name": name, "text": text, "saved": saved, "readOnly": why.is_some(), "why": why }))
+}

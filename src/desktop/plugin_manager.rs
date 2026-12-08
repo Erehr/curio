@@ -71,11 +71,6 @@ fn plugin_icon(id: &str) -> &'static str {
     }
 }
 
-pub(super) fn ffmpeg_missing_message() -> String {
-    let dir = crate::core::media::ffmpeg::plugin_folder().map(|d| d.display().to_string()).unwrap_or_default();
-    format!("FFmpeg not found. Video thumbnails, video metadata and audio waveforms need it. Put ffmpeg and ffprobe in {dir} or on PATH.")
-}
-
 /// What a plugin's details say beyond its manifest: for video and sound, which FFmpeg reads them.
 fn plugin_detail(id: &str) -> Option<String> {
     use crate::core::metadata::extract::{AUDIO_OWNER, VIDEO_OWNER};
@@ -85,7 +80,7 @@ fn plugin_detail(id: &str) -> Option<String> {
     let info = media_engine_info();
     Some(match info["path"].as_str() {
         Some(p) => format!("Uses FFmpeg at {p}."),
-        None => ffmpeg_missing_message(),
+        None => crate::core::media::ffmpeg::missing_message(),
     })
 }
 

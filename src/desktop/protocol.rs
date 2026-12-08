@@ -1,11 +1,9 @@
 //! The `thumb://` protocol, what it serves and the media server that streams video and sound to the web view.
 
-use crate::desktop::media::copy_file;
 use crate::desktop::AppState;
-use std::path::{Path, PathBuf};
-use parking_lot::Mutex;
+use std::path::Path;
 use tauri::Manager;
-use crate::core::model::*;
+use crate::core::session::media::{self, Full, MediaError};
 use crate::desktop::config::load_config;
 
 /// The only page allowed to read these responses from script.
@@ -110,78 +108,37 @@ pub(super) fn serve_file_for(path: &Path, mime: &str, range: Option<&str>, origi
     }
 }
 
-/// The file to play for an item without FFmpeg: the copy it made earlier when there is one, else the original.
-fn playable_plain(st: &AppState, id: i64) -> Result<(PathBuf, String), (u16, String)> {
-    let Some((abs, ext, _, uid, ver, _)) = asset_info(st, id) else { return Err((404, String::new())) };
-    if let Some(copy) = copy_file(st, &uid, ver).filter(|p| p.exists()) {
-        return Ok((copy, "video/mp4".to_string()));
-    }
-    Ok((PathBuf::from(abs), mime_for_ext(&ext).to_string()))
-}
-
-static KNOWN: std::sync::OnceLock<Mutex<std::collections::HashMap<(String, i64), bool>>> = std::sync::OnceLock::new();
-
-pub(super) fn clear_playable_cache() {
-    if let Some(known) = KNOWN.get() {
-        known.lock().clear();
+/// A media answer that isn't there: 404 for what is gone, 415 with the reason for what can't be read.
+fn refused(e: MediaError) -> tauri::http::Response<Vec<u8>> {
+    match e {
+        MediaError::NotFound => http_response(404, "text/plain", vec![]),
+        MediaError::Unreadable(why) => http_response(415, "text/plain", why.into_bytes()),
     }
 }
 
-/// The file to play for an item: the original when the web view can play it, else a copy FFmpeg converts now and keeps.
-/// `compat` forces a re-encoded 8-bit H.264/AAC copy after the web view failed to decode what looked playable.
-fn playable_file(st: &AppState, id: i64, compat: bool) -> Result<(PathBuf, String), (u16, String)> {
-    if crate::core::media::engine() != crate::core::media::Engine::Ffmpeg {
-        return if compat { Err((415, "ffmpeg is not available".to_string())) } else { playable_plain(st, id) };
-    }
-    let Some((abs, ext, _, uid, ver, _)) = asset_info(st, id) else { return Err((404, String::new())) };
-    let key_base = format!("{}_{ver}", crate::core::thumbs::cache_key(&uid));
-    if let Some(prev) = st.previews_dir.read().clone() {
-        let compat_path = prev.join("video").join(format!("{key_base}_c.mp4"));
-        if compat_path.exists() {
-            return Ok((compat_path, "video/mp4".to_string()));
+/// Extensions the web view draws or plays itself, or that the window's readers and font samples read in ranges; the rest are decoded for it.
+fn web_view_shows(ext: &str) -> bool {
+    matches!(ext, "jpg" | "jpeg" | "jfif" | "jpe" | "png" | "apng" | "gif" | "webp" | "avif" | "svg" | "bmp" | "ico")
+        || matches!(ext, "mp4" | "webm" | "m4v" | "mp3" | "wav" | "ogg" | "oga" | "m4a" | "flac" | "aac" | "opus" | "pdf")
+        // books and comics read in ranges by the built-in reader
+        || matches!(ext, "epub" | "fb2" | "fbz" | "mobi" | "azw3" | "azw" | "prc" | "cbz" | "cb7" | "zip")
+        // the list's font samples load the file itself
+        || matches!(ext, "ttf" | "otf" | "ttc" | "otc" | "woff" | "woff2")
+        // the text viewer unpacks a saved page's parts itself, past the text's limit
+        || matches!(ext, "mhtml" | "mht")
+}
+
+/// The playable file for `/v/<id>`, or why there is none; a failed conversion is logged.
+fn serve_playable(st: &AppState, id: &str, compat: bool, range: Option<&str>) -> tauri::http::Response<Vec<u8>> {
+    match media::playable(st, id.parse().unwrap_or(0), compat) {
+        Ok((path, mime)) => serve_file(&path, &mime, range),
+        Err(e) => {
+            if let MediaError::Unreadable(why) = &e {
+                crate::core::system::logging::warn(&format!("playable copy for item {id} failed: {why}"));
+            }
+            refused(e)
         }
     }
-    let src = Path::new(&abs);
-    if compat {
-        let Some(prev) = st.previews_dir.read().clone() else { return Err((404, String::new())) };
-        return crate::core::media::ffmpeg::playable_copy(src, &prev.join("video"), &format!("{key_base}_c"), true)
-            .map(|p| (p, "video/mp4".to_string()))
-            .map_err(|e| (415, e));
-    }
-    // asked for on every seek, so the answer is remembered
-    let native = {
-        let known = KNOWN.get_or_init(Default::default);
-        let key = (abs.clone(), ver);
-        let hit = known.lock().get(&key).copied();
-        hit.unwrap_or_else(|| {
-            let Ok(p) = crate::core::media::ffmpeg::probe(src) else {
-                return crate::core::media::ffmpeg::natively_playable(&ext, &Default::default());
-            };
-            let n = crate::core::media::ffmpeg::natively_playable(&ext, &p);
-            let mut g = known.lock();
-            if g.len() >= 4096 {
-                g.clear();
-            }
-            g.insert(key, n);
-            n
-        })
-    };
-    if native {
-        return Ok((src.to_path_buf(), mime_for_ext(&ext).to_string()));
-    }
-    let Some(prev) = st.previews_dir.read().clone() else { return Err((404, String::new())) };
-    crate::core::media::ffmpeg::playable_copy(src, &prev.join("video"), &key_base, false)
-        .map(|p| (p, "video/mp4".to_string()))
-        .map_err(|e| (415, e))
-}
-
-/// Names an item's version among the previews held in memory; the library's file tells one library's items from another's.
-pub(super) fn preview_key(st: &AppState, uid: &str, ver: i64) -> String {
-    format!("{}|{uid}_{ver}", st.db_path.read().as_deref().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default())
-}
-
-pub(super) fn asset_info(st: &AppState, id: i64) -> Option<(String, String, AssetKind, String, i64, String)> {
-    st.read(|db| Ok(db.asset(id)?.map(|a| (a.abs_path, a.ext, a.kind, a.uid, a.thumb_ver, a.source_url)))).ok().flatten()
 }
 
 /// Tauri's default WebView2 switches, sound that may start without a click (hovering a song), and
@@ -194,129 +151,33 @@ pub(super) fn browser_args() -> String {
     args
 }
 
-/// Formats the web view can't draw are decoded once at up to this size.
-const FULL_PREVIEW: u32 = 8192;
-
 pub(super) fn serve(app: &tauri::AppHandle, path: &str, range: Option<&str>) -> tauri::http::Response<Vec<u8>> {
     let st = app.state::<AppState>();
     let parts: Vec<&str> = path.trim_start_matches('/').split('/').collect();
+    let picture = |b: Vec<u8>| http_response(200, media::picture_mime(&b), b);
     match parts.as_slice() {
         // /t/<uid>/<ver> — thumbnail
-        ["t", uid, ver] => {
-            let Some(dir) = st.thumbs_dir.read().clone() else { return http_response(404, "text/plain", vec![]) };
-            let ver_num = ver.parse().unwrap_or(0);
-            let p = crate::core::thumbs::thumb_path(&dir, uid, ver_num);
-            match std::fs::read(&p) {
-                Ok(b) => {
-                    let mime = if b.starts_with(b"\x89PNG") { "image/png" } else { "image/jpeg" };
-                    http_response(200, mime, b)
-                }
-                Err(e) => {
-                    if e.kind() == std::io::ErrorKind::NotFound {
-                        let _ = st.with_lib(|lib| {
-                            lib.remake_missing_thumb(uid.to_string(), ver_num);
-                            Ok(())
-                        });
-                    }
-                    http_response(404, "text/plain", vec![])
-                }
-            }
-        }
+        ["t", uid, ver] => media::thumbnail(&st, uid, ver.parse().unwrap_or(0)).map_or_else(|| http_response(404, "text/plain", vec![]), picture),
         // /p/<id>/<size> — scaled preview (progressive loading of large images)
-        ["p", id, size] => {
-            let Some((abs, ext, kind, uid, ver, _)) = asset_info(&st, id.parse().unwrap_or(0)) else { return http_response(404, "text/plain", vec![]) };
-            let size: u32 = size.parse().unwrap_or(2048).clamp(256, 8192);
-            let handlers = st.handlers.read().clone();
-            let tmp = st.tmp_dir.read().clone().unwrap_or_else(std::env::temp_dir);
-            match crate::core::thumbs::previews::preview(&preview_key(&st, &uid, ver), Path::new(&abs), &ext, kind, size, &handlers, &tmp) {
-                Ok(b) => {
-                    let b = b.to_vec();
-                    let mime = if b.starts_with(b"\x89PNG") { "image/png" } else { "image/jpeg" };
-                    http_response(200, mime, b)
-                }
-                Err(e) => {
-                    // formats without a direct preview (custom covers, archives without readable images, offline items) fall back to their saved thumbnail
-                    if let Some(dir) = st.thumbs_dir.read().clone() {
-                        if let Ok(b) = std::fs::read(crate::core::thumbs::thumb_path(&dir, &uid, ver)) {
-                            let mime = if b.starts_with(b"\x89PNG") { "image/png" } else { "image/jpeg" };
-                            return http_response(200, mime, b);
-                        }
-                    }
-                    http_response(415, "text/plain", e.into_bytes())
-                }
-            }
-        }
+        ["p", id, size] => media::preview(&st, id.parse().unwrap_or(0), size.parse().unwrap_or(2048).clamp(256, 8192)).map_or_else(refused, picture),
         // /w/<id> — loudness peaks of a sound, for waveforms
-        ["w", id] => {
-            let Some((abs, _, _, uid, ver, _)) = asset_info(&st, id.parse().unwrap_or(0)) else { return http_response(404, "text/plain", vec![]) };
-            let Some(prev) = st.previews_dir.read().clone() else { return http_response(404, "text/plain", vec![]) };
-            match crate::core::media::ffmpeg::waveform(Path::new(&abs), &prev.join("wave"), &format!("{}_{ver}", crate::core::thumbs::cache_key(&uid))) {
-                Ok(b) => http_response(200, "application/octet-stream", b),
-                Err(e) => http_response(415, "text/plain", e.into_bytes()),
-            }
-        }
+        ["w", id] => media::waveform(&st, id.parse().unwrap_or(0)).map_or_else(refused, |b| http_response(200, "application/octet-stream", b)),
         // /f/<id> — the original, or a full-size decoded copy for formats the web view can't show
-        ["f", id] => {
-            let Some((abs, ext, kind, uid, ver, _)) = asset_info(&st, id.parse().unwrap_or(0)) else { return http_response(404, "text/plain", vec![]) };
-            let native = matches!(ext.as_str(), "jpg" | "jpeg" | "jfif" | "jpe" | "png" | "apng" | "gif" | "webp" | "avif" | "svg" | "bmp" | "ico")
-                || matches!(ext.as_str(), "mp4" | "webm" | "m4v" | "mp3" | "wav" | "ogg" | "oga" | "m4a" | "flac" | "aac" | "opus" | "pdf")
-                // books and comics read in ranges by the built-in reader
-                || matches!(ext.as_str(), "epub" | "fb2" | "fbz" | "mobi" | "azw3" | "azw" | "prc" | "cbz" | "cb7" | "zip")
-                // the list's font samples load the file itself
-                || matches!(ext.as_str(), "ttf" | "otf" | "ttc" | "otc" | "woff" | "woff2")
-                // the text viewer unpacks a saved page's parts itself, past the text's limit
-                || matches!(ext.as_str(), "mhtml" | "mht");
-            if native {
-                return serve_file(Path::new(&abs), mime_for_ext(&ext), range);
-            }
-            let handlers = st.handlers.read().clone();
-            let tmp = st.tmp_dir.read().clone().unwrap_or_else(std::env::temp_dir);
-            match crate::core::thumbs::previews::preview(&preview_key(&st, &uid, ver), Path::new(&abs), &ext, kind, FULL_PREVIEW, &handlers, &tmp) {
-                Ok(b) => {
-                    let b = b.to_vec();
-                    let mime = if b.starts_with(b"\x89PNG") { "image/png" } else { "image/jpeg" };
-                    http_response(200, mime, b)
-                }
-                Err(e) => http_response(415, "text/plain", e.into_bytes()),
-            }
-        }
+        ["f", id] => match media::full(&st, id.parse().unwrap_or(0), web_view_shows) {
+            Ok(Full::File(path, mime)) => serve_file(&path, mime, range),
+            Ok(Full::Decoded(b)) => picture(b),
+            Err(e) => refused(e),
+        },
         // /v/<id> — web-playable video/audio (the original when compatible, else a cached converted copy); /v/<id>/compat forces a re-encoded copy after a player error
-        ["v", id] => match playable_file(&st, id.parse().unwrap_or(0), false) {
-            Ok((path, mime)) => serve_file(&path, &mime, range),
-            Err((status, text)) => {
-                if status == 415 && !text.is_empty() {
-                    crate::core::system::logging::warn(&format!("playable copy for item {id} failed: {text}"));
-                }
-                http_response(status, "text/plain", text.into_bytes())
-            }
-        },
-        ["v", id, "compat"] => match playable_file(&st, id.parse().unwrap_or(0), true) {
-            Ok((path, mime)) => serve_file(&path, &mime, range),
-            Err((status, text)) => {
-                if status == 415 && !text.is_empty() {
-                    crate::core::system::logging::warn(&format!("compat copy for item {id} failed: {text}"));
-                }
-                http_response(status, "text/plain", text.into_bytes())
-            }
-        },
-        // /x/<id>[/<bytes>|/thumb] — text content (txt, md, json, code), capped at 4 MB; the grid asks
-        // for what a thumbnail reads
+        ["v", id] => serve_playable(&st, id, false, range),
+        ["v", id, "compat"] => serve_playable(&st, id, true, range),
+        // /x/<id>[/<bytes>|/thumb] — text content (txt, md, json, code), capped at 4 MB; the grid asks for what a thumbnail reads
         ["x", id] | ["x", id, _] => {
-            let Some((abs, _, _, _, _, _)) = asset_info(&st, id.parse().unwrap_or(0)) else { return http_response(404, "text/plain", vec![]) };
-            let cap: u64 = match parts.get(2).copied() {
+            let cap = match parts.get(2).copied() {
                 Some("thumb") => crate::core::consts::TEXT_THUMB_BYTES,
-                other => other.and_then(|n| n.parse().ok()).unwrap_or(4 << 20).min(4 << 20),
+                other => other.and_then(|n| n.parse().ok()).unwrap_or(media::TEXT_CAP),
             };
-            use std::io::Read;
-            let mut buf = Vec::new();
-            if let Ok(f) = std::fs::File::open(&abs) {
-                let _ = f.take(cap).read_to_end(&mut buf);
-            }
-            // never cut a UTF-8 character in half
-            while !buf.is_empty() && std::str::from_utf8(&buf).is_err() && buf.len() as u64 >= cap.saturating_sub(4) {
-                buf.pop();
-            }
-            http_response(200, "text/plain; charset=utf-8", buf)
+            media::text(&st, id.parse().unwrap_or(0), cap).map_or_else(refused, |b| http_response(200, "text/plain; charset=utf-8", b))
         }
         // /a/<id>/<size>/<name...> — one entry of a ZIP/CBZ/EPUB/7z/CB7 archive, scaled when size > 0
         ["a", id, size, rest @ ..] if !rest.is_empty() => {
@@ -330,53 +191,12 @@ pub(super) fn serve(app: &tauri::AppHandle, path: &str, range: Option<&str>) -> 
             r
         }
         // /m/<id>/<rel...> — a 3D model and its grouped members or sibling materials, buffers and textures
-        ["m", id, rest @ ..] if !rest.is_empty() => serve_model_file(&st, id.parse().unwrap_or(0), &rest.join("/"), range),
+        ["m", id, rest @ ..] if !rest.is_empty() => match media::model_file(&st, id.parse().unwrap_or(0), &rest.join("/")) {
+            Some(file) => serve_file(&file, crate::core::plugins::pages::page_mime(&file), range),
+            None => http_response(404, "text/plain", vec![]),
+        },
         _ => http_response(404, "text/plain", vec![]),
     }
-}
-
-/// Serves a 3D model item (`_`) or a grouped member / companion texture, material or buffer beside it without escaping the item's folder.
-fn serve_model_file(st: &AppState, item: AssetId, rel: &str, range: Option<&str>) -> tauri::http::Response<Vec<u8>> {
-    let Ok(Some(abs)) = st.read(|db| Ok(db.abs_path(item))) else { return http_response(404, "text/plain", vec![]) };
-    let (Some(dir), Ok(own)) = (abs.parent(), abs.canonicalize()) else { return http_response(404, "text/plain", vec![]) };
-    let file = if rel == "_" {
-        own
-    } else if let Some(f) = crate::core::plugins::pages::page_file(dir, rel).filter(|f| *f == own) {
-        f
-    } else {
-        let wanted = crate::core::plugins::pages::percent_decode(rel).unwrap_or_default().to_lowercase();
-        let wanted = wanted.rsplit('/').next().unwrap_or_default().to_string();
-        let member = st
-            .read(|db| {
-                let parts = db.members_of(item)?;
-                if parts.is_empty() {
-                    return Ok(None);
-                }
-                let ids: Vec<_> = parts.iter().map(|p| p.id).collect();
-                let paths = db.abs_paths(&ids);
-                Ok(ids.into_iter().filter_map(|pid| paths.get(&pid).cloned()).find(|f| f.file_name().is_some_and(|n| n.to_string_lossy().to_lowercase() == wanted)))
-            })
-            .ok()
-            .flatten();
-        let allowed = |rel_path: &str, f: &Path| {
-            let decoded = crate::core::plugins::pages::percent_decode(rel_path).unwrap_or_default();
-            let segs: Vec<&str> = decoded.split('/').collect();
-            if segs.len() > 4 || segs.iter().any(|s| s.starts_with('.')) {
-                return false;
-            }
-            let ext = f.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
-            matches!(ext.as_str(), "mtl" | "bin" | "tga" | "dds" | "ktx" | "ktx2" | "hdr" | "exr")
-                || kind_for_ext(&ext) == AssetKind::Image
-                || crate::core::formats::model3d::FAMILY.exts.contains(&ext.as_str())
-        };
-        let beside = |r: &str| crate::core::plugins::pages::page_file(dir, r).filter(|f| allowed(r, f));
-        let flat = rel.rsplit('/').next().unwrap_or(rel);
-        let Some(f) = member.filter(|f| f.is_file()).or_else(|| beside(rel)).or_else(|| (flat != rel).then(|| beside(flat)).flatten()) else {
-            return http_response(404, "text/plain", vec![]);
-        };
-        f
-    };
-    serve_file(&file, crate::core::plugins::pages::page_mime(&file), range)
 }
 
 /// Where the player fetches media from when it can't use the custom scheme.
@@ -421,7 +241,7 @@ fn answer_media(app: &tauri::AppHandle, token: &str, req: tiny_http::Request) {
         return;
     };
     let st = app.state::<AppState>();
-    let found = playable_file(&st, id, compat);
+    let found = media::playable(&st, id, compat);
     let Some((path, mime, mut file, len)) = found.ok().and_then(|(path, mime)| {
         let file = std::fs::File::open(&path).ok()?;
         let len = file.metadata().ok()?.len();

@@ -276,12 +276,5 @@ pub(super) async fn library_json(state: tauri::State<'_, AppState>, name: String
         "layout" => serde_json::Value::Null,
         _ => return Err(format!("unknown library file {name}")),
     };
-    let path = state.with_lib(|l| Ok(l.paths().root.join(format!("{name}.json"))))?;
-    if let Some(v) = set {
-        let tmp = path.with_extension("json.tmp");
-        std::fs::write(&tmp, serde_json::to_vec_pretty(&v).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
-        std::fs::rename(&tmp, &path).map_err(|e| e.to_string())?;
-        return Ok(v);
-    }
-    Ok(std::fs::read(&path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(empty))
+    crate::core::session::reads::library_file(&state, &name, set, empty)
 }

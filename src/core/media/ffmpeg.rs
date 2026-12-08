@@ -23,6 +23,12 @@ pub fn plugin_folder() -> Option<PathBuf> {
     Some(crate::core::system::app_dirs::data_dir().join("plugins").join("ffmpeg"))
 }
 
+/// What the person is told when a feature needs FFmpeg and none is found.
+pub(crate) fn missing_message() -> String {
+    let dir = plugin_folder().map(|d| d.display().to_string()).unwrap_or_default();
+    format!("FFmpeg not found. Video thumbnails, video metadata and audio waveforms need it. Put ffmpeg and ffprobe in {dir} or on PATH.")
+}
+
 /// An FFmpeg the person put in place: $CURIO_FFMPEG_DIR, then the folder Settings shows.
 fn own_dirs() -> Vec<PathBuf> {
     let mut dirs: Vec<PathBuf> = Vec::new();

@@ -3,7 +3,7 @@
 use crate::desktop::R;
 use crate::desktop::AppState;
 use std::path::PathBuf;
-use crate::core::library::{changes::Changed, LibEvent, changes::Parts};
+use crate::core::library::{changes::Changed, LibEvent};
 use crate::core::library::edits;
 use crate::core::said::Said;
 
@@ -70,18 +70,7 @@ pub(super) async fn file_ops(state: tauri::State<'_, AppState>, action: String, 
         "forget" => false,
         other => return Err(format!("unknown action {other}")),
     };
-    state.write_wait_async(move |db| {
-        db.tx(|db| {
-            for id in &ids {
-                if retry {
-                    db.conn.execute("UPDATE file_ops SET state = 'pending', error = NULL WHERE id = ? AND state = 'failed' AND kind IN ('recycle', 'place', 'unplace', 'move', 'move_dir')", [id]).map_err(|e| e.to_string())?;
-                } else {
-                    db.conn.execute("DELETE FROM file_ops WHERE id = ? AND state = 'failed'", [id]).map_err(|e| e.to_string())?;
-                }
-            }
-            Ok(())
-        })
-    }).await?;
+    state.write_wait_async(move |db| edits::retry_file_ops(db, &ids, retry)).await?;
     state.with_lib(|l| {
         l.kick_file_ops();
         Ok(())
@@ -107,22 +96,7 @@ pub(super) async fn smart_op(state: tauri::State<'_, AppState>, op: String, id: 
 /// Add, remove or reorder favorites. `kind` is folder, smart, root or tag.
 #[tauri::command]
 pub(super) fn favorite_op(state: tauri::State<AppState>, op: String, kind: Option<String>, id: Option<i64>, list: Option<Vec<serde_json::Value>>) -> R<()> {
-    state.write(move |db| {
-        let mut favs = db.favorites();
-        let same = |v: &serde_json::Value| v["kind"].as_str() == kind.as_deref() && v["id"].as_i64() == id;
-        match op.as_str() {
-            "add" => {
-                if !favs.iter().any(same) {
-                    favs.push(serde_json::json!({ "kind": kind, "id": id }));
-                }
-            }
-            "remove" => favs.retain(|v| !same(v)),
-            "set" => favs = list.unwrap_or_default(),
-            other => return Err(format!("unknown favorite op {other}")),
-        }
-        db.set_favorites(&favs)?;
-        Ok(Changed { parts: Parts::SIDEBAR, ..Default::default() })
-    })
+    state.write(move |db| edits::favorite_op(db, &op, kind.as_deref(), id, list))
 }
 
 /// Saves or clears kept reading state for one item without emitting `items.changed`.
@@ -131,10 +105,7 @@ pub(super) async fn reader_state_set(state: tauri::State<'_, AppState>, id: i64,
     if value.to_string().len() > 64 << 10 {
         return Err("Reading state is kept up to 64 KB per item".into());
     }
-    state.write_answered(move |db| {
-        db.set_plugin_item_data("curio.reader", id, Some(&value).filter(|v| !v.is_null()))?;
-        Ok(Changed::default())
-    }).await
+    state.write_answered(move |db| edits::set_item_state(db, "curio.reader", id, &value)).await
 }
 
 /// Saves or clears kept camera angle and up-axis state for one 3D model without emitting `items.changed`.
@@ -143,8 +114,5 @@ pub(super) async fn model_state_set(state: tauri::State<'_, AppState>, id: i64, 
     if value.to_string().len() > 16 << 10 {
         return Err("Model state is kept up to 16 KB per item".into());
     }
-    state.write_answered(move |db| {
-        db.set_plugin_item_data("curio.models", id, Some(&value).filter(|v| !v.is_null()))?;
-        Ok(Changed::default())
-    }).await
+    state.write_answered(move |db| edits::set_item_state(db, "curio.models", id, &value)).await
 }
