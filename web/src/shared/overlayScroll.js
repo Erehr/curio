@@ -11,6 +11,7 @@ let drag = null
 let layer = 0
 let lastPointerTarget = null
 let lastPointerScroller = null
+let ro = null
 
 const scrollsY = (el) => el.scrollHeight > el.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(el).overflowY)
 const scrollsX = (el) => el.scrollWidth > el.clientWidth + 1 && /(auto|scroll)/.test(getComputedStyle(el).overflowX)
@@ -64,10 +65,12 @@ function layerOf(el) {
   return z + 1
 }
 
-function place() {
+function position() {
   const el = target
   if (!bars || !el || !el.isConnected) return vanish()
+  if (!document.documentElement.classList.contains('overlay-scroll')) return vanish()
   const r = el.getBoundingClientRect()
+  if (r.width < 1 || r.height < 1) return vanish()
   const y = scrollsY(el)
   const x = scrollsX(el)
   const ty = bars.y.style
@@ -83,8 +86,21 @@ function place() {
     const left = r.left + (el.scrollLeft / (el.scrollWidth - el.clientWidth || 1)) * (el.clientWidth - w)
     Object.assign(tx, { display: 'block', top: r.top + el.clientHeight - SIZE - INSET + 'px', left: left + 'px', width: w + 'px' })
   } else tx.display = 'none'
+}
+
+function place() {
+  position()
+  if (!target || !bars) return
   bars.y.classList.add('show')
   bars.x.classList.add('show')
+}
+
+function watchTarget(el) {
+  ro?.disconnect()
+  if (!ro || !el) return
+  // Observe the scroller, its first child (virtual grid/list content height) and ancestors so sidebar or pane resizes move the thumb in lockstep.
+  if (el.firstElementChild) ro.observe(el.firstElementChild)
+  for (let e = el; e && e !== document.body && e !== document.documentElement; e = e.parentElement) ro.observe(e)
 }
 
 function hide() {
@@ -97,6 +113,7 @@ function vanish() {
   if (!bars) return
   drag = null
   target = null
+  ro?.disconnect()
   lastPointerTarget = null
   lastPointerScroller = null
   clearTimeout(hideTimer)
@@ -112,8 +129,11 @@ function later() {
 
 function show(el) {
   if (!el) return
-  if (el !== target) layer = layerOf(el)
-  target = el
+  if (el !== target) {
+    layer = layerOf(el)
+    target = el
+    watchTarget(el)
+  }
   place()
   later()
 }
@@ -121,6 +141,7 @@ function show(el) {
 let raf = 0
 export function installOverlayScroll() {
   bars = { y: make('y'), x: make('x') }
+  ro = new ResizeObserver(() => target && position())
   document.addEventListener('scroll', (e) => {
     if (!document.documentElement.classList.contains('overlay-scroll')) return
     const el = e.target === document ? null : e.target
@@ -139,6 +160,6 @@ export function installOverlayScroll() {
       else if (el) later()
     })
   }, { passive: true })
-  window.addEventListener('resize', () => target && place())
+  window.addEventListener('resize', () => target && position())
   new MutationObserver(() => target && !target.isConnected && vanish()).observe(document.body, { childList: true, subtree: true })
 }
