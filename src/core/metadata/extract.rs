@@ -15,6 +15,7 @@ pub const FONT_OWNER: &str = "builtin.format.font";
 pub const AUDIO_OWNER: &str = "builtin.format.audio";
 pub const VIDEO_OWNER: &str = "builtin.format.video";
 pub const BOOK_OWNER: &str = "builtin.format.book";
+pub const MODEL_OWNER: &str = "builtin.format.model";
 
 /// Field schemas registered by the built-in extractors (they behave exactly like plugin schemas).
 pub fn builtin_schemas() -> Vec<FieldDef> {
@@ -156,6 +157,27 @@ pub fn builtin_schemas() -> Vec<FieldDef> {
             f.widget = "chips".into();
             f
         },
+    ]);
+    // 3D models: geometry, bounding dimensions in millimetres and material flags
+    let model = |key: &str, label: &str, t: FieldType, desc: &str, indexed: bool, filter_group: &str| {
+        let mut f = mk(key, label, t, MODEL_OWNER, "", desc);
+        f.indexed = indexed;
+        f.filter_group = (!filter_group.is_empty()).then(|| filter_group.to_string());
+        f
+    };
+    v.extend([
+        model("model_triangles", "Triangles", FieldType::Integer, "The faces of the model, counted as triangles", true, ""),
+        model("model_width", "Width (mm)", FieldType::Float, "The model's width in millimetres; a file without a unit is taken as millimetres", true, "Model size (mm)"),
+        model("model_depth", "Depth (mm)", FieldType::Float, "The model's depth in millimetres; a file without a unit is taken as millimetres", true, "Model size (mm)"),
+        model("model_height", "Height (mm)", FieldType::Float, "The model's height in millimetres, along the axis the file stands on; a file without a unit is taken as millimetres", true, "Model size (mm)"),
+        {
+            let mut f = model("model_unit", "Model unit", FieldType::SingleSelect, "The unit the file declares; 3MF and glTF files declare one", true, "");
+            f.options = ["µm", "mm", "cm", "m", "in", "ft"].into_iter().map(String::from).collect();
+            f
+        },
+        model("model_textured", "Textured", FieldType::Boolean, "Its materials use pictures", true, ""),
+        model("model_vertices", "Vertices", FieldType::Integer, "", false, ""),
+        model("model_objects", "Objects", FieldType::Integer, "The separate objects or meshes the file holds", false, ""),
     ]);
     v
 }

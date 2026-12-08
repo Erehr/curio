@@ -329,8 +329,54 @@ pub(super) fn serve(app: &tauri::AppHandle, path: &str, range: Option<&str>) -> 
             }
             r
         }
+        // /m/<id>/<rel...> — a 3D model and its grouped members or sibling materials, buffers and textures
+        ["m", id, rest @ ..] if !rest.is_empty() => serve_model_file(&st, id.parse().unwrap_or(0), &rest.join("/"), range),
         _ => http_response(404, "text/plain", vec![]),
     }
+}
+
+/// Serves a 3D model item (`_`) or a grouped member / companion texture, material or buffer beside it without escaping the item's folder.
+fn serve_model_file(st: &AppState, item: AssetId, rel: &str, range: Option<&str>) -> tauri::http::Response<Vec<u8>> {
+    let Ok(Some(abs)) = st.read(|db| Ok(db.abs_path(item))) else { return http_response(404, "text/plain", vec![]) };
+    let (Some(dir), Ok(own)) = (abs.parent(), abs.canonicalize()) else { return http_response(404, "text/plain", vec![]) };
+    let file = if rel == "_" {
+        own
+    } else if let Some(f) = crate::core::plugins::pages::page_file(dir, rel).filter(|f| *f == own) {
+        f
+    } else {
+        let wanted = crate::core::plugins::pages::percent_decode(rel).unwrap_or_default().to_lowercase();
+        let wanted = wanted.rsplit('/').next().unwrap_or_default().to_string();
+        let member = st
+            .read(|db| {
+                let parts = db.members_of(item)?;
+                if parts.is_empty() {
+                    return Ok(None);
+                }
+                let ids: Vec<_> = parts.iter().map(|p| p.id).collect();
+                let paths = db.abs_paths(&ids);
+                Ok(ids.into_iter().filter_map(|pid| paths.get(&pid).cloned()).find(|f| f.file_name().is_some_and(|n| n.to_string_lossy().to_lowercase() == wanted)))
+            })
+            .ok()
+            .flatten();
+        let allowed = |rel_path: &str, f: &Path| {
+            let decoded = crate::core::plugins::pages::percent_decode(rel_path).unwrap_or_default();
+            let segs: Vec<&str> = decoded.split('/').collect();
+            if segs.len() > 4 || segs.iter().any(|s| s.starts_with('.')) {
+                return false;
+            }
+            let ext = f.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+            matches!(ext.as_str(), "mtl" | "bin" | "tga" | "dds" | "ktx" | "ktx2" | "hdr" | "exr")
+                || kind_for_ext(&ext) == AssetKind::Image
+                || crate::core::formats::model3d::FAMILY.exts.contains(&ext.as_str())
+        };
+        let beside = |r: &str| crate::core::plugins::pages::page_file(dir, r).filter(|f| allowed(r, f));
+        let flat = rel.rsplit('/').next().unwrap_or(rel);
+        let Some(f) = member.filter(|f| f.is_file()).or_else(|| beside(rel)).or_else(|| (flat != rel).then(|| beside(flat)).flatten()) else {
+            return http_response(404, "text/plain", vec![]);
+        };
+        f
+    };
+    serve_file(&file, crate::core::plugins::pages::page_mime(&file), range)
 }
 
 /// Where the player fetches media from when it can't use the custom scheme.

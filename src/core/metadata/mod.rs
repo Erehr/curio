@@ -4,4 +4,5 @@ pub mod audio_tags;
 pub mod books;
 pub mod extract;
 pub mod fonts;
+pub mod models;
 pub mod readers;

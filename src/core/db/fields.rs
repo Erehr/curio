@@ -195,8 +195,8 @@ impl Db {
             }
             Some((id, old_json, owner)) => {
                 let old: FieldDef = serde_json::from_str(&old_json).map_err(e)?;
-                // Legacy curio.reader plugin fields are adopted into the built-in Books format without losing data.
-                let adopt = owner == "curio.reader" && def.owner == crate::core::metadata::extract::BOOK_OWNER && old.ftype == def.ftype;
+                // Legacy curio.reader and curio.models plugin fields are adopted into the built-in formats without losing data.
+                let adopt = ((owner == "curio.reader" && def.owner == crate::core::metadata::extract::BOOK_OWNER) || (owner == "curio.models" && def.owner == crate::core::metadata::extract::MODEL_OWNER)) && old.ftype == def.ftype;
                 if owner != def.owner && !adopt && owner != "user" && def.owner != "user" {
                     // the first plugin's definition stays; one of the same type joins it, so each fills it for its own files
                     if old.ftype != def.ftype {
@@ -206,6 +206,10 @@ impl Db {
                     let mut changed = false;
                     if def.owner == crate::core::metadata::extract::BOOK_OWNER && d.shared_with.iter().any(|s| s == "curio.reader") {
                         d.shared_with.retain(|s| s != "curio.reader");
+                        changed = true;
+                    }
+                    if def.owner == crate::core::metadata::extract::MODEL_OWNER && d.shared_with.iter().any(|s| s == "curio.models") {
+                        d.shared_with.retain(|s| s != "curio.models");
                         changed = true;
                     }
                     if !d.shared_with.contains(&def.owner) {
@@ -230,7 +234,7 @@ impl Db {
                 }
                 // keep the original owner so plugin removal doesn't orphan user-owned data and vice versa
                 d.owner = if adopt { def.owner.clone() } else { owner.clone() };
-                d.shared_with = old.shared_with.into_iter().filter(|s| s != &d.owner && s != "curio.reader").collect();
+                d.shared_with = old.shared_with.into_iter().filter(|s| s != &d.owner && s != "curio.reader" && s != "curio.models").collect();
                 let json = serde_json::to_string(&d).map_err(e)?;
                 self.conn
                     .execute(

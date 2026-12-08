@@ -1,0 +1,1073 @@
+//! Pure-Rust metadata extraction for 3D models (`stl`, `3mf`, `obj`, `glb`, `gltf`, `ply`): triangles, vertices, objects, bounding box in millimetres, declared unit and whether materials use textures.
+
+use std::collections::{HashMap, HashSet};
+use std::io::{BufRead, BufReader, Read};
+use std::path::Path;
+
+use base64::Engine;
+
+use crate::core::archive;
+use crate::core::metadata::readers::{PartFile, Values};
+use crate::core::model::RawValue;
+
+const FILE_LIMIT: u64 = 512 << 20;
+const UNZIPPED_LIMIT: u64 = 1024 << 20;
+const WELD_LIMIT: usize = 10_000_000;
+const BUFFER_READ_LIMIT: u64 = 64 << 20;
+
+struct ModelFacts {
+    triangles: u64,
+    vertices: Option<u64>,
+    objects: u64,
+    textured: bool,
+    unit: Option<&'static str>,
+    bbox: Option<BBox>,
+}
+
+#[derive(Clone, Copy)]
+struct BBox {
+    min: [f64; 3],
+    max: [f64; 3],
+}
+
+impl BBox {
+    fn new() -> Self {
+        Self { min: [f64::INFINITY; 3], max: [f64::NEG_INFINITY; 3] }
+    }
+
+    fn include(&mut self, p: [f64; 3]) {
+        if !p[0].is_finite() || !p[1].is_finite() || !p[2].is_finite() {
+            return;
+        }
+        for i in 0..3 {
+            if p[i] < self.min[i] {
+                self.min[i] = p[i];
+            }
+            if p[i] > self.max[i] {
+                self.max[i] = p[i];
+            }
+        }
+    }
+
+    fn is_valid(&self) -> bool {
+        self.min[0].is_finite() && self.max[0].is_finite() && self.min[0] <= self.max[0]
+    }
+
+    fn size(&self) -> [f64; 3] {
+        [self.max[0] - self.min[0], self.max[1] - self.min[1], self.max[2] - self.min[2]]
+    }
+}
+
+fn unit_to_mm(unit: Option<&str>) -> f64 {
+    match unit {
+        Some("µm") => 0.001,
+        Some("cm") => 10.0,
+        Some("m") => 1000.0,
+        Some("in") => 25.4,
+        Some("ft") => 304.8,
+        _ => 1.0,
+    }
+}
+
+fn round_mm(v: f64) -> f64 {
+    (v * 100.0).round() / 100.0
+}
+
+fn norm_f32_bits(v: f32) -> u32 {
+    let b = v.to_bits();
+    if b == 0x8000_0000 { 0 } else { b }
+}
+
+pub fn read_model(path: &Path, ext: &str, parts: &[PartFile]) -> Result<Values, String> {
+    let meta = std::fs::metadata(path).map_err(|e| e.to_string())?;
+    if meta.len() == 0 || meta.len() > FILE_LIMIT {
+        return Ok(Vec::new());
+    }
+    let ext = ext.to_ascii_lowercase();
+    let facts = match ext.as_str() {
+        "stl" => read_stl(path)?,
+        "ply" => read_ply(path)?,
+        "obj" => read_obj(path, parts)?,
+        "3mf" => read_3mf(path)?,
+        "glb" => read_glb(path)?,
+        "gltf" => read_gltf(path, parts)?,
+        _ => return Ok(Vec::new()),
+    };
+    let Some(f) = facts else { return Ok(Vec::new()) };
+    let z_up = matches!(ext.as_str(), "stl" | "3mf" | "ply");
+    let mut out: Values = vec![
+        ("model_triangles".into(), RawValue::Num(f.triangles as f64)),
+        ("model_objects".into(), RawValue::Num(f.objects.max(1) as f64)),
+        ("model_textured".into(), RawValue::Bool(f.textured)),
+    ];
+    if let Some(v) = f.vertices {
+        out.push(("model_vertices".into(), RawValue::Num(v as f64)));
+    }
+    if let Some(u) = f.unit {
+        out.push(("model_unit".into(), RawValue::text(u)));
+    }
+    if let Some(bb) = f.bbox.filter(BBox::is_valid) {
+        let s = bb.size();
+        let scale = unit_to_mm(f.unit);
+        // After Z-up rotation (-90° around X), X stays width, Y becomes depth and Z becomes height.
+        let (w, d, h) = if z_up { (s[0], s[1], s[2]) } else { (s[0], s[2], s[1]) };
+        out.push(("model_width".into(), RawValue::Num(round_mm(w * scale))));
+        out.push(("model_depth".into(), RawValue::Num(round_mm(d * scale))));
+        out.push(("model_height".into(), RawValue::Num(round_mm(h * scale))));
+    }
+    Ok(out)
+}
+
+// ------------------------------------------------------------------ STL
+
+fn is_binary_stl(path: &Path, len: u64) -> bool {
+    if len < 84 {
+        return false;
+    }
+    let Ok(mut f) = std::fs::File::open(path) else { return false };
+    let mut head = [0u8; 84];
+    if f.read_exact(&mut head).is_err() {
+        return false;
+    }
+    let tri_count = u32::from_le_bytes([head[80], head[81], head[82], head[83]]) as u64;
+    let expected = 84 + tri_count * 50;
+    if expected == len {
+        return true;
+    }
+    // Check if the first bytes look like ASCII "solid" + "facet"
+    let mut sample = [0u8; 512];
+    let n = f.read(&mut sample).unwrap_or(0);
+    let mut combined = Vec::with_capacity(84 + n);
+    combined.extend_from_slice(&head);
+    combined.extend_from_slice(&sample[..n]);
+    let s = String::from_utf8_lossy(&combined);
+    let trimmed = s.trim_start();
+    !(trimmed.starts_with("solid") && (trimmed.contains("facet") || trimmed.contains("endsolid")))
+}
+
+fn read_stl(path: &Path) -> Result<Option<ModelFacts>, String> {
+    let len = std::fs::metadata(path).map_err(|e| e.to_string())?.len();
+    if is_binary_stl(path, len) {
+        read_stl_binary(path, len)
+    } else {
+        read_stl_ascii(path)
+    }
+}
+
+fn read_stl_binary(path: &Path, len: u64) -> Result<Option<ModelFacts>, String> {
+    let mut f = BufReader::new(std::fs::File::open(path).map_err(|e| e.to_string())?);
+    let mut head = [0u8; 84];
+    f.read_exact(&mut head).map_err(|e| e.to_string())?;
+    let declared = u32::from_le_bytes([head[80], head[81], head[82], head[83]]) as u64;
+    let max_tris = (len.saturating_sub(84)) / 50;
+    let tri_count = declared.min(max_tris);
+    let weld = (tri_count as usize).saturating_mul(3) <= WELD_LIMIT;
+    let mut verts: HashSet<[u32; 3]> = if weld { HashSet::with_capacity((tri_count as usize).min(1 << 20)) } else { HashSet::new() };
+    let mut bb = BBox::new();
+    let mut rec = [0u8; 50];
+    for _ in 0..tri_count {
+        if f.read_exact(&mut rec).is_err() {
+            break;
+        }
+        for vi in 0..3 {
+            let off = 12 + vi * 12;
+            let x = f32::from_le_bytes([rec[off], rec[off + 1], rec[off + 2], rec[off + 3]]);
+            let y = f32::from_le_bytes([rec[off + 4], rec[off + 5], rec[off + 6], rec[off + 7]]);
+            let z = f32::from_le_bytes([rec[off + 8], rec[off + 9], rec[off + 10], rec[off + 11]]);
+            bb.include([x as f64, y as f64, z as f64]);
+            if weld {
+                verts.insert([norm_f32_bits(x), norm_f32_bits(y), norm_f32_bits(z)]);
+            }
+        }
+    }
+    Ok(Some(ModelFacts {
+        triangles: tri_count,
+        vertices: weld.then_some(verts.len() as u64),
+        objects: 1,
+        textured: false,
+        unit: None,
+        bbox: bb.is_valid().then_some(bb),
+    }))
+}
+
+fn read_stl_ascii(path: &Path) -> Result<Option<ModelFacts>, String> {
+    let f = BufReader::new(std::fs::File::open(path).map_err(|e| e.to_string())?);
+    let mut corners = 0usize;
+    let mut verts: HashSet<[u32; 3]> = HashSet::new();
+    let mut weld = true;
+    let mut bb = BBox::new();
+    for line in f.lines() {
+        let Ok(line) = line else { break };
+        let t = line.trim_start();
+        let rest = if let Some(r) = t.strip_prefix("vertex") {
+            r
+        } else if t.len() >= 6 && t[..6].eq_ignore_ascii_case("vertex") {
+            &t[6..]
+        } else {
+            continue;
+        };
+        let mut it = rest.split_whitespace();
+        let (Some(sx), Some(sy), Some(sz)) = (it.next(), it.next(), it.next()) else { continue };
+        let (Ok(x), Ok(y), Ok(z)) = (sx.parse::<f32>(), sy.parse::<f32>(), sz.parse::<f32>()) else { continue };
+        corners += 1;
+        bb.include([x as f64, y as f64, z as f64]);
+        if weld {
+            if corners > WELD_LIMIT {
+                weld = false;
+                verts.clear();
+                verts.shrink_to_fit();
+            } else {
+                verts.insert([norm_f32_bits(x), norm_f32_bits(y), norm_f32_bits(z)]);
+            }
+        }
+    }
+    Ok(Some(ModelFacts {
+        triangles: (corners / 3) as u64,
+        vertices: weld.then_some(verts.len() as u64),
+        objects: 1,
+        textured: false,
+        unit: None,
+        bbox: bb.is_valid().then_some(bb),
+    }))
+}
+
+// ------------------------------------------------------------------ PLY
+
+#[derive(Clone, Copy)]
+enum PlyType {
+    I8,
+    U8,
+    I16,
+    U16,
+    I32,
+    U32,
+    F32,
+    F64,
+}
+
+impl PlyType {
+    fn parse(s: &str) -> Option<Self> {
+        match s {
+            "char" | "int8" => Some(Self::I8),
+            "uchar" | "uint8" => Some(Self::U8),
+            "short" | "int16" => Some(Self::I16),
+            "ushort" | "uint16" => Some(Self::U16),
+            "int" | "int32" => Some(Self::I32),
+            "uint" | "uint32" => Some(Self::U32),
+            "float" | "float32" => Some(Self::F32),
+            "double" | "float64" => Some(Self::F64),
+            _ => None,
+        }
+    }
+
+    fn size(self) -> usize {
+        match self {
+            Self::I8 | Self::U8 => 1,
+            Self::I16 | Self::U16 => 2,
+            Self::I32 | Self::U32 | Self::F32 => 4,
+            Self::F64 => 8,
+        }
+    }
+
+    fn read_f64(self, r: &mut impl Read, le: bool) -> std::io::Result<f64> {
+        Ok(match self {
+            Self::I8 => {
+                let mut b = [0u8; 1];
+                r.read_exact(&mut b)?;
+                (b[0] as i8) as f64
+            }
+            Self::U8 => {
+                let mut b = [0u8; 1];
+                r.read_exact(&mut b)?;
+                b[0] as f64
+            }
+            Self::I16 => {
+                let mut b = [0u8; 2];
+                r.read_exact(&mut b)?;
+                (if le { i16::from_le_bytes(b) } else { i16::from_be_bytes(b) }) as f64
+            }
+            Self::U16 => {
+                let mut b = [0u8; 2];
+                r.read_exact(&mut b)?;
+                (if le { u16::from_le_bytes(b) } else { u16::from_be_bytes(b) }) as f64
+            }
+            Self::I32 => {
+                let mut b = [0u8; 4];
+                r.read_exact(&mut b)?;
+                (if le { i32::from_le_bytes(b) } else { i32::from_be_bytes(b) }) as f64
+            }
+            Self::U32 => {
+                let mut b = [0u8; 4];
+                r.read_exact(&mut b)?;
+                (if le { u32::from_le_bytes(b) } else { u32::from_be_bytes(b) }) as f64
+            }
+            Self::F32 => {
+                let mut b = [0u8; 4];
+                r.read_exact(&mut b)?;
+                (if le { f32::from_le_bytes(b) } else { f32::from_be_bytes(b) }) as f64
+            }
+            Self::F64 => {
+                let mut b = [0u8; 8];
+                r.read_exact(&mut b)?;
+                if le { f64::from_le_bytes(b) } else { f64::from_be_bytes(b) }
+            }
+        })
+    }
+
+    fn read_usize(self, r: &mut impl Read, le: bool) -> std::io::Result<usize> {
+        Ok(self.read_f64(r, le)?.max(0.0) as usize)
+    }
+}
+
+enum PlyProp {
+    Scalar(String, PlyType),
+    List(String, PlyType, PlyType),
+}
+
+struct PlyElement {
+    name: String,
+    count: usize,
+    props: Vec<PlyProp>,
+}
+
+fn read_ply(path: &Path) -> Result<Option<ModelFacts>, String> {
+    let mut r = BufReader::new(std::fs::File::open(path).map_err(|e| e.to_string())?);
+    let mut line = String::new();
+    r.read_line(&mut line).map_err(|e| e.to_string())?;
+    if line.trim() != "ply" {
+        return Ok(None);
+    }
+    let mut fmt = String::new();
+    let mut elements: Vec<PlyElement> = Vec::new();
+    loop {
+        line.clear();
+        if r.read_line(&mut line).map_err(|e| e.to_string())? == 0 {
+            return Ok(None);
+        }
+        let t = line.trim();
+        if t == "end_header" {
+            break;
+        }
+        let parts: Vec<&str> = t.split_whitespace().collect();
+        match parts.as_slice() {
+            ["format", f, ..] => fmt = (*f).to_string(),
+            ["element", name, count] => {
+                let c = count.parse::<usize>().unwrap_or(0);
+                elements.push(PlyElement { name: (*name).to_string(), count: c, props: Vec::new() });
+            }
+            ["property", "list", ct, it, name] => {
+                if let (Some(el), Some(c), Some(i)) = (elements.last_mut(), PlyType::parse(ct), PlyType::parse(it)) {
+                    el.props.push(PlyProp::List((*name).to_string(), c, i));
+                }
+            }
+            ["property", ty, name] => {
+                if let (Some(el), Some(t)) = (elements.last_mut(), PlyType::parse(ty)) {
+                    el.props.push(PlyProp::Scalar((*name).to_string(), t));
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut bb = BBox::new();
+    let mut vertex_count = 0u64;
+    let mut triangles = 0u64;
+    if fmt == "ascii" {
+        for el in &elements {
+            let is_vert = el.name == "vertex";
+            let is_face = el.name == "face";
+            let (mut ix, mut iy, mut iz) = (None, None, None);
+            if is_vert {
+                vertex_count = el.count as u64;
+                for (idx, p) in el.props.iter().enumerate() {
+                    if let PlyProp::Scalar(n, _) = p {
+                        match n.as_str() {
+                            "x" => ix = Some(idx),
+                            "y" => iy = Some(idx),
+                            "z" => iz = Some(idx),
+                            _ => {}
+                        }
+                    }
+                }
+            }
+            for _ in 0..el.count {
+                line.clear();
+                if r.read_line(&mut line).map_err(|e| e.to_string())? == 0 {
+                    break;
+                }
+                if is_vert {
+                    if let (Some(ax), Some(ay), Some(az)) = (ix, iy, iz) {
+                        let cols: Vec<&str> = line.split_whitespace().collect();
+                        if let (Some(x), Some(y), Some(z)) = (
+                            cols.get(ax).and_then(|s| s.parse::<f64>().ok()),
+                            cols.get(ay).and_then(|s| s.parse::<f64>().ok()),
+                            cols.get(az).and_then(|s| s.parse::<f64>().ok()),
+                        ) {
+                            bb.include([x, y, z]);
+                        }
+                    }
+                } else if is_face {
+                    if let Some(n) = line.split_whitespace().next().and_then(|s| s.parse::<u64>().ok()) {
+                        if n >= 3 {
+                            triangles += n - 2;
+                        }
+                    }
+                }
+            }
+        }
+    } else if fmt == "binary_little_endian" || fmt == "binary_big_endian" {
+        let le = fmt == "binary_little_endian";
+        let mut scratch = [0u8; 64];
+        for el in &elements {
+            let is_vert = el.name == "vertex";
+            let is_face = el.name == "face";
+            if is_vert {
+                vertex_count = el.count as u64;
+            }
+            for _ in 0..el.count {
+                let (mut x, mut y, mut z) = (f64::NAN, f64::NAN, f64::NAN);
+                for prop in &el.props {
+                    match prop {
+                        PlyProp::Scalar(name, ty) => {
+                            if is_vert && matches!(name.as_str(), "x" | "y" | "z") {
+                                let v = ty.read_f64(&mut r, le).map_err(|e| e.to_string())?;
+                                match name.as_str() {
+                                    "x" => x = v,
+                                    "y" => y = v,
+                                    "z" => z = v,
+                                    _ => {}
+                                }
+                            } else {
+                                r.read_exact(&mut scratch[..ty.size()]).map_err(|e| e.to_string())?;
+                            }
+                        }
+                        PlyProp::List(name, ct, it) => {
+                            let n = ct.read_usize(&mut r, le).map_err(|e| e.to_string())?;
+                            if is_face && matches!(name.as_str(), "vertex_indices" | "vertex_index") && n >= 3 {
+                                triangles += (n - 2) as u64;
+                            }
+                            let skip = n.saturating_mul(it.size());
+                            let mut left = skip;
+                            while left > 0 {
+                                let take = left.min(scratch.len());
+                                r.read_exact(&mut scratch[..take]).map_err(|e| e.to_string())?;
+                                left -= take;
+                            }
+                        }
+                    }
+                }
+                if is_vert {
+                    bb.include([x, y, z]);
+                }
+            }
+        }
+    } else {
+        return Ok(None);
+    }
+    Ok(Some(ModelFacts {
+        triangles,
+        vertices: (vertex_count as usize <= WELD_LIMIT).then_some(vertex_count),
+        objects: 1,
+        textured: false,
+        unit: None,
+        bbox: bb.is_valid().then_some(bb),
+    }))
+}
+
+// ------------------------------------------------------------------ OBJ
+
+fn read_obj(path: &Path, parts: &[PartFile]) -> Result<Option<ModelFacts>, String> {
+    let f = BufReader::new(std::fs::File::open(path).map_err(|e| e.to_string())?);
+    let mut bb = BBox::new();
+    let mut vertices = 0u64;
+    let mut triangles = 0u64;
+    let mut objects = 0u64;
+    let mut cur_has_faces = false;
+    let mut mtllibs: Vec<String> = Vec::new();
+    for line in f.lines() {
+        let Ok(line) = line else { break };
+        let t = line.trim();
+        if t.is_empty() || t.starts_with('#') {
+            continue;
+        }
+        if let Some(rest) = t.strip_prefix("v ").or_else(|| t.strip_prefix("v\t")) {
+            let mut it = rest.split_whitespace();
+            if let (Some(x), Some(y), Some(z)) = (
+                it.next().and_then(|s| s.parse::<f64>().ok()),
+                it.next().and_then(|s| s.parse::<f64>().ok()),
+                it.next().and_then(|s| s.parse::<f64>().ok()),
+            ) {
+                bb.include([x, y, z]);
+                vertices += 1;
+            }
+        } else if let Some(rest) = t.strip_prefix("f ").or_else(|| t.strip_prefix("f\t")) {
+            let n = rest.split_whitespace().count() as u64;
+            if n >= 3 {
+                triangles += n - 2;
+                if !cur_has_faces {
+                    objects += 1;
+                    cur_has_faces = true;
+                }
+            }
+        } else if t.starts_with("o ") || t.starts_with("o\t") || t.starts_with("g ") || t.starts_with("g\t") {
+            cur_has_faces = false;
+        } else if let Some(rest) = t.strip_prefix("mtllib ").or_else(|| t.strip_prefix("mtllib\t")) {
+            let name = rest.trim();
+            if !name.is_empty() {
+                mtllibs.push(name.to_string());
+            }
+        }
+    }
+    let textured = obj_has_textures(path, &mtllibs, parts);
+    Ok(Some(ModelFacts {
+        triangles,
+        vertices: (vertices as usize <= WELD_LIMIT).then_some(vertices),
+        objects: objects.max(1),
+        textured,
+        unit: None,
+        bbox: bb.is_valid().then_some(bb),
+    }))
+}
+
+fn obj_has_textures(obj_path: &Path, mtllibs: &[String], parts: &[PartFile]) -> bool {
+    let parent = obj_path.parent();
+    for name in mtllibs {
+        let plain = name.replace('\\', "/");
+        let base = plain.rsplit('/').next().unwrap_or(&plain);
+        let candidate = parts
+            .iter()
+            .find(|p| p.name.eq_ignore_ascii_case(base))
+            .map(|p| p.path.clone())
+            .or_else(|| parent.map(|d| d.join(&plain)).filter(|p| p.is_file()))
+            .or_else(|| parent.map(|d| d.join(base)).filter(|p| p.is_file()));
+        let Some(mtl_path) = candidate else { continue };
+        let Ok(file) = std::fs::File::open(&mtl_path) else { continue };
+        for line in BufReader::new(file).lines().take(50_000) {
+            let Ok(line) = line else { break };
+            let low = line.trim_start().to_ascii_lowercase();
+            if low.starts_with("map_") || low.starts_with("bump ") || low.starts_with("disp ") || low.starts_with("decal ") || low.starts_with("refl ") || low.starts_with("norm ") {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+// ------------------------------------------------------------------ 3MF
+
+type Mat34 = [f64; 12];
+
+const MAT34_ID: Mat34 = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0];
+
+fn parse_3mf_transform(s: Option<&str>) -> Mat34 {
+    let Some(s) = s else { return MAT34_ID };
+    let nums: Vec<f64> = s.split_whitespace().filter_map(|t| t.parse::<f64>().ok()).collect();
+    if nums.len() != 12 {
+        return MAT34_ID;
+    }
+    let mut m = [0.0; 12];
+    m.copy_from_slice(&nums);
+    m
+}
+
+/// Row-vector multiply `p * m` as defined by the 3MF specification.
+fn apply_mat34(p: [f64; 3], m: &Mat34) -> [f64; 3] {
+    [
+        p[0] * m[0] + p[1] * m[3] + p[2] * m[6] + m[9],
+        p[0] * m[1] + p[1] * m[4] + p[2] * m[7] + m[10],
+        p[0] * m[2] + p[1] * m[5] + p[2] * m[8] + m[11],
+    ]
+}
+
+fn mul_mat34(a: &Mat34, b: &Mat34) -> Mat34 {
+    let mut out = [0.0; 12];
+    for row in 0..3 {
+        for col in 0..3 {
+            out[row * 3 + col] = a[row * 3] * b[col] + a[row * 3 + 1] * b[3 + col] + a[row * 3 + 2] * b[6 + col];
+        }
+    }
+    let t = apply_mat34([a[9], a[10], a[11]], b);
+    out[9] = t[0];
+    out[10] = t[1];
+    out[11] = t[2];
+    out
+}
+
+struct ThreeMfMesh {
+    verts: Vec<[f64; 3]>,
+    tris: u64,
+}
+
+struct ThreeMfComponent {
+    path: String,
+    object_id: String,
+    transform: Mat34,
+}
+
+enum ThreeMfObj {
+    Mesh(ThreeMfMesh),
+    Components(Vec<ThreeMfComponent>),
+}
+
+fn read_3mf(path: &Path) -> Result<Option<ModelFacts>, String> {
+    let entries = archive::list(path)?;
+    let unzipped: u64 = entries.iter().map(|e| e.size).sum();
+    if unzipped > UNZIPPED_LIMIT {
+        return Ok(None);
+    }
+    let root_entry = entries
+        .iter()
+        .find(|e| e.name.eq_ignore_ascii_case("3d/3dmodel.model"))
+        .or_else(|| entries.iter().find(|e| e.name.to_ascii_lowercase().ends_with("3dmodel.model")))
+        .or_else(|| entries.iter().find(|e| e.name.to_ascii_lowercase().ends_with(".model")));
+    let Some(root_entry) = root_entry else { return Ok(None) };
+    let root_name = root_entry.name.clone();
+    let mut textured = entries.iter().any(|e| {
+        let low = e.name.to_ascii_lowercase();
+        low.contains("3d/textures/") && (low.ends_with(".png") || low.ends_with(".jpg") || low.ends_with(".jpeg"))
+    });
+
+    let mut objects: HashMap<(String, String), ThreeMfObj> = HashMap::new();
+    let mut loaded_models: HashSet<String> = HashSet::new();
+    let mut build_items: Vec<(String, String, Mat34)> = Vec::new();
+    let mut unit: &'static str = "mm";
+
+    let parse_model_xml = |model_path: &str, is_root: bool, objects: &mut HashMap<(String, String), ThreeMfObj>, build_items: &mut Vec<(String, String, Mat34)>, textured: &mut bool, unit: &mut &'static str| -> Vec<String> {
+        let mut extra_paths = Vec::new();
+        let Ok(bytes) = archive::read(path, model_path) else { return extra_paths };
+        let xml = String::from_utf8_lossy(&bytes);
+        let Ok(doc) = roxmltree::Document::parse(&xml) else { return extra_paths };
+        let root = doc.root_element();
+        if is_root {
+            if let Some(u) = root.attribute("unit") {
+                *unit = match u.to_ascii_lowercase().as_str() {
+                    "micron" => "µm",
+                    "centimeter" => "cm",
+                    "meter" => "m",
+                    "inch" => "in",
+                    "foot" => "ft",
+                    _ => "mm",
+                };
+            }
+        }
+        let key_path = model_path.trim_start_matches('/').to_ascii_lowercase();
+        for node in doc.descendants() {
+            let tag = node.tag_name().name();
+            if tag == "texture2d" {
+                *textured = true;
+            } else if tag == "object" {
+                let Some(id) = node.attribute("id") else { continue };
+                if let Some(mesh_node) = node.children().find(|c| c.tag_name().name() == "mesh") {
+                    let mut verts = Vec::new();
+                    let mut tris = 0u64;
+                    for child in mesh_node.children() {
+                        match child.tag_name().name() {
+                            "vertices" => {
+                                for v in child.children().filter(|c| c.tag_name().name() == "vertex") {
+                                    if let (Some(x), Some(y), Some(z)) = (
+                                        v.attribute("x").and_then(|s| s.parse::<f64>().ok()),
+                                        v.attribute("y").and_then(|s| s.parse::<f64>().ok()),
+                                        v.attribute("z").and_then(|s| s.parse::<f64>().ok()),
+                                    ) {
+                                        verts.push([x, y, z]);
+                                    }
+                                }
+                            }
+                            "triangles" => {
+                                tris += child.children().filter(|c| c.tag_name().name() == "triangle").count() as u64;
+                            }
+                            _ => {}
+                        }
+                    }
+                    objects.insert((key_path.clone(), id.to_string()), ThreeMfObj::Mesh(ThreeMfMesh { verts, tris }));
+                } else if let Some(comps_node) = node.children().find(|c| c.tag_name().name() == "components") {
+                    let mut list = Vec::new();
+                    for comp in comps_node.children().filter(|c| c.tag_name().name() == "component") {
+                        let Some(oid) = comp.attribute("objectid") else { continue };
+                        let ref_path = comp
+                            .attributes()
+                            .find(|a| a.name() == "path")
+                            .map(|a| a.value().trim_start_matches('/').to_string())
+                            .unwrap_or_else(|| model_path.to_string());
+                        if !ref_path.eq_ignore_ascii_case(model_path) {
+                            extra_paths.push(ref_path.clone());
+                        }
+                        list.push(ThreeMfComponent {
+                            path: ref_path.to_ascii_lowercase(),
+                            object_id: oid.to_string(),
+                            transform: parse_3mf_transform(comp.attribute("transform")),
+                        });
+                    }
+                    objects.insert((key_path.clone(), id.to_string()), ThreeMfObj::Components(list));
+                }
+            } else if is_root && tag == "build" {
+                for item in node.children().filter(|c| c.tag_name().name() == "item") {
+                    let Some(oid) = item.attribute("objectid") else { continue };
+                    let ref_path = item
+                        .attributes()
+                        .find(|a| a.name() == "path")
+                        .map(|a| a.value().trim_start_matches('/').to_string())
+                        .unwrap_or_else(|| model_path.to_string());
+                    if !ref_path.eq_ignore_ascii_case(model_path) {
+                        extra_paths.push(ref_path.clone());
+                    }
+                    build_items.push((ref_path.to_ascii_lowercase(), oid.to_string(), parse_3mf_transform(item.attribute("transform"))));
+                }
+            }
+        }
+        extra_paths
+    };
+
+    loaded_models.insert(root_name.to_ascii_lowercase());
+    let mut queue = parse_model_xml(&root_name, true, &mut objects, &mut build_items, &mut textured, &mut unit);
+    while let Some(next_path) = queue.pop() {
+        let low = next_path.to_ascii_lowercase();
+        if !loaded_models.insert(low.clone()) {
+            continue;
+        }
+        if let Some(entry) = entries.iter().find(|e| e.name.eq_ignore_ascii_case(&next_path)) {
+            let more = parse_model_xml(&entry.name, false, &mut objects, &mut build_items, &mut textured, &mut unit);
+            queue.extend(more);
+        }
+    }
+
+    let mut bb = BBox::new();
+    let mut triangles = 0u64;
+    let mut vertices = 0u64;
+    let mut obj_count = 0u64;
+
+    fn visit_3mf(
+        key: &(String, String),
+        mat: &Mat34,
+        depth: usize,
+        objects: &HashMap<(String, String), ThreeMfObj>,
+        bb: &mut BBox,
+        triangles: &mut u64,
+        vertices: &mut u64,
+        obj_count: &mut u64,
+    ) {
+        if depth > 32 {
+            return;
+        }
+        let Some(obj) = objects.get(key) else { return };
+        match obj {
+            ThreeMfObj::Mesh(m) => {
+                *obj_count += 1;
+                *triangles += m.tris;
+                *vertices += m.verts.len() as u64;
+                for v in &m.verts {
+                    bb.include(apply_mat34(*v, mat));
+                }
+            }
+            ThreeMfObj::Components(list) => {
+                for c in list {
+                    let next = mul_mat34(&c.transform, mat);
+                    visit_3mf(&(c.path.clone(), c.object_id.clone()), &next, depth + 1, objects, bb, triangles, vertices, obj_count);
+                }
+            }
+        }
+    }
+
+    if build_items.is_empty() {
+        let keys: Vec<(String, String)> = objects.keys().cloned().collect();
+        for k in keys {
+            if matches!(objects.get(&k), Some(ThreeMfObj::Mesh(_))) {
+                visit_3mf(&k, &MAT34_ID, 0, &objects, &mut bb, &mut triangles, &mut vertices, &mut obj_count);
+            }
+        }
+    } else {
+        for (mp, oid, mat) in &build_items {
+            visit_3mf(&(mp.clone(), oid.clone()), mat, 0, &objects, &mut bb, &mut triangles, &mut vertices, &mut obj_count);
+        }
+    }
+
+    Ok(Some(ModelFacts {
+        triangles,
+        vertices: (vertices as usize <= WELD_LIMIT).then_some(vertices),
+        objects: obj_count.max(1),
+        textured,
+        unit: Some(unit),
+        bbox: bb.is_valid().then_some(bb),
+    }))
+}
+
+// ------------------------------------------------------------------ glTF / GLB
+
+type Mat4 = [f64; 16];
+
+const MAT4_ID: Mat4 = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0];
+
+fn mul_mat4(a: &Mat4, b: &Mat4) -> Mat4 {
+    let mut out = [0.0; 16];
+    for c in 0..4 {
+        for r in 0..4 {
+            out[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3];
+        }
+    }
+    out
+}
+
+fn apply_mat4(m: &Mat4, p: [f64; 3]) -> [f64; 3] {
+    [
+        m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12],
+        m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13],
+        m[2] * p[0] + m[6] * p[1] + m[10] * p[2] + m[14],
+    ]
+}
+
+fn trs_mat4(t: [f64; 3], q: [f64; 4], s: [f64; 3]) -> Mat4 {
+    let [x, y, z, w] = q;
+    let (x2, y2, z2) = (x + x, y + y, z + z);
+    let (xx, xy, xz) = (x * x2, x * y2, x * z2);
+    let (yy, yz, zz) = (y * y2, y * z2, z * z2);
+    let (wx, wy, wz) = (w * x2, w * y2, w * z2);
+    [
+        (1.0 - (yy + zz)) * s[0], (xy + wz) * s[0], (xz - wy) * s[0], 0.0,
+        (xy - wz) * s[1], (1.0 - (xx + zz)) * s[1], (yz + wx) * s[1], 0.0,
+        (xz + wy) * s[2], (yz - wx) * s[2], (1.0 - (xx + yy)) * s[2], 0.0,
+        t[0], t[1], t[2], 1.0,
+    ]
+}
+
+fn node_local_mat(node: &serde_json::Value) -> Mat4 {
+    if let Some(arr) = node.get("matrix").and_then(|v| v.as_array()).filter(|a| a.len() == 16) {
+        let mut m = [0.0; 16];
+        for (i, v) in arr.iter().enumerate() {
+            m[i] = v.as_f64().unwrap_or(0.0);
+        }
+        return m;
+    }
+    let vec3 = |k: &str, def: [f64; 3]| -> [f64; 3] {
+        node.get(k)
+            .and_then(|v| v.as_array())
+            .filter(|a| a.len() == 3)
+            .map(|a| [a[0].as_f64().unwrap_or(def[0]), a[1].as_f64().unwrap_or(def[1]), a[2].as_f64().unwrap_or(def[2])])
+            .unwrap_or(def)
+    };
+    let t = vec3("translation", [0.0, 0.0, 0.0]);
+    let s = vec3("scale", [1.0, 1.0, 1.0]);
+    let q = node
+        .get("rotation")
+        .and_then(|v| v.as_array())
+        .filter(|a| a.len() == 4)
+        .map(|a| [a[0].as_f64().unwrap_or(0.0), a[1].as_f64().unwrap_or(0.0), a[2].as_f64().unwrap_or(0.0), a[3].as_f64().unwrap_or(1.0)])
+        .unwrap_or([0.0, 0.0, 0.0, 1.0]);
+    trs_mat4(t, q, s)
+}
+
+fn read_glb(path: &Path) -> Result<Option<ModelFacts>, String> {
+    let mut f = std::fs::File::open(path).map_err(|e| e.to_string())?;
+    let mut hdr = [0u8; 12];
+    if f.read_exact(&mut hdr).is_err() || &hdr[0..4] != b"glTF" {
+        return Ok(None);
+    }
+    let mut json_bytes: Option<Vec<u8>> = None;
+    let mut bin_bytes: Option<Vec<u8>> = None;
+    let mut ch = [0u8; 8];
+    while f.read_exact(&mut ch).is_ok() {
+        let clen = u32::from_le_bytes([ch[0], ch[1], ch[2], ch[3]]) as u64;
+        let ctype = u32::from_le_bytes([ch[4], ch[5], ch[6], ch[7]]);
+        if ctype == 0x4E4F_534A && clen <= BUFFER_READ_LIMIT {
+            let mut buf = vec![0u8; clen as usize];
+            f.read_exact(&mut buf).map_err(|e| e.to_string())?;
+            json_bytes = Some(buf);
+        } else if ctype == 0x004E_4942 && clen <= BUFFER_READ_LIMIT {
+            let mut buf = vec![0u8; clen as usize];
+            f.read_exact(&mut buf).map_err(|e| e.to_string())?;
+            bin_bytes = Some(buf);
+        } else {
+            break;
+        }
+    }
+    let Some(jb) = json_bytes else { return Ok(None) };
+    let root: serde_json::Value = serde_json::from_slice(&jb).map_err(|e| e.to_string())?;
+    parse_gltf_json(&root, path, bin_bytes, &[])
+}
+
+fn read_gltf(path: &Path, parts: &[PartFile]) -> Result<Option<ModelFacts>, String> {
+    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+    let root: serde_json::Value = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+    parse_gltf_json(&root, path, None, parts)
+}
+
+fn load_gltf_buffer<'a>(idx: usize, root: &serde_json::Value, gltf_path: &Path, glb_bin: &Option<Vec<u8>>, parts: &[PartFile], cache: &'a mut HashMap<usize, Option<Vec<u8>>>) -> Option<&'a [u8]> {
+    if !cache.contains_key(&idx) {
+        let buf_val = root.get("buffers").and_then(|v| v.as_array()).and_then(|a| a.get(idx));
+        let loaded = match buf_val.and_then(|b| b.get("uri")).and_then(|u| u.as_str()) {
+            None if idx == 0 => glb_bin.clone(),
+            None => None,
+            Some(uri) if uri.starts_with("data:") => uri.split_once(";base64,").and_then(|(_, b64)| base64::engine::general_purpose::STANDARD.decode(b64).ok()),
+            Some(uri) => {
+                let plain = uri.replace('\\', "/");
+                let base = plain.rsplit('/').next().unwrap_or(&plain);
+                let parent = gltf_path.parent();
+                let cand = parts
+                    .iter()
+                    .find(|p| p.name.eq_ignore_ascii_case(base))
+                    .map(|p| p.path.clone())
+                    .or_else(|| parent.map(|d| d.join(&plain)).filter(|p| p.is_file()))
+                    .or_else(|| parent.map(|d| d.join(base)).filter(|p| p.is_file()));
+                cand.filter(|p| std::fs::metadata(p).is_ok_and(|m| m.len() <= BUFFER_READ_LIMIT)).and_then(|p| std::fs::read(p).ok())
+            }
+        };
+        cache.insert(idx, loaded);
+    }
+    cache.get(&idx).and_then(|o| o.as_deref())
+}
+
+fn material_has_texture(mat: &serde_json::Value) -> bool {
+    let Some(obj) = mat.as_object() else { return false };
+    for (k, v) in obj {
+        if k.ends_with("Texture") && v.is_object() {
+            return true;
+        }
+        if matches!(k.as_str(), "pbrMetallicRoughness" | "extensions") && v.is_object() {
+            if material_has_texture(v) {
+                return true;
+            }
+            if let Some(exts) = v.as_object() {
+                for ev in exts.values() {
+                    if material_has_texture(ev) {
+                        return true;
+                    }
+                }
+            }
+        }
+    }
+    false
+}
+
+fn parse_gltf_json(root: &serde_json::Value, path: &Path, glb_bin: Option<Vec<u8>>, parts: &[PartFile]) -> Result<Option<ModelFacts>, String> {
+    let accessors = root.get("accessors").and_then(|v| v.as_array()).map(Vec::as_slice).unwrap_or(&[]);
+    let buffer_views = root.get("bufferViews").and_then(|v| v.as_array()).map(Vec::as_slice).unwrap_or(&[]);
+    let meshes = root.get("meshes").and_then(|v| v.as_array()).map(Vec::as_slice).unwrap_or(&[]);
+    let nodes = root.get("nodes").and_then(|v| v.as_array()).map(Vec::as_slice).unwrap_or(&[]);
+    let materials = root.get("materials").and_then(|v| v.as_array()).map(Vec::as_slice).unwrap_or(&[]);
+
+    let mut mesh_instances: Vec<(usize, Mat4)> = Vec::new();
+    fn visit_node(idx: usize, parent: &Mat4, depth: usize, nodes: &[serde_json::Value], out: &mut Vec<(usize, Mat4)>) {
+        if depth > 64 {
+            return;
+        }
+        let Some(node) = nodes.get(idx) else { return };
+        let world = mul_mat4(parent, &node_local_mat(node));
+        if let Some(m) = node.get("mesh").and_then(|v| v.as_u64()) {
+            out.push((m as usize, world));
+        }
+        if let Some(children) = node.get("children").and_then(|v| v.as_array()) {
+            for c in children {
+                if let Some(ci) = c.as_u64() {
+                    visit_node(ci as usize, &world, depth + 1, nodes, out);
+                }
+            }
+        }
+    }
+
+    let scene_idx = root.get("scene").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+    if let Some(scene) = root.get("scenes").and_then(|v| v.as_array()).and_then(|a| a.get(scene_idx).or_else(|| a.first())) {
+        if let Some(roots) = scene.get("nodes").and_then(|v| v.as_array()) {
+            for r in roots {
+                if let Some(ni) = r.as_u64() {
+                    visit_node(ni as usize, &MAT4_ID, 0, nodes, &mut mesh_instances);
+                }
+            }
+        }
+    } else {
+        for m in 0..meshes.len() {
+            mesh_instances.push((m, MAT4_ID));
+        }
+    }
+
+    let mut bb = BBox::new();
+    let mut triangles = 0u64;
+    let mut vertices = 0u64;
+    let mut objects = 0u64;
+    let mut textured = false;
+    let mut buf_cache: HashMap<usize, Option<Vec<u8>>> = HashMap::new();
+
+    for (mi, world) in &mesh_instances {
+        let Some(mesh) = meshes.get(*mi) else { continue };
+        let Some(prims) = mesh.get("primitives").and_then(|v| v.as_array()) else { continue };
+        for prim in prims {
+            objects += 1;
+            let mode = prim.get("mode").and_then(|v| v.as_u64()).unwrap_or(4);
+            let pos_idx = prim.get("attributes").and_then(|a| a.get("POSITION")).and_then(|v| v.as_u64()).map(|n| n as usize);
+            let pos_acc = pos_idx.and_then(|i| accessors.get(i));
+            let pos_count = pos_acc.and_then(|a| a.get("count")).and_then(|v| v.as_u64()).unwrap_or(0);
+            vertices += pos_count;
+
+            let idx_count = prim.get("indices").and_then(|v| v.as_u64()).and_then(|i| accessors.get(i as usize)).and_then(|a| a.get("count")).and_then(|v| v.as_u64()).unwrap_or(pos_count);
+            triangles += match mode {
+                4 => idx_count / 3,
+                5 | 6 => idx_count.saturating_sub(2),
+                _ => 0,
+            };
+
+            if let Some(mat_i) = prim.get("material").and_then(|v| v.as_u64()).and_then(|i| materials.get(i as usize)) {
+                if material_has_texture(mat_i) {
+                    textured = true;
+                }
+            }
+
+            // Compute exact world-space bounding box from POSITION buffer when uncompressed, falling back to transformed accessor min/max corners (which also covers Draco/Meshopt meshes).
+            let mut exact_done = false;
+            if let Some(acc) = pos_acc {
+                let compressed = prim.get("extensions").is_some_and(|e| e.get("KHR_draco_mesh_compression").is_some());
+                let comp_type = acc.get("componentType").and_then(|v| v.as_u64()).unwrap_or(0);
+                let acc_type = acc.get("type").and_then(|v| v.as_str()).unwrap_or("");
+                if !compressed && comp_type == 5126 && acc_type == "VEC3" && pos_count > 0 && pos_count <= 2_000_000 {
+                    if let Some(bv_idx) = acc.get("bufferView").and_then(|v| v.as_u64()).map(|n| n as usize) {
+                        if let Some(bv) = buffer_views.get(bv_idx) {
+                            let bv_compressed = bv.get("extensions").is_some_and(|e| e.get("EXT_meshopt_compression").is_some());
+                            if !bv_compressed {
+                                if let Some(bi) = bv.get("buffer").and_then(|v| v.as_u64()).map(|n| n as usize) {
+                                    if let Some(bytes) = load_gltf_buffer(bi, root, path, &glb_bin, parts, &mut buf_cache) {
+                                        let bv_off = bv.get("byteOffset").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+                                        let acc_off = acc.get("byteOffset").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+                                        let stride = bv.get("byteStride").and_then(|v| v.as_u64()).unwrap_or(12).max(12) as usize;
+                                        let base = bv_off.saturating_add(acc_off);
+                                        if base.saturating_add((pos_count as usize - 1).saturating_mul(stride)).saturating_add(12) <= bytes.len() {
+                                            for k in 0..pos_count as usize {
+                                                let o = base + k * stride;
+                                                let x = f32::from_le_bytes([bytes[o], bytes[o + 1], bytes[o + 2], bytes[o + 3]]) as f64;
+                                                let y = f32::from_le_bytes([bytes[o + 4], bytes[o + 5], bytes[o + 6], bytes[o + 7]]) as f64;
+                                                let z = f32::from_le_bytes([bytes[o + 8], bytes[o + 9], bytes[o + 10], bytes[o + 11]]) as f64;
+                                                bb.include(apply_mat4(world, [x, y, z]));
+                                            }
+                                            exact_done = true;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if !exact_done {
+                    if let (Some(lo), Some(hi)) = (
+                        acc.get("min").and_then(|v| v.as_array()).filter(|a| a.len() == 3),
+                        acc.get("max").and_then(|v| v.as_array()).filter(|a| a.len() == 3),
+                    ) {
+                        let xs = [lo[0].as_f64().unwrap_or(0.0), hi[0].as_f64().unwrap_or(0.0)];
+                        let ys = [lo[1].as_f64().unwrap_or(0.0), hi[1].as_f64().unwrap_or(0.0)];
+                        let zs = [lo[2].as_f64().unwrap_or(0.0), hi[2].as_f64().unwrap_or(0.0)];
+                        for &x in &xs {
+                            for &y in &ys {
+                                for &z in &zs {
+                                    bb.include(apply_mat4(world, [x, y, z]));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Ok(Some(ModelFacts {
+        triangles,
+        vertices: (vertices as usize <= WELD_LIMIT).then_some(vertices),
+        objects: objects.max(1),
+        textured,
+        unit: Some("m"),
+        bbox: bb.is_valid().then_some(bb),
+    }))
+}

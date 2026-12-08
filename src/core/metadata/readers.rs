@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use crate::core::metadata::extract::{self, AUDIO_OWNER, BOOK_OWNER, EXIF_OWNER, FONT_OWNER, VIDEO_OWNER};
+use crate::core::metadata::extract::{self, AUDIO_OWNER, BOOK_OWNER, EXIF_OWNER, FONT_OWNER, MODEL_OWNER, VIDEO_OWNER};
 use crate::core::model::RawValue;
 use crate::core::plugins::manifest::ExtractorDecl;
 
@@ -142,6 +142,7 @@ const FONT_KEYS: &[&str] = &["font_family", "font_style", "font_weight", "font_w
 const VIDEO_KEYS: &[&str] = &["video_codec", "audio_codec", "frame_rate", "bit_rate", "channels", "sample_rate"];
 const COMIC_KEYS: &[&str] = &["pages", "title", "author", "series", "series_index", "published", "publisher", "language", "genre"];
 const BOOK_KEYS: &[&str] = &["pages", "words", "title", "author", "series", "series_index", "published", "publisher", "language", "isbn", "identifiers", "genre"];
+const MODEL_KEYS: &[&str] = &["model_triangles", "model_width", "model_depth", "model_height", "model_unit", "model_textured", "model_vertices", "model_objects"];
 
 // A reader's version goes up when what it reads from the same file changes; each library then reads that reader's files again once.
 const EXIF_VERSION: u32 = 1;
@@ -152,6 +153,7 @@ const VIDEO_VERSION: u32 = 1;
 const FONTS_VERSION: u32 = 1;
 const COMICS_VERSION: u32 = 1;
 const BOOKS_VERSION: u32 = 1;
+const MODELS_VERSION: u32 = 1;
 
 fn image_exif(path: &Path, _: &FileInfo, c: &mut Cache) -> Outcome {
     Outcome::Read(c.exif(path).clone())
@@ -230,19 +232,27 @@ fn book(path: &Path, f: &FileInfo, _: &mut Cache) -> Outcome {
     }
 }
 
+fn model(path: &Path, f: &FileInfo, _: &mut Cache) -> Outcome {
+    match crate::core::metadata::models::read_model(path, f.ext, f.parts) {
+        Ok(v) => Outcome::Read(v),
+        Err(e) => Outcome::Failed(e),
+    }
+}
+
 fn builtin_reader(id: &str, owner: &str, exts: &[&str], keys: &[&str], version: u32, read: ReadFn) -> Reader {
     Reader { id: format!("{owner}/{id}"), owner: owner.into(), exts: exts.iter().map(|e| e.to_string()).collect(), keys: keys.iter().map(|k| k.to_string()).collect(), version, source: Source::Builtin(read), ffprobe: false }
 }
 
 /// Curio's own readers, in the order their values win when two fill the same key.
 pub fn builtin() -> Vec<Reader> {
-    use crate::core::formats::{audio, book as book_family, font as font_family, video as video_family};
+    use crate::core::formats::{audio, book as book_family, font as font_family, model3d, video as video_family};
     let mut v = vec![
         builtin_reader("address", "builtin.format.document", &["url", "webloc"], &[], ADDRESS_VERSION, address),
         builtin_reader("exif", EXIF_OWNER, PICTURE_EXTS, EXIF_KEYS, EXIF_VERSION, image_exif),
         builtin_reader("fonts", FONT_OWNER, font_family::FAMILY.exts, FONT_KEYS, FONTS_VERSION, font),
         builtin_reader("comics", BOOK_OWNER, book_family::COMIC_EXTS, COMIC_KEYS, COMICS_VERSION, comic),
         builtin_reader("books", BOOK_OWNER, book_family::BOOK_EXTS, BOOK_KEYS, BOOKS_VERSION, book),
+        builtin_reader("models", MODEL_OWNER, model3d::VIEWER_EXTS, MODEL_KEYS, MODELS_VERSION, model),
         builtin_reader("tags", AUDIO_OWNER, audio::FAMILY.exts, SONG_KEYS, SONG_VERSION, song),
         builtin_reader("encoding", AUDIO_OWNER, audio::FAMILY.exts, SOUND_KEYS, SOUND_VERSION, sound),
         builtin_reader("encoding", VIDEO_OWNER, video_family::FAMILY.exts, VIDEO_KEYS, VIDEO_VERSION, video),

@@ -167,6 +167,8 @@ pub fn builtin_plugins() -> Vec<Plugin> {
             font_entry(&mut m);
         } else if f.id == "book" {
             book_entry(&mut m);
+        } else if f.id == "model" {
+            model_entry(&mut m);
         }
         m
     });
@@ -262,6 +264,56 @@ fn book_entry(m: &mut Manifest) {
     m.viewer_tools = d.viewer_tools;
     m.viewer_keys = d.viewer_keys;
     m.widgets = d.widgets;
+}
+
+/// The 3D models entry shows STL, 3MF, OBJ, glTF and PLY files in Curio's built-in 3D viewer (`web/src/models/ModelView.vue`) and draws their thumbnails in the window; FBX, 3DS, DAE and IFC stay indexed by the scanner.
+fn model_entry(m: &mut Manifest) {
+    let decl = serde_json::json!({
+        "id": m.id, "name": m.name,
+        "formats": [
+            { "exts": ["stl", "3mf", "ply", "glb"], "kind": "model", "viewer": "", "thumbnail_page": { "page": "", "size": 512 },
+              "screen": { "id": "models", "title": "3D models", "icon": "cube", "toolbar": ["v.back", "v.count", "v.group", "breadcrumb", "spacer", "fit", "grid", "edges", "textures", "details", "look", "v.strip", "nav"], "inspector": ["curio.models.info"] } },
+            { "exts": ["obj"], "kind": "model", "viewer": "", "thumbnail_page": { "page": "", "size": 512 },
+              "companions": [{ "role": "materials", "files": ["{stem}.mtl"] }] },
+            { "exts": ["gltf"], "kind": "model", "viewer": "", "thumbnail_page": { "page": "", "size": 512 },
+              "companions": [{ "role": "buffers", "files": ["{stem}.bin"] }] },
+            { "exts": ["fbx", "3ds", "dae", "ifc"], "kind": "model" }
+        ],
+        "viewer_tools": [
+            { "id": "fit", "title": "Fit", "icon": "focus-centered", "kind": "button" },
+            { "id": "grid", "title": "Floor grid", "icon": "grid-4x4", "kind": "button" },
+            { "id": "edges", "title": "Edges", "icon": "polygon", "kind": "button" },
+            { "id": "textures", "title": "Textures", "icon": "texture", "kind": "button" },
+            { "id": "details", "title": "Details", "icon": "info-circle", "kind": "button" },
+            { "id": "look", "title": "Appearance", "icon": "adjustments-horizontal", "kind": "button" }
+        ],
+        "viewer_keys": [
+            { "id": "fit", "title": "Fit", "key": "F" },
+            { "id": "grid", "title": "Floor grid", "key": "G" },
+            { "id": "edges", "title": "Edges", "key": "E" },
+            { "id": "textures", "title": "Textures", "key": "T" },
+            { "id": "details", "title": "Details", "key": "I" },
+            { "id": "shading", "title": "Next shading", "key": "S" }
+        ],
+        "widgets": [
+            { "id": "curio.models.info", "title": "3D model", "icon": "cube", "fields": ["model_triangles", "model_width", "model_depth", "model_height", "model_unit", "model_textured", "model_vertices", "model_objects"], "kinds": ["model"], "default_visible": true }
+        ],
+        "sorts": [
+            { "label": "Triangles", "field": "model_triangles" }
+        ],
+        "filters": [
+            { "id": "curio.models.textured", "label": "Textured models", "query": "model_textured = true" }
+        ]
+    });
+    let d: Manifest = serde_json::from_value(decl).expect("the 3D models entry's declarations");
+    m.icon = Some("cube".into());
+    m.author = "three.js (MIT), Draco (Apache-2.0), meshoptimizer (MIT)".into();
+    m.formats = d.formats;
+    m.viewer_tools = d.viewer_tools;
+    m.viewer_keys = d.viewer_keys;
+    m.widgets = d.widgets;
+    m.sorts = d.sorts;
+    m.filters = d.filters;
 }
 
 /// Discover plugins in the given folders: a folder holding `plugin.json` loads that plugin alone; otherwise each subfolder with `plugin.json` is loaded.

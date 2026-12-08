@@ -3,6 +3,7 @@ import { nextTick, reactive } from 'vue'
 import { call, invoke } from '../platform/ipc.js'
 import { S } from '../app/state.js'
 import { drawFontThumb } from '../formats/fontThumb.js'
+import { drawModelThumb } from '../models/modelThumb.js'
 
 /** The pages working now, for PageJobFrames.vue. */
 export const PJ = reactive({ frames: [] })
@@ -84,8 +85,9 @@ function ask(frame, name, data) {
 async function thumbnail(job) {
   let answer = null
   try {
-    // the Fonts entry's thumbnails are drawn here, by no page
+    // the Fonts and 3D models entries' thumbnails are drawn here, by no page
     if (job.plugin === 'builtin.format.font') answer = { data: await drawFontThumb(job.id, job.size) }
+    else if (job.plugin === 'builtin.format.model') answer = { data: await drawModelThumb(job.id, job.ext, job.size, job.ver ?? 0) }
     else {
       answer = await withFrame('thumbnail', job.plugin, job.page, async (frame) => {
         const url = await fileUrl(job.plugin, job.uid)

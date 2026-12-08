@@ -12,6 +12,7 @@ import LinkView from './LinkView.vue'
 import PluginFrame from '../plugins/PluginFrame.vue'
 import FontView from './FontView.vue'
 import ReaderView from '../reader/ReaderView.vue'
+import ModelView from '../models/ModelView.vue'
 
 // One item, shown by the viewer for its type. `compact` is the small version for the Inspector.
 const props = defineProps({ id: Number, zoom: { type: Number, default: 1 }, pan: { type: Object, default: () => ({ x: 0, y: 0 }) }, compact: Boolean, rotation: { type: Number, default: 0 }, flip: Boolean })
@@ -48,6 +49,7 @@ watch(() => props.id, () => (failed.value = false))
       </div>
       <FontView v-else-if="kind === 'font' && !compact && item.status === 'Ok'" :item="item" />
       <ReaderView v-else-if="kind === 'reader' && !compact && item.status === 'Ok'" :item="item" />
+      <ModelView v-else-if="kind === 'model' && !compact && item.status === 'Ok'" :item="item" />
       <LinkView v-else-if="kind === 'link'" :item="item" :compact="compact" />
       <VideoPlayer v-else-if="kind === 'video' && !compact" :item="item" :rotation="rotation" :flip="flip" />
       <AudioPlayer v-else-if="kind === 'audio' && !compact" :item="item" />

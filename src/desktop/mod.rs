@@ -781,6 +781,8 @@ pub fn run(mut opts: StartOptions) {
             reads::folder_items,
             reads::reader_state_get,
             edits::reader_state_set,
+            reads::model_state_get,
+            edits::model_state_set,
             settings::auto_import_get,
             settings::auto_import_save,
             settings::auto_import_allow,

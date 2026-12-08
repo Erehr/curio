@@ -136,3 +136,15 @@ pub(super) async fn reader_state_set(state: tauri::State<'_, AppState>, id: i64,
         Ok(Changed::default())
     }).await
 }
+
+/// Saves or clears kept camera angle and up-axis state for one 3D model without emitting `items.changed`.
+#[tauri::command]
+pub(super) async fn model_state_set(state: tauri::State<'_, AppState>, id: i64, value: serde_json::Value) -> R<()> {
+    if value.to_string().len() > 16 << 10 {
+        return Err("Model state is kept up to 16 KB per item".into());
+    }
+    state.write_answered(move |db| {
+        db.set_plugin_item_data("curio.models", id, Some(&value).filter(|v| !v.is_null()))?;
+        Ok(Changed::default())
+    }).await
+}

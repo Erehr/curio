@@ -603,3 +603,9 @@ pub(super) async fn folder_items(state: tauri::State<'_, AppState>, id: i64) -> 
 pub(super) async fn reader_state_get(state: tauri::State<'_, AppState>, id: i64) -> R<serde_json::Value> {
     state.read(|db| Ok(db.plugin_item_data("curio.reader", &[id])?.remove(&id).unwrap_or(serde_json::Value::Null)))
 }
+
+/// Kept camera angle and up-axis choice for a 3D model; shares the legacy `curio.models` namespace so existing libraries keep their views.
+#[tauri::command]
+pub(super) async fn model_state_get(state: tauri::State<'_, AppState>, id: i64) -> R<serde_json::Value> {
+    state.read(|db| Ok(db.plugin_item_data("curio.models", &[id])?.remove(&id).unwrap_or(serde_json::Value::Null)))
+}

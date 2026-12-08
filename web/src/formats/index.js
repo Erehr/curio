@@ -16,6 +16,8 @@ export const textModesFor = (rendered) => (!rendered ? [] : rendered === 'json' 
 export const WEB_IMAGE = ['jpg', 'jpeg', 'jfif', 'jpe', 'png', 'apng', 'gif', 'webp', 'avif', 'svg', 'bmp', 'ico']
 // ebooks, PDFs and comics shown by the built-in reader (web/src/reader/ReaderView.vue)
 export const READER = ['cbz', 'cb7', 'pdf', 'epub', 'fb2', 'fbz', 'mobi', 'azw3', 'azw', 'prc']
+// 3D models shown by the built-in 3D viewer (web/src/models/ModelView.vue)
+export const MODELS = ['stl', '3mf', 'ply', 'glb', 'obj', 'gltf']
 
 export const KIND_ICON = { image: 'photo', video: 'movie', audio: 'music', document: 'file-text', code: 'code', link: 'link', archive: 'file-zip', font: 'typography', model: 'cube', other: 'file' }
 
@@ -48,6 +50,7 @@ export function kindOf(item) {
   if (VIDEO.includes(e)) return 'video'
   if (AUDIO.includes(e)) return 'audio'
   if (READER.includes(e)) return 'reader'
+  if (MODELS.includes(e)) return 'model'
   if (item.kind === 'font') return 'font'
   // a picture a plugin's page draws is the thumbnail alone; a larger one would be the system's
   if (item.kind !== 'image' && pagedExts.has(e)) return 'other'

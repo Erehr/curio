@@ -2,10 +2,13 @@
 use super::Family;
 use crate::core::model::AssetKind;
 
+/// Extensions shown in Curio's built-in 3D viewer and measured by its native reader.
+pub const VIEWER_EXTS: &[&str] = &["stl", "3mf", "ply", "glb", "obj", "gltf"];
+
 pub const FAMILY: Family = Family {
     id: "model",
     name: "3D models",
-    description: "STL, 3MF, OBJ, glTF, PLY, FBX and other 3D files.",
+    description: "Shows STL, 3MF, OBJ, glTF and PLY models with their textures, to turn and zoom, and reads their triangles and size for search and filters.",
     icon: "cube",
     kind: AssetKind::Model3d,
     exts: &[
