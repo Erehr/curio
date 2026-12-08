@@ -6,11 +6,11 @@ import { call } from '../platform/ipc.js'
 import { language } from '../shared/i18n.js'
 import { pluginKeys } from '../plugins/pluginActions.js'
 import AppMenu from '../shared/AppMenu.vue'
-import { Side, SIDE_MIN, SIDE_MAX } from './side.js'
+import ReaderPopovers from './ReaderPopovers.vue'
 import { Comic } from './comic.js'
 import { BOOK_EXTS, openBook } from './bookfile.js'
 import { ReadState } from './readstate.js'
-import { DEFAULTS, current } from './defaults.js'
+import { current } from './defaults.js'
 import { createReaderHost } from './readerHost.js'
 import { keyText, t } from './readerText.js'
 
@@ -18,7 +18,7 @@ const PLUGIN = 'builtin.format.book'
 const props = defineProps({ item: { type: Object, required: true } })
 
 const rootEl = ref()
-const sideEl = ref()
+const popovers = ref()
 const mainEl = ref()
 const noteEl = ref()
 const ctxMenu = ref()
@@ -47,7 +47,8 @@ function showMenu(items) {
         command: it.items?.length ? undefined : () => {
           const fn = pendingMenu
           pendingMenu = null
-          fn?.({ id: it.id })
+          // Defer past AppMenu's click event so actions opening an OpenVue Popover aren't dismissed by the menu click itself.
+          setTimeout(() => fn?.({ id: it.id }), 0)
         },
       }
       if (it.items?.length) out.items = it.items.map(mapItem)
@@ -69,7 +70,6 @@ let settings = current(S.ui.reader)
 let keys = pluginKeys(PLUGIN).viewer || {}
 let reading = null
 let openSeq = 0
-let side = null
 let comic = null
 let readState = null
 let bookCode = null
@@ -84,15 +84,20 @@ function normalizePanel(p) {
 }
 
 function handleTool(id, menu = false, value = undefined, key = false) {
-  if (id === 'side') openPanel('contents')
-  else if (id === 'bookmark' && !menu && !key) openPanel('bookmarks')
-  else if (id === 'search' && !key) openPanel('search')
-  else reading?.tool(id, menu, value)
+  if (id === 'side') {
+    if (menu) reading?.placesMenu?.()
+    else if (reading?.sideable) popovers.value?.toggleNav()
+  } else if (id === 'search' && !menu && !key) {
+    if (reading?.sideable && reading?.search) popovers.value?.toggleSearch()
+  } else reading?.tool(id, menu, value)
 }
 
 function handleRawKey(e) {
-  if (e.key === 'Escape' && side?.open && !e.target?.closest?.('input, textarea, select')) {
-    closeSide()
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'f') {
+    if (reading?.sideable && reading?.search) shell.find()
+    return true
+  }
+  if (e.key === 'Escape' && !e.target?.closest?.('input, textarea, select') && popovers.value?.closeAll()) {
     return true
   }
   return !!reading?.key(e)
@@ -141,46 +146,29 @@ function say(what) {
   note.hidden = !what
 }
 
-function layoutSide() {
-  const root = rootEl.value
-  if (!root || !side) return
-  const v = reading?.view_() || {}
-  const open = !!(reading?.sideable && v.side)
-  root.classList.toggle('side-open', open)
-  root.classList.toggle('side-right', !!v.rtl)
-  root.style.setProperty('--side-w', `${Math.min(SIDE_MAX, Math.max(SIDE_MIN, settings.sideWidth || DEFAULTS.sideWidth))}px`)
-  if (!open) return side.hide()
-  side.show(v.sideTab || reading.firstTab())
-  side.resized()
-}
+function layoutSide() {}
 
 function panelOpen(tab) {
-  const v = reading?.view_()
-  if (!reading?.sideable || !v?.side) return false
-  const at = v.sideTab || side?.tab || reading.firstTab()
-  if (tab === 'contents') return at === 'contents' || at === 'pages'
-  return at === tab
+  if (!reading?.sideable) return false
+  if (tab === 'search') return !!popovers.value?.searchOpen
+  return !!popovers.value?.navOpen
 }
 
 function closeSide() {
-  if (!reading?.sideable || !reading.view_().side) return
-  reading.setOwn({ side: false })
-  layoutSide()
-  reading.tools()
+  const closed = !!popovers.value?.closeAll()
+  if (closed) reading?.tools?.()
+  return closed
 }
 
 function openPanel(tab) {
   if (!reading?.sideable) return
-  if (panelOpen(tab)) return closeSide()
-  const target = tab === 'contents' ? reading.firstTab() : tab
-  reading.setOwn({ side: true, sideTab: target })
-  layoutSide()
-  side?.focusQuery()
-  reading.tools()
+  if (tab === 'search') popovers.value?.openSearch()
+  else popovers.value?.openNav(tab === 'contents' ? undefined : tab)
 }
 
 function toggleSide() {
-  openPanel('contents')
+  if (!reading?.sideable) return
+  popovers.value?.toggleNav()
 }
 
 function changeSettings(values) {
@@ -190,7 +178,6 @@ function changeSettings(values) {
   saveUi()
   settings = current(next)
   reading?.settingsChanged()
-  layoutSide()
   return Promise.resolve(settings)
 }
 
@@ -203,7 +190,7 @@ async function bookReading(fixed) {
 const shell = {
   curio,
   get side() {
-    return side
+    return popovers.value
   },
   get readState() {
     return readState
@@ -221,27 +208,25 @@ const shell = {
   setTools: (tools) => publishTools(tools),
   keyOf: (id) => keyText(keys[id] || ''),
   saved: (id, value) => curio.plugin.itemState.set({ id, value }).catch(() => {}),
-  passKey: (e) => window.dispatchEvent(new KeyboardEvent('keydown', { key: e.key, code: e.code, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey, altKey: e.altKey, metaKey: e.metaKey, repeat: e.repeat, cancelable: true })),
-  find: () => {
-    if (!reading?.sideable) return
-    reading.setOwn({ side: true, sideTab: 'search' })
-    layoutSide()
-    side?.find()
-    reading.tools()
+  passKey: (e) => !window.dispatchEvent(new KeyboardEvent('keydown', { key: e.key, code: e.code, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey, altKey: e.altKey, metaKey: e.metaKey, repeat: e.repeat, cancelable: true })),
+  find: (text) => {
+    if (!reading?.sideable || !reading?.search) return
+    popovers.value?.openSearch(text)
   },
 }
 
+const runBookSearch = (q) => reading?.search?.(q)
+
 async function openCurrent(itRow) {
-  if (!itRow || !mainEl.value || !side) return
+  if (!itRow || !mainEl.value || !popovers.value) return
   const seq = ++openSeq
   reading?.save?.(true)
   reading?.close()
   reading = null
   const id = itRow.id
-  side.load([], [])
+  popovers.value.load([], [])
   readState.stop()
   mainEl.value.hidden = false
-  layoutSide()
   say('')
   const openNote = setTimeout(() => seq === openSeq && !reading && say(t('reader.opening')), 80)
   const isBook = BOOK_EXTS.includes((itRow.ext || '').toLowerCase())
@@ -265,14 +250,12 @@ async function openCurrent(itRow) {
     handed = true
     await next.open(itRow, kept, it, opened)
     if (seq !== openSeq) return
-    layoutSide()
   } catch (e) {
     clearTimeout(openNote)
     if (!handed) opened?.book?.destroy?.()
     if (seq !== openSeq) return
     next?.close()
     reading = null
-    layoutSide()
     say(isBook ? t('reader.cantOpenBook', { error: e.message || e }) : t('reader.cantOpenArchive', { error: e.message || e }))
     publishTools({})
   }
@@ -293,46 +276,26 @@ onMounted(async () => {
     }
   }
   readState = new ReadState(curio, () => settings.readState)
-  side = new Side(sideEl.value, {
-    pictures: null,
-    on: {
-      go: (key) => reading?.goTo(key),
-      menu: (p, pages) => reading?.pageMenu(p, pages),
-      toggle: () => reading?.toggleMark(),
-      close: () => closeSide(),
-      remove: (key) => reading?.removeMark(key),
-      rename: (key, label) => reading?.renameMark(key, label),
-      tab: (tab) => reading?.setOwn({ sideTab: tab }),
-      resizing: (w) => rootEl.value?.style.setProperty('--side-w', `${w}px`),
-      resized: (w) => changeSettings({ sideWidth: w }),
-      search: (q) => reading.search(q),
-      stopSearch: () => reading?.stopSearch?.(),
-      keyOf: (id) => keyText(keys[id] || ''),
-    },
-  })
   comic = new Comic(mainEl.value, shell)
   globalThis.readerProbe = () => reading
   openCurrent(props.item)
 })
 
 watch(() => `${props.item.id}:${props.item.mtime}:${props.item.size}`, () => {
-  if (side) openCurrent(props.item)
+  if (popovers.value) openCurrent(props.item)
 })
 
 watch(() => S.ui.reader, (v) => {
   settings = current(v)
   reading?.settingsChanged()
-  layoutSide()
 }, { deep: true })
 
 watch(() => themeShown.theme, () => reading?.style?.())
 watch(() => language(), () => {
-  side?.words()
   reading?.languageChanged?.()
 })
 watch(() => JSON.stringify([S.ui.keys, S.contrib.viewerKeys]), () => {
   keys = pluginKeys(PLUGIN).viewer || {}
-  side?.drawMarks()
 })
 
 // Sync manual reading-status changes from the Inspector's Reading widget while this item stays open.
@@ -367,11 +330,11 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="rootEl" class="reader-root fills-stage" @pointerdown.stop="trackPointer" @contextmenu.stop="trackPointer" @wheel.stop>
-    <aside ref="sideEl" class="reader-side" hidden />
+  <div ref="rootEl" class="reader-root fills-stage" @pointerdown.stop="trackPointer" @contextmenu.prevent.stop="trackPointer" @wheel.stop>
     <div ref="mainEl" class="reader-main" />
     <div ref="noteEl" class="reader-note faint" hidden />
-    <AppMenu ref="ctxMenu" :model="menuModel" @hide="onMenuHide" />
+    <ReaderPopovers ref="popovers" :keyOf="shell.keyOf" :searchFn="runBookSearch" @go="(key) => reading?.goTo(key)" @menu="(p, pages) => reading?.pageMenu(p, pages)" @toggleMark="() => reading?.toggleMark()" @removeMark="(key) => reading?.removeMark(key)" @renameMark="(key, label) => reading?.renameMark(key, label)" @stopSearch="() => reading?.stopSearch?.()" @stateChange="() => reading?.tools?.()" />
+    <AppMenu ref="ctxMenu" :model="() => menuModel" @hide="onMenuHide" />
   </div>
 </template>
 

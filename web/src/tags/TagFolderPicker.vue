@@ -490,20 +490,22 @@ function close() {
 }
 function outside(e) {
   if (!P.value) return
-  if (P.value.anchor?.contains?.(e.target)) return
-  if (!e.target.closest?.('.picker') && !e.target.closest?.('.p-select-overlay')) close()
+  if (e.target instanceof Node && P.value.anchor?.contains?.(e.target)) return
+  if (!e.target?.closest?.('.picker') && !e.target?.closest?.('.p-select-overlay')) close()
 }
-// a click on a plugin's page never reaches this document: focus moving into its frame says where it went
+// a click on a plugin or reader iframe never reaches this document: focus moving into its frame or curio-frame-down closes the picker
 function blurred() {
   if (P.value && document.activeElement?.tagName === 'IFRAME') close()
 }
 onMounted(() => {
   window.addEventListener('pointerdown', outside, true)
   window.addEventListener('blur', blurred)
+  window.addEventListener('curio-frame-down', close)
 })
 onBeforeUnmount(() => {
   window.removeEventListener('pointerdown', outside, true)
   window.removeEventListener('blur', blurred)
+  window.removeEventListener('curio-frame-down', close)
 })
 
 // ---------------------------------------------------------------- placement

@@ -401,7 +401,7 @@ export class View extends HTMLElement {
                     return
                 }
                 const range = doc ? anchor(doc) : anchor
-                if (range) overlayer.add(value, range, Overlayer.outline)
+                if (range) overlayer.add(value, range, Overlayer.highlight, { color: 'var(--accent)', radius: 2, radiusPadding: 1 })
             }
             return
         } else if (value.startsWith(NOTE_PREFIX)) {

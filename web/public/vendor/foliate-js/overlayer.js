@@ -246,7 +246,7 @@ export class Overlayer {
     static underline(rects, options = {}) {
         const { color = 'red', width: strokeWidth = 2, padding = 0, writingMode } = options
         const g = createSVGElement('g')
-        g.setAttribute('fill', color)
+        g.style.fill = color
         if (writingMode === 'vertical-rl' || writingMode === 'vertical-lr')
             for (const { right, top, height } of rects) {
                 const el = createSVGElement('rect')
@@ -269,7 +269,7 @@ export class Overlayer {
     static strikethrough(rects, options = {}) {
         const { color = 'red', width: strokeWidth = 2, writingMode } = options
         const g = createSVGElement('g')
-        g.setAttribute('fill', color)
+        g.style.fill = color
         if (writingMode === 'vertical-rl' || writingMode === 'vertical-lr')
             for (const { right, left, top, height } of rects) {
                 const el = createSVGElement('rect')
@@ -351,7 +351,7 @@ export class Overlayer {
         } = options
 
         const g = createSVGElement('g')
-        g.setAttribute('fill', color)
+        g.style.fill = color
         g.style.opacity = 'var(--overlayer-highlight-opacity, .3)'
         g.style.mixBlendMode = 'var(--overlayer-highlight-blend-mode, normal)'
 

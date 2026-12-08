@@ -34,7 +34,14 @@ export class Grid {
     this.view.addEventListener('wheel', (e) => this.wheel(e), { passive: false })
     this.view.addEventListener('click', (e) => this.click(e))
     this.view.addEventListener('contextmenu', (e) => this.context(e))
-    new ResizeObserver(() => this.shown && this.layout()).observe(this.view)
+    this.ro = new ResizeObserver(() => this.shown && this.layout())
+    this.ro.observe(this.view)
+  }
+
+  destroy() {
+    this.clear()
+    this.ro.disconnect()
+    this.view.remove()
   }
 
   reset() {

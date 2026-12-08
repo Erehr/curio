@@ -312,13 +312,12 @@ export class PagesReading {
     const has = this.marks.some((b) => this.place.pages.includes(b.page))
     const items = [
       { id: 'toggle', label: has ? t('reader.marks.remove') : t('reader.marks.add'), icon: has ? 'bookmark-off' : 'bookmark-plus' },
-      { id: 'strip', label: this.shell.side.open ? t('reader.side.hide') : t('reader.side.show'), icon: 'list' },
     ]
-    if (this.marks.length) items.push({ separator: true }, ...this.labelled().slice(0, MENU_MARKS).map((b) => ({ id: `go:${b.key}`, label: b.text, icon: 'bookmark' })))
-    if (this.contents.length) items.push({ separator: true }, { label: t('reader.side.contents'), icon: 'list', items: this.contents.slice(0, MENU_PLACES).map((c) => ({ id: `go:${c.page}`, label: `${'  '.repeat(c.depth || 0)}${c.label} · ${c.page + 1}` })) })
+    if (this.marks.length || this.contents.length) items.push({ separator: true })
+    if (this.marks.length) items.push({ label: t('reader.side.bookmarks'), icon: 'bookmark', items: this.labelled().slice(0, MENU_MARKS).map((b) => ({ id: `go:${b.key}`, label: b.text })) })
+    if (this.contents.length) items.push({ label: t('reader.side.contents'), icon: 'list', items: this.contents.slice(0, MENU_PLACES).map((c) => ({ id: `go:${c.page}`, label: `${'  '.repeat(c.depth || 0)}${c.label} · ${c.page + 1}` })) })
     const { id } = await this.curio.ui.menu({ items }).catch(() => ({ id: null }))
     if (id === 'toggle') this.toggleMark()
-    else if (id === 'strip') this.shell.side.open ? this.shell.closeSide() : this.shell.openPanel('contents')
     else if (id?.startsWith('go:')) this.surface.goTo(Number(id.slice(3)))
   }
 
@@ -343,7 +342,6 @@ export class PagesReading {
       ...(place.count > 1 ? { slider: { id: 'place', label: t('reader.tools.page'), min: 1, max: place.count, value: place.page + 1, dir: v.rtl ? 'rtl' : 'ltr' } } : {}),
       buttons: [
         { id: 'side', label: this.contents.length ? t('reader.side.contents') : this.hasGrid ? t('reader.side.pages') : t('reader.side.contents'), icon: 'list', on: this.shell.panelOpen('contents') },
-        { id: 'bookmark', label: t('reader.side.bookmarks'), icon: 'bookmark', on: this.shell.panelOpen('bookmarks') },
         ...this.moreButtons(),
         { id: 'double', label: t('reader.layouts.double'), icon: 'book', on: v.double },
         { id: 'continuous', label: t('reader.layouts.continuous'), icon: 'layout-rows', on: v.continuous },
@@ -553,11 +551,7 @@ export class PagesReading {
         surface.setZoom(1)
         return true
       case 'Escape':
-        if (this.shell.side.open) {
-          this.shell.closeSide()
-          return true
-        }
-        return false
+        return this.shell.closeSide()
     }
     return false
   }

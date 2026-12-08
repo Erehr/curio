@@ -4,8 +4,11 @@ import { loadVendor, vendor } from './vendor.js'
 
 export const FOUND = 'curio-search'
 export const FOUND_AT = 'curio-search-at'
-/** What a section's frame needs to show the marks. */
-export const FOUND_CSS = `::highlight(${FOUND}) { background-color: rgb(255 208 0 / 0.4); } ::highlight(${FOUND_AT}) { background-color: rgb(255 122 0 / 0.65); }`
+/** What a section's frame needs to show the marks, matching Curio's active accent colour. */
+export const foundCss = () => {
+  const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#5aa'
+  return `::highlight(${FOUND}) { background-color: color-mix(in srgb, ${accent} 35%, transparent); } ::highlight(${FOUND_AT}) { background-color: color-mix(in srgb, ${accent} 60%, transparent); }`
+}
 
 /** Searches every section: yields { progress } as it goes and { index, items: [{ cfi, excerpt }] } for a section with results. */
 export async function* searchBook(book, query) {

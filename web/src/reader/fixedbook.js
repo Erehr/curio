@@ -53,7 +53,7 @@ export class FixedBook extends PagesReading {
       go: (p) => this.surface.goTo(p),
       link: (href) => this.curio.app.openUrl({ url: href }).catch((e) => this.curio.ui.notify({ text: t('reader.links.cantOpen', { error: e.message || e }), severity: 'error' })),
       live: (p) => this.hitAt?.p === p && this.showHit(),
-      key: (e) => (this.key(e) ? e.preventDefault() : this.shell.passKey(e)),
+      key: (e) => { if (this.key(e) || this.shell.passKey(e)) e.preventDefault() },
       wheel: (e, frame) => this.wheelIn(e, frame),
       click: (e, frame) => this.clickIn(e, frame),
       menu: (p) => this.menu(p, [p]),
@@ -171,10 +171,8 @@ export class FixedBook extends PagesReading {
   async menuChoice(id, page) {
     const text = this.source.selected()
     if (id === 'copy') await this.curio.clipboard.writeText({ text }).catch(() => {})
-    else if (id === 'find') {
-      if (!this.view_().side) this.shell.toggleSide()
-      this.shell.side.find(text.slice(0, 200))
-    } else if (id === 'thumb') {
+    else if (id === 'find') this.shell.find(text.slice(0, 200))
+    else if (id === 'thumb') {
       const book = this.item
       const data = await toDataUrl(await fetch(await this.source.urlOf(page, 1024)).then((r) => r.blob()))
       await this.curio.item.setThumbnail({ ids: [book.id], data }).then(() => this.curio.ui.notify({ text: t('reader.thumb.done') }), (e) => this.curio.ui.notify({ text: t('reader.thumb.failed', { error: e.message || e }), severity: 'error' }))

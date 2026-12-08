@@ -1,7 +1,7 @@
 // A fixed layout EPUB's pages as the surface's pages: each page's own document in a frame at the size it was made for, scaled to the box it shows in.
 // A frame loads only while it is in the page and again each time it is put back, so its size is taken, and what it needs from the reader set up, on every load.
 import { FRAME_SANDBOX } from '../bookfile.js'
-import { searchBook, rangeOf, mark, FOUND, FOUND_AT, FOUND_CSS } from '../booksearch.js'
+import { searchBook, rangeOf, mark, FOUND, FOUND_AT, foundCss } from '../booksearch.js'
 
 const FALLBACK = { width: 1000, height: 1400 }
 // a frame's cost isn't known; this keeps a handful within the budget
@@ -89,7 +89,7 @@ export class FrameSource {
     Object.assign(frame.style, { width: `${pg.vw}px`, height: `${pg.vh}px` })
     this.fit(p, el, el.offsetWidth)
     const style = doc.createElementNS('http://www.w3.org/1999/xhtml', 'style')
-    style.textContent = `html { overflow: hidden !important; } ${FOUND_CSS}`
+    style.textContent = `html { overflow: hidden !important; } ${foundCss()}`
     ;(doc.head || doc.documentElement).append(style)
     this.docs.set(p, doc)
     doc.defaultView.addEventListener('pagehide', () => this.docs.get(p) === doc && this.docs.delete(p))
@@ -108,7 +108,9 @@ export class FrameSource {
     const pass = (e) => {
       const r = frame.getBoundingClientRect()
       const k = frame.offsetWidth ? r.width / frame.offsetWidth : 1
-      window.dispatchEvent(new PointerEvent(e.type, { clientX: r.left + e.clientX * k, clientY: r.top + e.clientY * k, button: e.button, buttons: e.buttons, pointerType: e.pointerType }))
+      const opts = { bubbles: true, clientX: r.left + e.clientX * k, clientY: r.top + e.clientY * k, button: e.button, buttons: e.buttons }
+      frame.dispatchEvent(e.type === 'contextmenu' ? new MouseEvent('contextmenu', opts) : new PointerEvent(e.type, { ...opts, pointerType: e.pointerType }))
+      if (e.type === 'pointerdown') window.dispatchEvent(new CustomEvent('curio-frame-down'))
     }
     doc.addEventListener('pointermove', pass, { passive: true })
     doc.addEventListener('pointerdown', pass, { passive: true })
@@ -125,6 +127,7 @@ export class FrameSource {
     })
     doc.addEventListener('contextmenu', (e) => {
       e.preventDefault()
+      pass(e)
       this.on.menu(p)
     })
   }

@@ -215,7 +215,7 @@ fn book_entry(m: &mut Manifest) {
     let decl = serde_json::json!({
         "id": m.id, "name": m.name,
         "formats": [
-            { "exts": ["cbz", "cb7"], "kind": "archive", "viewer": "", "screen": { "id": "reader", "title": "Reader", "icon": "book", "toolbar": ["v.back", "v.count", "v.group", "breadcrumb", "spacer", "place", "side", "bookmark", "search", "grid", "gridStyle", "layout", "look", "v.strip", "nav"], "inspector": ["curio.reader.genres", "curio.reader.reading", "curio.reader.book", "curio.reader.series"] } },
+            { "exts": ["cbz", "cb7"], "kind": "archive", "viewer": "", "screen": { "id": "reader", "title": "Reader", "icon": "book", "toolbar": ["v.back", "v.count", "v.group", "breadcrumb", "spacer", "place", "side", "search", "grid", "gridStyle", "layout", "look", "v.strip", "nav"], "inspector": ["curio.reader.genres", "curio.reader.reading", "curio.reader.book", "curio.reader.series"] } },
             { "exts": ["pdf"], "kind": "document", "viewer": "" },
             { "exts": ["epub", "fb2", "fbz", "mobi", "azw3", "azw", "prc"], "kind": "document", "type": "Books", "viewer": "" }
         ],
@@ -223,7 +223,6 @@ fn book_entry(m: &mut Manifest) {
             { "id": "place", "title": "Progress", "icon": "progress", "kind": "slider" },
             { "id": "chapter", "title": "Chapter", "icon": "list", "kind": "text" },
             { "id": "side", "title": "Contents", "icon": "list", "kind": "button" },
-            { "id": "bookmark", "title": "Bookmarks", "icon": "bookmark", "kind": "button" },
             { "id": "search", "title": "Search", "icon": "search", "kind": "button" },
             { "id": "grid", "title": "Page grid", "icon": "layout-grid", "kind": "button" },
             { "id": "gridStyle", "title": "Grid style", "icon": "layout-dashboard", "kind": "button" },

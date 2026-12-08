@@ -167,7 +167,7 @@ export class Books {
 
   view_() {
     const s = this.shell.settings()
-    return { flow: s.bookFlow, columns: s.bookColumns, cover: s.cover, side: s.side, ...this.shell.remembered('book'), ...this.own }
+    return { flow: s.bookFlow, columns: s.bookColumns, cover: s.cover, ...this.shell.remembered('book'), ...this.own }
   }
 
   /** Opens a book at its kept place; `opened` is its file as bookfile.js opened it. */
@@ -343,9 +343,7 @@ export class Books {
       media.style.marginRight = 'auto'
     }
     doc.addEventListener('keydown', (e) => {
-      if (this.key(e)) return e.preventDefault()
-      // passed on as if pressed in the page, so Curio hears it
-      this.shell.passKey(e)
+      if (this.key(e) || this.shell.passKey(e)) e.preventDefault()
     })
     const frame = doc.defaultView?.frameElement
     // the page's own listeners (menus placed at the pointer, closed by a press) hear the pointer over the book's frames too
@@ -353,7 +351,9 @@ export class Books {
       const r = frame?.getBoundingClientRect()
       if (!r) return
       const k = frame.offsetWidth ? r.width / frame.offsetWidth : 1
-      window.dispatchEvent(new PointerEvent(e.type, { clientX: r.left + e.clientX * k, clientY: r.top + e.clientY * k, button: e.button, buttons: e.buttons, pointerType: e.pointerType }))
+      const opts = { bubbles: true, clientX: r.left + e.clientX * k, clientY: r.top + e.clientY * k, button: e.button, buttons: e.buttons }
+      this.host.dispatchEvent(e.type === 'contextmenu' ? new MouseEvent('contextmenu', opts) : new PointerEvent(e.type, { ...opts, pointerType: e.pointerType }))
+      if (e.type === 'pointerdown') window.dispatchEvent(new CustomEvent('curio-frame-down'))
     }
     doc.addEventListener('pointermove', pass, { passive: true })
     doc.addEventListener('pointerdown', pass, { passive: true })
@@ -365,8 +365,10 @@ export class Books {
       this.edgeClick((r?.left ?? 0) + e.clientX * k - this.host.getBoundingClientRect().left)
     })
     doc.addEventListener('contextmenu', (e) => {
-      if (!doc.getSelection()?.isCollapsed) return
       e.preventDefault()
+      pass(e)
+      const selected = doc.getSelection()?.toString().trim() || ''
+      if (selected) return this.placesMenu(selected)
       const href = e.target.closest?.('a[href]')?.getAttribute('href') || ''
       if (/^(https?:|mailto:)/i.test(href)) this.linkMenu(href)
       else this.placesMenu()
@@ -458,7 +460,6 @@ export class Books {
       slider: { id: 'place', label: t('reader.tools.position'), min: 0, max: SLIDER_STEPS, value: Math.round((d.fraction || 0) * SLIDER_STEPS), dir: this.book?.dir === 'rtl' ? 'rtl' : 'ltr' },
       buttons: [
         { id: 'side', label: t('reader.side.contents'), icon: 'list', on: this.shell.panelOpen('contents') },
-        { id: 'bookmark', label: t('reader.side.bookmarks'), icon: 'bookmark', on: this.shell.panelOpen('bookmarks') },
         { id: 'search', label: t('reader.side.search'), icon: 'search', on: this.shell.panelOpen('search') },
         { id: 'layout', label: t('reader.tools.page'), icon: 'layout', panel: this.layoutPanel() },
         { id: 'look', label: t('reader.tools.text'), icon: 'typography', panel: this.lookPanel() },
@@ -602,11 +603,7 @@ export class Books {
           this.closeNote()
           return true
         }
-        if (this.shell.side.open) {
-          this.shell.closeSide()
-          return true
-        }
-        return false
+        return this.shell.closeSide()
     }
     return false
   }
@@ -676,20 +673,29 @@ export class Books {
     else this.curio.ui.notify({ text: dir > 0 ? t('reader.nav.noNext') : t('reader.nav.noPrevious') })
   }
 
-  /** The bookmark button's menu, and the page's own: bookmark the page, the strip, search, the bookmarks and the contents. */
-  async placesMenu() {
+  /** The page's context menu: selection actions (when text is selected), bookmark toggle, contents/search popovers, and bookmarks/contents submenus. */
+  async placesMenu(selected = '') {
     const has = this.shownMarks().size > 0
-    const items = [
+    const items = []
+    if (selected) {
+      items.push(
+        { id: 'copy', label: t('reader.selection.copy'), icon: 'copy' },
+        { id: 'find', label: t('reader.selection.find', { text: selected.length > 30 ? `${selected.slice(0, 29)}…` : selected }), icon: 'search' },
+        { separator: true },
+      )
+    }
+    items.push(
       { id: 'toggle', label: has ? t('reader.marks.remove') : t('reader.marks.add'), icon: has ? 'bookmark-off' : 'bookmark-plus' },
-      { id: 'strip', label: this.shell.side.open ? t('reader.side.hide') : t('reader.side.show'), icon: 'list' },
       { id: 'search', label: t('reader.side.search'), icon: 'search' },
-    ]
+    )
     if (this.history()) items.push({ id: 'back', label: t('reader.nav.back'), icon: 'arrow-back-up' })
-    if (this.marks.length) items.push({ separator: true }, ...this.labelled().slice(0, MENU_MARKS).map((b) => ({ id: `go:${b.key}`, label: b.text, icon: 'bookmark' })))
-    if (this.toc.length) items.push({ separator: true }, { label: t('reader.side.contents'), icon: 'list', items: this.toc.slice(0, MENU_PLACES).map((c) => ({ id: `go:${c.key}`, label: `${'  '.repeat(c.depth)}${c.label}` })) })
+    if (this.marks.length || this.toc.length) items.push({ separator: true })
+    if (this.marks.length) items.push({ label: t('reader.side.bookmarks'), icon: 'bookmark', items: this.labelled().slice(0, MENU_MARKS).map((b) => ({ id: `go:${b.key}`, label: b.text })) })
+    if (this.toc.length) items.push({ label: t('reader.side.contents'), icon: 'list', items: this.toc.slice(0, MENU_PLACES).map((c) => ({ id: `go:${c.key}`, label: `${'  '.repeat(c.depth)}${c.label}` })) })
     const { id } = await this.curio.ui.menu({ items }).catch(() => ({ id: null }))
-    if (id === 'toggle') this.toggleMark()
-    else if (id === 'strip') this.shell.side.open ? this.shell.closeSide() : this.shell.openPanel('contents')
+    if (id === 'copy') await this.curio.clipboard.writeText({ text: selected }).catch(() => {})
+    else if (id === 'find') this.shell.find(selected.slice(0, 200))
+    else if (id === 'toggle') this.toggleMark()
     else if (id === 'search') this.shell.find()
     else if (id === 'back') this.view.history.back()
     else if (id?.startsWith('go:')) this.view.goTo(id.slice(3))

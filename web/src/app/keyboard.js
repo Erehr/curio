@@ -155,8 +155,12 @@ function runAction(id) {
           return
         }
       }
-      if (S.viewer) S.viewer = null
-      else if (!S.sideFocus && S.selected.length && S.focus != null) openViewer(S.focus, last())
+      if (S.viewer) {
+        heldViewer = false
+        S.viewer = null
+      } else if (!S.sideFocus && S.selected.length && S.focus != null) {
+        if (openViewer(S.focus, last()) && S.ui.spaceAction === 'hold') heldViewer = true
+      }
       return
     case 'item.openExternal': if (last() != null) openItem(last(), 'open'); return
     case 'item.reveal': if (last() != null) openItem(last(), 'reveal'); return
@@ -200,9 +204,14 @@ function runAction(id) {
   }
 }
 
+const isTyping = (t) => !!(t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable || t.closest?.('[role=combobox], [role=listbox], .p-select, .p-listbox')))
+
 // Settings → Controls: "open only while Space is held"
+let heldViewer = false
 function onKeyUp(e) {
-  if (e.key === ' ' && S.ui.spaceAction === 'hold' && S.viewer) S.viewer = null
+  if (e.key !== ' ' || !heldViewer) return
+  heldViewer = false
+  if (S.ui.spaceAction === 'hold' && S.viewer && !isTyping(e.target)) S.viewer = null
 }
 
 const FILE_STEPS = { 'viewer.fileBack': -1, 'viewer.fileAhead': 1 }
@@ -220,7 +229,7 @@ function onKey(e) {
   if (e === modalKey || S.recordingKey || S.picker || S.dialogs.action || S.pluginWindow || S.toolWindow) return
   const t = e.target
   // a focused select or list takes letters and digits as type-ahead
-  const typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable || !!t.closest?.('[role=combobox], [role=listbox], .p-select, .p-listbox'))
+  const typing = isTyping(t)
   const fromPage = e.fromPage === true
   // a viewer page's own keys, over every other while it shows
   if (!typing && S.viewer) {

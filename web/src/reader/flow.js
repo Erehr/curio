@@ -4,7 +4,7 @@
 import { FRAME_SANDBOX } from './bookfile.js'
 import { vendor } from './vendor.js'
 import { stack, rowAt, rowsIn } from './layout.js'
-import { searchBook, rangeOf, mark, FOUND, FOUND_CSS } from './booksearch.js'
+import { searchBook, rangeOf, mark, FOUND, foundCss } from './booksearch.js'
 
 // sections are in the page from this many screens above the view to this many below it, and leave it further out
 const ABOVE = 1
@@ -173,7 +173,7 @@ export class FlowView extends EventTarget {
     return `html { display: flow-root !important; height: auto !important; min-height: 0 !important; max-height: none !important; overflow: hidden !important; padding: 0 ${side}px !important; box-sizing: border-box !important; }
 body { height: auto !important; min-height: 0 !important; max-height: none !important; overflow: visible !important; }
 img, svg, video, canvas { max-width: 100% !important; max-height: ${Math.max(200, this.H - 2 * this.gap)}px !important; object-fit: contain; }
-${FOUND_CSS}
+${foundCss()}
 ${this.css}`
   }
 
