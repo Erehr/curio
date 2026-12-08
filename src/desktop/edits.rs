@@ -124,3 +124,15 @@ pub(super) fn favorite_op(state: tauri::State<AppState>, op: String, kind: Optio
         Ok(Changed { parts: Parts::SIDEBAR, ..Default::default() })
     })
 }
+
+/// Saves or clears kept reading state for one item without emitting `items.changed`.
+#[tauri::command]
+pub(super) async fn reader_state_set(state: tauri::State<'_, AppState>, id: i64, value: serde_json::Value) -> R<()> {
+    if value.to_string().len() > 64 << 10 {
+        return Err("Reading state is kept up to 64 KB per item".into());
+    }
+    state.write_answered(move |db| {
+        db.set_plugin_item_data("curio.reader", id, Some(&value).filter(|v| !v.is_null()))?;
+        Ok(Changed::default())
+    }).await
+}

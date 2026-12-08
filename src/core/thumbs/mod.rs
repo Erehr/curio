@@ -10,6 +10,7 @@
 //!   6. what FFmpeg decodes (AVIF, HEIC, PSD, EXR …), and PDFs via pdftoppm
 //!   7. OS thumbnailer as last resort (480 px), then the small preview inside EPS and AI files
 
+pub mod books;
 pub mod decode;
 pub mod embedded;
 pub mod links;

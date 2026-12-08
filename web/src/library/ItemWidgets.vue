@@ -24,6 +24,8 @@ import AppRating from '../shared/AppRating.vue'
 import AppMenu from '../shared/AppMenu.vue'
 import FieldEditor from './FieldEditor.vue'
 import ItemPreview from '../formats/ItemPreview.vue'
+import ReaderReadingWidget from '../reader/ReaderReadingWidget.vue'
+import ReaderSeriesWidget from '../reader/ReaderSeriesWidget.vue'
 import { KIND_ICON, fitBox, thumbOf } from '../formats/index.js'
 import { asset as a, detail as d, fieldValues as values, fmtDate, fmtDur, fmtSize, hasDimensions, pageCount, selectedIds as ids, userFields, pluginFieldsOf, widgetEmpty } from './itemSelectors.js'
 import { t, hasText } from '../shared/i18n.js'
@@ -69,7 +71,9 @@ const suffixesOf = (f) => {
   return s ? (values.value[s.id] || []).map((v) => (v.num != null ? numberText(v.num, { digits: 3, grouping: false }) : v.text || '')) : null
 }
 
-const nothingToShow = computed(() => widgetEmpty(info.value, type.value))
+const seriesEmpty = ref(false)
+watch(() => a.value?.id, () => (seriesEmpty.value = false))
+const nothingToShow = computed(() => widgetEmpty(info.value, type.value) || (type.value === 'curio.reader.series' && seriesEmpty.value))
 
 // several selected: what they share (S.summary), and edits go to all of them
 const many = computed(() => S.selected.length > 1)
@@ -386,6 +390,8 @@ const partTip = (p) => (p.status === 'Ok' ? p.name : p.status === 'Offline' ? t(
       </div>
 
       <FieldEditor v-else-if="info?.field" :field="info.field" :values="values[info.field.id] || []" :ids="[a.id]" :readonly="!!info.field.read_only" no-label />
+      <ReaderReadingWidget v-else-if="type === 'curio.reader.reading'" />
+      <ReaderSeriesWidget v-else-if="type === 'curio.reader.series'" @empty="(v) => (seriesEmpty = v)" />
       <template v-else-if="info?.plugin">
         <FieldEditor v-for="f in pluginFields" :key="f.id" :field="f" :values="values[f.id] || []" :ids="[a.id]" :suffixes="suffixesOf(f)" readonly :no-label="pluginFields.length === 1 && f.widget === 'chips'" />
       </template>

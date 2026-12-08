@@ -123,6 +123,11 @@ pub(super) fn decode_full(
         "svg" => return render_svg(src, max).map(plain),
         // comics too: their cover is their first page
         "zip" | "7z" | "cbz" | "cb7" => return archive_cover(src, max).map(|(img, icc)| (img, ThumbResult { icc, ..Default::default() })),
+        "epub" | "mobi" | "azw3" | "azw" | "prc" | "fb2" | "fbz" => {
+            if let Some((img, icc)) = crate::core::thumbs::books::book_cover(src, ext, max) {
+                return Ok((img, ThumbResult { icc, ..Default::default() }));
+            }
+        }
         _ => {}
     }
     if kind == AssetKind::Image || ext == "ico" {
@@ -152,6 +157,9 @@ pub(super) fn decode_full(
     }
     // an Illustrator file saved PDF-compatible is a PDF inside
     if ext == "pdf" || (matches!(ext, "ai" | "ait") && pdf_inside(src)) {
+        if let Some(img) = crate::core::thumbs::books::pdf_cover(src, max) {
+            return Ok(plain(img));
+        }
         if let Some(pp) = crate::core::system::filesystem::which("pdftoppm") {
             let prefix = tmp_dir.join(format!("pdf_{}", fastrand::u64(..)));
             let args = vec![

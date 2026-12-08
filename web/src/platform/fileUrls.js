@@ -12,3 +12,5 @@ export const setMediaBase = (base) => (mediaBase = base || null)
 export const playUrl = (id) => `${mediaBase || BASE}/v/${id}`
 export const playCompatUrl = (id) => `${mediaBase || BASE}/v/${id}/compat`
 export const textUrl = (id) => `${BASE}/x/${id}`
+const encodePath = (s) => String(s).split('/').map(encodeURIComponent).join('/')
+export const archiveEntryUrl = (id, name, size = 0, ver = 0) => `${BASE}/a/${id}/${size || 0}/${encodePath(name)}${ver ? '?v=' + ver : ''}`

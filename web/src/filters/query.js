@@ -199,8 +199,8 @@ export function parseOptionPairs(raw) {
 export const formatOptionPairs = (options = [], values = {}) => options.map((v) => (values?.[v]?.label ? `${v} : ${values[v].label}` : v)).join('\n')
 
 // what a field's owner is called and its icon where fields are grouped by it
-const OWNERS = { user: 'user', 'builtin.format.image': 'image', 'builtin.format.video': 'video', 'builtin.format.audio': 'audio', 'builtin.format.document': 'document', 'builtin.format.archive': 'archive', 'builtin.format': 'format' }
-const OWNER_ICONS = { user: 'forms', 'builtin.format.image': 'photo', 'builtin.format.video': 'video', 'builtin.format.audio': 'music', 'builtin.format.font': 'typography', 'builtin.format.document': 'file-text', 'builtin.format.archive': 'file-zip', 'builtin.format': 'puzzle' }
+const OWNERS = { user: 'user', 'builtin.format.image': 'image', 'builtin.format.video': 'video', 'builtin.format.audio': 'audio', 'builtin.format.document': 'document', 'builtin.format.book': 'book', 'builtin.format.archive': 'archive', 'builtin.format': 'format' }
+const OWNER_ICONS = { user: 'forms', 'builtin.format.image': 'photo', 'builtin.format.video': 'video', 'builtin.format.audio': 'music', 'builtin.format.font': 'typography', 'builtin.format.document': 'file-text', 'builtin.format.book': 'book', 'builtin.format.archive': 'file-zip', 'builtin.format': 'puzzle' }
 export const ownerName = (o) => (OWNERS[o] ? t(`filters.owners.${OWNERS[o]}`) : null) || S.contrib.names?.[o] || (o || '').split('.').pop().replace(/[-_]/g, ' ').replace(/^./, (c) => c.toUpperCase())
 export const ownerIcon = (o) => S.contrib.icons?.[o] || OWNER_ICONS[o] || 'puzzle'
 export const FIELD_ICONS = { integer: 'numbers', float: 'numbers', boolean: 'toggle-left', date: 'calendar', datetime: 'calendar', multi_select: 'tags', single_select: 'list', url: 'link', json: 'braces' }

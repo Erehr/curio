@@ -357,16 +357,14 @@ pub fn contributions(plugins: &[Plugin]) -> Contributions {
                     }
                 }
             }
-            if p.source != Source::Builtin {
-                if let Some(label) = f.format_type.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-                    let claimed_type: HashSet<String> = c.format_types.iter().flat_map(|(_, es)| es.iter().cloned()).collect();
-                    let fresh: Vec<String> = exts.iter().filter(|e| !e.is_empty() && !claimed_type.contains(*e)).cloned().collect();
-                    if !fresh.is_empty() {
-                        if let Some((_, existing)) = c.format_types.iter_mut().find(|(l, _)| l.eq_ignore_ascii_case(label)) {
-                            existing.extend(fresh);
-                        } else {
-                            c.format_types.push((label.to_string(), fresh));
-                        }
+            if let Some(label) = f.format_type.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                let claimed_type: HashSet<String> = c.format_types.iter().flat_map(|(_, es)| es.iter().cloned()).collect();
+                let fresh: Vec<String> = exts.iter().filter(|e| !e.is_empty() && !claimed_type.contains(*e)).cloned().collect();
+                if !fresh.is_empty() {
+                    if let Some((_, existing)) = c.format_types.iter_mut().find(|(l, _)| l.eq_ignore_ascii_case(label)) {
+                        existing.extend(fresh);
+                    } else {
+                        c.format_types.push((label.to_string(), fresh));
                     }
                 }
             }

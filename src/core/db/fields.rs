@@ -195,14 +195,24 @@ impl Db {
             }
             Some((id, old_json, owner)) => {
                 let old: FieldDef = serde_json::from_str(&old_json).map_err(e)?;
-                if owner != def.owner && owner != "user" && def.owner != "user" {
+                // Legacy curio.reader plugin fields are adopted into the built-in Books format without losing data.
+                let adopt = owner == "curio.reader" && def.owner == crate::core::metadata::extract::BOOK_OWNER && old.ftype == def.ftype;
+                if owner != def.owner && !adopt && owner != "user" && def.owner != "user" {
                     // the first plugin's definition stays; one of the same type joins it, so each fills it for its own files
                     if old.ftype != def.ftype {
                         return Err(format!("Field '{key}' belongs to '{owner}' as {}; a plugin sharing it declares the same type", old.ftype.as_str()));
                     }
-                    if !old.shared_with.contains(&def.owner) {
-                        let mut d = old.clone();
+                    let mut d = old.clone();
+                    let mut changed = false;
+                    if def.owner == crate::core::metadata::extract::BOOK_OWNER && d.shared_with.iter().any(|s| s == "curio.reader") {
+                        d.shared_with.retain(|s| s != "curio.reader");
+                        changed = true;
+                    }
+                    if !d.shared_with.contains(&def.owner) {
                         d.shared_with.push(def.owner.clone());
+                        changed = true;
+                    }
+                    if changed {
                         let json = serde_json::to_string(&d).map_err(e)?;
                         self.conn.execute("UPDATE fields SET def = ?, updated_at = ? WHERE id = ?", params![json, now, id]).map_err(e)?;
                     }
@@ -219,13 +229,13 @@ impl Db {
                     }
                 }
                 // keep the original owner so plugin removal doesn't orphan user-owned data and vice versa
-                d.owner = owner.clone();
-                d.shared_with = old.shared_with.clone();
+                d.owner = if adopt { def.owner.clone() } else { owner.clone() };
+                d.shared_with = old.shared_with.into_iter().filter(|s| s != &d.owner && s != "curio.reader").collect();
                 let json = serde_json::to_string(&d).map_err(e)?;
                 self.conn
                     .execute(
-                        "UPDATE fields SET def = ?, type = ?, updated_at = ?, schema_version = schema_version + 1 WHERE id = ?",
-                        params![json, d.ftype.as_str(), now, id],
+                        "UPDATE fields SET def = ?, type = ?, owner = ?, updated_at = ?, schema_version = schema_version + 1 WHERE id = ?",
+                        params![json, d.ftype.as_str(), d.owner, now, id],
                     )
                     .map_err(e)?;
                 Ok(id)

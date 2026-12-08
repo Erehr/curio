@@ -16,5 +16,7 @@ Dependencies, vendored components and reference projects keep their own licenses
 - FFmpeg on macOS (`resources/ffmpeg/` in the app's `Contents/Resources`): FFmpeg (https://ffmpeg.org) in Martin Riedl's static GPL builds (https://ffmpeg.martin-riedl.de), the newest release build when Curio was built, under the GPL version 3. It is a separate program Curio runs, and plugins may run it too.
 - The release carrying a Windows or macOS download also carries `Curio-<version>-ffmpeg-source.tar`: which FFmpeg builds it bundles, with their addresses and SHA-256, FFmpeg's corresponding source for each, and the list of libraries each build compiles in. `ffmpeg -version` in `resources/ffmpeg/` names the version a copy carries.
 - Vue, OpenVue and Tabler Icons (MIT) in the window.
+- pdf.js (Apache-2.0) and foliate-js (MIT, Readest fork) in `web/public/vendor/` for the built-in PDF and ebook reader.
+- hayro and hayro-syntax (Apache-2.0 or MIT) for native PDF cover thumbnails and metadata extraction.
 
 No trademark rights are granted. Copies received earlier under other terms keep the permissions given with them.

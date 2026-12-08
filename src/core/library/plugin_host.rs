@@ -112,6 +112,9 @@ pub(super) fn load_plugins(db: &Db, ctx: &Ctx, dirs: &[PathBuf]) {
     if let Err(e) = db.requeue_page_thumbs(&paged) {
         logging::warn(&format!("plugin thumbnails: {e}"));
     }
+    if let Err(e) = db.requeue_builtin_thumbs(crate::core::formats::book::BOOK_EXTS) {
+        logging::warn(&format!("builtin book thumbnails: {e}"));
+    }
     *ctx.plugins.write() = list;
     *ctx.contrib.write() = contrib;
 }

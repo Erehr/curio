@@ -597,3 +597,9 @@ pub(super) async fn folder_items(state: tauri::State<'_, AppState>, id: i64) -> 
         Ok(db.search(&Scope::Folder(id), "", &Sort::default(), true, &cat)?.into_iter().map(|(i, _)| i).collect())
     })
 }
+
+/// Kept reading position, bookmarks and per-item view choices for an item; shares the legacy `curio.reader` namespace so existing libraries keep their state.
+#[tauri::command]
+pub(super) async fn reader_state_get(state: tauri::State<'_, AppState>, id: i64) -> R<serde_json::Value> {
+    state.read(|db| Ok(db.plugin_item_data("curio.reader", &[id])?.remove(&id).unwrap_or(serde_json::Value::Null)))
+}

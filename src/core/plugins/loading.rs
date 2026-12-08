@@ -165,6 +165,8 @@ pub fn builtin_plugins() -> Vec<Plugin> {
         };
         if f.id == "font" {
             font_entry(&mut m);
+        } else if f.id == "book" {
+            book_entry(&mut m);
         }
         m
     });
@@ -204,6 +206,62 @@ fn font_entry(m: &mut Manifest) {
     m.columns = d.columns;
     m.sorts = d.sorts;
     m.widgets.push(WidgetDecl { id: "curio.fonts.info".into(), title: "Font".into(), icon: Some("typography".into()), fields: crate::core::metadata::extract::builtin_schemas().into_iter().filter(|f| f.owner == m.id).map(|f| f.key).collect(), kinds, default_visible: true, ..Default::default() });
+}
+
+/// The Books entry shows ebooks, PDFs and comics in Curio's built-in reader (`web/src/reader/ReaderView.vue`), with its tools, shortcuts and Inspector widgets declared here.
+fn book_entry(m: &mut Manifest) {
+    let decl = serde_json::json!({
+        "id": m.id, "name": m.name,
+        "formats": [
+            { "exts": ["cbz", "cb7"], "kind": "archive", "viewer": "", "screen": { "id": "reader", "title": "Reader", "icon": "book", "toolbar": ["v.back", "v.count", "v.group", "breadcrumb", "spacer", "place", "side", "bookmark", "search", "grid", "gridStyle", "layout", "look", "v.strip", "nav"], "inspector": ["curio.reader.genres", "curio.reader.reading", "curio.reader.book", "curio.reader.series"] } },
+            { "exts": ["pdf"], "kind": "document", "viewer": "" },
+            { "exts": ["epub", "fb2", "fbz", "mobi", "azw3", "azw", "prc"], "kind": "document", "type": "Books", "viewer": "" }
+        ],
+        "viewer_tools": [
+            { "id": "place", "title": "Progress", "icon": "progress", "kind": "slider" },
+            { "id": "chapter", "title": "Chapter", "icon": "list", "kind": "text" },
+            { "id": "side", "title": "Contents", "icon": "list", "kind": "button" },
+            { "id": "bookmark", "title": "Bookmarks", "icon": "bookmark", "kind": "button" },
+            { "id": "search", "title": "Search", "icon": "search", "kind": "button" },
+            { "id": "grid", "title": "Page grid", "icon": "layout-grid", "kind": "button" },
+            { "id": "gridStyle", "title": "Grid style", "icon": "layout-dashboard", "kind": "button" },
+            { "id": "double", "title": "Double page", "icon": "book", "kind": "button" },
+            { "id": "continuous", "title": "Continuous", "icon": "layout-rows", "kind": "button" },
+            { "id": "rtl", "title": "Right to left", "icon": "text-direction-rtl", "kind": "button" },
+            { "id": "fit", "title": "Fit", "icon": "maximize", "kind": "button" },
+            { "id": "layout", "title": "Layout", "icon": "layout", "kind": "button" },
+            { "id": "look", "title": "Appearance", "icon": "adjustments-horizontal", "kind": "button" }
+        ],
+        "viewer_keys": [
+            { "id": "side", "title": "Contents", "key": "T" },
+            { "id": "bookmark", "title": "Bookmark", "key": "B" },
+            { "id": "markBack", "title": "Previous bookmark", "key": "[" },
+            { "id": "markAhead", "title": "Next bookmark", "key": "]" },
+            { "id": "chapterBack", "title": "Previous chapter", "key": "{" },
+            { "id": "chapterAhead", "title": "Next chapter", "key": "}" },
+            { "id": "search", "title": "Search", "key": "/" },
+            { "id": "double", "title": "Double page", "key": "D" },
+            { "id": "continuous", "title": "Continuous", "key": "C" },
+            { "id": "rtl", "title": "Right to left", "key": "M" },
+            { "id": "fit", "title": "Fit", "key": "W" },
+            { "id": "grid", "title": "Page grid", "key": "G" },
+            { "id": "gridStyle", "title": "Grid style", "key": "S" },
+            { "id": "theme", "title": "Next theme", "key": "K" }
+        ],
+        "widgets": [
+            { "id": "curio.reader.genres", "title": "Genres", "icon": "category", "fields": ["genre"], "kinds": ["archive", "document"], "default_visible": true },
+            { "id": "curio.reader.reading", "title": "Reading", "icon": "book-2", "selection": "one", "kinds": ["archive", "document"], "exts": ["cbz", "cb7", "pdf", "epub", "fb2", "fbz", "mobi", "azw3", "azw", "prc"], "default_visible": true },
+            { "id": "curio.reader.book", "title": "Book", "icon": "book", "fields": ["title", "author", "series", "series_index", "pages", "words", "published", "publisher", "language", "identifiers"], "kinds": ["archive", "document"], "exts": ["cbz", "cb7", "pdf", "epub", "fb2", "fbz", "mobi", "azw3", "azw", "prc"], "default_visible": true },
+            { "id": "curio.reader.series", "title": "Series", "icon": "books", "selection": "one", "kinds": ["archive", "document"], "default_visible": true }
+        ]
+    });
+    let d: Manifest = serde_json::from_value(decl).expect("the Books entry's declarations");
+    m.icon = Some("book".into());
+    m.author = "hayro (Apache-2.0 or MIT), pdf.js (Apache-2.0), foliate-js (MIT)".into();
+    m.formats = d.formats;
+    m.viewer_tools = d.viewer_tools;
+    m.viewer_keys = d.viewer_keys;
+    m.widgets = d.widgets;
 }
 
 /// Discover plugins in the given folders: a folder holding `plugin.json` loads that plugin alone; otherwise each subfolder with `plugin.json` is loaded.

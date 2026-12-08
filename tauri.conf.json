@@ -9,7 +9,7 @@
   "app": {
     "windows": [],
     "security": {
-      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: thumb: http://thumb.localhost; media-src 'self' data: blob: thumb: http://thumb.localhost http://127.0.0.1:*; connect-src 'self' ipc: http://ipc.localhost thumb: http://thumb.localhost data: blob:; font-src 'self' data:; frame-src thumb: http://thumb.localhost plugin: http://*.localhost https://www.youtube-nocookie.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'",
+      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: thumb: http://thumb.localhost; media-src 'self' data: blob: thumb: http://thumb.localhost http://127.0.0.1:*; connect-src 'self' ipc: http://ipc.localhost thumb: http://thumb.localhost data: blob:; font-src 'self' data: blob:; frame-src blob: thumb: http://thumb.localhost plugin: http://*.localhost https://www.youtube-nocookie.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'",
       "dangerousDisableAssetCspModification": ["style-src"],
       "capabilities": [
         {

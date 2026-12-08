@@ -193,7 +193,7 @@ export function widgetInfo(id, contrib = null, fields = null, actions = null) {
 
 const HEADER_ROW = ['b.menu', 'spacer@2', 'b.add', 'b.libswitch', 'b.library']
 // what the Inspector shows for selected items, on the screens of each kind of item (image, video, other)
-const ITEM_DEFAULT = ['w.preview', 'w.palette', 'w.name', 'w.annotation', 'w.url', 'w.rating', 'w.tags', 'w.folders', 'w.parts', 'w.properties', 'w.fields', 'exif.camera', 'ai.generation', 'ai.model', 'ai.triggers', 'curio.fonts.info', 'curio.models.info', 'audio.tags', 'audio.info', 'video.info', 'w.batch']
+const ITEM_DEFAULT = ['w.preview', 'w.palette', 'w.name', 'w.annotation', 'w.url', 'w.rating', 'w.tags', 'w.folders', 'w.parts', 'w.properties', 'w.fields', 'exif.camera', 'ai.generation', 'ai.model', 'ai.triggers', 'curio.fonts.info', 'curio.reader.genres', 'curio.reader.reading', 'curio.reader.book', 'curio.reader.series', 'curio.models.info', 'audio.tags', 'audio.info', 'video.info', 'w.batch']
 // the screens items show on, whose Inspector is the one a selection of them gets
 export const ITEM_SCREENS = ['image', 'video', 'other']
 // and Format plugins' screens, which are those of items too

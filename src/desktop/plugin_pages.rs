@@ -484,7 +484,7 @@ fn kept(mut r: tauri::http::Response<Vec<u8>>) -> tauri::http::Response<Vec<u8>>
 }
 
 /// `archive.entryUrl`: one entry; a picture asked for at `size` comes scaled, made when asked for, unless it is smaller already or moves, which come as they are.
-fn serve_archive_entry(app: &tauri::AppHandle, item: AssetId, name: &str, size: u32) -> tauri::http::Response<Vec<u8>> {
+pub(super) fn serve_archive_entry(app: &tauri::AppHandle, item: AssetId, name: &str, size: u32) -> tauri::http::Response<Vec<u8>> {
     let st = app.state::<AppState>();
     let Some((abs, _, _, uid, ver, _)) = asset_info(&st, item) else { return page_response(404, "text/plain", b"not found".to_vec(), None) };
     let file = Path::new(&abs);

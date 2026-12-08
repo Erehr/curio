@@ -4,7 +4,6 @@ import { S } from '../app/state.js'
 import { ensureItems } from '../library/results.js'
 import AppIcon from '../shared/AppIcon.vue'
 import { KIND_ICON, isAnimated, kindOf, thumbOf } from './index.js'
-import { originalUrl } from '../platform/fileUrls.js'
 import ImageView from './ImageView.vue'
 import VideoPlayer from './VideoPlayer.vue'
 import AudioPlayer from './AudioPlayer.vue'
@@ -12,6 +11,7 @@ import TextView from './TextView.vue'
 import LinkView from './LinkView.vue'
 import PluginFrame from '../plugins/PluginFrame.vue'
 import FontView from './FontView.vue'
+import ReaderView from '../reader/ReaderView.vue'
 
 // One item, shown by the viewer for its type. `compact` is the small version for the Inspector.
 const props = defineProps({ id: Number, zoom: { type: Number, default: 1 }, pan: { type: Object, default: () => ({ x: 0, y: 0 }) }, compact: Boolean, rotation: { type: Number, default: 0 }, flip: Boolean })
@@ -47,11 +47,11 @@ watch(() => props.id, () => (failed.value = false))
         <span class="faint">{{ item.status === 'Offline' ? $t('formats.preview.offline') : $t('formats.preview.missing') }}</span>
       </div>
       <FontView v-else-if="kind === 'font' && !compact && item.status === 'Ok'" :item="item" />
+      <ReaderView v-else-if="kind === 'reader' && !compact && item.status === 'Ok'" :item="item" />
       <LinkView v-else-if="kind === 'link'" :item="item" :compact="compact" />
       <VideoPlayer v-else-if="kind === 'video' && !compact" :item="item" :rotation="rotation" :flip="flip" />
       <AudioPlayer v-else-if="kind === 'audio' && !compact" :item="item" />
       <TextView v-else-if="kind === 'text'" :item="item" :compact="compact" />
-      <iframe v-else-if="kind === 'pdf' && !compact" class="frame fills-stage" :src="originalUrl(id)" />
       <ImageView v-else-if="kind === 'image' && !(compact && isAnimated(item) && thumb) && !failed" :item="item" :zoom="zoom" :pan="pan" :compact="compact" :flip="flip" @failed="failed = true" />
       <img v-else-if="thumb" :src="thumb" class="media" draggable="false" />
       <div v-else class="none">
@@ -66,7 +66,6 @@ watch(() => props.id, () => (failed.value = false))
 .preview { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
 .media { max-width: 100%; max-height: 100%; object-fit: contain; user-select: none; }
 .compact .media { border-radius: calc(6px * var(--r)); }
-.frame { width: 100%; height: 100%; border: 0; background: #fff; }
 .none { display: flex; flex-direction: column; align-items: center; gap: calc(0.7rem * var(--g)); text-align: center; padding: calc(0.7rem * var(--g)); }
 .gone-note { position: absolute; bottom: calc(0.56rem * var(--g)); display: inline-flex; align-items: center; gap: calc(0.35rem * var(--g)); padding: 0.14rem calc(0.56rem * var(--g)); border-radius: calc(4px * var(--r)); background: rgba(0, 0, 0, .6); color: #fff; font-size: 0.85rem; }
 </style>

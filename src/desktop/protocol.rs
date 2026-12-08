@@ -260,6 +260,8 @@ pub(super) fn serve(app: &tauri::AppHandle, path: &str, range: Option<&str>) -> 
             let Some((abs, ext, kind, uid, ver, _)) = asset_info(&st, id.parse().unwrap_or(0)) else { return http_response(404, "text/plain", vec![]) };
             let native = matches!(ext.as_str(), "jpg" | "jpeg" | "jfif" | "jpe" | "png" | "apng" | "gif" | "webp" | "avif" | "svg" | "bmp" | "ico")
                 || matches!(ext.as_str(), "mp4" | "webm" | "m4v" | "mp3" | "wav" | "ogg" | "oga" | "m4a" | "flac" | "aac" | "opus" | "pdf")
+                // books and comics read in ranges by the built-in reader
+                || matches!(ext.as_str(), "epub" | "fb2" | "fbz" | "mobi" | "azw3" | "azw" | "prc" | "cbz" | "cb7" | "zip")
                 // the list's font samples load the file itself
                 || matches!(ext.as_str(), "ttf" | "otf" | "ttc" | "otc" | "woff" | "woff2")
                 // the text viewer unpacks a saved page's parts itself, past the text's limit
@@ -315,6 +317,17 @@ pub(super) fn serve(app: &tauri::AppHandle, path: &str, range: Option<&str>) -> 
                 buf.pop();
             }
             http_response(200, "text/plain; charset=utf-8", buf)
+        }
+        // /a/<id>/<size>/<name...> — one entry of a ZIP/CBZ/EPUB/7z/CB7 archive, scaled when size > 0
+        ["a", id, size, rest @ ..] if !rest.is_empty() => {
+            let joined = rest.join("/");
+            let Some(name) = crate::core::plugins::pages::percent_decode(&joined) else { return http_response(404, "text/plain", vec![]) };
+            let mut r = crate::desktop::plugin_pages::serve_archive_entry(app, id.parse().unwrap_or(0), &name, size.parse().unwrap_or(0));
+            r.headers_mut().insert("Access-Control-Allow-Origin", tauri::http::HeaderValue::from_static(APP_ORIGIN));
+            if r.status() == 200 {
+                r.headers_mut().insert("Cache-Control", tauri::http::HeaderValue::from_static("private, max-age=31536000, immutable"));
+            }
+            r
         }
         _ => http_response(404, "text/plain", vec![]),
     }

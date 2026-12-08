@@ -59,6 +59,10 @@ fastrand = "2"
 uuid = { version = "1", features = ["v4", "v7"] }
 # parameter schemas of the API operations
 schemars = "0.8"
+# PDF covers and page counts / metadata (src/core/thumbs/books.rs, src/core/metadata/books.rs)
+hayro = "0.10"
+hayro-syntax = "0.10"
+roxmltree = "0.20"
 lofty = "0.25.5"
 sevenz-rust = { version = "0.6.1", default-features = false }
 tauri-plugin-notification = "2.6.0"

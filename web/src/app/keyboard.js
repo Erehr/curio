@@ -229,6 +229,10 @@ function onKey(e) {
       e.preventDefault()
       return viewerKeyPressed(k.id)
     }
+    if (S.viewerTools?.onRawKey?.(e)) {
+      e.preventDefault()
+      return
+    }
   }
   // an Action's own shortcut
   if (!typing && !fromPage && S.actions.length) {

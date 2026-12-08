@@ -5,6 +5,7 @@
 
 pub mod archive;
 pub mod audio;
+pub mod book;
 pub mod code;
 pub mod design;
 pub mod document;
@@ -30,7 +31,7 @@ pub struct Family {
     pub exts: &'static [&'static str],
 }
 
-pub const FAMILIES: &[&Family] = &[&image::FAMILY, &video::FAMILY, &audio::FAMILY, &document::FAMILY, &code::FAMILY, &link::FAMILY, &design::FAMILY, &archive::FAMILY, &font::FAMILY, &model3d::FAMILY, &model3d::SCENES];
+pub const FAMILIES: &[&Family] = &[&image::FAMILY, &video::FAMILY, &audio::FAMILY, &document::FAMILY, &book::FAMILY, &code::FAMILY, &link::FAMILY, &design::FAMILY, &archive::FAMILY, &font::FAMILY, &model3d::FAMILY, &model3d::SCENES];
 
 /// Extension kinds declared by active Format plugins, consulted when no built-in family claims the extension.
 static PLUGIN_KINDS: LazyLock<RwLock<HashMap<String, AssetKind>>> = LazyLock::new(Default::default);
@@ -54,6 +55,9 @@ pub fn family_of(ext: &str) -> Option<&'static Family> {
 }
 
 pub fn kind_for_ext(ext: &str) -> AssetKind {
+    if book::COMIC_EXTS.contains(&ext) {
+        return AssetKind::Archive;
+    }
     family_of(ext).map(|f| f.kind).or_else(|| PLUGIN_KINDS.read().get(ext).copied()).unwrap_or(AssetKind::Other)
 }
 

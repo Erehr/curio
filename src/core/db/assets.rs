@@ -320,6 +320,29 @@ impl Db {
         Ok(n)
     }
 
+    /// Retries previously failed thumbnails for formats that gained a built-in decoder since this library last opened.
+    pub fn requeue_builtin_thumbs(&self, exts: &[&str]) -> DbResult<usize> {
+        let mut now: Vec<String> = exts.iter().map(|x| x.trim().to_lowercase()).filter(|x| !x.is_empty()).collect();
+        now.sort();
+        now.dedup();
+        let prev_raw = self.meta_get("builtin_thumb_exts").unwrap_or_default();
+        let before: Vec<String> = prev_raw.split(',').map(|x| x.trim().to_lowercase()).filter(|x| !x.is_empty()).collect();
+        let new: Vec<String> = now.iter().filter(|x| !before.contains(x)).cloned().collect();
+        let n = if new.is_empty() {
+            0
+        } else {
+            let ph = vec!["?"; new.len()].join(", ");
+            let sql = format!("UPDATE assets SET thumb_state = 3 WHERE part_of IS NULL AND thumb_state = 2 AND ext IN ({ph})");
+            let values: Vec<rusqlite::types::Value> = new.into_iter().map(rusqlite::types::Value::Text).collect();
+            self.conn.execute(&sql, params_from_iter(values)).map_err(e)?
+        };
+        let joined = now.join(",");
+        if joined != prev_raw {
+            self.meta_set("builtin_thumb_exts", &joined)?;
+        }
+        Ok(n)
+    }
+
     /// The thumbnail waits for FFmpeg (thumb_state 4).
     pub fn set_thumb_waiting(&self, id: AssetId) -> DbResult<()> {
         self.conn.execute("UPDATE assets SET thumb_state = 4 WHERE id = ?", params![id]).map_err(e)?;

@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::io::BufReader;
 use std::path::Path;
 
-use crate::core::model::{FieldDef, FieldType, RawValue};
+use crate::core::model::{FieldDef, FieldLink, FieldType, FieldValueMeta, RawValue};
 
 // the entries of the kinds of files (`formats::plugin_id`), which read these fields from their own files
 pub const EXIF_OWNER: &str = "builtin.format.image";
@@ -14,6 +14,7 @@ pub const EXIF_OWNER: &str = "builtin.format.image";
 pub const FONT_OWNER: &str = "builtin.format.font";
 pub const AUDIO_OWNER: &str = "builtin.format.audio";
 pub const VIDEO_OWNER: &str = "builtin.format.video";
+pub const BOOK_OWNER: &str = "builtin.format.book";
 
 /// Field schemas registered by the built-in extractors (they behave exactly like plugin schemas).
 pub fn builtin_schemas() -> Vec<FieldDef> {
@@ -85,6 +86,76 @@ pub fn builtin_schemas() -> Vec<FieldDef> {
         font("foundry", "Foundry", FieldType::Text, "", "The company that made the font", &[], false, ""),
         font("font_version", "Font version", FieldType::Text, "", "", &[], false, ""),
         font("font_license", "Font license", FieldType::Text, "", "A common licence by its short name, such as OFL-1.1, else the first sentence of the font's own", &[], true, ""),
+    ]);
+    // Books, PDFs and comics: reading status and bibliographic fields
+    let book = |key: &str, label: &str, t: FieldType, desc: &str| mk(key, label, t, BOOK_OWNER, "", desc);
+    v.extend([
+        {
+            let mut f = book("read_state", "Reading status", FieldType::SingleSelect, "");
+            f.options = ["unread", "want", "reading", "finished", "dropped"].into_iter().map(String::from).collect();
+            for (k, lbl) in [("unread", "Not started"), ("want", "Want to read"), ("reading", "Reading"), ("finished", "Finished"), ("dropped", "Dropped")] {
+                f.values.insert(k.into(), FieldValueMeta { label: lbl.into(), ..Default::default() });
+            }
+            f
+        },
+        book("read_progress", "Progress (%)", FieldType::Integer, ""),
+        book("read_date", "Date read", FieldType::Date, ""),
+        {
+            let mut f = book("pages", "Pages", FieldType::Integer, "A PDF's or comic's pages; a book's as calibre counted them, its printed pages, or estimated at 1,500 characters of text a page");
+            f.format = "number".into();
+            f
+        },
+        {
+            let mut f = book("words", "Words", FieldType::Integer, "");
+            f.format = "number".into();
+            f
+        },
+        {
+            let mut f = book("title", "Title", FieldType::Text, "Title stored in the file");
+            f.filter_kind = "text".into();
+            f
+        },
+        book("author", "Author", FieldType::Text, "Writers, in the order the book names them"),
+        book("series", "Series", FieldType::Text, ""),
+        {
+            let mut f = book("series_index", "Number in series", FieldType::Float, "");
+            f.pair = Some("series".into());
+            f
+        },
+        {
+            let mut f = book("published", "Published", FieldType::Date, "");
+            f.format = "year-date".into();
+            f
+        },
+        book("publisher", "Publisher", FieldType::Text, ""),
+        {
+            let mut f = book("language", "Language", FieldType::Text, "Language code, such as en");
+            f.format = "language".into();
+            f
+        },
+        {
+            let mut f = book("isbn", "ISBN", FieldType::Text, "");
+            f.filter_kind = "none".into();
+            f.link = Some("https://www.worldcat.org/isbn/{value}".into());
+            f
+        },
+        {
+            let mut f = book("identifiers", "Identifiers", FieldType::Text, "Such as isbn:9780140328721 or goodreads:4981");
+            f.filter_kind = "none".into();
+            for (k, lbl, url) in [
+                ("isbn", "ISBN", "https://www.worldcat.org/isbn/{value}"),
+                ("amazon", "Amazon", "https://www.amazon.com/dp/{value}"),
+                ("goodreads", "Goodreads", "https://www.goodreads.com/book/show/{value}"),
+            ] {
+                f.links.insert(k.into(), FieldLink { label: lbl.into(), url: url.into() });
+            }
+            f
+        },
+        {
+            let mut f = book("genre", "Genre", FieldType::MultiSelect, "");
+            f.widget = "chips".into();
+            f
+        },
     ]);
     v
 }
