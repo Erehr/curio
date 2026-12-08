@@ -18,6 +18,9 @@ description: Local-first digital asset manager for Windows, Linux and macOS.
 
 </div>
 
+!!! warning "Early development"
+    Curio is made mainly for its author's own use. Plugins, the API, settings and layouts can change or reset in any release, noted in the release notes. Library data is kept: newer versions open older libraries and back them up before upgrading them.
+
 <figure class="curio-shot" markdown>
 ![Curio main window showing the Library sidebar, Filter bar, Masonry grid and Inspector](assets/screenshots/main-window.png)
 <figcaption>Curio's main window: Library sidebar with Smart Folders and nested folders, Filter bar, Masonry grid with subfolder cards and photography, and the Inspector with color palette, notes, source link, ratings, tags, folders and properties.</figcaption>

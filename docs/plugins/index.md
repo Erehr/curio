@@ -2,6 +2,9 @@
 
 Curio's plugin system extends both the library engine and the desktop window, from declarative metadata readers and saved filters to HTML/WebGL format viewers and native CLI programs.
 
+!!! warning "Early development"
+    The plugin system can change in any release, including the manifest, page API and surfaces. Breaking changes are listed in the release notes, and Curio's own plugins are updated with them.
+
 ## Capabilities
 
 A plugin is a folder containing a `plugin.json` manifest plus optional HTML/CSS/JS pages, localization files (`locales/<lang>.json`) and helper scripts or binaries.

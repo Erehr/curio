@@ -14,6 +14,9 @@
 
 </div>
 
+> [!WARNING]
+> Curio is in early development and made mainly for personal use. Breaking changes can and will happen in any release: plugins, the API, settings and layouts may change or reset, noted in the release notes. Your library's data is the exception: newer versions always open older libraries and back them up before upgrading them.
+
 ![Curio main window showing the Library sidebar, Filter bar, Masonry grid and Inspector](docs/assets/screenshots/main-window.png)
 
 ---
