@@ -32,7 +32,7 @@ import { subfoldersApply } from '../sidebar/sidebar.js'
 import ActionButton from '../actions/ActionButton.vue'
 import { openTool } from '../tools/tools.js'
 import { DL, openDownloads } from '../tools/downloads.js'
-import { actionFits, openPluginWindow, pluginActions, runPluginAction } from '../plugins/pluginActions.js'
+import { openPluginWindow } from '../plugins/pluginActions.js'
 import ToolbarWidgetsFieldList from './ToolbarWidgetsFieldList.vue'
 
 // The small controls of the toolbar. Each can also sit in a sidebar.
@@ -204,11 +204,6 @@ const viewCount = computed(() => (S.viewer ? `${viewPos.value.away ? '-' : viewP
 // the files of an item holding several, as the viewer steps through them
 const fileAt = computed(() => itemFiles().indexOf(viewerFile()))
 const fileCount = computed(() => (itemFiles().length ? `${fileAt.value + 1} / ${itemFiles().length}` : '1 / 2'))
-// plugins' buttons for the opened item's kind or extension (`where: viewer`)
-const viewerActions = computed(() => {
-  void S.itemsVer
-  return S.viewer ? pluginActions('viewer').filter((a) => !a.disabled && actionFits(a, [S.viewer.id])) : []
-})
 const someRenamable = computed(() => {
   void S.itemsVer
   return S.selected.some((id) => { const x = S.items.get(id); return !x || x.managed || x.organize })
@@ -327,10 +322,7 @@ const dlFailed = computed(() => (DL.loaded ? DL.summary.failed : S.status.downlo
   </template>
 
   <button v-else-if="id === 'v.back'" class="icon-btn" v-tooltip.bottom="withKey($t('layout.tips.close'), 'item.open', 'Esc')" @click="S.viewer && closeViewer()"><AppIcon name="arrow-left" :size="18" /></button>
-  <span v-else-if="id === 'v.count'" class="v-count-row">
-    <span class="faint mono v-count">{{ viewCount }}</span>
-    <button v-for="a in viewerActions" :key="a.plugin + a.id" class="icon-btn" :data-action="a.plugin + '::' + a.id" v-tooltip.bottom="a.title" @click="runPluginAction(a, [S.viewer.id]).catch(() => {})"><AppIcon :name="a.icon || 'puzzle'" :size="18" /></button>
-  </span>
+  <span v-else-if="id === 'v.count'" class="faint mono v-count">{{ viewCount }}</span>
   <span v-else-if="id === 'v.group'" v-show="S.customize || itemFiles().length" class="row tight v-group">
     <button class="icon-btn file-btn" :disabled="fileAt <= 0" v-tooltip.bottom="withKey($t('layout.tips.previousFile'), 'viewer.fileBack')" :aria-label="$t('layout.tips.previousFile')" @click="stepFile(-1)"><AppIcon name="chevron-left" :size="18" /></button>
     <span class="faint mono v-files" v-tooltip.bottom="$t('layout.tips.files')"><AppIcon name="files" :size="15" />{{ fileCount }}</span>
@@ -487,7 +479,6 @@ const dlFailed = computed(() => (DL.loaded ? DL.summary.failed : S.status.downlo
 .sort-row.on { background: var(--selection); }
 .sort-title { padding: calc(0.28rem * var(--g)) calc(0.56rem * var(--g)); }
 .v-count { margin-left: calc(0.42rem * var(--g)); white-space: nowrap; }
-.v-count-row { display: inline-flex; align-items: center; gap: calc(0.28rem * var(--g)); }
 .v-group { margin-left: calc(0.56rem * var(--g)); }
 .v-files { display: inline-flex; align-items: center; gap: calc(0.28rem * var(--g)); white-space: nowrap; }
 .v-zoom { display: inline-flex; align-items: center; gap: calc(0.56rem * var(--g)); margin-left: calc(1.26rem * var(--g)); }

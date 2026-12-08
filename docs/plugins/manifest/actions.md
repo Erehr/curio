@@ -8,7 +8,7 @@ Unique action identifier within the plugin. Combined with the plugin ID for shor
 
 ## actions[].title {#actions-title}
 <div class="curio-meta"><span class="curio-badge">string</span><span class="curio-badge">Required</span></div>
-Display label shown in the item context menu, the **Plugins** menu, the viewer, **Settings › Shortcuts** and the Actions builder.
+Display label shown in the item context menu, the **Plugins** menu, **Settings › Shortcuts** and the Actions builder.
 
 ## actions[].icon {#actions-icon}
 <div class="curio-meta"><span class="curio-badge">string</span><span class="curio-badge curio-badge--muted">Default: ""</span></div>
@@ -22,7 +22,6 @@ Places where the action appears:
 |---|---|
 | `"item-menu"` | Right-click context menu on selected items (default when omitted). |
 | `"toolbar"` | Main toolbar **Plugins** menu (under the plugin's menu). |
-| `"viewer"` | Icon button beside an opened item in the viewer toolbar. |
 | `"step"` | Reusable step inside user-created [Actions](../../features/organize/actions.md). Supported only for program actions (`run`), not page actions (`opens`). |
 
 ## actions[].key {#actions-key}

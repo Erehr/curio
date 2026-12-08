@@ -1,6 +1,6 @@
 # Actions
 
-Actions (`actions[]`) wire your plugin's windows, tabs and native programs into Curio's item context menu, toolbar, viewer, keyboard shortcuts and user-built reusable actions.
+Actions (`actions[]`) wire your plugin's windows, tabs and native programs into Curio's item context menu, Plugins menu, keyboard shortcuts and user-built reusable actions.
 
 See [Action and URL handler declarations](../manifest/actions.md) for the complete key reference and defaults.
 
@@ -27,7 +27,7 @@ Each action declares an `id`, `title`, optional Tabler `icon` and optional defau
 
 ## Placement
 
-Set [`where`](../manifest/actions.md#actions-where) to choose where the action appears (defaults to `["item-menu"]`): `"item-menu"` for the right-click menu on matching items, `"toolbar"` for a placeable button in **Edit layout**, `"viewer"` for controls beside an open matching item and `"step"` for Curio's [Build reusable actions](../../features/organize/actions.md). Only program actions (`run`) can appear in `"step"`.
+Set [`where`](../manifest/actions.md#actions-where) to choose where the action appears (defaults to `["item-menu"]`): `"item-menu"` for the right-click menu on matching items, `"toolbar"` for the **Plugins** menu and `"step"` for Curio's [Build reusable actions](../../features/organize/actions.md). Only program actions (`run`) can appear in `"step"`.
 
 ## Conditions
 

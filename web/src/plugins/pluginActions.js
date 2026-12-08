@@ -1,9 +1,9 @@
-// Plugin actions: what plugins add to the item menu, the toolbar's Plugins menu, the viewer and Curio's own actions (`actions` in plugin.json).
+// Plugin actions: what plugins add to the item menu, the toolbar's Plugins menu and Curio's own actions (`actions` in plugin.json).
 import { S } from '../app/state.js'
 import { run } from '../app/notify.js'
 import { ACTIONS, DEFAULT_KEYS, actionName, comboOf, normalise } from '../app/shortcuts.js'
 
-/** The plugin actions shown in one place: item-menu, toolbar, viewer or step. */
+/** The plugin actions shown in one place: item-menu, toolbar or step. */
 export const pluginActions = (place) => (S.contrib.actions || []).filter((a) => a.where.includes(place))
 
 const COUNTS = { one: (n) => n === 1, many: (n) => n > 1, some: (n) => n > 0, any: () => true }

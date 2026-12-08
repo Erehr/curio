@@ -94,14 +94,14 @@ pub struct WidgetDecl {
     pub headless: bool,
 }
 
-/// A command in Curio's item menu, toolbar or viewer, or a step of Curio's own actions: it opens one of the plugin's pages with the items, or runs a program on them.
+/// A command in Curio's item menu or toolbar, or a step of Curio's own actions: it opens one of the plugin's pages with the items, or runs a program on them.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct ActionDecl {
     pub id: String,
     pub title: String,
     #[serde(default)]
     pub icon: String,
-    /// `item-menu` (the default), `toolbar`, `viewer` (beside an opened item) and `step` (in Curio's actions; programs only).
+    /// `item-menu` (the default), `toolbar` (the Plugins menu) and `step` (in Curio's actions; programs only).
     #[serde(default, rename = "where")]
     pub places: Vec<String>,
     /// The shortcut it comes with, as `Ctrl+Shift+R`; the person can change it in Settings › Shortcuts.

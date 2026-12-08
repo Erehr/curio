@@ -4,7 +4,7 @@ Action programs (`actions[].run`) and URL handler programs (`urls[].run`) receiv
 
 ## Action input
 
-When invoked from the item menu, toolbar, viewer, shortcut or a reusable action step, Curio writes JSON to `stdin` and closes `stdin`:
+When invoked from the item menu, Plugins menu, shortcut or a reusable action step, Curio writes JSON to `stdin` and closes `stdin`:
 
 ```json
 {
