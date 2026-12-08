@@ -369,9 +369,49 @@ function open(e, id) {
   for (const x of setOf(id)?.set || []) pickOf(x.key)
   setTimeout(() => pop.value.show({ currentTarget: target }, target), 0)
 }
-// a menu with a search field opens with the caret in it
+const ratingList = ref()
+const typesList = ref()
+const fieldList = ref()
+
+// Focus the primary interactive control when a filter popover opens so keyboard navigation works immediately.
 function focusSearch() {
-  requestAnimationFrame(() => pop.value?.container?.querySelector('.p-listbox-filter, .list-search input')?.focus())
+  requestAnimationFrame(() => {
+    const c = pop.value?.container
+    if (!c) return
+    const target = c.querySelector('.p-listbox-filter, .list-search input') || c.querySelector('.p-listbox-list') || c.querySelector('input:not([disabled]):not([tabindex="-1"]), textarea:not([disabled])') || c.querySelector('.panel')
+    target?.focus()
+  })
+}
+function extraInputs() {
+  return [...(pop.value?.container?.querySelectorAll('.panel > .tri-one input, .panel > .pin-row, .panel .spans .tri-one') || [])]
+}
+function focusExtra(edge = 'first') {
+  const list = extraInputs()
+  if (!list.length) return
+  list[edge === 'last' ? list.length - 1 : 0].focus()
+}
+function onPanelKey(e) {
+  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+  const extras = extraInputs()
+  const idx = extras.indexOf(document.activeElement)
+  if (idx < 0) {
+    if (document.activeElement === pop.value?.container?.querySelector('.panel') && extras.length) {
+      e.preventDefault()
+      extras[e.key === 'ArrowDown' ? 0 : extras.length - 1].focus()
+    }
+    return
+  }
+  e.preventDefault()
+  const lb = current.value === 'rating' ? ratingList.value : current.value === 'types' ? typesList.value : null
+  if (e.key === 'ArrowDown') {
+    if (idx + 1 < extras.length) extras[idx + 1].focus()
+    else if (lb) lb.focusOption('first')
+    else extras[0].focus()
+  } else {
+    if (idx > 0) extras[idx - 1].focus()
+    else if (lb) lb.focusOption('last')
+    else extras[extras.length - 1].focus()
+  }
 }
 function onHide() {
   if (performance.now() - openedAt < 300) return
@@ -492,7 +532,7 @@ watch(() => filterQuery(), () => requestSearch(150))
     </Popover>
 
     <Popover ref="pop" class="fpop" @show="focusSearch" @hide="onHide">
-      <div class="panel" :class="['menu-' + current, { fit: curKind === 'range' || !!curSet, paired: !!(curPaired && showPaired) }]">
+      <div class="panel" tabindex="-1" :class="['menu-' + current, { fit: curKind === 'range' || !!curSet, paired: !!(curPaired && showPaired) }]" @keydown="onPanelKey">
         <template v-if="current === 'color'">
           <ColorPicker inline :modelValue="pickerHex.slice(1)" @update:modelValue="(v) => (f.color = '#' + v.toUpperCase())" />
           <div class="pal">
@@ -520,7 +560,7 @@ watch(() => filterQuery(), () => requestSearch(150))
           </div>
         </template>
         <template v-else-if="current === 'rating'">
-          <AppListboxTristate :options="ratingOpts" :chosen="f.ratings" :out="f.ratingsNot" @choose="(v) => pick(f.ratings, f.ratingsNot, v)" @leave-out="(v) => pick(f.ratingsNot, f.ratings, v)">
+          <AppListboxTristate ref="ratingList" :options="ratingOpts" :chosen="f.ratings" :out="f.ratingsNot" hasExtras @choose="(v) => pick(f.ratings, f.ratingsNot, v)" @leave-out="(v) => pick(f.ratingsNot, f.ratings, v)" @exit-down="focusExtra('first')" @exit-up="focusExtra('last')">
             <template #label="{ option }"><span v-if="option.value" class="stars"><AppIcon v-for="n in 5" :key="n" name="star-filled" :size="16" :class="{ dim: n > option.value }" /></span><template v-else>{{ $t('filters.value.none') }}</template></template>
           </AppListboxTristate>
           <hr class="menu-hr" />
@@ -528,7 +568,7 @@ watch(() => filterQuery(), () => requestSearch(150))
           <AppCheckboxTristate v-model="f.explicit" :label="$t('filters.bar.explicit')" :count="facets.explicit || 0" />
         </template>
         <template v-else-if="current === 'types'">
-          <AppListboxTristate :options="kindOpts" :chosen="f.kinds" :out="f.kindsNot" @choose="(v) => pick(f.kinds, f.kindsNot, v)" @leave-out="(v) => pick(f.kindsNot, f.kinds, v)" />
+          <AppListboxTristate ref="typesList" :options="kindOpts" :chosen="f.kinds" :out="f.kindsNot" hasExtras @choose="(v) => pick(f.kinds, f.kindsNot, v)" @leave-out="(v) => pick(f.kindsNot, f.kinds, v)" @exit-down="focusExtra('first')" @exit-up="focusExtra('last')" />
           <hr class="menu-hr" />
           <AppCheckboxTristate v-model="f.animated" :label="$t('filters.bar.animated')" :count="facets.animated || 0" />
         </template>
@@ -568,7 +608,7 @@ watch(() => filterQuery(), () => requestSearch(150))
         <template v-else-if="current === 'added' || current === 'modified' || current === 'created'">
           <DatePicker v-model="dateRange" selectionMode="range" inline :manualInput="false" class="range-cal" />
           <div class="spans">
-            <label v-for="[d, l] in WITHIN" :key="d" class="tri-one" @click.prevent="setWithin(current, d)">
+            <label v-for="[d, l] in WITHIN" :key="d" class="tri-one" tabindex="0" @click.prevent="setWithin(current, d)" @keydown.enter.prevent="setWithin(current, d)" @keydown.space.prevent="setWithin(current, d)">
               <RadioButton :modelValue="f[current + 'Within']" :value="d" readonly tabindex="-1" class="span-radio" /><span class="grow">{{ l }}</span>
             </label>
           </div>
@@ -599,10 +639,10 @@ watch(() => filterQuery(), () => requestSearch(150))
             </div>
           </template>
           <template v-else-if="curKind === 'list'">
-            <AppListSearch v-model="listQ" class="field-search">
+            <AppListSearch v-model="listQ" class="field-search" @keydown="fieldList?.handleFilterKey($event)">
               <button v-if="curPaired" class="icon-btn" :class="{ on: showPaired }" :aria-pressed="showPaired" :aria-label="curPaired.label" v-tooltip.bottom="curPaired.label" @click="showPaired = !showPaired"><AppIcon name="adjustments-horizontal" :size="18" /></button>
             </AppListSearch>
-            <AppListboxTristate :options="filteredFieldOpts" :chosen="curPick.values" :out="curPick.not" :empty="$t('filters.bar.nothingHere')" @choose="(v) => pick(curPick.values, curPick.not, v)" @leave-out="(v) => pick(curPick.not, curPick.values, v)">
+            <AppListboxTristate ref="fieldList" :options="filteredFieldOpts" :chosen="curPick.values" :out="curPick.not" :empty="$t('filters.bar.nothingHere')" @choose="(v) => pick(curPick.values, curPick.not, v)" @leave-out="(v) => pick(curPick.not, curPick.values, v)">
               <template v-if="curPaired && showPaired" #extra="{ option }">
                 <span class="pair-range" @click.stop @mousedown.stop @keydown.stop>
                   <InputNumber :modelValue="rangeOf(option.value).min ?? null" class="pr" :useGrouping="false" :maxFractionDigits="3" :placeholder="$t('filters.value.min')" :aria-label="$t('filters.value.from', { name: curPaired.label })" @update:modelValue="(n) => setRange(option.value, 'min', n)" />
@@ -619,7 +659,7 @@ watch(() => filterQuery(), () => requestSearch(150))
         </template>
         <template v-else-if="current === 'presets'">
           <div v-if="!presets.length" class="faint">{{ $t('filters.bar.noPresets') }}</div>
-          <div v-for="p in presets" :key="p.label" class="pin-row" :class="{ sel: f.preset?.label === p.label }" @click="f.preset = f.preset?.label === p.label ? null : p">
+          <div v-for="p in presets" :key="p.label" class="pin-row" tabindex="0" :class="{ sel: f.preset?.label === p.label }" @click="f.preset = f.preset?.label === p.label ? null : p" @keydown.enter.prevent="f.preset = f.preset?.label === p.label ? null : p" @keydown.space.prevent="f.preset = f.preset?.label === p.label ? null : p">
             <AppIcon name="filter" /> {{ p.label }}</div>
         </template>
       </div>
@@ -668,7 +708,7 @@ watch(() => filterQuery(), () => requestSearch(150))
 .acc-n { width: 2.2em; text-align: right; font-size: 0.85rem; }
 .spans { display: grid; grid-template-columns: 1fr 1fr; padding-top: calc(0.28rem * var(--g)); border-top: 1px solid var(--border); }
 .span-radio { pointer-events: none; }
-.panel { width: round(25.17rem, 1px); display: flex; flex-direction: column; gap: calc(0.7rem * var(--g)); }
+.panel { width: round(25.17rem, 1px); display: flex; flex-direction: column; gap: calc(0.7rem * var(--g)); outline: none; }
 .pins { width: round(18.18rem, 1px); }
 .stars { display: inline-flex; gap: 0.14rem; color: var(--text-muted); }
 .stars .dim { opacity: 0.3; }

@@ -111,6 +111,12 @@ function onKey(e) {
         scrollFocused()
       })
     }
+  } else if (e.key === ' ' && !term.value && props.mode === 'multi' && focusIdx.value >= 0) {
+    const r = rows[focusIdx.value]
+    if (r?.kind === 'item') {
+      e.preventDefault()
+      clickItem(r.item)
+    }
   } else if (e.key === 'Enter') {
     e.preventDefault()
     const r = focusIdx.value >= 0 ? rows[focusIdx.value] : rows.find((x) => x.kind === 'item')

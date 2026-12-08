@@ -219,11 +219,12 @@ const textSelected = () => {
   const sel = window.getSelection()
   return !!sel && !sel.isCollapsed && !!sel.anchorNode?.parentElement?.closest('.text-view')
 }
-// A modal has the keys while it is open, the Escape that closes it too.
-// OpenVue's Dialog closes on Escape from a document listener, before onKey hears the key, so the modal is looked for as the key goes down.
-// A closing one has let the keys go: its mask stays until its leave transition ends, which waits for an animation frame a window behind others never gets.
+// A modal or floating overlay (popover, context menu, select dropdown) owns keys while open, including the Escape that closes it.
+// OpenVue closes them from a document listener before window onKey hears Escape, so we detect them on capture as the key goes down.
+// A closing one has let the keys go: its leaving class stays until its transition ends, which waits for an animation frame a background window never gets.
+const OPEN_OVERLAY = '.p-overlay-mask:not(.p-overlay-mask-leave-active), .p-popover:not(.p-anchored-overlay-leave-active), .p-contextmenu:not(.p-anchored-overlay-leave-active), .p-select-overlay:not(.p-anchored-overlay-leave-active)'
 let modalKey = null
-const noteModal = (e) => (modalKey = document.querySelector('.p-overlay-mask:not(.p-overlay-mask-leave-active)') ? e : null)
+const noteModal = (e) => (modalKey = document.querySelector(OPEN_OVERLAY) ? e : null)
 
 function onKey(e) {
   if (e === modalKey || S.recordingKey || S.picker || S.dialogs.action || S.pluginWindow || S.toolWindow) return
