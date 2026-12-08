@@ -1,9 +1,8 @@
-// Reading status, progress and completion dates, as fields everyone can sort and filter by: reading once the reader moved on from where it opened, finished at the end.
-// Finished and dropped are the reader's own word on a book: reading in one again changes neither, nor how far it was read; the Reading widget is where they are taken back.
+// Reading status, progress and completion dates: status becomes 'reading' only when the user picks it.
+// Progress and position are tracked only while status is 'reading'; reaching the end while 'reading' marks the book finished and records today's date.
 // Progress is written in steps, so reading doesn't keep every window busy, and at once on leaving.
 
 const PROGRESS_STEP = 5
-const SETTLED = ['finished', 'dropped']
 const ISO_DAY = /^(\d{4}-\d{2}-\d{2})/
 
 /** Local calendar day as YYYY-MM-DD. */
@@ -50,26 +49,43 @@ export class ReadState {
     this.r = { id, moved: false, state, progress, dates, written: { state, progress, dates } }
   }
 
+  /** Syncs external status changes (e.g. from the Reading widget) while the item is open. */
+  sync(id, state, progress, dates) {
+    const r = this.r
+    if (!r || r.id !== id) return false
+    const nextState = state || ''
+    const nextDates = parseDates(dates)
+    const changed = nextState !== r.state
+    r.state = nextState
+    r.progress = progress ?? null
+    r.dates = nextDates
+    r.written = { state: nextState, progress: r.progress, dates: nextDates }
+    r.moved = false
+    return changed
+  }
+
+  isReading() {
+    return this.r?.state === 'reading'
+  }
+
   stop() {
     this.r = null
   }
 
-  /** Where the reader is now, in percent, and whether that is the start or end; `moved` once it left the place it opened at. */
+  /** Tracks progress and completion while status is 'reading'; never auto-enters 'reading'. */
   note(id, { moved, atStart = false, progress, finished }) {
     const r = this.r
-    if (!r || r.id !== id) return
+    if (!r || r.id !== id || r.state !== 'reading') return
     if (moved) r.moved = true
-    if (!r.moved || SETTLED.includes(r.state)) return
-    if (atStart) {
-      if (r.state !== 'reading' && r.progress == null) return
-      r.state = ''
-      r.progress = null
+    if (!r.moved) return
+    if (finished) {
+      r.state = 'finished'
+      r.progress = 100
+      r.dates = addDate(r.dates, today())
       this.write(true)
       return
     }
-    r.state = finished ? 'finished' : 'reading'
-    r.progress = finished ? 100 : Math.max(1, Math.min(99, Math.round(progress)))
-    if (finished) r.dates = addDate(r.dates, today())
+    r.progress = atStart ? 0 : Math.max(1, Math.min(99, Math.round(progress)))
     this.write(false)
   }
 
@@ -78,12 +94,10 @@ export class ReadState {
     if (!r?.moved || !this.enabled()) return
     const fields = {}
     if (r.state !== r.written.state) fields.read_state = r.state || null
-    if (r.state === '') {
-      if (r.written.progress != null) fields.read_progress = null
-    } else if (r.state === 'finished') {
+    if (r.state === 'finished') {
       if (r.written.progress !== 100) fields.read_progress = 100
       if (r.dates.join(',') !== r.written.dates.join(',')) fields.read_date = dateFieldValue(r.dates)
-    } else if (r.progress !== r.written.progress && (leaving || Math.abs(r.progress - (r.written.progress ?? 0)) >= PROGRESS_STEP)) {
+    } else if (r.state === 'reading' && r.progress !== r.written.progress && (leaving || Math.abs((r.progress ?? 0) - (r.written.progress ?? 0)) >= PROGRESS_STEP)) {
       fields.read_progress = r.progress
     }
     if (!Object.keys(fields).length) return

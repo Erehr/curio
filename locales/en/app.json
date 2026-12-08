@@ -4189,7 +4189,6 @@
       "status": "Reading status",
       "readPct": "{pct}% read",
       "pageOf": "page {page} of {pages}",
-      "startOver": "Start over",
       "dateRead": "Date read",
       "addDate": "Add date read",
       "editDate": "Edit",

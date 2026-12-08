@@ -21,7 +21,6 @@ const FIT_ICONS = { page: 'maximize', width: 'arrow-autofit-width', height: 'arr
 const GRID_STYLES = ['grid', 'justified', 'masonry']
 const GRID_ICONS = { grid: 'layout-grid', justified: 'layout-rows', masonry: 'layout-dashboard' }
 const SAVE_MS = 200
-const START_TURNS = 2
 // a menu longer than this points to the side strip instead
 const MENU_MARKS = 40
 const MENU_PLACES = 200
@@ -59,11 +58,9 @@ export class PagesReading {
     this.contents = []
     // opening on a page isn't reading it; turning one is
     this.firstPage = null
-    this.lastPage = null
     this.moved = false
-    this.turns = 0
     this.keptPage = null
-    this.started = false
+    this.hadKeptPage = false
     this.unsaved = null
   }
 
@@ -114,13 +111,12 @@ export class PagesReading {
     this.marks = cleanMarks(kept.bookmarks, source.pages.length)
     this.own = kept.view || {}
     this.ownWas = { ...this.own }
-    const start = Math.min(Math.max(0, kept.page || 0), source.pages.length - 1)
-    this.keptPage = Number.isInteger(kept.page) && kept.page > 0 ? start : null
-    this.started = !!(this.keptPage != null || this.shell.readState.r?.state === 'reading')
+    const isReading = this.shell.readState.isReading()
+    const start = isReading ? Math.min(Math.max(0, kept.page || 0), source.pages.length - 1) : 0
+    this.keptPage = isReading && Number.isInteger(kept.page) && kept.page >= 0 ? start : null
+    this.hadKeptPage = this.keptPage != null
     this.firstPage = null
-    this.lastPage = null
     this.moved = false
-    this.turns = 0
     source.marks = new Set(this.marks.map((b) => b.page))
     this.grid.pictures = source
     this.grid.clear()
@@ -171,31 +167,33 @@ export class PagesReading {
     this.place = p
     this.showPlace()
     if (!this.item || this.grid.shown || !p.count) return
-    if (this.firstPage == null) {
-      this.firstPage = p.page
-      this.lastPage = p.page
-    }
+    if (this.firstPage == null) this.firstPage = p.page
     if (p.page !== this.firstPage) this.moved = true
-    if (this.moved && p.page !== this.lastPage) this.turns++
-    this.lastPage = p.page
+    if (!this.shell.readState.isReading()) return
     const last = p.pages[p.pages.length - 1]
     const atStart = p.page === 0
     const atEnd = last >= p.count - 1
-    if (this.moved && atStart) {
-      const wasStarted = this.started || this.keptPage != null
-      this.started = false
-      this.turns = 0
+    this.keptPage = p.page
+    this.shell.readState.note(this.item.id, { moved: this.moved, atStart, progress: ((last + 1) / p.count) * 100, finished: atEnd })
+    if (!this.shell.readState.isReading()) this.keptPage = null
+    if (this.moved) this.saveSoon(!this.view_().continuous || !this.shell.readState.isReading())
+  }
+
+  /** Called when the user switches the open document's reading status in the Inspector. */
+  onReadingChanged(isReading) {
+    if (!this.item) return
+    if (!isReading) {
       this.keptPage = null
-      this.shell.readState.note(this.item.id, { moved: true, atStart: true, progress: 0, finished: false })
-      if (wasStarted) this.saveSoon(!this.view_().continuous)
       return
     }
-    const minPage = Math.min(START_TURNS, Math.max(1, p.count - 1))
-    if (!this.started && this.moved && !atStart && (atEnd || this.turns >= START_TURNS || p.page >= minPage)) this.started = true
-    if (!this.started) return
+    const p = this.place
+    if (!p?.count) return
+    const last = p.pages[p.pages.length - 1]
     this.keptPage = p.page
-    this.shell.readState.note(this.item.id, { moved: this.moved, atStart: false, progress: ((last + 1) / p.count) * 100, finished: atEnd })
-    if (this.moved) this.saveSoon(!this.view_().continuous)
+    this.moved = true
+    this.shell.readState.note(this.item.id, { moved: true, atStart: p.page === 0, progress: ((last + 1) / p.count) * 100, finished: false })
+    this.shell.readState.write(true)
+    this.saveSoon(true)
   }
 
   /** The toolbar and the side strip at the place shown. */
@@ -219,8 +217,12 @@ export class PagesReading {
     const changed = rememberedChanges(this.own, this.ownWas)
     this.ownWas = { ...this.own }
     if (changed) this.shell.remember(this.kind, changed)
-    const page = this.started && this.keptPage != null ? { page: this.keptPage } : {}
-    this.unsaved = { id: this.item.id, value: { ...page, ...(Object.keys(this.own).length ? { view: this.own } : {}), ...(this.marks.length ? { bookmarks: this.marks } : {}) } }
+    const page = this.shell.readState.isReading() && this.keptPage != null ? { page: this.keptPage, ...(this.count ? { pages: this.count } : {}) } : {}
+    const clearing = this.hadKeptPage && page.page == null
+    if (page.page != null) this.hadKeptPage = true
+    else if (clearing) this.hadKeptPage = false
+    const value = { ...page, ...(Object.keys(this.own).length ? { view: this.own } : {}), ...(this.marks.length ? { bookmarks: this.marks } : {}) }
+    this.unsaved = page.page != null || clearing || Object.keys(this.own).length || this.marks.length ? { id: this.item.id, value: Object.keys(value).length ? value : null } : null
     clearTimeout(this.saving)
     if (now) this.save()
     else this.saving = setTimeout(() => this.save(), SAVE_MS)

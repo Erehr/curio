@@ -335,6 +335,22 @@ watch(() => JSON.stringify([S.ui.keys, S.contrib.viewerKeys]), () => {
   side?.drawMarks()
 })
 
+// Sync manual reading-status changes from the Inspector's Reading widget while this item stays open.
+watch(() => S.detail, (det) => {
+  if (!readState || !det?.asset || det.asset.id !== props.item.id) return
+  const byKey = (k) => {
+    const f = S.sidebar.fields.find((x) => x.key === k)
+    return f ? (det.values || []).filter((v) => v.field_id === f.id) : []
+  }
+  const st = byKey('read_state')[0]?.text || ''
+  const progRow = byKey('read_progress')[0]
+  const prog = progRow ? Number(progRow.num ?? progRow.text) : null
+  const dates = byKey('read_date').map((v) => v.text || '')
+  if (readState.sync(props.item.id, st, Number.isFinite(prog) ? prog : null, dates)) {
+    reading?.onReadingChanged?.(st === 'reading')
+  }
+})
+
 const saveBeforeHide = () => reading?.save?.(true)
 window.addEventListener('pagehide', saveBeforeHide)
 

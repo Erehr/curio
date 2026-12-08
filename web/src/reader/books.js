@@ -10,8 +10,6 @@ import { loadVendor, vendor } from './vendor.js'
 import { t } from './readerText.js'
 
 const SAVE_MS = 200
-const START_TURNS = 2
-const START_FRACTION = 0.02
 const SIZE_MIN = 50
 const SIZE_MAX = 300
 const SIZE_STEP = 10
@@ -181,11 +179,10 @@ export class Books {
     this.marks = (Array.isArray(kept.bookmarks) ? kept.bookmarks : []).filter((b) => b && typeof b.cfi === 'string' && vendor.CFI.isCFI.test(b.cfi))
     this.loc = null
     this.first = null
-    this.lastCfi = null
     this.moved = false
-    this.turns = 0
-    this.keptPlace = kept.cfi && vendor.CFI.isCFI.test(kept.cfi) ? { cfi: kept.cfi, fraction: kept.fraction } : null
-    this.started = !!(this.keptPlace || it?.fields?.read_state === 'reading')
+    const isReading = this.shell.readState.isReading()
+    this.keptPlace = isReading && kept.cfi && vendor.CFI.isCFI.test(kept.cfi) ? { cfi: kept.cfi, fraction: kept.fraction, ...(kept.chapter ? { chapter: kept.chapter } : {}) } : null
+    this.hadKeptPlace = !!this.keptPlace
     this.el.hidden = false
     this.file = file
     if (!this.fonts) this.curio.app.fonts().then((f) => (this.fonts = f), () => (this.fonts = []))
@@ -204,7 +201,7 @@ export class Books {
     for (let i = 1; i < book.sections.length; i++) this.sectionLabels[i] ??= this.sectionLabels[i - 1]
     this.shell.side.setTabs(['contents', 'bookmarks', 'search'])
     this.shell.side.load(this.toc.map(({ key, label, depth }) => ({ key, label, depth })), this.labelled())
-    await this.show(kept.cfi)
+    await this.show(this.keptPlace?.cfi)
     if (token !== this.token) return
     this.shell.say('')
   }
@@ -400,33 +397,39 @@ export class Books {
   relocated(d) {
     this.loc = d
     const key = d.cfi ?? d.location?.current ?? d.fraction
-    if (this.first == null) {
-      this.first = key
-      this.lastCfi = d.cfi || null
-    }
-    const movedNow = key !== this.first
-    if (movedNow) this.moved = true
-    if (this.moved && d.cfi && d.cfi !== this.lastCfi) this.turns++
-    if (d.cfi) this.lastCfi = d.cfi
+    if (this.first == null) this.first = key
+    if (key !== this.first) this.moved = true
     const s = this.shell
     const r = this.view?.renderer
     const atStart = !!(r?.atStart || (d.fraction ?? 0) <= 0)
     const atEnd = d.location ? d.location.next >= d.location.total : d.fraction >= 0.995
     this.showPlace()
-    if (this.moved && atStart) {
-      const wasStarted = this.started || !!this.keptPlace
-      this.started = false
-      this.turns = 0
+    if (!s.readState.isReading()) return
+    const chapter = d.tocItem?.label?.trim() || undefined
+    if (d.cfi) this.keptPlace = { cfi: d.cfi, fraction: d.fraction, ...(chapter ? { chapter } : {}) }
+    s.readState.note(this.item.id, { moved: this.moved, atStart, progress: (atEnd ? 1 : d.fraction) * 100, finished: atEnd })
+    if (!s.readState.isReading()) this.keptPlace = null
+    if (this.moved) this.saveSoon(!this.scrolled || !s.readState.isReading())
+  }
+
+  /** Called when the user switches the open book's reading status in the Inspector. */
+  onReadingChanged(isReading) {
+    if (!this.item) return
+    if (!isReading) {
       this.keptPlace = null
-      s.readState.note(this.item.id, { moved: true, atStart: true, progress: 0, finished: false })
-      if (wasStarted) this.saveSoon(!this.scrolled)
       return
     }
-    if (!this.started && this.moved && !atStart && (atEnd || this.turns >= START_TURNS || (d.fraction || 0) >= START_FRACTION)) this.started = true
-    if (!this.started) return
-    if (d.cfi) this.keptPlace = { cfi: d.cfi, fraction: d.fraction }
-    s.readState.note(this.item.id, { moved: this.moved, atStart: false, progress: (atEnd ? 1 : d.fraction) * 100, finished: atEnd })
-    if (this.moved) this.saveSoon(!this.scrolled)
+    const d = this.loc
+    if (!d) return
+    const r = this.view?.renderer
+    const atStart = !!(r?.atStart || (d.fraction ?? 0) <= 0)
+    const atEnd = d.location ? d.location.next >= d.location.total : d.fraction >= 0.995
+    const chapter = d.tocItem?.label?.trim() || undefined
+    if (d.cfi) this.keptPlace = { cfi: d.cfi, fraction: d.fraction, ...(chapter ? { chapter } : {}) }
+    this.moved = true
+    this.shell.readState.note(this.item.id, { moved: true, atStart, progress: (atEnd ? 1 : d.fraction) * 100, finished: false })
+    this.shell.readState.write(true)
+    this.saveSoon(true)
   }
 
   /** The toolbar and the side strip at the place shown. */
@@ -792,9 +795,12 @@ export class Books {
   save(leaving = false) {
     clearTimeout(this.saving)
     if (!this.item) return
-    const place = this.started && this.keptPlace ? this.keptPlace : null
+    const place = this.shell.readState.isReading() && this.keptPlace ? this.keptPlace : null
     const value = { ...(place || {}), ...(Object.keys(this.own).length ? { view: this.own } : {}), ...(this.marks.length ? { bookmarks: this.marks } : {}) }
-    if (place || Object.keys(this.own).length || this.marks.length || this.moved) this.shell.saved(this.item.id, value)
+    const clearing = this.hadKeptPlace && !place
+    if (place) this.hadKeptPlace = true
+    else if (clearing) this.hadKeptPlace = false
+    if (place || clearing || Object.keys(this.own).length || this.marks.length) this.shell.saved(this.item.id, Object.keys(value).length ? value : null)
     this.shell.readState.write(true)
   }
 

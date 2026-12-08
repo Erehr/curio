@@ -32,16 +32,13 @@ const progress = computed(() => {
 const dates = computed(() => parseDates(fieldVal('read_date').map((v) => v.text || '')))
 const stateOptions = computed(() => STATES.map((value) => ({ value, label: t(`reader.states.${value}`) })))
 
+const isReading = computed(() => state.value === 'reading')
 const whereText = computed(() => {
+  if (!isReading.value) return ''
   const k = kept.value || {}
   if (typeof k.page === 'number' && k.pages) return t('reader.reading.pageOf', { page: (k.page + 1).toLocaleString(), pages: k.pages.toLocaleString() })
   if (k.chapter) return k.chapter
   return ''
-})
-
-const canReset = computed(() => {
-  const k = kept.value || {}
-  return !!(state.value !== 'unread' || progress.value > 0 || k.page != null || k.cfi)
 })
 
 let loadSeq = 0
@@ -70,6 +67,14 @@ const formatDay = (iso) => iso.replaceAll('-', '/')
 async function setState(next) {
   const id = asset.value?.id
   if (!id || next === state.value) return
+  if (next !== 'reading') {
+    const { page, pages, cfi, fraction, chapter, ...rest } = kept.value || {}
+    void page; void pages; void cfi; void fraction; void chapter
+    if (kept.value && (page != null || cfi != null || fraction != null || chapter != null)) {
+      await call('reader_state_set', { id, value: Object.keys(rest).length ? rest : null }).catch(() => {})
+      kept.value = rest
+    }
+  }
   const fields = { read_state: next === 'unread' ? null : next }
   if (next === 'unread' || next === 'want') fields.read_progress = null
   else if (next === 'finished') {
@@ -77,16 +82,6 @@ async function setState(next) {
     fields.read_date = dateFieldValue(addDate(dates.value, today()))
   }
   await call('item.update', { ids: [id], fields }).catch(() => {})
-}
-
-async function resetReading() {
-  const id = asset.value?.id
-  if (!id) return
-  const { page, pages, cfi, fraction, chapter, ...rest } = kept.value || {}
-  void page; void pages; void cfi; void fraction; void chapter
-  await call('reader_state_set', { id, value: Object.keys(rest).length ? rest : null }).catch(() => {})
-  kept.value = rest
-  await call('item.update', { ids: [id], fields: { read_state: null, read_progress: null } }).catch(() => {})
 }
 
 async function saveDates(next) {
@@ -135,18 +130,13 @@ function openDateMenu(e, i) {
     <InputGroup>
       <Select :modelValue="state" :options="stateOptions" optionLabel="label" optionValue="value" size="small" class="status-sel" :aria-label="$t('reader.reading.status')" @update:modelValue="setState" />
       <InputGroupAddon>
-        <Button text severity="secondary" size="small" :disabled="!canReset" v-tooltip.bottom="$t('reader.reading.startOver')" :aria-label="$t('reader.reading.startOver')" @click="resetReading">
-          <template #icon><AppIcon name="rotate-clockwise-2" :size="15" /></template>
-        </Button>
-      </InputGroupAddon>
-      <InputGroupAddon>
         <Button text severity="secondary" size="small" v-tooltip.bottom="$t('reader.reading.addDate')" :aria-label="$t('reader.reading.addDate')" @click="startAddDate">
           <template #icon><AppIcon name="plus" :size="15" /></template>
         </Button>
       </InputGroupAddon>
     </InputGroup>
 
-    <div v-if="progress > 0" class="prog-bar" v-tooltip.bottom="$t('reader.reading.readPct', { pct: progress })">
+    <div v-if="isReading && progress > 0" class="prog-bar" v-tooltip.bottom="$t('reader.reading.readPct', { pct: progress })">
       <span class="prog-fill" :style="{ width: Math.min(100, progress) + '%' }" />
     </div>
     <div v-if="whereText" class="where ellipsis">{{ whereText }}</div>
