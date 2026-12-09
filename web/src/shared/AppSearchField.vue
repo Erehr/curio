@@ -25,11 +25,11 @@ defineExpose({ focus: () => input.value?.$el.focus(), input: () => input.value?.
 <template>
   <InputGroup v-if="menu" :class="['search-field', attrs.class]" :style="attrs.style">
     <InputGroupAddon><button type="button" class="addon-btn" :class="{ on: menuOn }" :aria-label="menuLabel || $t('shared.searchField.where')" @click="emit('menu', $event)" @mousedown.middle.prevent @auxclick.prevent="$event.button === 1 && emit('menuClear')"><AppIcon :name="icon" :size="15" /></button></InputGroupAddon>
-    <InputText ref="input" v-model="model" spellcheck="false" v-bind="inputAttrs" />
+    <InputText ref="input" v-model="model" autocomplete="off" spellcheck="false" v-bind="inputAttrs" />
   </InputGroup>
   <IconField v-else :class="['search-field', attrs.class]" :style="attrs.style">
     <InputIcon><AppIcon :name="icon" :size="15" /></InputIcon>
-    <InputText ref="input" v-model="model" spellcheck="false" fluid v-bind="inputAttrs" />
+    <InputText ref="input" v-model="model" autocomplete="off" spellcheck="false" fluid v-bind="inputAttrs" />
   </IconField>
 </template>
 

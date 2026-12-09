@@ -1,6 +1,6 @@
 //! Curio's tool windows: Duplicates, Batch rename and Compare, each the window's own page (`web/src/tools/`) in a window of its own.
 
-use crate::desktop::app_windows::{raise, reveal_fallback};
+use crate::desktop::app_windows::{configure_webview, raise, reveal_fallback};
 use crate::desktop::background;
 use crate::desktop::config::own_data;
 use crate::desktop::protocol::browser_args;
@@ -52,6 +52,7 @@ pub(super) async fn tool_window(app: tauri::AppHandle, state: tauri::State<'_, A
         .build()
         .map_err(|e| e.to_string())?;
     crate::desktop::system::material::apply(&built, saved_look());
+    configure_webview(&built);
     reveal_fallback(&built);
     Ok(())
 }

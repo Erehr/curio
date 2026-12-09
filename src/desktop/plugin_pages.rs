@@ -1,7 +1,7 @@
 //! Plugin pages: their `plugin://` addresses, what they may call and the files they read and write.
 
 use crate::desktop::settings::saved_look;
-use crate::desktop::app_windows::{raise, reveal_fallback};
+use crate::desktop::app_windows::{configure_webview, raise, reveal_fallback};
 use crate::desktop::background;
 use crate::desktop::PluginWin;
 use crate::desktop::FileToken;
@@ -360,6 +360,7 @@ pub(super) async fn plugin_window(app: tauri::AppHandle, state: tauri::State<'_,
         .build()
         .map_err(|e| e.to_string())?;
     crate::desktop::system::material::apply(&built, saved_look());
+    configure_webview(&built);
     reveal_fallback(&built);
     Ok(())
 }

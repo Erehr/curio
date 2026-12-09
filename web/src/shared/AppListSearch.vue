@@ -19,7 +19,7 @@ defineExpose({ focus: () => input.value?.$el.focus(), input: () => input.value?.
 <template>
   <div class="list-search" :class="attrs.class" :style="attrs.style">
     <AppIcon name="search" :size="17" class="list-search-icon" />
-    <InputText ref="input" v-model="model" :placeholder="$t('shared.search')" spellcheck="false" v-bind="inputAttrs" />
+    <InputText ref="input" v-model="model" :placeholder="$t('shared.search')" autocomplete="off" spellcheck="false" v-bind="inputAttrs" />
     <slot />
   </div>
 </template>

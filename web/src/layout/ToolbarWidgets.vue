@@ -441,7 +441,7 @@ const dlFailed = computed(() => (DL.loaded ? DL.summary.failed : S.status.downlo
   <template v-else-if="id === 'search' && S.libOpen && searchable">
     <InputGroup class="search" :class="{ error: S.queryError && !inTags, stacked }">
       <InputGroupAddon><button v-if="!inTags" class="addon-btn" v-tooltip.bottom="$t('layout.search.scope')" :aria-label="$t('layout.search.scope')" @click="histPop.toggle($event)"><AppIcon name="search" :size="16" /></button><AppIcon v-else name="search" :size="16" /></InputGroupAddon>
-      <InputText id="search-box" v-model="searchText" :placeholder="$t('layout.search.placeholder')" spellcheck="false" @input="searchTyped" @keydown.enter="!inTags && requestSearch()" @keydown.esc="clearSearch" />
+      <InputText id="search-box" v-model="searchText" :placeholder="$t('layout.search.placeholder')" autocomplete="off" spellcheck="false" @input="searchTyped" @keydown.enter="!inTags && requestSearch()" @keydown.esc="clearSearch" />
       <InputGroupAddon v-if="searchText"><button class="addon-btn" :aria-label="$t('layout.search.clear')" @click="clearSearch"><AppIcon name="x" :size="14" /></button></InputGroupAddon>
     </InputGroup>
     <Popover ref="histPop" class="list-pop" @show="scopeList?.reset()">
@@ -459,7 +459,7 @@ const dlFailed = computed(() => (DL.loaded ? DL.summary.failed : S.status.downlo
 
   <InputGroup v-else-if="id === 'fontsample' && S.libOpen && (fontColumn || S.customize)" class="search" :class="{ stacked }">
     <InputGroupAddon><AppIcon name="typography" :size="16" /></InputGroupAddon>
-    <InputText v-model="fontSampleText" :placeholder="$t('layout.fontSample.placeholder')" :aria-label="$t('layout.fontSample.placeholder')" spellcheck="false" @keydown.esc="fontSampleText = ''" />
+    <InputText v-model="fontSampleText" :placeholder="$t('layout.fontSample.placeholder')" :aria-label="$t('layout.fontSample.placeholder')" autocomplete="off" spellcheck="false" @keydown.esc="fontSampleText = ''" />
     <InputGroupAddon v-if="fontSampleText"><button class="addon-btn" :aria-label="$t('layout.fontSample.clear')" @click="fontSampleText = ''"><AppIcon name="x" :size="14" /></button></InputGroupAddon>
   </InputGroup>
 

@@ -553,7 +553,7 @@ function toggleStar(e, r) {
     <div v-if="P" ref="root" class="picker" :class="{ tags: isTags }" :style="style" @keydown="key" @mouseup="input?.focus()">
       <div class="p-head">
         <AppIcon name="search" :size="17" class="faint" />
-        <input ref="input" v-model="q" :placeholder="$t('tags.picker.search')" spellcheck="false" maxlength="128" @input="active = defaultActive(); moved = true" />
+        <input ref="input" v-model="q" :placeholder="$t('tags.picker.search')" autocomplete="off" spellcheck="false" maxlength="128" @input="active = defaultActive(); moved = true" />
         <button v-if="q" class="icon-btn clear" @click="q = ''"><AppIcon name="circle-x-filled" :size="16" /></button>
         <template v-if="isTags && P.onRule">
           <button v-for="o in RULE_OPTS" :key="o.value" class="icon-btn" :class="{ on: rule === o.value }" :aria-pressed="rule === o.value" :aria-label="o.label" v-tooltip.bottom="o.label" @click="setRule(o.value)"><AppIcon :name="o.icon" :size="18" /></button>

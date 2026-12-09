@@ -43,6 +43,7 @@ pub(crate) fn show_prefs(app: &tauri::AppHandle, tab: Option<String>) -> R<()> {
         .build()
         .map_err(|e| e.to_string())?;
     crate::desktop::system::material::apply(&w, saved_look());
+    configure_webview(&w);
     reveal_fallback(&w);
     Ok(())
 }
@@ -207,6 +208,7 @@ pub(super) fn item_window(app: &tauri::AppHandle, ids: &[i64]) -> R<()> {
         .build()
         .map_err(|e| e.to_string())?;
     crate::desktop::system::material::apply(&w, saved_look());
+    configure_webview(&w);
     reveal_fallback(&w);
     Ok(())
 }
@@ -273,6 +275,21 @@ fn reveal_maximized_win(window: &tauri::WebviewWindow, normal: Option<[i32; 4]>)
             });
         }
     });
+}
+
+/// Disables WebView2's form autofill and password autosave popups on Curio's own windows.
+pub(super) fn configure_webview(w: &tauri::WebviewWindow) {
+    #[cfg(windows)]
+    let _ = w.with_webview(|pw| unsafe {
+        use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Settings4;
+        use windows::core::Interface;
+        if let Ok(s) = pw.controller().CoreWebView2().and_then(|c| c.Settings()).and_then(|s| s.cast::<ICoreWebView2Settings4>()) {
+            let _ = s.SetIsGeneralAutofillEnabled(false);
+            let _ = s.SetIsPasswordAutosaveEnabled(false);
+        }
+    });
+    #[cfg(not(windows))]
+    let _ = w;
 }
 
 /// Safety net so a secondary window built hidden still appears if its page fails before calling `reveal_window`.
@@ -417,6 +434,7 @@ pub(super) fn build_main_window(app: &tauri::AppHandle, hidden: bool) -> tauri::
         let _ = w.restore_state(crate::desktop::MAIN_WINDOW_FLAGS);
     }
     crate::desktop::system::material::apply(&w, saved_look());
+    configure_webview(&w);
     if !hidden {
         reveal_fallback(&w);
     }
