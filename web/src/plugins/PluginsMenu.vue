@@ -15,19 +15,19 @@ import AppMenu from '../shared/AppMenu.vue'
 import AppListSearch from '../shared/AppListSearch.vue'
 import { t } from '../shared/i18n.js'
 
-// The toolbar's Plugins button: every plugin that is on, found by name, by kind or among the last used; a click opens its window or tab for the selection, the ⋯ has the rest; pinned ones come first.
+// The toolbar's Plugins button: every plugin that is on, found by name, by kind or among the last used; a click opens its window or view for the selection, the ⋯ has the rest; pinned ones come first.
 const pop = ref()
 const rowMenu = ref()
 const q = ref('')
 const kind = ref('all')
 const list = ref([])
-const KINDS = [['all', 'apps'], ['window', 'app-window'], ['tab', 'layout-grid'], ['widget', 'layout-sidebar-right'], ['format', 'file-code'], ['action', 'bolt']]
+const KINDS = [['all', 'apps'], ['window', 'app-window'], ['view', 'layout-grid'], ['widget', 'layout-sidebar-right'], ['format', 'file-code'], ['action', 'bolt']]
 const RECENT = 5
 
 const kindsOf = (p) => {
   const k = []
   if (p.windows?.length) k.push('window')
-  if (p.tabs?.length) k.push('tab')
+  if (p.views?.length) k.push('view')
   if (p.widgets) k.push('widget')
   if (p.formats?.length) k.push('format')
   if (p.actions || p.urls?.length) k.push('action')
@@ -68,16 +68,16 @@ async function openWindow(p, w) {
   pop.value.hide()
   openPluginWindow(p.id, w.id)
 }
-function openTab(p, tab) {
+function openView(p, view) {
   used(p)
   pop.value.hide()
-  openPluginPage(p.id, `tab:${tab.id}`)
+  openPluginPage(p.id, `view:${view.id}`)
 }
 const actionsOf = (p) => pluginActions('toolbar').filter((a) => a.plugin === p.id)
-// what a click does: its first window, else its first tab, else its menu
+// what a click does: its first window, else its first view, else its menu
 function primary(p, e) {
   if (p.windows?.length) return openWindow(p, p.windows[0])
-  if (p.tabs?.length) return openTab(p, p.tabs[0])
+  if (p.views?.length) return openView(p, p.views[0])
   openRowMenu(p, e)
 }
 const menuFor = ref(null)
@@ -94,7 +94,7 @@ const rowItems = () => {
   if (!p) return []
   return [
     ...(p.windows || []).map((w) => ({ label: t('plugins.menu.open', { title: w.title }), icon: w.icon || 'app-window', command: () => openWindow(p, w) })),
-    ...(p.tabs || []).map((tab) => ({ label: t('plugins.menu.show', { title: tab.title }), icon: tab.icon || 'layout-grid', command: () => openTab(p, tab) })),
+    ...(p.views || []).map((view) => ({ label: t('plugins.menu.show', { title: view.title }), icon: view.icon || 'layout-grid', command: () => openView(p, view) })),
     ...actionsOf(p).map((a) => ({ label: a.title, icon: a.icon || 'bolt', disabled: !!a.disabled || !actionFits(a, S.selected), command: () => { used(p); runPluginAction(a, [...S.selected]).catch(() => {}) } })),
     { separator: true },
     { label: pins.value.includes(p.id) ? t('plugins.menu.unpin') : t('plugins.menu.pin'), icon: pins.value.includes(p.id) ? 'pinned-off' : 'pin', command: () => togglePin(p) },

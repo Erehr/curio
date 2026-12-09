@@ -27,13 +27,13 @@ export async function runPluginAction(a, rows) {
   return run('plugin_op', { op: 'run', id: `${a.plugin}::${a.id}`, enabled: null, granted: null, ids: rows })
 }
 
-/** A plugin's window, or its tab as `tab:<id>`, hearing `data` in plugin.run. */
+/** A plugin's window, or its view as `view:<id>`, hearing `data` in plugin.run. */
 export function openPluginPage(plugin, opens, data = {}) {
-  if (!opens.startsWith('tab:')) return run('plugin_window', { plugin, window: opens, items: null, run: data })
-  const key = `tab:${plugin}/${opens.slice(4)}`
-  if (!(S.contrib.tabs || []).some((t) => `tab:${t.plugin}/${t.id}` === key)) throw new Error(`${plugin} has no tab ${opens.slice(4)}`)
+  if (!opens.startsWith('view:')) return run('plugin_window', { plugin, window: opens, items: null, run: data })
+  const key = `view:${plugin}/${opens.slice(5)}`
+  if (!(S.contrib.views || []).some((v) => `view:${v.plugin}/${v.id}` === key)) throw new Error(`${plugin} has no view ${opens.slice(5)}`)
   S.viewer = null
-  S.tabRun = { key, data: { tab: opens.slice(4), ...data }, seq: (S.tabRun?.seq || 0) + 1 }
+  S.viewRun = { key, data: { view: opens.slice(5), ...data }, seq: (S.viewRun?.seq || 0) + 1 }
   S.view = key
 }
 

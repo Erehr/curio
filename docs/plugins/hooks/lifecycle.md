@@ -14,18 +14,18 @@ Page-local lifecycle hooks arrive in sandboxed plugin frames via `curio.on(...)`
 
 <div class="curio-meta">
   <span class="curio-badge">Delivery: Sticky</span>
-  <span class="curio-badge curio-badge--muted">Roles: window, tab, popover</span>
+  <span class="curio-badge curio-badge--muted">Roles: window, view, popover</span>
   <span class="curio-badge curio-badge--muted">Wildcard: plugin.*</span>
 </div>
 
-Curio sends this event with the launch context when a window, tab or `ui.popover` page opens or is reactivated. Curio sends it once on first subscribe and again whenever a single-instance window or tab is re-triggered while open.
+Curio sends this event with the launch context when a window, view or `ui.popover` page opens or is reactivated. Curio sends it once on first subscribe and again whenever a single-instance window or view is re-triggered while open.
 
 **Payload**
 
 | Launch source | `data` shape |
 |---|---|
 | Window from Plugins menu or toolbar | `{ window: string, items: string[] }` |
-| Tab from workspace bar | `{ tab: string }` |
+| View from sidebar or toolbar | `{ view: string }` |
 | Action (`actions[].opens`) | `{ action: string, items: string[] }` |
 | URL handler (`urls[].opens`) | `{ handler: string, urls: string[], place: { folders, tags, annotation, sourceUrl, rating, fields } }` |
 | Popover (`ui.popover`) | Arbitrary `data` object passed by the caller |
@@ -47,7 +47,7 @@ curio.on('plugin.run', ({ data }) => {
   <span class="curio-badge curio-badge--muted">Wildcard: plugin.*</span>
 </div>
 
-Curio sends this event when the host window is restored or the user switches back to a tab plugin's page. Payload is `{}`.
+Curio sends this event when the host window is restored or the user switches back to a view plugin's page. Payload is `{}`.
 
 ```javascript
 curio.on('plugin.show', () => resumeRenderLoop())
@@ -63,7 +63,7 @@ curio.on('plugin.show', () => resumeRenderLoop())
   <span class="curio-badge curio-badge--muted">Wildcard: plugin.*</span>
 </div>
 
-Curio sends this event when the host window is minimized or hidden, or when the user leaves a tab plugin's page (the iframe stays loaded in memory). Payload is `{}`. Pause animations, WebGL loops or polling timers here.
+Curio sends this event when the host window is minimized or hidden, or when the user leaves a view plugin's page (the iframe stays loaded in memory). Payload is `{}`. Pause animations, WebGL loops or polling timers here.
 
 ```javascript
 curio.on('plugin.hide', () => pauseRenderLoop())

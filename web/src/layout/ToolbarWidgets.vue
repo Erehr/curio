@@ -215,7 +215,7 @@ const crumbs = computed(() => {
   const out = []
   const { kind, id } = S.scope
   const here = (label, go = null) => out.push({ label, go })
-  if (S.view === 'tags' || S.view.startsWith('tab:')) here(scopeTitle())
+  if (S.view === 'tags' || S.view.startsWith('view:')) here(scopeTitle())
   else if (kind === 'folder') {
     const chain = []
     let f = S.sidebar.folders.find((x) => x.id === id)

@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 fn example_files(kind: &str) -> Option<&'static [(&'static str, &'static str)]> {
     Some(match kind {
         "window" => &[("plugin.json", include_str!("examples/window/plugin.json")), ("index.html", include_str!("examples/window/index.html")), ("window.js", include_str!("examples/window/window.js"))],
-        "tab" => &[("plugin.json", include_str!("examples/tab/plugin.json")), ("index.html", include_str!("examples/tab/index.html")), ("tab.js", include_str!("examples/tab/tab.js"))],
+        "view" => &[("plugin.json", include_str!("examples/view/plugin.json")), ("index.html", include_str!("examples/view/index.html")), ("view.js", include_str!("examples/view/view.js"))],
         "widget" => &[("plugin.json", include_str!("examples/widget/plugin.json")), ("widget.html", include_str!("examples/widget/widget.html")), ("widget.js", include_str!("examples/widget/widget.js"))],
         "viewer" => &[("plugin.json", include_str!("examples/viewer/plugin.json")), ("viewer.html", include_str!("examples/viewer/viewer.html")), ("viewer.js", include_str!("examples/viewer/viewer.js"))],
         "program" => &[("plugin.json", include_str!("examples/program/plugin.json")), ("program.py", include_str!("examples/program/program.py"))],

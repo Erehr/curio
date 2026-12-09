@@ -402,7 +402,7 @@ pub(crate) fn contributions(s: &Session, disabled_downloaders: &[String]) -> R<s
             .collect();
         Ok(serde_json::json!({
             "widgets": c.widgets.iter().map(|(p, w)| serde_json::json!({"plugin": p, "id": w.id, "title": w.title, "fields": w.fields, "kinds": w.kinds, "exts": w.exts, "defaultVisible": w.default_visible, "page": w.page, "height": w.height, "selection": w.selection, "icon": w.icon, "headless": w.headless})).collect::<Vec<_>>(),
-            "tabs": c.tabs.iter().map(|(p, t)| serde_json::json!({"plugin": p, "id": t.id, "title": t.title, "icon": t.icon, "page": t.page})).collect::<Vec<_>>(),
+            "views": c.views.iter().map(|(p, v)| serde_json::json!({"plugin": p, "id": v.id, "title": v.title, "icon": v.icon, "page": v.page})).collect::<Vec<_>>(),
             "windows": l.plugins().iter().filter(|p| p.active() && p.source == plugins::manifest::Source::Native).flat_map(|p| p.manifest.windows.iter().map(move |w| serde_json::json!({"plugin": p.manifest.id, "id": w.id, "title": w.title, "icon": w.icon})).collect::<Vec<_>>()).collect::<Vec<_>>(),
             "viewers": c.viewers.iter().map(|(p, exts, page, screen)| serde_json::json!({"plugin": p, "exts": exts, "page": page, "screen": screen})).collect::<Vec<_>>(),
             "names": l.plugins().iter().map(|p| (p.manifest.id.clone(), p.manifest.name.clone())).collect::<std::collections::HashMap<_, _>>(),

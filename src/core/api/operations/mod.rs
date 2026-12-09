@@ -449,7 +449,7 @@ pub(super) fn all() -> Vec<Op> {
         op("app.theme", LibraryRead, W, "The theme a window shows: its name, whether it is dark, and every colour, spacing and font token as CSS variables take them", app_theme).window().returns("Theme"),
         op("library.switch", LibraryManage, W, "Show another library in a window; if another window has it, that window comes forward instead", library_switch).window().returns("{ switched: boolean; window: string }"),
         op("selection.get", Ui, W, "The items selected in a window", selection_get).window().returns("Item[]"),
-        op("selection.set", Ui, W, "Select items in a window; items its grid doesn't show are left out, unless it shows a Tab plugin's page", selection_set).window().returns("{ selected: number; notShown: number }"),
+        op("selection.set", Ui, W, "Select items in a window; items its grid doesn't show are left out, unless it shows a View plugin's page", selection_set).window().returns("{ selected: number; notShown: number }"),
         op("view.get", Ui, W, "What a window shows: the folder, tag or view, its search and filters as a query, and how many items", view_get).window().returns("View"),
         op("view.show", Ui, W, "Show a folder, smart folder, tag, location, or all, uncategorized, untagged, recent, random, trash or missing items in a window; its search and filters are cleared unless its filter lock is on", view_show).window().returns("View"),
         op("view.setSearch", Ui, W, "Set the text in a window's search box (plain words searched across the ticked search scopes)", view_set_search).window().returns("View"),

@@ -9,7 +9,7 @@ Curio attaches a `role` to every mounted plugin frame and exposes it on `documen
 | Role | Mounted where | Lifecycle |
 |---|---|---|
 | `window` | Dedicated standalone plugin window (`windows[]`) | Closed via titlebar or `plugin.close()`. |
-| `tab` | Main workspace beside the grid and Tag Manager (`tabs[]`) | Stays loaded when switching tabs; receives `plugin.hide` and `plugin.show`. |
+| `view` | Main workspace beside the grid and Tag Manager (`views[]`) | Stays loaded when switching away; receives `plugin.hide` and `plugin.show`. |
 | `widget` | Inspector or Library sidebar (`widgets[].page`) | Resizes to body height (0 px hides the widget); receives `plugin.selection`; `document.title` updates the widget heading. |
 | `viewer` | Main viewer pane (`formats[].viewer`) | Stays loaded across adjacent items; receives `plugin.item` and `plugin.tool`; drives the toolbar via `viewer.setTools`. |
 | `settings` | Inline inside **Settings › Plugins** (`settings`) | Resizes to body height; reads and writes `plugin.settings`. |
@@ -74,6 +74,6 @@ Every call from a plugin page targets the **originating library** (and its main 
 
 ## Lifecycle
 
-- Subscribe to [`plugin.hide`](../hooks/lifecycle.md#plugin-hide) and [`plugin.show`](../hooks/lifecycle.md#plugin-show) to pause animations, WebGL loops or timers while your tab or window is hidden.
+- Subscribe to [`plugin.hide`](../hooks/lifecycle.md#plugin-hide) and [`plugin.show`](../hooks/lifecycle.md#plugin-show) to pause animations, WebGL loops or timers while your view or window is hidden.
 - Subscribe to [`plugin.beforeExit`](../hooks/lifecycle.md#plugin-beforeexit) (fired synchronously on `pagehide`) for final synchronous cleanup. Async API calls will not finish once `beforeExit` fires.
 - Curio unsubscribes all remote event streams when an iframe detaches or reloads, and you should still call `sub.close()` on subscriptions you no longer need.

@@ -55,7 +55,7 @@ Link `/curio/ui/curio.css` to opt into Curio's base styles, root `rem` font scal
 | `.message`, `.message.info`, `.message.warn`, `.message.err`, `.message.ok` | Borderless inline notices and warnings |
 | `.card`, `.field`, `.row`, `.grow`, `.muted`, `.faint`, `.kbd` | Surface cards, inputs, flex rows, subtle text and keycaps |
 | `.chip`, `.chip.chip-link`, `.chips-box` | Tag/value chips, clickable filter chips and editable chip containers |
-| `.page`, `.page-head`, `.page-main`, `.page-side`, `.page-body`, `.page-foot` | Window or tab page layout with header, sidebar, scrolling body and action footer |
+| `.page`, `.page-head`, `.page-main`, `.page-side`, `.page-body`, `.page-foot` | Window or view page layout with header, sidebar, scrolling body and action footer |
 | `.tool-page`, `.tool-page-main`, `.tool-page-side`, `.tool-page-body`, `.tool-page-foot`, `.side-scope`, `.methods`, `.method`, `.working`, `.results-bar`, `.split`, `.empty`, `.drop-overlay` | Full tool-window shell matching Curio's Duplicates and Downloads windows |
 | `.section`, `.form-row`, `.toolbar`, `.sidebar` (with `.side-head` and `.side-item`) | Section cards, rows of a label and its control, toolbars and side panels |
 
@@ -98,7 +98,7 @@ window.addEventListener('curio-language', (e) => {
 ## Localization
 
 - **Startup locale**: Check `document.documentElement.lang` (or `(await curio.app.info()).language`) on startup to select your page's active locale.
-- **Manifest translations**: Translate manifest strings (`name`, `description`, widget/action/filter/tab/window titles and field labels) by shipping `locales/<lang>.json` beside `plugin.json`. Curio falls back to `en` and then the manifest's literal strings.
+- **Manifest translations**: Translate manifest strings (`name`, `description`, widget/action/filter/view/window titles and field labels) by shipping `locales/<lang>.json` beside `plugin.json`. Curio falls back to `en` and then the manifest's literal strings.
 - **Host pickers**: Host-rendered pickers (`ui.pickTags`, `ui.pickFolders`, `ui.confirm`, `ui.menu`) follow Curio's active language.
 
 ## theme_variables

@@ -70,8 +70,8 @@
           "label": "Window",
           "hint": "A page in its own window, opened with the selected items."
         },
-        "tab": {
-          "label": "Tab",
+        "view": {
+          "label": "View",
           "hint": "A view beside the grid. Shows the best-rated pictures."
         },
         "widget": {
@@ -3027,14 +3027,14 @@
       "filters": {
         "all": "All",
         "window": "Windows",
-        "tab": "Tabs",
+        "view": "Views",
         "widget": "Widgets",
         "format": "Formats",
         "action": "Actions"
       },
       "kinds": {
         "window": "window",
-        "tab": "tab",
+        "view": "view",
         "widget": "Inspector widget",
         "action": "actions"
       },

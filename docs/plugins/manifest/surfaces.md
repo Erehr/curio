@@ -1,6 +1,6 @@
 # Surfaces
 
-Keys inside `plugin.json`'s `windows[]`, `tabs[]` and `panels[]` arrays. See [Windows, tabs and sidebar panels](../contributions/surfaces.md).
+Keys inside `plugin.json`'s `windows[]`, `views[]` and `panels[]` arrays. See [Windows, views and sidebar panels](../contributions/surfaces.md).
 
 ## windows[].id {#windows-id}
 <div class="curio-meta"><span class="curio-badge">string</span><span class="curio-badge">Required</span></div>
@@ -30,21 +30,21 @@ Initial window height in logical pixels when opened (defaults to `640`, clamped 
 <div class="curio-meta"><span class="curio-badge">boolean</span><span class="curio-badge curio-badge--muted">Default: false</span></div>
 When `true`, opening this window creates a new instance every time. When `false`, opening it again focuses the existing open window (and delivers a fresh [`plugin.run`](../hooks/lifecycle.md#plugin-run) message if triggered by an action or URL handler).
 
-## tabs[].id {#tabs-id}
+## views[].id {#views-id}
 <div class="curio-meta"><span class="curio-badge">string</span><span class="curio-badge">Required</span></div>
-Unique tab identifier within the plugin. Referenced by `actions[].opens` and `urls[].opens` as `"tab:<id>"`, and in **Edit layout** as `tab:<plugin>/<id>`.
+Unique view identifier within the plugin. Referenced by `actions[].opens` and `urls[].opens` as `"view:<id>"`, and in **Edit layout** as `view:<plugin>/<id>`.
 
-## tabs[].title {#tabs-title}
+## views[].title {#views-title}
 <div class="curio-meta"><span class="curio-badge">string</span><span class="curio-badge">Required</span></div>
-Display label for the tab in the Library sidebar navigation and the toolbar title.
+Display label for the view in the Library sidebar navigation and the toolbar title.
 
-## tabs[].page {#tabs-page}
+## views[].page {#views-page}
 <div class="curio-meta"><span class="curio-badge">string</span><span class="curio-badge">Required</span></div>
 Relative path to the HTML entry file inside the plugin folder, served from the plugin's origin (`plugin://` on Linux and macOS, `http://plugin.<id>.localhost/` on Windows) and mounted in the main center pane beside the item grid and Tag Manager.
 
-## tabs[].icon {#tabs-icon}
+## views[].icon {#views-icon}
 <div class="curio-meta"><span class="curio-badge">string</span><span class="curio-badge curio-badge--muted">Default: ""</span></div>
-Tabler icon name shown beside the tab title in the Library sidebar.
+Tabler icon name shown beside the view title in the Library sidebar.
 
 ## panels[].id {#panels-id}
 <div class="curio-meta"><span class="curio-badge">string</span><span class="curio-badge">Required</span></div>
@@ -89,7 +89,7 @@ Curio [query language](../../api/query/syntax.md) expression executed when the u
       "multiple": false
     }
   ],
-  "tabs": [
+  "views": [
     {
       "id": "board",
       "title": "Moodboard",

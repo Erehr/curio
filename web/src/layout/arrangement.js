@@ -265,20 +265,20 @@ function selectionScreens() {
   return kinds.size ? [...kinds] : ['image']
 }
 
-/** Tab plugins' pages not placed anywhere sit with the library's own views, after the last of them. */
-function withTabs(zones) {
+/** View plugins' pages not placed anywhere sit with the library's own views, after the last of them. */
+function withViews(zones) {
   const placed = new Set(Object.values(zones).flat())
-  const tabs = (S.contrib.tabs || []).map((t) => `tab:${t.plugin}/${t.id}`).filter((k) => !placed.has(k))
-  if (!tabs.length || !zones.library) return zones
+  const views = (S.contrib.views || []).map((v) => `view:${v.plugin}/${v.id}`).filter((k) => !placed.has(k))
+  if (!views.length || !zones.library) return zones
   const lib = zones.library
   const at = Math.max(...QUICK.map((q) => lib.indexOf(q)))
   const i = at >= 0 ? at + 1 : Math.max(0, lib.indexOf(PIN_TOP) + 1)
-  return { ...zones, library: [...lib.slice(0, i), ...tabs, ...lib.slice(i)] }
+  return { ...zones, library: [...lib.slice(0, i), ...views, ...lib.slice(i)] }
 }
 
 const screenZones = computed(() => {
   const z = zonesOf(currentScreen())
-  return S.customize ? z : withTabs(z)
+  return S.customize ? z : withViews(z)
 })
 
 const inspectorZone = computed(() => {

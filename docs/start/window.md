@@ -16,7 +16,7 @@ flowchart LR
     subgraph Body["Workspace"]
       direction LR
       LS["Library Sidebar<br/>Browse · Pinned<br/>Folders · Smart Folders · Locations"]
-      MAIN["Results Area<br/>Grid · Masonry · Justified · List · Spectrum<br/>or Viewer / Tag Manager / Plugin Tab"]
+      MAIN["Results Area<br/>Grid · Masonry · Justified · List · Spectrum<br/>or Viewer / Tag Manager / Plugin View"]
       INSP["Inspector<br/>Preview · Name · URL · Rating<br/>Tags · Folders · Notes · Properties · Colors · Plugin Widgets"]
     end
   end
@@ -72,7 +72,7 @@ Curio opens secondary windows when you want reference material or tools beside y
 
 - **Asset windows**: Right-click an asset (or press ++shift+alt+w++) and choose **Open in a window** to keep a reference image, video, book or model open alongside the main grid, with optional **Always on top**.
 - **Built-in tool windows**: **Batch rename**, **Find duplicates** and **Compare** open in focused windows that stay synced with your library.
-- **Plugin windows and tabs**: Plugins can open standalone windows or register tabs beside the main grid and Tag Manager.
+- **Plugin windows and views**: Plugins can open standalone windows or register views beside the main grid and Tag Manager.
 - **Settings window** (++ctrl+comma++): Opens in a searchable window covering all 16 Settings pages. Library-scoped pages (**Storage**, **Backup**, **Auto-Import**, **Grouped files** and **Fields**) display the active library's name in their header when multiple libraries exist.
 
 ## Commands & shortcuts

@@ -1,6 +1,6 @@
 # Actions
 
-Actions (`actions[]`) wire your plugin's windows, tabs and native programs into Curio's item context menu, Plugins menu, keyboard shortcuts and user-built reusable actions.
+Actions (`actions[]`) wire your plugin's windows, views and native programs into Curio's item context menu, Plugins menu, keyboard shortcuts and user-built reusable actions.
 
 See [Action and URL handler declarations](../manifest/actions.md) for the complete key reference and defaults.
 
@@ -38,7 +38,7 @@ Restrict when an action is active with [`selection`](../manifest/actions.md#acti
 Set **`opens`** to launch one of your plugin's UI surfaces:
 
 - **Standalone window**: `"opens": "<windowId>"` opens a declared `windows[]` page.
-- **Workspace tab**: `"opens": "tab:<tabId>"` switches the main workspace to a declared `tabs[]` page.
+- **Workspace view**: `"opens": "view:<viewId>"` switches the main workspace to a declared `views[]` page.
 
 The opened page receives `{ action: "<id>", items: ["<uuid>", ...] }` via [`plugin.run`](../hooks/lifecycle.md#plugin-run).
 

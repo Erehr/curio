@@ -100,7 +100,7 @@ export const S = reactive({
   sidebar: { counts: {}, folders: [], tags: [], tagGroups: [], smart: [], roots: [], fields: [], history: [], favorites: [] },
   // locations being scanned, by id: their sidebar rows show it
   scanning: {},
-  contrib: { widgets: [], actions: [], filters: [], sorts: [], panels: [], columns: [], tabs: [], viewers: [], viewerTools: [], opensAsFilter: [], formatTypes: [], downloaders: [], themeVariables: {} },
+  contrib: { widgets: [], actions: [], filters: [], sorts: [], panels: [], columns: [], views: [], viewers: [], viewerTools: [], opensAsFilter: [], formatTypes: [], downloaders: [], themeVariables: {} },
   selected: [],
   focus: null,
   anchor: null,
@@ -112,8 +112,8 @@ export const S = reactive({
   viewerFiles: { item: null, ids: [] },
   // a viewer page's title and buttons in the item toolbar (viewer.setTools): { frame, title, buttons }
   viewerTools: null,
-  // what an action or address opened a plugin's tab for: { key, data, seq }
-  tabRun: null,
+  // what an action or address opened a plugin's view for: { key, data, seq }
+  viewRun: null,
   status: { busy: null, thumbs: 0, downloads: { active: 0, waiting: 0, failed: 0, progress: null } },
   ui: DEFAULT_UI(),
   copiedTags: null,

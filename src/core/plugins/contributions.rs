@@ -12,7 +12,7 @@ use crate::core::plugins::manifest::Manifest;
 use crate::core::plugins::manifest::ViewerKeyDecl;
 use crate::core::plugins::manifest::ViewerToolDecl;
 use crate::core::plugins::manifest::ScreenDecl;
-use crate::core::plugins::manifest::TabDecl;
+use crate::core::plugins::manifest::ViewDecl;
 use crate::core::plugins::manifest::ColumnDecl;
 use crate::core::plugins::manifest::PanelDecl;
 use crate::core::plugins::manifest::SortDecl;
@@ -104,7 +104,7 @@ pub struct Contributions {
     pub readers: Vec<crate::core::metadata::readers::Reader>,
     /// Every reader known, on or off, for telling which fields are read from files.
     pub known_readers: Vec<crate::core::metadata::readers::ReaderInfo>,
-    pub tabs: Vec<(String, TabDecl)>,
+    pub views: Vec<(String, ViewDecl)>,
     /// Extensions whose viewer is a plugin's page: plugin, extensions, page, its screen in the layout editor.
     pub viewers: Vec<(String, Vec<String>, String, ScreenDecl)>,
     pub viewer_tools: Vec<(String, ViewerToolDecl)>,
@@ -164,10 +164,10 @@ impl Contributions {
     }
 }
 
-/// What an action or URL handler opens, when it is one of the plugin's pages: its window, or its tab as `tab:<id>`.
+/// What an action or URL handler opens, when it is one of the plugin's pages: its window, or its view as `view:<id>`.
 fn opens_ok(m: &Manifest, opens: &str) -> bool {
-    match opens.strip_prefix("tab:") {
-        Some(t) => m.tabs.iter().any(|x| x.id == t),
+    match opens.strip_prefix("view:") {
+        Some(v) => m.views.iter().any(|x| x.id == v),
         None => m.windows.iter().any(|w| w.id == opens),
     }
 }
@@ -183,7 +183,7 @@ pub fn plugin_types(m: &Manifest) -> Vec<&'static str> {
     if !m.widgets.is_empty() {
         t.push("widget");
     }
-    if !m.panels.is_empty() || !m.actions.is_empty() || !m.windows.is_empty() || !m.tabs.is_empty() {
+    if !m.panels.is_empty() || !m.actions.is_empty() || !m.windows.is_empty() || !m.views.is_empty() {
         t.push("window");
     }
     if !m.formats.is_empty() || !m.extractors.is_empty() {
@@ -326,8 +326,8 @@ pub fn contributions(plugins: &[Plugin]) -> Contributions {
                 crate::core::system::logging::warn(&format!("plugin {id}: column {} left out, the window has no renderer {:?}", col.id, col.render));
             }
         }
-        for t in &p.manifest.tabs {
-            c.tabs.push((id.clone(), t.clone()));
+        for v in &p.manifest.views {
+            c.views.push((id.clone(), v.clone()));
         }
         for t in &p.manifest.viewer_tools {
             c.viewer_tools.push((id.clone(), t.clone()));

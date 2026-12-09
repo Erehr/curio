@@ -147,8 +147,8 @@ export const WIDGETS = {
 // the edit window's sections, in order; their names are `layout.groups.<id>` in the catalogs
 export const GROUPS = ['layout', 'buttons', 'actions', 'toolbar', 'viewer', 'browse', 'item', 'tags', 'property', 'field']
 
-/** A Tab plugin's view and widget name. */
-export const tabKey = (t) => `tab:${t.plugin}/${t.id}`
+/** A View plugin's view and widget name. */
+export const viewKey = (v) => `view:${v.plugin}/${v.id}`
 
 /** A Window plugin's window as a button. */
 export const winKey = (w) => `win:${w.plugin}/${w.id}`
@@ -176,9 +176,9 @@ export function widgetInfo(id, contrib = null, fields = null, actions = null) {
     const t = contrib?.viewerTools?.find((x) => toolKey(x) === b)
     return t ? { label: t.title, icon: t.icon || 'puzzle', group: 'viewer', form: t.kind === 'button' || !t.kind ? 'launcher' : 'inline', tool: t } : null
   }
-  if (b.startsWith('tab:')) {
-    const t = contrib?.tabs?.find((x) => tabKey(x) === b)
-    return t ? { label: t.title, icon: t.icon || 'puzzle', group: 'browse', scroll: true, tab: t } : null
+  if (b.startsWith('view:')) {
+    const v = contrib?.views?.find((x) => viewKey(x) === b)
+    return v ? { label: v.title, icon: v.icon || 'puzzle', group: 'browse', scroll: true, pluginView: v } : null
   }
   if (b.startsWith('win:')) {
     const w = contrib?.windows?.find((x) => winKey(x) === b)
@@ -311,6 +311,6 @@ export function formOf(info) {
   if (info.panel) return 'panel'
   if (info.group === 'layout' || info.fixed) return 'layout'
   if (info.group === 'buttons') return 'launcher'
-  if (info.group === 'browse' || info.tab) return 'own'
+  if (info.group === 'browse' || info.pluginView) return 'own'
   return 'inline'
 }

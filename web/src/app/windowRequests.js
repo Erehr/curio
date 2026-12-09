@@ -48,9 +48,9 @@ function filterInResults(ids) {
   return found.size === want.size ? [...ids] : ids.filter((id) => found.has(id))
 }
 
-// back from a Tab page, items it selected that the grid doesn't show are let go, so no key acts on what can't be seen
+// back from a View page, items it selected that the grid doesn't show are let go, so no key acts on what can't be seen
 watch(() => S.view, (v, was) => {
-  if (!was?.startsWith('tab:') || v.startsWith('tab:')) return
+  if (!was?.startsWith('view:') || v.startsWith('view:')) return
   const kept = filterInResults(S.selected)
   if (kept.length === S.selected.length) return
   S.selected = kept
@@ -64,9 +64,9 @@ const OPS = {
     await afterOpen()
     return {}
   },
-  // a Tab plugin's page is what the window shows, so the items it lists can be selected; the grid's are those in its results
+  // a View plugin's page is what the window shows, so the items it lists can be selected; the grid's are those in its results
   'selection.set': ({ ids }) => {
-    const shown = S.view.startsWith('tab:') ? ids : filterInResults(ids)
+    const shown = S.view.startsWith('view:') ? ids : filterInResults(ids)
     const last = shown.length ? indexOf(shown[shown.length - 1]) : null
     S.selected = shown
     S.anchor = last

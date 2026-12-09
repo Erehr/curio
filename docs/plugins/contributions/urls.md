@@ -43,7 +43,7 @@ URL handlers activate across every URL ingestion channel:
 
 Each `urls[]` entry specifies either **`opens`** or **`run`**:
 
-- **Page receiver (`opens`)**: Opens your plugin window (`"<windowId>"`) or tab (`"tab:<tabId>"`), reusing an existing single-instance window, and sends `{ handler, urls, place }` via [`plugin.run`](../hooks/lifecycle.md#plugin-run). Use a page receiver when the user needs to choose quality, format or files before downloading.
+- **Page receiver (`opens`)**: Opens your plugin window (`"<windowId>"`) or view (`"view:<viewId>"`), reusing an existing single-instance window, and sends `{ handler, urls, place }` via [`plugin.run`](../hooks/lifecycle.md#plugin-run). Use a page receiver when the user needs to choose quality, format or files before downloading.
 - **Program receiver (`run`)**: Requires `exec`. Runs in the background with `{ api: 1, event: "url", handler, urls, place, assets: [] }` on `stdin`. Use a program receiver for non-interactive downloaders such as `yt-dlp` or `gallery-dl`.
 
 ## Place payload

@@ -49,7 +49,7 @@ Lowercase file extensions (without leading dots) every selected item must have. 
 
 ## actions[].opens {#actions-opens}
 <div class="curio-meta"><span class="curio-badge">string | null</span><span class="curio-badge curio-badge--muted">Default: null</span></div>
-Opens one of the plugin's UI surfaces with the selected items delivered via [`plugin.run`](../hooks/lifecycle.md#plugin-run): pass a window `id` from `windows[]` or `"tab:<id>"` for a tab from `tabs[]`. Mutually exclusive with `run`.
+Opens one of the plugin's UI surfaces with the selected items delivered via [`plugin.run`](../hooks/lifecycle.md#plugin-run): pass a window `id` from `windows[]` or `"view:<id>"` for a view from `views[]`. Mutually exclusive with `run`.
 
 ## actions[].run {#actions-run}
 <div class="curio-meta"><span class="curio-badge">string[]</span><span class="curio-badge curio-badge--muted">Default: []</span></div>
@@ -69,7 +69,7 @@ Full URL wildcard patterns matched case-insensitively when URLs are dropped, pas
 
 ## urls[].opens {#urls-opens}
 <div class="curio-meta"><span class="curio-badge">string | null</span><span class="curio-badge curio-badge--muted">Default: null</span></div>
-Window ID or `"tab:<id>"` opened with the matched URLs delivered in [`plugin.run`](../hooks/lifecycle.md#plugin-run). Mutually exclusive with `run`.
+Window ID or `"view:<id>"` opened with the matched URLs delivered in [`plugin.run`](../hooks/lifecycle.md#plugin-run). Mutually exclusive with `run`.
 
 ## urls[].run {#urls-run}
 <div class="curio-meta"><span class="curio-badge">string[]</span><span class="curio-badge curio-badge--muted">Default: []</span></div>

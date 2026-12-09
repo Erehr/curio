@@ -6,7 +6,7 @@ Scaffold, load and run a Curio plugin with the built-in starter generator or by 
 
 1. Open **Settings › Plugins** (++ctrl+comma++ › **Plugins**).
 2. Click **New example plugin** (the `+` document icon in the top-right bar).
-3. Choose one of the six starter templates (**Window**, **Tab**, **Widget**, **Format viewer**, **Program** or **URL handler**), pick a parent folder on disk and create it. Curio writes a working plugin folder, registers it and enables it for the current library.
+3. Choose one of the seven starter templates (**Window**, **View**, **Widget**, **Format viewer**, **Program**, **URL handler** or **Downloader**), pick a parent folder on disk and create it. Curio writes a working plugin folder, registers it and enables it for the current library.
 
 ## Structure
 
@@ -74,7 +74,7 @@ document.getElementById('list').replaceChildren(
 
 ## Run
 
-- **Launch a window or tab**: Open the **Plugins** menu in the toolbar, click the window's open button inside its expanded row in **Settings › Plugins** or select a tab from the Library sidebar.
+- **Launch a window or view**: Open the **Plugins** menu in the toolbar, click the window's open button inside its expanded row in **Settings › Plugins** or select a view from the Library sidebar.
 - **Place a widget**: Open **Edit layout** and drag your widget from the palette into the Inspector or Library sidebar, or set `default_visible: true` so it appears when matching items are selected.
 
 ## Permissions

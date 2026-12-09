@@ -50,7 +50,7 @@ curio.on('selection.changed', (ev) => {
   <span class="curio-badge curio-badge--muted">Wildcard: view.*</span>
 </div>
 
-Emitted when a window opens another folder, tag, location, quick view or plugin tab. Also emitted when search, Filter bar chips or font sample text change.
+Emitted when a window opens another folder, tag, location, quick view or plugin view. Also emitted when search, Filter bar chips or font sample text change.
 
 **Payload** (`View & { window: string }`): Carries `window` (the window label) plus every property of [`View`](../types/runtime.md#view), matching [`view.get`](../operations/view.md#view-get).
 

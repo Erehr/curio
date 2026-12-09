@@ -34,23 +34,23 @@ import ToolWindow from './tools/ToolWindow.vue'
 import PluginFrame from './plugins/PluginFrame.vue'
 import PageJobFrames from './plugins/PageJobFrames.vue'
 import { startPageJobs } from './plugins/pageJobs.js'
-import { PIN_TOP, baseOf, tabKey } from './layout/widgets.js'
+import { PIN_TOP, baseOf, viewKey } from './layout/widgets.js'
 
 const lay = computed(() => L())
 const shownLay = computed(() => shownL())
 const gridRef = ref(null)
-// Tab plugins opened so far; a tab whose plugin went away returns the view to the grid
-const visitedTabs = ref([])
-const tabsNow = computed(() => (S.contrib.tabs || []).map((t) => ({ ...t, key: tabKey(t) })))
-const openTabs = computed(() => tabsNow.value.filter((t) => visitedTabs.value.includes(t.key)))
-watch(() => S.view, (v) => v.startsWith('tab:') && !visitedTabs.value.includes(v) && visitedTabs.value.push(v), { immediate: true })
-watch(tabsNow, (list) => {
-  if (S.view.startsWith('tab:') && !list.some((t) => t.key === S.view)) S.view = 'grid'
+// View plugins opened so far; a view whose plugin went away returns the view to the grid
+const visitedViews = ref([])
+const viewsNow = computed(() => (S.contrib.views || []).map((v) => ({ ...v, key: viewKey(v) })))
+const openViews = computed(() => viewsNow.value.filter((v) => visitedViews.value.includes(v.key)))
+watch(() => S.view, (v) => v.startsWith('view:') && !visitedViews.value.includes(v) && visitedViews.value.push(v), { immediate: true })
+watch(viewsNow, (list) => {
+  if (S.view.startsWith('view:') && !list.some((v) => v.key === S.view)) S.view = 'grid'
 })
-// an action or an address opened a tab for something: a tab already loaded hears plugin.run again, one loading gets it as it starts
-const tabFrames = {}
-const tabRunOf = (t) => (S.tabRun?.key === t.key ? S.tabRun.data : { tab: t.id })
-watch(() => S.tabRun?.seq, () => S.tabRun && tabFrames[S.tabRun.key]?.run(S.tabRun.data))
+// an action or an address opened a view for something: a view already loaded hears plugin.run again, one loading gets it as it starts
+const viewFrames = {}
+const viewRunOf = (v) => (S.viewRun?.key === v.key ? S.viewRun.data : { view: v.id })
+watch(() => S.viewRun?.seq, () => S.viewRun && viewFrames[S.viewRun.key]?.run(S.viewRun.data))
 const mergedTab = ref('library')
 // the rail of icons a narrow sidebar becomes
 const railWidth = () => Math.round(rem(3.5))
@@ -291,12 +291,12 @@ void currentAspect
           <WelcomeScreen v-if="!S.libOpen" />
           <template v-else>
             <TagsView v-if="!S.viewer && S.view === 'tags'" />
-            <DisplaySpectrum v-else-if="!S.view.startsWith('tab:') && S.view !== 'tags' && shownLay.view === 'spectrum'" ref="gridRef" :class="{ behind: !!S.viewer }" :inert="!!S.viewer" />
-            <DisplayGrid v-else-if="!S.view.startsWith('tab:') && S.view !== 'tags'" ref="gridRef" :class="{ behind: !!S.viewer }" :inert="!!S.viewer" />
+            <DisplaySpectrum v-else-if="!S.view.startsWith('view:') && S.view !== 'tags' && shownLay.view === 'spectrum'" ref="gridRef" :class="{ behind: !!S.viewer }" :inert="!!S.viewer" />
+            <DisplayGrid v-else-if="!S.view.startsWith('view:') && S.view !== 'tags'" ref="gridRef" :class="{ behind: !!S.viewer }" :inert="!!S.viewer" />
             <ItemViewer v-if="S.viewer" />
           </template>
-          <!-- a Tab plugin's page stays loaded once opened, so going back to it finds it as it was -->
-          <div v-for="t in openTabs" v-show="S.libOpen && !S.viewer && S.view === t.key" :key="t.key" class="tab-page"><PluginFrame :ref="(el) => (tabFrames[t.key] = el)" :plugin="t.plugin" :page="t.page" role="tab" :visible="!S.viewer && S.view === t.key" :run="tabRunOf(t)" /></div>
+          <!-- a View plugin's page stays loaded once opened, so going back to it finds it as it was -->
+          <div v-for="v in openViews" v-show="S.libOpen && !S.viewer && S.view === v.key" :key="v.key" class="view-page"><PluginFrame :ref="(el) => (viewFrames[v.key] = el)" :plugin="v.plugin" :page="v.page" role="view" :visible="!S.viewer && S.view === v.key" :run="viewRunOf(v)" /></div>
           <div v-if="S.fileDrag" class="file-drop"><div class="file-drop-label"><AppIcon name="download" :size="22" />{{ fileDropText({ folder: S.fileDrag.folder, library: S.fileDrag.library }) }}</div></div>
         </div>
         <template v-if="showInspector && side === 'bottom'">
@@ -334,7 +334,7 @@ void currentAspect
 </template>
 
 <style scoped>
-.tab-page { position: absolute; inset: 0; }
+.view-page { position: absolute; inset: 0; }
 .shell { display: flex; flex-direction: column; height: 100vh; width: 100vw; }
 .app { flex: 1; min-height: 0; display: flex; height: 100%; width: 100%; background: var(--bg); }
 .pane { flex: none; height: 100%; }

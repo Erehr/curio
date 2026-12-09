@@ -1,6 +1,6 @@
 //! Plugin runtime.
 //!
-//! A plugin is a folder with `plugin.json`. Plugins extend the app declaratively (fields, extractors, widgets, actions, URL handlers, filters, sorts, panels, formats, theme variables), show pages of their own (windows, tabs, page widgets, viewers, a settings page), and run programs (actions, URL handlers, extractors, thumbnailers).
+//! A plugin is a folder with `plugin.json`. Plugins extend the app declaratively (fields, extractors, widgets, actions, URL handlers, filters, sorts, panels, formats, theme variables), show pages of their own (windows, views, page widgets, viewers, a settings page), and run programs (actions, URL handlers, extractors, thumbnailers).
 //!
 //! Isolation: a plugin never gets the database. Pages call the API through the window, programs with a token made for their run (`api::programs`), both with what was granted to the plugin. Failing plugins are logged and auto-disabled after 5 consecutive failures.
 //!

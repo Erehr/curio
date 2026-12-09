@@ -97,12 +97,12 @@ pub fn parse_manifest(text: &str) -> Result<Manifest, String> {
     if m.id.trim().is_empty() || m.name.trim().is_empty() {
         return Err("plugin.json needs an id and a name".into());
     }
-    // pages, layouts and calls find each of a plugin's widgets, windows, tabs and the like by its id
+    // pages, layouts and calls find each of a plugin's widgets, windows, views and the like by its id
     let kinds: [(&str, Vec<&str>); 9] = [
         ("widgets", m.widgets.iter().map(|x| x.id.as_str()).collect()),
         ("columns", m.columns.iter().map(|x| x.id.as_str()).collect()),
         ("windows", m.windows.iter().map(|x| x.id.as_str()).collect()),
-        ("tabs", m.tabs.iter().map(|x| x.id.as_str()).collect()),
+        ("views", m.views.iter().map(|x| x.id.as_str()).collect()),
         ("panels", m.panels.iter().map(|x| x.id.as_str()).collect()),
         ("actions", m.actions.iter().map(|x| x.id.as_str()).collect()),
         ("filters", m.filters.iter().map(|x| x.id.as_str()).collect()),

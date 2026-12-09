@@ -275,7 +275,7 @@ function activateSideKey(key, rows, shift = false) {
   }
   S.sideSel = { kind: null, ids: [], anchor: null }
   if (p.kind === 'quick') {
-    if (p.view === 'tags' || p.view.startsWith('tab:')) {
+    if (p.view === 'tags' || p.view.startsWith('view:')) {
       S.view = p.view
       S.viewer = null
     } else setScope(p.view)

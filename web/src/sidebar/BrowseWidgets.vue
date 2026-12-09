@@ -77,24 +77,24 @@ const quick = computed(() => {
 })
 // this widget, when it is one of the views above
 const trashItems = () => [{ label: t('sidebar.trash.empty'), icon: 'trash-x', command: () => (S.dialogs.confirm = { title: t('sidebar.trash.title'), body: t('sidebar.trash.body'), ok: () => run('item.purge', { all: true }) }) }]
-// a Tab plugin's page is a view like All tags
-const tabItem = (t) => ({ kind: `tab:${t.plugin}/${t.id}`, label: t.title, icon: t.icon || 'puzzle', tab: true })
+// a View plugin's page is a view like All tags
+const viewItem = (v) => ({ kind: `view:${v.plugin}/${v.id}`, label: v.title, icon: v.icon || 'puzzle', pluginView: true })
 const qItem = computed(() => {
-  if (props.id.startsWith('tab:')) {
-    const t = S.contrib.tabs?.find((x) => `tab:${x.plugin}/${x.id}` === props.id)
-    return t ? tabItem(t) : null
+  if (props.id.startsWith('view:')) {
+    const v = S.contrib.views?.find((x) => `view:${x.plugin}/${x.id}` === props.id)
+    return v ? viewItem(v) : null
   }
   return props.id.startsWith('q.') ? quick.value.find((x) => x.kind === props.id.slice(2)) : null
 })
 function clickQuick(item, fromPanel = false) {
   if (fromPanel) focusSide('quick:' + item.kind)
   S.sideSel = { kind: null, ids: [], anchor: null }
-  if (item.kind === 'tags' || item.tab) {
+  if (item.kind === 'tags' || item.pluginView) {
     S.view = item.kind
     S.viewer = null
   } else setScope(item.kind)
 }
-const isActive = (item) => (item.kind === 'tags' || item.tab ? S.view === item.kind : S.view === 'grid' && S.scope.kind === item.kind)
+const isActive = (item) => (item.kind === 'tags' || item.pluginView ? S.view === item.kind : S.view === 'grid' && S.scope.kind === item.kind)
 
 // ---------------------------------------------------------------- menus
 const libName = computed(() => (S.startup.current || '').split(/[\\/]/).pop()?.replace(/\.curio$/, '') || t('sidebar.library'))

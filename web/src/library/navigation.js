@@ -199,7 +199,7 @@ export function goForward() {
 export function scopeTitle() {
   const { kind, id } = S.scope
   if (S.view === 'tags') return S.tagTitle || t('library.allTags', { count: S.sidebar.tags.length })
-  if (S.view.startsWith('tab:')) return S.contrib.tabs?.find((t) => `tab:${t.plugin}/${t.id}` === S.view)?.title || t('library.plugin')
+  if (S.view.startsWith('view:')) return S.contrib.views?.find((v) => `view:${v.plugin}/${v.id}` === S.view)?.title || t('library.plugin')
   if (['all', 'favorites', 'uncategorized', 'untagged', 'recent', 'random', 'trash', 'missing'].includes(kind)) return t(`library.views.${kind}`)
   const find = (list) => list.find((x) => x.id === id)
   if (kind === 'folder') return find(S.sidebar.folders)?.name || t('library.views.folder')

@@ -339,4 +339,4 @@ Close the standalone plugin window hosting this page, or close a popover opened 
 { "success": true }
 ```
 
-**Events and errors** Returns `403 not_allowed` if called from a widget, tab or viewer page.
+**Events and errors** Returns `403 not_allowed` if called from a widget, view or viewer page.
