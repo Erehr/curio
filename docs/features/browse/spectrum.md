@@ -9,11 +9,11 @@
 
 ## Open
 
-Switch to **Spectrum** from the **Layout** popover or its toolbar shortcut in any scope: **All**, **Favorites**, a **Folder**, a **Smart folder**, a **Location** or search results.
+Switch to **Spectrum** from the **Display** popover or its toolbar shortcut in any scope: **All**, **Favorites**, a **Folder**, a **Smart folder**, a **Location** or search results.
 
 - Spectrum respects active **Filter bar** filters and your **Search** query.
 - When **Show subfolders** is on, subfolder cards form a centered 4:3 cluster inside a ring at the center of the wheel. Cards are ordered by cover color (or folder color) to match the surrounding hues.
-- Toggle **Show subfolder contents** in the **Layout** popover to switch between direct assets and recursive subfolder contents.
+- Toggle **Show subfolder contents** in the **Display** popover to switch between direct assets and recursive subfolder contents.
 
 ## Color map
 

@@ -1,12 +1,12 @@
 # Views
 
-Switch views and configure captions, columns, sorting and grouping from the **Layout** popover in the top toolbar. You can apply view settings globally or override them per folder.
+Switch layouts and configure captions, columns, sorting and grouping from the **Display** popover in the top toolbar. You can apply display settings globally or override them per folder.
 
 ## Layouts
 
 Curio includes five layouts for browsing results:
 
-| View | Layout geometry | Best for |
+| Layout | Geometry | Best for |
 |---|---|---|
 | **Grid** | Uniform fixed-ratio cards with optional captions below each thumbnail. Thumbnails fill their tiles. | Mixed media, folders and icon sets. |
 | **Masonry** | Vertical columns that preserve each asset's aspect ratio, including custom covers and book or comic covers. | Mixed portrait and landscape art, photos, posters and ebooks. |
@@ -14,16 +14,16 @@ Curio includes five layouts for browsing results:
 | **List** | Virtualized table rows with sortable, resizable and reorderable columns, including custom fields and font previews. | Comparing dimensions, file sizes, dates, extensions and metadata. |
 | **Spectrum** | 2D radial color map arranging assets by dominant hue and lightness. | Color exploration. See [Explore colors with Spectrum](spectrum.md). |
 
-Drag the **Size** slider in the **Layout** popover, or hold ++ctrl++ and scroll the mouse wheel over the grid, to resize thumbnail cards and subfolder tiles.
+Drag the **Size** slider in the **Display** popover, or hold ++ctrl++ and scroll the mouse wheel over the grid, to resize thumbnail cards and subfolder tiles.
 
 ## Captions & cards
 
-Configure card details in the **Layout** popover for Grid, Masonry and Justified views (caption toggles do not appear in Spectrum; List view keeps only **Show extension**, which ends each row's name):
+Configure card details in the **Display** popover for Grid, Masonry and Justified layouts (caption toggles do not appear in Spectrum; List view keeps only **Show extension**, which ends each row's name):
 
 - **Show name**, **Show extension**, **Show dimensions**, **Show note**: Choose which caption lines appear below cards. Pixel dimensions appear only for image and video assets; books, PDFs and archives do not fall back to file size.
 - **Show format badges**: Shows compact format, duration, animation and grouped-file badges on thumbnails.
 - **Explicit blur**: Assets flagged as **Explicit** show a 10 px blur over thumbnails across Grid, Masonry, Justified, List and Spectrum views. They remain unblurred in the Inspector preview and full viewer.
-- **Show subfolders** and **Show subfolder contents**: Independent toggles in the **Layout** popover. When **Show subfolders** is on, immediate subfolders appear above the grid as 4:3 cover-stack cards (or rows in List view) scaled by **Size**. Single-click selects a subfolder card; double-click or ++enter++ opens it.
+- **Show subfolders** and **Show subfolder contents**: Independent toggles in the **Display** popover. When **Show subfolders** is on, immediate subfolders appear above the grid as 4:3 cover-stack cards (or rows in List view) scaled by **Size**. Single-click selects a subfolder card; double-click or ++enter++ opens it.
 
 ## List columns
 
@@ -40,7 +40,7 @@ In **List** view, right-click the table header or open the column picker to show
 
 ## Sorting
 
-Open **Sort by** in the **Layout** popover or click a List column header to sort ascending or descending:
+Open **Sort by** in the **Display** popover or click a List column header to sort ascending or descending:
 
 - **Standard properties**: Date added, Date modified, Date created, Name, Extension, File size, Rating, Dimensions, Duration and Random. Folders carrying a saved manual order (such as imported Eagle folders) also show **Manual** while that order is active.
 - **Custom fields**: Any sortable indexed custom or plugin field. Sorting by a primary field with a paired secondary field (such as **Series** and **Number in series**) breaks ties ascending by the secondary field. Paired secondary fields do not appear separately in **Sort by** or **Group by**.

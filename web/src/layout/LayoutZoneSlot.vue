@@ -44,8 +44,8 @@ const pageEmpty = ref(false)
 const filtersOff = computed(() => base.value === 'filters' && L().filterbar === false && !S.customize)
 // a viewer page's control shows while the page gives it
 const toolOff = computed(() => !!info.value?.tool && !S.customize && !supplied(info.value.tool))
-// a widget for one view of the items shows while they are in it
-const viewOff = computed(() => !!info.value?.view && !S.customize && L().view !== info.value.view)
+// a widget for one display layout shows while items are in it
+const viewOff = computed(() => !!info.value?.display && !S.customize && L().layout !== info.value.display)
 const headOnly = computed(() => !props.popup && S.customize && props.mode !== 'bar' && (info.value?.scroll || info.value?.when))
 // too wide for where it sits: its icon, opening it in a popup (in a toolbar a widget about the selection waits, greyed; in a compact sidebar it hides like in an open one)
 const collapsed = computed(() => {

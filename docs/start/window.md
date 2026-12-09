@@ -41,7 +41,7 @@ The top **Toolbar** holds common controls:
 - **Back and forward** (++alt+left++ / ++alt+right++): Step through browsing history. While the viewer is open, **Back** closes it first.
 - **Breadcrumb**: Shows the current scope (such as a nested folder path or location directory). Click any parent segment to jump up the tree.
 - **Search** (++ctrl+f++): Accepts plain words, prefix queries and [Query language](../api/query/syntax.md) expressions, with a menu to choose which fields plain text searches.
-- **Filters**, **Layout** (Grid, Masonry, Justified, List, Spectrum, thumbnail size slider, captions, Sort by, Group by, Show subfolders and Show subfolder contents) and **Library / Inspector** toggles.
+- **Filters**, **Display** (Grid, Masonry, Justified, List, Spectrum, thumbnail size slider, captions, Sort by, Group by, Show subfolders and Show subfolder contents) and **Library / Inspector** toggles.
 
 Move, hide or add widgets (including plugin buttons) in [Arrange the window](../features/customize/layout.md).
 

@@ -90,7 +90,7 @@ export const WIDGETS = {
   zoom: { icon: 'zoom-in', group: 'toolbar' },
   plugins: { icon: 'puzzle-2', group: 'toolbar', form: 'launcher' },
   actions: { icon: 'bolt', group: 'toolbar', form: 'launcher' },
-  layout: { icon: 'layout', group: 'toolbar', form: 'launcher' },
+  display: { icon: 'layout', group: 'toolbar', form: 'launcher' },
   filtertoggle: { icon: 'adjustments', group: 'toolbar', form: 'launcher' },
   search: { icon: 'search', group: 'toolbar' },
   fontsample: { icon: 'typography', group: 'toolbar', hint: true, needs: 'fontColumn' },
@@ -140,8 +140,8 @@ export const WIDGETS = {
   'w.batch': { icon: 'stack-2', group: 'item', scroll: true, panel: true, when: 'many', headless: true },
   't.best': { icon: 'star', group: 'tags', scroll: true, panel: true, headless: true },
   'w.summary': { icon: 'info-circle', group: 'item', scroll: true, panel: true, when: 'none', headless: true },
-  // `view`: shown only while the items are in that view (Layout in the toolbar)
-  'w.spectrum': { icon: 'color-filter', group: 'browse', scroll: true, panel: true, when: 'none', headless: true, view: 'spectrum', hint: true },
+  // `display`: shown only while the items use that display layout (Display in the toolbar)
+  'w.spectrum': { icon: 'color-filter', group: 'browse', scroll: true, panel: true, when: 'none', headless: true, display: 'spectrum', hint: true },
 }
 
 // the edit window's sections, in order; their names are `layout.groups.<id>` in the catalogs
@@ -207,7 +207,7 @@ export const PIN_BOTTOM = 'pin.bottom'
 export function defaultZones(sections = { smart: true, folders: true, tags: false, locations: true, panels: true }) {
   const lists = ['favorites', 'smart', 'folders', 'tags', 'locations', 'libraries', 'panels'].filter((k) => sections[k] || (sections[k] === undefined && k === 'favorites'))
   return {
-    toolbar: ['librarytoggle', 'nav', 'title', 'shuffle', 'spacer', 'plugins', 'actions', 'layout', 'filtertoggle', 'search', 'inspectortoggle'],
+    toolbar: ['librarytoggle', 'nav', 'title', 'shuffle', 'spacer', 'plugins', 'actions', 'display', 'filtertoggle', 'search', 'inspectortoggle'],
     filterbar: ['filters'],
     library: ['row', 'libswitcher', PIN_TOP, ...QUICK, ...lists, 'spacer@3', PIN_BOTTOM, 'libfilter'],
     // nothing selected: what is in view (the library, a folder or several)

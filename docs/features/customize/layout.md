@@ -1,6 +1,6 @@
 # Layout
 
-Curio organizes its window in four levels: **window orientation**, **screen**, **zone** and **widget**. Each orientation (Landscape or Portrait) holds per-screen layouts of zones (**Toolbar**, **Filter bar**, **Library**, **Inspector**) filled with draggable widgets. Open **Layout button › Edit layout** or **Main menu › Edit layout** to rearrange controls.
+Curio organizes its window in four levels: **window orientation**, **screen**, **zone** and **widget**. Each orientation (Landscape or Portrait) holds per-screen layouts of zones (**Toolbar**, **Filter bar**, **Library**, **Inspector**) filled with draggable widgets. Open **Display button › Edit layout** or **Main menu › Edit layout** to rearrange controls.
 
 ## Screens
 

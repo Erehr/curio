@@ -3,8 +3,8 @@ import { defaultZones } from './widgets.js'
 import { t } from '../shared/i18n.js'
 
 // Saved layouts of another version start again from the default.
-// 9: the Inspector of selected items comes from the screen of their kind
-export const LAYOUT_V = 9
+// 10: the Display toolbar widget replaced Layout
+export const LAYOUT_V = 10
 
 export const PANEL_KEYS = ['library', 'inspector', 'libraryWidth', 'inspectorWidth', 'inspectorHeight', 'libraryCompact', 'libraryDock', 'inspectorDock', 'inspectorCompact', 'merged', 'mergeMode', 'splitRatio', 'filterbar', 'dockLayout', 'dockColumns', 'dockItemWidth']
 /** What a layout holds; every other key of `L()` is the shared view. */
@@ -29,7 +29,7 @@ export function defaultArrangement() {
 
 export function defaultDisplay() {
   return {
-    view: 'masonry', size: 200, gap: 8, showName: false, showExt: false,
+    layout: 'masonry', size: 200, gap: 8, showName: false, showExt: false,
     extBadge: true, showSubfolders: true, subfolders: false,
     // fields shown below cards in tile views
     cardFields: [],
@@ -65,13 +65,7 @@ export const isBuiltinLayout = (n) => Object.hasOwn(BUILTIN_LAYOUTS, n)
 /** A layout's name as shown: a built-in's is kept by its English key and shown in the window's language. */
 export const layoutLabel = (n) => (isBuiltinLayout(n) ? t(`layout.builtin.${n}`) : n)
 
-const SIZE_KEYS = new Set(['libraryWidth', 'inspectorWidth', 'inspectorHeight', 'splitRatio'])
-const SHAPE_KEYS = PANEL_KEYS.filter((k) => !SIZE_KEYS.has(k))
-const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o[k] !== undefined).map((k) => [k, o[k]]))
 const json = (x) => JSON.stringify(x ?? null)
-// sizes drift as panels are dragged, so two layouts differing only in them are the same layout
-const shapeOf = (l) => json(pick({ ...defaultPanels(), ...l }, SHAPE_KEYS))
-export const sameShape = (a, b) => shapeOf(a) === shapeOf(b)
 
 /** The same panels, zones and screens; widths are what dragging changes, so they count too. */
 export function sameArrangement(a, b) {
@@ -81,55 +75,10 @@ export function sameArrangement(a, b) {
 /** A built-in layout the user changed, which its card can restore. */
 export const changedBuiltin = (name, stored) => isBuiltinLayout(name) && !!stored && !sameArrangement(stored, BUILTIN_LAYOUTS[name]())
 
-/** The arrangement of an old workspace, with this version's defaults for what it lacks. */
-const arrangementOf = (w) => ({ ...defaultArrangement(), ...pick(w, ARRANGE_KEYS), screens: w.screens || {}, zonesV: LAYOUT_V })
-
 function freeLayoutName(base, taken) {
   let name = base
   for (let n = 2; isBuiltinLayout(name) || taken[name]; n++) name = `${base} ${n}`
   return name
-}
-
-/**
- * Workspaces (one horizontal arrangement, its vertical copy, and the view) become layouts, the two chosen for the shapes, and the active workspace's view.
- * A workspace shaped as a built-in or as one already kept becomes that layout; the active workspace's sizes and widgets are kept in it.
- * Returns `{ layouts, layoutFor, display }`.
- */
-export function migrateWorkspaces(workspaces, active) {
-  const layouts = {}
-  const layoutFor = { ...DEFAULT_FOR }
-  let display = defaultDisplay()
-  const match = (a) => Object.keys(BUILTIN_LAYOUTS).find((n) => sameShape(BUILTIN_LAYOUTS[n](), a)) || Object.keys(layouts).find((n) => !isBuiltinLayout(n) && sameShape(layouts[n], a))
-  const keep = (base, a, chosen) => {
-    const m = match(a)
-    if (!m) {
-      const n = freeLayoutName(base, layouts)
-      layouts[n] = a
-      return n
-    }
-    if (chosen && !(isBuiltinLayout(m) && sameArrangement(a, BUILTIN_LAYOUTS[m]()))) layouts[m] = a
-    return m
-  }
-  // the active workspace first, so the layouts it is folded into keep its sizes and widgets
-  const entries = Object.entries(workspaces || {}).sort(([a], [b]) => (a === active ? -1 : b === active ? 1 : 0))
-  for (const [name, w] of entries) {
-    // a workspace of an older zones version would have started again from the default
-    if (!w || w.zonesV !== LAYOUT_V) continue
-    const chosen = name === active
-    const h = arrangementOf(w)
-    const hName = keep(name, h, chosen)
-    // the vertical arrangement was made on its own as the horizontal panels with the Inspector under the grid, and zones as a copy; only panels set apart from that make a layout of its own
-    const autoVertical = { ...pick(w, PANEL_KEYS), inspectorDock: 'bottom' }
-    const vertical = { ...h, ...pick({ ...autoVertical, ...w.vertical }, PANEL_KEYS), zones: w.zonesVertical || h.zones, screens: w.screensVertical || {}, zonesV: LAYOUT_V }
-    const changed = !sameShape(vertical, autoVertical)
-    const vName = changed || sameShape(vertical, BUILTIN_LAYOUTS.Vertical()) ? keep(`${hName} vertical`, vertical, chosen) : DEFAULT_FOR.vertical
-    if (chosen) {
-      layoutFor.horizontal = hName
-      layoutFor.vertical = vName
-      display = { ...display, ...Object.fromEntries(Object.entries(w).filter(([k]) => !isArrangeKey(k) && !['vertical', 'zonesVertical', 'screensVertical'].includes(k))) }
-    }
-  }
-  return { layouts, layoutFor, display }
 }
 
 /** Stored layouts and choices under the built-ins' earlier names take their new ones; `namesV` is the names version they were saved with. */

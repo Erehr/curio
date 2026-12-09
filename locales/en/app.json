@@ -1802,8 +1802,8 @@
       "actions": {
         "label": "Actions button"
       },
-      "layout": {
-        "label": "Layout button"
+      "display": {
+        "label": "Display button"
       },
       "filtertoggle": {
         "label": "Filters button"
@@ -2018,7 +2018,7 @@
     },
     "pinTop": "Pinned above · scrolls below",
     "pinBottom": "Scrolls above · pinned below",
-    "views": {
+    "display": {
       "masonry": "Masonry",
       "justified": "Justified",
       "grid": "Grid",
@@ -2119,7 +2119,7 @@
       "hideInspector": "Hide Inspector",
       "compactInspector": "Compact",
       "plugins": "Plugins",
-      "layout": "Layout",
+      "display": "Display",
       "filters": "Filters",
       "colors": "Syntax colors"
     },

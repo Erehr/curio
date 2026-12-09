@@ -51,7 +51,7 @@ Register a custom display type label with `formats[].type`:
 
 While the plugin is enabled, matching items appear under **Books** (or **Models**, etc.) in:
 
-- **Layout › Group by › Type**
+- **Display › Group by › Type**
 - The **Types** Filter bar popover
 - The List view **Type** column
 
@@ -59,7 +59,7 @@ Their underlying `Item.kind` stays a built-in item kind (such as `"document"` or
 
 ## Group by field
 
-Every indexed single-value custom field appears in **Layout › Group by** across Grid, Masonry, Justified and List views (Spectrum does not group items). Paired secondary fields (fields with `pair` set) are omitted from standalone **Sort by** and **Group by** menus because they sort as tie-breakers beneath their primary field.
+Every indexed single-value custom field appears in **Display › Group by** across Grid, Masonry, Justified and List views (Spectrum does not group items). Paired secondary fields (fields with `pair` set) are omitted from standalone **Sort by** and **Group by** menus because they sort as tie-breakers beneath their primary field.
 
 ## Display vs companions
 

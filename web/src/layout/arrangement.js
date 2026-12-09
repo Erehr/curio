@@ -23,7 +23,7 @@ export const panelsFor = (aspect) => arrangement(aspect)
 export const badgeShown = (l) => l.extBadge !== false && l.extBadge !== 'none'
 
 // the view settings a library's All view and each folder, smart folder or location can have of their own
-const FOLDER_VIEW_KEYS = ['view', 'size', 'sort', 'group', 'showName', 'showExt', 'extBadge', 'cardFields', 'listCols', 'listAutoFit']
+const FOLDER_VIEW_KEYS = ['layout', 'size', 'sort', 'group', 'showName', 'showExt', 'extBadge', 'cardFields', 'listCols', 'listAutoFit']
 const FOLDER_VIEW_SET = new Set(FOLDER_VIEW_KEYS)
 const LIB_VIEW_KEY = 'all'
 const folderParent = computed(() => new Map(S.sidebar.folders.map((f) => [f.id, f.parent_id ?? null])))

@@ -51,11 +51,11 @@ const subMenuTarget = ref(null)
 const band = ref(null)
 const PAD = 12
 
-const isList = computed(() => lay.value.view === 'list')
+const isList = computed(() => lay.value.layout === 'list')
 // the extension has a toggle of its own: it ends the name, or stands alone in the line below without one
 const bareTitle = (it) => (it.ext && it.title.toLowerCase().endsWith('.' + it.ext.toLowerCase()) ? it.title.slice(0, -it.ext.length - 1) : it.title)
 const shownTitle = (it) => (lay.value.showExt && it.ext ? `${bareTitle(it)}.${it.ext}` : bareTitle(it))
-const cardLines = computed(() => (isList.value || lay.value.view === 'spectrum' ? [] : activeCardFields(lay.value, S.sidebar.fields, S.contrib.columns)))
+const cardLines = computed(() => (isList.value || lay.value.layout === 'spectrum' ? [] : activeCardFields(lay.value, S.sidebar.fields, S.contrib.columns)))
 const extLine = computed(() => lay.value.showExt && !lay.value.showName && !cardLines.value.some((f) => f.id === 'ext'))
 // card fields only reserve space on cards that have a value for them; in Grid and Justified rows every card keeps its row's tallest caption
 const CAP_PAD = 0.28
@@ -65,7 +65,7 @@ const TAGS_H = 1.68
 const capPadPx = computed(() => Math.round(rem(CAP_PAD) * spacingScale()))
 const caption = computed(() => {
   const l = lay.value
-  if (l.view === 'list' || l.view === 'spectrum') return 0
+  if (l.layout === 'list' || l.layout === 'spectrum') return 0
   const h = (l.showName ? Math.round(rem(NAME_H)) : 0) + (extLine.value ? Math.round(rem(INFO_H)) : 0)
   return h ? capPadPx.value + h : 0
 })
@@ -111,7 +111,7 @@ watch(
 const subs = computed(() => (lay.value.showSubfolders === false ? [] : scopeSubs()))
 const hasSubs = computed(() => subs.value.length > 0)
 const subCapH = computed(() => Math.round(rem(0.28) * spacingScale()) + Math.round(rem(1.33)) + Math.round(rem(1.12)) + Math.round(rem(0.21)))
-const subLayout = computed(() => computeFolderSection(lay.value.view, subs.value.length, contentW.value, lay.value.size, gapPx.value, rowH.value, subCapH.value, headH.value, !!lay.value.subfoldersClosed, secGap.value))
+const subLayout = computed(() => computeFolderSection(lay.value.layout, subs.value.length, contentW.value, lay.value.size, gapPx.value, rowH.value, subCapH.value, headH.value, !!lay.value.subfoldersClosed, secGap.value))
 const subStackPad = computed(() => (subLayout.value.faceH >= 56 ? Math.round(Math.min(8, Math.max(4, subLayout.value.faceH * 0.05))) : 0))
 const subIconSize = computed(() => Math.min(48, Math.max(20, Math.round((subLayout.value.w[0] || lay.value.size) / 4))))
 const subListIcon = computed(() => Math.min(28, Math.max(18, Math.round(rowH.value * 0.55))))
@@ -170,7 +170,7 @@ function subCellText(c, sub) {
 // ---------------------------------------------------------------- item sections (Group by + Contents below Subfolders)
 const collapsedGroups = reactive(new Set())
 watch(
-  () => [S.resultsScope?.kind, S.resultsScope?.id, S.resultsScope?.path, S.resultsScope?.ids?.join(), lay.value.view, lay.value.group?.key, lay.value.group?.field, lay.value.group?.desc],
+  () => [S.resultsScope?.kind, S.resultsScope?.id, S.resultsScope?.path, S.resultsScope?.ids?.join(), lay.value.layout, lay.value.group?.key, lay.value.group?.field, lay.value.group?.desc],
   () => collapsedGroups.clear(),
 )
 const itemGroups = computed(() => {
@@ -214,9 +214,9 @@ const layoutRef = computed(() => {
   void S.resultsVer
   void collapsedGroups.size
   const l = lay.value
-  const size = l.view === 'list' ? listRowHeight(l.size) / 0.22 : l.view === 'justified' ? l.size * 0.9 : l.size
+  const size = l.layout === 'list' ? listRowHeight(l.size) / 0.22 : l.layout === 'justified' ? l.size * 0.9 : l.size
   const secOpts = itemGroups.value ? { groups: itemGroups.value, collapsed: collapsedGroups, headerH: headH.value, sectionGap: secGap.value, collapsedGap: collapsedGap.value } : null
-  return layoutFor(S.results, l.view, contentW.value, size, gapPx.value, caption.value, cardInfoH.value, cardTagsH.value, capPadPx.value, secOpts)
+  return layoutFor(S.results, l.layout, contentW.value, size, gapPx.value, caption.value, cardInfoH.value, cardTagsH.value, capPadPx.value, secOpts)
 })
 
 // Every picture is a request of its own that costs about half a millisecond whatever its size, one at a time.
@@ -432,10 +432,10 @@ function anchorOf(L0, top0, sc) {
 const ANCHOR_HOLD_MS = 600
 let held = null
 watch(
-  () => [layoutRef.value, itemsTop.value, lay.value.size, lay.value.view],
-  async ([L1, top1, size1, view1], [L0, top0, size0, view0]) => {
+  () => [layoutRef.value, itemsTop.value, lay.value.size, lay.value.layout],
+  async ([L1, top1, size1, layout1], [L0, top0, size0, layout0]) => {
     const sc = scroller.value
-    if (!sc || size1 === size0 || view1 !== view0 || !L0?.y || !L1?.y) return
+    if (!sc || size1 === size0 || layout1 !== layout0 || !L0?.y || !L1?.y) return
     const now = performance.now()
     const a = held && now < held.until ? held : anchorOf(L0, top0, sc)
     held = a && { ...a, until: now + ANCHOR_HOLD_MS }

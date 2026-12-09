@@ -2,7 +2,7 @@
 import { toRaw } from 'vue'
 import { call, errorText } from '../platform/ipc.js'
 import { BUILTIN } from '../shared/theme.js'
-import { isBuiltinLayout, migrateWorkspaces, renameLayouts, LAYOUT_NAMES_V, LAYOUT_V, defaultArrangement, DEFAULT_FOR, defaultDisplay } from '../layout/layouts.js'
+import { isBuiltinLayout, renameLayouts, LAYOUT_NAMES_V, LAYOUT_V, defaultArrangement, DEFAULT_FOR, defaultDisplay } from '../layout/layouts.js'
 import { DEFAULT_KEYS } from './shortcuts.js'
 import { S, DEFAULT_UI } from './state.js'
 import { toast } from './notify.js'
@@ -244,13 +244,9 @@ export function mergeUi(ui) {
   if (!['seek', 'volume', 'navigate'].includes(out.videoWheel)) out.videoWheel = def.videoWheel
   // shortcuts of actions this version doesn't have; plugins' stay, for a plugin that is off or not yet loaded
   out.keys = Object.fromEntries(Object.entries(out.keys || {}).filter(([id]) => id in DEFAULT_KEYS || id.startsWith('plugin:')))
-  // workspaces of 0.8.11 and before: an arrangement and the view together, with a vertical copy
-  if (ui.workspaces && !ui.layouts) Object.assign(out, migrateWorkspaces(ui.workspaces, ui.workspace))
   // layouts saved before names were versioned (0.8.12 to 0.8.14) are of version 1
   Object.assign(out, renameLayouts(out.layouts, out.layoutFor, ui.layouts ? ui.layoutNamesV || 1 : LAYOUT_NAMES_V))
   out.layoutNamesV = Math.max(ui.layoutNamesV || 0, LAYOUT_NAMES_V)
-  delete out.workspaces
-  delete out.workspace
   out.layouts = Object.fromEntries(Object.entries(out.layouts || {}).filter(([, l]) => l?.zonesV === LAYOUT_V).map(([n, l]) => [n, knownModes({ ...defaultArrangement(), ...l })]))
   // add the Custom fields widget once to saved screen layouts that already had Properties
   if (!out.fieldsWidgetMigrated) {
@@ -264,10 +260,9 @@ export function mergeUi(ui) {
   }
   out.layoutFor = { ...DEFAULT_FOR, ...out.layoutFor }
   for (const slot of ['horizontal', 'vertical']) if (!out.layouts[out.layoutFor[slot]] && !isBuiltinLayout(out.layoutFor[slot])) out.layoutFor[slot] = DEFAULT_FOR[slot]
-  const rawDisplay = ui.display
-  out.display = { ...defaultDisplay(), ...(out.display || {}), ...(rawDisplay || {}) }
+  out.display = { ...defaultDisplay(), ...(out.display || {}), ...(ui.display || {}) }
   out.display.group = { ...defaultDisplay().group, ...(out.display.group || {}) }
-  if (!VIEWS.includes(out.display.view)) out.display.view = defaultDisplay().view
+  if (!DISPLAY_LAYOUTS.includes(out.display.layout)) out.display.layout = defaultDisplay().layout
   // the name was outside the columns until 1.1.0, always first; migrate once so hiding Name stays saved
   if (!out.listNameColumnMigrated) {
     if (!(out.display.listCols || []).some((c) => c.id === 'name')) out.display.listCols = [{ id: 'name', w: 300 }, ...(out.display.listCols || [])]
@@ -300,7 +295,7 @@ export function mergeUi(ui) {
   return out
 }
 
-const VIEWS = ['grid', 'justified', 'masonry', 'list', 'spectrum']
+const DISPLAY_LAYOUTS = ['grid', 'justified', 'masonry', 'list', 'spectrum']
 const DOCK_LAYOUTS = ['column', 'grid', 'masonry', 'row']
 /** A mode this version doesn't have (a renamed one) would leave the grid empty. */
 function knownModes(l) {

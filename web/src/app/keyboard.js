@@ -76,7 +76,7 @@ function runAction(id) {
   const layoutOf = { 'layout.masonry': 'masonry', 'layout.justified': 'justified', 'layout.grid': 'grid', 'layout.list': 'list', 'layout.spectrum': 'spectrum' }
   const scopes = { 'go.all': 'all', 'go.uncategorized': 'uncategorized', 'go.untagged': 'untagged', 'go.recent': 'recent', 'go.random': 'random', 'go.trash': 'trash' }
   if (layoutOf[id]) {
-    l.view = layoutOf[id]
+    l.layout = layoutOf[id]
     return saveUi()
   }
   if (scopes[id]) return setScope(scopes[id])

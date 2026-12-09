@@ -232,9 +232,9 @@ watch(
     lay.value.sort.key,
     lay.value.sort.field,
     lay.value.sort.desc,
-    lay.value.view === 'spectrum' ? 'none' : lay.value.group?.key || 'none',
-    lay.value.view === 'spectrum' ? '' : lay.value.group?.field || '',
-    lay.value.view === 'spectrum' ? false : !!lay.value.group?.desc,
+    lay.value.layout === 'spectrum' ? 'none' : lay.value.group?.key || 'none',
+    lay.value.layout === 'spectrum' ? '' : lay.value.group?.field || '',
+    lay.value.layout === 'spectrum' ? false : !!lay.value.group?.desc,
     !!lay.value.subfolders,
     cardFieldsFor(lay.value).join(','),
   ],
@@ -291,7 +291,7 @@ void currentAspect
           <WelcomeScreen v-if="!S.libOpen" />
           <template v-else>
             <TagsView v-if="!S.viewer && S.view === 'tags'" />
-            <DisplaySpectrum v-else-if="!S.view.startsWith('view:') && S.view !== 'tags' && shownLay.view === 'spectrum'" ref="gridRef" :class="{ behind: !!S.viewer }" :inert="!!S.viewer" />
+            <DisplaySpectrum v-else-if="!S.view.startsWith('view:') && S.view !== 'tags' && shownLay.layout === 'spectrum'" ref="gridRef" :class="{ behind: !!S.viewer }" :inert="!!S.viewer" />
             <DisplayGrid v-else-if="!S.view.startsWith('view:') && S.view !== 'tags'" ref="gridRef" :class="{ behind: !!S.viewer }" :inert="!!S.viewer" />
             <ItemViewer v-if="S.viewer" />
           </template>
