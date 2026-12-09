@@ -1,0 +1,4252 @@
+{
+  "meta": {
+    "name": "简体中文"
+  },
+  "app": {
+    "windowControls": {
+      "alwaysOnTop": "始终置顶",
+      "minimize": "最小化",
+      "maximize": "最大化",
+      "close": "关闭"
+    },
+    "toasts": {
+      "undo": "撤销"
+    },
+    "drops": {
+      "theFolder": "文件夹",
+      "thisFolder": "此文件夹",
+      "restore": "将 {count} 个项目还原到 {name}",
+      "copy": "将 {count} 个项目复制到 {name}",
+      "moveIn": "将 {count} 个项目移入 {name}（按 Shift 建立链接，按 Ctrl 复制）",
+      "link": "将 {count} 个项目链接到 {name}",
+      "linkKeeping": "将 {count} 个项目链接到 {name}，保留在 {from}",
+      "move": "将 {count} 个项目从 {from} 移到 {name}（按 Shift 建立链接，按 Ctrl 复制）",
+      "tag": "为 {count} 个项目添加标签 {name}",
+      "trash": "将 {count} 个项目移到回收站",
+      "plugin": "将 {count} 个项目发送给插件",
+      "nowhere": "{count}项：放在文件夹或标签上，或到外面复制文件",
+      "openLibrary": "打开此库",
+      "copyInto": "复制到 {name}",
+      "copyIntoLibrary": "复制到库"
+    },
+    "copiedPaths": "收到{count}条路径",
+    "restore": {
+      "title": "此资料库有问题",
+      "body": "{problems} 继续看到备份并恢复备份，或取消它，继续原样工作。"
+    },
+    "dropLinksOnLibrary": "将链接拖到资料库窗口",
+    "ask": {
+      "headers": {
+        "confirm": "确认",
+        "prompt": "Enter 文本",
+        "field": "选择字段",
+        "color": "选择颜色",
+        "pair": "连接扩展"
+      },
+      "perms": {
+        "libraryRead": "查看资料库列表",
+        "metadataRead": "读取项目、文件夹和标签",
+        "metadataWrite": "编辑标签、注释和评分",
+        "organize": "创建文件夹和标签",
+        "filesWrite": "添加文件",
+        "filesOutside": "此计算机上其它位置的联系人文件"
+      },
+      "askedBy": "由 {name} 请求",
+      "filter": "筛选",
+      "nothing": "没有什么可选择的",
+      "pair": {
+        "wants": "{name}想要添加到您的资料库。",
+        "code": "只有在扩展显示此代码时才允许。",
+        "may": "它可能{perms}。",
+        "all": "所有资料库",
+        "some": "只有这些",
+        "allow": "允许",
+        "deny": "拒绝"
+      }
+    },
+    "example": {
+      "kinds": {
+        "window": {
+          "label": "窗口",
+          "hint": "在自己的窗口中打开一个页面，包含选中的项目。"
+        },
+        "tab": {
+          "label": "选项卡",
+          "hint": "网格旁边的视图。 显示最优级的图片。"
+        },
+        "widget": {
+          "label": "部件",
+          "hint": "检查器中的一页。 评分选中的项目。"
+        },
+        "viewer": {
+          "label": "格式查看器",
+          "hint": "在查看器中显示其扩展名的文件。 打开 .log 文件。"
+        },
+        "program": {
+          "label": "程序",
+          "hint": "在选定项目上运行的脚本。 需要 Python。"
+        },
+        "url": {
+          "label": "URL 处理器",
+          "hint": "处理地址投放或粘贴到 Curio。 举例: com 链接。"
+        },
+        "downloader": {
+          "label": "下载器",
+          "hint": "下载队列中的下载地址。 以. com 链接为例。"
+        }
+      },
+      "title": "新示例插件",
+      "kind": "类型",
+      "about": "在您选择的文件夹中创建工作插件并打开它。",
+      "choose": "选择文件夹"
+    },
+    "icons": {
+      "title": "选择图标",
+      "search": "搜索 {n} 图标",
+      "showing": "显示{n}",
+      "default": "默认图标"
+    },
+    "autoTag": {
+      "title": "自动标签",
+      "folder": "文件夹",
+      "smartFolder": "智能文件夹",
+      "location": "位置",
+      "tags": "标签",
+      "newTag": "新建标签",
+      "about": "保存中还添加到文件夹中的内容。",
+      "aboutLocation": "保存中还添加到当前位置。 新的文件中找到这些标签一次。",
+      "aboutSmart": "保存还添加到现在匹配的每个项目上，并在添加或更新后匹配的项目上。",
+      "smartNotice": "如果您从匹配项目中删除其中的一个标签，下次更新该标签时它就会回来。"
+    },
+    "libName": {
+      "rename": "重命名库",
+      "new": "新建资料库",
+      "renameAbout": "资料库文件夹将在原位置改名为 {name}.curio，项目、设置和 ID 保持原样。",
+      "newAbout": "接下来选择保存 {name}.curio 的文件夹。",
+      "renameButton": "重命名",
+      "chooseFolder": "选择文件夹",
+      "renamed": "已重命名为 {name}"
+    },
+    "name": {
+      "name": "名称"
+    },
+    "rated": "已评 {count} 星"
+  },
+  "settings": {
+    "general": {
+      "language": {
+        "label": "界面语言",
+        "system": "跟随系统（{language}）"
+      },
+      "appearance": {
+        "title": "窗口和界面",
+        "zoom": "缩放",
+        "material": "窗口材质",
+        "materials": {
+          "off": "无",
+          "mica": "云母",
+          "acrylic": "亚克力"
+        },
+        "transparency": "透明度",
+        "transparencies": {
+          "low": "低",
+          "medium": "中",
+          "high": "高"
+        },
+        "keepMaterial": "窗口未激活时保留材质",
+        "sidebarCounts": "在侧边栏显示数量",
+        "windowButtons": "窗口按钮",
+        "windowButtonsOff": "关闭后，仍可从主菜单使用「始终置顶」。"
+      },
+      "startup": {
+        "title": "启动和系统",
+        "autostart": "开机启动",
+        "portable": "便携版所在驱动器未连接时，将跳过自动启动。",
+        "onClose": "关闭窗口时",
+        "toTray": "最小化到系统托盘",
+        "toTrayMac": "保留在菜单栏中",
+        "quit": "退出",
+        "gpu": "GPU 加速",
+        "restart": "需要重启"
+      },
+      "noLibrary": "打开资料库后才能更改其设置。",
+      "indexing": {
+        "title": "索引和哈希",
+        "allTypes": "为位置中的所有文件类型建立索引",
+        "watch": "监视文件夹变化"
+      },
+      "hashing": {
+        "title": "内容哈希",
+        "policies": {
+          "OnDemand": "按需",
+          "SmallFiles": "小文件",
+          "Always": "始终"
+        },
+        "limitLabel": "小文件大小上限",
+        "mb": "{size} MB"
+      },
+      "background": {
+        "title": "后台任务",
+        "workersLabel": "缩略图处理线程数",
+        "onReopen": "重新打开资料库后生效",
+        "maintenanceLabel": "维护间隔",
+        "minutes": "{minutes} 分钟",
+        "duplicateNames": "同名文件",
+        "exampleName": "图片",
+        "importClash": "导入时遇到同名文件",
+        "importClashDesc": "目标文件夹已有同名文件时，指定导入或拖放的处理方式。设为「询问」时，内容相同的文件仍会跳过。",
+        "clashPolicies": {
+          "skip": "跳过",
+          "ask": "询问",
+          "keep": "保留两者",
+          "replace": "替换"
+        }
+      }
+    },
+    "notifications": {
+      "sound": {
+        "title": "声音效果",
+        "enable": "启用声音效果",
+        "events": {
+          "import": "导入和下载",
+          "deleteItem": "删除项目",
+          "deleteFolder": "删除文件夹",
+          "error": "错误",
+          "other": "其他通知"
+        },
+        "os": "系统通知",
+        "test": "测试声音"
+      },
+      "system": {
+        "title": "系统通知",
+        "imports": "导入通知",
+        "when": {
+          "all": "总是",
+          "background": "在背景中",
+          "failures": "仅失败",
+          "off": "关闭"
+        },
+        "backgroundHint": "在背景中：仅在没有 Curio 窗口被聚焦时。"
+      }
+    },
+    "about": {
+      "appName": "Curio",
+      "portable": "便携式",
+      "detailsTitle": "详细信息",
+      "configDir": "设置文件夹",
+      "pathCopied": "路径复制",
+      "stackLabel": "与",
+      "creditsLabel": "信贷",
+      "tagline": "当地第一数字资产经理。",
+      "built": "窗口: Tauri + Vue 3 + Vite + OpenVue 图标：平板电脑(麻省理工学院) 引擎: Rust + SQLite",
+      "credits": "字体：系统自己的视频和声音:FFmpeg(GPL-3.0)"
+    },
+    "api": {
+      "perms": {
+        "library": {
+          "read": "列出资料库及其信息",
+          "manage": "切换、 制作和重命名库"
+        },
+        "metadata": {
+          "read": "读取项目、 文件夹、 标签和字段",
+          "write": "编辑项目和回收站"
+        },
+        "organize": "制作、重命名和删除文件夹、标签和字段",
+        "files": {
+          "read": "读取文件路径和内容",
+          "write": "添加文件和下载",
+          "outside": "导出，从此计算机添加或索引文件"
+        },
+        "ui": "使用窗口、对话框和剪贴板"
+      },
+      "presets": {
+        "readOnly": "只读",
+        "readAdd": "读和添加",
+        "all": "全部"
+      },
+      "delete": {
+        "title": "删除令牌「{name}」？",
+        "body": "脚本和扩展使用它停止工作。",
+        "ok": "删除"
+      },
+      "reach": {
+        "forgotten": "一个被遗忘的库",
+        "everyLibrary": "每个资料库",
+        "anyOrigin": "任何来源",
+        "made": "编号 {date}"
+      },
+      "copied": "调制名复制",
+      "urlCopied": "尾点复制",
+      "service": {
+        "title": "脚本和扩展",
+        "enable": "启用 API",
+        "endpoint": "终点",
+        "port": "端口",
+        "servedHere": "此窗口",
+        "servedElsewhere": "其它窗口或程序",
+        "local": "仅通过本机（127.0.0.1）访问。每次请求都需要下方的令牌。",
+        "browserStartHint": "curio:// 链接会在系统托盘中启动 Curio",
+        "browserStartHintMac": "curio:// 链接会在菜单栏中启动 Curio",
+        "browserStart": "从浏览器打开",
+        "browserStartOff": "便携式和调试构建中不可用。"
+      },
+      "tokens": {
+        "title": "调子",
+        "new": "新令牌",
+        "secret": "{name}：请立即复制此令牌。之后无法再次查看。",
+        "copy": "复制",
+        "done": "完成",
+        "name": "名称",
+        "namePlaceholder": "浏览器扩展名",
+        "allow": "允许",
+        "libraries": "资料库",
+        "origins": "来源",
+        "originsPlaceholder": "任何或空间分隔的起源",
+        "make": "制作令牌",
+        "none": "还没有征兆",
+        "permCount": "{count} 许可",
+        "librariesHint": "资料库曾经在这里出现过"
+      }
+    },
+    "appearance": {
+      "slots": {
+        "dark": "深色",
+        "light": "浅色"
+      },
+      "copyName": "{name}（自定义）",
+      "edit": {
+        "noName": "请输入名称",
+        "taken": "此名称的主题已经存在",
+        "title": "编辑主题",
+        "livePreview": "现场预览",
+        "name": "名称",
+        "dark": "暗主题",
+        "save": "保存主题"
+      },
+      "corners": {
+        "none": "无",
+        "small": "小型",
+        "normal": "四舍五入"
+      },
+      "spacing": {
+        "compact": "压缩",
+        "normal": "普通数",
+        "expanded": "已扩展"
+      },
+      "scrollbars": {
+        "overlay": "重叠",
+        "beside": "内容之外"
+      },
+      "interface": {
+        "systemFont": "系统字体",
+        "title": "界面密度（B）",
+        "font": "字体",
+        "searchFonts": "搜索字体",
+        "corners": "角",
+        "spacing": "间距",
+        "scrollbars": "滚动条"
+      },
+      "editTheme": "编辑 {name}",
+      "deleteTheme": "删除 {name}",
+      "theme": {
+        "title": "颜色主题",
+        "followSystem": "遵循系统",
+        "duplicate": "重复主题",
+        "default": "默认"
+      },
+      "files": {
+        "export": "导出当前主题",
+        "import": "导入主题"
+      },
+      "follow": {
+        "title": "跟随一个.css文件",
+        "hint": "在主题上应用，当窗口恢复焦点时重新装入。",
+        "none": "没有选择文件",
+        "choose": "选择",
+        "stop": "停止"
+      },
+      "userCss": {
+        "sectionTitle": "自定义 CSS",
+        "title": "用户 CSS",
+        "hint": "在主题后应用。 从 {flag} 开始跳过它。"
+      }
+    },
+    "autoImport": {
+      "serviceTitle": "自动进口服务",
+      "foldersTitle": "监视的文件夹",
+      "empty": "还没有被监视的文件夹。",
+      "errorTag": "错误",
+      "disconnected": "已断开",
+      "runNow": "现在检查文件夹",
+      "optionsTitle": "选项",
+      "optionsDefault": "使用默认值：没有文件夹、 平坦子文件夹、 所有文件类型、 检查实时。",
+      "addOption": "添加选项",
+      "removeOption": "删除选项",
+      "options": {
+        "folder": "目标",
+        "tags": "标签",
+        "subfolders": "子文件夹",
+        "extensions": "文件类型",
+        "ignore": "忽略（I）",
+        "interval": "时间表",
+        "delay": "导入延迟"
+      },
+      "interval": {
+        "live": "活着",
+        "5m": "每5分钟",
+        "15m": "每15分钟",
+        "30m": "每30分钟",
+        "1h": "每小时",
+        "6h": "每6小时",
+        "1d": "每天都在说",
+        "reconnect": "连接时",
+        "manual": "仅手动"
+      },
+      "delay": {
+        "off": "别等了",
+        "1m": "1分钟",
+        "5m": "5分钟",
+        "15m": "15分钟",
+        "30m": "30分钟",
+        "1h": "1小时",
+        "1d": "1天后"
+      },
+      "fields": {
+        "name": "基数",
+        "filename": "文件名称",
+        "ext": "扩展",
+        "relpath": "子文件夹路径",
+        "fullpath": "完整路径",
+        "size": "文件大小",
+        "width": "宽度( px)",
+        "height": "高度( px)",
+        "ageDays": "年龄(天数)"
+      },
+      "ops": {
+        "contains": "包含",
+        "notcontains": "不含",
+        "is": "是",
+        "isnot": "没有",
+        "startswith": "开始于",
+        "endswith": "结尾为",
+        "regex": "匹配正则",
+        "notregex": "不匹配正则"
+      },
+      "subfolders": {
+        "off": "忽略（I）",
+        "flat": "平坦",
+        "mirror": "镜像为文件夹",
+        "match": "仅现有文件夹"
+      },
+      "after": {
+        "transfer": "移动到库",
+        "move": "复制，将原件移动到 .imported",
+        "delete": "复制，将原件移到循环 Bin",
+        "keep": "复制，原稿就位"
+      },
+      "summary": {
+        "to": "至{folder}",
+        "noFolder": "没有文件夹",
+        "tags": "{count}标签",
+        "rules": "规则{count}",
+        "after": {
+          "transfer": "移入资料库",
+          "move": "复制，原版移到一边",
+          "delete": "复制，原版回收",
+          "keep": "复制，原稿留在原位"
+        },
+        "delay": "等待{delay}号"
+      },
+      "rule": {
+        "editTitle": "编辑导入规则",
+        "createTitle": "新导入规则",
+        "nameLabel": "规则名称",
+        "save": "保存规则",
+        "condCount": "{count} 条件",
+        "stopShort": "停止",
+        "removeCondition": "删除条件",
+        "addCondition": "添加条件",
+        "addAction": "添加动作",
+        "removeAction": "删除动作",
+        "noActions": "还没有动作。 匹配此规则的文件会使用默认的文件夹。",
+        "actions": {
+          "folder": "移动到文件夹",
+          "tags": "添加标签",
+          "rating": "设置评分",
+          "note": "设置备注"
+        },
+        "untitled": "细则{n}",
+        "noRating": "无评分",
+        "matching": {
+          "all": "全部",
+          "any": "任意"
+        },
+        "when": "如果其中{choice}项属实:",
+        "unchanged": "未更改",
+        "up": "向上移动",
+        "down": "向下移动",
+        "remove": "删除规则",
+        "name": "规则名称( 可选)",
+        "then": "礛",
+        "skip": "跳过文件",
+        "note": "备注",
+        "stop": "这条规则之后停止"
+      },
+      "watch": {
+        "untitled": "新建文件夹",
+        "chooseFolder": "选择文件夹",
+        "name": "名称",
+        "action": "行动",
+        "source": "来源",
+        "sourcePlaceholder": "要查看的文件夹",
+        "choose": "选择",
+        "allTypes": "所有类型"
+      },
+      "enabled": "已启用",
+      "addFolder": "添加文件夹",
+      "waiting": "正在等待许可",
+      "paused": "暂停，直到这台电脑被允许。",
+      "allow": "允许",
+      "rules": {
+        "title": "规则",
+        "add": "添加规则",
+        "order": "从上到下运行。 上次匹配会设置文件夹; 标签加起来。"
+      },
+      "stopWatching": "别看啦"
+    },
+    "controls": {
+      "viewerSection": "查看器控件",
+      "gridSection": "网格鼠标动作（M）",
+      "wheel": {
+        "title": "查看器中的鼠标轮",
+        "navigate": "上一个/ 下一个项目",
+        "zoom": "缩放",
+        "pan": "平面图",
+        "ctrl": "Ctrl+轮子总是缩放。"
+      },
+      "space": {
+        "title": "空间",
+        "toggle": "切换查看器",
+        "hold": "暂停预览",
+        "play": "播放/ 暂停",
+        "scroll": "滚动"
+      },
+      "doubleClick": {
+        "title": "双击",
+        "here": "在此打开"
+      },
+      "openApp": "使用默认应用程序打开",
+      "middleClick": {
+        "title": "中键点击",
+        "window": "新建窗口",
+        "none": "没事"
+      },
+      "rightClick": {
+        "dragZoom": "单击右键拖曳以缩放"
+      },
+      "sideButtons": {
+        "title": "鼠标侧按钮",
+        "history": "向后/ 向前",
+        "navigate": "上一个/ 下一个项目",
+        "none": "没事"
+      },
+      "animated": {
+        "title": "动画图像",
+        "hover": "在悬浮中玩",
+        "always": "总是玩"
+      }
+    },
+    "fields": {
+      "failed": "{count} 失败",
+      "nothingToRescan": "无可重新扫描",
+      "rescan": {
+        "missing": "仅丢失",
+        "all": "全部"
+      },
+      "kinds": {
+        "auto": "自动( {kind} )",
+        "list": "列表",
+        "range": "范围",
+        "text": "关键字",
+        "has": "是/没有",
+        "none": "无"
+      },
+      "types": {
+        "text": "文本（A）",
+        "integer": "整数",
+        "float": "小数",
+        "boolean": "是/没有",
+        "date": "日期",
+        "datetime": "日期和时间",
+        "single_select": "单选",
+        "multi_select": "多重选择",
+        "json": "JSON",
+        "url": "URL",
+        "file_ref": "文件参考"
+      },
+      "created": "已创建字段「{name}」",
+      "delete": {
+        "title": "删除字段「{name}」？",
+        "body": "它的价值从每件物品中都去除。",
+        "ok": "删除"
+      },
+      "off": {
+        "pinned": "固定筛选 · {name}",
+        "column": "列表列 · {name}",
+        "cardField": "卡片信息 · {name}",
+        "sort": "当前排序 · {name}",
+        "title": "停用 {name}？",
+        "pair": "也会停用配对字段 {name}。",
+        "body": "它的值在它恢复时被保存; 查询不能同时使用它。",
+        "namedBy": "命名为"
+      },
+      "clean": {
+        "nothing": "没什么好清理的",
+        "removed": "已删除 {count} 值",
+        "pluginGone": "插件已删除",
+        "remove": "删除 {n}",
+        "button": "清理一下",
+        "body": "删除从文件读取的值。 手动值保留。"
+      },
+      "orphans": {
+        "summary": "{count} 孤儿田不再被任何插件申报",
+        "button": "删除孤寡",
+        "title": "删除孤立字段",
+        "body": "永久删除选定的字段和所有存储的值，包括手动编辑。此选项无法撤销。",
+        "confirm": "删除 {count} 字段",
+        "removed": "消除了{count}个孤儿田"
+      },
+      "own": {
+        "title": "自定义",
+        "deleteField": "删除字段",
+        "label": "标签",
+        "key": "键(自动)",
+        "optionsHint": "每行有一个选项。 要显示不同的标签，写值：标签。",
+        "create": "创建",
+        "delete": "删除"
+      },
+      "waiting": "{count} 等待",
+      "pairedFilter": "在 {name} 筛选条件的各个值旁显示",
+      "pluginGone": "插件已删除",
+      "kept": "关闭字段时保存的值为{count}",
+      "on": {
+        "title": "启用 {name}？",
+        "body": "新的和更改的文件总是被扫描。",
+        "now": "现在扫描",
+        "later": "以后再说吧"
+      },
+      "row": {
+        "key": "键",
+        "options": "选项",
+        "shown": "显示",
+        "inspector": "属性面板和专栏",
+        "readOnly": "只读",
+        "readOnlyDesc": "显示为属性，当空时隐藏",
+        "label": "标签",
+        "appliesTo": "适用于",
+        "extsPlaceholder": "扩展( 可选，例如 psd, pdf)",
+        "filter": "筛选",
+        "about": "关于",
+        "shared": "共享",
+        "notScanned": "没有扫描现在扫描",
+        "switchOff": "关机"
+      },
+      "labelStyles": {
+        "hidden": "隐藏",
+        "inline": "内含",
+        "above": "上边"
+      },
+      "group": {
+        "stop": "停止",
+        "rescan": "重新扫描"
+      },
+      "failures": {
+        "title": "失败的文件",
+        "none": "无",
+        "retry": "再试一次",
+        "close": "关闭"
+      }
+    },
+    "grouping": {
+      "sectionTitle": "自动分组",
+      "rawPairs": {
+        "off": "关闭",
+        "jpeg": "显示 JPEG",
+        "raw": "显示 RAW"
+      },
+      "roles": {
+        "motion": "现场照片",
+        "edits": "编辑",
+        "metadata": "附属文件",
+        "preview": "预览",
+        "materials": "材料",
+        "buffers": "缓冲"
+      },
+      "byHand": "手牵着",
+      "rawJpeg": "RAW + JPEG",
+      "groupingLater": "背景分组",
+      "grouped": "分组 {count} 文件",
+      "nothing": "无可分组",
+      "split": {
+        "title": "分解所有{rule}组?",
+        "body": "每个文件再次成为单独的项目。",
+        "ok": "拆分"
+      },
+      "splittingLater": "在背景中拆分",
+      "splitDone": "拆分{count}文件",
+      "noLibrary": "打开一个库以更改其设置。",
+      "splitAll": "全部拆分",
+      "check": "检查",
+      "groupExisting": "现有组",
+      "groupCount": "{count}组文件"
+    },
+    "layout": {
+      "slots": {
+        "horizontal": "横向",
+        "vertical": "纵向"
+      },
+      "libraryPlaces": {
+        "left": "左侧",
+        "right": "对"
+      },
+      "inspectorPlaces": {
+        "left": "左侧",
+        "right": "对",
+        "bottom": "在网格下",
+        "tabs": "资料库选项卡",
+        "split": "资料库下面"
+      },
+      "dockLayouts": {
+        "column": "单列",
+        "grid": "网格",
+        "masonry": "瀑布流",
+        "row": "单行"
+      },
+      "edit": {
+        "noName": "请输入名称",
+        "taken": "此名称的布局已经存在",
+        "title": "编辑布局",
+        "name": "名称",
+        "library": "资料库",
+        "inspector": "属性面板",
+        "underGrid": "在网格下",
+        "itemWidth": "{n} px宽",
+        "columns": "{count}列",
+        "filterBar": "过滤栏",
+        "widgetsHint": "在编辑窗口中放置部件。",
+        "done": "完成"
+      },
+      "title": "布局",
+      "windowShape": "窗口形状",
+      "editLayout": "编辑 {name}",
+      "duplicate": "复制",
+      "restore": "恢复",
+      "reset": "重置",
+      "delete": "删除",
+      "all": {
+        "title": "全部布局",
+        "railOpen": {
+          "hover": "悬浮时打开",
+          "click": "单击打开"
+        },
+        "edgeHover": "在边缘显示隐藏的侧边盘旋",
+        "perLibrary": "资料库版式",
+        "perLibraryHint": "每个资料库都有自己的布局、视图、排序和固定过滤器，主题则保持共享。"
+      },
+      "compact": "压缩"
+    },
+    "mcp": {
+      "service": {
+        "title": "MCP 服务",
+        "enable": "启用 MCP",
+        "active": "活动",
+        "token": "助理发送 API 标语为 {header}; 其权限限制工具。"
+      },
+      "tools": {
+        "title": "工具",
+        "hint": "关闭未使用的工具以保存助理的代币。"
+      },
+      "families": {
+        "app": "应用程序",
+        "item": "项目",
+        "folder": "文件夹",
+        "smartFolder": "智能文件夹",
+        "tag": "标签",
+        "tagGroup": "标签组",
+        "field": "外地",
+        "location": "位置",
+        "query": "查询"
+      }
+    },
+    "plugins": {
+      "tabs": {
+        "format": "格式",
+        "widget": "部件",
+        "window": "窗口",
+        "downloader": "下载器",
+        "tools": "工具"
+      },
+      "tools": {
+        "locate": "定位 {name}",
+        "notFound": "未找到",
+        "usedBy": "{about} · 供 {plugins} 使用",
+        "download": "下载",
+        "choose": "选择",
+        "autoDetect": "自动检测",
+        "note": "插件所使用的程序。 选择找不到任何 Curio 程序。",
+        "about": {
+          "ffmpeg": "转换和阅读视频和声音",
+          "ffprobe": "读取视频和声音文件的持有内容; 随附FFmpeg",
+          "yt-dlp": "从YouTube和其他网站下载视频",
+          "gallery-dl": "从画廊和社交网站下载图片",
+          "exiftool": "在图片和视频中读取并写入元数据",
+          "magick": "转换和编辑图片",
+          "7z": "包和拆包归档"
+        }
+      },
+      "rescan": {
+        "title": "为 {name} 重新扫描所有项目？",
+        "body": "缩略图和元数据正在重建，取代手动编辑。",
+        "ok": "重新扫描"
+      },
+      "perms": {
+        "metadata": {
+          "read": "读取项目、 文件夹、 标签和字段",
+          "write": "更改名称、备注、评分、标签、文件夹和字段值"
+        },
+        "organize": "制作、重命名和删除文件夹、标签和字段",
+        "files": {
+          "read": "读取文件和缩略图，并接收文件路径",
+          "write": "添加、替换、重命名和删除库文件",
+          "outside": "在此计算机上其它处读写文件：导出、 从路径中添加、 索引文件夹"
+        },
+        "ui": "使用窗口的选择、对话框和通知",
+        "exec": "运行自己的程序",
+        "network": "从网页连接到互联网",
+        "cookies": "下载时使用浏览器扩展时发送的站点 cookies"
+      },
+      "addFolder": "添加插件",
+      "remove": "删除插件( 在磁盘上保存文件)",
+      "example": "新示例插件",
+      "reload": "重新装入",
+      "none": "未安装插件。",
+      "builtIn": "建于",
+      "issueTag": "问题",
+      "more": {
+        "plays": "播放{codecs}次",
+        "notPlays": "编号：{codecs}。",
+        "ffmpegFolder": "自定义 FFmpeg 文件夹",
+        "ffmpegDownload": "下载 FFmpeg",
+        "overridden": "由另一个插件显示：{list}。 关闭列出的插件以使用此插件来使用这些格式。",
+        "overriddenEach": "{exts}比{plugin}",
+        "network": "其网页链接到{sites}。",
+        "networkAny": "其网页连接到任何 https: site.",
+        "allow": "允许",
+        "open": "打开 {title}",
+        "urls": "接管地址：{list}",
+        "downloaders": "处理下载：{list}",
+        "rescanMissing": "重新扫描丢失",
+        "rescanAll": "重新扫描全部",
+        "version": "编号{version}",
+        "counts": {
+          "widgets": "{count} 部件",
+          "fields": "{count} 字段",
+          "actions": "{count}次行动",
+          "filters": "{count} 过滤器",
+          "formats": "{count} 格式"
+        },
+        "permissions": "权限 :"
+      },
+      "core": "核心"
+    },
+    "preview": {
+      "image": {
+        "title": "图像查看器",
+        "filmstrip": "脱",
+        "strip": {
+          "left": "左侧",
+          "bottom": "ưμ㼯A",
+          "right": "对"
+        },
+        "upscaling": "升级",
+        "pixelated": "像素处理",
+        "smooth": "平滑",
+        "zoom": "默认缩放",
+        "fit": "适合",
+        "original": "原始大小",
+        "rotation": "旋转",
+        "viewOnly": "只查看",
+        "saveToFile": "保存到文件",
+        "transparency": "透明度",
+        "checkerboard": "棋盘",
+        "solid": "实心",
+        "rememberZoom": "记住缩放"
+      },
+      "video": {
+        "title": "视频和音频播放",
+        "wheel": "鼠标轮",
+        "seek": "寻找",
+        "volume": "数量",
+        "navigate": "上一个/ 下一个项目",
+        "hoverPlay": "在悬浮中玩",
+        "stretch": "伸展以填充",
+        "autoplay": "自动播放",
+        "resume": "恢复播放"
+      },
+      "links": {
+        "title": "网络链接",
+        "previews": "链接预览",
+        "hint": "从网站获取链接缩略图。 本地网络地址被跳过。"
+      }
+    },
+    "shortcuts": {
+      "pluginViewer": "{plugin} 查看器",
+      "yourActions": "你的行动",
+      "also": "另外：{names}",
+      "custom": "自定义",
+      "recording": "按键( Esc 取消)",
+      "remove": "删除快捷键",
+      "default": "默认值：{key}",
+      "noDefault": "默认：无",
+      "resetAll": "重置所有快捷键",
+      "taken": "「{name}」已不再分配快捷键"
+    },
+    "storage": {
+      "backups": {
+        "kinds": {
+          "manual": "手牵着",
+          "scheduled": "自动",
+          "pre-migration": "在升级之前",
+          "before-restore": "被一个恢复物移开",
+          "unknown": "旧备份"
+        },
+        "schema": "第{n}号案",
+        "every": {
+          "manual": "仅手动",
+          "daily": "每天",
+          "weekly": "每周"
+        },
+        "sectionTitle": "数据库备份",
+        "snapshotLabel": "数据库快照",
+        "now": "立即备份",
+        "hide": "隐藏备份",
+        "restore": "还原备份",
+        "integrity": "检查完整性",
+        "optimize": "优化",
+        "eagle": "导入 Eagle 库",
+        "eagleLocation": "添加Eagle 库作为位置",
+        "none": "未找到备份。",
+        "otherLibrary": "其他资料库",
+        "chooseFile": "选择文件",
+        "auto": "自动备份",
+        "keepLabel": "备份保留数量",
+        "keepAllShort": "全部",
+        "folderLabel": "备份文件夹",
+        "change": "变动",
+        "last": "上次备份：{date}",
+        "noneYet": "尚未创建备份。",
+        "failed": "备份失败 {date} : {error}",
+        "hint": "备份包含资料库数据库和导出的 JSON 元数据，不包含媒体文件。仅在资料库有改动时执行自动备份。"
+      },
+      "maintenance": {
+        "title": "维修",
+        "integrityLabel": "数据库完整性",
+        "integrityHint": "核查数据库结构和索引。",
+        "optimizeLabel": "数据库优化",
+        "optimizeHint": "压缩未使用空间并更新查询统计数据。"
+      },
+      "import": {
+        "title": "导入",
+        "eagleLabel": "Eagle .library"
+      },
+      "restore": {
+        "title": "恢复备份吗 ?",
+        "ok": "恢复",
+        "body": "资料库返回{date}和Curio重新启动。当前数据库被保存。",
+        "bodyOther": "库返回到 {date} 和 Curio 重新启动。 当前数据库被保存。 此备份来自另一个库。"
+      },
+      "hints": {
+        "network": {
+          "label": "网络",
+          "tip": "网络驱动器：可能脱机，其他人可能会更改文件。"
+        },
+        "removable": {
+          "label": "可移动",
+          "tip": "可移动驱动器：关闭，未插入。"
+        },
+        "read_only_media": {
+          "label": "只读媒体",
+          "tip": "无法写入此驱动器。 设置位置为只读。"
+        }
+      },
+      "access": {
+        "read_only": {
+          "label": "只读",
+          "tip": "永远不要在这里写文件。"
+        },
+        "full": {
+          "label": "编辑文件",
+          "tip": "可以编辑文件，但不能重命名或移动文件。"
+        },
+        "organize": {
+          "label": "编辑和组织",
+          "tip": "也可以重命名和移动文件。"
+        }
+      },
+      "locations": {
+        "title": "位置",
+        "empty": "尚未对外部位置进行索引。",
+        "rescanAll": "重新扫描全部",
+        "add": "添加位置",
+        "rescan": "重新扫描",
+        "relocate": "重新指定位置"
+      },
+      "library": {
+        "sectionTitle": "资料库和缩略图缓存",
+        "title": "资料库",
+        "schema": "数据库架构版本 {n}",
+        "ids": "资料库 ID 安装 ID"
+      },
+      "cache": {
+        "title": "缩略图缓存",
+        "limitLabel": "缓存限制",
+        "mb": "{size} MB",
+        "move": "移动缓存到",
+        "clearLabel": "清除缩略图缓存",
+        "clearHint": "缩略图已按需要重建。",
+        "clear": "清除缩略图",
+        "clearTitle": "清除缩略图缓存 ?",
+        "clearBody": "生成的缩略图随着浏览被删除和重建。 您的文件和元数据没有被删除。"
+      },
+      "files": {
+        "title": "文件",
+        "orphans": "库内文件夹中的{count} 文件不属于任何项目，例如，在导入时发生崩溃。",
+        "more": "和{count};按钮对显示的按钮起作用。",
+        "hide": "隐藏",
+        "show": "显示",
+        "adopt": "添加到库",
+        "recycle": "发送到回收箱",
+        "pending": "{count}份已删除的副本正在前往回收箱的途中。",
+        "failed": "{count}档案无法处理被留在原地",
+        "retry": "重试",
+        "forget": "别管了",
+        "cancel": "取消",
+        "retryAll": "全部重试",
+        "forgetAll": "忘记一切"
+      },
+      "defaultLocation": "默认位置"
+    },
+    "title": "设置",
+    "search": "搜索",
+    "results": "搜索结果",
+    "noMatch": "没有匹配的设置。",
+    "groups": {
+      "preferences": "首选项",
+      "files": "文件和元数据",
+      "extensions": "扩展和连接"
+    },
+    "pages": {
+      "general": "常规",
+      "notifications": "通知",
+      "appearance": "外观",
+      "layout": "布局",
+      "controls": "操作方式",
+      "preview": "预览",
+      "shortcuts": "快捷键",
+      "storage": "存储",
+      "backup": "备份",
+      "autoimport": "自动导入",
+      "grouping": "分组文件",
+      "fields": "字段",
+      "plugins": "插件",
+      "api": "API",
+      "mcp": "MCP",
+      "about": "关于"
+    },
+    "reset": {
+      "label": "恢复默认设置",
+      "title": "重置每个设置 ?",
+      "body": "设置、布局和快捷键被重置。 资料库、 自定义主题和最近列表都保留, API 及其端口、 以系统启动和从浏览器打开也保留了。",
+      "ok": "重置",
+      "done": "设置重置"
+    }
+  },
+  "common": {
+    "edit": "编辑",
+    "duplicate": "复制",
+    "remove": "移除",
+    "selectFirst": "先选择项目",
+    "saveChanges": "保存更改",
+    "cancel": "取消",
+    "ok": "确定",
+    "save": "保存",
+    "continue": "继续"
+  },
+  "actions": {
+    "copyName": "{name} 的副本",
+    "new": "新行动",
+    "button": "行动",
+    "steps": {
+      "folders_add": "添加文件夹",
+      "folders_clear": "清除文件夹",
+      "tags_add": "添加标签",
+      "tags_clear": "清除标签",
+      "rating": "评分",
+      "tags_remove": "删除标签",
+      "folders_remove": "从文件夹中删除",
+      "note_set": "设置备注",
+      "note_append": "添加到注释",
+      "url_set": "设置源 URL",
+      "field_set": "设置字段",
+      "rotate": "旋转",
+      "thumb_refresh": "刷新缩略图",
+      "colors_refresh": "刷新颜色",
+      "metadata_refresh": "刷新元数据",
+      "open_window": "打开窗口",
+      "trash": "移动到回收站"
+    },
+    "done": "{name}：已处理 {count} 个项目",
+    "dialog": {
+      "editTitle": "编辑动作",
+      "createTitle": "创建动作",
+      "name": "名称",
+      "icon": "图标",
+      "namePlaceholder": "添加“ 设计” 标签",
+      "shortcut": "快捷键",
+      "pressKeys": "按键",
+      "keyTaken": "{key}已被{names}使用;保存后将其移到此操作中。",
+      "steps": "步骤",
+      "addStep": "添加步骤",
+      "chooseTags": "选择标签",
+      "chooseFolders": "选择文件夹",
+      "stars": "星级",
+      "noRating": "无评分",
+      "flagOn": "开启",
+      "flagOff": "关闭",
+      "flagToggle": "切换",
+      "chooseWindow": "选择窗口",
+      "builtinWindows": "Curio",
+      "pluginWindows": "插件",
+      "field": "外地",
+      "value": "数值",
+      "removeStep": "删除步骤",
+      "addBelow": "添加下面的阶梯"
+    }
+  },
+  "shortcuts": {
+    "actions": {
+      "panel": {
+        "left": "循环库",
+        "right": "循环属性面板",
+        "both": "切换两个面板"
+      },
+      "go": {
+        "all": "全部",
+        "uncategorized": "未分类",
+        "untagged": "无标记",
+        "recent": "最近使用",
+        "random": "随机",
+        "tags": "标签管理器",
+        "trash": "回收站"
+      },
+      "layout": {
+        "grid": "网格",
+        "justified": "两端对齐",
+        "masonry": "瀑布流",
+        "list": "列表",
+        "spectrum": "色谱"
+      },
+      "look": {
+        "gray": "黑白两边"
+      },
+      "cards": {
+        "larger": "放大",
+        "smaller": "缩小"
+      },
+      "scroll": {
+        "top": "滚动到顶部",
+        "bottom": "滚动到底部"
+      },
+      "nav": {
+        "back": "返回",
+        "forward": "前进"
+      },
+      "search": {
+        "focus": "搜索"
+      },
+      "filters": {
+        "toggle": "切换过滤器",
+        "clear": "清除过滤器"
+      },
+      "sidebar": {
+        "filter": "过滤库"
+      },
+      "item": {
+        "toFolders": "添加到文件夹",
+        "open": "预览",
+        "actions": "行动",
+        "openExternal": "使用默认应用程序打开",
+        "reveal": "在文件管理器中显示",
+        "newWindow": "在新窗口中打开",
+        "toLastFolder": "添加到上一个文件夹",
+        "duplicate": "复制",
+        "copy": "复制文件",
+        "export": "导出文件",
+        "rename": "重命名",
+        "copyPath": "复制文件路径",
+        "selectAll": "全部选择",
+        "paste": "粘贴",
+        "trash": "删除"
+      },
+      "thumb": {
+        "fromFile": "从文件缩略图",
+        "fromClipboard": "剪贴板的缩略图",
+        "refresh": "刷新缩略图"
+      },
+      "folder": {
+        "defaultTags": "自动标签",
+        "new": "新建文件夹",
+        "newInside": "新建子文件夹"
+      },
+      "viewer": {
+        "rotate": "转身",
+        "flip": "镜像",
+        "fileBack": "此项目上一个文件",
+        "fileAhead": "此项目中的下一个文件",
+        "zoomReset": "合适或实际大小"
+      },
+      "text": {
+        "mode": "下一个文本视图",
+        "wrap": "环绕行",
+        "lines": "行号",
+        "colors": "语法颜色"
+      },
+      "player": {
+        "copyFrame": "复制此框架",
+        "saveFrame": "另存框为图像",
+        "louder": "音量上移",
+        "quieter": "音量降低",
+        "seekAhead": "向前跳过",
+        "seekBack": "跳过后退",
+        "faster": "快点",
+        "slower": "慢点",
+        "frameBack": "上一个框架",
+        "frameAhead": "下一个框架",
+        "tenBack": "后 10 个框架",
+        "tenAhead": "转发 10 个框架"
+      },
+      "tags": {
+        "copy": "复制标签",
+        "paste": "粘贴标签",
+        "add": "添加标签",
+        "pick": "标签"
+      },
+      "folders": {
+        "pick": "文件夹",
+        "openAll": "展开 / 折叠全部文件夹"
+      },
+      "rating": {
+        "0": "无评分",
+        "1": "评为 1 星",
+        "2": "评为 2 星",
+        "3": "评为 3 星",
+        "4": "评为 4 星",
+        "5": "评为 5 星",
+        "favorite": "切换最喜欢的",
+        "explicit": "切换明确"
+      },
+      "smart": {
+        "new": "新建智能文件夹"
+      },
+      "links": {
+        "add": "添加网络地址"
+      },
+      "library": {
+        "choose": "切换库"
+      },
+      "app": {
+        "settings": "设置",
+        "quit": "退出Curio"
+      }
+    },
+    "groups": {
+      "view": "视图",
+      "find": "查找",
+      "items": "项目",
+      "player": "玩家",
+      "file": "文件",
+      "app": "应用程序"
+    }
+  },
+  "filters": {
+    "smart": {
+      "newName": "新建智能文件夹",
+      "title": "编辑规则",
+      "name": "智能文件夹名称",
+      "noRules": "没有设置规则，仅收集子文件夹匹配的项目。",
+      "noRulesGrouped": "没有设置规则，将所有项目分组到子文件夹。",
+      "collects": "收集符合规则的项目。",
+      "collectsWithin": "收集 {path} 中符合规则的项目。",
+      "groupBy": "自动生成子文件夹",
+      "groupMin": "最少项目数",
+      "groupMinTip": "隐藏项目数低于此阈值的自动子文件夹。",
+      "groupNone": "无",
+      "groups": {
+        "yearAdded": "添加日期( 年份)",
+        "monthAdded": "添加日期( 月)",
+        "yearCreated": "创建日期( 年份)",
+        "monthCreated": "创建日期( 月)",
+        "yearModified": "修改日期( 年份)",
+        "monthModified": "修改日期( 月)",
+        "rating": "评分",
+        "kind": "类型",
+        "ext": "扩展",
+        "tag": "标签"
+      },
+      "found": "{n}项"
+    },
+    "shapes": {
+      "landscape": "横向",
+      "portrait": "纵向",
+      "square": "平方块",
+      "wide": "全景图",
+      "tall": "高端全景"
+    },
+    "kinds": {
+      "image": "图像",
+      "video": "视频",
+      "audio": "音频",
+      "document": "文档",
+      "code": "代码",
+      "link": "链接",
+      "archive": "归档",
+      "font": "字体",
+      "model": "3D 型号",
+      "other": "其他费用"
+    },
+    "props": {
+      "__text": "任何文本",
+      "name": "名称",
+      "tag": "标签",
+      "folder": "文件夹",
+      "ext": "扩展",
+      "kind": "类型",
+      "rating": "评分",
+      "color": "颜色",
+      "shape": "形状",
+      "width": "宽度",
+      "height": "高度",
+      "aspect": "宽度比",
+      "animated": "动画",
+      "size": "文件大小",
+      "duration": "长度",
+      "added": "已添加",
+      "created": "已创建",
+      "modified": "修改后",
+      "annotation": "备注",
+      "url": "来源链接",
+      "tag_count": "标签数",
+      "folder_color": "文件夹颜色",
+      "part": "分组文件",
+      "__query": "其他条件",
+      "__field": "自定义字段"
+    },
+    "ops": {
+      "text": {
+        "contains": "包含",
+        "doesNotContain": "不含",
+        "is": "是",
+        "isNot": "没有",
+        "startsWith": "开始于",
+        "endsWith": "结尾为",
+        "matchesRegex": "匹配正则",
+        "isEmpty": "是空的",
+        "isNotEmpty": "不为空"
+      },
+      "tags": {
+        "anyOf": "任何项目",
+        "allOf": "A. 通知",
+        "exactly": "没错",
+        "noneOf": "无",
+        "hasOneWith": "拥有一个",
+        "hasNoneWith": "无",
+        "isEmpty": "是空的",
+        "isNotEmpty": "不为空"
+      },
+      "folders": {
+        "anyOf": "任何项目",
+        "allOf": "A. 通知",
+        "noneOf": "无",
+        "hasOneWith": "拥有一个",
+        "hasNoneWith": "无",
+        "isEmpty": "是空的",
+        "isNotEmpty": "不为空"
+      },
+      "num": {
+        "is": "是",
+        "isNot": "没有",
+        "atLeast": "至少，时间轴：时间轴：时间轴：时间轴：时间轴：时间轴：时间轴:",
+        "atMost": "最多为",
+        "moreThan": "超过",
+        "lessThan": "小于",
+        "between": "介于",
+        "isEmpty": "是空的",
+        "isNotEmpty": "不为空"
+      },
+      "size": {
+        "atLeast": "至少，时间轴：时间轴：时间轴：时间轴：时间轴：时间轴：时间轴:",
+        "atMost": "最多为",
+        "moreThan": "超过",
+        "lessThan": "小于",
+        "between": "介于"
+      },
+      "duration": {
+        "atLeast": "至少，时间轴：时间轴：时间轴：时间轴：时间轴：时间轴：时间轴:",
+        "atMost": "最多为",
+        "moreThan": "超过",
+        "lessThan": "小于",
+        "between": "介于",
+        "none": "无",
+        "hasOne": "有一个"
+      },
+      "rating": {
+        "is": "是",
+        "isNot": "没有",
+        "atLeast": "至少，时间轴：时间轴：时间轴：时间轴：时间轴：时间轴：时间轴:",
+        "atMost": "最多为"
+      },
+      "color": {
+        "similar": "类似",
+        "accurate": "准确"
+      },
+      "shape": {
+        "is": "是",
+        "isNot": "没有"
+      },
+      "kind": {
+        "is": "是",
+        "isNot": "没有"
+      },
+      "date": {
+        "inTheLast": "上一个",
+        "after": "之后",
+        "onOrAfter": "时或后",
+        "before": "先前",
+        "onOrBefore": "开始或之前",
+        "on": "开启",
+        "between": "介于"
+      },
+      "bool": {
+        "is": "是"
+      },
+      "select": {
+        "is": "是",
+        "isNot": "没有",
+        "contains": "包含",
+        "doesNotContain": "不含",
+        "isEmpty": "是空的",
+        "isNotEmpty": "不为空"
+      },
+      "words": {
+        "contains": "包含",
+        "doesNotContain": "不含"
+      },
+      "yesno": {
+        "is": "是"
+      },
+      "foldercolor": {
+        "is": "是",
+        "isNot": "没有",
+        "isEmpty": "是空的",
+        "isNotEmpty": "不为空"
+      },
+      "query": {
+        "matches": "匹配"
+      }
+    },
+    "scopes": {
+      "name": "名称",
+      "folder": "文件夹名称",
+      "ext": "扩展",
+      "tag": "标签",
+      "url": "URL",
+      "annotation": "备注"
+    },
+    "owners": {
+      "user": "您的字段",
+      "image": "图片",
+      "video": "视频",
+      "audio": "音频",
+      "document": "文档",
+      "book": "图书",
+      "model": "3D 模型",
+      "archive": "压缩包",
+      "format": "格式"
+    },
+    "rules": {
+      "match": {
+        "all": "全部",
+        "any": "任意"
+      },
+      "sentence": "{match}以下为{truth}",
+      "truth": {
+        "true": "痷",
+        "false": "错误"
+      },
+      "and": "财务报告和已审计财务报表",
+      "groupsTitle": "规则组",
+      "addGroup": "添加一组规则",
+      "removeGroup": "删除此组",
+      "field": "外地",
+      "remove": "删除此规则",
+      "addBelow": "增加一条规则如下:"
+    },
+    "value": {
+      "none": "无",
+      "yes": "是",
+      "no": "否",
+      "kept": "保持原样保存",
+      "min": "最小值",
+      "max": "最大值",
+      "from": "{name}起始值",
+      "to": "{name}结束值",
+      "chooseTags": "选择标签",
+      "chooseFolders": "选择文件夹",
+      "words": "要找到的单词"
+    },
+    "units": {
+      "KB": "KB 键",
+      "MB": "MB 移动",
+      "GB": "英镑",
+      "sec": "秒",
+      "min": "分钟",
+      "hour": "小时",
+      "days": "天数",
+      "weeks": "周数",
+      "years": "年数"
+    },
+    "bar": {
+      "color": "颜色",
+      "tags": "标签",
+      "folder": "文件夹",
+      "folderColor": "文件夹颜色",
+      "shape": "形状",
+      "rating": "评分",
+      "types": "类型",
+      "ext": "扩展",
+      "dimensions": "尺寸",
+      "duration": "时长",
+      "size": "大小",
+      "note": "备注",
+      "url": "URL",
+      "added": "添加日期",
+      "modified": "修改日期",
+      "created": "创建日期",
+      "fields": "自定义字段",
+      "presets": "预设",
+      "customShape": "自定义",
+      "stars": "5项中的{n}项",
+      "nothingFound": "没有找到",
+      "anyColor": "任意颜色",
+      "accuracy": "准确性",
+      "grayscale": "灰度",
+      "noFolderColor": "没有文件夹有颜色",
+      "animated": "动画",
+      "favorite": "最爱",
+      "explicit": "明确",
+      "hasNote": "有个字条",
+      "hasUrl": "有URL号",
+      "keywords": "关键字，逗号分隔",
+      "addCondition": "添加条件",
+      "nothingHere": "这里什么都没有",
+      "hasValue": "具有一个值",
+      "noPresets": "还没有预设。"
+    },
+    "kindNames": {
+      "image": "图像",
+      "video": "视频",
+      "audio": "音频",
+      "document": "文档",
+      "code": "代码",
+      "link": "链接",
+      "archive": "归档",
+      "font": "字体",
+      "model": "型号",
+      "other": "其他费用"
+    },
+    "within": {
+      "d1": "今天",
+      "d7": "过去七天",
+      "d30": "过去30天",
+      "d90": "过去三个月",
+      "d365": "上个年度",
+      "days": "{count}天",
+      "from": "从{day}",
+      "until": "至{day}年为止"
+    },
+    "conditions": {
+      "contains": "包含",
+      "empty": "是空的",
+      "notEmpty": "不为空"
+    },
+    "chips": {
+      "animatedExt": "{ext} 动画",
+      "animated": "动画",
+      "favorite": "最爱",
+      "explicit": "明确",
+      "set": "设置",
+      "empty": "空的",
+      "untagged": "无标记"
+    },
+    "saved": {
+      "saveTitle": "保存过滤器",
+      "rename": "重命名",
+      "renameTitle": "重命名已保存的过滤器",
+      "update": "更新到当前过滤器",
+      "remove": "移除",
+      "saveCurrent": "保存当前过滤器",
+      "saveSmart": "另存为智能文件夹"
+    },
+    "tips": {
+      "clearOne": "清除过滤器",
+      "more": "更多过滤器",
+      "saved": "已保存过滤器",
+      "unlock": "解锁过滤器",
+      "lock": "锁定过滤器",
+      "clear": "清除过滤器",
+      "unpin": "取消固定",
+      "pin": "固定"
+    }
+  },
+  "layout": {
+    "parts": {
+      "gap": {
+        "label": "差距",
+        "hint": "固定空位"
+      },
+      "spacer": {
+        "label": "弹性差距",
+        "hint": "填充剩余空间"
+      },
+      "separator": {
+        "label": "分隔符",
+        "hint": "分数线"
+      },
+      "row": {
+        "label": "行数",
+        "hint": "在边栏中按住按钮"
+      },
+      "pin": {
+        "top": {
+          "label": "被钉住顶部的结束"
+        },
+        "bottom": {
+          "label": "固定底部的开始"
+        }
+      },
+      "b": {
+        "menu": {
+          "label": "菜单"
+        },
+        "add": {
+          "label": "添加"
+        },
+        "libswitch": {
+          "label": "切换库"
+        },
+        "prefs": {
+          "label": "设置"
+        },
+        "edit": {
+          "label": "编辑布局"
+        },
+        "library": {
+          "label": "资料库",
+          "hint": "完整、紧凑或隐藏"
+        },
+        "inspector": {
+          "label": "属性面板",
+          "hint": "完整、紧凑或隐藏"
+        },
+        "ontop": {
+          "label": "始终置顶",
+          "hint": "将此窗口保留在其它窗口之上"
+        },
+        "duplicates": {
+          "label": "查找重复项"
+        },
+        "rename": {
+          "label": "批量重命名"
+        },
+        "compare": {
+          "label": "比较"
+        },
+        "downloads": {
+          "label": "下载"
+        }
+      },
+      "m": {
+        "quick": {
+          "label": "浏览菜单",
+          "hint": "一个菜单中的全部和回收站等视图"
+        },
+        "favorites": {
+          "label": "粘贴菜单"
+        },
+        "smart": {
+          "label": "智能文件夹菜单"
+        },
+        "folders": {
+          "label": "文件夹菜单"
+        },
+        "tags": {
+          "label": "标签菜单"
+        },
+        "locations": {
+          "label": "位置菜单"
+        },
+        "libraries": {
+          "label": "资料库菜单"
+        }
+      },
+      "header": {
+        "label": "菜单和添加按钮"
+      },
+      "libswitcher": {
+        "label": "资料库开关"
+      },
+      "libcard": {
+        "label": "资料库卡",
+        "hint": "文件数和总大小"
+      },
+      "q": {
+        "all": {
+          "label": "全部"
+        },
+        "uncategorized": {
+          "label": "未分类"
+        },
+        "untagged": {
+          "label": "无标记"
+        },
+        "recent": {
+          "label": "最近使用"
+        },
+        "random": {
+          "label": "随机"
+        },
+        "missing": {
+          "label": "丢失离线（O）",
+          "hint": "仅在文件丢失或脱机时显示"
+        },
+        "tags": {
+          "label": "全部标签"
+        },
+        "trash": {
+          "label": "回收站"
+        }
+      },
+      "favorites": {
+        "label": "粘贴"
+      },
+      "smart": {
+        "label": "智能文件夹"
+      },
+      "folders": {
+        "label": "文件夹"
+      },
+      "tags": {
+        "label": "标签"
+      },
+      "locations": {
+        "label": "位置"
+      },
+      "libraries": {
+        "label": "资料库"
+      },
+      "panels": {
+        "label": "插件面板"
+      },
+      "libfilter": {
+        "label": "资料库过滤器"
+      },
+      "librarytoggle": {
+        "label": "显示资料库按钮"
+      },
+      "nav": {
+        "label": "来回回"
+      },
+      "title": {
+        "label": "当前视图名称"
+      },
+      "shuffle": {
+        "label": "再来打牌",
+        "hint": "仅在随机视图中显示"
+      },
+      "breadcrumb": {
+        "label": "面包屑",
+        "hint": "当前视图的可点击路径"
+      },
+      "tagview": {
+        "label": "标签为网格或列表"
+      },
+      "tagsort": {
+        "label": "排序标签"
+      },
+      "zoom": {
+        "label": "缩略图大小"
+      },
+      "plugins": {
+        "label": "插件按钮"
+      },
+      "actions": {
+        "label": "动作按钮"
+      },
+      "layout": {
+        "label": "布局按钮"
+      },
+      "filtertoggle": {
+        "label": "过滤按钮"
+      },
+      "search": {
+        "label": "搜索"
+      },
+      "fontsample": {
+        "label": "字体样本文本",
+        "hint": "字体样本列和字体查看器写入什么"
+      },
+      "filters": {
+        "label": "筛选"
+      },
+      "inspectortoggle": {
+        "label": "显示检查器按钮"
+      },
+      "v": {
+        "back": {
+          "label": "关闭项目"
+        },
+        "count": {
+          "label": "职位"
+        },
+        "group": {
+          "label": "文件",
+          "hint": "通过文件步骤，手工分组到项目中"
+        },
+        "zoom": {
+          "label": "缩放"
+        },
+        "reveal": {
+          "label": "在文件管理器中显示"
+        },
+        "open": {
+          "label": "使用默认应用程序打开"
+        },
+        "flip": {
+          "label": "镜像"
+        },
+        "rotate": {
+          "label": "转身"
+        },
+        "actual": {
+          "label": "实际规模"
+        },
+        "fit": {
+          "label": "适合"
+        },
+        "strip": {
+          "label": "脱"
+        },
+        "live": {
+          "label": "现场照片"
+        },
+        "pair": {
+          "label": "RAW / JPEG"
+        }
+      },
+      "t": {
+        "mode": {
+          "label": "文本视图",
+          "hint": "交配、来源或并排"
+        },
+        "wrap": {
+          "label": "环绕行"
+        },
+        "lines": {
+          "label": "行号"
+        },
+        "colors": {
+          "label": "语法颜色"
+        },
+        "best": {
+          "label": "最高评分"
+        }
+      },
+      "w": {
+        "preview": {
+          "label": "预览"
+        },
+        "palette": {
+          "label": "颜色"
+        },
+        "name": {
+          "label": "名称"
+        },
+        "annotation": {
+          "label": "备注"
+        },
+        "url": {
+          "label": "URL"
+        },
+        "tags": {
+          "label": "标签"
+        },
+        "folders": {
+          "label": "文件夹"
+        },
+        "properties": {
+          "label": "属性"
+        },
+        "fields": {
+          "label": "自定义字段"
+        },
+        "rating": {
+          "label": "评分"
+        },
+        "dimensions": {
+          "label": "尺寸"
+        },
+        "duration": {
+          "label": "时长"
+        },
+        "pages": {
+          "label": "页次"
+        },
+        "size": {
+          "label": "文件大小"
+        },
+        "type": {
+          "label": "文件类型"
+        },
+        "added": {
+          "label": "已添加"
+        },
+        "created": {
+          "label": "创建日期"
+        },
+        "modified": {
+          "label": "修改日期"
+        },
+        "export": {
+          "label": "导出按钮"
+        },
+        "file": {
+          "label": "文件与位置"
+        },
+        "parts": {
+          "label": "文件"
+        },
+        "batch": {
+          "label": "批次编辑"
+        },
+        "summary": {
+          "label": "内容提要"
+        },
+        "spectrum": {
+          "label": "频谱图",
+          "hint": "光谱视图的小地图; 单击它可以到那里"
+        }
+      }
+    },
+    "screens": {
+      "main": "主页",
+      "folder": "文件夹",
+      "tags": "标签",
+      "image": "图像",
+      "video": "视频",
+      "other": "其他文件"
+    },
+    "zones": {
+      "toolbar": "工具栏",
+      "filterbar": "过滤栏",
+      "library": "资料库",
+      "inspector": "属性面板",
+      "dropHere": "在此丢弃部件",
+      "dropHereIn": "在此丢弃部件：{zone}"
+    },
+    "groups": {
+      "layout": "布局",
+      "buttons": "按钮",
+      "actions": "你的行动",
+      "toolbar": "工具栏",
+      "viewer": "查看器",
+      "browse": "浏览",
+      "item": "选中项目",
+      "tags": "标签",
+      "property": "单项属性",
+      "field": "字段和插件"
+    },
+    "builtin": {
+      "Default": "默认",
+      "Vertical": "垂直",
+      "Focus": "重点",
+      "Minimal": "最小值",
+      "Compact": "压缩",
+      "Merged": "已合并",
+      "Split": "拆分"
+    },
+    "copyName": "{name} 的副本",
+    "editor": {
+      "windowHint": "为选定项目打开此窗口",
+      "actionHint": "对选定项目运行此动作",
+      "allSources": "所有来源",
+      "allWidgets": "全部部件",
+      "tiles": "平铺",
+      "list": "列表",
+      "shared": "{name}（横向和纵向共用）",
+      "landscape": "横向：{name}",
+      "portrait": "纵向：{name}",
+      "screen": "屏幕",
+      "source": "来源",
+      "group": "分组",
+      "search": "搜索部件",
+      "searchTile": "搜索",
+      "none": "没有匹配的部件",
+      "about": "将部件拖放到窗口; 将其丢到此处删除。",
+      "done": "完成",
+      "resetTip": "重置布局",
+      "reset": "重置"
+    },
+    "pinTop": "插在下方卷轴",
+    "pinBottom": "固定在下方的滚动",
+    "views": {
+      "masonry": "瀑布流",
+      "justified": "两端对齐",
+      "grid": "网格",
+      "list": "列表",
+      "spectrum": "色谱"
+    },
+    "sorts": {
+      "imported": "添加日期",
+      "modified": "修改日期",
+      "created": "创建日期",
+      "name": "名称",
+      "ext": "扩展",
+      "size": "文件大小",
+      "resolution": "尺寸",
+      "rating": "评分",
+      "duration": "时长",
+      "random": "随机",
+      "manual": "手动",
+      "notIndexed": "{name}（未建立索引）"
+    },
+    "groupBy": {
+      "none": "无",
+      "kind": "类型",
+      "ext": "扩展",
+      "imported": "添加日期",
+      "modified": "修改日期",
+      "created": "创建日期",
+      "rating": "评分",
+      "size": "文件大小",
+      "name": "名称",
+      "location": "位置"
+    },
+    "toggles": {
+      "showName": "显示名称",
+      "showExt": "显示扩展名",
+      "showSubfolders": "显示子文件夹",
+      "subfolders": "显示子文件夹内容"
+    },
+    "sides": {
+      "full": "满",
+      "icons": "压缩",
+      "hidden": "隐藏"
+    },
+    "tags": {
+      "grid": "网格",
+      "list": "列表",
+      "sorts": {
+        "az": "A > Z",
+        "za": "Z > A",
+        "high": "计数( 高低)",
+        "low": "计数( 高低)"
+      },
+      "groupBy": "分组依据",
+      "alphabet": "字母顺序",
+      "groups": "分组",
+      "sortTip": "排序和分组"
+    },
+    "textModes": {
+      "rendered": "发件人",
+      "source": "来源",
+      "split": "并肩作战",
+      "tree": "树"
+    },
+    "crumbs": {
+      "all": "全部",
+      "allTags": "全部标签",
+      "results": "搜索结果({n})",
+      "label": "面包屑"
+    },
+    "tips": {
+      "showLibrary": "显示库",
+      "previousItem": "上项",
+      "nextItem": "下一个项目",
+      "back": "返回",
+      "forward": "前进",
+      "close": "关闭",
+      "previousFile": "此项目上一个文件",
+      "nextFile": "此项目中的下一个文件",
+      "files": "文件",
+      "zoom": "缩放",
+      "reveal": "在文件管理器中显示",
+      "openExternal": "使用默认应用程序打开",
+      "live": "现场照片",
+      "pair": "RAW / JPEG",
+      "mirror": "镜像",
+      "turn": "转身",
+      "actualSize": "实际规模",
+      "fit": "适合",
+      "toggleZoom": "切换合适与实际大小",
+      "wrap": "环绕行",
+      "lines": "行号",
+      "strip": "脱",
+      "settings": "设置",
+      "editLayout": "编辑布局",
+      "shuffle": "再来打牌",
+      "onTop": "始终置顶",
+      "showInspector": "显示属性面板",
+      "hideInspector": "隐藏属性面板",
+      "compactInspector": "压缩",
+      "plugins": "插件",
+      "layout": "布局",
+      "filters": "筛选",
+      "colors": "语法颜色"
+    },
+    "pop": {
+      "layout": "布局",
+      "resetTo": "重置为 {name}",
+      "size": "大小",
+      "sortBy": "排序方式",
+      "groupBy": "分组依据",
+      "color": "颜色",
+      "lightMiddle": "中间的光线",
+      "darkMiddle": "中间是黑的",
+      "ascending": "升序",
+      "descending": "降序",
+      "badges": "显示格式徽章",
+      "cardFields": "贺卡信息",
+      "listColumns": "列数",
+      "moreFields": "更多字段",
+      "keepOneColumn": "至少保留一列",
+      "library": "资料库",
+      "inspector": "属性面板",
+      "edit": "编辑布局",
+      "more": "更多布局选项"
+    },
+    "search": {
+      "scope": "搜索范围",
+      "placeholder": "搜索",
+      "clear": "清除搜索",
+      "in": "搜索时间 :",
+      "selectAll": "全部选择",
+      "selectNone": "无选择",
+      "recent": "最近搜索"
+    },
+    "fontSample": {
+      "placeholder": "字体样本文本",
+      "clear": "清除字体样本文本"
+    }
+  },
+  "library": {
+    "rescanning": "重新扫描 {count} 文件",
+    "nothingToRescan": "无可重新扫描",
+    "copiedTag": "已复制标签「{name}」",
+    "copiedTags": "收到{count}个标签",
+    "trashed": "{count}项物品移到回收站。",
+    "restored": "修复{count}件物品。",
+    "purge": {
+      "title": "永久删除 {count} 项 ?",
+      "body": "标签和备注已丢失。 导入的副本会转到回收箱; 链接的文件会留在磁盘上。",
+      "ok": "永久删除"
+    },
+    "folders": {
+      "added": "已将 {count} 个项目添加到「{name}」。",
+      "takenOut": "已从「{name}」中移出 {count} 个项目。",
+      "moved": "已将 {count} 个项目移到「{name}」。",
+      "removed": "已移除「{name}」。",
+      "coverSet": "已为「{name}」设置封面",
+      "coverReset": "已重置「{name}」的封面"
+    },
+    "renamed": "已将「{name}」重命名为「{to}」",
+    "restoredTo": "已将 {count} 个项目还原到「{name}」。",
+    "movedToLibrary": "已移到 {name}。原件已移入回收站。",
+    "copiedToLibrary": "已复制到 {name}",
+    "moveIn": {
+      "title": "将 {count} 文件移入库 ?",
+      "intoFolder": "他们移动到资料库文件夹中的 \" {name} \" , 标签、 备注和文件夹保留。",
+      "intoLibrary": "他们移动到库的文件夹，和它的文件夹一样。 标签、 备注和文件夹都保留。",
+      "ok": "移动"
+    },
+    "copiedTo": "已将 {count} 个项目复制到「{name}」。",
+    "newSmartName": "智能文件夹",
+    "newFolderName": "新建文件夹",
+    "newGroupName": "新建组",
+    "noRecentFolder": "没有最近的文件夹",
+    "thumbnailChanged": "缩略图已更改",
+    "filesCopied": "复制的{count}个文件",
+    "duplicating": "复制",
+    "imagePasted": "图像已粘贴",
+    "nothingToPaste": "没有图像、 链接或粘贴路径",
+    "exportTo": "导出文件到",
+    "exported": "{count} 文件导出",
+    "locateFolder": "定位文件夹",
+    "savingLinks": "保存 {count} 链接",
+    "handed": "发送到插件的 {count} 链接",
+    "clash": {
+      "title": "{count} 文件名称已经存在",
+      "inFolder": "位于「{name}」中的 {names}。替换会保留现有项目的标签和文件夹。",
+      "inLibrary": "{names} 在库中。 替换保留现有项目的标签和文件夹。",
+      "keep": "两者都保留",
+      "replace": "替换",
+      "skip": "跳过"
+    },
+    "firstName": "我的资料库",
+    "offline": "离线存储：{name}",
+    "missing": "文件丢失：{name}",
+    "allTags": "所有标签( {count} )",
+    "plugin": "插件",
+    "views": {
+      "all": "全部",
+      "favorites": "收藏",
+      "uncategorized": "未分类",
+      "untagged": "无标记",
+      "recent": "最近使用",
+      "random": "随机",
+      "trash": "回收站",
+      "missing": "丢失离线（O）",
+      "folder": "文件夹",
+      "smart": "智能文件夹",
+      "tag": "标签",
+      "root": "位置",
+      "folders": "{count}个文件夹",
+      "roots": "{count}个位置"
+    },
+    "menu": {
+      "replace": {
+        "title": "替换此文件吗 ?",
+        "body": "替换为 {name}。 旧文件转到回收箱; 标签和备注留在原处。",
+        "ok": "替换",
+        "done": "文件已替换"
+      },
+      "grouped": "归为一个项目",
+      "openThese": "在窗口中打开这些",
+      "ratingNone": "无评分",
+      "sidecars": {
+        "title": "是否在原件旁边写入附属文件文件 ?",
+        "body": "在每个文件旁边创建一个 .curio.json 文件。 原始文件保持不变。",
+        "ok": "写入"
+      },
+      "copied": {
+        "path": "路径复制",
+        "folder": "文件夹路径已复制",
+        "name": "名称复制",
+        "link": "链接复制",
+        "notes": "复制便条"
+      },
+      "splitDone": "拆分成文件",
+      "colorsUpdated": "更新颜色",
+      "backdrops": {
+        "auto": "自动",
+        "dark": "深色",
+        "light": "浅色"
+      },
+      "items": {
+        "openWindow": "在窗口中打开",
+        "showInFolder": "在文件夹中显示",
+        "openExternal": "使用默认应用程序打开",
+        "openIn": "打开方式",
+        "reveal": "在文件管理器中显示",
+        "openHere": "在此打开",
+        "openBrowser": "在浏览器中打开",
+        "plugins": "插件",
+        "toLastFolder": "添加到上一个文件夹",
+        "toFolders": "添加到文件夹",
+        "newFolder": "新建选中的文件夹",
+        "setFolderCover": "设置为文件夹封面",
+        "addTags": "添加标签",
+        "copyTo": "复制到另一个库",
+        "moveTo": "移动到其它库",
+        "rating": "评分",
+        "export": "导出",
+        "exportFiles": "文件",
+        "json": "元数据为JSON",
+        "csv": "元数据为CSV",
+        "sidecarFolder": "文件夹的侧边车",
+        "sidecarBeside": "文件旁的侧边车",
+        "storage": "存储",
+        "copyIn": "复制到库",
+        "moveIn": "移动到库中",
+        "toDiskFolder": "移动到磁盘上的文件夹",
+        "rename": "重命名",
+        "renameAll": "全部重命名",
+        "findDuplicates": "查找重复项",
+        "compare": "比较",
+        "copy": "复制",
+        "copyFiles": "文件",
+        "copyPath": "路径",
+        "copyFolder": "包含文件夹",
+        "copyName": "名称",
+        "copyLink": "来源链接",
+        "copyNotes": "备注",
+        "copyTags": "标签",
+        "pasteTags": "粘贴标签",
+        "removeTags": "删除所有标签",
+        "duplicate": "复制",
+        "group": "组为一项目",
+        "split": "拆分",
+        "allowGrouping": "允许分组",
+        "backdrop": "备份",
+        "gray": "黑白两边",
+        "more": "更多",
+        "thumbFile": "从文件缩略图",
+        "thumbClipboard": "剪贴板的缩略图",
+        "thumbRefresh": "刷新缩略图",
+        "refreshColors": "刷新颜色",
+        "rescan": "重扫描元数据",
+        "replaceFile": "替换文件",
+        "locate": "查找丢失的文件",
+        "newSubfolder": "新建子文件夹",
+        "restore": "恢复",
+        "purge": "永久删除",
+        "trash": "移动到回收站"
+      }
+    },
+    "jobs": {
+      "cancel": "取消",
+      "cancelNamed": "取消 {name}",
+      "adding": "正在添加文件 {n}",
+      "stop": "停止添加",
+      "thumbnails": "制作缩略图",
+      "hide": "隐藏",
+      "titles": {
+        "metadata": "正在读取元数据",
+        "duplicates": "查找重复文件"
+      }
+    },
+    "welcome": {
+      "about": "在本地资料库中整理您的文件。",
+      "create": "新建资料库",
+      "open": "打开现有资料库",
+      "drop": "您也可以将文件夹或文件拖到此窗口。",
+      "safeMode": "安全模式：已停用自定义设置。"
+    }
+  },
+  "sidebar": {
+    "colors": {
+      "none": "无",
+      "accent": "精度",
+      "red": "红色",
+      "orange": "橘子",
+      "yellow": "黄色",
+      "green": "绿色",
+      "teal": "提尔",
+      "blue": "蓝色",
+      "purple": "紫红色",
+      "pink": "粉红色"
+    },
+    "delete": {
+      "folder": "删除文件夹“ {name}” 吗 ?",
+      "folders": "删除 {count} 文件夹吗 ?",
+      "folderBody": "子文件夹也移到回收站中，除非在其它文件夹中。 恢复项目会恢复其文件夹。",
+      "smart": "删除智能文件夹“ {name}” 吗 ?",
+      "smarts": "删除 {count} 智能文件夹吗 ?",
+      "smartBody": "物品不受影响。",
+      "location": "删除位置 \" {name} \" 吗 ?",
+      "locations": "移除 {count} 个位置 ?",
+      "locationBody": "他们的项目、标签和备注离开资料库，文件留在磁盘上。",
+      "ok": "删除",
+      "remove": "移除"
+    },
+    "clash": {
+      "title": "\" {name} \" 已经存在",
+      "body": "合并将它们的内容合并。 将两者加到 \" {name} \"。",
+      "merge": "合并",
+      "keep": "两者都保留"
+    },
+    "hiddenByFilters": "被当前过滤器隐藏",
+    "lists": {
+      "favorites": "粘贴",
+      "libraries": "资料库",
+      "quick": "浏览",
+      "smart": "智能文件夹",
+      "folders": "文件夹",
+      "tags": "标签",
+      "locations": "位置",
+      "panels": "插件面板"
+    },
+    "library": "资料库",
+    "forgotten": "{name}号不在列表中。 其文件未动; “ 打开库文件夹” 将它带回。",
+    "newLibraryName": "新建资料库",
+    "menu": {
+      "settings": "设置",
+      "deleteSmarts": "删除 {count} 个智能文件夹",
+      "deleteWithSubfolders": "连同子文件夹一起删除",
+      "delete": "删除",
+      "removeLocations": "移除 {count} 个位置",
+      "watch": "监视变化",
+      "unwatch": "停止监视变化",
+      "filesHere": "此处的文件",
+      "removeFromList": "从列表中移除",
+      "rename": "重命名",
+      "importFolder": "导入文件夹",
+      "addLocation": "添加位置",
+      "importFiles": "导入文件",
+      "importLinks": "从链接导入",
+      "moveFolder": "将文件夹移入资料库",
+      "moveFiles": "将文件移入资料库",
+      "editLayout": "编辑布局",
+      "fields": "字段",
+      "plugins": "插件",
+      "duplicates": "查找重复项",
+      "downloads": "下载",
+      "newWindow": "新建窗口",
+      "onTop": "始终置顶",
+      "exportJson": "导出元数据（JSON）",
+      "exportCsv": "导出元数据（CSV）",
+      "exportSidecars": "导出附属元数据文件",
+      "editRules": "编辑规则",
+      "newSubfolder": "新建子文件夹",
+      "changeIcon": "更改图标",
+      "relocate": "重新指定位置",
+      "icon": "图标",
+      "setCover": "设置封面",
+      "resetCover": "重置封面",
+      "removeFromLibrary": "从资料库中移除",
+      "openNewWindow": "在新窗口中打开",
+      "newLibrary": "新建资料库",
+      "openLibraryFolder": "打开资料库文件夹",
+      "newSmart": "新建智能文件夹",
+      "rescan": "重新扫描",
+      "reveal": "在文件管理器中显示",
+      "copyIn": "复制到资料库",
+      "newFolder": "新建文件夹",
+      "removeFolders": "移除 {count} 个文件夹",
+      "pin": "固定",
+      "unpin": "取消固定",
+      "removeFolder": "移除文件夹",
+      "moveTo": "移动到",
+      "moveToTop": "移到顶端",
+      "autoTag": "自动添加标签",
+      "orderFolders": "排列文件夹",
+      "sortLevelAz": "当前层级，A 到 Z",
+      "sortLevelZa": "当前层级，Z 到 A",
+      "sortAllAz": "所有层级，A 到 Z",
+      "sortAllZa": "所有层级，Z 到 A",
+      "sortLevelCount": "当前层级，按数量",
+      "sortLevelCountUp": "当前层级，按数量升序",
+      "sortAllCount": "所有层级，按数量",
+      "sortSubAz": "子文件夹，A 到 Z",
+      "sortSubZa": "子文件夹，Z 到 A",
+      "sortSubCount": "子文件夹，按数量",
+      "expand": "展开／折叠",
+      "expandLevel": "展开／折叠当前层级",
+      "expandAll": "全部展开／折叠",
+      "duplicate": "复制",
+      "exportFiles": "导出文件",
+      "copyTo": "复制到其他资料库",
+      "moveToLibrary": "移动到其他资料库",
+      "subfolders": "显示子文件夹内容",
+      "importEagle": "导入 Eagle 资料库",
+      "addEagle": "将 Eagle 资料库添加为位置",
+      "quit": "退出 Curio"
+    },
+    "access": {
+      "read_only": "只读",
+      "full": "编辑文件",
+      "organize": "编辑和组织"
+    },
+    "tips": {
+      "menu": "菜单",
+      "add": "添加",
+      "switchLibrary": "切换库",
+      "hideLibrary": "隐藏库",
+      "compact": "压缩",
+      "addLibrary": "添加库",
+      "openElsewhere": "在新窗口中打开",
+      "newSmart": "新建智能文件夹",
+      "newFolder": "新建文件夹",
+      "addLocation": "添加位置",
+      "autoTags": "自动标签：{tags}"
+    },
+    "filter": {
+      "tip": "筛选",
+      "none": "没有匹配的",
+      "placeholder": "筛选"
+    },
+    "libCard": "{n}档案 {size}",
+    "sections": {
+      "favorites": "已固定（{n}）",
+      "libraries": "资料库({n})",
+      "smart": "智能文件夹 ({n})",
+      "folders": "文件夹 ({n})",
+      "tags": "标签",
+      "locations": "位置({n})"
+    },
+    "folderName": "文件夹名称",
+    "scanning": "扫描",
+    "offline": "离线",
+    "quick": {
+      "all": "全部",
+      "favorites": "收藏",
+      "uncategorized": "未分类",
+      "untagged": "无标记",
+      "recent": "最近使用",
+      "random": "随机",
+      "missing": "丢失离线（O）",
+      "tags": "全部标签",
+      "trash": "回收站"
+    },
+    "subfolderName": "子文件夹名称",
+    "scope": {
+      "folders": "文件夹",
+      "empty": "空文件夹",
+      "color": "颜色"
+    },
+    "trash": {
+      "empty": "清空废件夹",
+      "title": "清空垃圾吗?",
+      "body": "导入的副本会转到回收箱; 链接的文件会留在磁盘上。"
+    },
+    "heading": "{name} ({n})"
+  },
+  "tags": {
+    "picker": {
+      "selected": "选中",
+      "allTags": "全部标签",
+      "uncategorized": "未分类",
+      "starred": "星际",
+      "recent": "最近使用",
+      "untagged": "无标记",
+      "others": "其他费用",
+      "rules": {
+        "OR": "任何这些标签",
+        "AND": "所有这些标签",
+        "EQUAL": "正是这些标签"
+      },
+      "tabs": {
+        "all": "全部文件夹",
+        "recent": "最近使用",
+        "selected": "选中"
+      },
+      "toggles": {
+        "sidebar": "标签组",
+        "starred": "星际",
+        "recent": "最近使用"
+      },
+      "search": "搜索",
+      "create": "创建 \" {name} \"",
+      "noTags": "还没有标签。 输入以创建。",
+      "noRecentFolders": "没有最近使用的文件夹",
+      "nothingSelected": "没有选择",
+      "noFolders": "还没有文件夹。 输入以创建。"
+    },
+    "view": {
+      "uncategorized": "未分类",
+      "starred": "星际",
+      "allTags": "全部标签",
+      "titleSelected": "{name}(选定{n})",
+      "titleCount": "{name} ({n})",
+      "deleteTags": "删除 {count} 标签",
+      "deleteTag": "删除标签",
+      "confirm": {
+        "one": "删除标签“ {name}” 吗 ?",
+        "many": "删除 {count} 标签吗 ?",
+        "body": "它们从所有项目中移除，保留它们。"
+      },
+      "removeGroup": {
+        "title": "删除组 \" {name} \" 吗 ?",
+        "body": "它的标签留在。"
+      },
+      "groups": "群体({n})",
+      "newGroup": "新建组",
+      "groupName": "组名称",
+      "newTag": "新建标签",
+      "description": "描述",
+      "tagName": "标签名称",
+      "noMatch": "没有匹配的标签",
+      "emptyGroup": "尚未标签。 在此拖动标签或按 + 键。",
+      "empty": "这里还没有标签",
+      "menu": {
+        "showItems": "显示项目",
+        "star": "加星标",
+        "unstar": "脱星",
+        "rename": "重命名",
+        "addToGroup": "添加到组",
+        "moveToGroup": "移动到分组",
+        "removeFromGroup": "从组中删除",
+        "removeFromAll": "从所有组中删除",
+        "changeIcon": "更改图标",
+        "remove": "移除",
+        "copyTo": "复制到另一个库"
+      },
+      "copied": "{count}项物品复制至{name}"
+    },
+    "best": {
+      "count": "{count}标签",
+      "starred": "已加星标的标签",
+      "none": "选择标签以查看其最优分级的项目。",
+      "nothing": "这些标签还没被评分",
+      "title": "最佳评分",
+      "titleOf": "最佳评级 {name}"
+    }
+  },
+  "shared": {
+    "search": "搜索",
+    "nothingHere": "这里什么都没有",
+    "chip": {
+      "remove": "移除"
+    },
+    "menu": {
+      "nothingFound": "没有找到",
+      "more": "更多"
+    },
+    "searchField": {
+      "where": "从哪里看?"
+    },
+    "compare": {
+      "zoom": "缩放",
+      "link": "链接视图",
+      "unlink": "取消视图链接",
+      "actualSize": "实际规模",
+      "fit": "适合",
+      "empty": "没有什么可比较的",
+      "divider": "分裂器",
+      "opacity": "不透明度"
+    },
+    "sizes": {
+      "bytes": "{n} B",
+      "kb": "{n} KB",
+      "mb": "{n} MB",
+      "gb": "{n} GB",
+      "tb": "{n} TB"
+    },
+    "keys": {
+      "Ctrl": "Ctrl",
+      "Shift": "Shift",
+      "Alt": "Alt",
+      "Space": "空间",
+      "Delete": "删除",
+      "Backspace": "Backspace",
+      "Escape": "逃离",
+      "Enter": "Enter",
+      "Tab": "Tab",
+      "Insert": "插入",
+      "Home": "ưμ㼯A",
+      "End": "结束",
+      "PageUp": "上页",
+      "PageDown": "下页",
+      "ArrowUp": "向上箭头",
+      "ArrowDown": "向下箭头",
+      "ArrowLeft": "向左箭头",
+      "ArrowRight": "向右箭头"
+    },
+    "keysMac": {
+      "Ctrl": "⌘",
+      "Shift": "⇧",
+      "Alt": "⌥",
+      "Backspace": "⌫",
+      "Delete": "⌦",
+      "Enter": "↩",
+      "Escape": "⎋",
+      "Tab": "⇥",
+      "Home": "↖",
+      "End": "↘",
+      "PageUp": "⇞",
+      "PageDown": "⇟",
+      "ArrowUp": "↑",
+      "ArrowDown": "↓",
+      "ArrowLeft": "←",
+      "ArrowRight": "→"
+    }
+  },
+  "grid": {
+    "menu": {
+      "selectAll": "全部选择",
+      "emptyTrash": "清空废件夹",
+      "pasteInto": "粘贴到文件夹",
+      "paste": "粘贴",
+      "newSubfolder": "新建子文件夹",
+      "newFolder": "新建文件夹",
+      "subfolders": "显示子文件夹内容",
+      "sortSubfolders": "排序子文件夹",
+      "titleAz": "标题A至Z",
+      "titleZa": "标题Z至A"
+    },
+    "emptyTrash": {
+      "title": "清空垃圾吗?",
+      "body": "导入的副本会转到回收箱; 链接的文件会留在磁盘上。",
+      "ok": "清空回收站"
+    },
+    "empty": {
+      "trash": "回收站为空",
+      "noMatches": "没有匹配",
+      "nothing": "这里还没有，放下文件来添加它们。"
+    },
+    "badges": {
+      "parts": "{count} 分类文件",
+      "offline": "离线存储",
+      "missing": "文件丢失"
+    },
+    "header": {
+      "name": "名称",
+      "hideColumn": "隐藏 {name}",
+      "hide": "隐藏",
+      "fit": "适合列",
+      "fitAll": "适合所有列",
+      "autoFit": "自动调整列",
+      "columns": "列数"
+    },
+    "subfolders": {
+      "title": "子文件夹",
+      "include": "显示子文件夹内容",
+      "items": "{count}项",
+      "kind": "文件夹",
+      "renameTitle": "重命名文件夹"
+    },
+    "groups": {
+      "contents": "目录",
+      "selectGroup": "在组中选择项目",
+      "collapse": "折叠",
+      "expand": "展开",
+      "collapseAll": "折叠全部组",
+      "expandAll": "扩大所有组",
+      "unrated": "无评级",
+      "rating": "{count} 星",
+      "library": "资料库",
+      "linked": "已链接的文件",
+      "location": "位置",
+      "empty": "未指定",
+      "kinds": {
+        "image": "图片",
+        "video": "视频",
+        "audio": "音频",
+        "document": "文档",
+        "code": "代码",
+        "link": "链接",
+        "archive": "压缩包",
+        "font": "字体",
+        "model": "3D 模型",
+        "other": "其他费用"
+      },
+      "dates": {
+        "later": "以后再说吧",
+        "today": "今天",
+        "yesterday": "昨天",
+        "thisWeek": "本周早些时候",
+        "lastWeek": "上个星期",
+        "thisMonth": "本月早些时候",
+        "lastMonth": "上个月",
+        "thisYear": "今年早些时候",
+        "unknown": "未知日期"
+      },
+      "sizes": {
+        "empty": "空文件（0 B）",
+        "tiny": "极小（< 100 KB）",
+        "small": "小（100 KB 至 1 MB）",
+        "medium": "中（1 MB 至 16 MB）",
+        "large": "大（16 MB 至 128 MB）",
+        "huge": "极大（> 128 MB）"
+      }
+    },
+    "spectrum": {
+      "empty": "这里没有带有颜色的项目",
+      "map": "频谱映射图",
+      "missing": "{count} 没有颜色显示"
+    },
+    "columns": {
+      "preview": "预览",
+      "tags": "标签",
+      "dimensions": "尺寸",
+      "rating": "评分",
+      "ext": "扩展",
+      "size": "文件大小",
+      "added": "添加日期",
+      "modified": "修改日期",
+      "created": "创建日期",
+      "duration": "时长",
+      "colors": "颜色",
+      "folders": "文件夹",
+      "note": "备注",
+      "url": "URL",
+      "kind": "类型",
+      "path": "路径"
+    }
+  },
+  "inspector": {
+    "headings": {
+      "tags": "标签",
+      "folders": "文件夹",
+      "properties": "属性",
+      "fields": "自定义字段",
+      "file": "文件位置（L）",
+      "parts": "文件"
+    },
+    "kindCounts": {
+      "image": "{count} 图像",
+      "video": "{count} 视频",
+      "audio": "{count} 音频",
+      "document": "{count}号文件",
+      "code": "{count} 代码",
+      "link": "{count}链接",
+      "archive": "{count}档案",
+      "font": "{count} 字体",
+      "model": "{count} 3D 型号",
+      "other": "其他 {count}"
+    },
+    "tagMenu": {
+      "copyAll": "复制标签",
+      "paste": "粘贴标签",
+      "removeAll": "删除所有标签",
+      "rename": "重命名标签",
+      "copy": "复制标签",
+      "remove": "移除"
+    },
+    "export": {
+      "button": "导出",
+      "files": "导出文件",
+      "json": "元数据为JSON",
+      "csv": "元数据为CSV"
+    },
+    "copied": "复制到剪贴板",
+    "storage": {
+      "label": "存储",
+      "managed": "复制到资料库",
+      "linked": "与{place}年 {access}年",
+      "readOnly": "只读",
+      "organize": "编辑和组织",
+      "edit": "编辑文件"
+    },
+    "status": {
+      "label": "状态",
+      "ok": "可用",
+      "offline": "离线存储",
+      "missing": "缺失"
+    },
+    "newTag": "新建标签",
+    "addToFolders": "添加到文件夹",
+    "selected": "选中的项目",
+    "fileName": "文件名称",
+    "nameReadOnly": "要重命名文件，请在「设置 › 存储和备份」中将此位置的权限设为「编辑和整理」。",
+    "notes": "备注",
+    "notesDiffer": "不同的音符; 键入为全部设置",
+    "urlsDiffer": "多个 URLs",
+    "openUrl": "在浏览器中打开",
+    "onAll": "全部选中",
+    "containsAll": "包含全部选中的",
+    "reveal": "在文件管理器中显示",
+    "copyPath": "复制路径",
+    "pathCopied": "路径复制",
+    "relink": "重新链接",
+    "favorite": "最爱",
+    "explicit": "明确",
+    "props": {
+      "dimensions": "尺寸",
+      "duration": "时长",
+      "pages": "页次",
+      "size": "大小",
+      "type": "类型",
+      "types": "类型",
+      "added": "添加日期",
+      "created": "创建日期",
+      "modified": "修改日期"
+    },
+    "parts": {
+      "item": "· {size}项",
+      "roles": {
+        "metadata": "元数据",
+        "preview": "预览",
+        "buffers": "缓冲",
+        "materials": "材料类"
+      },
+      "offline": "{name}(离线)",
+      "missing": "{name}(失踪)",
+      "open": "打开",
+      "detach": "分离",
+      "forget": "别管了",
+      "total": "共计",
+      "split": "拆分",
+      "detached": "{name}还是属于自己的物品",
+      "forgotten": "{name} 被遗忘",
+      "splitDone": "分解成文件"
+    },
+    "field": {
+      "choose": "选择字段",
+      "restoreTip": "已编辑 □ 恢复文件值",
+      "restore": "恢复文件值",
+      "copy": "复制",
+      "notIndexed": "未编制索引",
+      "add": "添加",
+      "clearAll": "清除选中的全部",
+      "number": "编号",
+      "path": "路径"
+    },
+    "batch": {
+      "setField": "设置字段",
+      "restore": "全部还原",
+      "purge": "永久删除全部",
+      "trash": "全部移到回收站"
+    },
+    "summary": {
+      "filtered": "{view} 过滤",
+      "items": "项目",
+      "unavailable": "无可用"
+    }
+  },
+  "viewer": {
+    "menu": {
+      "frameThumbnail": "将框架设为缩略图",
+      "copyFrame": "复制此框架",
+      "saveFrame": "另存框为图像",
+      "loadSubtitles": "装入字幕"
+    },
+    "strip": {
+      "left": "左侧",
+      "bottom": "ưμ㼯A",
+      "right": "对"
+    }
+  },
+  "formats": {
+    "fontSample": "棕色的狐狸跳过懒狗",
+    "player": {
+      "pause": "暂停",
+      "play": "播放",
+      "playOnHover": "在悬浮中玩",
+      "mute": "静音",
+      "unmute": "取消删除（U）",
+      "previous": "上项",
+      "next": "下一个项目",
+      "loopStart": "设定循环启动",
+      "loopEnd": "设置循环结束",
+      "speed": "回放速度",
+      "captions": "说明",
+      "captionsOff": "关闭标题",
+      "fullScreen": "完整屏幕",
+      "end": {
+        "repeat": "重复",
+        "next": "播放下一个",
+        "stop": "停止"
+      }
+    },
+    "preview": {
+      "offline": "离线存储",
+      "missing": "文件丢失",
+      "none": "没有为. {ext} 的内置预览"
+    },
+    "link": {
+      "inApp": "在应用程序中打开",
+      "browser": "浏览器"
+    },
+    "video": {
+      "cantPlay": "在此无法播放. {ext} 文件。 请使用默认的应用程序打开。",
+      "cantPlayLinux": "在此无法播放. {ext} 文件。 安装 gst- libav 和 gst- plugins- bad 可能有用。 使用默认应用程序打开。"
+    },
+    "subtitles": {
+      "notSavedWhy": "已装入，未保存。 {why}",
+      "readOnly": "已装入，未保存：文件夹只读",
+      "taken": "已装入，未保存：另一个字幕文件已经存在"
+    },
+    "font": {
+      "views": {
+        "sample": "样本文本",
+        "waterfall": "瀑布",
+        "glyphs": "晶体",
+        "details": "详细信息"
+      },
+      "looks": {
+        "theme": "主题",
+        "paper": "纸张",
+        "ink": "墨水( 墨水)",
+        "blue": "蓝色",
+        "yellow": "黄色"
+      },
+      "look": {
+        "appearance": "外观",
+        "background": "背景情况",
+        "axes": "变量轴",
+        "namedStyle": "命名样式",
+        "face": "脸",
+        "size": "文本大小"
+      },
+      "copy": "复制",
+      "glyphName": "格莱夫 {name}",
+      "details": {
+        "family": "家庭问题",
+        "style": "样式",
+        "fullName": "全名",
+        "postscriptName": "邮政Script 名称",
+        "version": "版本",
+        "designer": "设计师",
+        "foundry": "铸造",
+        "license": "许可证",
+        "copyright": "版权",
+        "trademark": "商标",
+        "format": "格式问题",
+        "outlines": "大纲",
+        "faces": "脸",
+        "glyphs": "晶体",
+        "characters": "字符",
+        "scripts": "脚本",
+        "category": "类别",
+        "weight": "重量",
+        "width": "宽度",
+        "italic": "斜体",
+        "variableAxes": "变量轴",
+        "namedStyles": "命名样式",
+        "features": "特点",
+        "colorGlyphs": "颜色格",
+        "embedding": "嵌入",
+        "vendorId": "供应商编号",
+        "unitsPerEm": "单位/单位",
+        "yes": "是",
+        "no": "否",
+        "axisRange": "{name}：{min} 至 {max}",
+        "description": "描述",
+        "licenseText": "许可证文本"
+      },
+      "problem": "此字体无法显示：{error}"
+    },
+    "json": {
+      "items": "{count}项",
+      "more": "显示{count}",
+      "toggleAll": "Alt + 单击打开或关闭里面的一切"
+    }
+  },
+  "plugins": {
+    "menu": {
+      "filters": {
+        "all": "全部",
+        "window": "窗口",
+        "tab": "标签",
+        "widget": "部件",
+        "format": "格式",
+        "action": "行动"
+      },
+      "kinds": {
+        "window": "窗口",
+        "tab": "选项卡",
+        "widget": "检查器部件",
+        "action": "行动"
+      },
+      "pinned": "粘贴",
+      "recent": "最近使用",
+      "all": "全部插件",
+      "open": "打开 {title}",
+      "show": "显示 {title}",
+      "pin": "固定",
+      "unpin": "取消固定",
+      "settings": "设置",
+      "reveal": "在文件管理器中显示",
+      "switchOff": "关机",
+      "more": "更多",
+      "search": "搜索插件",
+      "noMatches": "没有匹配。",
+      "none": "没有启用插件。",
+      "addFolder": "添加插件",
+      "remove": "删除插件",
+      "example": "新示例插件",
+      "manage": "管理插件"
+    },
+    "builtin": {
+      "builtin-format-archive": {
+        "name": "压缩包",
+        "description": "ZIP和7z档案馆的照片缩略图。"
+      },
+      "builtin-format-audio": {
+        "name": "音频",
+        "description": "覆盖、波形、回放和音频元数据。",
+        "widgets": {
+          "audio": {
+            "tags": "歌声",
+            "info": "音频"
+          }
+        },
+        "fields": {
+          "title": {
+            "label": "标题"
+          },
+          "artist": {
+            "label": "艺人"
+          },
+          "genre": {
+            "label": "流派"
+          },
+          "audio_codec": {
+            "label": "音频编码"
+          },
+          "bit_rate": {
+            "label": "比特率( kb/s)"
+          },
+          "channels": {
+            "label": "声道"
+          },
+          "sample_rate": {
+            "label": "采样率(赫兹)"
+          },
+          "album": {
+            "label": "专辑"
+          },
+          "album_artist": {
+            "label": "专辑艺术家"
+          },
+          "track": {
+            "label": "音轨"
+          },
+          "disc": {
+            "label": "盘片"
+          },
+          "year": {
+            "label": "年份"
+          },
+          "composer": {
+            "label": "作曲家"
+          }
+        }
+      },
+      "builtin-format-code": {
+        "name": "代码",
+        "description": "HTML、JSON、XML、脚本和源代码文件。"
+      },
+      "builtin-format-design": {
+        "name": "设计项目",
+        "description": "亲近、设计、XD、CorelDRAW、ScletchUp、剪贴室等文件。"
+      },
+      "builtin-format-document": {
+        "name": "文档",
+        "description": "文本、Markdown、办公文档和电子表格。"
+      },
+      "builtin-format-book": {
+        "name": "图书",
+        "description": "阅读电子书籍、PDFs和漫画，包括封面、元数据、可调整版式和书签。",
+        "fields": {
+          "read_state": {
+            "label": "读取状态"
+          },
+          "read_progress": {
+            "label": "进展(%)"
+          },
+          "read_date": {
+            "label": "读取日期"
+          },
+          "pages": {
+            "label": "页次",
+            "description": "APDF 或漫画页; 书籍按口径计算，其印刷页，或估计每页文本有 1 500 个字符"
+          },
+          "words": {
+            "label": "单词"
+          },
+          "title": {
+            "label": "标题",
+            "description": "标题存储在文件中"
+          },
+          "author": {
+            "label": "作者",
+            "description": "作家，按顺序书名"
+          },
+          "series": {
+            "label": "丛书"
+          },
+          "series_index": {
+            "label": "系列数"
+          },
+          "published": {
+            "label": "已发表"
+          },
+          "publisher": {
+            "label": "出版商"
+          },
+          "language": {
+            "label": "语言",
+            "description": "语言代码，如 en"
+          },
+          "isbn": {
+            "label": "印书国"
+          },
+          "identifiers": {
+            "label": "标识符",
+            "description": "例如isbn:9780140328721或goodreads:4981"
+          },
+          "genre": {
+            "label": "流派"
+          }
+        },
+        "viewerTools": {
+          "place": "进度",
+          "chapter": "章节",
+          "side": "目录",
+          "search": "搜索",
+          "grid": "页面网格",
+          "gridStyle": "网格样式",
+          "double": "双页",
+          "continuous": "连续",
+          "rtl": "从右到左",
+          "fit": "适合",
+          "layout": "布局",
+          "look": "外观"
+        },
+        "viewerKeys": {
+          "side": "目录",
+          "bookmark": "书签",
+          "markBack": "上一个书签",
+          "markAhead": "下一个书签",
+          "chapterBack": "上一章(续)",
+          "chapterAhead": "下一个章节",
+          "search": "搜索",
+          "double": "双页",
+          "continuous": "连续",
+          "rtl": "从右到左",
+          "fit": "适合",
+          "grid": "页面网格",
+          "gridStyle": "网格样式",
+          "theme": "下一个主题"
+        },
+        "screens": {
+          "reader": "阅读器"
+        },
+        "widgets": {
+          "curio": {
+            "reader": {
+              "genres": "流派",
+              "reading": "阅读",
+              "book": "书籍",
+              "series": "丛书"
+            }
+          }
+        }
+      },
+      "builtin-format-link": {
+        "name": "链接",
+        "description": "保存了网络链接和互联网快捷键。"
+      },
+      "builtin-format-font": {
+        "name": "字体",
+        "description": "预览字体及其格调，并读取其重量、类别和脚本，供过滤。",
+        "fields": {
+          "font_family": {
+            "label": "字体组",
+            "description": "字体所属的家族"
+          },
+          "font_style": {
+            "label": "字体样式",
+            "description": "家庭风格，如粗体意大利语"
+          },
+          "font_weight": {
+            "label": "字体重量",
+            "description": "100( Thin) 至 900( black); 400 是常规, 700 粗"
+          },
+          "font_width": {
+            "label": "字体宽度"
+          },
+          "font_italic": {
+            "label": "斜体"
+          },
+          "font_class": {
+            "label": "字体类别",
+            "description": "从字体本身的数据和名称中工作; 当两者都不告诉时为空"
+          },
+          "font_scripts": {
+            "label": "脚本",
+            "description": "写入字体中包含字母的系统"
+          },
+          "font_axes": {
+            "label": "变量轴",
+            "description": "变量字体可以改变什么，例如它的重量或宽度"
+          },
+          "glyphs": {
+            "label": "晶体"
+          },
+          "font_faces": {
+            "label": "脸",
+            "description": "收藏文件持有的字体"
+          },
+          "designer": {
+            "label": "设计师"
+          },
+          "foundry": {
+            "label": "铸造",
+            "description": "制作字体的公司"
+          },
+          "font_version": {
+            "label": "字体版本"
+          },
+          "font_license": {
+            "label": "字体许可",
+            "description": "通用许可证，如OFL-1.1, 其它字体本身的第一句"
+          }
+        },
+        "widgets": {
+          "curio": {
+            "fonts": {
+              "info": "字体"
+            }
+          }
+        },
+        "sorts": {
+          "font_weight": "字体重量"
+        },
+        "viewerTools": {
+          "sample": "样本文本",
+          "waterfall": "瀑布",
+          "glyphs": "晶体",
+          "details": "详细信息",
+          "size": "文本大小",
+          "face": "脸",
+          "look": "外观"
+        },
+        "viewerKeys": {
+          "sample": "样本文本",
+          "waterfall": "瀑布",
+          "glyphs": "晶体",
+          "details": "详细信息"
+        },
+        "columns": {
+          "sample": "字体样本"
+        },
+        "screens": {
+          "fonts": "字体"
+        }
+      },
+      "builtin-format-image": {
+        "name": "图片",
+        "description": "照片、图画、照相机生和层层文件，以及其EXIF数据。",
+        "widgets": {
+          "exif": {
+            "camera": "摄像头"
+          }
+        },
+        "fields": {
+          "camera": {
+            "label": "摄像头"
+          },
+          "lens": {
+            "label": "镜头"
+          },
+          "iso": {
+            "label": "ISO 标准化组织"
+          },
+          "aperture": {
+            "label": "孔径",
+            "description": "f- 数字"
+          },
+          "shutter": {
+            "label": "关机",
+            "description": "暴露时间"
+          },
+          "focal_length": {
+            "label": "焦距",
+            "description": "毫米口径"
+          },
+          "taken_at": {
+            "label": "拍摄日期"
+          },
+          "artist": {
+            "label": "艺人"
+          },
+          "copyright": {
+            "label": "版权"
+          },
+          "gps_lat": {
+            "label": "纬度",
+            "description": "度，南负"
+          },
+          "gps_lon": {
+            "label": "经度",
+            "description": "西负度"
+          },
+          "gps_alt": {
+            "label": "高度",
+            "description": "高于海平面的海拔"
+          }
+        }
+      },
+      "builtin-format-model": {
+        "name": "3D 模型",
+        "description": "显示STL、 3MF、 OBJ、 glTF 和 PLY 模型及其纹理，以旋转和缩放，并读取其三角形和大小以进行搜索和过滤 。",
+        "fields": {
+          "model_triangles": {
+            "label": "三角形",
+            "description": "模型的面孔，计为三角形"
+          },
+          "model_width": {
+            "label": "宽度( mm)",
+            "description": "模型的宽度以毫米计; 没有单位的文件以毫米表示"
+          },
+          "model_depth": {
+            "label": "深度(毫米)",
+            "description": "模型的深度为毫米;没有单位的文件以毫米表示"
+          },
+          "model_height": {
+            "label": "高度(毫米)",
+            "description": "模型的高度以毫米计，沿着文件所在轴; 没有单位的文件以毫米表示"
+          },
+          "model_unit": {
+            "label": "模范单位",
+            "description": "文件申报单位; 3MF 和 glTF 文件申报一个"
+          },
+          "model_textured": {
+            "label": "纹理",
+            "description": "其材料使用图片"
+          },
+          "model_vertices": {
+            "label": "顶点"
+          },
+          "model_objects": {
+            "label": "对象",
+            "description": "单独的对象或文件的缩略语"
+          }
+        },
+        "viewerTools": {
+          "fit": "适合",
+          "grid": "地面网格",
+          "edges": "边缘",
+          "textures": "纹理",
+          "details": "详细信息",
+          "look": "外观"
+        },
+        "viewerKeys": {
+          "fit": "适合",
+          "grid": "地面网格",
+          "edges": "边缘",
+          "textures": "纹理",
+          "details": "详细信息",
+          "shading": "下一个阴影"
+        },
+        "screens": {
+          "models": "3D 模型"
+        },
+        "widgets": {
+          "curio": {
+            "models": {
+              "info": "3D 型号"
+            }
+          }
+        },
+        "sorts": {
+          "model_triangles": "三角形"
+        },
+        "filters": {
+          "curio": {
+            "models": {
+              "textured": "纹理模型"
+            }
+          }
+        }
+      },
+      "builtin-format-scene": {
+        "name": "3D 场景",
+        "description": "Blender和电影4D文件以预览显示"
+      },
+      "builtin-format-video": {
+        "name": "视频",
+        "description": "缩略图、盘旋预览和重播。",
+        "widgets": {
+          "video": {
+            "info": "视频"
+          }
+        },
+        "fields": {
+          "video_codec": {
+            "label": "视频编码c",
+            "description": "H.264或AV1等"
+          },
+          "audio_codec": {
+            "label": "音频编码",
+            "description": "诸如 AAC 或 Opus 等"
+          },
+          "frame_rate": {
+            "label": "框架速率",
+            "description": "每秒框架"
+          },
+          "bit_rate": {
+            "label": "比特率( kb/s)",
+            "description": "整个文件"
+          },
+          "channels": {
+            "label": "声道",
+            "description": "1个单声波,2个立体声,6个环绕"
+          },
+          "sample_rate": {
+            "label": "采样率(赫兹)"
+          }
+        }
+      }
+    }
+  },
+  "tools": {
+    "titles": {
+      "duplicates": "重复项",
+      "rename": "批量重命名",
+      "compare": "比较",
+      "downloads": "下载"
+    },
+    "duplicates": {
+      "ways": {
+        "content": {
+          "title": "相同资产",
+          "hint": "相同的字节，不论名称或格式。"
+        },
+        "looks": {
+          "title": "类似图片",
+          "hint": "按缩略图调整或转换副本。 不是作物、 旋转或镜像图像。"
+        },
+        "video": {
+          "title": "类似视频",
+          "hint": "同样的弹夹以另一种大小或格式。"
+        },
+        "sound": {
+          "title": "类似的声音",
+          "hint": "以其他位元速率或格式进行相同的记录。"
+        },
+        "archive": {
+          "title": "相同的归档内容",
+          "hint": "ZIP、CBZ、EPUB和7z档案，档案相同。"
+        }
+      },
+      "use": "使用 {way}",
+      "show": {
+        "all": "全部",
+        "identical": "相同",
+        "similar": "类似"
+      },
+      "modes": {
+        "preview": "预览",
+        "side": "并肩作战",
+        "slider": "滑动器",
+        "difference": "差额"
+      },
+      "scope": {
+        "label": "扫描",
+        "library": "资料库",
+        "shown": "当前文件夹",
+        "selected": "选中",
+        "selectedCount": "选中( {n} )",
+        "folder": "选择文件夹",
+        "pick": "扫描文件夹",
+        "other": "其他文件夹"
+      },
+      "folder": "文件夹",
+      "against": {
+        "label": "比较",
+        "each": "对方",
+        "library": "资料库"
+      },
+      "similarity": "相似性",
+      "similarityAt": "类似性 {percent}",
+      "covers": "其他文件的封面",
+      "minSize": "跳过文件",
+      "find": "查找重复项",
+      "scanning": "扫描",
+      "starting": "开始",
+      "searching": "正在搜索",
+      "stop": "停止",
+      "failed": "搜索失败",
+      "keep": {
+        "label": "保留",
+        "rule": "保留在每组",
+        "pick": "将副本保存在文件夹中",
+        "inFolder": "在{folder}年",
+        "rules": {
+          "biggest": "最大画面",
+          "largest": "最大文件",
+          "smallest": "最小的文件",
+          "oldest": "先添加",
+          "newest": "最后添加",
+          "rated": "最佳评分",
+          "store": "复制到资料库",
+          "linked": "链接到位",
+          "folder": "在一个文件夹中"
+        },
+        "this": "留着这个",
+        "kept": "保留",
+        "named": "保留 {name}",
+        "keptNamed": "保留时间：{name}"
+      },
+      "sorts": {
+        "label": "顺序",
+        "space": "多数空间先",
+        "copies": "多数先读",
+        "alike": "最不相像的第一个",
+        "name": "以名称命名"
+      },
+      "confirm": {
+        "title": "将{count}份重复文件移到回收站?",
+        "combine": "保存的项目先使用标签、文件夹和评分。 从垃圾堆中恢复其中的任何一个。",
+        "plain": "从回收站里找回来",
+        "ok": "移动到回收站"
+      },
+      "moving": "将{count}份复制件移到回收站",
+      "movingGroups": "移往垃圾堆：{count}组中的{done}",
+      "moved": "{count}份复制件移至回收站",
+      "loading": "正在装入 {count} 项",
+      "problems": {
+        "stopped": "早期停止：这些是在那之前发现的群落。",
+        "missing": "没有比较{count}份丢失或离线的文件。",
+        "noThumbnail": "{count}项物品还没有缩略图，所以它们的外观没有比较。 下次再找到缩略图。",
+        "noFfmpeg": "{count}视频和声音需要FFmpeg进行对比。",
+        "plain": "{count}照片太简单，无法分辨，例如空白页。",
+        "unreadable": "{count}文件无法读取：{list}",
+        "unreadableMore": "{list}及以上"
+      },
+      "outcome": {
+        "moved": "将{count}份复制件移到回收站。",
+        "reason": "{count}项物品：{why}",
+        "left": "左转 {list}"
+      },
+      "results": {
+        "skip": "跳过"
+      },
+      "group": {
+        "identical": "相同",
+        "alike": "{percent} 等同"
+      },
+      "detail": {
+        "compare": "比较",
+        "linked": "链接到位"
+      },
+      "columns": {
+        "copies": "份数",
+        "freed": "节选",
+        "keep": "保留",
+        "name": "名称",
+        "size": "大小",
+        "added": "已添加",
+        "removeNamed": "删除 {name}",
+        "itemsCount": "项目({count})"
+      },
+      "empty": {
+        "none": "未找到复制件。",
+        "start": "选择要查找的地方和如何比较，然后找到重复。",
+        "more": "比较的相似性较低或其他方式可能会发现更多。"
+      },
+      "summary": {
+        "none": "没有包含组",
+        "toTrash": "{count} 废物重复",
+        "freed": "{size} 垃圾清空后释放",
+        "stay": "{count}个已连接的文件留在原地"
+      },
+      "foot": {
+        "combine": "合并标签、文件夹和评分",
+        "combineHint": "保留的项目也记录备注、 源地址和用户字段，其值保持不变。",
+        "apply": "将{count}份重复文件移至回收站",
+        "applyNone": "移动到回收站",
+        "clear": "清除"
+      }
+    },
+    "rename": {
+      "methods": {
+        "newName": "新名称",
+        "add": "添加",
+        "replace": "替换",
+        "list": "列表替换",
+        "remove": "移除",
+        "trim": "修饰",
+        "case": "案例"
+      },
+      "use": "使用 {method}",
+      "methodsHint": "方法在名称上自上而下运行，没有扩展名。",
+      "resetAll": "全部重置",
+      "insertTag": "插入标签",
+      "matchCase": "匹配大小写",
+      "regex": "调试（R）",
+      "fromEnd": "从头开始",
+      "find": "查找",
+      "replace": "替换",
+      "replaceWith": "替换为",
+      "replaceGroup": "一块钱就回了第一组",
+      "badRegex": "通常的表达方式是无效的。",
+      "which": {
+        "all": "全部",
+        "first": "第一届",
+        "last": "最后一个"
+      },
+      "newName": {
+        "name": "名称",
+        "hint": "每个物品的标签：{tag}计001、002、003。"
+      },
+      "add": {
+        "text": "添加",
+        "where": "地点",
+        "places": {
+          "start": "一开始",
+          "end": "最终",
+          "position": "处于一个职位",
+          "before": "文本前",
+          "after": "文本之后"
+        },
+        "afterCharacter": "字符后",
+        "find": "文本（A）",
+        "firstMatch": "使用第一个匹配。"
+      },
+      "list": {
+        "addPair": "添加",
+        "removePair": "删除对",
+        "pairs": "{count}对"
+      },
+      "remove": {
+        "what": "移除",
+        "types": {
+          "text": "文本（A）",
+          "position": "职位",
+          "chars": "字符",
+          "digits": "位数",
+          "symbols": "符号",
+          "accents": "精度",
+          "brackets": "括号"
+        },
+        "text": "文本（A）",
+        "textPlaceholder": "文字, * 用于任何事物",
+        "from": "发件人",
+        "count": "计数",
+        "characters": "字符",
+        "symbolsHint": "除了字母、数字和空格",
+        "accentsHint": "成为e,nnn。",
+        "bracketsHint": "包括括号。"
+      },
+      "trim": {
+        "characters": "字符",
+        "hint": "从名称的结尾删除。",
+        "where": {
+          "both": "两个结尾",
+          "start": "开始",
+          "end": "结束"
+        }
+      },
+      "case": {
+        "name": "名称",
+        "names": {
+          "lower": "小写",
+          "upper": "更新案件",
+          "title": "标题大小写",
+          "sentence": "判决案例",
+          "invert": "投资标准"
+        },
+        "keep": "保持原样",
+        "keepPlaceholder": "和,DVD 的，和,DVD",
+        "extension": "扩展",
+        "extKeep": "保留"
+      },
+      "tags": {
+        "name": "名称",
+        "ext": "扩展名",
+        "word": "单词，-1 表示最后一个",
+        "substr": "字符：起始位置和数量",
+        "incNr": "编号，:001:2 可指定补零和步长",
+        "incNrDir": "按文件夹分别编号",
+        "incAlpha": "字母编号 a 到 z，再到 aa，:A 使用大写",
+        "numItems": "已重命名的项目数",
+        "numFiles": "所在文件夹的重命名项目数",
+        "folderName": "第一个文件夹",
+        "folders": "全部文件夹",
+        "tags": "标签",
+        "kind": "类型",
+        "width": "宽度，:4 用于补零",
+        "height": "高度",
+        "rating": "评分",
+        "field": "自定义字段",
+        "date": "今天的日期，:yyyymmdd",
+        "time": "当前时间，默认 hh-nn-ss",
+        "added": "添加日期",
+        "modified": "文件修改日期"
+      },
+      "tagGroups": {
+        "name": "名称",
+        "number": "数目",
+        "item": "项目",
+        "date": "日期"
+      },
+      "states": {
+        "dup": "和另一件一样",
+        "long": "超过255个字符",
+        "locked": "此位置不允许重命名。请在「设置 › 存储和备份」中将其权限设为「编辑和整理」。"
+      },
+      "presets": {
+        "preset": "预设",
+        "name": "预设名称",
+        "save": "保存预设",
+        "delete": "删除预设"
+      },
+      "columns": {
+        "current": "当前名称",
+        "new": "新名称",
+        "skip": "跳过",
+        "skipNamed": "跳过 {name}"
+      },
+      "job": {
+        "renaming": "重命名{count}件物品",
+        "undoing": "正在撤销{count}重命名"
+      },
+      "notify": {
+        "stopped": "在重命名{count}项之后停止",
+        "renamed": "{count}项重新命名",
+        "undone": "重命名已撤消"
+      },
+      "loading": "正在装入 {count} 项",
+      "progress": "重命名{total}中的{done}",
+      "done": "重命名{count}项。",
+      "foot": {
+        "items": "{count}项",
+        "itemsLeft": "{count}件物品,{left}件未处理",
+        "includeAll": "包含全部",
+        "undo": "撤销",
+        "close": "关闭",
+        "cancel": "取消",
+        "rename": "重命名 {count} 项",
+        "nothing": "尚未重命名"
+      }
+    },
+    "compare": {
+      "modes": {
+        "slider": "滑动器",
+        "side": "并肩作战",
+        "overlay": "重叠",
+        "difference": "差额"
+      },
+      "props": {
+        "name": "名称",
+        "dimensions": "尺寸",
+        "megapixels": "超级像素",
+        "fileSize": "文件大小",
+        "format": "格式问题",
+        "rating": "评分",
+        "tags": "标签",
+        "folders": "文件夹",
+        "added": "已添加"
+      },
+      "noRating": "无",
+      "empty": "在此投放两张图片，或者每边一张。 或者选择两张，从菜单中选择比较。",
+      "dropHere": "在这里投下一张{side}的图片",
+      "dropAs": "以 {side} 表示",
+      "properties": "属性",
+      "sameSize": "两者大小相同。",
+      "morePixels": "{side} 有更多的像素。",
+      "differences": "{count} 差额",
+      "nothing": "还没有比对",
+      "rating": "{side}的评分"
+    }
+  },
+  "results": {
+    "add": {
+      "added": "已添加的{count}项",
+      "addedTo": "将{count}件物品添加到{folder}",
+      "moved": "已移动 {count} 项",
+      "movedTo": "将{count}件物品移至{folder}",
+      "skipped": "跳过{count} 现有文件",
+      "addedSkipped": "已添加{count}项(已跳过{skipped}项)",
+      "addedToSkipped": "将{count}项添加到{folder}({skipped}跳过)",
+      "movedSkipped": "移动 {count} 项( {skipped} 项跳过)",
+      "movedToSkipped": "将{count}件物品移至{folder}({skipped}跳过)"
+    },
+    "saved": {
+      "one": "已保存 {name}",
+      "many": "已保存的{count}项"
+    },
+    "maintenance": {
+      "done": "维护完成"
+    },
+    "backup": {
+      "saved": "备份已保存到 {folder}"
+    },
+    "autoImport": {
+      "added": "自动进口：增加{count}项",
+      "none": "自动导入：没有新文件"
+    },
+    "scan": {
+      "summary": "{location}:在{seconds} s.中核对了{count}文件。 新的：{added}, 更改：{changed}, 移动：{moved}, 失踪：{missing}。"
+    },
+    "locations": {
+      "offline": "{location}号已关闭;其物品没有标记"
+    },
+    "orphans": {
+      "adopted": "{count}文件已添加到库中",
+      "recycled": "{count} 文件已移至回收箱"
+    },
+    "transfer": {
+      "linked": "{count}项物品作为硬链接带入资料库，不占用额外空间",
+      "partlyLinked": "{count}件物品作为硬链接带入资料库,{linked}件物品作为硬链接",
+      "copied": "{count}项物品复制到资料库",
+      "movedIn": "{count}项物品移入资料库",
+      "moved": "{count}件物品已移动",
+      "allThere": "资料库里已经有每件东西了"
+    },
+    "export": {
+      "done": "已出口的{count}件物品",
+      "someSkipped": "导出 {count} 项; 在只读位置跳过：{skipped}"
+    },
+    "eagle": {
+      "imported": "从Eagle资料库进口了{count}项物品。",
+      "linked": "将Eagle个资料库连接在一起：{count}项。",
+      "folders": "文件夹：{folders}, 智能文件夹：{smart}。",
+      "hardLinked": "它的文件是硬链接的，所以它们不占用额外的空间。",
+      "copied": "它的文件被复制了硬链接无法到达它的驱动器。",
+      "already": "{count}件物品已经在这里。",
+      "unreadable": "{count}项物品无法读取。",
+      "smartSkipped": "{count}智能文件夹使用规则Curio没有。"
+    }
+  },
+  "errors": {
+    "more": "（另有 {count} 项，详见 curio.log）",
+    "plugins": {
+      "disabled": "插件 {plugin} 在失败 {count} 次后已停用"
+    },
+    "watch": {
+      "notFollowed": "无法同步资料库文件夹中的变动：{error}"
+    },
+    "autoImport": {
+      "choose": "选择要监视的文件夹",
+      "invalidPath": "此路径在本机无效",
+      "missing": "该文件夹目前不存在",
+      "drive": "无法监视整个驱动器",
+      "library": "无法监视资料库内部或包含资料库的文件夹",
+      "otherLibrary": "无法监视其他资料库内部的文件夹",
+      "home": "无法监视用户主文件夹，请选择其子文件夹",
+      "system": "无法监视系统文件夹"
+    },
+    "store": {
+      "notMoved": "有些文件无法移动以匹配文件夹：{error}",
+      "notRecycled": "有 {count} 个已删除的副本无法移入回收站。请检查「设置 › 存储和备份」。"
+    },
+    "jobs": {
+      "failed": "背景工作出乎意料地失败。 详情在 curio. log 中。"
+    },
+    "backup": {
+      "failed": "备份失败：{error}"
+    },
+    "library": {
+      "noName": "资料库需要名称",
+      "exists": "{name} 已经存在",
+      "folderFailed": "资料库的文件夹无法建立：{error}",
+      "unreachable": "{name} 无法到达{path}",
+      "opening": "正在打开该库; 再试一次",
+      "stillOpening": "{name}号仍在开张，很快再试一次",
+      "alreadyThere": "这些项目已经在资料库里了",
+      "existsAt": "{path} 已经存在。 选择其它名称，或者使用 Open 库文件夹。",
+      "needsVersion": "这个资料库需要Curio{version}或更新。",
+      "tooNew": "这个资料库被新版本的Curio所保存。"
+    },
+    "files": {
+      "missing": "此项目的文件丢失或脱机",
+      "missingNamed": "{name} 的文件丢失或脱机",
+      "allMissing": "这些文件丢失或脱机",
+      "noneReachable": "这些项目的文件都无法到达",
+      "none": "{path}没有文件",
+      "cantRotate": ". {ext}文件无法翻转;JPG、PNG、BMP和WebP可以翻转",
+      "sameType": "选择 . {ext} 文件：此项目保留其类型"
+    },
+    "folders": {
+      "none": "{path}没有文件夹",
+      "noCover": "此资产没有缩略图可用作封面"
+    },
+    "locations": {
+      "inStore": "书包在资料库的店里"
+    },
+    "trash": {
+      "notInTrash": "只有回收站中的项目可以永久删除; 先将其移到回收站"
+    }
+  },
+  "downloads": {
+    "addTitle": "添加链接",
+    "paste": "从剪贴板粘贴",
+    "clearInput": "清除",
+    "placeholder": "粘贴链接，每行一个",
+    "hint": "直接文件被下载。 网页作为链接被保存，除非下载插件处理。",
+    "downloadWith": "下载方式",
+    "mode": {
+      "plugin": "插件",
+      "direct": "直属",
+      "link": "URL"
+    },
+    "topLevel": "资料库顶层",
+    "clearFolder": "清除文件夹",
+    "pickFolder": "选择目标文件夹",
+    "tags": "标签",
+    "tagsCount": "{count}标签",
+    "pickTags": "选择标签",
+    "fetch": "获取",
+    "fetchTip": "获取标题、缩略图和大小，尚未开始下载",
+    "saveLinks": "保存链接",
+    "saveLinksCount": "保存 {count} 链接",
+    "missingTools": "未找到 {tools}",
+    "noSettings": "此下载器没有设置。",
+    "storedPlain": "保持未加密的在这个计算机上。",
+    "concurrent": "最大同时值",
+    "startOne": "开始下载",
+    "retryFailed": "重试失败",
+    "cancelAll": "全部取消",
+    "columns": {
+      "item": "项目",
+      "source": "来源",
+      "status": "状态"
+    },
+    "foot": {
+      "clear": "清除",
+      "readyCount": "{count} 准备",
+      "activeCount": "{count} 活动",
+      "doneCount": "完成{count}",
+      "failedCount": "{count} 失败",
+      "downloadAll": "全部下载"
+    },
+    "kindLink": "链接",
+    "kindDirect": "直属",
+    "savedCount": "已保存的{count}项",
+    "hideLog": "隐藏日志",
+    "showLog": "显示日志",
+    "cancel": "取消",
+    "reveal": "在库中显示",
+    "retry": "重试",
+    "remove": "从列表中删除",
+    "itemMissing": "这东西已经不在资料库了",
+    "emptyTitle": "还没有下载",
+    "emptyHint": "粘贴左侧的链接，将其丢入此窗口，或者从浏览器扩展发送。",
+    "emptyFiltered": "没有匹配的下载",
+    "emptyFilteredHint": "切换上面的过滤器以查看队列的其余部分。",
+    "openPlugins": "浏览插件",
+    "filter": {
+      "all": "全部",
+      "active": "活动",
+      "ready": "准备",
+      "done": "已完成数",
+      "failed": "失败"
+    },
+    "route": {
+      "asLinks": "仅将{count}链接保存为URL",
+      "via": "{count}通过{name}",
+      "direct": "{count} 直接"
+    },
+    "state": {
+      "waiting": "已排队",
+      "running": "下载中",
+      "probing": "正在获取信息",
+      "importing": "导入",
+      "ready": "准备",
+      "done": "完成",
+      "failed": "失败",
+      "cancelled": "已取消"
+    }
+  },
+  "reader": {
+    "opening": "开幕",
+    "cantOpenBook": "无法打开这本书: {error}",
+    "cantOpenArchive": "无法打开这个档案: {error}",
+    "drm": "这本书是DRM保护的。 在它从它购买的应用程序中打开它 。",
+    "password": "密码保护 PDFs 尚未打开 。",
+    "readFailed": "无法读取文件 ({status})",
+    "untitled": "未命名",
+    "side": {
+      "contents": "目录",
+      "bookmarks": "书签",
+      "pages": "页次",
+      "search": "搜索",
+      "filterContents": "过滤内容",
+      "filterBookmarks": "过滤书签",
+      "goToPage": "转到页面",
+      "noMatches": "没有匹配。",
+      "noContents": "没有目录 。"
+    },
+    "search": {
+      "placeholder": "搜索该书",
+      "previous": "上一个匹配项",
+      "next": "下一个匹配项",
+      "searching": "正在搜索",
+      "progress": "正在搜索 {percent}%",
+      "progressFound": "搜索{percent}% 发现{count}",
+      "found": "发现{count}",
+      "foundMore": "{count} + 发现",
+      "none": "未找到",
+      "failed": "无法搜索: {error}"
+    },
+    "marks": {
+      "add": "添加书签",
+      "remove": "删除书签",
+      "addMany": "书签{count}页",
+      "removeMany": "删除 {count} 书签",
+      "none": "还没有书签",
+      "noneYet": "还没有书签",
+      "noneKey": "还没有书签。 按 {key} 添加一个 。",
+      "noneAfter": "此页面后没有书签",
+      "noneBefore": "此页面前没有书签"
+    },
+    "nav": {
+      "noContents": "无内容",
+      "noNext": "没有下一章",
+      "noPrevious": "没有上一章",
+      "back": "返回"
+    },
+    "places": {
+      "frontPages": "前页",
+      "otherPages": "其他网页",
+      "covers": {
+        "frontcover": "封面",
+        "innercover": "内部封面",
+        "backcover": "后盖"
+      },
+      "page": "第{page}页",
+      "pageShort": "p. {page}",
+      "inChapter": "{chapter} · p. {page}"
+    },
+    "grid": {
+      "pageGrid": "页面网格",
+      "pages": "{count}页",
+      "pagesSelected": "{count}页选定{selected}页",
+      "readFrom": "从此页面读取",
+      "showAll": "显示全部页面"
+    },
+    "gridStyles": {
+      "grid": "网格",
+      "justified": "两端对齐",
+      "masonry": "瀑布流"
+    },
+    "layouts": {
+      "single": "单身",
+      "double": "双",
+      "continuous": "连续"
+    },
+    "directions": {
+      "ltr": "从左到右",
+      "rtl": "从右到左"
+    },
+    "fits": {
+      "page": "适合页面",
+      "width": "适合宽度",
+      "height": "适合身高"
+    },
+    "tools": {
+      "page": "页码",
+      "position": "职位",
+      "text": "文本( A)",
+      "layout": "布局",
+      "theme": "主题",
+      "direction": "方向",
+      "fit": "适合",
+      "pageWidth": "页面宽度",
+      "pageGap": "页面空白",
+      "separateCovers": "分开的封面",
+      "upscale": "升级小页",
+      "wheel": "轮式导航",
+      "margins": "边距",
+      "columnGap": "列间距"
+    },
+    "text": {
+      "font": "字体",
+      "size": "大小",
+      "lineHeight": "线高度",
+      "alignment": "对齐",
+      "default": "默认",
+      "left": "左侧",
+      "justify": "说明",
+      "indent": "缩进",
+      "on": "开启",
+      "off": "关闭",
+      "paragraph": "段落间距",
+      "none": "无",
+      "hyphenation": "连字符"
+    },
+    "fonts": {
+      "serif": "谢里夫",
+      "sans-serif": "树皮",
+      "monospace": "单空格"
+    },
+    "themes": {
+      "light": "浅色",
+      "sepia": "赛比亚",
+      "dark": "深色",
+      "black": "黑色",
+      "book": "原创"
+    },
+    "steps": {
+      "small": "小型",
+      "medium": "中间",
+      "large": "大型"
+    },
+    "links": {
+      "goToNote": "转到注释",
+      "cantOpen": "无法打开链接: {error}",
+      "open": "在浏览器中打开",
+      "copy": "复制链接: {link}",
+      "copied": "链接复制"
+    },
+    "selection": {
+      "copy": "复制",
+      "find": "搜索“{text}”"
+    },
+    "thumb": {
+      "set": "设置为缩略图",
+      "done": "缩略图集",
+      "failed": "无法设置缩略图: {error}"
+    },
+    "archive": {
+      "noPictures": "档案里没有照片 。",
+      "empty": "此归档为空 。",
+      "add": "添加到库",
+      "addMany": "向资料库添加{count}页",
+      "pageName": "页码",
+      "addFailed": "无法添加第{page}页:{error}",
+      "added": "资料库增加{count}页",
+      "had": "{count} 已经在那里",
+      "addedHad": "{added}; {had}",
+      "allHad": "{count}页已经放进资料库了"
+    },
+    "states": {
+      "unread": "未开始",
+      "want": "想看书吗?",
+      "reading": "读取",
+      "finished": "结束",
+      "dropped": "已丢弃"
+    },
+    "reading": {
+      "status": "读取状态",
+      "readPct": "已读 {pct}%",
+      "pageOf": "第{pages}页，第{page}页",
+      "dateRead": "读取日期",
+      "addDate": "添加日期已读",
+      "editDate": "编辑",
+      "removeDate": "移除",
+      "cancel": "取消"
+    }
+  },
+  "models": {
+    "tools": {
+      "fit": "适合",
+      "grid": "地面网格",
+      "edges": "边缘",
+      "textures": "纹理",
+      "details": "详细信息",
+      "appearance": "外观",
+      "shading": "阴影",
+      "light": "浅色",
+      "up": "向上",
+      "upAuto": "自动"
+    },
+    "shadings": {
+      "materials": "材料",
+      "plain": "简单",
+      "normals": "常规",
+      "wireframe": "线框"
+    },
+    "details": {
+      "materials": "材料",
+      "meshes": "贝壳",
+      "missingTextures": "缺少纹理",
+      "size": "大小",
+      "surfaceArea": "表面面积",
+      "textures": "纹理",
+      "triangles": "三角形",
+      "vertices": "顶点",
+      "volume": "数量",
+      "measuring": "计量"
+    },
+    "loading": "正在装入模型",
+    "tooLarge": "此模型太大，无法在此显示( {size}) ; 查看器打开的文件最多可达 512 MB 。",
+    "tooLargeUnpacked": "此模型太大，无法在此显示( 未包装超过 {size} ) ; 查看器打开文件最多 512 MB 。",
+    "problem": "这个模型不能显示: {error}"
+  }
+}
