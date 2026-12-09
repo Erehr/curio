@@ -285,7 +285,7 @@ export function mergeUi(ui) {
     out.listPreviewColumnMigrated = true
   }
   // dimensions and note were separate flags before cardFields
-  if (!Array.isArray(rawDisplay?.cardFields)) {
+  if (!Array.isArray(ui.display?.cardFields)) {
     const legacy = []
     if (out.display.showInfo) legacy.push('dimensions')
     if (out.display.showNote) legacy.push('note')
