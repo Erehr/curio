@@ -759,12 +759,12 @@
       "service": {
         "title": "MCP 服务",
         "enable": "启用 MCP",
-        "active": "活动",
-        "token": "助理发送 API 标语为 {header}; 其权限限制工具。"
+        "active": "运行中",
+        "token": "助手通过 {header} 发送 API 令牌。令牌权限决定可调用的工具。"
       },
       "tools": {
         "title": "工具",
-        "hint": "关闭未使用的工具以保存助理的代币。"
+        "hint": "关闭用不到的工具，可减少助手消耗的词元（token）。"
       },
       "families": {
         "app": "应用程序",
@@ -773,7 +773,7 @@
         "smartFolder": "智能文件夹",
         "tag": "标签",
         "tagGroup": "标签组",
-        "field": "外地",
+        "field": "字段",
         "location": "位置",
         "query": "查询"
       }
@@ -1919,7 +1919,7 @@
           "label": "时长"
         },
         "pages": {
-          "label": "页次"
+          "label": "页数"
         },
         "size": {
           "label": "文件大小"
@@ -2853,7 +2853,7 @@
     "props": {
       "dimensions": "尺寸",
       "duration": "时长",
-      "pages": "页次",
+      "pages": "页数",
       "size": "大小",
       "type": "类型",
       "types": "类型",
@@ -2941,7 +2941,7 @@
     "preview": {
       "offline": "离线存储",
       "missing": "文件丢失",
-      "none": "没有为. {ext} 的内置预览"
+      "none": ".{ext} 暂无内置预览"
     },
     "link": {
       "inApp": "在应用程序中打开",
@@ -3139,7 +3139,7 @@
             "label": "读取日期"
           },
           "pages": {
-            "label": "页次",
+            "label": "页数",
             "description": "APDF 或漫画页; 书籍按口径计算，其印刷页，或估计每页文本有 1 500 个字符"
           },
           "words": {
