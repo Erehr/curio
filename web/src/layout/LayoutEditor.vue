@@ -159,7 +159,7 @@ function setView(v) {
 .as-tiles .ew-rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(6.43rem, 1fr)); gap: calc(0.56rem * var(--g)) calc(0.28rem * var(--g)); }
 .as-tiles .ew-part { position: relative; display: flex; flex-direction: column; align-items: center; gap: calc(0.28rem * var(--g)); padding: 0.14rem; text-align: center; cursor: grab; border-radius: calc(8px * var(--r)); }
 .as-tiles .ew-part:hover .tile { border-color: var(--accent); }
-.tile { display: inline-flex; align-items: center; justify-content: center; gap: calc(0.28rem * var(--g)); width: round(2.94rem, 1px); height: round(2.94rem, 1px); border-radius: calc(9px * var(--r)); background: var(--button); border: 1px solid color-mix(in srgb, var(--text) 12%, transparent); color: var(--text-muted); flex: none; }
+.tile { display: inline-flex; align-items: center; justify-content: center; gap: calc(0.28rem * var(--g)); width: round(2.94rem, 1px); height: round(2.94rem, 1px); border-radius: calc(9px * var(--r)); background: var(--button); border: 1px solid color-mix(in srgb, var(--text) 12%, transparent); color: var(--text-muted); flex: none; transition: border-color var(--anim); }
 .tile.wide { width: round(5.59rem, 1px); }
 .tile i { font-style: normal; font-size: 0.92rem; color: var(--text-faint); }
 .tile.slider { position: relative; }

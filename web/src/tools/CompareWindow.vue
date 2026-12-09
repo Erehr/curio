@@ -147,8 +147,8 @@ const labels = computed(() => items.value.map((it, k) => (it ? `${SIDES[k]} · $
 </template>
 
 <style>
-.compare-tool .compare-head { display: flex; align-items: center; gap: calc(0.56rem * var(--g)); padding: calc(0.56rem * var(--g)) calc(1.12rem * var(--g)); flex: none; }
-.compare-tool .compare-body { flex: 1; min-height: 0; overflow: auto; padding: 0 calc(1.12rem * var(--g)) calc(1.12rem * var(--g)); display: flex; flex-direction: column; gap: calc(0.98rem * var(--g)); }
+.compare-tool .compare-head { display: flex; align-items: center; gap: calc(0.56rem * var(--g)); padding: calc(0.56rem * var(--g)) var(--pane-pad); flex: none; }
+.compare-tool .compare-body { flex: 1; min-height: 0; overflow: auto; padding: 0 var(--pane-pad) var(--pane-pad); display: flex; flex-direction: column; gap: calc(0.98rem * var(--g)); }
 .compare-tool .stage { flex: 1 0 auto; min-height: round(22.38rem, 1px); display: flex; flex-direction: column; position: relative; }
 .compare-tool .stage.empty, .compare-tool .stage:has(> .pair) { align-items: center; justify-content: center; background: var(--viewer-bg); border-radius: calc(10px * var(--r)); }
 .compare-tool .stage.empty { gap: 0.7rem; color: var(--text-faint); text-align: center; padding: 0 calc(1.68rem * var(--g)); }
@@ -163,7 +163,10 @@ const labels = computed(() => items.value.map((it, k) => (it ? `${SIDES[k]} · $
 .compare-tool .drop-mark { position: absolute; top: 0; bottom: 0; width: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.56rem; border: 2px dashed var(--accent); border-radius: calc(10px * var(--r)); background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--text); font-weight: 500; pointer-events: none; z-index: 5; box-sizing: border-box; }
 .compare-tool .drop-mark.a { left: 0; }
 .compare-tool .drop-mark.b { right: 0; }
-.compare-tool .props { display: flex; flex-direction: column; gap: calc(0.7rem * var(--g)); padding: calc(0.98rem * var(--g)) calc(1.12rem * var(--g)); border-radius: calc(10px * var(--r)); background: var(--surface); border: 1px solid var(--border); }
+.compare-tool .props { display: flex; flex-direction: column; gap: calc(0.7rem * var(--g)); padding: calc(0.98rem * var(--g)) var(--pane-pad); border-radius: calc(10px * var(--r)); background: var(--surface); border: 1px solid var(--border); }
+.compare-tool .props .tool-table { --p-datatable-header-cell-background: transparent; }
+.compare-tool .props .tool-table.p-datatable :is(.p-datatable-thead > tr > th, .p-datatable-tbody > tr > td):first-child { padding-left: 0; }
+.compare-tool .props .tool-table.p-datatable :is(.p-datatable-thead > tr > th, .p-datatable-tbody > tr > td):last-child { padding-right: 0; }
 .compare-tool .props h3 { margin: 0; font-size: 1rem; font-weight: 500; }
 .compare-tool .props p { margin: 0; }
 </style>

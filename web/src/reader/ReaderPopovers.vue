@@ -537,7 +537,7 @@ defineExpose({
 .rp-head-btn { flex: none; min-width: round(1.82rem, 1px); height: round(1.82rem, 1px); padding: 0; }
 .rp-list { flex: 1; min-height: 0; overflow: auto; padding: calc(0.28rem * var(--g)); }
 .rp-marks-wrap { display: flex; flex-direction: column; flex: 1; min-height: 0; }
-.rp-mark-toggle { display: flex; align-items: center; gap: calc(0.49rem * var(--g)); width: 100%; border: 0; border-bottom: 1px solid var(--border); padding: calc(0.42rem * var(--g)) calc(0.7rem * var(--g)); background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; flex: none; }
+.rp-mark-toggle { display: flex; align-items: center; gap: calc(0.49rem * var(--g)); width: 100%; border: 0; border-bottom: 1px solid var(--border); padding: calc(0.42rem * var(--g)) calc(0.7rem * var(--g)); background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; flex: none; transition: background-color var(--anim); }
 .rp-mark-toggle:hover { background: var(--hover); }
 .rp-row { display: flex; align-items: center; gap: calc(0.56rem * var(--g)); padding: calc(0.35rem * var(--g)) calc(0.56rem * var(--g)); border-radius: calc(6px * var(--r)); cursor: pointer; }
 .rp-row:hover { background: var(--hover); }

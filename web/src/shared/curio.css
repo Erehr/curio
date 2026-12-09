@@ -2,7 +2,8 @@
 /* Every colour comes from the theme tokens (theme.js); a plugin page receives them as the same CSS variables. */
 /* --r scales corners, --round is the corner of what is otherwise fully round, --g the space between things, --row the height of rows: Settings > Appearance. */
 /* --control-h is the one height of text fields, selects, buttons and the toolbar's icons, so a row of them lines up */
-:root { --control-h: round(2.24rem, 1px); --r: 1; --round: 999px; --g: 1; --row: 1; --ui-font: system-ui, 'Segoe UI', 'Noto Sans', 'DejaVu Sans'; --mono-font: ui-monospace, 'Cascadia Mono', Consolas, 'DejaVu Sans Mono', monospace; }
+:root { --control-h: round(2.24rem, 1px); --pane-pad: round(1rem * var(--g), 1px); --r: 1; --round: 999px; --g: 1; --row: 1; --anim: 0.14s; --ui-font: system-ui, 'Segoe UI', 'Noto Sans', 'DejaVu Sans'; --mono-font: ui-monospace, 'Cascadia Mono', Consolas, 'DejaVu Sans Mono', monospace; }
+@media (prefers-reduced-motion: reduce) { :root { --anim: 0s; } }
 * { box-sizing: border-box; }
 /* no shadows anywhere, including the component library's */
 *, *::before, *::after { box-shadow: none !important; }
@@ -20,11 +21,16 @@ input, textarea { user-select: text; }
 .ico { flex: none; display: inline-block; vertical-align: middle; }
 
 html.overlay-scroll, html.overlay-scroll * { scrollbar-width: none; }
-.ov-thumb { position: fixed; z-index: 5000; display: none; border-radius: calc(4px * var(--r)); background: color-mix(in srgb, var(--text) 32%, transparent); opacity: 0; pointer-events: none; transition: opacity 0.25s, width 0.12s, height 0.12s; }
-.ov-thumb.ov-y { width: 0.42rem; }
-.ov-thumb.ov-x { height: 0.42rem; }
+.ov-thumb { position: fixed; z-index: 5000; display: none; background: transparent; opacity: 0; pointer-events: none; transition: opacity var(--anim); }
+.ov-thumb::after { content: ''; position: absolute; border-radius: calc(4px * var(--r)); background: color-mix(in srgb, var(--text) 18%, transparent); }
+.ov-thumb.ov-y { width: round(0.64rem, 1px); }
+.ov-thumb.ov-y::after { top: 0; bottom: 0; right: round(0.15rem, 1px); width: round(0.24rem, 1px); transition: background-color var(--anim), width var(--anim); }
+.ov-thumb.ov-x { height: round(0.64rem, 1px); }
+.ov-thumb.ov-x::after { left: 0; right: 0; bottom: round(0.15rem, 1px); height: round(0.24rem, 1px); transition: background-color var(--anim), height var(--anim); }
 .ov-thumb.show { opacity: 1; pointer-events: auto; }
-.ov-thumb:hover, .ov-thumb.drag { background: color-mix(in srgb, var(--text) 50%, transparent); }
+.ov-thumb:hover::after, .ov-thumb.drag::after { background: color-mix(in srgb, var(--text) 40%, transparent); }
+.ov-thumb.ov-y:hover::after, .ov-thumb.ov-y.drag::after { width: round(0.42rem, 1px); }
+.ov-thumb.ov-x:hover::after, .ov-thumb.ov-x.drag::after { height: round(0.42rem, 1px); }
 ::-webkit-scrollbar { width: round(0.7rem, 1px); height: round(0.7rem, 1px); }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: var(--scrollbar); border-radius: calc(8px * var(--r)); border: 3px solid transparent; background-clip: content-box; }
@@ -34,7 +40,7 @@ html.overlay-scroll, html.overlay-scroll * { scrollbar-width: none; }
 .icon-btn {
   display: inline-flex; align-items: center; justify-content: center; gap: calc(0.42rem * var(--g));
   min-width: round(1.96rem, 1px); height: round(1.96rem, 1px); padding: 0 calc(0.35rem * var(--g)); border-radius: calc(6px * var(--r));
-  color: var(--text-muted); background: transparent; border: 0; cursor: pointer; font: inherit;
+  color: var(--text-muted); background: transparent; border: 0; cursor: pointer; font: inherit; transition: background-color var(--anim), color var(--anim);
 }
 .icon-btn:hover { background: var(--hover); color: var(--text); }
 .icon-btn.on { color: var(--text); background: var(--active); }
@@ -52,7 +58,7 @@ html.overlay-scroll, html.overlay-scroll * { scrollbar-width: none; }
 .p-chip.chip .p-chip-label { margin: 0; line-height: normal; }
 /* a chip that shows what it names when clicked, as the Inspector's tags, folders and genres: borderless soft fill */
 .chip[style*='--tint'], .p-chip.chip[style*='--tint'] { background: color-mix(in srgb, var(--tint) 18%, transparent); }
-.chip.chip-link, .p-chip.chip.chip-link { height: round(1.82rem, 1px); padding: 0 calc(0.56rem * var(--g)); border: 0; background: color-mix(in srgb, var(--text) 9%, transparent); font-size: 0.92rem; gap: calc(0.42rem * var(--g)); cursor: pointer; }
+.chip.chip-link, .p-chip.chip.chip-link { height: round(1.82rem, 1px); padding: 0 calc(0.56rem * var(--g)); border: 0; background: color-mix(in srgb, var(--text) 9%, transparent); font-size: 0.92rem; gap: calc(0.42rem * var(--g)); cursor: pointer; transition: background-color var(--anim); }
 .chip.chip-link:hover, .p-chip.chip.chip-link:hover { background: color-mix(in srgb, var(--text) 15%, transparent); }
 .chip.chip-link[style*='--tint'], .p-chip.chip.chip-link[style*='--tint'] { background: color-mix(in srgb, var(--tint) 18%, transparent); }
 .chip.chip-link[style*='--tint']:hover, .p-chip.chip.chip-link[style*='--tint']:hover { background: color-mix(in srgb, var(--tint) 26%, transparent); }

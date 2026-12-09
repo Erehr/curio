@@ -65,8 +65,8 @@ const resize = (edge) => win.startResizeDragging(edge).catch(() => {})
 </template>
 
 <style scoped>
-.win-controls { position: fixed; top: 0; right: 0; z-index: 900; display: flex; align-items: center; gap: 0.14rem; height: round(3.36rem, 1px); padding: 0 calc(0.56rem * var(--g)); }
-.wc { display: flex; align-items: center; justify-content: center; width: round(2.38rem, 1px); height: round(2.1rem, 1px); border: 0; border-radius: calc(6px * var(--r)); background: transparent; color: var(--text-muted); cursor: pointer; }
+.win-controls { position: fixed; top: 0; right: 0; z-index: 900; display: flex; align-items: center; gap: 0.14rem; height: round(3.36rem, 1px); padding: 0 var(--pane-pad); }
+.wc { display: flex; align-items: center; justify-content: center; width: round(2.38rem, 1px); height: round(2.1rem, 1px); border: 0; border-radius: calc(6px * var(--r)); background: transparent; color: var(--text-muted); cursor: pointer; transition: background-color var(--anim), color var(--anim); }
 .wc:hover { background: var(--hover); color: var(--text); }
 .wc.on { color: var(--accent); }
 .wc.close:hover { background: var(--danger); color: #fff; }

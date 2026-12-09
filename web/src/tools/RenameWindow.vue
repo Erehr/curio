@@ -516,13 +516,13 @@ const footText = computed(() => (items.value.length ? (left.value.size ? tc('too
 .rename-tool .pairs { display: flex; flex-direction: column; gap: 0.28rem; }
 .rename-tool .pair { display: flex; align-items: center; gap: 0.28rem; }
 .rename-tool .pair .p-inputtext { flex: 1; min-width: 0; }
-.rename-tool .side-foot { display: flex; align-items: flex-start; gap: 0.56rem; padding: calc(0.7rem * var(--g)) calc(0.56rem * var(--g)) calc(0.7rem * var(--g)) calc(0.98rem * var(--g)); }
+.rename-tool .side-foot { display: flex; align-items: flex-start; gap: 0.56rem; padding: calc(0.7rem * var(--g)) var(--pane-pad); }
 .rename-tool .side-foot .hint { flex: 1; }
 .rename-tool .presets { display: flex; align-items: center; gap: 0.14rem; }
 .rename-tool .preset-pick { width: round(12.59rem, 1px); }
 .rename-tool .bad { color: var(--danger); }
 .rename-tool .bad-field { border-color: var(--danger) !important; }
-.rename-tool .renamed { margin: 0.7rem 0.98rem; }
+.rename-tool .renamed { margin: calc(0.7rem * var(--g)) var(--pane-pad); }
 .rename-tool .rows { flex: 1; min-height: 0; }
 .rename-tool .rows .p-datatable { height: 100%; }
 .rename-tool .rename-table td { vertical-align: middle; }

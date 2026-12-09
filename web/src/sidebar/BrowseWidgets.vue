@@ -685,7 +685,7 @@ function railClick(e) {
 
   <template v-else-if="id === 'favorites'">
     <template v-if="favorites.length">
-      <div class="head row"><span class="sec-toggle" @click="toggleSection"><span class="section-title">{{ $t('sidebar.sections.favorites', { n: favorites.length }) }}</span><AppIcon :name="closed ? 'caret-right-filled' : 'caret-down-filled'" :size="11" class="sec-caret" /></span><span class="grow" /></div>
+      <div class="head row"><span class="sec-toggle" @click="toggleSection"><span class="section-title">{{ $t('sidebar.sections.favorites', { n: favorites.length }) }}</span><AppIcon name="caret-right-filled" :size="11" class="sec-caret" :class="{ open: !closed }" /></span><span class="grow" /></div>
       <div v-for="(f, i) in closed ? [] : favorites" :key="f.kind + f.id" class="fav-wrap" :data-drop="'fav:' + i">
         <div class="item" :class="{ active: favActive(f), 'side-cur': sideCurrent(`fav:${f.kind}:${f.id}`) }" :data-side-nav="`fav:${f.kind}:${f.id}`" :data-drop="f.drop || undefined" @click="openFav(f, true)" @pointerdown="dragFav($event, f, i)" @contextmenu.prevent="favMenu($event, f)">
           <span class="caret-space" />
@@ -698,7 +698,7 @@ function railClick(e) {
   </template>
 
   <template v-else-if="id === 'libraries'">
-    <div class="head row"><span class="sec-toggle" @click="toggleSection"><span class="section-title">{{ $t('sidebar.sections.libraries', { n: libraries.length }) }}</span><AppIcon :name="closed ? 'caret-right-filled' : 'caret-down-filled'" :size="11" class="sec-caret" /></span><span class="grow" />
+    <div class="head row"><span class="sec-toggle" @click="toggleSection"><span class="section-title">{{ $t('sidebar.sections.libraries', { n: libraries.length }) }}</span><AppIcon name="caret-right-filled" :size="11" class="sec-caret" :class="{ open: !closed }" /></span><span class="grow" />
       <button class="icon-btn mini" v-tooltip="$t('sidebar.tips.addLibrary')" @click="addLibMenu.toggle($event)"><AppIcon name="plus" :size="14" /></button></div>
     <AppMenu ref="addLibMenu" :model="libAddItems" />
     <div v-for="(l, i) in closed ? [] : libraries" :key="l.path" class="item" :class="{ active: l.current, dim: !l.exists }" :data-drop="'lib:' + i" v-tooltip.bottom="{ value: String(l.path), showDelay: 600 }" @click="l.exists && libClick(l)" @pointerdown="dragLib($event, l, i)" @contextmenu.prevent="libMenuFor($event, l)">
@@ -710,7 +710,7 @@ function railClick(e) {
   </template>
 
   <template v-else-if="id === 'smart'">
-    <div class="head row" data-drop="smart-root"><span class="sec-toggle" @click="toggleSection"><span class="section-title">{{ $t('sidebar.sections.smart', { n: S.sidebar.smart.length }) }}</span><AppIcon :name="closed ? 'caret-right-filled' : 'caret-down-filled'" :size="11" class="sec-caret" /></span><span class="grow" />
+    <div class="head row" data-drop="smart-root"><span class="sec-toggle" @click="toggleSection"><span class="section-title">{{ $t('sidebar.sections.smart', { n: S.sidebar.smart.length }) }}</span><AppIcon name="caret-right-filled" :size="11" class="sec-caret" :class="{ open: !closed }" /></span><span class="grow" />
       <button class="icon-btn mini" v-tooltip="$t('sidebar.tips.newSmart')" @click="newSmart()"><AppIcon name="plus" :size="14" /></button></div>
     <template v-for="{ sf, depth, kids, tail, first } in closed ? [] : smart" :key="sf.id">
       <div class="item tree" :data-depth="depth" :data-side-nav="'smart:' + sf.id" :class="{ active: sideSelected('smart', sf.id), 'side-cur': sideCurrent('smart:' + sf.id) }" :style="treeRowStyle(depth)" :data-drop="'smart:' + sf.id"
@@ -735,7 +735,7 @@ function railClick(e) {
   </template>
 
   <template v-else-if="id === 'folders'">
-    <div class="head row" data-drop="folders-root"><span class="sec-toggle" @click="toggleSection"><span class="section-title">{{ $t('sidebar.sections.folders', { n: S.sidebar.folders.length }) }}</span><AppIcon :name="closed ? 'caret-right-filled' : 'caret-down-filled'" :size="11" class="sec-caret" /></span><span class="grow" />
+    <div class="head row" data-drop="folders-root"><span class="sec-toggle" @click="toggleSection"><span class="section-title">{{ $t('sidebar.sections.folders', { n: S.sidebar.folders.length }) }}</span><AppIcon name="caret-right-filled" :size="11" class="sec-caret" :class="{ open: !closed }" /></span><span class="grow" />
       <button class="icon-btn mini" v-tooltip="withKey($t('sidebar.tips.newFolder'), 'folder.new')" @click="startNewFolder()"><AppIcon name="plus" :size="14" /></button></div>
     <BrowseWidgetsFolderNode v-for="(f, i) in closed ? [] : topFolders" :key="f.id" :folder="f" :depth="0" :filter="q" :first="i === 0" :tail="[]" />
     <div v-if="S.newFolder && S.newFolder.parent == null && !newFolderListed()" class="item tree" :style="treeRowStyle(0)">
@@ -747,7 +747,7 @@ function railClick(e) {
 
   <template v-else-if="id === 'tags'">
     <template v-if="S.sidebar.tags.length">
-      <div class="head row"><span class="sec-toggle" @click="toggleSection"><span class="section-title">{{ $t('sidebar.sections.tags') }}</span><AppIcon :name="closed ? 'caret-right-filled' : 'caret-down-filled'" :size="11" class="sec-caret" /></span><span class="grow" /></div>
+      <div class="head row"><span class="sec-toggle" @click="toggleSection"><span class="section-title">{{ $t('sidebar.sections.tags') }}</span><AppIcon name="caret-right-filled" :size="11" class="sec-caret" :class="{ open: !closed }" /></span><span class="grow" /></div>
       <div v-for="t in closed ? [] : tags" :key="t.id" class="item" :data-side-nav="'tag:' + t.id" :class="{ active: S.scope.kind === 'tag' && S.scope.id === t.id, 'side-cur': sideCurrent('tag:' + t.id) }" :data-drop="'tag:' + t.id" @click="clickTag($event, t)">
         <span class="caret-space" /><AppIcon name="bookmark" :size="16" :style="{ color: tagColor(t) || undefined }" /><span class="name"><AppHighlight :text="t.name" :q="q" /></span><span class="count">{{ cnt(t.count) }}</span>
       </div>
@@ -755,7 +755,7 @@ function railClick(e) {
   </template>
 
   <template v-else-if="id === 'locations'">
-    <div class="head row"><span class="sec-toggle" @click="toggleSection"><span class="section-title">{{ $t('sidebar.sections.locations', { n: roots.length }) }}</span><AppIcon :name="closed ? 'caret-right-filled' : 'caret-down-filled'" :size="11" class="sec-caret" /></span><span class="grow" />
+    <div class="head row"><span class="sec-toggle" @click="toggleSection"><span class="section-title">{{ $t('sidebar.sections.locations', { n: roots.length }) }}</span><AppIcon name="caret-right-filled" :size="11" class="sec-caret" :class="{ open: !closed }" /></span><span class="grow" />
       <button class="icon-btn mini" v-tooltip="$t('sidebar.tips.addLocation')" @click="addPick('folder', false)"><AppIcon name="plus" :size="14" /></button></div>
     <template v-for="r in closed ? [] : roots" :key="r.id">
     <div class="item tree" data-depth="0" :data-side-nav="'root:' + r.id" :class="{ active: sideSelected('root', r.id), 'side-cur': sideCurrent('root:' + r.id), warn: !r.online }" :style="treeRowStyle(0)" :data-drop="'root:' + r.id"
@@ -791,15 +791,15 @@ function railClick(e) {
 </template>
 
 <style scoped>
-.p-header { display: flex; align-items: center; gap: calc(0.28rem * var(--g)); height: round(3.36rem, 1px); padding: 0 calc(0.7rem * var(--g)); flex: none; }
+.p-header { display: flex; align-items: center; gap: calc(0.28rem * var(--g)); height: round(3.36rem, 1px); padding: 0 var(--pane-pad); flex: none; }
 .p-header.rail { flex-direction: column; height: auto; padding: calc(0.7rem * var(--g)) 0 calc(0.42rem * var(--g)); }
 .p-header.bar { height: auto; padding: 0; }
 .rail-btn { flex: none; align-self: center; width: round(2.38rem, 1px); height: round(2.38rem, 1px); margin: 1px auto; display: flex; }
 .rail-btn.wide { width: auto; padding: 0 calc(0.56rem * var(--g)); margin: 0; }
 .rail-btn.warn { color: var(--warning); }
-.lib-switch { display: flex; align-items: center; gap: calc(0.56rem * var(--g)); margin: 0.14rem calc(0.84rem * var(--g)) calc(0.56rem * var(--g)); padding: calc(0.28rem * var(--g)) calc(0.42rem * var(--g)); border-radius: calc(6px * var(--r)); border: 0; background: transparent; color: var(--text); font: inherit; font-weight: 500; font-size: 1rem; cursor: pointer; max-width: calc(100% - 1.68rem); flex: none; }
+.lib-switch { display: flex; align-items: center; gap: calc(0.56rem * var(--g)); margin: 0.14rem var(--pane-pad) calc(0.56rem * var(--g)); padding: calc(0.28rem * var(--g)) calc(0.42rem * var(--g)); border-radius: calc(6px * var(--r)); border: 0; background: transparent; color: var(--text); font: inherit; font-weight: 500; font-size: 1rem; cursor: pointer; max-width: calc(100% - var(--pane-pad) * 2); flex: none; transition: background-color var(--anim); }
 .lib-switch:hover { background: var(--hover); }
-.lib-card { display: flex; align-items: center; gap: calc(0.7rem * var(--g)); margin: 0.14rem calc(0.7rem * var(--g)) calc(0.56rem * var(--g)); padding: calc(0.42rem * var(--g)) calc(0.56rem * var(--g)); border-radius: calc(8px * var(--r)); border: 0; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; flex: none; min-width: 0; }
+.lib-card { display: flex; align-items: center; gap: calc(0.7rem * var(--g)); margin: 0.14rem var(--pane-pad) calc(0.56rem * var(--g)); padding: calc(0.42rem * var(--g)) calc(0.56rem * var(--g)); border-radius: calc(8px * var(--r)); border: 0; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; flex: none; min-width: 0; transition: background-color var(--anim); }
 .lib-card:hover { background: var(--hover); }
 .lib-tile { flex: none; display: inline-flex; align-items: center; justify-content: center; width: round(2.38rem, 1px); height: round(2.38rem, 1px); border-radius: calc(8px * var(--r)); background: var(--accent); color: var(--accent-text); }
 .lib-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
@@ -817,6 +817,7 @@ function railClick(e) {
 .item.tree:hover::before { background: var(--hover); }
 .item.tree.active { background: none; }
 .item.tree.active::before { background: var(--active); }
+.item.tree.drop-hover::before { background: color-mix(in srgb, var(--accent) 22%, transparent); }
 .item.tree.side-cur { box-shadow: none; }
 .item.tree.side-cur::before { box-shadow: inset 2px 0 0 var(--accent); }
 .item.dim { opacity: .5; }
@@ -824,23 +825,24 @@ function railClick(e) {
 .item .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .auto-tag-ico { color: var(--text-faint); flex: none; opacity: 0.75; }
 .caret-space { display: none; }
-.caret { position: absolute; top: 0; bottom: 0; width: round(0.84rem, 1px); display: inline-flex; align-items: center; justify-content: center; color: var(--text-faint); cursor: pointer; }
+.caret { position: absolute; top: 0; bottom: 0; width: round(0.84rem, 1px); display: inline-flex; align-items: center; justify-content: center; color: var(--text-faint); cursor: pointer; transition: color var(--anim); }
 .caret:hover { color: var(--text); }
 .guide { position: absolute; top: 0; bottom: 0; width: 1px; background: color-mix(in srgb, var(--text) 16%, transparent); pointer-events: none; }
 .guide.first { top: 0.14rem; }
 .guide.top-gap { bottom: calc(50% + 0.49rem); }
 .guide.bot-gap { top: calc(50% + 0.49rem); }
 .guide.elbow { bottom: 50%; width: 0.49rem; background: none; border: solid color-mix(in srgb, var(--text) 16%, transparent); border-width: 0 0 1px 1px; border-bottom-left-radius: calc(5px * var(--r)); }
-.head { margin: calc(1.12rem * var(--g)) 0 calc(0.28rem * var(--g)); padding: 0 0 0 0.14rem; height: round(1.68rem, 1px); }
-.sec-toggle { display: inline-flex; align-items: center; gap: calc(0.35rem * var(--g)); height: round(1.68rem, 1px); padding: 0 calc(0.42rem * var(--g)); border-radius: calc(6px * var(--r)); cursor: default; }
-.sec-toggle { white-space: nowrap; min-width: 0; }
+.head { margin: calc(1.12rem * var(--g)) 0 calc(0.28rem * var(--g)); padding: 0 0 0 calc(0.14rem * var(--g)); height: round(1.68rem, 1px); }
+.sec-toggle { display: inline-flex; align-items: center; gap: calc(0.35rem * var(--g)); height: round(1.68rem, 1px); padding: 0 calc(0.42rem * var(--g)); border-radius: calc(6px * var(--r)); cursor: default; white-space: nowrap; min-width: 0; transition: background-color var(--anim); }
+.sec-toggle .section-title { transition: color var(--anim); }
 .sec-toggle:hover { background: var(--hover); }
 .sec-toggle:hover .section-title { color: var(--text); }
-.sec-caret { visibility: hidden; color: var(--text-muted); }
-.sec-toggle:hover .sec-caret { visibility: visible; }
+.sec-caret { opacity: 0; color: var(--text-muted); transition: opacity var(--anim), transform var(--anim); }
+.sec-caret.open { transform: rotate(90deg); }
+.sec-toggle:hover .sec-caret { opacity: 1; }
 .icon-btn.mini { min-width: round(1.54rem, 1px); height: round(1.54rem, 1px); opacity: 0.8; }
 .field.inline { padding: 0.14rem calc(0.42rem * var(--g)); height: round(1.68rem, 1px); }
-.bottom { padding: calc(0.56rem * var(--g)) calc(0.7rem * var(--g)) calc(0.84rem * var(--g)); flex: none; }
+.bottom { padding: calc(0.56rem * var(--g)) var(--pane-pad) calc(0.84rem * var(--g)); flex: none; }
 /* in a row of widgets it takes the room left over, and gives it back when the sidebar narrows */
 .bottom.bar { flex: 1 1 0; min-width: 0; padding: 0; }
 .filter-box { flex: none; }

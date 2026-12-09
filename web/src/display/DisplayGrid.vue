@@ -49,7 +49,6 @@ const secMenu = ref()
 const subMenu = ref()
 const subMenuTarget = ref(null)
 const band = ref(null)
-const PAD = 12
 
 const isList = computed(() => lay.value.layout === 'list')
 // the extension has a toggle of its own: it ends the name, or stands alone in the line below without one
@@ -85,8 +84,8 @@ const CELL_PAD = 0.49
 const ROW_END = 2.38
 const cellPad = computed(() => Math.round(rem(CELL_PAD) * spacingScale()))
 const rowEndPx = computed(() => Math.ceil(rem(ROW_END)))
-const listPad = computed(() => Math.round(rem(0.84) * spacingScale()))
-const gridPad = computed(() => (isList.value ? 0 : PAD))
+const listPad = computed(() => Math.round(rem(1) * spacingScale()))
+const gridPad = computed(() => (isList.value ? 0 : listPad.value))
 const listContentW = computed(() => {
   const cols = columns.value.reduce((n, c) => n + c.w, 0)
   return Math.max(width.value, listPad.value * 2 + cols + rowEndPx.value)
@@ -94,7 +93,7 @@ const listContentW = computed(() => {
 // the width the columns have before the list scrolls sideways, which auto fit shares out
 const columnRoom = computed(() => width.value - listPad.value * 2 - rowEndPx.value)
 const scrollLeft = ref(0)
-const contentW = computed(() => Math.max(80, isList.value ? listContentW.value : width.value - PAD * 2))
+const contentW = computed(() => Math.max(80, isList.value ? listContentW.value : width.value - listPad.value * 2))
 const gapPx = computed(() => Math.round(GRID_GAP * spacingScale()))
 const headH = computed(() => Math.round(rem(2.38)))
 const secGap = computed(() => Math.round(rem(1.12) * spacingScale()))

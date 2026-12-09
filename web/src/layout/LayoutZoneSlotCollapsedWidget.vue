@@ -57,7 +57,7 @@ watch(() => props.disabled, (d) => { if (d) close() })
 // it stays while one of its fields is being typed in or something opened from it is in use
 function busy() {
   const el = document.activeElement
-  return (!!pop.value?.container?.contains(el) && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) || !!document.querySelector('.app-menu, .p-select-overlay, .picker')
+  return (!!pop.value?.container?.contains(el) && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) || !!document.querySelector('.app-menu:not(.p-anchored-overlay-leave-active), .p-select-overlay:not(.p-anchored-overlay-leave-active), .picker:not(.p-anchored-overlay-leave-active)')
 }
 function leave() {
   if (!onHover()) return
@@ -119,8 +119,6 @@ let current = null
 
 <style>
 .zone.rail .part-btn { flex: none; align-self: center; width: round(2.38rem, 1px); height: round(2.38rem, 1px); margin: 1px auto; }
-/* comes and goes at once, as the menus beside the Library's icons do */
-.part-pop:is(.p-anchored-overlay-enter-active, .p-anchored-overlay-leave-active) { transition: none !important; animation: none !important; }
 .part-pop .p-popover-content { padding: calc(0.7rem * var(--g)) 0; }
 /* as wide as a sidebar, and never taller than the window */
 .part-pop-body { width: round(20.98rem, 1px); max-height: min(70vh, 44.76rem); overflow-y: auto; overflow-x: hidden; padding: 0 calc(0.7rem * var(--g)); }

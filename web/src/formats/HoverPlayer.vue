@@ -192,7 +192,7 @@ onBeforeUnmount(() => {
 .compact .audio-wave { top: 15%; height: 70%; }
 .bar { position: absolute; left: 0; right: 0; bottom: 0; height: 0.21rem; background: rgba(255, 255, 255, 0.25); }
 .bar-done { height: 100%; background: var(--accent); }
-.stamp { position: absolute; left: 0.42rem; bottom: 0.49rem; padding: 1px calc(0.35rem * var(--g)); border-radius: calc(4px * var(--r)); background: rgba(0, 0, 0, 0.6); color: #fff; font-size: 0.85rem; opacity: 0; transition: opacity 0.12s; }
+.stamp { position: absolute; left: 0.42rem; bottom: 0.49rem; padding: 1px calc(0.35rem * var(--g)); border-radius: calc(4px * var(--r)); background: rgba(0, 0, 0, 0.6); color: #fff; font-size: 0.85rem; opacity: 0; transition: opacity var(--anim); }
 .stamp.show { opacity: 1; }
 .auto { position: absolute; right: 0.42rem; top: 0.42rem; width: round(1.68rem, 1px); height: round(1.68rem, 1px); display: flex; align-items: center; justify-content: center; border: 0; border-radius: calc(5px * var(--r)); background: rgba(0, 0, 0, 0.6); color: #fff; cursor: pointer; }
 .mute { position: absolute; right: 0.42rem; bottom: 0.49rem; width: round(1.68rem, 1px); height: round(1.68rem, 1px); display: flex; align-items: center; justify-content: center; border: 0; border-radius: calc(5px * var(--r)); background: rgba(0, 0, 0, 0.6); color: #fff; cursor: pointer; }

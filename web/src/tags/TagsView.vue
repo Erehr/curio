@@ -363,7 +363,7 @@ function startAddTag() {
 
 <style scoped>
 .tagsview { position: absolute; inset: 0; display: flex; outline: none; }
-.groups { width: round(18.32rem, 1px); flex: none; border-right: 1px solid var(--border); padding: calc(0.7rem * var(--g)); overflow-y: auto; }
+.groups { width: round(18.32rem, 1px); flex: none; border-right: 1px solid var(--border); padding: calc(0.7rem * var(--g)) var(--pane-pad); overflow-y: auto; }
 .g { position: relative; display: flex; align-items: center; gap: calc(0.7rem * var(--g)); height: round(2.31rem, 1px); padding: 0 calc(0.7rem * var(--g)); border-radius: calc(6px * var(--r)); font-size: 1rem; }
 .g .ico { color: var(--text-muted); }
 .g:hover { background: var(--hover); }
@@ -371,7 +371,7 @@ function startAddTag() {
 .head { margin: calc(1.12rem * var(--g)) 0 calc(0.28rem * var(--g)); padding: 0 calc(0.42rem * var(--g)) 0 calc(0.7rem * var(--g)); }
 .icon-btn.mini { min-width: round(1.54rem, 1px); height: round(1.54rem, 1px); padding: 0; }
 .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.cols { position: relative; flex: 1; min-height: 0; overflow-y: auto; user-select: none; padding: calc(0.98rem * var(--g)) calc(1.68rem * var(--g)) calc(2.1rem * var(--g)); }
+.cols { position: relative; flex: 1; min-height: 0; overflow-y: auto; user-select: none; padding: calc(0.98rem * var(--g)) var(--pane-pad) calc(2.1rem * var(--g)); }
 h2 { display: flex; align-items: center; gap: calc(0.56rem * var(--g)); margin: 0.14rem 0 calc(0.56rem * var(--g)); font-weight: 500; font-size: 1.45rem; }
 .desc { width: 100%; border: 0; outline: 0; background: transparent; color: var(--text); font: inherit; padding: 0.14rem 0; }
 .desc::placeholder { color: var(--text-faint); }

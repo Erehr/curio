@@ -92,7 +92,7 @@ function revealEnter(which) {
 // it stays while something opened from it is in use: a menu, a popover, a picker, a field being typed in, or its scrollbar, which floats outside it
 function revealBusy() {
   const el = document.activeElement
-  return !!document.querySelector('.app-menu, .p-popover, .picker, .p-dialog-mask, .ov-thumb:hover, .ov-thumb.drag') || (!!revealEl.value?.contains(el) && /^(INPUT|TEXTAREA)$/.test(el.tagName))
+  return !!document.querySelector('.app-menu:not(.p-anchored-overlay-leave-active), .p-popover:not(.p-anchored-overlay-leave-active), .picker:not(.p-anchored-overlay-leave-active), .p-dialog-mask:not(.p-overlay-mask-leave-active), .ov-thumb:hover, .ov-thumb.drag') || (!!revealEl.value?.contains(el) && /^(INPUT|TEXTAREA)$/.test(el.tagName))
 }
 function revealLeave() {
   revealInside = false
@@ -161,11 +161,13 @@ const showFilter = computed(() => S.customize || (lay.value.filterbar && S.libOp
 let resizeOff = null
 function resize(e, which) {
   resizeOff?.()
+  const sash = e.currentTarget
+  sash?.classList.add('resizing')
   const start = e.clientX
   const startY = e.clientY
   const l = L()
   const w0 = which === 'library' ? l.libraryWidth : which === 'inspector' ? l.inspectorWidth : l.inspectorHeight
-  const pane = which === 'split' ? e.currentTarget.parentElement.getBoundingClientRect() : null
+  const pane = which === 'split' ? sash.parentElement.getBoundingClientRect() : null
   const move = (ev) => {
     if (which === 'split') {
       l.splitRatio = Math.max(SPLIT_MIN, Math.min(1 - SPLIT_MIN, (ev.clientY - pane.top) / pane.height))
@@ -186,6 +188,7 @@ function resize(e, which) {
     saveUi()
   }
   resizeOff = () => {
+    sash?.classList.remove('resizing')
     window.removeEventListener('pointermove', move)
     window.removeEventListener('pointerup', up)
     window.removeEventListener('pointercancel', up)
@@ -339,12 +342,12 @@ void currentAspect
 .app { flex: 1; min-height: 0; display: flex; height: 100%; width: 100%; background: var(--bg); }
 .pane { flex: none; height: 100%; }
 .side { display: flex; flex-direction: column; background: var(--panel); min-width: 0; }
-.panel-tabs { display: flex; flex: none; margin: calc(0.56rem * var(--g)) calc(0.7rem * var(--g)) calc(0.42rem * var(--g)); }
+.panel-tabs { display: flex; flex: none; margin: calc(0.56rem * var(--g)) var(--pane-pad) calc(0.42rem * var(--g)); }
 .panel-tabs :deep(.p-togglebutton) { flex: 1; }
 .center { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--bg); }
-.top-zone { min-height: round(3.36rem * var(--row), 1px); flex: none; padding: 0.49rem calc(0.7rem + var(--controls-pad, 0px)) 0.49rem 0.7rem; }
+.top-zone { min-height: round(3.36rem * var(--row), 1px); flex: none; padding: 0.49rem calc(var(--pane-pad) + var(--controls-pad, 0px)) 0.49rem var(--pane-pad); }
 .top-zone :deep(.icon-btn:not(.mini):not(.small)) { height: var(--control-h); min-width: var(--control-h); }
-.win-head { display: flex; align-items: center; height: round(3.36rem, 1px); flex: none; padding-left: 0.7rem; }
+.win-head { display: flex; align-items: center; height: round(3.36rem, 1px); flex: none; padding-left: var(--pane-pad); }
 /* A sidebar of icons that doesn't start with a row of buttons (which has its own room above) starts level with the toolbar's buttons (34px each with a 1px margin), or under the window's buttons where an open sidebar's first widget does. */
 .side:not(:has(> .win-head)) > :deep(.zone.rail > .zone-sec.top:not(:has(> .slot:first-child.part-row))) { padding-top: calc(1.68rem * var(--row) - 1.26rem); }
 .win-head + :deep(.zone.rail > .zone-sec.top:not(:has(> .slot:first-child.part-row))) { padding-top: calc(0.7rem * var(--g) - 1px); }
@@ -357,14 +360,17 @@ void currentAspect
 .reveal { position: fixed; top: 0; bottom: 0; z-index: 70; height: auto; }
 .reveal.left { left: 0; border-right: 1px solid var(--border); }
 .reveal.right { right: 0; border-left: 1px solid var(--border); }
-.filter-zone { flex: none; padding: 0.14rem calc(0.84rem * var(--g)) calc(0.56rem * var(--g)); min-height: round(2.1rem, 1px); }
+.filter-zone { flex: none; padding: 0.14rem var(--pane-pad) calc(0.56rem * var(--g)); min-height: round(2.1rem, 1px); }
 .content { flex: 1; min-height: 0; position: relative; }
 .behind { visibility: hidden; pointer-events: none; }
 .resizer { flex: none; width: 0.28rem; margin: 0 -0.14rem; z-index: 5; cursor: col-resize; background: transparent; position: relative; }
-.resizer::after { content: ''; position: absolute; left: 1px; top: 0; bottom: 0; width: 1px; background: var(--border); }
-.resizer:hover::after { background: var(--accent); width: 0.14rem; }
+.resizer::after { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; transform: translateX(-50%); background: var(--border); transition: background-color var(--anim), width var(--anim); }
+.resizer:hover::after { background: var(--accent); width: 0.14rem; transition-delay: var(--anim); }
+.resizer.resizing::after { background: var(--accent); width: 0.14rem; transition-delay: 0s; }
 .resizer-h { height: 0.28rem; margin: -0.14rem 0; cursor: row-resize; z-index: 5; position: relative; }
-.resizer-h::after { content: ''; position: absolute; top: 1px; left: 0; right: 0; height: 1px; background: var(--border); }
+.resizer-h::after { content: ''; position: absolute; top: 50%; left: 0; right: 0; height: 1px; transform: translateY(-50%); background: var(--border); transition: background-color var(--anim), height var(--anim); }
+.resizer-h:hover::after { background: var(--accent); height: 0.14rem; transition-delay: var(--anim); }
+.resizer-h.resizing::after { background: var(--accent); height: 0.14rem; transition-delay: 0s; }
 .bottom-inspector { flex: none; border-top: 1px solid var(--border); background: var(--panel); }
 .file-drop { position: absolute; inset: 0.56rem; z-index: 30; border-radius: calc(10px * var(--r)); background: color-mix(in srgb, var(--accent) 16%, transparent); display: flex; align-items: center; justify-content: center; pointer-events: none; }
 .file-drop-label { border: 1px solid var(--border); display: inline-flex; align-items: center; gap: calc(0.7rem * var(--g)); padding: calc(0.7rem * var(--g)) calc(1.26rem * var(--g)); border-radius: calc(10px * var(--r)); background: var(--surface); color: var(--text); font-size: 1.15rem; }

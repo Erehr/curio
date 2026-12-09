@@ -144,7 +144,7 @@ function undo(message) {
 </script>
 
 <template>
-  <Toast class="app-toasts" group="curio" position="bottom-right" :baseZIndex="2000" :pt="{ transition: { css: false } }" @close="done" @lifeEnd="done">
+  <Toast class="app-toasts" group="curio" position="bottom-right" :baseZIndex="2000" @close="done" @lifeEnd="done">
     <template #message="{ message }">
       <template v-if="message.id === IMPORT_ID && importJob">
         <div class="toast-fill" :class="{ endless: !importJob.total }" :style="{ width: fraction(importJob.done, importJob.total) * 100 + '%' }" />
@@ -182,7 +182,7 @@ function undo(message) {
 
 <style>
 .app-toasts.p-toast-bottom-right { right: calc(1.4rem * var(--g)); bottom: calc(1.4rem * var(--g)); width: auto; max-width: min(36.36rem, calc(100vw - 2.8rem)); }
-.p-toast .p-toast-message.toast { margin: calc(0.42rem * var(--g)) 0 0; border-radius: calc(8px * var(--r)); background: var(--surface); color: var(--text); border: 1px solid var(--float-border); transition: none; }
+.p-toast .p-toast-message.toast { margin: calc(0.42rem * var(--g)) 0 0; border-radius: calc(8px * var(--r)); background: var(--surface); color: var(--text); border: 1px solid var(--float-border); }
 .p-toast .p-toast-message.toast.progress { position: relative; overflow: hidden; min-width: min(24rem, calc(100vw - 2.8rem)); }
 .p-toast .p-toast-message.toast.error { border-color: var(--danger); }
 .p-toast .toast .p-toast-message-content { position: relative; display: flex; align-items: center; gap: calc(0.56rem * var(--g)); min-height: round(2.52rem, 1px); padding: calc(0.42rem * var(--g)) calc(0.56rem * var(--g)) calc(0.42rem * var(--g)) calc(0.84rem * var(--g)); border: 0; }
@@ -200,7 +200,7 @@ function undo(message) {
 .p-toast .toast .toast-job-title { flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; }
 .p-toast .toast .toast-job-sub { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text-muted); }
 .p-toast .toast .toast-time { color: var(--text-muted); font-size: 0.92rem; margin-left: auto; }
-.p-toast .toast .toast-action { position: relative; z-index: 1; flex: none; width: round(1.54rem, 1px); height: round(1.54rem, 1px); display: flex; align-items: center; justify-content: center; border: 0; padding: 0; border-radius: calc(4px * var(--r)); background: transparent; color: var(--text-muted); cursor: pointer; }
+.p-toast .toast .toast-action { position: relative; z-index: 1; flex: none; width: round(1.54rem, 1px); height: round(1.54rem, 1px); display: flex; align-items: center; justify-content: center; border: 0; padding: 0; border-radius: calc(4px * var(--r)); background: transparent; color: var(--text-muted); cursor: pointer; transition: background-color var(--anim), color var(--anim); }
 .p-toast .toast .toast-action:hover { background: var(--hover); color: var(--text); }
 .p-toast .toast .p-toast-close-button { width: round(1.54rem, 1px); height: round(1.54rem, 1px); margin: 0; border-radius: calc(4px * var(--r)); color: var(--text-muted); }
 .p-toast .toast .p-toast-close-button:hover { background: var(--hover); color: var(--text); }

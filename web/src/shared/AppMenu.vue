@@ -293,8 +293,6 @@ let hoverOpen = null
 
 <style>
 .app-menu.p-contextmenu { min-width: round(16.08rem, 1px); max-width: 32.17rem; font-size: 1rem; }
-/* a menu comes and goes at once: no two show while moving between the compact sidebar's icons, and a see-through window's blur is there from the start (the system skips it while the menu fades in) */
-.app-menu:is(.p-anchored-overlay-enter-active, .p-anchored-overlay-leave-active) { transition: none !important; animation: none !important; }
 .app-menu .p-contextmenu-root-list, .app-menu .p-contextmenu-submenu { padding: calc(0.28rem * var(--g)); gap: 0; outline: none; }
 .app-menu .p-contextmenu-submenu { min-width: round(16.08rem, 1px); max-width: 32.17rem; }
 .app-menu .p-contextmenu-submenu { position: fixed; }

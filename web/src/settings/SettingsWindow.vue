@@ -247,14 +247,14 @@ function askReset() {
 <style scoped src="./settings.css"></style>
 <style scoped>
 .prefs { display: flex; height: 100%; }
-nav { width: round(15.6rem, 1px); flex: none; padding: 0 calc(0.77rem * var(--g)) calc(0.77rem * var(--g)); background: var(--panel); display: flex; flex-direction: column; min-height: 0; }
+nav { width: round(15.6rem, 1px); flex: none; padding: 0 var(--pane-pad) var(--pane-pad); background: var(--panel); display: flex; flex-direction: column; min-height: 0; }
 .nav-list { flex: 1; overflow-y: auto; }
 .nav-foot { flex: none; padding-top: calc(0.49rem * var(--g)); border-top: 1px solid var(--border-subtle); margin-top: calc(0.42rem * var(--g)); }
-.ptitle { display: flex; align-items: center; height: round(3.29rem, 1px); flex: none; padding-left: calc(0.42rem * var(--g)); font-weight: 600; font-size: 1.05rem; }
-.nav-group { padding: calc(0.77rem * var(--g)) calc(0.49rem * var(--g)) calc(0.28rem * var(--g)); font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-faint); user-select: none; }
+.ptitle { display: flex; align-items: center; height: round(3.36rem, 1px); flex: none; padding-left: calc(0.56rem * var(--g)); font-weight: 600; font-size: 1.05rem; }
+.nav-group { padding: calc(0.77rem * var(--g)) calc(0.56rem * var(--g)) calc(0.28rem * var(--g)); font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-faint); user-select: none; }
 .nav-group.first { padding-top: calc(0.21rem * var(--g)); }
 .slim-sep { display: none; border: 0; border-top: 1px solid var(--border-subtle); margin: calc(0.35rem * var(--g)) 0; }
-.nav { display: flex; align-items: center; gap: calc(0.49rem * var(--g)); height: round(2.17rem * var(--row), 1px); margin-bottom: 0.1rem; padding: 0 calc(0.49rem * var(--g)); border-radius: calc(6px * var(--r)); font-size: 0.96rem; color: var(--text-muted); cursor: default; }
+.nav { display: flex; align-items: center; gap: calc(0.56rem * var(--g)); height: round(2.17rem * var(--row), 1px); margin-bottom: 0.1rem; padding: 0 calc(0.56rem * var(--g)); border-radius: calc(6px * var(--r)); font-size: 0.96rem; color: var(--text-muted); cursor: default; }
 .nav .ico { color: var(--text-muted); flex: none; }
 .nav:hover { background: var(--hover); color: var(--text); }
 .nav.active { background: var(--active); color: var(--text); font-weight: 500; }
@@ -264,10 +264,10 @@ nav { width: round(15.6rem, 1px); flex: none; padding: 0 calc(0.77rem * var(--g)
 .nav-cnt { font-family: var(--mono-font); font-size: 0.76rem; color: var(--text-faint); background: var(--surface-2); padding: 0.05rem 0.38rem; border-radius: calc(999px * var(--r)); }
 .nav.reset { margin-bottom: 0; color: var(--text-muted); }
 .pbody { flex: 1; display: flex; flex-direction: column; min-width: 0; background: var(--surface); border-left: 1px solid var(--border-subtle); }
-.phead { display: flex; align-items: center; gap: calc(0.56rem * var(--g)); height: round(3.29rem, 1px); flex: none; padding: 0 calc(0.84rem * var(--g)) 0 calc(1.4rem * var(--g)); font-weight: 600; font-size: 1.08rem; }
+.phead { display: flex; align-items: center; gap: calc(0.56rem * var(--g)); height: round(3.36rem, 1px); flex: none; padding: 0 var(--pane-pad); font-weight: 600; font-size: 1.08rem; }
 .lib-picker { width: round(12.6rem, 1px); flex: none; font-weight: 400; font-size: 0.92rem; }
 .lib-opt { display: inline-flex; align-items: center; gap: calc(0.42rem * var(--g)); min-width: 0; width: 100%; }
-.pscroll { container-type: inline-size; flex: 1; overflow-y: auto; padding: calc(0.56rem * var(--g)) calc(1.4rem * var(--g)) calc(2.1rem * var(--g)); display: flex; flex-direction: column; gap: calc(1.26rem * var(--g)); font-size: 1rem; }
+.pscroll { container-type: inline-size; flex: 1; overflow-y: auto; padding: calc(0.56rem * var(--g)) var(--pane-pad) calc(1.68rem * var(--g)); display: flex; flex-direction: column; gap: calc(1.26rem * var(--g)); font-size: 1rem; }
 /* a narrow window: the list of pages keeps its icons; pages adapt rows to actual pane width */
 .prefs.slim nav { width: round(3.92rem, 1px); padding: 0 calc(0.49rem * var(--g)) calc(0.56rem * var(--g)); }
 .prefs.slim .ptitle { visibility: hidden; }
@@ -275,7 +275,6 @@ nav { width: round(15.6rem, 1px); flex: none; padding: 0 calc(0.77rem * var(--g)
 .prefs.slim .lib-picker { width: round(9.2rem, 1px); }
 .search-head { flex: 0 1 12.59rem; min-width: round(6.99rem, 1px); }
 .prefs.slim .nav { justify-content: center; padding: 0; }
-.prefs.slim .pscroll { padding: calc(0.56rem * var(--g)) calc(0.98rem * var(--g)) calc(1.8rem * var(--g)); }
 /* a page's sections are its own root elements, so each stands in the column as it does alone */
 .find-page { display: contents; }
 .find-head { padding-top: calc(0.56rem * var(--g)); font-weight: 600; font-size: 1.05rem; width: 100%; }

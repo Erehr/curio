@@ -85,7 +85,7 @@ const groups = computed(() => {
 .zone { display: flex; min-width: 0; min-height: 0; }
 .zone.panel, .zone.rail { flex-direction: column; height: 100%; }
 .zone.bar { flex-direction: row; align-items: center; gap: calc(0.28rem * var(--g)); flex-wrap: wrap; }
-.zone-scroll { flex: 0 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 0 calc(0.7rem * var(--g)) calc(0.7rem * var(--g)); }
+.zone-scroll { flex: 0 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 0 var(--pane-pad) calc(0.7rem * var(--g)); }
 .zone-sec { display: flex; flex-direction: column; flex: none; min-height: 0; }
 .zone-sec.mid { flex: 1 1 auto; overflow-y: auto; overflow-x: hidden; }
 .zone-sec > .zone-scroll { flex: none; overflow: visible; }
@@ -102,7 +102,7 @@ const groups = computed(() => {
 .part-spacer { display: flex; flex: 1; min-width: round(0.56rem, 1px); min-height: round(0.56rem, 1px); }
 .room-elastic { flex: 1; }
 .room-line { flex: none; }
-.panel .room-line, .rail .room-line { height: 1px; margin: calc(0.42rem * var(--g)) calc(0.7rem * var(--g)); background: var(--border); }
+.panel .room-line, .rail .room-line { height: 1px; margin: calc(0.42rem * var(--g)) var(--pane-pad); background: var(--border); }
 /* in a toolbar or a row of widgets the line stands upright */
 .bar .room-line, .row-zone .room-line, .rail .row-zone .room-line { width: 1px; height: round(1.26rem, 1px); margin: 0 calc(0.42rem * var(--g)); background: var(--border); }
 .rail .row-zone .room-line { width: round(1.26rem, 1px); height: 1px; margin: calc(0.42rem * var(--g)) auto; }
@@ -121,7 +121,7 @@ const groups = computed(() => {
 
 /* a row of widgets in a sidebar */
 .slot.part-row { display: block; flex: none; }
-.zone.row-zone { height: round(3.36rem * var(--row), 1px); flex-wrap: nowrap; padding: 0 calc(0.7rem * var(--g)); min-width: 0; }
+.zone.row-zone { height: round(3.36rem * var(--row), 1px); flex-wrap: nowrap; padding: 0 var(--pane-pad); min-width: 0; }
 .rail .zone.row-zone { flex-direction: column; align-items: center; gap: calc(0.28rem * var(--g)); height: auto; padding: calc(0.7rem * var(--g)) 0 calc(0.42rem * var(--g)); }
 .rail .row-zone .part-spacer { display: none; }
 /* widgets that start a sidebar away from the window's top edge get room above them */

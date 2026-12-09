@@ -239,7 +239,7 @@ const volIcon = computed(() => (muted.value || volume.value === 0 ? 'volume-off'
 .pb.on { color: var(--accent); }
 .pb.text { font-weight: 600; color: var(--text); font-size: 1rem; }
 .vol { display: flex; align-items: center; flex: none; }
-.vol-range { width: 0; opacity: 0; transition: width 0.12s, opacity 0.12s, margin 0.12s; margin: 0; }
+.vol-range { width: 0; opacity: 0; transition: width var(--anim), opacity var(--anim), margin var(--anim); margin: 0; }
 .vol:hover .vol-range, .vol:focus-within .vol-range { width: round(5.03rem, 1px); opacity: 1; margin: 0 calc(0.84rem * var(--g)) 0 calc(0.42rem * var(--g)); }
 .time { display: inline-flex; gap: calc(0.42rem * var(--g)); margin: 0 calc(0.56rem * var(--g)) 0 0.14rem; font-size: 1rem; flex: none; }
 .time b { font-weight: 400; }

@@ -469,7 +469,7 @@ const dlFailed = computed(() => (DL.loaded ? DL.summary.failed : S.status.downlo
 <style scoped>
 .tight { gap: calc(0.28rem * var(--g)); }
 .crumbs { display: flex; align-items: center; gap: calc(0.42rem * var(--g)); min-width: 0; margin-left: calc(0.56rem * var(--g)); font-size: 1.08rem; }
-.crumb { border: 0; padding: 0.14rem calc(0.28rem * var(--g)); border-radius: calc(5px * var(--r)); background: transparent; color: var(--text-muted); font: inherit; cursor: pointer; white-space: nowrap; }
+.crumb { border: 0; padding: 0.14rem calc(0.28rem * var(--g)); border-radius: calc(5px * var(--r)); background: transparent; color: var(--text-muted); font: inherit; cursor: pointer; white-space: nowrap; transition: background-color var(--anim), color var(--anim); }
 .crumb:hover { background: var(--hover); color: var(--text); }
 .crumb.here { padding: 0.14rem calc(0.28rem * var(--g)); color: var(--text); font-weight: 500; max-width: 30vw; }
 .crumb-sep { color: var(--text-faint); }

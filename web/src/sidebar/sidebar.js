@@ -5,6 +5,7 @@ import { setFormatsOff, setPagedExts } from '../formats/index.js'
 import { t } from '../shared/i18n.js'
 import { rem } from '../shared/rem.js'
 import { S, folderOpen, rootOpen, smartOpen } from '../app/state.js'
+import { spacingScale } from '../app/appearance.js'
 import { toast, run, playNotifySound } from '../app/notify.js'
 import { selectOnly } from '../library/selection.js'
 import { invalidateItems, searched, indexOf } from '../library/results.js'
@@ -90,23 +91,36 @@ const DRIVE_ICONS = { network: 'cloud-network', removable: 'usb', read_only_medi
 /** A location's own icon, else one for the kind of drive it is on; offline always shows as such, and a scan under way as a spinner. */
 export const rootIcon = (r) => (S.scanning[r.id] ? 'loader-2' : !r.online ? 'plug-connected-x' : r.icon || DRIVE_ICONS[r.hint] || 'device-desktop')
 
-// Sidebar tree geometry shared by Folders, Smart folders and Locations: whole px so guides stay sharp and carets sit centered on the parent's guide line.
-const TREE_PAD = 1.26
+// Sidebar tree geometry shared by Folders, Smart folders and Locations: depth 0 aligns flush with flat sidebar items (.item padding-left 0.56rem * --g), with its expand caret sitting in the pane's left gutter (--pane-pad).
+const TREE_PAD = 0.56
 const TREE_INDENT = 1.4
 const TREE_GUIDE = 0.63
 const TREE_PILL_PAD = 0.35
 const TREE_CARET = 0.84
+const TREE_CARET_ROOT = 0.64
+const PANE_PAD = 1
 const treePx = (n) => Math.round(rem(n)) + 'px'
-export const treeRowStyle = (depth) => ({
-  paddingLeft: treePx(TREE_PAD + depth * TREE_INDENT),
-  '--pill-left': treePx(TREE_PAD + depth * TREE_INDENT - TREE_PILL_PAD),
-})
-export const treeCaretLeft = (depth) => treePx(TREE_PAD + TREE_GUIDE + (depth - 1) * TREE_INDENT - TREE_CARET / 2)
+const treeBase = () => TREE_PAD * spacingScale()
+export const treeRowStyle = (depth) => {
+  const pad = treeBase() + depth * TREE_INDENT
+  return {
+    paddingLeft: treePx(pad),
+    '--pill-left': depth === 0 ? '0px' : treePx(pad - TREE_PILL_PAD),
+  }
+}
+export const treeCaretLeft = (depth) => {
+  if (depth === 0) {
+    const gutter = Math.round(rem(PANE_PAD) * spacingScale())
+    return Math.max(-gutter, -Math.round(rem(TREE_CARET_ROOT))) + 'px'
+  }
+  return treePx(treeBase() + TREE_GUIDE + (depth - 1) * TREE_INDENT - TREE_CARET / 2)
+}
 /** Vertical tree guide segments for one row, leaving a clean gap around a row's own expand triangle. */
 export function treeGuides(depth, tail, hasCaret, isFirst) {
   const out = []
+  const base = treeBase()
   for (let d = 1; d <= depth; d++) {
-    const left = treePx(TREE_PAD + TREE_GUIDE + (d - 1) * TREE_INDENT)
+    const left = treePx(base + TREE_GUIDE + (d - 1) * TREE_INDENT)
     if (d < depth) {
       if (!tail[d - 1]) out.push({ left, cls: '' })
       continue

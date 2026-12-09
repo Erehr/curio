@@ -596,7 +596,7 @@ function openExternal(url) {
 
 <style>
 .downloads-tool .tool-page-side { width: round(22.5rem, 1px); overflow: hidden; }
-.downloads-tool .dl-top { display: flex; flex-direction: column; gap: calc(0.56rem * var(--g)); padding: calc(0.84rem * var(--g)) calc(0.98rem * var(--g)); border-bottom: 1px solid var(--border); flex: none; }
+.downloads-tool .dl-top { display: flex; flex-direction: column; gap: calc(0.56rem * var(--g)); padding: calc(0.84rem * var(--g)) var(--pane-pad); border-bottom: 1px solid var(--border); flex: none; }
 .downloads-tool .dl-head { display: flex; align-items: center; justify-content: space-between; gap: calc(0.42rem * var(--g)); }
 .downloads-tool .dl-head-actions { display: flex; align-items: center; gap: calc(0.14rem * var(--g)); }
 .downloads-tool .dl-input-wrap { display: flex; }
@@ -619,17 +619,15 @@ function openExternal(url) {
 .downloads-tool .dl-warn-row { display: flex; align-items: center; justify-content: space-between; gap: calc(0.42rem * var(--g)); font-size: 0.85rem; flex-wrap: wrap; }
 .downloads-tool .dl-warn-btns { display: flex; align-items: center; gap: calc(0.14rem * var(--g)); }
 
-.downloads-tool .dl-side-foot { display: flex; align-items: center; gap: calc(0.49rem * var(--g)); padding: calc(0.7rem * var(--g)) calc(0.98rem * var(--g)) calc(0.98rem * var(--g)); border-top: 1px solid var(--border); flex: none; }
+.downloads-tool .dl-side-foot { display: flex; align-items: center; gap: calc(0.49rem * var(--g)); padding: calc(0.7rem * var(--g)) var(--pane-pad) calc(0.98rem * var(--g)); border-top: 1px solid var(--border); flex: none; }
 .downloads-tool .dl-fetch-btn { flex: 1; }
 
-.downloads-tool .dl-bar { display: flex; align-items: center; gap: calc(0.56rem * var(--g)); padding: calc(0.56rem * var(--g)) calc(0.98rem * var(--g)); border-bottom: 1px solid var(--border); flex: none; flex-wrap: wrap; }
+.downloads-tool .dl-bar { display: flex; align-items: center; gap: calc(0.56rem * var(--g)); padding: calc(0.56rem * var(--g)) var(--pane-pad); border-bottom: 1px solid var(--border); flex: none; flex-wrap: wrap; }
 .downloads-tool .dl-conc { display: inline-flex; align-items: center; gap: calc(0.35rem * var(--g)); }
 .downloads-tool .dl-conc-sel { min-width: round(5.2rem, 1px); }
 
 .downloads-tool .dl-table-wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .downloads-tool .dl-table { flex: 1; min-height: 0; }
-.downloads-tool .dl-table.p-datatable :is(.p-datatable-thead > tr > th, .p-datatable-tbody > tr > td):first-child { padding-left: calc(0.98rem * var(--g)); }
-.downloads-tool .dl-table.p-datatable :is(.p-datatable-thead > tr > th, .p-datatable-tbody > tr > td):last-child { padding-right: calc(0.98rem * var(--g)); }
 .downloads-tool .dl-table td { vertical-align: middle; }
 .downloads-tool .dl-thumb { position: relative; width: round(2.9rem, 1px); height: round(2.9rem, 1px); border-radius: calc(6px * var(--r)); background: var(--surface-3); display: flex; align-items: center; justify-content: center; overflow: hidden; }
 .downloads-tool .dl-thumb.clickable { cursor: pointer; }

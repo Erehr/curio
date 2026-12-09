@@ -324,7 +324,7 @@ onSettingsReset(() => (userCssDraft.value = ''))
 <style scoped src="./settings.css"></style>
 <style scoped>
 .theme-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(11.4rem, 1fr)); gap: calc(0.63rem * var(--g)); }
-.theme-card { display: flex; flex-direction: column; gap: calc(0.42rem * var(--g)); padding: calc(0.49rem * var(--g)); border-radius: calc(8px * var(--r)); border: 1.5px solid transparent; background: var(--surface-3); color: inherit; font: inherit; cursor: pointer; text-align: left; transition: background 0.12s, border-color 0.12s; }
+.theme-card { display: flex; flex-direction: column; gap: calc(0.42rem * var(--g)); padding: calc(0.49rem * var(--g)); border-radius: calc(8px * var(--r)); border: 1.5px solid transparent; background: var(--surface-3); color: inherit; font: inherit; cursor: pointer; text-align: left; transition: background var(--anim), border-color var(--anim); }
 .theme-card:hover { background: var(--hover); }
 .theme-card.active { border-color: var(--accent); background: var(--accent-subtle); }
 .theme-svg { width: 100%; height: auto; display: block; border-radius: calc(5px * var(--r)); }

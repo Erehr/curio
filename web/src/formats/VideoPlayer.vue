@@ -150,6 +150,6 @@ onBeforeUnmount(() => {
 .video-area { flex: 1; min-height: 0; position: relative; display: flex; align-items: center; justify-content: center; overflow: hidden; }
 .video { max-width: 100%; max-height: 100%; display: block; }
 .video.stretch { width: 100%; height: 100%; object-fit: contain; }
-.video-player.full .player-bar { position: absolute; left: 0; right: 0; bottom: 0; opacity: 0; pointer-events: none; transition: opacity 0.12s; border-top: 0; background: color-mix(in srgb, var(--bg) 82%, transparent); }
+.video-player.full .player-bar { position: absolute; left: 0; right: 0; bottom: 0; opacity: 0; pointer-events: none; transition: opacity var(--anim); border-top: 0; background: color-mix(in srgb, var(--bg) 82%, transparent); }
 .video-player.full .player-bar.shown { opacity: 1; pointer-events: auto; }
 </style>

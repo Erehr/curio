@@ -48,9 +48,8 @@ onBeforeUnmount(() => {
 <style scoped>
 .plugin-window { height: 100%; }
 .center { display: flex; flex-direction: column; height: 100%; min-width: 0; flex: 1; background: var(--bg); }
-.pw-bar { flex: none; height: round(2.8rem, 1px); display: flex; align-items: center; padding: 0 calc(var(--wc-width, 0px) + 0.56rem) 0 calc(0.98rem * var(--g)); }
-/* level with the main window's toolbar, where a Mac's window buttons are centred */
-.pw-bar.lights { height: round(3.36rem, 1px); padding-left: 0.7rem; }
+.pw-bar { flex: none; height: round(3.36rem, 1px); display: flex; align-items: center; padding: 0 calc(var(--wc-width, 0px) + 0.56rem) 0 var(--pane-pad); }
+.pw-bar.lights { padding-left: 0.7rem; }
 .pw-title { font-weight: 500; color: var(--text-muted); }
 .pw-page { flex: 1; min-height: 0; }
 </style>

@@ -20,7 +20,9 @@ import VirtualScroller from 'openvue/virtualscroller'
 //   with `ids` a click adds to or removes from those items at once;
 //   with `value`/`onToggle` it picks values for a filter (nothing is created): tag names, and folder names or, with `byId`, numbers.
 //   `onClose` runs once it closes or another takes its place.
-const P = computed(() => S.picker)
+// Keep the last picker snapshot alive during its leave animation so its layout and rows do not collapse while fading out.
+const shown = shallowRef(null)
+const P = computed(() => S.picker || shown.value)
 const isTags = computed(() => P.value?.kind === 'tags')
 const forFilter = computed(() => !!P.value?.onToggle)
 const q = ref('')
@@ -69,9 +71,10 @@ async function loadChecked() {
 const zIndex = ref(2500)
 const aboveDialogs = () => Math.max(2500, ...[...document.querySelectorAll('.p-dialog-mask')].map((m) => (parseInt(m.style.zIndex, 10) || 0) + 1))
 
-watch(P, async (p, old) => {
+watch(() => S.picker, async (p, old) => {
   if (old && old !== p) old.onClose?.()
   if (!p) return
+  shown.value = p
   zIndex.value = aboveDialogs()
   q.value = ''
   active.value = 0
@@ -489,13 +492,13 @@ function close() {
   S.picker = null
 }
 function outside(e) {
-  if (!P.value) return
-  if (e.target instanceof Node && P.value.anchor?.contains?.(e.target)) return
+  if (!S.picker) return
+  if (e.target instanceof Node && S.picker.anchor?.contains?.(e.target)) return
   if (!e.target?.closest?.('.picker') && !e.target?.closest?.('.p-select-overlay')) close()
 }
 // a click on a plugin or reader iframe never reaches this document: focus moving into its frame or curio-frame-down closes the picker
 function blurred() {
-  if (P.value && document.activeElement?.tagName === 'IFRAME') close()
+  if (S.picker && document.activeElement?.tagName === 'IFRAME') close()
 }
 onMounted(() => {
   window.addEventListener('pointerdown', outside, true)
@@ -550,7 +553,8 @@ function toggleStar(e, r) {
 
 <template>
   <Teleport to="body">
-    <div v-if="P" ref="root" class="picker" :class="{ tags: isTags }" :style="style" @keydown="key" @mouseup="input?.focus()">
+    <Transition name="p-anchored-overlay" @after-leave="!S.picker && (shown = null)">
+    <div v-if="S.picker" ref="root" class="picker" :class="{ tags: isTags }" :style="style" @keydown="key" @mouseup="input?.focus()">
       <div class="p-head">
         <AppIcon name="search" :size="17" class="faint" />
         <input ref="input" v-model="q" :placeholder="$t('tags.picker.search')" autocomplete="off" spellcheck="false" maxlength="128" @input="active = defaultActive(); moved = true" />
@@ -615,6 +619,7 @@ function toggleStar(e, r) {
       </div>
 
     </div>
+    </Transition>
   </Teleport>
 </template>
 
@@ -638,6 +643,7 @@ function toggleStar(e, r) {
 .p-sep { display: flex; align-items: center; padding: 0 calc(0.28rem * var(--g)); }
 .p-sep hr { width: 100%; margin: 0; border: 0; border-top: 1px solid var(--border); }
 .p-group { display: flex; align-items: center; height: round(1.82rem, 1px); padding: calc(0.14rem * var(--g)) calc(0.42rem * var(--g)) 0; cursor: default; }
+.p-group .section-title { transition: color var(--anim); }
 .p-group:hover .section-title { color: var(--text); }
 .p-row { position: relative; display: flex; align-items: center; gap: calc(0.63rem * var(--g)); height: round(2.17rem, 1px); padding: 0 calc(0.42rem * var(--g)); border-radius: calc(6px * var(--r)); cursor: default; }
 .p-row.act { background: var(--hover); }

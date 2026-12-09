@@ -115,7 +115,7 @@ function onTriggerKey(e) {
 
 <style scoped>
 :where(.gsel) { min-width: 0; }
-.gsel { display: inline-flex; align-items: center; gap: calc(0.49rem * var(--g)); height: var(--control-h); padding: 0 calc(0.63rem * var(--g)); border: 1px solid var(--input-border); border-radius: calc(6px * var(--r)); background: var(--input); color: var(--text); font: inherit; font-size: 1rem; text-align: left; cursor: pointer; user-select: none; }
+.gsel { display: inline-flex; align-items: center; gap: calc(0.49rem * var(--g)); height: var(--control-h); padding: 0 calc(0.63rem * var(--g)); border: 1px solid var(--input-border); border-radius: calc(6px * var(--r)); background: var(--input); color: var(--text); font: inherit; font-size: 1rem; text-align: left; cursor: pointer; user-select: none; transition: border-color var(--anim), background-color var(--anim), color var(--anim); }
 .gsel.fluid { width: 100%; }
 .gsel.joined { flex: 1; border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .gsel:hover:not(.disabled) { border-color: var(--text-faint); }
