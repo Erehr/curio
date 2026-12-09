@@ -249,9 +249,9 @@
         },
         "metadata": {
           "read": "读取项目、 文件夹、 标签和字段",
-          "write": "编辑项目和回收站"
+          "write": "编辑资料库项目及回收站中的内容"
         },
-        "organize": "制作、重命名和删除文件夹、标签和字段",
+        "organize": "创建、重命名和删除文件夹、标签及字段",
         "files": {
           "read": "读取文件路径和内容",
           "write": "添加文件和下载",
@@ -440,9 +440,9 @@
       },
       "after": {
         "transfer": "移动到库",
-        "move": "复制，将原件移动到 .imported",
-        "delete": "复制，将原件移到循环 Bin",
-        "keep": "复制，原稿就位"
+        "move": "复制，并将原文件移至 .imported",
+        "delete": "复制，并将原文件移入系统回收站",
+        "keep": "复制，原文件留在原处"
       },
       "summary": {
         "to": "至{folder}",
@@ -451,9 +451,9 @@
         "rules": "规则{count}",
         "after": {
           "transfer": "移入资料库",
-          "move": "复制，原版移到一边",
-          "delete": "复制，原版回收",
-          "keep": "复制，原稿留在原位"
+          "move": "已复制，原文件已移至其他位置",
+          "delete": "已复制，原文件已移入系统回收站",
+          "keep": "已复制，原文件留在原处"
         },
         "delay": "等待{delay}号"
       },
@@ -814,10 +814,10 @@
           "read": "读取项目、 文件夹、 标签和字段",
           "write": "更改名称、备注、评分、标签、文件夹和字段值"
         },
-        "organize": "制作、重命名和删除文件夹、标签和字段",
+        "organize": "创建、重命名和删除文件夹、标签及字段",
         "files": {
           "read": "读取文件和缩略图，并接收文件路径",
-          "write": "添加、替换、重命名和删除库文件",
+          "write": "添加、替换、重命名和删除资料库文件",
           "outside": "在此计算机上其它处读写文件：导出、 从路径中添加、 索引文件夹"
         },
         "ui": "使用窗口的选择、对话框和通知",
@@ -960,10 +960,10 @@
         "eagleLabel": "Eagle .library"
       },
       "restore": {
-        "title": "恢复备份吗 ?",
+        "title": "还原此备份？",
         "ok": "恢复",
         "body": "资料库返回{date}和Curio重新启动。当前数据库被保存。",
-        "bodyOther": "库返回到 {date} 和 Curio 重新启动。 当前数据库被保存。 此备份来自另一个库。"
+        "bodyOther": "资料库将还原至 {date} 的状态，Curio 将重新启动。当前数据库会保留。此备份来自其他资料库。"
       },
       "hints": {
         "network": {
@@ -989,7 +989,7 @@
           "tip": "可以编辑文件，但不能重命名或移动文件。"
         },
         "organize": {
-          "label": "编辑和组织",
+          "label": "编辑和整理",
           "tip": "也可以重命名和移动文件。"
         }
       },
@@ -1016,7 +1016,7 @@
         "clearHint": "缩略图已按需要重建。",
         "clear": "清除缩略图",
         "clearTitle": "清除缩略图缓存 ?",
-        "clearBody": "生成的缩略图随着浏览被删除和重建。 您的文件和元数据没有被删除。"
+        "clearBody": "将删除生成的缩略图，并在浏览时重新生成。原文件和元数据会保留。"
       },
       "files": {
         "title": "文件",
@@ -1025,8 +1025,8 @@
         "hide": "隐藏",
         "show": "显示",
         "adopt": "添加到库",
-        "recycle": "发送到回收箱",
-        "pending": "{count}份已删除的副本正在前往回收箱的途中。",
+        "recycle": "移入系统回收站",
+        "pending": "有 {count} 个已删除的副本等待移入系统回收站。",
         "failed": "{count}档案无法处理被留在原地",
         "retry": "重试",
         "forget": "别管了",
@@ -2163,11 +2163,11 @@
     "nothingToRescan": "无可重新扫描",
     "copiedTag": "已复制标签「{name}」",
     "copiedTags": "收到{count}个标签",
-    "trashed": "{count}项物品移到回收站。",
+    "trashed": "已将 {count} 个项目移入回收站。",
     "restored": "修复{count}件物品。",
     "purge": {
-      "title": "永久删除 {count} 项 ?",
-      "body": "标签和备注已丢失。 导入的副本会转到回收箱; 链接的文件会留在磁盘上。",
+      "title": "永久删除 {count} 个项目？",
+      "body": "这些项目的标签和备注将丢失。导入的副本将移入系统回收站，链接的原文件会保留在磁盘上。",
       "ok": "永久删除"
     },
     "folders": {
@@ -2206,7 +2206,7 @@
     "clash": {
       "title": "{count} 文件名称已经存在",
       "inFolder": "位于「{name}」中的 {names}。替换会保留现有项目的标签和文件夹。",
-      "inLibrary": "{names} 在库中。 替换保留现有项目的标签和文件夹。",
+      "inLibrary": "资料库中已有 {names}。替换会保留现有项目的标签和文件夹。",
       "keep": "两者都保留",
       "replace": "替换",
       "skip": "跳过"
@@ -2234,8 +2234,8 @@
     },
     "menu": {
       "replace": {
-        "title": "替换此文件吗 ?",
-        "body": "替换为 {name}。 旧文件转到回收箱; 标签和备注留在原处。",
+        "title": "替换此文件？",
+        "body": "已替换为 {name}。旧文件将移入系统回收站，标签和备注会保留。",
         "ok": "替换",
         "done": "文件已替换"
       },
@@ -2243,8 +2243,8 @@
       "openThese": "在窗口中打开这些",
       "ratingNone": "无评分",
       "sidecars": {
-        "title": "是否在原件旁边写入附属文件文件 ?",
-        "body": "在每个文件旁边创建一个 .curio.json 文件。 原始文件保持不变。",
+        "title": "在原文件旁写入附属元数据文件？",
+        "body": "将在每个文件旁创建一个 .curio.json 文件。原文件会保留。",
         "ok": "写入"
       },
       "copied": {
@@ -2356,11 +2356,11 @@
       "pink": "粉红色"
     },
     "delete": {
-      "folder": "删除文件夹“ {name}” 吗 ?",
-      "folders": "删除 {count} 文件夹吗 ?",
-      "folderBody": "子文件夹也移到回收站中，除非在其它文件夹中。 恢复项目会恢复其文件夹。",
-      "smart": "删除智能文件夹“ {name}” 吗 ?",
-      "smarts": "删除 {count} 智能文件夹吗 ?",
+      "folder": "删除文件夹「{name}」？",
+      "folders": "删除 {count} 个文件夹？",
+      "folderBody": "子文件夹也会被删除。只在这些文件夹中的项目会移入回收站。还原项目时会一同还原其文件夹。",
+      "smart": "删除智能文件夹「{name}」？",
+      "smarts": "删除 {count} 个智能文件夹？",
       "smartBody": "物品不受影响。",
       "location": "删除位置 \" {name} \" 吗 ?",
       "locations": "移除 {count} 个位置 ?",
@@ -2464,7 +2464,7 @@
     "access": {
       "read_only": "只读",
       "full": "编辑文件",
-      "organize": "编辑和组织"
+      "organize": "编辑和整理"
     },
     "tips": {
       "menu": "菜单",
@@ -2514,9 +2514,9 @@
       "color": "颜色"
     },
     "trash": {
-      "empty": "清空废件夹",
-      "title": "清空垃圾吗?",
-      "body": "导入的副本会转到回收箱; 链接的文件会留在磁盘上。"
+      "empty": "清空回收站",
+      "title": "清空回收站？",
+      "body": "导入的副本将移入系统回收站，链接的原文件会保留在磁盘上。"
     },
     "heading": "{name} ({n})"
   },
@@ -2557,11 +2557,11 @@
       "allTags": "全部标签",
       "titleSelected": "{name}(选定{n})",
       "titleCount": "{name} ({n})",
-      "deleteTags": "删除 {count} 标签",
+      "deleteTags": "删除 {count} 个标签",
       "deleteTag": "删除标签",
       "confirm": {
-        "one": "删除标签“ {name}” 吗 ?",
-        "many": "删除 {count} 标签吗 ?",
+        "one": "删除标签「{name}」？",
+        "many": "删除 {count} 个标签？",
         "body": "它们从所有项目中移除，保留它们。"
       },
       "removeGroup": {
@@ -2673,7 +2673,7 @@
   "grid": {
     "menu": {
       "selectAll": "全部选择",
-      "emptyTrash": "清空废件夹",
+      "emptyTrash": "清空回收站",
       "pasteInto": "粘贴到文件夹",
       "paste": "粘贴",
       "newSubfolder": "新建子文件夹",
@@ -2684,8 +2684,8 @@
       "titleZa": "标题Z至A"
     },
     "emptyTrash": {
-      "title": "清空垃圾吗?",
-      "body": "导入的副本会转到回收箱; 链接的文件会留在磁盘上。",
+      "title": "清空回收站？",
+      "body": "导入的副本将移入系统回收站，链接的原文件会保留在磁盘上。",
       "ok": "清空回收站"
     },
     "empty": {
@@ -2824,7 +2824,7 @@
       "managed": "复制到资料库",
       "linked": "与{place}年 {access}年",
       "readOnly": "只读",
-      "organize": "编辑和组织",
+      "organize": "编辑和整理",
       "edit": "编辑文件"
     },
     "status": {
@@ -3464,7 +3464,7 @@
             "description": "诸如 AAC 或 Opus 等"
           },
           "frame_rate": {
-            "label": "框架速率",
+            "label": "帧率",
             "description": "每秒框架"
           },
           "bit_rate": {
@@ -3505,7 +3505,7 @@
         },
         "sound": {
           "title": "类似的声音",
-          "hint": "以其他位元速率或格式进行相同的记录。"
+          "hint": "同一录音的不同码率或格式。"
         },
         "archive": {
           "title": "相同的归档内容",
@@ -3579,14 +3579,14 @@
         "name": "以名称命名"
       },
       "confirm": {
-        "title": "将{count}份重复文件移到回收站?",
-        "combine": "保存的项目先使用标签、文件夹和评分。 从垃圾堆中恢复其中的任何一个。",
-        "plain": "从回收站里找回来",
+        "title": "将 {count} 个重复项移入回收站？",
+        "combine": "保留的项目会先合并重复项的标签、文件夹和评分。移入回收站的项目都可还原。",
+        "plain": "移入回收站的项目都可还原。",
         "ok": "移动到回收站"
       },
-      "moving": "将{count}份复制件移到回收站",
-      "movingGroups": "移往垃圾堆：{count}组中的{done}",
-      "moved": "{count}份复制件移至回收站",
+      "moving": "正在将 {count} 个重复项移入回收站",
+      "movingGroups": "正在移入回收站：已处理 {done}/{count} 组",
+      "moved": "已将 {count} 个重复项移入回收站",
       "loading": "正在装入 {count} 项",
       "problems": {
         "stopped": "早期停止：这些是在那之前发现的群落。",
@@ -3598,7 +3598,7 @@
         "unreadableMore": "{list}及以上"
       },
       "outcome": {
-        "moved": "将{count}份复制件移到回收站。",
+        "moved": "已将 {count} 个重复项移入回收站。",
         "reason": "{count}项物品：{why}",
         "left": "左转 {list}"
       },
@@ -3630,14 +3630,14 @@
       },
       "summary": {
         "none": "没有包含组",
-        "toTrash": "{count} 废物重复",
-        "freed": "{size} 垃圾清空后释放",
+        "toTrash": "{count} 个重复项将移入回收站",
+        "freed": "清空回收站后将释放 {size}",
         "stay": "{count}个已连接的文件留在原地"
       },
       "foot": {
         "combine": "合并标签、文件夹和评分",
         "combineHint": "保留的项目也记录备注、 源地址和用户字段，其值保持不变。",
-        "apply": "将{count}份重复文件移至回收站",
+        "apply": "将 {count} 个重复项移入回收站",
         "applyNone": "移动到回收站",
         "clear": "清除"
       }
@@ -3868,7 +3868,7 @@
     },
     "orphans": {
       "adopted": "{count}文件已添加到库中",
-      "recycled": "{count} 文件已移至回收箱"
+      "recycled": "已将 {count} 个文件移入系统回收站"
     },
     "transfer": {
       "linked": "{count}项物品作为硬链接带入资料库，不占用额外空间",
@@ -3950,7 +3950,7 @@
       "inStore": "书包在资料库的店里"
     },
     "trash": {
-      "notInTrash": "只有回收站中的项目可以永久删除; 先将其移到回收站"
+      "notInTrash": "只能永久删除回收站中的项目。请先将它们移入回收站。"
     }
   },
   "downloads": {
@@ -4034,46 +4034,46 @@
     }
   },
   "reader": {
-    "opening": "开幕",
-    "cantOpenBook": "无法打开这本书: {error}",
-    "cantOpenArchive": "无法打开这个档案: {error}",
-    "drm": "这本书是DRM保护的。 在它从它购买的应用程序中打开它 。",
-    "password": "密码保护 PDFs 尚未打开 。",
+    "opening": "正在打开",
+    "cantOpenBook": "无法打开此书：{error}",
+    "cantOpenArchive": "无法打开此压缩包：{error}",
+    "drm": "此书受 DRM 保护，请使用购买时所用的应用打开。",
+    "password": "暂不支持打开受密码保护的 PDF。",
     "readFailed": "无法读取文件 ({status})",
     "untitled": "未命名",
     "side": {
       "contents": "目录",
       "bookmarks": "书签",
-      "pages": "页次",
+      "pages": "页面",
       "search": "搜索",
-      "filterContents": "过滤内容",
-      "filterBookmarks": "过滤书签",
-      "goToPage": "转到页面",
-      "noMatches": "没有匹配。",
-      "noContents": "没有目录 。"
+      "filterContents": "筛选目录",
+      "filterBookmarks": "筛选书签",
+      "goToPage": "跳转到指定页",
+      "noMatches": "没有匹配结果。",
+      "noContents": "没有目录。"
     },
     "search": {
-      "placeholder": "搜索该书",
+      "placeholder": "在本书中搜索",
       "previous": "上一个匹配项",
       "next": "下一个匹配项",
       "searching": "正在搜索",
       "progress": "正在搜索 {percent}%",
-      "progressFound": "搜索{percent}% 发现{count}",
-      "found": "发现{count}",
-      "foundMore": "{count} + 发现",
+      "progressFound": "正在搜索 {percent}% · 找到 {count} 处",
+      "found": "找到 {count} 处",
+      "foundMore": "找到至少 {count} 处",
       "none": "未找到",
-      "failed": "无法搜索: {error}"
+      "failed": "无法搜索：{error}"
     },
     "marks": {
       "add": "添加书签",
       "remove": "删除书签",
-      "addMany": "书签{count}页",
-      "removeMany": "删除 {count} 书签",
+      "addMany": "为 {count} 页添加书签",
+      "removeMany": "删除 {count} 个书签",
       "none": "还没有书签",
       "noneYet": "还没有书签",
-      "noneKey": "还没有书签。 按 {key} 添加一个 。",
-      "noneAfter": "此页面后没有书签",
-      "noneBefore": "此页面前没有书签"
+      "noneKey": "还没有书签。按 {key} 添加书签。",
+      "noneAfter": "此页之后没有书签",
+      "noneBefore": "此页之前没有书签"
     },
     "nav": {
       "noContents": "无内容",
@@ -4082,22 +4082,22 @@
       "back": "返回"
     },
     "places": {
-      "frontPages": "前页",
-      "otherPages": "其他网页",
+      "frontPages": "前置页面",
+      "otherPages": "其他页面",
       "covers": {
         "frontcover": "封面",
-        "innercover": "内部封面",
-        "backcover": "后盖"
+        "innercover": "内封",
+        "backcover": "封底"
       },
-      "page": "第{page}页",
-      "pageShort": "p. {page}",
-      "inChapter": "{chapter} · p. {page}"
+      "page": "第 {page} 页",
+      "pageShort": "第 {page} 页",
+      "inChapter": "{chapter} · 第 {page} 页"
     },
     "grid": {
-      "pageGrid": "页面网格",
-      "pages": "{count}页",
-      "pagesSelected": "{count}页选定{selected}页",
-      "readFrom": "从此页面读取",
+      "pageGrid": "页面缩略图",
+      "pages": "{count} 页",
+      "pagesSelected": "{count} 页 · 已选 {selected} 页",
+      "readFrom": "从此页开始阅读",
       "showAll": "显示全部页面"
     },
     "gridStyles": {
@@ -4106,73 +4106,73 @@
       "masonry": "瀑布流"
     },
     "layouts": {
-      "single": "单身",
-      "double": "双",
-      "continuous": "连续"
+      "single": "单页",
+      "double": "双页",
+      "continuous": "连续滚动"
     },
     "directions": {
       "ltr": "从左到右",
       "rtl": "从右到左"
     },
     "fits": {
-      "page": "适合页面",
-      "width": "适合宽度",
-      "height": "适合身高"
+      "page": "适应整页",
+      "width": "适应宽度",
+      "height": "适应高度"
     },
     "tools": {
-      "page": "页码",
-      "position": "职位",
-      "text": "文本( A)",
+      "page": "页面",
+      "position": "阅读位置",
+      "text": "文字",
       "layout": "布局",
       "theme": "主题",
       "direction": "方向",
-      "fit": "适合",
+      "fit": "适应方式",
       "pageWidth": "页面宽度",
-      "pageGap": "页面空白",
-      "separateCovers": "分开的封面",
-      "upscale": "升级小页",
-      "wheel": "轮式导航",
+      "pageGap": "页面间距",
+      "separateCovers": "封面单独显示",
+      "upscale": "放大小尺寸页面",
+      "wheel": "滚轮导航",
       "margins": "边距",
       "columnGap": "列间距"
     },
     "text": {
       "font": "字体",
       "size": "大小",
-      "lineHeight": "线高度",
+      "lineHeight": "行高",
       "alignment": "对齐",
       "default": "默认",
-      "left": "左侧",
-      "justify": "说明",
+      "left": "左对齐",
+      "justify": "两端对齐",
       "indent": "缩进",
       "on": "开启",
       "off": "关闭",
       "paragraph": "段落间距",
       "none": "无",
-      "hyphenation": "连字符"
+      "hyphenation": "自动断字"
     },
     "fonts": {
-      "serif": "谢里夫",
-      "sans-serif": "树皮",
-      "monospace": "单空格"
+      "serif": "衬线字体",
+      "sans-serif": "无衬线字体",
+      "monospace": "等宽字体"
     },
     "themes": {
       "light": "浅色",
-      "sepia": "赛比亚",
+      "sepia": "米黄色",
       "dark": "深色",
       "black": "黑色",
-      "book": "原创"
+      "book": "书籍原有样式"
     },
     "steps": {
-      "small": "小型",
-      "medium": "中间",
-      "large": "大型"
+      "small": "小",
+      "medium": "中",
+      "large": "大"
     },
     "links": {
-      "goToNote": "转到注释",
-      "cantOpen": "无法打开链接: {error}",
+      "goToNote": "跳转到注释",
+      "cantOpen": "无法打开链接：{error}",
       "open": "在浏览器中打开",
-      "copy": "复制链接: {link}",
-      "copied": "链接复制"
+      "copy": "复制链接：{link}",
+      "copied": "链接已复制"
     },
     "selection": {
       "copy": "复制",
@@ -4180,34 +4180,34 @@
     },
     "thumb": {
       "set": "设置为缩略图",
-      "done": "缩略图集",
-      "failed": "无法设置缩略图: {error}"
+      "done": "已设置缩略图",
+      "failed": "无法设置缩略图：{error}"
     },
     "archive": {
-      "noPictures": "档案里没有照片 。",
-      "empty": "此归档为空 。",
-      "add": "添加到库",
-      "addMany": "向资料库添加{count}页",
-      "pageName": "页码",
-      "addFailed": "无法添加第{page}页:{error}",
-      "added": "资料库增加{count}页",
-      "had": "{count} 已经在那里",
-      "addedHad": "{added}; {had}",
-      "allHad": "{count}页已经放进资料库了"
+      "noPictures": "压缩包中没有图片。",
+      "empty": "压缩包为空。",
+      "add": "添加到资料库",
+      "addMany": "将 {count} 页添加到资料库",
+      "pageName": "页面",
+      "addFailed": "无法添加第 {page} 页：{error}",
+      "added": "已将 {count} 页添加到资料库",
+      "had": "已有 {count} 页在资料库中",
+      "addedHad": "{added}，{had}",
+      "allHad": "这 {count} 页已在资料库中"
     },
     "states": {
       "unread": "未开始",
-      "want": "想看书吗?",
-      "reading": "读取",
-      "finished": "结束",
-      "dropped": "已丢弃"
+      "want": "想读",
+      "reading": "阅读中",
+      "finished": "已读完",
+      "dropped": "已弃读"
     },
     "reading": {
-      "status": "读取状态",
+      "status": "阅读状态",
       "readPct": "已读 {pct}%",
-      "pageOf": "第{pages}页，第{page}页",
-      "dateRead": "读取日期",
-      "addDate": "添加日期已读",
+      "pageOf": "第 {page} 页，共 {pages} 页",
+      "dateRead": "阅读日期",
+      "addDate": "添加阅读日期",
       "editDate": "编辑",
       "removeDate": "移除",
       "cancel": "取消"
@@ -4215,38 +4215,38 @@
   },
   "models": {
     "tools": {
-      "fit": "适合",
+      "fit": "适应窗口",
       "grid": "地面网格",
-      "edges": "边缘",
+      "edges": "显示边线",
       "textures": "纹理",
       "details": "详细信息",
       "appearance": "外观",
-      "shading": "阴影",
-      "light": "浅色",
-      "up": "向上",
+      "shading": "着色",
+      "light": "光照",
+      "up": "向上轴",
       "upAuto": "自动"
     },
     "shadings": {
-      "materials": "材料",
-      "plain": "简单",
-      "normals": "常规",
+      "materials": "材质",
+      "plain": "纯色",
+      "normals": "法线",
       "wireframe": "线框"
     },
     "details": {
-      "materials": "材料",
-      "meshes": "贝壳",
+      "materials": "材质",
+      "meshes": "网格",
       "missingTextures": "缺少纹理",
       "size": "大小",
       "surfaceArea": "表面面积",
       "textures": "纹理",
       "triangles": "三角形",
       "vertices": "顶点",
-      "volume": "数量",
-      "measuring": "计量"
+      "volume": "体积",
+      "measuring": "正在测量"
     },
-    "loading": "正在装入模型",
-    "tooLarge": "此模型太大，无法在此显示( {size}) ; 查看器打开的文件最多可达 512 MB 。",
-    "tooLargeUnpacked": "此模型太大，无法在此显示( 未包装超过 {size} ) ; 查看器打开文件最多 512 MB 。",
-    "problem": "这个模型不能显示: {error}"
+    "loading": "正在加载模型",
+    "tooLarge": "模型过大（{size}）。查看器只能打开不超过 512 MB 的文件。",
+    "tooLargeUnpacked": "解包后模型超过 {size}，查看器只能打开不超过 512 MB 的文件。",
+    "problem": "无法显示此模型：{error}"
   }
 }
