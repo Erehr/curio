@@ -25,6 +25,37 @@ export function tagTint(name) {
 /** How wide the popup is: the Tags one is as narrow as a filter's list without its groups pane. */
 export const pickerWidth = (kind, forFilter) => (kind !== 'tags' ? 400 : forFilter || S.ui.picker.sidebar ? 440 : 260)
 
+const PICKER_H = { tags: 520, folders: 380 }
+const EDGE = 6
+
+function besideInspector(zone, kind, anchorRect) {
+  const z = zone.getBoundingClientRect()
+  const partRect = zone.querySelector(kind === 'tags' ? '.part-w-tags > *' : '.part-w-folders > *')?.getBoundingClientRect()
+  const ref = anchorRect || (partRect?.height ? partRect : null)
+  if (zone.classList.contains('bottom-inspector')) {
+    return { x: ref ? ref.left : z.left + 8, y: 90, above: z.top - EDGE, end: null }
+  }
+  // beside the Inspector rather than over it, so its chips show each change; left of it keeps the right edge anchored as the groups pane toggles
+  const onRight = z.left + z.width / 2 > window.innerWidth / 2
+  return { x: onRight ? EDGE : z.right + EDGE, y: ref ? ref.top - 8 : z.top + 8, above: null, end: onRight ? z.left - EDGE : null }
+}
+
+function fromPoint(ax, ay, w, h) {
+  let x = ax
+  let end = null
+  if (ax + w > window.innerWidth - EDGE) {
+    if (ax - w >= EDGE) end = ax
+    else x = Math.max(EDGE, window.innerWidth - w - EDGE)
+  }
+  let y = ay
+  let above = null
+  if (ay + h > window.innerHeight - EDGE) {
+    if (ay - h >= EDGE) above = ay
+    else y = Math.max(EDGE, window.innerHeight - h - EDGE)
+  }
+  return { x, y, above, end }
+}
+
 /** Open the popup beside whatever was clicked; clicking the same trigger again closes it. */
 export function openPicker(kind, e, opts = {}) {
   const anchor = e?.currentTarget || null
@@ -34,39 +65,29 @@ export function openPicker(kind, e, opts = {}) {
   }
   const r = anchor?.getBoundingClientRect?.()
   const w = pickerWidth(kind, !!opts.onToggle)
-  let x = (window.innerWidth - w) / 2
-  let y = 90
-  let above = null
-  let end = null
+  const h = PICKER_H[kind] || 380
+  let pos = { x: (window.innerWidth - w) / 2, y: 90, above: null, end: null }
   const zone = e?.currentTarget?.closest?.('.zone.inspector')
   if (zone) {
-    // beside the Inspector rather than over it, so its chips show each change
-    const z = zone.getBoundingClientRect()
-    if (zone.classList.contains('bottom-inspector')) {
-      x = r.left
-      above = z.top - 6
-    } else {
-      // left of it, the right edge stays by it as the groups pane comes and goes
-      if (z.left + z.width / 2 > window.innerWidth / 2) end = z.left - 6
-      else x = z.right + 6
-      y = r.top - 8
-    }
+    pos = besideInspector(zone, kind, r)
   } else if (r) {
     const onRight = r.left > window.innerWidth / 2
-    if (onRight) end = r.left - 12
-    else x = r.left
-    y = onRight ? r.top - 56 : r.bottom + 6
+    pos = { x: onRight ? EDGE : r.left, y: onRight ? r.top - 56 : r.bottom + EDGE, above: null, end: onRight ? r.left - 12 : null }
   } else if (e?.clientX != null) {
-    // from a context menu: where it was opened
-    x = e.clientX
-    y = e.clientY
+    pos = fromPoint(e.clientX, e.clientY, w, h)
   } else {
-    // from a shortcut or a menu: below the selected item
-    const cell = document.querySelector(`[data-item="${S.selected[S.selected.length - 1]}"]`)?.getBoundingClientRect()
-    if (cell) {
-      x = cell.left
-      y = cell.bottom + 6
+    // shortcut: align beside the Inspector when hovering over it, otherwise slightly over the selected item and to its right (flipping upward/left like a context menu)
+    const hovered = document.querySelector('.zone.inspector:hover') || document.querySelector('.pane.side:hover .zone.inspector, .reveal.side:hover .zone.inspector')
+    if (hovered) {
+      pos = besideInspector(hovered, kind, null)
+    } else if (!S.viewer) {
+      const cell = document.querySelector(`[data-item="${S.selected[S.selected.length - 1]}"]`)?.getBoundingClientRect()
+      if (cell) {
+        const ax = cell.left + Math.min(Math.round(cell.width * 0.5), 220)
+        const ay = cell.top + Math.min(Math.round(cell.height * 0.45), 72)
+        pos = fromPoint(ax, ay, w, h)
+      }
     }
   }
-  S.picker = { ...opts, kind, anchor, ids: opts.ids || [...S.selected], x, y, above, end }
+  S.picker = { ...opts, kind, anchor, ids: opts.ids || [...S.selected], ...pos }
 }
