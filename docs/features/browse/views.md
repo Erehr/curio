@@ -49,7 +49,7 @@ Open **Sort by** in the **Display** popover or click a List column header to sor
 
 Curio supports **Group by** across Grid, Masonry, Justified and List views (not Spectrum):
 
-- **Group criteria**: **None**, **Type**, **Extension**, **Date added**, **Date modified**, **Date created**, **Rating**, **File size**, **Name**, **Location** or any indexed single-value custom field.
+- **Group criteria**: **None**, **Type**, **Extension**, **Date added**, **Date modified**, **Date created**, **Rating**, **File size**, **Name**, **Folder**, **Location** or any indexed single-value custom field. Grouping by **Folder** places items under each folder or subfolder they belong to (showing the current folder's name for direct items when viewing a folder, location or parent smart folder, relative subfolder or smart-subfolder paths underneath it, full folder paths in global views, and **Unspecified** for uncategorized or unmatched items).
 - **Direction and collapsing**: Set ascending or descending group order independently. Click a group header to collapse or expand that section; collapsed sections skip layout and thumbnail loading.
 - **Section context menu**: Right-click any group header to choose **Select items in group**, **Collapse all groups** or **Expand all groups**.
 - **Per-folder overrides**: Set custom grouping and layout options per folder while keeping subfolder cards pinned above grouped assets.

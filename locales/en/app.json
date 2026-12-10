@@ -2049,6 +2049,7 @@
       "rating": "Rating",
       "size": "File size",
       "name": "Name",
+      "folder": "Folder",
       "location": "Location"
     },
     "toggles": {

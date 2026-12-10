@@ -109,11 +109,11 @@ function keepRandomOrder(r, scope) {
       for (const id of a.order) order.push(id)
     }
     shuffleOrder = order
-    return { ids, aspects, cardMeta, groups: r.groups }
+    return { ids, aspects, cardMeta, groups: r.groups, total: r.total }
   }
   const a = arrangeLike(shuffleOrder, r.ids, r.aspects, r.cardMeta)
   shuffleOrder = a.order
-  return { ids: a.ids, aspects: a.aspects, cardMeta: a.cardMeta, groups: r.groups }
+  return { ids: a.ids, aspects: a.aspects, cardMeta: a.cardMeta, groups: r.groups, total: r.total }
 }
 export function reshuffle() {
   reshuffleNext = true

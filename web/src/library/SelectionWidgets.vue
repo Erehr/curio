@@ -58,7 +58,7 @@ onBeforeUnmount(() => clearTimeout(sumTimer))
 
   <div v-else class="summary">
     <div class="folder-head ellipsis">{{ title }}</div>
-    <div class="kv"><span>{{ $t('inspector.summary.items') }}</span><span class="mono">{{ S.results.ids.length.toLocaleString() }}</span></div>
+    <div class="kv"><span>{{ $t('inspector.summary.items') }}</span><span class="mono">{{ (S.results.total ?? S.results.ids.length).toLocaleString() }}</span></div>
     <div class="kv" v-if="viewSum"><span>{{ $t('inspector.props.size') }}</span><span class="mono">{{ fmtSize(viewSum.size) }}</span></div>
     <div class="kv" v-if="kindsText"><span>{{ $t('inspector.props.types') }}</span><span class="mono long">{{ kindsText }}</span></div>
     <div class="kv" v-if="S.scope.kind === 'all' && counts.missing"><span class="warn">{{ $t('inspector.summary.unavailable') }}</span><span class="mono warn">{{ counts.missing }}</span></div>

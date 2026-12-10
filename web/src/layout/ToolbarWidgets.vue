@@ -93,7 +93,7 @@ const sortValue = computed({
 })
 const DESC_GROUPS = new Set(['imported', 'modified', 'created', 'rating', 'size'])
 const groupItems = computed(() =>
-  [['none', 'minus'], ['kind', 'category'], ['ext', 'file-code'], ['imported', 'calendar-plus'], ['modified', 'calendar-event'], ['created', 'calendar'], ['rating', 'star'], ['size', 'file'], ['name', 'letter-case'], ['location', 'device-desktop']].map(([id, icon]) => ({ id, icon, label: t(`layout.groupBy.${id}`) })),
+  [['none', 'minus'], ['kind', 'category'], ['ext', 'file-code'], ['imported', 'calendar-plus'], ['modified', 'calendar-event'], ['created', 'calendar'], ['rating', 'star'], ['size', 'file'], ['name', 'letter-case'], ['folder', 'folder'], ['location', 'device-desktop']].map(([id, icon]) => ({ id, icon, label: t(`layout.groupBy.${id}`) })),
 )
 const groupGroups = computed(() => {
   const current = groupValue.value
@@ -247,7 +247,7 @@ const crumbs = computed(() => {
     here(t('layout.crumbs.all'), () => setScope('all'))
     here(scopeTitle())
   }
-  if (S.view === 'grid' && !S.viewer && (S.search.trim() || filterQuery())) here(t('layout.crumbs.results', { n: S.results.ids.length.toLocaleString() }))
+  if (S.view === 'grid' && !S.viewer && (S.search.trim() || filterQuery())) here(t('layout.crumbs.results', { n: (S.results.total ?? S.results.ids.length).toLocaleString() }))
   if (S.viewer) {
     void S.itemsVer
     const it = S.items.get(S.viewer.id)

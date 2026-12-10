@@ -29,7 +29,7 @@ Curio uses distinct words for where files live, how assets are grouped, how wind
 Three separate features use the word *group* in Curio:
 
 1. **Grouped files (companions and manual groups)**: Multiple files on disk combined into **one asset** (such as RAW + JPEG, Live Photo HEIC + MOV, OBJ + MTL, model weight + `.civitai.info` + preview image or manually grouped files). Configured in **Settings › Grouped files**, plugin `formats[].companions` rules or `item.group` / `item.split`.
-2. **Display groups (`Group by`)**: Collapsible section headers in Grid, Masonry, Justified and List views that sort assets by Type, Extension, Date, Rating, Size, Name, Location or an indexed custom field. Plugins can add custom Type labels (such as `Books` or `Models`). Display grouping never changes files or asset identity.
+2. **Display groups (`Group by`)**: Collapsible section headers in Grid, Masonry, Justified and List views that sort assets by Type, Extension, Date, Rating, Size, Name, Folder, Location or an indexed custom field. Plugins can add custom Type labels (such as `Books` or `Models`). Display grouping never changes files or asset identity.
 3. **Tag groups**: Buckets for organizing tags in the Tag Manager; unrelated to files or view grouping.
 
 ## Layout & widgets

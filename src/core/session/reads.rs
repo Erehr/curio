@@ -104,6 +104,7 @@ fn parse_group(key: &str, field: &str, descending: bool, bounds: &[i64], tz_offs
         "rating" => GroupKey::Rating,
         "size" => GroupKey::Size,
         "name" => GroupKey::Name,
+        "folder" => GroupKey::Folder,
         "location" => GroupKey::Location,
         "field" if !field.is_empty() => GroupKey::Field(field.to_string()),
         _ => GroupKey::None,

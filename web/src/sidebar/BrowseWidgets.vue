@@ -144,7 +144,7 @@ const addItems = () => [
   { label: t('sidebar.menu.addEagle'), icon: 'file-import', command: () => run('import_dot_library', { copy: false }) },
 ]
 function exportSel(kind) {
-  run('export', { kind, ids: S.selected.length ? [...S.selected] : Array.from(S.results.ids) })
+  run('export', { kind, ids: S.selected.length ? [...S.selected] : Array.from(new Set(S.results.ids)) })
 }
 const mainItems = () => [
   { label: t('sidebar.menu.settings'), icon: 'settings', shortcut: shortcutLabel(S.ui.keys, 'app.settings'), command: () => openPrefs() },

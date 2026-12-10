@@ -25,7 +25,7 @@ const SHOW = { smart: 'smartFolder', root: 'location', rootdir: 'locationFolder'
 /** What the window shows, as view.get answers and view.changed tells. */
 function viewState() {
   const sc = S.scope
-  return { show: SHOW[sc.kind] || sc.kind, id: sc.ids || sc.id || null, path: sc.path ?? null, name: scopeTitle(), search: S.search, query: fullQuery(), count: S.results.ids.length, view: S.view, sample: { text: S.ui.fontSample?.text || '' } }
+  return { show: SHOW[sc.kind] || sc.kind, id: sc.ids || sc.id || null, path: sc.path ?? null, name: scopeTitle(), search: S.search, query: fullQuery(), count: S.results.total ?? S.results.ids.length, view: S.view, sample: { text: S.ui.fontSample?.text || '' } }
 }
 
 /** Where the pointer was last, for ui.menu. */

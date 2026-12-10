@@ -387,7 +387,6 @@ function wheel(e) {
 }
 
 const selSet = computed(() => new Set(S.selected))
-const focusedId = computed(() => (S.focus != null ? S.results.ids[S.focus] : null))
 
 let raf = 0
 function onScroll() {
@@ -929,7 +928,7 @@ const thumb = thumbOf
           />
 
           <template v-if="isList">
-            <div v-for="v in visible" :key="v.id" :data-item="v.id" class="lrow" :class="{ sel: selSet.has(v.id), odd: v.odd }" :style="cellStyle(v.i)"
+            <div v-for="v in visible" :key="S.results.groups ? `${v.i}:${v.id}` : v.id" :data-item="v.id" class="lrow" :class="{ sel: selSet.has(v.id), odd: v.odd }" :style="cellStyle(v.i)"
                  @click="click($event, v.i, v.id)" @dblclick="dbl($event, v.i, v.id)" @pointerdown="down($event, v.i, v.id)" @contextmenu.prevent="ctx($event, v.i, v.id)">
               <template v-if="v.item">
                 <template v-for="c in columns" :key="c.id">
@@ -955,7 +954,7 @@ const thumb = thumbOf
             </div>
           </template>
           <template v-else>
-            <div v-for="v in visible" :key="v.id" :data-item="v.id" class="cell" :class="{ sel: selSet.has(v.id), focus: focusedId === v.id && selSet.size > 1 }" :style="cellStyle(v.i)"
+            <div v-for="v in visible" :key="S.results.groups ? `${v.i}:${v.id}` : v.id" :data-item="v.id" class="cell" :class="{ sel: selSet.has(v.id), focus: S.focus === v.i && selSet.size > 1 }" :style="cellStyle(v.i)"
                  @click="click($event, v.i, v.id)" @dblclick="dbl($event, v.i, v.id)" @pointerdown="down($event, v.i, v.id)" @contextmenu.prevent="ctx($event, v.i, v.id)" @mouseenter="enter($event, v.item)" @mouseleave="leave(v.item)">
               <div class="img" :class="{ explicit: v.item?.explicit }" :style="{ height: `calc(100% - ${layoutRef.below?.[v.i] ?? caption}px)` }">
                 <template v-if="v.item">

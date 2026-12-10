@@ -57,5 +57,6 @@ export async function search(req) {
   }
   const cardMeta = req.card_fields?.length ? new Uint8Array(ab.slice(8 + n * 8, 8 + n * 9)) : null
   const groups = metaLen > 0 ? JSON.parse(utf8.decode(new Uint8Array(ab, ab.byteLength - metaLen, metaLen))) : null
-  return { ids, aspects, cardMeta, groups }
+  const total = req.group_by === 'folder' ? new Set(ids).size : ids.length
+  return { ids, aspects, cardMeta, groups, total }
 }

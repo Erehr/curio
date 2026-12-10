@@ -35,7 +35,7 @@ export function selectRange(to, layout = null) {
     }
   }
   const target = S.results.ids[to]
-  S.selected = [...ids.filter((x) => x !== target), target]
+  S.selected = [...new Set(ids.filter((x) => x !== target)), target]
   S.focus = to
   loadDetail()
 }
@@ -43,14 +43,14 @@ export function selectRange(to, layout = null) {
 /** Select every item belonging to one section span `[start, start + count)`. */
 export function selectSpan(start, count) {
   if (!count) return
-  S.selected = Array.from(S.results.ids.subarray(start, start + count))
+  S.selected = Array.from(new Set(S.results.ids.subarray(start, start + count)))
   S.anchor = start
   S.focus = start + count - 1
   loadDetail()
 }
 
 export function selectAll() {
-  S.selected = Array.from(S.results.ids)
+  S.selected = Array.from(new Set(S.results.ids))
   loadDetail()
 }
 
@@ -82,7 +82,7 @@ function selectionChanged() {
 
 /** Totals for the current folder / smart folder when nothing is selected. */
 export async function scopeSummary() {
-  const ids = Array.from(S.results.ids.subarray(0, 200000))
+  const ids = Array.from(new Set(S.results.ids.subarray(0, 200000)))
   return call('selection_summary', { ids, sent: Date.now() })
 }
 
