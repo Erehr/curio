@@ -442,7 +442,7 @@ pub(crate) fn import_download_file(
             if target.contains_key(&k) {
                 continue;
             }
-            if defs.iter().find(|f| f.key == k).is_some_and(|f| crate::core::plugins::may_write_field(plugin_id, f)) {
+            if defs.iter().find(|f| f.key == k).is_some_and(|f| f.indexed && crate::core::plugins::may_write_field(plugin_id, f)) {
                 target.insert(k, v);
             }
         }
@@ -453,7 +453,7 @@ pub(crate) fn import_download_file(
     let folder = place.first();
     let url = meta.url.filter(|u| !u.trim().is_empty()).or_else(|| place.source_url.clone()).unwrap_or_else(|| rec.url.clone());
     let file_name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "download".into());
-    let raw_name = meta.name.filter(|n| !n.trim().is_empty()).or_else(|| rec.name.clone().filter(|n| !n.trim().is_empty())).unwrap_or_else(|| file_name.clone());
+    let raw_name = rec.name.clone().filter(|n| !n.trim().is_empty()).or_else(|| meta.name.filter(|n| !n.trim().is_empty())).unwrap_or_else(|| file_name.clone());
     let ext = crate::core::system::filesystem::ext_of(Path::new(&file_name));
     let name = if !ext.is_empty() && !crate::core::system::filesystem::ext_of(Path::new(&raw_name)).eq_ignore_ascii_case(&ext) {
         crate::core::import::sanitize_name(&format!("{raw_name}.{ext}"))
