@@ -134,7 +134,7 @@ To preview the documentation locally, install Zensical (`pip install zensical`) 
 | Repository | Description |
 |---|---|
 | [**Erehr/curio-plugins**](https://github.com/Erehr/curio-plugins) | Optional official plugins: **Reader** (ebooks, PDFs and comics), **3D Models** (Three.js viewer and geometry fields) and **AI Generation** (prompts, LoRAs and `.safetensors` models). |
-| [**Erehr/curio-extension**](https://github.com/Erehr/curio-extension) | **Send to Curio** browser extension for Chrome, Edge and Chromium browsers (drag card, Alt+Click, side panel, screenshots, site rules and offline queue). |
+| [**Erehr/curio-extension**](https://github.com/Erehr/curio-extension) | **Send to Curio** browser extension for Chrome, Edge, Chromium and Firefox (drag card, Alt+Click, side panel/sidebar, screenshots, site rules and offline queue). |
 
 ---
 

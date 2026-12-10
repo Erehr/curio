@@ -73,7 +73,7 @@ sequenceDiagram
     ```http
     POST /api/v1/pair HTTP/1.1
     Host: 127.0.0.1:41733
-    Origin: chrome-extension://chfhdgecmnomfokannimcbbjgghdmejg
+    Origin: chrome-extension://jdgbljijjeomaehnjeelfehggfhbhbld
     Content-Type: application/json
 
     {
