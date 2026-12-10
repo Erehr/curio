@@ -4,7 +4,6 @@ import Popover from 'openvue/popover'
 import { getCurrentWindow } from '../platform/windowFrame.js'
 import { S } from '../app/state.js'
 import { L } from '../layout/arrangement.js'
-import { openItem } from '../library/lifecycle.js'
 import { ensureItems } from '../library/results.js'
 import { itemFiles, loadViewerFiles, viewerFile, viewerIdAt, viewerPosition, viewerResults } from './session.js'
 import { V, panTo, shownId, closeViewer, fitShare, flip, gesturePercent, isPicture, isPlayer, isText, isVideo, liveClip, oneToOne, setTextZoom, setViewerMounted, step, textPercentFrom, textView, viewerItem, wheelFactor, zoomAround, zoomFromPercent } from './viewerControls.js'
@@ -25,7 +24,7 @@ import { t } from '../shared/i18n.js'
 //   wheel            → previous / next item  (Settings: "wheel zooms" swaps these)
 //   Ctrl + wheel     → zoom at the pointer
 //   right-drag up or down → zoom at where the button went down
-//   left-drag → pan;  middle-click → open with default app (over text: scroll)
+//   left-drag → pan;  middle-click → scroll over text
 // Over text the wheel scrolls, Ctrl + wheel and the right-button gesture change its size, and left-drag and double-click select.
 // opening the viewer starts as new; stepping to another item keeps the zoom when Settings ask for it
 const startView = (opening) => {
@@ -229,12 +228,7 @@ function rightGesture(e) {
 }
 function down(e) {
   if (e.button === 1) {
-    // over text the middle button scrolls, as in a browser, and never opens the file elsewhere
-    if (isText.value) {
-      if (!e.target.closest?.('a[href]')) autoscroll(e, e.target.closest?.('.pane'))
-      return
-    }
-    openItem(shownId(), 'open')
+    if (isText.value && !e.target.closest?.('a[href]')) autoscroll(e, e.target.closest?.('.pane'))
     return
   }
   if (!isPicture.value && !isText.value) return

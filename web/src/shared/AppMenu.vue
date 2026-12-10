@@ -72,9 +72,13 @@ function at(x, y) {
   return { pageX: x - 1 + window.scrollX, pageY: y - 1 + window.scrollY, stopPropagation() {}, preventDefault() {} }
 }
 function openAt(x, y, opts = {}) {
-  opener = opts.opener || null
   q.value = ''
   source.value = typeof props.model === 'function' ? props.model() : props.model
+  if (!model.value.length) {
+    hide()
+    return
+  }
+  opener = opts.opener || null
   hover.value = opts.from || null
   field.value = opts.field || null
   stays = !!opts.stay
