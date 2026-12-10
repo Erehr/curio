@@ -13,6 +13,7 @@ import { ReadState } from './readstate.js'
 import { current } from './defaults.js'
 import { createReaderHost } from './readerHost.js'
 import { keyText, t } from './readerText.js'
+import { clearViewerSearch, closeViewerSearch, openViewerSearch, setViewerSearch } from '../viewer/viewerSearch.js'
 
 const PLUGIN = 'builtin.format.book'
 const props = defineProps({ item: { type: Object, required: true } })
@@ -87,8 +88,6 @@ function handleTool(id, menu = false, value = undefined, key = false) {
   if (id === 'side') {
     if (menu) reading?.placesMenu?.()
     else if (reading?.sideable) popovers.value?.toggleNav()
-  } else if (id === 'search' && !menu && !key) {
-    if (reading?.sideable && reading?.search) popovers.value?.toggleSearch()
   } else reading?.tool(id, menu, value)
 }
 
@@ -97,7 +96,7 @@ function handleRawKey(e) {
     if (reading?.sideable && reading?.search) shell.find()
     return true
   }
-  if (e.key === 'Escape' && !e.target?.closest?.('input, textarea, select') && popovers.value?.closeAll()) {
+  if (e.key === 'Escape' && !e.target?.closest?.('input, textarea, select') && (closeViewerSearch() || popovers.value?.closeAll())) {
     return true
   }
   return !!reading?.key(e)
@@ -150,19 +149,19 @@ function layoutSide() {}
 
 function panelOpen(tab) {
   if (!reading?.sideable) return false
-  if (tab === 'search') return !!popovers.value?.searchOpen
+  if (tab === 'search') return false
   return !!popovers.value?.navOpen
 }
 
 function closeSide() {
-  const closed = !!popovers.value?.closeAll()
+  const closed = closeViewerSearch() || !!popovers.value?.closeAll()
   if (closed) reading?.tools?.()
   return closed
 }
 
 function openPanel(tab) {
   if (!reading?.sideable) return
-  if (tab === 'search') popovers.value?.openSearch()
+  if (tab === 'search') shell.find()
   else popovers.value?.openNav(tab === 'contents' ? undefined : tab)
 }
 
@@ -211,15 +210,15 @@ const shell = {
   passKey: (e) => !window.dispatchEvent(new KeyboardEvent('keydown', { key: e.key, code: e.code, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey, altKey: e.altKey, metaKey: e.metaKey, repeat: e.repeat, cancelable: true })),
   find: (text) => {
     if (!reading?.sideable || !reading?.search) return
-    popovers.value?.openSearch(text)
+    popovers.value?.closeAll()
+    openViewerSearch(text)
   },
 }
-
-const runBookSearch = (q) => reading?.search?.(q)
 
 async function openCurrent(itRow) {
   if (!itRow || !mainEl.value || !popovers.value) return
   const seq = ++openSeq
+  clearViewerSearch('reader')
   reading?.save?.(true)
   reading?.close()
   reading = null
@@ -250,6 +249,19 @@ async function openCurrent(itRow) {
     handed = true
     await next.open(itRow, kept, it, opened)
     if (seq !== openSeq) return
+    if (reading?.sideable && reading?.search) {
+      setViewerSearch({
+        owner: 'reader',
+        itemKey: `reader:${id}`,
+        live: false,
+        placeholder: () => t('reader.search.placeholder'),
+        search: (q) => reading?.search?.(q),
+        go: (hit) => reading?.goTo?.(hit.key),
+        stop: () => reading?.stopSearch?.(),
+      })
+    } else {
+      clearViewerSearch('reader')
+    }
   } catch (e) {
     clearTimeout(openNote)
     if (!handed) opened?.book?.destroy?.()
@@ -319,6 +331,7 @@ window.addEventListener('pagehide', saveBeforeHide)
 
 onBeforeUnmount(() => {
   openSeq++
+  clearViewerSearch('reader')
   window.removeEventListener('pagehide', saveBeforeHide)
   reading?.save?.(true)
   reading?.close()
@@ -333,7 +346,7 @@ onBeforeUnmount(() => {
   <div ref="rootEl" class="reader-root fills-stage" @pointerdown.stop="trackPointer" @contextmenu.prevent.stop="trackPointer" @wheel.stop>
     <div ref="mainEl" class="reader-main" />
     <div ref="noteEl" class="reader-note faint" hidden />
-    <ReaderPopovers ref="popovers" :keyOf="shell.keyOf" :searchFn="runBookSearch" @go="(key) => reading?.goTo(key)" @menu="(p, pages) => reading?.pageMenu(p, pages)" @toggleMark="() => reading?.toggleMark()" @removeMark="(key) => reading?.removeMark(key)" @renameMark="(key, label) => reading?.renameMark(key, label)" @stopSearch="() => reading?.stopSearch?.()" @stateChange="() => reading?.tools?.()" />
+    <ReaderPopovers ref="popovers" :keyOf="shell.keyOf" @go="(key) => reading?.goTo(key)" @menu="(p, pages) => reading?.pageMenu(p, pages)" @toggleMark="() => reading?.toggleMark()" @removeMark="(key) => reading?.removeMark(key)" @renameMark="(key, label) => reading?.renameMark(key, label)" @stateChange="() => reading?.tools?.()" />
     <AppMenu ref="ctxMenu" :model="() => menuModel" @hide="onMenuHide" />
   </div>
 </template>

@@ -110,6 +110,7 @@ export const WIDGETS = {
   'v.strip': { icon: 'layout-bottombar', group: 'viewer', form: 'launcher' },
   'v.live': { icon: 'live-photo', group: 'viewer', form: 'launcher' },
   'v.pair': { icon: 'switch-horizontal', group: 'viewer', form: 'launcher' },
+  'v.search': { icon: 'search', group: 'viewer', panel: true, scroll: true, headless: true, flush: true, shortcut: 'search.focus' },
   't.mode': { icon: 'markdown', group: 'viewer', hint: true },
   't.wrap': { icon: 'text-wrap', group: 'viewer', form: 'launcher' },
   't.lines': { icon: 'list-numbers', group: 'viewer', form: 'launcher' },
@@ -222,7 +223,7 @@ const SCREEN_TOPS = {
   tags: ['librarytoggle', 'nav', 'title', 'spacer', 'tagview', 'tagsort', 'search'],
   image: [...VIEW_BAR_START, 'v.zoom', 'spacer', 'v.live', 'v.pair', 'v.reveal', 'v.open', 'v.flip', 'v.rotate', 'v.actual', 'v.fit', ...VIEW_BAR_END],
   video: [...VIEW_BAR_START, 'spacer', 'v.reveal', 'v.open', 'v.flip', 'v.rotate', ...VIEW_BAR_END],
-  other: [...VIEW_BAR_START, 'v.zoom', 'spacer', 't.mode', 't.wrap', 't.lines', 't.colors', 'v.reveal', 'v.open', 'v.actual', ...VIEW_BAR_END],
+  other: [...VIEW_BAR_START, 'v.zoom', 'spacer', 'v.search', 't.mode', 't.wrap', 't.lines', 't.colors', 'v.reveal', 'v.open', 'v.actual', ...VIEW_BAR_END],
 }
 
 /** A Format plugin's screen's toolbar as it declares it: its own tools by their ids, Curio's widgets by their names where no tool takes them. */
@@ -243,6 +244,7 @@ export function screenDefaults(screen, main) {
 export function fitsScreen(p, screen) {
   const items = isItemScreen(screen)
   if (p.id === 't.best') return screen === 'tags'
+  if (p.id === 'v.search') return items
   // a viewer page's controls on its own plugin's screens
   if (p.tool) return screen.startsWith(`${p.tool.plugin}/`)
   if (p.when === 'none') return !items

@@ -383,3 +383,29 @@ export function cycleInspector() {
   }
   saveUi()
 }
+
+// Collapsed panel widgets register here so shortcuts (such as Ctrl+F for v.search) can open or close their popover programmatically.
+const collapsedWidgets = new Map()
+export function registerCollapsed(baseId, handle) {
+  if (!baseId) return () => {}
+  let set = collapsedWidgets.get(baseId)
+  if (!set) collapsedWidgets.set(baseId, (set = new Set()))
+  set.add(handle)
+  return () => {
+    set.delete(handle)
+    if (!set.size) collapsedWidgets.delete(baseId)
+  }
+}
+export function openCollapsed(baseId) {
+  for (const h of collapsedWidgets.get(baseId) || []) {
+    if (h.open()) return true
+  }
+  return false
+}
+export function closeCollapsed(baseId) {
+  let closed = false
+  for (const h of collapsedWidgets.get(baseId) || []) {
+    if (h.close()) closed = true
+  }
+  return closed
+}

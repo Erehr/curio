@@ -18,6 +18,8 @@ import FilterBar from '../filters/FilterBar.vue'
 import LayoutZone from './LayoutZone.vue'
 import PluginWidgets from '../plugins/PluginWidgets.vue'
 import LayoutZoneSlotCollapsedWidget from './LayoutZoneSlotCollapsedWidget.vue'
+import ViewerSearch from '../viewer/ViewerSearch.vue'
+import { viewerSearch } from '../viewer/viewerSearch.js'
 import { widgetEmpty } from '../library/itemSelectors.js'
 
 // One placed widget. While editing, the real widget itself can be dragged to another place, or onto
@@ -46,6 +48,8 @@ const filtersOff = computed(() => base.value === 'filters' && L().filterbar === 
 const toolOff = computed(() => !!info.value?.tool && !S.customize && !supplied(info.value.tool))
 // a widget for one display layout shows while items are in it
 const viewOff = computed(() => !!info.value?.display && !S.customize && L().layout !== info.value.display)
+// in-document search shows only while the open viewer supports searching
+const searchOff = computed(() => base.value === 'v.search' && !S.customize && !viewerSearch.available)
 const headOnly = computed(() => !props.popup && S.customize && props.mode !== 'bar' && (info.value?.scroll || info.value?.when))
 // too wide for where it sits: its icon, opening it in a popup (in a toolbar a widget about the selection waits, greyed; in a compact sidebar it hides like in an open one)
 const collapsed = computed(() => {
@@ -75,8 +79,8 @@ function remove() {
 </script>
 
 <template>
-  <div v-if="info && (applies || S.customize || (collapsed && mode === 'bar')) && !empty && !filtersOff && !toolOff && !viewOff" class="slot" :class="['part-' + base.replace('.', '-'), { 'popup-part': popup }]" :data-drop="S.customize && !popup ? `zone:${zone}:${index}` : undefined">
-    <LayoutZoneSlotCollapsedWidget v-if="collapsed" :info="info" :disabled="!applies && !S.customize" :keep="kept ? keep : null"><LayoutZoneSlot v-if="!kept" :id="id" :zone="zone" :index="index" mode="panel" popup /></LayoutZoneSlotCollapsedWidget>
+  <div v-if="info && (applies || S.customize || (collapsed && mode === 'bar')) && !empty && !filtersOff && !toolOff && !viewOff && !searchOff" class="slot" :class="['part-' + base.replace('.', '-'), { 'popup-part': popup }]" :data-drop="S.customize && !popup ? `zone:${zone}:${index}` : undefined">
+    <LayoutZoneSlotCollapsedWidget v-if="collapsed" :id="base" :info="info" :disabled="!applies && !S.customize" :keep="kept ? keep : null"><LayoutZoneSlot v-if="!kept" :id="id" :zone="zone" :index="index" mode="panel" popup /></LayoutZoneSlotCollapsedWidget>
     <div v-else-if="headOnly" class="edit-head"><AppIcon :name="info.icon" :size="16" /><span class="ellipsis grow">{{ info.label }}</span><AppIcon name="chevron-right" :size="15" class="faint" /></div>
     <template v-else>
       <div v-if="info.fixed" class="pin-line"><AppIcon name="pin" :size="12" />{{ base === 'pin.top' ? $t('layout.pinTop') : $t('layout.pinBottom') }}</div>
@@ -90,6 +94,7 @@ function remove() {
       <SelectionWidgets v-else-if="base === 'w.batch' || base === 'w.summary'" :many="base === 'w.batch'" />
       <DisplaySpectrumMap v-else-if="base === 'w.spectrum'" />
       <TagWidgets v-else-if="base === 't.best'" />
+      <ViewerSearch v-else-if="base === 'v.search'" :popup="popup" />
       <ItemWidgets v-else-if="info.when" :id="id" :popup="popup" />
       <ViewerTool v-else-if="info.tool" :id="info.tool.id" :tool="info.tool" />
       <ToolbarWidgets v-else :id="base" :mode="mode" />

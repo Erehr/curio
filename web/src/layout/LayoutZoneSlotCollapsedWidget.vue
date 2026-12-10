@@ -1,13 +1,16 @@
 <script setup>
-import { onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import Popover from 'openvue/popover'
 import { S } from '../app/state.js'
+import { withKey } from '../app/shortcuts.js'
+import { registerCollapsed } from './arrangement.js'
 import AppIcon from '../shared/AppIcon.vue'
 
 // A widget with no room to show: its icon, opening the widget itself in a popup.
 // Below the icon in a toolbar; beside it in a sidebar of icons, away from the window's edge.
 // `keep`: a widget kept loaded elsewhere, moved into the popup while it is open, so a plugin's page is not loaded again on every opening
-const props = defineProps({ info: { type: Object, required: true }, disabled: Boolean, keep: Object })
+const props = defineProps({ id: String, info: { type: Object, required: true }, disabled: Boolean, keep: Object })
+const tip = computed(() => (props.info.shortcut ? withKey(props.info.label, props.info.shortcut) : props.info.label))
 const pop = ref()
 const btn = ref()
 const body = ref()
@@ -68,8 +71,27 @@ function leave() {
 function close() {
   clearTimeout(leaveTimer)
   if (current === close) current = null
+  if (!open.value) return false
   pop.value?.hide()
+  return true
 }
+function openFromShortcut() {
+  if (props.disabled || S.customize || !btn.value?.offsetParent) return false
+  if (open.value) {
+    const inp = pop.value?.container?.querySelector?.('input')
+    inp?.focus?.()
+    inp?.select?.()
+    return true
+  }
+  if (current && current !== close) current()
+  pop.value?.show({ currentTarget: btn.value }, btn.value)
+  return true
+}
+provide('closeCollapsed', close)
+let unregister = null
+onMounted(() => {
+  if (props.id) unregister = registerCollapsed(props.id, { open: openFromShortcut, close })
+})
 let popEl = null
 const cancelLeave = () => clearTimeout(leaveTimer)
 function unbindPop() {
@@ -99,6 +121,7 @@ function hidden() {
   home = held = null
 }
 onBeforeUnmount(() => {
+  unregister?.()
   clearTimeout(leaveTimer)
   if (current === close) current = null
   hidden()
@@ -111,17 +134,19 @@ let current = null
 </script>
 
 <template>
-  <button ref="btn" class="icon-btn part-btn" :class="{ on: open }" :disabled="disabled" :aria-label="info.label" v-tooltip.bottom="info.label" @click="click" @pointerenter="enter" @pointerleave="leave"><AppIcon :name="info.icon" :size="18" /></button>
+  <button ref="btn" class="icon-btn part-btn" :class="{ on: open }" :data-part="id" :disabled="disabled" :aria-label="info.label" v-tooltip.bottom="tip" @click="click" @pointerenter="enter" @pointerleave="leave"><AppIcon :name="info.icon" :size="18" /></button>
   <Popover ref="pop" class="part-pop" @show="shown" @hide="hidden">
-    <div ref="body" class="part-pop-body"><slot /></div>
+    <div ref="body" class="part-pop-body" :class="{ flush: info.flush }"><slot /></div>
   </Popover>
 </template>
 
 <style>
 .zone.rail .part-btn { flex: none; align-self: center; width: round(2.38rem, 1px); height: round(2.38rem, 1px); margin: 1px auto; }
 .part-pop .p-popover-content { padding: calc(0.7rem * var(--g)) 0; }
+.part-pop:has(.part-pop-body.flush) .p-popover-content { padding: 0; }
 /* as wide as a sidebar, and never taller than the window */
 .part-pop-body { width: round(20.98rem, 1px); max-height: min(70vh, 44.76rem); overflow-y: auto; overflow-x: hidden; padding: 0 calc(0.7rem * var(--g)); }
+.part-pop-body.flush { width: round(26.57rem, 1px); padding: 0; overflow: hidden; display: flex; flex-direction: column; }
 /* the room a widget leaves under itself in a sidebar is the popup's own padding here */
 .part-pop .part-pop-body .w-body { padding-bottom: 0; }
 /* widgets kept for their popups, as wide as they show there; in the window though unseen, as a frame out of view runs throttled and would tell its height late */

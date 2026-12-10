@@ -1,5 +1,6 @@
 <script setup>
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
+import Popover from 'openvue/popover'
 import { getCurrentWindow } from '../platform/windowFrame.js'
 import { S } from '../app/state.js'
 import { L } from '../layout/arrangement.js'
@@ -11,6 +12,8 @@ import { playUrl } from '../platform/fileUrls.js'
 import { call } from '../platform/ipc.js'
 import ItemPreview from '../formats/ItemPreview.vue'
 import ItemViewerStrip from './ItemViewerStrip.vue'
+import ViewerSearch from './ViewerSearch.vue'
+import { registerFallbackSearch } from './viewerSearch.js'
 import { autoscroll } from './autoscroll.js'
 import ItemMenu from '../library/ItemMenu.vue'
 import { shortcutLabel } from '../app/shortcuts.js'
@@ -71,6 +74,16 @@ watch([() => S.viewer?.index, viewerFile, () => itemFiles().length], schedulePre
 onBeforeUnmount(() => clearTimeout(preloadTimer))
 const stage = ref()
 const menu = ref()
+const fallbackAnchor = ref()
+const fallbackPop = ref()
+const fallbackOpen = ref(false)
+function closeFallback() {
+  if (!fallbackOpen.value) return false
+  fallbackPop.value?.hide()
+  return true
+}
+provide('closeCollapsed', closeFallback)
+let unregFallback = null
 
 let ro
 const measure = () => {
@@ -83,9 +96,25 @@ onMounted(() => {
   ro.observe(stage.value)
   measure()
   setViewerMounted(true)
+  unregFallback = registerFallbackSearch({
+    open() {
+      const a = fallbackAnchor.value
+      if (!a) return false
+      if (fallbackOpen.value) {
+        const inp = fallbackPop.value?.container?.querySelector?.('input')
+        inp?.focus?.()
+        inp?.select?.()
+        return true
+      }
+      fallbackPop.value?.show({ currentTarget: a }, a)
+      return true
+    },
+    close: closeFallback,
+  })
   if (S.ui.defaultImageSize === 'original') nextTick(oneToOne)
 })
 onBeforeUnmount(() => {
+  unregFallback?.()
   ro?.disconnect()
   setViewerMounted(false)
 })
@@ -234,6 +263,10 @@ defineExpose({ close: closeViewer })
     <div ref="stage" class="stage" :class="{ player: isPlayer }" @wheel="wheel" @pointerdown="down" @contextmenu.prevent="context">
       <ItemPreview :id="shownId()" :zoom="V.zoom" :pan="V.pan" :rotation="V.rotation" :flip="V.flip" />
       <video v-if="V.live && liveClip" class="live-clip" :src="playUrl(liveClip)" autoplay :muted="S.ui.hoverMuted !== false" @ended="V.live = false" @pointerdown.stop @dblclick.stop="V.live = false" />
+      <span ref="fallbackAnchor" class="search-fallback" aria-hidden="true" />
+      <Popover ref="fallbackPop" class="list-pop" @show="fallbackOpen = true" @hide="fallbackOpen = false">
+        <div class="search-fallback-body"><ViewerSearch v-if="fallbackOpen" popup /></div>
+      </Popover>
     </div>
     <ItemMenu ref="menu" :top="mediaItems" />
     <ItemViewerStrip v-if="S.ui.viewerStrip && !S.fullscreen && !S.itemWindow" :side="S.ui.viewerStripSide || 'bottom'" />
@@ -254,4 +287,6 @@ defineExpose({ close: closeViewer })
 .viewer.gray :deep(img), .viewer.gray :deep(video) { filter: grayscale(1); }
 /* only behind a picture that has loaded, where its transparent parts show it; never as a stand-in */
 .viewer.checker :deep(.holder:not(:empty)) { background: conic-gradient(#3a3b3e 25%, #2c2d30 0 50%, #3a3b3e 0 75%, #2c2d30 0) 0 0 / 24px 24px; }
+.search-fallback { position: absolute; top: 0; right: calc(0.7rem * var(--g)); width: 1px; height: 1px; pointer-events: none; }
+.search-fallback-body { width: round(26.57rem, 1px); display: flex; flex-direction: column; }
 </style>

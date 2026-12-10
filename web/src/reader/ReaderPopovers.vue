@@ -6,27 +6,21 @@ import AppIcon from '../shared/AppIcon.vue'
 import AppListSearch from '../shared/AppListSearch.vue'
 import { Grid } from './grid.js'
 import { t } from './readerText.js'
-
-const FOUND_MAX = 1000
+import { closeViewerSearch } from '../viewer/viewerSearch.js'
 
 const props = defineProps({
   keyOf: { type: Function, default: () => '' },
-  searchFn: { type: Function, default: null },
 })
 
-const emit = defineEmits(['go', 'menu', 'toggleMark', 'removeMark', 'renameMark', 'stopSearch', 'stateChange'])
+const emit = defineEmits(['go', 'menu', 'toggleMark', 'removeMark', 'renameMark', 'stateChange'])
 
 const navPop = ref()
-const searchPop = ref()
 const navInput = ref()
-const searchInput = ref()
 const fallbackAnchor = ref()
 const contentsEl = ref()
 const pagesHost = ref()
-const hitsEl = ref()
 
 const navVisible = ref(false)
-const searchVisible = ref(false)
 
 const tabs = ref(['contents', 'bookmarks'])
 const navTab = ref('contents')
@@ -38,13 +32,6 @@ const place = ref({ contentsAt: -1, shown: new Set(), markText: '', pages: [] })
 const renamingKey = ref(null)
 const renameDraft = ref('')
 const renameInput = ref()
-
-const searchQuery = ref('')
-const searchedQuery = ref('')
-const searchStatus = ref('')
-const searchGroups = ref([])
-const searchActive = ref(-1)
-let searchSeq = 0
 
 let grid = null
 let picturesSource = null
@@ -87,8 +74,6 @@ const filteredMarks = computed(() => {
   const q = (navQueries.value.bookmarks || '').trim().toLowerCase()
   return marks.value.filter((b) => !q || b.text.toLowerCase().includes(q) || String(b.num ?? '').toLowerCase().includes(q))
 })
-
-const flatHits = computed(() => searchGroups.value.flatMap((g) => g.items))
 
 function anchorFor(toolId) {
   return document.querySelector(`.toolbar [data-tool="${toolId}"]`) || document.querySelector(`[data-tool="${toolId}"]`) || fallbackAnchor.value
@@ -141,7 +126,7 @@ function selectNavTab(tab) {
 
 function openNav(tab) {
   const targetTab = tab || (navTab.value && (navTab.value === 'bookmarks' || (navTab.value === 'contents' && contents.value.length) || (navTab.value === 'pages' && tabs.value.includes('pages'))) ? navTab.value : defaultNavTab())
-  if (searchVisible.value) searchPop.value?.hide()
+  closeViewerSearch()
   if (navVisible.value) {
     selectNavTab(targetTab)
     return
@@ -164,32 +149,9 @@ function toggleNav(tab) {
   openNav(tab)
 }
 
-function openSearch(text) {
-  if (navVisible.value) navPop.value?.hide()
-  if (text != null) searchQuery.value = text
-  if (!searchVisible.value) {
-    const anchor = anchorFor('search')
-    if (!anchor) return
-    searchPop.value?.show({ currentTarget: anchor }, anchor)
-  } else {
-    nextTick(() => focusSearchInput())
-  }
-  if (text) runSearch(text)
-}
-
-function toggleSearch() {
-  if (searchVisible.value) searchPop.value?.hide()
-  else openSearch()
-}
-
 function focusNavInput() {
   navInput.value?.focus()
   navInput.value?.input?.()?.select?.()
-}
-
-function focusSearchInput() {
-  searchInput.value?.focus()
-  searchInput.value?.input?.()?.select?.()
 }
 
 function onNavShow() {
@@ -208,17 +170,6 @@ function onNavHide() {
   navVisible.value = false
   renamingKey.value = null
   destroyGrid()
-  emit('stateChange')
-}
-
-function onSearchShow() {
-  searchVisible.value = true
-  emit('stateChange')
-  nextTick(() => focusSearchInput())
-}
-
-function onSearchHide() {
-  searchVisible.value = false
   emit('stateChange')
 }
 
@@ -245,55 +196,17 @@ function onNavKey(e) {
   }
 }
 
-function onSearchInput() {
-  if (!searchQuery.value.trim()) {
-    stopSearch()
-    searchedQuery.value = ''
-    searchGroups.value = []
-    searchStatus.value = ''
-    searchActive.value = -1
-  }
-}
-
-function onSearchKey(e) {
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
+function onPopoverEsc(e) {
+  if (renamingKey.value != null) return
+  const inp = navInput.value?.input?.()
+  if (document.activeElement === inp && navQuery.value) {
     e.preventDefault()
-    e.stopPropagation()
-    focusSearchInput()
+    navQuery.value = ''
+    onNavInput()
     return
   }
-  if (e.key === 'Enter') {
-    e.preventDefault()
-    const q = searchQuery.value.trim()
-    if (!q) return
-    if (q === searchedQuery.value && flatHits.value.length) stepHit(e.shiftKey ? -1 : 1)
-    else runSearch(q)
-  }
-}
-
-function onPopoverEsc(which, e) {
-  if (which === 'nav') {
-    if (renamingKey.value != null) return
-    const inp = navInput.value?.input?.()
-    if (document.activeElement === inp && navQuery.value) {
-      e.preventDefault()
-      navQuery.value = ''
-      onNavInput()
-      return
-    }
-    e.preventDefault()
-    navPop.value?.hide()
-  } else {
-    const inp = searchInput.value?.input?.()
-    if (document.activeElement === inp && searchQuery.value) {
-      e.preventDefault()
-      searchQuery.value = ''
-      onSearchInput()
-      return
-    }
-    e.preventDefault()
-    searchPop.value?.hide()
-  }
+  e.preventDefault()
+  navPop.value?.hide()
 }
 
 function goRow(key) {
@@ -317,64 +230,6 @@ function finishRename(b, keep) {
   if (keep && next !== (b.label || b.text)) emit('renameMark', b.key, next)
 }
 
-function stopSearch() {
-  searchSeq++
-  emit('stopSearch')
-}
-
-async function runSearch(text) {
-  stopSearch()
-  const run = searchSeq
-  const q = text.trim()
-  searchedQuery.value = q
-  searchGroups.value = []
-  searchActive.value = -1
-  if (!q || !props.searchFn) {
-    searchStatus.value = ''
-    return
-  }
-  searchStatus.value = t('reader.search.searching')
-  let count = 0
-  try {
-    for await (const r of props.searchFn(q)) {
-      if (run !== searchSeq) return
-      if (r.progress != null) {
-        const percent = Math.round(r.progress * 100)
-        searchStatus.value = count ? t('reader.search.progressFound', { percent, count: count.toLocaleString() }, count) : t('reader.search.progress', { percent })
-        continue
-      }
-      if (!r.items?.length) continue
-      const items = []
-      for (const it of r.items) {
-        if (count >= FOUND_MAX) break
-        items.push({ key: it.key, pre: it.excerpt?.pre || '', match: it.excerpt?.match || '', post: it.excerpt?.post || '', idx: count })
-        count++
-      }
-      if (items.length) searchGroups.value.push({ label: r.label || '', items })
-    }
-  } catch (e) {
-    if (run === searchSeq) searchStatus.value = t('reader.search.failed', { error: e.message || e })
-    return
-  }
-  if (run !== searchSeq) return
-  searchStatus.value = !count ? t('reader.search.none') : count >= FOUND_MAX ? t('reader.search.foundMore', { count: count.toLocaleString() }) : t('reader.search.found', { count: count.toLocaleString() }, count)
-}
-
-function pickHit(hit) {
-  searchActive.value = hit.idx
-  emit('go', hit.key)
-}
-
-function stepHit(delta) {
-  const list = flatHits.value
-  if (!list.length) return
-  const next = searchActive.value < 0 ? (delta > 0 ? 0 : list.length - 1) : (searchActive.value + delta + list.length) % list.length
-  const hit = list[next]
-  searchActive.value = hit.idx
-  emit('go', hit.key)
-  nextTick(() => hitsEl.value?.querySelector('.rp-hit.current')?.scrollIntoView({ block: 'nearest' }))
-}
-
 function setTabs(ids) {
   tabs.value = ids || []
 }
@@ -392,12 +247,6 @@ function load(nextContents, nextMarks) {
   marks.value = nextMarks || []
   navQueries.value = { contents: '', bookmarks: '', pages: '' }
   renamingKey.value = null
-  stopSearch()
-  searchQuery.value = ''
-  searchedQuery.value = ''
-  searchGroups.value = []
-  searchStatus.value = ''
-  searchActive.value = -1
   if (navVisible.value) {
     if (navTab.value === 'contents' && !contents.value.length) navTab.value = defaultNavTab()
     else if (navTab.value === 'pages' && !tabs.value.includes('pages')) navTab.value = defaultNavTab()
@@ -416,38 +265,28 @@ function setPlace(nextPlace) {
 }
 
 function closeAll() {
-  let closed = false
-  if (navVisible.value) {
-    navPop.value?.hide()
-    closed = true
-  }
-  if (searchVisible.value) {
-    searchPop.value?.hide()
-    closed = true
-  }
-  return closed
+  if (!navVisible.value) return false
+  navPop.value?.hide()
+  return true
 }
 
 function onFrameDown() {
+  closeViewerSearch()
   closeAll()
 }
 
 onMounted(() => window.addEventListener('curio-frame-down', onFrameDown))
 onBeforeUnmount(() => {
   window.removeEventListener('curio-frame-down', onFrameDown)
-  stopSearch()
   closeAll()
 })
 
 defineExpose({
   get open() {
-    return navVisible.value || searchVisible.value
+    return navVisible.value
   },
   get navOpen() {
     return navVisible.value
-  },
-  get searchOpen() {
-    return searchVisible.value
   },
   setTabs,
   setPictures,
@@ -456,10 +295,7 @@ defineExpose({
   setPlace,
   openNav,
   toggleNav,
-  openSearch,
-  toggleSearch,
   closeAll,
-  stopSearch,
 })
 </script>
 
@@ -467,7 +303,7 @@ defineExpose({
   <span ref="fallbackAnchor" class="rp-fallback" aria-hidden="true" />
 
   <Popover ref="navPop" class="list-pop" @show="onNavShow" @hide="onNavHide">
-    <div class="rp-box" tabindex="-1" @keydown.esc.stop="onPopoverEsc('nav', $event)">
+    <div class="rp-box" tabindex="-1" @keydown.esc.stop="onPopoverEsc">
       <AppListSearch ref="navInput" v-model="navQuery" :placeholder="navPlaceholder" @input="onNavInput" @keydown="onNavKey">
         <button v-if="hasContents" type="button" class="icon-btn rp-head-btn" :class="{ on: navTab === 'contents' }" v-tooltip.bottom="$t('reader.side.contents')" :aria-label="$t('reader.side.contents')" @click="selectNavTab('contents')"><AppIcon name="list" :size="16" /></button>
         <button v-if="hasPages" type="button" class="icon-btn rp-head-btn" :class="{ on: navTab === 'pages' }" v-tooltip.bottom="$t('reader.side.pages')" :aria-label="$t('reader.side.pages')" @click="selectNavTab('pages')"><AppIcon name="layout-grid" :size="16" /></button>
@@ -505,33 +341,11 @@ defineExpose({
       </div>
     </div>
   </Popover>
-
-  <Popover ref="searchPop" class="list-pop" @show="onSearchShow" @hide="onSearchHide">
-    <div class="rp-box rp-search-box" tabindex="-1" @keydown.esc.stop="onPopoverEsc('search', $event)">
-      <AppListSearch ref="searchInput" v-model="searchQuery" :placeholder="$t('reader.search.placeholder')" @input="onSearchInput" @keydown="onSearchKey">
-        <button v-if="searchQuery" type="button" class="icon-btn rp-head-btn" :aria-label="$t('layout.search.clear')" @click="searchQuery = ''; onSearchInput(); focusSearchInput()"><AppIcon name="x" :size="14" /></button>
-        <template v-if="flatHits.length">
-          <button type="button" class="icon-btn rp-head-btn" v-tooltip.bottom="$t('reader.search.previous')" :aria-label="$t('reader.search.previous')" @click="stepHit(-1)"><AppIcon name="chevron-up" :size="16" /></button>
-          <button type="button" class="icon-btn rp-head-btn" v-tooltip.bottom="$t('reader.search.next')" :aria-label="$t('reader.search.next')" @click="stepHit(1)"><AppIcon name="chevron-down" :size="16" /></button>
-        </template>
-      </AppListSearch>
-
-      <div v-if="searchStatus" class="rp-status faint">{{ searchStatus }}</div>
-
-      <div v-if="searchGroups.length" ref="hitsEl" class="rp-list">
-        <template v-for="(g, gi) in searchGroups" :key="gi">
-          <div v-if="g.label" class="rp-group faint">{{ g.label }}</div>
-          <div v-for="hit in g.items" :key="hit.idx" class="rp-row rp-hit" :class="{ current: hit.idx === searchActive }" @click="pickHit(hit)">{{ hit.pre }}<mark>{{ hit.match }}</mark>{{ hit.post }}</div>
-        </template>
-      </div>
-    </div>
-  </Popover>
 </template>
 
 <style scoped>
 .rp-fallback { position: absolute; top: 0; right: calc(0.7rem * var(--g)); width: 1px; height: 1px; pointer-events: none; }
 .rp-box { width: round(25.17rem, 1px); max-height: min(36rem, 72vh); display: flex; flex-direction: column; font-size: 1rem; outline: none; }
-.rp-search-box { width: round(26.57rem, 1px); }
 .rp-box :deep(.list-search) { gap: 0.14rem; }
 .rp-box :deep(.list-search .p-inputtext) { margin-inline-start: calc(0.42rem * var(--g)); }
 .rp-head-btn { flex: none; min-width: round(1.82rem, 1px); height: round(1.82rem, 1px); padding: 0; }
@@ -547,10 +361,6 @@ defineExpose({
 .rp-del { flex: none; min-width: round(1.4rem, 1px); height: round(1.4rem, 1px); padding: 0; color: var(--text-faint); visibility: hidden; }
 .rp-row:hover .rp-del, .rp-del:focus-visible { visibility: visible; }
 .rp-empty { padding: calc(0.56rem * var(--g)); margin: 0; font-size: 0.92rem; }
-.rp-status { padding: calc(0.42rem * var(--g)) calc(0.7rem * var(--g)); font-size: 0.85rem; border-bottom: 1px solid var(--border); flex: none; }
-.rp-group { padding: calc(0.49rem * var(--g)) calc(0.56rem * var(--g)) calc(0.14rem * var(--g)); font-size: 0.85rem; }
-.rp-hit { display: block; white-space: normal; font-size: 0.92rem; line-height: 1.35; color: var(--text-muted); }
-.rp-hit mark { background: color-mix(in srgb, var(--accent) 35%, transparent); color: var(--text); border-radius: calc(2px * var(--r)); }
 .rp-pages { position: relative; height: min(28rem, 58vh); min-height: round(12rem, 1px); }
 .rp-pages-host { position: absolute; inset: 0; overflow: hidden; }
 .rp-pages-host :deep(.grid) { position: absolute; inset: 0; overflow: auto; outline: none; overscroll-behavior: contain; }

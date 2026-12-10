@@ -1861,6 +1861,9 @@
         },
         "pair": {
           "label": "RAW / JPEG"
+        },
+        "search": {
+          "label": "Search in file"
         }
       },
       "t": {
@@ -2918,6 +2921,12 @@
     }
   },
   "formats": {
+    "textSearch": {
+      "placeholder": "Search in file",
+      "position": "{current} of {count}",
+      "positionMore": "{current} of {count}+",
+      "webHint": "Switch to Source or Side by side to search web pages."
+    },
     "fontSample": "The quick brown fox jumps over the lazy dog",
     "player": {
       "pause": "Pause",
@@ -3165,7 +3174,6 @@
           "place": "Progress",
           "chapter": "Chapter",
           "side": "Contents",
-          "search": "Search",
           "grid": "Page grid",
           "gridStyle": "Grid style",
           "double": "Double page",

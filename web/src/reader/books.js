@@ -460,7 +460,6 @@ export class Books {
       slider: { id: 'place', label: t('reader.tools.position'), min: 0, max: SLIDER_STEPS, value: Math.round((d.fraction || 0) * SLIDER_STEPS), dir: this.book?.dir === 'rtl' ? 'rtl' : 'ltr' },
       buttons: [
         { id: 'side', label: t('reader.side.contents'), icon: 'list', on: this.shell.panelOpen('contents') },
-        { id: 'search', label: t('reader.side.search'), icon: 'search', on: this.shell.panelOpen('search') },
         { id: 'layout', label: t('reader.tools.page'), icon: 'layout', panel: this.layoutPanel() },
         { id: 'look', label: t('reader.tools.text'), icon: 'typography', panel: this.lookPanel() },
       ],
