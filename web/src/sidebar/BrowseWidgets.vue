@@ -77,6 +77,8 @@ const quick = computed(() => {
 })
 // this widget, when it is one of the views above
 const trashItems = () => [{ label: t('sidebar.trash.empty'), icon: 'trash-x', command: () => (S.dialogs.confirm = { title: t('sidebar.trash.title'), body: t('sidebar.trash.body'), ok: () => run('item.purge', { all: true }) }) }]
+const recentItems = () => [{ label: t('sidebar.recent.clear'), icon: 'trash-x', disabled: !(S.sidebar.counts?.recent > 0), command: () => run('clear_used') }]
+const quickMenu = (kind) => (kind === 'trash' ? trashItems() : kind === 'recent' ? recentItems() : null)
 // a View plugin's page is a view like All tags
 const viewItem = (v) => ({ kind: `view:${v.plugin}/${v.id}`, label: v.title, icon: v.icon || 'puzzle', pluginView: true })
 const qItem = computed(() => {
@@ -499,7 +501,7 @@ const menuEntries = () => {
   switch (listId.value) {
     case 'favorites': return favorites.value.map((f) => ({ label: f.name, icon: f.icon, color: f.color, count: f.count != null ? fmt(f.count) : undefined, drop: f.drop, current: favActive(f), command: () => openFav(f) }))
     case 'libraries': return libItems()
-    case 'quick': return quick.value.filter((x) => !x.hidden).map((x) => ({ label: x.label, icon: x.icon, count: cnt(x.count), drop: x.drop, current: isActive(x), command: () => clickQuick(x) }))
+    case 'quick': return quick.value.filter((x) => !x.hidden).map((x) => ({ label: x.label, icon: x.icon, count: cnt(x.count), drop: x.drop, current: isActive(x), more: quickMenu(x.kind) || undefined, command: () => clickQuick(x) }))
     case 'smart': {
       const tree = (parent) => smartKids(parent).map((s) => {
         const kids = tree(s.id)
@@ -638,8 +640,8 @@ function railClick(e) {
 
   <template v-else-if="qItem">
     <template v-if="!qItem.hidden || S.customize">
-      <button v-if="rail" class="icon-btn rail-btn" :class="{ on: isActive(qItem), warn: qItem.warn }" :data-drop="qItem.drop || undefined" v-tooltip.bottom="qItem.label" @click="clickQuick(qItem)"><AppIcon :name="qItem.icon" :size="18" /></button>
-      <div v-else class="item" :class="{ active: isActive(qItem), 'side-cur': sideCurrent('quick:' + qItem.kind), warn: qItem.warn, dim: qItem.hidden }" :data-side-nav="mode === 'panel' ? 'quick:' + qItem.kind : undefined" :data-drop="qItem.drop || undefined" @click="clickQuick(qItem, mode === 'panel')" @contextmenu.prevent="qItem.kind === 'trash' && openRow($event, trashItems())">
+      <button v-if="rail" class="icon-btn rail-btn" :class="{ on: isActive(qItem), warn: qItem.warn }" :data-drop="qItem.drop || undefined" v-tooltip.bottom="qItem.label" @click="clickQuick(qItem)" @contextmenu.prevent="quickMenu(qItem.kind) && openRow($event, quickMenu(qItem.kind))"><AppIcon :name="qItem.icon" :size="18" /></button>
+      <div v-else class="item" :class="{ active: isActive(qItem), 'side-cur': sideCurrent('quick:' + qItem.kind), warn: qItem.warn, dim: qItem.hidden }" :data-side-nav="mode === 'panel' ? 'quick:' + qItem.kind : undefined" :data-drop="qItem.drop || undefined" @click="clickQuick(qItem, mode === 'panel')" @contextmenu.prevent="quickMenu(qItem.kind) && openRow($event, quickMenu(qItem.kind))">
         <AppIcon :name="qItem.icon" :size="18" />
         <span class="name">{{ qItem.label }}</span>
         <span v-if="qItem.count != null" class="count">{{ cnt(qItem.count) }}</span>

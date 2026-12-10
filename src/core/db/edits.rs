@@ -28,6 +28,12 @@ impl Db {
         Ok(())
     }
 
+    /// Clear the Recently used list (`last_used`).
+    pub fn clear_used(&self) -> DbResult<()> {
+        self.conn.execute("UPDATE assets SET last_used = NULL WHERE last_used IS NOT NULL", []).map_err(e)?;
+        Ok(())
+    }
+
     pub fn set_rating(&self, ids: &[AssetId], rating: i64) -> DbResult<()> {
         let mut st = self.conn.prepare_cached("UPDATE assets SET rating = ? WHERE id = ?").map_err(e)?;
         for id in ids {

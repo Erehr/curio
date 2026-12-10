@@ -2524,6 +2524,9 @@
       "empty": "Empty folders",
       "color": "Color"
     },
+    "recent": {
+      "clear": "Clear history"
+    },
     "trash": {
       "empty": "Empty trash",
       "title": "Empty the trash?",

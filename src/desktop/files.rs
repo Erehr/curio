@@ -19,6 +19,15 @@ pub(super) async fn mark_used(state: tauri::State<'_, AppState>, id: i64) -> R<(
     })
 }
 
+/// Clear the Recently used history across the library.
+#[tauri::command]
+pub(super) async fn clear_used(state: tauri::State<'_, AppState>) -> R<()> {
+    state.with_lib(|l| {
+        l.write(move |db, _| db.clear_used().map(|_| Changed::parts(Parts::SIDEBAR)));
+        Ok(())
+    })
+}
+
 #[tauri::command]
 pub(super) async fn open_item(state: tauri::State<'_, AppState>, id: i64, how: String) -> R<()> {
     let p = state.read(|db| db.abs_path(id).ok_or("not found".into()))?;
