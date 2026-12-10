@@ -2898,8 +2898,6 @@
     },
     "field": {
       "choose": "Choose a field",
-      "restoreTip": "Edited · Restore file value",
-      "restore": "Restore file value",
       "copy": "Copy",
       "notIndexed": "Not indexed",
       "add": "add",

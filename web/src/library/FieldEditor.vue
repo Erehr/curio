@@ -134,19 +134,17 @@ const keyedRows = computed(() => {
   return out
 })
 const rowLabel = computed(() => f.value?.label)
-// a value set by hand on a field readers fill; clearing it takes the file's value again
 // switched off: read from the file just now, so it can't be filtered by or edited
 const off = computed(() => f.value?.indexed === false)
 // chip pills click-to-filter unless the field is unindexed or omitted from filtering
 const canFilter = computed(() => !off.value && !!f.value && filterKindOf(f.value) !== 'none')
-const byHand = computed(() => !props.batch && props.ids?.length === 1 && f.value?.readers?.length && S.detail?.asset?.id === props.ids[0] && (S.detail.overridden || []).includes(f.value.id))
 const labelMode = computed(() => (props.noLabel ? 'hidden' : ['hidden', 'inline', 'above'].includes(f.value?.label_style) ? f.value.label_style : 'hidden'))
 const typeHint = computed(() => ({ date: 'YYYY-MM-DD', datetime: 'YYYY-MM-DD HH:MM', integer: t('inspector.field.number'), float: t('inspector.field.number'), url: 'https://example.com', file_ref: t('inspector.field.path') })[f.value?.type] || '')
 const hint = computed(() => (labelMode.value === 'hidden' ? f.value?.label || typeHint.value : typeHint.value))
 // for whoever writes queries and plugins: the field's key, type and owner
 const fieldTip = (x) => [x.label, x.key, x.type, x.owner].filter(Boolean).join(' · ') + (typeHint.value && labelMode.value === 'hidden' ? ` (${typeHint.value})` : '') + (x.description ? '\n' + x.description : '')
 const showAbove = computed(() => !props.noLabel && (labelMode.value === 'above' || (labelMode.value === 'inline' && (block.value || multi.value))))
-const showLabelRow = computed(() => showAbove.value || byHand.value || (block.value && !props.batch && current.value))
+const showLabelRow = computed(() => showAbove.value || (block.value && !props.batch && current.value))
 const inlineAddon = computed(() => !props.noLabel && labelMode.value === 'inline' && !block.value && !multi.value)
 </script>
 
@@ -158,11 +156,9 @@ const inlineAddon = computed(() => !props.noLabel && labelMode.value === 'inline
       <template v-if="roChips">
         <div v-if="!noLabel" class="lab row block ro">
           <span class="name ellipsis">{{ f.label }}</span>
-          <button v-if="byHand" class="icon-btn mini" v-tooltip="$t('inspector.field.restoreTip')" :aria-label="$t('inspector.field.restore')" @click="commit(null)"><AppIcon name="pencil-check" :size="13" /></button>
         </div>
         <div v-if="roRows2.length" class="chips ro-chips">
           <AppChip v-for="(r, i) in roRows2" :key="i" class="chip-link" :class="{ off: !canFilter }" v-tooltip="off ? { value: $t('inspector.field.notIndexed'), showDelay: 800 } : undefined" @click="canFilter && filterByField(f.key, r.value, $event.ctrlKey || $event.metaKey)">{{ r.label }}</AppChip>
-          <button v-if="noLabel && byHand" class="icon-btn mini" v-tooltip="$t('inspector.field.restoreTip')" :aria-label="$t('inspector.field.restore')" @click="commit(null)"><AppIcon name="pencil-check" :size="13" /></button>
         </div>
       </template>
       <template v-else-if="hasLinks">
@@ -170,13 +166,11 @@ const inlineAddon = computed(() => !props.noLabel && labelMode.value === 'inline
           <span class="ro-name">{{ r.name }}</span>
           <a v-if="r.href" class="ro-val ro-link" :href="r.href" draggable="false" @click.prevent.stop="openUrl(r.href)" @mousedown.middle.prevent @auxclick.prevent @dragstart.prevent>{{ r.label }}</a>
           <span v-else class="ro-val">{{ r.label }}</span>
-          <button v-if="byHand && i === 0" class="icon-btn mini" v-tooltip="$t('inspector.field.restoreTip')" :aria-label="$t('inspector.field.restore')" @click.stop="commit(null)"><AppIcon name="pencil-check" :size="13" /></button>
         </div>
       </template>
       <template v-else-if="block">
         <div class="lab row block ro">
           <span class="name ellipsis">{{ f.label }}</span>
-          <button v-if="byHand" class="icon-btn mini" v-tooltip="$t('inspector.field.restoreTip')" :aria-label="$t('inspector.field.restore')" @click="commit(null)"><AppIcon name="pencil-check" :size="13" /></button>
           <button v-if="f.type === 'url' && current" class="icon-btn mini" v-tooltip.bottom="$t('inspector.openUrl')" :aria-label="$t('inspector.openUrl')" @click="openUrl(current)"><AppIcon name="external-link" :size="13" /></button>
           <button class="icon-btn mini" v-tooltip="$t('inspector.field.copy')" @click="copy()"><AppIcon name="copy" :size="13" /></button>
         </div>
@@ -187,21 +181,18 @@ const inlineAddon = computed(() => !props.noLabel && labelMode.value === 'inline
           <span class="ro-name">{{ rowLabel }}</span>
           <a v-if="r.href" class="ro-val ro-link" :href="r.href" draggable="false" @click.prevent.stop="openUrl(r.href)" @mousedown.middle.prevent @auxclick.prevent @dragstart.prevent>{{ r.label }}</a>
           <span v-else class="ro-val">{{ r.label }}</span>
-          <button v-if="byHand && i === 0" class="icon-btn mini" v-tooltip="$t('inspector.field.restoreTip')" :aria-label="$t('inspector.field.restore')" @click.stop="commit(null)"><AppIcon name="pencil-check" :size="13" /></button>
         </div>
       </template>
     </template>
     <template v-else-if="f">
       <div v-if="f.type === 'boolean'" class="lab row toggle-row">
         <span class="name ellipsis" v-tooltip.bottom="{ value: fieldTip(f), showDelay: 500 }">{{ f.label }}</span>
-        <button v-if="byHand" class="icon-btn mini" v-tooltip="$t('inspector.field.restoreTip')" :aria-label="$t('inspector.field.restore')" @click="commit(null)"><AppIcon name="pencil-check" :size="13" /></button>
         <ToggleSwitch :modelValue="!!values[0]?.num" @update:modelValue="(b) => commit(b)" />
       </div>
       <template v-else>
         <div v-if="showLabelRow" class="lab row stacked">
           <span v-if="showAbove" class="name ellipsis" v-tooltip.bottom="{ value: fieldTip(f), showDelay: 500 }">{{ f.label }}</span>
           <span v-else class="grow" />
-          <button v-if="byHand" class="icon-btn mini" v-tooltip="$t('inspector.field.restoreTip')" :aria-label="$t('inspector.field.restore')" @click="commit(null)"><AppIcon name="pencil-check" :size="13" /></button>
           <button v-if="block && !batch && current" class="icon-btn mini" v-tooltip="$t('inspector.field.copy')" @click="copy()"><AppIcon name="copy" :size="13" /></button>
         </div>
         <Textarea v-if="block" v-model="text" class="field" :class="{ mono: f.type === 'json' || f.widget === 'code' }" :spellcheck="f.type !== 'json' && f.widget !== 'code'" :rows="f.type === 'json' ? 5 : 3" :placeholder="hint" v-tooltip.bottom="showAbove ? undefined : { value: fieldTip(f), showDelay: 700 }" @blur="save" />

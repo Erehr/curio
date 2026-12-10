@@ -54,7 +54,7 @@ Custom fields and editable plugin fields can be edited in the Inspector, in **Ba
 When you edit a field that is also populated by a file reader, Curio records a **manual override** for that asset and field:
 
 - Future background metadata rescans and file re-reads skip overridden fields so your manual edits stay intact.
-- Overridden fields show a pencil-check button (**Edited · Restore file value**) in the Inspector. Click it to clear the override so the value read from the file returns on rescan.
+- Clearing an editable field (or setting it to `null` through `item.update`) removes the override so the value read from the file returns on rescan.
 - Running **Clean up** on switched-off fields removes only values read from files and keeps manual edits.
 
 ## Visibility

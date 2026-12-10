@@ -252,7 +252,6 @@ pub(crate) fn asset_detail(s: &Session, id: i64) -> R<serde_json::Value> {
             "tags": db.asset_tags(id)?,
             "folders": db.asset_folders(id)?,
             "values": db.field_values(id)?.into_iter().map(|v| serde_json::json!({"field_id": v.field_id, "idx": v.idx, "text": v.text, "num": v.num})).collect::<Vec<_>>(),
-            "overridden": db.overridden_ids(id),
             "parts": db.members_of(id)?,
         }))
     })
