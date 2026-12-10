@@ -3,8 +3,8 @@ import { defaultZones } from './widgets.js'
 import { t } from '../shared/i18n.js'
 
 // Saved layouts of another version start again from the default.
-// 10: the Display toolbar widget replaced Layout
-export const LAYOUT_V = 10
+// 11: Selection screen decoupled from per-type viewer screens; unified v.search widget
+export const LAYOUT_V = 11
 
 export const PANEL_KEYS = ['library', 'inspector', 'libraryWidth', 'inspectorWidth', 'inspectorHeight', 'libraryCompact', 'libraryDock', 'inspectorDock', 'inspectorCompact', 'merged', 'mergeMode', 'splitRatio', 'filterbar', 'dockLayout', 'dockColumns', 'dockItemWidth']
 /** What a layout holds; every other key of `L()` is the shared view. */

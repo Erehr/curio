@@ -341,7 +341,6 @@ export class PagesReading {
       labels: [{ id: 'place', text: `${pages} / ${place.count}${zoom}${this.pageLabel()}` }, ...this.moreLabels()],
       ...(place.count > 1 ? { slider: { id: 'place', label: t('reader.tools.page'), min: 1, max: place.count, value: place.page + 1, dir: v.rtl ? 'rtl' : 'ltr' } } : {}),
       buttons: [
-        { id: 'side', label: this.contents.length ? t('reader.side.contents') : this.hasGrid ? t('reader.side.pages') : t('reader.side.contents'), icon: 'list', on: this.shell.panelOpen('contents') },
         ...this.moreButtons(),
         { id: 'double', label: t('reader.layouts.double'), icon: 'book', on: v.double },
         { id: 'continuous', label: t('reader.layouts.continuous'), icon: 'layout-rows', on: v.continuous },

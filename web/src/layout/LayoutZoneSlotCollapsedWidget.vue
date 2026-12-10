@@ -9,7 +9,7 @@ import AppIcon from '../shared/AppIcon.vue'
 // A widget with no room to show: its icon, opening the widget itself in a popup.
 // Below the icon in a toolbar; beside it in a sidebar of icons, away from the window's edge.
 // `keep`: a widget kept loaded elsewhere, moved into the popup while it is open, so a plugin's page is not loaded again on every opening
-const props = defineProps({ id: String, info: { type: Object, required: true }, disabled: Boolean, keep: Object })
+const props = defineProps({ id: String, info: { type: Object, required: true }, mode: String, disabled: Boolean, keep: Object })
 const tip = computed(() => (props.info.shortcut ? withKey(props.info.label, props.info.shortcut) : props.info.label))
 const pop = ref()
 const btn = ref()
@@ -33,11 +33,16 @@ function besideRail() {
   el.style.top = Math.max(EDGE, r.top + h > innerHeight - EDGE ? r.bottom - h : r.top) + scrollY + 'px'
   return true
 }
+const NESTED_OVERLAY = ['p-contextmenu', 'p-select-overlay', 'p-datepicker-panel']
+const inNestedOverlay = (e) => !!e?.composedPath?.().some((n) => n?.classList && NESTED_OVERLAY.some((c) => n.classList.contains(c)))
+
 // the popover aligns itself again whenever its content changes size; beside a rail that alignment is this one
 watch(pop, (p) => {
   if (!p) return
   const own = p.alignOverlay
   p.alignOverlay = () => besideRail() || own()
+  const ownTarget = p.isTargetClicked
+  p.isTargetClicked = (e) => ownTarget.call(p, e) || inNestedOverlay(e)
 })
 
 // in a sidebar of icons it opens on hover when Settings › Layout says so, as the Library's menus do, and closes once the pointer has left both
@@ -60,7 +65,7 @@ watch(() => props.disabled, (d) => { if (d) close() })
 // it stays while one of its fields is being typed in or something opened from it is in use
 function busy() {
   const el = document.activeElement
-  return (!!pop.value?.container?.contains(el) && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) || !!document.querySelector('.app-menu:not(.p-anchored-overlay-leave-active), .p-select-overlay:not(.p-anchored-overlay-leave-active), .picker:not(.p-anchored-overlay-leave-active)')
+  return (!!pop.value?.container?.contains(el) && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) || !!document.querySelector('.app-menu:not(.p-anchored-overlay-leave-active), .p-select-overlay:not(.p-anchored-overlay-leave-active), .p-datepicker-panel:not(.p-anchored-overlay-leave-active), .picker:not(.p-anchored-overlay-leave-active)')
 }
 function leave() {
   if (!onHover()) return
@@ -134,7 +139,8 @@ let current = null
 </script>
 
 <template>
-  <button ref="btn" class="icon-btn part-btn" :class="{ on: open }" :data-part="id" :disabled="disabled" :aria-label="info.label" v-tooltip.bottom="tip" @click="click" @pointerenter="enter" @pointerleave="leave"><AppIcon :name="info.icon" :size="18" /></button>
+  <button v-if="mode === 'rail'" ref="btn" class="icon-btn part-btn" :class="{ on: open }" :data-part="id" :disabled="disabled" :aria-label="info.label" v-tooltip="!open ? tip : null" @click="click" @pointerenter="enter" @pointerleave="leave"><AppIcon :name="info.icon" :size="18" /></button>
+  <button v-else ref="btn" class="icon-btn part-btn" :class="{ on: open }" :data-part="id" :disabled="disabled" :aria-label="info.label" v-tooltip.bottom="!open ? tip : null" @click="click" @pointerenter="enter" @pointerleave="leave"><AppIcon :name="info.icon" :size="18" /></button>
   <Popover ref="pop" class="part-pop" @show="shown" @hide="hidden">
     <div ref="body" class="part-pop-body" :class="{ flush: info.flush }"><slot /></div>
   </Popover>

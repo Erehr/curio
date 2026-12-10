@@ -6,6 +6,7 @@ import { fieldFitsAsset } from '../filters/query.js'
 import { activeZones } from '../layout/arrangement.js'
 import { baseOf } from '../layout/widgets.js'
 import { READER } from '../formats/index.js'
+import { seriesRowsFor } from '../reader/seriesState.js'
 
 export const detail = computed(() => S.detail)
 export const asset = computed(() => S.detail?.asset)
@@ -59,7 +60,8 @@ export function widgetEmpty(info, type) {
   if (type === 'curio.reader.reading') return !a || !READER.includes(String(a.ext).toLowerCase())
   if (type === 'curio.reader.series') {
     const f = S.sidebar.fields.find((x) => x.key === 'series')
-    return !a || !f || !fieldValues.value[f.id]?.[0]?.text
+    const name = a && f ? fieldValues.value[f.id]?.[0]?.text || '' : ''
+    return !name || seriesRowsFor(name).length < 2
   }
   if (w) return (!!w.kinds?.length && !w.kinds.includes(a?.kind)) || (!!w.exts?.length && !w.exts.includes(String(a?.ext).toLowerCase())) || !pluginFieldsOf(w).length
   if (info?.field) {

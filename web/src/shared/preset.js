@@ -130,8 +130,8 @@ export const Preset = definePreset(Aura, {
     tooltip: {
       root: { padding: `${g(0.35)} ${g(0.56)}`, shadow: 'none' },
       colorScheme: both({ root: { background: 'var(--surface)', color: 'var(--text)' } }),
-      // a name and its keys stay on one line; a long tooltip without keys still wraps
-      css: () => `.p-tooltip-text { font-size: 0.85rem; border: 1px solid var(--float-border); } .p-tooltip .p-tooltip-arrow { display: none; } .p-tooltip:has(.tip-keys) { max-width: 28rem; }`,
+      // a name and its keys stay on one line; a long tooltip without keys still wraps cleanly at word boundaries without OpenVue's inline fit-content shrinking short labels at the window edge
+      css: () => `.p-tooltip { width: max-content !important; } .p-tooltip-text { font-size: 0.85rem; border: 1px solid var(--float-border); word-break: normal; overflow-wrap: break-word; } .p-tooltip .p-tooltip-arrow { display: none; } .p-tooltip:has(.tip-keys) { max-width: 28rem; }`,
     },
     // no arrow: a popover opens as close under its button as a menu or a list does; one holding a list with a search at its top (`list-pop`) leaves the edges to them
     popover: { root: { gutter: '2px' }, css: () => `.p-popover::before, .p-popover::after { display: none; } .p-popover.list-pop .p-popover-content { padding: 0; } ${OVERLAY_ANIM}` },

@@ -244,7 +244,7 @@ watch(
   () => requestSearch(),
 )
 watch(() => S.customize, (on) => {
-  if (on) S.editScreen = liveScreen()
+  if (on) S.editScreen = !S.viewer && S.view !== 'tags' && S.selected.length ? 'selection' : liveScreen()
   else {
     S.editAspect = null
     S.editScreen = null

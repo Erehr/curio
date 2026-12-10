@@ -71,9 +71,7 @@ const suffixesOf = (f) => {
   return s ? (values.value[s.id] || []).map((v) => (v.num != null ? numberText(v.num, { digits: 3, grouping: false }) : v.text || '')) : null
 }
 
-const seriesEmpty = ref(false)
-watch(() => a.value?.id, () => (seriesEmpty.value = false))
-const nothingToShow = computed(() => widgetEmpty(info.value, type.value) || (type.value === 'curio.reader.series' && seriesEmpty.value))
+const nothingToShow = computed(() => widgetEmpty(info.value, type.value))
 
 // several selected: what they share (S.summary), and edits go to all of them
 const many = computed(() => S.selected.length > 1)
@@ -432,7 +430,7 @@ const partTip = (p) => (p.status === 'Ok' ? p.name : p.status === 'Offline' ? t(
 
       <FieldEditor v-else-if="info?.field" :field="info.field" :values="values[info.field.id] || []" :ids="[a.id]" :readonly="!!info.field.read_only" no-label />
       <ReaderReadingWidget v-else-if="type === 'curio.reader.reading'" />
-      <ReaderSeriesWidget v-else-if="type === 'curio.reader.series'" @empty="(v) => (seriesEmpty = v)" />
+      <ReaderSeriesWidget v-else-if="type === 'curio.reader.series'" />
       <template v-else-if="info?.plugin">
         <FieldEditor v-for="f in pluginFields" :key="f.id" :field="f" :values="values[f.id] || []" :ids="[a.id]" :suffixes="suffixesOf(f)" readonly :no-label="pluginFields.length === 1 && f.widget === 'chips'" />
       </template>
