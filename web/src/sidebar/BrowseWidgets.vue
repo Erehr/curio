@@ -193,25 +193,29 @@ const smart = computed(() => {
   return out
 })
 const smartOrder = computed(() => smart.value.map((r) => r.sf.id))
+const smartBucketsSeq = new Map()
 async function loadSmartBuckets(id) {
-  smartBucketsMap[id] = (await call('smart_buckets', { id }).catch(() => null)) || []
+  const seq = (smartBucketsSeq.get(id) || 0) + 1
+  smartBucketsSeq.set(id, seq)
+  const list = (await call('smart_buckets', { id }).catch(() => null)) || []
+  if (smartBucketsSeq.get(id) === seq) smartBucketsMap[id] = list
 }
 function toggleSmart(sf) {
   smartOpen[sf.id] = !smartOpen[sf.id]
   if (smartOpen[sf.id] && sf.group_by) loadSmartBuckets(sf.id)
 }
-const bucketLabel = (sf, b) => (sf.group_by === 'rating' ? (Number(b.value) ? `${b.value} ★` : t('filters.value.none')) : sf.group_by === 'kind' ? t(`filters.kindNames.${b.value}`) : b.label)
-const bucketIcon = (sf) => (sf.group_by?.startsWith('year:') || sf.group_by?.startsWith('month:') ? 'calendar' : sf.group_by === 'rating' ? 'star' : sf.group_by === 'tag' ? 'bookmark' : 'folder')
+const bucketLabel = (sf, b) => (sf.group_by === 'rating' ? (b.value === 'favorite' ? t('filters.bar.favorite') : b.value === 'explicit' ? t('filters.bar.explicit') : Number(b.value) ? t('filters.bar.stars', { n: Number(b.value) }) : t('filters.value.none')) : sf.group_by === 'kind' ? t(`filters.kindNames.${b.value}`) : b.label)
+const bucketIcon = (sf, b) => (sf.group_by?.startsWith('year:') || sf.group_by?.startsWith('month:') ? 'calendar' : sf.group_by === 'rating' ? (b?.value === 'favorite' ? 'heart' : b?.value === 'explicit' ? 'shield-exclamation' : 'star') : sf.group_by === 'tag' ? 'bookmark' : 'folder')
 function openBucket(sf, b) {
   focusSide(`bucket:${sf.id}:${b.value}`)
   S.sideSel = { kind: null, ids: [], anchor: null }
   setScope('smartBucket', sf.id, null, b.value)
 }
 watch(
-  () => (isList.value && listId.value === 'smart' ? S.sidebar.smart.filter((s) => s.group_by && smartOpen[s.id]).map((s) => `${s.id}:${s.group_by}:${s.group_min || ''}:${s.count}:${s.query}`).join() : ''),
-  (key) => {
-    if (!key) return
-    for (const s of S.sidebar.smart) if (s.group_by && smartOpen[s.id]) loadSmartBuckets(s.id)
+  () => (isList.value && listId.value === 'smart' ? S.sidebar.smart : null),
+  (list) => {
+    if (!list) return
+    for (const s of list) if (s.group_by && smartOpen[s.id]) loadSmartBuckets(s.id)
   },
   { immediate: true },
 )
@@ -728,8 +732,13 @@ function railClick(e) {
       <template v-if="sf.group_by && smartOpen[sf.id]">
         <div v-for="(b, bi) in smartBuckets(sf)" :key="sf.id + ':' + b.value" class="item tree" :data-depth="depth + 1" :data-side-nav="`bucket:${sf.id}:${b.value}`" :class="{ active: S.view === 'grid' && S.scope.kind === 'smartBucket' && S.scope.id === sf.id && S.scope.path === b.value, 'side-cur': sideCurrent(`bucket:${sf.id}:${b.value}`) }" :style="treeRowStyle(depth + 1)" @click="openBucket(sf, b)">
           <span v-for="(g, gi) in treeGuides(depth + 1, [...tail, bi === smartBuckets(sf).length - 1 && !(kids && smartOpen[sf.id])], false, bi === 0)" :key="gi" class="guide" :class="g.cls" :style="{ left: g.left }" />
-          <AppIcon :name="bucketIcon(sf)" :size="16" />
-          <span class="name"><AppHighlight :text="bucketLabel(sf, b)" :q="q" /></span>
+          <template v-if="sf.group_by === 'rating' && Number(b.value) > 0">
+            <span class="name stars" :aria-label="bucketLabel(sf, b)"><AppIcon v-for="n in 5" :key="n" name="star-filled" :size="15" :class="{ dim: n > Number(b.value) }" /></span>
+          </template>
+          <template v-else>
+            <AppIcon :name="bucketIcon(sf, b)" :size="16" />
+            <span class="name"><AppHighlight :text="bucketLabel(sf, b)" :q="q" /></span>
+          </template>
           <span class="count">{{ cnt(b.count) }}</span>
         </div>
       </template>
@@ -825,6 +834,8 @@ function railClick(e) {
 .item.dim { opacity: .5; }
 .item.warn .ico, .item.warn .name { color: var(--warning); }
 .item .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stars { display: inline-flex; align-items: center; gap: 0.14rem; color: var(--text-muted); }
+.stars .dim { opacity: 0.3; }
 .auto-tag-ico { color: var(--text-faint); flex: none; opacity: 0.75; }
 .caret-space { display: none; }
 .caret { position: absolute; top: 0; bottom: 0; width: round(0.84rem, 1px); display: inline-flex; align-items: center; justify-content: center; color: var(--text-faint); cursor: pointer; transition: color var(--anim); }

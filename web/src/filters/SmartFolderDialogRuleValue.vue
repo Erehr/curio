@@ -11,6 +11,7 @@ import { SHAPES, KINDS, SIZE_UNITS, DURATION_UNITS, AGE_UNITS, ruleKey, isListRu
 import { formatFieldText } from './query.js'
 import { openPicker, tagTint } from '../tags/tags.js'
 import AppChip from '../shared/AppChip.vue'
+import AppIcon from '../shared/AppIcon.vue'
 import { LOOK_COLORS, colorName } from '../sidebar/sidebar.js'
 import ColorPicker from 'openvue/colorpicker'
 
@@ -18,7 +19,7 @@ import ColorPicker from 'openvue/colorpicker'
 // `paired`: the field holding one value for each of this one's (a LoRA's strength), whose range goes beside the value
 const props = defineProps({ rule: Object, type: String, options: { type: Array, default: () => [] }, field: { type: Object, default: null }, paired: { type: Object, default: null } })
 const pop = ref()
-const STARS = [5, 4, 3, 2, 1, 0]
+const STARS = [5, 4, 3, 2, 1, 0].map((value) => ({ value }))
 const r = computed(() => props.rule)
 const FOLDER_COLORS = LOOK_COLORS.filter(([, c]) => c)
 const typed = computed(() => String(r.value.op).includes('CONTAINS'))
@@ -54,7 +55,16 @@ const fromDate = (d) => (d instanceof Date ? `${d.getFullYear()}-${pad(d.getMont
 
 <template>
   <div v-if="!hidden" class="rv">
-    <Select v-if="type === 'rating'" v-model="r.value" :options="STARS" :optionLabel="(n) => (n ? '★'.repeat(n) : $t('filters.value.none'))" class="grow" />
+    <Select v-if="type === 'rating'" v-model="r.value" :options="STARS" optionValue="value" :optionLabel="(o) => (o.value ? $t('filters.bar.stars', { n: o.value }) : $t('filters.value.none'))" class="grow">
+      <template #value="{ value }">
+        <span v-if="value" class="stars"><AppIcon v-for="n in 5" :key="n" name="star-filled" :size="15" :class="{ dim: n > value }" /></span>
+        <template v-else>{{ $t('filters.value.none') }}</template>
+      </template>
+      <template #option="{ option }">
+        <span v-if="option.value" class="stars"><AppIcon v-for="n in 5" :key="n" name="star-filled" :size="15" :class="{ dim: n > option.value }" /></span>
+        <template v-else>{{ $t('filters.value.none') }}</template>
+      </template>
+    </Select>
     <Select v-else-if="type === 'shape'" v-model="r.value" :options="SHAPES" :optionLabel="(o) => $t(`filters.shapes.${o}`)" class="grow" />
     <Select v-else-if="type === 'kind'" v-model="r.value" :options="KINDS" :optionLabel="(o) => $t(`filters.kinds.${o}`)" class="grow" />
     <Select v-else-if="type === 'bool'" v-model="r.value" :options="['true', 'false']" :optionLabel="(o) => (o === 'true' ? $t('filters.value.yes') : $t('filters.value.no'))" class="grow" />
@@ -116,4 +126,6 @@ const fromDate = (d) => (d instanceof Date ? `${d.getFullYear()}-${pad(d.getMont
 .swatch { width: round(1.4rem, 1px); height: round(0.98rem, 1px); border-radius: calc(4px * var(--r)); flex: none; }
 .color-option { display: flex; align-items: center; gap: calc(0.56rem * var(--g)); }
 .color-pop { width: round(15.38rem, 1px); display: flex; flex-direction: column; gap: calc(0.56rem * var(--g)); }
+.stars { display: inline-flex; align-items: center; gap: 0.14rem; color: var(--text-muted); }
+.stars .dim { opacity: 0.3; }
 </style>

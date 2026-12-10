@@ -207,7 +207,7 @@ export function scopeTitle() {
   if (kind === 'smartBucket') {
     const sf = find(S.sidebar.smart)
     const v = S.scope.path || ''
-    const label = sf?.group_by === 'rating' ? (Number(v) ? `${v} ★` : t('filters.value.none')) : sf?.group_by === 'kind' ? t(`filters.kindNames.${v}`) : sf?.group_by === 'ext' ? v.toUpperCase() : v
+    const label = sf?.group_by === 'rating' ? (v === 'favorite' ? t('filters.bar.favorite') : v === 'explicit' ? t('filters.bar.explicit') : Number(v) ? `${v} ★` : t('filters.value.none')) : sf?.group_by === 'kind' ? t(`filters.kindNames.${v}`) : sf?.group_by === 'ext' ? v.toUpperCase() : v
     return sf ? `${sf.name} › ${label}` : label
   }
   if (kind === 'tag') return '# ' + (find(S.sidebar.tags)?.name || t('library.views.tag'))

@@ -16,7 +16,7 @@ export const TEXT_PROP = ['__text', null, 'words']
 
 export const BUILTIN_PROPS = [
   TEXT_PROP, ['name', null, 'text'], ['tag', null, 'tags'], ['folder', null, 'folders'], ['ext', null, 'text'], ['kind', null, 'kind'],
-  ['rating', null, 'rating'], ['color', null, 'color'], ['shape', null, 'shape'],
+  ['rating', null, 'rating'], ['favorite', null, 'bool'], ['explicit', null, 'bool'], ['color', null, 'color'], ['shape', null, 'shape'],
   ['width', null, 'num'], ['height', null, 'num'], ['aspect', null, 'num'], ['animated', null, 'yesno'], ['size', null, 'size'], ['duration', null, 'duration'],
   ['added', null, 'date'], ['created', null, 'date'], ['modified', null, 'date'],
   ['annotation', null, 'text'], ['url', null, 'text'], ['tag_count', null, 'num'], ['folder_color', null, 'foldercolor'],
@@ -313,6 +313,10 @@ function clauseToRule(text, props, listed) {
       return u.value
     }
     if (type === 'rating') return /^\d$/.test(v.trim()) ? Number(v) : null
+    if (type === 'bool') {
+      const s = v.trim().toLowerCase()
+      return s === 'true' || s === '1' || s === 'yes' ? 'true' : s === 'false' || s === '0' || s === 'no' ? 'false' : null
+    }
     return unquote(v)
   }
   if (op === 'WITHIN') {

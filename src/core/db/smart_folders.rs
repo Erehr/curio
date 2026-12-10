@@ -363,12 +363,16 @@ impl Db {
             "year:modified" => date_buckets("mtime", "%Y"),
             "month:modified" => date_buckets("mtime", "%Y-%m"),
             "rating" => {
-                let mut st = self.conn.prepare(&format!("SELECT a.rating, count(*) {from} GROUP BY a.rating HAVING count(*) >= ? ORDER BY a.rating DESC")).map_err(e)?;
-                let rows = st.query_map(rusqlite::params_from_iter(with_min.iter()), |r| {
+                let mut st = self.conn.prepare(&format!("SELECT a.rating, count(*) {from} AND a.rating > 0 GROUP BY a.rating HAVING count(*) >= ? ORDER BY a.rating DESC")).map_err(e)?;
+                let mut out: Vec<SmartBucket> = st.query_map(rusqlite::params_from_iter(with_min.iter()), |r| {
                     let n: i64 = r.get(0)?;
                     Ok(SmartBucket { value: n.to_string(), label: n.to_string(), count: r.get(1)? })
-                }).map_err(e)?;
-                Ok(rows.filter_map(|r| r.ok()).collect())
+                }).map_err(e)?.filter_map(|r| r.ok()).collect();
+                for (val, col) in [("favorite", "favorite"), ("explicit", "explicit")] {
+                    let n: i64 = self.conn.query_row(&format!("SELECT count(*) {from} AND a.{col} = 1"), rusqlite::params_from_iter(plan.params.iter()), |r| r.get(0)).map_err(e)?;
+                    if n >= min { out.push(SmartBucket { value: val.into(), label: val.into(), count: n }); }
+                }
+                Ok(out)
             }
             "kind" => {
                 let mut st = self.conn.prepare(&format!("SELECT a.kind, count(*) {from} GROUP BY a.kind HAVING count(*) >= ? ORDER BY 2 DESC, 1 ASC")).map_err(e)?;
@@ -426,7 +430,7 @@ impl Db {
             "year:added" | "month:added" => Some(("a.added_at IS NOT NULL".into(), vec![])),
             "year:created" | "month:created" => Some(("a.ctime IS NOT NULL".into(), vec![])),
             "year:modified" | "month:modified" => Some(("a.mtime IS NOT NULL".into(), vec![])),
-            "rating" => None,
+            "rating" => Some(("(a.rating > 0 OR a.favorite = 1 OR a.explicit = 1)".into(), vec![])),
             "kind" => Some(("a.kind <> ''".into(), vec![])),
             "ext" => Some(("a.ext <> ''".into(), vec![])),
             "tag" => Some(("EXISTS (SELECT 1 FROM asset_tags _gt WHERE _gt.asset_id = a.id)".into(), vec![])),
@@ -449,7 +453,11 @@ impl Db {
             "month:created" => date_cond("ctime", "%Y-%m"),
             "year:modified" => date_cond("mtime", "%Y"),
             "month:modified" => date_cond("mtime", "%Y-%m"),
-            "rating" => Ok(("a.rating = ?".into(), vec![Value::Integer(value.parse::<i64>().unwrap_or(-1))])),
+            "rating" => match value {
+                "favorite" => Ok(("a.favorite = 1".into(), vec![])),
+                "explicit" => Ok(("a.explicit = 1".into(), vec![])),
+                _ => Ok(("a.rating = ?".into(), vec![Value::Integer(value.parse::<i64>().unwrap_or(-1))])),
+            },
             "kind" => Ok(("a.kind = ?".into(), vec![Value::Text(value.into())])),
             "ext" => Ok(("a.ext = ?".into(), vec![Value::Text(value.into())])),
             "tag" => Ok(("a.id IN (SELECT bt.asset_id FROM asset_tags bt JOIN tags t ON t.id = bt.tag_id WHERE t.name = ?)".into(), vec![Value::Text(value.into())])),

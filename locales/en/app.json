@@ -1332,6 +1332,8 @@
       "ext": "Extension",
       "kind": "Type",
       "rating": "Rating",
+      "favorite": "Favorite",
+      "explicit": "Explicit",
       "color": "Color",
       "shape": "Shape",
       "width": "Width",
