@@ -13,12 +13,12 @@
     "already": "已在资料库中",
     "notAdded": "未添加",
     "notAddedCount": "未添加：{count}",
-    "keepBoth": "保留两者",
+    "keepBoth": "两者都保留",
     "retry": "重试"
   },
   "dialog": {
     "libraryFolder": "选择用于保存 {folder} 的文件夹",
-    "openLibrary": "打开资料库",
+    "openLibrary": "打开资料库文件夹",
     "moveFiles": "选择要移入的文件夹",
     "eagleLibrary": "选择 Eagle 资料库（.library 文件夹）",
     "relink": "选择文件的新位置",
@@ -34,6 +34,6 @@
     "settings": "Curio 设置"
   },
   "autostart": {
-    "comment": "在后台保持资料库更新"
+    "comment": "通过系统托盘保持资料库更新"
   }
 }
