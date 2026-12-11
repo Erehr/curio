@@ -47,8 +47,11 @@ html.fx-see-through .p-popover, html.fx-see-through .p-select-overlay, html.fx-s
 /* the compact sidebar's filter opens beside its button, as the rail's hover menus */
 .rail-filter.p-popover { margin: 0; }
 /* a backdrop filter on the menu itself would become the frame its fixed submenus are placed in, so it sits on a layer behind */
-html.fx-see-through .app-menu, html.fx-see-through .app-menu .p-contextmenu-submenu, html.fx-see-through .picker, html.fx-see-through .edit-window { background: transparent; }
-html.fx-see-through .app-menu::before, html.fx-see-through .app-menu .p-contextmenu-submenu::before, html.fx-see-through .picker::before, html.fx-see-through .edit-window::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: color-mix(in srgb, var(--surface) 92%, transparent); backdrop-filter: blur(18px); }
+html.fx-see-through .app-menu, html.fx-see-through .picker, html.fx-see-through .edit-window { background: transparent; }
+html.fx-see-through .app-menu::before, html.fx-see-through .picker::before, html.fx-see-through .edit-window::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: color-mix(in srgb, var(--surface) 92%, transparent); backdrop-filter: blur(18px); }
+/* a submenu scrolls itself, so a ::before layer would scroll away; blur only while no nested fixed submenu is open inside it */
+html.fx-see-through .app-menu .p-contextmenu-submenu { background: color-mix(in srgb, var(--surface) 92%, transparent); }
+html.fx-see-through .app-menu .p-contextmenu-submenu:not(:has(.p-contextmenu-submenu)) { backdrop-filter: blur(18px); }
 /* Settings gets the same two layers as the main window: the window's own, then each pane */
 html.fx-see-through .prefs { background: color-mix(in srgb, var(--bg) var(--fx-panel), transparent); }
 html.fx-see-through .pbody { background: color-mix(in srgb, var(--surface) var(--fx-side), transparent); }

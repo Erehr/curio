@@ -9,7 +9,7 @@ Every file under the **Documents** text extensions (`.txt`, `.md`, `.csv`, `.log
 - **Syntax colors**: Code is colored by language using your active theme's colors. Toggle **Syntax colors** in the viewer toolbar. Files over 500,000 characters stay plain.
 - **Wrap lines**: Toggle **Wrap lines** in the viewer toolbar or press ++alt+z++. Unwrapped lines scroll horizontally; wrapped lines break within the reading column.
 - **Line numbers**: Toggle **Line numbers** in the viewer toolbar or press ++l++ to show a line-number gutter alongside raw text and code.
-- **Text scaling**: Scale text between **50%** and **400%** using the toolbar zoom slider, ++ctrl+equal++ / ++ctrl+minus++, ++ctrl++ + mouse wheel or right-drag up and down. Press ++ctrl+0++ or click **Actual size** to reset to 100%.
+- **Text scaling**: Scale text between **50%** and **400%** using the toolbar's **−** and **+** buttons or its percentage (click it for the sizes, drag it to zoom smoothly), ++ctrl+equal++ / ++ctrl+minus++, ++ctrl++ + mouse wheel or right-drag up and down. Press ++ctrl+0++ or click **Actual size** to reset to 100%.
 - **Scrolling and selection**: The mouse wheel scrolls normally, while left-drag and double-click select text for copying. Press the middle button to scroll by moving the pointer: hold it and the text scrolls until you let go, or click it and the text scrolls until the next click or ++escape++. Press ++page-up++, ++page-down++, ++home++ and ++end++ to navigate (manually grouped files take precedence for ++page-up++ and ++page-down++). Changing zoom, wrap, line numbers or view mode preserves your scroll position.
 
 ## Views

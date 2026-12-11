@@ -22,8 +22,8 @@ import AppSearchField from '../shared/AppSearchField.vue'
 const pos = reactive({ x: null, y: 130 })
 const width = computed(() => 640)
 const q = ref('')
-const group = ref('all')
-const origin = ref('all')
+// one filter: a type of widget, or what one plugin adds
+const show = ref('all')
 // in a short window it opens higher, and it never runs past the window's foot, where its Done button is
 const top = computed(() => Math.max(8, Math.min(pos.y, window.innerHeight - 360)))
 const style = computed(() => ({ left: (pos.x ?? window.innerWidth / 2 - width.value / 2) + 'px', top: top.value + 'px', width: width.value + 'px', maxHeight: `min(620px, calc(100vh - ${top.value + 12}px))` }))
@@ -51,11 +51,19 @@ onMounted(async () => {
   pluginNames.value = Object.fromEntries(list.map((x) => [x.id, x.name]))
 })
 const fits = computed(() => all.value.filter((p) => fitsScreen(p, currentScreen())))
-const originOptions = computed(() => [['all', t('layout.editor.allSources')], ['curio', 'Curio'], ...[...new Set(fits.value.map(originOf))].filter((o) => o !== 'curio').map((o) => [o, pluginNames.value[o] || o]).sort((a, b) => a[1].localeCompare(b[1]))])
+const showOptions = computed(() => {
+  const types = [{ value: 'all', label: t('layout.editor.allWidgets') }, ...GROUPS.filter((id) => fits.value.some((p) => p.group === id)).map((id) => ({ value: id, label: t(`layout.groups.${id}`) }))]
+  const plugins = [...new Set(fits.value.map(originOf))].filter((o) => o !== 'curio').map((o) => ({ value: `plugin:${o}`, label: pluginNames.value[o] || o })).sort((a, b) => a.label.localeCompare(b.label))
+  const groups = [{ label: t('layout.editor.byType'), items: types }]
+  if (plugins.length) groups.push({ label: t('layout.editor.byPlugin'), items: plugins })
+  return groups
+})
+// a type or plugin with nothing on the screen now being edited shows everything instead
+const showing = computed(() => (showOptions.value.some((g) => g.items.some((o) => o.value === show.value)) ? show.value : 'all'))
+const matchesShow = (p) => showing.value === 'all' || (showing.value.startsWith('plugin:') ? originOf(p) === showing.value.slice(7) : p.group === showing.value)
 // only what can show on the screen being edited: selected items' widgets on the screens of item kinds, the rest where nothing is selected
-const shown = computed(() => fits.value.filter((p) => (group.value === 'all' || p.group === group.value) && (origin.value === 'all' || originOf(p) === origin.value) && (!q.value || fuzzy(p.label, q.value))))
+const shown = computed(() => fits.value.filter((p) => matchesShow(p) && (!q.value || fuzzy(p.label, q.value))))
 const sections = computed(() => GROUPS.map((id) => ({ id, label: t(`layout.groups.${id}`), rows: shown.value.filter((p) => p.group === id) })).filter((s) => s.rows.length))
-const groupOptions = computed(() => [['all', t('layout.editor.allWidgets')], ...GROUPS.filter((id) => fits.value.some((p) => p.group === id)).map((id) => [id, t(`layout.groups.${id}`)])])
 const used = (id) => isPlaced(activeZones(), id)
 
 function dragNew(e, p) {
@@ -115,11 +123,8 @@ function setView(v) {
         <template #value="{ value }"><span class="ew-opt"><AppIcon :name="screens.find((x) => x.value === value)?.icon || 'layout'" :size="15" />{{ screens.find((x) => x.value === value)?.label }}</span></template>
         <template #option="{ option }"><span class="ew-opt"><AppIcon :name="option.icon" :size="15" />{{ option.label }}</span></template>
       </Select>
-      <Select v-model="origin" :options="originOptions" :optionLabel="(o) => o[1]" :optionValue="(o) => o[0]" class="ew-sel" :ariaLabel="$t('layout.editor.source')" />
-      <Select v-model="group" :options="groupOptions" :optionLabel="(o) => o[1]" :optionValue="(o) => o[0]" class="ew-sel" :ariaLabel="$t('layout.editor.group')" />
-    </div>
-    <div class="ew-tools" @pointerdown="moveWindow">
       <AppSearchField v-model="q" :placeholder="$t('layout.editor.search')" />
+      <Select :modelValue="showing" :options="showOptions" optionGroupLabel="label" optionGroupChildren="items" optionLabel="label" optionValue="value" class="ew-sel" :ariaLabel="$t('layout.editor.show')" scrollHeight="22rem" @update:modelValue="(v) => (show = v)" />
       <AppSegments :modelValue="S.ui.editView === 'list' ? 'list' : 'grid'" :options="VIEWS" iconOnly :size="15" @update:modelValue="setView" />
       <AppSegments :modelValue="currentAspect()" :options="ASPECTS" iconOnly :size="15" @update:modelValue="setEditAspect" />
     </div>
@@ -129,7 +134,8 @@ function setView(v) {
         <div class="ew-rows">
           <div v-for="p in s.rows" :key="p.id" class="ew-part" :class="{ used: used(p.id) }" v-tooltip.bottom="{ value: p.hint, showDelay: 500 }" @pointerdown="dragNew($event, p)">
             <span v-if="p.id === 'search'" class="tile wide"><AppIcon name="search" :size="14" class="faint" /><i>{{ $t('layout.editor.searchTile') }}</i></span>
-            <span v-else-if="p.id === 'zoom' || p.id === 'v.zoom' || p.tool?.kind === 'slider'" class="tile wide slider"><i class="knob" /></span>
+            <span v-else-if="p.id === 'v.zoom'" class="tile wide"><AppIcon name="minus" :size="12" class="faint" /><i class="mono">{{ (100).toLocaleString() }}%</i><AppIcon name="plus" :size="12" class="faint" /></span>
+            <span v-else-if="p.id === 'zoom' || p.tool?.kind === 'slider'" class="tile wide slider"><i class="knob" /></span>
             <span v-else class="tile"><AppIcon :name="p.icon" :size="20" /></span>
             <span class="ew-label">{{ p.label }}</span>
             <AppIcon v-if="used(p.id)" name="check" :size="13" class="ew-used" />
@@ -150,9 +156,8 @@ function setView(v) {
 .edit-window { position: fixed; z-index: 1500; display: flex; flex-direction: column; border-radius: calc(8px * var(--r)); background: var(--surface); border: 1px solid var(--float-border); font-size: 1rem; }
 .edit-window.drop-hover { border-color: var(--danger); outline-color: var(--danger) !important; background: color-mix(in srgb, var(--danger) 10%, var(--surface)) !important; }
 .ew-head { display: flex; align-items: center; gap: calc(0.56rem * var(--g)); padding: calc(0.7rem * var(--g)) calc(0.84rem * var(--g)) calc(0.56rem * var(--g)); cursor: move; flex: none; }
-.ew-sel { flex: 1 1 0; min-width: 0; }
-.ew-tools { display: flex; align-items: center; gap: calc(0.56rem * var(--g)); padding: 0 calc(0.84rem * var(--g)) calc(0.56rem * var(--g)); flex: none; cursor: move; }
-.ew-tools .search-field { flex: 1; min-width: 0; cursor: auto; }
+.ew-sel { flex: 0 1 9rem; min-width: 0; }
+.ew-head .search-field { flex: 1 1 8rem; min-width: 0; cursor: auto; }
 .ew-opt { display: inline-flex; align-items: center; gap: calc(0.56rem * var(--g)); }
 .ew-list { flex: 1; min-height: round(8.39rem, 1px); overflow-y: auto; padding: 0 calc(0.84rem * var(--g)) calc(0.56rem * var(--g)); }
 .ew-group { margin: calc(0.42rem * var(--g)) 0 calc(0.28rem * var(--g)); color: var(--text-faint); font-weight: 500; }

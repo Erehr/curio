@@ -600,7 +600,7 @@ function openExternal(url) {
 .downloads-tool .dl-head { display: flex; align-items: center; justify-content: space-between; gap: calc(0.42rem * var(--g)); }
 .downloads-tool .dl-head-actions { display: flex; align-items: center; gap: calc(0.14rem * var(--g)); }
 .downloads-tool .dl-input-wrap { display: flex; }
-.downloads-tool .dl-textarea { width: 100%; resize: vertical; min-height: round(5.2rem, 1px); max-height: round(14rem, 1px); font-family: var(--mono-font); font-size: 0.92rem; }
+.downloads-tool .dl-textarea { width: 100%; resize: vertical; min-height: round(5.2rem, 1px); max-height: round(14rem, 1px); font-size: 0.92rem; }
 .downloads-tool .dl-mode { display: flex; width: 100%; }
 .downloads-tool .dl-mode .p-togglebutton { flex: 1; }
 .downloads-tool .dl-dest { display: flex; flex-direction: column; gap: calc(0.42rem * var(--g)); }

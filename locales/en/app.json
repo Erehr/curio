@@ -1549,6 +1549,7 @@
       "customShape": "Custom",
       "stars": "{n} of 5",
       "nothingFound": "Nothing found",
+      "restorePins": "Restore default filters",
       "anyColor": "Any color",
       "accuracy": "Accuracy",
       "grayscale": "Grayscale",
@@ -1849,9 +1850,6 @@
         "rotate": {
           "label": "Turn"
         },
-        "actual": {
-          "label": "Actual size"
-        },
         "fit": {
           "label": "Fit"
         },
@@ -1971,10 +1969,10 @@
     "screens": {
       "main": "Main",
       "folder": "Folder",
-      "selection": "Selection",
       "tags": "Tags",
       "image": "Image",
       "video": "Video",
+      "audio": "Audio",
       "other": "Other files"
     },
     "zones": {
@@ -2010,16 +2008,16 @@
     "editor": {
       "windowHint": "Opens this window for the selected items",
       "actionHint": "Runs this action on the selected items",
-      "allSources": "All sources",
       "allWidgets": "All widgets",
+      "byType": "By type",
+      "byPlugin": "By plugin",
       "tiles": "Tiles",
       "list": "List",
       "shared": "{name} (both shapes use it)",
       "landscape": "Landscape: {name}",
       "portrait": "Portrait: {name}",
       "screen": "Screen",
-      "source": "Source",
-      "group": "Group",
+      "show": "Show",
       "search": "Search widgets",
       "searchTile": "Search",
       "none": "No widgets match",
@@ -2111,7 +2109,9 @@
       "previousFile": "Previous file in the item",
       "nextFile": "Next file in the item",
       "files": "Files",
-      "zoom": "Zoom",
+      "zoomLevel": "Choose a zoom level, or drag to zoom",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
       "reveal": "Show in file manager",
       "openExternal": "Open with default app",
       "live": "Live Photo",
@@ -2120,7 +2120,6 @@
       "turn": "Turn",
       "actualSize": "Actual size",
       "fit": "Fit",
-      "toggleZoom": "Switch between fit and actual size",
       "wrap": "Wrap lines",
       "lines": "Line numbers",
       "strip": "Strip",
@@ -2995,8 +2994,7 @@
         "background": "Background",
         "axes": "Variable axes",
         "namedStyle": "Named style",
-        "face": "Face",
-        "size": "Text size"
+        "face": "Face"
       },
       "copy": "Copy",
       "glyphName": "Glyph {name}",
@@ -3182,13 +3180,13 @@
         },
         "viewerTools": {
           "place": "Progress",
+          "placeSlider": "Progress slider",
           "chapter": "Chapter",
           "grid": "Page grid",
           "gridStyle": "Grid style",
           "double": "Double page",
           "continuous": "Continuous",
           "rtl": "Right to left",
-          "fit": "Fit",
           "layout": "Layout",
           "look": "Appearance"
         },
@@ -3297,7 +3295,6 @@
           "waterfall": "Waterfall",
           "glyphs": "Glyphs",
           "details": "Details",
-          "size": "Text size",
           "face": "Face",
           "look": "Appearance"
         },
@@ -3404,7 +3401,6 @@
           }
         },
         "viewerTools": {
-          "fit": "Fit",
           "grid": "Floor grid",
           "edges": "Edges",
           "textures": "Textures",

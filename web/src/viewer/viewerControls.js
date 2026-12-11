@@ -1,5 +1,5 @@
 // What is on show in an opened item, shared by the viewer and the toolbar widgets that drive it.
-import { computed, reactive } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import { getCurrentWindow } from '../platform/windowFrame.js'
 import { S } from '../app/state.js'
 import { openItem } from '../library/lifecycle.js'
@@ -34,42 +34,59 @@ export const isText = computed(() => viewerKind.value === 'text')
 export const textRendered = computed(() => (isText.value ? renderedAs(shownItem.value?.ext) : null))
 export const textModes = computed(() => textModesFor(textRendered.value))
 
+// Optional zoom/fit controller registered by a built-in viewer (Fonts, Reader, 3D models) so v.zoom, v.fit and Ctrl+/-/0 drive it too.
+const customZoom = ref(null)
+export function setViewerZoom(provider) {
+  customZoom.value = provider || null
+}
+export function clearViewerZoom(owner = null) {
+  if (!owner || customZoom.value?.owner === owner) customZoom.value = null
+}
+export const hasZoom = computed(() => !!customZoom.value?.zoom || isPicture.value || isText.value)
+export const hasFit = computed(() => !!customZoom.value?.fit || isPicture.value || isText.value)
+export const customZoomProvider = customZoom
+
 const dpr = () => window.devicePixelRatio || 1
 const fitted = computed(() => fitBox(shownItem.value, V.stageW, V.stageH, null, shownItem.value?.rotation || 0))
 /** One step of zoom = this share of the file's pixels. */
 export const fitShare = computed(() => (fitted.value && shownItem.value?.width ? (fitted.value.w * dpr()) / shownItem.value.width : 1))
 export const percent = computed(() => Math.round(isText.value ? textView.value.zoom * 100 : V.zoom * fitShare.value * 100))
+export const zoomRaw = () => (customZoom.value?.zoom ? customZoom.value.zoom.value() : isText.value ? textView.value.zoom * 100 : V.zoom * fitShare.value * 100)
+export const zoomValue = computed(() => Math.round(zoomRaw()))
+export const zoomUnit = computed(() => customZoom.value?.zoom?.unit || '%')
+export const zoomLabel = computed(() => `${zoomValue.value}${zoomUnit.value}`)
 
-// Zoom is felt in ratios, so everything here is logarithmic: every part of the slider, every pixel of
-// the gesture and every bit of wheel multiplies the size by the same amount.
+// Zoom is felt in ratios: every pixel of the gesture and every bit of wheel multiplies the size by the same amount.
 const PERCENT_MIN = 10
 const PERCENT_MAX = 1000
-const SLIDER_MAX = 100
-const RANGE = Math.log(PERCENT_MAX / PERCENT_MIN)
-export const toPercent = (v, lo = PERCENT_MIN, range = RANGE) => lo * Math.exp((v / SLIDER_MAX) * range)
-export const toSlider = (d, lo = PERCENT_MIN, range = RANGE) => (Math.log(d / lo) / range) * SLIDER_MAX
-// the slider catches on the doublings of 100 %
-const SNAP_POINTS = [25, 50, 100, 200, 400]
-const SNAP_WITHIN = 0.04
-export function snapPercent(d) {
-  return SNAP_POINTS.find((p) => Math.abs(d / p - 1) <= SNAP_WITHIN) ?? d
-}
+// the stops the zoom buttons, keys and menu step through
+const PICTURE_STEPS = [10, 25, 50, 75, 100, 125, 150, 200, 300, 400, 600, 800, 1000]
 /** A picture already larger or smaller than the limits at fit size may stay at fit size. */
 export const clampZoom = (z) => {
   const share = fitShare.value || 1
   return Math.min(Math.max(PERCENT_MAX / 100 / share, 1), Math.max(Math.min(PERCENT_MIN / 100 / share, 1), z))
 }
 export const zoomFromPercent = (d) => clampZoom(d / 100 / (fitShare.value || 1))
-export const zoomSlider = computed({
-  get: () => (isText.value ? toSlider(textView.value.zoom * 100, TEXT_MIN, TEXT_RANGE) : toSlider(V.zoom * fitShare.value * 100)),
-  set: (v) => (isText.value ? setTextZoom(snapPercent(toPercent(v, TEXT_MIN, TEXT_RANGE)) / 100) : setZoomCentered(zoomFromPercent(snapPercent(toPercent(v))))),
+// a small picture opens at its own size, and Fit enlarges it to fill the stage
+const fillZoom = computed(() => {
+  const f = fitted.value
+  if (!f || !V.stageW || !V.stageH) return 1
+  const turned = (shownItem.value?.rotation || 0) % 180 !== 0
+  return clampZoom(Math.min(V.stageW / (turned ? f.h : f.w), V.stageH / (turned ? f.w : f.h)))
 })
+export const atFit = computed(() => isPicture.value && Math.abs(V.zoom / fillZoom.value - 1) < 0.01)
 
 // the right-button gesture: this many pixels up doubles the size
 const GESTURE_DOUBLING_PX = 160
 export function gesturePercent(startPercent, up) {
   const wanted = startPercent * 2 ** (up / GESTURE_DOUBLING_PX)
   return Math.min(Math.max(PERCENT_MAX, startPercent), Math.max(Math.min(PERCENT_MIN, startPercent), wanted))
+}
+export function zoomDragValue(start, by) {
+  const z = customZoom.value?.zoom
+  const [lo, hi] = z ? [z.min, z.max] : isText.value ? [TEXT_MIN, TEXT_MAX] : [PERCENT_MIN, PERCENT_MAX]
+  const wanted = start * 2 ** (by / GESTURE_DOUBLING_PX)
+  return Math.min(Math.max(hi, start), Math.max(Math.min(lo, start), wanted))
 }
 
 // the wheel: this much of its movement doubles the size, however finely a touchpad reports it
@@ -107,25 +124,35 @@ export function oneToOne() {
   V.pan = { x: 0, y: 0 }
 }
 export function fit() {
+  if (customZoom.value?.zoom?.reset) return customZoom.value.zoom.reset()
+  if (customZoom.value?.fit) return customZoom.value.fit.run()
   if (isText.value) return setTextZoom(1)
-  V.zoom = 1
+  V.zoom = fillZoom.value
   V.pan = { x: 0, y: 0 }
 }
-// the zoom keys: a picture by this much a press, text through the sizes a browser steps through
-const KEY_ZOOM = 1.25
+export function toggleFit() {
+  if (customZoom.value?.fit) return customZoom.value.fit.run()
+  if (isPicture.value && !atFit.value) fit()
+  else oneToOne()
+}
+// text steps through the sizes a browser steps through
 const TEXT_STEPS = [50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400]
+export const zoomSteps = computed(() => customZoom.value?.zoom?.steps || (isText.value ? TEXT_STEPS : PICTURE_STEPS))
+export function zoomTo(d) {
+  if (customZoom.value?.zoom) customZoom.value.zoom.set(d)
+  else if (isText.value) setTextZoom(d / 100)
+  else if (isPicture.value) setZoomCentered(zoomFromPercent(d))
+}
 export function zoomStep(dir) {
-  if (isText.value) {
-    const now = Math.round(textView.value.zoom * 100)
-    const next = dir > 0 ? TEXT_STEPS.find((p) => p > now) : TEXT_STEPS.findLast((p) => p < now)
-    if (next) setTextZoom(next / 100)
-  } else if (isPicture.value) setZoomCentered(clampZoom(V.zoom * KEY_ZOOM ** dir))
+  if (!hasZoom.value) return
+  const now = zoomRaw()
+  const next = dir > 0 ? zoomSteps.value.find((p) => p > now + 0.5) : zoomSteps.value.findLast((p) => p < now - 0.5)
+  if (next != null) zoomTo(next)
 }
 
 // Text: one size, wrapping, line numbers and colours for every file, and a view for each kind that renders, kept with the settings.
 const TEXT_MIN = 50
 const TEXT_MAX = 400
-const TEXT_RANGE = Math.log(TEXT_MAX / TEXT_MIN)
 export const textView = computed(() => S.ui.textView)
 export function setTextView(key, value) {
   S.ui.textView = { ...S.ui.textView, [key]: value }

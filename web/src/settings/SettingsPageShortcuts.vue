@@ -129,7 +129,7 @@ const hasCustom = computed(() => Object.keys(S.ui.keys || {}).length > 0)
 .sc-row { padding: calc(0.42rem * var(--g)) calc(1.05rem * var(--g)); min-height: round(2.66rem, 1px); }
 .sc-row:hover { background: var(--hover); }
 .sc-ctrl { gap: calc(0.35rem * var(--g)); }
-.rec { min-width: round(9.8rem, 1px); height: var(--control-h); border-radius: calc(6px * var(--r)); border: 1px solid var(--input-border); background: var(--input); color: var(--text); font-family: var(--mono-font); font-size: 0.84rem; cursor: pointer; text-align: center; padding: 0 calc(0.56rem * var(--g)); transition: border-color var(--anim), background var(--anim); }
+.rec { min-width: round(9.8rem, 1px); height: var(--control-h); border-radius: calc(6px * var(--r)); border: 1px solid var(--input-border); background: var(--input); color: var(--text); font-size: 0.84rem; cursor: pointer; text-align: center; padding: 0 calc(0.56rem * var(--g)); transition: border-color var(--anim), background var(--anim); }
 .rec:hover { border-color: var(--border-strong); }
 .rec.unset { color: var(--text-faint); }
 .rec.on { border-color: var(--accent); background: var(--accent-subtle); color: var(--accent); }

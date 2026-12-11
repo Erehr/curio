@@ -14,6 +14,7 @@ import { createReaderHost } from './readerHost.js'
 import { keyText, t } from './readerText.js'
 import { clearViewerSearch, closeViewerSearch, openViewerSearch, setViewerSearch } from '../viewer/viewerSearch.js'
 import { clearViewerNav, closeViewerNav, loadViewerNav, openViewerBookmarks, openViewerContents, setViewerMarks, setViewerNav, setViewerPlace } from '../viewer/viewerNav.js'
+import { clearViewerZoom, setViewerZoom } from '../viewer/viewerControls.js'
 
 const PLUGIN = 'builtin.format.book'
 const props = defineProps({ item: { type: Object, required: true } })
@@ -104,12 +105,13 @@ function handleRawKey(e) {
 function publishTools(args) {
   if (!args || (!args.buttons?.length && !args.labels?.length && !args.slider && !args.keys?.length)) {
     if (S.viewerTools?.frame === 'reader') S.viewerTools = null
+    clearViewerZoom('reader')
     return
   }
   const buttons = (args.buttons || []).map((b) => ({ id: String(b.id), label: String(b.label ?? b.id), icon: b.icon || null, on: !!b.on, panel: normalizePanel(b.panel) }))
-  const sl = args.slider
-  const slider = sl && sl.id != null ? { id: String(sl.id), label: String(sl.label ?? ''), min: Number(sl.min ?? 0), max: Math.max(Number(sl.min ?? 0), Number(sl.max ?? 1)), step: Number(sl.step || 1), value: Number(sl.value ?? sl.min ?? 0), dir: sl.dir === 'rtl' ? 'rtl' : 'ltr' } : null
-  const labels = (args.labels || []).map((l) => ({ id: String(l.id), text: String(l.text ?? '') })).filter((l) => l.text)
+  const normSlider = (sl) => (sl && sl.id != null ? { id: String(sl.id), label: String(sl.label ?? ''), min: Number(sl.min ?? 0), max: Math.max(Number(sl.min ?? 0), Number(sl.max ?? 1)), step: Number(sl.step || 1), value: Number(sl.value ?? sl.min ?? 0), dir: sl.dir === 'rtl' ? 'rtl' : 'ltr' } : null)
+  const slider = normSlider(args.slider)
+  const labels = (args.labels || []).map((l) => ({ id: String(l.id), text: String(l.text ?? ''), tip: l.tip ? String(l.tip) : '', scrub: normSlider(l.scrub) })).filter((l) => l.text)
   const toolKeys = Array.isArray(args.keys) ? args.keys.map(String) : null
   S.viewerTools = {
     frame: 'reader',
@@ -126,6 +128,9 @@ function publishTools(args) {
     onKey: (id) => handleTool(id, false, undefined, true),
     onRawKey: handleRawKey,
   }
+  const zc = reading?.zoomControl?.() || null
+  if (zc) setViewerZoom(zc)
+  else clearViewerZoom('reader')
 }
 
 const curio = createReaderHost({ showMenu, setTools: publishTools })
@@ -208,6 +213,7 @@ const shell = {
   remember: (kind, change) => changeSettings({ [`${kind}View`]: { ...(settings[`${kind}View`] || {}), ...change } }),
   setTools: (tools) => publishTools(tools),
   keyOf: (id) => keyText(keys[id] || ''),
+  rawKeyOf: (id) => keys[id] || '',
   saved: (id, value) => curio.plugin.itemState.set({ id, value }).catch(() => {}),
   passKey: (e) => !window.dispatchEvent(new KeyboardEvent('keydown', { key: e.key, code: e.code, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey, altKey: e.altKey, metaKey: e.metaKey, repeat: e.repeat, cancelable: true })),
   find: (text) => {
@@ -222,6 +228,7 @@ async function openCurrent(itRow) {
   const seq = ++openSeq
   clearViewerSearch('reader')
   clearViewerNav()
+  clearViewerZoom('reader')
   reading?.save?.(true)
   reading?.close()
   reading = null
@@ -348,6 +355,7 @@ onBeforeUnmount(() => {
   openSeq++
   clearViewerSearch('reader')
   clearViewerNav()
+  clearViewerZoom('reader')
   window.removeEventListener('pagehide', saveBeforeHide)
   window.removeEventListener('curio-frame-down', onFrameDown)
   reading?.save?.(true)

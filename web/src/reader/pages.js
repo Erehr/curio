@@ -25,6 +25,7 @@ const SAVE_MS = 200
 const MENU_MARKS = 40
 const MENU_PLACES = 200
 const ZOOM_STEP = 1.25
+const ZOOM_STEPS = [25, 50, 75, 100, 125, 150, 200, 300, 400, 600, 800]
 
 export const toDataUrl = (blob) => new Promise((ok, fail) => {
   const r = new FileReader()
@@ -336,22 +337,47 @@ export class PagesReading {
       return
     }
     const pages = place.pages.map((i) => i + 1).join('–')
-    const zoom = this.surface.zoom !== 1 ? ` · ${Math.round(this.surface.zoom * 100)}%` : ''
+    const pageLabel = this.pageLabel()
+    const tip = pageLabel ? `${t('reader.tools.page')} · ${pageLabel}` : t('reader.tools.page')
+    const range = place.count > 1 ? { label: tip, min: 1, max: place.count, value: place.page + 1, dir: v.rtl ? 'rtl' : 'ltr' } : null
     this.shell.setTools({
-      labels: [{ id: 'place', text: `${pages} / ${place.count}${zoom}${this.pageLabel()}` }, ...this.moreLabels()],
-      ...(place.count > 1 ? { slider: { id: 'place', label: t('reader.tools.page'), min: 1, max: place.count, value: place.page + 1, dir: v.rtl ? 'rtl' : 'ltr' } } : {}),
+      labels: [{ id: 'place', text: `${pages} / ${place.count}`, tip, ...(range ? { scrub: { id: 'place', ...range } } : {}) }, ...this.moreLabels()],
+      ...(range ? { slider: { id: 'placeSlider', ...range } } : {}),
       buttons: [
         ...this.moreButtons(),
         { id: 'double', label: t('reader.layouts.double'), icon: 'book', on: v.double },
         { id: 'continuous', label: t('reader.layouts.continuous'), icon: 'layout-rows', on: v.continuous },
         { id: 'rtl', label: t('reader.directions.rtl'), icon: 'text-direction-rtl', on: v.rtl },
-        ...(v.continuous ? [] : [{ id: 'fit', label: fitName(v.fit), icon: FIT_ICONS[v.fit] }]),
         ...(this.hasGrid ? [gridButton] : []),
         { id: 'layout', label: t('reader.tools.layout'), icon: 'layout', panel: this.layoutPanel(v) },
         ...(this.lookTop().length ? [{ id: 'look', label: t('reader.tools.theme'), icon: 'palette', panel: this.lookTop() }] : []),
       ],
       keys: ['side', 'bookmark', 'markBack', 'markAhead', 'chapterBack', 'chapterAhead', 'double', 'continuous', 'rtl', ...(v.continuous ? [] : ['fit']), ...(this.hasGrid ? ['grid'] : []), ...this.moreKeys()],
     })
+  }
+
+  zoomControl() {
+    if (this.grid.shown || !this.place.count) return null
+    const v = this.view_()
+    const z = this.surface.zoom * 100
+    return {
+      owner: 'reader',
+      zoom: {
+        value: () => z,
+        min: 25,
+        max: 800,
+        steps: ZOOM_STEPS,
+        set: (p) => this.surface.setZoom(p / 100),
+        reset: () => this.surface.setZoom(1),
+        menuItems: v.continuous ? [] : FITS.map((f) => ({ label: fitName(f), current: v.fit === f, command: () => this.choose('fit', f) })),
+      },
+      fit: v.continuous ? null : {
+        label: () => fitName(v.fit),
+        icon: () => FIT_ICONS[v.fit],
+        shortcut: () => this.shell.rawKeyOf('fit'),
+        run: () => this.choose('fit'),
+      },
+    }
   }
 
   /** How pages are laid out. */
@@ -361,7 +387,7 @@ export class PagesReading {
       { type: 'choice', id: 'pageLayout', label: t('reader.tools.layout'), value: v.continuous ? 'continuous' : v.double ? 'double' : 'single', options: layoutOptions() },
       ...(v.continuous ? [] : [{ type: 'choice', id: 'direction', label: t('reader.tools.direction'), value: v.rtl ? 'rtl' : 'ltr', options: directions() }, { type: 'choice', id: 'fit', label: t('reader.tools.fit'), value: v.fit, options: FITS.map((f) => ({ value: f, label: fitName(f), icon: FIT_ICONS[f] })) }]),
       { type: 'separator' },
-      { type: 'slider', id: 'pageWidth', label: t('reader.tools.pageWidth'), min: 30, max: 100, step: 5, unit: '%', value: v.pageWidth },
+      ...(v.continuous || v.fit === 'width' ? [{ type: 'slider', id: 'pageWidth', label: t('reader.tools.pageWidth'), min: 30, max: 100, step: 5, unit: '%', value: v.pageWidth }] : []),
       ...(v.continuous ? [{ type: 'toggle', id: 'gapOn', label: t('reader.tools.pageGap'), value: v.gap > 0 }] : []),
       ...(v.double ? [{ type: 'toggle', id: 'cover', label: t('reader.tools.separateCovers'), value: !!v.cover }] : []),
       { type: 'toggle', id: 'enlarge', label: t('reader.tools.upscale'), value: !!v.enlarge },
@@ -410,7 +436,7 @@ export class PagesReading {
 
   /** A value set in the toolbar: the page, or a choice from the look panel. */
   setValue(id, value) {
-    if (id === 'place') return this.surface.goTo(Number(value) - 1)
+    if (id === 'place' || id === 'placeSlider') return this.surface.goTo(Number(value) - 1)
     if (this.ownValue(id, value)) return
     if (id === 'pageLayout') return this.setLayout(value)
     if (id === 'direction') return (value === 'rtl') !== !!this.view_().rtl && this.choose('rtl')

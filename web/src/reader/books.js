@@ -12,6 +12,7 @@ import { t } from './readerText.js'
 const SAVE_MS = 200
 const SIZE_MIN = 50
 const SIZE_MAX = 300
+const BOOK_ZOOM_STEPS = [50, 65, 75, 85, 100, 115, 125, 150, 175, 200, 250, 300]
 const SIZE_STEP = 10
 export const THEMES = ['curio', 'light', 'sepia', 'dark', 'black', 'book']
 export const themeName = (theme) => (theme === 'curio' ? 'Curio' : t(`reader.themes.${theme}`))
@@ -454,16 +455,35 @@ export class Books {
     const v = this.view_()
     const d = this.loc
     const chapter = d.tocItem?.label?.trim()
-    const page = d.pageItem?.label ? `${t('reader.places.pageShort', { page: d.pageItem.label })} · ` : ''
+    const page = d.pageItem?.label ? t('reader.places.pageShort', { page: d.pageItem.label }) : ''
+    const tip = [page, chapter].filter(Boolean).join(' · ') || t('reader.tools.position')
+    const range = { label: tip, min: 0, max: SLIDER_STEPS, value: Math.round((d.fraction || 0) * SLIDER_STEPS), dir: this.book?.dir === 'rtl' ? 'rtl' : 'ltr' }
     this.shell.setTools({
-      labels: [{ id: 'place', text: `${page}${pct(d.fraction)}` }, ...(chapter ? [{ id: 'chapter', text: chapter }] : [])],
-      slider: { id: 'place', label: t('reader.tools.position'), min: 0, max: SLIDER_STEPS, value: Math.round((d.fraction || 0) * SLIDER_STEPS), dir: this.book?.dir === 'rtl' ? 'rtl' : 'ltr' },
+      labels: [{ id: 'place', text: pct(d.fraction), tip, scrub: { id: 'place', ...range } }, ...(chapter ? [{ id: 'chapter', text: chapter }] : [])],
+      slider: { id: 'placeSlider', ...range },
       buttons: [
         { id: 'layout', label: t('reader.tools.page'), icon: 'layout', panel: this.layoutPanel() },
         { id: 'look', label: t('reader.tools.text'), icon: 'typography', panel: this.lookPanel() },
       ],
       keys: ['side', 'bookmark', 'markBack', 'markAhead', 'chapterBack', 'chapterAhead', 'search', 'double', 'continuous', 'theme'],
     })
+  }
+
+  zoomControl() {
+    if (!this.view) return null
+    const size = this.shell.settings().bookSize
+    return {
+      owner: 'reader',
+      zoom: {
+        value: () => size,
+        min: SIZE_MIN,
+        max: SIZE_MAX,
+        steps: BOOK_ZOOM_STEPS,
+        set: (p) => this.textSize(p),
+        reset: () => this.textSize(100),
+      },
+      fit: null,
+    }
   }
 
   /** The Text panel. */
@@ -504,7 +524,7 @@ export class Books {
     if (menu && id === 'bookmark') return this.placesMenu(), true
     const v = this.view_()
     if (value !== undefined) {
-      if (id === 'place') this.view.goToFraction(value / SLIDER_STEPS)
+      if (id === 'place' || id === 'placeSlider') this.view.goToFraction(value / SLIDER_STEPS)
       else if (id === 'pageLayout') this.choose(value === 'continuous' ? { flow: 'scrolled' } : { flow: 'paginated', columns: value === 'double' ? 'auto' : 'one' })
       else if (id === 'cover') this.choose({ cover: !!value })
       else if (id === 'bookMargin' || id === 'bookGap') this.shell.changeSettings({ [id]: Number(value) })

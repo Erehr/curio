@@ -27,7 +27,7 @@
 .s-check-grid.cols3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .s-slider-wrap { display: flex; align-items: center; gap: calc(0.7rem * var(--g)); width: round(15.4rem, 1px); }
 .s-slider-wrap :deep(.p-slider) { flex: 1; }
-.s-slider-val { font-family: var(--mono-font); font-size: 0.85rem; color: var(--text-muted); min-width: round(4.4rem, 1px); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.s-slider-val { font-size: 0.85rem; color: var(--text-muted); min-width: round(4.4rem, 1px); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .s-exp-list { display: flex; flex-direction: column; background: var(--surface-2); border-radius: calc(8px * var(--r)); overflow: hidden; flex: none; width: 100%; }
 .s-exp-item { background: transparent; overflow: hidden; transition: background var(--anim); flex: none; }
 .s-exp-item.open { background: var(--surface-3); }
@@ -41,7 +41,7 @@
 .s-field-label { font-size: 0.8rem; font-weight: 500; color: var(--text-muted); }
 .s-toolbar { display: flex; align-items: center; justify-content: space-between; gap: calc(0.56rem * var(--g)); flex-wrap: wrap; width: 100%; }
 .s-actions { display: flex; align-items: center; gap: calc(0.42rem * var(--g)); flex-wrap: wrap; }
-.s-mono { font-family: var(--mono-font); font-size: 0.85rem; }
+.s-mono { font-size: 0.85rem; font-variant-numeric: tabular-nums; }
 .s-empty { padding: calc(0.98rem * var(--g)) var(--pane-pad); color: var(--text-muted); font-size: 0.92rem; }
 .s-card p, .s-subblock p { margin: 0; }
 /* Shared helpers */

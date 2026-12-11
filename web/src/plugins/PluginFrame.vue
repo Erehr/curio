@@ -17,7 +17,10 @@ const props = defineProps({
 })
 const emit = defineEmits(['height', 'title'])
 const frame = ref(null)
-const heightOf = (e) => emit('height', e.detail)
+const heightOf = (e) => {
+  emit('height', e.detail)
+  if (!themed.value) requestAnimationFrame(() => (themed.value = true))
+}
 const titleOf = (e) => emit('title', e.detail)
 // hidden until the page has taken the theme: until then its own colour scheme differs from the window's, and the frame would paint an opaque backdrop
 const themed = ref(false)

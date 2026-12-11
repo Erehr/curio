@@ -3,7 +3,7 @@ import { t } from '../shared/i18n.js'
 import InputText from 'openvue/inputtext'
 import InputGroup from 'openvue/inputgroup'
 import InputGroupAddon from 'openvue/inputgroupaddon'
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import Slider from 'openvue/slider'
 import Popover from 'openvue/popover'
 import Select from 'openvue/select'
@@ -19,8 +19,8 @@ import { SEARCH_SCOPES, plainWords, searchableFields, sortsBy, fitsView, ownerNa
 import { call } from '../platform/ipc.js'
 import { toggleOnTop } from '../app/windowChrome.js'
 import { stepViewer, itemFiles, stepFile, viewerFile, viewerPosition } from '../viewer/session.js'
-import { withKey } from '../app/shortcuts.js'
-import { closeViewer, fit, flip, isPicture, isText, isVideo, liveClip, oneToOne, openExternally, pairFile, percent, revealItem, rotate, setTextMode, textAsWritten, textMode, textModes, textRendered, textView, toggleStrip, toggleText, V, zoomSlider } from '../viewer/viewerControls.js'
+import { keyTip, shortcutLabel, withKey } from '../app/shortcuts.js'
+import { atFit, closeViewer, customZoomProvider, fit, flip, hasFit, hasZoom, isPicture, isText, isVideo, liveClip, oneToOne, openExternally, pairFile, revealItem, rotate, setTextMode, textAsWritten, textMode, textModes, textRendered, textView, toggleFit, toggleStrip, toggleText, V, zoomDragValue, zoomLabel, zoomRaw, zoomStep, zoomSteps, zoomTo, zoomUnit, zoomValue } from '../viewer/viewerControls.js'
 import { runUserAction } from '../actions/actions.js'
 import AppIcon from '../shared/AppIcon.vue'
 import AppSegments from '../shared/AppSegments.vue'
@@ -181,13 +181,83 @@ function setTagView(k, v) {
 }
 
 // ---------------------------------------------------------------- an opened item's controls
-const viewerZoom = computed({ get: () => zoomSlider.value, set: (x) => (zoomSlider.value = x) })
 const showTurn = computed(() => S.customize || isPicture.value || isVideo.value)
-const showZoom = computed(() => S.customize || isPicture.value || isText.value)
-function toggleFitActual() {
-  if (!isPicture.value) return oneToOne()
-  if (Math.abs(V.zoom - 1) < 0.01) oneToOne()
-  else fit()
+const showZoom = computed(() => S.customize || hasZoom.value)
+const showFit = computed(() => S.customize || hasFit.value)
+// the readout lists the steps; dragged with either button it scales smoothly, this many pixels right or up doubling the size as the viewer's right-button gesture does
+const zoomMenu = ref()
+const zoomItems = computed(() => {
+  const unit = zoomUnit.value
+  const custom = customZoomProvider.value?.zoom
+  const extras = custom
+    ? custom.menuItems || []
+    : isPicture.value
+      ? [
+          { label: t('layout.tips.actualSize'), command: oneToOne },
+          { label: t('layout.tips.fit'), shortcut: shortcutLabel(S.ui.keys, 'viewer.zoomReset'), command: fit },
+        ]
+      : []
+  return [
+    ...zoomSteps.value.map((p) => ({ label: `${p.toLocaleString()}${unit}`, current: p === zoomValue.value, command: () => zoomTo(p) })),
+    ...(extras.length ? [{ separator: true }, ...extras] : []),
+  ]
+})
+const fitIcon = computed(() => {
+  const cf = customZoomProvider.value?.fit
+  if (cf) return cf.icon()
+  return isPicture.value && !atFit.value ? 'arrows-maximize' : 'circle-dashed-number-1'
+})
+const fitTip = computed(() => {
+  const cf = customZoomProvider.value?.fit
+  if (cf) return keyTip(cf.label(), [cf.shortcut?.() || ''])
+  if (isPicture.value && !atFit.value) return withKey(t('layout.tips.fit'), 'viewer.zoomReset')
+  if (isText.value) return withKey(t('layout.tips.actualSize'), 'viewer.zoomReset')
+  return t('layout.tips.actualSize')
+})
+const DRAG_STILL_PX = 3
+let endZoomDrag = null
+onBeforeUnmount(() => endZoomDrag?.())
+function zoomDrag(e) {
+  if (S.customize || (e.button !== 0 && e.button !== 2)) return
+  const el = e.currentTarget
+  const sx = e.clientX
+  const sy = e.clientY
+  const start = zoomRaw()
+  const prevCursor = document.documentElement.style.cursor
+  let dragged = false
+  const move = (ev) => {
+    const by = ev.clientX - sx + sy - ev.clientY
+    if (!dragged && Math.max(Math.abs(ev.clientX - sx), Math.abs(ev.clientY - sy)) < DRAG_STILL_PX) return
+    if (!dragged) {
+      zoomMenu.value?.hide()
+      document.documentElement.style.cursor = 'ew-resize'
+      el.style.cursor = 'ew-resize'
+      try { el.setPointerCapture(e.pointerId) } catch {}
+    }
+    dragged = true
+    zoomTo(zoomDragValue(start, by))
+  }
+  const clean = () => {
+    window.removeEventListener('pointermove', move)
+    window.removeEventListener('pointerup', up)
+    window.removeEventListener('pointercancel', up)
+    if (dragged) {
+      document.documentElement.style.cursor = prevCursor
+      el.style.cursor = ''
+      try { el.releasePointerCapture(e.pointerId) } catch {}
+    }
+    endZoomDrag = null
+  }
+  const up = () => {
+    const wasDragged = dragged
+    clean()
+    if (!wasDragged) zoomMenu.value.toggle({ currentTarget: el })
+  }
+  endZoomDrag?.()
+  endZoomDrag = clean
+  window.addEventListener('pointermove', move)
+  window.addEventListener('pointerup', up)
+  window.addEventListener('pointercancel', up)
 }
 // a JSON file's rendered view is its tree; while the toolbar is being arranged, Markdown's stand in
 const RENDERED_ICON = { markdown: 'markdown', web: 'world', json: 'binary-tree' }
@@ -329,8 +399,10 @@ const dlFailed = computed(() => (DL.loaded ? DL.summary.failed : S.status.downlo
     <button class="icon-btn file-btn" :disabled="fileAt >= itemFiles().length - 1" v-tooltip.bottom="withKey($t('layout.tips.nextFile'), 'viewer.fileAhead')" :aria-label="$t('layout.tips.nextFile')" @click="stepFile(1)"><AppIcon name="chevron-right" :size="18" /></button>
   </span>
   <span v-else-if="id === 'v.zoom'" v-show="showZoom" class="v-zoom">
-    <Slider v-model="viewerZoom" :min="0" :max="100" :step="0.25" class="zoom-range" v-tooltip.bottom="$t('layout.tips.zoom')" />
-    <button type="button" class="icon-btn mono pct" v-tooltip.bottom="isPicture ? $t('layout.tips.toggleZoom') : $t('layout.tips.actualSize')" @click="toggleFitActual">{{ percent }}%</button>
+    <button type="button" class="icon-btn" :disabled="zoomValue <= zoomSteps[0]" v-tooltip.bottom="withKey($t('layout.tips.zoomOut'), 'cards.smaller')" @click="zoomStep(-1)"><AppIcon name="minus" :size="18" /></button>
+    <button type="button" class="icon-btn mono pct" v-tooltip.bottom="$t('layout.tips.zoomLevel')" @pointerdown="zoomDrag" @click="(e) => e.detail === 0 && zoomMenu.toggle(e)" @contextmenu.prevent>{{ zoomLabel }}</button>
+    <button type="button" class="icon-btn" :disabled="zoomValue >= zoomSteps[zoomSteps.length - 1]" v-tooltip.bottom="withKey($t('layout.tips.zoomIn'), 'cards.larger')" @click="zoomStep(1)"><AppIcon name="plus" :size="18" /></button>
+    <AppMenu ref="zoomMenu" :model="zoomItems" />
   </span>
   <button v-else-if="id === 'v.reveal'" class="icon-btn" v-tooltip.bottom="$t('layout.tips.reveal')" @click="revealItem"><AppIcon name="folder-open" :size="19" /></button>
   <button v-else-if="id === 'v.open'" class="icon-btn" v-tooltip.bottom="withKey($t('layout.tips.openExternal'), 'item.openExternal')" @click="openExternally"><AppIcon name="external-link" :size="19" /></button>
@@ -338,8 +410,7 @@ const dlFailed = computed(() => (DL.loaded ? DL.summary.failed : S.status.downlo
   <button v-else-if="id === 'v.pair'" v-show="S.customize || pairFile" class="icon-btn" :class="{ on: V.alt }" v-tooltip.bottom="$t('layout.tips.pair')" @click="V.alt = !V.alt"><AppIcon name="switch-horizontal" :size="19" /></button>
   <button v-else-if="id === 'v.flip'" v-show="showTurn" class="icon-btn" :class="{ on: V.flip }" v-tooltip.bottom="withKey($t('layout.tips.mirror'), 'viewer.flip')" @click="flip"><AppIcon name="flip-vertical" :size="19" /></button>
   <button v-else-if="id === 'v.rotate'" v-show="showTurn" class="icon-btn" v-tooltip.bottom="withKey($t('layout.tips.turn'), 'viewer.rotate')" @click="S.viewer && rotate()"><AppIcon name="rotate-clockwise-2" :size="19" /></button>
-  <button v-else-if="id === 'v.actual'" v-show="showZoom" class="icon-btn" v-tooltip.bottom="isText ? withKey($t('layout.tips.actualSize'), 'viewer.zoomReset') : $t('layout.tips.actualSize')" @click="oneToOne"><AppIcon name="circle-dashed-number-1" :size="19" /></button>
-  <button v-else-if="id === 'v.fit'" v-show="S.customize || isPicture" class="icon-btn" v-tooltip.bottom="withKey($t('layout.tips.fit'), 'viewer.zoomReset')" @click="fit"><AppIcon name="arrows-maximize" :size="19" /></button>
+  <button v-else-if="id === 'v.fit'" v-show="showFit" class="icon-btn" v-tooltip.bottom="fitTip" @click="toggleFit"><AppIcon :name="fitIcon" :size="19" /></button>
   <AppSegments v-else-if="id === 't.mode'" v-show="S.customize || textModes.length" :modelValue="textMode" :options="TEXT_MODES" iconOnly @update:modelValue="(v) => v && setTextMode(v)" />
   <button v-else-if="id === 't.wrap'" v-show="S.customize || textAsWritten" class="icon-btn" :class="{ on: textView.wrap }" v-tooltip.bottom="withKey($t('layout.tips.wrap'), 'text.wrap')" @click="toggleText('wrap')"><AppIcon name="text-wrap" :size="19" /></button>
   <button v-else-if="id === 't.lines'" v-show="S.customize || textAsWritten" class="icon-btn" :class="{ on: textView.lines }" v-tooltip.bottom="withKey($t('layout.tips.lines'), 'text.lines')" @click="toggleText('lines')"><AppIcon name="list-numbers" :size="19" /></button>
@@ -481,17 +552,15 @@ const dlFailed = computed(() => (DL.loaded ? DL.summary.failed : S.status.downlo
 .v-count { margin-left: calc(0.42rem * var(--g)); white-space: nowrap; }
 .v-group { margin-left: calc(0.56rem * var(--g)); }
 .v-files { display: inline-flex; align-items: center; gap: calc(0.28rem * var(--g)); white-space: nowrap; }
-.v-zoom { display: inline-flex; align-items: center; gap: calc(0.56rem * var(--g)); margin-left: calc(1.26rem * var(--g)); }
-.zoom-range { width: round(9.09rem, 1px); margin: 0 calc(0.56rem * var(--g)); }
-.pct { min-width: round(3.08rem, 1px); }
+.v-zoom { display: inline-flex; align-items: center; gap: 1px; }
+.pct { min-width: round(3.64rem, 1px); justify-content: center; touch-action: none; }
 .icon-btn.wide { width: 100%; justify-content: flex-start; gap: calc(0.56rem * var(--g)); padding: 0 calc(0.56rem * var(--g)); }
 .action-name { min-width: 0; }
 .pad { padding: calc(0.28rem * var(--g)) calc(0.7rem * var(--g)); flex: none; }
 .spacer { flex: 1; min-width: round(0.56rem, 1px); }
 .title { font-weight: 500; font-size: 1.08rem; margin-left: calc(0.56rem * var(--g)); max-width: 30vw; }
 .title-wrap { min-width: 0; }
-.zoom { margin-left: calc(1.68rem * var(--g)); gap: 0.14rem; }
-.zoom.pad { margin-left: 0; }
+.zoom { gap: 0.14rem; }
 .size-slider { width: round(6.99rem, 1px); margin: 0 calc(0.56rem * var(--g)); }
 .zoom.pad .size-slider { flex: 1; }
 .icon-btn.small { min-width: round(1.54rem, 1px); height: round(1.68rem, 1px); padding: 0 calc(0.21rem * var(--g)); gap: 1px; }

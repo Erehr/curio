@@ -12,7 +12,7 @@ import RadioButton from 'openvue/radiobutton'
 import AppListboxTristate from '../shared/AppListboxTristate.vue'
 import AppCheckboxTristate from '../shared/AppCheckboxTristate.vue'
 import DatePicker from 'openvue/datepicker'
-import { S, emptyFilters } from '../app/state.js'
+import { S, emptyFilters, DEFAULT_UI } from '../app/state.js'
 import { saveUi } from '../app/preferences.js'
 import { requestSearch, viewRequest } from '../library/results.js'
 import { filterQuery, fullQuery, storeSavedFilters, fieldPickActive, filterKindOf, formatFieldText, indexedFields, ownerName, ownerIcon, fieldIcon, groupFields } from './query.js'
@@ -425,6 +425,13 @@ function togglePin(id) {
   else S.ui.pinnedFilters.push(id)
   saveUi()
 }
+// the bar's filters are one list for every layout and screen, so Edit layout's Reset leaves them; this puts back the default ones in their order
+const pinsDefault = computed(() => DEFAULT_UI().pinnedFilters.join() === S.ui.pinnedFilters.join())
+function restorePins() {
+  S.ui.pinnedFilters = DEFAULT_UI().pinnedFilters
+  pinPop.value.hide()
+  saveUi()
+}
 // a filter chosen in More filters: one on the bar opens there; any other comes onto the bar for this once, and leaves it when its menu closes with nothing chosen or when it is cleared later
 const trying = ref(null)
 async function useFilter(id) {
@@ -528,7 +535,13 @@ watch(() => filterQuery(), () => requestSearch(150))
         maxHeight="70vh"
         @select="(it) => useFilter(it.id)"
         @pin="(it) => togglePin(it.id)"
-      />
+      >
+        <template #footer>
+          <div class="pins-foot">
+            <button type="button" class="pins-reset" :disabled="pinsDefault" @click="restorePins"><AppIcon name="restore" :size="16" />{{ $t('filters.bar.restorePins') }}</button>
+          </div>
+        </template>
+      </AppGroupedList>
     </Popover>
 
     <Popover ref="pop" class="fpop" @show="focusSearch" @hide="onHide">
@@ -668,6 +681,11 @@ watch(() => filterQuery(), () => requestSearch(150))
 </template>
 
 <style scoped>
+.pins-foot { border-top: 1px solid var(--border); margin-top: calc(0.28rem * var(--g)); padding-top: calc(0.28rem * var(--g)); }
+.pins-reset { display: flex; align-items: center; gap: calc(0.49rem * var(--g)); width: 100%; height: round(2.1rem * var(--row), 1px); padding: 0 calc(0.49rem * var(--g)); border: 0; border-radius: calc(5px * var(--r)); background: transparent; color: var(--text); font: inherit; cursor: pointer; text-align: left; }
+.pins-reset :deep(svg) { color: var(--text-muted); flex: none; }
+.pins-reset:hover:not(:disabled) { background: var(--hover); }
+.pins-reset:disabled { color: var(--text-faint); cursor: default; }
 .f-right { margin-left: auto; display: inline-flex; align-items: center; gap: 0.14rem; flex: none; }
 .f-sep { width: 1px; height: round(1.26rem, 1px); margin: 0 calc(0.28rem * var(--g)); background: var(--border); }
 .chip-picked { max-width: 12.59rem; }

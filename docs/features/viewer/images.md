@@ -3,17 +3,18 @@
 Curio's image viewer displays still pictures, pixel art, transparent assets, animations, Live Photos and camera RAW + JPEG pairs. Opening a picture places the cached thumbnail at fitted dimensions first, swaps in a window-sized preview decoded in 256 px steps and loads sharper pixels as you zoom in.
 
 <figure class="curio-shot" markdown>
-![Curio built-in image viewer with zoom slider, toolbar actions and Inspector](../../assets/screenshots/viewer.png)
-<figcaption>Curio's image viewer showing asset index, logarithmic zoom slider, viewer toolbar controls and Inspector metadata.</figcaption>
+![Curio built-in image viewer with zoom controls, toolbar actions and Inspector](../../assets/screenshots/viewer.png)
+<figcaption>Curio's image viewer showing asset index, zoom controls, viewer toolbar controls and Inspector metadata.</figcaption>
 </figure>
 
 ## Zoom & pan
 
-Zooming is logarithmic from **10%** to **1000%**, so every wheel notch, slider step and zoom drag scales perceived size by the same proportion.
+Zooming runs from **10%** to **1000%**. The wheel and zoom drags are logarithmic, so every notch and pixel scales the perceived size by the same proportion.
 
-- **Fit to window**: Press ++ctrl+0++ or click **Fit** in the toolbar to fit and recenter the picture. By default, small pictures stay at 100% instead of stretching to fill the stage.
-- **Actual size (1:1)**: Click **Actual size** in the toolbar to view pixels at 100%, or click the zoom percentage readout to toggle between **Fit** and **100%**. Change the opening default under **Settings › Preview › Image viewer › Default zoom** (**Fit** or **Original size**).
-- **Step zoom**: Press ++ctrl+equal++ or ++ctrl+minus++ (1.25x per press), or drag the zoom slider (snaps to 25%, 50%, 100%, 200% and 400%). You can also use ++ctrl++ + mouse wheel or right-drag up and down (160 px doubles or halves zoom at the pointer).
+- **Fit to window**: Press ++ctrl+0++ or click **Fit** in the toolbar to fill the stage and recenter the picture, enlarging a small one. On opening, small pictures stay at their own size instead.
+- **Actual size (1:1)**: The **Fit** button switches to **Actual size** once the picture fits, to view pixels at 100%. Change the opening default under **Settings › Preview › Image viewer › Default zoom** (**Fit** or **Original size**).
+- **Step zoom**: Click **−** or **+** beside the zoom percentage, or press ++ctrl+equal++ or ++ctrl+minus++, to step through 10%, 25%, 50%, 75%, 100%, 125%, 150%, 200%, 300%, 400%, 600%, 800% and 1000%. Click the percentage to pick one of them, **Actual size** or **Fit**.
+- **Smooth zoom**: Drag the zoom percentage right or up with either mouse button, use ++ctrl++ + mouse wheel, or right-drag up and down over the picture (160 px doubles or halves zoom at the pointer).
 - **Pan**: Left-drag anywhere on a zoomed picture to pan, or set **Settings › Controls › Mouse wheel in the viewer** to **Pan**. Pan bounds clamp to the picture's edges so the image cannot drift off-screen.
 - **Keep zoom across assets**: Turn on **Settings › Preview › Image viewer › Remember zoom** to preserve zoom level and pan position while stepping through assets.
 

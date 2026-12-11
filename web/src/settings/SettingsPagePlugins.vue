@@ -158,7 +158,7 @@ function togglePerm(p, perm, on) {
             <Button :label="$t('settings.plugins.more.rescanAll')" severity="secondary" text size="small" :disabled="!p.enabled || !!p.problem" @click="readAllAgain(p)" />
           </div>
           <!-- the plugin's own settings page -->
-          <div v-if="p.settings && p.enabled && !p.problem" class="plug-settings" :style="{ height: (settingsHeight[p.id] ?? 48) + 'px' }" @click.stop><PluginFrame :plugin="p.id" :page="p.settings" role="settings" @height="(h) => (settingsHeight[p.id] = h)" /></div>
+          <div v-if="p.settings && p.enabled && !p.problem" class="plug-settings" :class="{ ready: settingsHeight[p.id] > 0 }" :style="{ height: (settingsHeight[p.id] ?? 1) + 'px' }" @click.stop><PluginFrame :plugin="p.id" :page="p.settings" role="settings" @height="(h) => (settingsHeight[p.id] = h)" /></div>
           <div class="s-desc">{{ countsText(p) }}</div>
           <div v-if="p.requested.length" class="perm-box">
             <span class="s-field-label">{{ $t('settings.plugins.more.permissions') }}</span>
@@ -177,6 +177,7 @@ function togglePerm(p, perm, on) {
 .s-exp-item.off > .s-exp-head :is(.s-meta, .plug-icon) { opacity: 0.5; }
 .plug-icon { flex: none; width: round(2.1rem, 1px); height: round(2.1rem, 1px); display: flex; align-items: center; justify-content: center; border-radius: calc(7px * var(--r)); background: var(--surface-3); color: var(--text-muted); }
 .s-exp-item.open .plug-icon { background: var(--surface-2); }
-.plug-settings { max-height: 70vh; border-radius: calc(8px * var(--r)); overflow: hidden; background: var(--surface); }
+.plug-settings { border-radius: calc(8px * var(--r)); overflow: hidden; background: var(--surface); }
+.plug-settings:not(.ready) { background: transparent; }
 .perm-box { display: flex; flex-direction: column; gap: calc(0.42rem * var(--g)); padding-top: calc(0.28rem * var(--g)); }
 </style>

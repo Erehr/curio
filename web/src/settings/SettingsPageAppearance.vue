@@ -334,7 +334,7 @@ onSettingsReset(() => (userCssDraft.value = ''))
 .theme-edit-row { flex-wrap: wrap; row-gap: calc(0.49rem * var(--g)); }
 .theme-name-in { width: round(14rem, 1px); }
 .token-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(0.42rem * var(--g)) calc(1.26rem * var(--g)); }
-.token-key { flex: 1; min-width: 0; font-family: var(--mono-font); font-size: 0.85rem; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.token-key { flex: 1; min-width: 0; font-size: 0.85rem; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .token-value { flex: 0 0 7.6rem; min-width: 0; }
 .code-area { width: 100%; }
 @container (max-width: 34rem) {

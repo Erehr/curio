@@ -181,13 +181,12 @@ fn font_entry(m: &mut Manifest) {
     let decl = serde_json::json!({
         "id": m.id, "name": m.name,
         "formats": [{ "exts": m.formats[0].exts, "kind": "font", "viewer": "", "thumbnail_page": { "page": "", "size": 512 },
-            "screen": { "id": "fonts", "title": "Fonts", "icon": "typography", "toolbar": ["v.back", "v.count", "v.group", "breadcrumb", "spacer", "sample", "waterfall", "glyphs", "details", "size", "face", "look", "v.strip", "nav"], "inspector": ["curio.fonts.info"] } }],
+            "screen": { "id": "fonts", "title": "Fonts", "icon": "typography", "toolbar": ["v.back", "v.count", "v.group", "spacer", "v.zoom", "sample", "waterfall", "glyphs", "details", "face", "look", "v.strip", "v.open", "v.reveal", "nav"], "inspector": ["curio.fonts.info"] } }],
         "viewer_tools": [
             { "id": "sample", "title": "Sample text", "icon": "align-left", "kind": "button" },
             { "id": "waterfall", "title": "Waterfall", "icon": "text-size", "kind": "button" },
             { "id": "glyphs", "title": "Glyphs", "icon": "layout-grid", "kind": "button" },
             { "id": "details", "title": "Details", "icon": "info-circle", "kind": "button" },
-            { "id": "size", "title": "Text size", "icon": "text-resize", "kind": "slider" },
             { "id": "face", "title": "Face", "icon": "stack-2", "kind": "button" },
             { "id": "look", "title": "Appearance", "icon": "palette", "kind": "button" }
         ],
@@ -215,19 +214,19 @@ fn book_entry(m: &mut Manifest) {
     let decl = serde_json::json!({
         "id": m.id, "name": m.name,
         "formats": [
-            { "exts": ["cbz", "cb7"], "kind": "archive", "viewer": "", "screen": { "id": "reader", "title": "Reader", "icon": "book", "toolbar": ["v.back", "v.count", "v.group", "breadcrumb", "spacer", "place", "v.contents", "v.bookmarks", "v.search", "grid", "gridStyle", "layout", "look", "v.strip", "nav"], "inspector": ["curio.reader.genres", "curio.reader.reading", "curio.reader.book", "curio.reader.series"] } },
+            { "exts": ["cbz", "cb7"], "kind": "archive", "viewer": "", "screen": { "id": "reader", "title": "Reader", "icon": "book", "toolbar": ["v.back", "v.count", "v.group", "spacer", "v.zoom", "place", "v.contents", "v.bookmarks", "v.search", "grid", "gridStyle", "layout", "look", "v.fit", "v.strip", "v.open", "v.reveal", "nav"], "inspector": ["curio.reader.genres", "curio.reader.reading", "curio.reader.book", "curio.reader.series"] } },
             { "exts": ["pdf"], "kind": "document", "viewer": "" },
             { "exts": ["epub", "fb2", "fbz", "mobi", "azw3", "azw", "prc"], "kind": "document", "type": "Books", "viewer": "" }
         ],
         "viewer_tools": [
-            { "id": "place", "title": "Progress", "icon": "progress", "kind": "slider" },
+            { "id": "place", "title": "Progress", "icon": "progress", "kind": "text" },
+            { "id": "placeSlider", "title": "Progress slider", "icon": "progress", "kind": "slider" },
             { "id": "chapter", "title": "Chapter", "icon": "list", "kind": "text" },
             { "id": "grid", "title": "Page grid", "icon": "layout-grid", "kind": "button" },
             { "id": "gridStyle", "title": "Grid style", "icon": "layout-dashboard", "kind": "button" },
             { "id": "double", "title": "Double page", "icon": "book", "kind": "button" },
             { "id": "continuous", "title": "Continuous", "icon": "layout-rows", "kind": "button" },
             { "id": "rtl", "title": "Right to left", "icon": "text-direction-rtl", "kind": "button" },
-            { "id": "fit", "title": "Fit", "icon": "maximize", "kind": "button" },
             { "id": "layout", "title": "Layout", "icon": "layout", "kind": "button" },
             { "id": "look", "title": "Appearance", "icon": "adjustments-horizontal", "kind": "button" }
         ],
@@ -269,7 +268,7 @@ fn model_entry(m: &mut Manifest) {
         "id": m.id, "name": m.name,
         "formats": [
             { "exts": ["stl", "3mf", "ply", "glb"], "kind": "model", "viewer": "", "thumbnail_page": { "page": "", "size": 512 },
-              "screen": { "id": "models", "title": "3D models", "icon": "cube", "toolbar": ["v.back", "v.count", "v.group", "breadcrumb", "spacer", "fit", "grid", "edges", "textures", "details", "look", "v.strip", "nav"], "inspector": ["curio.models.info"] } },
+              "screen": { "id": "models", "title": "3D models", "icon": "cube", "toolbar": ["v.back", "v.count", "v.group", "spacer", "grid", "edges", "textures", "details", "look", "v.fit", "v.strip", "v.open", "v.reveal", "nav"], "inspector": ["curio.models.info"] } },
             { "exts": ["obj"], "kind": "model", "viewer": "", "thumbnail_page": { "page": "", "size": 512 },
               "companions": [{ "role": "materials", "files": ["{stem}.mtl"] }] },
             { "exts": ["gltf"], "kind": "model", "viewer": "", "thumbnail_page": { "page": "", "size": 512 },
@@ -277,7 +276,6 @@ fn model_entry(m: &mut Manifest) {
             { "exts": ["fbx", "3ds", "dae", "ifc"], "kind": "model" }
         ],
         "viewer_tools": [
-            { "id": "fit", "title": "Fit", "icon": "focus-centered", "kind": "button" },
             { "id": "grid", "title": "Floor grid", "icon": "grid-4x4", "kind": "button" },
             { "id": "edges", "title": "Edges", "icon": "polygon", "kind": "button" },
             { "id": "textures", "title": "Textures", "icon": "texture", "kind": "button" },

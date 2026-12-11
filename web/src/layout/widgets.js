@@ -6,7 +6,7 @@
 import { t } from '../shared/i18n.js'
 
 // key and icon; the names are `layout.screens.<key>` in the catalogs
-const SCREENS = [['main', 'layout-grid'], ['folder', 'folder'], ['selection', 'select'], ['tags', 'bookmark'], ['image', 'photo'], ['video', 'player-play'], ['other', 'file']]
+const SCREENS = [['main', 'layout-grid'], ['folder', 'folder'], ['tags', 'bookmark'], ['image', 'photo'], ['video', 'player-play'], ['audio', 'music'], ['other', 'file']]
 
 /** A Format plugin's screen for the files its viewer page shows (`<plugin>/<id>`). */
 export const screenKey = (v) => `${v.plugin}/${v.screen.id}`
@@ -105,7 +105,6 @@ export const WIDGETS = {
   'v.open': { icon: 'external-link', group: 'viewer', form: 'launcher' },
   'v.flip': { icon: 'flip-vertical', group: 'viewer', form: 'launcher' },
   'v.rotate': { icon: 'rotate-clockwise-2', group: 'viewer', form: 'launcher' },
-  'v.actual': { icon: 'circle-dashed-number-1', group: 'viewer', form: 'launcher' },
   'v.fit': { icon: 'arrows-maximize', group: 'viewer', form: 'launcher' },
   'v.strip': { icon: 'layout-bottombar', group: 'viewer', form: 'launcher' },
   'v.live': { icon: 'live-photo', group: 'viewer', form: 'launcher' },
@@ -195,18 +194,19 @@ export function widgetInfo(id, contrib = null, fields = null, actions = null) {
 }
 
 const HEADER_ROW = ['b.menu', 'spacer@2', 'b.add', 'b.libswitch', 'b.library']
-// core item metadata shown in every viewer's default Inspector; each viewer appends only its own format widgets
-export const VIEWER_BASE = ['w.name', 'w.annotation', 'w.url', 'w.rating', 'w.tags', 'w.folders', 'w.parts', 'w.properties', 'w.fields']
-// what the Inspector shows while items are selected in the grid (format widgets hide automatically when empty)
-const SELECTION_DEFAULT = ['w.preview', 'w.palette', ...VIEWER_BASE, 'exif.camera', 'ai.generation', 'ai.model', 'ai.triggers', 'curio.fonts.info', 'curio.reader.genres', 'curio.reader.reading', 'curio.reader.book', 'curio.reader.series', 'curio.models.info', 'audio.tags', 'audio.info', 'video.info', 'w.batch']
-const VIEWER_INSPECTOR = {
-  image: ['w.palette', ...VIEWER_BASE, 'exif.camera', 'ai.generation', 'ai.model', 'ai.triggers'],
-  video: [...VIEWER_BASE, 'video.info', 'audio.info'],
-  other: [...VIEWER_BASE, 'audio.tags', 'audio.info'],
+// the metadata of an item, in the Inspector of every kind
+const ITEM_FIELDS = ['w.name', 'w.annotation', 'w.url', 'w.rating', 'w.tags', 'w.folders', 'w.parts', 'w.properties', 'w.fields']
+/** A kind's Inspector, for items of it selected in the grid and the one open in the viewer: Curio's item widgets with the kind's own, and batch editing for several. */
+export const itemInspector = (own = []) => ['w.preview', ...ITEM_FIELDS, ...own.filter((id) => !ITEM_FIELDS.includes(id)), 'w.batch']
+const ITEM_INSPECTOR = {
+  image: ['w.preview', 'w.palette', ...ITEM_FIELDS, 'exif.camera', 'ai.generation', 'ai.model', 'ai.triggers', 'w.batch'],
+  video: itemInspector(['video.info', 'audio.info']),
+  audio: itemInspector(['audio.tags', 'audio.info']),
+  other: itemInspector(),
 }
-export const VIEWER_SCREENS = ['image', 'video', 'other']
-export const isViewerScreen = (screen) => VIEWER_SCREENS.includes(screen) || screen.includes('/')
-export const isItemScreen = (screen) => screen === 'selection' || isViewerScreen(screen)
+// the screens items show on, whose Inspector is the one a selection of them gets; Format plugins' screens are those of items too
+export const ITEM_SCREENS = ['image', 'video', 'audio', 'other']
+export const isItemScreen = (screen) => ITEM_SCREENS.includes(screen) || screen.includes('/')
 export const PANELS = ['library', 'inspector']
 // the views every library has, each a widget of its own
 export const QUICK = ['q.all', 'q.uncategorized', 'q.untagged', 'q.recent', 'q.random', 'q.missing', 'q.tags', 'q.trash']
@@ -226,39 +226,37 @@ export function defaultZones(sections = { smart: true, folders: true, tags: fals
 }
 
 const VIEW_BAR_START = ['v.back', 'v.count', 'v.group']
-const VIEW_BAR_END = ['v.strip', 'nav']
+const VIEW_BAR_END = ['v.strip', 'v.open', 'v.reveal', 'nav']
 const SCREEN_TOPS = {
   tags: ['librarytoggle', 'nav', 'title', 'spacer', 'tagview', 'tagsort', 'search'],
-  image: [...VIEW_BAR_START, 'v.zoom', 'spacer', 'v.live', 'v.pair', 'v.reveal', 'v.open', 'v.flip', 'v.rotate', 'v.actual', 'v.fit', ...VIEW_BAR_END],
-  video: [...VIEW_BAR_START, 'spacer', 'v.reveal', 'v.open', 'v.flip', 'v.rotate', ...VIEW_BAR_END],
-  other: [...VIEW_BAR_START, 'v.zoom', 'spacer', 'v.search', 't.mode', 't.wrap', 't.lines', 't.colors', 'v.reveal', 'v.open', 'v.actual', ...VIEW_BAR_END],
+  image: [...VIEW_BAR_START, 'spacer', 'v.zoom', 'v.live', 'v.pair', 'v.flip', 'v.rotate', 'v.fit', ...VIEW_BAR_END],
+  video: [...VIEW_BAR_START, 'spacer', 'v.flip', 'v.rotate', ...VIEW_BAR_END],
+  audio: [...VIEW_BAR_START, 'spacer', ...VIEW_BAR_END],
+  other: [...VIEW_BAR_START, 'spacer', 'v.zoom', 'v.search', 't.mode', 't.wrap', 't.lines', 't.colors', 'v.fit', ...VIEW_BAR_END],
 }
 
 /** A Format plugin's screen's toolbar as it declares it: its own tools by their ids, Curio's widgets by their names where no tool takes them. */
 export function pluginToolbar(v, contrib) {
   const tools = (contrib?.viewerTools || []).filter((t) => t.plugin === v.plugin)
-  const ids = v.screen.toolbar?.length ? v.screen.toolbar : ['v.back', 'v.count', 'v.group', 'breadcrumb', 'spacer', ...tools.map((t) => t.id), 'v.strip', 'nav']
+  const ids = v.screen.toolbar?.length ? v.screen.toolbar : [...VIEW_BAR_START, 'spacer', ...tools.map((t) => t.id), ...VIEW_BAR_END]
   return ids.map((id) => (tools.some((t) => t.id === id) ? toolKey({ plugin: v.plugin, id }) : WIDGETS[baseOf(id)] ? id : null)).filter(Boolean)
 }
 
 /** What a screen shows until it is given a layout of its own: the main one, with its own toolbar and Inspector. */
 export function screenDefaults(screen, main) {
-  if (screen === 'selection') return { ...main, inspector: [PIN_TOP, ...SELECTION_DEFAULT, PIN_BOTTOM] }
   if (!SCREEN_TOPS[screen]) return main
-  const ins = screen === 'tags' ? ['t.best'] : VIEWER_INSPECTOR[screen] || VIEWER_BASE
+  const ins = screen === 'tags' ? ['t.best'] : ITEM_INSPECTOR[screen] || itemInspector()
   return { ...main, toolbar: SCREEN_TOPS[screen], filterbar: [], inspector: [PIN_TOP, ...ins, PIN_BOTTOM] }
 }
 
-/** Whether a widget belongs on a screen: viewer controls on viewer screens, batch edit on Selection, item metadata on Selection and viewers, the rest where nothing is selected. */
+/** Whether a widget belongs on a screen: viewer controls and widgets for selected items on the items' screens, the rest where nothing is selected. */
 export function fitsScreen(p, screen) {
-  const viewer = isViewerScreen(screen)
   const items = isItemScreen(screen)
   if (p.id === 't.best') return screen === 'tags'
-  if (p.id === 'search') return !viewer
+  if (p.id === 'search') return !items
   // a viewer page's controls on its own plugin's screens
   if (p.tool) return screen.startsWith(`${p.tool.plugin}/`)
-  if (p.group === 'viewer') return viewer
-  if (p.when === 'many') return screen === 'selection'
+  if (p.group === 'viewer') return items
   if (p.when === 'none') return !items
   if (p.when) return items
   return true

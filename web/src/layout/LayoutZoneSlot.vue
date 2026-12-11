@@ -54,6 +54,8 @@ const viewOff = computed(() => !!info.value?.display && !S.customize && L().layo
 // in-document search, contents and bookmarks show only while the open viewer supplies them
 const searchOff = computed(() => base.value === 'v.search' && !S.customize && !viewerSearch.available)
 const navOff = computed(() => !S.customize && ((base.value === 'v.contents' && (!viewerNav.available || !viewerNav.contents.length)) || (base.value === 'v.bookmarks' && !viewerNav.available)))
+// a viewer's widget in a kind's Inspector waits for an item of it to be open, as the grid's selection shares that Inspector
+const viewerOff = computed(() => !S.customize && !S.viewer && info.value?.group === 'viewer')
 const headOnly = computed(() => !props.popup && S.customize && props.mode !== 'bar' && (info.value?.scroll || info.value?.when))
 // too wide for where it sits: its icon, opening it in a popup (in a toolbar a widget about the selection waits, greyed; in a compact sidebar it hides like in an open one)
 const collapsed = computed(() => {
@@ -83,7 +85,7 @@ function remove() {
 </script>
 
 <template>
-  <div v-if="info && (applies || S.customize || (collapsed && mode === 'bar')) && !empty && !filtersOff && !toolOff && !viewOff && !searchOff && !navOff" class="slot" :class="['part-' + base.replace('.', '-'), { 'popup-part': popup }]" :data-drop="S.customize && !popup ? `zone:${zone}:${index}` : undefined">
+  <div v-if="info && (applies || S.customize || (collapsed && mode === 'bar')) && !empty && !filtersOff && !toolOff && !viewOff && !searchOff && !navOff && !viewerOff" class="slot" :class="['part-' + base.replace('.', '-'), { 'popup-part': popup }]" :data-drop="S.customize && !popup ? `zone:${zone}:${index}` : undefined">
     <LayoutZoneSlotCollapsedWidget v-if="collapsed" :id="base" :info="info" :mode="mode" :disabled="!applies && !S.customize" :keep="kept ? keep : null"><LayoutZoneSlot v-if="!kept" :id="id" :zone="zone" :index="index" mode="panel" popup /></LayoutZoneSlotCollapsedWidget>
     <div v-else-if="headOnly" class="edit-head"><AppIcon :name="info.icon" :size="16" /><span class="ellipsis grow">{{ info.label }}</span><AppIcon name="chevron-right" :size="15" class="faint" /></div>
     <template v-else>

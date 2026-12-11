@@ -140,8 +140,8 @@ export class Surface {
     // pages kept at their own size: a page's pixel to a pixel of the screen, where its size is known
     const dpr = window.devicePixelRatio || 1
     const caps = o.enlarge ? null : this.groups.map((g) => (g.every((p) => this.pages[p].h) ? Math.max(...g.map((p) => this.pages[p].h)) / dpr : Infinity))
-    // in a column every page is as wide as the others; the page width is a share of the view's
-    const share = Math.min(100, Math.max(10, o.pageWidth || 100)) / 100
+    // page width caps width in continuous and fit-width modes; fit-page and fit-height size to the full stage
+    const share = o.continuous || o.fit === 'width' ? Math.min(100, Math.max(10, o.pageWidth || 100)) / 100 : 1
     this.col = column(this.groups, this.pages.map((p) => p.aspect), { width: Math.floor(this.W * share), height: this.H, fit: o.continuous ? 'width' : o.fit, gap, zoom: this.zoom, caps })
     if (o.continuous) {
       this.stripW = Math.max(this.W, this.col.widest)

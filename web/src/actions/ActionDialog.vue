@@ -226,7 +226,7 @@ const stepTypes = computed(() => [...STEP_TYPES.map(([id, value]) => [id, t(`act
 .head-row { display: flex; gap: calc(0.84rem * var(--g)); align-items: flex-end; }
 .ad-field { display: flex; flex-direction: column; gap: calc(0.28rem * var(--g)); min-width: 0; }
 .keys { width: round(14.2rem, 1px); flex: none; }
-.s-mono { font-family: var(--mono-font); font-size: 0.85rem; }
+.s-mono { font-size: 0.85rem; }
 .lbl { font-size: 0.82rem; font-weight: 500; color: var(--text-muted); }
 .lbl i { font-style: normal; color: var(--text-faint); }
 .steps-card { background: var(--surface-2); border-radius: calc(8px * var(--r)); overflow: hidden; }
