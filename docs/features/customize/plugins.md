@@ -32,7 +32,7 @@ Open **Settings › Plugins** to manage built-in format families, add external p
 Enabled plugins add their features to the matching areas of Curio:
 
 - **Widgets**: Appear in the Inspector or Library sidebar for matching asset types and extensions. Move or pin them in **Edit layout**.
-- **Tabs**: Appear in the Library sidebar alongside built-in views and Tag manager.
+- **Views**: Appear in the Library sidebar alongside built-in views and Tag manager.
 - **Windows & actions**: Open from the **Plugins** menu, the **Item menu**, the toolbar or their shortcuts in **Settings › Shortcuts**.
 
 ## Conflicts & tools
@@ -51,6 +51,6 @@ After turning on a format plugin on an existing library:
 ## Reload & remove
 
 - **Reload**: Click the **Reload** icon in **Settings › Plugins** after editing `plugin.json`, HTML pages or scripts during development.
-- **Disable**: Turning a plugin off hides its widgets, tabs, formats and actions without deleting your library data or saved plugin data.
+- **Disable**: Turning a plugin off hides its widgets, views, formats and actions without deleting your library data or saved plugin data.
 - **Remove plugin**: Externally added plugins show a **Remove plugin** button that unlinks the folder from Curio without deleting files on disk.
 - **Retained data**: Private plugin data stays in SQLite while a plugin is disabled. To inspect or remove values extracted by a disabled plugin, click **Clean up** in **Settings › Fields** (or use the [Fields API](../../api/operations/field.md#field-cleanup)).

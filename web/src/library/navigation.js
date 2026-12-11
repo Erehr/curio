@@ -199,7 +199,7 @@ export function goForward() {
 export function scopeTitle() {
   const { kind, id } = S.scope
   if (S.view === 'tags') return S.tagTitle || t('library.allTags', { count: S.sidebar.tags.length })
-  if (S.view.startsWith('tab:')) return S.contrib.tabs?.find((t) => `tab:${t.plugin}/${t.id}` === S.view)?.title || t('library.plugin')
+  if (S.view.startsWith('view:')) return S.contrib.views?.find((v) => `view:${v.plugin}/${v.id}` === S.view)?.title || t('library.plugin')
   if (['all', 'favorites', 'uncategorized', 'untagged', 'recent', 'random', 'trash', 'missing'].includes(kind)) return t(`library.views.${kind}`)
   const find = (list) => list.find((x) => x.id === id)
   if (kind === 'folder') return find(S.sidebar.folders)?.name || t('library.views.folder')
@@ -207,7 +207,7 @@ export function scopeTitle() {
   if (kind === 'smartBucket') {
     const sf = find(S.sidebar.smart)
     const v = S.scope.path || ''
-    const label = sf?.group_by === 'rating' ? (Number(v) ? `${v} ★` : t('filters.value.none')) : sf?.group_by === 'kind' ? t(`filters.kindNames.${v}`) : sf?.group_by === 'ext' ? v.toUpperCase() : v
+    const label = sf?.group_by === 'rating' ? (v === 'favorite' ? t('filters.bar.favorite') : v === 'explicit' ? t('filters.bar.explicit') : Number(v) ? `${v} ★` : t('filters.value.none')) : sf?.group_by === 'kind' ? t(`filters.kindNames.${v}`) : sf?.group_by === 'ext' ? v.toUpperCase() : v
     return sf ? `${sf.name} › ${label}` : label
   }
   if (kind === 'tag') return '# ' + (find(S.sidebar.tags)?.name || t('library.views.tag'))

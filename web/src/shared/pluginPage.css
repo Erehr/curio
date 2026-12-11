@@ -10,7 +10,7 @@
 
 /* thin themed progress bar */
 .progress { width: 100%; height: 0.28rem; border-radius: var(--round); background: var(--button); overflow: hidden; }
-.progress > span { display: block; height: 100%; background: var(--accent); border-radius: var(--round); transition: width 0.15s ease; }
+.progress > span { display: block; height: 100%; background: var(--accent); border-radius: var(--round); transition: width var(--anim) ease; }
 .progress > span.indet { width: 35% !important; animation: progress-slide 1.1s infinite ease-in-out; }
 @keyframes progress-slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(320%); } }
 
@@ -36,7 +36,7 @@
 .thumb figcaption { font-size: 0.85rem; color: var(--grid-caption); }
 
 /* the Library-like side column */
-.sidebar { display: flex; flex-direction: column; gap: 1px; padding: calc(0.56rem * var(--g)); width: round(15.38rem, 1px); height: 100%; box-sizing: border-box; overflow-y: auto; background: var(--panel); border-right: 1px solid var(--border); }
+.sidebar { display: flex; flex-direction: column; gap: 1px; padding: calc(0.56rem * var(--g)) var(--pane-pad); width: round(15.38rem, 1px); height: 100%; box-sizing: border-box; overflow-y: auto; background: var(--panel); border-right: 1px solid var(--border); }
 .side-head { margin: calc(0.84rem * var(--g)) calc(0.56rem * var(--g)) calc(0.28rem * var(--g)); font-size: 0.92rem; font-weight: 500; color: var(--text-faint); }
 .side-item { display: flex; align-items: center; gap: calc(0.56rem * var(--g)); height: round(2.1rem * var(--row), 1px); padding: 0 calc(0.56rem * var(--g)); border-radius: calc(6px * var(--r)); color: var(--text); cursor: default; font-size: 1rem; }
 .side-item .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -47,7 +47,7 @@
 /* a window's page: heading, body (with a side column), footer with the buttons on the right */
 :root.curio-kit body:has(> .page) { margin: 0; padding: 0; overflow: hidden; }
 .page { display: flex; flex-direction: column; height: 100vh; }
-.page-head { display: flex; align-items: center; gap: calc(0.56rem * var(--g)); min-height: round(3.36rem, 1px); padding: 0 calc(1.12rem * var(--g)); border-bottom: 1px solid var(--border); flex: none; }
+.page-head { display: flex; align-items: center; gap: calc(0.56rem * var(--g)); min-height: round(3.36rem, 1px); padding: 0 var(--pane-pad); border-bottom: 1px solid var(--border); flex: none; }
 .page-head .title { font-weight: 500; font-size: 1.08rem; }
 .page-head .grow { flex: 1; }
 /* in a window of its own, or as a tab, Curio's own bar names the page, so the page's header keeps only its controls, or goes; the page shows what is behind it, as the app's own views do */
@@ -56,14 +56,14 @@
 :root.curio-kit:is(.curio-role-window, .curio-role-tab) body { background: transparent; }
 .page-main { display: flex; flex: 1; min-height: 0; }
 .page-side { flex: none; }
-.page-body { flex: 1; min-width: 0; overflow: auto; padding: calc(1.12rem * var(--g)); display: flex; flex-direction: column; gap: calc(0.98rem * var(--g)); }
-.page-foot { display: flex; align-items: center; justify-content: flex-end; gap: calc(0.56rem * var(--g)); padding: calc(0.7rem * var(--g)) calc(1.12rem * var(--g)); border-top: 1px solid var(--border); flex: none; }
+.page-body { flex: 1; min-width: 0; overflow: auto; padding: var(--pane-pad); display: flex; flex-direction: column; gap: calc(0.98rem * var(--g)); }
+.page-foot { display: flex; align-items: center; justify-content: flex-end; gap: calc(0.56rem * var(--g)); padding: calc(0.7rem * var(--g)) var(--pane-pad); border-top: 1px solid var(--border); flex: none; }
 .page-foot .grow { flex: 1; }
 /* over a window's material the panels let it through, as the app's own do; --fx-side comes with the theme */
 :root.fx-see-through .sidebar { background: color-mix(in srgb, var(--panel) var(--fx-side), transparent); }
 :root.fx-see-through .section { background: color-mix(in srgb, var(--surface) var(--fx-side), transparent); }
 :root.fx-see-through.fx-inactive { --fx-panel: 100% !important; --fx-side: 100% !important; }
-.section { display: flex; flex-direction: column; gap: calc(0.7rem * var(--g)); padding: calc(0.98rem * var(--g)) calc(1.12rem * var(--g)); border-radius: calc(10px * var(--r)); background: var(--surface); border: 1px solid var(--border); }
+.section { display: flex; flex-direction: column; gap: calc(0.7rem * var(--g)); padding: calc(0.98rem * var(--g)) var(--pane-pad); border-radius: calc(10px * var(--r)); background: var(--surface); border: 1px solid var(--border); }
 :root.curio-kit .section > h3 { margin: 0; font-size: 1rem; font-weight: 500; color: var(--text); }
 :root.curio-kit .section > p { margin: 0; }
 .form-row { display: grid; grid-template-columns: minmax(6.29rem, max-content) minmax(0, 1fr); align-items: center; gap: calc(0.84rem * var(--g)); min-height: var(--control-h); }
@@ -102,8 +102,8 @@
 /* toggle switch (matches OpenVue ToggleSwitch) */
 .switch { position: relative; display: inline-flex; width: 2.3rem; height: 1.3rem; flex: none; cursor: pointer; }
 .switch input { opacity: 0; width: 0; height: 0; position: absolute; }
-.switch-track { position: absolute; inset: 0; border-radius: var(--round); background: var(--switch-track, var(--button)); transition: background 0.15s; }
-.switch-track::after { content: ''; position: absolute; left: 0.14rem; top: 0.14rem; width: calc(1.3rem - 0.28rem); height: calc(1.3rem - 0.28rem); border-radius: var(--round); background: var(--bg); transition: transform 0.15s; }
+.switch-track { position: absolute; inset: 0; border-radius: var(--round); background: var(--switch-track, var(--button)); transition: background var(--anim); }
+.switch-track::after { content: ''; position: absolute; left: 0.14rem; top: 0.14rem; width: calc(1.3rem - 0.28rem); height: calc(1.3rem - 0.28rem); border-radius: var(--round); background: var(--bg); transition: transform var(--anim); }
 .switch input:checked + .switch-track { background: var(--accent); }
 .switch input:checked + .switch-track::after { transform: translateX(1rem); background: #fff; }
 
@@ -134,14 +134,14 @@
 .tool-page-side { flex: none; width: round(21.2rem, 1px); border-right: 1px solid var(--border); overflow-y: auto; display: flex; flex-direction: column; background: var(--panel); }
 :root.fx-see-through .tool-page-side { background: color-mix(in srgb, var(--panel) var(--fx-side, 85%), transparent); }
 .tool-page-body { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; background: transparent; }
-.tool-page-foot { display: flex; align-items: center; justify-content: flex-end; gap: calc(0.56rem * var(--g)); padding: calc(0.7rem * var(--g)) calc(1.12rem * var(--g)); border-top: 1px solid var(--border); background: transparent; flex: none; }
-.tool-page .side-scope { display: flex; flex-direction: column; gap: calc(0.56rem * var(--g)); padding: calc(0.84rem * var(--g)) calc(0.98rem * var(--g)) calc(0.98rem * var(--g)); border-bottom: 1px solid var(--border); }
+.tool-page-foot { display: flex; align-items: center; justify-content: flex-end; gap: calc(0.56rem * var(--g)); padding: calc(0.7rem * var(--g)) var(--pane-pad); border-top: 1px solid var(--border); background: transparent; flex: none; }
+.tool-page .side-scope { display: flex; flex-direction: column; gap: calc(0.56rem * var(--g)); padding: calc(0.84rem * var(--g)) var(--pane-pad) calc(0.98rem * var(--g)); border-bottom: 1px solid var(--border); }
 .tool-page .scope-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
 .tool-page .scope-title { font-weight: 500; font-size: 0.96rem; }
 .tool-page .scope-hint { font-size: 0.85rem; color: var(--text-faint); margin: 0; line-height: 1.35; }
 .tool-page .scope-actions { display: flex; gap: calc(0.42rem * var(--g)); }
 .tool-page .scope-actions .btn { flex: 1; }
-.tool-page .methods { display: flex; flex-direction: column; gap: calc(0.42rem * var(--g)); padding: calc(0.7rem * var(--g)); }
+.tool-page .methods { display: flex; flex-direction: column; gap: calc(0.42rem * var(--g)); padding: calc(0.7rem * var(--g)) var(--pane-pad); }
 .tool-page .method { flex: none; border-radius: calc(8px * var(--r)); background: var(--surface-2); overflow: hidden; }
 .tool-page .method-head { display: flex; align-items: center; gap: calc(0.56rem * var(--g)); min-height: round(2.8rem, 1px); padding: calc(0.42rem * var(--g)) calc(0.7rem * var(--g)); cursor: pointer; }
 .tool-page .method-head:hover, .tool-page .method.open .method-head { background: var(--hover); }
@@ -159,12 +159,12 @@
 .tool-page .sub-opts.disabled { opacity: 0.45; pointer-events: none; }
 .tool-page .side-label { color: var(--text-muted); font-size: 0.92rem; white-space: nowrap; }
 .tool-page .side-hint { margin: 0; font-size: 0.85rem; color: var(--text-faint); line-height: 1.35; }
-.tool-page .side-foot { display: flex; align-items: center; gap: 0.56rem; padding: calc(0.7rem * var(--g)) calc(0.98rem * var(--g)) calc(0.98rem * var(--g)); margin-top: auto; }
+.tool-page .side-foot { display: flex; align-items: center; gap: 0.56rem; padding: calc(0.7rem * var(--g)) var(--pane-pad) calc(0.98rem * var(--g)); margin-top: auto; }
 .tool-page .side-foot .btn { flex: 1; }
-.tool-page .working { display: flex; align-items: center; gap: 0.84rem; padding: 0.7rem calc(0.98rem * var(--g)); color: var(--text-muted); font-size: 0.92rem; border-bottom: 1px solid var(--border); flex: none; }
+.tool-page .working { display: flex; align-items: center; gap: 0.84rem; padding: calc(0.7rem * var(--g)) var(--pane-pad); color: var(--text-muted); font-size: 0.92rem; border-bottom: 1px solid var(--border); flex: none; }
 .tool-page .working-text { min-width: 0; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tool-page .working .progress { flex: 1; height: 0.42rem; }
-.tool-page .results-bar { display: flex; align-items: center; flex-wrap: wrap; gap: calc(0.56rem * var(--g)); padding: calc(0.56rem * var(--g)) calc(0.98rem * var(--g)); border-bottom: 1px solid var(--border); flex: none; }
+.tool-page .results-bar { display: flex; align-items: center; flex-wrap: wrap; gap: calc(0.56rem * var(--g)); padding: calc(0.56rem * var(--g)) var(--pane-pad); border-bottom: 1px solid var(--border); flex: none; }
 .tool-page .split { flex: 1; min-height: 0; display: flex; }
 .tool-page .empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.42rem; text-align: center; padding: 1.68rem; }
 .tool-page .empty svg { color: var(--text-faint); }

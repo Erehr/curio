@@ -6,19 +6,19 @@ import { call } from '../platform/ipc.js'
 import { language } from '../shared/i18n.js'
 import { pluginKeys } from '../plugins/pluginActions.js'
 import AppMenu from '../shared/AppMenu.vue'
-import ReaderPopovers from './ReaderPopovers.vue'
 import { Comic } from './comic.js'
 import { BOOK_EXTS, openBook } from './bookfile.js'
 import { ReadState } from './readstate.js'
 import { current } from './defaults.js'
 import { createReaderHost } from './readerHost.js'
 import { keyText, t } from './readerText.js'
+import { clearViewerSearch, closeViewerSearch, openViewerSearch, setViewerSearch } from '../viewer/viewerSearch.js'
+import { clearViewerNav, closeViewerNav, loadViewerNav, openViewerBookmarks, openViewerContents, setViewerMarks, setViewerNav, setViewerPlace } from '../viewer/viewerNav.js'
 
 const PLUGIN = 'builtin.format.book'
 const props = defineProps({ item: { type: Object, required: true } })
 
 const rootEl = ref()
-const popovers = ref()
 const mainEl = ref()
 const noteEl = ref()
 const ctxMenu = ref()
@@ -83,12 +83,10 @@ function normalizePanel(p) {
   return tabs.filter((x) => x.controls.length)
 }
 
-function handleTool(id, menu = false, value = undefined, key = false) {
+function handleTool(id, menu = false, value = undefined) {
   if (id === 'side') {
     if (menu) reading?.placesMenu?.()
-    else if (reading?.sideable) popovers.value?.toggleNav()
-  } else if (id === 'search' && !menu && !key) {
-    if (reading?.sideable && reading?.search) popovers.value?.toggleSearch()
+    else if (reading?.sideable) openViewerContents() || openViewerBookmarks()
   } else reading?.tool(id, menu, value)
 }
 
@@ -97,7 +95,7 @@ function handleRawKey(e) {
     if (reading?.sideable && reading?.search) shell.find()
     return true
   }
-  if (e.key === 'Escape' && !e.target?.closest?.('input, textarea, select') && popovers.value?.closeAll()) {
+  if (e.key === 'Escape' && !e.target?.closest?.('input, textarea, select') && closeSide()) {
     return true
   }
   return !!reading?.key(e)
@@ -148,27 +146,24 @@ function say(what) {
 
 function layoutSide() {}
 
-function panelOpen(tab) {
-  if (!reading?.sideable) return false
-  if (tab === 'search') return !!popovers.value?.searchOpen
-  return !!popovers.value?.navOpen
+function panelOpen() {
+  return false
 }
 
 function closeSide() {
-  const closed = !!popovers.value?.closeAll()
-  if (closed) reading?.tools?.()
-  return closed
+  return closeViewerSearch() || closeViewerNav()
 }
 
 function openPanel(tab) {
   if (!reading?.sideable) return
-  if (tab === 'search') popovers.value?.openSearch()
-  else popovers.value?.openNav(tab === 'contents' ? undefined : tab)
+  if (tab === 'search') shell.find()
+  else if (tab === 'bookmarks') openViewerBookmarks()
+  else openViewerContents()
 }
 
 function toggleSide() {
   if (!reading?.sideable) return
-  popovers.value?.toggleNav()
+  if (!closeViewerNav()) openViewerContents() || openViewerBookmarks()
 }
 
 function changeSettings(values) {
@@ -187,11 +182,17 @@ async function bookReading(fixed) {
   return (made[key] ||= fixed ? new FixedBook(mainEl.value, shell) : new Books(mainEl.value, shell))
 }
 
+const sideBridge = {
+  setTabs() {},
+  setPictures() {},
+  load: loadViewerNav,
+  setMarks: setViewerMarks,
+  setPlace: setViewerPlace,
+}
+
 const shell = {
   curio,
-  get side() {
-    return popovers.value
-  },
+  side: sideBridge,
   get readState() {
     return readState
   },
@@ -211,20 +212,20 @@ const shell = {
   passKey: (e) => !window.dispatchEvent(new KeyboardEvent('keydown', { key: e.key, code: e.code, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey, altKey: e.altKey, metaKey: e.metaKey, repeat: e.repeat, cancelable: true })),
   find: (text) => {
     if (!reading?.sideable || !reading?.search) return
-    popovers.value?.openSearch(text)
+    closeViewerNav()
+    openViewerSearch(text)
   },
 }
 
-const runBookSearch = (q) => reading?.search?.(q)
-
 async function openCurrent(itRow) {
-  if (!itRow || !mainEl.value || !popovers.value) return
+  if (!itRow || !mainEl.value) return
   const seq = ++openSeq
+  clearViewerSearch('reader')
+  clearViewerNav()
   reading?.save?.(true)
   reading?.close()
   reading = null
   const id = itRow.id
-  popovers.value.load([], [])
   readState.stop()
   mainEl.value.hidden = false
   say('')
@@ -250,6 +251,30 @@ async function openCurrent(itRow) {
     handed = true
     await next.open(itRow, kept, it, opened)
     if (seq !== openSeq) return
+    if (reading?.sideable) {
+      setViewerNav({
+        go: (key) => reading?.goTo(key),
+        toggleMark: () => reading?.toggleMark(),
+        removeMark: (key) => reading?.removeMark(key),
+        renameMark: (key, label) => reading?.renameMark(key, label),
+        keyOf: shell.keyOf,
+      })
+    } else {
+      clearViewerNav()
+    }
+    if (reading?.sideable && reading?.search) {
+      setViewerSearch({
+        owner: 'reader',
+        itemKey: `reader:${id}`,
+        live: false,
+        placeholder: () => t('reader.search.placeholder'),
+        search: (q) => reading?.search?.(q),
+        go: (hit) => reading?.goTo?.(hit.key),
+        stop: () => reading?.stopSearch?.(),
+      })
+    } else {
+      clearViewerSearch('reader')
+    }
   } catch (e) {
     clearTimeout(openNote)
     if (!handed) opened?.book?.destroy?.()
@@ -282,7 +307,7 @@ onMounted(async () => {
 })
 
 watch(() => `${props.item.id}:${props.item.mtime}:${props.item.size}`, () => {
-  if (popovers.value) openCurrent(props.item)
+  if (mainEl.value) openCurrent(props.item)
 })
 
 watch(() => S.ui.reader, (v) => {
@@ -315,11 +340,16 @@ watch(() => S.detail, (det) => {
 })
 
 const saveBeforeHide = () => reading?.save?.(true)
+const onFrameDown = () => closeSide()
 window.addEventListener('pagehide', saveBeforeHide)
+window.addEventListener('curio-frame-down', onFrameDown)
 
 onBeforeUnmount(() => {
   openSeq++
+  clearViewerSearch('reader')
+  clearViewerNav()
   window.removeEventListener('pagehide', saveBeforeHide)
+  window.removeEventListener('curio-frame-down', onFrameDown)
   reading?.save?.(true)
   reading?.close()
   made.books?.destroy?.()
@@ -333,7 +363,6 @@ onBeforeUnmount(() => {
   <div ref="rootEl" class="reader-root fills-stage" @pointerdown.stop="trackPointer" @contextmenu.prevent.stop="trackPointer" @wheel.stop>
     <div ref="mainEl" class="reader-main" />
     <div ref="noteEl" class="reader-note faint" hidden />
-    <ReaderPopovers ref="popovers" :keyOf="shell.keyOf" :searchFn="runBookSearch" @go="(key) => reading?.goTo(key)" @menu="(p, pages) => reading?.pageMenu(p, pages)" @toggleMark="() => reading?.toggleMark()" @removeMark="(key) => reading?.removeMark(key)" @renameMark="(key, label) => reading?.renameMark(key, label)" @stopSearch="() => reading?.stopSearch?.()" @stateChange="() => reading?.tools?.()" />
     <AppMenu ref="ctxMenu" :model="() => menuModel" @hide="onMenuHide" />
   </div>
 </template>

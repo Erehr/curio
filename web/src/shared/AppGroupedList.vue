@@ -180,7 +180,7 @@ defineExpose({ reset, focus: () => searchEl.value?.focus() })
           <AppIcon :name="g.icon || 'forms'" :size="16" class="gl-ico" />
           <span class="gl-grp-lbl">
             <span class="ellipsis"><AppHighlight :text="g.label" :q="term" /></span>
-            <AppIcon :name="isOpen(g) ? 'caret-down-filled' : 'caret-right-filled'" :size="11" class="gl-caret" />
+            <AppIcon name="caret-right-filled" :size="11" class="gl-caret" :class="{ open: isOpen(g) }" />
           </span>
           <span class="faint gl-cnt">{{ mode === 'multi' && groupToggle ? `${groupCheckedCount(g)}/${g.items.length}` : g.items.length }}</span>
           <Checkbox
@@ -235,13 +235,14 @@ defineExpose({ reset, focus: () => searchEl.value?.focus() })
 .gl-ico { color: var(--text-muted); flex: none; }
 .gl-grp { font-weight: 500; }
 .gl-grp-lbl { display: inline-flex; align-items: center; gap: calc(0.35rem * var(--g)); min-width: 0; flex: 1; }
-.gl-caret { visibility: hidden; color: var(--text-muted); flex: none; }
-.gl-grp:hover .gl-caret, .gl-grp.focused .gl-caret { visibility: visible; }
+.gl-caret { opacity: 0; color: var(--text-muted); flex: none; transition: opacity var(--anim), transform var(--anim); }
+.gl-caret.open { transform: rotate(90deg); }
+.gl-grp:hover .gl-caret, .gl-grp.focused .gl-caret { opacity: 1; }
 .gl-cnt { font-size: 0.85rem; font-variant-numeric: tabular-nums; flex: none; }
 .gl-sub { margin-left: round(0.98rem, 1px); padding-left: calc(0.56rem * var(--g)); border-left: 1px solid var(--border); display: flex; flex-direction: column; gap: 1px; margin-top: 1px; margin-bottom: 1px; }
 .gl-sub .gl-row { padding-left: calc(0.42rem * var(--g)); }
 .gl-dot { width: round(0.42rem, 1px); height: round(0.42rem, 1px); border-radius: var(--round); background: var(--accent); flex: none; }
-.gl-pin { min-width: round(1.68rem, 1px); height: round(1.68rem, 1px); padding: 0; color: var(--text-faint); opacity: 0.4; }
+.gl-pin { min-width: round(1.68rem, 1px); height: round(1.68rem, 1px); padding: 0; color: var(--text-faint); opacity: 0.4; transition: opacity var(--anim), color var(--anim), background-color var(--anim); }
 .gl-row:hover .gl-pin:not(.on) { opacity: 0.7; }
 .gl-pin.on { background: transparent; color: var(--text); opacity: 1; }
 .gl-pin:hover { color: var(--text); opacity: 1; }

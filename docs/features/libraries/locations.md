@@ -25,7 +25,7 @@ Every location with subdirectories shows an expand arrow in the **Locations** si
 - Click the location row to view all indexed assets in that location.
 - Expand the location to browse its nested disk directories with asset counts.
 - Click any subdirectory to open that directory scope with clickable toolbar breadcrumbs and subfolder cards above the grid.
-- Use **Show subfolders** and **Show subfolder contents** in the Layout popover (or grid context menu) to switch between direct files and recursive contents.
+- Use **Show subfolders** and **Show subfolder contents** in the **Display** popover (or grid context menu) to switch between direct files and recursive contents.
 - Right-click a location or any subdirectory inside it and choose **Copy into the library** to bring all assets under that path into managed storage.
 
 ## Access levels

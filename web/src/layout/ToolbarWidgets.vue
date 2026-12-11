@@ -38,14 +38,14 @@ import ToolbarWidgetsFieldList from './ToolbarWidgetsFieldList.vue'
 // The small controls of the toolbar. Each can also sit in a sidebar.
 const props = defineProps({ id: String, mode: { type: String, default: 'bar' } })
 const lay = computed(() => L())
-const layoutPop = ref()
+const displayPop = ref()
 const fieldsPickerOpen = ref(false)
 const histPop = ref()
 const scopeList = ref()
 const pluginMenu = ref()
 const stacked = computed(() => props.mode !== 'bar')
 
-const VIEWS = computed(() => [['masonry', 'layout-dashboard'], ['justified', 'layout-rows'], ['grid', 'layout-grid'], ['list', 'list'], ['spectrum', 'color-filter']].map(([value, icon]) => ({ value, icon, label: t(`layout.views.${value}`) })))
+const DISPLAY_LAYOUTS = computed(() => [['masonry', 'layout-dashboard'], ['justified', 'layout-rows'], ['grid', 'layout-grid'], ['list', 'list'], ['spectrum', 'color-filter']].map(([value, icon]) => ({ value, icon, label: t(`layout.display.${value}`) })))
 // the kinds of file the view holds, read as the layout menu opens: Sort by offers what every item there can have
 const viewHolds = ref({ exts: null, kinds: null })
 async function readViewHolds() {
@@ -93,7 +93,7 @@ const sortValue = computed({
 })
 const DESC_GROUPS = new Set(['imported', 'modified', 'created', 'rating', 'size'])
 const groupItems = computed(() =>
-  [['none', 'minus'], ['kind', 'category'], ['ext', 'file-code'], ['imported', 'calendar-plus'], ['modified', 'calendar-event'], ['created', 'calendar'], ['rating', 'star'], ['size', 'file'], ['name', 'letter-case'], ['location', 'device-desktop']].map(([id, icon]) => ({ id, icon, label: t(`layout.groupBy.${id}`) })),
+  [['none', 'minus'], ['kind', 'category'], ['ext', 'file-code'], ['imported', 'calendar-plus'], ['modified', 'calendar-event'], ['created', 'calendar'], ['rating', 'star'], ['size', 'file'], ['name', 'letter-case'], ['folder', 'folder'], ['location', 'device-desktop']].map(([id, icon]) => ({ id, icon, label: t(`layout.groupBy.${id}`) })),
 )
 const groupGroups = computed(() => {
   const current = groupValue.value
@@ -125,7 +125,7 @@ function setGroupDesc(desc) {
 const CARD_TOGGLES = new Set(['showName', 'showExt'])
 const toggles = ['showName', 'showExt', 'showSubfolders', 'subfolders']
 // Spectrum draws no captions, and a list row always has its name and has columns for the rest: only the extension's toggle reaches it
-const cardOff = (k) => CARD_TOGGLES.has(k) && (lay.value.view === 'spectrum' || (lay.value.view === 'list' && k !== 'showExt'))
+const cardOff = (k) => CARD_TOGGLES.has(k) && (lay.value.layout === 'spectrum' || (lay.value.layout === 'list' && k !== 'showExt'))
 const shownToggles = computed(() => toggles.filter((k) => !cardOff(k) && (k === 'showSubfolders' ? S.scope.kind !== 'folders' && subfoldersApply() : k !== 'subfolders' || subfoldersApply())))
 // a sidebar as the toolbar's button cycles it: full, compact (its icons), hidden; the Inspector docked under the grid has no compact form
 const SIDE_STATES = computed(() => ['full', 'icons', 'hidden'].map((value) => ({ value, label: t(`layout.sides.${value}`) })))
@@ -215,7 +215,7 @@ const crumbs = computed(() => {
   const out = []
   const { kind, id } = S.scope
   const here = (label, go = null) => out.push({ label, go })
-  if (S.view === 'tags' || S.view.startsWith('tab:')) here(scopeTitle())
+  if (S.view === 'tags' || S.view.startsWith('view:')) here(scopeTitle())
   else if (kind === 'folder') {
     const chain = []
     let f = S.sidebar.folders.find((x) => x.id === id)
@@ -247,7 +247,7 @@ const crumbs = computed(() => {
     here(t('layout.crumbs.all'), () => setScope('all'))
     here(scopeTitle())
   }
-  if (S.view === 'grid' && !S.viewer && (S.search.trim() || filterQuery())) here(t('layout.crumbs.results', { n: S.results.ids.length.toLocaleString() }))
+  if (S.view === 'grid' && !S.viewer && (S.search.trim() || filterQuery())) here(t('layout.crumbs.results', { n: (S.results.total ?? S.results.ids.length).toLocaleString() }))
   if (S.viewer) {
     void S.itemsVer
     const it = S.items.get(S.viewer.id)
@@ -375,15 +375,15 @@ const dlFailed = computed(() => (DL.loaded ? DL.summary.failed : S.status.downlo
   <ActionButton v-else-if="id === 'actions' && S.libOpen" />
 
 
-  <template v-else-if="id === 'layout'">
-    <button id="layout-btn" class="icon-btn" v-tooltip.bottom="$t('layout.tips.layout')" @click="layoutPop.toggle($event)"><AppIcon name="layout" :size="18" /></button>
-    <Popover ref="layoutPop" :closeOnEscape="!fieldsPickerOpen" @show="readViewHolds" @hide="fieldsPickerOpen = false">
+  <template v-else-if="id === 'display'">
+    <button id="display-btn" class="icon-btn" v-tooltip.bottom="$t('layout.tips.display')" @click="displayPop.toggle($event)"><AppIcon name="layout" :size="18" /></button>
+    <Popover ref="displayPop" :closeOnEscape="!fieldsPickerOpen" @show="readViewHolds" @hide="fieldsPickerOpen = false">
       <div class="layout-pop">
         <div class="lp-row"><span>{{ $t('layout.pop.layout') }}</span>
           <div class="row">
             <button v-if="ownView" class="icon-btn" v-tooltip="$t('layout.pop.resetTo', { name: ownView.inherits || $t('layout.crumbs.all') })" @click="resetFolderView"><AppIcon name="restore" :size="18" /></button>
-            <Select v-model="lay.view" :options="VIEWS" optionLabel="label" optionValue="value" class="lp-select" @change="saveUi">
-              <template #value="{ value }"><span class="row"><AppIcon :name="VIEWS.find((v) => v.value === value)?.icon || 'layout'" /> {{ VIEWS.find((v) => v.value === value)?.label }}</span></template>
+            <Select v-model="lay.layout" :options="DISPLAY_LAYOUTS" optionLabel="label" optionValue="value" class="lp-select" @change="saveUi">
+              <template #value="{ value }"><span class="row"><AppIcon :name="DISPLAY_LAYOUTS.find((v) => v.value === value)?.icon || 'layout'" /> {{ DISPLAY_LAYOUTS.find((v) => v.value === value)?.label }}</span></template>
               <template #option="{ option }"><span class="row"><AppIcon :name="option.icon" /> {{ option.label }}</span></template>
             </Select>
           </div>
@@ -392,7 +392,7 @@ const dlFailed = computed(() => (DL.loaded ? DL.summary.failed : S.status.downlo
           <span class="lp-zoom"><button class="icon-btn small" @click="sizeModel = Math.max(60, sizeModel - 20)"><AppIcon name="minus" :size="14" /></button><Slider v-model="sizeModel" :min="60" :max="640" class="lp-size" /><button class="icon-btn small" @click="sizeModel = Math.min(640, sizeModel + 20)"><AppIcon name="plus" :size="14" /></button></span>
         </div>
         <hr />
-        <div v-if="lay.view === 'spectrum'" class="lp-row"><span>{{ $t('layout.pop.sortBy') }}</span>
+        <div v-if="lay.layout === 'spectrum'" class="lp-row"><span>{{ $t('layout.pop.sortBy') }}</span>
           <InputGroup class="lp-sort">
             <Select :modelValue="'color'" :options="[{ value: 'color', label: $t('layout.pop.color'), icon: 'palette' }]" optionLabel="label" optionValue="value" class="lp-select" disabled>
               <template #value><span class="row"><AppIcon name="palette" /> {{ $t('layout.pop.color') }}</span></template>
@@ -408,29 +408,29 @@ const dlFailed = computed(() => (DL.loaded ? DL.summary.failed : S.status.downlo
             <InputGroupAddon><button class="addon-btn" :class="{ on: lay.sort.desc }" v-tooltip="$t('layout.pop.descending')" :aria-label="$t('layout.pop.descending')" @click="lay.sort = { ...lay.sort, desc: true }; saveUi()"><AppIcon name="sort-descending" :size="17" /></button></InputGroupAddon>
           </InputGroup>
         </div>
-        <div v-if="lay.view !== 'spectrum'" class="lp-row"><span>{{ $t('layout.pop.groupBy') }}</span>
+        <div v-if="lay.layout !== 'spectrum'" class="lp-row"><span>{{ $t('layout.pop.groupBy') }}</span>
           <InputGroup class="lp-sort">
             <AppGroupedSelect v-model="groupValue" :items="groupItems" :groups="groupGroups" joined :showGroupHint="false" class="lp-select" @open-change="fieldsPickerOpen = $event" />
             <InputGroupAddon><button class="addon-btn" :class="{ on: !groupDesc && groupValue !== 'none' }" :disabled="groupValue === 'none'" v-tooltip="$t('layout.pop.ascending')" :aria-label="$t('layout.pop.ascending')" @click="setGroupDesc(false)"><AppIcon name="sort-ascending" :size="17" /></button></InputGroupAddon>
             <InputGroupAddon><button class="addon-btn" :class="{ on: groupDesc && groupValue !== 'none' }" :disabled="groupValue === 'none'" v-tooltip="$t('layout.pop.descending')" :aria-label="$t('layout.pop.descending')" @click="setGroupDesc(true)"><AppIcon name="sort-descending" :size="17" /></button></InputGroupAddon>
           </InputGroup>
         </div>
-        <template v-if="shownToggles.length || lay.view !== 'spectrum'">
+        <template v-if="shownToggles.length || lay.layout !== 'spectrum'">
           <hr />
           <div v-for="k in shownToggles" :key="k" class="lp-row"><span>{{ $t(`layout.toggles.${k}`) }}</span><ToggleSwitch v-model="lay[k]" @change="saveUi" /></div>
-          <div v-if="lay.view !== 'spectrum' && lay.view !== 'list'" class="lp-row"><span>{{ $t('layout.pop.badges') }}</span><ToggleSwitch v-model="badgeModel" /></div>
-          <div v-if="lay.view === 'list'" class="lp-row"><span>{{ $t('grid.header.autoFit') }}</span><ToggleSwitch v-model="lay.listAutoFit" @change="saveUi" /></div>
+          <div v-if="lay.layout !== 'spectrum' && lay.layout !== 'list'" class="lp-row"><span>{{ $t('layout.pop.badges') }}</span><ToggleSwitch v-model="badgeModel" /></div>
+          <div v-if="lay.layout === 'list'" class="lp-row"><span>{{ $t('grid.header.autoFit') }}</span><ToggleSwitch v-model="lay.listAutoFit" @change="saveUi" /></div>
         </template>
-        <template v-if="lay.view !== 'spectrum'">
+        <template v-if="lay.layout !== 'spectrum'">
           <hr />
-          <ToolbarWidgetsFieldList :mode="lay.view === 'list' ? 'list' : 'card'" @picker-open="fieldsPickerOpen = $event" />
+          <ToolbarWidgetsFieldList :mode="lay.layout === 'list' ? 'list' : 'card'" @picker-open="fieldsPickerOpen = $event" />
         </template>
         <hr />
         <div class="lp-row"><span>{{ $t('layout.pop.library') }}</span><AppSegments v-model="libraryState" :options="SIDE_STATES" class="lp-side" /></div>
         <div class="lp-row"><span>{{ $t('layout.pop.inspector') }}</span><AppSegments v-model="inspectorState" :options="inspectorStates" class="lp-side" /></div>
         <ButtonGroup class="lp-edit">
-          <Button :label="$t('layout.pop.edit')" severity="secondary" class="lp-edit-main" @click="S.customize = true; layoutPop.hide()" />
-          <Button severity="secondary" v-tooltip.bottom="$t('layout.pop.more')" :aria-label="$t('layout.pop.more')" @click="openPrefs('layout'); layoutPop.hide()"><template #icon><AppIcon name="settings" :size="17" /></template></Button>
+          <Button :label="$t('layout.pop.edit')" severity="secondary" class="lp-edit-main" @click="S.customize = true; displayPop.hide()" />
+          <Button severity="secondary" v-tooltip.bottom="$t('layout.pop.more')" :aria-label="$t('layout.pop.more')" @click="openPrefs('layout'); displayPop.hide()"><template #icon><AppIcon name="settings" :size="17" /></template></Button>
         </ButtonGroup>
       </div>
     </Popover>
@@ -469,7 +469,7 @@ const dlFailed = computed(() => (DL.loaded ? DL.summary.failed : S.status.downlo
 <style scoped>
 .tight { gap: calc(0.28rem * var(--g)); }
 .crumbs { display: flex; align-items: center; gap: calc(0.42rem * var(--g)); min-width: 0; margin-left: calc(0.56rem * var(--g)); font-size: 1.08rem; }
-.crumb { border: 0; padding: 0.14rem calc(0.28rem * var(--g)); border-radius: calc(5px * var(--r)); background: transparent; color: var(--text-muted); font: inherit; cursor: pointer; white-space: nowrap; }
+.crumb { border: 0; padding: 0.14rem calc(0.28rem * var(--g)); border-radius: calc(5px * var(--r)); background: transparent; color: var(--text-muted); font: inherit; cursor: pointer; white-space: nowrap; transition: background-color var(--anim), color var(--anim); }
 .crumb:hover { background: var(--hover); color: var(--text); }
 .crumb.here { padding: 0.14rem calc(0.28rem * var(--g)); color: var(--text); font-weight: 500; max-width: 30vw; }
 .crumb-sep { color: var(--text-faint); }

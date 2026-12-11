@@ -97,12 +97,12 @@ pub fn parse_manifest(text: &str) -> Result<Manifest, String> {
     if m.id.trim().is_empty() || m.name.trim().is_empty() {
         return Err("plugin.json needs an id and a name".into());
     }
-    // pages, layouts and calls find each of a plugin's widgets, windows, tabs and the like by its id
+    // pages, layouts and calls find each of a plugin's widgets, windows, views and the like by its id
     let kinds: [(&str, Vec<&str>); 9] = [
         ("widgets", m.widgets.iter().map(|x| x.id.as_str()).collect()),
         ("columns", m.columns.iter().map(|x| x.id.as_str()).collect()),
         ("windows", m.windows.iter().map(|x| x.id.as_str()).collect()),
-        ("tabs", m.tabs.iter().map(|x| x.id.as_str()).collect()),
+        ("views", m.views.iter().map(|x| x.id.as_str()).collect()),
         ("panels", m.panels.iter().map(|x| x.id.as_str()).collect()),
         ("actions", m.actions.iter().map(|x| x.id.as_str()).collect()),
         ("filters", m.filters.iter().map(|x| x.id.as_str()).collect()),
@@ -215,15 +215,13 @@ fn book_entry(m: &mut Manifest) {
     let decl = serde_json::json!({
         "id": m.id, "name": m.name,
         "formats": [
-            { "exts": ["cbz", "cb7"], "kind": "archive", "viewer": "", "screen": { "id": "reader", "title": "Reader", "icon": "book", "toolbar": ["v.back", "v.count", "v.group", "breadcrumb", "spacer", "place", "side", "search", "grid", "gridStyle", "layout", "look", "v.strip", "nav"], "inspector": ["curio.reader.genres", "curio.reader.reading", "curio.reader.book", "curio.reader.series"] } },
+            { "exts": ["cbz", "cb7"], "kind": "archive", "viewer": "", "screen": { "id": "reader", "title": "Reader", "icon": "book", "toolbar": ["v.back", "v.count", "v.group", "breadcrumb", "spacer", "place", "v.contents", "v.bookmarks", "v.search", "grid", "gridStyle", "layout", "look", "v.strip", "nav"], "inspector": ["curio.reader.genres", "curio.reader.reading", "curio.reader.book", "curio.reader.series"] } },
             { "exts": ["pdf"], "kind": "document", "viewer": "" },
             { "exts": ["epub", "fb2", "fbz", "mobi", "azw3", "azw", "prc"], "kind": "document", "type": "Books", "viewer": "" }
         ],
         "viewer_tools": [
             { "id": "place", "title": "Progress", "icon": "progress", "kind": "slider" },
             { "id": "chapter", "title": "Chapter", "icon": "list", "kind": "text" },
-            { "id": "side", "title": "Contents", "icon": "list", "kind": "button" },
-            { "id": "search", "title": "Search", "icon": "search", "kind": "button" },
             { "id": "grid", "title": "Page grid", "icon": "layout-grid", "kind": "button" },
             { "id": "gridStyle", "title": "Grid style", "icon": "layout-dashboard", "kind": "button" },
             { "id": "double", "title": "Double page", "icon": "book", "kind": "button" },
@@ -234,7 +232,7 @@ fn book_entry(m: &mut Manifest) {
             { "id": "look", "title": "Appearance", "icon": "adjustments-horizontal", "kind": "button" }
         ],
         "viewer_keys": [
-            { "id": "side", "title": "Contents", "key": "T" },
+            { "id": "side", "title": "Contents", "key": "" },
             { "id": "bookmark", "title": "Bookmark", "key": "B" },
             { "id": "markBack", "title": "Previous bookmark", "key": "[" },
             { "id": "markAhead", "title": "Next bookmark", "key": "]" },

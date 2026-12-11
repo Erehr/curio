@@ -102,6 +102,6 @@ Press ++f++ or ++ctrl+shift+d++ with assets selected (or click **Add to folders*
 - **Tabs**: Switch between **All folders** (up to 6 recent folders above the full tree), **Recently used** and **Selected** using the header buttons or ++tab++ / ++shift+tab++.
 - **Search and create**: Type to fuzzy-search all folders (showing each match's parent name). If no folder matches exactly, click **Create "&lt;name&gt;"** or press ++enter++ to create it and file the selected assets immediately.
 - **Keyboard navigation**: Press ++arrow-up++ and ++arrow-down++ to highlight a row, ++enter++ to toggle it and ++escape++ to close.
-- **Subfolder scope**: A folder's sidebar count always includes distinct assets inside its subfolders. Toggle **Show subfolder contents** in the **Layout** popover, folder menu or grid menu to include subfolder assets in the grid. Toggle **Show subfolders** in the **Layout** popover to show or hide subfolder cards above the grid.
+- **Subfolder scope**: A folder's sidebar count always includes distinct assets inside its subfolders. Toggle **Show subfolder contents** in the **Display** popover, folder menu or grid menu to include subfolder assets in the grid. Toggle **Show subfolders** in the **Display** popover to show or hide subfolder cards above the grid.
 
 See [Grid, masonry, justified and list views](../browse/views.md) and the [Folder API reference](../../api/operations/folder.md).

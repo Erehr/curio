@@ -8,7 +8,7 @@ import { activeZones, currentScreen, editZones, resetZones, setEditAspect, curre
 import { saveUi } from '../app/preferences.js'
 import { localizePlugins } from '../plugins/pluginText.js'
 import { call } from '../platform/ipc.js'
-import { GROUPS, WIDGETS, allScreens, fitsScreen, fitsZone, isPlaced, newInstance, widgetInfo, placePart, tabKey, toolKey, winKey } from './widgets.js'
+import { GROUPS, WIDGETS, allScreens, fitsScreen, fitsZone, isPlaced, newInstance, widgetInfo, placePart, viewKey, toolKey, winKey } from './widgets.js'
 import { beginDrag } from '../app/dragDrop.js'
 import { fuzzy } from '../shared/text.js'
 import Select from 'openvue/select'
@@ -33,7 +33,7 @@ const all = computed(() => {
   const fontColumn = (S.contrib.columns || []).some((c) => c.render === 'font')
   const out = Object.entries(WIDGETS).filter(([, p]) => p.group && (p.needs !== 'fontColumn' || fontColumn)).map(([id]) => ({ id, ...widgetInfo(id) }))
   for (const w of S.contrib.widgets) out.push({ id: w.id, ...widgetInfo(w.id, S.contrib, S.sidebar.fields) })
-  for (const tab of S.contrib.tabs || []) out.push({ id: tabKey(tab), ...widgetInfo(tabKey(tab), S.contrib) })
+  for (const v of S.contrib.views || []) out.push({ id: viewKey(v), ...widgetInfo(viewKey(v), S.contrib) })
   for (const w of S.contrib.windows || []) out.push({ id: winKey(w), hint: t('layout.editor.windowHint'), ...widgetInfo(winKey(w), S.contrib) })
   for (const tool of S.contrib.viewerTools || []) out.push({ id: toolKey(tool), hint: tool.plugin, ...widgetInfo(toolKey(tool), S.contrib) })
   for (const f of S.sidebar.fields.filter((x) => x.owner === 'user')) out.push({ id: 'field:' + f.key, ...widgetInfo('field:' + f.key, S.contrib, S.sidebar.fields) })
@@ -42,7 +42,7 @@ const all = computed(() => {
 })
 // which plugin a widget comes from; Curio's own, and the built-in readers of metadata, are Curio's
 const originOf = (p) => {
-  const id = p.plugin?.plugin || p.tab?.plugin || p.tool?.plugin || p.win?.plugin
+  const id = p.plugin?.plugin || p.pluginView?.plugin || p.tool?.plugin || p.win?.plugin
   return id && !id.startsWith('builtin.') ? id : 'curio'
 }
 const pluginNames = ref({})
@@ -159,7 +159,7 @@ function setView(v) {
 .as-tiles .ew-rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(6.43rem, 1fr)); gap: calc(0.56rem * var(--g)) calc(0.28rem * var(--g)); }
 .as-tiles .ew-part { position: relative; display: flex; flex-direction: column; align-items: center; gap: calc(0.28rem * var(--g)); padding: 0.14rem; text-align: center; cursor: grab; border-radius: calc(8px * var(--r)); }
 .as-tiles .ew-part:hover .tile { border-color: var(--accent); }
-.tile { display: inline-flex; align-items: center; justify-content: center; gap: calc(0.28rem * var(--g)); width: round(2.94rem, 1px); height: round(2.94rem, 1px); border-radius: calc(9px * var(--r)); background: var(--button); border: 1px solid color-mix(in srgb, var(--text) 12%, transparent); color: var(--text-muted); flex: none; }
+.tile { display: inline-flex; align-items: center; justify-content: center; gap: calc(0.28rem * var(--g)); width: round(2.94rem, 1px); height: round(2.94rem, 1px); border-radius: calc(9px * var(--r)); background: var(--button); border: 1px solid color-mix(in srgb, var(--text) 12%, transparent); color: var(--text-muted); flex: none; transition: border-color var(--anim); }
 .tile.wide { width: round(5.59rem, 1px); }
 .tile i { font-style: normal; font-size: 0.92rem; color: var(--text-faint); }
 .tile.slider { position: relative; }

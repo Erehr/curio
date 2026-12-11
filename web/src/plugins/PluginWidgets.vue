@@ -122,8 +122,6 @@ onBeforeUnmount(() => {
 <style scoped>
 .plugin-widget { display: flex; flex-direction: column; }
 .plugin-widget.pw-empty { height: 0; padding: 0; overflow: hidden; visibility: hidden; }
-/* in line with Curio's own widgets: the page draws on the sidebar, from its edge */
-.plugin-widget { padding: 0 0.14rem; }
 .pw-body { overflow: hidden; }
 .pw-resize { height: 0.42rem; cursor: ns-resize; }
 </style>

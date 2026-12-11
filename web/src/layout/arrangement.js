@@ -1,7 +1,7 @@
 // Which layout the window shows: its screen, the zones of that screen's arrangement, and the folder view's own.
 import { computed, toRaw } from 'vue'
 import { isBuiltinLayout, DEFAULT_FOR, LAYOUT_V, BUILTIN_LAYOUTS, defaultArrangement, isArrangeKey } from './layouts.js'
-import { screenKey, PIN_BOTTOM, pluginToolbar, screenDefaults, QUICK, PIN_TOP, defaultZones } from './widgets.js'
+import { screenKey, PIN_BOTTOM, pluginToolbar, screenDefaults, QUICK, PIN_TOP, VIEWER_BASE, defaultZones } from './widgets.js'
 import { kindOf } from '../formats/index.js'
 import { S } from '../app/state.js'
 import { viewerFile } from '../viewer/session.js'
@@ -23,7 +23,7 @@ export const panelsFor = (aspect) => arrangement(aspect)
 export const badgeShown = (l) => l.extBadge !== false && l.extBadge !== 'none'
 
 // the view settings a library's All view and each folder, smart folder or location can have of their own
-const FOLDER_VIEW_KEYS = ['view', 'size', 'sort', 'group', 'showName', 'showExt', 'extBadge', 'cardFields', 'listCols', 'listAutoFit']
+const FOLDER_VIEW_KEYS = ['layout', 'size', 'sort', 'group', 'showName', 'showExt', 'extBadge', 'cardFields', 'listCols', 'listAutoFit']
 const FOLDER_VIEW_SET = new Set(FOLDER_VIEW_KEYS)
 const LIB_VIEW_KEY = 'all'
 const folderParent = computed(() => new Map(S.sidebar.folders.map((f) => [f.id, f.parent_id ?? null])))
@@ -217,16 +217,13 @@ function screenStore() {
   return (arrangement(currentAspect()).screens ||= {})
 }
 
-/** What a screen starts as: a Format plugin's with its declared toolbar and the Inspector of other files. */
+/** What a screen starts as: a Format plugin's with its declared toolbar and clean base Inspector plus its own widgets. */
 function defaultsOf(screen) {
   const v = screen.includes('/') && S.contrib.viewers?.find((x) => screenKey(x) === screen)
   if (v) {
-    const base = zonesOf('other')
-    // the widgets the screen asks for go below Curio's, unless they are there already
-    const add = (v.screen.inspector || []).filter((id) => !base.inspector.includes(id))
-    const end = base.inspector.indexOf(PIN_BOTTOM)
-    const at = end < 0 ? base.inspector.length : end
-    return { ...base, toolbar: pluginToolbar(v, S.contrib), inspector: [...base.inspector.slice(0, at), ...add, ...base.inspector.slice(at)] }
+    const own = v.screen.inspector || []
+    const ins = [...VIEWER_BASE, ...own.filter((id) => !VIEWER_BASE.includes(id))]
+    return { ...mainZones(), toolbar: pluginToolbar(v, S.contrib), filterbar: [], inspector: [PIN_TOP, ...ins, PIN_BOTTOM] }
   }
   return screenDefaults(screen.includes('/') ? 'other' : screen, mainZones())
 }
@@ -249,63 +246,70 @@ function screenOnly(main, zones) {
 function zonesOf(screen) {
   const main = mainZones()
   if (screen === 'main') return main
+  if (screen === 'selection') {
+    const sc = screenStore().selection || defaultsOf('selection')
+    const out = { ...main, inspector: sc.inspector }
+    for (const id of Object.keys(sc)) if (isRowId(id) && (sc.inspector || []).includes(id)) out[id] = sc[id]
+    return out
+  }
   return withSharedLibrary(main, screenStore()[screen] || defaultsOf(screen))
 }
 
-/** The screens of the selected items' kinds, in the grid; none when nothing is selected or an item is open. */
-function selectionScreens() {
-  if (S.viewer || S.view === 'tags' || !S.selected.length) return []
-  void S.itemsVer
-  const kinds = new Set()
-  const maxKinds = 3 + (S.contrib.viewers?.length || 0)
-  for (const id of S.selected) {
-    const it = S.items.get(id)
-    if (it && kinds.add(screenOfItem(it)).size >= maxKinds) break
-  }
-  return kinds.size ? [...kinds] : ['image']
-}
-
-/** Tab plugins' pages not placed anywhere sit with the library's own views, after the last of them. */
-function withTabs(zones) {
+/** View plugins' pages not placed anywhere sit with the library's own views, after the last of them. */
+function withViews(zones) {
   const placed = new Set(Object.values(zones).flat())
-  const tabs = (S.contrib.tabs || []).map((t) => `tab:${t.plugin}/${t.id}`).filter((k) => !placed.has(k))
-  if (!tabs.length || !zones.library) return zones
+  const views = (S.contrib.views || []).map((v) => `view:${v.plugin}/${v.id}`).filter((k) => !placed.has(k))
+  if (!views.length || !zones.library) return zones
   const lib = zones.library
   const at = Math.max(...QUICK.map((q) => lib.indexOf(q)))
   const i = at >= 0 ? at + 1 : Math.max(0, lib.indexOf(PIN_TOP) + 1)
-  return { ...zones, library: [...lib.slice(0, i), ...tabs, ...lib.slice(i)] }
+  return { ...zones, library: [...lib.slice(0, i), ...views, ...lib.slice(i)] }
 }
 
 const screenZones = computed(() => {
   const z = zonesOf(currentScreen())
-  return S.customize ? z : withTabs(z)
+  return S.customize ? z : withViews(z)
 })
 
-const inspectorZone = computed(() => {
-  const z = screenZones.value
-  if (S.customize) return z.inspector
-  const kinds = selectionScreens()
-  if (!kinds.length) return z.inspector
-  const lists = kinds.map((k) => zonesOf(k).inspector)
-  return lists[0].filter((id) => lists.every((l) => l.includes(id)))
-})
-
-/** The widgets to show now. Selected items get the Inspector of their kind's screen; items of several kinds, the widgets those screens share. */
+/** The widgets to show now. Grid selection uses the Selection screen's Inspector; open viewers use their own screen. */
 const mergedZones = computed(() => {
   const z = screenZones.value
-  const ins = inspectorZone.value
-  return ins === z.inspector ? z : { ...z, inspector: ins }
+  if (S.customize || S.viewer || S.view === 'tags' || !S.selected.length) return z
+  const sel = zonesOf('selection')
+  const out = { ...z, inspector: sel.inspector }
+  for (const id of Object.keys(sel)) if (isRowId(id) && (sel.inspector || []).includes(id)) out[id] = sel[id]
+  return out
 })
 
 export const activeZones = () => mergedZones.value
-export const activeZone = (name) => (name === 'inspector' ? inspectorZone.value : screenZones.value[name] || [])
+export const activeZone = (name) => mergedZones.value[name] || []
 
-/** The same, ready to be changed: a screen gets its own copy for toolbar, filterbar and Inspector, while the Library sidebar always edits `main`. */
+/** The same, ready to be changed: Selection owns its Inspector while sharing Main's toolbar/filterbar/Library; other screens own toolbar, filterbar and Inspector while sharing Library. */
 export function editZones() {
   const screen = currentScreen()
   const main = mainZones()
   if (screen === 'main') return main
   const store = screenStore()
+  if (screen === 'selection') {
+    if (!store.selection) store.selection = { inspector: JSON.parse(JSON.stringify(defaultsOf('selection').inspector)) }
+    const sc = store.selection
+    const inOwn = (k) => k === 'inspector' || (isRowId(k) && ((sc.inspector || []).includes(k) || (k in sc && !(k in main))))
+    const owner = (k) => (inOwn(k) ? sc : main)
+    return new Proxy(sc, {
+      ownKeys: () => [...new Set([...Object.keys(main), 'inspector', ...Object.keys(sc).filter(inOwn)])],
+      getOwnPropertyDescriptor: (_, k) => Object.getOwnPropertyDescriptor(owner(k), k),
+      has: (_, k) => k in owner(k),
+      get: (_, k) => owner(k)[k],
+      set: (_, k, v) => {
+        owner(k)[k] = v
+        return true
+      },
+      deleteProperty: (_, k) => {
+        delete owner(k)[k]
+        return true
+      },
+    })
+  }
   if (!store[screen]) store[screen] = screenOnly(main, JSON.parse(JSON.stringify(defaultsOf(screen))))
   const sc = store[screen]
   delete sc.library
@@ -382,4 +386,30 @@ export function cycleInspector() {
     l.inspectorCompact = false
   }
   saveUi()
+}
+
+// Collapsed panel widgets register here so shortcuts (such as Ctrl+F for v.search) can open or close their popover programmatically.
+const collapsedWidgets = new Map()
+export function registerCollapsed(baseId, handle) {
+  if (!baseId) return () => {}
+  let set = collapsedWidgets.get(baseId)
+  if (!set) collapsedWidgets.set(baseId, (set = new Set()))
+  set.add(handle)
+  return () => {
+    set.delete(handle)
+    if (!set.size) collapsedWidgets.delete(baseId)
+  }
+}
+export function openCollapsed(baseId) {
+  for (const h of collapsedWidgets.get(baseId) || []) {
+    if (h.open()) return true
+  }
+  return false
+}
+export function closeCollapsed(baseId) {
+  let closed = false
+  for (const h of collapsedWidgets.get(baseId) || []) {
+    if (h.close()) closed = true
+  }
+  return closed
 }

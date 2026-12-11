@@ -305,6 +305,36 @@ impl Db {
         self.conn.query_row("SELECT group_by FROM smart_folders WHERE id = ?", [id], |r| r.get::<_, Option<String>>(0)).optional().map_err(e).map(|o| o.flatten().filter(|s| !s.is_empty()))
     }
 
+    pub(super) fn smart_group_config(&self, id: i64) -> DbResult<Option<(String, i64)>> {
+        let row: Option<(Option<String>, Option<i64>)> = self.conn.query_row("SELECT group_by, group_min FROM smart_folders WHERE id = ?", [id], |r| Ok((r.get(0)?, r.get(1)?))).optional().map_err(e)?;
+        Ok(row.and_then(|(g, m)| g.filter(|s| !s.is_empty()).map(|s| (s, m.unwrap_or(1).max(1)))))
+    }
+
+    pub(super) fn smart_descendants(&self, root_id: i64) -> DbResult<Vec<(i64, String)>> {
+        let mut out = Vec::new();
+        let mut seen = std::collections::HashSet::from([root_id]);
+        let mut stack: Vec<(i64, String, usize)> = vec![(root_id, String::new(), 0)];
+        while let Some((pid, prefix, depth)) = stack.pop() {
+            if depth >= 64 {
+                continue;
+            }
+            let kids: Vec<(i64, String)> = {
+                let mut st = self.conn.prepare_cached("SELECT id, name FROM smart_folders WHERE parent_id = ? ORDER BY sort_order, name COLLATE NOCASE").map_err(e)?;
+                let rows = st.query_map([pid], |r| Ok((r.get(0)?, r.get(1)?))).map_err(e)?;
+                rows.collect::<Result<_, _>>().map_err(e)?
+            };
+            for (kid, name) in kids.into_iter().rev() {
+                if !seen.insert(kid) {
+                    continue;
+                }
+                let path = if prefix.is_empty() { name } else { format!("{prefix} / {name}") };
+                out.push((kid, path.clone()));
+                stack.push((kid, path, depth + 1));
+            }
+        }
+        Ok(out)
+    }
+
     /// Virtual subfolders of a smart folder with `group_by` set, computed live from its matching items.
     pub fn smart_buckets(&self, id: i64) -> DbResult<Vec<SmartBucket>> {
         const MAX_BUCKETS: i64 = 200;
@@ -333,12 +363,16 @@ impl Db {
             "year:modified" => date_buckets("mtime", "%Y"),
             "month:modified" => date_buckets("mtime", "%Y-%m"),
             "rating" => {
-                let mut st = self.conn.prepare(&format!("SELECT a.rating, count(*) {from} GROUP BY a.rating HAVING count(*) >= ? ORDER BY a.rating DESC")).map_err(e)?;
-                let rows = st.query_map(rusqlite::params_from_iter(with_min.iter()), |r| {
+                let mut st = self.conn.prepare(&format!("SELECT a.rating, count(*) {from} AND a.rating > 0 GROUP BY a.rating HAVING count(*) >= ? ORDER BY a.rating DESC")).map_err(e)?;
+                let mut out: Vec<SmartBucket> = st.query_map(rusqlite::params_from_iter(with_min.iter()), |r| {
                     let n: i64 = r.get(0)?;
                     Ok(SmartBucket { value: n.to_string(), label: n.to_string(), count: r.get(1)? })
-                }).map_err(e)?;
-                Ok(rows.filter_map(|r| r.ok()).collect())
+                }).map_err(e)?.filter_map(|r| r.ok()).collect();
+                for (val, col) in [("favorite", "favorite"), ("explicit", "explicit")] {
+                    let n: i64 = self.conn.query_row(&format!("SELECT count(*) {from} AND a.{col} = 1"), rusqlite::params_from_iter(plan.params.iter()), |r| r.get(0)).map_err(e)?;
+                    if n >= min { out.push(SmartBucket { value: val.into(), label: val.into(), count: n }); }
+                }
+                Ok(out)
             }
             "kind" => {
                 let mut st = self.conn.prepare(&format!("SELECT a.kind, count(*) {from} GROUP BY a.kind HAVING count(*) >= ? ORDER BY 2 DESC, 1 ASC")).map_err(e)?;
@@ -391,6 +425,25 @@ impl Db {
         }
     }
 
+    pub(super) fn smart_has_group_value_cond(&self, group_by: &str, cat: &FieldCatalog) -> Option<(String, Vec<Value>)> {
+        match group_by {
+            "year:added" | "month:added" => Some(("a.added_at IS NOT NULL".into(), vec![])),
+            "year:created" | "month:created" => Some(("a.ctime IS NOT NULL".into(), vec![])),
+            "year:modified" | "month:modified" => Some(("a.mtime IS NOT NULL".into(), vec![])),
+            "rating" => Some(("(a.rating > 0 OR a.favorite = 1 OR a.explicit = 1)".into(), vec![])),
+            "kind" => Some(("a.kind <> ''".into(), vec![])),
+            "ext" => Some(("a.ext <> ''".into(), vec![])),
+            "tag" => Some(("EXISTS (SELECT 1 FROM asset_tags _gt WHERE _gt.asset_id = a.id)".into(), vec![])),
+            other => {
+                let Some(f) = other.strip_prefix("field:").and_then(|k| cat.by_key.get(k)) else { return Some(("0".into(), vec![])) };
+                Some((
+                    "EXISTS (SELECT 1 FROM field_values _gv WHERE _gv.asset_id = a.id AND _gv.field_id = ? AND (COALESCE(_gv.text_value, '') <> '' OR _gv.num_value IS NOT NULL))".into(),
+                    vec![Value::Integer(f.id)],
+                ))
+            }
+        }
+    }
+
     pub(super) fn smart_bucket_cond(&self, group_by: &str, value: &str, cat: &FieldCatalog) -> DbResult<(String, Vec<Value>)> {
         let date_cond = |col: &str, fmt: &str| Ok((format!("strftime('{fmt}', a.{col} / 1000, 'unixepoch', 'localtime') = ?"), vec![Value::Text(value.into())]));
         match group_by {
@@ -400,7 +453,11 @@ impl Db {
             "month:created" => date_cond("ctime", "%Y-%m"),
             "year:modified" => date_cond("mtime", "%Y"),
             "month:modified" => date_cond("mtime", "%Y-%m"),
-            "rating" => Ok(("a.rating = ?".into(), vec![Value::Integer(value.parse::<i64>().unwrap_or(-1))])),
+            "rating" => match value {
+                "favorite" => Ok(("a.favorite = 1".into(), vec![])),
+                "explicit" => Ok(("a.explicit = 1".into(), vec![])),
+                _ => Ok(("a.rating = ?".into(), vec![Value::Integer(value.parse::<i64>().unwrap_or(-1))])),
+            },
             "kind" => Ok(("a.kind = ?".into(), vec![Value::Text(value.into())])),
             "ext" => Ok(("a.ext = ?".into(), vec![Value::Text(value.into())])),
             "tag" => Ok(("a.id IN (SELECT bt.asset_id FROM asset_tags bt JOIN tags t ON t.id = bt.tag_id WHERE t.name = ?)".into(), vec![Value::Text(value.into())])),

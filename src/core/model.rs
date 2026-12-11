@@ -632,6 +632,7 @@ pub enum GroupKey {
     Rating,
     Size,
     Name,
+    Folder,
     Location,
     Field(String),
 }

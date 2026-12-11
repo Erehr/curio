@@ -23,7 +23,7 @@ export function localizeContrib(c) {
   return {
     ...c,
     widgets: titled(c.widgets, 'widgets'),
-    tabs: titled(c.tabs, 'tabs'),
+    views: titled(c.views, 'views'),
     windows: titled(c.windows, 'windows'),
     viewers: (c.viewers || []).map((v) => (v.screen ? { ...v, screen: { ...v.screen, title: ownText(v.plugin, `screens.${v.screen.id}`, v.screen.title) } } : v)),
     names: Object.fromEntries(Object.entries(c.names || {}).map(([id, name]) => [id, ownText(id, 'name', name)])),
@@ -44,7 +44,7 @@ export function localizePlugins(list) {
     name: names[p.name],
     description: ownText(p.id, 'description', p.description),
     windows: (p.windows || []).map((w) => ({ ...w, title: ownText(p.id, `windows.${w.id}`, w.title) })),
-    tabs: (p.tabs || []).map((x) => ({ ...x, title: ownText(p.id, `tabs.${x.id}`, x.title) })),
+    views: (p.views || []).map((x) => ({ ...x, title: ownText(p.id, `views.${x.id}`, x.title) })),
     overriddenBy: (p.overriddenBy || []).map((o) => ({ ...o, plugin: names[o.plugin] || o.plugin })),
   }))
 }

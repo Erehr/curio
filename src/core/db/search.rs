@@ -72,7 +72,7 @@ fn date_group_sql(col: &str, d: &DateBounds, select_params: &mut Vec<Value>) -> 
     (key, null_expr, rank)
 }
 
-fn group_sql(group: &GroupBy, cat: &FieldCatalog) -> Option<GroupSql> {
+fn group_sql(db: &Db, scope: &Scope, group: &GroupBy, include_subfolders: bool, cat: &FieldCatalog) -> Option<GroupSql> {
     let mut select_params = Vec::new();
     let mut join_params = Vec::new();
     let mut extra_join = String::new();
@@ -141,6 +141,166 @@ fn group_sql(group: &GroupBy, cat: &FieldCatalog) -> Option<GroupSql> {
                 format!("CASE WHEN ({ch} BETWEEN 'A' AND 'Z') OR ({ch} BETWEEN '0' AND '9') THEN 0 ELSE 1 END"),
                 format!("CASE WHEN {ch} BETWEEN '0' AND '9' THEN '0' ELSE {ch} END"),
             )
+        }
+        GroupKey::Folder => {
+            nocase = true;
+            match scope {
+                Scope::Folder(id) if include_subfolders => {
+                    extra_join = " JOIN asset_folders _gaf ON _gaf.asset_id = a.id JOIN (WITH RECURSIVE _sub(id, path) AS (SELECT ?, '' UNION ALL SELECT fo.id, CASE WHEN _sub.path = '' THEN fo.name ELSE _sub.path || ' / ' || fo.name END FROM folders fo JOIN _sub ON fo.parent_id = _sub.id) SELECT id, path FROM _sub) _gf ON _gf.id = _gaf.folder_id".into();
+                    join_params.push(Value::Integer(*id));
+                    (
+                        "CASE WHEN _gf.path = '' THEN 'current:' ELSE 'folder:' || _gf.path END".into(),
+                        "CASE WHEN _gf.path = '' THEN 0 ELSE 1 END".into(),
+                        "_gf.path".into(),
+                    )
+                }
+                Scope::Folder(_) => ("'current:'".into(), "0".into(), "''".into()),
+                Scope::Folders(list) => {
+                    let ids: Vec<i64> = if list.is_empty() { vec![-1] } else { list.clone() };
+                    let ph = vec!["?"; ids.len()].join(",");
+                    join_params.extend(ids.into_iter().map(Value::Integer));
+                    if include_subfolders {
+                        extra_join = format!(
+                            " JOIN asset_folders _gaf ON _gaf.asset_id = a.id JOIN (WITH RECURSIVE _sub(id, path) AS (SELECT id, name FROM folders WHERE id IN ({ph}) UNION ALL SELECT fo.id, _sub.path || ' / ' || fo.name FROM folders fo JOIN _sub ON fo.parent_id = _sub.id) SELECT id, path FROM (SELECT id, path, ROW_NUMBER() OVER (PARTITION BY id ORDER BY length(path) DESC) AS _rn FROM _sub) WHERE _rn = 1) _gf ON _gf.id = _gaf.folder_id"
+                        );
+                        ("'folder:' || _gf.path".into(), "0".into(), "_gf.path".into())
+                    } else {
+                        extra_join = format!(" JOIN asset_folders _gaf ON _gaf.asset_id = a.id AND _gaf.folder_id IN ({ph}) JOIN folders _gf ON _gf.id = _gaf.folder_id");
+                        ("'folder:' || _gf.name".into(), "0".into(), "_gf.name".into())
+                    }
+                }
+                Scope::Root(id) if !db.root(*id).is_some_and(|r| crate::core::import::eagle::eagle_images_path(&r.path)) => {
+                    let dir = "rtrim(rtrim(a.rel_path, replace(a.rel_path, '/', '')), '/')";
+                    (
+                        format!("CASE WHEN {dir} = '' THEN 'current:' ELSE 'folder:' || replace({dir}, '/', ' / ') END"),
+                        format!("CASE WHEN {dir} = '' THEN 0 ELSE 1 END"),
+                        format!("replace({dir}, '/', ' / ')"),
+                    )
+                }
+                Scope::RootDir(_, raw) => {
+                    let clean = raw.trim_matches('/');
+                    let start = clean.chars().count() + 2;
+                    let rel = format!("substr(a.rel_path, {start})");
+                    let dir = format!("rtrim(rtrim({rel}, replace({rel}, '/', '')), '/')");
+                    (
+                        format!("CASE WHEN {dir} = '' THEN 'current:' ELSE 'folder:' || replace({dir}, '/', ' / ') END"),
+                        format!("CASE WHEN {dir} = '' THEN 0 ELSE 1 END"),
+                        format!("replace({dir}, '/', ' / ')"),
+                    )
+                }
+                Scope::SmartFolder(id) if db.smart_group_config(*id).ok().flatten().is_some() => {
+                    let (gb, min) = db.smart_group_config(*id).ok().flatten().unwrap();
+                    let allowed: Option<Vec<String>> = if min > 1 {
+                        Some(db.smart_buckets(*id).unwrap_or_default().into_iter().map(|b| b.value).collect())
+                    } else {
+                        None
+                    };
+                    let filter_join = |expr: &str, join_params: &mut Vec<Value>| -> String {
+                        match &allowed {
+                            None => String::new(),
+                            Some(vals) if vals.is_empty() => " LEFT JOIN (SELECT NULL AS val WHERE 0) _gb ON 1 = 0".into(),
+                            Some(vals) => {
+                                let ph = vec!["(?)"; vals.len()].join(",");
+                                join_params.extend(vals.iter().cloned().map(Value::Text));
+                                format!(" LEFT JOIN (SELECT column1 AS val FROM (VALUES {ph})) _gb ON _gb.val = {expr}")
+                            }
+                        }
+                    };
+                    let scalar_bucket = |expr: String, non_empty: &str, prefix: &str, rank_expr: Option<String>, extra_join: &mut String, join_params: &mut Vec<Value>| -> (String, String, String) {
+                        *extra_join = filter_join(&expr, join_params);
+                        let cond = if allowed.is_some() { format!("({non_empty} AND _gb.val IS NOT NULL)") } else { non_empty.to_string() };
+                        let key = format!("CASE WHEN {cond} THEN '{prefix}' || {expr} ELSE 'empty:' END");
+                        let null_expr = format!("(NOT {cond})");
+                        let rank = rank_expr.unwrap_or_else(|| format!("COALESCE({expr}, '')"));
+                        (key, null_expr, rank)
+                    };
+                    match gb.as_str() {
+                        "year:added" => scalar_bucket("strftime('%Y', a.added_at / 1000, 'unixepoch', 'localtime')".into(), "a.added_at IS NOT NULL", "folder:", None, &mut extra_join, &mut join_params),
+                        "month:added" => scalar_bucket("strftime('%Y-%m', a.added_at / 1000, 'unixepoch', 'localtime')".into(), "a.added_at IS NOT NULL", "folder:", None, &mut extra_join, &mut join_params),
+                        "year:created" => scalar_bucket("strftime('%Y', a.ctime / 1000, 'unixepoch', 'localtime')".into(), "a.ctime IS NOT NULL", "folder:", None, &mut extra_join, &mut join_params),
+                        "month:created" => scalar_bucket("strftime('%Y-%m', a.ctime / 1000, 'unixepoch', 'localtime')".into(), "a.ctime IS NOT NULL", "folder:", None, &mut extra_join, &mut join_params),
+                        "year:modified" => scalar_bucket("strftime('%Y', a.mtime / 1000, 'unixepoch', 'localtime')".into(), "a.mtime IS NOT NULL", "folder:", None, &mut extra_join, &mut join_params),
+                        "month:modified" => scalar_bucket("strftime('%Y-%m', a.mtime / 1000, 'unixepoch', 'localtime')".into(), "a.mtime IS NOT NULL", "folder:", None, &mut extra_join, &mut join_params),
+                        "rating" => {
+                            nocase = false;
+                            extra_join = filter_join("CAST(a.rating AS TEXT)", &mut join_params);
+                            if allowed.is_some() {
+                                (
+                                    "CASE WHEN _gb.val IS NOT NULL THEN 'rating:' || a.rating ELSE 'empty:' END".into(),
+                                    "(_gb.val IS NULL)".into(),
+                                    "a.rating".into(),
+                                )
+                            } else {
+                                ("CASE WHEN a.rating > 0 THEN 'rating:' || a.rating ELSE 'rating:0' END".into(), "(a.rating <= 0)".into(), "a.rating".into())
+                            }
+                        }
+                        "kind" => scalar_bucket("a.kind".into(), "a.kind <> ''", "kind:", None, &mut extra_join, &mut join_params),
+                        "ext" => {
+                            extra_join = filter_join("a.ext", &mut join_params);
+                            let cond = if allowed.is_some() { "(a.ext <> '' AND _gb.val IS NOT NULL)" } else { "(a.ext <> '')" };
+                            (
+                                format!("CASE WHEN {cond} THEN 'folder:' || upper(a.ext) ELSE 'empty:' END"),
+                                format!("(NOT {cond})"),
+                                "upper(a.ext)".into(),
+                            )
+                        }
+                        "tag" => {
+                            let cond = match &allowed {
+                                None => String::new(),
+                                Some(vals) if vals.is_empty() => " AND 0".into(),
+                                Some(vals) => {
+                                    let ph = vec!["?"; vals.len()].join(",");
+                                    join_params.extend(vals.iter().cloned().map(Value::Text));
+                                    format!(" AND _gsb.val IN ({ph})")
+                                }
+                            };
+                            extra_join = format!(" LEFT JOIN (SELECT DISTINCT x.asset_id, t.name AS val FROM asset_tags x JOIN tags t ON t.id = x.tag_id) _gsb ON _gsb.asset_id = a.id{cond}");
+                            (
+                                "CASE WHEN _gsb.val IS NULL THEN 'empty:' ELSE 'folder:' || _gsb.val END".into(),
+                                "(_gsb.val IS NULL)".into(),
+                                "COALESCE(_gsb.val, '')".into(),
+                            )
+                        }
+                        other => {
+                            if let Some(f) = other.strip_prefix("field:").and_then(|k| cat.by_key.get(k)) {
+                                join_params.push(Value::Integer(f.id));
+                                let cond = match &allowed {
+                                    None => String::new(),
+                                    Some(vals) if vals.is_empty() => " AND 0".into(),
+                                    Some(vals) => {
+                                        let ph = vec!["?"; vals.len()].join(",");
+                                        join_params.extend(vals.iter().cloned().map(Value::Text));
+                                        format!(" AND _gsb.val IN ({ph})")
+                                    }
+                                };
+                                extra_join = format!(
+                                    " LEFT JOIN (SELECT DISTINCT fv.asset_id, CASE WHEN fv.text_value IS NOT NULL THEN fv.text_value ELSE CAST(fv.num_value AS TEXT) END AS val FROM field_values fv WHERE fv.field_id = ? AND (COALESCE(fv.text_value, '') <> '' OR fv.num_value IS NOT NULL)) _gsb ON _gsb.asset_id = a.id{cond}"
+                                );
+                                let lbl = if matches!(f.ftype, FieldType::Integer | FieldType::Float) {
+                                    "CASE WHEN _gsb.val LIKE '%.0' THEN substr(_gsb.val, 1, length(_gsb.val) - 2) ELSE _gsb.val END"
+                                } else {
+                                    "_gsb.val"
+                                };
+                                (
+                                    format!("CASE WHEN _gsb.val IS NULL THEN 'empty:' ELSE 'folder:' || {lbl} END"),
+                                    "(_gsb.val IS NULL)".into(),
+                                    format!("COALESCE({lbl}, '')"),
+                                )
+                            } else {
+                                ("'empty:'".into(), "1".into(), "''".into())
+                            }
+                        }
+                    }
+                }
+                _ => {
+                    extra_join = " LEFT JOIN asset_folders _gaf ON _gaf.asset_id = a.id LEFT JOIN (WITH RECURSIVE _fp(id, path) AS (SELECT id, name FROM folders WHERE parent_id IS NULL UNION ALL SELECT fo.id, _fp.path || ' / ' || fo.name FROM folders fo JOIN _fp ON fo.parent_id = _fp.id) SELECT id, path FROM _fp) _gf ON _gf.id = _gaf.folder_id".into();
+                    (
+                        "CASE WHEN _gf.path IS NULL THEN 'empty:' ELSE 'folder:' || _gf.path END".into(),
+                        "(_gf.path IS NULL)".into(),
+                        "COALESCE(_gf.path, '')".into(),
+                    )
+                }
+            }
         }
         GroupKey::Location => {
             extra_join = " LEFT JOIN roots _gr_root ON _gr_root.id = a.root_id".into();
@@ -265,7 +425,17 @@ impl Db {
 
     /// Run a scope + query + sort grouped into contiguous runs, returning `(id, aspect)` pairs and compact group spans.
     pub fn search_grouped(&self, scope: &Scope, query_text: &str, sort: &Sort, group: &GroupBy, include_subfolders: bool, cat: &FieldCatalog) -> DbResult<(Vec<(AssetId, f32)>, Vec<GroupSpan>)> {
-        let Some(gs) = group_sql(group, cat) else {
+        if group.key == GroupKey::Folder {
+            if let Scope::SmartFolder(id) = scope {
+                if self.smart_group_config(*id)?.is_none() {
+                    let kids = self.smart_descendants(*id)?;
+                    if !kids.is_empty() {
+                        return self.search_grouped_smart_children(scope, &kids, query_text, sort, include_subfolders, group.descending, cat);
+                    }
+                }
+            }
+        }
+        let Some(gs) = group_sql(self, scope, group, include_subfolders, cat) else {
             return Ok((self.search(scope, query_text, sort, include_subfolders, cat)?, vec![]));
         };
         let plan = self.search_plan(scope, query_text, sort, include_subfolders, cat)?;
@@ -301,6 +471,49 @@ impl Db {
                 let (kind, val) = gk.split_once(':').unwrap_or(("text", &gk));
                 last_key = cmp.clone();
                 groups.push(GroupSpan { key: cmp, kind: kind.to_string(), val: val.to_string(), start: idx, count: 1 });
+            }
+        }
+        Ok((rows, groups))
+    }
+
+    fn search_grouped_smart_children(&self, scope: &Scope, kids: &[(i64, String)], query_text: &str, sort: &Sort, include_subfolders: bool, descending: bool, cat: &FieldCatalog) -> DbResult<(Vec<(AssetId, f32)>, Vec<GroupSpan>)> {
+        let base = self.search(scope, query_text, sort, include_subfolders, cat)?;
+        if base.is_empty() {
+            return Ok((vec![], vec![]));
+        }
+        let mut kid_sets: Vec<(String, std::collections::HashSet<AssetId>)> = Vec::with_capacity(kids.len());
+        let mut any_matched = std::collections::HashSet::new();
+        for (kid_id, path) in kids {
+            let ids: std::collections::HashSet<AssetId> = self.search(&Scope::SmartFolder(*kid_id), "", &Sort::default(), false, cat)?.into_iter().map(|(id, _)| id).collect();
+            any_matched.extend(ids.iter().copied());
+            kid_sets.push((path.clone(), ids));
+        }
+        kid_sets.sort_by(|a, b| {
+            let ord = a.0.to_lowercase().cmp(&b.0.to_lowercase());
+            if descending { ord.reverse() } else { ord }
+        });
+        let mut rows = Vec::with_capacity(base.len());
+        let mut groups = Vec::new();
+        let direct_start = rows.len() as u32;
+        for &(id, aspect) in &base {
+            if !any_matched.contains(&id) {
+                rows.push((id, aspect));
+            }
+        }
+        let direct_count = rows.len() as u32 - direct_start;
+        if direct_count > 0 {
+            groups.push(GroupSpan { key: "current:".into(), kind: "current".into(), val: String::new(), start: direct_start, count: direct_count });
+        }
+        for (path, ids) in kid_sets {
+            let start = rows.len() as u32;
+            for &(id, aspect) in &base {
+                if ids.contains(&id) {
+                    rows.push((id, aspect));
+                }
+            }
+            let count = rows.len() as u32 - start;
+            if count > 0 {
+                groups.push(GroupSpan { key: format!("folder:{}", path.to_lowercase()), kind: "folder".into(), val: path, start, count });
             }
         }
         Ok((rows, groups))
@@ -423,21 +636,27 @@ impl Db {
                     wh.push(c.sql);
                     params.extend(c.params);
                 }
+                let gb = self.smart_group_by(*id)?;
                 let (sql, ps) = if own.trim().is_empty() {
                     let (g, gp) = self.smart_group(*id, cat, 0)?;
-                    if g == "0" && self.smart_group_by(*id)?.is_some() { ("1".into(), vec![]) } else { (g, gp) }
+                    if g == "0" && gb.is_some() { ("1".into(), vec![]) } else { (g, gp) }
                 } else {
                     query::compile::compile_str(&own, cat).map(|c| (c.sql, c.params))?
                 };
                 wh.push(sql);
                 params.extend(ps);
                 if let Scope::SmartBucket(_, val) = scope {
-                    let (bsql, bps) = match self.smart_group_by(*id)? {
-                        Some(gb) => self.smart_bucket_cond(&gb, val, cat)?,
+                    let (bsql, bps) = match gb.as_deref() {
+                        Some(gb) => self.smart_bucket_cond(gb, val, cat)?,
                         None => ("0".into(), vec![]),
                     };
                     wh.push(bsql);
                     params.extend(bps);
+                } else if let Some(gb) = gb.as_deref() {
+                    if let Some((hsql, hps)) = self.smart_has_group_value_cond(gb, cat) {
+                        wh.push(hsql);
+                        params.extend(hps);
+                    }
                 }
             }
         }

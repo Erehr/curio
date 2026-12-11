@@ -270,7 +270,7 @@ function endSubs(f) {
 }
 
 /**
- * Lets the page in `iframe` speak for `plugin`. `role` is window, tab, widget, viewer, thumbnail or extractor; `onAnswer` hears a thumbnail's or an extractor's answer; `run` is what it was opened for.
+ * Lets the page in `iframe` speak for `plugin`. `role` is window, view, widget, viewer, thumbnail or extractor; `onAnswer` hears a thumbnail's or an extractor's answer; `run` is what it was opened for.
  * Answers a handle: `tell(name, data)` sends it one of the page's own events, `item(data)` what a viewer shows now, `selection(data)` what a widget's window has selected, `run(data)` what it was opened for again, `visible(on)` whether it can be seen, `detach()` ends it.
  */
 export function attachFrame(iframe, plugin, { role = 'window', run = {}, onAnswer = null } = {}) {

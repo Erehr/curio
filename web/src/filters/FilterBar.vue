@@ -679,8 +679,8 @@ watch(() => filterQuery(), () => requestSearch(150))
 .none { padding: calc(0.56rem * var(--g)); }
 .filterbar { display: flex; align-items: center; gap: 0.14rem; flex-wrap: wrap; flex: 1; min-width: 0; }
 .filterbar.panel { padding: calc(0.28rem * var(--g)) calc(0.7rem * var(--g)); flex: none; }
-.fchip { display: inline-flex; align-items: center; gap: calc(0.42rem * var(--g)); height: round(2.1rem, 1px); padding: 0 calc(0.49rem * var(--g)); border-radius: calc(6px * var(--r)); border: 0; background: transparent; color: var(--text); font: inherit; font-size: 1rem; cursor: pointer; white-space: nowrap; }
-.fchip .ico { color: var(--text-muted); }
+.fchip { display: inline-flex; align-items: center; gap: calc(0.42rem * var(--g)); height: round(2.1rem, 1px); padding: 0 calc(0.49rem * var(--g)); border-radius: calc(6px * var(--r)); border: 0; background: transparent; color: var(--text); font: inherit; font-size: 1rem; cursor: pointer; white-space: nowrap; transition: background-color var(--anim), color var(--anim); }
+.fchip .ico { color: var(--text-muted); transition: color var(--anim); }
 .fchip:hover, .fchip.open { background: var(--active); }
 .fchip { position: relative; }
 .fchip.on { background: var(--active); color: var(--text); }
@@ -700,7 +700,7 @@ watch(() => filterQuery(), () => requestSearch(150))
 .pal-c.none { background: linear-gradient(135deg, transparent 46%, var(--danger) 46% 54%, transparent 54%); }
 .pal-c.grayish { background: linear-gradient(135deg, #fff, #333); }
 .hex-row { display: flex; align-items: center; gap: calc(0.42rem * var(--g)); }
-.hex { flex: 1; min-width: 0; height: round(1.96rem, 1px); padding: 0 calc(0.56rem * var(--g)); border-radius: calc(6px * var(--r)); border: 1px solid var(--input-border); background: var(--input); color: var(--text); font-size: 0.92rem; outline: 0; }
+.hex { flex: 1; min-width: 0; height: round(1.96rem, 1px); padding: 0 calc(0.56rem * var(--g)); border-radius: calc(6px * var(--r)); border: 1px solid var(--input-border); background: var(--input); color: var(--text); font-size: 0.92rem; outline: 0; transition: border-color var(--anim); }
 .hex:focus { border-color: var(--accent); }
 .hex-sw { width: round(1.96rem, 1px); height: round(1.96rem, 1px); border-radius: calc(6px * var(--r)); flex: none; }
 .acc { display: flex; align-items: center; gap: calc(0.7rem * var(--g)); padding: 0 calc(0.28rem * var(--g)); font-size: 0.92rem; }
@@ -730,7 +730,7 @@ watch(() => filterQuery(), () => requestSearch(150))
 .dim-l { width: round(0.98rem, 1px); text-align: center; font-size: 1.08rem; }
 /* a set's rows share their columns, so words as names keep the fields lined up */
 .set-rows { display: grid; grid-template-columns: repeat(4, auto); align-items: center; gap: calc(0.56rem * var(--g)); padding: calc(0.28rem * var(--g)) calc(0.56rem * var(--g)); }
-.kw { min-height: round(4.48rem, 1px); margin: calc(0.42rem * var(--g)) 0.14rem 0.14rem; padding: calc(0.42rem * var(--g)) calc(0.56rem * var(--g)); border-radius: calc(6px * var(--r)); border: 1px solid var(--input-border); background: var(--input); color: var(--text); font: inherit; resize: vertical; outline: 0; }
+.kw { min-height: round(4.48rem, 1px); margin: calc(0.42rem * var(--g)) 0.14rem 0.14rem; padding: calc(0.42rem * var(--g)) calc(0.56rem * var(--g)); border-radius: calc(6px * var(--r)); border: 1px solid var(--input-border); background: var(--input); color: var(--text); font: inherit; resize: vertical; outline: 0; transition: border-color var(--anim); }
 .kw:focus { border-color: var(--accent); }
 .kw::placeholder { color: var(--text-faint); }
 .minmax { display: flex; align-items: center; gap: calc(0.56rem * var(--g)); padding: calc(0.56rem * var(--g)); }

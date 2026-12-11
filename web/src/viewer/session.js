@@ -9,7 +9,7 @@ import { openAsFilter, showMadeWith, unreadable, fileGone } from '../library/nav
 
 /** Spectrum's row-by-row result index order when opened from Spectrum, else null (use S.results directly). */
 export function viewerOrder() {
-  if (!S.itemWindow && L().view === 'spectrum' && spectrumView.order?.length) return spectrumView.order
+  if (!S.itemWindow && L().layout === 'spectrum' && spectrumView.order?.length) return spectrumView.order
   return null
 }
 

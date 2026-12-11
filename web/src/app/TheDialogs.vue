@@ -112,7 +112,7 @@ function pickIcon(name) {
 
 // ---------------------------------------------------------------- misc dialogs
 // Create an example plugin: the kinds src/core/plugins/mod.rs can write
-const EXAMPLE_KINDS = computed(() => [['window', 'app-window'], ['tab', 'layout-grid'], ['widget', 'layout-sidebar-right'], ['viewer', 'file-text'], ['program', 'terminal-2'], ['url', 'link'], ['downloader', 'world-download']].map(([value, icon]) => ({ value, icon, label: t(`app.example.kinds.${value}.label`), hint: t(`app.example.kinds.${value}.hint`) })))
+const EXAMPLE_KINDS = computed(() => [['window', 'app-window'], ['view', 'layout-grid'], ['widget', 'layout-sidebar-right'], ['viewer', 'file-text'], ['program', 'terminal-2'], ['url', 'link'], ['downloader', 'world-download']].map(([value, icon]) => ({ value, icon, label: t(`app.example.kinds.${value}.label`), hint: t(`app.example.kinds.${value}.hint`) })))
 async function makeExample() {
   const msg = await run('plugin_op', { op: 'example', kind: S.dialogs.examplePlugin.kind }).catch(() => '')
   if (!msg) return

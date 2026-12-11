@@ -237,7 +237,7 @@ var Curio = (function () {
     var exits = Object.create(null)
     var exitSeq = 0
     var exited = false
-    // fired synchronously on this frame's own pagehide so unmounted tabs, viewers and widgets receive `plugin.beforeExit` before teardown drops queued postMessages
+    // fired synchronously on this frame's own pagehide so unmounted views, viewers and widgets receive `plugin.beforeExit` before teardown drops queued postMessages
     function fireExit() {
       if (exited) return
       exited = true

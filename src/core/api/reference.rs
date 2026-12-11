@@ -245,8 +245,8 @@ interface View {
   /** The search and filters as one query. */
   query: string;
   count: number;
-  /** tags: the tag manager; `tab:<plugin>/<tab>`: a Tab plugin's page. */
-  view: 'grid' | 'tags' | `tab:${string}`;
+  /** tags: the tag manager; `view:<plugin>/<view>`: a View plugin's page. */
+  view: 'grid' | 'tags' | `view:${string}`;
   /** What font samples say, empty for each font's own line: view.setSample. */
   sample: { text: string };
 }

@@ -16,7 +16,7 @@ Curio [query language](../../api/query/syntax.md) expression applied when the fi
 
 ## sorts[].label {#sorts-label}
 <div class="curio-meta"><span class="curio-badge">string</span><span class="curio-badge">Required</span></div>
-Display label shown in the toolbar **Layout › Sort by** menu. If the backing field is currently switched off (`indexed: false`), Curio keeps the entry visible with a "(not indexed)" suffix so users know why it is inactive.
+Display label shown in the toolbar **Display › Sort by** menu. If the backing field is currently switched off (`indexed: false`), Curio keeps the entry visible with a "(not indexed)" suffix so users know why it is inactive.
 
 ## sorts[].field {#sorts-field}
 <div class="curio-meta"><span class="curio-badge">string</span><span class="curio-badge">Required</span></div>

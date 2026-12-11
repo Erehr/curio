@@ -76,7 +76,7 @@ Named **Sort by** options backed by custom fields. See [Search, sort and column 
 
 ## panels {#panels}
 <div class="curio-meta"><span class="curio-badge">object[]</span><span class="curio-badge curio-badge--muted">Default: []</span></div>
-Declarative Library sidebar panels containing text and one-click filter links. See [Window, tab and panel declarations](surfaces.md#panels-id).
+Declarative Library sidebar panels containing text and one-click filter links. See [Window, view and panel declarations](surfaces.md#panels-id).
 
 ## columns {#columns}
 <div class="curio-meta"><span class="curio-badge">object[]</span><span class="curio-badge curio-badge--muted">Default: []</span></div>
@@ -88,11 +88,11 @@ File extension handlers, custom display types (`type`), viewers, thumbnailers, s
 
 ## windows {#windows}
 <div class="curio-meta"><span class="curio-badge">object[]</span><span class="curio-badge curio-badge--muted">Default: []</span></div>
-Standalone plugin windows. See [Window, tab and panel declarations](surfaces.md).
+Standalone plugin windows. See [Window, view and panel declarations](surfaces.md).
 
-## tabs {#tabs}
+## views {#views}
 <div class="curio-meta"><span class="curio-badge">object[]</span><span class="curio-badge curio-badge--muted">Default: []</span></div>
-Workspace tabs mounted beside Curio's item grid and Tag Manager. See [Window, tab and panel declarations](surfaces.md#tabs-id).
+Main-area plugin views mounted beside Curio's item grid and Tag Manager. See [Window, view and panel declarations](surfaces.md#views-id).
 
 ## viewer_tools {#viewer_tools}
 <div class="curio-meta"><span class="curio-badge">object[]</span><span class="curio-badge curio-badge--muted">Default: []</span></div>

@@ -62,7 +62,7 @@ curio.on('plugin.selection', async ({ data }) => {
 
 <div class="curio-meta">
   <span class="curio-badge">Delivery: Live</span>
-  <span class="curio-badge curio-badge--muted">Roles: window, tab, widget, viewer</span>
+  <span class="curio-badge curio-badge--muted">Roles: window, view, widget, viewer</span>
   <span class="curio-badge curio-badge--muted">Wildcard: plugin.*</span>
 </div>
 

@@ -8,6 +8,9 @@ import { renderedAs } from './index.js'
 import { parseJson, printJson } from './jsonTree.js'
 import { pageFromHtml, pageFromMhtml } from './webPage.js'
 import { setTextPane, textModeFor, textView } from '../viewer/viewerControls.js'
+import { clearViewerSearch, refreshViewerSearch, setViewerSearch } from '../viewer/viewerSearch.js'
+import { t } from '../shared/i18n.js'
+import { TEXT_FIND_MAX, clearTextMarks, findTextMatches, markTextMatches, scrollToMatch } from './textSearch.js'
 import TextViewJson from './TextViewJson.vue'
 
 // Text files as a page down the middle of the viewer, in the colours of their language. Markdown, web pages and JSON also rendered (a page, a tree), as written, or side by side.
@@ -64,6 +67,55 @@ watch(() => [rendered.value === 'web' && mode.value !== 'source', text.value, pr
 }, { immediate: true })
 
 const showLines = computed(() => !props.compact && tv.value.lines)
+const webOnly = computed(() => rendered.value === 'web' && mode.value === 'rendered')
+const searchPrimary = computed(() => (mode.value === 'source' || rendered.value === 'web' ? sourceEl.value : renderedEl.value))
+const searchExtra = computed(() => (mode.value === 'split' && rendered.value !== 'web' ? sourceEl.value : null))
+let lastHits = []
+let lastExtra = []
+function selectedWord() {
+  const sel = window.getSelection()
+  if (!sel || sel.isCollapsed || !sel.anchorNode?.parentElement?.closest?.('.text-view')) return ''
+  const s = sel.toString().trim()
+  return s && s.length <= 120 && !/[\r\n]/.test(s) ? s : ''
+}
+function registerSearch() {
+  if (props.compact) return
+  if (failed.value) return clearViewerSearch('text')
+  setViewerSearch({
+    owner: 'text',
+    itemKey: `text:${props.item?.id ?? ''}`,
+    live: true,
+    placeholder: () => t('formats.textSearch.placeholder'),
+    hint: () => (webOnly.value ? t('formats.textSearch.webHint') : ''),
+    selectedText: selectedWord,
+    search(q) {
+      const primary = searchPrimary.value
+      if (!primary || webOnly.value) return { hits: [], more: false }
+      const root = primary.querySelector('.page') || primary
+      const found = findTextMatches(root, q, TEXT_FIND_MAX)
+      lastHits = found.hits
+      if (searchExtra.value && searchExtra.value !== primary) {
+        const extraRoot = searchExtra.value.querySelector('.page') || searchExtra.value
+        lastExtra = findTextMatches(extraRoot, q, TEXT_FIND_MAX).hits.map((h) => h.range)
+      } else {
+        lastExtra = []
+      }
+      if (!found.hits.length) clearTextMarks()
+      return found
+    },
+    go(hit, { scroll = true } = {}) {
+      const all = [...lastHits.map((h) => h.range), ...lastExtra]
+      markTextMatches(all, hit?.range || null)
+      if (scroll && hit?.range && searchPrimary.value) scrollToMatch(searchPrimary.value, hit.range)
+    },
+    stop() {
+      lastHits = []
+      lastExtra = []
+      clearTextMarks()
+    },
+  })
+}
+const refreshSearchSoon = () => !props.compact && nextTick(refreshViewerSearch)
 // coloured lines, once the highlighter has loaded; until then and without colours, the plain text
 const colored = shallowRef(null)
 let colorAsked = 0
@@ -82,6 +134,9 @@ const lineList = computed(() => {
 })
 const lineHtml = computed(() => (showLines.value ? lineList.value.map((l) => `<div>${l}</div>`).join('') : ''))
 const coloredHtml = computed(() => (colored.value && !showLines.value ? colored.value.join('\n') : ''))
+watch(() => [props.compact, props.item?.id, failed.value], registerSearch, { immediate: true })
+watch([pretty, markdown, lineHtml, coloredHtml, tree, mode, webOnly], refreshSearchSoon)
+onBeforeUnmount(() => !props.compact && clearViewerSearch('text'))
 
 // the keys that scroll text scroll the pane being read
 watch([sourceEl, renderedEl], ([s, r]) => !props.compact && setTextPane(r || s), { immediate: true })
@@ -140,7 +195,7 @@ function clickRendered(e) {
       </div>
       <div v-if="mode !== 'source'" ref="renderedEl" class="pane" :class="{ web: rendered === 'web' }" @scroll="follow(renderedEl, sourceEl)">
         <iframe v-if="rendered === 'web'" class="web-page" sandbox="" referrerpolicy="no-referrer" :srcdoc="page" />
-        <div v-else-if="rendered === 'json'" class="page mono json" :class="{ wrap: tv.wrap }"><TextViewJson :key="tree" :tree="tree" /></div>
+        <div v-else-if="rendered === 'json'" class="page mono json" :class="{ wrap: tv.wrap }" @click="refreshSearchSoon"><TextViewJson :key="tree" :tree="tree" /></div>
         <article v-else class="page md" v-html="markdown" @click="clickRendered" @auxclick="clickRendered" />
       </div>
     </template>
@@ -225,4 +280,8 @@ function clickRendered(e) {
 
 .text-view.compact { overflow: hidden; padding: calc(0.7rem * var(--g)) calc(0.84rem * var(--g)); background: var(--surface); border-radius: calc(8px * var(--r)); }
 .small { flex: 1; min-width: 0; margin: 0; font-family: var(--mono-font); font-size: 0.68rem; white-space: pre-wrap; word-break: break-word; color: var(--text-muted); }
+</style>
+<style>
+::highlight(curio-text-find) { background-color: color-mix(in srgb, var(--accent) 35%, transparent); color: inherit; }
+::highlight(curio-text-find-at) { background-color: color-mix(in srgb, var(--accent) 60%, transparent); color: inherit; }
 </style>

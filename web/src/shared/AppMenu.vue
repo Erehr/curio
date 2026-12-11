@@ -72,9 +72,13 @@ function at(x, y) {
   return { pageX: x - 1 + window.scrollX, pageY: y - 1 + window.scrollY, stopPropagation() {}, preventDefault() {} }
 }
 function openAt(x, y, opts = {}) {
-  opener = opts.opener || null
   q.value = ''
   source.value = typeof props.model === 'function' ? props.model() : props.model
+  if (!model.value.length) {
+    hide()
+    return
+  }
+  opener = opts.opener || null
   hover.value = opts.from || null
   field.value = opts.field || null
   stays = !!opts.stay
@@ -293,8 +297,6 @@ let hoverOpen = null
 
 <style>
 .app-menu.p-contextmenu { min-width: round(16.08rem, 1px); max-width: 32.17rem; font-size: 1rem; }
-/* a menu comes and goes at once: no two show while moving between the compact sidebar's icons, and a see-through window's blur is there from the start (the system skips it while the menu fades in) */
-.app-menu:is(.p-anchored-overlay-enter-active, .p-anchored-overlay-leave-active) { transition: none !important; animation: none !important; }
 .app-menu .p-contextmenu-root-list, .app-menu .p-contextmenu-submenu { padding: calc(0.28rem * var(--g)); gap: 0; outline: none; }
 .app-menu .p-contextmenu-submenu { min-width: round(16.08rem, 1px); max-width: 32.17rem; }
 .app-menu .p-contextmenu-submenu { position: fixed; }

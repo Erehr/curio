@@ -13,10 +13,24 @@ const KNOWN_KINDS = new Set(['image', 'video', 'audio', 'document', 'code', 'lin
 const KNOWN_DATES = new Set(['later', 'today', 'yesterday', 'thisWeek', 'lastWeek', 'thisMonth', 'lastMonth', 'thisYear', 'unknown'])
 const KNOWN_SIZES = new Set(['empty', 'tiny', 'small', 'medium', 'large', 'huge'])
 
+function currentFolderLabel() {
+  const sc = S.resultsScope
+  if (sc?.kind === 'folder') return S.sidebar.folders.find((f) => f.id === sc.id)?.name || t('grid.groups.contents')
+  if (sc?.kind === 'smart') return S.sidebar.smart.find((f) => f.id === sc.id)?.name || t('grid.groups.contents')
+  if (sc?.kind === 'rootdir') {
+    const p = sc.path || ''
+    return p.slice(p.lastIndexOf('/') + 1) || S.sidebar.roots.find((r) => r.id === sc.id)?.label || t('grid.groups.contents')
+  }
+  if (sc?.kind === 'root') return S.sidebar.roots.find((r) => r.id === sc.id)?.label || t('grid.groups.location')
+  return t('grid.groups.contents')
+}
+
 /** Localized heading text for one layout section. */
 export function sectionTitle(sec) {
   switch (sec.kind) {
     case 'contents': return t('grid.groups.contents')
+    case 'current': return currentFolderLabel()
+    case 'folder': return sec.val
     case 'kind': return KNOWN_KINDS.has(sec.val) ? t(`grid.groups.kinds.${sec.val}`) : sec.val
     case 'ptype': return sec.val
     case 'date': return KNOWN_DATES.has(sec.val) ? t(`grid.groups.dates.${sec.val}`) : sec.val

@@ -90,7 +90,7 @@ Curio runs on a native Rust and SQLite engine with a Tauri 2 desktop window. You
 
 - **Local HTTP API**: 164 operations and 24 Server-Sent Events on a single loopback port (`127.0.0.1:41733`), protected by scoped bearer tokens with permission presets, library allowlists and origin pinning, plus a zero-dependency JavaScript/TypeScript client served by the app (`curio.js` / `curio.d.ts`).
 - **Built-in MCP server**: Connect AI assistants over Streamable HTTP (`POST /mcp`) with per-tool allowlists and token scoping.
-- **Sandboxed plugin system**: Extend Curio with `plugin.json` manifests, sandboxed HTML/JS pages (widgets, tabs, windows, custom viewers, settings pages, thumbnailers and extractors) and native CLI programs for actions, URL handlers and background jobs.
+- **Sandboxed plugin system**: Extend Curio with `plugin.json` manifests, sandboxed HTML/JS pages (widgets, views, windows, custom viewers, settings pages, thumbnailers and extractors) and native CLI programs for actions, URL handlers and background jobs.
 
 ---
 
@@ -134,7 +134,7 @@ To preview the documentation locally, install Zensical (`pip install zensical`) 
 | Repository | Description |
 |---|---|
 | [**Erehr/curio-plugins**](https://github.com/Erehr/curio-plugins) | Optional official plugins: **Reader** (ebooks, PDFs and comics), **3D Models** (Three.js viewer and geometry fields) and **AI Generation** (prompts, LoRAs and `.safetensors` models). |
-| [**Erehr/curio-extension**](https://github.com/Erehr/curio-extension) | **Send to Curio** browser extension for Chrome, Edge and Chromium browsers (drag card, Alt+Click, side panel, screenshots, site rules and offline queue). |
+| [**Erehr/curio-extension**](https://github.com/Erehr/curio-extension) | **Send to Curio** browser extension for Chrome, Edge, Chromium and Firefox (drag card, Alt+Click, side panel/sidebar, screenshots, site rules and offline queue). |
 
 ---
 

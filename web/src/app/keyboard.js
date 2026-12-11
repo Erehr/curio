@@ -18,6 +18,7 @@ import { runUserAction } from '../actions/actions.js'
 import { pluginActionFor, runPluginAction, viewerKeyFor } from '../plugins/pluginActions.js'
 import { AUDIO_SPEEDS, VIDEO_SPEEDS, copyFrame, saveFrame } from '../formats/playerState.js'
 import { fit, flip, nextTextMode, rotate, scrollText, toggleText, viewerMounted, zoomStep } from '../viewer/viewerControls.js'
+import { openViewerSearch, viewerSearch } from '../viewer/viewerSearch.js'
 import { neighbor } from '../shared/gridLayout.js'
 import { call, errorText } from '../platform/ipc.js'
 import { viewerKeyPressed, viewerPlugin } from '../plugins/bridge.js'
@@ -76,7 +77,7 @@ function runAction(id) {
   const layoutOf = { 'layout.masonry': 'masonry', 'layout.justified': 'justified', 'layout.grid': 'grid', 'layout.list': 'list', 'layout.spectrum': 'spectrum' }
   const scopes = { 'go.all': 'all', 'go.uncategorized': 'uncategorized', 'go.untagged': 'untagged', 'go.recent': 'recent', 'go.random': 'random', 'go.trash': 'trash' }
   if (layoutOf[id]) {
-    l.view = layoutOf[id]
+    l.layout = layoutOf[id]
     return saveUi()
   }
   if (scopes[id]) return setScope(scopes[id])
@@ -134,7 +135,7 @@ function runAction(id) {
     case 'look.gray': l.grayscale = !l.grayscale; return saveUi()
     case 'nav.back': return goBack()
     case 'nav.forward': return goForward()
-    case 'search.focus': return document.getElementById('search-box')?.focus()
+    case 'search.focus': return S.viewer && viewerSearch.available ? openViewerSearch() : document.getElementById('search-box')?.focus()
     case 'filters.toggle': l.filterbar = !l.filterbar; return saveUi()
     case 'filters.clear': resetFilters(); requestSearch(); return
     case 'sidebar.filter': {

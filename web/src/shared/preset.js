@@ -41,8 +41,10 @@ const ROUND = 'var(--round)'
 const ROUND_PART = { borderRadius: ROUND }
 // every control is --control-h tall, so a row of them lines up
 const TALL = 'height: var(--control-h);'
+// OpenVue's built-in enter/leave animations hardcode 200-300ms; tie them to Curio's single duration token
+const OVERLAY_ANIM = '.p-anchored-overlay-enter-active, .p-anchored-overlay-leave-active, .p-collapsible-enter-active, .p-collapsible-leave-active { animation-duration: var(--anim); }'
 // menus have the edge and corners of the popovers and lists
-const MENU = { root: { borderColor: 'var(--float-border)', borderRadius: '{overlay.popover.border.radius}' } }
+const MENU = { root: { borderColor: 'var(--float-border)', borderRadius: '{overlay.popover.border.radius}' }, css: () => OVERLAY_ANIM }
 // Tabler's search icon, drawn by OpenVue's lists in place of their own so every list's search looks the same
 const SEARCH_ICON = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M3 10a7 7 0 1 0 14 0a7 7 0 1 0-14 0m18 11l-6-6'/%3E%3C/svg%3E")`
 // The search at the top of a list that floats (a Select's, a MultiSelect's, a Listbox's in a popover, AppListSearch): flush with its edges, a line under it, the icon at its left and its own controls at its right, as the menus' search row (AppMenu) draws it.
@@ -62,6 +64,7 @@ export const Preset = definePreset(Aura, {
     borderRadius: { xs: 'calc(2px * var(--r))', sm: 'calc(4px * var(--r))', md: 'calc(6px * var(--r))', lg: 'calc(8px * var(--r))', xl: 'calc(12px * var(--r))' },
   },
   semantic: {
+    transitionDuration: 'var(--anim)',
     primary: {
       50: 'color-mix(in srgb, var(--accent) 10%, white)', 100: 'color-mix(in srgb, var(--accent) 22%, white)', 200: 'color-mix(in srgb, var(--accent) 40%, white)',
       300: 'color-mix(in srgb, var(--accent) 60%, white)', 400: 'color-mix(in srgb, var(--accent) 80%, white)', 500: 'var(--accent)',
@@ -111,7 +114,7 @@ export const Preset = definePreset(Aura, {
         light: { root: { background: 'var(--switch-track, {surface.300})', hoverBackground: 'var(--switch-track-hover, {surface.400})' }, handle: { checkedBackground: '#fff', checkedHoverBackground: '#fff' } },
         dark: { root: { background: 'var(--switch-track, {surface.700})', hoverBackground: 'var(--switch-track-hover, {surface.600})' }, handle: { checkedBackground: '#fff', checkedHoverBackground: '#fff' } },
       },
-      root: ROUND_PART,
+      root: { ...ROUND_PART, slideDuration: '{transition.duration}' },
       handle: ROUND_PART,
     },
     slider: {
@@ -122,21 +125,23 @@ export const Preset = definePreset(Aura, {
       css: () => `.p-slider-horizontal::before { content: ''; position: absolute; left: 0; right: 0; top: -9px; bottom: -9px; } .p-slider:not(.p-disabled) { cursor: pointer; }`,
     },
     // set into a menu, a dialog or a page, the picker is its square and strip without a frame of their own
-    colorpicker: { css: () => `.p-colorpicker .p-colorpicker-panel.p-colorpicker-panel-inline { background: transparent; border: 0; } .p-colorpicker-color-handle { border-radius: ${ROUND}; }` },
+    colorpicker: { css: () => `.p-colorpicker .p-colorpicker-panel.p-colorpicker-panel-inline { background: transparent; border: 0; } .p-colorpicker-color-handle { border-radius: ${ROUND}; } ${OVERLAY_ANIM}` },
     // drawn as the popovers, menus and messages are: their background and border, no arrow
     tooltip: {
       root: { padding: `${g(0.35)} ${g(0.56)}`, shadow: 'none' },
       colorScheme: both({ root: { background: 'var(--surface)', color: 'var(--text)' } }),
-      // a name and its keys stay on one line; a long tooltip without keys still wraps
-      css: () => `.p-tooltip-text { font-size: 0.85rem; border: 1px solid var(--float-border); } .p-tooltip .p-tooltip-arrow { display: none; } .p-tooltip:has(.tip-keys) { max-width: 28rem; }`,
+      // a name and its keys stay on one line; a long tooltip without keys still wraps cleanly at word boundaries without OpenVue's inline fit-content shrinking short labels at the window edge
+      css: () => `.p-tooltip { width: max-content !important; } .p-tooltip-text { font-size: 0.85rem; border: 1px solid var(--float-border); word-break: normal; overflow-wrap: break-word; } .p-tooltip .p-tooltip-arrow { display: none; } .p-tooltip:has(.tip-keys) { max-width: 28rem; }`,
     },
     // no arrow: a popover opens as close under its button as a menu or a list does; one holding a list with a search at its top (`list-pop`) leaves the edges to them
-    popover: { root: { gutter: '2px' }, css: () => `.p-popover::before, .p-popover::after { display: none; } .p-popover.list-pop .p-popover-content { padding: 0; }` },
+    popover: { root: { gutter: '2px' }, css: () => `.p-popover::before, .p-popover::after { display: none; } .p-popover.list-pop .p-popover-content { padding: 0; } ${OVERLAY_ANIM}` },
+    dialog: { css: () => '.p-dialog-enter-active, .p-dialog-leave-active { animation-duration: var(--anim); }' },
+    accordion: { css: () => OVERLAY_ANIM },
     contextmenu: MENU,
     menu: MENU,
     tieredmenu: MENU,
     // the month and year are buttons, which take the browser's smaller font unless told otherwise
-    datepicker: { panel: { borderColor: 'var(--float-border)', borderRadius: '{overlay.popover.border.radius}' }, date: ROUND_PART, css: () => `.p-datepicker-select-month, .p-datepicker-select-year { font-family: inherit; font-size: inherit; line-height: inherit; }` },
+    datepicker: { panel: { borderColor: 'var(--float-border)', borderRadius: '{overlay.popover.border.radius}' }, date: ROUND_PART, css: () => `.p-datepicker-select-month, .p-datepicker-select-year { font-family: inherit; font-size: inherit; line-height: inherit; } ${OVERLAY_ANIM}` },
     chip: { root: ROUND_PART, css: () => `.p-chip-image, .p-chip-remove-icon { border-radius: ${ROUND}; }` },
     avatar: { css: () => `.p-avatar-circle, .p-avatar-circle img { border-radius: ${ROUND}; }` },
     badge: { css: () => `.p-badge-dot, .p-badge-circle { border-radius: ${ROUND}; }` },
@@ -162,7 +167,7 @@ export const Preset = definePreset(Aura, {
         error: { background: 'var(--danger-subtle)', borderColor: 'transparent', color: 'var(--text)', shadow: 'none', closeButton: { hoverBackground: 'var(--hover)' } },
         secondary: { background: 'var(--surface-3)', borderColor: 'transparent', color: 'var(--text)', shadow: 'none', closeButton: { hoverBackground: 'var(--hover)' } },
       }),
-      css: () => `.p-message-info .p-message-icon { color: var(--info); } .p-message-success .p-message-icon { color: var(--success); } .p-message-warn .p-message-icon { color: var(--warning); } .p-message-error .p-message-icon { color: var(--danger); }`,
+      css: () => `.p-message-info .p-message-icon { color: var(--info); } .p-message-success .p-message-icon { color: var(--success); } .p-message-warn .p-message-icon { color: var(--warning); } .p-message-error .p-message-icon { color: var(--danger); } .p-message-enter-active, .p-message-leave-active { animation-duration: var(--anim); }`,
     },
     tag: {
       root: { fontSize: '0.85rem', fontWeight: '500', padding: `0.18rem ${g(0.5)}`, gap: g(0.3), borderRadius: '{border.radius.md}' },
@@ -180,7 +185,7 @@ export const Preset = definePreset(Aura, {
     stepper: { stepNumber: ROUND_PART },
     steps: { itemNumber: ROUND_PART },
     timeline: { eventMarker: { borderRadius: ROUND, content: ROUND_PART } },
-    toast: { closeButton: ROUND_PART },
+    toast: { closeButton: ROUND_PART, css: () => '.p-toast-message-enter-active, .p-toast-message-leave-active { animation-duration: var(--anim); } .p-toast-message-content { transition-duration: var(--anim); }' },
     tree: { nodeToggleButton: ROUND_PART },
     treetable: { nodeToggleButton: ROUND_PART },
     inputtext: { css: () => `.p-inputtext:not(textarea) { ${TALL} } ${LIST_SEARCH}` },
@@ -188,11 +193,11 @@ export const Preset = definePreset(Aura, {
     // an addon holding text, as a unit beside a number, lines up with its field
     // an addon stretches to its field, which a feature may make taller than a control
     inputgroup: { addon: { padding: `0 ${g(0.65)}` }, css: () => `.p-inputgroupaddon { min-height: var(--control-h); }` },
-    select: { css: () => `.p-select { ${TALL} align-items: center; } .p-select-overlay .p-virtualscroller { overflow-x: hidden; } ${LIST_SEARCH}` },
-    multiselect: { css: () => `.p-multiselect { ${TALL} align-items: center; } ${LIST_SEARCH}` },
+    select: { css: () => `.p-select { ${TALL} align-items: center; } .p-select-overlay .p-virtualscroller { overflow-x: hidden; } ${LIST_SEARCH} ${OVERLAY_ANIM}` },
+    multiselect: { css: () => `.p-multiselect { ${TALL} align-items: center; } ${LIST_SEARCH} ${OVERLAY_ANIM}` },
     listbox: { css: () => LIST_SEARCH },
   },
 })
 
 // overlays and menus open above Curio's own floating layers (the edit window, the tag picker, menus), modals above the viewer
-export const THEME_OPTIONS = { theme: { preset: Preset, options: { darkModeSelector: '.app-dark', cssLayer: false } }, pt: { popover: { transition: { css: false } } }, zIndex: { modal: 1100, overlay: 3500, menu: 3500, tooltip: 4000 } }
+export const THEME_OPTIONS = { theme: { preset: Preset, options: { darkModeSelector: '.app-dark', cssLayer: false } }, zIndex: { modal: 1100, overlay: 3500, menu: 3500, tooltip: 4000 } }

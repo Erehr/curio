@@ -459,8 +459,6 @@ export class Books {
       labels: [{ id: 'place', text: `${page}${pct(d.fraction)}` }, ...(chapter ? [{ id: 'chapter', text: chapter }] : [])],
       slider: { id: 'place', label: t('reader.tools.position'), min: 0, max: SLIDER_STEPS, value: Math.round((d.fraction || 0) * SLIDER_STEPS), dir: this.book?.dir === 'rtl' ? 'rtl' : 'ltr' },
       buttons: [
-        { id: 'side', label: t('reader.side.contents'), icon: 'list', on: this.shell.panelOpen('contents') },
-        { id: 'search', label: t('reader.side.search'), icon: 'search', on: this.shell.panelOpen('search') },
         { id: 'layout', label: t('reader.tools.page'), icon: 'layout', panel: this.layoutPanel() },
         { id: 'look', label: t('reader.tools.text'), icon: 'typography', panel: this.lookPanel() },
       ],
@@ -630,7 +628,8 @@ export class Books {
   }
 
   labelled() {
-    return this.marks.map((b) => ({ key: b.cfi, text: b.label || [b.chapter, pct(b.fraction)].filter(Boolean).join(' · '), num: pct(b.fraction), label: b.label }))
+    const fallback = this.book?.metadata?.title || this.item?.title || this.item?.name?.replace(/\.[^.]+$/, '') || t('reader.untitled')
+    return this.marks.map((b) => ({ key: b.cfi, text: b.label || b.chapter || fallback, num: pct(b.fraction), label: b.label }))
   }
 
   setMarks(next) {

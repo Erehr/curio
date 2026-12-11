@@ -88,7 +88,7 @@ Return the full `Item` objects currently selected in the target window, in selec
   <span class="curio-badge">MCP: selection_set</span>
 </div>
 
-Replace the active selection in the target window. Items not present in the window's current grid view are skipped and counted in `notShown` (unless the window is showing a Tab plugin page, which can select any item in the library). Pass `ids: []` to clear selection.
+Replace the active selection in the target window. Items not present in the window's current grid view are skipped and counted in `notShown` (unless the window is showing a View plugin page, which can select any item in the library). Pass `ids: []` to clear selection.
 
 **Parameters**
 

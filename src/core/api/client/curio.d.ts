@@ -293,8 +293,8 @@ declare namespace Curio {
     /** The search and filters as one query. */
     query: string;
     count: number;
-    /** tags: the tag manager; `tab:<plugin>/<tab>`: a Tab plugin's page. */
-    view: 'grid' | 'tags' | `tab:${string}`;
+    /** tags: the tag manager; `view:<plugin>/<view>`: a View plugin's page. */
+    view: 'grid' | 'tags' | `view:${string}`;
     /** What font samples say, empty for each font's own line: view.setSample. */
     sample: { text: string };
   }
@@ -2413,7 +2413,7 @@ declare namespace Curio {
     selection: {
       /** The items selected in a window. Needs ui. Takes window or library. */
       get(params?: SelectionGetParams): Promise<Item[]>;
-      /** Select items in a window; items its grid doesn't show are left out, unless it shows a Tab plugin's page. Needs ui. Takes window or library. */
+      /** Select items in a window; items its grid doesn't show are left out, unless it shows a View plugin's page. Needs ui. Takes window or library. */
       set(params: SelectionSetParams): Promise<{ selected: number; notShown: number }>;
     };
     view: {

@@ -144,7 +144,7 @@ export function activeCardFields(lay, fields, pluginColumns = []) {
 }
 
 /** Active card field ids requested from search() in tile views, sorted and deduplicated so pin reordering doesn't trigger a new search. */
-export const cardFieldsFor = (lay) => (lay.view === 'list' || lay.view === 'spectrum' ? [] : [...new Set(lay.cardFields || [])].sort())
+export const cardFieldsFor = (lay) => (lay.layout === 'list' || lay.layout === 'spectrum' ? [] : [...new Set(lay.cardFields || [])].sort())
 
 /** Column clicked: sort by it, or turn the sort around if it already is the sort. */
 export function nextSort(sort, column) {

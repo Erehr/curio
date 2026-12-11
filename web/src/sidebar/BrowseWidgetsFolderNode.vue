@@ -178,10 +178,11 @@ function drag(e) {
 .item .ico { color: var(--text-muted); }
 .item:hover::before { background: var(--hover); }
 .item.active::before { background: var(--active); }
+.item.drop-hover::before { background: color-mix(in srgb, var(--accent) 22%, transparent); }
 .item.side-cur::before { box-shadow: inset 2px 0 0 var(--accent); }
 .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .auto-tag-ico { color: var(--text-faint); flex: none; opacity: 0.75; }
-.caret { position: absolute; top: 0; bottom: 0; width: round(0.84rem, 1px); display: inline-flex; align-items: center; justify-content: center; color: var(--text-faint); cursor: pointer; }
+.caret { position: absolute; top: 0; bottom: 0; width: round(0.84rem, 1px); display: inline-flex; align-items: center; justify-content: center; color: var(--text-faint); cursor: pointer; transition: color var(--anim); }
 .caret:hover { color: var(--text); }
 .guide { position: absolute; top: 0; bottom: 0; width: 1px; background: color-mix(in srgb, var(--text) 16%, transparent); pointer-events: none; }
 .guide.first { top: 0.14rem; }

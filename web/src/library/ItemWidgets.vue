@@ -71,9 +71,7 @@ const suffixesOf = (f) => {
   return s ? (values.value[s.id] || []).map((v) => (v.num != null ? numberText(v.num, { digits: 3, grouping: false }) : v.text || '')) : null
 }
 
-const seriesEmpty = ref(false)
-watch(() => a.value?.id, () => (seriesEmpty.value = false))
-const nothingToShow = computed(() => widgetEmpty(info.value, type.value) || (type.value === 'curio.reader.series' && seriesEmpty.value))
+const nothingToShow = computed(() => widgetEmpty(info.value, type.value))
 
 // several selected: what they share (S.summary), and edits go to all of them
 const many = computed(() => S.selected.length > 1)
@@ -432,7 +430,7 @@ const partTip = (p) => (p.status === 'Ok' ? p.name : p.status === 'Offline' ? t(
 
       <FieldEditor v-else-if="info?.field" :field="info.field" :values="values[info.field.id] || []" :ids="[a.id]" :readonly="!!info.field.read_only" no-label />
       <ReaderReadingWidget v-else-if="type === 'curio.reader.reading'" />
-      <ReaderSeriesWidget v-else-if="type === 'curio.reader.series'" @empty="(v) => (seriesEmpty = v)" />
+      <ReaderSeriesWidget v-else-if="type === 'curio.reader.series'" />
       <template v-else-if="info?.plugin">
         <FieldEditor v-for="f in pluginFields" :key="f.id" :field="f" :values="values[f.id] || []" :ids="[a.id]" :suffixes="suffixesOf(f)" readonly :no-label="pluginFields.length === 1 && f.widget === 'chips'" />
       </template>
@@ -441,7 +439,7 @@ const partTip = (p) => (p.status === 'Ok' ? p.name : p.status === 'Offline' ? t(
 </template>
 
 <style scoped>
-.item-widget { font-size: 1rem; padding: 0 0.14rem; }
+.item-widget { font-size: 1rem; }
 .icon-btn.mini { min-width: round(1.54rem, 1px); height: round(1.54rem, 1px); opacity: 0.8; }
 .w-body.empty { display: none; }
 /* read-only values sit close together, like the rows of Properties */
@@ -469,12 +467,12 @@ textarea.field { line-height: 1.5; }
 .chip-rename { width: 12em; }
 .chip:hover :deep(.chip-clear) { display: flex; }
 .chip span { cursor: pointer; }
-.add-btn { display: inline-flex; align-items: center; justify-content: center; gap: calc(0.42rem * var(--g)); height: var(--control-h); padding: 0 calc(0.7rem * var(--g)); border-radius: calc(6px * var(--r)); border: 0; background: var(--button); color: var(--text); font: inherit; font-size: 0.92rem; cursor: pointer; }
+.add-btn { display: inline-flex; align-items: center; justify-content: center; gap: calc(0.42rem * var(--g)); height: var(--control-h); padding: 0 calc(0.7rem * var(--g)); border-radius: calc(6px * var(--r)); border: 0; background: var(--button); color: var(--text); font: inherit; font-size: 0.92rem; cursor: pointer; transition: background-color var(--anim); }
 .add-btn:hover { background: var(--button-hover); }
 .add-btn.wide { width: 100%; }
 .add-btn.export { margin-top: calc(0.56rem * var(--g)); }
 .stack { position: relative; width: 100%; max-width: round(21rem, 1px); aspect-ratio: 16 / 9; margin: calc(0.42rem * var(--g)) auto 0; }
-.stack-card { position: absolute; left: 14%; top: 10%; width: 72%; height: 80%; border-radius: calc(8px * var(--r)); overflow: hidden; background: var(--grid-item); border: 1px solid var(--float-border); display: flex; align-items: center; justify-content: center; transition: transform 160ms ease; }
+.stack-card { position: absolute; left: 14%; top: 10%; width: 72%; height: 80%; border-radius: calc(8px * var(--r)); overflow: hidden; background: var(--grid-item); border: 1px solid var(--float-border); display: flex; align-items: center; justify-content: center; transition: transform var(--anim) ease; }
 .stack-pic { width: 100%; height: 100%; object-fit: cover; display: block; user-select: none; }
 .stack-card.back .stack-pic, .stack-card.back .stack-ph { opacity: 0.72; }
 .stack-card.explicit .stack-pic { filter: blur(10px); transform: scale(1.06); }

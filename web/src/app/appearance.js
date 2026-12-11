@@ -25,8 +25,8 @@ export async function loadThemeFile() {
 const CORNERS = { none: 0, small: 0.5 }
 // what is otherwise fully round (switches, radio buttons, handles, dots) is square at None and only just rounded at Small
 const ROUND = { none: '0px', small: '4px' }
-const SPACING = { compact: 0.75, expanded: 1.25 }
-const ROW_SCALE = { compact: 0.9, expanded: 1.1 }
+const SPACING = { compact: 0.85, expanded: 1.15 }
+const ROW_SCALE = { compact: 0.93, expanded: 1.07 }
 /** How much the chosen spacing scales the gaps of the window. */
 export const spacingScale = () => SPACING[S.ui.spacing] ?? 1
 

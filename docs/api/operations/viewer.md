@@ -58,7 +58,7 @@ A button `panel` accepts either a flat list of controls or up to 6 tabs (`{ tab,
 { "success": true }
 ```
 
-**Events and errors** Returns `403 not_allowed` if called from a non-viewer frame role (such as a widget or tab).
+**Events and errors** Returns `403 not_allowed` if called from a non-viewer frame role (such as a widget or view).
 
 ---
 

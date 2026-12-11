@@ -115,7 +115,7 @@ pub struct ActionDecl {
     pub kinds: Vec<String>,
     #[serde(default)]
     pub exts: Vec<String>,
-    /// One of the plugin's windows by id, or `tab:<id>`, opened with the items in `plugin.run`.
+    /// One of the plugin's windows by id, or `view:<id>`, opened with the items in `plugin.run`.
     #[serde(default)]
     pub opens: Option<String>,
     /// A program, given the items as JSON on its input.
@@ -135,7 +135,7 @@ pub struct UrlDecl {
     pub title: String,
     /// Whole addresses with `*` for any run of characters, such as `https://www.youtube.com/watch*`.
     pub patterns: Vec<String>,
-    /// A window by id, or `tab:<id>`, opened with the addresses in `plugin.run`.
+    /// A window by id, or `view:<id>`, opened with the addresses in `plugin.run`.
     #[serde(default)]
     pub opens: Option<String>,
     /// A program, given the addresses as JSON on its input.
@@ -355,9 +355,9 @@ pub struct PageThumbDecl {
     pub size: Option<u32>,
 }
 
-/// A Tab plugin: a page in the middle of the main window, beside the grid and All tags.
+/// A View plugin: a page in the middle of the main window, beside the grid and All tags.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
-pub struct TabDecl {
+pub struct ViewDecl {
     pub id: String,
     pub title: String,
     pub page: String,
@@ -434,7 +434,7 @@ pub struct Manifest {
     #[serde(default)]
     pub windows: Vec<WindowDecl>,
     #[serde(default)]
-    pub tabs: Vec<TabDecl>,
+    pub views: Vec<ViewDecl>,
     /// Its viewer pages' controls, as widgets for the toolbar of its formats' screens.
     #[serde(default)]
     pub viewer_tools: Vec<ViewerToolDecl>,
@@ -477,7 +477,7 @@ pub struct Plugin {
 impl Manifest {
     /// Whether it shows pages of its own, whose addresses carry its id.
     pub fn has_pages(&self) -> bool {
-        !self.windows.is_empty() || !self.tabs.is_empty() || self.settings.is_some() || self.widgets.iter().any(|w| w.page.is_some()) || self.formats.iter().any(|f| f.viewer.is_some() || f.thumbnail_page.is_some()) || self.extractors.iter().any(|e| e.page.is_some()) || self.downloaders.iter().any(|d| d.page.is_some() || d.settings.is_some())
+        !self.windows.is_empty() || !self.views.is_empty() || self.settings.is_some() || self.widgets.iter().any(|w| w.page.is_some()) || self.formats.iter().any(|f| f.viewer.is_some() || f.thumbnail_page.is_some()) || self.extractors.iter().any(|e| e.page.is_some()) || self.downloaders.iter().any(|d| d.page.is_some() || d.settings.is_some())
     }
 }
 

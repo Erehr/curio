@@ -1,6 +1,6 @@
 # Browser
 
-[**Send to Curio**](https://github.com/Erehr/curio-extension) is Curio's browser extension for Chrome, Edge and Chromium-based browsers. It talks locally to Curio's [Web API](../../api/connect/http.md) over `127.0.0.1` with no cloud relay.
+[**Send to Curio**](https://github.com/Erehr/curio-extension) is Curio's browser extension for Chrome, Edge, Chromium-based browsers and Firefox (142+). It talks locally to Curio's [Web API](../../api/connect/http.md) over `127.0.0.1` with no cloud relay.
 
 ```mermaid
 sequenceDiagram
@@ -17,19 +17,30 @@ sequenceDiagram
 
 ## Install & pair
 
-1. Download the release package from [**Erehr/curio-extension**](https://github.com/Erehr/curio-extension/releases) (or clone the repository) and extract it.
-2. Open `chrome://extensions` (or `edge://extensions`) and turn on **Developer mode**.
-3. Click **Load unpacked** and select the extracted extension folder. The unpacked manifest uses a fixed extension ID so paired tokens stay valid across reinstalls.
-4. Start Curio and enable the API in **Settings › API** (default port `41733`).
-5. Open the extension's **Options** from the toolbar icon menu, verify the port and click **Connect**.
-6. In Curio's pairing dialog, check that the verification code and browser name match the extension.
-7. Choose whether to allow all libraries or specific ones, then click **Allow**.
+### Chrome, Edge and Chromium
 
-Curio generates a token pinned to the extension's origin with `library.read`, `metadata.read`, `metadata.write`, `organize` and `files.write`. Inspect, rename, narrow or revoke it anytime in **Settings › API**. For manual setup, click **Other ways** in Extension Options and paste a token from **Settings › API**.
+1. Download `send-to-curio-<version>.zip` from [**Erehr/curio-extension**](https://github.com/Erehr/curio-extension/releases) (or clone the repository) and extract it.
+2. Open `chrome://extensions` (or `edge://extensions`) and turn on **Developer mode**.
+3. Click **Load unpacked** and select the extracted extension folder. The manifest uses a fixed extension ID so paired tokens stay valid across reinstalls. Where a release includes a `.crx` package, Chromium browsers or policies that permit local CRX3 installs can load it directly.
+
+### Firefox (142+)
+
+- **Signed `.xpi` (standard Release Firefox)**: Download `send-to-curio-firefox-<version>-signed.xpi` from [**Erehr/curio-extension**](https://github.com/Erehr/curio-extension/releases), open `about:addons`, click the gear icon and choose **Install Add-on From File…**.
+- **Unsigned `.xpi` (Developer Edition, Nightly, ESR or forks)**: Install `send-to-curio-firefox-<version>.xpi` via `about:addons` with `xpinstall.signatures.required` disabled.
+- **Temporary install (development)**: Extract `send-to-curio-firefox-<version>.zip`, open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on…** and select `manifest.json`.
+
+### Pair with Curio
+
+1. Start Curio and enable the API in **Settings › API** (default port `41733`).
+2. Open the extension's **Options** from the toolbar icon menu, verify the port and click **Connect**.
+3. In Curio's pairing dialog, check that the verification code and browser name match the extension.
+4. Choose whether to allow all libraries or specific ones, then click **Allow**.
+
+Curio generates a token pinned to the extension's `chrome-extension://` or `moz-extension://` origin with `library.read`, `metadata.read`, `metadata.write`, `organize` and `files.write`. Inspect, rename, narrow or revoke it anytime in **Settings › API**. For manual setup, click **Other ways** in Extension Options and paste a token from **Settings › API**.
 
 ## Destinations
 
-When the capture panel opens (in-page card, browser side panel or popup window):
+When the capture panel opens (in-page card, browser side panel/sidebar or popup window):
 
 - **Library selector**: Pick any library on your Curio list, whether open in a window, running in the background or closed (Curio opens closed libraries in the background automatically). Each library remembers its last-selected folders and tags.
 - **Folders**: Filter the folder tree by typing, pick from **Recently used** at the top or choose **All** to file without a folder. Select multiple folders if needed (the first becomes the primary managed directory on disk). Typing a new folder name offers **Create** when the token has `organize`.
@@ -48,24 +59,24 @@ Send to Curio provides five capture gestures that you can mix or toggle in **Opt
 | ++alt++ + click | Saves the clicked image, video, audio or link directly to your destination without opening the panel (enabled by default; the page never sees the click). |
 | **Drag card** (*Mode: Drag*, default) | Pull an image or link slightly to reveal a floating drop card with a drop zone and your last library's folders. Drop onto a folder to save immediately, or onto the drop zone to open the full panel. Native draggable page UI (`draggable="true"`) stays untouched. |
 | **Hover button** (*Mode: Button*) | Shows a small button in a configurable corner of images and videos above your minimum pixel size (default 48 px). Click it to open the panel. |
-| **Toolbar button** | Opens a menu with **Open** (empty drop/paste panel), **Save page as link**, **Screenshot area**, **Screenshot**, **Mode** (*Drag* / *Button* / *None*), **Position** (*Card* / *Side panel*) and **Options**. |
+| **Toolbar button** | Opens a menu with **Open side panel** / **Open sidebar**, **Save page as link**, **Screenshot area**, **Screenshot**, **Mode** (*Drag* / *Button* / *None*) and **Options**. |
 
 Send to Curio inspects what sits directly under the pointer. It detects images under transparent overlays, inside shadow DOM or iframes, the largest candidate in `srcset` or `<picture>`, CSS background images, inline SVGs, `<canvas>` elements and `blob:` images.
 
-## Side panel
+## Side panel & sidebar
 
-- **Side panel mode**: Set **Position** to **Side panel** (or toggle **Use side panel** in **Options › Panel**) to dock the capture form in Chrome or Edge's native side panel. Enable **Folders between saves** to show your library folders and drop zone while the form is idle.
-- **Default browser shortcuts** (customizable on Chrome or Edge's extension shortcuts page):
+- **Docked panel**: Choose **Open side panel** (Chrome/Edge) or **Open sidebar** (Firefox) from the toolbar button menu to keep Send to Curio docked beside your tabs with folder drop targets visible between saves.
+- **Shortcuts**: Page shortcuts are editable directly under **Options › Shortcuts**; click **Browser shortcuts** to change the browser-managed toolbar shortcut:
 
 | Default shortcut | Action |
 |---|---|
+| ++alt+d++ | Open save window for the current page or direct media |
 | ++alt+shift+s++ | Save the asset under the pointer directly without opening the panel |
 | ++alt+shift+c++ | Open the toolbar button menu |
 | ++alt+shift+a++ | Screenshot a dragged area of the page (++escape++ cancels) |
-| ++alt+shift+l++ | Save the current page as a web link |
 | *(Unbound by default)* | Screenshot the visible tab area; save page link directly to All |
 
-- Inside the panel, press ++ctrl+enter++ to send or ++escape++ to close.
+- Inside the panel, press ++ctrl+enter++ or ++enter++ to send, or ++escape++ to close.
 
 ## Links & screenshots
 
@@ -94,11 +105,11 @@ Configure ordered rules in **Options › Site rules**. Rules run top to bottom a
 
 ### Page metadata
 
-Web pages can provide exact high-res URLs, titles, notes, tags, ratings, custom fields and suggested destinations through `data-curio-*` attributes (and Eagle's `eagle-*` aliases, enabled by default). See [Browser markup](../../api/connect/browser-markup.md)..
+Web pages can provide exact high-res URLs, titles, notes, tags, ratings, custom fields and suggested destinations through `data-curio-*` attributes (and Eagle's `eagle-*` aliases, enabled by default). See [Browser markup](../../api/connect/browser-markup.md).
 
 ## Downloads & auth
 
-- **Direct Curio downloads (default)**: Public `http` and `https` URLs go to Curio's persistent download queue with the page's `Referer` and browser `User-Agent`.
+- **Direct Curio downloads (default)**: Public `http` and `https` URLs go to Curio's persistent download queue with the page's `Referer` (falling back to the required site `Referer` for known anti-hotlink CDNs such as `pximg.net`, `sinaimg.cn` and `hdslb.com`) and browser `User-Agent`.
 - **Signed-in sites**: Enable **Send the site's cookies with a download** in **Options › Downloads** to attach the browser's cookies (including partitioned cookies) for that request only. Neither the extension nor Curio stores cookies. Alternatively, enable **Download through the browser** so the browser fetches the file with its active session and uploads the bytes to Curio (up to 44 MB inline, or up to 2 GB via file upload).
 - **Page-only assets**: Screenshots, `blob:` URLs, `<canvas>`, inline `<svg>` and local or LAN addresses are always read by the browser and uploaded as bytes.
 - **Streams (`.m3u8`, `.mpd`, MediaSource `blob:` videos)**: Streaming playlists have no single downloadable file, so Send to Curio saves the page as a link. A plugin URL handler (such as a `yt-dlp` downloader) can then handle it.

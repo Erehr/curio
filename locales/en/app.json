@@ -70,8 +70,8 @@
           "label": "Window",
           "hint": "A page in its own window, opened with the selected items."
         },
-        "tab": {
-          "label": "Tab",
+        "view": {
+          "label": "View",
           "hint": "A view beside the grid. Shows the best-rated pictures."
         },
         "widget": {
@@ -1332,6 +1332,8 @@
       "ext": "Extension",
       "kind": "Type",
       "rating": "Rating",
+      "favorite": "Favorite",
+      "explicit": "Explicit",
       "color": "Color",
       "shape": "Shape",
       "width": "Width",
@@ -1802,8 +1804,8 @@
       "actions": {
         "label": "Actions button"
       },
-      "layout": {
-        "label": "Layout button"
+      "display": {
+        "label": "Display button"
       },
       "filtertoggle": {
         "label": "Filters button"
@@ -1861,6 +1863,15 @@
         },
         "pair": {
           "label": "RAW / JPEG"
+        },
+        "search": {
+          "label": "Search in file"
+        },
+        "contents": {
+          "label": "Contents"
+        },
+        "bookmarks": {
+          "label": "Bookmarks"
         }
       },
       "t": {
@@ -1960,6 +1971,7 @@
     "screens": {
       "main": "Main",
       "folder": "Folder",
+      "selection": "Selection",
       "tags": "Tags",
       "image": "Image",
       "video": "Video",
@@ -2018,7 +2030,7 @@
     },
     "pinTop": "Pinned above · scrolls below",
     "pinBottom": "Scrolls above · pinned below",
-    "views": {
+    "display": {
       "masonry": "Masonry",
       "justified": "Justified",
       "grid": "Grid",
@@ -2049,6 +2061,7 @@
       "rating": "Rating",
       "size": "File size",
       "name": "Name",
+      "folder": "Folder",
       "location": "Location"
     },
     "toggles": {
@@ -2119,7 +2132,7 @@
       "hideInspector": "Hide Inspector",
       "compactInspector": "Compact",
       "plugins": "Plugins",
-      "layout": "Layout",
+      "display": "Display",
       "filters": "Filters",
       "colors": "Syntax colors"
     },
@@ -2513,6 +2526,9 @@
       "empty": "Empty folders",
       "color": "Color"
     },
+    "recent": {
+      "clear": "Clear history"
+    },
     "trash": {
       "empty": "Empty trash",
       "title": "Empty the trash?",
@@ -2882,8 +2898,6 @@
     },
     "field": {
       "choose": "Choose a field",
-      "restoreTip": "Edited · Restore file value",
-      "restore": "Restore file value",
       "copy": "Copy",
       "notIndexed": "Not indexed",
       "add": "add",
@@ -2917,6 +2931,12 @@
     }
   },
   "formats": {
+    "textSearch": {
+      "placeholder": "Search in file",
+      "position": "{current} of {count}",
+      "positionMore": "{current} of {count}+",
+      "webHint": "Switch to Source or Side by side to search web pages."
+    },
     "fontSample": "The quick brown fox jumps over the lazy dog",
     "player": {
       "pause": "Pause",
@@ -3027,14 +3047,14 @@
       "filters": {
         "all": "All",
         "window": "Windows",
-        "tab": "Tabs",
+        "view": "Views",
         "widget": "Widgets",
         "format": "Formats",
         "action": "Actions"
       },
       "kinds": {
         "window": "window",
-        "tab": "tab",
+        "view": "view",
         "widget": "Inspector widget",
         "action": "actions"
       },
@@ -3163,8 +3183,6 @@
         "viewerTools": {
           "place": "Progress",
           "chapter": "Chapter",
-          "side": "Contents",
-          "search": "Search",
           "grid": "Page grid",
           "gridStyle": "Grid style",
           "double": "Double page",
@@ -4024,11 +4042,8 @@
     "side": {
       "contents": "Contents",
       "bookmarks": "Bookmarks",
-      "pages": "Pages",
       "search": "Search",
       "filterContents": "Filter contents",
-      "filterBookmarks": "Filter bookmarks",
-      "goToPage": "Go to page",
       "noMatches": "No matches.",
       "noContents": "No table of contents."
     },
@@ -4047,10 +4062,11 @@
     "marks": {
       "add": "Add bookmark",
       "remove": "Remove bookmark",
+      "rename": "Rename",
+      "removeItem": "Remove",
       "addMany": "Bookmark {count} page | Bookmark {count} pages",
       "removeMany": "Remove {count} bookmark | Remove {count} bookmarks",
       "none": "No bookmarks yet",
-      "noneYet": "No bookmarks yet.",
       "noneKey": "No bookmarks yet. Press {key} to add one.",
       "noneAfter": "No bookmark after this page",
       "noneBefore": "No bookmark before this page"

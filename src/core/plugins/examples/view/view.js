@@ -1,4 +1,4 @@
-// A tab queries the library and draws items using curio.js and opt-in curio.css.
+// A view queries the library and draws items using curio.js and opt-in curio.css.
 const curio = Curio.connect()
 const $ = (id) => document.getElementById(id)
 const urls = []

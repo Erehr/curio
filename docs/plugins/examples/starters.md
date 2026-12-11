@@ -10,11 +10,11 @@ Opens a standalone window (`windows[]`) from an item-menu or toolbar action (`ac
 
 - **Best starting point for**: Batch tools, exporters, converters or multi-step wizards.
 
-## Tab
+## View
 
-**Files**: `plugin.json`, `index.html`, `tab.js`
+**Files**: `plugin.json`, `index.html`, `view.js`
 
-Adds a workspace tab (`tabs[]`) beside the main grid and Tag Manager that queries top-rated pictures via `item.query` and displays their thumbnails. Clicking a tile selects it in the Inspector via `selection.set`, double-clicking opens the viewer via `viewer.open` and `plugin.beforeExit` revokes object URLs.
+Adds a main-area view (`views[]`) beside the item grid and Tag Manager that queries top-rated pictures via `item.query` and displays their thumbnails. Clicking a tile selects it in the Inspector via `selection.set`, double-clicking opens the viewer via `viewer.open` and `plugin.beforeExit` revokes object URLs.
 
 - **Best starting point for**: Dashboards, library analytics, visual maps or custom browsers.
 

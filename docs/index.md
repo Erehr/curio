@@ -76,7 +76,7 @@ Curio is an open-source (GNU GPL v3) alternative to proprietary asset managers s
 
     ---
 
-    Extend Curio with `plugin.json` manifests, sandboxed HTML/JS pages (widgets, tabs, windows, viewers, thumbnailers and extractors) and external programs with scoped run tokens and per-library permissions.
+    Extend Curio with `plugin.json` manifests, sandboxed HTML/JS pages (widgets, views, windows, viewers, thumbnailers and extractors) and external programs with scoped run tokens and per-library permissions.
 
     [Plugin guide](plugins/index.md) · [Manifest reference](plugins/manifest/index.md)
 
@@ -148,7 +148,7 @@ Scripts, browser extensions, plugins and AI assistants all call the same operati
 A plugin is a folder containing `plugin.json` plus any optional HTML pages or helper programs. A single plugin can combine declarative JSON and interactive code:
 
 - **Fields, readers, filters, sorts & columns**: Declare typed custom fields, extract metadata with PNG text chunks, regex, companion JSON pointers, hidden HTML pages or CLI commands, and use values in filters, sorts, Group by and list columns.
-- **UI surfaces**: Add Inspector or sidebar widgets, main-window tabs, standalone windows, custom format viewers with native toolbar controls and shortcuts, and Settings pages styled with Curio's theme tokens.
+- **UI surfaces**: Add Inspector or sidebar widgets, main-window views, standalone windows, custom format viewers with native toolbar controls and shortcuts, and Settings pages styled with Curio's theme tokens.
 - **Automation & external tools**: Register item actions, URL handlers and background jobs that run bundled programs or discovered system tools (`ffmpeg`, `ffprobe`, `yt-dlp`, `gallery-dl`, `exiftool`, `magick`, `7z`).
 
 Start with [Choose a plugin extension point](plugins/index.md) or build a starter plugin in [Create and load a plugin](plugins/start/first-plugin.md).

@@ -15,7 +15,7 @@ Snapshot of what a Curio window displays ([`view.get`](../operations/view.md#vie
 | `search` | `string` | Current raw text in the search box. |
 | `query` | `string` | Combined effective query from the search box and active Filter bar chips. |
 | `count` | `number` | Number of items currently shown. |
-| `view` | `'grid' \| 'tags' \| \`tab:${string}\`` | Main workspace mode (`grid` covers Grid, Masonry, Justified, List and Spectrum; `tags` is Tag Manager; `tab:<plugin>/<tab>` is a plugin tab). |
+| `view` | `'grid' \| 'tags' \| \`view:${string}\`` | Main workspace mode (`grid` covers Grid, Masonry, Justified, List and Spectrum; `tags` is Tag Manager; `view:<plugin>/<view>` is a plugin view). |
 | `sample` | `{ text: string }` | Active font sample text (`""` means each font uses its default script sample). |
 
 ## Operation {#operation}

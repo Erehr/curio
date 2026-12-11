@@ -6,7 +6,7 @@
 import { t } from '../shared/i18n.js'
 
 // key and icon; the names are `layout.screens.<key>` in the catalogs
-const SCREENS = [['main', 'layout-grid'], ['folder', 'folder'], ['tags', 'bookmark'], ['image', 'photo'], ['video', 'player-play'], ['other', 'file']]
+const SCREENS = [['main', 'layout-grid'], ['folder', 'folder'], ['selection', 'select'], ['tags', 'bookmark'], ['image', 'photo'], ['video', 'player-play'], ['other', 'file']]
 
 /** A Format plugin's screen for the files its viewer page shows (`<plugin>/<id>`). */
 export const screenKey = (v) => `${v.plugin}/${v.screen.id}`
@@ -90,7 +90,7 @@ export const WIDGETS = {
   zoom: { icon: 'zoom-in', group: 'toolbar' },
   plugins: { icon: 'puzzle-2', group: 'toolbar', form: 'launcher' },
   actions: { icon: 'bolt', group: 'toolbar', form: 'launcher' },
-  layout: { icon: 'layout', group: 'toolbar', form: 'launcher' },
+  display: { icon: 'layout', group: 'toolbar', form: 'launcher' },
   filtertoggle: { icon: 'adjustments', group: 'toolbar', form: 'launcher' },
   search: { icon: 'search', group: 'toolbar' },
   fontsample: { icon: 'typography', group: 'toolbar', hint: true, needs: 'fontColumn' },
@@ -110,6 +110,9 @@ export const WIDGETS = {
   'v.strip': { icon: 'layout-bottombar', group: 'viewer', form: 'launcher' },
   'v.live': { icon: 'live-photo', group: 'viewer', form: 'launcher' },
   'v.pair': { icon: 'switch-horizontal', group: 'viewer', form: 'launcher' },
+  'v.search': { icon: 'search', group: 'viewer', panel: true, scroll: true, headless: true, flush: true, shortcut: 'search.focus' },
+  'v.contents': { icon: 'list', group: 'viewer', panel: true, scroll: true, flush: true, shortcut: 'plugin:curio.reader::viewer:side' },
+  'v.bookmarks': { icon: 'bookmark', group: 'viewer', panel: true, scroll: true, flush: true },
   't.mode': { icon: 'markdown', group: 'viewer', hint: true },
   't.wrap': { icon: 'text-wrap', group: 'viewer', form: 'launcher' },
   't.lines': { icon: 'list-numbers', group: 'viewer', form: 'launcher' },
@@ -140,15 +143,15 @@ export const WIDGETS = {
   'w.batch': { icon: 'stack-2', group: 'item', scroll: true, panel: true, when: 'many', headless: true },
   't.best': { icon: 'star', group: 'tags', scroll: true, panel: true, headless: true },
   'w.summary': { icon: 'info-circle', group: 'item', scroll: true, panel: true, when: 'none', headless: true },
-  // `view`: shown only while the items are in that view (Layout in the toolbar)
-  'w.spectrum': { icon: 'color-filter', group: 'browse', scroll: true, panel: true, when: 'none', headless: true, view: 'spectrum', hint: true },
+  // `display`: shown only while the items use that display layout (Display in the toolbar)
+  'w.spectrum': { icon: 'color-filter', group: 'browse', scroll: true, panel: true, when: 'none', headless: true, display: 'spectrum', hint: true },
 }
 
 // the edit window's sections, in order; their names are `layout.groups.<id>` in the catalogs
 export const GROUPS = ['layout', 'buttons', 'actions', 'toolbar', 'viewer', 'browse', 'item', 'tags', 'property', 'field']
 
-/** A Tab plugin's view and widget name. */
-export const tabKey = (t) => `tab:${t.plugin}/${t.id}`
+/** A View plugin's view and widget name. */
+export const viewKey = (v) => `view:${v.plugin}/${v.id}`
 
 /** A Window plugin's window as a button. */
 export const winKey = (w) => `win:${w.plugin}/${w.id}`
@@ -176,9 +179,9 @@ export function widgetInfo(id, contrib = null, fields = null, actions = null) {
     const t = contrib?.viewerTools?.find((x) => toolKey(x) === b)
     return t ? { label: t.title, icon: t.icon || 'puzzle', group: 'viewer', form: t.kind === 'button' || !t.kind ? 'launcher' : 'inline', tool: t } : null
   }
-  if (b.startsWith('tab:')) {
-    const t = contrib?.tabs?.find((x) => tabKey(x) === b)
-    return t ? { label: t.title, icon: t.icon || 'puzzle', group: 'browse', scroll: true, tab: t } : null
+  if (b.startsWith('view:')) {
+    const v = contrib?.views?.find((x) => viewKey(x) === b)
+    return v ? { label: v.title, icon: v.icon || 'puzzle', group: 'browse', scroll: true, pluginView: v } : null
   }
   if (b.startsWith('win:')) {
     const w = contrib?.windows?.find((x) => winKey(x) === b)
@@ -192,12 +195,18 @@ export function widgetInfo(id, contrib = null, fields = null, actions = null) {
 }
 
 const HEADER_ROW = ['b.menu', 'spacer@2', 'b.add', 'b.libswitch', 'b.library']
-// what the Inspector shows for selected items, on the screens of each kind of item (image, video, other)
-const ITEM_DEFAULT = ['w.preview', 'w.palette', 'w.name', 'w.annotation', 'w.url', 'w.rating', 'w.tags', 'w.folders', 'w.parts', 'w.properties', 'w.fields', 'exif.camera', 'ai.generation', 'ai.model', 'ai.triggers', 'curio.fonts.info', 'curio.reader.genres', 'curio.reader.reading', 'curio.reader.book', 'curio.reader.series', 'curio.models.info', 'audio.tags', 'audio.info', 'video.info', 'w.batch']
-// the screens items show on, whose Inspector is the one a selection of them gets
-export const ITEM_SCREENS = ['image', 'video', 'other']
-// and Format plugins' screens, which are those of items too
-export const isItemScreen = (screen) => ITEM_SCREENS.includes(screen) || screen.includes('/')
+// core item metadata shown in every viewer's default Inspector; each viewer appends only its own format widgets
+export const VIEWER_BASE = ['w.name', 'w.annotation', 'w.url', 'w.rating', 'w.tags', 'w.folders', 'w.parts', 'w.properties', 'w.fields']
+// what the Inspector shows while items are selected in the grid (format widgets hide automatically when empty)
+const SELECTION_DEFAULT = ['w.preview', 'w.palette', ...VIEWER_BASE, 'exif.camera', 'ai.generation', 'ai.model', 'ai.triggers', 'curio.fonts.info', 'curio.reader.genres', 'curio.reader.reading', 'curio.reader.book', 'curio.reader.series', 'curio.models.info', 'audio.tags', 'audio.info', 'video.info', 'w.batch']
+const VIEWER_INSPECTOR = {
+  image: ['w.palette', ...VIEWER_BASE, 'exif.camera', 'ai.generation', 'ai.model', 'ai.triggers'],
+  video: [...VIEWER_BASE, 'video.info', 'audio.info'],
+  other: [...VIEWER_BASE, 'audio.tags', 'audio.info'],
+}
+export const VIEWER_SCREENS = ['image', 'video', 'other']
+export const isViewerScreen = (screen) => VIEWER_SCREENS.includes(screen) || screen.includes('/')
+export const isItemScreen = (screen) => screen === 'selection' || isViewerScreen(screen)
 export const PANELS = ['library', 'inspector']
 // the views every library has, each a widget of its own
 export const QUICK = ['q.all', 'q.uncategorized', 'q.untagged', 'q.recent', 'q.random', 'q.missing', 'q.tags', 'q.trash']
@@ -207,7 +216,7 @@ export const PIN_BOTTOM = 'pin.bottom'
 export function defaultZones(sections = { smart: true, folders: true, tags: false, locations: true, panels: true }) {
   const lists = ['favorites', 'smart', 'folders', 'tags', 'locations', 'libraries', 'panels'].filter((k) => sections[k] || (sections[k] === undefined && k === 'favorites'))
   return {
-    toolbar: ['librarytoggle', 'nav', 'title', 'shuffle', 'spacer', 'plugins', 'actions', 'layout', 'filtertoggle', 'search', 'inspectortoggle'],
+    toolbar: ['librarytoggle', 'nav', 'title', 'shuffle', 'spacer', 'plugins', 'actions', 'display', 'filtertoggle', 'search', 'inspectortoggle'],
     filterbar: ['filters'],
     library: ['row', 'libswitcher', PIN_TOP, ...QUICK, ...lists, 'spacer@3', PIN_BOTTOM, 'libfilter'],
     // nothing selected: what is in view (the library, a folder or several)
@@ -222,7 +231,7 @@ const SCREEN_TOPS = {
   tags: ['librarytoggle', 'nav', 'title', 'spacer', 'tagview', 'tagsort', 'search'],
   image: [...VIEW_BAR_START, 'v.zoom', 'spacer', 'v.live', 'v.pair', 'v.reveal', 'v.open', 'v.flip', 'v.rotate', 'v.actual', 'v.fit', ...VIEW_BAR_END],
   video: [...VIEW_BAR_START, 'spacer', 'v.reveal', 'v.open', 'v.flip', 'v.rotate', ...VIEW_BAR_END],
-  other: [...VIEW_BAR_START, 'v.zoom', 'spacer', 't.mode', 't.wrap', 't.lines', 't.colors', 'v.reveal', 'v.open', 'v.actual', ...VIEW_BAR_END],
+  other: [...VIEW_BAR_START, 'v.zoom', 'spacer', 'v.search', 't.mode', 't.wrap', 't.lines', 't.colors', 'v.reveal', 'v.open', 'v.actual', ...VIEW_BAR_END],
 }
 
 /** A Format plugin's screen's toolbar as it declares it: its own tools by their ids, Curio's widgets by their names where no tool takes them. */
@@ -232,19 +241,24 @@ export function pluginToolbar(v, contrib) {
   return ids.map((id) => (tools.some((t) => t.id === id) ? toolKey({ plugin: v.plugin, id }) : WIDGETS[baseOf(id)] ? id : null)).filter(Boolean)
 }
 
-/** What a screen shows until it is given a layout of its own: the main one, with its own toolbar. */
+/** What a screen shows until it is given a layout of its own: the main one, with its own toolbar and Inspector. */
 export function screenDefaults(screen, main) {
+  if (screen === 'selection') return { ...main, inspector: [PIN_TOP, ...SELECTION_DEFAULT, PIN_BOTTOM] }
   if (!SCREEN_TOPS[screen]) return main
-  const inspector = screen === 'tags' ? [PIN_TOP, 't.best', PIN_BOTTOM] : [PIN_TOP, ...ITEM_DEFAULT, PIN_BOTTOM]
-  return { ...main, toolbar: SCREEN_TOPS[screen], filterbar: [], inspector }
+  const ins = screen === 'tags' ? ['t.best'] : VIEWER_INSPECTOR[screen] || VIEWER_BASE
+  return { ...main, toolbar: SCREEN_TOPS[screen], filterbar: [], inspector: [PIN_TOP, ...ins, PIN_BOTTOM] }
 }
 
-/** Whether a widget belongs on a screen: widgets for selected items on the items' screens, the rest where nothing is selected. */
+/** Whether a widget belongs on a screen: viewer controls on viewer screens, batch edit on Selection, item metadata on Selection and viewers, the rest where nothing is selected. */
 export function fitsScreen(p, screen) {
+  const viewer = isViewerScreen(screen)
   const items = isItemScreen(screen)
   if (p.id === 't.best') return screen === 'tags'
+  if (p.id === 'search') return !viewer
   // a viewer page's controls on its own plugin's screens
   if (p.tool) return screen.startsWith(`${p.tool.plugin}/`)
+  if (p.group === 'viewer') return viewer
+  if (p.when === 'many') return screen === 'selection'
   if (p.when === 'none') return !items
   if (p.when) return items
   return true
@@ -311,6 +325,6 @@ export function formOf(info) {
   if (info.panel) return 'panel'
   if (info.group === 'layout' || info.fixed) return 'layout'
   if (info.group === 'buttons') return 'launcher'
-  if (info.group === 'browse' || info.tab) return 'own'
+  if (info.group === 'browse' || info.pluginView) return 'own'
   return 'inline'
 }

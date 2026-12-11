@@ -2,7 +2,7 @@
 
 Downloader contributions (`downloaders[]`) integrate directly with Curio's **Downloads** window and persistent download queue. When a URL matches an enabled downloader — or when a user selects a downloader explicitly in **Download with** — Curio tracks it alongside direct downloads with live progress, concurrency limits, cancellation, retries, error logs and automatic import into the user's chosen folder and tags.
 
-Use `downloaders[]` when a plugin downloads files from supported sites (such as `yt-dlp` or `gallery-dl`). Use [`urls[]`](urls.md) only when you want to open a custom interactive window or tab before importing.
+Use `downloaders[]` when a plugin downloads files from supported sites (such as `yt-dlp` or `gallery-dl`). Use [`urls[]`](urls.md) only when you want to open a custom interactive window or view before importing.
 
 ## Manifest declaration
 

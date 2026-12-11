@@ -109,11 +109,11 @@ function keepRandomOrder(r, scope) {
       for (const id of a.order) order.push(id)
     }
     shuffleOrder = order
-    return { ids, aspects, cardMeta, groups: r.groups }
+    return { ids, aspects, cardMeta, groups: r.groups, total: r.total }
   }
   const a = arrangeLike(shuffleOrder, r.ids, r.aspects, r.cardMeta)
   shuffleOrder = a.order
-  return { ids: a.ids, aspects: a.aspects, cardMeta: a.cardMeta, groups: r.groups }
+  return { ids: a.ids, aspects: a.aspects, cardMeta: a.cardMeta, groups: r.groups, total: r.total }
 }
 export function reshuffle() {
   reshuffleNext = true
@@ -162,7 +162,7 @@ async function doSearch() {
   const seq = ++searchSeq
   const scope = S.scope
   const lay = L()
-  const grp = lay.view === 'spectrum' ? { key: 'none', field: '', desc: false } : lay.group || { key: 'none', field: '', desc: false }
+  const grp = lay.layout === 'spectrum' ? { key: 'none', field: '', desc: false } : lay.group || { key: 'none', field: '', desc: false }
   const needDates = grp.key === 'imported' || grp.key === 'modified' || grp.key === 'created' || grp.key === 'field'
   const dates = needDates ? localDateBounds() : { date_bounds: [], tz_offset_ms: 0 }
   const req = {

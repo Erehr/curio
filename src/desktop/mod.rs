@@ -685,6 +685,7 @@ pub fn run(mut opts: StartOptions) {
             import::relink,
             files::open_item,
             files::mark_used,
+            files::clear_used,
             reads::paths_of,
             maintenance::export,
             settings::library_settings,

@@ -51,7 +51,7 @@ You can narrow any token in **Settings › API** along two extra dimensions:
 - **Allowed libraries (`libraries`)**: A list of stable library IDs.
   - When empty, the token can reach every library on this computer.
   - When non-empty, [`library.list`](../operations/libraries.md#library-list) and [`library.listChanged`](../events/libraries.md#library-listchanged) include only those libraries. Curio also filters event streams to those libraries and rejects calls targeting unlisted libraries with HTTP `403` (`not_allowed`).
-- **Allowed browser origins (`origins`)**: A space-separated list of origins such as `chrome-extension://chfhdgecmnomfokannimcbbjgghdmejg` or `https://app.example.com`, stored lowercase without trailing slashes.
+- **Allowed browser origins (`origins`)**: A space-separated list of origins such as `chrome-extension://jdgbljijjeomaehnjeelfehggfhbhbld`, `moz-extension://<uuid>` or `https://app.example.com`, stored lowercase without trailing slashes.
   - Requests with no `Origin` header (scripts, CLI tools, Node.js, Python and MCP clients) always pass.
   - Requests from loopback origins (`http://` or `https://` on `127.0.0.1`, `localhost` or `[::1]` on any port) always pass.
   - Requests from other origins pass when `origins` is empty or includes the normalized `Origin`. Otherwise Curio returns HTTP `403` (`not_allowed`).

@@ -2,7 +2,7 @@
 
 Plugins can add saved queries, dedicated filter chips, grouped numeric ranges, custom sorts, sidebar query panels and click-to-filter navigation declaratively in `plugin.json`.
 
-See [Search, sort and column declarations](../manifest/discovery.md) and [Window, tab and panel declarations](../manifest/surfaces.md#panels-id) for the full key schemas.
+See [Search, sort and column declarations](../manifest/discovery.md) and [Window, view and panel declarations](../manifest/surfaces.md#panels-id) for the full key schemas.
 
 ## Filters
 

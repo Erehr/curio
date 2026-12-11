@@ -17,6 +17,7 @@ const STATES = ['unread', 'want', 'reading', 'finished', 'dropped']
 const kept = ref({})
 const editing = ref(null)
 const draftDate = ref(null)
+const maxDate = ref(new Date())
 const dateMenu = ref()
 const dateMenuIdx = ref(-1)
 
@@ -93,18 +94,25 @@ async function saveDates(next) {
 }
 
 function startAddDate() {
+  maxDate.value = new Date()
   editing.value = { kind: 'add' }
   draftDate.value = new Date()
 }
 
 function startEditDate(i) {
+  maxDate.value = new Date()
   editing.value = { kind: 'edit', index: i }
   draftDate.value = fromIso(dates.value[i])
 }
 
-function commitDate(d) {
+const canCommit = computed(() => {
+  const iso = toIso(draftDate.value)
+  return !!iso && iso <= today()
+})
+
+function commitDate(d = draftDate.value) {
   const iso = toIso(d)
-  if (!iso || !editing.value) return
+  if (!iso || iso > today() || !editing.value) return
   if (editing.value.kind === 'add') saveDates(addDate(dates.value, iso))
   else saveDates(dates.value.map((x, j) => (j === editing.value.index ? iso : x)))
 }
@@ -143,21 +151,31 @@ function openDateMenu(e, i) {
 
     <div v-if="dates.length || editing" class="props dates">
       <template v-for="(d, i) in dates" :key="d">
-        <InputGroup v-if="editing?.kind === 'edit' && editing.index === i" class="date-edit">
-          <DatePicker v-model="draftDate" dateFormat="yy/mm/dd" size="small" :aria-label="$t('reader.reading.dateRead')" @date-select="commitDate" />
+        <InputGroup v-if="editing?.kind === 'edit' && editing.index === i" class="date-edit" @contextmenu.prevent @keydown.enter.prevent="commitDate()" @keydown.esc.prevent.stop="cancelDate">
+          <DatePicker v-model="draftDate" :maxDate="maxDate" dateFormat="yy/mm/dd" size="small" :aria-label="$t('reader.reading.dateRead')" @date-select="commitDate" />
+          <InputGroupAddon>
+            <Button text severity="secondary" size="small" :disabled="!canCommit" v-tooltip.bottom="$t('common.save')" :aria-label="$t('common.save')" @click="commitDate()">
+              <template #icon><AppIcon name="check" :size="14" /></template>
+            </Button>
+          </InputGroupAddon>
           <InputGroupAddon>
             <Button text severity="secondary" size="small" v-tooltip.bottom="$t('reader.reading.cancel')" :aria-label="$t('reader.reading.cancel')" @click="cancelDate">
               <template #icon><AppIcon name="x" :size="14" /></template>
             </Button>
           </InputGroupAddon>
         </InputGroup>
-        <div v-else class="kv date-kv" @dblclick="startEditDate(i)" @contextmenu.prevent="openDateMenu($event, i)">
+        <div v-else class="date-kv" @dblclick="startEditDate(i)" @contextmenu.prevent="openDateMenu($event, i)">
           <span>{{ i === 0 ? $t('reader.reading.dateRead') : '' }}</span>
           <span class="mono">{{ formatDay(d) }}</span>
         </div>
       </template>
-      <InputGroup v-if="editing?.kind === 'add'" class="date-edit">
-        <DatePicker v-model="draftDate" dateFormat="yy/mm/dd" size="small" :aria-label="$t('reader.reading.dateRead')" @date-select="commitDate" />
+      <InputGroup v-if="editing?.kind === 'add'" class="date-edit" @contextmenu.prevent @keydown.enter.prevent="commitDate()" @keydown.esc.prevent.stop="cancelDate">
+        <DatePicker v-model="draftDate" :maxDate="maxDate" dateFormat="yy/mm/dd" size="small" :aria-label="$t('reader.reading.dateRead')" @date-select="commitDate" />
+        <InputGroupAddon>
+          <Button text severity="secondary" size="small" :disabled="!canCommit" v-tooltip.bottom="$t('common.save')" :aria-label="$t('common.save')" @click="commitDate()">
+            <template #icon><AppIcon name="check" :size="14" /></template>
+          </Button>
+        </InputGroupAddon>
         <InputGroupAddon>
           <Button text severity="secondary" size="small" v-tooltip.bottom="$t('reader.reading.cancel')" :aria-label="$t('reader.reading.cancel')" @click="cancelDate">
             <template #icon><AppIcon name="x" :size="14" /></template>
@@ -175,8 +193,10 @@ function openDateMenu(e, i) {
 .prog-bar { height: 0.28rem; border-radius: calc(4px * var(--r)); background: color-mix(in srgb, var(--text) 12%, transparent); overflow: hidden; }
 .prog-fill { display: block; height: 100%; background: var(--accent); border-radius: inherit; }
 .where { margin-top: calc(-0.21rem * var(--g)); color: var(--text-muted); font-size: 0.92rem; }
-.dates { display: flex; flex-direction: column; gap: calc(0.28rem * var(--g)); }
-.date-kv { cursor: default; }
+.dates { display: flex; flex-direction: column; gap: calc(0.14rem * var(--g)); }
+.date-kv { display: flex; justify-content: space-between; align-items: center; gap: calc(0.84rem * var(--g)); min-height: round(2.1rem * var(--row), 1px); line-height: 1.3; font-size: 1rem; cursor: default; }
+.date-kv > span:first-child { flex: none; color: var(--text); white-space: nowrap; }
+.date-kv > .mono { flex: 0 1 auto; min-width: 0; text-align: right; color: var(--text-muted); font-size: 0.92rem; white-space: nowrap; }
 .date-kv:hover > .mono { color: var(--text); }
 .date-edit { margin-top: calc(0.14rem * var(--g)); }
 </style>

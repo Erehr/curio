@@ -58,7 +58,7 @@ onBeforeUnmount(() => clearTimeout(sumTimer))
 
   <div v-else class="summary">
     <div class="folder-head ellipsis">{{ title }}</div>
-    <div class="kv"><span>{{ $t('inspector.summary.items') }}</span><span class="mono">{{ S.results.ids.length.toLocaleString() }}</span></div>
+    <div class="kv"><span>{{ $t('inspector.summary.items') }}</span><span class="mono">{{ (S.results.total ?? S.results.ids.length).toLocaleString() }}</span></div>
     <div class="kv" v-if="viewSum"><span>{{ $t('inspector.props.size') }}</span><span class="mono">{{ fmtSize(viewSum.size) }}</span></div>
     <div class="kv" v-if="kindsText"><span>{{ $t('inspector.props.types') }}</span><span class="mono long">{{ kindsText }}</span></div>
     <div class="kv" v-if="S.scope.kind === 'all' && counts.missing"><span class="warn">{{ $t('inspector.summary.unavailable') }}</span><span class="mono warn">{{ counts.missing }}</span></div>
@@ -66,7 +66,7 @@ onBeforeUnmount(() => clearTimeout(sumTimer))
 </template>
 
 <style scoped>
-.summary, .batch { font-size: 1rem; padding: 0 0.14rem calc(0.84rem * var(--g)); display: flex; flex-direction: column; }
+.summary, .batch { font-size: 1rem; padding: 0 0 calc(0.84rem * var(--g)); display: flex; flex-direction: column; }
 /* its heading sits level with the toolbar's first row, as a picture at the top does */
 .summary { gap: 0.14rem; padding-top: calc(0.7rem * var(--g)); }
 .batch { gap: calc(0.56rem * var(--g)); padding-top: calc(0.84rem * var(--g)); }
@@ -78,7 +78,7 @@ onBeforeUnmount(() => clearTimeout(sumTimer))
 .kv .mono { color: var(--text-muted); font-size: 0.92rem; }
 .label { font-size: 0.92rem; font-weight: 500; color: var(--text-faint); margin-top: calc(0.84rem * var(--g)); padding-top: calc(0.84rem * var(--g)); }
 .chips { display: flex; flex-wrap: wrap; gap: calc(0.56rem * var(--g)); align-items: center; }
-.add-btn { display: inline-flex; align-items: center; justify-content: center; gap: calc(0.42rem * var(--g)); height: var(--control-h); padding: 0 calc(0.7rem * var(--g)); border-radius: calc(6px * var(--r)); border: 0; background: var(--button); color: var(--text); font: inherit; font-size: 0.92rem; cursor: pointer; }
+.add-btn { display: inline-flex; align-items: center; justify-content: center; gap: calc(0.42rem * var(--g)); height: var(--control-h); padding: 0 calc(0.7rem * var(--g)); border-radius: calc(6px * var(--r)); border: 0; background: var(--button); color: var(--text); font: inherit; font-size: 0.92rem; cursor: pointer; transition: background-color var(--anim); }
 .add-btn:hover { background: var(--button-hover); }
 .add-btn.wide { width: 100%; }
 .add-btn.danger { color: var(--danger); }
