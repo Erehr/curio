@@ -144,7 +144,7 @@ fn serve_playable(st: &AppState, id: &str, compat: bool, range: Option<&str>) ->
 /// Tauri's default WebView2 switches, sound that may start without a click (hovering a song), and
 /// optionally no GPU. Every window of a process must use the same ones.
 pub(super) fn browser_args() -> String {
-    let mut args = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required".to_string();
+    let mut args = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --enable-features=OverlayScrollbar --autoplay-policy=no-user-gesture-required".to_string();
     if !load_config().gpu {
         args.push_str(" --disable-gpu");
     }

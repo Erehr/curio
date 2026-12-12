@@ -733,6 +733,7 @@ pub fn run(mut opts: StartOptions) {
             api_host::api_window_reply,
             viewer_page::open_web,
             viewer_page::viewer_page,
+            viewer_page::viewer_page_snapshot,
             files::start_drag,
             files::pointer_over_other_window,
             files::take_drops,

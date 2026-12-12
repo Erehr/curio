@@ -66,6 +66,25 @@ pub(super) fn close_viewer_page(app: &tauri::AppHandle, window: &str) {
     }
 }
 
+/// Captures the embedded viewer page's visible viewport into memory as JPEG bytes so overlays sit over a 1:1 frozen frame while the child web view is hidden.
+#[tauri::command]
+pub(super) async fn viewer_page_snapshot(window: tauri::Window) -> R<tauri::ipc::Response> {
+    #[cfg(any(windows, target_os = "linux"))]
+    {
+        let label = viewer_page_label(window.label());
+        let Some(page) = window.app_handle().get_webview(&label) else { return Ok(tauri::ipc::Response::new(Vec::new())) };
+        let bytes = tauri::async_runtime::spawn_blocking(move || crate::desktop::system::webshot::snapshot_jpeg(&page, std::time::Duration::from_millis(500)).unwrap_or_default())
+            .await
+            .unwrap_or_default();
+        Ok(tauri::ipc::Response::new(bytes))
+    }
+    #[cfg(not(any(windows, target_os = "linux")))]
+    {
+        let _ = window;
+        Ok(tauri::ipc::Response::new(Vec::new()))
+    }
+}
+
 /// A link's page in the viewer: a web view of its own laid over the viewer's stage, in physical pixels of the window. `open` loads `url` there, `place` moves it or, with no `rect`, hides it under an overlay, `close` ends it.
 #[tauri::command]
 pub(super) async fn viewer_page(window: tauri::Window, op: String, url: Option<String>, rect: Option<[f64; 4]>) -> R<()> {
@@ -101,7 +120,10 @@ fn page_op(window: &tauri::Window, op: &str, url: Option<String>, rect: Option<[
                     place_page(&p, r)?;
                     p.show().map_err(|e| e.to_string())
                 }
-                None => p.hide().map_err(|e| e.to_string()),
+                None => {
+                    keys_to_window(window);
+                    p.hide().map_err(|e| e.to_string())
+                }
             }
         }
         "open" => {
