@@ -210,12 +210,12 @@ pub(super) fn pointer_over_other_window(window: tauri::WebviewWindow) -> bool {
 
 const DRAG_ICON_SIZE: u32 = 96;
 
-/// Tags, ratings and notes of these items, for the library that receives them.
+/// Tags, ratings, notes and thumbnail references of these items, for the library that receives them.
 pub(super) fn leave_transfer(state: &AppState, ids: &[i64]) {
+    let thumbs_dir = state.thumbs_dir.read().clone();
     let items = state.read(|db| {
-        let fields: std::collections::HashMap<i64, crate::core::model::FieldDef> = db.fields()?.into_iter().map(|f| (f.id, f)).collect();
         let list = db.assets(ids)?;
-        Ok(list.iter().map(|a| instance::transfer_key(&a.abs_path)).zip(crate::core::export::assets_json(db, &list, &fields)).collect::<Vec<_>>())
+        Ok(crate::core::export::transfer_json(db, thumbs_dir.as_deref(), &list))
     });
     if let Ok(items) = items {
         instance::write_transfer(&data_dir(), items);
