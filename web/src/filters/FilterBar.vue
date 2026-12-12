@@ -696,7 +696,7 @@ watch(() => filterQuery(), () => requestSearch(150))
 .menu-hr { width: 100%; border: 0; border-top: 1px solid var(--border); margin: calc(0.28rem * var(--g)) 0; }
 .none { padding: calc(0.56rem * var(--g)); }
 .filterbar { display: flex; align-items: center; gap: 0.14rem; flex-wrap: wrap; flex: 1; min-width: 0; }
-.filterbar.panel { padding: calc(0.28rem * var(--g)) calc(0.7rem * var(--g)); flex: none; }
+.filterbar.panel { padding: calc(0.28rem * var(--g)) 0; flex: 1; }
 .fchip { display: inline-flex; align-items: center; gap: calc(0.42rem * var(--g)); height: round(2.1rem, 1px); padding: 0 calc(0.49rem * var(--g)); border-radius: calc(6px * var(--r)); border: 0; background: transparent; color: var(--text); font: inherit; font-size: 1rem; cursor: pointer; white-space: nowrap; transition: background-color var(--anim), color var(--anim); }
 .fchip .ico { color: var(--text-muted); transition: color var(--anim); }
 .fchip:hover, .fchip.open { background: var(--active); }

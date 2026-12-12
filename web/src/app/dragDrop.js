@@ -125,8 +125,8 @@ export function beginDrag(ev, payload, label, opts = {}) {
   const from = opts.lift !== undefined ? opts.lift : ev.currentTarget
   const accept = opts.accept || (() => true)
   const tree = opts.zones === true
-  const inList = (t) => (typeof opts.sort === 'function' ? opts.sort(t) : (!!opts.sort || tree) && ROW_TARGET.test(t))
-  const own = from?.dataset?.drop && inList(from.dataset.drop) ? from : null
+  const inList = (t, el) => !el?.hasAttribute?.('data-drop-inside') && (typeof opts.sort === 'function' ? opts.sort(t) : (!!opts.sort || tree) && ROW_TARGET.test(t))
+  const own = from?.dataset?.drop && inList(from.dataset.drop, from) ? from : null
   const count = () => (typeof opts.count === 'function' ? opts.count() : opts.count || 1)
   let started = false
   let ended = false
@@ -167,7 +167,7 @@ export function beginDrag(ev, payload, label, opts = {}) {
     const axis = axisOf(box, rects)
     const self = els.indexOf(own)
     const gap = rects.length > 1 && axis !== 'wrap' ? Math.max(0, rects[1][START[axis]] - rects[0][END[axis]]) : 0
-    const tight = union(blocks.flat())
+    const tight = box.dataset.dropList === 'full' ? union([box]) : union(blocks.flat())
     const bounds = { left: tight.left - LIST_MARGIN, right: tight.right + LIST_MARGIN, top: tight.top - LIST_MARGIN, bottom: tight.bottom + LIST_MARGIN }
     const depth = els.map((el) => Number(el.dataset.depth || 0))
     const pad = els.map((el) => parseFloat(getComputedStyle(el).paddingLeft) || 0)
@@ -193,7 +193,7 @@ export function beginDrag(ev, payload, label, opts = {}) {
     // a list is the targets of one kind under one box: a zone holds folders, locations and libraries apart
     const groups = new Map()
     for (const el of document.querySelectorAll('[data-drop]')) {
-      if (el !== own && !inList(el.dataset.drop)) continue
+      if (el !== own && !inList(el.dataset.drop, el)) continue
       if (!el.getClientRects().length) continue
       const box = el.closest('[data-drop-list]') || el.parentElement
       const kind = el.dataset.drop.split(':')[0]
@@ -231,7 +231,7 @@ export function beginDrag(ev, payload, label, opts = {}) {
   const innermost = (ls) => ls.find((a) => !ls.some((b) => b.box !== a.box && a.box.contains(b.box)))
   function pick(x, y) {
     const hit = document.elementFromPoint(x, y)?.closest('[data-drop]')
-    if (hit && !inList(hit.dataset.drop)) return accept(hit.dataset.drop) ? { el: hit, zone: 'inside' } : null
+    if (hit && !inList(hit.dataset.drop, hit)) return accept(hit.dataset.drop) ? { el: hit, zone: 'inside' } : null
     const l = innermost(lists.filter((x2) => contains(x2.tight, x, y))) || innermost(lists.filter((x2) => contains(x2.bounds, x, y)))
     if (!l) return null
     if (l.into) {

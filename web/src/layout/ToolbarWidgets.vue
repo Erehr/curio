@@ -44,6 +44,7 @@ const histPop = ref()
 const scopeList = ref()
 const pluginMenu = ref()
 const stacked = computed(() => props.mode !== 'bar')
+const wide = computed(() => props.mode === 'panel')
 
 const DISPLAY_LAYOUTS = computed(() => [['masonry', 'layout-dashboard'], ['justified', 'layout-rows'], ['grid', 'layout-grid'], ['list', 'list'], ['spectrum', 'color-filter']].map(([value, icon]) => ({ value, icon, label: t(`layout.display.${value}`) })))
 // the kinds of file the view holds, read as the layout menu opens: Sort by offers what every item there can have
@@ -427,8 +428,8 @@ const dlFailed = computed(() => (DL.loaded ? DL.summary.failed : S.status.downlo
   <button v-else-if="id === 'b.downloads'" class="icon-btn dl-tb-btn" :class="{ on: dlActive > 0, warn: !dlActive && dlFailed > 0 }" v-tooltip.bottom="withKey(dlActive ? `${$t('tools.titles.downloads')} (${dlActive.toLocaleString()})` : $t('tools.titles.downloads'), 'links.add')" @click="openDownloads()"><AppIcon name="world-download" :size="18" /><span v-if="dlActive || dlFailed" class="dl-tb-dot" /></button>
   <button v-else-if="id === 'b.inspector'" class="icon-btn" v-tooltip.bottom="!lay.inspector ? $t('layout.tips.showInspector') : lay.inspectorCompact || dockSide() === 'bottom' ? $t('layout.tips.hideInspector') : $t('layout.tips.compactInspector')" @click="cycleInspector"><AppIcon name="layout-sidebar-right" :size="18" /></button>
 
-  <button v-else-if="winOf" class="icon-btn" :class="{ wide: stacked }" v-tooltip.bottom="winOf.title" @click="openPluginWindow(winOf.plugin, winOf.id)"><AppIcon :name="winOf.icon || 'app-window'" :size="18" /><span v-if="stacked" class="action-name ellipsis">{{ winOf.title }}</span></button>
-  <button v-else-if="actionOf" class="icon-btn" :class="{ wide: stacked }" v-tooltip.bottom="actionOf.name" @click="runUserAction(actionOf)"><AppIcon :name="actionOf.icon || 'bolt'" :size="18" /><span v-if="stacked" class="action-name ellipsis">{{ actionOf.name }}</span></button>
+  <button v-else-if="winOf" class="icon-btn" :class="{ wide }" v-tooltip.bottom="winOf.title" @click="openPluginWindow(winOf.plugin, winOf.id)"><AppIcon :name="winOf.icon || 'app-window'" :size="18" /><span v-if="wide" class="action-name ellipsis">{{ winOf.title }}</span></button>
+  <button v-else-if="actionOf" class="icon-btn" :class="{ wide }" v-tooltip.bottom="actionOf.name" @click="runUserAction(actionOf)"><AppIcon :name="actionOf.icon || 'bolt'" :size="18" /><span v-if="wide" class="action-name ellipsis">{{ actionOf.name }}</span></button>
 
   <div v-else-if="id === 'zoom' && S.libOpen" class="zoom row" :class="{ pad: stacked }">
     <button class="icon-btn small" @click="sizeModel = Math.max(60, sizeModel - 20)"><AppIcon name="minus" :size="14" /></button>
@@ -556,7 +557,8 @@ const dlFailed = computed(() => (DL.loaded ? DL.summary.failed : S.status.downlo
 .pct { min-width: round(3.64rem, 1px); justify-content: center; touch-action: none; }
 .icon-btn.wide { width: 100%; justify-content: flex-start; gap: calc(0.56rem * var(--g)); padding: 0 calc(0.56rem * var(--g)); }
 .action-name { min-width: 0; }
-.pad { padding: calc(0.28rem * var(--g)) calc(0.7rem * var(--g)); flex: none; }
+.pad { padding: calc(0.28rem * var(--g)) 0; flex: 1; min-width: 0; }
+.title-wrap.pad .title, .crumbs.pad { margin-left: 0; }
 .spacer { flex: 1; min-width: round(0.56rem, 1px); }
 .title { font-weight: 500; font-size: 1.08rem; margin-left: calc(0.56rem * var(--g)); max-width: 30vw; }
 .title-wrap { min-width: 0; }
@@ -570,7 +572,7 @@ const dlFailed = computed(() => (DL.loaded ? DL.summary.failed : S.status.downlo
 .dl-tb-btn.warn .dl-tb-dot { background: var(--warning); }
 /* narrows with the window, down to a small box, before the toolbar wraps it onto a row of its own */
 .search { flex: 1 1 9.79rem; width: auto; max-width: 18.18rem; height: var(--control-h); margin-left: calc(0.42rem * var(--g)); }
-.search.stacked { width: auto; margin: calc(0.42rem * var(--g)) calc(0.7rem * var(--g)); flex: none; }
+.search.stacked { flex: 1; width: auto; max-width: none; margin: calc(0.28rem * var(--g)) 0; }
 .search .p-inputtext { min-width: 0; }
 .search.error :is(.p-inputtext, .p-inputgroupaddon) { border-color: var(--danger); }
 .hist { width: round(18.18rem, 1px); }

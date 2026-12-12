@@ -635,7 +635,7 @@ function railClick(e) {
   <!-- icon with a menu: in a toolbar on click, in the compact sidebar on hover or on click -->
   <template v-else-if="!isList && !qItem && id !== 'libfilter'">
     <template v-if="!(rail && emptyMenu && !S.customize)">
-      <button class="icon-btn rail-btn" :class="{ wide: mode === 'bar' && !isMenuForm }" :aria-label="label" v-tooltip.bottom="isMenuForm && !rail ? label : undefined" @click="railClick" @pointerenter="railEnter" @pointerleave="railLeave">
+      <button class="icon-btn" :class="{ 'rail-btn': rail || mode === 'bar', wide: mode === 'bar' && !isMenuForm }" :aria-label="label" v-tooltip.bottom="isMenuForm && !rail ? label : undefined" @click="railClick" @pointerenter="railEnter" @pointerleave="railLeave">
         <AppIcon :name="icon" :size="18" /><span v-if="mode === 'bar' && !isMenuForm">{{ label }}</span>
       </button>
       <AppMenu ref="menu" :model="barItems" />
