@@ -77,7 +77,7 @@ function dragPart(e) {
       }
       saveUi()
     },
-  }, info.value?.label || props.id, { sort: (t) => t.startsWith('zone:'), lift: e.currentTarget.closest('.slot'), accept: (t) => t === 'palette' || (t.startsWith('zone:') && fitsZone(info.value, t.split(':')[1])) })
+  }, info.value?.label || props.id, { sort: (t) => t.startsWith('zone:'), lift: e.currentTarget.closest('.slot'), radius: info.value?.isRow ? '0' : undefined, wide: !!info.value?.isRow, accept: (t) => t === 'palette' || (t.startsWith('zone:') && fitsZone(info.value, t.split(':')[1])) })
 }
 function remove() {
   hidePart(editZones(), props.id)
@@ -88,7 +88,7 @@ function remove() {
 <template>
   <div v-if="info && (applies || S.customize || (collapsed && mode === 'bar')) && !empty && !filtersOff && !toolOff && !viewOff && !searchOff && !navOff && !viewerOff" class="slot" :class="['part-' + base.replace('.', '-'), { 'popup-part': popup, 'panel-pad': panelPad }]" :data-drop="S.customize && !popup ? `zone:${zone}:${index}` : undefined">
     <LayoutZoneSlotCollapsedWidget v-if="collapsed" :id="base" :info="info" :mode="mode" :disabled="!applies && !S.customize" :keep="kept ? keep : null"><LayoutZoneSlot v-if="!kept" :id="id" :zone="zone" :index="index" mode="panel" popup /></LayoutZoneSlotCollapsedWidget>
-    <div v-else-if="headOnly" class="edit-head"><AppIcon :name="info.icon" :size="16" /><span class="ellipsis grow">{{ info.label }}</span><AppIcon name="chevron-right" :size="15" class="faint" /></div>
+    <div v-else-if="headOnly" class="edit-head"><AppIcon :name="info.icon" :size="16" /><span class="ellipsis grow">{{ info.label }}</span></div>
     <template v-else>
       <div v-if="info.fixed" class="pin-line"><AppIcon name="pin" :size="12" />{{ base === 'pin.top' ? $t('layout.pinTop') : $t('layout.pinBottom') }}</div>
       <div v-else-if="base === 'gap'" class="room-gap" />

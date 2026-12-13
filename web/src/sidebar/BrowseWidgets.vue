@@ -802,15 +802,15 @@ function railClick(e) {
 </template>
 
 <style scoped>
-.p-header { display: flex; align-items: center; gap: calc(0.28rem * var(--g)); height: round(3.36rem, 1px); padding: 0 var(--pane-pad); flex: none; }
+.p-header { display: flex; align-items: center; gap: calc(0.28rem * var(--g)); height: round(3.36rem, 1px); padding: 0; flex: none; }
 .p-header.rail { flex-direction: column; height: auto; padding: calc(0.7rem * var(--g)) 0 calc(0.42rem * var(--g)); }
 .p-header.bar { height: auto; padding: 0; }
 .rail-btn { flex: none; align-self: center; width: round(2.38rem, 1px); height: round(2.38rem, 1px); margin: 1px auto; display: flex; }
 .rail-btn.wide { width: auto; padding: 0 calc(0.56rem * var(--g)); margin: 0; }
 .rail-btn.warn { color: var(--warning); }
-.lib-switch { display: flex; align-items: center; gap: calc(0.56rem * var(--g)); margin: 0.14rem var(--pane-pad) calc(0.56rem * var(--g)); padding: calc(0.28rem * var(--g)) calc(0.42rem * var(--g)); border-radius: calc(6px * var(--r)); border: 0; background: transparent; color: var(--text); font: inherit; font-weight: 500; font-size: 1rem; cursor: pointer; max-width: calc(100% - var(--pane-pad) * 2); flex: none; transition: background-color var(--anim); }
+.lib-switch { display: flex; align-items: center; gap: calc(0.56rem * var(--g)); margin: 0.14rem 0 calc(0.56rem * var(--g)); padding: calc(0.28rem * var(--g)) calc(0.42rem * var(--g)); border-radius: calc(6px * var(--r)); border: 0; background: transparent; color: var(--text); font: inherit; font-weight: 500; font-size: 1rem; cursor: pointer; max-width: 100%; flex: none; transition: background-color var(--anim); }
 .lib-switch:hover { background: var(--hover); }
-.lib-card { display: flex; align-items: center; gap: calc(0.7rem * var(--g)); margin: 0.14rem var(--pane-pad) calc(0.56rem * var(--g)); padding: calc(0.42rem * var(--g)) calc(0.56rem * var(--g)); border-radius: calc(8px * var(--r)); border: 0; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; flex: none; min-width: 0; transition: background-color var(--anim); }
+.lib-card { display: flex; align-items: center; gap: calc(0.7rem * var(--g)); margin: 0.14rem 0 calc(0.56rem * var(--g)); padding: calc(0.42rem * var(--g)) calc(0.56rem * var(--g)); border-radius: calc(8px * var(--r)); border: 0; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; flex: none; min-width: 0; transition: background-color var(--anim); }
 .lib-card:hover { background: var(--hover); }
 .lib-tile { flex: none; display: inline-flex; align-items: center; justify-content: center; width: round(2.38rem, 1px); height: round(2.38rem, 1px); border-radius: calc(8px * var(--r)); background: var(--accent); color: var(--accent-text); }
 .lib-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
@@ -855,7 +855,7 @@ function railClick(e) {
 .sec-toggle:hover .sec-caret { opacity: 1; }
 .icon-btn.mini { min-width: round(1.54rem, 1px); height: round(1.54rem, 1px); opacity: 0.8; }
 .field.inline { padding: 0.14rem calc(0.42rem * var(--g)); height: round(1.68rem, 1px); }
-.bottom { padding: calc(0.56rem * var(--g)) var(--pane-pad) calc(0.84rem * var(--g)); flex: none; }
+.bottom { padding: calc(0.56rem * var(--g)) 0 calc(0.84rem * var(--g)); flex: none; }
 /* in a row of widgets it takes the room left over, and gives it back when the sidebar narrows */
 .bottom.bar { flex: 1 1 0; min-width: 0; padding: 0; }
 .filter-box { flex: none; }

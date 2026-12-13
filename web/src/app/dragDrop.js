@@ -1,7 +1,7 @@
 // Pointer-based drag and drop inside the window: items onto folders, tags, the Trash and plugin pages, and the lists reordered by dragging (folders, libraries, filters, columns, widgets).
 // Native HTML5 drag events are reserved by the web view for dropping files from the desktop, which Tauri hands to us with real paths.
 import { call } from '../platform/ipc.js'
-import { liftCopy, liftLabel, dropSlot, shift, unshiftAll } from './dragLook.js'
+import { liftCopy, liftLabel, dropSlot, shift, trim, unshiftAll } from './dragLook.js'
 
 // How long the pointer rests on a closed folder before it opens.
 const OPEN_ON_HOVER_MS = 600
@@ -37,6 +37,7 @@ export function finalIndex(from, target, zone) {
 
 // the element an entry moves as: itself, or the wrappers it is alone in (a menu's row in its list item)
 function itemOf(el, box) {
+  if (box.dataset.dropList === 'full') return el
   let it = el
   while (it.parentElement && it.parentElement !== box && it.parentElement.children.length === 1) it = it.parentElement
   return it
@@ -46,6 +47,16 @@ function blockOf(item) {
   const block = [item]
   for (let n = item.nextElementSibling; n?.hasAttribute('data-drag-with'); n = n.nextElementSibling) block.push(n)
   return block
+}
+// an element's box inside its padding
+function contentOf(el) {
+  const r = el.getBoundingClientRect()
+  const cs = getComputedStyle(el)
+  const left = r.left + parseFloat(cs.borderLeftWidth) + parseFloat(cs.paddingLeft)
+  const top = r.top + parseFloat(cs.borderTopWidth) + parseFloat(cs.paddingTop)
+  const right = r.right - parseFloat(cs.borderRightWidth) - parseFloat(cs.paddingRight)
+  const bottom = r.bottom - parseFloat(cs.borderBottomWidth) - parseFloat(cs.paddingBottom)
+  return { left, top, right, bottom, width: right - left, height: bottom - top }
 }
 function union(els) {
   let r = null
@@ -116,6 +127,7 @@ function flowPlace(f, sizes) {
  * `opts.sort` (true, or a test of the target) makes the targets lists that are reordered: their entries make room where the drop would land, and the drop names the entry it lands before (`zone` 'before'), or the last with 'after'.
  * A list is the targets of one kind (the part before the first colon) under one `[data-drop-list]`, else one parent; one that wraps onto several lines is set again around the room, as it would stand with the entry there.
  * `opts.zones: true` makes them a tree, each row's depth in `data-depth`: near a row's top or bottom edge the drop lands before it or after it and what it holds, with room made there; over its middle, into it.
+ * `opts.radius` rounds the room shown for the drop (a CSS length) and `opts.wide` makes it span the whole list across, for something that wraps others.
  * Any other target takes the drop whole (`zone` 'inside'). `opts.describe(target, mods)` says under the lifted element what dropping on the target (or on nothing) will do; `mods.shift` and `mods.ctrl` say whether Shift or Ctrl is held, and the drop handler gets the same, with the pointer's `x` and `y`. Escape puts it back.
  */
 export function beginDrag(ev, payload, label, opts = {}) {
@@ -166,12 +178,23 @@ export function beginDrag(ev, payload, label, opts = {}) {
     const rects = blocks.map(union)
     const axis = axisOf(box, rects)
     const self = els.indexOf(own)
-    const gap = rects.length > 1 && axis !== 'wrap' ? Math.max(0, rects[1][START[axis]] - rects[0][END[axis]]) : 0
+    const tailSec = axis !== 'wrap' ? box.querySelector('[data-drop-tail]') : null
+    const split = tailSec && tailSec.closest('[data-drop-list]') === box ? els.findIndex((el) => tailSec.contains(el)) : -1
+    const gapAt = (i) => Math.max(0, rects[i + 1][START[axis]] - rects[i][END[axis]])
+    const gap = axis !== 'wrap' && rects.length > 1 ? (split < 0 ? gapAt(0) : split > 1 ? gapAt(0) : rects.length - split > 1 ? gapAt(split) : 0) : 0
     const tight = box.dataset.dropList === 'full' ? union([box]) : union(blocks.flat())
     const bounds = { left: tight.left - LIST_MARGIN, right: tight.right + LIST_MARGIN, top: tight.top - LIST_MARGIN, bottom: tight.bottom + LIST_MARGIN }
     const depth = els.map((el) => Number(el.dataset.depth || 0))
     const pad = els.map((el) => parseFloat(getComputedStyle(el).paddingLeft) || 0)
-    const l = { box, els, items, blocks, rects, axis, self, gap, tight, bounds, depth, pad, ok: els.map((el) => el !== own && accept(el.dataset.drop)) }
+    const leadEl = axis !== 'wrap' ? box.querySelector('[data-drop-lead]') : null
+    const lead = leadEl && leadEl.closest('[data-drop-list]') === box ? leadEl.getBoundingClientRect()[SIZE[axis]] : 0
+    const tailEl = split >= 0 ? box.querySelector('[data-drop-tail-empty]') : null
+    const tail = tailEl && tailEl.closest('[data-drop-list]') === box ? tailEl.getBoundingClientRect()[SIZE[axis]] : 0
+    // a list holding an elastic entry keeps its length: room made in it comes out of that entry first, as the layout itself would
+    const elastic = axis !== 'wrap' ? items.findIndex((it, k) => k !== self && (split < 0 || k < split) && parseFloat(getComputedStyle(it).flexGrow) > 0) : -1
+    const minDim = elastic >= 0 ? parseFloat(getComputedStyle(items[elastic])[axis === 'x' ? 'minWidth' : 'minHeight']) || 0 : 0
+    const slack = elastic >= 0 ? Math.max(0, rects[elastic][SIZE[axis]] - minDim) : 0
+    const l = { box, els, items, blocks, rects, axis, self, gap, lead, split, tail, elastic, slack, tight, bounds, depth, pad, ok: els.map((el) => el !== own && accept(el.dataset.drop)) }
     l.tree = tree && axis === 'y'
     // a tree's rows not in a column (a folder's subfolder cards) are each a drop into it
     l.into = tree && axis !== 'y'
@@ -290,6 +313,8 @@ export function beginDrag(ev, payload, label, opts = {}) {
   const sizeOf = (l) => {
     const dim = SIZE[l.axis === 'x' ? 'x' : 'y']
     if (l.self >= 0) return l.rects[l.self][dim] + l.gap
+    const home = lists.find((x) => x.self >= 0)
+    if (home && home.axis === l.axis) return Math.min(ROOM_MAX, Math.max(ROOM_MIN, home.rects[home.self][dim])) + l.gap
     const sizes = l.rects.map((r) => r[dim]).sort((a, b) => a - b)
     return Math.min(ROOM_MAX, Math.max(ROOM_MIN, sizes[sizes.length >> 1] || 30)) + l.gap
   }
@@ -317,17 +342,83 @@ export function beginDrag(ev, payload, label, opts = {}) {
       const close = t && l.self >= 0 && k > l.ownEnd ? -l.ownSize : 0
       return close + (t?.l === l && t.zone !== 'inside' && k >= t.ins ? room : 0)
     }
+    // a bottom-pinned section is anchored to the list's end, so changes above it never move it and drops into it grow upwards
+    if (l.split >= 0) {
+      const selfInTop = l.self >= 0 && l.self < l.split
+      const selfInBottom = l.self >= l.split
+      const splitPos = selfInTop ? l.split - 1 : l.split
+      const dropInTop = t?.l === l && t.b <= splitPos
+      const dropInBottom = t?.l === l && t.b > splitPos
+      if (k < l.split) {
+        if (dropInTop) {
+          const lead = t.b === 0 ? l.lead : 0
+          if (!selfInTop) {
+            if (l.elastic >= 0) {
+              const shrink = Math.min(Math.max(0, room - lead), l.slack)
+              const over = Math.max(0, room - lead) - shrink
+              if (t.b > l.elastic) return k > l.elastic && k < t.b ? -shrink : k >= t.b ? over : 0
+              return k >= t.b && k < l.elastic ? room - lead : k > l.elastic ? over : 0
+            }
+            return k >= t.b ? room - lead : 0
+          }
+          if (k === l.self) return 0
+          const pos = k < l.self ? k : k - 1
+          if (k > l.self && pos < t.b) return -room
+          if (k < l.self && pos >= t.b) return room - lead
+          return lead && k > l.self ? -lead : 0
+        }
+        return t && selfInTop && k > l.self ? -room : 0
+      }
+      if (dropInBottom) {
+        if (k === l.self) return 0
+        const pos = l.self < 0 || k < l.self ? k : k - 1
+        if (!selfInBottom) return pos < t.b ? -(room - l.tail) : 0
+        if (k > l.self && pos < t.b) return -room
+        if (k < l.self && pos >= t.b) return room
+      }
+      return 0
+    }
     if (t?.l === l) {
-      if (l.self < 0) return k >= t.b ? room : 0
+      if (l.self < 0 && l.elastic >= 0) {
+        const shrink = Math.min(room, l.slack)
+        const over = room - shrink
+        if (t.b > l.elastic) return k > l.elastic && k < t.b ? -shrink : k >= t.b ? over : 0
+        return k >= t.b && k < l.elastic ? room : k > l.elastic ? over : 0
+      }
+      // an empty leading placeholder already holds room before the first entry, so dropping there only shifts by the difference
+      const lead = t.b === 0 ? l.lead : 0
+      if (l.self < 0) return k >= t.b ? room - lead : 0
       if (k === l.self) return 0
       const pos = k < l.self ? k : k - 1
       if (k > l.self && pos < t.b) return -room
-      if (k < l.self && pos >= t.b) return room
-      return 0
+      if (k < l.self && pos >= t.b) return room - lead
+      return lead && k > l.self ? -lead : 0
     }
-    // dragged out to somewhere else: its own list closes up
-    if (t && l.self >= 0 && k > l.self) return -room
+    // dragged out to somewhere else: its own list closes up, up to an elastic entry that grows into the room instead
+    if (t && l.self >= 0) {
+      if (l.elastic >= 0) return l.self < l.elastic ? (k > l.self && k < l.elastic ? -room : 0) : (k > l.elastic && k < l.self ? room : 0)
+      return k > l.self ? -room : 0
+    }
     return 0
+  }
+  function trimOf(l, t, room) {
+    if (l.elastic < 0 || t?.l !== l) return [0, 0]
+    if (l.split >= 0) {
+      const selfInTop = l.self >= 0 && l.self < l.split
+      const selfInBottom = l.self >= l.split
+      const splitPos = selfInTop ? l.split - 1 : l.split
+      if (t.b <= splitPos && !selfInTop) {
+        const shrink = Math.min(Math.max(0, room - (t.b === 0 ? l.lead : 0)), l.slack)
+        return t.b <= l.elastic ? [shrink, 0] : [0, shrink]
+      }
+      if (t.b > splitPos && !selfInBottom) return [0, Math.min(Math.max(0, room - l.tail), l.slack)]
+      return [0, 0]
+    }
+    if (l.self < 0) {
+      const shrink = Math.min(room, l.slack)
+      return t.b <= l.elastic ? [shrink, 0] : [0, shrink]
+    }
+    return [0, 0]
   }
   function render() {
     const t = at
@@ -345,6 +436,10 @@ export function beginDrag(ev, payload, label, opts = {}) {
         const d = moveOf(l, k, t, room)
         for (const el of block) shift(el, l.axis === 'x' ? d : 0, l.axis === 'x' ? 0 : d)
       })
+      if (l.elastic >= 0) {
+        const [ts, te] = trimOf(l, t, room)
+        trim(l.items[l.elastic], l.axis, ts, te)
+      }
     }
     const s = slotFor(t)
     if (s) slot?.show(s)
@@ -377,13 +472,25 @@ export function beginDrag(ev, payload, label, opts = {}) {
     const a = l.axis
     const c = a === 'x' ? 'y' : 'x'
     let start
-    if (t.b === 0) start = l.rects[0][START[a]]
+    if (t.b === 0) start = l.rects[0][START[a]] - l.lead
     else {
       const prev = t.others[t.b - 1]
       start = l.rects[prev][END[a]] + moveOf(l, prev, t, room) + l.gap
+      // a drop just above a bottom-pinned section stays above its divider when an elastic spacer fills the middle to it
+      const splitPos = l.self >= 0 && l.self < l.split ? l.split - 1 : l.split
+      if (l.split >= 0 && t.b === splitPos) start = Math.min(start, l.rects[l.split][START[a]] - (room - l.gap))
+      else if (l.elastic >= 0 && prev === l.elastic && t.b > l.elastic && (l.self < 0 || (l.split >= 0 && l.self >= l.split))) start -= Math.min(room, l.slack)
     }
-    // as wide as what it lands beside, which in a zone may be inset or full
-    const across = l.self >= 0 ? l.rects[l.self] : l.rects[l.els.indexOf(t.el)]
+    // as wide as what it lands beside, kept within the content of the space holding it; `opts.wide` spans the whole list instead
+    let across
+    if (opts.wide) across = l.box.getBoundingClientRect()
+    else {
+      const r = l.self >= 0 ? l.rects[l.self] : l.rects[l.els.indexOf(t.el)]
+      const p = contentOf(t.el.parentElement)
+      const from = Math.max(r[START[c]], p[START[c]])
+      const to = Math.min(r[END[c]], p[END[c]])
+      across = to > from ? { [START[c]]: from, [SIZE[c]]: to - from } : r
+    }
     const out = { [START[a]]: start, [SIZE[a]]: room - l.gap, [START[c]]: across[START[c]], [SIZE[c]]: across[SIZE[c]] }
     return { left: out.left, top: out.top, width: out.width, height: out.height }
   }
@@ -395,7 +502,7 @@ export function beginDrag(ev, payload, label, opts = {}) {
     const name = () => (typeof label === 'function' ? label() : label)
     // only a drag that just reorders its list carries its copy in place; one that can land inside a target carries it aside
     look = from?.isConnected ? liftCopy(from, sx, sy, { count: count(), text, near: !own || tree }) : liftLabel(text || name(), sx, sy)
-    slot = dropSlot(look.radius)
+    slot = dropSlot(opts.radius ?? look.radius)
     // keep receiving moves when the pointer leaves the window (drag-out hand-off)
     try { ev.target.setPointerCapture?.(ev.pointerId) } catch { /* not capturable */ }
     document.body.classList.add('dragging')

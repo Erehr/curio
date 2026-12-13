@@ -187,7 +187,24 @@ export function shift(el, dx, dy) {
     requestAnimationFrame(() => !moved.has(el) && (el.style.transition = keep.transition))
   }
 }
+const trimmed = new Set()
+/** Visually shrinks an elastic entry from its start or end without reflowing the list. */
+export function trim(el, axis, start, end) {
+  const s = axis === 'x' ? '--drag-trim-l' : '--drag-trim-t'
+  const e = axis === 'x' ? '--drag-trim-r' : '--drag-trim-b'
+  if (start || end) {
+    el.style.setProperty(s, start ? `${start}px` : '0')
+    el.style.setProperty(e, end ? `${end}px` : '0')
+    trimmed.add(el)
+  } else if (trimmed.delete(el)) {
+    el.style.removeProperty('--drag-trim-t')
+    el.style.removeProperty('--drag-trim-r')
+    el.style.removeProperty('--drag-trim-b')
+    el.style.removeProperty('--drag-trim-l')
+  }
+}
 /** Every entry back in its place. */
 export function unshiftAll() {
   for (const el of [...moved.keys()]) shift(el, 0, 0)
+  for (const el of [...trimmed]) trim(el, 'y', 0, 0)
 }

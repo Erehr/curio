@@ -76,7 +76,7 @@ function dragNew(e, p) {
       if (p.isRow && !zones[id]) zones[id] = []
       saveUi()
     },
-  }, p.label, { sort: (t) => t.startsWith('zone:'), accept: (t) => t.startsWith('zone:') && fitsZone(p, t.split(':')[1]) })
+  }, p.label, { sort: (t) => t.startsWith('zone:'), radius: p.isRow ? '0' : undefined, wide: !!p.isRow, accept: (t) => t.startsWith('zone:') && fitsZone(p, t.split(':')[1]) })
 }
 // moved by any part of its edges that isn't a control
 let moveOff = null
