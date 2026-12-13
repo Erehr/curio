@@ -14,6 +14,7 @@ pub(super) enum CatchUp {
     RefreshFts,
     RequeueMeta,
     RequeueThumbs,
+    PackPalettes,
 }
 
 pub(super) struct Migration {
@@ -323,6 +324,32 @@ pub(super) const MIGRATIONS: &[Migration] = &[
             CREATE INDEX idx_fv_num ON field_values(field_id, num_value) WHERE num_value IS NOT NULL;
             DROP TABLE IF EXISTS asset_fts;
             CREATE VIRTUAL TABLE asset_fts USING fts5( name, annotation, url, tags, fields, content='', contentless_delete=1, detail=none, tokenize='unicode61 remove_diacritics 2' );
+        "#,
+    },
+    Migration {
+        floor: Floor::Raise,
+        catch_up: &[CatchUp::PackPalettes],
+        sql: r#"
+            DROP INDEX IF EXISTS idx_fp_key;
+            DROP INDEX IF EXISTS idx_fp_b0;
+            DROP INDEX IF EXISTS idx_fp_b1;
+            DROP INDEX IF EXISTS idx_fp_b2;
+            DROP INDEX IF EXISTS idx_fp_b3;
+            DROP INDEX IF EXISTS idx_sh_used;
+            DROP INDEX IF EXISTS idx_assets_qhash;
+            DROP INDEX IF EXISTS idx_assets_fkey;
+            DROP INDEX IF EXISTS idx_assets_thumb;
+            DROP INDEX IF EXISTS idx_assets_status;
+            DROP INDEX IF EXISTS idx_assets_used;
+            DROP INDEX IF EXISTS idx_assets_chash;
+            DROP INDEX IF EXISTS idx_fv_text;
+            CREATE INDEX idx_assets_qhash ON assets(quick_hash) WHERE status = 2 AND deleted = 0;
+            CREATE INDEX idx_assets_fkey ON assets(file_key) WHERE status = 2 AND deleted = 0;
+            CREATE INDEX idx_assets_thumb ON assets(thumb_state) WHERE thumb_state <> 1;
+            CREATE INDEX idx_assets_status ON assets(status) WHERE status <> 0;
+            CREATE INDEX idx_assets_used ON assets(last_used) WHERE last_used IS NOT NULL;
+            CREATE INDEX idx_assets_chash ON assets(content_hash) WHERE content_hash IS NOT NULL;
+            CREATE INDEX idx_fv_text ON field_values(field_id, substr(text_value, 1, 64) COLLATE NOCASE) WHERE text_value IS NOT NULL;
         "#,
     },
 ];

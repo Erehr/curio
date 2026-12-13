@@ -617,7 +617,11 @@ impl<'a> Compiler<'a> {
                 self.string_cond_lower("a.kind", &op2, v)?
             }
             Builtin::Mime => self.string_cond("a.mime", op, v)?,
-            Builtin::Annotation => self.string_cond("a.annotation", op, v)?,
+            Builtin::Annotation => match op {
+                Op::Empty => "a.annotation = ''".into(),
+                Op::NotEmpty => "a.annotation <> ''".into(),
+                _ => self.string_cond("a.annotation", op, v)?,
+            },
             Builtin::Url => self.string_cond("a.source_url", op, v)?,
             Builtin::Path => self.string_cond("a.rel_path", op, v)?,
             Builtin::Hash => self.string_cond_lower("a.content_hash", op, v)?,

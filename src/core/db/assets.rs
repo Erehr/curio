@@ -186,7 +186,7 @@ impl Db {
         palette: Option<&[PaletteColor]>,
         look: Option<&Look>,
     ) -> DbResult<()> {
-        let pal = palette.map(color::palette_to_json);
+        let pal = palette.filter(|p| !p.is_empty()).map(color::pack_palette);
         let (w, h) = dims.map(|(w, h)| (Some(w), Some(h))).unwrap_or((None, None));
         self.conn
             .execute(
@@ -204,7 +204,7 @@ impl Db {
 
     /// Updates thumbnail state, palette and look only while `ver` is still the asset's thumbnail version, so an in-flight worker cannot overwrite a newer thumbnail.
     pub(crate) fn set_thumb_done_at(&self, id: AssetId, ver: i64, ok: bool, dims: Option<(i64, i64)>, palette: Option<&[PaletteColor]>, look: Option<&Look>) -> DbResult<bool> {
-        let pal = palette.map(color::palette_to_json);
+        let pal = palette.filter(|p| !p.is_empty()).map(color::pack_palette);
         let (w, h) = dims.map(|(w, h)| (Some(w), Some(h))).unwrap_or((None, None));
         let n = self
             .conn
@@ -401,7 +401,7 @@ impl Db {
     fn row_to_asset(r: &rusqlite::Row) -> rusqlite::Result<Asset> {
         let root_path: String = r.get(27)?;
         let rel: String = r.get(3)?;
-        let pal: Option<String> = r.get(20)?;
+        let palette = crate::core::db::palette_from_value(r.get_ref(20)?);
         Ok(Asset {
             id: r.get(0)?,
             uid: r.get(1)?,
@@ -426,7 +426,7 @@ impl Db {
             explicit: r.get::<_, i64>(32)? != 0,
             annotation: r.get(18)?,
             source_url: r.get(19)?,
-            palette: pal.map(|p| color::palette_from_json(&p)).unwrap_or_default(),
+            palette,
             quick_hash: r.get(21)?,
             content_hash: r.get(22)?,
             status: Availability::from_i64(r.get(23)?),
@@ -547,10 +547,12 @@ impl Db {
         let mut out = HashMap::new();
         for chunk in ids.chunks(500) {
             let ph = vec!["?"; chunk.len()].join(",");
-            let mut st = self.conn.prepare(&format!("SELECT id, palette FROM assets WHERE id IN ({ph}) AND palette IS NOT NULL AND palette <> '[]'")).map_err(e)?;
-            let rows = st.query_map(params_from_iter(chunk.iter()), |r| Ok((r.get::<_, AssetId>(0)?, r.get::<_, String>(1)?))).map_err(e)?;
+            let mut st = self.conn.prepare(&format!("SELECT id, palette FROM assets WHERE id IN ({ph}) AND palette IS NOT NULL AND length(palette) > 0 AND palette <> '[]'")).map_err(e)?;
+            let rows = st.query_map(params_from_iter(chunk.iter()), |r| Ok((r.get::<_, AssetId>(0)?, crate::core::db::palette_from_value(r.get_ref(1)?)))).map_err(e)?;
             for (id, p) in rows.filter_map(|r| r.ok()) {
-                out.insert(id, color::palette_from_json(&p));
+                if !p.is_empty() {
+                    out.insert(id, p);
+                }
             }
         }
         Ok(out)
@@ -564,6 +566,7 @@ impl Db {
         }
         let mut seen: HashSet<&str> = HashSet::new();
         let mut always = 0u8;
+        let mut asset_exprs: Vec<&'static str> = Vec::new();
         let mut sets: Vec<HashSet<AssetId>> = Vec::new();
         let mut chip_sets: Vec<HashSet<AssetId>> = Vec::new();
         // a few items are looked up by themselves, not through the whole library
@@ -592,16 +595,16 @@ impl Db {
             match key {
                 "tags" => chip_sets.push(query_ids("SELECT DISTINCT asset_id FROM asset_tags WHERE true", "asset_id")?),
                 "size" | "added" | "kind" | "path" => always = always.saturating_add(1),
-                "note" => sets.push(query_ids("SELECT id FROM assets WHERE annotation <> ''", "id")?),
-                "dimensions" => sets.push(query_ids("SELECT id FROM assets WHERE width > 0 AND height > 0 AND kind IN ('image', 'video')", "id")?),
-                "rating" => sets.push(query_ids("SELECT id FROM assets WHERE rating > 0", "id")?),
-                "ext" => sets.push(query_ids("SELECT id FROM assets WHERE ext <> ''", "id")?),
-                "modified" => sets.push(query_ids("SELECT id FROM assets WHERE mtime IS NOT NULL AND mtime <> 0", "id")?),
-                "created" => sets.push(query_ids("SELECT id FROM assets WHERE ctime IS NOT NULL AND ctime <> 0", "id")?),
-                "duration" => sets.push(query_ids("SELECT id FROM assets WHERE duration IS NOT NULL AND duration > 0", "id")?),
-                "colors" => sets.push(query_ids("SELECT id FROM assets WHERE palette IS NOT NULL AND palette <> '' AND palette <> '[]'", "id")?),
+                "note" => asset_exprs.push("(annotation <> '')"),
+                "dimensions" => asset_exprs.push("(width > 0 AND height > 0 AND kind IN ('image', 'video'))"),
+                "rating" => asset_exprs.push("(rating > 0)"),
+                "ext" => asset_exprs.push("(ext <> '')"),
+                "modified" => asset_exprs.push("(mtime IS NOT NULL AND mtime <> 0)"),
+                "created" => asset_exprs.push("(ctime IS NOT NULL AND ctime <> 0)"),
+                "duration" => asset_exprs.push("(duration IS NOT NULL AND duration > 0)"),
+                "colors" => asset_exprs.push("(palette IS NOT NULL AND length(palette) > 0 AND palette <> '[]')"),
                 "folders" => sets.push(query_ids("SELECT DISTINCT asset_id FROM asset_folders WHERE true", "asset_id")?),
-                "url" => sets.push(query_ids("SELECT id FROM assets WHERE source_url <> ''", "id")?),
+                "url" => asset_exprs.push("(source_url <> '')"),
                 _ => {
                     if let Some(fk) = key.strip_prefix("field:") {
                         if let Some(f) = cat.by_key.get(&fk.to_lowercase()) {
@@ -619,8 +622,29 @@ impl Db {
                 }
             }
         }
+        // Compute all active built-in `assets` card fields in one scan instead of one full scan + HashSet per field.
+        let mut asset_counts: HashMap<AssetId, u8> = HashMap::new();
+        if !asset_exprs.is_empty() {
+            let sum_expr = asset_exprs.join(" + ");
+            let any_expr = asset_exprs.join(" OR ");
+            if few.is_empty() {
+                let mut st = self.conn.prepare_cached(&format!("SELECT id, ({sum_expr}) FROM assets WHERE {any_expr}")).map_err(e)?;
+                let iter = st.query_map([], |r| Ok((r.get::<_, AssetId>(0)?, r.get::<_, i64>(1)? as u8))).map_err(e)?;
+                for (id, n) in iter.flatten() {
+                    asset_counts.insert(id, n);
+                }
+            } else {
+                for list in &few {
+                    let mut st = self.conn.prepare(&format!("SELECT id, ({sum_expr}) FROM assets WHERE ({any_expr}) AND id IN ({list})")).map_err(e)?;
+                    let iter = st.query_map([], |r| Ok((r.get::<_, AssetId>(0)?, r.get::<_, i64>(1)? as u8))).map_err(e)?;
+                    for (id, n) in iter.flatten() {
+                        asset_counts.insert(id, n);
+                    }
+                }
+            }
+        }
         for (i, (id, _)) in rows.iter().enumerate() {
-            let mut count = always;
+            let mut count = always.saturating_add(asset_counts.get(id).copied().unwrap_or(0));
             for s in &sets {
                 if s.contains(id) {
                     count = count.saturating_add(1);
@@ -639,7 +663,7 @@ impl Db {
 
     pub fn counts(&self) -> DbResult<Counts> {
         let q = |sql: &str| -> i64 { self.conn.query_row(sql, [], |r| r.get(0)).unwrap_or(0) };
-        let (all, favorites, missing, recent, size) = self
+        let (all, favorites, missing, recent, size, uncategorized, untagged) = self
             .conn
             .query_row(
                 &format!(
@@ -648,18 +672,20 @@ impl Db {
                         COALESCE(SUM(CASE WHEN {ITEMS} AND a.favorite = 1 THEN 1 ELSE 0 END), 0), \
                         COALESCE(SUM(CASE WHEN {ITEMS} AND a.status > 0 THEN 1 ELSE 0 END), 0), \
                         COALESCE(SUM(CASE WHEN {ITEMS} AND a.last_used IS NOT NULL THEN 1 ELSE 0 END), 0), \
-                        COALESCE(SUM(a.size), 0) \
+                        COALESCE(SUM(a.size), 0), \
+                        COALESCE(SUM(CASE WHEN {ITEMS} AND {UNCATEGORIZED} THEN 1 ELSE 0 END), 0), \
+                        COALESCE(SUM(CASE WHEN {ITEMS} AND NOT EXISTS (SELECT 1 FROM asset_tags t WHERE t.asset_id = a.id) THEN 1 ELSE 0 END), 0) \
                      FROM assets a WHERE a.deleted = 0"
                 ),
                 [],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?)),
             )
-            .unwrap_or((0, 0, 0, 0, 0));
+            .unwrap_or((0, 0, 0, 0, 0, 0, 0));
         Ok(Counts {
             all,
             favorites,
-            uncategorized: q(&format!("SELECT count(*) FROM assets a WHERE a.deleted = 0 AND {ITEMS} AND {UNCATEGORIZED}")),
-            untagged: q(&format!("SELECT count(*) FROM assets a WHERE a.deleted = 0 AND {ITEMS} AND NOT EXISTS (SELECT 1 FROM asset_tags t WHERE t.asset_id = a.id)")),
+            uncategorized,
+            untagged,
             trash: q(&format!("SELECT count(*) FROM (SELECT id FROM assets a WHERE {ITEMS} AND a.deleted = 1 UNION SELECT a.id FROM trashed_entries te JOIN assets a ON a.id = te.asset_id WHERE {ITEMS})")),
             missing,
             recent,

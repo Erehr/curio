@@ -75,7 +75,7 @@ impl Db {
         if stem.trim().is_empty() {
             return Err("A name can't be empty".into());
         }
-        self.conn.execute("UPDATE assets SET name = ?, display_name = '' WHERE id = ?", params![file, id]).map_err(e)?;
+        self.conn.execute("UPDATE assets SET name = ? WHERE id = ?", params![file, id]).map_err(e)?;
         self.touch(&[id])?;
         self.refresh_fts(&[id])
     }
@@ -83,7 +83,7 @@ impl Db {
     /// The item's file was renamed outside Curio: its name and type follow the file.
     pub fn set_file_name(&self, id: AssetId, file: &str) -> DbResult<()> {
         let ext = filesystem::ext_of(Path::new(file));
-        self.conn.execute("UPDATE assets SET name = ?, ext = ?, display_name = '' WHERE id = ?", params![file, ext, id]).map_err(e)?;
+        self.conn.execute("UPDATE assets SET name = ?, ext = ? WHERE id = ?", params![file, ext, id]).map_err(e)?;
         self.refresh_fts(&[id])
     }
 

@@ -170,14 +170,14 @@ fn finish(db: &mut Db, op: &FileOp, d: &Detail, copied: bool) -> DbResult<()> {
         }
         if to.kind == RootKind::Managed {
             db.conn
-                .execute("UPDATE assets SET root_id = ?, rel_path = ?, name = ?, display_name = '' WHERE id = ?", rusqlite::params![d.to_root, to_rel, d.name, asset])
+                .execute("UPDATE assets SET root_id = ?, rel_path = ?, name = ? WHERE id = ?", rusqlite::params![d.to_root, to_rel, d.name, asset])
                 .map_err(|e| e.to_string())?;
             let folder = d.folder.filter(|f| db.conn.query_row("SELECT EXISTS(SELECT 1 FROM folders WHERE id = ?)", [f], |r| r.get::<_, bool>(0)).unwrap_or(false));
             db.add_placement(asset, folder, &to_rel, true)?;
             // its other folders get links through the store queue
             db.mark_store_dirty(&[asset])?;
         } else {
-            db.conn.execute("UPDATE assets SET root_id = ?, rel_path = ?, name = ?, display_name = '' WHERE id = ?", rusqlite::params![d.to_root, to_rel, d.name, asset]).map_err(|e| e.to_string())?;
+            db.conn.execute("UPDATE assets SET root_id = ?, rel_path = ?, name = ? WHERE id = ?", rusqlite::params![d.to_root, to_rel, d.name, asset]).map_err(|e| e.to_string())?;
         }
         db.conn.execute("UPDATE assets SET file_key = ?, size = ?, mtime = ?, status = 0 WHERE id = ?", rusqlite::params![st.file_key, st.size as i64, st.mtime, asset]).map_err(|e| e.to_string())?;
         // its name may have changed, and a name given in Curio is gone

@@ -132,7 +132,7 @@ impl Db {
                 .map_err(e)?;
             db.conn
                 .execute(
-                    "UPDATE assets SET part_of = ?2, part_role = ?3, part_rule = ?4, part_suffix = ?5, part_saved = ?6, part_cover = ?7, meta_state = 1, rating = 0, annotation = '', source_url = '', display_name = '', deleted = (SELECT deleted FROM assets WHERE id = ?2) WHERE id = ?1",
+                    "UPDATE assets SET part_of = ?2, part_role = ?3, part_rule = ?4, part_suffix = ?5, part_saved = ?6, part_cover = ?7, meta_state = 1, rating = 0, annotation = '', source_url = '', deleted = (SELECT deleted FROM assets WHERE id = ?2) WHERE id = ?1",
                     params![member, item, role, rule, suffix, json, cover],
                 )
                 .map_err(e)?;
@@ -201,7 +201,7 @@ impl Db {
         }
         self.conn
             .execute(
-                "UPDATE assets SET part_of = NULL, part_role = NULL, part_rule = NULL, part_suffix = NULL, part_saved = NULL, part_cover = 0, solo = MAX(solo, ?5), meta_state = 0, rating = ?2, annotation = ?3, source_url = ?4, display_name = '' WHERE id = ?1",
+                "UPDATE assets SET part_of = NULL, part_role = NULL, part_rule = NULL, part_suffix = NULL, part_saved = NULL, part_cover = 0, solo = MAX(solo, ?5), meta_state = 0, rating = ?2, annotation = ?3, source_url = ?4 WHERE id = ?1",
                 params![member, saved.rating, saved.annotation, saved.url, solo],
             )
             .map_err(e)?;

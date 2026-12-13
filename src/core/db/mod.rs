@@ -100,9 +100,6 @@ pub fn not_indexed(key: &str) -> String {
     format!("Field '{key}' isn't indexed (Settings › Fields)")
 }
 
-/// Bits a look's 16-bit part may differ by when its neighbours are looked up through the indexes: 697 values a part at 3.
-const LOOK_PART_RADIUS: u32 = 3;
-
 pub struct Db {
     pub conn: Connection,
     pub path: PathBuf,
@@ -227,6 +224,7 @@ impl Db {
         let mut refresh_fts = false;
         let mut requeue_meta = false;
         let mut requeue_thumbs = false;
+        let mut pack_palettes = false;
         for m in &MIGRATIONS[prev as usize..applied] {
             for step in m.catch_up {
                 match step {
@@ -234,7 +232,42 @@ impl Db {
                     schema::CatchUp::RefreshFts => refresh_fts = true,
                     schema::CatchUp::RequeueMeta => requeue_meta = true,
                     schema::CatchUp::RequeueThumbs => requeue_thumbs = true,
+                    schema::CatchUp::PackPalettes => pack_palettes = true,
                 }
+            }
+        }
+        if pack_palettes {
+            let asset_rows: Vec<(AssetId, String)> = {
+                let mut st = self.conn.prepare("SELECT id, palette FROM assets WHERE typeof(palette) = 'text'").map_err(e)?;
+                let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).map_err(e)?;
+                rows.filter_map(|r| r.ok()).collect()
+            };
+            for chunk in asset_rows.chunks(2000) {
+                self.tx(|db| {
+                    let mut st = db.conn.prepare_cached("UPDATE assets SET palette = ? WHERE id = ?").map_err(e)?;
+                    for (id, raw) in chunk {
+                        let parsed = color::palette_from_json(raw);
+                        let blob = (!parsed.is_empty()).then(|| color::pack_palette(&parsed));
+                        st.execute(params![blob, id]).map_err(e)?;
+                    }
+                    Ok(())
+                })?;
+            }
+            let folder_rows: Vec<(i64, String)> = {
+                let mut st = self.conn.prepare("SELECT id, cover_palette FROM folders WHERE typeof(cover_palette) = 'text'").map_err(e)?;
+                let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).map_err(e)?;
+                rows.filter_map(|r| r.ok()).collect()
+            };
+            if !folder_rows.is_empty() {
+                self.tx(|db| {
+                    let mut st = db.conn.prepare_cached("UPDATE folders SET cover_palette = ? WHERE id = ?").map_err(e)?;
+                    for (id, raw) in &folder_rows {
+                        let parsed = color::palette_from_json(raw);
+                        let blob = (!parsed.is_empty()).then(|| color::pack_palette(&parsed));
+                        st.execute(params![blob, id]).map_err(e)?;
+                    }
+                    Ok(())
+                })?;
             }
         }
         if refresh_fts {
@@ -409,6 +442,14 @@ pub fn fold_path(rel: &str) -> String {
         .collect()
 }
 
+pub(super) fn palette_from_value(v: ValueRef<'_>) -> Vec<PaletteColor> {
+    match v {
+        ValueRef::Blob(b) => color::unpack_palette(b),
+        ValueRef::Text(t) => color::palette_from_json(&String::from_utf8_lossy(t)),
+        _ => Vec::new(),
+    }
+}
+
 fn register_functions(conn: &Connection) -> rusqlite::Result<()> {
     let flags = FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC;
     conn.create_scalar_function("fold_path", 1, flags, |ctx| Ok(fold_path(&ctx.get::<String>(0)?)))?;
@@ -435,17 +476,21 @@ fn register_functions(conn: &Connection) -> rusqlite::Result<()> {
         Ok(m)
     })?;
     conn.create_scalar_function("color_similar", 3, flags, |ctx| {
-        let pal: Option<String> = ctx.get(0)?;
         let packed: i64 = ctx.get(1)?;
         let limit: f64 = ctx.get(2)?;
-        let Some(pal) = pal else { return Ok(false) };
-        let p = color::palette_from_json(&pal);
         let target = [((packed >> 16) & 255) as u8, ((packed >> 8) & 255) as u8, (packed & 255) as u8];
-        Ok(color::palette_matches(&p, target, limit))
+        Ok(match ctx.get_raw(0) {
+            ValueRef::Blob(b) => color::palette_blob_matches(b, target, limit),
+            ValueRef::Text(t) => color::palette_matches(&color::palette_from_json(&String::from_utf8_lossy(t)), target, limit),
+            _ => false,
+        })
     })?;
     conn.create_scalar_function("color_grayscale", 1, flags, |ctx| {
-        let pal: Option<String> = ctx.get(0)?;
-        Ok(pal.map(|p| color::palette_grayscale(&color::palette_from_json(&p))).unwrap_or(false))
+        Ok(match ctx.get_raw(0) {
+            ValueRef::Blob(b) => color::palette_blob_grayscale(b),
+            ValueRef::Text(t) => color::palette_grayscale(&color::palette_from_json(&String::from_utf8_lossy(t))),
+            _ => false,
+        })
     })?;
     // ids are kept as the 16 bytes of a UUID and read as its text form
     conn.create_scalar_function("uid_text", 1, flags, |ctx| {

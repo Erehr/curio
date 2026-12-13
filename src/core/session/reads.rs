@@ -504,7 +504,7 @@ pub(crate) fn folder_covers(s: &Session, ids: Vec<i64>) -> R<serde_json::Value> 
         for id in ids {
             if let Some((uid, ver, pal)) = custom.get(&id).filter(|(uid, ver, _)| thumbs_dir.as_deref().is_none_or(|d| crate::core::thumbs::thumb_path(d, uid, *ver).exists())) {
                 let count = db.search_count(&Scope::Folder(id), "", true, &cat)?;
-                let color = pal.as_deref().map(crate::core::images::color::palette_from_json).and_then(|p| crate::core::images::color::spectrum_point(&p)).map(|(h, c, l)| [h, c, l]);
+                let color = (!pal.is_empty()).then(|| crate::core::images::color::spectrum_point(pal)).flatten().map(|(h, c, l)| [h, c, l]);
                 out.insert(id.to_string(), serde_json::json!({ "thumbs": [{"uid": uid, "ver": ver}], "count": count, "color": color }));
             } else {
                 fallback.push((id.to_string(), Scope::Folder(id)));

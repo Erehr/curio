@@ -271,7 +271,7 @@ fn dot_library_metadata(db: &Db, id: AssetId, item: &serde_json::Value, folders:
     if let Some(p) = item["palettes"].as_array() {
         let pal: Vec<PaletteColor> = p.iter().filter_map(|c| serde_json::from_value(c.clone()).ok()).collect();
         if !pal.is_empty() {
-            db.conn.prepare_cached("UPDATE assets SET palette = ? WHERE id = ?").and_then(|mut st| st.execute(rusqlite::params![crate::core::images::color::palette_to_json(&pal), id])).map_err(|e| e.to_string())?;
+            db.conn.prepare_cached("UPDATE assets SET palette = ? WHERE id = ?").and_then(|mut st| st.execute(rusqlite::params![crate::core::images::color::pack_palette(&pal), id])).map_err(|e| e.to_string())?;
         }
     }
     if item["isDeleted"].as_bool() == Some(true) {
