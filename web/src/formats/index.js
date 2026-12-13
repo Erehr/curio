@@ -58,21 +58,32 @@ export const isAnimated = (item) => !!item && (item.animated || item.ext === 'gi
 // Previews come in steps of this many pixels, so a slightly resized window reuses them.
 const STEP = 256
 const MAX_PREVIEW = 8192
+const JPEG_EXT = ['jpg', 'jpeg', 'jfif', 'jpe']
+// Native non-JPEG web images (PNG/WebP/BMP) have no scaled decoder in Rust, so decoding and re-encoding them in Rust is slower than letting the web view decode directly up to this size.
+const NATIVE_DIRECT_MAX = 4096
 
 /**
- * The cheapest picture that is sharp at this many pixels on the long edge: the original when it is
- * about that size anyway (or can't be scaled, like an animation or a drawing), otherwise a preview
- * made to measure. Never more than the display can show.
+ * The cheapest picture that is sharp at this many pixels on the long edge: the original when the
+ * web view decodes it faster directly (native files without meaningful Rust downscaling, or
+ * animations/drawings), otherwise a scaled preview. Never more than the display can show.
  */
 export function imageUrlFor(item, needPx) {
   const native = WEB_IMAGE.includes(item.ext)
   const long = Math.max(item.width || 0, item.height || 0)
   // the version makes a file that was turned or replaced load afresh
-  const ver = item.thumb_ver
+  const ver = item.thumb_ver ?? 0
   if (native && (isAnimated(item) || item.ext === 'svg' || item.ext === 'ico' || item.ext === 'avif')) return originalUrl(item.id, ver)
   // size unknown yet: ask for what the screen needs
   const step = Math.min(MAX_PREVIEW, Math.ceil(needPx / STEP) * STEP)
-  if (long && step >= long) return native ? originalUrl(item.id, ver) : previewUrl(item.id, Math.min(MAX_PREVIEW, Math.ceil(long / STEP) * STEP), ver)
+  if (long) {
+    if (native) {
+      // JPEG DCT 1/2 scaling only kicks in at >= 2x; below that (or for non-huge PNG/WebP/BMP), direct decode avoids Rust decode+resize+re-encode
+      const directMax = JPEG_EXT.includes(item.ext) ? step * 2 : Math.max(NATIVE_DIRECT_MAX, step * 2)
+      if (long < directMax) return originalUrl(item.id, ver)
+    } else if (step >= long) {
+      return previewUrl(item.id, Math.min(MAX_PREVIEW, Math.ceil(long / STEP) * STEP), ver)
+    }
+  }
   return previewUrl(item.id, step, ver)
 }
 

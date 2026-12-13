@@ -31,7 +31,7 @@ pub(crate) struct Source {
 }
 
 pub(crate) fn source(s: &Session, id: AssetId) -> Option<Source> {
-    s.read(|db| Ok(db.asset(id)?.map(|a| Source { abs: PathBuf::from(a.abs_path), ext: a.ext, kind: a.kind, uid: a.uid, ver: a.thumb_ver }))).ok().flatten()
+    s.read(|db| Ok(db.asset_source(id)?.map(|(abs, ext, kind, uid, ver)| Source { abs, ext, kind, uid, ver }))).ok().flatten()
 }
 
 /// Names an item's version among the previews held in memory; the library's file tells one library's items from another's.
@@ -261,13 +261,16 @@ pub(crate) fn archive_entry(s: &Session, item: AssetId, name: &str, size: u32) -
         &format!("{}|{name}", preview_key(s, &src.uid, src.ver)),
         || {
             let bytes = crate::core::archive::read(file, name)?;
-            let unscaled = name.rsplit('.').next().is_some_and(|e| e.eq_ignore_ascii_case("avif") || e.eq_ignore_ascii_case("jxl"));
+            let ext = name.rsplit('.').next().map(str::to_ascii_lowercase).unwrap_or_default();
+            let unscaled = matches!(ext.as_str(), "avif" | "jxl");
+            let web_native = matches!(ext.as_str(), "jpg" | "jpeg" | "png" | "webp" | "gif" | "bmp");
             match crate::core::archive::head_look(&bytes) {
                 _ if unscaled => {
                     original = Some(bytes);
                     Err(String::new())
                 }
-                Some(l) if l.animated || l.width.max(l.height) <= size => {
+                // Skip Rust decode+re-encode when a native web picture wouldn't shrink by at least 1/3 (DCT 1/2 wouldn't even trigger on JPEG).
+                Some(l) if l.animated || l.width.max(l.height) <= if web_native { size.saturating_mul(3) / 2 } else { size } => {
                     original = Some(bytes);
                     Err(String::new())
                 }

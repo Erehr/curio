@@ -57,7 +57,7 @@ pub fn preview(key: &str, src: &Path, ext: &str, kind: AssetKind, max: u32, hand
     }
     let by_plugin = handlers.iter().any(|h| h.exts.iter().any(|e| e == ext));
     let (img, icc) = decode_full(src, ext, kind, max, handlers, tmp_dir, None).map(|(i, r)| (i, r.icc))?;
-    let bytes = std::sync::Arc::new(crate::core::thumbs::encode_image(&fit_fast(img, max), PREVIEW_JPEG_QUALITY, if by_plugin { None } else { icc }, false, false)?.0);
+    let bytes = std::sync::Arc::new(crate::core::thumbs::encode_image(&fit_fast(img, max), PREVIEW_JPEG_QUALITY, if by_plugin { None } else { icc }, true, false)?.0);
     remember(key, bytes.clone());
     Ok(bytes)
 }
@@ -81,7 +81,7 @@ pub fn bytes_preview(key: &str, load: impl FnOnce() -> Result<Vec<u8>, String>, 
     } else {
         decode_bytes_with_orientation(&bytes).map_err(|e| format!("Not a picture Curio reads: {e}"))?
     };
-    let out = std::sync::Arc::new(crate::core::thumbs::encode_image(&fit_fast(img, max), PREVIEW_JPEG_QUALITY, icc, false, false)?.0);
+    let out = std::sync::Arc::new(crate::core::thumbs::encode_image(&fit_fast(img, max), PREVIEW_JPEG_QUALITY, icc, true, false)?.0);
     remember(key, out.clone());
     Ok(out)
 }
@@ -90,7 +90,7 @@ pub fn bytes_preview(key: &str, load: impl FnOnce() -> Result<Vec<u8>, String>, 
 /// use up the machine.
 const PREVIEW_SLOTS: u32 = 3;
 
-const PREVIEW_JPEG_QUALITY: u8 = 90;
+const PREVIEW_JPEG_QUALITY: u8 = 88;
 
 static PREVIEW_GATE: (std::sync::Mutex<u32>, std::sync::Condvar) = (std::sync::Mutex::new(0), std::sync::Condvar::new());
 

@@ -50,8 +50,12 @@ fn byte_range(range: Option<&str>, len: u64) -> Result<Option<(u64, u64)>, ()> {
 const RANGE_CAP: u64 = 8 << 20;
 
 /// Serve a file honouring HTTP Range requests (video seeking; big media files are never read whole).
-fn serve_file(path: &Path, mime: &str, range: Option<&str>) -> tauri::http::Response<Vec<u8>> {
-    serve_file_for(path, mime, range, APP_ORIGIN)
+fn serve_file(path: &Path, mime: &str, range: Option<&str>, immutable: bool) -> tauri::http::Response<Vec<u8>> {
+    let mut r = serve_file_for(path, mime, range, APP_ORIGIN);
+    if immutable && r.status() == 200 {
+        r.headers_mut().insert("Cache-Control", tauri::http::HeaderValue::from_static("private, max-age=31536000, immutable"));
+    }
+    r
 }
 
 /// A file, or the part of it a `Range` header asks for, readable from script at `origin`.
@@ -131,7 +135,7 @@ fn web_view_shows(ext: &str) -> bool {
 /// The playable file for `/v/<id>`, or why there is none; a failed conversion is logged.
 fn serve_playable(st: &AppState, id: &str, compat: bool, range: Option<&str>) -> tauri::http::Response<Vec<u8>> {
     match media::playable(st, id.parse().unwrap_or(0), compat) {
-        Ok((path, mime)) => serve_file(&path, &mime, range),
+        Ok((path, mime)) => serve_file(&path, &mime, range, false),
         Err(e) => {
             if let MediaError::Unreadable(why) = &e {
                 crate::core::system::logging::warn(&format!("playable copy for item {id} failed: {why}"));
@@ -151,7 +155,7 @@ pub(super) fn browser_args() -> String {
     args
 }
 
-pub(super) fn serve(app: &tauri::AppHandle, path: &str, range: Option<&str>) -> tauri::http::Response<Vec<u8>> {
+pub(super) fn serve(app: &tauri::AppHandle, path: &str, range: Option<&str>, immutable: bool) -> tauri::http::Response<Vec<u8>> {
     let st = app.state::<AppState>();
     let parts: Vec<&str> = path.trim_start_matches('/').split('/').collect();
     let picture = |b: Vec<u8>| http_response(200, media::picture_mime(&b), b);
@@ -164,7 +168,7 @@ pub(super) fn serve(app: &tauri::AppHandle, path: &str, range: Option<&str>) -> 
         ["w", id] => media::waveform(&st, id.parse().unwrap_or(0)).map_or_else(refused, |b| http_response(200, "application/octet-stream", b)),
         // /f/<id> — the original, or a full-size decoded copy for formats the web view can't show
         ["f", id] => match media::full(&st, id.parse().unwrap_or(0), web_view_shows) {
-            Ok(Full::File(path, mime)) => serve_file(&path, mime, range),
+            Ok(Full::File(path, mime)) => serve_file(&path, mime, range, immutable),
             Ok(Full::Decoded(b)) => picture(b),
             Err(e) => refused(e),
         },
@@ -194,7 +198,7 @@ pub(super) fn serve(app: &tauri::AppHandle, path: &str, range: Option<&str>) -> 
         }
         // /m/<id>/<rel...> — a 3D model and its grouped members or sibling materials, buffers and textures
         ["m", id, rest @ ..] if !rest.is_empty() => match media::model_file(&st, id.parse().unwrap_or(0), &rest.join("/")) {
-            Some(file) => serve_file(&file, crate::core::plugins::pages::page_mime(&file), range),
+            Some(file) => serve_file(&file, crate::core::plugins::pages::page_mime(&file), range, immutable),
             None => http_response(404, "text/plain", vec![]),
         },
         _ => http_response(404, "text/plain", vec![]),

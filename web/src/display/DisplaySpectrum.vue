@@ -191,7 +191,7 @@ function subStyle(i) {
 const selSet = computed(() => new Set(S.selected))
 const focusedId = computed(() => (S.focus != null ? S.results.ids[S.focus] : null))
 
-const cellSrc = (it) => (it ? (playing(it) ? originalUrl(it.id) : thumbOf(it)) : null)
+const cellSrc = (it) => (it ? (playing(it) ? originalUrl(it.id, it.thumb_ver ?? 0) : thumbOf(it)) : null)
 
 // ---------------------------------------------------------------- pointer: as in the grid, with the middle button moving about
 function pointIndex(e) {

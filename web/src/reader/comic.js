@@ -12,11 +12,11 @@ export class Comic extends PagesReading {
   }
 
   /** Opens an archive at its kept page. */
-  async open(item, kept) {
+  async open(item, kept, _it, preloaded = null) {
     const token = (this.token = {})
     this.item = item
     const id = item.id
-    const { entries } = await this.curio.archive.list({ id })
+    const { entries } = preloaded || (await this.curio.archive.list({ id }))
     if (token !== this.token) return
     const pictures = entries.filter((e) => e.picture)
     if (!pictures.length) return this.showContents(entries)

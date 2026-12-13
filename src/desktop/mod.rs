@@ -512,8 +512,9 @@ pub fn run(mut opts: StartOptions) {
             }
             let app = ctx.app_handle().clone();
             let path = req.uri().path().to_string();
+            let immutable = req.uri().query().is_some_and(|q| q.contains("v="));
             let range = req.headers().get("range").and_then(|v| v.to_str().ok()).map(String::from);
-            protocol_pool(protocol_work(&path)).run(move || responder.respond(serve(&app, &path, range.as_deref())));
+            protocol_pool(protocol_work(&path)).run(move || responder.respond(serve(&app, &path, range.as_deref(), immutable)));
         })
         .register_asynchronous_uri_scheme_protocol("plugin", |ctx, req, responder| {
             // a service worker would outlive its page and answer for the plugin's files after they changed or it was switched off

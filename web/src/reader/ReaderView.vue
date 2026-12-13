@@ -235,20 +235,24 @@ async function openCurrent(itRow) {
   let handed = false
   if (isBook) bookCode ||= Promise.all([import('./fixedbook.js'), import('./books.js')])
   try {
-    const [kept, it] = await Promise.all([
+    // Run archive listing / book opening in parallel with reading state & metadata lookups instead of serially.
+    const [kept, it, extra] = await Promise.all([
       curio.plugin.itemState.get({ id }).then((r) => r.value || {}, () => ({})),
       curio.item.get({ id }).catch(() => null),
+      isBook ? openBook(curio, itRow, itRow) : curio.archive.list({ id }),
     ])
     clearTimeout(openNote)
-    if (seq !== openSeq) return
+    if (seq !== openSeq) {
+      if (isBook) extra?.book?.destroy?.()
+      return
+    }
     readState.start(id, it?.fields)
-    opened = isBook ? await openBook(curio, itRow, it) : null
-    if (seq !== openSeq) return opened?.book.destroy?.()
+    opened = isBook ? extra : null
     if (opened) next = await bookReading(opened.fixed)
-    if (seq !== openSeq) return opened.book.destroy?.()
+    if (seq !== openSeq) return opened?.book?.destroy?.()
     reading = next
     handed = true
-    await next.open(itRow, kept, it, opened)
+    await next.open(itRow, kept, it, isBook ? opened : extra)
     if (seq !== openSeq) return
     if (reading?.sideable) {
       setViewerNav({

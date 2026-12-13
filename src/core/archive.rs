@@ -375,7 +375,7 @@ impl Archive {
         let Some(z) = &self.zip else {
             let Some(Some(u)) = self.unpack.get() else { return HashMap::new() };
             let state = u.state.lock().unwrap_or_else(|p| p.into_inner());
-            let looks: HashMap<String, Look> = state.0.iter().filter(|(n, _)| is_picture(n)).filter_map(|(n, p)| Some((n.clone(), head_look(&std::fs::read(p).ok()?)?))).collect();
+            let looks: HashMap<String, Look> = state.0.iter().filter(|(n, _)| is_picture(n)).filter_map(|(n, p)| Some((n.clone(), file_look(p)?))).collect();
             // kept once every entry is out, as later ones would be missing
             if state.1 {
                 let _ = self.looks.set(looks.clone());
@@ -428,6 +428,20 @@ fn read_zip(z: &mut zip::ZipArchive<PosFile>, name: &str, limit: u64) -> Result<
         return Err(format!("{name} is larger than {} MB", ENTRY_LIMIT >> 20));
     }
     Ok(buf)
+}
+
+fn file_look(path: &Path) -> Option<Look> {
+    let mut f = std::fs::File::open(path).ok()?;
+    let mut buf = Vec::with_capacity(HEAD as usize);
+    (&mut f).take(HEAD).read_to_end(&mut buf).ok()?;
+    if let Some(l) = head_look(&buf) {
+        return Some(l);
+    }
+    if buf.len() as u64 == HEAD {
+        f.take(LONG_HEAD - HEAD).read_to_end(&mut buf).ok()?;
+        return head_look(&buf);
+    }
+    None
 }
 
 fn zip_look(z: &mut zip::ZipArchive<PosFile>, e: &Entry) -> Option<Look> {

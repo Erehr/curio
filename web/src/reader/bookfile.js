@@ -84,11 +84,16 @@ async function locked(curio, item, file, ext) {
 /** Opens an item's file as a book: { file, book, fixed }, `fixed` for one of pages drawn at a set size (a PDF, a fixed layout EPUB) rather than text that flows. */
 export async function openBook(curio, item, it) {
   const ext = (item.ext || '').toLowerCase()
+  const rawName = it?.name || it?.title || `book.${ext}`
+  const name = ext && !rawName.toLowerCase().endsWith(`.${ext}`) ? `${rawName}.${ext}` : rawName
+  const vendorReady = Promise.all([loadBookVendor(), loadVendor('foliate-js/view.js')])
   const { url } = await curio.item.fileUrl({ id: item.id })
-  const name = it?.name || `book.${ext}`
-  const file = WHOLE.includes(ext) ? new File([await fetch(url).then((r) => r.blob())], name) : await RangeFile.open(url, name, it?.size)
-  if (await locked(curio, item, file, ext)) throw new Error(t('reader.drm'))
-  const [, { makeBook }] = await Promise.all([loadBookVendor(), loadVendor('foliate-js/view.js')])
+  const [file, isLocked, [, { makeBook }]] = await Promise.all([
+    WHOLE.includes(ext) ? fetch(url).then((r) => r.blob()).then((b) => new File([b], name)) : RangeFile.open(url, name, it?.size),
+    ext === 'epub' ? locked(curio, item, null, ext) : Promise.resolve(false),
+    vendorReady,
+  ])
+  if (isLocked || (ext !== 'epub' && (await locked(curio, item, file, ext)))) throw new Error(t('reader.drm'))
   const book = await makeBook(file).catch((e) => {
     throw e?.name === 'PasswordException' ? new Error(t('reader.password')) : e
   })

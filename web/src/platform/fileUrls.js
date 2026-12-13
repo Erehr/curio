@@ -4,8 +4,8 @@ const isWin = navigator.userAgent.includes('Windows')
 const BASE = isWin ? 'http://thumb.localhost' : 'thumb://localhost'
 
 export const thumbUrl = (uid, ver) => `${BASE}/t/${uid}/${ver}`
-export const originalUrl = (id, ver) => `${BASE}/f/${id}${ver ? '?v=' + ver : ''}`
-export const previewUrl = (id, size, ver) => `${BASE}/p/${id}/${size}${ver ? '?v=' + ver : ''}`
+export const originalUrl = (id, ver) => `${BASE}/f/${id}${ver != null ? '?v=' + ver : ''}`
+export const previewUrl = (id, size, ver) => `${BASE}/p/${id}/${size}${ver != null ? '?v=' + ver : ''}`
 // Linux's web view can't play media from the custom scheme, so the program offers a local address
 let mediaBase = null
 export const setMediaBase = (base) => (mediaBase = base || null)
@@ -15,4 +15,4 @@ export const textUrl = (id) => `${BASE}/x/${id}`
 export const waveUrl = (id) => `${BASE}/w/${id}`
 const encodePath = (s) => String(s).split('/').map(encodeURIComponent).join('/')
 export const archiveEntryUrl = (id, name, size = 0, ver = 0) => `${BASE}/a/${id}/${size || 0}/${encodePath(name)}${ver ? '?v=' + ver : ''}`
-export const modelFileUrl = (id, ver = 0) => `${BASE}/m/${id}/_${ver ? '?v=' + ver : ''}`
+export const modelFileUrl = (id, ver = 0) => `${BASE}/m/${id}/_${ver != null ? '?v=' + ver : ''}`

@@ -4,8 +4,16 @@ import { ensureItems } from '../library/results.js'
 import { S } from '../app/state.js'
 import { fitBox, imageUrlFor, kindOf, neededPixels } from './index.js'
 
-const KEEP = 8
+const KEEP = 16
 const pool = new Map()
+
+function urlMeta(url) {
+  const p = /\/p\/(\d+)\/(\d+)(?:\?v=(\d+))?$/.exec(url)
+  if (p) return { id: Number(p[1]), px: Number(p[2]), ver: Number(p[3] ?? 0) }
+  const f = /\/f\/(\d+)(?:\?v=(\d+))?$/.exec(url)
+  if (f) return { id: Number(f[1]), px: Infinity, ver: Number(f[2] ?? 0) }
+  return null
+}
 
 /** Load and decode a picture; asking again returns the same one. */
 export function loadImage(url) {
@@ -19,7 +27,7 @@ export function loadImage(url) {
   const img = new Image()
   img.draggable = false
   img.decoding = 'async'
-  const entry = { img, done: false, ready: null }
+  const entry = { img, url, meta: urlMeta(url), done: false, ready: null }
   entry.ready = (async () => {
     img.src = url
     await img.decode()
@@ -38,6 +46,18 @@ export function readyImage(url) {
   return e?.done ? e.img : null
 }
 
+/** Already decoded copy for `item` that is at least `minPx` on its long edge (e.g. a previously zoomed original). */
+export function readyImageAtLeast(item, minPx) {
+  if (!item) return null
+  const ver = item.thumb_ver ?? 0
+  let best = null
+  for (const e of pool.values()) {
+    if (!e.done || !e.meta || e.meta.id !== item.id || e.meta.ver !== ver || e.meta.px < minPx) continue
+    if (!best || e.meta.px > best.meta.px) best = e
+  }
+  return best ? { img: best.img, url: best.url } : null
+}
+
 // The next items matter most: people mostly go forward.
 const AHEAD = [1, 2, -1]
 
@@ -45,10 +65,19 @@ const AHEAD = [1, 2, -1]
 export function preloadAround(index, areaW, areaH, ids = S.results.ids) {
   const near = AHEAD.map((d) => ids[index + d]).filter((id) => id != null)
   ensureItems(near)
+  let missing = false
   for (const id of near) {
     const item = S.items.get(id)
-    if (!item || kindOf(item) !== 'image') continue
-    const box = fitBox(item, areaW, areaH)
-    if (box) loadImage(imageUrlFor(item, neededPixels(box))).catch(() => {})
+    if (!item) {
+      missing = true
+      continue
+    }
+    if (kindOf(item) !== 'image') continue
+    const box = fitBox(item, areaW, areaH, null, item.rotation || 0)
+    if (!box) continue
+    const need = neededPixels(box)
+    if (readyImageAtLeast(item, need)) continue
+    loadImage(imageUrlFor(item, need)).catch(() => {})
   }
+  return !missing
 }

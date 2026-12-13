@@ -1,21 +1,23 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { S } from '../app/state.js'
 import { fitBox, imageUrlFor, neededPixels, thumbOf } from './index.js'
-import { loadImage, readyImage } from './imagePool.js'
+import { loadImage, readyImage, readyImageAtLeast } from './imagePool.js'
 
 // A picture in three layers of quality that all occupy exactly the same box, so nothing jumps:
 //   1. the thumbnail, stretched to the final size, on screen at once;
 //   2. a copy made to measure for this window, swapped in once it is decoded;
 //   3. a larger copy only when zooming asks for more pixels than are on screen.
 const props = defineProps({ item: Object, zoom: { type: Number, default: 1 }, pan: { type: Object, default: () => ({ x: 0, y: 0 }) }, compact: Boolean, flip: Boolean })
-const emit = defineEmits(['failed'])
+const emit = defineEmits(['failed', 'loaded'])
 const area = ref()
 const size = ref({ w: 0, h: 0 })
 const holder = ref()
 const natural = ref(null)
 const sharp = ref(false)
-// a short wait while stepping quickly, so pictures flown past aren't decoded for nothing
+// a short wait only while stepping rapidly (key repeat), so single steps load immediately without a 50ms stall
 const SETTLE_MS = 50
+const BURST_WINDOW_MS = 150
 const ZOOM_SETTLE_MS = 160
 // zooming in past what is shown asks at once for twice what it needs yet, so the sharper picture is on its way while the zoom goes on
 const ZOOM_LEAD = 2
@@ -36,6 +38,7 @@ let shownPx = 0
 let pending = null
 let token = 0
 let timer = null
+let lastSwitch = 0
 // the long edge an address was asked at; the file itself has all there is
 const pxOf = (url) => Number(/\/p\/\d+\/(\d+)/.exec(url)?.[1] ?? Infinity)
 function show(img, url) {
@@ -52,6 +55,7 @@ function show(img, url) {
   el.replaceChildren(node)
   // a picture whose size wasn't known yet now gets its real box
   if (!props.item?.width && img.naturalWidth) natural.value = { w: img.naturalWidth, h: img.naturalHeight }
+  emit('loaded', props.item?.id)
 }
 function want(wait, lead = 1) {
   const it = props.item
@@ -65,6 +69,8 @@ function want(wait, lead = 1) {
   if (url === shownUrl) return
   const ready = readyImage(url)
   if (ready) return show(ready, url)
+  const sharper = readyImageAtLeast(it, need)
+  if (sharper) return show(sharper.img, sharper.url)
   // the token changes with the item, not with each request: a picture that arrives after a larger one was asked for still shows meanwhile
   const mine = token
   const px = pxOf(url)
@@ -93,7 +99,10 @@ watch(() => [props.item?.id, props.item?.thumb_ver], ([id], old) => {
     token++
     holder.value?.replaceChildren()
   }
-  want(SETTLE_MS)
+  const now = performance.now()
+  const wait = now - lastSwitch < BURST_WINDOW_MS ? SETTLE_MS : 0
+  lastSwitch = now
+  want(wait)
 })
 watch(box, (b, was) => {
   if (b && (!was || b.w !== was.w || b.h !== was.h)) want(shownUrl ? ZOOM_SETTLE_MS : 0)
@@ -108,7 +117,9 @@ onMounted(() => {
   })
   ro.observe(area.value)
   size.value = { w: area.value.clientWidth, h: area.value.clientHeight }
-  want(0)
+  // When Default zoom = Original size, let ItemViewer apply 1:1 zoom in its mount before requesting so we skip a wasted fit-size preview decode.
+  if (!props.compact && S.ui.defaultImageSize === 'original' && props.zoom === 1) Promise.resolve().then(() => want(0))
+  else want(0)
 })
 onBeforeUnmount(() => {
   ro?.disconnect()

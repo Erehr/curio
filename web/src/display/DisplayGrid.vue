@@ -665,7 +665,7 @@ function loadFailed(src) {
   if (n < RELOAD_MS.length) setTimeout(() => unloadable.delete(src), RELOAD_MS[n])
 }
 const shown = (src) => (src && !unloadable.has(src) ? src : null)
-const cellSrc = (it) => shown(playing(it) ? originalUrl(it.id) : thumb(it))
+const cellSrc = (it) => shown(playing(it) ? originalUrl(it.id, it.thumb_ver ?? 0) : thumb(it))
 // a list row's picture plays only from the middle of the Size slider up, where it is big enough to show anything
 const listPlays = computed(() => lay.value.size >= (ZOOM_MIN + ZOOM_MAX) / 2)
 const listSrc = (it) => (listPlays.value ? cellSrc(it) : shown(thumb(it)))
