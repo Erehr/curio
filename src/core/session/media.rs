@@ -31,7 +31,13 @@ pub(crate) struct Source {
 }
 
 pub(crate) fn source(s: &Session, id: AssetId) -> Option<Source> {
-    s.read(|db| Ok(db.asset_source(id)?.map(|(abs, ext, kind, uid, ver)| Source { abs, ext, kind, uid, ver }))).ok().flatten()
+    match s.read(|db| Ok(db.asset_source(id)?.map(|(abs, ext, kind, uid, ver)| Source { abs, ext, kind, uid, ver }))) {
+        Ok(src) => src,
+        Err(err) => {
+            crate::core::system::logging::warn(&format!("asset_source({id}) failed: {err}"));
+            None
+        }
+    }
 }
 
 /// Names an item's version among the previews held in memory; the library's file tells one library's items from another's.

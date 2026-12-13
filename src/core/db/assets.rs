@@ -459,9 +459,9 @@ impl Db {
         st.query_row([id], |r| Ok(filesystem::db_to_abs(&r.get::<_, String>(0)?, &r.get::<_, String>(1)?))).optional().ok().flatten()
     }
 
-    /// Lightweight 5-column source lookup for media serving (avoids reading all columns and decoding palette BLOBs).
+    /// Lightweight 6-column source lookup for media serving (avoids reading all columns and decoding palette BLOBs).
     pub(crate) fn asset_source(&self, id: AssetId) -> DbResult<Option<(PathBuf, String, AssetKind, String, i64)>> {
-        let mut st = self.conn.prepare_cached("SELECT r.path, a.rel_path, a.ext, a.kind, a.uid, a.thumb_ver FROM assets a JOIN roots r ON r.id = a.root_id WHERE a.id = ?").map_err(e)?;
+        let mut st = self.conn.prepare_cached("SELECT r.path, a.rel_path, a.ext, a.kind, uid_text(a.uid), a.thumb_ver FROM assets a JOIN roots r ON r.id = a.root_id WHERE a.id = ?").map_err(e)?;
         st.query_row([id], |r| {
             let abs = filesystem::db_to_abs(&r.get::<_, String>(0)?, &r.get::<_, String>(1)?);
             let ext: String = r.get(2)?;
