@@ -59,10 +59,6 @@ const VIDEO_WHEEL = computed(() => [{ v: 'seek', l: t('settings.preview.video.se
         <div class="s-ctrl"><ToggleSwitch v-model="S.ui.hoverPlay" :aria-label="$t('settings.preview.video.hoverPlay')" @change="saveUi" /></div>
       </div>
       <div class="s-row">
-        <div class="s-meta"><span class="s-label">{{ $t('settings.preview.video.stretch') }}</span></div>
-        <div class="s-ctrl"><ToggleSwitch v-model="S.ui.videoStretch" :aria-label="$t('settings.preview.video.stretch')" @change="saveUi" /></div>
-      </div>
-      <div class="s-row">
         <div class="s-meta"><span class="s-label">{{ $t('settings.preview.video.autoplay') }}</span></div>
         <div class="s-ctrl"><ToggleSwitch v-model="S.ui.videoAutoplay" :aria-label="$t('settings.preview.video.autoplay')" @change="saveUi" /></div>
       </div>
