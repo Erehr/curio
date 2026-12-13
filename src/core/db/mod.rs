@@ -166,15 +166,21 @@ impl Db {
 
     fn setup(conn: Connection, path: &Path) -> DbResult<Db> {
         conn.busy_timeout(std::time::Duration::from_millis(8000)).map_err(e)?;
-        conn.execute_batch(
-            "PRAGMA journal_mode = WAL;
+        // Windows refuses SetEndOfFile on memory-mapped files (ERROR_USER_MAPPED_FILE), which prevents VACUUM from shrinking library.db while any other connection holds an mmap view.
+        #[cfg(target_os = "windows")]
+        let pragmas = "PRAGMA journal_mode = WAL;
+             PRAGMA synchronous = NORMAL;
+             PRAGMA foreign_keys = ON;
+             PRAGMA temp_store = MEMORY;
+             PRAGMA cache_size = -65536;";
+        #[cfg(not(target_os = "windows"))]
+        let pragmas = "PRAGMA journal_mode = WAL;
              PRAGMA synchronous = NORMAL;
              PRAGMA foreign_keys = ON;
              PRAGMA temp_store = MEMORY;
              PRAGMA cache_size = -65536;
-             PRAGMA mmap_size = 268435456;",
-        )
-        .map_err(e)?;
+             PRAGMA mmap_size = 268435456;";
+        conn.execute_batch(pragmas).map_err(e)?;
         register_functions(&conn).map_err(e)?;
         let mut db = Db { conn, path: path.to_path_buf() };
         db.migrate()?;
@@ -189,9 +195,13 @@ impl Db {
             return Ok(());
         }
         // only the first connection of an open sees pending migrations; later ones skip this
-        if current > 0 && current < SCHEMA_VERSION && self.path != Path::new(":memory:") {
-            let dir = self.pre_migration_backup(current)?;
-            crate::core::system::logging::info(&format!("backed up the library before migrating from schema {current}: {}", dir.display()));
+        if current > 0 && current < SCHEMA_VERSION {
+            if self.path != Path::new(":memory:") {
+                let dir = self.pre_migration_backup(current)?;
+                crate::core::system::logging::info(&format!("backed up the library before migrating from schema {current}: {}", dir.display()));
+            }
+            // record the pre-migration schema when absent so catch_up_if_needed runs derived-data rebuilds once
+            self.conn.execute("INSERT OR IGNORE INTO meta(key, value) VALUES('written_by', ?1)", [current.to_string()]).map_err(e)?;
         }
         for (i, m) in MIGRATIONS.iter().enumerate().skip(current as usize) {
             let ver = (i + 1) as i64;
@@ -229,13 +239,14 @@ impl Db {
         }
         if refresh_fts {
             let ids: Vec<AssetId> = {
-                let mut st = self.conn.prepare("SELECT id FROM assets").map_err(e)?;
+                let mut st = self.conn.prepare("SELECT id FROM assets WHERE part_of IS NULL").map_err(e)?;
                 let rows = st.query_map([], |r| r.get(0)).map_err(e)?;
                 rows.filter_map(|r| r.ok()).collect()
             };
             for chunk in ids.chunks(500) {
                 self.tx(|db| db.refresh_fts(chunk))?;
             }
+            self.conn.execute("INSERT INTO asset_fts(asset_fts) VALUES('optimize')", []).map_err(e)?;
         }
         if requeue_meta {
             self.conn.execute("UPDATE assets SET meta_state = 0 WHERE status = 0 AND part_of IS NULL", []).map_err(e)?;
@@ -275,6 +286,15 @@ impl Db {
         self.conn.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap_or(0)
     }
 
+    /// Logical byte size (`page_count * page_size`) and freelist byte size (`freelist_count * page_size`).
+    pub fn page_bytes(&self) -> (u64, u64) {
+        let page_size: i64 = self.conn.query_row("PRAGMA page_size", [], |r| r.get(0)).unwrap_or(0);
+        let page_count: i64 = self.conn.query_row("PRAGMA page_count", [], |r| r.get(0)).unwrap_or(0);
+        let free_pages: i64 = self.conn.query_row("PRAGMA freelist_count", [], |r| r.get(0)).unwrap_or(0);
+        let ps = page_size.max(0) as u64;
+        (ps.saturating_mul(page_count.max(0) as u64), ps.saturating_mul(free_pages.max(0) as u64))
+    }
+
     // ------------------------------------------------------------ maintenance
 
     pub fn integrity_check(&self, quick: bool) -> DbResult<Vec<String>> {
@@ -284,15 +304,23 @@ impl Db {
         Ok(rows.filter_map(|r| r.ok()).collect())
     }
 
-    /// Background optimisation: refresh planner stats, merge FTS segments, checkpoint WAL.
-    pub fn optimize(&self) -> DbResult<()> {
+    /// Database optimisation: refresh planner stats, merge FTS segments, optionally compact with VACUUM, and checkpoint WAL.
+    pub fn optimize(&self, compact: bool) -> DbResult<()> {
         self.refresh_statistics()?;
-        self.conn
-            .execute_batch(
-                "INSERT INTO asset_fts(asset_fts) VALUES('optimize');
-                 PRAGMA wal_checkpoint(TRUNCATE);",
-            )
-            .map_err(e)?;
+        self.conn.execute("INSERT INTO asset_fts(asset_fts) VALUES('optimize')", []).map_err(e)?;
+        if compact {
+            self.conn.execute("VACUUM", []).map_err(e)?;
+        }
+        let tries = if compact { 20 } else { 1 };
+        for i in 0..tries {
+            let (busy, log): (i64, i64) = self.conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |r| Ok((r.get(0)?, r.get(1)?))).map_err(e)?;
+            if busy == 0 && log == 0 {
+                break;
+            }
+            if i + 1 < tries {
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+        }
         Ok(())
     }
 

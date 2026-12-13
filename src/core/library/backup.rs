@@ -1,14 +1,13 @@
 //! A library's backups: made, listed, pruned and restored on the next start.
 
 use crate::core::library::LibraryPaths;
-use crate::core::export::export_json;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use crate::core::db::{Db, DbResult};
-use crate::core::model::*;
 
 pub const BACKUP_FORMAT: &str = "curio-backup/1";
 
+// `metadata.json` stays listed so pruning still cleans up folders made by earlier builds.
 const BACKUP_FILES: [&str; 3] = ["library.db", "metadata.json", "manifest.json"];
 
 /// `manifest.json` of a finished backup. Only folders with one were checked when made.
@@ -34,7 +33,7 @@ pub fn read_manifest(dir: &Path) -> Option<BackupManifest> {
     (m.format == BACKUP_FORMAT).then_some(m)
 }
 
-/// Full backup: consistent database copy + portable JSON next to it. Written to `<stamp>.tmp`,
+/// Full backup: consistent database snapshot with its manifest. Written to `<stamp>.tmp`,
 /// checked, described in `manifest.json`, then renamed, so a folder named `<stamp>` is complete.
 pub fn backup(db: &Db, dest: &Path, library_id: &str, kind: &str) -> DbResult<PathBuf> {
     let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S").to_string();
@@ -56,12 +55,6 @@ pub fn backup(db: &Db, dest: &Path, library_id: &str, kind: &str) -> DbResult<Pa
             return Err(format!("the copy failed its check: {}", ok.join("; ")));
         }
         let schema = copy.schema_version();
-        let ids: Vec<AssetId> = {
-            let mut st = copy.conn.prepare("SELECT id FROM assets WHERE part_of IS NULL").map_err(|e| e.to_string())?;
-            let rows = st.query_map([], |r| r.get(0)).map_err(|e| e.to_string())?;
-            rows.filter_map(|r| r.ok()).collect()
-        };
-        export_json(&copy, &ids, &tmp.join("metadata.json"))?;
         drop(copy);
         let (size, blake3) = hash_file(&file)?;
         let m = BackupManifest {

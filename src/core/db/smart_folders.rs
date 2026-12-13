@@ -464,10 +464,11 @@ impl Db {
             other => {
                 let Some(key) = other.strip_prefix("field:") else { return Ok(("0".into(), vec![])) };
                 let Some(f) = cat.by_key.get(key) else { return Ok(("0".into(), vec![])) };
+                let pfx: String = value.chars().take(64).collect();
                 if let Ok(n) = value.parse::<f64>() {
-                    Ok(("a.id IN (SELECT bv.asset_id FROM field_values bv WHERE bv.field_id = ? AND (bv.text_value = ? OR (bv.text_value IS NULL AND bv.num_value = ?)))".into(), vec![Value::Integer(f.id), Value::Text(value.into()), Value::Real(n)]))
+                    Ok(("a.id IN (SELECT bv.asset_id FROM field_values bv WHERE bv.field_id = ? AND ((substr(bv.text_value, 1, 64) = ? COLLATE NOCASE AND bv.text_value = ?) OR (bv.text_value IS NULL AND bv.num_value = ?)))".into(), vec![Value::Integer(f.id), Value::Text(pfx), Value::Text(value.into()), Value::Real(n)]))
                 } else {
-                    Ok(("a.id IN (SELECT bv.asset_id FROM field_values bv WHERE bv.field_id = ? AND bv.text_value = ?)".into(), vec![Value::Integer(f.id), Value::Text(value.into())]))
+                    Ok(("a.id IN (SELECT bv.asset_id FROM field_values bv WHERE bv.field_id = ? AND substr(bv.text_value, 1, 64) = ? COLLATE NOCASE AND bv.text_value = ?)".into(), vec![Value::Integer(f.id), Value::Text(pfx), Value::Text(value.into())]))
                 }
             }
         }

@@ -17,18 +17,35 @@ import { sizeText } from '../shared/numbers.js'
 
 const { libSettings, loadLib, saveLib, shown } = useSettingsData()
 const storeInfo = ref(null)
-const backups = ref(null)
+const backups = ref([])
+const showBackups = ref(false)
 async function loadStore() {
   if (!(S.dialogs.prefs && shown('backup') && S.libOpen)) return
-  storeInfo.value = JSON.parse(await call('maintenance', { op: 'paths' }).catch(() => '{}'))
+  const [info, list] = await Promise.all([
+    call('maintenance', { op: 'paths' }).then((r) => JSON.parse(r)).catch(() => ({})),
+    call('backup_list').catch(() => []),
+  ])
+  storeInfo.value = info
+  backups.value = Array.isArray(list) ? list : []
 }
 watch(() => [S.dialogs.prefs, shown('backup'), S.startup.current], () => {
-  backups.value = null
+  showBackups.value = false
   loadStore()
 }, { immediate: true })
-// a backup reports back with done / error
+// a backup or optimize reports back with done / error
 const offLib = on('lib', (p) => { if (p?.kind === 'done' || p?.kind === 'error') loadStore() })
 onBeforeUnmount(() => offLib.then((f) => f()))
+
+const backupsTotalSize = computed(() => backups.value.reduce((sum, b) => sum + (b.size || 0), 0))
+const dbTotalSize = computed(() => (storeInfo.value?.db_size || 0) + (storeInfo.value?.wal_size || 0))
+const dbDetails = computed(() => {
+  const s = storeInfo.value
+  if (!s) return ''
+  const parts = []
+  if (s.wal_size > 0) parts.push(t('settings.storage.maintenance.databasePending', { size: sizeText(s.wal_size) }))
+  if (s.db_freelist > 0) parts.push(t('settings.storage.maintenance.databaseUnused', { size: sizeText(s.db_freelist) }))
+  return parts.join(' · ')
+})
 
 async function maint(op) {
   const m = await run('maintenance', { op })
@@ -43,8 +60,9 @@ const when = (ms) => (ms ? new Date(ms).toLocaleString() : '')
 const BACKUP_KINDS = new Set(['manual', 'scheduled', 'pre-migration', 'before-restore', 'unknown'])
 const backupKind = (k) => (BACKUP_KINDS.has(k) ? t(`settings.storage.backups.kinds.${k}`) : k)
 const backupMeta = (b) => [b.schema ? t('settings.storage.backups.schema', { n: b.schema }) : '', sizeText(b.size)].filter(Boolean).join(' · ')
-async function listBackups() {
-  backups.value = backups.value ? null : await run('backup_list')
+async function toggleBackups() {
+  showBackups.value = !showBackups.value
+  if (showBackups.value) backups.value = (await run('backup_list')) || []
 }
 async function restore(path, confirmed = false) {
   const r = await run('backup_restore', { path, confirmed })
@@ -69,19 +87,22 @@ const BACKUP_EVERY = computed(() => [[0, 'manual'], [24, 'daily'], [168, 'weekly
     <div class="s-card">
       <div class="s-row">
         <div class="s-meta">
-          <span class="s-label">{{ $t('settings.storage.backups.snapshotLabel') }}</span>
+          <span class="s-label">
+            <span>{{ $t('settings.storage.backups.snapshotLabel') }}</span>
+            <Tag v-if="backups.length" severity="secondary" :value="$t('settings.storage.backups.summary', { count: backups.length.toLocaleString(), size: sizeText(backupsTotalSize) }, backups.length)" />
+          </span>
           <span v-if="storeInfo?.backup?.last_ok_at" class="s-desc">{{ $t('settings.storage.backups.last', { date: when(storeInfo.backup.last_ok_at) }) }}</span>
           <span v-else-if="storeInfo" class="s-desc">{{ $t('settings.storage.backups.noneYet') }}</span>
         </div>
         <div class="s-ctrl s-actions">
           <Button :label="$t('settings.storage.backups.now')" size="small" @click="maint('backup')" />
-          <Button :label="backups ? $t('settings.storage.backups.hide') : $t('settings.storage.backups.restore')" size="small" severity="secondary" @click="listBackups" />
+          <Button :label="showBackups ? $t('settings.storage.backups.hide') : $t('settings.storage.backups.restore')" size="small" severity="secondary" @click="toggleBackups" />
         </div>
       </div>
       <div v-if="storeInfo?.backup?.last_error" class="s-subblock">
         <Message severity="warn" :closable="false">{{ $t('settings.storage.backups.failed', { date: when(storeInfo.backup.last_error_at), error: storeInfo.backup.last_error }) }}</Message>
       </div>
-      <div v-if="backups" class="s-subblock">
+      <div v-if="showBackups" class="s-subblock">
         <div class="s-nested">
           <div v-if="!backups.length" class="s-desc">{{ $t('settings.storage.backups.none') }}</div>
           <div v-for="b in backups" :key="b.path" class="backup-row">
@@ -135,6 +156,18 @@ const BACKUP_EVERY = computed(() => [[0, 'manual'], [24, 'daily'], [168, 'weekly
   <section class="s-section">
     <div class="s-section-head"><span class="s-section-title">{{ $t('settings.storage.maintenance.title') }}</span></div>
     <div class="s-card">
+      <div v-if="storeInfo" class="s-row">
+        <div class="s-meta">
+          <span class="s-label">
+            <span>{{ $t('settings.storage.maintenance.databaseLabel') }}</span>
+            <Tag severity="secondary" :value="$t('settings.storage.library.schema', { n: storeInfo.schema })" />
+          </span>
+          <span class="s-desc" :class="{ 's-mono': !!dbDetails }">{{ dbDetails || $t('settings.storage.maintenance.databaseHint') }}</span>
+        </div>
+        <div class="s-ctrl">
+          <span class="s-mono db-size">{{ sizeText(dbTotalSize) }}</span>
+        </div>
+      </div>
       <div class="s-row">
         <div class="s-meta">
           <span class="s-label">{{ $t('settings.storage.maintenance.integrityLabel') }}</span>
@@ -156,4 +189,5 @@ const BACKUP_EVERY = computed(() => [[0, 'manual'], [24, 'daily'], [168, 'weekly
 <style scoped src="./settings.css"></style>
 <style scoped>
 .backup-row { display: flex; align-items: center; gap: calc(0.56rem * var(--g)); padding: calc(0.28rem * var(--g)) 0; }
+.db-size { color: var(--text-muted); }
 </style>

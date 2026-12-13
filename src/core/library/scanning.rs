@@ -261,7 +261,7 @@ pub(super) fn scanner_loop(mut db: Db, rx: Receiver<ScanJob>, self_tx: Sender<Sc
         let maint_every = Duration::from_secs(ctx.settings.read().maintenance_minutes.max(5) * 60);
         if last_maint.elapsed() > maint_every {
             last_maint = Instant::now();
-            guard("maintenance", || run_maintenance(&mut db, &ctx));
+            guard("maintenance", || { let _ = run_maintenance(&mut db, &ctx, false); });
         }
         if ctx.backup_dirty.load(Ordering::Relaxed) && !dirty_saved {
             dirty_saved = db.meta_set("backup_dirty", "1").is_ok();
@@ -352,8 +352,10 @@ pub(super) fn scanner_loop(mut db: Db, rx: Receiver<ScanJob>, self_tx: Sender<Sc
                 }
             }
             ScanJob::Maintenance => {
-                run_maintenance(&mut db, &ctx);
-                ctx.send(LibEvent::Done(Said::new("results.maintenance.done", Value::Null, "Maintenance finished")));
+                match run_maintenance(&mut db, &ctx, true) {
+                    Ok(()) => ctx.send(LibEvent::Done(Said::new("results.maintenance.done", Value::Null, "Maintenance finished"))),
+                    Err(e) => ctx.send(LibEvent::Error(Said::new("errors.maintenance.failed", json!({"error": e}), format!("Optimization failed: {e}")))),
+                }
             }
             ScanJob::Backup => {
                 if let Ok(dir) = run_backup(&db, &ctx, "manual") {

@@ -313,6 +313,18 @@ pub(super) const MIGRATIONS: &[Migration] = &[
         catch_up: &[],
         sql: "ALTER TABLE smart_folders ADD COLUMN group_min INTEGER;",
     },
+    Migration {
+        floor: Floor::Raise,
+        catch_up: &[CatchUp::RefreshFts],
+        sql: r#"
+            DROP INDEX IF EXISTS idx_fv_text;
+            DROP INDEX IF EXISTS idx_fv_num;
+            CREATE INDEX idx_fv_text ON field_values(field_id, substr(text_value, 1, 64) COLLATE NOCASE);
+            CREATE INDEX idx_fv_num ON field_values(field_id, num_value) WHERE num_value IS NOT NULL;
+            DROP TABLE IF EXISTS asset_fts;
+            CREATE VIRTUAL TABLE asset_fts USING fts5( name, annotation, url, tags, fields, content='', contentless_delete=1, detail=none, tokenize='unicode61 remove_diacritics 2' );
+        "#,
+    },
 ];
 
 pub const SCHEMA_VERSION: i64 = MIGRATIONS.len() as i64;

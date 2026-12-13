@@ -946,10 +946,15 @@
         "last": "Last backup {date}",
         "noneYet": "No backup made yet.",
         "failed": "Backup failed {date}: {error}",
-        "hint": "Backups hold the library database and a JSON metadata export, not your files. Automatic backups run only after changes."
+        "summary": "{count} backup · {size} | {count} backups · {size}",
+        "hint": "Backups hold the library database, not your files. Automatic backups run only after changes."
       },
       "maintenance": {
         "title": "Maintenance",
+        "databaseLabel": "Database",
+        "databaseHint": "Index, tags, folders and custom fields for this library.",
+        "databasePending": "{size} pending",
+        "databaseUnused": "{size} unused",
         "integrityLabel": "Database integrity",
         "integrityHint": "Verify database structure and indexes.",
         "optimizeLabel": "Database optimization",
@@ -3914,6 +3919,9 @@
     },
     "backup": {
       "failed": "Backup failed: {error}"
+    },
+    "maintenance": {
+      "failed": "Optimization failed: {error}"
     },
     "library": {
       "noName": "The library needs a name",

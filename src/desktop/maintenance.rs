@@ -121,9 +121,14 @@ pub(super) async fn maintenance(app: tauri::AppHandle, state: tauri::State<'_, A
             .map_err(|e| e.to_string())?;
     }
     if op == "paths" {
-        let (root, thumbs, backups, id) = state.with_lib(|lib| Ok((lib.paths().root.clone(), lib.paths().thumbs.clone(), lib.ctx.backup_dest(), lib.ctx.library_id.clone())))?;
-        let (schema, backup) = state.read(|db| Ok((db.schema_version(), crate::core::library::upkeep::backup_status(db))))?;
-        return Ok(serde_json::json!({"root": root, "thumbs": thumbs, "backups": backups, "schema": schema, "library_id": id, "installation_id": crate::core::model::installation_id(), "backup": backup}).to_string());
+        let (root, db_path, thumbs, backups, id) = state.with_lib(|lib| Ok((lib.paths().root.clone(), lib.paths().db.clone(), lib.paths().thumbs.clone(), lib.ctx.backup_dest(), lib.ctx.library_id.clone())))?;
+        let db_size = std::fs::metadata(&db_path).map(|m| m.len()).unwrap_or(0);
+        let mut wal_os = db_path.as_os_str().to_os_string();
+        wal_os.push("-wal");
+        let wal_size = std::fs::metadata(PathBuf::from(wal_os)).map(|m| m.len()).unwrap_or(0);
+        let (schema, backup, (logical_bytes, freelist)) = state.read(|db| Ok((db.schema_version(), crate::core::library::upkeep::backup_status(db), db.page_bytes())))?;
+        let db_freelist = freelist.saturating_add(db_size.saturating_sub(logical_bytes));
+        return Ok(serde_json::json!({"root": root, "thumbs": thumbs, "backups": backups, "schema": schema, "library_id": id, "installation_id": crate::core::model::installation_id(), "backup": backup, "db_size": db_size, "wal_size": wal_size, "db_freelist": db_freelist}).to_string());
     }
     state.with_lib(|lib| match op.as_str() {
         "backup" => {

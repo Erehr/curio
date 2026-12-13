@@ -70,8 +70,15 @@ pub(super) fn run_backup(db: &Db, ctx: &Ctx, kind: &str) -> DbResult<PathBuf> {
     res
 }
 
-pub(super) fn run_maintenance(db: &mut Db, ctx: &Ctx) {
-    if let Err(e) = db.optimize() {
+pub(super) fn run_maintenance(db: &mut Db, ctx: &Ctx, compact: bool) -> DbResult<()> {
+    if compact {
+        *ctx.busy.lock() = Some("Optimizing".into());
+    }
+    let opt = db.optimize(compact);
+    if compact {
+        *ctx.busy.lock() = None;
+    }
+    if let Err(e) = &opt {
         logging::warn(&format!("optimize: {e}"));
     }
     let limit = ctx.settings.read().cache_limit_mb * 1024 * 1024;
@@ -96,7 +103,7 @@ pub(super) fn run_maintenance(db: &mut Db, ctx: &Ctx) {
     if policy != HashPolicy::OnDemand {
         let limit = if policy == HashPolicy::SmallFiles { (ctx.settings.read().hash_small_limit_mb * 1024 * 1024).min(i64::MAX as u64) as i64 } else { i64::MAX };
         let ids: Vec<AssetId> = {
-            let Ok(mut st) = db.conn.prepare("SELECT id FROM assets WHERE content_hash IS NULL AND status = 0 AND part_of IS NULL AND size <= ? LIMIT 5000") else { return };
+            let Ok(mut st) = db.conn.prepare("SELECT id FROM assets WHERE content_hash IS NULL AND status = 0 AND part_of IS NULL AND size <= ? LIMIT 5000") else { return opt };
             st.query_map([limit], |r| r.get(0)).map(|r| r.filter_map(|x| x.ok()).collect()).unwrap_or_default()
         };
         for chunk in ids.chunks(64) {
@@ -124,6 +131,7 @@ pub(super) fn run_maintenance(db: &mut Db, ctx: &Ctx) {
             }
         }
     }
+    opt
 }
 
 /// Thumbnails an asset has newer ones of, which writing a new one once left behind when its version had gone up twice.
