@@ -254,7 +254,6 @@ function down(e) {
   window.addEventListener('pointerup', up)
   window.addEventListener('pointercancel', up)
 }
-defineExpose({ close: closeViewer })
 </script>
 
 <template>

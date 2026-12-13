@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, toRaw, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, toRaw, watch } from 'vue'
 import Button from 'openvue/button'
 import Checkbox from 'openvue/checkbox'
 import Column from 'openvue/column'
@@ -92,8 +92,8 @@ function lines(text, width, font) {
   return n
 }
 
-const items = ref([])
-const left = ref(new Set())
+const items = shallowRef([])
+const left = shallowRef(new Set())
 const loading = ref(null)
 // the methods as last set, and the presets, kept with Curio's settings
 const setup = reactive(complete(S.ui.rename || {}))
@@ -153,6 +153,7 @@ const rows = computed(() => {
   for (const r of list) {
     if (r.state === 'ok' && count.get(r.after.toLowerCase()) > 1) r.state = 'dup'
     else if (r.state === 'ok' && r.after.length > 255) r.state = 'long'
+    if (r.state === 'ok' || r.state === 'dup' || r.state === 'long') r.parts = diff(r.before, r.after)
   }
   return list
 })
@@ -250,10 +251,20 @@ async function undo() {
   }
 }
 // Undo is offered for a while after renaming
-const now = ref(Date.now())
-const clock = setInterval(() => (now.value = Date.now()), 1000)
-onBeforeUnmount(() => clearInterval(clock))
-const canUndo = computed(() => !!done.value && now.value - done.value.at < UNDO_MS)
+const canUndo = ref(false)
+let undoTimer = null
+watch(done, (v) => {
+  clearTimeout(undoTimer)
+  undoTimer = null
+  if (!v) {
+    canUndo.value = false
+    return
+  }
+  const leftMs = UNDO_MS - (Date.now() - v.at)
+  canUndo.value = leftMs > 0
+  if (leftMs > 0) undoTimer = setTimeout(() => (canUndo.value = false), leftMs)
+})
+onBeforeUnmount(() => clearTimeout(undoTimer))
 const leave = (id) => (left.value = new Set([...left.value, id]))
 const close = () => getCurrentWindow().close().catch(() => {})
 function onKey(e) {
@@ -350,7 +361,6 @@ function nameKey(e) {
 const presetButton = () => (naming.value === null ? (naming.value = current.value?.name || '') : savePreset())
 const focusField = (el) => el?.$el?.focus?.()
 
-const parts = (r) => diff(r.before, r.after)
 const virtual = computed(() => ({ itemSize: Math.round(rem(ROW_MIN)), getItemSize: (i) => heights.value[i] ?? Math.round(rem(ROW_MIN)) }))
 const fraction = (p) => (p.total ? Math.round((p.done / p.total) * 100) : 0)
 const footText = computed(() => (items.value.length ? (left.value.size ? tc('tools.rename.foot.itemsLeft', items.value.length, { left: left.value.size.toLocaleString() }) : tc('tools.rename.foot.items', items.value.length)) : ''))
@@ -479,7 +489,7 @@ const footText = computed(() => (items.value.length ? (left.value.size ? tc('too
           <template #body="{ data }">
             <span v-if="data.state === 'locked'" class="name faint">{{ data.before }}<span v-tooltip.top="STATES.locked()" class="mark" :aria-label="STATES.locked()"><AppIcon name="lock" :size="15" /></span></span>
             <span v-else-if="data.state === 'empty' || data.state === 'same'" class="name faint">{{ data.state === 'empty' ? data.before : data.after }}</span>
-            <span v-else class="name after changed">{{ parts(data)[0] }}<mark v-if="parts(data)[1]">{{ parts(data)[1] }}</mark>{{ parts(data)[2] }}<span v-if="STATES[data.state]" v-tooltip.top="STATES[data.state]()" class="mark warn" :aria-label="STATES[data.state]()"><AppIcon name="alert-triangle" :size="15" /></span></span>
+            <span v-else class="name after changed">{{ data.parts[0] }}<mark v-if="data.parts[1]">{{ data.parts[1] }}</mark>{{ data.parts[2] }}<span v-if="STATES[data.state]" v-tooltip.top="STATES[data.state]()" class="mark warn" :aria-label="STATES[data.state]()"><AppIcon name="alert-triangle" :size="15" /></span></span>
           </template>
         </Column>
         <Column header="" :style="{ width: `${DROP_W}rem` }">

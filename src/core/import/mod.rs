@@ -28,8 +28,8 @@ pub fn managed_root(db: &Db, paths: &LibraryPaths) -> DbResult<i64> {
     db.add_root(&paths.managed.to_string_lossy(), RootKind::Managed, true)
 }
 
-/// Record a file already in the store as a new item placed in `folder` (`None` = store root), and its membership of that folder.
-pub fn insert_managed_file(db: &Db, paths: &LibraryPaths, root_id: i64, target: &Path, source_url: Option<&str>, folder: Option<i64>) -> DbResult<AssetId> {
+/// Probe file stats, kind, dimensions, animation and quick hash off any SQLite write transaction.
+pub fn probe_managed_file(paths: &LibraryPaths, target: &Path) -> DbResult<ScannedFile> {
     let st = filesystem::stat(target).map_err(|e| e.to_string())?;
     let rel = filesystem::rel_to_db(target.strip_prefix(&paths.managed).unwrap_or(target));
     let ext = filesystem::ext_of(target);
@@ -37,7 +37,7 @@ pub fn insert_managed_file(db: &Db, paths: &LibraryPaths, root_id: i64, target: 
     let dims = if kind == AssetKind::Image { crate::core::metadata::extract::probe_dims(target, &ext) } else { None };
     let animated = matches!(ext.as_str(), "gif" | "webp" | "png" | "apng").then(|| crate::core::metadata::extract::is_animated(target, &ext));
     let display = filesystem::name_of(target);
-    let f = ScannedFile {
+    Ok(ScannedFile {
         rel_path: rel,
         name: display,
         ext,
@@ -51,21 +51,24 @@ pub fn insert_managed_file(db: &Db, paths: &LibraryPaths, root_id: i64, target: 
         duration: None,
         animated,
         kind: Some(kind),
-    };
+    })
+}
+
+/// Insert an already-probed file in the managed store as a new item placed in `folder`.
+pub fn insert_scanned_managed_file(db: &Db, root_id: i64, f: &ScannedFile, source_url: Option<&str>, folder: Option<i64>) -> DbResult<AssetId> {
     // a savepoint nests inside a caller's transaction and also works without one
     db.conn.execute_batch("SAVEPOINT managed_file").map_err(|e| e.to_string())?;
-    let rel = f.rel_path.clone();
     let res = db
-        .insert_scanned(root_id, &f)
-        .and_then(|id| db.add_placement(id, folder, &rel, true).map(|_| id))
+        .insert_scanned(root_id, f)
+        .and_then(|id| db.add_placement(id, folder, &f.rel_path, true).map(|_| id))
         .and_then(|id| match folder {
             Some(fid) => db.add_to_folder(&[id], fid).map(|_| id),
             None => Ok(id),
         })
         .and_then(|id| match source_url {
-        Some(u) => db.set_source_url(&[id], u).map(|_| id),
-        None => Ok(id),
-    });
+            Some(u) => db.set_source_url(&[id], u).map(|_| id),
+            None => Ok(id),
+        });
     if res.is_err() {
         let _ = db.conn.execute_batch("ROLLBACK TO managed_file");
     }
@@ -209,8 +212,9 @@ fn import_one_inner(db: &mut Db, paths: &LibraryPaths, src: Incoming, name: &str
         Incoming::Bytes(b) => store::write_in(b, &dest),
     }
     .map_err(|e| format!("copy {what}: {e}"))?;
+    let scanned = probe_managed_file(paths, &dest)?;
     let id = db.tx(|db| {
-        let id = insert_managed_file(db, paths, root_id, &dest, source_url, folder)?;
+        let id = insert_scanned_managed_file(db, root_id, &scanned, source_url, folder)?;
         if let Some(t) = &thumb {
             apply_thumb(db, id, t)?;
         }
@@ -253,28 +257,6 @@ pub fn copy_members(db: &mut Db, paths: &LibraryPaths, from: AssetId, to: AssetI
         }
     }
     Ok(())
-}
-
-/// Copy files into the managed store, into `folder`; a folder among them brings its files without its structure. Skipped files are left out of the result.
-pub fn import_managed(db: &mut Db, paths: &LibraryPaths, files: &[PathBuf], folder: Option<i64>, clash: OnClash, style: SuffixStyle) -> DbResult<Vec<AssetId>> {
-    let mut ids = Vec::new();
-    for src in files {
-        if src.is_dir() {
-            let inner: Vec<PathBuf> = walkdir::WalkDir::new(src)
-                .into_iter()
-                .filter_map(|e| e.ok())
-                .filter(|e| e.file_type().is_file() && !filesystem::is_ignored_name(&e.file_name().to_string_lossy()))
-                .map(|e| e.into_path())
-                .collect();
-            ids.extend(import_managed(db, paths, &inner, folder, clash, style)?);
-            continue;
-        }
-        let (id, outcome) = import_one(db, paths, Incoming::File(src), &filesystem::name_of(src), folder, clash, style, None)?;
-        if outcome != Outcome::Skipped {
-            ids.push(id);
-        }
-    }
-    Ok(ids)
 }
 
 /// Save bytes (clipboard image, downloaded URL) as a new managed item in `folder`; a taken name gets a number.

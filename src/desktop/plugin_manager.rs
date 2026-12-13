@@ -62,12 +62,7 @@ fn unlink_plugin_dir(dir: &Path, cfg: &mut AppConfig) -> bool {
 
 /// The picture beside a built-in plugin in the list.
 fn plugin_icon(id: &str) -> &'static str {
-    if let Some(f) = crate::core::formats::FAMILIES.iter().find(|f| crate::core::formats::plugin_id(f) == id) {
-        return f.icon;
-    }
-    match id {
-        _ => "puzzle",
-    }
+    crate::core::formats::FAMILIES.iter().find(|f| crate::core::formats::plugin_id(f) == id).map_or("puzzle", |f| f.icon)
 }
 
 /// What a plugin's details say beyond its manifest: for video and sound, which FFmpeg reads them.
@@ -86,40 +81,38 @@ fn plugin_detail(id: &str) -> Option<String> {
 #[tauri::command]
 pub(super) async fn plugin_list(state: tauri::State<'_, AppState>) -> R<serde_json::Value> {
     let cfg = load_config();
-    state.with_lib(|l| {
-        let all = l.plugins();
-        // what each active plugin shows or thumbnails itself, by extension
-        let claims: Vec<(String, Vec<String>)> = all
-            .iter()
-            .filter(|p| p.active() && p.source == plugins::manifest::Source::Native)
-            .map(|p| (p.manifest.name.clone(), p.manifest.formats.iter().filter(|f| f.viewer.is_some() || f.thumbnail_page.is_some() || f.thumbnail.is_some()).flat_map(|f| f.exts.iter().map(|e| e.trim_start_matches('.').to_lowercase())).collect()))
-            .collect();
-        Ok(serde_json::Value::Array(
-            all.iter()
-                .map(|p| {
-                    let m = &p.manifest;
-                    let own: Vec<String> = m.formats.iter().flat_map(|f| f.exts.iter().map(|e| e.to_lowercase())).collect();
-                    let overridden: Vec<serde_json::Value> = if p.source == plugins::manifest::Source::Builtin {
-                        claims.iter().filter_map(|(name, exts)| {
-                            let taken: Vec<&String> = exts.iter().filter(|e| own.contains(e)).collect();
-                            (!taken.is_empty()).then(|| serde_json::json!({"plugin": name, "exts": taken}))
-                        }).collect()
-                    } else {
-                        vec![]
-                    };
-                    let removable = p.source == plugins::manifest::Source::Native && is_linked_external(&p.dir, &cfg);
-                    serde_json::json!({
-                        "id": m.id, "name": m.name, "version": m.version, "description": m.description,
-                        "source": match p.source { plugins::manifest::Source::Builtin => "builtin", plugins::manifest::Source::Native => "plugin" },
-                        "enabled": p.enabled, "configured": p.configured, "removable": removable, "granted": p.granted, "requested": m.permissions, "problem": p.problem, "blocked": p.blocked, "waitingApproval": p.problem.as_deref() == Some(plugins::loading::WAITING_APPROVAL),
-                        "locked": plugins::always_on(&m.id), "dir": p.dir, "icon": m.icon.clone().unwrap_or_else(|| plugin_icon(&m.id).to_string()), "types": plugins::contributions::plugin_types(m), "fields": m.fields.len(), "widgets": m.widgets.len(), "actions": m.actions.len(),
-                        "filters": m.filters.len(), "formats": m.formats.iter().map(|f| serde_json::json!({"exts": f.exts, "thumbnail": f.thumbnail.as_ref().map(|t| &t.command)})).collect::<Vec<_>>(),
-                        "urls": m.urls.iter().map(|u| serde_json::json!({"title": u.title, "patterns": u.patterns})).collect::<Vec<_>>(), "downloaders": m.downloaders.iter().map(|d| serde_json::json!({"id": d.id, "title": d.title, "domains": d.domains, "patterns": d.patterns})).collect::<Vec<_>>(), "settings": m.settings, "author": m.author, "detail": plugin_detail(&m.id), "windows": m.windows, "views": m.views, "network": m.network, "overriddenBy": overridden,
-                    })
+    let all = state.with_lib(|l| Ok(l.plugins()))?;
+    // what each active plugin shows or thumbnails itself, by extension
+    let claims: Vec<(String, Vec<String>)> = all
+        .iter()
+        .filter(|p| p.active() && p.source == plugins::manifest::Source::Native)
+        .map(|p| (p.manifest.name.clone(), p.manifest.formats.iter().filter(|f| f.viewer.is_some() || f.thumbnail_page.is_some() || f.thumbnail.is_some()).flat_map(|f| f.exts.iter().map(|e| e.trim_start_matches('.').to_lowercase())).collect()))
+        .collect();
+    Ok(serde_json::Value::Array(
+        all.iter()
+            .map(|p| {
+                let m = &p.manifest;
+                let own: Vec<String> = m.formats.iter().flat_map(|f| f.exts.iter().map(|e| e.to_lowercase())).collect();
+                let overridden: Vec<serde_json::Value> = if p.source == plugins::manifest::Source::Builtin {
+                    claims.iter().filter_map(|(name, exts)| {
+                        let taken: Vec<&String> = exts.iter().filter(|e| own.contains(e)).collect();
+                        (!taken.is_empty()).then(|| serde_json::json!({"plugin": name, "exts": taken}))
+                    }).collect()
+                } else {
+                    vec![]
+                };
+                let removable = p.source == plugins::manifest::Source::Native && is_linked_external(&p.dir, &cfg);
+                serde_json::json!({
+                    "id": m.id, "name": m.name, "version": m.version, "description": m.description,
+                    "source": match p.source { plugins::manifest::Source::Builtin => "builtin", plugins::manifest::Source::Native => "plugin" },
+                    "enabled": p.enabled, "configured": p.configured, "removable": removable, "granted": p.granted, "requested": m.permissions, "problem": p.problem, "blocked": p.blocked, "waitingApproval": p.problem.as_deref() == Some(plugins::loading::WAITING_APPROVAL),
+                    "locked": plugins::always_on(&m.id), "dir": p.dir, "icon": m.icon.clone().unwrap_or_else(|| plugin_icon(&m.id).to_string()), "types": plugins::contributions::plugin_types(m), "fields": m.fields.len(), "widgets": m.widgets.len(), "actions": m.actions.len(),
+                    "filters": m.filters.len(), "formats": m.formats.iter().map(|f| serde_json::json!({"exts": f.exts, "thumbnail": f.thumbnail.as_ref().map(|t| &t.command)})).collect::<Vec<_>>(),
+                    "urls": m.urls.iter().map(|u| serde_json::json!({"title": u.title, "patterns": u.patterns})).collect::<Vec<_>>(), "downloaders": m.downloaders.iter().map(|d| serde_json::json!({"id": d.id, "title": d.title, "domains": d.domains, "patterns": d.patterns})).collect::<Vec<_>>(), "settings": m.settings, "author": m.author, "detail": plugin_detail(&m.id), "windows": m.windows, "views": m.views, "network": m.network, "overriddenBy": overridden,
                 })
-                .collect(),
-        ))
-    })
+            })
+            .collect(),
+    ))
 }
 
 #[tauri::command]

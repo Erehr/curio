@@ -889,11 +889,14 @@ fn read_gltf(path: &Path, parts: &[PartFile]) -> Result<Option<ModelFacts>, Stri
     parse_gltf_json(&root, path, None, parts)
 }
 
-fn load_gltf_buffer<'a>(idx: usize, root: &serde_json::Value, gltf_path: &Path, glb_bin: &Option<Vec<u8>>, parts: &[PartFile], cache: &'a mut HashMap<usize, Option<Vec<u8>>>) -> Option<&'a [u8]> {
+fn load_gltf_buffer<'a>(idx: usize, root: &serde_json::Value, gltf_path: &Path, glb_bin: &'a Option<Vec<u8>>, parts: &[PartFile], cache: &'a mut HashMap<usize, Option<Vec<u8>>>) -> Option<&'a [u8]> {
+    let buf_val = root.get("buffers").and_then(|v| v.as_array()).and_then(|a| a.get(idx));
+    let uri = buf_val.and_then(|b| b.get("uri")).and_then(|u| u.as_str());
+    if uri.is_none() {
+        return (idx == 0).then(|| glb_bin.as_deref()).flatten();
+    }
     if !cache.contains_key(&idx) {
-        let buf_val = root.get("buffers").and_then(|v| v.as_array()).and_then(|a| a.get(idx));
-        let loaded = match buf_val.and_then(|b| b.get("uri")).and_then(|u| u.as_str()) {
-            None if idx == 0 => glb_bin.clone(),
+        let loaded = match uri {
             None => None,
             Some(uri) if uri.starts_with("data:") => uri.split_once(";base64,").and_then(|(_, b64)| base64::engine::general_purpose::STANDARD.decode(b64).ok()),
             Some(uri) => {

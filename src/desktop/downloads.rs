@@ -9,11 +9,14 @@ use crate::desktop::config::{load_config, update_config};
 use crate::desktop::{AppState, R};
 
 fn queue_for(state: &AppState) -> R<Arc<Queue>> {
+    static INIT: std::sync::Once = std::sync::Once::new();
     let hub = Some(state.hub.clone());
     let queue = state.with_lib(|l| Ok(l.downloads(&data_dir(), hub)))?;
-    if let Some(limit) = load_config().max_concurrent_downloads {
-        sync_concurrency(limit);
-    }
+    INIT.call_once(|| {
+        if let Some(limit) = load_config().max_concurrent_downloads {
+            sync_concurrency(limit);
+        }
+    });
     Ok(queue)
 }
 

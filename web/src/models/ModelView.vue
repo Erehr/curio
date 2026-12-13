@@ -1,3 +1,7 @@
+<script>
+let legacyModelsChecked = false
+</script>
+
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { S } from '../app/state.js'
@@ -32,7 +36,8 @@ const setPref = (patch) => {
 }
 
 // One-time import of legacy curio.models plugin settings when S.ui.models has not been saved yet.
-if (!S.ui.models) {
+if (!S.ui.models && !legacyModelsChecked) {
+  legacyModelsChecked = true
   call('plugin_settings_get', { plugin: 'curio.models' }).then((s) => {
     if (!s || typeof s !== 'object' || S.ui.models) return
     const next = {}

@@ -327,6 +327,11 @@ pub(super) fn scanner_loop(mut db: Db, rx: Receiver<ScanJob>, self_tx: Sender<Sc
                     scan_one(&mut db, &ctx, &mut watcher, &self_tx, r.id, &mut unsettled_tries, &shutdown);
                 }
             }
+            ScanJob::AllLinked => {
+                for r in db.roots().unwrap_or_default().into_iter().filter(|r| r.enabled && r.kind == RootKind::Linked) {
+                    scan_one(&mut db, &ctx, &mut watcher, &self_tx, r.id, &mut unsettled_tries, &shutdown);
+                }
+            }
             ScanJob::Root(id) => scan_one(&mut db, &ctx, &mut watcher, &self_tx, id, &mut unsettled_tries, &shutdown),
             ScanJob::Watch(b) => {
                 let Some(root) = db.root(b.root_id) else { return };

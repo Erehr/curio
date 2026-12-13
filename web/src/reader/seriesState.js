@@ -1,6 +1,5 @@
 // Shared reactive cache for the selected item's series siblings so both ReaderSeriesWidget and compact-rail hiding share one query.
-import { reactive } from 'vue'
-import { S } from '../app/state.js'
+import { reactive, ref } from 'vue'
 import { call } from '../platform/ipc.js'
 import { thumbUrl } from '../platform/fileUrls.js'
 
@@ -8,8 +7,14 @@ const LIMIT = 500
 const quote = (s) => `"${String(s).replace(/["\\]/g, '\\$&')}"`
 
 export const seriesState = reactive({ name: '', ver: -1, rows: [] })
+const seriesTick = ref(0)
 let seq = 0
 let inFlightKey = ''
+
+/** Marks the cached series siblings stale after library metadata or library changes. */
+export function invalidateSeries() {
+  seriesTick.value++
+}
 
 async function fetchSeries(name, ver) {
   const key = `${name}\0${ver}`
@@ -25,10 +30,13 @@ async function fetchSeries(name, ver) {
       seriesState.rows = []
       return
     }
-    const items = await call('item.getMany', { ids: found.items.map((x) => x.id) })
+    const uids = found.items.map((x) => x.id)
+    const [items, summaries] = await Promise.all([
+      call('item.getMany', { ids: uids }),
+      call('item_summaries_by_uid', { uids }).catch(() => []),
+    ])
     if (run !== seq) return
-    const byUid = new Map()
-    for (const cached of S.items.values()) if (cached?.uid) byUid.set(cached.uid, cached)
+    const byUid = new Map((summaries || []).map((r) => [r.uid, r]))
     const list = (items || []).filter(Boolean).map((it) => {
       const f = it.fields || {}
       const cached = byUid.get(it.id)
@@ -58,7 +66,7 @@ async function fetchSeries(name, ver) {
 
 /** Returns cached rows for `name` (empty while loading or when the series has fewer than 2 books) and triggers a load when stale. */
 export function seriesRowsFor(name) {
-  const ver = S.itemsVer
+  const ver = seriesTick.value
   if (!name) return []
   if (seriesState.name === name && seriesState.ver === ver) return seriesState.rows
   fetchSeries(name, ver)

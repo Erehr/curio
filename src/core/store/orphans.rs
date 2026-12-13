@@ -1,6 +1,6 @@
 //! Files in the managed store that no item has: found, adopted as items or recycled.
 
-use crate::core::import::insert_managed_file;
+use crate::core::import::{insert_scanned_managed_file, probe_managed_file};
 use crate::core::store::managed_root;
 use crate::core::store::LibraryPaths;
 use std::collections::HashSet;
@@ -72,13 +72,15 @@ pub fn adopt_orphans(db: &mut Db, paths: &LibraryPaths, files: &[PathBuf]) -> Db
     let root_id = managed_root(db, paths)?;
     let mut ids = vec![];
     for chunk in files.chunks(500) {
-        let mut folders = vec![];
+        let mut staged = Vec::with_capacity(chunk.len());
         for f in chunk {
             let rel = filesystem::rel_to_db(f.strip_prefix(&paths.managed).unwrap_or(f));
             let dir = rel.rsplit_once('/').map(|(d, _)| d).unwrap_or("");
-            folders.push(if dir.is_empty() { None } else { Some(store::folder_for_dir(db, dir)?) });
+            let folder = if dir.is_empty() { None } else { Some(store::folder_for_dir(db, dir)?) };
+            let scanned = probe_managed_file(paths, f)?;
+            staged.push((scanned, folder));
         }
-        ids.extend(db.tx(|db| chunk.iter().zip(&folders).map(|(f, folder)| insert_managed_file(db, paths, root_id, f, None, *folder)).collect::<DbResult<Vec<_>>>())?);
+        ids.extend(db.tx(|db| staged.iter().map(|(scanned, folder)| insert_scanned_managed_file(db, root_id, scanned, None, *folder)).collect::<DbResult<Vec<_>>>())?);
     }
     Ok(ids)
 }

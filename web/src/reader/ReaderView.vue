@@ -1,3 +1,7 @@
+<script>
+let legacyReaderChecked = false
+</script>
+
 <script setup>
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { S } from '../app/state.js'
@@ -92,10 +96,6 @@ function handleTool(id, menu = false, value = undefined) {
 }
 
 function handleRawKey(e) {
-  if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'f') {
-    if (reading?.sideable && reading?.search) shell.find()
-    return true
-  }
   if (e.key === 'Escape' && !e.target?.closest?.('input, textarea, select') && closeSide()) {
     return true
   }
@@ -149,12 +149,6 @@ function say(what) {
   note.hidden = !what
 }
 
-function layoutSide() {}
-
-function panelOpen() {
-  return false
-}
-
 function closeSide() {
   return closeViewerSearch() || closeViewerNav()
 }
@@ -190,8 +184,6 @@ async function bookReading(fixed) {
 }
 
 const sideBridge = {
-  setTabs() {},
-  setPictures() {},
   load: loadViewerNav,
   setMarks: setViewerMarks,
   setPlace: setViewerPlace,
@@ -204,11 +196,9 @@ const shell = {
     return readState
   },
   say,
-  layoutSide,
   toggleSide,
   openPanel,
   closeSide,
-  panelOpen,
   changeSettings,
   settings: () => settings,
   remembered: (kind) => settings[`${kind}View`] || {},
@@ -301,7 +291,8 @@ function trackPointer(e) {
 
 onMounted(async () => {
   // One-time migration of legacy curio-reader plugin settings into S.ui.reader
-  if (!S.ui.reader) {
+  if (!S.ui.reader && !legacyReaderChecked) {
+    legacyReaderChecked = true
     const legacy = await call('plugin_settings_get', { plugin: 'curio.reader' }).catch(() => null)
     if (legacy && Object.keys(legacy).length) {
       S.ui.reader = legacy
@@ -311,7 +302,6 @@ onMounted(async () => {
   }
   readState = new ReadState(curio, () => settings.readState)
   comic = new Comic(mainEl.value, shell)
-  globalThis.readerProbe = () => reading
   openCurrent(props.item)
 })
 
@@ -367,7 +357,6 @@ onBeforeUnmount(() => {
   made.fixed?.destroy?.()
   made.books?.destroy?.()
   reading = null
-  if (globalThis.readerProbe) delete globalThis.readerProbe
   if (S.viewerTools?.frame === 'reader') S.viewerTools = null
 })
 </script>

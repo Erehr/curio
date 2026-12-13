@@ -403,12 +403,11 @@ pub(crate) fn contributions(s: &Session, disabled_downloaders: &[String]) -> R<s
         Ok(serde_json::json!({
             "widgets": c.widgets.iter().map(|(p, w)| serde_json::json!({"plugin": p, "id": w.id, "title": w.title, "fields": w.fields, "kinds": w.kinds, "exts": w.exts, "defaultVisible": w.default_visible, "page": w.page, "height": w.height, "selection": w.selection, "icon": w.icon, "headless": w.headless})).collect::<Vec<_>>(),
             "views": c.views.iter().map(|(p, v)| serde_json::json!({"plugin": p, "id": v.id, "title": v.title, "icon": v.icon, "page": v.page})).collect::<Vec<_>>(),
-            "windows": l.plugins().iter().filter(|p| p.active() && p.source == plugins::manifest::Source::Native).flat_map(|p| p.manifest.windows.iter().map(move |w| serde_json::json!({"plugin": p.manifest.id, "id": w.id, "title": w.title, "icon": w.icon})).collect::<Vec<_>>()).collect::<Vec<_>>(),
+            "windows": all_plugins.iter().filter(|p| p.active() && p.source == plugins::manifest::Source::Native).flat_map(|p| p.manifest.windows.iter().map(move |w| serde_json::json!({"plugin": p.manifest.id, "id": w.id, "title": w.title, "icon": w.icon})).collect::<Vec<_>>()).collect::<Vec<_>>(),
             "viewers": c.viewers.iter().map(|(p, exts, page, screen)| serde_json::json!({"plugin": p, "exts": exts, "page": page, "screen": screen})).collect::<Vec<_>>(),
-            "names": l.plugins().iter().map(|p| (p.manifest.id.clone(), p.manifest.name.clone())).collect::<std::collections::HashMap<_, _>>(),
-            "icons": l.plugins().iter().filter_map(|p| p.manifest.icon.as_ref().map(|i| (p.manifest.id.clone(), i.clone()))).collect::<std::collections::HashMap<_, _>>(),
+            "names": all_plugins.iter().map(|p| (p.manifest.id.clone(), p.manifest.name.clone())).collect::<std::collections::HashMap<_, _>>(),
+            "icons": all_plugins.iter().filter_map(|p| p.manifest.icon.as_ref().map(|i| (p.manifest.id.clone(), i.clone()))).collect::<std::collections::HashMap<_, _>>(),
             "opensAsFilter": c.opens_as_filter.iter().map(|(p, exts, fields)| serde_json::json!({"plugin": p, "exts": exts, "fields": fields})).collect::<Vec<_>>(),
-            "disabledExts": c.disabled_exts.iter().collect::<Vec<_>>(),
             "pageThumbExts": c.page_thumbs.iter().flat_map(|t| t.exts.iter()).collect::<Vec<_>>(),
             "viewerTools": c.viewer_tools.iter().map(|(p, t)| serde_json::json!({"plugin": p, "id": t.id, "title": t.title, "icon": t.icon, "kind": t.kind})).collect::<Vec<_>>(),
             "viewerKeys": c.viewer_keys.iter().map(|(p, k)| serde_json::json!({"plugin": p, "id": k.id, "title": k.title, "key": k.key})).collect::<Vec<_>>(),
@@ -421,7 +420,7 @@ pub(crate) fn contributions(s: &Session, disabled_downloaders: &[String]) -> R<s
             "downloaders": downloaders,
             "themeVariables": c.theme_variables,
             // plugins allowed to change items' metadata, whose pages may pass on the rating keys
-            "writers": l.plugins().iter().filter(|p| p.active() && p.api_perms().contains(&api::Perm::MetadataWrite)).map(|p| p.manifest.id.clone()).collect::<Vec<_>>(),
+            "writers": all_plugins.iter().filter(|p| p.active() && p.api_perms().contains(&api::Perm::MetadataWrite)).map(|p| p.manifest.id.clone()).collect::<Vec<_>>(),
         }))
     })
 }

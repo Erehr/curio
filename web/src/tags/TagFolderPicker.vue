@@ -36,7 +36,6 @@ const moved = ref(false)
 const tab = ref('all') // folders: all, recent, selected
 const group = ref(null) // tags: null = all, 'none' = ungrouped, or a group id
 const focusSide = ref(false)
-const closed = reactive({})
 const collapsedSections = reactive({})
 const collapsed = reactive({})
 const checked = reactive(new Set())

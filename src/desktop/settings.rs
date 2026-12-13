@@ -5,7 +5,7 @@ use crate::desktop::R;
 use parking_lot::Mutex;
 use tauri::Emitter;
 use crate::core::api;
-use crate::core::library::{changes::Changed, Library, settings::LibrarySettings, changes::Parts};
+use crate::core::library::{changes::Changed, settings::LibrarySettings, changes::Parts};
 use crate::core::system::app_dirs::config_dir;
 use crate::desktop::api_host::token_json;
 use crate::desktop::api_host::claim_api_port;
@@ -168,9 +168,8 @@ pub(super) async fn system_fonts() -> Vec<String> {
 }
 
 /// Which watches can run here, and why not.
-fn auto_import_report(lib: &Library) -> serde_json::Value {
+fn auto_import_report(cfg: crate::core::import::auto_import::AutoImportConfig, root: &std::path::Path) -> serde_json::Value {
     use crate::core::import::auto_import as ai;
-    let cfg = lib.settings().auto_import;
     let approved = ai::load_approvals();
     let watches: Vec<serde_json::Value> = cfg
         .watches
@@ -180,7 +179,7 @@ fn auto_import_report(lib: &Library) -> serde_json::Value {
             serde_json::json!({
                 "id": w.id,
                 "allowed": approved.contains(&ai::fingerprint(w)),
-                "problem": if offline { None } else { ai::watch_problem(&w.path, &lib.paths().root) },
+                "problem": if offline { None } else { ai::watch_problem(&w.path, root) },
                 "offline": offline,
             })
         })
@@ -190,7 +189,8 @@ fn auto_import_report(lib: &Library) -> serde_json::Value {
 
 #[tauri::command]
 pub(super) async fn auto_import_get(state: tauri::State<'_, AppState>) -> R<serde_json::Value> {
-    state.with_lib(|l| Ok(auto_import_report(l)))
+    let (cfg, root) = state.with_lib(|l| Ok((l.settings().auto_import, l.paths().root.clone())))?;
+    Ok(auto_import_report(cfg, &root))
 }
 
 /// Save the watches. What the person just made or changed here counts as allowed; a watch that
@@ -198,41 +198,41 @@ pub(super) async fn auto_import_get(state: tauri::State<'_, AppState>) -> R<serd
 #[tauri::command]
 pub(super) async fn auto_import_save(state: tauri::State<'_, AppState>, config: crate::core::import::auto_import::AutoImportConfig) -> R<serde_json::Value> {
     use crate::core::import::auto_import as ai;
+    let (before_watches, root) = state.with_lib(|l| Ok((l.settings().auto_import.watches, l.paths().root.clone())))?;
+    let before: std::collections::HashSet<String> = before_watches.iter().map(ai::fingerprint).collect();
+    let fresh: Vec<String> = config.watches.iter().map(ai::fingerprint).filter(|f| !before.contains(f)).collect();
+    ai::allow(&fresh);
+    let mut patch = serde_json::Map::new();
+    patch.insert("auto_import".to_string(), serde_json::to_value(&config).map_err(|e| e.to_string())?);
     state.with_lib(|l| {
-        let s = l.settings();
-        let before: std::collections::HashSet<String> = s.auto_import.watches.iter().map(ai::fingerprint).collect();
-        let fresh: Vec<String> = config.watches.iter().map(ai::fingerprint).filter(|f| !before.contains(f)).collect();
-        ai::allow(&fresh);
-        let mut patch = serde_json::Map::new();
-        patch.insert("auto_import".to_string(), serde_json::to_value(&config).map_err(|e| e.to_string())?);
         l.patch_settings(patch);
-        Ok(auto_import_report(l))
-    })
+        Ok(())
+    })?;
+    Ok(auto_import_report(config, &root))
 }
 
 #[tauri::command]
 pub(super) async fn auto_import_allow(state: tauri::State<'_, AppState>, id: String) -> R<serde_json::Value> {
     use crate::core::import::auto_import as ai;
-    state.with_lib(|l| {
-        if let Some(w) = l.settings().auto_import.watches.iter().find(|w| w.id == id) {
-            ai::allow(&[ai::fingerprint(w)]);
-        }
-        Ok(auto_import_report(l))
-    })
+    let (cfg, root) = state.with_lib(|l| Ok((l.settings().auto_import, l.paths().root.clone())))?;
+    if let Some(w) = cfg.watches.iter().find(|w| w.id == id) {
+        ai::allow(&[ai::fingerprint(w)]);
+    }
+    Ok(auto_import_report(cfg, &root))
 }
 
 #[tauri::command]
 pub(super) async fn auto_import_run(state: tauri::State<'_, AppState>, id: String) -> R<()> {
     use crate::core::import::auto_import as ai;
+    let (cfg, root) = state.with_lib(|l| Ok((l.settings().auto_import, l.paths().root.clone())))?;
+    let w = cfg.watches.iter().find(|w| w.id == id).ok_or("That watched folder isn't there.")?;
+    if !ai::load_approvals().contains(&ai::fingerprint(w)) {
+        return Err("Allow this folder on this computer first.".into());
+    }
+    if let Some(p) = ai::watch_problem(&w.path, &root) {
+        return Err(p.text().to_string());
+    }
     state.with_lib(|l| {
-        let cfg = l.settings().auto_import;
-        let w = cfg.watches.iter().find(|w| w.id == id).ok_or("That watched folder isn't there.")?;
-        if !ai::load_approvals().contains(&ai::fingerprint(w)) {
-            return Err("Allow this folder on this computer first.".into());
-        }
-        if let Some(p) = ai::watch_problem(&w.path, &l.paths().root) {
-            return Err(p.text().to_string());
-        }
         l.run_auto_import_watch(id);
         Ok(())
     })

@@ -77,14 +77,8 @@ onBeforeUnmount(() => clearTimeout(sumTimer))
 .kv > span:last-child { flex: 0 1 auto; min-width: 0; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .kv .mono { color: var(--text-muted); font-size: 0.92rem; }
 .label { font-size: 0.92rem; font-weight: 500; color: var(--text-faint); margin-top: calc(0.84rem * var(--g)); padding-top: calc(0.84rem * var(--g)); }
-.chips { display: flex; flex-wrap: wrap; gap: calc(0.56rem * var(--g)); align-items: center; }
 .add-btn { display: inline-flex; align-items: center; justify-content: center; gap: calc(0.42rem * var(--g)); height: var(--control-h); padding: 0 calc(0.7rem * var(--g)); border-radius: calc(6px * var(--r)); border: 0; background: var(--button); color: var(--text); font: inherit; font-size: 0.92rem; cursor: pointer; transition: background-color var(--anim); }
 .add-btn:hover { background: var(--button-hover); }
-.add-btn.wide { width: 100%; }
 .add-btn.danger { color: var(--danger); }
-.rate { display: inline-flex; gap: 0.14rem; }
-.rate .ico { color: color-mix(in srgb, var(--text) 22%, transparent); cursor: pointer; }
-.rate .ico.on { color: var(--star); }
 .warn { color: var(--warning); }
-.small { font-size: 0.85rem; }
 </style>

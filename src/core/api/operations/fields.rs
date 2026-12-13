@@ -396,10 +396,6 @@ pub(super) struct FieldPrune {
 pub(super) fn field_prune(c: &Ctx, p: FieldPrune) -> ApiResult {
     let mut declared: HashSet<String> = HashSet::new();
     let mut declared_by_owner: HashMap<String, HashSet<String>> = HashMap::new();
-    for f in crate::core::metadata::extract::builtin_schemas() {
-        declared.insert(f.key.clone());
-        declared_by_owner.entry(f.owner).or_default().insert(f.key);
-    }
     for plugin in with_library(c.host, |lib| Ok(lib.plugins())).map_err(bad)? {
         let entry = declared_by_owner.entry(plugin.manifest.id.clone()).or_default();
         for f in &plugin.manifest.fields {

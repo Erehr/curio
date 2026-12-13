@@ -47,18 +47,6 @@ fn aspect_of(w: Option<i64>, h: Option<i64>) -> f64 {
 }
 
 impl Db {
-    /// Known files of a root: rel_path → (id, size, mtime, file_key, status).
-    pub fn root_index(&self, root_id: i64) -> DbResult<HashMap<String, (AssetId, i64, Option<i64>, Option<String>, i64)>> {
-        let mut st = self
-            .conn
-            .prepare("SELECT rel_path, id, size, mtime, file_key, status FROM assets WHERE root_id = ?")
-            .map_err(e)?;
-        let rows = st
-            .query_map([root_id], |r| Ok((r.get::<_, String>(0)?, (r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?))))
-            .map_err(e)?;
-        Ok(rows.filter_map(|r| r.ok()).collect())
-    }
-
     pub fn insert_scanned(&self, root_id: i64, f: &ScannedFile) -> DbResult<AssetId> {
         let now = now_ms();
         // added back, by the user or because it changed: no longer forgotten

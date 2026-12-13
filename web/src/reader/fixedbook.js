@@ -59,7 +59,6 @@ export class FixedBook extends PagesReading {
       menu: (p) => this.menu(p, [p]),
     }
     const source = book.pdf ? new PdfSource(book, on) : new FrameSource(book, on)
-    this.shell.side.setTabs(['contents', 'bookmarks', ...(source.urlOf ? ['pages'] : []), 'search'])
     this.found = book.dir === 'rtl' ? { rtl: true } : {}
     this.contents = flatten(book, book.toc)
     // the numbers printed on a PDF's pages, where they aren't the pages' own

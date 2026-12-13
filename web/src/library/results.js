@@ -12,11 +12,14 @@ import { cardFieldsFor } from '../display/listColumns.js'
 let searchSeq = 0
 let searchTimer = null
 let searchQueued = false
+let searchImmediate = false
 // a change asked for a search while one was under way: it runs once that one is shown
 let refreshAfter = false
 export function requestSearch(delay = 0) {
+  if (searchQueued && searchImmediate && delay > 0) return
   clearTimeout(searchTimer)
   searchQueued = true
+  searchImmediate = delay === 0
   searchTimer = setTimeout(doSearch, delay)
 }
 
@@ -158,6 +161,7 @@ let shownFor = ''
 
 async function doSearch() {
   searchQueued = false
+  searchImmediate = false
   if (!S.libOpen || S.itemWindow || S.prefsWindow) return
   const seq = ++searchSeq
   const scope = S.scope

@@ -564,6 +564,13 @@ pub fn list(path: &Path) -> Result<Vec<Entry>, String> {
     Ok(open(path)?.entries.clone())
 }
 
+/// The ZIP archive's comment, if it is a ZIP with a non-empty comment (reuses the open archive handle).
+pub fn zip_comment(path: &Path) -> Option<String> {
+    let a = open(path).ok()?;
+    let c = a.zip.as_ref()?.comment();
+    (!c.is_empty()).then(|| String::from_utf8_lossy(c).into_owned())
+}
+
 /// One entry's bytes.
 pub fn read(path: &Path, name: &str) -> Result<Vec<u8>, String> {
     open(path)?.read_entry(name)

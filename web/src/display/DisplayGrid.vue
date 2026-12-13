@@ -23,7 +23,7 @@ import { edit } from '../library/edits.js'
 import { GRID_GAP, computeFolderSection, visibleFolderIndices, layoutFor, visibleItems, visibleRange, visibleSections, sectionOfIndex } from '../shared/gridLayout.js'
 import { call, errorText } from '../platform/ipc.js'
 import { originalUrl, textUrl } from '../platform/fileUrls.js'
-import { KIND_ICON, formatOff, kindOf, thumbOf } from '../formats/index.js'
+import { KIND_ICON, kindOf, thumbOf } from '../formats/index.js'
 import { beginDrag } from '../app/dragDrop.js'
 import { itemDropText } from '../app/drops.js'
 import AppIcon from '../shared/AppIcon.vue'
@@ -697,9 +697,9 @@ function middleScroll(e) {
 const hoverId = ref(null)
 const isAnimated = (it) => !!it && (it.animated || it.ext === 'gif')
 const playing = (it) => isAnimated(it) && it.status === 'Ok' && (S.ui.gifAlways || hoverId.value === it.id)
-const hoverPlayable = (it) => !!it && S.ui.hoverPlay !== false && it.status === 'Ok' && (it.kind === 'video' || it.kind === 'audio' || !!it.motion) && !formatOff(it) && hoverId.value === it.id
+const hoverPlayable = (it) => !!it && S.ui.hoverPlay !== false && it.status === 'Ok' && (it.kind === 'video' || it.kind === 'audio' || !!it.motion) && hoverId.value === it.id
 function enter(e, it) {
-  if (it && it.status === 'Ok' && !e.altKey && !formatOff(it) && (isAnimated(it) || it.kind === 'video' || it.kind === 'audio' || it.motion || kindOf(it) === 'text')) hoverId.value = it.id
+  if (it && it.status === 'Ok' && !e.altKey && (isAnimated(it) || it.kind === 'video' || it.kind === 'audio' || it.motion || kindOf(it) === 'text')) hoverId.value = it.id
 }
 // a Live Photo plays its clip; one object per clip, so the player isn't started again on every render
 const clips = new Map()

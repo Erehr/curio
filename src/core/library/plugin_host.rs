@@ -20,12 +20,6 @@ use crate::core::library::Ctx;
 
 pub(super) fn load_plugins(db: &Db, ctx: &Ctx, dirs: &[PathBuf]) {
     let mut list = plugins::loading::builtin_plugins();
-    // built-in plugins can be switched off too
-    for p in list.iter_mut() {
-        if let Some((enabled, _, _)) = db.plugin_state(&p.manifest.id) {
-            p.enabled = enabled || plugins::always_on(&p.manifest.id);
-        }
-    }
     let approved = crate::core::import::auto_import::load_approvals();
     for mut p in plugins::loading::discover(dirs) {
         if let Some((enabled, granted, failures)) = db.plugin_state(&p.manifest.id) {
@@ -80,9 +74,6 @@ pub(super) fn load_plugins(db: &Db, ctx: &Ctx, dirs: &[PathBuf]) {
         }
     }
     let mut declared_by_owner: HashMap<String, HashSet<String>> = HashMap::new();
-    for f in crate::core::metadata::extract::builtin_schemas() {
-        declared_by_owner.entry(f.owner).or_default().insert(f.key);
-    }
     for p in &list {
         let entry = declared_by_owner.entry(p.manifest.id.clone()).or_default();
         for f in &p.manifest.fields {

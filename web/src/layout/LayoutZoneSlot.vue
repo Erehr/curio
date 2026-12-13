@@ -30,7 +30,7 @@ import { widgetEmpty } from '../library/itemSelectors.js'
 // to read. Widgets about the selection only show while they apply.
 // `popup`: drawn inside the popup of its own icon, open in full and with nothing of the edit mode.
 const props = defineProps({ id: String, zone: String, index: Number, mode: String, popup: Boolean })
-const BROWSE = ['header', 'libswitcher', 'libcard', 'favorites', 'smart', 'folders', 'tags', 'locations', 'libraries', 'panels', 'libfilter', 'b.menu', 'b.add', 'b.libswitch', 'b.library', 'm.quick', 'm.favorites', 'm.smart', 'm.folders', 'm.tags', 'm.locations', 'm.libraries']
+const BROWSE = ['libswitcher', 'libcard', 'favorites', 'smart', 'folders', 'tags', 'locations', 'libraries', 'panels', 'libfilter', 'b.menu', 'b.add', 'b.libswitch', 'b.library', 'm.quick', 'm.favorites', 'm.smart', 'm.folders', 'm.tags', 'm.locations', 'm.libraries']
 const base = computed(() => baseOf(props.id))
 const info = computed(() => widgetInfo(props.id, S.contrib, S.sidebar.fields, S.actions))
 const applies = computed(() => {

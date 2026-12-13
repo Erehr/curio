@@ -200,7 +200,6 @@ export class Books {
       if (Number.isInteger(i) && this.sectionLabels[i] == null) this.sectionLabels[i] = entry.label
     }
     for (let i = 1; i < book.sections.length; i++) this.sectionLabels[i] ??= this.sectionLabels[i - 1]
-    this.shell.side.setTabs(['contents', 'bookmarks', 'search'])
     this.shell.side.load(this.toc.map(({ key, label, depth }) => ({ key, label, depth })), this.labelled())
     await this.show(this.keptPlace?.cfi)
     if (token !== this.token) return

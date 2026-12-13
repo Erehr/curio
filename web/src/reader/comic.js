@@ -16,7 +16,6 @@ export class Comic extends PagesReading {
     const token = (this.token = {})
     this.item = item
     const id = item.id
-    this.shell.side.setTabs(['contents', 'bookmarks', 'pages'])
     const { entries } = await this.curio.archive.list({ id })
     if (token !== this.token) return
     const pictures = entries.filter((e) => e.picture)
@@ -34,16 +33,7 @@ export class Comic extends PagesReading {
   }
 
   get kind() {
-    return this.zip ? 'archive' : 'comic'
-  }
-
-  get zip() {
-    return this.item?.ext?.toLowerCase() === 'zip'
-  }
-
-  // a ZIP is a gallery first, until its pages are read
-  defaults(s) {
-    return this.zip && s.zipGrid ? { ...s, grid: true } : s
+    return 'comic'
   }
 
   /** A manga reads right to left, as its ComicInfo.xml says; a long strip reads as one column without gaps. */

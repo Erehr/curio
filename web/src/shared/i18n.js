@@ -41,9 +41,6 @@ export const languages = () => (i18n ? i18n.global.availableLocales : ['en'])
 /** A language's name for itself, from its catalog. */
 export const languageName = (code) => (i18n?.global.te('meta.name', code) ? i18n.global.t('meta.name', {}, { locale: code }) : code)
 
-/** Adds a page's own messages (a core plugin's catalog) for `code`. */
-export const addMessages = (code, messages) => i18n?.global.mergeLocaleMessage(code, messages)
-
 /** Shows every text of the page, OpenVue's in each of its apps included, in `code` when this build carries it, else in English. */
 export function setLanguage(code) {
   if (!i18n) return

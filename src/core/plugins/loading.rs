@@ -206,7 +206,7 @@ fn font_entry(m: &mut Manifest) {
     m.viewer_keys = d.viewer_keys;
     m.columns = d.columns;
     m.sorts = d.sorts;
-    m.widgets.push(WidgetDecl { id: "curio.fonts.info".into(), title: "Font".into(), icon: Some("typography".into()), fields: crate::core::metadata::extract::builtin_schemas().into_iter().filter(|f| f.owner == m.id).map(|f| f.key).collect(), kinds, default_visible: true, ..Default::default() });
+    m.widgets.push(WidgetDecl { id: "curio.fonts.info".into(), title: "Font".into(), icon: Some("typography".into()), fields: m.fields.iter().map(|f| f.key.clone()).collect(), kinds, default_visible: true, ..Default::default() });
 }
 
 /// The Books entry shows ebooks, PDFs and comics in Curio's built-in reader (`web/src/reader/ReaderView.vue`), with its tools, shortcuts and Inspector widgets declared here.

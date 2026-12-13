@@ -12,7 +12,6 @@ use crate::core::thumbs::books::{find_epub_opf, read_entry_ci, read_fb2_xml, res
 const CHARS_PER_PAGE: usize = 1500;
 const BOOK_TEXT_MAX: usize = 64 << 20;
 const PDF_META_LIMIT: u64 = 512 << 20;
-const ZIP_EOCD_WINDOW: u64 = 65557;
 const COMIC_XML_LIMIT: u64 = 4 << 20;
 const PAGE_LIST_MIN: usize = 10;
 
@@ -273,33 +272,11 @@ pub fn read_comic(path: &Path, ext: &str) -> Result<Values, String> {
         }
     }
     if ext.eq_ignore_ascii_case("cbz") {
-        if let Some(comment) = read_zip_comment(path) {
+        if let Some(comment) = archive::zip_comment(path) {
             parse_comic_book_info(&comment, &mut out);
         }
     }
     Ok(out.values)
-}
-
-fn read_zip_comment(path: &Path) -> Option<String> {
-    let mut f = std::fs::File::open(path).ok()?;
-    let size = f.metadata().ok()?.len();
-    if size < 22 {
-        return None;
-    }
-    let start = size.saturating_sub(ZIP_EOCD_WINDOW);
-    let mut buf = vec![0u8; (size - start) as usize];
-    f.seek(SeekFrom::Start(start)).ok()?;
-    f.read_exact(&mut buf).ok()?;
-    for i in (0..=buf.len().saturating_sub(22)).rev() {
-        if buf[i..i + 4] == [0x50, 0x4b, 0x05, 0x06] {
-            let len = u16::from_le_bytes([buf[i + 20], buf[i + 21]]) as usize;
-            if i + 22 + len <= buf.len() && len > 0 {
-                return Some(String::from_utf8_lossy(&buf[i + 22..i + 22 + len]).into_owned());
-            }
-            return None;
-        }
-    }
-    None
 }
 
 fn parse_comic_info(xml: &str, out: &mut Out) {
@@ -502,7 +479,6 @@ fn read_epub(path: &Path) -> Result<Values, String> {
     let mut authors: Vec<String> = Vec::new();
     let mut genres: Vec<String> = Vec::new();
     let mut refines: std::collections::HashMap<String, Vec<(String, String)>> = std::collections::HashMap::new();
-    let mut meta_by_id: std::collections::HashMap<String, String> = std::collections::HashMap::new();
     let mut epub3_series: Option<(String, Option<String>)> = None;
     let mut cal_series: Option<String> = None;
     let mut cal_index: Option<f64> = None;
@@ -514,9 +490,6 @@ fn read_epub(path: &Path) -> Result<Values, String> {
         let prop = n.attribute("property").unwrap_or("").trim();
         let refines_id = n.attribute("refines").map(|r| r.trim().trim_start_matches('#').to_string());
         let val = n.text().map(str::trim).unwrap_or("");
-        if let Some(id) = n.attribute("id") {
-            meta_by_id.insert(id.to_string(), val.to_string());
-        }
         if let Some(ref_id) = refines_id {
             refines.entry(ref_id).or_default().push((prop.to_string(), val.to_string()));
         }
@@ -890,17 +863,18 @@ fn read_fb2(path: &Path, ext: &str) -> Result<Values, String> {
     out.list("genre", genres);
     finish_identifiers(&mut out, ids);
 
-    let mut body_text = String::new();
-    for body in doc.descendants().filter(|n| n.tag_name().name() == "body") {
+    let (mut chars, mut words, mut bytes_seen) = (0usize, 0usize, 0usize);
+    'bodies: for body in doc.descendants().filter(|n| n.tag_name().name() == "body") {
         for t in body.descendants().filter_map(|n| n.text()) {
-            if body_text.len() > BOOK_TEXT_MAX {
-                break;
+            let (c, w) = measure_text(t, false);
+            chars += c;
+            words += w;
+            bytes_seen += t.len() + 1;
+            if bytes_seen > BOOK_TEXT_MAX {
+                break 'bodies;
             }
-            body_text.push_str(t);
-            body_text.push(' ');
         }
     }
-    let (chars, words) = measure_text(&body_text, false);
     if words > 0 {
         out.num("pages", chars.div_ceil(CHARS_PER_PAGE) as f64);
         out.num("words", words as f64);

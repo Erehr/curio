@@ -8,7 +8,7 @@ import { openViewer } from '../viewer/session.js'
 import { openItem } from '../library/lifecycle.js'
 import { unreadable } from '../library/navigation.js'
 import { saveUi } from '../app/preferences.js'
-import { formatOff, thumbOf } from '../formats/index.js'
+import { thumbOf } from '../formats/index.js'
 import { originalUrl } from '../platform/fileUrls.js'
 import { call, errorText } from '../platform/ipc.js'
 import { toast } from '../app/notify.js'
@@ -238,9 +238,9 @@ const focusedId = computed(() => (S.focus != null ? S.results.ids[S.focus] : nul
 const hoverId = ref(null)
 const isAnimated = (it) => !!it && (it.animated || it.ext === 'gif')
 const playing = (it) => isAnimated(it) && it.status === 'Ok' && (S.ui.gifAlways || hoverId.value === it.id)
-const hoverPlayable = (it) => !!it && S.ui.hoverPlay !== false && it.status === 'Ok' && (it.kind === 'video' || it.kind === 'audio' || !!it.motion) && !formatOff(it) && hoverId.value === it.id
+const hoverPlayable = (it) => !!it && S.ui.hoverPlay !== false && it.status === 'Ok' && (it.kind === 'video' || it.kind === 'audio' || !!it.motion) && hoverId.value === it.id
 function enter(e, it) {
-  if (it && it.status === 'Ok' && !e.altKey && !formatOff(it) && (isAnimated(it) || it.kind === 'video' || it.kind === 'audio' || it.motion)) hoverId.value = it.id
+  if (it && it.status === 'Ok' && !e.altKey && (isAnimated(it) || it.kind === 'video' || it.kind === 'audio' || it.motion)) hoverId.value = it.id
 }
 function leave(it) {
   if (it && hoverId.value === it.id) hoverId.value = null

@@ -97,6 +97,7 @@ enum WriterJob {
 enum ScanJob {
     Root(i64),
     All,
+    AllLinked,
     Watch(WatchBatch),
     Maintenance,
     Backup,
@@ -280,7 +281,10 @@ impl Library {
         db.catch_up_if_needed()?;
         // journalled paths are resolved against the managed root, so it has to point here before recovery
         db.repoint_managed_root(&paths.managed.to_string_lossy())?;
-        db.refold_placement_keys()?;
+        if db.meta_get("placement_keys_folded").as_deref() != Some("1") {
+            db.refold_placement_keys()?;
+            db.meta_set("placement_keys_folded", "1")?;
+        }
         db.drop_legacy_imported_id()?;
         // a restored backup's file work was recorded against the files as they were then
         if !known_here || restored {
@@ -332,16 +336,8 @@ impl Library {
                 }
             };
             crate::core::import::managed_root(db, &paths)?;
-            // built-in extractor schemas
-            for f in crate::core::metadata::extract::builtin_schemas() {
-                if let Err(e) = db.register_field(&f) {
-                    logging::warn(&format!("field {}: {e}", f.key));
-                }
-            }
             Ok(library_id)
         })?;
-        // no other connection is open yet, so the WAL left by migrations and the writes above can be emptied
-        let _ = db.conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
 
         let hard_links = crate::core::store::disk::probe_hard_links(&paths.managed);
         if !hard_links {
@@ -381,6 +377,8 @@ impl Library {
             Ok(n) => logging::info(&format!("{n} file(s) queued to be read again by readers that changed")),
             Err(e) => logging::warn(&format!("readers that changed: {e}")),
         }
+        // no other connection is open yet, so the WAL left by migrations and startup writes can be emptied
+        let _ = db.conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
 
         let shutdown = Arc::new(AtomicBool::new(false));
         let thumbq = Arc::new(ThumbQueue { inner: Mutex::new(TQ::default()), cv: Condvar::new() });
@@ -436,8 +434,8 @@ impl Library {
         }
         lib.kick_file_ops();
         let _ = lib.scanner.send(ScanJob::CheckStore);
-        // reconcile everything at startup; watchers are attached after each root's scan
-        lib.scan_all();
+        // CheckStore already reconciles the managed store; only linked locations need a startup scan (which attaches their watchers)
+        let _ = lib.scanner.send(ScanJob::AllLinked);
         Ok(lib)
     }
 

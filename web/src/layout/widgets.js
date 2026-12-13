@@ -60,7 +60,6 @@ export const WIDGETS = {
   'm.locations': { icon: 'device-desktop', group: 'buttons' },
   'm.libraries': { icon: 'books', group: 'buttons' },
   // finding your way around
-  header: { icon: 'menu-2', form: 'own' },
   libswitcher: { icon: 'books', group: 'browse' },
   libcard: { icon: 'id-badge-2', group: 'browse', hint: true },
   'q.all': { icon: 'inbox', group: 'browse', scroll: true },

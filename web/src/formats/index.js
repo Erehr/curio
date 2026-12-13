@@ -32,10 +32,6 @@ export function releaseMedia(m) {
 // Whether a player gave up on what the file holds, rather than on reaching it.
 export const cantDecode = (m) => m?.error?.code === MediaError.MEDIA_ERR_DECODE || m?.error?.code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED
 
-// the extensions of switched-off kinds: their files show as plain files, without a player or a preview of their own
-let formatsOff = new Set()
-export const setFormatsOff = (exts) => (formatsOff = new Set(exts || []))
-export const formatOff = (item) => !!item && formatsOff.has(item.ext)
 // the extensions a plugin's page draws thumbnails of
 let pagedExts = new Set()
 export const setPagedExts = (exts) => (pagedExts = new Set(exts || []))
@@ -43,7 +39,6 @@ export const setPagedExts = (exts) => (pagedExts = new Set(exts || []))
 export function kindOf(item) {
   if (!item) return 'none'
   const e = item.ext
-  if (formatsOff.has(e)) return 'other'
   if (e === 'url' || e === 'webloc') return 'link'
   // the engine tells TypeScript from video by the file's bytes (.ts, .mts)
   if (TEXT.includes(e) || item.kind === 'code') return 'text'

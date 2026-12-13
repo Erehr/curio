@@ -19,6 +19,7 @@ import { pickUpUi, openPrefs, withLibraryUi, sendUi, loadUi, receiveUi, WINDOW_I
 import { refreshSidebar, refreshSidebarSoon, clearRootDirs } from '../sidebar/sidebar.js'
 import { refreshLibraries, openLibrary, saveLinks, addPaths, pollStatus } from '../library/lifecycle.js'
 import { refreshDownloads, refreshDownloadThumbs, claimPageDownloads, notifyPageCancel } from '../tools/downloads.js'
+import { invalidateSeries } from '../reader/seriesState.js'
 
 window.addEventListener('focus', async () => {
   await pickUpUi()
@@ -74,6 +75,7 @@ async function runAfterOpen() {
   clearSelection()
   S.scanning = {}
   S.viewer = null
+  invalidateSeries()
   S.scope = { kind: 'all', id: 0 }
   S.sideSel = { kind: null, ids: [], anchor: null }
   if (!S.libOpen) {
@@ -177,6 +179,7 @@ export async function boot(mounted = Promise.resolve()) {
   })
   on('lib', (ev) => {
     if (ev.kind === 'changed') {
+      invalidateSeries()
       if (ev.ids?.length) invalidateItems(ev.ids)
       if (ev.ids?.includes(S.selected[S.selected.length - 1])) loadDetail()
       if (ev.structure) {

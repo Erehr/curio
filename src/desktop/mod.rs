@@ -31,7 +31,6 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::Arc;
-use std::time::Duration;
 
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
@@ -40,7 +39,7 @@ use tauri::Manager;
 use crate::core::api;
 use crate::core::library::instance;
 use crate::core::db::Db;
-use crate::core::library::{changes::Changed, settings::HashPolicy};
+use crate::core::library::changes::Changed;
 use crate::core::system::logging;
 use crate::core::session::Session;
 use crate::core::model::*;
@@ -540,6 +539,11 @@ pub fn run(mut opts: StartOptions) {
                     note_focus(w.app_handle());
                 }
             }
+            if let tauri::WindowEvent::Destroyed = e {
+                let state = w.app_handle().state::<AppState>();
+                state.plugin_windows.lock().remove(w.label());
+                state.tool_windows.lock().remove(w.label());
+            }
             if let tauri::WindowEvent::CloseRequested { api, .. } = e {
                 if w.label() == "main" && keeps_running(w.app_handle()) {
                     api.prevent_close();
@@ -775,6 +779,3 @@ pub fn run(mut opts: StartOptions) {
         }
     }
 }
-
-#[allow(dead_code)]
-fn _assert_types(_: Arc<()>, _: HashMap<(), ()>, _: Duration, _: HashPolicy) {}

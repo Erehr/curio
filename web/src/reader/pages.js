@@ -121,7 +121,6 @@ export class PagesReading {
     source.marks = new Set(this.marks.map((b) => b.page))
     this.grid.pictures = source
     this.grid.clear()
-    if (source.urlOf) this.shell.side.setPictures(source)
     this.shell.say('')
     const v = this.view_()
     this.surface.view.hidden = !!v.grid
@@ -144,7 +143,6 @@ export class PagesReading {
   showGrid(page) {
     this.surface.view.hidden = true
     this.grid.show(this.view_(), page)
-    this.shell.layoutSide()
     this.grid.view.focus({ preventScroll: true })
     this.tools()
   }
@@ -156,7 +154,6 @@ export class PagesReading {
     if (!chosen) this.ownWas.grid = false
     this.grid.hide()
     this.surface.view.hidden = false
-    this.shell.layoutSide()
     this.surface.set(this.view_())
     this.surface.goTo(page)
     this.surface.view.focus({ preventScroll: true })
@@ -483,7 +480,6 @@ export class PagesReading {
     else if (id === 'fit') this.own.fit = to || FITS[(FITS.indexOf(v.fit) + 1) % FITS.length]
     else return
     this.surface.set(this.view_())
-    if (id === 'rtl') this.shell.layoutSide()
     this.tools()
     this.saveSoon(true)
   }

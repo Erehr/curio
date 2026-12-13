@@ -236,8 +236,8 @@ pub fn raw_rule(setting: &str) -> Option<Rule> {
     Some(Rule { id: "library/raw-pairs".into(), exts, role: role.into(), templates, cover, verify: None })
 }
 
-/// The rules of Curio's own kinds of files, for the kinds switched on (by family id), in the order they are tried: a Live Photo's clip goes to its still before any rule can take the clip as an item.
-pub fn builtin_rules(on: &HashSet<String>) -> Vec<Rule> {
+/// The rules of Curio's own kinds of files, in the order they are tried: a Live Photo's clip goes to its still before any rule can take the clip as an item.
+pub fn builtin_rules() -> Vec<Rule> {
     let raw = crate::core::formats::image::RAW;
     let photos = ["heic", "heif", "hif", "jpg", "jpeg"];
     let pictures: Vec<&str> = raw.iter().chain(photos.iter()).chain(["tif", "tiff", "png", "psd"].iter()).copied().collect();
@@ -251,7 +251,7 @@ pub fn builtin_rules(on: &HashSet<String>) -> Vec<Rule> {
     ];
     let mut out = vec![];
     for (fam, role, exts, files, verify, cover) in specs {
-        let Some(f) = crate::core::formats::FAMILIES.iter().find(|f| f.id == fam).filter(|f| on.contains(f.id)) else { continue };
+        let Some(f) = crate::core::formats::FAMILIES.iter().find(|f| f.id == fam) else { continue };
         let d = CompanionDecl { role: role.into(), files: files.iter().map(|s| s.to_string()).collect(), cover, verify: verify.map(String::from) };
         let exts: Vec<String> = exts.iter().map(|e| e.to_string()).collect();
         if let Ok(r) = Rule::from_decl(&crate::core::formats::plugin_id(f), &exts, &d) {

@@ -39,15 +39,17 @@ const type = computed(() => baseOf(props.id))
 const info = computed(() => widgetInfo(props.id, S.contrib, S.sidebar.fields))
 
 // Remembered per placed widget: closed or open, and the preview's or note's height.
-const state = computed(() => {
+const state = computed(() => L().widgetState?.[props.id] || {})
+function setWidgetState(key, value) {
   const l = L()
   l.widgetState ||= {}
-  return (l.widgetState[props.id] ||= {})
-})
+  const st = (l.widgetState[props.id] ||= {})
+  st[key] = value
+}
 const COLLAPSED_FIRST = new Set(['exif.camera', 'w.file'])
 const collapsed = computed(() => !props.popup && (state.value.collapsed ?? COLLAPSED_FIRST.has(type.value)))
 function toggleCollapsed() {
-  state.value.collapsed = !collapsed.value
+  setWidgetState('collapsed', !collapsed.value)
   saveUi()
 }
 const HEADED = new Set(['w.tags', 'w.folders', 'w.properties', 'w.fields', 'w.file', 'w.parts'])
@@ -129,11 +131,13 @@ const bareName = () => {
   const n = a.value ? a.value.name : ''
   return extTail.value ? n.slice(0, -extTail.value.length) : n
 }
-watch([a, sum], ([x, s]) => {
-  name.value = bareName()
-  note.value = (s ? s.annotation : x?.annotation) || ''
-  url.value = (s ? s.url : x?.source_url) || ''
-}, { immediate: true })
+if (type.value === 'w.name' || type.value === 'w.annotation' || type.value === 'w.url') {
+  watch([a, sum], ([x, s]) => {
+    name.value = bareName()
+    note.value = (s ? s.annotation : x?.annotation) || ''
+    url.value = (s ? s.url : x?.source_url) || ''
+  }, { immediate: true })
+}
 function saveName() {
   if (!a.value || !canRename.value) return
   if (!name.value.trim()) name.value = bareName()
@@ -211,7 +215,7 @@ function commitNoteHeight(el) {
   if (!Number.isFinite(h) || h <= 0) return
   const clamped = Math.max(40, Math.min(1200, h))
   if (clamped !== state.value.height) {
-    state.value.height = clamped
+    setWidgetState('height', clamped)
     saveUi()
   }
 }
@@ -273,7 +277,7 @@ function resizePreview(e) {
   resizeOff?.()
   const y0 = e.clientY
   const h0 = state.value.height || 220
-  const move = (ev) => (state.value.height = Math.max(80, Math.min(800, h0 + ev.clientY - y0)))
+  const move = (ev) => setWidgetState('height', Math.max(80, Math.min(800, h0 + ev.clientY - y0)))
   const up = () => {
     resizeOff?.()
     saveUi()

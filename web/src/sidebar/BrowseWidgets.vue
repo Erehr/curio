@@ -53,11 +53,10 @@ const rowMenu = ref()
 const addLibMenu = ref()
 const libraries = computed(() => S.libraries)
 const renaming = ref(null)
-const ctx = ref(null)
 const newName = ref('')
 
 onMounted(() => {
-  if (['libswitcher', 'libcard', 'header', 'libraries', 'b.libswitch', 'm.libraries'].includes(props.id)) refreshLibraries()
+  if (['libswitcher', 'libcard', 'libraries', 'b.libswitch', 'm.libraries'].includes(props.id) && !S.libraries.length) refreshLibraries()
 })
 
 // ---------------------------------------------------------------- quick items
@@ -540,11 +539,7 @@ const label = computed(() => (LISTS.includes(listId.value) ? t(`sidebar.lists.${
 // every widget has an icon of its own, which is all the compact sidebar shows of it
 const icon = computed(() => ({ favorites: 'pin', libraries: 'books', quick: 'inbox', smart: 'layout-grid', folders: 'folder', tags: 'hash', locations: 'device-desktop', panels: 'puzzle', library: 'books', libcard: 'books', libswitcher: 'books' })[listId.value] || WIDGETS[props.id]?.icon || 'point')
 // ---------------------------------------------------------------- a section's heading folds it
-const sectionState = computed(() => {
-  const l = L()
-  l.widgetState ||= {}
-  return (l.widgetState['list.' + props.id] ||= {})
-})
+const sectionState = computed(() => L().widgetState?.['list.' + props.id] || {})
 const closed = computed(() => !!sectionState.value.collapsed && !q.value && !sideScoped())
 // the filter's options, as the search's scope: only empty folders, only folders of some colours
 const sideScopePop = ref()
@@ -552,7 +547,10 @@ const sideScopePop = ref()
 const railScope = ref(false)
 const clearSideScope = () => Object.assign(S.sideScope, { empty: null, colors: [] })
 function toggleSection() {
-  sectionState.value.collapsed = !sectionState.value.collapsed
+  const l = L()
+  l.widgetState ||= {}
+  const st = (l.widgetState['list.' + props.id] ||= {})
+  st.collapsed = !st.collapsed
   saveUi()
 }
 // the compact sidebar has no lists to narrow, so its filter lists what it finds above the box
@@ -618,20 +616,6 @@ function railClick(e) {
   </template>
   <button v-else-if="id === 'b.library'" class="icon-btn" v-tooltip.bottom="lay.libraryCompact ? $t('sidebar.tips.hideLibrary') : $t('sidebar.tips.compact')" @click="cycleLibrary"><AppIcon name="layout-sidebar" :size="18" /></button>
 
-  <!-- header: main menu, add, switch library, sidebar state -->
-  <div v-else-if="id === 'header'" class="p-header" :class="mode" data-window-drag>
-    <button class="icon-btn" v-tooltip.bottom="$t('sidebar.tips.menu')" @click="mainMenu.toggle($event)"><AppIcon name="menu-2" :size="18" /></button>
-    <template v-if="!rail">
-      <div class="grow" />
-      <button class="icon-btn" v-tooltip.bottom="$t('sidebar.tips.add')" @click="addMenu.toggle($event)"><AppIcon name="plus" :size="18" /></button>
-      <button class="icon-btn" v-tooltip.bottom="withKey($t('sidebar.tips.switchLibrary'), 'library.choose')" @click="libMenu.toggle($event)"><AppIcon name="arrows-exchange" :size="18" /></button>
-    </template>
-    <button class="icon-btn" v-tooltip.bottom="lay.libraryCompact ? $t('sidebar.tips.hideLibrary') : $t('sidebar.tips.compact')" @click="cycleLibrary"><AppIcon name="layout-sidebar" :size="18" /></button>
-    <AppMenu ref="mainMenu" :model="mainItems" />
-    <AppMenu ref="addMenu" :model="addItems" />
-    <AppMenu ref="libMenu" :model="libItems" />
-  </div>
-
   <!-- icon with a menu: in a toolbar on click, in the compact sidebar on hover or on click -->
   <template v-else-if="!isList && !qItem && id !== 'libfilter'">
     <template v-if="!(rail && emptyMenu && !S.customize)">
@@ -694,7 +678,6 @@ function railClick(e) {
       <div class="head row"><span class="sec-toggle" @click="toggleSection"><span class="section-title">{{ $t('sidebar.sections.favorites', { n: favorites.length }) }}</span><AppIcon name="caret-right-filled" :size="11" class="sec-caret" :class="{ open: !closed }" /></span><span class="grow" /></div>
       <div v-for="(f, i) in closed ? [] : favorites" :key="f.kind + f.id" class="fav-wrap" :data-drop="'fav:' + i">
         <div class="item" :class="{ active: favActive(f), 'side-cur': sideCurrent(`fav:${f.kind}:${f.id}`) }" :data-side-nav="`fav:${f.kind}:${f.id}`" :data-drop="f.drop || undefined" @click="openFav(f, true)" @pointerdown="dragFav($event, f, i)" @contextmenu.prevent="favMenu($event, f)">
-          <span class="caret-space" />
           <AppIcon :name="f.icon" :size="18" :style="{ color: f.color || undefined }" />
           <span class="name"><AppHighlight :text="f.name" :q="q" /></span>
           <span v-if="f.count != null" class="count">{{ cnt(f.count) }}</span>
@@ -708,7 +691,6 @@ function railClick(e) {
       <button class="icon-btn mini" v-tooltip="$t('sidebar.tips.addLibrary')" @click="addLibMenu.toggle($event)"><AppIcon name="plus" :size="14" /></button></div>
     <AppMenu ref="addLibMenu" :model="libAddItems" />
     <div v-for="(l, i) in closed ? [] : libraries" :key="l.path" class="item" :class="{ active: l.current, dim: !l.exists }" :data-drop="'lib:' + i" v-tooltip.bottom="{ value: String(l.path), showDelay: 600 }" @click="l.exists && libClick(l)" @pointerdown="dragLib($event, l, i)" @contextmenu.prevent="libMenuFor($event, l)">
-      <span class="caret-space" />
       <AppIcon :name="l.icon || 'books'" :size="18" :style="{ color: l.color || undefined }" />
       <span class="name">{{ l.name }}</span>
       <AppIcon v-if="l.openElsewhere" name="app-window" :size="14" class="faint" v-tooltip="$t('sidebar.tips.openElsewhere')" />
@@ -750,7 +732,7 @@ function railClick(e) {
       <button class="icon-btn mini" v-tooltip="withKey($t('sidebar.tips.newFolder'), 'folder.new')" @click="startNewFolder()"><AppIcon name="plus" :size="14" /></button></div>
     <BrowseWidgetsFolderNode v-for="(f, i) in closed ? [] : topFolders" :key="f.id" :folder="f" :depth="0" :filter="q" :first="i === 0" :tail="[]" />
     <div v-if="S.newFolder && S.newFolder.parent == null && !newFolderListed()" class="item tree" :style="treeRowStyle(0)">
-      <span class="caret-space" /><AppIcon name="folder" :size="18" />
+      <AppIcon name="folder" :size="18" />
       <InputText v-if="S.newFolder.name == null" v-focus v-model="newName" class="field inline" :placeholder="$t('sidebar.folderName')" @keydown.enter="endNewFolder" @keydown.esc="newName = ''; S.newFolder = null" @blur="endNewFolder" />
       <span v-else class="name">{{ S.newFolder.name }}</span>
     </div>
@@ -760,7 +742,7 @@ function railClick(e) {
     <template v-if="S.sidebar.tags.length">
       <div class="head row"><span class="sec-toggle" @click="toggleSection"><span class="section-title">{{ $t('sidebar.sections.tags') }}</span><AppIcon name="caret-right-filled" :size="11" class="sec-caret" :class="{ open: !closed }" /></span><span class="grow" /></div>
       <div v-for="t in closed ? [] : tags" :key="t.id" class="item" :data-side-nav="'tag:' + t.id" :class="{ active: S.scope.kind === 'tag' && S.scope.id === t.id, 'side-cur': sideCurrent('tag:' + t.id) }" :data-drop="'tag:' + t.id" @click="clickTag($event, t)">
-        <span class="caret-space" /><AppIcon name="bookmark" :size="16" :style="{ color: tagColor(t) || undefined }" /><span class="name"><AppHighlight :text="t.name" :q="q" /></span><span class="count">{{ cnt(t.count) }}</span>
+        <AppIcon name="bookmark" :size="16" :style="{ color: tagColor(t) || undefined }" /><span class="name"><AppHighlight :text="t.name" :q="q" /></span><span class="count">{{ cnt(t.count) }}</span>
       </div>
     </template>
   </template>
@@ -794,17 +776,14 @@ function railClick(e) {
     <template v-for="p in S.contrib.panels" :key="`${p.plugin}/${p.id}`">
       <div class="head row"><span class="section-title grow">{{ p.title }}</span></div>
       <div v-if="p.text" class="faint small pad">{{ p.text }}</div>
-      <div v-for="f in p.filters" :key="f.label" class="item" @click="usePanelFilter(f)"><span class="caret-space" /><AppIcon name="filter" /><span class="name">{{ f.label }}</span></div>
+      <div v-for="f in p.filters" :key="f.label" class="item" @click="usePanelFilter(f)"><AppIcon name="filter" /><span class="name">{{ f.label }}</span></div>
     </template>
   </template>
 
-  <AppMenu ref="rowMenu" :model="() => rowItems" />
+  <AppMenu v-if="isList || qItem" ref="rowMenu" :model="() => rowItems" />
 </template>
 
 <style scoped>
-.p-header { display: flex; align-items: center; gap: calc(0.28rem * var(--g)); height: round(3.36rem, 1px); padding: 0; flex: none; }
-.p-header.rail { flex-direction: column; height: auto; padding: calc(0.7rem * var(--g)) 0 calc(0.42rem * var(--g)); }
-.p-header.bar { height: auto; padding: 0; }
 .rail-btn { flex: none; align-self: center; width: round(2.38rem, 1px); height: round(2.38rem, 1px); margin: 1px auto; display: flex; }
 .rail-btn.wide { width: auto; padding: 0 calc(0.56rem * var(--g)); margin: 0; }
 .rail-btn.warn { color: var(--warning); }
@@ -837,7 +816,6 @@ function railClick(e) {
 .stars { display: inline-flex; align-items: center; gap: 0.14rem; color: var(--text-muted); }
 .stars .dim { opacity: 0.3; }
 .auto-tag-ico { color: var(--text-faint); flex: none; opacity: 0.75; }
-.caret-space { display: none; }
 .caret { position: absolute; top: 0; bottom: 0; width: round(0.84rem, 1px); display: inline-flex; align-items: center; justify-content: center; color: var(--text-faint); cursor: pointer; transition: color var(--anim); }
 .caret:hover { color: var(--text); }
 .guide { position: absolute; top: 0; bottom: 0; width: 1px; background: color-mix(in srgb, var(--text) 16%, transparent); pointer-events: none; }

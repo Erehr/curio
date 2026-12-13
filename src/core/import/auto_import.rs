@@ -9,7 +9,6 @@
 //! allows it; one that arrives any other way waits for the person to allow it.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -354,18 +353,6 @@ fn test(c: &Condition, f: &Facts) -> bool {
     }
 }
 
-pub fn rule_matches(rule: &Rule, f: &Facts) -> bool {
-    let usable: Vec<&Condition> = rule.conditions.iter().filter(|c| complete(c)).collect();
-    if usable.is_empty() {
-        return false;
-    }
-    if rule.matching == "any" {
-        usable.iter().any(|c| test(c, f))
-    } else {
-        usable.iter().all(|c| test(c, f))
-    }
-}
-
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Outcome {
     pub skip: bool,
@@ -373,38 +360,6 @@ pub struct Outcome {
     pub tags: Vec<String>,
     pub rating: i64,
     pub note: String,
-}
-
-/// Rules run top to bottom: a later match replaces the destination; tags add up.
-pub fn decide(w: &Watch, f: &Facts) -> Outcome {
-    let mut o = Outcome { folder: w.folder, tags: w.tags.clone(), ..Default::default() };
-    for r in w.rules.iter().filter(|r| r.enabled) {
-        if !rule_matches(r, f) {
-            continue;
-        }
-        if r.skip {
-            o.skip = true;
-            return o;
-        }
-        if r.folder.is_some() {
-            o.folder = r.folder;
-        }
-        for t in &r.tags {
-            if !o.tags.contains(t) {
-                o.tags.push(t.clone());
-            }
-        }
-        if r.rating > 0 {
-            o.rating = r.rating;
-        }
-        if !r.note.is_empty() {
-            o.note = r.note.clone();
-        }
-        if r.stop {
-            break;
-        }
-    }
-    o
 }
 
 // ------------------------------------------------------------------ file selection
@@ -430,15 +385,6 @@ fn glob_regex(pattern: &str) -> Option<regex::Regex> {
 
 fn list_of(s: &str) -> Vec<String> {
     s.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect()
-}
-
-pub fn selected(w: &Watch, f: &Facts) -> bool {
-    let exts = list_of(&w.extensions);
-    if !exts.is_empty() && !exts.iter().any(|e| e.trim_start_matches('.').eq_ignore_ascii_case(&f.ext)) {
-        return false;
-    }
-    let rel = if f.relpath.is_empty() { f.filename.clone() } else { format!("{}/{}", f.relpath, f.filename) };
-    !list_of(&w.ignore).iter().filter_map(|p| glob_regex(p)).any(|re| re.is_match(&f.filename) || re.is_match(&rel))
 }
 
 fn walk(dir: &Path, recursive: bool, out: &mut Vec<(PathBuf, std::fs::Metadata)>) {
@@ -482,19 +428,6 @@ pub fn allow(prints: &[String]) {
 }
 
 // ------------------------------------------------------------------ running
-
-fn file_hash(p: &Path) -> Option<blake3::Hash> {
-    let mut f = std::fs::File::open(p).ok()?;
-    let mut h = blake3::Hasher::new();
-    let mut buf = vec![0u8; 1 << 20];
-    loop {
-        let n = f.read(&mut buf).ok()?;
-        if n == 0 {
-            return Some(h.finalize());
-        }
-        h.update(&buf[..n]);
-    }
-}
 
 fn mtime_ms(md: &std::fs::Metadata) -> i64 {
     md.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as i64).unwrap_or(0)
@@ -546,8 +479,8 @@ fn after_import(w: &Watch, file: &Path, root: &Path, md: &std::fs::Metadata, cop
                 return Err("changed since it was imported, so it was kept".into());
             }
             let copy = copy.ok_or("the library's copy couldn't be found, so the original was kept")?;
-            let original = file_hash(file);
-            if original.is_none() || original != file_hash(copy) {
+            let original = filesystem::content_hash(file).ok();
+            if original.is_none() || original != filesystem::content_hash(copy).ok() {
                 return Err("the library's copy doesn't match, so the original was kept".into());
             }
             filesystem::to_recycle_bin(file)?;
@@ -751,23 +684,6 @@ impl Schedule {
         let notify_empty = out.ids.is_empty();
         Ok((out, notify_empty))
     }
-}
-
-/// As `run`, with the rules grouping files into one item: the files a rule gives an imported one come with it, whatever the watch takes, and go the way of its original.
-pub fn run_with(db: &mut Db, paths: &LibraryPaths, cfg: &AutoImportConfig, approved: &HashSet<String>, style: crate::core::store::SuffixStyle, now: i64, rules: &[crate::core::grouping::companions::Rule]) -> DbResult<RunResult> {
-    let mut out = RunResult::default();
-    if !cfg.enabled {
-        return Ok(out);
-    }
-    for w in cfg.watches.iter().filter(|w| w.enabled) {
-        if !approved.contains(&fingerprint(w)) || watch_problem(&w.path, &paths.root).is_some() {
-            continue;
-        }
-        if let Err(e) = run_watch(db, paths, w, style, now, rules, false, &mut out) {
-            out.messages.push(format!("{}: {e}", w.path.trim()));
-        }
-    }
-    Ok(out)
 }
 
 /// Where a watched file stands: seen whole for long enough, still settling, or imported before and left in place.

@@ -132,10 +132,6 @@ pub(super) struct DecodedJpeg {
 
 /// A JPEG read at the smallest of 1/1, 1/2, 1/4 or 1/8 size that still covers `max`: a 7000 x 5000
 /// photo meant for a 1400 px window costs a quarter of the full decode or less.
-pub fn decode_jpeg_scaled(src: &Path, max: u32) -> Result<DynamicImage, String> {
-    decode_jpeg_scaled_full(src, max).map(|d| d.img)
-}
-
 pub(super) fn decode_jpeg_scaled_full(src: &Path, max: u32) -> Result<DecodedJpeg, String> {
     let reader = std::fs::File::open(src).map(std::io::BufReader::new).map_err(|e| e.to_string())?;
     jpeg_scaled(reader, max, None)

@@ -229,13 +229,16 @@ impl Db {
                         self.conn.query_row("SELECT count(*) FROM field_values WHERE field_id = ?", [id], |r| r.get(0)).map_err(e)?;
                     if n > 0 {
                         // keep values readable: never reinterpret stored data
-                        d.ftype = old.ftype;
+                        d.ftype = old.ftype.clone();
                     }
                 }
                 // keep the original owner so plugin removal doesn't orphan user-owned data and vice versa
                 d.owner = if adopt { def.owner.clone() } else { owner.clone() };
                 d.shared_with = old.shared_with.into_iter().filter(|s| s != &d.owner && s != "curio.reader" && s != "curio.models").collect();
                 let json = serde_json::to_string(&d).map_err(e)?;
+                if json == old_json && d.ftype == old.ftype && d.owner == owner {
+                    return Ok(id);
+                }
                 self.conn
                     .execute(
                         "UPDATE fields SET def = ?, type = ?, owner = ?, updated_at = ?, schema_version = schema_version + 1 WHERE id = ?",

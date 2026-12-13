@@ -238,7 +238,6 @@ watch(() => S.toolWindow?.drop?.seq, () => {
 })
 
 onMounted(() => {
-  refreshDownloads()
   focusBox()
 })
 

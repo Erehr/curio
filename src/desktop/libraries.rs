@@ -354,7 +354,9 @@ pub(super) async fn open_library(app: tauri::AppHandle, state: tauri::State<'_, 
 pub(super) async fn new_library(app: tauri::AppHandle, state: tauri::State<'_, AppState>, name: String, choose: bool) -> Result<Option<String>, api::ApiError> {
     let folder = format!("{}{}", crate::core::import::sanitize_name(name.trim()), instance::LIBRARY_SUFFIX);
     let base = if choose {
-        match rfd::FileDialog::new().set_title(crate::desktop::locale::text("dialog.libraryFolder", &[("folder", &folder)])).pick_folder() {
+        let title = crate::desktop::locale::text("dialog.libraryFolder", &[("folder", &folder)]);
+        let picked = tauri::async_runtime::spawn_blocking(move || rfd::FileDialog::new().set_title(title).pick_folder()).await.map_err(|e| api::ApiError::from(e.to_string()))?;
+        match picked {
             Some(d) => d,
             None => return Ok(None),
         }
@@ -372,7 +374,8 @@ pub(super) async fn new_library(app: tauri::AppHandle, state: tauri::State<'_, A
 
 #[tauri::command]
 pub(super) async fn open_library_dialog(app: tauri::AppHandle, state: tauri::State<'_, AppState>) -> Result<bool, api::ApiError> {
-    match rfd::FileDialog::new().set_title(crate::desktop::locale::text("dialog.openLibrary", &[])).pick_folder() {
+    let picked = tauri::async_runtime::spawn_blocking(|| rfd::FileDialog::new().set_title(crate::desktop::locale::text("dialog.openLibrary", &[])).pick_folder()).await.map_err(|e| api::ApiError::from(e.to_string()))?;
+    match picked {
         Some(d) => {
             if let Some(said) = crate::core::db::Db::floor_refusal(&d.join("library.db")) {
                 return Err(api::ApiError::said("failed", said));

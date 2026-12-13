@@ -13,11 +13,6 @@ use crate::core::thumbs::links::url_from_file;
 use crate::core::thumbs::ThumbResult;
 use crate::core::thumbs::ExternalHandler;
 
-/// Decode any supported source into an image.
-pub fn decode_source(src: &Path, ext: &str, kind: AssetKind, max: u32, handlers: &[ExternalHandler], tmp_dir: &Path) -> Result<DynamicImage, String> {
-    decode_full(src, ext, kind, max, handlers, tmp_dir, None).map(|(i, _)| i)
-}
-
 /// An archive's first picture in reading order; a JPEG page is decoded at the fraction of its size that still covers `max`, a quarter or less of a full page's work.
 fn archive_cover(src: &Path, max: u32) -> Result<(DynamicImage, Option<Vec<u8>>), String> {
     let bytes = crate::core::archive::first_picture(src).ok_or("no image inside archive")?;
@@ -308,11 +303,4 @@ fn run_handler(h: &ExternalHandler, src: &Path, tmp_dir: &Path, max: u32) -> Res
     };
     let _ = std::fs::remove_file(&out);
     img
-}
-
-/// The colour profile a picture carries. Copies made from it keep it, or the window would show them in other colours than the file itself (a wide-gamut photo turns darker when zooming swaps the copy for the file).
-pub fn source_icc(src: &Path) -> Option<Vec<u8>> {
-    use image::ImageDecoder;
-    let mut d = image::ImageReader::open(src).ok()?.with_guessed_format().ok()?.into_decoder().ok()?;
-    d.icc_profile().ok().flatten().filter(|p| !p.is_empty())
 }
