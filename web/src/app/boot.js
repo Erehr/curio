@@ -9,6 +9,7 @@ import { serveWindowApi } from './windowRequests.js'
 import { S, folderOpen } from './state.js'
 import { toast } from './notify.js'
 import { clearSelection, loadDetail, selectOnly } from '../library/selection.js'
+import { resetFilters } from '../library/navigation.js'
 import { loadSavedFilters } from '../filters/query.js'
 import { resetResults, requestSearch, reshapeSoon, patchCardMeta, searchSoon, invalidateItems } from '../library/results.js'
 import { edit } from '../library/edits.js'
@@ -73,13 +74,23 @@ async function runAfterOpen() {
   resetResults()
   clearRootDirs()
   clearSelection()
+  resetFilters()
+  S.search = ''
+  S.back = []
+  S.fwd = []
   S.scanning = {}
   S.viewer = null
+  S.view = 'grid'
+  S.viewRun = null
+  S.tagFocus = null
+  S.tagTitle = ''
+  S.sideKey = null
+  S.sideFocus = false
+  S.scrollTo = 0
   invalidateSeries()
   S.scope = { kind: 'all', id: 0 }
   S.sideSel = { kind: null, ids: [], anchor: null }
   if (!S.libOpen) {
-    S.view = 'grid'
     S.sidebar = { counts: {}, folders: [], tags: [], tagGroups: [], smart: [], roots: [], fields: [], history: [], favorites: [] }
     return
   }
