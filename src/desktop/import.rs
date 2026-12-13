@@ -271,14 +271,3 @@ pub(super) async fn copy_files(state: tauri::State<'_, AppState>, ids: Vec<i64>)
     cb.set().file_list(&files).map_err(|e| e.to_string())?;
     Ok(files.len())
 }
-
-/// Small files kept with the library: `actions`, and `layout` (its own layouts, view and pinned filters, used while Settings › Layout keeps one for each library). (Saved filters have their own command.)
-#[tauri::command]
-pub(super) async fn library_json(state: tauri::State<'_, AppState>, name: String, set: Option<serde_json::Value>) -> R<serde_json::Value> {
-    let empty = match name.as_str() {
-        "actions" => serde_json::json!([]),
-        "layout" => serde_json::Value::Null,
-        _ => return Err(format!("unknown library file {name}")),
-    };
-    crate::core::session::reads::library_file(&state, &name, set, empty)
-}

@@ -183,12 +183,14 @@ pub(super) fn serve(app: &tauri::AppHandle, path: &str, range: Option<&str>) -> 
         ["a", id, size, rest @ ..] if !rest.is_empty() => {
             let joined = rest.join("/");
             let Some(name) = crate::core::plugins::pages::percent_decode(&joined) else { return http_response(404, "text/plain", vec![]) };
-            let mut r = crate::desktop::plugin_pages::serve_archive_entry(app, id.parse().unwrap_or(0), &name, size.parse().unwrap_or(0));
-            r.headers_mut().insert("Access-Control-Allow-Origin", tauri::http::HeaderValue::from_static(APP_ORIGIN));
-            if r.status() == 200 {
-                r.headers_mut().insert("Cache-Control", tauri::http::HeaderValue::from_static("private, max-age=31536000, immutable"));
+            match media::archive_entry(&st, id.parse().unwrap_or(0), &name, size.parse().unwrap_or(0)) {
+                Some((mime, bytes)) => {
+                    let mut r = http_response(200, mime, bytes);
+                    r.headers_mut().insert("Cache-Control", tauri::http::HeaderValue::from_static("private, max-age=31536000, immutable"));
+                    r
+                }
+                None => http_response(404, "text/plain", vec![]),
             }
-            r
         }
         // /m/<id>/<rel...> — a 3D model and its grouped members or sibling materials, buffers and textures
         ["m", id, rest @ ..] if !rest.is_empty() => match media::model_file(&st, id.parse().unwrap_or(0), &rest.join("/")) {

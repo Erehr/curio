@@ -115,6 +115,12 @@ impl Db {
         self.refresh_fts(ids)
     }
 
+    /// Updates rating, annotation and source URL together without rebuilding FTS; caller refreshes FTS once after merging.
+    pub(crate) fn set_merged_meta(&self, id: AssetId, rating: i64, annotation: &str, source_url: &str) -> DbResult<()> {
+        self.conn.execute("UPDATE assets SET rating = ?, annotation = ?, source_url = ? WHERE id = ?", params![rating, annotation, source_url, id]).map_err(e)?;
+        self.touch(&[id])
+    }
+
     /// Trash is a flag in the index. Files on disk are never deleted by the app.
     pub fn set_deleted(&self, ids: &[AssetId], deleted: bool) -> DbResult<()> {
         let mut st = self.conn.prepare_cached("UPDATE assets SET deleted = ? WHERE id = ?").map_err(e)?;

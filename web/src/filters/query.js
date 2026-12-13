@@ -149,12 +149,12 @@ export const fieldPickActive = (c) => !!c && (c.values?.length > 0 || c.not?.len
 
 /** Saved filter sets are kept with the library. */
 export async function loadSavedFilters() {
-  const list = await call('saved_filters', { set: null }).catch(() => [])
+  const list = await call('library_json', { name: 'filter-sets', set: null }).catch(() => [])
   S.savedFilters = list
 }
 export function storeSavedFilters(list) {
   S.savedFilters = list
-  return run('saved_filters', { set: list })
+  return run('library_json', { name: 'filter-sets', set: list })
 }
 
 // ------------------------------------------------------------------ what plain words search

@@ -26,8 +26,8 @@ import FieldEditor from './FieldEditor.vue'
 import ItemPreview from '../formats/ItemPreview.vue'
 import ReaderReadingWidget from '../reader/ReaderReadingWidget.vue'
 import ReaderSeriesWidget from '../reader/ReaderSeriesWidget.vue'
-import { KIND_ICON, fitBox, thumbOf } from '../formats/index.js'
-import { asset as a, detail as d, fieldValues as values, fmtDate, fmtDur, fmtSize, hasDimensions, pageCount, selectedIds as ids, userFields, pluginFieldsOf, widgetEmpty } from './itemSelectors.js'
+import { KIND_ICON, fitBox, fmtTime, thumbOf } from '../formats/index.js'
+import { asset as a, detail as d, fieldValues as values, fmtDate, fmtSize, hasDimensions, pageCount, selectedIds as ids, userFields, pluginFieldsOf, widgetEmpty } from './itemSelectors.js'
 import { t, hasText } from '../shared/i18n.js'
 import { numberText, percentText } from '../shared/numbers.js'
 
@@ -360,14 +360,14 @@ const partTip = (p) => (p.status === 'Ok' ? p.name : p.status === 'Offline' ? t(
 
       <div v-else-if="type === 'w.properties' && many" class="props">
         <div class="kv"><span>{{ $t('inspector.props.size') }}</span><span class="mono">{{ fmtSize(sum.size) }}</span></div>
-        <div v-if="sum.duration" class="kv"><span>{{ $t('inspector.props.duration') }}</span><span class="mono">{{ fmtDur(sum.duration) }}</span></div>
+        <div v-if="sum.duration" class="kv"><span>{{ $t('inspector.props.duration') }}</span><span class="mono">{{ fmtTime(sum.duration, true) }}</span></div>
         <div v-if="kindsText" class="kv"><span>{{ $t('inspector.props.types') }}</span><span class="mono long">{{ kindsText }}</span></div>
       </div>
 
       <template v-else-if="type === 'w.properties'">
         <div class="props">
           <div v-if="hasDimensions(a)" class="kv"><span>{{ $t('inspector.props.dimensions') }}</span><span class="mono">{{ a.width }} × {{ a.height }}</span></div>
-          <div v-if="a.duration" class="kv"><span>{{ $t('inspector.props.duration') }}</span><span class="mono">{{ fmtDur(a.duration) }}</span></div>
+          <div v-if="a.duration" class="kv"><span>{{ $t('inspector.props.duration') }}</span><span class="mono">{{ fmtTime(a.duration, true) }}</span></div>
           <div class="kv"><span>{{ $t('inspector.props.size') }}</span><span class="mono">{{ fmtSize(a.size) }}</span></div>
           <div class="kv"><span>{{ $t('inspector.props.type') }}</span><span class="mono">{{ a.ext.toUpperCase() }}</span></div>
           <div class="kv"><span>{{ $t('inspector.props.added') }}</span><span class="mono">{{ fmtDate(a.added_at) }}</span></div>
@@ -390,7 +390,7 @@ const partTip = (p) => (p.status === 'Ok' ? p.name : p.status === 'Offline' ? t(
         <button class="icon-btn flag-btn" :class="{ exp: isExp }" v-tooltip="withKey($t('inspector.explicit'), 'rating.explicit')" :aria-label="$t('inspector.explicit')" :aria-pressed="isExp" @click="toggleExp"><AppIcon name="shield-exclamation" :size="17" /></button>
       </div>
       <div v-else-if="type === 'w.dimensions' && hasDimensions(a)" class="kv"><span>{{ $t('inspector.props.dimensions') }}</span><span class="mono">{{ a.width }} × {{ a.height }}</span></div>
-      <div v-else-if="type === 'w.duration' && a.duration" class="kv"><span>{{ $t('inspector.props.duration') }}</span><span class="mono">{{ fmtDur(a.duration) }}</span></div>
+      <div v-else-if="type === 'w.duration' && a.duration" class="kv"><span>{{ $t('inspector.props.duration') }}</span><span class="mono">{{ fmtTime(a.duration, true) }}</span></div>
       <div v-else-if="type === 'w.pages' && pageCount" class="kv"><span>{{ $t('inspector.props.pages') }}</span><span class="mono">{{ pageCount }}</span></div>
       <div v-else-if="type === 'w.size'" class="kv"><span>{{ $t('inspector.props.size') }}</span><span class="mono">{{ fmtSize(shown.size) }}</span></div>
       <div v-else-if="type === 'w.type'" class="kv"><span>{{ $t('inspector.props.type') }}</span><span class="mono">{{ a.ext.toUpperCase() }}</span></div>

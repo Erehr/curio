@@ -87,10 +87,15 @@ pub(super) async fn contributions(state: tauri::State<'_, AppState>) -> R<serde_
     reads::contributions(&state, &crate::desktop::config::load_config().disabled_downloaders)
 }
 
-/// Saved filter sets live with the library, in `filter-sets.json`.
+/// Small JSON files kept with the library: `actions`, `layout`, and `filter-sets`.
 #[tauri::command]
-pub(super) async fn saved_filters(state: tauri::State<'_, AppState>, set: Option<serde_json::Value>) -> R<serde_json::Value> {
-    reads::library_file(&state, "filter-sets", set, serde_json::json!([]))
+pub(super) async fn library_json(state: tauri::State<'_, AppState>, name: String, set: Option<serde_json::Value>) -> R<serde_json::Value> {
+    let empty = match name.as_str() {
+        "actions" | "filter-sets" => serde_json::json!([]),
+        "layout" => serde_json::Value::Null,
+        other => return Err(format!("unknown library file {other}")),
+    };
+    reads::library_file(&state, &name, set, empty)
 }
 
 #[tauri::command]

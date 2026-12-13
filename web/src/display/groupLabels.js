@@ -1,10 +1,11 @@
 // Section heading labels for Group by spans and lazy cover fetching for Subfolders (folders and location directories).
-import { markRaw, ref } from 'vue'
+import { computed, markRaw, ref, watch } from 'vue'
 import { S, folderOpen, rootOpen } from '../app/state.js'
 import { call } from '../platform/ipc.js'
 import { thumbUrl } from '../platform/fileUrls.js'
 import { setScope } from '../library/navigation.js'
-import { directRootDirs, deleteSide } from '../sidebar/sidebar.js'
+import { clearSelection } from '../library/selection.js'
+import { directRootDirs, deleteSide, loadRootDirs } from '../sidebar/sidebar.js'
 import { edit, pickFolderCover, resetFolderCover } from '../library/edits.js'
 import { shortcutLabel } from '../app/shortcuts.js'
 import { t } from '../shared/i18n.js'
@@ -224,4 +225,56 @@ async function flushCovers() {
     }
   }
   if (changed) subCoversVer.value++
+}
+
+/** Subfolder listing, selection and context-menu state shared by grid and spectrum views. */
+export function useSubfolders(lay, subMenu, { scopeSource = () => S.resultsScope, onScopeChange } = {}) {
+  watch(
+    () => [S.scope.kind, S.scope.id],
+    ([kind, id]) => {
+      if (kind === 'root' || kind === 'rootdir') loadRootDirs(id)
+    },
+    { immediate: true },
+  )
+  const subs = computed(() => (lay.value.showSubfolders === false ? [] : scopeSubs()))
+  const hasSubs = computed(() => subs.value.length > 0)
+  const pickedSub = ref(null)
+  const subMenuTarget = ref(null)
+  let firstSubClick = null
+  const clearPickedSub = () => {
+    pickedSub.value = null
+    firstSubClick = null
+  }
+  watch(scopeSource, () => {
+    clearPickedSub()
+    onScopeChange?.()
+  })
+  watch(() => S.selected.length, (n) => {
+    if (n) pickedSub.value = null
+  })
+  function pickSub(e, sub) {
+    if (e.detail === 1) firstSubClick = sub.key
+    S.sideFocus = false
+    pickedSub.value = sub.key
+    clearSelection()
+  }
+  function goSub(sub) {
+    clearPickedSub()
+    openSubfolder(sub)
+  }
+  function openSub(e, sub) {
+    if (e.detail >= 2 && firstSubClick !== sub.key) return
+    goSub(sub)
+  }
+  function openSubMenu(e, sub) {
+    if (sub.kind !== 'folder') return
+    S.sideFocus = false
+    pickedSub.value = sub.key
+    clearSelection()
+    subMenuTarget.value = sub
+    subMenu.value.show(e)
+  }
+  const subMenuItems = () => subfolderMenuItems(subMenuTarget.value)
+  const subCount = (sub) => coverOf(sub)?.count ?? sub.count
+  return { subs, hasSubs, pickedSub, clearPickedSub, pickSub, goSub, openSub, openSubMenu, subMenuItems, subCount }
 }

@@ -1,8 +1,6 @@
 //! Plugin pages: their `plugin://` addresses, what they may call and the files they read and write.
 
-use crate::desktop::settings::saved_look;
-use crate::desktop::app_windows::{configure_webview, raise, reveal_fallback};
-use crate::desktop::background;
+use crate::desktop::app_windows::raise;
 use crate::desktop::PluginWin;
 use crate::desktop::FileToken;
 use crate::desktop::api_host::AppHost;
@@ -22,8 +20,6 @@ use crate::core::plugins;
 use crate::desktop::protocol::APP_ORIGIN;
 use crate::core::session::media;
 use crate::desktop::protocol::serve_file_for;
-use crate::desktop::protocol::browser_args;
-use crate::desktop::config::own_data;
 use crate::desktop::process::new_token;
 use crate::desktop::api_host::window_call;
 
@@ -352,19 +348,7 @@ pub(super) async fn plugin_window(app: tauri::AppHandle, state: tauri::State<'_,
     let label = format!("{PLUGIN_WINDOW_PREFIX}{}", fastrand::u32(..));
     state.plugin_windows.lock().insert(label.clone(), PluginWin { plugin: plugin.clone(), window: w.id.clone(), page: w.page.clone(), title: w.title.clone(), library_id: state.library_id(), run });
     let url = format!("index.html?plugin={}&page={}", p.manifest.id, w.id);
-    let built = crate::desktop::system::material::sized(crate::desktop::system::material::frame(own_data(tauri::WebviewWindowBuilder::new(&app, label, tauri::WebviewUrl::App(url.into())))), &app, w.width.unwrap_or(900).clamp(320, 4000) as f64, w.height.unwrap_or(640).clamp(240, 3000) as f64)
-        .focused(!background())
-        .always_on_bottom(background())
-        .visible(false)
-        .title(&w.title)
-        .additional_browser_args(&browser_args())
-        .min_inner_size(320.0, 240.0)
-        .build()
-        .map_err(|e| e.to_string())?;
-    crate::desktop::system::material::apply(&built, saved_look());
-    configure_webview(&built);
-    reveal_fallback(&built);
-    Ok(())
+    crate::desktop::app_windows::open_secondary_window(&app, label, url, &w.title, w.width.unwrap_or(900).clamp(320, 4000) as f64, w.height.unwrap_or(640).clamp(240, 3000) as f64)
 }
 
 /// What a Window plugin's window shows: the plugin, its page and title, and what it was opened for.
@@ -424,58 +408,20 @@ fn serve_item_file(app: &tauri::AppHandle, id: &str, rest: &str, range: Option<&
     if let Some(entry) = rel.strip_prefix("~entry/") {
         let (size, name) = entry.split_once('/').unwrap_or(("0", entry));
         let Some(name) = plugins::pages::percent_decode(name) else { return missing() };
-        return kept(serve_archive_entry(app, t.item, &name, size.parse().unwrap_or(0)));
+        return match media::archive_entry(&st, t.item, &name, size.parse().unwrap_or(0)) {
+            Some((mime, bytes)) => kept(page_response(200, mime, bytes, Some(ITEM_FILE_CSP.into()))),
+            None => missing(),
+        };
     }
-    // a file grouped into the item, by its name, wherever it is and whatever the page's formats; a model names its textures with the folders they were in when it was made
-    let Ok(Some(file)) = app.state::<AppState>().read(|db| Ok(db.abs_path(t.item))) else { return missing() };
-    let (Some(dir), Ok(own)) = (file.parent(), file.canonicalize()) else { return missing() };
-    let decoded_rel = plugins::pages::percent_decode(rel);
-    let file = if let Some(f) = plugins::pages::page_file(dir, rel).filter(|f| *f == own) {
-        f
-    } else if decoded_rel.as_deref().is_some_and(|r| !r.contains('/') && !r.contains('\\') && t.own_names.iter().any(|n| n == r)) && own.is_file() {
-        // the item was renamed while a plugin page was still reading slices of it via its previous address
-        own
-    } else {
-        let wanted = plugins::pages::percent_decode(rel).unwrap_or_default().to_lowercase();
-        let wanted = wanted.rsplit('/').next().unwrap_or_default().to_string();
-        let member = app
-            .state::<AppState>()
-            .read(|db| {
-                let parts = db.members_of(t.item)?;
-                if parts.is_empty() {
-                    return Ok(None);
-                }
-                let ids: Vec<_> = parts.iter().map(|p| p.id).collect();
-                let paths = db.abs_paths(&ids);
-                Ok(ids.into_iter().filter_map(|pid| paths.get(&pid).cloned()).find(|f| f.file_name().is_some_and(|n| n.to_string_lossy().to_lowercase() == wanted)))
-            })
-            .ok()
-            .flatten();
-        let beside = |rel: &str| plugins::pages::page_file(dir, rel).filter(|f| t.siblings && companion(app, &t.plugin, rel, f));
-        // a texture named with a folder it is no longer in is looked for by its name beside the model
-        let flat = rel.rsplit('/').next().unwrap_or(rel);
-        let Some(f) = member.filter(|f| f.is_file()).or_else(|| beside(rel)).or_else(|| (flat != rel).then(|| beside(flat)).flatten()) else { return missing() };
-        f
-    };
+    let plugin_exts: Vec<String> = page_plugin(&st, &t.plugin)
+        .map(|p| p.manifest.formats.iter().flat_map(|f| f.exts.iter().map(|e| e.trim_start_matches('.').to_lowercase())).collect())
+        .unwrap_or_default();
+    let Some(file) = media::resolve_item_file(&st, t.item, rel, &t.own_names, t.siblings, |ext| plugin_exts.iter().any(|e| e == ext)) else { return missing() };
     let mut r = serve_file_for(&file, plugins::pages::page_mime(&file), range, "*");
     if let Ok(v) = tauri::http::HeaderValue::from_str(ITEM_FILE_CSP) {
         r.headers_mut().insert("Content-Security-Policy", v);
     }
     r
-}
-
-/// A file a format's page may load from beside its item, as a model's textures and materials: never in a hidden folder or hidden itself, at most three folders down, and of a kind such a page needs.
-fn companion(app: &tauri::AppHandle, plugin: &str, rel: &str, file: &Path) -> bool {
-    let rel = plugins::pages::percent_decode(rel).unwrap_or_default();
-    let segs: Vec<&str> = rel.split('/').collect();
-    if segs.len() > 4 || segs.iter().any(|s| s.starts_with('.')) {
-        return false;
-    }
-    let ext = file.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
-    if matches!(ext.as_str(), "mtl" | "bin" | "tga" | "dds" | "ktx" | "ktx2" | "hdr" | "exr") || kind_for_ext(&ext) == AssetKind::Image {
-        return true;
-    }
-    page_plugin(&app.state::<AppState>(), plugin).is_ok_and(|p| p.manifest.formats.iter().any(|f| f.exts.iter().any(|e| e.trim_start_matches('.').eq_ignore_ascii_case(&ext))))
 }
 
 /// A successful answer the web view may keep: its address names the item's version (`?v=`), so a changed file gets another address.
@@ -484,51 +430,6 @@ fn kept(mut r: tauri::http::Response<Vec<u8>>) -> tauri::http::Response<Vec<u8>>
         r.headers_mut().insert("Cache-Control", tauri::http::HeaderValue::from_static("private, max-age=31536000, immutable"));
     }
     r
-}
-
-/// `archive.entryUrl`: one entry; a picture asked for at `size` comes scaled, made when asked for, unless it is smaller already or moves, which come as they are.
-pub(super) fn serve_archive_entry(app: &tauri::AppHandle, item: AssetId, name: &str, size: u32) -> tauri::http::Response<Vec<u8>> {
-    let st = app.state::<AppState>();
-    let Some(src) = media::source(&st, item) else { return page_response(404, "text/plain", b"not found".to_vec(), None) };
-    let file = src.abs.as_path();
-    let as_is = |bytes: Vec<u8>| page_response(200, plugins::pages::page_mime(Path::new(name)), bytes, Some(ITEM_FILE_CSP.into()));
-    if size == 0 || !crate::core::archive::is_picture(name) {
-        return match crate::core::archive::read(file, name) {
-            Ok(b) => as_is(b),
-            Err(_) => page_response(404, "text/plain", b"not found".to_vec(), None),
-        };
-    }
-    let size = size.clamp(64, 8192);
-    let mut original = None;
-    let scaled = crate::core::thumbs::previews::bytes_preview(
-        &format!("{}|{name}", media::preview_key(&st, &src.uid, src.ver)),
-        || {
-            let bytes = crate::core::archive::read(file, name)?;
-            // pictures Curio can't scale (AVIF, JPEG XL) go as they are, without reading them a second time
-            let unscaled = name.rsplit('.').next().is_some_and(|e| e.eq_ignore_ascii_case("avif") || e.eq_ignore_ascii_case("jxl"));
-            match crate::core::archive::head_look(&bytes) {
-                _ if unscaled => {
-                    original = Some(bytes);
-                    Err(String::new())
-                }
-                Some(l) if l.animated || l.width.max(l.height) <= size => {
-                    original = Some(bytes);
-                    Err(String::new())
-                }
-                _ => Ok(bytes),
-            }
-        },
-        size,
-    );
-    match (scaled, original) {
-        (_, Some(bytes)) => as_is(bytes),
-        (Ok(b), None) => page_response(200, if b.starts_with(b"\x89PNG") { "image/png" } else { "image/jpeg" }, b.to_vec(), Some(ITEM_FILE_CSP.into())),
-        // a picture Curio can't scale (AVIF, JPEG XL) still shows: the web view draws it at full size
-        (Err(_), None) => match crate::core::archive::read(file, name) {
-            Ok(b) => as_is(b),
-            Err(_) => page_response(404, "text/plain", b"not found".to_vec(), None),
-        },
-    }
 }
 
 /// `item.previewUrl`: the item's picture at `size` on its long edge, made by the viewer's own scaler when asked for.

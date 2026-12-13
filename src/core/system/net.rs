@@ -190,3 +190,36 @@ fn proxy_one(mut client: std::net::TcpStream) {
     let _ = client.shutdown(std::net::Shutdown::Both);
     let _ = up.join();
 }
+
+fn percent_decode_raw(s: &str, strict: bool) -> Option<Vec<u8>> {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' {
+            let hex = b.get(i + 1..i + 3).and_then(|h| std::str::from_utf8(h).ok()).and_then(|h| u8::from_str_radix(h, 16).ok());
+            match hex {
+                Some(v) => {
+                    out.push(v);
+                    i += 3;
+                    continue;
+                }
+                None if strict => return None,
+                None => {}
+            }
+        }
+        out.push(b[i]);
+        i += 1;
+    }
+    Some(out)
+}
+
+/// Decodes `%XX` escapes into raw bytes, passing malformed `%` sequences through unchanged.
+pub fn percent_decode_bytes(s: &str) -> Vec<u8> {
+    percent_decode_raw(s, false).unwrap_or_default()
+}
+
+/// Decodes `%XX` escapes into UTF-8, rejecting malformed escapes or non-UTF-8 bytes.
+pub fn percent_decode_strict(s: &str) -> Option<String> {
+    String::from_utf8(percent_decode_raw(s, true)?).ok()
+}

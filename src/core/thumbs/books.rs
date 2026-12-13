@@ -7,7 +7,7 @@ use base64::Engine;
 use image::DynamicImage;
 
 use crate::core::archive;
-use crate::core::thumbs::decode::{decode_bytes_with_orientation, svg_options};
+use crate::core::thumbs::decode::{decode_bytes_with_orientation, render_svg_bytes};
 
 const PDF_COVER_LIMIT: u64 = 256 << 20;
 const FB2_LIMIT: u64 = 64 << 20;
@@ -64,23 +64,7 @@ fn decode_cover_bytes(bytes: &[u8], max: u32) -> Option<(DynamicImage, Option<Ve
     let head = bytes.iter().take(512).copied().collect::<Vec<u8>>();
     let head_str = String::from_utf8_lossy(&head);
     if head_str.contains("<svg") {
-        let tree = resvg::usvg::Tree::from_data(bytes, &svg_options(true)).ok()?;
-        let size = tree.size();
-        let scale = (max as f32 / size.width().max(size.height())).min(4.0);
-        let w = ((size.width() * scale).ceil() as u32).max(1);
-        let h = ((size.height() * scale).ceil() as u32).max(1);
-        let mut pixmap = resvg::tiny_skia::Pixmap::new(w, h)?;
-        resvg::render(&tree, resvg::tiny_skia::Transform::from_scale(scale, scale), &mut pixmap.as_mut());
-        let mut rgba = pixmap.take();
-        for px in rgba.chunks_mut(4) {
-            let a = px[3] as u32;
-            if a > 0 && a < 255 {
-                for c in px.iter_mut().take(3) {
-                    *c = ((*c as u32 * 255) / a).min(255) as u8;
-                }
-            }
-        }
-        return image::RgbaImage::from_raw(w, h, rgba).map(|img| (DynamicImage::ImageRgba8(img), None));
+        return render_svg_bytes(bytes, max).ok().map(|img| (img, None));
     }
     if bytes.starts_with(&[0xFF, 0xD8]) {
         if let Ok(d) = crate::core::thumbs::previews::decode_jpeg_scaled_bytes_full(bytes, max) {
@@ -90,9 +74,13 @@ fn decode_cover_bytes(bytes: &[u8], max: u32) -> Option<(DynamicImage, Option<Ve
     decode_bytes_with_orientation(bytes).ok()
 }
 
+fn percent_decode_utf8(s: &str) -> String {
+    String::from_utf8(crate::core::system::net::percent_decode_bytes(s)).unwrap_or_else(|_| s.to_string())
+}
+
 pub(crate) fn resolve_zip_path(base_dir: &str, href: &str) -> String {
     let clean = href.split('#').next().unwrap_or(href).split('?').next().unwrap_or(href);
-    let decoded = percent_decode(clean);
+    let decoded = percent_decode_utf8(clean);
     let combined = if base_dir.is_empty() || decoded.starts_with('/') {
         decoded.trim_start_matches('/').to_string()
     } else {
@@ -111,24 +99,6 @@ pub(crate) fn resolve_zip_path(base_dir: &str, href: &str) -> String {
     parts.join("/")
 }
 
-fn percent_decode(s: &str) -> String {
-    let bytes = s.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'%' && i + 2 < bytes.len() {
-            if let Ok(v) = u8::from_str_radix(&s[i + 1..i + 3], 16) {
-                out.push(v);
-                i += 3;
-                continue;
-            }
-        }
-        out.push(bytes[i]);
-        i += 1;
-    }
-    String::from_utf8(out).unwrap_or_else(|_| s.to_string())
-}
-
 pub(crate) fn find_epub_opf(path: &Path) -> Option<(String, String)> {
     let container = archive::read(path, "META-INF/container.xml").ok()?;
     let xml = String::from_utf8_lossy(&container);
@@ -137,7 +107,7 @@ pub(crate) fn find_epub_opf(path: &Path) -> Option<(String, String)> {
         .descendants()
         .find(|n| n.tag_name().name().eq_ignore_ascii_case("rootfile"))
         .and_then(|n| n.attribute("full-path"))
-        .map(percent_decode)?;
+        .map(percent_decode_utf8)?;
     let opf_bytes = read_entry_ci(path, &opf_path)?;
     Some((opf_path, String::from_utf8_lossy(&opf_bytes).into_owned()))
 }
@@ -270,78 +240,123 @@ fn first_html_image(html: &str) -> Option<String> {
     None
 }
 
-/// PalmDB + MOBI/EXTH cover image extraction (records referenced by EXTH 201 CoverOffset or 202 ThumbOffset).
-fn mobi_cover(path: &Path) -> Option<(DynamicImage, Option<Vec<u8>>)> {
-    let mut f = std::fs::File::open(path).ok()?;
-    let file_len = f.metadata().ok()?.len();
-    if file_len < 96 {
-        return None;
+/// Parsed PalmDB + MOBI record-0 header shared by cover extraction and metadata reading.
+pub(crate) struct MobiFile {
+    file: std::fs::File,
+    file_len: u64,
+    offsets: Vec<u64>,
+    pub(crate) rec0: Vec<u8>,
+    pub(crate) text_length: usize,
+    pub(crate) mobi_len: usize,
+    pub(crate) full_name_off: usize,
+    pub(crate) full_name_len: usize,
+    pub(crate) first_image: usize,
+    pub(crate) exth_flags: u32,
+}
+
+impl MobiFile {
+    pub(crate) fn open(path: &Path, all_records: bool) -> Result<Option<Self>, String> {
+        let mut f = std::fs::File::open(path).map_err(|e| e.to_string())?;
+        let file_len = f.metadata().map_err(|e| e.to_string())?.len();
+        if file_len < 96 {
+            return Ok(None);
+        }
+        let mut head = [0u8; 78];
+        f.read_exact(&mut head).map_err(|e| e.to_string())?;
+        let num_records = u16::from_be_bytes([head[76], head[77]]) as usize;
+        let min_records = if all_records { 2 } else { 1 };
+        if num_records < min_records || 78 + num_records * 8 > file_len as usize {
+            return Ok(None);
+        }
+        let to_read = if all_records { num_records } else { num_records.min(2) };
+        let mut rec_tbl = vec![0u8; to_read * 8];
+        f.read_exact(&mut rec_tbl).map_err(|e| e.to_string())?;
+        let mut offsets = Vec::with_capacity(to_read + 1);
+        for i in 0..to_read {
+            offsets.push(u32::from_be_bytes([rec_tbl[i * 8], rec_tbl[i * 8 + 1], rec_tbl[i * 8 + 2], rec_tbl[i * 8 + 3]]) as u64);
+        }
+        if all_records || num_records == 1 {
+            offsets.push(file_len);
+        }
+        let rec0_start = offsets[0];
+        let rec0_end = offsets[1].min(file_len);
+        if rec0_end <= rec0_start || rec0_end - rec0_start > COVER_IMAGE_LIMIT {
+            return Ok(None);
+        }
+        let mut rec0 = vec![0u8; (rec0_end - rec0_start) as usize];
+        f.seek(SeekFrom::Start(rec0_start)).map_err(|e| e.to_string())?;
+        f.read_exact(&mut rec0).map_err(|e| e.to_string())?;
+        if rec0.len() < 132 || &rec0[16..20] != b"MOBI" {
+            return Ok(None);
+        }
+        let text_length = u32::from_be_bytes([rec0[4], rec0[5], rec0[6], rec0[7]]) as usize;
+        let mobi_len = u32::from_be_bytes([rec0[20], rec0[21], rec0[22], rec0[23]]) as usize;
+        let full_name_off = u32::from_be_bytes([rec0[84], rec0[85], rec0[86], rec0[87]]) as usize;
+        let full_name_len = u32::from_be_bytes([rec0[88], rec0[89], rec0[90], rec0[91]]) as usize;
+        let first_image = u32::from_be_bytes([rec0[108], rec0[109], rec0[110], rec0[111]]) as usize;
+        let exth_flags = u32::from_be_bytes([rec0[128], rec0[129], rec0[130], rec0[131]]);
+        Ok(Some(Self { file: f, file_len, offsets, rec0, text_length, mobi_len, full_name_off, full_name_len, first_image, exth_flags }))
     }
-    let mut head = [0u8; 78];
-    f.read_exact(&mut head).ok()?;
-    let num_records = u16::from_be_bytes([head[76], head[77]]) as usize;
-    if num_records < 2 || 78 + num_records * 8 > file_len as usize {
-        return None;
+
+    pub(crate) fn exth_records(&self) -> Vec<(u32, &[u8])> {
+        let mut out = Vec::new();
+        if self.exth_flags & 0x40 == 0 {
+            return out;
+        }
+        let exth_start = 16 + self.mobi_len;
+        if exth_start + 12 > self.rec0.len() || &self.rec0[exth_start..exth_start + 4] != b"EXTH" {
+            return out;
+        }
+        let count = u32::from_be_bytes([self.rec0[exth_start + 8], self.rec0[exth_start + 9], self.rec0[exth_start + 10], self.rec0[exth_start + 11]]) as usize;
+        let mut pos = exth_start + 12;
+        for _ in 0..count {
+            if pos + 8 > self.rec0.len() {
+                break;
+            }
+            let rtype = u32::from_be_bytes([self.rec0[pos], self.rec0[pos + 1], self.rec0[pos + 2], self.rec0[pos + 3]]);
+            let rlen = u32::from_be_bytes([self.rec0[pos + 4], self.rec0[pos + 5], self.rec0[pos + 6], self.rec0[pos + 7]]) as usize;
+            if rlen < 8 || pos + rlen > self.rec0.len() {
+                break;
+            }
+            out.push((rtype, &self.rec0[pos + 8..pos + rlen]));
+            pos += rlen;
+        }
+        out
     }
-    let mut rec_tbl = vec![0u8; num_records * 8];
-    f.read_exact(&mut rec_tbl).ok()?;
-    let mut offsets = Vec::with_capacity(num_records + 1);
-    for i in 0..num_records {
-        offsets.push(u32::from_be_bytes([rec_tbl[i * 8], rec_tbl[i * 8 + 1], rec_tbl[i * 8 + 2], rec_tbl[i * 8 + 3]]) as u64);
-    }
-    offsets.push(file_len);
-    let read_rec = |file: &mut std::fs::File, idx: usize| -> Option<Vec<u8>> {
-        if idx >= num_records {
+
+    fn read_record(&mut self, idx: usize) -> Option<Vec<u8>> {
+        if idx + 1 >= self.offsets.len() {
             return None;
         }
-        let start = offsets[idx];
-        let end = offsets[idx + 1].min(file_len);
+        let start = self.offsets[idx];
+        let end = self.offsets[idx + 1].min(self.file_len);
         if end <= start || end - start > COVER_IMAGE_LIMIT {
             return None;
         }
         let mut buf = vec![0u8; (end - start) as usize];
-        file.seek(SeekFrom::Start(start)).ok()?;
-        file.read_exact(&mut buf).ok()?;
+        self.file.seek(SeekFrom::Start(start)).ok()?;
+        self.file.read_exact(&mut buf).ok()?;
         Some(buf)
-    };
-    let rec0 = read_rec(&mut f, 0)?;
-    if rec0.len() < 132 || &rec0[16..20] != b"MOBI" {
-        return None;
     }
-    let mobi_len = u32::from_be_bytes([rec0[20], rec0[21], rec0[22], rec0[23]]) as usize;
-    let first_image = u32::from_be_bytes([rec0[108], rec0[109], rec0[110], rec0[111]]) as usize;
-    let exth_flags = u32::from_be_bytes([rec0[128], rec0[129], rec0[130], rec0[131]]);
+}
+
+/// PalmDB + MOBI/EXTH cover image extraction (records referenced by EXTH 201 CoverOffset or 202 ThumbOffset).
+fn mobi_cover(path: &Path) -> Option<(DynamicImage, Option<Vec<u8>>)> {
+    let mut mobi = MobiFile::open(path, true).ok()??;
     let mut cover_off: Option<usize> = None;
     let mut thumb_off: Option<usize> = None;
-    if exth_flags & 0x40 != 0 {
-        let exth_start = 16 + mobi_len;
-        if exth_start + 12 <= rec0.len() && &rec0[exth_start..exth_start + 4] == b"EXTH" {
-            let count = u32::from_be_bytes([rec0[exth_start + 8], rec0[exth_start + 9], rec0[exth_start + 10], rec0[exth_start + 11]]) as usize;
-            let mut pos = exth_start + 12;
-            for _ in 0..count {
-                if pos + 8 > rec0.len() {
-                    break;
-                }
-                let rtype = u32::from_be_bytes([rec0[pos], rec0[pos + 1], rec0[pos + 2], rec0[pos + 3]]);
-                let rlen = u32::from_be_bytes([rec0[pos + 4], rec0[pos + 5], rec0[pos + 6], rec0[pos + 7]]) as usize;
-                if rlen < 8 || pos + rlen > rec0.len() {
-                    break;
-                }
-                let data = &rec0[pos + 8..pos + rlen];
-                if data.len() == 4 {
-                    let val = u32::from_be_bytes([data[0], data[1], data[2], data[3]]) as usize;
-                    if rtype == 201 && val != u32::MAX as usize {
-                        cover_off = Some(val);
-                    } else if rtype == 202 && val != u32::MAX as usize {
-                        thumb_off = Some(val);
-                    }
-                }
-                pos += rlen;
+    for (rtype, data) in mobi.exth_records() {
+        if data.len() == 4 {
+            let val = u32::from_be_bytes([data[0], data[1], data[2], data[3]]) as usize;
+            if rtype == 201 && val != u32::MAX as usize {
+                cover_off = Some(val);
+            } else if rtype == 202 && val != u32::MAX as usize {
+                thumb_off = Some(val);
             }
         }
     }
     for off in [cover_off, thumb_off].into_iter().flatten() {
-        if let Some(bytes) = read_rec(&mut f, first_image + off) {
+        if let Some(bytes) = mobi.read_record(mobi.first_image + off) {
             if let Ok(img) = decode_bytes_with_orientation(&bytes) {
                 return Some(img);
             }

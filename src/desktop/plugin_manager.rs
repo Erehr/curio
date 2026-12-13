@@ -4,7 +4,6 @@ use crate::desktop::AppConfig;
 use crate::desktop::AppState;
 use crate::desktop::R;
 use std::path::{Path, PathBuf};
-use crate::core::api;
 use crate::core::plugins;
 use crate::desktop::config::plugin_dirs;
 use crate::desktop::config::prune_plugin_dirs;
@@ -113,15 +112,6 @@ pub(super) async fn plugin_list(state: tauri::State<'_, AppState>) -> R<serde_js
             })
             .collect(),
     ))
-}
-
-#[tauri::command]
-pub(super) async fn job_cancel(state: tauri::State<'_, AppState>, id: String) -> R<()> {
-    api::jobs::cancel(&id, None)?;
-    if let Ok(Some(q)) = state.with_lib(|l| Ok(l.open_downloads())) {
-        q.cancel_job(&id);
-    }
-    Ok(())
 }
 
 /// The tools plugins use, with which plugins list each; `set` chooses a tool's program, or with no path forgets the choice.

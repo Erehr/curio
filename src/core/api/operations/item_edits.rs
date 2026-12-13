@@ -514,17 +514,7 @@ pub(super) fn item_duplicate(c: &Ctx, p: Items) -> ApiResult {
     let made = job_for(c, FILE_WAIT, move |db, _| {
         let mut made = Vec::new();
         for (src, meta, folders, from) in &plan {
-            let thumb = crate::core::import::load_transferred_thumb(meta);
-            // the copy and its row first, then metadata and the other folders; a crash between leaves an item without them, never a lost file
-            let (id, _) = crate::core::import::import_one_with_transferred(db, &lp, crate::core::import::Incoming::File(src), &crate::core::system::filesystem::name_of(src), folders.first().copied(), OnClash::Keep, style, None, thumb.as_ref())?;
-            db.tx(|db| {
-                crate::core::import::apply_incoming(db, id, meta)?;
-                for f in folders.iter().skip(1) {
-                    db.add_to_folder(&[id], *f)?;
-                }
-                Ok(())
-            })?;
-            crate::core::import::copy_members(db, &lp, *from, id, style)?;
+            let id = crate::core::import::duplicate_one(db, &lp, *from, src, &crate::core::system::filesystem::name_of(src), meta, folders, style)?;
             made.push(id);
         }
         let out = uids(db, &made)?;

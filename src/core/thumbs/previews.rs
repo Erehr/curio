@@ -2,7 +2,7 @@
 
 use std::path::Path;
 use std::sync::LazyLock;
-use image::{DynamicImage, GenericImageView, ImageDecoder, ImageEncoder};
+use image::{DynamicImage, GenericImageView, ImageDecoder};
 use crate::core::model::AssetKind;
 use crate::core::thumbs::decode::{decode_bytes_with_orientation, decode_full};
 use crate::core::thumbs::ExternalHandler;
@@ -56,15 +56,8 @@ pub fn preview(key: &str, src: &Path, ext: &str, kind: AssetKind, max: u32, hand
         return Ok(b);
     }
     let by_plugin = handlers.iter().any(|h| h.exts.iter().any(|e| e == ext));
-    let (img, icc) = if !by_plugin && crate::core::formats::image::scalable_decode(ext) {
-        match decode_jpeg_scaled_full(src, max) {
-            Ok(d) => (d.img, d.icc),
-            Err(_) => decode_full(src, ext, kind, max, handlers, tmp_dir, None).map(|(i, r)| (i, r.icc))?,
-        }
-    } else {
-        decode_full(src, ext, kind, max, handlers, tmp_dir, None).map(|(i, r)| (i, r.icc))?
-    };
-    let bytes = std::sync::Arc::new(encode_preview(fit_fast(img, max), PREVIEW_JPEG_QUALITY, if by_plugin { None } else { icc })?);
+    let (img, icc) = decode_full(src, ext, kind, max, handlers, tmp_dir, None).map(|(i, r)| (i, r.icc))?;
+    let bytes = std::sync::Arc::new(crate::core::thumbs::encode_image(&fit_fast(img, max), PREVIEW_JPEG_QUALITY, if by_plugin { None } else { icc }, false, false)?.0);
     remember(key, bytes.clone());
     Ok(bytes)
 }
@@ -88,7 +81,7 @@ pub fn bytes_preview(key: &str, load: impl FnOnce() -> Result<Vec<u8>, String>, 
     } else {
         decode_bytes_with_orientation(&bytes).map_err(|e| format!("Not a picture Curio reads: {e}"))?
     };
-    let out = std::sync::Arc::new(encode_preview(fit_fast(img, max), PREVIEW_JPEG_QUALITY, icc)?);
+    let out = std::sync::Arc::new(crate::core::thumbs::encode_image(&fit_fast(img, max), PREVIEW_JPEG_QUALITY, icc, false, false)?.0);
     remember(key, out.clone());
     Ok(out)
 }
@@ -218,35 +211,4 @@ pub fn fit_fast(img: DynamicImage, max: u32) -> DynamicImage {
     let raw = to.into_vec();
     let out = if alpha { image::RgbaImage::from_raw(tw, th, raw).map(DynamicImage::ImageRgba8) } else { image::RgbImage::from_raw(tw, th, raw).map(DynamicImage::ImageRgb8) };
     out.unwrap_or_else(|| DynamicImage::new_rgb8(tw, th))
-}
-
-fn encode_jpeg_rgb(out: &mut Vec<u8>, rgb: &[u8], w: u32, h: u32, quality: u8, icc: Option<Vec<u8>>) -> Result<(), String> {
-    let mut enc = jpeg_encoder::Encoder::new(out, quality);
-    if let Some(p) = icc {
-        let _ = enc.add_icc_profile(&p);
-    }
-    enc.encode(rgb, w as u16, h as u16, jpeg_encoder::ColorType::Rgb).map_err(|e| e.to_string())
-}
-
-/// JPEG unless something is actually see-through.
-fn encode_preview(img: DynamicImage, quality: u8, icc: Option<Vec<u8>>) -> Result<Vec<u8>, String> {
-    let mut out = Vec::new();
-    let (w, h) = img.dimensions();
-    if img.color().has_alpha() {
-        let rgba = img.into_rgba8();
-        if rgba.pixels().any(|p| p[3] < 250) {
-            let mut enc = image::codecs::png::PngEncoder::new_with_quality(&mut out, image::codecs::png::CompressionType::Fast, image::codecs::png::FilterType::Adaptive);
-            if let Some(p) = icc {
-                let _ = enc.set_icc_profile(p);
-            }
-            enc.write_image(rgba.as_raw(), w, h, image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())?;
-            return Ok(out);
-        }
-        let rgb = DynamicImage::ImageRgba8(rgba).into_rgb8();
-        encode_jpeg_rgb(&mut out, rgb.as_raw(), w, h, quality, icc)?;
-        return Ok(out);
-    }
-    let rgb = img.into_rgb8();
-    encode_jpeg_rgb(&mut out, rgb.as_raw(), w, h, quality, icc)?;
-    Ok(out)
 }

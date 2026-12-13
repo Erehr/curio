@@ -17,6 +17,7 @@ import ToggleSwitch from 'openvue/toggleswitch'
 import { call, errorText } from '../platform/ipc.js'
 import { getCurrentWindow } from '../platform/windowFrame.js'
 import { previewUrl } from '../platform/fileUrls.js'
+import { fmtTime } from '../formats/index.js'
 import { S } from '../app/state.js'
 import { saveUi } from '../app/preferences.js'
 import { toast } from '../app/notify.js'
@@ -44,8 +45,7 @@ const ROW_H = 4.06
 const rowPx = () => Math.round(rem(ROW_H))
 const CHUNK = 100
 const POLL_MS = 500
-const lengthText = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`
-const shapeText = (it) => (it?.kind === 'video' || it?.kind === 'audio' ? (it.duration ? lengthText(it.duration) : '') : it?.width ? `${it.width} × ${it.height}` : '')
+const shapeText = (it) => (it?.kind === 'video' || it?.kind === 'audio' ? (it.duration ? fmtTime(it.duration) : '') : it?.width ? `${it.width} × ${it.height}` : '')
 const placeText = (m) => [(m.item?.folders || []).map((f) => f.name).join(', '), m.store ? '' : t('tools.duplicates.detail.linked')].filter(Boolean).join(' · ')
 
 const s = reactive(complete(S.ui.duplicates || {}))

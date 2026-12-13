@@ -220,29 +220,14 @@ fn alternate(ask: &Ask, first: &str, alt: &str) -> Ask {
     Ask { url: alt.to_string(), cookies, ..ask.clone() }
 }
 
-/// One request, redirects followed by hand: `Referer` goes with every hop, `Cookie` only while the host and scheme are still the first ones.
-fn open(agent: &ureq::Agent, ask: &Ask, range: Option<(u64, &str)>) -> Result<(ureq::Response, String), Failed> {
-    let mut url = ask.url.clone();
+/// Follows HTTP redirects by hand up to `MAX_HOPS`, validating each hop's URL and telling the request builder whether the hop is still on the first host.
+fn follow_redirects(raw_url: &str, mut build: impl FnMut(&str, bool) -> Result<ureq::Request, Failed>) -> Result<(ureq::Response, String), Failed> {
+    let mut url = raw_url.to_string();
     let first = host_of(&url);
-    let mut cookies = ask.cookies.as_deref();
     for _ in 0..=MAX_HOPS {
         crate::core::import::links::check_web_url(&url).map_err(Failed::Refused)?;
-        if host_of(&url) != first {
-            cookies = None;
-        }
-        let mut req = agent.get(&url).set("Accept-Encoding", "identity");
-        if let Some(r) = ask.referer.as_deref().filter(|r| crate::core::import::links::referer_ok(r)) {
-            req = req.set("Referer", r);
-        }
-        if let Some(ua) = ask.user_agent.as_deref() {
-            req = req.set("User-Agent", ua);
-        }
-        if let Some(c) = cookies {
-            req = req.set("Cookie", c);
-        }
-        if let Some((from, validator)) = range {
-            req = req.set("Range", &format!("bytes={from}-")).set("If-Range", validator);
-        }
+        let same_host = host_of(&url) == first;
+        let req = build(&url, same_host)?;
         let resp = match req.call() {
             Ok(r) => r,
             Err(ureq::Error::Status(_, r)) => r,
@@ -258,6 +243,61 @@ fn open(agent: &ureq::Agent, ask: &Ask, range: Option<(u64, &str)>) -> Result<(u
         return Ok((resp, url));
     }
     Err(Failed::Net(format!("Too many redirects (over {MAX_HOPS})")))
+}
+
+/// One request for `ask`, redirects followed by hand: `Referer` goes with every hop, `Cookie` only while the host and scheme are still the first ones.
+fn open_ask(agent: &ureq::Agent, method: &str, ask: &Ask, range_header: Option<(&str, Option<&str>)>) -> Result<(ureq::Response, String), Failed> {
+    follow_redirects(&ask.url, |url, same_host| {
+        let mut req = agent.request(method, url).set("Accept-Encoding", "identity");
+        if let Some(r) = ask.referer.as_deref().filter(|r| crate::core::import::links::referer_ok(r)) {
+            req = req.set("Referer", r);
+        }
+        if let Some(ua) = ask.user_agent.as_deref() {
+            req = req.set("User-Agent", ua);
+        }
+        if same_host {
+            if let Some(c) = ask.cookies.as_deref() {
+                req = req.set("Cookie", c);
+            }
+        }
+        if let Some((range, if_range)) = range_header {
+            req = req.set("Range", range);
+            if let Some(v) = if_range {
+                req = req.set("If-Range", v);
+            }
+        }
+        Ok(req)
+    })
+}
+
+fn open(agent: &ureq::Agent, ask: &Ask, range: Option<(u64, &str)>) -> Result<(ureq::Response, String), Failed> {
+    let hdr = range.map(|(from, v)| (format!("bytes={from}-"), v));
+    open_ask(agent, "GET", ask, hdr.as_ref().map(|(r, v)| (r.as_str(), Some(*v))))
+}
+
+/// Streams an HTTP response body into `out` in 64 KiB chunks, checking cancellation and free disk space periodically.
+fn stream_response_to_file(mut body: impl Read, out: &mut std::fs::File, dir: &Path, received: &mut u64, cancel: &dyn Fn() -> bool, on_chunk: &mut dyn FnMut(u64)) -> Result<(), Failed> {
+    let mut buf = vec![0u8; 64 << 10];
+    let mut since_room = 0u64;
+    loop {
+        if cancel() {
+            return Err(Failed::Cancelled);
+        }
+        let n = match body.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => n,
+            Err(e) => return Err(Failed::Net(e.to_string())),
+        };
+        out.write_all(&buf[..n]).map_err(|e| Failed::Refused(e.to_string()))?;
+        *received += n as u64;
+        since_room += n as u64;
+        if since_room >= ROOM_EVERY {
+            since_room = 0;
+            room(dir, 0)?;
+        }
+        on_chunk(*received);
+    }
+    out.flush().map_err(|e| Failed::Refused(e.to_string()))
 }
 
 /// The start of a `Content-Range: bytes <start>-<end>/<total>` answer, and its total when known.
@@ -335,29 +375,13 @@ pub fn transfer(agent: &ureq::Agent, ask: &Ask, file: &Path, part: &mut Partial,
         room(dir, t.saturating_sub(part.received))?;
     }
     let mut out = std::fs::OpenOptions::new().create(true).write(true).append(append).truncate(!append).open(file).map_err(|e| Failed::Refused(e.to_string()))?;
-    let mut body = resp.into_reader();
-    let mut buf = vec![0u8; 64 << 10];
-    let mut since_room = 0u64;
     progress(part);
-    loop {
-        if cancel.load(Ordering::Relaxed) {
-            return Err(Failed::Cancelled);
-        }
-        let n = match body.read(&mut buf) {
-            Ok(0) => break,
-            Ok(n) => n,
-            Err(e) => return Err(Failed::Net(e.to_string())),
-        };
-        out.write_all(&buf[..n]).map_err(|e| Failed::Refused(e.to_string()))?;
-        part.received += n as u64;
-        since_room += n as u64;
-        if since_room >= ROOM_EVERY {
-            since_room = 0;
-            room(dir, 0)?;
-        }
+    let mut received = part.received;
+    stream_response_to_file(resp.into_reader(), &mut out, dir, &mut received, &|| cancel.load(Ordering::Relaxed), &mut |r| {
+        part.received = r;
         progress(part);
-    }
-    out.flush().map_err(|e| Failed::Refused(e.to_string()))?;
+    })?;
+    part.received = received;
     if part.total.is_some_and(|t| t != part.received) {
         return Err(Failed::Net("Connection lost".into()));
     }
@@ -410,6 +434,46 @@ pub struct DownloaderRef {
     pub kind: RunnerKind,
     #[serde(default)]
     pub page: Option<String>,
+}
+
+impl DownloaderRef {
+    pub fn from_decl(plugin: &str, d: &crate::core::plugins::manifest::DownloaderDecl) -> Self {
+        Self {
+            plugin: plugin.to_string(),
+            id: d.id.clone(),
+            title: d.title.clone(),
+            kind: if d.page.is_some() { RunnerKind::Page } else { RunnerKind::Program },
+            page: d.page.clone(),
+        }
+    }
+}
+
+fn owned_record<'a>(records: &'a [Record], id: &str, plugin: &str) -> Result<&'a Record, String> {
+    let Some(r) = records.iter().find(|r| r.id == id) else { return Err(format!("No download {id}")) };
+    if r.downloader.as_ref().map(|d| d.plugin.as_str()) != Some(plugin) {
+        return Err("That download belongs to another plugin".into());
+    }
+    Ok(r)
+}
+
+fn owned_record_mut<'a>(records: &'a mut [Record], id: &str, plugin: &str) -> Result<&'a mut Record, String> {
+    let Some(r) = records.iter_mut().find(|r| r.id == id) else { return Err(format!("No download {id}")) };
+    if r.downloader.as_ref().map(|d| d.plugin.as_str()) != Some(plugin) {
+        return Err("That download belongs to another plugin".into());
+    }
+    Ok(r)
+}
+
+fn settle_batch_piece(batch: (Arc<Mutex<Batch>>, usize), piece: Value) -> Option<(Option<Answer>, Vec<Value>, Option<Vec<(Value, Option<String>)>>)> {
+    let (b, i) = batch;
+    let mut b = b.lock();
+    b.pieces[i] = Some(piece);
+    if !b.pieces.iter().all(Option::is_some) {
+        return None;
+    }
+    let pieces: Vec<Value> = b.pieces.iter().flatten().cloned().collect();
+    let told: Vec<(Value, Option<String>)> = pieces.iter().cloned().zip(b.records.iter().cloned().map(Some)).collect();
+    Some((b.answer.take(), pieces, b.notify.then_some(told)))
 }
 
 /// Optional per-file metadata a downloader plugin attaches to a produced file.
@@ -1182,10 +1246,7 @@ impl Queue {
     /// Formats the in-memory cookies for a running download as Netscape `cookies.txt`, verifying plugin ownership.
     pub fn cookies_for_plugin(&self, id: &str, plugin: &str) -> Result<Option<String>, String> {
         let inner = self.inner.lock();
-        let Some(r) = inner.records.iter().find(|r| r.id == id) else { return Err(format!("No download {id}")) };
-        if r.downloader.as_ref().map(|d| d.plugin.as_str()) != Some(plugin) {
-            return Err("That download belongs to another plugin".into());
-        }
+        let r = owned_record(&inner.records, id, plugin)?;
         if r.state != State::Running {
             return Err("That download is no longer running".into());
         }
@@ -1200,10 +1261,7 @@ impl Queue {
         let cancelled = {
             let mut inner = self.inner.lock();
             let Inner { records, live, .. } = &mut *inner;
-            let Some(r) = records.iter_mut().find(|r| r.id == id) else { return Err(format!("No download {id}")) };
-            if r.downloader.as_ref().map(|d| d.plugin.as_str()) != Some(plugin) {
-                return Err("That download belongs to another plugin".into());
-            }
+            let r = owned_record_mut(records, id, plugin)?;
             if r.state == State::Cancelled || live.get(id).is_some_and(|l| l.cancel.load(Ordering::Relaxed)) {
                 return Ok(true);
             }
@@ -1346,13 +1404,7 @@ impl Queue {
             inner.previews.remove(id);
             inner.preview_urls.remove(id);
             if let Some(d) = &parent.downloader {
-                let key = downloader_key(&d.plugin, &d.id);
-                if let Some(n) = inner.downloader_active.get_mut(&key) {
-                    *n = n.saturating_sub(1);
-                    if *n == 0 {
-                        inner.downloader_active.remove(&key);
-                    }
-                }
+                release_slot(&mut inner.downloader_active, d);
             }
             let cookies = parent_live.as_ref().and_then(|l| l.cookies.clone());
             let cookie_jar = parent_live.as_ref().and_then(|l| l.cookie_jar.clone());
@@ -1429,19 +1481,9 @@ impl Queue {
         if let Some(job) = parent_job {
             let _ = jobs::finish(&job, None, Some(json!({"expanded": created_ids.len()})), None);
         }
-        if let Some((b, i)) = parent_batch {
+        if let Some(batch) = parent_batch {
             let piece = json!({"ids": [], "names": [], "errors": [], "duplicates": [], "folder": null, "expanded": created_ids.len()});
-            let ready = {
-                let mut b = b.lock();
-                b.pieces[i] = Some(piece);
-                if b.pieces.iter().all(Option::is_some) {
-                    let pieces: Vec<Value> = b.pieces.iter().flatten().cloned().collect();
-                    Some((b.answer.take(), pieces))
-                } else {
-                    None
-                }
-            };
-            if let Some((Some(a), pieces)) = ready {
+            if let Some((Some(a), pieces, _)) = settle_batch_piece(batch, piece) {
                 a(merge(&pieces));
             }
         }
@@ -1457,10 +1499,7 @@ impl Queue {
     pub fn plugin_http_request(&self, id: &str, plugin: &str, url: &str, headers: &HashMap<String, String>, use_cookies: bool, allowed_hosts: &[String]) -> Result<Value, String> {
         let (cookie_hdr, ua, cancel) = {
             let inner = self.inner.lock();
-            let Some(r) = inner.records.iter().find(|r| r.id == id) else { return Err(format!("No download {id}")) };
-            if r.downloader.as_ref().map(|d| d.plugin.as_str()) != Some(plugin) {
-                return Err("That download belongs to another plugin".into());
-            }
+            let r = owned_record(&inner.records, id, plugin)?;
             if r.state != State::Running {
                 return Err("That download is no longer running".into());
             }
@@ -1493,10 +1532,7 @@ impl Queue {
     pub fn plugin_fetch_file(self: &Arc<Self>, id: &str, plugin: &str, req: PluginFetch, allowed_hosts: &[String]) -> Result<Value, String> {
         let (rec, cookie_hdr, ua, job, cancel) = {
             let inner = self.inner.lock();
-            let Some(r) = inner.records.iter().find(|r| r.id == id) else { return Err(format!("No download {id}")) };
-            if r.downloader.as_ref().map(|d| d.plugin.as_str()) != Some(plugin) {
-                return Err("That download belongs to another plugin".into());
-            }
+            let r = owned_record(&inner.records, id, plugin)?;
             if r.state != State::Running {
                 return Err("That download is no longer running".into());
             }
@@ -1537,55 +1573,44 @@ impl Queue {
         let chosen_name = req.filename.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(crate::core::import::sanitize_name).unwrap_or_else(|| crate::core::import::sanitize_name(&fallback_name));
         let primary_path = work_dir.join(&chosen_name);
         let mut out = std::fs::File::create(&primary_path).map_err(|e| e.to_string())?;
-        let mut reader = resp.into_reader();
-        let mut buf = vec![0u8; 64 << 10];
         let mut received = 0u64;
-        let mut since_room = 0u64;
         let started = Instant::now();
         let mut last = Instant::now() - PROGRESS_EVERY;
-        loop {
-            if cancel.load(Ordering::Relaxed) || self.closed.load(Ordering::Relaxed) {
-                return Err(Failed::Cancelled.words());
-            }
-            let n = match reader.read(&mut buf) {
-                Ok(0) => break,
-                Ok(n) => n,
-                Err(e) => return Err(Failed::Net(e.to_string()).words()),
-            };
-            out.write_all(&buf[..n]).map_err(|e| e.to_string())?;
-            received += n as u64;
-            since_room += n as u64;
-            if since_room >= ROOM_EVERY {
-                since_room = 0;
-                room(&work_dir, 0).map_err(|f| f.words())?;
-            }
-            if last.elapsed() >= PROGRESS_EVERY || total == Some(received) {
-                last = Instant::now();
-                let secs = started.elapsed().as_secs_f64().max(0.05);
-                let rate = format_rate(received as f64 / secs);
-                let status_line = match total {
-                    Some(t) if t > 0 => format!("{} / {} · {rate}", format_bytes(received), format_bytes(t)),
-                    _ => format!("{} · {rate}", format_bytes(received)),
-                };
-                {
-                    let mut inner = self.inner.lock();
-                    if let Some(r) = inner.records.iter_mut().find(|r| r.id == id) {
-                        r.done = received;
-                        r.total = total;
-                        r.progress = total.filter(|t| *t > 0).map(|t| (received as f64 / t as f64).clamp(0.0, 1.0));
-                        r.status_text = Some(status_line.clone());
+        stream_response_to_file(
+            resp.into_reader(),
+            &mut out,
+            &work_dir,
+            &mut received,
+            &|| cancel.load(Ordering::Relaxed) || self.closed.load(Ordering::Relaxed),
+            &mut |received| {
+                if last.elapsed() >= PROGRESS_EVERY || total == Some(received) {
+                    last = Instant::now();
+                    let secs = started.elapsed().as_secs_f64().max(0.05);
+                    let rate = format_rate(received as f64 / secs);
+                    let status_line = match total {
+                        Some(t) if t > 0 => format!("{} / {} · {rate}", format_bytes(received), format_bytes(t)),
+                        _ => format!("{} · {rate}", format_bytes(received)),
+                    };
+                    {
+                        let mut inner = self.inner.lock();
+                        if let Some(r) = inner.records.iter_mut().find(|r| r.id == id) {
+                            r.done = received;
+                            r.total = total;
+                            r.progress = total.filter(|t| *t > 0).map(|t| (received as f64 / t as f64).clamp(0.0, 1.0));
+                            r.status_text = Some(status_line.clone());
+                        }
+                        if let Some(l) = inner.live.get_mut(id) {
+                            l.heard = Instant::now();
+                        }
                     }
-                    if let Some(l) = inner.live.get_mut(id) {
-                        l.heard = Instant::now();
+                    if !job.is_empty() {
+                        let _ = jobs::progress(&job, None, Some(received as f64), total.map(|t| t as f64), Some(&status_line));
                     }
+                    self.emit_throttled();
                 }
-                if !job.is_empty() {
-                    let _ = jobs::progress(&job, None, Some(received as f64), total.map(|t| t as f64), Some(&status_line));
-                }
-                self.emit_throttled();
-            }
-        }
-        out.flush().map_err(|e| e.to_string())?;
+            },
+        )
+        .map_err(|f| f.words())?;
         drop(out);
         if total.is_some_and(|t| t != received) {
             return Err("Connection lost".into());
@@ -1624,15 +1649,18 @@ impl Queue {
                 prepared.push(PreparedCompanion { path: staged, role: comp.role, suffix: comp.suffix, cover: comp.cover });
             }
         }
+        self.commit_plugin_file(id, plugin, rec, primary_path, req.meta, prepared)
+    }
+
+    fn commit_plugin_file(self: &Arc<Self>, id: &str, plugin: &str, rec: Record, path: PathBuf, meta: FileMeta, companions: Vec<PreparedCompanion>) -> Result<Value, String> {
         let (tx, rx) = crossbeam_channel::bounded(1);
         let plugin_owned = plugin.to_string();
-        let meta = req.meta;
         let q = self.clone();
         self.post.job(move |db, ctx| {
             if !q.still_running(&rec.id) {
                 return Ok(Changed::default());
             }
-            let (piece, changed) = crate::core::api::operations::item_adds::import_download_file(db, ctx, &rec, &primary_path, meta, prepared, &plugin_owned);
+            let (piece, changed) = crate::core::api::operations::item_adds::import_download_file(db, ctx, &rec, &path, meta, companions, &plugin_owned);
             let _ = tx.send(piece);
             Ok(changed)
         });
@@ -1688,10 +1716,7 @@ impl Queue {
         }
         let rec = {
             let inner = self.inner.lock();
-            let Some(r) = inner.records.iter().find(|r| r.id == id) else { return Err(format!("No download {id}")) };
-            if r.downloader.as_ref().map(|d| d.plugin.as_str()) != Some(plugin) {
-                return Err("That download belongs to another plugin".into());
-            }
+            let r = owned_record(&inner.records, id, plugin)?;
             if r.state != State::Running {
                 return Err("That download is no longer running".into());
             }
@@ -1700,38 +1725,7 @@ impl Queue {
         if !path.is_file() {
             return Err("Produced file does not exist".into());
         }
-        let (tx, rx) = crossbeam_channel::bounded(1);
-        let plugin_owned = plugin.to_string();
-        let q = self.clone();
-        self.post.job(move |db, ctx| {
-            if !q.still_running(&rec.id) {
-                return Ok(Changed::default());
-            }
-            let (piece, changed) = crate::core::api::operations::item_adds::import_download_file(db, ctx, &rec, &path, meta, companions, &plugin_owned);
-            let _ = tx.send(piece);
-            Ok(changed)
-        });
-        let piece = self.imported(id, &rx)?;
-        self.post.kick_thumbs();
-        {
-            let mut inner = self.inner.lock();
-            if let Some(r) = inner.records.iter_mut().find(|r| r.id == id) {
-                if let Some(arr) = piece["ids"].as_array() {
-                    for u in arr.iter().filter_map(|v| v.as_str()) {
-                        if !r.items.iter().any(|x| x == u) {
-                            r.items.push(u.to_string());
-                        }
-                    }
-                }
-            }
-            if let Some(live) = inner.live.get_mut(id) {
-                live.heard = Instant::now();
-                live.pieces.push(piece.clone());
-            }
-            self.save(&mut inner);
-        }
-        self.emit_now();
-        Ok(piece)
+        self.commit_plugin_file(id, plugin, rec, path, meta, companions)
     }
 
     /// Ends a `Page`-backed plugin download as done, failed, or parked in `State::Ready` after a metadata probe.
@@ -1742,21 +1736,12 @@ impl Queue {
             {
                 let mut inner = self.inner.lock();
                 let Inner { records, live, downloader_active, .. } = &mut *inner;
-                let Some(r) = records.iter_mut().find(|r| r.id == id) else { return Err(format!("No download {id}")) };
-                if r.downloader.as_ref().map(|d| d.plugin.as_str()) != Some(plugin) {
-                    return Err("That download belongs to another plugin".into());
-                }
+                let r = owned_record_mut(records, id, plugin)?;
                 if r.state != State::Running {
                     return Ok(());
                 }
                 if let Some(d) = &r.downloader {
-                    let key = downloader_key(&d.plugin, &d.id);
-                    if let Some(n) = downloader_active.get_mut(&key) {
-                        *n = n.saturating_sub(1);
-                        if *n == 0 {
-                            downloader_active.remove(&key);
-                        }
-                    }
+                    release_slot(downloader_active, d);
                 }
                 r.state = State::Ready;
                 r.probe = false;
@@ -1774,19 +1759,9 @@ impl Queue {
             if let Some(job) = job_to_end {
                 let _ = jobs::finish(&job, None, Some(json!({"ready": true})), None);
             }
-            if let Some((b, i)) = batch_to_end {
+            if let Some(batch) = batch_to_end {
                 let piece = json!({"ids": [], "names": [], "errors": [], "duplicates": [], "folder": null, "ready": true});
-                let ready_batch = {
-                    let mut b = b.lock();
-                    b.pieces[i] = Some(piece);
-                    if b.pieces.iter().all(Option::is_some) {
-                        let pieces: Vec<Value> = b.pieces.iter().flatten().cloned().collect();
-                        Some((b.answer.take(), pieces))
-                    } else {
-                        None
-                    }
-                };
-                if let Some((Some(a), pieces)) = ready_batch {
+                if let Some((Some(a), pieces, _)) = settle_batch_piece(batch, piece) {
                     a(merge(&pieces));
                 }
             }
@@ -1797,10 +1772,7 @@ impl Queue {
         let (url, pieces) = {
             let mut inner = self.inner.lock();
             let Inner { records, live, .. } = &mut *inner;
-            let Some(r) = records.iter_mut().find(|r| r.id == id) else { return Err(format!("No download {id}")) };
-            if r.downloader.as_ref().map(|d| d.plugin.as_str()) != Some(plugin) {
-                return Err("That download belongs to another plugin".into());
-            }
+            let r = owned_record_mut(records, id, plugin)?;
             if r.state != State::Running {
                 return Ok(());
             }
@@ -1938,21 +1910,9 @@ impl Queue {
                     let kept = (!disabled.contains(&key))
                         .then(|| contrib.downloaders.iter().find(|(p, d)| *p == existing.plugin && d.id == existing.id))
                         .flatten();
-                    r.downloader = kept.or_else(|| contrib.downloader_for(&r.url, None, disabled)).map(|(p, d)| DownloaderRef {
-                        plugin: p.clone(),
-                        id: d.id.clone(),
-                        title: d.title.clone(),
-                        kind: if d.page.is_some() { RunnerKind::Page } else { RunnerKind::Program },
-                        page: d.page.clone(),
-                    });
+                    r.downloader = kept.or_else(|| contrib.downloader_for(&r.url, None, disabled)).map(|(p, d)| DownloaderRef::from_decl(p, d));
                 } else if r.save_as != "link" && r.save_as != "file" {
-                    r.downloader = contrib.downloader_for(&r.url, None, disabled).map(|(p, d)| DownloaderRef {
-                        plugin: p.clone(),
-                        id: d.id.clone(),
-                        title: d.title.clone(),
-                        kind: if d.page.is_some() { RunnerKind::Page } else { RunnerKind::Program },
-                        page: d.page.clone(),
-                    });
+                    r.downloader = contrib.downloader_for(&r.url, None, disabled).map(|(p, d)| DownloaderRef::from_decl(p, d));
                 }
                 r.state = State::Waiting;
                 r.error = None;
@@ -2634,13 +2594,7 @@ impl Queue {
             if let Some((was_active, dref, is_file, host)) = slot {
                 if was_active {
                     if let Some(d) = dref {
-                        let key = downloader_key(&d.plugin, &d.id);
-                        if let Some(n) = inner.downloader_active.get_mut(&key) {
-                            *n = n.saturating_sub(1);
-                            if *n == 0 {
-                                inner.downloader_active.remove(&key);
-                            }
-                        }
+                        release_slot(&mut inner.downloader_active, &d);
                     } else if is_file {
                         if let Some(i) = inner.hosts.iter().position(|x| *x == host) {
                             inner.hosts.remove(i);
@@ -2685,19 +2639,8 @@ impl Queue {
             }
         }
         match live.batch {
-            Some((b, i)) => {
-                let ready = {
-                    let mut b = b.lock();
-                    b.pieces[i] = Some(piece);
-                    if b.pieces.iter().all(Option::is_some) {
-                        let pieces: Vec<Value> = b.pieces.iter().flatten().cloned().collect();
-                        let told: Vec<(Value, Option<String>)> = pieces.iter().cloned().zip(b.records.iter().cloned().map(Some)).collect();
-                        Some((b.answer.take(), pieces, b.notify.then_some(told)))
-                    } else {
-                        None
-                    }
-                };
-                if let Some((answer, pieces, told_of)) = ready {
+            Some(batch) => {
+                if let Some((answer, pieces, told_of)) = settle_batch_piece(batch, piece) {
                     if let Some(a) = answer {
                         a(merge(&pieces));
                     }
@@ -2723,28 +2666,7 @@ const PREVIEW_SIDE: u32 = 8192;
 const PREVIEW_ALLOC: u64 = 128 << 20;
 
 fn fetch_preview_data_url(agent: &ureq::Agent, raw_url: &str) -> Option<String> {
-    let mut url = raw_url.to_string();
-    let resp = loop {
-        let mut hops = 0;
-        let mut cur = url.clone();
-        break loop {
-            crate::core::import::links::check_web_url(&cur).ok()?;
-            let r = match agent.get(&cur).call() {
-                Ok(r) => r,
-                Err(ureq::Error::Status(_, r)) => r,
-                Err(_) => return None,
-            };
-            if matches!(r.status(), 301 | 302 | 303 | 307 | 308) && hops < MAX_HOPS {
-                hops += 1;
-                let loc = r.header("location").unwrap_or("");
-                cur = url::Url::parse(&cur).ok()?.join(loc).ok()?.to_string();
-                continue;
-            }
-            url = cur;
-            break r;
-        };
-    };
-    let _ = url;
+    let (resp, _) = follow_redirects(raw_url, |url, _| Ok(agent.get(url))).ok()?;
     if !(200..300).contains(&resp.status()) {
         return None;
     }
@@ -2804,20 +2726,16 @@ fn goes_anywhere(lower: &str) -> bool {
 /// Manual-redirect HTTP GET for plugins: validates public URLs and allowlists, and sends `Cookie` and headers other than `Accept` to the first host only.
 #[allow(clippy::too_many_arguments)]
 fn open_plugin_http(agent: &ureq::Agent, raw_url: &str, headers: &HashMap<String, String>, cookies: Option<&str>, user_agent: Option<&str>, allowed_hosts: &[String], enforce_hops: bool, https_only: bool, wait: Option<Duration>) -> Result<(ureq::Response, String), Failed> {
-    let mut url = raw_url.to_string();
-    let first = host_of(&url);
-    crate::core::import::links::check_web_url(&url).map_err(Failed::Refused)?;
-    crate::core::plugins::pages::network_url_allowed(&url, allowed_hosts).map_err(Failed::Refused)?;
-    for _ in 0..=MAX_HOPS {
-        crate::core::import::links::check_web_url(&url).map_err(Failed::Refused)?;
+    crate::core::import::links::check_web_url(raw_url).map_err(Failed::Refused)?;
+    crate::core::plugins::pages::network_url_allowed(raw_url, allowed_hosts).map_err(Failed::Refused)?;
+    follow_redirects(raw_url, |url, same_host| {
         if enforce_hops {
-            crate::core::plugins::pages::network_url_allowed(&url, allowed_hosts).map_err(Failed::Refused)?;
+            crate::core::plugins::pages::network_url_allowed(url, allowed_hosts).map_err(Failed::Refused)?;
         }
-        if https_only && !url::Url::parse(&url).is_ok_and(|u| u.scheme() == "https") {
+        if https_only && !url::Url::parse(url).is_ok_and(|u| u.scheme() == "https") {
             return Err(Failed::Refused(format!("{url} isn't an https address")));
         }
-        let same_host = host_of(&url) == first;
-        let mut req = agent.get(&url).set("Accept-Encoding", "identity");
+        let mut req = agent.get(url).set("Accept-Encoding", "identity");
         if let Some(w) = wait {
             req = req.timeout(w);
         }
@@ -2843,20 +2761,8 @@ fn open_plugin_http(agent: &ureq::Agent, raw_url: &str, headers: &HashMap<String
                 req = req.set("Cookie", c);
             }
         }
-        let resp = match req.call() {
-            Ok(r) => r,
-            Err(ureq::Error::Status(_, r)) => r,
-            Err(ureq::Error::Transport(t)) if t.kind() == ureq::ErrorKind::Dns => return Err(Failed::Refused(net_words(&t.to_string()))),
-            Err(e) => return Err(Failed::Net(e.to_string())),
-        };
-        if matches!(resp.status(), 301 | 302 | 303 | 307 | 308) {
-            let loc = resp.header("location").unwrap_or("").to_string();
-            url = url::Url::parse(&url).and_then(|b| b.join(&loc)).map(|u| u.to_string()).map_err(|_| Failed::Net(format!("Invalid redirect: {loc}")))?;
-            continue;
-        }
-        return Ok((resp, url));
-    }
-    Err(Failed::Net(format!("Too many redirects (over {MAX_HOPS})")))
+        Ok(req)
+    })
 }
 
 /// What a plugin's request outside a download answered.
@@ -2926,45 +2832,8 @@ fn format_rate(bps: f64) -> String {
 }
 
 fn probe_head_or_range(agent: &ureq::Agent, ask: &Ask) -> Result<(String, Option<u64>, String, String), String> {
-    let run = |method: &str, range: bool| -> Result<(ureq::Response, String), Failed> {
-        let mut url = ask.url.clone();
-        let first = host_of(&url);
-        let mut cookies = ask.cookies.as_deref();
-        for _ in 0..=MAX_HOPS {
-            crate::core::import::links::check_web_url(&url).map_err(Failed::Refused)?;
-            if host_of(&url) != first {
-                cookies = None;
-            }
-            let mut req = agent.request(method, &url).set("Accept-Encoding", "identity");
-            if let Some(r) = ask.referer.as_deref().filter(|r| crate::core::import::links::referer_ok(r)) {
-                req = req.set("Referer", r);
-            }
-            if let Some(ua) = ask.user_agent.as_deref() {
-                req = req.set("User-Agent", ua);
-            }
-            if let Some(c) = cookies {
-                req = req.set("Cookie", c);
-            }
-            if range {
-                req = req.set("Range", "bytes=0-0");
-            }
-            let resp = match req.call() {
-                Ok(r) => r,
-                Err(ureq::Error::Status(_, r)) => r,
-                Err(ureq::Error::Transport(t)) if t.kind() == ureq::ErrorKind::Dns => return Err(Failed::Refused(net_words(&t.to_string()))),
-                Err(e) => return Err(Failed::Net(e.to_string())),
-            };
-            if matches!(resp.status(), 301 | 302 | 303 | 307 | 308) {
-                let loc = resp.header("location").unwrap_or("").to_string();
-                url = url::Url::parse(&url).and_then(|b| b.join(&loc)).map(|u| u.to_string()).map_err(|_| Failed::Net(format!("Invalid redirect: {loc}")))?;
-                continue;
-            }
-            return Ok((resp, url));
-        }
-        Err(Failed::Net(format!("Too many redirects (over {MAX_HOPS})")))
-    };
-    let (resp, final_url) = match run("HEAD", false) {
-        Ok((r, _)) if r.status() >= 400 => run("GET", true).map_err(|f| f.words())?,
+    let (resp, final_url) = match open_ask(agent, "HEAD", ask, None) {
+        Ok((r, _)) if r.status() >= 400 => open_ask(agent, "GET", ask, Some(("bytes=0-0", None))).map_err(|f| f.words())?,
         Ok(x) => x,
         Err(e) => return Err(e.words()),
     };

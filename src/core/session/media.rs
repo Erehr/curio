@@ -199,8 +199,8 @@ pub(crate) fn text(s: &Session, id: AssetId, cap: u64) -> Result<Vec<u8>, MediaE
     Ok(buf)
 }
 
-/// A 3D model item (`rel` = `_`), one of its grouped members, or a texture, material or buffer beside it, never outside the item's folder.
-pub(crate) fn model_file(s: &Session, item: AssetId, rel: &str) -> Option<PathBuf> {
+/// Resolves an item's own file (`rel` = `_` or matching own path/previous names), one of its grouped members, or a sibling companion file under the item's folder (up to 3 folders deep, non-hidden).
+pub(crate) fn resolve_item_file(s: &Session, item: AssetId, rel: &str, own_names: &[String], siblings: bool, extra_ext: impl Fn(&str) -> bool) -> Option<PathBuf> {
     let abs = s.read(|db| Ok(db.abs_path(item))).ok().flatten()?;
     let (dir, own) = (abs.parent()?, abs.canonicalize().ok()?);
     if rel == "_" {
@@ -209,7 +209,12 @@ pub(crate) fn model_file(s: &Session, item: AssetId, rel: &str) -> Option<PathBu
     if let Some(f) = crate::core::plugins::pages::page_file(dir, rel).filter(|f| *f == own) {
         return Some(f);
     }
-    let wanted = crate::core::plugins::pages::percent_decode(rel).unwrap_or_default().to_lowercase();
+    let decoded = crate::core::plugins::pages::percent_decode(rel);
+    if decoded.as_deref().is_some_and(|r| !r.contains('/') && !r.contains('\\') && own_names.iter().any(|n| n == r)) && own.is_file() {
+        // the item was renamed while a plugin page was still reading slices of it via its previous address
+        return Some(own);
+    }
+    let wanted = decoded.unwrap_or_default().to_lowercase();
     let wanted = wanted.rsplit('/').next().unwrap_or_default().to_string();
     let member = s
         .read(|db| {
@@ -224,17 +229,59 @@ pub(crate) fn model_file(s: &Session, item: AssetId, rel: &str) -> Option<PathBu
         .ok()
         .flatten();
     let allowed = |rel_path: &str, f: &Path| {
-        let decoded = crate::core::plugins::pages::percent_decode(rel_path).unwrap_or_default();
-        let segs: Vec<&str> = decoded.split('/').collect();
-        if segs.len() > 4 || segs.iter().any(|s| s.starts_with('.')) {
+        let dec = crate::core::plugins::pages::percent_decode(rel_path).unwrap_or_default();
+        let segs: Vec<&str> = dec.split('/').collect();
+        if segs.len() > 4 || segs.iter().any(|seg| seg.starts_with('.')) {
             return false;
         }
         let ext = f.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
-        matches!(ext.as_str(), "mtl" | "bin" | "tga" | "dds" | "ktx" | "ktx2" | "hdr" | "exr") || kind_for_ext(&ext) == AssetKind::Image || crate::core::formats::model3d::FAMILY.exts.contains(&ext.as_str())
+        matches!(ext.as_str(), "mtl" | "bin" | "tga" | "dds" | "ktx" | "ktx2" | "hdr" | "exr") || kind_for_ext(&ext) == AssetKind::Image || extra_ext(&ext)
     };
-    let beside = |r: &str| crate::core::plugins::pages::page_file(dir, r).filter(|f| allowed(r, f));
+    let beside = |r: &str| crate::core::plugins::pages::page_file(dir, r).filter(|f| siblings && allowed(r, f));
     let flat = rel.rsplit('/').next().unwrap_or(rel);
     member.filter(|f| f.is_file()).or_else(|| beside(rel)).or_else(|| (flat != rel).then(|| beside(flat)).flatten())
+}
+
+/// A 3D model item (`rel` = `_`), one of its grouped members, or a texture, material or buffer beside it, never outside the item's folder.
+pub(crate) fn model_file(s: &Session, item: AssetId, rel: &str) -> Option<PathBuf> {
+    resolve_item_file(s, item, rel, &[], true, |ext| crate::core::formats::model3d::FAMILY.exts.contains(&ext))
+}
+
+/// One entry of an item's archive; a picture asked for at `size > 0` comes scaled, unless it is smaller already, animated, or unscalable.
+pub(crate) fn archive_entry(s: &Session, item: AssetId, name: &str, size: u32) -> Option<(&'static str, Vec<u8>)> {
+    let src = source(s, item)?;
+    let file = src.abs.as_path();
+    let mime = crate::core::plugins::pages::page_mime(Path::new(name));
+    if size == 0 || !crate::core::archive::is_picture(name) {
+        return crate::core::archive::read(file, name).ok().map(|b| (mime, b));
+    }
+    let size = size.clamp(64, 8192);
+    let mut original = None;
+    let scaled = crate::core::thumbs::previews::bytes_preview(
+        &format!("{}|{name}", preview_key(s, &src.uid, src.ver)),
+        || {
+            let bytes = crate::core::archive::read(file, name)?;
+            let unscaled = name.rsplit('.').next().is_some_and(|e| e.eq_ignore_ascii_case("avif") || e.eq_ignore_ascii_case("jxl"));
+            match crate::core::archive::head_look(&bytes) {
+                _ if unscaled => {
+                    original = Some(bytes);
+                    Err(String::new())
+                }
+                Some(l) if l.animated || l.width.max(l.height) <= size => {
+                    original = Some(bytes);
+                    Err(String::new())
+                }
+                _ => Ok(bytes),
+            }
+        },
+        size,
+    );
+    match (scaled, original) {
+        (_, Some(bytes)) => Some((mime, bytes)),
+        (Ok(b), None) => Some((picture_mime(&b), b.to_vec())),
+        // a picture Curio can't scale (AVIF, JPEG XL) still shows: the web view draws it at full size
+        (Err(_), None) => crate::core::archive::read(file, name).ok().map(|b| (mime, b)),
+    }
 }
 
 /// Use a picture as the thumbnail of these items. Refresh Thumbnail goes back to the automatic one.

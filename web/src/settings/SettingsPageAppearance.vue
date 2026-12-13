@@ -179,7 +179,7 @@ const fontChoices = computed(() => {
   return [{ v: SYSTEM_FONT, l: t('settings.appearance.interface.systemFont') }, ...names.map((f) => ({ v: f, l: f }))]
 })
 async function listFonts() {
-  if (!fontNames.value.length) fontNames.value = await call('system_fonts').catch(() => [])
+  if (!fontNames.value.length) fontNames.value = await call('app.fonts').catch(() => [])
 }
 listFonts()
 watch(() => S.dialogs.prefs, () => (userCssDraft.value = S.ui.userCss), { immediate: true })

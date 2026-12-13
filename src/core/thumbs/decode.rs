@@ -266,9 +266,8 @@ pub(crate) fn read_svg(src: &Path) -> Result<Vec<u8>, String> {
     Ok(data)
 }
 
-fn render_svg(src: &Path, max: u32) -> Result<DynamicImage, String> {
-    let data = read_svg(src)?;
-    let tree = resvg::usvg::Tree::from_data(&data, &svg_options(true)).map_err(|e| e.to_string())?;
+pub(super) fn render_svg_bytes(bytes: &[u8], max: u32) -> Result<DynamicImage, String> {
+    let tree = resvg::usvg::Tree::from_data(bytes, &svg_options(true)).map_err(|e| e.to_string())?;
     let size = tree.size();
     let scale = (max as f32 / size.width().max(size.height())).min(4.0);
     let w = ((size.width() * scale).ceil() as u32).max(1);
@@ -286,6 +285,10 @@ fn render_svg(src: &Path, max: u32) -> Result<DynamicImage, String> {
     }
     let img = image::RgbaImage::from_raw(w, h, rgba).ok_or("svg buffer")?;
     Ok(DynamicImage::ImageRgba8(img))
+}
+
+fn render_svg(src: &Path, max: u32) -> Result<DynamicImage, String> {
+    render_svg_bytes(&read_svg(src)?, max)
 }
 
 fn run_handler(h: &ExternalHandler, src: &Path, tmp_dir: &Path, max: u32) -> Result<DynamicImage, String> {

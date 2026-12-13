@@ -90,12 +90,13 @@ export function fitBox(item, areaW, areaH, natural = null, rotation = 0) {
 /** What a box needs in device pixels on its long edge. */
 export const neededPixels = (box, zoom = 1) => Math.ceil(Math.max(box.w, box.h) * (window.devicePixelRatio || 1) * Math.max(1, zoom))
 
-export const fmtTime = (t) => {
+export const fmtTime = (t, pad = false) => {
   if (!Number.isFinite(t) || t < 0) t = 0
+  const two = (n) => String(n).padStart(2, '0')
   const h = Math.floor(t / 3600)
   const m = Math.floor((t % 3600) / 60)
   const s = Math.floor(t % 60)
-  return h ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`
+  return h ? `${pad ? two(h) : h}:${two(m)}:${two(s)}` : `${pad ? two(m) : m}:${two(s)}`
 }
 
 /** The item's thumbnail, also while one is being remade (the old file stays until the new one replaces it), as for a missing file. */

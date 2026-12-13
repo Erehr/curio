@@ -612,7 +612,6 @@ pub fn run(mut opts: StartOptions) {
         })
         .invoke_handler(tauri::generate_handler![
             libraries::startup,
-            plugin_manager::job_cancel,
             plugin_manager::tool_op,
             plugin_pages::plugin_api,
             plugin_pages::plugin_file,
@@ -631,9 +630,8 @@ pub fn run(mut opts: StartOptions) {
             plugin_pages::page_reads,
             plugin_pages::page_read_done,
             settings::window_look,
-            settings::system_fonts,
             reads::root_dirs,
-            import::library_json,
+            reads::library_json,
             media::clipboard_thumbnail,
             media::video_frame_op,
             media::media_codecs_found,
@@ -642,7 +640,6 @@ pub fn run(mut opts: StartOptions) {
             reads::tag_group_items,
             settings::ui_sync,
             app_windows::open_prefs_window,
-            reads::saved_filters,
             reads::list_cells,
             reads::folder_covers,
             reads::root_dir_covers,

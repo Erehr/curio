@@ -18,7 +18,7 @@ import { toast, run } from '../app/notify.js'
 import { openItem, pasteClipboard } from '../library/lifecycle.js'
 import { saveUi } from '../app/preferences.js'
 import { spacingScale } from '../app/appearance.js'
-import { startNewFolder, loadRootDirs } from '../sidebar/sidebar.js'
+import { startNewFolder } from '../sidebar/sidebar.js'
 import { edit } from '../library/edits.js'
 import { GRID_GAP, computeFolderSection, visibleFolderIndices, layoutFor, visibleItems, visibleRange, visibleSections, sectionOfIndex } from '../shared/gridLayout.js'
 import { call, errorText } from '../platform/ipc.js'
@@ -36,7 +36,8 @@ import DisplayGridSectionHeader from './DisplayGridSectionHeader.vue'
 import HoverPlayer from '../formats/HoverPlayer.vue'
 import FontSample from '../formats/FontSample.vue'
 import { allColumns, activeCardFields, fmtDay, fmtDate, listRowHeight, sortedBy } from './listColumns.js'
-import { sectionTitle, scopeSubs, openSubfolder, coverOf, coverPic, ensureSubCovers, retryEmptyCovers, subfolderMenuItems, renameSubfolder, deleteSubfolder } from './groupLabels.js'
+import { sectionTitle, coverPic, ensureSubCovers, retryEmptyCovers, renameSubfolder, deleteSubfolder, useSubfolders } from './groupLabels.js'
+import { useHoverPlay } from './useHoverPlay.js'
 import { t } from '../shared/i18n.js'
 
 const lay = computed(() => shownL())
@@ -47,7 +48,6 @@ const scrollTop = ref(0)
 const menu = ref()
 const secMenu = ref()
 const subMenu = ref()
-const subMenuTarget = ref(null)
 const band = ref(null)
 
 const isList = computed(() => lay.value.layout === 'list')
@@ -100,61 +100,18 @@ const secGap = computed(() => Math.round(rem(1.12) * spacingScale()))
 const collapsedGap = computed(() => Math.round(rem(0.28) * spacingScale()))
 
 // ---------------------------------------------------------------- subfolders (Curio folders and Location directories)
-watch(
-  () => [S.scope.kind, S.scope.id],
-  ([kind, id]) => {
-    if (kind === 'root' || kind === 'rootdir') loadRootDirs(id)
-  },
-  { immediate: true },
-)
-const subs = computed(() => (lay.value.showSubfolders === false ? [] : scopeSubs()))
-const hasSubs = computed(() => subs.value.length > 0)
+const { subs, hasSubs, pickedSub, clearPickedSub, pickSub, goSub, openSub, openSubMenu, subMenuItems, subCount } = useSubfolders(lay, subMenu)
 const subCapH = computed(() => Math.round(rem(0.28) * spacingScale()) + Math.round(rem(1.33)) + Math.round(rem(1.12)) + Math.round(rem(0.21)))
 const subLayout = computed(() => computeFolderSection(lay.value.layout, subs.value.length, contentW.value, lay.value.size, gapPx.value, rowH.value, subCapH.value, headH.value, !!lay.value.subfoldersClosed, secGap.value))
 const subStackPad = computed(() => (subLayout.value.faceH >= 56 ? Math.round(Math.min(8, Math.max(4, subLayout.value.faceH * 0.05))) : 0))
 const subIconSize = computed(() => Math.min(48, Math.max(20, Math.round((subLayout.value.w[0] || lay.value.size) / 4))))
 const subListIcon = computed(() => Math.min(28, Math.max(18, Math.round(rowH.value * 0.55))))
 const itemsTop = computed(() => gridPad.value + (hasSubs.value ? subLayout.value.height : 0))
-
-const pickedSub = ref(null)
-let firstSubClick = null
-watch(() => S.resultsScope, () => {
-  pickedSub.value = null
-  firstSubClick = null
-})
-watch(() => S.selected.length, (n) => {
-  if (n) pickedSub.value = null
-})
 watch(() => S.status.thumbs, (n, was) => n === 0 && was > 0 && retryEmptyCovers())
-function pickSub(e, sub) {
-  if (e.detail === 1) firstSubClick = sub.key
-  S.sideFocus = false
-  pickedSub.value = sub.key
-  clearSelection()
-}
-function goSub(sub) {
-  firstSubClick = null
-  pickedSub.value = null
-  openSubfolder(sub)
-}
-function openSub(e, sub) {
-  if (e.detail >= 2 && firstSubClick !== sub.key) return
-  goSub(sub)
-}
-function openSubMenu(e, sub) {
-  if (sub.kind !== 'folder') return
-  S.sideFocus = false
-  pickedSub.value = sub.key
-  clearSelection()
-  subMenuTarget.value = sub
-  subMenu.value.show(e)
-}
-const subMenuItems = () => subfolderMenuItems(subMenuTarget.value)
 function toggleSubsOpen() {
   lay.value.subfoldersClosed = !lay.value.subfoldersClosed
   saveUi()
 }
-const subCount = (sub) => coverOf(sub)?.count ?? sub.count
 function subStyle(i) {
   const F = subLayout.value
   return { left: F.x[i] + gridPad.value + 'px', top: F.y[i] + gridPad.value + 'px', width: F.w[i] + 'px', height: F.h[i] + 'px' }
@@ -694,29 +651,9 @@ function middleScroll(e) {
 // Animated GIF, WebP and PNG play while the pointer is on them (Alt holds them still), or all the
 // time with Settings → Controls; the thumbnail stays the first frame so scrolling stays light.
 // Videos and songs get a small player while the pointer is on them.
-const hoverId = ref(null)
-const isAnimated = (it) => !!it && (it.animated || it.ext === 'gif')
-const playing = (it) => isAnimated(it) && it.status === 'Ok' && (S.ui.gifAlways || hoverId.value === it.id)
-const hoverPlayable = (it) => !!it && S.ui.hoverPlay !== false && it.status === 'Ok' && (it.kind === 'video' || it.kind === 'audio' || !!it.motion) && hoverId.value === it.id
-function enter(e, it) {
-  if (it && it.status === 'Ok' && !e.altKey && (isAnimated(it) || it.kind === 'video' || it.kind === 'audio' || it.motion || kindOf(it) === 'text')) hoverId.value = it.id
-}
-// a Live Photo plays its clip; one object per clip, so the player isn't started again on every render
-const clips = new Map()
-function hoverItem(it) {
-  if (!it.motion) return it
-  let c = clips.get(it.motion)
-  if (!c || c.of !== it) {
-    if (clips.size > 300) clips.clear()
-    clips.set(it.motion, (c = { ...it, id: it.motion, kind: 'video', of: it }))
-  }
-  return c
-}
+const { hoverId, playing, hoverPlayable, enter, leave, hoverItem } = useHoverPlay({ text: true })
 // files grouped into an item: what kind of group, or how many
 const partBadge = (it) => (it.part_role === 'motion' ? 'LIVE' : it.part_role === 'raw' || it.part_role === 'jpeg' ? 'RAW+JPG' : `+${it.parts}`)
-function leave(it) {
-  if (it && hoverId.value === it.id) hoverId.value = null
-}
 // a picture that fails to load is asked for again a few times, then gives way to the file type's icon
 const RELOAD_MS = [400, 2000, 8000]
 const unloadable = reactive(new Set())
@@ -748,8 +685,7 @@ function startBand(e, onItem) {
   if (onItem) e.preventDefault()
   bandOff?.()
   firstClickId = null
-  pickedSub.value = null
-  firstSubClick = null
+  clearPickedSub()
   const rect = scroller.value.getBoundingClientRect()
   const x0 = e.clientX - rect.left + scroller.value.scrollLeft
   const y0 = e.clientY - rect.top + scroller.value.scrollTop

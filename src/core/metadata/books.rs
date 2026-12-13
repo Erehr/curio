@@ -1,13 +1,12 @@
 //! Native metadata extraction for comics (CBZ, CB7), ebooks (EPUB, MOBI, AZW3, FB2, FBZ) and PDFs.
 
 use std::collections::HashSet;
-use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 
 use crate::core::archive;
 use crate::core::metadata::readers::Values;
 use crate::core::model::RawValue;
-use crate::core::thumbs::books::{find_epub_opf, read_entry_ci, read_fb2_xml, resolve_zip_path};
+use crate::core::thumbs::books::{MobiFile, find_epub_opf, read_entry_ci, read_fb2_xml, resolve_zip_path};
 
 const CHARS_PER_PAGE: usize = 1500;
 const BOOK_TEXT_MAX: usize = 64 << 20;
@@ -664,107 +663,65 @@ fn parse_calibre_num(content: &str) -> Option<i64> {
 }
 
 fn read_mobi(path: &Path) -> Result<Values, String> {
-    let mut f = std::fs::File::open(path).map_err(|e| e.to_string())?;
-    let file_len = f.metadata().map_err(|e| e.to_string())?.len();
-    if file_len < 96 {
+    let Some(mobi) = MobiFile::open(path, false)? else {
         return Ok(Vec::new());
-    }
-    let mut head = [0u8; 78];
-    f.read_exact(&mut head).map_err(|e| e.to_string())?;
-    let num_records = u16::from_be_bytes([head[76], head[77]]) as usize;
-    if num_records == 0 || 78 + num_records * 8 > file_len as usize {
-        return Ok(Vec::new());
-    }
-    let mut rec_tbl = vec![0u8; (num_records.min(2)) * 8];
-    f.read_exact(&mut rec_tbl).map_err(|e| e.to_string())?;
-    let rec0_start = u32::from_be_bytes([rec_tbl[0], rec_tbl[1], rec_tbl[2], rec_tbl[3]]) as u64;
-    let rec0_end = if num_records > 1 { u32::from_be_bytes([rec_tbl[8], rec_tbl[9], rec_tbl[10], rec_tbl[11]]) as u64 } else { file_len };
-    if rec0_end <= rec0_start || rec0_end - rec0_start > 16 << 20 {
-        return Ok(Vec::new());
-    }
-    let mut rec0 = vec![0u8; (rec0_end - rec0_start) as usize];
-    f.seek(SeekFrom::Start(rec0_start)).map_err(|e| e.to_string())?;
-    f.read_exact(&mut rec0).map_err(|e| e.to_string())?;
-    if rec0.len() < 132 || &rec0[16..20] != b"MOBI" {
-        return Ok(Vec::new());
-    }
+    };
     let mut out = Out::new();
     let mut ids: Vec<(String, String)> = Vec::new();
     let mut authors: Vec<String> = Vec::new();
     let mut genres: Vec<String> = Vec::new();
-    let text_length = u32::from_be_bytes([rec0[4], rec0[5], rec0[6], rec0[7]]) as usize;
-    let mobi_len = u32::from_be_bytes([rec0[20], rec0[21], rec0[22], rec0[23]]) as usize;
-    let full_name_off = u32::from_be_bytes([rec0[84], rec0[85], rec0[86], rec0[87]]) as usize;
-    let full_name_len = u32::from_be_bytes([rec0[88], rec0[89], rec0[90], rec0[91]]) as usize;
-    let exth_flags = u32::from_be_bytes([rec0[128], rec0[129], rec0[130], rec0[131]]);
 
-    if exth_flags & 0x40 != 0 {
-        let exth_start = 16 + mobi_len;
-        if exth_start + 12 <= rec0.len() && &rec0[exth_start..exth_start + 4] == b"EXTH" {
-            let count = u32::from_be_bytes([rec0[exth_start + 8], rec0[exth_start + 9], rec0[exth_start + 10], rec0[exth_start + 11]]) as usize;
-            let mut pos = exth_start + 12;
-            for _ in 0..count {
-                if pos + 8 > rec0.len() {
-                    break;
+    for (rtype, data) in mobi.exth_records() {
+        let text = String::from_utf8_lossy(data).trim().to_string();
+        match rtype {
+            503 => out.text("title", &unescape(&text)),
+            100 => {
+                for part in unescape(&text).split([';', '&']) {
+                    let p = part.trim();
+                    if !p.is_empty() {
+                        authors.push(p.to_string());
+                    }
                 }
-                let rtype = u32::from_be_bytes([rec0[pos], rec0[pos + 1], rec0[pos + 2], rec0[pos + 3]]);
-                let rlen = u32::from_be_bytes([rec0[pos + 4], rec0[pos + 5], rec0[pos + 6], rec0[pos + 7]]) as usize;
-                if rlen < 8 || pos + rlen > rec0.len() {
-                    break;
-                }
-                let text = String::from_utf8_lossy(&rec0[pos + 8..pos + rlen]).trim().to_string();
-                match rtype {
-                    503 => out.text("title", &unescape(&text)),
-                    100 => {
-                        for part in unescape(&text).split([';', '&']) {
-                            let p = part.trim();
-                            if !p.is_empty() {
-                                authors.push(p.to_string());
-                            }
-                        }
-                    }
-                    101 => out.text("publisher", &unescape(&text)),
-                    103 => out.text("__annotation", &plain_text(&text)),
-                    104 => {
-                        if let Some(i) = valid_isbn(&text) {
-                            ids.push(("isbn".into(), i));
-                        }
-                    }
-                    105 => {
-                        for part in unescape(&text).split(';') {
-                            let p = part.trim();
-                            if !p.is_empty() {
-                                genres.push(p.to_string());
-                            }
-                        }
-                    }
-                    106 => {
-                        if let Some(d) = book_date(&text) {
-                            out.text("published", &d);
-                        }
-                    }
-                    113 | 504 => {
-                        if let Some(a) = valid_asin(&text) {
-                            ids.push(("amazon".into(), a));
-                        }
-                    }
-                    524 => out.text("language", &text),
-                    _ => {}
-                }
-                pos += rlen;
             }
+            101 => out.text("publisher", &unescape(&text)),
+            103 => out.text("__annotation", &plain_text(&text)),
+            104 => {
+                if let Some(i) = valid_isbn(&text) {
+                    ids.push(("isbn".into(), i));
+                }
+            }
+            105 => {
+                for part in unescape(&text).split(';') {
+                    let p = part.trim();
+                    if !p.is_empty() {
+                        genres.push(p.to_string());
+                    }
+                }
+            }
+            106 => {
+                if let Some(d) = book_date(&text) {
+                    out.text("published", &d);
+                }
+            }
+            113 | 504 => {
+                if let Some(a) = valid_asin(&text) {
+                    ids.push(("amazon".into(), a));
+                }
+            }
+            524 => out.text("language", &text),
+            _ => {}
         }
     }
-    if full_name_off > 0 && full_name_off + full_name_len <= rec0.len() {
-        let title = String::from_utf8_lossy(&rec0[full_name_off..full_name_off + full_name_len]).trim().to_string();
+    if mobi.full_name_off > 0 && mobi.full_name_off + mobi.full_name_len <= mobi.rec0.len() {
+        let title = String::from_utf8_lossy(&mobi.rec0[mobi.full_name_off..mobi.full_name_off + mobi.full_name_len]).trim().to_string();
         out.text("title", &unescape(&title));
     }
     out.list("author", authors);
     out.list("genre", genres);
     finish_identifiers(&mut out, ids);
-    if text_length > 0 {
+    if mobi.text_length > 0 {
         // HTML markup takes roughly 25% of MOBI uncompressed text length; estimate words (~6 chars/word) and pages
-        let approx_chars = (text_length * 3) / 4;
+        let approx_chars = (mobi.text_length * 3) / 4;
         let pages = approx_chars.div_ceil(CHARS_PER_PAGE);
         if pages > 0 {
             out.num("pages", pages as f64);

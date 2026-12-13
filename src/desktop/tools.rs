@@ -1,10 +1,6 @@
 //! Curio's tool windows: Duplicates, Batch rename and Compare, each the window's own page (`web/src/tools/`) in a window of its own.
 
-use crate::desktop::app_windows::{configure_webview, raise, reveal_fallback};
-use crate::desktop::background;
-use crate::desktop::config::own_data;
-use crate::desktop::protocol::browser_args;
-use crate::desktop::settings::saved_look;
+use crate::desktop::app_windows::{open_secondary_window, raise};
 use crate::desktop::{AppState, ToolWin, R};
 use tauri::{Emitter, Manager};
 
@@ -41,20 +37,7 @@ pub(super) async fn tool_window(app: tauri::AppHandle, state: tauri::State<'_, A
     }
     let label = format!("{TOOL_WINDOW_PREFIX}{}", fastrand::u32(..));
     state.tool_windows.lock().insert(label.clone(), ToolWin { tool: id.to_string(), library_id: state.library_id(), run });
-    let url = format!("index.html?tool={id}");
-    let built = crate::desktop::system::material::sized(crate::desktop::system::material::frame(own_data(tauri::WebviewWindowBuilder::new(&app, label, tauri::WebviewUrl::App(url.into())))), &app, width, height)
-        .focused(!background())
-        .always_on_bottom(background())
-        .visible(false)
-        .title(&title)
-        .additional_browser_args(&browser_args())
-        .min_inner_size(320.0, 240.0)
-        .build()
-        .map_err(|e| e.to_string())?;
-    crate::desktop::system::material::apply(&built, saved_look());
-    configure_webview(&built);
-    reveal_fallback(&built);
-    Ok(())
+    open_secondary_window(&app, label, format!("index.html?tool={id}"), &title, width, height)
 }
 
 /// What a tool window shows and what it was opened for.

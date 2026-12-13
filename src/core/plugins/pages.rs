@@ -90,20 +90,7 @@ pub fn page_mime(path: &Path) -> &'static str {
 }
 
 pub fn percent_decode(s: &str) -> Option<String> {
-    let b = s.as_bytes();
-    let mut out = Vec::with_capacity(b.len());
-    let mut i = 0;
-    while i < b.len() {
-        if b[i] == b'%' {
-            let hex = std::str::from_utf8(b.get(i + 1..i + 3)?).ok()?;
-            out.push(u8::from_str_radix(hex, 16).ok()?);
-            i += 3;
-        } else {
-            out.push(b[i]);
-            i += 1;
-        }
-    }
-    String::from_utf8(out).ok()
+    crate::core::system::net::percent_decode_strict(s)
 }
 
 /// The policy a plugin's page runs under: its own files and Curio's UI kit only, and the internet only with `network`.

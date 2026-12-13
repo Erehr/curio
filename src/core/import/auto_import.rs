@@ -445,18 +445,6 @@ pub fn free_to_read(_p: &Path) -> bool {
     true
 }
 
-/// The folder for a file under `base`, one level per part of `rel`, made if missing.
-fn mirror(db: &Db, base: Option<i64>, rel: &str) -> DbResult<Option<i64>> {
-    let mut cur = base;
-    for part in rel.split('/').filter(|p| !p.is_empty()) {
-        cur = Some(match db.child_folder(cur, part)? {
-            Some(id) => id,
-            None => db.create_folder(part, cur)?,
-        });
-    }
-    Ok(cur)
-}
-
 /// Remove empty source subfolders up to (but not including) the watched root.
 fn prune_empty_dirs(file: &Path, root: &Path) {
     let mut dir = file.parent().map(Path::to_path_buf);
@@ -922,9 +910,9 @@ fn run_watch(db: &mut Db, paths: &LibraryPaths, w: &Watch, style: crate::core::s
                 if top.is_empty() || db.child_folder(o.folder, top)?.is_none() {
                     continue; // nothing to match: left where it is
                 }
-                mirror(db, o.folder, &facts.relpath)?
+                crate::core::import::folder_chain(db, o.folder, facts.relpath.split('/'), None)?
             }
-            "mirror" => mirror(db, o.folder, &facts.relpath)?,
+            "mirror" => crate::core::import::folder_chain(db, o.folder, facts.relpath.split('/'), None)?,
             _ => o.folder,
         };
         let moving = w.after == "transfer";

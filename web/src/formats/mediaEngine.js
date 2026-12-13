@@ -1,6 +1,6 @@
 // FFmpeg reads video and sound on the program's side; this file tells it what the window's player reads, and fetches what it measured.
 import { call } from '../platform/ipc.js'
-import { BASE } from '../platform/fileUrls.js'
+import { waveUrl } from '../platform/fileUrls.js'
 
 // What to ask the player.
 const VIDEO_CODECS = [['H.264', 'video/mp4; codecs="avc1.42E01E"'], ['H.265', 'video/mp4; codecs="hvc1.1.6.L93.B0"'], ['AV1', 'video/mp4; codecs="av01.0.04M.08"'], ['VP9', 'video/webm; codecs="vp09.00.10.08"'], ['VP8', 'video/webm; codecs="vp8"'], ['Theora', 'video/ogg; codecs="theora"']]
@@ -21,7 +21,7 @@ export const reportCodecs = () => call('media_codecs_found', { plays: playerCode
 
 /** A sound's loudness peaks, measured once by FFmpeg and then kept. */
 export async function loadWave(id) {
-  const r = await fetch(`${BASE}/w/${id}`).catch(() => null)
+  const r = await fetch(waveUrl(id)).catch(() => null)
   return r?.ok ? new Uint8Array(await r.arrayBuffer()) : new Uint8Array(0)
 }
 

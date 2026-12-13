@@ -151,18 +151,21 @@ fn is_stored_preview_name(name: &str) -> bool {
 
 // ------------------------------------------------------------------ decoding
 
-fn encode_jpeg(out: &mut Vec<u8>, rgb: &[u8], w: u32, h: u32, quality: u8, icc: Option<Vec<u8>>) -> Result<(), String> {
-    // colour at half resolution: a quarter smaller than at full, at 512 px seen only side by side
+fn encode_jpeg(out: &mut Vec<u8>, rgb: &[u8], w: u32, h: u32, quality: u8, icc: Option<Vec<u8>>, subsample: bool) -> Result<(), String> {
+    // colour at half resolution for thumbnails: a quarter smaller than at full, at 512 px seen only side by side
     // the standard Huffman tables: fitted ones made a flat picture that the `image` crate reads back without its colour
     let mut enc = jpeg_encoder::Encoder::new(out, quality);
-    enc.set_sampling_factor(jpeg_encoder::SamplingFactor::R_4_2_0);
+    if subsample {
+        enc.set_sampling_factor(jpeg_encoder::SamplingFactor::R_4_2_0);
+    }
     if let Some(p) = icc {
         let _ = enc.add_icc_profile(&p);
     }
     enc.encode(rgb, w as u16, h as u16, jpeg_encoder::ColorType::Rgb).map_err(|e| e.to_string())
 }
 
-fn encode_and_palette(img: &DynamicImage, quality: u8, icc: Option<Vec<u8>>) -> Result<(Vec<u8>, Vec<PaletteColor>), String> {
+/// Encodes `img` as PNG when any pixel is transparent, else JPEG, preserving ICC; optionally extracts its palette.
+pub(super) fn encode_image(img: &DynamicImage, quality: u8, icc: Option<Vec<u8>>, subsample: bool, need_palette: bool) -> Result<(Vec<u8>, Vec<PaletteColor>), String> {
     let mut out = Vec::new();
     let (w, h) = img.dimensions();
     if img.color().has_alpha() {
@@ -185,9 +188,10 @@ fn encode_and_palette(img: &DynamicImage, quality: u8, icc: Option<Vec<u8>>) -> 
             for p in rgba.as_raw().chunks_exact(4) {
                 rgb.extend_from_slice(&p[..3]);
             }
-            encode_jpeg(&mut out, &rgb, w, h, quality, icc)?;
+            encode_jpeg(&mut out, &rgb, w, h, quality, icc, subsample)?;
         }
-        return Ok((out, color::palette_from_rgba(rgba.as_raw())));
+        let pal = if need_palette { color::palette_from_rgba(rgba.as_raw()) } else { Vec::new() };
+        return Ok((out, pal));
     }
     let owned;
     let rgb = match img.as_rgb8() {
@@ -197,8 +201,13 @@ fn encode_and_palette(img: &DynamicImage, quality: u8, icc: Option<Vec<u8>>) -> 
             &owned
         }
     };
-    encode_jpeg(&mut out, rgb.as_raw(), w, h, quality, icc)?;
-    Ok((out, color::palette_from_rgb(rgb.as_raw())))
+    encode_jpeg(&mut out, rgb.as_raw(), w, h, quality, icc, subsample)?;
+    let pal = if need_palette { color::palette_from_rgb(rgb.as_raw()) } else { Vec::new() };
+    Ok((out, pal))
+}
+
+fn encode_and_palette(img: &DynamicImage, quality: u8, icc: Option<Vec<u8>>) -> Result<(Vec<u8>, Vec<PaletteColor>), String> {
+    encode_image(img, quality, icc, true, true)
 }
 
 /// Writes a thumbnail file whole or not at all.

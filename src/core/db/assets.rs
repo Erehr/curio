@@ -166,70 +166,72 @@ impl Db {
         out
     }
 
-    pub fn set_thumb_done(
-        &self,
-        id: AssetId,
-        ok: bool,
-        dims: Option<(i64, i64)>,
-        palette: Option<&[PaletteColor]>,
-        look: Option<&Look>,
-    ) -> DbResult<()> {
+    fn set_thumb_done_inner(&self, id: AssetId, ver: Option<i64>, ok: bool, dims: Option<(i64, i64)>, palette: Option<&[PaletteColor]>, look: Option<&Look>) -> DbResult<bool> {
         let pal = palette.filter(|p| !p.is_empty()).map(color::pack_palette);
         let (w, h) = dims.map(|(w, h)| (Some(w), Some(h))).unwrap_or((None, None));
-        self.conn
-            .execute(
+        let state = if ok { 1 } else { 2 };
+        let denom = h.unwrap_or(1).max(1);
+        let n = match ver {
+            Some(v) => self.conn.execute(
+                "UPDATE assets SET thumb_state = ?, width = COALESCE(width, ?), height = COALESCE(height, ?),
+                   aspect = CASE WHEN width IS NULL AND ? IS NOT NULL THEN ? * 1.0 / ? ELSE aspect END,
+                   palette = COALESCE(?, palette) WHERE id = ? AND thumb_ver = ?",
+                params![state, w, h, w, w, denom, pal, id, v],
+            ),
+            None => self.conn.execute(
                 "UPDATE assets SET thumb_state = ?, width = COALESCE(width, ?), height = COALESCE(height, ?),
                    aspect = CASE WHEN width IS NULL AND ? IS NOT NULL THEN ? * 1.0 / ? ELSE aspect END,
                    palette = COALESCE(?, palette) WHERE id = ?",
-                params![if ok { 1 } else { 2 }, w, h, w, w, h.unwrap_or(1).max(1), pal, id],
-            )
-            .map_err(e)?;
-        if let Some(l) = look {
-            self.set_look(id, l)?;
+                params![state, w, h, w, w, denom, pal, id],
+            ),
         }
+        .map_err(e)?;
+        if n == 0 {
+            return Ok(false);
+        }
+        if let Some(l) = look {
+            self.set_look_inner(id, l, ver)?;
+        }
+        Ok(true)
+    }
+
+    pub fn set_thumb_done(&self, id: AssetId, ok: bool, dims: Option<(i64, i64)>, palette: Option<&[PaletteColor]>, look: Option<&Look>) -> DbResult<()> {
+        self.set_thumb_done_inner(id, None, ok, dims, palette, look)?;
         Ok(())
     }
 
     /// Updates thumbnail state, palette and look only while `ver` is still the asset's thumbnail version, so an in-flight worker cannot overwrite a newer thumbnail.
     pub(crate) fn set_thumb_done_at(&self, id: AssetId, ver: i64, ok: bool, dims: Option<(i64, i64)>, palette: Option<&[PaletteColor]>, look: Option<&Look>) -> DbResult<bool> {
-        let pal = palette.filter(|p| !p.is_empty()).map(color::pack_palette);
-        let (w, h) = dims.map(|(w, h)| (Some(w), Some(h))).unwrap_or((None, None));
-        let n = self
-            .conn
-            .execute(
-                "UPDATE assets SET thumb_state = ?, width = COALESCE(width, ?), height = COALESCE(height, ?),
-                   aspect = CASE WHEN width IS NULL AND ? IS NOT NULL THEN ? * 1.0 / ? ELSE aspect END,
-                   palette = COALESCE(?, palette) WHERE id = ? AND thumb_ver = ?",
-                params![if ok { 1 } else { 2 }, w, h, w, w, h.unwrap_or(1).max(1), pal, id, ver],
-            )
-            .map_err(e)?;
-        if n == 0 {
-            return Ok(false);
-        }
-        if let Some(l) = look {
-            self.set_look_at(id, l, ver)?;
-        }
-        Ok(true)
+        self.set_thumb_done_inner(id, Some(ver), ok, dims, palette, look)
+    }
+
+    fn set_look_inner(&self, id: AssetId, l: &Look, ver: Option<i64>) -> DbResult<()> {
+        let (k, v) = (fingerprints::LOOK, fingerprints::version(fingerprints::LOOK));
+        match ver {
+            Some(tv) => self
+                .conn
+                .prepare_cached("INSERT INTO fingerprints(asset_id, kind, ver, src, size, key, data) SELECT id, ?, ?, thumb_ver, 0, ?, ? FROM assets WHERE id = ? AND thumb_ver = ? ON CONFLICT(asset_id, kind) DO UPDATE SET ver = excluded.ver, src = excluded.src, size = excluded.size, key = excluded.key, data = excluded.data")
+                .map_err(e)?
+                .execute(params![k, v, l.key(), l.data(), id, tv])
+                .map_err(e)?,
+            None => self
+                .conn
+                .prepare_cached("INSERT INTO fingerprints(asset_id, kind, ver, src, size, key, data) SELECT id, ?, ?, thumb_ver, 0, ?, ? FROM assets WHERE id = ? ON CONFLICT(asset_id, kind) DO UPDATE SET ver = excluded.ver, src = excluded.src, size = excluded.size, key = excluded.key, data = excluded.data")
+                .map_err(e)?
+                .execute(params![k, v, l.key(), l.data(), id])
+                .map_err(e)?,
+        };
+        Ok(())
     }
 
     /// The look of the item's current thumbnail.
     pub fn set_look(&self, id: AssetId, l: &Look) -> DbResult<()> {
-        self.conn
-            .prepare_cached("INSERT INTO fingerprints(asset_id, kind, ver, src, size, key, data) SELECT id, ?, ?, thumb_ver, 0, ?, ? FROM assets WHERE id = ? ON CONFLICT(asset_id, kind) DO UPDATE SET ver = excluded.ver, src = excluded.src, size = excluded.size, key = excluded.key, data = excluded.data")
-            .map_err(e)?
-            .execute(params![fingerprints::LOOK, fingerprints::version(fingerprints::LOOK), l.key(), l.data(), id])
-            .map_err(e)?;
-        Ok(())
+        self.set_look_inner(id, l, None)
     }
 
     /// A look made from the thumbnail of version `ver`, kept only while that is still the item's thumbnail.
     pub fn set_look_at(&self, id: AssetId, l: &Look, ver: i64) -> DbResult<()> {
-        self.conn
-            .prepare_cached("INSERT INTO fingerprints(asset_id, kind, ver, src, size, key, data) SELECT id, ?, ?, thumb_ver, 0, ?, ? FROM assets WHERE id = ? AND thumb_ver = ? ON CONFLICT(asset_id, kind) DO UPDATE SET ver = excluded.ver, src = excluded.src, size = excluded.size, key = excluded.key, data = excluded.data")
-            .map_err(e)?
-            .execute(params![fingerprints::LOOK, fingerprints::version(fingerprints::LOOK), l.key(), l.data(), id, ver])
-            .map_err(e)?;
-        Ok(())
+        self.set_look_inner(id, l, Some(ver))
     }
 
     /// A print of a file, made from the file as it was at `mtime` and `size`.

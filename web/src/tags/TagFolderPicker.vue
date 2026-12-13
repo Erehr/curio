@@ -222,7 +222,7 @@ const folderRows = computed(() => {
   if (term) {
     return folders.value.filter((f) => fuzzy(f.name, term)).sort((a, b) => fuzzyRank(a.name, term) - fuzzyRank(b.name, term)).map((f) => plain(f))
   }
-  const byId = new Map(folders.value.map((f) => [f.id, f]))
+  const byId = folderById.value
   if (tab.value === 'selected') {
     const selected = forFilter.value && !P.value?.byId ? folders.value.filter((f) => wasChecked(f.name)) : [...new Set([...atOpen.value.checked, ...checked])].map((id) => byId.get(id)).filter(Boolean)
     return selected.map((f) => plain(f))

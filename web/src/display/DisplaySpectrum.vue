@@ -14,14 +14,14 @@ import { call, errorText } from '../platform/ipc.js'
 import { toast } from '../app/notify.js'
 import { beginDrag } from '../app/dragDrop.js'
 import { itemDropText } from '../app/drops.js'
-import { loadRootDirs } from '../sidebar/sidebar.js'
 import ItemMenu from '../library/ItemMenu.vue'
 import AppMenu from '../shared/AppMenu.vue'
 import AppIcon from '../shared/AppIcon.vue'
 import HoverPlayer from '../formats/HoverPlayer.vue'
 import { foldersIn, placeSpectrum, pointAt, pointsIn, readSpectrum, stepSpectrum } from './spectrumLayout.js'
 import { spectrumView as V, showSpectrum, spectrumCenter, resetSpectrum } from './spectrumView.js'
-import { scopeSubs, openSubfolder, coverOf, coverPic, coverColor, ensureSubCovers, retryEmptyCovers, subCoversVer, subfolderMenuItems, renameSubfolder, deleteSubfolder } from './groupLabels.js'
+import { coverPic, coverColor, ensureSubCovers, retryEmptyCovers, subCoversVer, renameSubfolder, deleteSubfolder, useSubfolders } from './groupLabels.js'
+import { useHoverPlay } from './useHoverPlay.js'
 
 // The Spectrum view: pictures on a disc by hue and lightness (spectrumLayout.js). The middle button moves about, and the wheel zooms about the pointer.
 // Moving about moves one layer under the pictures; which pictures are there is worked out again only every STEP units, so a pan redraws nothing in between.
@@ -29,7 +29,6 @@ const lay = computed(() => shownL())
 const host = ref()
 const menu = ref()
 const subMenu = ref()
-const subMenuTarget = ref(null)
 const band = ref(null)
 const width = ref(800)
 const height = ref(600)
@@ -48,16 +47,9 @@ watch([width, height, unit], () => {
   V.h = height.value / unit.value
 }, { immediate: true })
 
-// ---------------------------------------------------------------- subfolders at the center of the disc
-watch(
-  () => [S.scope.kind, S.scope.id],
-  ([kind, id]) => {
-    if (kind === 'root' || kind === 'rootdir') loadRootDirs(id)
-  },
-  { immediate: true },
-)
-const subs = computed(() => (lay.value.showSubfolders === false ? [] : scopeSubs()))
-const hasSubs = computed(() => subs.value.length > 0)
+// ---------------------------------------------------------------- hover playback & subfolders at the center of the disc
+const { hoverId, playing, hoverPlayable, enter, leave, hoverItem } = useHoverPlay()
+const { subs, hasSubs, pickedSub, clearPickedSub, pickSub, goSub, openSub, openSubMenu, subMenuItems, subCount } = useSubfolders(lay, subMenu, { scopeSource: () => S.scope, onScopeChange: () => (hoverId.value = null) })
 watch(subs, (list) => { if (list.length) ensureSubCovers(list) }, { immediate: true })
 function hexSpectrum(hex) {
   if (!hex || typeof hex !== 'string' || !/^#[0-9a-f]{6}$/i.test(hex)) return null
@@ -71,41 +63,6 @@ function hexSpectrum(hex) {
   return [h, d * 100, ((max + min) / 2) * 100]
 }
 const subColor = (sub) => coverColor(sub) || hexSpectrum(sub.color)
-const pickedSub = ref(null)
-let firstSubClick = null
-watch(() => S.scope, () => {
-  pickedSub.value = null
-  firstSubClick = null
-  hoverId.value = null
-})
-watch(() => S.selected.length, (n) => {
-  if (n) pickedSub.value = null
-})
-function pickSub(e, sub) {
-  if (e.detail === 1) firstSubClick = sub.key
-  S.sideFocus = false
-  pickedSub.value = sub.key
-  clearSelection()
-}
-function goSub(sub) {
-  firstSubClick = null
-  pickedSub.value = null
-  openSubfolder(sub)
-}
-function openSub(e, sub) {
-  if (e.detail >= 2 && firstSubClick !== sub.key) return
-  goSub(sub)
-}
-const subCount = (sub) => coverOf(sub)?.count ?? sub.count
-function openSubMenu(e, sub) {
-  if (sub.kind !== 'folder') return
-  S.sideFocus = false
-  pickedSub.value = sub.key
-  clearSelection()
-  subMenuTarget.value = sub
-  subMenu.value.show(e)
-}
-const subMenuItems = () => subfolderMenuItems(subMenuTarget.value)
 
 // ---------------------------------------------------------------- the layout of what the view finds
 let seq = 0
@@ -234,27 +191,6 @@ function subStyle(i) {
 const selSet = computed(() => new Set(S.selected))
 const focusedId = computed(() => (S.focus != null ? S.results.ids[S.focus] : null))
 
-// ---------------------------------------------------------------- hover playback (video, audio, Live Photos and animated pictures)
-const hoverId = ref(null)
-const isAnimated = (it) => !!it && (it.animated || it.ext === 'gif')
-const playing = (it) => isAnimated(it) && it.status === 'Ok' && (S.ui.gifAlways || hoverId.value === it.id)
-const hoverPlayable = (it) => !!it && S.ui.hoverPlay !== false && it.status === 'Ok' && (it.kind === 'video' || it.kind === 'audio' || !!it.motion) && hoverId.value === it.id
-function enter(e, it) {
-  if (it && it.status === 'Ok' && !e.altKey && (isAnimated(it) || it.kind === 'video' || it.kind === 'audio' || it.motion)) hoverId.value = it.id
-}
-function leave(it) {
-  if (it && hoverId.value === it.id) hoverId.value = null
-}
-const clips = new Map()
-function hoverItem(it) {
-  if (!it.motion) return it
-  let c = clips.get(it.motion)
-  if (!c || c.of !== it) {
-    if (clips.size > 300) clips.clear()
-    clips.set(it.motion, (c = { ...it, id: it.motion, kind: 'video', of: it }))
-  }
-  return c
-}
 const cellSrc = (it) => (it ? (playing(it) ? originalUrl(it.id) : thumbOf(it)) : null)
 
 // ---------------------------------------------------------------- pointer: as in the grid, with the middle button moving about
@@ -336,8 +272,7 @@ function down(e) {
   const onTile = !!e.target.closest('[data-item], [data-sub]')
   if (e.button === 0 && (e.shiftKey || !onTile)) {
     firstClickId = null
-    pickedSub.value = null
-    firstSubClick = null
+    clearPickedSub()
     rubberBand(e, onTile)
   }
 }

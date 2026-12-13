@@ -24,7 +24,7 @@ impl Db {
         Ok(self.conn.last_insert_rowid())
     }
 
-    pub fn add_tags(&self, ids: &[AssetId], names: &[String]) -> DbResult<()> {
+    pub(crate) fn add_tags_raw(&self, ids: &[AssetId], names: &[String]) -> DbResult<()> {
         let mut tag_ids = Vec::new();
         for n in names {
             if !n.trim().is_empty() {
@@ -37,7 +37,11 @@ impl Db {
                 st.execute(params![t, id]).map_err(e)?;
             }
         }
-        self.touch(ids)?;
+        self.touch(ids)
+    }
+
+    pub fn add_tags(&self, ids: &[AssetId], names: &[String]) -> DbResult<()> {
+        self.add_tags_raw(ids, names)?;
         self.refresh_fts(ids)
     }
 
@@ -248,7 +252,7 @@ impl Db {
     /// The file itself changed shape or content: new size, new thumbnail and previews.
     pub fn file_rewritten(&self, id: AssetId, dims: Option<(i64, i64)>, size: i64, mtime: Option<i64>) -> DbResult<()> {
         if let Some((w, h)) = dims {
-            self.conn.execute("UPDATE assets SET width = ?, height = ?, aspect = ? * 1.0 / ? WHERE id = ?", params![w, h, w, h.max(1), id]).map_err(e)?;
+            self.set_dims(id, w, h)?;
         } else {
             self.conn.execute("UPDATE assets SET width = NULL, height = NULL WHERE id = ?", [id]).map_err(e)?;
         }

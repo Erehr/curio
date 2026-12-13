@@ -161,12 +161,6 @@ pub(super) async fn app_config(app: tauri::AppHandle, state: tauri::State<'_, Ap
     }))
 }
 
-/// Installed font families, for the font setting.
-#[tauri::command]
-pub(super) async fn system_fonts() -> Vec<String> {
-    crate::core::system::filesystem::font_families()
-}
-
 /// Which watches can run here, and why not.
 fn auto_import_report(cfg: crate::core::import::auto_import::AutoImportConfig, root: &std::path::Path) -> serde_json::Value {
     use crate::core::import::auto_import as ai;

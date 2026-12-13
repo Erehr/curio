@@ -28,7 +28,6 @@ export const fmtDate = (ms) => {
   const d = new Date(ms)
   return `${d.getFullYear()}/${two(d.getMonth() + 1)}/${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`
 }
-export const fmtDur = (t) => (t >= 3600 ? `${two(Math.floor(t / 3600))}:` : '') + `${two(Math.floor((t % 3600) / 60))}:${two(Math.floor(t % 60))}`
 
 /** The page or entry count, which is stored as a field. */
 export const pageCount = computed(() => {

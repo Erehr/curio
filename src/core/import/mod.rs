@@ -223,19 +223,30 @@ fn import_one_inner(db: &mut Db, paths: &LibraryPaths, src: Incoming, name: &str
     Ok((id, Outcome::New))
 }
 
+/// Copies one item's file, transferred metadata, thumbnail, extra folders and grouped members into a new standalone library item.
+pub fn duplicate_one(db: &mut Db, paths: &LibraryPaths, from: AssetId, src: &Path, name: &str, meta: &serde_json::Value, folders: &[i64], style: SuffixStyle) -> DbResult<AssetId> {
+    let thumb = load_transferred_thumb(meta);
+    // the file and its row first, then metadata and extra folders; a crash between leaves an item without them, never a lost file
+    let (id, _) = import_one_with_transferred(db, paths, Incoming::File(src), name, folders.first().copied(), OnClash::Keep, style, None, thumb.as_ref())?;
+    db.tx(|db| {
+        apply_incoming(db, id, meta)?;
+        for f in folders.iter().skip(1) {
+            db.add_to_folder(&[id], *f)?;
+        }
+        Ok(())
+    })?;
+    copy_members(db, paths, from, id, style)?;
+    Ok(id)
+}
+
 /// Ctrl-drag onto a library folder: each item becomes a new item there with its own copy of the bytes and the item's metadata as it is now; from then on the two are unrelated. Works for items indexed in place too, whose copy is a library item. Returns the new items.
 pub fn copy_to_folder(db: &mut Db, paths: &LibraryPaths, ids: &[AssetId], folder: i64, style: SuffixStyle) -> DbResult<Vec<AssetId>> {
     let list = db.assets(ids)?;
     let metas = transfer_json(db, Some(&paths.thumbs), &list);
     let copies: Vec<(AssetId, PathBuf, String, serde_json::Value)> = list.into_iter().zip(metas).map(|(a, (_, meta))| (a.id, PathBuf::from(&a.abs_path), a.name, meta)).collect();
     let mut out = Vec::new();
-    // the file and its row first, then the metadata; a crash between leaves an item without it, never a lost file
     for (from, src, name, meta) in &copies {
-        let thumb = load_transferred_thumb(meta);
-        let (id, _) = import_one_with_transferred(db, paths, Incoming::File(src), name, Some(folder), OnClash::Keep, style, None, thumb.as_ref())?;
-        db.tx(|db| apply_incoming(db, id, meta))?;
-        copy_members(db, paths, *from, id, style)?;
-        out.push(id);
+        out.push(duplicate_one(db, paths, *from, src, name, meta, &[folder], style)?);
     }
     Ok(out)
 }
@@ -652,7 +663,7 @@ pub fn bring_in_stepped(
         } else if as_copy {
             let target = match chains.get(f) {
                 _ if brought.contains(f) => None,
-                Some(chain) => Some(folder_chain(db, folder, chain, &mut made)?),
+                Some(chain) => folder_chain(db, folder, chain.iter().map(String::as_str), Some(&mut made))?,
                 None => folder,
             };
             let clash = if brought.contains(f) { OnClash::Keep } else { clash };
@@ -693,7 +704,7 @@ pub fn bring_in_stepped(
         } else {
             match chains.get(f) {
                 _ if brought.contains(f) => None,
-                Some(chain) => Some(folder_chain(db, folder, chain, &mut made)?),
+                Some(chain) => folder_chain(db, folder, chain.iter().map(String::as_str), Some(&mut made))?,
                 _ => folder,
             }
         };
@@ -736,23 +747,26 @@ pub fn bring_in_stepped(
 }
 
 /// The library folder at `chain` below `parent`, made where missing; a folder of that name already there is used.
-fn folder_chain(db: &Db, parent: Option<i64>, chain: &[String], made: &mut std::collections::HashMap<(Option<i64>, String), i64>) -> DbResult<i64> {
+pub(super) fn folder_chain<'a>(db: &Db, parent: Option<i64>, chain: impl IntoIterator<Item = &'a str>, mut made: Option<&mut std::collections::HashMap<(Option<i64>, String), i64>>) -> DbResult<Option<i64>> {
     let mut at = parent;
     for name in chain {
+        if name.is_empty() {
+            continue;
+        }
         let key = (at, name.to_lowercase());
-        let id = match made.get(&key) {
-            Some(id) => *id,
-            None => {
-                let existing = db.subfolders(at)?.into_iter().find(|(_, n)| n.to_lowercase() == key.1).map(|(id, _)| id);
-                let id = match existing {
-                    Some(id) => id,
-                    None => db.create_folder(name, at)?,
-                };
-                made.insert(key, id);
-                id
+        let id = if let Some(id) = made.as_deref().and_then(|m| m.get(&key).copied()) {
+            id
+        } else {
+            let id = match db.child_folder(at, name)? {
+                Some(id) => id,
+                None => db.create_folder(name, at)?,
+            };
+            if let Some(m) = made.as_deref_mut() {
+                m.insert(key, id);
             }
+            id
         };
         at = Some(id);
     }
-    at.ok_or_else(|| "empty folder chain".to_string())
+    Ok(at)
 }

@@ -20,7 +20,7 @@ import { openPicker } from '../tags/tags.js'
 import { resetFilters } from '../library/navigation.js'
 import { withKey } from '../app/shortcuts.js'
 import { LOOK_COLORS, colorName } from '../sidebar/sidebar.js'
-import { fieldGroups, pairedField } from './smartRules.js'
+import { KINDS, SIZE_UNITS, DURATION_UNITS, fieldGroups, pairedField } from './smartRules.js'
 import { call } from '../platform/ipc.js'
 import { beginDrag, finalIndex } from '../app/dragDrop.js'
 import AppIcon from '../shared/AppIcon.vue'
@@ -140,12 +140,9 @@ function setHex(v) {
   if (!t) f.color = null
   else if (/^#?[0-9a-f]{6}$/i.test(t)) f.color = (t.startsWith('#') ? t : '#' + t).toUpperCase()
 }
-const KINDS = ['image', 'video', 'audio', 'document', 'code', 'link', 'archive', 'font', 'model', 'other']
 const kindLabel = (k) => (k.startsWith('ptype:') ? k.slice(6) : t(`filters.kindNames.${k}`))
 const SHAPES = ['landscape', 'portrait', 'square', 'wide', 'tall', '4:3', '16:9']
 const shapeName = (v) => (v.includes(':') ? v : t(`filters.shapes.${v}`))
-const SIZE_UNITS = ['KB', 'MB', 'GB']
-const DURATION_UNITS = ['sec', 'min', 'hour']
 // The menus list only options that have items; a ticked one always stays.
 const facets = reactive({ rating: {}, favorite: 0, explicit: 0, shape: {}, kinds: {}, exts: {}, animatedExts: {}, animated: 0, folderColors: {} })
 const shapeRows = computed(() => SHAPES.filter((v) => facets.shape[v] > 0 || f.shapes.includes(v) || f.shapesNot.includes(v)))
