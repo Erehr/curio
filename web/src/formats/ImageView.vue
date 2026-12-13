@@ -1,15 +1,15 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { S } from '../app/state.js'
-import { fitBox, imageUrlFor, neededPixels, thumbOf } from './index.js'
-import { loadImage, readyImage, readyImageAtLeast } from './imagePool.js'
+import { fitBox, imageUrlFor, isRaw, neededPixels, thumbOf } from './index.js'
+import { loadImage, rawSourceOf, readyImage, readyImageAtLeast } from './imagePool.js'
 
 // A picture in three layers of quality that all occupy exactly the same box, so nothing jumps:
 //   1. the thumbnail, stretched to the final size, on screen at once;
 //   2. a copy made to measure for this window, swapped in once it is decoded;
 //   3. a larger copy only when zooming asks for more pixels than are on screen.
-const props = defineProps({ item: Object, zoom: { type: Number, default: 1 }, pan: { type: Object, default: () => ({ x: 0, y: 0 }) }, compact: Boolean, flip: Boolean })
-const emit = defineEmits(['failed', 'loaded'])
+const props = defineProps({ item: Object, zoom: { type: Number, default: 1 }, pan: { type: Object, default: () => ({ x: 0, y: 0 }) }, compact: Boolean, flip: Boolean, rawMode: String })
+const emit = defineEmits(['failed', 'loaded', 'rawSource'])
 const area = ref()
 const size = ref({ w: 0, h: 0 })
 const holder = ref()
@@ -55,8 +55,10 @@ function show(img, url) {
   el.replaceChildren(node)
   // a picture whose size wasn't known yet now gets its real box
   if (!props.item?.width && img.naturalWidth) natural.value = { w: img.naturalWidth, h: img.naturalHeight }
+  if (!props.compact && isRaw(props.item)) emit('rawSource', rawSourceOf(url))
   emit('loaded', props.item?.id)
 }
+const activeRawMode = () => (isRaw(props.item) ? props.rawMode || S.ui.rawPreview || 'embedded' : null)
 function want(wait, lead = 1) {
   const it = props.item
   if (!it) return clearTimeout(timer)
@@ -65,11 +67,12 @@ function want(wait, lead = 1) {
   // sharp enough already, or about to be: zooming out and small changes ask for nothing
   if ((shownUrl && shownPx >= need) || (pending && pending.px >= need)) return
   clearTimeout(timer)
-  const url = imageUrlFor(it, need * lead)
+  const raw = activeRawMode()
+  const url = imageUrlFor(it, need * lead, raw)
   if (url === shownUrl) return
   const ready = readyImage(url)
   if (ready) return show(ready, url)
-  const sharper = readyImageAtLeast(it, need)
+  const sharper = readyImageAtLeast(it, need, raw)
   if (sharper) return show(sharper.img, sharper.url)
   // the token changes with the item, not with each request: a picture that arrives after a larger one was asked for still shows meanwhile
   const mine = token
@@ -87,20 +90,22 @@ function want(wait, lead = 1) {
       })
   }, wait)
 }
-watch(() => [props.item?.id, props.item?.thumb_ver], ([id], old) => {
-  // another item, or the file itself changed: the old picture goes at once and the thumbnail stands in
-  if (id !== old?.[0] || sharp.value) {
+watch(() => [props.item?.id, props.item?.thumb_ver, activeRawMode()], ([id, ver, raw], old) => {
+  // another item, or the file / RAW preview policy changed: clear current preview so the new one loads cleanly
+  if (id !== old?.[0] || ver !== old?.[1] || raw !== old?.[2] || sharp.value) {
     shownUrl = null
     shownPx = 0
     pending = null
     clearTimeout(timer)
-    sharp.value = false
-    natural.value = null
+    if (id !== old?.[0]) {
+      sharp.value = false
+      natural.value = null
+      holder.value?.replaceChildren()
+    }
     token++
-    holder.value?.replaceChildren()
   }
   const now = performance.now()
-  const wait = now - lastSwitch < BURST_WINDOW_MS ? SETTLE_MS : 0
+  const wait = id !== old?.[0] && now - lastSwitch < BURST_WINDOW_MS ? SETTLE_MS : 0
   lastSwitch = now
   want(wait)
 })

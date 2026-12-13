@@ -20,7 +20,7 @@ import { call } from '../platform/ipc.js'
 import { toggleOnTop } from '../app/windowChrome.js'
 import { stepViewer, itemFiles, stepFile, viewerFile, viewerPosition } from '../viewer/session.js'
 import { keyTip, shortcutLabel, withKey } from '../app/shortcuts.js'
-import { atFit, closeViewer, customZoomProvider, fit, flip, hasFit, hasZoom, isPicture, isText, isVideo, liveClip, oneToOne, openExternally, pairFile, revealItem, rotate, setTextMode, textAsWritten, textMode, textModes, textRendered, textView, toggleFit, toggleStrip, toggleText, V, zoomDragValue, zoomLabel, zoomRaw, zoomStep, zoomSteps, zoomTo, zoomUnit, zoomValue } from '../viewer/viewerControls.js'
+import { atFit, closeViewer, customZoomProvider, effectiveRawMode, fit, flip, hasFit, hasZoom, isPicture, isRawItem, isText, isVideo, liveClip, oneToOne, openExternally, pairFile, revealItem, rotate, setDefaultRawMode, setRawMode, setTextMode, textAsWritten, textMode, textModes, textRendered, textView, toggleFit, toggleStrip, toggleText, V, zoomDragValue, zoomLabel, zoomRaw, zoomStep, zoomSteps, zoomTo, zoomUnit, zoomValue } from '../viewer/viewerControls.js'
 import { runUserAction } from '../actions/actions.js'
 import AppIcon from '../shared/AppIcon.vue'
 import AppSegments from '../shared/AppSegments.vue'
@@ -182,6 +182,25 @@ function setTagView(k, v) {
 }
 
 // ---------------------------------------------------------------- an opened item's controls
+const rawMenu = ref()
+const rawActual = computed(() => V.rawActual || effectiveRawMode.value || 'embedded')
+const rawBadge = computed(() => t(`layout.raw.badge.${rawActual.value}`))
+const rawTip = computed(() => {
+  const actual = rawActual.value
+  const req = effectiveRawMode.value || 'embedded'
+  return actual !== req ? t(`layout.raw.fallback.${actual}`) : t(`layout.raw.tip.${actual}`)
+})
+const rawItems = computed(() => {
+  const cur = effectiveRawMode.value || 'embedded'
+  const def = S.ui.rawPreview || 'embedded'
+  return [
+    { label: t('settings.preview.image.raw.embedded'), icon: 'photo', current: cur === 'embedded', command: () => setRawMode('embedded') },
+    { label: t('settings.preview.image.raw.matched'), icon: 'sun-high', current: cur === 'matched', command: () => setRawMode('matched') },
+    { label: t('settings.preview.image.raw.decoded'), icon: 'camera', current: cur === 'decoded', command: () => setRawMode('decoded') },
+    { separator: true },
+    { label: t('layout.raw.saveDefault'), icon: 'check', disabled: cur === def, command: () => setDefaultRawMode(cur) },
+  ]
+})
 const showTurn = computed(() => S.customize || isPicture.value || isVideo.value)
 const showZoom = computed(() => S.customize || hasZoom.value)
 const showFit = computed(() => S.customize || hasFit.value)
@@ -409,6 +428,10 @@ const dlFailed = computed(() => (DL.loaded ? DL.summary.failed : S.status.downlo
   <button v-else-if="id === 'v.open'" class="icon-btn" v-tooltip.bottom="withKey($t('layout.tips.openExternal'), 'item.openExternal')" @click="openExternally"><AppIcon name="external-link" :size="19" /></button>
   <button v-else-if="id === 'v.live'" v-show="S.customize || liveClip" class="icon-btn" :class="{ on: V.live }" v-tooltip.bottom="$t('layout.tips.live')" @click="V.live = !V.live"><AppIcon name="live-photo" :size="19" /></button>
   <button v-else-if="id === 'v.pair'" v-show="S.customize || pairFile" class="icon-btn" :class="{ on: V.alt }" v-tooltip.bottom="$t('layout.tips.pair')" @click="V.alt = !V.alt"><AppIcon name="switch-horizontal" :size="19" /></button>
+  <template v-else-if="id === 'v.raw'">
+    <button v-show="S.customize || isRawItem" type="button" class="icon-btn v-raw" :class="{ on: rawActual !== 'embedded' }" v-tooltip.bottom="rawTip" @click="rawMenu.toggle($event)"><AppIcon name="camera" :size="17" /><span class="v-raw-tag">{{ rawBadge }}</span></button>
+    <AppMenu ref="rawMenu" :model="rawItems" />
+  </template>
   <button v-else-if="id === 'v.flip'" v-show="showTurn" class="icon-btn" :class="{ on: V.flip }" v-tooltip.bottom="withKey($t('layout.tips.mirror'), 'viewer.flip')" @click="flip"><AppIcon name="flip-vertical" :size="19" /></button>
   <button v-else-if="id === 'v.rotate'" v-show="showTurn" class="icon-btn" v-tooltip.bottom="withKey($t('layout.tips.turn'), 'viewer.rotate')" @click="S.viewer && rotate()"><AppIcon name="rotate-clockwise-2" :size="19" /></button>
   <button v-else-if="id === 'v.fit'" v-show="showFit" class="icon-btn" v-tooltip.bottom="fitTip" @click="toggleFit"><AppIcon :name="fitIcon" :size="19" /></button>
@@ -554,6 +577,8 @@ const dlFailed = computed(() => (DL.loaded ? DL.summary.failed : S.status.downlo
 .v-group { margin-left: calc(0.56rem * var(--g)); }
 .v-files { display: inline-flex; align-items: center; gap: calc(0.28rem * var(--g)); white-space: nowrap; }
 .v-zoom { display: inline-flex; align-items: center; gap: 1px; }
+.v-raw { gap: calc(0.28rem * var(--g)); padding: 0 calc(0.42rem * var(--g)); }
+.v-raw-tag { font-size: 0.78rem; font-weight: 600; letter-spacing: 0.02em; white-space: nowrap; }
 .pct { min-width: round(3.64rem, 1px); justify-content: center; touch-action: none; }
 .icon-btn.wide { width: 100%; justify-content: flex-start; gap: calc(0.56rem * var(--g)); padding: 0 calc(0.56rem * var(--g)); }
 .action-name { min-width: 0; }

@@ -6,12 +6,12 @@ import { openItem } from '../library/lifecycle.js'
 import { saveUi } from '../app/preferences.js'
 import { stepViewer, viewerFile } from './session.js'
 import { toast } from '../app/notify.js'
-import { fitBox, kindOf, renderedAs, textModesFor } from '../formats/index.js'
+import { fitBox, isRaw, kindOf, renderedAs, textModesFor } from '../formats/index.js'
 import { rotateItem } from '../actions/actions.js'
 import { errorText } from '../platform/ipc.js'
 
-// `live`: a Live Photo's clip plays over its still; `alt`: the other file of a RAW and JPEG pair is shown
-export const V = reactive({ zoom: 1, pan: { x: 0, y: 0 }, rotation: 0, flip: false, stageW: 0, stageH: 0, live: false, alt: false })
+// `live`: a Live Photo's clip plays over its still; `alt`: the other file of a RAW and JPEG pair is shown; `rawMode`: per-item RAW policy override (`null` follows S.ui.rawPreview)
+export const V = reactive({ zoom: 1, pan: { x: 0, y: 0 }, rotation: 0, flip: false, stageW: 0, stageH: 0, live: false, alt: false, rawMode: null, rawActual: '' })
 
 export const viewerItem = computed(() => {
   void S.itemsVer
@@ -27,6 +27,16 @@ export const liveClip = computed(() => (S.viewer?.file == null ? viewerItem.valu
 export const pairFile = computed(() => (S.viewer?.file == null ? viewerItem.value?.pair : null))
 export const viewerKind = computed(() => kindOf(shownItem.value))
 export const isPicture = computed(() => viewerKind.value === 'image')
+export const isRawItem = computed(() => isPicture.value && isRaw(shownItem.value))
+export const effectiveRawMode = computed(() => (isRawItem.value ? V.rawMode || S.ui.rawPreview || 'embedded' : null))
+export function setRawMode(mode) {
+  V.rawMode = mode
+}
+export function setDefaultRawMode(mode) {
+  S.ui.rawPreview = mode
+  V.rawMode = null
+  saveUi()
+}
 export const isVideo = computed(() => viewerKind.value === 'video')
 export const isPlayer = computed(() => ['video', 'audio'].includes(viewerKind.value))
 export const isText = computed(() => viewerKind.value === 'text')

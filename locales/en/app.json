@@ -877,6 +877,13 @@
         "rotation": "Rotation",
         "viewOnly": "View only",
         "saveToFile": "Save to file",
+        "raw": {
+          "label": "RAW photos",
+          "hint": "Embedded JPEG opens instantly; Tone-matched decodes the full RAW matched to the camera preview; Neutral shows linear RAW tones.",
+          "embedded": "Embedded JPEG",
+          "matched": "Tone-matched RAW",
+          "decoded": "Neutral RAW"
+        },
         "transparency": "Transparency",
         "checkerboard": "Checkerboard",
         "solid": "Solid",
@@ -1863,6 +1870,9 @@
         "pair": {
           "label": "RAW / JPEG"
         },
+        "raw": {
+          "label": "RAW preview"
+        },
         "search": {
           "label": "Search in file"
         },
@@ -1897,6 +1907,9 @@
         },
         "palette": {
           "label": "Colors"
+        },
+        "histogram": {
+          "label": "Histogram"
         },
         "name": {
           "label": "Name"
@@ -2135,6 +2148,24 @@
       "display": "Display",
       "filters": "Filters",
       "colors": "Syntax colors"
+    },
+    "raw": {
+      "badge": {
+        "embedded": "JPEG",
+        "matched": "RAW",
+        "decoded": "RAW"
+      },
+      "tip": {
+        "embedded": "Showing embedded camera JPEG",
+        "matched": "Showing tone-matched decoded RAW",
+        "decoded": "Showing neutral decoded RAW"
+      },
+      "fallback": {
+        "embedded": "RAW decode unavailable; showing embedded JPEG",
+        "matched": "No embedded JPEG found; showing tone-matched RAW",
+        "decoded": "No embedded JPEG found; showing neutral decoded RAW"
+      },
+      "saveDefault": "Set as default"
     },
     "pop": {
       "layout": "Layout",
@@ -2801,12 +2832,30 @@
   },
   "inspector": {
     "headings": {
+      "histogram": "Histogram",
       "tags": "Tags",
       "folders": "Folders",
       "properties": "Properties",
       "fields": "Custom fields",
       "file": "File & location",
       "parts": "Files"
+    },
+    "histogram": {
+      "showRgb": "Show RGB",
+      "showLuma": "Show luminance",
+      "luma": "Luma",
+      "shadows": "Shadows",
+      "midtones": "Midtones",
+      "highlights": "Highlights",
+      "mean": "Mean",
+      "median": "Median",
+      "shadowClip": "Shadow clip",
+      "highlightClip": "Highlight clip",
+      "level": "Tone",
+      "redGreen": "R / G",
+      "blue": "Blue",
+      "share": "Pixels",
+      "cumulative": "Cumulative"
     },
     "kindCounts": {
       "image": "{count} image | {count} images",

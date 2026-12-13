@@ -512,9 +512,11 @@ pub fn run(mut opts: StartOptions) {
             }
             let app = ctx.app_handle().clone();
             let path = req.uri().path().to_string();
-            let immutable = req.uri().query().is_some_and(|q| q.contains("v="));
+            let query = req.uri().query().unwrap_or("");
+            let immutable = query.split('&').any(|kv| kv.starts_with("v="));
+            let raw_mode = crate::core::thumbs::raw::RawPreviewMode::parse(query.split('&').find_map(|kv| kv.strip_prefix("raw=")));
             let range = req.headers().get("range").and_then(|v| v.to_str().ok()).map(String::from);
-            protocol_pool(protocol_work(&path)).run(move || responder.respond(serve(&app, &path, range.as_deref(), immutable)));
+            protocol_pool(protocol_work(&path)).run(move || responder.respond(serve(&app, &path, range.as_deref(), immutable, raw_mode)));
         })
         .register_asynchronous_uri_scheme_protocol("plugin", |ctx, req, responder| {
             // a service worker would outlive its page and answer for the plugin's files after they changed or it was switched off
@@ -626,6 +628,7 @@ pub fn run(mut opts: StartOptions) {
             plugin_pages::theme_shown,
             media::page_jobs,
             media::page_job_done,
+            media::item_histogram,
             fonts::font_describe,
             fonts::font_glyph_names,
             fonts::font_face_bytes,

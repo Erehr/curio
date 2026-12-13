@@ -13,8 +13,10 @@
 pub mod books;
 pub mod decode;
 pub mod embedded;
+pub mod histogram;
 pub mod links;
 pub mod previews;
+pub mod raw;
 pub mod shell;
 
 use std::path::{Path, PathBuf};

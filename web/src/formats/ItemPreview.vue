@@ -15,8 +15,8 @@ import ReaderView from '../reader/ReaderView.vue'
 import ModelView from '../models/ModelView.vue'
 
 // One item, shown by the viewer for its type. `compact` is the small version for the Inspector.
-const props = defineProps({ id: Number, zoom: { type: Number, default: 1 }, pan: { type: Object, default: () => ({ x: 0, y: 0 }) }, compact: Boolean, rotation: { type: Number, default: 0 }, flip: Boolean })
-const emit = defineEmits(['loaded'])
+const props = defineProps({ id: Number, zoom: { type: Number, default: 1 }, pan: { type: Object, default: () => ({ x: 0, y: 0 }) }, compact: Boolean, rotation: { type: Number, default: 0 }, flip: Boolean, rawMode: String })
+const emit = defineEmits(['loaded', 'rawSource'])
 const item = computed(() => {
   void S.itemsVer
   ensureItems([props.id])
@@ -55,7 +55,7 @@ watch(() => props.id, () => (failed.value = false))
       <VideoPlayer v-else-if="kind === 'video' && !compact" :item="item" :rotation="rotation" :flip="flip" />
       <AudioPlayer v-else-if="kind === 'audio' && !compact" :item="item" />
       <TextView v-else-if="kind === 'text'" :item="item" :compact="compact" />
-      <ImageView v-else-if="kind === 'image' && !(compact && isAnimated(item) && thumb) && !failed" :item="item" :zoom="zoom" :pan="pan" :compact="compact" :flip="flip" @failed="failed = true" @loaded="emit('loaded', $event)" />
+      <ImageView v-else-if="kind === 'image' && !(compact && isAnimated(item) && thumb) && !failed" :item="item" :zoom="zoom" :pan="pan" :compact="compact" :flip="flip" :raw-mode="rawMode" @failed="failed = true" @loaded="emit('loaded', $event)" @raw-source="emit('rawSource', $event)" />
       <img v-else-if="thumb" :src="thumb" class="media" draggable="false" />
       <div v-else class="none">
         <AppIcon :name="KIND_ICON[item.kind] || 'file'" :size="compact ? 40 : 72" class="faint" />

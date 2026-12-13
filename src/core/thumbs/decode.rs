@@ -24,7 +24,7 @@ fn archive_cover(src: &Path, max: u32) -> Result<(DynamicImage, Option<Vec<u8>>)
     decode_bytes_with_orientation(&bytes)
 }
 
-pub(super) fn decode_full(
+pub(crate) fn decode_full(
     src: &Path,
     ext: &str,
     kind: AssetKind,
@@ -56,6 +56,12 @@ pub(super) fn decode_full(
     if crate::core::thumbs::embedded::handles(ext) && !crate::core::thumbs::embedded::small(ext) {
         if let Some(img) = crate::core::thumbs::embedded::preview(src, ext, max) {
             return Ok(plain(img));
+        }
+        // Camera RAWs without an embedded JPEG (e.g. uncompressed DNG) fall back to full sensor decode.
+        if crate::core::thumbs::embedded::raw::handles(ext) {
+            if let Ok(r) = crate::core::thumbs::raw::decode_raw(src, max, crate::core::thumbs::raw::RawPreviewMode::Matched) {
+                return Ok(plain(r.img));
+            }
         }
     }
     // 3) links

@@ -23,6 +23,7 @@ import AppChip from '../shared/AppChip.vue'
 import AppRating from '../shared/AppRating.vue'
 import AppMenu from '../shared/AppMenu.vue'
 import FieldEditor from './FieldEditor.vue'
+import ItemHistogram from './ItemHistogram.vue'
 import ItemPreview from '../formats/ItemPreview.vue'
 import ReaderReadingWidget from '../reader/ReaderReadingWidget.vue'
 import ReaderSeriesWidget from '../reader/ReaderSeriesWidget.vue'
@@ -52,7 +53,13 @@ function toggleCollapsed() {
   setWidgetState('collapsed', !collapsed.value)
   saveUi()
 }
-const HEADED = new Set(['w.tags', 'w.folders', 'w.properties', 'w.fields', 'w.file', 'w.parts'])
+const histMode = computed(() => (S.ui.histogramMode === 'luma' ? 'luma' : 'rgb'))
+const histModeTip = computed(() => t(histMode.value === 'luma' ? 'inspector.histogram.showRgb' : 'inspector.histogram.showLuma'))
+function toggleHistMode() {
+  S.ui.histogramMode = histMode.value === 'luma' ? 'rgb' : 'luma'
+  saveUi()
+}
+const HEADED = new Set(['w.histogram', 'w.tags', 'w.folders', 'w.properties', 'w.fields', 'w.file', 'w.parts'])
 const headed = computed(() => HEADED.has(type.value) || (!!info.value?.plugin && !info.value.headless) || !!info.value?.field)
 const heading = computed(() => (HEADED.has(type.value) ? t(`inspector.headings.${type.value.slice(2)}`) : info.value?.label))
 // the files grouped into the item, with the item's own file first
@@ -309,7 +316,8 @@ const partTip = (p) => (p.status === 'Ok' ? p.name : p.status === 'Offline' ? t(
 <template>
   <div v-if="shown && !nothingToShow" class="item-widget" :class="['w-' + type.replace('.', '-'), { many }]">
     <AppWidgetHeading v-if="headed" :title="heading" :collapsed="collapsed" :foldable="!popup" @toggle="toggleCollapsed" @contextmenu="type === 'w.tags' && ($event.preventDefault(), tagsCtx($event))">
-      <button v-if="type === 'w.tags'" id="item-tag" class="icon-btn mini" v-tooltip.bottom="withKey($t('inspector.newTag'), 'tags.pick')" @click="openPicker('tags', $event)"><AppIcon name="plus" :size="14" /></button>
+      <button v-if="type === 'w.histogram' && !collapsed" id="item-histogram-mode" type="button" class="icon-btn mini" v-tooltip.bottom="histModeTip" :aria-label="histModeTip" @click="toggleHistMode"><AppIcon :name="histMode === 'luma' ? 'contrast' : 'color-filter'" :size="14" /></button>
+      <button v-else-if="type === 'w.tags'" id="item-tag" class="icon-btn mini" v-tooltip.bottom="withKey($t('inspector.newTag'), 'tags.pick')" @click="openPicker('tags', $event)"><AppIcon name="plus" :size="14" /></button>
       <button v-else-if="type === 'w.folders'" id="item-folder" class="icon-btn mini" v-tooltip.bottom="$t('inspector.addToFolders')" @click="openPicker('folders', $event)"><AppIcon name="plus" :size="14" /></button>
     </AppWidgetHeading>
     <AppMenu v-if="type === 'w.tags'" ref="tagMenu" :model="() => tagMenuItems" />
@@ -334,6 +342,8 @@ const partTip = (p) => (p.status === 'Ok' ? p.name : p.status === 'Offline' ? t(
       <div v-else-if="type === 'w.palette'" class="palette">
         <span v-for="(p, k) in palette" :key="k" class="band" :style="{ background: `rgb(${p.color.join(',')})`, flexGrow: p.share }" v-tooltip.bottom="colorTip(p)" @click="pickColor(p.color)" @contextmenu.prevent="copyColor(p.color)" />
       </div>
+
+      <ItemHistogram v-else-if="type === 'w.histogram'" :item="a" :mode="histMode" />
 
       <InputText v-else-if="type === 'w.name'" id="item-name" v-model="name" class="field big" :readonly="!canRename" @blur="saveName" @keydown.enter="$event.target.blur()" v-tooltip.bottom="{ value: canRename ? $t('inspector.fileName') : $t('inspector.nameReadOnly'), showDelay: 800 }" />
       <Textarea v-else-if="type === 'w.annotation'" ref="noteEl" v-model="note" class="field" rows="2" :placeholder="sum && sum.annotation == null ? $t('inspector.notesDiffer') : $t('inspector.notes')" @blur="saveNote" @pointerup="commitNoteHeight($event.target)" />

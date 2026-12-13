@@ -6,7 +6,7 @@ import { S } from '../app/state.js'
 import { L } from '../layout/arrangement.js'
 import { ensureItems } from '../library/results.js'
 import { itemFiles, loadViewerFiles, viewerFile, viewerIdAt, viewerPosition, viewerResults } from './session.js'
-import { V, panTo, shownId, closeViewer, fitShare, flip, gesturePercent, isPicture, isPlayer, isText, isVideo, liveClip, oneToOne, setTextZoom, setViewerMounted, step, textPercentFrom, textView, viewerItem, wheelFactor, zoomAround, zoomFromPercent } from './viewerControls.js'
+import { V, effectiveRawMode, panTo, shownId, closeViewer, fitShare, flip, gesturePercent, isPicture, isPlayer, isText, isVideo, liveClip, oneToOne, setTextZoom, setViewerMounted, step, textPercentFrom, textView, viewerItem, wheelFactor, zoomAround, zoomFromPercent } from './viewerControls.js'
 import { playUrl } from '../platform/fileUrls.js'
 import { call } from '../platform/ipc.js'
 import ItemPreview from '../formats/ItemPreview.vue'
@@ -32,6 +32,8 @@ const startView = (opening) => {
   V.live = false
   V.alt = false
   V.flip = false
+  V.rawMode = null
+  V.rawActual = ''
   if (S.ui.rememberZoom && !opening) return
   V.zoom = 1
   V.pan = { x: 0, y: 0 }
@@ -271,7 +273,7 @@ function down(e) {
 <template>
   <div class="viewer" :class="['strip-' + (S.ui.viewerStripSide || 'bottom'), { show: S.fullscreen, pixelated: S.ui.pixelated, gray: L().grayscale, checker: S.ui.transparency }]">
     <div ref="stage" class="stage" :class="{ player: isPlayer }" @wheel="wheel" @pointerdown="down" @contextmenu.prevent="context">
-      <ItemPreview :id="shownId()" :zoom="V.zoom" :pan="V.pan" :rotation="V.rotation" :flip="V.flip" @loaded="onPreviewLoaded" />
+      <ItemPreview :id="shownId()" :zoom="V.zoom" :pan="V.pan" :rotation="V.rotation" :flip="V.flip" :raw-mode="effectiveRawMode" @loaded="onPreviewLoaded" @raw-source="(src) => (V.rawActual = src)" />
       <video v-if="V.live && liveClip" class="live-clip" :src="playUrl(liveClip)" autoplay :muted="S.ui.hoverMuted !== false" @ended="V.live = false" @pointerdown.stop @dblclick.stop="V.live = false" />
       <span ref="fallbackAnchor" class="search-fallback" aria-hidden="true" />
       <Popover ref="fallbackPop" class="list-pop" @show="fallbackOpen = true" @hide="fallbackOpen = false">

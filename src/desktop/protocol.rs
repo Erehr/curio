@@ -155,21 +155,29 @@ pub(super) fn browser_args() -> String {
     args
 }
 
-pub(super) fn serve(app: &tauri::AppHandle, path: &str, range: Option<&str>, immutable: bool) -> tauri::http::Response<Vec<u8>> {
+pub(super) fn serve(app: &tauri::AppHandle, path: &str, range: Option<&str>, immutable: bool, raw_mode: crate::core::thumbs::raw::RawPreviewMode) -> tauri::http::Response<Vec<u8>> {
     let st = app.state::<AppState>();
     let parts: Vec<&str> = path.trim_start_matches('/').split('/').collect();
     let picture = |b: Vec<u8>| http_response(200, media::picture_mime(&b), b);
+    let raw_picture = |(b, tag): (Vec<u8>, Option<&'static str>)| {
+        let mut r = picture(b);
+        if let Some(t) = tag {
+            r.headers_mut().insert("X-Curio-Raw-Source", tauri::http::HeaderValue::from_static(t));
+            r.headers_mut().insert("Access-Control-Expose-Headers", tauri::http::HeaderValue::from_static("X-Curio-Raw-Source"));
+        }
+        r
+    };
     match parts.as_slice() {
         // /t/<uid>/<ver> — thumbnail
         ["t", uid, ver] => media::thumbnail(&st, uid, ver.parse().unwrap_or(0)).map_or_else(|| http_response(404, "text/plain", vec![]), picture),
         // /p/<id>/<size> — scaled preview (progressive loading of large images)
-        ["p", id, size] => media::preview(&st, id.parse().unwrap_or(0), size.parse().unwrap_or(2048).clamp(256, 8192)).map_or_else(refused, picture),
+        ["p", id, size] => media::preview_with_raw(&st, id.parse().unwrap_or(0), size.parse().unwrap_or(2048).clamp(256, 8192), raw_mode).map_or_else(refused, raw_picture),
         // /w/<id> — loudness peaks of a sound, for waveforms
         ["w", id] => media::waveform(&st, id.parse().unwrap_or(0)).map_or_else(refused, |b| http_response(200, "application/octet-stream", b)),
         // /f/<id> — the original, or a full-size decoded copy for formats the web view can't show
-        ["f", id] => match media::full(&st, id.parse().unwrap_or(0), web_view_shows) {
+        ["f", id] => match media::full_with_raw(&st, id.parse().unwrap_or(0), raw_mode, web_view_shows) {
             Ok(Full::File(path, mime)) => serve_file(&path, mime, range, immutable),
-            Ok(Full::Decoded(b)) => picture(b),
+            Ok(Full::Decoded(b, tag)) => raw_picture((b, tag)),
             Err(e) => refused(e),
         },
         // /v/<id> — web-playable video/audio (the original when compatible, else a cached converted copy); /v/<id>/compat forces a re-encoded copy after a player error

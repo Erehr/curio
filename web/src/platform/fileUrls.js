@@ -5,7 +5,12 @@ const BASE = isWin ? 'http://thumb.localhost' : 'thumb://localhost'
 
 export const thumbUrl = (uid, ver) => `${BASE}/t/${uid}/${ver}`
 export const originalUrl = (id, ver) => `${BASE}/f/${id}${ver != null ? '?v=' + ver : ''}`
-export const previewUrl = (id, size, ver) => `${BASE}/p/${id}/${size}${ver != null ? '?v=' + ver : ''}`
+export const previewUrl = (id, size, ver, raw = null) => {
+  const q = []
+  if (ver != null) q.push(`v=${ver}`)
+  if (raw) q.push(`raw=${raw}`)
+  return `${BASE}/p/${id}/${size}${q.length ? '?' + q.join('&') : ''}`
+}
 // Linux's web view can't play media from the custom scheme, so the program offers a local address
 let mediaBase = null
 export const setMediaBase = (base) => (mediaBase = base || null)

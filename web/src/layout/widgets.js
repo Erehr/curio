@@ -108,6 +108,7 @@ export const WIDGETS = {
   'v.strip': { icon: 'layout-bottombar', group: 'viewer', form: 'launcher' },
   'v.live': { icon: 'live-photo', group: 'viewer', form: 'launcher' },
   'v.pair': { icon: 'switch-horizontal', group: 'viewer', form: 'launcher' },
+  'v.raw': { icon: 'camera', group: 'viewer', form: 'launcher' },
   'v.search': { icon: 'search', group: 'viewer', panel: true, scroll: true, headless: true, flush: true, shortcut: 'search.focus' },
   'v.contents': { icon: 'list', group: 'viewer', panel: true, scroll: true, flush: true, shortcut: 'plugin:builtin.format.book::viewer:side' },
   'v.bookmarks': { icon: 'bookmark', group: 'viewer', panel: true, scroll: true, flush: true },
@@ -119,6 +120,7 @@ export const WIDGETS = {
   // `some`: one item or several, each acting on all of them
   'w.preview': { icon: 'photo', group: 'item', scroll: true, panel: true, when: 'some', headless: true },
   'w.palette': { icon: 'palette', group: 'item', scroll: true, panel: true, when: 'one', headless: true },
+  'w.histogram': { icon: 'chart-area-line', group: 'item', scroll: true, panel: true, when: 'one' },
   'w.name': { icon: 'cursor-text', group: 'item', scroll: true, panel: true, when: 'one', headless: true },
   'w.annotation': { icon: 'notes', group: 'item', scroll: true, panel: true, when: 'some', headless: true },
   'w.url': { icon: 'link', group: 'item', scroll: true, panel: true, when: 'some', headless: true },
@@ -198,7 +200,7 @@ const ITEM_FIELDS = ['w.name', 'w.annotation', 'w.url', 'w.rating', 'w.tags', 'w
 /** A kind's Inspector, for items of it selected in the grid and the one open in the viewer: Curio's item widgets with the kind's own, and batch editing for several. */
 export const itemInspector = (own = []) => ['w.preview', ...ITEM_FIELDS, ...own.filter((id) => !ITEM_FIELDS.includes(id)), 'w.batch']
 const ITEM_INSPECTOR = {
-  image: ['w.preview', 'w.palette', ...ITEM_FIELDS, 'exif.camera', 'ai.generation', 'ai.model', 'ai.triggers', 'w.batch'],
+  image: ['w.preview', 'w.palette', 'w.histogram', ...ITEM_FIELDS, 'exif.camera', 'ai.generation', 'ai.model', 'ai.triggers', 'w.batch'],
   video: itemInspector(['video.info', 'audio.info']),
   audio: itemInspector(['audio.tags', 'audio.info']),
   other: itemInspector(),
@@ -228,7 +230,7 @@ const VIEW_BAR_START = ['v.back', 'v.count', 'v.group']
 const VIEW_BAR_END = ['v.strip', 'v.open', 'v.reveal', 'nav']
 const SCREEN_TOPS = {
   tags: ['librarytoggle', 'nav', 'title', 'spacer', 'tagview', 'tagsort', 'search'],
-  image: [...VIEW_BAR_START, 'spacer', 'v.zoom', 'v.live', 'v.pair', 'v.flip', 'v.rotate', 'v.fit', ...VIEW_BAR_END],
+  image: [...VIEW_BAR_START, 'spacer', 'v.zoom', 'v.live', 'v.pair', 'v.raw', 'v.flip', 'v.rotate', 'v.fit', ...VIEW_BAR_END],
   video: [...VIEW_BAR_START, 'spacer', 'v.flip', 'v.rotate', ...VIEW_BAR_END],
   audio: [...VIEW_BAR_START, 'spacer', ...VIEW_BAR_END],
   other: [...VIEW_BAR_START, 'spacer', 'v.zoom', 'v.search', 't.mode', 't.wrap', 't.lines', 't.colors', 'v.fit', ...VIEW_BAR_END],

@@ -36,6 +36,8 @@ imagesize = "0.13"
 jpeg-decoder = { version = "0.3", default-features = false }
 jpeg-encoder = { version = "0.6", features = ["simd"] }
 fast_image_resize = "5"
+# camera RAW sensor decoding (src/core/thumbs/raw.rs)
+rawler = "0.8"
 kamadak-exif = "0.5"
 resvg = "0.44"
 zip = { version = "2", default-features = false, features = ["deflate"] }

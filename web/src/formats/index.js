@@ -14,6 +14,9 @@ export const renderedAs = (ext) => RENDERED[ext] || null
 export const textModesFor = (rendered) => (!rendered ? [] : rendered === 'json' ? ['rendered', 'source'] : ['rendered', 'source', 'split'])
 // the web view draws these itself, so the original file can be shown as it is
 export const WEB_IMAGE = ['jpg', 'jpeg', 'jfif', 'jpe', 'png', 'apng', 'gif', 'webp', 'avif', 'svg', 'bmp', 'ico']
+// camera RAW files supporting per-request embedded vs decoded preview policy (src/core/formats/image.rs::RAW)
+export const RAW_EXT = ['arw', 'cr2', 'cr3', 'crw', 'dng', 'nef', 'nrw', 'orf', 'raf', 'rw2', 'pef', 'srw', 'sr2', 'raw', '3fr', 'erf', 'x3f', 'mrw']
+export const isRaw = (item) => !!item && RAW_EXT.includes(String(item.ext).toLowerCase())
 // ebooks, PDFs and comics shown by the built-in reader (web/src/reader/ReaderView.vue)
 export const READER = ['cbz', 'cb7', 'pdf', 'epub', 'fb2', 'fbz', 'mobi', 'azw3', 'azw', 'prc']
 // 3D models shown by the built-in 3D viewer (web/src/models/ModelView.vue)
@@ -67,8 +70,9 @@ const NATIVE_DIRECT_MAX = 4096
  * web view decodes it faster directly (native files without meaningful Rust downscaling, or
  * animations/drawings), otherwise a scaled preview. Never more than the display can show.
  */
-export function imageUrlFor(item, needPx) {
+export function imageUrlFor(item, needPx, rawMode = null) {
   const native = WEB_IMAGE.includes(item.ext)
+  const raw = isRaw(item) ? rawMode || 'embedded' : null
   const long = Math.max(item.width || 0, item.height || 0)
   // the version makes a file that was turned or replaced load afresh
   const ver = item.thumb_ver ?? 0
@@ -81,10 +85,10 @@ export function imageUrlFor(item, needPx) {
       const directMax = JPEG_EXT.includes(item.ext) ? step * 2 : Math.max(NATIVE_DIRECT_MAX, step * 2)
       if (long < directMax) return originalUrl(item.id, ver)
     } else if (step >= long) {
-      return previewUrl(item.id, Math.min(MAX_PREVIEW, Math.ceil(long / STEP) * STEP), ver)
+      return previewUrl(item.id, Math.min(MAX_PREVIEW, Math.ceil(long / STEP) * STEP), ver, raw)
     }
   }
-  return previewUrl(item.id, step, ver)
+  return previewUrl(item.id, step, ver, raw)
 }
 
 /** The picture's box when fitted into an area; small pictures keep their own size. A picture turned on

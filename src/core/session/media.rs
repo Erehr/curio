@@ -70,21 +70,21 @@ pub(crate) fn thumbnail(s: &Session, uid: &str, ver: i64) -> Option<Vec<u8>> {
 /// The item's picture at `size` on its long edge, decoded by the viewer's own scaler.
 pub(crate) fn scaled(s: &Session, id: AssetId, size: u32) -> Result<Vec<u8>, MediaError> {
     let src = source(s, id).ok_or(MediaError::NotFound)?;
-    scaled_source(s, &src, size).map_err(MediaError::Unreadable)
+    scaled_source_raw(s, &src, size, crate::core::thumbs::raw::RawPreviewMode::Embedded).map(|(b, _)| b).map_err(MediaError::Unreadable)
 }
 
-fn scaled_source(s: &Session, src: &Source, size: u32) -> R<Vec<u8>> {
+fn scaled_source_raw(s: &Session, src: &Source, size: u32, raw_mode: crate::core::thumbs::raw::RawPreviewMode) -> R<(Vec<u8>, Option<&'static str>)> {
     let handlers = s.handlers.read().clone();
     let tmp = s.tmp_dir.read().clone().unwrap_or_else(std::env::temp_dir);
-    crate::core::thumbs::previews::preview(&preview_key(s, &src.uid, src.ver), &src.abs, &src.ext, src.kind, size, &handlers, &tmp).map(|b| b.to_vec())
+    crate::core::thumbs::previews::preview_with_raw(&preview_key(s, &src.uid, src.ver), &src.abs, &src.ext, src.kind, size, raw_mode, &handlers, &tmp).map(|(b, tag)| (b.to_vec(), tag))
 }
 
-/// Like `scaled`, but formats without a preview of their own (custom covers, archives without readable pictures, offline items) answer with their saved thumbnail.
-pub(crate) fn preview(s: &Session, id: AssetId, size: u32) -> Result<Vec<u8>, MediaError> {
+/// Like `scaled`, honoring per-request `raw_mode` for RAW files; formats without a preview of their own answer with their saved thumbnail.
+pub(crate) fn preview_with_raw(s: &Session, id: AssetId, size: u32, raw_mode: crate::core::thumbs::raw::RawPreviewMode) -> Result<(Vec<u8>, Option<&'static str>), MediaError> {
     let src = source(s, id).ok_or(MediaError::NotFound)?;
-    scaled_source(s, &src, size).or_else(|e| {
+    scaled_source_raw(s, &src, size, raw_mode).or_else(|e| {
         let dir = s.thumbs_dir.read().clone();
-        dir.and_then(|d| std::fs::read(crate::core::thumbs::thumb_path(&d, &src.uid, src.ver)).ok()).ok_or(MediaError::Unreadable(e))
+        dir.and_then(|d| std::fs::read(crate::core::thumbs::thumb_path(&d, &src.uid, src.ver)).ok()).map(|b| (b, None)).ok_or(MediaError::Unreadable(e))
     })
 }
 
@@ -95,17 +95,57 @@ const FULL_PREVIEW: u32 = 8192;
 pub(crate) enum Full {
     /// The file itself, with its type.
     File(PathBuf, &'static str),
-    /// A decoded copy, PNG or JPEG.
-    Decoded(Vec<u8>),
+    /// A decoded copy, PNG or JPEG, with optional RAW source tag (`"embedded"`, `"matched"`, or `"decoded"`).
+    Decoded(Vec<u8>, Option<&'static str>),
 }
 
 /// The original when `shows` says the front end draws its extension itself, else a full-size decoded copy.
-pub(crate) fn full(s: &Session, id: AssetId, shows: impl Fn(&str) -> bool) -> Result<Full, MediaError> {
+pub(crate) fn full_with_raw(s: &Session, id: AssetId, raw_mode: crate::core::thumbs::raw::RawPreviewMode, shows: impl Fn(&str) -> bool) -> Result<Full, MediaError> {
     let src = source(s, id).ok_or(MediaError::NotFound)?;
     if shows(&src.ext) {
         return Ok(Full::File(src.abs.clone(), mime_for_ext(&src.ext)));
     }
-    scaled_source(s, &src, FULL_PREVIEW).map(Full::Decoded).map_err(MediaError::Unreadable)
+    scaled_source_raw(s, &src, FULL_PREVIEW, raw_mode).map(|(b, tag)| Full::Decoded(b, tag)).map_err(MediaError::Unreadable)
+}
+
+/// 256-bin RGB + BT.709 luminance histogram (4100-byte little-endian binary buffer) for an image item; empty for non-images.
+pub(crate) fn histogram(s: &Session, id: AssetId, raw_mode: crate::core::thumbs::raw::RawPreviewMode) -> R<Vec<u8>> {
+    use crate::core::thumbs::{histogram as hist, previews, raw::RawPreviewMode};
+    let Some(src) = source(s, id) else { return Ok(Vec::new()) };
+    if src.kind != AssetKind::Image {
+        return Ok(Vec::new());
+    }
+    let pkey = preview_key(s, &src.uid, src.ver);
+    let is_raw = crate::core::thumbs::embedded::raw::handles(&src.ext);
+    let cache_key = if is_raw { format!("{pkey}|raw:{}", raw_mode.as_str()) } else { pkey.clone() };
+    if let Some(hit) = hist::cached(&cache_key) {
+        return Ok(hit);
+    }
+    let computed = if is_raw && raw_mode != RawPreviewMode::Embedded {
+        let prefix = format!("{pkey}|raw:{}|", raw_mode.as_str());
+        if let Some(bytes) = previews::cached_bytes_with_prefix(&prefix) {
+            hist::from_encoded_bytes(&bytes)
+        } else {
+            scaled_source_raw(s, &src, 1024, raw_mode).ok().and_then(|(b, _)| hist::from_encoded_bytes(&b))
+        }
+    } else {
+        let prefix = if is_raw { format!("{pkey}|raw:embedded|") } else { format!("{pkey}_") };
+        previews::cached_bytes_with_prefix(&prefix)
+            .and_then(|b| hist::from_encoded_bytes(&b))
+            .or_else(|| {
+                let dir = s.thumbs_dir.read().clone()?;
+                let bytes = std::fs::read(crate::core::thumbs::thumb_path(&dir, &src.uid, src.ver)).ok()?;
+                hist::from_encoded_bytes(&bytes)
+            })
+            .or_else(|| {
+                let handlers = s.handlers.read().clone();
+                let tmp = s.tmp_dir.read().clone().unwrap_or_else(std::env::temp_dir);
+                crate::core::thumbs::decode::decode_full(&src.abs, &src.ext, src.kind, 512, &handlers, &tmp, None).ok().map(|(img, _)| hist::from_image(&img))
+            })
+    };
+    let Some(bytes) = computed.filter(|b| !b.is_empty()) else { return Ok(Vec::new()) };
+    hist::store(cache_key, bytes.clone());
+    Ok(bytes)
 }
 
 /// The copy FFmpeg made for the player, of a file it can't read itself.

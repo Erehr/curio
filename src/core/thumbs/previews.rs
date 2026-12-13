@@ -5,40 +5,49 @@ use std::sync::LazyLock;
 use image::{DynamicImage, GenericImageView, ImageDecoder};
 use crate::core::model::AssetKind;
 use crate::core::thumbs::decode::{decode_bytes_with_orientation, decode_full};
+use crate::core::thumbs::raw::{decode_raw, RawPreviewMode};
 use crate::core::thumbs::ExternalHandler;
 
 /// The viewer's previews made lately, by item, version and size, so zooming back or stepping to the item before doesn't decode its file again. Memory only: nothing of a preview is written to disk.
 const PREVIEW_MEMORY_BYTES: usize = 192 << 20;
 
+type PreviewEntry = (std::sync::Arc<Vec<u8>>, Option<&'static str>);
+
 #[derive(Default)]
 struct PreviewMemory {
-    held: std::collections::VecDeque<(String, std::sync::Arc<Vec<u8>>)>,
+    held: std::collections::VecDeque<(String, PreviewEntry)>,
     bytes: usize,
 }
 
 static PREVIEW_MEMORY: LazyLock<parking_lot::Mutex<PreviewMemory>> = LazyLock::new(Default::default);
 
-fn remembered(key: &str) -> Option<std::sync::Arc<Vec<u8>>> {
+fn remembered(key: &str) -> Option<PreviewEntry> {
     let mut m = PREVIEW_MEMORY.lock();
     let i = m.held.iter().position(|(k, _)| k == key)?;
     let hit = m.held.remove(i)?;
-    let bytes = hit.1.clone();
+    let entry = hit.1.clone();
     m.held.push_back(hit);
-    Some(bytes)
+    Some(entry)
 }
 
-fn remember(key: String, bytes: std::sync::Arc<Vec<u8>>) {
+/// Returns any cached preview bytes whose cache key starts with `prefix` (most recently used first), so histograms can reuse an already-decoded preview in memory.
+pub fn cached_bytes_with_prefix(prefix: &str) -> Option<std::sync::Arc<Vec<u8>>> {
+    let m = PREVIEW_MEMORY.lock();
+    m.held.iter().rev().find(|(k, _)| k.starts_with(prefix)).map(|(_, (b, _))| b.clone())
+}
+
+fn remember(key: String, bytes: std::sync::Arc<Vec<u8>>, raw_source: Option<&'static str>) {
     let mut m = PREVIEW_MEMORY.lock();
     // two requests that missed at once both make it; it is held once
     if let Some(i) = m.held.iter().position(|(k, _)| *k == key) {
-        if let Some((_, old)) = m.held.remove(i) {
+        if let Some((_, (old, _))) = m.held.remove(i) {
             m.bytes -= old.len();
         }
     }
     m.bytes += bytes.len();
-    m.held.push_back((key, bytes));
+    m.held.push_back((key, (bytes, raw_source)));
     while m.bytes > PREVIEW_MEMORY_BYTES && m.held.len() > 1 {
-        if let Some((_, old)) = m.held.pop_front() {
+        if let Some((_, (old, _))) = m.held.pop_front() {
             m.bytes -= old.len();
         }
     }
@@ -46,30 +55,42 @@ fn remember(key: String, bytes: std::sync::Arc<Vec<u8>>) {
 
 /// A picture scaled to `max` on its long edge for the viewer, made when asked for: JPEG, or PNG when see-through. `key` names the item's version.
 pub fn preview(key: &str, src: &Path, ext: &str, kind: AssetKind, max: u32, handlers: &[ExternalHandler], tmp_dir: &Path) -> Result<std::sync::Arc<Vec<u8>>, String> {
-    let key = format!("{key}_{max}");
-    if let Some(b) = remembered(&key) {
-        return Ok(b);
+    preview_with_raw(key, src, ext, kind, max, RawPreviewMode::Embedded, handlers, tmp_dir).map(|(b, _)| b)
+}
+
+/// Same as `preview`, honoring per-request `raw_mode` for camera RAW files and returning which RAW source (`"embedded"`, `"matched"`, or `"decoded"`) produced the image.
+pub fn preview_with_raw(key: &str, src: &Path, ext: &str, kind: AssetKind, max: u32, raw_mode: RawPreviewMode, handlers: &[ExternalHandler], tmp_dir: &Path) -> Result<PreviewEntry, String> {
+    let by_plugin = handlers.iter().any(|h| h.exts.iter().any(|e| e == ext));
+    let is_raw = !by_plugin && crate::core::thumbs::embedded::raw::handles(ext);
+    let cache_key = if is_raw { format!("{key}|raw:{}|{max}", raw_mode.as_str()) } else { format!("{key}_{max}") };
+    if let Some(hit) = remembered(&cache_key) {
+        return Ok(hit);
     }
     let _slot = preview_slot();
     // the same preview may have been finished while waiting for a slot
-    if let Some(b) = remembered(&key) {
-        return Ok(b);
+    if let Some(hit) = remembered(&cache_key) {
+        return Ok(hit);
     }
-    let by_plugin = handlers.iter().any(|h| h.exts.iter().any(|e| e == ext));
-    let (img, icc) = decode_full(src, ext, kind, max, handlers, tmp_dir, None).map(|(i, r)| (i, r.icc))?;
-    let bytes = std::sync::Arc::new(crate::core::thumbs::encode_image(&fit_fast(img, max), PREVIEW_JPEG_QUALITY, if by_plugin { None } else { icc }, true, false)?.0);
-    remember(key, bytes.clone());
-    Ok(bytes)
+    let (img, icc, raw_source) = if is_raw {
+        let r = decode_raw(src, max, raw_mode)?;
+        (r.img, None, Some(r.source))
+    } else {
+        let (img, r) = decode_full(src, ext, kind, max, handlers, tmp_dir, None)?;
+        (img, if by_plugin { None } else { r.icc }, None)
+    };
+    let bytes = std::sync::Arc::new(crate::core::thumbs::encode_image(&fit_fast(img, max), PREVIEW_JPEG_QUALITY, icc, true, false)?.0);
+    remember(cache_key, bytes.clone(), raw_source);
+    Ok((bytes, raw_source))
 }
 
 /// A picture held in memory (an archive's page) at `max` on its long edge, as JPEG or, with transparency, PNG. `key` names the page of the item's version; `load` runs only when the page isn't among the previews made lately.
 pub fn bytes_preview(key: &str, load: impl FnOnce() -> Result<Vec<u8>, String>, max: u32) -> Result<std::sync::Arc<Vec<u8>>, String> {
     let key = format!("{key}_{max}");
-    if let Some(b) = remembered(&key) {
+    if let Some((b, _)) = remembered(&key) {
         return Ok(b);
     }
     let _slot = preview_slot();
-    if let Some(b) = remembered(&key) {
+    if let Some((b, _)) = remembered(&key) {
         return Ok(b);
     }
     let bytes = load()?;
@@ -82,7 +103,7 @@ pub fn bytes_preview(key: &str, load: impl FnOnce() -> Result<Vec<u8>, String>, 
         decode_bytes_with_orientation(&bytes).map_err(|e| format!("Not a picture Curio reads: {e}"))?
     };
     let out = std::sync::Arc::new(crate::core::thumbs::encode_image(&fit_fast(img, max), PREVIEW_JPEG_QUALITY, icc, true, false)?.0);
-    remember(key, out.clone());
+    remember(key, out.clone(), None);
     Ok(out)
 }
 
