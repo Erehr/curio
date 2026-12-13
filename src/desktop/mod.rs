@@ -612,6 +612,7 @@ pub fn run(mut opts: StartOptions) {
         })
         .invoke_handler(tauri::generate_handler![
             libraries::startup,
+            libraries::startup_painted,
             plugin_manager::tool_op,
             plugin_pages::plugin_api,
             plugin_pages::plugin_file,

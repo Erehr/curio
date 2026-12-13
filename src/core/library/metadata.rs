@@ -77,6 +77,13 @@ pub(super) fn meta_loop(db: Db, writer: Sender<WriterJob>, ctx: Arc<Ctx>, shutdo
         if shutdown.load(Ordering::Relaxed) {
             return;
         }
+        if !ctx.startup_ready.load(Ordering::Acquire) {
+            let mut guard = ctx.page_answers.lock();
+            if !ctx.startup_ready.load(Ordering::Acquire) && !shutdown.load(Ordering::Relaxed) {
+                ctx.meta_wake.wait_for(&mut guard, Duration::from_millis(200));
+            }
+            continue;
+        }
         if inflight.len() > INFLIGHT_MAX {
             // the writer saves the results sent before this edit first, so what was in flight is written by the time it answers
             let (tx, rx) = crossbeam_channel::bounded(1);

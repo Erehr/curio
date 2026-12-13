@@ -97,7 +97,7 @@ enum WriterJob {
 enum ScanJob {
     Root(i64),
     All,
-    AllLinked,
+    Startup,
     Watch(WatchBatch),
     Maintenance,
     Backup,
@@ -105,8 +105,6 @@ enum ScanJob {
     FileOps,
     /// managed items whose files must follow their folders or the trash
     SyncStore,
-    /// queue every managed item whose files don't match the index, then follow the queue
-    CheckStore,
     /// queued entries whose store pass failed (`0` the folder tree), queued again after a pause
     RetryStore(Vec<AssetId>),
     /// run one auto-import watch immediately on user request
@@ -144,6 +142,8 @@ pub struct Ctx {
     /// What plugin pages read in the window, waiting for the metadata thread to apply it.
     pub page_answers: Mutex<Vec<crate::core::library::metadata::PageAnswer>>,
     pub meta_wake: Condvar,
+    /// Opens once the window paints its first browse response (or on fallback timeout), gating startup scans and metadata backlog.
+    pub startup_ready: AtomicBool,
     writer: Sender<WriterJob>,
     scanner: Sender<ScanJob>,
 }
@@ -210,7 +210,7 @@ impl Ctx {
     }
 
     /// Have the scanner thread carry out the queued file work, such as purged copies for the Recycle Bin.
-    fn kick_file_ops(&self) {
+    pub(super) fn kick_file_ops(&self) {
         let _ = self.scanner.send(ScanJob::FileOps);
     }
 
@@ -259,8 +259,8 @@ pub const SET_ASIDE_NEW: &str = "Recorded on another computer, so it was skipped
 pub const SET_ASIDE_RESTORED: &str = "Recorded before the restore, so it was skipped without touching files.";
 
 impl Library {
-    /// Open (or create) a library folder. `known_here`: this computer has opened it before; a library from elsewhere brings a database anyone could have written, so the file work it recorded and the folders it watches wait for the person.
-    pub fn open(root: &Path, cache_override: Option<&Path>, plugin_dirs: &[PathBuf], known_here: bool) -> Result<Library, String> {
+    /// Open (or create) a library folder. `known_here`: this computer has opened it before; a library from elsewhere brings a database anyone could have written, so the file work it recorded and the folders it watches wait for the person. `defer_startup`: wait for `release_startup` (window first paint, with a fallback timeout) before running background reconciliation and metadata backlog.
+    pub fn open(root: &Path, cache_override: Option<&Path>, plugin_dirs: &[PathBuf], known_here: bool, defer_startup: bool) -> Result<Library, String> {
         let paths = LibraryPaths::new(root, cache_override);
         paths.ensure().map_err(|e| format!("cannot create library folders: {e}"))?;
         // shown to the user once the window is up
@@ -365,6 +365,7 @@ impl Library {
             dup_search: Mutex::new(None),
             page_answers: Mutex::new(Vec::new()),
             meta_wake: Condvar::new(),
+            startup_ready: AtomicBool::new(!defer_startup),
             writer: w_tx.clone(),
             scanner: s_tx.clone(),
         });
@@ -432,11 +433,20 @@ impl Library {
         if !replaced.is_empty() {
             lib.kick_thumbs();
         }
-        lib.kick_file_ops();
-        let _ = lib.scanner.send(ScanJob::CheckStore);
-        // CheckStore already reconciles the managed store; only linked locations need a startup scan (which attaches their watchers)
-        let _ = lib.scanner.send(ScanJob::AllLinked);
+        if !defer_startup {
+            lib.kick_file_ops();
+            let _ = lib.scanner.send(ScanJob::Startup);
+        }
         Ok(lib)
+    }
+
+    /// Opens the startup burst gate once the window paints its first browse response.
+    pub fn release_startup(&self) {
+        if !self.ctx.startup_ready.swap(true, Ordering::AcqRel) {
+            self.kick_file_ops();
+            let _ = self.scanner.send(ScanJob::Startup);
+            self.ctx.meta_wake.notify_all();
+        }
     }
 
     pub fn paths(&self) -> &LibraryPaths {

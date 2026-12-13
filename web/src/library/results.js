@@ -1,5 +1,5 @@
 // The search and its results: the ids in order, the rows fetched for what shows, and the Random view's order.
-import { markRaw } from 'vue'
+import { markRaw, nextTick } from 'vue'
 import { call, cardFieldCounts, errorText, search as apiSearch } from '../platform/ipc.js'
 import { arrangeLike } from './shuffle.js'
 import { touch, trimOldest } from './rowCache.js'
@@ -158,6 +158,14 @@ const sameResults = (a, b) => !!a?.ids && sameBytes(a.cardMeta, b.cardMeta) && s
 
 // the request whose answer is shown
 let shownFor = ''
+let paintedGen = 0
+function markStartupPainted() {
+  const gen = S.startup?.libGen
+  if (!gen || gen === paintedGen) return
+  paintedGen = gen
+  const fire = () => call('startup_painted', { gen }).catch(() => {})
+  nextTick(() => (document.hidden ? fire() : requestAnimationFrame(fire)))
+}
 
 async function doSearch() {
   searchQueued = false
@@ -238,6 +246,7 @@ async function doSearch() {
     if (seq === searchSeq) {
       S.searching = false
       S.searchingAnew = false
+      markStartupPainted()
       if (refreshAfter) {
         refreshAfter = false
         requestSearch()
@@ -416,6 +425,7 @@ export function resetResults() {
   clearTimeout(searchTimer)
   searchTimer = null
   searchQueued = false
+  searchImmediate = false
   refreshAfter = false
   shownFor = ''
   clearTimeout(reshapeTimer)

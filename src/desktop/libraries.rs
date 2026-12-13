@@ -102,7 +102,8 @@ pub(super) fn open_library_inner(app: &tauri::AppHandle, state: &AppState, path:
     let mut cfg = load_config();
     prune_plugin_dirs(&mut cfg);
     let known_here = cfg.libraries.contains(&path) || cfg.library_ids.contains_key(&path);
-    let lib = Library::open(&path, cfg.cache_dir.as_deref(), &plugin_dirs(&cfg), known_here)?;
+    let background = state.me.lock().background;
+    let lib = Library::open(&path, cfg.cache_dir.as_deref(), &plugin_dirs(&cfg), known_here, !background)?;
     let mut from = None;
     if let Some(old) = state.lib.lock().take() {
         from = Some(old.ctx.library_id.clone());
@@ -133,7 +134,6 @@ pub(super) fn open_library_inner(app: &tauri::AppHandle, state: &AppState, path:
     lib.downloads(&crate::core::system::app_dirs::data_dir(), Some(state.hub.clone()));
     *state.lib.lock() = Some(lib);
     // a background holder leaves the list and the last library as they are
-    let background = state.me.lock().background;
     {
         let (path, id) = (path.clone(), id.clone());
         change_list(app, move |cfg| {
@@ -323,6 +323,7 @@ pub(super) async fn startup(state: tauri::State<'_, AppState>) -> R<serde_json::
         "libraries": cfg.libraries,
         "current": state.db_path.read().as_ref().and_then(|p| p.parent()).map(|p| p.to_path_buf()),
         "libraryId": state.library_id(),
+        "libGen": *state.lib_gen.lock(),
         "problems": state.lib.lock().as_ref().map(|l| l.problems.clone()).unwrap_or_default(),
         "warnings": state.lib.lock().as_ref().map(|l| l.warnings.clone()).unwrap_or_default().into_iter().chain(crate::core::system::app_dirs::problem().map(str::to_string)).collect::<Vec<_>>(),
         "platform": std::env::consts::OS,
@@ -333,6 +334,19 @@ pub(super) async fn startup(state: tauri::State<'_, AppState>) -> R<serde_json::
         "portable": crate::core::system::app_dirs::portable().is_some(),
         "materials": crate::desktop::system::material::materials(),
     }))
+}
+
+/// Releases deferred startup reconciliation once the window paints its first browse response for this library generation.
+#[tauri::command]
+pub(super) fn startup_painted(state: tauri::State<AppState>, gen: Option<u64>) {
+    if let Some(g) = gen {
+        if *state.lib_gen.lock() != g {
+            return;
+        }
+    }
+    if let Some(l) = state.lib.lock().as_ref() {
+        l.release_startup();
+    }
 }
 
 /// The language a window shows, and the system's, which an empty setting follows.
