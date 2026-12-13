@@ -247,7 +247,7 @@ fn builtin_reader(id: &str, owner: &str, exts: &[&str], keys: &[&str], version: 
 pub fn builtin() -> Vec<Reader> {
     use crate::core::formats::{audio, book as book_family, font as font_family, model3d, video as video_family};
     let mut v = vec![
-        builtin_reader("address", "builtin.format.document", &["url", "webloc"], &[], ADDRESS_VERSION, address),
+        builtin_reader("address", "builtin.format.link", &["url", "webloc"], &[], ADDRESS_VERSION, address),
         builtin_reader("exif", EXIF_OWNER, PICTURE_EXTS, EXIF_KEYS, EXIF_VERSION, image_exif),
         builtin_reader("fonts", FONT_OWNER, font_family::FAMILY.exts, FONT_KEYS, FONTS_VERSION, font),
         builtin_reader("comics", BOOK_OWNER, book_family::COMIC_EXTS, COMIC_KEYS, COMICS_VERSION, comic),

@@ -223,16 +223,23 @@ fn group_sql(db: &Db, scope: &Scope, group: &GroupBy, include_subfolders: bool, 
                         "month:modified" => scalar_bucket("strftime('%Y-%m', a.mtime / 1000, 'unixepoch', 'localtime')".into(), "a.mtime IS NOT NULL", "folder:", None, &mut extra_join, &mut join_params),
                         "rating" => {
                             nocase = false;
-                            extra_join = filter_join("CAST(a.rating AS TEXT)", &mut join_params);
-                            if allowed.is_some() {
-                                (
-                                    "CASE WHEN _gb.val IS NOT NULL THEN 'rating:' || a.rating ELSE 'empty:' END".into(),
-                                    "(_gb.val IS NULL)".into(),
-                                    "a.rating".into(),
-                                )
-                            } else {
-                                ("CASE WHEN a.rating > 0 THEN 'rating:' || a.rating ELSE 'rating:0' END".into(), "(a.rating <= 0)".into(), "a.rating".into())
-                            }
+                            let cond = match &allowed {
+                                None => String::new(),
+                                Some(vals) if vals.is_empty() => " AND 0".into(),
+                                Some(vals) => {
+                                    let ph = vec!["?"; vals.len()].join(",");
+                                    join_params.extend(vals.iter().cloned().map(Value::Text));
+                                    format!(" AND _grb.val IN ({ph})")
+                                }
+                            };
+                            extra_join = format!(
+                                " LEFT JOIN (SELECT id AS asset_id, CAST(rating AS TEXT) AS val, rating AS ord FROM assets WHERE rating > 0 UNION ALL SELECT id, 'favorite', 0 FROM assets WHERE favorite = 1 UNION ALL SELECT id, 'explicit', -1 FROM assets WHERE explicit = 1) _grb ON _grb.asset_id = a.id{cond}"
+                            );
+                            (
+                                "CASE WHEN _grb.val IS NULL THEN 'empty:' ELSE 'rating:' || _grb.val END".into(),
+                                "(_grb.val IS NULL)".into(),
+                                "COALESCE(_grb.ord, -2)".into(),
+                            )
                         }
                         "kind" => scalar_bucket("a.kind".into(), "a.kind <> ''", "kind:", None, &mut extra_join, &mut join_params),
                         "ext" => {

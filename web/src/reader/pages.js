@@ -580,4 +580,10 @@ export class PagesReading {
     }
     return false
   }
+
+  destroy() {
+    this.close()
+    this.surface.destroy()
+    this.grid.destroy()
+  }
 }

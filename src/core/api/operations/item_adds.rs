@@ -851,38 +851,37 @@ pub(super) fn item_add_beside(c: &Ctx, p: BesideParams) -> ApiResult {
         let folders: Vec<i64> = db.asset_folders(id)?.into_iter().map(|f| f.id).collect();
         Ok(Ok((a.name.clone(), crate::core::export::asset_json(db, &a, &fields), folders)))
     })?;
-    let tmp = with_library(c.host, |lib| Ok(lib.paths().tmp.clone()))?;
-    let (src, temporary) = match (p.path, p.data) {
+    enum Source { File(PathBuf), Bytes(Vec<u8>) }
+    let src = match (p.path, p.data) {
         (Some(path), None) => {
             may_name(c, std::slice::from_ref(&path))?;
-            (PathBuf::from(path), false)
+            let pb = PathBuf::from(path);
+            if !pb.is_file() {
+                return Err(no_file(&pb.display()));
+            }
+            Source::File(pb)
         }
-        (None, Some(data)) => {
-            std::fs::create_dir_all(&tmp).map_err(|e| ApiError::new("failed", e.to_string()))?;
-            let f = tmp.join(format!("beside-{}", fastrand::u64(..)));
-            std::fs::write(&f, base64_bytes(&data)?).map_err(|e| ApiError::new("failed", e.to_string()))?;
-            (f, true)
-        }
+        (None, Some(data)) => Source::Bytes(base64_bytes(&data)?),
         _ => return Err(bad("Give either `path` or `data`")),
     };
-    if !src.is_file() {
-        return Err(no_file(&src.display()));
-    }
-    let name = match p.name.filter(|n| !n.trim().is_empty()) {
-        Some(n) if n.contains('.') => n,
-        Some(n) => return Err(bad(format!("`name` needs the file's extension, e.g. {n}.webp"))),
-        None if temporary => return Err(bad("`name` needs the file's name with its extension when the file comes as `data`")),
-        None => {
-            let ext = src.extension().map(|e| e.to_string_lossy().to_string()).unwrap_or_default();
+    let name = match (p.name.filter(|n| !n.trim().is_empty()), &src) {
+        (Some(n), _) if n.contains('.') => n,
+        (Some(n), _) => return Err(bad(format!("`name` needs the file's extension, e.g. {n}.webp"))),
+        (None, Source::Bytes(_)) => return Err(bad("`name` needs the file's name with its extension when the file comes as `data`")),
+        (None, Source::File(pb)) => {
+            let ext = pb.extension().map(|e| e.to_string_lossy().to_string()).unwrap_or_default();
             let stem = Path::new(&orig).file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or(orig.clone());
             if ext.is_empty() { orig.clone() } else { format!("{stem}.{ext}") }
         }
     };
     let (style, lp) = with_library(c.host, |lib| Ok((lib.settings().name_suffix, lib.paths().clone())))?;
     let how = how(c);
-    let from = src.clone();
     let made = job_for(c, FILE_WAIT, move |db, ctx| {
-        let (id, _) = crate::core::import::import_one(db, &lp, crate::core::import::Incoming::File(&from), &name, folders.first().copied(), OnClash::Keep, style, None)?;
+        let incoming = match &src {
+            Source::File(pb) => crate::core::import::Incoming::File(pb),
+            Source::Bytes(b) => crate::core::import::Incoming::Bytes(b),
+        };
+        let (id, _) = crate::core::import::import_one(db, &lp, incoming, &name, folders.first().copied(), OnClash::Keep, style, None)?;
         db.tx(|db| {
             crate::core::import::apply_incoming(db, id, &meta)?;
             for f in folders.iter().skip(1) {
@@ -893,9 +892,6 @@ pub(super) fn item_add_beside(c: &Ctx, p: BesideParams) -> ApiResult {
         saved(ctx, std::slice::from_ref(&name));
         Ok((uids(db, &[id])?, Changed::added(&[id], how)))
     });
-    if temporary {
-        let _ = std::fs::remove_file(&src);
-    }
     with_library(c.host, |lib| {
         lib.kick_thumbs();
         Ok(())

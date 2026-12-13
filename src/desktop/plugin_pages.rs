@@ -139,10 +139,11 @@ impl api::Host for FrameHost {
         let siblings = p.manifest.formats.iter().any(|f| f.exts.iter().any(|e| e.trim_start_matches('.').eq_ignore_ascii_case(ext)));
         let path = st.read(|db| Ok(db.abs_path(item))).ok().flatten()?;
         let name = path.file_name()?.to_string_lossy().to_string();
+        let lib_gen = *st.lib_gen.lock();
         let seq = st.frame_token_seq.fetch_add(1, Ordering::Relaxed);
         let mut map = st.frame_tokens.lock();
         // the same item keeps its token, so a page's addresses for it stay the same and what the web view kept of them serves again
-        if let Some((token, t)) = map.iter_mut().find(|(_, t)| t.plugin == self.plugin && t.item == item && t.siblings == siblings) {
+        if let Some((token, t)) = map.iter_mut().find(|(_, t)| t.plugin == self.plugin && t.item == item && t.lib_gen == lib_gen && t.siblings == siblings) {
             t.seq = seq;
             if !t.own_names.iter().any(|n| n == &name) {
                 if t.own_names.len() >= 8 {
@@ -157,15 +158,16 @@ impl api::Host for FrameHost {
             let floor = seq.saturating_sub(FRAME_TOKENS as u64 / 2);
             map.retain(|_, t| t.seq >= floor);
         }
-        map.insert(token.clone(), FileToken { plugin: self.plugin.clone(), item, siblings, seq, own_names: vec![name.clone()] });
+        map.insert(token.clone(), FileToken { plugin: self.plugin.clone(), item, lib_gen, siblings, seq, own_names: vec![name.clone()] });
         Some(format!("{}/{}/~item/{token}/{}", plugin_origin(&self.plugin), self.plugin, url_segment(&name)))
     }
     fn page_write(&self, w: api::PageWrite) -> Option<String> {
         let st = self.app.0.state::<AppState>();
+        let lib_gen = *st.lib_gen.lock();
         let token = new_token();
         let mut map = st.write_tokens.lock();
-        prune_oldest(&mut map, FRAME_TOKENS, |(_, _, at)| *at);
-        map.insert(token.clone(), (self.plugin.clone(), w, std::time::Instant::now()));
+        prune_oldest(&mut map, FRAME_TOKENS, |(_, _, _, at)| *at);
+        map.insert(token.clone(), (self.plugin.clone(), w, lib_gen, std::time::Instant::now()));
         Some(format!("{}/{}/~write/{token}", plugin_origin(&self.plugin), self.plugin))
     }
 }
@@ -410,8 +412,9 @@ const ITEM_FILE_CSP: &str = "sandbox; default-src 'none'; img-src * data: blob:;
 fn serve_item_file(app: &tauri::AppHandle, id: &str, rest: &str, range: Option<&str>) -> tauri::http::Response<Vec<u8>> {
     let missing = || page_response(404, "text/plain", b"not found".to_vec(), None);
     let (token, rel) = rest.split_once('/').unwrap_or((rest, ""));
-    let Some(t) = app.state::<AppState>().frame_tokens.lock().get(token).cloned() else { return missing() };
-    if t.plugin != id {
+    let st = app.state::<AppState>();
+    let Some(t) = st.frame_tokens.lock().get(token).cloned() else { return missing() };
+    if t.plugin != id || t.lib_gen != *st.lib_gen.lock() {
         return missing();
     }
     if let Some(size) = rel.strip_prefix("~preview/") {
@@ -557,8 +560,9 @@ fn receive_page_write(app: &tauri::AppHandle, id: &str, token: &str, label: &str
         return fail(api::ApiError::new("bad_request", "Send the file with PUT"));
     }
     let st = app.state::<AppState>();
-    let found = st.write_tokens.lock().remove(token).filter(|(p, _, at)| p == id && at.elapsed() < FRAME_TOKEN_TTL);
-    let Some((plugin, w, _)) = found else { return fail(api::ApiError::new("not_found", "That address was used already, or never made")) };
+    let cur_gen = *st.lib_gen.lock();
+    let found = st.write_tokens.lock().remove(token).filter(|(p, _, g, at)| p == id && *g == cur_gen && at.elapsed() < FRAME_TOKEN_TTL);
+    let Some((plugin, w, _, _)) = found else { return fail(api::ApiError::new("not_found", "That address was used already, or never made")) };
     let p = match page_plugin(&st, &plugin) {
         Ok(p) => p,
         Err(e) => return fail(api::ApiError::new("not_allowed", e)),

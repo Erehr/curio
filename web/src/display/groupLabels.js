@@ -36,6 +36,8 @@ export function sectionTitle(sec) {
     case 'date': return KNOWN_DATES.has(sec.val) ? t(`grid.groups.dates.${sec.val}`) : sec.val
     case 'size': return KNOWN_SIZES.has(sec.val) ? t(`grid.groups.sizes.${sec.val}`) : sec.val
     case 'rating': {
+      if (sec.val === 'favorite') return t('filters.chips.favorite')
+      if (sec.val === 'explicit') return t('filters.chips.explicit')
       const n = Number(sec.val)
       return n > 0 ? t('grid.groups.rating', { count: n.toLocaleString() }, n) : t('grid.groups.unrated')
     }

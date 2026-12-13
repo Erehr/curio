@@ -14,6 +14,7 @@
 //   pairsWide            wide pages pair into spreads too (a book laid out so), where a comic's wide page is a spread already
 //   near                 paged, spreads either side of the one shown that stay in the page unseen, for pages that only load there (frames)
 // The surface decides which pages are filled, the ones needed soonest first, a few at once, and lets them go again past a memory budget, furthest first.
+import { S } from '../app/state.js'
 import { WheelTurns } from './wheel.js'
 import { spreads, spreadOfPage, column, pageWidth, rowAt, rowsIn, pageAnchor, scrollForPage } from './layout.js'
 
@@ -56,7 +57,14 @@ export class Surface {
     this.view.addEventListener('pointerdown', (e) => this.down(e))
     this.view.addEventListener('contextmenu', (e) => e.preventDefault())
     this.view.addEventListener('dblclick', (e) => e.target.closest?.(OWN_POINTER) || this.setZoom(1))
-    new ResizeObserver(() => this.relayout()).observe(this.view)
+    this.ro = new ResizeObserver(() => this.relayout())
+    this.ro.observe(this.view)
+  }
+
+  destroy() {
+    this.ro?.disconnect()
+    this.ro = null
+    this.reset()
   }
 
   reset() {
@@ -525,8 +533,8 @@ export class Surface {
   }
 
   wheel(e) {
-    // zoomed in, the wheel does what it does over a picture in Curio's viewer (Settings › Controls; an older Curio doesn't say, and nothing changes)
-    const curio = this.zoom > 1 ? document.documentElement.dataset.curioWheel : null
+    // zoomed in, the wheel does what it does over a picture in Curio's viewer (Settings › Controls)
+    const curio = this.zoom > 1 ? S.ui.viewerWheel || null : null
     if (e.ctrlKey || (curio === 'zoom' && !e.shiftKey)) {
       e.preventDefault()
       const r = this.view.getBoundingClientRect()

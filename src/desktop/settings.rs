@@ -9,7 +9,6 @@ use crate::core::library::{changes::Changed, Library, settings::LibrarySettings,
 use crate::core::system::app_dirs::config_dir;
 use crate::desktop::api_host::token_json;
 use crate::desktop::api_host::claim_api_port;
-use crate::desktop::config::save_config;
 use crate::desktop::config::load_config;
 use crate::desktop::media::media_engine_info;
 
@@ -94,50 +93,61 @@ pub(super) fn library_settings(state: tauri::State<AppState>, set: Option<serde_
 
 #[tauri::command]
 pub(super) async fn app_config(app: tauri::AppHandle, state: tauri::State<'_, AppState>, set: Option<serde_json::Value>) -> R<serde_json::Value> {
-    let mut cfg = load_config();
-    if let Some(v) = set {
-        if let Some(g) = v["gpu"].as_bool() {
-            cfg.gpu = g;
-        }
-        if let Some(t) = v["closeToTray"].as_bool() {
-            cfg.close_to_tray = t;
-        }
+    let cfg = if let Some(v) = set {
         if let Some(on) = v["autostart"].as_bool() {
             crate::desktop::system::autostart::set(on)?;
         }
-        if let Some(on) = v["browserStart"].as_bool() {
+        let browser_start = if let Some(on) = v["browserStart"].as_bool() {
             crate::desktop::system::scheme::set(on)?;
-            cfg.no_browser_start = !on;
-        }
-        if let Some(list) = v["mcpDisabled"].as_array() {
-            cfg.mcp_disabled = list.iter().filter_map(|x| x.as_str().map(String::from)).collect();
-        }
-        if let Some(on) = v["mcpEnabled"].as_bool() {
-            cfg.mcp_enabled = on;
-        }
-        if let Some(on) = v["apiEnabled"].as_bool() {
-            cfg.api_enabled = on;
-        }
-        if let Some(p) = v["apiPort"].as_u64() {
-            cfg.api_port = Some(p.clamp(1024, 65535) as u16);
-        }
-        if let Some(on) = v["linkPreviews"].as_bool() {
-            cfg.link_previews = on;
-            crate::core::thumbs::links::set_link_previews(on);
-            if on {
-                let _ = state.with_lib(|lib| {
-                    lib.job(|db, _| {
-                        db.conn.execute("UPDATE assets SET thumb_state = 0, thumb_ver = thumb_ver + 1 WHERE ext IN ('url', 'webloc', 'website') AND thumb_state = 2", []).map_err(|e| e.to_string())?;
-                        Ok(Changed::parts(Parts::SIDEBAR))
-                    });
-                    lib.kick_thumbs();
-                    Ok(())
-                });
+            Some(on)
+        } else {
+            None
+        };
+        let mut link_previews_turned_on = false;
+        let cfg = crate::desktop::config::try_update_config(|cfg| {
+            if let Some(g) = v["gpu"].as_bool() {
+                cfg.gpu = g;
             }
+            if let Some(t) = v["closeToTray"].as_bool() {
+                cfg.close_to_tray = t;
+            }
+            if let Some(on) = browser_start {
+                cfg.no_browser_start = !on;
+            }
+            if let Some(list) = v["mcpDisabled"].as_array() {
+                cfg.mcp_disabled = list.iter().filter_map(|x| x.as_str().map(String::from)).collect();
+            }
+            if let Some(on) = v["mcpEnabled"].as_bool() {
+                cfg.mcp_enabled = on;
+            }
+            if let Some(on) = v["apiEnabled"].as_bool() {
+                cfg.api_enabled = on;
+            }
+            if let Some(p) = v["apiPort"].as_u64() {
+                cfg.api_port = Some(p.clamp(1024, 65535) as u16);
+            }
+            if let Some(on) = v["linkPreviews"].as_bool() {
+                cfg.link_previews = on;
+                crate::core::thumbs::links::set_link_previews(on);
+                link_previews_turned_on = on;
+            }
+            Ok((cfg.clone(), true))
+        })?;
+        if link_previews_turned_on {
+            let _ = state.with_lib(|lib| {
+                lib.job(|db, _| {
+                    db.conn.execute("UPDATE assets SET thumb_state = 0, thumb_ver = thumb_ver + 1 WHERE ext IN ('url', 'webloc', 'website') AND thumb_state = 2", []).map_err(|e| e.to_string())?;
+                    Ok(Changed::parts(Parts::SIDEBAR))
+                });
+                lib.kick_thumbs();
+                Ok(())
+            });
         }
-        save_config(&cfg);
         claim_api_port(&app, &cfg);
-    }
+        cfg
+    } else {
+        load_config()
+    };
     let port = cfg.api_port();
     Ok(serde_json::json!({
         "gpu": cfg.gpu, "closeToTray": cfg.close_to_tray, "autostart": crate::desktop::system::autostart::enabled(), "portable": crate::core::system::app_dirs::portable().is_some(), "linkPreviews": cfg.link_previews,

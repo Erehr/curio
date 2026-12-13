@@ -699,7 +699,7 @@ const isAnimated = (it) => !!it && (it.animated || it.ext === 'gif')
 const playing = (it) => isAnimated(it) && it.status === 'Ok' && (S.ui.gifAlways || hoverId.value === it.id)
 const hoverPlayable = (it) => !!it && S.ui.hoverPlay !== false && it.status === 'Ok' && (it.kind === 'video' || it.kind === 'audio' || !!it.motion) && !formatOff(it) && hoverId.value === it.id
 function enter(e, it) {
-  if (it && it.status === 'Ok' && !e.altKey && !formatOff(it) && (isAnimated(it) || it.kind === 'video' || it.kind === 'audio' || it.motion || TEXT_EXT.has(it.ext))) hoverId.value = it.id
+  if (it && it.status === 'Ok' && !e.altKey && !formatOff(it) && (isAnimated(it) || it.kind === 'video' || it.kind === 'audio' || it.motion || kindOf(it) === 'text')) hoverId.value = it.id
 }
 // a Live Photo plays its clip; one object per clip, so the player isn't started again on every render
 const clips = new Map()

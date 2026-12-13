@@ -4,9 +4,10 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowR
 import { S } from '../app/state.js'
 import { edit, remember, recentOf } from '../library/edits.js'
 import { saveUi } from '../app/preferences.js'
+import { spacingScale } from '../app/appearance.js'
 import { loadDetail } from '../library/selection.js'
 import { fuzzy, fuzzyRank } from '../shared/text.js'
-import { rem } from '../shared/rem.js'
+import { rem, remPx } from '../shared/rem.js'
 import { call } from '../platform/ipc.js'
 import { pickerWidth } from './tags.js'
 import AppIcon from '../shared/AppIcon.vue'
@@ -246,12 +247,12 @@ const createRow = computed(() => {
 })
 const rowPx = computed(() => Math.round(rem(2.17)))
 const displayLayout = computed(() => {
-  void S.ui.fontSize
-  void S.ui.density
+  void remPx.value
+  const scale = spacingScale()
   const rowH = rowPx.value
   const gap = Math.round(rem(0.14))
   const groupH = Math.round(rem(1.82))
-  const sepH = Math.max(7, Math.round(rem(0.56) * (S.ui.density || 1)) + 1)
+  const sepH = Math.max(7, Math.round(rem(0.56) * scale) + 1)
   const items = []
   const selectable = []
   const rowPos = new Map()
@@ -432,7 +433,7 @@ function reveal() {
   const el = vs?.$el
   const item = displayLayout.value.rowPos.get(active.value)
   if (!el || !item) return
-  const pad = Math.round(rem(0.28) * (S.ui.density || 1))
+  const pad = Math.round(rem(0.28) * spacingScale())
   const top = item.y + pad
   const bot = top + item.rowH
   let next = el.scrollTop
@@ -522,7 +523,7 @@ const pickerMaxH = computed(() => {
 const listHeight = computed(() => {
   if (isTags.value) return '100%'
   const headH = Math.round(rem(2.66))
-  const padY = Math.round(rem(0.28) * (S.ui.density || 1)) * 2
+  const padY = Math.round(rem(0.28) * spacingScale()) * 2
   const maxBody = Math.max(80, pickerMaxH.value - headH - 2)
   return Math.min(displayLayout.value.total + padY, maxBody) + 'px'
 })

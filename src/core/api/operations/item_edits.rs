@@ -386,15 +386,18 @@ pub(super) fn item_replace_file(c: &Ctx, p: ReplaceFile) -> ApiResult {
         }
         _ => return Err(bad("Give either `path` or `data`")),
     };
-    let src = from.clone();
     let out = job_for(c, FILE_WAIT, move |db, ctx| {
-        crate::core::store::journal::replace_with(db, id, &src)?;
-        crate::core::store::relink(db, &ctx.paths, id)?;
+        let res = (|| -> Result<(), String> {
+            crate::core::store::journal::replace_with(db, id, &from)?;
+            crate::core::store::relink(db, &ctx.paths, id)?;
+            Ok(())
+        })();
+        if temporary {
+            let _ = std::fs::remove_file(&from);
+        }
+        res?;
         Ok(((), Changed::files(&[id])))
     });
-    if temporary {
-        let _ = std::fs::remove_file(&from);
-    }
     out?;
     Ok(done())
 }
@@ -446,13 +449,12 @@ pub(super) struct SetThumbnail {
 }
 
 pub(super) fn item_set_thumbnail(c: &Ctx, p: SetThumbnail) -> ApiResult {
-    let img = match (&p.path, &p.data) {
-        (Some(path), _) => may_name(c, std::slice::from_ref(path)).and_then(|_| image::open(path).map_err(|e| bad(format!("Couldn't read {path} as a picture: {e}"))))?,
-        (None, Some(d)) => image::load_from_memory(&base64_bytes(d)?).map_err(|e| bad(format!("`data` isn't a picture: {e}")))?,
+    let t = match (&p.path, &p.data) {
+        (Some(path), _) => may_name(c, std::slice::from_ref(path)).and_then(|_| thumbs::custom_thumbnail_from_path(std::path::Path::new(path)).map_err(|e| bad(format!("Couldn't read {path} as a picture: {e}"))))?,
+        (None, Some(d)) => thumbs::custom_thumbnail_from_bytes(&base64_bytes(d)?).map_err(|e| bad(format!("`data` isn't a picture: {e}")))?,
         (None, None) => return Err(bad("Give a picture as `path` or `data`")),
     };
     let ids = items_of(c, &p.ids)?;
-    let t = thumbs::custom_thumbnail(&img)?;
     let dir = with_library(c.host, |lib| Ok(lib.paths().thumbs.clone()))?;
     write(c, move |db| edits::custom_thumbnail(db, &dir, &ids, &t))
 }

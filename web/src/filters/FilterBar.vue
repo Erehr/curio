@@ -228,9 +228,9 @@ const OPS = computed(() => [['=', '='], ['!=', '≠'], ['<', '<'], ['<=', '≤']
 
 // what each filter keeps, so one chip can be emptied by itself
 const FILTER_KEYS = {
-  color: ['color', 'gray', 'colorAccuracy'], tags: ['tags', 'tagsNot', 'untagged'], folder: ['folders', 'foldersNot'], folderColor: ['folderColors', 'folderColorsNot'], shape: ['shapes', 'shapesNot'], rating: ['ratings', 'ratingsNot', 'favorite', 'explicit'],
+  color: ['color', 'gray', 'colorAccuracy'], tags: ['tags', 'tagsNot', 'untagged'], folder: ['folders', 'foldersNot'], folderColor: ['folderColors', 'folderColorsNot'], shape: ['shapes', 'shapesNot', 'ratioW', 'ratioH'], rating: ['ratings', 'ratingsNot', 'favorite', 'explicit'],
   types: ['kinds', 'kindsNot', 'animated'], ext: ['exts', 'extsNot'], dimensions: ['minW', 'maxW', 'minH', 'maxH'], duration: ['durMin', 'durMax'], size: ['sizeMin', 'sizeMax'],
-  note: ['note', 'noteHas'], url: ['url', 'urlHas'], added: ['addedWithin', 'addedFrom', 'addedTo'], modified: ['modifiedWithin', 'modifiedFrom', 'modifiedTo'], created: ['createdWithin', 'createdFrom', 'createdTo'], fields: ['fieldConds'],
+  note: ['note', 'noteHas'], url: ['url', 'urlHas'], added: ['addedWithin', 'addedFrom', 'addedTo'], modified: ['modifiedWithin', 'modifiedFrom', 'modifiedTo'], created: ['createdWithin', 'createdFrom', 'createdTo'], fields: ['fieldConds'], presets: ['preset'],
 }
 function clearOne(id) {
   const s = setOf(id)

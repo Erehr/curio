@@ -13,7 +13,6 @@ use crate::desktop::process::HOLDING;
 use crate::desktop::process::RELAUNCH_WAIT;
 use crate::desktop::protocol::browser_args;
 use crate::desktop::config::own_data;
-use crate::desktop::config::save_config;
 use crate::desktop::config::load_config;
 use crate::desktop::libraries::library_title;
 use crate::desktop::settings::saved_look;
@@ -350,9 +349,8 @@ pub(super) fn show_main(app: &tauri::AppHandle) {
         lock.update(&me);
     }
     if let Some(p) = st.db_path.read().as_ref().and_then(|p| p.parent()) {
-        let mut cfg = load_config();
-        cfg.current_library = Some(p.to_path_buf());
-        save_config(&cfg);
+        let p = p.to_path_buf();
+        crate::desktop::config::update_config(|cfg| cfg.current_library = Some(p));
     }
     crate::desktop::system::tray::start(app);
 }

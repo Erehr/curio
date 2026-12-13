@@ -1,6 +1,6 @@
 <script setup>
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { S, themeShown } from '../app/state.js'
+import { S } from '../app/state.js'
 import { saveUi } from '../app/preferences.js'
 import { call } from '../platform/ipc.js'
 import { language } from '../shared/i18n.js'
@@ -171,9 +171,11 @@ function toggleSide() {
   if (!closeViewerNav()) openViewerContents() || openViewerBookmarks()
 }
 
+let ownReaderSettings = null
 function changeSettings(values) {
   const next = { ...(S.ui.reader || {}), ...values }
   for (const [k, v] of Object.entries(next)) if (v === null) delete next[k]
+  ownReaderSettings = next
   S.ui.reader = next
   saveUi()
   settings = current(next)
@@ -318,11 +320,12 @@ watch(() => `${props.item.id}:${props.item.mtime}:${props.item.size}`, () => {
 })
 
 watch(() => S.ui.reader, (v) => {
+  if (v === ownReaderSettings) return
   settings = current(v)
   reading?.settingsChanged()
 }, { deep: true })
 
-watch(() => themeShown.theme, () => reading?.style?.())
+watch(() => S.themeVer, () => reading?.style?.())
 watch(() => language(), () => {
   reading?.languageChanged?.()
 })
@@ -360,6 +363,8 @@ onBeforeUnmount(() => {
   window.removeEventListener('curio-frame-down', onFrameDown)
   reading?.save?.(true)
   reading?.close()
+  comic?.destroy?.()
+  made.fixed?.destroy?.()
   made.books?.destroy?.()
   reading = null
   if (globalThis.readerProbe) delete globalThis.readerProbe

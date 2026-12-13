@@ -6,7 +6,6 @@ use crate::desktop::R;
 use std::path::{Path, PathBuf};
 use crate::core::api;
 use crate::core::plugins;
-use crate::desktop::config::save_config;
 use crate::desktop::config::plugin_dirs;
 use crate::desktop::config::prune_plugin_dirs;
 use crate::desktop::config::load_config;
@@ -150,8 +149,11 @@ pub(super) async fn tool_op(state: tauri::State<'_, AppState>, op: String, name:
 
 #[tauri::command]
 pub(super) async fn plugin_op(state: tauri::State<'_, AppState>, op: String, id: Option<String>, enabled: Option<bool>, granted: Option<Vec<String>>, ids: Option<Vec<i64>>, kind: Option<String>) -> R<String> {
-    let mut cfg = load_config();
-    prune_plugin_dirs(&mut cfg);
+    let current_dirs = || {
+        let mut cfg = load_config();
+        prune_plugin_dirs(&mut cfg);
+        plugin_dirs(&cfg)
+    };
     match op.as_str() {
         "add-dir" => {
             let picked = tauri::async_runtime::spawn_blocking(|| rfd::FileDialog::new().set_title(crate::desktop::locale::text("dialog.pluginFolder", &[])).pick_folder()).await.map_err(|e| e.to_string())?;
@@ -166,17 +168,21 @@ pub(super) async fn plugin_op(state: tauri::State<'_, AppState>, op: String, id:
             let pid = loaded.manifest.id;
             let asks = loaded.manifest.permissions;
             let canon = crate::core::system::filesystem::canonical(&d);
-            if !cfg.plugin_dirs.iter().any(|x| crate::core::system::filesystem::canonical(x) == canon) {
-                cfg.plugin_dirs.push(d);
-                save_config(&cfg);
-            }
-            let rx1 = state.with_lib(|l| Ok(l.reload_plugins(&plugin_dirs(&cfg))))?;
+            let dirs = crate::desktop::config::try_update_config(|cfg| {
+                prune_plugin_dirs(cfg);
+                let added = !cfg.plugin_dirs.iter().any(|x| crate::core::system::filesystem::canonical(x) == canon);
+                if added {
+                    cfg.plugin_dirs.push(d);
+                }
+                Ok((plugin_dirs(cfg), added))
+            })?;
+            let rx1 = state.with_lib(|l| Ok(l.reload_plugins(&dirs)))?;
             let _ = tauri::async_runtime::spawn_blocking(move || rx1.recv()).await;
             if let Ok(Some(err)) = state.with_lib(|l| Ok(l.plugins().into_iter().find(|p| p.manifest.id == pid && p.blocked).map(|p| format!("{}: {}", p.manifest.name, p.problem.as_deref().unwrap_or("can't be loaded"))))) {
                 state.refresh_handlers();
                 return Err(err);
             }
-            let rx2 = state.with_lib(|l| Ok(l.set_plugin(&pid, true, asks, &plugin_dirs(&cfg))))?;
+            let rx2 = state.with_lib(|l| Ok(l.set_plugin(&pid, true, asks, &dirs)))?;
             let _ = tauri::async_runtime::spawn_blocking(move || rx2.recv()).await;
             state.refresh_handlers();
             return Ok(String::new());
@@ -184,11 +190,14 @@ pub(super) async fn plugin_op(state: tauri::State<'_, AppState>, op: String, id:
         "remove" => {
             let pid = id.clone().ok_or("id")?;
             let dir = state.with_lib(|l| Ok(l.plugins().iter().find(|p| p.manifest.id == pid).map(|p| p.dir.clone())))?.ok_or("That plugin isn't there")?;
-            if !unlink_plugin_dir(&dir, &mut cfg) {
-                return Err("Only externally added plugins can be removed here.".into());
-            }
-            save_config(&cfg);
-            let rx = state.with_lib(|l| Ok(l.remove_plugin(&pid, &plugin_dirs(&cfg))))?;
+            let dirs = crate::desktop::config::try_update_config(|cfg| {
+                prune_plugin_dirs(cfg);
+                if !unlink_plugin_dir(&dir, cfg) {
+                    return Err("Only externally added plugins can be removed here.".into());
+                }
+                Ok((plugin_dirs(cfg), true))
+            })?;
+            let rx = state.with_lib(|l| Ok(l.remove_plugin(&pid, &dirs)))?;
             let _ = tauri::async_runtime::spawn_blocking(move || rx.recv()).await;
             state.refresh_handlers();
             return Ok(String::new());
@@ -200,14 +209,18 @@ pub(super) async fn plugin_op(state: tauri::State<'_, AppState>, op: String, id:
             let Some(d) = picked else { return Ok(String::new()) };
             let (folder, pid) = plugins::examples::write_example(&d, &kind)?;
             let canon = crate::core::system::filesystem::canonical(&folder);
-            if !cfg.plugin_dirs.iter().any(|x| crate::core::system::filesystem::canonical(x) == canon) {
-                cfg.plugin_dirs.push(folder.clone());
-                save_config(&cfg);
-            }
-            let rx1 = state.with_lib(|l| Ok(l.reload_plugins(&plugin_dirs(&cfg))))?;
+            let dirs = crate::desktop::config::try_update_config(|cfg| {
+                prune_plugin_dirs(cfg);
+                let added = !cfg.plugin_dirs.iter().any(|x| crate::core::system::filesystem::canonical(x) == canon);
+                if added {
+                    cfg.plugin_dirs.push(folder.clone());
+                }
+                Ok((plugin_dirs(cfg), added))
+            })?;
+            let rx1 = state.with_lib(|l| Ok(l.reload_plugins(&dirs)))?;
             let _ = tauri::async_runtime::spawn_blocking(move || rx1.recv()).await;
             let asks = state.with_lib(|l| Ok(l.plugins().iter().find(|p| p.manifest.id == pid).map(|p| p.manifest.permissions.clone()).unwrap_or_default()))?;
-            let rx2 = state.with_lib(|l| Ok(l.set_plugin(&pid, true, asks, &plugin_dirs(&cfg))))?;
+            let rx2 = state.with_lib(|l| Ok(l.set_plugin(&pid, true, asks, &dirs)))?;
             let _ = tauri::async_runtime::spawn_blocking(move || rx2.recv()).await;
             state.refresh_handlers();
             return Ok(format!("Example plugin made in {}", folder.display()));
@@ -230,8 +243,11 @@ pub(super) async fn plugin_op(state: tauri::State<'_, AppState>, op: String, id:
                 }
             }
             // waited for outside the library lock
-            let done = state.with_lib(|l| Ok(l.set_plugin(&id, turning_on, granted.clone().unwrap_or_default(), &plugin_dirs(&cfg))))?;
+            let dirs = current_dirs();
+            let done = state.with_lib(|l| Ok(l.set_plugin(&id, turning_on, granted.clone().unwrap_or_default(), &dirs)))?;
             let _ = tauri::async_runtime::spawn_blocking(move || done.recv()).await;
+            state.refresh_handlers();
+            return Ok(String::new());
         }
         // a plugin's files read again: what is missing (`kind` "missing"), or everything (`kind` "all"); its readers through the queue, a format's thumbnails made again
         "read-again" => {
@@ -283,7 +299,9 @@ pub(super) async fn plugin_op(state: tauri::State<'_, AppState>, op: String, id:
         }
         _ => {}
     }
-    let _ = state.with_lib(|l| Ok(l.reload_plugins(&plugin_dirs(&cfg))))?.recv();
+    let dirs = current_dirs();
+    let rx = state.with_lib(|l| Ok(l.reload_plugins(&dirs)))?;
+    let _ = tauri::async_runtime::spawn_blocking(move || rx.recv()).await;
     state.refresh_handlers();
     Ok(String::new())
 }

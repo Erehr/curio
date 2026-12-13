@@ -110,7 +110,7 @@ export const WIDGETS = {
   'v.live': { icon: 'live-photo', group: 'viewer', form: 'launcher' },
   'v.pair': { icon: 'switch-horizontal', group: 'viewer', form: 'launcher' },
   'v.search': { icon: 'search', group: 'viewer', panel: true, scroll: true, headless: true, flush: true, shortcut: 'search.focus' },
-  'v.contents': { icon: 'list', group: 'viewer', panel: true, scroll: true, flush: true, shortcut: 'plugin:curio.reader::viewer:side' },
+  'v.contents': { icon: 'list', group: 'viewer', panel: true, scroll: true, flush: true, shortcut: 'plugin:builtin.format.book::viewer:side' },
   'v.bookmarks': { icon: 'bookmark', group: 'viewer', panel: true, scroll: true, flush: true },
   't.mode': { icon: 'markdown', group: 'viewer', hint: true },
   't.wrap': { icon: 'text-wrap', group: 'viewer', form: 'launcher' },

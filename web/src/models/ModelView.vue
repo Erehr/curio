@@ -532,7 +532,7 @@ watch(
   { immediate: true },
 )
 watch(() => `${props.item.id}:${props.item.mtime}:${props.item.size}:${props.item.thumb_ver}`, () => show(props.item))
-watch(() => [S.ui.theme, S.ui.accent, S.ui.accentColor, S.ui.density, S.ui.radius, S.ui.themeFile], () => requestAnimationFrame(colours))
+watch(() => S.themeVer, () => requestAnimationFrame(colours))
 watch(language, () => updateDetails())
 
 onMounted(() => show(props.item))

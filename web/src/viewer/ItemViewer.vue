@@ -245,9 +245,14 @@ function down(e) {
   const up = () => {
     window.removeEventListener('pointermove', move)
     window.removeEventListener('pointerup', up)
+    window.removeEventListener('pointercancel', up)
+    endGesture = null
   }
+  endGesture?.()
+  endGesture = up
   window.addEventListener('pointermove', move)
   window.addEventListener('pointerup', up)
+  window.addEventListener('pointercancel', up)
 }
 defineExpose({ close: closeViewer })
 </script>

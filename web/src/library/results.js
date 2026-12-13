@@ -6,7 +6,7 @@ import { touch, trimOldest } from './rowCache.js'
 import { S } from '../app/state.js'
 import { loadDetail } from './selection.js'
 import { fullQuery, plainWords } from '../filters/query.js'
-import { L } from '../layout/arrangement.js'
+import { L, shownL } from '../layout/arrangement.js'
 import { cardFieldsFor } from '../display/listColumns.js'
 
 let searchSeq = 0
@@ -59,7 +59,7 @@ async function countPatched() {
   const ids = [...toPatch]
   toPatch.clear()
   const before = S.results
-  const lay = L(S.resultsScope)
+  const lay = shownL()
   const fields = cardFieldsFor(lay)
   if (!fields.length || !before.cardMeta) return
   if (ids.length > PATCH_MAX) return lay.sort.key === 'random' ? undefined : searchSoon(0)

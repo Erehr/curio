@@ -13,7 +13,6 @@ use crate::core::model::*;
 use crate::core::said::Said;
 use crate::core::system::app_dirs::{config_dir, data_dir};
 use crate::desktop::protocol::MEDIA_BASE;
-use crate::desktop::config::save_config;
 use crate::desktop::config::plugin_dirs;
 use crate::desktop::config::prune_plugin_dirs;
 use crate::desktop::config::load_config;
@@ -54,6 +53,9 @@ pub(super) fn close_library_inner(app: &tauri::AppHandle, state: &AppState) {
     state.selection.lock().clear();
     *state.viewer_shown.lock() = None;
     *state.instance.lock() = None;
+    state.frame_tokens.lock().clear();
+    state.write_tokens.lock().clear();
+    state.frame_files.lock().clear();
     state.clear_folders();
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.set_title("Curio");
@@ -110,6 +112,9 @@ pub(super) fn open_library_inner(app: &tauri::AppHandle, state: &AppState, path:
     state.selection.lock().clear();
     *state.viewer_shown.lock() = None;
     *state.instance.lock() = new_lock;
+    state.frame_tokens.lock().clear();
+    state.write_tokens.lock().clear();
+    state.frame_files.lock().clear();
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.set_title(&library_title(&path));
     }
@@ -285,14 +290,13 @@ fn list_of(c: &AppConfig) -> String {
 
 /// The one way the library list changes: saved, and every window told when it did.
 pub(super) fn change_list<T>(app: &tauri::AppHandle, f: impl FnOnce(&mut AppConfig) -> R<T>) -> R<T> {
-    let mut cfg = load_config();
-    let before = list_of(&cfg);
-    let current = cfg.current_library.clone();
-    let out = f(&mut cfg)?;
-    let changed = list_of(&cfg) != before;
-    if changed || cfg.current_library != current {
-        save_config(&cfg);
-    }
+    let (out, changed) = crate::desktop::config::try_update_config(|cfg| {
+        let before = list_of(cfg);
+        let current = cfg.current_library.clone();
+        let out = f(cfg)?;
+        let changed = list_of(cfg) != before;
+        Ok(((out, changed), changed || cfg.current_library != current))
+    })?;
     if changed {
         announce(app, "library.listChanged");
     }

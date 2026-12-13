@@ -117,6 +117,18 @@ pub(super) fn update_config(f: impl FnOnce(&mut AppConfig)) {
     save_config_in(&dir, &cfg);
 }
 
+/// Atomically load, mutate and (when `save` is true) save `app.json` under the process config lock.
+pub(super) fn try_update_config<T>(f: impl FnOnce(&mut AppConfig) -> Result<(T, bool), String>) -> Result<T, String> {
+    let _g = CONFIG_LOCK.lock();
+    let dir = config_dir();
+    let mut cfg = load_config_from(&dir);
+    let (out, save) = f(&mut cfg)?;
+    if save {
+        save_config_in(&dir, &cfg);
+    }
+    Ok(out)
+}
+
 fn save_config_in(dir: &Path, c: &AppConfig) {
     let path = dir.join("app.json");
     let _ = std::fs::create_dir_all(dir);
