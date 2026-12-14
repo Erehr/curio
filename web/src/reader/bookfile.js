@@ -8,13 +8,19 @@ export const BOOK_EXTS = ['epub', 'fb2', 'fbz', 'mobi', 'azw3', 'azw', 'prc', 'p
 const WHOLE = ['fb2']
 // font obfuscation, which isn't a lock on the book
 const OBFUSCATION = ['http://www.idpf.org/2008/embedding', 'http://ns.adobe.com/pdf/enc#RC']
-// Chromium/WebView2 delivers parent-attached listeners without allow-scripts; WebKit needs allow-scripts (WebKit bug 218086) while our injected meta CSP keeps book scripts blocked
+// Chromium/WebView2 delivers parent-attached listeners without allow-scripts; WebKit needs allow-scripts (WebKit bug 218086), so there the sanitizer and the injected meta CSP are what keep book scripts from running
 const IS_WEBKIT = /AppleWebKit/i.test(navigator.userAgent) && !/Chrome|Edg/i.test(navigator.userAgent)
 export const FRAME_SANDBOX = IS_WEBKIT ? 'allow-same-origin allow-scripts' : 'allow-same-origin'
 const BOOK_CSP = "default-src 'none'; img-src blob: data:; style-src blob: 'unsafe-inline'; font-src blob: data:; media-src blob: data:; script-src 'none'; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'"
-const BAD_TAGS = new Set(['script', 'object', 'embed', 'applet', 'base', 'iframe', 'frame', 'frameset'])
-const URL_ATTRS = new Set(['href', 'src', 'xlink:href', 'action', 'formaction', 'srcdoc'])
+// SVG animation elements can set an href to a javascript: URL after the sanitizer has looked at it
+const BAD_TAGS = new Set(['script', 'object', 'embed', 'applet', 'base', 'iframe', 'frame', 'frameset', 'portal', 'set', 'animate', 'animatemotion', 'animatetransform', 'animatecolor', 'discard', 'handler', 'listener'])
+const URL_ATTRS = new Set(['href', 'src', 'xlink:href', 'action', 'formaction', 'srcdoc', 'data', 'poster', 'background'])
 const BAD_URL = /^(?:javascript|vbscript|tauri|ipc|plugin):|^https?:\/\/[^/]+\.localhost\b/i
+// URL parsers drop tabs and newlines anywhere and controls and spaces at the ends, so `java\tscript:` still runs
+const urlForCheck = (v) => v.replace(/[\u0000-\u0020\u007f]/g, '')
+const MARKUP = ['text/html', 'application/xhtml+xml', 'image/svg+xml']
+// these formats build their chapters without the transform hook, so their sections are cleaned as they load
+const SECTION_FORMATS = ['mobi', 'azw3', 'azw', 'prc', 'fb2', 'fbz']
 
 /** Strips executable elements/handlers/app URLs and injects a strict script-src 'none' CSP into every book chapter/SVG before blob: URLs are created. */
 function sanitizeMarkup(text, mime) {
@@ -31,9 +37,11 @@ function sanitizeMarkup(text, mime) {
     }
     for (const a of [...el.attributes]) {
       const name = a.name.toLowerCase()
-      if (name.startsWith('on') || (URL_ATTRS.has(name) && BAD_URL.test(a.value.trim()))) el.removeAttribute(a.name)
+      if (name.startsWith('on') || (URL_ATTRS.has(name) && BAD_URL.test(urlForCheck(a.value)))) el.removeAttribute(a.name)
     }
   }
+  // an xml-stylesheet instruction may name XSLT, which writes a new document past the sanitizer; CSS ones stay
+  for (const n of [...doc.childNodes]) if (n.nodeType === Node.PROCESSING_INSTRUCTION_NODE && !/type\s*=\s*["']text\/css["']/i.test(n.data)) n.remove()
   if (mime !== 'image/svg+xml') {
     let head = doc.head || doc.querySelector('head')
     if (!head && doc.documentElement) {
@@ -50,13 +58,37 @@ function sanitizeMarkup(text, mime) {
   return isXml && !doc.querySelector('parsererror') ? new XMLSerializer().serializeToString(doc) : `<!doctype html>${doc.documentElement?.outerHTML || ''}`
 }
 
-function sanitizeBook(book) {
-  if (!book?.transformTarget) return
-  book.transformTarget.addEventListener('data', (e) => {
+async function cleanSection(url) {
+  if (typeof url !== 'string' || !url.startsWith('blob:')) return url
+  const blob = await fetch(url).then((r) => r.blob())
+  const type = blob.type.split(';')[0].trim()
+  if (!MARKUP.includes(type)) return url
+  return URL.createObjectURL(new Blob([sanitizeMarkup(await blob.text(), type)], { type }))
+}
+
+function sanitizeBook(book, ext) {
+  book?.transformTarget?.addEventListener('data', (e) => {
     const d = e.detail
-    if (!['text/html', 'application/xhtml+xml', 'image/svg+xml'].includes(d.type)) return
+    if (!MARKUP.includes(d.type)) return
     d.data = Promise.resolve(d.data).then((text) => (typeof text === 'string' ? sanitizeMarkup(text, d.type) : text))
   })
+  if (!SECTION_FORMATS.includes(ext) || !Array.isArray(book?.sections)) return
+  const made = []
+  for (const section of book.sections) {
+    if (typeof section.load !== 'function') continue
+    const load = section.load.bind(section)
+    let clean = null
+    section.load = () => (clean ||= Promise.resolve(load()).then(cleanSection).then((url) => (made.push(url), url), (err) => {
+      clean = null
+      throw err
+    }))
+  }
+  const destroy = book.destroy?.bind(book)
+  book.destroy = () => {
+    for (const url of made) URL.revokeObjectURL(url)
+    made.length = 0
+    destroy?.()
+  }
 }
 
 /** Whether a book is locked: an EPUB whose encryption.xml names more than font obfuscation, or rights.xml from Adobe's DRM; a MOBI with its encryption field set. */
@@ -97,6 +129,6 @@ export async function openBook(curio, item, it) {
   const book = await makeBook(file).catch((e) => {
     throw e?.name === 'PasswordException' ? new Error(t('reader.password')) : e
   })
-  sanitizeBook(book)
+  sanitizeBook(book, ext)
   return { file, book, fixed: book.rendition?.layout === 'pre-paginated' }
 }
