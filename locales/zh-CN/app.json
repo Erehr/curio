@@ -877,6 +877,13 @@
         "rotation": "旋转",
         "viewOnly": "仅改变显示",
         "saveToFile": "保存到文件",
+        "raw": {
+          "label": "RAW 照片",
+          "hint": "内嵌 JPEG 可立即打开。色调匹配模式会完整解码 RAW，并使色调与相机预览一致。中性模式显示 RAW 的线性色调。",
+          "embedded": "内嵌 JPEG",
+          "matched": "色调匹配 RAW",
+          "decoded": "中性 RAW"
+        },
         "transparency": "透明度",
         "checkerboard": "棋盘格",
         "solid": "纯色",
@@ -889,7 +896,6 @@
         "volume": "音量",
         "navigate": "上一项／下一项",
         "hoverPlay": "悬停时播放",
-        "stretch": "拉伸填满画面",
         "autoplay": "自动播放",
         "resume": "恢复播放"
       },
@@ -946,10 +952,15 @@
         "last": "上次备份：{date}",
         "noneYet": "尚未创建备份。",
         "failed": "备份失败（{date}）：{error}",
-        "hint": "备份包含资料库数据库和导出的 JSON 元数据。托管文件和链接的原文件均不在备份中。仅在资料库有改动时执行自动备份。"
+        "summary": "{count} 份备份 · {size}",
+        "hint": "备份仅包含资料库数据库，不包含你的文件。仅在资料库有改动时执行自动备份。"
       },
       "maintenance": {
         "title": "维护",
+        "databaseLabel": "数据库",
+        "databaseHint": "此资料库的索引、标签、文件夹和自定义字段。",
+        "databasePending": "待写入数据库 {size}",
+        "databaseUnused": "未使用空间 {size}",
         "integrityLabel": "数据库完整性",
         "integrityHint": "核查数据库结构和索引。",
         "optimizeLabel": "数据库优化",
@@ -1350,8 +1361,7 @@
       "tag_count": "标签数",
       "folder_color": "文件夹颜色",
       "part": "分组文件",
-      "__query": "其他条件",
-      "__field": "自定义字段"
+      "__query": "其他条件"
     },
     "ops": {
       "text": {
@@ -1549,6 +1559,7 @@
       "customShape": "自定义",
       "stars": "{n} 星（满分 5 星）",
       "nothingFound": "没有找到",
+      "restorePins": "恢复默认固定筛选项",
       "anyColor": "任意颜色",
       "accuracy": "匹配精度",
       "grayscale": "灰度",
@@ -1711,9 +1722,6 @@
           "label": "资料库菜单"
         }
       },
-      "header": {
-        "label": "菜单和添加按钮"
-      },
       "libswitcher": {
         "label": "资料库切换器"
       },
@@ -1849,9 +1857,6 @@
         "rotate": {
           "label": "旋转"
         },
-        "actual": {
-          "label": "实际大小"
-        },
         "fit": {
           "label": "适应窗口"
         },
@@ -1863,6 +1868,9 @@
         },
         "pair": {
           "label": "RAW / JPEG"
+        },
+        "raw": {
+          "label": "RAW 预览"
         },
         "search": {
           "label": "在文件内搜索"
@@ -1898,6 +1906,9 @@
         },
         "palette": {
           "label": "颜色"
+        },
+        "histogram": {
+          "label": "直方图"
         },
         "name": {
           "label": "名称"
@@ -1971,10 +1982,10 @@
     "screens": {
       "main": "主页",
       "folder": "文件夹",
-      "selection": "选中项",
       "tags": "标签",
       "image": "图像",
       "video": "视频",
+      "audio": "音频",
       "other": "其他文件"
     },
     "zones": {
@@ -2010,16 +2021,16 @@
     "editor": {
       "windowHint": "为选定项目打开此窗口",
       "actionHint": "对选中的项目执行此操作",
-      "allSources": "所有来源",
       "allWidgets": "全部部件",
+      "byType": "按类型",
+      "byPlugin": "按插件",
       "tiles": "平铺",
       "list": "列表",
       "shared": "{name}（横向和纵向共用）",
       "landscape": "横向：{name}",
       "portrait": "纵向：{name}",
       "screen": "界面",
-      "source": "来源",
-      "group": "分组",
+      "show": "显示",
       "search": "搜索部件",
       "searchTile": "搜索",
       "none": "没有匹配的部件",
@@ -2111,7 +2122,9 @@
       "previousFile": "此项目中的上一个文件",
       "nextFile": "此项目中的下一个文件",
       "files": "文件",
-      "zoom": "缩放",
+      "zoomLevel": "选择缩放比例，或拖动进行缩放",
+      "zoomIn": "放大",
+      "zoomOut": "缩小",
       "reveal": "在文件管理器中显示",
       "openExternal": "使用默认应用程序打开",
       "live": "实况照片",
@@ -2120,7 +2133,6 @@
       "turn": "旋转",
       "actualSize": "实际大小",
       "fit": "适应窗口",
-      "toggleZoom": "在适应窗口与实际大小之间切换",
       "wrap": "自动换行",
       "lines": "行号",
       "strip": "缩略图条",
@@ -2135,6 +2147,24 @@
       "display": "显示方式",
       "filters": "筛选",
       "colors": "语法颜色"
+    },
+    "raw": {
+      "badge": {
+        "embedded": "JPEG",
+        "matched": "RAW",
+        "decoded": "RAW"
+      },
+      "tip": {
+        "embedded": "正在显示相机内嵌的 JPEG",
+        "matched": "正在显示经过色调匹配的解码 RAW 图像",
+        "decoded": "正在显示解码后的中性 RAW 图像"
+      },
+      "fallback": {
+        "embedded": "无法解码 RAW，已改用内嵌 JPEG",
+        "matched": "未找到内嵌 JPEG，已改用色调匹配的 RAW 图像",
+        "decoded": "未找到内嵌 JPEG，已改用解码后的中性 RAW 图像"
+      },
+      "saveDefault": "设为默认"
     },
     "pop": {
       "layout": "布局",
@@ -2801,12 +2831,30 @@
   },
   "inspector": {
     "headings": {
+      "histogram": "直方图",
       "tags": "标签",
       "folders": "文件夹",
       "properties": "属性",
       "fields": "自定义字段",
       "file": "文件与位置",
       "parts": "文件"
+    },
+    "histogram": {
+      "showRgb": "显示 RGB",
+      "showLuma": "显示亮度",
+      "luma": "亮度",
+      "shadows": "阴影",
+      "midtones": "中间调",
+      "highlights": "高光",
+      "mean": "平均值",
+      "median": "中位数",
+      "shadowClip": "阴影溢出",
+      "highlightClip": "高光溢出",
+      "level": "色阶",
+      "redGreen": "红 / 绿",
+      "blue": "蓝",
+      "share": "像素占比",
+      "cumulative": "累计占比"
     },
     "kindCounts": {
       "image": "{count} 张图片",
@@ -2995,8 +3043,7 @@
         "background": "背景",
         "axes": "可变轴",
         "namedStyle": "命名样式",
-        "face": "字体款式",
-        "size": "文本大小"
+        "face": "字体款式"
       },
       "copy": "复制",
       "glyphName": "字形 {name}",
@@ -3202,13 +3249,13 @@
         },
         "viewerTools": {
           "place": "进度",
+          "placeSlider": "阅读进度滑块",
           "chapter": "章节",
           "grid": "页面缩略图",
           "gridStyle": "网格样式",
           "double": "双页",
           "continuous": "连续滚动",
           "rtl": "从右到左",
-          "fit": "适应方式",
           "layout": "布局",
           "look": "外观"
         },
@@ -3317,7 +3364,6 @@
           "waterfall": "阶梯字号",
           "glyphs": "字形",
           "details": "详细信息",
-          "size": "文本大小",
           "face": "字体款式",
           "look": "外观"
         },
@@ -3424,7 +3470,6 @@
           }
         },
         "viewerTools": {
-          "fit": "适应窗口",
           "grid": "地面网格",
           "edges": "边线",
           "textures": "纹理",
@@ -3939,6 +3984,9 @@
     "backup": {
       "failed": "备份失败：{error}"
     },
+    "maintenance": {
+      "failed": "优化失败：{error}"
+    },
     "library": {
       "noName": "资料库需要名称",
       "exists": "{name} 已经存在",
@@ -4162,7 +4210,7 @@
       "indent": "缩进",
       "on": "开启",
       "off": "关闭",
-      "paragraph": "段落间距",
+      "paragraph": "段间距",
       "none": "无",
       "hyphenation": "自动断字"
     },
