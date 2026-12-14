@@ -268,13 +268,15 @@ export class Books {
     const margin = Math.max(0, Number(s.bookMargin) || 0)
     const width = hostW * share
     const columns = !scrolled && (v.columns === 'two' ? hostW >= 480 : v.columns !== 'one' && width >= TWO_COLUMNS_PX) ? 2 : 1
-    // keep the outer left and right edges driven strictly by Page width and Margins, independent of Column gap
-    const textW = Math.max(120, Math.floor(Math.max(120, hostW - 2 * margin) * share))
+    const avail = Math.max(120, hostW - 2 * margin)
+    const textW = Math.max(120, Math.floor(avail * share))
     const vertical = !!r.shadowRoot?.querySelector('.vertical')
     const spread = columns > 1 && !vertical
     const gapPx = spread ? Math.max(16, Math.min(Math.floor(textW * 0.35), Math.round(textW * Math.max(GAPS[0], s.bookGap) / 100))) : 0
-    // CSS multi-column pagination adds half the column gap as outer side padding; overhang that blank padding when it exceeds the chosen outer margin
-    const overhang = spread ? Math.max(0, Math.ceil((textW + gapPx - hostW) / 2)) : 0
+    // a page keeps its width whatever the gap, the spread widening around it, until the spread reaches the margins
+    const pageW = spread ? Math.floor(Math.min(textW, avail - gapPx) / 2) : 0
+    // the paginator pads each page with half the gap on both sides, so its container holds the pages and two gaps; the outer halves overhang the host when they don't fit
+    const overhang = spread ? Math.max(0, Math.ceil((2 * pageW + 2 * gapPx - hostW) / 2)) : 0
     const viewEl = this.view.node ?? this.view
     viewEl.style.left = overhang ? `${-overhang}px` : ''
     viewEl.style.right = overhang ? `${-overhang}px` : ''
@@ -287,7 +289,8 @@ export class Books {
       r.setAttribute('gap', '0%')
       r.setAttribute('column-gap', `${gapPx}px`)
       for (const side of ['left', 'right']) r.setAttribute(`margin-${side}`, '0px')
-      r.setAttribute('max-inline-size', `${Math.floor(textW / 2)}px`)
+      // the container is two of these plus one gap, and each page gives up a whole gap to its padding
+      r.setAttribute('max-inline-size', `${pageW + Math.ceil(gapPx / 2)}px`)
     } else {
       r.removeAttribute('column-gap')
       r.setAttribute('gap', '0%')
