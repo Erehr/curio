@@ -565,7 +565,7 @@ impl Db {
         let mut out = HashMap::new();
         for chunk in ids.chunks(500) {
             let ph = vec!["?"; chunk.len()].join(",");
-            let mut st = self.conn.prepare(&format!("SELECT id, palette FROM assets WHERE id IN ({ph}) AND palette IS NOT NULL AND length(palette) > 0 AND palette <> '[]'")).map_err(e)?;
+            let mut st = self.conn.prepare(&format!("SELECT id, palette FROM assets WHERE id IN ({ph}) AND palette IS NOT NULL AND length(palette) > 0")).map_err(e)?;
             let rows = st.query_map(params_from_iter(chunk.iter()), |r| Ok((r.get::<_, AssetId>(0)?, crate::core::db::palette_from_value(r.get_ref(1)?)))).map_err(e)?;
             for (id, p) in rows.filter_map(|r| r.ok()) {
                 if !p.is_empty() {
@@ -620,7 +620,7 @@ impl Db {
                 "modified" => asset_exprs.push("(mtime IS NOT NULL AND mtime <> 0)"),
                 "created" => asset_exprs.push("(ctime IS NOT NULL AND ctime <> 0)"),
                 "duration" => asset_exprs.push("(duration IS NOT NULL AND duration > 0)"),
-                "colors" => asset_exprs.push("(palette IS NOT NULL AND length(palette) > 0 AND palette <> '[]')"),
+                "colors" => asset_exprs.push("(palette IS NOT NULL AND length(palette) > 0)"),
                 "folders" => sets.push(query_ids("SELECT DISTINCT asset_id FROM asset_folders WHERE true", "asset_id")?),
                 "url" => asset_exprs.push("(source_url <> '')"),
                 _ => {

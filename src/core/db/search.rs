@@ -405,10 +405,34 @@ fn sort_sql(sort: &Sort, cat: &FieldCatalog) -> SortSql {
     }
 }
 
-fn finish_summary(size: i64, kinds: std::collections::HashMap<String, u32>) -> SearchSummary {
-    let mut kinds: Vec<KindCount> = kinds.into_iter().map(|(kind, count)| KindCount { kind, count }).collect();
-    kinds.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.kind.cmp(&b.kind)));
-    SearchSummary { size, kinds }
+/// A result list's total size and items per kind, counted as its rows are read: a handful of kinds, so a list beats a map and a row allocates nothing.
+#[derive(Default)]
+struct Totals {
+    size: i64,
+    kinds: Vec<KindCount>,
+}
+
+impl Totals {
+    fn add(&mut self, size: i64, kind: &str) {
+        self.size += size;
+        match self.kinds.iter_mut().find(|k| k.kind == kind) {
+            Some(k) => k.count += 1,
+            None => self.kinds.push(KindCount { kind: kind.to_string(), count: 1 }),
+        }
+    }
+
+    fn finish(mut self) -> SearchSummary {
+        self.kinds.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.kind.cmp(&b.kind)));
+        SearchSummary { size: self.size, kinds: self.kinds }
+    }
+}
+
+/// A text column read without copying it; a value that isn't text reads as empty.
+fn text_ref<'r>(r: &'r rusqlite::Row, i: usize) -> &'r str {
+    match r.get_ref(i) {
+        Ok(rusqlite::types::ValueRef::Text(t)) => std::str::from_utf8(t).unwrap_or(""),
+        _ => "",
+    }
 }
 
 impl Db {
@@ -448,17 +472,15 @@ impl Db {
         params.extend(plan.params);
         let sql = format!("SELECT a.id, a.aspect, a.size, a.kind FROM assets a{}{} WHERE {} ORDER BY {}, a.added_at DESC, a.id", sort_sql.extra_join, plan.joins, plan.filter, sort_sql.order);
         let mut st = self.conn.prepare(&sql).map_err(e)?;
-        let iter = st.query_map(params_from_iter(params.iter()), |r| Ok((r.get::<_, i64>(0)?, r.get::<_, f64>(1)? as f32, r.get::<_, i64>(2)?, r.get::<_, String>(3)?))).map_err(e)?;
+        let mut q = st.query(params_from_iter(params.iter())).map_err(e)?;
         let mut rows = Vec::new();
-        let mut total_size: i64 = 0;
-        let mut kinds: std::collections::HashMap<String, u32> = std::collections::HashMap::new();
-        for item in iter.flatten() {
-            let (id, aspect, size, kind) = item;
-            rows.push((id, aspect));
-            total_size += size;
-            *kinds.entry(kind).or_insert(0) += 1;
+        let mut totals = Totals::default();
+        while let Some(r) = q.next().map_err(e)? {
+            let (Ok(id), Ok(aspect), Ok(size)) = (r.get::<_, i64>(0), r.get::<_, f64>(1), r.get::<_, i64>(2)) else { continue };
+            rows.push((id, aspect as f32));
+            totals.add(size, text_ref(r, 3));
         }
-        Ok((rows, finish_summary(total_size, kinds)))
+        Ok((rows, totals.finish()))
     }
 
     /// Run a scope + query + sort grouped into contiguous runs, returning `(id, aspect)` pairs, compact group spans, and deduplicated totals.
@@ -495,31 +517,36 @@ impl Db {
         params.extend(sort_sql.join_params);
         params.extend(plan.params);
         let mut st = self.conn.prepare(&sql).map_err(e)?;
-        let iter = st.query_map(params_from_iter(params.iter()), |r| Ok((r.get::<_, i64>(0)?, r.get::<_, f64>(1)? as f32, r.get::<_, String>(2)?, r.get::<_, i64>(5)?, r.get::<_, String>(6)?))).map_err(e)?;
+        let mut q = st.query(params_from_iter(params.iter())).map_err(e)?;
         let mut rows: Vec<(AssetId, f32)> = Vec::new();
         let mut groups: Vec<GroupSpan> = Vec::new();
-        let mut last_key = String::new();
-        let mut total_size: i64 = 0;
-        let mut kinds: std::collections::HashMap<String, u32> = std::collections::HashMap::new();
+        // the last group's key as read, so the rows of one group (most of them) are matched without folding case or allocating
+        let mut last_raw = String::new();
+        let mut totals = Totals::default();
         let mut seen: Option<std::collections::HashSet<AssetId>> = if gs.extra_join.is_empty() { None } else { Some(std::collections::HashSet::new()) };
-        for item in iter.flatten() {
-            let (id, aspect, gk, size, kind) = item;
+        while let Some(r) = q.next().map_err(e)? {
+            let (Ok(id), Ok(aspect), Ok(size)) = (r.get::<_, i64>(0), r.get::<_, f64>(1), r.get::<_, i64>(5)) else { continue };
+            let gk = text_ref(r, 2);
             let idx = rows.len() as u32;
-            rows.push((id, aspect));
+            rows.push((id, aspect as f32));
             if seen.as_mut().is_none_or(|s| s.insert(id)) {
-                total_size += size;
-                *kinds.entry(kind).or_insert(0) += 1;
+                totals.add(size, text_ref(r, 6));
             }
-            let cmp = if gs.nocase { gk.to_lowercase() } else { gk.clone() };
-            if let Some(last) = groups.last_mut().filter(|_| cmp == last_key) {
+            if let Some(last) = groups.last_mut().filter(|_| gk == last_raw) {
+                last.count += 1;
+                continue;
+            }
+            let cmp = if gs.nocase { gk.to_lowercase() } else { gk.to_string() };
+            last_raw.clear();
+            last_raw.push_str(gk);
+            if let Some(last) = groups.last_mut().filter(|l| l.key == cmp) {
                 last.count += 1;
             } else {
-                let (kind, val) = gk.split_once(':').unwrap_or(("text", &gk));
-                last_key = cmp.clone();
+                let (kind, val) = gk.split_once(':').unwrap_or(("text", gk));
                 groups.push(GroupSpan { key: cmp, kind: kind.to_string(), val: val.to_string(), start: idx, count: 1 });
             }
         }
-        Ok((rows, groups, finish_summary(total_size, kinds)))
+        Ok((rows, groups, totals.finish()))
     }
 
     fn search_grouped_smart_children(&self, scope: &Scope, kids: &[(i64, String)], query_text: &str, sort: &Sort, include_subfolders: bool, descending: bool, cat: &FieldCatalog) -> DbResult<(Vec<(AssetId, f32)>, Vec<GroupSpan>, SearchSummary)> {
