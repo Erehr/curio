@@ -1,0 +1,39 @@
+{
+  "tray": {
+    "show": "显示 {name}",
+    "showAll": "显示所有窗口",
+    "newWindow": "新建窗口",
+    "settings": "设置",
+    "quit": "退出"
+  },
+  "notice": {
+    "added": "已添加：{count}",
+    "addedTo": "已添加到 {place}",
+    "failed": "失败：{count}",
+    "already": "已在资料库中",
+    "notAdded": "未添加",
+    "notAddedCount": "未添加：{count}",
+    "keepBoth": "两者都保留",
+    "retry": "重试"
+  },
+  "dialog": {
+    "libraryFolder": "选择用于保存 {folder} 的文件夹",
+    "openLibrary": "打开资料库文件夹",
+    "moveFiles": "选择要移入的文件夹",
+    "eagleLibrary": "选择 Eagle 资料库（.library 文件夹）",
+    "relink": "选择文件的新位置",
+    "openWith": "选择打开 {name} 的应用",
+    "pluginFolder": "选择插件文件夹",
+    "examplePlugin": "选择创建示例插件的位置",
+    "pictures": "图片",
+    "apps": "应用程序",
+    "subtitles": "字幕",
+    "database": "资料库数据库"
+  },
+  "window": {
+    "settings": "Curio 设置"
+  },
+  "autostart": {
+    "comment": "通过系统托盘保持资料库更新"
+  }
+}
