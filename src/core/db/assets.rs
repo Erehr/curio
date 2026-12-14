@@ -351,16 +351,21 @@ impl Db {
         self.conn.execute("UPDATE assets SET thumb_state = 0 WHERE thumb_state = 4 AND part_of IS NULL", []).map_err(e)
     }
 
-    pub fn set_duration(&self, id: AssetId, duration: f64) -> DbResult<()> {
-        self.conn.execute("UPDATE assets SET duration = ? WHERE id = ?", params![duration, id]).map_err(e)?;
-        Ok(())
+    /// Answers whether the stored duration changed.
+    pub fn set_duration(&self, id: AssetId, duration: f64) -> DbResult<bool> {
+        let n = self.conn.prepare_cached("UPDATE assets SET duration = ?1 WHERE id = ?2 AND duration IS NOT ?1").map_err(e)?.execute(params![duration, id]).map_err(e)?;
+        Ok(n > 0)
     }
 
-    pub fn set_dims(&self, id: AssetId, w: i64, h: i64) -> DbResult<()> {
-        self.conn
-            .execute("UPDATE assets SET width = ?, height = ?, aspect = ? WHERE id = ?", params![w, h, aspect_of(Some(w), Some(h)), id])
+    /// Answers whether the stored dimensions changed.
+    pub fn set_dims(&self, id: AssetId, w: i64, h: i64) -> DbResult<bool> {
+        let n = self
+            .conn
+            .prepare_cached("UPDATE assets SET width = ?1, height = ?2, aspect = ?3 WHERE id = ?4 AND (width IS NOT ?1 OR height IS NOT ?2 OR aspect IS NOT ?3)")
+            .map_err(e)?
+            .execute(params![w, h, aspect_of(Some(w), Some(h)), id])
             .map_err(e)?;
-        Ok(())
+        Ok(n > 0)
     }
 
     pub fn fill_quick_hash(&self, id: AssetId, hash: &str) -> DbResult<()> {

@@ -197,12 +197,10 @@ fn flush_results(db: &mut Db, results: &mut Vec<WriterJob>, ctx: &Ctx, ready: &m
                     }
                     let mut changed = applied.changed;
                     if let Some(d) = duration {
-                        db.set_duration(id, d)?;
-                        changed = true;
+                        changed |= db.set_duration(id, d)?;
                     }
                     if let Some((w, h)) = dims {
-                        db.set_dims(id, w, h)?;
-                        changed = true;
+                        changed |= db.set_dims(id, w, h)?;
                     }
                     db.meta_read(id, &done, &ran, &failed, whole)?;
                     db.queue_item(id, &later)?;
