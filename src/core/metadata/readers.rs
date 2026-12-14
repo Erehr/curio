@@ -145,7 +145,7 @@ const BOOK_KEYS: &[&str] = &["pages", "words", "title", "author", "series", "ser
 const MODEL_KEYS: &[&str] = &["model_triangles", "model_width", "model_depth", "model_height", "model_unit", "model_textured", "model_vertices", "model_objects"];
 
 // A reader's version goes up when what it reads from the same file changes; each library then reads that reader's files again once.
-const EXIF_VERSION: u32 = 1;
+const EXIF_VERSION: u32 = 2;
 const ADDRESS_VERSION: u32 = 1;
 const SONG_VERSION: u32 = 1;
 const SOUND_VERSION: u32 = 1;
