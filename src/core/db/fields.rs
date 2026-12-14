@@ -377,6 +377,26 @@ impl Db {
         Ok(field.in_text_search())
     }
 
+    /// Like `set_field_no_fts` for one item, skipping the write when the stored values already match; returns `(changed, in_fts)`.
+    pub(crate) fn set_field_no_fts_if_changed(&self, id: AssetId, field: &FieldDef, raw: &RawValue) -> DbResult<(bool, bool)> {
+        let values = typed_values(field, raw)?;
+        let existing: Vec<(Option<String>, Option<f64>)> = {
+            let mut st = self.conn.prepare_cached("SELECT text_value, num_value FROM field_values WHERE asset_id = ? AND field_id = ? ORDER BY idx").map_err(e)?;
+            let rows = st.query_map(params![id, field.id], |r| Ok((r.get(0)?, r.get(1)?))).map_err(e)?;
+            rows.collect::<Result<Vec<_>, _>>().map_err(e)?
+        };
+        if existing == values {
+            return Ok((false, false));
+        }
+        let mut del = self.conn.prepare_cached("DELETE FROM field_values WHERE asset_id = ? AND field_id = ?").map_err(e)?;
+        del.execute(params![id, field.id]).map_err(e)?;
+        let mut ins = self.conn.prepare_cached("INSERT INTO field_values(asset_id, field_id, idx, text_value, num_value) VALUES(?, ?, ?, ?, ?)").map_err(e)?;
+        for (i, (t, n)) in values.iter().enumerate() {
+            ins.execute(params![id, field.id, i as i64, t, n]).map_err(e)?;
+        }
+        Ok((true, field.in_text_search()))
+    }
+
     pub fn clear_field(&self, ids: &[AssetId], field_id: i64) -> DbResult<()> {
         self.clear_field_no_fts(ids, field_id)?;
         self.refresh_fts(ids)

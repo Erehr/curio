@@ -18,12 +18,19 @@ use crate::core::library::changes::Changed;
 use crate::core::library::Ctx;
 use crate::core::library::WriterJob;
 
-/// Writes what readers found: fields, and `__source_url` and `__annotation` into an item's source and notes when they are empty; answers whether searchable text changed. Fields that aren't indexed and values set by hand are left alone.
-pub fn apply_extracted(db: &Db, cat: &crate::core::query::fields::FieldCatalog, id: AssetId, plan: &readers::Plan) -> Result<bool, String> {
+/// What `apply_extracted` changed on an item.
+pub struct Applied {
+    pub changed: bool,
+    pub searchable: bool,
+}
+
+/// Writes what readers found: fields, and `__source_url` and `__annotation` into an item's source and notes when they are empty; answers whether anything changed and whether searchable text changed. Fields that aren't indexed and values set by hand are left alone.
+pub fn apply_extracted(db: &Db, cat: &crate::core::query::fields::FieldCatalog, id: AssetId, plan: &readers::Plan) -> Result<Applied, String> {
     // grouped while it was being read: its item's readers read it now
     if db.conn.query_row("SELECT part_of IS NOT NULL FROM assets WHERE id = ?", [id], |r| r.get::<_, bool>(0)).unwrap_or(false) {
-        return Ok(false);
+        return Ok(Applied { changed: false, searchable: false });
     }
+    let mut changed = false;
     let mut searchable = false;
     let (held, by_hand) = (db.fields_with_values(id), db.overridden_ids(id));
     for (k, v) in &plan.values {
@@ -34,8 +41,10 @@ pub fn apply_extracted(db: &Db, cat: &crate::core::query::fields::FieldCatalog, 
         };
         if let Some(column) = column {
             if let RawValue::Text(t) = v {
-                db.conn.execute(&format!("UPDATE assets SET {column} = ? WHERE id = ? AND {column} = ''"), rusqlite::params![t, id]).map_err(|e| e.to_string())?;
-                searchable = true;
+                if !t.is_empty() && db.conn.execute(&format!("UPDATE assets SET {column} = ? WHERE id = ? AND {column} = ''"), rusqlite::params![t, id]).map_err(|e| e.to_string())? > 0 {
+                    changed = true;
+                    searchable = true;
+                }
             }
             continue;
         }
@@ -43,8 +52,11 @@ pub fn apply_extracted(db: &Db, cat: &crate::core::query::fields::FieldCatalog, 
         if by_hand.contains(&f.id) || (plan.only_empty.contains(k) && held.contains(&f.id)) {
             continue;
         }
-        match db.set_field_no_fts(&[id], f, v) {
-            Ok(in_fts) => searchable |= in_fts,
+        match db.set_field_no_fts_if_changed(id, f, v) {
+            Ok((did, in_fts)) => {
+                changed |= did;
+                searchable |= in_fts;
+            }
             Err(e) => logging::warn(&format!("asset {id} field {k}: {e}")),
         }
     }
@@ -52,10 +64,11 @@ pub fn apply_extracted(db: &Db, cat: &crate::core::query::fields::FieldCatalog, 
         let Some(f) = cat.custom(k).filter(|f| f.indexed) else { continue };
         if held.contains(&f.id) && !by_hand.contains(&f.id) {
             db.clear_field_no_fts(&[id], f.id)?;
+            changed = true;
             searchable |= f.in_text_search();
         }
     }
-    Ok(searchable)
+    Ok(Applied { changed, searchable })
 }
 
 /// What a plugin's page read from one file in the window.
