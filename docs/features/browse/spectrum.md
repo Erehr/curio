@@ -31,7 +31,7 @@ Spectrum supports the same selection, preview and drag-and-drop actions as Grid 
 
 - **Single click**: Selects an asset or subfolder card and loads its metadata and palette in the **Inspector**. Use ++ctrl+click++ to toggle multi-selection.
 - **Double-click or ++enter++**: Opens the asset in the viewer or opens a subfolder.
-- **Hover playback**: Hovering over video, audio, Live Photos or animated images plays previews inside Spectrum, including video scrubbing and audio waveform seeking. Panning or dragging stops playback.
+- **Hover playback**: Hovering over video, audio, YouTube links, Live Photos or animated images plays previews inside Spectrum, including video scrubbing and audio waveform seeking. Panning or dragging stops playback.
 - **Drag and drop**: Drag assets from Spectrum onto sidebar folders, tags, centered subfolder cards or external apps. Assets flagged **Explicit** stay blurred in Spectrum as in Grid view.
 
 ## Missing palettes

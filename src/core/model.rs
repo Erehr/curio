@@ -264,6 +264,9 @@ pub struct ItemSummary {
     pub motion: Option<AssetId>,
     /// the other file of a RAW and JPEG pair, which the viewer can show instead
     pub pair: Option<AssetId>,
+    /// YouTube video id when this link points to YouTube, played on hover
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub youtube: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize)]

@@ -114,6 +114,17 @@ export const fmtTime = (t, pad = false) => {
   return h ? `${pad ? two(h) : h}:${two(m)}:${two(s)}` : `${pad ? two(m) : m}:${two(s)}`
 }
 
+export const YT_ORIGIN = 'https://www.youtube-nocookie.com'
+
+export function preconnectYoutube() {
+  if (document.head.querySelector(`link[rel="preconnect"][href="${YT_ORIGIN}"]`)) return
+  const link = document.createElement('link')
+  link.rel = 'preconnect'
+  link.href = YT_ORIGIN
+  link.crossOrigin = 'anonymous'
+  document.head.appendChild(link)
+}
+
 /** The item's thumbnail, also while one is being remade (the old file stays until the new one replaces it), as for a missing file. */
 // a thumbnail being made again (state 3) is still the one before it: the new one's address answers nothing until it is done, and a picture that failed once isn't tried again
 export const thumbOf = (it) => (!it ? null : it.thumb_state === 1 ? thumbUrl(it.uid, it.thumb_ver) : it.thumb_state === 3 && it.thumb_ver > 0 ? thumbUrl(it.uid, it.thumb_ver - 1) : null)

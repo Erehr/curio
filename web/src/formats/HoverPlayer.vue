@@ -1,37 +1,55 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { S } from '../app/state.js'
 import { saveUi } from '../app/preferences.js'
 import AppIcon from '../shared/AppIcon.vue'
-import { fmtTime, releaseMedia } from './index.js'
+import { fmtTime, preconnectYoutube, releaseMedia, YT_ORIGIN } from './index.js'
 import { playUrl } from '../platform/fileUrls.js'
 import { loadWave } from './mediaEngine.js'
 import AudioWaveform from './AudioWaveform.vue'
 
 // Trying a clip from the grid without opening it.
-// Video: starts muted (the mute button is remembered for the whole app). Sliding along the picture
-// jumps through it, holding still while moving and playing on once the pointer rests.
+// Video (and YouTube links): starts muted (the mute button is remembered for the whole app).
+// Sliding along the picture jumps through it, holding still while moving and playing on once the pointer rests.
 // Audio: plays, its waveform fills the card and pressing skips there; a button pauses, and that is
 // remembered too. Both use the player's volume.
 // compact: a list row's small picture, with the clip or waveform and its progress only, its buttons and text left out
 const props = defineProps({ item: Object, compact: Boolean })
 const root = ref()
 const el = ref()
+const ytEl = ref()
 const now = ref(0)
 const total = ref(0)
 const ready = ref(false)
+const ytFailed = ref(false)
 const hover = ref(null)
 const showTime = ref(false)
 const wave = shallowRef(null)
 const isAudio = computed(() => props.item.kind === 'audio')
+const isYoutube = computed(() => !!props.item.youtube)
+const ytVertical = computed(() => (props.item.height || 0) > (props.item.width || 0))
+const ytScale = ref('')
+let ytRo = null
+function updateYtScale() {
+  const box = root.value
+  if (!box || !isYoutube.value) return
+  const r = box.getBoundingClientRect()
+  if (!r.width || !r.height) return
+  // Render YouTube at desktop 16:9 (640×360) and scale down so it starts a lighter stream than 720p/1080p.
+  const baseW = ytVertical.value ? 360 : 640
+  const baseH = ytVertical.value ? 640 : 360
+  const s = props.compact ? Math.min(r.width / baseW, r.height / baseH) : Math.max(r.width / baseW, r.height / baseH)
+  ytScale.value = { width: `${baseW}px`, height: `${baseH}px`, transform: `translate(-50%, -50%) scale(${s})` }
+}
 const muted = computed(() => S.ui.hoverMuted !== false)
 const audioPlays = computed(() => S.ui.hoverAudioAutoplay !== false)
 const fraction = computed(() => (total.value ? Math.min(1, now.value / total.value) : 0))
-// how long the pointer rests before anything starts
-const VIDEO_START_MS = 300
-const AUDIO_START_MS = 250
 // how often moves count, how soon the clip plays on after the last one, how long the time stays visible
 const MOVE_EVERY_MS = 40
+const YT_PING_MS = 35
+const YT_PING_MAX = 80
+const YT_SEEK_MS = 180
+const YT_SCRUB_HOLD_MS = 450
 const RESUME_AFTER_MS = 300
 const TIME_SHOWN_MS = 900
 // a song starts over shortly after it ends
@@ -39,12 +57,103 @@ const RESTART_AFTER_MS = 400
 const src = ref(null)
 // compact video lies over the thumbnail beside it, which is fitted inside a box of another shape, so the bar runs along the picture's edge
 const over = ref(null)
-let startTimer = null
 let resumeTimer = null
 let timeTimer = null
 let endedTimer = null
+let ytPingTimer = null
+let ytSeekTimer = null
+let ytReady = false
+let ytHoldUntil = 0
+let ytPendingFrac = null
 let lastMove = 0
 let frame = 0
+
+function ytPost(payload) {
+  ytEl.value?.contentWindow?.postMessage(JSON.stringify(payload), YT_ORIGIN)
+}
+function ytCmd(func, args = []) {
+  ytPost({ event: 'command', func, args })
+}
+function ytListen() {
+  ytPost({ event: 'listening', id: props.item.id, channel: 'widget' })
+}
+function startYtHandshake() {
+  ytListen()
+  clearInterval(ytPingTimer)
+  let tries = 0
+  ytPingTimer = setInterval(() => {
+    if (ytReady || ++tries > YT_PING_MAX) return clearInterval(ytPingTimer)
+    ytListen()
+  }, YT_PING_MS)
+}
+function ytLoaded() {
+  if (!ytReady) startYtHandshake()
+}
+function ytApplyAudio() {
+  if (!ytReady) return
+  ytCmd('setVolume', [Math.round((S.ui.playerVolume ?? 1) * 100)])
+  ytCmd(muted.value ? 'mute' : 'unMute')
+}
+function ytSeekFraction(f) {
+  if (!total.value) {
+    ytPendingFrac = f
+    return
+  }
+  const sec = Math.round(f * total.value * 100) / 100
+  now.value = sec
+  ytHoldUntil = performance.now() + YT_SCRUB_HOLD_MS
+  ytCmd('seekTo', [sec, true])
+}
+function onYtMessage(e) {
+  if (!ytEl.value || e.source !== ytEl.value.contentWindow || typeof e.data !== 'string') return
+  let d
+  try {
+    d = JSON.parse(e.data)
+  } catch {
+    return
+  }
+  if (!d || typeof d !== 'object') return
+  if (d.event === 'onError') {
+    ytFailed.value = true
+    ready.value = false
+    clearInterval(ytPingTimer)
+    return
+  }
+  if (!ytReady && (d.event === 'onReady' || d.event === 'initialDelivery' || d.event === 'infoDelivery')) {
+    ytReady = true
+    clearInterval(ytPingTimer)
+    ytApplyAudio()
+  }
+  if (d.event === 'onStateChange') {
+    if (d.info === 1) ready.value = true
+    else if (d.info === 0) {
+      ytCmd('seekTo', [0, true])
+      ytCmd('playVideo')
+    }
+    return
+  }
+  const info = d.info
+  if (!info || typeof info !== 'object') return
+  if (typeof info.duration === 'number' && info.duration > 0) {
+    total.value = info.duration
+    if (ytPendingFrac != null) {
+      const f = ytPendingFrac
+      ytPendingFrac = null
+      ytSeekFraction(f)
+    }
+  }
+  if (typeof info.currentTime === 'number' && Number.isFinite(info.currentTime) && performance.now() >= ytHoldUntil) {
+    now.value = info.currentTime
+  }
+  if (info.playerState === 1) ready.value = true
+  else if (info.playerState === 0) {
+    ytCmd('seekTo', [0, true])
+    ytCmd('playVideo')
+  }
+}
+watch(muted, () => {
+  if (isYoutube.value) ytApplyAudio()
+})
 
 function sync() {
   const m = el.value
@@ -92,6 +201,26 @@ function move(e) {
   const f = pointerFraction(e)
   hover.value = f
   if (isAudio.value) return
+  if (isYoutube.value) {
+    if (!ytReady || !total.value) return
+    now.value = Math.round(f * total.value * 100) / 100
+    ytHoldUntil = performance.now() + YT_SCRUB_HOLD_MS
+    showTime.value = true
+    clearTimeout(timeTimer)
+    timeTimer = setTimeout(() => (showTime.value = false), TIME_SHOWN_MS)
+    const t = performance.now()
+    clearTimeout(ytSeekTimer)
+    if (t - lastMove >= YT_SEEK_MS) {
+      lastMove = t
+      ytSeekFraction(f)
+    } else {
+      ytSeekTimer = setTimeout(() => {
+        lastMove = performance.now()
+        ytSeekFraction(f)
+      }, YT_SEEK_MS - (t - lastMove))
+    }
+    return
+  }
   const t = performance.now()
   if (t - lastMove < MOVE_EVERY_MS) return
   lastMove = t
@@ -131,35 +260,50 @@ function toggleAudio() {
   }
   saveUi()
 }
-onMounted(() => {
+onMounted(async () => {
   const pic = props.compact && !isAudio.value ? root.value.parentElement?.querySelector(':scope > img') : null
   if (pic) over.value = { inset: 'auto', left: pic.offsetLeft + 'px', top: pic.offsetTop + 'px', width: pic.offsetWidth + 'px', height: pic.offsetHeight + 'px' }
-  startTimer = setTimeout(async () => {
-    src.value = playUrl(props.item.id)
-    if (isAudio.value) {
-      try {
-        wave.value = await loadWave(props.item.id)
-      } catch {
-        wave.value = new Uint8Array(0)
-      }
-    }
-  }, isAudio.value ? AUDIO_START_MS : VIDEO_START_MS)
+  if (isYoutube.value) {
+    preconnectYoutube()
+    window.addEventListener('message', onYtMessage)
+    updateYtScale()
+    ytRo = new ResizeObserver(updateYtScale)
+    if (root.value) ytRo.observe(root.value)
+    const id = props.item.youtube
+    const orig = /^https?:\/\//.test(window.location.origin) ? `&origin=${encodeURIComponent(window.location.origin)}` : ''
+    // #curio-hover signals the native init script to strip YouTube's embed overlays without affecting LinkView's full player.
+    src.value = `${YT_ORIGIN}/embed/${id}?autoplay=1&mute=${muted.value ? 1 : 0}&controls=0&disablekb=1&fs=0&rel=0&iv_load_policy=3&cc_load_policy=0&playsinline=1&enablejsapi=1${orig}#curio-hover`
+    startYtHandshake()
+    return
+  }
+  src.value = playUrl(props.item.id)
   frame = requestAnimationFrame(tick)
+  if (isAudio.value) {
+    try {
+      wave.value = await loadWave(props.item.id)
+    } catch {
+      wave.value = new Uint8Array(0)
+    }
+  }
 })
 onBeforeUnmount(() => {
-  clearTimeout(startTimer)
   clearTimeout(resumeTimer)
   clearTimeout(timeTimer)
   clearTimeout(endedTimer)
+  clearTimeout(ytSeekTimer)
+  clearInterval(ytPingTimer)
   cancelAnimationFrame(frame)
+  ytRo?.disconnect()
+  if (isYoutube.value) window.removeEventListener('message', onYtMessage)
   releaseMedia(el.value)
 })
 </script>
 
 <template>
   <div ref="root" class="hover-player" data-drag-skip :class="{ audio: isAudio, compact }" :style="over" @pointermove="move" @pointerleave="hover = null" @pointerdown="press">
-    <template v-if="src">
+    <template v-if="src && !ytFailed">
       <audio v-if="isAudio" ref="el" :src="src" :autoplay="audioPlays" @loadedmetadata="setUp" @seeked="seeked" @ended="ended" />
+      <iframe v-else-if="isYoutube" ref="ytEl" :src="src" class="clip yt-clip" :class="{ ready }" :style="ytScale" referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media" @load="ytLoaded" />
       <video v-else ref="el" :src="src" :muted="muted" autoplay loop playsinline class="clip" :class="{ ready }" @loadedmetadata="setUp" @playing="ready = true" @seeked="seeked" />
     </template>
 
@@ -173,10 +317,10 @@ onBeforeUnmount(() => {
         <AppIcon :name="audioPlays ? 'player-pause-filled' : 'player-play-filled'" :size="14" />
       </button>
     </template>
-    <template v-else>
-      <div class="bar"><div class="bar-done" :style="{ width: fraction * 100 + '%' }" /></div>
+    <template v-else-if="!ytFailed">
+      <div v-if="ready" class="bar"><div class="bar-done" :style="{ width: fraction * 100 + '%' }" /></div>
       <span v-if="!compact" class="stamp mono" :class="{ show: showTime }">{{ fmtTime(now) }}</span>
-      <button v-if="!compact" class="mute" v-tooltip.top="muted ? $t('formats.player.unmute') : $t('formats.player.mute')" @click.stop="toggleMute" @pointerdown.stop @dblclick.stop>
+      <button v-if="!compact && ready" class="mute" v-tooltip.top="muted ? $t('formats.player.unmute') : $t('formats.player.mute')" @click.stop="toggleMute" @pointerdown.stop @dblclick.stop>
         <AppIcon :name="muted ? 'volume-off' : 'volume'" :size="15" />
       </button>
     </template>
@@ -187,6 +331,7 @@ onBeforeUnmount(() => {
 .hover-player { position: absolute; inset: 0; z-index: 2; overflow: hidden; }
 .clip { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0; }
 .clip.ready { opacity: 1; }
+.yt-clip { inset: auto; left: 50%; top: 50%; border: 0; pointer-events: none; background: #000; transform-origin: center center; }
 .compact { border-radius: calc(3px * var(--r)); }
 .compact .clip { object-fit: contain; }
 .compact .audio-wave { top: 15%; height: 70%; }

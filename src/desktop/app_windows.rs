@@ -306,6 +306,30 @@ const ITEM_WINDOW_WIDTH: f64 = 1100.0;
 
 const ITEM_WINDOW_HEIGHT: f64 = 760.0;
 
+// Hides YouTube's embed overlays (title, center pause button, watermark, More videos) in hover-preview frames only, leaving LinkView's full player untouched.
+const YT_HOVER_SCRIPT: &str = r#"(() => {
+  if (window === window.top || location.hostname !== 'www.youtube-nocookie.com' || location.hash !== '#curio-hover') return;
+  const css = 'html, body { margin: 0 !important; padding: 0 !important; background: #000 !important; overflow: hidden !important; } body > :not(#player):not(:has(video)):not(script):not(style), #player > :not(.html5-video-player):not(:has(video)), .html5-video-player > :not(.html5-video-container) { display: none !important; }';
+  try {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(css);
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+  } catch {}
+  const add = () => {
+    const host = document.head || document.documentElement;
+    if (!host || document.getElementById('curio-yt-hover')) return !!host;
+    const s = document.createElement('style');
+    s.id = 'curio-yt-hover';
+    s.textContent = css;
+    host.appendChild(s);
+    return true;
+  };
+  if (!add()) {
+    const mo = new MutationObserver(() => { if (add()) mo.disconnect(); });
+    mo.observe(document, { childList: true, subtree: true });
+  }
+})();"#;
+
 /// The library's window, brought forward even in a background run since the user asked for it, or made when this process is a background holder.
 pub(crate) fn show_library_window(app: &tauri::AppHandle) {
     match app.get_webview_window("main") {
@@ -426,7 +450,7 @@ pub(super) fn build_main_window(app: &tauri::AppHandle, hidden: bool) -> tauri::
         // stays behind whatever the user is working in
         b = b.focused(false).always_on_bottom(true);
     }
-    b = b.additional_browser_args(&browser_args());
+    b = b.additional_browser_args(&browser_args()).initialization_script_for_all_frames(YT_HOVER_SCRIPT);
     let w = b.build()?;
     if !pre_maximized {
         let _ = w.restore_state(crate::desktop::MAIN_WINDOW_FLAGS);
