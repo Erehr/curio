@@ -43,7 +43,7 @@ export const DEFAULT_UI = () => ({
   language: '', zoomLevel: 100, sidebarCounts: true,
   // Settings: General › Window material (Windows 11)
   windowMaterial: 'off', acrylicTransparency: 'medium', windowButtons: true, keepMaterial: false, edgeReveal: false, railOpen: 'hover',
-  imageRotation: 'preview', defaultImageSize: 'fit', videoAutoplay: true, videoStretch: false, videoRememberPosition: true,
+  imageRotation: 'preview', defaultImageSize: 'fit', rawPreview: 'embedded', histogramMode: 'rgb', videoAutoplay: true, videoRememberPosition: true,
   hoverAudioAutoplay: true,
   tagView: { layout: 'grid', sort: 'az', groupBy: 'alphabet' },
   // the edit window: tiles or a list

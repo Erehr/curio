@@ -1,6 +1,10 @@
+<script>
+let legacyReaderChecked = false
+</script>
+
 <script setup>
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { S, themeShown } from '../app/state.js'
+import { S } from '../app/state.js'
 import { saveUi } from '../app/preferences.js'
 import { call } from '../platform/ipc.js'
 import { language } from '../shared/i18n.js'
@@ -14,6 +18,7 @@ import { createReaderHost } from './readerHost.js'
 import { keyText, t } from './readerText.js'
 import { clearViewerSearch, closeViewerSearch, openViewerSearch, setViewerSearch } from '../viewer/viewerSearch.js'
 import { clearViewerNav, closeViewerNav, loadViewerNav, openViewerBookmarks, openViewerContents, setViewerMarks, setViewerNav, setViewerPlace } from '../viewer/viewerNav.js'
+import { clearViewerZoom, setViewerZoom } from '../viewer/viewerControls.js'
 
 const PLUGIN = 'builtin.format.book'
 const props = defineProps({ item: { type: Object, required: true } })
@@ -91,10 +96,6 @@ function handleTool(id, menu = false, value = undefined) {
 }
 
 function handleRawKey(e) {
-  if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'f') {
-    if (reading?.sideable && reading?.search) shell.find()
-    return true
-  }
   if (e.key === 'Escape' && !e.target?.closest?.('input, textarea, select') && closeSide()) {
     return true
   }
@@ -104,12 +105,13 @@ function handleRawKey(e) {
 function publishTools(args) {
   if (!args || (!args.buttons?.length && !args.labels?.length && !args.slider && !args.keys?.length)) {
     if (S.viewerTools?.frame === 'reader') S.viewerTools = null
+    clearViewerZoom('reader')
     return
   }
   const buttons = (args.buttons || []).map((b) => ({ id: String(b.id), label: String(b.label ?? b.id), icon: b.icon || null, on: !!b.on, panel: normalizePanel(b.panel) }))
-  const sl = args.slider
-  const slider = sl && sl.id != null ? { id: String(sl.id), label: String(sl.label ?? ''), min: Number(sl.min ?? 0), max: Math.max(Number(sl.min ?? 0), Number(sl.max ?? 1)), step: Number(sl.step || 1), value: Number(sl.value ?? sl.min ?? 0), dir: sl.dir === 'rtl' ? 'rtl' : 'ltr' } : null
-  const labels = (args.labels || []).map((l) => ({ id: String(l.id), text: String(l.text ?? '') })).filter((l) => l.text)
+  const normSlider = (sl) => (sl && sl.id != null ? { id: String(sl.id), label: String(sl.label ?? ''), min: Number(sl.min ?? 0), max: Math.max(Number(sl.min ?? 0), Number(sl.max ?? 1)), step: Number(sl.step || 1), value: Number(sl.value ?? sl.min ?? 0), dir: sl.dir === 'rtl' ? 'rtl' : 'ltr' } : null)
+  const slider = normSlider(args.slider)
+  const labels = (args.labels || []).map((l) => ({ id: String(l.id), text: String(l.text ?? ''), tip: l.tip ? String(l.tip) : '', scrub: normSlider(l.scrub) })).filter((l) => l.text)
   const toolKeys = Array.isArray(args.keys) ? args.keys.map(String) : null
   S.viewerTools = {
     frame: 'reader',
@@ -126,6 +128,9 @@ function publishTools(args) {
     onKey: (id) => handleTool(id, false, undefined, true),
     onRawKey: handleRawKey,
   }
+  const zc = reading?.zoomControl?.() || null
+  if (zc) setViewerZoom(zc)
+  else clearViewerZoom('reader')
 }
 
 const curio = createReaderHost({ showMenu, setTools: publishTools })
@@ -144,12 +149,6 @@ function say(what) {
   note.hidden = !what
 }
 
-function layoutSide() {}
-
-function panelOpen() {
-  return false
-}
-
 function closeSide() {
   return closeViewerSearch() || closeViewerNav()
 }
@@ -166,9 +165,11 @@ function toggleSide() {
   if (!closeViewerNav()) openViewerContents() || openViewerBookmarks()
 }
 
+let ownReaderSettings = null
 function changeSettings(values) {
   const next = { ...(S.ui.reader || {}), ...values }
   for (const [k, v] of Object.entries(next)) if (v === null) delete next[k]
+  ownReaderSettings = next
   S.ui.reader = next
   saveUi()
   settings = current(next)
@@ -183,8 +184,6 @@ async function bookReading(fixed) {
 }
 
 const sideBridge = {
-  setTabs() {},
-  setPictures() {},
   load: loadViewerNav,
   setMarks: setViewerMarks,
   setPlace: setViewerPlace,
@@ -197,17 +196,16 @@ const shell = {
     return readState
   },
   say,
-  layoutSide,
   toggleSide,
   openPanel,
   closeSide,
-  panelOpen,
   changeSettings,
   settings: () => settings,
   remembered: (kind) => settings[`${kind}View`] || {},
   remember: (kind, change) => changeSettings({ [`${kind}View`]: { ...(settings[`${kind}View`] || {}), ...change } }),
   setTools: (tools) => publishTools(tools),
   keyOf: (id) => keyText(keys[id] || ''),
+  rawKeyOf: (id) => keys[id] || '',
   saved: (id, value) => curio.plugin.itemState.set({ id, value }).catch(() => {}),
   passKey: (e) => !window.dispatchEvent(new KeyboardEvent('keydown', { key: e.key, code: e.code, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey, altKey: e.altKey, metaKey: e.metaKey, repeat: e.repeat, cancelable: true })),
   find: (text) => {
@@ -222,6 +220,7 @@ async function openCurrent(itRow) {
   const seq = ++openSeq
   clearViewerSearch('reader')
   clearViewerNav()
+  clearViewerZoom('reader')
   reading?.save?.(true)
   reading?.close()
   reading = null
@@ -236,20 +235,24 @@ async function openCurrent(itRow) {
   let handed = false
   if (isBook) bookCode ||= Promise.all([import('./fixedbook.js'), import('./books.js')])
   try {
-    const [kept, it] = await Promise.all([
+    // Run archive listing / book opening in parallel with reading state & metadata lookups instead of serially.
+    const [kept, it, extra] = await Promise.all([
       curio.plugin.itemState.get({ id }).then((r) => r.value || {}, () => ({})),
       curio.item.get({ id }).catch(() => null),
+      isBook ? openBook(curio, itRow, itRow) : curio.archive.list({ id }),
     ])
     clearTimeout(openNote)
-    if (seq !== openSeq) return
+    if (seq !== openSeq) {
+      if (isBook) extra?.book?.destroy?.()
+      return
+    }
     readState.start(id, it?.fields)
-    opened = isBook ? await openBook(curio, itRow, it) : null
-    if (seq !== openSeq) return opened?.book.destroy?.()
+    opened = isBook ? extra : null
     if (opened) next = await bookReading(opened.fixed)
-    if (seq !== openSeq) return opened.book.destroy?.()
+    if (seq !== openSeq) return opened?.book?.destroy?.()
     reading = next
     handed = true
-    await next.open(itRow, kept, it, opened)
+    await next.open(itRow, kept, it, isBook ? opened : extra)
     if (seq !== openSeq) return
     if (reading?.sideable) {
       setViewerNav({
@@ -292,7 +295,8 @@ function trackPointer(e) {
 
 onMounted(async () => {
   // One-time migration of legacy curio-reader plugin settings into S.ui.reader
-  if (!S.ui.reader) {
+  if (!S.ui.reader && !legacyReaderChecked) {
+    legacyReaderChecked = true
     const legacy = await call('plugin_settings_get', { plugin: 'curio.reader' }).catch(() => null)
     if (legacy && Object.keys(legacy).length) {
       S.ui.reader = legacy
@@ -302,7 +306,6 @@ onMounted(async () => {
   }
   readState = new ReadState(curio, () => settings.readState)
   comic = new Comic(mainEl.value, shell)
-  globalThis.readerProbe = () => reading
   openCurrent(props.item)
 })
 
@@ -311,11 +314,12 @@ watch(() => `${props.item.id}:${props.item.mtime}:${props.item.size}`, () => {
 })
 
 watch(() => S.ui.reader, (v) => {
+  if (v === ownReaderSettings) return
   settings = current(v)
   reading?.settingsChanged()
 }, { deep: true })
 
-watch(() => themeShown.theme, () => reading?.style?.())
+watch(() => S.themeVer, () => reading?.style?.())
 watch(() => language(), () => {
   reading?.languageChanged?.()
 })
@@ -348,13 +352,15 @@ onBeforeUnmount(() => {
   openSeq++
   clearViewerSearch('reader')
   clearViewerNav()
+  clearViewerZoom('reader')
   window.removeEventListener('pagehide', saveBeforeHide)
   window.removeEventListener('curio-frame-down', onFrameDown)
   reading?.save?.(true)
   reading?.close()
+  comic?.destroy?.()
+  made.fixed?.destroy?.()
   made.books?.destroy?.()
   reading = null
-  if (globalThis.readerProbe) delete globalThis.readerProbe
   if (S.viewerTools?.frame === 'reader') S.viewerTools = null
 })
 </script>

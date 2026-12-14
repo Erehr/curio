@@ -44,10 +44,15 @@ const sections = computed(() => {
   const part = (from, to) => grouped(entries.value.filter((e) => e.i >= from && e.i < to))
   // each marker is the inner edge of its pinned part, where the edit mode draws it as a line to drag
   return [
-    { kind: 'top', groups: part(0, midFrom) },
+    { kind: 'top', groups: part(0, midFrom), emptyPin: t >= 0 && !entries.value.some((e) => e.i < t) },
     { kind: 'mid', groups: part(midFrom, midTo) },
     { kind: 'bottom', groups: part(midTo, Infinity) },
   ]
+})
+const bottomPinEmpty = computed(() => {
+  if (!sections.value) return false
+  const b = list.value.indexOf(PIN_BOTTOM)
+  return b >= 0 && !entries.value.some((e) => e.i > b)
 })
 const groups = computed(() => {
   if (dock.value && dock.value !== 'column') return [{ scroll: true, items: entries.value }]
@@ -56,10 +61,11 @@ const groups = computed(() => {
 </script>
 
 <template>
-  <div class="zone" data-drop-list :class="[name, mode, dock ? 'dock-' + dock : '', { customizing: S.customize, 'has-elastic': hasElastic }]" :style="dock ? { '--dock-w': (L().dockItemWidth || 300) + 'px', '--dock-cols': L().dockColumns || 3 } : {}">
+  <div class="zone" :data-drop-list="S.customize ? 'full' : ''" :class="[name, mode, dock ? 'dock-' + dock : '', { customizing: S.customize, 'has-elastic': hasElastic }]" :style="dock ? { '--dock-w': (L().dockItemWidth || 300) + 'px', '--dock-cols': L().dockColumns || 3 } : {}">
     <MacWindowButtons v-if="leads" />
     <template v-if="sections">
-      <div v-for="sec in sections" :key="sec.kind" class="zone-sec" :class="sec.kind">
+      <div v-for="sec in sections" :key="sec.kind" class="zone-sec" :class="sec.kind" :data-drop-tail="sec.kind === 'bottom' ? '' : undefined">
+        <div v-if="S.customize && sec.kind === 'top' && sec.emptyPin" class="pin-empty" data-drop-lead />
         <template v-for="(g, gi) in sec.groups" :key="gi">
           <div v-if="g.scroll" class="zone-scroll">
             <LayoutZoneSlot v-for="p in g.items" :id="p.id" :key="p.id" :zone="name" :index="p.i" :mode="mode" />
@@ -77,7 +83,7 @@ const groups = computed(() => {
       </div>
       <LayoutZoneSlot v-for="p in g.scroll ? [] : g.items" v-else :id="p.id" :key="p.id" :zone="name" :index="p.i" :mode="mode" />
     </template>
-    <div v-if="S.customize" class="slot-end" :class="{ empty: !list.length }" :data-drop="`zone:${name}:${list.length}`">{{ list.length ? '' : ZONES.has(name) ? $t('layout.zones.dropHereIn', { zone: $t(`layout.zones.${name}`) }) : $t('layout.zones.dropHere') }}</div>
+    <div v-if="S.customize && (!list.length || bottomPinEmpty)" class="slot-end" :class="{ empty: !list.length, 'pin-empty-end': bottomPinEmpty }" :data-drop="!list.length ? `zone:${name}:0` : undefined" :data-drop-inside="!list.length ? '' : undefined" :data-drop-tail-empty="bottomPinEmpty ? '' : undefined">{{ list.length ? '' : ZONES.has(name) ? $t('layout.zones.dropHereIn', { zone: $t(`layout.zones.${name}`) }) : $t('layout.zones.dropHere') }}</div>
   </div>
 </template>
 
@@ -89,6 +95,10 @@ const groups = computed(() => {
 .zone-sec { display: flex; flex-direction: column; flex: none; min-height: 0; }
 .zone-sec.mid { flex: 1 1 auto; overflow-y: auto; overflow-x: hidden; }
 .zone-sec > .zone-scroll { flex: none; overflow: visible; }
+/* a sidebar's inset belongs to its sections, so every widget, its frame in the edit mode and the room made for a drop share it */
+.zone.panel > .zone-sec { padding-left: var(--pane-pad); padding-right: var(--pane-pad); }
+.zone.panel > .zone-sec > .zone-scroll { padding-left: 0; padding-right: 0; }
+.zone.panel > .zone-sec > .slot > .room-line { margin-left: 0; margin-right: 0; }
 /* under the grid the widgets fill the room */
 .dock-grid > .zone-scroll, .dock-masonry > .zone-scroll, .dock-row > .zone-scroll { flex: 1; }
 .rail .zone-scroll { display: flex; flex-direction: column; padding: 0 calc(0.42rem * var(--g)); }
@@ -121,11 +131,12 @@ const groups = computed(() => {
 
 /* a row of widgets in a sidebar */
 .slot.part-row { display: block; flex: none; }
+.zone.panel > .zone-sec > .slot.part-row { margin: 0 calc(-1 * var(--pane-pad)); }
 .zone.row-zone { height: round(3.36rem * var(--row), 1px); flex-wrap: nowrap; padding: 0 var(--pane-pad); min-width: 0; }
 .rail .zone.row-zone { flex-direction: column; align-items: center; gap: calc(0.28rem * var(--g)); height: auto; padding: calc(0.7rem * var(--g)) 0 calc(0.42rem * var(--g)); }
 .rail .row-zone .part-spacer { display: none; }
 /* widgets that start a sidebar away from the window's top edge get room above them */
-.zone.library.panel > .zone-sec.top:not(:has(> .slot:first-child.part-row)) { padding-top: calc(0.7rem * var(--g)); }
+.zone.library.panel > .zone-sec.top:not(:has(> .slot:first-child.part-row)):not(:has(> .pin-empty)) { padding-top: calc(0.7rem * var(--g)); }
 
 /* the edit mode: the real widgets, each with a place to take hold of */
 .zone.customizing .slot { display: block; position: relative; min-height: round(1.96rem, 1px); flex: none; }
@@ -135,20 +146,31 @@ const groups = computed(() => {
 .zone.customizing.row-zone > .slot-end { flex: 0 0 0.84rem; min-width: round(0.84rem, 1px); padding: 0; }
 .zone.customizing.row-zone > .slot-end.empty { flex: 1; min-width: 0; min-height: round(2.1rem, 1px); padding: 0 calc(0.42rem * var(--g)); justify-content: flex-start; white-space: nowrap; overflow: hidden; }
 .zone.customizing.bar .slot.part-spacer { display: flex; flex: 1; min-width: round(2.8rem, 1px); min-height: round(1.96rem, 1px); }
-.zone.customizing .part-spacer, .zone.customizing .part-gap, .zone.customizing .part-separator { outline: 1px dashed color-mix(in srgb, var(--text) 22%, transparent); outline-offset: -2px; border-radius: calc(5px * var(--r)); }
-.zone.customizing .zone-scroll { flex: none; overflow: visible; }
-.zone.customizing .zone-sec.mid { flex: 1 0 auto; overflow: visible; }
-.pin-line { display: flex; align-items: center; gap: calc(0.42rem * var(--g)); height: round(1.54rem, 1px); margin: 0.14rem calc(0.7rem * var(--g)); padding: 0 calc(0.42rem * var(--g)); border-top: 1px dashed var(--accent); color: var(--text-faint); font-size: 0.85rem; }
+.zone.customizing .part-gap, .zone.customizing .part-separator { outline: 1px dashed color-mix(in srgb, var(--text) 22%, transparent); outline-offset: -2px; border-radius: calc(5px * var(--r)); }
+.zone.customizing .part-spacer > .room-elastic { position: absolute; inset: var(--drag-trim-t, 0) var(--drag-trim-r, 0) var(--drag-trim-b, 0) var(--drag-trim-l, 0); outline: 1px dashed color-mix(in srgb, var(--text) 22%, transparent); outline-offset: -2px; border-radius: calc(5px * var(--r)); pointer-events: none; }
+.zone.customizing .zone-scroll { flex: none; overflow: visible; padding-bottom: 0; }
+.zone.customizing.panel { padding-bottom: calc(0.42rem * var(--g)); }
+.zone.customizing.panel > .zone-sec.top:not(:has(> .slot:first-child.part-row)) { padding-top: calc(0.42rem * var(--g)); }
+.zone.customizing .slot.part-libfilter > .bottom { padding: calc(0.21rem * var(--g)) 0; }
+.zone.customizing .slot > .lib-switch, .zone.customizing .slot > .lib-card { margin: calc(0.14rem * var(--g)) 0; }
+.zone.customizing .zone-sec.mid { flex: 1 0 auto; min-height: round(2.1rem, 1px); overflow: visible; }
+.pin-empty { flex: none; height: round(2.1rem, 1px); }
+/* toolbar controls and single buttons placed directly in a sidebar, collapsing to nothing when hidden */
+.zone.panel > .zone-sec > .slot.panel-pad { display: flex; align-items: center; min-width: 0; }
+.zone.panel > .zone-sec > .slot.panel-pad > :not(.slot-over) { margin-top: calc(0.14rem * var(--g)); margin-bottom: calc(0.14rem * var(--g)); }
+.zone.panel > .zone-sec > .slot.panel-pad > .icon-btn:not(.wide):not(.mini):not(.small) { height: var(--control-h); min-width: var(--control-h); }
+.zone.panel > .zone-sec > .slot.panel-pad > :is(.v-count, .v-group) { margin-left: 0; }
+.pin-line { display: flex; align-items: center; gap: calc(0.42rem * var(--g)); height: round(1.54rem, 1px); margin: 0.14rem 0; padding: 0 calc(0.42rem * var(--g)); border-top: 1px dashed var(--accent); color: var(--text-faint); font-size: 0.85rem; }
 /* an elastic gap takes the spare room here too */
 .zone.customizing.panel .slot.part-spacer { display: flex; flex: 1 0 1.96rem; }
 .zone.customizing { outline: 1px dashed color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: -2px; overflow-y: auto; overflow-x: hidden; }
 .zone.customizing.row-zone { overflow: visible; min-height: round(2.8rem, 1px); }
 .zone.customizing .part-spacer { min-height: round(1.96rem, 1px); }
 .zone.customizing .slot.part-row { padding-left: calc(1.12rem * var(--g)); }
-.edit-head { display: flex; align-items: center; gap: calc(0.56rem * var(--g)); height: round(2.1rem, 1px); padding: 0 calc(0.56rem * var(--g)); color: var(--text-muted); font-size: 1rem; border-bottom: 1px solid var(--border); }
+.edit-head { display: flex; align-items: center; gap: calc(0.56rem * var(--g)); height: round(2.1rem, 1px); padding: 0 calc(0.56rem * var(--g)); color: var(--text-muted); font-size: 1rem; }
 .slot-over { position: absolute; inset: 0; z-index: 40; border-radius: calc(5px * var(--r)); border: 1px solid transparent; cursor: grab; }
 .slot-over:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
-.slot-over.row-grip { inset: 0 auto 0 0; width: round(1.12rem, 1px); display: flex; align-items: center; justify-content: center; color: var(--text-faint); background: color-mix(in srgb, var(--text) 6%, transparent); }
+.slot-over.row-grip { inset: 0 auto 0 0; width: round(1.12rem, 1px); border-radius: 0; display: flex; align-items: center; justify-content: center; color: var(--text-faint); background: color-mix(in srgb, var(--text) 6%, transparent); }
 .slot-x { all: unset; position: absolute; top: -0.35rem; right: -0.35rem; width: round(1.05rem, 1px); height: round(1.05rem, 1px); display: none; align-items: center; justify-content: center; border-radius: var(--round); background: var(--text-muted); color: var(--bg); cursor: pointer; }
 .slot-over:hover .slot-x { display: inline-flex; }
 .slot-over.row-grip .slot-x { top: 0; right: auto; left: 0; }
@@ -157,7 +179,8 @@ const groups = computed(() => {
 .zone.bar .slot.drop-hover::before { left: -0.14rem; right: auto; top: 0; bottom: 0; width: 0.21rem; height: auto; }
 .slot-end { flex: 1; min-height: round(1.82rem, 1px); min-width: round(2.8rem, 1px); display: flex; align-items: center; justify-content: center; color: var(--text-faint); font-size: 0.92rem; padding: 0 calc(0.56rem * var(--g)); }
 /* with an elastic gap the end needs no room of its own: a thin strip still takes drops */
-.zone.has-elastic > .slot-end { flex: 0 0 0.7rem; min-width: round(0.7rem, 1px); min-height: round(0.7rem, 1px); padding: 0; }
+.zone.has-elastic > .slot-end:not(.pin-empty-end) { flex: 0 0 0.7rem; min-width: round(0.7rem, 1px); min-height: round(0.7rem, 1px); padding: 0; }
+.zone.customizing > .slot-end.pin-empty-end { flex: 0 0 round(2.1rem, 1px); min-height: round(2.1rem, 1px); padding: 0; }
 .zone.customizing.filter-zone > .slot-end { flex: 0 0 0.7rem; min-width: round(0.7rem, 1px); padding: 0; }
 /* an empty bar keeps a bar's height, with its hint on one line */
 .zone.customizing.filter-zone > .slot-end.empty { flex: 1; min-width: 0; min-height: round(1.54rem, 1px); padding: 0 calc(0.28rem * var(--g)); justify-content: flex-start; white-space: nowrap; overflow: hidden; }

@@ -74,10 +74,11 @@ impl Db {
     }
 
     /// Bumps the folder's cover version (always strictly increasing, even after a clear) and stores its palette.
-    pub fn set_folder_cover(&self, id: i64, palette: Option<&str>) -> DbResult<(String, i64)> {
+    pub fn set_folder_cover(&self, id: i64, palette: Option<&[PaletteColor]>) -> DbResult<(String, i64)> {
         let (uid, prev): (String, i64) = self.conn.query_row("SELECT uid_text(uid), cover_ver FROM folders WHERE id = ?", [id], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|_| format!("no folder {id}"))?;
         let next = prev.abs() + 1;
-        self.conn.execute("UPDATE folders SET cover_ver = ?, cover_palette = ? WHERE id = ?", params![next, palette, id]).map_err(e)?;
+        let pal = palette.filter(|p| !p.is_empty()).map(crate::core::images::color::pack_palette);
+        self.conn.execute("UPDATE folders SET cover_ver = ?, cover_palette = ? WHERE id = ?", params![next, pal, id]).map_err(e)?;
         Ok((uid, next))
     }
 
@@ -97,12 +98,12 @@ impl Db {
     }
 
     /// Custom covers set on any of `ids`: `id -> (uid, cover_ver, cover_palette)`.
-    pub fn folder_covers_custom(&self, ids: &[i64]) -> DbResult<HashMap<i64, (String, i64, Option<String>)>> {
+    pub fn folder_covers_custom(&self, ids: &[i64]) -> DbResult<HashMap<i64, (String, i64, Vec<PaletteColor>)>> {
         let mut out = HashMap::new();
         for chunk in ids.chunks(500) {
             let ph = vec!["?"; chunk.len()].join(",");
             let mut st = self.conn.prepare(&format!("SELECT id, uid_text(uid), cover_ver, cover_palette FROM folders WHERE id IN ({ph}) AND cover_ver > 0")).map_err(e)?;
-            let rows = st.query_map(rusqlite::params_from_iter(chunk.iter()), |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?, r.get::<_, Option<String>>(3)?))).map_err(e)?;
+            let rows = st.query_map(rusqlite::params_from_iter(chunk.iter()), |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?, crate::core::db::palette_from_value(r.get_ref(3)?)))).map_err(e)?;
             for (id, uid, ver, pal) in rows.flatten() {
                 out.insert(id, (uid, ver, pal));
             }

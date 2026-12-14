@@ -28,7 +28,6 @@ export const fmtDate = (ms) => {
   const d = new Date(ms)
   return `${d.getFullYear()}/${two(d.getMonth() + 1)}/${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`
 }
-export const fmtDur = (t) => (t >= 3600 ? `${two(Math.floor(t / 3600))}:` : '') + `${two(Math.floor((t % 3600) / 60))}:${two(Math.floor(t % 60))}`
 
 /** The page or entry count, which is stored as a field. */
 export const pageCount = computed(() => {
@@ -68,5 +67,5 @@ export function widgetEmpty(info, type) {
     const f = info.field
     return f.indexed === false || !fieldFitsAsset(f, a) || (f.read_only && !(fieldValues.value[f.id] || []).length)
   }
-  return (type === 'w.fields' && !userFields.value.length) || (type === 'w.parts' && !a?.parts) || (type === 'w.palette' && !a?.palette?.length) || (type === 'w.dimensions' && !hasDimensions(a)) || (type === 'w.duration' && !a?.duration) || (type === 'w.pages' && !pageCount.value)
+  return (type === 'w.fields' && !userFields.value.length) || (type === 'w.parts' && !a?.parts) || (type === 'w.palette' && !a?.palette?.length) || (type === 'w.histogram' && a?.kind !== 'image') || (type === 'w.dimensions' && !hasDimensions(a)) || (type === 'w.duration' && !a?.duration) || (type === 'w.pages' && !pageCount.value)
 }

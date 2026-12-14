@@ -4,12 +4,11 @@ Curio includes built-in database backups, integrity checks and guided restoratio
 
 ## What is backed up
 
-Each backup is a timestamped folder (for example `20261124-143015/`) containing three files:
+Each backup is a timestamped folder (for example `20261124-143015/`) containing two files:
 
 | File | Contents |
 |---|---|
 | `library.db` | A consistent online SQLite snapshot created with `VACUUM INTO` and checked with `PRAGMA quick_check` before completion |
-| `metadata.json` | A portable JSON export of every top-level asset's metadata (names, folders, tags, ratings, notes, source URLs and custom fields) |
 | `manifest.json` | Format identifier (`curio-backup/1`), creation timestamp, schema version, Curio version, library and installation identifiers, backup kind (`manual` or `scheduled`), byte size and BLAKE3 hash of `library.db` |
 
 Backups are built inside a `<timestamp>.tmp` folder, verified and atomically renamed to `<timestamp>` only after all checks pass. Any folder without `.tmp` that contains a valid `manifest.json` is complete.
@@ -19,7 +18,7 @@ Curio also creates an automatic **pre-migration backup** (`backups/pre-migration
 ## Originals & plugins
 
 !!! warning "Database backups do not copy your asset files"
-    Curio's built-in backups protect your **index and organization** (`library.db` and `metadata.json`). They do **not** copy your media files, external locations, thumbnails or standalone plugin folders.
+    Curio's built-in backups protect your **index and organization** (`library.db`). They do **not** copy your media files, external locations, thumbnails or standalone plugin folders.
 
 To protect your full collection against drive failure, include these folders in your regular system backup tool (such as Windows File History, Time Machine, Borg, Restic or rsync):
 
@@ -49,7 +48,7 @@ Manual snapshot and maintenance actions live under **Settings › Backup**:
 
 - **Back up now** (**Database backups**): Runs a verified manual backup in the background and notifies you when done.
 - **Check integrity** (**Maintenance**): Runs a full SQLite `PRAGMA integrity_check` on the live library database using a pooled read connection so the window stays responsive. Curio also runs `PRAGMA quick_check` every time a library opens and offers to open **Settings › Backup** if it finds problems.
-- **Optimize** (**Maintenance**): Runs SQLite `PRAGMA optimize`, merges full-text search segments, truncates the WAL file, enforces the thumbnail cache limit, cleans stale temporary files and checks for stray files in `files/`. Curio also runs this automatically on a timer configured under **Settings › General › Background work › Maintenance interval** (default `30` minutes).
+- **Optimize** (**Maintenance**): Runs SQLite `PRAGMA optimize`, merges full-text search segments, compacts unused space with `VACUUM`, truncates the WAL file, enforces the thumbnail cache limit, cleans stale temporary files and checks for stray files in `files/`. Curio also runs lightweight background maintenance (without `VACUUM`) on the timer configured under **Settings › General › Background work › Maintenance interval** (default `30` minutes).
 
 ## Restore
 

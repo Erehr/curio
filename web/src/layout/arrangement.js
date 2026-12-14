@@ -1,7 +1,7 @@
 // Which layout the window shows: its screen, the zones of that screen's arrangement, and the folder view's own.
 import { computed, toRaw } from 'vue'
 import { isBuiltinLayout, DEFAULT_FOR, LAYOUT_V, BUILTIN_LAYOUTS, defaultArrangement, isArrangeKey } from './layouts.js'
-import { screenKey, PIN_BOTTOM, pluginToolbar, screenDefaults, QUICK, PIN_TOP, VIEWER_BASE, defaultZones } from './widgets.js'
+import { screenKey, PIN_BOTTOM, pluginToolbar, screenDefaults, QUICK, PIN_TOP, itemInspector, ITEM_SCREENS, defaultZones } from './widgets.js'
 import { kindOf } from '../formats/index.js'
 import { S } from '../app/state.js'
 import { viewerFile } from '../viewer/session.js'
@@ -198,7 +198,7 @@ export function screenOfItem(it) {
   const v = it && viewerScreenByExt.value.get(String(it.ext).toLowerCase())
   if (v) return v
   const k = kindOf(it)
-  return k === 'video' ? 'video' : k === 'image' || k === 'none' ? 'image' : 'other'
+  return k === 'video' || k === 'audio' ? k : k === 'image' || k === 'none' ? 'image' : 'other'
 }
 
 /** What kind of thing is on show. */
@@ -217,14 +217,10 @@ function screenStore() {
   return (arrangement(currentAspect()).screens ||= {})
 }
 
-/** What a screen starts as: a Format plugin's with its declared toolbar and clean base Inspector plus its own widgets. */
+/** What a screen starts as: a Format plugin's with its declared toolbar and Curio's item Inspector with the widgets it asks for. */
 function defaultsOf(screen) {
   const v = screen.includes('/') && S.contrib.viewers?.find((x) => screenKey(x) === screen)
-  if (v) {
-    const own = v.screen.inspector || []
-    const ins = [...VIEWER_BASE, ...own.filter((id) => !VIEWER_BASE.includes(id))]
-    return { ...mainZones(), toolbar: pluginToolbar(v, S.contrib), filterbar: [], inspector: [PIN_TOP, ...ins, PIN_BOTTOM] }
-  }
+  if (v) return { ...mainZones(), toolbar: pluginToolbar(v, S.contrib), filterbar: [], inspector: [PIN_TOP, ...itemInspector(v.screen.inspector || []), PIN_BOTTOM] }
   return screenDefaults(screen.includes('/') ? 'other' : screen, mainZones())
 }
 
@@ -246,13 +242,20 @@ function screenOnly(main, zones) {
 function zonesOf(screen) {
   const main = mainZones()
   if (screen === 'main') return main
-  if (screen === 'selection') {
-    const sc = screenStore().selection || defaultsOf('selection')
-    const out = { ...main, inspector: sc.inspector }
-    for (const id of Object.keys(sc)) if (isRowId(id) && (sc.inspector || []).includes(id)) out[id] = sc[id]
-    return out
-  }
   return withSharedLibrary(main, screenStore()[screen] || defaultsOf(screen))
+}
+
+/** The screens of the selected items' kinds, in the grid; none when nothing is selected or an item is open. */
+function selectionScreens() {
+  if (S.viewer || S.view === 'tags' || !S.selected.length) return []
+  void S.itemsVer
+  const kinds = new Set()
+  const maxKinds = ITEM_SCREENS.length + (S.contrib.viewers?.length || 0)
+  for (const id of S.selected) {
+    const it = S.items.get(id)
+    if (it && kinds.add(screenOfItem(it)).size >= maxKinds) break
+  }
+  return kinds.size ? [...kinds] : ['image']
 }
 
 /** View plugins' pages not placed anywhere sit with the library's own views, after the last of them. */
@@ -271,45 +274,28 @@ const screenZones = computed(() => {
   return S.customize ? z : withViews(z)
 })
 
-/** The widgets to show now. Grid selection uses the Selection screen's Inspector; open viewers use their own screen. */
+/** The widgets to show now. Items selected in the grid get the Inspector of their kind's screen, as an open one does; items of several kinds, the widgets those screens share. */
 const mergedZones = computed(() => {
   const z = screenZones.value
-  if (S.customize || S.viewer || S.view === 'tags' || !S.selected.length) return z
-  const sel = zonesOf('selection')
-  const out = { ...z, inspector: sel.inspector }
-  for (const id of Object.keys(sel)) if (isRowId(id) && (sel.inspector || []).includes(id)) out[id] = sel[id]
+  const kinds = S.customize ? [] : selectionScreens()
+  if (!kinds.length) return z
+  const lists = kinds.map((k) => zonesOf(k))
+  const inspector = lists[0].inspector.filter((id) => lists.every((l) => l.inspector.includes(id)))
+  const out = { ...z, inspector }
+  // a row placed in the Inspector holds what the first kind's screen put in it
+  for (const id of inspector) if (isRowId(id)) out[id] = lists[0][id] || []
   return out
 })
 
 export const activeZones = () => mergedZones.value
 export const activeZone = (name) => mergedZones.value[name] || []
 
-/** The same, ready to be changed: Selection owns its Inspector while sharing Main's toolbar/filterbar/Library; other screens own toolbar, filterbar and Inspector while sharing Library. */
+/** The same, ready to be changed: a screen gets its own copy for toolbar, filterbar and Inspector, while the Library sidebar always edits `main`. */
 export function editZones() {
   const screen = currentScreen()
   const main = mainZones()
   if (screen === 'main') return main
   const store = screenStore()
-  if (screen === 'selection') {
-    if (!store.selection) store.selection = { inspector: JSON.parse(JSON.stringify(defaultsOf('selection').inspector)) }
-    const sc = store.selection
-    const inOwn = (k) => k === 'inspector' || (isRowId(k) && ((sc.inspector || []).includes(k) || (k in sc && !(k in main))))
-    const owner = (k) => (inOwn(k) ? sc : main)
-    return new Proxy(sc, {
-      ownKeys: () => [...new Set([...Object.keys(main), 'inspector', ...Object.keys(sc).filter(inOwn)])],
-      getOwnPropertyDescriptor: (_, k) => Object.getOwnPropertyDescriptor(owner(k), k),
-      has: (_, k) => k in owner(k),
-      get: (_, k) => owner(k)[k],
-      set: (_, k, v) => {
-        owner(k)[k] = v
-        return true
-      },
-      deleteProperty: (_, k) => {
-        delete owner(k)[k]
-        return true
-      },
-    })
-  }
   if (!store[screen]) store[screen] = screenOnly(main, JSON.parse(JSON.stringify(defaultsOf(screen))))
   const sc = store[screen]
   delete sc.library

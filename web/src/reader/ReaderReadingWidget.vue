@@ -122,6 +122,11 @@ function cancelDate() {
   draftDate.value = null
 }
 
+const dateRows = computed(() => {
+  const rows = dates.value.map((d, i) => ({ key: d, date: d, index: i, edit: editing.value?.kind === 'edit' && editing.value.index === i }))
+  if (editing.value?.kind === 'add') rows.push({ key: '__add__', date: null, index: -1, edit: true })
+  return rows
+})
 const dateMenuItems = computed(() => [
   { label: t('reader.reading.editDate'), icon: 'pencil', command: () => startEditDate(dateMenuIdx.value) },
   { label: t('reader.reading.removeDate'), icon: 'trash', command: () => saveDates(dates.value.filter((_, j) => j !== dateMenuIdx.value)) },
@@ -149,9 +154,9 @@ function openDateMenu(e, i) {
     </div>
     <div v-if="whereText" class="where ellipsis">{{ whereText }}</div>
 
-    <div v-if="dates.length || editing" class="props dates">
-      <template v-for="(d, i) in dates" :key="d">
-        <InputGroup v-if="editing?.kind === 'edit' && editing.index === i" class="date-edit" @contextmenu.prevent @keydown.enter.prevent="commitDate()" @keydown.esc.prevent.stop="cancelDate">
+    <div v-if="dateRows.length" class="props dates">
+      <template v-for="row in dateRows" :key="row.key">
+        <InputGroup v-if="row.edit" class="date-edit" @contextmenu.prevent @keydown.enter.prevent="commitDate()" @keydown.esc.prevent.stop="cancelDate">
           <DatePicker v-model="draftDate" :maxDate="maxDate" dateFormat="yy/mm/dd" size="small" :aria-label="$t('reader.reading.dateRead')" @date-select="commitDate" />
           <InputGroupAddon>
             <Button text severity="secondary" size="small" :disabled="!canCommit" v-tooltip.bottom="$t('common.save')" :aria-label="$t('common.save')" @click="commitDate()">
@@ -164,24 +169,11 @@ function openDateMenu(e, i) {
             </Button>
           </InputGroupAddon>
         </InputGroup>
-        <div v-else class="date-kv" @dblclick="startEditDate(i)" @contextmenu.prevent="openDateMenu($event, i)">
-          <span>{{ i === 0 ? $t('reader.reading.dateRead') : '' }}</span>
-          <span class="mono">{{ formatDay(d) }}</span>
+        <div v-else class="date-kv" @dblclick="startEditDate(row.index)" @contextmenu.prevent="openDateMenu($event, row.index)">
+          <span>{{ row.index === 0 ? $t('reader.reading.dateRead') : '' }}</span>
+          <span class="mono">{{ formatDay(row.date) }}</span>
         </div>
       </template>
-      <InputGroup v-if="editing?.kind === 'add'" class="date-edit" @contextmenu.prevent @keydown.enter.prevent="commitDate()" @keydown.esc.prevent.stop="cancelDate">
-        <DatePicker v-model="draftDate" :maxDate="maxDate" dateFormat="yy/mm/dd" size="small" :aria-label="$t('reader.reading.dateRead')" @date-select="commitDate" />
-        <InputGroupAddon>
-          <Button text severity="secondary" size="small" :disabled="!canCommit" v-tooltip.bottom="$t('common.save')" :aria-label="$t('common.save')" @click="commitDate()">
-            <template #icon><AppIcon name="check" :size="14" /></template>
-          </Button>
-        </InputGroupAddon>
-        <InputGroupAddon>
-          <Button text severity="secondary" size="small" v-tooltip.bottom="$t('reader.reading.cancel')" :aria-label="$t('reader.reading.cancel')" @click="cancelDate">
-            <template #icon><AppIcon name="x" :size="14" /></template>
-          </Button>
-        </InputGroupAddon>
-      </InputGroup>
     </div>
     <AppMenu ref="dateMenu" :model="dateMenuItems" />
   </div>

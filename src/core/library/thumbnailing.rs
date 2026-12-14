@@ -165,9 +165,6 @@ fn make_thumb(db: &Db, ctx: &Ctx, id: AssetId, row: ThumbRow) -> (Option<WriterJ
     let handlers = ctx.contrib.read().thumb_handlers.clone();
     let _ = std::fs::create_dir_all(&ctx.paths.tmp);
     let kind = AssetKind::parse(&kind);
-    if ctx.contrib.read().disabled_exts.contains(&ext) {
-        return (Some(WriterJob::ThumbDone { id, ver, uid, ok: false, dims: None, aspect: None, palette: vec![], look: None, duration: None, title: None }), false);
-    }
     if paged {
         return (Some(WriterJob::ThumbPage { id, ver }), false);
     }

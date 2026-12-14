@@ -6,6 +6,7 @@ import { definePreset } from '@openvue/themes'
 const both = (tokens) => ({ light: tokens, dark: tokens })
 const g = (n) => `calc(${n}rem * var(--g))`
 // the search icon of a list's head, in whole px so its outline stays sharp
+const KNOB_SIZE = 'round(1.08rem, 1px)'
 const SEARCH_SIZE = 'round(1.19rem, 1px)'
 
 const COLOURS = {
@@ -115,11 +116,11 @@ export const Preset = definePreset(Aura, {
         dark: { root: { background: 'var(--switch-track, {surface.700})', hoverBackground: 'var(--switch-track-hover, {surface.600})' }, handle: { checkedBackground: '#fff', checkedHoverBackground: '#fff' } },
       },
       root: { ...ROUND_PART, slideDuration: '{transition.duration}' },
-      handle: ROUND_PART,
+      handle: { ...ROUND_PART, size: KNOB_SIZE },
     },
     slider: {
-      track: { background: 'color-mix(in srgb, var(--text) 18%, transparent)' },
-      handle: { background: 'var(--text)', hoverBackground: 'var(--text)', borderRadius: ROUND, content: { hoverBackground: 'var(--text)', borderRadius: ROUND } },
+      track: { size: '2px', background: 'color-mix(in srgb, var(--text) 18%, transparent)' },
+      handle: { width: KNOB_SIZE, height: KNOB_SIZE, background: 'var(--text)', hoverBackground: 'var(--text)', borderRadius: ROUND, content: { width: KNOB_SIZE, height: KNOB_SIZE, hoverBackground: 'var(--text)', borderRadius: ROUND } },
       colorScheme: both({ handle: { content: { background: 'var(--text)' } } }),
       // a click anywhere along the line, a little above or below it too, moves the handle there
       css: () => `.p-slider-horizontal::before { content: ''; position: absolute; left: 0; right: 0; top: -9px; bottom: -9px; } .p-slider:not(.p-disabled) { cursor: pointer; }`,

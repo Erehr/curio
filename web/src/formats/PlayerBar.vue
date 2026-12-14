@@ -126,10 +126,16 @@ function seekTo(f) {
     now.value = m.currentTime
   }
 }
-// the frame under the pointer, from a second copy of the video that only ever seeks; it exists only while the pointer is over the bar
+// the frame under the pointer, from a second copy of the video that only ever seeks; kept mounted for the current video after first hover so re-entering the bar never re-initializes the decoder
 const peek = ref()
+const peekActive = ref(false)
 let peekBusy = false
 let peekWanted = null
+watch(() => props.previewSrc, () => {
+  peekActive.value = false
+  peekBusy = false
+  peekWanted = null
+})
 watch(peek, (v, old) => {
   if (old && old !== v) releaseMedia(old)
   peekBusy = false
@@ -156,6 +162,7 @@ function peekDone() {
 }
 function lineMove(e) {
   hoverAt.value = atPointer(e)
+  if (props.previewSrc && !peekActive.value) peekActive.value = true
   peekAt(hoverAt.value)
 }
 const LOOP_MIN_GAP = 0.01
@@ -214,7 +221,7 @@ const volIcon = computed(() => (muted.value || volume.value === 0 ? 'volume-off'
         <div class="hover" :style="{ left: hoverAt * 100 + '%' }" />
         <div class="tip mono" :style="{ left: hoverAt * 100 + '%' }">{{ fmtTime(hoverAt * total) }}</div>
       </template>
-      <div v-if="previewSrc && hoverAt != null" class="peek" :style="{ left: hoverAt * 100 + '%', aspectRatio: aspect }">
+      <div v-if="previewSrc && peekActive" v-show="hoverAt != null" class="peek" :style="{ left: (hoverAt ?? 0) * 100 + '%', aspectRatio: aspect }">
         <video ref="peek" :src="previewSrc" muted preload="metadata" @loadedmetadata="peekDone" @seeked="peekDone" />
       </div>
     </div>

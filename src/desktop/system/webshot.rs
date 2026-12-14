@@ -98,7 +98,7 @@ pub fn capture(app: &tauri::AppHandle, url: &str, out: &Path) -> Result<(), Stri
         let (tx, rx) = crossbeam_channel::bounded::<Picture>(1);
         let fail = tx.clone();
         w.with_webview(move |pw| {
-            if let Err(e) = start_picture(&pw, tx) {
+            if let Err(e) = start_picture(&pw, false, tx) {
                 let _ = fail.send(Err(e));
             }
         })
@@ -113,7 +113,20 @@ pub fn capture(app: &tauri::AppHandle, url: &str, out: &Path) -> Result<(), Stri
     r
 }
 
-/// The page's PNG, or why there is none.
+/// Captures a live web view's visible viewport directly into memory as JPEG bytes (for freezing the viewer's page behind an overlay).
+pub(crate) fn snapshot_jpeg(p: &tauri::Webview, timeout: Duration) -> Result<Vec<u8>, String> {
+    let (tx, rx) = crossbeam_channel::bounded::<Picture>(1);
+    let fail = tx.clone();
+    p.with_webview(move |pw| {
+        if let Err(e) = start_picture(&pw, true, tx) {
+            let _ = fail.send(Err(e));
+        }
+    })
+    .map_err(|e| e.to_string())?;
+    rx.recv_timeout(timeout).map_err(|_| "snapshot timed out".to_string())?
+}
+
+/// The page's PNG or JPEG bytes, or why there is none.
 type Picture = Result<Vec<u8>, String>;
 
 /// A hidden window's web view stops drawing unless told it shows; and it stays silent.
@@ -163,23 +176,23 @@ fn finish(pw: tauri::webview::PlatformWebview) {
 fn finish(_: tauri::webview::PlatformWebview) {}
 
 #[cfg(target_os = "linux")]
-fn start_picture(pw: &tauri::webview::PlatformWebview, tx: crossbeam_channel::Sender<Picture>) -> Result<(), String> {
+fn start_picture(pw: &tauri::webview::PlatformWebview, jpeg: bool, tx: crossbeam_channel::Sender<Picture>) -> Result<(), String> {
     use webkit2gtk::{SnapshotOptions, SnapshotRegion, WebViewExt};
     pw.inner().snapshot(SnapshotRegion::Visible, SnapshotOptions::NONE, None::<&gtk::gio::Cancellable>, move |r| {
-        let png = r.map_err(|e| e.to_string()).and_then(|surface| {
+        let bytes = r.map_err(|e| e.to_string()).and_then(|surface| {
             let image = gtk::cairo::ImageSurface::try_from(surface).map_err(|_| "the page's picture is not an image".to_string())?;
             let (w, h) = (image.width(), image.height());
             let pixbuf = gtk::gdk::pixbuf_get_from_surface(&image, 0, 0, w, h).ok_or("the page's picture could not be read")?;
-            pixbuf.save_to_bufferv("png", &[]).map_err(|e| e.to_string())
+            if jpeg { pixbuf.save_to_bufferv("jpeg", &[("quality", "90")]) } else { pixbuf.save_to_bufferv("png", &[]) }.map_err(|e| e.to_string())
         });
-        let _ = tx.send(png);
+        let _ = tx.send(bytes);
     });
     Ok(())
 }
 
 #[cfg(windows)]
-fn start_picture(pw: &tauri::webview::PlatformWebview, tx: crossbeam_channel::Sender<Picture>) -> Result<(), String> {
-    use webview2_com::Microsoft::Web::WebView2::Win32::COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG;
+fn start_picture(pw: &tauri::webview::PlatformWebview, jpeg: bool, tx: crossbeam_channel::Sender<Picture>) -> Result<(), String> {
+    use webview2_com::Microsoft::Web::WebView2::Win32::{COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_JPEG, COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG};
     let core = unsafe { pw.controller().CoreWebView2() }.map_err(|e| e.to_string())?;
     let stream = unsafe { windows::Win32::UI::Shell::SHCreateMemStream(None) }.ok_or("no memory stream")?;
     let held = stream.clone();
@@ -187,7 +200,8 @@ fn start_picture(pw: &tauri::webview::PlatformWebview, tx: crossbeam_channel::Se
         let _ = tx.send(r.map_err(|e| e.to_string()).and_then(|_| read_all(&held)));
         Ok(())
     }));
-    unsafe { core.CapturePreview(COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG, &stream, &done) }.map_err(|e| e.to_string())
+    let fmt = if jpeg { COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_JPEG } else { COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG };
+    unsafe { core.CapturePreview(fmt, &stream, &done) }.map_err(|e| e.to_string())
 }
 
 #[cfg(windows)]

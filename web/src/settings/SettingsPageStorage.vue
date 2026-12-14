@@ -15,6 +15,7 @@ import { call, on } from '../platform/ipc.js'
 import AppIcon from '../shared/AppIcon.vue'
 import { useSettingsData } from './settingsData.js'
 import { t } from '../shared/i18n.js'
+import { sizeText } from '../shared/numbers.js'
 
 const { libSettings, saveLib, shown } = useSettingsData()
 const storeInfo = ref(null)
@@ -106,7 +107,11 @@ const roots = computed(() => S.sidebar.roots.filter(listedRoot))
     <div class="s-card">
       <div class="s-row">
         <div class="s-meta">
-          <span class="s-label">{{ $t('settings.storage.library.title') }} <Tag severity="secondary" :value="$t('settings.storage.library.schema', { n: storeInfo.schema })" /></span>
+          <span class="s-label">
+            <span>{{ $t('settings.storage.library.title') }}</span>
+            <Tag severity="secondary" :value="$t('settings.storage.library.schema', { n: storeInfo.schema })" />
+            <Tag v-if="storeInfo.db_size" severity="secondary" :value="sizeText((storeInfo.db_size || 0) + (storeInfo.wal_size || 0))" />
+          </span>
           <span class="s-desc s-mono ellipsis" :title="$t('settings.storage.library.ids')">{{ storeInfo.library_id }} · {{ storeInfo.installation_id }}</span>
         </div>
         <div class="s-ctrl w-lg">

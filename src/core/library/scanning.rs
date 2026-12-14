@@ -231,23 +231,53 @@ pub(super) fn scanner_loop(mut db: Db, rx: Receiver<ScanJob>, self_tx: Sender<Sc
     let mut next_backup_check = Instant::now() + Duration::from_secs(120);
     let mut store_tries: HashMap<AssetId, u32> = HashMap::new();
     let mut unsettled_tries: HashMap<PathBuf, u32> = HashMap::new();
-    if db.meta_get("animated_webp_recheck").as_deref() != Some("1") {
-        if db.reset_webp_animated().is_ok() {
-            let _ = db.meta_set("animated_webp_recheck", "1");
-        }
-    }
     let mut animated_pending = true;
-    // statistics left over from an import that had just begun, made right before anything else reads much
-    if let Err(e) = db.refresh_statistics() {
-        logging::warn(&format!("refreshing statistics: {e}"));
-    }
+    let mut startup_done = false;
+    // Fallback so a hidden/headless window never leaves startup reconciliation gated forever.
+    let gate_deadline = Instant::now() + Duration::from_secs(4);
+    let run_startup = |db: &mut Db, watcher: &mut FsWatcher, unsettled_tries: &mut HashMap<PathBuf, u32>, store_tries: &mut HashMap<AssetId, u32>| {
+        if db.meta_get("animated_webp_recheck").as_deref() != Some("1") {
+            if db.reset_webp_animated().is_ok() {
+                let _ = db.meta_set("animated_webp_recheck", "1");
+            }
+        }
+        // statistics left over from an import that had just begun, made right before anything else reads much
+        if let Err(e) = db.refresh_statistics() {
+            logging::warn(&format!("refreshing statistics: {e}"));
+        }
+        reconcile_store(db, &ctx, &self_tx, None, unsettled_tries, &shutdown);
+        if let Err(e) = db.drop_empty_loose_roots() {
+            logging::error(&format!("removing unused locations: {e}"));
+        }
+        match db.mark_store_inconsistent().and_then(|n| Ok(n + crate::core::store::sync::mark_members_inconsistent(db)?)) {
+            Ok(n) if n > 0 => logging::info(&format!("{n} item(s) in the library's files don't match their folders; arranging them")),
+            Ok(_) => {}
+            Err(e) => logging::error(&format!("checking the library's files: {e}")),
+        }
+        sync_store(db, &ctx, &self_tx, store_tries);
+        // reconcile_store already reconciles the managed store; only linked locations need a startup scan (which attaches their watchers)
+        for r in db.roots().unwrap_or_default().into_iter().filter(|r| r.enabled && r.kind == RootKind::Linked) {
+            if shutdown.load(Ordering::Relaxed) {
+                break;
+            }
+            scan_one(db, &ctx, watcher, &self_tx, r.id, unsettled_tries, &shutdown);
+        }
+    };
     loop {
         if shutdown.load(Ordering::Relaxed) {
             break;
         }
-        let mut wait = if animated_pending { Duration::from_millis(50) } else { Duration::from_secs(4) };
-        if let Some(ms) = ai_schedule.next_recheck_ms(crate::core::model::now_ms()) {
-            wait = wait.min(Duration::from_millis(ms.max(100)));
+        let mut wait = if !startup_done {
+            gate_deadline.saturating_duration_since(Instant::now()).min(Duration::from_millis(200))
+        } else if animated_pending {
+            Duration::from_millis(50)
+        } else {
+            Duration::from_secs(4)
+        };
+        if startup_done {
+            if let Some(ms) = ai_schedule.next_recheck_ms(crate::core::model::now_ms()) {
+                wait = wait.min(Duration::from_millis(ms.max(100)));
+            }
         }
         let job = match rx.recv_timeout(wait) {
             Ok(ScanJob::Shutdown) => break,
@@ -258,63 +288,76 @@ pub(super) fn scanner_loop(mut db: Db, rx: Receiver<ScanJob>, self_tx: Sender<Sc
         if shutdown.load(Ordering::Relaxed) {
             break;
         }
-        let maint_every = Duration::from_secs(ctx.settings.read().maintenance_minutes.max(5) * 60);
-        if last_maint.elapsed() > maint_every {
-            last_maint = Instant::now();
-            guard("maintenance", || run_maintenance(&mut db, &ctx));
-        }
-        if ctx.backup_dirty.load(Ordering::Relaxed) && !dirty_saved {
-            dirty_saved = db.meta_set("backup_dirty", "1").is_ok();
-        }
-        if Instant::now() >= next_backup_check {
-            next_backup_check = Instant::now() + Duration::from_secs(60);
-            if backup_due(&db, &ctx) {
-                if guard("backup", || run_backup(&db, &ctx, "scheduled")).is_some_and(|r| r.is_ok()) {
-                    dirty_saved = false;
-                } else {
-                    // retried after an hour, not on every check
-                    next_backup_check = Instant::now() + Duration::from_secs(3600);
-                }
+        if !startup_done && (matches!(job, Some(ScanJob::Startup)) || ctx.startup_ready.load(Ordering::Acquire) || Instant::now() >= gate_deadline) {
+            startup_done = true;
+            if !ctx.startup_ready.swap(true, Ordering::AcqRel) {
+                ctx.kick_file_ops();
+                ctx.meta_wake.notify_all();
+            }
+            guard("startup", || run_startup(&mut db, &mut watcher, &mut unsettled_tries, &mut store_tries));
+            if matches!(job, Some(ScanJob::Startup)) {
+                continue;
             }
         }
-        let poll_due = last_auto_import.elapsed() > auto_import_gap;
-        let recheck_due = ai_schedule.next_recheck_ms(crate::core::model::now_ms()) == Some(0);
-        if poll_due || recheck_due {
-            let started = Instant::now();
-            if guard("auto-import", || auto_import(&mut db, &ctx, &mut ai_schedule, poll_due)).is_none() {
-                db.rollback_open();
+        if startup_done {
+            let maint_every = Duration::from_secs(ctx.settings.read().maintenance_minutes.max(5) * 60);
+            if last_maint.elapsed() > maint_every {
+                last_maint = Instant::now();
+                guard("maintenance", || { let _ = run_maintenance(&mut db, &ctx, false); });
             }
-            if poll_due {
-                last_auto_import = Instant::now();
-                // a big watched tree is walked less often: a pass may not take over 5 % of the time
-                auto_import_gap = Duration::from_secs(crate::core::consts::AUTO_IMPORT_POLL_SECS).max(started.elapsed() * 20);
+            if ctx.backup_dirty.load(Ordering::Relaxed) && !dirty_saved {
+                dirty_saved = db.meta_set("backup_dirty", "1").is_ok();
             }
-        }
-        if animated_pending {
-            match db.backfill_animated(ANIMATED_BATCH) {
-                Ok((checked, found)) => {
-                    animated_pending = checked as i64 >= ANIMATED_BATCH;
-                    if !found.is_empty() {
-                        ctx.send(LibEvent::Changed(Changed::shown(&found, Aspect::File)));
+            if Instant::now() >= next_backup_check {
+                next_backup_check = Instant::now() + Duration::from_secs(60);
+                if backup_due(&db, &ctx) {
+                    if guard("backup", || run_backup(&db, &ctx, "scheduled")).is_some_and(|r| r.is_ok()) {
+                        dirty_saved = false;
+                    } else {
+                        // retried after an hour, not on every check
+                        next_backup_check = Instant::now() + Duration::from_secs(3600);
                     }
                 }
-                Err(_) => animated_pending = false,
             }
-        }
-        // removable / network storage: notice roots that come back online or go away
-        if last_online_check.elapsed() > Duration::from_secs(30) {
-            last_online_check = Instant::now();
-            for r in db.roots().unwrap_or_default().into_iter().filter(|r| r.enabled && r.kind != RootKind::Unknown) {
-                // an empty mount point stays offline (see `scan_root`)
-                let now_online = crate::core::system::filesystem::root_online(Path::new(&r.path)) && (r.online || r.explicit_only || std::fs::read_dir(&r.path).is_ok_and(|mut d| d.next().is_some()));
-                if now_online != r.online {
-                    if now_online {
-                        logging::info(&format!("storage for {} is back; reconciling", r.label));
-                        let _ = self_tx.send(ScanJob::Root(r.id));
-                    } else {
-                        let _ = db.set_root_online(r.id, false);
-                        watcher.unwatch(r.id);
-                        ctx.send(LibEvent::Changed(Changed::parts(Parts::LOCATIONS)));
+            let poll_due = last_auto_import.elapsed() > auto_import_gap;
+            let recheck_due = ai_schedule.next_recheck_ms(crate::core::model::now_ms()) == Some(0);
+            if poll_due || recheck_due {
+                let started = Instant::now();
+                if guard("auto-import", || auto_import(&mut db, &ctx, &mut ai_schedule, poll_due)).is_none() {
+                    db.rollback_open();
+                }
+                if poll_due {
+                    last_auto_import = Instant::now();
+                    // a big watched tree is walked less often: a pass may not take over 5 % of the time
+                    auto_import_gap = Duration::from_secs(crate::core::consts::AUTO_IMPORT_POLL_SECS).max(started.elapsed() * 20);
+                }
+            }
+            if animated_pending {
+                match db.backfill_animated(ANIMATED_BATCH) {
+                    Ok((checked, found)) => {
+                        animated_pending = checked as i64 >= ANIMATED_BATCH;
+                        if !found.is_empty() {
+                            ctx.send(LibEvent::Changed(Changed::shown(&found, Aspect::File)));
+                        }
+                    }
+                    Err(_) => animated_pending = false,
+                }
+            }
+            // removable / network storage: notice roots that come back online or go away
+            if last_online_check.elapsed() > Duration::from_secs(30) {
+                last_online_check = Instant::now();
+                for r in db.roots().unwrap_or_default().into_iter().filter(|r| r.enabled && r.kind != RootKind::Unknown) {
+                    // an empty mount point stays offline (see `scan_root`)
+                    let now_online = crate::core::system::filesystem::root_online(Path::new(&r.path)) && (r.online || r.explicit_only || std::fs::read_dir(&r.path).is_ok_and(|mut d| d.next().is_some()));
+                    if now_online != r.online {
+                        if now_online {
+                            logging::info(&format!("storage for {} is back; reconciling", r.label));
+                            let _ = self_tx.send(ScanJob::Root(r.id));
+                        } else {
+                            let _ = db.set_root_online(r.id, false);
+                            watcher.unwatch(r.id);
+                            ctx.send(LibEvent::Changed(Changed::parts(Parts::LOCATIONS)));
+                        }
                     }
                 }
             }
@@ -327,6 +370,7 @@ pub(super) fn scanner_loop(mut db: Db, rx: Receiver<ScanJob>, self_tx: Sender<Sc
                     scan_one(&mut db, &ctx, &mut watcher, &self_tx, r.id, &mut unsettled_tries, &shutdown);
                 }
             }
+            ScanJob::Startup => {}
             ScanJob::Root(id) => scan_one(&mut db, &ctx, &mut watcher, &self_tx, id, &mut unsettled_tries, &shutdown),
             ScanJob::Watch(b) => {
                 let Some(root) = db.root(b.root_id) else { return };
@@ -352,8 +396,10 @@ pub(super) fn scanner_loop(mut db: Db, rx: Receiver<ScanJob>, self_tx: Sender<Sc
                 }
             }
             ScanJob::Maintenance => {
-                run_maintenance(&mut db, &ctx);
-                ctx.send(LibEvent::Done(Said::new("results.maintenance.done", Value::Null, "Maintenance finished")));
+                match run_maintenance(&mut db, &ctx, true) {
+                    Ok(()) => ctx.send(LibEvent::Done(Said::new("results.maintenance.done", Value::Null, "Maintenance finished"))),
+                    Err(e) => ctx.send(LibEvent::Error(Said::new("errors.maintenance.failed", json!({"error": e}), format!("Optimization failed: {e}")))),
+                }
             }
             ScanJob::Backup => {
                 if let Ok(dir) = run_backup(&db, &ctx, "manual") {
@@ -373,18 +419,6 @@ pub(super) fn scanner_loop(mut db: Db, rx: Receiver<ScanJob>, self_tx: Sender<Sc
                 }
             }
             ScanJob::AutoImportWatch(id) => auto_import_watch(&mut db, &ctx, &mut ai_schedule, &id),
-            ScanJob::CheckStore => {
-                reconcile_store(&mut db, &ctx, &self_tx, None, &mut unsettled_tries, &shutdown);
-                if let Err(e) = db.drop_empty_loose_roots() {
-                    logging::error(&format!("removing unused locations: {e}"));
-                }
-                match db.mark_store_inconsistent().and_then(|n| Ok(n + crate::core::store::sync::mark_members_inconsistent(&db)?)) {
-                    Ok(n) if n > 0 => logging::info(&format!("{n} item(s) in the library's files don't match their folders; arranging them")),
-                    Ok(_) => {}
-                    Err(e) => logging::error(&format!("checking the library's files: {e}")),
-                }
-                sync_store(&mut db, &ctx, &self_tx, &mut store_tries);
-            }
             ScanJob::FileOps => {
                 let moved = crate::core::store::recovery::recover(&mut db, &ctx.paths);
                 if !moved.is_empty() {

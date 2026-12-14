@@ -54,17 +54,11 @@ export function pageAnswered(a) {
 }
 
 async function withFrame(role, plugin, page, fn) {
-  const key = `${role}|${plugin}|${page}`
-  let f = PJ.frames.find((x) => x.key === key)
-  if (!f) PJ.frames.push((f = { key, role, plugin, page, used: Date.now(), active: 0 }))
-  f.used = Date.now()
-  f.active++
+  const { key, frame } = await acquireFrame(role, plugin, page)
   try {
-    for (let i = 0; i < 20 && !refs.get(key); i++) await nextTick()
-    return await fn(refs.get(key))
+    return await fn(frame)
   } finally {
-    f.active = Math.max(0, f.active - 1)
-    f.used = Date.now()
+    releaseFrame(key)
   }
 }
 
@@ -166,8 +160,11 @@ export function startPageJobs() {
       } catch {
         /* the library closed meanwhile */
       }
-      const now = Date.now()
-      PJ.frames = PJ.frames.filter((f) => f.active > 0 || now - f.used < CLOSE_AFTER_MS)
+      if (PJ.frames.length) {
+        const now = Date.now()
+        const next = PJ.frames.filter((f) => f.active > 0 || now - f.used < CLOSE_AFTER_MS)
+        if (next.length !== PJ.frames.length) PJ.frames = next
+      }
       setTimeout(tick, busy ? 0 : IDLE_MS)
     }
     tick()

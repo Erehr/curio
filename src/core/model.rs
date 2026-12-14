@@ -674,6 +674,20 @@ pub struct GroupSpan {
     pub count: u32,
 }
 
+/// Item count per asset kind in a search summary.
+#[derive(Clone, Debug, Serialize)]
+pub struct KindCount {
+    pub kind: String,
+    pub count: u32,
+}
+
+/// Total file size and per-kind counts accumulated during a search scan.
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct SearchSummary {
+    pub size: i64,
+    pub kinds: Vec<KindCount>,
+}
+
 /// Which part of the library the grid shows.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Scope {

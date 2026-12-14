@@ -8,7 +8,6 @@ use std::path::{Path, PathBuf};
 
 use crate::core::db::{fold_path, Db, DbResult};
 use crate::core::system::filesystem;
-use crate::core::import::insert_managed_file;
 use crate::core::import::managed_root;
 use crate::core::library::paths::LibraryPaths;
 use crate::core::system::logging;
@@ -87,7 +86,8 @@ pub fn reconcile(db: &mut Db, paths: &LibraryPaths, only: Option<&[PathBuf]>, li
     out.changed.extend(store::recovery::recover(db, paths));
     let root = managed_root(db, paths)?;
     let mut disk: HashMap<String, OnDisk> = HashMap::new();
-    let known: Vec<Placement> = match only {
+    let full_scan = only.is_none();
+    let mut known: Vec<Placement> = match only {
         None => {
             walk(paths, "", &mut disk);
             db.placements()?
@@ -118,18 +118,20 @@ pub fn reconcile(db: &mut Db, paths: &LibraryPaths, only: Option<&[PathBuf]>, li
             db.placements_matching(&scope)?
         }
     };
-    let ids: Vec<i64> = known.iter().map(|p| p.id).collect();
     if known.iter().any(|p| !disk.contains_key(&p.rel_path)) {
-        follow_folder_moves(db, paths, &ids, &disk, &mut out)?;
+        if follow_folder_moves(db, paths, &known, &disk, &mut out)? {
+            known = if full_scan { db.placements()? } else { known.iter().filter_map(|p| db.placement(p.id)).collect() };
+        }
     }
-    follow_files(db, paths, root, &ids, &mut disk, links, now, &mut out)?;
+    follow_files(db, paths, root, known, full_scan, &mut disk, links, now, &mut out)?;
     out.changed.sort();
     out.changed.dedup();
     Ok(out)
 }
 
 /// A library folder whose directory is gone while its files turn up, by identity and with the same layout, under one other directory: the folder moved or was renamed there.
-fn follow_folder_moves(db: &mut Db, paths: &LibraryPaths, ids: &[i64], disk: &HashMap<String, OnDisk>, out: &mut Reconciled) -> DbResult<()> {
+fn follow_folder_moves(db: &mut Db, paths: &LibraryPaths, known: &[Placement], disk: &HashMap<String, OnDisk>, out: &mut Reconciled) -> DbResult<bool> {
+    let mut moved_any = false;
     // links of one item share an identity, so one key can have several paths
     let mut by_key: HashMap<&str, Vec<&str>> = HashMap::new();
     for (r, d) in disk {
@@ -144,6 +146,7 @@ fn follow_folder_moves(db: &mut Db, paths: &LibraryPaths, ids: &[i64], disk: &Ha
     };
     // parents first: moving one takes its subfolders along
     folders.sort_by_key(|(_, d): &(i64, String)| d.matches('/').count());
+    let mut current: Vec<Placement> = known.to_vec();
     for (fid, _) in folders {
         let Some(dir) = db.conn.query_row("SELECT dir FROM folders WHERE id = ?", [fid], |r| r.get::<_, Option<String>>(0)).ok().flatten() else { continue };
         let abs_dir = store::abs(paths, &dir);
@@ -153,7 +156,7 @@ fn follow_folder_moves(db: &mut Db, paths: &LibraryPaths, ids: &[i64], disk: &Ha
         let prefix = format!("{dir}/");
         let mut target: Option<String> = None;
         let mut agree = true;
-        for p in ids.iter().filter_map(|id| db.placement(*id)).filter(|p| p.rel_path.starts_with(&prefix) && !disk.contains_key(&p.rel_path)) {
+        for p in current.iter().filter(|p| p.rel_path.starts_with(&prefix) && !disk.contains_key(&p.rel_path)) {
             let Some(key) = fsys_key_of(db, p.asset_id) else { continue };
             let Some(found) = by_key.get(key.as_str()) else { continue };
             let tail = &p.rel_path[prefix.len()..];
@@ -181,17 +184,23 @@ fn follow_folder_moves(db: &mut Db, paths: &LibraryPaths, ids: &[i64], disk: &Ha
         };
         let name: String = db.conn.query_row("SELECT name FROM folders WHERE id = ?", [fid], |r| r.get(0)).map_err(|e| e.to_string())?;
         let new_name = if store::is_variant(base_of(&to), &store::clean_name(&name, true)) { name } else { base_of(&to).to_string() };
-        let moved: Vec<AssetId> = ids.iter().filter_map(|id| db.placement(*id)).filter(|p| p.rel_path.starts_with(&prefix)).map(|p| p.asset_id).collect();
+        let moved: Vec<AssetId> = current.iter().filter(|p| p.rel_path.starts_with(&prefix)).map(|p| p.asset_id).collect();
         db.tx(|db| {
             db.move_placement_dir(&dir, &to)?;
             db.move_folder_dirs(&dir, &to)?;
             db.conn.execute("UPDATE folders SET name = ?, parent_id = ? WHERE id = ?", rusqlite::params![new_name, parent, fid]).map_err(|e| e.to_string())?;
             Ok(())
         })?;
+        for p in &mut current {
+            if let Some(rest) = p.rel_path.strip_prefix(&prefix) {
+                p.rel_path = format!("{to}/{rest}");
+            }
+        }
+        moved_any = true;
         logging::info(&format!("the folder {dir} was moved to {to} outside Curio; the library folder follows"));
         out.changed.extend(moved);
     }
-    Ok(())
+    Ok(moved_any)
 }
 
 /// The identity recorded for an item's data (the same for all its linked placements).
@@ -255,9 +264,31 @@ fn member_moved(db: &mut Db, p: &Placement, rel: &str, d: &OnDisk) -> DbResult<(
     })
 }
 
+struct AssetSnap {
+    rel_path: String,
+    size: i64,
+    mtime: Option<i64>,
+    status: Availability,
+    file_key: Option<String>,
+    in_store: bool,
+}
+
+fn asset_snap_row(r: &rusqlite::Row) -> rusqlite::Result<(AssetId, AssetSnap)> {
+    Ok((
+        r.get(0)?,
+        AssetSnap {
+            rel_path: r.get(1)?,
+            size: r.get(2)?,
+            mtime: r.get(3)?,
+            status: Availability::from_i64(r.get(4)?),
+            file_key: r.get(5)?,
+            in_store: r.get::<_, i64>(6)? != 0,
+        },
+    ))
+}
+
 #[allow(clippy::too_many_arguments)]
-fn follow_files(db: &mut Db, paths: &LibraryPaths, root: i64, ids: &[i64], disk: &mut HashMap<String, OnDisk>, links: bool, now: i64, out: &mut Reconciled) -> DbResult<()> {
-    let known: Vec<Placement> = ids.iter().filter_map(|id| db.placement(*id)).collect();
+fn follow_files(db: &mut Db, paths: &LibraryPaths, root: i64, mut known: Vec<Placement>, full_scan: bool, disk: &mut HashMap<String, OnDisk>, links: bool, now: i64, out: &mut Reconciled) -> DbResult<()> {
     // an interrupted relink left the new link beside its place
     for p in &known {
         if !disk.contains_key(&p.rel_path) {
@@ -269,8 +300,10 @@ fn follow_files(db: &mut Db, paths: &LibraryPaths, root: i64, ids: &[i64], disk:
             }
         }
     }
+    let exact_known: HashSet<String> = known.iter().map(|p| p.rel_path.clone()).collect();
     let missing: Vec<Placement> = known.iter().filter(|p| !disk.contains_key(&p.rel_path)).cloned().collect();
-    let mut fresh: HashMap<String, OnDisk> = disk.iter().filter(|(r, _)| db.placement_at(r).is_none_or(|p| p.rel_path != **r)).map(|(r, d)| (r.clone(), d.clone())).collect();
+    let mut fresh: HashMap<String, OnDisk> = disk.iter().filter(|(r, _)| !exact_known.contains(r.as_str())).map(|(r, d)| (r.clone(), d.clone())).collect();
+    let mut placements_mutated = false;
     // moved or renamed: the same file under another name
     let mut gone = vec![];
     for p in missing {
@@ -280,6 +313,7 @@ fn follow_files(db: &mut Db, paths: &LibraryPaths, root: i64, ids: &[i64], disk:
             Some(rel) => {
                 let d = fresh.remove(&rel).unwrap();
                 move_to(db, &p, &rel, &d)?;
+                placements_mutated = true;
                 out.changed.push(p.asset_id);
             }
             None => gone.push(p),
@@ -294,6 +328,7 @@ fn follow_files(db: &mut Db, paths: &LibraryPaths, root: i64, ids: &[i64], disk:
                 db.remove_placement(p.id)?;
                 db.mark_store_dirty(&[p.asset_id])
             })?;
+            placements_mutated = true;
         } else if others_here {
             db.tx(|db| {
                 db.remove_placement(p.id)?;
@@ -306,6 +341,7 @@ fn follow_files(db: &mut Db, paths: &LibraryPaths, root: i64, ids: &[i64], disk:
                 }
                 Ok(())
             })?;
+            placements_mutated = true;
         } else {
             db.set_status(&[p.asset_id], Availability::Missing)?;
         }
@@ -340,47 +376,74 @@ fn follow_files(db: &mut Db, paths: &LibraryPaths, root: i64, ids: &[i64], disk:
             if let Some(id) = back {
                 if let Some(p) = db.placements_of(id)?.into_iter().next() {
                     move_to(db, &p, &rel, &d)?;
+                    placements_mutated = true;
                     out.changed.push(id);
                     continue;
                 }
             }
             let folder = folder_of_dir(db, parent_of(&rel))?;
-            match db.tx(|db| insert_managed_file(db, paths, root, &abs, None, folder)) {
+            match crate::core::import::probe_managed_file(paths, &abs).and_then(|scanned| db.tx(|db| crate::core::import::insert_scanned_managed_file(db, root, &scanned, None, folder))) {
                 Ok(id) => out.adopted.push(id),
                 Err(e) => out.problems.push(format!("{rel}: {e}")),
             }
         }
     }
     // replaced or edited: present placements whose file changed
-    let mut touched_assets: Vec<AssetId> = ids.iter().filter_map(|id| db.placement(*id)).filter(|p| disk.contains_key(&p.rel_path)).map(|p| p.asset_id).collect();
+    if placements_mutated {
+        known = if full_scan { db.placements()? } else { known.iter().filter_map(|p| db.placement(p.id)).collect() };
+    }
+    let mut touched_assets: Vec<AssetId> = known.iter().filter(|p| disk.contains_key(&p.rel_path)).map(|p| p.asset_id).collect();
     touched_assets.sort();
     touched_assets.dedup();
-    for asset in touched_assets {
-        match follow_content(db, paths, asset, disk, links) {
-            Ok(true) => out.changed.push(asset),
-            Ok(false) => {}
-            Err(e) => out.problems.push(e),
+    if touched_assets.is_empty() {
+        return Ok(());
+    }
+    if full_scan {
+        let mut by_asset: HashMap<AssetId, Vec<Placement>> = HashMap::with_capacity(touched_assets.len());
+        for p in known {
+            by_asset.entry(p.asset_id).or_default().push(p);
+        }
+        let snaps: HashMap<AssetId, AssetSnap> = {
+            let mut st = db.conn.prepare("SELECT a.id, a.rel_path, a.size, a.mtime, a.status, a.file_key, r.kind = 'managed' FROM assets a JOIN roots r ON r.id = a.root_id WHERE a.id IN (SELECT DISTINCT asset_id FROM placements)").map_err(|e| e.to_string())?;
+            let q = st.query_map([], asset_snap_row).map_err(|e| e.to_string())?;
+            q.filter_map(|r| r.ok()).collect()
+        };
+        for asset in touched_assets {
+            let Some(snap) = snaps.get(&asset) else { continue };
+            let all = by_asset.get(&asset).map(Vec::as_slice).unwrap_or(&[]);
+            match follow_content_with(db, paths, asset, snap, all, disk, links) {
+                Ok(true) => out.changed.push(asset),
+                Ok(false) => {}
+                Err(e) => out.problems.push(e),
+            }
+        }
+    } else {
+        for asset in touched_assets {
+            let Some((_, snap)) = db.conn.query_row("SELECT a.id, a.rel_path, a.size, a.mtime, a.status, a.file_key, r.kind = 'managed' FROM assets a JOIN roots r ON r.id = a.root_id WHERE a.id = ?", [asset], asset_snap_row).ok() else { continue };
+            let all = db.placements_of(asset)?;
+            // watcher batches only contain changed paths; stat sibling placements so safe-saves relink siblings and edits to non-primary placements still update the item
+            for p in &all {
+                if !disk.contains_key(&p.rel_path) {
+                    if let Ok(st) = filesystem::stat(&store::abs(paths, &p.rel_path)) {
+                        disk.insert(p.rel_path.clone(), OnDisk { key: st.file_key, size: st.size as i64, mtime: st.mtime });
+                    }
+                }
+            }
+            match follow_content_with(db, paths, asset, &snap, &all, disk, links) {
+                Ok(true) => out.changed.push(asset),
+                Ok(false) => {}
+                Err(e) => out.problems.push(e),
+            }
         }
     }
     Ok(())
 }
 
 /// An item whose linked placements no longer share one file (an editor saved one by replacing it): the newest wins and the others become links to it, their old files going to the Recycle Bin. An item edited in place gets its size, date and thumbnail renewed.
-fn follow_content(db: &mut Db, paths: &LibraryPaths, asset: AssetId, disk: &mut HashMap<String, OnDisk>, links: bool) -> DbResult<bool> {
-    let a = db.asset(asset)?.ok_or("no such item")?;
-    let all = db.placements_of(asset)?;
-    // watcher batches only contain changed paths; stat sibling placements so safe-saves relink siblings and edits to non-primary placements still update the item
-    for p in &all {
-        if !disk.contains_key(&p.rel_path) {
-            if let Ok(st) = filesystem::stat(&store::abs(paths, &p.rel_path)) {
-                disk.insert(p.rel_path.clone(), OnDisk { key: st.file_key, size: st.size as i64, mtime: st.mtime });
-            }
-        }
-    }
+fn follow_content_with(db: &mut Db, paths: &LibraryPaths, asset: AssetId, a: &AssetSnap, all: &[Placement], disk: &HashMap<String, OnDisk>, links: bool) -> DbResult<bool> {
     let here: Vec<&Placement> = all.iter().filter(|p| disk.contains_key(&p.rel_path)).collect();
-    if !db.in_store(asset) {
-        let key = fsys_key_of(db, asset);
-        if here.iter().any(|p| disk[&p.rel_path].size != a.size || (p.linked && disk[&p.rel_path].key != key)) {
+    if !a.in_store {
+        if here.iter().any(|p| disk[&p.rel_path].size != a.size || (p.linked && disk[&p.rel_path].key != a.file_key)) {
             db.mark_store_dirty(&[asset])?;
         }
         return Ok(false);

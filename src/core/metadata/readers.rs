@@ -145,7 +145,7 @@ const BOOK_KEYS: &[&str] = &["pages", "words", "title", "author", "series", "ser
 const MODEL_KEYS: &[&str] = &["model_triangles", "model_width", "model_depth", "model_height", "model_unit", "model_textured", "model_vertices", "model_objects"];
 
 // A reader's version goes up when what it reads from the same file changes; each library then reads that reader's files again once.
-const EXIF_VERSION: u32 = 1;
+const EXIF_VERSION: u32 = 2;
 const ADDRESS_VERSION: u32 = 1;
 const SONG_VERSION: u32 = 1;
 const SOUND_VERSION: u32 = 1;
@@ -247,7 +247,7 @@ fn builtin_reader(id: &str, owner: &str, exts: &[&str], keys: &[&str], version: 
 pub fn builtin() -> Vec<Reader> {
     use crate::core::formats::{audio, book as book_family, font as font_family, model3d, video as video_family};
     let mut v = vec![
-        builtin_reader("address", "builtin.format.document", &["url", "webloc"], &[], ADDRESS_VERSION, address),
+        builtin_reader("address", "builtin.format.link", &["url", "webloc"], &[], ADDRESS_VERSION, address),
         builtin_reader("exif", EXIF_OWNER, PICTURE_EXTS, EXIF_KEYS, EXIF_VERSION, image_exif),
         builtin_reader("fonts", FONT_OWNER, font_family::FAMILY.exts, FONT_KEYS, FONTS_VERSION, font),
         builtin_reader("comics", BOOK_OWNER, book_family::COMIC_EXTS, COMIC_KEYS, COMICS_VERSION, comic),

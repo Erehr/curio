@@ -59,7 +59,6 @@ export class FixedBook extends PagesReading {
       menu: (p) => this.menu(p, [p]),
     }
     const source = book.pdf ? new PdfSource(book, on) : new FrameSource(book, on)
-    this.shell.side.setTabs(['contents', 'bookmarks', ...(source.urlOf ? ['pages'] : []), 'search'])
     this.found = book.dir === 'rtl' ? { rtl: true } : {}
     this.contents = flatten(book, book.toc)
     // the numbers printed on a PDF's pages, where they aren't the pages' own
@@ -125,7 +124,7 @@ export class FixedBook extends PagesReading {
 
   pageLabel() {
     const label = this.labels?.[this.place.page]
-    return label && label !== String(this.place.page + 1) ? ` · ${t('reader.places.pageShort', { page: label })}` : ''
+    return label && label !== String(this.place.page + 1) ? t('reader.places.pageShort', { page: label }) : ''
   }
 
   moreLabels() {

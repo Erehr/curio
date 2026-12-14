@@ -1,7 +1,6 @@
 //! Editing items: their fields, names, groups, trash and files.
 
 use crate::core::api::operations::write;
-use std::collections::HashMap;
 use std::path::PathBuf;
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -387,15 +386,18 @@ pub(super) fn item_replace_file(c: &Ctx, p: ReplaceFile) -> ApiResult {
         }
         _ => return Err(bad("Give either `path` or `data`")),
     };
-    let src = from.clone();
     let out = job_for(c, FILE_WAIT, move |db, ctx| {
-        crate::core::store::journal::replace_with(db, id, &src)?;
-        crate::core::store::relink(db, &ctx.paths, id)?;
+        let res = (|| -> Result<(), String> {
+            crate::core::store::journal::replace_with(db, id, &from)?;
+            crate::core::store::relink(db, &ctx.paths, id)?;
+            Ok(())
+        })();
+        if temporary {
+            let _ = std::fs::remove_file(&from);
+        }
+        res?;
         Ok(((), Changed::files(&[id])))
     });
-    if temporary {
-        let _ = std::fs::remove_file(&from);
-    }
     out?;
     Ok(done())
 }
@@ -447,13 +449,12 @@ pub(super) struct SetThumbnail {
 }
 
 pub(super) fn item_set_thumbnail(c: &Ctx, p: SetThumbnail) -> ApiResult {
-    let img = match (&p.path, &p.data) {
-        (Some(path), _) => may_name(c, std::slice::from_ref(path)).and_then(|_| image::open(path).map_err(|e| bad(format!("Couldn't read {path} as a picture: {e}"))))?,
-        (None, Some(d)) => image::load_from_memory(&base64_bytes(d)?).map_err(|e| bad(format!("`data` isn't a picture: {e}")))?,
+    let t = match (&p.path, &p.data) {
+        (Some(path), _) => may_name(c, std::slice::from_ref(path)).and_then(|_| thumbs::custom_thumbnail_from_path(std::path::Path::new(path)).map_err(|e| bad(format!("Couldn't read {path} as a picture: {e}"))))?,
+        (None, Some(d)) => thumbs::custom_thumbnail_from_bytes(&base64_bytes(d)?).map_err(|e| bad(format!("`data` isn't a picture: {e}")))?,
         (None, None) => return Err(bad("Give a picture as `path` or `data`")),
     };
     let ids = items_of(c, &p.ids)?;
-    let t = thumbs::custom_thumbnail(&img)?;
     let dir = with_library(c.host, |lib| Ok(lib.paths().thumbs.clone()))?;
     write(c, move |db| edits::custom_thumbnail(db, &dir, &ids, &t))
 }
@@ -499,29 +500,21 @@ pub(super) fn item_refresh_palette(c: &Ctx, p: Items) -> ApiResult {
 
 pub(super) fn item_duplicate(c: &Ctx, p: Items) -> ApiResult {
     let ids = ids_of(c, &p.ids)?;
+    let (style, lp) = with_library(c.host, |lib| Ok((lib.settings().name_suffix, lib.paths().clone())))?;
     let plan = read(c.host, |db| {
-        let fields: HashMap<i64, FieldDef> = db.fields()?.into_iter().map(|f| (f.id, f)).collect();
+        let list = db.assets(&db.items_of(&ids)?)?;
+        let metas = crate::core::export::transfer_json(db, Some(&lp.thumbs), &list);
         let mut out = Vec::new();
-        for a in db.assets(&db.items_of(&ids)?)? {
+        for (a, (_, meta)) in list.into_iter().zip(metas) {
             let folders: Vec<i64> = db.asset_folders(a.id)?.into_iter().map(|f| f.id).collect();
-            out.push((PathBuf::from(&a.abs_path), crate::core::export::asset_json(db, &a, &fields), folders, a.id));
+            out.push((PathBuf::from(&a.abs_path), meta, folders, a.id));
         }
         Ok(out)
     })?;
-    let (style, lp) = with_library(c.host, |lib| Ok((lib.settings().name_suffix, lib.paths().clone())))?;
     let made = job_for(c, FILE_WAIT, move |db, _| {
         let mut made = Vec::new();
         for (src, meta, folders, from) in &plan {
-            // the copy and its row first, then metadata and the other folders; a crash between leaves an item without them, never a lost file
-            let (id, _) = crate::core::import::import_one(db, &lp, crate::core::import::Incoming::File(src), &crate::core::system::filesystem::name_of(src), folders.first().copied(), OnClash::Keep, style, None)?;
-            db.tx(|db| {
-                crate::core::import::apply_incoming(db, id, meta)?;
-                for f in folders.iter().skip(1) {
-                    db.add_to_folder(&[id], *f)?;
-                }
-                Ok(())
-            })?;
-            crate::core::import::copy_members(db, &lp, *from, id, style)?;
+            let id = crate::core::import::duplicate_one(db, &lp, *from, src, &crate::core::system::filesystem::name_of(src), meta, folders, style)?;
             made.push(id);
         }
         let out = uids(db, &made)?;
@@ -546,12 +539,12 @@ fn send_to_library(c: &Ctx, p: ToLibrary, then_trash: bool) -> ApiResult {
         return Err(unreachable_library(&target));
     }
     let ids = items_of(c, &p.ids)?;
+    let thumbs_dir = with_library(c.host, |lib| Ok(lib.paths().thumbs.clone()))?;
     let (files, meta) = read(c.host, |db| {
-        let fields: HashMap<i64, FieldDef> = db.fields()?.into_iter().map(|f| (f.id, f)).collect();
         let list = db.assets(&ids)?;
         // the files grouped into them go along, and are grouped again where they arrive
         let files: Vec<PathBuf> = db.with_members(&ids)?.iter().filter_map(|i| db.abs_path(*i)).collect();
-        Ok((files, list.iter().map(|a| instance::transfer_key(&a.abs_path)).zip(crate::core::export::assets_json(db, &list, &fields)).collect::<Vec<_>>()))
+        Ok((files, crate::core::export::transfer_json(db, Some(&thumbs_dir), &list)))
     })?;
     if files.is_empty() {
         return Err(said("failed", "errors.files.allMissing", Value::Null, "Those files are missing or offline"));

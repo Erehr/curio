@@ -30,7 +30,7 @@ import { widgetEmpty } from '../library/itemSelectors.js'
 // to read. Widgets about the selection only show while they apply.
 // `popup`: drawn inside the popup of its own icon, open in full and with nothing of the edit mode.
 const props = defineProps({ id: String, zone: String, index: Number, mode: String, popup: Boolean })
-const BROWSE = ['header', 'libswitcher', 'libcard', 'favorites', 'smart', 'folders', 'tags', 'locations', 'libraries', 'panels', 'libfilter', 'b.menu', 'b.add', 'b.libswitch', 'b.library', 'm.quick', 'm.favorites', 'm.smart', 'm.folders', 'm.tags', 'm.locations', 'm.libraries']
+const BROWSE = ['libswitcher', 'libcard', 'favorites', 'smart', 'folders', 'tags', 'locations', 'libraries', 'panels', 'libfilter', 'b.menu', 'b.add', 'b.libswitch', 'b.library', 'm.quick', 'm.favorites', 'm.smart', 'm.folders', 'm.tags', 'm.locations', 'm.libraries']
 const base = computed(() => baseOf(props.id))
 const info = computed(() => widgetInfo(props.id, S.contrib, S.sidebar.fields, S.actions))
 const applies = computed(() => {
@@ -54,6 +54,8 @@ const viewOff = computed(() => !!info.value?.display && !S.customize && L().layo
 // in-document search, contents and bookmarks show only while the open viewer supplies them
 const searchOff = computed(() => base.value === 'v.search' && !S.customize && !viewerSearch.available)
 const navOff = computed(() => !S.customize && ((base.value === 'v.contents' && (!viewerNav.available || !viewerNav.contents.length)) || (base.value === 'v.bookmarks' && !viewerNav.available)))
+// a viewer's widget in a kind's Inspector waits for an item of it to be open, as the grid's selection shares that Inspector
+const viewerOff = computed(() => !S.customize && !S.viewer && info.value?.group === 'viewer')
 const headOnly = computed(() => !props.popup && S.customize && props.mode !== 'bar' && (info.value?.scroll || info.value?.when))
 // too wide for where it sits: its icon, opening it in a popup (in a toolbar a widget about the selection waits, greyed; in a compact sidebar it hides like in an open one)
 const collapsed = computed(() => {
@@ -61,6 +63,7 @@ const collapsed = computed(() => {
   const form = formOf(info.value)
   return (props.mode === 'rail' && (form === 'panel' || form === 'inline')) || (props.mode === 'bar' && form === 'panel')
 })
+const panelPad = computed(() => props.mode === 'panel' && !props.popup && !info.value?.scroll && ['launcher', 'inline'].includes(formOf(info.value)))
 
 function dragPart(e) {
   beginDrag(e, {
@@ -74,7 +77,7 @@ function dragPart(e) {
       }
       saveUi()
     },
-  }, info.value?.label || props.id, { sort: (t) => t.startsWith('zone:'), lift: e.currentTarget.closest('.slot'), accept: (t) => t === 'palette' || (t.startsWith('zone:') && fitsZone(info.value, t.split(':')[1])) })
+  }, info.value?.label || props.id, { sort: (t) => t.startsWith('zone:'), lift: e.currentTarget.closest('.slot'), radius: info.value?.isRow ? '0' : undefined, wide: !!info.value?.isRow, accept: (t) => t === 'palette' || (t.startsWith('zone:') && fitsZone(info.value, t.split(':')[1])) })
 }
 function remove() {
   hidePart(editZones(), props.id)
@@ -83,9 +86,9 @@ function remove() {
 </script>
 
 <template>
-  <div v-if="info && (applies || S.customize || (collapsed && mode === 'bar')) && !empty && !filtersOff && !toolOff && !viewOff && !searchOff && !navOff" class="slot" :class="['part-' + base.replace('.', '-'), { 'popup-part': popup }]" :data-drop="S.customize && !popup ? `zone:${zone}:${index}` : undefined">
+  <div v-if="info && (applies || S.customize || (collapsed && mode === 'bar')) && !empty && !filtersOff && !toolOff && !viewOff && !searchOff && !navOff && !viewerOff" class="slot" :class="['part-' + base.replace('.', '-'), { 'popup-part': popup, 'panel-pad': panelPad }]" :data-drop="S.customize && !popup ? `zone:${zone}:${index}` : undefined">
     <LayoutZoneSlotCollapsedWidget v-if="collapsed" :id="base" :info="info" :mode="mode" :disabled="!applies && !S.customize" :keep="kept ? keep : null"><LayoutZoneSlot v-if="!kept" :id="id" :zone="zone" :index="index" mode="panel" popup /></LayoutZoneSlotCollapsedWidget>
-    <div v-else-if="headOnly" class="edit-head"><AppIcon :name="info.icon" :size="16" /><span class="ellipsis grow">{{ info.label }}</span><AppIcon name="chevron-right" :size="15" class="faint" /></div>
+    <div v-else-if="headOnly" class="edit-head"><AppIcon :name="info.icon" :size="16" /><span class="ellipsis grow">{{ info.label }}</span></div>
     <template v-else>
       <div v-if="info.fixed" class="pin-line"><AppIcon name="pin" :size="12" />{{ base === 'pin.top' ? $t('layout.pinTop') : $t('layout.pinBottom') }}</div>
       <div v-else-if="base === 'gap'" class="room-gap" />
@@ -108,7 +111,7 @@ function remove() {
     <!-- the pinned edges stay where they are: widgets move across them -->
     <div v-if="S.customize && !popup && !info.fixed" class="slot-over" :class="{ 'row-grip': base === 'row' }" :title="info.label" @pointerdown="dragPart">
       <AppIcon v-if="base === 'row'" name="grip-vertical" :size="14" />
-      <button class="slot-x" v-tooltip="$t('common.remove')" @pointerdown.stop @click="remove"><AppIcon name="x" :size="11" /></button>
+      <button class="slot-x" data-drag-skip v-tooltip="$t('common.remove')" @pointerdown.stop @click="remove"><AppIcon name="x" :size="11" /></button>
     </div>
   </div>
   <Teleport v-if="kept" to="body">

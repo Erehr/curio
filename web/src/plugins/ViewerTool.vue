@@ -28,8 +28,57 @@ const tip = computed(() => {
 })
 
 // right to left, the slider's start is on the right
-const flip = (v) => (slider.value.dir === 'rtl' ? slider.value.max + slider.value.min - v : v)
-const sliderValue = computed({ get: () => flip(valueOf(slider.value)), set: (v) => send(slider.value.id, flip(v)) })
+const scrubSlider = computed(() => label.value?.scrub || (label.value && slider.value ? slider.value : null))
+const activeSlider = computed(() => scrubSlider.value || slider.value)
+const flip = (v) => (activeSlider.value.dir === 'rtl' ? activeSlider.value.max + activeSlider.value.min - v : v)
+const sliderValue = computed({ get: () => flip(valueOf(activeSlider.value)), set: (v) => send(activeSlider.value.id, flip(v)) })
+// a label paired with a scrub range (such as Reader's progress) draws as a compact readout: drag left or right to scrub
+const scrub = computed(() => !!scrubSlider.value)
+const DRAG_STILL_PX = 3
+let endScrub = null
+function scrubDrag(e) {
+  if (S.customize || !scrubSlider.value || (e.button !== 0 && e.button !== 2)) return
+  const sl = scrubSlider.value
+  const el = e.currentTarget
+  const sx = e.clientX
+  const start = valueOf(sl)
+  const span = Math.max(1, sl.max - sl.min)
+  const pxRange = Math.max(240, Math.min(480, span * 12))
+  const step = sl.step || 1
+  const dir = sl.dir === 'rtl' ? -1 : 1
+  const prevCursor = document.documentElement.style.cursor
+  let dragged = false
+  const move = (ev) => {
+    const dx = ev.clientX - sx
+    if (!dragged && Math.abs(dx) < DRAG_STILL_PX) return
+    if (!dragged) {
+      document.documentElement.style.cursor = 'ew-resize'
+      el.style.cursor = 'ew-resize'
+      try { el.setPointerCapture(e.pointerId) } catch {}
+    }
+    dragged = true
+    const raw = start + ((dx * dir) / pxRange) * span
+    const stepped = Math.round((raw - sl.min) / step) * step + sl.min
+    send(sl.id, Math.min(sl.max, Math.max(sl.min, stepped)))
+  }
+  const clean = () => {
+    window.removeEventListener('pointermove', move)
+    window.removeEventListener('pointerup', up)
+    window.removeEventListener('pointercancel', up)
+    if (dragged) {
+      document.documentElement.style.cursor = prevCursor
+      el.style.cursor = ''
+      try { el.releasePointerCapture(e.pointerId) } catch {}
+    }
+    endScrub = null
+  }
+  const up = () => clean()
+  endScrub?.()
+  endScrub = clean
+  window.addEventListener('pointermove', move)
+  window.addEventListener('pointerup', up)
+  window.addEventListener('pointercancel', up)
+}
 
 const pop = ref()
 const open = ref(false)
@@ -43,7 +92,10 @@ function clicked(e) {
 watch(() => !!button.value?.panel, (has) => !has && pop.value?.hide())
 const hide = () => pop.value?.hide()
 window.addEventListener('curio-frame-down', hide)
-onBeforeUnmount(() => window.removeEventListener('curio-frame-down', hide))
+onBeforeUnmount(() => {
+  endScrub?.()
+  window.removeEventListener('curio-frame-down', hide)
+})
 
 const shown = (c, v) => `${numberText(v, { digits: Number.isInteger(c.step) ? 0 : String(c.step).split('.')[1]?.length || 1, fixed: true, grouping: false })}${c.unit || ''}`
 </script>
@@ -51,8 +103,11 @@ const shown = (c, v) => `${numberText(v, { digits: Number.isInteger(c.step) ? 0 
 <template>
   <span v-if="stand" class="icon-btn v-tool-stand" :data-tool="id" v-tooltip.bottom="tool.title"><AppIcon :name="tool.icon || 'puzzle'" :size="18" /></span>
   <span v-else-if="label || slider || button" class="v-tool">
-    <span v-if="label" class="faint mono v-tool-text" :data-tool-text="id">{{ label.text }}</span>
-    <Slider v-if="slider" v-model="sliderValue" :min="slider.min" :max="slider.max" :step="slider.step" class="v-tool-slider" :aria-label="slider.label" v-tooltip.bottom="slider.label" />
+    <button v-if="scrub" type="button" class="icon-btn mono v-tool-scrub" :data-tool-text="id" v-tooltip.bottom="label.tip || scrubSlider.label" @pointerdown="scrubDrag" @contextmenu.prevent>{{ label.text }}</button>
+    <template v-else>
+      <span v-if="label" class="faint mono v-tool-text" :data-tool-text="id" v-tooltip.bottom="label.tip || undefined">{{ label.text }}</span>
+      <Slider v-if="slider" v-model="sliderValue" :min="slider.min" :max="slider.max" :step="slider.step" class="v-tool-slider" :aria-label="slider.label" v-tooltip.bottom="slider.label" />
+    </template>
     <button v-if="button" class="icon-btn" :class="{ on: button.on || (button.panel && open) }" :data-tool="id" v-tooltip.bottom="tip" @click="clicked" @contextmenu.prevent.stop="!button.panel && toolClicked(id, $event)"><AppIcon v-if="button.icon" :name="button.icon" :size="18" /><span v-else>{{ button.label }}</span></button>
     <Popover v-if="button?.panel" ref="pop" class="tool-panel-pop" @show="open = true" @hide="open = false">
       <div class="tool-panel">
@@ -91,6 +146,7 @@ const shown = (c, v) => `${numberText(v, { digits: Number.isInteger(c.step) ? 0 
 <style>
 .v-tool { display: inline-flex; align-items: center; min-width: 0; }
 .v-tool-text { margin: 0 calc(0.42rem * var(--g)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40ch; }
+.v-tool-scrub { white-space: nowrap; touch-action: none; }
 /* the handle stands half its width past either end of the track, at the first and last value; the margins keep it clear of the text beside it */
 .v-tool-slider { width: round(9.79rem, 1px); margin: 0 calc(0.7rem * var(--g) + 0.77rem) 0 calc(0.7rem * var(--g) + 0.77rem); }
 .v-tool-stand { opacity: .55; }

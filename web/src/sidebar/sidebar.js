@@ -1,7 +1,7 @@
 // The sidebar's lists and what selecting in them does.
 import { reactive } from 'vue'
 import { call, errorText } from '../platform/ipc.js'
-import { setFormatsOff, setPagedExts } from '../formats/index.js'
+import { setPagedExts } from '../formats/index.js'
 import { t } from '../shared/i18n.js'
 import { rem } from '../shared/rem.js'
 import { S, folderOpen, rootOpen, smartOpen } from '../app/state.js'
@@ -170,7 +170,6 @@ export async function refreshSidebar() {
     if (before !== null && before !== rootAccessKey()) invalidateItems([...S.items.keys()])
     rawContrib = contrib
     S.contrib = localizeContrib(rawContrib)
-    setFormatsOff(S.contrib.disabledExts)
     setPagedExts(S.contrib.pageThumbExts)
   } catch (e) {
     toast(errorText(e), 'error')

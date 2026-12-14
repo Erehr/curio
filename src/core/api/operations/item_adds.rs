@@ -373,24 +373,40 @@ fn settle(db: &mut Db, ctx: &LibCtx, place: &Placing, made: &Made, how: &'static
     Ok((answer, changed))
 }
 
-/// Imports a finished download on the library's job: its piece of the call's answer (`{ ids, errors, duplicates }`), and the change to publish.
-pub(crate) fn import_download(db: &mut Db, ctx: &LibCtx, rec: &downloads::Record, outcome: downloads::Outcome, thumb: Option<&crate::core::thumbs::CustomThumb>) -> (Value, Changed) {
+fn prepare_download_place(db: &Db, rec: &downloads::Record) -> Placing {
     let mut place: Placing = serde_json::from_value(rec.place.clone()).unwrap_or_default();
     // a folder deleted while the file came is left out; with none left, the item goes to the top level
     if let Ok(have) = db.folders() {
         place.folders.retain(|f| have.iter().any(|h| h.id == *f));
     }
-    let dup = on_duplicate(Some(&rec.on_duplicate)).unwrap_or_default();
+    place
+}
+
+fn finalize_download_import(db: &mut Db, ctx: &LibCtx, rec: &downloads::Record, place: &Placing, mut made: Made, url: &str, before: (i64, i64)) -> (Value, Changed) {
     let how = if rec.how == "window" { "window" } else { "api" };
+    for e in made.errors.iter_mut().filter(|e| !e.starts_with(url)) {
+        *e = format!("{url}: {e}");
+    }
+    let (answer, mut changed) = match settle(db, ctx, place, &made, how, before) {
+        Ok(x) => x,
+        Err(e) => return (json!({"ids": [], "errors": [if e.starts_with(url) { e } else { format!("{url}: {e}") }]}), Changed::default()),
+    };
+    changed.request = rec.request_id.clone();
+    (piece_of(db, place, &made, &answer), changed)
+}
+
+/// Imports a finished download on the library's job: its piece of the call's answer (`{ ids, errors, duplicates }`), and the change to publish.
+pub(crate) fn import_download(db: &mut Db, ctx: &LibCtx, rec: &downloads::Record, outcome: downloads::Outcome, thumb: Option<&crate::core::thumbs::CustomThumb>) -> (Value, Changed) {
+    let place = prepare_download_place(db, rec);
+    let dup = on_duplicate(Some(&rec.on_duplicate)).unwrap_or_default();
     let style = ctx.settings.read().name_suffix;
     let folder = place.first();
-    let url = rec.url.clone();
-    let failed = |e: String| (json!({"ids": [], "errors": [if e.starts_with(url.as_str()) { e } else { format!("{url}: {e}") }]}), Changed::default());
+    let url = rec.url.as_str();
     let before = match db.list_sizes() {
         Ok(b) => b,
-        Err(e) => return failed(e),
+        Err(e) => return (json!({"ids": [], "errors": [if e.starts_with(url) { e } else { format!("{url}: {e}") }]}), Changed::default()),
     };
-    let mut made = match outcome {
+    let made = match outcome {
         downloads::Outcome::File { path, name, url } => {
             let r = edits::import_checked_with_thumb(db, &ctx.paths, crate::core::import::Incoming::Moved(&path), &name, Some(&url), folder, style, dup, thumb);
             // taken into the store, or left here when skipped as a duplicate
@@ -399,15 +415,7 @@ pub(crate) fn import_download(db: &mut Db, ctx: &LibCtx, rec: &downloads::Record
         }
         downloads::Outcome::Link => Made::one(link_checked(db, &ctx.paths, &rec.url, rec.name.as_deref(), folder, style, dup, thumb), rec.name.clone().unwrap_or_else(|| rec.url.clone())),
     };
-    for e in made.errors.iter_mut().filter(|e| !e.starts_with(url.as_str())) {
-        *e = format!("{url}: {e}");
-    }
-    let (answer, mut changed) = match settle(db, ctx, &place, &made, how, before) {
-        Ok(x) => x,
-        Err(e) => return failed(e),
-    };
-    changed.request = rec.request_id.clone();
-    (piece_of(db, &place, &made, &answer), changed)
+    finalize_download_import(db, ctx, rec, &place, made, url, before)
 }
 
 /// Imports a file a downloader plugin brought, merging optional per-file metadata while preserving the caller's destination and enforcing plugin field ownership, with companion files (such as a model's preview or a video's subtitles) grouped onto the item.
@@ -420,10 +428,7 @@ pub(crate) fn import_download_file(
     companions: Vec<downloads::PreparedCompanion>,
     plugin_id: &str,
 ) -> (Value, Changed) {
-    let mut place: Placing = serde_json::from_value(rec.place.clone()).unwrap_or_default();
-    if let Ok(have) = db.folders() {
-        place.folders.retain(|f| have.iter().any(|h| h.id == *f));
-    }
+    let mut place = prepare_download_place(db, rec);
     if place.annotation.as_deref().is_none_or(|a| a.trim().is_empty()) {
         if let Some(a) = meta.annotation.filter(|s| !s.trim().is_empty()) {
             place.annotation = Some(a);
@@ -448,7 +453,6 @@ pub(crate) fn import_download_file(
         }
     }
     let dup = on_duplicate(Some(&rec.on_duplicate)).unwrap_or_default();
-    let how = if rec.how == "window" { "window" } else { "api" };
     let style = ctx.settings.read().name_suffix;
     let folder = place.first();
     let url = meta.url.filter(|u| !u.trim().is_empty()).or_else(|| place.source_url.clone()).unwrap_or_else(|| rec.url.clone());
@@ -460,10 +464,9 @@ pub(crate) fn import_download_file(
     } else {
         crate::core::import::sanitize_name(&raw_name)
     };
-    let failed = |e: String| (json!({"ids": [], "errors": [if e.starts_with(url.as_str()) { e } else { format!("{url}: {e}") }]}), Changed::default());
     let before = match db.list_sizes() {
         Ok(b) => b,
-        Err(e) => return failed(e),
+        Err(e) => return (json!({"ids": [], "errors": [if e.starts_with(url.as_str()) { e } else { format!("{url}: {e}") }]}), Changed::default()),
     };
     // only what lies in a folder Curio made for the download is taken and emptied
     let homes: Vec<PathBuf> = [super::jobs::runs_dir(), ctx.paths.root.join("downloading")].iter().filter_map(|d| std::fs::canonicalize(d).ok()).collect();
@@ -503,15 +506,7 @@ pub(crate) fn import_download_file(
     let mut made = Made::one(r, name);
     made.items.extend(apart.items);
     made.errors.extend(apart.errors);
-    for e in made.errors.iter_mut().filter(|e| !e.starts_with(url.as_str())) {
-        *e = format!("{url}: {e}");
-    }
-    let (answer, mut changed) = match settle(db, ctx, &place, &made, how, before) {
-        Ok(x) => x,
-        Err(e) => return failed(e),
-    };
-    changed.request = rec.request_id.clone();
-    (piece_of(db, &place, &made, &answer), changed)
+    finalize_download_import(db, ctx, rec, &place, made, &url, before)
 }
 
 fn incoming_of<'a>(path: &'a Path, own: &dyn Fn(&Path) -> bool) -> (bool, crate::core::import::Incoming<'a>) {
@@ -606,8 +601,7 @@ fn add_urls_once(c: &Ctx, p: UrlsParams, req: Option<crate::core::api::requests:
         other => return Err(bad(format!("`as` is auto, file or link, not {other}"))),
     };
     if let Some(r) = &p.referer {
-        let web = url::Url::parse(r).is_ok_and(|u| matches!(u.scheme(), "http" | "https"));
-        if !web || r.contains(['\r', '\n']) || r.len() > 2048 {
+        if !crate::core::import::links::referer_ok(r) {
             return Err(bad("`referer` is a web address"));
         }
     }
@@ -662,8 +656,7 @@ fn add_urls_once(c: &Ctx, p: UrlsParams, req: Option<crate::core::api::requests:
         let Some((plugin, d)) = contrib.downloaders.iter().find(|(pl, d)| crate::core::plugins::contributions::downloader_key(pl, &d.id) == forced && Some(pl.as_str()) != c.caller.plugin.as_deref()) else {
             return Err(ApiError::new("not_found", format!("Downloader {forced} isn't active")));
         };
-        let kind = if d.page.is_some() { downloads::RunnerKind::Page } else { downloads::RunnerKind::Program };
-        let dref = downloads::DownloaderRef { plugin: plugin.clone(), id: d.id.clone(), title: d.title.clone(), kind, page: d.page.clone() };
+        let dref = downloads::DownloaderRef::from_decl(plugin, d);
         (p.urls.into_iter().map(|u| (u, Some(dref.clone()))).collect(), vec![], vec![])
     } else if p.handlers.unwrap_or(true) {
         let contrib = with_library(c.host, |lib| Ok(lib.contributions()))?;
@@ -674,8 +667,7 @@ fn add_urls_once(c: &Ctx, p: UrlsParams, req: Option<crate::core::api::requests:
             // a caller that says file or link means just that
             let found = if save_as == "auto" { contrib.downloader_for(&u, c.caller.plugin.as_deref(), &disabled) } else { None };
             if let Some((plugin, d)) = found {
-                let kind = if d.page.is_some() { downloads::RunnerKind::Page } else { downloads::RunnerKind::Program };
-                matched.push((u, Some(downloads::DownloaderRef { plugin: plugin.clone(), id: d.id.clone(), title: d.title.clone(), kind, page: d.page.clone() })));
+                matched.push((u, Some(downloads::DownloaderRef::from_decl(plugin, d))));
             } else {
                 rest_urls.push(u);
             }
@@ -851,38 +843,37 @@ pub(super) fn item_add_beside(c: &Ctx, p: BesideParams) -> ApiResult {
         let folders: Vec<i64> = db.asset_folders(id)?.into_iter().map(|f| f.id).collect();
         Ok(Ok((a.name.clone(), crate::core::export::asset_json(db, &a, &fields), folders)))
     })?;
-    let tmp = with_library(c.host, |lib| Ok(lib.paths().tmp.clone()))?;
-    let (src, temporary) = match (p.path, p.data) {
+    enum Source { File(PathBuf), Bytes(Vec<u8>) }
+    let src = match (p.path, p.data) {
         (Some(path), None) => {
             may_name(c, std::slice::from_ref(&path))?;
-            (PathBuf::from(path), false)
+            let pb = PathBuf::from(path);
+            if !pb.is_file() {
+                return Err(no_file(&pb.display()));
+            }
+            Source::File(pb)
         }
-        (None, Some(data)) => {
-            std::fs::create_dir_all(&tmp).map_err(|e| ApiError::new("failed", e.to_string()))?;
-            let f = tmp.join(format!("beside-{}", fastrand::u64(..)));
-            std::fs::write(&f, base64_bytes(&data)?).map_err(|e| ApiError::new("failed", e.to_string()))?;
-            (f, true)
-        }
+        (None, Some(data)) => Source::Bytes(base64_bytes(&data)?),
         _ => return Err(bad("Give either `path` or `data`")),
     };
-    if !src.is_file() {
-        return Err(no_file(&src.display()));
-    }
-    let name = match p.name.filter(|n| !n.trim().is_empty()) {
-        Some(n) if n.contains('.') => n,
-        Some(n) => return Err(bad(format!("`name` needs the file's extension, e.g. {n}.webp"))),
-        None if temporary => return Err(bad("`name` needs the file's name with its extension when the file comes as `data`")),
-        None => {
-            let ext = src.extension().map(|e| e.to_string_lossy().to_string()).unwrap_or_default();
+    let name = match (p.name.filter(|n| !n.trim().is_empty()), &src) {
+        (Some(n), _) if n.contains('.') => n,
+        (Some(n), _) => return Err(bad(format!("`name` needs the file's extension, e.g. {n}.webp"))),
+        (None, Source::Bytes(_)) => return Err(bad("`name` needs the file's name with its extension when the file comes as `data`")),
+        (None, Source::File(pb)) => {
+            let ext = pb.extension().map(|e| e.to_string_lossy().to_string()).unwrap_or_default();
             let stem = Path::new(&orig).file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or(orig.clone());
             if ext.is_empty() { orig.clone() } else { format!("{stem}.{ext}") }
         }
     };
     let (style, lp) = with_library(c.host, |lib| Ok((lib.settings().name_suffix, lib.paths().clone())))?;
     let how = how(c);
-    let from = src.clone();
     let made = job_for(c, FILE_WAIT, move |db, ctx| {
-        let (id, _) = crate::core::import::import_one(db, &lp, crate::core::import::Incoming::File(&from), &name, folders.first().copied(), OnClash::Keep, style, None)?;
+        let incoming = match &src {
+            Source::File(pb) => crate::core::import::Incoming::File(pb),
+            Source::Bytes(b) => crate::core::import::Incoming::Bytes(b),
+        };
+        let (id, _) = crate::core::import::import_one(db, &lp, incoming, &name, folders.first().copied(), OnClash::Keep, style, None)?;
         db.tx(|db| {
             crate::core::import::apply_incoming(db, id, &meta)?;
             for f in folders.iter().skip(1) {
@@ -893,9 +884,6 @@ pub(super) fn item_add_beside(c: &Ctx, p: BesideParams) -> ApiResult {
         saved(ctx, std::slice::from_ref(&name));
         Ok((uids(db, &[id])?, Changed::added(&[id], how)))
     });
-    if temporary {
-        let _ = std::fs::remove_file(&src);
-    }
     with_library(c.host, |lib| {
         lib.kick_thumbs();
         Ok(())

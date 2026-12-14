@@ -8,7 +8,7 @@ import { call } from './ipc.js'
 export { getCurrentWindow, getCurrentWebview }
 
 const INTERACTIVE = 'button, input, textarea, select, a, label, [role="button"], [role="combobox"], .p-select, .p-slider, .slot-over, [data-no-drag]'
-export const MATERIALS = ['mica', 'acrylic']
+const MATERIALS = ['mica', 'acrylic']
 export const MAC_BUTTONS = navigator.userAgent.includes('Mac')
 // panel opacity for each Acrylic transparency; at exactly 80 % the panels pick up a pink cast
 const ACRYLIC = { low: 90, medium: 79, high: 70 }

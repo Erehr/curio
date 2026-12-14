@@ -31,7 +31,6 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::Arc;
-use std::time::Duration;
 
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
@@ -40,7 +39,7 @@ use tauri::Manager;
 use crate::core::api;
 use crate::core::library::instance;
 use crate::core::db::Db;
-use crate::core::library::{changes::Changed, settings::HashPolicy};
+use crate::core::library::changes::Changed;
 use crate::core::system::logging;
 use crate::core::session::Session;
 use crate::core::model::*;
@@ -110,8 +109,8 @@ pub struct AppState {
     /// Item files plugin pages read by address (`item.fileUrl`), by token.
     frame_tokens: Mutex<HashMap<String, FileToken>>,
     frame_token_seq: AtomicU64,
-    /// Addresses plugin pages send one file to (`item.writeUrl`): the plugin and where the file goes, by token.
-    write_tokens: Mutex<HashMap<String, (String, api::PageWrite, std::time::Instant)>>,
+    /// Addresses plugin pages send one file to (`item.writeUrl`): the plugin, where the file goes, the library generation, and when it was made, by token.
+    write_tokens: Mutex<HashMap<String, (String, api::PageWrite, u64, std::time::Instant)>>,
     /// Window plugins' windows by label: what each shows and what it was opened for.
     plugin_windows: Mutex<HashMap<String, PluginWin>>,
     /// Tool windows by label: which tool each shows and what it was opened for.
@@ -123,6 +122,7 @@ pub struct AppState {
 struct FileToken {
     plugin: String,
     item: AssetId,
+    lib_gen: u64,
     siblings: bool,
     seq: u64,
     own_names: Vec<String>,
@@ -512,8 +512,11 @@ pub fn run(mut opts: StartOptions) {
             }
             let app = ctx.app_handle().clone();
             let path = req.uri().path().to_string();
+            let query = req.uri().query().unwrap_or("");
+            let immutable = query.split('&').any(|kv| kv.starts_with("v="));
+            let raw_mode = crate::core::thumbs::raw::RawPreviewMode::parse(query.split('&').find_map(|kv| kv.strip_prefix("raw=")));
             let range = req.headers().get("range").and_then(|v| v.to_str().ok()).map(String::from);
-            protocol_pool(protocol_work(&path)).run(move || responder.respond(serve(&app, &path, range.as_deref())));
+            protocol_pool(protocol_work(&path)).run(move || responder.respond(serve(&app, &path, range.as_deref(), immutable, raw_mode)));
         })
         .register_asynchronous_uri_scheme_protocol("plugin", |ctx, req, responder| {
             // a service worker would outlive its page and answer for the plugin's files after they changed or it was switched off
@@ -538,6 +541,11 @@ pub fn run(mut opts: StartOptions) {
                 if w.label() == "main" {
                     note_focus(w.app_handle());
                 }
+            }
+            if let tauri::WindowEvent::Destroyed = e {
+                let state = w.app_handle().state::<AppState>();
+                state.plugin_windows.lock().remove(w.label());
+                state.tool_windows.lock().remove(w.label());
             }
             if let tauri::WindowEvent::CloseRequested { api, .. } = e {
                 if w.label() == "main" && keeps_running(w.app_handle()) {
@@ -607,7 +615,7 @@ pub fn run(mut opts: StartOptions) {
         })
         .invoke_handler(tauri::generate_handler![
             libraries::startup,
-            plugin_manager::job_cancel,
+            libraries::startup_painted,
             plugin_manager::tool_op,
             plugin_pages::plugin_api,
             plugin_pages::plugin_file,
@@ -620,15 +628,15 @@ pub fn run(mut opts: StartOptions) {
             plugin_pages::theme_shown,
             media::page_jobs,
             media::page_job_done,
+            media::item_histogram,
             fonts::font_describe,
             fonts::font_glyph_names,
             fonts::font_face_bytes,
             plugin_pages::page_reads,
             plugin_pages::page_read_done,
             settings::window_look,
-            settings::system_fonts,
             reads::root_dirs,
-            import::library_json,
+            reads::library_json,
             media::clipboard_thumbnail,
             media::video_frame_op,
             media::media_codecs_found,
@@ -637,7 +645,6 @@ pub fn run(mut opts: StartOptions) {
             reads::tag_group_items,
             settings::ui_sync,
             app_windows::open_prefs_window,
-            reads::saved_filters,
             reads::list_cells,
             reads::folder_covers,
             reads::root_dir_covers,
@@ -733,6 +740,7 @@ pub fn run(mut opts: StartOptions) {
             api_host::api_window_reply,
             viewer_page::open_web,
             viewer_page::viewer_page,
+            viewer_page::viewer_page_snapshot,
             files::start_drag,
             files::pointer_over_other_window,
             files::take_drops,
@@ -773,6 +781,3 @@ pub fn run(mut opts: StartOptions) {
         }
     }
 }
-
-#[allow(dead_code)]
-fn _assert_types(_: Arc<()>, _: HashMap<(), ()>, _: Duration, _: HashPolicy) {}

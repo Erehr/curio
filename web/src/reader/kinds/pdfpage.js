@@ -90,6 +90,8 @@ export class PdfSource {
         if (!page) continue
         const s = this.shape(p, page)
         this.on.sized(p, s.aspect, s.w, s.h)
+        // Release pdf.js page internals for measured-only pages outside the active/preload window so large PDFs stay lean
+        if (Math.abs(p - from) > this.ahead + 1) page.cleanup()
         if (++done % MEASURED_AT_ONCE === 0) await new Promise((r) => setTimeout(r))
       }
     }

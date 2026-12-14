@@ -448,12 +448,6 @@ pub fn entries_from(data: &[u8]) -> Vec<(u32, u64)> {
     data.chunks_exact(12).map(|c| (u32::from_le_bytes([c[0], c[1], c[2], c[3]]), u64::from_le_bytes(c[4..12].try_into().unwrap_or_default()))).collect()
 }
 
-/// Equal for archives holding the same entries, whatever their names, order or packing.
-pub fn entries_key(entries: &[(u32, u64)]) -> i64 {
-    let h = blake3::hash(&entries_data(entries));
-    i64::from_le_bytes(h.as_bytes()[..8].try_into().unwrap_or_default())
-}
-
 /// The share of entries two archives have in common, |A ∩ B| / |A ∪ B|; both lists sorted.
 pub fn archive_similarity(a: &[(u32, u64)], b: &[(u32, u64)]) -> f64 {
     let (mut i, mut j, mut common) = (0, 0, 0usize);

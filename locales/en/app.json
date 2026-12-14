@@ -877,6 +877,13 @@
         "rotation": "Rotation",
         "viewOnly": "View only",
         "saveToFile": "Save to file",
+        "raw": {
+          "label": "RAW photos",
+          "hint": "Embedded JPEG opens instantly; Tone-matched decodes the full RAW matched to the camera preview; Neutral shows linear RAW tones.",
+          "embedded": "Embedded JPEG",
+          "matched": "Tone-matched RAW",
+          "decoded": "Neutral RAW"
+        },
         "transparency": "Transparency",
         "checkerboard": "Checkerboard",
         "solid": "Solid",
@@ -889,7 +896,6 @@
         "volume": "Volume",
         "navigate": "Previous / next item",
         "hoverPlay": "Play on hover",
-        "stretch": "Stretch to fill",
         "autoplay": "Autoplay",
         "resume": "Resume playback"
       },
@@ -946,10 +952,15 @@
         "last": "Last backup {date}",
         "noneYet": "No backup made yet.",
         "failed": "Backup failed {date}: {error}",
-        "hint": "Backups hold the library database and a JSON metadata export, not your files. Automatic backups run only after changes."
+        "summary": "{count} backup · {size} | {count} backups · {size}",
+        "hint": "Backups hold the library database, not your files. Automatic backups run only after changes."
       },
       "maintenance": {
         "title": "Maintenance",
+        "databaseLabel": "Database",
+        "databaseHint": "Index, tags, folders and custom fields for this library.",
+        "databasePending": "{size} pending",
+        "databaseUnused": "{size} unused",
         "integrityLabel": "Database integrity",
         "integrityHint": "Verify database structure and indexes.",
         "optimizeLabel": "Database optimization",
@@ -1350,8 +1361,7 @@
       "tag_count": "Number of tags",
       "folder_color": "Folder color",
       "part": "Grouped files",
-      "__query": "Other condition",
-      "__field": "Custom field"
+      "__query": "Other condition"
     },
     "ops": {
       "text": {
@@ -1549,6 +1559,7 @@
       "customShape": "Custom",
       "stars": "{n} of 5",
       "nothingFound": "Nothing found",
+      "restorePins": "Restore default filters",
       "anyColor": "Any color",
       "accuracy": "Accuracy",
       "grayscale": "Grayscale",
@@ -1711,9 +1722,6 @@
           "label": "Libraries menu"
         }
       },
-      "header": {
-        "label": "Menu and add buttons"
-      },
       "libswitcher": {
         "label": "Library switcher"
       },
@@ -1849,9 +1857,6 @@
         "rotate": {
           "label": "Turn"
         },
-        "actual": {
-          "label": "Actual size"
-        },
         "fit": {
           "label": "Fit"
         },
@@ -1863,6 +1868,9 @@
         },
         "pair": {
           "label": "RAW / JPEG"
+        },
+        "raw": {
+          "label": "RAW preview"
         },
         "search": {
           "label": "Search in file"
@@ -1898,6 +1906,9 @@
         },
         "palette": {
           "label": "Colors"
+        },
+        "histogram": {
+          "label": "Histogram"
         },
         "name": {
           "label": "Name"
@@ -1971,10 +1982,10 @@
     "screens": {
       "main": "Main",
       "folder": "Folder",
-      "selection": "Selection",
       "tags": "Tags",
       "image": "Image",
       "video": "Video",
+      "audio": "Audio",
       "other": "Other files"
     },
     "zones": {
@@ -2010,16 +2021,16 @@
     "editor": {
       "windowHint": "Opens this window for the selected items",
       "actionHint": "Runs this action on the selected items",
-      "allSources": "All sources",
       "allWidgets": "All widgets",
+      "byType": "By type",
+      "byPlugin": "By plugin",
       "tiles": "Tiles",
       "list": "List",
       "shared": "{name} (both shapes use it)",
       "landscape": "Landscape: {name}",
       "portrait": "Portrait: {name}",
       "screen": "Screen",
-      "source": "Source",
-      "group": "Group",
+      "show": "Show",
       "search": "Search widgets",
       "searchTile": "Search",
       "none": "No widgets match",
@@ -2111,7 +2122,9 @@
       "previousFile": "Previous file in the item",
       "nextFile": "Next file in the item",
       "files": "Files",
-      "zoom": "Zoom",
+      "zoomLevel": "Choose a zoom level, or drag to zoom",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
       "reveal": "Show in file manager",
       "openExternal": "Open with default app",
       "live": "Live Photo",
@@ -2120,7 +2133,6 @@
       "turn": "Turn",
       "actualSize": "Actual size",
       "fit": "Fit",
-      "toggleZoom": "Switch between fit and actual size",
       "wrap": "Wrap lines",
       "lines": "Line numbers",
       "strip": "Strip",
@@ -2135,6 +2147,24 @@
       "display": "Display",
       "filters": "Filters",
       "colors": "Syntax colors"
+    },
+    "raw": {
+      "badge": {
+        "embedded": "JPEG",
+        "matched": "RAW",
+        "decoded": "RAW"
+      },
+      "tip": {
+        "embedded": "Showing embedded camera JPEG",
+        "matched": "Showing tone-matched decoded RAW",
+        "decoded": "Showing neutral decoded RAW"
+      },
+      "fallback": {
+        "embedded": "RAW decode unavailable; showing embedded JPEG",
+        "matched": "No embedded JPEG found; showing tone-matched RAW",
+        "decoded": "No embedded JPEG found; showing neutral decoded RAW"
+      },
+      "saveDefault": "Set as default"
     },
     "pop": {
       "layout": "Layout",
@@ -2801,12 +2831,30 @@
   },
   "inspector": {
     "headings": {
+      "histogram": "Histogram",
       "tags": "Tags",
       "folders": "Folders",
       "properties": "Properties",
       "fields": "Custom fields",
       "file": "File & location",
       "parts": "Files"
+    },
+    "histogram": {
+      "showRgb": "Show RGB",
+      "showLuma": "Show luminance",
+      "luma": "Luma",
+      "shadows": "Shadows",
+      "midtones": "Midtones",
+      "highlights": "Highlights",
+      "mean": "Mean",
+      "median": "Median",
+      "shadowClip": "Shadow clip",
+      "highlightClip": "Highlight clip",
+      "level": "Tone",
+      "redGreen": "R / G",
+      "blue": "Blue",
+      "share": "Pixels",
+      "cumulative": "Cumulative"
     },
     "kindCounts": {
       "image": "{count} image | {count} images",
@@ -2995,8 +3043,7 @@
         "background": "Background",
         "axes": "Variable axes",
         "namedStyle": "Named style",
-        "face": "Face",
-        "size": "Text size"
+        "face": "Face"
       },
       "copy": "Copy",
       "glyphName": "Glyph {name}",
@@ -3182,13 +3229,13 @@
         },
         "viewerTools": {
           "place": "Progress",
+          "placeSlider": "Progress slider",
           "chapter": "Chapter",
           "grid": "Page grid",
           "gridStyle": "Grid style",
           "double": "Double page",
           "continuous": "Continuous",
           "rtl": "Right to left",
-          "fit": "Fit",
           "layout": "Layout",
           "look": "Appearance"
         },
@@ -3297,7 +3344,6 @@
           "waterfall": "Waterfall",
           "glyphs": "Glyphs",
           "details": "Details",
-          "size": "Text size",
           "face": "Face",
           "look": "Appearance"
         },
@@ -3404,7 +3450,6 @@
           }
         },
         "viewerTools": {
-          "fit": "Fit",
           "grid": "Floor grid",
           "edges": "Edges",
           "textures": "Textures",
@@ -3919,6 +3964,9 @@
     "backup": {
       "failed": "Backup failed: {error}"
     },
+    "maintenance": {
+      "failed": "Optimization failed: {error}"
+    },
     "library": {
       "noName": "The library needs a name",
       "exists": "{name} already exists",
@@ -4142,7 +4190,7 @@
       "indent": "Indent",
       "on": "On",
       "off": "Off",
-      "paragraph": "Paragraph spacing",
+      "paragraph": "Spacing",
       "none": "None",
       "hyphenation": "Hyphenation"
     },

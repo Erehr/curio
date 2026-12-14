@@ -1,22 +1,25 @@
 // The search and its results: the ids in order, the rows fetched for what shows, and the Random view's order.
-import { markRaw } from 'vue'
+import { markRaw, nextTick } from 'vue'
 import { call, cardFieldCounts, errorText, search as apiSearch } from '../platform/ipc.js'
 import { arrangeLike } from './shuffle.js'
 import { touch, trimOldest } from './rowCache.js'
 import { S } from '../app/state.js'
 import { loadDetail } from './selection.js'
 import { fullQuery, plainWords } from '../filters/query.js'
-import { L } from '../layout/arrangement.js'
+import { L, shownL } from '../layout/arrangement.js'
 import { cardFieldsFor } from '../display/listColumns.js'
 
 let searchSeq = 0
 let searchTimer = null
 let searchQueued = false
+let searchImmediate = false
 // a change asked for a search while one was under way: it runs once that one is shown
 let refreshAfter = false
 export function requestSearch(delay = 0) {
+  if (searchQueued && searchImmediate && delay > 0) return
   clearTimeout(searchTimer)
   searchQueued = true
+  searchImmediate = delay === 0
   searchTimer = setTimeout(doSearch, delay)
 }
 
@@ -59,7 +62,7 @@ async function countPatched() {
   const ids = [...toPatch]
   toPatch.clear()
   const before = S.results
-  const lay = L(S.resultsScope)
+  const lay = shownL()
   const fields = cardFieldsFor(lay)
   if (!fields.length || !before.cardMeta) return
   if (ids.length > PATCH_MAX) return lay.sort.key === 'random' ? undefined : searchSoon(0)
@@ -109,11 +112,11 @@ function keepRandomOrder(r, scope) {
       for (const id of a.order) order.push(id)
     }
     shuffleOrder = order
-    return { ids, aspects, cardMeta, groups: r.groups, total: r.total }
+    return { ids, aspects, cardMeta, groups: r.groups, summary: r.summary, total: r.total }
   }
   const a = arrangeLike(shuffleOrder, r.ids, r.aspects, r.cardMeta)
   shuffleOrder = a.order
-  return { ids: a.ids, aspects: a.aspects, cardMeta: a.cardMeta, groups: r.groups, total: r.total }
+  return { ids: a.ids, aspects: a.aspects, cardMeta: a.cardMeta, groups: r.groups, summary: r.summary, total: r.total }
 }
 export function reshuffle() {
   reshuffleNext = true
@@ -151,13 +154,24 @@ const sameList = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]
 const sameScope = (a, b) => !!a && !!b && a.kind === b.kind && (a.id || 0) === (b.id || 0) && (a.path || '') === (b.path || '') && sameList(a.ids || [], b.ids || [])
 const sameBytes = (a, b) => (!a && !b) || (!!a && !!b && sameList(a, b))
 const sameGroups = (a, b) => (!a && !b) || (!!a && !!b && a.length === b.length && a.every((g, i) => g.key === b[i].key && g.start === b[i].start && g.count === b[i].count))
-const sameResults = (a, b) => !!a?.ids && sameBytes(a.cardMeta, b.cardMeta) && sameGroups(a.groups, b.groups) && sameList(a.ids, b.ids) && sameList(a.aspects, b.aspects)
+const sameKinds = (a, b) => (!a && !b) || (!!a && !!b && a.length === b.length && a.every((k, i) => k.kind === b[i].kind && k.count === b[i].count))
+const sameSummary = (a, b) => (!a && !b) || (!!a && !!b && a.size === b.size && sameKinds(a.kinds, b.kinds))
+const sameResults = (a, b) => !!a?.ids && sameSummary(a.summary, b.summary) && sameBytes(a.cardMeta, b.cardMeta) && sameGroups(a.groups, b.groups) && sameList(a.ids, b.ids) && sameList(a.aspects, b.aspects)
 
 // the request whose answer is shown
 let shownFor = ''
+let paintedGen = 0
+function markStartupPainted() {
+  const gen = S.startup?.libGen
+  if (!gen || gen === paintedGen) return
+  paintedGen = gen
+  const fire = () => call('startup_painted', { gen }).catch(() => {})
+  nextTick(() => (document.hidden ? fire() : requestAnimationFrame(fire)))
+}
 
 async function doSearch() {
   searchQueued = false
+  searchImmediate = false
   if (!S.libOpen || S.itemWindow || S.prefsWindow) return
   const seq = ++searchSeq
   const scope = S.scope
@@ -234,6 +248,7 @@ async function doSearch() {
     if (seq === searchSeq) {
       S.searching = false
       S.searchingAnew = false
+      markStartupPainted()
       if (refreshAfter) {
         refreshAfter = false
         requestSearch()
@@ -412,6 +427,7 @@ export function resetResults() {
   clearTimeout(searchTimer)
   searchTimer = null
   searchQueued = false
+  searchImmediate = false
   refreshAfter = false
   shownFor = ''
   clearTimeout(reshapeTimer)
@@ -419,7 +435,7 @@ export function resetResults() {
   S.searching = false
   // the new library's search follows: until it answers the grid stays blank rather than saying the library is empty
   S.searchingAnew = S.libOpen
-  S.results = markRaw({ ids: new Uint32Array(0), aspects: new Float32Array(0) })
+  S.results = markRaw({ ids: new Uint32Array(0), aspects: new Float32Array(0), summary: null })
   S.resultsScope = null
   S.resultsVer++
   forgetRandomOrder()

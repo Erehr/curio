@@ -31,7 +31,13 @@ pub(crate) struct Source {
 }
 
 pub(crate) fn source(s: &Session, id: AssetId) -> Option<Source> {
-    s.read(|db| Ok(db.asset(id)?.map(|a| Source { abs: PathBuf::from(a.abs_path), ext: a.ext, kind: a.kind, uid: a.uid, ver: a.thumb_ver }))).ok().flatten()
+    match s.read(|db| Ok(db.asset_source(id)?.map(|(abs, ext, kind, uid, ver)| Source { abs, ext, kind, uid, ver }))) {
+        Ok(src) => src,
+        Err(err) => {
+            crate::core::system::logging::warn(&format!("asset_source({id}) failed: {err}"));
+            None
+        }
+    }
 }
 
 /// Names an item's version among the previews held in memory; the library's file tells one library's items from another's.
@@ -64,21 +70,21 @@ pub(crate) fn thumbnail(s: &Session, uid: &str, ver: i64) -> Option<Vec<u8>> {
 /// The item's picture at `size` on its long edge, decoded by the viewer's own scaler.
 pub(crate) fn scaled(s: &Session, id: AssetId, size: u32) -> Result<Vec<u8>, MediaError> {
     let src = source(s, id).ok_or(MediaError::NotFound)?;
-    scaled_source(s, &src, size).map_err(MediaError::Unreadable)
+    scaled_source_raw(s, &src, size, crate::core::thumbs::raw::RawPreviewMode::Embedded).map(|(b, _)| b).map_err(MediaError::Unreadable)
 }
 
-fn scaled_source(s: &Session, src: &Source, size: u32) -> R<Vec<u8>> {
+fn scaled_source_raw(s: &Session, src: &Source, size: u32, raw_mode: crate::core::thumbs::raw::RawPreviewMode) -> R<(Vec<u8>, Option<&'static str>)> {
     let handlers = s.handlers.read().clone();
     let tmp = s.tmp_dir.read().clone().unwrap_or_else(std::env::temp_dir);
-    crate::core::thumbs::previews::preview(&preview_key(s, &src.uid, src.ver), &src.abs, &src.ext, src.kind, size, &handlers, &tmp).map(|b| b.to_vec())
+    crate::core::thumbs::previews::preview_with_raw(&preview_key(s, &src.uid, src.ver), &src.abs, &src.ext, src.kind, size, raw_mode, &handlers, &tmp).map(|(b, tag)| (b.to_vec(), tag))
 }
 
-/// Like `scaled`, but formats without a preview of their own (custom covers, archives without readable pictures, offline items) answer with their saved thumbnail.
-pub(crate) fn preview(s: &Session, id: AssetId, size: u32) -> Result<Vec<u8>, MediaError> {
+/// Like `scaled`, honoring per-request `raw_mode` for RAW files; formats without a preview of their own answer with their saved thumbnail.
+pub(crate) fn preview_with_raw(s: &Session, id: AssetId, size: u32, raw_mode: crate::core::thumbs::raw::RawPreviewMode) -> Result<(Vec<u8>, Option<&'static str>), MediaError> {
     let src = source(s, id).ok_or(MediaError::NotFound)?;
-    scaled_source(s, &src, size).or_else(|e| {
+    scaled_source_raw(s, &src, size, raw_mode).or_else(|e| {
         let dir = s.thumbs_dir.read().clone();
-        dir.and_then(|d| std::fs::read(crate::core::thumbs::thumb_path(&d, &src.uid, src.ver)).ok()).ok_or(MediaError::Unreadable(e))
+        dir.and_then(|d| std::fs::read(crate::core::thumbs::thumb_path(&d, &src.uid, src.ver)).ok()).map(|b| (b, None)).ok_or(MediaError::Unreadable(e))
     })
 }
 
@@ -89,17 +95,57 @@ const FULL_PREVIEW: u32 = 8192;
 pub(crate) enum Full {
     /// The file itself, with its type.
     File(PathBuf, &'static str),
-    /// A decoded copy, PNG or JPEG.
-    Decoded(Vec<u8>),
+    /// A decoded copy, PNG or JPEG, with optional RAW source tag (`"embedded"`, `"matched"`, or `"decoded"`).
+    Decoded(Vec<u8>, Option<&'static str>),
 }
 
 /// The original when `shows` says the front end draws its extension itself, else a full-size decoded copy.
-pub(crate) fn full(s: &Session, id: AssetId, shows: impl Fn(&str) -> bool) -> Result<Full, MediaError> {
+pub(crate) fn full_with_raw(s: &Session, id: AssetId, raw_mode: crate::core::thumbs::raw::RawPreviewMode, shows: impl Fn(&str) -> bool) -> Result<Full, MediaError> {
     let src = source(s, id).ok_or(MediaError::NotFound)?;
     if shows(&src.ext) {
         return Ok(Full::File(src.abs.clone(), mime_for_ext(&src.ext)));
     }
-    scaled_source(s, &src, FULL_PREVIEW).map(Full::Decoded).map_err(MediaError::Unreadable)
+    scaled_source_raw(s, &src, FULL_PREVIEW, raw_mode).map(|(b, tag)| Full::Decoded(b, tag)).map_err(MediaError::Unreadable)
+}
+
+/// 256-bin RGB + BT.709 luminance histogram (4100-byte little-endian binary buffer) for an image item; empty for non-images.
+pub(crate) fn histogram(s: &Session, id: AssetId, raw_mode: crate::core::thumbs::raw::RawPreviewMode) -> R<Vec<u8>> {
+    use crate::core::thumbs::{histogram as hist, previews, raw::RawPreviewMode};
+    let Some(src) = source(s, id) else { return Ok(Vec::new()) };
+    if src.kind != AssetKind::Image {
+        return Ok(Vec::new());
+    }
+    let pkey = preview_key(s, &src.uid, src.ver);
+    let is_raw = crate::core::thumbs::embedded::raw::handles(&src.ext);
+    let cache_key = if is_raw { format!("{pkey}|raw:{}", raw_mode.as_str()) } else { pkey.clone() };
+    if let Some(hit) = hist::cached(&cache_key) {
+        return Ok(hit);
+    }
+    let computed = if is_raw && raw_mode != RawPreviewMode::Embedded {
+        let prefix = format!("{pkey}|raw:{}|", raw_mode.as_str());
+        if let Some(bytes) = previews::cached_bytes_with_prefix(&prefix) {
+            hist::from_encoded_bytes(&bytes)
+        } else {
+            scaled_source_raw(s, &src, 1024, raw_mode).ok().and_then(|(b, _)| hist::from_encoded_bytes(&b))
+        }
+    } else {
+        let prefix = if is_raw { format!("{pkey}|raw:embedded|") } else { format!("{pkey}_") };
+        previews::cached_bytes_with_prefix(&prefix)
+            .and_then(|b| hist::from_encoded_bytes(&b))
+            .or_else(|| {
+                let dir = s.thumbs_dir.read().clone()?;
+                let bytes = std::fs::read(crate::core::thumbs::thumb_path(&dir, &src.uid, src.ver)).ok()?;
+                hist::from_encoded_bytes(&bytes)
+            })
+            .or_else(|| {
+                let handlers = s.handlers.read().clone();
+                let tmp = s.tmp_dir.read().clone().unwrap_or_else(std::env::temp_dir);
+                crate::core::thumbs::decode::decode_full(&src.abs, &src.ext, src.kind, 512, &handlers, &tmp, None).ok().map(|(img, _)| hist::from_image(&img))
+            })
+    };
+    let Some(bytes) = computed.filter(|b| !b.is_empty()) else { return Ok(Vec::new()) };
+    hist::store(cache_key, bytes.clone());
+    Ok(bytes)
 }
 
 /// The copy FFmpeg made for the player, of a file it can't read itself.
@@ -199,8 +245,8 @@ pub(crate) fn text(s: &Session, id: AssetId, cap: u64) -> Result<Vec<u8>, MediaE
     Ok(buf)
 }
 
-/// A 3D model item (`rel` = `_`), one of its grouped members, or a texture, material or buffer beside it, never outside the item's folder.
-pub(crate) fn model_file(s: &Session, item: AssetId, rel: &str) -> Option<PathBuf> {
+/// Resolves an item's own file (`rel` = `_` or matching own path/previous names), one of its grouped members, or a sibling companion file under the item's folder (up to 3 folders deep, non-hidden).
+pub(crate) fn resolve_item_file(s: &Session, item: AssetId, rel: &str, own_names: &[String], siblings: bool, extra_ext: impl Fn(&str) -> bool) -> Option<PathBuf> {
     let abs = s.read(|db| Ok(db.abs_path(item))).ok().flatten()?;
     let (dir, own) = (abs.parent()?, abs.canonicalize().ok()?);
     if rel == "_" {
@@ -209,7 +255,12 @@ pub(crate) fn model_file(s: &Session, item: AssetId, rel: &str) -> Option<PathBu
     if let Some(f) = crate::core::plugins::pages::page_file(dir, rel).filter(|f| *f == own) {
         return Some(f);
     }
-    let wanted = crate::core::plugins::pages::percent_decode(rel).unwrap_or_default().to_lowercase();
+    let decoded = crate::core::plugins::pages::percent_decode(rel);
+    if decoded.as_deref().is_some_and(|r| !r.contains('/') && !r.contains('\\') && own_names.iter().any(|n| n == r)) && own.is_file() {
+        // the item was renamed while a plugin page was still reading slices of it via its previous address
+        return Some(own);
+    }
+    let wanted = decoded.unwrap_or_default().to_lowercase();
     let wanted = wanted.rsplit('/').next().unwrap_or_default().to_string();
     let member = s
         .read(|db| {
@@ -224,17 +275,62 @@ pub(crate) fn model_file(s: &Session, item: AssetId, rel: &str) -> Option<PathBu
         .ok()
         .flatten();
     let allowed = |rel_path: &str, f: &Path| {
-        let decoded = crate::core::plugins::pages::percent_decode(rel_path).unwrap_or_default();
-        let segs: Vec<&str> = decoded.split('/').collect();
-        if segs.len() > 4 || segs.iter().any(|s| s.starts_with('.')) {
+        let dec = crate::core::plugins::pages::percent_decode(rel_path).unwrap_or_default();
+        let segs: Vec<&str> = dec.split('/').collect();
+        if segs.len() > 4 || segs.iter().any(|seg| seg.starts_with('.')) {
             return false;
         }
         let ext = f.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
-        matches!(ext.as_str(), "mtl" | "bin" | "tga" | "dds" | "ktx" | "ktx2" | "hdr" | "exr") || kind_for_ext(&ext) == AssetKind::Image || crate::core::formats::model3d::FAMILY.exts.contains(&ext.as_str())
+        matches!(ext.as_str(), "mtl" | "bin" | "tga" | "dds" | "ktx" | "ktx2" | "hdr" | "exr") || kind_for_ext(&ext) == AssetKind::Image || extra_ext(&ext)
     };
-    let beside = |r: &str| crate::core::plugins::pages::page_file(dir, r).filter(|f| allowed(r, f));
+    let beside = |r: &str| crate::core::plugins::pages::page_file(dir, r).filter(|f| siblings && allowed(r, f));
     let flat = rel.rsplit('/').next().unwrap_or(rel);
     member.filter(|f| f.is_file()).or_else(|| beside(rel)).or_else(|| (flat != rel).then(|| beside(flat)).flatten())
+}
+
+/// A 3D model item (`rel` = `_`), one of its grouped members, or a texture, material or buffer beside it, never outside the item's folder.
+pub(crate) fn model_file(s: &Session, item: AssetId, rel: &str) -> Option<PathBuf> {
+    resolve_item_file(s, item, rel, &[], true, |ext| crate::core::formats::model3d::FAMILY.exts.contains(&ext))
+}
+
+/// One entry of an item's archive; a picture asked for at `size > 0` comes scaled, unless it is smaller already, animated, or unscalable.
+pub(crate) fn archive_entry(s: &Session, item: AssetId, name: &str, size: u32) -> Option<(&'static str, Vec<u8>)> {
+    let src = source(s, item)?;
+    let file = src.abs.as_path();
+    let mime = crate::core::plugins::pages::page_mime(Path::new(name));
+    if size == 0 || !crate::core::archive::is_picture(name) {
+        return crate::core::archive::read(file, name).ok().map(|b| (mime, b));
+    }
+    let size = size.clamp(64, 8192);
+    let mut original = None;
+    let scaled = crate::core::thumbs::previews::bytes_preview(
+        &format!("{}|{name}", preview_key(s, &src.uid, src.ver)),
+        || {
+            let bytes = crate::core::archive::read(file, name)?;
+            let ext = name.rsplit('.').next().map(str::to_ascii_lowercase).unwrap_or_default();
+            let unscaled = matches!(ext.as_str(), "avif" | "jxl");
+            let web_native = matches!(ext.as_str(), "jpg" | "jpeg" | "png" | "webp" | "gif" | "bmp");
+            match crate::core::archive::head_look(&bytes) {
+                _ if unscaled => {
+                    original = Some(bytes);
+                    Err(String::new())
+                }
+                // Skip Rust decode+re-encode when a native web picture wouldn't shrink by at least 1/3 (DCT 1/2 wouldn't even trigger on JPEG).
+                Some(l) if l.animated || l.width.max(l.height) <= if web_native { size.saturating_mul(3) / 2 } else { size } => {
+                    original = Some(bytes);
+                    Err(String::new())
+                }
+                _ => Ok(bytes),
+            }
+        },
+        size,
+    );
+    match (scaled, original) {
+        (_, Some(bytes)) => Some((mime, bytes)),
+        (Ok(b), None) => Some((picture_mime(&b), b.to_vec())),
+        // a picture Curio can't scale (AVIF, JPEG XL) still shows: the web view draws it at full size
+        (Err(_), None) => crate::core::archive::read(file, name).ok().map(|b| (mime, b)),
+    }
 }
 
 /// Use a picture as the thumbnail of these items. Refresh Thumbnail goes back to the automatic one.

@@ -5,6 +5,7 @@ import { rem } from '../shared/rem.js'
 import { t } from '../shared/i18n.js'
 import { formatFieldText } from '../filters/query.js'
 import { sizeText } from '../shared/numbers.js'
+import { fmtTime } from '../formats/index.js'
 import { S } from '../app/state.js'
 
 const two = (n) => String(n).padStart(2, '0')
@@ -19,7 +20,6 @@ export const fmtDay = (ms) => {
   const d = new Date(ms)
   return `${d.getFullYear()}/${two(d.getMonth() + 1)}/${two(d.getDate())}`
 }
-const fmtDur = (t) => (t ? (t >= 3600 ? `${two(Math.floor(t / 3600))}:` : '') + `${two(Math.floor((t % 3600) / 60))}:${two(Math.floor(t % 60))}` : '')
 
 // a built-in column is named in the language shown when its name is read
 const KINDS = new Set(['image', 'video', 'audio', 'document', 'code', 'link', 'archive', 'font', 'model', 'other'])
@@ -41,7 +41,7 @@ export const BUILTIN_COLUMNS = [
   col('added', { icon: 'calendar-plus', w: 96, sort: 'imported', mono: true, cell: (c) => fmtDay(c?.asset?.added_at) }),
   col('modified', { icon: 'calendar-cog', w: 150, sort: 'modified', mono: true, value: (it) => fmtDate(it.mtime) }),
   col('created', { icon: 'calendar', w: 150, sort: 'created', mono: true, cell: (c) => fmtDate(c?.asset?.ctime) }),
-  col('duration', { icon: 'clock', w: 90, sort: 'duration', mono: true, cell: (c) => fmtDur(c?.asset?.duration) }),
+  col('duration', { icon: 'clock', w: 90, sort: 'duration', mono: true, cell: (c) => (c?.asset?.duration ? fmtTime(c.asset.duration, true) : '') }),
   col('colors', { icon: 'palette', w: 120, render: 'colors' }),
   col('folders', { icon: 'folder', w: 160, cell: (c) => (c?.folders || []).map((f) => f.name).join(', ') }),
   col('note', { icon: 'notes', w: 200, cell: (c) => c?.asset?.annotation || '' }),

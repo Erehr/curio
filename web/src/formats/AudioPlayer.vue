@@ -15,8 +15,14 @@ const src = ref(null)
 let retried = false
 const wave = shallowRef(null)
 const hasCover = computed(() => props.item?.thumb_state === 1)
-const cover = computed(() => (hasCover.value ? previewUrl(props.item.id, 1600, props.item.thumb_ver) : null))
 const smallCover = computed(() => (hasCover.value ? thumbUrl(props.item.uid, props.item.thumb_ver) : null))
+// .cover caps at ~510px CSS: on 1x displays the 512px thumbnail on disk is already 1:1; on HiDPI cap server extraction to 1024px
+const cover = computed(() => {
+  if (!hasCover.value) return null
+  const need = Math.ceil(512 * (window.devicePixelRatio || 1))
+  if (need <= 512) return smallCover.value
+  return previewUrl(props.item.id, Math.min(1024, Math.ceil(need / 256) * 256), props.item.thumb_ver)
+})
 function failed() {
   if (!src.value || props.item?.id == null) return
   if (!retried && cantDecode(el.value)) {

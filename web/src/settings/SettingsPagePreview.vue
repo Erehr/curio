@@ -12,6 +12,7 @@ const STRIP_SIDES = computed(() => ['left', 'bottom', 'right'].map((v) => ({ v, 
 const UPSCALING = computed(() => [{ v: true, l: t('settings.preview.image.pixelated') }, { v: false, l: t('settings.preview.image.smooth') }])
 const DEFAULT_ZOOM = computed(() => [{ v: 'fit', l: t('settings.preview.image.fit') }, { v: 'original', l: t('settings.preview.image.original') }])
 const ROTATION = computed(() => [{ v: 'preview', l: t('settings.preview.image.viewOnly') }, { v: 'file', l: t('settings.preview.image.saveToFile') }])
+const RAW_PREVIEW = computed(() => [{ v: 'embedded', l: t('settings.preview.image.raw.embedded') }, { v: 'matched', l: t('settings.preview.image.raw.matched') }, { v: 'decoded', l: t('settings.preview.image.raw.decoded') }])
 const TRANSPARENCY = computed(() => [{ v: true, l: t('settings.preview.image.checkerboard') }, { v: false, l: t('settings.preview.image.solid') }])
 const VIDEO_WHEEL = computed(() => [{ v: 'seek', l: t('settings.preview.video.seek') }, { v: 'volume', l: t('settings.preview.video.volume') }, { v: 'navigate', l: t('settings.preview.video.navigate') }])
 </script>
@@ -37,6 +38,13 @@ const VIDEO_WHEEL = computed(() => [{ v: 'seek', l: t('settings.preview.video.se
         <div class="s-ctrl"><SelectButton v-model="S.ui.imageRotation" :options="ROTATION" optionLabel="l" optionValue="v" :allowEmpty="false" @change="saveUi" /></div>
       </div>
       <div class="s-row">
+        <div class="s-meta">
+          <span class="s-label">{{ $t('settings.preview.image.raw.label') }}</span>
+          <span class="s-desc">{{ $t('settings.preview.image.raw.hint') }}</span>
+        </div>
+        <div class="s-ctrl"><SelectButton :modelValue="S.ui.rawPreview || 'embedded'" :options="RAW_PREVIEW" optionLabel="l" optionValue="v" :allowEmpty="false" @update:modelValue="(v) => setUi('rawPreview', v)" /></div>
+      </div>
+      <div class="s-row">
         <div class="s-meta"><span class="s-label">{{ $t('settings.preview.image.transparency') }}</span></div>
         <div class="s-ctrl"><SelectButton :modelValue="!!S.ui.transparency" :options="TRANSPARENCY" optionLabel="l" optionValue="v" :allowEmpty="false" @update:modelValue="(v) => setUi('transparency', v)" /></div>
       </div>
@@ -57,10 +65,6 @@ const VIDEO_WHEEL = computed(() => [{ v: 'seek', l: t('settings.preview.video.se
       <div class="s-row">
         <div class="s-meta"><span class="s-label">{{ $t('settings.preview.video.hoverPlay') }}</span></div>
         <div class="s-ctrl"><ToggleSwitch v-model="S.ui.hoverPlay" :aria-label="$t('settings.preview.video.hoverPlay')" @change="saveUi" /></div>
-      </div>
-      <div class="s-row">
-        <div class="s-meta"><span class="s-label">{{ $t('settings.preview.video.stretch') }}</span></div>
-        <div class="s-ctrl"><ToggleSwitch v-model="S.ui.videoStretch" :aria-label="$t('settings.preview.video.stretch')" @change="saveUi" /></div>
       </div>
       <div class="s-row">
         <div class="s-meta"><span class="s-label">{{ $t('settings.preview.video.autoplay') }}</span></div>

@@ -39,10 +39,7 @@ pub(super) fn item_similar(c: &Ctx, p: SimilarParams) -> ApiResult {
     read_checked(c, |db| {
         let Some((_, mine)) = db.look_of(id)? else { return Ok(Err(not_found("That item has no fingerprint yet: its thumbnail isn't made"))) };
         let max = crate::core::duplicates::fingerprints::max_bits(threshold);
-        let pool = match db.looks_near(mine.dct, max)? {
-            Some(near) => near,
-            None => db.looks()?,
-        };
+        let pool = db.looks_near(mine.dct, max)?;
         let mut near: Vec<(AssetId, f64)> = pool.iter().filter(|x| x.0 != id).map(|x| (x.0, 1.0 - crate::core::duplicates::fingerprints::bits_apart(x.2.dct, mine.dct) as f64 / 64.0)).filter(|x| x.1 >= threshold).collect();
         near.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
         near.truncate(limit);

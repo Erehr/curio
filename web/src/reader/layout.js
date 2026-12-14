@@ -132,7 +132,8 @@ export function scrollForPage(col, spreadAt, anchor) {
 export function sizeToAsk(shownLong, naturalLong, animated) {
   if (animated) return 0
   const step = Math.max(256, Math.ceil(shownLong / 256) * 256)
-  return naturalLong && step >= naturalLong ? 0 : step
+  // Below 1.5x of the target step, skipping Rust decode+resize+re-encode is faster and sharper than downscaling
+  return naturalLong && naturalLong <= Math.round(step * 1.5) ? 0 : step
 }
 
 /** A comic drawn to be read in a long strip: most pages more than two and a half times as tall as wide. */

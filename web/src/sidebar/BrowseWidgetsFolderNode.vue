@@ -141,6 +141,7 @@ function drag(e) {
   beginDrag(e, { type: 'folder', ids }, ids.length > 1 ? `${ids.length} folders` : props.folder.name, {
     // onto a folder nests it; near its top or bottom edge places it before or after
     zones: true,
+    guides: treeGuides,
     count: ids.length,
     accept: (t) => t === 'folders-root' || (t.startsWith('folder:') && !ids.includes(Number(t.split(':')[1]))),
   })
@@ -151,8 +152,8 @@ function drag(e) {
   <template v-if="visible">
     <div class="item tree" :data-depth="depth" :data-side-nav="'folder:' + folder.id" :class="{ active, 'side-cur': sideCurrent('folder:' + folder.id) }" :style="treeRowStyle(depth)" :data-drop="'folder:' + folder.id"
          @click="click" @dblclick="dbl" @pointerdown="drag" @contextmenu.prevent="ctx">
-      <span v-for="(g, gi) in treeGuides(depth, tail, children.length > 0, first)" :key="gi" class="guide" :class="g.cls" :style="{ left: g.left }" />
-      <span v-if="children.length" class="caret" :style="{ left: treeCaretLeft(depth) }"><AppIcon :name="isOpen ? 'caret-down-filled' : 'caret-right-filled'" :size="10" /></span>
+      <span v-for="(g, gi) in treeGuides(depth, tail, children.length > 0, first)" :key="gi" class="guide" :class="g.cls" :style="{ left: g.left }" data-drag-skip />
+      <span v-if="children.length" class="caret" :style="{ left: treeCaretLeft(depth) }" data-drag-skip><AppIcon :name="isOpen ? 'caret-down-filled' : 'caret-right-filled'" :size="10" /></span>
       <AppIcon :name="folder.icon || (isOpen && children.length ? 'folder-open' : 'folder')" :size="18" :style="{ color: folder.color || undefined }" />
       <InputText v-if="renaming !== null" v-focus v-model="renaming" class="field inline" @keydown.enter="finishRename" @keydown.esc="renaming = null" @blur="finishRename" @click.stop @pointerdown.stop />
       <span v-else class="name"><AppHighlight :text="folder.name" :q="filter" /></span>
@@ -163,7 +164,7 @@ function drag(e) {
       <BrowseWidgetsFolderNode v-for="(c, i) in children" :key="c.id" :folder="c" :depth="depth + 1" :filter="filter" :first="i === 0" :tail="[...tail, i === children.length - 1 && !addingHere]" />
     </template>
     <div v-if="addingHere" class="item tree" :style="treeRowStyle(depth + 1)">
-      <span v-for="(g, gi) in treeGuides(depth + 1, [...tail, true], false, !children.length)" :key="gi" class="guide" :class="g.cls" :style="{ left: g.left }" />
+      <span v-for="(g, gi) in treeGuides(depth + 1, [...tail, true], false, !children.length)" :key="gi" class="guide" :class="g.cls" :style="{ left: g.left }" data-drag-skip />
       <AppIcon name="folder" :size="18" />
       <InputText v-if="S.newFolder.name == null" v-focus v-model="adding" class="field inline" :placeholder="$t('sidebar.subfolderName')" @keydown.enter="finishAdd" @keydown.esc="adding = ''; S.newFolder = null" @blur="finishAdd" />
       <span v-else class="name">{{ S.newFolder.name }}</span>

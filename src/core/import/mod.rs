@@ -1,9 +1,9 @@
 //! Bringing files into a library from outside: auto-import of watched folders, downloads from addresses, and the notices that tell of them.
 
 use crate::core::import::links::check_web_url;
-use crate::core::export::asset_json;
+use crate::core::export::transfer_json;
 use crate::core::library::paths::LibraryPaths;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use crate::core::db::{Db, DbResult, assets::ScannedFile};
 use crate::core::system::filesystem;
@@ -28,8 +28,8 @@ pub fn managed_root(db: &Db, paths: &LibraryPaths) -> DbResult<i64> {
     db.add_root(&paths.managed.to_string_lossy(), RootKind::Managed, true)
 }
 
-/// Record a file already in the store as a new item placed in `folder` (`None` = store root), and its membership of that folder.
-pub fn insert_managed_file(db: &Db, paths: &LibraryPaths, root_id: i64, target: &Path, source_url: Option<&str>, folder: Option<i64>) -> DbResult<AssetId> {
+/// Probe file stats, kind, dimensions, animation and quick hash off any SQLite write transaction.
+pub fn probe_managed_file(paths: &LibraryPaths, target: &Path) -> DbResult<ScannedFile> {
     let st = filesystem::stat(target).map_err(|e| e.to_string())?;
     let rel = filesystem::rel_to_db(target.strip_prefix(&paths.managed).unwrap_or(target));
     let ext = filesystem::ext_of(target);
@@ -37,7 +37,7 @@ pub fn insert_managed_file(db: &Db, paths: &LibraryPaths, root_id: i64, target: 
     let dims = if kind == AssetKind::Image { crate::core::metadata::extract::probe_dims(target, &ext) } else { None };
     let animated = matches!(ext.as_str(), "gif" | "webp" | "png" | "apng").then(|| crate::core::metadata::extract::is_animated(target, &ext));
     let display = filesystem::name_of(target);
-    let f = ScannedFile {
+    Ok(ScannedFile {
         rel_path: rel,
         name: display,
         ext,
@@ -51,21 +51,24 @@ pub fn insert_managed_file(db: &Db, paths: &LibraryPaths, root_id: i64, target: 
         duration: None,
         animated,
         kind: Some(kind),
-    };
+    })
+}
+
+/// Insert an already-probed file in the managed store as a new item placed in `folder`.
+pub fn insert_scanned_managed_file(db: &Db, root_id: i64, f: &ScannedFile, source_url: Option<&str>, folder: Option<i64>) -> DbResult<AssetId> {
     // a savepoint nests inside a caller's transaction and also works without one
     db.conn.execute_batch("SAVEPOINT managed_file").map_err(|e| e.to_string())?;
-    let rel = f.rel_path.clone();
     let res = db
-        .insert_scanned(root_id, &f)
-        .and_then(|id| db.add_placement(id, folder, &rel, true).map(|_| id))
+        .insert_scanned(root_id, f)
+        .and_then(|id| db.add_placement(id, folder, &f.rel_path, true).map(|_| id))
         .and_then(|id| match folder {
             Some(fid) => db.add_to_folder(&[id], fid).map(|_| id),
             None => Ok(id),
         })
         .and_then(|id| match source_url {
-        Some(u) => db.set_source_url(&[id], u).map(|_| id),
-        None => Ok(id),
-    });
+            Some(u) => db.set_source_url(&[id], u).map(|_| id),
+            None => Ok(id),
+        });
     if res.is_err() {
         let _ = db.conn.execute_batch("ROLLBACK TO managed_file");
     }
@@ -91,14 +94,83 @@ pub enum Incoming<'a> {
     Bytes(&'a [u8]),
 }
 
+/// A pre-built thumbnail copied directly from another library (or item) without re-encoding.
+pub(crate) struct TransferredThumb {
+    pub bytes: Vec<u8>,
+    pub dims: Option<(i64, i64)>,
+    pub aspect: Option<f64>,
+    pub duration: Option<f64>,
+    pub palette: Vec<PaletteColor>,
+    pub look: Option<crate::core::duplicates::fingerprints::Look>,
+}
+
+enum IncomingThumb<'a> {
+    Custom(&'a crate::core::thumbs::CustomThumb),
+    Transferred(&'a TransferredThumb),
+}
+
+fn is_thumb_image(bytes: &[u8]) -> bool {
+    bytes.starts_with(&[0xFF, 0xD8]) || bytes.starts_with(b"\x89PNG") || (bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP")
+}
+
+/// Reads the source thumbnail file named in transfer metadata, outside any database transaction.
+pub(crate) fn load_transferred_thumb(meta: &serde_json::Value) -> Option<TransferredThumb> {
+    let path = meta["thumb_path"].as_str().filter(|s| !s.is_empty())?;
+    let bytes = std::fs::read(path).ok().filter(|b| is_thumb_image(b))?;
+    let dims = match (meta["width"].as_i64(), meta["height"].as_i64()) {
+        (Some(w), Some(h)) if w > 0 && h > 0 => Some((w, h)),
+        _ => None,
+    };
+    let aspect = meta["aspect"].as_f64().filter(|a| a.is_finite() && *a > 0.0);
+    let duration = meta["duration"].as_f64().filter(|d| d.is_finite() && *d > 0.0);
+    let palette: Vec<PaletteColor> = serde_json::from_value(meta["palette"].clone()).unwrap_or_default();
+    let look = meta.get("look").and_then(|l| {
+        let key = l["key"].as_i64()?;
+        let data: Vec<u8> = l["data"].as_array()?.iter().map(|v| v.as_u64().and_then(|n| u8::try_from(n).ok())).collect::<Option<_>>()?;
+        crate::core::duplicates::fingerprints::Look::from_row(key, &data)
+    });
+    Some(TransferredThumb { bytes, dims, aspect, duration, palette, look })
+}
+
+pub(crate) fn apply_transferred_thumb(db: &Db, thumbs_dir: &Path, id: AssetId, t: &TransferredThumb) -> DbResult<()> {
+    let (uid, ver, _) = db.next_thumb_version(id)?;
+    crate::core::thumbs::write_bytes(&t.bytes, &crate::core::thumbs::thumb_path(thumbs_dir, &uid, ver))?;
+    crate::core::thumbs::remove_older(thumbs_dir, &uid, ver);
+    let pal = (!t.palette.is_empty()).then_some(t.palette.as_slice());
+    db.set_thumb_done(id, true, t.dims, pal, t.look.as_ref())?;
+    if let Some(d) = t.duration {
+        db.set_duration(id, d)?;
+    }
+    if t.dims.is_none() {
+        if let Some(a) = t.aspect.filter(|a| a.is_finite() && *a > 0.0) {
+            db.conn.execute("UPDATE assets SET aspect = ? WHERE id = ? AND kind NOT IN ('image', 'video')", rusqlite::params![a, id]).map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
+}
+
 /// Bring one file into the store straight into `folder`'s directory (`None` = store root) under `name`. A name taken by an item there follows `clash`. Returns the item it became, replaced or was skipped for.
 pub fn import_one(db: &mut Db, paths: &LibraryPaths, src: Incoming, name: &str, folder: Option<i64>, clash: OnClash, style: SuffixStyle, source_url: Option<&str>) -> DbResult<(AssetId, Outcome)> {
-    import_one_with_thumb(db, paths, src, name, folder, clash, style, source_url, None)
+    import_one_inner(db, paths, src, name, folder, clash, style, source_url, None)
 }
 
 /// Like `import_one`, applying `thumb` inside the insert transaction so the item is born with `thumb_state = 1` and background thumbnailers never fetch it.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn import_one_with_thumb(db: &mut Db, paths: &LibraryPaths, src: Incoming, name: &str, folder: Option<i64>, clash: OnClash, style: SuffixStyle, source_url: Option<&str>, thumb: Option<&crate::core::thumbs::CustomThumb>) -> DbResult<(AssetId, Outcome)> {
+    import_one_inner(db, paths, src, name, folder, clash, style, source_url, thumb.map(IncomingThumb::Custom))
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn import_one_with_transferred(db: &mut Db, paths: &LibraryPaths, src: Incoming, name: &str, folder: Option<i64>, clash: OnClash, style: SuffixStyle, source_url: Option<&str>, thumb: Option<&TransferredThumb>) -> DbResult<(AssetId, Outcome)> {
+    import_one_inner(db, paths, src, name, folder, clash, style, source_url, thumb.map(IncomingThumb::Transferred))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn import_one_inner(db: &mut Db, paths: &LibraryPaths, src: Incoming, name: &str, folder: Option<i64>, clash: OnClash, style: SuffixStyle, source_url: Option<&str>, thumb: Option<IncomingThumb<'_>>) -> DbResult<(AssetId, Outcome)> {
+    let apply_thumb = |db: &Db, id: AssetId, t: &IncomingThumb<'_>| match t {
+        IncomingThumb::Custom(c) => crate::core::library::edits::custom_thumbnail(db, &paths.thumbs, &[id], c).map(|_| ()),
+        IncomingThumb::Transferred(c) => apply_transferred_thumb(db, &paths.thumbs, id, c),
+    };
     let root_id = managed_root(db, paths)?;
     let rel = match store::target_for(db, paths, folder, name, clash, style)? {
         store::Target::Existing(p) if clash == OnClash::Skip => return Ok((p.asset_id, Outcome::Skipped)),
@@ -121,8 +193,8 @@ pub(crate) fn import_one_with_thumb(db: &mut Db, paths: &LibraryPaths, src: Inco
             if let Err(e) = store::relink(db, paths, p.asset_id) {
                 crate::core::system::logging::warn(&e);
             }
-            if let Some(t) = thumb {
-                db.tx(|db| crate::core::library::edits::custom_thumbnail(db, &paths.thumbs, &[p.asset_id], t).map(|_| ()))?;
+            if let Some(t) = &thumb {
+                db.tx(|db| apply_thumb(db, p.asset_id, t))?;
             }
             return Ok((p.asset_id, Outcome::Replaced));
         }
@@ -140,27 +212,41 @@ pub(crate) fn import_one_with_thumb(db: &mut Db, paths: &LibraryPaths, src: Inco
         Incoming::Bytes(b) => store::write_in(b, &dest),
     }
     .map_err(|e| format!("copy {what}: {e}"))?;
+    let scanned = probe_managed_file(paths, &dest)?;
     let id = db.tx(|db| {
-        let id = insert_managed_file(db, paths, root_id, &dest, source_url, folder)?;
-        if let Some(t) = thumb {
-            crate::core::library::edits::custom_thumbnail(db, &paths.thumbs, &[id], t)?;
+        let id = insert_scanned_managed_file(db, root_id, &scanned, source_url, folder)?;
+        if let Some(t) = &thumb {
+            apply_thumb(db, id, t)?;
         }
         Ok(id)
     })?;
     Ok((id, Outcome::New))
 }
 
+/// Copies one item's file, transferred metadata, thumbnail, extra folders and grouped members into a new standalone library item.
+pub fn duplicate_one(db: &mut Db, paths: &LibraryPaths, from: AssetId, src: &Path, name: &str, meta: &serde_json::Value, folders: &[i64], style: SuffixStyle) -> DbResult<AssetId> {
+    let thumb = load_transferred_thumb(meta);
+    // the file and its row first, then metadata and extra folders; a crash between leaves an item without them, never a lost file
+    let (id, _) = import_one_with_transferred(db, paths, Incoming::File(src), name, folders.first().copied(), OnClash::Keep, style, None, thumb.as_ref())?;
+    db.tx(|db| {
+        apply_incoming(db, id, meta)?;
+        for f in folders.iter().skip(1) {
+            db.add_to_folder(&[id], *f)?;
+        }
+        Ok(())
+    })?;
+    copy_members(db, paths, from, id, style)?;
+    Ok(id)
+}
+
 /// Ctrl-drag onto a library folder: each item becomes a new item there with its own copy of the bytes and the item's metadata as it is now; from then on the two are unrelated. Works for items indexed in place too, whose copy is a library item. Returns the new items.
 pub fn copy_to_folder(db: &mut Db, paths: &LibraryPaths, ids: &[AssetId], folder: i64, style: SuffixStyle) -> DbResult<Vec<AssetId>> {
-    let fields: HashMap<i64, FieldDef> = db.fields()?.into_iter().map(|f| (f.id, f)).collect();
-    let copies: Vec<(PathBuf, String, serde_json::Value)> = db.assets(ids)?.iter().map(|a| (PathBuf::from(&a.abs_path), a.name.clone(), asset_json(db, a, &fields))).collect();
+    let list = db.assets(ids)?;
+    let metas = transfer_json(db, Some(&paths.thumbs), &list);
+    let copies: Vec<(AssetId, PathBuf, String, serde_json::Value)> = list.into_iter().zip(metas).map(|(a, (_, meta))| (a.id, PathBuf::from(&a.abs_path), a.name, meta)).collect();
     let mut out = Vec::new();
-    // the file and its row first, then the metadata; a crash between leaves an item without it, never a lost file
-    for ((src, name, meta), from) in copies.iter().zip(ids) {
-        let (id, _) = import_one(db, paths, Incoming::File(src), name, Some(folder), OnClash::Keep, style, None)?;
-        db.tx(|db| apply_incoming(db, id, meta))?;
-        copy_members(db, paths, *from, id, style)?;
-        out.push(id);
+    for (from, src, name, meta) in &copies {
+        out.push(duplicate_one(db, paths, *from, src, name, meta, &[folder], style)?);
     }
     Ok(out)
 }
@@ -182,28 +268,6 @@ pub fn copy_members(db: &mut Db, paths: &LibraryPaths, from: AssetId, to: AssetI
         }
     }
     Ok(())
-}
-
-/// Copy files into the managed store, into `folder`; a folder among them brings its files without its structure. Skipped files are left out of the result.
-pub fn import_managed(db: &mut Db, paths: &LibraryPaths, files: &[PathBuf], folder: Option<i64>, clash: OnClash, style: SuffixStyle) -> DbResult<Vec<AssetId>> {
-    let mut ids = Vec::new();
-    for src in files {
-        if src.is_dir() {
-            let inner: Vec<PathBuf> = walkdir::WalkDir::new(src)
-                .into_iter()
-                .filter_map(|e| e.ok())
-                .filter(|e| e.file_type().is_file() && !filesystem::is_ignored_name(&e.file_name().to_string_lossy()))
-                .map(|e| e.into_path())
-                .collect();
-            ids.extend(import_managed(db, paths, &inner, folder, clash, style)?);
-            continue;
-        }
-        let (id, outcome) = import_one(db, paths, Incoming::File(src), &filesystem::name_of(src), folder, clash, style, None)?;
-        if outcome != Outcome::Skipped {
-            ids.push(id);
-        }
-    }
-    Ok(ids)
 }
 
 /// Save bytes (clipboard image, downloaded URL) as a new managed item in `folder`; a taken name gets a number.
@@ -569,6 +633,7 @@ pub fn bring_in_stepped(
         // what a location's scan told of while it ran, not told again below
         let mut streamed: HashSet<AssetId> = HashSet::new();
         let mut already_in_target = false;
+        let mut thumb_applied = false;
         let new_ids = if f.is_dir() {
             let root_path = filesystem::canonical(f);
             let rid = db.add_root(&root_path.to_string_lossy(), RootKind::Linked, false)?;
@@ -598,7 +663,7 @@ pub fn bring_in_stepped(
         } else if as_copy {
             let target = match chains.get(f) {
                 _ if brought.contains(f) => None,
-                Some(chain) => Some(folder_chain(db, folder, chain, &mut made)?),
+                Some(chain) => folder_chain(db, folder, chain.iter().map(String::as_str), Some(&mut made))?,
                 None => folder,
             };
             let clash = if brought.contains(f) { OnClash::Keep } else { clash };
@@ -609,7 +674,9 @@ pub fn bring_in_stepped(
                 vec![]
             } else {
                 let incoming = if take { Incoming::Moved(f) } else { Incoming::File(f) };
-                let (id, outcome) = import_one(db, paths, incoming, &name, target, clash, style, None)?;
+                let thumb = if brought.contains(f) { None } else { transfer.get(&crate::core::library::instance::transfer_key(&f.to_string_lossy())).and_then(load_transferred_thumb) };
+                let (id, outcome) = import_one_with_transferred(db, paths, incoming, &name, target, clash, style, None, thumb.as_ref())?;
+                thumb_applied = thumb.is_some();
                 replaced = outcome == Outcome::Replaced;
                 already_in_target = outcome == Outcome::New;
                 if outcome == Outcome::New {
@@ -631,12 +698,13 @@ pub fn bring_in_stepped(
             [_] if !replaced => transfer.get(&crate::core::library::instance::transfer_key(&f.to_string_lossy())).cloned().or_else(|| neighbour_metadata(f)),
             _ => None,
         };
+        let extra_thumb = if thumb_applied { None } else { meta.as_ref().and_then(load_transferred_thumb) };
         let need_folder = if already_in_target || new_ids.is_empty() {
             None
         } else {
             match chains.get(f) {
                 _ if brought.contains(f) => None,
-                Some(chain) => Some(folder_chain(db, folder, chain, &mut made)?),
+                Some(chain) => folder_chain(db, folder, chain.iter().map(String::as_str), Some(&mut made))?,
                 _ => folder,
             }
         };
@@ -644,6 +712,9 @@ pub fn bring_in_stepped(
             db.tx(|db| {
                 if let (Some(m), [id]) = (&meta, new_ids.as_slice()) {
                     apply_incoming(db, *id, m)?;
+                    if let Some(t) = &extra_thumb {
+                        apply_transferred_thumb(db, &paths.thumbs, *id, t)?;
+                    }
                 }
                 if let Some(fid) = need_folder {
                     db.add_to_folder(&new_ids, fid)?;
@@ -676,23 +747,26 @@ pub fn bring_in_stepped(
 }
 
 /// The library folder at `chain` below `parent`, made where missing; a folder of that name already there is used.
-fn folder_chain(db: &Db, parent: Option<i64>, chain: &[String], made: &mut std::collections::HashMap<(Option<i64>, String), i64>) -> DbResult<i64> {
+pub(super) fn folder_chain<'a>(db: &Db, parent: Option<i64>, chain: impl IntoIterator<Item = &'a str>, mut made: Option<&mut std::collections::HashMap<(Option<i64>, String), i64>>) -> DbResult<Option<i64>> {
     let mut at = parent;
     for name in chain {
+        if name.is_empty() {
+            continue;
+        }
         let key = (at, name.to_lowercase());
-        let id = match made.get(&key) {
-            Some(id) => *id,
-            None => {
-                let existing = db.subfolders(at)?.into_iter().find(|(_, n)| n.to_lowercase() == key.1).map(|(id, _)| id);
-                let id = match existing {
-                    Some(id) => id,
-                    None => db.create_folder(name, at)?,
-                };
-                made.insert(key, id);
-                id
+        let id = if let Some(id) = made.as_deref().and_then(|m| m.get(&key).copied()) {
+            id
+        } else {
+            let id = match db.child_folder(at, name)? {
+                Some(id) => id,
+                None => db.create_folder(name, at)?,
+            };
+            if let Some(m) = made.as_deref_mut() {
+                m.insert(key, id);
             }
+            id
         };
         at = Some(id);
     }
-    at.ok_or_else(|| "empty folder chain".to_string())
+    Ok(at)
 }

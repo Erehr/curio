@@ -12,7 +12,7 @@ import RadioButton from 'openvue/radiobutton'
 import AppListboxTristate from '../shared/AppListboxTristate.vue'
 import AppCheckboxTristate from '../shared/AppCheckboxTristate.vue'
 import DatePicker from 'openvue/datepicker'
-import { S, emptyFilters } from '../app/state.js'
+import { S, emptyFilters, DEFAULT_UI } from '../app/state.js'
 import { saveUi } from '../app/preferences.js'
 import { requestSearch, viewRequest } from '../library/results.js'
 import { filterQuery, fullQuery, storeSavedFilters, fieldPickActive, filterKindOf, formatFieldText, indexedFields, ownerName, ownerIcon, fieldIcon, groupFields } from './query.js'
@@ -20,7 +20,7 @@ import { openPicker } from '../tags/tags.js'
 import { resetFilters } from '../library/navigation.js'
 import { withKey } from '../app/shortcuts.js'
 import { LOOK_COLORS, colorName } from '../sidebar/sidebar.js'
-import { fieldGroups, pairedField } from './smartRules.js'
+import { KINDS, SIZE_UNITS, DURATION_UNITS, fieldGroups, pairedField } from './smartRules.js'
 import { call } from '../platform/ipc.js'
 import { beginDrag, finalIndex } from '../app/dragDrop.js'
 import AppIcon from '../shared/AppIcon.vue'
@@ -140,12 +140,9 @@ function setHex(v) {
   if (!t) f.color = null
   else if (/^#?[0-9a-f]{6}$/i.test(t)) f.color = (t.startsWith('#') ? t : '#' + t).toUpperCase()
 }
-const KINDS = ['image', 'video', 'audio', 'document', 'code', 'link', 'archive', 'font', 'model', 'other']
 const kindLabel = (k) => (k.startsWith('ptype:') ? k.slice(6) : t(`filters.kindNames.${k}`))
 const SHAPES = ['landscape', 'portrait', 'square', 'wide', 'tall', '4:3', '16:9']
 const shapeName = (v) => (v.includes(':') ? v : t(`filters.shapes.${v}`))
-const SIZE_UNITS = ['KB', 'MB', 'GB']
-const DURATION_UNITS = ['sec', 'min', 'hour']
 // The menus list only options that have items; a ticked one always stays.
 const facets = reactive({ rating: {}, favorite: 0, explicit: 0, shape: {}, kinds: {}, exts: {}, animatedExts: {}, animated: 0, folderColors: {} })
 const shapeRows = computed(() => SHAPES.filter((v) => facets.shape[v] > 0 || f.shapes.includes(v) || f.shapesNot.includes(v)))
@@ -228,9 +225,9 @@ const OPS = computed(() => [['=', '='], ['!=', '≠'], ['<', '<'], ['<=', '≤']
 
 // what each filter keeps, so one chip can be emptied by itself
 const FILTER_KEYS = {
-  color: ['color', 'gray', 'colorAccuracy'], tags: ['tags', 'tagsNot', 'untagged'], folder: ['folders', 'foldersNot'], folderColor: ['folderColors', 'folderColorsNot'], shape: ['shapes', 'shapesNot'], rating: ['ratings', 'ratingsNot', 'favorite', 'explicit'],
+  color: ['color', 'gray', 'colorAccuracy'], tags: ['tags', 'tagsNot', 'untagged'], folder: ['folders', 'foldersNot'], folderColor: ['folderColors', 'folderColorsNot'], shape: ['shapes', 'shapesNot', 'ratioW', 'ratioH'], rating: ['ratings', 'ratingsNot', 'favorite', 'explicit'],
   types: ['kinds', 'kindsNot', 'animated'], ext: ['exts', 'extsNot'], dimensions: ['minW', 'maxW', 'minH', 'maxH'], duration: ['durMin', 'durMax'], size: ['sizeMin', 'sizeMax'],
-  note: ['note', 'noteHas'], url: ['url', 'urlHas'], added: ['addedWithin', 'addedFrom', 'addedTo'], modified: ['modifiedWithin', 'modifiedFrom', 'modifiedTo'], created: ['createdWithin', 'createdFrom', 'createdTo'], fields: ['fieldConds'],
+  note: ['note', 'noteHas'], url: ['url', 'urlHas'], added: ['addedWithin', 'addedFrom', 'addedTo'], modified: ['modifiedWithin', 'modifiedFrom', 'modifiedTo'], created: ['createdWithin', 'createdFrom', 'createdTo'], fields: ['fieldConds'], presets: ['preset'],
 }
 function clearOne(id) {
   const s = setOf(id)
@@ -425,6 +422,13 @@ function togglePin(id) {
   else S.ui.pinnedFilters.push(id)
   saveUi()
 }
+// the bar's filters are one list for every layout and screen, so Edit layout's Reset leaves them; this puts back the default ones in their order
+const pinsDefault = computed(() => DEFAULT_UI().pinnedFilters.join() === S.ui.pinnedFilters.join())
+function restorePins() {
+  S.ui.pinnedFilters = DEFAULT_UI().pinnedFilters
+  pinPop.value.hide()
+  saveUi()
+}
 // a filter chosen in More filters: one on the bar opens there; any other comes onto the bar for this once, and leaves it when its menu closes with nothing chosen or when it is cleared later
 const trying = ref(null)
 async function useFilter(id) {
@@ -528,7 +532,13 @@ watch(() => filterQuery(), () => requestSearch(150))
         maxHeight="70vh"
         @select="(it) => useFilter(it.id)"
         @pin="(it) => togglePin(it.id)"
-      />
+      >
+        <template #footer>
+          <div class="pins-foot">
+            <button type="button" class="pins-reset" :disabled="pinsDefault" @click="restorePins"><AppIcon name="restore" :size="16" />{{ $t('filters.bar.restorePins') }}</button>
+          </div>
+        </template>
+      </AppGroupedList>
     </Popover>
 
     <Popover ref="pop" class="fpop" @show="focusSearch" @hide="onHide">
@@ -668,6 +678,11 @@ watch(() => filterQuery(), () => requestSearch(150))
 </template>
 
 <style scoped>
+.pins-foot { border-top: 1px solid var(--border); margin-top: calc(0.28rem * var(--g)); padding-top: calc(0.28rem * var(--g)); }
+.pins-reset { display: flex; align-items: center; gap: calc(0.49rem * var(--g)); width: 100%; height: round(2.1rem * var(--row), 1px); padding: 0 calc(0.49rem * var(--g)); border: 0; border-radius: calc(5px * var(--r)); background: transparent; color: var(--text); font: inherit; cursor: pointer; text-align: left; }
+.pins-reset :deep(svg) { color: var(--text-muted); flex: none; }
+.pins-reset:hover:not(:disabled) { background: var(--hover); }
+.pins-reset:disabled { color: var(--text-faint); cursor: default; }
 .f-right { margin-left: auto; display: inline-flex; align-items: center; gap: 0.14rem; flex: none; }
 .f-sep { width: 1px; height: round(1.26rem, 1px); margin: 0 calc(0.28rem * var(--g)); background: var(--border); }
 .chip-picked { max-width: 12.59rem; }
@@ -678,7 +693,7 @@ watch(() => filterQuery(), () => requestSearch(150))
 .menu-hr { width: 100%; border: 0; border-top: 1px solid var(--border); margin: calc(0.28rem * var(--g)) 0; }
 .none { padding: calc(0.56rem * var(--g)); }
 .filterbar { display: flex; align-items: center; gap: 0.14rem; flex-wrap: wrap; flex: 1; min-width: 0; }
-.filterbar.panel { padding: calc(0.28rem * var(--g)) calc(0.7rem * var(--g)); flex: none; }
+.filterbar.panel { padding: calc(0.28rem * var(--g)) 0; flex: 1; }
 .fchip { display: inline-flex; align-items: center; gap: calc(0.42rem * var(--g)); height: round(2.1rem, 1px); padding: 0 calc(0.49rem * var(--g)); border-radius: calc(6px * var(--r)); border: 0; background: transparent; color: var(--text); font: inherit; font-size: 1rem; cursor: pointer; white-space: nowrap; transition: background-color var(--anim), color var(--anim); }
 .fchip .ico { color: var(--text-muted); transition: color var(--anim); }
 .fchip:hover, .fchip.open { background: var(--active); }

@@ -1,3 +1,7 @@
+<script>
+let legacyModelsChecked = false
+</script>
+
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { S } from '../app/state.js'
@@ -5,6 +9,8 @@ import { saveUi } from '../app/preferences.js'
 import { call } from '../platform/ipc.js'
 import { modelFileUrl } from '../platform/fileUrls.js'
 import { language, t } from '../shared/i18n.js'
+import { pluginKeys } from '../plugins/pluginActions.js'
+import { clearViewerZoom, setViewerZoom } from '../viewer/viewerControls.js'
 import { MB, TooLarge, disposeModel, loadModel, loadThree, materialsOf, ownMaterials, plainMesh } from './modelLoader.js'
 import { HOME, figure, fitDistance, gridFor, solidOf, upAxis } from './modelMath.js'
 
@@ -30,7 +36,8 @@ const setPref = (patch) => {
 }
 
 // One-time import of legacy curio.models plugin settings when S.ui.models has not been saved yet.
-if (!S.ui.models) {
+if (!S.ui.models && !legacyModelsChecked) {
+  legacyModelsChecked = true
   call('plugin_settings_get', { plugin: 'curio.models' }).then((s) => {
     if (!s || typeof s !== 'object' || S.ui.models) return
     const next = {}
@@ -494,7 +501,6 @@ const tools = computed(() => {
   const p = prefs.value
   const m = modelMeta.value
   const buttons = [
-    { id: 'fit', label: t('models.tools.fit'), icon: 'focus-centered', on: false, panel: null },
     { id: 'grid', label: t('models.tools.grid'), icon: 'grid-4x4', on: p.grid, panel: null },
   ]
   if (!m.heavy) buttons.push({ id: 'edges', label: t('models.tools.edges'), icon: 'polygon', on: p.edges, panel: null })
@@ -517,19 +523,28 @@ const tools = computed(() => {
       }],
     },
   )
-  const keys = KEYS.filter((k) => k === 'shading' || buttons.some((b) => b.id === k))
+  const keys = KEYS.filter((k) => k === 'fit' || k === 'shading' || buttons.some((b) => b.id === k))
   return { frame: 'model', plugin: PLUGIN, labels: [], buttons, slider: null, keys, onTool, onChange, onKey: onTool }
 })
 
 watch(tools, (v) => (S.viewerTools = v), { immediate: true })
+watch(
+  hasModel,
+  (ok) => {
+    if (ok) setViewerZoom({ owner: 'model', fit: { label: () => t('models.tools.fit'), icon: () => 'focus-centered', shortcut: () => pluginKeys(PLUGIN).viewer?.fit || '', run: () => onTool('fit') } })
+    else clearViewerZoom('model')
+  },
+  { immediate: true },
+)
 watch(() => `${props.item.id}:${props.item.mtime}:${props.item.size}:${props.item.thumb_ver}`, () => show(props.item))
-watch(() => [S.ui.theme, S.ui.accent, S.ui.accentColor, S.ui.density, S.ui.radius, S.ui.themeFile], () => requestAnimationFrame(colours))
+watch(() => S.themeVer, () => requestAnimationFrame(colours))
 watch(language, () => updateDetails())
 
 onMounted(() => show(props.item))
 onBeforeUnmount(() => {
   unmounted = true
   loading++
+  clearViewerZoom('model')
   loadAbort?.abort()
   clearTimeout(saveTimer)
   clearTimeout(measureTimer)

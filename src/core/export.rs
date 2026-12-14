@@ -46,6 +46,40 @@ pub fn assets_json(db: &Db, assets: &[Asset], fields: &HashMap<i64, FieldDef>) -
         .collect()
 }
 
+/// Metadata and thumbnail references for items leaving a library (drag-out, clipboard copy, Send to Library, duplication).
+pub fn transfer_json(db: &Db, thumbs_dir: Option<&Path>, assets: &[Asset]) -> Vec<(String, serde_json::Value)> {
+    let fields: HashMap<i64, FieldDef> = db.fields().unwrap_or_default().into_iter().map(|f| (f.id, f)).collect();
+    let ids: Vec<AssetId> = assets.iter().map(|a| a.id).collect();
+    let looks = looks_by_asset(db, &ids);
+    let mut jsons = assets_json(db, assets, &fields);
+    for (a, j) in assets.iter().zip(jsons.iter_mut()) {
+        if a.thumb_state == 1 {
+            if let Some(tp) = thumbs_dir.map(|d| crate::core::thumbs::thumb_path(d, &a.uid, a.thumb_ver)).filter(|p| p.is_file()) {
+                j["thumb_path"] = serde_json::json!(tp.to_string_lossy());
+                j["aspect"] = serde_json::json!(a.aspect);
+                if let Some((key, data)) = looks.get(&a.id) {
+                    j["look"] = serde_json::json!({"key": key, "data": data});
+                }
+            }
+        }
+    }
+    assets.iter().map(|a| crate::core::library::instance::transfer_key(&a.abs_path)).zip(jsons).collect()
+}
+
+fn looks_by_asset(db: &Db, ids: &[AssetId]) -> HashMap<AssetId, (i64, Vec<u8>)> {
+    let mut out = HashMap::new();
+    let kind = crate::core::duplicates::fingerprints::LOOK;
+    for chunk in ids.chunks(900) {
+        let sql = format!("SELECT asset_id, key, data FROM fingerprints WHERE kind = ? AND asset_id IN ({})", vec!["?"; chunk.len()].join(","));
+        let Ok(mut st) = db.conn.prepare(&sql) else { continue };
+        let Ok(rows) = st.query_map(rusqlite::params_from_iter(std::iter::once(kind).chain(chunk.iter().copied())), |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?, r.get::<_, Vec<u8>>(2)?))) else { continue };
+        for (id, key, data) in rows.flatten() {
+            out.insert(id, (key, data));
+        }
+    }
+    out
+}
+
 /// Tag names and folder names of each item, alphabetical.
 pub fn tag_and_folder_names(db: &Db, ids: &[AssetId]) -> (HashMap<AssetId, Vec<String>>, HashMap<AssetId, Vec<String>>) {
     let tags = names_by_asset(db, "SELECT x.asset_id, t.name FROM asset_tags x JOIN tags t ON t.id = x.tag_id WHERE x.asset_id IN ({}) ORDER BY x.asset_id, t.name COLLATE NOCASE", ids);

@@ -261,7 +261,7 @@ nav { width: round(15.6rem, 1px); flex: none; padding: 0 var(--pane-pad) var(--p
 .nav.active .ico { color: var(--text); }
 .nav:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .nav-l { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.nav-cnt { font-family: var(--mono-font); font-size: 0.76rem; color: var(--text-faint); background: var(--surface-2); padding: 0.05rem 0.38rem; border-radius: calc(999px * var(--r)); }
+.nav-cnt { font-variant-numeric: tabular-nums; font-size: 0.76rem; color: var(--text-faint); background: var(--surface-2); padding: 0.05rem 0.38rem; border-radius: calc(999px * var(--r)); }
 .nav.reset { margin-bottom: 0; color: var(--text-muted); }
 .pbody { flex: 1; display: flex; flex-direction: column; min-width: 0; background: var(--surface); border-left: 1px solid var(--border-subtle); }
 .phead { display: flex; align-items: center; gap: calc(0.56rem * var(--g)); height: round(3.36rem, 1px); flex: none; padding: 0 var(--pane-pad); font-weight: 600; font-size: 1.08rem; }

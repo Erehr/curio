@@ -29,7 +29,7 @@ Opening a font switches to the **Fonts** viewer screen, which has its own layout
 
 Additional Font viewer toolbar controls:
 
-- **Text size** (`12–160 px`, shown in **Sample text** and **Glyphs**): Adjusts specimen size and glyph cell dimensions.
+- **Zoom** (`12–160 px`, shown in **Sample text** and **Glyphs**): Adjusts specimen size and glyph cell dimensions via step buttons, preset menu, smooth drag or ++ctrl+equal++ / ++ctrl+minus++ / ++ctrl+0++.
 - **Appearance**: Chooses the reading backdrop (**Theme**, **Paper**, **Ink**, **Blue** or **Yellow**). For variable fonts, it also shows a **Named style** dropdown and live sliders for every non-hidden variable axis (`wght`, `wdth`, `slnt`, `ital`, `opsz` or custom axes).
 - **Face** (shown for `.ttc` and `.otc` collections with multiple faces): Switches which face is loaded and inspected.
 

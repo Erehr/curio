@@ -138,6 +138,7 @@ fn flush_results(db: &mut Db, results: &mut Vec<WriterJob>, ctx: &Ctx, ready: &m
     let jobs = std::mem::take(results);
     let cat = db.field_catalog();
     let mut meta_changed = Vec::new();
+    let mut fields_changed = Vec::new();
     let mut searchable = Vec::new();
     let mut auto_check = Vec::new();
     let mut stale_thumbs = Vec::new();
@@ -190,19 +191,27 @@ fn flush_results(db: &mut Db, results: &mut Vec<WriterJob>, ctx: &Ctx, ready: &m
                     ready.push(id);
                 }
                 WriterJob::Meta { id, plan, whole, done, ran, failed, duration, dims, later } => {
-                    if apply_extracted(db, &cat, id, &plan)? {
+                    let applied = apply_extracted(db, &cat, id, &plan)?;
+                    if applied.searchable {
                         searchable.push(id);
                     }
+                    let mut changed = applied.changed;
                     if let Some(d) = duration {
                         db.set_duration(id, d)?;
+                        changed = true;
                     }
                     if let Some((w, h)) = dims {
                         db.set_dims(id, w, h)?;
+                        changed = true;
                     }
                     db.meta_read(id, &done, &ran, &failed, whole)?;
                     db.queue_item(id, &later)?;
-                    meta_changed.push(id);
-                    auto_check.push(id);
+                    if changed {
+                        fields_changed.push(id);
+                        auto_check.push(id);
+                    } else {
+                        meta_changed.push(id);
+                    }
                 }
                 WriterJob::Run(_) | WriterJob::RunThen(..) | WriterJob::Shutdown(_) => {}
             }
@@ -226,6 +235,9 @@ fn flush_results(db: &mut Db, results: &mut Vec<WriterJob>, ctx: &Ctx, ready: &m
     // the covers made were told of as ready just now
     if reshaped {
         ctx.send(LibEvent::Changed(Changed::reshaped(&[])));
+    }
+    if !fields_changed.is_empty() {
+        ctx.send(LibEvent::Changed(Changed::files(&fields_changed)));
     }
     if !meta_changed.is_empty() {
         ctx.send(LibEvent::Changed(Changed::shown(&meta_changed, Aspect::File)));

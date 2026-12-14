@@ -288,7 +288,8 @@ impl<'a> Compiler<'a> {
 
     fn text(&mut self, t: &str) -> String {
         // Full-text search over name, annotation, url, tags and searchable custom text fields.
-        let cleaned: String = t.chars().map(|c| if c.is_alphanumeric() || c == '_' { c } else { ' ' }).collect();
+        // Split on '_' as well so unicode61 never sees a multi-token phrase inside quotes (incompatible with detail=none).
+        let cleaned: String = t.chars().map(|c| if c.is_alphanumeric() { c } else { ' ' }).collect();
         let terms: Vec<String> = cleaned.split_whitespace().map(|w| format!("\"{w}\"*")).collect();
         if terms.is_empty() {
             let pat = format!("%{}%", escape_like(t));
@@ -616,7 +617,11 @@ impl<'a> Compiler<'a> {
                 self.string_cond_lower("a.kind", &op2, v)?
             }
             Builtin::Mime => self.string_cond("a.mime", op, v)?,
-            Builtin::Annotation => self.string_cond("a.annotation", op, v)?,
+            Builtin::Annotation => match op {
+                Op::Empty => "a.annotation = ''".into(),
+                Op::NotEmpty => "a.annotation <> ''".into(),
+                _ => self.string_cond("a.annotation", op, v)?,
+            },
             Builtin::Url => self.string_cond("a.source_url", op, v)?,
             Builtin::Path => self.string_cond("a.rel_path", op, v)?,
             Builtin::Hash => self.string_cond_lower("a.content_hash", op, v)?,
@@ -822,6 +827,35 @@ impl<'a> Compiler<'a> {
         Ok(format!("a.id IN (SELECT w0.asset_id FROM {from} WHERE 1{} AND {})", self.own("w0.asset_id"), wh.join(" AND ")))
     }
 
+    /// Text match on `field_values.text_value` paired with a 64-char prefix predicate so SQLite uses `idx_fv_text`.
+    fn field_text_cond(&mut self, col: &str, op: &Op, v: &Val) -> Result<String, String> {
+        const PREFIX: usize = 64;
+        match op {
+            Op::Eq => {
+                let s = v.as_text();
+                let pfx = self.ptext(&s.chars().take(PREFIX).collect::<String>());
+                let full = self.ptext(&s);
+                Ok(format!("(substr({col}, 1, {PREFIX}) = {pfx} COLLATE NOCASE AND {col} = {full} COLLATE NOCASE)"))
+            }
+            Op::In => {
+                let items = v.items();
+                if items.is_empty() {
+                    return Err(EMPTY_LIST.into());
+                }
+                let pfxs: Vec<String> = items.iter().map(|x| self.ptext(&x.as_text().chars().take(PREFIX).collect::<String>())).collect();
+                let fulls: Vec<String> = items.iter().map(|x| self.ptext(&x.as_text())).collect();
+                Ok(format!("(substr({col}, 1, {PREFIX}) COLLATE NOCASE IN ({}) AND {col} COLLATE NOCASE IN ({}))", pfxs.join(","), fulls.join(",")))
+            }
+            Op::Starts => {
+                let s = v.as_text();
+                let pfx = self.ptext(&format!("{}%", escape_like(&s.chars().take(PREFIX).collect::<String>())));
+                let full = self.ptext(&format!("{}%", escape_like(&s)));
+                Ok(format!("(substr({col}, 1, {PREFIX}) LIKE {pfx} ESCAPE '\\' AND {col} LIKE {full} ESCAPE '\\')"))
+            }
+            _ => self.string_cond(col, op, v),
+        }
+    }
+
     /// A condition one stored value of the field meets, in table `alias`.
     fn value_cond(&mut self, f: &FieldDef, alias: &str, op: &Op, v: &Val) -> Result<String, String> {
         let (num, text) = (format!("{alias}.num_value"), format!("{alias}.text_value"));
@@ -834,7 +868,7 @@ impl<'a> Compiler<'a> {
             Op::NotContains => format!("NOT ({})", self.string_cond(&text, &Op::Contains, v)?),
             _ if is_date => self.date_cond(&num, op, v)?,
             _ if f.ftype.is_numeric() => self.num_cond(&num, op, v, unit_one)?,
-            _ => self.string_cond(&text, op, v)?,
+            _ => self.field_text_cond(&text, op, v)?,
         })
     }
 
@@ -864,14 +898,14 @@ impl<'a> Compiler<'a> {
             Op::HasAll => {
                 let mut parts = Vec::new();
                 for x in v.items() {
-                    let inner = if numeric { self.num_cond("fv.num_value", &Op::Eq, &x, unit_one)? } else { self.string_cond("fv.text_value", &Op::Eq, &x)? };
+                    let inner = if numeric { self.num_cond("fv.num_value", &Op::Eq, &x, unit_one)? } else { self.field_text_cond("fv.text_value", &Op::Eq, &x)? };
                     parts.push(has(inner));
                 }
                 format!("({})", parts.join(" AND "))
             }
             _ if is_date => has(self.date_cond("fv.num_value", op, v)?),
             Op::Contains => has(self.custom_contains(f, v)?),
-            Op::Starts | Op::Ends | Op::Matches => has(self.string_cond("fv.text_value", op, v)?),
+            Op::Starts | Op::Ends | Op::Matches => has(self.field_text_cond("fv.text_value", op, v)?),
             _ if f.ftype == FieldType::Boolean => {
                 let b = parse_bool(&v.as_text()).map_err(|_| format!("'{}' is not true/false", v.as_text()))?;
                 if b { has("fv.num_value = 1".into()) } else { not_has("fv.num_value = 1".into()) }
@@ -891,12 +925,12 @@ impl<'a> Compiler<'a> {
             }
             Op::Similar => {
                 if matches!(f.ftype, FieldType::SingleSelect | FieldType::MultiSelect) {
-                    has(self.string_cond("fv.text_value", &Op::Eq, v)?)
+                    has(self.field_text_cond("fv.text_value", &Op::Eq, v)?)
                 } else {
                     has(self.string_cond("fv.text_value", &Op::Contains, v)?)
                 }
             }
-            _ => has(self.string_cond("fv.text_value", op, v)?),
+            _ => has(self.field_text_cond("fv.text_value", op, v)?),
         })
     }
 

@@ -16,8 +16,7 @@ body {
   user-select: none;
 }
 input, textarea { user-select: text; }
-.mono, .count { font-family: var(--mono-font); font-variant-numeric: tabular-nums; }
-.count { font-size: 0.85rem; color: var(--text-faint); }
+code, kbd { font-family: inherit; }
 .ico { flex: none; display: inline-block; vertical-align: middle; }
 
 html.overlay-scroll, html.overlay-scroll * { scrollbar-width: none; }
@@ -78,12 +77,14 @@ html.overlay-scroll, html.overlay-scroll * { scrollbar-width: none; }
 .field:focus { border-color: var(--accent); }
 .field::placeholder { color: var(--text-faint); }
 textarea.field { resize: vertical; min-height: round(2.8rem, 1px); }
+.mono, .count { font-variant-numeric: tabular-nums; }
+.count { font-size: 0.85rem; color: var(--text-faint); }
 
 /* the round x on a chip's corner, shown while the pointer is over the chip */
 .chip-clear, .chip .chip-clear { position: absolute; top: -0.42rem; right: -0.42rem; width: round(1.05rem, 1px); height: round(1.05rem, 1px); display: none; align-items: center; justify-content: center; border-radius: var(--round); background: var(--text-muted); color: var(--bg); cursor: pointer; }
 .chip-clear:hover, .chip .chip-clear:hover { background: var(--text); }
 .chip:hover .chip-clear { display: flex; }
-.kbd { font-family: var(--mono-font); font-size: 0.85rem; padding: 1px calc(0.42rem * var(--g)); border-radius: calc(4px * var(--r)); background: var(--button); color: var(--text-muted); }
+.kbd { font-size: 0.85rem; padding: 1px calc(0.42rem * var(--g)); border-radius: calc(4px * var(--r)); background: var(--button); color: var(--text-muted); }
 
 .tip-keys { display: inline-flex; align-items: center; gap: 0.21rem; margin-inline-start: calc(0.56rem * var(--g)); white-space: nowrap; vertical-align: 1px; }
 .tip-key { font: inherit; font-size: 0.85rem; line-height: 1.45; min-width: 1.45em; text-align: center; padding: 0 calc(0.35rem * var(--g)); border-radius: calc(4px * var(--r)); background: var(--button); color: var(--text); }
@@ -94,6 +95,8 @@ textarea.field { resize: vertical; min-height: round(2.8rem, 1px); }
 :root.curio-kit.fx-see-through body { background: transparent; }
 /* a widget is drawn on the sidebar it sits in, from its edge, as Curio's own widgets are */
 :root.curio-kit.curio-role-widget body { background: transparent; padding: 0; font-size: 1rem; }
+/* a plugin's settings page sits inside Curio's settings card */
+:root.curio-kit.curio-role-settings body { background: transparent; }
 :root.curio-kit h1, :root.curio-kit h2, :root.curio-kit h3 { font-weight: 500; margin: 0 0 calc(0.7rem * var(--g)); }
 :root.curio-kit h1 { font-size: 1.3rem; }
 :root.curio-kit h2 { font-size: 1.08rem; }

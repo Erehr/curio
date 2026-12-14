@@ -173,21 +173,15 @@ fn combine_into(db: &Db, keep: AssetId, from: &[AssetId]) -> DbResult<()> {
     tags.sort();
     tags.dedup();
     if !tags.is_empty() {
-        db.add_tags(&[keep], &tags)?;
+        db.add_tags_raw(&[keep], &tags)?;
     }
     folders.sort_unstable();
     folders.dedup();
     for f in folders {
         db.add_to_folder(&[keep], f)?;
     }
-    if rating != k.rating {
-        db.set_rating(&[keep], rating)?;
-    }
-    if notes != k.annotation {
-        db.set_annotation(&[keep], &notes)?;
-    }
-    if url != k.source_url {
-        db.set_source_url(&[keep], &url)?;
+    if rating != k.rating || notes != k.annotation || url != k.source_url {
+        db.set_merged_meta(keep, rating, &notes, &url)?;
     }
     db.refresh_fts(&[keep])
 }

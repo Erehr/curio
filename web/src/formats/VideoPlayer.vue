@@ -8,8 +8,7 @@ import { P, loadSiblingSubtitles, resetPlayer, showSubtitle } from './playerStat
 import PlayerBar from './PlayerBar.vue'
 import { t } from '../shared/i18n.js'
 
-// A video: played as the file is, turned or mirrored only on screen. Settings → Preview chooses
-// whether it starts by itself, fills the window and picks up where it was left.
+// A video: played as the file is, always fitted to fill the stage (including fullscreen and rotated), turned or mirrored only on screen. Settings → Preview chooses whether it starts by itself and picks up where it was left.
 // null while a file the player can't read gets its copy
 const src = ref(null)
 const props = defineProps({ item: Object, rotation: { type: Number, default: 0 }, flip: Boolean })
@@ -39,18 +38,16 @@ const style = computed(() => {
   if (props.rotation) parts.push(`rotate(${props.rotation}deg)`)
   if (props.flip) parts.push('scaleX(-1)')
   const s = parts.length ? { transform: parts.join(' ') } : {}
-  // a sideways video has to fit the other way round
-  if (turned && box.value.w) {
-    s.maxWidth = box.value.h + 'px'
-    s.maxHeight = box.value.w + 'px'
-  }
-  // the size it will play at, set before it loads, so its poster fills the same box rather than showing small in the middle
+  // Size the video and its poster to fill the stage cleanly in both normal view and fullscreen, including 90°/270° rotations.
   const { width: w, height: h } = props.item || {}
-  if (!S.ui.videoStretch && w > 0 && h > 0 && box.value.w) {
+  if (w > 0 && h > 0 && box.value.w && box.value.h) {
     const [bw, bh] = turned ? [box.value.h, box.value.w] : [box.value.w, box.value.h]
-    const k = Math.min(bw / w, bh / h, 1)
+    const k = Math.min(bw / w, bh / h)
     s.width = Math.round(w * k) + 'px'
     s.height = Math.round(h * k) + 'px'
+  } else if (turned && box.value.w && box.value.h) {
+    s.width = box.value.h + 'px'
+    s.height = box.value.w + 'px'
   }
   return s
 })
@@ -137,7 +134,7 @@ onBeforeUnmount(() => {
 <template>
   <div class="video-player" :class="{ full: S.fullscreen }" @pointermove="pointer" @pointerleave="barShown = false">
     <div ref="area" class="video-area" @click="toggle">
-      <video ref="el" :key="item.id" :src="src || undefined" :poster="poster" :autoplay="autoplay" class="video" :class="{ stretch: S.ui.videoStretch }" :style="style" @loadedmetadata="metadata" @pause="remember()" @error="failed">
+      <video ref="el" :key="item.id" :src="src || undefined" :poster="poster" :autoplay="autoplay" class="video" :style="style" @loadedmetadata="metadata" @pause="remember()" @error="failed">
         <track v-for="s in P.subtitles" :key="s.url" kind="captions" srclang="en" :src="s.url" :label="s.name" />
       </video>
     </div>
@@ -148,8 +145,7 @@ onBeforeUnmount(() => {
 <style scoped>
 .video-player { position: absolute; inset: 0; display: flex; flex-direction: column; }
 .video-area { flex: 1; min-height: 0; position: relative; display: flex; align-items: center; justify-content: center; overflow: hidden; }
-.video { max-width: 100%; max-height: 100%; display: block; }
-.video.stretch { width: 100%; height: 100%; object-fit: contain; }
+.video { width: 100%; height: 100%; object-fit: contain; display: block; flex: none; }
 .video-player.full .player-bar { position: absolute; left: 0; right: 0; bottom: 0; opacity: 0; pointer-events: none; transition: opacity var(--anim); border-top: 0; background: color-mix(in srgb, var(--bg) 82%, transparent); }
 .video-player.full .player-bar.shown { opacity: 1; pointer-events: auto; }
 </style>

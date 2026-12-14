@@ -119,8 +119,6 @@ pub struct Contributions {
     pub ext_kinds: HashMap<String, crate::core::model::AssetKind>,
     /// Custom type labels declared by active Format plugins (`formats[].type`): `(label, exts)`.
     pub format_types: Vec<(String, Vec<String>)>,
-    /// from built-in plugins that were switched off
-    pub disabled_exts: HashSet<String>,
     /// Rules grouping files into items, in the order they are tried: those of Curio's own kinds of files, then the plugins'.
     pub companions: Vec<crate::core::grouping::companions::Rule>,
 }
@@ -200,29 +198,9 @@ pub fn plugin_types(m: &Manifest) -> Vec<&'static str> {
 
 pub fn contributions(plugins: &[Plugin]) -> Contributions {
     let mut c = Contributions::default();
-    let ours = |p: &Plugin| p.source == Source::Builtin;
-    let exts_of = |p: &Plugin| -> HashSet<String> { p.manifest.formats.iter().flat_map(|f| f.exts.iter().map(|e| e.trim_start_matches('.').to_lowercase())).collect() };
-    // an extension another entry of Curio's that is on also claims stays that entry's
-    let claimed: HashSet<String> = plugins.iter().filter(|p| p.active() && ours(p)).flat_map(exts_of).collect();
-    for p in plugins.iter().filter(|p| !p.active() && ours(p)) {
-        c.disabled_exts.extend(exts_of(p).into_iter().filter(|e| !claimed.contains(e)));
-    }
-    // a switched-off entry's readers stop, except for the extensions of its formats another entry that is on claims; one of no formats of its own stops for every file
-    for mut r in crate::core::metadata::readers::builtin() {
-        match plugins.iter().find(|p| p.manifest.id == r.owner).filter(|p| !p.active()) {
-            None => {
-                c.known_readers.push(r.info(true));
-                c.readers.push(r);
-            }
-            Some(p) => {
-                c.known_readers.push(r.info(false));
-                let own = exts_of(p);
-                r.exts.retain(|e| own.contains(e) && claimed.contains(e));
-                if !r.exts.is_empty() {
-                    c.readers.push(r);
-                }
-            }
-        }
+    for r in crate::core::metadata::readers::builtin() {
+        c.known_readers.push(r.info(true));
+        c.readers.push(r);
     }
     for p in plugins.iter().filter(|p| !p.active()) {
         c.known_readers.extend(crate::core::metadata::readers::extractor_readers(&p.manifest.id, &p.manifest.extractors).iter().map(|r| r.info(false)));
@@ -412,8 +390,7 @@ pub fn contributions(plugins: &[Plugin]) -> Contributions {
             }
         }
     }
-    let on: HashSet<String> = crate::core::formats::FAMILIES.iter().filter(|f| plugins.iter().any(|p| p.active() && p.manifest.id == crate::core::formats::plugin_id(f))).map(|f| f.id.to_string()).collect();
-    let mut rules = crate::core::grouping::companions::builtin_rules(&on);
+    let mut rules = crate::core::grouping::companions::builtin_rules();
     rules.append(&mut c.companions);
     c.companions = rules;
     c

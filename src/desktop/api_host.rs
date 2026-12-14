@@ -18,7 +18,6 @@ use crate::core::library::instance;
 use crate::core::db::Db;
 use crate::core::library::Library;
 use crate::core::system::logging;
-use crate::desktop::config::save_config;
 use crate::desktop::config::load_config;
 
 pub(super) fn token_json(t: &api::tokens::ApiToken) -> serde_json::Value {
@@ -28,45 +27,45 @@ pub(super) fn token_json(t: &api::tokens::ApiToken) -> serde_json::Value {
 /// Web tokens: `create` (returns the secret, shown once), `update` and `delete`.
 #[tauri::command]
 pub(super) async fn api_token_op(op: String, id: Option<String>, name: Option<String>, perms: Option<Vec<String>>, origins: Option<Vec<String>>, libraries: Option<Vec<String>>) -> R<serde_json::Value> {
-    let mut cfg = load_config();
     let parse = |list: Option<Vec<String>>| list.map(|l| l.iter().filter_map(|p| api::Perm::parse(p)).filter(|p| api::Perm::FOR_TOKENS.contains(p)).collect::<Vec<_>>());
-    let out = match op.as_str() {
-        "create" => {
-            let (t, secret) = api::tokens::make(name.as_deref().unwrap_or(""), parse(perms).unwrap_or_default(), origins.unwrap_or_default(), libraries.unwrap_or_default());
-            let v = serde_json::json!({"token": token_json(&t), "secret": secret});
-            cfg.api_tokens.push(t);
-            v
-        }
-        "update" => {
-            let t = cfg.api_tokens.iter_mut().find(|t| Some(&t.id) == id.as_ref()).ok_or("That token was deleted")?;
-            if let Some(n) = name.filter(|n| !n.trim().is_empty()) {
-                t.name = n.trim().to_string();
+    crate::desktop::config::try_update_config(|cfg| {
+        let out = match op.as_str() {
+            "create" => {
+                let (t, secret) = api::tokens::make(name.as_deref().unwrap_or(""), parse(perms).unwrap_or_default(), origins.unwrap_or_default(), libraries.unwrap_or_default());
+                let v = serde_json::json!({"token": token_json(&t), "secret": secret});
+                cfg.api_tokens.push(t);
+                v
             }
-            if let Some(p) = parse(perms) {
-                let mut next: Vec<String> = p.into_iter().map(|x| x.name().to_string()).collect();
-                for existing in &t.perms {
-                    if api::Perm::parse(existing).is_none() && !next.contains(existing) {
-                        next.push(existing.clone());
-                    }
+            "update" => {
+                let t = cfg.api_tokens.iter_mut().find(|t| Some(&t.id) == id.as_ref()).ok_or("That token was deleted")?;
+                if let Some(n) = name.filter(|n| !n.trim().is_empty()) {
+                    t.name = n.trim().to_string();
                 }
-                t.perms = next;
+                if let Some(p) = parse(perms) {
+                    let mut next: Vec<String> = p.into_iter().map(|x| x.name().to_string()).collect();
+                    for existing in &t.perms {
+                        if api::Perm::parse(existing).is_none() && !next.contains(existing) {
+                            next.push(existing.clone());
+                        }
+                    }
+                    t.perms = next;
+                }
+                if let Some(o) = origins {
+                    t.origins = o.iter().map(|x| api::tokens::clean_origin(x)).filter(|x| !x.is_empty()).collect();
+                }
+                if let Some(l) = libraries {
+                    t.libraries = l;
+                }
+                token_json(t)
             }
-            if let Some(o) = origins {
-                t.origins = o.iter().map(|x| api::tokens::clean_origin(x)).filter(|x| !x.is_empty()).collect();
+            "delete" => {
+                cfg.api_tokens.retain(|t| Some(&t.id) != id.as_ref());
+                serde_json::Value::Null
             }
-            if let Some(l) = libraries {
-                t.libraries = l;
-            }
-            token_json(t)
-        }
-        "delete" => {
-            cfg.api_tokens.retain(|t| Some(&t.id) != id.as_ref());
-            serde_json::Value::Null
-        }
-        other => return Err(format!("Unknown token op {other}")),
-    };
-    save_config(&cfg);
-    Ok(out)
+            other => return Err(format!("Unknown token op {other}")),
+        };
+        Ok((out, true))
+    })
 }
 
 /// The window's way into the API: every permission, and its own library unless `library` names another.
@@ -246,16 +245,12 @@ impl api::Host for AppHost {
     }
 
     fn add_token(&self, token: api::tokens::ApiToken) -> R<()> {
-        let mut cfg = load_config();
-        cfg.api_tokens.push(token);
-        save_config(&cfg);
+        crate::desktop::config::update_config(|cfg| cfg.api_tokens.push(token));
         Ok(())
     }
 
     fn drop_token(&self, id: &str) {
-        let mut cfg = load_config();
-        cfg.api_tokens.retain(|t| t.id != id);
-        save_config(&cfg);
+        crate::desktop::config::update_config(|cfg| cfg.api_tokens.retain(|t| t.id != id));
     }
 }
 

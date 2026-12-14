@@ -50,8 +50,12 @@ fn byte_range(range: Option<&str>, len: u64) -> Result<Option<(u64, u64)>, ()> {
 const RANGE_CAP: u64 = 8 << 20;
 
 /// Serve a file honouring HTTP Range requests (video seeking; big media files are never read whole).
-fn serve_file(path: &Path, mime: &str, range: Option<&str>) -> tauri::http::Response<Vec<u8>> {
-    serve_file_for(path, mime, range, APP_ORIGIN)
+fn serve_file(path: &Path, mime: &str, range: Option<&str>, immutable: bool) -> tauri::http::Response<Vec<u8>> {
+    let mut r = serve_file_for(path, mime, range, APP_ORIGIN);
+    if immutable && r.status() == 200 {
+        r.headers_mut().insert("Cache-Control", tauri::http::HeaderValue::from_static("private, max-age=31536000, immutable"));
+    }
+    r
 }
 
 /// A file, or the part of it a `Range` header asks for, readable from script at `origin`.
@@ -131,7 +135,7 @@ fn web_view_shows(ext: &str) -> bool {
 /// The playable file for `/v/<id>`, or why there is none; a failed conversion is logged.
 fn serve_playable(st: &AppState, id: &str, compat: bool, range: Option<&str>) -> tauri::http::Response<Vec<u8>> {
     match media::playable(st, id.parse().unwrap_or(0), compat) {
-        Ok((path, mime)) => serve_file(&path, &mime, range),
+        Ok((path, mime)) => serve_file(&path, &mime, range, false),
         Err(e) => {
             if let MediaError::Unreadable(why) = &e {
                 crate::core::system::logging::warn(&format!("playable copy for item {id} failed: {why}"));
@@ -144,28 +148,36 @@ fn serve_playable(st: &AppState, id: &str, compat: bool, range: Option<&str>) ->
 /// Tauri's default WebView2 switches, sound that may start without a click (hovering a song), and
 /// optionally no GPU. Every window of a process must use the same ones.
 pub(super) fn browser_args() -> String {
-    let mut args = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required".to_string();
+    let mut args = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --enable-features=OverlayScrollbar --autoplay-policy=no-user-gesture-required".to_string();
     if !load_config().gpu {
         args.push_str(" --disable-gpu");
     }
     args
 }
 
-pub(super) fn serve(app: &tauri::AppHandle, path: &str, range: Option<&str>) -> tauri::http::Response<Vec<u8>> {
+pub(super) fn serve(app: &tauri::AppHandle, path: &str, range: Option<&str>, immutable: bool, raw_mode: crate::core::thumbs::raw::RawPreviewMode) -> tauri::http::Response<Vec<u8>> {
     let st = app.state::<AppState>();
     let parts: Vec<&str> = path.trim_start_matches('/').split('/').collect();
     let picture = |b: Vec<u8>| http_response(200, media::picture_mime(&b), b);
+    let raw_picture = |(b, tag): (Vec<u8>, Option<&'static str>)| {
+        let mut r = picture(b);
+        if let Some(t) = tag {
+            r.headers_mut().insert("X-Curio-Raw-Source", tauri::http::HeaderValue::from_static(t));
+            r.headers_mut().insert("Access-Control-Expose-Headers", tauri::http::HeaderValue::from_static("X-Curio-Raw-Source"));
+        }
+        r
+    };
     match parts.as_slice() {
         // /t/<uid>/<ver> — thumbnail
         ["t", uid, ver] => media::thumbnail(&st, uid, ver.parse().unwrap_or(0)).map_or_else(|| http_response(404, "text/plain", vec![]), picture),
         // /p/<id>/<size> — scaled preview (progressive loading of large images)
-        ["p", id, size] => media::preview(&st, id.parse().unwrap_or(0), size.parse().unwrap_or(2048).clamp(256, 8192)).map_or_else(refused, picture),
+        ["p", id, size] => media::preview_with_raw(&st, id.parse().unwrap_or(0), size.parse().unwrap_or(2048).clamp(256, 8192), raw_mode).map_or_else(refused, raw_picture),
         // /w/<id> — loudness peaks of a sound, for waveforms
         ["w", id] => media::waveform(&st, id.parse().unwrap_or(0)).map_or_else(refused, |b| http_response(200, "application/octet-stream", b)),
         // /f/<id> — the original, or a full-size decoded copy for formats the web view can't show
-        ["f", id] => match media::full(&st, id.parse().unwrap_or(0), web_view_shows) {
-            Ok(Full::File(path, mime)) => serve_file(&path, mime, range),
-            Ok(Full::Decoded(b)) => picture(b),
+        ["f", id] => match media::full_with_raw(&st, id.parse().unwrap_or(0), raw_mode, web_view_shows) {
+            Ok(Full::File(path, mime)) => serve_file(&path, mime, range, immutable),
+            Ok(Full::Decoded(b, tag)) => raw_picture((b, tag)),
             Err(e) => refused(e),
         },
         // /v/<id> — web-playable video/audio (the original when compatible, else a cached converted copy); /v/<id>/compat forces a re-encoded copy after a player error
@@ -183,16 +195,18 @@ pub(super) fn serve(app: &tauri::AppHandle, path: &str, range: Option<&str>) -> 
         ["a", id, size, rest @ ..] if !rest.is_empty() => {
             let joined = rest.join("/");
             let Some(name) = crate::core::plugins::pages::percent_decode(&joined) else { return http_response(404, "text/plain", vec![]) };
-            let mut r = crate::desktop::plugin_pages::serve_archive_entry(app, id.parse().unwrap_or(0), &name, size.parse().unwrap_or(0));
-            r.headers_mut().insert("Access-Control-Allow-Origin", tauri::http::HeaderValue::from_static(APP_ORIGIN));
-            if r.status() == 200 {
-                r.headers_mut().insert("Cache-Control", tauri::http::HeaderValue::from_static("private, max-age=31536000, immutable"));
+            match media::archive_entry(&st, id.parse().unwrap_or(0), &name, size.parse().unwrap_or(0)) {
+                Some((mime, bytes)) => {
+                    let mut r = http_response(200, mime, bytes);
+                    r.headers_mut().insert("Cache-Control", tauri::http::HeaderValue::from_static("private, max-age=31536000, immutable"));
+                    r
+                }
+                None => http_response(404, "text/plain", vec![]),
             }
-            r
         }
         // /m/<id>/<rel...> — a 3D model and its grouped members or sibling materials, buffers and textures
         ["m", id, rest @ ..] if !rest.is_empty() => match media::model_file(&st, id.parse().unwrap_or(0), &rest.join("/")) {
-            Some(file) => serve_file(&file, crate::core::plugins::pages::page_mime(&file), range),
+            Some(file) => serve_file(&file, crate::core::plugins::pages::page_mime(&file), range, immutable),
             None => http_response(404, "text/plain", vec![]),
         },
         _ => http_response(404, "text/plain", vec![]),

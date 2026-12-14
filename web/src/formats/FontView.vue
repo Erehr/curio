@@ -4,6 +4,7 @@ import { S } from '../app/state.js'
 import { saveUi } from '../app/preferences.js'
 import { call } from '../platform/ipc.js'
 import { t } from '../shared/i18n.js'
+import { clearViewerZoom, setViewerZoom } from '../viewer/viewerControls.js'
 import AppIcon from '../shared/AppIcon.vue'
 import { describeFont, faceBytes, glyphNames, loadFace } from './fontFile.js'
 import { RTL, charList, codePoint, sampleFor } from './fontSamples.js'
@@ -24,6 +25,7 @@ const LOOKS = {
 }
 const WATERFALL = [120, 96, 72, 60, 48, 42, 36, 32, 28, 24, 21, 18, 16, 14, 12, 10]
 const SIZE = { min: 12, max: 160 }
+const FONT_STEPS = [12, 16, 20, 24, 32, 40, 48, 64, 80, 96, 120, 160]
 
 const prefs = computed(() => ({ view: 'sample', size: 40, look: 'theme', ...S.ui.fontViewer }))
 const setPref = (k, v) => {
@@ -60,6 +62,7 @@ watch(() => `${props.item.id}:${props.item.mtime}:${props.item.size}`, () => sho
 onBeforeUnmount(() => {
   loading++
   cur.value?.unload()
+  clearViewerZoom('font')
   if (S.viewerTools?.frame === 'font') S.viewerTools = null
 })
 
@@ -181,7 +184,6 @@ function onTool(id) {
 }
 function onChange(id, value) {
   if (!cur.value || value == null) return
-  if (id === 'size') return setPref('size', Math.min(SIZE.max, Math.max(SIZE.min, Number(value))))
   if (id === 'look' && value in LOOKS) return setPref('look', value)
   if (id === 'face') return show(Number(value))
   if (id === 'instance') {
@@ -206,10 +208,29 @@ const tools = computed(() => {
   const buttons = VIEWS.map((id) => ({ id, label: t(`formats.font.views.${id}`), icon: VIEW_ICONS[id], on: p.view === id, panel: null }))
   if (info.faces > 1) buttons.push({ id: 'face', label: t('formats.font.look.face'), icon: 'stack-2', on: false, panel: [{ label: '', icon: null, controls: [{ type: 'select', id: 'face', label: t('formats.font.look.face'), value: cur.value.face, options: info.faceNames.map((label, value) => ({ value, label })) }] }] })
   buttons.push({ id: 'look', label: t('formats.font.look.appearance'), icon: 'palette', on: false, panel: [{ label: '', icon: null, controls: lookPanel }] })
-  const slider = ['sample', 'glyphs'].includes(p.view) ? { id: 'size', label: t('formats.font.look.size'), min: SIZE.min, max: SIZE.max, step: 1, value: p.size, dir: 'ltr' } : null
-  return { frame: 'font', plugin: PLUGIN, labels: [], buttons, slider, keys: VIEWS, onTool, onChange, onKey: onTool }
+  return { frame: 'font', plugin: PLUGIN, labels: [], buttons, slider: null, keys: VIEWS, onTool, onChange, onKey: onTool }
 })
 watch(tools, (v) => (S.viewerTools = v), { immediate: true })
+watch(
+  [cur, () => prefs.value.view],
+  ([loaded, view]) => {
+    if (loaded && ['sample', 'glyphs'].includes(view)) {
+      setViewerZoom({
+        owner: 'font',
+        zoom: {
+          value: () => prefs.value.size,
+          unit: 'px',
+          min: SIZE.min,
+          max: SIZE.max,
+          steps: FONT_STEPS,
+          set: (v) => setPref('size', Math.min(SIZE.max, Math.max(SIZE.min, Math.round(v)))),
+          reset: () => setPref('size', 40),
+        },
+      })
+    } else clearViewerZoom('font')
+  },
+  { immediate: true },
+)
 onMounted(() => nextTick(() => grid.value && (scroll.value = grid.value.scrollTop)))
 </script>
 
@@ -276,7 +297,7 @@ onMounted(() => nextTick(() => grid.value && (scroll.value = grid.value.scrollTo
 
 .waterfall { display: flex; flex-direction: column; }
 .fall { display: flex; align-items: baseline; gap: calc(1.12rem * var(--g)); padding: calc(0.42rem * var(--g)) 0; border-bottom: 1px solid color-mix(in srgb, var(--page-fg) 12%, transparent); }
-.fall .px { flex: none; width: 3ch; text-align: right; font: 0.85rem var(--mono-font); opacity: 0.5; }
+.fall .px { flex: none; width: 3ch; text-align: right; font-size: 0.85rem; font-variant-numeric: tabular-nums; opacity: 0.5; }
 .fall-line { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.2; }
 
 .view.glyphs { display: flex; flex-direction: column; gap: calc(0.84rem * var(--g)); overflow: hidden; }
@@ -284,7 +305,7 @@ onMounted(() => nextTick(() => grid.value && (scroll.value = grid.value.scrollTo
 .glyph-detail { flex: none; display: flex; align-items: center; gap: calc(1.68rem * var(--g)); min-height: round(9.79rem, 1px); padding: calc(0.56rem * var(--g)) calc(1.12rem * var(--g)); border-radius: calc(8px * var(--r)); background: var(--panel); color: var(--text); }
 .glyph-big { font-size: 120px; line-height: 1; min-width: round(9.79rem, 1px); text-align: center; }
 .glyph-facts { display: flex; flex-direction: column; align-items: flex-start; gap: calc(0.28rem * var(--g)); }
-.glyph-facts .mono { font-family: var(--mono-font); font-size: 1.08rem; }
+.glyph-facts .mono { font-size: 1.08rem; }
 .copy { display: inline-flex; align-items: center; gap: calc(0.35rem * var(--g)); padding: calc(0.28rem * var(--g)) calc(0.56rem * var(--g)); border: 0; border-radius: calc(5px * var(--r)); background: none; color: var(--text-muted); font: inherit; cursor: pointer; }
 .copy:hover { background: var(--hover); color: var(--text); }
 .glyph-grid { flex: 1; min-height: 0; overflow-y: auto; position: relative; }
@@ -293,7 +314,7 @@ onMounted(() => nextTick(() => grid.value && (scroll.value = grid.value.scrollTo
 .glyph:hover { background: color-mix(in srgb, var(--page-fg) 8%, transparent); }
 .glyph.on { background: color-mix(in srgb, var(--accent) 25%, transparent); }
 .glyph .ch { line-height: 1.1; }
-.glyph .cp { font: 0.63rem var(--mono-font); opacity: 0.45; }
+.glyph .cp { font-size: 0.63rem; font-variant-numeric: tabular-nums; opacity: 0.45; }
 
 .details { max-width: 62.94rem; }
 .props { display: flex; flex-direction: column; gap: calc(0.42rem * var(--g)); }
@@ -301,7 +322,7 @@ onMounted(() => nextTick(() => grid.value && (scroll.value = grid.value.scrollTo
 .kv > :first-child { flex: none; white-space: nowrap; }
 .kv > :last-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); text-align: right; }
 .kv a { color: var(--accent); text-decoration: none; }
-.mono { font-family: var(--mono-font); }
+.mono { font-variant-numeric: tabular-nums; }
 .details h3 { margin: calc(1.68rem * var(--g)) 0 calc(0.56rem * var(--g)); }
 .details .long { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text-muted); line-height: 1.5; }
 </style>

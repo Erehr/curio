@@ -6,7 +6,7 @@ import { S } from '../app/state.js'
 import { L } from '../layout/arrangement.js'
 import { ensureItems } from '../library/results.js'
 import { itemFiles, loadViewerFiles, viewerFile, viewerIdAt, viewerPosition, viewerResults } from './session.js'
-import { V, panTo, shownId, closeViewer, fitShare, flip, gesturePercent, isPicture, isPlayer, isText, isVideo, liveClip, oneToOne, setTextZoom, setViewerMounted, step, textPercentFrom, textView, viewerItem, wheelFactor, zoomAround, zoomFromPercent } from './viewerControls.js'
+import { V, effectiveRawMode, panTo, shownId, closeViewer, fitShare, flip, gesturePercent, isPicture, isPlayer, isText, isVideo, liveClip, oneToOne, setTextZoom, setViewerMounted, step, textPercentFrom, textView, viewerItem, wheelFactor, zoomAround, zoomFromPercent } from './viewerControls.js'
 import { playUrl } from '../platform/fileUrls.js'
 import { call } from '../platform/ipc.js'
 import ItemPreview from '../formats/ItemPreview.vue'
@@ -32,11 +32,16 @@ const startView = (opening) => {
   V.live = false
   V.alt = false
   V.flip = false
+  V.rawMode = null
+  V.rawActual = ''
   if (S.ui.rememberZoom && !opening) return
   V.zoom = 1
   V.pan = { x: 0, y: 0 }
-  // on opening, the stage is measured first, in onMounted
-  if (S.ui.defaultImageSize === 'original' && !opening) nextTick(oneToOne)
+  // on opening, the stage is measured first, in onMounted; when stepping, stageW is already known so compute 1:1 synchronously to avoid a wasted fit-size fetch
+  if (S.ui.defaultImageSize === 'original' && !opening) {
+    if (V.stageW > 0) oneToOne()
+    else nextTick(oneToOne)
+  }
 }
 startView(true)
 watch([() => S.viewer?.id, () => S.viewer?.file ?? null], () => startView(false))
@@ -50,25 +55,34 @@ watch(
   },
   { immediate: true },
 )
-// once this item has had a moment, its neighbours are decoded so stepping to them is instant
-const PRELOAD_AFTER_MS = 120
+// once this item is decoded (or after a short fallback for non-images), preload its neighbours without competing for PREVIEW_SLOTS
+const PRELOAD_FALLBACK_MS = 180
 let preloadTimer = null
+let preloadWaitingRows = false
+function runPreload() {
+  clearTimeout(preloadTimer)
+  preloadTimer = null
+  const el = stage.value
+  if (!S.viewer || !el) return
+  const ok1 = preloadAround(viewerPosition().pos, el.clientWidth, el.clientHeight, viewerResults().ids)
+  const files = itemFiles()
+  const ok2 = !files.length || preloadAround(files.indexOf(viewerFile()), el.clientWidth, el.clientHeight, files)
+  preloadWaitingRows = !(ok1 && ok2)
+}
 function schedulePreload() {
   clearTimeout(preloadTimer)
-  preloadTimer = setTimeout(() => {
-    const el = stage.value
-    if (!S.viewer || !el) return
-    const { pos } = viewerPosition()
-    ensureItems([-1, 1, 2].map((d) => viewerIdAt(pos + d)).filter((x) => x != null))
-    // the neighbours' sizes may still be on their way
-    setTimeout(() => {
-      if (!S.viewer) return
-      preloadAround(viewerPosition().pos, el.clientWidth, el.clientHeight, viewerResults().ids)
-      const files = itemFiles()
-      if (files.length) preloadAround(files.indexOf(viewerFile()), el.clientWidth, el.clientHeight, files)
-    }, 30)
-  }, PRELOAD_AFTER_MS)
+  preloadWaitingRows = false
+  if (!S.viewer) return
+  const { pos } = viewerPosition()
+  ensureItems([-1, 1, 2].map((d) => viewerIdAt(pos + d)).filter((x) => x != null))
+  preloadTimer = setTimeout(runPreload, PRELOAD_FALLBACK_MS)
 }
+function onPreviewLoaded(id) {
+  if (id === shownId()) runPreload()
+}
+watch(() => S.itemsVer, () => {
+  if (preloadWaitingRows && S.viewer) runPreload()
+})
 watch([() => S.viewer?.index, viewerFile, () => itemFiles().length], schedulePreload, { immediate: true })
 onBeforeUnmount(() => clearTimeout(preloadTimer))
 const stage = ref()
@@ -110,7 +124,7 @@ onMounted(() => {
     },
     close: closeFallback,
   })
-  if (S.ui.defaultImageSize === 'original') nextTick(oneToOne)
+  if (S.ui.defaultImageSize === 'original') oneToOne()
 })
 onBeforeUnmount(() => {
   unregFallback?.()
@@ -245,17 +259,21 @@ function down(e) {
   const up = () => {
     window.removeEventListener('pointermove', move)
     window.removeEventListener('pointerup', up)
+    window.removeEventListener('pointercancel', up)
+    endGesture = null
   }
+  endGesture?.()
+  endGesture = up
   window.addEventListener('pointermove', move)
   window.addEventListener('pointerup', up)
+  window.addEventListener('pointercancel', up)
 }
-defineExpose({ close: closeViewer })
 </script>
 
 <template>
   <div class="viewer" :class="['strip-' + (S.ui.viewerStripSide || 'bottom'), { show: S.fullscreen, pixelated: S.ui.pixelated, gray: L().grayscale, checker: S.ui.transparency }]">
     <div ref="stage" class="stage" :class="{ player: isPlayer }" @wheel="wheel" @pointerdown="down" @contextmenu.prevent="context">
-      <ItemPreview :id="shownId()" :zoom="V.zoom" :pan="V.pan" :rotation="V.rotation" :flip="V.flip" />
+      <ItemPreview :id="shownId()" :zoom="V.zoom" :pan="V.pan" :rotation="V.rotation" :flip="V.flip" :raw-mode="effectiveRawMode" @loaded="onPreviewLoaded" @raw-source="(src) => (V.rawActual = src)" />
       <video v-if="V.live && liveClip" class="live-clip" :src="playUrl(liveClip)" autoplay :muted="S.ui.hoverMuted !== false" @ended="V.live = false" @pointerdown.stop @dblclick.stop="V.live = false" />
       <span ref="fallbackAnchor" class="search-fallback" aria-hidden="true" />
       <Popover ref="fallbackPop" class="list-pop" @show="fallbackOpen = true" @hide="fallbackOpen = false">

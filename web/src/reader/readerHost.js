@@ -27,7 +27,7 @@ export function createReaderHost({ showMenu, setTools }) {
       },
     },
     app: {
-      fonts: () => call('system_fonts'),
+      fonts: () => call('app.fonts'),
       openUrl: ({ url }) => call('open_url', { url }),
     },
     clipboard: {

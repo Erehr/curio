@@ -51,8 +51,6 @@ export const isListRule = (r) => LIST_OPS.has(r.op)
 
 // A part of a saved search the builder can't take apart (from the API or a plugin) stays as it is, so nothing is lost.
 export const QUERY_PROP = ['__query', null, 'query']
-// any custom field, named in the row itself; only fields given their own filter are listed by name
-export const FIELD_PROP = ['__field', null, 'field']
 
 /** A rule's property as the builder lists it: Curio's own by its catalog name, a field by its label. */
 export const propLabel = (p) => p[1] ?? t(`filters.props.${p[0]}`)
@@ -65,11 +63,6 @@ function fieldProp(f) {
 }
 
 const indexed = (fields) => custom(fields).filter((f) => f.indexed !== false)
-
-/** What the property list offers: the indexed fields with a filter of their own by name, any other through a Custom field row. */
-export function propsWith(fields) {
-  return [...BUILTIN_PROPS, ...indexed(fields).filter((f) => f.own_filter).map(fieldProp), FIELD_PROP]
-}
 
 /** Indexed custom fields in groups by where they come from (including shared fields): `[{ owner, label, items }]`. Excludes `own_filter` fields unless `all` is set. */
 export function fieldGroups(fields, nameOf = (o) => o, { all = false } = {}) {
@@ -89,7 +82,7 @@ export function allProps(fields) {
 }
 
 /** The name a rule puts in the query. */
-export const ruleKey = (r) => (r.prop === FIELD_PROP[0] ? r.field || '' : r.prop)
+export const ruleKey = (r) => r.prop || ''
 
 export function ruleType(r, props) {
   if (r.prop === QUERY_PROP[0]) return 'query'
@@ -111,11 +104,11 @@ export function newGroup(props) {
   return { group: true, match: 'any', truth: 'true', rules: [newRule('name', props)] }
 }
 
-export function newRule(prop, props, field = '') {
-  const r = { prop, field }
+export function newRule(prop, props) {
+  const r = { prop }
   const type = ruleType(r, props)
   const op = OPS[type][0][0]
-  return { prop, field, op, value: LIST_OPS.has(op) ? [] : defaultValue(type), value2: '', unit: defaultUnit(type), pmin: '', pmax: '' }
+  return { prop, op, value: LIST_OPS.has(op) ? [] : defaultValue(type), value2: '', unit: defaultUnit(type), pmin: '', pmax: '' }
 }
 /** A row moved between an operator taking a list of names and one taking words keeps what it can of its value. */
 export function fitValue(r) {
@@ -282,25 +275,22 @@ function splitUnit(v, units) {
   return unit ? { value: m[1], unit } : null
 }
 
-function clauseToRule(text, props, listed) {
+function clauseToRule(text, props) {
   const m = text.match(CLAUSE)
   if (!m) return null
   const key = ALIASES[m[1].toLowerCase()] || m[1]
-  // a field without its own filter comes back as a "Custom field" row
-  const generic = !listed.some((p) => p[0] === key) && props.some((p) => p[0] === key)
   // a name the rows don't know (path, hash) is kept as it is
   if (!props.some((p) => p[0] === key)) return null
-  const prop = generic ? FIELD_PROP[0] : key
-  const field = generic ? key : ''
+  const prop = key
   const op = m[2].toUpperCase()
   const raw = m[3]
-  const type = ruleType({ prop, field }, props)
+  const type = ruleType({ prop }, props)
   if ((type === 'tags' || type === 'folders') && (op === '=' || op === '!=')) {
     const name = unquote(raw)
-    return name == null || name === '' ? null : { prop, field, op: op === '=' ? 'IN' : 'HAS NONE', value: [name], value2: '', unit: '', pmin: '', pmax: '' }
+    return name == null || name === '' ? null : { prop, op: op === '=' ? 'IN' : 'HAS NONE', value: [name], value2: '', unit: '', pmin: '', pmax: '' }
   }
   if (!OPS[type].some((o) => o[0] === op)) return null
-  const rule = { prop, field, op, value: '', value2: '', unit: defaultUnit(type), pmin: '', pmax: '' }
+  const rule = { prop, op, value: '', value2: '', unit: defaultUnit(type), pmin: '', pmax: '' }
   if (op.startsWith('IS ')) return raw.trim() ? null : rule
   const units = type === 'size' ? SIZE_UNITS : type === 'duration' ? DURATION_UNITS : type === 'date' ? AGE_UNITS : null
   const one = (v) => {
@@ -374,18 +364,18 @@ function wordsRule(t) {
   } catch {
     return null
   }
-  return { prop: TEXT_PROP[0], field: '', op: 'CONTAINS', value: /\s/.test(w) ? `"${w}"` : w, value2: '', unit: '' }
+  return { prop: TEXT_PROP[0], op: 'CONTAINS', value: /\s/.test(w) ? `"${w}"` : w, value2: '', unit: '' }
 }
 
 // how a list of tags or folders reads as one row
 const NAME_LISTS = { IN: 'IN', 'HAS ANY': 'IN', 'HAS ALL': 'HAS ALL', 'NOT IN': 'HAS NONE', 'HAS NONE': 'HAS NONE' }
 function nameList(name, how, items, ctx) {
   const prop = ALIASES[name.toLowerCase()] || name
-  const type = ruleType({ prop, field: '' }, ctx.props)
+  const type = ruleType({ prop }, ctx.props)
   if (type !== 'tags' && type !== 'folders') return null
   const names = listItems(items).map(unquote)
   if (!names.length || names.some((n) => n == null || n === '')) return null
-  return { prop, field: '', op: NAME_LISTS[how.toUpperCase().replace(/\s+/g, ' ')], value: names, value2: '', unit: '', pmin: '', pmax: '' }
+  return { prop, op: NAME_LISTS[how.toUpperCase().replace(/\s+/g, ' ')], value: names, value2: '', unit: '', pmin: '', pmax: '' }
 }
 // tags that are exactly these: all of them, and no more
 const EXACT = /^([\w.]+)\s+HAS\s+ALL\s*\((.*)\)\s+AND\s+tag_count\s*=\s*(\d+)$/is
@@ -395,7 +385,7 @@ function exactTags(t, ctx) {
   return r?.prop === 'tag' && r.value.length === Number(m[3]) ? { ...r, op: 'EXACTLY' } : null
 }
 
-const queryRow = (q) => ({ prop: QUERY_PROP[0], field: '', op: '=', value: q, value2: '', unit: '' })
+const queryRow = (q) => ({ prop: QUERY_PROP[0], op: '=', value: q, value2: '', unit: '' })
 const asRow = (g) => (g.rules.length === 1 && g.truth === 'true' ? g.rules[0] : { group: true, ...g })
 
 /** A group from its text: what joins its parts at the top, and each part as a row, a row group, or kept as it is. */
@@ -427,11 +417,11 @@ function groupOf(text, ctx) {
 function partToRule(text, ctx) {
   const t = text.trim()
   if (splitTop(t, 'OR').length > 1 || splitTop(t, 'AND').length > 1) return asRow(groupOf(t, ctx))
-  const r = clauseToRule(t, ctx.props, ctx.listed)
+  const r = clauseToRule(t, ctx.props)
   if (r) return r
   const range = t.match(WITH_RANGE)
   if (range) {
-    const p = clauseToRule(range[1], ctx.props, ctx.listed)
+    const p = clauseToRule(range[1], ctx.props)
     if (p?.op === '=' && pairedField(ruleKey(p), ctx.fields)?.key === range[2]) return Object.assign(p, { pmin: range[3] ?? range[5] ?? '', pmax: range[4] ?? range[6] ?? '' })
   }
   const words = wordsRule(t)
@@ -441,7 +431,7 @@ function partToRule(text, ctx) {
     const named = nameList(list[1], list[2], list[3], ctx)
     if (named) return named
     const [op, match] = LISTS[list[2].toUpperCase().replace(/\s+/g, ' ')]
-    const rows = listItems(list[3]).map((v) => clauseToRule(`${list[1]} ${op} ${v}`, ctx.props, ctx.listed))
+    const rows = listItems(list[3]).map((v) => clauseToRule(`${list[1]} ${op} ${v}`, ctx.props))
     return rows.length && rows.every(Boolean) ? asRow({ match, truth: 'true', rules: rows }) : null
   }
   const not = t.match(/^NOT\s+(.*)$/is)
@@ -462,7 +452,7 @@ export function queryToRules(query, fields) {
   const props = allProps(fields)
   const t = (query || '').trim()
   if (!t) return { match: 'all', truth: 'true', rules: [] }
-  return groupOf(t, { props, listed: propsWith(fields), fields })
+  return groupOf(t, { props, fields })
 }
 
 /** The builder's flat AND-joined groups for a saved query; any nested sub-group falls back to a raw query row. */

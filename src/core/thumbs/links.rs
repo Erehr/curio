@@ -141,9 +141,7 @@ pub(super) fn link_image(url: &str, tmp_dir: &Path) -> Result<(DynamicImage, Opt
     let page = http_get_page_or_image(url);
     if let Ok((ref bytes, ref ctype)) = page {
         if ctype.to_ascii_lowercase().starts_with("image/") {
-            if let Ok(img) = image::load_from_memory(bytes) {
-                return Ok((img, None));
-            }
+            return image::load_from_memory(bytes).map(|i| (i, None)).map_err(|e| e.to_string());
         }
     }
     let captured = {
@@ -153,7 +151,7 @@ pub(super) fn link_image(url: &str, tmp_dir: &Path) -> Result<(DynamicImage, Opt
         let _ = std::fs::remove_file(&out);
         img.map_err(|e| log::warn(&format!("link thumbnail {url}: {e}"))).ok()
     };
-    let (html, ctype) = match (page, captured) {
+    let (html, _ctype) = match (page, captured) {
         (Ok(p), c) => {
             if let Some(img) = c {
                 let text = String::from_utf8_lossy(&p.0);
@@ -165,9 +163,6 @@ pub(super) fn link_image(url: &str, tmp_dir: &Path) -> Result<(DynamicImage, Opt
         (Err(_), Some(img)) => return Ok((img, None)),
         (Err(err), None) => return Err(err),
     };
-    if ctype.to_ascii_lowercase().starts_with("image/") {
-        return image::load_from_memory(&html).map(|i| (i, None)).map_err(|e| e.to_string());
-    }
     let html = String::from_utf8_lossy(&html);
     let title = page_title(&html);
     let (meta, icon) = (&*META_IMAGE_RE, &*ICON_RE);

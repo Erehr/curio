@@ -9,11 +9,29 @@ const GREY = '#6b6c70'
 // quiet stretches stay visible as a thin line
 const MIN_BAR = 1
 let accent = '#3b9dff'
+let greyBuf = null
+let accentBuf = null
+let lastW = 0
+let lastH = 0
 
 function readAccent() {
   accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#3b9dff'
 }
-function draw() {
+function paintBars(buf, color, p, w, h) {
+  buf.width = w
+  buf.height = h
+  const g = buf.getContext('2d')
+  g.clearRect(0, 0, w, h)
+  g.fillStyle = color
+  const mid = h / 2
+  const len = p.length
+  const scale = len / w
+  for (let x = 0; x < w; x++) {
+    const half = Math.max(MIN_BAR, (p[Math.min(len - 1, Math.floor(x * scale))] / 255) * mid)
+    g.fillRect(x, mid - half, 1, half * 2)
+  }
+}
+function rebuild() {
   const c = canvas.value
   if (!c) return
   const dpr = window.devicePixelRatio || 1
@@ -23,41 +41,46 @@ function draw() {
     c.width = w
     c.height = h
   }
-  const g = c.getContext('2d')
-  g.clearRect(0, 0, w, h)
+  lastW = w
+  lastH = h
   const p = props.peaks
-  if (!p?.length) return
-  const mid = h / 2
-  const cut = Math.max(0, Math.min(w, Math.round(props.played * w)))
-  const len = p.length
-  const scale = len / w
-  if (cut > 0) {
-    g.fillStyle = accent
-    for (let x = 0; x < cut; x++) {
-      const half = Math.max(MIN_BAR, (p[Math.min(len - 1, Math.floor(x * scale))] / 255) * mid)
-      g.fillRect(x, mid - half, 1, half * 2)
-    }
+  if (!p?.length) {
+    greyBuf = accentBuf = null
+    draw()
+    return
   }
-  if (cut < w) {
-    g.fillStyle = GREY
-    for (let x = cut; x < w; x++) {
-      const half = Math.max(MIN_BAR, (p[Math.min(len - 1, Math.floor(x * scale))] / 255) * mid)
-      g.fillRect(x, mid - half, 1, half * 2)
-    }
-  }
+  greyBuf ||= document.createElement('canvas')
+  accentBuf ||= document.createElement('canvas')
+  paintBars(greyBuf, GREY, p, w, h)
+  paintBars(accentBuf, accent, p, w, h)
+  draw()
+}
+function draw() {
+  const c = canvas.value
+  if (!c || !lastW || !lastH) return
+  const g = c.getContext('2d')
+  g.clearRect(0, 0, lastW, lastH)
+  if (!greyBuf || !accentBuf) return
+  const cut = Math.max(0, Math.min(lastW, Math.round(props.played * lastW)))
+  if (cut > 0) g.drawImage(accentBuf, 0, 0, cut, lastH, 0, 0, cut, lastH)
+  if (cut < lastW) g.drawImage(greyBuf, cut, 0, lastW - cut, lastH, cut, 0, lastW - cut, lastH)
 }
 let ro
 onMounted(() => {
   readAccent()
-  ro = new ResizeObserver(draw)
+  ro = new ResizeObserver(rebuild)
   ro.observe(canvas.value)
-  draw()
+  rebuild()
 })
-onBeforeUnmount(() => ro?.disconnect())
-watch(() => [props.peaks, props.played], draw)
+onBeforeUnmount(() => {
+  ro?.disconnect()
+  greyBuf = accentBuf = null
+})
+watch(() => props.peaks, rebuild)
+watch(() => props.played, draw)
 watch(() => S.themeVer, () => {
   readAccent()
-  draw()
+  rebuild()
 })
 </script>
 

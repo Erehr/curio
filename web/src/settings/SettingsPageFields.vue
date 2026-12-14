@@ -305,7 +305,7 @@ async function doPrune() {
         <Button v-if="sumOf(g.items, 'failed')" :label="$t('settings.fields.failed', { count: n(sumOf(g.items, 'failed')) }, sumOf(g.items, 'failed'))" severity="danger" text size="small" @click="showFailures(keysOf(g.items, g.owner), g.owner)" />
         <template v-if="running(g.owner)">
           <span class="s-mono s-desc">{{ n(running(g.owner).done) }}/{{ n(running(g.owner).total) }}</span>
-          <Button :label="$t('settings.fields.group.stop')" severity="secondary" size="small" @click="run('job_cancel', { id: running(g.owner).id })"><template #icon><AppIcon name="player-stop" :size="14" /></template></Button>
+          <Button :label="$t('settings.fields.group.stop')" severity="secondary" size="small" @click="run('job.cancel', { job: running(g.owner).id })"><template #icon><AppIcon name="player-stop" :size="14" /></template></Button>
         </template>
         <Button v-else-if="keysOf(g.items, g.owner).length" :label="$t('settings.fields.group.rescan')" severity="secondary" size="small" @click="readMenu($event, g.owner, keysOf(g.items, g.owner), g.owner)"><template #icon><AppIcon name="refresh" :size="14" /></template></Button>
       </div>

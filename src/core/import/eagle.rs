@@ -1,6 +1,5 @@
 //! Importing an Eagle `.library` folder: its items, folders, smart folders and colours.
 
-use crate::core::import::insert_managed_file;
 use crate::core::import::managed_root;
 use crate::core::import::ImportStep;
 use crate::core::library::paths::LibraryPaths;
@@ -271,7 +270,7 @@ fn dot_library_metadata(db: &Db, id: AssetId, item: &serde_json::Value, folders:
     if let Some(p) = item["palettes"].as_array() {
         let pal: Vec<PaletteColor> = p.iter().filter_map(|c| serde_json::from_value(c.clone()).ok()).collect();
         if !pal.is_empty() {
-            db.conn.prepare_cached("UPDATE assets SET palette = ? WHERE id = ?").and_then(|mut st| st.execute(rusqlite::params![crate::core::images::color::palette_to_json(&pal), id])).map_err(|e| e.to_string())?;
+            db.conn.prepare_cached("UPDATE assets SET palette = ? WHERE id = ?").and_then(|mut st| st.execute(rusqlite::params![crate::core::images::color::pack_palette(&pal), id])).map_err(|e| e.to_string())?;
         }
     }
     if item["isDeleted"].as_bool() == Some(true) {
@@ -379,7 +378,7 @@ pub fn import_dot_library_copy(db: &mut Db, paths: &LibraryPaths, lib: &Path, un
         if cancel.load(std::sync::atomic::Ordering::Relaxed) {
             break;
         }
-        let mut staged: Vec<(serde_json::Value, String, PathBuf, Option<i64>)> = Vec::with_capacity(chunk.len());
+        let mut staged: Vec<(serde_json::Value, String, crate::core::db::assets::ScannedFile, Option<i64>)> = Vec::with_capacity(chunk.len());
         for info in chunk {
             if cancel.load(std::sync::atomic::Ordering::Relaxed) {
                 break;
@@ -424,7 +423,15 @@ pub fn import_dot_library_copy(db: &mut Db, paths: &LibraryPaths, lib: &Path, un
             if let Some(k) = key.or_else(|| filesystem::file_key(&dest)) {
                 existing_keys.insert(k);
             }
-            staged.push((item, file_name, dest, first));
+            let scanned = match crate::core::import::probe_managed_file(paths, &dest) {
+                Ok(s) => s,
+                Err(e) => {
+                    crate::core::system::logging::warn(&format!("{}: {e}", dest.display()));
+                    stats.skipped += 1;
+                    continue;
+                }
+            };
+            staged.push((item, file_name, scanned, first));
         }
         if staged.is_empty() {
             continue;
@@ -432,8 +439,8 @@ pub fn import_dot_library_copy(db: &mut Db, paths: &LibraryPaths, lib: &Path, un
         let mut batch_ids = Vec::with_capacity(staged.len());
         let last_name = staged.last().map(|(_, n, _, _)| n.clone()).unwrap_or_default();
         db.tx(|db| {
-            for (item, _file_name, dest, first) in &staged {
-                let id = insert_managed_file(db, paths, root_id, dest, None, *first)?;
+            for (item, _file_name, scanned, first) in &staged {
+                let id = crate::core::import::insert_scanned_managed_file(db, root_id, scanned, None, *first)?;
                 if let (Some(w), Some(h)) = (item["width"].as_i64().filter(|w| *w > 0), item["height"].as_i64().filter(|h| *h > 0)) {
                     db.conn.prepare_cached("UPDATE assets SET width = COALESCE(width, ?), height = COALESCE(height, ?) WHERE id = ?").and_then(|mut st| st.execute(rusqlite::params![w, h, id])).map_err(|e| e.to_string())?;
                 }

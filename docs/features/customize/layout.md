@@ -5,7 +5,8 @@ Curio organizes its window in four levels: **window orientation**, **screen**, *
 ## Screens
 
 - **Landscape and Portrait layouts**: Curio stores one layout for landscape windows and one for portrait windows, switching automatically when you resize past a square aspect ratio. Choose from built-in presets (**Default**, **Vertical**, **Focus**, **Minimal**, **Compact**, **Merged**, **Split**) or duplicate a layout in **Settings › Layout**.
-- **Per-screen layouts**: Switch **Screen** in **Edit layout** to tailor **Main**, **Folder**, **Tags**, **Image**, **Video**, **Other files** and plugin viewers (such as **Fonts**, **Reader** or **3D models**). The **Library** sidebar is shared across screens so edits stay consistent across views.
+- **Per-screen layouts**: Switch **Screen** in **Edit layout** to tailor **Main**, **Folder**, **Tags**, **Image**, **Video**, **Audio**, **Other files** and plugin viewers (such as **Fonts**, **Reader** or **3D models**). The **Library** sidebar is shared across screens so edits stay consistent across views.
+- **Inspector by kind**: The Inspector of a kind's screen shows both when items of that kind are selected in the grid and when one is open in the viewer; a selection of several kinds shows the widgets their screens share. Viewer widgets placed there, such as **Contents**, **Bookmarks** and **Search in file**, show only while the viewer is open.
 - **Per-library layouts**: Enable **Settings › Layout › Per-library layout** to save layouts, view mode, sort and pinned filters in each library's `layout.json` file instead of sharing one layout across libraries.
 
 ## Docking

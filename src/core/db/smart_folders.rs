@@ -363,15 +363,21 @@ impl Db {
             "year:modified" => date_buckets("mtime", "%Y"),
             "month:modified" => date_buckets("mtime", "%Y-%m"),
             "rating" => {
-                let mut st = self.conn.prepare(&format!("SELECT a.rating, count(*) {from} AND a.rating > 0 GROUP BY a.rating HAVING count(*) >= ? ORDER BY a.rating DESC")).map_err(e)?;
-                let mut out: Vec<SmartBucket> = st.query_map(rusqlite::params_from_iter(with_min.iter()), |r| {
-                    let n: i64 = r.get(0)?;
-                    Ok(SmartBucket { value: n.to_string(), label: n.to_string(), count: r.get(1)? })
-                }).map_err(e)?.filter_map(|r| r.ok()).collect();
-                for (val, col) in [("favorite", "favorite"), ("explicit", "explicit")] {
-                    let n: i64 = self.conn.query_row(&format!("SELECT count(*) {from} AND a.{col} = 1"), rusqlite::params_from_iter(plan.params.iter()), |r| r.get(0)).map_err(e)?;
-                    if n >= min { out.push(SmartBucket { value: val.into(), label: val.into(), count: n }); }
+                let (mut stars, mut fav, mut exp) = ([0i64; 6], 0i64, 0i64);
+                let mut st = self.conn.prepare(&format!("SELECT a.rating, a.favorite, a.explicit {from}")).map_err(e)?;
+                let mut rows = st.query(rusqlite::params_from_iter(plan.params.iter())).map_err(e)?;
+                while let Some(row) = rows.next().map_err(e)? {
+                    let r: i64 = row.get(0).map_err(e)?;
+                    if (1..=5).contains(&r) { stars[r as usize] += 1; }
+                    if row.get::<_, i64>(1).map_err(e)? == 1 { fav += 1; }
+                    if row.get::<_, i64>(2).map_err(e)? == 1 { exp += 1; }
                 }
+                let mut out = Vec::new();
+                for n in (1..=5).rev() {
+                    if stars[n] >= min { out.push(SmartBucket { value: n.to_string(), label: n.to_string(), count: stars[n] }); }
+                }
+                if fav >= min { out.push(SmartBucket { value: "favorite".into(), label: "favorite".into(), count: fav }); }
+                if exp >= min { out.push(SmartBucket { value: "explicit".into(), label: "explicit".into(), count: exp }); }
                 Ok(out)
             }
             "kind" => {
@@ -464,10 +470,11 @@ impl Db {
             other => {
                 let Some(key) = other.strip_prefix("field:") else { return Ok(("0".into(), vec![])) };
                 let Some(f) = cat.by_key.get(key) else { return Ok(("0".into(), vec![])) };
+                let pfx: String = value.chars().take(64).collect();
                 if let Ok(n) = value.parse::<f64>() {
-                    Ok(("a.id IN (SELECT bv.asset_id FROM field_values bv WHERE bv.field_id = ? AND (bv.text_value = ? OR (bv.text_value IS NULL AND bv.num_value = ?)))".into(), vec![Value::Integer(f.id), Value::Text(value.into()), Value::Real(n)]))
+                    Ok(("a.id IN (SELECT bv.asset_id FROM field_values bv WHERE bv.field_id = ? AND ((substr(bv.text_value, 1, 64) = ? COLLATE NOCASE AND bv.text_value = ?) OR (bv.text_value IS NULL AND bv.num_value = ?)))".into(), vec![Value::Integer(f.id), Value::Text(pfx), Value::Text(value.into()), Value::Real(n)]))
                 } else {
-                    Ok(("a.id IN (SELECT bv.asset_id FROM field_values bv WHERE bv.field_id = ? AND bv.text_value = ?)".into(), vec![Value::Integer(f.id), Value::Text(value.into())]))
+                    Ok(("a.id IN (SELECT bv.asset_id FROM field_values bv WHERE bv.field_id = ? AND substr(bv.text_value, 1, 64) = ? COLLATE NOCASE AND bv.text_value = ?)".into(), vec![Value::Integer(f.id), Value::Text(pfx), Value::Text(value.into())]))
                 }
             }
         }

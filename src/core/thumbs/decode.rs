@@ -13,11 +13,6 @@ use crate::core::thumbs::links::url_from_file;
 use crate::core::thumbs::ThumbResult;
 use crate::core::thumbs::ExternalHandler;
 
-/// Decode any supported source into an image.
-pub fn decode_source(src: &Path, ext: &str, kind: AssetKind, max: u32, handlers: &[ExternalHandler], tmp_dir: &Path) -> Result<DynamicImage, String> {
-    decode_full(src, ext, kind, max, handlers, tmp_dir, None).map(|(i, _)| i)
-}
-
 /// An archive's first picture in reading order; a JPEG page is decoded at the fraction of its size that still covers `max`, a quarter or less of a full page's work.
 fn archive_cover(src: &Path, max: u32) -> Result<(DynamicImage, Option<Vec<u8>>), String> {
     let bytes = crate::core::archive::first_picture(src).ok_or("no image inside archive")?;
@@ -29,7 +24,7 @@ fn archive_cover(src: &Path, max: u32) -> Result<(DynamicImage, Option<Vec<u8>>)
     decode_bytes_with_orientation(&bytes)
 }
 
-pub(super) fn decode_full(
+pub(crate) fn decode_full(
     src: &Path,
     ext: &str,
     kind: AssetKind,
@@ -61,6 +56,12 @@ pub(super) fn decode_full(
     if crate::core::thumbs::embedded::handles(ext) && !crate::core::thumbs::embedded::small(ext) {
         if let Some(img) = crate::core::thumbs::embedded::preview(src, ext, max) {
             return Ok(plain(img));
+        }
+        // Camera RAWs without an embedded JPEG (e.g. uncompressed DNG) fall back to full sensor decode.
+        if crate::core::thumbs::embedded::raw::handles(ext) {
+            if let Ok(r) = crate::core::thumbs::raw::decode_raw(src, max, crate::core::thumbs::raw::RawPreviewMode::Matched) {
+                return Ok(plain(r.img));
+            }
         }
     }
     // 3) links
@@ -271,9 +272,8 @@ pub(crate) fn read_svg(src: &Path) -> Result<Vec<u8>, String> {
     Ok(data)
 }
 
-fn render_svg(src: &Path, max: u32) -> Result<DynamicImage, String> {
-    let data = read_svg(src)?;
-    let tree = resvg::usvg::Tree::from_data(&data, &svg_options(true)).map_err(|e| e.to_string())?;
+pub(super) fn render_svg_bytes(bytes: &[u8], max: u32) -> Result<DynamicImage, String> {
+    let tree = resvg::usvg::Tree::from_data(bytes, &svg_options(true)).map_err(|e| e.to_string())?;
     let size = tree.size();
     let scale = (max as f32 / size.width().max(size.height())).min(4.0);
     let w = ((size.width() * scale).ceil() as u32).max(1);
@@ -293,6 +293,10 @@ fn render_svg(src: &Path, max: u32) -> Result<DynamicImage, String> {
     Ok(DynamicImage::ImageRgba8(img))
 }
 
+fn render_svg(src: &Path, max: u32) -> Result<DynamicImage, String> {
+    render_svg_bytes(&read_svg(src)?, max)
+}
+
 fn run_handler(h: &ExternalHandler, src: &Path, tmp_dir: &Path, max: u32) -> Result<DynamicImage, String> {
     let out = tmp_dir.join(format!("plug_{}.png", fastrand::u64(..)));
     let argv = process::expand(
@@ -308,11 +312,4 @@ fn run_handler(h: &ExternalHandler, src: &Path, tmp_dir: &Path, max: u32) -> Res
     };
     let _ = std::fs::remove_file(&out);
     img
-}
-
-/// The colour profile a picture carries. Copies made from it keep it, or the window would show them in other colours than the file itself (a wide-gamut photo turns darker when zooming swaps the copy for the file).
-pub fn source_icc(src: &Path) -> Option<Vec<u8>> {
-    use image::ImageDecoder;
-    let mut d = image::ImageReader::open(src).ok()?.with_guessed_format().ok()?.into_decoder().ok()?;
-    d.icc_profile().ok().flatten().filter(|p| !p.is_empty())
 }

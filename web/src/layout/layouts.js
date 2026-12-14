@@ -3,8 +3,8 @@ import { defaultZones } from './widgets.js'
 import { t } from '../shared/i18n.js'
 
 // Saved layouts of another version start again from the default.
-// 11: Selection screen decoupled from per-type viewer screens; unified v.search widget
-export const LAYOUT_V = 11
+// 12: per-type Inspectors restored, Audio screen, unified viewer toolbars and v.zoom/v.fit
+export const LAYOUT_V = 12
 
 export const PANEL_KEYS = ['library', 'inspector', 'libraryWidth', 'inspectorWidth', 'inspectorHeight', 'libraryCompact', 'libraryDock', 'inspectorDock', 'inspectorCompact', 'merged', 'mergeMode', 'splitRatio', 'filterbar', 'dockLayout', 'dockColumns', 'dockItemWidth']
 /** What a layout holds; every other key of `L()` is the shared view. */
@@ -56,11 +56,6 @@ export const BUILTIN_LAYOUTS = {
   Split: () => ({ ...defaultArrangement(), merged: true, mergeMode: 'split' }),
 }
 export const DEFAULT_FOR = { horizontal: 'Default', vertical: 'Vertical' }
-/** The built-ins' earlier names: those of 0.8.12 and 0.8.13, and Focus until 0.8.14, which is Minimal now. */
-export const RENAMED_LAYOUTS = { 'Portrait monitor': 'Vertical', 'Compact panels': 'Compact', 'Merged sidebar': 'Merged', 'Split sidebar': 'Split' }
-const RENAMED_BEFORE_V2 = { ...RENAMED_LAYOUTS, Focus: 'Minimal' }
-/** Bumped when a built-in's name goes to another built-in, so stored layouts are renamed once. */
-export const LAYOUT_NAMES_V = 2
 export const isBuiltinLayout = (n) => Object.hasOwn(BUILTIN_LAYOUTS, n)
 /** A layout's name as shown: a built-in's is kept by its English key and shown in the window's language. */
 export const layoutLabel = (n) => (isBuiltinLayout(n) ? t(`layout.builtin.${n}`) : n)
@@ -79,15 +74,6 @@ function freeLayoutName(base, taken) {
   let name = base
   for (let n = 2; isBuiltinLayout(name) || taken[name]; n++) name = `${base} ${n}`
   return name
-}
-
-/** Stored layouts and choices under the built-ins' earlier names take their new ones; `namesV` is the names version they were saved with. */
-export function renameLayouts(layouts, layoutFor, namesV = LAYOUT_NAMES_V) {
-  const map = namesV < 2 ? RENAMED_BEFORE_V2 : RENAMED_LAYOUTS
-  const out = {}
-  for (const [n, l] of Object.entries(layouts || {})) out[map[n] && !layouts[map[n]] ? map[n] : n] = l
-  const fr = Object.fromEntries(Object.entries(layoutFor || {}).map(([k, n]) => [k, map[n] || n]))
-  return { layouts: out, layoutFor: fr }
 }
 
 /** The layout of that name: the stored one, else a built-in's factory, else null. */

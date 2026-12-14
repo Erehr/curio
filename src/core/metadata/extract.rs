@@ -281,11 +281,56 @@ pub fn png_text_chunks(path: &Path) -> Result<HashMap<String, String>, String> {
     Ok(map)
 }
 
+fn clean_exif_text(raw: &str) -> String {
+    raw.trim_matches(|c: char| c == '"' || c == '\0' || c.is_whitespace()).to_string()
+}
+
+fn is_zero_lens_placeholder(s: &str) -> bool {
+    let mut has_digit = false;
+    for c in s.chars() {
+        if c.is_ascii_digit() {
+            if c != '0' {
+                return false;
+            }
+            has_digit = true;
+        } else if c.is_alphabetic() && !matches!(c.to_ascii_lowercase(), 'm' | 'f') {
+            return false;
+        }
+    }
+    has_digit
+}
+
+fn is_valid_exif_text(s: &str, camera_like: bool) -> bool {
+    if !s.chars().any(|c| c.is_alphanumeric()) {
+        return false;
+    }
+    let lower = s.to_ascii_lowercase();
+    if matches!(lower.as_str(), "unknown" | "none" | "null" | "nil" | "n/a" | "undefined" | "unspecified" | "not defined" | "not specified" | "default" | "empty" | "unnamed") {
+        return false;
+    }
+    if camera_like {
+        if matches!(lower.as_str(), "na" | "true" | "false" | "no camera" | "no lens" | "unknown camera" | "unknown lens" | "default camera") {
+            return false;
+        }
+        if s.chars().filter(|c| c.is_alphanumeric()).all(|c| c == '0') {
+            return false;
+        }
+    }
+    true
+}
+
 pub(crate) fn exif_fields(path: &Path) -> Vec<(String, RawValue)> {
     let mut out = Vec::new();
     let Some(ex) = read_exif(path) else { return out };
     let get = |tag: exif::Tag| ex.get_field(tag, exif::In::PRIMARY);
-    let text = |tag: exif::Tag| get(tag).map(|f| f.display_value().to_string().trim_matches('"').trim().to_string());
+    let text = |tag: exif::Tag| -> Option<String> {
+        let f = get(tag)?;
+        let raw = match &f.value {
+            exif::Value::Ascii(parts) => parts.iter().map(|p| clean_exif_text(&String::from_utf8_lossy(p))).find(|s| !s.is_empty()).unwrap_or_default(),
+            _ => clean_exif_text(&f.display_value().to_string()),
+        };
+        Some(raw)
+    };
     // ComfyUI saves WebP with its graphs as "prompt:{...}" and "workflow:{...}" in text tags, Make and Model among them: those aren't a camera
     let mut taken: Vec<exif::Tag> = vec![];
     for f in ex.fields().filter(|f| f.ifd_num == exif::In::PRIMARY) {
@@ -298,21 +343,55 @@ pub(crate) fn exif_fields(path: &Path) -> Vec<(String, RawValue)> {
             taken.push(f.tag);
         }
     }
-    let camera_text = |tag: exif::Tag| if taken.contains(&tag) { None } else { text(tag) };
-    let make = camera_text(exif::Tag::Make).unwrap_or_default();
-    let model = camera_text(exif::Tag::Model).unwrap_or_default();
-    let cam = if model.starts_with(&make) { model.clone() } else { format!("{make} {model}").trim().to_string() };
+    let mut valid_camera_meta = false;
+    let mut invalid_camera_meta = false;
+    let mut camera_part = |tag: exif::Tag| -> String {
+        if taken.contains(&tag) {
+            return String::new();
+        }
+        let s = text(tag).unwrap_or_default();
+        if s.is_empty() {
+            String::new()
+        } else if is_valid_exif_text(&s, true) {
+            s
+        } else {
+            invalid_camera_meta = true;
+            String::new()
+        }
+    };
+    let make = camera_part(exif::Tag::Make);
+    let model = camera_part(exif::Tag::Model);
+    let cam = if make.is_empty() {
+        model
+    } else if model.is_empty() {
+        make
+    } else if model.to_ascii_lowercase().starts_with(&make.to_ascii_lowercase()) {
+        model
+    } else {
+        format!("{make} {model}")
+    };
     if !cam.is_empty() {
         out.push(("camera".into(), RawValue::text(cam)));
+        valid_camera_meta = true;
     }
     if let Some(l) = text(exif::Tag::LensModel) {
         if !l.is_empty() {
-            out.push(("lens".into(), RawValue::text(l)));
+            if is_valid_exif_text(&l, true) && !is_zero_lens_placeholder(&l) {
+                out.push(("lens".into(), RawValue::text(l)));
+                valid_camera_meta = true;
+            } else {
+                invalid_camera_meta = true;
+            }
         }
     }
     if let Some(f) = get(exif::Tag::PhotographicSensitivity) {
         if let Some(v) = f.value.get_uint(0) {
-            out.push(("iso".into(), RawValue::Num(v as f64)));
+            if v > 0 {
+                out.push(("iso".into(), RawValue::Num(v as f64)));
+                valid_camera_meta = true;
+            } else {
+                invalid_camera_meta = true;
+            }
         }
     }
     let rational = |tag: exif::Tag| -> Option<f64> {
@@ -322,28 +401,54 @@ pub(crate) fn exif_fields(path: &Path) -> Vec<(String, RawValue)> {
         }
     };
     if let Some(v) = rational(exif::Tag::FNumber) {
-        out.push(("aperture".into(), RawValue::Num((v * 10.0).round() / 10.0)));
+        let rounded = (v * 10.0).round() / 10.0;
+        if v.is_finite() && rounded > 0.0 {
+            out.push(("aperture".into(), RawValue::Num(rounded)));
+            valid_camera_meta = true;
+        } else {
+            invalid_camera_meta = true;
+        }
     }
     if let Some(v) = rational(exif::Tag::FocalLength) {
-        out.push(("focal_length".into(), RawValue::Num((v * 10.0).round() / 10.0)));
+        let rounded = (v * 10.0).round() / 10.0;
+        if v.is_finite() && rounded > 0.0 {
+            out.push(("focal_length".into(), RawValue::Num(rounded)));
+            valid_camera_meta = true;
+        } else {
+            invalid_camera_meta = true;
+        }
     }
     if let Some(f) = get(exif::Tag::ExposureTime) {
-        out.push(("shutter".into(), RawValue::text(f.display_value().to_string())));
+        let keep = match &f.value {
+            exif::Value::Rational(v) if !v.is_empty() => {
+                let r = v[0];
+                let sec = r.to_f64();
+                // 0/1, 0/0 and 1/0 are invalid; 1/1 (APEX 0) alongside placeholder/zeroed camera fields with no valid ones is a dummy EXIF block
+                r.num > 0 && r.denom > 0 && sec.is_finite() && sec > 0.0 && !(r.num == r.denom && invalid_camera_meta && !valid_camera_meta)
+            }
+            _ => {
+                let s = f.display_value().to_string();
+                let s = s.trim();
+                !s.is_empty() && s.chars().any(|c| c.is_ascii_digit() && c != '0')
+            }
+        };
+        if keep {
+            out.push(("shutter".into(), RawValue::text(f.display_value().to_string())));
+        }
     }
     if let Some(s) = text(exif::Tag::DateTimeOriginal) {
         // "2024-01-02 10:11:12"
         let s = s.replacen(':', "-", 2);
-        out.push(("taken_at".into(), RawValue::text(s)));
-    }
-    if let Some(a) = text(exif::Tag::Artist) {
-        if !a.is_empty() {
-            out.push(("artist".into(), RawValue::text(a)));
+        let year = s.get(..4).and_then(|y| y.parse::<u32>().ok()).unwrap_or(0);
+        if year >= 1800 && crate::core::query::compile::parse_date_ms(&s).is_some() {
+            out.push(("taken_at".into(), RawValue::text(s)));
         }
     }
-    if let Some(c) = text(exif::Tag::Copyright) {
-        if !c.is_empty() {
-            out.push(("copyright".into(), RawValue::text(c)));
-        }
+    if let Some(a) = text(exif::Tag::Artist).filter(|s| is_valid_exif_text(s, false)) {
+        out.push(("artist".into(), RawValue::text(a)));
+    }
+    if let Some(c) = text(exif::Tag::Copyright).filter(|s| is_valid_exif_text(s, false)) {
+        out.push(("copyright".into(), RawValue::text(c)));
     }
     if let (Some(lat), Some(lon)) = (gps_degrees(get(exif::Tag::GPSLatitude), get(exif::Tag::GPSLatitudeRef), "S"), gps_degrees(get(exif::Tag::GPSLongitude), get(exif::Tag::GPSLongitudeRef), "W")) {
         // 0,0 is what cameras without a fix write

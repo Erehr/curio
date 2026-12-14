@@ -41,7 +41,7 @@ pub(crate) fn disposition_name(h: &str) -> Option<String> {
         let (k, v) = (k.trim().to_ascii_lowercase(), v.trim());
         if k == "filename*" {
             let encoded = v.split_once("''").map_or(v, |(_, e)| e).trim_matches('"');
-            let bytes: Vec<u8> = percent_decoded(encoded);
+            let bytes: Vec<u8> = crate::core::system::net::percent_decode_bytes(encoded);
             if let Ok(s) = String::from_utf8(bytes) {
                 return Some(s).filter(|s| !s.trim().is_empty());
             }
@@ -50,24 +50,6 @@ pub(crate) fn disposition_name(h: &str) -> Option<String> {
         }
     }
     plain
-}
-
-fn percent_decoded(s: &str) -> Vec<u8> {
-    let b = s.as_bytes();
-    let mut out = Vec::with_capacity(b.len());
-    let mut i = 0;
-    while i < b.len() {
-        if b[i] == b'%' && i + 2 < b.len() {
-            if let Some(v) = s.get(i + 1..i + 3).and_then(|h| u8::from_str_radix(h, 16).ok()) {
-                out.push(v);
-                i += 3;
-                continue;
-            }
-        }
-        out.push(b[i]);
-        i += 1;
-    }
-    out
 }
 
 /// A `Referer` worth sending: a web address, on one line.

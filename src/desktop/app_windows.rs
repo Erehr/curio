@@ -13,7 +13,6 @@ use crate::desktop::process::HOLDING;
 use crate::desktop::process::RELAUNCH_WAIT;
 use crate::desktop::protocol::browser_args;
 use crate::desktop::config::own_data;
-use crate::desktop::config::save_config;
 use crate::desktop::config::load_config;
 use crate::desktop::libraries::library_title;
 use crate::desktop::settings::saved_look;
@@ -350,9 +349,8 @@ pub(super) fn show_main(app: &tauri::AppHandle) {
         lock.update(&me);
     }
     if let Some(p) = st.db_path.read().as_ref().and_then(|p| p.parent()) {
-        let mut cfg = load_config();
-        cfg.current_library = Some(p.to_path_buf());
-        save_config(&cfg);
+        let p = p.to_path_buf();
+        crate::desktop::config::update_config(|cfg| cfg.current_library = Some(p));
     }
     crate::desktop::system::tray::start(app);
 }
@@ -481,4 +479,21 @@ pub(super) fn raise(w: &tauri::WebviewWindow) {
     let _ = w.show();
     let _ = w.unminimize();
     let _ = w.set_focus();
+}
+
+/// Builds, configures and reveals a secondary app window (tool window or plugin window).
+pub(super) fn open_secondary_window(app: &tauri::AppHandle, label: String, url: String, title: &str, width: f64, height: f64) -> R<()> {
+    let built = crate::desktop::system::material::sized(crate::desktop::system::material::frame(own_data(tauri::WebviewWindowBuilder::new(app, label, tauri::WebviewUrl::App(url.into())))), app, width, height)
+        .focused(!background())
+        .always_on_bottom(background())
+        .visible(false)
+        .title(title)
+        .additional_browser_args(&browser_args())
+        .min_inner_size(320.0, 240.0)
+        .build()
+        .map_err(|e| e.to_string())?;
+    crate::desktop::system::material::apply(&built, saved_look());
+    configure_webview(&built);
+    reveal_fallback(&built);
+    Ok(())
 }

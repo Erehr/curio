@@ -1,10 +1,8 @@
 //! Duplicate groups as found and as settled.
 
-use crate::core::db::LOOK_PART_RADIUS;
 use crate::core::db::e;
 use crate::core::db::DbResult;
 use crate::core::db::Db;
-use std::collections::HashSet;
 use rusqlite::OptionalExtension;
 use crate::core::duplicates::fingerprints::{self, Look};
 use crate::core::model::*;
@@ -39,27 +37,24 @@ impl Db {
         Ok(self.looks_where(" AND f.asset_id = ?", &[&id])?.into_iter().next().map(|(_, a, l)| (a, l)))
     }
 
-    /// Looks whose DCT hash is within `max_bits` of this one, found through the four parts' indexes; None when that many bits would ask for too many parts, and reading every look is quicker.
-    pub fn looks_near(&self, dct: u64, max_bits: u32) -> DbResult<Option<Vec<(AssetId, f32, Look)>>> {
-        let within = max_bits / 4;
-        if within > LOOK_PART_RADIUS {
-            return Ok(None);
-        }
-        let masks: Vec<u64> = (0u64..1 << 16).filter(|m| m.count_ones() <= within).collect();
-        let mut seen = HashSet::new();
-        let mut out = Vec::new();
-        for part in 0..4u32 {
-            let mine = (dct >> (16 * part)) & 0xFFFF;
-            let values: Vec<i64> = masks.iter().map(|m| (mine ^ m) as i64).collect();
-            let expr = if part == 0 { "f.key & 65535".to_string() } else { format!("(f.key >> {}) & 65535", 16 * part) };
-            let marks = vec!["?"; values.len()].join(",");
-            let args: Vec<&dyn rusqlite::ToSql> = values.iter().map(|v| v as &dyn rusqlite::ToSql).collect();
-            for row in self.looks_where(&format!(" AND {expr} IN ({marks})"), &args)? {
-                if fingerprints::bits_apart(row.2.dct, dct) <= max_bits && seen.insert(row.0) {
-                    out.push(row);
+    /// Looks whose DCT hash is within `max_bits` of this one, filtered by a single sequential scan of `fingerprints`.
+    pub fn looks_near(&self, dct: u64, max_bits: u32) -> DbResult<Vec<(AssetId, f32, Look)>> {
+        let mut hits = Vec::new();
+        {
+            let mut st = self.conn.prepare_cached("SELECT asset_id, key FROM fingerprints WHERE kind = ? AND ver = ?").map_err(e)?;
+            let rows = st.query_map([fingerprints::LOOK, fingerprints::version(fingerprints::LOOK)], |r| Ok((r.get::<_, AssetId>(0)?, r.get::<_, i64>(1)?))).map_err(e)?;
+            for (id, key) in rows.flatten() {
+                if fingerprints::bits_apart(key as u64, dct) <= max_bits {
+                    hits.push(id);
                 }
             }
         }
-        Ok(Some(out))
+        let mut out = Vec::new();
+        for chunk in hits.chunks(500) {
+            let marks = vec!["?"; chunk.len()].join(",");
+            let args: Vec<&dyn rusqlite::ToSql> = chunk.iter().map(|v| v as &dyn rusqlite::ToSql).collect();
+            out.extend(self.looks_where(&format!(" AND f.asset_id IN ({marks})"), &args)?);
+        }
+        Ok(out)
     }
 }

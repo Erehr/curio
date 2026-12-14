@@ -161,7 +161,7 @@ function undo(message) {
           <span v-if="jobOf(message).text" class="toast-job-sub">{{ jobOf(message).text }}</span>
           <span class="mono toast-time">{{ count(jobOf(message)) }} ({{ fmtTime(since(jobOf(message).started)) }})</span>
         </span>
-        <button class="toast-action" v-tooltip.top="$t('library.jobs.cancel')" :aria-label="$t('library.jobs.cancelNamed', { name: titleOf(jobOf(message)) })" @click="run('job_cancel', { id: jobOf(message).id })"><AppIcon name="x" :size="15" /></button>
+        <button class="toast-action" v-tooltip.top="$t('library.jobs.cancel')" :aria-label="$t('library.jobs.cancelNamed', { name: titleOf(jobOf(message)) })" @click="run('job.cancel', { job: jobOf(message).id })"><AppIcon name="x" :size="15" /></button>
       </template>
       <template v-else-if="backgroundKind(message)">
         <div class="toast-fill" :style="{ width: fraction(background[backgroundKind(message)].done, background[backgroundKind(message)].done + background[backgroundKind(message)].left) * 100 + '%' }" />

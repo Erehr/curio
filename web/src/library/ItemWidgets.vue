@@ -23,11 +23,12 @@ import AppChip from '../shared/AppChip.vue'
 import AppRating from '../shared/AppRating.vue'
 import AppMenu from '../shared/AppMenu.vue'
 import FieldEditor from './FieldEditor.vue'
+import ItemHistogram from './ItemHistogram.vue'
 import ItemPreview from '../formats/ItemPreview.vue'
 import ReaderReadingWidget from '../reader/ReaderReadingWidget.vue'
 import ReaderSeriesWidget from '../reader/ReaderSeriesWidget.vue'
-import { KIND_ICON, fitBox, thumbOf } from '../formats/index.js'
-import { asset as a, detail as d, fieldValues as values, fmtDate, fmtDur, fmtSize, hasDimensions, pageCount, selectedIds as ids, userFields, pluginFieldsOf, widgetEmpty } from './itemSelectors.js'
+import { KIND_ICON, fitBox, fmtTime, thumbOf } from '../formats/index.js'
+import { asset as a, detail as d, fieldValues as values, fmtDate, fmtSize, hasDimensions, pageCount, selectedIds as ids, userFields, pluginFieldsOf, widgetEmpty } from './itemSelectors.js'
 import { t, hasText } from '../shared/i18n.js'
 import { numberText, percentText } from '../shared/numbers.js'
 
@@ -39,18 +40,26 @@ const type = computed(() => baseOf(props.id))
 const info = computed(() => widgetInfo(props.id, S.contrib, S.sidebar.fields))
 
 // Remembered per placed widget: closed or open, and the preview's or note's height.
-const state = computed(() => {
+const state = computed(() => L().widgetState?.[props.id] || {})
+function setWidgetState(key, value) {
   const l = L()
   l.widgetState ||= {}
-  return (l.widgetState[props.id] ||= {})
-})
+  const st = (l.widgetState[props.id] ||= {})
+  st[key] = value
+}
 const COLLAPSED_FIRST = new Set(['exif.camera', 'w.file'])
 const collapsed = computed(() => !props.popup && (state.value.collapsed ?? COLLAPSED_FIRST.has(type.value)))
 function toggleCollapsed() {
-  state.value.collapsed = !collapsed.value
+  setWidgetState('collapsed', !collapsed.value)
   saveUi()
 }
-const HEADED = new Set(['w.tags', 'w.folders', 'w.properties', 'w.fields', 'w.file', 'w.parts'])
+const histMode = computed(() => (S.ui.histogramMode === 'luma' ? 'luma' : 'rgb'))
+const histModeTip = computed(() => t(histMode.value === 'luma' ? 'inspector.histogram.showRgb' : 'inspector.histogram.showLuma'))
+function toggleHistMode() {
+  S.ui.histogramMode = histMode.value === 'luma' ? 'rgb' : 'luma'
+  saveUi()
+}
+const HEADED = new Set(['w.histogram', 'w.tags', 'w.folders', 'w.properties', 'w.fields', 'w.file', 'w.parts'])
 const headed = computed(() => HEADED.has(type.value) || (!!info.value?.plugin && !info.value.headless) || !!info.value?.field)
 const heading = computed(() => (HEADED.has(type.value) ? t(`inspector.headings.${type.value.slice(2)}`) : info.value?.label))
 // the files grouped into the item, with the item's own file first
@@ -129,11 +138,13 @@ const bareName = () => {
   const n = a.value ? a.value.name : ''
   return extTail.value ? n.slice(0, -extTail.value.length) : n
 }
-watch([a, sum], ([x, s]) => {
-  name.value = bareName()
-  note.value = (s ? s.annotation : x?.annotation) || ''
-  url.value = (s ? s.url : x?.source_url) || ''
-}, { immediate: true })
+if (type.value === 'w.name' || type.value === 'w.annotation' || type.value === 'w.url') {
+  watch([a, sum], ([x, s]) => {
+    name.value = bareName()
+    note.value = (s ? s.annotation : x?.annotation) || ''
+    url.value = (s ? s.url : x?.source_url) || ''
+  }, { immediate: true })
+}
 function saveName() {
   if (!a.value || !canRename.value) return
   if (!name.value.trim()) name.value = bareName()
@@ -211,7 +222,7 @@ function commitNoteHeight(el) {
   if (!Number.isFinite(h) || h <= 0) return
   const clamped = Math.max(40, Math.min(1200, h))
   if (clamped !== state.value.height) {
-    state.value.height = clamped
+    setWidgetState('height', clamped)
     saveUi()
   }
 }
@@ -273,7 +284,7 @@ function resizePreview(e) {
   resizeOff?.()
   const y0 = e.clientY
   const h0 = state.value.height || 220
-  const move = (ev) => (state.value.height = Math.max(80, Math.min(800, h0 + ev.clientY - y0)))
+  const move = (ev) => setWidgetState('height', Math.max(80, Math.min(800, h0 + ev.clientY - y0)))
   const up = () => {
     resizeOff?.()
     saveUi()
@@ -305,7 +316,8 @@ const partTip = (p) => (p.status === 'Ok' ? p.name : p.status === 'Offline' ? t(
 <template>
   <div v-if="shown && !nothingToShow" class="item-widget" :class="['w-' + type.replace('.', '-'), { many }]">
     <AppWidgetHeading v-if="headed" :title="heading" :collapsed="collapsed" :foldable="!popup" @toggle="toggleCollapsed" @contextmenu="type === 'w.tags' && ($event.preventDefault(), tagsCtx($event))">
-      <button v-if="type === 'w.tags'" id="item-tag" class="icon-btn mini" v-tooltip.bottom="withKey($t('inspector.newTag'), 'tags.pick')" @click="openPicker('tags', $event)"><AppIcon name="plus" :size="14" /></button>
+      <button v-if="type === 'w.histogram' && !collapsed" id="item-histogram-mode" type="button" class="icon-btn mini" v-tooltip.bottom="histModeTip" :aria-label="histModeTip" @click="toggleHistMode"><AppIcon :name="histMode === 'luma' ? 'contrast' : 'color-filter'" :size="14" /></button>
+      <button v-else-if="type === 'w.tags'" id="item-tag" class="icon-btn mini" v-tooltip.bottom="withKey($t('inspector.newTag'), 'tags.pick')" @click="openPicker('tags', $event)"><AppIcon name="plus" :size="14" /></button>
       <button v-else-if="type === 'w.folders'" id="item-folder" class="icon-btn mini" v-tooltip.bottom="$t('inspector.addToFolders')" @click="openPicker('folders', $event)"><AppIcon name="plus" :size="14" /></button>
     </AppWidgetHeading>
     <AppMenu v-if="type === 'w.tags'" ref="tagMenu" :model="() => tagMenuItems" />
@@ -330,6 +342,8 @@ const partTip = (p) => (p.status === 'Ok' ? p.name : p.status === 'Offline' ? t(
       <div v-else-if="type === 'w.palette'" class="palette">
         <span v-for="(p, k) in palette" :key="k" class="band" :style="{ background: `rgb(${p.color.join(',')})`, flexGrow: p.share }" v-tooltip.bottom="colorTip(p)" @click="pickColor(p.color)" @contextmenu.prevent="copyColor(p.color)" />
       </div>
+
+      <ItemHistogram v-else-if="type === 'w.histogram'" :item="a" :mode="histMode" />
 
       <InputText v-else-if="type === 'w.name'" id="item-name" v-model="name" class="field big" :readonly="!canRename" @blur="saveName" @keydown.enter="$event.target.blur()" v-tooltip.bottom="{ value: canRename ? $t('inspector.fileName') : $t('inspector.nameReadOnly'), showDelay: 800 }" />
       <Textarea v-else-if="type === 'w.annotation'" ref="noteEl" v-model="note" class="field" rows="2" :placeholder="sum && sum.annotation == null ? $t('inspector.notesDiffer') : $t('inspector.notes')" @blur="saveNote" @pointerup="commitNoteHeight($event.target)" />
@@ -356,14 +370,14 @@ const partTip = (p) => (p.status === 'Ok' ? p.name : p.status === 'Offline' ? t(
 
       <div v-else-if="type === 'w.properties' && many" class="props">
         <div class="kv"><span>{{ $t('inspector.props.size') }}</span><span class="mono">{{ fmtSize(sum.size) }}</span></div>
-        <div v-if="sum.duration" class="kv"><span>{{ $t('inspector.props.duration') }}</span><span class="mono">{{ fmtDur(sum.duration) }}</span></div>
+        <div v-if="sum.duration" class="kv"><span>{{ $t('inspector.props.duration') }}</span><span class="mono">{{ fmtTime(sum.duration, true) }}</span></div>
         <div v-if="kindsText" class="kv"><span>{{ $t('inspector.props.types') }}</span><span class="mono long">{{ kindsText }}</span></div>
       </div>
 
       <template v-else-if="type === 'w.properties'">
         <div class="props">
           <div v-if="hasDimensions(a)" class="kv"><span>{{ $t('inspector.props.dimensions') }}</span><span class="mono">{{ a.width }} × {{ a.height }}</span></div>
-          <div v-if="a.duration" class="kv"><span>{{ $t('inspector.props.duration') }}</span><span class="mono">{{ fmtDur(a.duration) }}</span></div>
+          <div v-if="a.duration" class="kv"><span>{{ $t('inspector.props.duration') }}</span><span class="mono">{{ fmtTime(a.duration, true) }}</span></div>
           <div class="kv"><span>{{ $t('inspector.props.size') }}</span><span class="mono">{{ fmtSize(a.size) }}</span></div>
           <div class="kv"><span>{{ $t('inspector.props.type') }}</span><span class="mono">{{ a.ext.toUpperCase() }}</span></div>
           <div class="kv"><span>{{ $t('inspector.props.added') }}</span><span class="mono">{{ fmtDate(a.added_at) }}</span></div>
@@ -386,7 +400,7 @@ const partTip = (p) => (p.status === 'Ok' ? p.name : p.status === 'Offline' ? t(
         <button class="icon-btn flag-btn" :class="{ exp: isExp }" v-tooltip="withKey($t('inspector.explicit'), 'rating.explicit')" :aria-label="$t('inspector.explicit')" :aria-pressed="isExp" @click="toggleExp"><AppIcon name="shield-exclamation" :size="17" /></button>
       </div>
       <div v-else-if="type === 'w.dimensions' && hasDimensions(a)" class="kv"><span>{{ $t('inspector.props.dimensions') }}</span><span class="mono">{{ a.width }} × {{ a.height }}</span></div>
-      <div v-else-if="type === 'w.duration' && a.duration" class="kv"><span>{{ $t('inspector.props.duration') }}</span><span class="mono">{{ fmtDur(a.duration) }}</span></div>
+      <div v-else-if="type === 'w.duration' && a.duration" class="kv"><span>{{ $t('inspector.props.duration') }}</span><span class="mono">{{ fmtTime(a.duration, true) }}</span></div>
       <div v-else-if="type === 'w.pages' && pageCount" class="kv"><span>{{ $t('inspector.props.pages') }}</span><span class="mono">{{ pageCount }}</span></div>
       <div v-else-if="type === 'w.size'" class="kv"><span>{{ $t('inspector.props.size') }}</span><span class="mono">{{ fmtSize(shown.size) }}</span></div>
       <div v-else-if="type === 'w.type'" class="kv"><span>{{ $t('inspector.props.type') }}</span><span class="mono">{{ a.ext.toUpperCase() }}</span></div>

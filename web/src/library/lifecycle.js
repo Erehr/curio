@@ -117,8 +117,18 @@ async function startFirstLibrary() {
 }
 
 /** Read this computer's library list again; any window changing it says so with `library.listChanged`. */
-export async function refreshLibraries() {
-  S.libraries = await call('library_list').catch(() => S.libraries)
+let libsPending = null
+export function refreshLibraries() {
+  if (libsPending) return libsPending
+  libsPending = call('library_list')
+    .then((list) => {
+      S.libraries = list
+    })
+    .catch(() => {})
+    .finally(() => {
+      libsPending = null
+    })
+  return libsPending
 }
 
 /** Open a library here; if another window has it, that window comes forward instead. */

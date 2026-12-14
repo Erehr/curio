@@ -53,7 +53,7 @@ pub(super) async fn open_with(state: tauri::State<'_, AppState>, id: i64) -> R<(
     #[cfg(target_os = "macos")]
     {
         let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-        let Some(app) = rfd::FileDialog::new().set_title(crate::desktop::locale::text("dialog.openWith", &[("name", &name)])).set_directory("/Applications").add_filter(crate::desktop::locale::text("dialog.apps", &[]), &["app"]).pick_file() else { return Ok(()) };
+        let Some(app) = tauri::async_runtime::spawn_blocking(move || rfd::FileDialog::new().set_title(crate::desktop::locale::text("dialog.openWith", &[("name", &name)])).set_directory("/Applications").add_filter(crate::desktop::locale::text("dialog.apps", &[]), &["app"]).pick_file()).await.map_err(|e| e.to_string())? else { return Ok(()) };
         std::process::Command::new("open").arg("-a").arg(&app).arg(&p).spawn().map_err(|e| e.to_string())?;
     }
     #[cfg(target_os = "linux")]
@@ -210,12 +210,12 @@ pub(super) fn pointer_over_other_window(window: tauri::WebviewWindow) -> bool {
 
 const DRAG_ICON_SIZE: u32 = 96;
 
-/// Tags, ratings and notes of these items, for the library that receives them.
+/// Tags, ratings, notes and thumbnail references of these items, for the library that receives them.
 pub(super) fn leave_transfer(state: &AppState, ids: &[i64]) {
+    let thumbs_dir = state.thumbs_dir.read().clone();
     let items = state.read(|db| {
-        let fields: std::collections::HashMap<i64, crate::core::model::FieldDef> = db.fields()?.into_iter().map(|f| (f.id, f)).collect();
         let list = db.assets(ids)?;
-        Ok(list.iter().map(|a| instance::transfer_key(&a.abs_path)).zip(crate::core::export::assets_json(db, &list, &fields)).collect::<Vec<_>>())
+        Ok(crate::core::export::transfer_json(db, thumbs_dir.as_deref(), &list))
     });
     if let Ok(items) = items {
         instance::write_transfer(&data_dir(), items);

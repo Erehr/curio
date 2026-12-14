@@ -231,18 +231,18 @@ const inlineAddon = computed(() => !props.noLabel && labelMode.value === 'inline
 .ro-row { display: flex; align-items: center; gap: calc(0.42rem * var(--g)); min-height: round(2.1rem * var(--row), 1px); line-height: 1.3; font-size: 1rem; }
 /* read-only values look as Properties' rows do: the name in the text's colour, the value muted in the fixed-width font */
 .ro-name { flex: none; margin-right: calc(0.7rem * var(--g)); color: var(--text); white-space: nowrap; }
-.ro-val { flex: 0 1 auto; margin-left: auto; min-width: 0; text-align: right; color: var(--text-muted); font-family: var(--mono-font); font-size: 0.92rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ro-val { flex: 0 1 auto; margin-left: auto; min-width: 0; text-align: right; color: var(--text-muted); font-variant-numeric: tabular-nums; font-size: 0.92rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ro-link { color: var(--accent); text-decoration: none; cursor: pointer; }
 .ro-link:hover { text-decoration: underline; }
 .lab.ro .name { color: var(--text); font-size: 1rem; }
 /* dragging its corner shows more */
 .ro-block { display: block; width: 100%; box-sizing: border-box; resize: vertical; background: var(--input); border: 1px solid var(--input-border); border-radius: calc(6px * var(--r)); padding: calc(0.49rem * var(--g)) calc(0.7rem * var(--g)); color: var(--text); font: inherit; font-size: 0.92rem; line-height: 1.4; white-space: pre-wrap; word-break: break-word; overflow-y: auto; outline: none; cursor: text; }
 .ro-block:focus { border-color: var(--accent); }
-.ro-block.mono { font-family: var(--mono-font); font-size: 0.85rem; }
+.ro-block.mono { font-size: 0.85rem; }
 .val { flex: 1; min-width: 0; padding: calc(0.28rem * var(--g)) calc(0.56rem * var(--g)); }
 .icon-btn.mini { min-width: round(1.54rem, 1px); height: round(1.54rem, 1px); }
 textarea.field { font-size: 0.92rem; }
-textarea.mono { font-family: var(--mono-font); font-size: 0.85rem; }
+textarea.mono { font-size: 0.85rem; }
 .chips { display: flex; flex-wrap: wrap; gap: calc(0.28rem * var(--g)); align-items: center; }
 .ro-chips { gap: calc(0.56rem * var(--g)); }
 .ro-chips .off { cursor: default; }

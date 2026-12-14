@@ -119,15 +119,16 @@ fn parse_group(key: &str, field: &str, descending: bool, bounds: &[i64], tz_offs
     GroupBy { key, descending, dates }
 }
 
-/// Binary layout: 8-byte header (u32 count, u32 groups_json_len), then count * (u32 id, f32 aspect) LE pairs, optional count card-field bytes when `!req.card_fields.is_empty()`, and trailing UTF-8 JSON for `groups`.
+/// Binary layout: 8-byte header (u32 count, u32 meta_json_len), then count * (u32 id, f32 aspect) LE pairs, optional count card-field bytes when `!req.card_fields.is_empty()`, and trailing UTF-8 JSON `{ groups, summary }`.
 pub(crate) fn search(s: &Session, req: SearchReq) -> R<Vec<u8>> {
     let scope = req.scope();
     let sort = parse_sort(&req.sort_key, &req.sort_field, req.descending);
     let group = parse_group(&req.group_by, &req.group_field, req.group_desc, &req.date_bounds, req.tz_offset_ms);
-    let (rows, groups, card_meta) = s.read(|db| {
+    let (rows, groups, summary, card_meta) = s.read(|db| {
         let cat = db.field_catalog();
-        let (rows, groups) = if group.key == GroupKey::None {
-            (db.search(&scope, &req.text, &sort, req.subfolders, &cat)?, vec![])
+        let (rows, groups, summary) = if group.key == GroupKey::None {
+            let (rows, summary) = db.search_with_summary(&scope, &req.text, &sort, req.subfolders, &cat)?;
+            (rows, vec![], summary)
         } else {
             db.search_grouped(&scope, &req.text, &sort, &group, req.subfolders, &cat)?
         };
@@ -136,13 +137,13 @@ pub(crate) fn search(s: &Session, req: SearchReq) -> R<Vec<u8>> {
         } else {
             None
         };
-        Ok((rows, groups, card_meta))
+        Ok((rows, groups, summary, card_meta))
     })?;
     if !req.history.trim().is_empty() {
         let text = req.history.clone();
         s.write(move |db| db.record_search(&text).map(|_| Changed::default()))?;
     }
-    let meta = if group.key == GroupKey::None { Vec::new() } else { serde_json::to_vec(&groups).unwrap_or_default() };
+    let meta = serde_json::to_vec(&serde_json::json!({ "groups": groups, "summary": summary })).unwrap_or_default();
     let mut buf = Vec::with_capacity(8 + rows.len() * (if card_meta.is_some() { 9 } else { 8 }) + meta.len());
     buf.extend_from_slice(&(rows.len() as u32).to_le_bytes());
     buf.extend_from_slice(&(meta.len() as u32).to_le_bytes());
@@ -403,12 +404,11 @@ pub(crate) fn contributions(s: &Session, disabled_downloaders: &[String]) -> R<s
         Ok(serde_json::json!({
             "widgets": c.widgets.iter().map(|(p, w)| serde_json::json!({"plugin": p, "id": w.id, "title": w.title, "fields": w.fields, "kinds": w.kinds, "exts": w.exts, "defaultVisible": w.default_visible, "page": w.page, "height": w.height, "selection": w.selection, "icon": w.icon, "headless": w.headless})).collect::<Vec<_>>(),
             "views": c.views.iter().map(|(p, v)| serde_json::json!({"plugin": p, "id": v.id, "title": v.title, "icon": v.icon, "page": v.page})).collect::<Vec<_>>(),
-            "windows": l.plugins().iter().filter(|p| p.active() && p.source == plugins::manifest::Source::Native).flat_map(|p| p.manifest.windows.iter().map(move |w| serde_json::json!({"plugin": p.manifest.id, "id": w.id, "title": w.title, "icon": w.icon})).collect::<Vec<_>>()).collect::<Vec<_>>(),
+            "windows": all_plugins.iter().filter(|p| p.active() && p.source == plugins::manifest::Source::Native).flat_map(|p| p.manifest.windows.iter().map(move |w| serde_json::json!({"plugin": p.manifest.id, "id": w.id, "title": w.title, "icon": w.icon})).collect::<Vec<_>>()).collect::<Vec<_>>(),
             "viewers": c.viewers.iter().map(|(p, exts, page, screen)| serde_json::json!({"plugin": p, "exts": exts, "page": page, "screen": screen})).collect::<Vec<_>>(),
-            "names": l.plugins().iter().map(|p| (p.manifest.id.clone(), p.manifest.name.clone())).collect::<std::collections::HashMap<_, _>>(),
-            "icons": l.plugins().iter().filter_map(|p| p.manifest.icon.as_ref().map(|i| (p.manifest.id.clone(), i.clone()))).collect::<std::collections::HashMap<_, _>>(),
+            "names": all_plugins.iter().map(|p| (p.manifest.id.clone(), p.manifest.name.clone())).collect::<std::collections::HashMap<_, _>>(),
+            "icons": all_plugins.iter().filter_map(|p| p.manifest.icon.as_ref().map(|i| (p.manifest.id.clone(), i.clone()))).collect::<std::collections::HashMap<_, _>>(),
             "opensAsFilter": c.opens_as_filter.iter().map(|(p, exts, fields)| serde_json::json!({"plugin": p, "exts": exts, "fields": fields})).collect::<Vec<_>>(),
-            "disabledExts": c.disabled_exts.iter().collect::<Vec<_>>(),
             "pageThumbExts": c.page_thumbs.iter().flat_map(|t| t.exts.iter()).collect::<Vec<_>>(),
             "viewerTools": c.viewer_tools.iter().map(|(p, t)| serde_json::json!({"plugin": p, "id": t.id, "title": t.title, "icon": t.icon, "kind": t.kind})).collect::<Vec<_>>(),
             "viewerKeys": c.viewer_keys.iter().map(|(p, k)| serde_json::json!({"plugin": p, "id": k.id, "title": k.title, "key": k.key})).collect::<Vec<_>>(),
@@ -421,7 +421,7 @@ pub(crate) fn contributions(s: &Session, disabled_downloaders: &[String]) -> R<s
             "downloaders": downloaders,
             "themeVariables": c.theme_variables,
             // plugins allowed to change items' metadata, whose pages may pass on the rating keys
-            "writers": l.plugins().iter().filter(|p| p.active() && p.api_perms().contains(&api::Perm::MetadataWrite)).map(|p| p.manifest.id.clone()).collect::<Vec<_>>(),
+            "writers": all_plugins.iter().filter(|p| p.active() && p.api_perms().contains(&api::Perm::MetadataWrite)).map(|p| p.manifest.id.clone()).collect::<Vec<_>>(),
         }))
     })
 }
@@ -504,7 +504,7 @@ pub(crate) fn folder_covers(s: &Session, ids: Vec<i64>) -> R<serde_json::Value> 
         for id in ids {
             if let Some((uid, ver, pal)) = custom.get(&id).filter(|(uid, ver, _)| thumbs_dir.as_deref().is_none_or(|d| crate::core::thumbs::thumb_path(d, uid, *ver).exists())) {
                 let count = db.search_count(&Scope::Folder(id), "", true, &cat)?;
-                let color = pal.as_deref().map(crate::core::images::color::palette_from_json).and_then(|p| crate::core::images::color::spectrum_point(&p)).map(|(h, c, l)| [h, c, l]);
+                let color = (!pal.is_empty()).then(|| crate::core::images::color::spectrum_point(pal)).flatten().map(|(h, c, l)| [h, c, l]);
                 out.insert(id.to_string(), serde_json::json!({ "thumbs": [{"uid": uid, "ver": ver}], "count": count, "color": color }));
             } else {
                 fallback.push((id.to_string(), Scope::Folder(id)));

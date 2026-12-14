@@ -14,6 +14,7 @@
 //   pairsWide            wide pages pair into spreads too (a book laid out so), where a comic's wide page is a spread already
 //   near                 paged, spreads either side of the one shown that stay in the page unseen, for pages that only load there (frames)
 // The surface decides which pages are filled, the ones needed soonest first, a few at once, and lets them go again past a memory budget, furthest first.
+import { S } from '../app/state.js'
 import { WheelTurns } from './wheel.js'
 import { spreads, spreadOfPage, column, pageWidth, rowAt, rowsIn, pageAnchor, scrollForPage } from './layout.js'
 
@@ -56,7 +57,14 @@ export class Surface {
     this.view.addEventListener('pointerdown', (e) => this.down(e))
     this.view.addEventListener('contextmenu', (e) => e.preventDefault())
     this.view.addEventListener('dblclick', (e) => e.target.closest?.(OWN_POINTER) || this.setZoom(1))
-    new ResizeObserver(() => this.relayout()).observe(this.view)
+    this.ro = new ResizeObserver(() => this.relayout())
+    this.ro.observe(this.view)
+  }
+
+  destroy() {
+    this.ro?.disconnect()
+    this.ro = null
+    this.reset()
   }
 
   reset() {
@@ -140,8 +148,8 @@ export class Surface {
     // pages kept at their own size: a page's pixel to a pixel of the screen, where its size is known
     const dpr = window.devicePixelRatio || 1
     const caps = o.enlarge ? null : this.groups.map((g) => (g.every((p) => this.pages[p].h) ? Math.max(...g.map((p) => this.pages[p].h)) / dpr : Infinity))
-    // in a column every page is as wide as the others; the page width is a share of the view's
-    const share = Math.min(100, Math.max(10, o.pageWidth || 100)) / 100
+    // page width caps width in continuous and fit-width modes; fit-page and fit-height size to the full stage
+    const share = o.continuous || o.fit === 'width' ? Math.min(100, Math.max(10, o.pageWidth || 100)) / 100 : 1
     this.col = column(this.groups, this.pages.map((p) => p.aspect), { width: Math.floor(this.W * share), height: this.H, fit: o.continuous ? 'width' : o.fit, gap, zoom: this.zoom, caps })
     if (o.continuous) {
       this.stripW = Math.max(this.W, this.col.widest)
@@ -226,8 +234,8 @@ export class Surface {
   showSpread(s, { atEnd = false, keepScroll = false } = {}) {
     s = Math.max(0, Math.min(s, this.groups.length - 1))
     const changed = s !== this.current
-    // another spread starts at the fit, as Curio's viewer does with the next picture, unless its Settings › Preview keep the zoom (an older Curio doesn't say)
-    const reset = changed && this.zoom !== 1 && !document.documentElement.hasAttribute('data-curio-remember-zoom')
+    // another spread starts at the fit, as Curio's viewer does with the next picture, unless Settings › Preview keeps the zoom
+    const reset = changed && this.zoom !== 1 && !S.ui.rememberZoom
     if (reset) {
       this.zoom = 1
       this.measure()
@@ -525,8 +533,8 @@ export class Surface {
   }
 
   wheel(e) {
-    // zoomed in, the wheel does what it does over a picture in Curio's viewer (Settings › Controls; an older Curio doesn't say, and nothing changes)
-    const curio = this.zoom > 1 ? document.documentElement.dataset.curioWheel : null
+    // zoomed in, the wheel does what it does over a picture in Curio's viewer (Settings › Controls)
+    const curio = this.zoom > 1 ? S.ui.viewerWheel || null : null
     if (e.ctrlKey || (curio === 'zoom' && !e.shiftKey)) {
       e.preventDefault()
       const r = this.view.getBoundingClientRect()

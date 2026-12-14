@@ -223,16 +223,23 @@ fn group_sql(db: &Db, scope: &Scope, group: &GroupBy, include_subfolders: bool, 
                         "month:modified" => scalar_bucket("strftime('%Y-%m', a.mtime / 1000, 'unixepoch', 'localtime')".into(), "a.mtime IS NOT NULL", "folder:", None, &mut extra_join, &mut join_params),
                         "rating" => {
                             nocase = false;
-                            extra_join = filter_join("CAST(a.rating AS TEXT)", &mut join_params);
-                            if allowed.is_some() {
-                                (
-                                    "CASE WHEN _gb.val IS NOT NULL THEN 'rating:' || a.rating ELSE 'empty:' END".into(),
-                                    "(_gb.val IS NULL)".into(),
-                                    "a.rating".into(),
-                                )
-                            } else {
-                                ("CASE WHEN a.rating > 0 THEN 'rating:' || a.rating ELSE 'rating:0' END".into(), "(a.rating <= 0)".into(), "a.rating".into())
-                            }
+                            let cond = match &allowed {
+                                None => String::new(),
+                                Some(vals) if vals.is_empty() => " AND 0".into(),
+                                Some(vals) => {
+                                    let ph = vec!["?"; vals.len()].join(",");
+                                    join_params.extend(vals.iter().cloned().map(Value::Text));
+                                    format!(" AND _grb.val IN ({ph})")
+                                }
+                            };
+                            extra_join = format!(
+                                " LEFT JOIN (SELECT id AS asset_id, CAST(rating AS TEXT) AS val, rating AS ord FROM assets WHERE rating > 0 UNION ALL SELECT id, 'favorite', 0 FROM assets WHERE favorite = 1 UNION ALL SELECT id, 'explicit', -1 FROM assets WHERE explicit = 1) _grb ON _grb.asset_id = a.id{cond}"
+                            );
+                            (
+                                "CASE WHEN _grb.val IS NULL THEN 'empty:' ELSE 'rating:' || _grb.val END".into(),
+                                "(_grb.val IS NULL)".into(),
+                                "COALESCE(_grb.ord, -2)".into(),
+                            )
                         }
                         "kind" => scalar_bucket("a.kind".into(), "a.kind <> ''", "kind:", None, &mut extra_join, &mut join_params),
                         "ext" => {
@@ -398,6 +405,12 @@ fn sort_sql(sort: &Sort, cat: &FieldCatalog) -> SortSql {
     }
 }
 
+fn finish_summary(size: i64, kinds: std::collections::HashMap<String, u32>) -> SearchSummary {
+    let mut kinds: Vec<KindCount> = kinds.into_iter().map(|(kind, count)| KindCount { kind, count }).collect();
+    kinds.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.kind.cmp(&b.kind)));
+    SearchSummary { size, kinds }
+}
+
 impl Db {
     /// Run a scope + query + sort against the index. Returns ids and aspect ratios in order.
     /// Only two numbers per match leave the database; rows are fetched later per visible page.
@@ -423,8 +436,33 @@ impl Db {
         Ok(rows.filter_map(|r| r.ok()).collect())
     }
 
-    /// Run a scope + query + sort grouped into contiguous runs, returning `(id, aspect)` pairs and compact group spans.
-    pub fn search_grouped(&self, scope: &Scope, query_text: &str, sort: &Sort, group: &GroupBy, include_subfolders: bool, cat: &FieldCatalog) -> DbResult<(Vec<(AssetId, f32)>, Vec<GroupSpan>)> {
+    /// Run a scope + query + sort against the index, accumulating total size and per-kind counts in the same pass.
+    pub fn search_with_summary(&self, scope: &Scope, query_text: &str, sort: &Sort, include_subfolders: bool, cat: &FieldCatalog) -> DbResult<(Vec<(AssetId, f32)>, SearchSummary)> {
+        let plan = self.search_plan(scope, query_text, sort, include_subfolders, cat)?;
+        let sort_sql = match plan.forced_sort {
+            Some(order) => SortSql { extra_join: String::new(), join_params: Vec::new(), order },
+            None => sort_sql(sort, cat),
+        };
+        let mut params = Vec::with_capacity(sort_sql.join_params.len() + plan.params.len());
+        params.extend(sort_sql.join_params);
+        params.extend(plan.params);
+        let sql = format!("SELECT a.id, a.aspect, a.size, a.kind FROM assets a{}{} WHERE {} ORDER BY {}, a.added_at DESC, a.id", sort_sql.extra_join, plan.joins, plan.filter, sort_sql.order);
+        let mut st = self.conn.prepare(&sql).map_err(e)?;
+        let iter = st.query_map(params_from_iter(params.iter()), |r| Ok((r.get::<_, i64>(0)?, r.get::<_, f64>(1)? as f32, r.get::<_, i64>(2)?, r.get::<_, String>(3)?))).map_err(e)?;
+        let mut rows = Vec::new();
+        let mut total_size: i64 = 0;
+        let mut kinds: std::collections::HashMap<String, u32> = std::collections::HashMap::new();
+        for item in iter.flatten() {
+            let (id, aspect, size, kind) = item;
+            rows.push((id, aspect));
+            total_size += size;
+            *kinds.entry(kind).or_insert(0) += 1;
+        }
+        Ok((rows, finish_summary(total_size, kinds)))
+    }
+
+    /// Run a scope + query + sort grouped into contiguous runs, returning `(id, aspect)` pairs, compact group spans, and deduplicated totals.
+    pub fn search_grouped(&self, scope: &Scope, query_text: &str, sort: &Sort, group: &GroupBy, include_subfolders: bool, cat: &FieldCatalog) -> DbResult<(Vec<(AssetId, f32)>, Vec<GroupSpan>, SearchSummary)> {
         if group.key == GroupKey::Folder {
             if let Scope::SmartFolder(id) = scope {
                 if self.smart_group_config(*id)?.is_none() {
@@ -436,7 +474,8 @@ impl Db {
             }
         }
         let Some(gs) = group_sql(self, scope, group, include_subfolders, cat) else {
-            return Ok((self.search(scope, query_text, sort, include_subfolders, cat)?, vec![]));
+            let (rows, sum) = self.search_with_summary(scope, query_text, sort, include_subfolders, cat)?;
+            return Ok((rows, vec![], sum));
         };
         let plan = self.search_plan(scope, query_text, sort, include_subfolders, cat)?;
         let sort_sql = match plan.forced_sort {
@@ -447,7 +486,7 @@ impl Db {
         let collate = if gs.nocase { " COLLATE NOCASE" } else { "" };
         // extra joins precede plan.joins so positional params follow select -> group join -> sort join -> plan without interleaving
         let sql = format!(
-            "SELECT a.id, a.aspect, {} AS _gk, {} AS _gn, {} AS _gr FROM assets a{}{}{} WHERE {} ORDER BY _gn ASC, _gr{collate} {gdir}, _gk{collate} ASC, {}, a.added_at DESC, a.id",
+            "SELECT a.id, a.aspect, {} AS _gk, {} AS _gn, {} AS _gr, a.size, a.kind FROM assets a{}{}{} WHERE {} ORDER BY _gn ASC, _gr{collate} {gdir}, _gk{collate} ASC, {}, a.added_at DESC, a.id",
             gs.select_key, gs.select_null, gs.select_rank, gs.extra_join, sort_sql.extra_join, plan.joins, plan.filter, sort_sql.order
         );
         let mut params = Vec::with_capacity(gs.select_params.len() + gs.join_params.len() + sort_sql.join_params.len() + plan.params.len());
@@ -456,14 +495,21 @@ impl Db {
         params.extend(sort_sql.join_params);
         params.extend(plan.params);
         let mut st = self.conn.prepare(&sql).map_err(e)?;
-        let iter = st.query_map(params_from_iter(params.iter()), |r| Ok((r.get::<_, i64>(0)?, r.get::<_, f64>(1)? as f32, r.get::<_, String>(2)?))).map_err(e)?;
+        let iter = st.query_map(params_from_iter(params.iter()), |r| Ok((r.get::<_, i64>(0)?, r.get::<_, f64>(1)? as f32, r.get::<_, String>(2)?, r.get::<_, i64>(5)?, r.get::<_, String>(6)?))).map_err(e)?;
         let mut rows: Vec<(AssetId, f32)> = Vec::new();
         let mut groups: Vec<GroupSpan> = Vec::new();
         let mut last_key = String::new();
+        let mut total_size: i64 = 0;
+        let mut kinds: std::collections::HashMap<String, u32> = std::collections::HashMap::new();
+        let mut seen: Option<std::collections::HashSet<AssetId>> = if gs.extra_join.is_empty() { None } else { Some(std::collections::HashSet::new()) };
         for item in iter.flatten() {
-            let (id, aspect, gk) = item;
+            let (id, aspect, gk, size, kind) = item;
             let idx = rows.len() as u32;
             rows.push((id, aspect));
+            if seen.as_mut().is_none_or(|s| s.insert(id)) {
+                total_size += size;
+                *kinds.entry(kind).or_insert(0) += 1;
+            }
             let cmp = if gs.nocase { gk.to_lowercase() } else { gk.clone() };
             if let Some(last) = groups.last_mut().filter(|_| cmp == last_key) {
                 last.count += 1;
@@ -473,13 +519,13 @@ impl Db {
                 groups.push(GroupSpan { key: cmp, kind: kind.to_string(), val: val.to_string(), start: idx, count: 1 });
             }
         }
-        Ok((rows, groups))
+        Ok((rows, groups, finish_summary(total_size, kinds)))
     }
 
-    fn search_grouped_smart_children(&self, scope: &Scope, kids: &[(i64, String)], query_text: &str, sort: &Sort, include_subfolders: bool, descending: bool, cat: &FieldCatalog) -> DbResult<(Vec<(AssetId, f32)>, Vec<GroupSpan>)> {
-        let base = self.search(scope, query_text, sort, include_subfolders, cat)?;
+    fn search_grouped_smart_children(&self, scope: &Scope, kids: &[(i64, String)], query_text: &str, sort: &Sort, include_subfolders: bool, descending: bool, cat: &FieldCatalog) -> DbResult<(Vec<(AssetId, f32)>, Vec<GroupSpan>, SearchSummary)> {
+        let (base, summary) = self.search_with_summary(scope, query_text, sort, include_subfolders, cat)?;
         if base.is_empty() {
-            return Ok((vec![], vec![]));
+            return Ok((vec![], vec![], summary));
         }
         let mut kid_sets: Vec<(String, std::collections::HashSet<AssetId>)> = Vec::with_capacity(kids.len());
         let mut any_matched = std::collections::HashSet::new();
@@ -516,7 +562,7 @@ impl Db {
                 groups.push(GroupSpan { key: format!("folder:{}", path.to_lowercase()), kind: "folder".into(), val: path, start, count });
             }
         }
-        Ok((rows, groups))
+        Ok((rows, groups, summary))
     }
 
     /// How many items a search finds, without sorting them.
@@ -719,14 +765,13 @@ impl Db {
     /// folders shared by every item (what the Inspector shows for a multi-selection).
     pub fn selection_summary(&self, ids: &[AssetId]) -> DbResult<serde_json::Value> {
         self.load_temp_sel(ids)?;
-        let n: i64 = self.conn.query_row("SELECT count(*) FROM temp.sel", [], |r| r.get(0)).map_err(e)?;
-        let (size, w, h, dur, rating_min, rating_max, fav_min, fav_max, exp_min, exp_max): (i64, Option<i64>, Option<i64>, Option<f64>, i64, i64, i64, i64, i64, i64) = self
+        let (n, size, w, h, dur, rating_min, rating_max, fav_min, fav_max, exp_min, exp_max, notes, note, urls, url): (i64, i64, Option<i64>, Option<i64>, Option<f64>, i64, i64, i64, i64, i64, i64, i64, String, i64, String) = self
             .conn
             .query_row(
-                "SELECT COALESCE(sum(a.size),0), max(a.width), max(a.height), sum(a.duration), COALESCE(min(a.rating),0), COALESCE(max(a.rating),0), COALESCE(min(a.favorite),0), COALESCE(max(a.favorite),0), COALESCE(min(a.explicit),0), COALESCE(max(a.explicit),0)
+                "SELECT count(*), COALESCE(sum(a.size),0), max(a.width), max(a.height), sum(a.duration), COALESCE(min(a.rating),0), COALESCE(max(a.rating),0), COALESCE(min(a.favorite),0), COALESCE(max(a.favorite),0), COALESCE(min(a.explicit),0), COALESCE(max(a.explicit),0), count(DISTINCT a.annotation), COALESCE(min(a.annotation), ''), count(DISTINCT a.source_url), COALESCE(min(a.source_url), '')
                  FROM assets a JOIN temp.sel s ON s.id = a.id",
                 [],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?, r.get(8)?, r.get(9)?)),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?, r.get(8)?, r.get(9)?, r.get(10)?, r.get(11)?, r.get(12)?, r.get(13)?, r.get(14)?)),
             )
             .map_err(e)?;
         let shared = |table: &str, key: &str, names: &str| -> DbResult<Vec<serde_json::Value>> {
@@ -738,16 +783,6 @@ impl Db {
             let rows = st.query_map([n], |r| Ok(serde_json::json!({"id": r.get::<_, i64>(0)?, "name": r.get::<_, String>(1)?}))).map_err(e)?;
             Ok(rows.filter_map(|r| r.ok()).collect())
         };
-        // notes and source addresses the items share, or none when they differ
-        let (notes, note, urls, url): (i64, String, i64, String) = self
-            .conn
-            .query_row(
-                "SELECT count(DISTINCT COALESCE(a.annotation, '')), COALESCE(min(COALESCE(a.annotation, '')), ''), count(DISTINCT COALESCE(a.source_url, '')), COALESCE(min(COALESCE(a.source_url, '')), '')
-                 FROM assets a JOIN temp.sel s ON s.id = a.id",
-                [],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
-            )
-            .map_err(e)?;
         let kinds: Vec<serde_json::Value> = {
             let mut st = self.conn.prepare("SELECT a.kind, count(*) FROM assets a JOIN temp.sel s ON s.id = a.id GROUP BY a.kind ORDER BY 2 DESC").map_err(e)?;
             let rows = st.query_map([], |r| Ok(serde_json::json!({"kind": r.get::<_, String>(0)?, "count": r.get::<_, i64>(1)?}))).map_err(e)?;
@@ -767,66 +802,57 @@ impl Db {
     /// Counts shown next to the Rating and Shape filter options, for the given items.
     /// A landscape picture also counts towards 4:3 / 16:9.
     pub fn filter_facets(&self, ids: &[AssetId]) -> DbResult<serde_json::Value> {
-        use crate::core::consts::{PANORAMIC_RATIO as r, RATIO_TOLERANCE as t};
+        use std::collections::HashMap;
+        use crate::core::consts::{PANORAMIC_RATIO as R, RATIO_TOLERANCE as T};
         self.load_temp_sel(ids)?;
-        let mut rating = serde_json::Map::new();
+        let mut rating_counts: HashMap<i64, i64> = HashMap::new();
+        let mut kind_counts: HashMap<String, i64> = HashMap::new();
+        let mut ext_counts: HashMap<String, i64> = HashMap::new();
+        let mut anim_ext_counts: HashMap<String, i64> = HashMap::new();
+        let (mut landscape, mut portrait, mut square, mut wide, mut tall, mut r43, mut r169) = (0i64, 0i64, 0i64, 0i64, 0i64, 0i64, 0i64);
+        let (mut animated, mut favorite, mut explicit) = (0i64, 0i64, 0i64);
         {
-            let mut st = self.conn.prepare("SELECT a.rating, count(*) FROM assets a JOIN temp.sel s ON s.id = a.id GROUP BY a.rating").map_err(e)?;
-            let rows = st.query_map([], |x| Ok((x.get::<_, i64>(0)?, x.get::<_, i64>(1)?))).map_err(e)?;
-            for (k, n) in rows.flatten() {
-                rating.insert(k.to_string(), n.into());
+            let mut st = self.conn.prepare_cached("SELECT a.rating, a.width, a.height, COALESCE(a.animated, 0), a.favorite, a.explicit, a.kind, a.ext FROM assets a JOIN temp.sel s ON s.id = a.id").map_err(e)?;
+            let mut rows = st.query([]).map_err(e)?;
+            while let Some(row) = rows.next().map_err(e)? {
+                let r: i64 = row.get(0).map_err(e)?;
+                let w: Option<i64> = row.get(1).map_err(e)?;
+                let h: Option<i64> = row.get(2).map_err(e)?;
+                let anim: i64 = row.get(3).map_err(e)?;
+                let fav: i64 = row.get(4).map_err(e)?;
+                let exp: i64 = row.get(5).map_err(e)?;
+                let kind: String = row.get(6).map_err(e)?;
+                let ext: String = row.get(7).map_err(e)?;
+                *rating_counts.entry(r).or_insert(0) += 1;
+                *kind_counts.entry(kind).or_insert(0) += 1;
+                if anim != 0 {
+                    animated += 1;
+                    *anim_ext_counts.entry(ext.clone()).or_insert(0) += 1;
+                }
+                *ext_counts.entry(ext).or_insert(0) += 1;
+                if fav != 0 { favorite += 1; }
+                if exp != 0 { explicit += 1; }
+                if let (Some(w), Some(h)) = (w, h) {
+                    if w > 0 && h > 0 {
+                        let ratio = w as f64 / h as f64;
+                        if w > h {
+                            if ratio < R { landscape += 1; } else { wide += 1; }
+                        } else if h > w {
+                            if (h as f64 / w as f64) < R { portrait += 1; } else { tall += 1; }
+                        } else {
+                            square += 1;
+                        }
+                        if (ratio - 4.0 / 3.0).abs() <= T { r43 += 1; }
+                        if (ratio - 16.0 / 9.0).abs() <= T { r169 += 1; }
+                    }
+                }
             }
         }
-        let a = "(a.width * 1.0 / a.height)";
-        let i = "(a.height * 1.0 / a.width)";
-        let sql = format!(
-            "SELECT
-               COALESCE(sum(a.width > a.height AND {a} < {r}), 0),
-               COALESCE(sum(a.height > a.width AND {i} < {r}), 0),
-               COALESCE(sum(a.width = a.height AND a.width > 0), 0),
-               COALESCE(sum(a.width > a.height AND {a} >= {r}), 0),
-               COALESCE(sum(a.height > a.width AND {i} >= {r}), 0),
-               COALESCE(sum(a.height > 0 AND abs({a} - 4.0 / 3.0) <= {t}), 0),
-               COALESCE(sum(a.height > 0 AND abs({a} - 16.0 / 9.0) <= {t}), 0),
-               COALESCE(sum(COALESCE(a.animated, 0)), 0),
-               COALESCE(sum(a.favorite), 0),
-               COALESCE(sum(a.explicit), 0)
-             FROM assets a JOIN temp.sel s ON s.id = a.id"
-        );
-        let (shape, animated, favorite, explicit) = self
-            .conn
-            .query_row(&sql, [], |x| {
-                Ok((
-                    serde_json::json!({
-                        "landscape": x.get::<_, i64>(0)?, "portrait": x.get::<_, i64>(1)?, "square": x.get::<_, i64>(2)?,
-                        "wide": x.get::<_, i64>(3)?, "tall": x.get::<_, i64>(4)?,
-                        "4:3": x.get::<_, i64>(5)?, "16:9": x.get::<_, i64>(6)?,
-                    }),
-                    x.get::<_, i64>(7)?,
-                    x.get::<_, i64>(8)?,
-                    x.get::<_, i64>(9)?,
-                ))
-            })
-            .map_err(e)?;
-        let group = |col: &str| -> DbResult<serde_json::Map<String, serde_json::Value>> {
-            let mut st = self.conn.prepare(&format!("SELECT {col}, count(*) FROM assets a JOIN temp.sel s ON s.id = a.id GROUP BY {col}")).map_err(e)?;
-            let rows = st.query_map([], |x| Ok((x.get::<_, String>(0)?, x.get::<_, i64>(1)?))).map_err(e)?;
-            let mut m = serde_json::Map::new();
-            for (k, n) in rows.flatten() {
-                m.insert(k, n.into());
-            }
-            Ok(m)
-        };
-        let kinds = group("a.kind")?;
-        let exts = group("a.ext")?;
-        let mut moving = serde_json::Map::new();
-        {
-            let mut st = self.conn.prepare("SELECT a.ext, count(*) FROM assets a JOIN temp.sel s ON s.id = a.id WHERE COALESCE(a.animated, 0) = 1 GROUP BY a.ext").map_err(e)?;
-            let rows = st.query_map([], |x| Ok((x.get::<_, String>(0)?, x.get::<_, i64>(1)?))).map_err(e)?;
-            for (k, n) in rows.flatten() {
-                moving.insert(k, n.into());
-            }
-        }
+        let rating: serde_json::Map<String, serde_json::Value> = rating_counts.into_iter().map(|(k, n)| (k.to_string(), n.into())).collect();
+        let kinds: serde_json::Map<String, serde_json::Value> = kind_counts.into_iter().map(|(k, n)| (k, n.into())).collect();
+        let exts: serde_json::Map<String, serde_json::Value> = ext_counts.into_iter().map(|(k, n)| (k, n.into())).collect();
+        let moving: serde_json::Map<String, serde_json::Value> = anim_ext_counts.into_iter().map(|(k, n)| (k, n.into())).collect();
+        let shape = serde_json::json!({ "landscape": landscape, "portrait": portrait, "square": square, "wide": wide, "tall": tall, "4:3": r43, "16:9": r169 });
         // keyed in lower case, as folder_color compares colours
         let mut folder_colors = serde_json::Map::new();
         {

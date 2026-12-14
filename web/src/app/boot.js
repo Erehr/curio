@@ -9,16 +9,18 @@ import { serveWindowApi } from './windowRequests.js'
 import { S, folderOpen } from './state.js'
 import { toast } from './notify.js'
 import { clearSelection, loadDetail, selectOnly } from '../library/selection.js'
+import { resetFilters } from '../library/navigation.js'
 import { loadSavedFilters } from '../filters/query.js'
 import { resetResults, requestSearch, reshapeSoon, patchCardMeta, searchSoon, invalidateItems } from '../library/results.js'
 import { edit } from '../library/edits.js'
-import { dropGoneViews, watchWindowShape, L } from '../layout/arrangement.js'
+import { dropGoneViews, watchWindowShape, shownL } from '../layout/arrangement.js'
 import { cardFieldsFor } from '../display/listColumns.js'
 import { loadThemeFile, refreshTheme } from './appearance.js'
 import { pickUpUi, openPrefs, withLibraryUi, sendUi, loadUi, receiveUi, WINDOW_ID, markReceived } from './preferences.js'
 import { refreshSidebar, refreshSidebarSoon, clearRootDirs } from '../sidebar/sidebar.js'
 import { refreshLibraries, openLibrary, saveLinks, addPaths, pollStatus } from '../library/lifecycle.js'
 import { refreshDownloads, refreshDownloadThumbs, claimPageDownloads, notifyPageCancel } from '../tools/downloads.js'
+import { invalidateSeries } from '../reader/seriesState.js'
 
 window.addEventListener('focus', async () => {
   await pickUpUi()
@@ -72,12 +74,23 @@ async function runAfterOpen() {
   resetResults()
   clearRootDirs()
   clearSelection()
+  resetFilters()
+  S.search = ''
+  S.back = []
+  S.fwd = []
   S.scanning = {}
   S.viewer = null
+  S.view = 'grid'
+  S.viewRun = null
+  S.tagFocus = null
+  S.tagTitle = ''
+  S.sideKey = null
+  S.sideFocus = false
+  S.scrollTo = 0
+  invalidateSeries()
   S.scope = { kind: 'all', id: 0 }
   S.sideSel = { kind: null, ids: [], anchor: null }
   if (!S.libOpen) {
-    S.view = 'grid'
     S.sidebar = { counts: {}, folders: [], tags: [], tagGroups: [], smart: [], roots: [], fields: [], history: [], favorites: [] }
     return
   }
@@ -177,13 +190,14 @@ export async function boot(mounted = Promise.resolve()) {
   })
   on('lib', (ev) => {
     if (ev.kind === 'changed') {
+      invalidateSeries()
       if (ev.ids?.length) invalidateItems(ev.ids)
       if (ev.ids?.includes(S.selected[S.selected.length - 1])) loadDetail()
       if (ev.structure) {
         refreshSidebarSoon(250)
       }
       // what's shown follows every change; a sort set to random would deal again, so it waits
-      const lay = L(S.resultsScope)
+      const lay = shownL()
       const needCardMeta = !!ev.ids?.length && cardFieldsFor(lay).length > 0
       if (ev.requery && lay.sort.key !== 'random') searchSoon(150)
       else if (ev.reshaped && lay.sort.key !== 'random') reshapeSoon()
@@ -191,7 +205,7 @@ export async function boot(mounted = Promise.resolve()) {
     } else if (ev.kind === 'thumbs') {
       invalidateItems(ev.ids)
       if (S.toolWindow?.tool === 'downloads') refreshDownloadThumbs(ev.ids)
-      if (cardFieldsFor(L(S.resultsScope)).includes('colors')) patchCardMeta(ev.ids)
+      if (cardFieldsFor(shownL()).includes('colors')) patchCardMeta(ev.ids)
     } else if (ev.kind === 'scan') {
       if (ev.done) delete S.scanning[ev.location]
       else S.scanning[ev.location] = true

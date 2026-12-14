@@ -163,7 +163,7 @@ pub fn custom_thumbnail(db: &Db, thumbs_dir: &Path, ids: &[AssetId], t: &CustomT
 }
 
 /// Saves a custom 512px cover image for `id` in the thumbnail cache.
-pub fn set_folder_cover(db: &Db, thumbs_dir: &Path, id: i64, bytes: &[u8], palette: Option<&str>) -> DbResult<Changed> {
+pub fn set_folder_cover(db: &Db, thumbs_dir: &Path, id: i64, bytes: &[u8], palette: Option<&[crate::core::model::PaletteColor]>) -> DbResult<Changed> {
     let (uid, ver) = db.set_folder_cover(id, palette)?;
     thumbs::write_bytes(bytes, &thumbs::thumb_path(thumbs_dir, &uid, ver))?;
     thumbs::remove_older(thumbs_dir, &uid, ver);

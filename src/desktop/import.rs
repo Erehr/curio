@@ -14,19 +14,24 @@ use crate::desktop::files::leave_transfer;
 
 #[tauri::command]
 pub(super) async fn pick(kind: String, title: Option<String>) -> Option<Vec<String>> {
-    let d = match title {
-        Some(t) => rfd::FileDialog::new().set_title(t),
-        None => rfd::FileDialog::new(),
-    };
-    let r: Option<Vec<PathBuf>> = match kind.as_str() {
-        "folder" => d.pick_folder().map(|p| vec![p]),
-        "files" => d.pick_files(),
-        "file" => d.pick_file().map(|p| vec![p]),
-        "image" => d.add_filter(crate::desktop::locale::text("dialog.pictures", &[]), &["png", "jpg", "jpeg", "webp", "bmp", "gif", "tif", "tiff", "avif"]).pick_file().map(|p| vec![p]),
-        "subtitles" => d.add_filter(crate::desktop::locale::text("dialog.subtitles", &[]), &["srt", "vtt"]).pick_file().map(|p| vec![p]),
-        _ => None,
-    };
-    r.map(|v| v.into_iter().map(|p| p.to_string_lossy().to_string()).collect())
+    tauri::async_runtime::spawn_blocking(move || {
+        let d = match title {
+            Some(t) => rfd::FileDialog::new().set_title(t),
+            None => rfd::FileDialog::new(),
+        };
+        let r: Option<Vec<PathBuf>> = match kind.as_str() {
+            "folder" => d.pick_folder().map(|p| vec![p]),
+            "files" => d.pick_files(),
+            "file" => d.pick_file().map(|p| vec![p]),
+            "image" => d.add_filter(crate::desktop::locale::text("dialog.pictures", &[]), &["png", "jpg", "jpeg", "webp", "bmp", "gif", "tif", "tiff", "avif"]).pick_file().map(|p| vec![p]),
+            "subtitles" => d.add_filter(crate::desktop::locale::text("dialog.subtitles", &[]), &["srt", "vtt"]).pick_file().map(|p| vec![p]),
+            _ => None,
+        };
+        r.map(|v| v.into_iter().map(|p| p.to_string_lossy().to_string()).collect())
+    })
+    .await
+    .ok()
+    .flatten()
 }
 
 /// Move items' files between the library and its locations: `copy_in` / `move_in` bring linked items into the library's store (into `folder`, which they join, when given), `to_folder` moves files into a folder (picked here) inside a location. With `root`, the items are all those of that location, or of its folder `path`. Returns false when the picker was cancelled.
@@ -34,7 +39,8 @@ pub(super) async fn pick(kind: String, title: Option<String>) -> Option<Vec<Stri
 pub(super) async fn transfer(state: tauri::State<'_, AppState>, action: String, ids: Vec<i64>, folder: Option<i64>, root: Option<i64>, path: Option<String>) -> R<bool> {
     use crate::core::store::transfer::{self, Mode};
     let dir = if action == "to_folder" {
-        match rfd::FileDialog::new().set_title(crate::desktop::locale::text("dialog.moveFiles", &[])).pick_folder() {
+        let picked = tauri::async_runtime::spawn_blocking(|| rfd::FileDialog::new().set_title(crate::desktop::locale::text("dialog.moveFiles", &[])).pick_folder()).await.map_err(|e| e.to_string())?;
+        match picked {
             Some(d) => Some(d),
             None => return Ok(false),
         }
@@ -120,27 +126,25 @@ pub(super) async fn import_clipboard(state: tauri::State<'_, AppState>, folder: 
         return Ok(format!("files\n{}", files.join("\n")));
     }
     let image = crate::core::import::clipboard::clipboard_image_png();
-    state.with_lib(|lib| {
-        let style = lib.settings().name_suffix;
-        let lp = lib.paths().clone();
-        match image {
-            Ok(png) => {
-                let name = format!("Pasted {}.png", chrono::Local::now().format("%Y-%m-%d %H-%M-%S"));
-                lib.job(move |db, _| {
-                    let id = crate::core::import::import_bytes(db, &lp, &name, &png, None, folder, style)?;
-                    Ok(Changed::added(&[id], "window"))
-                });
-                lib.kick_thumbs();
-                Ok("image".into())
-            }
-            Err(_) => Ok(crate::core::import::clipboard::clipboard_text().unwrap_or_default()),
-        }
-    })
+    match image {
+        Ok(png) => state.with_lib(|lib| {
+            let style = lib.settings().name_suffix;
+            let lp = lib.paths().clone();
+            let name = format!("Pasted {}.png", chrono::Local::now().format("%Y-%m-%d %H-%M-%S"));
+            lib.job(move |db, _| {
+                let id = crate::core::import::import_bytes(db, &lp, &name, &png, None, folder, style)?;
+                Ok(Changed::added(&[id], "window"))
+            });
+            lib.kick_thumbs();
+            Ok("image".into())
+        }),
+        Err(_) => Ok(crate::core::import::clipboard::clipboard_text().unwrap_or_default()),
+    }
 }
 
 #[tauri::command]
 pub(super) async fn import_dot_library(state: tauri::State<'_, AppState>, copy: Option<bool>) -> R<bool> {
-    let Some(d) = rfd::FileDialog::new().set_title(crate::desktop::locale::text("dialog.eagleLibrary", &[])).pick_folder() else { return Ok(false) };
+    let Some(d) = tauri::async_runtime::spawn_blocking(|| rfd::FileDialog::new().set_title(crate::desktop::locale::text("dialog.eagleLibrary", &[])).pick_folder()).await.map_err(|e| e.to_string())? else { return Ok(false) };
     let copy = copy.unwrap_or(false);
     state.with_lib(|lib| {
         let style = lib.settings().name_suffix;
@@ -180,6 +184,10 @@ pub(super) async fn import_dot_library(state: tauri::State<'_, AppState>, copy: 
 /// A location's place in the list, its watching and showing it in the file manager; the rest goes through the API's `location.*`.
 #[tauri::command]
 pub(super) async fn root_op(state: tauri::State<'_, AppState>, op: String, id: i64, flag: Option<bool>, before: Option<i64>) -> R<()> {
+    if op == "reveal" {
+        let path = state.read(|db| db.root(id).map(|r| r.path).ok_or_else(|| "no such location".into()))?;
+        return crate::core::system::filesystem::open_default(Path::new(&path));
+    }
     state.with_lib(|lib| {
         match op.as_str() {
             "place" => lib.write(move |db, _| {
@@ -193,10 +201,6 @@ pub(super) async fn root_op(state: tauri::State<'_, AppState>, op: String, id: i
                     Ok(Changed::parts(Parts::LOCATIONS))
                 });
             }
-            "reveal" => {
-                let r = lib.db.root(id).ok_or("no such location")?;
-                crate::core::system::filesystem::open_default(Path::new(&r.path))?;
-            }
             other => return Err(format!("unknown root op {other}")),
         }
         Ok(())
@@ -205,7 +209,7 @@ pub(super) async fn root_op(state: tauri::State<'_, AppState>, op: String, id: i
 
 #[tauri::command]
 pub(super) async fn relink(state: tauri::State<'_, AppState>, id: i64) -> R<bool> {
-    let Some(f) = rfd::FileDialog::new().set_title(crate::desktop::locale::text("dialog.relink", &[])).pick_file() else { return Ok(false) };
+    let Some(f) = tauri::async_runtime::spawn_blocking(|| rfd::FileDialog::new().set_title(crate::desktop::locale::text("dialog.relink", &[])).pick_file()).await.map_err(|e| e.to_string())? else { return Ok(false) };
     state.with_lib(|lib| {
         lib.job(move |db, _| {
             let f = crate::core::system::filesystem::canonical(&f);
@@ -266,15 +270,4 @@ pub(super) async fn copy_files(state: tauri::State<'_, AppState>, ids: Vec<i64>)
     let mut cb = arboard::Clipboard::new().map_err(|e| e.to_string())?;
     cb.set().file_list(&files).map_err(|e| e.to_string())?;
     Ok(files.len())
-}
-
-/// Small files kept with the library: `actions`, and `layout` (its own layouts, view and pinned filters, used while Settings › Layout keeps one for each library). (Saved filters have their own command.)
-#[tauri::command]
-pub(super) async fn library_json(state: tauri::State<'_, AppState>, name: String, set: Option<serde_json::Value>) -> R<serde_json::Value> {
-    let empty = match name.as_str() {
-        "actions" => serde_json::json!([]),
-        "layout" => serde_json::Value::Null,
-        _ => return Err(format!("unknown library file {name}")),
-    };
-    crate::core::session::reads::library_file(&state, &name, set, empty)
 }

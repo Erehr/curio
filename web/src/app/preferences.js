@@ -2,7 +2,7 @@
 import { toRaw } from 'vue'
 import { call, errorText } from '../platform/ipc.js'
 import { BUILTIN } from '../shared/theme.js'
-import { isBuiltinLayout, renameLayouts, LAYOUT_NAMES_V, LAYOUT_V, defaultArrangement, DEFAULT_FOR, defaultDisplay } from '../layout/layouts.js'
+import { isBuiltinLayout, LAYOUT_V, defaultArrangement, DEFAULT_FOR, defaultDisplay } from '../layout/layouts.js'
 import { DEFAULT_KEYS } from './shortcuts.js'
 import { S, DEFAULT_UI } from './state.js'
 import { toast } from './notify.js'
@@ -244,20 +244,7 @@ export function mergeUi(ui) {
   if (!['seek', 'volume', 'navigate'].includes(out.videoWheel)) out.videoWheel = def.videoWheel
   // shortcuts of actions this version doesn't have; plugins' stay, for a plugin that is off or not yet loaded
   out.keys = Object.fromEntries(Object.entries(out.keys || {}).filter(([id]) => id in DEFAULT_KEYS || id.startsWith('plugin:')))
-  // layouts saved before names were versioned (0.8.12 to 0.8.14) are of version 1
-  Object.assign(out, renameLayouts(out.layouts, out.layoutFor, ui.layouts ? ui.layoutNamesV || 1 : LAYOUT_NAMES_V))
-  out.layoutNamesV = Math.max(ui.layoutNamesV || 0, LAYOUT_NAMES_V)
   out.layouts = Object.fromEntries(Object.entries(out.layouts || {}).filter(([, l]) => l?.zonesV === LAYOUT_V).map(([n, l]) => [n, knownModes({ ...defaultArrangement(), ...l })]))
-  // add the Custom fields widget once to saved screen layouts that already had Properties
-  if (!out.fieldsWidgetMigrated) {
-    for (const l of Object.values(out.layouts)) {
-      for (const sc of Object.values(l.screens || {})) {
-        const ins = sc?.inspector
-        if (Array.isArray(ins) && ins.includes('w.properties') && !ins.includes('w.fields')) ins.splice(ins.indexOf('w.properties') + 1, 0, 'w.fields')
-      }
-    }
-    out.fieldsWidgetMigrated = true
-  }
   out.layoutFor = { ...DEFAULT_FOR, ...out.layoutFor }
   for (const slot of ['horizontal', 'vertical']) if (!out.layouts[out.layoutFor[slot]] && !isBuiltinLayout(out.layoutFor[slot])) out.layoutFor[slot] = DEFAULT_FOR[slot]
   out.display = { ...defaultDisplay(), ...(out.display || {}), ...(ui.display || {}) }

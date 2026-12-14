@@ -3,21 +3,36 @@ import { computed } from 'vue'
 import Select from 'openvue/select'
 import Button from 'openvue/button'
 import { S } from '../app/state.js'
-import { groupFields } from './query.js'
+import { fieldIcon, groupFields } from './query.js'
 import AppIcon from '../shared/AppIcon.vue'
 import AppGroupedSelect from '../shared/AppGroupedSelect.vue'
 import SmartFolderDialogRuleValue from './SmartFolderDialogRuleValue.vue'
-import { BUILTIN_PROPS, OPS, opLabel, propLabel, propsWith, allProps, newGroup, newRule, ruleKey, ruleType, pairedField, fitValue, QUERY_PROP, FIELD_PROP } from './smartRules.js'
+import { BUILTIN_PROPS, OPS, opLabel, propLabel, allProps, newGroup, newRule, ruleKey, ruleType, pairedField, fitValue, QUERY_PROP } from './smartRules.js'
 
 // Flat list of rule groups joined by AND; removing every group turns the smart folder into a container for its subfolders.
 const props = defineProps({ groups: { type: Array, required: true }, emptyText: { type: String, default: '' } })
-const PROPS = computed(() => propsWith(S.sidebar.fields))
+const PROP_ICONS = {
+  __text: 'search', name: 'letter-case', tag: 'bookmark', folder: 'folder', ext: 'file-code', kind: 'category',
+  rating: 'star', favorite: 'heart', explicit: 'shield-exclamation', color: 'palette', shape: 'aspect-ratio',
+  width: 'arrows-horizontal', height: 'arrows-vertical', aspect: 'dimensions', animated: 'gif', size: 'file', duration: 'clock',
+  added: 'calendar-plus', created: 'calendar', modified: 'calendar-event',
+  annotation: 'notes', url: 'link', tag_count: 'hash', folder_color: 'color-swatch', part: 'stack-2',
+}
 const ALL_PROPS = computed(() => allProps(S.sidebar.fields))
-const propsFor = (r) => (r.prop === QUERY_PROP[0] ? [QUERY_PROP, ...PROPS.value] : PROPS.value)
+const propItems = computed(() => BUILTIN_PROPS.map((p) => ({ id: p[0], label: propLabel(p), icon: PROP_ICONS[p[0]] || 'forms' })))
+const propGroups = computed(() => groupFields(S.sidebar.fields.filter((f) => f.indexed !== false && !BUILTIN_PROPS.some((p) => p[0] === f.key))))
+const listedKeys = computed(() => new Set([...propItems.value.map((x) => x.id), ...propGroups.value.flatMap((g) => g.items.map((x) => x.id))]))
+function itemsFor(r) {
+  if (r.prop === QUERY_PROP[0]) return [{ id: QUERY_PROP[0], label: propLabel(QUERY_PROP), icon: 'code' }, ...propItems.value]
+  if (r.prop && !listedKeys.value.has(r.prop)) {
+    const f = S.sidebar.fields.find((x) => x.key === r.prop)
+    if (f) return [{ id: f.key, label: f.label, icon: fieldIcon(f) }, ...propItems.value]
+  }
+  return propItems.value
+}
 const typeOf = (r) => ruleType(r, ALL_PROPS.value)
 const optionsOf = (r) => ALL_PROPS.value.find((p) => p[0] === ruleKey(r))?.[3] || []
 const fieldOf = (r) => S.sidebar.fields.find((f) => f.key === ruleKey(r)) || null
-const anyFieldGroups = computed(() => groupFields(S.sidebar.fields.filter((f) => f.indexed !== false && !f.own_filter && !BUILTIN_PROPS.some((p) => p[0] === f.key))))
 const pairOf = (r) => (r.op === '=' ? pairedField(ruleKey(r), S.sidebar.fields) : null)
 function removeRule(gi, ri) {
   const g = props.groups[gi]
@@ -26,9 +41,6 @@ function removeRule(gi, ri) {
 }
 function changeProp(r) {
   Object.assign(r, newRule(r.prop, ALL_PROPS.value))
-}
-function changeField(r) {
-  Object.assign(r, newRule(r.prop, ALL_PROPS.value, r.field))
 }
 function changeOp(r) {
   fitValue(r)
@@ -60,12 +72,11 @@ function changeOp(r) {
         </div>
         <div class="sf-group-body">
           <div v-for="(r, ri) in g.rules" :key="ri" class="rule-row">
-            <Select v-model="r.prop" :options="propsFor(r)" :optionLabel="propLabel" :optionValue="(p) => p[0]" filter autoFilterFocus class="pp" @change="changeProp(r)" />
-            <AppGroupedSelect v-if="r.prop === FIELD_PROP[0]" v-model="r.field" :groups="anyFieldGroups" :placeholder="$t('filters.rules.field')" :showGroupHint="false" class="pp" @change="changeField(r)" />
+            <AppGroupedSelect v-model="r.prop" :items="itemsFor(r)" :groups="propGroups" :showGroupHint="false" class="pp" @change="changeProp(r)" />
             <Select v-if="typeOf(r) !== 'query'" v-model="r.op" :options="OPS[typeOf(r)]" :optionLabel="(o) => opLabel(typeOf(r), o)" :optionValue="(o) => o[0]" class="op" @change="changeOp(r)" />
             <SmartFolderDialogRuleValue :rule="r" :type="typeOf(r)" :options="optionsOf(r)" :field="fieldOf(r)" :paired="pairOf(r)" />
             <Button severity="secondary" size="small" class="step-btn" :aria-label="$t('filters.rules.remove')" @click="removeRule(gi, ri)"><template #icon><AppIcon name="minus" :size="15" /></template></Button>
-            <Button severity="secondary" size="small" class="step-btn" :aria-label="$t('filters.rules.addBelow')" @click="g.rules.splice(ri + 1, 0, newRule(r.prop, ALL_PROPS, r.field))"><template #icon><AppIcon name="plus" :size="15" /></template></Button>
+            <Button severity="secondary" size="small" class="step-btn" :aria-label="$t('filters.rules.addBelow')" @click="g.rules.splice(ri + 1, 0, newRule(r.prop, ALL_PROPS))"><template #icon><AppIcon name="plus" :size="15" /></template></Button>
           </div>
         </div>
       </div>
@@ -91,7 +102,7 @@ function changeOp(r) {
 .narrow { width: round(6.5rem, 1px); }
 .sf-group-body { display: flex; flex-direction: column; gap: calc(0.49rem * var(--g)); padding: calc(0.77rem * var(--g)); }
 .rule-row { display: flex; align-items: center; gap: calc(0.42rem * var(--g)); }
-.pp { width: round(11.2rem, 1px); flex: none; }
+.pp { width: round(12.4rem, 1px); flex: none; }
 .op { width: round(9.8rem, 1px); flex: none; }
 .head-btn { width: var(--control-h); min-width: var(--control-h); height: var(--control-h); padding: 0; flex: none; }
 .step-btn { width: var(--control-h); min-width: var(--control-h); height: var(--control-h); padding: 0; flex: none; }

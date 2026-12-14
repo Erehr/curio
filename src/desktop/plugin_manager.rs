@@ -4,9 +4,7 @@ use crate::desktop::AppConfig;
 use crate::desktop::AppState;
 use crate::desktop::R;
 use std::path::{Path, PathBuf};
-use crate::core::api;
 use crate::core::plugins;
-use crate::desktop::config::save_config;
 use crate::desktop::config::plugin_dirs;
 use crate::desktop::config::prune_plugin_dirs;
 use crate::desktop::config::load_config;
@@ -63,12 +61,7 @@ fn unlink_plugin_dir(dir: &Path, cfg: &mut AppConfig) -> bool {
 
 /// The picture beside a built-in plugin in the list.
 fn plugin_icon(id: &str) -> &'static str {
-    if let Some(f) = crate::core::formats::FAMILIES.iter().find(|f| crate::core::formats::plugin_id(f) == id) {
-        return f.icon;
-    }
-    match id {
-        _ => "puzzle",
-    }
+    crate::core::formats::FAMILIES.iter().find(|f| crate::core::formats::plugin_id(f) == id).map_or("puzzle", |f| f.icon)
 }
 
 /// What a plugin's details say beyond its manifest: for video and sound, which FFmpeg reads them.
@@ -87,49 +80,38 @@ fn plugin_detail(id: &str) -> Option<String> {
 #[tauri::command]
 pub(super) async fn plugin_list(state: tauri::State<'_, AppState>) -> R<serde_json::Value> {
     let cfg = load_config();
-    state.with_lib(|l| {
-        let all = l.plugins();
-        // what each active plugin shows or thumbnails itself, by extension
-        let claims: Vec<(String, Vec<String>)> = all
-            .iter()
-            .filter(|p| p.active() && p.source == plugins::manifest::Source::Native)
-            .map(|p| (p.manifest.name.clone(), p.manifest.formats.iter().filter(|f| f.viewer.is_some() || f.thumbnail_page.is_some() || f.thumbnail.is_some()).flat_map(|f| f.exts.iter().map(|e| e.trim_start_matches('.').to_lowercase())).collect()))
-            .collect();
-        Ok(serde_json::Value::Array(
-            all.iter()
-                .map(|p| {
-                    let m = &p.manifest;
-                    let own: Vec<String> = m.formats.iter().flat_map(|f| f.exts.iter().map(|e| e.to_lowercase())).collect();
-                    let overridden: Vec<serde_json::Value> = if p.source == plugins::manifest::Source::Builtin {
-                        claims.iter().filter_map(|(name, exts)| {
-                            let taken: Vec<&String> = exts.iter().filter(|e| own.contains(e)).collect();
-                            (!taken.is_empty()).then(|| serde_json::json!({"plugin": name, "exts": taken}))
-                        }).collect()
-                    } else {
-                        vec![]
-                    };
-                    let removable = p.source == plugins::manifest::Source::Native && is_linked_external(&p.dir, &cfg);
-                    serde_json::json!({
-                        "id": m.id, "name": m.name, "version": m.version, "description": m.description,
-                        "source": match p.source { plugins::manifest::Source::Builtin => "builtin", plugins::manifest::Source::Native => "plugin" },
-                        "enabled": p.enabled, "configured": p.configured, "removable": removable, "granted": p.granted, "requested": m.permissions, "problem": p.problem, "blocked": p.blocked, "waitingApproval": p.problem.as_deref() == Some(plugins::loading::WAITING_APPROVAL),
-                        "locked": plugins::always_on(&m.id), "dir": p.dir, "icon": m.icon.clone().unwrap_or_else(|| plugin_icon(&m.id).to_string()), "types": plugins::contributions::plugin_types(m), "fields": m.fields.len(), "widgets": m.widgets.len(), "actions": m.actions.len(),
-                        "filters": m.filters.len(), "formats": m.formats.iter().map(|f| serde_json::json!({"exts": f.exts, "thumbnail": f.thumbnail.as_ref().map(|t| &t.command)})).collect::<Vec<_>>(),
-                        "urls": m.urls.iter().map(|u| serde_json::json!({"title": u.title, "patterns": u.patterns})).collect::<Vec<_>>(), "downloaders": m.downloaders.iter().map(|d| serde_json::json!({"id": d.id, "title": d.title, "domains": d.domains, "patterns": d.patterns})).collect::<Vec<_>>(), "settings": m.settings, "author": m.author, "detail": plugin_detail(&m.id), "windows": m.windows, "views": m.views, "network": m.network, "overriddenBy": overridden,
-                    })
+    let all = state.with_lib(|l| Ok(l.plugins()))?;
+    // what each active plugin shows or thumbnails itself, by extension
+    let claims: Vec<(String, Vec<String>)> = all
+        .iter()
+        .filter(|p| p.active() && p.source == plugins::manifest::Source::Native)
+        .map(|p| (p.manifest.name.clone(), p.manifest.formats.iter().filter(|f| f.viewer.is_some() || f.thumbnail_page.is_some() || f.thumbnail.is_some()).flat_map(|f| f.exts.iter().map(|e| e.trim_start_matches('.').to_lowercase())).collect()))
+        .collect();
+    Ok(serde_json::Value::Array(
+        all.iter()
+            .map(|p| {
+                let m = &p.manifest;
+                let own: Vec<String> = m.formats.iter().flat_map(|f| f.exts.iter().map(|e| e.to_lowercase())).collect();
+                let overridden: Vec<serde_json::Value> = if p.source == plugins::manifest::Source::Builtin {
+                    claims.iter().filter_map(|(name, exts)| {
+                        let taken: Vec<&String> = exts.iter().filter(|e| own.contains(e)).collect();
+                        (!taken.is_empty()).then(|| serde_json::json!({"plugin": name, "exts": taken}))
+                    }).collect()
+                } else {
+                    vec![]
+                };
+                let removable = p.source == plugins::manifest::Source::Native && is_linked_external(&p.dir, &cfg);
+                serde_json::json!({
+                    "id": m.id, "name": m.name, "version": m.version, "description": m.description,
+                    "source": match p.source { plugins::manifest::Source::Builtin => "builtin", plugins::manifest::Source::Native => "plugin" },
+                    "enabled": p.enabled, "configured": p.configured, "removable": removable, "granted": p.granted, "requested": m.permissions, "problem": p.problem, "blocked": p.blocked, "waitingApproval": p.problem.as_deref() == Some(plugins::loading::WAITING_APPROVAL),
+                    "locked": plugins::always_on(&m.id), "dir": p.dir, "icon": m.icon.clone().unwrap_or_else(|| plugin_icon(&m.id).to_string()), "types": plugins::contributions::plugin_types(m), "fields": m.fields.len(), "widgets": m.widgets.len(), "actions": m.actions.len(),
+                    "filters": m.filters.len(), "formats": m.formats.iter().map(|f| serde_json::json!({"exts": f.exts, "thumbnail": f.thumbnail.as_ref().map(|t| &t.command)})).collect::<Vec<_>>(),
+                    "urls": m.urls.iter().map(|u| serde_json::json!({"title": u.title, "patterns": u.patterns})).collect::<Vec<_>>(), "downloaders": m.downloaders.iter().map(|d| serde_json::json!({"id": d.id, "title": d.title, "domains": d.domains, "patterns": d.patterns})).collect::<Vec<_>>(), "settings": m.settings, "author": m.author, "detail": plugin_detail(&m.id), "windows": m.windows, "views": m.views, "network": m.network, "overriddenBy": overridden,
                 })
-                .collect(),
-        ))
-    })
-}
-
-#[tauri::command]
-pub(super) async fn job_cancel(state: tauri::State<'_, AppState>, id: String) -> R<()> {
-    api::jobs::cancel(&id, None)?;
-    if let Ok(Some(q)) = state.with_lib(|l| Ok(l.open_downloads())) {
-        q.cancel_job(&id);
-    }
-    Ok(())
+            })
+            .collect(),
+    ))
 }
 
 /// The tools plugins use, with which plugins list each; `set` chooses a tool's program, or with no path forgets the choice.
@@ -150,8 +132,11 @@ pub(super) async fn tool_op(state: tauri::State<'_, AppState>, op: String, name:
 
 #[tauri::command]
 pub(super) async fn plugin_op(state: tauri::State<'_, AppState>, op: String, id: Option<String>, enabled: Option<bool>, granted: Option<Vec<String>>, ids: Option<Vec<i64>>, kind: Option<String>) -> R<String> {
-    let mut cfg = load_config();
-    prune_plugin_dirs(&mut cfg);
+    let current_dirs = || {
+        let mut cfg = load_config();
+        prune_plugin_dirs(&mut cfg);
+        plugin_dirs(&cfg)
+    };
     match op.as_str() {
         "add-dir" => {
             let picked = tauri::async_runtime::spawn_blocking(|| rfd::FileDialog::new().set_title(crate::desktop::locale::text("dialog.pluginFolder", &[])).pick_folder()).await.map_err(|e| e.to_string())?;
@@ -166,17 +151,21 @@ pub(super) async fn plugin_op(state: tauri::State<'_, AppState>, op: String, id:
             let pid = loaded.manifest.id;
             let asks = loaded.manifest.permissions;
             let canon = crate::core::system::filesystem::canonical(&d);
-            if !cfg.plugin_dirs.iter().any(|x| crate::core::system::filesystem::canonical(x) == canon) {
-                cfg.plugin_dirs.push(d);
-                save_config(&cfg);
-            }
-            let rx1 = state.with_lib(|l| Ok(l.reload_plugins(&plugin_dirs(&cfg))))?;
+            let dirs = crate::desktop::config::try_update_config(|cfg| {
+                prune_plugin_dirs(cfg);
+                let added = !cfg.plugin_dirs.iter().any(|x| crate::core::system::filesystem::canonical(x) == canon);
+                if added {
+                    cfg.plugin_dirs.push(d);
+                }
+                Ok((plugin_dirs(cfg), added))
+            })?;
+            let rx1 = state.with_lib(|l| Ok(l.reload_plugins(&dirs)))?;
             let _ = tauri::async_runtime::spawn_blocking(move || rx1.recv()).await;
             if let Ok(Some(err)) = state.with_lib(|l| Ok(l.plugins().into_iter().find(|p| p.manifest.id == pid && p.blocked).map(|p| format!("{}: {}", p.manifest.name, p.problem.as_deref().unwrap_or("can't be loaded"))))) {
                 state.refresh_handlers();
                 return Err(err);
             }
-            let rx2 = state.with_lib(|l| Ok(l.set_plugin(&pid, true, asks, &plugin_dirs(&cfg))))?;
+            let rx2 = state.with_lib(|l| Ok(l.set_plugin(&pid, true, asks, &dirs)))?;
             let _ = tauri::async_runtime::spawn_blocking(move || rx2.recv()).await;
             state.refresh_handlers();
             return Ok(String::new());
@@ -184,11 +173,14 @@ pub(super) async fn plugin_op(state: tauri::State<'_, AppState>, op: String, id:
         "remove" => {
             let pid = id.clone().ok_or("id")?;
             let dir = state.with_lib(|l| Ok(l.plugins().iter().find(|p| p.manifest.id == pid).map(|p| p.dir.clone())))?.ok_or("That plugin isn't there")?;
-            if !unlink_plugin_dir(&dir, &mut cfg) {
-                return Err("Only externally added plugins can be removed here.".into());
-            }
-            save_config(&cfg);
-            let rx = state.with_lib(|l| Ok(l.remove_plugin(&pid, &plugin_dirs(&cfg))))?;
+            let dirs = crate::desktop::config::try_update_config(|cfg| {
+                prune_plugin_dirs(cfg);
+                if !unlink_plugin_dir(&dir, cfg) {
+                    return Err("Only externally added plugins can be removed here.".into());
+                }
+                Ok((plugin_dirs(cfg), true))
+            })?;
+            let rx = state.with_lib(|l| Ok(l.remove_plugin(&pid, &dirs)))?;
             let _ = tauri::async_runtime::spawn_blocking(move || rx.recv()).await;
             state.refresh_handlers();
             return Ok(String::new());
@@ -200,14 +192,18 @@ pub(super) async fn plugin_op(state: tauri::State<'_, AppState>, op: String, id:
             let Some(d) = picked else { return Ok(String::new()) };
             let (folder, pid) = plugins::examples::write_example(&d, &kind)?;
             let canon = crate::core::system::filesystem::canonical(&folder);
-            if !cfg.plugin_dirs.iter().any(|x| crate::core::system::filesystem::canonical(x) == canon) {
-                cfg.plugin_dirs.push(folder.clone());
-                save_config(&cfg);
-            }
-            let rx1 = state.with_lib(|l| Ok(l.reload_plugins(&plugin_dirs(&cfg))))?;
+            let dirs = crate::desktop::config::try_update_config(|cfg| {
+                prune_plugin_dirs(cfg);
+                let added = !cfg.plugin_dirs.iter().any(|x| crate::core::system::filesystem::canonical(x) == canon);
+                if added {
+                    cfg.plugin_dirs.push(folder.clone());
+                }
+                Ok((plugin_dirs(cfg), added))
+            })?;
+            let rx1 = state.with_lib(|l| Ok(l.reload_plugins(&dirs)))?;
             let _ = tauri::async_runtime::spawn_blocking(move || rx1.recv()).await;
             let asks = state.with_lib(|l| Ok(l.plugins().iter().find(|p| p.manifest.id == pid).map(|p| p.manifest.permissions.clone()).unwrap_or_default()))?;
-            let rx2 = state.with_lib(|l| Ok(l.set_plugin(&pid, true, asks, &plugin_dirs(&cfg))))?;
+            let rx2 = state.with_lib(|l| Ok(l.set_plugin(&pid, true, asks, &dirs)))?;
             let _ = tauri::async_runtime::spawn_blocking(move || rx2.recv()).await;
             state.refresh_handlers();
             return Ok(format!("Example plugin made in {}", folder.display()));
@@ -230,8 +226,11 @@ pub(super) async fn plugin_op(state: tauri::State<'_, AppState>, op: String, id:
                 }
             }
             // waited for outside the library lock
-            let done = state.with_lib(|l| Ok(l.set_plugin(&id, turning_on, granted.clone().unwrap_or_default(), &plugin_dirs(&cfg))))?;
+            let dirs = current_dirs();
+            let done = state.with_lib(|l| Ok(l.set_plugin(&id, turning_on, granted.clone().unwrap_or_default(), &dirs)))?;
             let _ = tauri::async_runtime::spawn_blocking(move || done.recv()).await;
+            state.refresh_handlers();
+            return Ok(String::new());
         }
         // a plugin's files read again: what is missing (`kind` "missing"), or everything (`kind` "all"); its readers through the queue, a format's thumbnails made again
         "read-again" => {
@@ -283,7 +282,9 @@ pub(super) async fn plugin_op(state: tauri::State<'_, AppState>, op: String, id:
         }
         _ => {}
     }
-    let _ = state.with_lib(|l| Ok(l.reload_plugins(&plugin_dirs(&cfg))))?.recv();
+    let dirs = current_dirs();
+    let rx = state.with_lib(|l| Ok(l.reload_plugins(&dirs)))?;
+    let _ = tauri::async_runtime::spawn_blocking(move || rx.recv()).await;
     state.refresh_handlers();
     Ok(String::new())
 }

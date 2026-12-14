@@ -236,8 +236,45 @@ pub fn palette_grayscale(palette: &[PaletteColor]) -> bool {
         })
 }
 
-pub fn palette_to_json(p: &[PaletteColor]) -> String {
-    serde_json::to_string(p).unwrap_or_else(|_| "[]".into())
+pub fn pack_palette(p: &[PaletteColor]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(p.len() * 5);
+    for c in p {
+        let tenths = (c.ratio * 10.0).round().clamp(0.0, 1000.0) as u16;
+        out.extend_from_slice(&c.color);
+        out.extend_from_slice(&tenths.to_le_bytes());
+    }
+    out
+}
+
+pub fn unpack_palette(bytes: &[u8]) -> Vec<PaletteColor> {
+    bytes
+        .chunks_exact(5)
+        .map(|c| PaletteColor { color: [c[0], c[1], c[2]], ratio: u16::from_le_bytes([c[3], c[4]]) as f32 / 10.0 })
+        .collect()
+}
+
+pub fn palette_blob_matches(bytes: &[u8], target: [u8; 3], limit: f64) -> bool {
+    if bytes.len() < 5 {
+        return false;
+    }
+    let wanted = lab(target);
+    bytes.chunks_exact(5).any(|c| {
+        let rgb = [c[0], c[1], c[2]];
+        let ratio = u16::from_le_bytes([c[3], c[4]]) as f32 / 10.0;
+        rgb == target || (ratio >= COLOR_SWATCH_MIN_RATIO && de2000(wanted, lab(rgb)) < limit)
+    })
+}
+
+pub fn palette_blob_grayscale(bytes: &[u8]) -> bool {
+    bytes.len() >= 5
+        && bytes.chunks_exact(5).all(|c| {
+            let ratio = u16::from_le_bytes([c[3], c[4]]) as f32 / 10.0;
+            if ratio < GRAYSCALE_MIN_RATIO {
+                return true;
+            }
+            let l = lab([c[0], c[1], c[2]]);
+            l.a.hypot(l.b) < GRAYSCALE_MAX_CHROMA
+        })
 }
 
 pub fn palette_from_json(s: &str) -> Vec<PaletteColor> {
