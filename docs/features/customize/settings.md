@@ -11,7 +11,7 @@ Open **Settings** with ++ctrl+comma++ or from the **Main menu**. Settings opens 
 
 | Page | Scope | What you configure here |
 |---|---|---|
-| **General** | Application *(and Per library)* | Language, zoom, Windows 11 window material, startup, close behavior, GPU acceleration and this library's indexing, hashing and background workers. |
+| **General** | Application *(and Per library)* | Language (**English**, **Simplified Chinese**), zoom, Windows 11 window material, startup, close behavior, GPU acceleration and this library's indexing, hashing and background workers. |
 | **Notifications** | Application | Sound effects toggle, per-event sound checkboxes, **Test sound** button and **Import notifications** timing (*Always*, *In background*, *Failures only* or *Off*). |
 | **Appearance** | Application | Dark and Light theme slots, **Follow system**, built-in and custom themes, interface font, corners, spacing, scrollbars and **Custom CSS**. |
 | **Layout** | Application *(or Per library)* | Landscape and Portrait layout presets, Library and Inspector dock positions, compact rail behavior, edge-hover reveal and **Per-library layout**. |
@@ -27,6 +27,10 @@ Open **Settings** with ++ctrl+comma++ or from the **Main menu**. Settings opens 
 | **API** | Application | Local loopback API toggle, endpoint URL, port (default `41733`), **Open from the browser** handler and scoped API tokens. |
 | **MCP** | Application | Built-in Streamable HTTP MCP server (`POST /mcp`), endpoint URL and per-family toggles for exposed MCP tools. |
 | **About** | Application | Curio version, portable status, copyable settings folder path, built-with stack and credits. |
+
+## Languages
+
+Curio ships with **English** (`en`) and **Simplified Chinese** (`zh-CN`, 简体中文). By default it matches your system display language and falls back to English; pick a language explicitly under **Settings › General › Language**.
 
 ## Search & reset
 

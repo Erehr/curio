@@ -69,6 +69,7 @@ Curio runs on a native Rust and SQLite engine with a Tauri 2 desktop window. You
 ### Customizable Workspace
 - **Arrangeable layouts**: Dock, collapse, edge-hover and rearrange zones and widgets per screen (main, folder, tags, viewers) and optionally per library.
 - **Themes and styling**: Seven built-in dark and light theme families (Default, Nord, Catppuccin, Tokyo Night, Gruvbox, Everforest, Solarized), live theme editor, Custom CSS, typography and density controls, Windows 11 Mica/Acrylic materials, shortcut rebinding and notification sounds.
+- **Languages**: Available in **English** (`en`) and **Simplified Chinese** (`zh-CN`, 简体中文), matching your system display language by default or selectable in **Settings › General › Language**.
 
 ---
 
