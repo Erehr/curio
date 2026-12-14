@@ -29,6 +29,7 @@ The nearest attribute wins for each property independently. A gallery card or `<
 |---|---|---|
 | `data-curio-src` | URL (resolved relative to the page) | Replaces the element's `src` as the file or URL to save. Must resolve to `http:` or `https:`. |
 | `data-curio-link` | URL (`http:` or `https:`) | Sets the item's source URL (`url`) instead of the current tab address. |
+| `data-curio-thumbnail` | URL (resolved relative to the page) | Supplies a cover image for page and link bookmarks instead of a tab screenshot. Must resolve to `http:` or `https:` (same-site fetches send browser cookies; cross-site fetches omit them; falls back to a screenshot if unreadable). |
 | `data-curio-title` | Plain text | Sets the imported item's name (truncated at **200 characters**). |
 | `data-curio-annotation` | Plain text | Sets the imported item's notes (truncated at **10,000 characters**). |
 
