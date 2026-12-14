@@ -405,6 +405,12 @@ fn sort_sql(sort: &Sort, cat: &FieldCatalog) -> SortSql {
     }
 }
 
+fn finish_summary(size: i64, kinds: std::collections::HashMap<String, u32>) -> SearchSummary {
+    let mut kinds: Vec<KindCount> = kinds.into_iter().map(|(kind, count)| KindCount { kind, count }).collect();
+    kinds.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.kind.cmp(&b.kind)));
+    SearchSummary { size, kinds }
+}
+
 impl Db {
     /// Run a scope + query + sort against the index. Returns ids and aspect ratios in order.
     /// Only two numbers per match leave the database; rows are fetched later per visible page.
@@ -430,8 +436,33 @@ impl Db {
         Ok(rows.filter_map(|r| r.ok()).collect())
     }
 
-    /// Run a scope + query + sort grouped into contiguous runs, returning `(id, aspect)` pairs and compact group spans.
-    pub fn search_grouped(&self, scope: &Scope, query_text: &str, sort: &Sort, group: &GroupBy, include_subfolders: bool, cat: &FieldCatalog) -> DbResult<(Vec<(AssetId, f32)>, Vec<GroupSpan>)> {
+    /// Run a scope + query + sort against the index, accumulating total size and per-kind counts in the same pass.
+    pub fn search_with_summary(&self, scope: &Scope, query_text: &str, sort: &Sort, include_subfolders: bool, cat: &FieldCatalog) -> DbResult<(Vec<(AssetId, f32)>, SearchSummary)> {
+        let plan = self.search_plan(scope, query_text, sort, include_subfolders, cat)?;
+        let sort_sql = match plan.forced_sort {
+            Some(order) => SortSql { extra_join: String::new(), join_params: Vec::new(), order },
+            None => sort_sql(sort, cat),
+        };
+        let mut params = Vec::with_capacity(sort_sql.join_params.len() + plan.params.len());
+        params.extend(sort_sql.join_params);
+        params.extend(plan.params);
+        let sql = format!("SELECT a.id, a.aspect, a.size, a.kind FROM assets a{}{} WHERE {} ORDER BY {}, a.added_at DESC, a.id", sort_sql.extra_join, plan.joins, plan.filter, sort_sql.order);
+        let mut st = self.conn.prepare(&sql).map_err(e)?;
+        let iter = st.query_map(params_from_iter(params.iter()), |r| Ok((r.get::<_, i64>(0)?, r.get::<_, f64>(1)? as f32, r.get::<_, i64>(2)?, r.get::<_, String>(3)?))).map_err(e)?;
+        let mut rows = Vec::new();
+        let mut total_size: i64 = 0;
+        let mut kinds: std::collections::HashMap<String, u32> = std::collections::HashMap::new();
+        for item in iter.flatten() {
+            let (id, aspect, size, kind) = item;
+            rows.push((id, aspect));
+            total_size += size;
+            *kinds.entry(kind).or_insert(0) += 1;
+        }
+        Ok((rows, finish_summary(total_size, kinds)))
+    }
+
+    /// Run a scope + query + sort grouped into contiguous runs, returning `(id, aspect)` pairs, compact group spans, and deduplicated totals.
+    pub fn search_grouped(&self, scope: &Scope, query_text: &str, sort: &Sort, group: &GroupBy, include_subfolders: bool, cat: &FieldCatalog) -> DbResult<(Vec<(AssetId, f32)>, Vec<GroupSpan>, SearchSummary)> {
         if group.key == GroupKey::Folder {
             if let Scope::SmartFolder(id) = scope {
                 if self.smart_group_config(*id)?.is_none() {
@@ -443,7 +474,8 @@ impl Db {
             }
         }
         let Some(gs) = group_sql(self, scope, group, include_subfolders, cat) else {
-            return Ok((self.search(scope, query_text, sort, include_subfolders, cat)?, vec![]));
+            let (rows, sum) = self.search_with_summary(scope, query_text, sort, include_subfolders, cat)?;
+            return Ok((rows, vec![], sum));
         };
         let plan = self.search_plan(scope, query_text, sort, include_subfolders, cat)?;
         let sort_sql = match plan.forced_sort {
@@ -454,7 +486,7 @@ impl Db {
         let collate = if gs.nocase { " COLLATE NOCASE" } else { "" };
         // extra joins precede plan.joins so positional params follow select -> group join -> sort join -> plan without interleaving
         let sql = format!(
-            "SELECT a.id, a.aspect, {} AS _gk, {} AS _gn, {} AS _gr FROM assets a{}{}{} WHERE {} ORDER BY _gn ASC, _gr{collate} {gdir}, _gk{collate} ASC, {}, a.added_at DESC, a.id",
+            "SELECT a.id, a.aspect, {} AS _gk, {} AS _gn, {} AS _gr, a.size, a.kind FROM assets a{}{}{} WHERE {} ORDER BY _gn ASC, _gr{collate} {gdir}, _gk{collate} ASC, {}, a.added_at DESC, a.id",
             gs.select_key, gs.select_null, gs.select_rank, gs.extra_join, sort_sql.extra_join, plan.joins, plan.filter, sort_sql.order
         );
         let mut params = Vec::with_capacity(gs.select_params.len() + gs.join_params.len() + sort_sql.join_params.len() + plan.params.len());
@@ -463,14 +495,21 @@ impl Db {
         params.extend(sort_sql.join_params);
         params.extend(plan.params);
         let mut st = self.conn.prepare(&sql).map_err(e)?;
-        let iter = st.query_map(params_from_iter(params.iter()), |r| Ok((r.get::<_, i64>(0)?, r.get::<_, f64>(1)? as f32, r.get::<_, String>(2)?))).map_err(e)?;
+        let iter = st.query_map(params_from_iter(params.iter()), |r| Ok((r.get::<_, i64>(0)?, r.get::<_, f64>(1)? as f32, r.get::<_, String>(2)?, r.get::<_, i64>(5)?, r.get::<_, String>(6)?))).map_err(e)?;
         let mut rows: Vec<(AssetId, f32)> = Vec::new();
         let mut groups: Vec<GroupSpan> = Vec::new();
         let mut last_key = String::new();
+        let mut total_size: i64 = 0;
+        let mut kinds: std::collections::HashMap<String, u32> = std::collections::HashMap::new();
+        let mut seen: Option<std::collections::HashSet<AssetId>> = if gs.extra_join.is_empty() { None } else { Some(std::collections::HashSet::new()) };
         for item in iter.flatten() {
-            let (id, aspect, gk) = item;
+            let (id, aspect, gk, size, kind) = item;
             let idx = rows.len() as u32;
             rows.push((id, aspect));
+            if seen.as_mut().is_none_or(|s| s.insert(id)) {
+                total_size += size;
+                *kinds.entry(kind).or_insert(0) += 1;
+            }
             let cmp = if gs.nocase { gk.to_lowercase() } else { gk.clone() };
             if let Some(last) = groups.last_mut().filter(|_| cmp == last_key) {
                 last.count += 1;
@@ -480,13 +519,13 @@ impl Db {
                 groups.push(GroupSpan { key: cmp, kind: kind.to_string(), val: val.to_string(), start: idx, count: 1 });
             }
         }
-        Ok((rows, groups))
+        Ok((rows, groups, finish_summary(total_size, kinds)))
     }
 
-    fn search_grouped_smart_children(&self, scope: &Scope, kids: &[(i64, String)], query_text: &str, sort: &Sort, include_subfolders: bool, descending: bool, cat: &FieldCatalog) -> DbResult<(Vec<(AssetId, f32)>, Vec<GroupSpan>)> {
-        let base = self.search(scope, query_text, sort, include_subfolders, cat)?;
+    fn search_grouped_smart_children(&self, scope: &Scope, kids: &[(i64, String)], query_text: &str, sort: &Sort, include_subfolders: bool, descending: bool, cat: &FieldCatalog) -> DbResult<(Vec<(AssetId, f32)>, Vec<GroupSpan>, SearchSummary)> {
+        let (base, summary) = self.search_with_summary(scope, query_text, sort, include_subfolders, cat)?;
         if base.is_empty() {
-            return Ok((vec![], vec![]));
+            return Ok((vec![], vec![], summary));
         }
         let mut kid_sets: Vec<(String, std::collections::HashSet<AssetId>)> = Vec::with_capacity(kids.len());
         let mut any_matched = std::collections::HashSet::new();
@@ -523,7 +562,7 @@ impl Db {
                 groups.push(GroupSpan { key: format!("folder:{}", path.to_lowercase()), kind: "folder".into(), val: path, start, count });
             }
         }
-        Ok((rows, groups))
+        Ok((rows, groups, summary))
     }
 
     /// How many items a search finds, without sorting them.

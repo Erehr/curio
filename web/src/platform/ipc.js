@@ -53,12 +53,12 @@ export async function itemHistogram(id, rawMode = null) {
   return { luma: read(0), red: read(1024), green: read(2048), blue: read(3072), total: dv.getUint32(4096, true) }
 }
 
-/** search() returns an 8-byte header (u32 count, u32 groups_json_len), then packed (u32 id, f32 aspect) pairs, optional card-field bytes, and trailing UTF-8 JSON for groups. */
+/** search() returns an 8-byte header (u32 count, u32 meta_json_len), then packed (u32 id, f32 aspect) pairs, optional card-field bytes, and trailing UTF-8 JSON `{ groups, summary }`. */
 const utf8 = new TextDecoder()
 export async function search(req) {
   const buf = await invoke('search', { req })
   const ab = buf instanceof ArrayBuffer ? buf : new Uint8Array(buf).buffer
-  if (ab.byteLength < 8) return { ids: new Uint32Array(0), aspects: new Float32Array(0), cardMeta: null, groups: null }
+  if (ab.byteLength < 8) return { ids: new Uint32Array(0), aspects: new Float32Array(0), cardMeta: null, groups: null, summary: null }
   const view = new DataView(ab)
   const n = view.getUint32(0, true)
   const metaLen = view.getUint32(4, true)
@@ -70,7 +70,9 @@ export async function search(req) {
     aspects[i] = view.getFloat32(off + 4, true)
   }
   const cardMeta = req.card_fields?.length ? new Uint8Array(ab.slice(8 + n * 8, 8 + n * 9)) : null
-  const groups = metaLen > 0 ? JSON.parse(utf8.decode(new Uint8Array(ab, ab.byteLength - metaLen, metaLen))) : null
+  const meta = metaLen > 0 ? JSON.parse(utf8.decode(new Uint8Array(ab, ab.byteLength - metaLen, metaLen))) : null
+  const groups = meta?.groups?.length ? meta.groups : null
+  const summary = meta?.summary ?? null
   const total = req.group_by === 'folder' ? new Set(ids).size : ids.length
-  return { ids, aspects, cardMeta, groups, total }
+  return { ids, aspects, cardMeta, groups, summary, total }
 }

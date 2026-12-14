@@ -119,15 +119,16 @@ fn parse_group(key: &str, field: &str, descending: bool, bounds: &[i64], tz_offs
     GroupBy { key, descending, dates }
 }
 
-/// Binary layout: 8-byte header (u32 count, u32 groups_json_len), then count * (u32 id, f32 aspect) LE pairs, optional count card-field bytes when `!req.card_fields.is_empty()`, and trailing UTF-8 JSON for `groups`.
+/// Binary layout: 8-byte header (u32 count, u32 meta_json_len), then count * (u32 id, f32 aspect) LE pairs, optional count card-field bytes when `!req.card_fields.is_empty()`, and trailing UTF-8 JSON `{ groups, summary }`.
 pub(crate) fn search(s: &Session, req: SearchReq) -> R<Vec<u8>> {
     let scope = req.scope();
     let sort = parse_sort(&req.sort_key, &req.sort_field, req.descending);
     let group = parse_group(&req.group_by, &req.group_field, req.group_desc, &req.date_bounds, req.tz_offset_ms);
-    let (rows, groups, card_meta) = s.read(|db| {
+    let (rows, groups, summary, card_meta) = s.read(|db| {
         let cat = db.field_catalog();
-        let (rows, groups) = if group.key == GroupKey::None {
-            (db.search(&scope, &req.text, &sort, req.subfolders, &cat)?, vec![])
+        let (rows, groups, summary) = if group.key == GroupKey::None {
+            let (rows, summary) = db.search_with_summary(&scope, &req.text, &sort, req.subfolders, &cat)?;
+            (rows, vec![], summary)
         } else {
             db.search_grouped(&scope, &req.text, &sort, &group, req.subfolders, &cat)?
         };
@@ -136,13 +137,13 @@ pub(crate) fn search(s: &Session, req: SearchReq) -> R<Vec<u8>> {
         } else {
             None
         };
-        Ok((rows, groups, card_meta))
+        Ok((rows, groups, summary, card_meta))
     })?;
     if !req.history.trim().is_empty() {
         let text = req.history.clone();
         s.write(move |db| db.record_search(&text).map(|_| Changed::default()))?;
     }
-    let meta = if group.key == GroupKey::None { Vec::new() } else { serde_json::to_vec(&groups).unwrap_or_default() };
+    let meta = serde_json::to_vec(&serde_json::json!({ "groups": groups, "summary": summary })).unwrap_or_default();
     let mut buf = Vec::with_capacity(8 + rows.len() * (if card_meta.is_some() { 9 } else { 8 }) + meta.len());
     buf.extend_from_slice(&(rows.len() as u32).to_le_bytes());
     buf.extend_from_slice(&(meta.len() as u32).to_le_bytes());

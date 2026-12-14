@@ -112,11 +112,11 @@ function keepRandomOrder(r, scope) {
       for (const id of a.order) order.push(id)
     }
     shuffleOrder = order
-    return { ids, aspects, cardMeta, groups: r.groups, total: r.total }
+    return { ids, aspects, cardMeta, groups: r.groups, summary: r.summary, total: r.total }
   }
   const a = arrangeLike(shuffleOrder, r.ids, r.aspects, r.cardMeta)
   shuffleOrder = a.order
-  return { ids: a.ids, aspects: a.aspects, cardMeta: a.cardMeta, groups: r.groups, total: r.total }
+  return { ids: a.ids, aspects: a.aspects, cardMeta: a.cardMeta, groups: r.groups, summary: r.summary, total: r.total }
 }
 export function reshuffle() {
   reshuffleNext = true
@@ -154,7 +154,9 @@ const sameList = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]
 const sameScope = (a, b) => !!a && !!b && a.kind === b.kind && (a.id || 0) === (b.id || 0) && (a.path || '') === (b.path || '') && sameList(a.ids || [], b.ids || [])
 const sameBytes = (a, b) => (!a && !b) || (!!a && !!b && sameList(a, b))
 const sameGroups = (a, b) => (!a && !b) || (!!a && !!b && a.length === b.length && a.every((g, i) => g.key === b[i].key && g.start === b[i].start && g.count === b[i].count))
-const sameResults = (a, b) => !!a?.ids && sameBytes(a.cardMeta, b.cardMeta) && sameGroups(a.groups, b.groups) && sameList(a.ids, b.ids) && sameList(a.aspects, b.aspects)
+const sameKinds = (a, b) => (!a && !b) || (!!a && !!b && a.length === b.length && a.every((k, i) => k.kind === b[i].kind && k.count === b[i].count))
+const sameSummary = (a, b) => (!a && !b) || (!!a && !!b && a.size === b.size && sameKinds(a.kinds, b.kinds))
+const sameResults = (a, b) => !!a?.ids && sameSummary(a.summary, b.summary) && sameBytes(a.cardMeta, b.cardMeta) && sameGroups(a.groups, b.groups) && sameList(a.ids, b.ids) && sameList(a.aspects, b.aspects)
 
 // the request whose answer is shown
 let shownFor = ''
@@ -433,7 +435,7 @@ export function resetResults() {
   S.searching = false
   // the new library's search follows: until it answers the grid stays blank rather than saying the library is empty
   S.searchingAnew = S.libOpen
-  S.results = markRaw({ ids: new Uint32Array(0), aspects: new Float32Array(0) })
+  S.results = markRaw({ ids: new Uint32Array(0), aspects: new Float32Array(0), summary: null })
   S.resultsScope = null
   S.resultsVer++
   forgetRandomOrder()
