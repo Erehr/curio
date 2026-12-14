@@ -240,6 +240,17 @@ export function beginDrag(ev, payload, label, opts = {}) {
     watch = new MutationObserver(scanSoon)
     for (const l of lists) watch.observe(l.box, { childList: true, subtree: true })
   }
+  // keep a tree's open room anchored to the same row across a re-scan (folder auto-expand or scroll)
+  function rebind(t) {
+    if (!t?.l?.tree) return t
+    const l = lists.find((x) => x.tree && x.box === t.l.box)
+    if (!l) return null
+    const k = l.els.indexOf(t.el)
+    if (k < 0) return null
+    if (t.zone === 'inside') return { ...t, l, k, rest: rebind(t.rest) }
+    const ins = t.zone === 'after' ? subtreeEnd(l, k) + 1 : k
+    return { ...t, l, k, ins }
+  }
   // after a folder opened under the pointer or the list scrolled
   function scanSoon() {
     if (again || ended) return
@@ -247,6 +258,7 @@ export function beginDrag(ev, payload, label, opts = {}) {
       again = 0
       if (ended) return
       scan()
+      at = rebind(at)
       at = pick(px, py)
       render()
     })
