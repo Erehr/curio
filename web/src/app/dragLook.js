@@ -22,8 +22,8 @@ const KEEP = [
   'font-family', 'font-size', 'font-weight', 'font-style', 'line-height', 'letter-spacing', 'text-transform', 'text-align', 'white-space', 'overflow', 'text-overflow', 'vertical-align',
   'object-fit', 'position', 'top', 'right', 'bottom', 'left', 'fill', 'stroke',
 ]
-// what would load or play again in a copy: a plugin's page, a video
-const LIVE = 'iframe, video, canvas, object, embed'
+// what would load or play again in a copy: a plugin's page, a video or audio clip
+const LIVE = 'iframe, video, audio, canvas, object, embed'
 
 function freeze(from, to) {
   const cs = getComputedStyle(from)
@@ -42,8 +42,17 @@ function copyOf(src) {
     el.removeAttribute('data-drop-list')
     el.classList.remove('drop-hover', 'drag-source')
   }
+  for (const m of copy.querySelectorAll('audio, video')) {
+    m.pause()
+    m.removeAttribute('src')
+    m.load()
+  }
   for (const el of copy.querySelectorAll('[data-drag-skip]')) el.remove()
   for (const el of copy.querySelectorAll(LIVE)) {
+    if (el.tagName === 'AUDIO') {
+      el.remove()
+      continue
+    }
     const box = document.createElement('div')
     box.style.cssText = el.style.cssText
     box.style.background = 'var(--surface)'

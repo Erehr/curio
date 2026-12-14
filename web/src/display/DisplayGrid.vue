@@ -545,6 +545,7 @@ function down(e, i, id) {
     lift: e.currentTarget.querySelector(isList.value ? '.lmain' : '.img') || undefined,
     onStart: () => {
       if (!selSet.value.has(id)) selectOnly(id, i)
+      hoverId.value = null
       S.drag = true
     },
     onEnd: () => (S.drag = null),
@@ -696,6 +697,7 @@ function startBand(e, onItem) {
     const x1 = ev.clientX - rect.left + scroller.value.scrollLeft
     const y1 = ev.clientY - rect.top + scroller.value.scrollTop
     if (!moved && Math.abs(x1 - x0) + Math.abs(y1 - y0) < 5) return
+    if (!moved) hoverId.value = null
     moved = true
     const b = { x: Math.min(x0, x1), y: Math.min(y0, y1), w: Math.abs(x1 - x0), h: Math.abs(y1 - y0) }
     band.value = b

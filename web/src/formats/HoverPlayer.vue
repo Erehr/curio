@@ -157,7 +157,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="root" class="hover-player" :class="{ audio: isAudio, compact }" :style="over" @pointermove="move" @pointerleave="hover = null" @pointerdown="press">
+  <div ref="root" class="hover-player" data-drag-skip :class="{ audio: isAudio, compact }" :style="over" @pointermove="move" @pointerleave="hover = null" @pointerdown="press">
     <template v-if="src">
       <audio v-if="isAudio" ref="el" :src="src" :autoplay="audioPlays" @loadedmetadata="setUp" @seeked="seeked" @ended="ended" />
       <video v-else ref="el" :src="src" :muted="muted" autoplay loop playsinline class="clip" :class="{ ready }" @loadedmetadata="setUp" @playing="ready = true" @seeked="seeked" />
