@@ -89,12 +89,16 @@ Send to Curio inspects what sits directly under the pointer. It detects images u
 
 For sites that serve downscaled thumbnails, Send to Curio tries the full-resolution URL first and falls back to the displayed image if the host declines:
 
-- Next.js & Vercel image optimizers (`/_next/image`)
-- `images.weserv.nl` proxies
-- Wikimedia Commons picture thumbnails
-- X / Twitter (`name=orig`)
-- Pinterest (`originals`)
-- Reddit preview images
+- **Social and art sites**: X / Twitter (`name=orig`, and an animated GIF's MP4), Pinterest (`originals`, in whichever type the upload has), Reddit previews, Bluesky, Pixiv, ArtStation (`4k`), Behance, Dribbble, Danbooru, Gelbooru, Flickr (up to 1024 px), Tumblr, Imgur, Midjourney, RedNote (Xiaohongshu), Weibo, Douban, Huaban and Bilibili
+- **GIFs and stock photos**: GIPHY, Tenor, Unsplash and Pexels
+- **Shops**: Amazon, Shopify stores, Taobao, Tmall, 1688, AliExpress and JD
+- **Publishing platforms**: WordPress (and Jetpack's `i0.wp.com`), Medium, Substack, Wix, Fandom wikis, Blogger and other Google-hosted pictures
+- **Image services**: Next.js & Vercel image optimizers (`/_next/image`), `images.weserv.nl`, Cloudinary, imgix, Tencent Cloud and Qiniu (`imageMogr2`, `imageView2`), Aliyun OSS (`x-oss-process`) and Wikimedia Commons thumbnails
+- **Bing Images**: the original picture a result points to, with the page it came from as its source
+
+### Posts on known sites
+
+On X, Instagram, Facebook, Pinterest, RedNote, TikTok, Reddit, YouTube and Bluesky, a saved picture or video takes the address of its own post as its source, not the address of the feed it was shown in, and pictures from X, Bluesky, Reddit, YouTube and RedNote are named after the post's author and text. Page attributes (`data-curio-*`) still come first.
 
 ### Custom rules
 
@@ -112,7 +116,7 @@ Web pages can provide exact high-res URLs, titles, notes, tags, ratings, custom 
 - **Direct Curio downloads (default)**: Public `http` and `https` URLs go to Curio's persistent download queue with the page's `Referer` (falling back to the required site `Referer` for known anti-hotlink CDNs such as `pximg.net`, `sinaimg.cn` and `hdslb.com`) and browser `User-Agent`.
 - **Signed-in sites**: Enable **Send the site's cookies with a download** in **Options › Downloads** to attach the browser's cookies (including partitioned cookies) for that request only. Neither the extension nor Curio stores cookies. Alternatively, enable **Download through the browser** so the browser fetches the file with its active session and uploads the bytes to Curio (up to 44 MB inline, or up to 2 GB via file upload).
 - **Page-only assets**: Screenshots, `blob:` URLs, `<canvas>`, inline `<svg>` and local or LAN addresses are always read by the browser and uploaded as bytes.
-- **Streams (`.m3u8`, `.mpd`, MediaSource `blob:` videos)**: Streaming playlists have no single downloadable file, so Send to Curio saves the page as a link. A plugin URL handler (such as a `yt-dlp` downloader) can then handle it.
+- **Streams (`.m3u8`, `.mpd`, MediaSource `blob:` videos)**: Streaming playlists have no single downloadable file. On the sites listed under [Posts on known sites](#posts-on-known-sites), the video's post goes to Curio's downloaders (such as the [Downloader plugin](https://github.com/Erehr/curio-plugins/tree/main/curio-downloader)'s `yt-dlp` and `gallery-dl`), which save it as a link when none takes the site; elsewhere the page is saved as a link.
 
 ## Queue & background
 
