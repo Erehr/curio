@@ -247,6 +247,11 @@ export function mergeUi(ui) {
   out.layouts = Object.fromEntries(Object.entries(out.layouts || {}).filter(([, l]) => l?.zonesV === LAYOUT_V).map(([n, l]) => [n, knownModes({ ...defaultArrangement(), ...l })]))
   out.layoutFor = { ...DEFAULT_FOR, ...out.layoutFor }
   for (const slot of ['horizontal', 'vertical']) if (!out.layouts[out.layoutFor[slot]] && !isBuiltinLayout(out.layoutFor[slot])) out.layoutFor[slot] = DEFAULT_FOR[slot]
+  // display.view became display.layout in 1.4.0, globally and in each folder's own view
+  for (const d of [ui.display, ...Object.values(out.folderViews || {}).flatMap((lib) => Object.values(lib || {}))]) {
+    if (d?.view && !d.layout) d.layout = d.view
+    if (d) delete d.view
+  }
   out.display = { ...defaultDisplay(), ...(out.display || {}), ...(ui.display || {}) }
   out.display.group = { ...defaultDisplay().group, ...(out.display.group || {}) }
   if (!DISPLAY_LAYOUTS.includes(out.display.layout)) out.display.layout = defaultDisplay().layout
