@@ -46,31 +46,42 @@ function copyOf(src) {
   for (const el of copy.querySelectorAll(LIVE)) {
     const box = document.createElement('div')
     box.style.cssText = el.style.cssText
-    box.style.background = 'var(--surface-2)'
+    box.style.background = 'var(--surface)'
     el.replaceWith(box)
   }
   return copy
 }
 const clear = (color) => !color || color === 'transparent' || /rgba\(.*,\s*0\)$/.test(color)
+// floating copies stay opaque even when a see-through window turns --surface-2/--active into alpha overlays
+const translucent = (color) => {
+  if (clear(color)) return true
+  const m = color.match(/rgba\([^,]+,[^,]+,[^,]+,\s*([0-9.]+)\)/)
+  return !!m && parseFloat(m[1]) < 0.95
+}
 
 /** A copy of `src` lifted where it is: held at the point (`x`, `y`) it was pressed, or carried beside the pointer when `near`. */
 export function liftCopy(src, x, y, { count = 1, text = '', near = false } = {}) {
   const r = src.getBoundingClientRect()
   const cs = getComputedStyle(src)
   const node = copyOf(src)
+  const pill = parseFloat(cs.getPropertyValue('--pill-left')) || 0
+  const baseLeft = r.left + pill
+  const baseW = r.width - pill
   const row = r.height <= rem(ROW_H)
-  const w = row && near ? Math.min(r.width, ROW_W) : r.width
-  const k = row ? 1 : near ? Math.min(1, NEAR_W / r.width, NEAR_H / r.height) : Math.min(1, MAX_W / r.width, MAX_H / r.height)
-  const ox = x - r.left
+  const w = row && near ? Math.min(baseW, ROW_W) : baseW
+  const k = row ? 1 : near ? Math.min(1, NEAR_W / baseW, NEAR_H / r.height) : Math.min(1, MAX_W / baseW, MAX_H / r.height)
+  const ox = x - baseLeft
   const oy = y - r.top
   // where the pointer is on the copy as drawn
   const ax = near ? -NEAR : ox * k
   const ay = near ? -NEAR : oy * k
-  const pad = row && clear(cs.backgroundColor) && !parseFloat(cs.paddingLeft) && !parseFloat(cs.paddingRight) ? Math.round(rem(0.56)) : 0
+  const hasOverlay = [...src.children].some((c) => getComputedStyle(c).position === 'absolute')
+  const pad = row && !hasOverlay && clear(cs.backgroundColor) && !parseFloat(cs.paddingLeft) && !parseFloat(cs.paddingRight) ? Math.round(rem(0.56)) : 0
   node.classList.add('drag-lift')
-  Object.assign(node.style, { position: 'fixed', left: r.left - pad + 'px', top: r.top + 'px', width: w + pad * 2 + 'px', height: r.height + 'px', margin: '0', boxSizing: 'border-box', overflow: 'hidden', transformOrigin: '0 0', visibility: 'visible', opacity: '0.94' })
+  Object.assign(node.style, { position: 'fixed', zIndex: '9999', left: baseLeft - pad + 'px', top: r.top + 'px', width: w + pad * 2 + 'px', height: r.height + 'px', margin: '0', boxSizing: 'border-box', overflow: 'hidden', transformOrigin: '0 0', visibility: 'visible', opacity: '0.94' })
+  if (pill > 0) node.style.paddingLeft = cs.paddingRight
   if (pad) Object.assign(node.style, { paddingLeft: pad + 'px', paddingRight: pad + 'px' })
-  if (clear(cs.backgroundColor)) node.style.backgroundColor = 'var(--surface-2)'
+  if (translucent(cs.backgroundColor)) node.style.backgroundColor = 'var(--surface)'
   if (!parseFloat(cs.borderTopLeftRadius)) node.style.borderRadius = 'calc(6px * var(--r))'
   if (count > 1) {
     const badge = document.createElement('span')
@@ -94,7 +105,7 @@ export function liftCopy(src, x, y, { count = 1, text = '', near = false } = {})
     const ty = dy + oy - ay
     node.style.transform = `translate(${tx}px, ${ty}px) scale(${k})`
     if (cap) {
-      cap.style.left = Math.max(4, Math.min(r.left + tx, innerWidth - cap.offsetWidth - 4)) + 'px'
+      cap.style.left = Math.max(4, Math.min(baseLeft + tx, innerWidth - cap.offsetWidth - 4)) + 'px'
       cap.style.top = r.top + ty + r.height * k + 6 + 'px'
     }
   }
@@ -114,7 +125,7 @@ export function liftCopy(src, x, y, { count = 1, text = '', near = false } = {})
     put(to) {
       cap?.remove()
       node.style.opacity = '1'
-      node.style.transform = `translate(${to.left - r.left}px, ${to.top - r.top}px)`
+      node.style.transform = `translate(${to.left - baseLeft}px, ${to.top - r.top}px)`
     },
     remove() {
       node.remove()
@@ -150,7 +161,7 @@ export function liftLabel(text, x, y) {
   }
 }
 
-/** The room a drop would land in. */
+/** The room a drop would land in; `idle` dims it while the drop goes elsewhere. */
 export function dropSlot(radius) {
   const el = document.createElement('div')
   el.className = 'drag-slot'
@@ -158,8 +169,18 @@ export function dropSlot(radius) {
   el.style.display = 'none'
   document.body.append(el)
   return {
-    show(r) {
+    show(r, idle = false) {
       Object.assign(el.style, { display: 'block', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' })
+      el.classList.toggle('idle', idle)
+      el.replaceChildren()
+      if (r.guides?.length) {
+        for (const g of r.guides) {
+          const s = document.createElement('span')
+          s.className = g.cls ? `drag-slot-guide ${g.cls}` : 'drag-slot-guide'
+          s.style.left = g.left
+          el.append(s)
+        }
+      }
     },
     hide() {
       el.style.display = 'none'

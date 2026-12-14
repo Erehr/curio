@@ -5,8 +5,9 @@ import { liftCopy, liftLabel, dropSlot, shift, trim, unshiftAll } from './dragLo
 
 // How long the pointer rests on a closed folder before it opens.
 const OPEN_ON_HOVER_MS = 600
-// The part of a row's height at each end that means "before" or "after" rather than "into".
-const EDGE_ZONE = 0.28
+// The part of a row's height at each end that means "before" or "after" rather than "into", with slight hysteresis against boundary jitter.
+const EDGE_ZONE = 0.25
+const EDGE_HYST = 0.06
 // one entry of a list ("folder:12", "lib:3"), as opposed to a whole area
 const ROW_TARGET = /^[a-z]+:-?\d+$/
 // how often a drag that may leave the window asks whether another window stands over it under the pointer
@@ -126,7 +127,7 @@ function flowPlace(f, sizes) {
  * The element pressed (`opts.lift` names another, or null for none) is lifted and follows the pointer, with `opts.count` on it when several go.
  * `opts.sort` (true, or a test of the target) makes the targets lists that are reordered: their entries make room where the drop would land, and the drop names the entry it lands before (`zone` 'before'), or the last with 'after'.
  * A list is the targets of one kind (the part before the first colon) under one `[data-drop-list]`, else one parent; one that wraps onto several lines is set again around the room, as it would stand with the entry there.
- * `opts.zones: true` makes them a tree, each row's depth in `data-depth`: near a row's top or bottom edge the drop lands before it or after it and what it holds, with room made there; over its middle, into it.
+ * `opts.zones: true` makes them a tree, each row's depth in `data-depth`: near a row's top or bottom edge the drop lands before it or after it and what it holds, with room made there; over its middle, into it, the room left where it was and dimmed.
  * `opts.radius` rounds the room shown for the drop (a CSS length) and `opts.wide` makes it span the whole list across, for something that wraps others.
  * Any other target takes the drop whole (`zone` 'inside'). `opts.describe(target, mods)` says under the lifted element what dropping on the target (or on nothing) will do; `mods.shift` and `mods.ctrl` say whether Shift or Ctrl is held, and the drop handler gets the same, with the pointer's `x` and `y`. Escape puts it back.
  */
@@ -185,7 +186,10 @@ export function beginDrag(ev, payload, label, opts = {}) {
     const tight = box.dataset.dropList === 'full' ? union([box]) : union(blocks.flat())
     const bounds = { left: tight.left - LIST_MARGIN, right: tight.right + LIST_MARGIN, top: tight.top - LIST_MARGIN, bottom: tight.bottom + LIST_MARGIN }
     const depth = els.map((el) => Number(el.dataset.depth || 0))
-    const pad = els.map((el) => parseFloat(getComputedStyle(el).paddingLeft) || 0)
+    const inset = els.map((el) => {
+      const pill = getComputedStyle(el).getPropertyValue('--pill-left').trim()
+      return pill ? parseFloat(pill) || 0 : parseFloat(getComputedStyle(el).paddingLeft) || 0
+    })
     const leadEl = axis !== 'wrap' ? box.querySelector('[data-drop-lead]') : null
     const lead = leadEl && leadEl.closest('[data-drop-list]') === box ? leadEl.getBoundingClientRect()[SIZE[axis]] : 0
     const tailEl = split >= 0 ? box.querySelector('[data-drop-tail-empty]') : null
@@ -194,7 +198,7 @@ export function beginDrag(ev, payload, label, opts = {}) {
     const elastic = axis !== 'wrap' ? items.findIndex((it, k) => k !== self && (split < 0 || k < split) && parseFloat(getComputedStyle(it).flexGrow) > 0) : -1
     const minDim = elastic >= 0 ? parseFloat(getComputedStyle(items[elastic])[axis === 'x' ? 'minWidth' : 'minHeight']) || 0 : 0
     const slack = elastic >= 0 ? Math.max(0, rects[elastic][SIZE[axis]] - minDim) : 0
-    const l = { box, els, items, blocks, rects, axis, self, gap, lead, split, tail, elastic, slack, tight, bounds, depth, pad, ok: els.map((el) => el !== own && accept(el.dataset.drop)) }
+    const l = { box, els, items, blocks, rects, axis, self, gap, lead, split, tail, elastic, slack, tight, bounds, depth, inset, ok: els.map((el) => el !== own && accept(el.dataset.drop)) }
     l.tree = tree && axis === 'y'
     // a tree's rows not in a column (a folder's subfolder cards) are each a drop into it
     l.into = tree && axis !== 'y'
@@ -295,18 +299,40 @@ export function beginDrag(ev, payload, label, opts = {}) {
   const inBranch = (l, k) => l.self >= 0 && k >= l.self && k <= l.ownEnd
   const shownTop = (l, k) => l.rects[k].top - (l.self >= 0 && k > l.ownEnd ? l.ownSize : 0)
   function pickTree(l, y) {
+    // hit against the rows as they stand now, around the room as it is: the room moves only to where the pointer is, so it never moves away from under it
+    const lay = layoutOf(at)
+    const room = sizeOf(l)
+    const gap = lay?.l === l ? slotFor(lay) : !lay && l.self >= 0 && (!at || at.l === l) ? slotFor(null) : null
+    if (gap && y >= gap.top && y < gap.top + gap.height + l.gap) return lay?.l === l ? lay : null
     const rows = l.els.map((_, k) => k).filter((k) => !inBranch(l, k))
     if (!rows.length) return null
-    let k = rows.find((j) => y >= shownTop(l, j) && y < shownTop(l, j) + l.rects[j].height)
-    if (k === undefined) k = y < shownTop(l, rows[0]) ? rows[0] : rows.at(-1)
+    const top = (j) => l.rects[j].top + moveOf(l, j, lay, room)
+    let idx = rows.findLastIndex((j) => top(j) <= y)
+    if (idx < 0) idx = 0
+    let k = rows[idx]
     if (!l.ok[k]) return null
-    const f = (y - shownTop(l, k)) / l.rects[k].height
-    const zone = f < EDGE_ZONE ? 'before' : f > 1 - EDGE_ZONE ? 'after' : 'inside'
-    // after a row is after all it holds, as its next sibling's place
+    const f = Math.max(0, Math.min(1, (y - top(k)) / l.rects[k].height))
+    const edge = at?.l === l ? (at.zone === 'inside' ? EDGE_ZONE - EDGE_HYST : EDGE_ZONE + EDGE_HYST) : EDGE_ZONE
+    let zone = f < edge ? 'before' : f > 1 - edge ? 'after' : 'inside'
+    // into a row leaves the room where it was, dimmed, so nothing moves under the pointer
+    if (zone === 'inside') {
+      const parent = l.self >= 0 ? l.els.findLastIndex((_, j) => j < l.self && l.depth[j] < l.depth[l.self]) : -1
+      return { l, el: l.els[k], zone, k, rest: lay?.l === l ? lay : null, noop: k === parent && count() <= 1 }
+    }
+    // the bottom edge of an expanded parent sits right above its first remaining child, never past its whole subtree
+    if (zone === 'after') {
+      const next = rows[idx + 1]
+      if (next !== undefined && l.depth[next] > l.depth[k] && l.ok[next]) {
+        k = next
+        zone = 'before'
+      }
+    }
     const ins = zone === 'after' ? subtreeEnd(l, k) + 1 : k
     const same = l.self >= 0 && l.depth[k] === l.depth[l.self] && (zone === 'before' ? k === l.ownEnd + 1 : zone === 'after' && ins === l.self)
     return { l, el: l.els[k], zone, k, ins, noop: same }
   }
+  // what the rows make room for: over a tree's row, the room it had before
+  const layoutOf = (t) => (t?.zone === 'inside' && t.l?.tree ? t.rest : t)
 
   // ---------------------------------------------------------------- how it looks there
   // its own size in its own list; elsewhere the size the list's entries mostly have
@@ -421,7 +447,7 @@ export function beginDrag(ev, payload, label, opts = {}) {
     return [0, 0]
   }
   function render() {
-    const t = at
+    const t = layoutOf(at)
     for (const l of lists) {
       if (l.flow) {
         const spots = flowNow(l, t)
@@ -442,21 +468,41 @@ export function beginDrag(ev, payload, label, opts = {}) {
       }
     }
     const s = slotFor(t)
-    if (s) slot?.show(s)
+    if (s) slot?.show(s, at?.zone === 'inside')
     else slot?.hide()
-    const light = t && t.zone === 'inside' ? t.el : null
+    const light = at && at.zone === 'inside' ? at.el : null
     if (light !== lit) {
       lit?.classList.remove('drop-hover')
       light?.classList.add('drop-hover')
       lit = light
     }
   }
+  function guidesFor(l, depth, ins, inset) {
+    if (!opts.guides || depth <= 0) return null
+    let prev = -1
+    for (let j = ins - 1; j >= 0; j--) if (!inBranch(l, j)) { prev = j; break }
+    const isFirst = prev < 0 || l.depth[prev] < depth
+    const tail = []
+    for (let d = 1; d <= depth; d++) {
+      let more = false
+      for (let j = ins; j < l.els.length; j++) {
+        if (inBranch(l, j)) continue
+        if (l.depth[j] < d) break
+        if (l.depth[j] === d) { more = true; break }
+      }
+      tail.push(!more)
+    }
+    return opts.guides(depth, tail, false, isFirst).map((g) => ({ cls: g.cls, left: parseFloat(g.left) - inset + 'px' }))
+  }
   // the room the drop would take, or where it came from while it is over nothing
   function slotFor(t) {
     if (!t) {
       const l = lists.find((x) => x.self >= 0)
       if (!l) return null
-      return l.tree ? union(l.items.slice(l.self, l.ownEnd + 1)) : l.rects[l.self]
+      if (!l.tree) return l.rects[l.self]
+      const u = union(l.items.slice(l.self, l.ownEnd + 1))
+      const inset = l.inset[l.self]
+      return { left: u.left + inset, top: u.top, width: u.width - inset, height: u.height, guides: l.self === l.ownEnd ? guidesFor(l, l.depth[l.self], l.self, inset) : null }
     }
     if (!t.l || t.zone === 'inside') return null
     const l = t.l
@@ -467,7 +513,8 @@ export function beginDrag(ev, payload, label, opts = {}) {
       const last = l.els.map((_, k) => k).filter((k) => !inBranch(l, k)).at(-1)
       const top = t.ins < n ? shownTop(l, t.ins) : shownTop(l, last) + l.rects[last].height + l.gap
       const r = l.rects[t.k]
-      return { left: r.left + l.pad[t.k], top, width: r.width - l.pad[t.k], height: room - l.gap }
+      const inset = l.inset[t.k]
+      return { left: r.left + inset, top, width: r.width - inset, height: room - l.gap, guides: guidesFor(l, l.depth[t.k], t.ins, inset) }
     }
     const a = l.axis
     const c = a === 'x' ? 'y' : 'x'
@@ -500,8 +547,8 @@ export function beginDrag(ev, payload, label, opts = {}) {
     started = true
     const text = opts.describe ? opts.describe(null, { shift: shiftKey, ctrl }) : ''
     const name = () => (typeof label === 'function' ? label() : label)
-    // only a drag that just reorders its list carries its copy in place; one that can land inside a target carries it aside
-    look = from?.isConnected ? liftCopy(from, sx, sy, { count: count(), text, near: !own || tree }) : liftLabel(text || name(), sx, sy)
+    // only a drag from outside a reorderable list carries its copy aside; an item lifted from a list stays glued to the pointer
+    look = from?.isConnected ? liftCopy(from, sx, sy, { count: count(), text, near: !own }) : liftLabel(text || name(), sx, sy)
     slot = dropSlot(opts.radius ?? look.radius)
     // keep receiving moves when the pointer leaves the window (drag-out hand-off)
     try { ev.target.setPointerCapture?.(ev.pointerId) } catch { /* not capturable */ }
@@ -512,6 +559,7 @@ export function beginDrag(ev, payload, label, opts = {}) {
       for (const el of mine ? mine.blocks[mine.self] : [own]) el.classList.add('drag-source')
     }
     window.addEventListener('scroll', scanSoon, true)
+    at = pick(px, py)
     render()
     opts.onStart?.()
   }

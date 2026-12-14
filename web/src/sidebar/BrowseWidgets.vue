@@ -233,7 +233,7 @@ function dragSmart(e, sf) {
       const at = sibs.findIndex((x) => x.id === tid)
       edit.smart('place', { id: sf.id, parent: t?.parent_id ?? null, before: zone === 'before' ? tid : sibs[at + 1]?.id ?? null })
     },
-  }, sf.name, { zones: true, accept: (t) => t === 'smart-root' || (t.startsWith('smart:') && Number(t.split(':')[1]) !== sf.id) })
+  }, sf.name, { zones: true, guides: treeGuides, accept: (t) => t === 'smart-root' || (t.startsWith('smart:') && Number(t.split(':')[1]) !== sf.id) })
 }
 function smartRowItems(sf) {
   const ids = sideTargets('smart', sf.id)
@@ -703,8 +703,8 @@ function railClick(e) {
     <template v-for="{ sf, depth, kids, tail, first } in closed ? [] : smart" :key="sf.id">
       <div class="item tree" :data-depth="depth" :data-side-nav="'smart:' + sf.id" :class="{ active: sideSelected('smart', sf.id), 'side-cur': sideCurrent('smart:' + sf.id) }" :style="treeRowStyle(depth)" :data-drop="'smart:' + sf.id"
            @click="sideClick($event, 'smart', sf.id, smartOrder)" @dblclick="(kids || sf.group_by) && toggleSmart(sf)" @pointerdown="dragSmart($event, sf)" @contextmenu.prevent="openRow($event, smartRowItems(sf))">
-        <span v-for="(g, gi) in treeGuides(depth, tail, !!(kids || sf.group_by), first)" :key="gi" class="guide" :class="g.cls" :style="{ left: g.left }" />
-        <span v-if="kids || sf.group_by" class="caret" :style="{ left: treeCaretLeft(depth) }" @click.stop="toggleSmart(sf)" @pointerdown.stop><AppIcon :name="smartOpen[sf.id] ? 'caret-down-filled' : 'caret-right-filled'" :size="10" /></span>
+        <span v-for="(g, gi) in treeGuides(depth, tail, !!(kids || sf.group_by), first)" :key="gi" class="guide" :class="g.cls" :style="{ left: g.left }" data-drag-skip />
+        <span v-if="kids || sf.group_by" class="caret" :style="{ left: treeCaretLeft(depth) }" data-drag-skip @click.stop="toggleSmart(sf)" @pointerdown.stop><AppIcon :name="smartOpen[sf.id] ? 'caret-down-filled' : 'caret-right-filled'" :size="10" /></span>
         <AppIcon :name="sf.icon || 'layout-grid'" :size="18" />
         <InputText v-if="renaming && renaming.id === sf.id" v-focus v-model="renaming.name" class="field inline" @keydown.enter="finishRename" @keydown.esc="renaming = null" @blur="finishRename" @click.stop />
         <span v-else class="name"><AppHighlight :text="sf.name" :q="q" /></span>
@@ -713,7 +713,7 @@ function railClick(e) {
       </div>
       <template v-if="sf.group_by && smartOpen[sf.id]">
         <div v-for="(b, bi) in smartBuckets(sf)" :key="sf.id + ':' + b.value" class="item tree" :data-depth="depth + 1" :data-side-nav="`bucket:${sf.id}:${b.value}`" :class="{ active: S.view === 'grid' && S.scope.kind === 'smartBucket' && S.scope.id === sf.id && S.scope.path === b.value, 'side-cur': sideCurrent(`bucket:${sf.id}:${b.value}`) }" :style="treeRowStyle(depth + 1)" @click="openBucket(sf, b)">
-          <span v-for="(g, gi) in treeGuides(depth + 1, [...tail, bi === smartBuckets(sf).length - 1 && !(kids && smartOpen[sf.id])], false, bi === 0)" :key="gi" class="guide" :class="g.cls" :style="{ left: g.left }" />
+          <span v-for="(g, gi) in treeGuides(depth + 1, [...tail, bi === smartBuckets(sf).length - 1 && !(kids && smartOpen[sf.id])], false, bi === 0)" :key="gi" class="guide" :class="g.cls" :style="{ left: g.left }" data-drag-skip />
           <template v-if="sf.group_by === 'rating' && Number(b.value) > 0">
             <span class="name stars" :aria-label="bucketLabel(sf, b)"><AppIcon v-for="n in 5" :key="n" name="star-filled" :size="15" :class="{ dim: n > Number(b.value) }" /></span>
           </template>
@@ -754,7 +754,7 @@ function railClick(e) {
     <div class="item tree" data-depth="0" :data-side-nav="'root:' + r.id" :class="{ active: sideSelected('root', r.id), 'side-cur': sideCurrent('root:' + r.id), warn: !r.online }" :style="treeRowStyle(0)" :data-drop="'root:' + r.id"
          v-tooltip.bottom="{ value: r.path + (S.scanning[r.id] ? '\n' + $t('sidebar.scanning') : r.online ? '' : '\n' + $t('sidebar.offline')), showDelay: 500 }"
          @click="sideClick($event, 'root', r.id, rootOrder)" @dblclick="!q && canOpen(r) && toggleRoot(r)" @pointerdown="!q && dragRoot($event, r)" @contextmenu.prevent="openRow($event, rootRowItems(r))">
-      <span v-if="!q && canOpen(r)" class="caret" :style="{ left: treeCaretLeft(0) }" @click.stop="toggleRoot(r)" @pointerdown.stop><AppIcon :name="rootOpen[r.id] ? 'caret-down-filled' : 'caret-right-filled'" :size="10" /></span>
+      <span v-if="!q && canOpen(r)" class="caret" :style="{ left: treeCaretLeft(0) }" data-drag-skip @click.stop="toggleRoot(r)" @pointerdown.stop><AppIcon :name="rootOpen[r.id] ? 'caret-down-filled' : 'caret-right-filled'" :size="10" /></span>
       <AppIcon :name="rootIcon(r)" :size="18" :class="{ spinning: S.scanning[r.id] }" :style="{ color: r.online ? r.color || undefined : undefined }" />
       <span class="name"><AppHighlight :text="r.label" :q="q" /></span>
       <AppIcon v-if="r.auto_tags?.length" name="tag" :size="12" class="auto-tag-ico" v-tooltip.bottom="$t('sidebar.tips.autoTags', { tags: r.auto_tags.join(', ') })" />
@@ -762,8 +762,8 @@ function railClick(e) {
     </div>
     <template v-if="!q && rootOpen[r.id]">
       <div v-for="d in dirRows(r)" :key="d.path" class="item tree" data-drag-with :data-depth="d.depth" :data-side-nav="`dir:${r.id}:${d.path}`" :data-dir="r.id + ':' + d.path" :class="{ active: dirActive(r, d), 'side-cur': sideCurrent(`dir:${r.id}:${d.path}`) }" :style="treeRowStyle(d.depth)" @click="openDir(r, d)" @dblclick="d.kids && (rootOpen[r.id + ':' + d.path] = !rootOpen[r.id + ':' + d.path])" @contextmenu.prevent="openRow($event, dirItems(r, d))">
-        <span v-for="(g, gi) in treeGuides(d.depth, d.tail, d.kids, d.first)" :key="gi" class="guide" :class="g.cls" :style="{ left: g.left }" />
-        <span v-if="d.kids" class="caret" :style="{ left: treeCaretLeft(d.depth) }" @click.stop="rootOpen[r.id + ':' + d.path] = !rootOpen[r.id + ':' + d.path]"><AppIcon :name="rootOpen[r.id + ':' + d.path] ? 'caret-down-filled' : 'caret-right-filled'" :size="10" /></span>
+        <span v-for="(g, gi) in treeGuides(d.depth, d.tail, d.kids, d.first)" :key="gi" class="guide" :class="g.cls" :style="{ left: g.left }" data-drag-skip />
+        <span v-if="d.kids" class="caret" :style="{ left: treeCaretLeft(d.depth) }" data-drag-skip @click.stop="rootOpen[r.id + ':' + d.path] = !rootOpen[r.id + ':' + d.path]"><AppIcon :name="rootOpen[r.id + ':' + d.path] ? 'caret-down-filled' : 'caret-right-filled'" :size="10" /></span>
         <AppIcon name="folder" :size="18" />
         <span class="name">{{ d.name }}</span>
         <span class="count">{{ cnt(d.count) }}</span>

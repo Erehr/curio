@@ -15,13 +15,18 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .curio-rating.p-readonly .p-rating-option { cursor: default; }
 
 /* dragging (app/dragLook.js): the copy lifted under the pointer, what the drop will do under it, the room made where it lands */
-.drag-lift { z-index: 9999; pointer-events: none; overflow: hidden; outline: 1px solid var(--float-border); }
+.drag-lift { z-index: 9999 !important; pointer-events: none; overflow: hidden; outline: 1px solid var(--float-border); }
+.drag-lift::before, .drag-lift::after { display: none !important; }
 .drag-count { position: absolute; top: 0.28rem; right: 0.28rem; min-width: round(1.4rem, 1px); height: round(1.4rem, 1px); padding: 0 0.42rem; box-sizing: border-box; border-radius: var(--round); background: var(--accent); color: var(--accent-text); font-size: 0.85rem; font-weight: 600; line-height: round(1.4rem, 1px); text-align: center; }
 .drag-ghost {
   position: fixed; z-index: 9999; pointer-events: none; padding: calc(0.42rem * var(--g)) calc(0.7rem * var(--g)); border-radius: calc(8px * var(--r));
-  background: var(--surface-2); color: var(--text); border: 1px solid var(--float-border); font-size: 0.92rem;
+  background: var(--surface); color: var(--text); border: 1px solid var(--float-border); font-size: 0.92rem;
 }
 .drag-slot { position: fixed; z-index: 9998; pointer-events: none; background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.drag-slot.idle { background: color-mix(in srgb, var(--text) 7%, transparent); }
+.drag-slot-guide { position: absolute; top: 0; bottom: 0; width: 1px; background: color-mix(in srgb, var(--text) 16%, transparent); pointer-events: none; }
+.drag-slot-guide.first { top: 0.14rem; }
+.drag-slot-guide.elbow { bottom: 50%; width: 0.49rem; background: none; border: solid color-mix(in srgb, var(--text) 16%, transparent); border-width: 0 0 1px 1px; border-bottom-left-radius: calc(5px * var(--r)); }
 .drag-source { visibility: hidden !important; }
 body.dragging, body.dragging * { cursor: grabbing !important; }
 body.dragging .p-tooltip { display: none !important; }

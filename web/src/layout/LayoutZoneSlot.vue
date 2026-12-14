@@ -111,7 +111,7 @@ function remove() {
     <!-- the pinned edges stay where they are: widgets move across them -->
     <div v-if="S.customize && !popup && !info.fixed" class="slot-over" :class="{ 'row-grip': base === 'row' }" :title="info.label" @pointerdown="dragPart">
       <AppIcon v-if="base === 'row'" name="grip-vertical" :size="14" />
-      <button class="slot-x" v-tooltip="$t('common.remove')" @pointerdown.stop @click="remove"><AppIcon name="x" :size="11" /></button>
+      <button class="slot-x" data-drag-skip v-tooltip="$t('common.remove')" @pointerdown.stop @click="remove"><AppIcon name="x" :size="11" /></button>
     </div>
   </div>
   <Teleport v-if="kept" to="body">
