@@ -60,7 +60,7 @@ Relative ordering index among fields.
 
 ## fields[].own_filter {#fields-own_filter}
 <div class="curio-meta"><span class="curio-badge">boolean</span><span class="curio-badge curio-badge--muted">Default: false</span></div>
-When `true`, lists the field by name among the Smart Folder rules rather than under **Custom fields** (users can still override this in **Settings › Fields**).
+Retained for compatibility; Smart Folder rules now list every indexed custom field directly under its owner group in the property picker.
 
 ## fields[].filter_kind {#fields-filter_kind}
 <div class="curio-meta"><span class="curio-badge">string</span><span class="curio-badge curio-badge--muted">Default: "" (auto)</span></div>

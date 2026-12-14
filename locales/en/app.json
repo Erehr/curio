@@ -1361,8 +1361,7 @@
       "tag_count": "Number of tags",
       "folder_color": "Folder color",
       "part": "Grouped files",
-      "__query": "Other condition",
-      "__field": "Custom field"
+      "__query": "Other condition"
     },
     "ops": {
       "text": {
