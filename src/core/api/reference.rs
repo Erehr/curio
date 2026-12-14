@@ -136,11 +136,10 @@ interface SmartFolder {
 interface Tag {
   id: number;
   name: string;
-  /** The group that gives it its colour. */
-  groupId: number | null;
   color: string | null;
   count: number;
   starred: boolean;
+  /** Its groups in display order; the first gives it its colour when it has none of its own. */
   groupIds: number[];
 }
 

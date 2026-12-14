@@ -287,7 +287,6 @@ pub struct Folder {
 pub struct Tag {
     pub id: i64,
     pub name: String,
-    pub group_id: Option<i64>,
     pub color: Option<String>,
     pub count: i64,
     pub starred: bool,

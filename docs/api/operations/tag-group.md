@@ -1,6 +1,6 @@
 # tagGroup
 
-Tag group operations organize tags into named collections with optional colors, icons and descriptions. A tag can belong to multiple tag groups simultaneously; its first group (`groupId`) supplies its fallback color when the tag has no color override of its own.
+Tag group operations organize tags into named collections with optional colors, icons and descriptions. A tag can belong to multiple tag groups simultaneously; the first of its groups in display order (`groupIds[0]` on [`tag.list`](tag.md#tag-list)) supplies its fallback color when the tag has no color override of its own.
 
 Every operation in this namespace targets a single library (see [Choose a library or window](../connect/routing.md)).
 
@@ -242,7 +242,7 @@ Renames a tag group or updates its `color`, `icon` or `description`. Omitted fie
   <span class="curio-badge">MCP: tagGroup_delete</span>
 </div>
 
-Deletes a tag group and removes its membership links. All tags that belonged to the group remain in the library and on their items; any tag whose primary `groupId` pointed to the deleted group falls back to another group it still belongs to, or becomes ungrouped (`null`).
+Deletes a tag group and removes its membership links. All tags that belonged to the group remain in the library and on their items; a tag whose color came from the deleted group takes it from the next group it still belongs to, or has none.
 
 **Parameters**
 
@@ -307,7 +307,7 @@ Deletes a tag group and removes its membership links. All tags that belonged to 
   <span class="curio-badge">MCP: tagGroup_addTags</span>
 </div>
 
-Adds one or more tags to a tag group without removing them from any other groups they already belong to. String tag names that do not yet exist in the library are created automatically; numeric tag IDs are verified upfront and must already exist. If a tag previously had no primary `groupId`, `groupId` is set to this group.
+Adds one or more tags to a tag group without removing them from any other groups they already belong to. String tag names that do not yet exist in the library are created automatically; numeric tag IDs are verified upfront and must already exist.
 
 **Parameters**
 
@@ -374,7 +374,7 @@ Adds one or more tags to a tag group without removing them from any other groups
   <span class="curio-badge">MCP: tagGroup_removeTags</span>
 </div>
 
-Removes one or more tags from a tag group. Every tag referenced in `tags` must exist in the library. Removing a tag from a group leaves the tag itself and all item assignments intact; if the tag's primary `groupId` was this group, it updates to another remaining group or `null`.
+Removes one or more tags from a tag group. Every tag referenced in `tags` must exist in the library. Removing a tag from a group leaves the tag itself and all item assignments intact.
 
 **Parameters**
 

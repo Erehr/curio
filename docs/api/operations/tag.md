@@ -23,7 +23,7 @@ Every operation in this namespace targets a single library (see [Choose a librar
   <span class="curio-badge">MCP: tag_list</span>
 </div>
 
-Returns every tag in the library ordered alphabetically (case-insensitive) by `name`. Each entry includes the count of non-trashed items carrying the tag, the tag's own `color` (if set), its primary `groupId` (used for inherited color) and all `groupIds` it belongs to.
+Returns every tag in the library ordered alphabetically (case-insensitive) by `name`. Each entry includes the count of non-trashed items carrying the tag, the tag's own `color` (if set) and the `groupIds` it belongs to, in tag group display order; the first gives the tag its color when it has none of its own.
 
 **Parameters**
 
@@ -68,7 +68,6 @@ Returns every tag in the library ordered alphabetically (case-insensitive) by `n
   {
     "id": 12,
     "name": "lighting",
-    "groupId": 2,
     "color": null,
     "count": 37,
     "starred": false,
@@ -77,7 +76,6 @@ Returns every tag in the library ordered alphabetically (case-insensitive) by `n
   {
     "id": 15,
     "name": "sky",
-    "groupId": 1,
     "color": "#3b82f6",
     "count": 84,
     "starred": true,
@@ -149,7 +147,6 @@ Returns a single tag record by its name or integer ID. Name lookup trims surroun
 {
   "id": 15,
   "name": "sky",
-  "groupId": 1,
   "color": "#3b82f6",
   "count": 84,
   "starred": true,
@@ -372,7 +369,7 @@ Permanently deletes a tag from the library, removes it from all items and tag gr
   <span class="curio-badge">MCP: tag_setColor</span>
 </div>
 
-Sets or clears a tag's own color override. When a tag has no color of its own (`null`), it inherits the color of its primary tag group (`groupId`). Passing `null`, `""` or omitting `color` clears the tag's individual override.
+Sets or clears a tag's own color override. When a tag has no color of its own (`null`), it inherits the color of the first group in its `groupIds`. Passing `null`, `""` or omitting `color` clears the tag's individual override.
 
 **Parameters**
 

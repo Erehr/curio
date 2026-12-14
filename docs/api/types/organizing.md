@@ -41,11 +41,10 @@ A tag returned by [`tag.list`](../operations/tag.md#tag-list) and [`tag.get`](..
 |---|---|---|
 | `id` | `number` | Numeric tag ID. |
 | `name` | `string` | Tag name (unique case-insensitively). |
-| `groupId` | `number \| null` | Primary tag group ID whose color this tag inherits when `color` is `null`. |
 | `color` | `string \| null` | Explicit CSS color overriding group color, or `null`. |
 | `count` | `number` | Number of non-trashed items carrying this tag. |
 | `starred` | `boolean` | Whether the tag is starred in the Tag Manager and pickers. |
-| `groupIds` | `number[]` | All tag group IDs this tag belongs to. |
+| `groupIds` | `number[]` | All tag group IDs this tag belongs to, in tag group display order; the first gives the tag its color when `color` is `null`. |
 
 ## TagGroup {#taggroup}
 

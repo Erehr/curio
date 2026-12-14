@@ -103,7 +103,7 @@ impl Db {
             .prepare("SELECT t.id, t.name, t.color FROM asset_tags x JOIN tags t ON t.id = x.tag_id WHERE x.asset_id = ? ORDER BY t.name COLLATE NOCASE")
             .map_err(e)?;
         let rows = st
-            .query_map([id], |r| Ok(Tag { id: r.get(0)?, name: r.get(1)?, group_id: None, color: r.get(2)?, group_ids: vec![], count: 0, starred: false }))
+            .query_map([id], |r| Ok(Tag { id: r.get(0)?, name: r.get(1)?, color: r.get(2)?, group_ids: vec![], count: 0, starred: false }))
             .map_err(e)?;
         Ok(rows.filter_map(|r| r.ok()).collect())
     }
@@ -114,7 +114,7 @@ impl Db {
             let ph = vec!["?"; chunk.len()].join(",");
             let sql = format!("SELECT x.asset_id, t.id, t.name, t.color FROM asset_tags x JOIN tags t ON t.id = x.tag_id WHERE x.asset_id IN ({ph}) ORDER BY x.asset_id, t.name COLLATE NOCASE");
             let mut st = self.conn.prepare(&sql).map_err(e)?;
-            let rows = st.query_map(rusqlite::params_from_iter(chunk.iter()), |r| Ok((r.get::<_, AssetId>(0)?, Tag { id: r.get(1)?, name: r.get(2)?, group_id: None, color: r.get(3)?, group_ids: vec![], count: 0, starred: false }))).map_err(e)?;
+            let rows = st.query_map(rusqlite::params_from_iter(chunk.iter()), |r| Ok((r.get::<_, AssetId>(0)?, Tag { id: r.get(1)?, name: r.get(2)?, color: r.get(3)?, group_ids: vec![], count: 0, starred: false }))).map_err(e)?;
             for (aid, tag) in rows.flatten() {
                 out.entry(aid).or_default().push(tag);
             }
@@ -128,7 +128,7 @@ impl Db {
             .prepare("SELECT t.id, t.name, t.color, t.starred FROM tags t ORDER BY t.name COLLATE NOCASE")
             .map_err(e)?;
         let rows = st
-            .query_map([], |r| Ok(Tag { id: r.get(0)?, name: r.get(1)?, group_id: None, color: r.get(2)?, group_ids: vec![], count: 0, starred: r.get::<_, i64>(3)? != 0 }))
+            .query_map([], |r| Ok(Tag { id: r.get(0)?, name: r.get(1)?, color: r.get(2)?, group_ids: vec![], count: 0, starred: r.get::<_, i64>(3)? != 0 }))
             .map_err(e)?;
         let mut tags: Vec<Tag> = rows.filter_map(|r| r.ok()).collect();
         // counted in one pass of their own, with the bin's items set aside first, and matched here: a count per tag joined to
@@ -152,7 +152,6 @@ impl Db {
         }
         for t in tags.iter_mut() {
             if let Some(list) = members.remove(&t.id) {
-                t.group_id = list.first().copied();
                 t.group_ids = list;
             }
         }
