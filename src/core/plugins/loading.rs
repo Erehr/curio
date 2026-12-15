@@ -148,7 +148,7 @@ pub fn builtin_plugins() -> Vec<Plugin> {
         let (author, widgets) = match f.id {
             "image" => ("", vec![widget("exif.camera", "Camera", "camera", "image", &["camera", "lens", "iso", "aperture", "shutter", "focal_length", "taken_at", "artist", "copyright", "gps_lat", "gps_lon", "gps_alt"])]),
             "audio" => ("lofty (MIT or Apache-2.0)", vec![widget("audio.tags", "Song", "music", "audio", &["title", "artist", "album", "album_artist", "track", "disc", "year", "genre", "composer"]), widget("audio.info", "Audio", "wave-sine", "audio", &["audio_codec", "bit_rate", "channels", "sample_rate"])]),
-            "video" => ("", vec![widget("video.info", "Video", "movie", "video", &["video_codec", "frame_rate", "audio_codec", "channels", "sample_rate", "bit_rate"])]),
+            "video" => ("", vec![widget("video.info", "Video", "movie", "video", &["artist", "video_codec", "frame_rate", "audio_codec", "channels", "sample_rate", "bit_rate"])]),
             _ => ("", vec![]),
         };
         let mut m = Manifest {

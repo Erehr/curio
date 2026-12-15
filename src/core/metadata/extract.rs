@@ -39,6 +39,7 @@ pub fn builtin_schemas() -> Vec<FieldDef> {
         mk("gps_lon", "Longitude", FieldType::Float, EXIF_OWNER, "row", "Degrees, west negative"),
         mk("gps_alt", "Altitude", FieldType::Float, EXIF_OWNER, "row", "Metres above sea level"),
         // how a video or a sound is encoded; sound files say theirs too
+        mk("artist", "Artist", FieldType::Text, VIDEO_OWNER, "row", ""),
         mk("video_codec", "Video codec", FieldType::Text, VIDEO_OWNER, "row", "Such as H.264 or AV1"),
         mk("audio_codec", "Audio codec", FieldType::Text, VIDEO_OWNER, "row", "Such as AAC or Opus"),
         mk("frame_rate", "Frame rate", FieldType::Float, VIDEO_OWNER, "row", "Frames per second"),

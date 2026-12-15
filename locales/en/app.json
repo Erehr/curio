@@ -3505,6 +3505,9 @@
           }
         },
         "fields": {
+          "artist": {
+            "label": "Artist"
+          },
           "video_codec": {
             "label": "Video codec",
             "description": "Such as H.264 or AV1"

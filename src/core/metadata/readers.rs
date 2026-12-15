@@ -139,7 +139,7 @@ const PICTURE_EXTS: &[&str] = &["png", "jpg", "jpeg", "jfif", "tif", "tiff", "we
 const SONG_KEYS: &[&str] = &["artist", "album", "title", "album_artist", "composer", "track", "disc", "year", "genre"];
 const SOUND_KEYS: &[&str] = &["audio_codec", "channels", "sample_rate", "bit_rate"];
 const FONT_KEYS: &[&str] = &["font_family", "font_style", "font_weight", "font_width", "font_italic", "font_class", "font_scripts", "font_axes", "glyphs", "font_faces", "designer", "foundry", "font_version", "font_license"];
-const VIDEO_KEYS: &[&str] = &["video_codec", "audio_codec", "frame_rate", "bit_rate", "channels", "sample_rate"];
+const VIDEO_KEYS: &[&str] = &["artist", "video_codec", "audio_codec", "frame_rate", "bit_rate", "channels", "sample_rate"];
 const COMIC_KEYS: &[&str] = &["pages", "title", "author", "series", "series_index", "published", "publisher", "language", "genre"];
 const BOOK_KEYS: &[&str] = &["pages", "words", "title", "author", "series", "series_index", "published", "publisher", "language", "isbn", "identifiers", "genre"];
 const MODEL_KEYS: &[&str] = &["model_triangles", "model_width", "model_depth", "model_height", "model_unit", "model_textured", "model_vertices", "model_objects"];
@@ -149,7 +149,7 @@ const EXIF_VERSION: u32 = 2;
 const ADDRESS_VERSION: u32 = 1;
 const SONG_VERSION: u32 = 1;
 const SOUND_VERSION: u32 = 1;
-const VIDEO_VERSION: u32 = 1;
+const VIDEO_VERSION: u32 = 2;
 const FONTS_VERSION: u32 = 1;
 const COMICS_VERSION: u32 = 1;
 const BOOKS_VERSION: u32 = 1;
@@ -203,7 +203,11 @@ fn video(path: &Path, f: &FileInfo, c: &mut Cache) -> Outcome {
                 c.duration = d;
             }
             c.dims = p.width.zip(p.height);
-            Outcome::Read(extract::encoding_fields(p.video_codec.as_deref(), p.audio_codec.as_deref(), p.fps, p.channels, p.sample_rate, f.size, d))
+            let mut out = extract::encoding_fields(p.video_codec.as_deref(), p.audio_codec.as_deref(), p.fps, p.channels, p.sample_rate, f.size, d);
+            if let Some(artist) = p.artist {
+                out.push(("artist".to_string(), RawValue::text(artist)));
+            }
+            Outcome::Read(out)
         }
         Err(e) => Outcome::Failed(e),
     }

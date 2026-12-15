@@ -3518,6 +3518,9 @@
           }
         },
         "fields": {
+          "artist": {
+            "label": "创作者"
+          },
           "video_codec": {
             "label": "视频编码",
             "description": "如 H.264 或 AV1"

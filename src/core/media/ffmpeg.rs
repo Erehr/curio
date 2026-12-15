@@ -86,6 +86,17 @@ pub struct Probe {
     pub bitrate: Option<i64>,
     pub channels: Option<i64>,
     pub sample_rate: Option<i64>,
+    pub artist: Option<String>,
+}
+
+fn format_tag(v: &serde_json::Value, names: &[&str]) -> Option<String> {
+    let tags = v["format"]["tags"].as_object()?;
+    for want in names {
+        if let Some(val) = tags.iter().find(|(k, _)| k.eq_ignore_ascii_case(want)).and_then(|(_, val)| val.as_str()).map(str::trim).filter(|s| !s.is_empty()) {
+            return Some(val.to_string());
+        }
+    }
+    None
 }
 
 pub fn probe(src: &Path) -> Result<Probe, String> {
@@ -107,6 +118,7 @@ pub fn probe(src: &Path) -> Result<Probe, String> {
         audio_codec: audio.and_then(|a| a["codec_name"].as_str()).map(String::from),
         channels: audio.and_then(|a| a["channels"].as_i64()),
         sample_rate: audio.and_then(|a| a["sample_rate"].as_str()).and_then(|r| r.parse().ok()),
+        artist: format_tag(&v, &["artist", "author", "uploader", "album_artist"]),
         ..Default::default()
     };
     if let Some(vs) = video {
