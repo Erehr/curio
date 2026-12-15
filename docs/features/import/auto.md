@@ -85,7 +85,7 @@ Each watched folder can override how often Curio checks it and how long new file
   - **Live** (default): Checks continuously every few seconds, throttled on large trees to stay within `5%` of elapsed wall time.
   - **Every 5 minutes / 15 minutes / 30 minutes / hour / 6 hours / day**: Runs on a fixed interval whose last-run time is persisted per library across restarts. Useful for NAS shares, sleeping drives or batched output folders.
   - **When connected**: Lightweight availability check without walking the folder while mounted. Runs once when the drive or network share connects (or when the library opens while already connected), then stays quiet until it disconnects and returns. Shows as **Disconnected** instead of an error while unmounted.
-  - **Manual only**: Never runs automatically; imports only when you click **Check folder now** on the watch row.
+  - **Manual only**: Never runs automatically; imports only when you click **Check folder now** on the watch row or trigger it with a **Run Auto-Import** [Action](../organize/actions.md).
 - **Import delay**: Optional wait (`1 minute` to `1 day`) from when Curio first sees a file unchanged before importing it, giving you time to inspect, rename or delete files in folders like Downloads or Screenshots. Clicking **Check folder now** bypasses the configured import delay while keeping the safety settle check.
 
 ## Settling & approval

@@ -141,7 +141,7 @@ pub(super) async fn maintenance(app: tauri::AppHandle, state: tauri::State<'_, A
         }
         "rescan" => {
             lib.scan_all();
-            Ok("Rescanning all locations".into())
+            Ok(String::new())
         }
         "clear-thumbs" => {
             let thumbs = lib.paths().thumbs.clone();

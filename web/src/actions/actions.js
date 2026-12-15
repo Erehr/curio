@@ -29,11 +29,12 @@ export const STEP_TYPES = [
   ['colors_refresh', null],
   ['metadata_refresh', null],
   ['open_window', 'window'],
+  ['auto_import', 'watch'],
   ['trash', null],
 ]
 
 export const stepValue = (type) => STEP_TYPES.find((s) => s[0] === type)?.[1]
-export const newStep = (type = 'tags_add') => ({ type, tags: [], folders: [], ratingKind: 'stars', rating: 5, flag: 'on', text: '', field: '', value: '', window: '' })
+export const newStep = (type = 'tags_add') => ({ type, tags: [], folders: [], ratingKind: 'stars', rating: 5, flag: 'on', text: '', field: '', value: '', window: '', watch: '' })
 
 export async function loadActions() {
   const list = await call('library_json', { name: 'actions', set: null }).catch(() => [])
@@ -130,6 +131,12 @@ async function runStep(step, ids) {
     case 'open_window':
       if (step.window) await openStepWindow(step.window, ids)
       return
+    case 'auto_import': {
+      const watchIds = step.watch ? [step.watch] : await runnableWatchIds()
+      if (!watchIds.length) return toast(t('actions.noAutoImportFolders'), 'warn')
+      for (const id of watchIds) await call('auto_import_run', { id })
+      return
+    }
     case 'trash':
       edit.trash(ids, true)
       return
@@ -153,8 +160,13 @@ async function openStepWindow(target, ids) {
   }
 }
 
+async function runnableWatchIds() {
+  const r = await call('auto_import_get')
+  return (r?.watches || []).filter((w) => w.allowed && !w.problem && !w.offline).map((w) => w.id)
+}
+
 function stepNeedsItems(step) {
-  if (step.type === 'open_window') return false
+  if (step.type === 'open_window' || step.type === 'auto_import') return false
   if (step.type.startsWith('plugin:')) {
     const key = step.type.slice(7)
     const a = (S.contrib.actions || []).find((x) => `${x.plugin}::${x.id}` === key)

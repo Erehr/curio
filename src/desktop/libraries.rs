@@ -188,11 +188,15 @@ pub(super) fn open_library_inner(app: &tauri::AppHandle, state: &AppState, path:
                     }
                     _ => {}
                 }
+                let notice_target = |m: &Said| -> Option<&'static str> {
+                    let prefs_notice = m.0.first().and_then(|p| p.id.as_deref()).is_some_and(|id| matches!(id.split('.').nth(1), Some("backup" | "maintenance" | "orphans")));
+                    (prefs_notice && app2.get_webview_window("prefs").is_some()).then_some("prefs")
+                };
                 let payload = match ev {
                     LibEvent::Changed(_) | LibEvent::ThumbReady(_) => return true,
                     LibEvent::Progress(m) => serde_json::json!({"kind": "info", "text": m.text(), "said": m}),
-                    LibEvent::Done(m) => serde_json::json!({"kind": "done", "text": m.text(), "said": m}),
-                    LibEvent::Error(m) => serde_json::json!({"kind": "error", "text": m.text(), "said": m}),
+                    LibEvent::Done(m) => serde_json::json!({"kind": "done", "text": m.text(), "said": m, "target": notice_target(m)}),
+                    LibEvent::Error(m) => serde_json::json!({"kind": "error", "text": m.text(), "said": m, "target": notice_target(m)}),
                     // a location's scan starting or ending: its sidebar row shows it under way
                     LibEvent::Scan(n) if n.files == 0 || n.done.is_some() => serde_json::json!({"kind": "scan", "location": n.location, "done": n.done.is_some()}),
                     LibEvent::Scan(_) => return true,

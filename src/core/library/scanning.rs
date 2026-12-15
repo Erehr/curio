@@ -276,7 +276,8 @@ pub(super) fn scanner_loop(mut db: Db, rx: Receiver<ScanJob>, self_tx: Sender<Sc
         };
         if startup_done {
             if let Some(ms) = ai_schedule.next_recheck_ms(crate::core::model::now_ms()) {
-                wait = wait.min(Duration::from_millis(ms.max(100)));
+                let cap = if ai_schedule.manual_waiting().is_some() { ms.clamp(100, 200) } else { ms.max(100) };
+                wait = wait.min(Duration::from_millis(cap));
             }
         }
         let job = match rx.recv_timeout(wait) {
@@ -300,6 +301,10 @@ pub(super) fn scanner_loop(mut db: Db, rx: Receiver<ScanJob>, self_tx: Sender<Sc
             }
         }
         if startup_done {
+            if ai_schedule.manual_waiting().is_some() && ctx.cancel.swap(false, Ordering::Relaxed) {
+                ai_schedule.cancel_manual();
+                *ctx.import.lock() = None;
+            }
             let maint_every = Duration::from_secs(ctx.settings.read().maintenance_minutes.max(5) * 60);
             if last_maint.elapsed() > maint_every {
                 last_maint = Instant::now();
@@ -325,6 +330,7 @@ pub(super) fn scanner_loop(mut db: Db, rx: Receiver<ScanJob>, self_tx: Sender<Sc
                 let started = Instant::now();
                 if guard("auto-import", || auto_import(&mut db, &ctx, &mut ai_schedule, poll_due)).is_none() {
                     db.rollback_open();
+                    *ctx.import.lock() = None;
                 }
                 if poll_due {
                     last_auto_import = Instant::now();
@@ -479,13 +485,32 @@ pub(super) fn scanner_loop(mut db: Db, rx: Receiver<ScanJob>, self_tx: Sender<Sc
 /// How many images each background tick checks for animation.
 const ANIMATED_BATCH: i64 = 500;
 
-fn finish_auto_import(db: &mut Db, ctx: &Ctx, mut r: crate::core::import::auto_import::RunResult, notify_empty: bool) {
+/// How often an auto-import pass flushes new items to the window while still running.
+const AUTO_IMPORT_REFRESH: Duration = Duration::from_millis(400);
+/// Automatic passes show the progress bar once at least this many files are queued, or once the pass runs longer than `AUTO_IMPORT_PROGRESS_AFTER`.
+const AUTO_IMPORT_PROGRESS_MIN: usize = 5;
+const AUTO_IMPORT_PROGRESS_AFTER: Duration = Duration::from_millis(500);
+
+fn sync_manual_import_state(ctx: &Ctx, schedule: &crate::core::import::auto_import::Schedule) {
+    if let Some((id, label, started)) = schedule.manual_waiting() {
+        *ctx.import.lock() = Some(crate::core::library::ImportState { done: 0, total: 0, name: label.to_string(), started, watch_id: Some(id.to_string()), phase: Some("checking") });
+    } else {
+        *ctx.import.lock() = None;
+    }
+}
+
+fn finish_auto_import(db: &mut Db, ctx: &Ctx, mut r: crate::core::import::auto_import::RunResult, notify_empty: bool, announced: &HashSet<AssetId>) {
     match crate::core::grouping::companions::after_store_items(db, &ctx.paths, &r.ids, &ctx.scan_options().companions) {
         Ok(pairs) => {
+            let grouped_announced = pairs.iter().any(|p| announced.contains(&p.1));
             r.ids.retain(|id| !pairs.iter().any(|p| p.1 == *id));
             let older: Vec<AssetId> = pairs.iter().map(|p| p.0).filter(|i| !r.ids.contains(i)).collect();
-            if !older.is_empty() {
-                ctx.send(LibEvent::Changed(Changed::items(&older)));
+            if !older.is_empty() || grouped_announced {
+                let mut ch = Changed::items(&older);
+                if grouped_announced {
+                    ch.requery = true;
+                }
+                ctx.send(LibEvent::Changed(ch));
             }
         }
         Err(e) => logging::warn(&format!("auto-import: grouping files: {e}")),
@@ -495,11 +520,19 @@ fn finish_auto_import(db: &mut Db, ctx: &Ctx, mut r: crate::core::import::auto_i
     }
     if !r.ids.is_empty() {
         logging::info(&format!("auto-import: {} file(s)", r.ids.len()));
+        ctx.thumbs_wanted.store(true, Ordering::Relaxed);
         ctx.send(LibEvent::Done(Said::new("results.autoImport.added", json!({"count": r.ids.len()}), format!("Auto-import: added {} item{}", r.ids.len(), if r.ids.len() == 1 { "" } else { "s" }))));
-        let mut ch = Changed::added(&r.ids, "autoImport");
-        apply_auto_tags(db, None, &mut ch);
-        ctx.send(LibEvent::Changed(ch));
-    } else if notify_empty {
+        let smart_tagged = db.tx(|db| db.apply_smart_auto_tags(&r.ids)).unwrap_or_default();
+        let remaining: Vec<AssetId> = r.ids.iter().copied().filter(|id| !announced.contains(id)).collect();
+        let mut ch = if remaining.is_empty() { Changed::default() } else { Changed::added(&remaining, "autoImport") };
+        if !smart_tagged.is_empty() {
+            ch = ch.and(Changed::items(&smart_tagged).with(Parts::TAGS | Parts::SMART));
+        }
+        ch.skip_smart_auto_tags = true;
+        if !ch.is_empty() {
+            ctx.send(LibEvent::Changed(ch));
+        }
+    } else if notify_empty && !r.cancelled {
         ctx.send(LibEvent::Done(Said::new("results.autoImport.none", Value::Null, "Auto-import: no new files")));
     }
 }
@@ -511,8 +544,39 @@ fn auto_import(db: &mut Db, ctx: &Ctx, schedule: &mut crate::core::import::auto_
         return;
     }
     let approved = crate::core::import::auto_import::load_approvals();
-    match schedule.run_due(db, &ctx.paths, &cfg, &approved, settings.name_suffix, crate::core::model::now_ms(), &ctx.scan_options().companions, poll_due) {
-        Ok((r, notify_empty)) => finish_auto_import(db, ctx, r, notify_empty),
+    let manual_was_waiting = schedule.manual_waiting().is_some();
+    let pass_start = Instant::now();
+    let mut batch: Vec<AssetId> = Vec::new();
+    let mut last_flush = Instant::now();
+    let mut announced: HashSet<AssetId> = HashSet::new();
+    let mut showed_progress = false;
+    let mut on_step = |s: crate::core::import::auto_import::WatchStep| {
+        if s.manual || s.total >= AUTO_IMPORT_PROGRESS_MIN || pass_start.elapsed() >= AUTO_IMPORT_PROGRESS_AFTER {
+            showed_progress = true;
+            *ctx.import.lock() = Some(crate::core::library::ImportState { done: s.done, total: s.total, name: s.watch_name.to_string(), started: s.started, watch_id: Some(s.watch_id.to_string()), phase: None });
+        }
+        if !s.new.is_empty() {
+            batch.extend_from_slice(s.new);
+            if last_flush.elapsed() >= AUTO_IMPORT_REFRESH {
+                announced.extend(batch.iter().copied());
+                ctx.send(LibEvent::Changed(Changed::added(&batch, "autoImport")));
+                ctx.thumbs_wanted.store(true, Ordering::Relaxed);
+                batch.clear();
+                last_flush = Instant::now();
+            }
+        }
+    };
+    let res = schedule.run_due(db, &ctx.paths, &cfg, &approved, settings.name_suffix, crate::core::model::now_ms(), &ctx.scan_options().companions, poll_due, &ctx.cancel, &mut on_step);
+    if showed_progress || manual_was_waiting {
+        sync_manual_import_state(ctx, schedule);
+    }
+    match res {
+        Ok((r, notify_empty)) => {
+            if r.cancelled {
+                ctx.cancel.store(false, Ordering::Relaxed);
+            }
+            finish_auto_import(db, ctx, r, notify_empty, &announced);
+        }
         Err(e) => logging::error(&format!("auto-import: {e}")),
     }
 }
@@ -521,8 +585,34 @@ fn auto_import_watch(db: &mut Db, ctx: &Ctx, schedule: &mut crate::core::import:
     let settings = ctx.settings.read().clone();
     let Some(w) = settings.auto_import.watches.iter().find(|w| w.id == id) else { return };
     let approved = crate::core::import::auto_import::load_approvals();
-    match schedule.run_now(db, &ctx.paths, w, &approved, settings.name_suffix, crate::core::model::now_ms(), &ctx.scan_options().companions) {
-        Ok((r, notify_empty)) => finish_auto_import(db, ctx, r, notify_empty),
+    let started = crate::core::model::now_ms();
+    let label = crate::core::import::auto_import::watch_label(w);
+    *ctx.import.lock() = Some(crate::core::library::ImportState { done: 0, total: 0, name: label, started, watch_id: Some(w.id.clone()), phase: Some("checking") });
+    let mut batch: Vec<AssetId> = Vec::new();
+    let mut last_flush = Instant::now();
+    let mut announced: HashSet<AssetId> = HashSet::new();
+    let mut on_step = |s: crate::core::import::auto_import::WatchStep| {
+        *ctx.import.lock() = Some(crate::core::library::ImportState { done: s.done, total: s.total, name: s.watch_name.to_string(), started: s.started, watch_id: Some(s.watch_id.to_string()), phase: None });
+        if !s.new.is_empty() {
+            batch.extend_from_slice(s.new);
+            if last_flush.elapsed() >= AUTO_IMPORT_REFRESH {
+                announced.extend(batch.iter().copied());
+                ctx.send(LibEvent::Changed(Changed::added(&batch, "autoImport")));
+                ctx.thumbs_wanted.store(true, Ordering::Relaxed);
+                batch.clear();
+                last_flush = Instant::now();
+            }
+        }
+    };
+    let res = schedule.run_now(db, &ctx.paths, w, &approved, settings.name_suffix, started, &ctx.scan_options().companions, started, &ctx.cancel, &mut on_step);
+    sync_manual_import_state(ctx, schedule);
+    match res {
+        Ok((r, notify_empty)) => {
+            if r.cancelled {
+                ctx.cancel.store(false, Ordering::Relaxed);
+            }
+            finish_auto_import(db, ctx, r, notify_empty, &announced);
+        }
         Err(e) => logging::error(&format!("auto-import: {e}")),
     }
 }

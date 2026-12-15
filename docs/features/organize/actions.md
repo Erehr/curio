@@ -46,7 +46,7 @@ Five built-in steps edit metadata directly:
 
 ## File & window steps
 
-Six built-in steps act on previews, metadata, orientation, windows or lifecycle:
+Seven built-in steps act on previews, metadata, orientation, windows, Auto-Import or lifecycle:
 
 | Step | Behavior |
 |---|---|
@@ -54,7 +54,8 @@ Six built-in steps act on previews, metadata, orientation, windows or lifecycle:
 | **Refresh thumbnail** | Clears cached thumbnails for the selection and queues thumbnail regeneration |
 | **Refresh colors** | Re-extracts the dominant color palette for every selected asset |
 | **Refresh metadata** | Re-reads file metadata with active readers for every selected asset (manual overrides stay) |
-| **Open window** | Opens a built-in tool window (**Duplicates**, **Downloads**, **Batch rename**, **Compare**) or any window registered by an enabled plugin, passing the current selection; actions containing only **Open window** steps can run without a selection |
+| **Open window** | Opens a built-in tool window (**Duplicates**, **Downloads**, **Batch rename**, **Compare**) or any window registered by an enabled plugin, passing the current selection; actions containing only **Open window** or **Run Auto-Import** steps can run without a selection |
+| **Run Auto-Import** | Checks a chosen watched folder (or **All watched folders**) immediately on demand, bypassing any configured import delay; requires no selection |
 | **Move to Trash** | Moves the selected assets to Trash (or trashes their membership in the active folder when run inside a folder view, matching ++delete++). See [File operations and trash](file-actions.md) |
 
 ## Plugin steps

@@ -29,9 +29,11 @@ window.addEventListener('focus', async () => {
   if (S.libOpen && !S.prefsWindow) loadActions()
 })
 
+const isMainWindow = () => !S.prefsWindow && !S.itemWindow && !S.pluginWindow && !S.toolWindow
+
 /** The library opened with problems (damaged database, rejected restore): say so, offer the backups. */
 function offerRestore(problems) {
-  if (!problems?.length || S.prefsWindow) return
+  if (!problems?.length || !isMainWindow()) return
   S.dialogs.confirm = {
     title: t('app.restore.title'),
     body: t('app.restore.body', { problems: problems.join(' ') }),
@@ -40,7 +42,7 @@ function offerRestore(problems) {
 }
 
 function showWarnings(warnings) {
-  if (!warnings?.length || S.prefsWindow) return
+  if (!warnings?.length || !isMainWindow()) return
   toast(warnings.join(' '), 'error')
 }
 
@@ -145,6 +147,7 @@ export async function boot(mounted = Promise.resolve()) {
   S.libOpen = !!st.current
   if (plugin) S.pluginWindow = { plugin: pluginInfo.plugin, page: pluginInfo.page, title: pluginInfo.title, run: pluginInfo.run }
   if (tool) S.toolWindow = { tool, run: toolInfo.run || {}, seq: 1, drop: null, over: null }
+  if (only) S.itemWindow = true
   if (prefsTab) {
     S.prefsWindow = true
     S.dialogs.prefsTab = prefsTab
@@ -216,9 +219,16 @@ export async function boot(mounted = Promise.resolve()) {
       if (!S.prefsWindow && !S.itemWindow && !S.pluginWindow && !S.toolWindow) notifyPageCancel(ev.items)
     } else if (ev.kind === 'downloaders') {
       refreshSidebarSoon(50)
-    } else if (ev.text && !S.prefsWindow && !S.itemWindow && !S.pluginWindow && !S.toolWindow) {
-      // the library's own notices show in the main window alone, and not while it is hidden or minimized
-      if (!document.hidden) toast(saidText(ev.said, ev.text), ev.kind === 'error' ? 'error' : 'info', undefined, null, ev.kind === 'error' ? 'error' : 'import')
+    } else if (ev.kind === 'status') {
+      pollStatus()
+      setTimeout(pollStatus, 100)
+    } else if (ev.text) {
+      if ((ev.kind === 'done' || ev.kind === 'error') && S.status.import) pollStatus()
+      // settings-triggered backup/maintenance/orphan results go to Settings while it is open; all other library notices show in the main window alone
+      const forHere = ev.target === 'prefs' ? S.prefsWindow : isMainWindow()
+      if (forHere && !document.hidden) {
+        toast(saidText(ev.said, ev.text), ev.kind === 'error' ? 'error' : 'info', undefined, null, ev.kind === 'error' ? 'error' : ev.target === 'prefs' ? 'other' : 'import')
+      }
     }
   })
   // files dragged in from outside: show where they would land, and open a folder held over

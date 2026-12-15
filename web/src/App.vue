@@ -255,7 +255,7 @@ void currentAspect
 
 <template>
   <!-- "Open in New Window": just the item -->
-  <div v-if="S.ready && S.itemWindow" class="app"><main class="center viewing" style="--controls-pad: var(--wc-width, 0px)"><LayoutZone name="toolbar" mode="bar" class="top-zone" data-window-drag /><div class="content"><ItemViewer v-if="S.viewer" /></div></main><TheDialogs /><PageOverlay /><WindowControls /></div>
+  <div v-if="S.ready && S.itemWindow" class="app"><main class="center viewing" style="--controls-pad: var(--wc-width, 0px)"><LayoutZone name="toolbar" mode="bar" class="top-zone" data-window-drag /><div class="content"><ItemViewer v-if="S.viewer" /></div></main><TheDialogs /><PageOverlay /><WindowControls /><TheToasts /></div>
 
   <!-- a Window plugin's page -->
   <PluginWindow v-else-if="S.ready && S.pluginWindow" />

@@ -115,7 +115,7 @@ fn wanted(app: &tauri::AppHandle, kind: Kind) -> bool {
         "off" => false,
         "failures" => kind != Kind::Added,
         "all" => true,
-        _ => kind != Kind::Added || !app.webview_windows().values().any(|w| w.is_focused().unwrap_or(false)),
+        _ => kind != Kind::Added || !main_focused(app),
     }
 }
 

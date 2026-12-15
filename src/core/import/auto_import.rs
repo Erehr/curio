@@ -10,6 +10,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -493,23 +494,52 @@ fn after_import(w: &Watch, file: &Path, root: &Path, md: &std::fs::Metadata, cop
     Ok(true)
 }
 
+/// Display name for a watched folder, falling back to its directory basename.
+pub fn watch_label(w: &Watch) -> String {
+    let name = w.name.trim();
+    if !name.is_empty() {
+        return name.to_string();
+    }
+    filesystem::name_of(Path::new(w.path.trim()))
+}
+
+/// Progress of one watched folder pass, reported before importing begins and after each file.
+pub struct WatchStep<'a> {
+    pub watch_id: &'a str,
+    pub watch_name: &'a str,
+    pub done: usize,
+    pub total: usize,
+    pub new: &'a [AssetId],
+    pub manual: bool,
+    pub started: i64,
+}
+
 #[derive(Debug, Default)]
 pub struct RunResult {
     pub ids: Vec<AssetId>,
     pub messages: Vec<String>,
     /// Earliest epoch ms when a currently unsettled matching file will be ready to import.
     pub next_settle: Option<i64>,
+    pub cancelled: bool,
 }
 
 const RUNS_META_KEY: &str = "auto_import_runs";
 const MAX_RECHECK_RETRIES: u32 = 5;
 
+struct Recheck {
+    at: i64,
+    retries: u32,
+    manual: bool,
+    notify_empty: bool,
+    started: i64,
+    label: String,
+}
+
 /// Tracks per-watch periodic schedules, reconnect transitions and stability confirmation follow-ups.
 #[derive(Default)]
 pub struct Schedule {
     last_run: HashMap<String, i64>,
-    /// Pending follow-up pass per watch id: `(due_at_ms, retries, bypass_delay, notify_empty)`.
-    recheck: HashMap<String, (i64, u32, bool, bool)>,
+    recheck: HashMap<String, Recheck>,
     was_online: HashMap<String, bool>,
 }
 
@@ -527,12 +557,22 @@ impl Schedule {
 
     /// Milliseconds until the next stability confirmation pass is due, or `None` when none are pending.
     pub fn next_recheck_ms(&self, now: i64) -> Option<u64> {
-        self.recheck.values().map(|(at, _, _, _)| (*at - now).max(0) as u64).min()
+        self.recheck.values().map(|r| (r.at - now).max(0) as u64).min()
+    }
+
+    /// Pending manual run still waiting on its initial settle check, for keeping the progress bar up.
+    pub fn manual_waiting(&self) -> Option<(&str, &str, i64)> {
+        self.recheck.iter().find(|(_, r)| r.manual && r.notify_empty).map(|(id, r)| (id.as_str(), r.label.as_str(), r.started))
+    }
+
+    /// Drop pending manual follow-up passes when the user cancels an active auto-import.
+    pub fn cancel_manual(&mut self) {
+        self.recheck.retain(|_, r| !r.manual);
     }
 
     /// Run watches that are due on this tick: pending stability rechecks, and (when `poll_due` is true) live, periodic and reconnected watches. Returns `(result, notify_empty)`.
     #[allow(clippy::too_many_arguments)]
-    pub fn run_due(&mut self, db: &mut Db, paths: &LibraryPaths, cfg: &AutoImportConfig, approved: &HashSet<String>, style: crate::core::store::SuffixStyle, now: i64, rules: &[crate::core::grouping::companions::Rule], poll_due: bool) -> DbResult<(RunResult, bool)> {
+    pub fn run_due(&mut self, db: &mut Db, paths: &LibraryPaths, cfg: &AutoImportConfig, approved: &HashSet<String>, style: crate::core::store::SuffixStyle, now: i64, rules: &[crate::core::grouping::companions::Rule], poll_due: bool, cancel: &AtomicBool, on_step: &mut dyn FnMut(WatchStep)) -> DbResult<(RunResult, bool)> {
         let mut out = RunResult::default();
         let mut notify_empty = false;
         let mut dirty = false;
@@ -546,39 +586,47 @@ impl Schedule {
         self.was_online.retain(|id, _| valid_ids.contains(id.as_str()));
 
         for w in &cfg.watches {
+            if cancel.load(Ordering::Relaxed) {
+                out.cancelled = true;
+                break;
+            }
             if !approved.contains(&fingerprint(w)) {
                 self.recheck.remove(&w.id);
                 continue;
             }
-            if let Some(&(at, retries, bypass_delay, want_empty)) = self.recheck.get(&w.id) {
-                if now >= at {
-                    self.recheck.remove(&w.id);
-                    if watch_problem(&w.path, &paths.root).is_some() {
-                        continue;
-                    }
-                    let mut one = RunResult::default();
-                    if let Err(e) = run_watch(db, paths, w, style, now, rules, bypass_delay, &mut one) {
-                        one.messages.push(format!("{}: {e}", w.path.trim()));
-                    }
-                    let mut rescheduled = false;
-                    if let Some(next_at) = one.next_settle {
-                        let allow = if !bypass_delay && delay_ms(&w.delay) > STABLE_MS {
-                            interval_ms(&w.interval).is_none_or(|gap| next_at < self.last_run.get(&w.id).copied().unwrap_or(now) + gap)
-                        } else {
-                            retries < MAX_RECHECK_RETRIES
-                        };
-                        if allow {
-                            self.recheck.insert(w.id.clone(), (next_at, retries + 1, bypass_delay, want_empty && one.ids.is_empty()));
-                            rescheduled = true;
-                        }
-                    }
-                    if want_empty && one.ids.is_empty() && !rescheduled {
-                        notify_empty = true;
-                    }
-                    out.ids.extend(one.ids);
-                    out.messages.extend(one.messages);
+            if self.recheck.get(&w.id).is_some_and(|r| now >= r.at) {
+                let rc = self.recheck.remove(&w.id).unwrap();
+                if watch_problem(&w.path, &paths.root).is_some() {
                     continue;
                 }
+                let mut one = RunResult::default();
+                if let Err(e) = run_watch(db, paths, w, style, now, rules, rc.manual, rc.started, cancel, on_step, &mut one) {
+                    one.messages.push(format!("{}: {e}", w.path.trim()));
+                }
+                if one.cancelled {
+                    out.ids.extend(one.ids);
+                    out.messages.extend(one.messages);
+                    out.cancelled = true;
+                    break;
+                }
+                let mut rescheduled = false;
+                if let Some(next_at) = one.next_settle {
+                    let allow = if !rc.manual && delay_ms(&w.delay) > STABLE_MS {
+                        interval_ms(&w.interval).is_none_or(|gap| next_at < self.last_run.get(&w.id).copied().unwrap_or(now) + gap)
+                    } else {
+                        rc.retries < MAX_RECHECK_RETRIES
+                    };
+                    if allow {
+                        self.recheck.insert(w.id.clone(), Recheck { at: next_at, retries: rc.retries + 1, manual: rc.manual, notify_empty: rc.notify_empty && one.ids.is_empty(), started: rc.started, label: rc.label });
+                        rescheduled = true;
+                    }
+                }
+                if rc.notify_empty && one.ids.is_empty() && !rescheduled {
+                    notify_empty = true;
+                }
+                out.ids.extend(one.ids);
+                out.messages.extend(one.messages);
+                continue;
             }
             if !poll_due || !cfg.enabled || !w.enabled {
                 continue;
@@ -602,11 +650,17 @@ impl Schedule {
                     self.last_run.insert(w.id.clone(), now);
                     dirty = true;
                     let mut one = RunResult::default();
-                    if let Err(e) = run_watch(db, paths, w, style, now, rules, false, &mut one) {
+                    if let Err(e) = run_watch(db, paths, w, style, now, rules, false, now, cancel, on_step, &mut one) {
                         one.messages.push(format!("{}: {e}", w.path.trim()));
                     }
+                    if one.cancelled {
+                        out.ids.extend(one.ids);
+                        out.messages.extend(one.messages);
+                        out.cancelled = true;
+                        break;
+                    }
                     if let Some(next_at) = one.next_settle {
-                        self.recheck.insert(w.id.clone(), (next_at, 0, false, false));
+                        self.recheck.insert(w.id.clone(), Recheck { at: next_at, retries: 0, manual: false, notify_empty: false, started: now, label: watch_label(w) });
                     }
                     out.ids.extend(one.ids);
                     out.messages.extend(one.messages);
@@ -623,12 +677,18 @@ impl Schedule {
                     self.last_run.insert(w.id.clone(), now);
                     dirty = true;
                     let mut one = RunResult::default();
-                    if let Err(e) = run_watch(db, paths, w, style, now, rules, false, &mut one) {
+                    if let Err(e) = run_watch(db, paths, w, style, now, rules, false, now, cancel, on_step, &mut one) {
                         one.messages.push(format!("{}: {e}", w.path.trim()));
+                    }
+                    if one.cancelled {
+                        out.ids.extend(one.ids);
+                        out.messages.extend(one.messages);
+                        out.cancelled = true;
+                        break;
                     }
                     if let Some(next_at) = one.next_settle {
                         if next_at < now + gap {
-                            self.recheck.insert(w.id.clone(), (next_at, 0, false, false));
+                            self.recheck.insert(w.id.clone(), Recheck { at: next_at, retries: 0, manual: false, notify_empty: false, started: now, label: watch_label(w) });
                         }
                     }
                     out.ids.extend(one.ids);
@@ -638,8 +698,11 @@ impl Schedule {
                     if watch_problem(&w.path, &paths.root).is_some() {
                         continue;
                     }
-                    if let Err(e) = run_watch(db, paths, w, style, now, rules, false, &mut out) {
+                    if let Err(e) = run_watch(db, paths, w, style, now, rules, false, now, cancel, on_step, &mut out) {
                         out.messages.push(format!("{}: {e}", w.path.trim()));
+                    }
+                    if out.cancelled {
+                        break;
                     }
                 }
             }
@@ -652,7 +715,7 @@ impl Schedule {
 
     /// Run one watch right now (bypassing any configured wait delay while still checking basic stability). Returns `(result, notify_empty)`.
     #[allow(clippy::too_many_arguments)]
-    pub fn run_now(&mut self, db: &mut Db, paths: &LibraryPaths, w: &Watch, approved: &HashSet<String>, style: crate::core::store::SuffixStyle, now: i64, rules: &[crate::core::grouping::companions::Rule]) -> DbResult<(RunResult, bool)> {
+    pub fn run_now(&mut self, db: &mut Db, paths: &LibraryPaths, w: &Watch, approved: &HashSet<String>, style: crate::core::store::SuffixStyle, now: i64, rules: &[crate::core::grouping::companions::Rule], started: i64, cancel: &AtomicBool, on_step: &mut dyn FnMut(WatchStep)) -> DbResult<(RunResult, bool)> {
         let mut out = RunResult::default();
         if !approved.contains(&fingerprint(w)) || watch_problem(&w.path, &paths.root).is_some() {
             return Ok((out, false));
@@ -662,11 +725,14 @@ impl Schedule {
         if w.interval == "reconnect" {
             self.was_online.insert(w.id.clone(), true);
         }
-        if let Err(e) = run_watch(db, paths, w, style, now, rules, true, &mut out) {
+        if let Err(e) = run_watch(db, paths, w, style, now, rules, true, started, cancel, on_step, &mut out) {
             out.messages.push(format!("{}: {e}", w.path.trim()));
         }
+        if out.cancelled {
+            return Ok((out, false));
+        }
         if let Some(next_at) = out.next_settle {
-            self.recheck.insert(w.id.clone(), (next_at, 0, true, out.ids.is_empty()));
+            self.recheck.insert(w.id.clone(), Recheck { at: next_at, retries: 0, manual: true, notify_empty: out.ids.is_empty(), started, label: watch_label(w) });
             return Ok((out, false));
         }
         let notify_empty = out.ids.is_empty();
@@ -790,9 +856,20 @@ fn settled_from(states: &HashMap<String, (i64, i64, i64, i64)>, file: &Path, md:
     }
 }
 
+struct ReadyFile {
+    file: PathBuf,
+    md: std::fs::Metadata,
+    key: String,
+    size: i64,
+    mtime: i64,
+    facts: Facts,
+    outcome: Outcome,
+    bring: Vec<(PathBuf, crate::core::grouping::companions::Pair, std::fs::Metadata)>,
+}
+
 #[allow(clippy::too_many_arguments)]
-fn run_watch(db: &mut Db, paths: &LibraryPaths, w: &Watch, style: crate::core::store::SuffixStyle, now: i64, rules: &[crate::core::grouping::companions::Rule], bypass_delay: bool, out: &mut RunResult) -> DbResult<()> {
-    let settle_ms = if bypass_delay { STABLE_MS } else { delay_ms(&w.delay).max(STABLE_MS) };
+fn run_watch(db: &mut Db, paths: &LibraryPaths, w: &Watch, style: crate::core::store::SuffixStyle, now: i64, rules: &[crate::core::grouping::companions::Rule], manual: bool, started: i64, cancel: &AtomicBool, on_step: &mut dyn FnMut(WatchStep), out: &mut RunResult) -> DbResult<()> {
+    let settle_ms = if manual { STABLE_MS } else { delay_ms(&w.delay).max(STABLE_MS) };
     let note_settle = |out: &mut RunResult, at: i64| {
         out.next_settle = Some(out.next_settle.map_or(at, |prev| prev.min(at)));
     };
@@ -851,7 +928,13 @@ fn run_watch(db: &mut Db, paths: &LibraryPaths, w: &Watch, style: crate::core::s
         let facts = facts_of(file, &root, md.len() as i64, (now - mtime_ms(md)).max(0) as f64 / 86_400_000.0, needs_dims);
         compiled.selected(&facts) && !compiled.decide(w, &facts).skip
     };
+    // collect every settled, eligible file first so progress knows the exact total before any copy or move
+    let mut ready: Vec<ReadyFile> = Vec::new();
     for ((file, md), key) in files.into_iter().zip(keys) {
+        if cancel.load(Ordering::Relaxed) {
+            out.cancelled = true;
+            return Ok(());
+        }
         let size = md.len() as i64;
         if size == 0 {
             continue;
@@ -878,8 +961,8 @@ fn run_watch(db: &mut Db, paths: &LibraryPaths, w: &Watch, style: crate::core::s
         if !compiled.selected(&facts) {
             continue;
         }
-        let o = compiled.decide(w, &facts);
-        if o.skip {
+        let outcome = compiled.decide(w, &facts);
+        if outcome.skip {
             continue;
         }
         if !free_to_read(&file) {
@@ -904,31 +987,46 @@ fn run_watch(db: &mut Db, paths: &LibraryPaths, w: &Watch, style: crate::core::s
         if wait {
             continue;
         }
-        let folder = match w.subfolders.as_str() {
-            "match" => {
-                let top = facts.relpath.split('/').next().unwrap_or("");
-                if top.is_empty() || db.child_folder(o.folder, top)?.is_none() {
-                    continue; // nothing to match: left where it is
-                }
-                crate::core::import::folder_chain(db, o.folder, facts.relpath.split('/'), None)?
+        if w.subfolders == "match" {
+            let top = facts.relpath.split('/').next().unwrap_or("");
+            if top.is_empty() || db.child_folder(outcome.folder, top)?.is_none() {
+                continue; // nothing to match: left where it is
             }
-            "mirror" => crate::core::import::folder_chain(db, o.folder, facts.relpath.split('/'), None)?,
+        }
+        ready.push(ReadyFile { file, md, key, size, mtime, facts, outcome, bring });
+    }
+    let total = ready.len();
+    if total == 0 {
+        return Ok(());
+    }
+    let label = watch_label(w);
+    on_step(WatchStep { watch_id: &w.id, watch_name: &label, done: 0, total, new: &[], manual, started });
+    let moving = w.after == "transfer";
+    for (idx, item_file) in ready.into_iter().enumerate() {
+        if cancel.load(Ordering::Relaxed) {
+            out.cancelled = true;
+            break;
+        }
+        let ReadyFile { file, md, key, size, mtime, facts, outcome: o, bring } = item_file;
+        let folder = match w.subfolders.as_str() {
+            "match" | "mirror" => crate::core::import::folder_chain(db, o.folder, facts.relpath.split('/'), None)?,
             _ => o.folder,
         };
-        let moving = w.after == "transfer";
         if moving {
             if let Err(why) = db.require_writable_path(&file) {
                 out.messages.push(format!("{}: {why}", facts.filename));
+                on_step(WatchStep { watch_id: &w.id, watch_name: &label, done: idx + 1, total, new: &[], manual, started });
                 continue;
             }
         }
         // one file that can't be read mustn't hold back the rest
         let incoming = if moving { Incoming::Moved(&file) } else { Incoming::File(&file) };
-        let ids = match import_one(db, paths, incoming, &facts.filename, folder, crate::core::store::OnClash::Keep, style, None) {
+        let mut step_ids = match import_one(db, paths, incoming, &facts.filename, folder, crate::core::store::OnClash::Keep, style, None) {
             Ok((id, outcome)) if outcome != ImportOutcome::Skipped => vec![id],
             Ok(_) => vec![],
             Err(e) => {
                 out.messages.push(format!("{}: {e}", facts.filename));
+                on_step(WatchStep { watch_id: &w.id, watch_name: &label, done: idx + 1, total, new: &[], manual, started });
                 continue;
             }
         };
@@ -936,13 +1034,13 @@ fn run_watch(db: &mut Db, paths: &LibraryPaths, w: &Watch, style: crate::core::s
         db.tx(|db| {
             db.conn.prepare_cached("UPDATE auto_import_state SET imported = 1 WHERE path = ?").and_then(|mut st| st.execute([&key])).map_err(|e| e.to_string())?;
             if !o.tags.is_empty() {
-                db.add_tags(&ids, &o.tags)?;
+                db.add_tags(&step_ids, &o.tags)?;
             }
             if o.rating > 0 {
-                db.set_rating(&ids, o.rating)?;
+                db.set_rating(&step_ids, o.rating)?;
             }
             if !o.note.is_empty() {
-                db.set_annotation(&ids, &o.note)?;
+                db.set_annotation(&step_ids, &o.note)?;
             }
             Ok(())
         })?;
@@ -951,7 +1049,7 @@ fn run_watch(db: &mut Db, paths: &LibraryPaths, w: &Watch, style: crate::core::s
             prune_empty_dirs(&file, &root);
             let _ = db.conn.prepare_cached("DELETE FROM auto_import_state WHERE path = ?").and_then(|mut st| st.execute([&key]));
         } else {
-            let copy = ids.first().and_then(|id| db.abs_path(*id));
+            let copy = step_ids.first().and_then(|id| db.abs_path(*id));
             let done = match db.require_writable_path(&file) {
                 Err(why) if w.after != "keep" => Err(format!("the original was kept: {why}")),
                 _ => after_import(w, &file, &root, &md, copy.as_deref(), style),
@@ -964,7 +1062,7 @@ fn run_watch(db: &mut Db, paths: &LibraryPaths, w: &Watch, style: crate::core::s
                 Err(e) => out.messages.push(format!("{}: {e}", facts.filename)),
             }
         }
-        if let Some(item) = ids.first().copied() {
+        if let Some(item) = step_ids.first().copied() {
             for (member, pair, mmd) in bring {
                 let name = filesystem::name_of(&member);
                 let mkey = member.to_string_lossy().to_string();
@@ -989,7 +1087,7 @@ fn run_watch(db: &mut Db, paths: &LibraryPaths, w: &Watch, style: crate::core::s
                 // one that can't join stays an item of its own
                 if let Err(e) = db.group(item, mid, &pair.role, &pair.rule, pair.suffix.as_deref(), pair.cover) {
                     out.messages.push(format!("{name}: {e}"));
-                    out.ids.push(mid);
+                    step_ids.push(mid);
                 }
                 if moving {
                     prune_empty_dirs(&member, &root);
@@ -1010,7 +1108,8 @@ fn run_watch(db: &mut Db, paths: &LibraryPaths, w: &Watch, style: crate::core::s
                 }
             }
         }
-        out.ids.extend(ids);
+        out.ids.extend_from_slice(&step_ids);
+        on_step(WatchStep { watch_id: &w.id, watch_name: &label, done: idx + 1, total, new: &step_ids, manual, started });
     }
     Ok(())
 }

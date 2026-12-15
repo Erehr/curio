@@ -216,7 +216,7 @@ pub(super) async fn auto_import_allow(state: tauri::State<'_, AppState>, id: Str
 }
 
 #[tauri::command]
-pub(super) async fn auto_import_run(state: tauri::State<'_, AppState>, id: String) -> R<()> {
+pub(super) async fn auto_import_run(app: tauri::AppHandle, state: tauri::State<'_, AppState>, id: String) -> R<()> {
     use crate::core::import::auto_import as ai;
     let (cfg, root) = state.with_lib(|l| Ok((l.settings().auto_import, l.paths().root.clone())))?;
     let w = cfg.watches.iter().find(|w| w.id == id).ok_or("That watched folder isn't there.")?;
@@ -229,5 +229,7 @@ pub(super) async fn auto_import_run(state: tauri::State<'_, AppState>, id: Strin
     state.with_lib(|l| {
         l.run_auto_import_watch(id);
         Ok(())
-    })
+    })?;
+    let _ = app.emit("lib", serde_json::json!({"kind": "status"}));
+    Ok(())
 }

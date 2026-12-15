@@ -155,7 +155,7 @@ pub(super) async fn import_dot_library(state: tauri::State<'_, AppState>, copy: 
                 let started = chrono::Utc::now().timestamp_millis();
                 let batch = std::cell::RefCell::new((Vec::new(), std::time::Instant::now()));
                 let step = |s: crate::core::import::ImportStep| {
-                    *ctx.import.lock() = Some(crate::core::library::ImportState { done: s.done, total: s.total, name: s.name.to_string(), started });
+                    *ctx.import.lock() = Some(crate::core::library::ImportState { done: s.done, total: s.total, name: s.name.to_string(), started, watch_id: None, phase: None });
                     let mut b = batch.borrow_mut();
                     b.0.extend_from_slice(s.new);
                     if !b.0.is_empty() && b.1.elapsed() >= IMPORT_REFRESH {

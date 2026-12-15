@@ -9,6 +9,7 @@ import InputGroup from 'openvue/inputgroup'
 import InputGroupAddon from 'openvue/inputgroupaddon'
 import Message from 'openvue/message'
 import { S } from '../app/state.js'
+import { call } from '../platform/ipc.js'
 import { openPicker, tagTint } from '../tags/tags.js'
 import { saveUi } from '../app/preferences.js'
 import { STEP_TYPES, newStep, saveActions, stepValue } from './actions.js'
@@ -23,6 +24,7 @@ import { groupFields, ownerName } from '../filters/query.js'
 
 // Create or edit an Action: a name, a shortcut and its steps.
 const form = ref(null)
+const autoImportWatches = ref([])
 const open = computed(() => S.dialogs.action)
 watch(open, (a) => {
   if (!a) {
@@ -32,6 +34,7 @@ watch(open, (a) => {
   const copy = JSON.parse(JSON.stringify(a.id ? a : { id: null, name: '', shortcut: '', steps: [newStep()] }))
   copy.steps = (copy.steps || []).map((s) => ({ ...newStep(s.type), ...s }))
   form.value = copy
+  call('auto_import_get').then((r) => (autoImportWatches.value = r?.config?.watches || [])).catch(() => (autoImportWatches.value = []))
 })
 const canSave = computed(() => form.value?.name.trim() && form.value.steps.length)
 // what else has the key typed: saving takes it from them, as Settings › Shortcuts does
@@ -140,6 +143,11 @@ const windowOf = (v) => {
   }
   return null
 }
+const watchOptions = computed(() => [
+  { value: '', label: t('actions.dialog.allAutoImportFolders'), hint: '', icon: 'folder-down' },
+  ...autoImportWatches.value.map((w) => ({ value: w.id, label: w.name || w.path || t('settings.autoImport.watch.untitled'), hint: w.name && w.path ? w.path : '', icon: 'folder-open' })),
+])
+const watchOf = (v) => watchOptions.value.find((x) => x.value === (v || '')) || (v ? { value: v, label: t('actions.dialog.missingWatch'), hint: '', icon: 'alert-triangle' } : watchOptions.value[0])
 // plugins' programs offered as steps, after Curio's own
 const stepTypes = computed(() => [...STEP_TYPES.map(([id, value]) => [id, t(`actions.steps.${id}`), value]), ...pluginActions('step').map((a) => [`plugin:${a.plugin}::${a.id}`, a.title, null])])
 </script>
@@ -201,6 +209,14 @@ const stepTypes = computed(() => [...STEP_TYPES.map(([id, value]) => [id, t(`act
               <template #value="{ value, placeholder }">
                 <span v-if="windowOf(value)" class="row tight ellipsis"><AppIcon :name="windowOf(value).icon" :size="15" /> {{ windowOf(value).label }}<span v-if="windowOf(value).hint" class="faint"> · {{ windowOf(value).hint }}</span></span>
                 <span v-else class="faint">{{ placeholder }}</span>
+              </template>
+              <template #option="{ option }">
+                <span class="row tight"><AppIcon :name="option.icon" :size="15" /> {{ option.label }}<span v-if="option.hint" class="faint"> · {{ option.hint }}</span></span>
+              </template>
+            </Select>
+            <Select v-else-if="stepValue(s.type) === 'watch'" v-model="s.watch" :options="watchOptions" optionLabel="label" optionValue="value" scrollHeight="22rem" class="grow">
+              <template #value="{ value }">
+                <span class="row tight ellipsis"><AppIcon :name="watchOf(value).icon" :size="15" /> {{ watchOf(value).label }}<span v-if="watchOf(value).hint" class="faint ellipsis"> · {{ watchOf(value).hint }}</span></span>
               </template>
               <template #option="{ option }">
                 <span class="row tight"><AppIcon :name="option.icon" :size="15" /> {{ option.label }}<span v-if="option.hint" class="faint"> · {{ option.hint }}</span></span>

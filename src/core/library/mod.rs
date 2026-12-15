@@ -154,6 +154,10 @@ pub struct ImportState {
     pub total: usize,
     pub name: String,
     pub started: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub watch_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub phase: Option<&'static str>,
 }
 
 /// One writer job per `PURGE_CHUNK` items, each queued behind the edits already waiting, so a large purge never holds the writer for long.

@@ -77,7 +77,7 @@ const roots = computed(() => S.sidebar.roots.filter(listedRoot))
     <div class="s-section-head">
       <span class="s-section-title">{{ $t('settings.storage.locations.title') }}</span>
       <div class="s-section-actions">
-        <Button v-if="roots.length" :label="$t('settings.storage.locations.rescanAll')" severity="secondary" size="small" @click="maint('rescan')"><template #icon><AppIcon name="refresh" :size="15" /></template></Button>
+        <Button v-if="roots.length" :label="$t('settings.storage.locations.rescanAll')" :loading="Object.keys(S.scanning).length > 0" severity="secondary" size="small" @click="maint('rescan')"><template #icon><AppIcon name="refresh" :size="15" /></template></Button>
         <Button :label="$t('settings.storage.locations.add')" severity="secondary" size="small" @click="addLocation"><template #icon><AppIcon name="plus" :size="15" /></template></Button>
       </div>
     </div>
@@ -95,7 +95,7 @@ const roots = computed(() => S.sidebar.roots.filter(listedRoot))
         </div>
         <div class="s-ctrl">
           <Select class="access-select" :modelValue="r.access" :options="ACCESS" optionLabel="l" optionValue="v" v-tooltip="accessTip(r)" @update:modelValue="(v) => run('location.setAccess', { id: r.id, access: v })" />
-          <Button severity="secondary" text size="small" v-tooltip="$t('settings.storage.locations.rescan')" :aria-label="$t('settings.storage.locations.rescan')" @click="run('location.rescan', { id: r.id })"><template #icon><AppIcon name="refresh" :size="16" /></template></Button>
+          <Button severity="secondary" text size="small" :loading="!!S.scanning[r.id]" v-tooltip="$t('settings.storage.locations.rescan')" :aria-label="$t('settings.storage.locations.rescan')" @click="run('location.rescan', { id: r.id })"><template #icon><AppIcon name="refresh" :size="16" /></template></Button>
           <Button severity="secondary" text size="small" v-tooltip="$t('settings.storage.locations.relocate')" :aria-label="$t('settings.storage.locations.relocate')" @click="relocateRoot(r.id)"><template #icon><AppIcon name="route" :size="16" /></template></Button>
         </div>
       </div>

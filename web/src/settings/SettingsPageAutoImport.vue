@@ -181,6 +181,7 @@ async function allow(w) {
   const r = await call('auto_import_allow', { id: w.id })
   report.value = r.watches
 }
+const runningWatch = computed(() => S.status.import?.watch_id || null)
 async function runWatch(w) {
   clearTimeout(timer)
   await save()
@@ -251,7 +252,7 @@ const allOn = computed({ get: () => !!cfg.value?.enabled, set: (v) => (cfg.value
             <Tag v-else-if="stateOf(w.id)?.offline" severity="secondary" :value="$t('settings.autoImport.disconnected')" />
             <Tag v-else-if="stateOf(w.id) && !stateOf(w.id).allowed" severity="warn" :value="$t('settings.autoImport.waiting')" />
             <div class="s-actions" @click.stop>
-              <Button severity="secondary" text size="small" :disabled="!stateOf(w.id)?.allowed || !!stateOf(w.id)?.problem || !!stateOf(w.id)?.offline" v-tooltip.bottom="$t('settings.autoImport.runNow')" :aria-label="$t('settings.autoImport.runNow')" @click="runWatch(w)"><template #icon><AppIcon name="player-play" :size="15" /></template></Button>
+              <Button severity="secondary" text size="small" :loading="runningWatch === w.id" :disabled="runningWatch === w.id || !stateOf(w.id)?.allowed || !!stateOf(w.id)?.problem || !!stateOf(w.id)?.offline" v-tooltip.bottom="$t('settings.autoImport.runNow')" :aria-label="$t('settings.autoImport.runNow')" @click="runWatch(w)"><template #icon><AppIcon name="player-play" :size="15" /></template></Button>
               <ToggleSwitch v-model="w.enabled" :aria-label="w.name || w.path" />
             </div>
           </div>

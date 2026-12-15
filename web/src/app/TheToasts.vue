@@ -46,6 +46,13 @@ const titleOf = (j) => {
   return own ? t(`library.jobs.titles.${own}`) : j.title
 }
 const count = (j) => (j.total ? `${j.done.toLocaleString()}/${j.total.toLocaleString()}` : '')
+function importLabel(j) {
+  if (j.watch_id) {
+    if (j.phase === 'checking') return j.name ? t('library.jobs.autoImportCheckingNamed', { name: j.name }) : t('library.jobs.autoImportChecking')
+    return t('library.jobs.autoImport', { n: j.done.toLocaleString() + (j.total ? '/' + j.total.toLocaleString() : '') })
+  }
+  return t('library.jobs.adding', { n: j.done.toLocaleString() + (j.total ? '/' + j.total.toLocaleString() : '') })
+}
 
 watch(() => S.toasts.map((x) => x.id), (ids) => {
   for (const x of S.toasts) {
@@ -149,7 +156,7 @@ function undo(message) {
       <template v-if="message.id === IMPORT_ID && importJob">
         <div class="toast-fill" :class="{ endless: !importJob.total }" :style="{ width: fraction(importJob.done, importJob.total) * 100 + '%' }" />
         <span class="toast-progress-text">
-          <span>{{ $t('library.jobs.adding', { n: importJob.done.toLocaleString() + (importJob.total ? '/' + importJob.total.toLocaleString() : '') }) }}</span>
+          <span class="ellipsis">{{ importLabel(importJob) }}</span>
           <span class="mono toast-time">({{ fmtTime(since(importJob.started)) }})</span>
         </span>
         <button class="toast-action" v-tooltip.top="$t('library.jobs.stop')" :aria-label="$t('library.jobs.stop')" @click="run('cancel_import')"><AppIcon name="x" :size="15" /></button>
