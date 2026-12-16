@@ -1174,6 +1174,15 @@ declare namespace Curio {
     library?: string;
   }
 
+  interface ArchiveCompareParams {
+    /** The first archive item. */
+    a: string | number;
+    /** The second archive item to compare against it. */
+    b: string | number;
+    /** The library to use: its id from library.list, its folder or its name. Without it, the library of the most recently used window. */
+    library?: string;
+  }
+
   interface ArchiveEntryParams {
     /** An item's stable id, or its row number inside this library. */
     id: string | number;
@@ -1233,19 +1242,27 @@ declare namespace Curio {
   }
 
   interface DuplicatesFindParams {
+    /** The kinds whose covers `covers` compares; every kind except `image`, `video` and `audio` unless set. */
+    coverKinds?: string[];
+    /** When true (the default), `covers` only matches files with the same extension. */
+    coverSameExt?: boolean;
     /** Only the items in this folder and its subfolders. */
     folder?: number;
     /** Only these items. */
     ids?: (string | number)[];
-    /** The kinds whose thumbnails `looks` compares; every kind but video and audio, which have ways of their own, unless set. */
+    /** The kinds whose thumbnails `looks` compares; `["image"]` unless set. */
     lookKinds?: string[];
+    /** Maximum relative file size difference `|a - b| / max(a, b)` from 0 to 1 for similarity matches; any size difference unless set. */
+    maxSizeDiff?: number;
+    /** Maximum absolute file size difference `|a - b|` in bytes for similarity matches; any size difference unless set. */
+    maxSizeDiffBytes?: number;
     /** Files smaller than this many bytes are left out. */
     minSize?: number;
     /** Only the items this query finds. */
     query?: string;
-    /** How alike, 0 to 1, by way: `{ looks: 0.9, video: 0.9, sound: 0.7, archive: 0.9 }` unless set. */
+    /** How alike, 0 to 1, by way: `{ looks: 0.9, covers: 0.9, video: 0.9, sound: 0.7, archive: 0.9 }` unless set. */
     thresholds?: Record<string, number>;
-    /** The ways to compare: `content` (identical files), `looks` (thumbnails that look alike: pictures, covers, first pages), `video` (frames through each video), `sound` (the first minute of each sound) and `archive` (the entries of ZIP, CBZ, EPUB and 7z files); `content` unless set. */
+    /** The ways to compare: `content` (identical files), `looks` (pictures that look alike), `covers` (thumbnails/covers of non-picture files that look alike), `video` (frames through each video), `sound` (the first minute of each sound) and `archive` (the entries of ZIP, CBZ, EPUB and 7z files); `content` unless set. */
     ways?: string[];
     /** Compare those items with every item in the library, not only with each other: copies of them anywhere. */
     withLibrary?: boolean;
@@ -1258,6 +1275,8 @@ declare namespace Curio {
     combine?: boolean;
     /** Up to 1000 groups. */
     groups: ({ identical?: (string | number)[]; keep: string | number; remove: (string | number)[] })[];
+    /** Rename a kept managed copy to a removed copy's name when stripping a trailing copy suffix such as ` (2)` matches it; false unless set. */
+    rename?: boolean;
     /** The library to use: its id from library.list, its folder or its name. Without it, the library of the most recently used window. */
     library?: string;
   }
@@ -2266,6 +2285,8 @@ declare namespace Curio {
     archive: {
       /** What a ZIP, CBZ, EPUB, 7z or CB7 item holds, in reading order (folder by folder, `page2` before `page10`), each entry with its size and whether it is a picture; pictures with the size they show at and whether they move, read from their first bytes (in a 7z, once it has been unpacked for reading), unless `sizes` is false. Needs files.read. Takes library. */
       list(params: ArchiveListParams): Promise<{ entries: { name: string; size: number; picture: boolean; width?: number; height?: number; animated?: boolean }[] }>;
+      /** Compare two ZIP, CBZ, EPUB, 7z or CB7 items by entry CRC-32 and uncompressed size: counts of shared and unique entries plus up to 500 entries per group. Needs files.read. Takes library. */
+      compare(params: ArchiveCompareParams): Promise<{ similarity: number; aCount: number; bCount: number; sharedCount: number; onlyACount: number; onlyBCount: number; shared: { nameA: string; nameB: string; size: number }[]; onlyA: { name: string; size: number }[]; onlyB: { name: string; size: number }[] }>;
       /** One entry of an archive item; over HTTP the answer is the entry itself. Needs files.read. Takes library. */
       entry(params: ArchiveEntryParams): Promise<Blob>;
       /** An address a plugin's page shows an archive's entry from, as `<img>` takes it; with `size` a picture comes scaled to that long edge, as item.previewUrl does. Needs files.read. Plugin pages only. */
@@ -2274,7 +2295,7 @@ declare namespace Curio {
       create(params: ArchiveCreateParams): Promise<Added>;
     };
     duplicates: {
-      /** Look for duplicates as a job: identical files, and with other `ways` pictures, videos, sounds and archives that look or sound alike; the hashes and fingerprints it works out are kept for the next search. The job's result is the groups, each member matching every other one, and what couldn't be compared; job.finished tells when it is there. A search already running in the library stops. Needs metadata.read. Takes library. */
+      /** Look for duplicates as a job: identical files, and with other `ways` pictures, covers, videos, sounds and archives that look or sound alike; the hashes and fingerprints it works out are kept for the next search. The job's result is the groups, each member matching every other one, and what couldn't be compared; job.finished tells when it is there. A search already running in the library stops. Needs metadata.read. Takes library. */
       find(params?: DuplicatesFindParams): Promise<{ job: string }>;
       /** Keep one item of each group and move the others to the trash, the kept one first taking their tags, folders, best rating, notes, source address and user fields it hasn't any of. Each group is checked first: one whose kept item is gone, or a copy said to be identical that changed, is left as it is. Needs metadata.write. Takes library. */
       resolve(params: DuplicatesResolveParams): Promise<{ removed: number; kept: number; skipped: { id: string; reason: string }[] }>;

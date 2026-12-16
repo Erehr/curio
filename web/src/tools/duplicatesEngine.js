@@ -1,20 +1,31 @@
 // The duplicate finder's page logic, without the page: groups as the search answers them, which member each rule keeps, how members match the kept one, and what removing the others frees.
 
-export const WAYS = ['content', 'looks', 'video', 'sound', 'archive']
+export const WAYS = ['content', 'looks', 'covers', 'video', 'sound', 'archive']
 /** The loosest similarity the search takes for each way, and the one unless set. */
-export const RANGE = { looks: [0.8, 0.9], video: [0.7, 0.9], sound: [0.4, 0.7], archive: [0.5, 0.9] }
+export const RANGE = { looks: [0.8, 0.9], covers: [0.8, 0.9], video: [0.7, 0.9], sound: [0.4, 0.7], archive: [0.5, 0.9] }
+export const MIN_SIZE_UNITS = ['kb', 'mb']
+export const SIZE_DIFF_UNITS = ['kb', 'mb', 'pct']
 
 /** The settings as last used, with what is missing filled in. */
 export function complete(v = {}) {
   const ways = v.ways || {}
   const way = (w, on) => ({ on: ways[w]?.on ?? on, t: Math.min(1, Math.max(RANGE[w]?.[0] ?? 1, ways[w]?.t ?? RANGE[w]?.[1] ?? 1)) })
+  const minSizeUnit = MIN_SIZE_UNITS.includes(v.minSizeUnit) ? v.minSizeUnit : 'kb'
+  const minSize = Math.max(0, Number(v.minSize ?? v.minKb) || 0)
+  const sizeDiffUnit = SIZE_DIFF_UNITS.includes(v.sizeDiffUnit) ? v.sizeDiffUnit : 'kb'
+  const rawDiff = v.sizeDiff == null || v.sizeDiff === '' ? null : Math.max(0, Number(v.sizeDiff))
+  const sizeDiff = rawDiff != null && Number.isFinite(rawDiff) ? (sizeDiffUnit === 'pct' ? Math.min(100, rawDiff) : rawDiff) : null
   return {
-    ways: { content: way('content', true), looks: { ...way('looks', true), others: ways.looks?.others ?? true }, video: way('video', false), sound: way('sound', false), archive: way('archive', false) },
+    ways: { content: way('content', true), looks: way('looks', true), covers: { ...way('covers', false), sameExt: ways.covers?.sameExt ?? true }, video: way('video', false), sound: way('sound', false), archive: way('archive', false) },
     scope: ['library', 'shown', 'selected', 'folder'].includes(v.scope) ? v.scope : 'library',
     against: v.against === 'library' ? 'library' : 'each',
-    minKb: Math.max(0, Number(v.minKb) || 0),
+    minSize,
+    minSizeUnit,
+    sizeDiff,
+    sizeDiffUnit,
     keep: KEEP_RULES.some((r) => r.value === v.keep) ? v.keep : 'biggest',
     combine: v.combine !== false,
+    rename: v.rename !== false,
   }
 }
 
@@ -22,7 +33,9 @@ export function complete(v = {}) {
 export function findArgs(s) {
   const on = WAYS.filter((w) => s.ways[w].on)
   const thresholds = Object.fromEntries(on.filter((w) => w !== 'content').map((w) => [w, s.ways[w].t]))
-  return { ways: on, thresholds, ...(s.ways.looks.on && !s.ways.looks.others ? { lookKinds: ['image'] } : {}), ...(s.minKb ? { minSize: Math.round(s.minKb * 1024) } : {}) }
+  const min = s.minSize ? { minSize: Math.round(s.minSize * (s.minSizeUnit === 'mb' ? 1048576 : 1024)) } : {}
+  const diff = s.sizeDiff == null ? {} : s.sizeDiffUnit === 'pct' ? { maxSizeDiff: Math.min(100, s.sizeDiff) / 100 } : { maxSizeDiffBytes: Math.round(s.sizeDiff * (s.sizeDiffUnit === 'mb' ? 1048576 : 1024)) }
+  return { ways: on, thresholds, ...(s.ways.covers.on ? { coverSameExt: !!s.ways.covers.sameExt } : {}), ...min, ...diff }
 }
 
 /** A search's group made ready for the page: its members with their items, the links between them by pair, and whether all of them are identical. */
@@ -45,12 +58,17 @@ export function relation(g, i, j) {
   return g.links.get(pairKey(i, j)) || null
 }
 
-/** The best similarity in a group that isn't identical, for sorting and its label. */
+/** The strongest match way and similarity in a group, for its label. */
+export function matchInfo(g) {
+  if (g.identical) return { way: 'content', score: 1 }
+  let best = null
+  for (const l of g.links.values()) if (!best || l.score > best.score || (l.score === best.score && WAYS.indexOf(l.way) < WAYS.indexOf(best.way))) best = l
+  return best || { way: 'looks', score: 1 }
+}
+
+/** The best similarity in a group that isn't identical, for sorting. */
 export function likeness(g) {
-  if (g.identical) return 1
-  let best = 0
-  for (const l of g.links.values()) best = Math.max(best, l.score)
-  return best || 1
+  return matchInfo(g).score
 }
 
 const pixels = (it) => (it?.width || 0) * (it?.height || 0)

@@ -5,10 +5,11 @@ use crate::core::duplicates::Store;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use crate::core::db::{Db, DbResult};
-use crate::core::model::AssetId;
+use crate::core::model::{AssetId, AssetKind};
 use crate::core::duplicates::fingerprints::Look;
 use crate::core::duplicates::PLAIN_BUCKET;
 use crate::core::duplicates::Way;
+use crate::core::duplicates::sizes_within;
 use crate::core::duplicates::write_back;
 use crate::core::duplicates::in_parallel;
 use crate::core::duplicates::Progress;
@@ -20,20 +21,22 @@ use crate::core::duplicates::Search;
 struct LookNode {
     id: AssetId,
     aspect: f32,
+    size: i64,
+    ext: String,
     look: Look,
     mine: bool,
 }
 
 /// Thumbnails' looks, those older than their thumbnails made again from the thumbnail files; pairs found by multi-index hashing over the DCT hash's four 16-bit parts, then confirmed by the rest of the look. Answers how many looks were compared.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn looks(db: &Db, ctx: &dyn Store, s: &Search, u: &Universe, threshold: f64, graph: &mut Graph, found: &mut Found, stop: &AtomicBool, progress: &Progress) -> DbResult<usize> {
+pub(super) fn looks(db: &Db, ctx: &dyn Store, s: &Search, u: &Universe, way: Way, kinds: &[AssetKind], same_ext: bool, threshold: f64, graph: &mut Graph, found: &mut Found, stop: &AtomicBool, progress: &Progress) -> DbResult<usize> {
     progress(0.0, 0.0, "Reading thumbnails' looks");
-    if s.look_kinds.is_empty() {
+    if kinds.is_empty() {
         return Ok(0);
     }
-    let kinds = s.look_kinds.iter().map(|k| format!("'{}'", k.as_str())).collect::<Vec<_>>().join(",");
+    let kinds = kinds.iter().map(|k| format!("'{}'", k.as_str())).collect::<Vec<_>>().join(",");
     let sql = format!(
-        "SELECT a.id, a.aspect, a.thumb_state, a.thumb_ver, f.ver, f.src, f.key, f.data, {}, CASE WHEN f.src IS a.thumb_ver AND f.ver = {} THEN NULL ELSE uid_text(a.uid) END
+        "SELECT a.id, a.aspect, a.thumb_state, a.thumb_ver, f.ver, f.src, f.key, f.data, {}, CASE WHEN f.src IS a.thumb_ver AND f.ver = {} THEN NULL ELSE uid_text(a.uid) END, a.size, lower(a.ext)
          FROM assets a LEFT JOIN fingerprints f ON f.asset_id = a.id AND f.kind = {} WHERE {} AND a.kind IN ({kinds}) AND a.size >= ?",
         u.mine(),
         fingerprints::version(fingerprints::LOOK),
@@ -41,13 +44,15 @@ pub(super) fn looks(db: &Db, ctx: &dyn Store, s: &Search, u: &Universe, threshol
         u.filter()
     );
     let mut nodes: Vec<LookNode> = Vec::new();
-    let mut stale: Vec<(AssetId, f32, i64, String, bool)> = Vec::new();
+    let mut stale: Vec<(AssetId, f32, i64, String, i64, String, bool)> = Vec::new();
     {
         let mut st = db.conn.prepare(&sql).map_err(|e| e.to_string())?;
         let mut rows = st.query([s.min_size]).map_err(|e| e.to_string())?;
         while let Some(r) = rows.next().map_err(|e| e.to_string())? {
             let (id, aspect, state, ver): (AssetId, f64, i64, i64) = (r.get(0).map_err(|e| e.to_string())?, r.get(1).map_err(|e| e.to_string())?, r.get(2).map_err(|e| e.to_string())?, r.get(3).map_err(|e| e.to_string())?);
             let mine = r.get::<_, i64>(8).map_err(|e| e.to_string())? != 0;
+            let size: i64 = r.get(10).map_err(|e| e.to_string())?;
+            let ext: String = r.get(11).map_err(|e| e.to_string())?;
             if state != 1 {
                 // a thumbnail that failed for good is no thumbnail to wait for
                 found.no_thumbnail += (mine && state != 2) as usize;
@@ -58,10 +63,10 @@ pub(super) fn looks(db: &Db, ctx: &dyn Store, s: &Search, u: &Universe, threshol
                     let key: i64 = r.get(6).map_err(|e| e.to_string())?;
                     let data: Vec<u8> = r.get(7).map_err(|e| e.to_string())?;
                     if let Some(look) = Look::from_row(key, &data) {
-                        nodes.push(LookNode { id, aspect: aspect as f32, look, mine });
+                        nodes.push(LookNode { id, aspect: aspect as f32, size, ext, look, mine });
                     }
                 }
-                Some(uid) => stale.push((id, aspect as f32, ver, uid, mine)),
+                Some(uid) => stale.push((id, aspect as f32, ver, uid, size, ext, mine)),
             }
         }
     }
@@ -69,14 +74,14 @@ pub(super) fn looks(db: &Db, ctx: &dyn Store, s: &Search, u: &Universe, threshol
         let total = stale.len() as u64;
         let report = |done: u64| progress(done as f64, total as f64, &format!("Reading {total} thumbnails"));
         let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).min(8);
-        let got = in_parallel(&stale, threads, stop, |_| 1, &report, |(_, _, ver, uid, _)| fingerprints::look_of_file(&crate::core::thumbs::thumb_path(ctx.thumbs(), uid, *ver)));
+        let got = in_parallel(&stale, threads, stop, |_| 1, &report, |(_, _, ver, uid, _, _, _)| fingerprints::look_of_file(&crate::core::thumbs::thumb_path(ctx.thumbs(), uid, *ver)));
         let mut keep = Vec::new();
         for (k, r) in got {
-            let (id, aspect, ver, _, mine) = &stale[k];
+            let (id, aspect, ver, _, size, ext, mine) = &stale[k];
             match r {
                 Ok(look) => {
                     keep.push((*id, look, *ver));
-                    nodes.push(LookNode { id: *id, aspect: *aspect, look, mine: *mine });
+                    nodes.push(LookNode { id: *id, aspect: *aspect, size: *size, ext: ext.clone(), look, mine: *mine });
                 }
                 // a thumbnail file gone is made again by the thumbnailer, not counted as the file's fault
                 Err(_) => found.no_thumbnail += *mine as usize,
@@ -87,13 +92,20 @@ pub(super) fn looks(db: &Db, ctx: &dyn Store, s: &Search, u: &Universe, threshol
     if stop.load(Ordering::Relaxed) {
         return Ok(nodes.len());
     }
-    progress(0.0, 0.0, &format!("Comparing {} pictures", nodes.len()));
+    let what = if way == Way::Covers { "covers" } else { "pictures" };
+    progress(0.0, 0.0, &format!("Comparing {} {what}", nodes.len()));
     let max_bits = fingerprints::max_bits(threshold);
     let pairs = near_pairs(&nodes, max_bits, u.scoped && u.with_library, &mut found.plain, stop);
     for (a, b) in pairs {
         let (x, y) = (&nodes[a], &nodes[b]);
+        if same_ext && x.ext != y.ext {
+            continue;
+        }
+        if !sizes_within(x.size, y.size, s.max_size_diff) {
+            continue;
+        }
         if fingerprints::looks_match(&x.look, &y.look, (x.aspect, y.aspect), max_bits) {
-            graph.add_link(x.id, y.id, Way::Looks, x.look.similarity(&y.look));
+            graph.add_link(x.id, y.id, way, x.look.similarity(&y.look));
         }
     }
     Ok(nodes.len())

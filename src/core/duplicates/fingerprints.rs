@@ -448,6 +448,36 @@ pub fn entries_from(data: &[u8]) -> Vec<(u32, u64)> {
     data.chunks_exact(12).map(|c| (u32::from_le_bytes([c[0], c[1], c[2], c[3]]), u64::from_le_bytes(c[4..12].try_into().unwrap_or_default()))).collect()
 }
 
+#[derive(Clone, Debug)]
+pub struct ArchiveEntry {
+    pub name: String,
+    pub crc: u32,
+    pub size: u64,
+}
+
+/// Non-empty, non-noise entries of a ZIP, CBZ, EPUB, 7z or CB7 archive in reading order with their CRC-32 and uncompressed size.
+pub fn archive_manifest(path: &Path) -> Result<Vec<ArchiveEntry>, String> {
+    let mut out: Vec<ArchiveEntry> = Vec::new();
+    if crate::core::archive::is_7z(path) {
+        let r = sevenz_rust::SevenZReader::open(path, sevenz_rust::Password::empty()).map_err(|e| format!("Not an archive Curio reads: {e}"))?;
+        for f in r.archive().files.iter().filter(|f| !f.is_directory && f.has_stream && f.has_crc && !crate::core::archive::is_noise(&f.name)) {
+            out.push(ArchiveEntry { name: f.name.clone(), crc: f.crc as u32, size: f.size });
+        }
+    } else {
+        let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
+        let mut z = zip::ZipArchive::new(std::io::BufReader::new(file)).map_err(|e| format!("Not an archive Curio reads: {e}"))?;
+        for i in 0..z.len() {
+            let Ok(f) = z.by_index_raw(i) else { continue };
+            if f.is_dir() || f.size() == 0 || crate::core::archive::is_noise(f.name()) {
+                continue;
+            }
+            out.push(ArchiveEntry { name: f.name().to_string(), crc: f.crc32(), size: f.size() });
+        }
+    }
+    out.sort_by(|a, b| crate::core::archive::reading_cmp(&a.name, &b.name));
+    Ok(out)
+}
+
 /// The share of entries two archives have in common, |A ∩ B| / |A ∪ B|; both lists sorted.
 pub fn archive_similarity(a: &[(u32, u64)], b: &[(u32, u64)]) -> f64 {
     let (mut i, mut j, mut common) = (0, 0, 0usize);

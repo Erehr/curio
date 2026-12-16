@@ -48,17 +48,27 @@ pub(super) fn item_similar(c: &Ctx, p: SimilarParams) -> ApiResult {
     })
 }
 
+fn default_true() -> bool {
+    true
+}
+
 #[derive(Deserialize, JsonSchema)]
 pub(super) struct DuplicatesParams {
-    /// The ways to compare: `content` (identical files), `looks` (thumbnails that look alike: pictures, covers, first pages), `video` (frames through each video), `sound` (the first minute of each sound) and `archive` (the entries of ZIP, CBZ, EPUB and 7z files); `content` unless set.
+    /// The ways to compare: `content` (identical files), `looks` (pictures that look alike), `covers` (thumbnails/covers of non-picture files that look alike), `video` (frames through each video), `sound` (the first minute of each sound) and `archive` (the entries of ZIP, CBZ, EPUB and 7z files); `content` unless set.
     #[serde(default)]
     ways: Option<Vec<String>>,
-    /// How alike, 0 to 1, by way: `{ looks: 0.9, video: 0.9, sound: 0.7, archive: 0.9 }` unless set.
+    /// How alike, 0 to 1, by way: `{ looks: 0.9, covers: 0.9, video: 0.9, sound: 0.7, archive: 0.9 }` unless set.
     #[serde(default)]
     thresholds: Option<HashMap<String, f64>>,
-    /// The kinds whose thumbnails `looks` compares; every kind but video and audio, which have ways of their own, unless set.
+    /// The kinds whose thumbnails `looks` compares; `["image"]` unless set.
     #[serde(default, rename = "lookKinds")]
     look_kinds: Option<Vec<String>>,
+    /// The kinds whose covers `covers` compares; every kind except `image`, `video` and `audio` unless set.
+    #[serde(default, rename = "coverKinds")]
+    cover_kinds: Option<Vec<String>>,
+    /// When true (the default), `covers` only matches files with the same extension.
+    #[serde(default = "default_true", rename = "coverSameExt")]
+    cover_same_ext: bool,
     /// Only these items.
     #[serde(default)]
     ids: Option<Vec<ItemRef>>,
@@ -74,13 +84,19 @@ pub(super) struct DuplicatesParams {
     /// Files smaller than this many bytes are left out.
     #[serde(default, rename = "minSize")]
     min_size: Option<i64>,
+    /// Maximum relative file size difference `|a - b| / max(a, b)` from 0 to 1 for similarity matches; any size difference unless set.
+    #[serde(default, rename = "maxSizeDiff")]
+    max_size_diff: Option<f64>,
+    /// Maximum absolute file size difference `|a - b|` in bytes for similarity matches; any size difference unless set.
+    #[serde(default, rename = "maxSizeDiffBytes")]
+    max_size_diff_bytes: Option<i64>,
 }
 
 pub(super) fn duplicates_find(c: &Ctx, p: DuplicatesParams) -> ApiResult {
     use crate::core::duplicates::{self, Way};
     let mut ways = Vec::new();
     for w in p.ways.clone().unwrap_or_else(|| vec!["content".into()]) {
-        let way = Way::parse(&w).ok_or_else(|| bad(format!("There is no way {w}; use content, looks, video, sound or archive")))?;
+        let way = Way::parse(&w).ok_or_else(|| bad(format!("There is no way {w}; use content, looks, covers, video, sound or archive")))?;
         let t = p.thresholds.as_ref().and_then(|t| t.get(&w).copied()).unwrap_or(way.default_threshold());
         if !(0.0..=1.0).contains(&t) {
             return Err(bad(format!("The threshold for {w} is from 0 to 1")));
@@ -93,11 +109,34 @@ pub(super) fn duplicates_find(c: &Ctx, p: DuplicatesParams) -> ApiResult {
         return Err(bad("Give at least one way to compare"));
     }
     if let Some(k) = p.thresholds.as_ref().and_then(|t| t.keys().find(|k| Way::parse(k).is_none()).cloned()) {
-        return Err(bad(format!("There is no way {k}; use looks, video, sound or archive")));
+        return Err(bad(format!("There is no way {k}; use looks, covers, video, sound or archive")));
     }
+    let max_size_diff = match (p.max_size_diff, p.max_size_diff_bytes) {
+        (Some(_), Some(_)) => return Err(bad("Give either `maxSizeDiff` or `maxSizeDiffBytes`, not both")),
+        (Some(d), None) => {
+            if !(0.0..=1.0).contains(&d) {
+                return Err(bad("`maxSizeDiff` is from 0 to 1"));
+            }
+            Some(duplicates::SizeDiff::Ratio(d))
+        }
+        (None, Some(b)) => {
+            if b < 0 {
+                return Err(bad("`maxSizeDiffBytes` must be 0 or greater"));
+            }
+            Some(duplicates::SizeDiff::Bytes(b))
+        }
+        (None, None) => None,
+    };
+    let parse_kinds = |list: &[String]| -> Result<Vec<AssetKind>, ApiError> {
+        list.iter().map(|k| AssetKind::ALL.iter().copied().find(|x| x.as_str() == k).ok_or_else(|| bad(format!("There is no kind {k}")))).collect()
+    };
     let look_kinds = match &p.look_kinds {
-        Some(list) => list.iter().map(|k| AssetKind::ALL.iter().copied().find(|x| x.as_str() == k).ok_or_else(|| bad(format!("There is no kind {k}")))).collect::<Result<Vec<_>, _>>()?,
-        None => AssetKind::ALL.iter().copied().filter(|k| !matches!(k, AssetKind::Video | AssetKind::Audio)).collect(),
+        Some(list) => parse_kinds(list)?,
+        None => vec![AssetKind::Image],
+    };
+    let cover_kinds = match &p.cover_kinds {
+        Some(list) => parse_kinds(list)?,
+        None => AssetKind::ALL.iter().copied().filter(|k| !matches!(k, AssetKind::Image | AssetKind::Video | AssetKind::Audio)).collect(),
     };
     let scoped = p.ids.is_some() || p.folder.is_some() || p.query.as_deref().is_some_and(|q| !q.trim().is_empty());
     if p.with_library && !scoped {
@@ -128,7 +167,7 @@ pub(super) fn duplicates_find(c: &Ctx, p: DuplicatesParams) -> ApiResult {
     } else {
         None
     };
-    let search = duplicates::Search { ways, look_kinds, scope, with_library: p.with_library, min_size: p.min_size.unwrap_or(0).max(0) };
+    let search = duplicates::Search { ways, look_kinds, cover_kinds, cover_same_ext: p.cover_same_ext, scope, with_library: p.with_library, min_size: p.min_size.unwrap_or(0).max(0), max_size_diff };
     let (job, stop) = crate::core::api::jobs::start(c.host.events(), c.caller.plugin.as_deref(), "Looking for duplicates", 0.0);
     let (j, plugin) = (job.clone(), c.caller.plugin.clone());
     let queued = with_library(c.host, |lib| {
@@ -198,6 +237,9 @@ pub(super) struct ResolveParams {
     /// The kept item takes its copies' tags, folders, best rating, notes, source address and user fields; true unless set.
     #[serde(default)]
     combine: Option<bool>,
+    /// Rename a kept managed copy to a removed copy's name when stripping a trailing copy suffix such as ` (2)` matches it; false unless set.
+    #[serde(default)]
+    rename: Option<bool>,
 }
 
 pub(super) fn duplicates_resolve(c: &Ctx, p: ResolveParams) -> ApiResult {
@@ -216,8 +258,9 @@ pub(super) fn duplicates_resolve(c: &Ctx, p: ResolveParams) -> ApiResult {
         plan.extend(settle);
     }
     let combine = p.combine.unwrap_or(true);
+    let rename = p.rename.unwrap_or(false);
     let kept = plan.len();
-    let removed = if plan.is_empty() { 0 } else { write_for(c, move |db| crate::core::duplicates::resolution::settle(db, &plan, combine))? };
+    let removed = if plan.is_empty() { 0 } else { write_for(c, move |db| crate::core::duplicates::resolution::settle(db, &plan, combine, rename))? };
     let names: HashMap<AssetId, String> = read(c.host, |db| Ok(db.uids(&skipped.iter().map(|s| s.0).collect::<Vec<_>>())?.into_iter().collect()))?;
     let skipped: Vec<Value> = skipped.iter().map(|(id, why)| json!({"id": names.get(id).cloned().unwrap_or_default(), "reason": why})).collect();
     Ok(json!({"removed": removed, "kept": kept, "skipped": skipped}))

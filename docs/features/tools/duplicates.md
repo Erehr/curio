@@ -27,40 +27,42 @@ Assets in **Trash**, companion files grouped inside another asset and missing or
 
 ## Match methods
 
-Turn on any combination of Curio's five comparison methods:
+Turn on any combination of Curio's six comparison methods:
 
 | Method | How it compares | Scope |
 |---|---|---|
 | **Identical assets** | Full BLAKE3 hash for files sharing an exact byte size | **Finds:** Exact byte-for-byte copies under any filename or extension.<br>**Skips:** Re-encoded or edited copies. |
-| **Similar pictures** | Perceptual thumbnail fingerprint (DCT hash, gradient hash and quarter-color balance) | **Finds:** Resized, recompressed and format-converted pictures (plus covers when **Covers of other files** is on).<br>**Skips:** Crops, rotations, mirrors, recolored edits or different aspect ratios. |
+| **Similar images** | Perceptual thumbnail fingerprint (DCT hash, gradient hash and quarter-color balance) | **Finds:** Resized, recompressed and format-converted images.<br>**Skips:** Crops, rotations, mirrors, recolored edits or different aspect ratios. |
+| **Similar covers** | Perceptual cover thumbnail fingerprint for non-image assets (books, comics, PDFs, fonts, 3D models and archives) | **Finds:** Different copies or recompressed editions sharing a matching cover. Restricts to matching file extensions by default (**Same file extension only**).<br>**Skips:** Loose images, videos and audio files. |
 | **Similar videos** | Six sampled frames spread across the clip (requires FFmpeg) | **Finds:** Same clip at different resolutions, bitrates or containers.<br>**Skips:** Heavily trimmed or re-edited cuts. |
-| **Similar sounds** | Acoustic fingerprint of the first minute from audio onset (requires FFmpeg) | **Finds:** Same recording at different bitrates, formats or loudness.<br>**Skips:** Recordings starting at a different offset or live takes. |
-| **Same archive contents** | CRC-32 and size of every entry inside ZIP, CBZ, EPUB, 7z or CB7 | **Finds:** Repacked or renamed archives, or archives differing by a few entries.<br>**Skips:** Archives whose inner images were recompressed (use *Similar pictures* on covers instead). |
+| **Similar audio** | Acoustic fingerprint of the first minute from audio onset (requires FFmpeg) | **Finds:** Same recording at different bitrates, formats or loudness.<br>**Skips:** Recordings starting at a different offset or live takes. |
+| **Same archive** | CRC-32 and uncompressed size of every entry inside ZIP, CBZ, EPUB, 7z or CB7 | **Finds:** Repacked or renamed archives, or archives differing by a few entries.<br>**Skips:** Archives whose inner images were recompressed (use *Similar covers* instead). |
 
 !!! warning "Only *Identical assets* proves byte equality"
     Perceptual methods show candidates for your review. Curio never removes similar assets unless you include their group.
 
 Curio caches hashes and fingerprints in SQLite and invalidates them only when a file or thumbnail changes, so repeat scans finish faster.
 
-## Thresholds
+## Thresholds and filters
 
 - Each similarity method has its own **Similarity** threshold slider.
-- Enable **Covers of other files** under **Similar pictures** to compare books, comics, PDFs, fonts and 3D models by their rendered covers.
-- Set **Skip files under** to ignore files below a minimum size in KB.
+- Under **Similar covers**, leave **Same file extension only** checked to avoid matching different formats (such as `.cbz` against `.epub`), or uncheck it to compare covers across formats.
+- Set **Skip files under** (in **KB** or **MB**) to ignore files below a minimum size.
+- Set **Max size difference** (in **KB**, **MB**, or **%** of the larger file) to ignore similarity matches whose file sizes differ by more than that margin (for example, static vs animated galleries sharing a cover). Leave blank to allow any size difference.
 - Pictures without thumbnails yet are listed as omitted. Run the scan again once background thumbnailing finishes.
 
 ## Review groups
 
-Every member in a group matches every other member. Curio avoids transitive chaining so unrelated assets do not merge through an intermediate bridge. Hard links pointing to the same file on disk are labeled **same file** so you know removing one frees no disk space.
+Every member in a group matches every other member. Curio avoids transitive chaining so unrelated assets do not merge through an intermediate bridge. Each group is labeled with how it matched (**Identical**, **Image % similar**, **Cover % similar**, **Video % similar**, **Audio % similar**, or **% shared files**).
 
-- **Row view & Details view**: Click any thumbnail in a group row to mark it as **Keep**. Toggle **Details** in the toolbar to compare the kept copy against another member in side-by-side, slider or difference mode alongside a property comparison table.
-- **Included vs excluded**: Groups whose members are all **Identical** start checked (**Included**). Groups with perceptual matches start unchecked until you include them or pick a copy to keep.
-- **Keep rule**: Choose an automatic rule in the toolbar (**Biggest picture**, **Largest file**, **Smallest file**, **Added first**, **Added last**, **Best rated**, **Copied into the library**, **Linked in place** or **In a folder**). Click any member to override the rule, or uncheck **Remove** in Details to keep multiple copies.
-- **Keyboard navigation**: Use ++up++ and ++down++ to move between groups, ++space++ to toggle inclusion and ++1++–++9++ to keep a member. Press ++ctrl+enter++ to scan or move copies to Trash and ++escape++ to close.
+- **Details & comparison**: Click a group to inspect its members alongside a **Preview**, **Side by side**, **Slider** or **Difference** view. When comparing two supported archives (ZIP, CBZ, EPUB, 7z or CB7), switch to **Contents** to inspect byte-identical (`CRC-32 + size`) and differing entries between the kept copy and the compared copy.
+- **Member properties & quick open**: The Details table shows file size alongside image resolution, video resolution and duration, audio duration and bitrate, or page count for comics, PDFs and ebooks, highlighting differences from the kept copy. Double-click any row to open that asset in a new viewer window.
+- **Keep rule**: Choose an automatic rule in the toolbar (**Highest resolution**, **Largest file**, **Smallest file**, **Oldest**, **Newest**, **Highest rating**, **Managed copy**, **Linked copy** or **In folder**). Click any member's thumbnail or radio button to override the rule, or click **×** to exclude a copy from the current results.
+- **Keyboard navigation**: Use ++up++ and ++down++ to move between groups and ++1++–++9++ to keep a member. Press ++ctrl+enter++ to scan or move copies to Trash and ++escape++ to close Details or the window.
 
 ## Skip
 
-Click the **×** button on a group (or on one member in **Details**) to dismiss it from the current results without changing the library. Skipped pairs return on future scans. Click **Select in Curio** in Details to highlight the group's assets in the main window.
+Click the **×** button on a group (or on one member in **Details**) to dismiss it from the current results without changing the library. Skipped pairs return on future scans.
 
 ## Ignore list
 
@@ -71,5 +73,6 @@ The **Duplicates** window only supports temporary skipping for the current sessi
 Click **Move to the trash** and confirm to process every included group:
 
 1. **Safety recheck**: Verifies the kept file exists and identical copies still match byte-for-byte (full bytes up to 8 MiB; sampled above 8 MiB). Changed groups are skipped and reported.
-2. **Metadata merge**: When **Combine tags, folders and ratings** is on, Curio copies missing tags, folders, ratings, notes, source URLs and empty user fields onto the kept asset. Existing values and file-extracted metadata stay untouched.
-3. **Trash**: Moves non-kept copies to Curio's **Trash** (recoverable with **Restore**). In managed `files/` storage, folders that held removed copies receive hard links to the kept copy and space is freed when you empty Trash. Linked location originals stay on disk.
+2. **Metadata merge**: When **Combine metadata** is on, Curio copies missing tags, folders, ratings, notes, source URLs and empty user fields onto the kept asset. Existing values and file-extracted metadata stay untouched.
+3. **Copy suffix cleanup**: When **Strip copy suffix** is on and the kept file is in managed storage, Curio renames it to a removed copy's filename if stripping a trailing copy suffix (` (2)`, ` #2`, ` - 2`, `_2`) matches that removed copy.
+4. **Trash**: Moves non-kept copies to Curio's **Trash** (recoverable with **Restore**). In managed `files/` storage, folders that held removed copies receive hard links to the kept copy and space is freed when you empty Trash. Linked location originals stay on disk.

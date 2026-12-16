@@ -30,18 +30,20 @@ use crate::core::duplicates::scope::Universe;
 pub enum Way {
     Content,
     Looks,
+    Covers,
     Video,
     Sound,
     Archive,
 }
 
 impl Way {
-    pub const ALL: [Way; 5] = [Way::Content, Way::Looks, Way::Video, Way::Sound, Way::Archive];
+    pub const ALL: [Way; 6] = [Way::Content, Way::Looks, Way::Covers, Way::Video, Way::Sound, Way::Archive];
 
     pub fn name(self) -> &'static str {
         match self {
             Way::Content => "content",
             Way::Looks => "looks",
+            Way::Covers => "covers",
             Way::Video => "video",
             Way::Sound => "sound",
             Way::Archive => "archive",
@@ -56,7 +58,7 @@ impl Way {
     pub fn default_threshold(self) -> f64 {
         match self {
             Way::Content => 1.0,
-            Way::Looks | Way::Video => crate::core::consts::SIMILAR_THRESHOLD,
+            Way::Looks | Way::Covers | Way::Video => crate::core::consts::SIMILAR_THRESHOLD,
             Way::Sound => DEFAULT_SOUND_THRESHOLD,
             Way::Archive => DEFAULT_ARCHIVE_THRESHOLD,
         }
@@ -66,7 +68,7 @@ impl Way {
     pub fn loosest(self) -> f64 {
         match self {
             Way::Content => 1.0,
-            Way::Looks => 0.8,
+            Way::Looks | Way::Covers => 0.8,
             Way::Video => 0.7,
             Way::Sound => 0.4,
             Way::Archive => 0.5,
@@ -89,18 +91,46 @@ const WRITE_BATCH: usize = 500;
 const HASH_THREADS: usize = 4;
 const FFMPEG_THREADS: usize = 3;
 
+/// Allowed file size difference between two similarity matches: a relative share of the larger file, or an absolute byte gap.
+#[derive(Clone, Copy, Debug)]
+pub enum SizeDiff {
+    Ratio(f64),
+    Bytes(i64),
+}
+
 #[derive(Clone, Debug)]
 pub struct Search {
     /// The ways to compare, each with its similarity (1 for identical files).
     pub ways: Vec<(Way, f64)>,
-    /// The kinds whose thumbnails are compared by their looks.
+    /// The kinds whose thumbnails `looks` compares.
     pub look_kinds: Vec<AssetKind>,
+    /// The kinds whose covers `covers` compares.
+    pub cover_kinds: Vec<AssetKind>,
+    /// Whether `covers` only matches files sharing the same extension.
+    pub cover_same_ext: bool,
     /// The items compared; every item when None.
     pub scope: Option<Vec<AssetId>>,
     /// The scope compared with every item, not only with itself.
     pub with_library: bool,
     /// Files smaller than this are left out.
     pub min_size: i64,
+    /// Maximum allowed file size difference for similarity matches, when set.
+    pub max_size_diff: Option<SizeDiff>,
+}
+
+/// Whether two file sizes are within the optional difference limit.
+pub(super) fn sizes_within(a: i64, b: i64, max_diff: Option<SizeDiff>) -> bool {
+    match max_diff {
+        None => true,
+        Some(SizeDiff::Bytes(limit)) => (a - b).abs() <= limit,
+        Some(SizeDiff::Ratio(tol)) => {
+            let hi = a.max(b);
+            if hi <= 0 {
+                return a == b;
+            }
+            (a - b).abs() as f64 / hi as f64 <= tol + 1e-9
+        }
+    }
 }
 
 impl Search {
@@ -180,17 +210,21 @@ pub fn find(db: &Db, ctx: &dyn Store, s: &Search, stop: &AtomicBool, progress: &
         found.checked.push((Way::Content, n));
     }
     if let Some(t) = s.threshold(Way::Looks).filter(|_| !stop.load(Ordering::Relaxed)) {
-        let n = looks(db, ctx, s, &u, t, &mut graph, &mut found, stop, progress)?;
+        let n = looks(db, ctx, s, &u, Way::Looks, &s.look_kinds, false, t, &mut graph, &mut found, stop, progress)?;
         found.checked.push((Way::Looks, n));
+    }
+    if let Some(t) = s.threshold(Way::Covers).filter(|_| !stop.load(Ordering::Relaxed)) {
+        let n = looks(db, ctx, s, &u, Way::Covers, &s.cover_kinds, s.cover_same_ext, t, &mut graph, &mut found, stop, progress)?;
+        found.checked.push((Way::Covers, n));
     }
     for (way, kind) in [(Way::Video, "video"), (Way::Sound, "audio")] {
         if let Some(t) = s.threshold(way).filter(|_| !stop.load(Ordering::Relaxed)) {
-            let n = media(db, ctx, &u, s.min_size, way, kind, t, &mut graph, &mut found, &mut problems, stop, progress)?;
+            let n = media(db, ctx, &u, s.min_size, s.max_size_diff, way, kind, t, &mut graph, &mut found, &mut problems, stop, progress)?;
             found.checked.push((way, n));
         }
     }
     if let Some(t) = s.threshold(Way::Archive).filter(|_| !stop.load(Ordering::Relaxed)) {
-        let n = archives(db, ctx, &u, s.min_size, t, &mut graph, &mut problems, stop, progress)?;
+        let n = archives(db, ctx, &u, s.min_size, s.max_size_diff, t, &mut graph, &mut problems, stop, progress)?;
         found.checked.push((Way::Archive, n));
     }
     found.stopped = stop.load(Ordering::Relaxed);

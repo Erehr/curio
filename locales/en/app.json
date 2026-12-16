@@ -3557,20 +3557,24 @@
           "hint": "The same bytes, whatever the name or format."
         },
         "looks": {
-          "title": "Similar pictures",
-          "hint": "Resized or converted copies, by thumbnail. Not crops, turns or mirror images."
+          "title": "Similar images",
+          "hint": "Resized or re-encoded copies, by thumbnail. Excludes crops, rotations and mirrors."
+        },
+        "covers": {
+          "title": "Similar covers",
+          "hint": "Books, comics, PDFs, fonts and 3D models with matching cover thumbnails."
         },
         "video": {
           "title": "Similar videos",
-          "hint": "The same clip at another size or format."
+          "hint": "Same clip at another resolution or format."
         },
         "sound": {
-          "title": "Similar sounds",
-          "hint": "The same recording at another bit rate or format."
+          "title": "Similar audio",
+          "hint": "Same recording at another bitrate or format."
         },
         "archive": {
-          "title": "Same archive contents",
-          "hint": "ZIP, CBZ, EPUB and 7z files holding the same files."
+          "title": "Same archive",
+          "hint": "ZIP, CBZ, EPUB and 7z files sharing byte-identical entries."
         }
       },
       "use": "Use {way}",
@@ -3583,7 +3587,8 @@
         "preview": "Preview",
         "side": "Side by side",
         "slider": "Slider",
-        "difference": "Difference"
+        "difference": "Difference",
+        "contents": "Contents"
       },
       "scope": {
         "label": "Scan",
@@ -3603,8 +3608,14 @@
       },
       "similarity": "Similarity",
       "similarityAt": "Similarity {percent}",
-      "covers": "Covers of other files",
+      "sameExt": "Same file extension only",
       "minSize": "Skip files under",
+      "minSizeUnit": "Minimum file size unit",
+      "sizeDiff": "Max size difference",
+      "sizeDiffAny": "Any",
+      "sizeDiffUnit": "Max size difference unit",
+      "sizeDiffHint": "Ignore similarity matches whose file sizes differ by more than this amount (in KB, MB, or % of the larger file). Leave blank for any size.",
+      "percentUnit": "%",
       "find": "Find duplicates",
       "scanning": "Scanning",
       "starting": "Starting",
@@ -3617,15 +3628,15 @@
         "pick": "Keep the copies in a folder",
         "inFolder": "In {folder}",
         "rules": {
-          "biggest": "Biggest picture",
+          "biggest": "Highest resolution",
           "largest": "Largest file",
           "smallest": "Smallest file",
-          "oldest": "Added first",
-          "newest": "Added last",
-          "rated": "Best rated",
-          "store": "Copied into the library",
-          "linked": "Linked in place",
-          "folder": "In a folder"
+          "oldest": "Oldest",
+          "newest": "Newest",
+          "rated": "Highest rating",
+          "store": "Managed copy",
+          "linked": "Linked copy",
+          "folder": "In folder"
         },
         "this": "Keep this",
         "kept": "Kept",
@@ -3633,11 +3644,11 @@
         "keptNamed": "Kept: {name}"
       },
       "sorts": {
-        "label": "Order",
-        "space": "Most space first",
-        "copies": "Most copies first",
-        "alike": "Least alike first",
-        "name": "By name"
+        "label": "Sort",
+        "space": "Space freed",
+        "copies": "Copy count",
+        "alike": "Lowest similarity",
+        "name": "Name"
       },
       "confirm": {
         "title": "Move {count} duplicate to the trash? | Move {count} duplicates to the trash?",
@@ -3668,11 +3679,39 @@
       },
       "group": {
         "identical": "Identical",
-        "alike": "{percent} alike"
+        "looks": "Image {percent} similar",
+        "covers": "Cover {percent} similar",
+        "video": "Video {percent} similar",
+        "sound": "Audio {percent} similar",
+        "archive": "{percent} shared files"
       },
       "detail": {
         "compare": "Compare",
-        "linked": "Linked in place"
+        "linked": "Linked in place",
+        "pages": "{count} page | {count} pages",
+        "kbps": "{n} kbps"
+      },
+      "archive": {
+        "loading": "Reading archive entries",
+        "summary": "{percent} shared ({shared} identical, {onlyA} only in kept, {onlyB} only in copy)",
+        "filter": {
+          "diff": "Differences ({count})",
+          "shared": "Identical ({count})",
+          "all": "All ({count})"
+        },
+        "state": {
+          "shared": "Identical",
+          "onlyA": "Only in kept",
+          "onlyB": "Only in copy"
+        },
+        "columns": {
+          "status": "Match",
+          "entry": "File",
+          "size": "Size"
+        },
+        "emptyDiff": "Every entry in these two archives matches byte-for-byte.",
+        "emptyShared": "These two archives share no byte-identical entries.",
+        "truncated": "Showing the first {shown} of {total} entries in this view."
       },
       "columns": {
         "copies": "Copies",
@@ -3681,7 +3720,6 @@
         "name": "Name",
         "size": "Size",
         "added": "Added",
-        "removeNamed": "Remove {name}",
         "itemsCount": "Items ({count})"
       },
       "empty": {
@@ -3696,10 +3734,12 @@
         "stay": "{count} file linked in place stays where it is | {count} files linked in place stay where they are"
       },
       "foot": {
-        "combine": "Combine tags, folders and ratings",
-        "combineHint": "The kept item also takes notes, a source address and user fields it has none of. Its own values stay.",
-        "apply": "Move {count} duplicate to the trash | Move {count} duplicates to the trash",
-        "applyNone": "Move to the trash",
+        "combine": "Combine metadata",
+        "combineHint": "Copy tags, folders, ratings, notes, source URL and empty custom fields from removed copies onto the kept asset.",
+        "rename": "Strip copy suffix",
+        "renameHint": "Rename a kept managed file to the removed copy's name when it ends in a copy suffix such as (2).",
+        "apply": "Trash {count} duplicate | Trash {count} duplicates",
+        "applyNone": "Move to trash",
         "clear": "Clear"
       }
     },

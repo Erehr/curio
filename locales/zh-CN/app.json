@@ -3573,6 +3573,10 @@
           "title": "相似图片",
           "hint": "通过缩略图查找缩放或转换格式后的副本。裁剪、旋转和镜像的图片不在此范围内。"
         },
+        "covers": {
+          "title": "相似封面",
+          "hint": "封面缩略图相近的电子书、漫画、PDF、字体和 3D 模型。"
+        },
         "video": {
           "title": "相似视频",
           "hint": "同一段视频的不同尺寸或格式。"
@@ -3582,8 +3586,8 @@
           "hint": "同一录音的不同码率或格式。"
         },
         "archive": {
-          "title": "内容相同的压缩包",
-          "hint": "包含相同文件的 ZIP、CBZ、EPUB 或 7z 文件。"
+          "title": "相同压缩包",
+          "hint": "包含字节完全相同条目的 ZIP、CBZ、EPUB 或 7z 文件。"
         }
       },
       "use": "使用 {way}",
@@ -3596,7 +3600,8 @@
         "preview": "预览",
         "side": "并排",
         "slider": "滑块对比",
-        "difference": "差异"
+        "difference": "差异",
+        "contents": "内容"
       },
       "scope": {
         "label": "扫描",
@@ -3616,8 +3621,14 @@
       },
       "similarity": "相似度",
       "similarityAt": "相似度 {percent}",
-      "covers": "其他文件的封面",
+      "sameExt": "仅限相同文件扩展名",
       "minSize": "跳过小于此大小的文件",
+      "minSizeUnit": "最小文件大小单位",
+      "sizeDiff": "最大体积差异",
+      "sizeDiffAny": "不限",
+      "sizeDiffUnit": "最大体积差异单位",
+      "sizeDiffHint": "忽略文件体积差超过此数值（KB、MB 或较大文件的百分比）的相似匹配。留空则不限制大小差异。",
+      "percentUnit": "%",
       "find": "查找重复项",
       "scanning": "正在扫描",
       "starting": "正在启动",
@@ -3630,15 +3641,15 @@
         "pick": "选择优先保留副本的文件夹",
         "inFolder": "位于 {folder}",
         "rules": {
-          "biggest": "像素最多的图片",
-          "largest": "体积最大的文件",
+          "biggest": "最高分辨率",
+          "largest": "最大文件",
           "smallest": "最小文件",
           "oldest": "最早添加",
-          "newest": "最近添加",
+          "newest": "最新添加",
           "rated": "最高评分",
-          "store": "资料库中的托管副本",
-          "linked": "就地链接的文件",
-          "folder": "位于指定文件夹"
+          "store": "托管副本",
+          "linked": "链接副本",
+          "folder": "指定文件夹"
         },
         "this": "保留此项",
         "kept": "已保留",
@@ -3646,11 +3657,11 @@
         "keptNamed": "已保留：{name}"
       },
       "sorts": {
-        "label": "顺序",
-        "space": "可释放空间最多的在前",
-        "copies": "副本最多的在前",
-        "alike": "相似度最低的在前",
-        "name": "按名称"
+        "label": "排序",
+        "space": "释放空间",
+        "copies": "副本数",
+        "alike": "最低相似度",
+        "name": "名称"
       },
       "confirm": {
         "title": "将 {count} 个重复项移入回收站？",
@@ -3681,11 +3692,39 @@
       },
       "group": {
         "identical": "相同",
-        "alike": "相似度 {percent}"
+        "looks": "图片相似度 {percent}",
+        "covers": "封面相似度 {percent}",
+        "video": "视频相似度 {percent}",
+        "sound": "音频相似度 {percent}",
+        "archive": "共享 {percent} 的文件"
       },
       "detail": {
-        "compare": "比较",
-        "linked": "就地链接"
+        "compare": "Compare",
+        "linked": "就地链接",
+        "pages": "{count} 页",
+        "kbps": "{n} kbps"
+      },
+      "archive": {
+        "loading": "正在读取压缩包条目",
+        "summary": "共享 {percent}（{shared} 个相同，仅保留项有 {onlyA} 个，仅副本有 {onlyB} 个）",
+        "filter": {
+          "diff": "差异（{count}）",
+          "shared": "相同（{count}）",
+          "all": "全部（{count}）"
+        },
+        "state": {
+          "shared": "相同",
+          "onlyA": "仅保留项",
+          "onlyB": "仅副本"
+        },
+        "columns": {
+          "status": "匹配",
+          "entry": "文件",
+          "size": "大小"
+        },
+        "emptyDiff": "这两个压缩包中的所有条目字节完全相同。",
+        "emptyShared": "这两个压缩包没有字节完全相同的条目。",
+        "truncated": "当前仅显示前 {shown}/{total} 个条目。"
       },
       "columns": {
         "copies": "份数",
@@ -3694,7 +3733,6 @@
         "name": "名称",
         "size": "大小",
         "added": "已添加",
-        "removeNamed": "移除 {name}",
         "itemsCount": "项目（{count}）"
       },
       "empty": {
@@ -3709,10 +3747,12 @@
         "stay": "{count} 个就地链接的文件会留在原处"
       },
       "foot": {
-        "combine": "合并标签、文件夹归属和评分",
-        "combineHint": "保留的项目也会补上原本缺少的备注、源网址和自定义字段。已有值会保留。",
-        "apply": "将 {count} 个重复项移入回收站",
-        "applyNone": "移动到回收站",
+        "combine": "合并元数据",
+        "combineHint": "将移除副本的标签、文件夹、评分、备注、源网址和未填写的自定义字段合并到保留项。",
+        "rename": "去除副本后缀",
+        "renameHint": "当保留的托管文件带有 (2) 等副本后缀且与移除副本同名时，重命名为原文件名。",
+        "apply": "移入回收站（{count}）",
+        "applyNone": "移入回收站",
         "clear": "清除"
       }
     },

@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use crate::core::db::{Db, DbResult};
 use crate::core::model::AssetId;
 use crate::core::duplicates::Way;
+use crate::core::duplicates::{sizes_within, SizeDiff};
 use crate::core::duplicates::COMMON_ENTRY;
 use crate::core::duplicates::write_back;
 use crate::core::duplicates::HASH_THREADS;
@@ -19,7 +20,7 @@ use crate::core::duplicates::scope::Universe;
 
 /// Archives by their entries, read from their directories where missing: the same contents, or the share of entries in common. Answers how many were compared.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn archives(db: &Db, ctx: &dyn Store, u: &Universe, min_size: i64, threshold: f64, graph: &mut Graph, problems: &mut Problems, stop: &AtomicBool, progress: &Progress) -> DbResult<usize> {
+pub(super) fn archives(db: &Db, ctx: &dyn Store, u: &Universe, min_size: i64, max_size_diff: Option<SizeDiff>, threshold: f64, graph: &mut Graph, problems: &mut Problems, stop: &AtomicBool, progress: &Progress) -> DbResult<usize> {
     let exts = crate::core::archive::EXTS.iter().map(|e| format!("'{e}'")).collect::<Vec<_>>().join(",");
     let sql = format!(
         "SELECT a.id, a.mtime, a.size, f.ver, f.src, f.size, f.data, {} FROM assets a LEFT JOIN fingerprints f ON f.asset_id = a.id AND f.kind = {} WHERE {} AND a.status = 0 AND a.size >= ? AND a.ext IN ({exts})",
@@ -67,7 +68,7 @@ pub(super) fn archives(db: &Db, ctx: &dyn Store, u: &Universe, min_size: i64, th
         }
         write_back(ctx, keep, |db, (id, mtime, size, key, data)| db.set_print(*id, fingerprints::ARCHIVE, *mtime, *size, *key, data));
     }
-    let nodes: Vec<(AssetId, bool, Vec<(u32, u64)>)> = rows.iter().enumerate().filter_map(|(i, r)| Some((r.id, r.mine, r.data.as_ref().map(|d| fingerprints::entries_from(d)).or_else(|| made.remove(&i))?))).collect();
+    let nodes: Vec<(AssetId, bool, i64, Vec<(u32, u64)>)> = rows.iter().enumerate().filter_map(|(i, r)| Some((r.id, r.mine, r.size, r.data.as_ref().map(|d| fingerprints::entries_from(d)).or_else(|| made.remove(&i))?))).collect();
     if stop.load(Ordering::Relaxed) {
         return Ok(nodes.len());
     }
@@ -76,10 +77,10 @@ pub(super) fn archives(db: &Db, ctx: &dyn Store, u: &Universe, min_size: i64, th
     let mut holders: HashMap<(u32, u64), Vec<(u32, u32)>> = HashMap::new();
     for (k, n) in nodes.iter().enumerate() {
         let mut i = 0;
-        while i < n.2.len() {
-            let e = n.2[i];
+        while i < n.3.len() {
+            let e = n.3[i];
             let start = i;
-            while i < n.2.len() && n.2[i] == e {
+            while i < n.3.len() && n.3[i] == e {
                 i += 1;
             }
             holders.entry(e).or_default().push((k as u32, (i - start) as u32));
@@ -95,11 +96,14 @@ pub(super) fn archives(db: &Db, ctx: &dyn Store, u: &Universe, min_size: i64, th
     }
     for ((a, b), common) in shared {
         let (x, y) = (&nodes[a as usize], &nodes[b as usize]);
-        // |A ∩ B| / |A ∪ B| can reach the threshold only with this many entries in common
-        if (common as f64) < threshold * (x.2.len() + y.2.len()) as f64 / (1.0 + threshold) - 1.0 {
+        if !sizes_within(x.2, y.2, max_size_diff) {
             continue;
         }
-        let sim = fingerprints::archive_similarity(&x.2, &y.2);
+        // |A ∩ B| / |A ∪ B| can reach the threshold only with this many entries in common
+        if (common as f64) < threshold * (x.3.len() + y.3.len()) as f64 / (1.0 + threshold) - 1.0 {
+            continue;
+        }
+        let sim = fingerprints::archive_similarity(&x.3, &y.3);
         if sim >= threshold {
             graph.add_link(x.0, y.0, Way::Archive, sim);
         }

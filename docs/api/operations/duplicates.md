@@ -1,6 +1,6 @@
 # duplicates
 
-Operations for launching asynchronous duplicate searches across five comparison methods, resolving duplicate groups with metadata merging and safety rechecks and managing persistent ignore lists. All operations target a **library**.
+Operations for launching asynchronous duplicate searches across six comparison methods, resolving duplicate groups with metadata merging and safety rechecks and managing persistent ignore lists. All operations target a **library**.
 
 ## duplicates.find {#duplicates-find}
 
@@ -18,14 +18,18 @@ Start a background duplicate-detection job (canceling any duplicate scan already
 
 | Parameter | Type | Description |
 |---|---|---|
-| `ways` | `string[]` | Comparison modes: `content` (exact BLAKE3 bytes), `looks` (perceptual thumbnails), `video` (6 sampled frames), `sound` (first minute audio fingerprint), `archive` (ZIP/CBZ/EPUB/7z entry CRC-32s). Default: `["content"]`. |
-| `thresholds` | `Record<string, number>` | Per-mode similarity thresholds (`0.0`–`1.0`). Default: `{ looks: 0.9, video: 0.9, sound: 0.7, archive: 0.9 }`. |
-| `lookKinds` | `string[]` | Item kinds compared by `looks`. Default: All except `video`/`audio`. |
+| `ways` | `string[]` | Comparison modes: `content` (exact BLAKE3 bytes), `looks` (perceptual picture thumbnails), `covers` (perceptual cover thumbnails of non-image assets), `video` (6 sampled frames), `sound` (first minute audio fingerprint), `archive` (ZIP/CBZ/EPUB/7z entry CRC-32s). Default: `["content"]`. |
+| `thresholds` | `Record<string, number>` | Per-mode similarity thresholds (`0.0`–`1.0`). Default: `{ looks: 0.9, covers: 0.9, video: 0.9, sound: 0.7, archive: 0.9 }`. |
+| `lookKinds` | `string[]` | Item kinds compared by `looks`. Default: `["image"]`. |
+| `coverKinds` | `string[]` | Item kinds compared by `covers`. Default: All except `image`, `video` and `audio`. |
+| `coverSameExt` | `boolean` | When `true`, `covers` only matches items sharing the same file extension. Default: `true`. |
 | `folder` | `number` | Limit scope to a folder and its subfolders. |
 | `ids` | `(string \| number)[]` | Limit scope to specific items. |
 | `query` | `string` | Limit scope to items matching this query. |
 | `withLibrary` | `boolean` | Compare scoped items against the entire library instead of only against each other. Default: `false`. |
 | `minSize` | `number` | Skip files smaller than this many bytes. Default: `0`. |
+| `maxSizeDiff` | `number` | Maximum relative file size difference `|a - b| / max(a, b)` (`0.0`–`1.0`) for similarity matches. Mutually exclusive with `maxSizeDiffBytes`. Default: none. |
+| `maxSizeDiffBytes` | `number` | Maximum absolute file size difference `|a - b|` in bytes (`>= 0`) for similarity matches. Mutually exclusive with `maxSizeDiff`. Default: none. |
 | `library` | `string` | Target library (ID, path or unique name). Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** `{ job: string }`. Once finished, `Job.result` holds the duplicate groups and omitted counts.
@@ -84,6 +88,7 @@ Keep one item in each duplicate group and move the remaining copies to Trash aft
 |---|---|---|
 | `groups` *(required)* | `{ keep: string \| number; remove: (string \| number)[]; identical?: (string \| number)[] }[]` | Up to `1000` groups to resolve. IDs in `identical` are byte-rechecked against `keep` before trashing. |
 | `combine` | `boolean` | Merge tags, folders, highest rating, notes, source URL and empty user custom fields from removed copies onto `keep`. Default: `true`. |
+| `rename` | `boolean` | Rename a kept managed copy to a removed copy's filename when stripping a trailing copy suffix (` (2)`, ` #2`, ` - 2`, `_2`) matches it. Default: `false`. |
 | `library` | `string` | Target library (ID, path or unique name). Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** `{ removed: number; kept: number; skipped: { id: string; reason: string }[] }`:

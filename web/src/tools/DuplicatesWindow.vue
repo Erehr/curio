@@ -5,7 +5,6 @@ import Checkbox from 'openvue/checkbox'
 import Column from 'openvue/column'
 import DataTable from 'openvue/datatable'
 import InputGroup from 'openvue/inputgroup'
-import InputGroupAddon from 'openvue/inputgroupaddon'
 import InputNumber from 'openvue/inputnumber'
 import Message from 'openvue/message'
 import ProgressBar from 'openvue/progressbar'
@@ -30,12 +29,14 @@ import AppImageCompare from '../shared/AppImageCompare.vue'
 import ToolPage from './ToolPage.vue'
 import ToolThumbnail from './ToolThumbnail.vue'
 import { asJob, itemsOf, loadRows, rows as gridRows } from './tools.js'
-import { WAYS, RANGE, KEEP_RULES, SORTS, complete, findArgs, prepare, keeper, freed, removed, settleArgs, likeness, relation, dateText } from './duplicatesEngine.js'
+import { WAYS, RANGE, KEEP_RULES, SORTS, complete, findArgs, prepare, keeper, freed, removed, settleArgs, matchInfo, relation, dateText } from './duplicatesEngine.js'
 
 // The duplicate finder: where to look and the ways to compare in the side column, the groups found beside the active one with its members compared, and moving the copies to the trash in the footer.
 const title = (way) => t(`tools.duplicates.ways.${way}.title`)
 const hint = (way) => t(`tools.duplicates.ways.${way}.hint`)
-const WAY_ICON = { content: 'copy', looks: 'photo', video: 'video', sound: 'music', archive: 'file-zip' }
+const WAY_ICON = { content: 'copy', looks: 'photo', covers: 'book', video: 'video', sound: 'music', archive: 'file-zip' }
+const ARCHIVE_EXTS = new Set(['zip', 'cbz', 'epub', '7z', 'cb7'])
+const isArchiveItem = (it) => ARCHIVE_EXTS.has((it?.ext || '').toLowerCase())
 // a count in a message: shown with its digits grouped, its form chosen by the number
 const tc = (key, n, named = {}) => t(key, { ...named, count: n.toLocaleString() }, n)
 // a score, rounded down: 99.6% alike isn't identical
@@ -45,7 +46,25 @@ const ROW_H = 4.06
 const rowPx = () => Math.round(rem(ROW_H))
 const CHUNK = 100
 const POLL_MS = 500
-const shapeText = (it) => (it?.kind === 'video' || it?.kind === 'audio' ? (it.duration ? fmtTime(it.duration) : '') : it?.width ? `${it.width} × ${it.height}` : '')
+function shapeText(it) {
+  if (!it) return ''
+  if (it.kind === 'video') {
+    const parts = []
+    if (it.width && it.height) parts.push(`${it.width} × ${it.height}`)
+    if (it.duration) parts.push(fmtTime(it.duration))
+    return parts.join(' · ')
+  }
+  if (it.kind === 'audio') {
+    const parts = []
+    if (it.duration) parts.push(fmtTime(it.duration))
+    const br = Number(it.fields?.bit_rate)
+    if (br > 0) parts.push(t('tools.duplicates.detail.kbps', { n: Math.round(br).toLocaleString() }))
+    return parts.join(' · ')
+  }
+  const pages = Number(it.fields?.pages)
+  if (pages > 0) return tc('tools.duplicates.detail.pages', Math.round(pages))
+  return it.width && it.height ? `${it.width} × ${it.height}` : ''
+}
 const placeText = (m) => [(m.item?.folders || []).map((f) => f.name).join(', '), m.store ? '' : t('tools.duplicates.detail.linked')].filter(Boolean).join(' · ')
 
 const s = reactive(complete(S.ui.duplicates || {}))
@@ -67,6 +86,10 @@ const previewIdx = ref(null)
 const show = ref('all')
 const sort = ref('space')
 const mode = ref('preview')
+const archiveFilter = ref('diff')
+const archiveState = ref({ key: null, loading: false, data: null, error: null })
+const archiveCache = new Map()
+let archiveReq = 0
 const busy = ref(null)
 const done = ref(null)
 const loading = ref(null)
@@ -152,6 +175,8 @@ async function find() {
   done.value = null
   result.value = null
   groups.value = []
+  archiveCache.clear()
+  archiveState.value = { key: null, loading: false, data: null, error: null }
   progress.value = { done: 0, total: 0, text: t('tools.duplicates.starting') }
   try {
     const r = await call('duplicates.find', args)
@@ -201,6 +226,8 @@ async function present(r) {
   active.value = null
   focus.value = null
   previewIdx.value = null
+  archiveCache.clear()
+  archiveState.value = { key: null, loading: false, data: null, error: null }
   bump()
 }
 
@@ -245,12 +272,6 @@ function setKeep(g, i) {
   g.include = true
   g.touched = true
   if (focus.value === i) focus.value = null
-  bump()
-}
-function toggleRemove(g, i) {
-  if (g.remove.has(i)) g.remove.delete(i)
-  else g.remove.add(i)
-  g.include = removed(g).length > 0
   bump()
 }
 function applyRule(rule, folderId = keepFolder.value?.id) {
@@ -315,6 +336,8 @@ function clearResults() {
   active.value = null
   focus.value = null
   previewIdx.value = null
+  archiveCache.clear()
+  archiveState.value = { key: null, loading: false, data: null, error: null }
   bump()
 }
 
@@ -331,7 +354,7 @@ async function apply() {
   const settled = new Set()
   try {
     await asJob(tc('tools.duplicates.moving', n), list, CHUNK, async (part) => {
-      const r = await call('duplicates.resolve', { groups: part.map(settleArgs), combine: s.combine })
+      const r = await call('duplicates.resolve', { groups: part.map(settleArgs), combine: s.combine, rename: s.rename })
       removedCount += r.removed
       skipped.push(...r.skipped)
       part.forEach((g) => settled.add(g))
@@ -406,6 +429,19 @@ function headKey(e, w) {
     flip(w)
   }
 }
+const minSizeUnits = computed(() => [
+  { value: 'kb', label: t('filters.units.KB') },
+  { value: 'mb', label: t('filters.units.MB') },
+])
+const sizeDiffUnits = computed(() => [
+  { value: 'kb', label: t('filters.units.KB') },
+  { value: 'mb', label: t('filters.units.MB') },
+  { value: 'pct', label: t('tools.duplicates.percentUnit') },
+])
+function setSizeDiffUnit(u) {
+  s.sizeDiffUnit = u
+  if (u === 'pct' && s.sizeDiff != null && s.sizeDiff > 100) s.sizeDiff = 100
+}
 function setThreshold(w, v) {
   s.ways[w].t = v / 100
   s.ways[w].on = true
@@ -435,7 +471,6 @@ const outcome = computed(() => {
 const showOptions = computed(() => options(['all', 'identical', 'similar'], (v) => t(`tools.duplicates.show.${v}`)))
 const sortOptions = computed(() => options(SORTS.map((x) => x.value), (v) => t(`tools.duplicates.sorts.${v}`)))
 const keepOptions = computed(() => KEEP_RULES.map((r) => ({ value: r.value, label: r.value === 'folder' && keepFolder.value ? t('tools.duplicates.keep.inFolder', { folder: keepFolder.value.name }) : t(`tools.duplicates.keep.rules.${r.value}`) })))
-const modeOptions = computed(() => options(['preview', 'side', 'slider', 'difference'], (v) => t(`tools.duplicates.modes.${v}`)))
 const againstOptions = computed(() => [{ value: 'each', label: t('tools.duplicates.against.each'), disabled: single.value }, { value: 'library', label: t('tools.duplicates.against.library') }])
 function setShow(v) {
   show.value = v
@@ -459,7 +494,8 @@ const groupRows = computed(() => {
   tick.value
   return shown.value.map((g) => {
     const f = freed(g)
-    const matchLabel = g.identical ? t('tools.duplicates.group.identical') : t('tools.duplicates.group.alike', { percent: percent(likeness(g)) })
+    const m = matchInfo(g)
+    const matchLabel = m.way === 'content' ? t('tools.duplicates.group.identical') : t(`tools.duplicates.group.${m.way}`, { percent: percent(m.score) })
     return { key: g.key, g, keepId: g.members[g.keep].id, name: g.members[g.keep].item?.name || '', matchLabel, copies: g.members.length.toLocaleString(), freedLabel: f.bytes ? sizeText(f.bytes) : '—' }
   })
 })
@@ -512,11 +548,75 @@ const detail = computed(() => {
     g,
     key: m.id,
     kept: i === g.keep,
-    removing: !g.remove.has(i),
     differs: { size: differs(i, (it) => it?.size), shape: differs(i, shapeText), added: differs(i, (it) => dateText(it?.imported)) },
   }))
-  return { g, o, p, previewImage: previewOf(pm.id), previewName: pm.item?.fileName || pm.item?.name || '', images: [previewOf(k.id), previewOf(b.id)], labels: [t('tools.duplicates.keep.keptNamed', { name: k.item?.name || '' }), b.item?.name || ''], compareKey: `${g.key}-${g.keep}-${o}`, members }
+  return { g, k, b, o, p, previewImage: previewOf(pm.id), previewName: pm.item?.fileName || pm.item?.name || '', images: [previewOf(k.id), previewOf(b.id)], labels: [t('tools.duplicates.keep.keptNamed', { name: k.item?.name || '' }), b.item?.name || ''], compareKey: `${g.key}-${g.keep}-${o}`, members }
 })
+
+const canCompareArchive = computed(() => !!(detail.value && isArchiveItem(detail.value.k.item) && isArchiveItem(detail.value.b?.item)))
+const modeOptions = computed(() => options(['preview', 'side', 'slider', 'difference', ...(canCompareArchive.value ? ['contents'] : [])], (v) => t(`tools.duplicates.modes.${v}`)))
+watch(canCompareArchive, (ok) => {
+  if (!ok && mode.value === 'contents') mode.value = 'preview'
+})
+
+const archivePair = computed(() => (mode.value === 'contents' && canCompareArchive.value ? { a: detail.value.k.id, b: detail.value.b.id, key: `${detail.value.k.id}|${detail.value.b.id}` } : null))
+watch(archivePair, async (pair) => {
+  if (!pair) return
+  const cached = archiveCache.get(pair.key)
+  if (cached) {
+    archiveState.value = { key: pair.key, loading: false, data: cached, error: null }
+    archiveFilter.value = cached.onlyACount + cached.onlyBCount > 0 ? 'diff' : 'shared'
+    return
+  }
+  const req = ++archiveReq
+  archiveState.value = { key: pair.key, loading: true, data: null, error: null }
+  try {
+    const data = await call('archive.compare', { a: pair.a, b: pair.b })
+    archiveCache.set(pair.key, data)
+    if (req !== archiveReq) return
+    archiveState.value = { key: pair.key, loading: false, data, error: null }
+    archiveFilter.value = data.onlyACount + data.onlyBCount > 0 ? 'diff' : 'shared'
+  } catch (e) {
+    if (req !== archiveReq) return
+    archiveState.value = { key: pair.key, loading: false, data: null, error: errorText(e) }
+  }
+}, { immediate: true })
+
+const archiveFilterOptions = computed(() => {
+  const d = archiveState.value.data
+  if (!d) return []
+  const diff = d.onlyACount + d.onlyBCount
+  const all = d.sharedCount + diff
+  return [
+    { value: 'diff', label: t('tools.duplicates.archive.filter.diff', { count: diff.toLocaleString() }) },
+    { value: 'shared', label: t('tools.duplicates.archive.filter.shared', { count: d.sharedCount.toLocaleString() }) },
+    { value: 'all', label: t('tools.duplicates.archive.filter.all', { count: all.toLocaleString() }) },
+  ]
+})
+const archiveRows = computed(() => {
+  const d = archiveState.value.data
+  if (!d) return { rows: [], total: 0 }
+  const onlyA = d.onlyA.map((e, i) => ({ key: `a-${i}`, status: 'onlyA', name: e.name, size: e.size }))
+  const onlyB = d.onlyB.map((e, i) => ({ key: `b-${i}`, status: 'onlyB', name: e.name, size: e.size }))
+  const shared = d.shared.map((e, i) => ({ key: `s-${i}`, status: 'shared', name: e.nameA === e.nameB ? e.nameA : `${e.nameA} → ${e.nameB}`, size: e.size }))
+  if (archiveFilter.value === 'diff') return { rows: [...onlyA, ...onlyB], total: d.onlyACount + d.onlyBCount }
+  if (archiveFilter.value === 'shared') return { rows: shared, total: d.sharedCount }
+  return { rows: [...onlyA, ...onlyB, ...shared], total: d.onlyACount + d.onlyBCount + d.sharedCount }
+})
+const archiveSummary = computed(() => {
+  const d = archiveState.value.data
+  if (!d) return ''
+  return t('tools.duplicates.archive.summary', { percent: percent(d.similarity), shared: d.sharedCount.toLocaleString(), onlyA: d.onlyACount.toLocaleString(), onlyB: d.onlyBCount.toLocaleString() })
+})
+
+async function openInWindow(id) {
+  try {
+    await call('item.open', { id, how: 'window' })
+  } catch (e) {
+    toast(errorText(e), 'error')
+  }
+}
+
 function focusMember(e) {
   previewIdx.value = e.data.i
   if (!e.data.kept) focus.value = e.data.i
@@ -538,7 +638,8 @@ const fraction = (p) => (p.total ? Math.round((p.done / p.total) * 100) : 0)
 <template>
   <ToolPage class="duplicates-tool">
     <template #side>
-      <div class="scope">
+      <div class="side-scroll">
+        <div class="scope">
         <div class="opt">
           <span class="side-label">{{ $t('tools.duplicates.scope.label') }}</span>
           <Select :model-value="s.scope" :options="scopeOptions" option-label="label" option-value="value" option-disabled="disabled" :aria-label="$t('tools.duplicates.scope.label')" @update:model-value="setScope" />
@@ -569,17 +670,29 @@ const fraction = (p) => (p.total ? Math.round((p.done / p.total) * 100) : 0)
               <span class="side-label">{{ $t('tools.duplicates.similarityAt', { percent: percent(s.ways[w].t) }) }}</span>
               <Slider :model-value="Math.round(s.ways[w].t * 100)" :min="Math.round(RANGE[w][0] * 100)" :max="100" :aria-label="$t('tools.duplicates.similarity')" @update:model-value="(v) => setThreshold(w, v)" />
             </div>
-            <label v-if="w === 'looks'" class="tool-check"><Checkbox v-model="s.ways.looks.others" binary /><span>{{ $t('tools.duplicates.covers') }}</span></label>
+            <label v-if="w === 'covers'" class="tool-check"><Checkbox v-model="s.ways.covers.sameExt" binary /><span>{{ $t('tools.duplicates.sameExt') }}</span></label>
           </div>
         </div>
       </div>
       <div class="side-more">
         <div class="opt">
           <span class="side-label">{{ $t('tools.duplicates.minSize') }}</span>
-          <InputGroup>
-            <InputNumber :model-value="s.minKb" :min="0" :use-grouping="false" :aria-label="$t('tools.duplicates.minSize')" @update:model-value="(v) => (s.minKb = v ?? 0)" />
-            <InputGroupAddon>{{ $t('filters.units.KB') }}</InputGroupAddon>
+          <InputGroup class="size-unit-group">
+            <InputNumber :model-value="s.minSize" :min="0" :max-fraction-digits="s.minSizeUnit === 'mb' ? 2 : 0" :use-grouping="false" :aria-label="$t('tools.duplicates.minSize')" @input="(e) => (s.minSize = e.value ?? 0)" @update:model-value="(v) => (s.minSize = v ?? 0)" />
+            <Select v-model="s.minSizeUnit" :options="minSizeUnits" option-label="label" option-value="value" class="unit-select" :aria-label="$t('tools.duplicates.minSizeUnit')" />
           </InputGroup>
+        </div>
+        <div class="opt">
+          <span class="side-label">{{ $t('tools.duplicates.sizeDiff') }}</span>
+          <InputGroup v-tooltip.right="$t('tools.duplicates.sizeDiffHint')" class="size-unit-group">
+            <InputNumber :model-value="s.sizeDiff" :min="0" :max="s.sizeDiffUnit === 'pct' ? 100 : null" :max-fraction-digits="s.sizeDiffUnit === 'mb' ? 2 : 0" :use-grouping="false" :placeholder="$t('tools.duplicates.sizeDiffAny')" :aria-label="$t('tools.duplicates.sizeDiff')" @input="(e) => (s.sizeDiff = e.value ?? null)" @update:model-value="(v) => (s.sizeDiff = v ?? null)" />
+            <Select :model-value="s.sizeDiffUnit" :options="sizeDiffUnits" option-label="label" option-value="value" class="unit-select" :aria-label="$t('tools.duplicates.sizeDiffUnit')" @update:model-value="setSizeDiffUnit" />
+          </InputGroup>
+        </div>
+          <div class="side-checks">
+            <label v-tooltip.right="$t('tools.duplicates.foot.combineHint')" class="tool-check"><Checkbox v-model="s.combine" binary /><span>{{ $t('tools.duplicates.foot.combine') }}</span></label>
+            <label v-tooltip.right="$t('tools.duplicates.foot.renameHint')" class="tool-check"><Checkbox v-model="s.rename" binary /><span>{{ $t('tools.duplicates.foot.rename') }}</span></label>
+          </div>
         </div>
       </div>
       <div class="side-foot">
@@ -653,9 +766,33 @@ const fraction = (p) => (p.total ? Math.round((p.done / p.total) * 100) : 0)
               <SelectButton v-model="mode" :options="modeOptions" option-label="label" option-value="value" :allow-empty="false" size="small" :aria-label="$t('tools.duplicates.detail.compare')" />
             </div>
             <div class="compare">
-              <AppImageCompare :images="mode === 'preview' ? [detail.previewImage] : detail.images" :mode="mode" :labels="mode === 'preview' ? [detail.previewName] : detail.labels" :reset-key="detail.g.key" />
+              <div v-if="mode === 'contents' && canCompareArchive" class="archive-compare">
+                <div v-if="archiveState.loading" class="archive-empty faint">{{ $t('tools.duplicates.archive.loading') }}</div>
+                <Message v-else-if="archiveState.error" severity="warn" :closable="false" class="note">{{ archiveState.error }}</Message>
+                <template v-else-if="archiveState.data">
+                  <div class="archive-bar">
+                    <span class="faint small">{{ archiveSummary }}</span>
+                    <span class="grow" />
+                    <SelectButton v-model="archiveFilter" :options="archiveFilterOptions" option-label="label" option-value="value" :allow-empty="false" size="small" />
+                  </div>
+                  <div v-if="!archiveRows.rows.length" class="archive-empty faint">{{ archiveFilter === 'diff' ? $t('tools.duplicates.archive.emptyDiff') : $t('tools.duplicates.archive.emptyShared') }}</div>
+                  <DataTable v-else :value="archiveRows.rows" data-key="key" size="small" striped-rows scrollable scroll-height="flex" class="tool-table archive-table" :table-style="{ tableLayout: 'fixed', width: '100%' }">
+                    <Column :header="$t('tools.duplicates.archive.columns.status')" :style="{ width: '7.5rem' }" :header-style="{ width: '7.5rem' }">
+                      <template #body="{ data }"><span class="archive-badge" :class="data.status">{{ $t(`tools.duplicates.archive.state.${data.status}`) }}</span></template>
+                    </Column>
+                    <Column :header="$t('tools.duplicates.archive.columns.entry')">
+                      <template #body="{ data }"><span class="ellipsis archive-entry-name" :title="data.name">{{ data.name }}</span></template>
+                    </Column>
+                    <Column :header="$t('tools.duplicates.archive.columns.size')" :style="{ width: '6rem' }" :header-style="{ width: '6rem' }">
+                      <template #body="{ data }"><span class="faint">{{ sizeText(data.size) }}</span></template>
+                    </Column>
+                  </DataTable>
+                  <div v-if="archiveRows.total > archiveRows.rows.length" class="archive-foot faint small">{{ $t('tools.duplicates.archive.truncated', { shown: archiveRows.rows.length.toLocaleString(), total: archiveRows.total.toLocaleString() }) }}</div>
+                </template>
+              </div>
+              <AppImageCompare v-else :images="mode === 'preview' ? [detail.previewImage] : detail.images" :mode="mode" :labels="mode === 'preview' ? [detail.previewName] : detail.labels" :reset-key="detail.g.key" />
             </div>
-            <DataTable :value="detail.members" data-key="key" size="small" striped-rows class="tool-table members" :table-style="{ tableLayout: 'fixed', width: '100%' }" :row-class="(r) => ({ focused: mode === 'preview' ? r.i === detail.p : r.i === detail.o, kept: r.kept })" @row-click="focusMember">
+            <DataTable :value="detail.members" data-key="key" size="small" striped-rows class="tool-table members" :table-style="{ tableLayout: 'fixed', width: '100%' }" :row-class="(r) => ({ focused: mode === 'preview' ? r.i === detail.p : r.i === detail.o, kept: r.kept })" @row-click="focusMember" @row-dblclick="(e) => openInWindow(e.data.m.id)">
               <Column :header="$t('tools.duplicates.columns.keep')" :style="{ width: '3.36rem' }" :header-style="{ width: '3.36rem' }">
                 <template #body="{ data }"><span @click.stop><RadioButton :model-value="data.kept" :value="true" :name="`keep-${data.g.key}`" :aria-label="$t('tools.duplicates.keep.named', { name: data.m.item?.name || '' })" @update:model-value="setKeep(data.g, data.i)" /></span></template>
               </Column>
@@ -681,12 +818,11 @@ const fraction = (p) => (p.total ? Math.round((p.done / p.total) * 100) : 0)
               <Column :header="$t('tools.duplicates.columns.added')" :style="{ width: '6.43rem' }" :header-style="{ width: '6.43rem' }">
                 <template #body="{ data }"><span :class="{ differs: data.differs.added }">{{ dateText(data.m.item?.imported) }}</span></template>
               </Column>
-              <Column header="" :style="{ width: '5.1rem' }" :header-style="{ width: '5.1rem' }">
+              <Column header="" :style="{ width: '3.7rem' }" :header-style="{ width: '3.7rem' }">
                 <template #body="{ data }">
-                  <span v-if="!data.kept" class="remove-cell" @click.stop>
-                    <Checkbox :model-value="data.removing" binary :aria-label="$t('tools.duplicates.columns.removeNamed', { name: data.m.item?.name || '' })" @update:model-value="toggleRemove(data.g, data.i)" />
-                    <button v-tooltip.top="$t('tools.duplicates.results.skip')" class="icon-btn leave" :aria-label="$t('tools.duplicates.results.skip')" @click="skip(data.g, data.i)"><AppIcon name="x" :size="16" /></button>
-                  </span>
+                  <div v-if="!data.kept" class="dup-actions" @click.stop>
+                    <Button severity="secondary" text size="small" v-tooltip.top="$t('tools.duplicates.results.skip')" :aria-label="$t('tools.duplicates.results.skip')" @click="skip(data.g, data.i)"><template #icon><AppIcon name="x" :size="15" /></template></Button>
+                  </div>
                 </template>
               </Column>
             </DataTable>
@@ -696,7 +832,6 @@ const fraction = (p) => (p.total ? Math.round((p.done / p.total) * 100) : 0)
     </template>
 
     <template #foot>
-      <label v-tooltip.top="$t('tools.duplicates.foot.combineHint')" class="tool-check combine"><Checkbox v-model="s.combine" binary /><span>{{ $t('tools.duplicates.foot.combine') }}</span></label>
       <span class="grow faint">{{ summary }}</span>
       <Button :label="$t('tools.duplicates.foot.clear')" severity="secondary" :disabled="(!groups.length && !result && !done) || !!busy || !!job" @click="clearResults" />
       <Button :label="totals.count ? tc('tools.duplicates.foot.apply', totals.count) : $t('tools.duplicates.foot.applyNone')" :disabled="!totals.count || !!busy || !!job" :loading="!!busy" @click="apply" />
@@ -705,16 +840,19 @@ const fraction = (p) => (p.total ? Math.round((p.done / p.total) * 100) : 0)
 </template>
 
 <style>
-.duplicates-tool .tool-page-side { width: round(20.98rem, 1px); }
+.duplicates-tool .tool-page-side { width: round(20.98rem, 1px); overflow: hidden; }
+.duplicates-tool .side-scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
 .duplicates-tool .method-sum { text-align: right; }
 .duplicates-tool .scope { display: flex; flex-direction: column; gap: calc(0.7rem * var(--g)); padding: calc(0.84rem * var(--g)) var(--pane-pad) calc(0.98rem * var(--g)); border-bottom: 1px solid var(--border); }
 .duplicates-tool .scope .p-select { width: 100%; }
 .duplicates-tool .scope .p-selectbutton { display: flex; }
 .duplicates-tool .scope .p-selectbutton .p-togglebutton { flex: 1; }
 .duplicates-tool .method-body .p-slider { margin: calc(0.42rem * var(--g)) calc(0.42rem * var(--g)) 0; }
-.duplicates-tool .side-more { padding: calc(0.84rem * var(--g)) var(--pane-pad); }
+.duplicates-tool .side-more { display: flex; flex-direction: column; gap: calc(0.7rem * var(--g)); padding: calc(0.84rem * var(--g)) var(--pane-pad); }
 .duplicates-tool .side-more .p-inputnumber-input { width: 100%; min-width: 0; }
-.duplicates-tool .side-foot { display: flex; align-items: center; gap: 0.56rem; padding: calc(0.7rem * var(--g)) var(--pane-pad) calc(0.98rem * var(--g)); margin-top: auto; }
+.duplicates-tool .side-more .size-unit-group .unit-select { flex: none; min-width: round(5.8rem, 1px); width: auto; }
+.duplicates-tool .side-checks { display: flex; flex-direction: column; gap: calc(0.45rem * var(--g)); padding-top: calc(0.28rem * var(--g)); }
+.duplicates-tool .side-foot { display: flex; align-items: center; gap: 0.56rem; padding: calc(0.7rem * var(--g)) var(--pane-pad); border-top: 1px solid var(--border); flex: none; }
 .duplicates-tool .side-foot .find { flex: 1; }
 .duplicates-tool .note { margin: calc(0.7rem * var(--g)) var(--pane-pad) 0; }
 .duplicates-tool .empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.42rem; text-align: center; padding: 1.68rem; }
@@ -737,6 +875,16 @@ const fraction = (p) => (p.total ? Math.round((p.done / p.total) * 100) : 0)
 .duplicates-tool .detail-head { display: flex; align-items: center; gap: calc(0.42rem * var(--g)); padding: calc(0.56rem * var(--g)) calc(0.98rem * var(--g)); border-bottom: 1px solid var(--border); }
 .duplicates-tool .compare { flex: 1; min-height: round(11.19rem, 1px); display: flex; flex-direction: column; overflow: hidden; }
 .duplicates-tool .compare .curio-compare { flex: 1; min-height: 0; }
+.duplicates-tool .archive-compare { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.duplicates-tool .archive-bar { display: flex; align-items: center; flex-wrap: wrap; gap: calc(0.56rem * var(--g)); padding: calc(0.56rem * var(--g)) calc(0.98rem * var(--g)); border-bottom: 1px solid var(--border); flex: none; }
+.duplicates-tool .archive-table { flex: 1; min-height: 0; }
+.duplicates-tool .archive-entry-name { display: block; min-width: 0; max-width: 100%; }
+.duplicates-tool .archive-badge { font-size: 0.85rem; }
+.duplicates-tool .archive-badge.shared { color: var(--text-muted); }
+.duplicates-tool .archive-badge.onlyA { color: var(--accent); }
+.duplicates-tool .archive-badge.onlyB { color: var(--warning); }
+.duplicates-tool .archive-empty { flex: 1; display: flex; align-items: center; justify-content: center; padding: 1.4rem; text-align: center; }
+.duplicates-tool .archive-foot { padding: calc(0.42rem * var(--g)) calc(0.98rem * var(--g)); border-top: 1px solid var(--border); flex: none; }
 .duplicates-tool .members { flex: none; max-height: 40%; overflow: auto; border-top: 1px solid var(--border); }
 .duplicates-tool .members td { vertical-align: middle; }
 .duplicates-tool .members tr { cursor: pointer; }
@@ -752,7 +900,4 @@ const fraction = (p) => (p.total ? Math.round((p.done / p.total) * 100) : 0)
 .duplicates-tool .name-cell { display: flex; flex-direction: column; min-width: 0; gap: calc(0.1rem * var(--g)); }
 .duplicates-tool .name { overflow-wrap: anywhere; line-height: 1.3; }
 .duplicates-tool .place { font-size: 0.85rem; overflow-wrap: anywhere; }
-.duplicates-tool .remove-cell { display: flex; align-items: center; justify-content: flex-end; gap: 0.28rem; }
-.duplicates-tool .members tr:is(:hover, .p-datatable-row-selected) .leave, .duplicates-tool .leave:focus-visible { visibility: visible; }
-.duplicates-tool .combine { white-space: nowrap; }
 </style>

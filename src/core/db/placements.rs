@@ -19,8 +19,8 @@ impl Db {
     /// Up to `limit` managed items queued for the store to follow, and whether the folder tree changed.
     pub fn store_dirty(&self, limit: i64) -> DbResult<(bool, Vec<AssetId>)> {
         let folders = self.conn.query_row("SELECT EXISTS(SELECT 1 FROM store_dirty WHERE asset_id = 0)", [], |r| r.get::<_, bool>(0)).map_err(e)?;
-        // items before the files grouped into them, whose names come from their items' entries
-        let mut st = self.conn.prepare_cached("SELECT d.asset_id FROM store_dirty d LEFT JOIN assets a ON a.id = d.asset_id WHERE d.asset_id > 0 ORDER BY a.part_of IS NOT NULL, d.asset_id LIMIT ?").map_err(e)?;
+        // deleted items first (vacating filenames in folders), then items before grouped files
+        let mut st = self.conn.prepare_cached("SELECT d.asset_id FROM store_dirty d LEFT JOIN assets a ON a.id = d.asset_id WHERE d.asset_id > 0 ORDER BY COALESCE(a.deleted, 0) DESC, a.part_of IS NOT NULL, d.asset_id LIMIT ?").map_err(e)?;
         let rows = st.query_map([limit], |r| r.get(0)).map_err(e)?;
         Ok((folders, rows.filter_map(|r| r.ok()).collect()))
     }

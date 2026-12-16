@@ -69,6 +69,32 @@ List every entry inside a ZIP, CBZ, EPUB, 7z or CB7 item in natural reading orde
 
 ---
 
+## archive.compare {#archive-compare}
+
+<div class="curio-meta">
+  <span class="curio-badge">POST /api/v1/archive/compare</span>
+  <span class="curio-badge">Permission: files.read</span>
+  <span class="curio-badge curio-badge--muted">Target: Library</span>
+  <span class="curio-badge curio-badge--muted">Callers: Web, MCP, Plugin</span>
+  <span class="curio-badge">MCP: archive_compare</span>
+</div>
+
+Compare two ZIP, CBZ, EPUB, 7z or CB7 items by entry CRC-32 and uncompressed byte size (ignoring directories, 0-byte entries and OS noise files), returning Jaccard similarity, exact counts and up to 500 entries per category.
+
+**Parameters**
+
+| Parameter | Type | Description |
+|---|---|---|
+| `a` *(required)* | `string \| number` | First archive item UUID or row ID. |
+| `b` *(required)* | `string \| number` | Second archive item UUID or row ID. |
+| `library` | `string` | Target library (ID, path or unique name). Not allowed for plugin callers. Defaults to the default library. |
+
+**Returns** `{ similarity: number; aCount: number; bCount: number; sharedCount: number; onlyACount: number; onlyBCount: number; shared: { nameA: string; nameB: string; size: number }[]; onlyA: { name: string; size: number }[]; onlyB: { name: string; size: number }[] }`.
+
+**Events and errors** Read-only. Returns `400 bad_request` if either item is not a supported archive or cannot be opened, `403 not_allowed` without `files.read`, `404 not_found` if either item or file is missing or offline, `404 unknown_library` or `409 library_closed` / `library_offline`.
+
+---
+
 ## archive.entry {#archive-entry}
 
 <div class="curio-meta">

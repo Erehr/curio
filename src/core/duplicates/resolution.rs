@@ -113,8 +113,8 @@ fn same_bytes(a: &Path, b: &Path) -> std::io::Result<bool> {
     Ok(true)
 }
 
-/// Settles groups in the writer: with `combine`, each kept item takes its copies' tags, folders, best rating, notes, source address and user fields it hasn't any of; then the copies go to the trash. Answers how many were moved to the trash.
-pub fn settle(db: &Db, groups: &[Settle], combine: bool) -> DbResult<(usize, Changed)> {
+/// Settles groups in the writer: with `combine`, each kept item takes its copies' tags, folders, best rating, notes, source address and user fields it hasn't any of; with `rename`, a kept managed copy with a collision suffix takes the exact unsuffixed name of a removed copy; then the copies go to the trash. Answers how many were moved to the trash.
+pub fn settle(db: &Db, groups: &[Settle], combine: bool, rename: bool) -> DbResult<(usize, Changed)> {
     let before = db.list_sizes()?;
     let mut kept = Vec::new();
     let mut gone = Vec::new();
@@ -136,15 +136,57 @@ pub fn settle(db: &Db, groups: &[Settle], combine: bool) -> DbResult<(usize, Cha
         if remove.is_empty() {
             continue;
         }
+        let target_name = if rename && db.in_store(g.keep) {
+            let keep_name = db.asset(g.keep)?.map(|a| a.name);
+            let removed_names: Vec<String> = db.assets(&remove)?.into_iter().map(|a| a.name).collect();
+            keep_name.and_then(|name| clean_suffix_target(&name, &removed_names))
+        } else {
+            None
+        };
         if combine {
             combine_into(db, g.keep, &remove)?;
         }
         db.set_deleted(&remove, true)?;
+        if let Some(target) = target_name {
+            let _ = db.rename_item(g.keep, &target);
+        }
         kept.push(g.keep);
         gone.extend(remove);
     }
     let n = gone.len();
     Ok((n, Changed::items(&kept).and(Changed::removed(&gone, false)).with(crate::core::library::edits::new_lists(db, before)? | Parts::TAGS | Parts::FOLDERS)))
+}
+
+/// If `keep_name` ends with a copy suffix (` (2)`, ` #2`, ` - 2`, `_2`) whose stripped name matches a removed copy, returns that removed copy's filename.
+fn clean_suffix_target(keep_name: &str, removed_names: &[String]) -> Option<String> {
+    let (stem, ext) = match keep_name.rfind('.') {
+        Some(i) if i > 0 && i + 1 < keep_name.len() => (&keep_name[..i], Some(&keep_name[i..])),
+        _ => (keep_name, None),
+    };
+    let base = strip_copy_suffix(stem)?;
+    let want = match ext {
+        Some(e) => format!("{base}{e}"),
+        None => base.to_string(),
+    };
+    removed_names.iter().find(|n| n.eq_ignore_ascii_case(&want)).cloned()
+}
+
+fn strip_copy_suffix(stem: &str) -> Option<&str> {
+    if let Some(inner) = stem.strip_suffix(')') {
+        if let Some((head, digits)) = inner.rsplit_once(" (") {
+            if !head.is_empty() && !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) {
+                return Some(head);
+            }
+        }
+    }
+    for sep in [" #", " - ", "_"] {
+        if let Some((head, digits)) = stem.rsplit_once(sep) {
+            if !head.is_empty() && !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) {
+                return Some(head);
+            }
+        }
+    }
+    None
 }
 
 /// What the removed copies had that the kept item takes: no value of its own is replaced.

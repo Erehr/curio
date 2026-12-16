@@ -16,10 +16,12 @@ use crate::core::duplicates::Problems;
 use crate::core::duplicates::Found;
 use crate::core::duplicates::Graph;
 use crate::core::duplicates::Way;
+use crate::core::duplicates::{sizes_within, SizeDiff};
 use crate::core::duplicates::scope::Universe;
 
 struct MediaNode {
     id: AssetId,
+    size: i64,
     length: f64,
     print: MediaPrint,
 }
@@ -31,7 +33,7 @@ enum MediaPrint {
 
 /// Videos by their frames, or sounds by their prints, made with FFmpeg where missing; candidates are those of about the same length. Answers how many were compared.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn media(db: &Db, ctx: &dyn Store, u: &Universe, min_size: i64, way: Way, kind: &str, threshold: f64, graph: &mut Graph, found: &mut Found, problems: &mut Problems, stop: &AtomicBool, progress: &Progress) -> DbResult<usize> {
+pub(super) fn media(db: &Db, ctx: &dyn Store, u: &Universe, min_size: i64, max_size_diff: Option<SizeDiff>, way: Way, kind: &str, threshold: f64, graph: &mut Graph, found: &mut Found, problems: &mut Problems, stop: &AtomicBool, progress: &Progress) -> DbResult<usize> {
     let pk = if way == Way::Video { fingerprints::VIDEO } else { fingerprints::SOUND };
     let lengths_match = if way == Way::Video { fingerprints::video_lengths_match } else { fingerprints::sound_lengths_match };
     let sql = format!(
@@ -104,7 +106,7 @@ pub(super) fn media(db: &Db, ctx: &dyn Store, u: &Universe, min_size: i64, way: 
         .filter_map(|(i, r)| {
             let data = r.data.as_ref().or(made.get(&i))?;
             let print = if way == Way::Video { MediaPrint::Frames(fingerprints::frames_from(data)) } else { MediaPrint::Sound(fingerprints::sound_from(data)) };
-            Some(MediaNode { id: r.id, length: r.length, print })
+            Some(MediaNode { id: r.id, size: r.size, length: r.length, print })
         })
         .collect();
     if stop.load(Ordering::Relaxed) {
@@ -116,6 +118,9 @@ pub(super) fn media(db: &Db, ctx: &dyn Store, u: &Universe, min_size: i64, way: 
         for j in i + 1..nodes.len() {
             if !lengths_match(nodes[i].length, nodes[j].length) {
                 break;
+            }
+            if !sizes_within(nodes[i].size, nodes[j].size, max_size_diff) {
+                continue;
             }
             let score = match (&nodes[i].print, &nodes[j].print) {
                 (MediaPrint::Frames(a), MediaPrint::Frames(b)) => fingerprints::video_similarity(a, b, max_bits),

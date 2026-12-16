@@ -61,6 +61,70 @@ pub(super) fn archive_list(c: &Ctx, p: ArchiveList) -> ApiResult {
 }
 
 #[derive(Deserialize, JsonSchema)]
+pub(super) struct ArchiveCompare {
+    /// The first archive item.
+    a: ItemRef,
+    /// The second archive item to compare against it.
+    b: ItemRef,
+}
+
+const COMPARE_LIMIT: usize = 500;
+
+pub(super) fn archive_compare(c: &Ctx, p: ArchiveCompare) -> ApiResult {
+    let (_, path_a, _, _) = archive_file(c, &p.a)?;
+    let (_, path_b, _, _) = archive_file(c, &p.b)?;
+    let a = crate::core::duplicates::fingerprints::archive_manifest(&path_a).map_err(bad)?;
+    let b = crate::core::duplicates::fingerprints::archive_manifest(&path_b).map_err(bad)?;
+    let mut by_key: HashMap<(u32, u64), Vec<usize>> = HashMap::new();
+    for (i, e) in b.iter().enumerate() {
+        by_key.entry((e.crc, e.size)).or_default().push(i);
+    }
+    let mut used = vec![false; b.len()];
+    let mut shared = Vec::new();
+    let mut only_a = Vec::new();
+    let mut shared_count = 0usize;
+    let mut only_a_count = 0usize;
+    for ea in &a {
+        let picked = by_key.get(&(ea.crc, ea.size)).and_then(|list| list.iter().copied().find(|&i| !used[i] && b[i].name == ea.name).or_else(|| list.iter().copied().find(|&i| !used[i])));
+        if let Some(bi) = picked {
+            used[bi] = true;
+            shared_count += 1;
+            if shared.len() < COMPARE_LIMIT {
+                shared.push(json!({"nameA": ea.name, "nameB": b[bi].name, "size": ea.size}));
+            }
+        } else {
+            only_a_count += 1;
+            if only_a.len() < COMPARE_LIMIT {
+                only_a.push(json!({"name": ea.name, "size": ea.size}));
+            }
+        }
+    }
+    let mut only_b = Vec::new();
+    let mut only_b_count = 0usize;
+    for (i, eb) in b.iter().enumerate() {
+        if !used[i] {
+            only_b_count += 1;
+            if only_b.len() < COMPARE_LIMIT {
+                only_b.push(json!({"name": eb.name, "size": eb.size}));
+            }
+        }
+    }
+    let union = a.len() + b.len() - shared_count;
+    let similarity = if union == 0 { 0.0 } else { (shared_count as f64 / union as f64 * 1000.0).round() / 1000.0 };
+    Ok(json!({
+        "similarity": similarity,
+        "aCount": a.len(),
+        "bCount": b.len(),
+        "sharedCount": shared_count,
+        "onlyACount": only_a_count,
+        "onlyBCount": only_b_count,
+        "shared": shared,
+        "onlyA": only_a,
+        "onlyB": only_b,
+    }))
+}
+
+#[derive(Deserialize, JsonSchema)]
 pub(super) struct EntryParams {
     id: ItemRef,
     /// The entry's name, as archive.list gives it.
