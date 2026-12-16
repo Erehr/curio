@@ -242,6 +242,7 @@ export function mergeUi(ui) {
   if (!known(out.darkTheme)) out.darkTheme = 'Dark'
   if (!known(out.lightTheme)) out.lightTheme = 'Light'
   if (!['seek', 'volume', 'navigate'].includes(out.videoWheel)) out.videoWheel = def.videoWheel
+  if (!['cover', 'folder', 'icon'].includes(out.folderPreview)) out.folderPreview = def.folderPreview
   // shortcuts of actions this version doesn't have; plugins' stay, for a plugin that is off or not yet loaded
   out.keys = Object.fromEntries(Object.entries(out.keys || {}).filter(([id]) => id in DEFAULT_KEYS || id.startsWith('plugin:')))
   out.layouts = Object.fromEntries(Object.entries(out.layouts || {}).filter(([, l]) => l?.zonesV === LAYOUT_V).map(([n, l]) => [n, knownModes({ ...defaultArrangement(), ...l })]))

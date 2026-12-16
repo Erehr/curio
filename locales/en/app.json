@@ -903,6 +903,14 @@
         "title": "Web links",
         "previews": "Link previews",
         "hint": "Fetches link thumbnails from their sites. Local network addresses are skipped."
+      },
+      "folders": {
+        "title": "Folders",
+        "style": "Folder preview",
+        "hint": "Choose how subfolders appear in grid, list and spectrum views. Icon hides folder covers, including custom ones.",
+        "cover": "Cover",
+        "folder": "Folder",
+        "icon": "Icon"
       }
     },
     "shortcuts": {

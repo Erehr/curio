@@ -27,6 +27,7 @@ import { KIND_ICON, kindOf, thumbOf } from '../formats/index.js'
 import { beginDrag } from '../app/dragDrop.js'
 import { itemDropText } from '../app/drops.js'
 import AppIcon from '../shared/AppIcon.vue'
+import AppFolderPreview from '../shared/AppFolderPreview.vue'
 import { rem, remPx } from '../shared/rem.js'
 import ItemMenu from '../library/ItemMenu.vue'
 import AppMenu from '../shared/AppMenu.vue'
@@ -103,7 +104,8 @@ const collapsedGap = computed(() => Math.round(rem(0.28) * spacingScale()))
 const { subs, hasSubs, pickedSub, clearPickedSub, pickSub, goSub, openSub, openSubMenu, subMenuItems, subCount } = useSubfolders(lay, subMenu)
 const subCapH = computed(() => Math.round(rem(0.28) * spacingScale()) + Math.round(rem(1.33)) + Math.round(rem(1.12)) + Math.round(rem(0.21)))
 const subLayout = computed(() => computeFolderSection(lay.value.layout, subs.value.length, contentW.value, lay.value.size, gapPx.value, rowH.value, subCapH.value, headH.value, !!lay.value.subfoldersClosed, secGap.value))
-const subStackPad = computed(() => (subLayout.value.faceH >= 56 ? Math.round(Math.min(8, Math.max(4, subLayout.value.faceH * 0.05))) : 0))
+const folderPreview = computed(() => S.ui.folderPreview || 'cover')
+const subStackPad = computed(() => (folderPreview.value === 'cover' && subLayout.value.faceH >= 56 ? Math.round(Math.min(8, Math.max(4, subLayout.value.faceH * 0.05))) : 0))
 const subIconSize = computed(() => Math.min(48, Math.max(20, Math.round((subLayout.value.w[0] || lay.value.size) / 4))))
 const subListIcon = computed(() => Math.min(28, Math.max(18, Math.round(rowH.value * 0.55))))
 const itemsTop = computed(() => gridPad.value + (hasSubs.value ? subLayout.value.height : 0))
@@ -230,7 +232,7 @@ const visibleSubs = computed(() => {
   const y1 = y0 + height.value
   const idxs = visibleFolderIndices(F, y0 - READY, y1 + READY)
   const out = idxs.map((i) => ({ i, sub: subs.value[i] })).filter((x) => x.sub)
-  if (!flying.value && out.length) ensureSubCovers(out.map((x) => x.sub))
+  if (!flying.value && out.length && folderPreview.value !== 'icon') ensureSubCovers(out.map((x) => x.sub))
   return out
 })
 
@@ -809,8 +811,11 @@ const thumb = thumbOf
                   </div>
                   <div v-else class="lcell" :class="{ mono: c.mono, primary: c.id === subTitleColId || brightCol(c) }" :style="{ width: c.w + 'px' }" :data-col="c.id">
                     <div v-if="c.render === 'thumb'" class="lpic" :style="{ height: rowH - 10 + 'px' }">
-                      <img v-if="coverPic(v.sub)" :src="coverPic(v.sub)" class="sub-lpic" draggable="false" />
-                      <AppIcon v-else :name="v.sub.icon || 'folder'" :size="subListIcon" class="faint" :style="{ color: v.sub.color || undefined }" />
+                      <template v-if="folderPreview === 'cover'">
+                        <img v-if="coverPic(v.sub)" :src="coverPic(v.sub)" class="sub-lpic" draggable="false" />
+                        <AppIcon v-else :name="v.sub.icon || 'folder'" :size="subListIcon" class="faint" :style="{ color: v.sub.color || undefined }" />
+                      </template>
+                      <AppFolderPreview v-else class="sub-lfolder" :src="folderPreview === 'folder' && rowH >= 56 ? (coverPic(v.sub) || '') : ''" :icon="v.sub.icon || ''" :color="v.sub.color || ''" :iconSize="subListIcon" :compact="rowH < 56" />
                     </div>
                     <span v-else-if="c.id === subTitleColId" class="lname sub-lname">
                       <span class="ellipsis">{{ v.sub.name }}</span>
@@ -843,9 +848,12 @@ const thumb = thumbOf
                     <span class="sub-edge far" />
                     <span class="sub-edge near" />
                   </template>
-                  <div class="sub-face">
-                    <img v-if="coverPic(v.sub)" :src="coverPic(v.sub)" draggable="false" />
-                    <AppIcon v-else :name="v.sub.icon || 'folder'" :size="subIconSize" class="faint" :style="{ color: v.sub.color || undefined }" />
+                  <div class="sub-face" :class="{ graphic: folderPreview !== 'cover' }">
+                    <template v-if="folderPreview === 'cover'">
+                      <img v-if="coverPic(v.sub)" :src="coverPic(v.sub)" draggable="false" />
+                      <AppIcon v-else :name="v.sub.icon || 'folder'" :size="subIconSize" class="faint" :style="{ color: v.sub.color || undefined }" />
+                    </template>
+                    <AppFolderPreview v-else :src="folderPreview === 'folder' ? (coverPic(v.sub) || '') : ''" :icon="v.sub.icon || ''" :color="v.sub.color || ''" :iconSize="subIconSize" />
                   </div>
                 </div>
                 <div class="sub-name ellipsis">{{ v.sub.name }}</div>
@@ -944,6 +952,7 @@ const thumb = thumbOf
 .sub-edge.far { left: 10%; right: 10%; top: 0; opacity: 0.45; }
 .sub-edge.near { left: 5%; right: 5%; top: 0.18rem; opacity: 0.75; }
 .sub-face { position: relative; width: 100%; height: 100%; border-radius: calc(6px * var(--r)); overflow: hidden; background: var(--surface-2); display: flex; align-items: center; justify-content: center; }
+.sub-face.graphic { background: transparent; overflow: visible; }
 .sub-face img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .sub-name { margin-top: calc(0.28rem * var(--g)); line-height: round(1.33rem, 1px); font-size: 0.92rem; color: var(--grid-caption); }
 .sub-count { line-height: round(1.12rem, 1px); font-size: 0.85rem; color: var(--text-faint); }
@@ -988,6 +997,7 @@ const thumb = thumbOf
 .lpic { position: relative; height: calc(100% - 10px); flex: none; display: flex; align-items: center; justify-content: center; }
 .lpic img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: calc(3px * var(--r)); display: block; }
 .lpic img.sub-lpic { width: 100%; height: 100%; object-fit: cover; border-radius: calc(4px * var(--r)); }
+.lpic .sub-lfolder { height: 100%; width: auto; aspect-ratio: 4 / 3; }
 .lname { flex: 1; min-width: 0; line-height: 1.3; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; word-break: break-word; }
 .lcell { flex: none; min-width: 0; box-sizing: border-box; padding-inline: var(--cell-pad); font-size: 0.92rem; color: var(--text-muted); overflow: hidden; }
 .lcell.primary { color: var(--text); }

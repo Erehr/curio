@@ -14,6 +14,7 @@ const DEFAULT_ZOOM = computed(() => [{ v: 'fit', l: t('settings.preview.image.fi
 const ROTATION = computed(() => [{ v: 'preview', l: t('settings.preview.image.viewOnly') }, { v: 'file', l: t('settings.preview.image.saveToFile') }])
 const RAW_PREVIEW = computed(() => [{ v: 'embedded', l: t('settings.preview.image.raw.embedded') }, { v: 'matched', l: t('settings.preview.image.raw.matched') }, { v: 'decoded', l: t('settings.preview.image.raw.decoded') }])
 const TRANSPARENCY = computed(() => [{ v: true, l: t('settings.preview.image.checkerboard') }, { v: false, l: t('settings.preview.image.solid') }])
+const FOLDER_PREVIEW = computed(() => [{ v: 'cover', l: t('settings.preview.folders.cover') }, { v: 'folder', l: t('settings.preview.folders.folder') }, { v: 'icon', l: t('settings.preview.folders.icon') }])
 const VIDEO_WHEEL = computed(() => [{ v: 'seek', l: t('settings.preview.video.seek') }, { v: 'volume', l: t('settings.preview.video.volume') }, { v: 'navigate', l: t('settings.preview.video.navigate') }])
 </script>
 
@@ -86,6 +87,19 @@ const VIDEO_WHEEL = computed(() => [{ v: 'seek', l: t('settings.preview.video.se
           <span class="s-desc">{{ $t('settings.preview.links.hint') }}</span>
         </div>
         <div class="s-ctrl"><ToggleSwitch :modelValue="appCfg.linkPreviews" :aria-label="$t('settings.preview.links.previews')" @update:modelValue="(v) => setCfg({ linkPreviews: v })" /></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="s-section">
+    <div class="s-section-head"><span class="s-section-title">{{ $t('settings.preview.folders.title') }}</span></div>
+    <div class="s-card">
+      <div class="s-row">
+        <div class="s-meta">
+          <span class="s-label">{{ $t('settings.preview.folders.style') }}</span>
+          <span class="s-desc">{{ $t('settings.preview.folders.hint') }}</span>
+        </div>
+        <div class="s-ctrl"><SelectButton :modelValue="S.ui.folderPreview || 'cover'" :options="FOLDER_PREVIEW" optionLabel="l" optionValue="v" :allowEmpty="false" @update:modelValue="(v) => setUi('folderPreview', v)" /></div>
       </div>
     </div>
   </section>

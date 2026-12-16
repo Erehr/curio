@@ -110,6 +110,8 @@ export function derived(t, dark) {
     scrollbar: mix(toHex(t.bg), toHex(t.text), dark ? 0.24 : 0.3),
     'grid-item': mix(toHex(t.bg), toHex(t.text), 0.05),
     'grid-caption': t['text-muted'],
+    'folder-back': dark ? mix(surface2, toHex(t.text), 0.04) : mix(surface3, toHex(t.text), 0.16),
+    'folder-front': dark ? mix(surface3, toHex(t.text), 0.09) : mix(surface3, toHex(t.text), 0.04),
   }
 }
 

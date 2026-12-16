@@ -17,6 +17,7 @@ import { itemDropText } from '../app/drops.js'
 import ItemMenu from '../library/ItemMenu.vue'
 import AppMenu from '../shared/AppMenu.vue'
 import AppIcon from '../shared/AppIcon.vue'
+import AppFolderPreview from '../shared/AppFolderPreview.vue'
 import HoverPlayer from '../formats/HoverPlayer.vue'
 import { foldersIn, placeSpectrum, pointAt, pointsIn, readSpectrum, stepSpectrum } from './spectrumLayout.js'
 import { spectrumView as V, showSpectrum, spectrumCenter, resetSpectrum } from './spectrumView.js'
@@ -50,6 +51,7 @@ watch([width, height, unit], () => {
 // ---------------------------------------------------------------- hover playback & subfolders at the center of the disc
 const { hoverId, playing, hoverPlayable, enter, leave, hoverItem } = useHoverPlay()
 const { subs, hasSubs, pickedSub, clearPickedSub, pickSub, goSub, openSub, openSubMenu, subMenuItems, subCount } = useSubfolders(lay, subMenu, { scopeSource: () => S.scope, onScopeChange: () => (hoverId.value = null) })
+const folderPreview = computed(() => S.ui.folderPreview || 'cover')
 watch(subs, (list) => { if (list.length) ensureSubCovers(list) }, { immediate: true })
 function hexSpectrum(hex) {
   if (!hex || typeof hex !== 'string' || !/^#[0-9a-f]{6}$/i.test(hex)) return null
@@ -493,14 +495,17 @@ onBeforeUnmount(() => {
         @keydown.f2.stop.prevent="renameSubfolder(v.sub)"
         @keydown.delete.stop.prevent="deleteSubfolder(v.sub)"
       >
-        <div class="sub-stack" :style="{ paddingTop: subStackPad + 'px' }">
-          <template v-if="subStackPad">
+        <div class="sub-stack" :style="{ paddingTop: folderPreview === 'cover' ? subStackPad + 'px' : '0' }">
+          <template v-if="folderPreview === 'cover' && subStackPad">
             <span class="sub-edge far" />
             <span class="sub-edge near" />
           </template>
-          <div class="sub-face">
-            <img v-if="coverPic(v.sub)" :src="coverPic(v.sub)" draggable="false" decoding="async" />
-            <AppIcon v-else :name="v.sub.icon || 'folder'" :size="subIconSize" class="faint" :style="{ color: v.sub.color || undefined }" />
+          <div class="sub-face" :class="{ graphic: folderPreview !== 'cover' }">
+            <template v-if="folderPreview === 'cover'">
+              <img v-if="coverPic(v.sub)" :src="coverPic(v.sub)" draggable="false" decoding="async" />
+              <AppIcon v-else :name="v.sub.icon || 'folder'" :size="subIconSize" class="faint" :style="{ color: v.sub.color || undefined }" />
+            </template>
+            <AppFolderPreview v-else :src="folderPreview === 'folder' && !subCompact ? (coverPic(v.sub) || '') : ''" :icon="v.sub.icon || ''" :color="v.sub.color || ''" :iconSize="subIconSize" :compact="subCompact" />
             <div class="sub-bar">
               <AppIcon :name="v.sub.icon || 'folder'" :size="13" class="sub-bar-ico" :style="{ color: v.sub.color || undefined }" />
               <span class="sub-bar-name ellipsis">{{ v.sub.name }}</span>
@@ -532,6 +537,8 @@ onBeforeUnmount(() => {
 .sub-edge.far { left: 10%; right: 10%; top: 0; opacity: 0.45; }
 .sub-edge.near { left: 5%; right: 5%; top: 0.18rem; opacity: 0.75; }
 .sub-face { position: relative; width: 100%; height: 100%; border-radius: calc(5px * var(--r)); overflow: hidden; background: var(--surface-2); display: flex; align-items: center; justify-content: center; }
+.sub-face.graphic { background: transparent; overflow: visible; }
+.sub-face.graphic .sub-bar { left: 2%; right: 2%; bottom: 4.5%; border-radius: 0 0 calc(6px * var(--r)) calc(6px * var(--r)); }
 .sub-face img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .sub-cell.sel .sub-face, .sub-cell.drop-hover .sub-face { outline: 2px solid var(--selection-border); outline-offset: 2px; }
 .sub-cell:hover:not(.sel) .sub-face { outline: 1px solid var(--input-border); outline-offset: 2px; }
