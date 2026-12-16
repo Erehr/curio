@@ -31,6 +31,12 @@ impl Out {
         }
     }
 
+    fn language(&mut self, val: &str) {
+        if let Some(code) = normalize_language(val) {
+            self.text("language", &code);
+        }
+    }
+
     fn num(&mut self, key: &str, n: f64) {
         if n.is_finite() && self.keys.insert(key.to_string()) {
             self.values.push((key.to_string(), RawValue::Num(n)));
@@ -49,6 +55,86 @@ impl Out {
             self.values.push((key.to_string(), RawValue::List(clean.into_iter().map(RawValue::Text).collect())));
         }
     }
+}
+
+/// Normalizes regional tags, ISO 639-2 codes and names ("en-US", "eng", "EN", "English") to canonical lowercase ISO 639-1 ("en"), dropping placeholders.
+fn normalize_language(raw: &str) -> Option<String> {
+    let s = raw.trim().to_lowercase();
+    if s.is_empty() || matches!(s.as_str(), "und" | "zxx" | "mul" | "mis" | "unknown" | "none" | "null" | "n/a") || !s.chars().any(|c| c.is_alphabetic()) {
+        return None;
+    }
+    let base = s.split(['-', '_']).next().unwrap_or(&s);
+    if matches!(base, "und" | "zxx" | "mul" | "mis") {
+        return None;
+    }
+    let known = |k: &str| -> Option<&'static str> {
+        Some(match k {
+            "en" | "eng" | "english" => "en",
+            "fr" | "fra" | "fre" | "french" | "français" | "francais" => "fr",
+            "de" | "deu" | "ger" | "german" | "deutsch" => "de",
+            "es" | "spa" | "spanish" | "español" | "espanol" | "castilian" => "es",
+            "it" | "ita" | "italian" | "italiano" => "it",
+            "pl" | "pol" | "polish" | "polski" => "pl",
+            "pt" | "por" | "portuguese" | "português" | "portugues" => "pt",
+            "nl" | "nld" | "dut" | "dutch" | "nederlands" => "nl",
+            "ru" | "rus" | "russian" | "русский" => "ru",
+            "ja" | "jpn" | "japanese" | "日本語" => "ja",
+            "zh" | "zho" | "chi" | "chinese" | "中文" | "汉语" | "漢語" => "zh",
+            "ko" | "kor" | "korean" | "한국어" => "ko",
+            "cs" | "ces" | "cze" | "czech" | "čeština" => "cs",
+            "sk" | "slk" | "slo" | "slovak" | "slovenčina" => "sk",
+            "uk" | "ukr" | "ukrainian" | "українська" => "uk",
+            "sv" | "swe" | "swedish" | "svenska" => "sv",
+            "no" | "nor" | "nob" | "nno" | "norwegian" | "norsk" => "no",
+            "da" | "dan" | "danish" | "dansk" => "da",
+            "fi" | "fin" | "finnish" | "suomi" => "fi",
+            "tr" | "tur" | "turkish" | "türkçe" => "tr",
+            "ar" | "ara" | "arabic" => "ar",
+            "he" | "heb" | "iw" | "hebrew" => "he",
+            "hi" | "hin" | "hindi" => "hi",
+            "th" | "tha" | "thai" => "th",
+            "vi" | "vie" | "vietnamese" => "vi",
+            "id" | "ind" | "in" | "indonesian" => "id",
+            "hu" | "hun" | "hungarian" | "magyar" => "hu",
+            "ro" | "ron" | "rum" | "romanian" | "română" => "ro",
+            "el" | "ell" | "gre" | "greek" => "el",
+            "bg" | "bul" | "bulgarian" => "bg",
+            "hr" | "hrv" | "croatian" => "hr",
+            "sr" | "srp" | "serbian" => "sr",
+            "sl" | "slv" | "slovenian" | "slovene" => "sl",
+            "lt" | "lit" | "lithuanian" => "lt",
+            "lv" | "lav" | "latvian" => "lv",
+            "et" | "est" | "estonian" => "et",
+            "ca" | "cat" | "catalan" => "ca",
+            "la" | "lat" | "latin" => "la",
+            "fa" | "fas" | "per" | "persian" | "farsi" => "fa",
+            "ms" | "msa" | "may" | "malay" => "ms",
+            "be" | "bel" | "belarusian" => "be",
+            "is" | "isl" | "ice" | "icelandic" => "is",
+            "ga" | "gle" | "irish" => "ga",
+            "cy" | "cym" | "wel" | "welsh" => "cy",
+            "eu" | "eus" | "baq" | "basque" => "eu",
+            "gl" | "glg" | "galician" => "gl",
+            "af" | "afr" | "afrikaans" => "af",
+            "tl" | "tgl" | "fil" | "tagalog" | "filipino" => "tl",
+            "bn" | "ben" | "bengali" => "bn",
+            "ta" | "tam" | "tamil" => "ta",
+            "ur" | "urd" | "urdu" => "ur",
+            "ka" | "kat" | "geo" | "georgian" => "ka",
+            "hy" | "hye" | "arm" | "armenian" => "hy",
+            "sq" | "sqi" | "alb" | "albanian" => "sq",
+            "mk" | "mkd" | "mac" | "macedonian" => "mk",
+            "bs" | "bos" | "bosnian" => "bs",
+            _ => return None,
+        })
+    };
+    if let Some(code) = known(&s).or_else(|| known(base)) {
+        return Some(code.to_string());
+    }
+    if matches!(base.len(), 2 | 3) && base.bytes().all(|b| b.is_ascii_lowercase()) {
+        return Some(base.to_string());
+    }
+    Some(s)
 }
 
 /// Decodes common XML/HTML entities (twice for double-escaped EPUBs).
@@ -304,7 +390,7 @@ fn parse_comic_info(xml: &str, out: &mut Out) {
         let two = |k: &str| -> u32 { get(k).parse::<u32>().ok().filter(|&v| (1..=31).contains(&v)).unwrap_or(1) };
         out.text("published", &format!("{year}-{:02}-{:02}", two("Month").min(12), two("Day")));
     }
-    out.text("language", &get("LanguageISO"));
+    out.language(&get("LanguageISO"));
     let genre = get("Genre");
     if !genre.is_empty() {
         out.list("genre", genre.split(',').map(String::from).collect());
@@ -350,7 +436,7 @@ fn parse_comic_book_info(comment: &str, out: &mut Out) {
         let m = c.get("publicationMonth").and_then(|v| v.as_i64()).filter(|&m| (1..=12).contains(&m)).unwrap_or(1);
         out.text("published", &format!("{y:04}-{m:02}-01"));
     }
-    out.text("language", &s("language"));
+    out.language(&s("language"));
     let g = s("genre");
     if !g.is_empty() {
         out.list("genre", g.split(',').map(String::from).collect());
@@ -441,9 +527,9 @@ fn parse_pdf_xmp(xml: &str, out: &mut Out) {
         match n.tag_name().name() {
             "language" => {
                 if let Some(li) = n.descendants().find(|c| c.tag_name().name() == "li").and_then(|c| c.text()) {
-                    out.text("language", li);
+                    out.language(li);
                 } else if let Some(t) = n.text() {
-                    out.text("language", t);
+                    out.language(t);
                 }
             }
             "CreateDate" => {
@@ -547,7 +633,7 @@ fn read_epub(path: &Path) -> Result<Values, String> {
             }
             "language" => {
                 if !text.is_empty() {
-                    out.text("language", text);
+                    out.language(text);
                 }
             }
             "subject" => {
@@ -708,7 +794,7 @@ fn read_mobi(path: &Path) -> Result<Values, String> {
                     ids.push(("amazon".into(), a));
                 }
             }
-            524 => out.text("language", &text),
+            524 => out.language(&text),
             _ => {}
         }
     }
@@ -779,7 +865,7 @@ fn read_fb2(path: &Path, ext: &str) -> Result<Values, String> {
                 }
                 "lang" => {
                     if let Some(t) = c.text() {
-                        out.text("language", t);
+                        out.language(t);
                     }
                 }
                 "sequence" => {
