@@ -430,7 +430,12 @@
         "startswith": "开头是",
         "endswith": "结尾是",
         "regex": "匹配正则表达式",
-        "notregex": "不匹配正则表达式"
+        "notregex": "不匹配正则表达式",
+        "gt": "大于",
+        "gte": "至少",
+        "lt": "小于",
+        "lte": "至多",
+        "eq": "是"
       },
       "subfolders": {
         "off": "忽略",
@@ -466,6 +471,7 @@
         "stopShort": "停止",
         "removeCondition": "删除条件",
         "addCondition": "添加条件",
+        "sizeUnit": "文件大小单位",
         "addAction": "添加操作",
         "removeAction": "移除操作",
         "noActions": "还没有设置操作。匹配此规则的文件将按该文件夹的默认设置导入。",

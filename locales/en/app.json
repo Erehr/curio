@@ -430,7 +430,12 @@
         "startswith": "starts with",
         "endswith": "ends with",
         "regex": "matches regex",
-        "notregex": "does not match regex"
+        "notregex": "does not match regex",
+        "gt": "more than",
+        "gte": "at least",
+        "lt": "less than",
+        "lte": "at most",
+        "eq": "is"
       },
       "subfolders": {
         "off": "Ignore",
@@ -466,6 +471,7 @@
         "stopShort": "stop",
         "removeCondition": "Remove condition",
         "addCondition": "Add condition",
+        "sizeUnit": "File size unit",
         "addAction": "Add action",
         "removeAction": "Remove action",
         "noActions": "No actions yet. Files matching this rule will use the folder defaults.",
