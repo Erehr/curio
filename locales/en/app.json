@@ -2241,7 +2241,7 @@
     },
     "renamed": "Renamed \"{name}\" to \"{to}\"",
     "restoredTo": "{count} item restored to \"{name}\". | {count} items restored to \"{name}\".",
-    "movedToLibrary": "Moved to {name}. The originals are in the Trash.",
+    "movedToLibrary": "Moved to {name}",
     "copiedToLibrary": "Copied to {name}",
     "moveIn": {
       "title": "Move the file into the library? | Move {count} files into the library?",
@@ -4046,7 +4046,6 @@
     "files": {
       "missing": "This item's file is missing or offline",
       "missingNamed": "{name}'s file is missing or offline",
-      "allMissing": "Those files are missing or offline",
       "noneReachable": "None of these items' files can be reached",
       "none": "There is no file at {path}",
       "cantRotate": ".{ext} files can't be turned; JPG, PNG, BMP and still WebP can",

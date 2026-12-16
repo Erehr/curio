@@ -10,7 +10,7 @@ use super::{known, tokens, ApiError, ApiResult, Host, Perm};
 /// What a paired extension may do: read, describe, add and organize, never delete files or run anything.
 pub const PERMS: [Perm; 5] = [Perm::LibraryRead, Perm::MetadataRead, Perm::MetadataWrite, Perm::Organize, Perm::FilesWrite];
 /// What `files.write` allows that a paired extension still may not: files deleted or changed in place. Files outside the library need `files.outside`, which it never gets.
-pub const REFUSED: [&str; 6] = ["item.add.beside", "item.purge", "item.forgetFile", "item.replaceFile", "item.rotateFile", "item.moveToLibrary"];
+pub const REFUSED: [&str; 7] = ["item.add.beside", "item.purge", "item.forgetFile", "item.replaceFile", "item.rotateFile", "item.moveToLibrary", "folder.moveToLibrary"];
 
 const REFUSALS: u32 = 3;
 const CLOSED_FOR: Duration = Duration::from_secs(10 * 60);

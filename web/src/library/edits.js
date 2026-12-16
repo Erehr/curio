@@ -4,7 +4,7 @@ import { S } from '../app/state.js'
 import { t } from '../shared/i18n.js'
 import { run, toast, playNotifySound } from '../app/notify.js'
 import { requestSearch } from './results.js'
-import { removeFromView } from './navigation.js'
+import { removeFromView, setScope } from './navigation.js'
 import { saveUi } from '../app/preferences.js'
 import { L } from '../layout/arrangement.js'
 import { refreshSidebar } from '../sidebar/sidebar.js'
@@ -110,12 +110,37 @@ export const edit = {
     removeFromView(ids)
     toast(t('library.restoredTo', { count: ids.length, name: folderName(folder) }))
   },
-  /** Copy items to another library; a move then puts them in this library's trash. */
+  /** Copy items to another library; a move verifies the copy and removes them from this library. */
   sendTo: async (lib, ids, move) => {
     if (!ids.length) return
     try {
-      const { count: n } = await call(move ? 'item.moveToLibrary' : 'item.copyToLibrary', { ids, to: lib.path })
+      await call(move ? 'item.moveToLibrary' : 'item.copyToLibrary', { ids, to: lib.path })
       if (move) removeFromView(ids)
+      toast(move ? t('library.movedToLibrary', { name: lib.name }) : t('library.copiedToLibrary', { name: lib.name }))
+    } catch (e) {
+      toast(errorText(e), 'error')
+    }
+  },
+  /** Copy or move folders (with their subfolders, metadata and items) to another library. */
+  sendFoldersTo: async (lib, ids, move) => {
+    if (!ids.length) return
+    const moved = new Set(ids)
+    let added = true
+    while (added) {
+      added = false
+      for (const f of S.sidebar.folders) {
+        if (f.parent_id != null && moved.has(f.parent_id) && !moved.has(f.id)) {
+          moved.add(f.id)
+          added = true
+        }
+      }
+    }
+    try {
+      await call(move ? 'folder.moveToLibrary' : 'folder.copyToLibrary', { ids, to: lib.path })
+      if (move) {
+        S.sideSel = { kind: null, ids: [], anchor: null }
+        if ((S.scope.kind === 'folder' && moved.has(S.scope.id)) || (S.scope.kind === 'folders' && S.scope.ids?.some((i) => moved.has(i)))) setScope('all')
+      }
       toast(move ? t('library.movedToLibrary', { name: lib.name }) : t('library.copiedToLibrary', { name: lib.name }))
     } catch (e) {
       toast(errorText(e), 'error')

@@ -39,7 +39,9 @@ Transfer assets between two Curio libraries in three ways:
 2. **Drag and drop between windows**: Open both libraries side by side and drag assets from one window onto the other window or onto a sidebar folder.
 3. **Copy and paste across windows**: Press ++ctrl+c++ on assets in one library window, switch to the second window and press ++ctrl+v++.
 
-When you choose **Move to another library**, Curio adds the assets to the destination library first, then moves the originals in the source library to its **Trash**. Originals are not removed from disk until you empty the source library's Trash.
+When you choose **Move to another library**, Curio copies each file into the destination library, verifies the copy's size and content hash, and only then removes the moved items (and moved folders) from the source library rather than leaving them in the source library's Trash. Managed source copies go to the OS Recycle Bin and empty folder directories are pruned; linked source files on disk are left untouched.
+
+When you copy or move a folder from the sidebar, the destination library receives that folder (at its top level) together with its subfolder tree, folder color, icon, automatic tags, custom cover and items. Existing folders of the same name are reused. When moving a folder, items that also belong to another folder outside the moved tree stay in that other folder instead of being removed from the source library.
 
 ### Destination storage
 
@@ -58,7 +60,7 @@ What travels with an asset depends on whether the transfer stays inside one libr
 |---|---|---|
 | Tags, rating, favorite, explicit, notes, source URL, display name | Preserved (same asset record) | Copied automatically (cached for `1` hour during drag-and-drop or copy-paste) |
 | Custom fields | Preserved | Copied for every field whose `key` exists in the receiving library |
-| Library folder membership | Preserved; **Copy into the library** or **Move into the library** into a specific folder also adds the asset to that folder | Not copied because folder IDs belong to one library; dropping onto a folder in the second window files incoming assets there |
+| Library folder membership | Preserved; **Copy into the library** or **Move into the library** into a specific folder also adds the asset to that folder | Recreated when copying or moving folders from the sidebar (`folder.copyToLibrary` / `folder.moveToLibrary`); item-only transfers land unfiled unless dropped onto a folder in the second window |
 | Grouped companion files | Moved or copied alongside their primary asset, keeping their stem-aligned names | Sent with the primary asset and automatically re-grouped on arrival |
 
 !!! note "Sidecar metadata fallback after an hour"
@@ -79,4 +81,4 @@ Transfers run safety checks before modifying any files:
 - [Copied files and indexed locations](storage.md): How managed storage and hard links work.
 - [Add and manage locations](locations.md): Configuring **Read-only**, **Edit files** and **Edit and organize** access.
 - [Libraries in multiple windows](windows.md): Working with two library windows side by side.
-- [Transfer, export and remove API](../../api/operations/item-lifecycle.md): `item.copyToLibrary` and `item.moveToLibrary`.
+- [Transfer, export and remove API](../../api/operations/item-lifecycle.md): `item.copyToLibrary`, `item.moveToLibrary`, `folder.copyToLibrary` and `folder.moveToLibrary`.

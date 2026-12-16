@@ -106,6 +106,8 @@ use crate::core::api::operations::smart_folders::smart_update;
 use crate::core::api::operations::smart_folders::smart_create;
 use crate::core::api::operations::smart_folders::smart_get;
 use crate::core::api::operations::smart_folders::smart_list;
+use crate::core::api::operations::folders::folder_move_to_library;
+use crate::core::api::operations::folders::folder_copy_to_library;
 use crate::core::api::operations::folders::folder_set_cover;
 use crate::core::api::operations::folders::folder_delete;
 use crate::core::api::operations::folders::folder_update;
@@ -348,7 +350,7 @@ pub(super) fn all() -> Vec<Op> {
         op("item.refreshPalette", MetadataWrite, Wr, "Read items' colours again from their thumbnails", item_refresh_palette).returns("{ success: true; queued?: true }"),
         op("item.duplicate", FilesWrite, Wr, "New items with their own copies of the files, the same metadata and folders", item_duplicate).returns("{ success: true; ids: string[] }"),
         op("item.copyToLibrary", FilesWrite, Wr, "Copy items to another library, open or not, with their tags, rating, notes and matching fields", item_copy_to_library).returns("{ success: true; count: number }"),
-        op("item.moveToLibrary", FilesWrite, Wr, "Copy items to another library, then move them to this library's trash", item_move_to_library).returns("{ success: true; count: number }"),
+        op("item.moveToLibrary", FilesWrite, Wr, "Copy items to another library with byte verification, then remove them from this library", item_move_to_library).returns("{ success: true; count: number }"),
         op("item.export", FilesOutside, Wr, "Copy items' files into a folder on this computer", item_export).returns("{ success: true; count: number }"),
         op("item.thumbnail", FilesRead, R, "An item's thumbnail; over HTTP the answer is the image itself", item_thumbnail).bytes(true).returns("Blob"),
         op("item.file", FilesRead, R, "An item's file; over HTTP the answer is the file itself", item_file).bytes(false).returns("Blob"),
@@ -407,6 +409,8 @@ pub(super) fn all() -> Vec<Op> {
         op("folder.update", Organize, Wr, "Set a folder's colour, icon or automatic tags", folder_update).returns("Done"),
         op("folder.setCover", Organize, Wr, "Set a folder's cover from an item, a picture file or picture bytes, or clear it back to automatic. A `path` needs files.outside, unless a run of the plugin's own made it", folder_set_cover).returns("Done"),
         op("folder.delete", Organize, Wr, "Delete a folder and its subfolders; their items stay in the library", folder_delete).returns("Done"),
+        op("folder.copyToLibrary", FilesWrite, Wr, "Copy folders, their subfolders, folder metadata and items to another library, open or not", folder_copy_to_library).returns("{ success: true; count: number; folders: number }"),
+        op("folder.moveToLibrary", FilesWrite, Wr, "Copy folders, their subfolders and items to another library with byte verification, then remove the moved folders and their exclusive items from this library", folder_move_to_library).returns("{ success: true; count: number; folders: number }"),
         op("smartFolder.list", MetadataRead, R, "Every smart folder with its query", smart_list).returns("SmartFolder[]"),
         op("smartFolder.get", MetadataRead, R, "One smart folder", smart_get).returns("SmartFolder"),
         op("smartFolder.create", Organize, Wr, "Make a smart folder from a query; inside another one it narrows that one", smart_create).returns("{ success: true; id: number }"),

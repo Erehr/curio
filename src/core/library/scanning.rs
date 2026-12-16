@@ -436,9 +436,11 @@ pub(super) fn scanner_loop(mut db: Db, rx: Receiver<ScanJob>, self_tx: Sender<Sc
                         if failed > 0 {
                             ctx.send(LibEvent::Error(Said::new("errors.store.notRecycled", json!({"count": failed}), format!("{failed} deleted cop{} couldn't go to the Recycle Bin. See Settings › Storage & backup.", if failed == 1 { "y" } else { "ies" }))));
                         }
-                        // the rest after any waiting scans
+                        // the rest after any waiting scans; once empty, prune any deleted folder directories waiting on them
                         if more {
                             let _ = self_tx.send(ScanJob::FileOps);
+                        } else if db.store_dirty_any() {
+                            let _ = self_tx.send(ScanJob::SyncStore);
                         }
                     }
                     Err(e) => logging::error(&e),

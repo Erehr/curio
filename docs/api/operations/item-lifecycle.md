@@ -121,7 +121,7 @@ Copy items (and their grouped companions, tags, ratings, notes and matching cust
   <span class="curio-badge">MCP: item_moveToLibrary</span>
 </div>
 
-Copy items to another library (identically to `item.copyToLibrary`) and then move the source items into the source library's Trash.
+Copy items to another library with fsync and BLAKE3 byte verification, then remove them from the source library (without leaving them in the source library's Trash; managed copies go to the OS Recycle Bin and linked files on disk are left untouched).
 
 **Parameters**
 
@@ -162,7 +162,7 @@ Copy items to another library (identically to `item.copyToLibrary`) and then mov
 { "success": true, "count": 1 }
 ```
 
-**Events and errors** Emits [`items.added`](../events/items.md#items-added) on destination and [`items.removed`](../events/items.md#items-removed) (`purged: false`) on source.
+**Events and errors** Emits [`items.added`](../events/items.md#items-added) on destination and [`items.removed`](../events/items.md#items-removed) (`purged: true`) on source.
 
 ---
 

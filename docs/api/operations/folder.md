@@ -766,3 +766,47 @@ Items whose only folder memberships were inside the deleted subtree move to the 
 - **Events emitted**: [`folders.changed`](../events/items.md#folders-changed), and [`items.removed`](../events/items.md#items-removed) (`purged: false`) for any items moved to the Trash.
 - **Errors**: `bad_request` (missing or invalid `id`), `not_allowed` (missing `organize`), `failed` (database error).
 - **Related**: [`item.removeFromFolders`](item-metadata.md#item-removefromfolders), [`item.restore`](item-lifecycle.md#item-restore).
+
+## folder.copyToLibrary {#folder-copytolibrary}
+
+<div class="curio-meta">
+  <span class="curio-badge">POST /api/v1/folder/copyToLibrary</span>
+  <span class="curio-badge">Permission: files.write</span>
+  <span class="curio-badge curio-badge--muted">Target: Library</span>
+  <span class="curio-badge curio-badge--muted">Callers: Web, MCP, Plugin</span>
+  <span class="curio-badge">MCP: folder_copyToLibrary</span>
+</div>
+
+Copies one or more folders (with their subfolder trees, folder colors, icons, automatic tags, custom covers and non-deleted items) into another open or closed library. Each selected top-most folder lands at the destination library's top level, reusing any existing folder of the same name.
+
+**Parameters**
+
+| Parameter | Type | Description |
+|---|---|---|
+| `ids` *(required)* | `number[]` | Source folder IDs. |
+| `to` *(required)* | `string` | Destination library ID from [`library.list`](libraries.md#library-list), folder path or name. |
+| `library` | `string` | Source library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. Defaults to the default library. |
+
+**Returns** `{ success: true; count: number; folders: number }`.
+
+## folder.moveToLibrary {#folder-movetolibrary}
+
+<div class="curio-meta">
+  <span class="curio-badge">POST /api/v1/folder/moveToLibrary</span>
+  <span class="curio-badge">Permission: files.write</span>
+  <span class="curio-badge curio-badge--muted">Target: Library</span>
+  <span class="curio-badge curio-badge--muted">Callers: Web, MCP, Plugin</span>
+  <span class="curio-badge">MCP: folder_moveToLibrary</span>
+</div>
+
+Copies folders, their subfolders and their items to another library with fsync and BLAKE3 byte verification, then deletes the moved folders from the source library and removes items that belonged exclusively to those folders (without leaving them in the source library's Trash; managed copies go to the OS Recycle Bin and items also belonging to folders outside the moved tree stay in those folders).
+
+**Parameters**
+
+| Parameter | Type | Description |
+|---|---|---|
+| `ids` *(required)* | `number[]` | Source folder IDs. |
+| `to` *(required)* | `string` | Destination library ID from [`library.list`](libraries.md#library-list), folder path or name. |
+| `library` | `string` | Source library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. Defaults to the default library. |
+
+**Returns** `{ success: true; count: number; folders: number }`.

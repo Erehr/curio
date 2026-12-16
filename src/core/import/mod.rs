@@ -16,6 +16,7 @@ pub mod downloads;
 pub mod eagle;
 pub mod links;
 pub mod notices;
+pub mod transfer;
 
 pub fn sanitize_name(name: &str) -> String {
     if name.trim().is_empty() {
@@ -87,6 +88,8 @@ pub enum Outcome {
 /// The content of an incoming file.
 pub enum Incoming<'a> {
     File(&'a Path),
+    /// A file copied with fsync and BLAKE3 content-hash verification before renaming into place.
+    VerifiedFile(&'a Path),
     /// A file whose data the library shares through a hard link, such as one in another program's library on the same drive; a copy where a link can't be made.
     Linked(&'a Path),
     /// A file the library takes rather than copies, such as a download in a temporary folder.
@@ -176,7 +179,7 @@ fn import_one_inner(db: &mut Db, paths: &LibraryPaths, src: Incoming, name: &str
         store::Target::Existing(p) if clash == OnClash::Skip => return Ok((p.asset_id, Outcome::Skipped)),
         store::Target::Existing(p) => {
             match src {
-                Incoming::File(f) | Incoming::Linked(f) => crate::core::store::journal::replace_with(db, p.asset_id, f)?,
+                Incoming::File(f) | Incoming::VerifiedFile(f) | Incoming::Linked(f) => crate::core::store::journal::replace_with(db, p.asset_id, f)?,
                 Incoming::Moved(f) => {
                     crate::core::store::journal::replace_with(db, p.asset_id, f)?;
                     let _ = std::fs::remove_file(f);
@@ -202,11 +205,12 @@ fn import_one_inner(db: &mut Db, paths: &LibraryPaths, src: Incoming, name: &str
     };
     let dest = store::abs(paths, &rel);
     let what = match &src {
-        Incoming::File(f) | Incoming::Linked(f) | Incoming::Moved(f) => f.display().to_string(),
+        Incoming::File(f) | Incoming::VerifiedFile(f) | Incoming::Linked(f) | Incoming::Moved(f) => f.display().to_string(),
         Incoming::Bytes(_) => name.to_string(),
     };
     match src {
         Incoming::File(f) => store::copy_in(f, &dest),
+        Incoming::VerifiedFile(f) => store::disk::copy_verified(f, &dest),
         Incoming::Linked(f) => store::disk::link_or_copy(f, &dest, true).map(|_| ()),
         Incoming::Moved(f) => store::move_in(f, &dest),
         Incoming::Bytes(b) => store::write_in(b, &dest),
@@ -346,6 +350,12 @@ pub fn apply_incoming(db: &Db, id: AssetId, meta: &serde_json::Value) -> DbResul
     }
     if let Some(r) = meta["rating"].as_i64().filter(|r| *r > 0) {
         db.set_rating(&[id], r)?;
+    }
+    if meta["favorite"].as_bool() == Some(true) {
+        db.set_favorite(&[id], true)?;
+    }
+    if meta["explicit"].as_bool() == Some(true) {
+        db.set_explicit(&[id], true)?;
     }
     if let Some(t) = meta["annotation"].as_str().filter(|t| !t.is_empty()) {
         db.set_annotation(&[id], t)?;

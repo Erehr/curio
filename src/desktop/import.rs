@@ -107,6 +107,47 @@ pub(super) fn add_files(state: &AppState, paths: Vec<PathBuf>, how: &'static str
     state.with_lib(|lib| edits::add_paths(lib, paths, false, false, false, None, OnClash::Keep, None, how))
 }
 
+/// Receive a cross-library transfer package synchronously on the scanner thread, returning only after every file is copied (and verified when requested) and committed.
+pub(super) fn receive_transfer_package(state: &AppState, pkg: crate::core::import::transfer::TransferPackage) -> R<(usize, usize)> {
+    let (tx, rx) = crossbeam_channel::bounded(1);
+    state.with_lib(|lib| {
+        let style = lib.settings().name_suffix;
+        let lp = lib.paths().clone();
+        lib.job(move |db, ctx| {
+            let opts = ctx.scan_options();
+            let started = chrono::Utc::now().timestamp_millis();
+            let how: &'static str = if pkg.how == "api" { "api" } else { "window" };
+            let progress = |done: usize, total: usize, name: &str| {
+                *ctx.import.lock() = Some(crate::core::library::ImportState { done, total, name: name.to_string(), started, watch_id: None, phase: None });
+            };
+            let res = crate::core::import::transfer::receive_transfer(db, &lp, &pkg, style, &opts, &progress, &ctx.cancel);
+            *ctx.import.lock() = None;
+            match res {
+                Ok(got) => {
+                    let count = got.ids.len();
+                    let folders = got.folders_made;
+                    let mut ch = if got.ids.is_empty() { Changed::default() } else { Changed::added(&got.ids, how) };
+                    if folders > 0 || got.covers_changed {
+                        ch = ch.with(Parts::FOLDERS);
+                    }
+                    if !got.ids.is_empty() {
+                        ch = ch.with(Parts::TAGS);
+                        ctx.thumbs_wanted.store(true, std::sync::atomic::Ordering::Relaxed);
+                    }
+                    let _ = tx.send(Ok((count, folders)));
+                    Ok(ch)
+                }
+                Err(e) => {
+                    let _ = tx.send(Err(e.clone()));
+                    Err(e)
+                }
+            }
+        });
+        Ok(())
+    })?;
+    rx.recv().map_err(|_| "The receiving library closed before the transfer finished".to_string())?
+}
+
 /// How often an import under way refreshes what's on screen.
 const IMPORT_REFRESH: Duration = Duration::from_millis(400);
 

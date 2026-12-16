@@ -21,7 +21,9 @@ use crate::core::api::operations::jobs::may_name;
 use crate::core::api::operations::item_reads::page;
 use crate::core::api::operations::item_reads::sort_of;
 use crate::core::api::operations::item_reads::found;
-use crate::core::api::operations::item_edits::folders_exist;
+use crate::core::api::operations::item_adds::how;
+use crate::core::api::operations::item_edits::{deliver_transfer, folders_exist, resolve_transfer_target};
+use crate::core::import::transfer::package_folders;
 use crate::core::api::operations::not_found;
 use crate::core::api::operations::to_json;
 use crate::core::api::operations::libraries::Nothing;
@@ -211,4 +213,37 @@ pub(super) fn folder_set_cover(c: &Ctx, p: FolderSetCover) -> ApiResult {
         _ => return Err(bad("Give only one of `item`, `path` or `data`")),
     };
     write(c, move |db| edits::set_folder_cover(db, &thumbs_dir, p.id, &bytes, palette.as_deref()))
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub(super) struct FoldersToLibrary {
+    ids: Vec<i64>,
+    /// The library they go to: its id from library.list, its folder or its name.
+    to: String,
+}
+
+fn send_folders_to_library(c: &Ctx, p: FoldersToLibrary, then_remove: bool) -> ApiResult {
+    let target_path = resolve_transfer_target(c, &p.to)?;
+    if p.ids.is_empty() {
+        return Ok(json!({"success": true, "count": 0, "folders": 0}));
+    }
+    folders_exist(c, &p.ids)?;
+    let thumbs_dir = with_library(c.host, |lib| Ok(lib.paths().thumbs.clone()))?;
+    let plan = read_checked(c, |db| Ok(package_folders(db, &thumbs_dir, &p.ids, then_remove, how(c)).map_err(|s| ApiError::said("failed", s))))?;
+    let (count, folders) = deliver_transfer(c, &target_path, &plan.package)?;
+    if then_remove {
+        let item_ids = plan.item_ids;
+        let root_folders = plan.root_folders;
+        let subtree_folders = plan.subtree_folders;
+        write(c, move |db| edits::remove_transferred(db, &item_ids, &root_folders, &subtree_folders))?;
+    }
+    Ok(json!({"success": true, "count": count, "folders": folders}))
+}
+
+pub(super) fn folder_copy_to_library(c: &Ctx, p: FoldersToLibrary) -> ApiResult {
+    send_folders_to_library(c, p, false)
+}
+
+pub(super) fn folder_move_to_library(c: &Ctx, p: FoldersToLibrary) -> ApiResult {
+    send_folders_to_library(c, p, true)
 }

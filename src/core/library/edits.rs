@@ -77,6 +77,50 @@ pub fn trash(db: &Db, ids: &[AssetId], deleted: bool) -> DbResult<Changed> {
     Ok(Changed::removed(ids, false))
 }
 
+/// Permanently remove items confirmed transferred to another library (not via the library's Trash) and delete any moved source folders.
+/// When moving folders, items that also belong to a folder outside `subtree_folders` keep their other memberships instead of being purged.
+pub fn remove_transferred(db: &mut Db, transferred_ids: &[AssetId], root_folders: &[i64], subtree_folders: &[i64]) -> DbResult<Changed> {
+    let exclusive: Vec<AssetId> = if root_folders.is_empty() {
+        db.items_of(transferred_ids)?
+    } else if transferred_ids.is_empty() {
+        Vec::new()
+    } else {
+        let sub_list = subtree_folders.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
+        let mut out = Vec::new();
+        for chunk in transferred_ids.chunks(900) {
+            let ph = vec!["?"; chunk.len()].join(",");
+            let sql = format!(
+                "SELECT a.id FROM assets a WHERE a.id IN ({ph}) AND a.deleted = 0
+                 AND NOT EXISTS (SELECT 1 FROM asset_folders o WHERE o.asset_id = a.id AND o.folder_id NOT IN ({sub_list}))"
+            );
+            let mut st = db.conn.prepare(&sql).map_err(|e| e.to_string())?;
+            let rows = st.query_map(rusqlite::params_from_iter(chunk.iter()), |r| r.get(0)).map_err(|e| e.to_string())?;
+            for r in rows {
+                out.push(r.map_err(|e| e.to_string())?);
+            }
+        }
+        out
+    };
+    let mut ch = Changed::default();
+    if !exclusive.is_empty() {
+        let uids = db.uids(&exclusive)?;
+        db.set_deleted(&exclusive, true)?;
+        db.purge_items(&exclusive)?;
+        ch = ch.and(Changed::removed(&exclusive, true).with(Parts::TAGS | Parts::FOLDERS).naming(uids));
+    }
+    if !root_folders.is_empty() {
+        let fch = without_lost_covers(db, || {
+            let mut trashed = Vec::new();
+            for &fid in root_folders {
+                trashed.extend(db.delete_folder(fid)?);
+            }
+            Ok(if trashed.is_empty() { Changed::parts(Parts::FOLDERS) } else { Changed::removed(&trashed, false).with(Parts::FOLDERS) })
+        })?;
+        ch = ch.and(fch);
+    }
+    Ok(ch)
+}
+
 /// Delete in a folder view: see `Db::trash_entries`. The folder's subfolders count, as the view may show their contents.
 pub fn trash_in_folder(db: &Db, ids: &[AssetId], folder: i64) -> DbResult<Changed> {
     // a file grouped into an item stands for its item
@@ -330,7 +374,7 @@ pub(crate) fn import_checked_with_thumb(db: &mut Db, lp: &LibraryPaths, src: cra
     } else {
         let (size, hash) = match &src {
             crate::core::import::Incoming::Bytes(b) => (b.len() as u64, blake3::hash(b).to_hex().to_string()),
-            crate::core::import::Incoming::File(p) | crate::core::import::Incoming::Linked(p) | crate::core::import::Incoming::Moved(p) => (std::fs::metadata(p).map_err(|e| e.to_string())?.len(), crate::core::system::filesystem::content_hash(p).map_err(|e| e.to_string())?),
+            crate::core::import::Incoming::File(p) | crate::core::import::Incoming::VerifiedFile(p) | crate::core::import::Incoming::Linked(p) | crate::core::import::Incoming::Moved(p) => (std::fs::metadata(p).map_err(|e| e.to_string())?.len(), crate::core::system::filesystem::content_hash(p).map_err(|e| e.to_string())?),
         };
         let of = same_content(db, size, &hash)?;
         Some((hash, of))

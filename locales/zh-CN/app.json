@@ -2237,7 +2237,7 @@
     },
     "renamed": "已将「{name}」重命名为「{to}」",
     "restoredTo": "已将 {count} 个项目还原到「{name}」。",
-    "movedToLibrary": "已移到 {name}。原资料库中的项目已移入该库的回收站。",
+    "movedToLibrary": "已移到 {name}",
     "copiedToLibrary": "已复制到 {name}",
     "moveIn": {
       "title": "将 {count} 个文件移入资料库？",
@@ -4059,7 +4059,6 @@
     "files": {
       "missing": "此项目的文件缺失或所在位置已离线",
       "missingNamed": "{name} 的文件缺失或所在位置已离线",
-      "allMissing": "这些文件缺失或所在位置已离线",
       "noneReachable": "无法访问这些项目的文件",
       "none": "{path} 处没有文件",
       "cantRotate": "无法旋转 .{ext} 文件。支持旋转 JPG、PNG、BMP 和静态 WebP。",

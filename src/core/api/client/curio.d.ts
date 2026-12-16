@@ -1389,6 +1389,22 @@ declare namespace Curio {
     library?: string;
   }
 
+  interface FolderCopyToLibraryParams {
+    ids: number[];
+    /** The library they go to: its id from library.list, its folder or its name. */
+    to: string;
+    /** The library to use: its id from library.list, its folder or its name. Without it, the library of the most recently used window. */
+    library?: string;
+  }
+
+  interface FolderMoveToLibraryParams {
+    ids: number[];
+    /** The library they go to: its id from library.list, its folder or its name. */
+    to: string;
+    /** The library to use: its id from library.list, its folder or its name. Without it, the library of the most recently used window. */
+    library?: string;
+  }
+
   interface SmartFolderListParams {
     /** The library to use: its id from library.list, its folder or its name. Without it, the library of the most recently used window. */
     library?: string;
@@ -2183,7 +2199,7 @@ declare namespace Curio {
       duplicate(params: ItemDuplicateParams): Promise<{ success: true; ids: string[] }>;
       /** Copy items to another library, open or not, with their tags, rating, notes and matching fields. Needs files.write. Takes library. */
       copyToLibrary(params: ItemCopyToLibraryParams): Promise<{ success: true; count: number }>;
-      /** Copy items to another library, then move them to this library's trash. Needs files.write. Takes library. */
+      /** Copy items to another library with byte verification, then remove them from this library. Needs files.write. Takes library. */
       moveToLibrary(params: ItemMoveToLibraryParams): Promise<{ success: true; count: number }>;
       /** Copy items' files into a folder on this computer. Needs files.outside. Takes library. */
       export(params: ItemExportParams): Promise<{ success: true; count: number }>;
@@ -2329,6 +2345,10 @@ declare namespace Curio {
       setCover(params: FolderSetCoverParams): Promise<Done>;
       /** Delete a folder and its subfolders; their items stay in the library. Needs organize. Takes library. */
       delete(params: FolderDeleteParams): Promise<Done>;
+      /** Copy folders, their subfolders, folder metadata and items to another library, open or not. Needs files.write. Takes library. */
+      copyToLibrary(params: FolderCopyToLibraryParams): Promise<{ success: true; count: number; folders: number }>;
+      /** Copy folders, their subfolders and items to another library with byte verification, then remove the moved folders and their exclusive items from this library. Needs files.write. Takes library. */
+      moveToLibrary(params: FolderMoveToLibraryParams): Promise<{ success: true; count: number; folders: number }>;
     };
     smartFolder: {
       /** Every smart folder with its query. Needs metadata.read. Takes library. */

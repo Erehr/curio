@@ -1,6 +1,6 @@
 //! The program among its processes: the control server and its token, holding a library no window shows, ending when idle.
 
-use crate::desktop::import::add_files;
+use crate::desktop::import::{add_files, receive_transfer_package};
 use crate::desktop::app_windows::show_main;
 use crate::desktop::api_host::AppHost;
 use crate::desktop::AppState;
@@ -96,6 +96,24 @@ pub(super) fn start_control_server(app: &tauri::AppHandle) {
                         return;
                     };
                     api::events::serve_lines(&hub, &v, req);
+                });
+                continue;
+            }
+            if url == "/transfer" {
+                let app = app.clone();
+                std::thread::spawn(move || {
+                    let Ok(v) = read_control_json(&mut req) else {
+                        let _ = req.respond(tiny_http::Response::empty(413));
+                        return;
+                    };
+                    let reply = match serde_json::from_value::<crate::core::import::transfer::TransferPackage>(v) {
+                        Ok(pkg) => match receive_transfer_package(&app.state::<AppState>(), pkg) {
+                            Ok((count, folders)) => serde_json::json!({ "ok": true, "count": count, "folders": folders }),
+                            Err(e) => serde_json::json!({ "ok": false, "error": e }),
+                        },
+                        Err(e) => serde_json::json!({ "ok": false, "error": format!("invalid transfer payload: {e}") }),
+                    };
+                    let _ = req.respond(tiny_http::Response::from_string(reply.to_string()));
                 });
                 continue;
             }

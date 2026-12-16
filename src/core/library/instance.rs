@@ -190,14 +190,24 @@ pub fn holder(lib: &Path) -> Option<Holder> {
     Some(Holder::default())
 }
 
-/// Ask the window holding a library to do something. Returns false when it can't be reached.
+/// Ask the window holding a library to do something. Returns Err when it can't be reached.
 pub fn tell(holder: &Holder, route: &str, body: &serde_json::Value) -> Result<serde_json::Value, String> {
     static AGENT: std::sync::LazyLock<ureq::Agent> = std::sync::LazyLock::new(|| ureq::AgentBuilder::new().timeout_connect(std::time::Duration::from_secs(5)).timeout_read(std::time::Duration::from_secs(120)).build());
+    tell_with(&AGENT, holder, route, body)
+}
+
+/// Like `tell`, without a read timeout, for long cross-drive transfers that must finish and verify before returning.
+pub fn tell_long(holder: &Holder, route: &str, body: &serde_json::Value) -> Result<serde_json::Value, String> {
+    static AGENT: std::sync::LazyLock<ureq::Agent> = std::sync::LazyLock::new(|| ureq::AgentBuilder::new().timeout_connect(std::time::Duration::from_secs(5)).build());
+    tell_with(&AGENT, holder, route, body)
+}
+
+fn tell_with(agent: &ureq::Agent, holder: &Holder, route: &str, body: &serde_json::Value) -> Result<serde_json::Value, String> {
     if holder.port == 0 {
         return Err("that window is still starting".into());
     }
     let url = format!("http://127.0.0.1:{}/{route}", holder.port);
-    let resp = AGENT
+    let resp = agent
         .post(&url)
         .set("X-Curio-Token", &holder.token)
         .set("Content-Type", "application/json")

@@ -349,9 +349,15 @@ fn drop_gone_dirs(db: &Db, paths: &LibraryPaths) -> DbResult<()> {
         q.filter_map(|r| r.ok()).collect()
     };
     dirs.sort_by_key(|d| std::cmp::Reverse(d.len()));
+    let has_pending_recycles = db.conn.query_row("SELECT EXISTS(SELECT 1 FROM file_ops WHERE kind = 'recycle' AND state = 'pending')", [], |r| r.get::<_, bool>(0)).unwrap_or(false);
     for d in dirs {
         if !is_folder_dir(db, &d) {
-            let _ = std::fs::remove_dir(abs(paths, &d));
+            let p = abs(paths, &d);
+            let _ = std::fs::remove_dir(&p);
+            // keep queued while pending recycles may still be emptying this directory
+            if has_pending_recycles && p.exists() {
+                continue;
+            }
         }
         db.conn.execute("DELETE FROM store_gone_dirs WHERE dir = ?", [&d]).map_err(|e| e.to_string())?;
     }

@@ -6,7 +6,7 @@ import { call, on, saidText } from '../platform/ipc.js'
 import { setMediaBase } from '../platform/fileUrls.js'
 import { loadActions } from '../actions/actions.js'
 import { serveWindowApi } from './windowRequests.js'
-import { S, folderOpen } from './state.js'
+import { S, folderOpen, smartOpen, rootOpen } from './state.js'
 import { toast } from './notify.js'
 import { clearSelection, loadDetail, selectOnly } from '../library/selection.js'
 import { resetFilters } from '../library/navigation.js'
@@ -86,8 +86,15 @@ async function runAfterOpen() {
   S.viewRun = null
   S.tagFocus = null
   S.tagTitle = ''
+  S.tagSearch = ''
   S.sideKey = null
   S.sideFocus = false
+  S.sideFilter = ''
+  S.sideScope = { empty: null, colors: [] }
+  S.newFolder = null
+  for (const map of [folderOpen, smartOpen, rootOpen]) {
+    for (const k of Object.keys(map)) delete map[k]
+  }
   S.scrollTo = 0
   invalidateSeries()
   S.scope = { kind: 'all', id: 0 }

@@ -11,7 +11,7 @@ use crate::core::library::instance;
 use crate::core::library::{changes::Aspect, changes::Changed, changes::Parts};
 use crate::core::model::*;
 use crate::core::library::edits::{self, FolderArgs};
-use crate::core::store::OnClash;
+use crate::core::import::transfer::{package_items, receive_transfer, TransferPackage};
 use crate::core::thumbs;
 use crate::core::api::operations::image_type;
 use crate::core::api::operations::item_adds::how;
@@ -530,52 +530,66 @@ pub(super) struct ToLibrary {
     to: String,
 }
 
-fn send_to_library(c: &Ctx, p: ToLibrary, then_trash: bool) -> ApiResult {
-    let target = library_named(c.host, c.caller, &p.to)?;
+/// Resolve and check the destination library before reading files or packaging a transfer.
+pub(super) fn resolve_transfer_target(c: &Ctx, to: &str) -> Result<PathBuf, ApiError> {
+    let target = library_named(c.host, c.caller, to)?;
     if c.host.library().is_some_and(|m| same_path(&m, &target.path)) {
         return Err(said("bad_request", "errors.library.alreadyThere", Value::Null, "The items are already in that library"));
     }
     if !instance::is_library(&target.path) {
         return Err(unreachable_library(&target));
     }
-    let ids = items_of(c, &p.ids)?;
-    let thumbs_dir = with_library(c.host, |lib| Ok(lib.paths().thumbs.clone()))?;
-    let (files, meta) = read(c.host, |db| {
-        let list = db.assets(&ids)?;
-        // the files grouped into them go along, and are grouped again where they arrive
-        let files: Vec<PathBuf> = db.with_members(&ids)?.iter().filter_map(|i| db.abs_path(*i)).collect();
-        Ok((files, crate::core::export::transfer_json(db, Some(&thumbs_dir), &list)))
-    })?;
-    if files.is_empty() {
-        return Err(said("failed", "errors.files.allMissing", Value::Null, "Those files are missing or offline"));
-    }
-    // a file only carries its path: the receiving library reads the rest from here
-    instance::write_transfer(&c.host.data_dir(), meta);
-    let n = files.len();
-    match instance::holder(&target.path) {
+    Ok(target.path)
+}
+
+/// Send a built `TransferPackage` to another library (open or closed), waiting until every file is copied and verified.
+pub(super) fn deliver_transfer(c: &Ctx, target_path: &std::path::Path, pkg: &TransferPackage) -> Result<(usize, usize), ApiError> {
+    match instance::holder(target_path) {
         Some(h) => {
-            instance::tell(&h, "add", &json!({"paths": files, "how": how(c)})).map_err(|e| ApiError::new("busy", e))?;
+            let body = serde_json::to_value(pkg).map_err(|e| ApiError::new("failed", e.to_string()))?;
+            let reply = instance::tell_long(&h, "transfer", &body).map_err(|e| ApiError::new("busy", e))?;
+            if reply["ok"] != true {
+                let msg = reply["error"].as_str().unwrap_or("The destination library didn't finish the transfer");
+                return Err(ApiError::new("failed", msg));
+            }
+            Ok((reply["count"].as_u64().unwrap_or(0) as usize, reply["folders"].as_u64().unwrap_or(0) as usize))
         }
         None => {
-            // nobody has it open: hold it just long enough to add the files
-            let _lock = match instance::acquire(&target.path, &c.host.me())? {
+            // nobody has it open: hold it just long enough to add the folders and files
+            let _lock = match instance::acquire(target_path, &c.host.me())? {
                 instance::Acquired::Mine(l) => l,
                 instance::Acquired::Elsewhere(_) => return Err(said("busy", "errors.library.opening", Value::Null, "That library is being opened; try again")),
             };
-            let lp = crate::core::library::paths::LibraryPaths::new(&target.path, None);
+            let lp = crate::core::library::paths::LibraryPaths::new(target_path, None);
             lp.ensure().map_err(|e| e.to_string())?;
             let mut db = Db::open(&lp.db)?;
             db.repoint_managed_root(&lp.managed.to_string_lossy())?;
             crate::core::import::managed_root(&db, &lp)?;
-            let transfer = instance::read_transfer(&c.host.data_dir());
+            let style = db.name_suffix();
             let cancel = std::sync::atomic::AtomicBool::new(false);
-            crate::core::import::bring_in(&mut db, &lp, &files, false, None, Default::default(), OnClash::Keep, &transfer, &Default::default(), &|_, _| {}, &cancel)?;
+            let got = receive_transfer(&mut db, &lp, pkg, style, &Default::default(), &|_, _, _| {}, &cancel)?;
+            if got.folders_made > 0 || db.store_dirty_any() {
+                let hard_links = crate::core::store::disk::probe_hard_links(&lp.managed);
+                let _ = crate::core::store::sync::sync(&mut db, &lp, hard_links, style, 10_000);
+            }
+            Ok((got.ids.len(), got.folders_made))
         }
     }
-    if then_trash {
-        write(c, move |db| edits::trash(db, &ids, true))?;
+}
+
+fn send_to_library(c: &Ctx, p: ToLibrary, then_remove: bool) -> ApiResult {
+    let target_path = resolve_transfer_target(c, &p.to)?;
+    let ids = items_of(c, &p.ids)?;
+    if ids.is_empty() {
+        return Ok(json!({"success": true, "count": 0}));
     }
-    Ok(json!({"success": true, "count": n}))
+    let thumbs_dir = with_library(c.host, |lib| Ok(lib.paths().thumbs.clone()))?;
+    let pkg = read_checked(c, |db| Ok(package_items(db, &thumbs_dir, &ids, then_remove, how(c)).map_err(|s| ApiError::said("failed", s))))?;
+    let (count, _) = deliver_transfer(c, &target_path, &pkg)?;
+    if then_remove {
+        write(c, move |db| edits::remove_transferred(db, &ids, &[], &[]))?;
+    }
+    Ok(json!({"success": true, "count": count}))
 }
 
 pub(super) fn item_copy_to_library(c: &Ctx, p: ToLibrary) -> ApiResult {

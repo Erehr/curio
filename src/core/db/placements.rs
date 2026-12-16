@@ -26,7 +26,7 @@ impl Db {
     }
 
     pub fn store_dirty_any(&self) -> bool {
-        self.conn.query_row("SELECT EXISTS(SELECT 1 FROM store_dirty)", [], |r| r.get(0)).unwrap_or(false)
+        self.conn.query_row("SELECT EXISTS(SELECT 1 FROM store_dirty) OR EXISTS(SELECT 1 FROM store_gone_dirs)", [], |r| r.get(0)).unwrap_or(false)
     }
 
     pub fn mark_store_dirty(&self, ids: &[AssetId]) -> DbResult<()> {
