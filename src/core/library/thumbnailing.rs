@@ -1,6 +1,7 @@
 //! The thumbnail threads: their queue, visible items first, and what each makes.
 
 use std::collections::{HashSet, VecDeque};
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -15,6 +16,7 @@ use crate::core::library::WriterJob;
 use crate::core::library::changes::Changed;
 use crate::core::library::Ctx;
 use crate::core::library::ScanJob;
+use crate::core::library::file_in_motion;
 
 pub(super) struct ThumbQueue {
     pub(super) inner: Mutex<TQ>,
@@ -99,7 +101,7 @@ pub(super) fn thumb_loop(db: Db, q: Arc<ThumbQueue>, writer: Sender<WriterJob>, 
             q.inner.lock().in_flight.remove(&id);
             continue;
         }
-        let (job, requeue) = run_thumb(&db, &ctx, id);
+        let (job, requeue) = run_thumb(&db, &ctx, id, &shutdown);
         {
             let mut g = q.inner.lock();
             g.in_flight.remove(&id);
@@ -130,7 +132,7 @@ struct ThumbRow {
     source_url: String,
 }
 
-fn run_thumb(db: &Db, ctx: &Ctx, id: AssetId) -> (Option<WriterJob>, bool) {
+fn run_thumb(db: &Db, ctx: &Ctx, id: AssetId, shutdown: &AtomicBool) -> (Option<WriterJob>, bool) {
     let row: Option<ThumbRow> = db
         .conn
         .query_row(
@@ -141,10 +143,61 @@ fn run_thumb(db: &Db, ctx: &Ctx, id: AssetId) -> (Option<WriterJob>, bool) {
         .ok();
     let Some(row) = row else { return (None, false) };
     let (ver, uid) = (row.ver, row.uid.clone());
-    guard("a thumbnail", || make_thumb(db, ctx, id, row)).unwrap_or((Some(WriterJob::ThumbDone { id, ver, uid, ok: false, dims: None, aspect: None, palette: vec![], look: None, duration: None, title: None }), false))
+    guard("a thumbnail", || make_thumb(db, ctx, id, row, shutdown)).unwrap_or((Some(WriterJob::ThumbDone { id, ver, uid, ok: false, dims: None, aspect: None, palette: vec![], look: None, duration: None, title: None }), false))
 }
 
-fn make_thumb(db: &Db, ctx: &Ctx, id: AssetId, row: ThumbRow) -> (Option<WriterJob>, bool) {
+#[allow(clippy::too_many_arguments)]
+fn should_retry_thumb(db: &Db, id: AssetId, src_id: AssetId, src_uid: &str, ver: i64, root: &str, rel: &str, src: &Path, shutdown: &AtomicBool) -> Option<bool> {
+    let check = || -> Option<bool> {
+        let Some((cur_ver, cur_state)) = db.conn.query_row("SELECT thumb_ver, thumb_state FROM assets WHERE id = ?", [id], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?))).ok() else {
+            return Some(false);
+        };
+        if cur_ver != ver {
+            return Some(cur_state != 1);
+        }
+        let cur_src: Option<(String, String)> = db.conn.query_row("SELECT r.path, a.rel_path FROM assets a JOIN roots r ON r.id = a.root_id WHERE a.id = ?", [src_id], |r| Ok((r.get(0)?, r.get(1)?))).ok();
+        match cur_src {
+            Some((cur_root, cur_rel)) if cur_root != root || cur_rel != rel => Some(true),
+            None if src_id != id => Some(true),
+            _ => None,
+        }
+    };
+    if let Some(requeue) = check() {
+        return Some(requeue);
+    }
+    let missing = !src.exists();
+    let mut moving = file_in_motion(db, src_id, src_uid);
+    if !missing && !moving {
+        return None;
+    }
+    let mut settled_grace = false;
+    for _ in 0..40 {
+        if shutdown.load(Ordering::Relaxed) {
+            return Some(false);
+        }
+        std::thread::sleep(Duration::from_millis(50));
+        if let Some(requeue) = check() {
+            return Some(requeue);
+        }
+        if missing && src.exists() {
+            return Some(true);
+        }
+        let still = file_in_motion(db, src_id, src_uid);
+        if !still {
+            // store::sync clears store_dirty right before renaming on disk, so give it one extra tick when it just cleared
+            if moving && !settled_grace {
+                moving = false;
+                settled_grace = true;
+                continue;
+            }
+            break;
+        }
+        moving = true;
+    }
+    None
+}
+
+fn make_thumb(db: &Db, ctx: &Ctx, id: AssetId, row: ThumbRow, shutdown: &AtomicBool) -> (Option<WriterJob>, bool) {
     let ThumbRow { root, rel, ext, kind, uid, ver, state, status, source_url } = row;
     let dest = thumbs::thumb_path(&ctx.paths.thumbs, &uid, ver);
     if state == 1 && dest.exists() {
@@ -154,13 +207,13 @@ fn make_thumb(db: &Db, ctx: &Ctx, id: AssetId, row: ThumbRow) -> (Option<WriterJ
         return (None, false);
     }
     // a cover grouped into the item draws it while its file is there
-    let cover: Option<(String, String, String, String)> = db
+    let cover: Option<(AssetId, String, String, String, String, String)> = db
         .conn
-        .query_row("SELECT r.path, m.rel_path, m.ext, m.kind FROM assets m JOIN roots r ON r.id = m.root_id WHERE m.part_of = ? AND m.part_cover = 1 AND m.status = 0 ORDER BY m.id LIMIT 1", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+        .query_row("SELECT m.id, uid_text(m.uid), r.path, m.rel_path, m.ext, m.kind FROM assets m JOIN roots r ON r.id = m.root_id WHERE m.part_of = ? AND m.part_cover = 1 AND m.status = 0 ORDER BY m.id LIMIT 1", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))
         .ok();
     // a plugin's page draws the item's own file, so it is asked only for an item no cover draws
     let paged = cover.is_none() && ctx.contrib.read().page_thumb(&ext).is_some();
-    let (root, rel, ext, kind) = cover.unwrap_or((root, rel, ext, kind));
+    let (src_id, src_uid, root, rel, ext, kind) = cover.unwrap_or((id, uid.clone(), root, rel, ext, kind));
     let src = crate::core::system::filesystem::db_to_abs(&root, &rel);
     let handlers = ctx.contrib.read().thumb_handlers.clone();
     let _ = std::fs::create_dir_all(&ctx.paths.tmp);
@@ -190,11 +243,10 @@ fn make_thumb(db: &Db, ctx: &Ctx, id: AssetId, row: ThumbRow) -> (Option<WriterJ
         }
         Err(e) if e == crate::core::media::NEEDS_FFMPEG => (Some(WriterJob::ThumbWaiting { id, ver }), false),
         Err(e) => {
-            logging::warn(&format!("thumbnail {}: {e}", src.display()));
-            let current: Option<(i64, i64)> = db.conn.query_row("SELECT thumb_ver, thumb_state FROM assets WHERE id = ?", [id], |r| Ok((r.get(0)?, r.get(1)?))).ok();
-            if let Some((_, cur_state)) = current.filter(|(v, _)| *v != ver) {
-                return (None, cur_state != 1);
+            if let Some(requeue) = should_retry_thumb(db, id, src_id, &src_uid, ver, &root, &rel, &src, shutdown) {
+                return (None, requeue);
             }
+            logging::warn(&format!("thumbnail {}: {e}", src.display()));
             (Some(WriterJob::ThumbDone { id, ver, uid, ok: false, dims: None, aspect: None, palette: vec![], look: None, duration: None, title: None }), false)
         }
     }

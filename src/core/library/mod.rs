@@ -879,6 +879,12 @@ impl Library {
     }
 }
 
+/// Whether an item has a queued store rename/move or an active file operation on disk.
+fn file_in_motion(db: &Db, id: AssetId, uid: &str) -> bool {
+    db.conn.query_row("SELECT EXISTS(SELECT 1 FROM store_dirty WHERE asset_id = ?)", [id], |r| r.get::<_, bool>(0)).unwrap_or(false)
+        || db.conn.query_row("SELECT EXISTS(SELECT 1 FROM file_ops WHERE asset_uid = uid_bytes(?) AND state <> 'failed')", [uid], |r| r.get::<_, bool>(0)).unwrap_or(false)
+}
+
 impl Drop for Library {
     fn drop(&mut self) {
         self.shutdown();

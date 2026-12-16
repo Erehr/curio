@@ -1,7 +1,7 @@
 //! The metadata thread: files read by their readers, and what they found applied to items.
 
 use std::collections::HashSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -17,6 +17,7 @@ use crate::core::library::writer::guard;
 use crate::core::library::changes::Changed;
 use crate::core::library::Ctx;
 use crate::core::library::WriterJob;
+use crate::core::library::file_in_motion;
 
 /// What `apply_extracted` changed on an item.
 pub struct Applied {
@@ -123,7 +124,7 @@ pub(super) fn meta_loop(db: Db, writer: Sender<WriterJob>, ctx: Arc<Ctx>, shutdo
         if !answers.is_empty() {
             let cat = db.field_catalog();
             for a in answers.into_iter().filter(|a| db.is_queued(a.id, &a.reader) && readers.iter().any(|r| r.id == a.reader)) {
-                if let Some(job) = read_file(&db, &ctx, &readers, &cat, a.id, &[(a.reader.clone(), a.mode)], has_ffprobe, Some(&a.outcome)) {
+                if let Some(job) = read_file(&db, &ctx, &readers, &cat, a.id, &[(a.reader.clone(), a.mode)], has_ffprobe, Some(&a.outcome), &shutdown) {
                     let _ = writer.send(job);
                 }
             }
@@ -159,11 +160,11 @@ pub(super) fn meta_loop(db: Db, writer: Sender<WriterJob>, ctx: Arc<Ctx>, shutdo
             if shutdown.load(Ordering::Relaxed) {
                 return;
             }
-            if queued.is_empty() {
-                inflight.insert((id, String::new()));
-            }
-            inflight.extend(queued.iter().map(|(r, _)| (id, r.clone())));
-            if let Some(job) = read_file(&db, &ctx, &readers, &cat, id, &queued, has_ffprobe, None) {
+            if let Some(job) = read_file(&db, &ctx, &readers, &cat, id, &queued, has_ffprobe, None, &shutdown) {
+                if queued.is_empty() {
+                    inflight.insert((id, String::new()));
+                }
+                inflight.extend(queued.iter().map(|(r, _)| (id, r.clone())));
                 let _ = writer.send(job);
             }
         }
@@ -171,9 +172,47 @@ pub(super) fn meta_loop(db: Db, writer: Sender<WriterJob>, ctx: Arc<Ctx>, shutdo
     }
 }
 
+fn file_moved_or_replaced(db: &Db, a: &Asset, path: &Path, shutdown: &AtomicBool) -> bool {
+    let changed = || -> bool {
+        let Some((root_id, rel_path, size, mtime)) = db.conn.query_row("SELECT root_id, rel_path, size, mtime FROM assets WHERE id = ?", [a.id], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?, r.get::<_, Option<i64>>(3)?))).ok() else {
+            return true;
+        };
+        root_id != a.root_id || rel_path != a.rel_path || size != a.size || mtime != a.mtime
+    };
+    if changed() {
+        return true;
+    }
+    let missing = !path.exists();
+    let mut moving = file_in_motion(db, a.id, &a.uid);
+    if !missing && !moving {
+        return false;
+    }
+    let mut settled_grace = false;
+    for _ in 0..40 {
+        if shutdown.load(Ordering::Relaxed) {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+        if changed() || (missing && path.exists()) {
+            return true;
+        }
+        let still = file_in_motion(db, a.id, &a.uid);
+        if !still {
+            if moving && !settled_grace {
+                moving = false;
+                settled_grace = true;
+                continue;
+            }
+            break;
+        }
+        moving = true;
+    }
+    false
+}
+
 /// Reads one file: whole when `queued` is empty, otherwise with the queued readers and those filling a key of theirs, so a value another reader gives isn't taken for one that is gone. `page` is what the queued page reader answered.
 #[allow(clippy::too_many_arguments)]
-fn read_file(db: &Db, ctx: &Ctx, all: &[Reader], cat: &FieldCatalog, id: AssetId, queued: &[(String, Mode)], has_ffprobe: bool, page: Option<&Outcome>) -> Option<WriterJob> {
+fn read_file(db: &Db, ctx: &Ctx, all: &[Reader], cat: &FieldCatalog, id: AssetId, queued: &[(String, Mode)], has_ffprobe: bool, page: Option<&Outcome>, shutdown: &AtomicBool) -> Option<WriterJob> {
     let a = db.asset(id).ok().flatten()?;
     let whole = queued.is_empty();
     let mode_of = |r: &Reader| if whole { Some(Mode::All) } else { queued.iter().find(|(q, _)| *q == r.id).map(|(_, m)| *m) };
@@ -185,8 +224,8 @@ fn read_file(db: &Db, ctx: &Ctx, all: &[Reader], cat: &FieldCatalog, id: AssetId
     // a reader none of whose fields is indexed isn't run
     let wanted = |r: &Reader| r.keys.is_empty() || r.keys.iter().any(|k| cat.custom(k).is_some_and(|f| f.indexed));
     let later: Vec<String> = if whole { chosen.iter().filter(|r| r.page().is_some() && wanted(r)).map(|r| r.id.clone()).collect() } else { vec![] };
+    let path = PathBuf::from(&a.abs_path);
     let read = guard("reading metadata", || {
-        let path = PathBuf::from(&a.abs_path);
         let parts = if a.parts > 0 { readers::parts_of(db, id) } else { vec![] };
         let info = readers::FileInfo { ext: &a.ext, size: a.size, duration: a.duration, parts: &parts };
         let mut cache = readers::Cache::default();
@@ -205,12 +244,6 @@ fn read_file(db: &Db, ctx: &Ctx, all: &[Reader], cat: &FieldCatalog, id: AssetId
                     let declared = |k: &str| r.page().is_none() || r.keys.is_empty() || r.fills(k);
                     match got {
                         Outcome::Read(v) if plugin => Outcome::Read(v.into_iter().filter(|(k, _)| readers::ITEM_KEYS.contains(&k.as_str()) || (declared(k) && cat.custom(k).is_some_and(|f| plugins::may_write_field(&r.owner, f)))).collect()),
-                        Outcome::Failed(e) => {
-                            if plugin {
-                                record_failure(ctx, &r.owner, &e);
-                            }
-                            Outcome::Failed(e)
-                        }
                         o => o,
                     }
                 };
@@ -218,6 +251,10 @@ fn read_file(db: &Db, ctx: &Ctx, all: &[Reader], cat: &FieldCatalog, id: AssetId
             })
             .collect();
         let failed: Vec<(String, String)> = runs.iter().filter_map(|r| if let Outcome::Failed(e) = &r.outcome { Some((r.reader.id.clone(), e.clone())) } else { None }).collect();
+        let plugin_failures: Vec<(String, String)> = runs.iter().filter_map(|r| match (&r.reader.source, &r.outcome) {
+            (readers::Source::Extractor(_), Outcome::Failed(e)) => Some((r.reader.owner.clone(), e.clone())),
+            _ => None,
+        }).collect();
         let mut plan = readers::plan(&runs);
         // a plugin's program that lists no fields may have written any field it may write; one that didn't read the file this time leaves those alone
         for r in all.iter().filter(|r| r.keys.is_empty() && r.applies(&a.ext) && matches!(r.source, readers::Source::Extractor(_))) {
@@ -238,14 +275,22 @@ fn read_file(db: &Db, ctx: &Ctx, all: &[Reader], cat: &FieldCatalog, id: AssetId
         } else {
             (None, None)
         };
-        (plan, failed, duration, dims)
+        (plan, failed, plugin_failures, duration, dims)
     });
-    Some(match read {
-        Some((plan, failed, duration, dims)) => WriterJob::Meta { id, plan, whole, done, ran, failed, duration, dims, later },
+    match read {
+        Some((plan, failed, plugin_failures, duration, dims)) => {
+            if page.is_none() && (!failed.is_empty() || !path.exists()) && file_moved_or_replaced(db, &a, &path, shutdown) {
+                return None;
+            }
+            for (owner, err) in plugin_failures {
+                record_failure(ctx, &owner, &err);
+            }
+            Some(WriterJob::Meta { id, plan, whole, done, ran, failed, duration, dims, later })
+        }
         // a file that crashes a reader counts as read, or it would be tried forever
         None => {
             let failed = ran.iter().map(|r| (r.clone(), "Reading this file failed unexpectedly".to_string())).collect();
-            WriterJob::Meta { id, plan: readers::Plan::default(), whole, done, ran, failed, duration: None, dims: None, later }
+            Some(WriterJob::Meta { id, plan: readers::Plan::default(), whole, done, ran, failed, duration: None, dims: None, later })
         }
-    })
+    }
 }
