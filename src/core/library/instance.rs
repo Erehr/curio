@@ -196,6 +196,12 @@ pub fn tell(holder: &Holder, route: &str, body: &serde_json::Value) -> Result<se
     tell_with(&AGENT, holder, route, body)
 }
 
+/// Like `tell`, with a short read timeout, for control signals (`quit`, `focus`, `event`) that must not stall on an unresponsive window.
+pub fn tell_quick(holder: &Holder, route: &str, body: &serde_json::Value) -> Result<serde_json::Value, String> {
+    static AGENT: std::sync::LazyLock<ureq::Agent> = std::sync::LazyLock::new(|| ureq::AgentBuilder::new().timeout_connect(std::time::Duration::from_secs(2)).timeout_read(std::time::Duration::from_secs(5)).build());
+    tell_with(&AGENT, holder, route, body)
+}
+
 /// Like `tell`, without a read timeout, for long cross-drive transfers that must finish and verify before returning.
 pub fn tell_long(holder: &Holder, route: &str, body: &serde_json::Value) -> Result<serde_json::Value, String> {
     static AGENT: std::sync::LazyLock<ureq::Agent> = std::sync::LazyLock::new(|| ureq::AgentBuilder::new().timeout_connect(std::time::Duration::from_secs(5)).build());

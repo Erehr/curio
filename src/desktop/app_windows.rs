@@ -126,7 +126,7 @@ pub(crate) fn show_library(app: &tauri::AppHandle, lib: &Path) {
             raise(&w);
         }
     } else if let Some(h) = instance::holder(lib) {
-        let _ = instance::tell(&h, "focus", &serde_json::json!({}));
+        let _ = instance::tell_quick(&h, "focus", &serde_json::json!({}));
     }
 }
 
@@ -136,14 +136,15 @@ pub(crate) fn show_all(app: &tauri::AppHandle) {
         raise(&w);
     }
     for h in other_holders(true) {
-        let _ = instance::tell(&h, "focus", &serde_json::json!({}));
+        let _ = instance::tell_quick(&h, "focus", &serde_json::json!({}));
     }
 }
 
 /// End every window of the app, then this one.
 pub(crate) fn quit_all(app: &tauri::AppHandle) {
-    for h in other_holders(false) {
-        let _ = instance::tell(&h, "quit", &serde_json::json!({}));
+    let handles: Vec<_> = other_holders(false).into_iter().map(|h| std::thread::spawn(move || { let _ = instance::tell_quick(&h, "quit", &serde_json::json!({})); })).collect();
+    for t in handles {
+        let _ = t.join();
     }
     app.exit(0);
 }
@@ -165,7 +166,7 @@ pub(crate) fn spawn_window(path: Option<String>) -> R<()> {
             return Err(format!("This library is no longer at {p}"));
         }
         if let Some(h) = instance::holder(Path::new(p)) {
-            match instance::tell(&h, "focus", &serde_json::json!({})) {
+            match instance::tell_quick(&h, "focus", &serde_json::json!({})) {
                 Ok(_) => return Ok(()),
                 // it was ending in the background; the new window takes the library
                 Err(_) if h.background => instance::wait_gone(Path::new(p), h.pid, RELAUNCH_WAIT),
@@ -359,7 +360,7 @@ pub(super) fn show_main(app: &tauri::AppHandle) {
     if st.ending.load(Ordering::Relaxed) {
         return;
     }
-    if let Err(e) = build_main_window(app, false) {
+    if let Err(e) = build_main_window(app, false, false) {
         logging::error(&format!("could not show the window: {e}"));
         return;
     }
@@ -415,7 +416,7 @@ fn saved_maximized_monitor(app: &tauri::AppHandle, s: &SavedMainState) -> Option
         .or_else(|| app.primary_monitor().ok().flatten())
 }
 
-pub(super) fn build_main_window(app: &tauri::AppHandle, hidden: bool) -> tauri::Result<tauri::WebviewWindow> {
+pub(super) fn build_main_window(app: &tauri::AppHandle, hidden: bool, on_main: bool) -> tauri::Result<tauri::WebviewWindow> {
     use tauri_plugin_window_state::WindowExt;
 
     let st = app.state::<AppState>();
@@ -453,7 +454,21 @@ pub(super) fn build_main_window(app: &tauri::AppHandle, hidden: bool) -> tauri::
     b = b.additional_browser_args(&browser_args()).initialization_script_for_all_frames(YT_HOVER_SCRIPT);
     let w = b.build()?;
     if !pre_maximized {
-        let _ = w.restore_state(crate::desktop::MAIN_WINDOW_FLAGS);
+        if on_main {
+            let _ = w.restore_state(crate::desktop::MAIN_WINDOW_FLAGS);
+        } else {
+            // tauri-plugin-window-state holds WindowStateCache across main-thread window queries, which deadlocks its on_window_event handler when called off the main thread
+            let (tx, rx) = crossbeam_channel::bounded(1);
+            let w2 = w.clone();
+            if w.run_on_main_thread(move || {
+                let _ = w2.restore_state(crate::desktop::MAIN_WINDOW_FLAGS);
+                let _ = tx.send(());
+            })
+            .is_ok()
+            {
+                let _ = rx.recv_timeout(std::time::Duration::from_secs(5));
+            }
+        }
     }
     crate::desktop::system::material::apply(&w, saved_look());
     configure_webview(&w);

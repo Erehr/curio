@@ -67,7 +67,7 @@ pub(super) fn library_switch(c: &Ctx, p: SwitchTo) -> ApiResult {
         return Ok(json!({"switched": false, "window": me.window}));
     }
     if let Some(h) = instance::holder(&to.path).filter(|h| !h.background && h.port != 0) {
-        let _ = instance::tell(&h, "focus", &json!({}));
+        let _ = instance::tell_quick(&h, "focus", &json!({}));
         return Ok(json!({"switched": false, "window": h.window}));
     }
     if !instance::is_library(&to.path) {

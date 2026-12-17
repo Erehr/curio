@@ -92,7 +92,7 @@ pub(super) fn open_library_inner(app: &tauri::AppHandle, state: &AppState, path:
             },
             instance::Acquired::Elsewhere(h) => {
                 if let Some(h) = h {
-                    let _ = instance::tell(&h, "focus", &serde_json::json!({}));
+                    let _ = instance::tell_quick(&h, "focus", &serde_json::json!({}));
                 }
                 return Err(OPEN_ELSEWHERE.into());
             }
@@ -312,7 +312,7 @@ fn announce(app: &tauri::AppHandle, name: &'static str) {
     let _ = app.emit("event", serde_json::json!({ "name": name }));
     std::thread::spawn(move || {
         for h in other_holders(true) {
-            let _ = instance::tell(&h, "event", &serde_json::json!({ "name": name }));
+            let _ = instance::tell_quick(&h, "event", &serde_json::json!({ "name": name }));
         }
     });
 }

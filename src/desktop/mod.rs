@@ -457,7 +457,7 @@ pub fn run(mut opts: StartOptions) {
             }
             let files: Vec<String> = opts.files.iter().map(|p| p.to_string_lossy().to_string()).collect();
             let added = files.is_empty() || instance::tell(&h, "add", &serde_json::json!({ "paths": files })).is_ok();
-            if added && instance::tell(&h, "focus", &serde_json::json!({})).is_ok() {
+            if added && instance::tell_quick(&h, "focus", &serde_json::json!({})).is_ok() {
                 return;
             }
             // a background holder ending just now: this window takes the library once it has
@@ -600,7 +600,7 @@ pub fn run(mut opts: StartOptions) {
             }
             finish_downloads(&handle);
             let to_tray = opts.tray && handle.state::<AppState>().db_path.read().is_some();
-            let w = build_main_window(&handle, to_tray)?;
+            let w = build_main_window(&handle, to_tray, true)?;
             if to_tray {
                 // without a tray to come back from, the window shows after all
                 let (app, w) = (handle.clone(), w.clone());

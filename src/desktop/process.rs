@@ -117,44 +117,46 @@ pub(super) fn start_control_server(app: &tauri::AppHandle) {
                 });
                 continue;
             }
-            let Ok(v) = read_control_json(&mut req) else {
-                let _ = req.respond(tiny_http::Response::empty(413));
-                continue;
-            };
-            match url.as_str() {
-                "/focus" => show_main(&app),
-                // another window changed something this one shows (see `announce`)
-                "/event" => {
-                    let _ = app.emit("event", &v);
-                }
-                "/release" => {
-                    let released = end_holding(&app, Duration::ZERO);
-                    if !released && v["show"] == true {
-                        show_main(&app);
+            if url == "/quit" {
+                let _ = req.respond(tiny_http::Response::from_string("{}"));
+                app.exit(0);
+                return;
+            }
+            let app = app.clone();
+            std::thread::spawn(move || {
+                let Ok(v) = read_control_json(&mut req) else {
+                    let _ = req.respond(tiny_http::Response::empty(413));
+                    return;
+                };
+                match url.as_str() {
+                    "/focus" => show_main(&app),
+                    // another window changed something this one shows (see `announce`)
+                    "/event" => {
+                        let _ = app.emit("event", &v);
                     }
-                    let _ = req.respond(tiny_http::Response::from_string(serde_json::json!({ "released": released }).to_string()));
-                    if released {
-                        app.exit(0);
+                    "/release" => {
+                        let released = end_holding(&app, Duration::ZERO);
+                        if !released && v["show"] == true {
+                            show_main(&app);
+                        }
+                        let _ = req.respond(tiny_http::Response::from_string(serde_json::json!({ "released": released }).to_string()));
+                        if released {
+                            app.exit(0);
+                        }
                         return;
                     }
-                    continue;
-                }
-                "/quit" => {
-                    let _ = req.respond(tiny_http::Response::from_string("{}"));
-                    app.exit(0);
-                    return;
-                }
-                "/add" => {
-                    let paths: Vec<String> = v["paths"].as_array().map(|a| a.iter().filter_map(|p| p.as_str().map(String::from)).collect()).unwrap_or_default();
-                    let st = app.state::<AppState>();
-                    let how = if v["how"] == "api" { "api" } else { "window" };
-                    if let Err(e) = add_files(&st, paths.into_iter().map(PathBuf::from).collect(), how) {
-                        logging::error(&e);
+                    "/add" => {
+                        let paths: Vec<String> = v["paths"].as_array().map(|a| a.iter().filter_map(|p| p.as_str().map(String::from)).collect()).unwrap_or_default();
+                        let st = app.state::<AppState>();
+                        let how = if v["how"] == "api" { "api" } else { "window" };
+                        if let Err(e) = add_files(&st, paths.into_iter().map(PathBuf::from).collect(), how) {
+                            logging::error(&e);
+                        }
                     }
+                    _ => {}
                 }
-                _ => {}
-            }
-            let _ = req.respond(tiny_http::Response::from_string("{}"));
+                let _ = req.respond(tiny_http::Response::from_string("{}"));
+            });
         }
     });
 }
