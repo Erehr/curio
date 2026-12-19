@@ -72,7 +72,7 @@ Download installers and archives from [**GitHub Releases**](https://github.com/E
 - Linux `.deb` (`Curio_<version>_amd64.deb`), `.rpm` (`Curio-<version>-1.x86_64.rpm`) and AppImage (`Curio_<version>_amd64.AppImage`)
 - macOS `.dmg` for Apple Silicon (`Curio_<version>_aarch64.dmg`) and Intel (`Curio_<version>_x64.dmg`), ad-hoc signed, not notarized
 - Bundled FFmpeg build info and source archive (`Curio-<version>-ffmpeg-source.tar`)
-- Companion repositories: the [**Send to Curio**](https://github.com/Erehr/curio-extension) browser extension and optional official plugins ([**curio-plugins**](https://github.com/Erehr/curio-plugins): Reader, 3D models and AI generation)
+- Companion repositories: the [**Send to Curio**](https://github.com/Erehr/curio-extension) browser extension and optional official plugins ([**curio-plugins**](https://github.com/Erehr/curio-plugins): Book Metadata, AI Generation and Downloader)
 
 ### Launch flags
 
@@ -129,4 +129,4 @@ Curio is free software under the **GNU General Public License, version 3 (GPL-3.
 | FFmpeg (Windows bundle, BtbN's GPL shared build) | GPL-3.0 (separate executable) |
 | FFmpeg (macOS bundle, Martin Riedl's static GPL builds) | GPL-3.0 (separate executable) |
 
-Each release includes `Curio-<version>-ffmpeg-source.tar` with the exact FFmpeg build URLs, SHA-256 checksums, source archives and compiled library lists. Optional plugins in `curio-plugins` carry their own third-party components (such as `pdf.js` and `foliate-js` in the Reader plugin).
+Each release includes `Curio-<version>-ffmpeg-source.tar` with the exact FFmpeg build URLs, SHA-256 checksums, source archives and compiled library lists. The built-in reader and 3D viewer use `hayro`, `pdf.js`, `foliate-js` and `three.js` under their own licenses.

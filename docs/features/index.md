@@ -62,7 +62,7 @@ Desktop workflows in Curio, from filesystem-first storage and browser capture to
 
     ---
 
-    Inspect images, animated media, video with subtitles, audio waveforms, Markdown, code, web links and fonts, plus optional plugins for EPUB/PDF/CBZ books, 3D models and AI generation metadata.
+    Inspect images, animated media, video with subtitles, audio waveforms, Markdown, code, web links, fonts, EPUB/PDF/CBZ books and 3D models, plus an optional plugin for AI generation metadata.
 
     [Supported formats](viewer/formats.md) · [Viewer navigation](viewer/navigation.md) · [Images](viewer/images.md) · [Video & audio](viewer/media.md) · [Text, code & links](viewer/text-links.md) · [Fonts](viewer/fonts.md) · [Reader](viewer/reader.md) · [3D models](viewer/models.md) · [AI metadata](viewer/ai.md)
 

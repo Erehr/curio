@@ -63,7 +63,9 @@ Curio runs on a native Rust and SQLite engine with a Tauri 2 desktop window. You
 - **Images**: Logarithmic 10%–1000% zoom, smooth or pixelated scaling, transparency checkerboard, mirror and rotate (view only or write to file), animated image playback, Live Photo motion and RAW + JPEG switching.
 - **Video and audio**: Native playback with FFmpeg transcoding and cached playable copies, hover preview, speed and resume controls, subtitle tracks, waveforms and embedded covers.
 - **Text, code, links and fonts**: Line numbers, line wrap, formatted JSON, Markdown source/rendered/side-by-side views, live web link previews and font specimens with glyph and script coverage.
-- **Optional official plugins**: Available in [**curio-plugins**](https://github.com/Erehr/curio-plugins): **Reader** (EPUB, PDF, CBZ/CBR/CB7 comics, RTL manga spreads, progress and bookmarks), **3D Models** (glTF/GLB, OBJ, STL, 3MF orbit viewer and mesh stats) and **AI Generation** (ComfyUI/A1111 prompt extraction, paired LoRA weights and `.safetensors` companions).
+- **Books, PDFs and comics**: EPUB, FB2, MOBI/AZW3, PDF and CBZ/CB7 reader with RTL manga spreads, typography controls, search, progress and bookmarks.
+- **3D models**: glTF/GLB, OBJ, STL, 3MF and PLY orbit viewer with shading modes, rendered thumbnails and mesh stats.
+- **Optional official plugins**: Available in [**curio-plugins**](https://github.com/Erehr/curio-plugins): **Book Metadata** (details and covers for EPUB files from online sources), **AI Generation** (ComfyUI/A1111 prompt extraction, paired LoRA weights and `.safetensors` companions) and **Downloader** (`yt-dlp` and `gallery-dl`).
 - **Built-in tools**: **Batch rename** (ordered operations, metadata tokens, counters, presets and undo), **Find duplicates** (exact BLAKE3 hash, perceptual image/video/audio similarity and archive contents) and **Compare** (side-by-side, slider, overlay and difference).
 
 ### Customizable Workspace
@@ -78,7 +80,7 @@ Curio runs on a native Rust and SQLite engine with a Tauri 2 desktop window. You
 | | |
 |---|---|
 | ![Curio Spectrum 2D color map arranging photographs by hue and lightness alongside the minimap](docs/assets/screenshots/spectrum.png)<br>**Spectrum color map**: Explore results radially by dominant hue and brightness with a live minimap. | ![Curio built-in image viewer with zoom slider, toolbar controls, filmstrip and live Inspector](docs/assets/screenshots/viewer.png)<br>**Built-in viewer**: Logarithmic zoom, transforms, thumbnail strip and live Inspector metadata. |
-| ![Curio Reader plugin open in the middle of Moby-Dick with reading progress, toolbar, filmstrip and Book widget](docs/assets/screenshots/reader.png)<br>**Curio Reader plugin**: Reflowable EPUB, PDF and comic reader with progress tracking, bookmarks and cover thumbnails. | ![Curio Find duplicates window comparing identical and visually similar image groups](docs/assets/screenshots/duplicates.png)<br>**Find duplicates**: Exact BLAKE3 hashes and perceptual image, video, audio and archive matching with metadata merge. |
+| ![Curio's reader open in the middle of Moby-Dick with reading progress, toolbar, filmstrip and Book widget](docs/assets/screenshots/reader.png)<br>**Built-in reader**: Reflowable EPUB, PDF and comic reader with progress tracking, bookmarks and cover thumbnails. | ![Curio Find duplicates window comparing identical and visually similar image groups](docs/assets/screenshots/duplicates.png)<br>**Find duplicates**: Exact BLAKE3 hashes and perceptual image, video, audio and archive matching with metadata merge. |
 | ![Curio searchable Settings window](docs/assets/screenshots/settings.png)<br>**Searchable Settings**: Application and per-library pages covering storage, fields, plugins, API and MCP. | ![Curio Auto-Import settings with watched folders, options and ordered import rules](docs/assets/screenshots/cutout-auto-import.png)<br>**Auto-Import rules**: Watch local folders with subfolder policies, ignore patterns and ordered condition/action rules. |
 
 ![Curio seven built-in color themes: Default, Nord, Catppuccin, Tokyo Night, Gruvbox, Everforest and Solarized](docs/assets/screenshots/cutout-themes.png)
@@ -134,7 +136,7 @@ To preview the documentation locally, install Zensical (`pip install zensical`) 
 
 | Repository | Description |
 |---|---|
-| [**Erehr/curio-plugins**](https://github.com/Erehr/curio-plugins) | Optional official plugins: **Reader** (ebooks, PDFs and comics), **3D Models** (Three.js viewer and geometry fields) and **AI Generation** (prompts, LoRAs and `.safetensors` models). |
+| [**Erehr/curio-plugins**](https://github.com/Erehr/curio-plugins) | Optional official plugins: **Book Metadata** (online book details and covers), **AI Generation** (prompts, LoRAs and `.safetensors` models) and **Downloader** (`yt-dlp` and `gallery-dl`). |
 | [**Erehr/curio-extension**](https://github.com/Erehr/curio-extension) | **Send to Curio** browser extension for Chrome, Edge, Chromium and Firefox (drag card, Alt+Click, side panel/sidebar, screenshots, site rules and offline queue). |
 
 ---

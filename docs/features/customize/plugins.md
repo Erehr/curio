@@ -3,7 +3,7 @@
 Open **Settings › Plugins** to manage built-in format families, add external plugins, adjust permissions, configure CLI tools and rescan metadata or thumbnails.
 
 <figure class="curio-shot" markdown>
-![Curio Settings Plugins page showing optional plugins and Reader permissions](../../assets/screenshots/cutout-plugins.png)
+![Curio Settings Plugins page showing optional plugins and their permissions](../../assets/screenshots/cutout-plugins.png)
 <figcaption>Settings › Plugins listing optional plugins with per-library toggles, rescan buttons and permission checkboxes.</figcaption>
 </figure>
 
@@ -11,8 +11,8 @@ Open **Settings › Plugins** to manage built-in format families, add external p
 
 **Settings › Plugins** groups entries into four tabs: **Formats**, **Widgets**, **Windows** and **Tools**:
 
-- **Built-in format plugins** (badged **core**): Ship inside Curio for images, RAW, video, audio, fonts, documents, code, design projects, 3D models, links and archives. They stay active automatically.
-- **Optional Curio plugins** ([**Erehr/curio-plugins**](https://github.com/Erehr/curio-plugins)): Official extensions for specialized files: **Reader** (`curio.reader` for EPUB, PDF, CBZ and CB7), **3D models** (`curio.models` for STL, 3MF, OBJ, glTF/GLB and PLY) and **AI generation** (`curio.ai-generated` for prompts, LoRAs and model weights).
+- **Built-in format plugins** (badged **core**): Ship inside Curio for images, RAW, video, audio, fonts, documents, code, design projects, books, PDFs, comics, 3D models, links and archives. They stay active automatically.
+- **Optional Curio plugins** ([**Erehr/curio-plugins**](https://github.com/Erehr/curio-plugins)): **Book Metadata** (`curio.book-metadata`, online details and covers for EPUB files), **AI Generation** (`curio.ai-generated`, prompts, LoRAs and model weights) and **Downloader** (`curio.downloader`, `yt-dlp` and `gallery-dl`).
 - **Third-party & custom plugins**: Any folder containing a valid `plugin.json` manifest, including starter templates created with **New example plugin**.
 
 ## Add plugins

@@ -1,14 +1,8 @@
 # 3D models
 
-Curio's optional **3D models** plugin (`curio.models`) renders interactive WebGL previews, generates 512 px thumbnails, pairs companion material and buffer files and indexes mesh geometry and physical dimensions.
+Curio opens 3D models in its built-in viewer, draws their thumbnails, keeps their material and buffer files with them and reads their geometry and size. No plugin is needed.
 
-## Install
-
-1. Download `curio-models` from [**Erehr/curio-plugins**](https://github.com/Erehr/curio-plugins).
-2. Open **Settings › Plugins**, click **Add plugin** and select the `curio-models` folder.
-3. Rescan existing 3D files in **Settings › Plugins** or **Settings › Fields** to generate thumbnails and geometry metadata.
-
-Curio enables the plugin with its requested permissions (`metadata.read`, `metadata.write`, `files.read` and `ui`) and registers six formats under the built-in **3D models** type:
+## Formats
 
 | Extension | Description | Automatic companion rule |
 |---|---|---|
@@ -18,6 +12,8 @@ Curio enables the plugin with its requested permissions (`metadata.read`, `metad
 | `.glb` | Self-contained binary glTF 2.0 (materials and embedded textures) | - |
 | `.obj` | Wavefront OBJ geometry | `{stem}.mtl` (materials) |
 | `.gltf` | JSON glTF 2.0 scenes | `{stem}.bin` (buffers) |
+
+FBX, 3DS, DAE and IFC files are indexed under the same type and open in their default app.
 
 Double-click any supported model to open it in the **3D models** viewer screen.
 
@@ -40,13 +36,13 @@ Control viewport overlays from the viewer toolbar or single-key shortcuts (custo
 | **Edges** | ++e++ | Toggles wireframe edge overlay over faces |
 | **Textures** | ++t++ | Toggles material image textures on or off |
 | **Details** | ++i++ | Toggles the on-canvas geometry readout |
-| **Next shading** | ++s++ | Cycles shading modes (smooth, flat, matcap, wireframe and more) |
+| **Next shading** | ++s++ | Cycles **Materials**, **Plain**, **Normals** and **Wireframe** |
 
 The **Appearance** popover also adjusts lighting, background and shading preferences.
 
 ## Geometry
 
-The plugin reads each supported mesh in the background and populates the **3D model** widget, a **Triangles** sort option and a **Textured models** preset in the **Filter bar**:
+Curio reads each supported mesh in the background and populates the **3D model** widget, a **Triangles** sort option and a **Textured models** preset in the **Filter bar**:
 
 | Field | Type | Notes |
 |---|---|---|

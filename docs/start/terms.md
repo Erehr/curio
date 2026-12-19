@@ -36,7 +36,7 @@ Three separate features use the word *group* in Curio:
 
 - **Zone**: A dockable region of the Curio window: top **Toolbar**, **Library** sidebar, **Filter bar**, **Inspector** and viewer toolbars.
 - **Widget (Part)**: An individual control or panel placed inside a zone (such as Breadcrumb, Search, Rating, Properties, Colors or a plugin widget or viewer button).
-- **Screen**: A window mode with its own layout: **Main** browsing, **Folder**, **Tags** or a **Viewer** screen (image, video, audio, font or a plugin-declared screen such as Reader or 3D models). The Library sidebar zone is shared across browsing screens.
+- **Screen**: A window mode with its own layout: **Main** browsing, **Folder**, **Tags** or a **Viewer** screen (image, video, audio, font, Reader, 3D models or a screen a plugin declares). The Library sidebar zone is shared across browsing screens.
 - **Layout**: A saved arrangement of zones, dock positions and widgets. Curio keeps separate layouts for landscape and portrait window shapes, and optionally per library.
 - **Window kind**: Curio opens five kinds of windows: **main** library windows, standalone **asset** windows, built-in **tool** windows (Batch rename, Find duplicates, Compare), the **Settings** window and **plugin** windows.
 

@@ -1,6 +1,6 @@
 # Formats
 
-Curio indexes every file in a library, assigns a format family and selects a decoder or viewer for its extension. You can turn off individual built-in format families in **Settings › Plugins**. Optional plugins add dedicated viewers, thumbnails and metadata extractors for books, comics, PDFs, 3D models and AI generation metadata.
+Curio indexes every file in a library, assigns a format family and selects a decoder or viewer for its extension. You can turn off individual built-in format families in **Settings › Plugins**. Optional plugins can add viewers, thumbnails and metadata extractors, such as for AI generation metadata.
 
 ## By family
 
@@ -16,13 +16,14 @@ Each built-in format family appears as a toggle in **Settings › Plugins**. Tur
 | **Video** (native playback) | `mp4`, `mov`, `m4v`, `webm` | Native WebView video player |
 | **Video** (transcoded) | `mkv`, `avi`, `wmv`, `mpg`, `mpeg`, `mts`, `m2ts`, `ts`, `flv`, `f4v`, `3gp`, `ogv`, `ogm` | Converted once to a cached MP4 (remuxed if H.264, else H.264/AAC) |
 | **Audio** | `mp3`, `wav`, `flac`, `ogg`, `oga`, `opus`, `aac`, `m4a`, `aiff`, `aif`, `wma` | Audio player with cover art and cached waveform |
-| **Documents** | `pdf`, `txt`, `md`, `markdown`, `csv`, `tsv`, `log`, `srt`, `vtt`, `doc`, `docx`, `xls`, `xlsx`, `ppt`, `pptx`, `potx`, `odt`, `ods`, `odp`, `odg`, `rtf`, `key`, `pages`, `number`, `numbers`, `rst`, `adoc`, `tex`, `nfo`, `org` | Text files open in the text viewer; `pdf` opens in Reader or the WebView PDF viewer; Office files open in the default app |
+| **Documents** | `txt`, `md`, `markdown`, `csv`, `tsv`, `log`, `srt`, `vtt`, `doc`, `docx`, `xls`, `xlsx`, `ppt`, `pptx`, `potx`, `odt`, `ods`, `odp`, `odg`, `rtf`, `key`, `pages`, `number`, `numbers`, `rst`, `adoc`, `tex`, `nfo`, `org` | Text files open in the text viewer; Office files open in the default app |
 | **Code** | `html`, `htm`, `mhtml`, `mht`, `xhtml`, `json`, `jsonc`, `json5`, `jsonl`, `ndjson`, `geojson`, `webmanifest`, `ipynb`, `xml`, `xsl`, `xslt`, `xaml`, `csproj`, `sln`, `js`, `mjs`, `cjs`, `jsx`, `ts`, `mts`, `cts`, `tsx`, `css`, `scss`, `sass`, `less`, `yaml`, `yml`, `toml`, `ini`, `cfg`, `conf`, `env`, `properties`, `diff`, `patch`, `bib`, `sh`, `bash`, `zsh`, `fish`, `bat`, `cmd`, `ps1`, `psm1`, `py`, `pyw`, `rs`, `c`, `h`, `cpp`, `cc`, `cxx`, `hpp`, `hh`, `cs`, `java`, `kt`, `kts`, `go`, `rb`, `php`, `lua`, `sql`, `r`, `swift`, `dart`, `scala`, `ex`, `exs`, `erl`, `hs`, `ml`, `zig`, `nim`, `vue`, `svelte`, `astro`, `glsl`, `wgsl`, `hlsl`, `dockerfile`, `makefile`, `cmake`, `gradle`, `proto`, `graphql`, `gql`, `m`, `mm`, `pl`, `pm`, `fs`, `fsx`, `vb`, `pas`, `asm`, `jl`, `clj`, `cljs`, `elm`, `groovy`, `tcl`, `coffee`, `tf`, `hcl`, `nix`, `v`, `sv`, `vhd`, `vhdl` | Text viewer with syntax colors; JSON opens as a tree, HTML and saved pages (`mhtml`, `mht`) render inert |
 | **Links** | `url`, `webloc` | Live web page in an isolated WebView, or embedded YouTube player |
 | **Design projects** | `xd`, `cdr`, `skp`, `dwg`, `clip`, `af`, `afpub`, `afdesign`, `afphoto`, `indd`, `indt`, `idml`, `prd`, `fig`, `sketch`, `pxd`, `skt`, `graffle`, `mindnode`, `xmind`, `eddx`, `emmx`, `ps`, `vectorcraft` | Default system app (thumbnail shown in viewer) |
-| **Archives** | `zip`, `rar`, `7z`, `tar`, `gz`, `tgz`, `xz` | Default system app (or Reader plugin for comic archives) |
+| **Books** | `pdf`, `epub`, `fb2`, `fbz`, `mobi`, `azw3`, `azw`, `prc`, `cbz`, `cb7` | Reader |
+| **Archives** | `zip`, `rar`, `7z`, `tar`, `gz`, `tgz`, `xz` | Default system app |
 | **Fonts** | `ttf`, `otf`, `ttc`, `otc`, `woff`, `woff2`, `dfont` | Built-in Font viewer (Sample text, Waterfall, Glyphs and Details) |
-| **3D models** | `glb`, `gltf`, `obj`, `stl`, `3mf`, `ply`, `fbx`, `3ds`, `dae`, `ifc` | **3D models** plugin viewer for `stl`, `3mf`, `obj`, `glb`, `gltf` and `ply`; default app for others |
+| **3D models** | `glb`, `gltf`, `obj`, `stl`, `3mf`, `ply`, `fbx`, `3ds`, `dae`, `ifc` | 3D viewer for `stl`, `3mf`, `obj`, `glb`, `gltf` and `ply`; default app for others |
 | **3D scenes** | `blend`, `c4d` | Default system app |
 
 !!! note "Platform differences"
@@ -37,7 +38,7 @@ Every indexed file is searchable by name and path, taggable and assignable to fo
 1. **Thumbnails**: Background workers generate thumbnails, prioritizing assets visible on screen. Thumbnail resolution matches your cache setting (320 px, 480 px or 960 px).
 2. **Viewer previews**: Opening a picture shows its cached thumbnail at fitted dimensions first, then swaps in a preview sized in 256 px steps (up to 8192 px). Zooming requests sharper pixels on demand; JPEGs use scaled DCT decoding for speed.
 3. **Playback**: Video and audio play through the WebView's hardware-accelerated media engine. FFmpeg converts unsupported containers or codecs once into a cached playable MP4.
-4. **Metadata extraction**: Built-in extractors read image EXIF and dimensions, video and audio encoding, audio tags (artist, album, title, track, disc, year, genre and composer) and font tables. Optional plugins supply additional fields.
+4. **Metadata extraction**: Built-in extractors read image EXIF and dimensions, video and audio encoding, audio tags (artist, album, title, track, disc, year, genre and composer), font tables, book and comic details and 3D model geometry. Optional plugins supply additional fields.
 
 ## Images & RAW
 
@@ -57,15 +58,13 @@ Font files (`ttf`, `otf`, `ttc`, `otc`, `woff`, `woff2`, `dfont`) read their Ope
 
 ## Docs & archives
 
-Without optional plugins, PDF files render their first-page thumbnail with `pdftoppm` (if installed) or the OS thumbnailer, and open in the WebView's built-in PDF viewer.
+Curio's built-in reader opens books, PDFs and comics:
 
-With the optional **Reader** plugin (`curio.reader`) enabled, Curio adds:
-
-- **PDF** (`pdf`): Rendered cover thumbnails and an interactive reader with outline, search, bookmarks and reading progress.
+- **PDF** (`pdf`): Cover thumbnails of the first page and an interactive reader with outline, search, bookmarks and reading progress. Covers Curio can't draw fall back to `pdftoppm` (if installed) or the OS thumbnailer.
 - **Ebooks** (`epub`, `fb2`, `fbz`, `mobi`, `azw3`, `azw`, `prc`): Cover extraction, bibliographic metadata and paginated or scrolled reading.
 - **Comics** (`cbz`, `cb7`): First-image covers in reading order, two-page spreads, continuous strip and page grids.
 
-`zip`, `7z`, `cbz` and `cb7` archives use their first image in reading order as their thumbnail, with or without the Reader. Other archives (`rar`, `tar`, `gz`, `tgz`, `xz`) stay indexed and open in your system's default archive app. See [Read books, PDFs and comics](reader.md).
+`zip`, `7z`, `cbz` and `cb7` archives use their first image in reading order as their thumbnail. Other archives (`rar`, `tar`, `gz`, `tgz`, `xz`) stay indexed and open in your system's default archive app. See [Read books, PDFs and comics](reader.md).
 
 ## Text, code & 3D
 
@@ -87,6 +86,4 @@ Optional plugins (installed via **Settings › Plugins**) add viewers, thumbnail
 
 | Plugin | Adds support for | Custom type & features |
 |---|---|---|
-| [**Reader**](reader.md) (`curio.reader`) | `pdf`, `epub`, `fb2`, `fbz`, `mobi`, `azw3`, `azw`, `prc`, `cbz`, `cb7` | Registers **Books** type, covers, bibliographic metadata, reading progress and interactive reader |
-| [**3D models**](models.md) (`curio.models`) | `stl`, `3mf`, `obj`, `glb`, `gltf`, `ply` | Interactive 3D orbit viewer, rendered thumbnails, geometry metadata and companion grouping |
 | [**AI generation**](ai.md) (`curio.ai-generated`) | Images with generation metadata plus `.safetensors`, `.sft`, `.ckpt`, `.gguf` weights | Registers **Models** type, extracts prompts and paired LoRA strengths, groups previews/sidecars and opens matching images |

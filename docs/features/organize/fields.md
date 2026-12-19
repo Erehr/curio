@@ -44,7 +44,7 @@ Every field belongs to the source that defined it:
 
 - **Custom**: Fields you create in **Settings › Fields** or through the API. You can edit, switch off or delete them.
 - **Built-in format readers**: Shipped with Curio for **Images**, **Audio**, **Video** and **Fonts**, grouped into one card per format family in **Settings › Fields**. You can switch them on or off, but not delete them.
-- **Plugin fields**: Declared by enabled plugins (such as AI generation, Reader or 3D models) and grouped under each plugin's card and icon.
+- **Plugin fields**: Declared by enabled plugins (such as AI generation) and grouped under each plugin's card and icon.
 - **Shared fields**: When two plugins or built-in format families declare the same key with the same type, both readers populate the same searchable field. For example, **Video** and **Audio** share `audio_codec`, `bit_rate`, `channels` and `sample_rate`, while **Images** and **Audio** share `artist`. Declaring an existing key with a different type is refused.
 
 ## Overrides

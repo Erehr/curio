@@ -87,7 +87,7 @@ See [Preview fonts](../viewer/fonts.md) for the interactive font viewer, specime
 ## Links & plugins
 
 - **Web shortcuts**: Reads `.url` (Windows Internet Shortcut) and `.webloc` (macOS Property List) files and fills the asset's **URL** automatically when it is empty.
-- **Plugin extractors**: Enabled plugins can add readers using PNG text chunk mappings, regex rules, JSON sidecar parsers, external programs or hidden plugin pages. Curio's optional plugins use this for AI generation parameters, EPUB/PDF/comic metadata (`pages`, `author`, `series`, `series_index`) and 3D model geometry stats. Plugin extractors also receive paths to any [grouped companion files](grouped-files.md) attached to the asset.
+- **Plugin extractors**: Enabled plugins can add readers using PNG text chunk mappings, regex rules, JSON sidecar parsers, external programs or hidden plugin pages. Curio's optional AI generation plugin uses this for generation parameters. Plugin extractors also receive paths to any [grouped companion files](grouped-files.md) attached to the asset.
 - **Precedence and text cap**: Built-in readers cap text values at `16 KB` to keep field indexes fast (plugins manage their own limits). When multiple readers fill the same key, the first reader in precedence order wins. Readers can also fill an asset's title, notes or URL when those fields are empty.
 
 See [Register a metadata reader](../../plugins/contributions/extractors.md) to write a custom extractor.

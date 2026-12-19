@@ -417,7 +417,7 @@ List files on which metadata readers failed, newest first.
 
 - `failures[].id` (`string`): Item UUID.
 - `failures[].name` (`string`): Item display name.
-- `failures[].reader` (`string`): Reader identifier (for example `"curio.models/models"`).
+- `failures[].reader` (`string`): Reader identifier (for example `"builtin.format.model/models"`).
 - `failures[].error` (`string`): Error message reported by the reader.
 - `failures[].at` (`number`): Failure timestamp in milliseconds since the Unix epoch.
 
@@ -429,13 +429,13 @@ List files on which metadata readers failed, newest first.
     curl -s -X POST http://127.0.0.1:41733/api/v1/field/failures \
       -H "Authorization: Bearer curio_..." \
       -H "Content-Type: application/json" \
-      -d '{"plugin":"curio.models","limit":20}'
+      -d '{"plugin":"builtin.format.model","limit":20}'
     ```
 
 === "JavaScript"
 
     ```javascript
-    const { failures } = await curio.field.failures({ plugin: 'curio.models', limit: 20 })
+    const { failures } = await curio.field.failures({ plugin: 'builtin.format.model', limit: 20 })
     ```
 
 === "MCP"
@@ -449,7 +449,7 @@ List files on which metadata readers failed, newest first.
 ```json
 {
   "failures": [
-    { "id": "0194b7a2-...", "name": "broken.gltf", "reader": "curio.models/models", "error": "Unexpected EOF", "at": 1763940500000 }
+    { "id": "0194b7a2-...", "name": "broken.gltf", "reader": "builtin.format.model/models", "error": "Unexpected EOF", "at": 1763940500000 }
   ]
 }
 ```
@@ -577,6 +577,78 @@ Delete stored values belonging to unindexed file-reading fields (excluding manua
 ```
 
 **Events and errors** Emits no library events. Returns `403 not_allowed` without `metadata.write`, `404 unknown_library` or `409 library_closed` / `library_offline`.
+
+---
+
+## field.prune {#field-prune}
+
+<div class="curio-meta">
+  <span class="curio-badge">POST /api/v1/field/prune</span>
+  <span class="curio-badge">Permission: organize</span>
+  <span class="curio-badge curio-badge--muted">Target: Library</span>
+  <span class="curio-badge curio-badge--muted">Callers: Web, MCP, Plugin</span>
+  <span class="curio-badge">MCP: field_prune</span>
+</div>
+
+Permanently delete orphaned plugin fields: every field that a plugin added and no installed plugin declares anymore. The definition goes with all its stored values, including those edited by hand. Fields you created yourself and the fields of installed plugins are never touched, even while a plugin is turned off. To delete only values read from files and keep the definitions, use [`field.cleanup`](#field-cleanup).
+
+!!! warning "Not reversible"
+    Without `keys`, one call deletes every orphaned field. Call it with `dryRun` first, then pass the keys you reviewed. Installing the plugin again doesn't bring back values edited by hand.
+
+**Parameters**
+
+| Parameter | Type | Description |
+|---|---|---|
+| `dryRun` | `boolean` | When `true`, only lists the orphaned fields and counts their values. Default: `false`. |
+| `keys` | `string[]` | Restrict deletion to these orphaned fields. Keys of other fields are ignored. Default: All orphaned fields. |
+| `library` | `string` | Target library (ID, path or unique name). Not allowed for plugin callers. Defaults to the default library. |
+
+**Returns** `{ fields: { key: string; label: string; owner: string; values: number }[]; removed: number; removedValues: number }`:
+
+- `fields[].key` (`string`), `fields[].label` (`string`): Orphaned field.
+- `fields[].owner` (`string`): ID of the plugin that added it.
+- `fields[].values` (`number`): Stored values of that field, read from files or edited by hand.
+- `removed` (`number`): Field definitions deleted (`0` when `dryRun` is `true`).
+- `removedValues` (`number`): Stored values deleted with them.
+
+**Example request**
+
+=== "HTTP"
+
+    ```bash
+    # list first
+    curl -s -X POST http://127.0.0.1:41733/api/v1/field/prune \
+      -H "Authorization: Bearer curio_..." \
+      -H "Content-Type: application/json" \
+      -d '{"dryRun":true}'
+
+    # then delete what you reviewed
+    curl -s -X POST http://127.0.0.1:41733/api/v1/field/prune \
+      -H "Authorization: Bearer curio_..." \
+      -H "Content-Type: application/json" \
+      -d '{"keys":["old_rating"]}'
+    ```
+
+=== "JavaScript"
+
+    ```javascript
+    const { fields } = await curio.field.prune({ dryRun: true })
+    await curio.field.prune({ keys: ['old_rating'] })
+    ```
+
+=== "MCP"
+
+    ```json
+    {"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"field_prune","arguments":{"dryRun":true}}}
+    ```
+
+**Example response**
+
+```json
+{ "fields": [{ "key": "old_rating", "label": "Old rating", "owner": "com.example.ratings", "values": 52 }], "removed": 0, "removedValues": 0 }
+```
+
+**Events and errors** Emits [`fields.changed`](../events/items.md#fields-changed) when something was deleted. Returns `403 not_allowed` without `organize`, `404 unknown_library` or `409 library_closed` / `library_offline`.
 
 ---
 

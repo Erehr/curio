@@ -31,9 +31,9 @@ Curio includes built-in grouping rules in every library:
 
 ## Plugin rules
 
-Plugins can declare companion rules using filename patterns based on the primary file's name (see [Companion file rules](../../plugins/contributions/companions.md)):
+Curio's 3D models and plugins declare companion rules using filename patterns based on the primary file's name (see [Companion file rules](../../plugins/contributions/companions.md)):
 
-- **3D models plugin**: Pairs `.obj` with `{stem}.mtl` (materials) and `.gltf` with `{stem}.bin` (buffers).
+- **3D models** (built in): Pairs `.obj` with `{stem}.mtl` (materials) and `.gltf` with `{stem}.bin` (buffers).
 - **AI generation plugin**: Pairs `.safetensors`, `.ckpt` and `.pt` model weights with `{stem}.preview.png`, `{stem}.png` or `{stem}.jpg` as the cover thumbnail. Also pairs them with `{stem}.civitai.info` or `{stem}.json` metadata files.
 - Third-party plugins can register their own companion rules and optionally mark a companion image as the asset cover.
 

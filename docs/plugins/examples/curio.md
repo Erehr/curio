@@ -1,25 +1,15 @@
 # Curio plugins
 
-The companion [**Erehr/curio-plugins**](https://github.com/Erehr/curio-plugins) repository provides three optional plugins built exclusively on the public plugin API. Their manifests and pages serve as reference implementations for formats, viewers, hidden workers and companion grouping.
+The companion [**Erehr/curio-plugins**](https://github.com/Erehr/curio-plugins) repository provides three optional plugins built exclusively on the public plugin API. Their manifests and pages serve as reference implementations for plugin windows, network access, downloaders and companion grouping.
 
-## Reader (`curio.reader`)
+## Book Metadata (`curio.book-metadata`)
 
-Reader adds ebook, PDF and comic reading with archive streaming, cover thumbnails, bibliographic extraction and series widgets. It splits high-frequency reading positions into private `plugin.itemState` while keeping searchable reading status in `fields[]`.
+Book Metadata finds details and large covers for EPUB files in online sources, shows them beside the current values and writes what you choose.
 
-- **Formats**: Overrides `.cbz` and `.cb7` (`archive`) and `.pdf` (`document`); registers `.epub`, `.fb2`, `.fbz`, `.mobi`, `.azw3`, `.azw` and `.prc` under custom `"type": "Books"`.
-- **Hidden workers**: Uses `thumb.html` (`thumbnail_page`, 512 px) and `extract.html` (`extractors[].page` with `comics` and `books` readers) to render covers and extract 14 fields covering reading state and progress, page and word counts, author, series with paired `series_index`, publication details, identifiers and genre.
-- **Viewer chrome**: Declares a dedicated `reader` screen, 13 `viewer_tools` (including an RTL-capable `place` progress slider, `chapter` text label and tabbed `layout` and `look` popover panels) and 14 `viewer_keys`.
-- **State split**: Stores page or CFI positions and bookmarks in `plugin.itemState` so updates do not trigger grid refreshes, while writing searchable `read_state` and `read_progress` to `fields[]`.
-- **Widgets**: Provides three page widgets (`curio.reader.genres`, `curio.reader.book`, `curio.reader.series`) using `ui.choose` for the reading-status dropdown and `plugin.itemState.getMany` for series progress bars.
-
-## 3D models (`curio.models`)
-
-3D models adds a Three.js orbit viewer, hidden WebGL thumbnail rendering, companion material bundling and geometry fields. It loads relative textures and buffers through `item.fileUrl` without rewriting file paths.
-
-- **Formats & companions**: Registers `.stl`, `.3mf`, `.ply`, `.glb`, `.obj` (companion `{stem}.mtl` as `materials`) and `.gltf` (companion `{stem}.bin` as `buffers`) under `kind: "model"`.
-- **Relative file loading**: Calls `item.fileUrl` so Three.js loads sibling `.mtl`, `.bin` and texture images from Curio's host origin.
-- **Fields & filters**: Declares `model_triangles` (with a `Triangles` sort), grouped physical dimensions (`model_width`, `model_depth` and `model_height` sharing `"filter_group": "Model size (mm)"`), `model_unit`, `model_textured` (with a `Textured models` filter) and unindexed `model_vertices` and `model_objects` (`"indexed": false`).
-- **Viewer chrome**: Declares a `models` screen with 6 `viewer_tools` (`fit`, `grid`, `edges`, `textures`, `details`, `look`), 6 `viewer_keys` (`F`, `G`, `E`, `T`, `I`, `S`) and the declarative field widget `curio.models.info`.
+- **Window & action**: Declares one `windows[]` entry and a `Fetch book metadata` action (`"where": ["item-menu", "toolbar"]`, `"exts": ["epub"]`) that opens it for the selected books.
+- **Network access**: Lists every host in `network[]` and reaches them with `net.request`.
+- **Built-in fields**: Declares no fields of its own. `write_fields` lists the built-in book fields it may change with `item.update`.
+- **File changes**: Writes the rewritten EPUB through `item.writeUrl`, then updates the cover with `item.setThumbnail` and the name with `item.rename`.
 
 ## AI generation (`curio.ai-generated`)
 
@@ -30,3 +20,11 @@ AI generation extracts prompt and model metadata from generated images and model
 - **Model bundles**: Registers `.safetensors`, `.sft`, `.ckpt` and `.gguf` under custom `"type": "Models"` with two companion rules (`preview` with `"cover": true` and `metadata` for `.metadata.json`, `.civitai.info`, `.json` and `.txt`).
 - **Open-as-filter**: Declares `"open": { "show_with": ["lora", "model"] }` so double-clicking a model item switches Curio to **All** filtered to every picture generated with that checkpoint or LoRA.
 - **Named filters & sorts**: Contributes `AI-generated`, `AI models` and `≤ 12 steps` filters plus `Steps` and `CFG` sorts.
+
+## Downloader (`curio.downloader`)
+
+Downloader runs `yt-dlp` and `gallery-dl` for addresses added to Curio's **Downloads** window.
+
+- **Downloaders**: Declares two `downloaders[]` with their `domains`, `tools`, `concurrency`, `priority` and `options`, which Curio draws in the **Downloads** window.
+- **Programs**: Starts the tools as jobs (`exec`) and reads their output from `job.output` and `job.finished`.
+- **Progress & results**: Reports through `download.progress`, adds each file with `download.file`, turns a playlist into separate entries with `download.expand` and ends with `download.finish`.

@@ -96,5 +96,5 @@ Inside any plugin page or program, `Curio.connect()` connects automatically with
 ## Examples
 
 - **Starter templates**: Open **Settings › Plugins › New example plugin** to generate any of seven templates (**Window**, **View**, **Widget**, **Format viewer**, **Program**, **URL handler**, **Downloader**). See [Create and load a plugin](start/first-plugin.md) and [Starter templates](examples/starters.md).
-- **Curio's optional plugins**: Study how **Reader**, **3D models** and **AI generation** implement archive streaming, WebGL thumbnailers, viewer toolbars, companion rules and paired field queries in [Curio's optional plugins](examples/curio.md).
+- **Curio's optional plugins**: Study how **Book Metadata**, **AI Generation** and **Downloader** implement plugin windows, network access, companion rules, paired field queries and downloaders in [Curio's optional plugins](examples/curio.md).
 - **Manifest reference**: Look up every key in [`plugin.json` manifest reference](manifest/index.md).

@@ -56,4 +56,4 @@ Curio supports **Group by** across Grid, Masonry, Justified and List views (not 
 
 ## Custom types
 
-Alongside built-in asset types (**Images**, **Videos**, **Audio**, **Documents**, **Code**, **Links**, **Archives**, **Fonts**, **3D models** and **Other**), format plugins can register custom display types. For example, the **Reader** plugin registers **Books** and the **AI generation** plugin registers **Models**. The **3D models** plugin uses the built-in **3D models** type. Active custom types appear in **Group by › Type**, the **Types** filter chip and the List **Type** column. See [Display contributions](../../plugins/contributions/display.md).
+Alongside built-in asset types (**Images**, **Videos**, **Audio**, **Documents**, **Code**, **Links**, **Archives**, **Fonts**, **3D models** and **Other**), formats can register custom display types. Curio's ebooks appear under **Books**, and the **AI generation** plugin registers **Models**. Active custom types appear in **Group by › Type**, the **Types** filter chip and the List **Type** column. See [Display contributions](../../plugins/contributions/display.md).

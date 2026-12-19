@@ -38,11 +38,13 @@ Any smart folder can expand in the sidebar into live virtual subfolders using **
 | **Date added (Year)** / **Date added (Month)** | One bucket per import year or `YYYY-MM` month |
 | **Date created (Year)** / **Date created (Month)** | One bucket per file creation year or month |
 | **Date modified (Year)** / **Date modified (Month)** | One bucket per file modification year or month |
-| **Rating** | Unrated and 1–5 star buckets |
+| **Rating** | 5 to 1 stars, **Favorite** and **Explicit** |
 | **Type** | Asset types (Images, Videos, Books, Models and others) |
 | **Extension** | File extensions (`png`, `jpg`, `mp4` and others) |
 | **Tag** | Tags present on matching assets |
 | **Indexed custom or plugin field** | Distinct values for that field (such as **Genre**, **Author**, **Series**, **Camera**, **Lens**, **Model** or **LoRA**) |
+
+A smart folder with automatic subfolders holds only assets that fall into one of them. Grouped by **Rating**, it leaves out unrated assets that are neither a favorite nor explicit. To find unrated assets, use the rule `rating = 0` in a smart folder without this grouping.
 
 Virtual subfolders are calculated live when you expand the smart folder in the sidebar. Clicking a bucket filters to assets matching both the smart folder query and that bucket value.
 

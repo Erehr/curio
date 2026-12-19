@@ -1,29 +1,23 @@
 # Reader
 
-Curio's optional **Reader** plugin (`curio.reader`) adds an interactive viewer, cover thumbnailer, bibliographic metadata extractor and reading progress tracker for ebooks, PDFs and comic book archives.
+Curio opens ebooks, PDFs and comic book archives in its built-in reader. It draws their covers, reads their bibliographic details and tracks your reading progress. No plugin is needed.
 
 <figure class="curio-shot" markdown>
-![Curio Reader plugin open in Moby-Dick with reading progress slider, toolbar controls, cover filmstrip and Book widget](../../assets/screenshots/reader.png)
-<figcaption>Curio Reader displaying an EPUB book with the reading progress slider, Reader toolbar controls, cover filmstrip and Book widget.</figcaption>
+![Curio's reader open in Moby-Dick with reading progress slider, toolbar controls, cover filmstrip and Book widget](../../assets/screenshots/reader.png)
+<figcaption>The reader showing an EPUB book with the reading progress slider, Reader toolbar controls, cover filmstrip and Book widget.</figcaption>
 </figure>
-
-## Install
-
-1. Download `curio-reader` from [**Erehr/curio-plugins**](https://github.com/Erehr/curio-plugins).
-2. Open **Settings › Plugins**, click **Add plugin** and select the `curio-reader` folder.
-3. Rescan existing books, PDFs and comics in **Settings › Plugins** or **Settings › Fields** to generate covers and metadata.
-
-External plugins added from a folder activate with their requested permissions (`metadata.read`, `metadata.write`, `files.read`, `files.write` and `ui`).
 
 ## Formats
 
-| Format | With Reader enabled | Without Reader |
+| Format | Extensions | In the reader |
 |---|---|---|
-| **Comics**<br>`.cbz`, `.cb7` | Comic viewer, cover extraction, page count and ComicInfo metadata | Treated as generic archives; opens in the default app |
-| **PDF**<br>`.pdf` | Interactive reader with text search, outline, appearance themes and cover rendering | Opens in Curio's built-in WebView PDF viewer; thumbnails use `pdftoppm` or the OS thumbnailer |
-| **Ebooks**<br>`.epub`, `.fb2`, `.fbz`, `.mobi`, `.azw3`, `.azw`, `.prc` | Interactive ebook reader with typography controls, table of contents, footnotes, covers and metadata; registered under **Books** | Treated as generic documents; opens in the default app |
+| **Comics** | `.cbz`, `.cb7` | Double pages, continuous strip, page grid and right-to-left order; page count and ComicInfo metadata |
+| **PDF** | `.pdf` | Text search, outline, page grid and appearance themes |
+| **Ebooks** | `.epub`, `.fb2`, `.fbz`, `.mobi`, `.azw3`, `.azw`, `.prc` | Typography controls, table of contents and footnotes |
 
-When Reader is active, ebooks appear under the **Books** custom type in **Group by › Type**, the **Types** filter and the List **Type** column.
+RAR comics (`.cbr`) aren't supported. Ebooks appear under the **Books** type in **Group by › Type**, the **Types** filter and the List **Type** column.
+
+To get details and covers for EPUB files from online sources, add the optional **Book Metadata** plugin from [**Erehr/curio-plugins**](https://github.com/Erehr/curio-plugins). Reading doesn't need it.
 
 ## Reading modes
 
@@ -49,7 +43,7 @@ Comics, picture archives, PDFs and ebooks each remember their own layout and the
 
 ## Navigation
 
-- **Sidebar** (++t++): Toggles the slide-out panel with the **Table of Contents**, **Bookmarks** and search hits.
+- **Contents**, **Bookmarks** and **Search**: Open from their toolbar buttons. **Contents** has no default key; set one in **Settings › Shortcuts**.
 - **Chapter stepping**: Jump to the previous or next chapter with ++shift+[++ (`{`) and ++shift+]++ (`}`).
 - **Bookmarks**: Toggle a bookmark on the current page with ++b++, and step between bookmarks with ++[++ and ++]++.
 - **In-book search**: Press ++/++ to search full text inside an open ebook or PDF and step between matches.
@@ -57,7 +51,7 @@ Comics, picture archives, PDFs and ebooks each remember their own layout and the
 
 ## Progress & fields
 
-Reader saves your exact reading position per asset privately (avoiding unnecessary library change events while turning pages) and updates searchable library fields:
+Curio saves your exact reading position per asset privately (avoiding unnecessary library change events while turning pages) and updates searchable library fields:
 
 | Field | Type | Notes |
 |---|---|---|
@@ -69,4 +63,4 @@ Reader saves your exact reading position per asset privately (avoiding unnecessa
 | **Published** (`published`) | Date | Publication date |
 | **Genre** (`genre`) | Multiple choice | Displayed in the **Genres** widget |
 
-Reader also adds three widgets (**Genres**, **Book** and **Series**) placed on the Reader viewer screen and available in the layout editor for any screen.
+The **Genres**, **Reading**, **Book** and **Series** widgets show these fields on the Reader screen and can be added to any other in the layout editor.

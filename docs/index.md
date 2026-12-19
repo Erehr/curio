@@ -56,11 +56,11 @@ Curio is an open-source (GNU GPL v3) alternative to proprietary asset managers s
 
     [Query language](api/query/syntax.md) · [Smart folders](features/search/smart-folders.md)
 
--   :lucide-eye: **Built-in viewers & optional format plugins**
+-   :lucide-eye: **Built-in viewers**
 
     ---
 
-    View images, RAW photos, Live Photos, video with subtitles, audio waveforms, Markdown, code, web links and variable fonts. Add optional plugins for books, PDFs, comics, 3D models and AI generation metadata.
+    View images, RAW photos, Live Photos, video with subtitles, audio waveforms, books, PDFs, comics, 3D models, Markdown, code, web links and variable fonts. An optional plugin adds AI generation metadata.
 
     [Supported formats](features/viewer/formats.md)
 
@@ -157,5 +157,5 @@ Start with [Choose a plugin extension point](plugins/index.md) or build a starte
 
 - **Terminology**: See [Curio terminology](start/terms.md) for how libraries, locations, folders, grouped files and screens differ.
 - **Troubleshooting**: Diagnose missing files and pending operations in [Recover files and library data](features/help/storage.md), background queues in [Indexing, previews and performance](features/help/performance.md) and API/MCP/plugin issues in [Fix connection and plugin problems](features/help/connections.md).
-- **Repositories**: Source code and releases are on GitHub at [**Erehr/curio**](https://github.com/Erehr/curio) (desktop app), [**Erehr/curio-plugins**](https://github.com/Erehr/curio-plugins) (Reader, 3D models and AI generation) and [**Erehr/curio-extension**](https://github.com/Erehr/curio-extension) (Send to Curio browser extension).
+- **Repositories**: Source code and releases are on GitHub at [**Erehr/curio**](https://github.com/Erehr/curio) (desktop app), [**Erehr/curio-plugins**](https://github.com/Erehr/curio-plugins) (Book Metadata, AI Generation and Downloader) and [**Erehr/curio-extension**](https://github.com/Erehr/curio-extension) (Send to Curio browser extension).
 - **License**: Curio (the desktop application, `curio.js`, starter templates and documentation examples) is free software under the **GNU General Public License v3.0**.

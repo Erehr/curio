@@ -30,7 +30,7 @@ Curio enforces [`validation`](../manifest/fields.md#fields-validation) rules (`m
 ## Ownership
 
 - **Owner tracking**: Each field records its `owner` as `"user"`, `"builtin.format.<family>"` or the declaring plugin's `id`.
-- **Shared fields**: When a second plugin declares an existing field `key` with the same `type`, both plugins share one field for their respective formats (for example `title` and `genre` are shared between `builtin.format.audio` and `curio.reader`). Declaring an existing `key` with a different `type` is refused.
+- **Shared fields**: When a second plugin declares an existing field `key` with the same `type`, both plugins share one field for their respective formats (for example `title` and `genre` are shared between `builtin.format.audio` and `builtin.format.book`). Declaring an existing `key` with a different `type` is refused.
 
 ## Indexing
 
