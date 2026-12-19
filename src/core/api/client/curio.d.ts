@@ -501,6 +501,8 @@ declare namespace Curio {
   interface ItemUpdateParams {
     /** Notes. */
     annotation?: string;
+    /** Write `annotation` only to items that have no notes as it is written. */
+    annotationIfEmpty?: boolean;
     explicit?: boolean;
     favorite?: boolean;
     /** Custom field key to value; null clears a field. */
@@ -714,8 +716,8 @@ declare namespace Curio {
   }
 
   interface ItemCopyToLibraryParams {
-    /** Moving: go ahead with items whose values have no field there to hold them, losing those values. Unless set, such items stay. */
-    dropFields?: boolean;
+    /** Moving: keys of the fields whose values may be lost where that library has no field to hold them. Items with other such values stay. */
+    dropFields?: string[];
     ids: (string | number)[];
     /** The library they go to: its id from library.list, its folder or its name. */
     to: string;
@@ -724,8 +726,8 @@ declare namespace Curio {
   }
 
   interface ItemMoveToLibraryParams {
-    /** Moving: go ahead with items whose values have no field there to hold them, losing those values. Unless set, such items stay. */
-    dropFields?: boolean;
+    /** Moving: keys of the fields whose values may be lost where that library has no field to hold them. Items with other such values stay. */
+    dropFields?: string[];
     ids: (string | number)[];
     /** The library they go to: its id from library.list, its folder or its name. */
     to: string;
@@ -1394,9 +1396,11 @@ declare namespace Curio {
   }
 
   interface FolderCopyToLibraryParams {
-    /** Moving: go ahead with items whose values have no field there to hold them, losing those values. Unless set, such items stay, and the folders they are in. */
-    dropFields?: boolean;
+    /** Moving: keys of the fields whose values may be lost where that library has no field to hold them. Items with other such values stay, and the folders they are in. */
+    dropFields?: string[];
     ids: number[];
+    /** Only these of the folders' items; the others stay, and the folders they are in. Every item unless set. */
+    items?: (string | number)[];
     /** The library they go to: its id from library.list, its folder or its name. */
     to: string;
     /** The library to use: its id from library.list, its folder or its name. Without it, the library of the most recently used window. */
@@ -1404,9 +1408,11 @@ declare namespace Curio {
   }
 
   interface FolderMoveToLibraryParams {
-    /** Moving: go ahead with items whose values have no field there to hold them, losing those values. Unless set, such items stay, and the folders they are in. */
-    dropFields?: boolean;
+    /** Moving: keys of the fields whose values may be lost where that library has no field to hold them. Items with other such values stay, and the folders they are in. */
+    dropFields?: string[];
     ids: number[];
+    /** Only these of the folders' items; the others stay, and the folders they are in. Every item unless set. */
+    items?: (string | number)[];
     /** The library they go to: its id from library.list, its folder or its name. */
     to: string;
     /** The library to use: its id from library.list, its folder or its name. Without it, the library of the most recently used window. */
@@ -2233,7 +2239,7 @@ declare namespace Curio {
       reveal(params: ItemRevealParams): Promise<Done>;
       add: {
         /** Add files or folders from this computer, copied into the library, a folder as a library folder with its subfolders; without `copy` a folder becomes a location instead, and a file already in a location is that location's item. Needs files.outside too, unless a run of the plugin's own made the files. Needs files.write. Takes library. */
-        fromPaths(params: ItemAddFromPathsParams): Promise<{ success: true; queued: true } | { success: true; ids: string[] }>;
+        fromPaths(params: ItemAddFromPathsParams): Promise<{ success: true; queued: true } | { success: true; ids: string[]; errors?: string[] }>;
         /** Download images and files into the library; web pages and videos are saved as links. Curio downloads only from the internet, not from this computer or its network. Needs files.write. Takes library. */
         fromUrls(params: ItemAddFromUrlsParams): Promise<Added>;
         /** Add a file sent in the call, as base64. Needs files.write. Takes library. */

@@ -106,6 +106,18 @@ impl Db {
         self.refresh_fts(ids)
     }
 
+    /// Those of `ids` that have no notes.
+    pub fn without_annotation(&self, ids: &[AssetId]) -> DbResult<Vec<AssetId>> {
+        let mut st = self.conn.prepare_cached("SELECT trim(annotation, char(9, 10, 13, 32)) = '' FROM assets WHERE id = ?").map_err(e)?;
+        let mut out = Vec::new();
+        for id in ids {
+            if st.query_row([id], |r| r.get(0)).map_err(e)? {
+                out.push(*id);
+            }
+        }
+        Ok(out)
+    }
+
     pub fn set_source_url(&self, ids: &[AssetId], url: &str) -> DbResult<()> {
         let mut st = self.conn.prepare_cached("UPDATE assets SET source_url = ? WHERE id = ?").map_err(e)?;
         for id in ids {

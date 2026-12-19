@@ -22,6 +22,7 @@ Update display name, notes, source URL, star rating, favorite/explicit flags or 
 | `ids` | `(string \| number)[]` | *One of `id` / `ids`.* Multiple item IDs all receiving the same updates. |
 | `name` | `string` | New display name (also renames managed files and `organize` location files on disk). |
 | `annotation` | `string` | New notes text. |
+| `annotationIfEmpty` | `boolean` | Write `annotation` only to items without notes at that moment, so notes written meanwhile are kept. Default `false`. |
 | `url` | `string` | New source URL (`item.update` uses `url`, matching `Item.url`, while `item.add.*` uses `sourceUrl`). |
 | `rating` | `number` | Star rating `0`–`5`. |
 | `favorite` | `boolean` | Set or clear the Favorite heart flag. |

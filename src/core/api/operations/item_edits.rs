@@ -51,6 +51,9 @@ pub(super) struct UpdateParams {
     /// Notes.
     #[serde(default)]
     annotation: Option<String>,
+    /// Write `annotation` only to items that have no notes as it is written.
+    #[serde(default, rename = "annotationIfEmpty")]
+    annotation_if_empty: bool,
     /// Where the item came from.
     #[serde(default)]
     url: Option<String>,
@@ -90,7 +93,8 @@ pub(super) fn item_update(c: &Ctx, p: UpdateParams) -> ApiResult {
             edits::set_text(db, &ids, "name", n)?;
         }
         if let Some(n) = &p.annotation {
-            edits::set_text(db, &ids, "annotation", n)?;
+            let blank = if p.annotation_if_empty { Some(db.without_annotation(&ids)?) } else { None };
+            edits::set_text(db, blank.as_ref().unwrap_or(&ids), "annotation", n)?;
         }
         if let Some(n) = &p.url {
             edits::set_text(db, &ids, "url", n)?;
