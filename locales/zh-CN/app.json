@@ -902,6 +902,9 @@
         "volume": "音量",
         "navigate": "上一项／下一项",
         "hoverPlay": "悬停时播放",
+        "hoverScrub": "拖动进度",
+        "scrubBar": "进度条",
+        "scrubCursor": "光标",
         "autoplay": "自动播放",
         "resume": "恢复播放"
       },

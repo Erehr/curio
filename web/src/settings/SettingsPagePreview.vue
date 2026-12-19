@@ -16,6 +16,7 @@ const RAW_PREVIEW = computed(() => [{ v: 'embedded', l: t('settings.preview.imag
 const TRANSPARENCY = computed(() => [{ v: true, l: t('settings.preview.image.checkerboard') }, { v: false, l: t('settings.preview.image.solid') }])
 const FOLDER_PREVIEW = computed(() => [{ v: 'cover', l: t('settings.preview.folders.cover') }, { v: 'folder', l: t('settings.preview.folders.folder') }, { v: 'icon', l: t('settings.preview.folders.icon') }])
 const VIDEO_WHEEL = computed(() => [{ v: 'seek', l: t('settings.preview.video.seek') }, { v: 'volume', l: t('settings.preview.video.volume') }, { v: 'navigate', l: t('settings.preview.video.navigate') }])
+const HOVER_SCRUB = computed(() => [{ v: 'bar', l: t('settings.preview.video.scrubBar') }, { v: 'cursor', l: t('settings.preview.video.scrubCursor') }])
 </script>
 
 <template>
@@ -66,6 +67,10 @@ const VIDEO_WHEEL = computed(() => [{ v: 'seek', l: t('settings.preview.video.se
       <div class="s-row">
         <div class="s-meta"><span class="s-label">{{ $t('settings.preview.video.hoverPlay') }}</span></div>
         <div class="s-ctrl"><ToggleSwitch v-model="S.ui.hoverPlay" :aria-label="$t('settings.preview.video.hoverPlay')" @change="saveUi" /></div>
+      </div>
+      <div v-if="S.ui.hoverPlay !== false" class="s-row indented">
+        <div class="s-meta"><span class="s-label">{{ $t('settings.preview.video.hoverScrub') }}</span></div>
+        <div class="s-ctrl"><SelectButton :modelValue="S.ui.hoverScrub || 'bar'" :options="HOVER_SCRUB" optionLabel="l" optionValue="v" :allowEmpty="false" @update:modelValue="(v) => setUi('hoverScrub', v)" /></div>
       </div>
       <div class="s-row">
         <div class="s-meta"><span class="s-label">{{ $t('settings.preview.video.autoplay') }}</span></div>

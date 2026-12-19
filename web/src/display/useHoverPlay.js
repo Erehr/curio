@@ -3,42 +3,27 @@ import { onBeforeUnmount, ref, watch } from 'vue'
 import { S } from '../app/state.js'
 import { isAnimated, kindOf, preconnectYoutube } from '../formats/index.js'
 
-// Detect when the pointer stops over an item (a few frames without motion) so moving across cards never flashes controls or starts media.
-const STOP_MS = 60
-const STILL_PX = 2
+// Brief dwell delay from entering a card so moving across items never flashes controls or starts media.
+// YouTube embeds pre-warm earlier (still skipping fast sweeps) while staying hidden and muted until the dwell completes.
+const DWELL_MS = 250
+const YT_WARM_MS = 80
 
 export function useHoverPlay({ text = false } = {}) {
   const hoverId = ref(null)
+  const warmId = ref(null)
   let pendingId = null
   let pendingTimer = null
-  let lastX = 0
-  let lastY = 0
+  let warmTimer = null
   function clearPending() {
     clearTimeout(pendingTimer)
+    clearTimeout(warmTimer)
     pendingTimer = null
-    if (pendingId != null) {
-      pendingId = null
-      window.removeEventListener('pointermove', onPendingMove)
-    }
-  }
-  function armPending() {
-    clearTimeout(pendingTimer)
-    pendingTimer = setTimeout(() => {
-      const id = pendingId
-      clearPending()
-      if (id != null && !S.drag) hoverId.value = id
-    }, STOP_MS)
-  }
-  function onPendingMove(e) {
-    if (S.drag || e.altKey) return clearPending()
-    if (Math.hypot(e.clientX - lastX, e.clientY - lastY) >= STILL_PX) {
-      lastX = e.clientX
-      lastY = e.clientY
-      armPending()
-    }
+    warmTimer = null
+    pendingId = null
   }
   const stop = () => {
     clearPending()
+    warmId.value = null
     hoverId.value = null
   }
   const onHide = () => { if (document.hidden) stop() }
@@ -53,21 +38,36 @@ export function useHoverPlay({ text = false } = {}) {
     document.documentElement.removeEventListener('mouseleave', stop)
   })
   const playing = (it) => isAnimated(it) && it.status === 'Ok' && (S.ui.gifAlways || hoverId.value === it.id)
-  const hoverPlayable = (it) => !!it && !S.drag && S.ui.hoverPlay !== false && it.status === 'Ok' && (it.kind === 'video' || it.kind === 'audio' || !!it.motion || !!it.youtube) && hoverId.value === it.id
+  const canHoverPlay = (it) => !!it && !S.drag && S.ui.hoverPlay !== false && it.status === 'Ok' && (it.kind === 'video' || it.kind === 'audio' || !!it.motion || !!it.youtube)
+  const hoverPlayable = (it) => canHoverPlay(it) && hoverId.value === it.id
+  const hoverMounted = (it) => canHoverPlay(it) && (hoverId.value === it.id || (!!it.youtube && warmId.value === it.id))
   function enter(e, it) {
     if (S.drag) return
     if (!it || it.status !== 'Ok' || e.altKey || !(isAnimated(it) || it.kind === 'video' || it.kind === 'audio' || it.motion || it.youtube || (text && kindOf(it) === 'text'))) return
     if (it.youtube && S.ui.hoverPlay !== false) preconnectYoutube()
-    if (hoverId.value === it.id) return
-    if (pendingId == null) window.addEventListener('pointermove', onPendingMove, { passive: true })
+    if (hoverId.value === it.id || pendingId === it.id) return
+    clearPending()
+    warmId.value = null
     pendingId = it.id
-    lastX = e.clientX
-    lastY = e.clientY
-    armPending()
+    if (it.youtube && S.ui.hoverPlay !== false) {
+      warmTimer = setTimeout(() => {
+        warmTimer = null
+        if (pendingId === it.id && !S.drag) warmId.value = it.id
+      }, YT_WARM_MS)
+    }
+    pendingTimer = setTimeout(() => {
+      const id = pendingId
+      clearPending()
+      if (id != null && !S.drag) {
+        warmId.value = null
+        hoverId.value = id
+      }
+    }, DWELL_MS)
   }
   function leave(it) {
     if (!it) return
     if (pendingId === it.id) clearPending()
+    if (warmId.value === it.id) warmId.value = null
     if (hoverId.value === it.id) hoverId.value = null
   }
   // a Live Photo plays its clip; one object per clip, so the player isn't started again on every render
@@ -81,5 +81,5 @@ export function useHoverPlay({ text = false } = {}) {
     }
     return c
   }
-  return { hoverId, playing, hoverPlayable, enter, leave, hoverItem }
+  return { hoverId, playing, hoverPlayable, hoverMounted, enter, leave, hoverItem }
 }

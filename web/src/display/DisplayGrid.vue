@@ -654,7 +654,7 @@ function middleScroll(e) {
 // Animated GIF, WebP and PNG play while the pointer is on them (Alt holds them still), or all the
 // time with Settings → Controls; the thumbnail stays the first frame so scrolling stays light.
 // Videos and songs get a small player while the pointer is on them.
-const { hoverId, playing, hoverPlayable, enter, leave, hoverItem } = useHoverPlay({ text: true })
+const { hoverId, playing, hoverPlayable, hoverMounted, enter, leave, hoverItem } = useHoverPlay({ text: true })
 // files grouped into an item: what kind of group, or how many
 const partBadge = (it) => (it.part_role === 'motion' ? 'LIVE' : it.part_role === 'raw' || it.part_role === 'jpeg' ? 'RAW+JPG' : `+${it.parts}`)
 // a picture that fails to load is asked for again a few times, then gives way to the file type's icon
@@ -886,7 +886,7 @@ const thumb = thumbOf
                     <div v-if="c.render === 'thumb'" class="lpic" :class="{ explicit: v.item.explicit }" :style="{ height: rowH - 10 + 'px' }" @mouseenter="listEnter($event, v.item)" @mouseleave="leave(v.item)">
                       <img v-if="v.pic && listSrc(v.item)" :src="listSrc(v.item)" draggable="false" @error="loadFailed(listSrc(v.item))" />
                       <AppIcon v-else-if="!listSrc(v.item)" :name="KIND_ICON[v.item.kind] || 'file'" :size="24" class="faint" />
-                      <HoverPlayer v-if="hoverPlayable(v.item)" :key="v.id" :item="hoverItem(v.item)" compact />
+                      <HoverPlayer v-if="hoverMounted(v.item)" :key="v.id" :item="hoverItem(v.item)" :reveal="hoverPlayable(v.item)" compact />
                     </div>
                     <div v-else-if="c.render === 'tags'" class="ltags"><template v-for="r in [rowTags(v.id, Math.max(0, c.w - cellPad * 2))]" :key="v.id"><span v-for="t in r.shown" :key="t.id" class="ltag" :style="tagTint(t.name)">{{ t.name }}</span><span v-if="r.rest.length" class="ltag more" v-tooltip.bottom="r.rest.map((t) => t.name).join(', ')">+{{ r.rest.length }}</span></template></div>
                     <div v-else-if="c.render === 'chips'" class="ltags"><template v-for="r in [rowChips(c, v.id, Math.max(0, c.w - cellPad * 2))]" :key="v.id"><span v-for="(s, k) in r.shown" :key="k" class="ltag">{{ s }}</span><span v-if="r.rest.length" class="ltag more" v-tooltip.bottom="r.rest.join(', ')">+{{ r.rest.length }}</span></template></div>
@@ -907,7 +907,7 @@ const thumb = thumbOf
                   <img v-if="v.pic && cellSrc(v.item)" :src="cellSrc(v.item)" draggable="false" loading="eager" @error="loadFailed(cellSrc(v.item))" />
                   <pre v-else-if="hoverId === v.id && snippet(v.item)" class="snip">{{ snippet(v.item) }}</pre>
                   <div v-else-if="!cellSrc(v.item)" class="ph"><AppIcon :name="KIND_ICON[v.item.kind] || 'file'" :size="Math.min(48, Math.max(20, lay.size / 5))" /><span>{{ v.item.ext.toUpperCase() }}</span></div>
-                  <HoverPlayer v-if="hoverPlayable(v.item)" :key="v.id" :item="hoverItem(v.item)" />
+                  <HoverPlayer v-if="hoverMounted(v.item)" :key="v.id" :item="hoverItem(v.item)" :reveal="hoverPlayable(v.item)" />
                   <span v-if="v.item.parts && !hoverPlayable(v.item)" class="badge pbadge" v-tooltip="$t('grid.badges.parts', { count: v.item.parts })">{{ partBadge(v.item) }}</span>
                   <span v-if="badgeShown(lay) && !playing(v.item) && !hoverPlayable(v.item)" class="badge">{{ v.item.ext.toUpperCase() }}</span>
                   <span v-if="v.item.status !== 'Ok'" class="status" :class="v.item.status === 'Offline' ? 'off' : 'miss'" v-tooltip="v.item.status === 'Offline' ? $t('grid.badges.offline') : $t('grid.badges.missing')"><AppIcon name="alert-triangle" :size="13" /></span>

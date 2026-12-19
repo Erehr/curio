@@ -902,6 +902,9 @@
         "volume": "Volume",
         "navigate": "Previous / next item",
         "hoverPlay": "Play on hover",
+        "hoverScrub": "Scrubbing",
+        "scrubBar": "Progress bar",
+        "scrubCursor": "Cursor",
         "autoplay": "Autoplay",
         "resume": "Resume playback"
       },
