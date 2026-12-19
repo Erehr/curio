@@ -1041,7 +1041,7 @@
         "clearHint": "缩略图会按需重新生成。",
         "clear": "清除缩略图",
         "clearTitle": "清除缩略图缓存？",
-        "clearBody": "将删除已生成的缩略图，并在浏览时重新生成。原文件和元数据不受影响。"
+        "clearBody": "将删除已生成的缩略图，并在浏览时重新生成。您选择的缩略图和文件夹封面会保留，但在 Curio 1.4.0 或更早版本中为资源选择的缩略图除外。原文件和元数据不受影响。"
       },
       "files": {
         "title": "文件",
@@ -2239,6 +2239,14 @@
     "restoredTo": "已将 {count} 个项目还原到「{name}」。",
     "movedToLibrary": "已移到 {name}",
     "copiedToLibrary": "已复制到 {name}",
+    "transfer": {
+      "fieldsTitle": "移动时舍弃部分值？",
+      "fieldsBody": "{count} 个项目留在此处，因为 {name} 没有与其值匹配的字段：{fields}。仍要移动将丢失这些值。",
+      "fieldsOk": "舍弃这些值并移动",
+      "exists": "未传输 {count} 个项目，因为 {name} 已有相同文件但详细信息不同。",
+      "changed": "{count} 个项目在复制期间发生更改，已留在此处。{name} 中的副本不含这些更改。",
+      "failed": "无法传输 {count} 个项目：{error}"
+    },
     "moveIn": {
       "title": "将 {count} 个文件移入资料库？",
       "intoFolder": "文件将移入磁盘上的资料库文件夹内的「{name}」子文件夹。标签、备注和文件夹归属不变。",
@@ -2649,8 +2657,7 @@
         "changeIcon": "更改图标",
         "remove": "移除",
         "copyTo": "复制到其他资料库"
-      },
-      "copied": "已将 {count} 个项目复制到 {name}"
+      }
     },
     "best": {
       "count": "{count} 个标签",

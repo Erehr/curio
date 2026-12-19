@@ -167,6 +167,7 @@ impl Db {
                 }
             }
         }
+        self.name_saved_refs()?;
         self.conn.execute("DELETE FROM folders WHERE id = ?", [src]).map_err(e)?;
         Ok(())
     }
@@ -239,8 +240,18 @@ impl Db {
         Ok(())
     }
 
+    /// A folder's own details: another answer later means it was renamed, moved or given another look.
+    pub fn folder_stamp(&self, id: i64) -> DbResult<String> {
+        self.conn
+            .query_row("SELECT json_array(uid_text(uid), parent_id, name, color, icon, description, auto_tags, cover_ver) FROM folders WHERE id = ?", [id], |r| r.get(0))
+            .optional()
+            .map(|s| s.unwrap_or_default())
+            .map_err(e)
+    }
+
     /// Delete a folder and its subfolders. Items that belong to no folder outside them go to the trash; the others only lose these memberships. Returns the trashed items.
     pub fn delete_folder(&self, id: i64) -> DbResult<Vec<AssetId>> {
+        self.name_saved_refs()?;
         const SUB: &str = "WITH RECURSIVE sub(id) AS (SELECT ?1 UNION ALL SELECT f.id FROM folders f JOIN sub ON f.parent_id = sub.id)";
         let trashed: Vec<AssetId> = {
             let mut st = self

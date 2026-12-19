@@ -41,7 +41,13 @@ Transfer assets between two Curio libraries in three ways:
 
 When you choose **Move to another library**, Curio copies each file into the destination library, verifies the copy's size and content hash, and only then removes the moved items (and moved folders) from the source library rather than leaving them in the source library's Trash. Managed source copies go to the OS Recycle Bin and empty folder directories are pruned; linked source files on disk are left untouched.
 
-When you copy or move a folder from the sidebar, the destination library receives that folder (at its top level) together with its subfolder tree, folder color, icon, automatic tags, custom cover and items. Existing folders of the same name are reused. When moving a folder, items that also belong to another folder outside the moved tree stay in that other folder instead of being removed from the source library.
+An asset stays in the source library, and Curio tells you why, when:
+
+- The destination has no matching field for a value you set by hand. Curio names the fields and asks whether to move the asset without those values.
+- The destination already indexes the same file and its notes, rating, source URL or field values differ.
+- The asset, its grouped files or its folder changed during the move. The destination then has a copy from before the change.
+
+When you copy or move a folder from the sidebar, the destination library receives that folder (at its top level) together with its subfolder tree, folder color, icon, automatic tags, custom cover and items. Existing folders of the same name are reused. When moving a folder, items that also belong to another folder outside the moved tree stay in that other folder instead of being removed from the source library. A folder stays while it still holds anything.
 
 ### Destination storage
 
@@ -59,9 +65,12 @@ What travels with an asset depends on whether the transfer stays inside one libr
 | Metadata / structure | Within one library (storage transfer) | Between two libraries |
 |---|---|---|
 | Tags, rating, favorite, explicit, notes, source URL, display name | Preserved (same asset record) | Copied automatically (cached for `1` hour during drag-and-drop or copy-paste) |
-| Custom fields | Preserved | Copied for every field whose `key` exists in the receiving library |
+| Custom fields | Preserved | Copied for every enabled field with the same `key` and a type that can hold the value |
 | Library folder membership | Preserved; **Copy into the library** or **Move into the library** into a specific folder also adds the asset to that folder | Recreated when copying or moving folders from the sidebar (`folder.copyToLibrary` / `folder.moveToLibrary`); item-only transfers land unfiled unless dropped onto a folder in the second window |
-| Grouped companion files | Moved or copied alongside their primary asset, keeping their stem-aligned names | Sent with the primary asset and automatically re-grouped on arrival |
+| Grouped companion files | Moved or copied alongside their primary asset, keeping their stem-aligned names | Sent with the primary asset and grouped again on arrival. Each keeps the notes, rating, tags and field values it gets back when split off |
+| Bookmarks, reading positions and saved model views | Preserved | Copied by **Copy to another library** and **Move to another library** |
+| Thumbnails and folder covers you chose | Preserved | Copied |
+| Data kept by third-party plugins | Preserved | Not copied |
 
 !!! note "Sidecar metadata fallback after an hour"
     OS drag-and-drop and clipboards carry only file paths, so Curio caches outgoing asset metadata for `1` hour for the receiving window to apply. If an Eagle `.library` file arrives after an hour, or was dragged directly from a file manager, Curio falls back to the metadata stored beside it.

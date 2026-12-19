@@ -66,7 +66,7 @@ Create independent duplicate items with their own copied file bytes and identica
   <span class="curio-badge">MCP: item_copyToLibrary</span>
 </div>
 
-Copy items (and their grouped companions, tags, ratings, notes and matching custom fields) into another open or closed library on this computer. The caller must also be permitted to access the destination library.
+Copy items (and their grouped companions, tags, ratings, notes, matching custom fields, bookmarks, reading positions and saved model views) into another open or closed library on this computer. The caller must also be permitted to access the destination library.
 
 **Parameters**
 
@@ -76,7 +76,14 @@ Copy items (and their grouped companions, tags, ratings, notes and matching cust
 | `to` *(required)* | `string` | Destination library ID from [`library.list`](libraries.md#library-list), folder path or name. |
 | `library` | `string` | Source library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. Defaults to the default library. |
 
-**Returns** `{ success: true; count: number }`.
+**Returns** `{ success: boolean; count: number; kept: KeptItem[] }`. `count` is how many items were copied. `kept` lists the ones that stayed only in the source library, and `success` is `true` when it is empty:
+
+| `kept` property | Type | Description |
+|---|---|---|
+| `id`, `name` | `string` | The item. |
+| `reason` | `string` | `exists`: the destination already indexes the file and its notes, rating, URL or manual values differ, or it belongs to another item there. `failed`: see `error`. |
+| `fields` | `string[]` | With `fields`: keys of the values that have no place in the destination. |
+| `error` | `string` | With `failed`: what went wrong. |
 
 **Example request**
 
@@ -104,7 +111,7 @@ Copy items (and their grouped companions, tags, ratings, notes and matching cust
 **Example response**
 
 ```json
-{ "success": true, "count": 1 }
+{ "success": true, "count": 1, "kept": [] }
 ```
 
 **Events and errors** Emits [`items.added`](../events/items.md#items-added) on the destination library. Returns `404 unknown_library` or `409 library_offline` if destination cannot be reached; `403 not_allowed` if token cannot reach `to`.
@@ -121,7 +128,7 @@ Copy items (and their grouped companions, tags, ratings, notes and matching cust
   <span class="curio-badge">MCP: item_moveToLibrary</span>
 </div>
 
-Copy items to another library with fsync and BLAKE3 byte verification, then remove them from the source library (without leaving them in the source library's Trash; managed copies go to the OS Recycle Bin and linked files on disk are left untouched).
+Copy items to another library with fsync and BLAKE3 byte verification, then remove them from the source library (without leaving them in the source library's Trash; managed copies go to the OS Recycle Bin and linked files on disk are left untouched). An item leaves the source only when the destination has all of it and it hasn't changed since it was read. Data that third-party plugins keep for an item is not transferred.
 
 **Parameters**
 
@@ -129,9 +136,17 @@ Copy items to another library with fsync and BLAKE3 byte verification, then remo
 |---|---|---|
 | `ids` *(required)* | `(string \| number)[]` | Source item IDs. |
 | `to` *(required)* | `string` | Destination library ID from [`library.list`](libraries.md#library-list), folder path or name. |
+| `dropFields` | `string[]` | Keys of fields whose values may be lost where the destination can't hold them. Items with other such values stay. Pass the `fields` of the items in `kept` after asking. |
 | `library` | `string` | Source library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. Defaults to the default library. |
 
-**Returns** `{ success: true; count: number }`.
+**Returns** `{ success: boolean; count: number; kept: KeptItem[] }`. `count` is how many items moved. `kept` lists the ones that stayed only in the source library, and `success` is `true` when it is empty:
+
+| `kept` property | Type | Description |
+|---|---|---|
+| `id`, `name` | `string` | The item. |
+| `reason` | `string` | `fields`: a value set by hand has no enabled field of that key in the destination, or its type can't hold it; nothing was copied. `changed`: the item, its group or a chosen thumbnail changed after it was read, so the destination has the earlier version and the source keeps the current one. `exists`: the destination already indexes the file and its notes, rating, URL or manual values differ, or it belongs to another item there. `failed`: see `error`. |
+| `fields` | `string[]` | With `fields`: keys of the values that have no place in the destination. |
+| `error` | `string` | With `failed`: what went wrong. |
 
 **Example request**
 
@@ -147,7 +162,7 @@ Copy items to another library with fsync and BLAKE3 byte verification, then remo
 === "JavaScript"
 
     ```javascript
-    const { count } = await curio.item.moveToLibrary({ ids: [item.id], to: 'Archive' })
+    const { count, kept } = await curio.item.moveToLibrary({ ids: [item.id], to: 'Archive' })
     ```
 
 === "MCP"
@@ -159,7 +174,7 @@ Copy items to another library with fsync and BLAKE3 byte verification, then remo
 **Example response**
 
 ```json
-{ "success": true, "count": 1 }
+{ "success": true, "count": 1, "kept": [] }
 ```
 
 **Events and errors** Emits [`items.added`](../events/items.md#items-added) on destination and [`items.removed`](../events/items.md#items-removed) (`purged: true`) on source.

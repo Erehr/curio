@@ -1041,7 +1041,7 @@
         "clearHint": "Thumbnails are rebuilt as needed.",
         "clear": "Clear thumbnails",
         "clearTitle": "Clear thumbnail cache?",
-        "clearBody": "Generated thumbnails are deleted and rebuilt as you browse. Your files and metadata stay untouched."
+        "clearBody": "Generated thumbnails are deleted and rebuilt as you browse. Thumbnails and folder covers you chose are kept, except asset thumbnails chosen in Curio 1.4.0 or earlier. Your files and metadata stay untouched."
       },
       "files": {
         "title": "Files",
@@ -2243,6 +2243,14 @@
     "restoredTo": "{count} item restored to \"{name}\". | {count} items restored to \"{name}\".",
     "movedToLibrary": "Moved to {name}",
     "copiedToLibrary": "Copied to {name}",
+    "transfer": {
+      "fieldsTitle": "Move without some values?",
+      "fieldsBody": "{count} asset stayed here because {name} has no matching field for its values: {fields}. Moving it anyway loses those values. | {count} assets stayed here because {name} has no matching field for their values: {fields}. Moving them anyway loses those values.",
+      "fieldsOk": "Move without values",
+      "exists": "{count} asset wasn't transferred because {name} already has the file with different details. | {count} assets weren't transferred because {name} already has the files with different details.",
+      "changed": "{count} asset changed while it was being copied and stayed here. {name} has a copy without the changes. | {count} assets changed while they were being copied and stayed here. {name} has copies without the changes.",
+      "failed": "Couldn't transfer {count} asset: {error} | Couldn't transfer {count} assets: {error}"
+    },
     "moveIn": {
       "title": "Move the file into the library? | Move {count} files into the library?",
       "intoFolder": "They move into \"{name}\" in the library's folder. Tags, notes and folders stay.",
@@ -2656,8 +2664,7 @@
         "changeIcon": "Change icon",
         "remove": "Remove",
         "copyTo": "Copy to another library"
-      },
-      "copied": "{count} item copied to {name} | {count} items copied to {name}"
+      }
     },
     "best": {
       "count": "{count} tag | {count} tags",

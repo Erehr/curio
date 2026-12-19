@@ -1,12 +1,15 @@
 //! Files grouped into one item: grouping takes what a file had as an item into its new item, splitting gives it back.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::path::Path;
 
 use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
 use crate::core::db::{Db, DbResult};
-use crate::core::model::{AssetId, Availability};
+use crate::core::model::{AssetId, Availability, FieldDef, FieldType, RawValue};
+use crate::core::plugins::run::json_to_raw;
+use crate::core::system::filesystem;
 
 fn e<E: std::fmt::Display>(err: E) -> String {
     err.to_string()
@@ -52,6 +55,82 @@ struct Saved {
     url: String,
     /// field, idx, text, number, set by hand
     values: Vec<(i64, i64, Option<String>, Option<f64>, bool)>,
+    /// The stable ids behind the numbers above: SQLite gives the number of a deleted row to a later one.
+    folder_uids: Option<BTreeMap<i64, String>>,
+    field_uids: Option<BTreeMap<i64, String>>,
+}
+
+impl Saved {
+    /// Name the numbers by their stable ids as the library is now.
+    fn name_refs(&mut self, db: &Db) -> DbResult<()> {
+        let folders: HashSet<i64> = self.folders.iter().map(|f| f.0).chain(self.trashed.iter().map(|t| t.0)).collect();
+        let fields: HashSet<i64> = self.values.iter().map(|v| v.0).collect();
+        self.folder_uids = Some(uids_in(db, "folders", folders)?);
+        self.field_uids = Some(uids_in(db, "fields", fields)?);
+        Ok(())
+    }
+}
+
+/// What a grouped file gets back when split off, by names any library can look up.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PartState {
+    pub tags: Vec<String>,
+    pub folders: Vec<Vec<String>>,
+    pub rating: i64,
+    pub annotation: String,
+    pub url: String,
+    pub favorite: bool,
+    pub explicit: bool,
+    pub solo: bool,
+    pub values: BTreeMap<String, PartValue>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PartValue {
+    pub values: Vec<serde_json::Value>,
+    pub by_hand: bool,
+}
+
+impl PartValue {
+    pub fn raw(&self) -> RawValue {
+        match self.values.as_slice() {
+            [one] => json_to_raw(one),
+            list => RawValue::List(list.iter().map(json_to_raw).collect()),
+        }
+    }
+}
+
+fn uids_in(db: &Db, table: &str, ids: HashSet<i64>) -> DbResult<BTreeMap<i64, String>> {
+    let mut st = db.conn.prepare_cached(&format!("SELECT uid_text(uid) FROM {table} WHERE id = ?")).map_err(e)?;
+    let mut out = BTreeMap::new();
+    for id in ids {
+        if let Some(uid) = st.query_row([id], |r| r.get(0)).optional().map_err(e)? {
+            out.insert(id, uid);
+        }
+    }
+    Ok(out)
+}
+
+/// Where each saved number points now; one whose row is gone is left out.
+fn refs_now(db: &Db, table: &str, uids: &Option<BTreeMap<i64, String>>, ids: impl Iterator<Item = i64>) -> DbResult<HashMap<i64, i64>> {
+    let Some(uids) = uids else {
+        return Ok(uids_in(db, table, ids.collect())?.into_keys().map(|id| (id, id)).collect());
+    };
+    let mut st = db.conn.prepare_cached(&format!("SELECT id FROM {table} WHERE uid = uid_bytes(?)")).map_err(e)?;
+    let mut out = HashMap::new();
+    for (old, uid) in uids {
+        if let Some(id) = st.query_row([uid], |r| r.get(0)).optional().map_err(e)? {
+            out.insert(*old, id);
+        }
+    }
+    Ok(out)
+}
+
+/// Whether a kept value could be this field's, which may be another one that took its number, or have changed its type since: a numeric field reads only the number, any other only the text.
+fn fits(field: &FieldDef, text: &Option<String>, num: &Option<f64>) -> bool {
+    if field.ftype.is_numeric() { num.is_some() } else { text.is_some() }
 }
 
 /// Why two files can't be grouped, or `None` when they can.
@@ -170,26 +249,74 @@ impl Db {
             let rows = st.query_map([id], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?, r.get::<_, Option<String>>(2)?, r.get::<_, Option<f64>>(3)?, r.get::<_, String>(4)?))).map_err(e)?;
             rows.filter_map(|r| r.ok()).filter(|v| !read.contains(&v.4) || by_hand.contains(&v.0)).map(|v| (v.0, v.1, v.2, v.3, by_hand.contains(&v.0))).collect()
         };
-        Ok(Saved { tags, folders, trashed, rating, annotation, url, values })
+        let mut saved = Saved { tags, folders, trashed, rating, annotation, url, values, folder_uids: None, field_uids: None };
+        saved.name_refs(self)?;
+        Ok(saved)
+    }
+
+    /// Called before folders or fields are deleted: what files grouped by earlier versions had is kept by number alone, which the next folder or field made could take over.
+    pub fn name_saved_refs(&self) -> DbResult<()> {
+        let rows: Vec<(AssetId, String)> = {
+            let mut st = self.conn.prepare_cached("SELECT id, part_saved FROM assets WHERE part_of IS NOT NULL AND part_saved IS NOT NULL AND instr(part_saved, '\"field_uids\"') = 0").map_err(e)?;
+            let q = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).map_err(e)?;
+            q.collect::<Result<_, _>>().map_err(e)?
+        };
+        for (id, json) in rows {
+            let Ok(mut saved) = serde_json::from_str::<Saved>(&json) else { continue };
+            saved.name_refs(self)?;
+            self.save_part(id, &saved)?;
+        }
+        Ok(())
+    }
+
+    fn save_part(&self, member: AssetId, saved: &Saved) -> DbResult<()> {
+        let json = serde_json::to_string(saved).map_err(e)?;
+        self.conn.execute("UPDATE assets SET part_saved = ? WHERE id = ?", params![json, member]).map_err(e)?;
+        Ok(())
+    }
+
+    /// Everything a person gave an item and the files grouped into it, with those files as they are on disk: another answer later means it changed. Where the files lie in the store doesn't count.
+    pub fn stamp(&self, item: AssetId, artwork: &Path) -> DbResult<String> {
+        let read: HashSet<String> = self.known_readers().into_iter().flat_map(|r| r.keys).collect();
+        let mut hash = blake3::Hasher::new();
+        for id in self.with_members(&[item])? {
+            let row: (String, String, Option<i64>, bool, bool, bool, i64, i64, bool) = self
+                .conn
+                .query_row("SELECT uid_text(uid), name, part_of, deleted, favorite, explicit, status, rotation, part_cover FROM assets WHERE id = ?", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?, r.get(8)?)))
+                .map_err(e)?;
+            let part: (Option<String>, Option<String>, Option<String>, Option<String>) = self.conn.query_row("SELECT part_role, part_rule, part_suffix, part_saved FROM assets WHERE id = ?", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))).map_err(e)?;
+            let kept: Vec<(String, String)> = {
+                let mut st = self.conn.prepare_cached("SELECT plugin_id, value FROM plugin_item_data WHERE asset_id = ? ORDER BY plugin_id").map_err(e)?;
+                let rows = st.query_map([id], |r| Ok((r.get(0)?, r.get(1)?))).map_err(e)?;
+                rows.collect::<Result<_, _>>().map_err(e)?
+            };
+            let file = self.abs_path(id).and_then(|p| filesystem::stat(&p).ok()).map(|s| (s.size, s.mtime, s.file_key));
+            let picture = filesystem::stat(&crate::core::thumbs::artwork_path(artwork, &row.0)).ok().map(|s| (s.size, s.mtime));
+            hash.update(serde_json::to_string(&(row, part, self.saved_of(id, &read)?, kept, file, picture)).map_err(e)?.as_bytes());
+        }
+        Ok(hash.finalize().to_hex().to_string())
     }
 
     /// Give a member back what it had as an item, and the folders its item is in now, so its files stay where they are. `solo`: split off by hand, so rules never group it again.
     fn release(&self, member: AssetId, solo: bool) -> DbResult<()> {
         let (item, json): (Option<AssetId>, Option<String>) = self.conn.query_row("SELECT part_of, part_saved FROM assets WHERE id = ?", [member], |r| Ok((r.get(0)?, r.get(1)?))).map_err(e)?;
         let saved: Saved = json.and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default();
-        let exists = |table: &str, id: i64| self.conn.query_row(&format!("SELECT EXISTS (SELECT 1 FROM {table} WHERE id = ?)"), [id], |r| r.get::<_, bool>(0)).unwrap_or(false);
+        let folders = refs_now(self, "folders", &saved.folder_uids, saved.folders.iter().map(|f| f.0).chain(saved.trashed.iter().map(|t| t.0)))?;
+        let fields = refs_now(self, "fields", &saved.field_uids, saved.values.iter().map(|v| v.0))?;
+        let defs: HashMap<i64, FieldDef> = if fields.is_empty() { HashMap::new() } else { self.fields()?.into_iter().map(|f| (f.id, f)).collect() };
         self.add_tags(&[member], &saved.tags)?;
-        for (f, pos) in saved.folders.iter().filter(|(f, _)| exists("folders", *f)) {
+        for (f, pos) in saved.folders.iter().filter_map(|(f, pos)| Some((folders.get(f)?, pos))) {
             self.conn.execute("INSERT OR IGNORE INTO asset_folders(folder_id, asset_id, position) VALUES(?, ?, ?)", params![f, member, pos]).map_err(e)?;
         }
         if let Some(item) = item {
             self.conn.execute("INSERT OR IGNORE INTO asset_folders(folder_id, asset_id, position) SELECT folder_id, ?2, position FROM asset_folders WHERE asset_id = ?1", params![item, member]).map_err(e)?;
             self.conn.execute("INSERT OR IGNORE INTO trashed_entries(asset_id, folder_id, position, trashed_at) SELECT ?2, folder_id, position, trashed_at FROM trashed_entries WHERE asset_id = ?1", params![item, member]).map_err(e)?;
         }
-        for (f, pos, at) in saved.trashed.iter().filter(|(f, ..)| exists("folders", *f)) {
+        for (f, pos, at) in saved.trashed.iter().filter_map(|(f, pos, at)| Some((folders.get(f)?, pos, at))) {
             self.conn.execute("INSERT OR IGNORE INTO trashed_entries(asset_id, folder_id, position, trashed_at) VALUES(?, ?, ?, ?)", params![member, f, pos, at]).map_err(e)?;
         }
-        for (f, idx, text, num, by_hand) in saved.values.iter().filter(|v| exists("fields", v.0)) {
+        for (f, idx, text, num, by_hand) in &saved.values {
+            let Some(f) = fields.get(f).filter(|f| defs.get(f).is_some_and(|d| fits(d, text, num))) else { continue };
             self.conn.execute("INSERT INTO field_values(asset_id, field_id, idx, text_value, num_value) VALUES(?, ?, ?, ?, ?) ON CONFLICT(asset_id, field_id, idx) DO UPDATE SET text_value = excluded.text_value, num_value = excluded.num_value", params![member, f, idx, text, num]).map_err(e)?;
             if *by_hand {
                 self.conn.execute("INSERT OR IGNORE INTO field_overrides(asset_id, field_id) VALUES(?, ?)", params![member, f]).map_err(e)?;
@@ -207,6 +334,62 @@ impl Db {
             .map_err(e)?;
         self.refresh_fts(&[member])?;
         self.mark_store_dirty(&[member])
+    }
+
+    /// What a file grouped into an item gives back when split off, for a library with numbers of its own. `paths` names the folders that travel with it; the others stay behind.
+    pub fn part_state(&self, member: AssetId, paths: &HashMap<i64, Vec<String>>) -> DbResult<PartState> {
+        let (json, favorite, explicit, solo): (Option<String>, bool, bool, bool) = self.conn.query_row("SELECT part_saved, favorite, explicit, solo FROM assets WHERE id = ?", [member], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))).map_err(e)?;
+        let saved: Saved = json.and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default();
+        let folders = refs_now(self, "folders", &saved.folder_uids, saved.folders.iter().map(|f| f.0))?;
+        let fields = refs_now(self, "fields", &saved.field_uids, saved.values.iter().map(|v| v.0))?;
+        let defs: HashMap<i64, FieldDef> = if fields.is_empty() { HashMap::new() } else { self.fields()?.into_iter().map(|f| (f.id, f)).collect() };
+        let mut values: BTreeMap<String, PartValue> = BTreeMap::new();
+        for (f, _, text, num, by_hand) in &saved.values {
+            let Some(def) = fields.get(f).and_then(|f| defs.get(f)) else { continue };
+            let v = values.entry(def.key.clone()).or_default();
+            v.by_hand |= *by_hand;
+            v.values.push(match (text, num) {
+                (Some(t), _) => serde_json::json!(t),
+                (None, Some(n)) if def.ftype == FieldType::Boolean => serde_json::json!(*n != 0.0),
+                (None, n) => serde_json::json!(n),
+            });
+        }
+        Ok(PartState { tags: saved.tags, folders: saved.folders.iter().filter_map(|(f, _)| paths.get(folders.get(f)?).cloned()).collect(), rating: saved.rating, annotation: saved.annotation, url: saved.url, favorite, explicit, solo, values })
+    }
+
+    /// Add what came with a grouped file to what it gets back when split off. What it already has here stays.
+    pub fn give_part(&self, member: AssetId, state: &PartState, folders: &[i64]) -> DbResult<()> {
+        let json: Option<String> = self.conn.query_row("SELECT part_saved FROM assets WHERE id = ?", [member], |r| r.get(0)).map_err(e)?;
+        let mut saved: Saved = json.and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default();
+        for t in &state.tags {
+            if !saved.tags.iter().any(|have| have.to_lowercase() == t.to_lowercase()) {
+                saved.tags.push(t.clone());
+            }
+        }
+        for f in folders {
+            if !saved.folders.iter().any(|have| have.0 == *f) {
+                saved.folders.push((*f, 0.0));
+            }
+        }
+        if saved.rating == 0 {
+            saved.rating = state.rating;
+        }
+        if saved.annotation.is_empty() {
+            saved.annotation = state.annotation.clone();
+        }
+        if saved.url.is_empty() {
+            saved.url = state.url.clone();
+        }
+        let cat = self.field_catalog();
+        for (key, v) in &state.values {
+            let Some(f) = cat.custom(key).filter(|f| f.indexed && !saved.values.iter().any(|have| have.0 == f.id)) else { continue };
+            let Ok(list) = crate::core::db::fields::typed_values(f, &v.raw()) else { continue };
+            saved.values.extend(list.into_iter().enumerate().map(|(i, (text, num))| (f.id, i as i64, text, num, v.by_hand)));
+        }
+        saved.name_refs(self)?;
+        self.save_part(member, &saved)?;
+        self.conn.execute("UPDATE assets SET favorite = MAX(favorite, ?2), explicit = MAX(explicit, ?3), solo = MAX(solo, ?4) WHERE id = ?1", params![member, state.favorite, state.explicit, state.solo]).map_err(e)?;
+        Ok(())
     }
 
     /// Split an item into its files, each an item again. Rules never group them again. Returns the files split off.

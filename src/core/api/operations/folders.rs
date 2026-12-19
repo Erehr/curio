@@ -22,7 +22,7 @@ use crate::core::api::operations::item_reads::page;
 use crate::core::api::operations::item_reads::sort_of;
 use crate::core::api::operations::item_reads::found;
 use crate::core::api::operations::item_adds::how;
-use crate::core::api::operations::item_edits::{deliver_transfer, folders_exist, resolve_transfer_target};
+use crate::core::api::operations::item_edits::{folders_exist, resolve_transfer_target, send_transfer};
 use crate::core::import::transfer::package_folders;
 use crate::core::api::operations::not_found;
 use crate::core::api::operations::to_json;
@@ -180,7 +180,7 @@ pub(super) struct FolderSetCover {
 
 pub(super) fn folder_set_cover(c: &Ctx, p: FolderSetCover) -> ApiResult {
     folders_exist(c, &[p.id])?;
-    let thumbs_dir = with_library(c.host, |lib| Ok(lib.paths().thumbs.clone()))?;
+    let paths = with_library(c.host, |lib| Ok(lib.paths().clone()))?;
     if p.clear {
         if p.item.is_some() || p.path.is_some() || p.data.is_some() {
             return Err(bad("Pass either `clear` or a cover source, not both"));
@@ -191,7 +191,7 @@ pub(super) fn folder_set_cover(c: &Ctx, p: FolderSetCover) -> ApiResult {
         (Some(item_ref), None, None) => {
             let item_id = one_id(c, item_ref)?;
             let a = read_checked(c, |db| Ok(db.asset(item_id)?.ok_or_else(|| not_found("No such item"))))?;
-            let existing = if a.thumb_state == 1 { std::fs::read(thumbs::thumb_path(&thumbs_dir, &a.uid, a.thumb_ver)).ok() } else { None };
+            let existing = if a.thumb_state == 1 { std::fs::read(thumbs::saved_path(&paths.thumbs, &paths.artwork, &a.uid, a.thumb_ver)).ok() } else { None };
             match existing {
                 Some(b) => (b, (!a.palette.is_empty()).then_some(a.palette)),
                 None => match thumbs::custom_thumbnail_from_path(Path::new(&a.abs_path)) {
@@ -212,32 +212,37 @@ pub(super) fn folder_set_cover(c: &Ctx, p: FolderSetCover) -> ApiResult {
         (None, None, None) => return Err(bad("Give `item`, `path`, `data` or `clear: true`")),
         _ => return Err(bad("Give only one of `item`, `path` or `data`")),
     };
-    write(c, move |db| edits::set_folder_cover(db, &thumbs_dir, p.id, &bytes, palette.as_deref()))
+    write(c, move |db| edits::set_folder_cover(db, &paths, p.id, &bytes, palette.as_deref()))
 }
 
 #[derive(Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
 pub(super) struct FoldersToLibrary {
     ids: Vec<i64>,
     /// The library they go to: its id from library.list, its folder or its name.
     to: String,
+    /// Only these of the folders' items; the others stay, and the folders they are in. Every item unless set.
+    #[serde(default)]
+    items: Option<Vec<ItemRef>>,
+    /// Moving: keys of the fields whose values may be lost where that library has no field to hold them. Items with other such values stay, and the folders they are in.
+    #[serde(default)]
+    drop_fields: Vec<String>,
 }
 
 fn send_folders_to_library(c: &Ctx, p: FoldersToLibrary, then_remove: bool) -> ApiResult {
     let target_path = resolve_transfer_target(c, &p.to)?;
     if p.ids.is_empty() {
-        return Ok(json!({"success": true, "count": 0, "folders": 0}));
+        return Ok(json!({"success": true, "count": 0, "folders": 0, "kept": []}));
     }
     folders_exist(c, &p.ids)?;
-    let thumbs_dir = with_library(c.host, |lib| Ok(lib.paths().thumbs.clone()))?;
-    let plan = read_checked(c, |db| Ok(package_folders(db, &thumbs_dir, &p.ids, then_remove, how(c)).map_err(|s| ApiError::said("failed", s))))?;
-    let (count, folders) = deliver_transfer(c, &target_path, &plan.package)?;
-    if then_remove {
-        let item_ids = plan.item_ids;
-        let root_folders = plan.root_folders;
-        let subtree_folders = plan.subtree_folders;
-        write(c, move |db| edits::remove_transferred(db, &item_ids, &root_folders, &subtree_folders))?;
+    let paths = with_library(c.host, |lib| Ok(lib.paths().clone()))?;
+    let mut plan = read_checked(c, |db| Ok(package_folders(db, &paths, &p.ids, then_remove, how(c)).map_err(|s| ApiError::said("failed", s))))?;
+    if let Some(items) = &p.items {
+        plan.only(&crate::core::api::operations::items_of(c, items)?.into_iter().collect());
     }
-    Ok(json!({"success": true, "count": count, "folders": folders}))
+    plan.package.drop_fields = p.drop_fields;
+    let (got, kept) = send_transfer(c, &target_path, paths, plan, then_remove)?;
+    Ok(json!({"success": kept.is_empty(), "count": got.count, "folders": got.folders, "kept": kept}))
 }
 
 pub(super) fn folder_copy_to_library(c: &Ctx, p: FoldersToLibrary) -> ApiResult {

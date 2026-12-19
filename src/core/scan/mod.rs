@@ -581,6 +581,14 @@ pub fn reconcile_paths(db: &mut Db, root: &Root, paths: &[PathBuf], opts: &ScanO
     Ok((stats, items_only(db, events)?))
 }
 
+/// The item a file already is, where a location holds it.
+pub fn known_file(db: &Db, roots: &[Root], file: &Path) -> Option<AssetId> {
+    let f = filesystem::canonical(file);
+    let r = roots.iter().find(|r| f.starts_with(&r.path))?;
+    let rel = filesystem::rel_to_db(f.strip_prefix(&r.path).unwrap_or(&f));
+    db.conn.query_row("SELECT id FROM assets WHERE root_id = ? AND rel_path = ?", rusqlite::params![r.id, rel], |row| row.get(0)).ok()
+}
+
 /// Add individual files (outside any folder root) as linked assets: each parent folder
 /// becomes an "explicit" root that only tracks the files added to it.
 /// The files the rules give one of them come in as its members, and are left out of the answer.

@@ -18,7 +18,7 @@ Curio also creates an automatic **pre-migration backup** (`backups/pre-migration
 ## Originals & plugins
 
 !!! warning "Database backups do not copy your asset files"
-    Curio's built-in backups protect your **index and organization** (`library.db`). They do **not** copy your media files, external locations, thumbnails or standalone plugin folders.
+    Curio's built-in backups protect your **index and organization** (`library.db`). They do **not** copy your media files, external locations, chosen thumbnails and covers, or standalone plugin folders.
 
 To protect your full collection against drive failure, include these folders in your regular system backup tool (such as Windows File History, Time Machine, Borg, Restic or rsync):
 
@@ -30,7 +30,8 @@ To protect your full collection against drive failure, include these folders in 
 | Custom actions & per-library layouts | `<library>.curio/actions.json`, `layout.json` | No; back up with `.curio` folder |
 | Library-local plugins | `<library>.curio/plugins/` | No; back up with `.curio` folder |
 | Global app settings, themes, API tokens, installed plugins | Curio settings and data folders (or `Curio data/` in portable mode) | No; back up separately |
-| Thumbnails & previews | `<library>.curio/cache/` | No (regenerable; safe to exclude) |
+| Thumbnails and folder covers you chose | `<library>.curio/artwork/` | No; back up with `.curio` folder |
+| Generated thumbnails & previews | `<library>.curio/cache/` | No (regenerable; safe to exclude) |
 
 ## Schedule
 

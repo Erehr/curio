@@ -155,7 +155,7 @@ pub(super) async fn start_drag(app: tauri::AppHandle, state: tauri::State<'_, Ap
     // drag image: the first item's thumbnail, else a plain tile
     let mut png = Vec::new();
     let img = icon
-        .and_then(|(uid, ver)| state.thumbs_dir.read().clone().map(|d| crate::core::thumbs::thumb_path(&d, &uid, ver)))
+        .and_then(|(uid, ver)| Some(crate::core::thumbs::saved_path(state.thumbs_dir.read().as_deref()?, state.artwork_dir.read().as_deref()?, &uid, ver)))
         .and_then(|p| image::ImageReader::open(p).ok()?.with_guessed_format().ok()?.decode().ok())
         .map(|i| i.thumbnail(DRAG_ICON_SIZE, DRAG_ICON_SIZE))
         .unwrap_or_else(|| image::DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(64, 64, image::Rgba([50, 151, 255, 200]))));
@@ -212,10 +212,10 @@ const DRAG_ICON_SIZE: u32 = 96;
 
 /// Tags, ratings, notes and thumbnail references of these items, for the library that receives them.
 pub(super) fn leave_transfer(state: &AppState, ids: &[i64]) {
-    let thumbs_dir = state.thumbs_dir.read().clone();
+    let paths = state.with_lib(|lib| Ok(lib.paths().clone())).ok();
     let items = state.read(|db| {
         let list = db.assets(ids)?;
-        Ok(crate::core::export::transfer_json(db, thumbs_dir.as_deref(), &list))
+        Ok(crate::core::export::transfer_json(db, paths.as_ref(), &list))
     });
     if let Ok(items) = items {
         instance::write_transfer(&data_dir(), items);

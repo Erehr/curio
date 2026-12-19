@@ -13,6 +13,7 @@ My Library.curio/
 ├── layout.json          Per-library layouts and view state (when per-library layout is enabled)
 ├── files/               Managed store mirroring your library folders and files
 │   └── .trash/          Hidden folder holding trashed managed files and links
+├── artwork/             Thumbnails and folder covers you chose
 ├── cache/
 │   ├── thumbs/          Generated thumbnails
 │   ├── previews/        Derived preview cache

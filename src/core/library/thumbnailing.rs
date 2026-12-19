@@ -203,6 +203,14 @@ fn make_thumb(db: &Db, ctx: &Ctx, id: AssetId, row: ThumbRow, shutdown: &AtomicB
     if state == 1 && dest.exists() {
         return (None, false);
     }
+    // a picture chosen for the item stands in for its file, even one that is missing
+    if let Some(made) = thumbs::from_artwork(&ctx.paths.artwork, &uid, &dest) {
+        match made {
+            // a picture or video keeps its own shape
+            Ok(r) => return (Some(WriterJob::ThumbDone { id, ver, uid, ok: true, dims: None, aspect: r.aspect.filter(|_| !matches!(kind.as_str(), "image" | "video")), palette: r.palette, look: r.look, duration: None, title: None }), false),
+            Err(e) => logging::warn(&format!("the thumbnail chosen for {rel}: {e}")),
+        }
+    }
     if status != 0 {
         return (None, false);
     }

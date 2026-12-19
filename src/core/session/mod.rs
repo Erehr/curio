@@ -26,6 +26,7 @@ pub struct Session {
     pub(crate) readers: Mutex<Vec<Db>>,
     pub(crate) db_path: RwLock<Option<PathBuf>>,
     pub(crate) thumbs_dir: RwLock<Option<PathBuf>>,
+    pub(crate) artwork_dir: RwLock<Option<PathBuf>>,
     pub(crate) tmp_dir: RwLock<Option<PathBuf>>,
     pub(crate) previews_dir: RwLock<Option<PathBuf>>,
     pub(crate) handlers: RwLock<Vec<crate::core::thumbs::ExternalHandler>>,
@@ -80,6 +81,7 @@ impl Session {
         *self.db_path.write() = Some(lib.paths().db.clone());
         self.readers.lock().clear();
         *self.thumbs_dir.write() = Some(lib.paths().thumbs.clone());
+        *self.artwork_dir.write() = Some(lib.paths().artwork.clone());
         *self.tmp_dir.write() = Some(lib.paths().tmp.clone());
         *self.previews_dir.write() = Some(lib.paths().previews.clone());
         *self.handlers.write() = lib.contributions().thumb_handlers.clone();
@@ -90,6 +92,7 @@ impl Session {
         *self.db_path.write() = None;
         self.readers.lock().clear();
         *self.thumbs_dir.write() = None;
+        *self.artwork_dir.write() = None;
         *self.tmp_dir.write() = None;
         *self.previews_dir.write() = None;
         self.handlers.write().clear();

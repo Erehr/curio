@@ -256,7 +256,7 @@ function ctxGroup(e, g) {
     { label: t('tags.view.menu.changeIcon'), icon: 'mood-smile', command: () => (S.dialogs.icon = { kind: 'tagGroup', id: g.id, current: g.icon, color: g.color }) },
     { label: t('tags.view.menu.remove'), icon: 'trash', shortcut: 'Delete', command: () => removeGroup(g) },
     { separator: true, visible: otherLibraries().length > 0 },
-    { label: t('tags.view.menu.copyTo'), icon: 'books', visible: otherLibraries().length > 0, items: otherLibraries().map((l) => ({ label: l.name, icon: 'books', command: async () => call('item.copyToLibrary', { to: l.path, ids: await call('tag_group_items', { id: g.id }) }).then((r) => toast(t('tags.view.copied', { count: r.count, name: l.name }))).catch((err) => toast(errorText(err), 'error')) })) },
+    { label: t('tags.view.menu.copyTo'), icon: 'books', visible: otherLibraries().length > 0, items: otherLibraries().map((l) => ({ label: l.name, icon: 'books', command: () => call('tag_group_items', { id: g.id }).then((ids) => edit.sendTo(l, ids, false), (err) => toast(errorText(err), 'error')) })) },
     { separator: true },
     { dots: LOOK_COLORS.map(([n, c]) => ({ label: colorName(n), color: c, selected: (g.color || null) === c, command: () => edit.tag('group_look', { id: g.id, color: c, name: g.icon }) })) },
   ]

@@ -787,7 +787,7 @@ Copies one or more folders (with their subfolder trees, folder colors, icons, au
 | `to` *(required)* | `string` | Destination library ID from [`library.list`](libraries.md#library-list), folder path or name. |
 | `library` | `string` | Source library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. Defaults to the default library. |
 
-**Returns** `{ success: true; count: number; folders: number }`.
+**Returns** `{ success: boolean; count: number; folders: number; kept: KeptItem[] }`. `folders` is how many folders were made in the destination. `count` and `kept` are as in [`item.copyToLibrary`](item-lifecycle.md#item-copytolibrary).
 
 ## folder.moveToLibrary {#folder-movetolibrary}
 
@@ -807,6 +807,8 @@ Copies folders, their subfolders and their items to another library with fsync a
 |---|---|---|
 | `ids` *(required)* | `number[]` | Source folder IDs. |
 | `to` *(required)* | `string` | Destination library ID from [`library.list`](libraries.md#library-list), folder path or name. |
+| `dropFields` | `string[]` | Keys of fields whose values may be lost where the destination can't hold them. Items with other such values stay. Pass the `fields` of the items in `kept` after asking. |
+| `items` | `(string \| number)[]` | Move only these of the folders' items, such as the ones in `kept`. The others stay, and so do the folders they are in. Default: every item. |
 | `library` | `string` | Source library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. Defaults to the default library. |
 
-**Returns** `{ success: true; count: number; folders: number }`.
+**Returns** `{ success: boolean; count: number; folders: number; kept: KeptItem[] }`. `folders` is how many folders were made in the destination. `count` and `kept` are as in [`item.moveToLibrary`](item-lifecycle.md#item-movetolibrary). A folder stays in the source while it holds an item that stayed, gained an item or a subfolder, or was renamed or restyled during the move.

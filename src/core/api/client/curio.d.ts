@@ -714,6 +714,8 @@ declare namespace Curio {
   }
 
   interface ItemCopyToLibraryParams {
+    /** Moving: go ahead with items whose values have no field there to hold them, losing those values. Unless set, such items stay. */
+    dropFields?: boolean;
     ids: (string | number)[];
     /** The library they go to: its id from library.list, its folder or its name. */
     to: string;
@@ -722,6 +724,8 @@ declare namespace Curio {
   }
 
   interface ItemMoveToLibraryParams {
+    /** Moving: go ahead with items whose values have no field there to hold them, losing those values. Unless set, such items stay. */
+    dropFields?: boolean;
     ids: (string | number)[];
     /** The library they go to: its id from library.list, its folder or its name. */
     to: string;
@@ -1390,6 +1394,8 @@ declare namespace Curio {
   }
 
   interface FolderCopyToLibraryParams {
+    /** Moving: go ahead with items whose values have no field there to hold them, losing those values. Unless set, such items stay, and the folders they are in. */
+    dropFields?: boolean;
     ids: number[];
     /** The library they go to: its id from library.list, its folder or its name. */
     to: string;
@@ -1398,6 +1404,8 @@ declare namespace Curio {
   }
 
   interface FolderMoveToLibraryParams {
+    /** Moving: go ahead with items whose values have no field there to hold them, losing those values. Unless set, such items stay, and the folders they are in. */
+    dropFields?: boolean;
     ids: number[];
     /** The library they go to: its id from library.list, its folder or its name. */
     to: string;
@@ -2198,9 +2206,9 @@ declare namespace Curio {
       /** New items with their own copies of the files, the same metadata and folders. Needs files.write. Takes library. */
       duplicate(params: ItemDuplicateParams): Promise<{ success: true; ids: string[] }>;
       /** Copy items to another library, open or not, with their tags, rating, notes and matching fields. Needs files.write. Takes library. */
-      copyToLibrary(params: ItemCopyToLibraryParams): Promise<{ success: true; count: number }>;
+      copyToLibrary(params: ItemCopyToLibraryParams): Promise<{ success: boolean; count: number; kept: { id: string; name: string; reason: 'fields' | 'exists' | 'changed' | 'failed'; fields?: string[]; error?: string }[] }>;
       /** Copy items to another library with byte verification, then remove them from this library. Needs files.write. Takes library. */
-      moveToLibrary(params: ItemMoveToLibraryParams): Promise<{ success: true; count: number }>;
+      moveToLibrary(params: ItemMoveToLibraryParams): Promise<{ success: boolean; count: number; kept: { id: string; name: string; reason: 'fields' | 'exists' | 'changed' | 'failed'; fields?: string[]; error?: string }[] }>;
       /** Copy items' files into a folder on this computer. Needs files.outside. Takes library. */
       export(params: ItemExportParams): Promise<{ success: true; count: number }>;
       /** An item's thumbnail; over HTTP the answer is the image itself. Needs files.read. Takes library. */
@@ -2346,9 +2354,9 @@ declare namespace Curio {
       /** Delete a folder and its subfolders; their items stay in the library. Needs organize. Takes library. */
       delete(params: FolderDeleteParams): Promise<Done>;
       /** Copy folders, their subfolders, folder metadata and items to another library, open or not. Needs files.write. Takes library. */
-      copyToLibrary(params: FolderCopyToLibraryParams): Promise<{ success: true; count: number; folders: number }>;
+      copyToLibrary(params: FolderCopyToLibraryParams): Promise<{ success: boolean; count: number; folders: number; kept: { id: string; name: string; reason: 'fields' | 'exists' | 'changed' | 'failed'; fields?: string[]; error?: string }[] }>;
       /** Copy folders, their subfolders and items to another library with byte verification, then remove the moved folders and their exclusive items from this library. Needs files.write. Takes library. */
-      moveToLibrary(params: FolderMoveToLibraryParams): Promise<{ success: true; count: number; folders: number }>;
+      moveToLibrary(params: FolderMoveToLibraryParams): Promise<{ success: boolean; count: number; folders: number; kept: { id: string; name: string; reason: 'fields' | 'exists' | 'changed' | 'failed'; fields?: string[]; error?: string }[] }>;
     };
     smartFolder: {
       /** Every smart folder with its query. Needs metadata.read. Takes library. */

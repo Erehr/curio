@@ -108,7 +108,7 @@ pub(super) fn add_files(state: &AppState, paths: Vec<PathBuf>, how: &'static str
 }
 
 /// Receive a cross-library transfer package synchronously on the scanner thread, returning only after every file is copied (and verified when requested) and committed.
-pub(super) fn receive_transfer_package(state: &AppState, pkg: crate::core::import::transfer::TransferPackage) -> R<(usize, usize)> {
+pub(super) fn receive_transfer_package(state: &AppState, pkg: crate::core::import::transfer::TransferPackage) -> R<crate::core::import::transfer::Delivered> {
     let (tx, rx) = crossbeam_channel::bounded(1);
     state.with_lib(|lib| {
         let style = lib.settings().name_suffix;
@@ -124,17 +124,15 @@ pub(super) fn receive_transfer_package(state: &AppState, pkg: crate::core::impor
             *ctx.import.lock() = None;
             match res {
                 Ok(got) => {
-                    let count = got.ids.len();
-                    let folders = got.folders_made;
                     let mut ch = if got.ids.is_empty() { Changed::default() } else { Changed::added(&got.ids, how) };
-                    if folders > 0 || got.covers_changed {
+                    if got.delivered.folders > 0 || got.covers_changed {
                         ch = ch.with(Parts::FOLDERS);
                     }
                     if !got.ids.is_empty() {
                         ch = ch.with(Parts::TAGS);
                         ctx.thumbs_wanted.store(true, std::sync::atomic::Ordering::Relaxed);
                     }
-                    let _ = tx.send(Ok((count, folders)));
+                    let _ = tx.send(Ok(got.delivered));
                     Ok(ch)
                 }
                 Err(e) => {

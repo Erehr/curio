@@ -495,14 +495,15 @@ fn scope_covers(db: &crate::core::db::Db, entries: Vec<(String, Scope)>) -> crat
 
 /// Pictures for subfolder cards: the folder's custom cover when set, else the first few items with a thumbnail.
 pub(crate) fn folder_covers(s: &Session, ids: Vec<i64>) -> R<serde_json::Value> {
-    let thumbs_dir = s.thumbs_dir.read().clone();
+    let (thumbs_dir, artwork_dir) = (s.thumbs_dir.read().clone(), s.artwork_dir.read().clone());
+    let there = |uid: &str, ver: i64| thumbs_dir.as_deref().is_none_or(|d| crate::core::thumbs::thumb_path(d, uid, ver).exists()) || artwork_dir.as_deref().is_some_and(|d| crate::core::thumbs::artwork_path(d, uid).exists());
     s.read(|db| {
         let custom = db.folder_covers_custom(&ids)?;
         let cat = db.field_catalog();
         let mut out = serde_json::Map::new();
         let mut fallback = Vec::new();
         for id in ids {
-            if let Some((uid, ver, pal)) = custom.get(&id).filter(|(uid, ver, _)| thumbs_dir.as_deref().is_none_or(|d| crate::core::thumbs::thumb_path(d, uid, *ver).exists())) {
+            if let Some((uid, ver, pal)) = custom.get(&id).filter(|(uid, ver, _)| there(uid, *ver)) {
                 let count = db.search_count(&Scope::Folder(id), "", true, &cat)?;
                 let color = (!pal.is_empty()).then(|| crate::core::images::color::spectrum_point(pal)).flatten().map(|(h, c, l)| [h, c, l]);
                 out.insert(id.to_string(), serde_json::json!({ "thumbs": [{"uid": uid, "ver": ver}], "count": count, "color": color }));

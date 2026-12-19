@@ -256,6 +256,7 @@ impl Db {
         if owner != "user" {
             return Err(format!("This field belongs to plugin '{owner}'; hide it instead."));
         }
+        self.name_saved_refs()?;
         let holders: Vec<AssetId> = {
             let mut st = self.conn.prepare("SELECT DISTINCT asset_id FROM field_values WHERE field_id = ?").map_err(e)?;
             let rows = st.query_map([id], |r| r.get(0)).map_err(e)?;
@@ -270,6 +271,7 @@ impl Db {
         if ids.is_empty() {
             return Ok(0);
         }
+        self.name_saved_refs()?;
         let holders = self.holders(ids)?;
         let ph = vec!["?"; ids.len()].join(", ");
         let removed: usize = self.conn.query_row(&format!("SELECT count(*) FROM field_values WHERE field_id IN ({ph})"), params_from_iter(ids.iter()), |r| r.get::<_, i64>(0)).map_err(e)? as usize;
@@ -314,6 +316,7 @@ impl Db {
         let Some(id) = self.conn.query_row("SELECT id FROM fields WHERE key = 'imported_id' AND owner = 'import'", [], |r| r.get::<_, i64>(0)).optional().map_err(e)? else {
             return Ok(0);
         };
+        self.name_saved_refs()?;
         let holders: Vec<AssetId> = {
             let mut st = self.conn.prepare("SELECT DISTINCT asset_id FROM field_values WHERE field_id = ?").map_err(e)?;
             let rows = st.query_map([id], |r| r.get(0)).map_err(e)?;

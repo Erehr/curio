@@ -100,6 +100,8 @@ pub enum Incoming<'a> {
 /// A pre-built thumbnail copied directly from another library (or item) without re-encoding.
 pub(crate) struct TransferredThumb {
     pub bytes: Vec<u8>,
+    /// chosen by the person there, so kept here too
+    pub custom: bool,
     pub dims: Option<(i64, i64)>,
     pub aspect: Option<f64>,
     pub duration: Option<f64>,
@@ -132,13 +134,16 @@ pub(crate) fn load_transferred_thumb(meta: &serde_json::Value) -> Option<Transfe
         let data: Vec<u8> = l["data"].as_array()?.iter().map(|v| v.as_u64().and_then(|n| u8::try_from(n).ok())).collect::<Option<_>>()?;
         crate::core::duplicates::fingerprints::Look::from_row(key, &data)
     });
-    Some(TransferredThumb { bytes, dims, aspect, duration, palette, look })
+    Some(TransferredThumb { bytes, custom: meta["thumb_custom"] == true, dims, aspect, duration, palette, look })
 }
 
-pub(crate) fn apply_transferred_thumb(db: &Db, thumbs_dir: &Path, id: AssetId, t: &TransferredThumb) -> DbResult<()> {
+pub(crate) fn apply_transferred_thumb(db: &Db, paths: &LibraryPaths, id: AssetId, t: &TransferredThumb) -> DbResult<()> {
     let (uid, ver, _) = db.next_thumb_version(id)?;
-    crate::core::thumbs::write_bytes(&t.bytes, &crate::core::thumbs::thumb_path(thumbs_dir, &uid, ver))?;
-    crate::core::thumbs::remove_older(thumbs_dir, &uid, ver);
+    if t.custom {
+        crate::core::thumbs::write_bytes(&t.bytes, &crate::core::thumbs::artwork_path(&paths.artwork, &uid))?;
+    }
+    crate::core::thumbs::write_bytes(&t.bytes, &crate::core::thumbs::thumb_path(&paths.thumbs, &uid, ver))?;
+    crate::core::thumbs::remove_older(&paths.thumbs, &uid, ver);
     let pal = (!t.palette.is_empty()).then_some(t.palette.as_slice());
     db.set_thumb_done(id, true, t.dims, pal, t.look.as_ref())?;
     if let Some(d) = t.duration {
@@ -171,8 +176,8 @@ pub(crate) fn import_one_with_transferred(db: &mut Db, paths: &LibraryPaths, src
 #[allow(clippy::too_many_arguments)]
 fn import_one_inner(db: &mut Db, paths: &LibraryPaths, src: Incoming, name: &str, folder: Option<i64>, clash: OnClash, style: SuffixStyle, source_url: Option<&str>, thumb: Option<IncomingThumb<'_>>) -> DbResult<(AssetId, Outcome)> {
     let apply_thumb = |db: &Db, id: AssetId, t: &IncomingThumb<'_>| match t {
-        IncomingThumb::Custom(c) => crate::core::library::edits::custom_thumbnail(db, &paths.thumbs, &[id], c).map(|_| ()),
-        IncomingThumb::Transferred(c) => apply_transferred_thumb(db, &paths.thumbs, id, c),
+        IncomingThumb::Custom(c) => crate::core::library::edits::custom_thumbnail(db, paths, &[id], c).map(|_| ()),
+        IncomingThumb::Transferred(c) => apply_transferred_thumb(db, paths, id, c),
     };
     let root_id = managed_root(db, paths)?;
     let rel = match store::target_for(db, paths, folder, name, clash, style)? {
@@ -246,7 +251,7 @@ pub fn duplicate_one(db: &mut Db, paths: &LibraryPaths, from: AssetId, src: &Pat
 /// Ctrl-drag onto a library folder: each item becomes a new item there with its own copy of the bytes and the item's metadata as it is now; from then on the two are unrelated. Works for items indexed in place too, whose copy is a library item. Returns the new items.
 pub fn copy_to_folder(db: &mut Db, paths: &LibraryPaths, ids: &[AssetId], folder: i64, style: SuffixStyle) -> DbResult<Vec<AssetId>> {
     let list = db.assets(ids)?;
-    let metas = transfer_json(db, Some(&paths.thumbs), &list);
+    let metas = transfer_json(db, Some(paths), &list);
     let copies: Vec<(AssetId, PathBuf, String, serde_json::Value)> = list.into_iter().zip(metas).map(|(a, (_, meta))| (a.id, PathBuf::from(&a.abs_path), a.name, meta)).collect();
     let mut out = Vec::new();
     for (from, src, name, meta) in &copies {
@@ -267,6 +272,8 @@ pub fn copy_members(db: &mut Db, paths: &LibraryPaths, from: AssetId, to: AssetI
         match import_one(db, paths, Incoming::File(&src), &want, None, OnClash::Keep, style, None) {
             Ok((copy, _)) => {
                 db.group(to, copy, &p.role, &p.rule, p.suffix.as_deref(), p.cover)?;
+                let state = crate::core::grouping::compound::PartState { solo: false, ..db.part_state(p.id, &Default::default())? };
+                db.give_part(copy, &state, &[])?;
             }
             Err(e) => crate::core::system::logging::warn(&format!("{name}: copying the file grouped into it: {e}")),
         }
@@ -357,6 +364,9 @@ pub fn apply_incoming(db: &Db, id: AssetId, meta: &serde_json::Value) -> DbResul
     if meta["explicit"].as_bool() == Some(true) {
         db.set_explicit(&[id], true)?;
     }
+    if let Some(r) = meta["rotation"].as_i64().filter(|r| *r != 0) {
+        db.set_rotation(&[id], r.rem_euclid(360))?;
+    }
     if let Some(t) = meta["annotation"].as_str().filter(|t| !t.is_empty()) {
         db.set_annotation(&[id], t)?;
     }
@@ -383,6 +393,37 @@ pub fn apply_incoming(db: &Db, id: AssetId, meta: &serde_json::Value) -> DbResul
         }
     }
     Ok(())
+}
+
+/// As `apply_incoming`, for a file this library already had: tags are added and blanks filled, and everything it has here stays.
+pub fn fill_incoming(db: &Db, id: AssetId, meta: &serde_json::Value) -> DbResult<()> {
+    let Some(a) = db.asset(id)? else { return Ok(()) };
+    let mut meta = meta.clone();
+    if a.rating != 0 {
+        meta["rating"] = serde_json::Value::Null;
+    }
+    if db.rotation(id) != 0 {
+        meta["rotation"] = serde_json::Value::Null;
+    }
+    if !a.annotation.is_empty() {
+        meta["annotation"] = serde_json::Value::Null;
+    }
+    if !a.source_url.is_empty() {
+        meta["source_url"] = serde_json::Value::Null;
+    }
+    let held = manual_values(db, &a);
+    let manual: HashSet<String> = meta["manual"].as_array().into_iter().flatten().filter_map(|k| k.as_str().map(String::from)).collect();
+    if let Some(fields) = meta["fields"].as_object_mut() {
+        fields.retain(|k, _| manual.contains(k) && !held.contains_key(k));
+    }
+    apply_incoming(db, id, &meta)
+}
+
+/// The values of an item that no file could give back, by field key.
+fn manual_values(db: &Db, a: &crate::core::model::Asset) -> serde_json::Map<String, serde_json::Value> {
+    let Some((_, meta)) = transfer_json(db, None, std::slice::from_ref(a)).pop() else { return Default::default() };
+    let keys: Vec<&str> = meta["manual"].as_array().into_iter().flatten().filter_map(|k| k.as_str()).collect();
+    meta["fields"].as_object().into_iter().flatten().filter(|(k, _)| keys.contains(&k.as_str())).map(|(k, v)| (k.clone(), v.clone())).collect()
 }
 
 /// Add files to a library: anything living inside another library's store is copied, the rest
@@ -639,6 +680,8 @@ pub fn bring_in_stepped(
             continue;
         }
         let mut replaced = false;
+        // indexed here before this import, with work of its own to keep
+        let mut known = false;
         let mut seen = 1;
         // what a location's scan told of while it ran, not told again below
         let mut streamed: HashSet<AssetId> = HashSet::new();
@@ -700,6 +743,7 @@ pub fn bring_in_stepped(
                 }
             }
         } else {
+            known = crate::core::scan::known_file(db, &db.roots()?, f).is_some();
             crate::core::scan::add_loose_files(db, std::slice::from_ref(f), &scan.companions)?
         };
         // a replaced item keeps its own metadata
@@ -708,7 +752,7 @@ pub fn bring_in_stepped(
             [_] if !replaced => transfer.get(&crate::core::library::instance::transfer_key(&f.to_string_lossy())).cloned().or_else(|| neighbour_metadata(f)),
             _ => None,
         };
-        let extra_thumb = if thumb_applied { None } else { meta.as_ref().and_then(load_transferred_thumb) };
+        let extra_thumb = if thumb_applied || known { None } else { meta.as_ref().and_then(load_transferred_thumb) };
         let need_folder = if already_in_target || new_ids.is_empty() {
             None
         } else {
@@ -721,9 +765,13 @@ pub fn bring_in_stepped(
         if meta.is_some() || need_folder.is_some() {
             db.tx(|db| {
                 if let (Some(m), [id]) = (&meta, new_ids.as_slice()) {
-                    apply_incoming(db, *id, m)?;
+                    if known {
+                        fill_incoming(db, *id, m)?;
+                    } else {
+                        apply_incoming(db, *id, m)?;
+                    }
                     if let Some(t) = &extra_thumb {
-                        apply_transferred_thumb(db, &paths.thumbs, *id, t)?;
+                        apply_transferred_thumb(db, paths, *id, t)?;
                     }
                 }
                 if let Some(fid) = need_folder {

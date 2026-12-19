@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use crate::core::db::{Db, DbResult};
+use crate::core::library::paths::LibraryPaths;
 use crate::core::model::*;
 
 const EXPORT_PREFIX: &str = "curio-metadata/";
@@ -47,14 +48,24 @@ pub fn assets_json(db: &Db, assets: &[Asset], fields: &HashMap<i64, FieldDef>) -
 }
 
 /// Metadata and thumbnail references for items leaving a library (drag-out, clipboard copy, Send to Library, duplication).
-pub fn transfer_json(db: &Db, thumbs_dir: Option<&Path>, assets: &[Asset]) -> Vec<(String, serde_json::Value)> {
+pub fn transfer_json(db: &Db, paths: Option<&LibraryPaths>, assets: &[Asset]) -> Vec<(String, serde_json::Value)> {
     let fields: HashMap<i64, FieldDef> = db.fields().unwrap_or_default().into_iter().map(|f| (f.id, f)).collect();
     let ids: Vec<AssetId> = assets.iter().map(|a| a.id).collect();
     let looks = looks_by_asset(db, &ids);
+    let read: std::collections::HashSet<String> = db.known_readers().into_iter().flat_map(|r| r.keys).collect();
     let mut jsons = assets_json(db, assets, &fields);
     for (a, j) in assets.iter().zip(jsons.iter_mut()) {
-        if a.thumb_state == 1 {
-            if let Some(tp) = thumbs_dir.map(|d| crate::core::thumbs::thumb_path(d, &a.uid, a.thumb_ver)).filter(|p| p.is_file()) {
+        // values no file could give back
+        let manual: Vec<&String> = j["fields"].as_object().into_iter().flatten().map(|(k, _)| k).filter(|k| !read.contains(*k) || j["overrides"].as_array().is_some_and(|o| o.iter().any(|x| x == k.as_str()))).collect();
+        let manual = serde_json::json!(manual);
+        j["manual"] = manual;
+        j["rotation"] = serde_json::json!(db.rotation(a.id));
+        let chosen = paths.map(|p| crate::core::thumbs::artwork_path(&p.artwork, &a.uid)).filter(|p| p.is_file());
+        if chosen.is_some() {
+            j["thumb_custom"] = serde_json::json!(true);
+        }
+        if a.thumb_state == 1 || chosen.is_some() {
+            if let Some(tp) = chosen.or_else(|| paths.map(|p| crate::core::thumbs::thumb_path(&p.thumbs, &a.uid, a.thumb_ver)).filter(|p| p.is_file())) {
                 j["thumb_path"] = serde_json::json!(tp.to_string_lossy());
                 j["aspect"] = serde_json::json!(a.aspect);
                 if let Some((key, data)) = looks.get(&a.id) {

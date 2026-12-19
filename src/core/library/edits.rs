@@ -1,7 +1,7 @@
 //! Edits shared by the window's own commands and the API's operations, so both behave the same.
 //! Each runs inside a writer job and returns what changed.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 
 use serde_json::{json, Value};
@@ -12,6 +12,7 @@ use crate::core::library::{changes::Aspect, changes::Changed, LibEvent, Library,
 use crate::core::system::logging;
 use crate::core::model::AssetId;
 use crate::core::said::Said;
+use crate::core::import::transfer::Sent;
 use crate::core::plugins::run::json_to_raw;
 use crate::core::store::OnClash;
 use crate::core::thumbs::{self, CustomThumb};
@@ -77,48 +78,60 @@ pub fn trash(db: &Db, ids: &[AssetId], deleted: bool) -> DbResult<Changed> {
     Ok(Changed::removed(ids, false))
 }
 
-/// Permanently remove items confirmed transferred to another library (not via the library's Trash) and delete any moved source folders.
-/// When moving folders, items that also belong to a folder outside `subtree_folders` keep their other memberships instead of being purged.
-pub fn remove_transferred(db: &mut Db, transferred_ids: &[AssetId], root_folders: &[i64], subtree_folders: &[i64]) -> DbResult<Changed> {
-    let exclusive: Vec<AssetId> = if root_folders.is_empty() {
-        db.items_of(transferred_ids)?
-    } else if transferred_ids.is_empty() {
-        Vec::new()
-    } else {
-        let sub_list = subtree_folders.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
-        let mut out = Vec::new();
-        for chunk in transferred_ids.chunks(900) {
-            let ph = vec!["?"; chunk.len()].join(",");
-            let sql = format!(
-                "SELECT a.id FROM assets a WHERE a.id IN ({ph}) AND a.deleted = 0
-                 AND NOT EXISTS (SELECT 1 FROM asset_folders o WHERE o.asset_id = a.id AND o.folder_id NOT IN ({sub_list}))"
-            );
-            let mut st = db.conn.prepare(&sql).map_err(|e| e.to_string())?;
-            let rows = st.query_map(rusqlite::params_from_iter(chunk.iter()), |r| r.get(0)).map_err(|e| e.to_string())?;
-            for r in rows {
-                out.push(r.map_err(|e| e.to_string())?);
-            }
+/// Items and folders a transfer removed from this library, and the items it left because they changed while they were copied.
+pub struct Removed {
+    pub gone: Vec<AssetId>,
+    pub changed: Vec<AssetId>,
+}
+
+/// Permanently remove items confirmed transferred to another library (not via the library's Trash), then each of `folders` (parents first, as packed) left with nothing in it.
+/// An item, a grouped file or a folder that changed since it was packed stays, as does anything added meanwhile. An item that also belongs to a folder outside `folders` only leaves these.
+pub fn remove_transferred(db: &mut Db, paths: &LibraryPaths, sent: &[Sent], folders: &[(i64, String)]) -> DbResult<(Removed, Changed)> {
+    let err = |e: rusqlite::Error| e.to_string();
+    let mut out = Removed { gone: Vec::new(), changed: Vec::new() };
+    for s in sent {
+        if db.stamp(s.id, &paths.artwork).is_ok_and(|now| now == s.stamp) {
+            out.gone.push(s.id);
+        } else {
+            out.changed.push(s.id);
         }
-        out
-    };
-    let mut ch = Changed::default();
-    if !exclusive.is_empty() {
-        let uids = db.uids(&exclusive)?;
-        db.set_deleted(&exclusive, true)?;
-        db.purge_items(&exclusive)?;
-        ch = ch.and(Changed::removed(&exclusive, true).with(Parts::TAGS | Parts::FOLDERS).naming(uids));
     }
-    if !root_folders.is_empty() {
-        let fch = without_lost_covers(db, || {
-            let mut trashed = Vec::new();
-            for &fid in root_folders {
-                trashed.extend(db.delete_folder(fid)?);
+    let packed: std::collections::HashSet<i64> = folders.iter().map(|f| f.0).collect();
+    let (mut whole, mut left) = (Vec::new(), Vec::new());
+    for &id in &out.gone {
+        let (inside, outside): (Vec<i64>, Vec<i64>) = db.asset_folders(id)?.into_iter().map(|f| f.id).partition(|f| packed.contains(f));
+        if folders.is_empty() || outside.is_empty() {
+            whole.push(id);
+        } else {
+            for f in inside {
+                db.conn.execute("DELETE FROM asset_folders WHERE asset_id = ? AND folder_id = ?", [id, f]).map_err(err)?;
             }
-            Ok(if trashed.is_empty() { Changed::parts(Parts::FOLDERS) } else { Changed::removed(&trashed, false).with(Parts::FOLDERS) })
+            left.push(id);
+        }
+    }
+    let mut ch = if left.is_empty() { Changed::default() } else { Changed::items(&left).with(Parts::FOLDERS) };
+    if !whole.is_empty() {
+        let uids = db.uids(&whole)?;
+        db.set_deleted(&whole, true)?;
+        db.purge_items(&whole)?;
+        ch = ch.and(Changed::removed(&whole, true).with(Parts::TAGS | Parts::FOLDERS).naming(uids));
+    }
+    if !folders.is_empty() {
+        let fch = without_lost_covers(db, || {
+            for (id, stamp) in folders.iter().rev() {
+                let busy: bool = db
+                    .conn
+                    .query_row("SELECT EXISTS (SELECT 1 FROM folders WHERE parent_id = ?1) OR EXISTS (SELECT 1 FROM asset_folders x JOIN assets a ON a.id = x.asset_id WHERE x.folder_id = ?1 AND a.deleted = 0)", [id], |r| r.get(0))
+                    .map_err(err)?;
+                if !busy && db.folder_stamp(*id)? == *stamp {
+                    db.delete_folder(*id)?;
+                }
+            }
+            Ok(Changed::parts(Parts::FOLDERS))
         })?;
         ch = ch.and(fch);
     }
-    Ok(ch)
+    Ok((out, ch))
 }
 
 /// Delete in a folder view: see `Db::trash_entries`. The folder's subfolders count, as the view may show their contents.
@@ -190,12 +203,13 @@ pub fn remove_tags(db: &Db, ids: &[AssetId], tag_ids: &[i64]) -> DbResult<Change
     Ok(Changed { skip_smart_auto_tags: true, ..Changed::items(ids) })
 }
 
-/// A thumbnail chosen by the user, for every item in `ids`.
-pub fn custom_thumbnail(db: &Db, thumbs_dir: &Path, ids: &[AssetId], t: &CustomThumb) -> DbResult<Changed> {
+/// A thumbnail chosen by the user, for every item in `ids`. The picture is kept apart from the cache, which only holds a copy of it.
+pub fn custom_thumbnail(db: &Db, paths: &LibraryPaths, ids: &[AssetId], t: &CustomThumb) -> DbResult<Changed> {
     for id in ids {
         let (uid, ver, _) = db.next_thumb_version(*id)?;
-        thumbs::write_bytes(&t.bytes, &thumbs::thumb_path(thumbs_dir, &uid, ver))?;
-        thumbs::remove_older(thumbs_dir, &uid, ver);
+        thumbs::write_bytes(&t.bytes, &thumbs::artwork_path(&paths.artwork, &uid))?;
+        thumbs::write_bytes(&t.bytes, &thumbs::thumb_path(&paths.thumbs, &uid, ver))?;
+        thumbs::remove_older(&paths.thumbs, &uid, ver);
         db.set_thumb_done(*id, true, None, Some(&t.palette), Some(&t.look))?;
         if t.aspect.is_finite() && t.aspect > 0.0 {
             db.conn
@@ -206,15 +220,25 @@ pub fn custom_thumbnail(db: &Db, thumbs_dir: &Path, ids: &[AssetId], t: &CustomT
     Ok(Changed::shown(ids, Aspect::Thumbnail))
 }
 
-/// Saves a custom 512px cover image for `id` in the thumbnail cache.
-pub fn set_folder_cover(db: &Db, thumbs_dir: &Path, id: i64, bytes: &[u8], palette: Option<&[crate::core::model::PaletteColor]>) -> DbResult<Changed> {
+/// Make items' thumbnails from their files again, dropping pictures chosen for them.
+pub fn automatic_thumbnail(db: &Db, paths: &LibraryPaths, ids: &[AssetId]) -> DbResult<Changed> {
+    db.invalidate_thumbs(ids)?;
+    for (_, uid) in db.uids(ids)? {
+        let _ = std::fs::remove_file(thumbs::artwork_path(&paths.artwork, &uid));
+    }
+    Ok(Changed::shown(ids, Aspect::Thumbnail))
+}
+
+/// Saves a custom 512px cover image for `id`: the one to keep, and the copy in the thumbnail cache the window shows.
+pub fn set_folder_cover(db: &Db, paths: &LibraryPaths, id: i64, bytes: &[u8], palette: Option<&[crate::core::model::PaletteColor]>) -> DbResult<Changed> {
     let (uid, ver) = db.set_folder_cover(id, palette)?;
-    thumbs::write_bytes(bytes, &thumbs::thumb_path(thumbs_dir, &uid, ver))?;
-    thumbs::remove_older(thumbs_dir, &uid, ver);
+    thumbs::write_bytes(bytes, &thumbs::artwork_path(&paths.artwork, &uid))?;
+    thumbs::write_bytes(bytes, &thumbs::thumb_path(&paths.thumbs, &uid, ver))?;
+    thumbs::remove_older(&paths.thumbs, &uid, ver);
     Ok(Changed::looks(Parts::FOLDERS))
 }
 
-/// Clears a folder's custom cover; its cached files go once that is committed.
+/// Clears a folder's custom cover; its files go once that is committed.
 pub fn clear_folder_cover(db: &Db, id: i64) -> DbResult<Changed> {
     let uid = db.clear_folder_cover(id)?;
     Ok(Changed { covers_gone: vec![uid], ..Changed::looks(Parts::FOLDERS) })

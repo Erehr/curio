@@ -144,10 +144,11 @@ pub(super) async fn maintenance(app: tauri::AppHandle, state: tauri::State<'_, A
             Ok(String::new())
         }
         "clear-thumbs" => {
-            let thumbs = lib.paths().thumbs.clone();
+            let paths = lib.paths().clone();
             lib.job(move |db, _| {
-                let _ = std::fs::remove_dir_all(&thumbs);
-                let _ = std::fs::create_dir_all(&thumbs);
+                crate::core::library::upkeep::keep_folder_covers(db, &paths);
+                let _ = std::fs::remove_dir_all(&paths.thumbs);
+                let _ = std::fs::create_dir_all(&paths.thumbs);
                 db.conn.execute("UPDATE assets SET thumb_state = 0, thumb_ver = thumb_ver + 1", []).map_err(|e| e.to_string())?;
                 Ok(Changed::parts(Parts::SIDEBAR))
             });

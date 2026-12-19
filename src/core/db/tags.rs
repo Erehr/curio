@@ -240,6 +240,10 @@ impl Db {
         Ok(())
     }
 
+    pub fn rotation(&self, id: AssetId) -> i64 {
+        self.conn.query_row("SELECT rotation FROM assets WHERE id = ?", [id], |r| r.get(0)).unwrap_or(0)
+    }
+
     pub fn set_rotation(&self, ids: &[AssetId], degrees: i64) -> DbResult<()> {
         let mut st = self.conn.prepare_cached("UPDATE assets SET rotation = ? WHERE id = ?").map_err(e)?;
         for id in ids {

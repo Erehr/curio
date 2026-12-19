@@ -108,7 +108,11 @@ pub(super) fn start_control_server(app: &tauri::AppHandle) {
                     };
                     let reply = match serde_json::from_value::<crate::core::import::transfer::TransferPackage>(v) {
                         Ok(pkg) => match receive_transfer_package(&app.state::<AppState>(), pkg) {
-                            Ok((count, folders)) => serde_json::json!({ "ok": true, "count": count, "folders": folders }),
+                            Ok(got) => {
+                                let mut v = serde_json::to_value(got).unwrap_or_default();
+                                v["ok"] = serde_json::json!(true);
+                                v
+                            }
                             Err(e) => serde_json::json!({ "ok": false, "error": e }),
                         },
                         Err(e) => serde_json::json!({ "ok": false, "error": format!("invalid transfer payload: {e}") }),

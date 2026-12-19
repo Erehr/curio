@@ -57,6 +57,11 @@ pub(crate) fn thumbnail(s: &Session, uid: &str, ver: i64) -> Option<Vec<u8>> {
         Ok(b) => Some(b),
         Err(e) => {
             if e.kind() == std::io::ErrorKind::NotFound {
+                // a chosen picture the cache let go of
+                if let Some(b) = s.artwork_dir.read().as_deref().and_then(|d| std::fs::read(crate::core::thumbs::artwork_path(d, uid)).ok()) {
+                    let _ = crate::core::thumbs::write_bytes(&b, &crate::core::thumbs::thumb_path(&dir, uid, ver));
+                    return Some(b);
+                }
                 let _ = s.with_lib(|lib| {
                     lib.remake_missing_thumb(uid.to_string(), ver);
                     Ok(())
@@ -65,6 +70,12 @@ pub(crate) fn thumbnail(s: &Session, uid: &str, ver: i64) -> Option<Vec<u8>> {
             None
         }
     }
+}
+
+/// A thumbnail as it is on disk, without making a missing one.
+fn saved_thumbnail(s: &Session, uid: &str, ver: i64) -> Option<Vec<u8>> {
+    let (dir, artwork) = (s.thumbs_dir.read().clone()?, s.artwork_dir.read().clone()?);
+    std::fs::read(crate::core::thumbs::saved_path(&dir, &artwork, uid, ver)).ok()
 }
 
 /// The item's picture at `size` on its long edge, decoded by the viewer's own scaler.
@@ -83,8 +94,7 @@ fn scaled_source_raw(s: &Session, src: &Source, size: u32, raw_mode: crate::core
 pub(crate) fn preview_with_raw(s: &Session, id: AssetId, size: u32, raw_mode: crate::core::thumbs::raw::RawPreviewMode) -> Result<(Vec<u8>, Option<&'static str>), MediaError> {
     let src = source(s, id).ok_or(MediaError::NotFound)?;
     scaled_source_raw(s, &src, size, raw_mode).or_else(|e| {
-        let dir = s.thumbs_dir.read().clone();
-        dir.and_then(|d| std::fs::read(crate::core::thumbs::thumb_path(&d, &src.uid, src.ver)).ok()).map(|b| (b, None)).ok_or(MediaError::Unreadable(e))
+        saved_thumbnail(s, &src.uid, src.ver).map(|b| (b, None)).ok_or(MediaError::Unreadable(e))
     })
 }
 
@@ -133,9 +143,7 @@ pub(crate) fn histogram(s: &Session, id: AssetId, raw_mode: crate::core::thumbs:
         previews::cached_bytes_with_prefix(&prefix)
             .and_then(|b| hist::from_encoded_bytes(&b))
             .or_else(|| {
-                let dir = s.thumbs_dir.read().clone()?;
-                let bytes = std::fs::read(crate::core::thumbs::thumb_path(&dir, &src.uid, src.ver)).ok()?;
-                hist::from_encoded_bytes(&bytes)
+                hist::from_encoded_bytes(&saved_thumbnail(s, &src.uid, src.ver)?)
             })
             .or_else(|| {
                 let handlers = s.handlers.read().clone();
@@ -335,9 +343,9 @@ pub(crate) fn archive_entry(s: &Session, item: AssetId, name: &str, size: u32) -
 
 /// Use a picture as the thumbnail of these items. Refresh Thumbnail goes back to the automatic one.
 fn apply_thumbnail(s: &Session, ids: Vec<i64>, img: image::DynamicImage) -> R<()> {
-    let dir = s.thumbs_dir.read().clone().ok_or(NO_LIBRARY)?;
+    let paths = s.with_lib(|lib| Ok(lib.paths().clone()))?;
     let t = crate::core::thumbs::custom_thumbnail(&img)?;
-    s.write(move |db| edits::custom_thumbnail(db, &dir, &ids, &t))
+    s.write(move |db| edits::custom_thumbnail(db, &paths, &ids, &t))
 }
 
 /// The picture on the clipboard as the thumbnail of these items.

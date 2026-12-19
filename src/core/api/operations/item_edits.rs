@@ -1,6 +1,7 @@
 //! Editing items: their fields, names, groups, trash and files.
 
-use crate::core::api::operations::write;
+use crate::core::api::operations::{write, write_for};
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -11,7 +12,8 @@ use crate::core::library::instance;
 use crate::core::library::{changes::Aspect, changes::Changed, changes::Parts};
 use crate::core::model::*;
 use crate::core::library::edits::{self, FolderArgs};
-use crate::core::import::transfer::{package_items, receive_transfer, TransferPackage};
+use crate::core::import::transfer::{package_items, receive_transfer, Delivered, Kept, Sent, TransferPackage, TransferPlan};
+use crate::core::library::paths::LibraryPaths;
 use crate::core::thumbs;
 use crate::core::api::operations::image_type;
 use crate::core::api::operations::item_adds::how;
@@ -455,16 +457,14 @@ pub(super) fn item_set_thumbnail(c: &Ctx, p: SetThumbnail) -> ApiResult {
         (None, None) => return Err(bad("Give a picture as `path` or `data`")),
     };
     let ids = items_of(c, &p.ids)?;
-    let dir = with_library(c.host, |lib| Ok(lib.paths().thumbs.clone()))?;
-    write(c, move |db| edits::custom_thumbnail(db, &dir, &ids, &t))
+    let paths = with_library(c.host, |lib| Ok(lib.paths().clone()))?;
+    write(c, move |db| edits::custom_thumbnail(db, &paths, &ids, &t))
 }
 
 pub(super) fn item_refresh_thumbnail(c: &Ctx, p: Items) -> ApiResult {
     let ids = items_of(c, &p.ids)?;
-    let r = write(c, move |db| {
-        db.invalidate_thumbs(&ids)?;
-        Ok(Changed::shown(&ids, Aspect::Thumbnail))
-    })?;
+    let paths = with_library(c.host, |lib| Ok(lib.paths().clone()))?;
+    let r = write(c, move |db| edits::automatic_thumbnail(db, &paths, &ids))?;
     with_library(c.host, |lib| {
         lib.kick_thumbs();
         Ok(())
@@ -474,8 +474,8 @@ pub(super) fn item_refresh_thumbnail(c: &Ctx, p: Items) -> ApiResult {
 
 pub(super) fn item_refresh_palette(c: &Ctx, p: Items) -> ApiResult {
     let ids = items_of(c, &p.ids)?;
-    let (dir, ctx) = with_library(c.host, |lib| Ok((lib.paths().thumbs.clone(), lib.ctx.clone())))?;
-    let thumbs: Vec<(i64, i64, PathBuf)> = read(c.host, |db| Ok(db.assets(&ids)?.into_iter().map(|a| (a.id, a.thumb_ver, thumbs::thumb_path(&dir, &a.uid, a.thumb_ver))).collect()))?;
+    let (paths, ctx) = with_library(c.host, |lib| Ok((lib.paths().clone(), lib.ctx.clone())))?;
+    let thumbs: Vec<(i64, i64, PathBuf)> = read(c.host, |db| Ok(db.assets(&ids)?.into_iter().map(|a| (a.id, a.thumb_ver, thumbs::saved_path(&paths.thumbs, &paths.artwork, &a.uid, a.thumb_ver))).collect()))?;
     std::thread::spawn(move || {
         // thumbnails carry no extension that names their format, so it is read from the bytes
         let palettes: Vec<(i64, i64, Vec<PaletteColor>)> = thumbs
@@ -503,7 +503,7 @@ pub(super) fn item_duplicate(c: &Ctx, p: Items) -> ApiResult {
     let (style, lp) = with_library(c.host, |lib| Ok((lib.settings().name_suffix, lib.paths().clone())))?;
     let plan = read(c.host, |db| {
         let list = db.assets(&db.items_of(&ids)?)?;
-        let metas = crate::core::export::transfer_json(db, Some(&lp.thumbs), &list);
+        let metas = crate::core::export::transfer_json(db, Some(&lp), &list);
         let mut out = Vec::new();
         for (a, (_, meta)) in list.into_iter().zip(metas) {
             let folders: Vec<i64> = db.asset_folders(a.id)?.into_iter().map(|f| f.id).collect();
@@ -524,10 +524,14 @@ pub(super) fn item_duplicate(c: &Ctx, p: Items) -> ApiResult {
 }
 
 #[derive(Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
 pub(super) struct ToLibrary {
     ids: Vec<ItemRef>,
     /// The library they go to: its id from library.list, its folder or its name.
     to: String,
+    /// Moving: keys of the fields whose values may be lost where that library has no field to hold them. Items with other such values stay.
+    #[serde(default)]
+    drop_fields: Vec<String>,
 }
 
 /// Resolve and check the destination library before reading files or packaging a transfer.
@@ -543,7 +547,7 @@ pub(super) fn resolve_transfer_target(c: &Ctx, to: &str) -> Result<PathBuf, ApiE
 }
 
 /// Send a built `TransferPackage` to another library (open or closed), waiting until every file is copied and verified.
-pub(super) fn deliver_transfer(c: &Ctx, target_path: &std::path::Path, pkg: &TransferPackage) -> Result<(usize, usize), ApiError> {
+pub(super) fn deliver_transfer(c: &Ctx, target_path: &std::path::Path, pkg: &TransferPackage) -> Result<Delivered, ApiError> {
     match instance::holder(target_path) {
         Some(h) => {
             let body = serde_json::to_value(pkg).map_err(|e| ApiError::new("failed", e.to_string()))?;
@@ -552,7 +556,7 @@ pub(super) fn deliver_transfer(c: &Ctx, target_path: &std::path::Path, pkg: &Tra
                 let msg = reply["error"].as_str().unwrap_or("The destination library didn't finish the transfer");
                 return Err(ApiError::new("failed", msg));
             }
-            Ok((reply["count"].as_u64().unwrap_or(0) as usize, reply["folders"].as_u64().unwrap_or(0) as usize))
+            serde_json::from_value(reply).map_err(|e| ApiError::new("failed", e.to_string()))
         }
         None => {
             // nobody has it open: hold it just long enough to add the folders and files
@@ -568,28 +572,68 @@ pub(super) fn deliver_transfer(c: &Ctx, target_path: &std::path::Path, pkg: &Tra
             let style = db.name_suffix();
             let cancel = std::sync::atomic::AtomicBool::new(false);
             let got = receive_transfer(&mut db, &lp, pkg, style, &Default::default(), &|_, _, _| {}, &cancel)?;
-            if got.folders_made > 0 || db.store_dirty_any() {
+            if got.delivered.folders > 0 || db.store_dirty_any() {
                 let hard_links = crate::core::store::disk::probe_hard_links(&lp.managed);
                 let _ = crate::core::store::sync::sync(&mut db, &lp, hard_links, style, 10_000);
             }
-            Ok((got.ids.len(), got.folders_made))
+            Ok(got.delivered)
         }
     }
+}
+
+/// Why items didn't go, as the answer lists them.
+pub(super) fn kept_json(c: &Ctx, plan: &TransferPlan, kept: &[Kept], changed: &[AssetId]) -> Result<Vec<Value>, ApiError> {
+    let of = |id: AssetId, reason: &str| (id, reason.to_string(), None, None);
+    let mut list: Vec<(AssetId, String, Option<Vec<String>>, Option<String>)> = kept.iter().filter_map(|k| plan.sent.get(k.index).map(|s| (s.id, k.reason.clone(), (!k.fields.is_empty()).then(|| k.fields.clone()), k.error.clone()))).collect();
+    list.extend(changed.iter().map(|&id| of(id, "changed")));
+    let names: HashMap<AssetId, (String, String)> = read(c.host, |db| Ok(db.assets(&list.iter().map(|k| k.0).collect::<Vec<_>>())?.into_iter().map(|a| (a.id, (a.uid, a.name))).collect()))?;
+    Ok(list
+        .into_iter()
+        .filter_map(|(id, reason, fields, error)| {
+            let (uid, name) = names.get(&id)?;
+            let mut v = json!({"id": uid, "name": name, "reason": reason});
+            if let Some(f) = fields {
+                v["fields"] = json!(f);
+            }
+            if let Some(e) = error {
+                v["error"] = json!(e);
+            }
+            Some(v)
+        })
+        .collect())
+}
+
+/// Deliver a packed transfer; a move then removes what arrived whole and hasn't changed here since it was packed.
+pub(super) fn send_transfer(c: &Ctx, target_path: &std::path::Path, paths: LibraryPaths, mut plan: TransferPlan, then_remove: bool) -> Result<(Delivered, Vec<Value>), ApiError> {
+    let mut got = deliver_transfer(c, target_path, &plan.package)?;
+    let mut changed = Vec::new();
+    if then_remove {
+        let arrived: HashSet<usize> = got.arrived.iter().copied().collect();
+        let sent: Vec<Sent> = plan.sent.iter().enumerate().filter(|(i, _)| arrived.contains(i)).map(|(_, s)| s.clone()).collect();
+        let folders = std::mem::take(&mut plan.folders);
+        let removed = write_for(c, move |db| edits::remove_transferred(db, &paths, &sent, &folders))?;
+        got.count = removed.gone.len();
+        changed = removed.changed;
+    }
+    let kept = kept_json(c, &plan, &got.kept, &changed)?;
+    // nothing went and the reason is an error, not a choice to make
+    if got.count == 0 && changed.is_empty() && !got.kept.is_empty() && got.kept.iter().all(|k| k.reason == "failed") {
+        return Err(ApiError::new("failed", got.kept[0].error.clone().unwrap_or_default()));
+    }
+    Ok((got, kept))
 }
 
 fn send_to_library(c: &Ctx, p: ToLibrary, then_remove: bool) -> ApiResult {
     let target_path = resolve_transfer_target(c, &p.to)?;
     let ids = items_of(c, &p.ids)?;
     if ids.is_empty() {
-        return Ok(json!({"success": true, "count": 0}));
+        return Ok(json!({"success": true, "count": 0, "kept": []}));
     }
-    let thumbs_dir = with_library(c.host, |lib| Ok(lib.paths().thumbs.clone()))?;
-    let pkg = read_checked(c, |db| Ok(package_items(db, &thumbs_dir, &ids, then_remove, how(c)).map_err(|s| ApiError::said("failed", s))))?;
-    let (count, _) = deliver_transfer(c, &target_path, &pkg)?;
-    if then_remove {
-        write(c, move |db| edits::remove_transferred(db, &ids, &[], &[]))?;
-    }
-    Ok(json!({"success": true, "count": count}))
+    let paths = with_library(c.host, |lib| Ok(lib.paths().clone()))?;
+    let mut plan = read_checked(c, |db| Ok(package_items(db, &paths, &ids, then_remove, how(c)).map_err(|s| ApiError::said("failed", s))))?;
+    plan.package.drop_fields = p.drop_fields;
+    let (got, kept) = send_transfer(c, &target_path, paths, plan, then_remove)?;
+    Ok(json!({"success": kept.is_empty(), "count": got.count, "kept": kept}))
 }
 
 pub(super) fn item_copy_to_library(c: &Ctx, p: ToLibrary) -> ApiResult {
@@ -636,8 +680,7 @@ pub(super) fn item_export(c: &Ctx, p: Export) -> ApiResult {
 pub(super) fn item_thumbnail(c: &Ctx, p: OneItem) -> ApiResult {
     let id = one_id(c, &p.id)?;
     let (uid, ver) = read_checked(c, |db| Ok(db.asset(id)?.map(|a| (a.uid, a.thumb_ver)).ok_or_else(|| not_found("No such item"))))?;
-    let dir = with_library(c.host, |lib| Ok(lib.paths().thumbs.clone()))?;
-    let path = thumbs::thumb_path(&dir, &uid, ver);
+    let path = with_library(c.host, |lib| Ok(thumbs::saved_path(&lib.paths().thumbs, &lib.paths().artwork, &uid, ver)))?;
     let mut head = [0u8; 12];
     let n = std::fs::File::open(&path).and_then(|mut f| std::io::Read::read(&mut f, &mut head)).map_err(|_| not_found("This item has no thumbnail yet"))?;
     Ok(file_reply(&path, image_type(&head[..n])))

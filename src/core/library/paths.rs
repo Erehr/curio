@@ -14,6 +14,8 @@ pub struct LibraryPaths {
     pub tmp: PathBuf,
     pub backups: PathBuf,
     pub exports: PathBuf,
+    /// Pictures the person chose as thumbnails and folder covers: the only copy, so never in the cache.
+    pub artwork: PathBuf,
     /// Plugins that travel with the library; made by whoever puts one there, not by `ensure`, so most libraries have none.
     pub plugins: PathBuf,
 }
@@ -38,11 +40,12 @@ impl LibraryPaths {
             tmp: cache.join("tmp"),
             backups: root.join("backups"),
             exports: root.join("exports"),
+            artwork: root.join("artwork"),
             plugins: root.join("plugins"),
         }
     }
     pub fn ensure(&self) -> std::io::Result<()> {
-        for d in [&self.root, &self.managed, &self.thumbs, &self.previews, &self.tmp, &self.backups, &self.exports] {
+        for d in [&self.root, &self.managed, &self.thumbs, &self.previews, &self.tmp, &self.backups, &self.exports, &self.artwork] {
             std::fs::create_dir_all(d)?;
         }
         Ok(())
