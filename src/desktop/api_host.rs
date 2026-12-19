@@ -5,6 +5,7 @@ use crate::desktop::app_windows::item_window;
 use crate::desktop::libraries::change_list;
 use crate::desktop::app_windows::spawn_window;
 use crate::desktop::app_windows::raise;
+use crate::desktop::app_windows::show_main;
 use crate::desktop::settings::read_ui_settings;
 use crate::desktop::AppState;
 use crate::desktop::R;
@@ -120,13 +121,20 @@ impl api::Host for AppHost {
         let open_here = |p: &Path| mine.as_deref() == Some(p);
         if let C::Open(p) = change {
             if open_here(&p) {
-                if let Some(w) = self.0.get_webview_window("main") {
-                    raise(&w);
-                }
+                show_main(&self.0)?;
             } else {
                 spawn_window(Some(p.to_string_lossy().to_string()))?;
             }
             return Ok(p);
+        }
+        // a holder is told to let go before the settings are locked: it may be changing them itself
+        match &change {
+            C::Rename(from, _) if open_here(from) => return Err(instance::OPEN_LIBRARY_RENAME.into()),
+            C::Forget(target) if open_here(target) => crate::desktop::libraries::close_library_inner(&self.0, &self.0.state::<AppState>()),
+            C::Rename(target, _) | C::Forget(target) => {
+                instance::release(target, false);
+            }
+            _ => {}
         }
         change_list(&self.0, |cfg| {
             Ok(match change {
@@ -139,10 +147,6 @@ impl api::Host for AppHost {
                     path
                 }
                 C::Rename(from, name) => {
-                    if open_here(&from) {
-                        return Err(instance::OPEN_LIBRARY_RENAME.into());
-                    }
-                    instance::release(&from, false);
                     let to = instance::rename_library(&from, &name)?;
                     if to == from {
                         return Ok(to);
@@ -162,13 +166,8 @@ impl api::Host for AppHost {
                     to
                 }
                 C::Forget(target) => {
-                    if open_here(&target) {
-                        crate::desktop::libraries::close_library_inner(&self.0, &self.0.state::<AppState>());
-                    } else {
-                        instance::release(&target, false);
-                        if instance::holder(&target).is_some() {
-                            return Err("That library is open. Close its window first.".into());
-                        }
+                    if instance::holder(&target).is_some() {
+                        return Err("That library is open. Close its window first.".into());
                     }
                     cfg.libraries.retain(|p| p != &target);
                     cfg.library_looks.remove(&target);
@@ -245,12 +244,11 @@ impl api::Host for AppHost {
     }
 
     fn add_token(&self, token: api::tokens::ApiToken) -> R<()> {
-        crate::desktop::config::update_config(|cfg| cfg.api_tokens.push(token));
-        Ok(())
+        crate::desktop::config::update_config(|cfg| cfg.api_tokens.push(token))
     }
 
     fn drop_token(&self, id: &str) {
-        crate::desktop::config::update_config(|cfg| cfg.api_tokens.retain(|t| t.id != id));
+        let _ = crate::desktop::config::update_config(|cfg| cfg.api_tokens.retain(|t| t.id != id));
     }
 }
 

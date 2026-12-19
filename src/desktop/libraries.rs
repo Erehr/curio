@@ -14,7 +14,7 @@ use crate::core::said::Said;
 use crate::core::system::app_dirs::{config_dir, data_dir};
 use crate::desktop::protocol::MEDIA_BASE;
 use crate::desktop::config::plugin_dirs;
-use crate::desktop::config::prune_plugin_dirs;
+use crate::desktop::config::load_config_pruned;
 use crate::desktop::config::load_config;
 use crate::desktop::app_windows::other_holders;
 use crate::desktop::viewer_page::close_viewer_page;
@@ -99,8 +99,7 @@ pub(super) fn open_library_inner(app: &tauri::AppHandle, state: &AppState, path:
         }
     };
     // the new library opens before the old one closes, so a failure leaves the old one in use
-    let mut cfg = load_config();
-    prune_plugin_dirs(&mut cfg);
+    let cfg = load_config_pruned();
     let known_here = cfg.libraries.contains(&path) || cfg.library_ids.contains_key(&path);
     let background = state.me.lock().background;
     let lib = Library::open(&path, cfg.cache_dir.as_deref(), &plugin_dirs(&cfg), known_here, !background)?;
@@ -136,7 +135,8 @@ pub(super) fn open_library_inner(app: &tauri::AppHandle, state: &AppState, path:
     // a background holder leaves the list and the last library as they are
     {
         let (path, id) = (path.clone(), id.clone());
-        change_list(app, move |cfg| {
+        // the library is open either way; what couldn't be saved is in the log
+        let _ = change_list(app, move |cfg| {
             if !background && !cfg.libraries.contains(&path) {
                 cfg.libraries.push(path.clone());
             }
@@ -147,7 +147,7 @@ pub(super) fn open_library_inner(app: &tauri::AppHandle, state: &AppState, path:
                 cfg.current_library = Some(path);
             }
             Ok(())
-        })?;
+        });
     }
     if !background {
         let _ = app.emit("library-switched", path.to_string_lossy().to_string());

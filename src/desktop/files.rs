@@ -111,7 +111,7 @@ pub(super) async fn pick_theme_file() -> R<Option<String>> {
     tauri::async_runtime::spawn_blocking(|| {
         let Some(p) = rfd::FileDialog::new().pick_file() else { return Ok(None) };
         let shown = p.to_string_lossy().into_owned();
-        crate::desktop::config::update_config(|cfg| cfg.theme_file = Some(p));
+        crate::desktop::config::update_config(|cfg| cfg.theme_file = Some(p))?;
         Ok(Some(shown))
     })
     .await
@@ -122,8 +122,7 @@ pub(super) async fn pick_theme_file() -> R<Option<String>> {
 #[tauri::command]
 pub(super) async fn clear_theme_file() -> R<()> {
     tauri::async_runtime::spawn_blocking(|| {
-        crate::desktop::config::update_config(|cfg| cfg.theme_file = None);
-        Ok(())
+        crate::desktop::config::update_config(|cfg| cfg.theme_file = None)
     })
     .await
     .map_err(|e| e.to_string())?

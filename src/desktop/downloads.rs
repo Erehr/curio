@@ -78,7 +78,7 @@ pub(super) async fn downloader_toggle(app: tauri::AppHandle, key: String, enable
         } else if !cfg.disabled_downloaders.contains(&key) {
             cfg.disabled_downloaders.push(key.clone());
         }
-    });
+    })?;
     let _ = app.emit("lib", serde_json::json!({"kind": "downloaders"}));
     Ok(())
 }
@@ -88,7 +88,7 @@ pub(super) async fn downloads_concurrency_set(state: tauri::State<'_, AppState>,
     let clamped = limit.clamp(1, 6);
     update_config(|cfg| {
         cfg.max_concurrent_downloads = Some(clamped);
-    });
+    })?;
     let queue = queue_for(&state)?;
     Ok(queue.set_concurrency(clamped))
 }

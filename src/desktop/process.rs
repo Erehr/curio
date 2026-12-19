@@ -133,7 +133,9 @@ pub(super) fn start_control_server(app: &tauri::AppHandle) {
                     return;
                 };
                 match url.as_str() {
-                    "/focus" => show_main(&app),
+                    "/focus" => {
+                        let _ = show_main(&app);
+                    }
                     // another window changed something this one shows (see `announce`)
                     "/event" => {
                         let _ = app.emit("event", &v);
@@ -141,7 +143,7 @@ pub(super) fn start_control_server(app: &tauri::AppHandle) {
                     "/release" => {
                         let released = end_holding(&app, Duration::ZERO);
                         if !released && v["show"] == true {
-                            show_main(&app);
+                            let _ = show_main(&app);
                         }
                         let _ = req.respond(tiny_http::Response::from_string(serde_json::json!({ "released": released }).to_string()));
                         if released {
@@ -183,7 +185,9 @@ fn end_holding(app: &tauri::AppHandle, quiet: Duration) -> bool {
         return false;
     }
     let busy = st.lib.lock().as_ref().is_some_and(|l| l.busy().is_some() || l.thumbs_pending() > 0 || l.import_state().is_some() || l.downloading()) || crate::desktop::system::notifications::showing();
-    if busy {
+    // a job's result stays here for whoever asked for it; a library wanted elsewhere is let go once nothing runs
+    let jobs = if quiet.is_zero() { !api::jobs::running().is_empty() } else { !api::jobs::list(None).is_empty() };
+    if busy || jobs {
         return false;
     }
     st.ending.store(true, Ordering::Relaxed);

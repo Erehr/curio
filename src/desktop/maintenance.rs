@@ -111,7 +111,7 @@ pub(super) async fn maintenance(app: tauri::AppHandle, state: tauri::State<'_, A
         } else {
             None
         };
-        update_config(|cfg| cfg.cache_dir = picked);
+        update_config(|cfg| cfg.cache_dir = picked)?;
         return Ok("Applies when the library reopens".into());
     }
     // on a pooled connection: the status poll waits on the library lock, so a long check under it would freeze the window

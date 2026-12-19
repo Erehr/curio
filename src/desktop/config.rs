@@ -11,11 +11,21 @@ pub(super) fn load_config() -> AppConfig {
 }
 
 fn load_config_from(dir: &Path) -> AppConfig {
-    let mut c = std::fs::read_to_string(dir.join("app.json")).ok().and_then(|s| parse_config(&s).ok()).unwrap_or_default();
+    read_config(dir).unwrap_or_default()
+}
+
+/// The settings as saved; defaults when there are none yet or the file is damaged, an error when it is there and can't be read.
+fn read_config(dir: &Path) -> std::io::Result<AppConfig> {
+    let text = match std::fs::read_to_string(dir.join("app.json")) {
+        Ok(s) => s,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(e),
+    };
+    let mut c = parse_config(&text).unwrap_or_default();
     if let Some(base) = crate::core::system::app_dirs::portable() {
         map_paths(&mut c, |p| crate::core::system::app_dirs::resolve(base, p));
     }
-    c
+    Ok(c)
 }
 
 /// Reads each known key on its own so one unparseable value falls back without discarding the rest or unknown keys.
@@ -102,45 +112,55 @@ fn map_paths(c: &mut AppConfig, f: impl Fn(&Path) -> PathBuf) {
 
 static CONFIG_LOCK: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
 
-/// Windows are separate processes sharing this file, so it is replaced whole. A file that can't be read back is set aside rather than overwritten.
-pub(super) fn save_config(c: &AppConfig) {
-    let _g = CONFIG_LOCK.lock();
-    save_config_in(&config_dir(), c)
+/// How long a change waits for another window's before it is refused.
+const CONFIG_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// Windows are separate processes sharing `app.json`: the one that holds this lock file is the one changing it. Where the file system has no locks, each process keeps its own changes in order.
+fn lock_config(dir: &Path) -> Result<Option<std::fs::File>, String> {
+    let _ = std::fs::create_dir_all(dir);
+    let Ok(file) = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(dir.join("app.json.lock")) else { return Ok(None) };
+    let started = std::time::Instant::now();
+    loop {
+        match file.try_lock() {
+            Ok(()) => return Ok(Some(file)),
+            Err(std::fs::TryLockError::Error(_)) => return Ok(None),
+            Err(std::fs::TryLockError::WouldBlock) if started.elapsed() > CONFIG_WAIT => return Err("Settings not saved: another Curio window is still changing them".into()),
+            Err(std::fs::TryLockError::WouldBlock) => std::thread::sleep(std::time::Duration::from_millis(5)),
+        }
+    }
 }
 
-/// Atomically load, mutate and save `app.json` under the process config lock so concurrent commands don't overwrite each other.
-pub(super) fn update_config(f: impl FnOnce(&mut AppConfig)) {
-    let _g = CONFIG_LOCK.lock();
-    let dir = config_dir();
-    let mut cfg = load_config_from(&dir);
-    f(&mut cfg);
-    save_config_in(&dir, &cfg);
+/// Loads, changes and saves `app.json` with no other window changing it meanwhile. `f` mustn't call another window, which may be waiting to change it too.
+pub(super) fn update_config(f: impl FnOnce(&mut AppConfig)) -> Result<(), String> {
+    try_update_config(|cfg| {
+        f(cfg);
+        Ok(((), true))
+    })
 }
 
-/// Atomically load, mutate and (when `save` is true) save `app.json` under the process config lock.
+/// As `update_config`, saving only when `f` answers true beside its result.
 pub(super) fn try_update_config<T>(f: impl FnOnce(&mut AppConfig) -> Result<(T, bool), String>) -> Result<T, String> {
     let _g = CONFIG_LOCK.lock();
     let dir = config_dir();
-    let mut cfg = load_config_from(&dir);
+    let _file = lock_config(&dir)?;
+    let mut cfg = read_config(&dir).map_err(|e| format!("Settings not saved: {e}"))?;
     let (out, save) = f(&mut cfg)?;
     if save {
-        save_config_in(&dir, &cfg);
+        save_config_in(&dir, &cfg).inspect_err(|e| logging::error(e))?;
     }
     Ok(out)
 }
 
-fn save_config_in(dir: &Path, c: &AppConfig) {
+/// The file is replaced whole, so a window reading it meanwhile sees the old or the new one. A file that can't be read back is set aside rather than overwritten.
+fn save_config_in(dir: &Path, c: &AppConfig) -> Result<(), String> {
     let path = dir.join("app.json");
-    let _ = std::fs::create_dir_all(dir);
+    let failed = |e: std::io::Error| format!("Settings not saved: {e}");
     match std::fs::read_to_string(&path) {
         Ok(text) if serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(&text).is_err() => {
             logging::error("app.json couldn't be read; it was kept as app.json.damaged");
             let _ = std::fs::rename(&path, dir.join("app.json.damaged"));
         }
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
-            logging::error(&format!("settings not saved: {e}"));
-            return;
-        }
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(failed(e)),
         _ => {}
     }
     // a portable copy keeps paths on its own drive relative, so they still work under another drive letter
@@ -148,12 +168,12 @@ fn save_config_in(dir: &Path, c: &AppConfig) {
     if let Some(base) = crate::core::system::app_dirs::portable() {
         map_paths(&mut c, |p| crate::core::system::app_dirs::relative_to(base, p).map(PathBuf::from).unwrap_or_else(|| p.to_path_buf()));
     }
-    let Ok(s) = serialize_config(&c) else { return };
+    let s = serialize_config(&c).map_err(|e| format!("Settings not saved: {e}"))?;
     let tmp = dir.join(format!("app.json.{}.{:016x}.tmp", std::process::id(), fastrand::u64(..)));
-    if let Err(e) = std::fs::write(&tmp, s).and_then(|_| std::fs::rename(&tmp, &path)) {
-        logging::error(&format!("settings not saved: {e}"));
+    std::fs::write(&tmp, s).and_then(|_| std::fs::rename(&tmp, &path)).map_err(|e| {
         let _ = std::fs::remove_file(&tmp);
-    }
+        failed(e)
+    })
 }
 
 /// In portable mode the web view keeps its storage in the portable folder too.
@@ -165,39 +185,50 @@ pub(super) fn own_data<'a, R: tauri::Runtime, M: tauri::Manager<R>>(b: tauri::We
 }
 
 pub(super) fn ensure_installation_id() -> String {
-    let mut cfg = load_config();
-    if cfg.installation_id.is_empty() {
-        cfg.installation_id = new_uid();
-        save_config(&cfg);
+    let cfg = load_config();
+    if !cfg.installation_id.is_empty() {
+        return cfg.installation_id;
     }
-    cfg.installation_id
+    let made = new_uid();
+    let saved = try_update_config(|cfg| {
+        let fresh = cfg.installation_id.is_empty();
+        if fresh {
+            cfg.installation_id = made.clone();
+        }
+        Ok((cfg.installation_id.clone(), fresh))
+    });
+    saved.unwrap_or(made)
 }
 
 /// Earlier versions kept the theme file's path in the window's own settings; it is taken over once, as the app starts and before any window could change those, since only a file dialog sets it now.
 pub(super) fn adopt_window_theme_file() {
-    let _g = CONFIG_LOCK.lock();
-    let dir = config_dir();
-    let mut cfg = load_config_from(&dir);
-    if cfg.theme_file_adopted {
-        return;
-    }
-    cfg.theme_file_adopted = true;
-    if cfg.theme_file.is_none() {
-        let ui: serde_json::Value = crate::desktop::settings::read_ui_settings().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
-        cfg.theme_file = ui["themeFile"].as_str().filter(|p| !p.is_empty()).map(PathBuf::from).filter(|p| p.is_file());
-    }
-    save_config_in(&dir, &cfg);
+    let _ = try_update_config(|cfg| {
+        if cfg.theme_file_adopted {
+            return Ok(((), false));
+        }
+        cfg.theme_file_adopted = true;
+        if cfg.theme_file.is_none() {
+            let ui: serde_json::Value = crate::desktop::settings::read_ui_settings().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+            cfg.theme_file = ui["themeFile"].as_str().filter(|p| !p.is_empty()).map(PathBuf::from).filter(|p| p.is_file());
+        }
+        Ok(((), true))
+    });
 }
 
-/// Drops plugin folder entries whose path no longer holds a plugin (moved, renamed or deleted) so they don't linger in `app.json`.
+/// The settings without the plugin folders whose path no longer holds a plugin, which are dropped from `app.json` too.
+pub(super) fn load_config_pruned() -> AppConfig {
+    let mut cfg = load_config();
+    if prune_plugin_dirs(&mut cfg) {
+        let _ = try_update_config(|c| Ok(((), prune_plugin_dirs(c))));
+    }
+    cfg
+}
+
+/// Drops plugin folder entries whose path no longer holds a plugin (moved, renamed or deleted); answers whether there were any.
 pub(super) fn prune_plugin_dirs(c: &mut AppConfig) -> bool {
     let before = c.plugin_dirs.len();
     c.plugin_dirs.retain(|d| has_plugin(d));
-    let changed = c.plugin_dirs.len() != before;
-    if changed {
-        save_config(c);
-    }
-    changed
+    c.plugin_dirs.len() != before
 }
 
 fn has_plugin(d: &Path) -> bool {

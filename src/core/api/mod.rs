@@ -602,6 +602,7 @@ pub fn handle(host: &dyn Host, caller: &Caller, op: &str, mut args: Value) -> Ap
             };
         }
         Target::App if wanted.is_some() => return Err(ApiError::new("bad_request", format!("{op} doesn't take a library"))),
+        Target::App if matches!(op, "job.get" | "job.list") && !matches!(caller.kind, CallerKind::Window | CallerKind::Plugin) => return jobs_anywhere(host, caller, o, args),
         Target::App => return (o.run)(&Ctx { host, caller, entry: None }, args),
         Target::Entry => {
             let w = wanted.ok_or_else(|| ApiError::new("bad_request", format!("{op} needs `library`: a library's id from library.list, its folder or its name")))?;
@@ -653,6 +654,33 @@ pub fn handle(host: &dyn Host, caller: &Caller, op: &str, mut args: Value) -> Ap
         }
     }
     Err(ApiError::new("busy", format!("{name} didn't answer")))
+}
+
+/// `job.get` and `job.list` for a caller outside Curio's windows: each process keeps the jobs of the library it holds, so the ones holding the libraries the caller may reach are asked too.
+fn jobs_anywhere(host: &dyn Host, caller: &Caller, o: &Op, args: Value) -> ApiResult {
+    let list = known(host, &host.config());
+    let mine = host.library();
+    let is_mine = |l: &KnownLibrary| mine.as_deref().is_some_and(|m| same_path(m, &l.path));
+    let open = holders(host, &list);
+    let reaches_mine = caller.libraries.is_empty() || open.iter().any(|(l, _)| is_mine(l) && may_reach(caller, l).is_ok());
+    let ran = (o.run)(&Ctx { host, caller, entry: None }, args.clone());
+    // a call that is wrong in itself is wrong for every process
+    if ran.as_ref().is_err_and(|e| e.code != "not_found") {
+        return ran;
+    }
+    let here = if reaches_mine { ran } else { Err(ApiError::new("not_found", "There is no such job")) };
+    let get = o.name == "job.get";
+    if get && here.is_ok() {
+        return here;
+    }
+    let elsewhere = open.iter().filter(|(l, _)| !is_mine(l) && may_reach(caller, l).is_ok()).filter_map(|(_, h)| forward(h, caller, o.name, args.clone()).ok()?.ok());
+    if get {
+        return elsewhere.into_iter().next().map_or(here, Ok);
+    }
+    let mut all: Vec<Value> = here.ok().and_then(|v| v.as_array().cloned()).unwrap_or_default();
+    all.extend(elsewhere.filter_map(|v| v.as_array().cloned()).flatten());
+    all.sort_by_key(|j| j["started"].as_i64().unwrap_or(0));
+    Ok(Value::Array(all))
 }
 
 /// The process whose window a window operation is for; `None` for this one. Windows are never opened for it.

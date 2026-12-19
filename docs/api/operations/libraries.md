@@ -246,7 +246,7 @@ Opens a registered library in its own Curio window. If a window already has that
 
 - Spawns a new Curio GUI window for the library or raises the existing window.
 - Events: [`library.opened`](../events/libraries.md#library-opened) (with `state: "window"`) when a new window opens.
-- Errors: `bad_request` (missing `library`), `unknown_library`, `not_allowed` (missing `library.manage` or library outside token scope), `failed` (could not spawn window process).
+- Errors: `bad_request` (missing `library`), `unknown_library`, `not_allowed` (missing `library.manage` or library outside token scope), `failed` (the window couldn't be opened, or the library was just closing in the background).
 - Related: [`library.switch`](#library-switch), [`library.create`](#library-create).
 
 ---

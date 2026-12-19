@@ -345,25 +345,24 @@ pub(crate) fn show_library_window(app: &tauri::AppHandle) {
             let _ = w.unminimize();
             let _ = w.set_focus();
         }
-        None => show_main(app),
+        None => {
+            let _ = show_main(app);
+        }
     }
 }
 
-/// The main window, made the first time a background holder's library is opened: from then on it is an ordinary window.
-pub(super) fn show_main(app: &tauri::AppHandle) {
+/// The main window, made the first time a background holder's library is opened: from then on it is an ordinary window. Fails when the window can't be made or the holder is already ending.
+pub(super) fn show_main(app: &tauri::AppHandle) -> R<()> {
     let _one = HOLDING.lock();
     if let Some(w) = app.get_webview_window("main") {
         raise(&w);
-        return;
+        return Ok(());
     }
     let st = app.state::<AppState>();
     if st.ending.load(Ordering::Relaxed) {
-        return;
+        return Err("The library is closing in the background; try again shortly".into());
     }
-    if let Err(e) = build_main_window(app, false, false) {
-        logging::error(&format!("could not show the window: {e}"));
-        return;
-    }
+    build_main_window(app, false, false).map_err(|e| format!("Couldn't open the window: {e}")).inspect_err(|e| logging::error(e))?;
     let me = {
         let mut me = st.me.lock();
         me.background = false;
@@ -375,9 +374,10 @@ pub(super) fn show_main(app: &tauri::AppHandle) {
     }
     if let Some(p) = st.db_path.read().as_ref().and_then(|p| p.parent()) {
         let p = p.to_path_buf();
-        crate::desktop::config::update_config(|cfg| cfg.current_library = Some(p));
+        let _ = crate::desktop::config::update_config(|cfg| cfg.current_library = Some(p));
     }
     crate::desktop::system::tray::start(app);
+    Ok(())
 }
 
 #[cfg(windows)]

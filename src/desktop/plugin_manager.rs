@@ -6,6 +6,7 @@ use crate::desktop::R;
 use std::path::{Path, PathBuf};
 use crate::core::plugins;
 use crate::desktop::config::plugin_dirs;
+use crate::desktop::config::load_config_pruned;
 use crate::desktop::config::prune_plugin_dirs;
 use crate::desktop::config::load_config;
 use crate::desktop::media::media_engine_info;
@@ -132,11 +133,7 @@ pub(super) async fn tool_op(state: tauri::State<'_, AppState>, op: String, name:
 
 #[tauri::command]
 pub(super) async fn plugin_op(state: tauri::State<'_, AppState>, op: String, id: Option<String>, enabled: Option<bool>, granted: Option<Vec<String>>, ids: Option<Vec<i64>>, kind: Option<String>) -> R<String> {
-    let current_dirs = || {
-        let mut cfg = load_config();
-        prune_plugin_dirs(&mut cfg);
-        plugin_dirs(&cfg)
-    };
+    let current_dirs = || plugin_dirs(&load_config_pruned());
     match op.as_str() {
         "add-dir" => {
             let picked = tauri::async_runtime::spawn_blocking(|| rfd::FileDialog::new().set_title(crate::desktop::locale::text("dialog.pluginFolder", &[])).pick_folder()).await.map_err(|e| e.to_string())?;
@@ -152,12 +149,12 @@ pub(super) async fn plugin_op(state: tauri::State<'_, AppState>, op: String, id:
             let asks = loaded.manifest.permissions;
             let canon = crate::core::system::filesystem::canonical(&d);
             let dirs = crate::desktop::config::try_update_config(|cfg| {
-                prune_plugin_dirs(cfg);
+                let pruned = prune_plugin_dirs(cfg);
                 let added = !cfg.plugin_dirs.iter().any(|x| crate::core::system::filesystem::canonical(x) == canon);
                 if added {
                     cfg.plugin_dirs.push(d);
                 }
-                Ok((plugin_dirs(cfg), added))
+                Ok((plugin_dirs(cfg), added || pruned))
             })?;
             let rx1 = state.with_lib(|l| Ok(l.reload_plugins(&dirs)))?;
             let _ = tauri::async_runtime::spawn_blocking(move || rx1.recv()).await;
@@ -193,12 +190,12 @@ pub(super) async fn plugin_op(state: tauri::State<'_, AppState>, op: String, id:
             let (folder, pid) = plugins::examples::write_example(&d, &kind)?;
             let canon = crate::core::system::filesystem::canonical(&folder);
             let dirs = crate::desktop::config::try_update_config(|cfg| {
-                prune_plugin_dirs(cfg);
+                let pruned = prune_plugin_dirs(cfg);
                 let added = !cfg.plugin_dirs.iter().any(|x| crate::core::system::filesystem::canonical(x) == canon);
                 if added {
                     cfg.plugin_dirs.push(folder.clone());
                 }
-                Ok((plugin_dirs(cfg), added))
+                Ok((plugin_dirs(cfg), added || pruned))
             })?;
             let rx1 = state.with_lib(|l| Ok(l.reload_plugins(&dirs)))?;
             let _ = tauri::async_runtime::spawn_blocking(move || rx1.recv()).await;

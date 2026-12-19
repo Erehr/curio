@@ -221,7 +221,7 @@ List all currently running jobs plus jobs that ended within the last **10 minute
   <span class="curio-badge">MCP: job_get</span>
 </div>
 
-Inspect one job's live progress or final `result`/`error` (available for 10 minutes after completion).
+Inspect one job's live progress or final `result`/`error` (available for 10 minutes after completion). A web token or MCP client reaches the jobs of every open library it may use, whichever library the job works on.
 
 **Parameters**
 
