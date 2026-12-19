@@ -2530,9 +2530,9 @@ export class Paginator extends HTMLElement {
         // rounding, which can leave a half page a hair under half (readest#7303).
         return Math.ceil(this.#renderedViewSize / this.size - 0.01)
     }
-    // Excludes single-column first and last sections from multi-column spreads, centering each in its own spread.
+    // Aligns multi-column sections to whole spreads so spread pairing does not depend on prior sections loaded, and centers single-column covers when separate-covers is set.
     #updateCovers() {
-        const active = this.separateCovers && !this.scrolled && !this.#vertical && this.columnCount > 1 && this.size > 0
+        const active = !this.scrolled && !this.#vertical && this.columnCount > 1 && this.size > 0
         if (!active) {
             if (this.#viewMargins.size) {
                 for (const [, view] of this.#views) {
@@ -2552,7 +2552,7 @@ export class Paginator extends HTMLElement {
         let cursor = 0
         for (const [index, view] of this.#sortedViews) {
             const viewSize = view.element.getBoundingClientRect()[this.sideProp]
-            const isCover = view.contentPages === 1 && (index === firstIdx || index === lastIdx) && viewSize > 0 && viewSize < pageSize - 1
+            const isCover = this.separateCovers && view.contentPages === 1 && (index === firstIdx || index === lastIdx) && viewSize > 0 && viewSize < pageSize - 1
             if (isCover) {
                 const center = (pageSize - viewSize) / 2
                 const rem = index === lastIdx ? cursor % pageSize : 0
@@ -2563,6 +2563,18 @@ export class Paginator extends HTMLElement {
                 view.element.style.marginInlineEnd = `${end}px`
                 this.#viewMargins.set(index, { start, end })
                 cursor += start + viewSize + end
+            } else if (viewSize > 0 && !(index === firstIdx && !this.separateCovers && view.contentPages === 1)) {
+                const rem = (cursor + viewSize) % pageSize
+                const end = rem > 1 && pageSize - rem > 1 ? pageSize - rem : 0
+                if (end > 0) {
+                    view.element.style.marginInlineStart = ''
+                    view.element.style.marginInlineEnd = `${end}px`
+                    this.#viewMargins.set(index, { start: 0, end })
+                } else if (this.#viewMargins.delete(index)) {
+                    view.element.style.marginInlineStart = ''
+                    view.element.style.marginInlineEnd = ''
+                }
+                cursor += viewSize + end
             } else {
                 if (this.#viewMargins.delete(index)) {
                     view.element.style.marginInlineStart = ''

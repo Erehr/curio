@@ -81,6 +81,7 @@ export class Surface {
     this.bytes = 0
     this.inView = null
     this.lead = 0
+    this.placedScroll = null
     clearTimeout(this.settle)
     clearTimeout(this.settling)
     cancelAnimationFrame(this.frame)
@@ -203,6 +204,7 @@ export class Surface {
     if (anchor) {
       this.strip.style.height = `${this.stripH}px`
       this.view.scrollTop = scrollForPage(this.col, this.spreadAt, anchor)
+      this.placedScroll = this.view.scrollTop
       this.draw()
     } else {
       this.showSpread(this.current, { keepScroll: true })
@@ -215,7 +217,8 @@ export class Surface {
     if (this.opts.continuous) {
       this.strip.style.height = `${this.stripH}px`
       this.current = s
-      this.view.scrollTop = this.col.tops[s] - (this.opts.gap || 0)
+      this.view.scrollTop = Math.max(0, this.col.tops[s] - (this.opts.gap || 0))
+      this.placedScroll = this.view.scrollTop
       this.view.scrollLeft = (this.stripW - this.W) / 2
       this.draw()
       this.schedule()
@@ -326,14 +329,33 @@ export class Surface {
     this.frame = requestAnimationFrame(() => {
       this.frame = 0
       if (!this.source) return
+      const programmatic = this.placedScroll != null && Math.abs(this.view.scrollTop - this.placedScroll) < 1
+      this.placedScroll = null
       this.draw()
-      const at = Math.max(0, rowAt(this.col, this.view.scrollTop + this.H / 3))
-      if (at !== this.current) {
-        this.current = at
-        this.told()
+      if (!programmatic) {
+        const at = Math.max(0, rowAt(this.col, this.view.scrollTop + this.H / 3))
+        if (at !== this.current) {
+          this.current = at
+          this.told()
+        }
       }
       this.schedule()
     })
+  }
+
+  /** Flushes any pending scroll-frame page update before the reader saves on close. */
+  flush() {
+    if (!this.frame || !this.opts.continuous || !this.source) return
+    cancelAnimationFrame(this.frame)
+    this.frame = 0
+    const programmatic = this.placedScroll != null && Math.abs(this.view.scrollTop - this.placedScroll) < 1
+    this.placedScroll = null
+    if (programmatic) return
+    const at = Math.max(0, rowAt(this.col, this.view.scrollTop + this.H / 3))
+    if (at !== this.current) {
+      this.current = at
+      this.told()
+    }
   }
 
   /** What to load now: the pages in view, then those ahead in reading order, then those behind, each at the size it shows at. */

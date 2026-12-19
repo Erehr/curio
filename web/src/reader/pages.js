@@ -133,7 +133,7 @@ export class PagesReading {
 
   close() {
     this.token = {}
-    this.save()
+    this.save(true)
     this.surface.close()
     this.surface.view.hidden = true
     this.grid.clear()
@@ -171,7 +171,7 @@ export class PagesReading {
     const last = p.pages[p.pages.length - 1]
     const atStart = p.page === 0
     const atEnd = last >= p.count - 1
-    this.keptPage = p.page
+    if (this.moved || this.keptPage == null) this.keptPage = p.page
     this.shell.readState.note(this.item.id, { moved: this.moved, atStart, progress: ((last + 1) / p.count) * 100, finished: atEnd })
     if (!this.shell.readState.isReading()) this.keptPage = null
     if (this.moved) this.saveSoon(!this.view_().continuous || !this.shell.readState.isReading())
@@ -226,7 +226,8 @@ export class PagesReading {
     else this.saving = setTimeout(() => this.save(), SAVE_MS)
   }
 
-  save() {
+  save(leaving = false) {
+    if (leaving) this.surface?.flush?.()
     clearTimeout(this.saving)
     if (this.unsaved) this.shell.saved(this.unsaved.id, this.unsaved.value)
     this.unsaved = null

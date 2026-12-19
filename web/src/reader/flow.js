@@ -18,7 +18,122 @@ const STEP_PX = 80
 const CHAPTER_BYTES = 2048
 const GUESS_MIN_PX = 160
 const BLOCKS = 'p, li, h1, h2, h3, h4, h5, h6, blockquote, dd, dt, pre, td, th, figcaption, div'
+const REPLACED = new Set(['img', 'svg', 'video', 'canvas', 'audio', 'object', 'iframe', 'hr'])
 const SURVEYED_AT_ONCE = 8
+
+const { SHOW_ELEMENT, SHOW_TEXT, SHOW_CDATA_SECTION, FILTER_ACCEPT, FILTER_REJECT, FILTER_SKIP } = NodeFilter
+const WALK_FILTER = SHOW_ELEMENT | SHOW_TEXT | SHOW_CDATA_SECTION
+
+/** Uncollapses a collapsed Range by one character or into its element so client rects can be measured. */
+function uncollapse(range) {
+  if (!range?.collapsed) return range
+  const { endOffset, endContainer } = range
+  if (endContainer.nodeType === 1) {
+    const node = endContainer.childNodes[endOffset]
+    return node?.nodeType === 1 ? node : endContainer
+  }
+  const r = range.cloneRange()
+  if (endOffset + 1 <= endContainer.length) r.setEnd(endContainer, endOffset + 1)
+  else if (endOffset > 0) r.setStart(endContainer, endOffset - 1)
+  else return endContainer.parentNode
+  return r
+}
+
+/** First non-empty client rect of a range or element, or null. */
+function firstRect(target) {
+  const rects = target?.getClientRects?.()
+  if (rects) {
+    for (const r of rects) if (r.width > 0 || r.height > 0) return r
+  }
+  const b = target?.getBoundingClientRect?.()
+  return b && (b.width > 0 || b.height > 0) ? b : null
+}
+
+/** Last non-empty client rect of a range or element, or null. */
+function lastRect(target) {
+  const rects = target?.getClientRects?.()
+  if (rects) {
+    for (let i = rects.length - 1; i >= 0; i--) {
+      if (rects[i].width > 0 || rects[i].height > 0) return rects[i]
+    }
+  }
+  return firstRect(target)
+}
+
+/** Union bounding rect of all non-empty client rects of a range or element. */
+function unionRect(target) {
+  let top = Infinity, left = Infinity, right = -Infinity, bottom = -Infinity
+  const rects = target?.getClientRects?.() || []
+  for (const r of rects) {
+    if (!r.width && !r.height) continue
+    if (r.top < top) top = r.top
+    if (r.left < left) left = r.left
+    if (r.right > right) right = r.right
+    if (r.bottom > bottom) bottom = r.bottom
+  }
+  return top < Infinity ? { top, left, right, bottom, width: right - left, height: bottom - top } : null
+}
+
+/** Binary search within a text node for the vertical boundary at `y`; `toEnd` finds the end offset of text visible down to `y`. */
+function bisectVertical(doc, node, y, toEnd) {
+  const len = node.nodeValue.length
+  if (!len) return 0
+  const range = doc.createRange()
+  let lo = 0
+  let hi = len
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1
+    if (toEnd) {
+      range.setStart(node, mid)
+      range.setEnd(node, hi)
+      const r = firstRect(range)
+      if (!r || (r.top + r.bottom) / 2 > y) hi = mid
+      else lo = mid
+    } else {
+      range.setStart(node, lo)
+      range.setEnd(node, mid)
+      const r = lastRect(range)
+      if (!r || (r.top + r.bottom) / 2 < y) lo = mid
+      else hi = mid
+    }
+  }
+  range.setStart(node, lo)
+  range.setEnd(node, hi)
+  const r = firstRect(range)
+  if (toEnd) return r && (r.top + r.bottom) / 2 <= y ? hi : lo
+  return r && (r.top + r.bottom) / 2 < y ? hi : lo
+}
+
+/** Top coordinate of the first visible content box in `doc.body`, used to detect section-start anchors. */
+function firstContentTop(doc) {
+  if (!doc?.body) return 0
+  let top = Infinity
+  const walker = doc.createTreeWalker(doc.body, WALK_FILTER, {
+    acceptNode(node) {
+      const name = node.localName?.toLowerCase()
+      if (name === 'script' || name === 'style') return FILTER_REJECT
+      if (node.nodeType === 1) {
+        const r = node.getBoundingClientRect()
+        if (!r.width && !r.height) return FILTER_REJECT
+        if (REPLACED.has(name)) return FILTER_ACCEPT
+        return FILTER_SKIP
+      }
+      if (!node.nodeValue?.trim()) return FILTER_SKIP
+      return FILTER_ACCEPT
+    },
+  })
+  const node = walker.nextNode()
+  if (node) {
+    if (node.nodeType === 1) top = node.getBoundingClientRect().top
+    else {
+      const range = doc.createRange()
+      range.selectNodeContents(node)
+      const r = firstRect(range)
+      if (r) top = r.top
+    }
+  }
+  return top < Infinity ? top : 0
+}
 
 /** What a section's height comes from, read from its document as parsed: the length of each paragraph, and how many pictures. */
 function shapeOf(doc) {
@@ -81,9 +196,10 @@ export class FlowView extends EventTarget {
     this.hits = new Map()
     this.anchor = null
     this.pending = null
+    this.placedTop = null
     this.el.addEventListener('scroll', () => this.scrolled(), { passive: true })
     // a place still being gone to gives way to the reader's own scrolling
-    for (const type of ['wheel', 'pointerdown', 'keydown']) this.el.addEventListener(type, () => (this.pending = null), { passive: true })
+    for (const type of ['wheel', 'pointerdown', 'keydown']) this.el.addEventListener(type, () => ((this.pending = null), (this.placedTop = null)), { passive: true })
     this.resizes = new ResizeObserver(() => this.relayout())
     this.resizes.observe(this.el)
   }
@@ -288,21 +404,42 @@ ${this.css}`
     })
   }
 
+  /** Scroll position that shows a section from its very start, keeping its top margin in view. */
+  sectionTop(index) {
+    if (index <= 0) return 0
+    return Math.max(0, this.col.tops[index] - this.gap)
+  }
+
+  /** Sets `scrollTop` programmatically and records it so the resulting scroll event does not overwrite the exact anchor. */
+  setScrollTop(to) {
+    to = Math.max(0, to)
+    if (Math.abs(this.el.scrollTop - to) >= 0.5) this.el.scrollTop = to
+    this.placedTop = this.el.scrollTop
+  }
+
   /** The sections near the view are in the page; those far from it leave. */
   mount() {
     if (this.closed || !this.items.length) return
+    const pendingIdx = this.pending?.item ?? -1
     const top = this.el.scrollTop
     const [first, last] = rowsIn(this.col, top - this.H * ABOVE, top + this.H * (1 + BELOW))
     const [keepFirst, keepLast] = rowsIn(this.col, top - this.H * KEPT, top + this.H * (1 + KEPT))
-    const at = this.at(top)
+    const at = pendingIdx >= 0 ? pendingIdx : this.at(top)
     const mounted = this.items.filter((item) => item.frame)
-    for (const item of mounted) if (item.index < keepFirst || item.index > keepLast) this.unmount(item)
+    for (const item of mounted) {
+      if (item.index !== pendingIdx && (item.index < keepFirst || item.index > keepLast)) this.unmount(item)
+    }
+    if (pendingIdx >= 0) {
+      const target = this.items[pendingIdx]
+      if (target?.shown && !target.frame) this.load(target)
+    }
     for (let i = first; i <= last; i++) {
       const item = this.items[i]
       if (item.shown && !item.frame) this.load(item)
     }
-    const far = this.items.filter((item) => item.frame).sort((a, b) => Math.abs(b.index - at) - Math.abs(a.index - at))
-    while (far.length > FRAMES_MAX) this.unmount(far.shift())
+    const far = this.items.filter((item) => item.frame && item.index !== pendingIdx).sort((a, b) => Math.abs(b.index - at) - Math.abs(a.index - at))
+    const limit = pendingIdx >= 0 && this.items[pendingIdx]?.frame ? FRAMES_MAX - 1 : FRAMES_MAX
+    while (far.length > limit) this.unmount(far.shift())
   }
 
   async load(item) {
@@ -331,7 +468,7 @@ ${this.css}`
     item.frame.remove()
     item.frame = null
     item.doc = null
-    if (this.anchor?.item === item.index) this.anchor = { item: item.index, node: null, dy: this.col.tops[item.index] - this.el.scrollTop }
+    if (this.anchor?.item === item.index) this.anchor = { item: item.index, node: null, range: null, dy: this.col.tops[item.index] - this.el.scrollTop }
     this.sections[item.index].unload?.()
   }
 
@@ -372,28 +509,41 @@ ${this.css}`
   capture() {
     if (!this.items.length) return
     const top = this.el.scrollTop
+    if (top <= EDGE_PX) {
+      this.anchor = { item: 0, node: null, range: null, dy: this.col.tops[0] - top }
+      return
+    }
     const i = this.at(top)
     const item = this.items[i]
     const start = this.col.tops[i]
-    this.anchor = { item: i, node: null, dy: start - top }
+    this.anchor = { item: i, node: null, range: null, dy: start - top }
     if (!item.doc) return
     const x = this.width / 2
     const from = Math.max(0, top - start)
     for (const y of [from + 4, from + 24, from + 60, from + 120]) {
       const el = item.doc.elementFromPoint(x, Math.min(y, this.col.heights[i] - 1))
       if (!el || el === item.doc.documentElement || el === item.doc.body) continue
-      this.anchor = { item: i, node: el, dy: start + el.getBoundingClientRect().top - top }
+      this.anchor = { item: i, node: el, range: null, dy: start + el.getBoundingClientRect().top - top }
       return
     }
   }
 
   /** After sizes changed: the scroll that puts what was at the top of the view back there. */
   restore() {
+    if (this.pending) {
+      this.setScrollTop(this.sectionTop(this.pending.item))
+      return
+    }
     const a = this.anchor
-    if (!a || this.pending) return
-    const y = a.node?.isConnected ? a.node.getBoundingClientRect().top : 0
-    const to = this.col.tops[a.item] + y - a.dy
-    if (Math.abs(this.el.scrollTop - to) >= 0.5) this.el.scrollTop = to
+    if (!a) return
+    let y = 0
+    if (a.range) {
+      const r = a.range.startContainer?.isConnected ? firstRect(uncollapse(a.range)) : null
+      if (r) y = r.top
+    } else if (a.node?.isConnected) {
+      y = a.node.getBoundingClientRect().top
+    }
+    this.setScrollTop(this.col.tops[a.item] + y - a.dy)
   }
 
   scrolled() {
@@ -401,38 +551,82 @@ ${this.css}`
     this.frame = requestAnimationFrame(() => {
       this.frame = 0
       if (this.closed) return
-      this.capture()
+      const programmatic = this.placedTop != null && Math.abs(this.el.scrollTop - this.placedTop) < 1
+      if (!programmatic) {
+        this.placedTop = null
+        if (!this.pending) this.capture()
+      }
       this.mount()
-      this.located()
+      if (!programmatic) this.located()
     })
   }
 
-  /** The range of a section's text the view shows, for the place. */
+  /** Flushes any pending scroll-frame location update before the reader saves on close. */
+  flush() {
+    if (!this.frame || this.closed) return
+    cancelAnimationFrame(this.frame)
+    this.frame = 0
+    if (this.pending) return
+    const programmatic = this.placedTop != null && Math.abs(this.el.scrollTop - this.placedTop) < 1
+    if (programmatic) return
+    this.placedTop = null
+    this.capture()
+    this.located()
+  }
+
+  /** The range of a section's text the view shows, walked vertically from layout rects so CFIs match foliate-js across margins, indents and SVGs. */
   shownRange(item) {
     const doc = item.doc
     if (!doc?.body) return null
-    const start = this.col.tops[item.index]
-    const h = this.col.heights[item.index]
-    const top = this.el.scrollTop
-    const side = this.px('margin-left')
-    const caret = (x, y) => {
-      y = Math.min(Math.max(1, y), h - 1)
-      if (doc.caretPositionFromPoint) {
-        const c = doc.caretPositionFromPoint(x, y)
-        return c?.offsetNode ? [c.offsetNode, c.offset] : null
+    const start = this.el.scrollTop - this.col.tops[item.index]
+    const end = start + this.H
+    const acceptNode = (node) => {
+      const name = node.localName?.toLowerCase()
+      if (name === 'script' || name === 'style') return FILTER_REJECT
+      if (node.nodeType === 1) {
+        if (node.hasAttribute?.('cfi-inert')) return FILTER_REJECT
+        const r = node.getBoundingClientRect()
+        if (!r.width && !r.height) return FILTER_REJECT
+        if (r.bottom <= start || r.top >= end) return FILTER_REJECT
+        if (r.top >= start && r.bottom <= end) return FILTER_ACCEPT
+        if (REPLACED.has(name)) return FILTER_ACCEPT
+        return FILTER_SKIP
       }
-      const r = doc.caretRangeFromPoint?.(x, y)
-      return r ? [r.startContainer, r.startOffset] : null
+      if (!node.nodeValue?.trim()) return FILTER_SKIP
+      const tr = doc.createRange()
+      tr.selectNodeContents(node)
+      const r = unionRect(tr)
+      if (!r) return FILTER_REJECT
+      if (r.bottom <= start || r.top >= end) return FILTER_REJECT
+      return FILTER_ACCEPT
     }
-    const a = caret(side + 2, top - start + 2)
-    const b = caret(this.width - side - 2, top + this.H - start - 2)
+    const nodes = []
+    for (let child = doc.body.firstChild; child; child = child.nextSibling) {
+      const type = child.nodeType
+      if (type !== 1 && type !== 3 && type !== 4) continue
+      const res = acceptNode(child)
+      if (res === FILTER_ACCEPT) nodes.push(child)
+      if (res !== FILTER_REJECT && !(type === 1 && REPLACED.has(child.localName?.toLowerCase()))) {
+        const walker = doc.createTreeWalker(child, WALK_FILTER, { acceptNode })
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          nodes.push(node)
+        }
+      }
+    }
+    let from = nodes[0] ?? doc.body
+    let to = nodes[nodes.length - 1] ?? from
+    let startOffset = from.nodeType === 1 ? 0 : bisectVertical(doc, from, start, false)
+    if (from.nodeType !== 1 && startOffset >= from.nodeValue.length && nodes.length > 1) {
+      from = nodes[1]
+      startOffset = from.nodeType === 1 ? 0 : bisectVertical(doc, from, start, false)
+    }
+    let endOffset = to.nodeType === 1 ? 0 : bisectVertical(doc, to, end, true)
     const range = doc.createRange()
     try {
-      if (a) range.setStart(...a)
-      else range.setStart(doc.body, 0)
-      if (b) range.setEnd(...b)
-      else range.setEnd(doc.body, doc.body.childNodes.length)
-      if (range.collapsed && a) range.setEnd(...a)
+      range.setStart(from, startOffset)
+      if (from === to && endOffset < startOffset) endOffset = startOffset
+      range.setEnd(to, endOffset)
+      if (range.compareBoundaryPoints(Range.START_TO_END, range) < 0) range.setEnd(from, startOffset)
     } catch {
       range.selectNodeContents(doc.body)
     }
@@ -492,7 +686,7 @@ ${this.css}`
     this.pending = { item: item.index, anchor: to.anchor }
     this.anchor = null
     if (!this.surveyed) this.surveyed = this.survey(item.index)
-    this.el.scrollTop = this.col.tops[item.index]
+    this.setScrollTop(this.sectionTop(item.index))
     this.mount()
     this.arrive()
     return to
@@ -514,21 +708,35 @@ ${this.css}`
     const item = p && this.items[p.item]
     if (!item?.doc || !item.measured) return
     let y = 0
+    let target = null
+    let atStart = p.anchor == null || p.anchor === 0
     try {
       const at = typeof p.anchor === 'function' ? p.anchor(item.doc) : p.anchor
-      if (typeof at === 'number') y = at * item.h
-      else if (at) {
-        const box = at.getClientRects?.()[0] ?? at.getBoundingClientRect?.()
+      if (typeof at === 'number') {
+        y = at * item.h
+        atStart = at <= 0
+      } else if (at) {
+        target = uncollapse(at)
+        const box = firstRect(target)
         const el = at.nodeType === 1 ? at : at.startContainer?.nodeType === 1 ? at.startContainer : at.startContainer?.parentElement
-        y = box && (box.width || box.height) ? box.top : (el?.getBoundingClientRect().top ?? 0)
+        y = box ? box.top : (el?.getBoundingClientRect().top ?? 0)
+        // An anchor at the section's first visible box restores to the section's top margin (0 for cover/first section)
+        if (y <= firstContentTop(item.doc) + 2) atStart = true
       }
     } catch {
-      // a place the section doesn't have: its start
+      atStart = true
     }
     this.pending = null
-    // right at the place, not a little above it, so the place told back is the one gone to
-    this.el.scrollTop = this.col.tops[item.index] + Math.max(0, y)
-    this.capture()
+    const to = atStart ? this.sectionTop(item.index) : this.col.tops[item.index] + Math.max(0, y)
+    this.setScrollTop(to)
+    if (atStart || !target) {
+      this.anchor = { item: item.index, node: null, range: null, dy: this.col.tops[item.index] - this.el.scrollTop }
+    } else if (target.nodeType === 1) {
+      this.anchor = { item: item.index, node: target, range: null, dy: this.col.tops[item.index] + y - this.el.scrollTop }
+    } else {
+      this.anchor = { item: item.index, node: null, range: target, dy: this.col.tops[item.index] + y - this.el.scrollTop }
+    }
+    this.mount()
     this.located()
   }
 

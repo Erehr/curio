@@ -210,6 +210,7 @@ export class Books {
   async show(cfi) {
     const token = this.token
     this.stopSearch()
+    if (!this.moved) this.first = null
     this.view?.close()
     this.view?.remove()
     this.scrolled = this.view_().flow === 'scrolled'
@@ -411,7 +412,7 @@ export class Books {
     this.showPlace()
     if (!s.readState.isReading()) return
     const chapter = d.tocItem?.label?.trim() || undefined
-    if (d.cfi) this.keptPlace = { cfi: d.cfi, fraction: d.fraction, ...(chapter ? { chapter } : {}) }
+    if (d.cfi && (this.moved || !this.keptPlace)) this.keptPlace = { cfi: d.cfi, fraction: d.fraction, ...(chapter ? { chapter } : {}) }
     s.readState.note(this.item.id, { moved: this.moved, atStart, progress: (atEnd ? 1 : d.fraction) * 100, finished: atEnd })
     if (!s.readState.isReading()) this.keptPlace = null
     if (this.moved) this.saveSoon(!this.scrolled || !s.readState.isReading())
@@ -561,7 +562,7 @@ export class Books {
 
   /** The layout as the choices have it now: set on the view, or the book shown again where turning and scrolling changed places. */
   reflow() {
-    if (this.scrolled !== (this.view_().flow === 'scrolled')) this.show(this.loc?.cfi)
+    if (this.scrolled !== (this.view_().flow === 'scrolled')) this.show(this.moved ? this.loc?.cfi : this.keptPlace?.cfi || this.loc?.cfi)
     else this.layout()
   }
 
@@ -820,6 +821,7 @@ export class Books {
   }
 
   save(leaving = false) {
+    if (leaving) this.view?.flush?.()
     clearTimeout(this.saving)
     if (!this.item) return
     const place = this.shell.readState.isReading() && this.keptPlace ? this.keptPlace : null

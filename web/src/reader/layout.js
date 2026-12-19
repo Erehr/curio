@@ -109,23 +109,24 @@ export function rowsIn(col, from, to) {
 export function anchorOf(col, scrollTop) {
   const row = Math.max(0, rowAt(col, scrollTop))
   const h = col.heights[row] || 1
-  return { row, into: Math.min(1, Math.max(0, (scrollTop - col.tops[row]) / h)) }
+  const diff = scrollTop - col.tops[row]
+  return diff < 0 ? { row, into: 0, gap: -diff } : { row, into: Math.min(1, diff / h) }
 }
 
 export function scrollFor(col, anchor) {
   if (!col.tops.length) return 0
   const row = Math.min(anchor.row, col.tops.length - 1)
-  return col.tops[row] + anchor.into * col.heights[row]
+  return Math.max(0, col.tops[row] + anchor.into * col.heights[row] - (anchor.gap || 0))
 }
 
 /** Where the view is as a page and how far into its row, which holds when pages pair into other spreads. */
 export function pageAnchor(col, groups, scrollTop) {
   const a = anchorOf(col, scrollTop)
-  return { page: groups[a.row]?.[0] ?? 0, into: a.into }
+  return { page: groups[a.row]?.[0] ?? 0, into: a.into, ...(a.gap ? { gap: a.gap } : {}) }
 }
 
 export function scrollForPage(col, spreadAt, anchor) {
-  return scrollFor(col, { row: spreadAt[anchor.page] ?? 0, into: anchor.into })
+  return scrollFor(col, { row: spreadAt[anchor.page] ?? 0, into: anchor.into, gap: anchor.gap })
 }
 
 /** The long edge to ask Curio for, in steps so pages shown at nearly the same size share one picture; 0 for the picture as it is. With the size unknown, the step: Curio sends a smaller or animated picture as it is anyway. */
