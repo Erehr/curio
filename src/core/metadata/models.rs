@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, BufReader, Read};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use base64::Engine;
 
@@ -528,28 +528,87 @@ fn read_obj(path: &Path, parts: &[PartFile]) -> Result<Option<ModelFacts>, Strin
     }))
 }
 
+/// Which of the files grouped into a model is the one it calls `wanted`: that name, or that name numbered because it was taken.
+pub fn part_named(names: &[String], wanted: &str) -> Option<usize> {
+    let wanted = wanted.to_lowercase();
+    names.iter().position(|n| n.to_lowercase() == wanted).or_else(|| names.iter().position(|n| crate::core::store::is_variant(&n.to_lowercase(), &wanted)))
+}
+
+/// The model's only material or buffer file, for a `wanted` one no file is called any more: both used to take the model's name when it was renamed.
+pub fn only_part(names: &[String], wanted: &str) -> Option<usize> {
+    let ext = |n: &str| n.rsplit_once('.').map(|(_, e)| e.to_lowercase()).filter(|e| matches!(e.as_str(), "mtl" | "bin"));
+    let want = ext(wanted)?;
+    let mut same = names.iter().enumerate().filter(|(_, n)| ext(n).as_deref() == Some(want.as_str())).map(|(i, _)| i);
+    same.next().filter(|_| same.next().is_none())
+}
+
+/// The file a model beside `dir` calls `name`: one grouped into it, else one in its folder.
+fn named_file(dir: Option<&Path>, name: &str, parts: &[PartFile]) -> Option<PathBuf> {
+    let plain = name.replace('\\', "/");
+    let base = plain.rsplit('/').next().unwrap_or(&plain);
+    let names: Vec<String> = parts.iter().map(|p| p.name.clone()).collect();
+    part_named(&names, base).map(|i| parts[i].path.clone()).or_else(|| dir.and_then(|d| beside(d, &plain))).or_else(|| only_part(&names, base).map(|i| parts[i].path.clone()))
+}
+
+/// `rel` in `dir`, or a file of that name right in `dir`, as the viewer looks for it.
+fn beside(dir: &Path, rel: &str) -> Option<PathBuf> {
+    let base = rel.rsplit('/').next().unwrap_or(rel);
+    let inside = !rel.starts_with('/') && !rel.contains(':') && !rel.split('/').any(|s| s == "..");
+    inside.then(|| dir.join(rel)).filter(|p| p.is_file()).or_else(|| (!base.is_empty() && !base.contains(':')).then(|| dir.join(base)).filter(|p| p.is_file()))
+}
+
+/// The picture a line of a material file names, with its options before it.
+fn texture_of(line: &str) -> Option<&str> {
+    let line = line.trim();
+    let (key, rest) = line.split_once(char::is_whitespace)?;
+    let key = key.to_ascii_lowercase();
+    (key.starts_with("map_") || matches!(key.as_str(), "bump" | "disp" | "decal" | "refl" | "norm")).then(|| rest.trim())
+}
+
+fn textures_in(mtl: &Path) -> Vec<String> {
+    let Ok(file) = std::fs::File::open(mtl) else { return vec![] };
+    BufReader::new(file).lines().take(50_000).map_while(Result::ok).filter_map(|l| texture_of(&l).map(String::from)).collect()
+}
+
 fn obj_has_textures(obj_path: &Path, mtllibs: &[String], parts: &[PartFile]) -> bool {
-    let parent = obj_path.parent();
-    for name in mtllibs {
-        let plain = name.replace('\\', "/");
-        let base = plain.rsplit('/').next().unwrap_or(&plain);
-        let candidate = parts
-            .iter()
-            .find(|p| p.name.eq_ignore_ascii_case(base))
-            .map(|p| p.path.clone())
-            .or_else(|| parent.map(|d| d.join(&plain)).filter(|p| p.is_file()))
-            .or_else(|| parent.map(|d| d.join(base)).filter(|p| p.is_file()));
-        let Some(mtl_path) = candidate else { continue };
-        let Ok(file) = std::fs::File::open(&mtl_path) else { continue };
-        for line in BufReader::new(file).lines().take(50_000) {
-            let Ok(line) = line else { break };
-            let low = line.trim_start().to_ascii_lowercase();
-            if low.starts_with("map_") || low.starts_with("bump ") || low.starts_with("disp ") || low.starts_with("decal ") || low.starts_with("refl ") || low.starts_with("norm ") {
-                return true;
+    mtllibs.iter().filter_map(|name| named_file(obj_path.parent(), name, parts)).any(|mtl| !textures_in(&mtl).is_empty())
+}
+
+/// How much of an OBJ is read for the material files it names, which programs write before its shapes.
+const OBJ_HEAD: u64 = 1 << 20;
+
+/// The files in its folder an OBJ or glTF model refers to: materials, buffers and pictures.
+pub fn files_used(model: &Path) -> Vec<PathBuf> {
+    let Some(dir) = model.parent() else { return vec![] };
+    let ext = model.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    let mut out = vec![];
+    match ext.as_str() {
+        "obj" => {
+            let Ok(file) = std::fs::File::open(model) else { return out };
+            let named: Vec<String> = BufReader::new(file.take(OBJ_HEAD)).lines().map_while(Result::ok).filter_map(|l| l.trim().strip_prefix("mtllib").filter(|r| r.starts_with(char::is_whitespace)).map(|r| r.trim().replace('\\', "/"))).collect();
+            for mtl in named.iter().filter_map(|n| beside(dir, n)) {
+                for t in textures_in(&mtl) {
+                    let t = t.replace('\\', "/");
+                    // options come before the name, which may hold spaces
+                    out.extend(beside(dir, &t).or_else(|| t.split_whitespace().last().and_then(|n| beside(dir, n))));
+                }
+                out.push(mtl);
             }
         }
+        "gltf" => {
+            if std::fs::metadata(model).map_or(true, |m| m.len() > BUFFER_READ_LIMIT) {
+                return out;
+            }
+            let Some(root) = std::fs::read(model).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()) else { return out };
+            for key in ["buffers", "images"] {
+                for uri in root[key].as_array().into_iter().flatten().filter_map(|v| v["uri"].as_str()).filter(|u| !u.starts_with("data:")) {
+                    out.extend(crate::core::plugins::pages::percent_decode(uri).and_then(|u| beside(dir, &u.replace('\\', "/"))));
+                }
+            }
+        }
+        _ => {}
     }
-    false
+    out
 }
 
 // ------------------------------------------------------------------ 3MF
@@ -900,16 +959,8 @@ fn load_gltf_buffer<'a>(idx: usize, root: &serde_json::Value, gltf_path: &Path, 
             None => None,
             Some(uri) if uri.starts_with("data:") => uri.split_once(";base64,").and_then(|(_, b64)| base64::engine::general_purpose::STANDARD.decode(b64).ok()),
             Some(uri) => {
-                let plain = uri.replace('\\', "/");
-                let base = plain.rsplit('/').next().unwrap_or(&plain);
-                let parent = gltf_path.parent();
-                let cand = parts
-                    .iter()
-                    .find(|p| p.name.eq_ignore_ascii_case(base))
-                    .map(|p| p.path.clone())
-                    .or_else(|| parent.map(|d| d.join(&plain)).filter(|p| p.is_file()))
-                    .or_else(|| parent.map(|d| d.join(base)).filter(|p| p.is_file()));
-                cand.filter(|p| std::fs::metadata(p).is_ok_and(|m| m.len() <= BUFFER_READ_LIMIT)).and_then(|p| std::fs::read(p).ok())
+                let name = crate::core::plugins::pages::percent_decode(uri).unwrap_or_else(|| uri.to_string());
+                named_file(gltf_path.parent(), &name, parts).filter(|p| std::fs::metadata(p).is_ok_and(|m| m.len() <= BUFFER_READ_LIMIT)).and_then(|p| std::fs::read(p).ok())
             }
         };
         cache.insert(idx, loaded);

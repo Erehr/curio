@@ -31,6 +31,8 @@ const known = computed(() => item.value || (held.value?.id === props.id ? held.v
 const viewer = computed(() => (!props.compact && known.value ? S.contrib.viewers?.find((v) => v.exts.includes(String(known.value.ext).toLowerCase())) : null))
 const shown = computed(() => known.value && { id: known.value.uid, ext: known.value.ext, kind: known.value.kind, name: known.value.name })
 const thumb = computed(() => thumbOf(item.value))
+// the small preview of a file the viewer does show says so, rather than that there is none
+const opens = computed(() => props.compact && (['reader', 'model', 'font'].includes(kind.value) || S.contrib.viewers?.some((v) => v.exts.includes(String(item.value?.ext).toLowerCase()))))
 const failed = ref(false)
 watch(() => props.id, () => (failed.value = false))
 </script>
@@ -59,7 +61,7 @@ watch(() => props.id, () => (failed.value = false))
       <img v-else-if="thumb" :src="thumb" class="media" draggable="false" />
       <div v-else class="none">
         <AppIcon :name="KIND_ICON[item.kind] || 'file'" :size="compact ? 40 : 72" class="faint" />
-        <span v-if="kind !== 'audio' && kind !== 'video'" class="faint">{{ $t('formats.preview.none', { ext: item.ext }) }}</span>
+        <span v-if="kind !== 'audio' && kind !== 'video'" class="faint">{{ opens ? $t('formats.preview.opens') : $t('formats.preview.none', { ext: item.ext }) }}</span>
       </div>
     </template>
   </div>

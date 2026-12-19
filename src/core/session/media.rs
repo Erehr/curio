@@ -8,6 +8,7 @@ use parking_lot::Mutex;
 
 use crate::core::library::changes::{Aspect, Changed};
 use crate::core::library::edits;
+use crate::core::metadata::models;
 use crate::core::model::*;
 use crate::core::session::{Session, NO_LIBRARY};
 
@@ -298,7 +299,19 @@ pub(crate) fn resolve_item_file(s: &Session, item: AssetId, rel: &str, own_names
 
 /// A 3D model item (`rel` = `_`), one of its grouped members, or a texture, material or buffer beside it, never outside the item's folder.
 pub(crate) fn model_file(s: &Session, item: AssetId, rel: &str) -> Option<PathBuf> {
-    resolve_item_file(s, item, rel, &[], true, |ext| crate::core::formats::model3d::FAMILY.exts.contains(&ext))
+    let wanted = crate::core::plugins::pages::percent_decode(rel)?;
+    let wanted = wanted.rsplit(['/', '\\']).next().unwrap_or_default();
+    let renamed = |pick: fn(&[String], &str) -> Option<usize>| {
+        s.read(|db| {
+            let parts = db.members_of(item)?;
+            let names: Vec<String> = parts.iter().map(|p| p.name.clone()).collect();
+            Ok(pick(&names, wanted).and_then(|i| db.abs_path(parts[i].id)))
+        })
+        .ok()
+        .flatten()
+        .filter(|f| f.is_file())
+    };
+    renamed(models::part_named).or_else(|| resolve_item_file(s, item, rel, &[], true, |ext| crate::core::formats::model3d::FAMILY.exts.contains(&ext))).or_else(|| renamed(models::only_part))
 }
 
 /// One entry of an item's archive; a picture asked for at `size > 0` comes scaled, unless it is smaller already, animated, or unscalable.

@@ -68,7 +68,7 @@ For automation and scripting, see the [Item grouping API](../../api/operations/i
 
 Every asset operation keeps grouped files synchronized:
 
-- **Rename**: Renaming a grouped asset renames the primary file and updates matching companion filenames (`{stem}.*`) where disk access allows.
+- **Rename**: Renaming a grouped asset renames the primary file and updates matching companion filenames (`{stem}.*`) where disk access allows. The `.mtl` and `.bin` files of a 3D model keep their names, because the model refers to them by name.
 - **Move and folders**: Moving a managed grouped asset between folders moves its primary and companion hard links together in `<library>.curio/files/`.
 - **Trash and restore**: Trashing a grouped asset moves the primary and all members to **Trash** together. Restoring brings the whole group back.
 - **Export and transfer**: Exporting files or copying and moving assets between libraries brings grouped companions along so models, Live Photos and sidecars arrive intact.

@@ -76,6 +76,8 @@ pub struct Rule {
     pub templates: Vec<Template>,
     pub cover: bool,
     pub verify: Option<Verify>,
+    /// the member keeps its own name, which the primary refers to it by
+    pub keep_name: bool,
 }
 
 pub fn valid_role(r: &str) -> bool {
@@ -98,7 +100,7 @@ impl Rule {
         }
         let mut seen = HashSet::new();
         let exts = exts.iter().map(|e| e.trim_start_matches('.').to_lowercase()).filter(|e| seen.insert(e.clone())).collect();
-        Ok(Rule { id: format!("{owner}/{}", d.role), exts, role: d.role.clone(), templates, cover: d.cover, verify })
+        Ok(Rule { id: format!("{owner}/{}", d.role), exts, role: d.role.clone(), templates, cover: d.cover, verify, keep_name: d.keep_name })
     }
 }
 
@@ -141,7 +143,7 @@ pub struct Pair {
     pub item: usize,
     pub rule: String,
     pub role: String,
-    /// what follows the item's stem in the member's name; none when the item's stem doesn't start it
+    /// what follows the item's stem in the member's name; none when the item's stem doesn't start it, or the member keeps its name
     pub suffix: Option<String>,
     /// the rule's check, run before the pair is kept
     pub verify: Option<Verify>,
@@ -197,7 +199,7 @@ pub fn plan_dir_checked(files: &[DirFile], rules: &[Rule], keep: &dyn Fn(&Pair) 
             }
             let st = stem(&files[item].name);
             let name = &files[g].name;
-            let suffix = (name.len() > st.len() && name.is_char_boundary(st.len()) && name[..st.len()].eq_ignore_ascii_case(st)).then(|| name[st.len()..].to_string());
+            let suffix = (!rule.keep_name && name.len() > st.len() && name.is_char_boundary(st.len()) && name[..st.len()].eq_ignore_ascii_case(st)).then(|| name[st.len()..].to_string());
             let pair = Pair { member: g, item, rule: rule.id.clone(), role: rule.role.clone(), suffix, verify: rule.verify, cover: rule.cover };
             if !keep(&pair) {
                 continue;
@@ -233,7 +235,7 @@ pub fn raw_rule(setting: &str) -> Option<Rule> {
         "raw" => (raw, "jpeg", pictures.iter().map(|e| Template::Stem(format!(".{e}"))).collect(), true),
         _ => return None,
     };
-    Some(Rule { id: "library/raw-pairs".into(), exts, role: role.into(), templates, cover, verify: None })
+    Some(Rule { id: "library/raw-pairs".into(), exts, role: role.into(), templates, cover, verify: None, keep_name: false })
 }
 
 /// The rules of Curio's own kinds of files, in the order they are tried: a Live Photo's clip goes to its still before any rule can take the clip as an item.
@@ -252,7 +254,7 @@ pub fn builtin_rules() -> Vec<Rule> {
     let mut out = vec![];
     for (fam, role, exts, files, verify, cover) in specs {
         let Some(f) = crate::core::formats::FAMILIES.iter().find(|f| f.id == fam) else { continue };
-        let d = CompanionDecl { role: role.into(), files: files.iter().map(|s| s.to_string()).collect(), cover, verify: verify.map(String::from) };
+        let d = CompanionDecl { role: role.into(), files: files.iter().map(|s| s.to_string()).collect(), cover, verify: verify.map(String::from), keep_name: false };
         let exts: Vec<String> = exts.iter().map(|e| e.to_string()).collect();
         if let Ok(r) = Rule::from_decl(&crate::core::formats::plugin_id(f), &exts, &d) {
             out.push(r);

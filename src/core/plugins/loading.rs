@@ -270,9 +270,9 @@ fn model_entry(m: &mut Manifest) {
             { "exts": ["stl", "3mf", "ply", "glb"], "kind": "model", "viewer": "", "thumbnail_page": { "page": "", "size": 512 },
               "screen": { "id": "models", "title": "3D models", "icon": "cube", "toolbar": ["v.back", "v.count", "v.group", "spacer", "grid", "edges", "textures", "details", "look", "v.fit", "v.strip", "v.open", "v.reveal", "nav"], "inspector": ["curio.models.info"] } },
             { "exts": ["obj"], "kind": "model", "viewer": "", "thumbnail_page": { "page": "", "size": 512 },
-              "companions": [{ "role": "materials", "files": ["{stem}.mtl"] }] },
+              "companions": [{ "role": "materials", "files": ["{stem}.mtl"], "keep_name": true }] },
             { "exts": ["gltf"], "kind": "model", "viewer": "", "thumbnail_page": { "page": "", "size": 512 },
-              "companions": [{ "role": "buffers", "files": ["{stem}.bin"] }] },
+              "companions": [{ "role": "buffers", "files": ["{stem}.bin"], "keep_name": true }] },
             { "exts": ["fbx", "3ds", "dae", "ifc"], "kind": "model" }
         ],
         "viewer_tools": [

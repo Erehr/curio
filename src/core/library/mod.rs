@@ -70,6 +70,8 @@ pub enum LibEvent {
     Scan(ScanNote),
     Progress(Said),
     Done(Said),
+    /// What was done left something out.
+    Warning(Said),
     Error(Said),
     Downloads,
     /// Running page downloads that were cancelled, as `{ id, plugin, page }`.

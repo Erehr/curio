@@ -196,6 +196,7 @@ pub(super) fn open_library_inner(app: &tauri::AppHandle, state: &AppState, path:
                     LibEvent::Changed(_) | LibEvent::ThumbReady(_) => return true,
                     LibEvent::Progress(m) => serde_json::json!({"kind": "info", "text": m.text(), "said": m}),
                     LibEvent::Done(m) => serde_json::json!({"kind": "done", "text": m.text(), "said": m, "target": notice_target(m)}),
+                    LibEvent::Warning(m) => serde_json::json!({"kind": "warn", "text": m.text(), "said": m}),
                     LibEvent::Error(m) => serde_json::json!({"kind": "error", "text": m.text(), "said": m, "target": notice_target(m)}),
                     // a location's scan starting or ending: its sidebar row shows it under way
                     LibEvent::Scan(n) if n.files == 0 || n.done.is_some() => serde_json::json!({"kind": "scan", "location": n.location, "done": n.done.is_some()}),

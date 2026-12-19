@@ -61,7 +61,7 @@ export class PagesReading {
     this.firstPage = null
     this.moved = false
     this.keptPage = null
-    this.hadKeptPage = false
+    this.stored = false
     this.unsaved = null
   }
 
@@ -115,7 +115,7 @@ export class PagesReading {
     const isReading = this.shell.readState.isReading()
     const start = isReading ? Math.min(Math.max(0, kept.page || 0), source.pages.length - 1) : 0
     this.keptPage = isReading && Number.isInteger(kept.page) && kept.page >= 0 ? start : null
-    this.hadKeptPage = this.keptPage != null
+    this.stored = Object.keys(kept).length > 0
     this.firstPage = null
     this.moved = false
     source.marks = new Set(this.marks.map((b) => b.page))
@@ -216,11 +216,11 @@ export class PagesReading {
     this.ownWas = { ...this.own }
     if (changed) this.shell.remember(this.kind, changed)
     const page = this.shell.readState.isReading() && this.keptPage != null ? { page: this.keptPage, ...(this.count ? { pages: this.count } : {}) } : {}
-    const clearing = this.hadKeptPage && page.page == null
-    if (page.page != null) this.hadKeptPage = true
-    else if (clearing) this.hadKeptPage = false
     const value = { ...page, ...(Object.keys(this.own).length ? { view: this.own } : {}), ...(this.marks.length ? { bookmarks: this.marks } : {}) }
-    this.unsaved = page.page != null || clearing || Object.keys(this.own).length || this.marks.length ? { id: this.item.id, value: Object.keys(value).length ? value : null } : null
+    // nothing left to keep still has to clear what the library holds
+    const filled = Object.keys(value).length > 0
+    this.unsaved = filled || this.stored ? { id: this.item.id, value: filled ? value : null } : null
+    this.stored = filled
     clearTimeout(this.saving)
     if (now) this.save()
     else this.saving = setTimeout(() => this.save(), SAVE_MS)

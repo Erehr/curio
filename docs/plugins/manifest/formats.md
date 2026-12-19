@@ -70,6 +70,10 @@ When `true`, Curio generates the grouped item's thumbnail from the first matchin
 <div class="curio-meta"><span class="curio-badge">string | null</span><span class="curio-badge curio-badge--muted">Default: null</span></div>
 Optional built-in content verification check the primary and companion must pass before grouping. Currently supports `"live-photo"` (verifies Apple Live Photo content identifier metadata matching between photo and `.mov`).
 
+## formats[].companions[].keep_name {#formats-companions-keep-name}
+<div class="curio-meta"><span class="curio-badge">boolean</span><span class="curio-badge curio-badge--muted">Default: false</span></div>
+When `true`, the companion keeps its own filename when the asset is renamed. Set it when the primary file refers to the companion by name, as `.obj` and `.gltf` files do.
+
 ## Example
 
 ```json

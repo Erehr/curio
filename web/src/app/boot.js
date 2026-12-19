@@ -234,7 +234,7 @@ export async function boot(mounted = Promise.resolve()) {
       // settings-triggered backup/maintenance/orphan results go to Settings while it is open; all other library notices show in the main window alone
       const forHere = ev.target === 'prefs' ? S.prefsWindow : isMainWindow()
       if (forHere && !document.hidden) {
-        toast(saidText(ev.said, ev.text), ev.kind === 'error' ? 'error' : 'info', undefined, null, ev.kind === 'error' ? 'error' : ev.target === 'prefs' ? 'other' : 'import')
+        toast(saidText(ev.said, ev.text), ev.kind === 'error' || ev.kind === 'warn' ? ev.kind : 'info', undefined, null, ev.kind === 'error' ? 'error' : ev.target === 'prefs' ? 'other' : 'import')
       }
     }
   })

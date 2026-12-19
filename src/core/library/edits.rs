@@ -353,7 +353,7 @@ pub fn add_paths(lib: &Library, paths: Vec<PathBuf>, copy: bool, take: bool, ski
                 ctx.send(LibEvent::Error(e.to_string().into()));
             };
             // what came in before an error is placed and shown like the rest
-            let (crate::core::import::Brought { ids: rest_ids, known, skipped }, error) = match got {
+            let (crate::core::import::Brought { ids: rest_ids, known, skipped, incomplete }, error) = match got {
                 Ok(b) => (b, None),
                 Err(e) => {
                     let ids = db.items_of(&brought.take())?;
@@ -394,6 +394,10 @@ pub fn add_paths(lib: &Library, paths: Vec<PathBuf>, copy: bool, take: bool, ski
                     (false, _, _, Some(name)) => Said::new("results.add.addedTo", json!({"count": rest, "folder": name}), format!("Added {rest} item{s} to {name}")),
                     (false, _, _, None) => Said::new("results.add.added", json!({"count": rest}), format!("Added {rest} item{s}")),
                 }));
+            }
+            if let Some((n, name)) = incomplete {
+                let text = if n == 1 { format!("1 model uses files that weren't copied, such as {name}. Add its whole folder, or link the folder instead.") } else { format!("{n} models use files that weren't copied, such as {name}. Add their whole folders, or link the folders instead.") };
+                ctx.send(LibEvent::Warning(Said::new("results.add.incomplete", json!({"count": n, "name": name}), text)));
             }
             for t in told {
                 ctx.send(LibEvent::Done(t));

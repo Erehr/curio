@@ -463,6 +463,8 @@ pub struct Brought {
     /// items a folder added again already had here: put in the chosen folder, otherwise left as they are
     pub known: Vec<AssetId>,
     pub skipped: usize,
+    /// copied models using files that weren't copied with them, and the first of those files
+    pub incomplete: Option<(usize, String)>,
 }
 
 /// A location an import makes of a folder: told as soon as it exists, and again once its scan ends.
@@ -595,6 +597,17 @@ pub fn check_movable(db: &Db, paths: &LibraryPaths, files: &[PathBuf]) -> DbResu
     Ok(())
 }
 
+/// How many of the models among `copies` use a file that isn't in `coming`, and the first such file's name.
+fn left_behind(copies: &[PathBuf], coming: &HashSet<&Path>) -> Option<(usize, String)> {
+    let mut out: Option<(usize, String)> = None;
+    for model in copies {
+        if let Some(f) = crate::core::metadata::models::files_used(model).iter().find(|f| !coming.contains(f.as_path())) {
+            out.get_or_insert_with(|| (0, filesystem::name_of(f))).0 += 1;
+        }
+    }
+    out
+}
+
 /// Remove empty directories under `dir` (and `dir` itself) bottom-up; anything still holding a file stays untouched.
 fn prune_empty_dirs(dir: &Path) {
     let mut dirs: Vec<PathBuf> = walkdir::WalkDir::new(dir)
@@ -673,6 +686,7 @@ pub fn bring_in_stepped(
     if endless {
         total = 0;
     }
+    let incomplete = left_behind(&copies, &work.iter().map(PathBuf::as_path).collect());
     let mut copied: std::collections::HashMap<PathBuf, AssetId> = std::collections::HashMap::new();
     let mut made: std::collections::HashMap<(Option<i64>, String), i64> = std::collections::HashMap::new();
     let mut ids = Vec::new();
@@ -817,7 +831,7 @@ pub fn bring_in_stepped(
             }
         }
     }
-    Ok(Brought { ids, known: known_ids, skipped })
+    Ok(Brought { ids, known: known_ids, skipped, incomplete })
 }
 
 /// The library folder at `chain` below `parent`, made where missing; a folder of that name already there is used.

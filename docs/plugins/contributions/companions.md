@@ -14,7 +14,7 @@ See [Format and companion declarations](../manifest/formats.md#formats-companion
       "kind": "model",
       "viewer": "index.html",
       "companions": [
-        { "role": "materials", "files": ["{stem}.mtl"] }
+        { "role": "materials", "files": ["{stem}.mtl"], "keep_name": true }
       ]
     }
   ]
@@ -52,6 +52,10 @@ Set `"cover": true` on a companion rule (such as AI model previews) to generate 
 ## Verification
 
 Built-in rules can specify `"verify": "live-photo"`, which verifies Apple Live Photo content identifiers before pairing a `.heic` or `.jpg` with `{stem}.mov` so unrelated videos sharing a filename stem are not grouped.
+
+## Names
+
+A companion named after the primary's stem follows the asset when it is renamed. Set `"keep_name": true` when the primary file refers to the companion by name, as `.obj` and `.gltf` files refer to their `.mtl` and `.bin` files. A name already taken in the destination folder still gets a number.
 
 ## Precedence
 

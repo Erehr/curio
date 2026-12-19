@@ -3030,7 +3030,8 @@
     "preview": {
       "offline": "存储位置离线",
       "missing": "文件缺失",
-      "none": ".{ext} 暂无内置预览"
+      "none": ".{ext} 暂无内置预览",
+      "opens": "没有缩略图。打开资源即可查看。"
     },
     "link": {
       "inApp": "在 Curio 中打开",
@@ -3969,6 +3970,7 @@
       "moved": "已移动 {count} 个项目",
       "movedTo": "已将 {count} 个项目移至 {folder}",
       "skipped": "已跳过 {count} 个已有文件",
+      "incomplete": "{count} 个模型使用的文件未被复制，例如 {name}。请添加整个文件夹，或改为链接该文件夹。",
       "addedSkipped": "已添加 {count} 个项目（跳过 {skipped} 个）",
       "addedToSkipped": "已将 {count} 个项目添加到 {folder}（跳过 {skipped} 个）",
       "movedSkipped": "已移动 {count} 个项目（跳过 {skipped} 个）",

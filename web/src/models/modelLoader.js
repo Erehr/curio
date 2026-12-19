@@ -65,20 +65,20 @@ function besideModel(THREE, base) {
   return manager
 }
 
-/** Follows the pictures the loaders start; `settled(ms)` waits until they are in, or `ms` at most. */
+/** Follows the pictures the loaders start; `settled(ms)` waits until they are in, or `ms` at most, and says whether they are. */
 function track(manager) {
   let loading = false
   let waiters = []
   manager.onStart = () => (loading = true)
   manager.onLoad = () => {
     loading = false
-    waiters.forEach((w) => w())
+    waiters.forEach((w) => w(true))
     waiters = []
   }
   return (ms) => new Promise((resolve) => {
-    if (!loading) return resolve()
+    if (!loading) return resolve(true)
     waiters.push(resolve)
-    setTimeout(resolve, ms)
+    setTimeout(resolve, ms, false)
   })
 }
 
@@ -145,6 +145,21 @@ async function readGltf(THREE, buffer, base, manager) {
   }
 }
 
+/** Takes out the textures whose picture didn't load: a material would draw them black. */
+function dropEmptyTextures(root) {
+  root.traverse((o) => {
+    if (!o.isMesh) return
+    for (const m of materialsOf(o)) {
+      for (const [k, v] of Object.entries(m)) {
+        if (!v?.isTexture || v.image) continue
+        v.dispose()
+        m[k] = null
+        m.needsUpdate = true
+      }
+    }
+  })
+}
+
 /** Loads the model at `url` as a three.js object standing with Y up, returning `{ THREE, object, triangles, textured, missing }`. */
 export async function loadModel(url, ext, { limit = 0, up = 'auto', wait = true, signal = null } = {}) {
   ext = String(ext || '').toLowerCase()
@@ -186,7 +201,7 @@ export async function loadModel(url, ext, { limit = 0, up = 'auto', wait = true,
     disposeModel(object)
     throw new DOMException('Aborted', 'AbortError')
   }
-  if (wait) await settled(TEXTURE_WAIT_MS)
+  if (wait && (await settled(TEXTURE_WAIT_MS)) && missing.size) dropEmptyTextures(object)
   if (signal?.aborted) {
     disposeModel(object)
     throw new DOMException('Aborted', 'AbortError')

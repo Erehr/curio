@@ -63,7 +63,9 @@ The plugin reads each supported mesh in the background and populates the **3D mo
 
 When opening `.obj` or `.gltf` assets, Curio serves sibling files relative to the primary model. `.mtl` material files, `.bin` geometry buffers and referenced textures in the same folder load automatically in both the viewer and thumbnailer.
 
-Because `.obj` + `.mtl` and `.gltf` + `.bin` are registered companion rules, Curio keeps them grouped as one asset during imports, folder moves, renames and exports.
+Because `.obj` + `.mtl` and `.gltf` + `.bin` are registered companion rules, Curio keeps them grouped as one asset during imports, folder moves, renames and exports. The model refers to these files by name, so renaming the asset renames the model file alone.
+
+Copying or moving a single model into the library brings its grouped `.mtl` or `.bin` along, but not its textures. Curio says when a model uses files that weren't copied. Add the model's whole folder to bring them, or link the folder. A model whose texture is missing is shown without it.
 
 ## Troubleshooting
 

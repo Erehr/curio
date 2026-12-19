@@ -43,12 +43,13 @@ pub(super) fn item_group(c: &Ctx, p: GroupParams) -> ApiResult {
         return Err(bad("`role` is letters, digits, - or _"));
     }
     write(c, move |db| {
-        let name: String = db.conn.query_row("SELECT name FROM assets WHERE id = ?", [item], |r| r.get(0)).map_err(|e| e.to_string())?;
+        let (name, ext): (String, String) = db.conn.query_row("SELECT name, ext FROM assets WHERE id = ?", [item], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|e| e.to_string())?;
         let stem = crate::core::grouping::companions::stem(&name).to_lowercase();
+        let names_files = crate::core::formats::model3d::FAMILY.exts.contains(&ext.to_lowercase().as_str());
         for m in &members {
             let a = db.asset(*m)?.ok_or("no such item")?;
-            // a file named after the item follows its name; any other keeps its own
-            let suffix = (a.name.len() > stem.len() && a.name.is_char_boundary(stem.len()) && a.name[..stem.len()].to_lowercase() == stem).then(|| a.name[stem.len()..].to_string());
+            // a file named after the item follows its name; any other keeps its own, and so does one a 3D model may refer to
+            let suffix = (!names_files && a.name.len() > stem.len() && a.name.is_char_boundary(stem.len()) && a.name[..stem.len()].to_lowercase() == stem).then(|| a.name[stem.len()..].to_string());
             db.group(item, *m, &role, "user", suffix.as_deref(), false)?;
         }
         Ok(Changed::items(&[item]).and(Changed::removed(&members, false)))

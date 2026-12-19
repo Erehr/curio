@@ -75,6 +75,7 @@ let loading = 0
 let loadAbort = null
 let frame = 0
 let saveTimer = 0
+let unsaved = null
 let measureTimer = 0
 let unmounted = false
 
@@ -260,14 +261,16 @@ function fit() {
 }
 
 function keep() {
-  if (!cur) return
+  if (!cur || !camera || !controls) return
+  unsaved = { id: cur.item.id, value: { up: cur.up, camera: camera.position.toArray(), target: controls.target.toArray() } }
   clearTimeout(saveTimer)
-  const { item, up } = cur
-  saveTimer = setTimeout(() => {
-    if (cur?.item.id !== item.id || !camera || !controls) return
-    const value = { up, camera: camera.position.toArray(), target: controls.target.toArray() }
-    call('model_state_set', { id: item.id, value }).catch(() => {})
-  }, 800)
+  saveTimer = setTimeout(saveView, 800)
+}
+
+function saveView() {
+  clearTimeout(saveTimer)
+  if (unsaved) call('model_state_set', unsaved).catch(() => {})
+  unsaved = null
 }
 
 function resize() {
@@ -372,6 +375,7 @@ function hasPictures(root) {
 }
 
 function clearModel() {
+  saveView()
   clearTimeout(measureTimer)
   if (!cur) return
   scene?.remove(cur.holder)
@@ -434,6 +438,8 @@ async function show(item) {
       clip()
       controls.update()
     } else fit()
+    // placing the camera isn't a view the user chose
+    unsaved = null
     updateDetails()
     draw()
   } catch (e) {
@@ -456,6 +462,7 @@ function setUp(up) {
   floor()
   fit()
   keep()
+  saveView()
 }
 
 function togglePref(id) {
@@ -546,7 +553,6 @@ onBeforeUnmount(() => {
   loading++
   clearViewerZoom('model')
   loadAbort?.abort()
-  clearTimeout(saveTimer)
   clearTimeout(measureTimer)
   if (frame) cancelAnimationFrame(frame)
   resizeObserver?.disconnect()

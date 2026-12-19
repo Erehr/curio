@@ -310,6 +310,9 @@ pub struct CompanionDecl {
     /// a check of Curio's own the pair has to pass: `live-photo`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub verify: Option<String>,
+    /// the file keeps its own name when the item is renamed: the primary refers to it by that name
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub keep_name: bool,
 }
 
 /// A screen of the layout editor for a format's files: its name, and the toolbar it starts with (Curio's widgets and the plugin's `viewer_tools`; all of them when empty).

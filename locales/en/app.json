@@ -3037,7 +3037,8 @@
     "preview": {
       "offline": "Storage offline",
       "missing": "File missing",
-      "none": "No built-in preview for .{ext}"
+      "none": "No built-in preview for .{ext}",
+      "opens": "No thumbnail. Open the asset to view it."
     },
     "link": {
       "inApp": "Open in app",
@@ -3956,6 +3957,7 @@
       "moved": "Moved {count} item | Moved {count} items",
       "movedTo": "Moved {count} item to {folder} | Moved {count} items to {folder}",
       "skipped": "Skipped {count} existing file | Skipped {count} existing files",
+      "incomplete": "{count} model uses files that weren't copied, such as {name}. Add its whole folder, or link the folder instead. | {count} models use files that weren't copied, such as {name}. Add their whole folders, or link the folders instead.",
       "addedSkipped": "Added {count} item ({skipped} skipped) | Added {count} items ({skipped} skipped)",
       "addedToSkipped": "Added {count} item to {folder} ({skipped} skipped) | Added {count} items to {folder} ({skipped} skipped)",
       "movedSkipped": "Moved {count} item ({skipped} skipped) | Moved {count} items ({skipped} skipped)",

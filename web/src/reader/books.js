@@ -183,7 +183,7 @@ export class Books {
     this.moved = false
     const isReading = this.shell.readState.isReading()
     this.keptPlace = isReading && kept.cfi && vendor.CFI.isCFI.test(kept.cfi) ? { cfi: kept.cfi, fraction: kept.fraction, ...(kept.chapter ? { chapter: kept.chapter } : {}) } : null
-    this.hadKeptPlace = !!this.keptPlace
+    this.stored = Object.keys(kept).length > 0
     this.el.hidden = false
     this.file = file
     if (!this.fonts) this.curio.app.fonts().then((f) => (this.fonts = f), () => (this.fonts = []))
@@ -824,10 +824,10 @@ export class Books {
     if (!this.item) return
     const place = this.shell.readState.isReading() && this.keptPlace ? this.keptPlace : null
     const value = { ...(place || {}), ...(Object.keys(this.own).length ? { view: this.own } : {}), ...(this.marks.length ? { bookmarks: this.marks } : {}) }
-    const clearing = this.hadKeptPlace && !place
-    if (place) this.hadKeptPlace = true
-    else if (clearing) this.hadKeptPlace = false
-    if (place || clearing || Object.keys(this.own).length || this.marks.length) this.shell.saved(this.item.id, Object.keys(value).length ? value : null)
+    // nothing left to keep still has to clear what the library holds
+    const filled = Object.keys(value).length > 0
+    if (filled || this.stored) this.shell.saved(this.item.id, filled ? value : null)
+    this.stored = filled
     this.shell.readState.write(true)
   }
 
