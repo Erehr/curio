@@ -57,10 +57,13 @@ html.fx-see-through .app-menu::before, html.fx-see-through .picker::before, html
 /* a submenu scrolls itself, so a ::before layer would scroll away; blur only while no nested fixed submenu is open inside it */
 html.fx-see-through .app-menu .p-contextmenu-submenu { background: color-mix(in srgb, var(--surface) 92%, transparent); }
 html.fx-see-through .app-menu .p-contextmenu-submenu:not(:has(.p-contextmenu-submenu)) { backdrop-filter: blur(18px); }
-/* Settings gets the same two layers as the main window: the window's own, then each pane */
-html.fx-see-through .prefs { background: color-mix(in srgb, var(--bg) var(--fx-panel), transparent); }
-html.fx-see-through .pbody { background: color-mix(in srgb, var(--surface) var(--fx-side), transparent); }
-html.fx-see-through .prefs nav { background: color-mix(in srgb, var(--panel) var(--fx-side), transparent); }
+/* Settings: each pane layers its own token over the window's material so --bg does not bleed into --surface or --panel; the modal dialog uses one frosted layer per pane */
+html.fx-see-through .prefs { background: transparent; }
+html.fx-see-through .pbody { background: linear-gradient(color-mix(in srgb, var(--surface) var(--fx-side), transparent), color-mix(in srgb, var(--surface) var(--fx-side), transparent)), color-mix(in srgb, var(--surface) var(--fx-panel), transparent); }
+html.fx-see-through .prefs nav { background: linear-gradient(color-mix(in srgb, var(--panel) var(--fx-side), transparent), color-mix(in srgb, var(--panel) var(--fx-side), transparent)), color-mix(in srgb, var(--panel) var(--fx-panel), transparent); }
+html.fx-see-through .prefs-dialog.p-dialog { background: transparent; }
+html.fx-see-through .prefs-dialog .pbody { background: color-mix(in srgb, var(--surface) 92%, transparent); }
+html.fx-see-through .prefs-dialog .prefs nav { background: color-mix(in srgb, var(--panel) 92%, transparent); }
 
 
 /* a button filling the joined end of a field (InputGroupAddon), as the URL's open and the searches' menus */
