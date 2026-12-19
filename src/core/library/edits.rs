@@ -256,12 +256,24 @@ fn without_lost_covers(db: &Db, f: impl FnOnce() -> DbResult<Changed>) -> DbResu
 /// How often an import under way refreshes what's on screen.
 const IMPORT_REFRESH: std::time::Duration = std::time::Duration::from_millis(400);
 
-/// Runs on what an import brought in, in the same job.
-pub type AfterImport = Box<dyn FnOnce(&Db, &[AssetId]) -> DbResult<()> + Send>;
+/// Runs on what an import brought in, in the same job: the new items, then those the library already had (see `Brought::known`).
+pub type AfterImport = Box<dyn FnOnce(&Db, &[AssetId], &[AssetId]) -> DbResult<()> + Send>;
 
-/// Files and folders dropped or sent to the library, imported on the scanner thread with progress; `after` then runs on the new items, and `how` says where they came from (see `Changed::how`). With `take`, files and folders are moved into the library instead of copied.
+/// How an import ended, once nothing of it can change any more.
+pub struct Imported {
+    pub ids: Vec<AssetId>,
+    /// what stopped it; `ids` came in before that
+    pub error: Option<String>,
+    /// `AfterImport` failed and was undone
+    pub unplaced: Option<String>,
+}
+
+/// Told once how an import ended, whichever way it did.
+pub type ImportEnded = Box<dyn FnOnce(&Db, Imported) + Send>;
+
+/// Files and folders dropped or sent to the library, imported on the scanner thread with progress; `after` then runs on the new items, `ended` hears the outcome, and `how` says where they came from (see `Changed::how`). With `take`, files and folders are moved into the library instead of copied.
 #[allow(clippy::too_many_arguments)]
-pub fn add_paths(lib: &Library, paths: Vec<PathBuf>, copy: bool, take: bool, skip_identical: bool, folder: Option<i64>, clash: OnClash, after: Option<AfterImport>, how: &'static str) -> DbResult<()> {
+pub fn add_paths(lib: &Library, paths: Vec<PathBuf>, copy: bool, take: bool, skip_identical: bool, folder: Option<i64>, clash: OnClash, after: Option<AfterImport>, ended: Option<ImportEnded>, how: &'static str) -> DbResult<()> {
     // the first file is checked: very long folder names arrive as odd paths
     if let Some(first) = paths.first() {
         if !first.exists() {
@@ -278,98 +290,128 @@ pub fn add_paths(lib: &Library, paths: Vec<PathBuf>, copy: bool, take: bool, ski
     // an Eagle library is brought in as one, with its folders and tags, never as its per-item folders and their thumbnails
     let (eagle, paths): (Vec<PathBuf>, Vec<PathBuf>) = paths.into_iter().partition(|p| crate::core::import::eagle::is_eagle_library(p));
     lib.job(move |db, ctx| {
-        let opts = ctx.scan_options();
-        let started = chrono::Utc::now().timestamp_millis();
-        let before = db.list_sizes()?;
-        // shown as they arrive, a few times a second: every file would be too many refreshes
-        let batch = std::cell::RefCell::new((Vec::new(), std::time::Instant::now(), 0usize));
-        // locations made whose scans haven't said they ended: an import that fails says it for them
-        let scanning = std::cell::RefCell::new(std::collections::HashSet::new());
-        let step = |s: crate::core::import::ImportStep| {
-            match s.location {
-                Some(crate::core::import::Located::Started(id)) => {
-                    scanning.borrow_mut().insert(id);
-                    ctx.send(LibEvent::Changed(Changed::looks(Parts::LOCATIONS)));
-                    ctx.scan_started(id);
+        let mut ended = ended;
+        let run = |db: &mut Db| {
+            let opts = ctx.scan_options();
+            let started = chrono::Utc::now().timestamp_millis();
+            let before = db.list_sizes()?;
+            // shown as they arrive, a few times a second: every file would be too many refreshes
+            let batch = std::cell::RefCell::new((Vec::new(), std::time::Instant::now(), 0usize));
+            let brought = std::cell::RefCell::new(Vec::new());
+            // locations made whose scans haven't said they ended: an import that fails says it for them
+            let scanning = std::cell::RefCell::new(std::collections::HashSet::new());
+            let step = |s: crate::core::import::ImportStep| {
+                match s.location {
+                    Some(crate::core::import::Located::Started(id)) => {
+                        scanning.borrow_mut().insert(id);
+                        ctx.send(LibEvent::Changed(Changed::looks(Parts::LOCATIONS)));
+                        ctx.scan_started(id);
+                    }
+                    Some(crate::core::import::Located::Scanned(id, stats)) => {
+                        scanning.borrow_mut().remove(&id);
+                        ctx.scan_ended(id, stats);
+                    }
+                    None => {}
                 }
-                Some(crate::core::import::Located::Scanned(id, stats)) => {
-                    scanning.borrow_mut().remove(&id);
-                    ctx.scan_ended(id, stats);
+                *ctx.import.lock() = Some(crate::core::library::ImportState { done: s.done, total: s.total, name: s.name.to_string(), started, watch_id: None, phase: None });
+                brought.borrow_mut().extend_from_slice(s.new);
+                let mut b = batch.borrow_mut();
+                b.0.extend_from_slice(s.new);
+                if !b.0.is_empty() && b.1.elapsed() >= IMPORT_REFRESH {
+                    ctx.send(LibEvent::Changed(Changed::added(&b.0, how)));
+                    ctx.thumbs_wanted.store(true, Ordering::Relaxed);
+                    b.2 += b.0.len();
+                    b.0.clear();
+                    b.1 = std::time::Instant::now();
                 }
-                None => {}
-            }
-            *ctx.import.lock() = Some(crate::core::library::ImportState { done: s.done, total: s.total, name: s.name.to_string(), started, watch_id: None, phase: None });
-            let mut b = batch.borrow_mut();
-            b.0.extend_from_slice(s.new);
-            if !b.0.is_empty() && b.1.elapsed() >= IMPORT_REFRESH {
-                ctx.send(LibEvent::Changed(Changed::added(&b.0, how)));
-                ctx.thumbs_wanted.store(true, Ordering::Relaxed);
-                b.2 += b.0.len();
-                b.0.clear();
-                b.1 = std::time::Instant::now();
-            }
-        };
-        let mut told = vec![];
-        let mut eagle_ids = vec![];
-        for lib in &eagle {
-            let s = if copy {
-                let got = crate::core::import::eagle::import_dot_library_copy(db, &lp, lib, folder, style, links, &step, &ctx.cancel);
-                if got.is_err() {
-                    *ctx.import.lock() = None;
-                }
-                let (s, ids) = got?;
-                eagle_ids.extend(ids);
-                s
-            } else {
-                let s = crate::core::import::eagle::import_dot_library(db, lib, folder)?;
-                ctx.send(LibEvent::Changed(Changed::looks(Parts::LOCATIONS)));
-                s
             };
-            told.push(crate::core::import::eagle::eagle_report(&s, copy));
+            let mut told = vec![];
+            let mut eagle_ids = vec![];
+            for lib in &eagle {
+                let s = if copy {
+                    let got = crate::core::import::eagle::import_dot_library_copy(db, &lp, lib, folder, style, links, &step, &ctx.cancel);
+                    if got.is_err() {
+                        *ctx.import.lock() = None;
+                    }
+                    let (s, ids) = got?;
+                    eagle_ids.extend(ids);
+                    s
+                } else {
+                    let s = crate::core::import::eagle::import_dot_library(db, lib, folder)?;
+                    ctx.send(LibEvent::Changed(Changed::looks(Parts::LOCATIONS)));
+                    s
+                };
+                told.push(crate::core::import::eagle::eagle_report(&s, copy));
+            }
+            let got = if paths.is_empty() { Ok(crate::core::import::Brought::default()) } else { crate::core::import::bring_in_stepped(db, &lp, &paths, copy, take, skip_identical, folder, style, clash, &transfer, &opts, &step, &ctx.cancel) };
+            *ctx.import.lock() = None;
+            for id in scanning.take() {
+                ctx.scan_ended(id, Default::default());
+            }
+            let fail = |e: &str| {
+                logging::error(e);
+                ctx.send(LibEvent::Error(e.to_string().into()));
+            };
+            // what came in before an error is placed and shown like the rest
+            let (crate::core::import::Brought { ids: rest_ids, known, skipped }, error) = match got {
+                Ok(b) => (b, None),
+                Err(e) => {
+                    let ids = db.items_of(&brought.take())?;
+                    if ids.is_empty() && eagle_ids.is_empty() {
+                        return Err(e);
+                    }
+                    fail(&e);
+                    (crate::core::import::Brought { ids, ..Default::default() }, Some(e))
+                }
+            };
+            let rest = rest_ids.len() + known.len();
+            let mut ids = eagle_ids;
+            ids.extend(rest_ids);
+            let announced = batch.borrow().2.min(ids.len());
+            let placed = after.is_some();
+            let unplaced = after.and_then(|f| db.tx(|db| f(db, &ids, &known)).err());
+            if let Some(e) = &unplaced {
+                fail(e);
+            }
+            if let Some(f) = ended.take() {
+                f(db, Imported { ids: ids.iter().chain(&known).copied().collect(), error, unplaced });
+            }
+            let smart_tagged = db.tx(|db| db.apply_smart_auto_tags(&ids))?;
+            ctx.thumbs_wanted.store(true, Ordering::Relaxed);
+            logging::info(&format!("added {} item(s), folder {folder:?}", ids.len()));
+            let target = folder.and_then(|f| db.folders().ok()?.into_iter().find(|x| x.id == f).map(|x| x.name));
+            if !paths.is_empty() || eagle.is_empty() {
+                let s = if rest == 1 { "" } else { "s" };
+                let ss = if skipped == 1 { "" } else { "s" };
+                ctx.send(LibEvent::Done(match (take, rest, skipped, target) {
+                    (_, 0, sk, _) if sk > 0 => Said::new("results.add.skipped", json!({"count": sk}), format!("Skipped {sk} existing file{ss}")),
+                    (true, _, sk, Some(name)) if sk > 0 => Said::new("results.add.movedToSkipped", json!({"count": rest, "folder": name, "skipped": sk}), format!("Moved {rest} item{s} to {name} ({sk} skipped)")),
+                    (true, _, sk, None) if sk > 0 => Said::new("results.add.movedSkipped", json!({"count": rest, "skipped": sk}), format!("Moved {rest} item{s} ({sk} skipped)")),
+                    (false, _, sk, Some(name)) if sk > 0 => Said::new("results.add.addedToSkipped", json!({"count": rest, "folder": name, "skipped": sk}), format!("Added {rest} item{s} to {name} ({sk} skipped)")),
+                    (false, _, sk, None) if sk > 0 => Said::new("results.add.addedSkipped", json!({"count": rest, "skipped": sk}), format!("Added {rest} item{s} ({sk} skipped)")),
+                    (true, _, _, Some(name)) => Said::new("results.add.movedTo", json!({"count": rest, "folder": name}), format!("Moved {rest} item{s} to {name}")),
+                    (true, _, _, None) => Said::new("results.add.moved", json!({"count": rest}), format!("Moved {rest} item{s}")),
+                    (false, _, _, Some(name)) => Said::new("results.add.addedTo", json!({"count": rest, "folder": name}), format!("Added {rest} item{s} to {name}")),
+                    (false, _, _, None) => Said::new("results.add.added", json!({"count": rest}), format!("Added {rest} item{s}")),
+                }));
+            }
+            for t in told {
+                ctx.send(LibEvent::Done(t));
+            }
+            // items announced while the import ran got their folders and tags only now
+            let (earlier, last) = ids.split_at(announced);
+            let c = Changed::added(last, how);
+            let c = if placed { Changed::items(earlier).and(c) } else { c };
+            let c = if smart_tagged.is_empty() { c } else { c.and(Changed::items(&smart_tagged).with(Parts::TAGS | Parts::SMART)) };
+            let c = if known.is_empty() { c } else { c.and(Changed::items(&known).with(Parts::FOLDERS)) };
+            let c = if eagle.is_empty() { c } else { c.with(Parts::ALL) };
+            Ok(Changed { skip_smart_auto_tags: true, ..c.with(new_lists(db, before)?) })
+        };
+        let res = run(db);
+        if let (Err(e), Some(f)) = (&res, ended) {
+            f(db, Imported { ids: vec![], error: Some(e.clone()), unplaced: None });
         }
-        let got = if paths.is_empty() { Ok((vec![], 0)) } else { crate::core::import::bring_in_stepped(db, &lp, &paths, copy, take, skip_identical, folder, style, clash, &transfer, &opts, &step, &ctx.cancel) };
-        *ctx.import.lock() = None;
-        for id in scanning.take() {
-            ctx.scan_ended(id, Default::default());
-        }
-        let (rest_ids, skipped) = got?;
-        let rest = rest_ids.len();
-        let mut ids = eagle_ids;
-        ids.extend(rest_ids);
-        let announced = batch.borrow().2.min(ids.len());
-        let placed = after.is_some();
-        if let Some(f) = after {
-            db.tx(|db| f(db, &ids))?;
-        }
-        let smart_tagged = db.tx(|db| db.apply_smart_auto_tags(&ids))?;
-        ctx.thumbs_wanted.store(true, Ordering::Relaxed);
-        logging::info(&format!("added {} item(s), folder {folder:?}", ids.len()));
-        let target = folder.and_then(|f| db.folders().ok()?.into_iter().find(|x| x.id == f).map(|x| x.name));
-        if !paths.is_empty() || eagle.is_empty() {
-            let s = if rest == 1 { "" } else { "s" };
-            let ss = if skipped == 1 { "" } else { "s" };
-            ctx.send(LibEvent::Done(match (take, rest, skipped, target) {
-                (_, 0, sk, _) if sk > 0 => Said::new("results.add.skipped", json!({"count": sk}), format!("Skipped {sk} existing file{ss}")),
-                (true, _, sk, Some(name)) if sk > 0 => Said::new("results.add.movedToSkipped", json!({"count": rest, "folder": name, "skipped": sk}), format!("Moved {rest} item{s} to {name} ({sk} skipped)")),
-                (true, _, sk, None) if sk > 0 => Said::new("results.add.movedSkipped", json!({"count": rest, "skipped": sk}), format!("Moved {rest} item{s} ({sk} skipped)")),
-                (false, _, sk, Some(name)) if sk > 0 => Said::new("results.add.addedToSkipped", json!({"count": rest, "folder": name, "skipped": sk}), format!("Added {rest} item{s} to {name} ({sk} skipped)")),
-                (false, _, sk, None) if sk > 0 => Said::new("results.add.addedSkipped", json!({"count": rest, "skipped": sk}), format!("Added {rest} item{s} ({sk} skipped)")),
-                (true, _, _, Some(name)) => Said::new("results.add.movedTo", json!({"count": rest, "folder": name}), format!("Moved {rest} item{s} to {name}")),
-                (true, _, _, None) => Said::new("results.add.moved", json!({"count": rest}), format!("Moved {rest} item{s}")),
-                (false, _, _, Some(name)) => Said::new("results.add.addedTo", json!({"count": rest, "folder": name}), format!("Added {rest} item{s} to {name}")),
-                (false, _, _, None) => Said::new("results.add.added", json!({"count": rest}), format!("Added {rest} item{s}")),
-            }));
-        }
-        for t in told {
-            ctx.send(LibEvent::Done(t));
-        }
-        // items announced while the import ran got their folders and tags only now
-        let (earlier, last) = ids.split_at(announced);
-        let c = Changed::added(last, how);
-        let c = if placed { Changed::items(earlier).and(c) } else { c };
-        let c = if smart_tagged.is_empty() { c } else { c.and(Changed::items(&smart_tagged).with(Parts::TAGS | Parts::SMART)) };
-        let c = if eagle.is_empty() { c } else { c.with(Parts::ALL) };
-        Ok(Changed { skip_smart_auto_tags: true, ..c.with(new_lists(db, before)?) })
+        res
     });
     lib.kick_thumbs();
     Ok(())

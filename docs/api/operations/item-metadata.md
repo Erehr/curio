@@ -85,7 +85,7 @@ Assign distinct names to multiple items in a single atomic transaction (used by 
 
 | Parameter | Type | Description |
 |---|---|---|
-| `items` *(required)* | `{ id: string \| number; name: string }[]` | List of `{ id, name }` rename entries. |
+| `items` *(required)* | `{ id: string \| number; name: string }[]` | List of `{ id, name }` rename entries, one per item. Naming an item twice, or an item and a file grouped into it, is refused with `bad_request`. |
 | `library` | `string` | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** [`Done`](../types/runtime.md#done).

@@ -125,7 +125,12 @@ pub(super) struct RenameItems {
 
 pub(super) fn item_rename(c: &Ctx, p: RenameItems) -> ApiResult {
     let refs: Vec<ItemRef> = p.items.iter().map(|i| i.id.clone()).collect();
+    let files = ids_of(c, &refs)?;
     let ids = items_of(c, &refs)?;
+    // a file grouped into an item stands for its item, so two ids can name one
+    if ids.len() != files.len() {
+        return Err(bad("`items` names the same item more than once"));
+    }
     let names: Vec<String> = p.items.into_iter().map(|i| i.name).collect();
     write(c, move |db| {
         for (id, name) in ids.iter().zip(&names) {

@@ -443,7 +443,7 @@ pub fn bring_in(
     cancel: &std::sync::atomic::AtomicBool,
 ) -> DbResult<Vec<AssetId>> {
     let step = |s: ImportStep| progress(s.done, s.name);
-    bring_in_stepped(db, paths, files, copy, false, false, folder, style, clash, transfer, scan, &step, cancel).map(|(ids, _)| ids)
+    bring_in_stepped(db, paths, files, copy, false, false, folder, style, clash, transfer, scan, &step, cancel).map(|b| b.ids.into_iter().chain(b.known).collect())
 }
 
 /// Where an import has got to, reported after every file. `total` is 0 while a location's scan counts as it goes.
@@ -454,6 +454,15 @@ pub struct ImportStep<'a> {
     /// what arrived since the last report
     pub new: &'a [AssetId],
     pub location: Option<Located>,
+}
+
+/// What an import brought in.
+#[derive(Default)]
+pub struct Brought {
+    pub ids: Vec<AssetId>,
+    /// items a folder added again already had here: put in the chosen folder, otherwise left as they are
+    pub known: Vec<AssetId>,
+    pub skipped: usize,
 }
 
 /// A location an import makes of a folder: told as soon as it exists, and again once its scan ends.
@@ -601,7 +610,7 @@ fn prune_empty_dirs(dir: &Path) {
     }
 }
 
-/// Bring files in one at a time, so they show up (and land in `folder`) while the rest still copy or move. Copies and moves go straight into their folder's directory; a name already taken there follows `clash`. Returns `(added_ids, skipped_count)`.
+/// Bring files in one at a time, so they show up (and land in `folder`) while the rest still copy or move. Copies and moves go straight into their folder's directory; a name already taken there follows `clash`.
 #[allow(clippy::too_many_arguments)]
 pub fn bring_in_stepped(
     db: &mut Db,
@@ -617,7 +626,7 @@ pub fn bring_in_stepped(
     scan: &crate::core::scan::ScanOptions,
     step: &dyn Fn(ImportStep),
     cancel: &std::sync::atomic::AtomicBool,
-) -> DbResult<(Vec<AssetId>, usize)> {
+) -> DbResult<Brought> {
     use std::sync::atomic::Ordering;
     if take {
         check_movable(db, paths, files)?;
@@ -667,6 +676,7 @@ pub fn bring_in_stepped(
     let mut copied: std::collections::HashMap<PathBuf, AssetId> = std::collections::HashMap::new();
     let mut made: std::collections::HashMap<(Option<i64>, String), i64> = std::collections::HashMap::new();
     let mut ids = Vec::new();
+    let mut known_ids: Vec<AssetId> = Vec::new();
     let mut skipped = 0usize;
     let mut done = 0;
     for f in &work {
@@ -687,6 +697,7 @@ pub fn bring_in_stepped(
         let mut streamed: HashSet<AssetId> = HashSet::new();
         let mut already_in_target = false;
         let mut thumb_applied = false;
+        let mut others: Vec<AssetId> = Vec::new();
         let new_ids = if f.is_dir() {
             let root_path = filesystem::canonical(f);
             let rid = db.add_root(&root_path.to_string_lossy(), RootKind::Linked, false)?;
@@ -707,10 +718,13 @@ pub fn bring_in_stepped(
             seen = stats.seen;
             streamed = told.into_inner().into_iter().collect();
             step(ImportStep { done: base + seen, total, name: "", new: &[], location: Some(Located::Scanned(rid, stats)) });
-            let mut list: Vec<AssetId> = ev.iter().map(|e| e.id()).collect();
-            // a folder that was already known still belongs in the chosen folder
-            if list.is_empty() && folder.is_some() {
-                list = db.search(&crate::core::model::Scope::Root(rid), "", &Default::default(), false, &db.field_catalog())?.into_iter().map(|(i, _)| i).collect();
+            let (list, rest): (Vec<_>, Vec<_>) = ev.iter().partition(|e| matches!(e, crate::core::scan::AssetEvent::Discovered(_)));
+            let list: Vec<AssetId> = list.into_iter().map(|e| e.id()).collect();
+            others = rest.into_iter().map(|e| e.id()).collect();
+            // all of a folder that was already known belongs in the chosen folder, not only what the scan found changed
+            if folder.is_some() {
+                let new: HashSet<AssetId> = list.iter().copied().collect();
+                others = db.search(&crate::core::model::Scope::Root(rid), "", &Default::default(), false, &db.field_catalog())?.into_iter().map(|(i, _)| i).filter(|i| !new.contains(i)).collect();
             }
             list
         } else if as_copy {
@@ -753,7 +767,7 @@ pub fn bring_in_stepped(
             _ => None,
         };
         let extra_thumb = if thumb_applied || known { None } else { meta.as_ref().and_then(load_transferred_thumb) };
-        let need_folder = if already_in_target || new_ids.is_empty() {
+        let need_folder = if already_in_target || (new_ids.is_empty() && others.is_empty()) {
             None
         } else {
             match chains.get(f) {
@@ -776,6 +790,7 @@ pub fn bring_in_stepped(
                 }
                 if let Some(fid) = need_folder {
                     db.add_to_folder(&new_ids, fid)?;
+                    db.add_to_folder(&others, fid)?;
                 }
                 Ok(())
             })?;
@@ -785,6 +800,7 @@ pub fn bring_in_stepped(
         let untold: Vec<AssetId> = new_ids.iter().copied().filter(|id| !streamed.contains(id)).collect();
         step(ImportStep { done, total, name: &name, new: &untold, location: None });
         ids.extend(new_ids);
+        known_ids.extend(others);
     }
     let mut members = HashSet::new();
     for (item, member, p) in &planned {
@@ -801,7 +817,7 @@ pub fn bring_in_stepped(
             }
         }
     }
-    Ok((ids, skipped))
+    Ok(Brought { ids, known: known_ids, skipped })
 }
 
 /// The library folder at `chain` below `parent`, made where missing; a folder of that name already there is used.

@@ -594,6 +594,10 @@ impl Schedule {
                 self.recheck.remove(&w.id);
                 continue;
             }
+            // files a schedule left settling wait for one again once it is off; only Check folder now asked for goes on
+            if !cfg.enabled || !w.enabled || w.interval == "manual" {
+                self.recheck.retain(|id, r| *id != w.id || r.manual);
+            }
             if self.recheck.get(&w.id).is_some_and(|r| now >= r.at) {
                 let rc = self.recheck.remove(&w.id).unwrap();
                 if watch_problem(&w.path, &paths.root).is_some() {
@@ -856,6 +860,26 @@ fn settled_from(states: &HashMap<String, (i64, i64, i64, i64)>, file: &Path, md:
     }
 }
 
+/// The pairs the rules make in one folder, found from either side.
+#[derive(Default)]
+struct DirPlan {
+    /// by member, the files that would take it
+    items: HashMap<PathBuf, Vec<PathBuf>>,
+    /// by item, what comes with it
+    members: HashMap<PathBuf, Vec<(PathBuf, crate::core::grouping::companions::Pair)>>,
+}
+
+impl DirPlan {
+    fn of(files: &[PathBuf], rules: &[crate::core::grouping::companions::Rule]) -> Self {
+        let mut out = Self::default();
+        for (item, member, pair) in crate::core::grouping::companions::plan_copies(files, rules) {
+            out.items.entry(member.clone()).or_default().push(item.clone());
+            out.members.entry(item).or_default().push((member, pair));
+        }
+        out
+    }
+}
+
 struct ReadyFile {
     file: PathBuf,
     md: std::fs::Metadata,
@@ -916,13 +940,7 @@ fn run_watch(db: &mut Db, paths: &LibraryPaths, w: &Watch, style: crate::core::s
         }
     }
     // the pairs the rules make in a folder, planned when one of its files is about to come in
-    let mut plans: HashMap<PathBuf, Vec<(PathBuf, PathBuf, crate::core::grouping::companions::Pair)>> = HashMap::new();
-    let mut plan_of = |dir: &Path| -> Vec<(PathBuf, PathBuf, crate::core::grouping::companions::Pair)> {
-        if rules.is_empty() {
-            return vec![];
-        }
-        plans.entry(dir.to_path_buf()).or_insert_with(|| crate::core::grouping::companions::plan_copies(by_dir.get(dir).map(Vec::as_slice).unwrap_or(&[]), rules)).clone()
-    };
+    let mut plans: HashMap<PathBuf, DirPlan> = HashMap::new();
     // whether the watch takes this file in, now or once it has settled
     let taken = |file: &Path, md: &std::fs::Metadata| {
         let facts = facts_of(file, &root, md.len() as i64, (now - mtime_ms(md)).max(0) as f64 / 86_400_000.0, needs_dims);
@@ -952,8 +970,12 @@ fn run_watch(db: &mut Db, paths: &LibraryPaths, w: &Watch, style: crate::core::s
             _ => continue,
         }
         // a file a rule gives another in its folder comes in with that one, when the watch takes that one
-        let plan = plan_of(file.parent().unwrap_or(&root));
-        if is_sidecar(&filesystem::name_of(&file)) || plan.iter().any(|(item, member, _)| *member == file && seen.get(item).is_some_and(|imd| settled_from(&states, item, imd, now, settle_ms) != Settled::Imported && taken(item, imd))) {
+        let dir = file.parent().unwrap_or(&root);
+        if !plans.contains_key(dir) {
+            plans.insert(dir.to_path_buf(), DirPlan::of(by_dir.get(dir).map(Vec::as_slice).unwrap_or(&[]), rules));
+        }
+        let plan = &plans[dir];
+        if is_sidecar(&filesystem::name_of(&file)) || plan.items.get(&file).into_iter().flatten().any(|item| seen.get(item).is_some_and(|imd| settled_from(&states, item, imd, now, settle_ms) != Settled::Imported && taken(item, imd))) {
             continue;
         }
         let age = (now - mtime).max(0) as f64 / 86_400_000.0;
@@ -972,7 +994,7 @@ fn run_watch(db: &mut Db, paths: &LibraryPaths, w: &Watch, style: crate::core::s
         // the files a rule gives this one come with it: one still being written holds it back, one imported before stays where it is
         let mut bring = vec![];
         let mut wait = false;
-        for (_, member, pair) in plan.iter().filter(|(item, _, _)| *item == file) {
+        for (member, pair) in plan.members.get(&file).into_iter().flatten() {
             // an empty one is never imported, so it holds nothing back
             let Some(mmd) = seen.get(member).filter(|m| m.len() > 0) else { continue };
             match settled_from(&states, member, mmd, now, settle_ms) {

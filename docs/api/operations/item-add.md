@@ -35,7 +35,7 @@ Import files or directories from the local computer. Files outside existing loca
 | `requestId` | `string` | Idempotency token (max 128 chars, 10-minute window). |
 | `library` | `string` | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. Defaults to the default library. |
 
-**Returns** `{ success: true; queued: true } | { success: true; ids: string[]; errors?: string[] }` (with optional `repeat: true`).
+**Returns** `{ success: true; queued: true } | { success: true; ids: string[]; errors?: string[] }` (with optional `repeat: true`). `queued` means the import is still running. When a path fails partway through, `ids` lists what came in before it and `errors` says why the rest didn't. Adding a directory that is already a location to a folder places all of its items and answers all their ids; `tags`, `fields` and the other details go to the new ones only.
 
 **Example request**
 
@@ -71,7 +71,7 @@ Import files or directories from the local computer. Files outside existing loca
 { "success": true, "ids": ["0194b7c0-1a2b-7c3d-8e4f-5a6b7c8d9e0f"] }
 ```
 
-**Events and errors** Emits [`items.added`](../events/items.md#items-added) (with `requestId` if supplied). Returns `400 bad_request` for empty `paths` or unknown `onClash`; `403 not_allowed` without `files.outside` for external paths; `404 not_found` for unknown folder IDs.
+**Events and errors** Emits [`items.added`](../events/items.md#items-added) (with `requestId` if supplied). Returns `400 bad_request`, with nothing added, for empty `paths`, unknown `onClash`, or a `fields` value whose field is unknown, isn't indexed or doesn't accept it; `failed` when nothing came in, or when the items did but couldn't be given their details (a repeat with the same `requestId` then answers `success: false` with their `ids`); `403 not_allowed` without `files.outside` for external paths; `404 not_found` for unknown folder IDs.
 
 ---
 

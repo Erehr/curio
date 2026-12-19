@@ -6,7 +6,7 @@ use std::time::Duration;
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{json, Value};
-use crate::core::api::{with_library, ApiError, ApiResult, CallerKind, Ctx};
+use crate::core::api::{read, with_library, ApiError, ApiResult, CallerKind, Ctx};
 use crate::core::db::{Db, DbResult};
 use crate::core::library::{changes::Changed, changes::Parts, Ctx as LibCtx, LibEvent};
 use crate::core::model::*;
@@ -158,6 +158,7 @@ fn add_paths_once(c: &Ctx, p: PathsParams, req: Option<crate::core::api::request
     };
     folders_exist(c, &p.place.folders)?;
     crate::core::api::operations::item_edits::check_plugin_fields(c, p.place.fields.as_ref())?;
+    check_values(c, p.place.fields.as_ref())?;
     let paths: Vec<PathBuf> = p.paths.iter().map(PathBuf::from).collect();
     // a caller handing over files hears what came of each; the window shows its moves as they go
     if p.take && c.caller.kind != CallerKind::Window && !paths.iter().any(|f| f.is_dir()) {
@@ -185,26 +186,72 @@ fn add_paths_once(c: &Ctx, p: PathsParams, req: Option<crate::core::api::request
     let first = p.place.first();
     let place = p.place;
     let how = how(c);
-    let (tx, rx) = crossbeam_channel::bounded::<Vec<String>>(1);
+    let (tx, rx) = crossbeam_channel::bounded::<ApiResult>(1);
     let wait = p.wait;
-    let after = Box::new(move |db: &Db, ids: &[AssetId]| {
-        let r = place.apply(db, ids);
-        if let Some(req) = &req {
-            req.done(&json!({"success": true, "ids": uids(db, ids).unwrap_or_default()}));
+    let after = Box::new(move |db: &Db, new: &[AssetId], known: &[AssetId]| {
+        for f in place.folders.iter().skip(1).filter(|_| !known.is_empty()) {
+            db.add_to_folder(known, *f)?;
         }
-        if wait {
-            let _ = tx.send(uids(db, ids).unwrap_or_default());
-        }
-        r
+        place.apply(db, new)
     });
-    with_library(c.host, |lib| edits::add_paths(lib, paths, p.copy || p.take, p.take, p.skip_identical, first, clash, Some(after), how))?;
+    // an import dropped before it ran, as the library closed, frees its id too
+    let pending = Pending(req);
+    let ended = Box::new(move |db: &Db, got: edits::Imported| {
+        let ids = uids(db, &got.ids).unwrap_or_default();
+        let answer = match (got.error, got.unplaced) {
+            (Some(e), _) if ids.is_empty() => Err(ApiError::new("failed", e)),
+            (error, Some(e)) => {
+                if let Some(r) = &pending.0 {
+                    r.done(&json!({"success": false, "ids": ids, "errors": error.into_iter().chain([e.clone()]).collect::<Vec<_>>()}));
+                }
+                Err(unplaced(&e))
+            }
+            (Some(e), None) => Ok(json!({"success": true, "ids": ids, "errors": [e]})),
+            (None, None) => Ok(json!({"success": true, "ids": ids})),
+        };
+        if let Some(r) = &pending.0 {
+            r.finish(&answer);
+        }
+        let _ = tx.send(answer);
+    });
+    with_library(c.host, |lib| edits::add_paths(lib, paths, p.copy || p.take, p.take, p.skip_identical, first, clash, Some(after), Some(ended), how))?;
     if !wait {
         return Ok(json!({"success": true, "queued": true}));
     }
     match rx.recv_timeout(FILE_WAIT) {
-        Ok(ids) => Ok(json!({"success": true, "ids": ids})),
-        Err(_) => Ok(json!({"success": true, "queued": true})),
+        Ok(answer) => answer,
+        Err(crossbeam_channel::RecvTimeoutError::Timeout) => Ok(json!({"success": true, "queued": true})),
+        Err(_) => Err(String::from("The library closed before the work was done").into()),
     }
+}
+
+/// Frees a request id that never got an answer.
+struct Pending(Option<crate::core::api::requests::Request>);
+
+impl Drop for Pending {
+    fn drop(&mut self) {
+        if let Some(r) = &self.0 {
+            r.forget();
+        }
+    }
+}
+
+fn unplaced(e: &str) -> ApiError {
+    ApiError::new("failed", format!("Added, but couldn't place the new items: {e}"))
+}
+
+/// Refuses values no field takes before any file is touched.
+fn check_values(c: &Ctx, fields: Option<&serde_json::Map<String, Value>>) -> Result<(), ApiError> {
+    let Some(map) = fields.filter(|m| !m.is_empty()) else { return Ok(()) };
+    let cat = read(c.host, |db| Ok(db.field_catalog()))?;
+    for (k, v) in map.iter().filter(|(_, v)| !v.is_null()) {
+        let f = cat.custom(k).ok_or_else(|| bad(format!("unknown field {k}")))?;
+        if !f.indexed {
+            return Err(bad(crate::core::db::not_indexed(&f.key)));
+        }
+        crate::core::db::fields::typed_values(f, &crate::core::plugins::run::json_to_raw(v)).map_err(bad)?;
+    }
+    Ok(())
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -314,6 +361,7 @@ fn once(c: &Ctx, request_id: Option<String>, f: impl FnOnce(Option<crate::core::
 fn import_job(c: &Ctx, wait: Duration, place: Placing, req: Option<crate::core::api::requests::Request>, f: impl FnOnce(&mut Db, &LibCtx, &crate::core::library::paths::LibraryPaths, crate::core::store::SuffixStyle, Option<i64>) -> Made + Send + 'static) -> ApiResult {
     folders_exist(c, &place.folders)?;
     crate::core::api::operations::item_edits::check_plugin_fields(c, place.fields.as_ref())?;
+    check_values(c, place.fields.as_ref())?;
     let (tx, rx) = crossbeam_channel::bounded(1);
     let how = how(c);
     // a caller outside Curio has no window to say what failed
@@ -359,7 +407,7 @@ fn settle(db: &mut Db, ctx: &LibCtx, place: &Placing, made: &Made, how: &'static
     let dups: Vec<Value> = made.dups.iter().filter_map(|(id, of)| Some(match id { Some(i) => json!({"id": one(*i)?, "of": one(*of)?}), None => json!({"of": one(*of)?, "skipped": true}) })).collect();
     let answer = match (ids.is_empty() && !made.errors.is_empty(), placed) {
         (true, _) => Err(ApiError::new("failed", made.errors.join("; "))),
-        (false, Err(e)) => Err(ApiError::new("failed", format!("Added, but couldn't place the new items: {e}"))),
+        (false, Err(e)) => Err(unplaced(&e)),
         (false, Ok(())) => {
             let mut v = json!({"success": true, "ids": uids(db, &ids).unwrap_or_default(), "errors": made.errors});
             if !dups.is_empty() {
