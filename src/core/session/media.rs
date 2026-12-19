@@ -208,10 +208,18 @@ pub(crate) fn playable(s: &Session, id: AssetId, compat: bool) -> Result<(PathBu
         let key = (src.abs.clone(), src.ver);
         let hit = known.lock().get(&key).copied();
         hit.unwrap_or_else(|| {
-            let Ok(p) = crate::core::media::ffmpeg::probe(&src.abs) else {
-                return crate::core::media::ffmpeg::natively_playable(&src.ext, &Default::default());
+            let fast = matches!(src.ext.as_str(), "mp4" | "m4v" | "mov" | "3gp")
+                .then(|| crate::core::media::mp4::quick_probe(&src.abs))
+                .flatten()
+                .filter(|p| crate::core::media::ffmpeg::natively_playable(&src.ext, p));
+            let n = if fast.is_some() {
+                true
+            } else {
+                let Ok(p) = crate::core::media::ffmpeg::probe(&src.abs) else {
+                    return crate::core::media::ffmpeg::natively_playable(&src.ext, &Default::default());
+                };
+                crate::core::media::ffmpeg::natively_playable(&src.ext, &p)
             };
-            let n = crate::core::media::ffmpeg::natively_playable(&src.ext, &p);
             let mut g = known.lock();
             if g.len() >= KNOWN_CAP {
                 g.clear();

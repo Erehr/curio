@@ -267,6 +267,9 @@ pub struct ItemSummary {
     /// YouTube video id when this link points to YouTube, played on hover
     #[serde(skip_serializing_if = "Option::is_none")]
     pub youtube: Option<String>,
+    /// a user-chosen cover exists in `artwork/`, so the video player omits it as a startup poster
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub custom_thumb: bool,
 }
 
 #[derive(Clone, Debug, Serialize)]

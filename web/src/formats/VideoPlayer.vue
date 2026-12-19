@@ -10,7 +10,9 @@ import { t } from '../shared/i18n.js'
 
 // A video: played as the file is, always fitted to fill the stage (including fullscreen and rotated), turned or mirrored only on screen. Settings → Preview chooses whether it starts by itself and picks up where it was left.
 // null while a file the player can't read gets its copy
+const baseSrc = ref(null)
 const src = ref(null)
+const resumeAt = ref(0)
 const props = defineProps({ item: Object, rotation: { type: Number, default: 0 }, flip: Boolean })
 const el = ref(null)
 const area = ref()
@@ -22,7 +24,8 @@ const KEEP_POSITIONS = 200
 const END_MARGIN = 3
 // the first seconds count as not started, so skimming through videos remembers nothing
 const START_MARGIN = 10
-const poster = computed(() => thumbOf(props.item) || undefined)
+// Omit the thumbnail poster when it won't match the opening frame (custom cover or resuming mid-video).
+const poster = computed(() => (props.item?.custom_thumb || resumeAt.value > 0 ? undefined : thumbOf(props.item) || undefined))
 const goingOn = ref(P.goOn)
 P.goOn = false
 const autoplay = computed(() => S.ui.videoAutoplay !== false || goingOn.value)
@@ -64,6 +67,12 @@ const positions = () => {
     return {}
   }
 }
+const savedPosition = (uid) => {
+  if (!uid || S.ui.videoRememberPosition === false) return 0
+  const t = Number(positions()[uid])
+  return Number.isFinite(t) && t >= START_MARGIN ? t : 0
+}
+const withResume = (url, at) => (url && at > 0 ? `${url}#t=${at.toFixed(3)}` : url)
 // `uid`: the item that was playing, which on a switch is no longer props.item
 function remember(uid = props.item?.uid) {
   const m = el.value
@@ -77,9 +86,9 @@ function remember(uid = props.item?.uid) {
 }
 function metadata() {
   const m = el.value
-  if (!m || S.ui.videoRememberPosition === false) return
-  const t = positions()[props.item.uid]
-  if (t && t < m.duration - END_MARGIN) m.currentTime = t
+  if (!m || !resumeAt.value) return
+  if (Number.isFinite(m.duration) && resumeAt.value >= m.duration - END_MARGIN) m.currentTime = 0
+  else if (Math.abs(m.currentTime - resumeAt.value) > 1) m.currentTime = resumeAt.value
 }
 // Linux plays through the system's GStreamer, whose codecs come in optional packages
 const LINUX = navigator.userAgent.includes('Linux')
@@ -89,14 +98,17 @@ function failed() {
   // the browser can report a codec as playable (such as HEVC on Windows) and still fail to decode the stream; fall back once to a re-encoded H.264/AAC copy
   if (!retried && props.item?.id != null && cantDecode(el.value)) {
     retried = true
-    src.value = playCompatUrl(props.item.id)
+    baseSrc.value = playCompatUrl(props.item.id)
+    src.value = withResume(baseSrc.value, resumeAt.value)
     return
   }
   toast(LINUX ? t('formats.video.cantPlayLinux', { ext: props.item.ext }) : t('formats.video.cantPlay', { ext: props.item.ext }), 'error')
 }
 watch(() => props.item?.id, () => {
   retried = false
-  if (props.item) src.value = playUrl(props.item.id)
+  resumeAt.value = savedPosition(props.item?.uid)
+  baseSrc.value = props.item ? playUrl(props.item.id) : null
+  src.value = withResume(baseSrc.value, resumeAt.value)
 }, { immediate: true })
 watch(el, (m, old) => {
   P.el = m
@@ -138,7 +150,7 @@ onBeforeUnmount(() => {
         <track v-for="s in P.subtitles" :key="s.url" kind="captions" srclang="en" :src="s.url" :label="s.name" />
       </video>
     </div>
-    <PlayerBar :class="{ shown: barShown }" :media="el" :preview-src="src || undefined" :aspect="item.width && item.height ? item.width / item.height : 16 / 9" />
+    <PlayerBar :class="{ shown: barShown }" :media="el" :preview-src="baseSrc || undefined" :aspect="item.width && item.height ? item.width / item.height : 16 / 9" />
   </div>
 </template>
 

@@ -28,26 +28,31 @@ pub(super) fn http_response(status: u16, mime: &str, body: Vec<u8>) -> tauri::ht
         .unwrap_or_else(|_| tauri::http::Response::new(Vec::new()))
 }
 
-/// The span a `Range` header asks for: `Ok(None)` without one, `Err` when it lies outside the file.
-fn byte_range(range: Option<&str>, len: u64) -> Result<Option<(u64, u64)>, ()> {
+/// What one ranged reply carries at most; the player asks again for the rest.
+const RANGE_CAP: u64 = 8 << 20;
+/// Open-ended media probes (`bytes=0-`) stay small so the web view parses container headers without waiting on a multi-megabyte buffer copy.
+const MEDIA_START_CAP: u64 = 512 << 10;
+/// Open-ended media reads after the start stay responsive for seeks and tail `moov` atoms while keeping request rate modest during playback.
+const MEDIA_STREAM_CAP: u64 = 1 << 20;
+
+/// The span a `Range` header asks for and whether its end was left open: `Ok(None)` without one, `Err` when it lies outside the file.
+fn byte_range(range: Option<&str>, len: u64) -> Result<Option<(u64, u64, bool)>, ()> {
     let Some(r) = range.and_then(|r| r.trim().strip_prefix("bytes=")) else { return Ok(None) };
     let Some((a, b)) = r.split_once('-') else { return Ok(None) };
-    let (start, end) = if a.is_empty() {
+    let (start, end, open) = if a.is_empty() {
         let n: u64 = b.trim().parse().map_err(|_| ())?;
-        (len.saturating_sub(n), len.saturating_sub(1))
+        (len.saturating_sub(n), len.saturating_sub(1), false)
     } else {
         let start: u64 = a.trim().parse().map_err(|_| ())?;
-        let end = if b.trim().is_empty() { len.saturating_sub(1) } else { b.trim().parse::<u64>().map_err(|_| ())?.min(len.saturating_sub(1)) };
-        (start, end)
+        let open = b.trim().is_empty();
+        let end = if open { len.saturating_sub(1) } else { b.trim().parse::<u64>().map_err(|_| ())?.min(len.saturating_sub(1)) };
+        (start, end, open)
     };
     if len == 0 || start > end || start >= len {
         return Err(());
     }
-    Ok(Some((start, end)))
+    Ok(Some((start, end, open)))
 }
-
-/// What one ranged reply carries at most; the player asks again for the rest.
-const RANGE_CAP: u64 = 8 << 20;
 
 /// Serve a file honouring HTTP Range requests (video seeking; big media files are never read whole).
 fn serve_file(path: &Path, mime: &str, range: Option<&str>, immutable: bool) -> tauri::http::Response<Vec<u8>> {
@@ -73,11 +78,12 @@ pub(super) fn serve_file_for(path: &Path, mime: &str, range: Option<&str>, origi
     };
     let Ok(parsed) = byte_range(range, len) else { return refused() };
     let media = mime.starts_with("video/") || mime.starts_with("audio/");
-    let fallback = (media && len > 32 << 20).then_some((0, len - 1));
+    let fallback = (media && len > 32 << 20).then_some((0, len - 1, true));
     let sandbox_csp = mime.contains("svg") || mime.contains("html") || mime.contains("xml");
     match parsed.or(fallback) {
-        Some((start, end)) => {
-            let end = end.min(start + RANGE_CAP - 1);
+        Some((start, end, open)) => {
+            let cap = if media && open { if start == 0 { MEDIA_START_CAP } else { MEDIA_STREAM_CAP } } else { RANGE_CAP };
+            let end = end.min(start + cap - 1);
             let mut buf = vec![0u8; (end - start + 1) as usize];
             if f.seek(SeekFrom::Start(start)).is_err() || f.read_exact(&mut buf).is_err() {
                 return refused();
@@ -277,7 +283,7 @@ fn answer_media(app: &tauri::AppHandle, token: &str, req: tiny_http::Request) {
         return;
     };
     let (status, start, count) = match wanted {
-        Some((start, end)) => (206, start, end - start + 1),
+        Some((start, end, _)) => (206, start, end - start + 1),
         None => (200, 0, len),
     };
     if file.seek(SeekFrom::Start(start)).is_err() {

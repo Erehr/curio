@@ -558,6 +558,7 @@ impl Db {
                         motion: r.get(24)?,
                         pair: r.get(25)?,
                         youtube,
+                        custom_thumb: false,
                     })
                 })
                 .map_err(e)?;

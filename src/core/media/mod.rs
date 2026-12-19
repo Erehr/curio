@@ -5,6 +5,7 @@
 //! * at most 512 px wide
 
 pub mod ffmpeg;
+pub(crate) mod mp4;
 
 use std::path::{Path, PathBuf};
 
