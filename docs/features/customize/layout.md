@@ -19,7 +19,7 @@ In **Settings › Layout**, click **Edit** on a layout to set its panel position
 
 ## Panel states
 
-Cycle the **Library** sidebar with ++ctrl+b++, cycle the **Inspector** with ++ctrl+alt+b++ or toggle both with ++ctrl+shift+b++:
+Cycle the **Library** sidebar with ++ctrl+b++, cycle the **Inspector** with ++ctrl+alt+b++ or toggle both with ++tab++:
 
 | State | Behavior |
 |---|---|

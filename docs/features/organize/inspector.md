@@ -1,6 +1,6 @@
 # Inspector
 
-The Inspector shows details and editors for the current selection, or a summary of the current view when nothing is selected. Every section in the Inspector is an independent widget that you can collapse, reorder, duplicate or hide from **Edit layout** (see [Arrange the window](../customize/layout.md)). Press ++ctrl+alt+b++ to cycle the Inspector between full, compact and hidden, or press ++ctrl+shift+b++ to toggle both sidebars.
+The Inspector shows details and editors for the current selection, or a summary of the current view when nothing is selected. Every section in the Inspector is an independent widget that you can collapse, reorder, duplicate or hide from **Edit layout** (see [Arrange the window](../customize/layout.md)). Press ++ctrl+alt+b++ to cycle the Inspector between full, compact and hidden, or press ++tab++ to toggle both sidebars.
 
 ## Selection modes
 

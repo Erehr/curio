@@ -2,7 +2,7 @@
 import { getCurrentWindow } from '../platform/windowFrame.js'
 import { t } from '../shared/i18n.js'
 import { S } from './state.js'
-import { L, cycleLibrary, cycleInspector } from '../layout/arrangement.js'
+import { L, cycleLibrary, cycleInspector, togglePanels } from '../layout/arrangement.js'
 import { saveUi, openPrefs } from './preferences.js'
 import { selectAll, clearSelection, selectOnly, selectRange } from '../library/selection.js'
 import { setScope, goBack, goForward, resetFilters } from '../library/navigation.js'
@@ -119,9 +119,9 @@ function runAction(id) {
     case 'viewer.flip': return viewerMounted() ? flip() : undefined
     case 'viewer.fileBack': return stepFile(-1)
     case 'viewer.fileAhead': return stepFile(1)
-    case 'panel.left': return cycleLibrary()
-    case 'panel.right': return cycleInspector()
-    case 'panel.both': { const both = l.library || l.inspector; l.library = !both; l.inspector = !both; return saveUi() }
+    case 'panel.left': return S.itemWindow ? undefined : cycleLibrary()
+    case 'panel.right': return S.itemWindow ? undefined : cycleInspector()
+    case 'panel.both': return S.itemWindow ? undefined : togglePanels()
     case 'go.tags': S.view = 'tags'; S.viewer = null; return
     case 'cards.larger': if (S.viewer) return zoomStep(1); l.size = Math.min(640, Math.round(l.size * 1.15)); return saveUi()
     case 'cards.smaller': if (S.viewer) return zoomStep(-1); l.size = Math.max(60, Math.round(l.size / 1.15)); return saveUi()
@@ -206,6 +206,8 @@ function runAction(id) {
 }
 
 const isTyping = (t) => !!(t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable || t.closest?.('[role=combobox], [role=listbox], .p-select, .p-listbox')))
+// Unmodified keys (such as Tab or a letter rebound to a panel shortcut) belong to the focused field while typing.
+const hasTypingMod = (e) => e.ctrlKey || e.metaKey || e.altKey || /^F\d+$/.test(e.key)
 
 // Settings → Controls: "open only while Space is held"
 let heldViewer = false
@@ -228,7 +230,7 @@ let modalKey = null
 const noteModal = (e) => (modalKey = document.querySelector(OPEN_OVERLAY) ? e : null)
 
 function onKey(e) {
-  if (e === modalKey || S.recordingKey || S.picker || S.dialogs.action || S.pluginWindow || S.toolWindow) return
+  if (e === modalKey || S.recordingKey || S.picker || S.dialogs.action || S.prefsWindow || S.pluginWindow || S.toolWindow) return
   const t = e.target
   // a focused select or list takes letters and digits as type-ahead
   const typing = isTyping(t)
@@ -281,9 +283,9 @@ function onKey(e) {
       runPlayerAction(id, m)
       return
     }
-  } else if (id && (!typing || typingAllowed(id))) {
+  } else if (id && (!typing || (typingAllowed(id) && hasTypingMod(e)))) {
     e.preventDefault()
-    if (e.repeat && id === 'item.open') return
+    if (e.repeat && (id === 'item.open' || id === 'panel.both')) return
     runAction(id)
     return
   }

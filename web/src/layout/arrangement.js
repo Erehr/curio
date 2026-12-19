@@ -346,8 +346,11 @@ export function watchWindowShape() {
   window.addEventListener('resize', check)
 }
 
+const savedPanels = {}
+
 /** Expanded → compact (icons only) → hidden → expanded. */
 export function cycleLibrary() {
+  delete savedPanels[currentAspect()]
   const l = L()
   if (!l.library) {
     l.library = true
@@ -362,6 +365,7 @@ export function cycleLibrary() {
 
 /** Expanded → icons only → hidden → expanded, as the Library; docked under the grid it has no icons-only form. */
 export function cycleInspector() {
+  delete savedPanels[currentAspect()]
   const l = L()
   if (!l.inspector) {
     l.inspector = true
@@ -370,6 +374,24 @@ export function cycleInspector() {
   else {
     l.inspector = false
     l.inspectorCompact = false
+  }
+  saveUi()
+}
+
+/** Hide whichever sidebars are open and remember them for the next press; when both are already hidden, show both. */
+export function togglePanels() {
+  const a = currentAspect()
+  const l = L()
+  if (l.library || l.inspector) {
+    savedPanels[a] = { library: !!l.library, inspector: !!l.inspector }
+    l.library = false
+    l.inspector = false
+  } else {
+    const prev = savedPanels[a]
+    delete savedPanels[a]
+    const restore = prev && (prev.library || prev.inspector)
+    l.library = restore ? prev.library : true
+    l.inspector = restore ? prev.inspector : true
   }
   saveUi()
 }

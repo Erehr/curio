@@ -10,7 +10,7 @@ On macOS, `Ctrl` shortcuts map to `Cmd` (`⌘`) and `Alt` shortcuts map to `Opti
 |---|---|
 | Cycle Library sidebar | ++ctrl+b++ |
 | Cycle Inspector | ++ctrl+alt+b++ |
-| Toggle both panels | ++ctrl+shift+b++ |
+| Toggle both panels | ++tab++ |
 | Filter Library sidebar | ++ctrl+alt+f++ |
 | Search | ++ctrl+f++ |
 | Toggle Filter bar | ++ctrl+shift+l++ |

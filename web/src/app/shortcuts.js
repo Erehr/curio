@@ -4,13 +4,13 @@ import { S } from './state.js'
 import { t } from '../shared/i18n.js'
 import { keyName } from '../shared/keys.js'
 
-// Defaults follow common desktop conventions: Ctrl+B side bars (code editors), Ctrl+Shift+digit view modes (file managers), Ctrl+Shift+L filters (spreadsheets), [ ] speed and , . frames (media players), R and H turn and mirror (image viewers).
+// Defaults follow common desktop conventions: Ctrl+B side bars (code editors), Tab both panels, Ctrl+Shift+digit view modes (file managers), Ctrl+Shift+L filters (spreadsheets), [ ] speed and , . frames (media players), R and H turn and mirror (image viewers).
 // Ctrl+Alt with a letter is AltGr on many keyboards (ł, ń, ó, ś on Polish ones), so actions that work while typing avoid it.
 export const ACTIONS = [
   // [id, group, default, works while typing]; the names are `shortcuts.actions.<id>` and `shortcuts.groups.<group>` in the catalogs
   ['panel.left', 'view', 'Ctrl+B', true],
   ['panel.right', 'view', 'Ctrl+Alt+B', true],
-  ['panel.both', 'view', 'Ctrl+Shift+B', true],
+  ['panel.both', 'view', 'Tab', true],
   ['go.all', 'view', 'Ctrl+1', true],
   ['go.uncategorized', 'view', 'Ctrl+2', true],
   ['go.untagged', 'view', 'Ctrl+3', true],
