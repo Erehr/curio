@@ -280,10 +280,13 @@ impl Db {
         Ok(removed)
     }
 
-    /// Total stored rows in `field_values` per field id.
-    pub fn field_value_counts(&self) -> DbResult<std::collections::HashMap<i64, i64>> {
-        let mut st = self.conn.prepare("SELECT field_id, count(*) FROM field_values GROUP BY field_id").map_err(e)?;
-        let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).map_err(e)?;
+    /// Total stored rows in `field_values` for each of these fields. Reads the whole table, so it isn't asked for none.
+    pub fn field_value_counts(&self, ids: &[i64]) -> DbResult<std::collections::HashMap<i64, i64>> {
+        if ids.is_empty() {
+            return Ok(Default::default());
+        }
+        let mut st = self.conn.prepare(&format!("SELECT field_id, count(*) FROM field_values WHERE field_id IN ({}) GROUP BY field_id", vec!["?"; ids.len()].join(", "))).map_err(e)?;
+        let rows = st.query_map(params_from_iter(ids.iter()), |r| Ok((r.get(0)?, r.get(1)?))).map_err(e)?;
         rows.collect::<Result<_, _>>().map_err(e)
     }
 

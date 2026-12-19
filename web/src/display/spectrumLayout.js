@@ -294,6 +294,65 @@ export function placeSpectrum(points, aspect, { gap = 0.06, even = 1, snap = tru
   return { n, x, w, row, rows, gap, min, max, folders: island ? { count: island.count, x: island.x, row: island.row, w: island.w, rowStart: island.rowStart, rowEnd: island.rowEnd, halfW: island.halfW } : null }
 }
 
+// the rows of a layout end to end in three arrays, which a worker hands over without copying
+function packRows(A) {
+  const starts = new Float64Array(A.n)
+  const members = new Int32Array(A.n)
+  const offsets = new Int32Array(A.max[1] - A.min[1] + 2)
+  let k = 0
+  for (let y = A.min[1]; y <= A.max[1]; y++) {
+    const r = A.rows.get(y)
+    if (r) {
+      starts.set(r.starts, k)
+      members.set(r.members, k)
+      k += r.members.length
+    }
+    offsets[y - A.min[1] + 1] = k
+  }
+  return { starts, members, offsets }
+}
+
+/** A layout from `buildSpectrum` with its rows to look in again. */
+export function unpackLayout({ packed, ...A }) {
+  const rows = new Map()
+  for (let y = A.min[1]; y <= A.max[1]; y++) {
+    const from = packed.offsets[y - A.min[1]]
+    const to = packed.offsets[y - A.min[1] + 1]
+    if (to > from) rows.set(y, { starts: packed.starts.subarray(from, to), members: packed.members.subarray(from, to) })
+  }
+  return { ...A, rows }
+}
+
+// the disc's row-by-row reading order: the results in it, and the place of each result in it
+function sequence(A, index, ids, aspects) {
+  const order = new Int32Array(A.n)
+  const posOf = new Int32Array(ids.length).fill(-1)
+  const seqIds = new Uint32Array(A.n)
+  const seqAspects = new Float32Array(A.n)
+  A.packed.members.forEach((j, k) => {
+    const i = index[j]
+    order[k] = i
+    posOf[i] = k
+    seqIds[k] = ids[i]
+    seqAspects[k] = aspects[i]
+  })
+  return { order, posOf, results: { ids: seqIds, aspects: seqAspects } }
+}
+
+/** All the view needs of a search: its points (read from `buf`, or the `points` of an earlier build), the layout and its reading order. `ids` and `aspects` are the results'. */
+export function buildSpectrum({ buf, points, ids, aspects, options }) {
+  if (!points) {
+    const at = new Map()
+    for (let i = 0; i < ids.length; i++) at.set(ids[i], i)
+    points = readSpectrum(buf, (id) => at.get(id))
+  }
+  const pointOf = new Int32Array(ids.length).fill(-1)
+  points.index.forEach((i, j) => (pointOf[i] = j))
+  const { rows, ...A } = placeSpectrum(points, (j) => aspects[points.index[j]], options)
+  const layout = { ...A, packed: packRows({ ...A, rows }) }
+  return { points, pointOf, layout, sequence: sequence(layout, points.index, ids, aspects) }
+}
+
 /** Subfolder indices intersecting [x0, x1] × [y0, y1] (units). */
 export function foldersIn(A, x0, y0, x1, y1) {
   const F = A?.folders

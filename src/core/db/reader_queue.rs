@@ -192,11 +192,47 @@ impl Db {
         Ok(n)
     }
 
-    /// The items holding a value of each field, in one pass: each holder has exactly one first value, found in the numbers' index without reading the texts.
-    pub fn value_counts(&self) -> DbResult<HashMap<i64, i64>> {
-        let mut st = self.conn.prepare("SELECT field_id, count(*) FROM field_values WHERE idx = 0 GROUP BY field_id").map_err(e)?;
-        let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).map_err(e)?;
-        rows.collect::<Result<_, _>>().map_err(e)
+    /// The items holding a value of each field, as each holder has exactly one first value: all of them, and by extension those `ext_counts` counts. Both tables are read in item order and counted here, as SQLite would sort every value to group them.
+    pub fn value_counts(&self) -> DbResult<(HashMap<i64, i64>, HashMap<i64, HashMap<String, i64>>)> {
+        let mut exts: Vec<String> = Vec::new();
+        let mut items: Vec<(AssetId, u32)> = Vec::new();
+        {
+            let mut seen: HashMap<String, u32> = HashMap::new();
+            let mut st = self.conn.prepare("SELECT id, ext FROM assets WHERE deleted = 0 AND part_of IS NULL ORDER BY id").map_err(e)?;
+            let mut rows = st.query([]).map_err(e)?;
+            while let Some(r) = rows.next().map_err(e)? {
+                let ext = r.get_ref(1).map_err(e)?.as_str().map_err(e)?;
+                let at = match seen.get(ext) {
+                    Some(i) => *i,
+                    None => {
+                        seen.insert(ext.to_string(), exts.len() as u32);
+                        exts.push(ext.to_string());
+                        exts.len() as u32 - 1
+                    }
+                };
+                items.push((r.get(0).map_err(e)?, at));
+            }
+        }
+        let mut all: HashMap<i64, i64> = HashMap::new();
+        let mut live: HashMap<(i64, u32), i64> = HashMap::new();
+        let mut at = 0;
+        let mut st = self.conn.prepare("SELECT asset_id, field_id FROM field_values WHERE idx = 0 ORDER BY asset_id").map_err(e)?;
+        let mut rows = st.query([]).map_err(e)?;
+        while let Some(r) = rows.next().map_err(e)? {
+            let (id, field): (AssetId, i64) = (r.get(0).map_err(e)?, r.get(1).map_err(e)?);
+            *all.entry(field).or_default() += 1;
+            while items.get(at).is_some_and(|i| i.0 < id) {
+                at += 1;
+            }
+            if let Some((_, ext)) = items.get(at).filter(|i| i.0 == id) {
+                *live.entry((field, *ext)).or_default() += 1;
+            }
+        }
+        let mut by_ext: HashMap<i64, HashMap<String, i64>> = HashMap::new();
+        for ((field, ext), n) in live {
+            by_ext.entry(field).or_default().insert(exts[ext as usize].clone(), n);
+        }
+        Ok((all, by_ext))
     }
 
     /// Items not in the trash by extension; `unread`: only those not read since they came or changed.

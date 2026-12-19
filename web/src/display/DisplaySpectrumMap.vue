@@ -27,22 +27,31 @@ function ensureBase(cv, A, dpr, px, fr) {
   base ||= document.createElement('canvas')
   if (base.width !== px || base.height !== px) base.width = base.height = px
   const g = base.getContext('2d')
+  const { k, ox, oy } = fr
+  // one bitmap, filled here: half a million rectangles drawn one by one held the window up
+  const bitmap = g.createImageData(px, px)
+  const out = new Uint32Array(bitmap.data.buffer)
+  const { rgb } = V
+  const least = Math.max(1, Math.round(dpr))
+  const tall = Math.max(least, Math.round((1 - A.gap) * k * dpr))
+  for (let j = 0; j < A.n; j++) {
+    const x0 = Math.max(0, Math.round((ox + A.x[j] * k) * dpr))
+    const y0 = Math.max(0, Math.round((oy + (A.row[j] - 0.5) * k) * dpr))
+    const x1 = Math.min(px, x0 + Math.max(least, Math.round(A.w[j] * k * dpr)))
+    const y1 = Math.min(px, y0 + tall)
+    const color = 0xff000000 | (rgb[j * 3 + 2] << 16) | (rgb[j * 3 + 1] << 8) | rgb[j * 3]
+    for (let y = y0; y < y1; y++) out.fill(color, y * px + x0, y * px + x1)
+  }
+  g.putImageData(bitmap, 0, 0)
   g.setTransform(dpr, 0, 0, dpr, 0, 0)
-  g.clearRect(0, 0, width.value, width.value)
   const cs = getComputedStyle(cv)
   strokeColor = cs.getPropertyValue('--text').trim() || '#fff'
-  const { k, ox, oy } = fr
   if (A.folders?.count) {
     const F = A.folders
     g.fillStyle = cs.getPropertyValue('--text-faint').trim() || '#888'
     for (let i = 0; i < F.count; i++) {
       g.fillRect(ox + F.x[i] * k, oy + (F.row[i] - 0.5) * k, Math.max(1.5, F.w * k), Math.max(1.5, (1 - A.gap) * k))
     }
-  }
-  const rgb = V.rgb
-  for (let j = 0; j < A.n; j++) {
-    g.fillStyle = `rgb(${rgb[j * 3]},${rgb[j * 3 + 1]},${rgb[j * 3 + 2]})`
-    g.fillRect(ox + A.x[j] * k, oy + (A.row[j] - 0.5) * k, Math.max(1, A.w[j] * k), Math.max(1, (1 - A.gap) * k))
   }
   baseLayout = A
   baseRgb = V.rgb

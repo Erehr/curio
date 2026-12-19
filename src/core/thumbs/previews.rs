@@ -72,7 +72,7 @@ pub fn preview_with_raw(key: &str, src: &Path, ext: &str, kind: AssetKind, max: 
         return Ok(hit);
     }
     let (img, icc, raw_source) = if is_raw {
-        let r = decode_raw(src, max, raw_mode)?;
+        let r = decode_raw(src, max, raw_mode, crate::core::thumbs::raw::For::Viewer)?;
         (r.img, None, Some(r.source))
     } else {
         let (img, r) = decode_full(src, ext, kind, max, handlers, tmp_dir, None)?;

@@ -38,13 +38,31 @@ const sourceGroups = computed(() => groupsOf(fields.value.filter((f) => f.owner 
 const offFields = computed(() => fields.value.filter((f) => f.indexed === false))
 const onCount = (g) => g.items.filter((f) => f.indexed !== false).length
 
+// counting goes through a whole library's values: asked again while it runs, it runs once more at the end
+function oneAtATime(work) {
+  let running = false
+  let again = false
+  return async () => {
+    if (running) return void (again = true)
+    running = true
+    try {
+      do {
+        again = false
+        await work()
+      } while (again)
+    } finally {
+      running = false
+    }
+  }
+}
+
 // coverage: when the page opens, when fields are switched, and after a read ends
 const cov = ref({})
-async function loadCoverage() {
+const loadCoverage = oneAtATime(async () => {
   if (!S.libOpen) return
   const r = await call('field.coverage', {}).catch(() => null)
   if (r) cov.value = Object.fromEntries(r.fields.map((x) => [x.key, x]))
-}
+})
 onMounted(loadCoverage)
 watch(() => fields.value.map((f) => f.key + (f.indexed === false ? '-' : '+')).join(), loadCoverage)
 watch(() => (S.status.jobs || []).map((j) => j.id), (now, before) => before?.some((id) => !now.includes(id)) && loadCoverage())
@@ -198,11 +216,11 @@ const cleanCount = computed(() => (clean.value || []).filter((x) => x.on).reduce
 
 // Orphaned fields: plugin fields left in the database that no installed plugin declares anymore
 const orphans = ref([])
-async function loadOrphans() {
+const loadOrphans = oneAtATime(async () => {
   if (!S.libOpen) return
   const r = await call('field.prune', { dryRun: true }).catch(() => null)
   if (r) orphans.value = r.fields || []
-}
+})
 onMounted(loadOrphans)
 watch(() => [fields.value.map((f) => f.key).join(), props.plugins.map((p) => p.id).join()], loadOrphans)
 const pruneAsk = ref(null)

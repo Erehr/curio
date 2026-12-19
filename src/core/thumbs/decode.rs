@@ -59,7 +59,7 @@ pub(crate) fn decode_full(
         }
         // Camera RAWs without an embedded JPEG (e.g. uncompressed DNG) fall back to full sensor decode.
         if crate::core::thumbs::embedded::raw::handles(ext) {
-            if let Ok(r) = crate::core::thumbs::raw::decode_raw(src, max, crate::core::thumbs::raw::RawPreviewMode::Matched) {
+            if let Ok(r) = crate::core::thumbs::raw::decode_raw(src, max, crate::core::thumbs::raw::RawPreviewMode::Matched, crate::core::thumbs::raw::For::Thumbnail) {
                 return Ok(plain(r.img));
             }
         }

@@ -19,7 +19,7 @@ import AppMenu from '../shared/AppMenu.vue'
 import AppIcon from '../shared/AppIcon.vue'
 import AppFolderPreview from '../shared/AppFolderPreview.vue'
 import HoverPlayer from '../formats/HoverPlayer.vue'
-import { foldersIn, placeSpectrum, pointAt, pointsIn, readSpectrum, stepSpectrum } from './spectrumLayout.js'
+import { buildSpectrum, foldersIn, pointAt, pointsIn, stepSpectrum, unpackLayout } from './spectrumLayout.js'
 import { spectrumView as V, showSpectrum, spectrumCenter, resetSpectrum } from './spectrumView.js'
 import { coverPic, coverColor, ensureSubCovers, retryEmptyCovers, subCoversVer, renameSubfolder, deleteSubfolder, useSubfolders } from './groupLabels.js'
 import { useHoverPlay } from './useHoverPlay.js'
@@ -67,34 +67,85 @@ function hexSpectrum(hex) {
 const subColor = (sub) => coverColor(sub) || hexSpectrum(sub.color)
 
 // ---------------------------------------------------------------- the layout of what the view finds
+// The layout is worked out in a worker, with the last one shown meanwhile: one at a time, then the newest asked for since.
 let seq = 0
 let points = null
-function place() {
-  if (!points) return
-  const aspects = S.results.aspects
-  const list = subs.value
-  const A = placeSpectrum(points, (j) => aspects[points.index[j]], { dark: !!lay.value.spectrumDark, folders: list.length, folderColors: list.map(subColor) })
-  showSpectrum(A, points.rgb, lastKey, { points, pointOf, indexOf, resultsVer: S.resultsVer, results: S.results })
-}
 let lastKey = ''
+let worker = null
+let workerless = false
+let working = null
+let next = null
+function place() {
+  if (points && current()) return build({ points, key: lastKey })
+  // what is being laid out was asked for with the options as they were
+  const asked = next || working
+  if (asked?.results === S.results) build(asked)
+}
+function build({ buf, points, key }) {
+  const list = subs.value
+  const options = { dark: !!lay.value.spectrumDark, folders: list.length, folderColors: list.map(subColor) }
+  next = { buf, points, key, results: S.results, resultsVer: S.resultsVer, options }
+  if (!working) work()
+}
+function work() {
+  working = next
+  next = null
+  const { buf, points, options, results } = working
+  const job = { buf, points, options, ids: results.ids, aspects: results.aspects }
+  // a web view that can't start the worker lays it out here
+  const here = () => {
+    workerless = true
+    worker?.terminate()
+    worker = null
+    // an error after the answer has nothing left to lay out
+    if (!working) return
+    try {
+      built(buildSpectrum(job))
+    } catch (e) {
+      failed(e)
+    }
+  }
+  if (workerless) return here()
+  try {
+    worker ||= new Worker(new URL('./spectrumWorker.js', import.meta.url), { type: 'module' })
+    worker.onmessage = ({ data }) => (data.error ? failed(data.error) : built(data.built))
+    worker.onerror = here
+    worker.postMessage(job)
+  } catch {
+    here()
+  }
+}
+function failed(why) {
+  working = null
+  toast(errorText(why), 'error')
+  if (next) work()
+}
+function built({ points: p, pointOf: at, layout, sequence }) {
+  const { results, resultsVer, key } = working
+  working = null
+  // superseded: another search is on its way, or already asked for
+  if (next) return work()
+  if (results !== S.results) return
+  points = p
+  pointOf = at
+  indexOf = p.index
+  lastKey = key
+  V.missing = results.ids.length - p.n
+  showSpectrum(unpackLayout(layout), p.rgb, key, { points, pointOf, indexOf, sequence, resultsVer, results })
+  loaded.value = true
+  if (S.resultsVer !== resultsVer) placeSoon()
+}
+// cells stand for results as they were when laid out; a new search shows them a moment longer
+const current = () => V.source === S.results
+const idAt = (i) => V.source?.ids[i]
+const liveIndex = (i, id) => (current() ? i : S.results.ids.indexOf(id))
 async function load() {
   const mine = ++seq
   const req = viewRequest()
   try {
     const buf = await call('spectrum_colors', { req })
     if (mine !== seq) return
-    const ids = S.results.ids
-    const at = new Map()
-    for (let i = 0; i < ids.length; i++) at.set(ids[i], i)
-    const p = readSpectrum(buf, (id) => at.get(id))
-    pointOf = new Int32Array(ids.length).fill(-1)
-    p.index.forEach((i, j) => (pointOf[i] = j))
-    indexOf = p.index
-    V.missing = ids.length - p.n
-    points = p
-    lastKey = JSON.stringify(req)
-    place()
-    loaded.value = true
+    build({ buf, key: JSON.stringify(req) })
   } catch (e) {
     if (mine === seq) toast(errorText(e), 'error')
   }
@@ -106,9 +157,11 @@ watch(() => S.results, () => {
   load()
 })
 watch(() => S.resultsVer, () => {
-  if (!points || V.source !== S.results) return
-  if (!placeTimer) placeTimer = setTimeout(() => { placeTimer = null; place() }, 250)
+  if (points && current()) placeSoon()
 })
+function placeSoon() {
+  if (!placeTimer) placeTimer = setTimeout(() => { placeTimer = null; if (current()) place() }, 250)
+}
 watch(() => lay.value.spectrumDark, place)
 watch(() => [subs.value.map((s) => `${s.key}:${s.color || ''}:${s.coverVer || 0}`).join(','), subCoversVer.value], place)
 // the middle of the screen stays over the disc, so it can't be lost off the edge
@@ -144,7 +197,7 @@ const visible = computed(() => {
   void S.itemsVer
   const A = V.layout
   if (!A) return []
-  const out = pointsIn(A, ...around(1)).map((j) => ({ j, i: indexOf[j], id: S.results.ids[indexOf[j]], item: null }))
+  const out = pointsIn(A, ...around(1)).map((j) => ({ j, i: indexOf[j], id: idAt(indexOf[j]), item: null }))
   for (const v of out) v.item = S.items.get(v.id)
   return out
 })
@@ -160,7 +213,7 @@ watch(() => [win.value, V.layout, V.w, V.h], () => {
   const A = V.layout
   if (!A) return
   const js = pointsIn(A, ...around(Math.max(V.w, V.h) / 2))
-  ensureItems(js.map((j) => S.results.ids[indexOf[j]]), js.map((j) => indexOf[j]))
+  ensureItems(js.map((j) => idAt(indexOf[j])), js.map((j) => indexOf[j]))
 }, { immediate: true })
 const plane = computed(() => ({ transform: `translate3d(${Math.round(width.value / 2 - V.x * unit.value)}px, ${Math.round(height.value / 2 - V.y * unit.value)}px, 0)` }))
 function cellStyle(v) {
@@ -207,7 +260,7 @@ function spectrumRange(from, to) {
   const A = V.layout
   const ja = pointOf[from]
   const jb = pointOf[to]
-  if (!A || ja == null || ja < 0 || jb == null || jb < 0) return [S.results.ids[to]]
+  if (!A || ja == null || ja < 0 || jb == null || jb < 0) return [idAt(to)]
   const x0 = Math.min(A.x[ja], A.x[jb]) + 1e-4
   const x1 = Math.max(A.x[ja] + A.w[ja], A.x[jb] + A.w[jb]) - 1e-4
   const y0 = Math.min(A.row[ja], A.row[jb])
@@ -218,7 +271,7 @@ function spectrumRange(from, to) {
     if (!r) continue
     for (let k = 0; k < r.members.length; k++) {
       const j = r.members[k]
-      if (A.x[j] <= x1 && A.x[j] + A.w[j] >= x0) ids.push(S.results.ids[indexOf[j]])
+      if (A.x[j] <= x1 && A.x[j] + A.w[j] >= x0) ids.push(idAt(indexOf[j]))
     }
   }
   return ids
@@ -228,13 +281,18 @@ watch(() => S.scope, () => { firstClickId = null })
 function click(e, i, id) {
   if (e.detail === 1) firstClickId = id
   S.sideFocus = false
+  i = liveIndex(i, id)
+  if (i < 0) return
   if (e.ctrlKey || e.metaKey) toggleSelect(id, i)
-  else if (e.shiftKey) selectRange(i, { range: spectrumRange })
+  // while a new search is laid out, the places between belong to the one before
+  else if (e.shiftKey && current()) selectRange(i, { range: spectrumRange })
   else selectOnly(id, i)
 }
 function dbl(e, i, id) {
   if (e.detail >= 2 && firstClickId !== id) return
   firstClickId = null
+  i = liveIndex(i, id)
+  if (i < 0) return
   selectOnly(id, i)
   if (S.ui.doubleClick === 'app') openItem(id, 'open')
   else openViewer(i, id)
@@ -254,7 +312,7 @@ function dragItems(e, i, id) {
   beginDrag(e, { type: 'items', ids: ids(), from, root, trashed }, () => `${ids().length} item(s)`, {
     count: () => ids().length,
     onStart: () => {
-      if (!selSet.value.has(id)) selectOnly(id, i)
+      if (!selSet.value.has(id)) selectOnly(id, liveIndex(i, id))
       hoverId.value = null
       S.drag = true
     },
@@ -265,7 +323,7 @@ function dragItems(e, i, id) {
   })
 }
 function context(e, i, id) {
-  if (!selSet.value.has(id)) selectOnly(id, i)
+  if (!selSet.value.has(id)) selectOnly(id, liveIndex(i, id))
   menu.value.show(e)
 }
 
@@ -299,7 +357,7 @@ function pan(e) {
     if (moved || ev.type !== 'pointerup') return
     const i = pointIndex(ev)
     if (i == null) return
-    const id = S.results.ids[i]
+    const id = idAt(i)
     if (S.ui.middleClick === 'window') unreadable(id) || call('open_item_window', { ids: [id] }).catch((err) => toast(errorText(err), 'error'))
     else if (S.ui.middleClick === 'app') openItem(id, 'open')
   }
@@ -331,7 +389,7 @@ function rubberBand(e, onItem = false) {
     const [ax, ay] = toUnits(band.value.x, band.value.y)
     const [bx, by] = toUnits(band.value.x + band.value.w, band.value.y + band.value.h)
     const set = new Set(base)
-    if (V.layout) for (const j of pointsIn(V.layout, ax, ay, bx, by)) set.add(S.results.ids[indexOf[j]])
+    if (V.layout) for (const j of pointsIn(V.layout, ax, ay, bx, by)) set.add(idAt(indexOf[j]))
     S.selected = [...set]
   }
   const up = () => {
@@ -376,7 +434,7 @@ function wheel(e) {
 function reveal(i, center = false) {
   const j = pointOf[i]
   const A = V.layout
-  if (j == null || j < 0 || !A) return
+  if (j == null || j < 0 || !A || !current()) return
   const x0 = A.x[j]
   const x1 = x0 + A.w[j]
   const y0 = A.row[j] - 0.5 + A.gap / 2
@@ -402,7 +460,7 @@ function reveal(i, center = false) {
 }
 function step(from, dx, dy) {
   const A = V.layout
-  if (!A?.n) return null
+  if (!A?.n || !current()) return null
   // nothing chosen: the picture nearest the middle of the screen
   if (from == null || pointOf[from] < 0) {
     let cand = pointsIn(A, V.x - V.w / 2, V.y - V.h / 2, V.x + V.w / 2, V.y + V.h / 2)
@@ -439,7 +497,7 @@ watch(() => S.scrollTo, (v) => {
   V.y = cy
 }, { immediate: true })
 watch(() => [S.revealAt, V.layout], ([i, A]) => {
-  if (i == null || !A) return
+  if (i == null || !A || !current()) return
   S.revealAt = null
   reveal(i, true)
 }, { immediate: true })
@@ -470,6 +528,9 @@ onMounted(() => {
 onBeforeUnmount(() => {
   dragOff?.()
   clearTimeout(placeTimer)
+  worker?.terminate()
+  working = next = null
+  seq++
   ro?.disconnect()
   if (!S.viewer) resetSpectrum()
 })

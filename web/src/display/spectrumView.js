@@ -11,48 +11,20 @@ export function spectrumCenter(A) {
   return A?.n || A?.folders?.count ? [(A.min[0] + A.max[0]) / 2, (A.min[1] + A.max[1]) / 2] : [0, 0]
 }
 
-function spectrumSequence(A, indexOf, results) {
-  const n = A?.n || 0
-  const posOf = new Int32Array(results?.ids?.length || 0).fill(-1)
-  if (!n || !indexOf?.length || !results?.ids?.length) {
-    return { order: new Int32Array(0), posOf, results: { ids: new Uint32Array(0), aspects: new Float32Array(0) } }
-  }
-  const order = new Int32Array(n)
-  const ids = new Uint32Array(n)
-  const aspects = new Float32Array(n)
-  let k = 0
-  for (let y = A.min[1]; y <= A.max[1]; y++) {
-    const r = A.rows.get(y)
-    if (!r) continue
-    for (const j of r.members) {
-      const i = indexOf[j]
-      order[k] = i
-      ids[k] = results.ids[i]
-      aspects[k] = results.aspects[i]
-      posOf[i] = k
-      k++
-    }
-  }
-  return { order: order.subarray(0, k), posOf, results: { ids: ids.subarray(0, k), aspects: aspects.subarray(0, k) } }
-}
-
 /** A new layout: the same search keeps its place while returning from the viewer; a new search or a switch into Spectrum starts in the middle. */
-export function showSpectrum(layout, rgb, key, meta = null) {
+export function showSpectrum(layout, rgb, key, meta) {
   const hasAny = (A) => !!(A?.n || A?.folders?.count)
   const wasEmpty = !hasAny(spectrumView.layout)
   spectrumView.layout = markRaw(layout)
   spectrumView.rgb = markRaw(rgb)
-  if (meta) {
-    const seq = spectrumSequence(layout, meta.indexOf, meta.results)
-    spectrumView.order = markRaw(seq.order)
-    spectrumView.posOf = markRaw(seq.posOf)
-    spectrumView.results = markRaw(seq.results)
-    spectrumView.source = markRaw(meta.results)
-    spectrumView.points = markRaw(meta.points)
-    spectrumView.pointOf = markRaw(meta.pointOf)
-    spectrumView.indexOf = markRaw(meta.indexOf)
-    spectrumView.resultsVer = meta.resultsVer
-  }
+  spectrumView.order = markRaw(meta.sequence.order)
+  spectrumView.posOf = markRaw(meta.sequence.posOf)
+  spectrumView.results = markRaw(meta.sequence.results)
+  spectrumView.source = markRaw(meta.results)
+  spectrumView.points = markRaw(meta.points)
+  spectrumView.pointOf = markRaw(meta.pointOf)
+  spectrumView.indexOf = markRaw(meta.indexOf)
+  spectrumView.resultsVer = meta.resultsVer
   if (key !== spectrumView.key || (wasEmpty && hasAny(layout))) {
     const [cx, cy] = spectrumCenter(layout)
     spectrumView.x = cx

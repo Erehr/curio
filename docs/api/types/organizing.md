@@ -92,7 +92,7 @@ Per-field extraction progress returned by [`field.coverage`](../operations/field
 | Property | Type | Description |
 |---|---|---|
 | `key` | `string` | Field key. |
-| `withValue` | `number` | Items currently holding a stored value. |
+| `withValue` | `number` | Items holding a value, among those `applies` counts. For a field that is off, every stored value, including those of items in the trash. |
 | `applies` | `number` | Total files matching the field's active readers. |
 | `waiting` | `number` | Files queued or awaiting extraction. |
 | `failed` | `number` | Files on which a reader reported an error. |

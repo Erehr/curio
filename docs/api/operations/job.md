@@ -171,7 +171,7 @@ Cancel a running job. If the job was started by [`process.run`](process.md#proce
   <span class="curio-badge">MCP: job_list</span>
 </div>
 
-List all currently running jobs plus jobs that ended within the last **10 minutes**. Plugins see only their own jobs; web/MCP callers see all jobs.
+List all currently running jobs plus jobs that ended within the last **10 minutes**. Plugins see only their own jobs; web/MCP callers see the jobs of every open library they may use.
 
 **Parameters** None (`{}`).
 

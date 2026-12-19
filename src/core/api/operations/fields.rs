@@ -284,7 +284,7 @@ pub(super) struct FieldKeys {
 pub(super) fn field_coverage(c: &Ctx, p: FieldKeys) -> ApiResult {
     let readers = with_library(c.host, |lib| Ok(lib.contributions().readers)).map_err(bad)?;
     read(c.host, |db| {
-        let (values, exts, unread, queued, failed) = (db.value_counts()?, db.ext_counts(false)?, db.ext_counts(true)?, db.reader_counts(false)?, db.reader_counts(true)?);
+        let ((stored, values), exts, unread, queued, failed) = (db.value_counts()?, db.ext_counts(false)?, db.ext_counts(true)?, db.reader_counts(false)?, db.reader_counts(true)?);
         let known = db.known_readers();
         let mut out = Vec::new();
         for f in db.fields()?.into_iter().filter(|f| known.iter().any(|r| r.fills(&f.key)) && p.keys.as_ref().is_none_or(|k| k.contains(&f.key))) {
@@ -297,9 +297,9 @@ pub(super) fn field_coverage(c: &Ctx, p: FieldKeys) -> ApiResult {
             let sum = |m: &HashMap<String, i64>| if every { m.values().sum() } else { of.iter().map(|e| m.get(*e).copied().unwrap_or(0)).sum::<i64>() };
             let applies = sum(&exts);
             let by = |m: &HashMap<String, i64>| own.iter().map(|r| m.get(&r.id).copied().unwrap_or(0)).sum::<i64>();
-            // items in the trash keep their values, and a value can be set by hand on a file no reader applies to: never more than there are files
-            let held = values.get(&f.id).copied().unwrap_or(0);
-            out.push(json!({ "key": f.key, "withValue": if f.indexed { held.min(applies) } else { held }, "applies": applies, "waiting": (by(&queued) + sum(&unread)).min(applies), "failed": by(&failed).min(applies) }));
+            // of a field switched off, every value it still stores, the trash's too: what cleaning up would look at
+            let held = if f.indexed { values.get(&f.id).map_or(0, &sum) } else { stored.get(&f.id).copied().unwrap_or(0) };
+            out.push(json!({ "key": f.key, "withValue": held, "applies": applies, "waiting": (by(&queued) + sum(&unread)).min(applies), "failed": by(&failed).min(applies) }));
         }
         Ok(json!({ "fields": out }))
     })
@@ -403,16 +403,14 @@ pub(super) fn field_prune(c: &Ctx, p: FieldPrune) -> ApiResult {
             entry.insert(f.key.clone());
         }
     }
-    let (all_fields, counts) = read(c.host, |db| Ok((db.fields()?, db.field_value_counts()?)))?;
-    let orphans: Vec<(FieldDef, i64)> = all_fields
-        .into_iter()
-        .filter(|f| f.owner != "user" && !declared.contains(&f.key))
-        .filter(|f| p.keys.as_ref().is_none_or(|keys| keys.contains(&f.key)))
-        .map(|f| {
+    let orphans: Vec<(FieldDef, i64)> = read(c.host, |db| {
+        let gone: Vec<FieldDef> = db.fields()?.into_iter().filter(|f| f.owner != "user" && !declared.contains(&f.key) && p.keys.as_ref().is_none_or(|keys| keys.contains(&f.key))).collect();
+        let counts = db.field_value_counts(&gone.iter().map(|f| f.id).collect::<Vec<_>>())?;
+        Ok(gone.into_iter().map(|f| {
             let n = counts.get(&f.id).copied().unwrap_or(0);
             (f, n)
-        })
-        .collect();
+        }).collect())
+    })?;
     let mut removed = 0usize;
     let mut removed_values = 0usize;
     if !p.dry_run {

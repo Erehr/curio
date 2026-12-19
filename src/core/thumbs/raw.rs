@@ -2,6 +2,7 @@
 
 use std::path::Path;
 use image::{DynamicImage, GenericImageView, GrayImage, RgbImage};
+use parking_lot::{Condvar, Mutex};
 use rawler::imgop::develop::{Intermediate, RawDevelop};
 
 /// Per-request RAW display policy (never stored in global decoder state).
@@ -45,7 +46,51 @@ const MAX_RAW_PIXELS: usize = 256_000_000;
 /// Embedded previews smaller than this on their long edge are treated as tiny thumbnails for full viewer display.
 const MIN_EMBEDDED_VIEWER_LONG: u32 = 480;
 
-pub fn decode_raw(path: &Path, max: u32, mode: RawPreviewMode) -> Result<RawRendered, String> {
+/// Who wants a RAW: the viewer, which someone is looking at, or a thumbnail, which waits for it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum For {
+    Viewer,
+    Thumbnail,
+}
+
+/// Developing a sensor takes hundreds of megabytes for a moment, so one is developed at a time however many workers ask.
+struct Gate {
+    busy: bool,
+    viewers: usize,
+}
+
+static GATE: (Mutex<Gate>, Condvar) = (Mutex::new(Gate { busy: false, viewers: 0 }), Condvar::new());
+
+struct Turn;
+
+impl Turn {
+    fn take(who: For) -> Turn {
+        let (gate, freed) = &GATE;
+        let mut g = gate.lock();
+        if who == For::Viewer {
+            g.viewers += 1;
+            while g.busy {
+                freed.wait(&mut g);
+            }
+            g.viewers -= 1;
+        } else {
+            while g.busy || g.viewers > 0 {
+                freed.wait(&mut g);
+            }
+        }
+        g.busy = true;
+        Turn
+    }
+}
+
+impl Drop for Turn {
+    fn drop(&mut self) {
+        GATE.0.lock().busy = false;
+        GATE.1.notify_all();
+    }
+}
+
+pub fn decode_raw(path: &Path, max: u32, mode: RawPreviewMode, who: For) -> Result<RawRendered, String> {
     if mode == RawPreviewMode::Embedded {
         if let Some(img) = crate::core::thumbs::embedded::raw::preview(path, max) {
             let (w, h) = img.dimensions();
@@ -53,14 +98,14 @@ pub fn decode_raw(path: &Path, max: u32, mode: RawPreviewMode) -> Result<RawRend
                 return Ok(RawRendered { img, source: "embedded" });
             }
             // Tiny thumbnail embedded inside RAW: try full decode, keeping the tiny preview only if decoding fails.
-            if let Ok(full) = develop_raw(path, RawPreviewMode::Matched) {
+            if let Ok(full) = develop_raw(path, RawPreviewMode::Matched, who) {
                 return Ok(full);
             }
             return Ok(RawRendered { img, source: "embedded" });
         }
-        return develop_raw(path, RawPreviewMode::Matched);
+        return develop_raw(path, RawPreviewMode::Matched, who);
     }
-    match develop_raw(path, mode) {
+    match develop_raw(path, mode, who) {
         Ok(r) => Ok(r),
         Err(err) => {
             if let Some(img) = crate::core::thumbs::embedded::raw::preview(path, max) {
@@ -71,7 +116,9 @@ pub fn decode_raw(path: &Path, max: u32, mode: RawPreviewMode) -> Result<RawRend
     }
 }
 
-fn develop_raw(path: &Path, mode: RawPreviewMode) -> Result<RawRendered, String> {
+fn develop_raw(path: &Path, mode: RawPreviewMode, who: For) -> Result<RawRendered, String> {
+    // first, so it is given back after everything below is freed
+    let _turn = Turn::take(who);
     let raw = rawler::decode_file(path).map_err(|e| format!("RAW decode failed: {e}"))?;
     if raw.width == 0 || raw.height == 0 || raw.width > MAX_RAW_SIDE || raw.height > MAX_RAW_SIDE || raw.width.saturating_mul(raw.height) > MAX_RAW_PIXELS {
         return Err("RAW dimensions exceed limit".into());
