@@ -44,7 +44,7 @@ Every built-in field and alias recognized by Curio's query language, plus how cu
 | `url`<br>*Aliases:* `source`, `source_url`, `link` | Text | `url CONTAINS "pixiv.net"` |
 | `tag`<br>*Alias:* `tags` | Multi-value text (tag names) | `tags HAS ALL (sky, cloud)` |
 | `tag_count`<br>*Alias:* `tagcount` | Integer (number of attached tags) | `tag_count = 0` |
-| `folder`<br>*Aliases:* `folders`, `collection`, `collections` | Multi-value text (folder names) or folder ID | `folder IN ("Concept art", Finals)` |
+| `folder`<br>*Aliases:* `folders`, `collection`, `collections` | Multi-value text (folder names, folder UUIDs or numeric IDs; includes subfolders) | `folder IN ("Concept art", Finals)` |
 | `folder_color`<br>*Alias:* `folder_colour` | Hex `#rrggbb` or `"var(--accent)"` (direct folders only) | `folder_color = "#e5686b"` |
 
 ## Storage

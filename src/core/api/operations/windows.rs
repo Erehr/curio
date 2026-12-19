@@ -275,7 +275,7 @@ pub(super) fn view_set_filters(c: &Ctx, p: Filters) -> ApiResult {
     let tags = read(c.host, |db| db.tags())?;
     let tag_names = |refs: &[TagRef]| -> Result<Vec<String>, ApiError> { Ok(tag_ids(c, refs)?.into_iter().filter_map(|id| tags.iter().find(|t| t.id == id).map(|t| t.name.clone())).collect()) };
     let folders = read(c.host, |db| db.folders())?;
-    let folder_names = |ids: &[i64]| -> Result<Vec<String>, ApiError> { ids.iter().map(|id| folders.iter().find(|f| f.id == *id).map(|f| f.name.clone()).ok_or_else(|| not_found(format!("There is no folder {id}")))).collect() };
+    let folder_uids = |ids: &[i64]| -> Result<Vec<String>, ApiError> { ids.iter().map(|id| folders.iter().find(|f| f.id == *id).map(|f| f.uid.clone()).ok_or_else(|| not_found(format!("There is no folder {id}")))).collect() };
     if let Some(r) = p.ratings.iter().find(|r| !(0..=5).contains(*r)) {
         return Err(bad(format!("A rating is 0 to 5, not {r}")));
     }
@@ -299,7 +299,7 @@ pub(super) fn view_set_filters(c: &Ctx, p: Filters) -> ApiResult {
     let exts: Vec<String> = p.exts.iter().map(|e| e.trim().trim_start_matches('.').to_lowercase()).filter(|e| !e.is_empty()).collect();
     let f = json!({
         "tags": tag_names(&p.tags)?, "tagsNot": tag_names(&p.tags_not)?, "tagRule": rule, "untagged": p.untagged.then_some(true),
-        "folders": folder_names(&p.folders)?, "foldersNot": folder_names(&p.folders_not)?,
+        "folders": folder_uids(&p.folders)?, "foldersNot": folder_uids(&p.folders_not)?,
         "ratings": p.ratings, "favorite": p.favorite, "explicit": p.explicit, "kinds": p.kinds, "exts": exts, "color": color, "shapes": p.shapes, "addedWithin": p.added_within,
         "addedFrom": filter_day("addedFrom", &p.added_from)?, "addedTo": filter_day("addedTo", &p.added_to)?,
         "modifiedFrom": filter_day("modifiedFrom", &p.modified_from)?, "modifiedTo": filter_day("modifiedTo", &p.modified_to)?,

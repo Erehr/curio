@@ -16,10 +16,10 @@ import Checkbox from 'openvue/checkbox'
 import VirtualScroller from 'openvue/virtualscroller'
 
 // The popups for adding tags and folders.
-// S.picker = { kind: 'tags' | 'folders', ids, x, y, above?, value?, onToggle?, byId?, onClose? }:
+// S.picker = { kind: 'tags' | 'folders', ids, x, y, above?, value?, onToggle?, byId?, byUid?, onClose? }:
 //   `above`, when set, is where its bottom edge goes instead of its top at `y`, and `end` where its right edge goes instead of its left at `x`;
 //   with `ids` a click adds to or removes from those items at once;
-//   with `value`/`onToggle` it picks values for a filter (nothing is created): tag names, and folder names or, with `byId`, numbers.
+//   with `value`/`onToggle` it picks values for a filter (nothing is created): tag names, and folder names or, with `byId`/`byUid`, numeric ids or stable UUIDs.
 //   `onClose` runs once it closes or another takes its place.
 // Keep the last picker snapshot alive during its leave animation so its layout and rows do not collapse while fading out.
 const shown = shallowRef(null)
@@ -204,12 +204,13 @@ const childrenOf = computed(() => {
 })
 const folderById = computed(() => new Map(folders.value.map((f) => [f.id, f])))
 const parentName = (f) => folderById.value.get(f.parent_id)?.name || ''
+const folderKey = (f) => (P.value?.byUid ? f.uid : P.value?.byId || !forFilter.value ? f.id : f.name)
 function treeRows() {
   const out = []
   const walk = (parent, depth) => {
     for (const f of childrenOf.value.get(parent) || []) {
       const kids = (childrenOf.value.get(f.id) || []).length > 0
-      out.push({ type: 'folder', key: 'f' + f.id, id: f.id, name: f.name, depth, icon: f.icon, color: f.color, parent: parentName(f), kids })
+      out.push({ type: 'folder', key: 'f' + f.id, id: f.id, uid: f.uid, name: f.name, depth, icon: f.icon, color: f.color, parent: parentName(f), kids })
       if (kids && !collapsed[f.id]) walk(f.id, depth + 1)
     }
   }
@@ -218,13 +219,18 @@ function treeRows() {
 }
 const folderRows = computed(() => {
   const term = q.value.trim()
-  const plain = (f, extra = {}) => ({ type: 'folder', key: (extra.recent ? 'r' : 'f') + f.id, id: f.id, name: f.name, depth: 0, icon: f.icon, color: f.color, parent: parentName(f), ...extra })
+  const plain = (f, extra = {}) => ({ type: 'folder', key: (extra.recent ? 'r' : 'f') + f.id, id: f.id, uid: f.uid, name: f.name, depth: 0, icon: f.icon, color: f.color, parent: parentName(f), ...extra })
   if (term) {
     return folders.value.filter((f) => fuzzy(f.name, term)).sort((a, b) => fuzzyRank(a.name, term) - fuzzyRank(b.name, term)).map((f) => plain(f))
   }
   const byId = folderById.value
   if (tab.value === 'selected') {
-    const selected = forFilter.value && !P.value?.byId ? folders.value.filter((f) => wasChecked(f.name)) : [...new Set([...atOpen.value.checked, ...checked])].map((id) => byId.get(id)).filter(Boolean)
+    const selected = forFilter.value && (P.value?.byUid || !P.value?.byId)
+      ? folders.value.filter((f) => {
+          const k = folderKey(f)
+          return wasChecked(k) || excluded.has(k) || atOpen.value.excluded.has(k)
+        })
+      : [...new Set([...atOpen.value.checked, ...checked, ...atOpen.value.excluded, ...excluded])].map((id) => byId.get(id)).filter(Boolean)
     return selected.map((f) => plain(f))
   }
   const recent = atOpen.value.recentFolders.map((id) => byId.get(id)).filter(Boolean)
@@ -332,7 +338,8 @@ const point = (idx) => {
   moved.value = true
 }
 const canExclude = computed(() => !!P.value?.onExclude)
-const isExcluded = (r) => canExclude.value && (r.type === 'untagged' ? untaggedOn.value === false : excluded.has(r.name))
+const rowVal = (r) => (r.type === 'folder' ? folderKey(r) : r.name)
+const isExcluded = (r) => canExclude.value && (r.type === 'untagged' ? untaggedOn.value === false : excluded.has(rowVal(r)))
 function exclude(e, r) {
   e?.preventDefault()
   e?.stopPropagation()
@@ -340,7 +347,7 @@ function exclude(e, r) {
     untaggedOn.value = untaggedOn.value === false ? null : false
     return P.value.onUntagged(untaggedOn.value)
   }
-  const v = r.name
+  const v = rowVal(r)
   if (excluded.has(v)) excluded.delete(v)
   else {
     checked.delete(v)
@@ -348,7 +355,7 @@ function exclude(e, r) {
   }
   P.value.onExclude(v)
 }
-const isChecked = (r) => (r.type === 'untagged' ? untaggedOn.value === true : r.type === 'tag' ? checked.has(r.name) : forFilter.value && !P.value?.byId ? checked.has(r.name) : checked.has(r.id))
+const isChecked = (r) => (r.type === 'untagged' ? untaggedOn.value === true : checked.has(rowVal(r)))
 
 async function toggle(r) {
   const p = P.value
@@ -374,7 +381,7 @@ async function toggle(r) {
     return
   }
   if (p.onToggle) {
-    const v = r.type === 'folder' && p.byId ? r.id : r.name
+    const v = rowVal(r)
     if (checked.has(v)) checked.delete(v)
     else {
       checked.add(v)
@@ -607,7 +614,7 @@ function toggleStar(e, r) {
               <span v-if="P.onPick" class="ficon"><AppIcon :name="it.row.icon || 'folder'" :size="18" :style="{ color: it.row.color || undefined }" /><AppIcon v-if="it.row.recent" name="clock" :size="10" class="badge" /></span>
               <span v-if="!q" class="ellipsis grow">{{ it.row.name }}</span>
               <span v-else class="ellipsis grow"><AppHighlight :text="it.row.name" :q="q" /></span>
-              <span v-if="it.row.parent && q" class="parent ellipsis">{{ it.row.parent }}</span>
+              <span v-if="it.row.parent && (q || it.row.recent || tab === 'selected')" class="parent ellipsis">{{ it.row.parent }}</span>
               <button v-if="it.row.kids && !q" class="icon-btn caret" @click.stop="collapsed[it.row.id] = !collapsed[it.row.id]"><AppIcon :name="collapsed[it.row.id] ? 'chevron-right' : 'chevron-down'" :size="14" /></button>
             </div>
           </template>

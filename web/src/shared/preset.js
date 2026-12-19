@@ -128,11 +128,12 @@ export const Preset = definePreset(Aura, {
     // set into a menu, a dialog or a page, the picker is its square and strip without a frame of their own
     colorpicker: { css: () => `.p-colorpicker .p-colorpicker-panel.p-colorpicker-panel-inline { background: transparent; border: 0; } .p-colorpicker-color-handle { border-radius: ${ROUND}; } ${OVERLAY_ANIM}` },
     // drawn as the popovers, menus and messages are: their background and border, no arrow
+    // OpenVue's Tooltip hardcodes a 250 ms JS fadeIn on .p-tooltip's inline opacity; pin .p-tooltip opacity and animate .p-tooltip-text with --anim so tooltips match every other overlay and reduced motion.
     tooltip: {
       root: { padding: `${g(0.35)} ${g(0.56)}`, shadow: 'none' },
       colorScheme: both({ root: { background: 'var(--surface)', color: 'var(--text)' } }),
       // a name and its keys stay on one line; a long tooltip without keys still wraps cleanly at word boundaries without OpenVue's inline fit-content shrinking short labels at the window edge
-      css: () => `.p-tooltip { width: max-content !important; } .p-tooltip-text { font-size: 0.85rem; border: 1px solid var(--float-border); word-break: normal; overflow-wrap: break-word; } .p-tooltip .p-tooltip-arrow { display: none; } .p-tooltip:has(.tip-keys) { max-width: 28rem; }`,
+      css: () => `@keyframes curio-tip-in { from { opacity: 0; } to { opacity: 1; } } .p-tooltip { width: max-content !important; opacity: 1 !important; } .p-tooltip-text { font-size: 0.85rem; border: 1px solid var(--float-border); word-break: normal; overflow-wrap: break-word; animation: curio-tip-in var(--anim) ease-out; } .p-tooltip .p-tooltip-arrow { display: none; } .p-tooltip:has(.tip-keys) { max-width: 28rem; }`,
     },
     // no arrow: a popover opens as close under its button as a menu or a list does; one holding a list with a search at its top (`list-pop`) leaves the edges to them
     popover: { root: { gutter: '2px' }, css: () => `.p-popover::before, .p-popover::after { display: none; } .p-popover.list-pop .p-popover-content { padding: 0; } ${OVERLAY_ANIM}` },

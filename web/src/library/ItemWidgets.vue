@@ -5,7 +5,7 @@ import InputText from 'openvue/inputtext'
 import InputGroup from 'openvue/inputgroup'
 import InputGroupAddon from 'openvue/inputgroupaddon'
 import Textarea from 'openvue/textarea'
-import { tagTint, openPicker } from '../tags/tags.js'
+import { tagTint, openPicker, folderPath, folderPathTip } from '../tags/tags.js'
 import { S } from '../app/state.js'
 import { L } from '../layout/arrangement.js'
 import { saveUi } from '../app/preferences.js'
@@ -345,7 +345,7 @@ const partTip = (p) => (p.status === 'Ok' ? p.name : p.status === 'Offline' ? t(
 
       <ItemHistogram v-else-if="type === 'w.histogram'" :item="a" :mode="histMode" />
 
-      <InputText v-else-if="type === 'w.name'" id="item-name" v-model="name" class="field big" :readonly="!canRename" @blur="saveName" @keydown.enter="$event.target.blur()" v-tooltip.bottom="{ value: canRename ? $t('inspector.fileName') : $t('inspector.nameReadOnly'), showDelay: 800 }" />
+      <InputText v-else-if="type === 'w.name'" id="item-name" v-model="name" class="field big" :readonly="!canRename" :aria-label="$t('inspector.fileName')" @blur="saveName" @keydown.enter="$event.target.blur()" v-tooltip.bottom="canRename ? undefined : { value: $t('inspector.nameReadOnly'), showDelay: 800 }" />
       <Textarea v-else-if="type === 'w.annotation'" ref="noteEl" v-model="note" class="field" rows="2" :placeholder="sum && sum.annotation == null ? $t('inspector.notesDiffer') : $t('inspector.notes')" @blur="saveNote" @pointerup="commitNoteHeight($event.target)" />
 
       <InputGroup v-else-if="type === 'w.url'">
@@ -357,14 +357,14 @@ const partTip = (p) => (p.status === 'Ok' ? p.name : p.status === 'Offline' ? t(
         <div v-if="tagList.length" class="chips">
           <template v-for="t in tagList" :key="t.id">
           <InputText v-if="renamingTag?.id === t.id" v-model="renamingTag.name" v-focus class="chip-rename" size="small" @keydown.enter="$event.target.blur()" @keydown.esc="renamingTag = null" @blur="finishTagRename" />
-          <AppChip v-else class="chip-link" removable corner @contextmenu.prevent="tagCtx($event, t)" :style="tagTint(t.name)" v-tooltip="many ? $t('inspector.onAll') : undefined" @mousedown.middle.prevent @auxclick.prevent="$event.button === 1 && edit.removeTag(targets(), t.id)" @remove="edit.removeTag(targets(), t.id)"><span @click="filterByTag(t.name, $event.ctrlKey || $event.metaKey)">{{ t.name }}</span></AppChip>
+          <AppChip v-else class="chip-link" removable corner @contextmenu.prevent="tagCtx($event, t)" :style="tagTint(t.name)" v-tooltip="many ? $t('inspector.onAll') : undefined" @remove="edit.removeTag(targets(), t.id)"><span @click="filterByTag(t.name, $event.ctrlKey || $event.metaKey)">{{ t.name }}</span></AppChip>
           </template>
         </div>
       </template>
 
       <template v-else-if="type === 'w.folders'">
         <div v-if="folderList.length" class="chips">
-          <AppChip v-for="f in folderList" :key="f.id" class="chip-link" removable corner v-tooltip="many ? $t('inspector.containsAll') : undefined" @mousedown.middle.prevent @auxclick.prevent="$event.button === 1 && edit.folder('unadd', { id: f.id, ids: targets() })" @remove="edit.folder('unadd', { id: f.id, ids: targets() })"><span @click="($event.ctrlKey || $event.metaKey) ? filterByFolder(f.name, true) : setScope('folder', f.id)">{{ f.name }}</span></AppChip>
+          <AppChip v-for="f in folderList" :key="f.id" class="chip-link" removable corner v-tooltip="many ? (f.parent_id != null ? { value: `${folderPath(f)} · ${$t('inspector.containsAll')}`, showDelay: 800 } : $t('inspector.containsAll')) : folderPathTip(f)" @remove="edit.folder('unadd', { id: f.id, ids: targets() })"><span @click="($event.ctrlKey || $event.metaKey) ? filterByFolder(f.uid || f.name, true) : setScope('folder', f.id)">{{ f.name }}</span></AppChip>
         </div>
       </template>
 

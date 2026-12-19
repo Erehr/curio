@@ -155,6 +155,7 @@ declare namespace Curio {
 
   interface Folder {
     id: number;
+    uid: string;
     parentId: number | null;
     name: string;
     color: string | null;

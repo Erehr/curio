@@ -8,7 +8,7 @@ import InputText from 'openvue/inputtext'
 import Button from 'openvue/button'
 import Checkbox from 'openvue/checkbox'
 import { S } from '../app/state.js'
-import { openPicker, tagTint } from '../tags/tags.js'
+import { openPicker, tagTint, folderLabel, folderPathTip } from '../tags/tags.js'
 import AppIcon from '../shared/AppIcon.vue'
 import AppChip from '../shared/AppChip.vue'
 import { t } from '../shared/i18n.js'
@@ -30,7 +30,6 @@ const starsName = (o) => o[1] ?? t('settings.autoImport.rule.noRating')
 const actionLabel = (k) => t(`settings.autoImport.rule.actions.${k}`)
 const fieldType = (id) => FIELDS.find((f) => f[0] === id)?.[1] || 'text'
 const opsFor = (id) => (fieldType(id) === 'text' ? TEXT_OPS : NUM_OPS)
-const folderById = (id) => S.sidebar.folders.find((f) => f.id === id)
 
 function parseSizeValue(raw) {
   const s = String(raw || '').trim()
@@ -217,11 +216,11 @@ function save() {
             <Select :modelValue="ak" :options="availableActions(ak)" optionLabel="l" optionValue="v" class="col-action" @update:modelValue="(v) => changeAction(idx, v)" />
             <div class="grow act-val">
               <div v-if="ak === 'folder'" class="pickbox" tabindex="0" role="button" @click="chooseFolder($event)" @keydown.enter.space.prevent="chooseFolder($event)">
-                <AppChip v-if="draft.folder" :label="folderById(draft.folder)?.name || '?'" removable @click.stop @remove="draft.folder = null" />
+                <AppChip v-if="draft.folder" :label="folderLabel(draft.folder)" v-tooltip="folderPathTip(draft.folder)" removable @remove="draft.folder = null" />
                 <span v-else class="faint">{{ $t('settings.autoImport.rule.unchanged') }}</span>
               </div>
               <div v-else-if="ak === 'tags'" class="pickbox" tabindex="0" role="button" @click="chooseTags($event)" @keydown.enter.space.prevent="chooseTags($event)">
-                <AppChip v-for="tag in draft.tags" :key="tag" :label="tag" :style="tagTint(tag)" removable @click.stop @remove="draft.tags.splice(draft.tags.indexOf(tag), 1)" />
+                <AppChip v-for="tag in draft.tags" :key="tag" :label="tag" :style="tagTint(tag)" removable @remove="draft.tags.splice(draft.tags.indexOf(tag), 1)" />
                 <span v-if="!draft.tags?.length" class="faint">{{ $t('actions.dialog.chooseTags') }}</span>
               </div>
               <Select v-else-if="ak === 'rating'" v-model="draft.rating" :options="STARS" :optionLabel="starsName" :optionValue="(o) => o[0]" class="full" />

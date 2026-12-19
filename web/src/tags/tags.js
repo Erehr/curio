@@ -20,6 +20,61 @@ export function tagTint(name) {
   return c ? { '--tint': c } : {}
 }
 
+// ------------------------------------------------------------------ folder refs and labels
+
+const folderById = computed(() => new Map(S.sidebar.folders.map((x) => [x.id, x])))
+const folderByUid = computed(() => new Map(S.sidebar.folders.filter((x) => x.uid).map((x) => [x.uid, x])))
+const folderNameCount = computed(() => {
+  const m = new Map()
+  for (const f of S.sidebar.folders) {
+    const k = f.name.toLowerCase()
+    m.set(k, (m.get(k) || 0) + 1)
+  }
+  return m
+})
+
+/** Folder by numeric id, stable UUID or unique case-insensitive name. */
+export function folderByRef(ref) {
+  if (typeof ref === 'number') return folderById.value.get(ref) || null
+  if (ref == null || ref === '') return null
+  const s = String(ref)
+  const hit = folderByUid.value.get(s)
+  if (hit) return hit
+  const lo = s.toLowerCase()
+  return folderNameCount.value.get(lo) === 1 ? S.sidebar.folders.find((f) => f.name.toLowerCase() === lo) || null : null
+}
+
+function folderTrail(f) {
+  const parts = []
+  let cur = f
+  for (let i = 0; cur && i < 64; i++) {
+    parts.unshift(cur.name)
+    cur = cur.parent_id != null ? folderById.value.get(cur.parent_id) : null
+  }
+  return parts
+}
+
+const FOLDER_PATH_TIP_DELAY = 800
+
+/** Full path of a folder or folder ref ("Photos / Screenshots / PC"). */
+export function folderPath(ref) {
+  const f = typeof ref === 'object' && ref ? ref : folderByRef(ref)
+  return f ? folderTrail(f).join(' / ') : ''
+}
+
+/** Delayed full-path tooltip for nested folders only; undefined for top-level folders. */
+export function folderPathTip(ref) {
+  const f = typeof ref === 'object' && ref ? ref : folderByRef(ref)
+  return f && f.parent_id != null ? { value: folderPath(f), showDelay: FOLDER_PATH_TIP_DELAY } : undefined
+}
+
+/** Display name of a folder or folder ref. */
+export function folderLabel(ref) {
+  const f = typeof ref === 'object' && ref ? ref : folderByRef(ref)
+  if (!f) return typeof ref === 'number' ? '?' : String(ref ?? '?')
+  return f.name
+}
+
 // ------------------------------------------------------------------ tag and folder popups
 
 /** How wide the popup is: the Tags one is as narrow as a filter's list without its groups pane. */

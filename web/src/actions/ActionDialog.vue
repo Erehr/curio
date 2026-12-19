@@ -10,7 +10,7 @@ import InputGroupAddon from 'openvue/inputgroupaddon'
 import Message from 'openvue/message'
 import { S } from '../app/state.js'
 import { call } from '../platform/ipc.js'
-import { openPicker, tagTint } from '../tags/tags.js'
+import { openPicker, tagTint, folderLabel, folderPathTip } from '../tags/tags.js'
 import { saveUi } from '../app/preferences.js'
 import { STEP_TYPES, newStep, saveActions, stepValue } from './actions.js'
 import { keyHolders, pluginActions } from '../plugins/pluginActions.js'
@@ -84,19 +84,17 @@ function pickTags(e, step) {
   })
 }
 function pickFolders(e, step) {
-  const names = () => step.folders.map((id) => S.sidebar.folders.find((f) => f.id === id)?.name).filter(Boolean)
   openPicker('folders', e, {
-    value: names(),
-    onToggle: (name) => {
-      const f = S.sidebar.folders.find((x) => x.name === name)
-      if (!f) return
-      const i = step.folders.indexOf(f.id)
+    byId: true,
+    value: [...step.folders],
+    onToggle: (id) => {
+      const i = step.folders.indexOf(id)
       if (i >= 0) step.folders.splice(i, 1)
-      else step.folders.push(f.id)
+      else step.folders.push(id)
     },
   })
 }
-const folderName = (id) => S.sidebar.folders.find((f) => f.id === id)?.name || '?'
+const folderName = (id) => folderLabel(id)
 function dragStep(e, i) {
   beginDrag(e, {
     drop: (t, zone) => {
@@ -185,11 +183,11 @@ const stepTypes = computed(() => [...STEP_TYPES.map(([id, value]) => [id, t(`act
             <span class="grip" @pointerdown="dragStep($event, i)"><AppIcon name="grip-vertical" :size="16" class="faint" /></span>
             <Select v-model="s.type" :options="stepTypes" :optionLabel="(o) => o[1]" :optionValue="(o) => o[0]" :class="stepValue(s.type) ? 'step-type' : 'grow'" />
             <div v-if="stepValue(s.type) === 'tags'" class="pickbox" tabindex="0" role="button" @click="pickTags($event, s)" @keydown.enter.space.prevent="pickTags($event, s)">
-              <AppChip v-for="tag in s.tags" :key="tag" :label="tag" :style="tagTint(tag)" removable @click.stop @remove="s.tags.splice(s.tags.indexOf(tag), 1)" />
+              <AppChip v-for="tag in s.tags" :key="tag" :label="tag" :style="tagTint(tag)" removable @remove="s.tags.splice(s.tags.indexOf(tag), 1)" />
               <span v-if="!s.tags.length" class="faint">{{ $t('actions.dialog.chooseTags') }}</span>
             </div>
             <div v-else-if="stepValue(s.type) === 'folders'" class="pickbox" tabindex="0" role="button" @click="pickFolders($event, s)" @keydown.enter.space.prevent="pickFolders($event, s)">
-              <AppChip v-for="f in s.folders" :key="f" :label="folderName(f)" removable @click.stop @remove="s.folders.splice(s.folders.indexOf(f), 1)" />
+              <AppChip v-for="f in s.folders" :key="f" :label="folderName(f)" v-tooltip="folderPathTip(f)" removable @remove="s.folders.splice(s.folders.indexOf(f), 1)" />
               <span v-if="!s.folders.length" class="faint">{{ $t('actions.dialog.chooseFolders') }}</span>
             </div>
             <template v-else-if="stepValue(s.type) === 'rating'">

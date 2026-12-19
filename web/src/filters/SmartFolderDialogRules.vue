@@ -7,7 +7,8 @@ import { fieldIcon, groupFields } from './query.js'
 import AppIcon from '../shared/AppIcon.vue'
 import AppGroupedSelect from '../shared/AppGroupedSelect.vue'
 import SmartFolderDialogRuleValue from './SmartFolderDialogRuleValue.vue'
-import { BUILTIN_PROPS, OPS, opLabel, propLabel, allProps, newGroup, newRule, ruleKey, ruleType, pairedField, fitValue, QUERY_PROP } from './smartRules.js'
+import { BUILTIN_PROPS, OPS, opLabel, propLabel, allProps, newGroup, newRule, ruleKey, ruleType, pairedField, fitValue, isListRule, QUERY_PROP } from './smartRules.js'
+import { folderByRef } from '../tags/tags.js'
 
 // Flat list of rule groups joined by AND; removing every group turns the smart folder into a container for its subfolders.
 const props = defineProps({ groups: { type: Array, required: true }, emptyText: { type: String, default: '' } })
@@ -43,7 +44,12 @@ function changeProp(r) {
   Object.assign(r, newRule(r.prop, ALL_PROPS.value))
 }
 function changeOp(r) {
+  const wasList = Array.isArray(r.value)
   fitValue(r)
+  if (typeOf(r) === 'folders') {
+    if (wasList && !isListRule(r)) r.value = folderByRef(r.value)?.name ?? r.value
+    else if (!wasList && isListRule(r)) r.value = r.value.map((v) => folderByRef(v)?.uid ?? v)
+  }
   if (typeOf(r) === 'date') {
     r.value = ''
     r.value2 = ''

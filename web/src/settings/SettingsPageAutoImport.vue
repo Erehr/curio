@@ -8,7 +8,7 @@ import ToggleSwitch from 'openvue/toggleswitch'
 import Tag from 'openvue/tag'
 import Message from 'openvue/message'
 import { S } from '../app/state.js'
-import { openPicker, tagTint } from '../tags/tags.js'
+import { openPicker, tagTint, folderLabel, folderPathTip } from '../tags/tags.js'
 import { toast } from '../app/notify.js'
 import { call, errorText, saidText } from '../platform/ipc.js'
 import AppIcon from '../shared/AppIcon.vue'
@@ -189,7 +189,7 @@ async function runWatch(w) {
 }
 function summary(w) {
   const parts = []
-  parts.push(w.folder && folderById(w.folder) ? t('settings.autoImport.summary.to', { folder: folderById(w.folder).name }) : t('settings.autoImport.summary.noFolder'))
+  parts.push(w.folder && folderById(w.folder) ? t('settings.autoImport.summary.to', { folder: folderLabel(w.folder) }) : t('settings.autoImport.summary.noFolder'))
   if (w.tags.length) parts.push(t('settings.autoImport.summary.tags', { count: w.tags.length }, w.tags.length))
   if (w.rules.length) parts.push(t('settings.autoImport.summary.rules', { count: w.rules.length }, w.rules.length))
   if (['transfer', 'move', 'delete', 'keep'].includes(w.after)) parts.push(t(`settings.autoImport.summary.after.${w.after}`))
@@ -202,7 +202,7 @@ function ruleSummary(r) {
   const condText = t('settings.autoImport.rule.condCount', { count: condCount }, condCount)
   if (r.skip) return `${condText} → ${t('settings.autoImport.rule.skip')}`
   const acts = []
-  if (r.folder && folderById(r.folder)) acts.push(folderById(r.folder).name)
+  if (r.folder && folderById(r.folder)) acts.push(folderLabel(r.folder))
   if (r.tags?.length) acts.push(t('settings.autoImport.summary.tags', { count: r.tags.length }, r.tags.length))
   if (r.rating > 0) acts.push('★'.repeat(r.rating))
   if (r.note) acts.push(t('settings.autoImport.rule.note'))
@@ -295,11 +295,11 @@ const allOn = computed({ get: () => !!cfg.value?.enabled, set: (v) => (cfg.value
                   <Select :modelValue="ok" :options="availableOpts(w, ok)" optionLabel="l" optionValue="v" class="opt-sel" @update:modelValue="(v) => changeOpt(w, idx, v)" />
                   <div class="grow opt-val">
                     <div v-if="ok === 'folder'" class="pickbox" tabindex="0" role="button" @click="chooseFolder($event, w)" @keydown.enter.space.prevent="chooseFolder($event, w)">
-                      <AppChip v-if="w.folder" :label="folderById(w.folder)?.name || '?'" removable @click.stop @remove="w.folder = null" />
+                      <AppChip v-if="w.folder" :label="folderLabel(w.folder)" v-tooltip="folderPathTip(w.folder)" removable @remove="w.folder = null" />
                       <span v-else class="faint">{{ $t('settings.autoImport.watch.chooseFolder') }}</span>
                     </div>
                     <div v-else-if="ok === 'tags'" class="pickbox" tabindex="0" role="button" @click="chooseTags($event, w)" @keydown.enter.space.prevent="chooseTags($event, w)">
-                      <AppChip v-for="tag in w.tags" :key="tag" :label="tag" :style="tagTint(tag)" removable @click.stop @remove="w.tags.splice(w.tags.indexOf(tag), 1)" />
+                      <AppChip v-for="tag in w.tags" :key="tag" :label="tag" :style="tagTint(tag)" removable @remove="w.tags.splice(w.tags.indexOf(tag), 1)" />
                       <span v-if="!w.tags?.length" class="faint">{{ $t('actions.dialog.chooseTags') }}</span>
                     </div>
                     <Select v-else-if="ok === 'subfolders'" v-model="w.subfolders" :options="SUB" :optionLabel="subName" :optionValue="(o) => o[0]" class="full" />

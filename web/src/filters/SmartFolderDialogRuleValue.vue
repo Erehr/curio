@@ -9,7 +9,7 @@ import { S } from '../app/state.js'
 import { call } from '../platform/ipc.js'
 import { SHAPES, KINDS, SIZE_UNITS, DURATION_UNITS, AGE_UNITS, ruleKey, isListRule } from './smartRules.js'
 import { formatFieldText } from './query.js'
-import { openPicker, tagTint } from '../tags/tags.js'
+import { openPicker, tagTint, folderByRef, folderLabel, folderPathTip } from '../tags/tags.js'
 import AppChip from '../shared/AppChip.vue'
 import AppIcon from '../shared/AppIcon.vue'
 import { LOOK_COLORS, colorName } from '../sidebar/sidebar.js'
@@ -40,10 +40,24 @@ const choices = computed(() => {
 const hidden = computed(() => r.value.op.startsWith('IS '))
 const units = computed(() => (props.type === 'size' ? SIZE_UNITS : props.type === 'duration' ? DURATION_UNITS : r.value.op === 'WITHIN' ? AGE_UNITS : null))
 const listed = computed(() => (props.type === 'tags' || props.type === 'folders') && isListRule(r.value))
-// the window's own Tags or Folders picker, ticking the names this row holds
+const chipLabel = (v) => (props.type === 'folders' ? folderLabel(v) : v)
+const chipTip = (v) => (props.type === 'folders' ? folderPathTip(v) : undefined)
+// the window's own Tags or Folders picker: tag names, or stable folder UUIDs so same-named folders stay distinct
 function pick(e) {
-  const names = r.value.value
-  openPicker(props.type, e, { value: [...names], onToggle: (name) => (names.includes(name) ? names.splice(names.indexOf(name), 1) : names.push(name)) })
+  const vals = r.value.value
+  if (props.type === 'folders') {
+    openPicker('folders', e, {
+      byUid: true,
+      value: vals.map((v) => folderByRef(v)?.uid ?? v),
+      onToggle: (uid) => {
+        const idx = vals.findIndex((v) => v === uid || folderByRef(v)?.uid === uid)
+        if (idx >= 0) vals.splice(idx, 1)
+        else vals.push(uid)
+      },
+    })
+    return
+  }
+  openPicker(props.type, e, { value: [...vals], onToggle: (name) => (vals.includes(name) ? vals.splice(vals.indexOf(name), 1) : vals.push(name)) })
 }
 const dateInput = computed(() => props.type === 'date' && r.value.op !== 'WITHIN')
 const isHex = computed(() => /^#[0-9a-f]{6}$/i.test(String(r.value.value)))
@@ -82,7 +96,7 @@ const fromDate = (d) => (d instanceof Date ? `${d.getFullYear()}-${pad(d.getMont
       </template>
     </template>
     <div v-else-if="listed" class="pickbox" tabindex="0" role="button" @click="pick" @keydown.enter.space.prevent="pick">
-      <AppChip v-for="n in r.value" :key="n" :label="n" :style="type === 'tags' ? tagTint(n) : undefined" removable @click.stop @remove="r.value.splice(r.value.indexOf(n), 1)" />
+      <AppChip v-for="n in r.value" :key="n" :label="chipLabel(n)" :style="type === 'tags' ? tagTint(n) : undefined" v-tooltip="chipTip(n)" removable @remove="r.value.splice(r.value.indexOf(n), 1)" />
       <span v-if="!r.value.length" class="faint">{{ type === 'tags' ? $t('filters.value.chooseTags') : $t('filters.value.chooseFolders') }}</span>
     </div>
 

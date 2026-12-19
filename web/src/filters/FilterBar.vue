@@ -16,7 +16,7 @@ import { S, emptyFilters, DEFAULT_UI } from '../app/state.js'
 import { saveUi } from '../app/preferences.js'
 import { requestSearch, viewRequest } from '../library/results.js'
 import { filterQuery, fullQuery, storeSavedFilters, fieldPickActive, filterKindOf, formatFieldText, indexedFields, ownerName, ownerIcon, fieldIcon, groupFields } from './query.js'
-import { openPicker } from '../tags/tags.js'
+import { openPicker, folderByRef, folderLabel, folderPath } from '../tags/tags.js'
 import { resetFilters } from '../library/navigation.js'
 import { withKey } from '../app/shortcuts.js'
 import { LOOK_COLORS, colorName } from '../sidebar/sidebar.js'
@@ -287,7 +287,7 @@ function chipText(p) {
     case 'ext': return named(f.exts.map(extName), f.extsNot.map(extName))
     case 'shape': return named(f.shapes.map((v) => (v === 'custom' ? (f.ratioW && f.ratioH ? `${f.ratioW}:${f.ratioH}` : t('filters.bar.customShape')) : shapeName(v))), f.shapesNot.map(shapeName))
     case 'tags': return [f.untagged === true ? t('filters.chips.untagged') : f.untagged === false ? '-' + t('filters.chips.untagged') : '', named(f.tags, f.tagsNot)].filter(Boolean).join(', ')
-    case 'folder': return named(f.folders, f.foldersNot)
+    case 'folder': return named(f.folders.map(folderLabel), f.foldersNot.map(folderLabel))
     case 'folderColor': return named(f.folderColors.map(folderColorName), f.folderColorsNot.map(folderColorName))
     case 'rating': return [
       named(f.ratings.map((r) => (r ? r + '\u2605' : t('filters.value.none'))), f.ratingsNot.map((r) => (r ? r + '\u2605' : t('filters.value.none')))),
@@ -334,13 +334,24 @@ function open(e, id) {
   // tags and folders use the same popups as adding them to items
   if (id === 'tags' || id === 'folder') {
     pop.value.hide()
-    const list = id === 'tags' ? f.tags : f.folders
-    const not = id === 'tags' ? f.tagsNot : f.foldersNot
-    openPicker(id === 'tags' ? 'tags' : 'folders', { currentTarget: target }, {
-      value: [...list],
-      excluded: [...not],
-      onToggle: (v) => pick(list, not, v),
-      onExclude: (v) => pick(not, list, v),
+    const isFolder = id === 'folder'
+    const list = isFolder ? f.folders : f.tags
+    const not = isFolder ? f.foldersNot : f.tagsNot
+    const norm = (arr) => (isFolder ? arr.map((v) => folderByRef(v)?.uid ?? v) : [...arr])
+    const toggleRef = (a, b, v) => {
+      const find = (arr) => arr.findIndex((x) => x === v || (isFolder && folderByRef(x)?.uid === v))
+      const bi = find(b)
+      if (bi >= 0) b.splice(bi, 1)
+      const ai = find(a)
+      if (ai >= 0) a.splice(ai, 1)
+      else a.push(v)
+    }
+    openPicker(isFolder ? 'folders' : 'tags', { currentTarget: target }, {
+      ...(isFolder ? { byUid: true } : {}),
+      value: norm(list),
+      excluded: norm(not),
+      onToggle: (v) => toggleRef(list, not, v),
+      onExclude: (v) => toggleRef(not, list, v),
       onClose: () => trying.value === id && (trying.value = null),
       ...(id === 'tags'
         ? { rule: f.tagRule, onRule: (v) => (f.tagRule = v), untagged: f.untagged, onUntagged: (v) => (f.untagged = v) }
@@ -501,7 +512,7 @@ watch(() => filterQuery(), () => requestSearch(150))
 
 <template>
   <div ref="bar" class="filterbar" :class="mode">
-    <button v-for="(p, i) in pinned" :key="p.id" class="fchip" :class="{ on: active(p.id), open: openId === p.id || S.picker?.anchor?.dataset?.filter === p.id }" :data-filter="p.id" :data-drop="p.extra ? undefined : 'fpin:' + i" @pointerdown="!p.extra && $event.button === 0 && dragPin($event, i)" @mousedown.middle.prevent @auxclick.prevent="$event.button === 1 && active(p.id) && clearOne(p.id)" @click="open($event, p.id)">
+    <button v-for="(p, i) in pinned" :key="p.id" class="fchip" :class="{ on: active(p.id), open: openId === p.id || S.picker?.anchor?.dataset?.filter === p.id }" :data-filter="p.id" :data-drop="p.extra ? undefined : 'fpin:' + i" v-tooltip.bottom="p.id === 'folder' && [...f.folders, ...f.foldersNot].some((v) => folderByRef(v)?.parent_id != null) ? { value: named(f.folders.map((v) => folderPath(v) || folderLabel(v)), f.foldersNot.map((v) => folderPath(v) || folderLabel(v))), showDelay: 800 } : undefined" @pointerdown="!p.extra && $event.button === 0 && dragPin($event, i)" @mousedown.middle.prevent @auxclick.prevent="$event.button === 1 && active(p.id) && clearOne(p.id)" @click="open($event, p.id)">
       <span v-if="p.id === 'color'" class="rainbow" :class="{ solid: f.color && f.color !== 'grayscale', gray: f.color === 'grayscale' }" :style="f.color && f.color !== 'grayscale' ? { background: f.color } : {}" />
       <AppIcon v-else :name="p.icon" :size="17" />
       <template v-if="chipText(p)"><span class="chip-picked ellipsis">{{ chipText(p) }}</span></template>

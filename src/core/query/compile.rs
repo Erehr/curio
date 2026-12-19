@@ -578,6 +578,104 @@ impl<'a> Compiler<'a> {
         })
     }
 
+    /// Seed predicate on `folders n` matching one folder by stable UUID, numeric row ID or case-insensitive name.
+    fn folder_seed(&mut self, v: &Val, how: &str) -> String {
+        if how == "eq" {
+            if let Val::Num(n, None, _) = v {
+                if n.fract() == 0.0 {
+                    return format!("n.id = {}", self.p(Value::Integer(*n as i64)));
+                }
+            }
+            let text = v.as_text();
+            if crate::core::model::uid_bytes(&text).is_some() {
+                return format!("n.uid = uid_bytes({})", self.ptext(&text));
+            }
+            let wide = has_wide_case(&text);
+            let folded = if wide { fold_text(&text) } else { text };
+            let col = if wide { "fold_text(n.name)" } else { "n.name" };
+            let p = self.ptext(&folded);
+            return format!("{col} = {p} COLLATE NOCASE");
+        }
+        let text = v.as_text();
+        let wide = has_wide_case(&text);
+        let folded = if wide { fold_text(&text) } else { text };
+        let col = if wide { "fold_text(n.name)" } else { "n.name" };
+        let pat = match how {
+            "starts" => format!("{}%", escape_like(&folded)),
+            _ => format!("%{}%", escape_like(&folded)),
+        };
+        let p = self.ptext(&pat);
+        format!("{col} LIKE {p} ESCAPE '\\'")
+    }
+
+    /// Items belonging to any folder matching `seed_where` or any of its subfolders.
+    /// Negative full-library queries use uncorrelated `NOT IN` so SQLite expands the recursive folder tree once instead of per asset row.
+    fn folder_subtree(&mut self, seed_where: &str, neg: bool) -> String {
+        let cte = format!("WITH RECURSIVE sub(id) AS (SELECT n.id FROM folders n WHERE {seed_where} UNION SELECT fo.id FROM folders fo JOIN sub ON fo.parent_id = sub.id)");
+        if neg {
+            if self.cat.few {
+                format!("NOT EXISTS ({cte} SELECT 1 FROM asset_folders x WHERE x.asset_id = a.id AND x.folder_id IN (SELECT id FROM sub))")
+            } else {
+                format!("a.id NOT IN ({cte} SELECT x.asset_id FROM asset_folders x WHERE x.folder_id IN (SELECT id FROM sub))")
+            }
+        } else {
+            let own = self.own("x.asset_id");
+            format!("a.id IN ({cte} SELECT x.asset_id FROM asset_folders x WHERE x.folder_id IN (SELECT id FROM sub){own})")
+        }
+    }
+
+    /// Folder membership: matches by UUID, numeric ID or name, always including descendants of matched folders.
+    fn folder_cond(&mut self, op: &Op, v: &Val) -> Result<String, String> {
+        Ok(match op {
+            Op::Eq | Op::Similar => {
+                let s = self.folder_seed(v, "eq");
+                self.folder_subtree(&s, false)
+            }
+            Op::Ne => {
+                let s = self.folder_seed(v, "eq");
+                self.folder_subtree(&s, true)
+            }
+            Op::Contains => {
+                let s = self.folder_seed(v, "contains");
+                self.folder_subtree(&s, false)
+            }
+            Op::Starts => {
+                let s = self.folder_seed(v, "starts");
+                self.folder_subtree(&s, false)
+            }
+            Op::NotContains => {
+                let s = self.folder_seed(v, "contains");
+                self.folder_subtree(&s, true)
+            }
+            Op::In | Op::HasAll | Op::HasNone | Op::NotIn => {
+                let items = v.items();
+                if items.is_empty() {
+                    return Err(EMPTY_LIST.into());
+                }
+                match op {
+                    Op::In => {
+                        let seeds: Vec<String> = items.iter().map(|x| self.folder_seed(x, "eq")).collect();
+                        self.folder_subtree(&seeds.join(" OR "), false)
+                    }
+                    Op::HasAll => {
+                        let parts: Vec<String> = items.iter().map(|x| {
+                            let s = self.folder_seed(x, "eq");
+                            self.folder_subtree(&s, false)
+                        }).collect();
+                        format!("({})", parts.join(" AND "))
+                    }
+                    _ => {
+                        let seeds: Vec<String> = items.iter().map(|x| self.folder_seed(x, "eq")).collect();
+                        self.folder_subtree(&seeds.join(" OR "), true)
+                    }
+                }
+            }
+            Op::Empty => "NOT EXISTS (SELECT 1 FROM asset_folders x WHERE x.asset_id = a.id)".into(),
+            Op::NotEmpty => "EXISTS (SELECT 1 FROM asset_folders x WHERE x.asset_id = a.id)".into(),
+            _ => return Err(format!("Operator {op:?} doesn't apply to folders")),
+        })
+    }
+
     /// In a folder of that colour (a CSS colour as the folder keeps it, `var(--accent)` for the theme's); a coloured folder's subfolders count only with that colour themselves.
     fn folder_color(&mut self, op: &Op, v: &Val) -> Result<String, String> {
         let one = |c: &mut Self, x: &Val, neg: bool| c.set_one_by("asset_folders", "folder_id", "folders", "color", &x.as_text(), "eq", neg);
@@ -731,7 +829,7 @@ impl<'a> Compiler<'a> {
                 format!("a.deleted = {}", if b { 1 } else { 0 })
             }
             Builtin::Tag => self.set_cond("asset_tags", "tag_id", "tags", op, v)?,
-            Builtin::Folder => self.set_cond("asset_folders", "folder_id", "folders", op, v)?,
+            Builtin::Folder => self.folder_cond(op, v)?,
             Builtin::FolderColor => self.folder_color(op, v)?,
             Builtin::Root => {
                 let (path, label) = (self.string_cond("path", &Op::Contains, v)?, self.string_cond("label", &Op::Contains, v)?);
