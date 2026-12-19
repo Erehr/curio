@@ -56,8 +56,8 @@ pub enum Op {
 pub enum Val {
     None,
     Str(String),
-    /// number with optional unit suffix (kb, mb, gb, s, m, h, d, w)
-    Num(f64, Option<String>),
+    /// number with optional unit suffix (kb, mb, gb, s, m, h, d, w), and as it was written: an identifier such as 00123 is compared by its characters
+    Num(f64, Option<String>, String),
     List(Vec<Val>),
     Pair(Box<Val>, Box<Val>),
 }
@@ -66,13 +66,7 @@ impl Val {
     pub fn as_text(&self) -> String {
         match self {
             Val::Str(s) => s.clone(),
-            Val::Num(n, u) => {
-                let mut s = if n.fract() == 0.0 && n.abs() < 1e15 { format!("{}", *n as i64) } else { format!("{n}") };
-                if let Some(u) = u {
-                    s.push_str(u);
-                }
-                s
-            }
+            Val::Num(_, _, written) => written.clone(),
             Val::None => String::new(),
             Val::List(v) => v.iter().map(|x| x.as_text()).collect::<Vec<_>>().join(","),
             Val::Pair(a, b) => format!("{}..{}", a.as_text(), b.as_text()),

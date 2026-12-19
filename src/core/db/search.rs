@@ -701,7 +701,7 @@ impl Db {
             }
             Scope::SmartFolder(id) | Scope::SmartBucket(id, _) => {
                 wh.push("a.deleted = 0".into());
-                // a subfolder narrows what its parents find; one without rules finds what its subfolders find together, or everything when grouped dynamically
+                // a subfolder narrows what its parents find
                 let mut chain = self.smart_folder_rules(*id)?;
                 let own = chain.pop().unwrap_or_default();
                 for q in chain.iter().filter(|q| !q.trim().is_empty()) {
@@ -710,12 +710,7 @@ impl Db {
                     params.extend(c.params);
                 }
                 let gb = self.smart_group_by(*id)?;
-                let (sql, ps) = if own.trim().is_empty() {
-                    let (g, gp) = self.smart_group(*id, cat, 0)?;
-                    if g == "0" && gb.is_some() { ("1".into(), vec![]) } else { (g, gp) }
-                } else {
-                    query::compile::compile_str(&own, cat).map(|c| (c.sql, c.params))?
-                };
+                let (sql, ps) = self.smart_own(*id, &own, gb.as_deref(), cat, 0)?;
                 wh.push(sql);
                 params.extend(ps);
                 if let Scope::SmartBucket(_, val) = scope {
@@ -725,11 +720,6 @@ impl Db {
                     };
                     wh.push(bsql);
                     params.extend(bps);
-                } else if let Some(gb) = gb.as_deref() {
-                    if let Some((hsql, hps)) = self.smart_has_group_value_cond(gb, cat) {
-                        wh.push(hsql);
-                        params.extend(hps);
-                    }
                 }
             }
         }

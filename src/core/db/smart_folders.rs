@@ -46,19 +46,37 @@ impl Db {
         Ok(out)
     }
 
-    /// What a smart folder without rules finds: anything one of its subfolders finds, each by its own rules or, without them, by its own subfolders; nothing when it has none.
-    pub(super) fn smart_group(&self, id: i64, cat: &FieldCatalog, depth: usize) -> DbResult<(String, Vec<Value>)> {
-        let kids: Vec<(i64, String)> = {
-            let mut st = self.conn.prepare_cached("SELECT id, query FROM smart_folders WHERE parent_id = ? AND id <> ? ORDER BY sort_order").map_err(e)?;
-            let rows = st.query_map(params![id, id], |r| Ok((r.get(0)?, r.get(1)?))).map_err(e)?;
+    /// What a smart folder finds among the items its parents do: its own rules, everything when it has none but groups them, or else anything one of its subfolders finds. With grouping, only items that fall into one of its groups.
+    pub(super) fn smart_own(&self, id: i64, rules: &str, group_by: Option<&str>, cat: &FieldCatalog, depth: usize) -> DbResult<(String, Vec<Value>)> {
+        let (sql, mut params) = if !rules.trim().is_empty() {
+            query::compile::compile_str(rules, cat).map(|c| (c.sql, c.params))?
+        } else if group_by.is_some() {
+            ("1".into(), vec![])
+        } else {
+            self.smart_union(id, cat, depth)?
+        };
+        Ok(match group_by.and_then(|gb| self.smart_has_group_value_cond(gb, cat)) {
+            Some((has, ps)) => {
+                params.extend(ps);
+                (format!("({sql} AND {has})"), params)
+            }
+            None => (sql, params),
+        })
+    }
+
+    /// Anything one of a smart folder's subfolders finds; nothing when it has none.
+    fn smart_union(&self, id: i64, cat: &FieldCatalog, depth: usize) -> DbResult<(String, Vec<Value>)> {
+        let kids: Vec<(i64, String, Option<String>)> = {
+            let mut st = self.conn.prepare_cached("SELECT id, query, NULLIF(group_by, '') FROM smart_folders WHERE parent_id = ? AND id <> ? ORDER BY sort_order").map_err(e)?;
+            let rows = st.query_map(params![id, id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).map_err(e)?;
             rows.collect::<Result<_, _>>().map_err(e)?
         };
         let mut parts = Vec::new();
         let mut params = Vec::new();
         // a damaged tree that loops back ends here
         if depth < 64 {
-            for (kid, q) in kids {
-                let (sql, ps) = if q.trim().is_empty() { self.smart_group(kid, cat, depth + 1)? } else { query::compile::compile_str(&q, cat).map(|c| (c.sql, c.params))? };
+            for (kid, q, gb) in kids {
+                let (sql, ps) = self.smart_own(kid, &q, gb.as_deref(), cat, depth + 1)?;
                 if sql != "0" {
                     parts.push(format!("({sql})"));
                     params.extend(ps);
@@ -169,11 +187,17 @@ impl Db {
         self.add_tags_new(&matched, tags)
     }
 
-    /// Tags added to items matching this smart folder now and on future updates. Returns every item that gained at least one tag, including cascades.
-    pub fn set_smart_folder_auto_tags(&self, id: i64, tags: &[String]) -> DbResult<Vec<AssetId>> {
+    /// Saves the tags a smart folder gives, without giving them yet. Answers them cleaned.
+    pub fn store_smart_folder_auto_tags(&self, id: i64, tags: &[String]) -> DbResult<Vec<String>> {
         let clean: Vec<String> = tags.iter().map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
         let json = if clean.is_empty() { None } else { serde_json::to_string(&clean).ok() };
         self.conn.execute("UPDATE smart_folders SET auto_tags = ? WHERE id = ?", params![json, id]).map_err(e)?;
+        Ok(clean)
+    }
+
+    /// Tags added to items matching this smart folder now and on future updates. Returns every item that gained at least one tag, including cascades.
+    pub fn set_smart_folder_auto_tags(&self, id: i64, tags: &[String]) -> DbResult<Vec<AssetId>> {
+        let clean = self.store_smart_folder_auto_tags(id, tags)?;
         if clean.is_empty() {
             return Ok(Vec::new());
         }

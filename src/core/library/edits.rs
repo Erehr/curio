@@ -628,7 +628,7 @@ pub struct SmartArgs {
     pub auto_tags: Option<Vec<String>>,
 }
 
-/// `update` keeps the current name or query when one is not given.
+/// `update` keeps what is not given, and gives the tags once, as the folder is after it.
 pub fn smart_op(db: &Db, op: &str, a: SmartArgs) -> DbResult<Changed> {
     let mut moved = false;
     let mut tagged = Vec::new();
@@ -636,8 +636,9 @@ pub fn smart_op(db: &Db, op: &str, a: SmartArgs) -> DbResult<Changed> {
         "create" => {
             let new_id = db.create_smart_folder_in(a.name.as_deref().unwrap_or("Smart folder"), a.query.as_deref().unwrap_or(""), a.parent, a.group_by.as_deref(), a.group_min)?;
             if let Some(tags) = &a.auto_tags {
-                tagged = db.set_smart_folder_auto_tags(new_id, tags)?;
-            } else if a.parent.is_some() {
+                db.store_smart_folder_auto_tags(new_id, tags)?;
+            }
+            if a.parent.is_some() || a.auto_tags.is_some() {
                 tagged = db.backfill_smart_related_auto_tags(new_id)?;
             }
         }
@@ -660,16 +661,17 @@ pub fn smart_op(db: &Db, op: &str, a: SmartArgs) -> DbResult<Changed> {
                 Some(n) => Some(n),
                 None => cur.group_min,
             };
-            let query_changed = a.query.as_deref().is_some_and(|q| q != cur.query);
+            // the minimum only hides small groups, so it changes nothing the folder finds
+            let finds_changed = a.query.as_deref().is_some_and(|q| q != cur.query) || gb.map(str::trim).filter(|s| !s.is_empty()) != cur.group_by.as_deref().filter(|s| !s.is_empty());
             db.update_smart_folder(id, a.name.as_deref().unwrap_or(&cur.name), a.query.as_deref().unwrap_or(&cur.query), gb, gm)?;
-            if query_changed {
+            if finds_changed {
+                if let Some(tags) = &a.auto_tags {
+                    db.store_smart_folder_auto_tags(id, tags)?;
+                }
                 tagged = db.backfill_smart_related_auto_tags(id)?;
+            } else if let Some(tags) = &a.auto_tags {
+                tagged = db.set_smart_folder_auto_tags(id, tags)?;
             }
-        }
-        "auto_tags" => {
-            let id = a.id.ok_or("id")?;
-            tagged = db.set_smart_folder_auto_tags(id, a.auto_tags.as_deref().unwrap_or(&[]))?;
-            return Ok(if tagged.is_empty() { Changed::looks(Parts::SMART) } else { Changed { skip_smart_auto_tags: true, ..Changed::items(&tagged).with(Parts::SMART | Parts::TAGS) } });
         }
         "delete" => db.delete_smart_folder(a.id.ok_or("id")?)?,
         "icon" => {

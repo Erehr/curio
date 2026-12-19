@@ -390,10 +390,10 @@ pub(super) fn word_value(w: &str) -> Val {
         if let Ok(n) = lower[..num_end].parse::<f64>() {
             let unit = &lower[num_end..];
             if unit.is_empty() {
-                return Val::Num(n, None);
+                return Val::Num(n, None, w.to_string());
             }
             if ["b", "kb", "mb", "gb", "tb", "s", "sec", "m", "min", "h", "hr", "d", "w", "y", "ms", "px"].contains(&unit) {
-                return Val::Num(n, Some(unit.to_string()));
+                return Val::Num(n, Some(unit.to_string()), w.to_string());
             }
         }
     }

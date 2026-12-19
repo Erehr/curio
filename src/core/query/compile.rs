@@ -151,7 +151,7 @@ fn local_ms(dt: chrono::NaiveDateTime) -> Option<f64> {
 
 fn duration_ms(v: &Val) -> Option<f64> {
     match v {
-        Val::Num(n, u) => Some(
+        Val::Num(n, u, _) => Some(
             n * match u.as_deref() {
                 Some("h") | Some("hr") => 3_600_000.0,
                 Some("m") | Some("min") => 60_000.0,
@@ -301,7 +301,16 @@ impl<'a> Compiler<'a> {
     }
 
     fn string_cond(&mut self, col: &str, op: &Op, v: &Val) -> Result<String, String> {
-        let s = v.as_text();
+        let mut s = v.as_text();
+        // SQLite ignores case in ASCII alone, so other letters are compared folded
+        let folded = v.items().iter().any(|x| has_wide_case(&x.as_text()));
+        let wide = format!("fold_text({col})");
+        let col = if folded && matches!(op, Op::Eq | Op::Ne | Op::Contains | Op::Similar | Op::NotContains | Op::Starts | Op::Ends | Op::In | Op::NotIn) {
+            s = fold_text(&s);
+            wide.as_str()
+        } else {
+            col
+        };
         Ok(match op {
             Op::Eq => format!("{col} = {} COLLATE NOCASE", self.ptext(&s)),
             Op::Ne => format!("COALESCE({col},'') <> {} COLLATE NOCASE", self.ptext(&s)),
@@ -333,10 +342,7 @@ impl<'a> Compiler<'a> {
                 if items.is_empty() {
                     return Err(EMPTY_LIST.into());
                 }
-                let mut ph = Vec::new();
-                for x in &items {
-                    ph.push(self.ptext(&x.as_text()));
-                }
+                let ph: Vec<String> = items.iter().map(|x| if folded { self.ptext(&fold_text(&x.as_text())) } else { self.ptext(&x.as_text()) }).collect();
                 let not = if *op == Op::NotIn { "NOT " } else { "" };
                 format!("{col} COLLATE NOCASE {not}IN ({})", ph.join(","))
             }
@@ -374,7 +380,7 @@ impl<'a> Compiler<'a> {
         match op {
             Op::Eq | Op::Similar | Op::Ne => {
                 let b = match v {
-                    Val::Num(n, None) => *n != 0.0,
+                    Val::Num(n, None, _) => *n != 0.0,
                     _ => parse_bool(&v.as_text()).map_err(|_| format!("'{}' is not true/false", v.as_text()))?,
                 };
                 let want = if *op == Op::Ne { !b } else { b };
@@ -386,13 +392,13 @@ impl<'a> Compiler<'a> {
 
     fn num_of(&self, v: &Val, mult: Mult) -> Result<f64, String> {
         match v {
-            Val::Num(n, u) => Ok(n * mult(u)),
+            Val::Num(n, u, _) => Ok(n * mult(u)),
             Val::Str(s) => {
                 if let Ok(b) = parse_bool(s) {
                     return Ok(if b { 1.0 } else { 0.0 });
                 }
                 match word_value(s) {
-                    Val::Num(n, u) => Ok(n * mult(&u)),
+                    Val::Num(n, u, _) => Ok(n * mult(&u)),
                     _ => Err(format!("'{s}' is not a number")),
                 }
             }
@@ -469,8 +475,8 @@ impl<'a> Compiler<'a> {
                 }
                 parse_date_ms(s).map(|d| (d, d + DAY_MS)).ok_or(format!("'{s}' is not a date (use YYYY-MM-DD)"))
             }
-            Val::Num(n, None) if n.fract() == 0.0 => period_ms(&(*n as i64).to_string()).ok_or_else(|| format!("'{n}' is not a year")),
-            Val::Num(_, Some(_)) => {
+            Val::Num(n, None, _) if n.fract() == 0.0 => period_ms(&(*n as i64).to_string()).ok_or_else(|| format!("'{n}' is not a year")),
+            Val::Num(_, Some(_), _) => {
                 let t = crate::core::model::now_ms() as f64 - duration_ms(v).unwrap_or(0.0);
                 Ok((t, t))
             }
@@ -525,6 +531,10 @@ impl<'a> Compiler<'a> {
 
     /// An item in a tag or folder whose `col` matches. Positive forms use uncorrelated `IN` so SQLite can drive from the tag/folder index instead of scanning `assets`.
     fn set_one_by(&mut self, table: &str, key: &str, names: &str, col: &str, name: &str, how: &str, neg: bool) -> String {
+        let wide = has_wide_case(name);
+        let folded = if wide { fold_text(name) } else { name.to_string() };
+        let name = folded.as_str();
+        let col = if wide { format!("fold_text(n.{col})") } else { format!("n.{col}") };
         let (cmp, val) = match how {
             "contains" => ("LIKE", format!("%{}%", escape_like(name))),
             "starts" => ("LIKE", format!("{}%", escape_like(name))),
@@ -533,10 +543,10 @@ impl<'a> Compiler<'a> {
         let p = self.ptext(&val);
         let tail = if cmp == "LIKE" { " ESCAPE '\\'" } else { " COLLATE NOCASE" };
         if neg {
-            format!("NOT EXISTS (SELECT 1 FROM {table} x JOIN {names} n ON n.id = x.{key} WHERE x.asset_id = a.id AND n.{col} {cmp} {p}{tail})")
+            format!("NOT EXISTS (SELECT 1 FROM {table} x JOIN {names} n ON n.id = x.{key} WHERE x.asset_id = a.id AND {col} {cmp} {p}{tail})")
         } else {
             let own = self.own("x.asset_id");
-            format!("a.id IN (SELECT x.asset_id FROM {table} x JOIN {names} n ON n.id = x.{key} WHERE n.{col} {cmp} {p}{tail}{own})")
+            format!("a.id IN (SELECT x.asset_id FROM {table} x JOIN {names} n ON n.id = x.{key} WHERE {col} {cmp} {p}{tail}{own})")
         }
     }
 
@@ -554,18 +564,12 @@ impl<'a> Compiler<'a> {
                     return Err(EMPTY_LIST.into());
                 }
                 match op {
-                    Op::In => {
-                        let ph: Vec<String> = items.iter().map(|x| self.ptext(&x.as_text())).collect();
-                        format!("a.id IN (SELECT x.asset_id FROM {table} x JOIN {names} n ON n.id = x.{key} WHERE n.name COLLATE NOCASE IN ({}){})", ph.join(","), self.own("x.asset_id"))
-                    }
+                    Op::In => format!("a.id IN (SELECT x.asset_id FROM {table} x JOIN {names} n ON n.id = x.{key} WHERE {}{})", self.string_cond("n.name", &Op::In, v)?, self.own("x.asset_id")),
                     Op::HasAll => {
                         let parts: Vec<String> = items.iter().map(|x| self.set_one(table, key, names, &x.as_text(), "eq", false)).collect();
                         format!("({})", parts.join(" AND "))
                     }
-                    _ => {
-                        let ph: Vec<String> = items.iter().map(|x| self.ptext(&x.as_text())).collect();
-                        format!("NOT EXISTS (SELECT 1 FROM {table} x JOIN {names} n ON n.id = x.{key} WHERE x.asset_id = a.id AND n.name COLLATE NOCASE IN ({}))", ph.join(","))
-                    }
+                    _ => format!("NOT EXISTS (SELECT 1 FROM {table} x JOIN {names} n ON n.id = x.{key} WHERE x.asset_id = a.id AND {})", self.string_cond("n.name", &Op::In, v)?),
                 }
             }
             Op::Empty => format!("NOT EXISTS (SELECT 1 FROM {table} x WHERE x.asset_id = a.id)"),
@@ -654,7 +658,7 @@ impl<'a> Compiler<'a> {
                         let mut it = s.split('/');
                         let a: f64 = it.next().and_then(|x| x.parse().ok()).unwrap_or(1.0);
                         let b: f64 = it.next().and_then(|x| x.parse().ok()).unwrap_or(1.0);
-                        Val::Num(a / b.max(1e-9), None)
+                        Val::Num(a / b.max(1e-9), None, s.clone())
                     }
                     o => o.clone(),
                 };
@@ -730,10 +734,8 @@ impl<'a> Compiler<'a> {
             Builtin::Folder => self.set_cond("asset_folders", "folder_id", "folders", op, v)?,
             Builtin::FolderColor => self.folder_color(op, v)?,
             Builtin::Root => {
-                let pat = format!("%{}%", escape_like(&v.as_text()));
-                let p1 = self.ptext(&pat);
-                let p2 = self.ptext(&pat);
-                format!("a.root_id IN (SELECT id FROM roots WHERE path LIKE {p1} ESCAPE '\\' OR label LIKE {p2} ESCAPE '\\')")
+                let (path, label) = (self.string_cond("path", &Op::Contains, v)?, self.string_cond("label", &Op::Contains, v)?);
+                format!("a.root_id IN (SELECT id FROM roots WHERE {path} OR {label})")
             }
             Builtin::Shape => {
                 let s = v.as_text().to_lowercase();
@@ -827,9 +829,21 @@ impl<'a> Compiler<'a> {
         Ok(format!("a.id IN (SELECT w0.asset_id FROM {from} WHERE 1{} AND {})", self.own("w0.asset_id"), wh.join(" AND ")))
     }
 
-    /// Text match on `field_values.text_value` paired with a 64-char prefix predicate so SQLite uses `idx_fv_text`.
-    fn field_text_cond(&mut self, col: &str, op: &Op, v: &Val) -> Result<String, String> {
+    /// Text match on the `text_value` of field `fid` in table `alias`, paired with a 64-char prefix predicate so SQLite uses `idx_fv_text`.
+    fn field_text_cond(&mut self, fid: i64, alias: &str, op: &Op, v: &Val) -> Result<String, String> {
         const PREFIX: usize = 64;
+        let col = &format!("{alias}.text_value");
+        if matches!(op, Op::Eq | Op::In | Op::Starts) && v.items().iter().any(|x| has_wide_case(&x.as_text())) {
+            // the index ignores case in ASCII alone: it finds the values starting alike in either case of the first other letter, and the folded text decides among them; the index leaves out nulls, so each range has to say so
+            let mut starts = Vec::new();
+            for x in v.items() {
+                for (from, to) in wide_prefixes(&x.as_text(), PREFIX) {
+                    let (from, to) = (self.ptext(&from), self.ptext(&to));
+                    starts.push(format!("({col} IS NOT NULL AND {alias}.field_id = {fid} AND substr({col}, 1, {PREFIX}) COLLATE NOCASE BETWEEN {from} AND {to})"));
+                }
+            }
+            return Ok(format!("(({}) AND {})", starts.join(" OR "), self.string_cond(col, op, v)?));
+        }
         match op {
             Op::Eq => {
                 let s = v.as_text();
@@ -868,7 +882,7 @@ impl<'a> Compiler<'a> {
             Op::NotContains => format!("NOT ({})", self.string_cond(&text, &Op::Contains, v)?),
             _ if is_date => self.date_cond(&num, op, v)?,
             _ if f.ftype.is_numeric() => self.num_cond(&num, op, v, unit_one)?,
-            _ => self.field_text_cond(&text, op, v)?,
+            _ => self.field_text_cond(f.id, alias, op, v)?,
         })
     }
 
@@ -898,22 +912,22 @@ impl<'a> Compiler<'a> {
             Op::HasAll => {
                 let mut parts = Vec::new();
                 for x in v.items() {
-                    let inner = if numeric { self.num_cond("fv.num_value", &Op::Eq, &x, unit_one)? } else { self.field_text_cond("fv.text_value", &Op::Eq, &x)? };
+                    let inner = if numeric { self.num_cond("fv.num_value", &Op::Eq, &x, unit_one)? } else { self.field_text_cond(fid, "fv", &Op::Eq, &x)? };
                     parts.push(has(inner));
                 }
                 format!("({})", parts.join(" AND "))
             }
             _ if is_date => has(self.date_cond("fv.num_value", op, v)?),
             Op::Contains => has(self.custom_contains(f, v)?),
-            Op::Starts | Op::Ends | Op::Matches => has(self.field_text_cond("fv.text_value", op, v)?),
+            Op::Starts | Op::Ends | Op::Matches => has(self.field_text_cond(fid, "fv", op, v)?),
             _ if f.ftype == FieldType::Boolean => {
                 let b = parse_bool(&v.as_text()).map_err(|_| format!("'{}' is not true/false", v.as_text()))?;
                 if b { has("fv.num_value = 1".into()) } else { not_has("fv.num_value = 1".into()) }
             }
             _ if numeric => has(self.num_cond("fv.num_value", op, v, unit_one)?),
             // a number kept as text (such as a seed) mirrors its parsed numeric shadow in num_value, indexed by idx_fv_num
-            Op::Lt | Op::Le | Op::Gt | Op::Ge if matches!(v, Val::Num(n, None) if n.is_finite()) => {
-                let Val::Num(n, _) = v else { unreachable!() };
+            Op::Lt | Op::Le | Op::Gt | Op::Ge if matches!(v, Val::Num(n, None, _) if n.is_finite()) => {
+                let Val::Num(n, ..) = v else { unreachable!() };
                 let sym = match op {
                     Op::Lt => "<",
                     Op::Le => "<=",
@@ -925,12 +939,12 @@ impl<'a> Compiler<'a> {
             }
             Op::Similar => {
                 if matches!(f.ftype, FieldType::SingleSelect | FieldType::MultiSelect) {
-                    has(self.field_text_cond("fv.text_value", &Op::Eq, v)?)
+                    has(self.field_text_cond(fid, "fv", &Op::Eq, v)?)
                 } else {
                     has(self.string_cond("fv.text_value", &Op::Contains, v)?)
                 }
             }
-            _ => has(self.field_text_cond("fv.text_value", op, v)?),
+            _ => has(self.field_text_cond(fid, "fv", op, v)?),
         })
     }
 
@@ -957,6 +971,33 @@ pub fn parse_bool(s: &str) -> Result<bool, ()> {
         "false" | "no" | "0" | "off" | "n" => Ok(false),
         _ => Err(()),
     }
+}
+
+/// Whether a text holds letters with two cases that SQLite's own comparisons tell apart.
+fn has_wide_case(s: &str) -> bool {
+    s.chars().any(wide_case)
+}
+
+fn wide_case(c: char) -> bool {
+    !c.is_ascii() && (!c.to_lowercase().eq([c]) || !c.to_uppercase().eq([c]))
+}
+
+/// A text with its case taken out, letter by letter (`fold_text` in SQL).
+pub fn fold_text(s: &str) -> String {
+    s.chars().flat_map(char::to_lowercase).map(|c| if c == 'ς' { 'σ' } else { c }).collect()
+}
+
+/// The ranges, as `idx_fv_text` sorts them, that hold every text starting like `s` up to its first letter outside ASCII with two cases. `prefix`: how much of a text is indexed.
+fn wide_prefixes(s: &str, prefix: usize) -> Vec<(String, String)> {
+    let s: String = s.chars().take(prefix).collect();
+    let Some((at, c)) = s.char_indices().find(|(_, c)| wide_case(*c)) else {
+        return vec![(s.clone(), s + "\u{10FFFF}")];
+    };
+    let low = fold_text(&c.to_string());
+    let mut firsts: Vec<char> = [c].into_iter().chain(low.chars().next()).chain(low.chars().next().into_iter().flat_map(char::to_uppercase)).chain(c.to_uppercase()).chain((low == "σ").then_some('ς')).collect();
+    firsts.sort();
+    firsts.dedup();
+    firsts.into_iter().map(|c| format!("{}{c}", &s[..at])).map(|p| (p.clone(), p + "\u{10FFFF}")).collect()
 }
 
 pub fn escape_like(s: &str) -> String {

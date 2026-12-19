@@ -53,7 +53,7 @@ Bare words (`sunset`) and double-quoted phrases (`"blue sky"`) query Curio's SQL
 
 | Operator | Applies to | Semantics |
 |---|---|---|
-| `=`, `!=` | All types | Case-insensitive match for text; numeric equality with float tolerance on custom floats. On custom fields, `!=` also matches items with no value. |
+| `=`, `!=` | All types | Case-insensitive match for text, in any script (`łódź` finds `ŁÓDŹ`); a value kept as text is compared by its characters, so `00123` and `123` differ; numeric equality with float tolerance on custom floats. On custom fields, `!=` also matches items with no value. |
 | `<`, `<=`, `>`, `>=` | Numbers, sizes, durations, dates, ratings | Numeric or chronological comparison. |
 | `BETWEEN a AND b` | Numbers, sizes, durations, dates | Inclusive range (`>= a AND <= b`). |
 | `IS EMPTY`, `IS NOT EMPTY` | Text, tags, folders, `folder_color`, `part`, custom fields | Matches missing or empty values (`model IS EMPTY`, `annotation IS NOT EMPTY`). |
