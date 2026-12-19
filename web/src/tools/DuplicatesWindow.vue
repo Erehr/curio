@@ -495,7 +495,7 @@ const groupRows = computed(() => {
   return shown.value.map((g) => {
     const f = freed(g)
     const m = matchInfo(g)
-    const matchLabel = m.way === 'content' ? t('tools.duplicates.group.identical') : t(`tools.duplicates.group.${m.way}`, { percent: percent(m.score) })
+    const matchLabel = m.way === 'content' ? t('tools.duplicates.group.identical') : m.way === 'primary' ? t('tools.duplicates.group.primary') : t(`tools.duplicates.group.${m.way}`, { percent: percent(m.score) })
     return { key: g.key, g, keepId: g.members[g.keep].id, name: g.members[g.keep].item?.name || '', matchLabel, copies: g.members.length.toLocaleString(), freedLabel: f.bytes ? sizeText(f.bytes) : '—' }
   })
 })

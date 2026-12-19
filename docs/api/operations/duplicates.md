@@ -80,13 +80,13 @@ Start a background duplicate-detection job (canceling any duplicate scan already
   <span class="curio-badge">MCP: duplicates_resolve</span>
 </div>
 
-Keep one item in each duplicate group and move the remaining copies to Trash after re-verifying that the kept file still exists and any `identical` copies still match byte-for-byte.
+Keep one item in each duplicate group and move the remaining copies to Trash after re-verifying that the kept file still exists and any `identical` copies still match byte-for-byte, together with every file grouped into them. Both sides are read in full, so a call with many large files can take minutes.
 
 **Parameters**
 
 | Parameter | Type | Description |
 |---|---|---|
-| `groups` *(required)* | `{ keep: string \| number; remove: (string \| number)[]; identical?: (string \| number)[] }[]` | Up to `1000` groups to resolve. IDs in `identical` are byte-rechecked against `keep` before trashing. |
+| `groups` *(required)* | `{ keep: string \| number; remove: (string \| number)[]; identical?: (string \| number)[] }[]` | Up to `1000` groups to resolve. Each item in `identical` is compared with `keep` in full before trashing, the files grouped into it included, and skipped if any differ. |
 | `combine` | `boolean` | Merge tags, folders, highest rating, notes, source URL and empty user custom fields from removed copies onto `keep`. Default: `true`. |
 | `rename` | `boolean` | Rename a kept managed copy to a removed copy's filename when stripping a trailing copy suffix (` (2)`, ` #2`, ` - 2`, `_2`) matches it. Default: `false`. |
 | `library` | `string` | Target library (ID, path or unique name). Not allowed for plugin callers. Defaults to the default library. |

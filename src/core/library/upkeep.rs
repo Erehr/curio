@@ -107,6 +107,7 @@ pub(super) fn run_maintenance(db: &mut Db, ctx: &Ctx, compact: bool) -> DbResult
         Ok(_) => {}
         Err(e) => logging::warn(&format!("looking for stray files: {e}")),
     }
+    refill_quick_hashes(db, &ctx.cancel);
     // hashing policies
     let policy = ctx.settings.read().hash_policy;
     if policy != HashPolicy::OnDemand {
@@ -157,6 +158,21 @@ pub fn keep_folder_covers(db: &Db, paths: &LibraryPaths) {
                 logging::warn(&format!("keeping a folder's cover: {e}"));
             }
         }
+    }
+}
+
+/// Quick hashes tell a file moved outside Curio from a new one, so those cleared by an upgrade are made again, some at a time.
+fn refill_quick_hashes(db: &mut Db, cancel: &std::sync::atomic::AtomicBool) {
+    let rows: Vec<(AssetId, i64, Option<i64>)> = {
+        let Ok(mut st) = db.conn.prepare("SELECT id, size, mtime FROM assets WHERE quick_hash IS NULL AND status = 0 AND size > 0 LIMIT 5000") else { return };
+        st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).map(|r| r.filter_map(|x| x.ok()).collect()).unwrap_or_default()
+    };
+    for chunk in rows.chunks(64) {
+        if cancel.load(Ordering::Relaxed) {
+            return;
+        }
+        let made: Vec<(AssetId, String, i64, Option<i64>)> = chunk.iter().filter_map(|&(id, size, mtime)| Some((id, crate::core::system::filesystem::quick_hash(&db.abs_path(id)?, size as u64).ok()?, size, mtime))).collect();
+        let _ = db.tx(|db| made.iter().try_for_each(|(id, q, size, mtime)| db.set_quick_hash_if(*id, q, *size, *mtime)));
     }
 }
 

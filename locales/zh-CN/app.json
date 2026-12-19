@@ -3705,6 +3705,7 @@
       },
       "group": {
         "identical": "相同",
+        "primary": "主文件相同，分组文件不同",
         "looks": "图片相似度 {percent}",
         "covers": "封面相似度 {percent}",
         "video": "视频相似度 {percent}",

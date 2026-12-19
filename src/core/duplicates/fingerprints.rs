@@ -18,7 +18,9 @@ pub const ARCHIVE: i64 = 4;
 /// The version of each kind's algorithm; a print of another version is made again.
 pub fn version(kind: i64) -> i64 {
     match kind {
-        LOOK | VIDEO | SOUND | ARCHIVE => 1,
+        LOOK | VIDEO | SOUND => 1,
+        // 1 left entries past the first 10,000 out
+        ARCHIVE => 2,
         _ => 0,
     }
 }
@@ -405,8 +407,8 @@ impl Fft {
 
 // ------------------------------------------------------------------ archives
 
-/// More entries than this and the rest are left out of the print.
-const ARCHIVE_MAX_ENTRIES: usize = 10_000;
+/// Prints of archives with more entries than this are made again for each search rather than kept in the library.
+pub const ARCHIVE_KEPT_ENTRIES: usize = 100_000;
 
 /// The entries of a ZIP, CBZ, EPUB, 7z or CB7 as (CRC-32, size), sorted, read from its directory alone; folders and what systems leave beside the content are left out.
 pub fn archive_entries(path: &Path) -> Result<Vec<(u32, u64)>, String> {
@@ -431,7 +433,6 @@ pub fn archive_entries(path: &Path) -> Result<Vec<(u32, u64)>, String> {
         return Err("The archive holds no files".into());
     }
     out.sort_unstable();
-    out.truncate(ARCHIVE_MAX_ENTRIES);
     Ok(out)
 }
 

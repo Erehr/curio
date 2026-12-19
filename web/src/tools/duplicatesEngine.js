@@ -44,7 +44,9 @@ export function prepare(g, items, key) {
   const links = new Map()
   for (const [a, b, way, score] of g.links) links.set(pairKey(a, b), { way, score })
   const identical = members.every((m) => m.same != null && m.same === members[0].same)
-  return { key, members, links, identical, keep: 0, remove: new Set(), include: true, touched: false }
+  // the same file with other files grouped into each is only ever put away on purpose
+  const include = ![...links.values()].some((l) => l.way === 'primary')
+  return { key, members, links, identical, keep: 0, remove: new Set(), include, touched: false }
 }
 
 const pairKey = (a, b) => (a < b ? `${a}-${b}` : `${b}-${a}`)

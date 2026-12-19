@@ -384,6 +384,12 @@ impl Db {
         Ok(())
     }
 
+    /// As `set_content_hash_if`, for the quick hash.
+    pub fn set_quick_hash_if(&self, id: AssetId, hash: &str, size: i64, mtime: Option<i64>) -> DbResult<()> {
+        self.conn.prepare_cached("UPDATE assets SET quick_hash = ? WHERE id = ? AND size = ? AND mtime IS ?").map_err(e)?.execute(params![hash, id, size, mtime]).map_err(e)?;
+        Ok(())
+    }
+
     /// Next batch of assets that need thumbnails (new or invalidated).
     /// Items waiting for a thumbnail, newest first, but those in `skip_roots`.
     pub fn pending_thumbs(&self, limit: usize, exclude: &HashSet<AssetId>, skip_roots: &[i64]) -> DbResult<Vec<AssetId>> {

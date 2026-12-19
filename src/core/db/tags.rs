@@ -259,7 +259,8 @@ impl Db {
         } else {
             self.conn.execute("UPDATE assets SET width = NULL, height = NULL WHERE id = ?", [id]).map_err(e)?;
         }
-        self.conn.execute("UPDATE assets SET size = ?, mtime = ?, rotation = 0, content_hash = NULL WHERE id = ?", params![size, mtime, id]).map_err(e)?;
+        let quick = self.abs_path(id).and_then(|p| filesystem::quick_hash(&p, size as u64).ok());
+        self.conn.execute("UPDATE assets SET size = ?, mtime = ?, rotation = 0, content_hash = NULL, quick_hash = ? WHERE id = ?", params![size, mtime, quick, id]).map_err(e)?;
         // a rewritten file is usually a new file under the old name; moves are matched by this
         if let Some(key) = self.abs_path(id).and_then(|p| filesystem::file_key(&p)) {
             self.conn.execute("UPDATE assets SET file_key = ? WHERE id = ?", params![key, id]).map_err(e)?;

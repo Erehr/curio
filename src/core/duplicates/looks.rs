@@ -74,7 +74,7 @@ pub(super) fn looks(db: &Db, ctx: &dyn Store, s: &Search, u: &Universe, way: Way
         let total = stale.len() as u64;
         let report = |done: u64| progress(done as f64, total as f64, &format!("Reading {total} thumbnails"));
         let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).min(8);
-        let got = in_parallel(&stale, threads, stop, |_| 1, &report, |(_, _, ver, uid, _, _, _)| fingerprints::look_of_file(&crate::core::thumbs::thumb_path(ctx.thumbs(), uid, *ver)));
+        let got = in_parallel(&stale, threads, stop, |_| 1, &report, |(_, _, ver, uid, _, _, _)| fingerprints::look_of_file(&ctx.thumb(uid, *ver)));
         let mut keep = Vec::new();
         for (k, r) in got {
             let (id, aspect, ver, _, size, ext, mine) = &stale[k];

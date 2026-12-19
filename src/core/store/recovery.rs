@@ -71,9 +71,16 @@ fn recover_one(db: &mut Db, paths: &LibraryPaths, op: &FileOp) -> DbResult<()> {
             })
         }
         "unplace" => {
-            let Some(p) = d.placement.and_then(|id| db.placement(id)) else { return db.remove_file_op(op.id) };
+            // the entry as it was recorded: another number, path or item is something made since
+            let Some(p) = d.placement.and_then(|id| db.placement(id)).filter(|p| p.rel_path == op.rel_path && Some(p.asset_id) == asset) else { return db.remove_file_op(op.id) };
             if exists(&src) {
                 let others: Vec<Placement> = db.placements_of(p.asset_id)?.into_iter().filter(|o| o.id != p.id).collect();
+                let own = if db.in_store(p.asset_id) { None } else { db.abs_path(p.asset_id) };
+                if !others.iter().map(|o| abs(paths, &o.rel_path)).chain(own).any(|o| same_file(&o, &src) || crate::core::import::same_file_bytes(&o, &src)) {
+                    // replaced while Curio was closed: kept as an outside change, which the look at the store that follows takes up
+                    logging::warn(&format!("{} was replaced before its removal could finish, so it was kept", op.rel_path));
+                    return db.remove_file_op(op.id);
+                }
                 if db.in_store(p.asset_id) && !others.iter().any(|o| exists(&abs(paths, &o.rel_path))) {
                     return Err(format!("{} is the item's only file left on disk, so it was kept", op.rel_path));
                 }

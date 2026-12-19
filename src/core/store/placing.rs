@@ -14,6 +14,7 @@ use crate::core::store::join;
 use crate::core::store::base_of;
 use crate::core::store::disk::link_or_copy;
 use crate::core::store::disk::exists;
+use crate::core::store::disk::same_file;
 use crate::core::store::own_of;
 use crate::core::store::free_for;
 use crate::core::store::folder_dir;
@@ -136,9 +137,24 @@ pub(super) fn link_at(db: &mut Db, paths: &LibraryPaths, asset: AssetId, folder:
     db.placement(id).ok_or_else(|| "placement vanished".into())
 }
 
+/// Whether `b` holds the bytes of `a`: one file, or a copy of the same size and date with the same ends, or the same all through.
+pub(super) fn holds_same(a: &Path, b: &Path) -> bool {
+    if same_file(a, b) {
+        return true;
+    }
+    let (Ok(x), Ok(y)) = (filesystem::stat(a), filesystem::stat(b)) else { return false };
+    if x.size != y.size {
+        return false;
+    }
+    let ends = |p: &Path| filesystem::quick_hash(p, x.size).ok();
+    ends(a).is_some_and(|h| Some(h) == ends(b)) && (x.mtime == y.mtime || crate::core::import::same_file_bytes(a, b))
+}
+
 /// Remove one of an item's files. A library item keeps its other placements and its last one can't go this way; an item indexed in place keeps its location file.
 pub fn unplace(db: &mut Db, paths: &LibraryPaths, placement: i64) -> DbResult<()> {
     let p = db.placement(placement).ok_or("no such placement")?;
+    let at = abs(paths, &p.rel_path);
+    let mut recycle = false;
     if db.in_store(p.asset_id) {
         let others: Vec<Placement> = db.placements_of(p.asset_id)?.into_iter().filter(|o| o.id != p.id).collect();
         if others.is_empty() {
@@ -147,9 +163,19 @@ pub fn unplace(db: &mut Db, paths: &LibraryPaths, placement: i64) -> DbResult<()
         if !others.iter().any(|o| exists(&abs(paths, &o.rel_path))) {
             return Err(format!("{} is the item's only file left on disk, so it was kept", p.rel_path));
         }
+        if exists(&at) && !others.iter().any(|o| holds_same(&abs(paths, &o.rel_path), &at)) {
+            // a link saved by replacing it: the next look at the store gives the item the new file, and then this entry can go
+            if p.linked {
+                return Err(format!("{} was changed outside Curio, so it was kept for now", p.rel_path));
+            }
+            recycle = true;
+        }
+    } else {
+        recycle = exists(&at) && !db.abs_path(p.asset_id).is_some_and(|own| holds_same(&own, &at));
     }
     let op = begin(db, paths, "unplace", &p.rel_path, None, Some(uid_of(db, p.asset_id)?), &Detail { placement: Some(p.id), ..Default::default() })?;
-    match std::fs::remove_file(abs(paths, &p.rel_path)) {
+    let removed = if recycle { filesystem::to_recycle_bin(&at).map_err(io::Error::other) } else { std::fs::remove_file(&at) };
+    match removed {
         Ok(()) => {}
         Err(e) if e.kind() == io::ErrorKind::NotFound => {}
         Err(e) => return abandon(db, &op, e, &format!("removing {}", p.rel_path)),

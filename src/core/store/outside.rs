@@ -474,11 +474,23 @@ fn follow_content_with(db: &mut Db, paths: &LibraryPaths, asset: AssetId, a: &As
         return Ok(true);
     }
     let Some(primary) = disk.get(&a.rel_path) else { return Ok(false) };
-    if primary.size == a.size && primary.mtime == a.mtime && a.status == Availability::Ok {
+    let moved = primary.key.is_some() && a.file_key.is_some() && primary.key != a.file_key;
+    if primary.size == a.size && primary.mtime == a.mtime && a.status == Availability::Ok && !moved {
+        return Ok(false);
+    }
+    // another file of the same size and date: the same bytes when a library was copied elsewhere, others when a tool that keeps dates replaced it
+    let replaced = moved && {
+        let now = filesystem::quick_hash(&store::abs(paths, &a.rel_path), primary.size as u64).ok();
+        let before: Option<String> = db.conn.query_row("SELECT quick_hash FROM assets WHERE id = ?", [asset], |r| r.get(0)).map_err(|e| e.to_string())?;
+        db.conn.execute("UPDATE assets SET quick_hash = ?, content_hash = NULL WHERE id = ?", rusqlite::params![now, asset]).map_err(|e| e.to_string())?;
+        before.is_some() && now != before
+    };
+    if primary.size == a.size && primary.mtime == a.mtime && a.status == Availability::Ok && !replaced {
+        db.conn.execute("UPDATE assets SET file_key = ? WHERE id = ?", rusqlite::params![primary.key, asset]).map_err(|e| e.to_string())?;
         return Ok(false);
     }
     db.tx(|db| {
-        if primary.size != a.size || primary.mtime != a.mtime {
+        if primary.size != a.size || primary.mtime != a.mtime || replaced {
             db.file_rewritten(asset, None, primary.size, primary.mtime)?;
         }
         db.conn.execute("UPDATE assets SET file_key = COALESCE(?, file_key), status = 0 WHERE id = ?", rusqlite::params![primary.key, asset]).map_err(|e| e.to_string())

@@ -60,7 +60,9 @@ pub(super) fn archives(db: &Db, ctx: &dyn Store, u: &Universe, min_size: i64, ma
             let row = &rows[missing[k]];
             match r {
                 Ok(entries) => {
-                    keep.push((row.id, row.mtime, row.size, 0i64, fingerprints::entries_data(&entries)));
+                    if entries.len() <= fingerprints::ARCHIVE_KEPT_ENTRIES {
+                        keep.push((row.id, row.mtime, row.size, 0i64, fingerprints::entries_data(&entries)));
+                    }
                     made.insert(missing[k], entries);
                 }
                 Err(e) => problems.add(row.id, e),

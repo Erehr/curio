@@ -31,7 +31,7 @@ Turn on any combination of Curio's six comparison methods:
 
 | Method | How it compares | Scope |
 |---|---|---|
-| **Identical assets** | Full BLAKE3 hash for files sharing an exact byte size | **Finds:** Exact byte-for-byte copies under any filename or extension.<br>**Skips:** Re-encoded or edited copies. |
+| **Identical assets** | Full BLAKE3 hash for files sharing an exact byte size | **Finds:** Exact byte-for-byte copies under any filename or extension. Copies with different [grouped files](../organize/grouped-files.md) are labeled **Same main file, different grouped files** and left out of **Move to the trash** until you include them.<br>**Skips:** Re-encoded or edited copies. |
 | **Similar images** | Perceptual thumbnail fingerprint (DCT hash, gradient hash and quarter-color balance) | **Finds:** Resized, recompressed and format-converted images.<br>**Skips:** Crops, rotations, mirrors, recolored edits or different aspect ratios. |
 | **Similar covers** | Perceptual cover thumbnail fingerprint for non-image assets (books, comics, PDFs, fonts, 3D models and archives) | **Finds:** Different copies or recompressed editions sharing a matching cover. Restricts to matching file extensions by default (**Same file extension only**).<br>**Skips:** Loose images, videos and audio files. |
 | **Similar videos** | Six sampled frames spread across the clip (requires FFmpeg) | **Finds:** Same clip at different resolutions, bitrates or containers.<br>**Skips:** Heavily trimmed or re-edited cuts. |
@@ -72,7 +72,7 @@ The **Duplicates** window only supports temporary skipping for the current sessi
 
 Click **Move to the trash** and confirm to process every included group:
 
-1. **Safety recheck**: Verifies the kept file exists and identical copies still match byte-for-byte (full bytes up to 8 MiB; sampled above 8 MiB). Changed groups are skipped and reported.
+1. **Safety recheck**: Verifies the kept file exists and reads identical copies in full to check that they still match byte-for-byte, together with every file grouped into them. Changed copies are skipped and reported. Large files take a while to read.
 2. **Metadata merge**: When **Combine metadata** is on, Curio copies missing tags, folders, ratings, notes, source URLs and empty user fields onto the kept asset. Existing values and file-extracted metadata stay untouched.
 3. **Copy suffix cleanup**: When **Strip copy suffix** is on and the kept file is in managed storage, Curio renames it to a removed copy's filename if stripping a trailing copy suffix (` (2)`, ` #2`, ` - 2`, `_2`) matches that removed copy.
 4. **Trash**: Moves non-kept copies to Curio's **Trash** (recoverable with **Restore**). In managed `files/` storage, folders that held removed copies receive hard links to the kept copy and space is freed when you empty Trash. Linked location originals stay on disk.

@@ -14,6 +14,8 @@ use crate::core::duplicates::Problems;
 use crate::core::duplicates::Graph;
 use crate::core::duplicates::scope::Universe;
 use crate::core::duplicates::Search;
+use crate::core::duplicates::Way;
+use crate::core::duplicates::MAX_GROUP;
 
 /// Files of one size, split by their quick hash where every one has it, then by their full hash, worked out where missing. Answers how many files were compared.
 #[allow(clippy::too_many_arguments)]
@@ -45,11 +47,19 @@ pub(super) fn identical(db: &Db, ctx: &dyn Store, s: &Search, u: &Universe, grap
     }
     // a size's files split by quick hash when all of them have one: different first or last bytes can't be the same file
     let mut sets: Vec<Vec<usize>> = Vec::new();
+    let unread: Vec<usize> = by_size.values().flatten().copied().filter(|i| rows[*i].quick.is_none()).collect();
+    let paths = abs_paths(db, &unread.iter().map(|i| rows[*i].id).collect::<Vec<_>>());
+    let mut quicks: HashMap<usize, String> = HashMap::new();
+    for (k, q) in in_parallel(&unread, HASH_THREADS, stop, |_| 1, &|_| {}, |i| crate::core::system::filesystem::quick_hash(paths.get(&rows[*i].id)?, rows[*i].size as u64).ok()) {
+        quicks.extend(q.map(|q| (unread[k], q)));
+    }
+    write_back(ctx, quicks.iter().map(|(i, q)| (rows[*i].id, q.clone(), rows[*i].size, rows[*i].mtime)).collect(), |db, (id, q, size, mtime)| db.set_quick_hash_if(*id, q, *size, *mtime));
+    let quick_of = |i: usize| rows[i].quick.as_deref().or(quicks.get(&i).map(|q| q.as_str()));
     for (_, members) in by_size {
-        if members.iter().all(|i| rows[*i].quick.is_some()) {
+        if members.iter().all(|i| quick_of(*i).is_some()) {
             let mut by_quick: HashMap<&str, Vec<usize>> = HashMap::new();
             for i in members {
-                by_quick.entry(rows[i].quick.as_deref().unwrap_or_default()).or_default().push(i);
+                by_quick.entry(quick_of(i).unwrap_or_default()).or_default().push(i);
             }
             sets.extend(by_quick.into_values());
         } else {
@@ -82,6 +92,7 @@ pub(super) fn identical(db: &Db, ctx: &dyn Store, s: &Search, u: &Universe, grap
         }
         write_back(ctx, keep, |db, (id, h, size, mtime)| db.set_content_hash_if(*id, h, *size, *mtime));
     }
+    let mut classes: Vec<Vec<AssetId>> = Vec::new();
     for set in sets {
         let mut by_hash: HashMap<&str, Vec<AssetId>> = HashMap::new();
         for i in &set {
@@ -89,11 +100,56 @@ pub(super) fn identical(db: &Db, ctx: &dyn Store, s: &Search, u: &Universe, grap
                 by_hash.entry(h).or_default().push(rows[*i].id);
             }
         }
-        for (_, ids) in by_hash {
-            if ids.len() > 1 {
-                graph.add_class(ids);
+        classes.extend(by_hash.into_values().filter(|ids| ids.len() > 1));
+    }
+    // an item is its files together: the same picture with another recording grouped into it is no identical copy
+    let grouped = grouped_files(db, ctx, &classes, stop)?;
+    for ids in classes {
+        let mut by_files: HashMap<&[(String, String)], Vec<AssetId>> = HashMap::new();
+        for id in &ids {
+            by_files.entry(grouped.get(id).map(Vec::as_slice).unwrap_or_default()).or_default().push(*id);
+        }
+        let parts: Vec<Vec<AssetId>> = by_files.into_values().collect();
+        for (n, a) in parts.iter().enumerate() {
+            for b in &parts[n + 1..] {
+                for (x, y) in a.iter().take(MAX_GROUP).flat_map(|x| b.iter().take(MAX_GROUP).map(move |y| (*x, *y))) {
+                    graph.add_link(x, y, Way::Primary, 1.0);
+                }
             }
+        }
+        for part in parts.into_iter().filter(|p| p.len() > 1) {
+            graph.add_class(part);
         }
     }
     Ok(compared)
+}
+
+/// The files grouped into each of these items as sorted (role, hash) pairs. One that can't be read matches no other.
+fn grouped_files(db: &Db, ctx: &dyn Store, classes: &[Vec<AssetId>], stop: &AtomicBool) -> DbResult<HashMap<AssetId, Vec<(String, String)>>> {
+    let mut st = db.conn.prepare("SELECT id, part_of, COALESCE(part_role, ''), size, mtime, content_hash FROM assets WHERE part_of = ?").map_err(|e| e.to_string())?;
+    let mut parts: Vec<(AssetId, AssetId, String, i64, Option<i64>, Option<String>)> = Vec::new();
+    for id in classes.iter().flatten() {
+        let rows = st.query_map([id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?))).map_err(|e| e.to_string())?;
+        for r in rows {
+            parts.push(r.map_err(|e| e.to_string())?);
+        }
+    }
+    let unread: Vec<usize> = (0..parts.len()).filter(|i| parts[*i].5.is_none()).collect();
+    let paths = abs_paths(db, &unread.iter().map(|i| parts[*i].0).collect::<Vec<_>>());
+    let got = in_parallel(&unread, HASH_THREADS, stop, |_| 1, &|_| {}, |i| crate::core::system::filesystem::content_hash(paths.get(&parts[*i].0)?).ok());
+    let mut keep = Vec::new();
+    for (k, h) in got {
+        let p = &mut parts[unread[k]];
+        if let Some(h) = h {
+            keep.push((p.0, h.clone(), p.3, p.4));
+            p.5 = Some(h);
+        }
+    }
+    write_back(ctx, keep, |db, (id, h, size, mtime)| db.set_content_hash_if(*id, h, *size, *mtime));
+    let mut out: HashMap<AssetId, Vec<(String, String)>> = HashMap::new();
+    for (id, item, role, _, _, hash) in parts {
+        out.entry(item).or_default().push((role, hash.unwrap_or_else(|| format!("unread {id}"))));
+    }
+    out.values_mut().for_each(|v| v.sort());
+    Ok(out)
 }

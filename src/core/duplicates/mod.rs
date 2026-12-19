@@ -10,7 +10,7 @@ pub mod resolution;
 mod scope;
 
 use std::collections::{HashMap, HashSet};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
@@ -34,6 +34,8 @@ pub enum Way {
     Video,
     Sound,
     Archive,
+    /// Found by `Content`, never asked for: the same file in both, with other files grouped into each.
+    Primary,
 }
 
 impl Way {
@@ -47,6 +49,7 @@ impl Way {
             Way::Video => "video",
             Way::Sound => "sound",
             Way::Archive => "archive",
+            Way::Primary => "primary",
         }
     }
 
@@ -57,7 +60,7 @@ impl Way {
     /// The similarity unless asked for another.
     pub fn default_threshold(self) -> f64 {
         match self {
-            Way::Content => 1.0,
+            Way::Content | Way::Primary => 1.0,
             Way::Looks | Way::Covers | Way::Video => crate::core::consts::SIMILAR_THRESHOLD,
             Way::Sound => DEFAULT_SOUND_THRESHOLD,
             Way::Archive => DEFAULT_ARCHIVE_THRESHOLD,
@@ -67,7 +70,7 @@ impl Way {
     /// The loosest similarity a search takes: looser looks would read thousands of buckets a picture.
     pub fn loosest(self) -> f64 {
         match self {
-            Way::Content => 1.0,
+            Way::Content | Way::Primary => 1.0,
             Way::Looks | Way::Covers => 0.8,
             Way::Video => 0.7,
             Way::Sound => 0.4,
@@ -293,13 +296,13 @@ fn write_back<T: Send + 'static>(ctx: &dyn Store, rows: Vec<T>, f: fn(&Db, &T) -
 
 /// Where a search finds thumbnails and keeps what it works out: the library's writer, or nothing in a benchmark.
 pub trait Store: Sync {
-    fn thumbs(&self) -> &Path;
+    fn thumb(&self, uid: &str, ver: i64) -> PathBuf;
     fn keep(&self, f: Box<dyn FnOnce(&Db) -> DbResult<()> + Send>);
 }
 
 impl Store for Ctx {
-    fn thumbs(&self) -> &Path {
-        &self.paths.thumbs
+    fn thumb(&self, uid: &str, ver: i64) -> PathBuf {
+        crate::core::thumbs::saved_path(&self.paths.thumbs, &self.paths.artwork, uid, ver)
     }
     fn keep(&self, f: Box<dyn FnOnce(&Db) -> DbResult<()> + Send>) {
         self.write(move |db, _| f(db).map(|_| Changed::default()));

@@ -225,7 +225,7 @@ struct ResolveGroup {
     keep: ItemRef,
     /// The copies moved to the trash.
     remove: Vec<ItemRef>,
-    /// Those of the copies a search found identical to the kept item: each is compared with the kept file again (in full up to 8 MiB, at its start, middle and end beyond) and left alone if they differ.
+    /// Those of the copies a search found identical to the kept item: each is compared with the kept item again, every byte of its file and of those grouped into it, and left alone if they differ.
     #[serde(default)]
     identical: Vec<ItemRef>,
 }
@@ -253,14 +253,17 @@ pub(super) fn duplicates_resolve(c: &Ctx, p: ResolveParams) -> ApiResult {
         let remove = ids_of(c, &g.remove)?;
         let identical = ids_of(c, &g.identical)?;
         // the files are read here, before the writer is asked for anything
-        let (settle, left) = read(c.host, |db| crate::core::duplicates::resolution::check(db, keep, &remove, &identical))?;
+        let group = read(c.host, |db| crate::core::duplicates::resolution::gather(db, keep, &remove, &identical))?;
+        let (settle, left) = crate::core::duplicates::resolution::check(&group);
         skipped.extend(left);
         plan.extend(settle);
     }
     let combine = p.combine.unwrap_or(true);
     let rename = p.rename.unwrap_or(false);
-    let kept = plan.len();
-    let removed = if plan.is_empty() { 0 } else { write_for(c, move |db| crate::core::duplicates::resolution::settle(db, &plan, combine, rename))? };
+    let keeps: Vec<(AssetId, Vec<AssetId>)> = plan.iter().map(|g| (g.keep, g.remove.clone())).collect();
+    let (removed, late) = if plan.is_empty() { (0, vec![]) } else { write_for(c, move |db| crate::core::duplicates::resolution::settle(db, &plan, combine, rename))? };
+    let kept = keeps.iter().filter(|(_, remove)| !remove.iter().all(|i| late.iter().any(|s| s.0 == *i))).count();
+    skipped.extend(late);
     let names: HashMap<AssetId, String> = read(c.host, |db| Ok(db.uids(&skipped.iter().map(|s| s.0).collect::<Vec<_>>())?.into_iter().collect()))?;
     let skipped: Vec<Value> = skipped.iter().map(|(id, why)| json!({"id": names.get(id).cloned().unwrap_or_default(), "reason": why})).collect();
     Ok(json!({"removed": removed, "kept": kept, "skipped": skipped}))

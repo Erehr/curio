@@ -3692,6 +3692,7 @@
       },
       "group": {
         "identical": "Identical",
+        "primary": "Same main file, different grouped files",
         "looks": "Image {percent} similar",
         "covers": "Cover {percent} similar",
         "video": "Video {percent} similar",

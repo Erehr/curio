@@ -352,6 +352,16 @@ pub(super) const MIGRATIONS: &[Migration] = &[
             CREATE INDEX idx_fv_text ON field_values(field_id, substr(text_value, 1, 64) COLLATE NOCASE) WHERE text_value IS NOT NULL;
         "#,
     },
+    // quick hashes of copied files weren't renewed when the files were edited; the duplicate search makes them again
+    // a model refers to its material and buffer files by name, so they stop taking the model's
+    Migration {
+        floor: Floor::Keep,
+        catch_up: &[CatchUp::Sql("UPDATE assets SET quick_hash = NULL WHERE status = 0 AND root_id IN (SELECT id FROM roots WHERE kind = 'managed')"), CatchUp::Sql("UPDATE assets SET part_suffix = NULL WHERE part_rule IN ('builtin.format.model/materials', 'builtin.format.model/buffers')")],
+        sql: r#"
+            UPDATE assets SET quick_hash = NULL WHERE status = 0 AND root_id IN (SELECT id FROM roots WHERE kind = 'managed');
+            UPDATE assets SET part_suffix = NULL WHERE part_rule IN ('builtin.format.model/materials', 'builtin.format.model/buffers');
+        "#,
+    },
 ];
 
 pub const SCHEMA_VERSION: i64 = MIGRATIONS.len() as i64;
