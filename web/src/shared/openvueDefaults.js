@@ -2,6 +2,8 @@ import Select from 'openvue/select'
 import MultiSelect from 'openvue/multiselect'
 import Listbox from 'openvue/listbox'
 import ColorPicker from 'openvue/colorpicker'
+import Popover from 'openvue/popover'
+import { OverlayRegistry } from '@openvue/core/utils'
 import { t } from './i18n.js'
 
 /** Gives an OpenVue list component Curio's filter defaults (focused search box and localized placeholder). */
@@ -26,9 +28,71 @@ function patchColorPicker() {
   }
 }
 
+let overlaysPatched = false
+/** OpenVue's Popover, Select, MultiSelect and ColorPicker only listen to `click` for outside dismissal, so right-clicking to open a context menu, opening an AppMenu via hover/@click.stop, or clicking into a plugin/reader frame leaves them open. */
+function patchOverlayDismiss() {
+  if (overlaysPatched) return
+  overlaysPatched = true
+  const containsNode = (el, node) => !!(el && node && (el === node || el.contains(node)))
+  const containsPoint = (el, x, y) => {
+    if (!el || typeof x !== 'number' || typeof y !== 'number') return false
+    const r = el.getBoundingClientRect()
+    return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom
+  }
+  const configs = [
+    [Popover, (vm) => vm.visible, (vm) => vm.container, (vm) => vm.hide()],
+    [Select, (vm) => vm.overlayVisible, (vm) => vm.overlay, (vm) => vm.hide()],
+    [MultiSelect, (vm) => vm.overlayVisible, (vm) => vm.overlay, (vm) => vm.hide()],
+    [ColorPicker, (vm) => vm.overlayVisible, (vm) => vm.picker, (vm) => (vm.overlayVisible = false)],
+  ]
+  for (const [comp, isVisible, getEl, close] of configs) {
+    const origBind = comp.methods.bindOutsideClickListener
+    const origUnbind = comp.methods.unbindOutsideClickListener
+    comp.methods.bindOutsideClickListener = function bindOutsideClickListener() {
+      origBind.call(this)
+      if (this._curioDismiss) return
+      const onContext = (e) => {
+        if (!isVisible(this)) return
+        const el = getEl(this)
+        if (!el || containsNode(el, e.target) || e.composedPath?.().includes(el) || OverlayRegistry.isInside(e, el)) return
+        close(this)
+      }
+      const onMenuOpen = (e) => {
+        if (!isVisible(this)) return
+        const el = getEl(this)
+        const d = e.detail || {}
+        if (!el) return
+        if (d.target && (containsNode(el, d.target) || OverlayRegistry.isInside({ target: d.target }, el))) return
+        if (!d.target && containsPoint(el, d.x, d.y)) return
+        close(this)
+      }
+      const onFrameDown = (e) => {
+        if (!isVisible(this)) return
+        const el = getEl(this)
+        if (el && containsNode(el, e.detail)) return
+        close(this)
+      }
+      this._curioDismiss = { onContext, onMenuOpen, onFrameDown }
+      document.addEventListener('contextmenu', onContext, true)
+      window.addEventListener('curio-menu-open', onMenuOpen)
+      window.addEventListener('curio-frame-down', onFrameDown)
+    }
+    comp.methods.unbindOutsideClickListener = function unbindOutsideClickListener() {
+      origUnbind.call(this)
+      const h = this._curioDismiss
+      if (!h) return
+      document.removeEventListener('contextmenu', h.onContext, true)
+      window.removeEventListener('curio-menu-open', h.onMenuOpen)
+      window.removeEventListener('curio-frame-down', h.onFrameDown)
+      this._curioDismiss = null
+    }
+  }
+}
+
 /** Defaults Curio gives OpenVue's components: a list with a search has it focused as it opens, so typing searches at once, and says what it is. */
 export function openvueDefaults() {
   for (const c of [Select, MultiSelect]) applyFilterDefaults(c, true)
   applyFilterDefaults(Listbox, false)
   patchColorPicker()
+  patchOverlayDismiss()
 }

@@ -83,6 +83,7 @@ function openAt(x, y, opts = {}) {
   field.value = opts.field || null
   stays = !!opts.stay
   shown.value = true
+  window.dispatchEvent(new CustomEvent('curio-menu-open', { detail: { target: opts.source || opener || null, x, y } }))
   cm.value.show(at(x, y))
   // OpenVue closes the menu on a click anywhere but its target, which it never sets itself
   cm.value.target = opener
@@ -90,7 +91,7 @@ function openAt(x, y, opts = {}) {
 function show(e) {
   const r = e.currentTarget?.getBoundingClientRect?.()
   const pointer = e.type === 'contextmenu' || !r
-  openAt(pointer ? e.clientX : r.left, pointer ? e.clientY : r.bottom + UNDER_GAP, { opener: pointer ? null : e.currentTarget })
+  openAt(pointer ? e.clientX : r.left, pointer ? e.clientY : r.bottom + UNDER_GAP, { opener: pointer ? null : e.currentTarget, source: e.target || null })
 }
 /** Open beside a rail button; closes by itself once the pointer has left, unless `stay` (opened by a click). */
 function hoverAt(el, stay = false) {
@@ -98,7 +99,7 @@ function hoverAt(el, stay = false) {
   if (hoverOpen && hoverOpen !== hide) hoverOpen()
   hoverOpen = hide
   const r = el.getBoundingClientRect()
-  openAt(r.right + MENU_GAP, r.top, { from: r, stay })
+  openAt(r.right + MENU_GAP, r.top, { from: r, stay, source: el })
 }
 function hide() {
   clearTimeout(leaveTimer)
