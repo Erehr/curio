@@ -993,27 +993,51 @@ impl Queue {
         let inner = self.inner.lock();
         let mut active = 0usize;
         let mut waiting = 0usize;
+        let mut probing = 0usize;
         let mut ready = 0usize;
         let mut failed = 0usize;
         let mut sum = 0.0f64;
         let mut count = 0usize;
+        let mut job_ids = Vec::new();
+        let mut child_job_ids = Vec::new();
         for r in &inner.records {
             match r.state {
                 State::Running | State::Importing => {
                     active += 1;
+                    if r.probe {
+                        probing += 1;
+                    }
                     if let Some(p) = r.progress {
                         sum += p.clamp(0.0, 1.0);
                         count += 1;
                     }
+                    if let Some(l) = inner.live.get(&r.id) {
+                        if !l.job.is_empty() {
+                            job_ids.push(l.job.as_str());
+                        }
+                        if let Some(cj) = &l.child_job {
+                            child_job_ids.push(cj.as_str());
+                        }
+                    }
                 }
-                State::Waiting => waiting += 1,
+                State::Waiting => {
+                    waiting += 1;
+                    if r.probe {
+                        probing += 1;
+                    }
+                    if let Some(l) = inner.live.get(&r.id) {
+                        if !l.job.is_empty() {
+                            job_ids.push(l.job.as_str());
+                        }
+                    }
+                }
                 State::Ready => ready += 1,
                 State::Failed => failed += 1,
                 _ => {}
             }
         }
         let progress = if count > 0 { Some(sum / count as f64) } else { None };
-        json!({"active": active, "waiting": waiting, "ready": ready, "failed": failed, "progress": progress})
+        json!({"active": active, "waiting": waiting, "probing": probing, "ready": ready, "failed": failed, "progress": progress, "progressSum": sum, "jobs": job_ids, "childJobs": child_job_ids})
     }
 
     /// Full queue snapshot for the Downloads view: open records first, then newest finished.

@@ -7,12 +7,13 @@ import { closeToast, run } from './notify.js'
 import AppIcon from '../shared/AppIcon.vue'
 import { fmtTime } from '../formats/index.js'
 import { englishText, t } from '../shared/i18n.js'
-import { isDownloadChildJob, isDownloadJob, openDownloads } from '../tools/downloads.js'
+import { cancelDownloads, isDownloadChildJob, isDownloadJob, openDownloads } from '../tools/downloads.js'
 
 // The notices and live import/job progress bars at the bottom right, and the thumbnails and reads still under way after files are added; progress toasts stay until finished or cancelled.
 const NOTICE_MS = 5000
 const ERROR_MS = 8000
 const IMPORT_ID = 'curio-import'
+const DOWNLOADS_ID = 'curio-downloads'
 const JOB_PREFIX = 'curio-job-'
 // the progress of imports, jobs and background work shows in the main window alone; Settings and other windows, which follow the same status, keep only their own notices
 const props = defineProps({ progress: { type: Boolean, default: false } })
@@ -21,9 +22,57 @@ const shown = new Map()
 const ours = (m) => S.toasts.find((x) => 'curio-' + x.id === m.id)
 
 const importJob = computed(() => (props.progress ? S.status.import : null))
+const dlStatus = computed(() => (props.progress ? S.status.downloads || null : null))
+const dlOpen = computed(() => (dlStatus.value?.active || 0) + (dlStatus.value?.waiting || 0))
+const dlBatch = reactive({ done: 0, left: 0, since: 0 })
+// Remember download job ids while still present in S.status.jobs so a finishing download never flashes an individual toast between state and job completion.
+const knownDlJobs = new Set()
+const knownDlChildJobs = new Set()
+watch(() => S.status, () => {
+  const s = dlStatus.value
+  for (const id of s?.jobs || []) knownDlJobs.add(id)
+  for (const id of s?.childJobs || []) knownDlChildJobs.add(id)
+  const live = new Set((S.status.jobs || []).map((j) => j.id))
+  for (const id of knownDlJobs) if (!live.has(id)) knownDlJobs.delete(id)
+  for (const id of knownDlChildJobs) if (!live.has(id)) knownDlChildJobs.delete(id)
+}, { immediate: true })
+watch(() => dlOpen.value, (left) => {
+  if (!left) {
+    Object.assign(dlBatch, { done: 0, left: 0, since: 0 })
+    return
+  }
+  if (left < dlBatch.left) dlBatch.done += dlBatch.left - left
+  dlBatch.left = left
+  if (!dlBatch.since) dlBatch.since = Date.now()
+}, { immediate: true })
+const dlGroup = computed(() => {
+  const left = dlOpen.value
+  const total = dlBatch.done + left
+  if (!left || total <= 1) return null
+  const s = dlStatus.value
+  const probing = (s?.probing || 0) >= left
+  const sum = s?.progressSum || 0
+  return {
+    done: dlBatch.done,
+    total,
+    fraction: Math.min(1, (dlBatch.done + sum) / total),
+    indeterminate: dlBatch.done === 0 && sum === 0,
+    title: t(probing ? 'downloads.state.probing' : 'downloads.state.running'),
+    started: dlBatch.since || Date.now(),
+  }
+})
+const isDlJob = (id) => knownDlJobs.has(id) || !!dlStatus.value?.jobs?.includes(id) || isDownloadJob(id)
 const jobs = computed(() => {
   if (!props.progress) return []
-  return (S.status.jobs || []).filter((j) => !isDownloadChildJob(j.id))
+  const grouped = !!dlGroup.value
+  const s = dlStatus.value
+  const dlJobs = new Set(s?.jobs || [])
+  const dlChildren = new Set(s?.childJobs || [])
+  return (S.status.jobs || []).filter((j) => {
+    if (dlChildren.has(j.id) || knownDlChildJobs.has(j.id) || isDownloadChildJob(j.id)) return false
+    if (grouped && (dlJobs.has(j.id) || knownDlJobs.has(j.id) || isDownloadJob(j.id))) return false
+    return true
+  })
 })
 const jobOf = (m) => (typeof m.id === 'string' && m.id.startsWith(JOB_PREFIX) ? jobs.value.find((j) => JOB_PREFIX + j.id === m.id) : null)
 const fraction = (done, total) => (total ? Math.min(1, done / total) : 0)
@@ -31,7 +80,7 @@ const fraction = (done, total) => (total ? Math.min(1, done / total) : 0)
 const clock = ref(Date.now())
 let timer = null
 // the elapsed time ticks only while an import or job is running
-watch(() => !!(importJob.value || jobs.value.length), (busy) => {
+watch(() => !!(importJob.value || dlGroup.value || jobs.value.length), (busy) => {
   clearInterval(timer)
   timer = busy ? setInterval(() => (clock.value = Date.now()), 500) : null
   clock.value = Date.now()
@@ -65,7 +114,7 @@ watch(() => S.toasts.map((x) => x.id), (ids) => {
   }
   const active = new Set(ids.map((id) => 'curio-' + id))
   for (const [key, m] of shown) {
-    if (key === IMPORT_ID || key.startsWith(JOB_PREFIX) || key.startsWith(BACKGROUND_PREFIX) || active.has(key)) continue
+    if (key === IMPORT_ID || key === DOWNLOADS_ID || key.startsWith(JOB_PREFIX) || key.startsWith(BACKGROUND_PREFIX) || active.has(key)) continue
     shown.delete(key)
     toast.remove(m)
   }
@@ -79,6 +128,18 @@ watch(() => !!importJob.value, (active) => {
   } else if (!active && shown.has(IMPORT_ID)) {
     const m = shown.get(IMPORT_ID)
     shown.delete(IMPORT_ID)
+    toast.remove(m)
+  }
+}, { immediate: true })
+
+watch(() => !!dlGroup.value, (active) => {
+  if (active && !shown.has(DOWNLOADS_ID)) {
+    const m = { id: DOWNLOADS_ID, group: 'curio', severity: 'info', styleClass: 'toast progress', closable: false }
+    shown.set(DOWNLOADS_ID, m)
+    toast.add(m)
+  } else if (!active && shown.has(DOWNLOADS_ID)) {
+    const m = shown.get(DOWNLOADS_ID)
+    shown.delete(DOWNLOADS_ID)
     toast.remove(m)
   }
 }, { immediate: true })
@@ -162,9 +223,17 @@ function undo(message) {
         </span>
         <button class="toast-action" v-tooltip.top="$t('library.jobs.stop')" :aria-label="$t('library.jobs.stop')" @click="run('cancel_import')"><AppIcon name="x" :size="15" /></button>
       </template>
+      <template v-else-if="message.id === DOWNLOADS_ID && dlGroup">
+        <div class="toast-fill" :class="{ endless: dlGroup.indeterminate }" :style="{ width: dlGroup.fraction * 100 + '%' }" />
+        <span class="toast-progress-text toast-clickable" data-downloads="group" @click="openDownloads()">
+          <span class="toast-job-title">{{ dlGroup.title }}</span>
+          <span class="mono toast-time">{{ dlGroup.done.toLocaleString() }}/{{ dlGroup.total.toLocaleString() }} ({{ fmtTime(since(dlGroup.started)) }})</span>
+        </span>
+        <button class="toast-action" v-tooltip.top="$t('downloads.cancelAll')" :aria-label="$t('downloads.cancelAll')" @click="cancelDownloads(null, true)"><AppIcon name="x" :size="15" /></button>
+      </template>
       <template v-else-if="jobOf(message)">
         <div class="toast-fill" :class="{ endless: !jobOf(message).total }" :style="{ width: fraction(jobOf(message).done, jobOf(message).total) * 100 + '%' }" />
-        <span class="toast-progress-text" :class="{ 'toast-clickable': isDownloadJob(jobOf(message).id) }" :data-job="jobOf(message).id" @click="isDownloadJob(jobOf(message).id) && openDownloads()">
+        <span class="toast-progress-text" :class="{ 'toast-clickable': isDlJob(jobOf(message).id) }" :data-job="jobOf(message).id" @click="isDlJob(jobOf(message).id) && openDownloads()">
           <span class="toast-job-title">{{ titleOf(jobOf(message)) }}</span>
           <span v-if="jobOf(message).text" class="toast-job-sub">{{ jobOf(message).text }}</span>
           <span class="mono toast-time">{{ count(jobOf(message)) }} ({{ fmtTime(since(jobOf(message).started)) }})</span>
