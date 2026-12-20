@@ -362,6 +362,18 @@ pub(super) const MIGRATIONS: &[Migration] = &[
             UPDATE assets SET part_suffix = NULL WHERE part_rule IN ('builtin.format.model/materials', 'builtin.format.model/buffers');
         "#,
     },
+    // directories observed inside linked locations, so empty folders appear in the sidebar and subfolder views
+    Migration {
+        floor: Floor::Keep,
+        catch_up: &[],
+        sql: r#"
+            CREATE TABLE IF NOT EXISTS root_dirs (
+                root_id INTEGER NOT NULL REFERENCES roots(id) ON DELETE CASCADE,
+                rel_path TEXT NOT NULL,
+                PRIMARY KEY (root_id, rel_path)
+            );
+        "#,
+    },
 ];
 
 pub const SCHEMA_VERSION: i64 = MIGRATIONS.len() as i64;

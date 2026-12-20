@@ -32,6 +32,7 @@ pub struct ScanStats {
     pub restored: usize,
     pub errors: usize,
     pub offline: bool,
+    pub dirs_changed: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -50,7 +51,7 @@ impl AssetEvent {
     }
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct ScanOptions {
     pub index_all_files: bool,
     pub extra_exts: HashSet<String>,
@@ -58,6 +59,12 @@ pub struct ScanOptions {
     pub companions: Vec<crate::core::grouping::companions::Rule>,
     /// the extensions their members have: such a file comes in as a member, never as an item of its own
     pub companion_exts: HashSet<String>,
+}
+
+impl Default for ScanOptions {
+    fn default() -> Self {
+        ScanOptions { index_all_files: true, extra_exts: HashSet::new(), companions: Vec::new(), companion_exts: HashSet::new() }
+    }
 }
 
 impl ScanOptions {
@@ -240,6 +247,7 @@ pub fn scan_root_with(db: &mut Db, root: &Root, opts: &ScanOptions, progress: &d
     // a root that knows no files has none that moved within it, so its new files go in as the walk finds them rather than after it
     let stream = known.is_empty() && !root.explicit_only;
     let mut streamed: Vec<String> = Vec::new();
+    let mut seen_dirs: Vec<String> = Vec::new();
     let mut used: HashSet<AssetId> = HashSet::new();
 
     let mut dir_names = crate::core::grouping::companions::DirNames::default();
@@ -323,6 +331,15 @@ pub fn scan_root_with(db: &mut Db, root: &Root, opts: &ScanOptions, progress: &d
                 }
             };
             found_anything |= entry.depth() > 0;
+            if entry.file_type().is_dir() {
+                if entry.depth() > 0 && root.kind == RootKind::Linked {
+                    let rel = filesystem::rel_to_db(entry.path().strip_prefix(&root_path).unwrap_or(entry.path()));
+                    if !rel.is_empty() {
+                        seen_dirs.push(rel);
+                    }
+                }
+                continue;
+            }
             if !entry.file_type().is_file() {
                 continue;
             }
@@ -446,6 +463,9 @@ pub fn scan_root_with(db: &mut Db, root: &Root, opts: &ScanOptions, progress: &d
     if !stop() && db.root_exists(root.id) {
         let new = streamed.into_iter().chain(new_files.iter().map(|f| f.rel_path.clone())).collect();
         stats.added -= pair_new(db, root, new, opts, &mut events)?;
+        if root.kind == RootKind::Linked && !root.explicit_only {
+            stats.dirs_changed = db.sync_root_dirs(root.id, &seen_dirs)?;
+        }
     }
     if !db.root_exists(root.id) {
         return Ok((stats, Vec::new()));
@@ -517,15 +537,28 @@ pub fn reconcile_paths(db: &mut Db, root: &Root, paths: &[PathBuf], opts: &ScanO
     let mut events = Vec::new();
     let root_path = PathBuf::from(&root.path);
     let mut gone = Vec::new();
+    let mut added_dirs: Vec<String> = Vec::new();
     // with what the listing says of each, so unchanged files are never opened
     let mut present: Vec<(PathBuf, Option<filesystem::FileStat>)> = Vec::new();
     for p in paths {
         match std::fs::symlink_metadata(p) {
             Ok(md) if md.file_type().is_symlink() => continue,
             Ok(md) if md.is_dir() => {
-                for e in walkdir::WalkDir::new(p).follow_links(false).into_iter().filter_map(|e| e.ok()).filter(|e| e.file_type().is_file()) {
-                    let st = e.metadata().ok().map(|m| filesystem::listed(&m));
-                    present.push((e.into_path(), st));
+                let walker = walkdir::WalkDir::new(p).follow_links(false).into_iter().filter_entry(|e| {
+                    e.depth() == 0 || !filesystem::is_ignored_name(&e.file_name().to_string_lossy())
+                });
+                for e in walker.filter_map(|e| e.ok()) {
+                    if e.file_type().is_dir() {
+                        if root.kind == RootKind::Linked && !root.explicit_only {
+                            let rel = filesystem::rel_to_db(e.path().strip_prefix(&root_path).unwrap_or(e.path()));
+                            if !rel.is_empty() && !rel.split('/').any(filesystem::is_ignored_name) {
+                                added_dirs.push(rel);
+                            }
+                        }
+                    } else if e.file_type().is_file() {
+                        let st = e.metadata().ok().map(|m| filesystem::listed(&m));
+                        present.push((e.into_path(), st));
+                    }
                 }
             }
             Ok(md) => present.push((p.clone(), Some(filesystem::listed(&md)))),
@@ -537,6 +570,9 @@ pub fn reconcile_paths(db: &mut Db, root: &Root, paths: &[PathBuf], opts: &ScanO
         // removals first so a rename (remove + create) in the same batch is matched as a move
         for p in &gone {
             let rel = filesystem::rel_to_db(p.strip_prefix(&root_path).unwrap_or(p));
+            if root.kind == RootKind::Linked && !root.explicit_only && !rel.is_empty() {
+                stats.dirs_changed |= db.remove_root_dir_tree(root.id, &rel)?;
+            }
             let mut st = db
                 .conn
                 .prepare_cached("SELECT id FROM assets WHERE root_id = ? AND (rel_path = ? OR rel_path LIKE ? ESCAPE '\\') AND status <> 2")
@@ -553,6 +589,9 @@ pub fn reconcile_paths(db: &mut Db, root: &Root, paths: &[PathBuf], opts: &ScanO
                 events.push(AssetEvent::Missing(id));
                 stats.missing += 1;
             }
+        }
+        for d in &added_dirs {
+            stats.dirs_changed |= db.add_root_dir(root.id, d)?;
         }
         Ok(())
     })?;

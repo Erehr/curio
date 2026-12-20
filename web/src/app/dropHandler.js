@@ -1,8 +1,9 @@
-// What a drop inside the window does: items onto a folder, a tag, the Trash or a plugin's page, and folders onto folders; drops.js words it while dragging.
-import { S, folderOpen } from './state.js'
+// What a drop inside the window does: items onto a folder, a location, a tag, the Trash or a plugin's page, and folders across Library Folders and Locations; drops.js words it while dragging.
+import { S, folderOpen, rootOpen } from './state.js'
 import { edit, remember } from '../library/edits.js'
-import { moveFolders } from '../sidebar/sidebar.js'
-import { movesIn } from './drops.js'
+import { run } from './notify.js'
+import { moveFolders, loadRootDirs, moveLocationDir, locationDirToLibrary, libraryFolderToLocation } from '../sidebar/sidebar.js'
+import { movesIn, parseLocationTarget, isFullLocation } from './drops.js'
 import { onDrop, onDragHover } from './dragDrop.js'
 import { dropOnFrame } from '../plugins/bridge.js'
 
@@ -13,10 +14,12 @@ function siblingsOf(id) {
 function handleDrop(target, payload, el, zone, mods) {
   const [kind, idStr] = target.split(':')
   const id = Number(idStr)
+  const loc = parseLocationTarget(target)
   if (payload.drop) return payload.drop(target, zone)
   if (payload.type === 'items') {
     const ids = payload.ids
     if (kind === 'frame') dropOnFrame(id, ids, mods)
+    else if (loc) run('transfer', { action: 'to_dir', ids, folder: null, root: loc.root, path: loc.path })
     else if (kind === 'folder') {
       remember('folders', id)
       if (payload.trashed) edit.restoreTo(ids, id)
@@ -34,7 +37,9 @@ function handleDrop(target, payload, el, zone, mods) {
     } else if (kind === 'tag') edit.addTags(ids, [S.sidebar.tags.find((t) => t.id === id)?.name].filter(Boolean))
     else if (kind === 'trash') edit.trash(ids, true)
   } else if (payload.type === 'folder') {
-    if (kind === 'folders-root') {
+    if (loc) {
+      libraryFolderToLocation(payload.ids, loc.root, loc.path)
+    } else if (kind === 'folders-root') {
       moveFolders(payload.ids, null)
     } else if (kind === 'folder') {
       if (zone === 'inside') {
@@ -48,11 +53,30 @@ function handleDrop(target, payload, el, zone, mods) {
         moveFolders(payload.ids, t?.parent_id ?? null, before)
       }
     }
+  } else if (payload.type === 'dir') {
+    if (loc) {
+      moveLocationDir(payload.root, payload.path, loc.root, loc.path)
+    } else if (kind === 'folders-root') {
+      locationDirToLibrary(payload.root, payload.path, null, isFullLocation(S.sidebar, payload.root) && !mods?.shift)
+    } else if (kind === 'folder') {
+      locationDirToLibrary(payload.root, payload.path, id, isFullLocation(S.sidebar, payload.root) && !mods?.shift)
+    }
   }
 }
-// a closed folder opens while a drag rests on it
+// a closed folder or location opens while a drag rests on it
 function handleHover(target) {
   if (target.startsWith('folder:')) folderOpen[Number(target.split(':')[1])] = true
+  else if (target.startsWith('root:')) {
+    const rid = Number(target.slice(5))
+    rootOpen[rid] = true
+    loadRootDirs(rid)
+  } else if (target.startsWith('dir:')) {
+    const loc = parseLocationTarget(target)
+    if (loc) {
+      rootOpen[loc.root] = true
+      rootOpen[`${loc.root}:${loc.path}`] = true
+    }
+  }
 }
 
 export function installDrops() {

@@ -5,8 +5,9 @@ import { call } from '../platform/ipc.js'
 import { thumbUrl } from '../platform/fileUrls.js'
 import { setScope } from '../library/navigation.js'
 import { clearSelection } from '../library/selection.js'
-import { directRootDirs, deleteSide, loadRootDirs } from '../sidebar/sidebar.js'
+import { directRootDirs, deleteSide, loadRootDirs, createLocationDir, renameLocationDir, deleteLocationDir, locationDirToLibrary } from '../sidebar/sidebar.js'
 import { edit, pickFolderCover, resetFolderCover } from '../library/edits.js'
+import { run } from '../app/notify.js'
 import { shortcutLabel } from '../app/shortcuts.js'
 import { t } from '../shared/i18n.js'
 
@@ -71,7 +72,7 @@ export function scopeSubs(scope = S.resultsScope) {
       color: null,
       icon: null,
       createdAt: 0,
-      drop: null,
+      drop: 'dir:' + scope.id + ':' + d.path,
     }))
   }
   return []
@@ -140,7 +141,13 @@ export function invalidateFolderCover(id) {
 }
 
 export function renameSubfolder(sub) {
-  if (!sub || sub.kind !== 'folder') return
+  if (!sub) return
+  if (sub.kind === 'rootdir') {
+    const r = S.sidebar.roots.find((x) => x.id === sub.rootId)
+    if (r?.access === 'organize') renameLocationDir(sub.rootId, sub.path)
+    return
+  }
+  if (sub.kind !== 'folder') return
   const f = S.sidebar.folders.find((x) => x.id === sub.id)
   if (!f) return
   S.dialogs.name = {
@@ -152,12 +159,33 @@ export function renameSubfolder(sub) {
 }
 
 export function deleteSubfolder(sub) {
-  if (!sub || sub.kind !== 'folder') return
+  if (!sub) return
+  if (sub.kind === 'rootdir') {
+    const r = S.sidebar.roots.find((x) => x.id === sub.rootId)
+    if (r?.access === 'organize') deleteLocationDir(sub.rootId, sub.path, sub.count)
+    return
+  }
+  if (sub.kind !== 'folder') return
   deleteSide('folder', [sub.id])
 }
 
 export function subfolderMenuItems(sub) {
-  if (!sub || sub.kind !== 'folder') return []
+  if (!sub) return []
+  if (sub.kind === 'rootdir') {
+    const r = S.sidebar.roots.find((x) => x.id === sub.rootId)
+    const full = r?.access === 'organize'
+    return [
+      { label: t('sidebar.menu.reveal'), icon: 'folder-open', command: () => run('location_dir_op', { op: 'reveal', root: sub.rootId, path: sub.path }) },
+      { label: t('sidebar.menu.newSubfolder'), icon: 'folder-plus', visible: full, command: () => createLocationDir(sub.rootId, sub.path) },
+      { label: t('sidebar.menu.rename'), icon: 'cursor-text', shortcut: 'F2', visible: full, command: () => renameLocationDir(sub.rootId, sub.path) },
+      { separator: true },
+      { label: t('sidebar.menu.moveIn'), icon: 'folder-up', visible: full, command: () => locationDirToLibrary(sub.rootId, sub.path, null, true) },
+      { label: t('sidebar.menu.copyIn'), icon: 'copy-plus', disabled: !sub.count, command: () => run('transfer', { action: 'copy_in', ids: [], root: sub.rootId, path: sub.path }) },
+      { separator: true, visible: full },
+      { label: t('sidebar.menu.delete'), icon: 'trash', danger: true, shortcut: 'Delete', visible: full, command: () => deleteLocationDir(sub.rootId, sub.path, sub.count) },
+    ]
+  }
+  if (sub.kind !== 'folder') return []
   const f = S.sidebar.folders.find((x) => x.id === sub.id)
   if (!f) return []
   return [

@@ -1,7 +1,7 @@
 <script setup>
 import { t } from '../shared/i18n.js'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
-import { listedRoot, sideClick, sideSelected, sideTargets, deleteSide, startNewFolder, finishNewFolder, newFolderListed, rootIcon, LOOK_COLORS, colorName, sideScoped, folderInScope, rootDirsMap, loadRootDirs, focusSide, sideCurrent, intoView, treeRowStyle, treeCaretLeft, treeGuides } from './sidebar.js'
+import { listedRoot, sideClick, sideSelected, sideTargets, deleteSide, startNewFolder, finishNewFolder, newFolderListed, rootIcon, LOOK_COLORS, colorName, sideScoped, sideItemInScope, folderInScope, rootDirsMap, loadRootDirs, focusSide, sideCurrent, intoView, treeRowStyle, treeCaretLeft, treeGuides, createLocationDir, renameLocationDir, deleteLocationDir, locationDirToLibrary } from './sidebar.js'
 import { tagColor } from '../tags/tags.js'
 import { smartOpen, rootOpen, folderOpen, S } from '../app/state.js'
 import { openPrefs, saveUi, flushUi } from '../app/preferences.js'
@@ -15,6 +15,7 @@ import { requestSearch } from '../library/results.js'
 import { toggleOnTop } from '../app/windowChrome.js'
 import { call, errorText } from '../platform/ipc.js'
 import { beginDrag, finalIndex } from '../app/dragDrop.js'
+import { parseLocationTarget, isFullLocation, dirDropText } from '../app/drops.js'
 import { fmtSize } from '../library/itemSelectors.js'
 import { fuzzy } from '../shared/text.js'
 import AppIcon from '../shared/AppIcon.vue'
@@ -173,16 +174,18 @@ function usePanelFilter(f) {
 
 // ---------------------------------------------------------------- smart folders
 const smartKids = (parent) => S.sidebar.smart.filter((s) => (s.parent_id ?? null) === parent)
+const smartInScope = (sf) => sideItemInScope(sf.count ?? 0, null)
+const smartVisible = (sf) => !sideScoped() || smartInScope(sf) || smartKids(sf.id).some(smartVisible)
 const smartBucketsMap = reactive({})
 const smartBuckets = (sf) => (smartBucketsMap[sf.id] || []).filter((x) => !q.value || fuzzy(bucketLabel(sf, x), q.value))
-// a tree in the order they were dragged to; a filter shows the matches as one flat list
+// a tree in the order they were dragged to; text filter shows matches flat, while Empty/Color filter preserves closed branches
 const smart = computed(() => {
-  if (q.value) return S.sidebar.smart.filter((s) => fuzzy(s.name, q.value)).map((sf) => ({ sf, depth: 0, kids: false, tail: [], first: false }))
+  if (q.value) return S.sidebar.smart.filter((s) => fuzzy(s.name, q.value) && smartInScope(s)).map((sf) => ({ sf, depth: 0, kids: false, tail: [], first: false }))
   const out = []
   const walk = (parent, depth, tail, afterBuckets = false) => {
-    const list = smartKids(parent)
+    const list = smartKids(parent).filter(smartVisible)
     list.forEach((sf, i) => {
-      const kids = smartKids(sf.id).length > 0
+      const kids = smartKids(sf.id).some(smartVisible)
       const rowTail = depth ? [...tail, i === list.length - 1] : []
       out.push({ sf, depth, kids, tail: rowTail, first: i === 0 && !afterBuckets })
       if (kids && smartOpen[sf.id]) walk(sf.id, depth + 1, rowTail, !!(sf.group_by && smartBuckets(sf).length))
@@ -273,7 +276,30 @@ function folderMenuItems(parent = null) {
 
 // ---------------------------------------------------------------- locations
 const allRoots = computed(() => S.sidebar.roots.filter(listedRoot))
-const roots = computed(() => allRoots.value.filter((r) => fuzzy(r.label, q.value)))
+/** Directories of location `r` allowed by the sidebar filter's Empty / Color options (keeping ancestors of matching subdirectories). */
+function filteredRootDirs(r) {
+  const list = rootDirsMap[r.id] || []
+  if (!sideScoped()) return list
+  const color = r.color || null
+  const o = S.sideScope
+  if (o.colors.length && !o.colors.includes(color)) return []
+  if (o.empty == null) return list
+  if (o.empty === false) return list.filter(([, count]) => count > 0)
+  // empty === true: keep empty dirs and their ancestor paths so closed branches stay reachable without force-expanding
+  const keep = new Set()
+  for (const [p, count] of list) {
+    if (count !== 0) continue
+    keep.add(p)
+    let cur = p
+    while (cur.includes('/')) {
+      cur = cur.slice(0, cur.lastIndexOf('/'))
+      keep.add(cur)
+    }
+  }
+  return list.filter(([p]) => keep.has(p))
+}
+const rootInScope = (r) => sideItemInScope(r.asset_count ?? 0, r.color || null) || (S.sideScope.empty === true && filteredRootDirs(r).length > 0)
+const roots = computed(() => allRoots.value.filter((r) => fuzzy(r.label, q.value) && (!sideScoped() || rootInScope(r))))
 const rootOrder = computed(() => roots.value.map((r) => r.id))
 // a location indexed in place lists the folders inside it; refreshed as locations are added or rescanned
 function toggleRoot(r) {
@@ -288,10 +314,10 @@ watch(
   },
   { immediate: true },
 )
-const canOpen = (r) => (rootDirsMap[r.id]?.length ?? 0) > 0
+const canOpen = (r) => filteredRootDirs(r).length > 0
 /** The open part of a location's folder tree, as rows. */
 function dirRows(r) {
-  const list = rootDirsMap[r.id] || []
+  const list = filteredRootDirs(r)
   const parentOf = (p) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '')
   const hasChild = new Set()
   for (const [p] of list) {
@@ -351,7 +377,34 @@ watch(() => [S.scope.kind, S.scope.id, S.scope.path], async () => {
     return
   }
 }, { immediate: true })
-const dirItems = (r, d) => [{ label: t('sidebar.menu.copyIn'), icon: 'copy-plus', disabled: !d.count, command: () => run('transfer', { action: 'copy_in', ids: [], root: r.id, path: d.path }) }]
+function dirItems(r, d) {
+  const full = r.access === 'organize'
+  return [
+    { label: t('sidebar.menu.reveal'), icon: 'folder-open', command: () => run('location_dir_op', { op: 'reveal', root: r.id, path: d.path }) },
+    { label: t('sidebar.menu.newSubfolder'), icon: 'folder-plus', visible: full, command: () => createLocationDir(r.id, d.path) },
+    { label: t('sidebar.menu.rename'), icon: 'cursor-text', visible: full, command: () => renameLocationDir(r.id, d.path) },
+    { separator: true },
+    { label: t('sidebar.menu.moveIn'), icon: 'folder-up', visible: full, command: () => locationDirToLibrary(r.id, d.path, null, true) },
+    { label: t('sidebar.menu.copyIn'), icon: 'copy-plus', disabled: !d.count, command: () => run('transfer', { action: 'copy_in', ids: [], root: r.id, path: d.path }) },
+    { separator: true, visible: full },
+    { label: t('sidebar.menu.delete'), icon: 'trash', danger: true, visible: full, command: () => deleteLocationDir(r.id, d.path, d.count) },
+  ]
+}
+function dragDir(e, r, d) {
+  const full = r.access === 'organize'
+  const parent = d.path.includes('/') ? d.path.slice(0, d.path.lastIndexOf('/')) : ''
+  beginDrag(e, { type: 'dir', root: r.id, path: d.path }, d.name, {
+    accept: (t) => {
+      if (t === 'folders-root' || t.startsWith('folder:')) return true
+      if (!full) return false
+      const loc = parseLocationTarget(t)
+      if (!loc || !isFullLocation(S.sidebar, loc.root)) return false
+      if (loc.root === r.id && (loc.path === d.path || loc.path.startsWith(d.path + '/') || loc.path === parent)) return false
+      return true
+    },
+    describe: (target, mods) => dirDropText(target, r.id, S.sidebar, { shift: mods?.shift }),
+  })
+}
 function openDir(r, d) {
   focusSide(`dir:${r.id}:${d.path}`)
   S.sideSel = { kind: null, ids: [], anchor: null }
@@ -373,6 +426,7 @@ function rootRowItems(r) {
   return [
     { label: t('sidebar.menu.rescan'), icon: 'refresh', command: () => run('location.rescan', { id: r.id }) },
     { label: t('sidebar.menu.reveal'), icon: 'folder-open', command: () => run('root_op', { op: 'reveal', id: r.id, flag: null }) },
+    { label: t('sidebar.menu.newFolder'), icon: 'folder-plus', visible: r.access === 'organize', command: () => createLocationDir(r.id, '') },
     { label: t('sidebar.menu.relocate'), icon: 'route', command: () => relocateRoot(r.id) },
     { label: t('sidebar.menu.copyIn'), icon: 'copy-plus', disabled: !r.asset_count, command: () => run('transfer', { action: 'copy_in', ids: [], root: r.id }) },
     { label: isFavorite('root', r.id) ? t('sidebar.menu.unpin') : t('sidebar.menu.pin'), icon: isFavorite('root', r.id) ? 'pinned-off' : 'pin', command: () => toggleFavorite('root', r.id) },
@@ -405,21 +459,22 @@ const favorites = computed(() =>
     .map((f) => {
       if (f.kind === 'folder') {
         const x = S.sidebar.folders.find((v) => v.id === f.id)
-        return x && { ...f, name: x.name, icon: x.icon || 'folder', color: x.color, count: x.count, drop: 'folder:' + x.id }
+        return x && { ...f, name: x.name, icon: x.icon || 'folder', color: x.color, count: x.count, scopeCount: x.count ?? 0, drop: 'folder:' + x.id }
       }
       if (f.kind === 'smart') {
         const x = S.sidebar.smart.find((v) => v.id === f.id)
-        return x && { ...f, name: x.name, icon: x.icon || 'layout-grid' }
+        return x && { ...f, name: x.name, icon: x.icon || 'layout-grid', scopeCount: x.count ?? 0 }
       }
       if (f.kind === 'root') {
         const x = S.sidebar.roots.find((v) => v.id === f.id && listedRoot(v))
-        return x && { ...f, name: x.label, icon: rootIcon(x), color: x.color, count: x.asset_count }
+        return x && { ...f, name: x.label, icon: rootIcon(x), color: x.color, count: x.asset_count, scopeCount: x.asset_count ?? 0 }
       }
       const x = S.sidebar.tags.find((v) => v.id === f.id)
-      return x && { ...f, name: x.name, icon: 'hash', count: x.count, drop: 'tag:' + x.id }
+      return x && { ...f, name: x.name, icon: 'hash', count: x.count, scopeCount: x.count ?? 0, drop: 'tag:' + x.id }
     })
     .filter(Boolean),
 )
+const shownFavorites = computed(() => favorites.value.filter((f) => (!q.value || fuzzy(f.name, q.value)) && (!sideScoped() || sideItemInScope(f.scopeCount, f.color || null))))
 const favActive = (f) => S.view === 'grid' && S.scope.kind === f.kind && S.scope.id === f.id
 function openFav(f, fromPanel = false) {
   if (fromPanel) focusSide(`fav:${f.kind}:${f.id}`)
@@ -576,10 +631,10 @@ const railResults = computed(() => {
   if (!t && !scoped) return []
   const hit = (name) => !t || fuzzy(name, t)
   const out = []
-  if (!scoped) for (const s of S.sidebar.smart) if (hit(s.name)) out.push({ key: 's' + s.id, icon: s.icon || 'layout-grid', label: s.name, count: s.count, go: () => setScope('smart', s.id) })
+  for (const s of S.sidebar.smart) if (hit(s.name) && (!scoped || smartInScope(s))) out.push({ key: 's' + s.id, icon: s.icon || 'layout-grid', label: s.name, count: s.count, go: () => setScope('smart', s.id) })
   for (const f of S.sidebar.folders) if (hit(f.name) && folderInScope(f)) out.push({ key: 'f' + f.id, icon: f.icon || 'folder', color: f.color, label: f.name, count: f.count, go: () => setScope('folder', f.id) })
   if (!scoped) for (const g of S.sidebar.tags) if (g.count > 0 && hit(g.name)) out.push({ key: 't' + g.id, icon: 'bookmark', color: tagColor(g), label: g.name, count: g.count, go: () => setScope('tag', g.id) })
-  if (!scoped) for (const r of allRoots.value) if (hit(r.label)) out.push({ key: 'r' + r.id, icon: rootIcon(r), color: r.color, label: r.label, count: r.asset_count, go: () => setScope('root', r.id) })
+  for (const r of allRoots.value) if (hit(r.label) && (!scoped || rootInScope(r))) out.push({ key: 'r' + r.id, icon: rootIcon(r), color: r.color, label: r.label, count: r.asset_count, go: () => setScope('root', r.id) })
   return out.slice(0, 60)
 })
 function pickRail(r) {
@@ -674,10 +729,10 @@ function railClick(e) {
 
 
   <template v-else-if="id === 'favorites'">
-    <template v-if="favorites.length">
-      <div class="head row"><span class="sec-toggle" @click="toggleSection"><span class="section-title">{{ $t('sidebar.sections.favorites', { n: favorites.length }) }}</span><AppIcon name="caret-right-filled" :size="11" class="sec-caret" :class="{ open: !closed }" /></span><span class="grow" /></div>
-      <div v-for="(f, i) in closed ? [] : favorites" :key="f.kind + f.id" class="fav-wrap" :data-drop="'fav:' + i">
-        <div class="item" :class="{ active: favActive(f), 'side-cur': sideCurrent(`fav:${f.kind}:${f.id}`) }" :data-side-nav="`fav:${f.kind}:${f.id}`" :data-drop="f.drop || undefined" @click="openFav(f, true)" @pointerdown="dragFav($event, f, i)" @contextmenu.prevent="favMenu($event, f)">
+    <template v-if="shownFavorites.length">
+      <div class="head row"><span class="sec-toggle" @click="toggleSection"><span class="section-title">{{ $t('sidebar.sections.favorites', { n: shownFavorites.length }) }}</span><AppIcon name="caret-right-filled" :size="11" class="sec-caret" :class="{ open: !closed }" /></span><span class="grow" /></div>
+      <div v-for="(f, i) in closed ? [] : shownFavorites" :key="f.kind + f.id" class="fav-wrap" :data-drop="'fav:' + i">
+        <div class="item" :class="{ active: favActive(f), 'side-cur': sideCurrent(`fav:${f.kind}:${f.id}`) }" :data-side-nav="`fav:${f.kind}:${f.id}`" :data-drop="f.drop || undefined" @click="openFav(f, true)" @pointerdown="!q && !sideScoped() && dragFav($event, f, i)" @contextmenu.prevent="favMenu($event, f)">
           <AppIcon :name="f.icon" :size="18" :style="{ color: f.color || undefined }" />
           <span class="name"><AppHighlight :text="f.name" :q="q" /></span>
           <span v-if="f.count != null" class="count">{{ cnt(f.count) }}</span>
@@ -753,7 +808,7 @@ function railClick(e) {
     <template v-for="r in closed ? [] : roots" :key="r.id">
     <div class="item tree" data-depth="0" :data-side-nav="'root:' + r.id" :class="{ active: sideSelected('root', r.id), 'side-cur': sideCurrent('root:' + r.id), warn: !r.online }" :style="treeRowStyle(0)" :data-drop="'root:' + r.id"
          v-tooltip.bottom="{ value: r.path + (S.scanning[r.id] ? '\n' + $t('sidebar.scanning') : r.online ? '' : '\n' + $t('sidebar.offline')), showDelay: 500 }"
-         @click="sideClick($event, 'root', r.id, rootOrder)" @dblclick="!q && canOpen(r) && toggleRoot(r)" @pointerdown="!q && dragRoot($event, r)" @contextmenu.prevent="openRow($event, rootRowItems(r))">
+         @click="sideClick($event, 'root', r.id, rootOrder)" @dblclick="!q && canOpen(r) && toggleRoot(r)" @pointerdown="!q && !sideScoped() && dragRoot($event, r)" @contextmenu.prevent="openRow($event, rootRowItems(r))">
       <span v-if="!q && canOpen(r)" class="caret" :style="{ left: treeCaretLeft(0) }" data-drag-skip @click.stop="toggleRoot(r)" @pointerdown.stop><AppIcon :name="rootOpen[r.id] ? 'caret-down-filled' : 'caret-right-filled'" :size="10" /></span>
       <AppIcon :name="rootIcon(r)" :size="18" :class="{ spinning: S.scanning[r.id] }" :style="{ color: r.online ? r.color || undefined : undefined }" />
       <span class="name"><AppHighlight :text="r.label" :q="q" /></span>
@@ -761,9 +816,9 @@ function railClick(e) {
       <span class="count">{{ cnt(r.asset_count) }}</span>
     </div>
     <template v-if="!q && rootOpen[r.id]">
-      <div v-for="d in dirRows(r)" :key="d.path" class="item tree" data-drag-with :data-depth="d.depth" :data-side-nav="`dir:${r.id}:${d.path}`" :data-dir="r.id + ':' + d.path" :class="{ active: dirActive(r, d), 'side-cur': sideCurrent(`dir:${r.id}:${d.path}`) }" :style="treeRowStyle(d.depth)" @click="openDir(r, d)" @dblclick="d.kids && (rootOpen[r.id + ':' + d.path] = !rootOpen[r.id + ':' + d.path])" @contextmenu.prevent="openRow($event, dirItems(r, d))">
+      <div v-for="d in dirRows(r)" :key="d.path" class="item tree" data-drag-with :data-depth="d.depth" :data-side-nav="`dir:${r.id}:${d.path}`" :data-dir="r.id + ':' + d.path" :data-drop="`dir:${r.id}:${d.path}`" :class="{ active: dirActive(r, d), 'side-cur': sideCurrent(`dir:${r.id}:${d.path}`) }" :style="treeRowStyle(d.depth)" @click="openDir(r, d)" @dblclick="d.kids && (rootOpen[r.id + ':' + d.path] = !rootOpen[r.id + ':' + d.path])" @pointerdown="!q && dragDir($event, r, d)" @contextmenu.prevent="openRow($event, dirItems(r, d))">
         <span v-for="(g, gi) in treeGuides(d.depth, d.tail, d.kids, d.first)" :key="gi" class="guide" :class="g.cls" :style="{ left: g.left }" data-drag-skip />
-        <span v-if="d.kids" class="caret" :style="{ left: treeCaretLeft(d.depth) }" data-drag-skip @click.stop="rootOpen[r.id + ':' + d.path] = !rootOpen[r.id + ':' + d.path]"><AppIcon :name="rootOpen[r.id + ':' + d.path] ? 'caret-down-filled' : 'caret-right-filled'" :size="10" /></span>
+        <span v-if="d.kids" class="caret" :style="{ left: treeCaretLeft(d.depth) }" data-drag-skip @click.stop="rootOpen[r.id + ':' + d.path] = !rootOpen[r.id + ':' + d.path]" @pointerdown.stop><AppIcon :name="rootOpen[r.id + ':' + d.path] ? 'caret-down-filled' : 'caret-right-filled'" :size="10" /></span>
         <AppIcon name="folder" :size="18" />
         <span class="name">{{ d.name }}</span>
         <span class="count">{{ cnt(d.count) }}</span>

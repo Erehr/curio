@@ -36,7 +36,7 @@ Once your library opens, decide how to bring files in. You can mix both storage 
 
     1. Click **+** next to **Locations** in the left sidebar (or open **Settings › Storage** and click **Add location**).
     2. Select a folder on disk. Curio indexes it in place without copying your originals.
-    3. By default, Curio watches the folder for changes. Set its access level to **Read-only**, **Edit files** or **Edit and organize** to control what Curio may modify on disk.
+    3. By default, Curio watches the folder for changes. Set its access level to **Read**, **Edit** or **Full** to control what Curio may modify on disk.
 
 For how both modes work on disk, see [Copied files and indexed locations](../features/libraries/storage.md) and [Add and manage locations](../features/libraries/locations.md).
 

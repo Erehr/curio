@@ -306,7 +306,7 @@ function dragItems(e, i, id) {
     return
   }
   const from = S.scope.kind === 'folder' ? S.scope.id : null
-  const root = S.scope.kind === 'root' ? S.scope.id : null
+  const root = S.scope.kind === 'root' || S.scope.kind === 'rootdir' ? S.scope.id : null
   const trashed = S.scope.kind === 'trash'
   const uncategorized = S.scope.kind === 'uncategorized'
   const ids = () => (selSet.value.has(id) ? [...S.selected] : [id])

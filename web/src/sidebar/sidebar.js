@@ -17,12 +17,14 @@ import { localizeContrib, localizeFields } from '../plugins/pluginText.js'
 /** Settings is a window of its own. */
 /** Locations the user added: files linked one by one get a hidden location per folder, the library's own store is reached through its folders. */
 /** The colours a folder, location or library can be given. */
-/** A folder the sidebar filter's options let through; its name is matched separately. */
-export function folderInScope(f) {
+/** Whether a sidebar folder, smart folder, location, subdir or pinned entry passes the sidebar filter's Empty / Color options. */
+export function sideItemInScope(count, color = null) {
   const o = S.sideScope
-  // empty: true keeps only empty folders, false leaves them out
-  return (o.empty == null || (f.count === 0) === o.empty) && (!o.colors.length || o.colors.includes(f.color || null))
+  // empty: true keeps only empty items, false leaves them out
+  return (o.empty == null || (count === 0) === o.empty) && (!o.colors.length || o.colors.includes(color || null))
 }
+/** A folder the sidebar filter's options let through; its name is matched separately. */
+export const folderInScope = (f) => sideItemInScope(f.count ?? 0, f.color || null)
 // Cached subfolder lists per location id (`[[path, count], ...]`), shared by the sidebar and the grid's Subfolders section.
 export const rootDirsMap = reactive({})
 const rootDirsStamp = new Map()
@@ -162,7 +164,7 @@ export async function refreshSidebar() {
       if (!ids.has(k)) {
         delete rootDirsMap[k]
         rootDirsStamp.delete(Number(k))
-      } else if (rootDirsStamp.get(Number(k)) !== rootStamp(Number(k))) {
+      } else {
         loadRootDirs(Number(k), true)
       }
     }
@@ -338,7 +340,7 @@ export function stepSidebar(dx, dy, shift = false) {
   const nextEl = rows[idx + 1]
   const next = nextEl ? parseSideKey(nextEl.dataset.sideNav) : null
   const nextDepth = nextEl ? Number(nextEl.dataset.depth || 0) : 0
-  const narrowed = !!S.sideFilter || sideScoped()
+  const narrowed = !!S.sideFilter
 
   if (dx > 0) {
     if (cur.kind === 'folder') {
@@ -600,6 +602,170 @@ export async function finishNewFolder(name) {
 }
 /** Whether the folder just named is listed yet. */
 export const newFolderListed = () => !!S.newFolder?.name && S.sidebar.folders.some((f) => (f.parent_id ?? null) === S.newFolder.parent && f.name === S.newFolder.name)
+
+// ------------------------------------------------------------------ location folder operations & cross-moves
+
+const dirBase = (p) => (p ? p.split('/').pop() : '')
+const dirParent = (p) => (p && p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '')
+const rootLabel = (id) => S.sidebar.roots.find((r) => r.id === id)?.label || t('sidebar.locations.location')
+
+function rewriteOpenKeys(rootId, oldPath, newPath) {
+  const oldPrefix = `${rootId}:${oldPath}`
+  const childPrefix = `${oldPrefix}/`
+  const updates = []
+  for (const k of Object.keys(rootOpen)) {
+    if (k === oldPrefix) updates.push([k, `${rootId}:${newPath}`, rootOpen[k]])
+    else if (k.startsWith(childPrefix)) updates.push([k, `${rootId}:${newPath}/${k.slice(childPrefix.length)}`, rootOpen[k]])
+  }
+  for (const [k] of updates) delete rootOpen[k]
+  for (const [, nk, v] of updates) rootOpen[nk] = v
+}
+
+function updateScopeAfterDirMove(fromRoot, fromPath, toRoot, toPath) {
+  if (S.scope.kind !== 'rootdir' || S.scope.id !== fromRoot) return
+  const cur = S.scope.path || ''
+  if (cur === fromPath) setScope('rootdir', toRoot, null, toPath)
+  else if (cur.startsWith(fromPath + '/')) setScope('rootdir', toRoot, null, toPath + cur.slice(fromPath.length))
+}
+
+/** Create a subfolder on disk inside a Full-access location. */
+export function createLocationDir(rootId, parentPath = '') {
+  S.dialogs.name = {
+    title: t('sidebar.locations.newFolderTitle'),
+    name: t('library.newFolderName'),
+    okLabel: t('common.create'),
+    done: async (name) => {
+      const r = await run('location_dir_op', { op: 'create', root: rootId, path: parentPath, name })
+      rootOpen[rootId] = true
+      if (parentPath) rootOpen[`${rootId}:${parentPath}`] = true
+      await loadRootDirs(rootId, true)
+      if (r?.path) toast(t('sidebar.locations.created', { name: dirBase(r.path) }))
+    },
+  }
+}
+
+/** Rename a subfolder on disk inside a Full-access location. */
+export function renameLocationDir(rootId, path) {
+  const current = dirBase(path)
+  S.dialogs.name = {
+    title: t('grid.subfolders.renameTitle'),
+    name: current,
+    okLabel: t('common.save'),
+    done: async (name) => {
+      if (!name || name === current) return
+      const r = await run('location_dir_op', { op: 'rename', root: rootId, path, name })
+      if (r?.path && r.path !== path) {
+        rewriteOpenKeys(rootId, path, r.path)
+        updateScopeAfterDirMove(rootId, path, rootId, r.path)
+        toast(t('library.renamed', { name: current, to: dirBase(r.path) }))
+      }
+      await loadRootDirs(rootId, true)
+    },
+  }
+}
+
+/** Move a location subfolder (and its files on disk) to the OS Recycle Bin after confirmation. */
+export function deleteLocationDir(rootId, path, count = 0) {
+  const name = dirBase(path)
+  S.dialogs.confirm = {
+    title: t('sidebar.locations.deleteTitle', { name }),
+    body: count > 0 ? t('sidebar.locations.deleteBodyCount', { count }) : t('sidebar.locations.deleteBodyEmpty'),
+    okLabel: t('sidebar.locations.deleteOk'),
+    ok: async () => {
+      await run('location_dir_op', { op: 'delete', root: rootId, path })
+      if (S.scope.kind === 'rootdir' && S.scope.id === rootId && (S.scope.path === path || S.scope.path?.startsWith(path + '/'))) {
+        const up = dirParent(path)
+        if (up) setScope('rootdir', rootId, null, up)
+        else setScope('root', rootId)
+      }
+      await loadRootDirs(rootId, true)
+      toast(t('sidebar.locations.deleted', { name }), 'info', undefined, null, 'deleteFolder')
+    },
+  }
+}
+
+/** Move a subfolder within or between Full-access locations on disk. */
+export async function moveLocationDir(fromRoot, fromPath, toRoot, toPath = '') {
+  const name = dirBase(fromPath)
+  const dest = toPath ? dirBase(toPath) : rootLabel(toRoot)
+  const r = await run('location_dir_op', { op: 'move', root: fromRoot, path: fromPath, toRoot, toPath })
+  if (r?.path) {
+    if (fromRoot === toRoot) rewriteOpenKeys(fromRoot, fromPath, r.path)
+    updateScopeAfterDirMove(fromRoot, fromPath, toRoot, r.path)
+    rootOpen[toRoot] = true
+    if (toPath) rootOpen[`${toRoot}:${toPath}`] = true
+    await loadRootDirs(fromRoot, true)
+    if (toRoot !== fromRoot) await loadRootDirs(toRoot, true)
+    toast(t('sidebar.locations.moved', { name, to: dest }))
+  }
+}
+
+/** Mirror a location subfolder tree into Library Folders, moving files into managed storage when `moveFiles` is true. */
+export function locationDirToLibrary(fromRoot, fromPath, targetFolder = null, moveFiles = false) {
+  const name = dirBase(fromPath)
+  const targetName = targetFolder != null ? S.sidebar.folders.find((f) => f.id === targetFolder)?.name : null
+  const exec = async () => {
+    const r = await run('location_dir_op', { op: 'to_library', root: fromRoot, path: fromPath, folder: targetFolder, moveFiles })
+    if (moveFiles && S.scope.kind === 'rootdir' && S.scope.id === fromRoot && (S.scope.path === fromPath || S.scope.path?.startsWith(fromPath + '/'))) {
+      if (r?.folder != null) setScope('folder', r.folder)
+      else setScope('root', fromRoot)
+    }
+    await loadRootDirs(fromRoot, true)
+    await refreshSidebar()
+    if (moveFiles) toast(targetName ? t('sidebar.locations.movedToLibFolder', { name, to: targetName }) : t('sidebar.locations.movedToLib', { name }))
+    else toast(targetName ? t('sidebar.locations.linkedToLibFolder', { name, to: targetName }) : t('sidebar.locations.linkedToLib', { name }))
+  }
+  const dirCount = (rootDirsMap[fromRoot] || []).find(([p]) => p === fromPath)?.[1] ?? 0
+  if (moveFiles && dirCount > 0) {
+    S.dialogs.confirm = {
+      title: t('sidebar.locations.moveToLibTitle', { name }),
+      body: t('sidebar.locations.moveToLibBody', { count: dirCount }),
+      okLabel: t('library.moveIn.ok'),
+      okSeverity: 'primary',
+      ok: exec,
+    }
+  } else {
+    exec()
+  }
+}
+
+/** Move one or more Library folders (and their assets) onto disk inside a Full-access location. */
+export function libraryFolderToLocation(folderIds, toRoot, toPath = '') {
+  const ids = [...new Set(folderIds)].filter((id) => S.sidebar.folders.some((f) => f.id === id))
+  if (!ids.length) return
+  const dest = toPath ? dirBase(toPath) : rootLabel(toRoot)
+  const names = ids.map((id) => S.sidebar.folders.find((f) => f.id === id)?.name || '')
+  const totalCount = ids.reduce((n, id) => n + (S.sidebar.folders.find((f) => f.id === id)?.count || 0), 0)
+  const exec = async () => {
+    let lastPath = null
+    let anyRemoved = false
+    for (const fid of ids) {
+      const r = await run('location_dir_op', { op: 'from_library', root: toRoot, path: toPath, folder: fid })
+      if (r?.path) lastPath = r.path
+      if (r?.removedAll) anyRemoved = true
+    }
+    rootOpen[toRoot] = true
+    if (toPath) rootOpen[`${toRoot}:${toPath}`] = true
+    if (anyRemoved && S.scope.kind === 'folder' && ids.includes(S.scope.id) && lastPath) {
+      setScope('rootdir', toRoot, null, lastPath)
+    }
+    await loadRootDirs(toRoot, true)
+    await refreshSidebar()
+    toast(ids.length === 1 ? t('sidebar.locations.moved', { name: names[0], to: dest }) : t('sidebar.locations.movedMany', { count: ids.length, to: dest }))
+  }
+  if (totalCount > 0) {
+    S.dialogs.confirm = {
+      title: ids.length === 1 ? t('sidebar.locations.moveFromLibTitle', { name: names[0], to: dest }) : t('sidebar.locations.moveFromLibTitleMany', { count: ids.length, to: dest }),
+      body: t('sidebar.locations.moveFromLibBody', { count: totalCount, to: dest }),
+      okLabel: t('library.moveIn.ok'),
+      okSeverity: 'primary',
+      ok: exec,
+    }
+  } else {
+    exec()
+  }
+}
+
 let sidebarTimer = null
 /** Refreshes the sidebar `ms` after the first of the changes asking for it: a steady stream of them, as a scan sends, refreshes it every `ms` rather than never. */
 export function refreshSidebarSoon(ms) {

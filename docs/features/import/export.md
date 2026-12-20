@@ -68,7 +68,7 @@ Curio can write one `.curio.json` sidecar file per asset using the `curio-metada
 
 - **Sidecars to folder** (**Main menu › Export sidecars** or **Export › Sidecars to folder**): Writes `<uid>-<sanitized_name>.curio.json` for every exported asset inside the folder you choose. Works for both managed and location assets.
 - **Sidecars beside files** (**Export › Sidecars beside files**): Writes `<original_path>.curio.json` next to each original file on disk.
-  - Allowed only for assets in indexed locations set to **Edit files** or **Edit and organize**. Managed assets inside `<Library>.curio/files/` and assets in **Read-only** locations are skipped.
+  - Allowed only for assets in indexed locations set to **Edit** or **Full**. Managed assets inside `<Library>.curio/files/` and assets in **Read** locations are skipped.
   - **Safety guard**: If a `.curio.json` file already exists at the target path, Curio overwrites it only when its `format` field is `curio-metadata/1` (confirming Curio wrote it).
 
 ## Grouped files

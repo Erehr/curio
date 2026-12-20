@@ -686,6 +686,7 @@ pub fn run(mut opts: StartOptions) {
             downloads::downloader_toggle,
             downloads::downloads_concurrency_set,
             import::transfer,
+            import::location_dir_op,
             import::import_clipboard,
             import::import_dot_library,
             import::root_op,

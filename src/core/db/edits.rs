@@ -65,7 +65,7 @@ impl Db {
             .query_row("SELECT a.ext, r.kind = 'managed' OR r.access = 'organize' FROM assets a JOIN roots r ON r.id = a.root_id WHERE a.id = ?", [id], |r| Ok((r.get(0)?, r.get(1)?)))
             .map_err(|_| format!("no item {id}"))?;
         if !can_rename {
-            return Err("Files in this location can't be renamed. Set its access to Edit and organize in Settings › Storage & backup.".into());
+            return Err("Files in this location can't be renamed. Set its access to Full in Settings › Storage.".into());
         }
         let value = value.trim();
         let has_ext = !ext.is_empty() && value.to_lowercase().ends_with(&format!(".{ext}"));

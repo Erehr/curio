@@ -32,7 +32,7 @@ Move the thumbnail cache to another drive under **Settings › Storage › Libra
 | Where the original lives | Where it already is on disk, inside an added location | Inside `<library>.curio/files/` |
 | How assets are added | **Add location**, **Add Eagle library as location** or linking individual files | **Import folder**, **Import files**, drops and pastes, saved web links, **Auto-Import**, **Import Eagle library** |
 | Library folders | Original stays in its location; each library folder it joins gets a hard link in `files/` (or a copy across drives) | Real directories under `files/` mirroring the library folder tree |
-| Renaming an asset | Changes only the display name in Curio, unless the location is set to **Edit and organize** | Renames the file on disk while keeping its extension |
+| Renaming an asset | Changes only the display name in Curio, unless the location is set to **Full** | Renames the file on disk while keeping its extension |
 | Asset in multiple folders | One asset record; a link in each folder under `files/` | One copy of the bytes on disk; a hard link in each folder under `files/` |
 | Independent copy (++ctrl++ + drag onto a folder, or **Duplicate**) | Creates a new managed asset with its own bytes | Creates a new managed asset with its own bytes |
 | Trash and purge | Original stays untouched on disk; emptying Trash removes only store links and forgets the asset | Deleting moves the folder's link to `files/.trash/`; emptying Trash sends managed files to the OS Recycle Bin or Trash |

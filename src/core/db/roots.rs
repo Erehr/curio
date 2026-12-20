@@ -59,7 +59,7 @@ impl Db {
         Ok(self.conn.last_insert_rowid())
     }
 
-    /// Every folder inside a location that holds items somewhere below it, with the number it holds; sorted by path.
+    /// Every folder inside a location (including empty ones indexed in `root_dirs`), with the number of items below it; sorted by path.
     pub fn root_dirs(&self, root: i64) -> DbResult<Vec<(String, i64)>> {
         // rtrim with every character but `/` cuts the file name off, leaving "a/b/" (or "" for the top)
         let mut st = self
@@ -75,7 +75,99 @@ impl Db {
                 at += i + 1;
             }
         }
+        let mut st = self.conn.prepare("SELECT rel_path FROM root_dirs WHERE root_id = ?").map_err(e)?;
+        let stored: Vec<String> = st.query_map([root], |r| r.get(0)).map_err(e)?.filter_map(|r| r.ok()).collect();
+        for rel in stored {
+            let mut at = 0;
+            while let Some(i) = rel[at..].find('/') {
+                dirs.entry(rel[..at + i].to_string()).or_insert(0);
+                at += i + 1;
+            }
+            if !rel.is_empty() {
+                dirs.entry(rel).or_insert(0);
+            }
+        }
         Ok(dirs.into_iter().collect())
+    }
+
+    /// Replace the indexed directory list for a linked location. Returns whether the set changed.
+    pub fn sync_root_dirs(&mut self, root: i64, dirs: &[String]) -> DbResult<bool> {
+        let mut existing: std::collections::HashSet<String> = {
+            let mut st = self.conn.prepare("SELECT rel_path FROM root_dirs WHERE root_id = ?").map_err(e)?;
+            let rows = st.query_map([root], |r| r.get(0)).map_err(e)?;
+            rows.filter_map(|r| r.ok()).collect()
+        };
+        let want: std::collections::HashSet<&str> = dirs.iter().map(String::as_str).filter(|s| !s.is_empty()).collect();
+        if existing.len() == want.len() && want.iter().all(|d| existing.contains(*d)) {
+            return Ok(false);
+        }
+        self.tx(|db| {
+            if !db.root_exists(root) {
+                return Ok(());
+            }
+            let mut del = db.conn.prepare_cached("DELETE FROM root_dirs WHERE root_id = ? AND rel_path = ?").map_err(e)?;
+            for old in existing.drain() {
+                if !want.contains(old.as_str()) {
+                    del.execute(params![root, old]).map_err(e)?;
+                }
+            }
+            let mut ins = db.conn.prepare_cached("INSERT OR IGNORE INTO root_dirs(root_id, rel_path) VALUES(?, ?)").map_err(e)?;
+            for d in &want {
+                ins.execute(params![root, d]).map_err(e)?;
+            }
+            Ok(())
+        })?;
+        Ok(true)
+    }
+
+    /// Record a directory (and any parent directories) inside a location. Returns true if any row was inserted.
+    pub fn add_root_dir(&self, root: i64, rel_path: &str) -> DbResult<bool> {
+        let rel = rel_path.trim_matches('/');
+        if rel.is_empty() || !self.root_exists(root) {
+            return Ok(false);
+        }
+        let mut added = false;
+        let mut ins = self.conn.prepare_cached("INSERT OR IGNORE INTO root_dirs(root_id, rel_path) VALUES(?, ?)").map_err(e)?;
+        let mut at = 0;
+        while let Some(i) = rel[at..].find('/') {
+            added |= ins.execute(params![root, &rel[..at + i]]).map_err(e)? > 0;
+            at += i + 1;
+        }
+        added |= ins.execute(params![root, rel]).map_err(e)? > 0;
+        Ok(added)
+    }
+
+    /// Remove a directory and all its descendants from `root_dirs`. Returns true if any row was deleted.
+    pub fn remove_root_dir_tree(&self, root: i64, rel_path: &str) -> DbResult<bool> {
+        let rel = rel_path.trim_matches('/');
+        if rel.is_empty() {
+            return Ok(false);
+        }
+        let like = format!("{}/%", crate::core::query::compile::escape_like(rel));
+        let n = self.conn.execute("DELETE FROM root_dirs WHERE root_id = ? AND (rel_path = ? OR rel_path LIKE ? ESCAPE '\\')", params![root, rel, like]).map_err(e)?;
+        Ok(n > 0)
+    }
+
+    /// Move/rename a directory and its descendants inside `root_dirs` (within the same root or into `to_root`).
+    pub fn move_root_dir_tree(&self, from_root: i64, from_rel: &str, to_root: i64, to_rel: &str) -> DbResult<()> {
+        let from_rel = from_rel.trim_matches('/');
+        let to_rel = to_rel.trim_matches('/');
+        let like = format!("{}/%", crate::core::query::compile::escape_like(from_rel));
+        let rows: Vec<String> = {
+            let mut st = self.conn.prepare("SELECT rel_path FROM root_dirs WHERE root_id = ? AND (rel_path = ? OR rel_path LIKE ? ESCAPE '\\')").map_err(e)?;
+            let q = st.query_map(params![from_root, from_rel, like], |r| r.get(0)).map_err(e)?;
+            q.filter_map(|r| r.ok()).collect()
+        };
+        self.remove_root_dir_tree(from_root, from_rel)?;
+        self.add_root_dir(to_root, to_rel)?;
+        let prefix = format!("{from_rel}/");
+        for r in rows {
+            if let Some(rest) = r.strip_prefix(&prefix) {
+                let next = if to_rel.is_empty() { rest.to_string() } else { format!("{to_rel}/{rest}") };
+                self.add_root_dir(to_root, &next)?;
+            }
+        }
+        Ok(())
     }
 
     /// Put a location just before `before` (or last). All locations are renumbered.
@@ -258,6 +350,37 @@ impl Db {
             .execute("UPDATE roots SET path = ?, volume = ?, online = 1 WHERE id = ?", params![new_path, volume, id])
             .map_err(e)?;
         Ok(())
+    }
+
+    /// Remove a deleted directory's assets, FTS rows, forgotten paths, directory records and any `files/` links in one savepoint.
+    pub fn purge_root_dir(&mut self, root_id: i64, rel: &str) -> DbResult<Vec<AssetId>> {
+        let rel = rel.trim_matches('/');
+        if rel.is_empty() {
+            return Ok(Vec::new());
+        }
+        let like = format!("{}/%", crate::core::query::compile::escape_like(rel));
+        let ids: Vec<AssetId> = {
+            let mut st = self.conn.prepare("SELECT id FROM assets WHERE root_id = ? AND rel_path LIKE ? ESCAPE '\\'").map_err(e)?;
+            let rows = st.query_map(params![root_id, &like], |r| r.get(0)).map_err(e)?;
+            rows.filter_map(|r| r.ok()).collect()
+        };
+        let mut link_recycles = Vec::new();
+        for chunk in ids.chunks(900) {
+            let list = chunk.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
+            if let Some(found) = find_link_recycles(&self.conn, &format!("a.id IN ({list})"))? {
+                link_recycles.push(found);
+            }
+        }
+        let tx = self.conn.savepoint().map_err(e)?;
+        for pending in link_recycles {
+            insert_link_recycles(&tx, Some(pending))?;
+        }
+        tx.execute("DELETE FROM asset_fts WHERE rowid IN (SELECT id FROM assets WHERE root_id = ? AND rel_path LIKE ? ESCAPE '\\')", params![root_id, &like]).map_err(e)?;
+        tx.execute("DELETE FROM assets WHERE root_id = ? AND rel_path LIKE ? ESCAPE '\\'", params![root_id, &like]).map_err(e)?;
+        tx.execute("DELETE FROM forgotten_files WHERE root_id = ? AND rel_path LIKE ? ESCAPE '\\'", params![root_id, &like]).map_err(e)?;
+        tx.execute("DELETE FROM root_dirs WHERE root_id = ? AND (rel_path = ? OR rel_path LIKE ? ESCAPE '\\')", params![root_id, rel, &like]).map_err(e)?;
+        tx.commit().map_err(e)?;
+        Ok(ids)
     }
 
     /// Remove a root from the library. Its index rows go to the trash flag first; files are

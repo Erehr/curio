@@ -260,7 +260,7 @@ impl Ctx {
         let s = self.settings.read();
         let c = self.contrib.read();
         let rules = crate::core::grouping::companions::raw_rule(&s.raw_pairs).into_iter().chain(c.companions.iter().cloned()).collect();
-        ScanOptions { index_all_files: s.index_all_files, extra_exts: c.extra_exts.clone(), ..Default::default() }.with_companions(rules)
+        ScanOptions { index_all_files: true, extra_exts: c.extra_exts.clone(), ..Default::default() }.with_companions(rules)
     }
 }
 

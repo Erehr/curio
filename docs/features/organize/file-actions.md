@@ -1,6 +1,6 @@
 # File actions
 
-Curio separates **catalog edits** (always allowed in the library database) from **disk operations**. Disk operations depend on whether a file lives in managed `files/` storage or in an indexed location set to **Read-only**, **Edit files** or **Edit and organize**.
+Curio separates **catalog edits** (always allowed in the library database) from **disk operations**. Disk operations depend on whether a file lives in managed `files/` storage or in an indexed location set to **Read**, **Edit** or **Full**.
 
 ## Open & reveal
 
@@ -17,10 +17,10 @@ Right-click any asset (or selection) in the grid to access file actions:
 
 - **Rename** (++f2++ or edit **Name** in the Inspector):
     - **Managed (copied) assets**: Updates the display name and renames the file on disk in every folder hard link while keeping the file extension. If another file in a folder uses that name, Curio appends a number.
-    - **Edit and organize locations**: Updates the display name and renames the file on disk.
-    - **Edit files or Read-only locations**: Changes only the display name in Curio's database; the filename on disk stays untouched.
+    - **Full locations**: Updates the display name and renames the file on disk.
+    - **Edit or Read locations**: Changes only the display name in Curio's database; the filename on disk stays untouched.
 - **Duplicate** ([`item.duplicate`](../../api/operations/item-lifecycle.md#item-duplicate)): Creates an independent asset with its own copy of the file and copies all tags, folders, ratings, notes and custom fields.
-- **More › Replace file** ([`item.replaceFile`](../../api/operations/item-files.md#item-replacefile)): Swaps an asset's file with another file of the same type while keeping its tags, folders, notes, ratings and custom fields. The previous file goes to the OS Recycle Bin or Trash. Unavailable in **Read-only** locations.
+- **More › Replace file** ([`item.replaceFile`](../../api/operations/item-files.md#item-replacefile)): Swaps an asset's file with another file of the same type while keeping its tags, folders, notes, ratings and custom fields. The previous file goes to the OS Recycle Bin or Trash. Unavailable in **Read** locations.
 
 ## Custom covers
 
@@ -60,8 +60,8 @@ Pressing ++delete++ inside a folder affects only that folder when an asset belon
 |---|---|---|
 | **Move to Trash** | Hard link moves to `files/.trash/` | Removed from active views; original file untouched |
 | **Empty trash / Purge** | Managed file sent to OS Recycle Bin or Trash | Index entry deleted; original file **never** deleted |
-| **Rotate / Replace file** | Updates file in `files/` across all folder links | Refused (**Read-only**); modifies file in place (**Edit files** / **Edit and organize**) |
-| **Rename asset** | Renames file in `files/` | Index name only (**Read-only** / **Edit files**); renames file on disk (**Edit and organize**) |
+| **Rotate / Replace file** | Updates file in `files/` across all folder links | Refused (**Read**); modifies file in place (**Edit** / **Full**) |
+| **Rename asset** | Renames file in `files/` | Index name only (**Read** / **Edit**); renames file on disk (**Full**) |
 
 !!! warning "Curio never deletes linked originals when emptying Trash"
     Emptying Curio's Trash only sends library-owned copies inside `<library>.curio/files/` to the OS Recycle Bin or Trash and removes folder hard links. Original files in indexed locations are **never** deleted from disk by Trash or Purge.

@@ -95,10 +95,6 @@ const languageOptions = computed(() => [{ v: SYSTEM, l: t('settings.general.lang
       </div>
       <div class="s-card">
         <div class="s-row">
-          <div class="s-meta"><span class="s-label">{{ $t('settings.general.indexing.allTypes') }}</span></div>
-          <div class="s-ctrl"><ToggleSwitch v-model="libSettings.index_all_files" :aria-label="$t('settings.general.indexing.allTypes')" @change="saveLib" /></div>
-        </div>
-        <div class="s-row">
           <div class="s-meta"><span class="s-label">{{ $t('settings.general.indexing.watch') }}</span></div>
           <div class="s-ctrl"><ToggleSwitch v-model="libSettings.watch_folders" :aria-label="$t('settings.general.indexing.watch')" @change="saveLib" /></div>
         </div>

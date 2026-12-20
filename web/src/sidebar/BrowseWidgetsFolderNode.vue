@@ -12,6 +12,7 @@ import { sideClick, sideSelected, sideCurrent, sideTargets, deleteSide, visibleF
 import { openPicker } from '../tags/tags.js'
 import { call } from '../platform/ipc.js'
 import { beginDrag } from '../app/dragDrop.js'
+import { parseLocationTarget, isFullLocation, folderDropText } from '../app/drops.js'
 import { fuzzy } from '../shared/text.js'
 import AppIcon from '../shared/AppIcon.vue'
 import AppHighlight from '../shared/AppHighlight.vue'
@@ -32,12 +33,11 @@ const fmt = (n) => (n ? Number(n).toLocaleString() : '')
 
 const children = computed(() => S.sidebar.folders.filter((f) => f.parent_id === props.folder.id))
 const narrowed = computed(() => !!props.filter || sideScoped())
-const visible = computed(() => {
-  if (!narrowed.value) return true
-  const hit = (f) => (fuzzy(f.name, props.filter || '') && folderInScope(f)) || S.sidebar.folders.some((c) => c.parent_id === f.id && hit(c))
-  return hit(props.folder)
-})
-const isOpen = computed(() => narrowed.value || open[props.folder.id])
+const folderVisible = (f) => !narrowed.value || (fuzzy(f.name, props.filter || '') && folderInScope(f)) || S.sidebar.folders.some((c) => c.parent_id === f.id && folderVisible(c))
+const visible = computed(() => folderVisible(props.folder))
+const shownChildren = computed(() => (narrowed.value ? children.value.filter(folderVisible) : children.value))
+// only text search auto-expands closed branches; Empty / Color filter keeps folders as the user left them
+const isOpen = computed(() => !!props.filter || open[props.folder.id])
 const active = computed(() => sideSelected('folder', props.folder.id))
 const addingHere = computed(() => S.newFolder?.parent === props.folder.id && !newFolderListed())
 
@@ -123,7 +123,7 @@ function click(e) {
   sideClick(e, 'folder', props.folder.id, visibleFolderOrder())
 }
 function dbl() {
-  if (children.value.length) open[props.folder.id] = !open[props.folder.id]
+  if (shownChildren.value.length) open[props.folder.id] = !open[props.folder.id]
 }
 async function finishRename() {
   const name = (renaming.value || '').trim()
@@ -139,11 +139,17 @@ function drag(e) {
   const s = S.sideSel
   const ids = s.kind === 'folder' && s.ids.includes(props.folder.id) && s.ids.length > 1 ? [...s.ids] : [props.folder.id]
   beginDrag(e, { type: 'folder', ids }, ids.length > 1 ? `${ids.length} folders` : props.folder.name, {
-    // onto a folder nests it; near its top or bottom edge places it before or after
+    // onto a folder nests it; near its top or bottom edge places it before or after; Full locations take drops inside
     zones: true,
+    sort: (t) => t.startsWith('folder:'),
     guides: treeGuides,
     count: ids.length,
-    accept: (t) => t === 'folders-root' || (t.startsWith('folder:') && !ids.includes(Number(t.split(':')[1]))),
+    accept: (t) => {
+      if (t === 'folders-root' || (t.startsWith('folder:') && !ids.includes(Number(t.split(':')[1])))) return true
+      const loc = parseLocationTarget(t)
+      return !!(loc && isFullLocation(S.sidebar, loc.root))
+    },
+    describe: (target) => folderDropText(target, ids.length, S.sidebar),
   })
 }
 </script>
@@ -152,19 +158,19 @@ function drag(e) {
   <template v-if="visible">
     <div class="item tree" :data-depth="depth" :data-side-nav="'folder:' + folder.id" :class="{ active, 'side-cur': sideCurrent('folder:' + folder.id) }" :style="treeRowStyle(depth)" :data-drop="'folder:' + folder.id"
          @click="click" @dblclick="dbl" @pointerdown="drag" @contextmenu.prevent="ctx">
-      <span v-for="(g, gi) in treeGuides(depth, tail, children.length > 0, first)" :key="gi" class="guide" :class="g.cls" :style="{ left: g.left }" data-drag-skip />
-      <span v-if="children.length" class="caret" :style="{ left: treeCaretLeft(depth) }" data-drag-skip><AppIcon :name="isOpen ? 'caret-down-filled' : 'caret-right-filled'" :size="10" /></span>
-      <AppIcon :name="folder.icon || (isOpen && children.length ? 'folder-open' : 'folder')" :size="18" :style="{ color: folder.color || undefined }" />
+      <span v-for="(g, gi) in treeGuides(depth, tail, shownChildren.length > 0, first)" :key="gi" class="guide" :class="g.cls" :style="{ left: g.left }" data-drag-skip />
+      <span v-if="shownChildren.length" class="caret" :style="{ left: treeCaretLeft(depth) }" data-drag-skip><AppIcon :name="isOpen ? 'caret-down-filled' : 'caret-right-filled'" :size="10" /></span>
+      <AppIcon :name="folder.icon || (isOpen && shownChildren.length ? 'folder-open' : 'folder')" :size="18" :style="{ color: folder.color || undefined }" />
       <InputText v-if="renaming !== null" v-focus v-model="renaming" class="field inline" @keydown.enter="finishRename" @keydown.esc="renaming = null" @blur="finishRename" @click.stop @pointerdown.stop />
       <span v-else class="name"><AppHighlight :text="folder.name" :q="filter" /></span>
       <AppIcon v-if="folder.auto_tags?.length" name="tag" :size="12" class="auto-tag-ico" v-tooltip.bottom="$t('sidebar.tips.autoTags', { tags: folder.auto_tags.join(', ') })" />
       <span class="count">{{ fmt(folder.count) }}</span>
     </div>
     <template v-if="isOpen">
-      <BrowseWidgetsFolderNode v-for="(c, i) in children" :key="c.id" :folder="c" :depth="depth + 1" :filter="filter" :first="i === 0" :tail="[...tail, i === children.length - 1 && !addingHere]" />
+      <BrowseWidgetsFolderNode v-for="(c, i) in shownChildren" :key="c.id" :folder="c" :depth="depth + 1" :filter="filter" :first="i === 0" :tail="[...tail, i === shownChildren.length - 1 && !addingHere]" />
     </template>
     <div v-if="addingHere" class="item tree" :style="treeRowStyle(depth + 1)">
-      <span v-for="(g, gi) in treeGuides(depth + 1, [...tail, true], false, !children.length)" :key="gi" class="guide" :class="g.cls" :style="{ left: g.left }" data-drag-skip />
+      <span v-for="(g, gi) in treeGuides(depth + 1, [...tail, true], false, !shownChildren.length)" :key="gi" class="guide" :class="g.cls" :style="{ left: g.left }" data-drag-skip />
       <AppIcon name="folder" :size="18" />
       <InputText v-if="S.newFolder.name == null" v-focus v-model="adding" class="field inline" :placeholder="$t('sidebar.subfolderName')" @keydown.enter="finishAdd" @keydown.esc="adding = ''; S.newFolder = null" @blur="finishAdd" />
       <span v-else class="name">{{ S.newFolder.name }}</span>

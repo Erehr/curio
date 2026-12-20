@@ -15,8 +15,6 @@ pub enum HashPolicy {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct LibrarySettings {
-    #[serde(default)]
-    pub index_all_files: bool,
     #[serde(default = "default_hash_policy")]
     pub hash_policy: HashPolicy,
     #[serde(default = "default_hash_small_limit_mb")]
@@ -95,7 +93,6 @@ fn default_backup_every_hours() -> u64 {
 impl Default for LibrarySettings {
     fn default() -> Self {
         LibrarySettings {
-            index_all_files: false,
             hash_policy: default_hash_policy(),
             hash_small_limit_mb: default_hash_small_limit_mb(),
             cache_limit_mb: default_cache_limit_mb(),
@@ -124,7 +121,6 @@ impl LibrarySettings {
                 }
             }
         }
-        read(map, "index_all_files", &mut s.index_all_files);
         read(map, "hash_policy", &mut s.hash_policy);
         read(map, "hash_small_limit_mb", &mut s.hash_small_limit_mb);
         read(map, "cache_limit_mb", &mut s.cache_limit_mb);

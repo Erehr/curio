@@ -281,7 +281,7 @@ pub fn into_library(db: &mut Db, paths: &LibraryPaths, ids: &[AssetId], mode: Mo
             db.tx(|db| db.add_to_folder(&[id], f))?;
         }
         if mode == Mode::Move && root.access != RootAccess::Organize {
-            out.problems.push(format!("{}: {} isn't set to organize files, so its files stay there (copy them instead, or allow it in Settings › Storage)", a.name, if root.label.is_empty() { &root.path } else { &root.label }));
+            out.problems.push(format!("{}: {} needs Full access in Settings › Storage to move its files (copy them instead, or change its access)", a.name, if root.label.is_empty() { &root.path } else { &root.label }));
             continue;
         }
         // its links in its folders give way to the file coming in, which the store links there again; so do those of the files grouped into it
@@ -318,10 +318,10 @@ pub fn location_of(db: &Db, dir: &Path) -> DbResult<Option<crate::core::model::R
     Ok(db.roots()?.into_iter().filter(|r| r.kind == RootKind::Linked && dir.starts_with(filesystem::canonical(Path::new(&r.path)))).max_by_key(|r| r.path.len()))
 }
 
-/// Move items' files into `dir`, a folder inside one of the library's locations that isn't read-only. Copied items leave the store and keep their library folders, whose links become links to the moved file; linked items need a location set to organize files.
+/// Move items' files into `dir`, a folder inside one of the library's locations with Full access. Copied items leave the store and keep their library folders, whose links become links to the moved file; linked items need a source location with Full access too.
 pub fn to_folder(db: &mut Db, ids: &[AssetId], dir: &Path, style: SuffixStyle) -> DbResult<Outcome> {
     let root = location_of(db, dir)?.ok_or("Choose a folder inside one of the library's locations.")?;
-    db.require_writable(root.id)?;
+    require_organize(db, root.id)?;
     let canon_root = filesystem::canonical(Path::new(&root.path));
     let dir_rel = filesystem::rel_to_db(filesystem::canonical(dir).strip_prefix(&canon_root).unwrap_or(Path::new("")));
     let mut out = Outcome::default();
@@ -333,7 +333,7 @@ pub fn to_folder(db: &mut Db, ids: &[AssetId], dir: &Path, style: SuffixStyle) -
             continue;
         }
         if from.kind == RootKind::Linked && from.access != RootAccess::Organize {
-            out.problems.push(format!("{}: {} isn't set to organize files, so its file stays there", a.name, if from.label.is_empty() { &from.path } else { &from.label }));
+            out.problems.push(format!("{}: {} needs Full access in Settings › Storage to move its files", a.name, if from.label.is_empty() { &from.path } else { &from.label }));
             continue;
         }
         if from.id == root.id && parent_of(&a.rel_path) == dir_rel {
@@ -386,5 +386,390 @@ pub fn follow_name(db: &mut Db, asset: AssetId, style: SuffixStyle) -> DbResult<
         }
     }
     Ok(moved)
+}
+
+// ------------------------------------------------------------------ location folder operations & cross-moves
+
+fn require_organize(db: &Db, root_id: i64) -> DbResult<crate::core::model::Root> {
+    let r = db.root(root_id).ok_or_else(|| format!("no location {root_id}"))?;
+    if r.kind != RootKind::Linked {
+        return Err("Not an external location.".into());
+    }
+    if r.access != RootAccess::Organize {
+        let name = if r.label.is_empty() { &r.path } else { &r.label };
+        return Err(format!("{name} needs Full access in Settings › Storage to organize files and folders."));
+    }
+    Ok(r)
+}
+
+fn clean_dir_name(raw: &str) -> DbResult<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed == "." || trimmed == ".." || trimmed.contains('/') || trimmed.contains('\\') || trimmed.contains('\0') {
+        return Err("Invalid folder name.".into());
+    }
+    let clean = store::clean_name(trimmed, true);
+    if clean.is_empty() || clean == "." || clean == ".." {
+        return Err("Invalid folder name.".into());
+    }
+    Ok(clean)
+}
+
+/// Update `assets.rel_path`, `forgotten_files.rel_path` and `root_dirs` after a directory moved or was renamed on disk.
+fn rewrite_dir_rows(db: &mut Db, from_root: i64, from_rel: &str, to_root: i64, to_rel: &str) -> DbResult<Vec<AssetId>> {
+    let from_rel = from_rel.trim_matches('/');
+    let to_rel = to_rel.trim_matches('/');
+    let like = format!("{}/%", crate::core::query::compile::escape_like(from_rel));
+    let prefix = format!("{from_rel}/");
+    let mut ids = Vec::new();
+    db.tx(|db| {
+        let rows: Vec<(AssetId, String)> = {
+            let mut st = db.conn.prepare("SELECT id, rel_path FROM assets WHERE root_id = ? AND rel_path LIKE ? ESCAPE '\\'").map_err(|e| e.to_string())?;
+            let q = st.query_map(rusqlite::params![from_root, like], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|e| e.to_string())?;
+            q.filter_map(|r| r.ok()).collect()
+        };
+        let mut upd = db.conn.prepare_cached("UPDATE assets SET root_id = ?, rel_path = ? WHERE id = ?").map_err(|e| e.to_string())?;
+        for (id, rel) in &rows {
+            if let Some(rest) = rel.strip_prefix(&prefix) {
+                let next = join(to_rel, rest);
+                upd.execute(rusqlite::params![to_root, next, id]).map_err(|e| e.to_string())?;
+                ids.push(*id);
+            }
+        }
+        drop(upd);
+        let frows: Vec<(String, i64, Option<i64>)> = {
+            let mut st = db.conn.prepare("SELECT rel_path, size, mtime FROM forgotten_files WHERE root_id = ? AND rel_path LIKE ? ESCAPE '\\'").map_err(|e| e.to_string())?;
+            let q = st.query_map(rusqlite::params![from_root, like], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).map_err(|e| e.to_string())?;
+            q.filter_map(|r| r.ok()).collect()
+        };
+        if !frows.is_empty() {
+            db.conn.execute("DELETE FROM forgotten_files WHERE root_id = ? AND rel_path LIKE ? ESCAPE '\\'", rusqlite::params![from_root, like]).map_err(|e| e.to_string())?;
+            let mut ins = db.conn.prepare_cached("INSERT INTO forgotten_files(root_id, rel_path, size, mtime) VALUES(?, ?, ?, ?) ON CONFLICT(root_id, rel_path) DO UPDATE SET size = excluded.size, mtime = excluded.mtime").map_err(|e| e.to_string())?;
+            for (rel, size, mtime) in &frows {
+                if let Some(rest) = rel.strip_prefix(&prefix) {
+                    ins.execute(rusqlite::params![to_root, join(to_rel, rest), size, mtime]).map_err(|e| e.to_string())?;
+                }
+            }
+        }
+        db.move_root_dir_tree(from_root, from_rel, to_root, to_rel)?;
+        if !ids.is_empty() {
+            db.touch(&ids)?;
+        }
+        Ok(())
+    })?;
+    Ok(ids)
+}
+
+/// Create a new subfolder inside a Full-access location on disk and record it in `root_dirs`.
+pub fn create_dir(db: &mut Db, root_id: i64, parent: &str, name: &str) -> DbResult<String> {
+    let root = require_organize(db, root_id)?;
+    let clean = clean_dir_name(name)?;
+    let rel = join(parent.trim_matches('/'), &clean);
+    let abs = filesystem::db_to_abs(&root.path, &rel);
+    if abs.symlink_metadata().is_ok() {
+        return Err(format!("A folder named \"{clean}\" already exists."));
+    }
+    std::fs::create_dir_all(&abs).map_err(|e| format!("Couldn't create \"{clean}\": {e}"))?;
+    db.tx(|db| {
+        db.add_root_dir(root_id, &rel)?;
+        Ok(())
+    })?;
+    Ok(rel)
+}
+
+/// Rename a subfolder inside a Full-access location on disk, updating every descendant asset's path without touching UUIDs or metadata.
+pub fn rename_dir(db: &mut Db, root_id: i64, rel: &str, new_name: &str) -> DbResult<(String, Vec<AssetId>)> {
+    let root = require_organize(db, root_id)?;
+    let rel = rel.trim_matches('/');
+    if rel.is_empty() {
+        return Err("Cannot rename the location itself.".into());
+    }
+    let clean = clean_dir_name(new_name)?;
+    let new_rel = join(parent_of(rel), &clean);
+    if new_rel == rel {
+        return Ok((new_rel, vec![]));
+    }
+    let src = filesystem::db_to_abs(&root.path, rel);
+    let dst = filesystem::db_to_abs(&root.path, &new_rel);
+    if !src.is_dir() {
+        return Err(format!("Folder \"{rel}\" was not found on disk."));
+    }
+    let case_only = crate::core::db::fold_path(&new_rel) == crate::core::db::fold_path(rel);
+    if !case_only && dst.symlink_metadata().is_ok() {
+        return Err(format!("A folder named \"{clean}\" already exists."));
+    }
+    if case_only {
+        // two-step rename on case-insensitive filesystems
+        let tmp = src.with_file_name(format!(".curio_ren_{}", crate::core::model::new_uid()));
+        std::fs::rename(&src, &tmp).map_err(|e| format!("Couldn't rename folder: {e}"))?;
+        if let Err(e) = std::fs::rename(&tmp, &dst) {
+            let _ = std::fs::rename(&tmp, &src);
+            return Err(format!("Couldn't rename folder: {e}"));
+        }
+    } else {
+        rename(&src, &dst).map_err(|e| format!("Couldn't rename folder: {e}"))?;
+    }
+    let ids = rewrite_dir_rows(db, root_id, rel, root_id, &new_rel)?;
+    Ok((new_rel, ids))
+}
+
+/// Delete a subfolder inside a Full-access location by sending it to the OS Recycle Bin and purging its index entries.
+pub fn delete_dir(db: &mut Db, root_id: i64, rel: &str) -> DbResult<Vec<AssetId>> {
+    let root = require_organize(db, root_id)?;
+    let rel = rel.trim_matches('/');
+    if rel.is_empty() {
+        return Err("Cannot delete the location root folder.".into());
+    }
+    let abs = filesystem::db_to_abs(&root.path, rel);
+    if abs.exists() {
+        filesystem::to_recycle_bin(&abs).map_err(|e| format!("Couldn't move folder to the Recycle Bin: {e}"))?;
+    }
+    db.purge_root_dir(root_id, rel)
+}
+
+/// Prune empty directories under `dir` (and `dir` itself) bottom-up; returns their relative paths under `root_path` that were removed.
+fn prune_empty_under(root_path: &Path, dir: &Path) -> Vec<String> {
+    let mut dirs: Vec<PathBuf> = walkdir::WalkDir::new(dir)
+        .follow_links(false)
+        .into_iter()
+        .filter_map(|e| e.ok())
+        .filter(|e| e.file_type().is_dir())
+        .map(|e| e.into_path())
+        .collect();
+    dirs.sort_by(|a, b| b.components().count().cmp(&a.components().count()));
+    let mut removed = Vec::new();
+    for d in dirs {
+        if std::fs::remove_dir(&d).is_ok() {
+            let rel = filesystem::rel_to_db(d.strip_prefix(root_path).unwrap_or(&d));
+            if !rel.is_empty() {
+                removed.push(rel);
+            }
+        }
+    }
+    removed
+}
+
+/// Move a subfolder within a Full-access location or across two Full-access locations.
+pub fn move_dir(db: &mut Db, from_root: i64, from_rel: &str, to_root: i64, to_parent: &str, style: SuffixStyle) -> DbResult<(String, Vec<AssetId>, Vec<String>)> {
+    let src_root = require_organize(db, from_root)?;
+    let dst_root = require_organize(db, to_root)?;
+    let from_rel = from_rel.trim_matches('/');
+    let to_parent = to_parent.trim_matches('/');
+    if from_rel.is_empty() {
+        return Err("Cannot move a location root itself.".into());
+    }
+    if from_root == to_root && (to_parent == from_rel || to_parent.starts_with(&format!("{from_rel}/"))) {
+        return Err("Cannot move a folder into itself.".into());
+    }
+    let name = base_of(from_rel);
+    let to_rel = join(to_parent, name);
+    if from_root == to_root && crate::core::db::fold_path(&to_rel) == crate::core::db::fold_path(from_rel) {
+        return Ok((from_rel.to_string(), vec![], vec![]));
+    }
+    let src = filesystem::db_to_abs(&src_root.path, from_rel);
+    let dst = filesystem::db_to_abs(&dst_root.path, &to_rel);
+    if !src.is_dir() {
+        return Err(format!("Folder \"{from_rel}\" was not found on disk."));
+    }
+    if dst.symlink_metadata().is_ok() {
+        return Err(format!("A folder named \"{name}\" already exists there."));
+    }
+    match rename(&src, &dst) {
+        Ok(()) => {
+            let ids = rewrite_dir_rows(db, from_root, from_rel, to_root, &to_rel)?;
+            Ok((to_rel, ids, vec![]))
+        }
+        Err(e) if crosses_devices(&e) => {
+            // cross-drive: mirror empty/non-empty dirs, move every top-level asset + companions with verification, then prune emptied source dirs
+            std::fs::create_dir_all(&dst).map_err(|e| format!("Couldn't create destination folder: {e}"))?;
+            let subdirs: Vec<String> = db.root_dirs(from_root)?.into_iter().map(|(p, _)| p).filter(|p| p == from_rel || p.starts_with(&format!("{from_rel}/"))).collect();
+            let prefix = format!("{from_rel}/");
+            db.tx(|db| {
+                db.add_root_dir(to_root, &to_rel)?;
+                for d in &subdirs {
+                    if let Some(rest) = d.strip_prefix(&prefix) {
+                        let sub_rel = join(&to_rel, rest);
+                        let _ = std::fs::create_dir_all(filesystem::db_to_abs(&dst_root.path, &sub_rel));
+                        db.add_root_dir(to_root, &sub_rel)?;
+                    }
+                }
+                Ok(())
+            })?;
+            let like = format!("{}/%", crate::core::query::compile::escape_like(from_rel));
+            let items: Vec<(AssetId, String)> = {
+                let mut st = db.conn.prepare("SELECT id, rel_path FROM assets WHERE root_id = ? AND rel_path LIKE ? ESCAPE '\\' AND part_of IS NULL AND deleted = 0").map_err(|e| e.to_string())?;
+                let q = st.query_map(rusqlite::params![from_root, like], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|e| e.to_string())?;
+                q.filter_map(|r| r.ok()).collect()
+            };
+            let mut moved = Vec::new();
+            let mut problems = Vec::new();
+            for (id, rel) in items {
+                let sub = parent_of(&rel).strip_prefix(&prefix).unwrap_or("");
+                let target_dir = filesystem::db_to_abs(&dst_root.path, &join(&to_rel, sub));
+                let _ = std::fs::create_dir_all(&target_dir);
+                let out = to_folder(db, &[id], &target_dir, style)?;
+                moved.extend(out.moved);
+                problems.extend(out.problems);
+            }
+            if problems.is_empty() {
+                let gone = prune_empty_under(Path::new(&src_root.path), &src);
+                db.tx(|db| {
+                    for g in &gone {
+                        db.remove_root_dir_tree(from_root, g)?;
+                    }
+                    Ok(())
+                })?;
+            }
+            Ok((to_rel, moved, problems))
+        }
+        Err(e) => Err(format!("Couldn't move folder: {e}")),
+    }
+}
+
+/// Mirror a location directory (and its subfolders, including empty ones) into Library Folders, moving files into managed storage when `move_files` is true (requires Full access) or linking them otherwise.
+pub fn location_dir_to_library(db: &mut Db, paths: &LibraryPaths, from_root: i64, from_rel: &str, target_folder: Option<i64>, move_files: bool, style: SuffixStyle) -> DbResult<(i64, Outcome)> {
+    let root = if move_files { require_organize(db, from_root)? } else { db.root(from_root).ok_or_else(|| format!("no location {from_root}"))? };
+    let from_rel = from_rel.trim_matches('/');
+    if from_rel.is_empty() {
+        return Err("Choose a folder inside the location.".into());
+    }
+    let top_name = base_of(from_rel);
+    let subdirs: Vec<String> = db.root_dirs(from_root)?.into_iter().map(|(p, _)| p).filter(|p| p == from_rel || p.starts_with(&format!("{from_rel}/"))).collect();
+    let prefix = format!("{from_rel}/");
+    let mut folder_map: std::collections::HashMap<String, i64> = std::collections::HashMap::new();
+    let top_id = db.tx(|db| {
+        let top = match db.child_folder(target_folder, top_name)? {
+            Some(id) => id,
+            None => db.create_folder(top_name, target_folder)?,
+        };
+        folder_map.insert(String::new(), top);
+        for d in &subdirs {
+            let Some(rest) = d.strip_prefix(&prefix) else { continue };
+            let mut at = top;
+            let mut built = String::new();
+            for part in rest.split('/').filter(|s| !s.is_empty()) {
+                built = join(&built, part);
+                if let Some(&id) = folder_map.get(&built) {
+                    at = id;
+                } else {
+                    let id = match db.child_folder(Some(at), part)? {
+                        Some(id) => id,
+                        None => db.create_folder(part, Some(at))?,
+                    };
+                    folder_map.insert(built.clone(), id);
+                    at = id;
+                }
+            }
+        }
+        Ok(top)
+    })?;
+    let like = format!("{}/%", crate::core::query::compile::escape_like(from_rel));
+    let items: Vec<(AssetId, String)> = {
+        let mut st = db.conn.prepare("SELECT id, rel_path FROM assets WHERE root_id = ? AND rel_path LIKE ? ESCAPE '\\' AND part_of IS NULL AND deleted = 0").map_err(|e| e.to_string())?;
+        let q = st.query_map(rusqlite::params![from_root, like], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|e| e.to_string())?;
+        q.filter_map(|r| r.ok()).collect()
+    };
+    let mut out = Outcome::default();
+    let mut by_folder: std::collections::BTreeMap<i64, Vec<AssetId>> = std::collections::BTreeMap::new();
+    for (id, rel) in items {
+        let sub = parent_of(&rel).strip_prefix(&prefix).unwrap_or("");
+        let fid = *folder_map.get(sub).unwrap_or(&top_id);
+        by_folder.entry(fid).or_default().push(id);
+    }
+    for (fid, ids) in by_folder {
+        if move_files {
+            let r = into_library(db, paths, &ids, Mode::Move, Some(fid), style)?;
+            out.moved.extend(r.moved);
+            out.problems.extend(r.problems);
+            out.linked += r.linked;
+        } else {
+            db.tx(|db| db.add_to_folder(&ids, fid))?;
+            out.moved.extend(ids);
+        }
+    }
+    if move_files && out.problems.is_empty() {
+        let src = filesystem::db_to_abs(&root.path, from_rel);
+        let gone = prune_empty_under(Path::new(&root.path), &src);
+        db.tx(|db| {
+            for g in &gone {
+                db.remove_root_dir_tree(from_root, g)?;
+            }
+            Ok(())
+        })?;
+    }
+    Ok((top_id, out))
+}
+
+/// Move a Library folder (and its subfolders) onto disk inside a Full-access location, keeping other library-folder links intact and removing source library folders once all their items moved.
+pub fn library_folder_to_location(db: &mut Db, folder_id: i64, to_root: i64, to_parent: &str, style: SuffixStyle) -> DbResult<(String, Outcome, bool)> {
+    let dst_root = require_organize(db, to_root)?;
+    let folders = db.folders()?;
+    let root_folder = folders.iter().find(|f| f.id == folder_id).ok_or("no such folder")?.clone();
+    // collect subtree in parent-before-child order
+    let mut subtree: Vec<(i64, String)> = Vec::new();
+    let base_name = clean_dir_name(&root_folder.name).unwrap_or_else(|_| store::clean_name(&root_folder.name, true));
+    let to_parent = to_parent.trim_matches('/');
+    let mut top_rel = join(to_parent, &base_name);
+    let mut n = 1;
+    while filesystem::db_to_abs(&dst_root.path, &top_rel).symlink_metadata().is_ok() {
+        n += 1;
+        top_rel = join(to_parent, &style.apply(&base_name, n));
+    }
+    let mut queue = std::collections::VecDeque::from([(folder_id, top_rel.clone())]);
+    while let Some((fid, rel)) = queue.pop_front() {
+        subtree.push((fid, rel.clone()));
+        for child in folders.iter().filter(|f| f.parent_id == Some(fid)) {
+            let cname = clean_dir_name(&child.name).unwrap_or_else(|_| store::clean_name(&child.name, true));
+            queue.push_back((child.id, join(&rel, &cname)));
+        }
+    }
+    for (_, rel) in &subtree {
+        let abs = filesystem::db_to_abs(&dst_root.path, rel);
+        std::fs::create_dir_all(&abs).map_err(|e| format!("Couldn't create \"{rel}\": {e}"))?;
+    }
+    db.tx(|db| {
+        for (_, rel) in &subtree {
+            db.add_root_dir(to_root, rel)?;
+        }
+        Ok(())
+    })?;
+    let mut out = Outcome::default();
+    let mut moved_set = std::collections::HashSet::new();
+    for (fid, rel) in &subtree {
+        let ids: Vec<AssetId> = {
+            let mut st = db.conn.prepare("SELECT a.id FROM assets a JOIN asset_folders af ON af.asset_id = a.id WHERE af.folder_id = ? AND a.part_of IS NULL AND a.deleted = 0").map_err(|e| e.to_string())?;
+            let q = st.query_map([fid], |r| r.get(0)).map_err(|e| e.to_string())?;
+            q.filter_map(|r| r.ok()).collect()
+        };
+        if ids.is_empty() {
+            continue;
+        }
+        let target_abs = filesystem::db_to_abs(&dst_root.path, rel);
+        let r = to_folder(db, &ids, &target_abs, style)?;
+        for id in &r.moved {
+            moved_set.insert((*fid, *id));
+        }
+        out.moved.extend(r.moved);
+        out.problems.extend(r.problems);
+    }
+    // remove moved items from the moved library folders (preserving any memberships in other library folders), and delete emptied moved library folders bottom-up
+    let mut removed_all = true;
+    db.tx(|db| {
+        for (fid, id) in &moved_set {
+            db.remove_from_folder(&[*id], *fid)?;
+        }
+        for (fid, _) in subtree.iter().rev() {
+            let left: i64 = db.conn.query_row("SELECT count(*) FROM asset_folders WHERE folder_id = ?", [fid], |r| r.get(0)).unwrap_or(1);
+            let kids: i64 = db.conn.query_row("SELECT count(*) FROM folders WHERE parent_id = ?", [fid], |r| r.get(0)).unwrap_or(1);
+            if left == 0 && kids == 0 {
+                db.delete_folder(*fid)?;
+            } else {
+                removed_all = false;
+            }
+        }
+        Ok(())
+    })?;
+    out.moved.sort_unstable();
+    out.moved.dedup();
+    Ok((top_rel, out, removed_all))
 }
 

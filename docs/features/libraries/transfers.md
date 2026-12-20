@@ -7,7 +7,7 @@ Move files between managed storage and indexed locations, or transfer assets bet
 Select one or more linked-in-place assets, right-click and open the **Storage** submenu:
 
 - **Copy into the library**: Copies the file into `<library>.curio/files/` (in the asset's first folder, or at the top level if unfiled) and switches the asset to managed storage. The original stays untouched in its location, and Curio remembers it so future scans do not re-index it as a duplicate.
-- **Move into the library**: Moves the original file out of its location into `<library>.curio/files/` and switches the asset to managed storage. This option appears only when at least one selected linked asset belongs to a location set to **Edit and organize**. Curio asks for confirmation before moving.
+- **Move into the library**: Moves the original file out of its location into `<library>.curio/files/` and switches the asset to managed storage. This option appears only when at least one selected linked asset belongs to a location set to **Full**. Curio asks for confirmation before moving.
 
 Bring in an entire location or any subdirectory inside it at once by right-clicking it in the **Locations** sidebar section and choosing **Copy into the library**.
 
@@ -21,7 +21,7 @@ Right-click selected assets and choose **Storage › Move to folder on disk**. U
 Pick a destination folder inside one of your library's existing locations. The destination cannot sit outside your locations or inside a **Read-only** location:
 
 - **Managed assets**: The file leaves `<library>.curio/files/` and moves to the chosen disk folder, and the asset becomes linked in place. It keeps all of its library folders, and its entries in `files/` become links to the moved file.
-- **Linked assets**: Moving between disk directories requires the source location to be set to **Edit and organize**.
+- **Linked assets**: Moving between disk directories requires both the source and destination locations to be set to **Full**.
 
 ### Safe moves
 
@@ -79,7 +79,7 @@ What travels with an asset depends on whether the transfer stays inside one libr
 
 Transfers run safety checks before modifying any files:
 
-- **Source access restrictions**: Moving a linked file out of its location (**Move into the library** or **Move to folder on disk**) is refused if the source location is **Read-only** or **Edit files**. Switch the location to **Edit and organize** first, or use **Copy into the library**. Moving files into a **Read-only** location is also refused.
+- **Access restrictions**: Moving a linked file out of its location (**Move into the library** or **Move to folder on disk**) is refused if the source location is **Read** or **Edit**. Switch the location to **Full** first, or use **Copy into the library**. Moving files into a **Read** or **Edit** location is also refused.
 - **Trashed assets**: Storage transfers skip assets in the Trash and report them in the outcome notice. Restore them first before changing their storage mode.
 - **Name conflicts**: If the destination directory already has a file with the same name, or a name needed by a grouped companion file, Curio appends a number using your **Duplicate names** style (`(2)`, `#2` or `- 2`) instead of overwriting anything.
 - **Missing or offline files**: Missing or offline source files cannot be transferred between libraries and are reported as errors. If a destination library folder no longer exists on disk, a cross-library transfer stops before changing the source library.
@@ -88,6 +88,6 @@ Transfers run safety checks before modifying any files:
 ## Related
 
 - [Copied files and indexed locations](storage.md): How managed storage and hard links work.
-- [Add and manage locations](locations.md): Configuring **Read-only**, **Edit files** and **Edit and organize** access.
+- [Add and manage locations](locations.md): Configuring **Read**, **Edit** and **Full** access.
 - [Libraries in multiple windows](windows.md): Working with two library windows side by side.
 - [Transfer, export and remove API](../../api/operations/item-lifecycle.md): `item.copyToLibrary`, `item.moveToLibrary`, `folder.copyToLibrary` and `folder.moveToLibrary`.

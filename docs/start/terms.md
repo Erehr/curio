@@ -14,7 +14,7 @@ Curio uses distinct words for where files live, how assets are grouped, how wind
 |---|---|---|
 | **Folder** | A container inside Curio's **Folders** tree. One asset can belong to zero, one or many folders at once. | Curio mirrors every folder as a real directory inside `<Library>.curio/files/`. Managed assets live there as hard links; indexed location assets receive a hard link (or a copy across drives) inside `files/` while their originals stay untouched in their location. |
 | **Smart folder** | A saved live query built visually with rule groups or written in the [Query language](../api/query/syntax.md). Can nest inside another smart folder to narrow it and optionally generate **Automatic subfolders**. | None; computed from the database index. |
-| **Location** | An existing directory on your computer, external drive or mounted network share indexed **in place** without copying its files into the library. Has an access level (**Read-only**, **Edit files** or **Edit and organize**). | Originals stay where they are. Curio watches for external changes and only edits, renames or moves location files when the access level allows it. |
+| **Location** | An existing directory on your computer, external drive or mounted network share indexed **in place** without copying its files into the library. Has an access level (**Read**, **Edit** or **Full**). | Originals stay where they are. Curio watches for external changes and only edits, renames or moves location files when the access level allows it. |
 | **Directory** | A real filesystem subdirectory inside an indexed **Location** (shown when expanding a Location in the sidebar or viewing location subfolders). | Maps 1:1 to a folder on disk. |
 
 ## Tags & fields

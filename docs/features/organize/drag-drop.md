@@ -1,6 +1,6 @@
 # Drag & drop
 
-Curio shows a live drop preview while you drag so you know whether a drop will **link**, **move**, **copy**, **tag**, **restore** or **open** files. Dragging an indexed asset onto a folder never moves or renames its file on disk unless the location grants **Edit and organize** access and you confirm.
+Curio shows a live drop preview while you drag so you know whether a drop will **link**, **move**, **copy**, **tag**, **restore** or **open** files. Dragging an indexed asset onto a folder never moves or renames its file on disk unless the location grants **Full** access and you confirm.
 
 ## From desktop
 
@@ -29,8 +29,8 @@ Dragging assets **inside** Curio onto a library folder (sidebar, Pinned or subfo
 | Drag starts in | Disk effect (`files/` hard links) | Library effect |
 |---|---|---|
 | **A library folder** | Managed file or location hard link moves into the target folder's directory | **Moves** assets out of the source folder (and shown subfolders) into the target folder |
-| **All**, **Favorites**, **Tag**, **Smart folder** or a **Read-only** / **Edit files** location | Creates a hard link (or copy across drives) in the target folder's directory; location original stays untouched | **Links** the asset into the target folder while keeping existing memberships |
-| An indexed location set to **Edit and organize** | After confirmation, moves files into `files/<folder>/` (across drives: verified copy, then original to OS Recycle Bin or Trash) | Converts assets to managed copies inside that folder |
+| **All**, **Favorites**, **Tag**, **Smart folder** or a **Read** / **Edit** location | Creates a hard link (or copy across drives) in the target folder's directory; location original stays untouched | **Links** the asset into the target folder while keeping existing memberships |
+| An indexed location set to **Full** | After confirmation, moves files into `files/<folder>/` (across drives: verified copy, then original to OS Recycle Bin or Trash) | Converts assets to managed copies inside that folder |
 | **Trash** | Moves file out of `files/.trash/` into `<folder>/` | **Restores** assets into that target folder only |
 
 ## Modifiers
@@ -39,8 +39,8 @@ Hold a modifier key **before releasing** to override the default folder drop beh
 
 | Modifier | Effect when dropping assets onto a folder |
 |---|---|
-| *(None)* | Default behavior above (Move from folder or **Edit and organize** location; Link from **All**, tags, smart folders and other locations). |
-| ++shift++ | **Link (keep in source)**: Adds the assets to the target folder while keeping them in their current folder, and links **Edit and organize** location assets without moving their files. |
+| *(None)* | Default behavior above (Move from folder or **Full** location; Link from **All**, tags, smart folders and other locations). |
+| ++shift++ | **Link (keep in source)**: Adds the assets to the target folder while keeping them in their current folder, and links **Full** location assets without moving their files. |
 | ++ctrl++ | **Copy (duplicate)**: Creates independent copies with their own bytes on disk and copied metadata (tags, rating, notes and custom fields). Indexed location assets become new managed copies. |
 
 ### Between windows
@@ -50,12 +50,13 @@ Hold a modifier key **before releasing** to override the default folder drop beh
 
 ## Sidebar drops
 
-- **Onto All**: From a folder, removes the dragged assets from that folder (and any shown subfolders), moving managed files back to the library root when they belong to no other folder. From **Trash**, restores the assets. From an **Edit and organize** location, moves them into the library root after confirmation.
-- **Onto Uncategorized**: Removes the dragged assets from every folder they belong to, moving managed files to the library root (or moves **Edit and organize** location files into the library root).
+- **Onto All**: From a folder, removes the dragged assets from that folder (and any shown subfolders), moving managed files back to the library root when they belong to no other folder. From **Trash**, restores the assets. From a **Full** location, moves them into the library root after confirmation.
+- **Onto Uncategorized**: Removes the dragged assets from every folder they belong to, moving managed files to the library root (or moves **Full** location files into the library root).
 - **Onto a tag** (sidebar or Tag Manager): Adds that tag to all dragged assets without touching files on disk (*Tag N items \<tag\>*).
 - **Onto a Pinned folder**: Behaves identically to dropping onto that folder in the **Folders** tree.
 - **Onto Trash**: When dragged from a folder while the asset belongs to other folders too, trashes only that folder's entry. Otherwise moves the whole asset to **Trash**.
-- **Onto an indexed Location**: Locations in the sidebar do not accept asset drops (dragging a location row reorders the **Locations** list). Use **Storage › Move to folder on disk** to move assets into a writable location on disk.
+- **Onto a Full location or subdirectory** (sidebar or subfolder card): Moves managed assets or assets from another **Full** location into that directory on disk. Locations with **Read** or **Edit** access do not accept drops.
+- **Cross-moving folders**: Drag a subdirectory within or between **Full** locations to move it on disk. Drag a location subdirectory onto **Folders** (or a folder) to mirror its full tree into library folders — moving files into managed storage from **Full** locations, or holding ++shift++ (or dragging from **Read** / **Edit** locations) to link without moving. Drag a library folder onto a **Full** location or subdirectory to create the matching directory tree on disk and move its files there.
 
 ## Drag out
 

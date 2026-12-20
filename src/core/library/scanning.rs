@@ -390,9 +390,12 @@ pub(super) fn scanner_loop(mut db: Db, rx: Receiver<ScanJob>, self_tx: Sender<Sc
                 } else {
                     let opts = ctx.scan_options();
                     match scan::reconcile_paths(&mut db, &root, &b.paths, &opts) {
-                        Ok((_, events)) => {
-                            if !events.is_empty() {
-                                let mut ch = Changed::of_scan(&events);
+                        Ok((stats, events)) => {
+                            if !events.is_empty() || stats.dirs_changed {
+                                let mut ch = if events.is_empty() { Changed::default() } else { Changed::of_scan(&events) };
+                                if stats.dirs_changed {
+                                    ch = ch.with(Parts::LOCATIONS);
+                                }
                                 apply_auto_tags(&mut db, Some(&root), &mut ch);
                                 ctx.send(LibEvent::Changed(ch));
                             }

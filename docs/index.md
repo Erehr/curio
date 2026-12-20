@@ -36,7 +36,7 @@ Curio is an open-source (GNU GPL v3) alternative to proprietary asset managers s
 
     ---
 
-    Index existing folders where they live with **Read-only**, **Edit files** or **Edit and organize** access, or copy files into managed storage whose `files/` tree mirrors library folders with real filenames and hard links.
+    Index existing folders where they live with **Read**, **Edit** or **Full** access, or copy files into managed storage whose `files/` tree mirrors library folders with real filenames and hard links.
 
     [Storage & locations](features/libraries/storage.md)
 

@@ -206,5 +206,5 @@ const roots = computed(() => S.sidebar.roots.filter(listedRoot))
 <style scoped src="./settings.css"></style>
 <style scoped>
 .loc-ico { flex: none; color: var(--text-muted); }
-.access-select { min-width: round(12.8rem, 1px); flex: none; }
+.access-select { min-width: round(7.2rem, 1px); flex: none; }
 </style>

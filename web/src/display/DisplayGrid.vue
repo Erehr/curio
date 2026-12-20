@@ -18,7 +18,7 @@ import { toast, run } from '../app/notify.js'
 import { openItem, pasteClipboard } from '../library/lifecycle.js'
 import { saveUi } from '../app/preferences.js'
 import { spacingScale } from '../app/appearance.js'
-import { startNewFolder } from '../sidebar/sidebar.js'
+import { startNewFolder, createLocationDir } from '../sidebar/sidebar.js'
 import { edit } from '../library/edits.js'
 import { GRID_GAP, computeFolderSection, visibleFolderIndices, layoutFor, visibleItems, visibleRange, visibleSections, sectionOfIndex } from '../shared/gridLayout.js'
 import { call, errorText } from '../platform/ipc.js'
@@ -540,7 +540,7 @@ function down(e, i, id) {
     return
   }
   const from = S.scope.kind === 'folder' ? S.scope.id : null
-  const root = S.scope.kind === 'root' ? S.scope.id : null
+  const root = S.scope.kind === 'root' || S.scope.kind === 'rootdir' ? S.scope.id : null
   const trashed = S.scope.kind === 'trash'
   const uncategorized = S.scope.kind === 'uncategorized'
   beginDrag(e, { type: 'items', ids: selSet.value.has(id) ? [...S.selected] : [id], from, root, trashed }, () => `${selSet.value.has(id) ? S.selected.length : 1} item(s)`, {
@@ -566,6 +566,7 @@ const bgMenu = ref()
 function bgItems() {
   const sc = (id) => shortcutLabel(S.ui.keys, id)
   const folder = S.scope.kind === 'folder' ? S.sidebar.folders.find((f) => f.id === S.scope.id) : null
+  const fullLoc = (S.scope.kind === 'root' || S.scope.kind === 'rootdir') && S.sidebar.roots.find((r) => r.id === S.scope.id)?.access === 'organize'
   const folderSubs = folder ? S.sidebar.folders.filter((f) => f.parent_id === folder.id).length : 0
   const anySubs = subs.value.length > 0
   const multiGroups = (layoutRef.value?.sections?.length || 0) > 1
@@ -582,7 +583,7 @@ function bgItems() {
     { label: t('grid.menu.selectAll'), icon: 'select-all', shortcut: sc('item.selectAll'), visible: S.results.ids.length > 0, command: selectAll },
     { separator: true },
     { label: t('grid.menu.newSubfolder'), icon: 'folder-down', visible: !!folder, command: () => startNewFolder(folder.id) },
-    { label: t('grid.menu.newFolder'), icon: 'folder-plus', visible: !folder, command: () => startNewFolder() },
+    { label: t('grid.menu.newFolder'), icon: 'folder-plus', visible: !folder, command: () => (fullLoc ? createLocationDir(S.scope.id, S.scope.kind === 'rootdir' ? S.scope.path || '' : '') : startNewFolder()) },
     { label: t('grid.menu.subfolders'), icon: 'folders', visible: anySubs, checked: !!l.subfolders, command: () => { l.subfolders = !l.subfolders; saveUi() } },
     {
       label: t('grid.menu.sortSubfolders'), icon: 'arrows-sort', visible: folderSubs > 0,

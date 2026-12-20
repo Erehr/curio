@@ -20,28 +20,34 @@ Reorder locations by dragging them in the sidebar, pin a location to **Pinned** 
 
 ## Directory tree
 
-Every location with subdirectories shows an expand arrow in the **Locations** sidebar section:
+Every location with subdirectories — including empty folders — shows an expand arrow in the **Locations** sidebar section:
 
 - Click the location row to view all indexed assets in that location.
-- Expand the location to browse its nested disk directories with asset counts.
+- Expand the location to browse its nested disk directories with asset counts. Empty directories remain visible in both the sidebar and subfolder cards, including when a drive is offline.
 - Click any subdirectory to open that directory scope with clickable toolbar breadcrumbs and subfolder cards above the grid.
 - Use **Show subfolders** and **Show subfolder contents** in the **Display** popover (or grid context menu) to switch between direct files and recursive contents.
 - Right-click a location or any subdirectory inside it and choose **Copy into the library** to bring all assets under that path into managed storage.
 
+When a location has **Full** access, you can also organize its directory tree on disk from Curio:
+
+- **Create, rename and delete folders**: Right-click a location or subdirectory (in the sidebar or subfolder cards) to create a **New folder** / **New subfolder**, **Rename** a folder on disk (preserving all asset IDs, tags and metadata), or **Delete** it to the OS Recycle Bin or Trash.
+- **Move files and subfolders**: Drag assets onto a **Full** location or any of its subdirectories to move files on disk, or drag subdirectories within and between **Full** locations.
+- **Move between Locations and Folders**: Drag a location directory into **Folders** (or use **Move into the library**) to mirror its full subfolder tree in library folders (moving files into managed storage from **Full** locations, or holding ++shift++ / dragging from **Read** or **Edit** locations to link without moving). Drag a library folder onto a **Full** location or subdirectory to create the matching directory tree on disk and move its files there.
+
 ## Access levels
 
-Each location has an access level that controls what Curio may write on disk inside that folder. Change it from the location's context menu (**Files here**) or under **Settings › Storage › Locations**:
+Each location has an access level that controls what Curio may write on disk inside that folder. Change it from the location's context menu (**Access**) or under **Settings › Storage › Locations**:
 
 | Access setting | API value | What Curio may do in this location |
 |---|---|---|
-| **Read-only** | `read_only` | Read and index files only. Curio never modifies, rotates, replaces, renames, moves or writes sidecars in this location. |
-| **Edit files** *(default)* | `full` | Everything in Read-only, plus editing file contents in place when asked (rotating pictures, replacing a file, saving video frames, writing `.curio.json` sidecars). Curio never renames or moves files. |
-| **Edit and organize** | `organize` | Everything in Edit files, plus renaming the file on disk (and its grouped companions) when you rename the asset in Curio, and moving files via **Move into the library** or **Move to folder on disk**. |
+| **Read** | `read_only` | Read and index files only. Curio never modifies, rotates, replaces, renames, moves or writes sidecars in this location. |
+| **Edit** *(default)* | `full` | Everything in Read, plus editing file contents in place when asked (rotating pictures, replacing a file, saving video frames, writing `.curio.json` sidecars). Curio never renames or moves files or folders. |
+| **Full** | `organize` | Everything in Edit, plus renaming files on disk (and their grouped companions) when you rename assets in Curio, moving files in and out of the location, and creating, renaming, moving or deleting folders on disk. |
 
-The library's own managed store (`files/`) is always writable and cannot be restricted to **Read-only**.
+The library's own managed store (`files/`) is always writable and cannot be restricted to **Read**.
 
 !!! tip "Read-only media hint"
-    If Curio detects that a location sits on read-only media, **Settings › Storage › Locations** shows a `Read-only media` hint recommending **Read-only** access. The choice stays yours.
+    If Curio detects that a location sits on read-only media, **Settings › Storage › Locations** shows a `Read-only media` hint recommending **Read** access. The choice stays yours.
 
 ## Watching & rescans
 
@@ -54,9 +60,7 @@ Unchanged files with matching size and modified time are skipped without hashing
 
 ### Indexed types
 
-By default, a location indexes extensions from Curio's built-in format families (images, video, audio, documents, code, links, archives, fonts and 3D models). It also indexes extensions registered by enabled plugins and companion files matching active grouping rules.
-
-To index every file in your locations regardless of extension, enable **Settings › General › Indexing & hashing › Index all file types in locations** and rescan. Files without a preview handler still appear in the library and can be tagged, rated, organized and opened with their default system app.
+Locations index all non-ignored files regardless of extension — including formats from Curio's built-in families, extensions registered by enabled plugins, companion files matching active grouping rules and unknown file types. Files without a preview handler still appear in the library and can be tagged, rated, organized and opened with their default system app. System files and temporary files (such as `.DS_Store`, `Thumbs.db` and hidden dotfiles) are skipped.
 
 ## External drives
 
