@@ -36,22 +36,33 @@ watch(A, async (a) => {
     await nextTick()
     menu.value?.openAt(pointer.x, pointer.y)
   }
-  // tags and folders are chosen in the window's own pickers, which answer with what is ticked once they close
+  // tags and folders are chosen in the window's own pickers; single-select folders pick immediately on click without checkboxes
   if (a.kind === 'tags' || a.kind === 'folders') {
     const at = { currentTarget: { getBoundingClientRect: () => ({ left: pointer.x, right: pointer.x, top: pointer.y, bottom: pointer.y }) } }
     const picked = chosen.value
-    openPicker(a.kind, at, {
-      value: [...picked],
-      byId: a.kind === 'folders',
-      canCreate: a.kind === 'tags',
-      onToggle: (v) => {
-        const i = picked.indexOf(v)
-        if (i >= 0) picked.splice(i, 1)
-        else picked.push(v)
-      },
-      asked: a.call,
-      onClose: () => S.apiAsk === a && answer([...picked]),
-    })
+    if (a.kind === 'folders' && a.single) {
+      openPicker('folders', at, {
+        value: [...picked],
+        byId: true,
+        canCreate: !!a.canCreate,
+        asked: a.call,
+        onPick: (r) => S.apiAsk === a && answer([r.id]),
+        onClose: () => S.apiAsk === a && answer(null),
+      })
+    } else {
+      openPicker(a.kind, at, {
+        value: [...picked],
+        byId: a.kind === 'folders',
+        canCreate: a.kind === 'tags',
+        onToggle: (v) => {
+          const i = picked.indexOf(v)
+          if (i >= 0) picked.splice(i, 1)
+          else picked.push(v)
+        },
+        asked: a.call,
+        onClose: () => S.apiAsk === a && answer([...picked]),
+      })
+    }
   }
 })
 // a question the caller stopped waiting for takes its picker with it

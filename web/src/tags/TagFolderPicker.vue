@@ -573,7 +573,7 @@ function toggleStar(e, r) {
           <button v-for="o in TAG_TOGGLES" :key="o.key" class="icon-btn" :class="{ on: cfg[o.key] }" :aria-pressed="!!cfg[o.key]" :aria-label="o.label" v-tooltip.bottom="o.label" @click="setCfg(o.key, !cfg[o.key])"><AppIcon :name="o.icon" :size="18" /></button>
         </template>
         <template v-else>
-          <button v-for="o in FOLDER_TABS" :key="o.value" class="icon-btn" :class="{ on: tab === o.value }" :aria-pressed="tab === o.value" :aria-label="o.label" v-tooltip.bottom="o.label" @click="(tab = o.value), (active = 0), resetScroll()"><AppIcon :name="o.icon" :size="18" /></button>
+          <button v-for="o in P.onPick ? FOLDER_TABS.filter((x) => x.value !== 'selected') : FOLDER_TABS" :key="o.value" class="icon-btn" :class="{ on: tab === o.value }" :aria-pressed="tab === o.value" :aria-label="o.label" v-tooltip.bottom="o.label" @click="(tab = o.value), (active = 0), resetScroll()"><AppIcon :name="o.icon" :size="18" /></button>
         </template>
       </div>
 
@@ -607,7 +607,7 @@ function toggleStar(e, r) {
               <span v-else class="ellipsis grow"><AppHighlight :text="it.row.name" :q="q" /></span>
               <span v-if="it.row.count != null" class="count">{{ it.row.count }}</span>
             </div>
-            <div v-else :key="it.key" class="p-row" :class="{ act: isActive(it.idx) }" :style="{ height: it.rowH + 'px', marginBottom: it.mb ? it.mb + 'px' : undefined, paddingLeft: 6 + it.row.depth * 22 + 'px' }" @pointerenter="point(it.idx)" @click="toggle(it.row)" @contextmenu="canExclude && exclude($event, it.row)">
+            <div v-else :key="it.key" class="p-row" :class="{ act: isActive(it.idx), cur: !!P.onPick && isChecked(it.row) }" :style="{ height: it.rowH + 'px', marginBottom: it.mb ? it.mb + 'px' : undefined, paddingLeft: 6 + it.row.depth * 22 + 'px' }" @pointerenter="point(it.idx)" @click="toggle(it.row)" @contextmenu="canExclude && exclude($event, it.row)">
               <span v-for="d in it.row.depth" :key="d" class="guide" :style="{ left: 14 + (d - 1) * 22 + 'px' }" />
               <span v-if="isExcluded(it.row)" class="xed-box"><AppIcon name="x" :size="13" /></span>
               <Checkbox v-else-if="!P.onPick" :modelValue="isChecked(it.row)" binary tabindex="-1" class="p-check" />
@@ -654,6 +654,7 @@ function toggleStar(e, r) {
 .p-group:hover .section-title { color: var(--text); }
 .p-row { position: relative; display: flex; align-items: center; gap: calc(0.63rem * var(--g)); height: round(2.17rem, 1px); padding: 0 calc(0.42rem * var(--g)); border-radius: calc(6px * var(--r)); cursor: default; }
 .p-row.act { background: var(--hover); }
+.p-row.cur { background: var(--active); }
 .p-row.create b { color: var(--accent); font-weight: inherit; }
 .p-row .count { flex: none; }
 .guide { position: absolute; top: -0.14rem; bottom: 0; width: 1px; background: var(--border); }

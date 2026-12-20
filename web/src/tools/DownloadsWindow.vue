@@ -224,8 +224,7 @@ function focusBox() {
 }
 
 watch(() => S.toolWindow?.seq, () => {
-  const f = S.toolWindow?.run?.folder
-  if (f !== undefined) folder.value = f
+  folder.value = S.toolWindow?.run?.folder ?? null
   refreshDownloads()
   focusBox()
 }, { immediate: true })
@@ -255,7 +254,7 @@ async function pasteUrls() {
 }
 
 async function pickFolder() {
-  const picked = await askHere({ kind: 'folders', title: t('downloads.pickFolder'), selected: folder.value != null ? [folder.value] : [] }).catch(() => null)
+  const picked = await askHere({ kind: 'folders', title: t('downloads.pickFolder'), selected: folder.value != null ? [folder.value] : [], single: true }).catch(() => null)
   if (picked) folder.value = picked[0] ?? null
 }
 
@@ -314,8 +313,13 @@ function foundToolsSummary(d) {
   return parts.join(' · ')
 }
 
+const ANSI_RE = new RegExp('\\x1b\\[[0-9;?]*[ -/]*[@-~]', 'g')
+function stripAnsi(text) {
+  return String(text || '').replace(ANSI_RE, '')
+}
+
 async function toggleLog(id) {
-  openLogs[id] = openLogs[id] ? null : await downloadLog(id)
+  openLogs[id] = openLogs[id] ? null : stripAnsi(await downloadLog(id))
 }
 // a retried download has another log
 watch(() => DL.records, (list) => {
@@ -360,13 +364,27 @@ function stateLabel(r) {
 }
 
 function errorLabel(r) {
-  const raw = String(r.error || '').trim()
+  const raw = stripAnsi(r.error).trim()
   if (!raw) return ''
   const prefix = `${r.url}: `
   return raw.startsWith(prefix) ? raw.slice(prefix.length) : raw
 }
 
-const canClear = computed(() => counts.value.ready > 0 || counts.value.done > 0 || counts.value.failed > 0)
+const canClear = computed(() => {
+  const c = counts.value
+  if (filter.value === 'active') return false
+  if (filter.value === 'ready') return c.ready > 0
+  if (filter.value === 'done') return c.done > 0
+  if (filter.value === 'failed') return c.failed > 0
+  return c.ready > 0 || c.done > 0 || c.failed > 0
+})
+
+const clearLabel = computed(() => {
+  if (filter.value === 'done') return t('downloads.foot.clearDone')
+  if (filter.value === 'failed') return t('downloads.foot.clearFailed')
+  if (filter.value === 'ready') return t('downloads.foot.clearReady')
+  return t('downloads.foot.clear')
+})
 
 const primaryLabel = computed(() => {
   if (mode.value === 'link') {
@@ -384,6 +402,9 @@ const primaryDisabled = computed(() => {
 
 async function clearList() {
   if (!canClear.value) return
+  if (filter.value === 'done') return clearDownloads('finished')
+  if (filter.value === 'failed') return clearDownloads('failed')
+  if (filter.value === 'ready') return clearDownloads('ready')
   if (counts.value.done || counts.value.failed) await clearDownloads('all')
   if (counts.value.ready) await clearDownloads('ready')
 }
@@ -587,7 +608,7 @@ function openExternal(url) {
     <template #foot>
       <span class="grow faint">{{ footSummary }}</span>
       <Button v-if="counts.active" :label="$t('downloads.cancelAll')" severity="secondary" @click="cancelDownloads(null, true)" />
-      <Button :label="$t('downloads.foot.clear')" severity="secondary" :disabled="!canClear" @click="clearList" />
+      <Button :label="clearLabel" severity="secondary" :disabled="!canClear" @click="clearList" />
       <Button :label="primaryLabel" :loading="mode !== 'auto' && sending" :disabled="primaryDisabled" @click="runPrimaryAction" />
     </template>
   </ToolPage>
@@ -642,7 +663,8 @@ function openExternal(url) {
 .downloads-tool .dl-mini-thumb { width: round(1.82rem, 1px); height: round(1.82rem, 1px); padding: 0; border: 0; border-radius: calc(4px * var(--r)); overflow: hidden; background: var(--surface-3); cursor: pointer; }
 .downloads-tool .dl-mini-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .downloads-tool .dl-error { display: flex; align-items: center; gap: calc(0.42rem * var(--g)); color: var(--danger); flex-wrap: wrap; }
-.downloads-tool .dl-log { margin: calc(0.21rem * var(--g)) 0 0; padding: calc(0.42rem * var(--g)); border-radius: calc(6px * var(--r)); background: var(--surface); font-family: var(--mono-font); font-size: 0.85rem; max-height: round(10rem, 1px); overflow: auto; white-space: pre-wrap; word-break: break-word; color: var(--text-muted); }
+.downloads-tool .dl-error span { user-select: text; cursor: text; }
+.downloads-tool .dl-log { margin: calc(0.21rem * var(--g)) 0 0; padding: calc(0.42rem * var(--g)); border-radius: calc(6px * var(--r)); background: var(--surface); font-family: var(--mono-font); font-size: 0.85rem; max-height: round(10rem, 1px); overflow: auto; white-space: pre-wrap; word-break: break-word; color: var(--text-muted); user-select: text; cursor: text; }
 .downloads-tool .dl-cell-tags { display: flex; flex-wrap: wrap; gap: calc(0.28rem * var(--g)); }
 .downloads-tool .dl-actions { display: flex; align-items: center; justify-content: flex-end; gap: calc(0.14rem * var(--g)); }
 .downloads-tool .dl-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(0.42rem * var(--g)); text-align: center; padding: calc(2rem * var(--g)); }

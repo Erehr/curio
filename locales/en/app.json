@@ -4145,6 +4145,9 @@
     },
     "foot": {
       "clear": "Clear",
+      "clearDone": "Clear completed",
+      "clearFailed": "Clear failed",
+      "clearReady": "Clear ready",
       "readyCount": "{count} ready",
       "activeCount": "{count} active",
       "doneCount": "{count} completed",

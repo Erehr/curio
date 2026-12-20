@@ -1243,6 +1243,12 @@ impl Queue {
         claimed
     }
 
+    /// Whether `id` is a currently running download owned by `plugin`.
+    pub fn owns_running(&self, id: &str, plugin: &str) -> bool {
+        let inner = self.inner.lock();
+        owned_record(&inner.records, id, plugin).is_ok_and(|r| r.state == State::Running)
+    }
+
     /// Formats the in-memory cookies for a running download as Netscape `cookies.txt`, verifying plugin ownership.
     pub fn cookies_for_plugin(&self, id: &str, plugin: &str) -> Result<Option<String>, String> {
         let inner = self.inner.lock();
@@ -1379,8 +1385,8 @@ impl Queue {
 
     /// Replaces a running playlist or multi-item post container record with individual queue records inheriting destination and cookies.
     pub fn plugin_expand(self: &Arc<Self>, id: &str, plugin: &str, entries: Vec<ExpandEntry>, ready: bool) -> Result<Vec<String>, String> {
-        if entries.is_empty() || entries.len() > 500 {
-            return Err("`entries` must contain between 1 and 500 items".into());
+        if entries.is_empty() || entries.len() > 5000 {
+            return Err("`entries` must contain between 1 and 5000 items".into());
         }
         for e in &entries {
             crate::core::import::links::check_web_url(&e.url)?;
@@ -1473,9 +1479,8 @@ impl Queue {
                 created_ids.push(child_id);
             }
             self.save(&mut inner);
-            if let Some(l) = &parent_live {
-                crate::core::api::operations::jobs::empty_runs(l.runs.clone(), false);
-            }
+            let runs = parent_live.as_ref().map(|l| l.runs.clone()).unwrap_or_default();
+            crate::core::api::operations::jobs::empty_runs(runs, false, Some(id.to_string()));
             (parent_live.as_ref().map(|l| l.job.clone()), parent_live.and_then(|l| l.batch))
         };
         if let Some(job) = parent_job {
@@ -1964,6 +1969,7 @@ impl Queue {
             let _ = std::fs::remove_file(self.dir.join(file));
         }
         if !removed.is_empty() {
+            crate::core::api::operations::jobs::remove_download_dirs(removed.iter().map(|(id, _)| id.clone()).collect());
             self.emit_now();
         }
         removed.len()
@@ -1999,6 +2005,7 @@ impl Queue {
             let _ = std::fs::remove_file(self.dir.join(file));
         }
         if !removed.is_empty() {
+            crate::core::api::operations::jobs::remove_download_dirs(removed.iter().map(|(id, _)| id.clone()).collect());
             self.emit_now();
         }
         removed.len()
@@ -2627,7 +2634,7 @@ impl Queue {
         self.emit_now();
         let notify = self.record(id).is_some_and(|r| r.notify);
         let Some(live) = live else { return self.pump() };
-        crate::core::api::operations::jobs::empty_runs(live.runs.clone(), state == State::Failed);
+        crate::core::api::operations::jobs::empty_runs(live.runs.clone(), state == State::Failed, (state == State::Done).then(|| id.to_string()));
         match state {
             State::Done => {
                 let _ = jobs::finish(&live.job, None, Some(piece.clone()), None);

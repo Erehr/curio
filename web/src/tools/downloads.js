@@ -108,10 +108,9 @@ export function matchDownloader(url, downloaders = S.contrib.downloaders || []) 
   return best
 }
 
-/** Opens or raises the Downloads tool window, passing the current folder as default destination when in a folder. */
-export function openDownloads(folderId = undefined) {
-  const folder = folderId !== undefined ? folderId : S.view === 'grid' && S.scope.kind === 'folder' && !S.scope.ids ? S.scope.id : null
-  return openTool('downloads', [], folder != null ? { folder } : {})
+/** Opens or raises the Downloads tool window, starting at Top level unless a folder is explicitly given. */
+export function openDownloads(folderId = null) {
+  return openTool('downloads', [], folderId != null ? { folder: folderId } : {})
 }
 
 /** Whether a running background job is the outer job of an entry in the Downloads queue. */

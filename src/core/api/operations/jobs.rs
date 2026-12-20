@@ -110,7 +110,7 @@ pub(super) struct ProcessRun {
     /// Seconds before the program is stopped: an hour unless set, at most a day.
     #[serde(default)]
     timeout: Option<u64>,
-    /// Running download id owned by this plugin; required to substitute `{cookies}` in `args` with a temporary Netscape `cookies.txt` file (needs the `cookies` permission).
+    /// Running download id owned by this plugin; reuses a per-download working folder so retries resume partial files, and is required to substitute `{cookies}` in `args` with a temporary Netscape `cookies.txt` file (needs the `cookies` permission).
     #[serde(default)]
     download: Option<String>,
 }
@@ -128,7 +128,11 @@ pub(super) fn runs_dir() -> PathBuf {
     std::env::temp_dir().join("curio-runs")
 }
 
-/// Paths a caller may name with `files.write` alone are in the folders of its own plugin's runs, while the run is listed; any other path needs `files.outside`.
+fn is_safe_download_id(id: &str) -> bool {
+    id.starts_with("dl-") && id.len() > 3 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+/// Paths a caller may name with `files.write` alone are in the folders of its own plugin's runs (or its running download's reusable folder); any other path needs `files.outside`.
 pub(super) fn may_name(c: &Ctx, paths: &[String]) -> Result<(), ApiError> {
     if c.caller.may(Perm::FilesOutside) {
         return Ok(());
@@ -137,7 +141,16 @@ pub(super) fn may_name(c: &Ctx, paths: &[String]) -> Result<(), ApiError> {
     let own = |p: &String| -> bool {
         let (Some(plugin), Some(runs), Ok(p)) = (c.caller.plugin.as_deref(), runs.as_ref(), std::fs::canonicalize(p)) else { return false };
         let Ok(rel) = p.strip_prefix(runs) else { return false };
-        rel.components().next().and_then(|j| j.as_os_str().to_str()).is_some_and(|job| crate::core::api::jobs::get(job, Some(plugin)).is_ok())
+        let Some(first) = rel.components().next().and_then(|j| j.as_os_str().to_str()) else { return false };
+        if is_safe_download_id(first) {
+            let mut allowed = false;
+            let _ = c.host.with_library(&mut |lib| {
+                let q = lib.downloads(&c.host.data_dir(), c.host.events());
+                allowed = q.owns_running(first, plugin);
+            });
+            return allowed;
+        }
+        crate::core::api::jobs::get(first, Some(plugin)).is_ok()
     };
     if paths.iter().all(own) {
         return Ok(());
@@ -145,23 +158,56 @@ pub(super) fn may_name(c: &Ctx, paths: &[String]) -> Result<(), ApiError> {
     Err(ApiError::new("not_allowed", format!("Files outside the library need the files.outside permission, which {} doesn't have", c.caller.name)))
 }
 
-/// Empties the folders of runs whose download ended, once their programs let go of them; of a failed one only the unfinished parts go, so files that came whole can still be fetched by hand for a day.
-pub(crate) fn empty_runs(jobs: Vec<String>, failed: bool) {
-    if jobs.is_empty() {
+/// Empties run folders after a download ends; a per-download folder is removed only when `download` is given so retries after failure or cancel keep `.part` files.
+pub(crate) fn empty_runs(jobs: Vec<String>, failed: bool, download: Option<String>) {
+    if jobs.is_empty() && download.is_none() {
         return;
     }
     std::thread::spawn(move || {
-        for job in jobs {
-            let dir = runs_dir().join(&job);
+        for job in &jobs {
+            let dir = runs_dir().join(job);
             for _ in 0..20 {
-                let gone = !crate::core::api::jobs::is_running(&job) && if failed { remove_parts(&dir) } else { std::fs::remove_dir_all(&dir).is_ok() };
+                let gone = !crate::core::api::jobs::is_running(job) && if failed { remove_parts(&dir) } else { std::fs::remove_dir_all(&dir).is_ok() };
                 if gone || !dir.exists() {
                     break;
                 }
                 std::thread::sleep(Duration::from_secs(1));
             }
         }
+        if let Some(dl_id) = download.filter(|s| is_safe_download_id(s)) {
+            let dir = runs_dir().join(&dl_id);
+            for _ in 0..20 {
+                let idle = jobs.iter().all(|j| !crate::core::api::jobs::is_running(j));
+                if idle && (!dir.exists() || std::fs::remove_dir_all(&dir).is_ok()) {
+                    break;
+                }
+                std::thread::sleep(Duration::from_secs(1));
+            }
+        }
     });
+}
+
+/// Removes reusable per-download folders when their queue records are removed or cleared.
+pub(crate) fn remove_download_dirs(ids: Vec<String>) {
+    let dirs: Vec<PathBuf> = ids.into_iter().filter(|id| is_safe_download_id(id)).map(|id| runs_dir().join(id)).filter(|d| d.exists()).collect();
+    if dirs.is_empty() {
+        return;
+    }
+    std::thread::spawn(move || {
+        for dir in dirs {
+            for _ in 0..10 {
+                if !dir.exists() || std::fs::remove_dir_all(&dir).is_ok() {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(500));
+            }
+        }
+    });
+}
+
+fn dir_stale(dir: &Path, cutoff: std::time::SystemTime) -> bool {
+    let newest = walkdir::WalkDir::new(dir).max_depth(2).into_iter().flatten().filter_map(|e| e.metadata().ok().and_then(|m| m.modified().ok())).max();
+    newest.is_some_and(|t| t < cutoff)
 }
 
 fn remove_parts(dir: &Path) -> bool {
@@ -199,12 +245,16 @@ fn clear_old_runs() {
         } else {
             Duration::from_secs(24 * 3600)
         };
-        if e.metadata().and_then(|m| m.modified()).is_ok_and(|t| t < now - keep) {
-            if e.path().is_dir() {
-                let _ = std::fs::remove_dir_all(e.path());
-            } else {
-                let _ = std::fs::remove_file(e.path());
+        let path = e.path();
+        if path.is_dir() {
+            if name.starts_with("job-") && crate::core::api::jobs::is_running(&name) {
+                continue;
             }
+            if dir_stale(&path, now - keep) {
+                let _ = std::fs::remove_dir_all(path);
+            }
+        } else if e.metadata().and_then(|m| m.modified()).is_ok_and(|t| t < now - keep) {
+            let _ = std::fs::remove_file(path);
         }
     }
 }
@@ -231,9 +281,11 @@ pub(super) fn process_run(c: &Ctx, p: ProcessRun) -> ApiResult {
         }
         _ => return Err(bad("Give either `program` or `tool`")),
     };
+    let dl_id = p.download.as_deref().map(str::trim).filter(|s| !s.is_empty());
     let wants_cookies = argv.iter().skip(1).any(|a| a.contains("{cookies}"));
+    let mut owned_dl = false;
     let cookie_text = if wants_cookies {
-        let dl_id = p.download.as_deref().map(str::trim).filter(|s| !s.is_empty()).ok_or_else(|| bad("Using `{cookies}` requires `download` naming a running download"))?;
+        let dl_id = dl_id.ok_or_else(|| bad("Using `{cookies}` requires `download` naming a running download"))?;
         if !c.caller.may(Perm::Cookies) {
             return Err(ApiError::new("not_allowed", format!("Using browser cookies needs the cookies permission, which {} doesn't have", c.caller.name)));
         }
@@ -243,14 +295,24 @@ pub(super) fn process_run(c: &Ctx, p: ProcessRun) -> ApiResult {
             res = Some(q.cookies_for_plugin(dl_id, &id));
         });
         let text = res.ok_or_else(|| ApiError::new("no_library", "No library open"))?.map_err(|e| ApiError::new("not_allowed", e))?;
+        owned_dl = is_safe_download_id(dl_id);
         Some(text.ok_or_else(|| bad("That download has no cookies"))?)
     } else {
+        if let Some(dl_id) = dl_id.filter(|s| is_safe_download_id(s)) {
+            let _ = c.host.with_library(&mut |lib| {
+                let q = lib.downloads(&c.host.data_dir(), c.host.events());
+                owned_dl = q.owns_running(dl_id, &id);
+            });
+        }
         None
     };
     clear_old_runs();
     let title = p.title.filter(|t| !t.trim().is_empty()).unwrap_or(name);
     let (job, stop) = crate::core::api::jobs::start(c.host.events(), Some(&id), &title, 0.0);
-    let folder = runs_dir().join(&job);
+    let folder = match (dl_id, owned_dl) {
+        (Some(dl_id), true) => runs_dir().join(dl_id),
+        _ => runs_dir().join(&job),
+    };
     if let Err(e) = std::fs::create_dir_all(&folder) {
         let _ = crate::core::api::jobs::finish(&job, None, None, Some(e.to_string()));
         return Err(ApiError::new("failed", format!("Couldn't make the run's folder: {e}")));

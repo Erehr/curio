@@ -148,7 +148,7 @@ function scopeArgs() {
 const canFind = computed(() => WAYS.some((w) => s.ways[w].on) && !(s.scope === 'folder' && !folder.value))
 const canRunFind = computed(() => canFind.value && !job.value)
 async function chooseFolder(title, selected = []) {
-  const picked = await askHere({ kind: 'folders', title, selected }).catch(() => null)
+  const picked = await askHere({ kind: 'folders', title, selected, single: true }).catch(() => null)
   const id = picked?.[0]
   if (id == null) return null
   const f = await call('folder.get', { id }).catch(() => null)

@@ -4158,6 +4158,9 @@
     },
     "foot": {
       "clear": "清除",
+      "clearDone": "清除已完成",
+      "clearFailed": "清除失败项",
+      "clearReady": "清除就绪项",
       "readyCount": "{count} 个任务就绪",
       "activeCount": "{count} 个进行中",
       "doneCount": "{count} 个已完成",
