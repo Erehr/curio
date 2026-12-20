@@ -451,7 +451,7 @@ pub fn import_dot_library_copy(db: &mut Db, paths: &LibraryPaths, lib: &Path, un
             Ok(())
         })?;
         ids.extend_from_slice(&batch_ids);
-        step(ImportStep { done, total, name: &last_name, new: &batch_ids, location: None });
+        step(ImportStep { done, total, name: &last_name, new: &batch_ids, location: None, phase: None });
     }
     stats.linked = linking == Some(true);
     dot_library_smart_folders(db, &meta, &folder_map, &mut made, &mut stats)?;

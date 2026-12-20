@@ -296,31 +296,32 @@ pub fn add_paths(lib: &Library, paths: Vec<PathBuf>, copy: bool, take: bool, ski
             let started = chrono::Utc::now().timestamp_millis();
             let before = db.list_sizes()?;
             // shown as they arrive, a few times a second: every file would be too many refreshes
-            let batch = std::cell::RefCell::new((Vec::new(), std::time::Instant::now(), 0usize));
+            let batch = std::cell::RefCell::new((Vec::new(), std::time::Instant::now()));
             let brought = std::cell::RefCell::new(Vec::new());
             // locations made whose scans haven't said they ended: an import that fails says it for them
             let scanning = std::cell::RefCell::new(std::collections::HashSet::new());
             let step = |s: crate::core::import::ImportStep| {
                 match s.location {
                     Some(crate::core::import::Located::Started(id)) => {
+                        ctx.clear_root_cancel(id);
                         scanning.borrow_mut().insert(id);
                         ctx.send(LibEvent::Changed(Changed::looks(Parts::LOCATIONS)));
                         ctx.scan_started(id);
                     }
                     Some(crate::core::import::Located::Scanned(id, stats)) => {
                         scanning.borrow_mut().remove(&id);
+                        ctx.clear_root_cancel(id);
                         ctx.scan_ended(id, stats);
                     }
                     None => {}
                 }
-                *ctx.import.lock() = Some(crate::core::library::ImportState { done: s.done, total: s.total, name: s.name.to_string(), started, watch_id: None, phase: None });
+                *ctx.import.lock() = Some(crate::core::library::ImportState { done: s.done, total: s.total, name: s.name.to_string(), started, watch_id: None, phase: s.phase });
                 brought.borrow_mut().extend_from_slice(s.new);
                 let mut b = batch.borrow_mut();
                 b.0.extend_from_slice(s.new);
                 if !b.0.is_empty() && b.1.elapsed() >= IMPORT_REFRESH {
-                    ctx.send(LibEvent::Changed(Changed::added(&b.0, how)));
+                    ctx.send(LibEvent::Changed(Changed { provisional: true, ..Changed::added(&b.0, how) }));
                     ctx.thumbs_wanted.store(true, Ordering::Relaxed);
-                    b.2 += b.0.len();
                     b.0.clear();
                     b.1 = std::time::Instant::now();
                 }
@@ -343,9 +344,10 @@ pub fn add_paths(lib: &Library, paths: Vec<PathBuf>, copy: bool, take: bool, ski
                 };
                 told.push(crate::core::import::eagle::eagle_report(&s, copy));
             }
-            let got = if paths.is_empty() { Ok(crate::core::import::Brought::default()) } else { crate::core::import::bring_in_stepped(db, &lp, &paths, copy, take, skip_identical, folder, style, clash, &transfer, &opts, &step, &ctx.cancel) };
+            let got = if paths.is_empty() { Ok(crate::core::import::Brought::default()) } else { crate::core::import::bring_in_stepped(db, &lp, &paths, copy, take, skip_identical, folder, style, clash, &transfer, &opts, &step, &ctx.cancel, &|id| ctx.is_root_cancelled(id)) };
             *ctx.import.lock() = None;
             for id in scanning.take() {
+                ctx.clear_root_cancel(id);
                 ctx.scan_ended(id, Default::default());
             }
             let fail = |e: &str| {
@@ -353,7 +355,7 @@ pub fn add_paths(lib: &Library, paths: Vec<PathBuf>, copy: bool, take: bool, ski
                 ctx.send(LibEvent::Error(e.to_string().into()));
             };
             // what came in before an error is placed and shown like the rest
-            let (crate::core::import::Brought { ids: rest_ids, known, skipped, incomplete }, error) = match got {
+            let (crate::core::import::Brought { ids: rest_ids, known, skipped, incomplete, removed }, error) = match got {
                 Ok(b) => (b, None),
                 Err(e) => {
                     let ids = db.items_of(&brought.take())?;
@@ -367,8 +369,6 @@ pub fn add_paths(lib: &Library, paths: Vec<PathBuf>, copy: bool, take: bool, ski
             let rest = rest_ids.len() + known.len();
             let mut ids = eagle_ids;
             ids.extend(rest_ids);
-            let announced = batch.borrow().2.min(ids.len());
-            let placed = after.is_some();
             let unplaced = after.and_then(|f| db.tx(|db| f(db, &ids, &known)).err());
             if let Some(e) = &unplaced {
                 fail(e);
@@ -380,7 +380,7 @@ pub fn add_paths(lib: &Library, paths: Vec<PathBuf>, copy: bool, take: bool, ski
             ctx.thumbs_wanted.store(true, Ordering::Relaxed);
             logging::info(&format!("added {} item(s), folder {folder:?}", ids.len()));
             let target = folder.and_then(|f| db.folders().ok()?.into_iter().find(|x| x.id == f).map(|x| x.name));
-            if !paths.is_empty() || eagle.is_empty() {
+            if (!paths.is_empty() || eagle.is_empty()) && !(removed && rest == 0 && skipped == 0) {
                 let s = if rest == 1 { "" } else { "s" };
                 let ss = if skipped == 1 { "" } else { "s" };
                 ctx.send(LibEvent::Done(match (take, rest, skipped, target) {
@@ -402,10 +402,8 @@ pub fn add_paths(lib: &Library, paths: Vec<PathBuf>, copy: bool, take: bool, ski
             for t in told {
                 ctx.send(LibEvent::Done(t));
             }
-            // items announced while the import ran got their folders and tags only now
-            let (earlier, last) = ids.split_at(announced);
-            let c = Changed::added(last, how);
-            let c = if placed { Changed::items(earlier).and(c) } else { c };
+            // intermediate batches were provisional (window refresh only); announce the final paired items once for the API and system notification
+            let c = if ids.is_empty() { Changed::default() } else { Changed::added(&ids, how) };
             let c = if smart_tagged.is_empty() { c } else { c.and(Changed::items(&smart_tagged).with(Parts::TAGS | Parts::SMART)) };
             let c = if known.is_empty() { c } else { c.and(Changed::items(&known).with(Parts::FOLDERS)) };
             let c = if eagle.is_empty() { c } else { c.with(Parts::ALL) };

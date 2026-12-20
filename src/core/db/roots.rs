@@ -36,6 +36,10 @@ fn root_row(r: &rusqlite::Row) -> rusqlite::Result<Root> {
 }
 
 impl Db {
+    pub fn root_exists(&self, id: i64) -> bool {
+        self.conn.query_row("SELECT 1 FROM roots WHERE id = ?", [id], |_| Ok(())).is_ok()
+    }
+
     pub fn add_root(&self, path: &str, kind: RootKind, explicit_only: bool) -> DbResult<i64> {
         if let Some(id) = self.root_id_for_path(path) {
             // adding a folder as a full location upgrades one that only held individually linked files

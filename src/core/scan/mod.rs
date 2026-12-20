@@ -12,12 +12,15 @@ pub mod watcher;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 use crate::core::consts::SCAN_BATCH;
 use crate::core::db::{Db, DbResult, assets::ScannedFile};
 use crate::core::metadata::extract;
 use crate::core::system::filesystem;
 use crate::core::model::*;
+
+const PROGRESS_EVERY: Duration = Duration::from_millis(100);
 
 #[derive(Clone, Debug, Default)]
 pub struct ScanStats {
@@ -181,15 +184,38 @@ pub(crate) fn scanned(root: &Path, path: &Path, st: &filesystem::FileStat) -> Sc
     }
 }
 
+/// Quick directory walk counting indexable/companion files under `dir` (same filter as `scan_root_with`, without opening or hashing files) so imports can show a real total. Returns `None` if cancelled.
+pub fn count_dir_files(dir: &Path, opts: &ScanOptions, stop: &dyn Fn() -> bool) -> Option<usize> {
+    let mut n = 0usize;
+    let mut entries = 0usize;
+    let walker = walkdir::WalkDir::new(dir).follow_links(false).into_iter().filter_entry(|e| {
+        e.depth() == 0 || !filesystem::is_ignored_name(&e.file_name().to_string_lossy())
+    });
+    for entry in walker {
+        entries += 1;
+        if entries % 256 == 0 && stop() {
+            return None;
+        }
+        let Ok(entry) = entry else { continue };
+        if !entry.file_type().is_file() {
+            continue;
+        }
+        if wanted(&filesystem::ext_of(entry.path()), opts) {
+            n += 1;
+        }
+    }
+    Some(n)
+}
+
 /// Full reconcile of one root.
 pub fn scan_root(db: &mut Db, root: &Root, opts: &ScanOptions, progress: &dyn Fn(usize, &str), cancel: &AtomicBool) -> DbResult<(ScanStats, Vec<AssetEvent>)> {
-    scan_root_with(db, root, opts, progress, &|_| {}, cancel)
+    scan_root_with(db, root, opts, progress, &|_| {}, &|| cancel.load(Ordering::Relaxed))
 }
 
 /// `scan_root`, telling `found` of the items a first scan of the root makes while it walks, a batch at a time.
-pub fn scan_root_with(db: &mut Db, root: &Root, opts: &ScanOptions, progress: &dyn Fn(usize, &str), found: &dyn Fn(&[AssetId]), cancel: &AtomicBool) -> DbResult<(ScanStats, Vec<AssetEvent>)> {
-    if root.kind == RootKind::Unknown {
-        return Ok((ScanStats { offline: true, ..Default::default() }, Vec::new()));
+pub fn scan_root_with(db: &mut Db, root: &Root, opts: &ScanOptions, progress: &dyn Fn(usize, &str), found: &dyn Fn(&[AssetId]), stop: &dyn Fn() -> bool) -> DbResult<(ScanStats, Vec<AssetEvent>)> {
+    if root.kind == RootKind::Unknown || !db.root_exists(root.id) {
+        return Ok((ScanStats { offline: root.kind == RootKind::Unknown, ..Default::default() }, Vec::new()));
     }
     let opts = &for_root(root, opts);
     let mut stats = ScanStats::default();
@@ -217,6 +243,7 @@ pub fn scan_root_with(db: &mut Db, root: &Root, opts: &ScanOptions, progress: &d
     let mut used: HashSet<AssetId> = HashSet::new();
 
     let mut dir_names = crate::core::grouping::companions::DirNames::default();
+    let mut last_progress = Instant::now();
     // a file's identity is read only for files new or changed, which need it to be matched to moved ones: opening every file for it made an unchanged rescan a hundred times slower than its walk
     let mut visit = |path: &Path, st: std::io::Result<filesystem::FileStat>, stats: &mut ScanStats, new_files: &mut Vec<ScannedFile>| {
         let rel = filesystem::rel_to_db(path.strip_prefix(&root_path).unwrap_or(path));
@@ -232,7 +259,8 @@ pub fn scan_root_with(db: &mut Db, root: &Root, opts: &ScanOptions, progress: &d
             return;
         }
         stats.seen += 1;
-        if stats.seen % 500 == 0 {
+        if stats.seen == 1 || (stats.seen % 16 == 0 && last_progress.elapsed() >= PROGRESS_EVERY) {
+            last_progress = Instant::now();
             progress(stats.seen, &rel);
         }
         match known.get(&rel) {
@@ -266,8 +294,8 @@ pub fn scan_root_with(db: &mut Db, root: &Root, opts: &ScanOptions, progress: &d
 
     if root.explicit_only {
         for rel in known.keys() {
-            if cancel.load(Ordering::Relaxed) {
-                return Ok((stats, events));
+            if stop() {
+                return Ok((stats, if db.root_exists(root.id) { items_only(db, events)? } else { Vec::new() }));
             }
             let p = filesystem::db_to_abs(&root.path, rel);
             match std::fs::metadata(&p) {
@@ -281,8 +309,8 @@ pub fn scan_root_with(db: &mut Db, root: &Root, opts: &ScanOptions, progress: &d
             e.depth() == 0 || !filesystem::is_ignored_name(&e.file_name().to_string_lossy())
         });
         for entry in walker {
-            if cancel.load(Ordering::Relaxed) {
-                return Ok((stats, events));
+            if stop() {
+                return Ok((stats, if db.root_exists(root.id) { items_only(db, events)? } else { Vec::new() }));
             }
             let entry = match entry {
                 Ok(e) => e,
@@ -305,7 +333,9 @@ pub fn scan_root_with(db: &mut Db, root: &Root, opts: &ScanOptions, progress: &d
             visit(entry.path(), entry.metadata().map(|m| filesystem::listed(&m)).map_err(std::io::Error::from), &mut stats, &mut new_files);
             if stream && new_files.len() >= SCAN_BATCH {
                 let chunk: Vec<ScannedFile> = new_files.drain(..).collect();
-                let got = insert_new(db, root, &chunk, opts, &HashMap::new(), &mut HashMap::new(), &mut used, &mut stats)?;
+                let Some(got) = insert_new(db, root, &chunk, opts, &HashMap::new(), &mut HashMap::new(), &mut used, &mut stats)? else {
+                    return Ok((stats, Vec::new()));
+                };
                 found(&got.iter().map(|e| e.id()).collect::<Vec<_>>());
                 streamed.extend(chunk.into_iter().map(|f| f.rel_path));
                 events.extend(got);
@@ -351,7 +381,13 @@ pub fn scan_root_with(db: &mut Db, root: &Root, opts: &ScanOptions, progress: &d
     let total_batches = new_files.len() + changed.len();
     let mut done = 0usize;
     for chunk in changed.chunks(SCAN_BATCH) {
+        if stop() || !db.root_exists(root.id) {
+            return Ok((stats, if db.root_exists(root.id) { items_only(db, events)? } else { Vec::new() }));
+        }
         db.tx(|db| {
+            if !db.root_exists(root.id) {
+                return Ok(());
+            }
             for (id, f) in chunk {
                 db.update_scanned(*id, f)?;
             }
@@ -365,10 +401,12 @@ pub fn scan_root_with(db: &mut Db, root: &Root, opts: &ScanOptions, progress: &d
         progress(stats.seen, &format!("updating {done}/{total_batches}"));
     }
     for chunk in new_files.chunks(SCAN_BATCH) {
-        if cancel.load(Ordering::Relaxed) {
-            return Ok((stats, items_only(db, events)?));
+        if stop() {
+            return Ok((stats, if db.root_exists(root.id) { items_only(db, events)? } else { Vec::new() }));
         }
-        let got = insert_new(db, root, chunk, opts, &by_key, &mut by_hash, &mut used, &mut stats)?;
+        let Some(got) = insert_new(db, root, chunk, opts, &by_key, &mut by_hash, &mut used, &mut stats)? else {
+            return Ok((stats, Vec::new()));
+        };
         if stream {
             found(&got.iter().map(|e| e.id()).collect::<Vec<_>>());
         }
@@ -376,8 +414,8 @@ pub fn scan_root_with(db: &mut Db, root: &Root, opts: &ScanOptions, progress: &d
         done += chunk.len();
         progress(stats.seen, &format!("indexing {done}/{total_batches}"));
     }
-    if cancel.load(Ordering::Relaxed) {
-        return Ok((stats, items_only(db, events)?));
+    if stop() || !db.root_exists(root.id) {
+        return Ok((stats, if db.root_exists(root.id) { items_only(db, events)? } else { Vec::new() }));
     }
     for id in &used {
         vanished.remove(id);
@@ -385,30 +423,49 @@ pub fn scan_root_with(db: &mut Db, root: &Root, opts: &ScanOptions, progress: &d
     let missing: Vec<AssetId> = vanished.keys().copied().collect();
     // in batches, so a subtree gone or back never holds the writer for long
     for chunk in missing.chunks(SCAN_BATCH) {
+        if stop() || !db.root_exists(root.id) {
+            return Ok((stats, if db.root_exists(root.id) { items_only(db, events)? } else { Vec::new() }));
+        }
         db.tx(|db| db.set_status(chunk, Availability::Missing))?;
         events.extend(chunk.iter().map(|id| AssetEvent::Missing(*id)));
         stats.missing += chunk.len();
     }
     for chunk in back_online.chunks(SCAN_BATCH) {
+        if stop() || !db.root_exists(root.id) {
+            return Ok((stats, if db.root_exists(root.id) { items_only(db, events)? } else { Vec::new() }));
+        }
         db.tx(|db| db.set_status(chunk, Availability::Ok))?;
         stats.restored += chunk.len();
     }
     for chunk in unhashed.chunks(SCAN_BATCH) {
+        if stop() || !db.root_exists(root.id) {
+            return Ok((stats, if db.root_exists(root.id) { items_only(db, events)? } else { Vec::new() }));
+        }
         db.tx(|db| chunk.iter().try_for_each(|(id, h)| db.fill_quick_hash(*id, h)))?;
     }
-    if !cancel.load(Ordering::Relaxed) {
+    if !stop() && db.root_exists(root.id) {
         let new = streamed.into_iter().chain(new_files.iter().map(|f| f.rel_path.clone())).collect();
         stats.added -= pair_new(db, root, new, opts, &mut events)?;
+    }
+    if !db.root_exists(root.id) {
+        return Ok((stats, Vec::new()));
     }
     db.touch_root_scan(root.id)?;
     Ok((stats, items_only(db, events)?))
 }
 
 /// New files in, in one transaction: each takes the place of an item that moved (by its file key, then its quick hash), or becomes a new item.
+/// Returns `Ok(None)` if the root was removed before this batch wrote.
 #[allow(clippy::too_many_arguments)]
-fn insert_new(db: &mut Db, root: &Root, chunk: &[ScannedFile], opts: &ScanOptions, by_key: &HashMap<&str, &Known>, by_hash: &mut HashMap<(String, i64), Vec<AssetId>>, used: &mut HashSet<AssetId>, stats: &mut ScanStats) -> DbResult<Vec<AssetEvent>> {
+fn insert_new(db: &mut Db, root: &Root, chunk: &[ScannedFile], opts: &ScanOptions, by_key: &HashMap<&str, &Known>, by_hash: &mut HashMap<(String, i64), Vec<AssetId>>, used: &mut HashSet<AssetId>, stats: &mut ScanStats) -> DbResult<Option<Vec<AssetEvent>>> {
     let mut events = Vec::new();
+    let mut gone = false;
     db.tx(|db| {
+        // guard inside the write transaction so removing a location mid-scan never fails with a foreign-key error
+        if !db.root_exists(root.id) {
+            gone = true;
+            return Ok(());
+        }
         for f in chunk {
             let mut target = f.file_key.as_deref().and_then(|k| by_key.get(k)).filter(|k| same_file(k, f)).map(|k| k.id).filter(|id| !used.contains(id));
             if target.is_none() {
@@ -437,9 +494,12 @@ fn insert_new(db: &mut Db, root: &Root, chunk: &[ScannedFile], opts: &ScanOption
         }
         Ok(())
     })?;
+    if gone {
+        return Ok(None);
+    }
     stats.moved += events.iter().filter(|e| matches!(e, AssetEvent::Moved(_))).count();
     stats.added += events.iter().filter(|e| matches!(e, AssetEvent::Discovered(_))).count();
-    Ok(events)
+    Ok(Some(events))
 }
 
 /// Purged from the library and unchanged since. A changed file counts as new.

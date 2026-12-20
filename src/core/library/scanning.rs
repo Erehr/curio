@@ -425,6 +425,7 @@ pub(super) fn scanner_loop(mut db: Db, rx: Receiver<ScanJob>, self_tx: Sender<Sc
                 }
             }
             ScanJob::AutoImportWatch(id) => auto_import_watch(&mut db, &ctx, &mut ai_schedule, &id),
+            ScanJob::Unwatch(id) => watcher.unwatch(id),
             ScanJob::FileOps => {
                 let moved = crate::core::store::recovery::recover(&mut db, &ctx.paths);
                 if !moved.is_empty() {
@@ -525,8 +526,8 @@ fn finish_auto_import(db: &mut Db, ctx: &Ctx, mut r: crate::core::import::auto_i
         ctx.thumbs_wanted.store(true, Ordering::Relaxed);
         ctx.send(LibEvent::Done(Said::new("results.autoImport.added", json!({"count": r.ids.len()}), format!("Auto-import: added {} item{}", r.ids.len(), if r.ids.len() == 1 { "" } else { "s" }))));
         let smart_tagged = db.tx(|db| db.apply_smart_auto_tags(&r.ids)).unwrap_or_default();
-        let remaining: Vec<AssetId> = r.ids.iter().copied().filter(|id| !announced.contains(id)).collect();
-        let mut ch = if remaining.is_empty() { Changed::default() } else { Changed::added(&remaining, "autoImport") };
+        // intermediate batches were provisional (window refresh only); announce all final paired items once
+        let mut ch = Changed::added(&r.ids, "autoImport");
         if !smart_tagged.is_empty() {
             ch = ch.and(Changed::items(&smart_tagged).with(Parts::TAGS | Parts::SMART));
         }
@@ -561,7 +562,7 @@ fn auto_import(db: &mut Db, ctx: &Ctx, schedule: &mut crate::core::import::auto_
             batch.extend_from_slice(s.new);
             if last_flush.elapsed() >= AUTO_IMPORT_REFRESH {
                 announced.extend(batch.iter().copied());
-                ctx.send(LibEvent::Changed(Changed::added(&batch, "autoImport")));
+                ctx.send(LibEvent::Changed(Changed { provisional: true, ..Changed::added(&batch, "autoImport") }));
                 ctx.thumbs_wanted.store(true, Ordering::Relaxed);
                 batch.clear();
                 last_flush = Instant::now();
@@ -599,7 +600,7 @@ fn auto_import_watch(db: &mut Db, ctx: &Ctx, schedule: &mut crate::core::import:
             batch.extend_from_slice(s.new);
             if last_flush.elapsed() >= AUTO_IMPORT_REFRESH {
                 announced.extend(batch.iter().copied());
-                ctx.send(LibEvent::Changed(Changed::added(&batch, "autoImport")));
+                ctx.send(LibEvent::Changed(Changed { provisional: true, ..Changed::added(&batch, "autoImport") }));
                 ctx.thumbs_wanted.store(true, Ordering::Relaxed);
                 batch.clear();
                 last_flush = Instant::now();
@@ -646,8 +647,16 @@ fn scan_one(db: &mut Db, ctx: &Ctx, watcher: &mut FsWatcher, self_tx: &Sender<Sc
     };
     // a first scan's items show as they are found
     let found = |ids: &[AssetId]| ctx.send(LibEvent::Changed(Changed { provisional: true, ..Changed::added(ids, "scan") }));
-    match scan::scan_root_with(db, &root, &opts, &progress, &found, &ctx.cancel) {
+    let stop = || ctx.cancel.load(Ordering::Relaxed) || ctx.is_root_cancelled(root_id);
+    match scan::scan_root_with(db, &root, &opts, &progress, &found, &stop) {
         Ok((stats, events)) => {
+            if ctx.is_root_cancelled(root_id) || !db.root_exists(root_id) {
+                watcher.unwatch(root_id);
+                ctx.clear_root_cancel(root_id);
+                ctx.scan_ended(root_id, Default::default());
+                *ctx.busy.lock() = None;
+                return;
+            }
             if stats.offline {
                 watcher.unwatch(root.id);
                 ctx.send(LibEvent::Progress(Said::new("results.locations.offline", json!({"location": label}), format!("{label} is offline; its items are marked unavailable"))));

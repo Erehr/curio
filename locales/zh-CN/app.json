@@ -2398,6 +2398,7 @@
       "cancel": "取消",
       "cancelNamed": "取消 {name}",
       "adding": "正在添加文件 {n}",
+      "checking": "正在检查文件",
       "stop": "停止添加",
       "thumbnails": "正在生成缩略图",
       "hide": "隐藏",

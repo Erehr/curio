@@ -111,6 +111,8 @@ enum ScanJob {
     RetryStore(Vec<AssetId>),
     /// run one auto-import watch immediately on user request
     AutoImportWatch(String),
+    /// stop watching a removed location
+    Unwatch(i64),
     Run(WriteFn),
     Shutdown,
 }
@@ -133,6 +135,8 @@ pub struct Ctx {
     pub thumbs_wanted: AtomicBool,
     /// locations whose scan is under way: their new items get thumbnails and metadata once it ends, rather than taking the writer from it batch by batch
     scanning: Mutex<HashSet<i64>>,
+    /// locations removed while a scan or import may still be walking them
+    cancelled_roots: Mutex<HashSet<i64>>,
     /// `meta.library_id`, stable for the life of the library folder
     pub library_id: String,
     /// changed since the last backup (persisted as `meta.backup_dirty` by the scanner)
@@ -190,7 +194,22 @@ impl Ctx {
     pub fn scan_ended(&self, root: i64, stats: scan::ScanStats) {
         self.scanning.lock().remove(&root);
         self.thumbs_wanted.store(true, Ordering::Relaxed);
+        self.meta_wake.notify_all();
         self.send(LibEvent::Scan(ScanNote { location: root, files: stats.seen, done: Some(stats) }));
+    }
+
+    /// Stop any in-flight scan or import for a removed location and drop its filesystem watch.
+    pub fn cancel_root(&self, root: i64) {
+        self.cancelled_roots.lock().insert(root);
+        let _ = self.scanner.send(ScanJob::Unwatch(root));
+    }
+
+    pub fn is_root_cancelled(&self, root: i64) -> bool {
+        self.cancelled_roots.lock().contains(&root)
+    }
+
+    pub fn clear_root_cancel(&self, root: i64) {
+        self.cancelled_roots.lock().remove(&root);
     }
 
     /// Queue a small write from a thread that only reads; the writer owns every write but the scanner's.
@@ -365,6 +384,7 @@ impl Library {
             import: Mutex::new(None),
             thumbs_wanted: AtomicBool::new(false),
             scanning: Mutex::new(HashSet::new()),
+            cancelled_roots: Mutex::new(HashSet::new()),
             library_id,
             backup_dirty: AtomicBool::new(backup_dirty),
             hard_links,
@@ -566,7 +586,12 @@ impl Library {
     }
 
     pub fn scan_root(&self, id: i64) {
+        self.ctx.clear_root_cancel(id);
         let _ = self.scanner.send(ScanJob::Root(id));
+    }
+
+    pub fn cancel_root(&self, id: i64) {
+        self.ctx.cancel_root(id);
     }
 
     pub fn scan_all(&self) {

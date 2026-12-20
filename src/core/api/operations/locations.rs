@@ -112,6 +112,10 @@ pub(super) fn location_add(c: &Ctx, p: LocationAdd) -> ApiResult {
 
 pub(super) fn location_remove(c: &Ctx, p: ById) -> ApiResult {
     location_of(c, p.id)?;
+    with_library(c.host, |lib| {
+        lib.cancel_root(p.id);
+        Ok(())
+    })?;
     write(c, move |db| {
         let gone: Vec<AssetId> = db.conn.prepare("SELECT id FROM assets WHERE root_id = ?").and_then(|mut st| st.query_map([p.id], |r| r.get(0))?.collect()).map_err(|e| e.to_string())?;
         let uids = db.uids(&gone)?;

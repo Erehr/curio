@@ -266,9 +266,9 @@ impl ToWindow {
     }
 }
 
-/// A notice of what was just added by a drop on the window, over the API or by Auto-Import; a scan, a copy and a restore add nothing new to tell of.
+/// A notice of what was just added by a drop on the window, over the API or by Auto-Import; a scan, a copy, a restore and provisional mid-import batches add nothing new to tell of.
 fn tell_added(app: &tauri::AppHandle, root: &Path, c: &Changed) {
-    if c.added.is_empty() || !matches!(c.how, "window" | "api" | "autoImport") {
+    if c.provisional || c.added.is_empty() || !matches!(c.how, "window" | "api" | "autoImport") {
         return;
     }
     let first = c.added[0];

@@ -51,6 +51,7 @@ function importLabel(j) {
     if (j.phase === 'checking') return j.name ? t('library.jobs.autoImportCheckingNamed', { name: j.name }) : t('library.jobs.autoImportChecking')
     return t('library.jobs.autoImport', { n: j.done.toLocaleString() + (j.total ? '/' + j.total.toLocaleString() : '') })
   }
+  if (j.phase === 'checking') return t('library.jobs.checking')
   return t('library.jobs.adding', { n: j.done.toLocaleString() + (j.total ? '/' + j.total.toLocaleString() : '') })
 }
 

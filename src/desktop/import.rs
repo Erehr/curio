@@ -190,15 +190,15 @@ pub(super) async fn import_dot_library(state: tauri::State<'_, AppState>, copy: 
         let lp = lib.paths().clone();
         let links = lib.hard_links();
         lib.job(move |db, ctx| {
-            let s = if copy {
+            let (s, added_ids) = if copy {
                 let started = chrono::Utc::now().timestamp_millis();
                 let batch = std::cell::RefCell::new((Vec::new(), std::time::Instant::now()));
                 let step = |s: crate::core::import::ImportStep| {
-                    *ctx.import.lock() = Some(crate::core::library::ImportState { done: s.done, total: s.total, name: s.name.to_string(), started, watch_id: None, phase: None });
+                    *ctx.import.lock() = Some(crate::core::library::ImportState { done: s.done, total: s.total, name: s.name.to_string(), started, watch_id: None, phase: s.phase });
                     let mut b = batch.borrow_mut();
                     b.0.extend_from_slice(s.new);
                     if !b.0.is_empty() && b.1.elapsed() >= IMPORT_REFRESH {
-                        ctx.send(LibEvent::Changed(Changed::added(&b.0, "window")));
+                        ctx.send(LibEvent::Changed(Changed { provisional: true, ..Changed::added(&b.0, "window") }));
                         ctx.thumbs_wanted.store(true, std::sync::atomic::Ordering::Relaxed);
                         b.0.clear();
                         b.1 = std::time::Instant::now();
@@ -206,14 +206,14 @@ pub(super) async fn import_dot_library(state: tauri::State<'_, AppState>, copy: 
                 };
                 let got = crate::core::import::eagle::import_dot_library_copy(db, &lp, &d, None, style, links, &step, &ctx.cancel);
                 *ctx.import.lock() = None;
-                let (s, _) = got?;
+                let (s, ids) = got?;
                 ctx.thumbs_wanted.store(true, std::sync::atomic::Ordering::Relaxed);
-                s
+                (s, ids)
             } else {
-                crate::core::import::eagle::import_dot_library(db, &d, None)?
+                (crate::core::import::eagle::import_dot_library(db, &d, None)?, vec![])
             };
             let _ = ctx.events.send(LibEvent::Done(crate::core::import::eagle::eagle_report(&s, copy)));
-            Ok(Changed::structure())
+            Ok(if added_ids.is_empty() { Changed::structure() } else { Changed::added(&added_ids, "window").with(Parts::ALL) })
         });
         lib.kick_thumbs();
         Ok(true)

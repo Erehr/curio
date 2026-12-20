@@ -2402,6 +2402,7 @@
       "cancel": "Cancel",
       "cancelNamed": "Cancel {name}",
       "adding": "Adding files {n}",
+      "checking": "Checking files",
       "autoImport": "Auto-import {n}",
       "autoImportChecking": "Auto-import: checking folder",
       "autoImportCheckingNamed": "Auto-import: checking {name}",
