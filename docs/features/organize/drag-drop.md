@@ -50,6 +50,8 @@ Hold a modifier key **before releasing** to override the default folder drop beh
 
 ## Sidebar drops
 
+- **Onto All**: From a folder, removes the dragged assets from that folder (and any shown subfolders), moving managed files back to the library root when they belong to no other folder. From **Trash**, restores the assets. From an **Edit and organize** location, moves them into the library root after confirmation.
+- **Onto Uncategorized**: Removes the dragged assets from every folder they belong to, moving managed files to the library root (or moves **Edit and organize** location files into the library root).
 - **Onto a tag** (sidebar or Tag Manager): Adds that tag to all dragged assets without touching files on disk (*Tag N items \<tag\>*).
 - **Onto a Pinned folder**: Behaves identically to dropping onto that folder in the **Folders** tree.
 - **Onto Trash**: When dragged from a folder while the asset belongs to other folders too, trashes only that folder's entry. Otherwise moves the whole asset to **Trash**.
@@ -65,6 +67,6 @@ Drag any selection out of Curio's grid onto your OS file manager, Photoshop, Ble
 
 ## Drop preview
 
-- While you drag inside Curio, an accent highlight marks valid drop targets. A floating pill states the exact operation and count (for example *Move 4 items from Inbox to References* or *Link 4 items into Favorites*).
+- While you drag inside Curio, an accent highlight marks valid drop targets, and a floating pill appears over a valid target naming the exact operation and count (for example *Move 4 items from Inbox to References* or *Remove 4 items from Inbox*).
 - When a copy drop hits filename collisions in the target folder, Curio asks once for the whole drop: **Keep both**, **Replace** (replaces the existing file's bytes while keeping its tags, notes and folders; old bytes go to the OS Recycle Bin or Trash) or **Skip**.
 - An asset in multiple folders has one hard link per folder under `<library>.curio/files/`. Editing, rotating or replacing the file updates every folder automatically without duplicating storage space.

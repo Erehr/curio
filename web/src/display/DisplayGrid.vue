@@ -25,7 +25,7 @@ import { call, errorText } from '../platform/ipc.js'
 import { originalUrl, textUrl } from '../platform/fileUrls.js'
 import { KIND_ICON, kindOf, thumbOf } from '../formats/index.js'
 import { beginDrag } from '../app/dragDrop.js'
-import { itemDropText } from '../app/drops.js'
+import { acceptItemDrop, itemDropText } from '../app/drops.js'
 import AppIcon from '../shared/AppIcon.vue'
 import AppFolderPreview from '../shared/AppFolderPreview.vue'
 import { rem, remPx } from '../shared/rem.js'
@@ -542,6 +542,7 @@ function down(e, i, id) {
   const from = S.scope.kind === 'folder' ? S.scope.id : null
   const root = S.scope.kind === 'root' ? S.scope.id : null
   const trashed = S.scope.kind === 'trash'
+  const uncategorized = S.scope.kind === 'uncategorized'
   beginDrag(e, { type: 'items', ids: selSet.value.has(id) ? [...S.selected] : [id], from, root, trashed }, () => `${selSet.value.has(id) ? S.selected.length : 1} item(s)`, {
     count: () => (selSet.value.has(id) ? S.selected.length : 1),
     lift: e.currentTarget.querySelector(isList.value ? '.lmain' : '.img') || undefined,
@@ -551,7 +552,7 @@ function down(e, i, id) {
       S.drag = true
     },
     onEnd: () => (S.drag = null),
-    accept: (t) => t.startsWith('folder:') || t.startsWith('tag:') || t.startsWith('frame:') || (t === 'trash' && !trashed),
+    accept: (t) => acceptItemDrop(t, { from, root, trashed, uncategorized, sidebar: S.sidebar }),
     describe: (target, mods) => itemDropText(target, selSet.value.has(id) ? S.selected.length : 1, S.sidebar, { shift: mods?.shift, ctrl: mods?.ctrl, from, root, trashed }),
     onLeaveWindow: () => call('start_drag', { ids: selSet.value.has(id) ? [...S.selected] : [id] }).catch((e) => toast(errorText(e), 'error')),
   })

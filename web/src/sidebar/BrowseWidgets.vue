@@ -63,9 +63,9 @@ onMounted(() => {
 const quick = computed(() => {
   const c = S.sidebar.counts || {}
   return [
-    { kind: 'all', label: t('sidebar.quick.all'), icon: 'inbox', count: c.all },
+    { kind: 'all', label: t('sidebar.quick.all'), icon: 'inbox', count: c.all, drop: 'all' },
     { kind: 'favorites', label: t('sidebar.quick.favorites'), icon: 'heart', count: c.favorites },
-    { kind: 'uncategorized', label: t('sidebar.quick.uncategorized'), icon: 'folder-question', count: c.uncategorized },
+    { kind: 'uncategorized', label: t('sidebar.quick.uncategorized'), icon: 'folder-question', count: c.uncategorized, drop: 'uncategorized' },
     { kind: 'untagged', label: t('sidebar.quick.untagged'), icon: 'bookmark-question', count: c.untagged },
     { kind: 'recent', label: t('sidebar.quick.recent'), icon: 'clock', count: c.recent },
     { kind: 'random', label: t('sidebar.quick.random'), icon: 'arrows-shuffle' },

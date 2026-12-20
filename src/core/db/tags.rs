@@ -237,7 +237,7 @@ impl Db {
         for id in ids {
             st.execute([id]).map_err(e)?;
         }
-        Ok(())
+        self.touch(ids)
     }
 
     pub fn rotation(&self, id: AssetId) -> i64 {

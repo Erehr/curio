@@ -101,24 +101,34 @@ export function liftCopy(src, x, y, { count = 1, text = '', near = false } = {})
     node.append(badge)
   }
   document.body.append(node)
-  const cap = text ? document.createElement('div') : null
-  if (cap) {
-    cap.className = 'drag-ghost'
-    cap.textContent = text
-    document.body.append(cap)
-  }
+  let cap = null
   let dx = 0
   let dy = 0
   const place = () => {
     const tx = dx + ox - ax
     const ty = dy + oy - ay
     node.style.transform = `translate(${tx}px, ${ty}px) scale(${k})`
-    if (cap) {
+    if (cap && cap.style.display !== 'none') {
       cap.style.left = Math.max(4, Math.min(baseLeft + tx, innerWidth - cap.offsetWidth - 4)) + 'px'
       cap.style.top = r.top + ty + r.height * k + 6 + 'px'
     }
   }
-  place()
+  const say = (t) => {
+    if (!t) {
+      if (cap) cap.style.display = 'none'
+      return
+    }
+    if (!cap) {
+      cap = document.createElement('div')
+      cap.className = 'drag-ghost'
+      document.body.append(cap)
+    }
+    cap.textContent = t
+    cap.style.display = ''
+    place()
+  }
+  if (text) say(text)
+  else place()
   return {
     rect: r,
     radius: node.style.borderRadius || cs.borderTopLeftRadius,
@@ -127,9 +137,7 @@ export function liftCopy(src, x, y, { count = 1, text = '', near = false } = {})
       dy = py - y
       place()
     },
-    say(t) {
-      if (cap) cap.textContent = t
-    },
+    say,
     // where it was dropped, at its own size, until the list draws it there
     put(to) {
       cap?.remove()
@@ -159,7 +167,7 @@ export function liftLabel(text, x, y) {
     radius: '',
     move,
     say(t) {
-      cap.textContent = t
+      cap.textContent = t || text
     },
     put() {
       cap.remove()

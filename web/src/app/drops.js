@@ -1,6 +1,16 @@
 // What a drop will do, shown while dragging. The rules are written out in docs/features/organize/drag-drop.md.
 import { t } from '../shared/i18n.js'
 
+/** Whether an item drag accepts the target `kind:id` (or named target like `all`, `uncategorized`, `trash`). */
+export function acceptItemDrop(target, { from = null, root = null, trashed = false, uncategorized = false, sidebar = null } = {}) {
+  if (!target) return false
+  if (target.startsWith('folder:') || target.startsWith('tag:') || target.startsWith('frame:')) return true
+  if (target === 'trash') return !trashed
+  if (target === 'all') return from != null || trashed || movesIn(sidebar, root)
+  if (target === 'uncategorized') return !trashed && !uncategorized
+  return false
+}
+
 /** Items dragged inside the window, over the target `kind:id` (or nothing). `from` is the folder being viewed: dragged out of it they move; with `shift` (or from anywhere else) the same item is linked into the folder and stays where it is; with `ctrl` each becomes an independent copy. `root` is the location being viewed: from one set to organize files they move into the library. `trashed`: dragged out of the Trash, they are restored into the folder. */
 export function itemDropText(target, n, sidebar, { shift = false, ctrl = false, from = null, root = null, trashed = false } = {}) {
   const [kind, idStr] = (target || '').split(':')
@@ -16,6 +26,17 @@ export function itemDropText(target, n, sidebar, { shift = false, ctrl = false, 
       if (shift) return t('app.drops.linkKeeping', { count: n, name, from: out })
       return t('app.drops.move', { count: n, name, from: out })
     }
+    case 'all': {
+      if (trashed) return t('app.drops.restoreLibrary', { count: n })
+      if (movesIn(sidebar, root)) return t('app.drops.moveInLibrary', { count: n })
+      if (from != null) {
+        const out = sidebar?.folders?.find((f) => f.id === from)?.name || t('app.drops.thisFolder')
+        return t('app.drops.takeOut', { count: n, from: out })
+      }
+      return ''
+    }
+    case 'uncategorized':
+      return movesIn(sidebar, root) ? t('app.drops.moveInLibrary', { count: n }) : t('app.drops.clearFolders', { count: n })
     case 'tag': {
       const name = sidebar?.tags?.find((t) => t.id === id)?.name
       return t('app.drops.tag', { count: n, name: name || '' }).trim()
@@ -25,7 +46,7 @@ export function itemDropText(target, n, sidebar, { shift = false, ctrl = false, 
     case 'frame':
       return t('app.drops.plugin', { count: n })
     default:
-      return t('app.drops.nowhere', { count: n })
+      return ''
   }
 }
 

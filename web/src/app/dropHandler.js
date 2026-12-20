@@ -24,6 +24,13 @@ function handleDrop(target, payload, el, zone, mods) {
       else if (!mods?.shift && movesIn(S.sidebar, payload.root)) edit.moveIn(ids, id)
       else if (payload.from != null && payload.from !== id && !mods?.shift) edit.folder('move_items', { id, ids, value: String(payload.from) })
       else edit.folder('add', { id, ids })
+    } else if (kind === 'all') {
+      if (payload.trashed) edit.trash(ids, false)
+      else if (movesIn(S.sidebar, payload.root)) edit.moveIn(ids, null)
+      else if (payload.from != null) edit.folder('unadd_tree', { id: payload.from, ids })
+    } else if (kind === 'uncategorized') {
+      if (movesIn(S.sidebar, payload.root)) edit.moveIn(ids, null)
+      else edit.folder('clear', { ids })
     } else if (kind === 'tag') edit.addTags(ids, [S.sidebar.tags.find((t) => t.id === id)?.name].filter(Boolean))
     else if (kind === 'trash') edit.trash(ids, true)
   } else if (payload.type === 'folder') {

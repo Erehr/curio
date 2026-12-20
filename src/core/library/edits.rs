@@ -546,12 +546,14 @@ pub fn folder_op(db: &Db, op: &str, mut a: FolderArgs) -> DbResult<Changed> {
         "remove" => return Ok(entries_left(&a.ids, &db.trash_entries(&a.ids, id()?, false)?)),
         // undo of a fresh `add`
         "unadd" => db.remove_from_folder(&a.ids, id()?)?,
+        // taken out of a folder and any subfolders shown in it
+        "unadd_tree" => db.remove_from_folder_tree(&a.ids, id()?)?,
         "reorder" => db.reorder_in_folder(id()?, &a.ids, a.before)?,
         other => return Err(format!("unknown folder op {other}")),
     }
     let items = Changed::items(&a.ids);
     Ok(match op {
-        "add" | "move_items" | "unadd" | "clear" | "reorder" => items,
+        "add" | "move_items" | "unadd" | "unadd_tree" | "clear" | "reorder" => items,
         // the folders' order and looks: a search can't ask for them (a place may take a folder to another parent, which a view with subfolders sees)
         "sort" | "icon" | "auto_tags" => Changed::looks(Parts::FOLDERS),
         "create" if a.ids.is_empty() => Changed::looks(Parts::FOLDERS),

@@ -193,6 +193,9 @@ pub(super) fn pointer_over_other_window(window: tauri::WebviewWindow) -> bool {
         use windows::Win32::Foundation::POINT;
         use windows::Win32::UI::WindowsAndMessaging::{GA_ROOT, GetAncestor, GetCursorPos, WindowFromPoint};
         let Ok(own) = window.hwnd() else { return false };
+        if !window.is_focused().unwrap_or(false) {
+            return false;
+        }
         let mut pt = POINT::default();
         if unsafe { GetCursorPos(&mut pt) }.is_err() {
             return false;

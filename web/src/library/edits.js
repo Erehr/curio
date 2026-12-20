@@ -112,7 +112,8 @@ export const edit = {
     const again = (other) => () => folderOp(other, args)
     if (op === 'add' && n) toast(t('library.folders.added', { count: n, name }), 'info', undefined, again('unadd'))
     // taken out of a folder, an item stays in the library, at its top level when it was in no other
-    else if (op === 'unadd' && n) toast(t('library.folders.takenOut', { count: n, name }), 'info', undefined, again('add'))
+    else if ((op === 'unadd' || op === 'unadd_tree') && n) toast(t('library.folders.takenOut', { count: n, name }), 'info', undefined, op === 'unadd' || !L().subfolders ? again('add') : undefined)
+    else if (op === 'clear' && n) toast(t('library.folders.cleared', { count: n }))
     else if (op === 'move_items' && n) toast(t('library.folders.moved', { count: n, name }))
     else if (op === 'delete') toast(t('library.folders.removed', { name }), 'info', undefined, null, 'deleteFolder')
     else if (op === 'rename' && args.name && args.name !== name) toast(t('library.renamed', { name, to: args.name }))
@@ -254,6 +255,24 @@ async function folderOp(op, a) {
     case 'auto_tags': return run('folder.update', { id: a.id, autoTags: (a.value || '').split(',').map((t) => t.trim()).filter(Boolean) })
     case 'add': return run('item.addToFolders', into(a.ids, a.id))
     case 'unadd': return run('item.removeFromFolders', into(a.ids, a.id))
+    case 'unadd_tree': {
+      if (S.scope.kind === 'folder' && S.scope.id === a.id) removeFromView(a.ids)
+      try {
+        return await folderOpCall('unadd_tree', a)
+      } catch (e) {
+        requestSearch()
+        throw e
+      }
+    }
+    case 'clear': {
+      if (S.scope.kind === 'folder') removeFromView(a.ids)
+      try {
+        return await folderOpCall('clear', a)
+      } catch (e) {
+        requestSearch()
+        throw e
+      }
+    }
     case 'move_items': {
       const from = a.value && a.value !== 'all' ? Number(a.value) : null
       if (from != null && leavesView(from, a.id)) removeFromView(a.ids)

@@ -13,7 +13,7 @@ import { originalUrl } from '../platform/fileUrls.js'
 import { call, errorText } from '../platform/ipc.js'
 import { toast } from '../app/notify.js'
 import { beginDrag } from '../app/dragDrop.js'
-import { itemDropText } from '../app/drops.js'
+import { acceptItemDrop, itemDropText } from '../app/drops.js'
 import ItemMenu from '../library/ItemMenu.vue'
 import AppMenu from '../shared/AppMenu.vue'
 import AppIcon from '../shared/AppIcon.vue'
@@ -308,6 +308,7 @@ function dragItems(e, i, id) {
   const from = S.scope.kind === 'folder' ? S.scope.id : null
   const root = S.scope.kind === 'root' ? S.scope.id : null
   const trashed = S.scope.kind === 'trash'
+  const uncategorized = S.scope.kind === 'uncategorized'
   const ids = () => (selSet.value.has(id) ? [...S.selected] : [id])
   beginDrag(e, { type: 'items', ids: ids(), from, root, trashed }, () => `${ids().length} item(s)`, {
     count: () => ids().length,
@@ -317,7 +318,7 @@ function dragItems(e, i, id) {
       S.drag = true
     },
     onEnd: () => (S.drag = null),
-    accept: (t) => t.startsWith('folder:') || t.startsWith('tag:') || t.startsWith('frame:') || (t === 'trash' && !trashed),
+    accept: (t) => acceptItemDrop(t, { from, root, trashed, uncategorized, sidebar: S.sidebar }),
     describe: (target, mods) => itemDropText(target, ids().length, S.sidebar, { shift: mods?.shift, ctrl: mods?.ctrl, from, root, trashed }),
     onLeaveWindow: () => call('start_drag', { ids: ids() }).catch((err) => toast(errorText(err), 'error')),
   })

@@ -30,6 +30,13 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .drag-source { visibility: hidden !important; }
 body.dragging, body.dragging * { cursor: grabbing !important; }
 body.dragging .p-tooltip { display: none !important; }
+/* while dragging, only accepted drop targets highlight so non-targets never look droppable */
+body.dragging .icon-btn:hover:not(.on):not(.drop-hover) { background: transparent; color: var(--text-muted); }
+body.dragging .zone .item:hover:not(.active):not(.drop-hover) { background: transparent; }
+body.dragging .zone .item.tree:hover:not(.active):not(.drop-hover)::before { background: transparent; }
+body.dragging .zone .lib-switch:hover, body.dragging .zone .lib-card:hover, body.dragging .zone .sec-toggle:hover { background: transparent; }
+body.dragging .zone .sec-toggle:hover .section-title { color: inherit; }
+body.dragging .zone .sec-toggle:hover .sec-caret { opacity: 0; }
 .drop-hover:not(.sub-card, .sub-cell, .slot, .slot-end, .edit-window, .step, .tree) { background: color-mix(in srgb, var(--accent) 22%, transparent) !important; }
 
 /* Settings: no numbers beside sidebar rows */
