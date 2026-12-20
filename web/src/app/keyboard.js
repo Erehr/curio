@@ -70,7 +70,7 @@ function runPlayerAction(id, m) {
   }
 }
 
-function runAction(id) {
+function runAction(id, key) {
   const l = L()
   const sel = () => [...S.selected]
   const last = () => S.selected[S.selected.length - 1]
@@ -146,21 +146,23 @@ function runAction(id) {
     }
     case 'item.toFolders': return S.selected.length ? openPicker('folders', null) : undefined
     case 'item.open':
-      if (S.ui.spaceAction === 'scroll' && !S.viewer) return grid()?.pageDown?.(1)
-      // in a player Space plays and pauses
-      if (S.viewer && S.ui.spaceAction !== 'hold') {
-        const video = document.querySelector('.viewer video, .viewer audio')
-        if (video) {
-          if (video.paused) video.play()
-          else video.pause()
+      if (S.viewer) {
+        const media = openMedia()
+        if (media) {
+          if (media.paused) media.play()
+          else media.pause()
           return
         }
+        if (S.ui.spaceAction === 'scroll') return void scrollText(1)
+        if (S.ui.spaceAction === 'toggle' && !S.itemWindow) {
+          heldKey = null
+          S.viewer = null
+        }
+        return
       }
-      if (S.viewer) {
-        heldViewer = false
-        S.viewer = null
-      } else if (!S.sideFocus && S.selected.length && S.focus != null) {
-        if (openViewer(S.focus, last()) && S.ui.spaceAction === 'hold') heldViewer = true
+      if (S.ui.spaceAction === 'scroll') return grid()?.pageDown?.(1)
+      if (!S.sideFocus && S.selected.length && S.focus != null) {
+        if (openViewer(S.focus, last()) && S.ui.spaceAction === 'hold') heldKey = key ?? ' '
       }
       return
     case 'item.openExternal': if (last() != null) openItem(last(), 'open'); return
@@ -210,11 +212,14 @@ const isTyping = (t) => !!(t && (t.tagName === 'INPUT' || t.tagName === 'TEXTARE
 const hasTypingMod = (e) => e.ctrlKey || e.metaKey || e.altKey || /^F\d+$/.test(e.key)
 
 // Settings → Controls: "open only while Space is held"
-let heldViewer = false
+let heldKey = null
 function onKeyUp(e) {
-  if (e.key !== ' ' || !heldViewer) return
-  heldViewer = false
+  if (!heldKey || e.key !== heldKey) return
+  heldKey = null
   if (S.ui.spaceAction === 'hold' && S.viewer && !isTyping(e.target)) S.viewer = null
+}
+function onBlur() {
+  heldKey = null
 }
 
 const FILE_STEPS = { 'viewer.fileBack': -1, 'viewer.fileAhead': 1 }
@@ -286,7 +291,7 @@ function onKey(e) {
   } else if (id && (!typing || (typingAllowed(id) && hasTypingMod(e)))) {
     e.preventDefault()
     if (e.repeat && (id === 'item.open' || id === 'panel.both')) return
-    runAction(id)
+    runAction(id, e.key)
     return
   }
   if (typing) return
@@ -298,19 +303,24 @@ function onKey(e) {
     }
     else if (S.fullscreen) S.fullscreen = false
     else if (S.itemWindow) getCurrentWindow().close().catch(() => {})
-    else if (S.viewer) S.viewer = null
+    else if (S.viewer) {
+      heldKey = null
+      S.viewer = null
+    }
     else if (S.sideSel.ids.length > 1) {
       S.sideSel = { kind: null, ids: [], anchor: null }
       setScope('all')
     } else clearSelection()
-  } else if (k === 'Enter' && !e.shiftKey && !e.ctrlKey) {
-    if (S.sideFocus && !S.viewer) {
+  } else if (k === 'Enter' && !e.shiftKey && !e.ctrlKey && !S.viewer) {
+    if (S.sideFocus) {
       S.sideFocus = false
       if (S.view === 'grid' && S.results.ids.length && !S.selected.length) {
         selectOnly(S.results.ids[0], 0)
         grid()?.reveal?.(0)
       }
-    } else runAction('item.open')
+    } else if (S.selected.length && S.focus != null) {
+      openViewer(S.focus, S.selected[S.selected.length - 1])
+    }
     e.preventDefault()
   } else if (k === 'PageDown' || k === 'PageUp') {
     if (S.viewer) scrollText(k === 'PageDown' ? 1 : -1)
@@ -368,12 +378,14 @@ export function installKeyboard(inputs) {
   window.addEventListener('keydown', noteModal, true)
   window.addEventListener('keydown', onKey)
   window.addEventListener('keyup', onKeyUp)
+  window.addEventListener('blur', onBlur)
   window.addEventListener('mousedown', onSideButton)
   window.addEventListener('mouseup', onSideButton)
   return () => {
     window.removeEventListener('keydown', noteModal, true)
     window.removeEventListener('keydown', onKey)
     window.removeEventListener('keyup', onKeyUp)
+    window.removeEventListener('blur', onBlur)
     window.removeEventListener('mousedown', onSideButton)
     window.removeEventListener('mouseup', onSideButton)
   }
