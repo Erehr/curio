@@ -72,8 +72,8 @@ export const S = reactive({
   ready: false,
   startup: {},
   libOpen: false,
-  // what this window can do beside showing the library and editing its items: use the files, folders and programs of the computer with it, open Curio's tools and windows, manage the library and Curio itself, and add files
-  can: { files: !remote, windows: !remote, manage: !remote, add: !remote },
+  // what this window can do beside showing the library, adding to it and editing its items: use the files, folders and programs of the computer with it, open Curio's tools and windows, and manage the library and Curio itself
+  can: { files: !remote, windows: !remote, manage: !remote },
   // a browser that has no library yet: the page to sign in or choose one (library/RemoteStart.vue)
   remoteStart: null,
   // the computer with the library can't be reached right now
@@ -126,7 +126,7 @@ export const S = reactive({
   copiedTags: null,
   // this window kept above the others
   onTop: false,
-  dialogs: { prefs: false, prefsTab: 'general', smart: null, libName: null, name: null, icon: null, confirm: null, choice: null, autoTag: null, action: null, examplePlugin: null },
+  dialogs: { prefs: false, prefsTab: 'general', smart: null, libName: null, name: null, icon: null, confirm: null, choice: null, links: null, autoTag: null, action: null, examplePlugin: null },
   // what F2 should start renaming in the sidebar or tag manager
   renameSide: null,
   // bumped when the list of libraries changed outside a library list

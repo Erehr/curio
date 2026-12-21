@@ -113,6 +113,12 @@ export function openDownloads(folderId = null) {
   return openTool('downloads', [], folderId != null ? { folder: folderId } : {})
 }
 
+/** Where links are given to be added: the Downloads window, or a dialog where Curio's windows can't be opened. */
+export function importLinks() {
+  if (S.can.windows) return openDownloads()
+  S.dialogs.links = { text: '' }
+}
+
 /** Whether a running background job is the outer job of an entry in the Downloads queue. */
 export function isDownloadJob(jobId) {
   if (!jobId) return false

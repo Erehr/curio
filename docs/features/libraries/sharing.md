@@ -1,6 +1,6 @@
 # Other devices
 
-Open libraries of this computer in a browser on your phone, tablet or another computer. The library stays where it is: the other device shows Curio's own window, reads thumbnails and files as it needs them and sends edits back. Every open window follows a change within a moment, on this computer and on the others.
+Open libraries of this computer in a browser on your phone, tablet or another computer. The library stays where it is: the other device shows Curio's own window, reads thumbnails and files as it needs them and sends edits and new files back. Every open window follows a change within a moment, on this computer and on the others.
 
 Sharing is off until you turn it on. While it is off, Curio listens for nothing.
 
@@ -35,12 +35,25 @@ To take a device's access away, choose **Remove** beside it. It loses what it ha
 | Browse, search, filter, sort, change the layout and theme | Yes. Layout, theme and shortcuts are kept in that browser |
 | View images, video, sound, documents, books, comics and 3D models | Yes. Formats the browser can't show are converted on this computer |
 | Rename, rate, tag, annotate, organize in folders, use the trash | Yes |
+| Add files, folders and links | Yes. See [Add files from a device](#add-files-from-a-device) |
 | Save an original | Right-click an asset and choose **Download** |
-| Add files, empty the trash, manage locations, backups, fields, plugins and settings of the library | On this computer |
+| Empty the trash, manage locations, backups, fields, plugins and settings of the library | On this computer |
 | Open files in other programs, show them in the file manager, export | On this computer |
 | Plugins' own views, windows, widgets and viewers | On this computer |
 
 When two people change the same thing at the same time, the last change wins and every window shows it.
+
+## Add files from a device
+
+- Click the **+** (**Add**) button in the sidebar header and choose **Import files**, **Import folder** or **Import from links**.
+- Drop files or folders from the device on the page, on a folder in the sidebar or on the open folder.
+- Paste files, a picture or a link with ++ctrl+v++.
+
+Files go to the folder shown, with their dates and, for a folder, its subfolders. A name already taken follows that library's **Existing files on import** setting. There is no size limit besides the free space on the library's drive.
+
+A notice shows the progress and can stop it. After a lost connection, a restart of Curio or of the computer, sending goes on where it was as long as the page stays open. If the page was closed, choose the same files again within seven days: what already arrived isn't sent twice. Keep the screen of a phone on for large files, since a browser in the background may be paused.
+
+## When the connection is lost
 
 If the connection is lost, the page keeps what it shows, says that the computer can't be reached and tries again by itself. Edits made in the meantime fail with a notice and are not kept for later.
 

@@ -168,7 +168,7 @@ fn add_paths_once(c: &Ctx, p: PathsParams, req: Option<crate::core::api::request
             for f in &paths {
                 let name = crate::core::system::filesystem::name_of(f);
                 let one = crate::core::import::check_movable(db, lp, std::slice::from_ref(f)).and_then(|_| {
-                    if same && crate::core::import::identical_there(db, lp, f, folder) {
+                    if same && crate::core::import::identical_there(db, lp, f, &name, folder) {
                         return Ok(None);
                     }
                     let (id, outcome) = crate::core::import::import_one(db, lp, crate::core::import::Incoming::Moved(f), &name, folder, clash, style, None)?;
@@ -593,7 +593,7 @@ fn hand_over(c: &Ctx, urls: Vec<String>, place: &Placing) -> Result<(Vec<String>
     let mut groups: Vec<(String, crate::core::plugins::manifest::UrlDecl, Vec<String>)> = Vec::new();
     let mut rest = Vec::new();
     for u in urls {
-        match contrib.url_handler(&u, c.caller.plugin.as_deref()) {
+        match contrib.url_handler(&u, c.caller.plugin.as_deref()).filter(|(_, h)| h.opens.is_none() || !c.caller.elsewhere()) {
             Some((plugin, h)) => match groups.iter_mut().find(|g| g.0 == *plugin && g.1.id == h.id) {
                 Some(g) => g.2.push(u),
                 None => groups.push((plugin.clone(), h.clone(), vec![u])),

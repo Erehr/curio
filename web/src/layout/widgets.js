@@ -41,7 +41,7 @@ export const WIDGETS = {
   'pin.bottom': { icon: 'pin', fixed: true },
   // single buttons, to arrange in any row or toolbar
   'b.menu': { icon: 'menu-2', group: 'buttons' },
-  'b.add': { icon: 'plus', group: 'buttons', uses: 'add' },
+  'b.add': { icon: 'plus', group: 'buttons' },
   'b.libswitch': { icon: 'arrows-exchange', group: 'buttons' },
   'b.prefs': { icon: 'settings', group: 'buttons' },
   'b.edit': { icon: 'layout-board', group: 'buttons' },

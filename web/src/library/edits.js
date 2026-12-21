@@ -1,5 +1,6 @@
 // Edits to items, folders and tags through the Rust core, with the recently used and favourites.
 import { call, errorText } from '../platform/ipc.js'
+import { pickPicture } from '../platform/pageFiles.js'
 import { copyText } from '../platform/clipboard.js'
 import { S } from '../app/state.js'
 import { t } from '../shared/i18n.js'
@@ -347,9 +348,9 @@ export async function setFolderCover(id, item) {
 }
 
 export async function pickFolderCover(id) {
-  const p = await call('pick', { kind: 'image' })
-  if (!p) return
-  await run('folder.setCover', { id, path: p[0] })
+  const picture = await pickPicture()
+  if (!picture) return
+  await run('folder.setCover', { id, ...picture })
   invalidateFolderCover(id)
   refreshSidebar()
   toast(t('library.folders.coverSet', { name: folderName(id) }))

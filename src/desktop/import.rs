@@ -380,6 +380,7 @@ pub(super) async fn relink(state: tauri::State<'_, AppState>, id: i64) -> R<bool
             db.update_scanned(
                 id,
                 &crate::core::db::assets::ScannedFile {
+                    uid: None,
                     rel_path: rel,
                     name: crate::core::system::filesystem::name_of(&f),
                     ext,
@@ -399,18 +400,6 @@ pub(super) async fn relink(state: tauri::State<'_, AppState>, id: i64) -> R<bool
         });
         lib.kick_thumbs();
         Ok(true)
-    })
-}
-
-/// Ctrl-drag onto a folder: see `import::copy_to_folder`.
-#[tauri::command]
-pub(super) fn copy_to_folder(state: tauri::State<AppState>, ids: Vec<i64>, folder: i64) -> R<()> {
-    state.with_lib(|lib| {
-        let style = lib.settings().name_suffix;
-        let lp = lib.paths().clone();
-        lib.job(move |db, _| Ok(Changed::added(&crate::core::import::copy_to_folder(db, &lp, &ids, folder, style)?, "duplicate")));
-        lib.kick_thumbs();
-        Ok(())
     })
 }
 

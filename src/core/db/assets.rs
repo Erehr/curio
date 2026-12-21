@@ -25,6 +25,8 @@ const ASSET_COLS: &str = "a.id, uid_text(a.uid), a.root_id, a.rel_path, a.name, 
 /// Rows inserted or updated by the scanner.
 #[derive(Clone, Debug)]
 pub struct ScannedFile {
+    /// The id a new item takes when it was given out before; without one it gets its own.
+    pub uid: Option<String>,
     pub rel_path: String,
     pub name: String,
     pub ext: String,
@@ -64,7 +66,7 @@ impl Db {
             )
             .and_then(|mut st| {
                 st.execute(params![
-                    new_uid(),
+                    f.uid.clone().unwrap_or_else(new_uid),
                     root_id,
                     f.rel_path,
                     f.name,

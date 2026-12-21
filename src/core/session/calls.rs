@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use crate::core::api;
+use crate::core::import::uploads;
 use crate::core::library::changes::{Changed, Parts};
 use crate::core::library::edits::{self, FolderArgs, SmartArgs, TagArgs};
 use crate::core::session::{media, reads, Session};
@@ -135,6 +136,11 @@ calls! {
     font_face_bytes(f, id: i64, face: usize) Beside => bytes(reads::font_face_bytes(f, id, face)?);
     item_histogram(f, id: i64, raw_mode: Option<String>) Waiting => bytes(media::histogram(f, id, crate::core::thumbs::raw::RawPreviewMode::parse(raw_mode.as_deref()))?);
     subtitle_tracks(f, id: i64) Beside => json(media::subtitle_tracks(f, id)?);
+    // what would become of files another device is about to send
+    upload_plan(f, files: Vec<uploads::Coming>, folder: Option<i64>) Beside => {
+        let (paths, policy) = f.with_lib(|l| Ok((l.paths().clone(), l.settings().import_clash)))?;
+        json(f.read(|db| uploads::plan(db, &paths, &policy, &files, folder))?)
+    };
 
     folder_op(f, op: String, id: Option<i64>, ids: Option<Vec<i64>>, name: Option<String>, parent: Option<i64>, value: Option<String>, before: Option<i64>) Waiting => json(f.write_answered(move |db| edits::folder_op(db, &op, FolderArgs { id, ids: ids.unwrap_or_default(), name, parent, value, before }))?);
     tag_op(f, op: String, id: Option<i64>, name: Option<String>, group: Option<i64>, color: Option<String>) Waiting => json(f.write_answered(move |db| edits::tag_op(db, &op, TagArgs { id, name, group, color }))?);
@@ -143,6 +149,13 @@ calls! {
     favorite_op(f, op: String, kind: Option<String>, id: Option<i64>, list: Option<Vec<Value>>) Now => json(f.write(move |db| edits::favorite_op(db, &op, kind.as_deref(), id, list))?);
     // Delete in a folder view, and its undo (`deleted` false)
     trash_in_folder(f, ids: Vec<i64>, folder: i64, deleted: bool) Now => json(f.write(move |db| if deleted { edits::trash_in_folder(db, &ids, folder) } else { edits::restore_in_folder(db, &ids, folder) })?);
+    // Ctrl-drag onto a folder: new items there with their own files
+    copy_to_folder(f, ids: Vec<i64>, folder: i64) Now => json(f.with_lib(|lib| {
+        let (style, paths) = (lib.settings().name_suffix, lib.paths().clone());
+        lib.job(move |db, _| Ok(Changed::added(&crate::core::import::copy_to_folder(db, &paths, &ids, folder, style)?, "duplicate")));
+        lib.kick_thumbs();
+        Ok(())
+    })?);
     restore_to_folder(f, ids: Vec<i64>, folder: i64) Now => json(f.write(move |db| edits::restore_to_folder(db, &ids, folder))?);
     // the viewer showed an item, which puts it in Recently used
     mark_used(f, id: i64) Beside => json(f.write(move |db| db.mark_used(id).map(|_| Changed::parts(Parts::SIDEBAR)))?);

@@ -1,5 +1,6 @@
 // What a drop will do, shown while dragging. The rules are written out in docs/features/organize/drag-drop.md.
 import { t } from '../shared/i18n.js'
+import { S } from './state.js'
 
 /** Parse `root:<id>` or `dir:<id>:<relPath>` drop target into `{ root, path }`, or null. */
 export function parseLocationTarget(target) {
@@ -14,8 +15,9 @@ export function parseLocationTarget(target) {
   return null
 }
 
+/** Whether dragging may move a location's files on disk; not from another device. */
 export function isFullLocation(sidebar, rootId) {
-  return sidebar?.roots?.find((r) => r.id === rootId)?.access === 'organize'
+  return S.can.files && sidebar?.roots?.find((r) => r.id === rootId)?.access === 'organize'
 }
 
 function locationTargetName(sidebar, loc) {
@@ -99,7 +101,7 @@ export function dirDropText(target, fromRoot, sidebar, { shift = false } = {}) {
 
 /** Whether items dragged from the location `root` move into the library: its files may be organized. */
 export function movesIn(sidebar, root) {
-  return root != null && sidebar?.roots?.find((r) => r.id === root)?.access === 'organize'
+  return root != null && isFullLocation(sidebar, root)
 }
 
 /** Files dragged in from the desktop, which are copied in; `folder` the folder under the pointer or shown, if any. */

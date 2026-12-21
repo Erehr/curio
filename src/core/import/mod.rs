@@ -16,6 +16,7 @@ pub mod eagle;
 pub mod links;
 pub mod notices;
 pub mod transfer;
+pub mod uploads;
 
 pub fn sanitize_name(name: &str) -> String {
     if name.trim().is_empty() {
@@ -38,6 +39,7 @@ pub fn probe_managed_file(paths: &LibraryPaths, target: &Path) -> DbResult<Scann
     let animated = matches!(ext.as_str(), "gif" | "webp" | "png" | "apng").then(|| crate::core::metadata::extract::is_animated(target, &ext));
     let display = filesystem::name_of(target);
     Ok(ScannedFile {
+        uid: None,
         rel_path: rel,
         name: display,
         ext,
@@ -158,22 +160,35 @@ pub(crate) fn apply_transferred_thumb(db: &Db, paths: &LibraryPaths, id: AssetId
 
 /// Bring one file into the store straight into `folder`'s directory (`None` = store root) under `name`. A name taken by an item there follows `clash`. Returns the item it became, replaced or was skipped for.
 pub fn import_one(db: &mut Db, paths: &LibraryPaths, src: Incoming, name: &str, folder: Option<i64>, clash: OnClash, style: SuffixStyle, source_url: Option<&str>) -> DbResult<(AssetId, Outcome)> {
-    import_one_inner(db, paths, src, name, folder, clash, style, source_url, None)
+    import_one_inner(db, paths, src, name, folder, clash, style, source_url, None, None)
 }
 
 /// Like `import_one`, applying `thumb` inside the insert transaction so the item is born with `thumb_state = 1` and background thumbnailers never fetch it.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn import_one_with_thumb(db: &mut Db, paths: &LibraryPaths, src: Incoming, name: &str, folder: Option<i64>, clash: OnClash, style: SuffixStyle, source_url: Option<&str>, thumb: Option<&crate::core::thumbs::CustomThumb>) -> DbResult<(AssetId, Outcome)> {
-    import_one_inner(db, paths, src, name, folder, clash, style, source_url, thumb.map(IncomingThumb::Custom))
+    import_one_inner(db, paths, src, name, folder, clash, style, source_url, thumb.map(IncomingThumb::Custom), None)
 }
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn import_one_with_transferred(db: &mut Db, paths: &LibraryPaths, src: Incoming, name: &str, folder: Option<i64>, clash: OnClash, style: SuffixStyle, source_url: Option<&str>, thumb: Option<&TransferredThumb>) -> DbResult<(AssetId, Outcome)> {
-    import_one_inner(db, paths, src, name, folder, clash, style, source_url, thumb.map(IncomingThumb::Transferred))
+    import_one_inner(db, paths, src, name, folder, clash, style, source_url, thumb.map(IncomingThumb::Transferred), None)
+}
+
+/// An item whose id was given out before its file was all here, so an import cut short and run again still makes one item.
+pub(crate) struct Promised<'a> {
+    pub uid: &'a str,
+    /// Told the file's place in the store before the file is put there.
+    pub going: &'a dyn Fn(&str) -> DbResult<()>,
+}
+
+/// Like `import_one`, for a promised item.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn import_promised(db: &mut Db, paths: &LibraryPaths, src: Incoming, name: &str, folder: Option<i64>, clash: OnClash, style: SuffixStyle, promised: Promised) -> DbResult<(AssetId, Outcome)> {
+    import_one_inner(db, paths, src, name, folder, clash, style, None, None, Some(promised))
 }
 
 #[allow(clippy::too_many_arguments)]
-fn import_one_inner(db: &mut Db, paths: &LibraryPaths, src: Incoming, name: &str, folder: Option<i64>, clash: OnClash, style: SuffixStyle, source_url: Option<&str>, thumb: Option<IncomingThumb<'_>>) -> DbResult<(AssetId, Outcome)> {
+fn import_one_inner(db: &mut Db, paths: &LibraryPaths, src: Incoming, name: &str, folder: Option<i64>, clash: OnClash, style: SuffixStyle, source_url: Option<&str>, thumb: Option<IncomingThumb<'_>>, promised: Option<Promised<'_>>) -> DbResult<(AssetId, Outcome)> {
     let apply_thumb = |db: &Db, id: AssetId, t: &IncomingThumb<'_>| match t {
         IncomingThumb::Custom(c) => crate::core::library::edits::custom_thumbnail(db, paths, &[id], c).map(|_| ()),
         IncomingThumb::Transferred(c) => apply_transferred_thumb(db, paths, id, c),
@@ -212,6 +227,9 @@ fn import_one_inner(db: &mut Db, paths: &LibraryPaths, src: Incoming, name: &str
         Incoming::File(f) | Incoming::VerifiedFile(f) | Incoming::Linked(f) | Incoming::Moved(f) => f.display().to_string(),
         Incoming::Bytes(_) => name.to_string(),
     };
+    if let Some(p) = &promised {
+        (p.going)(&rel)?;
+    }
     match src {
         Incoming::File(f) => store::copy_in(f, &dest),
         Incoming::VerifiedFile(f) => store::disk::copy_verified(f, &dest),
@@ -220,7 +238,8 @@ fn import_one_inner(db: &mut Db, paths: &LibraryPaths, src: Incoming, name: &str
         Incoming::Bytes(b) => store::write_in(b, &dest),
     }
     .map_err(|e| format!("copy {what}: {e}"))?;
-    let scanned = probe_managed_file(paths, &dest)?;
+    let mut scanned = probe_managed_file(paths, &dest)?;
+    scanned.uid = promised.map(|p| p.uid.to_string());
     let id = db.tx(|db| {
         let id = insert_scanned_managed_file(db, root_id, &scanned, source_url, folder)?;
         if let Some(t) = &thumb {
@@ -578,9 +597,9 @@ pub fn count_clashes(db: &Db, paths: &LibraryPaths, files: &[PathBuf], copy: boo
     Ok((diff, identical, names))
 }
 
-/// Whether `folder` holds an item with this file's name and bytes.
-pub fn identical_there(db: &Db, paths: &LibraryPaths, f: &Path, folder: Option<i64>) -> bool {
-    store::clash_path(db, folder, &filesystem::name_of(f)).is_some_and(|rel| db.member_placement_at(&rel, folder).is_some() && same_file_bytes(f, &store::abs(paths, &rel)))
+/// Whether `folder` holds an item called `name` with this file's bytes.
+pub fn identical_there(db: &Db, paths: &LibraryPaths, f: &Path, name: &str, folder: Option<i64>) -> bool {
+    store::clash_path(db, folder, name).is_some_and(|rel| db.member_placement_at(&rel, folder).is_some() && same_file_bytes(f, &store::abs(paths, &rel)))
 }
 
 /// Checks that none of `files` are unsafe to move out of their current place (a library's store, a folder containing this library, an Eagle library, or a read-only location).
@@ -765,7 +784,7 @@ pub fn bring_in_stepped(
             };
             let clash = if brought.contains(f) { OnClash::Keep } else { clash };
             let name = filesystem::name_of(f);
-            let same_existing = skip_identical && !brought.contains(f) && clash != OnClash::Skip && identical_there(db, paths, f, target);
+            let same_existing = skip_identical && !brought.contains(f) && clash != OnClash::Skip && identical_there(db, paths, f, &name, target);
             if same_existing {
                 skipped += 1;
                 vec![]

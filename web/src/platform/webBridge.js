@@ -13,26 +13,29 @@ const BASE = `${ROOT}/l/${library}`
 /** Where the library's files are read from. */
 export const remoteMedia = `${BASE}/media`
 
-// the opening of the library the ids on this page come from
+// the opening of the library the ids on this page come from; they stay good while the computer still knows it
 let opened = null
 const SETTINGS = 'curio.ui'
 
-/** One request of the computer; what fails is thrown as the shell throws it, a text or `{ code, message, said }`. */
+const unreachable = () => ({ code: 'unreachable', message: "The computer with this library can't be reached", said: [{ id: 'library.remote.unreachable' }] })
+
+/** One request of the computer; what fails is thrown as the shell throws it, a text or `{ code, message, said }`, the latter with the answer's `status`. */
 async function request(path, init = {}) {
   let r
   try {
     r = await fetch(path, init)
   } catch {
-    throw { code: 'unreachable', message: "The computer with this library can't be reached", said: [{ id: 'library.remote.unreachable' }] }
+    throw unreachable()
   }
   const json = r.headers.get('Content-Type')?.includes('json')
   if (r.ok) return json ? r.json() : r.arrayBuffer()
-  throw json ? await r.json() : { code: 'failed', message: `${r.status} ${r.statusText}` }
+  const e = json ? await r.json() : { code: 'failed', message: `${r.status} ${r.statusText}` }
+  throw typeof e === 'object' ? { ...e, status: r.status } : e
 }
 
 const post = (body) => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) })
 
-/** The page starts anew where what it shows is no longer its to show: the library was opened again and the ids may mean other items, or this device or library was taken off the list. */
+/** The page starts anew where what it shows is no longer its to show: the ids may mean other items since a backup was restored or Curio updated, or this device or library was taken off the list. */
 function leaveIfOver(code) {
   if (!opened) return
   if (code === 'reopened' || code === 'sign_in') location.reload()
@@ -49,6 +52,49 @@ async function ask(path, init = {}) {
 }
 
 const command = (name, args) => ask(`/call/${name}`, post(args))
+
+/** How long a piece may make no progress before it is sent again. */
+const STALLED_MS = 45000
+
+/** Files sent to the library (src/core/remote/uploads.rs). Each answers where the upload stands: `{ id, offset, size, state, item, outcome, error }`. */
+export const uploads = {
+  begin: (what) => ask('/uploads', post(what)),
+  state: (id) => ask(`/uploads/${id}`),
+  cancel: (id) => ask(`/uploads/${id}`, { method: 'DELETE' }),
+  /** Sends the piece that begins at `offset`; `onSent` hears how much of it has left. Only this kind of request tells of that. */
+  piece: (id, offset, piece, onSent, signal) => new Promise((ok, fail) => {
+    const x = new XMLHttpRequest()
+    let stalled = null
+    const going = () => {
+      clearTimeout(stalled)
+      stalled = setTimeout(() => x.abort(), STALLED_MS)
+    }
+    const stop = () => x.abort()
+    x.open('PATCH', `${BASE}/uploads/${id}`)
+    x.responseType = 'json'
+    x.setRequestHeader('Content-Type', 'application/offset+octet-stream')
+    x.setRequestHeader('Upload-Offset', offset)
+    if (opened) x.setRequestHeader('X-Curio-Opened', opened)
+    x.upload.onprogress = (e) => {
+      going()
+      onSent(e.loaded)
+    }
+    x.onload = () => {
+      if (x.status >= 200 && x.status < 300 && x.response) return ok(x.response)
+      const e = { code: 'failed', message: `${x.status} ${x.statusText}`, ...x.response, status: x.status }
+      leaveIfOver(e.code)
+      fail(e)
+    }
+    x.onerror = x.onabort = () => fail(unreachable())
+    x.onloadend = () => {
+      clearTimeout(stalled)
+      signal.removeEventListener('abort', stop)
+    }
+    signal.addEventListener('abort', stop)
+    going()
+    x.send(piece)
+  }),
+}
 
 // ------------------------------------------------------------------ signing in
 
@@ -217,11 +263,10 @@ function follow() {
   clearTimeout(retry)
   if (socket || stopped) return
   let ready = false
-  const s = (socket = new WebSocket(`${location.origin.replace(/^http/, 'ws')}${BASE}/events`))
+  const s = (socket = new WebSocket(`${location.origin.replace(/^http/, 'ws')}${BASE}/events${opened ? `?opened=${opened}` : ''}`))
   s.onmessage = ({ data }) => {
     const e = JSON.parse(data)
     if (e.kind !== 'ready') return emit('lib', e)
-    if (opened && e.opened !== opened) return location.reload()
     ready = true
     tries = 0
     clearTimeout(lost)
@@ -229,7 +274,10 @@ function follow() {
     emit('link', { lost: false })
     heard()
     // the library was read before this connection
-    if (opened) emit('lib', { kind: 'missed' })
+    if (opened) {
+      opened = e.opened
+      emit('lib', { kind: 'missed' })
+    }
   }
   s.onclose = () => {
     socket = null

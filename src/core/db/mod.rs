@@ -391,6 +391,8 @@ impl Db {
             std::fs::create_dir_all(p).map_err(e)?;
         }
         self.conn.execute("VACUUM INTO ?", [dest.to_string_lossy().to_string()]).map_err(e)?;
+        // pages elsewhere must not go on with row ids given out after the copy (`library::note_opening`)
+        Connection::open(dest).and_then(|c| c.execute("DELETE FROM meta WHERE key = 'openings'", [])).map_err(e)?;
         Ok(())
     }
 

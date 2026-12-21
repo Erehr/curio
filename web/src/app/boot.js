@@ -7,6 +7,7 @@ import { setMediaBase } from '../platform/fileUrls.js'
 import { loadActions } from '../actions/actions.js'
 import { serveWindowApi } from './windowRequests.js'
 import { S, folderOpen, smartOpen, rootOpen } from './state.js'
+import { onPageDrops, onPagePaste } from '../platform/pageFiles.js'
 import { arrive, remote } from '../platform/webBridge.js'
 import { toast } from './notify.js'
 import { clearSelection, loadDetail, selectOnly } from '../library/selection.js'
@@ -19,7 +20,7 @@ import { cardFieldsFor } from '../display/listColumns.js'
 import { loadThemeFile, refreshTheme } from './appearance.js'
 import { pickUpUi, openPrefs, withLibraryUi, sendUi, loadUi, receiveUi, WINDOW_ID, markReceived } from './preferences.js'
 import { refreshSidebar, refreshSidebarSoon, clearRootDirs } from '../sidebar/sidebar.js'
-import { refreshLibraries, openLibrary, saveLinks, addPaths, pollStatus } from '../library/lifecycle.js'
+import { refreshLibraries, openLibrary, saveLinks, addBrought, addPaths, folderShown, pollStatus } from '../library/lifecycle.js'
 import { refreshDownloads, refreshDownloadThumbs, claimPageDownloads, notifyPageCancel } from '../tools/downloads.js'
 import { invalidateSeries } from '../reader/seriesState.js'
 
@@ -283,7 +284,7 @@ export async function boot(mounted = Promise.resolve()) {
       const id = Number(el.dataset.drop.split(':')[1])
       expandTimer = setTimeout(() => (folderOpen[id] = true), 600)
     }
-    const here = S.scope.kind === 'folder' && S.view === 'grid' ? S.scope.id : null
+    const here = folderShown()
     const id = el ? Number(el.dataset.drop.split(':')[1]) : here
     S.fileDrag = { ...S.fileDrag, folder: id != null ? S.sidebar.folders.find((f) => f.id === id)?.name || null : null }
   }
@@ -306,13 +307,14 @@ export async function boot(mounted = Promise.resolve()) {
     const el = folderAt(p)
     if (el) markFolder(el)
     else {
-      const here = S.scope.kind === 'folder' && S.view === 'grid' ? S.scope.id : null
+      const here = folderShown()
       S.fileDrag.folder = here != null ? S.sidebar.folders.find((f) => f.id === here)?.name || null : null
     }
   }
   const drop = (p) => {
     const el = folderAt(p) || lastFolderEl
     endFileDrag()
+    if (p.brought) return addBrought(p.brought, el ? Number(el.dataset.drop.split(':')[1]) : folderShown())
     // what a browser drops as an address: Linux hands it on among the paths, Windows apart from them
     const urls = [...(p?.urls || []), ...(p?.paths || []).filter((x) => WEB_ADDRESS.test(x))]
     const paths = (p?.paths || []).filter((x) => !WEB_ADDRESS.test(x))
@@ -331,7 +333,7 @@ export async function boot(mounted = Promise.resolve()) {
       if (!paths.length) return toast(t('app.dropLinksOnLibrary'), 'warn')
       return import('../tools/tools.js').then((x) => x.dropFilesOnTool(paths, p.position))
     }
-    const folder = el ? Number(el.dataset.drop.split(':')[1]) : S.scope.kind === 'folder' && S.view === 'grid' ? S.scope.id : null
+    const folder = el ? Number(el.dataset.drop.split(':')[1]) : folderShown()
     if (urls.length) saveLinks(urls, folder)
     if (paths.length) p.made ? addPaths(paths, true, folder) : dropOwnOrAdd(paths, folder)
   }
@@ -353,6 +355,10 @@ export async function boot(mounted = Promise.resolve()) {
   getCurrentWebview().onDragDropEvent(({ payload: p }) => fileDrag(p)).catch(() => {})
   // where Curio's own drop target takes Tauri's place, it tells what it was given as drop-in
   getCurrentWebview().listen('drop-in', ({ payload: p }) => fileDrag(p)).then(() => call('take_drops')).catch(() => {})
+  if (remote && !S.itemWindow) {
+    onPageDrops(fileDrag)
+    onPagePaste((brought) => addBrought(brought))
+  }
   pollStatus()
   if (only && S.libOpen) {
     const uids = only.split(',').filter(Boolean)

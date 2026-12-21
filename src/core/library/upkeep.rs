@@ -83,6 +83,7 @@ pub(super) fn run_maintenance(db: &mut Db, ctx: &Ctx, compact: bool) -> DbResult
         logging::warn(&format!("optimize: {e}"));
     }
     clean_tmp(&ctx.paths.tmp);
+    ctx.uploads.tidy(&ctx.paths);
     let stored = thumbs::remove_stored_previews(&ctx.paths.previews);
     if stored > 0 {
         logging::info(&format!("removed {stored} viewer previews kept on disk by earlier versions"));

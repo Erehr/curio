@@ -43,6 +43,9 @@ const PREFIX: &str = "/r/v1";
 const MAX_BODY: usize = 32 << 20;
 /// How often what devices have open is held against the settings.
 const CHECK: Duration = Duration::from_secs(1);
+/// How often and how far apart a library that is just being opened is asked again.
+const OPENING_TRIES: u32 = 40;
+const OPENING_WAIT: Duration = Duration::from_millis(250);
 /// The longest a browser keeps a cookie.
 const COOKIE_DAYS: u32 = 400;
 /// What the window needs in a browser, as `tauri.conf.json` says it for the shell.
@@ -436,15 +439,19 @@ async fn library(State(r): Router, ConnectInfo(peer): ConnectInfo<SocketAddr>, P
     let (mut asked, body) = req.into_parts();
     let from_device = asked.extensions.remove::<OnUpgrade>().filter(|_| websocket);
     let Ok(body) = axum::body::to_bytes(body, MAX_BODY).await else { return StatusCode::PAYLOAD_TOO_LARGE.into_response() };
-    for anew in [false, true] {
+    for tried in 0..=OPENING_TRIES {
+        let anew = tried > 0;
+        if tried > 1 {
+            tokio::time::sleep(OPENING_WAIT).await;
+        }
         let to = match r.service(&library, anew).await {
             Ok(to) => to,
             Err(e) => return error(StatusCode::SERVICE_UNAVAILABLE, "library_unavailable", &e.message),
         };
         let Ok(req) = onward(&asked, &to, body.clone(), websocket) else { return StatusCode::BAD_REQUEST.into_response() };
         match r.client.request(req).await {
-            // another process has the library by now
-            Ok(res) if !anew && matches!(res.status(), StatusCode::FORBIDDEN | StatusCode::MISDIRECTED_REQUEST) => continue,
+            // another process has the library by now, or it is still opening it
+            Ok(res) if tried < OPENING_TRIES && matches!(res.status(), StatusCode::FORBIDDEN | StatusCode::MISDIRECTED_REQUEST) => continue,
             Ok(res) => return back(res, from_device, ending),
             // nothing was sent, or it may be sent twice
             Err(e) if !anew && (e.is_connect() || asked.method.is_safe()) => continue,

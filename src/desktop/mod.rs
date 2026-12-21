@@ -693,7 +693,6 @@ pub fn run(mut opts: StartOptions) {
             settings::auto_import_run,
             app_windows::new_window,
             app_windows::quit_app,
-            import::copy_to_folder,
             import::copy_files,
             files::open_with,
             app_windows::open_item_window,

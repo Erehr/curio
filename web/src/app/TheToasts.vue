@@ -8,6 +8,8 @@ import { closeToast, run } from './notify.js'
 import AppIcon from '../shared/AppIcon.vue'
 import { fmtTime } from '../formats/index.js'
 import { englishText, t } from '../shared/i18n.js'
+import { cancelUploads, sending } from '../library/uploads.js'
+import { fmtSize } from '../library/itemSelectors.js'
 import { cancelDownloads, isDownloadChildJob, isDownloadJob, openDownloads } from '../tools/downloads.js'
 
 // The notices and live import/job progress bars at the bottom right, and the thumbnails and reads still under way after files are added; progress toasts stay until finished or cancelled.
@@ -15,6 +17,7 @@ const NOTICE_MS = 5000
 const ERROR_MS = 8000
 const IMPORT_ID = 'curio-import'
 const DOWNLOADS_ID = 'curio-downloads'
+const UPLOADS_ID = 'curio-uploads'
 const JOB_PREFIX = 'curio-job-'
 // the progress of imports, jobs and background work shows in the main window alone; Settings and other windows, which follow the same status, keep only their own notices
 const props = defineProps({ progress: { type: Boolean, default: false } })
@@ -81,7 +84,7 @@ const fraction = (done, total) => (total ? Math.min(1, done / total) : 0)
 const clock = ref(Date.now())
 let timer = null
 // the elapsed time ticks only while an import or job is running
-watch(() => !!(importJob.value || dlGroup.value || jobs.value.length), (busy) => {
+watch(() => !!(importJob.value || dlGroup.value || jobs.value.length || sending.files), (busy) => {
   clearInterval(timer)
   timer = busy ? setInterval(() => (clock.value = Date.now()), 500) : null
   clock.value = Date.now()
@@ -115,7 +118,7 @@ watch(() => S.toasts.map((x) => x.id), (ids) => {
   }
   const active = new Set(ids.map((id) => 'curio-' + id))
   for (const [key, m] of shown) {
-    if (key === IMPORT_ID || key === DOWNLOADS_ID || key === LINK_ID || key.startsWith(JOB_PREFIX) || key.startsWith(BACKGROUND_PREFIX) || active.has(key)) continue
+    if (key === IMPORT_ID || key === DOWNLOADS_ID || key === UPLOADS_ID || key === LINK_ID || key.startsWith(JOB_PREFIX) || key.startsWith(BACKGROUND_PREFIX) || active.has(key)) continue
     shown.delete(key)
     toast.remove(m)
   }
@@ -142,6 +145,20 @@ watch(() => !!dlGroup.value, (active) => {
     const m = shown.get(DOWNLOADS_ID)
     shown.delete(DOWNLOADS_ID)
     toast.remove(m)
+  }
+}, { immediate: true })
+
+// files on their way from this browser
+const upCount = () => (sending.files === 1 ? `${fmtSize(sending.sent)}/${fmtSize(sending.bytes)}` : `${sending.done.toLocaleString()}/${sending.files.toLocaleString()}`)
+watch(() => !!sending.files, (active) => {
+  if (active === shown.has(UPLOADS_ID)) return
+  if (active) {
+    const m = { id: UPLOADS_ID, group: 'curio', severity: 'info', styleClass: 'toast progress', closable: false }
+    shown.set(UPLOADS_ID, m)
+    toast.add(m)
+  } else {
+    toast.remove(shown.get(UPLOADS_ID))
+    shown.delete(UPLOADS_ID)
   }
 }, { immediate: true })
 
@@ -236,6 +253,14 @@ function undo(message) {
           <span class="mono toast-time">({{ fmtTime(since(importJob.started)) }})</span>
         </span>
         <button v-if="S.can.manage" class="toast-action" v-tooltip.top="$t('library.jobs.stop')" :aria-label="$t('library.jobs.stop')" @click="run('cancel_import')"><AppIcon name="x" :size="15" /></button>
+      </template>
+      <template v-else-if="message.id === UPLOADS_ID">
+        <div class="toast-fill" :style="{ width: fraction(sending.sent, sending.bytes) * 100 + '%' }" />
+        <span class="toast-progress-text">
+          <span class="ellipsis">{{ $t('library.uploads.sending', { count: sending.files, name: sending.name }) }}</span>
+          <span class="mono toast-time">{{ upCount() }} ({{ fmtTime(since(sending.since)) }})</span>
+        </span>
+        <button class="toast-action" v-tooltip.top="$t('library.uploads.stop')" :aria-label="$t('library.uploads.stop')" @click="cancelUploads"><AppIcon name="x" :size="15" /></button>
       </template>
       <template v-else-if="message.id === DOWNLOADS_ID && dlGroup">
         <div class="toast-fill" :class="{ endless: dlGroup.indeterminate }" :style="{ width: dlGroup.fraction * 100 + '%' }" />

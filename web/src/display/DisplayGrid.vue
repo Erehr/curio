@@ -23,6 +23,7 @@ import { edit } from '../library/edits.js'
 import { GRID_GAP, computeFolderSection, visibleFolderIndices, layoutFor, visibleItems, visibleRange, visibleSections, sectionOfIndex } from '../shared/gridLayout.js'
 import { call, errorText } from '../platform/ipc.js'
 import { originalUrl, textUrl } from '../platform/fileUrls.js'
+import { canReadClipboard } from '../platform/pageFiles.js'
 import { KIND_ICON, isDirectSvg, kindOf, thumbOf } from '../formats/index.js'
 import { beginDrag } from '../app/dragDrop.js'
 import { acceptItemDrop, itemDropText } from '../app/drops.js'
@@ -579,7 +580,7 @@ function bgItems() {
     ]
   }
   return [
-    { label: folder ? t('grid.menu.pasteInto') : t('grid.menu.paste'), icon: 'clipboard', shortcut: sc('item.paste'), visible: S.can.add, command: pasteClipboard },
+    { label: folder ? t('grid.menu.pasteInto') : t('grid.menu.paste'), icon: 'clipboard', shortcut: sc('item.paste'), visible: S.can.files || canReadClipboard, command: pasteClipboard },
     { label: t('grid.menu.selectAll'), icon: 'select-all', shortcut: sc('item.selectAll'), visible: S.results.ids.length > 0, command: selectAll },
     { separator: true },
     { label: t('grid.menu.newSubfolder'), icon: 'folder-down', visible: !!folder, command: () => startNewFolder(folder.id) },

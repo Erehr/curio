@@ -1,10 +1,12 @@
 // Opening libraries and items, importing and exporting, and the status of work in the background.
 import { call, errorText } from '../platform/ipc.js'
+import { pickFiles, readClipboard } from '../platform/pageFiles.js'
 import { remote } from '../platform/webBridge.js'
 import { S } from '../app/state.js'
 import { t } from '../shared/i18n.js'
 import { toast, run } from '../app/notify.js'
 import { remember } from './edits.js'
+import { addFiles, askClash } from './uploads.js'
 import { flushUi } from '../app/preferences.js'
 import { afterOpen } from '../app/boot.js'
 
@@ -12,10 +14,29 @@ export function openItem(id, how = 'open') {
   return call('open_item', { id, how }).catch((e) => toast(errorText(e), 'error'))
 }
 
-/** New files go to the given folder, or to the folder being looked at. */
+/** The folder being looked at, where new files go unless told otherwise. */
+export const folderShown = () => (S.scope.kind === 'folder' && S.view === 'grid' ? S.scope.id : null)
+
+/** Adds what a browser gives the page (`platform/pageFiles.js`), to the folder shown as it was given. */
+export async function addBrought(brought, folder = folderShown()) {
+  const { files, urls = [], unreadable } = await brought
+  if (unreadable) toast(t('library.uploads.unreadable'), 'error')
+  if (files.length) addFiles(files, folder)
+  else if (urls.length) saveLinks(urls, folder)
+}
+
+/** Adds files the person picks in the browser, or all of a folder's. */
+export const addPicked = (folder = false) => addBrought(pickFiles({ folder }).then((files) => ({ files })))
+
 /** Paste what the clipboard holds: files, a picture, a link or a path. In a folder, it lands there. */
 export function pasteClipboard() {
-  const folder = S.scope.kind === 'folder' && S.view === 'grid' ? S.scope.id : null
+  const folder = folderShown()
+  if (remote) {
+    return readClipboard()
+      .then((got) => (got.files.length || got.urls.length ? addBrought(got, folder) : toast(t('library.nothingToPaste'), 'error')))
+      // the person said no to the browser's question
+      .catch(() => {})
+  }
   call('import_clipboard', { folder })
     .then((r) => {
       if (r === 'image') toast(t('library.imagePasted'), 'info', undefined, null, 'import')
@@ -64,7 +85,7 @@ export function saveLinks(urls, folder) {
 export async function addPaths(paths, copy, folder = null, move = false) {
   if (!paths?.length) return
   if (!S.libOpen) await startFirstLibrary()
-  const target = folder ?? (S.scope.kind === 'folder' && S.view === 'grid' ? S.scope.id : null)
+  const target = folder ?? folderShown()
   await importPaths(paths, copy, target, move)
 }
 
@@ -83,17 +104,7 @@ export async function importPaths(paths, copy, folder, move = false) {
   if (policy === 'keep') return go('keep')
   if (policy === 'replace') return go('replace')
   if (!c.count) return go(c.identical ? 'skip' : 'keep')
-  const some = c.names.join(', ') + (c.count > c.names.length ? ', …' : '')
-  S.dialogs.choice = {
-    title: t('library.clash.title', { count: c.count }),
-    body: folder != null ? t('library.clash.inFolder', { names: some, name: S.sidebar.folders.find((f) => f.id === folder)?.name || t('app.drops.theFolder') }) : t('library.clash.inLibrary', { names: some }),
-    choices: [
-      { label: t('library.clash.keep'), value: 'keep', severity: 'primary' },
-      { label: t('library.clash.replace'), value: 'replace', severity: 'danger' },
-      { label: t('library.clash.skip'), value: 'skip', severity: 'secondary' },
-    ],
-    pick: (v) => go(v, true),
-  }
+  askClash(c.count, c.names, folder, (v) => go(v, true))
 }
 
 // How often to ask how background work is going: quickly while an import has a progress bar to fill.

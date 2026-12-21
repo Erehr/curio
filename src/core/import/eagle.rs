@@ -312,6 +312,7 @@ pub fn import_dot_library(db: &mut Db, lib: &Path, under: Option<i64>) -> DbResu
             let kind = crate::core::formats::kind_for_file(&file, &ext);
             let animated = matches!(ext.as_str(), "gif" | "webp" | "png" | "apng").then(|| crate::core::metadata::extract::is_animated(&file, &ext));
             let f = ScannedFile {
+                uid: None,
                 rel_path: rel,
                 name: file_name,
                 ext,

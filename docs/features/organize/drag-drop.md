@@ -33,6 +33,8 @@ Dragging assets **inside** Curio onto a library folder (sidebar, Pinned or subfo
 | An indexed location set to **Full** | After confirmation, moves files into `files/<folder>/` (across drives: verified copy, then original to OS Recycle Bin or Trash) | Converts assets to managed copies inside that folder |
 | **Trash** | Moves file out of `files/.trash/` into `<folder>/` | **Restores** assets into that target folder only |
 
+In a [browser on another device](../libraries/sharing.md) dragging never moves files of a location: assets of a **Full** location are linked, and locations take no drops.
+
 ## Modifiers
 
 Hold a modifier key **before releasing** to override the default folder drop behavior:

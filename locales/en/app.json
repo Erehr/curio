@@ -2327,6 +2327,18 @@
     "locateFolder": "Locate folder",
     "savingLinks": "Saving link | Saving {count} links",
     "handed": "Sent to a plugin | {count} links sent to plugins",
+    "links": {
+      "title": "Import from links",
+      "addresses": "Web addresses",
+      "ok": "Import"
+    },
+    "uploads": {
+      "sending": "Sending \"{name}\" | Sending {count} files",
+      "stop": "Stop sending",
+      "failed": "\"{name}\" couldn't be added: {error} | {count} files couldn't be added. \"{name}\": {error}",
+      "unreadable": "This device can't read the file",
+      "noSpace": "The library's drive doesn't have enough free space"
+    },
     "clash": {
       "title": "A file with this name exists | {count} file names already exist",
       "inFolder": "{names} in \"{name}\". Replace keeps the existing items' tags and folders.",

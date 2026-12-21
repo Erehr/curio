@@ -139,6 +139,8 @@ pub struct Ctx {
     cancelled_roots: Mutex<HashSet<i64>>,
     /// `meta.library_id`, stable for the life of the library folder
     pub library_id: String,
+    /// This opening of the library, last, and those before it whose row ids still mean the same.
+    pub openings: Vec<String>,
     /// changed since the last backup (persisted as `meta.backup_dirty` by the scanner)
     pub backup_dirty: AtomicBool,
     /// Whether the managed store's filesystem supports hard links; without them an item in several folders has a full copy in each.
@@ -148,6 +150,8 @@ pub struct Ctx {
     /// What plugin pages read in the window, waiting for the metadata thread to apply it.
     pub page_answers: Mutex<Vec<crate::core::library::metadata::PageAnswer>>,
     pub meta_wake: Condvar,
+    /// Files other devices are sending.
+    pub uploads: crate::core::import::uploads::Uploads,
     /// Opens once the window paints its first browse response (or on fallback timeout), gating startup scans and metadata backlog.
     pub startup_ready: AtomicBool,
     writer: Sender<WriterJob>,
@@ -176,6 +180,19 @@ fn purge_in_jobs(db: &mut Db, ctx: &Ctx, mut ids: Vec<AssetId>) -> DbResult<Chan
     }
     // purged folders' and tags' counts change, and empty tags may go
     Ok(Changed::removed(&ids, true).with(Parts::TAGS | Parts::FOLDERS).naming(uids))
+}
+
+/// Openings remembered; a page that saw none of them starts anew.
+const OPENINGS: usize = 64;
+
+/// Notes that the library is opened, in the library itself: a page elsewhere may go on with the row ids it has when the opening it had them from is still on the list. A backup leaves the list out, and another version of Curio begins it anew.
+fn note_opening(db: &Db) -> DbResult<Vec<String>> {
+    let same = db.meta_get("app_version").as_deref() == Some(env!("CURIO_VERSION"));
+    let mut list: Vec<String> = db.meta_get("openings").filter(|_| same).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+    list.push(format!("{:016x}", fastrand::u64(..)));
+    list.drain(..list.len().saturating_sub(OPENINGS));
+    db.meta_set("openings", &serde_json::to_string(&list).map_err(|e| e.to_string())?)?;
+    Ok(list)
 }
 
 impl Ctx {
@@ -328,6 +345,7 @@ impl Library {
             }
         }
         replaced.extend(crate::core::store::recovery::recover(&mut db, &paths));
+        crate::core::import::uploads::recover(&db, &paths);
         if !crate::core::store::recovery::unknown_pending(&db).is_empty() {
             problems.push("Store file sync is paused: this library has pending file operations from a newer version of Curio.".into());
         }
@@ -349,7 +367,8 @@ impl Library {
         }
         let backup_dirty = db.meta_get("backup_dirty").as_deref() != Some("0");
         // one transaction: each separate commit would add its pages to the WAL again
-        let library_id = db.in_tx(|db| {
+        let (library_id, openings) = db.in_tx(|db| {
+            let openings = note_opening(db)?;
             db.meta_set("app_version", env!("CURIO_VERSION"))?;
             db.meta_set("written_by", &crate::core::db::schema::SCHEMA_VERSION.to_string())?;
             let library_id = match db.meta_get("library_id") {
@@ -361,7 +380,7 @@ impl Library {
                 }
             };
             crate::core::import::managed_root(db, &paths)?;
-            Ok(library_id)
+            Ok((library_id, openings))
         })?;
 
         let hard_links = crate::core::store::disk::probe_hard_links(&paths.managed);
@@ -386,11 +405,13 @@ impl Library {
             scanning: Mutex::new(HashSet::new()),
             cancelled_roots: Mutex::new(HashSet::new()),
             library_id,
+            openings,
             backup_dirty: AtomicBool::new(backup_dirty),
             hard_links,
             dup_search: Mutex::new(None),
             page_answers: Mutex::new(Vec::new()),
             meta_wake: Condvar::new(),
+            uploads: Default::default(),
             startup_ready: AtomicBool::new(!defer_startup),
             writer: w_tx.clone(),
             scanner: s_tx.clone(),

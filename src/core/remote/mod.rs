@@ -4,3 +4,4 @@ pub(crate) mod feed;
 pub(crate) mod router;
 pub(crate) mod service;
 pub(crate) mod sharing;
+mod uploads;

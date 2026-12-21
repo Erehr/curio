@@ -9,7 +9,7 @@ import { L, cycleLibrary } from '../layout/arrangement.js'
 import { setScope, filterByTag } from '../library/navigation.js'
 import { edit, isFavorite, toggleFavorite, reorderFavorites } from '../library/edits.js'
 import { run, toast } from '../app/notify.js'
-import { openLibrary, importPaths, refreshLibraries, relocateRoot, addPaths } from '../library/lifecycle.js'
+import { openLibrary, importPaths, refreshLibraries, relocateRoot, addPaths, addPicked } from '../library/lifecycle.js'
 import { afterOpen } from '../app/boot.js'
 import { requestSearch } from '../library/results.js'
 import { toggleOnTop } from '../app/windowChrome.js'
@@ -30,7 +30,7 @@ import BrowseWidgetsSideScope from './BrowseWidgetsSideScope.vue'
 import BrowseWidgetsFolderNode from './BrowseWidgetsFolderNode.vue'
 import { shortcutLabel, withKey } from '../app/shortcuts.js'
 import { openTool } from '../tools/tools.js'
-import { openDownloads } from '../tools/downloads.js'
+import { importLinks, openDownloads } from '../tools/downloads.js'
 
 // Everything for finding your way around a library: lists in a sidebar, or an icon with a menu
 // when the part sits in a toolbar or in the compact sidebar.
@@ -135,16 +135,16 @@ const addPick = async (kind, copy, move = false, title = null) => {
   if (p) copy || move ? addPaths(p, true, null, move) : importPaths(p, false, null)
 }
 const addItems = () => [
-  { label: t('sidebar.menu.importFolder'), icon: 'folder-share', command: () => addPick('folder', true) },
-  { label: t('sidebar.menu.addLocation'), icon: 'folder-plus', command: () => addPick('folder', false) },
-  { label: t('sidebar.menu.importFiles'), icon: 'copy', command: () => addPick('files', true) },
-  { label: t('sidebar.menu.importLinks'), icon: 'world-download', command: () => openDownloads() },
+  { label: t('sidebar.menu.importFolder'), icon: 'folder-share', command: () => (S.can.files ? addPick('folder', true) : addPicked(true)) },
+  { label: t('sidebar.menu.addLocation'), icon: 'folder-plus', visible: S.can.files, command: () => addPick('folder', false) },
+  { label: t('sidebar.menu.importFiles'), icon: 'copy', command: () => (S.can.files ? addPick('files', true) : addPicked()) },
+  { label: t('sidebar.menu.importLinks'), icon: 'world-download', command: importLinks },
   { separator: true },
-  { label: t('sidebar.menu.moveFolder'), icon: 'folder-up', command: () => addPick('folder', true, true, t('sidebar.menu.moveFolder')) },
-  { label: t('sidebar.menu.moveFiles'), icon: 'file-arrow-right', command: () => addPick('files', true, true, t('sidebar.menu.moveFiles')) },
+  { label: t('sidebar.menu.moveFolder'), icon: 'folder-up', visible: S.can.files, command: () => addPick('folder', true, true, t('sidebar.menu.moveFolder')) },
+  { label: t('sidebar.menu.moveFiles'), icon: 'file-arrow-right', visible: S.can.files, command: () => addPick('files', true, true, t('sidebar.menu.moveFiles')) },
   { separator: true },
-  { label: t('sidebar.menu.importEagle'), icon: 'file-import', command: () => run('import_dot_library', { copy: true }) },
-  { label: t('sidebar.menu.addEagle'), icon: 'file-import', command: () => run('import_dot_library', { copy: false }) },
+  { label: t('sidebar.menu.importEagle'), icon: 'file-import', visible: S.can.files, command: () => run('import_dot_library', { copy: true }) },
+  { label: t('sidebar.menu.addEagle'), icon: 'file-import', visible: S.can.files, command: () => run('import_dot_library', { copy: false }) },
 ]
 function exportSel(kind) {
   run('export', { kind, ids: S.selected.length ? [...S.selected] : Array.from(new Set(S.results.ids)) })

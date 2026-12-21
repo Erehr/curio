@@ -21,6 +21,7 @@ use tokio::sync::Semaphore;
 
 use crate::core::api::{self, ApiError, Caller};
 use crate::core::remote::feed::Feed;
+use crate::core::remote::uploads;
 use crate::core::session::calls::{self, Answer, Front};
 use crate::core::session::media::MediaError;
 use crate::core::session::routes::{self, Found};
@@ -48,12 +49,16 @@ const OPERATIONS: &[&str] = &[
     "smartFolder.create", "smartFolder.update", "smartFolder.delete",
     "tag.rename", "tag.setColor", "tag.merge", "tag.delete",
     "tagGroup.create", "tagGroup.update", "tagGroup.delete", "tagGroup.addTags", "tagGroup.removeTags",
-    "field.define",
+    "field.define", "field.rescan",
+    "item.add.fromUrls", "item.duplicate", "item.rotateFile",
 ];
+
+/// Those that wait for a download or for files being written, kept apart so they never hold up what a window shows.
+const SLOW: &[&str] = &["item.add.fromUrls", "item.duplicate", "item.rotateFile"];
 
 /// The holder's token, on every request.
 pub(super) const TOKEN: &str = "x-curio-token";
-/// The opening of the library a window's ids come from. A library opened again may be a restored backup, with other rows under the same ids.
+/// The opening of the library a window's ids come from (`library::note_opening`); a page can't put it in a header of its WebSocket, so there it is `?opened=`.
 const OPENED: HeaderName = HeaderName::from_static("x-curio-opened");
 
 /// The largest arguments a call may bring; a picture for a thumbnail comes inside them.
@@ -64,6 +69,8 @@ const PACK_FROM: usize = 2048;
 const CALLS: usize = 6;
 const GRID: usize = 6;
 const VIEWER: usize = 4;
+const UPLOADS: usize = 4;
+const SLOWS: usize = 6;
 
 /// How often a quiet connection is tried, so a device gone without a word is noticed.
 const PING: Duration = Duration::from_secs(25);
@@ -71,11 +78,13 @@ const PING: Duration = Duration::from_secs(25);
 const SEND: Duration = Duration::from_secs(10);
 
 #[derive(Clone)]
-struct Service {
-    host: Arc<dyn Shares>,
+pub(super) struct Service {
+    pub(super) host: Arc<dyn Shares>,
     calls: Arc<Semaphore>,
+    slow: Arc<Semaphore>,
     grid: Arc<Semaphore>,
     viewer: Arc<Semaphore>,
+    pub(super) uploads: Arc<Semaphore>,
 }
 
 /// Starts answering and gives the port.
@@ -85,12 +94,14 @@ pub(crate) fn start(host: Arc<dyn Shares>) -> std::io::Result<u16> {
     let port = listener.local_addr()?.port();
     let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).thread_name("remote").enable_all().build()?;
     let slots = |n| Arc::new(Semaphore::new(n));
-    let service = Service { host, calls: slots(CALLS), grid: slots(GRID), viewer: slots(VIEWER) };
+    let service = Service { host, calls: slots(CALLS), slow: slots(SLOWS), grid: slots(GRID), viewer: slots(VIEWER), uploads: slots(UPLOADS) };
     let app = Router::new()
         .route("/l/{library}/start", get(start_facts))
         .route("/l/{library}/call/{name}", post(call))
         .route("/l/{library}/media/{*path}", get(media))
         .route("/l/{library}/events", any(events))
+        .route("/l/{library}/uploads", post(uploads::begin))
+        .route("/l/{library}/uploads/{id}", get(uploads::state).patch(uploads::piece).delete(uploads::cancel))
         .layer(middleware::from_fn_with_state(service.clone(), admit))
         .layer(DefaultBodyLimit::max(MAX_CALL))
         .with_state(service);
@@ -109,10 +120,10 @@ pub(crate) fn start(host: Arc<dyn Shares>) -> std::io::Result<u16> {
 }
 
 /// Keeps a background holder from ending while something is being answered.
-struct Using(Arc<dyn Shares>);
+pub(super) struct Using(Arc<dyn Shares>);
 
 impl Using {
-    fn new(host: &Arc<dyn Shares>) -> Using {
+    pub(super) fn new(host: &Arc<dyn Shares>) -> Using {
         if let Some(a) = host.activity() {
             a.enter();
         }
@@ -130,11 +141,11 @@ impl Drop for Using {
 
 impl Service {
     fn opened(&self) -> String {
-        format!("{:x}-{:x}", self.host.me().opened, *self.host.session().lib_gen.lock())
+        self.host.session().with_lib(|l| Ok(l.ctx.openings.last().cloned().unwrap_or_default())).unwrap_or_default()
     }
 
     /// Runs `f` where a thread may stand still, once one of `slots` is free. A device that left while waiting costs nothing.
-    async fn work<T: Send + 'static>(&self, slots: &Arc<Semaphore>, f: impl FnOnce(&dyn Shares) -> T + Send + 'static) -> Option<T> {
+    pub(super) async fn work<T: Send + 'static>(&self, slots: &Arc<Semaphore>, f: impl FnOnce(&dyn Shares) -> T + Send + 'static) -> Option<T> {
         let slot = slots.clone().acquire_owned().await.ok()?;
         let using = Using::new(&self.host);
         tokio::task::spawn_blocking(move || {
@@ -146,7 +157,7 @@ impl Service {
     }
 }
 
-fn error(status: StatusCode, code: &str, message: &str) -> Response {
+pub(super) fn error(status: StatusCode, code: &str, message: &str) -> Response {
     (status, axum::Json(json!({"code": code, "message": message}))).into_response()
 }
 
@@ -157,18 +168,13 @@ async fn admit(State(s): State<Service>, req: Request, next: Next) -> Response {
         return StatusCode::FORBIDDEN.into_response();
     }
     let wanted = req.uri().path().split('/').nth(2).unwrap_or("");
-    if !s.host.session().library_id().is_some_and(|id| id.eq_ignore_ascii_case(wanted)) {
-        return error(StatusCode::MISDIRECTED_REQUEST, "library_closed", "This library isn't open here any more");
+    let seen = req.headers().get(OPENED).and_then(|v| v.to_str().ok()).or_else(|| req.uri().query()?.split('&').find_map(|q| q.strip_prefix("opened=")));
+    let known = s.host.session().with_lib(|l| Ok(l.ctx.library_id.eq_ignore_ascii_case(wanted).then(|| seen.is_none_or(|o| l.ctx.openings.iter().any(|x| x == o)))));
+    match known {
+        Ok(Some(true)) => next.run(req).await,
+        Ok(Some(false)) => error(StatusCode::CONFLICT, "reopened", "The library was replaced or Curio was updated, so its ids may mean other items"),
+        _ => error(StatusCode::MISDIRECTED_REQUEST, "library_closed", "This library isn't open here any more"),
     }
-    let opened = s.opened();
-    if req.headers().get(OPENED).is_some_and(|seen| seen.as_bytes() != opened.as_bytes()) {
-        return error(StatusCode::CONFLICT, "reopened", "The library was opened again");
-    }
-    let mut res = next.run(req).await;
-    if let Ok(v) = HeaderValue::from_str(&opened) {
-        res.headers_mut().insert(OPENED, v);
-    }
-    res
 }
 
 /// What a window needs before its first call, as the shell's `startup` gives it here.
@@ -220,7 +226,8 @@ async fn call(State(s): State<Service>, Path((_, name)): Path<(String, String)>,
         if args.get("library").is_some() || args.get("window").is_some() {
             return error(StatusCode::BAD_REQUEST, "bad_request", "Another device works on the library it opened");
         }
-        s.work(&s.calls, move |host| api::handle(host, &Caller::device(), op, args).map(|v| answered(Answer::Json(v.to_string()), pack)).map_err(|e: ApiError| json!(e))).await
+        let slots = if SLOW.contains(&op) { &s.slow } else { &s.calls };
+        s.work(slots, move |host| api::handle(host, &Caller::device(), op, args).map(|v| answered(Answer::Json(v.to_string()), pack)).map_err(|e: ApiError| json!(e))).await
     } else if let Some(c) = calls::find(&name) {
         s.work(&s.calls, move |host| c.run(&Front { session: host.session(), host }, &args).map(|a| answered(a, pack)).map_err(Value::from)).await
     } else {

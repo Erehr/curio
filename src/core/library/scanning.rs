@@ -262,6 +262,10 @@ pub(super) fn scanner_loop(mut db: Db, rx: Receiver<ScanJob>, self_tx: Sender<Sc
             }
             scan_one(db, &ctx, watcher, &self_tx, r.id, unsettled_tries, &shutdown);
         }
+        // files that came whole from other devices just before Curio ended
+        for up in ctx.uploads.waiting(&ctx.paths) {
+            let _ = self_tx.send(ScanJob::Run(Box::new(move |db, ctx| crate::core::import::uploads::add(db, ctx, &up))));
+        }
     };
     loop {
         if shutdown.load(Ordering::Relaxed) {

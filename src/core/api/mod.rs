@@ -144,6 +144,11 @@ impl Caller {
         Caller { kind: CallerKind::Plugin, name: p.manifest.name.clone(), perms: p.api_perms(), libraries: vec![], plugin: Some(p.manifest.id.clone()), token: None, paired: false, write_fields: p.manifest.write_fields.clone() }
     }
 
+    /// The person's window on another device, for which nothing may open on this computer.
+    pub(crate) fn elsewhere(&self) -> bool {
+        self.kind == CallerKind::Window && !self.may(Perm::Ui)
+    }
+
     pub fn may(&self, p: Perm) -> bool {
         self.perms.contains(&p)
     }

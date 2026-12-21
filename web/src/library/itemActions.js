@@ -7,6 +7,7 @@ import { invalidateItems } from './results.js'
 import { exportFiles as exportTo } from './lifecycle.js'
 import { loadDetail } from './selection.js'
 import { call, errorText } from '../platform/ipc.js'
+import { pickPicture } from '../platform/pageFiles.js'
 
 const ids = () => [...S.selected]
 
@@ -19,8 +20,8 @@ export function pasteTags() {
   edit.pasteTags(ids()).then(loadDetail)
 }
 export async function customThumb() {
-  const p = await call('pick', { kind: 'image' })
-  if (p) run('item.setThumbnail', { ids: ids(), path: p[0] }, t('library.thumbnailChanged'))
+  const picture = await pickPicture()
+  if (picture) run('item.setThumbnail', { ids: ids(), ...picture }, t('library.thumbnailChanged'))
 }
 export function clipboardThumb() {
   run('clipboard_thumbnail', { ids: ids() }, t('library.thumbnailChanged'))

@@ -239,7 +239,7 @@ function model() {
   list.push({ label: t('library.menu.items.pasteTags'), icon: 'clipboard-plus', shortcut: sc('tags.paste'), disabled: !S.copiedTags?.length, command: pasteTags })
   list.push({ label: t('library.menu.items.removeTags'), icon: 'bookmark-off', disabled: !hasTags, command: () => edit.clearTags(ids()) })
   list.push({ separator: true })
-  list.push({ label: t('library.menu.items.duplicate'), icon: 'copy-plus', shortcut: sc('item.duplicate'), visible: S.can.add, command: duplicate })
+  list.push({ label: t('library.menu.items.duplicate'), icon: 'copy-plus', shortcut: sc('item.duplicate'), command: duplicate })
   list.push({ label: t('library.menu.items.group'), icon: 'stack-push', visible: many, command: groupSelected })
   list.push({ label: t('library.menu.items.split'), icon: 'arrows-split-2', visible: anyParts, command: () => run('item.split', { ids: S.selected.filter((id) => S.items.get(id)?.parts > 0) }, t('library.menu.splitDone')) })
   list.push({ label: t('library.menu.items.allowGrouping'), icon: 'stack-2', visible: anySolo, command: () => run('item.allowGrouping', { ids: S.selected.filter((id) => S.items.get(id)?.solo) }) })
@@ -253,12 +253,12 @@ function model() {
   list.push({
     label: t('library.menu.items.more'), icon: 'dots',
     items: [
-      { label: t('library.menu.items.thumbFile'), icon: 'photo-edit', shortcut: sc('thumb.fromFile'), visible: S.can.files, command: customThumb },
+      { label: t('library.menu.items.thumbFile'), icon: 'photo-edit', shortcut: sc('thumb.fromFile'), command: customThumb },
       { label: t('library.menu.items.thumbClipboard'), icon: 'clipboard', shortcut: sc('thumb.fromClipboard'), visible: S.can.files, command: clipboardThumb },
       { separator: true },
       { label: t('library.menu.items.thumbRefresh'), icon: 'refresh', shortcut: sc('thumb.refresh'), command: refreshThumbs },
       { label: t('library.menu.items.refreshColors'), icon: 'palette', command: () => run('item.refreshPalette', { ids: ids() }, t('library.menu.colorsUpdated')) },
-      { label: t('library.menu.items.rescan'), icon: 'file-search', visible: S.can.manage, command: () => readMetadataAgain(ids()) },
+      { label: t('library.menu.items.rescan'), icon: 'file-search', command: () => readMetadataAgain(ids()) },
       { label: t('library.menu.items.replaceFile'), icon: 'file-import', visible: S.can.files && !many && !it?.read_only, command: replaceWithFile },
       { label: t('library.menu.items.locate'), icon: 'link', visible: S.can.files && !many && it && it.status !== 'Ok', command: () => run('relink', { id: first() }) },
       { label: t('library.menu.items.newSubfolder'), icon: 'folder-plus', visible: S.scope.kind === 'folder', command: () => startNewFolder(S.scope.id) },

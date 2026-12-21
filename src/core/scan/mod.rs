@@ -175,6 +175,7 @@ pub(crate) fn scanned(root: &Path, path: &Path, st: &filesystem::FileStat) -> Sc
     let dims = if kind == AssetKind::Image { extract::probe_dims(path, &ext) } else { None };
     let animated = matches!(ext.as_str(), "gif" | "webp" | "png" | "apng").then(|| extract::is_animated(path, &ext));
     ScannedFile {
+        uid: None,
         rel_path: filesystem::rel_to_db(rel),
         name: filesystem::name_of(path),
         ext,
