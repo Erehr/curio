@@ -43,14 +43,13 @@ export function itemDropText(target, n, sidebar, { shift = false, ctrl = false, 
   const id = Number(idStr)
   switch (kind) {
     case 'folder': {
-      const name = sidebar?.folders?.find((f) => f.id === id)?.name || t('app.drops.theFolder')
-      if (trashed) return t('app.drops.restore', { count: n, name })
-      if (ctrl) return t('app.drops.copy', { count: n, name })
-      if (!shift && movesIn(sidebar, root)) return t('app.drops.moveIn', { count: n, name })
-      const out = from != null && from !== id ? sidebar?.folders?.find((f) => f.id === from)?.name || t('app.drops.thisFolder') : null
-      if (!out) return t('app.drops.link', { count: n, name })
-      if (shift) return t('app.drops.linkKeeping', { count: n, name, from: out })
-      return t('app.drops.move', { count: n, name, from: out })
+      if (trashed) {
+        const name = sidebar?.folders?.find((f) => f.id === id)?.name || t('app.drops.theFolder')
+        return t('app.drops.restore', { count: n, name })
+      }
+      if (ctrl) return t('app.drops.copy')
+      if (shift) return t('app.drops.link')
+      return ''
     }
     case 'all': {
       if (trashed) return t('app.drops.restoreLibrary', { count: n })

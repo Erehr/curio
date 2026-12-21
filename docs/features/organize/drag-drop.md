@@ -68,6 +68,6 @@ Drag any selection out of Curio's grid onto your OS file manager, Photoshop, Ble
 
 ## Drop preview
 
-- While you drag inside Curio, an accent highlight marks valid drop targets, and a floating pill appears over a valid target naming the exact operation and count (for example *Move 4 items from Inbox to References* or *Remove 4 items from Inbox*).
+- While you drag inside Curio, an accent highlight marks valid drop targets. Dragging assets onto a folder shows no floating label unless ++shift++ (**Link**) or ++ctrl++ (**Copy**) is held; other targets (such as tags, Trash, **All** or locations) show a floating pill naming the operation.
 - When a copy drop hits filename collisions in the target folder, Curio asks once for the whole drop: **Keep both**, **Replace** (replaces the existing file's bytes while keeping its tags, notes and folders; old bytes go to the OS Recycle Bin or Trash) or **Skip**.
 - An asset in multiple folders has one hard link per folder under `<library>.curio/files/`. Editing, rotating or replacing the file updates every folder automatically without duplicating storage space.
