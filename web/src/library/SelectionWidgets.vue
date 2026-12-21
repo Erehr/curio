@@ -24,7 +24,7 @@ const kindsText = computed(() => (viewSum.value?.kinds || []).map((k) => t(`insp
     <FieldEditor batch :ids="ids()" />
     <template v-if="S.scope.kind === 'trash'">
       <button class="add-btn" @click="edit.trash(ids(), false)"><AppIcon name="restore" /> {{ $t('inspector.batch.restore') }}</button>
-      <button class="add-btn danger" @click="edit.purge(ids())"><AppIcon name="trash-x" /> {{ $t('inspector.batch.purge') }}</button>
+      <button v-if="S.can.manage" class="add-btn danger" @click="edit.purge(ids())"><AppIcon name="trash-x" /> {{ $t('inspector.batch.purge') }}</button>
     </template>
     <button v-else class="add-btn danger" @click="edit.trash(ids(), true)"><AppIcon name="trash" /> {{ $t('inspector.batch.trash') }}</button>
   </div>

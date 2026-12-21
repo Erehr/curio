@@ -38,6 +38,7 @@ Curio runs on a native Rust and SQLite engine with a Tauri 2 desktop window. You
 
 ### Libraries & Storage
 - **Multiple libraries and windows**: Keep separate `.curio` libraries for design, photography, 3D or personal archives, and open multiple libraries or standalone asset windows side by side.
+- **Libraries on other devices**: Open a library in a browser on your phone, tablet or another computer, over your home network or a VPN, with a sign-in for each device. Off by default.
 - **Indexed Locations**: Watch existing folders on local disks, removable drives or mounted shares with live filesystem updates, offline status tracking and root relocation.
 - **Managed hard-link store**: Placing an asset in multiple library folders creates hard links inside `files/` instead of duplicating bytes on disk, backed by a crash-safe placement journal and recovery tools.
 - **Transfers and backups**: Copy or move assets between indexed locations, managed storage and other libraries while keeping tags, folders, custom fields and grouped files. Schedule automatic database backups with retention limits and restore.

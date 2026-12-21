@@ -27,6 +27,7 @@ import SettingsPageAutoImport from './SettingsPageAutoImport.vue'
 import SettingsPageGrouping from './SettingsPageGrouping.vue'
 import SettingsPageFields from './SettingsPageFields.vue'
 import SettingsPagePlugins from './SettingsPagePlugins.vue'
+import SettingsPageSharing from './SettingsPageSharing.vue'
 import SettingsPageApi from './SettingsPageApi.vue'
 import SettingsPageMcp from './SettingsPageMcp.vue'
 import SettingsPageAbout from './SettingsPageAbout.vue'
@@ -66,12 +67,14 @@ async function switchLibrary(path) {
 }
 
 // each is made when first shown and keeps its state while another shows, as long as Settings is open; Fields and Auto-Import start afresh, and with each library
-const PAGES = { general: SettingsPageGeneral, notifications: SettingsPageNotifications, appearance: SettingsPageAppearance, layout: SettingsPageLayout, controls: SettingsPageControls, preview: SettingsPagePreview, shortcuts: SettingsPageShortcuts, storage: SettingsPageStorage, backup: SettingsPageBackup, grouping: SettingsPageGrouping, plugins: SettingsPagePlugins, api: SettingsPageApi, mcp: SettingsPageMcp, about: SettingsPageAbout }
+const PAGES = { general: SettingsPageGeneral, notifications: SettingsPageNotifications, appearance: SettingsPageAppearance, layout: SettingsPageLayout, controls: SettingsPageControls, preview: SettingsPagePreview, shortcuts: SettingsPageShortcuts, storage: SettingsPageStorage, backup: SettingsPageBackup, grouping: SettingsPageGrouping, plugins: SettingsPagePlugins, sharing: SettingsPageSharing, api: SettingsPageApi, mcp: SettingsPageMcp, about: SettingsPageAbout }
+// those about the library or this computer aren't for a browser
+const MANAGING = new Set(['storage', 'backup', 'autoimport', 'grouping', 'fields', 'plugins', 'sharing', 'api', 'mcp'])
 const NAV_GROUPS = [
   { id: 'preferences', items: [['general', 'settings'], ['notifications', 'bell'], ['appearance', 'palette'], ['layout', 'layout-grid'], ['controls', 'adjustments-horizontal'], ['preview', 'eye'], ['shortcuts', 'command']] },
   { id: 'files', items: [['storage', 'database'], ['backup', 'history'], ['autoimport', 'download'], ['grouping', 'stack-2'], ['fields', 'forms']] },
-  { id: 'extensions', items: [['plugins', 'puzzle'], ['api', 'api'], ['mcp', 'plug'], ['about', 'info-circle']] },
-]
+  { id: 'extensions', items: [['plugins', 'puzzle'], ['sharing', 'devices'], ['api', 'api'], ['mcp', 'plug'], ['about', 'info-circle']] },
+].map((g) => ({ ...g, items: g.items.filter(([id]) => S.can.manage || !MANAGING.has(id)) })).filter((g) => g.items.length)
 const PAGE_IDS = NAV_GROUPS.flatMap((g) => g.items.map((n) => n[0]))
 const label = (id) => (PAGE_IDS.includes(id) ? t(`settings.pages.${id}`) : '')
 const groupVisible = (g) => !searching.value || g.items.some((n) => hits.value[n[0]])
@@ -184,7 +187,7 @@ function askReset() {
     ok: async () => {
       resetSettings()
       for (const fn of resets) fn()
-      await setCfg({ gpu: true, closeToTray: true, linkPreviews: false, mcpEnabled: false, mcpDisabled: [] })
+      if (S.can.manage) await setCfg({ gpu: true, closeToTray: true, linkPreviews: false, mcpEnabled: false, mcpDisabled: [] })
       toast(t('settings.reset.done'))
     },
   }

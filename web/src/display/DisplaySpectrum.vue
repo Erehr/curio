@@ -294,7 +294,7 @@ function dbl(e, i, id) {
   i = liveIndex(i, id)
   if (i < 0) return
   selectOnly(id, i)
-  if (S.ui.doubleClick === 'app') openItem(id, 'open')
+  if (S.ui.doubleClick === 'app' && S.can.files) openItem(id, 'open')
   else openViewer(i, id)
 }
 function dragItems(e, i, id) {
@@ -320,7 +320,7 @@ function dragItems(e, i, id) {
     onEnd: () => (S.drag = null),
     accept: (t) => acceptItemDrop(t, { from, root, trashed, uncategorized, sidebar: S.sidebar }),
     describe: (target, mods) => itemDropText(target, ids().length, S.sidebar, { shift: mods?.shift, ctrl: mods?.ctrl, from, root, trashed }),
-    onLeaveWindow: () => call('start_drag', { ids: ids() }).catch((err) => toast(errorText(err), 'error')),
+    onLeaveWindow: () => S.can.files && call('start_drag', { ids: ids() }).catch((err) => toast(errorText(err), 'error')),
   })
 }
 function context(e, i, id) {
@@ -360,7 +360,7 @@ function pan(e) {
     if (i == null) return
     const id = idAt(i)
     if (S.ui.middleClick === 'window') unreadable(id) || call('open_item_window', { ids: [id] }).catch((err) => toast(errorText(err), 'error'))
-    else if (S.ui.middleClick === 'app') openItem(id, 'open')
+    else if (S.ui.middleClick === 'app' && S.can.files) openItem(id, 'open')
   }
   dragOff = () => {
     window.removeEventListener('pointermove', move)

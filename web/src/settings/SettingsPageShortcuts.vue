@@ -8,7 +8,7 @@ import { saveUi } from '../app/preferences.js'
 import { toast } from '../app/notify.js'
 import { localizeContrib } from '../plugins/pluginText.js'
 import { call } from '../platform/ipc.js'
-import { ACTIONS, DEFAULT_KEYS, actionName, comboOf, groupName } from '../app/shortcuts.js'
+import { ACTIONS, DEFAULT_KEYS, actionName, canDo, comboOf, groupName } from '../app/shortcuts.js'
 import { actionDefaultKey, actionKeyId, keyHolders, viewerKeyId } from '../plugins/pluginActions.js'
 import { saveActions } from '../actions/actions.js'
 import AppIcon from '../shared/AppIcon.vue'
@@ -61,7 +61,7 @@ watch(() => shown('shortcuts'), (on) => {
   if (on) call('contributions').then(localizeContrib).then((c) => (pluginContrib.value = { actions: (c.actions || []).filter((a) => a.where.some((w) => w !== 'step')), viewerKeys: c.viewerKeys || [], names: c.names || {} })).catch(() => {})
 }, { immediate: true })
 const scRows = computed(() => [
-  ...ACTIONS.map(([id, group]) => ({ id, group: groupName(group), label: actionName(id), def: DEFAULT_KEYS[id] || '' })),
+  ...ACTIONS.filter(([id]) => canDo(id)).map(([id, group]) => ({ id, group: groupName(group), label: actionName(id), def: DEFAULT_KEYS[id] || '' })),
   ...pluginContrib.value.actions.map((a) => ({ id: actionKeyId(a), group: pluginContrib.value.names[a.plugin] || a.plugin, label: a.title.replace(/…$/, ''), def: actionDefaultKey(a, S.ui.keys) })),
   ...pluginContrib.value.viewerKeys.map((k) => ({ id: viewerKeyId(k), group: t('settings.shortcuts.pluginViewer', { plugin: pluginContrib.value.names[k.plugin] || k.plugin }), label: k.title, def: k.key || '' })),
   ...(S.actions || []).map((a) => ({ id: `action:${a.id}`, group: t('settings.shortcuts.yourActions'), label: a.name, def: '', mine: true })),

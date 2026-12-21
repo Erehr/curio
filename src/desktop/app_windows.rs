@@ -90,10 +90,10 @@ pub(super) async fn window_shown(window: tauri::WebviewWindow, state: tauri::Sta
     Ok(())
 }
 
-/// Closing a window with a library open only hides it, while the setting is on.
+/// Closing a window with a library open only hides it, while the setting is on or it is the last one and other devices use this computer's libraries.
 pub(super) fn keeps_running(app: &tauri::AppHandle) -> bool {
     let st = app.state::<AppState>();
-    st.db_path.read().is_some() && load_config().close_to_tray
+    st.db_path.read().is_some() && (load_config().close_to_tray || (crate::core::remote::sharing::load().on && other_holders(true).is_empty()))
 }
 
 /// The other processes of this app holding a library: with `windows`, only those with a window rather than background holders.

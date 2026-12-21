@@ -117,17 +117,7 @@ const CONFIG_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// Windows are separate processes sharing `app.json`: the one that holds this lock file is the one changing it. Where the file system has no locks, each process keeps its own changes in order.
 fn lock_config(dir: &Path) -> Result<Option<std::fs::File>, String> {
-    let _ = std::fs::create_dir_all(dir);
-    let Ok(file) = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(dir.join("app.json.lock")) else { return Ok(None) };
-    let started = std::time::Instant::now();
-    loop {
-        match file.try_lock() {
-            Ok(()) => return Ok(Some(file)),
-            Err(std::fs::TryLockError::Error(_)) => return Ok(None),
-            Err(std::fs::TryLockError::WouldBlock) if started.elapsed() > CONFIG_WAIT => return Err("Settings not saved: another Curio window is still changing them".into()),
-            Err(std::fs::TryLockError::WouldBlock) => std::thread::sleep(std::time::Duration::from_millis(5)),
-        }
-    }
+    crate::core::system::filesystem::lock_for_change(&dir.join("app.json.lock"), CONFIG_WAIT).map_err(|_| "Settings not saved: another Curio window is still changing them".into())
 }
 
 /// Loads, changes and saves `app.json` with no other window changing it meanwhile. `f` mustn't call another window, which may be waiting to change it too.

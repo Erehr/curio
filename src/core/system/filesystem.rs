@@ -39,6 +39,37 @@ pub fn write_whole(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     })
 }
 
+/// As `write_whole`, for a file with a secret in it: on Unix only this user may read it.
+pub fn write_private(path: &Path, data: &[u8]) -> std::io::Result<()> {
+    let tmp = path.with_extension(format!("{}.{:016x}.tmp", std::process::id(), fastrand::u64(..)));
+    let mut open = fs::OpenOptions::new();
+    open.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut open, 0o600);
+    // closed before it is renamed
+    let wrote = open.open(&tmp).and_then(|mut f| std::io::Write::write_all(&mut f, data));
+    wrote.and_then(|_| fs::rename(&tmp, path)).inspect_err(|_| {
+        let _ = fs::remove_file(&tmp);
+    })
+}
+
+/// The lock file `path` for a change that other processes make too, waiting for theirs; `None` where the file system has no locks, `Err` when it took longer than `wait`.
+pub fn lock_for_change(path: &Path, wait: std::time::Duration) -> Result<Option<fs::File>, ()> {
+    if let Some(d) = path.parent() {
+        let _ = fs::create_dir_all(d);
+    }
+    let Ok(file) = fs::OpenOptions::new().create(true).truncate(false).write(true).open(path) else { return Ok(None) };
+    let started = std::time::Instant::now();
+    loop {
+        match file.try_lock() {
+            Ok(()) => return Ok(Some(file)),
+            Err(fs::TryLockError::Error(_)) => return Ok(None),
+            Err(fs::TryLockError::WouldBlock) if started.elapsed() > wait => return Err(()),
+            Err(fs::TryLockError::WouldBlock) => std::thread::sleep(std::time::Duration::from_millis(5)),
+        }
+    }
+}
+
 /// What a directory listing says of a file, without opening it (Windows lists sizes and times with the names); `file_key`, which opens the file, is left for `file_key`.
 pub fn listed(md: &fs::Metadata) -> FileStat {
     FileStat { size: md.len(), mtime: to_ms(md.modified()), ctime: to_ms(md.created()), file_key: None, is_dir: md.is_dir() }

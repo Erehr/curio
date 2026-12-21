@@ -19,6 +19,7 @@ use crate::core::model::*;
 use crate::core::plugins;
 use crate::desktop::protocol::APP_ORIGIN;
 use crate::core::session::media;
+use crate::core::system::net;
 use crate::desktop::protocol::serve_file_for;
 use crate::desktop::process::new_token;
 use crate::desktop::api_host::window_call;
@@ -79,11 +80,6 @@ fn prune_oldest<T>(map: &mut std::collections::HashMap<String, T>, cap: usize, a
 
 /// Tokens kept for `item.fileUrl` addresses; past this the oldest go.
 const FRAME_TOKENS: usize = 4096;
-
-/// A file name as one segment of an address.
-fn url_segment(s: &str) -> String {
-    s.bytes().map(|b| if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'~') { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
-}
 
 impl api::Host for FrameHost {
     fn library(&self) -> Option<PathBuf> {
@@ -147,7 +143,7 @@ impl api::Host for FrameHost {
                 }
                 t.own_names.push(name.clone());
             }
-            return Some(format!("{}/{}/~item/{token}/{}", plugin_origin(&self.plugin), self.plugin, url_segment(&name)));
+            return Some(format!("{}/{}/~item/{token}/{}", plugin_origin(&self.plugin), self.plugin, net::url_segment(&name)));
         }
         let token = new_token();
         if map.len() >= FRAME_TOKENS {
@@ -155,7 +151,7 @@ impl api::Host for FrameHost {
             map.retain(|_, t| t.seq >= floor);
         }
         map.insert(token.clone(), FileToken { plugin: self.plugin.clone(), item, lib_gen, siblings, seq, own_names: vec![name.clone()] });
-        Some(format!("{}/{}/~item/{token}/{}", plugin_origin(&self.plugin), self.plugin, url_segment(&name)))
+        Some(format!("{}/{}/~item/{token}/{}", plugin_origin(&self.plugin), self.plugin, net::url_segment(&name)))
     }
     fn page_write(&self, w: api::PageWrite) -> Option<String> {
         let st = self.app.0.state::<AppState>();

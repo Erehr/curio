@@ -97,6 +97,12 @@ export const ACTIONS = [
   ['app.quit', 'app', 'Ctrl+Q', true],
 ]
 
+// what an action needs of the window beyond showing the library (S.can); the rest work anywhere
+const NEEDS = { 'thumb.fromFile': 'files', 'thumb.fromClipboard': 'files', 'player.copyFrame': 'files', 'player.saveFrame': 'files', 'item.openExternal': 'files', 'item.reveal': 'files', 'item.copy': 'files', 'item.copyPath': 'files', 'item.export': 'files', 'item.duplicate': 'add', 'item.paste': 'add', 'links.add': 'windows', 'app.quit': 'windows' }
+
+/** Whether this window can do an action at all. */
+export const canDo = (id) => !NEEDS[id] || S.can[NEEDS[id]]
+
 // a Mac's delete key is Backspace, and Finder moves to the Trash with Command+Delete
 const MAC_KEYS = { 'item.trash': 'Ctrl+Backspace' }
 
@@ -139,12 +145,12 @@ export function normalise(combo) {
   return [...mods, key.length === 1 ? key.toUpperCase() : key].join('+')
 }
 
-/** The action bound to this event, if any. */
+/** The action bound to this event, if any; one this window can't do leaves its keys to the browser. */
 export function actionFor(e, keys) {
   const c = comboOf(e)
   if (!c) return null
   for (const [id] of ACTIONS) {
-    if (normalise(keys[id] ?? DEFAULT_KEYS[id]) === c) return id
+    if (canDo(id) && normalise(keys[id] ?? DEFAULT_KEYS[id]) === c) return id
   }
   return null
 }

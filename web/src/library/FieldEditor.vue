@@ -10,6 +10,7 @@ import { S } from '../app/state.js'
 import { edit } from './edits.js'
 import { toast } from '../app/notify.js'
 import { call } from '../platform/ipc.js'
+import { copyText } from '../platform/clipboard.js'
 import { filterByField } from './navigation.js'
 import { fieldFitsAsset, filterKindOf, formatFieldText, groupFields, indexedFields } from '../filters/query.js'
 import AppIcon from '../shared/AppIcon.vue'
@@ -90,7 +91,7 @@ function addChip() {
   if (parts.length) commit([...chips.value, ...parts])
 }
 const copy = (s = current.value) => {
-  navigator.clipboard?.writeText(s)
+  copyText(s).catch(() => {})
   toast(t('inspector.copied'), 'info', 750)
 }
 const openUrl = (u) => u && call('open_url', { url: u })

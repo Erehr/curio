@@ -186,6 +186,9 @@ pub(super) const RELAUNCH_WAIT: Duration = Duration::from_secs(15);
 /// A background holder with nothing to do ends after this long.
 const HOLDER_IDLE: Duration = Duration::from_secs(60);
 
+/// A library other devices use is kept longer, so one put down for a moment doesn't open it anew.
+const SHARED_IDLE: Duration = Duration::from_secs(600);
+
 const HOLDER_CHECK: Duration = Duration::from_secs(5);
 
 /// Showing the window and ending a background holder exclude each other.
@@ -234,7 +237,8 @@ pub(super) fn end_when_idle(app: &tauri::AppHandle) {
         if !app.state::<AppState>().me.lock().background {
             return;
         }
-        if end_holding(&app, HOLDER_IDLE) {
+        let shared = app.state::<AppState>().service.lock().is_some();
+        if end_holding(&app, if shared { SHARED_IDLE } else { HOLDER_IDLE }) {
             logging::info("background holder idle; ending");
             app.exit(0);
             return;

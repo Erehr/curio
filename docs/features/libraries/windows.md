@@ -95,17 +95,20 @@ flowchart LR
 
 This keeps `library.db`, its SQLite WAL journal and thumbnail caches on local storage with reliable OS file locking while sharing the media files over the network.
 
-## Single-PC limit
+## Two computers
 
-!!! warning "Do not open one `.curio` library simultaneously from two computers"
-    Opening one `.curio` library from two computers at the same time is **unsupported** and risks database corruption. Do not store an active library on a network share (SMB/NFS) or cloud-sync folder (Dropbox, OneDrive, Syncthing or Google Drive) for concurrent access.
+To use one library from several devices at once, let one computer keep it and open it from the others in a browser. See [Other devices](sharing.md).
+
+!!! warning "Do not open one `.curio` folder from two computers at the same time"
+    Two copies of Curio working on the same `.curio` folder over a network share or sync folder is **unsupported** and risks database corruption. Do not store an active library on a network share (SMB/NFS) or cloud-sync folder (Dropbox, OneDrive, Syncthing or Google Drive) for concurrent access.
 
 Network filesystems have unreliable advisory locking and caching for SQLite WAL mode, and sync tools can create conflicted copies of `library.db` and `library.db-wal`. If Curio detects that a library folder is stored on a network volume, it shows a startup warning advising you to move the library to a local drive.
 
-To work with one `.curio` library across two computers sequentially, quit Curio completely on the first computer and let syncing finish before opening the library on the second computer.
+To move between two computers with a copy of the folder instead, quit Curio completely on the first computer and let syncing finish before opening the library on the second computer.
 
 ## Related
 
 - [Create and manage libraries](manage.md): Library switcher, renaming and moving libraries.
 - [Add and manage locations](locations.md): Working with mounted network shares and offline drives.
+- [Other devices](sharing.md): Open a library from a phone, tablet or another computer.
 - [Choose a library or window (API)](../../api/connect/routing.md): How the router process forwards API calls across windows and background holders.

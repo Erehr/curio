@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, onBeforeUnmount, provide, ref, watch } from 'vue'
 import { S } from './app/state.js'
+import { remote } from './platform/webBridge.js'
 import { L, shownL, activeZone, dockSide, currentAspect, liveScreen } from './layout/arrangement.js'
 import { cardFieldsFor } from './display/listColumns.js'
 import { saveUi } from './app/preferences.js'
@@ -16,6 +17,7 @@ import ItemViewer from './viewer/ItemViewer.vue'
 import TagsView from './tags/TagsView.vue'
 import { startDownloads } from './tools/downloads.js'
 import WelcomeScreen from './library/WelcomeScreen.vue'
+import RemoteStart from './library/RemoteStart.vue'
 import SettingsWindow from './settings/SettingsWindow.vue'
 import TheDialogs from './app/TheDialogs.vue'
 import TagFolderPicker from './tags/TagFolderPicker.vue'
@@ -118,7 +120,7 @@ const rightPaneWidth = computed(() => {
 })
 // The window's controls sit in a strip above the pane at the window's right edge when it is full width; down to its icons, or with no pane there, they end the toolbar and the icons start at the top.
 const controlsOver = computed(() => {
-  if (S.ui.windowButtons === false) return false
+  if (S.ui.windowButtons === false || remote) return false
   if (showLibrary.value && lay.value.libraryDock === 'right') return !compact.value
   if (showInspector.value && side.value === 'right') return !inspectorRail.value
   return false
@@ -254,8 +256,11 @@ void currentAspect
 </script>
 
 <template>
+  <!-- a browser that has no library to show yet -->
+  <RemoteStart v-if="S.remoteStart" />
+
   <!-- "Open in New Window": just the item -->
-  <div v-if="S.ready && S.itemWindow" class="app"><main class="center viewing" style="--controls-pad: var(--wc-width, 0px)"><LayoutZone name="toolbar" mode="bar" class="top-zone" data-window-drag /><div class="content"><ItemViewer v-if="S.viewer" /></div></main><TheDialogs /><PageOverlay /><WindowControls /><TheToasts /></div>
+  <div v-else-if="S.ready && S.itemWindow" class="app"><main class="center viewing" style="--controls-pad: var(--wc-width, 0px)"><LayoutZone name="toolbar" mode="bar" class="top-zone" data-window-drag /><div class="content"><ItemViewer v-if="S.viewer" /></div></main><TheDialogs /><PageOverlay /><WindowControls /><TheToasts /></div>
 
   <!-- a Window plugin's page -->
   <PluginWindow v-else-if="S.ready && S.pluginWindow" />

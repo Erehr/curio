@@ -928,6 +928,49 @@
         "icon": "Icon"
       }
     },
+    "sharing": {
+      "title": "Your other devices",
+      "enable": "Share libraries",
+      "about": "Opens the libraries you choose in a browser on your phone, tablet or another computer. The files stay on this one.",
+      "status": {
+        "on": "Active",
+        "starting": "Starting",
+        "failed": "Can't start"
+      },
+      "portTaken": "Port {port} can't be used: {problem}. Choose another port or close the program using it.",
+      "network": "Home network",
+      "networkHint": "Lets devices on the same network connect. The connection isn't encrypted, so use it only on a network you trust.",
+      "firewall": "If Windows Firewall asks, allow private networks.",
+      "address": "Secure address",
+      "addressHint": "The https address of a VPN service or proxy that leads to port {port} on this computer, for use away from home.",
+      "name": "Name shown on devices",
+      "autostartHint": "Devices can connect only while Curio is running here.",
+      "libraries": "Libraries",
+      "noLibraries": "Libraries appear here once opened.",
+      "onlyHere": "Only browsers on this computer can connect. Turn on \"Home network\" or enter a \"Secure address\" to reach it from other devices.",
+      "devices": {
+        "title": "Devices",
+        "none": "No devices yet.",
+        "seen": "Last connected {date}",
+        "until": "needs a new code after {date}"
+      },
+      "add": {
+        "label": "Add device",
+        "qr": "QR code of the link",
+        "how": "Scan this with the device's camera, or open the address in its browser and type the code.",
+        "howHere": "Open the address in a browser on this computer and type the code.",
+        "address": "Address",
+        "copy": "Copy sign-in link",
+        "copied": "Sign-in link copied. It works once.",
+        "left": "Valid for {time}, for one device",
+        "done": "{name} signed in",
+        "over": "The code is no longer valid"
+      },
+      "remove": {
+        "title": "Remove \"{name}\"?",
+        "body": "It loses access at once and needs a new code to sign in again."
+      }
+    },
     "shortcuts": {
       "pluginViewer": "{plugin} viewer",
       "yourActions": "Your actions",
@@ -1093,6 +1136,7 @@
       "grouping": "Grouped files",
       "fields": "Fields",
       "plugins": "Plugins",
+      "sharing": "Sharing",
       "api": "API",
       "mcp": "MCP",
       "about": "About"
@@ -2321,6 +2365,7 @@
       },
       "grouped": "Grouped as one item",
       "openThese": "Open these in a window",
+      "openTheseTab": "Open these in a new tab",
       "ratingNone": "No rating",
       "sidecars": {
         "title": "Write sidecar files next to originals?",
@@ -2343,9 +2388,11 @@
       },
       "items": {
         "openWindow": "Open in a window",
+        "openTab": "Open in a new tab",
         "showInFolder": "Show in folder",
         "openExternal": "Open with default app",
         "openIn": "Open with",
+        "download": "Download",
         "reveal": "Show in file manager",
         "openHere": "Open here",
         "openBrowser": "Open in browser",
@@ -2424,6 +2471,21 @@
       "open": "Open an existing library",
       "drop": "You can also drop folders or files onto this window.",
       "safeMode": "Safe mode: customisations are off."
+    },
+    "remote": {
+      "howTo": "On that computer, open \"Settings\", then \"Sharing\", choose \"Add device\" and type the code shown there.",
+      "code": "Code",
+      "thisDevice": "Name of this device",
+      "deviceName": "{browser} on {system}",
+      "signIn": "Sign in",
+      "wrongCode": "That isn't the code shown. {count} try left. | That isn't the code shown. {count} tries left.",
+      "noInvite": "The code is no longer valid. Choose \"Add device\" again for a new one.",
+      "noLibraries": "No libraries are shared yet. Choose them on that computer in \"Settings\", under \"Sharing\".",
+      "notThere": "Not available",
+      "refresh": "Refresh",
+      "cantOpen": "The library can't be opened",
+      "unreachable": "The computer with this library can't be reached. Make sure it is on and Curio is running.",
+      "retry": "Try again"
     }
   },
   "sidebar": {
@@ -2544,6 +2606,7 @@
       "subfolders": "Show subfolder contents",
       "importEagle": "Import Eagle library",
       "addEagle": "Add Eagle library as location",
+      "signOut": "Sign out",
       "quit": "Quit Curio"
     },
     "access": {
@@ -2627,7 +2690,11 @@
       "title": "Empty the trash?",
       "body": "Imported copies go to the Recycle Bin; linked files stay on disk."
     },
-    "heading": "{name} ({n})"
+    "heading": "{name} ({n})",
+    "signOut": {
+      "title": "Sign out?",
+      "body": "This device needs a new code to open these libraries again."
+    }
   },
   "tags": {
     "picker": {

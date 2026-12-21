@@ -1055,6 +1055,9 @@ dependencies = [
  "gtk",
  "hayro",
  "hayro-syntax",
+ "hyper",
+ "hyper-util",
+ "if-addrs",
  "image",
  "imagesize",
  "jpeg-decoder",
@@ -1072,6 +1075,7 @@ dependencies = [
  "opener",
  "parking_lot",
  "png 0.17.16",
+ "qrcodegen",
  "rawler",
  "regex",
  "resvg",
@@ -2639,6 +2643,16 @@ checksum = "cb68373c0d6620ef8105e855e7745e18b0d00d3bdb07fb532e434244cdb9a714"
 dependencies = [
  "icu_normalizer",
  "icu_properties",
+]
+
+[[package]]
+name = "if-addrs"
+version = "0.16.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "66e27d2dfde140aa27f47efd755d684f7149e8144084b1ccca0c09870b1fca05"
+dependencies = [
+ "libc",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -4353,6 +4367,12 @@ checksum = "7f6d64c71eb498fe9eae14ce4ec935c555749aef511cca85b5568910d6e48001"
 dependencies = [
  "bytemuck",
 ]
+
+[[package]]
+name = "qrcodegen"
+version = "1.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4339fc7a1021c9c1621d87f5e3505f2805c8c105420ba2f2a4df86814590c142"
 
 [[package]]
 name = "quick-error"

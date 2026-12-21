@@ -3,6 +3,7 @@ import InputText from 'openvue/inputtext'
 import InputGroup from 'openvue/inputgroup'
 import Button from 'openvue/button'
 import Tag from 'openvue/tag'
+import { copyText } from '../platform/clipboard.js'
 import AppIcon from '../shared/AppIcon.vue'
 import { S } from '../app/state.js'
 import { toast } from '../app/notify.js'
@@ -11,7 +12,7 @@ import logo from '../../icons/logo.svg'
 
 async function copyDir() {
   if (!S.startup.configDir) return
-  await navigator.clipboard.writeText(S.startup.configDir)
+  await copyText(S.startup.configDir)
   toast(t('settings.about.pathCopied'))
 }
 </script>
@@ -32,7 +33,7 @@ async function copyDir() {
   <section class="s-section">
     <div class="s-section-head"><span class="s-section-title">{{ $t('settings.about.detailsTitle') }}</span></div>
     <div class="s-card">
-      <div class="s-row">
+      <div v-if="S.can.files" class="s-row">
         <div class="s-meta"><span class="s-label">{{ $t('settings.about.configDir') }}</span></div>
         <div class="s-ctrl w-lg">
           <InputGroup>

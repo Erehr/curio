@@ -14,6 +14,7 @@ import { afterOpen } from '../app/boot.js'
 import { requestSearch } from '../library/results.js'
 import { toggleOnTop } from '../app/windowChrome.js'
 import { call, errorText } from '../platform/ipc.js'
+import { remote, signOut } from '../platform/webBridge.js'
 import { beginDrag, finalIndex } from '../app/dragDrop.js'
 import { parseLocationTarget, isFullLocation, dirDropText } from '../app/drops.js'
 import { fmtSize } from '../library/itemSelectors.js'
@@ -78,7 +79,7 @@ const quick = computed(() => {
 // this widget, when it is one of the views above
 const trashItems = () => [{ label: t('sidebar.trash.empty'), icon: 'trash-x', command: () => (S.dialogs.confirm = { title: t('sidebar.trash.title'), body: t('sidebar.trash.body'), ok: () => run('item.purge', { all: true }) }) }]
 const recentItems = () => [{ label: t('sidebar.recent.clear'), icon: 'trash-x', disabled: !(S.sidebar.counts?.recent > 0), command: () => run('clear_used') }]
-const quickMenu = (kind) => (kind === 'trash' ? trashItems() : kind === 'recent' ? recentItems() : null)
+const quickMenu = (kind) => (kind === 'trash' ? S.can.manage && trashItems() : kind === 'recent' ? recentItems() : null)
 // a View plugin's page is a view like All tags
 const viewItem = (v) => ({ kind: `view:${v.plugin}/${v.id}`, label: v.title, icon: v.icon || 'puzzle', pluginView: true })
 const qItem = computed(() => {
@@ -123,7 +124,7 @@ const refreshLibMenus = () => {
 const libItems = () => {
   refreshLibraries()
   return [
-    ...libraries.value.map((l, i) => ({ label: l.name, icon: l.icon || 'books', color: l.color, current: l.current, command: () => libClick(l), more: libOptions(l), drop: 'lib:' + i, drag: (e, row) => dragLib(e, l, i, refreshLibMenus, row) })),
+    ...libraries.value.map((l, i) => ({ label: l.name, icon: l.icon || 'books', color: l.color, current: l.current, command: () => libClick(l), ...(S.can.manage && { more: libOptions(l), drop: 'lib:' + i, drag: (e, row) => dragLib(e, l, i, refreshLibMenus, row) }) })),
     { separator: true },
     ...libAddItems(),
   ]
@@ -148,22 +149,25 @@ const addItems = () => [
 function exportSel(kind) {
   run('export', { kind, ids: S.selected.length ? [...S.selected] : Array.from(new Set(S.results.ids)) })
 }
+// this device needs a new invitation afterwards
+const askSignOut = () => (S.dialogs.confirm = { title: t('sidebar.signOut.title'), body: t('sidebar.signOut.body'), okLabel: t('sidebar.menu.signOut'), ok: signOut })
 const mainItems = () => [
   { label: t('sidebar.menu.settings'), icon: 'settings', shortcut: shortcutLabel(S.ui.keys, 'app.settings'), command: () => openPrefs() },
   { label: t('sidebar.menu.editLayout'), icon: 'layout-board', command: () => (S.customize = true) },
-  { label: t('sidebar.menu.fields'), icon: 'forms', command: () => { openPrefs('fields') } },
-  { label: t('sidebar.menu.plugins'), icon: 'puzzle', command: () => { openPrefs('plugins') } },
-  { label: t('sidebar.menu.duplicates'), icon: 'copy-check', command: () => openTool('duplicates') },
-  { label: t('sidebar.menu.downloads'), icon: 'world-download', shortcut: shortcutLabel(S.ui.keys, 'links.add'), command: () => openDownloads() },
+  { label: t('sidebar.menu.fields'), icon: 'forms', visible: S.can.manage, command: () => { openPrefs('fields') } },
+  { label: t('sidebar.menu.plugins'), icon: 'puzzle', visible: S.can.manage, command: () => { openPrefs('plugins') } },
+  { label: t('sidebar.menu.duplicates'), icon: 'copy-check', visible: S.can.windows, command: () => openTool('duplicates') },
+  { label: t('sidebar.menu.downloads'), icon: 'world-download', shortcut: shortcutLabel(S.ui.keys, 'links.add'), visible: S.can.windows, command: () => openDownloads() },
   { separator: true },
-  { label: t('sidebar.menu.newWindow'), icon: 'app-window', command: () => newWindow() },
-  { label: t('sidebar.menu.onTop'), icon: 'pin', checked: S.onTop, command: toggleOnTop },
+  { label: t('sidebar.menu.newWindow'), icon: 'app-window', visible: S.can.windows, command: () => newWindow() },
+  { label: t('sidebar.menu.onTop'), icon: 'pin', checked: S.onTop, visible: S.can.windows, command: toggleOnTop },
   { separator: true },
-  { label: t('sidebar.menu.exportJson'), icon: 'file-export', command: () => exportSel('json') },
-  { label: t('sidebar.menu.exportCsv'), icon: 'table-export', command: () => exportSel('csv') },
-  { label: t('sidebar.menu.exportSidecars'), icon: 'files', command: () => exportSel('sidecar-folder') },
+  { label: t('sidebar.menu.exportJson'), icon: 'file-export', visible: S.can.files, command: () => exportSel('json') },
+  { label: t('sidebar.menu.exportCsv'), icon: 'table-export', visible: S.can.files, command: () => exportSel('csv') },
+  { label: t('sidebar.menu.exportSidecars'), icon: 'files', visible: S.can.files, command: () => exportSel('sidecar-folder') },
   { separator: true },
-  { label: t('sidebar.menu.quit'), icon: 'power', shortcut: shortcutLabel(S.ui.keys, 'app.quit'), command: () => call('quit_app').catch((e) => toast(errorText(e), 'error')) },
+  { label: t('sidebar.menu.signOut'), icon: 'logout', visible: remote, command: askSignOut },
+  { label: t('sidebar.menu.quit'), icon: 'power', shortcut: shortcutLabel(S.ui.keys, 'app.quit'), visible: S.can.windows, command: () => call('quit_app').catch((e) => toast(errorText(e), 'error')) },
 ]
 
 // a panel's filter is one of the filters, shown on the filter bar, not words in the search box
@@ -378,6 +382,7 @@ watch(() => [S.scope.kind, S.scope.id, S.scope.path], async () => {
   }
 }, { immediate: true })
 function dirItems(r, d) {
+  if (!S.can.manage) return []
   const full = r.access === 'organize'
   return [
     { label: t('sidebar.menu.reveal'), icon: 'folder-open', command: () => run('location_dir_op', { op: 'reveal', root: r.id, path: d.path }) },
@@ -391,6 +396,7 @@ function dirItems(r, d) {
   ]
 }
 function dragDir(e, r, d) {
+  if (!S.can.manage) return
   const full = r.access === 'organize'
   const parent = d.path.includes('/') ? d.path.slice(0, d.path.lastIndexOf('/')) : ''
   beginDrag(e, { type: 'dir', root: r.id, path: d.path }, d.name, {
@@ -411,6 +417,7 @@ function openDir(r, d) {
   setScope('rootdir', r.id, null, d.path)
 }
 function dragRoot(e, r) {
+  if (!S.can.manage) return
   beginDrag(e, {
     drop: (target, zone) => {
       const tid = Number(target.split(':')[1])
@@ -420,8 +427,10 @@ function dragRoot(e, r) {
     },
   }, r.label, { sort: true, accept: (t) => t.startsWith('root:') && Number(t.split(':')[1]) !== r.id })
 }
+const pinItem = (kind, id) => ({ label: isFavorite(kind, id) ? t('sidebar.menu.unpin') : t('sidebar.menu.pin'), icon: isFavorite(kind, id) ? 'pinned-off' : 'pin', command: () => toggleFavorite(kind, id) })
 function rootRowItems(r) {
   const ids = sideTargets('root', r.id)
+  if (!S.can.manage) return ids.length > 1 ? [] : [pinItem('root', r.id)]
   if (ids.length > 1) return [{ label: t('sidebar.menu.removeLocations', { count: ids.length }), icon: 'trash', danger: true, shortcut: 'Delete', command: () => deleteSide('root', ids) }]
   return [
     { label: t('sidebar.menu.rescan'), icon: 'refresh', command: () => run('location.rescan', { id: r.id }) },
@@ -429,7 +438,7 @@ function rootRowItems(r) {
     { label: t('sidebar.menu.newFolder'), icon: 'folder-plus', visible: r.access === 'organize', command: () => createLocationDir(r.id, '') },
     { label: t('sidebar.menu.relocate'), icon: 'route', command: () => relocateRoot(r.id) },
     { label: t('sidebar.menu.copyIn'), icon: 'copy-plus', disabled: !r.asset_count, command: () => run('transfer', { action: 'copy_in', ids: [], root: r.id }) },
-    { label: isFavorite('root', r.id) ? t('sidebar.menu.unpin') : t('sidebar.menu.pin'), icon: isFavorite('root', r.id) ? 'pinned-off' : 'pin', command: () => toggleFavorite('root', r.id) },
+    pinItem('root', r.id),
     { label: r.watch ? t('sidebar.menu.unwatch') : t('sidebar.menu.watch'), icon: r.watch ? 'eye-off' : 'eye', command: () => run('root_op', { op: 'watch', id: r.id, flag: !r.watch }) },
     { label: t('sidebar.menu.autoTag'), icon: 'tag', shortcut: shortcutLabel(S.ui.keys, 'folder.defaultTags'), command: () => (S.dialogs.autoTag = { kind: 'root', id: r.id, name: r.label, tags: [...(r.auto_tags || [])] }) },
     {
@@ -501,6 +510,7 @@ async function openFolderLibrary() {
   if (await run('open_library_dialog')) location.reload()
 }
 function dragLib(e, l, i, placed, row) {
+  if (!S.can.manage) return
   beginDrag(e, {
     drop: (target, zone) => {
       const to = Number(target.split(':')[1])
@@ -526,11 +536,11 @@ const libOptions = (l) => [
   forgetItem(l),
 ]
 function libMenuFor(e, l) {
-  openRow(e, libOptions(l))
+  if (S.can.manage) openRow(e, libOptions(l))
 }
 // the open library's own look, for the switcher and the card
 const curLib = computed(() => libraries.value.find((l) => l.current) || {})
-const libAddItems = () => [
+const libAddItems = () => !S.can.manage ? [] : [
   { label: t('sidebar.menu.newLibrary'), icon: 'library-plus', command: askNewLibrary },
   { label: t('sidebar.menu.openLibraryFolder'), icon: 'folder-open', command: openFolderLibrary },
 ]
@@ -569,7 +579,7 @@ const menuEntries = () => {
     }
     case 'folders': return [...folderMenuItems(), { separator: true }, { label: t('sidebar.menu.newFolder'), icon: 'plus', shortcut: shortcutLabel(S.ui.keys, 'folder.new'), command: () => startNewFolder() }]
     case 'tags': return tags.value.map((t) => ({ label: t.name, icon: 'hash', count: cnt(t.count), drop: 'tag:' + t.id, command: () => setScope('tag', t.id) }))
-    case 'locations': return [...allRoots.value.map((r) => ({ label: r.label, icon: rootIcon(r), color: r.color, count: cnt(r.asset_count), current: S.scope.kind === 'root' && S.scope.id === r.id, command: () => setScope('root', r.id) })), { separator: true }, { label: t('sidebar.menu.addLocation'), icon: 'plus', command: () => addPick('folder', false) }]
+    case 'locations': return [...allRoots.value.map((r) => ({ label: r.label, icon: rootIcon(r), color: r.color, count: cnt(r.asset_count), current: S.scope.kind === 'root' && S.scope.id === r.id, command: () => setScope('root', r.id) })), { separator: true }, { label: t('sidebar.menu.addLocation'), icon: 'plus', visible: S.can.manage, command: () => addPick('folder', false) }]
     case 'panels': return S.contrib.panels.flatMap((p) => p.filters.map((f) => ({ label: f.label, icon: 'filter', command: () => usePanelFilter(f) })))
     case 'libswitcher': case 'libcard': return libItems()
     default: return []
@@ -743,9 +753,9 @@ function railClick(e) {
 
   <template v-else-if="id === 'libraries'">
     <div class="head row"><span class="sec-toggle" @click="toggleSection"><span class="section-title">{{ $t('sidebar.sections.libraries', { n: libraries.length }) }}</span><AppIcon name="caret-right-filled" :size="11" class="sec-caret" :class="{ open: !closed }" /></span><span class="grow" />
-      <button class="icon-btn mini" v-tooltip="$t('sidebar.tips.addLibrary')" @click="addLibMenu.toggle($event)"><AppIcon name="plus" :size="14" /></button></div>
+      <button v-if="S.can.manage" class="icon-btn mini" v-tooltip="$t('sidebar.tips.addLibrary')" @click="addLibMenu.toggle($event)"><AppIcon name="plus" :size="14" /></button></div>
     <AppMenu ref="addLibMenu" :model="libAddItems" />
-    <div v-for="(l, i) in closed ? [] : libraries" :key="l.path" class="item" :class="{ active: l.current, dim: !l.exists }" :data-drop="'lib:' + i" v-tooltip.bottom="{ value: String(l.path), showDelay: 600 }" @click="l.exists && libClick(l)" @pointerdown="dragLib($event, l, i)" @contextmenu.prevent="libMenuFor($event, l)">
+    <div v-for="(l, i) in closed ? [] : libraries" :key="l.path" class="item" :class="{ active: l.current, dim: !l.exists }" :data-drop="'lib:' + i" v-tooltip.bottom="S.can.manage ? { value: String(l.path), showDelay: 600 } : undefined" @click="l.exists && libClick(l)" @pointerdown="dragLib($event, l, i)" @contextmenu.prevent="libMenuFor($event, l)">
       <AppIcon :name="l.icon || 'books'" :size="18" :style="{ color: l.color || undefined }" />
       <span class="name">{{ l.name }}</span>
       <AppIcon v-if="l.openElsewhere" name="app-window" :size="14" class="faint" v-tooltip="$t('sidebar.tips.openElsewhere')" />
@@ -804,7 +814,7 @@ function railClick(e) {
 
   <template v-else-if="id === 'locations'">
     <div class="head row"><span class="sec-toggle" @click="toggleSection"><span class="section-title">{{ $t('sidebar.sections.locations', { n: roots.length }) }}</span><AppIcon name="caret-right-filled" :size="11" class="sec-caret" :class="{ open: !closed }" /></span><span class="grow" />
-      <button class="icon-btn mini" v-tooltip="$t('sidebar.tips.addLocation')" @click="addPick('folder', false)"><AppIcon name="plus" :size="14" /></button></div>
+      <button v-if="S.can.manage" class="icon-btn mini" v-tooltip="$t('sidebar.tips.addLocation')" @click="addPick('folder', false)"><AppIcon name="plus" :size="14" /></button></div>
     <template v-for="r in closed ? [] : roots" :key="r.id">
     <div class="item tree" data-depth="0" :data-side-nav="'root:' + r.id" :class="{ active: sideSelected('root', r.id), 'side-cur': sideCurrent('root:' + r.id), warn: !r.online }" :style="treeRowStyle(0)" :data-drop="'root:' + r.id"
          v-tooltip.bottom="{ value: r.path + (S.scanning[r.id] ? '\n' + $t('sidebar.scanning') : r.online ? '' : '\n' + $t('sidebar.offline')), showDelay: 500 }"

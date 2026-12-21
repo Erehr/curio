@@ -528,7 +528,7 @@ function dbl(e, i, id) {
   if (e.detail >= 2 && firstClickId !== id) return
   firstClickId = null
   selectOnly(id, i)
-  if (S.ui.doubleClick === 'app') openItem(id, 'open')
+  if (S.ui.doubleClick === 'app' && S.can.files) openItem(id, 'open')
   else openViewer(i, id)
 }
 function down(e, i, id) {
@@ -554,7 +554,7 @@ function down(e, i, id) {
     onEnd: () => (S.drag = null),
     accept: (t) => acceptItemDrop(t, { from, root, trashed, uncategorized, sidebar: S.sidebar }),
     describe: (target, mods) => itemDropText(target, selSet.value.has(id) ? S.selected.length : 1, S.sidebar, { shift: mods?.shift, ctrl: mods?.ctrl, from, root, trashed }),
-    onLeaveWindow: () => call('start_drag', { ids: selSet.value.has(id) ? [...S.selected] : [id] }).catch((e) => toast(errorText(e), 'error')),
+    onLeaveWindow: () => S.can.files && call('start_drag', { ids: selSet.value.has(id) ? [...S.selected] : [id] }).catch((e) => toast(errorText(e), 'error')),
   })
 }
 function ctx(e, i, id) {
@@ -575,11 +575,11 @@ function bgItems() {
     return [
       { label: t('grid.menu.selectAll'), icon: 'select-all', shortcut: sc('item.selectAll'), visible: S.results.ids.length > 0, command: selectAll },
       { separator: true },
-      { label: t('grid.menu.emptyTrash'), icon: 'trash-x', danger: true, visible: S.results.ids.length > 0, command: () => (S.dialogs.confirm = { title: t('grid.emptyTrash.title'), body: t('grid.emptyTrash.body'), okLabel: t('grid.emptyTrash.ok'), ok: () => run('item.purge', { all: true }) }) },
+      { label: t('grid.menu.emptyTrash'), icon: 'trash-x', danger: true, visible: S.can.manage && S.results.ids.length > 0, command: () => (S.dialogs.confirm = { title: t('grid.emptyTrash.title'), body: t('grid.emptyTrash.body'), okLabel: t('grid.emptyTrash.ok'), ok: () => run('item.purge', { all: true }) }) },
     ]
   }
   return [
-    { label: folder ? t('grid.menu.pasteInto') : t('grid.menu.paste'), icon: 'clipboard', shortcut: sc('item.paste'), command: pasteClipboard },
+    { label: folder ? t('grid.menu.pasteInto') : t('grid.menu.paste'), icon: 'clipboard', shortcut: sc('item.paste'), visible: S.can.add, command: pasteClipboard },
     { label: t('grid.menu.selectAll'), icon: 'select-all', shortcut: sc('item.selectAll'), visible: S.results.ids.length > 0, command: selectAll },
     { separator: true },
     { label: t('grid.menu.newSubfolder'), icon: 'folder-down', visible: !!folder, command: () => startNewFolder(folder.id) },
@@ -645,7 +645,7 @@ function middleScroll(e) {
     el.style.cursor = ''
     if (moved || ev.type !== 'pointerup' || id == null) return
     if (S.ui.middleClick === 'window') unreadable(id) || call('open_item_window', { ids: [id] }).catch((err) => toast(errorText(err), 'error'))
-    else if (S.ui.middleClick === 'app') openItem(id, 'open')
+    else if (S.ui.middleClick === 'app' && S.can.files) openItem(id, 'open')
   }
   el.setPointerCapture(e.pointerId)
   el.addEventListener('pointermove', move)

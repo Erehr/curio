@@ -179,7 +179,7 @@ const fontChoices = computed(() => {
   return [{ v: SYSTEM_FONT, l: t('settings.appearance.interface.systemFont') }, ...names.map((f) => ({ v: f, l: f }))]
 })
 async function listFonts() {
-  if (!fontNames.value.length) fontNames.value = await call('app.fonts').catch(() => [])
+  if (S.can.files && !fontNames.value.length) fontNames.value = await call('app.fonts').catch(() => [])
 }
 listFonts()
 watch(() => S.dialogs.prefs, () => (userCssDraft.value = S.ui.userCss), { immediate: true })
@@ -297,7 +297,7 @@ onSettingsReset(() => (userCssDraft.value = ''))
   <section class="s-section">
     <div class="s-section-head"><span class="s-section-title">{{ $t('settings.appearance.userCss.sectionTitle') }}</span></div>
     <div class="s-card">
-      <div class="s-row">
+      <div v-if="S.can.files" class="s-row">
         <div class="s-meta">
           <span class="s-label">{{ $t('settings.appearance.follow.title') }}</span>
           <span class="s-desc">{{ $t('settings.appearance.follow.hint') }}</span>

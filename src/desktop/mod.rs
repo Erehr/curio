@@ -15,6 +15,7 @@ mod media;
 mod plugin_manager;
 mod reads;
 mod settings;
+mod sharing;
 mod tools;
 mod viewer_page;
 mod api_host;
@@ -89,6 +90,8 @@ pub struct AppState {
     feed: crate::core::remote::feed::Feed,
     /// The port those are answered on, once one asked.
     service: Mutex<Option<u16>>,
+    /// This process's part in sharing libraries with other devices.
+    sharer: crate::core::remote::router::Sharer,
     /// API calls waiting for the window's answer (see `AppHost::window`).
     window_calls: Mutex<HashMap<u64, crossbeam_channel::Sender<api::ApiResult>>>,
     window_seq: AtomicU64,
@@ -154,7 +157,7 @@ struct PluginWin {
 use crate::core::system::app_dirs::config_dir;
 use crate::desktop::process::finish_downloads;
 use crate::desktop::process::end_when_idle;
-use crate::desktop::api_host::keep_claiming_api_port;
+use crate::desktop::api_host::keep_claiming_ports;
 use crate::desktop::process::start_control_server;
 use crate::desktop::plugin_pages::serve_plugin;
 use crate::desktop::protocol::serve;
@@ -475,6 +478,7 @@ pub fn run(mut opts: StartOptions) {
         hub: Default::default(),
         feed: Default::default(),
         service: Mutex::new(None),
+        sharer: Default::default(),
         ending: AtomicBool::new(false),
         window_calls: Mutex::new(HashMap::new()),
         window_seq: AtomicU64::new(1),
@@ -591,7 +595,7 @@ pub fn run(mut opts: StartOptions) {
             if let Err(e) = api::programs::start(Arc::new(AppHost(handle.clone()))) {
                 logging::warn(&format!("plugin programs get no API address: {e}"));
             }
-            keep_claiming_api_port(&handle);
+            keep_claiming_ports(&handle);
             if opts.headless {
                 end_when_idle(&handle);
                 return Ok(());
@@ -705,6 +709,8 @@ pub fn run(mut opts: StartOptions) {
             files::pointer_over_other_window,
             files::take_drops,
             settings::app_config,
+            sharing::sharing_settings,
+            sharing::sharing_op,
             api_host::api_token_op,
             api_host::api,
         ]))

@@ -262,18 +262,7 @@ pub fn in_library_store(path: &Path) -> bool {
     })
 }
 
-/// The file holds the control token: on Unix only this user may read it, replaced atomically so readers never see a half-written file.
+/// The file holds the control token; without it other processes can't reach this one, and nothing else is lost.
 fn write_private(path: &Path, data: &[u8]) {
-    let tmp = path.with_extension(format!("{}.{:016x}.tmp", std::process::id(), fastrand::u64(..)));
-    #[cfg(unix)]
-    let wrote = {
-        use std::io::Write;
-        use std::os::unix::fs::OpenOptionsExt;
-        std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&tmp).and_then(|mut f| f.write_all(data)).is_ok()
-    };
-    #[cfg(not(unix))]
-    let wrote = std::fs::write(&tmp, data).is_ok();
-    if !wrote || std::fs::rename(&tmp, path).is_err() {
-        let _ = std::fs::remove_file(&tmp);
-    }
+    let _ = crate::core::system::filesystem::write_private(path, data);
 }

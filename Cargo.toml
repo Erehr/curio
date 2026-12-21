@@ -60,6 +60,10 @@ axum = { version = "0.8", default-features = false, features = ["http1", "json",
 tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
 tokio-util = { version = "0.7", features = ["io"] }
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
+hyper = "1"
+hyper-util = { version = "0.1", features = ["client-legacy", "http1", "tokio"] }
+qrcodegen = "1.8"
+if-addrs = "0.16"
 parking_lot = "0.12"
 dirs = "5"
 rfd = { version = "0.15", optional = true }

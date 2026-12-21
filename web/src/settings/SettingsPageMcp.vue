@@ -6,6 +6,7 @@ import InputText from 'openvue/inputtext'
 import InputGroup from 'openvue/inputgroup'
 import Button from 'openvue/button'
 import Tag from 'openvue/tag'
+import { copyText } from '../platform/clipboard.js'
 import AppIcon from '../shared/AppIcon.vue'
 import { toast } from '../app/notify.js'
 import { useSettingsData } from './settingsData.js'
@@ -43,7 +44,7 @@ function toggleMcpFamily(name) {
   mcpOpen.value = open
 }
 async function copyUrl() {
-  await navigator.clipboard.writeText(appCfg.value.mcpUrl)
+  await copyText(appCfg.value.mcpUrl)
   toast(t('settings.api.urlCopied'))
 }
 </script>

@@ -23,7 +23,8 @@ const assets = {
 
 export default defineConfig({
   plugins: [vue(), assets, ...locales({ files: ['app', 'openvue'], pseudo: PSEUDO, runtimeOnly: true })],
-  base: './',
+  // a browser shows the window under an address of each library (`/l/<library>/`), all with the same files
+  base: '/',
   define: { 'import.meta.env.CURIO_PSEUDO': JSON.stringify(PSEUDO) },
   build: {
     outDir,

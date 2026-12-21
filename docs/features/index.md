@@ -12,7 +12,7 @@ Desktop workflows in Curio, from filesystem-first storage and browser capture to
 
     Create `.curio` libraries, mix copied managed files (`files/` hard-link mirror) with in-place indexed locations, transfer assets between libraries, run multiple windows and schedule backups.
 
-    [Create and manage libraries](libraries/manage.md) · [Storage modes](libraries/storage.md) · [Locations](libraries/locations.md) · [Transfers](libraries/transfers.md) · [Multiple windows](libraries/windows.md) · [Back up & restore](libraries/backup.md)
+    [Create and manage libraries](libraries/manage.md) · [Storage modes](libraries/storage.md) · [Locations](libraries/locations.md) · [Transfers](libraries/transfers.md) · [Multiple windows](libraries/windows.md) · [Other devices](libraries/sharing.md) · [Back up & restore](libraries/backup.md)
 
 -   **Import, capture & export**
 

@@ -2,13 +2,14 @@
 // Imported first by main.js, before anything asks which window it is in.
 import { languages } from '../shared/i18n.js'
 
-/** The library this page shows, from its address (`/l/<library>/`), when it runs in a browser. */
-const library = window.__TAURI_INTERNALS__ ? null : location.pathname.match(/^\/l\/([\w-]+)\//)?.[1] || null
+/** Whether the page runs in a browser, its library on another device. */
+export const remote = !window.__TAURI_INTERNALS__
 
-/** Whether the library is on another device. */
-export const remote = !!library
+/** The library this page shows, from its address (`/l/<library>/`); without one the page signs in or offers the libraries. */
+const library = remote ? location.pathname.match(/^\/l\/([\w-]+)\//)?.[1] || null : null
 
-const BASE = `/r/v1/l/${library}`
+const ROOT = '/r/v1'
+const BASE = `${ROOT}/l/${library}`
 /** Where the library's files are read from. */
 export const remoteMedia = `${BASE}/media`
 
@@ -16,23 +17,80 @@ export const remoteMedia = `${BASE}/media`
 let opened = null
 const SETTINGS = 'curio.ui'
 
-/** One request of the library; what fails is thrown as the shell throws it, a text or `{ code, message, said }`. */
-async function ask(path, init = {}) {
+/** One request of the computer; what fails is thrown as the shell throws it, a text or `{ code, message, said }`. */
+async function request(path, init = {}) {
   let r
   try {
-    r = await fetch(BASE + path, { ...init, headers: { ...init.headers, ...(opened && { 'X-Curio-Opened': opened }) } })
+    r = await fetch(path, init)
   } catch {
-    throw { code: 'unreachable', message: "The computer with this library can't be reached" }
+    throw { code: 'unreachable', message: "The computer with this library can't be reached", said: [{ id: 'library.remote.unreachable' }] }
   }
   const json = r.headers.get('Content-Type')?.includes('json')
   if (r.ok) return json ? r.json() : r.arrayBuffer()
-  const e = json ? await r.json() : { code: 'failed', message: `${r.status} ${r.statusText}` }
-  // the ids shown here may mean other items now
-  if (e.code === 'reopened') location.reload()
-  throw e
+  throw json ? await r.json() : { code: 'failed', message: `${r.status} ${r.statusText}` }
 }
 
-const command = (name, args) => ask(`/call/${name}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(args ?? {}) })
+const post = (body) => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) })
+
+/** The page starts anew where what it shows is no longer its to show: the library was opened again and the ids may mean other items, or this device or library was taken off the list. */
+function leaveIfOver(code) {
+  if (!opened) return
+  if (code === 'reopened' || code === 'sign_in') location.reload()
+  else if (code === 'not_shared') location.assign('/')
+}
+
+async function ask(path, init = {}) {
+  try {
+    return await request(BASE + path, { ...init, headers: { ...init.headers, ...(opened && { 'X-Curio-Opened': opened }) } })
+  } catch (e) {
+    leaveIfOver(e.code)
+    throw e
+  }
+}
+
+const command = (name, args) => ask(`/call/${name}`, post(args))
+
+// ------------------------------------------------------------------ signing in
+
+const libraryPage = (id) => `/l/${encodeURIComponent(id)}/`
+
+/** The libraries this device may open. */
+export const sharedLibraries = () => request(`${ROOT}/libraries`)
+export const enterLibrary = (id) => location.assign(libraryPage(id))
+
+/** Signs this device in with the code shown or a link's secret. */
+export const signIn = (code, name) => request(`${ROOT}/pair`, post({ code, name }))
+
+export async function signOut() {
+  await request(`${ROOT}/leave`, post()).catch(() => {})
+  location.assign('/')
+}
+
+/** What a page asks before its library: `{ step: 'signIn', computer }`, `{ step: 'libraries', computer, libraries }`, `{ step: 'problem', error }`, or null when the library is there to show. */
+export async function arrive() {
+  try {
+    if (library) {
+      follow()
+      start = await ask('/start')
+      opened = start.opened
+      return null
+    }
+    return await atTheDoor()
+  } catch (e) {
+    stopFollowing()
+    if (e.code === 'sign_in') return atTheDoor().catch((error) => ({ step: 'problem', error }))
+    if (e.code !== 'not_shared') return { step: 'problem', error: e }
+    location.replace('/')
+    return new Promise(() => {})
+  }
+}
+
+async function atTheDoor() {
+  const hub = await request(`${ROOT}/hello`)
+  return hub.signedIn ? { step: 'libraries', computer: hub.name, libraries: await sharedLibraries() } : { step: 'signIn', computer: hub.name }
+}
+
+// ------------------------------------------------------------------ commands
 
 const ownLanguage = () => {
   const known = languages()
@@ -40,26 +98,63 @@ const ownLanguage = () => {
   return asked.find((l) => known.includes(l)) || 'en'
 }
 
+/** Has the browser save what an address of this computer's gives. */
+export function saveAs(url, name = '') {
+  const link = document.createElement('a')
+  link.href = url
+  link.download = name
+  link.click()
+}
+
+// what the first read of the library gave, until the window asks for it
+let start = null
+
+// plugins' own pages stay on the computer; Curio's formats are drawn by the window itself
+const ownPage = (x) => x.plugin.startsWith('builtin.')
+
 /** Commands about this window or device rather than the library. Those that answer nothing have nothing to do in a browser. */
 const own = {
   async startup() {
+    const s = start || (await ask('/start'))
+    start = null
+    opened = s.opened
     // what changes while the page reads the library for the first time has to reach it
     await Promise.race([following, new Promise((ok) => setTimeout(ok, FOLLOW_FIRST_MS))])
-    const s = await ask('/start')
-    opened = s.opened
     document.title = `${s.name} - Curio`
     return { ...s, safeMode: false, libraries: [s.current], libGen: 1, problems: [], warnings: [], platform: 'web', mediaBase: null, configDir: '', portable: false, materials: [] }
   },
   startup_painted: () => null,
   language: () => ({ system: ownLanguage() }),
-  library_list: async () => {
-    const s = await ask('/start')
-    return [{ path: s.current, id: s.libraryId, name: s.name, icon: null, color: null, current: true, openElsewhere: false, exists: true }]
+  library_list: async () => (await sharedLibraries()).map((l) => ({ path: libraryPage(l.id), id: l.id, name: l.name, icon: l.icon, color: l.color, current: l.id.toLowerCase() === library?.toLowerCase(), openElsewhere: false, exists: l.available })),
+  // the page is gone before anything could be done after this
+  open_library: ({ path }) => new Promise(() => location.assign(path)),
+  // an item's own window is a tab
+  open_item_window: async ({ ids }) => {
+    const rows = new Map((await command('item_summaries', { ids })).map((r) => [r.id, r.uid]))
+    window.open(`./?${new URLSearchParams({ items: ids.map((id) => rows.get(id)).filter(Boolean).join(','), lib: library })}`, '_blank')
   },
+  contributions: async () => {
+    const c = await command('contributions')
+    return { ...c, windows: [], actions: [], downloaders: [], views: c.views.filter(ownPage), viewers: c.viewers.filter(ownPage), viewerTools: c.viewerTools.filter(ownPage), viewerKeys: c.viewerKeys.filter(ownPage), widgets: c.widgets.filter((w) => !w.page || ownPage(w)) }
+  },
+  plugin_list: () => [],
   ui_settings_load: () => localStorage.getItem(SETTINGS),
   ui_settings_save: ({ json }) => localStorage.setItem(SETTINGS, json),
   ui_settings_changed: () => null,
   ui_sync: () => null,
+  save_text: ({ name, content }) => {
+    const url = URL.createObjectURL(new Blob([content], { type: 'text/plain' }))
+    saveAs(url, name)
+    setTimeout(() => URL.revokeObjectURL(url), 60000)
+    return true
+  },
+  pick_text_file: () => new Promise((ok) => {
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.onchange = async () => ok({ name: input.files[0].name, text: await input.files[0].text() })
+    input.oncancel = () => ok(null)
+    input.click()
+  }),
   open_url: ({ url }) => void window.open(url, '_blank', 'noopener'),
   // a remote window arranges itself without moving the panels of the others
   library_json: ({ name, set }) => {
@@ -68,7 +163,10 @@ const own = {
     if (set !== undefined) localStorage.setItem(key, JSON.stringify(set))
     return JSON.parse(localStorage.getItem(key) || 'null')
   },
+  // another window can't be dropped on from a tab
+  pointer_over_other_window: () => false,
   downloads_list: () => ({ records: [] }),
+  downloads_page_claim: () => [],
   page_jobs: () => [],
   page_reads: () => [],
 }
@@ -95,6 +193,7 @@ const plugin = {
   'plugin:event|emit_to': ({ event, payload }) => emit(event, payload),
   'plugin:window|set_fullscreen': ({ value }) => (value ? document.documentElement.requestFullscreen?.() : document.fullscreenElement && document.exitFullscreen()),
   'plugin:window|is_fullscreen': () => !!document.fullscreenElement,
+  'plugin:window|close': () => window.close(),
 }
 
 // ------------------------------------------------------------------ events
@@ -103,31 +202,57 @@ const RETRY_MS = 1000
 const RETRY_MOST_MS = 30000
 /** How long the first read waits for the events; without them the page still works. */
 const FOLLOW_FIRST_MS = 3000
+/** How long the connection may be gone before the window says so; a phone's network changes in less. */
+const LOST_MS = 3000
 let socket = null
+let stopped = false
 let tries = 0
 let retry = null
+let lost = null
 let heard = null
 const following = new Promise((ok) => (heard = ok))
 
 /** Follows the library's events. After a gap everything on show is read again, since nothing is sent twice. */
 function follow() {
   clearTimeout(retry)
-  if (socket) return
+  if (socket || stopped) return
+  let ready = false
   const s = (socket = new WebSocket(`${location.origin.replace(/^http/, 'ws')}${BASE}/events`))
   s.onmessage = ({ data }) => {
     const e = JSON.parse(data)
     if (e.kind !== 'ready') return emit('lib', e)
     if (opened && e.opened !== opened) return location.reload()
+    ready = true
     tries = 0
+    clearTimeout(lost)
+    lost = null
+    emit('link', { lost: false })
     heard()
     // the library was read before this connection
     if (opened) emit('lib', { kind: 'missed' })
   }
   s.onclose = () => {
     socket = null
+    if (stopped) return
+    lost ??= setTimeout(() => (document.hidden ? (lost = null) : emit('link', { lost: true })), LOST_MS)
+    // a browser doesn't say why it was refused
+    if (!ready && opened) ask('/start').catch(() => {})
     const wait = Math.min(RETRY_MOST_MS, RETRY_MS * 2 ** tries++)
     retry = setTimeout(follow, wait * (0.7 + Math.random() * 0.6))
   }
+}
+
+function stopFollowing() {
+  stopped = true
+  clearTimeout(retry)
+  clearTimeout(lost)
+  socket?.close()
+}
+
+/** Tries the connection now rather than when its turn comes. */
+export const reconnect = () => {
+  tries = 0
+  follow()
 }
 
 if (remote) {
@@ -151,10 +276,9 @@ if (remote) {
       return command(cmd, args)
     },
   }
-  follow()
   // a phone taken out of the pocket, or a network that came back, needn't wait for the next try
   const sooner = () => {
-    if (!socket && !document.hidden) follow()
+    if (library && !socket && !document.hidden) reconnect()
   }
   addEventListener('online', sooner)
   document.addEventListener('visibilitychange', sooner)

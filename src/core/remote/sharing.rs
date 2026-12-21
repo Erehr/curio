@@ -1,0 +1,235 @@
+//! What this computer shares with the person's other devices, and which devices those are: `sharing.json` beside `app.json`. It is never part of a library, so no backup or copy of one lets a device in.
+//! A device proves itself with a secret of which only the hash is kept here.
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::core::api::tokens::hash;
+use crate::core::model::{new_uid, now_ms};
+use crate::core::system::{app_dirs, filesystem, logging};
+
+/// The port when none is chosen, beside the API's 41733.
+const PORT: u16 = 41735;
+const DAY_MS: i64 = 24 * 60 * 60 * 1000;
+/// How long an invitation is good for.
+pub(crate) const INVITE_MS: i64 = 5 * 60 * 1000;
+/// Wrong codes before an invitation ends.
+const TRIES: u32 = 5;
+/// A sign-in whose cookie travelled unencrypted ends after this long.
+const PLAIN_MS: i64 = 30 * DAY_MS;
+/// How exactly a device's last contact is kept.
+const SEEN_MS: i64 = 10 * 60 * 1000;
+/// How long a change waits for another process's.
+const WAIT: Duration = Duration::from_secs(10);
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub(crate) struct Sharing {
+    pub(crate) on: bool,
+    /// Tells this computer apart from others a device knows; made when sharing is first turned on.
+    pub(crate) hub: String,
+    /// What the person calls this computer; empty for the name the system has for it.
+    pub(crate) name: String,
+    pub(crate) port: Option<u16>,
+    /// Answers the home network, unencrypted, and not only programs on this computer such as a proxy.
+    pub(crate) network: bool,
+    /// The address of a proxy or VPN that leads here, when there is one.
+    pub(crate) address: String,
+    /// Ids of the libraries shared.
+    pub(crate) libraries: Vec<String>,
+    pub(crate) devices: Vec<Device>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) invite: Option<Invite>,
+    /// What a newer Curio wrote.
+    #[serde(flatten)]
+    extra: BTreeMap<String, Value>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub(crate) struct Device {
+    pub(crate) id: String,
+    pub(crate) name: String,
+    hash: String,
+    pub(crate) added: i64,
+    pub(crate) seen: i64,
+    /// When the sign-in ends by itself.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) until: Option<i64>,
+    #[serde(flatten)]
+    extra: BTreeMap<String, Value>,
+}
+
+/// One device may sign in with this, once: with the secret of the link, or the short code typed by hand.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub(crate) struct Invite {
+    secret: String,
+    code: String,
+    pub(crate) until: i64,
+    wrong: u32,
+}
+
+/// An invitation as shown to the person.
+pub(crate) struct Invited {
+    pub(crate) secret: String,
+    pub(crate) code: String,
+    pub(crate) until: i64,
+}
+
+#[derive(Debug, PartialEq)]
+pub(crate) enum Refused {
+    /// Not the code shown, with the tries left.
+    Wrong(u32),
+    /// There is no invitation, or it has ended.
+    Over,
+    Failed(String),
+}
+
+impl Sharing {
+    pub(crate) fn port(&self) -> u16 {
+        self.port.unwrap_or(PORT)
+    }
+
+    pub(crate) fn shown_name(&self) -> String {
+        if self.name.trim().is_empty() { computer_name() } else { self.name.trim().to_string() }
+    }
+
+    pub(crate) fn shares(&self, library: &str) -> bool {
+        self.libraries.iter().any(|l| l.eq_ignore_ascii_case(library))
+    }
+
+    /// The device this secret belongs to.
+    pub(crate) fn device(&self, secret: &str) -> Option<&Device> {
+        let h = hash(secret);
+        self.devices.iter().find(|d| d.hash == h && d.until.is_none_or(|t| t > now_ms()))
+    }
+
+    /// Whether a device can sign in with a code now.
+    pub(crate) fn inviting(&self) -> bool {
+        self.invite.as_ref().is_some_and(|i| i.until > now_ms())
+    }
+
+    pub(crate) fn knows(&self, device: &str) -> bool {
+        self.devices.iter().any(|d| d.id == device && d.until.is_none_or(|t| t > now_ms()))
+    }
+}
+
+fn computer_name() -> String {
+    #[cfg(windows)]
+    let name = std::env::var("COMPUTERNAME").ok();
+    #[cfg(unix)]
+    let name = {
+        let mut buf = [0u8; 256];
+        let got = unsafe { libc::gethostname(buf.as_mut_ptr().cast(), buf.len() - 1) } == 0;
+        got.then(|| String::from_utf8_lossy(&buf[..buf.iter().position(|b| *b == 0).unwrap_or(0)]).trim_end_matches(".local").to_string())
+    };
+    name.filter(|n| !n.trim().is_empty()).unwrap_or_else(|| "Curio".into())
+}
+
+pub(crate) fn path() -> PathBuf {
+    app_dirs::config_dir().join("sharing.json")
+}
+
+fn read() -> Result<Sharing, String> {
+    match std::fs::read_to_string(path()) {
+        Ok(text) => serde_json::from_str(&text).map_err(|e| format!("sharing.json can't be read: {e}")),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Sharing::default()),
+        Err(e) => Err(format!("sharing.json can't be read: {e}")),
+    }
+}
+
+/// The settings as saved. A file that can't be read shares nothing.
+pub(crate) fn load() -> Sharing {
+    read().unwrap_or_else(|e| {
+        logging::error(&e);
+        Sharing::default()
+    })
+}
+
+/// Loads, changes and saves the settings with no other process changing them meanwhile; nothing is saved when `f` fails.
+pub(crate) fn change<T>(f: impl FnOnce(&mut Sharing) -> Result<T, String>) -> Result<T, String> {
+    let _one = filesystem::lock_for_change(&app_dirs::config_dir().join("sharing.json.lock"), WAIT).map_err(|_| "Sharing not changed: another Curio window is still changing it")?;
+    let mut s = read().or_else(|e| {
+        // kept for the person to look at, as app.json is
+        std::fs::rename(path(), path().with_extension("json.damaged")).map(|_| Sharing::default()).map_err(|_| e)
+    })?;
+    let out = f(&mut s)?;
+    if s.on && s.hub.is_empty() {
+        s.hub = new_uid();
+    }
+    let text = serde_json::to_vec_pretty(&s).map_err(|e| e.to_string())?;
+    filesystem::write_private(&path(), &text).map_err(|e| format!("Sharing not changed: {e}"))?;
+    Ok(out)
+}
+
+/// 244 random bits, from the system.
+fn secret() -> String {
+    format!("{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple())
+}
+
+/// Lets one more device in for a while; an earlier invitation ends.
+pub(crate) fn invite() -> Result<Invited, String> {
+    // the low bits of a random UUID are all random
+    let code = format!("{:06}", (uuid::Uuid::new_v4().as_u128() & 0xffff_ffff_ffff) % 1_000_000);
+    let new = Invited { secret: secret(), code, until: now_ms() + INVITE_MS };
+    change(|s| {
+        s.invite = Some(Invite { secret: hash(&new.secret), code: hash(&new.code), until: new.until, wrong: 0 });
+        Ok(())
+    })?;
+    Ok(new)
+}
+
+/// Signs a device in with the secret or the code of the open invitation, which ends with it. `plain`: the answer travels unencrypted.
+pub(crate) fn redeem(given: &str, name: &str, plain: bool) -> Result<(Device, String), Refused> {
+    let given = hash(&given.split_whitespace().collect::<String>());
+    let token = secret();
+    let got = change(|s| {
+        let Some(open) = s.invite.as_mut().filter(|i| i.until > now_ms()) else {
+            s.invite = None;
+            return Ok(Err(Refused::Over));
+        };
+        if given != open.secret && given != open.code {
+            open.wrong += 1;
+            let left = TRIES.saturating_sub(open.wrong);
+            if left == 0 {
+                s.invite = None;
+            }
+            return Ok(Err(if left == 0 { Refused::Over } else { Refused::Wrong(left) }));
+        }
+        s.invite = None;
+        let now = now_ms();
+        let name: String = name.chars().filter(|c| !c.is_control()).take(80).collect();
+        let device = Device { id: new_uid(), name: if name.trim().is_empty() { "Browser".into() } else { name.trim().into() }, hash: hash(&token), added: now, seen: now, until: plain.then(|| now + PLAIN_MS), ..Default::default() };
+        // sign-ins that ended by themselves are of no more use
+        s.devices.retain(|d| d.until.is_none_or(|t| t > now));
+        s.devices.push(device.clone());
+        Ok(Ok(device))
+    });
+    got.map_err(Refused::Failed)?.map(|d| (d, token))
+}
+
+/// Notes a device's contact, when the one noted is older.
+pub(crate) fn seen(device: &Device) {
+    if now_ms() - device.seen < SEEN_MS {
+        return;
+    }
+    let _ = change(|s| {
+        if let Some(d) = s.devices.iter_mut().find(|d| d.id == device.id) {
+            d.seen = now_ms();
+        }
+        Ok(())
+    });
+}
+
+/// The device's next request is refused, and the router ends what it has open.
+pub(crate) fn remove(device: &str) -> Result<(), String> {
+    change(|s| {
+        s.devices.retain(|d| d.id != device);
+        Ok(())
+    })
+}

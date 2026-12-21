@@ -1,6 +1,7 @@
 // Native host adapter for the built-in reader: answers the same calls the reader engines expect, directly through Curio's IPC, file URLs, toasts and AppMenu without plugin iframe roundtrips.
 import { call } from '../platform/ipc.js'
 import { archiveEntryUrl, originalUrl } from '../platform/fileUrls.js'
+import { copyText } from '../platform/clipboard.js'
 import { toast } from '../app/notify.js'
 import { S } from '../app/state.js'
 
@@ -31,7 +32,7 @@ export function createReaderHost({ showMenu, setTools }) {
       openUrl: ({ url }) => call('open_url', { url }),
     },
     clipboard: {
-      writeText: ({ text }) => navigator.clipboard.writeText(text),
+      writeText: ({ text }) => copyText(text),
     },
     ui: {
       notify: ({ text, severity }) => toast(text, severity || 'info'),

@@ -10,6 +10,7 @@ import Message from 'openvue/message'
 import { S } from '../app/state.js'
 import { toast } from '../app/notify.js'
 import { call, errorText } from '../platform/ipc.js'
+import { copyText } from '../platform/clipboard.js'
 import AppIcon from '../shared/AppIcon.vue'
 import { useSettingsData } from './settingsData.js'
 import { t } from '../shared/i18n.js'
@@ -61,8 +62,8 @@ function tokenReach(token) {
   const libs = token.libraries.length ? token.libraries.map((id) => apiLibs.value.find((l) => l.id === id)?.name || t('settings.api.reach.forgotten')).join(', ') : t('settings.api.reach.everyLibrary')
   return [libs, token.origins.length ? token.origins.join(', ') : t('settings.api.reach.anyOrigin'), token.created ? t('settings.api.reach.made', { date: new Date(token.created).toLocaleDateString() }) : ''].filter(Boolean).join(' · ')
 }
-async function copyText(text, msg) {
-  await navigator.clipboard.writeText(text)
+async function copyAs(text, msg) {
+  await copyText(text)
   toast(msg)
 }
 </script>
@@ -89,7 +90,7 @@ async function copyText(text, msg) {
           <div class="s-ctrl w-lg">
             <InputGroup>
               <InputText class="s-mono" :modelValue="appCfg.apiUrl" :title="appCfg.apiUrl" readonly />
-              <Button severity="secondary" size="small" :aria-label="$t('settings.api.tokens.copy')" @click="copyText(appCfg.apiUrl, $t('settings.api.urlCopied'))"><template #icon><AppIcon name="copy" :size="15" /></template></Button>
+              <Button severity="secondary" size="small" :aria-label="$t('settings.api.tokens.copy')" @click="copyAs(appCfg.apiUrl, $t('settings.api.urlCopied'))"><template #icon><AppIcon name="copy" :size="15" /></template></Button>
             </InputGroup>
           </div>
         </div>
@@ -120,7 +121,7 @@ async function copyText(text, msg) {
           <i18n-t keypath="settings.api.tokens.secret" tag="div"><template #name><b>{{ newSecret.name }}</b></template></i18n-t>
           <InputGroup>
             <InputText class="s-mono" :modelValue="newSecret.secret" readonly />
-            <Button :label="$t('settings.api.tokens.copy')" size="small" @click="copyText(newSecret.secret, $t('settings.api.copied'))" />
+            <Button :label="$t('settings.api.tokens.copy')" size="small" @click="copyAs(newSecret.secret, $t('settings.api.copied'))" />
             <Button severity="secondary" text size="small" :aria-label="$t('settings.api.tokens.done')" @click="newSecret = null"><template #icon><AppIcon name="x" :size="15" /></template></Button>
           </InputGroup>
         </div>

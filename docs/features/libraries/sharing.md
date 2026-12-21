@@ -1,0 +1,81 @@
+# Other devices
+
+Open libraries of this computer in a browser on your phone, tablet or another computer. The library stays where it is: the other device shows Curio's own window, reads thumbnails and files as it needs them and sends edits back. Every open window follows a change within a moment, on this computer and on the others.
+
+Sharing is off until you turn it on. While it is off, Curio listens for nothing.
+
+## Turn on sharing
+
+1. Open **Settings › Sharing** and turn on **Share libraries**.
+2. Choose how devices reach this computer:
+    - **Home network** lets devices on the same network connect.
+    - **Secure address** is for a VPN service or proxy you run yourself. See [Away from home](#away-from-home).
+3. Under **Libraries**, turn on each library devices may open.
+
+Devices connect only while Curio is running. Turn on **Start with system** to have it start with the computer. With sharing on, closing the last window keeps Curio in the tray or menu bar even when **On close** is set to **Quit**. **Main menu › Quit Curio** ends it.
+
+!!! note "Windows Firewall"
+    The first time **Home network** is turned on, Windows may ask whether Curio may use the network. Allow private networks. If a device can't connect, check that Windows lists your network as private.
+
+## Add a device
+
+1. Choose **Add device** in **Settings › Sharing**.
+2. Scan the QR code with the device's camera, or open the address shown in its browser and type the six-digit code.
+
+The code and the link are valid for five minutes and for one device. Five wrong codes end them early. With one library shared the device goes straight to it, otherwise it shows the list.
+
+A device signed in over the home network needs a new code after 30 days, since that connection isn't encrypted. A device signed in through an `https` address stays signed in.
+
+To take a device's access away, choose **Remove** beside it. It loses what it has open within a second or two. The device can also sign itself out with **Main menu › Sign out**.
+
+## What a device can do
+
+| | In the browser |
+|---|---|
+| Browse, search, filter, sort, change the layout and theme | Yes. Layout, theme and shortcuts are kept in that browser |
+| View images, video, sound, documents, books, comics and 3D models | Yes. Formats the browser can't show are converted on this computer |
+| Rename, rate, tag, annotate, organize in folders, use the trash | Yes |
+| Save an original | Right-click an asset and choose **Download** |
+| Add files, empty the trash, manage locations, backups, fields, plugins and settings of the library | On this computer |
+| Open files in other programs, show them in the file manager, export | On this computer |
+| Plugins' own views, windows, widgets and viewers | On this computer |
+
+When two people change the same thing at the same time, the last change wins and every window shows it.
+
+If the connection is lost, the page keeps what it shows, says that the computer can't be reached and tries again by itself. Edits made in the meantime fail with a notice and are not kept for later.
+
+## Security
+
+- Only addresses of a home network, a VPN or this computer itself are answered. Curio opens no port in your router and uses no server on the internet.
+- Every device has a sign-in of its own. Curio keeps only its hash, in `sharing.json` beside its settings, never inside a library.
+- Pages of other sites can't use a device's sign-in.
+- The connection over **Home network** isn't encrypted. Someone on the same network could read what is sent, including the sign-in. Use it at home, not in a café or an office.
+
+## Away from home
+
+Curio can't be reached from the internet by itself, and its port shouldn't be forwarded in a router. Use a VPN or a proxy with a certificate:
+
+- **Tailscale**: run `tailscale serve --bg 41735` on this computer and enter the `https://….ts.net` address it prints as **Secure address**. Only devices of your own Tailscale network can open it.
+- **A reverse proxy on this computer**, such as Caddy or nginx: forward to `127.0.0.1:41735` with WebSockets, and pass `X-Forwarded-Host` and `X-Forwarded-Proto`. Caddy does both without further settings:
+
+    ```text
+    curio.example.org {
+      reverse_proxy 127.0.0.1:41735
+    }
+    ```
+
+**Home network** can stay off for both. A proxy on another machine isn't trusted with these headers, so run it on the computer with Curio.
+
+## Troubleshooting
+
+| What you see | What to do |
+|---|---|
+| **Can't start** beside **Share libraries** | Another program uses the port. Change **Port** in **Settings › Sharing** |
+| The device's browser can't find the address | Check that both devices are on the same network, that **Home network** is on and that the firewall allows Curio. Guest networks often keep devices apart |
+| "The computer with this library can't be reached" | The computer sleeps or Curio isn't running |
+| The device asks to sign in again | Its sign-in ended or was removed. Choose **Add device** again |
+
+## Related
+
+- [Windows](windows.md): Several libraries side by side, the tray and why one library folder can't be opened from two computers.
+- [Web API](../../api/connect/http.md): Scripts and assistants on this computer, a separate service with tokens of its own.

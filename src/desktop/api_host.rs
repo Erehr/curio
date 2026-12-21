@@ -327,11 +327,15 @@ pub(super) fn claim_api_port(app: &tauri::AppHandle, cfg: &AppConfig) {
     }
 }
 
-/// The process answering on the port may quit at any time; another one then takes the port over.
-pub(super) fn keep_claiming_api_port(app: &tauri::AppHandle) {
+/// The process answering the API or other devices may quit at any time; another one then takes that over.
+pub(super) fn keep_claiming_ports(app: &tauri::AppHandle) {
     let app = app.clone();
-    let _ = std::thread::Builder::new().name("api-claim".into()).spawn(move || loop {
+    let _ = std::thread::Builder::new().name("ports".into()).spawn(move || loop {
         claim_api_port(&app, &load_config());
+        // a background holder ends when idle, so it leaves this to a process that stays
+        if !app.state::<AppState>().me.lock().background {
+            crate::desktop::sharing::keep_sharing(&app);
+        }
         std::thread::sleep(Duration::from_secs(3));
     });
 }

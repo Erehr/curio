@@ -11,6 +11,8 @@ export const originalUrl = (id, ver, fg = null) => {
   if (fg) q.push(`fg=${fg}`)
   return `${BASE}/f/${id}${q.length ? '?' + q.join('&') : ''}`
 }
+/** The item's own file, sent to be saved. */
+export const downloadUrl = (id) => `${BASE}/o/${id}`
 export const previewUrl = (id, size, ver, raw = null) => {
   const q = []
   if (ver != null) q.push(`v=${ver}`)

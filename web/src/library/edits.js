@@ -1,5 +1,6 @@
 // Edits to items, folders and tags through the Rust core, with the recently used and favourites.
 import { call, errorText } from '../platform/ipc.js'
+import { copyText } from '../platform/clipboard.js'
 import { S } from '../app/state.js'
 import { t } from '../shared/i18n.js'
 import { run, toast, playNotifySound } from '../app/notify.js'
@@ -71,7 +72,7 @@ export const edit = {
   /** Tag names kept for pasting onto other items in this window; also put on the clipboard as text. */
   copyTagNames: (names) => {
     S.copiedTags = [...new Set(names)]
-    navigator.clipboard?.writeText(S.copiedTags.join(', ')).catch(() => {})
+    copyText(S.copiedTags.join(', ')).catch(() => {})
     toast(S.copiedTags.length === 1 ? t('library.copiedTag', { name: S.copiedTags[0] }) : t('library.copiedTags', { count: S.copiedTags.length }))
   },
   pasteTags: (ids) => (S.copiedTags?.length && ids.length ? edit.addTags(ids, S.copiedTags) : Promise.resolve()),

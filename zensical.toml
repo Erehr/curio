@@ -26,6 +26,7 @@ nav = [
       { "Locations" = "features/libraries/locations.md" },
       { "Transfers" = "features/libraries/transfers.md" },
       { "Windows" = "features/libraries/windows.md" },
+      { "Other devices" = "features/libraries/sharing.md" },
       { "Backup" = "features/libraries/backup.md" },
     ] },
     { "Import & Export" = [

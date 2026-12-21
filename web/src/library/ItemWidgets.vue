@@ -16,6 +16,7 @@ import { run, toast } from '../app/notify.js'
 import { openItem, exportFiles } from './lifecycle.js'
 import { loadDetail } from './selection.js'
 import { call, errorText } from '../platform/ipc.js'
+import { copyText } from '../platform/clipboard.js'
 import { shortcutLabel, withKey } from '../app/shortcuts.js'
 import { widgetInfo, baseOf } from '../layout/widgets.js'
 import AppIcon from '../shared/AppIcon.vue'
@@ -68,7 +69,7 @@ const partsSize = computed(() => parts.value.reduce((n, p) => n + p.size, a.valu
 const detachPart = (p) => run('item.detach', { id: p.id }, t('inspector.parts.detached', { name: p.name }))
 const forgetPart = (p) => run('item.forgetFile', { id: p.id }, t('inspector.parts.forgotten', { name: p.name })).then(() => loadDetail()).catch(() => {})
 // a row dragged out of the window gives that file, as a tile gives its item's
-const dragPart = (p) => call('start_drag', { ids: [p.id] }).catch((e) => toast(errorText(e), 'error'))
+const dragPart = (p) => S.can.files && call('start_drag', { ids: [p.id] }).catch((e) => toast(errorText(e), 'error'))
 // a grouped file's role is named by the plugin whose rule grouped it; Curio's own plugins' roles are in the catalog
 const roleText = (role) => (hasText(`inspector.parts.roles.${role}`) ? t(`inspector.parts.roles.${role}`) : role)
 const splitItem = () => run('item.split', { ids: [a.value.id] }, t('inspector.parts.splitDone'))
@@ -272,7 +273,7 @@ const palette = computed(() => {
 const hexOf = (c) => '#' + c.map((v) => v.toString(16).padStart(2, '0')).join('')
 const colorTip = (p) => `${hexOf(p.color)} · ${percentText(Number(p.ratio) / 100, 2)}`
 function copyColor(c) {
-  navigator.clipboard?.writeText(hexOf(c))
+  copyText(hexOf(c)).catch(() => {})
   toast(t('inspector.copied'), 'info', 750)
 }
 function pickColor(c) {
@@ -300,7 +301,6 @@ function resizePreview(e) {
   window.addEventListener('pointercancel', up)
 }
 const openUrl = (u) => call('open_url', { url: u })
-const copyText = (t) => navigator.clipboard?.writeText(t)
 // copied into the library, or linked where it is (and what Curio may do there)
 const storage = computed(() => {
   const r = S.sidebar.roots.find((x) => x.id === a.value?.root_id)
@@ -417,9 +417,9 @@ const partTip = (p) => (p.status === 'Ok' ? p.name : p.status === 'Offline' ? t(
         <div class="kv"><span>{{ $t('inspector.storage.label') }}</span><span>{{ storage }}</span></div>
         <div class="path mono">{{ a.abs_path }}</div>
         <div class="row wrap">
-          <button class="add-btn" @click="openItem(a.id, 'reveal')"><AppIcon name="folder-open" /> {{ $t('inspector.reveal') }}</button>
+          <button v-if="S.can.files" class="add-btn" @click="openItem(a.id, 'reveal')"><AppIcon name="folder-open" /> {{ $t('inspector.reveal') }}</button>
           <button class="add-btn" @click="copyText(a.abs_path); toast($t('inspector.pathCopied'))"><AppIcon name="clipboard" /> {{ $t('inspector.copyPath') }}</button>
-          <button v-if="a.status !== 'Ok'" class="add-btn" @click="run('relink', { id: a.id })"><AppIcon name="link" /> {{ $t('inspector.relink') }}</button>
+          <button v-if="a.status !== 'Ok' && S.can.files" class="add-btn" @click="run('relink', { id: a.id })"><AppIcon name="link" /> {{ $t('inspector.relink') }}</button>
         </div>
         <div v-if="a.content_hash" class="kv"><span>BLAKE3</span><span class="mono">{{ a.content_hash.slice(0, 16) }}</span></div>
       </div>
@@ -432,10 +432,10 @@ const partTip = (p) => (p.status === 'Ok' ? p.name : p.status === 'Offline' ? t(
           <span class="pname" v-tooltip.bottom="partTip(p)">{{ p.name }}</span>
           <span class="meta faint">{{ roleText(p.role) }} · {{ fmtSize(p.size) }}</span>
           <span class="acts">
-            <button class="icon-btn mini" v-tooltip.bottom="$t('inspector.parts.open')" :aria-label="$t('inspector.parts.open')" @click="openItem(p.id, 'open')"><AppIcon name="external-link" /></button>
-            <button class="icon-btn mini" v-tooltip.bottom="$t('inspector.reveal')" :aria-label="$t('inspector.reveal')" @click="openItem(p.id, 'reveal')"><AppIcon name="folder-open" /></button>
+            <button v-if="S.can.files" class="icon-btn mini" v-tooltip.bottom="$t('inspector.parts.open')" :aria-label="$t('inspector.parts.open')" @click="openItem(p.id, 'open')"><AppIcon name="external-link" /></button>
+            <button v-if="S.can.files" class="icon-btn mini" v-tooltip.bottom="$t('inspector.reveal')" :aria-label="$t('inspector.reveal')" @click="openItem(p.id, 'reveal')"><AppIcon name="folder-open" /></button>
             <button class="icon-btn mini" v-tooltip.bottom="$t('inspector.parts.detach')" :aria-label="$t('inspector.parts.detach')" @click="detachPart(p)"><AppIcon name="unlink" /></button>
-            <button v-if="p.status !== 'Ok'" class="icon-btn mini" v-tooltip.bottom="$t('inspector.parts.forget')" :aria-label="$t('inspector.parts.forget')" @click="forgetPart(p)"><AppIcon name="trash-x" /></button>
+            <button v-if="p.status !== 'Ok' && S.can.manage" class="icon-btn mini" v-tooltip.bottom="$t('inspector.parts.forget')" :aria-label="$t('inspector.parts.forget')" @click="forgetPart(p)"><AppIcon name="trash-x" /></button>
           </span>
         </div>
         <div class="kv"><span>{{ $t('inspector.parts.total') }}</span><span>{{ fmtSize(partsSize) }}</span></div>

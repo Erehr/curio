@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import Toast from 'openvue/toast'
 import { useToast } from 'openvue/usetoast'
+import { reconnect } from '../platform/webBridge.js'
 import { S } from './state.js'
 import { closeToast, run } from './notify.js'
 import AppIcon from '../shared/AppIcon.vue'
@@ -114,7 +115,7 @@ watch(() => S.toasts.map((x) => x.id), (ids) => {
   }
   const active = new Set(ids.map((id) => 'curio-' + id))
   for (const [key, m] of shown) {
-    if (key === IMPORT_ID || key === DOWNLOADS_ID || key.startsWith(JOB_PREFIX) || key.startsWith(BACKGROUND_PREFIX) || active.has(key)) continue
+    if (key === IMPORT_ID || key === DOWNLOADS_ID || key === LINK_ID || key.startsWith(JOB_PREFIX) || key.startsWith(BACKGROUND_PREFIX) || active.has(key)) continue
     shown.delete(key)
     toast.remove(m)
   }
@@ -157,6 +158,19 @@ watch(() => jobs.value.map((j) => j.id), (ids) => {
     if (!key.startsWith(JOB_PREFIX) || active.has(key)) continue
     shown.delete(key)
     toast.remove(m)
+  }
+}, { immediate: true })
+
+// the computer with the library can't be reached: said until it can
+const LINK_ID = 'curio-link'
+watch(() => S.linkLost, (gone) => {
+  if (gone && !shown.has(LINK_ID)) {
+    const m = { id: LINK_ID, group: 'curio', severity: 'warn', styleClass: 'toast warn', closable: false }
+    shown.set(LINK_ID, m)
+    toast.add(m)
+  } else if (!gone && shown.has(LINK_ID)) {
+    toast.remove(shown.get(LINK_ID))
+    shown.delete(LINK_ID)
   }
 }, { immediate: true })
 
@@ -221,7 +235,7 @@ function undo(message) {
           <span class="ellipsis">{{ importLabel(importJob) }}</span>
           <span class="mono toast-time">({{ fmtTime(since(importJob.started)) }})</span>
         </span>
-        <button class="toast-action" v-tooltip.top="$t('library.jobs.stop')" :aria-label="$t('library.jobs.stop')" @click="run('cancel_import')"><AppIcon name="x" :size="15" /></button>
+        <button v-if="S.can.manage" class="toast-action" v-tooltip.top="$t('library.jobs.stop')" :aria-label="$t('library.jobs.stop')" @click="run('cancel_import')"><AppIcon name="x" :size="15" /></button>
       </template>
       <template v-else-if="message.id === DOWNLOADS_ID && dlGroup">
         <div class="toast-fill" :class="{ endless: dlGroup.indeterminate }" :style="{ width: dlGroup.fraction * 100 + '%' }" />
@@ -229,7 +243,7 @@ function undo(message) {
           <span class="toast-job-title">{{ dlGroup.title }}</span>
           <span class="mono toast-time">{{ dlGroup.done.toLocaleString() }}/{{ dlGroup.total.toLocaleString() }} ({{ fmtTime(since(dlGroup.started)) }})</span>
         </span>
-        <button class="toast-action" v-tooltip.top="$t('downloads.cancelAll')" :aria-label="$t('downloads.cancelAll')" @click="cancelDownloads(null, true)"><AppIcon name="x" :size="15" /></button>
+        <button v-if="S.can.manage" class="toast-action" v-tooltip.top="$t('downloads.cancelAll')" :aria-label="$t('downloads.cancelAll')" @click="cancelDownloads(null, true)"><AppIcon name="x" :size="15" /></button>
       </template>
       <template v-else-if="jobOf(message)">
         <div class="toast-fill" :class="{ endless: !jobOf(message).total }" :style="{ width: fraction(jobOf(message).done, jobOf(message).total) * 100 + '%' }" />
@@ -238,7 +252,7 @@ function undo(message) {
           <span v-if="jobOf(message).text" class="toast-job-sub">{{ jobOf(message).text }}</span>
           <span class="mono toast-time">{{ count(jobOf(message)) }} ({{ fmtTime(since(jobOf(message).started)) }})</span>
         </span>
-        <button class="toast-action" v-tooltip.top="$t('library.jobs.cancel')" :aria-label="$t('library.jobs.cancelNamed', { name: titleOf(jobOf(message)) })" @click="run('job.cancel', { job: jobOf(message).id })"><AppIcon name="x" :size="15" /></button>
+        <button v-if="S.can.manage" class="toast-action" v-tooltip.top="$t('library.jobs.cancel')" :aria-label="$t('library.jobs.cancelNamed', { name: titleOf(jobOf(message)) })" @click="run('job.cancel', { job: jobOf(message).id })"><AppIcon name="x" :size="15" /></button>
       </template>
       <template v-else-if="backgroundKind(message)">
         <div class="toast-fill" :style="{ width: fraction(background[backgroundKind(message)].done, background[backgroundKind(message)].done + background[backgroundKind(message)].left) * 100 + '%' }" />
@@ -247,6 +261,11 @@ function undo(message) {
           <span class="mono toast-time">{{ backgroundCount(background[backgroundKind(message)]) }}</span>
         </span>
         <button class="toast-action" v-tooltip.top="$t('library.jobs.hide')" :aria-label="$t('library.jobs.hide')" @click="hideBackground(backgroundKind(message))"><AppIcon name="x" :size="15" /></button>
+      </template>
+      <template v-else-if="message.id === LINK_ID">
+        <AppIcon name="plug-connected-x" :size="18" class="toast-state" />
+        <span class="text">{{ $t('library.remote.unreachable') }}</span>
+        <button class="toast-action" v-tooltip.top="$t('library.remote.retry')" :aria-label="$t('library.remote.retry')" @click="reconnect"><AppIcon name="refresh" :size="15" /></button>
       </template>
       <template v-else>
         <AppIcon :name="message.severity === 'error' ? 'alert-circle-filled' : message.severity === 'warn' ? 'alert-triangle-filled' : 'circle-check-filled'" :size="18" class="toast-state" />

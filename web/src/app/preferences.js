@@ -15,6 +15,12 @@ export function openPrefs(tab = null) {
     S.dialogs.prefs = true
     return
   }
+  // without windows of its own, Settings opens over the library
+  if (!S.can.windows) {
+    if (tab) S.dialogs.prefsTab = tab
+    S.dialogs.prefs = true
+    return
+  }
   flushUi()
   call('open_prefs_window', { tab: tab || S.dialogs.prefsTab }).catch((e) => toast(errorText(e), 'error'))
 }

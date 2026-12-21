@@ -133,7 +133,7 @@ onBeforeUnmount(() => {
 })
 // on a video the menu starts with what can be done with the frame on show
 const mediaItems = () =>
-  isVideo.value
+  isVideo.value && S.can.files
     ? [
         { label: t('viewer.menu.frameThumbnail'), icon: 'photo-star', command: setFrameAsThumbnail },
         { label: t('viewer.menu.copyFrame'), icon: 'copy', shortcut: shortcutLabel(S.ui.keys, 'player.copyFrame'), command: copyFrame },

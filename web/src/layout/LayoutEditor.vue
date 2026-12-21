@@ -31,7 +31,7 @@ const style = computed(() => ({ left: (pos.x ?? window.innerWidth / 2 - width.va
 const all = computed(() => {
   // the font sample's field only while a plugin gives the list a Font sample column
   const fontColumn = (S.contrib.columns || []).some((c) => c.render === 'font')
-  const out = Object.entries(WIDGETS).filter(([, p]) => p.group && (p.needs !== 'fontColumn' || fontColumn)).map(([id]) => ({ id, ...widgetInfo(id) }))
+  const out = Object.entries(WIDGETS).filter(([, p]) => p.group && (p.needs !== 'fontColumn' || fontColumn) && (!p.uses || S.can[p.uses])).map(([id]) => ({ id, ...widgetInfo(id) }))
   for (const w of S.contrib.widgets) out.push({ id: w.id, ...widgetInfo(w.id, S.contrib, S.sidebar.fields) })
   for (const v of S.contrib.views || []) out.push({ id: viewKey(v), ...widgetInfo(viewKey(v), S.contrib) })
   for (const w of S.contrib.windows || []) out.push({ id: winKey(w), hint: t('layout.editor.windowHint'), ...widgetInfo(winKey(w), S.contrib) })

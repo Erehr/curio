@@ -7,6 +7,7 @@ import { setMediaBase } from '../platform/fileUrls.js'
 import { loadActions } from '../actions/actions.js'
 import { serveWindowApi } from './windowRequests.js'
 import { S, folderOpen, smartOpen, rootOpen } from './state.js'
+import { arrive, remote } from '../platform/webBridge.js'
 import { toast } from './notify.js'
 import { clearSelection, loadDetail, selectOnly } from '../library/selection.js'
 import { resetFilters } from '../library/navigation.js'
@@ -131,7 +132,38 @@ async function runAfterOpen() {
 
 // ------------------------------------------------------------------ boot
 
+function takeUi(saved) {
+  try {
+    if (saved) S.ui = loadUi(JSON.parse(saved))
+  } catch {
+    /* defaults */
+  }
+}
+
+function followSystemTheme() {
+  const dark = window.matchMedia('(prefers-color-scheme: dark)')
+  S.systemDark = dark.matches
+  dark.addEventListener('change', (e) => {
+    S.systemDark = e.matches
+    refreshTheme()
+  })
+}
+
+/** In a browser: whether the library is there to show. Without one the page signs in, or offers the libraries. */
+async function atLibrary() {
+  S.remoteStart = await arrive()
+  if (!S.remoteStart) {
+    on('link', ({ lost }) => (S.linkLost = lost))
+    return true
+  }
+  takeUi(await call('ui_settings_load').catch(() => null))
+  followSystemTheme()
+  refreshTheme()
+  return false
+}
+
 export async function boot(mounted = Promise.resolve()) {
+  if (remote && !(await atLibrary())) return
   const qs = new URLSearchParams(location.search)
   const plugin = qs.get('plugin')
   const tool = qs.get('tool')
@@ -162,17 +194,9 @@ export async function boot(mounted = Promise.resolve()) {
   }
   offerRestore(st.problems)
   showWarnings(st.warnings)
-  try {
-    if (saved) S.ui = loadUi(JSON.parse(saved))
-  } catch {
-    /* defaults */
-  }
+  takeUi(saved)
   S.ui = await withLibraryUi(toRaw(S.ui))
-  S.systemDark = window.matchMedia('(prefers-color-scheme: dark)').matches
-  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => {
-    S.systemDark = e.matches
-    refreshTheme()
-  })
+  followSystemTheme()
   refreshTheme()
   watchWindowShape()
   // another window of this program changed a setting

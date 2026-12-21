@@ -12,6 +12,7 @@ import { relocateRoot, importPaths } from '../library/lifecycle.js'
 import { S } from '../app/state.js'
 import { run, toast } from '../app/notify.js'
 import { call, on } from '../platform/ipc.js'
+import { copyText } from '../platform/clipboard.js'
 import AppIcon from '../shared/AppIcon.vue'
 import { useSettingsData } from './settingsData.js'
 import { t } from '../shared/i18n.js'
@@ -54,7 +55,7 @@ async function maint(op) {
 }
 async function copyPath(p) {
   if (!p) return
-  await navigator.clipboard.writeText(p)
+  await copyText(p)
   toast(t('settings.about.pathCopied'))
 }
 function askClearThumbs() {

@@ -56,7 +56,7 @@ const languageOptions = computed(() => [{ v: SYSTEM, l: t('settings.general.lang
         <div class="s-meta"><span class="s-label">{{ $t('settings.general.appearance.sidebarCounts') }}</span></div>
         <div class="s-ctrl"><ToggleSwitch :modelValue="S.ui.sidebarCounts !== false" :aria-label="$t('settings.general.appearance.sidebarCounts')" @update:modelValue="(v) => setUi('sidebarCounts', v)" /></div>
       </div>
-      <div class="s-row">
+      <div v-if="S.can.windows" class="s-row">
         <div class="s-meta">
           <span class="s-label">{{ $t('settings.general.appearance.windowButtons') }}</span>
           <span class="s-desc">{{ $t('settings.general.appearance.windowButtonsOff') }}</span>
@@ -87,8 +87,8 @@ const languageOptions = computed(() => [{ v: SYSTEM, l: t('settings.general.lang
     </div>
   </section>
 
-  <div v-if="!libSettings" class="s-card s-empty">{{ $t('settings.general.noLibrary') }}</div>
-  <template v-else>
+  <div v-if="!libSettings && S.can.manage" class="s-card s-empty">{{ $t('settings.general.noLibrary') }}</div>
+  <template v-else-if="libSettings">
     <section class="s-section">
       <div class="s-section-head">
         <span class="s-section-title">{{ $t('settings.general.indexing.title') }}</span>

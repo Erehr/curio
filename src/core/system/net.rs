@@ -28,6 +28,16 @@ pub fn is_public(ip: IpAddr) -> bool {
     }
 }
 
+/// This computer's addresses on its networks, the one it uses for the internet first.
+pub fn own_addresses() -> Vec<Ipv4Addr> {
+    // connecting a datagram socket sends nothing, it only picks the way out
+    let main = std::net::UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).and_then(|s| s.connect(("192.0.2.1", 9)).and_then(|_| s.local_addr())).ok().map(|a| a.ip());
+    let mut all: Vec<Ipv4Addr> = if_addrs::get_if_addrs().unwrap_or_default().iter().filter_map(|i| if let IpAddr::V4(ip) = i.ip() { Some(ip) } else { None }).filter(|ip| !ip.is_loopback() && !ip.is_link_local() && !public_v4(*ip)).collect();
+    all.sort_by_key(|ip| Some(IpAddr::V4(*ip)) != main);
+    all.dedup();
+    all
+}
+
 /// Resolves `host:port` and keeps only public addresses.
 pub fn public_only(netloc: &str) -> std::io::Result<Vec<SocketAddr>> {
     let addrs: Vec<SocketAddr> = netloc.to_socket_addrs()?.collect();
@@ -217,6 +227,11 @@ fn percent_decode_raw(s: &str, strict: bool) -> Option<Vec<u8>> {
 /// Decodes `%XX` escapes into raw bytes, passing malformed `%` sequences through unchanged.
 pub fn percent_decode_bytes(s: &str) -> Vec<u8> {
     percent_decode_raw(s, false).unwrap_or_default()
+}
+
+/// A file name as one segment of an address.
+pub(crate) fn url_segment(s: &str) -> String {
+    s.bytes().map(|b| if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'~') { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
 }
 
 /// Decodes `%XX` escapes into UTF-8, rejecting malformed escapes or non-UTF-8 bytes.

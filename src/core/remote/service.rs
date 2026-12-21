@@ -1,6 +1,7 @@
 //! What the process holding a library answers other devices, over HTTP on a loopback port of its own. It starts when first asked for (`/service` on the control channel).
 //! Every request carries this holder's token, which only processes of the same user can read; who a device is and which libraries it may use is settled before a request comes here.
 
+use std::io::Write;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -24,6 +25,7 @@ use crate::core::session::calls::{self, Answer, Front};
 use crate::core::session::media::MediaError;
 use crate::core::session::routes::{self, Found};
 use crate::core::session::Session;
+use crate::core::system::net;
 
 /// A process that can show its library elsewhere.
 pub(crate) trait Shares: api::Host {
@@ -33,7 +35,7 @@ pub(crate) trait Shares: api::Host {
 
 /// The API operations another device may use besides the shared commands; each works on the library alone, without this computer's windows, programs or file system.
 const OPERATIONS: &[&str] = &[
-    "item.query", "item.count", "item.get", "item.getMany", "item.exif", "item.pngText", "item.similar",
+    "item.query", "item.count", "item.get", "item.getMany", "item.readFields", "item.exif", "item.pngText", "item.similar",
     "folder.list", "folder.get", "folder.items", "folder.recent",
     "smartFolder.list", "smartFolder.get", "smartFolder.items",
     "tag.list", "tag.get", "tagGroup.list",
@@ -50,12 +52,14 @@ const OPERATIONS: &[&str] = &[
 ];
 
 /// The holder's token, on every request.
-const TOKEN: &str = "x-curio-token";
+pub(super) const TOKEN: &str = "x-curio-token";
 /// The opening of the library a window's ids come from. A library opened again may be a restored backup, with other rows under the same ids.
 const OPENED: HeaderName = HeaderName::from_static("x-curio-opened");
 
 /// The largest arguments a call may bring; a picture for a thumbnail comes inside them.
 const MAX_CALL: usize = 32 << 20;
+/// The smallest answer worth packing.
+const PACK_FROM: usize = 2048;
 /// Work done at once for other devices, apart from what this computer's own window asks: its calls, the grid's pictures, and what a viewer waits for.
 const CALLS: usize = 6;
 const GRID: usize = 6;
@@ -154,7 +158,7 @@ async fn admit(State(s): State<Service>, req: Request, next: Next) -> Response {
     }
     let wanted = req.uri().path().split('/').nth(2).unwrap_or("");
     if !s.host.session().library_id().is_some_and(|id| id.eq_ignore_ascii_case(wanted)) {
-        return error(StatusCode::CONFLICT, "library_closed", "This library isn't open here any more");
+        return error(StatusCode::MISDIRECTED_REQUEST, "library_closed", "This library isn't open here any more");
     }
     let opened = s.opened();
     if req.headers().get(OPENED).is_some_and(|seen| seen.as_bytes() != opened.as_bytes()) {
@@ -182,27 +186,48 @@ async fn start_facts(State(s): State<Service>) -> Response {
     .into_response()
 }
 
+pub(super) fn gzip(bytes: &[u8], level: flate2::Compression) -> Vec<u8> {
+    let mut z = flate2::write::GzEncoder::new(Vec::new(), level);
+    z.write_all(bytes).and_then(|_| z.finish()).unwrap_or_else(|_| bytes.to_vec())
+}
+
+pub(super) fn takes_gzip(h: &HeaderMap) -> bool {
+    h.get(header::ACCEPT_ENCODING).and_then(|v| v.to_str().ok()).is_some_and(|v| v.contains("gzip"))
+}
+
+/// A call's answer, packed when that is worth it: a search of 100,000 items takes 0.8 MB as it is.
+fn answered(answer: Answer, pack: bool) -> Response {
+    let (kind, body) = match answer {
+        Answer::Json(v) => ("application/json", v.into_bytes()),
+        Answer::Bytes(b) => ("application/octet-stream", b),
+    };
+    if pack && body.len() >= PACK_FROM {
+        return ([(header::CONTENT_TYPE, kind), (header::CONTENT_ENCODING, "gzip")], gzip(&body, flate2::Compression::fast())).into_response();
+    }
+    ([(header::CONTENT_TYPE, kind)], body).into_response()
+}
+
 /// A shared command, or an operation of the API named with a dot, as the window's `call` sends them. Its failure is answered as the window gets it: a text, or `{ code, message, said }`.
-async fn call(State(s): State<Service>, Path((_, name)): Path<(String, String)>, body: Bytes) -> Response {
+async fn call(State(s): State<Service>, Path((_, name)): Path<(String, String)>, headers: HeaderMap, body: Bytes) -> Response {
+    let pack = takes_gzip(&headers);
     let args: Value = match if body.is_empty() { Ok(json!({})) } else { serde_json::from_slice(&body) } {
         Ok(v) => v,
         Err(e) => return error(StatusCode::BAD_REQUEST, "bad_request", &format!("The body isn't JSON: {e}")),
     };
     let not_here = || error(StatusCode::NOT_FOUND, "not_available", &format!("{name} isn't available on another device"));
-    let answer: Option<Result<Answer, Value>> = if let Some(op) = OPERATIONS.iter().copied().find(|o| *o == name) {
+    let answer: Option<Result<Response, Value>> = if let Some(op) = OPERATIONS.iter().copied().find(|o| *o == name) {
         // a device was let into this library alone
         if args.get("library").is_some() || args.get("window").is_some() {
             return error(StatusCode::BAD_REQUEST, "bad_request", "Another device works on the library it opened");
         }
-        s.work(&s.calls, move |host| api::handle(host, &Caller::device(), op, args).map(|v| Answer::Json(v.to_string())).map_err(|e: ApiError| json!(e))).await
+        s.work(&s.calls, move |host| api::handle(host, &Caller::device(), op, args).map(|v| answered(Answer::Json(v.to_string()), pack)).map_err(|e: ApiError| json!(e))).await
     } else if let Some(c) = calls::find(&name) {
-        s.work(&s.calls, move |host| c.run(&Front { session: host.session(), host }, &args).map_err(Value::from)).await
+        s.work(&s.calls, move |host| c.run(&Front { session: host.session(), host }, &args).map(|a| answered(a, pack)).map_err(Value::from)).await
     } else {
         return not_here();
     };
     match answer {
-        Some(Ok(Answer::Json(v))) => ([(header::CONTENT_TYPE, "application/json")], v).into_response(),
-        Some(Ok(Answer::Bytes(b))) => ([(header::CONTENT_TYPE, "application/octet-stream")], b).into_response(),
+        Some(Ok(answer)) => answer,
         Some(Err(e)) => (StatusCode::UNPROCESSABLE_ENTITY, axum::Json(e)).into_response(),
         None => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
@@ -215,9 +240,17 @@ async fn media(State(s): State<Service>, req: Request) -> Response {
     let path = uri.path().splitn(5, '/').nth(4).unwrap_or("").to_string();
     let query = uri.query().unwrap_or("").to_string();
     let ranged = req.headers().contains_key(header::RANGE);
+    // the original, asked for to be saved rather than shown
+    let keep = path.starts_with("o/");
     let slots = if matches!(path.split('/').next(), Some("t" | "x")) { &s.grid } else { &s.viewer };
     let mut res = match s.work(slots, move |host| routes::find(host.session(), &path, &query, ranged)).await {
-        Some(Ok(Found::File { path, mime, versioned })) => file(&path, &mime, versioned, req.headers(), using).await,
+        Some(Ok(Found::File { path, mime, versioned })) => {
+            let mut res = file(&path, &mime, versioned, req.headers(), using).await;
+            if let Some(name) = path.file_name().filter(|_| keep).and_then(|n| HeaderValue::from_str(&format!("attachment; filename*=UTF-8''{}", net::url_segment(&n.to_string_lossy()))).ok()) {
+                res.headers_mut().insert(header::CONTENT_DISPOSITION, name);
+            }
+            res
+        }
         Some(Ok(Found::Bytes { body, mime, raw_source, versioned })) => {
             let etag = format!("\"{}\"", &blake3::hash(&body).to_hex()[..20]);
             let mut res = if unchanged(req.headers(), &etag) { StatusCode::NOT_MODIFIED.into_response() } else { body.into_response() };

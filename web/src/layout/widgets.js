@@ -27,6 +27,7 @@ export const ZONES = new Set(['toolbar', 'filterbar', 'library', 'inspector'])
 // panel: needs the width of a sidebar; in a toolbar or a sidebar of icons it is its icon, opening it in a popup.
 // headless: shown without a heading of its own, so never folded.
 // needs: `fontColumn` for one listed only while a plugin gives the list a Font sample column.
+// uses: what it does with the window beyond showing the library (a name in S.can); left out where that can't be done.
 // form (see formOf): `launcher` for a button wherever it is; the rest of the toolbar's controls are `inline`.
 // label and hint (`hint: true` where there is one) are `layout.parts.<id>` in the catalogs, filled in by widgetInfo.
 export const WIDGETS = {
@@ -40,18 +41,18 @@ export const WIDGETS = {
   'pin.bottom': { icon: 'pin', fixed: true },
   // single buttons, to arrange in any row or toolbar
   'b.menu': { icon: 'menu-2', group: 'buttons' },
-  'b.add': { icon: 'plus', group: 'buttons' },
+  'b.add': { icon: 'plus', group: 'buttons', uses: 'add' },
   'b.libswitch': { icon: 'arrows-exchange', group: 'buttons' },
   'b.prefs': { icon: 'settings', group: 'buttons' },
   'b.edit': { icon: 'layout-board', group: 'buttons' },
   'b.library': { icon: 'layout-sidebar', group: 'buttons', hint: true },
   'b.inspector': { icon: 'layout-sidebar-right', group: 'buttons', hint: true },
-  'b.ontop': { icon: 'pin', group: 'buttons', hint: true },
+  'b.ontop': { icon: 'pin', group: 'buttons', hint: true, uses: 'windows' },
   // Curio's tools, each in a window of its own, for the selected items
-  'b.duplicates': { icon: 'copy-check', group: 'buttons' },
-  'b.rename': { icon: 'cursor-text', group: 'buttons' },
-  'b.compare': { icon: 'layout-columns', group: 'buttons' },
-  'b.downloads': { icon: 'world-download', group: 'buttons' },
+  'b.duplicates': { icon: 'copy-check', group: 'buttons', uses: 'windows' },
+  'b.rename': { icon: 'cursor-text', group: 'buttons', uses: 'windows' },
+  'b.compare': { icon: 'layout-columns', group: 'buttons', uses: 'windows' },
+  'b.downloads': { icon: 'world-download', group: 'buttons', uses: 'windows' },
   'm.quick': { icon: 'inbox', group: 'buttons', hint: true },
   'm.favorites': { icon: 'pin', group: 'buttons' },
   'm.smart': { icon: 'layout-grid', group: 'buttons' },
@@ -87,7 +88,7 @@ export const WIDGETS = {
   tagview: { icon: 'layout-list', group: 'toolbar' },
   tagsort: { icon: 'arrows-sort', group: 'toolbar', form: 'launcher' },
   zoom: { icon: 'zoom-in', group: 'toolbar' },
-  plugins: { icon: 'puzzle-2', group: 'toolbar', form: 'launcher' },
+  plugins: { icon: 'puzzle-2', group: 'toolbar', form: 'launcher', uses: 'manage' },
   actions: { icon: 'bolt', group: 'toolbar', form: 'launcher' },
   display: { icon: 'layout', group: 'toolbar', form: 'launcher' },
   filtertoggle: { icon: 'adjustments', group: 'toolbar', form: 'launcher' },
@@ -100,8 +101,8 @@ export const WIDGETS = {
   'v.count': { icon: 'list-numbers', group: 'viewer' },
   'v.group': { icon: 'files', group: 'viewer', hint: true },
   'v.zoom': { icon: 'zoom-in', group: 'viewer' },
-  'v.reveal': { icon: 'folder-open', group: 'viewer', form: 'launcher' },
-  'v.open': { icon: 'external-link', group: 'viewer', form: 'launcher' },
+  'v.reveal': { icon: 'folder-open', group: 'viewer', form: 'launcher', uses: 'files' },
+  'v.open': { icon: 'external-link', group: 'viewer', form: 'launcher', uses: 'files' },
   'v.flip': { icon: 'flip-vertical', group: 'viewer', form: 'launcher' },
   'v.rotate': { icon: 'rotate-clockwise-2', group: 'viewer', form: 'launcher' },
   'v.fit': { icon: 'arrows-maximize', group: 'viewer', form: 'launcher' },
@@ -137,7 +138,7 @@ export const WIDGETS = {
   'w.added': { icon: 'calendar-plus', group: 'property', scroll: true, panel: true, when: 'one', headless: true },
   'w.created': { icon: 'calendar', group: 'property', scroll: true, panel: true, when: 'one', headless: true },
   'w.modified': { icon: 'calendar-event', group: 'property', scroll: true, panel: true, when: 'one', headless: true },
-  'w.export': { icon: 'upload', group: 'item', scroll: true, panel: true, when: 'some', headless: true },
+  'w.export': { icon: 'upload', group: 'item', scroll: true, panel: true, when: 'some', headless: true, uses: 'files' },
   'w.file': { icon: 'folder-search', group: 'item', scroll: true, panel: true, when: 'one' },
   'w.parts': { icon: 'files', group: 'item', scroll: true, panel: true, when: 'one' },
   'w.batch': { icon: 'stack-2', group: 'item', scroll: true, panel: true, when: 'many', headless: true },

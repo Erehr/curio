@@ -119,6 +119,13 @@ pub(crate) fn full_with_raw(s: &Session, id: AssetId, raw_mode: crate::core::thu
     scaled_source_raw(s, &src, FULL_PREVIEW, raw_mode).map(|(b, tag)| Full::Decoded(b, tag)).map_err(MediaError::Unreadable)
 }
 
+/// The item's own file, whatever its format.
+pub(crate) fn original(s: &Session, id: AssetId) -> Option<(PathBuf, &'static str)> {
+    let src = source(s, id)?;
+    let mime = mime_for_ext(&src.ext);
+    Some((src.abs, mime))
+}
+
 /// 256-bin RGB + BT.709 luminance histogram (4100-byte little-endian binary buffer) for an image item; empty for non-images.
 pub(crate) fn histogram(s: &Session, id: AssetId, raw_mode: crate::core::thumbs::raw::RawPreviewMode) -> R<Vec<u8>> {
     use crate::core::thumbs::{histogram as hist, previews, raw::RawPreviewMode};

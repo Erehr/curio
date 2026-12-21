@@ -32,8 +32,12 @@ function grouped(entries) {
   }
   return out
 }
-// a widget no longer known (a plugin's that is gone) would split the padded column it sits in
-const entries = computed(() => list.value.map((id, i) => ({ id, i })).filter((e) => (S.customize || !isPin(e.id)) && widgetInfo(e.id, S.contrib, S.sidebar.fields, S.actions)))
+// a widget no longer known (a plugin's that is gone), or of no use in this window, would split the padded column it sits in
+const usable = (id) => {
+  const info = widgetInfo(id, S.contrib, S.sidebar.fields, S.actions)
+  return info && (!info.uses || S.can[info.uses])
+}
+const entries = computed(() => list.value.map((id, i) => ({ id, i })).filter((e) => (S.customize || !isPin(e.id)) && usable(e.id)))
 // a sidebar: a pinned top, a middle that scrolls and a pinned bottom
 const sections = computed(() => {
   if (props.mode === 'bar' || !PANELS.includes(props.name) || (dock.value && dock.value !== 'column')) return null

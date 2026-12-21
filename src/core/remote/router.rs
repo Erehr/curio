@@ -1,0 +1,512 @@
+//! The address other devices know: it serves the window's own files, signs devices in, and passes what they ask of a library to the process holding it (`service`), opening the library in the background when none does.
+//! One process of the person's has it at a time, whichever holds `sharing.lock` in the settings folder. Bodies pass through as they come, and a device removed in Settings loses what it has open.
+
+use std::collections::HashMap;
+use std::fs::File;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::sync::Arc;
+use std::time::{Duration, SystemTime};
+
+use axum::body::{Body, Bytes};
+use axum::extract::{ConnectInfo, DefaultBodyLimit, Path, Request, State};
+use axum::http::request::Parts;
+use axum::http::{header, HeaderMap, HeaderName, HeaderValue, StatusCode};
+use axum::middleware::{self, Next};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{any, get, post};
+use axum::Json;
+use futures_util::StreamExt;
+use hyper::upgrade::OnUpgrade;
+use hyper_util::client::legacy::{connect::HttpConnector, Client};
+use hyper_util::rt::{TokioExecutor, TokioIo};
+use parking_lot::Mutex;
+use serde::Deserialize;
+use serde_json::json;
+use tokio_util::sync::CancellationToken;
+
+use crate::core::api::{self, ApiError};
+use crate::core::library::instance;
+use crate::core::remote::service::{gzip, takes_gzip, TOKEN};
+use crate::core::remote::sharing::{self, Device, Refused, Sharing};
+use crate::core::system::{app_dirs, logging, net};
+
+/// A process that can give other devices the window.
+pub(crate) trait Hub: api::Host {
+    /// One of the window's files by its path in the bundle, with its type.
+    fn web_file(&self, path: &str) -> Option<(Vec<u8>, String)>;
+}
+
+/// The version of the routes here and in `service`, raised only when an installed app of the release before could no longer use them.
+const CONTRACT: u32 = 1;
+const PREFIX: &str = "/r/v1";
+/// The largest body passed on: a call's arguments (`service::MAX_CALL`).
+const MAX_BODY: usize = 32 << 20;
+/// How often what devices have open is held against the settings.
+const CHECK: Duration = Duration::from_secs(1);
+/// The longest a browser keeps a cookie.
+const COOKIE_DAYS: u32 = 400;
+/// What the window needs in a browser, as `tauri.conf.json` says it for the shell.
+const WINDOW_POLICY: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self' data: blob:; font-src 'self' data: blob:; frame-src 'self' blob: https://www.youtube-nocookie.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
+
+/// This process's part in sharing: it answers other devices while that is on and no other process does.
+#[derive(Default)]
+pub(crate) struct Sharer {
+    serving: Mutex<Option<Serving>>,
+    /// Why it doesn't answer although it should.
+    problem: Mutex<Option<String>>,
+}
+
+struct Serving {
+    port: u16,
+    network: bool,
+    runtime: Option<tokio::runtime::Runtime>,
+    _lock: File,
+}
+
+impl Drop for Serving {
+    fn drop(&mut self) {
+        // the port is free again when this returns
+        if let Some(r) = self.runtime.take() {
+            r.shutdown_timeout(Duration::from_secs(2));
+        }
+    }
+}
+
+impl Sharer {
+    /// Starts, moves or stops answering as the settings say. The process that answers may end at any time, so every process that may take over calls this every few seconds.
+    pub(crate) fn keep(&self, host: impl FnOnce() -> Arc<dyn Hub>) {
+        let s = sharing::load();
+        let mut serving = self.serving.lock();
+        if serving.as_ref().is_some_and(|r| !s.on || r.port != s.port() || r.network != s.network) {
+            serving.take();
+        }
+        if !s.on {
+            *self.problem.lock() = None;
+        }
+        if !s.on || serving.is_some() {
+            return;
+        }
+        let Some(lock) = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(app_dirs::config_dir().join("sharing.lock")).ok().filter(|f| f.try_lock().is_ok()) else {
+            *self.problem.lock() = None;
+            return;
+        };
+        match start(host(), &s) {
+            Ok(runtime) => {
+                logging::info(&format!("sharing on port {}{}", s.port(), if s.network { ", with the network" } else { "" }));
+                *serving = Some(Serving { port: s.port(), network: s.network, runtime: Some(runtime), _lock: lock });
+                *self.problem.lock() = None;
+            }
+            Err(e) => {
+                let e = e.to_string();
+                let mut last = self.problem.lock();
+                if last.as_ref() != Some(&e) {
+                    logging::error(&format!("sharing can't use port {}: {e}", s.port()));
+                }
+                *last = Some(e);
+            }
+        }
+    }
+
+    pub(crate) fn serving(&self) -> bool {
+        self.serving.lock().is_some()
+    }
+
+    pub(crate) fn problem(&self) -> Option<String> {
+        self.problem.lock().clone()
+    }
+}
+
+/// Where a library is answered.
+#[derive(Clone)]
+struct Service {
+    port: u16,
+    token: HeaderValue,
+}
+
+struct WebFile {
+    plain: Bytes,
+    /// Smaller, for the kinds worth it.
+    packed: Option<Bytes>,
+    mime: HeaderValue,
+    etag: HeaderValue,
+}
+
+struct Shared {
+    host: Arc<dyn Hub>,
+    client: Client<HttpConnector, Body>,
+    /// The settings, and the file's time and length when they were read.
+    settings: Mutex<(Option<(SystemTime, u64)>, Arc<Sharing>)>,
+    services: Mutex<HashMap<String, Service>>,
+    /// What each device has open of each library, ended together.
+    open: Mutex<HashMap<(String, String), CancellationToken>>,
+    /// When a device's contact was last noted.
+    noted: Mutex<HashMap<String, std::time::Instant>>,
+    files: Mutex<HashMap<String, Option<Arc<WebFile>>>>,
+}
+
+type Router = State<Arc<Shared>>;
+
+fn start(host: Arc<dyn Hub>, s: &Sharing) -> std::io::Result<tokio::runtime::Runtime> {
+    let ip = if s.network { Ipv4Addr::UNSPECIFIED } else { Ipv4Addr::LOCALHOST };
+    let listener = std::net::TcpListener::bind((ip, s.port()))?;
+    listener.set_nonblocking(true)?;
+    let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).thread_name("sharing").enable_all().build()?;
+    let shared = Arc::new(Shared {
+        host,
+        client: Client::builder(TokioExecutor::new()).build_http(),
+        settings: Mutex::new((None, Arc::new(s.clone()))),
+        services: Default::default(),
+        open: Default::default(),
+        noted: Default::default(),
+        files: Default::default(),
+    });
+    let app = axum::Router::new()
+        .route("/r/v1/hello", get(hello))
+        .route("/r/v1/pair", post(pair))
+        .route("/r/v1/leave", post(leave))
+        .route("/r/v1/libraries", get(libraries))
+        .route("/r/v1/l/{library}/{*rest}", any(library))
+        .fallback(get(web))
+        .layer(middleware::from_fn(admit))
+        .layer(DefaultBodyLimit::max(MAX_BODY))
+        .with_state(shared.clone());
+    let listener = {
+        let _in = runtime.enter();
+        tokio::net::TcpListener::from_std(listener)?
+    };
+    runtime.spawn(async move {
+        if let Err(e) = axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).await {
+            logging::error(&format!("sharing ended: {e}"));
+        }
+    });
+    runtime.spawn(async move {
+        loop {
+            tokio::time::sleep(CHECK).await;
+            shared.end_removed();
+        }
+    });
+    Ok(runtime)
+}
+
+impl Shared {
+    fn sharing(&self) -> Arc<Sharing> {
+        let stamp = std::fs::metadata(sharing::path()).ok().and_then(|m| Some((m.modified().ok()?, m.len())));
+        let mut have = self.settings.lock();
+        if have.0 != stamp || stamp.is_none() {
+            *have = (stamp, Arc::new(sharing::load()));
+        }
+        have.1.clone()
+    }
+
+    fn end_removed(&self) {
+        let s = self.sharing();
+        self.open.lock().retain(|(device, library), open| {
+            let stays = s.knows(device) && s.shares(library);
+            if !stays {
+                open.cancel();
+            }
+            stays
+        });
+    }
+
+    /// The end of what `device` has open of `library`.
+    fn ending(&self, device: &str, library: &str) -> CancellationToken {
+        self.open.lock().entry((device.into(), library.to_lowercase())).or_default().clone()
+    }
+
+    fn note(&self, device: &Device) {
+        let now = std::time::Instant::now();
+        let recent = self.noted.lock().insert(device.id.clone(), now).is_some_and(|t| now.duration_since(t) < Duration::from_secs(60));
+        if !recent {
+            let device = device.clone();
+            tokio::task::spawn_blocking(move || sharing::seen(&device));
+        }
+    }
+
+    /// Where `library` is answered; `anew` when the place known before didn't.
+    async fn service(&self, library: &str, anew: bool) -> Result<Service, ApiError> {
+        let key = library.to_lowercase();
+        if anew {
+            self.services.lock().remove(&key);
+        } else if let Some(s) = self.services.lock().get(&key) {
+            return Ok(s.clone());
+        }
+        let (host, id) = (self.host.clone(), key.clone());
+        let found = tokio::task::spawn_blocking(move || find_service(&*host, &id)).await.map_err(|e| ApiError::from(e.to_string()))??;
+        self.services.lock().insert(key, found.clone());
+        Ok(found)
+    }
+
+    fn file(&self, path: &str) -> Option<Arc<WebFile>> {
+        if let Some(f) = self.files.lock().get(path) {
+            return f.clone();
+        }
+        let made = self.host.web_file(path).map(|(bytes, mime)| {
+            let packed = ["text/", "javascript", "json", "svg", "wasm"].iter().any(|k| mime.contains(k)).then(|| gzip(&bytes, flate2::Compression::default())).filter(|z| z.len() < bytes.len());
+            let etag = HeaderValue::from_str(&format!("\"{}\"", &blake3::hash(&bytes).to_hex()[..20])).unwrap_or(HeaderValue::from_static("\"\""));
+            Arc::new(WebFile { packed: packed.map(Bytes::from), mime: HeaderValue::from_str(&mime).unwrap_or(HeaderValue::from_static("application/octet-stream")), etag, plain: bytes.into() })
+        });
+        // names that don't exist aren't kept: anyone can ask for any number of them
+        if made.is_some() {
+            self.files.lock().insert(path.into(), made.clone());
+        }
+        made
+    }
+}
+
+/// The process holding a shared library, started when there is none, and the port it answers on.
+fn find_service(host: &dyn Hub, id: &str) -> Result<Service, ApiError> {
+    let known = host.config().libraries.into_iter().find(|l| l.id.as_deref().is_some_and(|x| x.eq_ignore_ascii_case(id)));
+    let path = known.ok_or_else(|| ApiError::new("unknown_library", "This library is no longer in Curio's list"))?.path;
+    let mut last = ApiError::new("busy", "The library didn't answer");
+    for _ in 0..2 {
+        let h = api::holder_of(host, &path)?;
+        match instance::tell(&h, "service", &json!({})) {
+            Ok(r) => match (r["port"].as_u64(), HeaderValue::from_str(&h.token)) {
+                (Some(port), Ok(token)) => return Ok(Service { port: port as u16, token }),
+                _ => return Err(ApiError::new("busy", "The library can't be shared right now")),
+            },
+            // it was ending as the request came
+            Err(e) => {
+                last = ApiError::new("busy", e);
+                instance::wait_gone(&path, h.pid, Duration::from_secs(10));
+            }
+        }
+    }
+    Err(last)
+}
+
+fn error(status: StatusCode, code: &str, message: &str) -> Response {
+    (status, Json(json!({"code": code, "message": message}))).into_response()
+}
+
+/// Only devices of the home network, a VPN or this computer: nothing here is meant for the internet without a proxy in front of it.
+async fn admit(ConnectInfo(peer): ConnectInfo<SocketAddr>, req: Request, next: Next) -> Response {
+    if net::is_public(peer.ip()) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let mut res = next.run(req).await;
+    let h = res.headers_mut();
+    h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    h.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
+    h.insert(HeaderName::from_static("cross-origin-resource-policy"), HeaderValue::from_static("same-origin"));
+    res
+}
+
+fn text<'a>(h: &'a HeaderMap, name: impl header::AsHeaderName) -> Option<&'a str> {
+    h.get(name).and_then(|v| v.to_str().ok())
+}
+
+/// What a proxy on this computer says of the connection it passes on; anyone else could make it up.
+fn forwarded<'a>(h: &'a HeaderMap, peer: IpAddr, name: &'static str) -> Option<&'a str> {
+    text(h, name).filter(|_| peer.is_loopback()).map(|v| v.split(',').next().unwrap_or("").trim())
+}
+
+fn encrypted(h: &HeaderMap, peer: IpAddr) -> bool {
+    forwarded(h, peer, "x-forwarded-proto") == Some("https")
+}
+
+/// Whether a page of this address sent it. A browser says where a request comes from whenever it changes something or opens a connection, so another site's page can't act through a device's sign-in.
+fn from_own_page(h: &HeaderMap, peer: IpAddr) -> bool {
+    let Some(from) = text(h, header::ORIGIN).and_then(|o| o.split_once("://")).map(|(_, host)| host) else { return false };
+    [text(h, header::HOST), forwarded(h, peer, "x-forwarded-host")].into_iter().flatten().any(|host| host.eq_ignore_ascii_case(from))
+}
+
+/// Cookies don't tell ports apart, so the name says which computer it is for.
+fn cookie_name(s: &Sharing) -> String {
+    format!("curio_{}", s.hub.chars().filter(char::is_ascii_alphanumeric).take(12).collect::<String>())
+}
+
+fn signed_in(s: &Sharing, h: &HeaderMap) -> Option<Device> {
+    let name = cookie_name(s);
+    let pairs = h.get_all(header::COOKIE).iter().filter_map(|v| v.to_str().ok()).flat_map(|v| v.split(';')).filter_map(|kv| kv.trim().split_once('='));
+    pairs.filter(|(k, _)| *k == name).find_map(|(_, v)| s.device(v)).cloned()
+}
+
+fn cookie(s: &Sharing, token: &str, days: u32, secure: bool) -> Option<HeaderValue> {
+    HeaderValue::from_str(&format!("{}={token}; Path=/; Max-Age={}; HttpOnly; SameSite=Strict{}", cookie_name(s), days as u64 * 86400, if secure { "; Secure" } else { "" })).ok()
+}
+
+fn sign_in() -> Response {
+    error(StatusCode::UNAUTHORIZED, "sign_in", "This device isn't signed in")
+}
+
+fn foreign() -> Response {
+    error(StatusCode::FORBIDDEN, "not_allowed", "Open Curio's own page to do this")
+}
+
+async fn hello(State(r): Router, headers: HeaderMap) -> Response {
+    let s = r.sharing();
+    Json(json!({"product": "Curio", "contract": CONTRACT, "id": s.hub, "name": s.shown_name(), "signedIn": signed_in(&s, &headers).is_some()})).into_response()
+}
+
+#[derive(Deserialize)]
+struct Pair {
+    /// The link's secret or the code.
+    code: String,
+    #[serde(default)]
+    name: String,
+}
+
+async fn pair(State(r): Router, ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap, Json(asked): Json<Pair>) -> Response {
+    if !from_own_page(&headers, peer.ip()) {
+        return foreign();
+    }
+    let secure = encrypted(&headers, peer.ip());
+    match tokio::task::spawn_blocking(move || sharing::redeem(&asked.code, &asked.name, !secure)).await {
+        Ok(Ok((device, token))) => {
+            logging::info(&format!("{} signed in to this computer's libraries", device.name));
+            let mut res = Json(json!({"signedIn": true})).into_response();
+            if let Some(c) = cookie(&r.sharing(), &token, COOKIE_DAYS, secure) {
+                res.headers_mut().insert(header::SET_COOKIE, c);
+            }
+            res
+        }
+        Ok(Err(Refused::Wrong(left))) => (StatusCode::FORBIDDEN, Json(json!({"code": "wrong_code", "message": "That isn't the code shown", "left": left}))).into_response(),
+        Ok(Err(Refused::Over)) => error(StatusCode::FORBIDDEN, "no_invite", "There is no open invitation. Make a new one in Settings > Sharing"),
+        Ok(Err(Refused::Failed(e))) => error(StatusCode::INTERNAL_SERVER_ERROR, "failed", &e),
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+/// The device signs itself out.
+async fn leave(State(r): Router, ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap) -> Response {
+    if !from_own_page(&headers, peer.ip()) {
+        return foreign();
+    }
+    let s = r.sharing();
+    if let Some(d) = signed_in(&s, &headers) {
+        if let Ok(Err(e)) = tokio::task::spawn_blocking(move || sharing::remove(&d.id)).await {
+            return error(StatusCode::INTERNAL_SERVER_ERROR, "failed", &e);
+        }
+    }
+    let mut res = Json(json!({})).into_response();
+    if let Some(c) = cookie(&s, "", 0, encrypted(&headers, peer.ip())) {
+        res.headers_mut().insert(header::SET_COOKIE, c);
+    }
+    res
+}
+
+async fn libraries(State(r): Router, headers: HeaderMap) -> Response {
+    let s = r.sharing();
+    let Some(device) = signed_in(&s, &headers) else { return sign_in() };
+    r.note(&device);
+    let host = r.host.clone();
+    let list = tokio::task::spawn_blocking(move || {
+        let known = host.config().libraries.into_iter().filter(|l| l.id.as_deref().is_some_and(|id| s.shares(id)));
+        known.map(|l| json!({"id": l.id, "name": instance::library_name(&l.path), "icon": l.icon, "color": l.color, "available": instance::is_library(&l.path)})).collect::<Vec<_>>()
+    });
+    list.await.map_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response(), |l| Json(l).into_response())
+}
+
+/// What concerns one connection and not what it carries, or only this computer.
+const NOT_PASSED: [HeaderName; 11] = [header::CONNECTION, header::UPGRADE, header::TRANSFER_ENCODING, header::TE, header::TRAILER, header::PROXY_AUTHENTICATE, header::PROXY_AUTHORIZATION, header::HOST, header::COOKIE, header::AUTHORIZATION, header::CONTENT_LENGTH];
+
+/// The request as the holder gets it.
+fn onward(asked: &Parts, to: &Service, body: Bytes, websocket: bool) -> Result<axum::http::Request<Body>, axum::http::Error> {
+    let path = asked.uri.path_and_query().map_or("", |p| p.as_str());
+    let mut req = axum::http::Request::builder().method(asked.method.clone()).uri(format!("http://127.0.0.1:{}{}", to.port, path.strip_prefix(PREFIX).unwrap_or(path))).body(Body::from(body))?;
+    let h = req.headers_mut();
+    for (name, value) in &asked.headers {
+        if !NOT_PASSED.contains(name) {
+            h.append(name.clone(), value.clone());
+        }
+    }
+    if websocket {
+        h.insert(header::CONNECTION, HeaderValue::from_static("Upgrade"));
+        h.insert(header::UPGRADE, HeaderValue::from_static("websocket"));
+    }
+    h.insert(TOKEN, to.token.clone());
+    Ok(req)
+}
+
+/// Passes a request of a library on and its answer back.
+async fn library(State(r): Router, ConnectInfo(peer): ConnectInfo<SocketAddr>, Path((library, _)): Path<(String, String)>, req: Request) -> Response {
+    let s = r.sharing();
+    let Some(device) = signed_in(&s, req.headers()) else { return sign_in() };
+    let websocket = text(req.headers(), header::UPGRADE).is_some_and(|u| u.eq_ignore_ascii_case("websocket"));
+    if (websocket || !req.method().is_safe()) && !from_own_page(req.headers(), peer.ip()) {
+        return foreign();
+    }
+    if !s.shares(&library) {
+        return error(StatusCode::NOT_FOUND, "not_shared", "This library isn't shared");
+    }
+    r.note(&device);
+    let ending = r.ending(&device.id, &library);
+    let (mut asked, body) = req.into_parts();
+    let from_device = asked.extensions.remove::<OnUpgrade>().filter(|_| websocket);
+    let Ok(body) = axum::body::to_bytes(body, MAX_BODY).await else { return StatusCode::PAYLOAD_TOO_LARGE.into_response() };
+    for anew in [false, true] {
+        let to = match r.service(&library, anew).await {
+            Ok(to) => to,
+            Err(e) => return error(StatusCode::SERVICE_UNAVAILABLE, "library_unavailable", &e.message),
+        };
+        let Ok(req) = onward(&asked, &to, body.clone(), websocket) else { return StatusCode::BAD_REQUEST.into_response() };
+        match r.client.request(req).await {
+            // another process has the library by now
+            Ok(res) if !anew && matches!(res.status(), StatusCode::FORBIDDEN | StatusCode::MISDIRECTED_REQUEST) => continue,
+            Ok(res) => return back(res, from_device, ending),
+            // nothing was sent, or it may be sent twice
+            Err(e) if !anew && (e.is_connect() || asked.method.is_safe()) => continue,
+            Err(e) if e.is_connect() => break,
+            Err(_) => return error(StatusCode::BAD_GATEWAY, "lost", "The connection ended before the answer came, so it may have been done"),
+        }
+    }
+    error(StatusCode::SERVICE_UNAVAILABLE, "library_unavailable", "The library can't be opened right now")
+}
+
+fn back(mut res: axum::http::Response<hyper::body::Incoming>, from_device: Option<OnUpgrade>, ending: CancellationToken) -> Response {
+    if let (StatusCode::SWITCHING_PROTOCOLS, Some(from_device)) = (res.status(), from_device) {
+        let to_holder = hyper::upgrade::on(&mut res);
+        tokio::spawn(async move {
+            let Ok((a, b)) = tokio::try_join!(from_device, to_holder) else { return };
+            let (mut a, mut b) = (TokioIo::new(a), TokioIo::new(b));
+            tokio::select! {
+                _ = tokio::io::copy_bidirectional(&mut a, &mut b) => {}
+                _ = ending.cancelled() => {}
+            }
+        });
+        return res.map(|_| Body::empty());
+    }
+    for name in [header::CONNECTION, header::TRANSFER_ENCODING] {
+        res.headers_mut().remove(name);
+    }
+    res.map(|b| Body::from_stream(Body::new(b).into_data_stream().take_until(ending.cancelled_owned())))
+}
+
+/// The window's files, the same for everyone: `/`, and `/l/<library>/` for the window on one library. What a page may see is decided when it asks for it.
+async fn web(State(r): Router, req: Request) -> Response {
+    let asked = req.uri().path().trim_start_matches('/');
+    let path = match asked.strip_prefix("l/") {
+        Some(rest) => match rest.split_once('/') {
+            Some((_, path)) => path,
+            // the page's own addresses are relative to the library's
+            None => return (StatusCode::PERMANENT_REDIRECT, [(header::LOCATION, format!("/l/{rest}/"))]).into_response(),
+        },
+        None => asked,
+    };
+    let path = if path.is_empty() { "index.html" } else { path }.to_string();
+    let named = path.clone();
+    let shared = r.clone();
+    let Ok(Some(file)) = tokio::task::spawn_blocking(move || shared.file(&named)).await else { return StatusCode::NOT_FOUND.into_response() };
+    let mut h = HeaderMap::new();
+    h.insert(header::CONTENT_TYPE, file.mime.clone());
+    h.insert(header::ETAG, file.etag.clone());
+    h.insert(header::VARY, HeaderValue::from_static("Accept-Encoding"));
+    // the names under assets/ change with what is in them
+    h.insert(header::CACHE_CONTROL, HeaderValue::from_static(if path.starts_with("assets/") { "public, max-age=31536000, immutable" } else { "no-cache" }));
+    if path.ends_with(".html") {
+        h.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(WINDOW_POLICY));
+    }
+    if req.headers().get(header::IF_NONE_MATCH) == Some(&file.etag) {
+        return (StatusCode::NOT_MODIFIED, h).into_response();
+    }
+    let body = match &file.packed {
+        Some(z) if takes_gzip(req.headers()) => {
+            h.insert(header::CONTENT_ENCODING, HeaderValue::from_static("gzip"));
+            z.clone()
+        }
+        _ => file.plain.clone(),
+    };
+    (h, body).into_response()
+}

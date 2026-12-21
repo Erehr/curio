@@ -21,6 +21,7 @@ import { fit, flip, nextTextMode, rotate, scrollText, toggleText, viewerMounted,
 import { openViewerSearch, viewerSearch } from '../viewer/viewerSearch.js'
 import { neighbor } from '../shared/gridLayout.js'
 import { call, errorText } from '../platform/ipc.js'
+import { copyText } from '../platform/clipboard.js'
 import { viewerKeyPressed, viewerPlugin } from '../plugins/bridge.js'
 import { openTool } from '../tools/tools.js'
 import { openDownloads } from '../tools/downloads.js'
@@ -174,13 +175,13 @@ function runAction(id, key) {
       if (S.view === 'tags') S.renameSide = { kind: 'tagGroup' }
       else if (S.sideFocus && s.kind && s.ids.length === 1 && s.kind !== 'root') S.renameSide = { kind: s.kind, id: s.ids[0] }
       else if (S.selected.length === 1) { if (canRename(S.selected[0])) document.getElementById('item-name')?.focus() }
-      else if (S.selected.length > 1 && S.selected.some(canRename)) openTool('rename', [...S.selected])
+      else if (S.selected.length > 1 && S.can.windows && S.selected.some(canRename)) openTool('rename', [...S.selected])
       return
     }
     case 'tags.pick': return S.selected.length ? openPicker('tags', null) : undefined
     case 'folders.pick': return S.selected.length ? openPicker('folders', null) : undefined
     case 'folders.openAll': return setAllFoldersOpen()
-    case 'item.copyPath': call('paths_of', { ids: sel() }).then((p) => navigator.clipboard.writeText(p.join('\n')).then(() => toast(t('app.copiedPaths', { count: p.length })))); return
+    case 'item.copyPath': call('paths_of', { ids: sel() }).then((p) => copyText(p.join('\n')).then(() => toast(t('app.copiedPaths', { count: p.length })))); return
     case 'item.copy': if (S.selected.length) copyFiles(); return
     case 'item.duplicate': if (S.selected.length) duplicate(); return
     case 'item.selectAll': return selectAll()
@@ -189,7 +190,8 @@ function runAction(id, key) {
       // Delete applies to whichever side was used last
       const s = S.sideSel
       if (S.sideFocus && s.kind && s.ids.length) return deleteSide(s.kind, [...s.ids])
-      return S.scope.kind === 'trash' ? edit.purge(sel()) : edit.trash(sel(), true)
+      if (S.scope.kind !== 'trash') return edit.trash(sel(), true)
+      return S.can.manage ? edit.purge(sel()) : undefined
     }
     case 'thumb.refresh': if (S.selected.length) refreshThumbs(); return
     case 'tags.add': return S.selected.length ? openPicker('tags', null) : undefined

@@ -51,6 +51,8 @@ pub(crate) fn find(s: &Session, path: &str, query: &str, ranged: bool) -> Result
             Full::File(path, mime) => Ok(Found::File { path, mime: mime.into(), versioned }),
             Full::Decoded(b, raw_source) => Ok(raw_picture((b, raw_source))),
         },
+        // /o/<id> — the original as it is, to keep
+        ["o", item] => media::original(s, id(item)).map(|(path, mime)| Found::File { path, mime: mime.into(), versioned }).ok_or(MediaError::NotFound),
         // /v/<id> — web-playable video/audio (the original when compatible, else a cached converted copy); /v/<id>/compat forces a re-encoded copy after a player error
         ["v", item] => playable(s, item, false),
         ["v", item, "compat"] => playable(s, item, true),

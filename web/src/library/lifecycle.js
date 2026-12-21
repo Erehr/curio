@@ -1,5 +1,6 @@
 // Opening libraries and items, importing and exporting, and the status of work in the background.
 import { call, errorText } from '../platform/ipc.js'
+import { remote } from '../platform/webBridge.js'
 import { S } from '../app/state.js'
 import { t } from '../shared/i18n.js'
 import { toast, run } from '../app/notify.js'
@@ -96,13 +97,14 @@ export async function importPaths(paths, copy, folder, move = false) {
 }
 
 // How often to ask how background work is going: quickly while an import has a progress bar to fill.
-const POLL_MS = 1000
-const POLL_IMPORT_MS = 200
+const POLL_MS = remote ? 5000 : 1000
+const POLL_IMPORT_MS = remote ? 1000 : 200
 let pollTimer = null
 export async function pollStatus() {
   clearTimeout(pollTimer)
   try {
-    if (S.libOpen) S.status = await call('status')
+    // a browser's tab in the background, or a phone in a pocket, has nobody to show it to
+    if (S.libOpen && !(remote && document.hidden)) S.status = await call('status')
   } catch {
     /* ignore */
   }

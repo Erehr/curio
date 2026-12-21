@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } 
 import { S } from '../app/state.js'
 import { saveUi } from '../app/preferences.js'
 import { call } from '../platform/ipc.js'
+import { copyText } from '../platform/clipboard.js'
 import { t } from '../shared/i18n.js'
 import { clearViewerZoom, setViewerZoom } from '../viewer/viewerControls.js'
 import AppIcon from '../shared/AppIcon.vue'
@@ -120,7 +121,7 @@ async function pick(cp) {
   const names = await glyphNames(shown.id, shown.face, [cp]).catch(() => [null])
   if (cur.value === shown && picked.value === cp) pickedName.value = names[0] ? t('formats.font.glyphName', { name: names[0] }) : ''
 }
-const copyGlyph = () => navigator.clipboard.writeText(String.fromCodePoint(picked.value)).catch(() => {})
+const copyGlyph = () => copyText(String.fromCodePoint(picked.value)).catch(() => {})
 let ro = null
 watch(grid, (el) => {
   ro?.disconnect()

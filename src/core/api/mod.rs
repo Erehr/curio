@@ -650,12 +650,7 @@ pub fn handle(host: &dyn Host, caller: &Caller, op: &str, mut args: Value) -> Ap
     }
     let name = instance::library_name(&target.path);
     for again in [false, true] {
-        let h = match instance::holder(&target.path) {
-            Some(h) if h.port != 0 => h,
-            Some(_) => return Err(ApiError::new("busy", format!("The window of {name} is still starting"))),
-            None if !instance::is_library(&target.path) => return Err(ApiError::new("library_offline", format!("{name} can't be reached at {}", target.path.display()))),
-            None => wake(host, &target.path, &name)?,
-        };
+        let h = holder_of(host, &target.path)?;
         match forward(&h, caller, op, args.clone()) {
             // a background holder that was ending as the call came: the next one takes it
             Err(e) if h.background && !again => {
@@ -725,6 +720,17 @@ fn window_holder(host: &dyn Host, caller: &Caller, library: Option<String>, wind
     may_reach(caller, &l)?;
     let me = host.me();
     Ok(if h.port == me.port && h.token == me.token { None } else { Some(h) })
+}
+
+/// The process holding a library, opened in the background when none does.
+pub(crate) fn holder_of(host: &dyn Host, path: &Path) -> Result<Holder, ApiError> {
+    let name = instance::library_name(path);
+    match instance::holder(path) {
+        Some(h) if h.port != 0 => Ok(h),
+        Some(_) => Err(ApiError::new("busy", format!("The window of {name} is still starting"))),
+        None if !instance::is_library(path) => Err(ApiError::new("library_offline", format!("{name} can't be reached at {}", path.display()))),
+        None => wake(host, path, &name),
+    }
 }
 
 /// Has a library no process holds opened in the background, and waits until it answers; calls arriving meanwhile wait for the same holder.

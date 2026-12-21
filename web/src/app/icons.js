@@ -4,7 +4,7 @@ import { addCollection } from '@iconify/vue'
 export let iconNames = []
 
 export async function loadIcons() {
-  const set = await fetch('./tabler.json').then((r) => r.json())
+  const set = await fetch('/tabler.json').then((r) => r.json())
   addCollection(set)
   iconNames = Object.keys(set.icons || {})
 }
