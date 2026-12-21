@@ -1,3 +1,4 @@
+import './platform/webBridge.js'
 import { createApp } from 'vue'
 import OpenVue from 'openvue/config'
 import Tooltip from 'openvue/tooltip'

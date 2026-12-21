@@ -230,6 +230,6 @@ pub(super) async fn auto_import_run(app: tauri::AppHandle, state: tauri::State<'
         l.run_auto_import_watch(id);
         Ok(())
     })?;
-    let _ = app.emit("lib", serde_json::json!({"kind": "status"}));
+    crate::desktop::libraries::tell_windows(&app, serde_json::json!({"kind": "status"}));
     Ok(())
 }

@@ -50,6 +50,7 @@ pub(super) fn close_library_inner(app: &tauri::AppHandle, state: &AppState) {
     if let Some(old) = state.lib.lock().take() {
         old.shutdown();
     }
+    state.feed.end();
     state.selection.lock().clear();
     *state.viewer_shown.lock() = None;
     *state.instance.lock() = None;
@@ -109,6 +110,7 @@ pub(super) fn open_library_inner(app: &tauri::AppHandle, state: &AppState, path:
         close_library_windows(app, state);
         old.shutdown();
     }
+    state.feed.end();
     state.selection.lock().clear();
     *state.viewer_shown.lock() = None;
     *state.instance.lock() = new_lock;
@@ -206,12 +208,18 @@ pub(super) fn open_library_inner(app: &tauri::AppHandle, state: &AppState, path:
                 };
                 // what waits goes first, so the window sees events in order
                 batch.send(&app2);
-                let _ = app2.emit("lib", payload);
+                tell_windows(&app2, payload);
                 true
             })
         })
         .map_err(|e| e.to_string())?;
     Ok(())
+}
+
+/// Tells every window on this library, here and on other devices, what happened in it.
+pub(super) fn tell_windows(app: &tauri::AppHandle, event: serde_json::Value) {
+    app.state::<AppState>().feed.tell(&event);
+    let _ = app.emit("lib", event);
 }
 
 /// Thumbnails made and changes, for the window, sent together at most every `WINDOW_EVERY`: a large add makes thousands of them in a few seconds, and one event each kept the page busy handling and redrawing.
@@ -254,12 +262,12 @@ impl ToWindow {
             return;
         }
         if !self.thumbs.is_empty() {
-            let _ = app.emit("lib", serde_json::json!({"kind": "thumbs", "ids": std::mem::take(&mut self.thumbs)}));
+            tell_windows(app, serde_json::json!({"kind": "thumbs", "ids": std::mem::take(&mut self.thumbs)}));
         }
         if self.changed {
             self.ids.sort_unstable();
             self.ids.dedup();
-            let _ = app.emit("lib", serde_json::json!({"kind": "changed", "ids": std::mem::take(&mut self.ids), "structure": self.structure, "requery": self.requery, "reshaped": self.reshaped}));
+            tell_windows(app, serde_json::json!({"kind": "changed", "ids": std::mem::take(&mut self.ids), "structure": self.structure, "requery": self.requery, "reshaped": self.reshaped}));
             (self.changed, self.structure, self.requery, self.reshaped) = (false, false, false, false);
         }
         self.sent = Instant::now();

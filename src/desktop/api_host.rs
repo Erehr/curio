@@ -17,6 +17,8 @@ use tauri::{Emitter, Manager};
 use crate::core::api;
 use crate::core::library::instance;
 use crate::core::db::Db;
+use crate::core::remote::{feed::Feed, service::Shares};
+use crate::core::session::Session;
 use crate::core::library::Library;
 use crate::core::system::logging;
 use crate::desktop::config::load_config;
@@ -249,6 +251,16 @@ impl api::Host for AppHost {
 
     fn drop_token(&self, id: &str) {
         let _ = crate::desktop::config::update_config(|cfg| cfg.api_tokens.retain(|t| t.id != id));
+    }
+}
+
+impl Shares for AppHost {
+    fn session(&self) -> &Session {
+        &self.0.state::<AppState>().inner().session
+    }
+
+    fn feed(&self) -> &Feed {
+        &self.0.state::<AppState>().inner().feed
     }
 }
 

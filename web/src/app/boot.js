@@ -199,6 +199,8 @@ export async function boot(mounted = Promise.resolve()) {
     if (S.startup.current !== path) afterOpen(path)
   })
   on('lib', (ev) => {
+    // the connection to a library on another device was gone for a while: anything may have changed
+    if (ev.kind === 'missed') ev = { kind: 'changed', ids: [...S.items.keys()], structure: true, requery: true }
     if (ev.kind === 'changed') {
       invalidateSeries()
       if (ev.ids?.length) invalidateItems(ev.ids)

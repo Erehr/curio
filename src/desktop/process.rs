@@ -6,6 +6,7 @@ use crate::desktop::api_host::AppHost;
 use crate::desktop::AppState;
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
+use std::sync::Arc;
 use std::time::Duration;
 use parking_lot::Mutex;
 use tauri::{Emitter, Manager};
@@ -135,6 +136,19 @@ pub(super) fn start_control_server(app: &tauri::AppHandle) {
                 match url.as_str() {
                     "/focus" => {
                         let _ = show_main(&app);
+                    }
+                    // where this library is answered to other devices
+                    "/service" => {
+                        let port = {
+                            let st = app.state::<AppState>();
+                            let mut port = st.service.lock();
+                            if port.is_none() {
+                                *port = crate::core::remote::service::start(Arc::new(AppHost(app.clone()))).inspect_err(|e| logging::error(&format!("couldn't answer other devices: {e}"))).ok();
+                            }
+                            *port
+                        };
+                        let _ = req.respond(tiny_http::Response::from_string(serde_json::json!({ "port": port }).to_string()));
+                        return;
                     }
                     // another window changed something this one shows (see `announce`)
                     "/event" => {

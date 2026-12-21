@@ -130,6 +130,11 @@ impl Caller {
         Caller { kind: CallerKind::Window, name: "window".into(), perms: Perm::ALL.to_vec(), libraries: vec![], plugin: None, token: None, paired: false, write_fields: vec![] }
     }
 
+    /// The person's window on another device: the library as here, but not this computer's files, programs, network or windows.
+    pub(crate) fn device() -> Caller {
+        Caller { perms: vec![Perm::LibraryRead, Perm::MetadataRead, Perm::MetadataWrite, Perm::Organize, Perm::FilesRead, Perm::FilesWrite], name: "another device".into(), ..Caller::window() }
+    }
+
     pub fn from_token(t: &tokens::ApiToken, kind: CallerKind) -> Caller {
         Caller { kind, name: t.name.clone(), perms: t.known_perms(), libraries: t.libraries.clone(), plugin: None, token: Some(t.id.clone()), paired: t.paired, write_fields: vec![] }
     }
@@ -245,15 +250,23 @@ pub struct Answering<'a>(&'a Activity);
 
 impl Drop for Answering<'_> {
     fn drop(&mut self) {
-        self.0.last.store(crate::core::model::now_ms(), Ordering::Relaxed);
-        self.0.in_flight.fetch_sub(1, Ordering::Relaxed);
+        self.0.leave();
     }
 }
 
 impl Activity {
     pub fn begin(&self) -> Answering<'_> {
-        self.in_flight.fetch_add(1, Ordering::Relaxed);
+        self.enter();
         Answering(self)
+    }
+
+    pub(crate) fn enter(&self) {
+        self.in_flight.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub(crate) fn leave(&self) {
+        self.last.store(crate::core::model::now_ms(), Ordering::Relaxed);
+        self.in_flight.fetch_sub(1, Ordering::Relaxed);
     }
 
     /// `None` while a call is being answered.

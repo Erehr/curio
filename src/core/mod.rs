@@ -17,6 +17,7 @@ pub mod metadata;
 pub mod model;
 pub mod plugins;
 pub mod query;
+pub(crate) mod remote;
 pub mod said;
 pub mod scan;
 pub(crate) mod session;

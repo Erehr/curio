@@ -1,0 +1,336 @@
+//! What the process holding a library answers other devices, over HTTP on a loopback port of its own. It starts when first asked for (`/service` on the control channel).
+//! Every request carries this holder's token, which only processes of the same user can read; who a device is and which libraries it may use is settled before a request comes here.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use axum::body::{Body, Bytes};
+use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
+use axum::extract::{DefaultBodyLimit, Path, Request, State};
+use axum::http::{header, HeaderMap, HeaderName, HeaderValue, StatusCode};
+use axum::middleware::{self, Next};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{any, get, post};
+use axum::Router;
+use futures_util::StreamExt;
+use serde_json::{json, Value};
+use tokio::io::{AsyncReadExt, AsyncSeekExt};
+use tokio::sync::broadcast::error::RecvError;
+use tokio::sync::Semaphore;
+
+use crate::core::api::{self, ApiError, Caller};
+use crate::core::remote::feed::Feed;
+use crate::core::session::calls::{self, Answer, Front};
+use crate::core::session::media::MediaError;
+use crate::core::session::routes::{self, Found};
+use crate::core::session::Session;
+
+/// A process that can show its library elsewhere.
+pub(crate) trait Shares: api::Host {
+    fn session(&self) -> &Session;
+    fn feed(&self) -> &Feed;
+}
+
+/// The API operations another device may use besides the shared commands; each works on the library alone, without this computer's windows, programs or file system.
+const OPERATIONS: &[&str] = &[
+    "item.query", "item.count", "item.get", "item.getMany", "item.exif", "item.pngText", "item.similar",
+    "folder.list", "folder.get", "folder.items", "folder.recent",
+    "smartFolder.list", "smartFolder.get", "smartFolder.items",
+    "tag.list", "tag.get", "tagGroup.list",
+    "field.list", "field.get", "field.facets", "field.coverage", "field.usedBy",
+    "location.list", "library.stats", "query.validate", "query.facets", "archive.list",
+    "item.update", "item.addTags", "item.removeTags", "item.addToFolders", "item.removeFromFolders", "item.moveToFolder",
+    "item.rename", "item.trash", "item.restore", "item.rotate", "item.group", "item.split", "item.detach", "item.allowGrouping",
+    "item.refreshThumbnail", "item.refreshPalette", "item.setThumbnail",
+    "folder.create", "folder.rename", "folder.move", "folder.update", "folder.setCover", "folder.delete",
+    "smartFolder.create", "smartFolder.update", "smartFolder.delete",
+    "tag.rename", "tag.setColor", "tag.merge", "tag.delete",
+    "tagGroup.create", "tagGroup.update", "tagGroup.delete", "tagGroup.addTags", "tagGroup.removeTags",
+    "field.define",
+];
+
+/// The holder's token, on every request.
+const TOKEN: &str = "x-curio-token";
+/// The opening of the library a window's ids come from. A library opened again may be a restored backup, with other rows under the same ids.
+const OPENED: HeaderName = HeaderName::from_static("x-curio-opened");
+
+/// The largest arguments a call may bring; a picture for a thumbnail comes inside them.
+const MAX_CALL: usize = 32 << 20;
+/// Work done at once for other devices, apart from what this computer's own window asks: its calls, the grid's pictures, and what a viewer waits for.
+const CALLS: usize = 6;
+const GRID: usize = 6;
+const VIEWER: usize = 4;
+
+/// How often a quiet connection is tried, so a device gone without a word is noticed.
+const PING: Duration = Duration::from_secs(25);
+/// How long a device may take to receive an event.
+const SEND: Duration = Duration::from_secs(10);
+
+#[derive(Clone)]
+struct Service {
+    host: Arc<dyn Shares>,
+    calls: Arc<Semaphore>,
+    grid: Arc<Semaphore>,
+    viewer: Arc<Semaphore>,
+}
+
+/// Starts answering and gives the port.
+pub(crate) fn start(host: Arc<dyn Shares>) -> std::io::Result<u16> {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
+    listener.set_nonblocking(true)?;
+    let port = listener.local_addr()?.port();
+    let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).thread_name("remote").enable_all().build()?;
+    let slots = |n| Arc::new(Semaphore::new(n));
+    let service = Service { host, calls: slots(CALLS), grid: slots(GRID), viewer: slots(VIEWER) };
+    let app = Router::new()
+        .route("/l/{library}/start", get(start_facts))
+        .route("/l/{library}/call/{name}", post(call))
+        .route("/l/{library}/media/{*path}", get(media))
+        .route("/l/{library}/events", any(events))
+        .layer(middleware::from_fn_with_state(service.clone(), admit))
+        .layer(DefaultBodyLimit::max(MAX_CALL))
+        .with_state(service);
+    std::thread::Builder::new().name("remote".into()).spawn(move || {
+        runtime.block_on(async move {
+            let served = match tokio::net::TcpListener::from_std(listener) {
+                Ok(l) => axum::serve(l, app).await,
+                Err(e) => Err(e),
+            };
+            if let Err(e) = served {
+                crate::core::system::logging::error(&format!("answering other devices ended: {e}"));
+            }
+        })
+    })?;
+    Ok(port)
+}
+
+/// Keeps a background holder from ending while something is being answered.
+struct Using(Arc<dyn Shares>);
+
+impl Using {
+    fn new(host: &Arc<dyn Shares>) -> Using {
+        if let Some(a) = host.activity() {
+            a.enter();
+        }
+        Using(host.clone())
+    }
+}
+
+impl Drop for Using {
+    fn drop(&mut self) {
+        if let Some(a) = self.0.activity() {
+            a.leave();
+        }
+    }
+}
+
+impl Service {
+    fn opened(&self) -> String {
+        format!("{:x}-{:x}", self.host.me().opened, *self.host.session().lib_gen.lock())
+    }
+
+    /// Runs `f` where a thread may stand still, once one of `slots` is free. A device that left while waiting costs nothing.
+    async fn work<T: Send + 'static>(&self, slots: &Arc<Semaphore>, f: impl FnOnce(&dyn Shares) -> T + Send + 'static) -> Option<T> {
+        let slot = slots.clone().acquire_owned().await.ok()?;
+        let using = Using::new(&self.host);
+        tokio::task::spawn_blocking(move || {
+            let _slot = slot;
+            f(&*using.0)
+        })
+        .await
+        .ok()
+    }
+}
+
+fn error(status: StatusCode, code: &str, message: &str) -> Response {
+    (status, axum::Json(json!({"code": code, "message": message}))).into_response()
+}
+
+/// Lets a request in that knows the token and means the library open here.
+async fn admit(State(s): State<Service>, req: Request, next: Next) -> Response {
+    let me = s.host.me();
+    if req.headers().get(TOKEN).map(HeaderValue::as_bytes) != Some(me.token.as_bytes()) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let wanted = req.uri().path().split('/').nth(2).unwrap_or("");
+    if !s.host.session().library_id().is_some_and(|id| id.eq_ignore_ascii_case(wanted)) {
+        return error(StatusCode::CONFLICT, "library_closed", "This library isn't open here any more");
+    }
+    let opened = s.opened();
+    if req.headers().get(OPENED).is_some_and(|seen| seen.as_bytes() != opened.as_bytes()) {
+        return error(StatusCode::CONFLICT, "reopened", "The library was opened again");
+    }
+    let mut res = next.run(req).await;
+    if let Ok(v) = HeaderValue::from_str(&opened) {
+        res.headers_mut().insert(OPENED, v);
+    }
+    res
+}
+
+/// What a window needs before its first call, as the shell's `startup` gives it here.
+async fn start_facts(State(s): State<Service>) -> Response {
+    let path = s.host.library();
+    axum::Json(json!({
+        "frameSeconds": crate::core::consts::PLAYER_FRAME_SECONDS,
+        "ratioTolerance": crate::core::consts::RATIO_TOLERANCE,
+        "current": path,
+        "name": path.as_deref().map(crate::core::library::instance::library_name),
+        "libraryId": s.host.session().library_id(),
+        "opened": s.opened(),
+        "version": env!("CURIO_VERSION"),
+    }))
+    .into_response()
+}
+
+/// A shared command, or an operation of the API named with a dot, as the window's `call` sends them. Its failure is answered as the window gets it: a text, or `{ code, message, said }`.
+async fn call(State(s): State<Service>, Path((_, name)): Path<(String, String)>, body: Bytes) -> Response {
+    let args: Value = match if body.is_empty() { Ok(json!({})) } else { serde_json::from_slice(&body) } {
+        Ok(v) => v,
+        Err(e) => return error(StatusCode::BAD_REQUEST, "bad_request", &format!("The body isn't JSON: {e}")),
+    };
+    let not_here = || error(StatusCode::NOT_FOUND, "not_available", &format!("{name} isn't available on another device"));
+    let answer: Option<Result<Answer, Value>> = if let Some(op) = OPERATIONS.iter().copied().find(|o| *o == name) {
+        // a device was let into this library alone
+        if args.get("library").is_some() || args.get("window").is_some() {
+            return error(StatusCode::BAD_REQUEST, "bad_request", "Another device works on the library it opened");
+        }
+        s.work(&s.calls, move |host| api::handle(host, &Caller::device(), op, args).map(|v| Answer::Json(v.to_string())).map_err(|e: ApiError| json!(e))).await
+    } else if let Some(c) = calls::find(&name) {
+        s.work(&s.calls, move |host| c.run(&Front { session: host.session(), host }, &args).map_err(Value::from)).await
+    } else {
+        return not_here();
+    };
+    match answer {
+        Some(Ok(Answer::Json(v))) => ([(header::CONTENT_TYPE, "application/json")], v).into_response(),
+        Some(Ok(Answer::Bytes(b))) => ([(header::CONTENT_TYPE, "application/octet-stream")], b).into_response(),
+        Some(Err(e)) => (StatusCode::UNPROCESSABLE_ENTITY, axum::Json(e)).into_response(),
+        None => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+/// A file of the library, by the address the window's own protocol has for it.
+async fn media(State(s): State<Service>, req: Request) -> Response {
+    let using = Using::new(&s.host);
+    let uri = req.uri().clone();
+    let path = uri.path().splitn(5, '/').nth(4).unwrap_or("").to_string();
+    let query = uri.query().unwrap_or("").to_string();
+    let ranged = req.headers().contains_key(header::RANGE);
+    let slots = if matches!(path.split('/').next(), Some("t" | "x")) { &s.grid } else { &s.viewer };
+    let mut res = match s.work(slots, move |host| routes::find(host.session(), &path, &query, ranged)).await {
+        Some(Ok(Found::File { path, mime, versioned })) => file(&path, &mime, versioned, req.headers(), using).await,
+        Some(Ok(Found::Bytes { body, mime, raw_source, versioned })) => {
+            let etag = format!("\"{}\"", &blake3::hash(&body).to_hex()[..20]);
+            let mut res = if unchanged(req.headers(), &etag) { StatusCode::NOT_MODIFIED.into_response() } else { body.into_response() };
+            describe(res.headers_mut(), mime, &etag, versioned);
+            if let Some(t) = raw_source {
+                res.headers_mut().insert("x-curio-raw-source", HeaderValue::from_static(t));
+            }
+            res
+        }
+        Some(Err(MediaError::Unreadable(why))) => (StatusCode::UNSUPPORTED_MEDIA_TYPE, why).into_response(),
+        Some(Err(MediaError::NotFound)) => StatusCode::NOT_FOUND.into_response(),
+        None => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    };
+    if !res.status().is_success() && res.status() != StatusCode::NOT_MODIFIED {
+        res.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    }
+    res
+}
+
+fn unchanged(asked: &HeaderMap, etag: &str) -> bool {
+    asked.get(header::IF_NONE_MATCH).and_then(|v| v.to_str().ok()).is_some_and(|v| v.split(',').any(|t| t.trim().trim_start_matches("W/") == etag))
+}
+
+/// The headers every file has. A version in the address lets a browser keep the file for a day; without one it asks each time whether the file changed.
+fn describe(h: &mut HeaderMap, mime: &str, etag: &str, versioned: bool) {
+    if let Ok(v) = HeaderValue::from_str(mime) {
+        h.insert(header::CONTENT_TYPE, v);
+    }
+    if let Ok(v) = HeaderValue::from_str(etag) {
+        h.insert(header::ETAG, v);
+    }
+    h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    h.insert(header::CACHE_CONTROL, HeaderValue::from_static(if versioned { "private, max-age=86400" } else { "private, no-cache" }));
+    if routes::is_active(mime) {
+        h.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(routes::FILE_POLICY));
+    }
+}
+
+/// A file on disk, sent as it is read, whole or from where the player asked.
+async fn file(path: &std::path::Path, mime: &str, versioned: bool, asked: &HeaderMap, using: Using) -> Response {
+    let Ok(mut f) = tokio::fs::File::open(path).await else { return StatusCode::NOT_FOUND.into_response() };
+    let Ok(meta) = f.metadata().await else { return StatusCode::NOT_FOUND.into_response() };
+    let len = meta.len();
+    let changed = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos());
+    let etag = format!("\"{len:x}-{changed:x}\"");
+    let text = |h: &HeaderName| asked.get(h).and_then(|v| v.to_str().ok());
+    let mut res = if unchanged(asked, &etag) {
+        StatusCode::NOT_MODIFIED.into_response()
+    } else {
+        // a part of a file that changed since the last one would not fit it
+        let range = text(&header::RANGE).filter(|_| text(&header::IF_RANGE).is_none_or(|t| t == etag));
+        let (status, start, count) = match routes::byte_range(range, len) {
+            Ok(Some((start, end, _))) => (StatusCode::PARTIAL_CONTENT, start, end - start + 1),
+            Ok(None) => (StatusCode::OK, 0, len),
+            Err(()) => return (StatusCode::RANGE_NOT_SATISFIABLE, [(header::CONTENT_RANGE, format!("bytes */{len}"))]).into_response(),
+        };
+        if start > 0 && f.seek(std::io::SeekFrom::Start(start)).await.is_err() {
+            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+        }
+        let parts = tokio_util::io::ReaderStream::with_capacity(f.take(count), 128 << 10).map(move |part| {
+            let _using = &using;
+            part
+        });
+        let mut res = (status, Body::from_stream(parts)).into_response();
+        res.headers_mut().insert(header::CONTENT_LENGTH, count.into());
+        if status == StatusCode::PARTIAL_CONTENT {
+            if let Ok(v) = HeaderValue::from_str(&format!("bytes {start}-{}/{len}", start + count - 1)) {
+                res.headers_mut().insert(header::CONTENT_RANGE, v);
+            }
+        }
+        res
+    };
+    res.headers_mut().insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
+    describe(res.headers_mut(), mime, &etag, versioned);
+    res
+}
+
+/// The library's events as they happen. Nothing is sent twice: a window whose connection ended reads what it shows again.
+async fn events(State(s): State<Service>, ws: WebSocketUpgrade) -> Response {
+    ws.on_upgrade(move |socket| tell(socket, s))
+}
+
+async fn tell(mut socket: WebSocket, s: Service) {
+    let _using = Using::new(&s.host);
+    let mut feed = s.host.feed().listen();
+    // a library that closed since the request was let in has already told its listeners
+    if socket.send(Message::Text(json!({"kind": "ready", "opened": s.opened()}).to_string().into())).await.is_err() {
+        return;
+    }
+    let mut ping = tokio::time::interval_at(tokio::time::Instant::now() + PING, PING);
+    let mut heard = true;
+    loop {
+        let out = tokio::select! {
+            event = feed.recv() => match event {
+                Ok(text) => Message::Text(text.as_ref().into()),
+                Err(RecvError::Lagged(_) | RecvError::Closed) => break,
+            },
+            got = socket.recv() => match got {
+                Some(Ok(Message::Close(_)) | Err(_)) | None => break,
+                Some(Ok(_)) => {
+                    heard = true;
+                    continue;
+                }
+            },
+            _ = ping.tick() => {
+                if !std::mem::take(&mut heard) {
+                    break;
+                }
+                Message::Ping(Bytes::new())
+            }
+        };
+        if !matches!(tokio::time::timeout(SEND, socket.send(out)).await, Ok(Ok(()))) {
+            break;
+        }
+    }
+}

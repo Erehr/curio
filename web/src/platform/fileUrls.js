@@ -1,7 +1,8 @@
 // The addresses the window loads a library's files from, through Curio's thumb protocol: thumbnails, originals, sized previews, media for the player, and text.
+import { remote, remoteMedia } from './webBridge.js'
 // Windows' web view reaches a custom protocol as http://<name>.localhost
 const isWin = navigator.userAgent.includes('Windows')
-const BASE = isWin ? 'http://thumb.localhost' : 'thumb://localhost'
+const BASE = remote ? remoteMedia : isWin ? 'http://thumb.localhost' : 'thumb://localhost'
 
 export const thumbUrl = (uid, ver) => `${BASE}/t/${uid}/${ver}`
 export const originalUrl = (id, ver, fg = null) => {

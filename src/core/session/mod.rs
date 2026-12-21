@@ -4,6 +4,7 @@
 pub(crate) mod calls;
 pub(crate) mod media;
 pub(crate) mod reads;
+pub(crate) mod routes;
 
 use std::path::PathBuf;
 use parking_lot::{Mutex, RwLock};

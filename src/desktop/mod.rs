@@ -85,6 +85,10 @@ pub struct AppState {
     ending: AtomicBool,
     /// This library's events for the API (see core/api/events.rs).
     hub: Arc<api::events::Hub>,
+    /// What this window is told of its library, for windows on other devices.
+    feed: crate::core::remote::feed::Feed,
+    /// The port those are answered on, once one asked.
+    service: Mutex<Option<u16>>,
     /// API calls waiting for the window's answer (see `AppHost::window`).
     window_calls: Mutex<HashMap<u64, crossbeam_channel::Sender<api::ApiResult>>>,
     window_seq: AtomicU64,
@@ -469,6 +473,8 @@ pub fn run(mut opts: StartOptions) {
         api: Mutex::new(None),
         activity: api::Activity::default(),
         hub: Default::default(),
+        feed: Default::default(),
+        service: Mutex::new(None),
         ending: AtomicBool::new(false),
         window_calls: Mutex::new(HashMap::new()),
         window_seq: AtomicU64::new(1),
@@ -506,12 +512,9 @@ pub fn run(mut opts: StartOptions) {
             }
             let app = ctx.app_handle().clone();
             let path = req.uri().path().to_string();
-            let query = req.uri().query().unwrap_or("");
-            let immutable = query.split('&').any(|kv| kv.starts_with("v="));
-            let raw_mode = crate::core::thumbs::raw::RawPreviewMode::parse(query.split('&').find_map(|kv| kv.strip_prefix("raw=")));
-            let fg = query.split('&').find_map(|kv| kv.strip_prefix("fg=")).filter(|s| s.len() == 6 && s.bytes().all(|b| b.is_ascii_hexdigit())).map(String::from);
+            let query = req.uri().query().unwrap_or("").to_string();
             let range = req.headers().get("range").and_then(|v| v.to_str().ok()).map(String::from);
-            protocol_pool(protocol_work(&path)).run(move || responder.respond(serve(&app, &path, range.as_deref(), immutable, raw_mode, fg.as_deref())));
+            protocol_pool(protocol_work(&path)).run(move || responder.respond(serve(&app, &path, &query, range.as_deref())));
         })
         .register_asynchronous_uri_scheme_protocol("plugin", |ctx, req, responder| {
             // a service worker would outlive its page and answer for the plugin's files after they changed or it was switched off
