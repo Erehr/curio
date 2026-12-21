@@ -8,7 +8,7 @@ import { openViewer } from '../viewer/session.js'
 import { openItem } from '../library/lifecycle.js'
 import { unreadable } from '../library/navigation.js'
 import { saveUi } from '../app/preferences.js'
-import { thumbOf } from '../formats/index.js'
+import { isDirectSvg, thumbOf } from '../formats/index.js'
 import { originalUrl } from '../platform/fileUrls.js'
 import { call, errorText } from '../platform/ipc.js'
 import { toast } from '../app/notify.js'
@@ -579,7 +579,7 @@ onBeforeUnmount(() => {
 
       <div v-for="v in visible" :key="v.id" :data-item="v.id" class="cell" :class="{ sel: selSet.has(v.id), focus: focusedId === v.id && selSet.size > 1, explicit: v.item?.explicit }" :style="cellStyle(v)"
            @click="click($event, v.i, v.id)" @dblclick="dbl($event, v.i, v.id)" @pointerdown="dragItems($event, v.i, v.id)" @contextmenu.prevent="context($event, v.i, v.id)" @mouseenter="enter($event, v.item)" @mouseleave="leave(v.item)">
-        <img v-if="v.item && cellSrc(v.item)" :src="cellSrc(v.item)" draggable="false" decoding="async" />
+        <img v-if="v.item && cellSrc(v.item)" :src="cellSrc(v.item)" :class="{ svg: isDirectSvg(v.item) }" draggable="false" decoding="async" />
         <HoverPlayer v-if="hoverMounted(v.item)" :key="v.id" :item="hoverItem(v.item)" :reveal="hoverPlayable(v.item)" />
       </div>
     </div>
@@ -612,6 +612,7 @@ onBeforeUnmount(() => {
 .sub-bar-count { flex: none; font-size: 0.78rem; opacity: 0.8; }
 .cell { position: absolute; border-radius: calc(4px * var(--r)); overflow: hidden; contain: layout style; }
 .cell img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cell img.svg { object-fit: contain; padding: 12%; box-sizing: border-box; }
 .cell.explicit { overflow: hidden; }
 .cell.explicit > img, .cell.explicit :deep(video) { filter: blur(10px); transform: scale(1.06); }
 .cell :deep(.hover-player) { border-radius: inherit; }

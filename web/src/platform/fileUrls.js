@@ -4,7 +4,12 @@ const isWin = navigator.userAgent.includes('Windows')
 const BASE = isWin ? 'http://thumb.localhost' : 'thumb://localhost'
 
 export const thumbUrl = (uid, ver) => `${BASE}/t/${uid}/${ver}`
-export const originalUrl = (id, ver) => `${BASE}/f/${id}${ver != null ? '?v=' + ver : ''}`
+export const originalUrl = (id, ver, fg = null) => {
+  const q = []
+  if (ver != null) q.push(`v=${ver}`)
+  if (fg) q.push(`fg=${fg}`)
+  return `${BASE}/f/${id}${q.length ? '?' + q.join('&') : ''}`
+}
 export const previewUrl = (id, size, ver, raw = null) => {
   const q = []
   if (ver != null) q.push(`v=${ver}`)

@@ -2,7 +2,7 @@
 // which is what makes stepping to the next item instant: the items on both sides, most recent kept.
 import { ensureItems } from '../library/results.js'
 import { S } from '../app/state.js'
-import { fitBox, imageUrlFor, isRaw, kindOf, neededPixels } from './index.js'
+import { fitBox, imageUrlFor, isRaw, isSvg, kindOf, neededPixels, svgFgHex } from './index.js'
 
 const KEEP = 16
 const pool = new Map()
@@ -11,12 +11,12 @@ function urlMeta(url) {
   const p = /\/p\/(\d+)\/(\d+)(?:\?([^#]*))?$/.exec(url)
   if (p) {
     const q = new URLSearchParams(p[3] || '')
-    return { id: Number(p[1]), px: Number(p[2]), ver: Number(q.get('v') ?? 0), raw: q.get('raw') || '' }
+    return { id: Number(p[1]), px: Number(p[2]), ver: Number(q.get('v') ?? 0), raw: q.get('raw') || '', fg: '' }
   }
   const f = /\/f\/(\d+)(?:\?([^#]*))?$/.exec(url)
   if (f) {
     const q = new URLSearchParams(f[2] || '')
-    return { id: Number(f[1]), px: Infinity, ver: Number(q.get('v') ?? 0), raw: q.get('raw') || '' }
+    return { id: Number(f[1]), px: Infinity, ver: Number(q.get('v') ?? 0), raw: q.get('raw') || '', fg: q.get('fg') || '' }
   }
   return null
 }
@@ -77,13 +77,14 @@ export function readyImage(url) {
 }
 
 /** Already decoded copy for `item` that is at least `minPx` on its long edge (e.g. a previously zoomed original). */
-export function readyImageAtLeast(item, minPx, rawMode = null) {
+export function readyImageAtLeast(item, minPx, rawMode = null, svgBg = 'auto') {
   if (!item) return null
   const ver = item.thumb_ver ?? 0
   const raw = isRaw(item) ? rawMode || 'embedded' : ''
+  const fg = isSvg(item) ? svgFgHex(svgBg) : ''
   let best = null
   for (const e of pool.values()) {
-    if (!e.done || !e.meta || e.meta.id !== item.id || e.meta.ver !== ver || e.meta.raw !== raw || e.meta.px < minPx) continue
+    if (!e.done || !e.meta || e.meta.id !== item.id || e.meta.ver !== ver || e.meta.raw !== raw || e.meta.fg !== fg || e.meta.px < minPx) continue
     if (!best || e.meta.px > best.meta.px) best = e
   }
   return best ? { img: best.img, url: best.url } : null

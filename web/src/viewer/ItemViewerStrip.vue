@@ -9,7 +9,7 @@ import { GRID_GAP, layoutFor, visibleItems } from '../shared/gridLayout.js'
 import { rem } from '../shared/rem.js'
 import AppIcon from '../shared/AppIcon.vue'
 import AppMenu from '../shared/AppMenu.vue'
-import { KIND_ICON, thumbOf } from '../formats/index.js'
+import { KIND_ICON, isDirectSvg, thumbOf } from '../formats/index.js'
 import { t } from '../shared/i18n.js'
 
 // The neighbours of an open item, in a row below it or a column beside it.
@@ -79,7 +79,7 @@ function cellStyle(i) {
   <div ref="strip" class="viewer-strip" data-no-scrollbar :class="[across ? 'across' : 'down', 'side-' + side]" @scroll="scrolled" @pointerdown.stop @dblclick.stop @wheel.stop.prevent="wheel" @contextmenu.prevent.stop="menu.show($event)">
     <div class="inner" :style="across ? { width: (layout?.width || 0) + padStart + padEnd + 'px' } : { height: (layout?.height || 0) + padStart + padEnd + 'px' }">
       <div v-for="v in visible" :key="v.id" class="thumb" :class="{ on: activePos === v.i && !away }" :style="cellStyle(v.i)" @click="go(v.i)">
-        <img v-if="thumb(v.item)" :src="thumb(v.item)" draggable="false" />
+        <img v-if="thumb(v.item)" :src="thumb(v.item)" :class="{ svg: isDirectSvg(v.item) }" draggable="false" />
         <AppIcon v-else :name="KIND_ICON[v.item?.kind] || 'file'" :size="24" class="faint" />
       </div>
     </div>
@@ -100,5 +100,6 @@ function cellStyle(i) {
 .down.side-left .thumb { left: calc(0.7rem * var(--g)); width: 84px; }
 .down.side-right .thumb { right: calc(0.7rem * var(--g)); width: 84px; }
 .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.thumb img.svg { object-fit: contain; padding: 10%; box-sizing: border-box; }
 .thumb.on { outline: 2px solid var(--selection-border); outline-offset: 1px; }
 </style>

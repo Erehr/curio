@@ -171,6 +171,7 @@ function grab(e) {
 }
 const a = computed(() => shownImages.value[0])
 const b = computed(() => shownImages.value[1])
+const isSvgUrl = (u) => typeof u === 'string' && /[?&]fg=[0-9a-f]{6}\b/i.test(u)
 </script>
 
 <template>
@@ -179,17 +180,17 @@ const b = computed(() => shownImages.value[1])
       <span v-if="!a" class="faint">{{ t('shared.compare.empty') }}</span>
       <div v-else-if="mode === 'side'" class="curio-compare-side">
         <div v-for="(u, i) in shownImages" :key="i" class="curio-compare-cell" v-bind="zoomOf(i).on">
-          <div class="curio-compare-zoom" :style="zoomOf(i).style.value"><img :src="u" draggable="false" alt="" @load="measure" /></div>
+          <div class="curio-compare-zoom" :style="zoomOf(i).style.value"><img :src="u" :class="{ svg: isSvgUrl(u) }" draggable="false" alt="" @load="measure" /></div>
           <span v-if="shownLabels[i]" class="curio-compare-label left">{{ shownLabels[i] }}</span>
         </div>
       </div>
       <template v-else>
         <!-- the slider cuts in the stage's own space, outside the zoom, so the cut stays on the handle and each side shows one picture only -->
-        <div v-if="b && mode === 'slider'" class="curio-compare-clip" :style="{ clipPath: `inset(0 ${100 - split}% 0 0)` }"><div class="curio-compare-zoom" :style="zooms[0].style.value"><img :src="a" draggable="false" alt="" @load="measure" /></div></div>
-        <div v-else class="curio-compare-zoom" :style="zooms[0].style.value"><img :src="a" draggable="false" alt="" @load="measure" /></div>
-        <div v-if="b && mode === 'slider'" class="curio-compare-clip" :style="{ clipPath: `inset(0 0 0 ${split}%)` }"><div class="curio-compare-zoom top" :style="zooms[0].style.value"><img :src="b" draggable="false" alt="" @load="measure" /></div></div>
-        <div v-if="b && mode === 'overlay'" class="curio-compare-zoom top" :style="{ ...zooms[0].style.value, opacity: opacity / 100 }"><img :src="b" draggable="false" alt="" @load="measure" /></div>
-        <div v-if="b && mode === 'difference'" class="curio-compare-zoom top" :style="{ ...zooms[0].style.value, mixBlendMode: 'difference' }"><img :src="b" draggable="false" alt="" @load="measure" /></div>
+        <div v-if="b && mode === 'slider'" class="curio-compare-clip" :style="{ clipPath: `inset(0 ${100 - split}% 0 0)` }"><div class="curio-compare-zoom" :style="zooms[0].style.value"><img :src="a" :class="{ svg: isSvgUrl(a) }" draggable="false" alt="" @load="measure" /></div></div>
+        <div v-else class="curio-compare-zoom" :style="zooms[0].style.value"><img :src="a" :class="{ svg: isSvgUrl(a) }" draggable="false" alt="" @load="measure" /></div>
+        <div v-if="b && mode === 'slider'" class="curio-compare-clip" :style="{ clipPath: `inset(0 0 0 ${split}%)` }"><div class="curio-compare-zoom top" :style="zooms[0].style.value"><img :src="b" :class="{ svg: isSvgUrl(b) }" draggable="false" alt="" @load="measure" /></div></div>
+        <div v-if="b && mode === 'overlay'" class="curio-compare-zoom top" :style="{ ...zooms[0].style.value, opacity: opacity / 100 }"><img :src="b" :class="{ svg: isSvgUrl(b) }" draggable="false" alt="" @load="measure" /></div>
+        <div v-if="b && mode === 'difference'" class="curio-compare-zoom top" :style="{ ...zooms[0].style.value, mixBlendMode: 'difference' }"><img :src="b" :class="{ svg: isSvgUrl(b) }" draggable="false" alt="" @load="measure" /></div>
         <div v-if="b && mode === 'slider'" class="curio-compare-handle" :style="{ left: `${split}%` }" tabindex="0" role="slider" :aria-label="t('shared.compare.divider')" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.round(split)" @keydown="slideKey" @pointerdown="grab" @pointermove="slide" @pointerup="dragging = false"><span><AppIcon name="arrows-horizontal" :size="16" /></span></div>
         <span v-if="shownLabels[0]" class="curio-compare-label left">{{ shownLabels[0] }}</span>
         <span v-if="shownLabels[1]" class="curio-compare-label right">{{ shownLabels[1] }}</span>
@@ -215,6 +216,7 @@ const b = computed(() => shownImages.value[1])
 .curio-compare-clip { position: absolute; inset: 0; }
 .curio-compare-zoom { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; transform-origin: center; }
 .curio-compare-zoom img { max-width: 100%; max-height: 100%; object-fit: contain; user-select: none; }
+.curio-compare-zoom img.svg { width: 100%; height: 100%; padding: 8%; box-sizing: border-box; }
 .curio-compare-side { position: absolute; inset: 0; display: flex; gap: 0.28rem; }
 .curio-compare-cell { position: relative; flex: 1; overflow: hidden; }
 .curio-compare-handle { position: absolute; top: 0; bottom: 0; width: 0.14rem; margin-left: -1px; background: #fff; box-shadow: 0 0 4px rgba(0,0,0,.5); cursor: ew-resize; touch-action: none; }

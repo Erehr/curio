@@ -16,7 +16,7 @@ import ToggleSwitch from 'openvue/toggleswitch'
 import { call, errorText } from '../platform/ipc.js'
 import { getCurrentWindow } from '../platform/windowFrame.js'
 import { previewUrl } from '../platform/fileUrls.js'
-import { fmtTime } from '../formats/index.js'
+import { fmtTime, isDirectSvg, svgUrl } from '../formats/index.js'
 import { S } from '../app/state.js'
 import { saveUi } from '../app/preferences.js'
 import { toast } from '../app/notify.js'
@@ -522,7 +522,7 @@ function other(g) {
 const PREVIEW = 2048
 const previewOf = (uid) => {
   const r = gridRows.get(uid)
-  return r ? previewUrl(r.id, PREVIEW, r.thumb_ver) : ''
+  return r ? (isDirectSvg(r) ? svgUrl(r) : previewUrl(r.id, PREVIEW, r.thumb_ver)) : ''
 }
 watch(() => current.value?.key, () => {
   const g = current.value

@@ -1,6 +1,8 @@
 // How each file type is shown. One viewer per family lives next to this file; to show a new format,
 // add its extension here and, on the engine side, to src/core/formats/.
 import { originalUrl, previewUrl, thumbUrl } from '../platform/fileUrls.js'
+import { S, themeShown } from '../app/state.js'
+import { toHex } from '../shared/theme.js'
 
 export const VIDEO = ['3gp', 'avi', 'av1', 'f4v', 'flv', 'hevc', 'm4v', 'mkv', 'mov', 'mp4', 'mpeg', 'mpg', 'ogv', 'ogm', 'rm', 'rmvb', 'ts', 'vp8', 'vp9', 'webm', 'wmv', 'mts', 'm2ts']
 export const AUDIO = ['mp3', 'wav', 'ogg', 'oga', 'm4a', 'flac', 'aac', 'opus', 'wma', 'aiff', 'aif']
@@ -57,6 +59,19 @@ export function kindOf(item) {
 }
 
 export const isAnimated = (item) => !!item && (item.animated || item.ext === 'gif')
+// Small live SVGs render directly as crisp vectors in grids and thumbnails; oversized or offline ones fall back to their cached PNG thumbnail.
+const SVG_DIRECT_MAX = 128 * 1024
+export const isSvg = (item) => !!item && String(item.ext).toLowerCase() === 'svg'
+export const isDirectSvg = (item) => isSvg(item) && item.status === 'Ok' && !item.custom_thumb && (item.size ?? 0) <= SVG_DIRECT_MAX
+/** Foreground hex (`rrggbb`) for tinting `currentColor` and uncolored SVG fills against `bg` (`auto`, `dark`, `light`). */
+export function svgFgHex(bg = 'auto') {
+  void S.themeVer
+  if (bg === 'light') return '1c1e21'
+  if (bg === 'dark') return 'eceef0'
+  const raw = themeShown.theme?.tokens?.text || (typeof getComputedStyle === 'function' ? getComputedStyle(document.documentElement).getPropertyValue('--text') : '')
+  return toHex(raw || '#eceef0').slice(1).toLowerCase()
+}
+export const svgUrl = (item, bg = 'auto') => originalUrl(item.id, item.thumb_ver ?? 0, svgFgHex(bg))
 
 // Previews come in steps of this many pixels, so a slightly resized window reuses them.
 const STEP = 256
@@ -70,13 +85,14 @@ const NATIVE_DIRECT_MAX = 4096
  * web view decodes it faster directly (native files without meaningful Rust downscaling, or
  * animations/drawings), otherwise a scaled preview. Never more than the display can show.
  */
-export function imageUrlFor(item, needPx, rawMode = null) {
+export function imageUrlFor(item, needPx, rawMode = null, svgBg = 'auto') {
   const native = WEB_IMAGE.includes(item.ext)
   const raw = isRaw(item) ? rawMode || 'embedded' : null
   const long = Math.max(item.width || 0, item.height || 0)
   // the version makes a file that was turned or replaced load afresh
   const ver = item.thumb_ver ?? 0
-  if (native && (isAnimated(item) || item.ext === 'svg' || item.ext === 'ico' || item.ext === 'avif')) return originalUrl(item.id, ver)
+  if (native && item.ext === 'svg') return originalUrl(item.id, ver, svgFgHex(svgBg))
+  if (native && (isAnimated(item) || item.ext === 'ico' || item.ext === 'avif')) return originalUrl(item.id, ver)
   // size unknown yet: ask for what the screen needs
   const step = Math.min(MAX_PREVIEW, Math.ceil(needPx / STEP) * STEP)
   if (long) {
@@ -91,14 +107,14 @@ export function imageUrlFor(item, needPx, rawMode = null) {
   return previewUrl(item.id, step, ver, raw)
 }
 
-/** The picture's box when fitted into an area; small pictures keep their own size. A picture turned on
- *  its side fits the other way round, though its box keeps its unturned shape. */
+/** The picture's box when fitted into an area; small raster pictures keep their own size while SVG vectors scale cleanly to fit. */
 export function fitBox(item, areaW, areaH, natural = null, rotation = 0) {
   const w = natural?.w || item?.width || 0
   const h = natural?.h || item?.height || 0
   if (!w || !h || !areaW || !areaH) return null
   const turned = rotation % 180 !== 0
-  const s = Math.min(1, areaW / (turned ? h : w), areaH / (turned ? w : h))
+  const fit = Math.min(areaW / (turned ? h : w), areaH / (turned ? w : h))
+  const s = isSvg(item) ? fit : Math.min(1, fit)
   return { w: Math.max(1, Math.round(w * s)), h: Math.max(1, Math.round(h * s)) }
 }
 
@@ -127,4 +143,4 @@ export function preconnectYoutube() {
 
 /** The item's thumbnail, also while one is being remade (the old file stays until the new one replaces it), as for a missing file. */
 // a thumbnail being made again (state 3) is still the one before it: the new one's address answers nothing until it is done, and a picture that failed once isn't tried again
-export const thumbOf = (it) => (!it ? null : it.thumb_state === 1 ? thumbUrl(it.uid, it.thumb_ver) : it.thumb_state === 3 && it.thumb_ver > 0 ? thumbUrl(it.uid, it.thumb_ver - 1) : null)
+export const thumbOf = (it, svgBg = 'auto') => (!it ? null : isDirectSvg(it) ? svgUrl(it, svgBg) : it.thumb_state === 1 ? thumbUrl(it.uid, it.thumb_ver) : it.thumb_state === 3 && it.thumb_ver > 0 ? thumbUrl(it.uid, it.thumb_ver - 1) : null)

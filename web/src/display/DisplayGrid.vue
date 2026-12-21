@@ -23,7 +23,7 @@ import { edit } from '../library/edits.js'
 import { GRID_GAP, computeFolderSection, visibleFolderIndices, layoutFor, visibleItems, visibleRange, visibleSections, sectionOfIndex } from '../shared/gridLayout.js'
 import { call, errorText } from '../platform/ipc.js'
 import { originalUrl, textUrl } from '../platform/fileUrls.js'
-import { KIND_ICON, kindOf, thumbOf } from '../formats/index.js'
+import { KIND_ICON, isDirectSvg, kindOf, thumbOf } from '../formats/index.js'
 import { beginDrag } from '../app/dragDrop.js'
 import { acceptItemDrop, itemDropText } from '../app/drops.js'
 import AppIcon from '../shared/AppIcon.vue'
@@ -756,7 +756,7 @@ function snippet(it) {
   }
   return snippets.get(it.id)
 }
-const thumb = thumbOf
+const thumb = (it) => thumbOf(it, lay.value.thumbBg)
 </script>
 
 <template>
@@ -886,7 +886,7 @@ const thumb = thumbOf
                   </div>
                   <div v-else class="lcell" :class="{ mono: c.mono, primary: brightCol(c) }" :style="{ width: c.w + 'px' }" :data-col="c.id">
                     <div v-if="c.render === 'thumb'" class="lpic" :class="{ explicit: v.item.explicit }" :style="{ height: rowH - 10 + 'px' }" @mouseenter="listEnter($event, v.item)" @mouseleave="leave(v.item)">
-                      <img v-if="v.pic && listSrc(v.item)" :src="listSrc(v.item)" draggable="false" @error="loadFailed(listSrc(v.item))" />
+                      <img v-if="v.pic && listSrc(v.item)" :src="listSrc(v.item)" :class="{ svg: isDirectSvg(v.item) }" draggable="false" @error="loadFailed(listSrc(v.item))" />
                       <AppIcon v-else-if="!listSrc(v.item)" :name="KIND_ICON[v.item.kind] || 'file'" :size="24" class="faint" />
                       <HoverPlayer v-if="hoverMounted(v.item)" :key="v.id" :item="hoverItem(v.item)" :reveal="hoverPlayable(v.item)" compact />
                     </div>
@@ -906,7 +906,7 @@ const thumb = thumbOf
                  @click="click($event, v.i, v.id)" @dblclick="dbl($event, v.i, v.id)" @pointerdown="down($event, v.i, v.id)" @contextmenu.prevent="ctx($event, v.i, v.id)" @mouseenter="enter($event, v.item)" @mouseleave="leave(v.item)">
               <div class="img" :class="{ explicit: v.item?.explicit }" :style="{ height: `calc(100% - ${layoutRef.below?.[v.i] ?? caption}px)` }">
                 <template v-if="v.item">
-                  <img v-if="v.pic && cellSrc(v.item)" :src="cellSrc(v.item)" draggable="false" loading="eager" @error="loadFailed(cellSrc(v.item))" />
+                  <img v-if="v.pic && cellSrc(v.item)" :src="cellSrc(v.item)" :class="{ svg: isDirectSvg(v.item) }" draggable="false" loading="eager" @error="loadFailed(cellSrc(v.item))" />
                   <pre v-else-if="hoverId === v.id && snippet(v.item)" class="snip">{{ snippet(v.item) }}</pre>
                   <div v-else-if="!cellSrc(v.item)" class="ph"><AppIcon :name="KIND_ICON[v.item.kind] || 'file'" :size="Math.min(48, Math.max(20, lay.size / 5))" /><span>{{ v.item.ext.toUpperCase() }}</span></div>
                   <HoverPlayer v-if="hoverMounted(v.item)" :key="v.id" :item="hoverItem(v.item)" :reveal="hoverPlayable(v.item)" />
@@ -965,6 +965,7 @@ const thumb = thumbOf
 .cell { position: absolute; border-radius: calc(6px * var(--r)); contain: layout style; }
 .cell .img { position: relative; width: 100%; border-radius: calc(5px * var(--r)); overflow: hidden; background: var(--grid-item); display: flex; align-items: center; justify-content: center; }
 .cell img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cell img.svg { object-fit: contain; padding: 12%; box-sizing: border-box; }
 .img.explicit > img, .img.explicit :deep(video), .lpic.explicit > img, .lpic.explicit :deep(video) { filter: blur(10px); transform: scale(1.06); }
 .gray img { filter: grayscale(1); }
 .gray .img.explicit > img, .gray .lpic.explicit > img { filter: grayscale(1) blur(10px); }
@@ -998,6 +999,7 @@ const thumb = thumbOf
 /* the thumbnail keeps its own shape, centered inside the preview column */
 .lpic { position: relative; height: calc(100% - 10px); flex: none; display: flex; align-items: center; justify-content: center; }
 .lpic img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: calc(3px * var(--r)); display: block; }
+.lpic img.svg { height: 100%; padding: 6%; box-sizing: border-box; }
 .lpic img.sub-lpic { width: 100%; height: 100%; object-fit: cover; border-radius: calc(4px * var(--r)); }
 .lpic .sub-lfolder { height: 100%; width: auto; aspect-ratio: 4 / 3; }
 .lname { flex: 1; min-width: 0; line-height: 1.3; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; word-break: break-word; }

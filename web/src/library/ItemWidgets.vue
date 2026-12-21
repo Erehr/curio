@@ -27,7 +27,7 @@ import ItemHistogram from './ItemHistogram.vue'
 import ItemPreview from '../formats/ItemPreview.vue'
 import ReaderReadingWidget from '../reader/ReaderReadingWidget.vue'
 import ReaderSeriesWidget from '../reader/ReaderSeriesWidget.vue'
-import { KIND_ICON, fitBox, fmtTime, thumbOf } from '../formats/index.js'
+import { KIND_ICON, fitBox, fmtTime, isDirectSvg, thumbOf } from '../formats/index.js'
 import { asset as a, detail as d, fieldValues as values, fmtDate, fmtSize, hasDimensions, pageCount, selectedIds as ids, userFields, pluginFieldsOf, widgetEmpty } from './itemSelectors.js'
 import { t, hasText } from '../shared/i18n.js'
 import { numberText, percentText } from '../shared/numbers.js'
@@ -95,7 +95,7 @@ const stackCards = computed(() => {
   return slice.map((id, k) => {
     const item = S.items.get(id)
     const src = thumbOf(item)
-    return { id, thumb: src && !stackBad.value.has(src) ? src : null, icon: KIND_ICON[item?.kind] || 'file', ext: item?.ext?.toUpperCase() || '', explicit: !!item?.explicit, pose: poses[k], back: k < slice.length - 1 }
+    return { id, thumb: src && !stackBad.value.has(src) ? src : null, svg: isDirectSvg(item), icon: KIND_ICON[item?.kind] || 'file', ext: item?.ext?.toUpperCase() || '', explicit: !!item?.explicit, pose: poses[k], back: k < slice.length - 1 }
   })
 })
 const markStackBad = (src) => {
@@ -325,7 +325,7 @@ const partTip = (p) => (p.status === 'Ok' ? p.name : p.status === 'Offline' ? t(
       <template v-if="type === 'w.preview' && many">
         <div class="stack">
           <div v-for="c in stackCards" :key="c.id" class="stack-card" :class="{ back: c.back, explicit: c.explicit }" :style="{ transform: c.pose }">
-            <img v-if="c.thumb" :src="c.thumb" class="stack-pic" draggable="false" @error="markStackBad(c.thumb)" />
+            <img v-if="c.thumb" :src="c.thumb" class="stack-pic" :class="{ svg: c.svg }" draggable="false" @error="markStackBad(c.thumb)" />
             <div v-else class="stack-ph"><AppIcon :name="c.icon" :size="26" class="faint" /><span v-if="c.ext" class="faint">{{ c.ext }}</span></div>
           </div>
         </div>
@@ -488,6 +488,7 @@ textarea.field { line-height: 1.5; }
 .stack { position: relative; width: 100%; max-width: round(21rem, 1px); aspect-ratio: 16 / 9; margin: calc(0.42rem * var(--g)) auto 0; }
 .stack-card { position: absolute; left: 14%; top: 10%; width: 72%; height: 80%; border-radius: calc(8px * var(--r)); overflow: hidden; background: var(--grid-item); border: 1px solid var(--float-border); display: flex; align-items: center; justify-content: center; transition: transform var(--anim) ease; }
 .stack-pic { width: 100%; height: 100%; object-fit: cover; display: block; user-select: none; }
+.stack-pic.svg { object-fit: contain; padding: 10%; box-sizing: border-box; }
 .stack-card.back .stack-pic, .stack-card.back .stack-ph { opacity: 0.72; }
 .stack-card.explicit .stack-pic { filter: blur(10px); transform: scale(1.06); }
 .stack-ph { display: flex; flex-direction: column; align-items: center; gap: calc(0.28rem * var(--g)); font-size: 0.85rem; font-weight: 600; letter-spacing: 0.04em; }

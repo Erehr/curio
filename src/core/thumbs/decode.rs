@@ -275,9 +275,10 @@ pub(crate) fn read_svg(src: &Path) -> Result<Vec<u8>, String> {
 pub(super) fn render_svg_bytes(bytes: &[u8], max: u32) -> Result<DynamicImage, String> {
     let tree = resvg::usvg::Tree::from_data(bytes, &svg_options(true)).map_err(|e| e.to_string())?;
     let size = tree.size();
-    let scale = (max as f32 / size.width().max(size.height())).min(4.0);
-    let w = ((size.width() * scale).ceil() as u32).max(1);
-    let h = ((size.height() * scale).ceil() as u32).max(1);
+    let long = size.width().max(size.height()).max(1.0);
+    let scale = max as f32 / long;
+    let w = ((size.width() * scale).round() as u32).clamp(1, max);
+    let h = ((size.height() * scale).round() as u32).clamp(1, max);
     let mut pixmap = resvg::tiny_skia::Pixmap::new(w, h).ok_or("svg too large")?;
     resvg::render(&tree, resvg::tiny_skia::Transform::from_scale(scale, scale), &mut pixmap.as_mut());
     let mut rgba = pixmap.take();
@@ -295,6 +296,226 @@ pub(super) fn render_svg_bytes(bytes: &[u8], max: u32) -> Result<DynamicImage, S
 
 fn render_svg(src: &Path, max: u32) -> Result<DynamicImage, String> {
     render_svg_bytes(&read_svg(src)?, max)
+}
+
+/// Applies the viewer's theme foreground hex (`rrggbb`) to an SVG's root `<svg>` tag:
+/// sets `color` so `currentColor` icons follow the theme, and sets default `fill` only when the SVG declares no explicit paint colors anywhere.
+pub(crate) fn tint_svg(bytes: &[u8], fg: &str) -> Vec<u8> {
+    if fg.len() != 6 || !fg.bytes().all(|b| b.is_ascii_hexdigit()) || bytes.starts_with(&[0x1f, 0x8b]) {
+        return bytes.to_vec();
+    }
+    let Ok(s) = std::str::from_utf8(bytes) else { return bytes.to_vec() };
+    let Some((attrs_start, insert_pos, _)) = find_svg_open_tag(s) else { return bytes.to_vec() };
+    let root_attrs = &s[attrs_start..insert_pos];
+    let mut has_root_color = false;
+    let mut has_root_fill = false;
+    for (name, val) in parse_xml_attrs(root_attrs) {
+        if name.eq_ignore_ascii_case("color") {
+            has_root_color = true;
+        } else if name.eq_ignore_ascii_case("fill") {
+            has_root_fill = true;
+        } else if name.eq_ignore_ascii_case("style") {
+            if style_has_prop(val, "color") {
+                has_root_color = true;
+            }
+            if style_has_prop(val, "fill") {
+                has_root_fill = true;
+            }
+        }
+    }
+    let add_fill = !has_root_fill && !svg_has_explicit_paint(s);
+    if has_root_color && !add_fill {
+        return bytes.to_vec();
+    }
+    let mut inject = String::with_capacity(32);
+    if !has_root_color {
+        inject.push_str(" color=\"#");
+        inject.push_str(fg);
+        inject.push('"');
+    }
+    if add_fill {
+        inject.push_str(" fill=\"#");
+        inject.push_str(fg);
+        inject.push('"');
+    }
+    let mut out = Vec::with_capacity(bytes.len() + inject.len());
+    out.extend_from_slice(&bytes[..insert_pos]);
+    out.extend_from_slice(inject.as_bytes());
+    out.extend_from_slice(&bytes[insert_pos..]);
+    out
+}
+
+fn find_tag_end(s: &str, from: usize) -> Option<usize> {
+    let b = s.as_bytes();
+    let mut i = from;
+    let mut quote = 0u8;
+    while i < b.len() {
+        let c = b[i];
+        if quote != 0 {
+            if c == quote {
+                quote = 0;
+            }
+        } else if c == b'"' || c == b'\'' {
+            quote = c;
+        } else if c == b'>' {
+            return Some(i);
+        }
+        i += 1;
+    }
+    None
+}
+
+fn skip_markup_special(s: &str, start: usize) -> Option<usize> {
+    let rest = &s[start..];
+    if rest.starts_with("<!--") {
+        rest.find("-->").map(|n| start + n + 3)
+    } else if rest.starts_with("<?") {
+        rest.find("?>").map(|n| start + n + 2)
+    } else if rest.starts_with("<![CDATA[") {
+        rest.find("]]>").map(|n| start + n + 3)
+    } else if rest.starts_with("<!") {
+        find_tag_end(s, start + 2).map(|e| e + 1)
+    } else {
+        None
+    }
+}
+
+fn find_svg_open_tag(s: &str) -> Option<(usize, usize, usize)> {
+    let b = s.as_bytes();
+    let mut i = 0;
+    while i < b.len() {
+        let Some(rel) = s[i..].find('<') else { break };
+        i += rel;
+        if let Some(next) = skip_markup_special(s, i) {
+            i = next;
+            continue;
+        }
+        if i + 4 <= b.len() && s[i + 1..i + 4].eq_ignore_ascii_case("svg") {
+            if b.get(i + 4).is_some_and(|c| *c == b'>' || *c == b'/' || c.is_ascii_whitespace()) {
+                let end = find_tag_end(s, i + 4)?;
+                let insert_pos = if end > i + 4 && b[end - 1] == b'/' { end - 1 } else { end };
+                return Some((i + 4, insert_pos, end));
+            }
+        }
+        i += 1;
+    }
+    None
+}
+
+fn parse_xml_attrs(chunk: &str) -> Vec<(&str, &str)> {
+    let b = chunk.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        while i < b.len() && (b[i].is_ascii_whitespace() || b[i] == b'/') {
+            i += 1;
+        }
+        if i >= b.len() {
+            break;
+        }
+        let name_start = i;
+        while i < b.len() && !b[i].is_ascii_whitespace() && b[i] != b'=' && b[i] != b'/' && b[i] != b'>' {
+            i += 1;
+        }
+        let name = &chunk[name_start..i];
+        while i < b.len() && b[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if i >= b.len() || b[i] != b'=' {
+            continue;
+        }
+        i += 1;
+        while i < b.len() && b[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if i >= b.len() {
+            break;
+        }
+        let val = if b[i] == b'"' || b[i] == b'\'' {
+            let q = b[i];
+            i += 1;
+            let vs = i;
+            while i < b.len() && b[i] != q {
+                i += 1;
+            }
+            let v = &chunk[vs..i];
+            if i < b.len() {
+                i += 1;
+            }
+            v
+        } else {
+            let vs = i;
+            while i < b.len() && !b[i].is_ascii_whitespace() && b[i] != b'/' && b[i] != b'>' {
+                i += 1;
+            }
+            &chunk[vs..i]
+        };
+        if !name.is_empty() {
+            out.push((name, val));
+        }
+    }
+    out
+}
+
+fn style_has_prop(style: &str, prop: &str) -> bool {
+    style.split(';').any(|decl| decl.split_once(':').is_some_and(|(k, _)| k.trim().eq_ignore_ascii_case(prop)))
+}
+
+fn is_uncolored_paint(val: &str) -> bool {
+    let mut v = val.trim();
+    if let Some(prefix) = v.strip_suffix("!important").or_else(|| v.strip_suffix("!IMPORTANT")) {
+        v = prefix.trim();
+    } else if v.len() >= 10 && v[v.len() - 10..].eq_ignore_ascii_case("!important") {
+        v = v[..v.len() - 10].trim();
+    }
+    v.is_empty() || v.eq_ignore_ascii_case("none") || v.eq_ignore_ascii_case("currentcolor") || v.eq_ignore_ascii_case("transparent") || v.eq_ignore_ascii_case("inherit")
+}
+
+fn svg_has_explicit_paint(s: &str) -> bool {
+    let b = s.as_bytes();
+    let mut i = 0;
+    while i < b.len() {
+        let Some(rel) = s[i..].find('<') else { break };
+        i += rel;
+        if let Some(next) = skip_markup_special(s, i) {
+            i = next;
+            continue;
+        }
+        let Some(end) = find_tag_end(s, i + 1) else { break };
+        if b.get(i + 1) != Some(&b'/') {
+            let mut ns = i + 1;
+            while ns < end && b[ns].is_ascii_whitespace() {
+                ns += 1;
+            }
+            let mut ne = ns;
+            while ne < end && !b[ne].is_ascii_whitespace() && b[ne] != b'/' {
+                ne += 1;
+            }
+            let tag = &s[ns..ne];
+            if tag.eq_ignore_ascii_case("style") || tag.eq_ignore_ascii_case("image") || tag.eq_ignore_ascii_case("lineargradient") || tag.eq_ignore_ascii_case("radialgradient") {
+                return true;
+            }
+            let attr_end = if end > ne && b[end - 1] == b'/' { end - 1 } else { end };
+            for (name, val) in parse_xml_attrs(&s[ne..attr_end]) {
+                if name.eq_ignore_ascii_case("fill") || name.eq_ignore_ascii_case("stroke") || name.eq_ignore_ascii_case("stop-color") {
+                    if !is_uncolored_paint(val) {
+                        return true;
+                    }
+                } else if name.eq_ignore_ascii_case("style") {
+                    for decl in val.split(';') {
+                        if let Some((k, v)) = decl.split_once(':') {
+                            let k = k.trim();
+                            if (k.eq_ignore_ascii_case("fill") || k.eq_ignore_ascii_case("stroke") || k.eq_ignore_ascii_case("stop-color")) && !is_uncolored_paint(v) {
+                                return true;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        i = end + 1;
+    }
+    false
 }
 
 fn run_handler(h: &ExternalHandler, src: &Path, tmp_dir: &Path, max: u32) -> Result<DynamicImage, String> {

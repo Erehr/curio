@@ -6,7 +6,7 @@ import { openItem } from '../library/lifecycle.js'
 import { saveUi } from '../app/preferences.js'
 import { stepViewer, viewerFile } from './session.js'
 import { toast } from '../app/notify.js'
-import { fitBox, isRaw, kindOf, renderedAs, textModesFor } from '../formats/index.js'
+import { fitBox, isRaw, isSvg, kindOf, renderedAs, textModesFor } from '../formats/index.js'
 import { rotateItem } from '../actions/actions.js'
 import { errorText } from '../platform/ipc.js'
 
@@ -58,8 +58,8 @@ export const customZoomProvider = customZoom
 
 const dpr = () => window.devicePixelRatio || 1
 const fitted = computed(() => fitBox(shownItem.value, V.stageW, V.stageH, null, shownItem.value?.rotation || 0))
-/** One step of zoom = this share of the file's pixels. */
-export const fitShare = computed(() => (fitted.value && shownItem.value?.width ? (fitted.value.w * dpr()) / shownItem.value.width : 1))
+/** One step of zoom = this share of the file's pixels; SVG vectors have no fixed pixel grid, so fit is 100%. */
+export const fitShare = computed(() => (fitted.value && shownItem.value?.width && !isSvg(shownItem.value) ? (fitted.value.w * dpr()) / shownItem.value.width : 1))
 export const percent = computed(() => Math.round(isText.value ? textView.value.zoom * 100 : V.zoom * fitShare.value * 100))
 export const zoomRaw = () => (customZoom.value?.zoom ? customZoom.value.zoom.value() : isText.value ? textView.value.zoom * 100 : V.zoom * fitShare.value * 100)
 export const zoomValue = computed(() => Math.round(zoomRaw()))

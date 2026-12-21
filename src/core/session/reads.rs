@@ -222,7 +222,7 @@ pub(crate) fn root_dirs(s: &Session, id: i64) -> R<Vec<(String, i64)>> {
 fn mark_custom_thumbs(s: &Session, rows: &mut [ItemSummary]) {
     let Some(dir) = s.artwork_dir.read().clone() else { return };
     for row in rows {
-        if row.kind == AssetKind::Video && crate::core::thumbs::artwork_path(&dir, &row.uid).is_file() {
+        if (row.kind == AssetKind::Video || row.ext == "svg") && crate::core::thumbs::artwork_path(&dir, &row.uid).is_file() {
             row.custom_thumb = true;
         }
     }

@@ -63,6 +63,25 @@ fn serve_file(path: &Path, mime: &str, range: Option<&str>, immutable: bool) -> 
     r
 }
 
+/// Serves an SVG with the theme foreground color applied to `currentColor` and uncolored fills, keeping the same sandbox CSP as `serve_file`.
+fn serve_svg(path: &Path, fg: &str, immutable: bool) -> tauri::http::Response<Vec<u8>> {
+    if std::fs::metadata(path).map_or(true, |m| m.len() > 32 << 20) {
+        return serve_file(path, "image/svg+xml", None, immutable);
+    }
+    let Ok(raw) = std::fs::read(path) else { return http_response(404, "text/plain", vec![]) };
+    let body = crate::core::thumbs::decode::tint_svg(&raw, fg);
+    let mut b = tauri::http::Response::builder()
+        .status(200)
+        .header("Content-Type", "image/svg+xml")
+        .header("X-Content-Type-Options", "nosniff")
+        .header("Access-Control-Allow-Origin", APP_ORIGIN)
+        .header("Content-Security-Policy", "sandbox; default-src 'none'; style-src 'unsafe-inline'");
+    if immutable {
+        b = b.header("Cache-Control", "private, max-age=31536000, immutable");
+    }
+    b.body(body).unwrap_or_else(|_| tauri::http::Response::new(Vec::new()))
+}
+
 /// A file, or the part of it a `Range` header asks for, readable from script at `origin`.
 pub(super) fn serve_file_for(path: &Path, mime: &str, range: Option<&str>, origin: &str) -> tauri::http::Response<Vec<u8>> {
     use std::io::{Read, Seek, SeekFrom};
@@ -161,7 +180,7 @@ pub(super) fn browser_args() -> String {
     args
 }
 
-pub(super) fn serve(app: &tauri::AppHandle, path: &str, range: Option<&str>, immutable: bool, raw_mode: crate::core::thumbs::raw::RawPreviewMode) -> tauri::http::Response<Vec<u8>> {
+pub(super) fn serve(app: &tauri::AppHandle, path: &str, range: Option<&str>, immutable: bool, raw_mode: crate::core::thumbs::raw::RawPreviewMode, fg: Option<&str>) -> tauri::http::Response<Vec<u8>> {
     let st = app.state::<AppState>();
     let parts: Vec<&str> = path.trim_start_matches('/').split('/').collect();
     let picture = |b: Vec<u8>| http_response(200, media::picture_mime(&b), b);
@@ -182,6 +201,7 @@ pub(super) fn serve(app: &tauri::AppHandle, path: &str, range: Option<&str>, imm
         ["w", id] => media::waveform(&st, id.parse().unwrap_or(0)).map_or_else(refused, |b| http_response(200, "application/octet-stream", b)),
         // /f/<id> — the original, or a full-size decoded copy for formats the web view can't show
         ["f", id] => match media::full_with_raw(&st, id.parse().unwrap_or(0), raw_mode, web_view_shows) {
+            Ok(Full::File(path, "image/svg+xml")) if fg.is_some() && range.is_none() => serve_svg(&path, fg.unwrap(), immutable),
             Ok(Full::File(path, mime)) => serve_file(&path, mime, range, immutable),
             Ok(Full::Decoded(b, tag)) => raw_picture((b, tag)),
             Err(e) => refused(e),
