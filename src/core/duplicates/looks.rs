@@ -92,7 +92,7 @@ pub(super) fn looks(db: &Db, ctx: &dyn Store, s: &Search, u: &Universe, way: Way
     if stop.load(Ordering::Relaxed) {
         return Ok(nodes.len());
     }
-    let what = if way == Way::Covers { "covers" } else { "pictures" };
+    let what = if way == Way::Covers { "thumbnails" } else { "pictures" };
     progress(0.0, 0.0, &format!("Comparing {} {what}", nodes.len()));
     let max_bits = fingerprints::max_bits(threshold);
     let pairs = near_pairs(&nodes, max_bits, u.scoped && u.with_library, &mut found.plain, stop);

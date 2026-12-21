@@ -3625,8 +3625,8 @@
           "hint": "通过缩略图查找缩放或转换格式后的副本。裁剪、旋转和镜像的图片不在此范围内。"
         },
         "covers": {
-          "title": "相似封面",
-          "hint": "封面缩略图相近的电子书、漫画、PDF、字体和 3D 模型。"
+          "title": "相似缩略图",
+          "hint": "缩略图相近的任意格式文件。"
         },
         "video": {
           "title": "相似视频",
@@ -3745,7 +3745,7 @@
         "identical": "相同",
         "primary": "主文件相同，分组文件不同",
         "looks": "图片相似度 {percent}",
-        "covers": "封面相似度 {percent}",
+        "covers": "缩略图相似度 {percent}",
         "video": "视频相似度 {percent}",
         "sound": "音频相似度 {percent}",
         "archive": "共享 {percent} 的文件"

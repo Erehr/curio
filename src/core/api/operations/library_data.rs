@@ -54,7 +54,7 @@ fn default_true() -> bool {
 
 #[derive(Deserialize, JsonSchema)]
 pub(super) struct DuplicatesParams {
-    /// The ways to compare: `content` (identical files), `looks` (pictures that look alike), `covers` (thumbnails/covers of non-picture files that look alike), `video` (frames through each video), `sound` (the first minute of each sound) and `archive` (the entries of ZIP, CBZ, EPUB and 7z files); `content` unless set.
+    /// The ways to compare: `content` (identical files), `looks` (pictures that look alike), `covers` (thumbnails that look alike across all formats), `video` (frames through each video), `sound` (the first minute of each sound) and `archive` (the entries of ZIP, CBZ, EPUB and 7z files); `content` unless set.
     #[serde(default)]
     ways: Option<Vec<String>>,
     /// How alike, 0 to 1, by way: `{ looks: 0.9, covers: 0.9, video: 0.9, sound: 0.7, archive: 0.9 }` unless set.
@@ -63,7 +63,7 @@ pub(super) struct DuplicatesParams {
     /// The kinds whose thumbnails `looks` compares; `["image"]` unless set.
     #[serde(default, rename = "lookKinds")]
     look_kinds: Option<Vec<String>>,
-    /// The kinds whose covers `covers` compares; every kind except `image`, `video` and `audio` unless set.
+    /// The kinds whose thumbnails `covers` compares; all kinds unless set.
     #[serde(default, rename = "coverKinds")]
     cover_kinds: Option<Vec<String>>,
     /// When true (the default), `covers` only matches files with the same extension.
@@ -136,7 +136,7 @@ pub(super) fn duplicates_find(c: &Ctx, p: DuplicatesParams) -> ApiResult {
     };
     let cover_kinds = match &p.cover_kinds {
         Some(list) => parse_kinds(list)?,
-        None => AssetKind::ALL.iter().copied().filter(|k| !matches!(k, AssetKind::Image | AssetKind::Video | AssetKind::Audio)).collect(),
+        None => AssetKind::ALL.to_vec(),
     };
     let scoped = p.ids.is_some() || p.folder.is_some() || p.query.as_deref().is_some_and(|q| !q.trim().is_empty());
     if p.with_library && !scoped {

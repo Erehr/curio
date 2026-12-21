@@ -33,10 +33,10 @@ Turn on any combination of Curio's six comparison methods:
 |---|---|---|
 | **Identical assets** | Full BLAKE3 hash for files sharing an exact byte size | **Finds:** Exact byte-for-byte copies under any filename or extension. Copies with different [grouped files](../organize/grouped-files.md) are labeled **Same main file, different grouped files** and left out of **Trash duplicates** until you include them.<br>**Skips:** Re-encoded or edited copies. |
 | **Similar images** | Perceptual thumbnail fingerprint (DCT hash, gradient hash and quarter-color balance) | **Finds:** Resized, recompressed and format-converted images.<br>**Skips:** Crops, rotations, mirrors, recolored edits or different aspect ratios. |
-| **Similar covers** | Perceptual cover thumbnail fingerprint for non-image assets (books, comics, PDFs, fonts, 3D models and archives) | **Finds:** Different copies or recompressed editions sharing a matching cover. Restricts to matching file extensions by default (**Same file extension only**).<br>**Skips:** Loose images, videos and audio files. |
+| **Similar thumbnails** | Perceptual thumbnail fingerprint across all formats (images, videos, books, comics, PDFs, fonts, 3D models, archives and links) | **Finds:** Copies, re-encodes or editions sharing a matching thumbnail. Restricts to matching file extensions by default (**Same file extension only**).<br>**Skips:** Crops, rotations, mirrors, recolored edits or assets without thumbnails. |
 | **Similar videos** | Six sampled frames spread across the clip (requires FFmpeg) | **Finds:** Same clip at different resolutions, bitrates or containers.<br>**Skips:** Heavily trimmed or re-edited cuts. |
 | **Similar audio** | Acoustic fingerprint of the first minute from audio onset (requires FFmpeg) | **Finds:** Same recording at different bitrates, formats or loudness.<br>**Skips:** Recordings starting at a different offset or live takes. |
-| **Same archive** | CRC-32 and uncompressed size of every entry inside ZIP, CBZ, EPUB, 7z or CB7 | **Finds:** Repacked or renamed archives, or archives differing by a few entries.<br>**Skips:** Archives whose inner images were recompressed (use *Similar covers* instead). |
+| **Same archive** | CRC-32 and uncompressed size of every entry inside ZIP, CBZ, EPUB, 7z or CB7 | **Finds:** Repacked or renamed archives, or archives differing by a few entries.<br>**Skips:** Archives whose inner images were recompressed (use *Similar thumbnails* instead). |
 
 !!! warning "Only *Identical assets* proves byte equality"
     Perceptual methods show candidates for your review. Curio never removes similar assets unless you include their group.
@@ -46,14 +46,14 @@ Curio caches hashes and fingerprints in SQLite and invalidates them only when a 
 ## Thresholds and filters
 
 - Each similarity method has its own **Similarity** threshold slider.
-- Under **Similar covers**, leave **Same file extension only** checked to avoid matching different formats (such as `.cbz` against `.epub`), or uncheck it to compare covers across formats.
+- Under **Similar thumbnails**, leave **Same file extension only** checked to avoid matching different formats (such as `.cbz` against `.epub`), or uncheck it to compare thumbnails across formats.
 - Set **Skip files under** (in **KB** or **MB**) to ignore files below a minimum size.
 - Set **Max size difference** (in **KB**, **MB**, or **%** of the larger file) to ignore similarity matches whose file sizes differ by more than that margin (for example, static vs animated galleries sharing a cover). Leave blank to allow any size difference.
 - Pictures without thumbnails yet are listed as omitted. Run the scan again once background thumbnailing finishes.
 
 ## Review groups
 
-Every member in a group matches every other member. Curio avoids transitive chaining so unrelated assets do not merge through an intermediate bridge. Each group is labeled with how it matched (**Identical**, **Image % similar**, **Cover % similar**, **Video % similar**, **Audio % similar**, or **% shared files**).
+Every member in a group matches every other member. Curio avoids transitive chaining so unrelated assets do not merge through an intermediate bridge. Each group is labeled with how it matched (**Identical**, **Image % similar**, **Thumbnail % similar**, **Video % similar**, **Audio % similar**, or **% shared files**).
 
 - **Details & comparison**: Click a group to inspect its members alongside a **Preview**, **Side by side**, **Slider** or **Difference** view. When comparing two supported archives (ZIP, CBZ, EPUB, 7z or CB7), switch to **Contents** to inspect byte-identical (`CRC-32 + size`) and differing entries between the kept copy and the compared copy.
 - **Member properties & quick open**: The Details table shows file size alongside image resolution, video resolution and duration, audio duration and bitrate, or page count for comics, PDFs and ebooks, highlighting differences from the kept copy. Double-click any row to open that asset in a new viewer window.

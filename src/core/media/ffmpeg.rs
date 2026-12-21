@@ -406,7 +406,7 @@ pub fn gray_frames(src: &Path, times: &[f64], side: u32) -> Result<Vec<Vec<u8>>,
         filter.push_str(&format!("[v{i}]"));
     }
     filter.push_str(&format!("concat=n={}:v=1:a=0[out]", times.len()));
-    args.extend(["-filter_complex".into(), filter, "-map".into(), "[out]".into(), "-an".into(), "-sn".into(), "-dn".into(), "-vsync".into(), "0".into(), "-f".into(), "rawvideo".into(), "pipe:1".into()]);
+    args.extend(["-filter_complex".into(), filter, "-map".into(), "[out]".into(), "-an".into(), "-sn".into(), "-dn".into(), "-fps_mode".into(), "passthrough".into(), "-f".into(), "rawvideo".into(), "pipe:1".into()]);
     let frame_bytes = (side * side) as usize;
     if let Ok(r) = process::run(&ff.to_string_lossy(), &args, None, Duration::from_secs(60)) {
         if r.status == Some(0) && r.stdout.len() == frame_bytes * times.len() {

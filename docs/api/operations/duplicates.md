@@ -18,10 +18,10 @@ Start a background duplicate-detection job (canceling any duplicate scan already
 
 | Parameter | Type | Description |
 |---|---|---|
-| `ways` | `string[]` | Comparison modes: `content` (exact BLAKE3 bytes), `looks` (perceptual picture thumbnails), `covers` (perceptual cover thumbnails of non-image assets), `video` (6 sampled frames), `sound` (first minute audio fingerprint), `archive` (ZIP/CBZ/EPUB/7z entry CRC-32s). Default: `["content"]`. |
+| `ways` | `string[]` | Comparison modes: `content` (exact BLAKE3 bytes), `looks` (perceptual picture thumbnails), `covers` (perceptual thumbnails across all formats), `video` (6 sampled frames), `sound` (first minute audio fingerprint), `archive` (ZIP/CBZ/EPUB/7z entry CRC-32s). Default: `["content"]`. |
 | `thresholds` | `Record<string, number>` | Per-mode similarity thresholds (`0.0`–`1.0`). Default: `{ looks: 0.9, covers: 0.9, video: 0.9, sound: 0.7, archive: 0.9 }`. |
 | `lookKinds` | `string[]` | Item kinds compared by `looks`. Default: `["image"]`. |
-| `coverKinds` | `string[]` | Item kinds compared by `covers`. Default: All except `image`, `video` and `audio`. |
+| `coverKinds` | `string[]` | Item kinds compared by `covers`. Default: All kinds. |
 | `coverSameExt` | `boolean` | When `true`, `covers` only matches items sharing the same file extension. Default: `true`. |
 | `folder` | `number` | Limit scope to a folder and its subfolders. |
 | `ids` | `(string \| number)[]` | Limit scope to specific items. |

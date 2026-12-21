@@ -3612,8 +3612,8 @@
           "hint": "Resized or re-encoded copies, by thumbnail. Excludes crops, rotations and mirrors."
         },
         "covers": {
-          "title": "Similar covers",
-          "hint": "Books, comics, PDFs, fonts and 3D models with matching cover thumbnails."
+          "title": "Similar thumbnails",
+          "hint": "Any files with matching thumbnails, across all formats."
         },
         "video": {
           "title": "Similar videos",
@@ -3732,7 +3732,7 @@
         "identical": "Identical",
         "primary": "Same main file, different grouped files",
         "looks": "Image {percent} similar",
-        "covers": "Cover {percent} similar",
+        "covers": "Thumbnail {percent} similar",
         "video": "Video {percent} similar",
         "sound": "Audio {percent} similar",
         "archive": "{percent} shared files"

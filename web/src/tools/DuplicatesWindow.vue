@@ -34,7 +34,7 @@ import { WAYS, RANGE, KEEP_RULES, SORTS, complete, findArgs, prepare, keeper, fr
 // The duplicate finder: where to look and the ways to compare in the side column, the groups found beside the active one with its members compared, and moving the copies to the trash in the footer.
 const title = (way) => t(`tools.duplicates.ways.${way}.title`)
 const hint = (way) => t(`tools.duplicates.ways.${way}.hint`)
-const WAY_ICON = { content: 'copy', looks: 'photo', covers: 'book', video: 'video', sound: 'music', archive: 'file-zip' }
+const WAY_ICON = { content: 'copy', looks: 'photo', covers: 'layout-grid', video: 'video', sound: 'music', archive: 'file-zip' }
 const ARCHIVE_EXTS = new Set(['zip', 'cbz', 'epub', '7z', 'cb7'])
 const isArchiveItem = (it) => ARCHIVE_EXTS.has((it?.ext || '').toLowerCase())
 // a count in a message: shown with its digits grouped, its form chosen by the number
