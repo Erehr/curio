@@ -1043,7 +1043,7 @@ declare namespace Curio {
   interface ProcessRunParams {
     /** The tool's arguments. */
     args?: string[];
-    /** Running download id owned by this plugin; required to substitute `{cookies}` in `args` with a temporary Netscape `cookies.txt` file (needs the `cookies` permission). */
+    /** Running download id owned by this plugin; reuses a per-download working folder so retries resume partial files, and is required to substitute `{cookies}` in `args` with a temporary Netscape `cookies.txt` file (needs the `cookies` permission). */
     download?: string;
     /** A program and its arguments; a first element naming a file in the plugin's folder runs that file (`["bin/convert", "--fast"]`), anything else is looked for on the system's path. */
     program?: string[];
@@ -1249,7 +1249,7 @@ declare namespace Curio {
   }
 
   interface DuplicatesFindParams {
-    /** The kinds whose covers `covers` compares; every kind except `image`, `video` and `audio` unless set. */
+    /** The kinds whose thumbnails `covers` compares; all kinds unless set. */
     coverKinds?: string[];
     /** When true (the default), `covers` only matches files with the same extension. */
     coverSameExt?: boolean;
@@ -1269,7 +1269,7 @@ declare namespace Curio {
     query?: string;
     /** How alike, 0 to 1, by way: `{ looks: 0.9, covers: 0.9, video: 0.9, sound: 0.7, archive: 0.9 }` unless set. */
     thresholds?: Record<string, number>;
-    /** The ways to compare: `content` (identical files), `looks` (pictures that look alike), `covers` (thumbnails/covers of non-picture files that look alike), `video` (frames through each video), `sound` (the first minute of each sound) and `archive` (the entries of ZIP, CBZ, EPUB and 7z files); `content` unless set. */
+    /** The ways to compare: `content` (identical files), `looks` (pictures that look alike), `covers` (thumbnails that look alike across all formats), `video` (frames through each video), `sound` (the first minute of each sound) and `archive` (the entries of ZIP, CBZ, EPUB and 7z files); `content` unless set. */
     ways?: string[];
     /** Compare those items with every item in the library, not only with each other: copies of them anywhere. */
     withLibrary?: boolean;
