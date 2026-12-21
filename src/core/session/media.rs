@@ -371,7 +371,7 @@ fn apply_thumbnail(s: &Session, ids: Vec<i64>, img: image::DynamicImage) -> R<()
 
 /// The picture on the clipboard as the thumbnail of these items.
 pub(crate) fn clipboard_thumbnail(s: &Session, ids: Vec<i64>) -> R<()> {
-    let img = image::load_from_memory(&crate::core::import::clipboard::clipboard_image_png()?).map_err(|e| e.to_string())?;
+    let img = image::load_from_memory(&crate::core::system::clipboard::clipboard_image_png()?).map_err(|e| e.to_string())?;
     apply_thumbnail(s, ids, img)
 }
 
@@ -403,10 +403,7 @@ pub(crate) fn video_frame(s: &Session, id: i64, time: f64, op: &str) -> R<String
             Ok("Thumbnail set".into())
         }
         "copy" => {
-            let img = frame.to_rgba8();
-            let (w, h) = (img.width() as usize, img.height() as usize);
-            let mut cb = arboard::Clipboard::new().map_err(|e| e.to_string())?;
-            cb.set_image(arboard::ImageData { width: w, height: h, bytes: std::borrow::Cow::Owned(img.into_raw()) }).map_err(|e| e.to_string())?;
+            crate::core::system::clipboard::put_image(frame.to_rgba8())?;
             Ok("Copied to clipboard".into())
         }
         "save" => save_frame(s, &a, &src, time, frame),

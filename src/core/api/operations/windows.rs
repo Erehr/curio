@@ -368,7 +368,7 @@ pub(super) fn item_open(c: &Ctx, p: OpenItem) -> ApiResult {
                         return Ok(done());
                     }
                 }
-                opener::open(&url).map_err(|e| ApiError::new("failed", format!("Failed to open: {e}")))?;
+                crate::core::system::filesystem::open_address(&url).map_err(|e| ApiError::new("failed", e))?;
             } else if outside && (RUNS_CODE.contains(&ext.as_str()) || path.is_dir()) {
                 return Err(ApiError::new("not_allowed", format!("{} would run a program; only Curio's window opens such files", path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default())));
             } else {
@@ -440,7 +440,7 @@ pub(super) fn app_open_url(c: &Ctx, p: OpenUrl) -> ApiResult {
     if answer["ok"] != json!(true) {
         return Ok(json!({"opened": false}));
     }
-    opener::open(url).map_err(|e| ApiError::new("failed", format!("Failed to open: {e}")))?;
+    crate::core::system::filesystem::open_address(url).map_err(|e| ApiError::new("failed", e))?;
     Ok(json!({"opened": true}))
 }
 
@@ -608,7 +608,7 @@ pub(super) fn dialog_save_file(c: &Ctx, p: SaveFile) -> ApiResult {
 }
 
 pub(super) fn clipboard_read_text(_: &Ctx, _: Nothing) -> ApiResult {
-    Ok(json!({"text": crate::core::import::clipboard::clipboard_text()}))
+    Ok(json!({"text": crate::core::system::clipboard::clipboard_text()}))
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -617,7 +617,7 @@ pub(super) struct ClipText {
 }
 
 pub(super) fn clipboard_write_text(_: &Ctx, p: ClipText) -> ApiResult {
-    arboard::Clipboard::new().and_then(|mut cb| cb.set_text(p.text)).map_err(|e| ApiError::new("failed", e.to_string()))?;
+    crate::core::system::clipboard::put_text(p.text).map_err(|e| ApiError::new("failed", e))?;
     Ok(done())
 }
 
@@ -627,7 +627,7 @@ pub(super) fn clipboard_copy_files(c: &Ctx, p: Items) -> ApiResult {
     if files.is_empty() {
         return Err(said("not_found", "errors.files.noneReachable", Value::Null, "None of these items' files can be reached"));
     }
-    arboard::Clipboard::new().and_then(|mut cb| cb.set().file_list(&files)).map_err(|e| ApiError::new("failed", e.to_string()))?;
+    crate::core::system::clipboard::put_files(&files).map_err(|e| ApiError::new("failed", e))?;
     Ok(json!({"count": files.len()}))
 }
 

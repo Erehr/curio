@@ -618,14 +618,40 @@ pub fn to_recycle_bin_many(paths: &[PathBuf]) -> Vec<Result<(), String>> {
 /// Reveal a file in the platform's file manager.
 /// Show a file selected in its folder (SHOpenFolderAndSelectItems
 /// with one selected item, on a worker thread). A missing file is an error, not a silent no-op.
+#[cfg(feature = "desktop")]
 pub fn reveal(path: &Path) -> Result<(), String> {
     opener::reveal(path).map_err(|_| format!("Can't open {}", path.display()))
 }
 
 /// Open with the default app (folders and files take separate paths,
 /// failure reports "Failed to open path").
+#[cfg(feature = "desktop")]
 pub fn open_default(path: &Path) -> Result<(), String> {
     opener::open(path).map_err(|_| "Failed to open path".to_string())
+}
+
+/// Opens a web or mail address with the program for it.
+#[cfg(feature = "desktop")]
+pub fn open_address(url: &str) -> Result<(), String> {
+    opener::open(url).map_err(|e| format!("Failed to open: {e}"))
+}
+
+#[cfg(not(feature = "desktop"))]
+const NO_DESKTOP: &str = "This computer runs Curio without a desktop, so nothing can be opened on it";
+
+#[cfg(not(feature = "desktop"))]
+pub fn reveal(_: &Path) -> Result<(), String> {
+    Err(NO_DESKTOP.into())
+}
+
+#[cfg(not(feature = "desktop"))]
+pub fn open_default(_: &Path) -> Result<(), String> {
+    Err(NO_DESKTOP.into())
+}
+
+#[cfg(not(feature = "desktop"))]
+pub fn open_address(_: &str) -> Result<(), String> {
+    Err(NO_DESKTOP.into())
 }
 
 /// Find an executable on PATH (used for optional tools such as ffmpeg).

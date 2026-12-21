@@ -11,7 +11,6 @@ use crate::core::model::*;
 use crate::core::store::{self, OnClash, SuffixStyle};
 
 pub mod auto_import;
-pub mod clipboard;
 pub mod downloads;
 pub mod eagle;
 pub mod links;

@@ -273,11 +273,11 @@ pub(super) fn cancel_import(state: tauri::State<AppState>) -> R<()> {
 #[tauri::command]
 pub(super) async fn import_clipboard(state: tauri::State<'_, AppState>, folder: Option<i64>) -> R<String> {
     // files copied in a file manager come first: they can carry a picture of their icon too
-    let files = crate::core::import::clipboard::clipboard_files();
+    let files = crate::core::system::clipboard::clipboard_files();
     if !files.is_empty() {
         return Ok(format!("files\n{}", files.join("\n")));
     }
-    let image = crate::core::import::clipboard::clipboard_image_png();
+    let image = crate::core::system::clipboard::clipboard_image_png();
     match image {
         Ok(png) => state.with_lib(|lib| {
             let style = lib.settings().name_suffix;
@@ -290,7 +290,7 @@ pub(super) async fn import_clipboard(state: tauri::State<'_, AppState>, folder: 
             lib.kick_thumbs();
             Ok("image".into())
         }),
-        Err(_) => Ok(crate::core::import::clipboard::clipboard_text().unwrap_or_default()),
+        Err(_) => Ok(crate::core::system::clipboard::clipboard_text().unwrap_or_default()),
     }
 }
 

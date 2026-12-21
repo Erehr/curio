@@ -9,16 +9,22 @@ license = "GPL-3.0-only"
 [[bin]]
 name = "curio"
 path = "src/main.rs"
+required-features = ["desktop"]
 
 [lib]
 name = "curio"
 path = "src/lib.rs"
 
+[features]
+default = ["desktop"]
+# the window and what reaches the desktop around it; the engine alone builds without
+desktop = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-notification", "dep:tauri-plugin-window-state", "dep:drag", "dep:rfd", "dep:arboard", "dep:opener", "dep:webview2-com", "dep:webkit2gtk", "dep:gtk"]
+
 [dependencies]
 # unstable: a web view of its own inside a window, for a link's page in the viewer
-tauri = { version = "2", features = ["tray-icon", "unstable"] }
+tauri = { version = "2", features = ["tray-icon", "unstable"], optional = true }
 base64 = "0.22"
-drag = "2.1"
+drag = { version = "2.1", optional = true }
 tiny_http = "0.12"
 url = "2"
 rusqlite = { version = "0.32", features = ["bundled", "functions"] }
@@ -51,10 +57,10 @@ serde_json = "1"
 crossbeam-channel = "0.5"
 parking_lot = "0.12"
 dirs = "5"
-rfd = "0.15"
-arboard = "3"
+rfd = { version = "0.15", optional = true }
+arboard = { version = "3", optional = true }
 ureq = "2"
-opener = { version = "0.7", features = ["reveal"] }
+opener = { version = "0.7", features = ["reveal"], optional = true }
 regex = "1"
 chrono = "0.4"
 fastrand = "2"
@@ -67,18 +73,18 @@ hayro-syntax = "0.10"
 roxmltree = "0.20"
 lofty = "0.25.5"
 sevenz-rust = { version = "0.6.1", default-features = false }
-tauri-plugin-notification = "2.6.0"
-tauri-plugin-window-state = "2"
+tauri-plugin-notification = { version = "2.6.0", optional = true }
+tauri-plugin-window-state = { version = "2", optional = true }
 
 [build-dependencies]
-tauri-build = { version = "2", features = [] }
+tauri-build = { version = "2", features = [], optional = true }
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.52"
 # the version wry uses, for its web view's own types
-webview2-com = "0.39"
+webview2-com = { version = "0.39", optional = true }
 windows-core = "0.62"
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_System_Com", "Win32_UI_Shell", "Win32_Graphics_Gdi", "Win32_Storage_FileSystem", "Win32_Graphics_Dwm", "Win32_System_JobObjects", "Win32_Security", "Win32_UI_WindowsAndMessaging", "Win32_UI_HiDpi", "Win32_System_Ole", "Win32_System_SystemServices", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_Com_StructuredStorage", "Win32_Globalization", "Win32_Media_Audio"] }
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_System_Com", "Win32_UI_Shell", "Win32_Graphics_Gdi", "Win32_Storage_FileSystem", "Win32_Graphics_Dwm", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_Security", "Win32_UI_WindowsAndMessaging", "Win32_UI_HiDpi", "Win32_System_Ole", "Win32_System_SystemServices", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_Com_StructuredStorage", "Win32_Globalization", "Win32_Media_Audio"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
@@ -94,8 +100,8 @@ objc2-core-text = { version = "0.3", default-features = false, features = ["std"
 
 # the versions wry uses, for its web view's own types
 [target.'cfg(target_os = "linux")'.dependencies]
-webkit2gtk = { version = "2.0", features = ["v2_40"] }
-gtk = "0.18"
+webkit2gtk = { version = "2.0", features = ["v2_40"], optional = true }
+gtk = { version = "0.18", optional = true }
 
 [profile.dev]
 opt-level = 1
