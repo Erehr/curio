@@ -45,18 +45,6 @@ pub(super) async fn page_job_done(app: tauri::AppHandle, id: i64, ver: Option<i6
 }
 
 #[tauri::command]
-pub(super) async fn subtitle_tracks(state: tauri::State<'_, AppState>, id: i64) -> R<Vec<serde_json::Value>> {
-    media::subtitle_tracks(&state, id)
-}
-
-#[tauri::command]
 pub(super) async fn subtitle_load(state: tauri::State<'_, AppState>, id: i64, path: String) -> R<serde_json::Value> {
     media::subtitle_load(&state, id, Path::new(&path))
-}
-
-#[tauri::command]
-pub(super) async fn item_histogram(app: tauri::AppHandle, id: i64, raw_mode: Option<String>) -> R<tauri::ipc::Response> {
-    let mode = crate::core::thumbs::raw::RawPreviewMode::parse(raw_mode.as_deref());
-    let bytes = tauri::async_runtime::spawn_blocking(move || media::histogram(&app.state::<AppState>(), id, mode)).await.map_err(|e| e.to_string())??;
-    Ok(tauri::ipc::Response::new(bytes))
 }

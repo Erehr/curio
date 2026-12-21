@@ -4,10 +4,10 @@
 //! so the web view gets no general file access).
 
 mod app_windows;
+mod calls;
 mod downloads;
 mod edits;
 mod files;
-mod fonts;
 mod import;
 mod libraries;
 mod maintenance;
@@ -312,12 +312,6 @@ impl AppState {
         let r = slot.lock().take();
         r.ok_or_else(lost)?
     }
-
-    /// An edit the window waits for, so one refused reaches it as an error and what it showed at once is put back; one still waiting its turn after a while is taken as made.
-    async fn write_answered(&self, f: impl FnOnce(&mut Db) -> R<Changed> + Send + 'static) -> R<()> {
-        let rx = self.with_lib(|lib| Ok(lib.write_reply(move |db, _| f(db).map(|c| ((), c)))))?;
-        tauri::async_runtime::spawn_blocking(move || rx.recv_timeout(std::time::Duration::from_secs(30)).unwrap_or(Ok(()))).await.map_err(|e| e.to_string())?
-    }
 }
 
 // ------------------------------------------------------------------ run
@@ -614,7 +608,7 @@ pub fn run(mut opts: StartOptions) {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler(calls::shared_first(tauri::generate_handler![
             libraries::startup,
             libraries::startup_painted,
             plugin_manager::tool_op,
@@ -629,26 +623,15 @@ pub fn run(mut opts: StartOptions) {
             plugin_pages::theme_shown,
             media::page_jobs,
             media::page_job_done,
-            media::item_histogram,
-            fonts::font_describe,
-            fonts::font_glyph_names,
-            fonts::font_face_bytes,
             plugin_pages::page_reads,
             plugin_pages::page_read_done,
             settings::window_look,
-            reads::root_dirs,
-            reads::library_json,
             media::clipboard_thumbnail,
             media::video_frame_op,
             media::media_codecs_found,
-            media::subtitle_tracks,
             media::subtitle_load,
-            reads::tag_group_items,
             settings::ui_sync,
             app_windows::open_prefs_window,
-            reads::list_cells,
-            reads::folder_covers,
-            reads::root_dir_covers,
             import::cancel_import,
             libraries::open_library,
             libraries::new_library,
@@ -657,22 +640,9 @@ pub fn run(mut opts: StartOptions) {
             libraries::language,
             settings::ui_settings_save,
             settings::ui_settings_changed,
-            reads::search,
-            reads::card_field_counts,
-            reads::item_summaries,
-            reads::item_summaries_by_uid,
             reads::items_at_paths,
-            reads::asset_detail,
-            reads::assets_brief,
-            reads::sidebar,
-            reads::status,
-            reads::prioritize_thumbs,
-            reads::contributions,
             edits::file_ops,
             edits::managed_orphans,
-            edits::folder_op,
-            edits::tag_op,
-            edits::smart_op,
             import::pick,
             import::import_clashes,
             downloads::downloads_list,
@@ -693,8 +663,6 @@ pub fn run(mut opts: StartOptions) {
             import::root_op,
             import::relink,
             files::open_item,
-            files::mark_used,
-            files::clear_used,
             reads::paths_of,
             maintenance::export,
             settings::library_settings,
@@ -711,18 +679,7 @@ pub fn run(mut opts: StartOptions) {
             files::clear_theme_file,
             files::read_theme_file,
             files::open_url,
-            reads::selection_summary,
-            reads::filter_facets,
-            reads::spectrum_colors,
-            reads::field_facets,
-            reads::smart_buckets,
             libraries::library_list,
-            edits::favorite_op,
-            reads::folder_items,
-            reads::reader_state_get,
-            edits::reader_state_set,
-            reads::model_state_get,
-            edits::model_state_set,
             settings::auto_import_get,
             settings::auto_import_save,
             settings::auto_import_allow,
@@ -730,8 +687,6 @@ pub fn run(mut opts: StartOptions) {
             app_windows::new_window,
             app_windows::quit_app,
             import::copy_to_folder,
-            edits::trash_in_folder,
-            edits::restore_to_folder,
             import::copy_files,
             files::open_with,
             app_windows::open_item_window,
@@ -749,7 +704,7 @@ pub fn run(mut opts: StartOptions) {
             settings::app_config,
             api_host::api_token_op,
             api_host::api,
-        ])
+        ]))
         .build(tauri::generate_context!());
     match result {
         Ok(app) => app.run(|app, event| match event {

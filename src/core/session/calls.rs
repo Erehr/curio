@@ -1,0 +1,164 @@
+//! The commands every front end of a library offers, by the names the window calls them: its reads, and its edits to folders, tags, favorites and viewer state.
+//! A front end hands over the name and the arguments as the window writes them, in camelCase, and passes the answer on; the Tauri shell does so in `desktop/calls.rs`.
+
+use std::ops::Deref;
+
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+
+use crate::core::api;
+use crate::core::library::changes::{Changed, Parts};
+use crate::core::library::edits::{self, FolderArgs, SmartArgs, TagArgs};
+use crate::core::session::{media, reads, Session};
+use crate::core::session::reads::SearchReq;
+
+type R<T> = Result<T, String>;
+
+pub(crate) enum Answer {
+    /// Serialized JSON.
+    Json(String),
+    /// Packed numbers or a file, in the layout its reader in `web/src/platform/ipc.js` knows.
+    Bytes(Vec<u8>),
+}
+
+/// Where a front end does a command's work.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Runs {
+    /// At once, in the order the calls came: it only queues work.
+    Now,
+    /// Beside other calls: it reads.
+    Beside,
+    /// Where a thread may stand still: it waits for the writer or decodes a file.
+    Waiting,
+}
+
+/// The library shown, and the program around it.
+pub(crate) struct Front<'a> {
+    pub(crate) session: &'a Session,
+    pub(crate) host: &'a dyn api::Host,
+}
+
+impl Deref for Front<'_> {
+    type Target = Session;
+
+    fn deref(&self) -> &Session {
+        self.session
+    }
+}
+
+pub(crate) struct Call {
+    pub(crate) name: &'static str,
+    pub(crate) runs: Runs,
+    run: fn(&Front, &Value) -> R<Answer>,
+}
+
+impl Call {
+    pub(crate) fn run(&self, front: &Front, args: &Value) -> R<Answer> {
+        (self.run)(front, args)
+    }
+}
+
+pub(crate) fn find(name: &str) -> Option<&'static Call> {
+    CALLS.iter().find(|c| c.name == name)
+}
+
+fn json(v: impl Serialize) -> R<Answer> {
+    serde_json::to_string(&v).map(Answer::Json).map_err(|e| e.to_string())
+}
+
+fn bytes(v: Vec<u8>) -> R<Answer> {
+    Ok(Answer::Bytes(v))
+}
+
+/// Each command as `name(front, its arguments) runs => its answer`; an argument that may be left out is an `Option`.
+macro_rules! calls {
+    ($($name:ident($front:ident $(, $arg:ident: $of:ty)*) $runs:ident => $answer:expr;)*) => {
+        const CALLS: &[Call] = &[$(Call {
+            name: stringify!($name),
+            runs: Runs::$runs,
+            run: |$front, args| {
+                #[derive(Deserialize)]
+                #[serde(rename_all = "camelCase")]
+                struct Args {
+                    $($arg: $of,)*
+                }
+                let Args { $($arg),* } = Args::deserialize(args).map_err(|e| format!("invalid arguments for {}: {e}", stringify!($name)))?;
+                $answer
+            },
+        }),*];
+    };
+}
+
+/// Viewer state kept per item under the namespaces the reader and the 3D viewer had as plugins, so existing libraries keep theirs.
+const READER_STATE: &str = "curio.reader";
+const MODEL_STATE: &str = "curio.models";
+
+fn set_item_state(front: &Front, namespace: &'static str, id: i64, value: Value) -> R<Answer> {
+    json(front.write_answered(move |db| edits::set_item_state(db, namespace, id, &value))?)
+}
+
+calls! {
+    search(f, req: SearchReq) Beside => bytes(reads::search(f, req)?);
+    card_field_counts(f, ids: Vec<i64>, fields: Vec<String>) Beside => bytes(reads::card_field_counts(f, ids, &fields)?);
+    spectrum_colors(f, req: SearchReq) Beside => bytes(reads::spectrum_colors(f, req)?);
+    filter_facets(f, req: SearchReq) Beside => json(reads::filter_facets(f, req)?);
+    field_facets(f, req: SearchReq, key: String) Beside => json(reads::field_facets(f, req, &key)?);
+    smart_buckets(f, id: i64) Beside => json(reads::smart_buckets(f, id)?);
+    root_dirs(f, id: i64) Beside => json(reads::root_dirs(f, id)?);
+    root_dir_covers(f, root: i64, paths: Vec<String>) Beside => json(reads::root_dir_covers(f, root, paths)?);
+    folder_items(f, id: i64) Beside => json(reads::folder_items(f, id)?);
+    folder_covers(f, ids: Vec<i64>) Beside => json(reads::folder_covers(f, ids)?);
+    tag_group_items(f, id: i64) Beside => json(reads::tag_group_items(f, id)?);
+    item_summaries(f, ids: Vec<i64>) Beside => json(reads::item_summaries(f, &ids)?);
+    item_summaries_by_uid(f, uids: Vec<String>) Beside => json(reads::item_summaries_by_uid(f, &uids)?);
+    asset_detail(f, id: i64) Beside => json(reads::asset_detail(f, id)?);
+    assets_brief(f, ids: Vec<i64>) Beside => json(reads::assets_brief(f, &ids)?);
+    list_cells(f, ids: Vec<i64>) Beside => json(reads::list_cells(f, ids)?);
+    selection_summary(f, ids: Vec<i64>, sent: Option<f64>) Beside => json(reads::selection_summary(f, &ids, sent)?);
+    sidebar(f, sent: Option<f64>) Beside => json(reads::sidebar(f, sent)?);
+    // asked for every second or faster
+    status(f) Beside => json(reads::status(f));
+    prioritize_thumbs(f, ids: Vec<i64>) Now => json(reads::prioritize_thumbs(f, &ids)?);
+    contributions(f) Beside => json(reads::contributions(f, &f.host.config().disabled_downloaders)?);
+    // small JSON files kept with the library
+    library_json(f, name: String, set: Option<Value>) Beside => {
+        let empty = match name.as_str() {
+            "actions" | "filter-sets" => json!([]),
+            "layout" => Value::Null,
+            other => return Err(format!("unknown library file {other}")),
+        };
+        json(reads::library_file(f, &name, set, empty)?)
+    };
+    font_describe(f, id: i64, face: usize) Beside => json(reads::font_describe(f, id, face)?);
+    font_glyph_names(f, id: i64, face: usize, chars: Vec<u32>) Beside => json(reads::font_glyph_names(f, id, face, &chars)?);
+    // one face of a collection or a dfont as a font file of its own, which the web view can load
+    font_face_bytes(f, id: i64, face: usize) Beside => bytes(reads::font_face_bytes(f, id, face)?);
+    item_histogram(f, id: i64, raw_mode: Option<String>) Waiting => bytes(media::histogram(f, id, crate::core::thumbs::raw::RawPreviewMode::parse(raw_mode.as_deref()))?);
+    subtitle_tracks(f, id: i64) Beside => json(media::subtitle_tracks(f, id)?);
+
+    folder_op(f, op: String, id: Option<i64>, ids: Option<Vec<i64>>, name: Option<String>, parent: Option<i64>, value: Option<String>, before: Option<i64>) Waiting => json(f.write_answered(move |db| edits::folder_op(db, &op, FolderArgs { id, ids: ids.unwrap_or_default(), name, parent, value, before }))?);
+    tag_op(f, op: String, id: Option<i64>, name: Option<String>, group: Option<i64>, color: Option<String>) Waiting => json(f.write_answered(move |db| edits::tag_op(db, &op, TagArgs { id, name, group, color }))?);
+    smart_op(f, op: String, id: Option<i64>, name: Option<String>, query: Option<String>, icon: Option<String>, parent: Option<i64>, before: Option<i64>) Waiting => json(f.write_answered(move |db| edits::smart_op(db, &op, SmartArgs { id, name, query, icon, group_by: None, group_min: None, parent, before, auto_tags: None }))?);
+    // `kind` is folder, smart, root or tag
+    favorite_op(f, op: String, kind: Option<String>, id: Option<i64>, list: Option<Vec<Value>>) Now => json(f.write(move |db| edits::favorite_op(db, &op, kind.as_deref(), id, list))?);
+    // Delete in a folder view, and its undo (`deleted` false)
+    trash_in_folder(f, ids: Vec<i64>, folder: i64, deleted: bool) Now => json(f.write(move |db| if deleted { edits::trash_in_folder(db, &ids, folder) } else { edits::restore_in_folder(db, &ids, folder) })?);
+    restore_to_folder(f, ids: Vec<i64>, folder: i64) Now => json(f.write(move |db| edits::restore_to_folder(db, &ids, folder))?);
+    // the viewer showed an item, which puts it in Recently used
+    mark_used(f, id: i64) Beside => json(f.write(move |db| db.mark_used(id).map(|_| Changed::parts(Parts::SIDEBAR)))?);
+    clear_used(f) Beside => json(f.write(|db| db.clear_used().map(|_| Changed::parts(Parts::SIDEBAR)))?);
+    reader_state_get(f, id: i64) Beside => json(reads::item_state(f, READER_STATE, id)?);
+    reader_state_set(f, id: i64, value: Value) Waiting => {
+        if value.to_string().len() > 64 << 10 {
+            return Err("Reading state is kept up to 64 KB per item".into());
+        }
+        set_item_state(f, READER_STATE, id, value)
+    };
+    model_state_get(f, id: i64) Beside => json(reads::item_state(f, MODEL_STATE, id)?);
+    model_state_set(f, id: i64, value: Value) Waiting => {
+        if value.to_string().len() > 16 << 10 {
+            return Err("Model state is kept up to 16 KB per item".into());
+        }
+        set_item_state(f, MODEL_STATE, id, value)
+    };
+}

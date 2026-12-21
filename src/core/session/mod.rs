@@ -1,6 +1,7 @@
 //! What a front end holds of the library it shows: the open `Library`, a pool of read connections and the library's folders, with the reads and media answers every window needs.
 //! The Tauri shell holds one today; nothing here knows how the answers reach a window.
 
+pub(crate) mod calls;
 pub(crate) mod media;
 pub(crate) mod reads;
 
@@ -19,6 +20,9 @@ const READ_POOL: usize = 12;
 
 /// A read connection opening this slowly is written to the log.
 const SLOW_OPEN_MS: u128 = 200;
+
+/// How long `write_answered` waits for the writer's turn.
+const ANSWER_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
 
 #[derive(Default)]
 pub struct Session {
@@ -74,6 +78,12 @@ impl Session {
             lib.write(move |db, _| f(db));
             Ok(())
         })
+    }
+
+    /// An edit its caller waits for, so one refused reaches it as an error and what was shown at once is put back; one still waiting its turn after a while is taken as made.
+    pub(crate) fn write_answered(&self, f: impl FnOnce(&mut Db) -> Result<Changed, String> + Send + 'static) -> Result<(), String> {
+        let rx = self.with_lib(|lib| Ok(lib.write_reply(move |db, _| f(db).map(|c| ((), c)))))?;
+        rx.recv_timeout(ANSWER_WAIT).unwrap_or(Ok(()))
     }
 
     /// Points the read pool and the media answers at a library being opened.
