@@ -99,6 +99,19 @@ pub(crate) fn read_plugin_settings(dir: &std::path::Path, plugin: &str) -> serde
 }
 
 pub(crate) fn write_plugin_settings(dir: &std::path::Path, plugin: &str, values: serde_json::Map<String, Value>) -> Result<serde_json::Map<String, Value>, String> {
+    change_plugin_settings(dir, plugin, |all| {
+        for (k, v) in values {
+            if v.is_null() {
+                all.remove(&k);
+            } else {
+                all.insert(k, v);
+            }
+        }
+    })
+}
+
+/// Saves the plugin's settings as `change` leaves them.
+pub(crate) fn change_plugin_settings(dir: &std::path::Path, plugin: &str, change: impl FnOnce(&mut serde_json::Map<String, Value>)) -> Result<serde_json::Map<String, Value>, String> {
     let file = settings_file(dir, plugin);
     if let Some(d) = file.parent() {
         std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
@@ -107,13 +120,7 @@ pub(crate) fn write_plugin_settings(dir: &std::path::Path, plugin: &str, values:
     let lock = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(file.with_extension("json.lock")).map_err(|e| format!("Couldn't save the settings: {e}"))?;
     lock.lock().map_err(|e| format!("Couldn't save the settings: {e}"))?;
     let mut all = read_plugin_settings(dir, plugin);
-    for (k, v) in values {
-        if v.is_null() {
-            all.remove(&k);
-        } else {
-            all.insert(k, v);
-        }
-    }
+    change(&mut all);
     let text = serde_json::to_string_pretty(&all).map_err(|e| e.to_string())?;
     if text.len() > STATE_LIMIT {
         return Err("A plugin's settings are kept up to 1 MB".into());

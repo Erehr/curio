@@ -9,22 +9,17 @@ import ApiAsk from '../app/ApiAsk.vue'
 import PageOverlay from '../plugins/PageOverlay.vue'
 import TagFolderPicker from '../tags/TagFolderPicker.vue'
 import TheToasts from '../app/TheToasts.vue'
-import DuplicatesWindow from './DuplicatesWindow.vue'
-import RenameWindow from './RenameWindow.vue'
-import CompareWindow from './CompareWindow.vue'
-import DownloadsWindow from './DownloadsWindow.vue'
+import ToolContent from './ToolContent.vue'
+import { runAgain } from './tools.js'
 
-// One of Curio's tools: the app's frame and title bar around it, its questions asked over it.
-const TOOL = { duplicates: DuplicatesWindow, rename: RenameWindow, compare: CompareWindow, downloads: DownloadsWindow }
+// One of Curio's tools in a window of its own: the app's frame and title bar around it, its questions asked over it.
 let off = null
 let gone = false
 // opened again for other items while open: the tool takes the new run
 onMounted(async () => {
   const me = getCurrentWindow().label
   const unlisten = await on('tool-rerun', ({ to, run }) => {
-    if (to !== me) return
-    S.toolWindow.run = run || {}
-    S.toolWindow.seq++
+    if (to === me) runAgain(run)
   })
   if (gone) unlisten()
   else off = unlisten
@@ -40,9 +35,9 @@ onBeforeUnmount(() => {
     <main class="center">
       <header class="tw-bar" :class="{ lights: S.lights }" data-window-drag>
         <MacWindowButtons v-if="S.lights" />
-        <span class="tw-title ellipsis" data-window-drag>{{ $t(`tools.titles.${S.toolWindow.tool}`) }}</span>
+        <span class="tw-title ellipsis" data-window-drag>{{ $t(`tools.titles.${S.tool.tool}`) }}</span>
       </header>
-      <div class="tw-page"><component :is="TOOL[S.toolWindow.tool]" v-if="TOOL[S.toolWindow.tool]" /></div>
+      <div class="tw-page"><ToolContent /></div>
     </main>
     <TagFolderPicker />
     <ApiAsk />
@@ -60,5 +55,3 @@ onBeforeUnmount(() => {
 .tw-title { font-weight: 500; color: var(--text-muted); }
 .tw-page { flex: 1; min-height: 0; }
 </style>
-
-<style src="./tools.css"></style>

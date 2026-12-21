@@ -1,9 +1,16 @@
 /* What Curio's tools share in their windows: the page (side column, body, footer), tables drawn as the list view's rows, thumbnails, and the side column's rows of options. */
-.tool-page { display: flex; flex-direction: column; height: 100%; }
+.tool-page { display: flex; flex-direction: column; height: 100%; container: tool / inline-size; }
 .tool-page-main { display: flex; flex: 1; min-height: 0; border-top: 1px solid var(--border); }
 .tool-page-side { flex: none; width: round(23.08rem, 1px); border-right: 1px solid var(--border); overflow-y: auto; display: flex; flex-direction: column; background: var(--panel); }
 .tool-page-body { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
 .tool-page-foot { display: flex; align-items: center; justify-content: flex-end; gap: calc(0.56rem * var(--g)); padding: calc(0.7rem * var(--g)) var(--pane-pad); border-top: 1px solid var(--border); flex: none; }
+/* over the library on a phone: the side column above the body, both scrolling as one page */
+@container tool (max-width: 44rem) {
+  .tool-page > .tool-page-main { flex-direction: column; overflow-y: auto; }
+  .tool-page > .tool-page-main > .tool-page-side { width: auto; overflow: visible; border-right: 0; border-bottom: 1px solid var(--border); }
+  .tool-page > .tool-page-main > .tool-page-body { flex: none; min-height: 100%; }
+  .tool-page > .tool-page-foot { flex-wrap: wrap; }
+}
 :root.fx-see-through .tool-page-side { background: color-mix(in srgb, var(--panel) var(--fx-side), transparent); }
 
 .tool-check { display: flex; align-items: center; gap: calc(0.42rem * var(--g)); cursor: pointer; }

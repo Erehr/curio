@@ -33,6 +33,7 @@ import AppIcon from './shared/AppIcon.vue'
 import { rem } from './shared/rem.js'
 import PluginWindow from './plugins/PluginWindow.vue'
 import ToolWindow from './tools/ToolWindow.vue'
+import ToolPopup from './tools/ToolPopup.vue'
 import PluginFrame from './plugins/PluginFrame.vue'
 import PageJobFrames from './plugins/PageJobFrames.vue'
 import { startPageJobs } from './plugins/pageJobs.js'
@@ -260,7 +261,7 @@ void currentAspect
   <RemoteStart v-if="S.remoteStart" />
 
   <!-- "Open in New Window": just the item -->
-  <div v-else-if="S.ready && S.itemWindow" class="app"><main class="center viewing" style="--controls-pad: var(--wc-width, 0px)"><LayoutZone name="toolbar" mode="bar" class="top-zone" data-window-drag /><div class="content"><ItemViewer v-if="S.viewer" /></div></main><TheDialogs /><PageOverlay /><WindowControls /><TheToasts /></div>
+  <div v-else-if="S.ready && S.itemWindow" class="app"><main class="center viewing" style="--controls-pad: var(--wc-width, 0px)"><LayoutZone name="toolbar" mode="bar" class="top-zone" data-window-drag /><div class="content"><ItemViewer v-if="S.viewer" /></div></main><TheDialogs /><PageOverlay /><WindowControls /><ToolPopup /><template v-if="S.tool"><TagFolderPicker /><ApiAsk /></template><TheToasts /></div>
 
   <!-- a Window plugin's page -->
   <PluginWindow v-else-if="S.ready && S.pluginWindow" />
@@ -331,13 +332,15 @@ void currentAspect
       <LayoutZone :name="revealed" mode="panel" class="grow" />
     </aside>
     <TheDialogs />
+    <ToolPopup />
     <TagFolderPicker />
     <ApiAsk />
     <PageOverlay />
     <PageJobFrames />
     <ActionDialog />
     <WindowControls main :right="controlsOver ? 0 : rightPaneWidth" />
-    <TheToasts progress />
+    <!-- a tool shows its own progress -->
+    <TheToasts :progress="!S.tool" />
   </div>
 </template>
 

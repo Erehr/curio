@@ -1,10 +1,11 @@
 // Downloads queue state, client-side URL route preview, IPC actions, and hidden Page downloader host (main window).
 import { reactive } from 'vue'
 import { call, errorText } from '../platform/ipc.js'
+import { remote } from '../platform/webBridge.js'
 import { S } from '../app/state.js'
 import { toast, run } from '../app/notify.js'
 import { acquireFrame, frameRef, releaseFrame } from '../plugins/pageJobs.js'
-import { openTool } from './tools.js'
+import { closeTool, openTool } from './tools.js'
 import { t } from '../shared/i18n.js'
 
 export const DL = reactive({
@@ -12,7 +13,9 @@ export const DL = reactive({
   summary: { active: 0, waiting: 0, failed: 0, progress: null },
   maxConcurrent: 3,
   items: new Map(),
-  // download id -> { number, url } of its cover (Downloads window only)
+  // whether the library is open without a window, where plugins' pages have nowhere to run
+  windowless: false,
+  // download id -> { number, url } of its cover (Downloads itself only)
   previews: new Map(),
   loaded: false,
 })
@@ -108,15 +111,9 @@ export function matchDownloader(url, downloaders = S.contrib.downloaders || []) 
   return best
 }
 
-/** Opens or raises the Downloads tool window, starting at Top level unless a folder is explicitly given. */
+/** Opens or raises Downloads, starting at Top level unless a folder is explicitly given. */
 export function openDownloads(folderId = null) {
   return openTool('downloads', [], folderId != null ? { folder: folderId } : {})
-}
-
-/** Where links are given to be added: the Downloads window, or a dialog where Curio's windows can't be opened. */
-export function importLinks() {
-  if (S.can.windows) return openDownloads()
-  S.dialogs.links = { text: '' }
 }
 
 /** Whether a running background job is the outer job of an entry in the Downloads queue. */
@@ -178,7 +175,7 @@ export function refreshDownloads() {
   }
   refreshAgain = false
   // the main window only needs to know what runs
-  const brief = S.toolWindow?.tool !== 'downloads'
+  const brief = S.tool?.tool !== 'downloads'
   const have = brief ? null : Object.fromEntries([...DL.previews].map(([id, p]) => [id, p.number]))
   refreshing = call('downloads_list', { brief, have })
     .then((res) => {
@@ -186,6 +183,7 @@ export function refreshDownloads() {
       DL.records = res.records || []
       DL.summary = res.summary || { active: 0, waiting: 0, failed: 0, progress: null }
       if (res.maxConcurrent) DL.maxConcurrent = res.maxConcurrent
+      DL.windowless = res.windowless
       S.status = { ...S.status, downloads: DL.summary }
       DL.loaded = true
       const openIds = new Set(DL.records.filter((r) => r.state === 'running' || r.state === 'waiting' || r.state === 'importing').map((r) => r.id))
@@ -221,7 +219,7 @@ export function refreshDownloads() {
 
 /** Claims waiting `Page`-backed downloads and dispatches each to its plugin's hidden runner frame (main window only). */
 export async function claimPageDownloads() {
-  if (!S.libOpen || S.prefsWindow || S.itemWindow || S.pluginWindow || S.toolWindow) return
+  if (!S.libOpen || remote || S.prefsWindow || S.itemWindow || S.pluginWindow || S.toolWindow) return
   if (claiming) {
     claimAgain = true
     return
@@ -262,7 +260,7 @@ export function notifyPageCancel(items) {
 }
 
 export function startDownloads() {
-  if (started) return
+  if (started || remote) return
   started = true
   refreshDownloads().then(claimPageDownloads)
 }
@@ -353,6 +351,7 @@ export async function revealDownloadedItem(uid, folderId = null) {
     if (row) DL.items.set(row.uid, row)
   }
   if (!row) return toast(t('downloads.itemMissing'), 'warn')
+  if (!S.toolWindow) closeTool()
   const folder = folderId != null && S.sidebar.folders.some((f) => f.id === folderId) ? folderId : null
   await call('view.show', folder != null ? { what: 'folder', id: folder } : { what: 'all' }).catch(() => {})
   await call('selection.set', { ids: [uid] }).catch(() => {})

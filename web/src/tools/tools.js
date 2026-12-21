@@ -1,15 +1,32 @@
-// Curio's tools in windows of their own (Duplicates, Batch rename, Compare pictures): opening them for items, what they share in their windows, and the files dropped on them.
+// Curio's tools (Duplicates, Batch rename, Compare pictures, Downloads), in windows of their own or, where there are none, over the library: opening and closing them, what they share, and the files dropped on them.
 // A tool works with items as the API gives them (`id` is the item's lasting id); its thumbnails and previews need the grid's row of each, by that id.
 import { reactive } from 'vue'
 import { call } from '../platform/ipc.js'
+import { getCurrentWindow } from '../platform/windowFrame.js'
 import { S } from '../app/state.js'
 import { run } from '../app/notify.js'
 import { t } from '../shared/i18n.js'
 
-/** A tool's window, opened or brought forward for these items (the window's own ids); `run` tells it more, as which entry opened it. */
+/** What a tool shown for the first time starts from (`S.tool`); its own script keeps this one object. */
+export const newRun = (tool, run) => ({ tool, run: run || {}, seq: 1, drop: null, over: null })
+
+/** The tool shown is opened again, for something else. */
+export function runAgain(run) {
+  S.tool.run = run || {}
+  S.tool.seq++
+}
+
+/** A tool, opened or brought forward for these items (the window's own ids); `more` tells it more, as which entry opened it. */
 export async function openTool(tool, rows = [], more = {}) {
   const items = rows.length ? await lastingIds(rows) : []
-  return run('tool_window', { tool, title: t(`tools.titles.${tool}`), items, run: more })
+  if (S.can.windows) return run('tool_window', { tool, title: t(`tools.titles.${tool}`), items, run: more })
+  if (S.tool?.tool === tool) runAgain({ ...more, items })
+  else S.tool = newRun(tool, { ...more, items })
+}
+
+export function closeTool() {
+  if (S.toolWindow) getCurrentWindow().close().catch(() => {})
+  else S.tool = null
 }
 
 async function lastingIds(rows) {
@@ -18,7 +35,7 @@ async function lastingIds(rows) {
   return (await call('item.getMany', { ids: rows })).map((i) => i.id)
 }
 
-// ---------------------------------------------------------------- in a tool's window
+// ---------------------------------------------------------------- in a tool
 
 /** Summary rows of the items a tool shows, by their lasting id, for thumbnails and previews. */
 export const rows = reactive(new Map())
@@ -67,12 +84,16 @@ export async function dropFilesOnTool(paths, position) {
   const added = known.rest.length ? await run('item.add.fromPaths', { paths: known.rest, copy: true, onClash: 'keep', wait: true }) : null
   const had = known.ids.length ? (await call('item.getMany', { ids: known.ids }).catch(() => [])).map((i) => i.id) : []
   const items = [...had, ...(added?.ids || [])]
-  if (items.length) S.toolWindow.drop = { items, ...at(position), seq: (S.toolWindow.drop?.seq || 0) + 1 }
+  if (items.length) dropOnTool({ items, ...at(position) })
+}
+
+export function dropOnTool(what) {
+  S.tool.drop = { ...what, seq: (S.tool.drop?.seq || 0) + 1 }
 }
 
 /** Files held over a tool's window: where, until they leave or land. */
 export function dragOverTool(position) {
-  S.toolWindow.over = position ? at(position) : null
+  S.tool.over = position ? at(position) : null
 }
 
 const at = (position) => {

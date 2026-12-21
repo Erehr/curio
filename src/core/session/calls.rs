@@ -1,16 +1,19 @@
-//! The commands every front end of a library offers, by the names the window calls them: its reads, and its edits to folders, tags, favorites and viewer state.
+//! The commands every front end of a library offers, by the names the window calls them: its reads, its edits to folders, tags, favorites and viewer state, and its downloads.
 //! A front end hands over the name and the arguments as the window writes them, in camelCase, and passes the answer on; the Tauri shell does so in `desktop/calls.rs`.
 
+use std::collections::HashMap;
 use std::ops::Deref;
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use crate::core::api;
+use crate::core::import::downloads::Queue;
 use crate::core::import::uploads;
 use crate::core::library::changes::{Changed, Parts};
 use crate::core::library::edits::{self, FolderArgs, SmartArgs, TagArgs};
-use crate::core::session::{media, reads, Session};
+use crate::core::session::{downloaders, media, reads, Session};
 use crate::core::session::reads::SearchReq;
 
 type R<T> = Result<T, String>;
@@ -44,6 +47,12 @@ impl Deref for Front<'_> {
 
     fn deref(&self) -> &Session {
         self.session
+    }
+}
+
+impl Front<'_> {
+    fn downloads(&self) -> R<Arc<Queue>> {
+        self.with_lib(|l| Ok(l.downloads(&self.host.data_dir(), self.host.events())))
     }
 }
 
@@ -174,4 +183,22 @@ calls! {
         }
         set_item_state(f, MODEL_STATE, id, value)
     };
+
+    // `brief`: what runs, for a window that doesn't show the list; `have`, the number of each cover the window holds already
+    downloads_list(f, brief: bool, have: Option<HashMap<String, u32>>) Beside => {
+        let queue = f.downloads()?;
+        let mut list = if brief { queue.brief() } else { queue.list(&have.unwrap_or_default()) };
+        // plugins' pages run in the library's window, so their downloads wait for one
+        list["windowless"] = json!(f.host.me().background);
+        json(list)
+    };
+    downloads_log(f, id: String) Beside => json(f.downloads()?.log_of(&id));
+    downloads_cancel(f, ids: Option<Vec<String>>, all: Option<bool>) Waiting => json(f.downloads()?.cancel(&ids.unwrap_or_default(), all.unwrap_or(false)));
+    downloads_retry(f, ids: Option<Vec<String>>) Waiting => json(f.downloads()?.retry(&ids.unwrap_or_default(), &f.host.config().disabled_downloaders));
+    downloads_start(f, ids: Option<Vec<String>>) Waiting => json(f.downloads()?.start_ready(&ids.unwrap_or_default()));
+    downloads_remove(f, ids: Vec<String>) Waiting => json(f.downloads()?.remove(&ids));
+    downloads_clear(f, scope: String) Waiting => json(f.downloads()?.clear(&scope));
+    // the plugins' choices and switches alone, for a window on another device
+    downloader_options(f) Beside => json(downloaders::options(f, &f.host.plugin_settings_dir())?);
+    downloader_option_set(f, key: String, option: String, value: Value) Waiting => json(downloaders::set_option(f, &f.host.plugin_settings_dir(), &key, &option, value)?);
 }

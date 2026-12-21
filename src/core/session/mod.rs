@@ -2,6 +2,7 @@
 //! The Tauri shell holds one today; nothing here knows how the answers reach a window.
 
 pub(crate) mod calls;
+pub(crate) mod downloaders;
 pub(crate) mod media;
 pub(crate) mod reads;
 pub(crate) mod routes;

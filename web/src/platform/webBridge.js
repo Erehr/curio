@@ -158,6 +158,15 @@ let start = null
 // plugins' own pages stay on the computer; Curio's formats are drawn by the window itself
 const ownPage = (x) => x.plugin.startsWith('builtin.')
 
+/** The downloader plugins switched on, with the options this device may choose (src/core/session/downloaders.rs); `more` when the computer has others. */
+const downloadersHere = (all) => all.filter((d) => d.enabled).map((d) => {
+  const options = d.options.filter((o) => o.kind === 'select' || o.kind === 'boolean')
+  return { ...d, options, settings: null, more: !!d.settings || options.length < d.options.length }
+})
+
+/** The API's window operations, which this page answers itself; app/windowRequests.js fills them in. */
+export const pageOps = {}
+
 /** Commands about this window or device rather than the library. Those that answer nothing have nothing to do in a browser. */
 const own = {
   async startup() {
@@ -181,7 +190,7 @@ const own = {
   },
   contributions: async () => {
     const c = await command('contributions')
-    return { ...c, windows: [], actions: [], downloaders: [], views: c.views.filter(ownPage), viewers: c.viewers.filter(ownPage), viewerTools: c.viewerTools.filter(ownPage), viewerKeys: c.viewerKeys.filter(ownPage), widgets: c.widgets.filter((w) => !w.page || ownPage(w)) }
+    return { ...c, windows: [], actions: [], downloaders: downloadersHere(c.downloaders), views: c.views.filter(ownPage), viewers: c.viewers.filter(ownPage), viewerTools: c.viewerTools.filter(ownPage), viewerKeys: c.viewerKeys.filter(ownPage), widgets: c.widgets.filter((w) => !w.page || ownPage(w)) }
   },
   plugin_list: () => [],
   ui_settings_load: () => localStorage.getItem(SETTINGS),
@@ -211,8 +220,6 @@ const own = {
   },
   // another window can't be dropped on from a tab
   pointer_over_other_window: () => false,
-  downloads_list: () => ({ records: [] }),
-  downloads_page_claim: () => [],
   page_jobs: () => [],
   page_reads: () => [],
 }
@@ -319,7 +326,7 @@ if (remote) {
     convertFileSrc: (path) => path,
     async invoke(cmd, args) {
       if (cmd.startsWith('plugin:')) return plugin[cmd]?.(args) ?? null
-      if (cmd === 'api') return command(args.op, args.args)
+      if (cmd === 'api') return pageOps[args.op] ? pageOps[args.op](args.args ?? {}) : command(args.op, args.args)
       if (own[cmd]) return own[cmd](args ?? {})
       return command(cmd, args)
     },

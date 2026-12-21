@@ -14,7 +14,6 @@ import Select from 'openvue/select'
 import SelectButton from 'openvue/selectbutton'
 import ToggleSwitch from 'openvue/toggleswitch'
 import { call, errorText } from '../platform/ipc.js'
-import { getCurrentWindow } from '../platform/windowFrame.js'
 import { S } from '../app/state.js'
 import { saveUi } from '../app/preferences.js'
 import { toast } from '../app/notify.js'
@@ -24,7 +23,7 @@ import { rem } from '../shared/rem.js'
 import AppIcon from '../shared/AppIcon.vue'
 import ToolPage from './ToolPage.vue'
 import ToolThumbnail from './ToolThumbnail.vue'
-import { asJob, itemsOf, loadRows, rows as toolRows } from './tools.js'
+import { asJob, closeTool, itemsOf, loadRows, rows as toolRows } from './tools.js'
 import { METHODS, TAGS, complete, plan } from './renameEngine.js'
 
 // Batch rename: methods in the side column, run top to bottom, every item's new name in the table as it is typed, clashes marked before anything changes.
@@ -109,9 +108,10 @@ const font = ref('14px sans-serif')
 const fontPx = ref(14)
 
 let loadSeq = 0
-watch(() => S.toolWindow.seq, async () => {
+const tool = S.tool
+watch(() => tool.seq, async () => {
   const seq = ++loadSeq
-  const ids = S.toolWindow.run?.items || []
+  const ids = tool.run.items || []
   done.value = null
   left.value = new Set()
   items.value = []
@@ -266,10 +266,9 @@ watch(done, (v) => {
 })
 onBeforeUnmount(() => clearTimeout(undoTimer))
 const leave = (id) => (left.value = new Set([...left.value, id]))
-const close = () => getCurrentWindow().close().catch(() => {})
 function onKey(e) {
   if (S.apiAsk || S.picker) return
-  if (e.key === 'Escape' && !document.querySelector('.p-select-overlay')) close()
+  if (e.key === 'Escape' && !document.querySelector('.p-select-overlay')) closeTool()
   if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && changing.value.length && !progress.value && !blocked.value) apply()
 }
 
@@ -508,7 +507,7 @@ const footText = computed(() => (items.value.length ? (left.value.size ? tc('too
       <span class="grow faint">{{ footText }}</span>
       <Button v-if="left.size" :label="$t('tools.rename.foot.includeAll')" size="small" severity="secondary" text @click="left = new Set()" />
       <Button v-if="canUndo" :label="$t('tools.rename.foot.undo')" severity="secondary" :disabled="!!progress" @click="undo" />
-      <Button :label="done ? $t('tools.rename.foot.close') : $t('tools.rename.foot.cancel')" severity="secondary" @click="close" />
+      <Button :label="done ? $t('tools.rename.foot.close') : $t('tools.rename.foot.cancel')" severity="secondary" @click="closeTool" />
       <Button :label="changing.length ? tc('tools.rename.foot.rename', changing.length) : $t('tools.rename.foot.nothing')" :disabled="!changing.length || !!progress || blocked" :loading="!!progress" @click="apply" />
     </template>
   </ToolPage>

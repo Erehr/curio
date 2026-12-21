@@ -219,9 +219,9 @@ function model() {
   const someRenamable = someMovable || loadedCount < S.selected.length
   list.push({ separator: true })
   list.push({ label: t('library.menu.items.rename'), icon: 'cursor-text', shortcut: sc('item.rename'), visible: !many, disabled: !canRenameOne, command: () => document.getElementById('item-name')?.focus() })
-  list.push({ label: t('library.menu.items.renameAll'), icon: 'cursor-text', shortcut: sc('item.rename'), visible: many && S.can.windows, disabled: !someRenamable, command: () => openTool('rename', ids()) })
-  list.push({ label: t('library.menu.items.findDuplicates'), icon: 'copy-check', visible: S.can.windows, command: () => openTool('duplicates', ids(), { action: 'find' }) })
-  list.push({ label: t('library.menu.items.compare'), icon: 'layout-columns', visible: S.can.windows && many && loadedCount === S.selected.length && allImages, command: () => openTool('compare', ids().slice(0, 2)) })
+  list.push({ label: t('library.menu.items.renameAll'), icon: 'cursor-text', shortcut: sc('item.rename'), visible: many, disabled: !someRenamable, command: () => openTool('rename', ids()) })
+  list.push({ label: t('library.menu.items.findDuplicates'), icon: 'copy-check', command: () => openTool('duplicates', ids(), { action: 'find' }) })
+  list.push({ label: t('library.menu.items.compare'), icon: 'layout-columns', visible: many && loadedCount === S.selected.length && allImages, command: () => openTool('compare', ids().slice(0, 2)) })
   list.push({
     label: t('library.menu.items.copy'), icon: 'copy',
     items: [

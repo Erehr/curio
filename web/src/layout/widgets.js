@@ -48,11 +48,11 @@ export const WIDGETS = {
   'b.library': { icon: 'layout-sidebar', group: 'buttons', hint: true },
   'b.inspector': { icon: 'layout-sidebar-right', group: 'buttons', hint: true },
   'b.ontop': { icon: 'pin', group: 'buttons', hint: true, uses: 'windows' },
-  // Curio's tools, each in a window of its own, for the selected items
-  'b.duplicates': { icon: 'copy-check', group: 'buttons', uses: 'windows' },
-  'b.rename': { icon: 'cursor-text', group: 'buttons', uses: 'windows' },
-  'b.compare': { icon: 'layout-columns', group: 'buttons', uses: 'windows' },
-  'b.downloads': { icon: 'world-download', group: 'buttons', uses: 'windows' },
+  // Curio's tools, for the selected items
+  'b.duplicates': { icon: 'copy-check', group: 'buttons' },
+  'b.rename': { icon: 'cursor-text', group: 'buttons' },
+  'b.compare': { icon: 'layout-columns', group: 'buttons' },
+  'b.downloads': { icon: 'world-download', group: 'buttons' },
   'm.quick': { icon: 'inbox', group: 'buttons', hint: true },
   'm.favorites': { icon: 'pin', group: 'buttons' },
   'm.smart': { icon: 'layout-grid', group: 'buttons' },

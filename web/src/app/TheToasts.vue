@@ -268,7 +268,7 @@ function undo(message) {
           <span class="toast-job-title">{{ dlGroup.title }}</span>
           <span class="mono toast-time">{{ dlGroup.done.toLocaleString() }}/{{ dlGroup.total.toLocaleString() }} ({{ fmtTime(since(dlGroup.started)) }})</span>
         </span>
-        <button v-if="S.can.manage" class="toast-action" v-tooltip.top="$t('downloads.cancelAll')" :aria-label="$t('downloads.cancelAll')" @click="cancelDownloads(null, true)"><AppIcon name="x" :size="15" /></button>
+        <button class="toast-action" v-tooltip.top="$t('downloads.cancelAll')" :aria-label="$t('downloads.cancelAll')" @click="cancelDownloads(null, true)"><AppIcon name="x" :size="15" /></button>
       </template>
       <template v-else-if="jobOf(message)">
         <div class="toast-fill" :class="{ endless: !jobOf(message).total }" :style="{ width: fraction(jobOf(message).done, jobOf(message).total) * 100 + '%' }" />
@@ -277,7 +277,7 @@ function undo(message) {
           <span v-if="jobOf(message).text" class="toast-job-sub">{{ jobOf(message).text }}</span>
           <span class="mono toast-time">{{ count(jobOf(message)) }} ({{ fmtTime(since(jobOf(message).started)) }})</span>
         </span>
-        <button v-if="S.can.manage" class="toast-action" v-tooltip.top="$t('library.jobs.cancel')" :aria-label="$t('library.jobs.cancelNamed', { name: titleOf(jobOf(message)) })" @click="run('job.cancel', { job: jobOf(message).id })"><AppIcon name="x" :size="15" /></button>
+        <button class="toast-action" v-tooltip.top="$t('library.jobs.cancel')" :aria-label="$t('library.jobs.cancelNamed', { name: titleOf(jobOf(message)) })" @click="run('job.cancel', { job: jobOf(message).id })"><AppIcon name="x" :size="15" /></button>
       </template>
       <template v-else-if="backgroundKind(message)">
         <div class="toast-fill" :style="{ width: fraction(background[backgroundKind(message)].done, background[backgroundKind(message)].done + background[backgroundKind(message)].left) * 100 + '%' }" />

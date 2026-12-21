@@ -19,6 +19,7 @@ import { askHere } from '../app/windowRequests.js'
 import { run, toast } from '../app/notify.js'
 import { call, errorText } from '../platform/ipc.js'
 import { thumbUrl } from '../platform/fileUrls.js'
+import { canReadClipboard, readClipboard } from '../platform/pageFiles.js'
 import { refreshSidebar } from '../sidebar/sidebar.js'
 import AppIcon from '../shared/AppIcon.vue'
 import AppChip from '../shared/AppChip.vue'
@@ -70,6 +71,7 @@ watch(downloaders, (list) => {
 }, { immediate: true })
 
 async function loadToolVersions(list) {
+  if (!S.can.manage) return
   const need = (list || []).some((d) => (d.tools || []).some((x) => x.found && !x.version && !(x.name in toolVersions)))
   if (!need) return
   const tools = await call('tool_op', { op: 'list' }).catch(() => [])
@@ -82,6 +84,7 @@ watch(hasEnabledPlugin, (has) => {
 }, { immediate: true })
 
 async function loadAllPluginSettings(list) {
+  if (!S.can.manage) return loadOptions(list)
   const plugins = [...new Set((list || []).filter((d) => d.options?.length).map((d) => d.plugin))]
   for (const plugin of plugins) {
     if (pluginSettings[plugin]) continue
@@ -90,9 +93,17 @@ async function loadAllPluginSettings(list) {
   }
 }
 
+const sectionKey = (d) => d.settingsKey || d.id
+// another device gets the choices and switches alone
+async function loadOptions(list) {
+  if (!(list || []).some((d) => d.options.length && !pluginSettings[d.plugin]?.[sectionKey(d)])) return
+  const saved = await call('downloader_options').catch(() => ({}))
+  for (const d of list) if (saved[d.key]) pluginSettings[d.plugin] = { ...pluginSettings[d.plugin], [sectionKey(d)]: saved[d.key] }
+}
+
 function sectionOf(d) {
   const bag = pluginSettings[d.plugin] || {}
-  const key = d.settingsKey || d.id
+  const key = sectionKey(d)
   return bag[key] && typeof bag[key] === 'object' ? bag[key] : {}
 }
 
@@ -134,10 +145,11 @@ async function saveOptions({ plugin, secKey, changes }) {
 
 function setOpt(d, opt, val) {
   const plugin = d.plugin
-  const secKey = d.settingsKey || d.id
+  const secKey = sectionKey(d)
   if (!pluginSettings[plugin] || typeof pluginSettings[plugin] !== 'object') pluginSettings[plugin] = {}
   const nextSec = { ...sectionOf(d), [opt.key]: val }
   pluginSettings[plugin] = { ...pluginSettings[plugin], [secKey]: nextSec }
+  if (!S.can.manage) return call('downloader_option_set', { key: d.key, option: opt.key, value: val }).catch((e) => toast(errorText(e), 'error'))
   const timerKey = `${plugin}:${secKey}`
   pendingSaves.set(timerKey, { plugin, secKey, changes: { ...pendingSaves.get(timerKey)?.changes, [opt.key]: val } })
   if (opt.kind === 'select' || opt.kind === 'boolean') {
@@ -150,7 +162,8 @@ function setOpt(d, opt, val) {
 
 function optWarning(d, opt) {
   if (!opt.warn_text || !opt.warn_on?.length) return ''
-  if (opt.warn_os && opt.warn_os.toLowerCase() !== CURRENT_OS) return ''
+  // the system of a computer elsewhere isn't known here
+  if (opt.warn_os && S.can.manage && opt.warn_os.toLowerCase() !== CURRENT_OS) return ''
   return opt.warn_on.includes(String(optVal(d, opt) ?? '')) ? opt.warn_text : ''
 }
 
@@ -219,18 +232,22 @@ const footSummary = computed(() => {
   return parts.join(' · ')
 })
 
+const tool = S.tool
+// a phone's keyboard would cover the list
+const hasKeyboard = matchMedia('(hover: hover)').matches
 function focusBox() {
+  if (!hasKeyboard) return
   nextTick(() => inputWrap.value?.querySelector('textarea')?.focus())
 }
 
-watch(() => S.toolWindow?.seq, () => {
-  folder.value = S.toolWindow?.run?.folder ?? null
+watch(() => tool.seq, () => {
+  folder.value = tool.run.folder ?? null
   refreshDownloads()
   focusBox()
 }, { immediate: true })
 
-watch(() => S.toolWindow?.drop?.seq, () => {
-  const dropped = S.toolWindow?.drop?.urls || []
+watch(() => tool.drop?.seq, () => {
+  const dropped = tool.drop?.urls || []
   if (!dropped.length) return
   urlText.value = urlText.value.trim() ? `${urlText.value.trim()}\n${dropped.join('\n')}` : dropped.join('\n')
   focusBox()
@@ -243,10 +260,13 @@ onMounted(() => {
 onBeforeUnmount(() => {
   for (const key of [...pendingSaves.keys()]) flushSave(key)
   saveTimers.clear()
+  // the list is followed only while it is shown
+  if (!S.toolWindow) DL.loaded = false
 })
 
+const canPaste = S.can.files || canReadClipboard
 async function pasteUrls() {
-  const text = await call('clipboard.readText').catch(() => null)
+  const text = S.can.files ? await call('clipboard.readText').catch(() => null) : (await readClipboard().catch(() => null))?.urls.join('\n')
   const raw = typeof text === 'string' ? text : text?.text || ''
   if (!raw.trim()) return
   urlText.value = urlText.value.trim() ? `${urlText.value.trim()}\n${raw.trim()}` : raw.trim()
@@ -432,13 +452,13 @@ function openExternal(url) {
         <div class="dl-head">
           <span class="side-label">{{ $t('downloads.addTitle') }}</span>
           <div class="dl-head-actions">
-            <Button severity="secondary" text size="small" v-tooltip.bottom="$t('downloads.paste')" :aria-label="$t('downloads.paste')" @click="pasteUrls"><template #icon><AppIcon name="clipboard" :size="15" /></template></Button>
+            <Button v-if="canPaste" severity="secondary" text size="small" v-tooltip.bottom="$t('downloads.paste')" :aria-label="$t('downloads.paste')" @click="pasteUrls"><template #icon><AppIcon name="clipboard" :size="15" /></template></Button>
             <Button v-if="urlText" severity="secondary" text size="small" v-tooltip.bottom="$t('downloads.clearInput')" :aria-label="$t('downloads.clearInput')" @click="urlText = ''"><template #icon><AppIcon name="x" :size="15" /></template></Button>
           </div>
         </div>
 
         <div ref="inputWrap" class="dl-input-wrap">
-          <Textarea v-model="urlText" :placeholder="$t('downloads.placeholder')" rows="3" auto-resize class="dl-textarea" @keydown.ctrl.enter.prevent="submit(mode === 'auto')" @keydown.meta.enter.prevent="submit(mode === 'auto')" />
+          <Textarea v-model="urlText" :placeholder="$t('downloads.placeholder')" rows="3" auto-resize :autofocus="hasKeyboard" class="dl-textarea" @keydown.ctrl.enter.prevent="submit(mode === 'auto')" @keydown.meta.enter.prevent="submit(mode === 'auto')" />
         </div>
         <p class="hint">{{ routeSummary || $t('downloads.hint') }}</p>
 
@@ -472,14 +492,14 @@ function openExternal(url) {
             <span class="method-name ellipsis">{{ d.title }}</span>
             <span class="method-sum" />
             <span v-if="supportedSites(d)" v-tooltip.right="supportedSites(d)" class="dl-help" @click.stop><AppIcon name="help-circle" :size="15" /></span>
-            <span class="method-toggle" @click.stop><ToggleSwitch :model-value="d.enabled" :aria-label="d.title" @update:model-value="(v) => toggleDownloader(d.key, v)" /></span>
+            <span v-if="S.can.manage" class="method-toggle" @click.stop><ToggleSwitch :model-value="d.enabled" :aria-label="d.title" @update:model-value="(v) => toggleDownloader(d.key, v)" /></span>
           </div>
 
           <div v-if="openHandler === d.key" class="method-body">
             <Message v-for="tool in missingTools(d)" :key="tool.name" severity="warn" :closable="false" class="dl-tool-warn">
               <div class="dl-warn-row">
                 <span>{{ $t('downloads.missingTools', { tools: tool.title }) }}</span>
-                <div class="dl-warn-btns">
+                <div v-if="S.can.manage" class="dl-warn-btns">
                   <Button v-if="tool.homepage" :label="$t('settings.plugins.tools.download')" severity="secondary" size="small" text @click="openExternal(tool.homepage)" />
                   <Button :label="$t('settings.plugins.tools.choose')" severity="secondary" size="small" text @click="chooseTool(tool)" />
                 </div>
@@ -509,7 +529,8 @@ function openExternal(url) {
               <PluginFrame :plugin="d.plugin" :page="d.settings" role="settings" @height="(h) => (settingsHeight[d.key] = h)" />
             </div>
 
-            <p v-else class="hint">{{ $t('downloads.noSettings') }}</p>
+            <p v-else-if="!d.more" class="hint">{{ $t('downloads.noSettings') }}</p>
+            <p v-if="d.more" class="hint">{{ $t('downloads.moreOptions') }}</p>
           </div>
         </div>
       </div>
@@ -522,7 +543,7 @@ function openExternal(url) {
     <div class="dl-bar">
       <SelectButton v-model="filter" :options="filterOptions" option-label="label" option-value="value" :allow-empty="false" size="small" />
       <span class="grow" />
-      <div class="dl-conc">
+      <div v-if="S.can.manage" class="dl-conc">
         <span class="faint small">{{ $t('downloads.concurrent') }}</span>
         <Select :model-value="DL.maxConcurrent" :options="CONCURRENCY_OPTIONS" option-label="label" option-value="value" size="small" class="dl-conc-sel" @update:model-value="setConcurrency" />
       </div>
@@ -553,6 +574,7 @@ function openExternal(url) {
                 <ProgressBar :value="Math.round((r.progress || 0) * 100)" :mode="r.progress == null || r.state === 'importing' || r.probe ? 'indeterminate' : 'determinate'" :show-value="false" class="dl-pbar" />
                 <span class="faint small">{{ progressLabel(r) }}</span>
               </div>
+              <span v-else-if="DL.windowless && r.state === 'waiting' && r.downloader?.kind === 'page'" class="faint small">{{ $t('downloads.needsWindow') }}</span>
               <span v-else-if="r.state === 'ready' && readyMeta(r)" class="faint small">{{ readyMeta(r) }}</span>
               <div v-else-if="r.state === 'done' && r.itemCount > 1" class="dl-multi">
                 <button v-for="it in recordThumbs(r).slice(1)" :key="it.uid" type="button" class="dl-mini-thumb" :title="it.title" @click="revealDownloadedItem(it.uid, r.folder)">
@@ -569,7 +591,7 @@ function openExternal(url) {
           </template>
         </Column>
 
-        <Column :header="$t('downloads.columns.source')" :style="{ width: '10.5rem' }" :header-style="{ width: '10.5rem' }">
+        <Column :header="$t('downloads.columns.source')" class="dl-col-wide" :style="{ width: '10.5rem' }" :header-style="{ width: '10.5rem' }">
           <template #body="{ data: r }">
             <div class="dl-cell-tags">
               <Tag severity="secondary" :value="r.downloader ? r.downloader.title : r.saveAs === 'link' ? $t('downloads.kindLink') : $t('downloads.kindDirect')" />
@@ -602,7 +624,7 @@ function openExternal(url) {
       <AppIcon name="world-download" :size="36" class="faint" />
       <div class="dl-empty-title">{{ DL.records.length ? $t('downloads.emptyFiltered') : $t('downloads.emptyTitle') }}</div>
       <div class="faint small">{{ DL.records.length ? $t('downloads.emptyFilteredHint') : $t('downloads.emptyHint') }}</div>
-      <Button v-if="!downloaders.length" :label="$t('downloads.openPlugins')" severity="secondary" size="small" class="dl-empty-btn" @click="openPrefs('plugins')" />
+      <Button v-if="!downloaders.length && S.can.manage" :label="$t('downloads.openPlugins')" severity="secondary" size="small" class="dl-empty-btn" @click="openPrefs('plugins')" />
     </div>
 
     <template #foot>
@@ -669,5 +691,11 @@ function openExternal(url) {
 .downloads-tool .dl-actions { display: flex; align-items: center; justify-content: flex-end; gap: calc(0.14rem * var(--g)); }
 .downloads-tool .dl-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(0.42rem * var(--g)); text-align: center; padding: calc(2rem * var(--g)); }
 .downloads-tool .dl-empty-title { font-weight: 600; font-size: 1.08rem; }
+@container tool (max-width: 44rem) {
+  .downloads-tool .tool-page-body { min-height: 0; overflow: visible; }
+  .downloads-tool .dl-textarea { min-height: 0; }
+  .downloads-tool .dl-methods { flex: none; }
+  .downloads-tool .dl-col-wide { display: none; }
+}
 .downloads-tool .dl-empty-btn { margin-top: calc(0.42rem * var(--g)); }
 </style>

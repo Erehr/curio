@@ -56,7 +56,8 @@ async function load(ids) {
   items.value = want.map((id) => got.find((i) => i.id === id) || null)
 }
 const ids = () => items.value.map((i) => i?.id ?? null)
-watch(() => S.toolWindow.seq, () => load((S.toolWindow.run?.items || []).slice(0, 2)), { immediate: true })
+const tool = S.tool
+watch(() => tool.seq, () => load((tool.run.items || []).slice(0, 2)), { immediate: true })
 
 // files held over the window: the half they would land on
 const stage = ref(null)
@@ -64,10 +65,10 @@ const sideAt = (x) => {
   const r = stage.value?.getBoundingClientRect()
   return Number.isFinite(x) && r ? (x < r.left + r.width / 2 ? 0 : 1) : null
 }
-const over = computed(() => (S.toolWindow.over ? sideAt(S.toolWindow.over.x) : null))
+const over = computed(() => (tool.over ? sideAt(tool.over.x) : null))
 // two dropped at once fill both sides; one goes to the half it was dropped on, or else to the empty side
-watch(() => S.toolWindow.drop?.seq, () => {
-  const d = S.toolWindow.drop
+watch(() => tool.drop?.seq, () => {
+  const d = tool.drop
   const got = d?.items || []
   if (got.length >= 2) return load(got.slice(0, 2))
   if (!got.length) return

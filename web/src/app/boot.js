@@ -22,6 +22,7 @@ import { pickUpUi, openPrefs, withLibraryUi, sendUi, loadUi, receiveUi, WINDOW_I
 import { refreshSidebar, refreshSidebarSoon, clearRootDirs } from '../sidebar/sidebar.js'
 import { refreshLibraries, openLibrary, saveLinks, addBrought, addPaths, folderShown, pollStatus } from '../library/lifecycle.js'
 import { refreshDownloads, refreshDownloadThumbs, claimPageDownloads, notifyPageCancel } from '../tools/downloads.js'
+import { dropOnTool, newRun } from '../tools/tools.js'
 import { invalidateSeries } from '../reader/seriesState.js'
 
 window.addEventListener('focus', async () => {
@@ -186,7 +187,10 @@ export async function boot(mounted = Promise.resolve()) {
   S.startup = st
   S.libOpen = !!st.current
   if (plugin) S.pluginWindow = { plugin: pluginInfo.plugin, page: pluginInfo.page, title: pluginInfo.title, run: pluginInfo.run }
-  if (tool) S.toolWindow = { tool, run: toolInfo.run || {}, seq: 1, drop: null, over: null }
+  if (tool) {
+    S.toolWindow = true
+    S.tool = newRun(tool, toolInfo.run)
+  }
   if (only) S.itemWindow = true
   if (prefsTab) {
     S.prefsWindow = true
@@ -225,7 +229,10 @@ export async function boot(mounted = Promise.resolve()) {
   })
   on('lib', (ev) => {
     // the connection to a library on another device was gone for a while: anything may have changed
-    if (ev.kind === 'missed') ev = { kind: 'changed', ids: [...S.items.keys()], structure: true, requery: true }
+    if (ev.kind === 'missed') {
+      ev = { kind: 'changed', ids: [...S.items.keys()], structure: true, requery: true }
+      if (S.tool?.tool === 'downloads') refreshDownloads()
+    }
     if (ev.kind === 'changed') {
       invalidateSeries()
       if (ev.ids?.length) invalidateItems(ev.ids)
@@ -241,16 +248,18 @@ export async function boot(mounted = Promise.resolve()) {
       else if (needCardMeta) patchCardMeta(ev.ids)
     } else if (ev.kind === 'thumbs') {
       invalidateItems(ev.ids)
-      if (S.toolWindow?.tool === 'downloads') refreshDownloadThumbs(ev.ids)
+      if (S.tool?.tool === 'downloads') refreshDownloadThumbs(ev.ids)
       if (cardFieldsFor(shownL()).includes('colors')) patchCardMeta(ev.ids)
     } else if (ev.kind === 'scan') {
       if (ev.done) delete S.scanning[ev.location]
       else S.scanning[ev.location] = true
     } else if (ev.kind === 'downloads') {
-      if (!S.prefsWindow && !S.itemWindow && !S.pluginWindow && !S.toolWindow) refreshDownloads().then(claimPageDownloads)
-      else if (S.toolWindow?.tool === 'downloads') refreshDownloads()
+      if (S.tool?.tool === 'downloads') refreshDownloads()
+      else if (isMainWindow() && !remote) refreshDownloads().then(claimPageDownloads)
+      // the status tells a browser what runs; while something does it is asked for often anyway
+      else if (isMainWindow() && !S.status.jobs?.length) pollStatus()
     } else if (ev.kind === 'download-cancel') {
-      if (!S.prefsWindow && !S.itemWindow && !S.pluginWindow && !S.toolWindow) notifyPageCancel(ev.items)
+      if (isMainWindow()) notifyPageCancel(ev.items)
     } else if (ev.kind === 'downloaders') {
       refreshSidebarSoon(50)
     } else if (ev.kind === 'status') {
@@ -311,10 +320,16 @@ export async function boot(mounted = Promise.resolve()) {
       S.fileDrag.folder = here != null ? S.sidebar.folders.find((f) => f.id === here)?.name || null : null
     }
   }
+  // links go to Downloads while it is open
+  const takeBrought = async (brought, folder) => {
+    const { files, urls } = await brought
+    if (S.tool?.tool === 'downloads' && !files.length && urls.length) dropOnTool({ urls })
+    else addBrought(brought, folder)
+  }
   const drop = (p) => {
     const el = folderAt(p) || lastFolderEl
     endFileDrag()
-    if (p.brought) return addBrought(p.brought, el ? Number(el.dataset.drop.split(':')[1]) : folderShown())
+    if (p.brought) return takeBrought(p.brought, el ? Number(el.dataset.drop.split(':')[1]) : folderShown())
     // what a browser drops as an address: Linux hands it on among the paths, Windows apart from them
     const urls = [...(p?.urls || []), ...(p?.paths || []).filter((x) => WEB_ADDRESS.test(x))]
     const paths = (p?.paths || []).filter((x) => !WEB_ADDRESS.test(x))
@@ -326,10 +341,7 @@ export async function boot(mounted = Promise.resolve()) {
       return import('../plugins/bridge.js').then((b) => b.dropFilesOnWindow(paths, p.position))
     }
     if (S.toolWindow) {
-      if (S.toolWindow.tool === 'downloads' && urls.length) {
-        S.toolWindow.drop = { urls, seq: (S.toolWindow.drop?.seq || 0) + 1 }
-        return
-      }
+      if (S.tool.tool === 'downloads' && urls.length) return dropOnTool({ urls })
       if (!paths.length) return toast(t('app.dropLinksOnLibrary'), 'warn')
       return import('../tools/tools.js').then((x) => x.dropFilesOnTool(paths, p.position))
     }
@@ -357,7 +369,7 @@ export async function boot(mounted = Promise.resolve()) {
   getCurrentWebview().listen('drop-in', ({ payload: p }) => fileDrag(p)).then(() => call('take_drops')).catch(() => {})
   if (remote && !S.itemWindow) {
     onPageDrops(fileDrag)
-    onPagePaste((brought) => addBrought(brought))
+    onPagePaste((brought) => takeBrought(brought))
   }
   pollStatus()
   if (only && S.libOpen) {

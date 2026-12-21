@@ -14,7 +14,6 @@ import SelectButton from 'openvue/selectbutton'
 import Slider from 'openvue/slider'
 import ToggleSwitch from 'openvue/toggleswitch'
 import { call, errorText } from '../platform/ipc.js'
-import { getCurrentWindow } from '../platform/windowFrame.js'
 import { previewUrl } from '../platform/fileUrls.js'
 import { fmtTime, isDirectSvg, svgUrl } from '../formats/index.js'
 import { S } from '../app/state.js'
@@ -28,7 +27,7 @@ import AppIcon from '../shared/AppIcon.vue'
 import AppImageCompare from '../shared/AppImageCompare.vue'
 import ToolPage from './ToolPage.vue'
 import ToolThumbnail from './ToolThumbnail.vue'
-import { asJob, itemsOf, loadRows, rows as gridRows } from './tools.js'
+import { asJob, closeTool, itemsOf, loadRows, rows as gridRows } from './tools.js'
 import { WAYS, RANGE, KEEP_RULES, SORTS, complete, findArgs, prepare, keeper, freed, removed, settleArgs, matchInfo, relation, dateText } from './duplicatesEngine.js'
 
 // The duplicate finder: where to look and the ways to compare in the side column, the groups found beside the active one with its members compared, and moving the copies to the trash in the footer.
@@ -92,6 +91,7 @@ const archiveCache = new Map()
 let archiveReq = 0
 const busy = ref(null)
 const done = ref(null)
+const page = ref(null)
 const loading = ref(null)
 const tick = ref(0)
 const bump = () => tick.value++
@@ -112,8 +112,9 @@ function want() {
   if (!can[s.scope]) s.scope = 'library'
 }
 // several selected: those; one picked from the item menu: its copies anywhere
-watch(() => S.toolWindow.seq, () => {
-  const run = S.toolWindow.run || {}
+const tool = S.tool
+watch(() => tool.seq, () => {
+  const run = tool.run
   const items = run.items || []
   opened.value = { items, action: run.action || null }
   wanted = items.length > 1 || (items.length === 1 && run.action === 'find') ? { scope: 'selected' } : null
@@ -178,6 +179,8 @@ async function find() {
   archiveCache.clear()
   archiveState.value = { key: null, loading: false, data: null, error: null }
   progress.value = { done: 0, total: 0, text: t('tools.duplicates.starting') }
+  // on a phone the results are below the options
+  page.value?.$el.querySelector('.tool-page-body').scrollIntoView({ behavior: 'smooth' })
   try {
     const r = await call('duplicates.find', args)
     job.value = r.job
@@ -373,19 +376,18 @@ async function apply() {
   bump()
 }
 
+function leaveGroup() {
+  active.value = null
+  focus.value = null
+  previewIdx.value = null
+}
+
 // ------------------------------------------------------------ keys
-const close = () => getCurrentWindow().close().catch(() => {})
 const typing = (e) => e.target.closest?.('input, textarea, [contenteditable], .p-select, .p-slider')
 function onKey(e) {
   if (S.apiAsk || S.picker) return
   if (e.key === 'Escape' && !document.querySelector('.p-select-overlay')) {
-    if (active.value) {
-      active.value = null
-      focus.value = null
-      previewIdx.value = null
-      return
-    }
-    return close()
+    return active.value ? leaveGroup() : closeTool()
   }
   if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
     e.preventDefault()
@@ -636,7 +638,7 @@ const fraction = (p) => (p.total ? Math.round((p.done / p.total) * 100) : 0)
 </script>
 
 <template>
-  <ToolPage class="duplicates-tool">
+  <ToolPage ref="page" class="duplicates-tool">
     <template #side>
       <div class="side-scroll">
         <div class="scope">
@@ -763,6 +765,7 @@ const fraction = (p) => (p.total ? Math.round((p.done / p.total) * 100) : 0)
           </div>
           <div v-if="detail" class="detail">
             <div class="detail-head">
+              <Button class="detail-back" severity="secondary" text size="small" :aria-label="$t('tools.duplicates.detail.back')" @click="leaveGroup"><template #icon><AppIcon name="arrow-left" :size="16" /></template></Button>
               <SelectButton v-model="mode" :options="modeOptions" option-label="label" option-value="value" :allow-empty="false" size="small" :aria-label="$t('tools.duplicates.detail.compare')" />
             </div>
             <div class="compare">
@@ -873,6 +876,7 @@ const fraction = (p) => (p.total ? Math.round((p.done / p.total) * 100) : 0)
 .duplicates-tool .dup-actions { display: flex; align-items: center; justify-content: flex-end; }
 .duplicates-tool .detail { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; container-type: inline-size; container-name: dup-detail; }
 .duplicates-tool .detail-head { display: flex; align-items: center; gap: calc(0.42rem * var(--g)); padding: calc(0.56rem * var(--g)) calc(0.98rem * var(--g)); border-bottom: 1px solid var(--border); }
+.duplicates-tool .detail-back { display: none; flex: none; }
 .duplicates-tool .compare { flex: 1; min-height: round(11.19rem, 1px); display: flex; flex-direction: column; overflow: hidden; }
 .duplicates-tool .compare .curio-compare { flex: 1; min-height: 0; }
 .duplicates-tool .archive-compare { flex: 1; min-height: 0; display: flex; flex-direction: column; }
@@ -894,6 +898,14 @@ const fraction = (p) => (p.total ? Math.round((p.done / p.total) * 100) : 0)
 @container dup-detail (max-width: 38rem) {
   .duplicates-tool .members :is(th, td):nth-child(4), .duplicates-tool .members :is(th, td):nth-child(5) { display: none; }
   .duplicates-tool .meta-compact { display: block; }
+}
+@container tool (max-width: 44rem) {
+  .duplicates-tool .results-bar { flex-wrap: wrap; }
+  .duplicates-tool .results-bar :is(.sort, .keep) { flex: 1; width: auto; }
+  .duplicates-tool .results-bar::after { content: ''; order: 1; flex-basis: 100%; }
+  .duplicates-tool .results-bar :is(.side-label, .keep) { order: 2; }
+  .duplicates-tool .groups:not(.wide) { display: none; }
+  .duplicates-tool .detail-back { display: inline-flex; }
 }
 .duplicates-tool .thumb-cell { width: round(2.8rem, 1px); height: round(2.24rem, 1px); cursor: pointer; }
 .duplicates-tool .thumb-cell .tool-thumb { width: round(2.8rem, 1px) !important; height: round(2.24rem, 1px) !important; border-radius: calc(4px * var(--r)); }

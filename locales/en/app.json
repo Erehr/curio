@@ -2327,11 +2327,6 @@
     "locateFolder": "Locate folder",
     "savingLinks": "Saving link | Saving {count} links",
     "handed": "Sent to a plugin | {count} links sent to plugins",
-    "links": {
-      "title": "Import from links",
-      "addresses": "Web addresses",
-      "ok": "Import"
-    },
     "uploads": {
       "sending": "Sending \"{name}\" | Sending {count} files",
       "stop": "Stop sending",
@@ -3814,6 +3809,7 @@
         "archive": "{percent} shared files"
       },
       "detail": {
+        "back": "Back to all duplicates",
         "compare": "Compare",
         "linked": "Linked in place",
         "pages": "{count} page | {count} pages",
@@ -4209,6 +4205,8 @@
     "saveLinksCount": "Save {count} link | Save {count} links",
     "missingTools": "{tools} not found",
     "noSettings": "This downloader has no settings.",
+    "moreOptions": "More options are available on the computer with this library.",
+    "needsWindow": "Starts when this library is open in Curio's window on the computer.",
     "storedPlain": "Kept unencrypted on this computer.",
     "concurrent": "Max concurrent",
     "startOne": "Start download",
@@ -4241,7 +4239,7 @@
     "remove": "Remove from list",
     "itemMissing": "That item is no longer in the library.",
     "emptyTitle": "No downloads yet",
-    "emptyHint": "Paste links on the left, drop them onto this window or send them from the browser extension.",
+    "emptyHint": "Paste links under \"Add links\", drop them here or send them from the browser extension.",
     "emptyFiltered": "No matching downloads",
     "emptyFilteredHint": "Switch the filter above to see the rest of the queue.",
     "openPlugins": "Browse plugins",

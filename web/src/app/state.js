@@ -72,7 +72,7 @@ export const S = reactive({
   ready: false,
   startup: {},
   libOpen: false,
-  // what this window can do beside showing the library, adding to it and editing its items: use the files, folders and programs of the computer with it, open Curio's tools and windows, and manage the library and Curio itself
+  // what this window can do beside showing the library, adding to it and editing its items: use the files, folders and programs of the computer with it, open other windows of Curio, and manage the library and Curio itself
   can: { files: !remote, windows: !remote, manage: !remote },
   // a browser that has no library yet: the page to sign in or choose one (library/RemoteStart.vue)
   remoteStart: null,
@@ -126,7 +126,7 @@ export const S = reactive({
   copiedTags: null,
   // this window kept above the others
   onTop: false,
-  dialogs: { prefs: false, prefsTab: 'general', smart: null, libName: null, name: null, icon: null, confirm: null, choice: null, links: null, autoTag: null, action: null, examplePlugin: null },
+  dialogs: { prefs: false, prefsTab: 'general', smart: null, libName: null, name: null, icon: null, confirm: null, choice: null, autoTag: null, action: null, examplePlugin: null },
   // what F2 should start renaming in the sidebar or tag manager
   renameSide: null,
   // bumped when the list of libraries changed outside a library list
@@ -172,8 +172,10 @@ export const S = reactive({
   itemWindow: false,
   // this window shows a Window plugin's page: { plugin, page }
   pluginWindow: null,
-  // this window shows one of Curio's tools (tools/): { tool, run, seq }, `seq` counting the runs it was opened for, with files dropped on it and held over it
-  toolWindow: null,
+  // this window is one of Curio's tools (tools/), which `tool` tells of
+  toolWindow: false,
+  // the tool shown, in a window of its own or, where there are none, over the library: { tool, run, seq }, `seq` counting the runs it was opened for, with files dropped on it and held over it
+  tool: null,
   // counts the themes applied, so plugin pages follow (themeShown)
   themeVer: 0,
 })

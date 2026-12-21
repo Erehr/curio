@@ -36,6 +36,7 @@ To take a device's access away, choose **Remove** beside it. It loses what it ha
 | View images, video, sound, documents, books, comics and 3D models | Yes. Formats the browser can't show are converted on this computer |
 | Rename, rate, tag, annotate, organize in folders, use the trash | Yes |
 | Add files, folders and links | Yes. See [Add files from a device](#add-files-from-a-device) |
+| Download from links, find duplicates, rename many assets, compare pictures | Yes. The tools open over the library, or fill a small screen. See [Downloads from a device](#downloads-from-a-device) |
 | Save an original | Right-click an asset and choose **Download** |
 | Empty the trash, manage locations, backups, fields, plugins and settings of the library | On this computer |
 | Open files in other programs, show them in the file manager, export | On this computer |
@@ -45,13 +46,22 @@ When two people change the same thing at the same time, the last change wins and
 
 ## Add files from a device
 
-- Click the **+** (**Add**) button in the sidebar header and choose **Import files**, **Import folder** or **Import from links**.
+- Click the **+** (**Add**) button in the sidebar header and choose **Import files** or **Import folder**.
 - Drop files or folders from the device on the page, on a folder in the sidebar or on the open folder.
 - Paste files, a picture or a link with ++ctrl+v++.
 
 Files go to the folder shown, with their dates and, for a folder, its subfolders. A name already taken follows that library's **Existing files on import** setting. There is no size limit besides the free space on the library's drive.
 
 A notice shows the progress and can stop it. After a lost connection, a restart of Curio or of the computer, sending goes on where it was as long as the page stays open. If the page was closed, choose the same files again within seven days: what already arrived isn't sent twice. Keep the screen of a phone on for large files, since a browser in the background may be paused.
+
+## Downloads from a device
+
+**+ › Import from links** and **Main menu › Downloads** open the library's [download list](../import/links.md), the same one as on the computer. The computer does the downloading, so a download goes on when the device is switched off.
+
+- Downloader plugins switched on in Curio on the computer work from every device. Their choices, such as quality or format, can be changed from a device and apply to the computer's next downloads too.
+- Options that are typed, such as API keys and extra program flags, switching a downloader on or off and **Max concurrent** stay on the computer.
+- Most downloader plugins need the library open in a window of Curio on the computer. The window may be hidden in the tray. Until then such a download waits, and its row says so.
+- The device's own sign-ins aren't used. A site that asks for one works only as far as the computer can open it.
 
 ## When the connection is lost
 

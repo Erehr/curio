@@ -24,7 +24,7 @@ import { call, errorText } from '../platform/ipc.js'
 import { copyText } from '../platform/clipboard.js'
 import { viewerKeyPressed, viewerPlugin } from '../plugins/bridge.js'
 import { openTool } from '../tools/tools.js'
-import { importLinks } from '../tools/downloads.js'
+import { openDownloads } from '../tools/downloads.js'
 import { copyTags, pasteTags, customThumb, clipboardThumb, copyFiles, duplicate, exportFiles, refreshThumbs, inNewWindow } from '../library/itemActions.js'
 
 const RATED_NOTICE_MS = 1000
@@ -175,7 +175,7 @@ function runAction(id, key) {
       if (S.view === 'tags') S.renameSide = { kind: 'tagGroup' }
       else if (S.sideFocus && s.kind && s.ids.length === 1 && s.kind !== 'root') S.renameSide = { kind: s.kind, id: s.ids[0] }
       else if (S.selected.length === 1) { if (canRename(S.selected[0])) document.getElementById('item-name')?.focus() }
-      else if (S.selected.length > 1 && S.can.windows && S.selected.some(canRename)) openTool('rename', [...S.selected])
+      else if (S.selected.length > 1 && S.selected.some(canRename)) openTool('rename', [...S.selected])
       return
     }
     case 'tags.pick': return S.selected.length ? openPicker('tags', null) : undefined
@@ -201,7 +201,7 @@ function runAction(id, key) {
     case 'folder.new': return startNewFolder()
     case 'folder.newInside': return startNewFolder(S.scope.kind === 'folder' ? S.scope.id : null)
     case 'smart.new': S.dialogs.smart = { id: null, name: t('filters.smart.newName'), query: '' }; return
-    case 'links.add': importLinks(); return
+    case 'links.add': openDownloads(); return
     case 'item.export': if (S.selected.length) exportFiles(); return
     case 'library.choose': return document.getElementById('lib-switch')?.click()
     case 'app.settings': return openPrefs()

@@ -4,14 +4,12 @@ import { t } from '../shared/i18n.js'
 import Dialog from 'openvue/dialog'
 import Select from 'openvue/select'
 import InputText from 'openvue/inputtext'
-import Textarea from 'openvue/textarea'
 import Button from 'openvue/button'
 import { S } from './state.js'
 import { edit } from '../library/edits.js'
 import { run, toast } from './notify.js'
 import { openPicker, tagTint } from '../tags/tags.js'
-import { folderShown, refreshLibraries, saveLinks } from '../library/lifecycle.js'
-import { extractUrls } from '../tools/downloads.js'
+import { refreshLibraries } from '../library/lifecycle.js'
 import { refreshSidebar } from '../sidebar/sidebar.js'
 import { flushUi } from './preferences.js'
 import { call, errorText } from '../platform/ipc.js'
@@ -38,12 +36,6 @@ function finishName() {
   if (!name) return
   S.dialogs.name = null
   d.done(name)
-}
-const links = computed(() => extractUrls(S.dialogs.links?.text))
-function finishLinks() {
-  if (!links.value.length) return
-  saveLinks(links.value, folderShown())
-  S.dialogs.links = null
 }
 // a question whose answer can't be taken back starts on Cancel, so Enter alone doesn't confirm it
 const dangerAsked = computed(() => (S.dialogs.confirm?.okSeverity || 'danger') === 'danger')
@@ -196,13 +188,6 @@ async function makeExample() {
     </template>
   </Dialog>
 
-  <Dialog :visible="!!S.dialogs.links" @update:visible="(v) => !v && (S.dialogs.links = null)" modal :header="$t('library.links.title')" :style="{ width: '36.36rem' }">
-    <template v-if="S.dialogs.links">
-      <div class="label">{{ $t('library.links.addresses') }}</div>
-      <Textarea v-model="S.dialogs.links.text" v-focus fluid rows="5" :spellcheck="false" inputmode="url" @keydown.enter.ctrl="finishLinks" />
-      <div class="row foot"><span class="grow" /><Button :label="$t('library.links.ok')" :disabled="!links.length" @click="finishLinks" /><Button :label="$t('common.cancel')" severity="secondary" @click="S.dialogs.links = null" /></div>
-    </template>
-  </Dialog>
 
   <Dialog :visible="!!S.dialogs.confirm" @update:visible="(v) => !v && (S.dialogs.confirm = null)" modal :header="S.dialogs.confirm?.title" :style="{ width: '33.57rem' }">
     <p>{{ S.dialogs.confirm?.body }}</p>
