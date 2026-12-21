@@ -1,5 +1,6 @@
 //! Custom fields: their definitions and their typed values.
 
+use crate::core::db::row_ids::next_id;
 use crate::core::db::e;
 use crate::core::db::Db;
 use crate::core::db::DbResult;
@@ -187,7 +188,7 @@ impl Db {
                 let json = serde_json::to_string(&d).map_err(e)?;
                 self.conn
                     .execute(
-                        "INSERT INTO fields(uid, key, def, type, owner, created_at, updated_at) VALUES(uid_bytes(?), ?, ?, ?, ?, ?, ?)",
+                        concat!("INSERT INTO fields(id, uid, key, def, type, owner, created_at, updated_at) VALUES(", next_id!("fields"), ", uid_bytes(?), ?, ?, ?, ?, ?, ?)"),
                         params![new_uid(), key, json, d.ftype.as_str(), d.owner, now, now],
                     )
                     .map_err(e)?;

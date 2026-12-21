@@ -1,5 +1,6 @@
 //! Items as the scanner writes them and as the window reads them back.
 
+use crate::core::db::row_ids::next_id;
 use crate::core::db::ITEMS;
 use crate::core::db::UNCATEGORIZED;
 use crate::core::db::Counts;
@@ -55,9 +56,11 @@ impl Db {
         let aspect = aspect_of(f.width, f.height);
         self.conn
             .prepare_cached(
-                "INSERT INTO assets(uid, root_id, rel_path, name, ext, mime, kind, size, width, height, aspect, duration,
-                    ctime, mtime, added_at, modified_at, quick_hash, file_key, animated, status)
-                 VALUES(uid_bytes(?),?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0)",
+                concat!(
+                    "INSERT INTO assets(id, uid, root_id, rel_path, name, ext, mime, kind, size, width, height, aspect, duration,
+                        ctime, mtime, added_at, modified_at, quick_hash, file_key, animated, status)
+                     VALUES(", next_id!("assets"), ",uid_bytes(?),?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0)"
+                ),
             )
             .and_then(|mut st| {
                 st.execute(params![

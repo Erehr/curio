@@ -1,5 +1,6 @@
 //! Folders: their tree, their items and their covers.
 
+use crate::core::db::row_ids::next_id;
 use crate::core::db::SUBTREE;
 use crate::core::db::e;
 use crate::core::db::DbResult;
@@ -43,7 +44,7 @@ impl Db {
             .map_err(e)?;
         self.conn
             .execute(
-                "INSERT INTO folders(uid, parent_id, name, sort_order, created_at) VALUES(uid_bytes(?), ?, ?, ?, ?)",
+                concat!("INSERT INTO folders(id, uid, parent_id, name, sort_order, created_at) VALUES(", next_id!("folders"), ", uid_bytes(?), ?, ?, ?, ?)"),
                 params![new_uid(), parent, name, order, now_ms()],
             )
             .map_err(e)?;

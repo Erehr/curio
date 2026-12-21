@@ -1,5 +1,6 @@
 //! Smart folders: saved queries in a tree of their own.
 
+use crate::core::db::row_ids::next_id;
 use crate::core::db::e;
 use crate::core::db::DbResult;
 use crate::core::db::Db;
@@ -22,8 +23,10 @@ impl Db {
         let gm = gb.and_then(|_| clean_group_min(group_min));
         self.conn
             .execute(
-                "INSERT INTO smart_folders(uid, parent_id, name, query, group_by, group_min, created_at, sort_order)
-                 VALUES(uid_bytes(?1), ?2, ?3, ?4, ?5, ?6, ?7, (SELECT COALESCE(max(sort_order), 0) + 1 FROM smart_folders WHERE parent_id IS ?2))",
+                concat!(
+                    "INSERT INTO smart_folders(id, uid, parent_id, name, query, group_by, group_min, created_at, sort_order)
+                     VALUES(", next_id!("smart_folders"), ", uid_bytes(?1), ?2, ?3, ?4, ?5, ?6, ?7, (SELECT COALESCE(max(sort_order), 0) + 1 FROM smart_folders WHERE parent_id IS ?2))"
+                ),
                 params![new_uid(), parent, name, query, gb, gm, now_ms()],
             )
             .map_err(e)?;

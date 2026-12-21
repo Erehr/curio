@@ -1,5 +1,6 @@
 //! Tags and tag groups.
 
+use crate::core::db::row_ids::next_id;
 use crate::core::db::e;
 use crate::core::db::DbResult;
 use crate::core::db::Db;
@@ -20,7 +21,7 @@ impl Db {
         if let Some(id) = self.tag_id(name) {
             return Ok(id);
         }
-        self.conn.execute("INSERT INTO tags(uid, name) VALUES(uid_bytes(?), ?)", params![new_uid(), name]).map_err(e)?;
+        self.conn.execute(concat!("INSERT INTO tags(id, uid, name) VALUES(", next_id!("tags"), ", uid_bytes(?), ?)"), params![new_uid(), name]).map_err(e)?;
         Ok(self.conn.last_insert_rowid())
     }
 
@@ -298,7 +299,7 @@ impl Db {
     }
 
     pub fn create_tag_group(&self, name: &str, color: Option<&str>) -> DbResult<i64> {
-        self.conn.execute("INSERT INTO tag_groups(uid, name, color) VALUES(uid_bytes(?), ?, ?)", params![new_uid(), name, color]).map_err(e)?;
+        self.conn.execute(concat!("INSERT INTO tag_groups(id, uid, name, color) VALUES(", next_id!("tag_groups"), ", uid_bytes(?), ?, ?)"), params![new_uid(), name, color]).map_err(e)?;
         Ok(self.conn.last_insert_rowid())
     }
 }

@@ -1,5 +1,6 @@
 //! Locations: the folders a library reads, their state and what they hold.
 
+use crate::core::db::row_ids::next_id;
 use crate::core::db::{find_link_recycles, insert_link_recycles};
 use crate::core::db::fold_path;
 use crate::core::db::read_only_message;
@@ -52,7 +53,7 @@ impl Db {
         let volume = filesystem::volume_of(Path::new(path));
         self.conn
             .execute(
-                "INSERT INTO roots(uid, path, kind, label, volume, explicit_only, sort_order) VALUES(uid_bytes(?), ?, ?, ?, ?, ?, (SELECT COALESCE(max(sort_order), 0) + 1 FROM roots))",
+                concat!("INSERT INTO roots(id, uid, path, kind, label, volume, explicit_only, sort_order) VALUES(", next_id!("roots"), ", uid_bytes(?), ?, ?, ?, ?, ?, (SELECT COALESCE(max(sort_order), 0) + 1 FROM roots))"),
                 params![new_uid(), path, kind.as_str(), label, volume, explicit_only as i64],
             )
             .map_err(e)?;

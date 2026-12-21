@@ -12,6 +12,7 @@ mod placements;
 mod plugins;
 mod reader_queue;
 mod roots;
+mod row_ids;
 pub mod schema;
 mod search;
 mod smart_folders;
@@ -181,6 +182,7 @@ impl Db {
         register_functions(&conn).map_err(e)?;
         let mut db = Db { conn, path: path.to_path_buf() };
         db.migrate()?;
+        row_ids::keep_last_ids(&db.conn).map_err(e)?;
         Ok(db)
     }
 
