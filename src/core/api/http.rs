@@ -116,11 +116,16 @@ fn header(name: &str, value: &str) -> Option<tiny_http::Header> {
 fn send(req: tiny_http::Request, status: u16, body: &Value, cors: Option<&str>) {
     let mut r = tiny_http::Response::from_string(body.to_string()).with_status_code(status);
     r.add_header(header("Content-Type", "application/json").unwrap());
+    allow_origin(&mut r, cors);
+    let _ = req.respond(r);
+}
+
+/// Lets the page that asked read the answer.
+fn allow_origin<R: std::io::Read>(r: &mut tiny_http::Response<R>, cors: Option<&str>) {
     if let Some(o) = cors {
         r.add_header(header("Access-Control-Allow-Origin", o).unwrap_or_else(|| header("Access-Control-Allow-Origin", "null").unwrap()));
         r.add_header(header("Vary", "Origin").unwrap());
     }
-    let _ = req.respond(r);
 }
 
 fn fail(req: tiny_http::Request, e: ApiError, cors: Option<&str>) {
@@ -288,7 +293,9 @@ fn serve(host: &dyn Host, mut req: tiny_http::Request, port: u16, streams: &Stre
         return match mcp::answer_body(host, &caller, &body) {
             Some(v) => send(req, 200, &v, cors),
             None => {
-                let _ = req.respond(tiny_http::Response::empty(202));
+                let mut r = tiny_http::Response::empty(202);
+                allow_origin(&mut r, cors);
+                let _ = req.respond(r);
             }
         };
     }
