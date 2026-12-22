@@ -132,7 +132,8 @@ async function readGltf(THREE, buffer, base, manager) {
     loadAddon('addons/libs/meshopt_decoder.module.js'),
   ])
   const loader = new GLTFLoader(manager)
-  const draco = new DRACOLoader(manager)
+  // the decoder is Curio's own, not a file beside the model
+  const draco = new DRACOLoader()
   draco.setDecoderPath(new URL(VENDOR + 'addons/libs/draco/', window.location.href).href)
   draco.setDecoderConfig({ type: 'wasm' })
   loader.setDRACOLoader(draco)
