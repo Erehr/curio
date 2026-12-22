@@ -1,9 +1,9 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { S } from '../app/state.js'
-import { L, editZones } from './arrangement.js'
+import { L, editZones, movePart } from './arrangement.js'
 import { saveUi } from '../app/preferences.js'
-import { baseOf, fitsZone, formOf, hidePart, orderPinMarkers, widgetInfo, placePart } from './widgets.js'
+import { baseOf, fitsZone, formOf, hidePart, orderPinMarkers, widgetInfo } from './widgets.js'
 import { beginDrag } from '../app/dragDrop.js'
 import AppIcon from '../shared/AppIcon.vue'
 import BrowseWidgets from '../sidebar/BrowseWidgets.vue'
@@ -72,7 +72,7 @@ function dragPart(e) {
       if (target === 'palette') hidePart(zones, props.id)
       else {
         const [, zone, at] = target.split(':')
-        placePart(zones, props.id, zone, Number(at) + (where === 'after' ? 1 : 0))
+        movePart(zones, props.id, zone, Number(at) + (where === 'after' ? 1 : 0))
         orderPinMarkers(zones[zone])
       }
       saveUi()

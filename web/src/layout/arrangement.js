@@ -1,7 +1,7 @@
 // Which layout the window shows: its screen, the zones of that screen's arrangement, and the folder view's own.
 import { computed, reactive, ref } from 'vue'
 import { isBuiltinLayout, DEFAULT_FOR, LAYOUT_V, BUILTIN_LAYOUTS, defaultArrangement, isArrangeKey, phoneArrangement } from './layouts.js'
-import { screenKey, PIN_BOTTOM, pluginToolbar, screenDefaults, QUICK, PIN_TOP, itemInspector, ITEM_SCREENS, defaultZones, isItemScreen } from './widgets.js'
+import { screenKey, PIN_BOTTOM, pluginToolbar, screenDefaults, QUICK, PIN_TOP, placePart, itemInspector, ITEM_SCREENS, defaultZones, isItemScreen } from './widgets.js'
 import { kindOf } from '../formats/index.js'
 import { S } from '../app/state.js'
 import { viewerFile } from '../viewer/session.js'
@@ -338,6 +338,14 @@ export function editZones() {
       return true
     },
   })
+}
+
+/** Moves a widget on the screen being changed. A row takes what it holds along: the Library's rows are kept with `main`, the Inspector's with their screen. */
+export function movePart(zones, id, zone, index) {
+  const held = isRowId(id) ? zones[id] : null
+  if (held) delete zones[id]
+  placePart(zones, id, zone, index)
+  if (held) zones[id] = held
 }
 
 export function setEditAspect(a) {
