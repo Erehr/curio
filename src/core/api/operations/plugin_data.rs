@@ -10,7 +10,6 @@ use crate::core::library::changes::Changed;
 use crate::core::api::operations::done;
 use crate::core::api::operations::libraries::Nothing;
 use crate::core::api::operations::ItemRef;
-use crate::core::api::operations::uids;
 use crate::core::api::operations::ids_of;
 use crate::core::api::operations::item_reads::Items;
 use crate::core::api::operations::one_id;
@@ -65,8 +64,8 @@ pub(super) fn plugin_item_state_get(c: &Ctx, p: OneItem) -> ApiResult {
 pub(super) fn plugin_item_state_get_many(c: &Ctx, p: Items) -> ApiResult {
     let plugin = plugin_id(c)?;
     let ids = ids_of(c, &p.ids)?;
-    let (kept, names) = read(c.host, |db| Ok((db.plugin_item_data(&plugin, &ids)?, uids(db, &ids)?)))?;
-    let out: serde_json::Map<String, Value> = ids.iter().zip(names).filter_map(|(id, uid)| kept.get(id).map(|v| (uid, v.clone()))).collect();
+    let (kept, names) = read(c.host, |db| Ok((db.plugin_item_data(&plugin, &ids)?, db.uids(&ids)?)))?;
+    let out: serde_json::Map<String, Value> = names.into_iter().filter_map(|(id, uid)| kept.get(&id).map(|v| (uid, v.clone()))).collect();
     Ok(Value::Object(out))
 }
 
