@@ -787,7 +787,14 @@
         "tagGroup": "标签组",
         "field": "字段",
         "location": "位置",
-        "query": "查询"
+        "query": "查询",
+        "archive": "压缩包",
+        "duplicates": "重复项",
+        "job": "任务",
+        "view": "视图与查看器",
+        "ui": "窗口与对话框",
+        "clipboard": "剪贴板",
+        "other": "其他"
       }
     },
     "plugins": {

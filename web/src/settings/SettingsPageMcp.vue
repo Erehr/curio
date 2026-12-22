@@ -14,8 +14,8 @@ import { t } from '../shared/i18n.js'
 
 const { appCfg, setCfg } = useSettingsData()
 const AUTH_HEADER = 'Authorization: Bearer <token>'
-// the MCP tools, sorted into families
-const MCP_FAMILIES = [['app', /^(app|library)_/], ['item', /^(item|selection)_/], ['folder', /^folder_/], ['smartFolder', /^smartFolder_/], ['tag', /^tag_/], ['tagGroup', /^tagGroup_/], ['field', /^field_/], ['location', /^location_/], ['query', /^query_/]]
+// the MCP tools, sorted into families; one of no family here goes under Other, so none is on without showing
+const MCP_FAMILIES = [['app', /^(app|library)_/], ['item', /^(item|selection)_/], ['folder', /^folder_/], ['smartFolder', /^smartFolder_/], ['tag', /^tag_/], ['tagGroup', /^tagGroup_/], ['field', /^field_/], ['location', /^location_/], ['query', /^query_/], ['archive', /^archive_/], ['duplicates', /^duplicates_/], ['job', /^job_/], ['view', /^(view|viewer)_/], ['ui', /^(ui|dialog)_/], ['clipboard', /^clipboard_/], ['other', /./]]
 const mcpOpen = ref(new Set())
 const mcpFamilies = computed(() => {
   const all = appCfg.value?.mcpTools || []

@@ -787,7 +787,14 @@
         "tagGroup": "Tag Group",
         "field": "Field",
         "location": "Location",
-        "query": "Query"
+        "query": "Query",
+        "archive": "Archive",
+        "duplicates": "Duplicates",
+        "job": "Job",
+        "view": "View and viewer",
+        "ui": "Windows and dialogs",
+        "clipboard": "Clipboard",
+        "other": "Other"
       }
     },
     "plugins": {
