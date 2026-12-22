@@ -57,6 +57,7 @@ export function selectAll() {
 // through loadDetail, so a detail still on its way for the items that were selected stays out
 export function clearSelection() {
   S.selected = []
+  S.anchor = null
   loadDetail()
 }
 

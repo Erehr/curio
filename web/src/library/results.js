@@ -216,6 +216,7 @@ async function doSearch() {
     // an edit that left the list as it was (a folder renamed, moved or recoloured) redraws nothing
     if (sameResults(S.results, r)) return
     const old = S.results
+    const anchored = S.anchor == null ? null : old.ids[S.anchor]
     S.results = markRaw(r)
     S.resultsVer++
     // an item on show that an edit took off the list (rated in a view of the unrated, say) stays on show and selected, so the viewer doesn't close under the person
@@ -232,6 +233,9 @@ async function doSearch() {
       }
     }
     S.focus = S.selected.length ? indexOf(S.selected[S.selected.length - 1]) : null
+    // a range goes on from the same item, wherever it is listed now
+    if (!S.selected.length) S.anchor = null
+    else if (anchored == null || r.ids[S.anchor] !== anchored) S.anchor = (anchored == null ? null : indexOf(anchored)) ?? S.focus
     if (S.viewer) {
       if (away == null) {
         S.viewer.index = indexOf(S.viewer.id)
