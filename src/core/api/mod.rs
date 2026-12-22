@@ -631,7 +631,7 @@ pub fn handle(host: &dyn Host, caller: &Caller, op: &str, mut args: Value) -> Ap
             return match window_holder(host, caller, wanted, window)? {
                 None if host.me().background => Err(ApiError::new("no_window", "This library has no window open")),
                 None => (o.run)(&Ctx { host, caller, entry: None }, args),
-                Some(h) => forward(&h, caller, op, args).unwrap_or_else(|e| Err(ApiError::new("busy", e))),
+                Some((l, h)) => forward(&h, &l.path, caller, op, args).unwrap_or_else(|e| Err(ApiError::new("busy", e))),
             };
         }
         Target::App if wanted.is_some() => return Err(ApiError::new("bad_request", format!("{op} doesn't take a library"))),
@@ -671,7 +671,7 @@ pub fn handle(host: &dyn Host, caller: &Caller, op: &str, mut args: Value) -> Ap
     let name = instance::library_name(&target.path);
     for again in [false, true] {
         let h = holder_of(host, &target.path)?;
-        match forward(&h, caller, op, args.clone()) {
+        match forward(&h, &target.path, caller, op, args.clone()) {
             // a background holder that was ending as the call came: the next one takes it
             Err(e) if h.background && !again => {
                 crate::core::system::logging::info(&format!("{name}'s background holder didn't answer ({e}); trying again"));
@@ -701,7 +701,7 @@ fn jobs_anywhere(host: &dyn Host, caller: &Caller, o: &Op, args: Value) -> ApiRe
     if get && here.is_ok() {
         return here;
     }
-    let elsewhere = open.iter().filter(|(l, _)| !is_mine(l) && may_reach(caller, l).is_ok()).filter_map(|(_, h)| forward(h, caller, o.name, args.clone()).ok()?.ok());
+    let elsewhere = open.iter().filter(|(l, _)| !is_mine(l) && may_reach(caller, l).is_ok()).filter_map(|(l, h)| forward(h, &l.path, caller, o.name, args.clone()).ok()?.ok());
     if get {
         return elsewhere.into_iter().next().map_or(here, Ok);
     }
@@ -711,8 +711,8 @@ fn jobs_anywhere(host: &dyn Host, caller: &Caller, o: &Op, args: Value) -> ApiRe
     Ok(Value::Array(all))
 }
 
-/// The process whose window a window operation is for; `None` for this one. Windows are never opened for it.
-fn window_holder(host: &dyn Host, caller: &Caller, library: Option<String>, window: Option<String>) -> Result<Option<Holder>, ApiError> {
+/// The process whose window a window operation is for, with the library it shows; `None` for this one. Windows are never opened for it.
+fn window_holder(host: &dyn Host, caller: &Caller, library: Option<String>, window: Option<String>) -> Result<Option<(KnownLibrary, Holder)>, ApiError> {
     if library.is_none() && window.is_none() && matches!(caller.kind, CallerKind::Window | CallerKind::Plugin) {
         return Ok(None);
     }
@@ -739,7 +739,7 @@ fn window_holder(host: &dyn Host, caller: &Caller, library: Option<String>, wind
     };
     may_reach(caller, &l)?;
     let me = host.me();
-    Ok(if h.port == me.port && h.token == me.token { None } else { Some(h) })
+    Ok(if h.port == me.port && h.token == me.token { None } else { Some((l, h)) })
 }
 
 /// The process holding a library, opened in the background when none does.
@@ -786,8 +786,9 @@ fn wake(host: &dyn Host, path: &Path, name: &str) -> Result<Holder, ApiError> {
 }
 
 /// Hands a call to the process holding its library, over that process's control channel; the outer error is the channel's.
-fn forward(h: &Holder, caller: &Caller, op: &str, args: Value) -> Result<ApiResult, String> {
-    let reply = instance::tell(h, "api", &json!({"caller": caller, "op": op, "args": args}))?;
+/// `library` is the one the call is for, as the window may open another before it arrives.
+fn forward(h: &Holder, library: &Path, caller: &Caller, op: &str, args: Value) -> Result<ApiResult, String> {
+    let reply = instance::tell(h, "api", &json!({"caller": caller, "library": library, "op": op, "args": args}))?;
     if let Some(e) = reply.get("error") {
         return Ok(Err(serde_json::from_value(e.clone()).unwrap_or_else(|_| ApiError::new("failed", e.to_string()))));
     }
@@ -802,7 +803,11 @@ pub fn answer_forwarded(host: &dyn Host, body: &Value) -> Value {
         let op = body["op"].as_str().unwrap_or("");
         let o = find(op).ok_or_else(|| ApiError::new("unknown_operation", format!("There is no operation {op}")))?;
         allowed(o, &caller)?;
-        if host.library().is_none() {
+        let open = host.library();
+        if body["library"].as_str().is_some_and(|l| open.as_deref().is_some_and(|o| !same_path(o, Path::new(l)))) {
+            return Err(ApiError::new("busy", "That window has opened another library since; try again"));
+        }
+        if open.is_none() {
             // a background process announces itself before its library has finished opening, and holds no other
             if host.me().background {
                 return Err(ApiError::new("busy", "The library is still opening; try again shortly"));
