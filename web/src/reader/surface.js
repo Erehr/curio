@@ -234,7 +234,7 @@ export class Surface {
   }
 
   /** Paged: one spread, centred in the view when it is smaller, scrolled to its start (or its end, going back). */
-  showSpread(s, { atEnd = false, keepScroll = false } = {}) {
+  showSpread(s, { atEnd = false, keepScroll = false, load = true } = {}) {
     s = Math.max(0, Math.min(s, this.groups.length - 1))
     const changed = s !== this.current
     // another spread starts at the fit, as Curio's viewer does with the next picture, unless Settings › Preview keeps the zoom
@@ -269,7 +269,7 @@ export class Surface {
       this.view.scrollTop = atEnd ? this.stripH : 0
       this.view.scrollLeft = (this.stripW - this.W) / 2
     }
-    this.schedule()
+    if (load) this.schedule()
     this.told()
     if (reset) this.onZoom?.()
   }
@@ -541,7 +541,7 @@ export class Surface {
       this.strip.style.height = `${this.stripH}px`
       this.draw()
     } else {
-      this.showSpread(anchor, { keepScroll: true })
+      this.showSpread(anchor, { keepScroll: true, load: !this.source.enough })
     }
     v.scrollLeft = fx * this.stripW - x
     v.scrollTop = fy * this.stripH - y
