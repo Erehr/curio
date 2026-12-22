@@ -24,6 +24,12 @@ use crate::core::api::operations::to_json;
 /// A field as `field.list` shows it, with the readers that fill it.
 fn field_json(f: &FieldDef, readers: &[crate::core::metadata::readers::ReaderInfo]) -> ApiResult {
     let mut j = to_json(f)?;
+    // named by values and link kinds, not by Curio, so written as they are
+    for (key, own) in [("values", serde_json::to_value(&f.values)), ("links", serde_json::to_value(&f.links))] {
+        if j.get(key).is_some() {
+            j[key] = own.map_err(|e| ApiError::new("failed", e.to_string()))?;
+        }
+    }
     j["readers"] = json!(readers.iter().filter(|r| r.fills(&f.key)).map(|r| r.id.clone()).collect::<Vec<_>>());
     j["needsScan"] = json!(f.needs_scan);
     j["readOnly"] = json!(f.read_only);
