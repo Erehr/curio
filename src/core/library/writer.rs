@@ -224,8 +224,10 @@ fn flush_results(db: &mut Db, results: &mut Vec<WriterJob>, ctx: &Ctx, ready: &m
     let auto_tagged = match r {
         Ok(ids) => ids,
         Err(e) => {
+            // nothing was kept: the thumbnails in use are the ones from before
             logging::error(&format!("writer batch failed: {e}"));
-            Vec::new()
+            ready.clear();
+            return;
         }
     };
     for p in stale_thumbs {
