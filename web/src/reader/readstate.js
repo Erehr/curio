@@ -46,15 +46,19 @@ export class ReadState {
     const state = fields.read_state || ''
     const progress = fields.read_progress ?? null
     const dates = parseDates(fields.read_date)
-    this.r = { id, moved: false, state, progress, dates, written: { state, progress, dates } }
+    this.r = { id, moved: false, state, progress, dates, written: { state, progress, dates }, writing: 0 }
   }
 
-  /** Syncs external status changes (e.g. from the Reading widget) while the item is open. */
+  /** Syncs external status changes (e.g. from the Reading widget) while the item is open; the item told again as it was last written here is none. */
   sync(id, state, progress, dates) {
     const r = this.r
     if (!r || r.id !== id) return false
     const nextState = state || ''
     const nextDates = parseDates(dates)
+    // an answer from before a write still on its way is older than what is read here
+    if (r.writing) return false
+    const w = r.written
+    if (nextState === r.state && nextState === w.state && (progress ?? null) === w.progress && nextDates.join(',') === w.dates.join(',')) return false
     const changed = nextState !== r.state
     r.state = nextState
     r.progress = progress ?? null
@@ -106,6 +110,7 @@ export class ReadState {
       progress: 'read_progress' in fields ? r.progress : r.written.progress,
       dates: 'read_date' in fields ? r.dates : r.written.dates,
     })
-    this.curio.item.update({ ids: [r.id], fields }).catch(() => {})
+    r.writing++
+    this.curio.item.update({ ids: [r.id], fields }).catch(() => {}).finally(() => r.writing--)
   }
 }
