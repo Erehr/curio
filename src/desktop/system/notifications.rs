@@ -90,8 +90,9 @@ fn play_sound() {
     #[cfg(unix)]
     {
         std::thread::spawn(|| {
-            let path = std::env::temp_dir().join("curio-notify.wav");
-            if !path.is_file() && std::fs::write(&path, SOUND).is_err() {
+            // in a folder of the user's own, as in the shared temporary one another user could have put something else under this name
+            let path = crate::core::system::app_dirs::data_dir().join("notify.wav");
+            if std::fs::metadata(&path).map(|m| m.len()).ok() != Some(SOUND.len() as u64) && crate::core::system::filesystem::write_whole(&path, SOUND).is_err() {
                 return;
             }
             let players: &[&str] = if cfg!(target_os = "macos") { &["afplay"] } else { &["paplay", "pw-play", "aplay"] };
