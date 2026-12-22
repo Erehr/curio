@@ -10,6 +10,7 @@ import { V, effectiveRawMode, panTo, shownId, closeViewer, fitShare, flip, gestu
 import { playUrl } from '../platform/fileUrls.js'
 import { call } from '../platform/ipc.js'
 import ItemPreview from '../formats/ItemPreview.vue'
+import { releaseMedia } from '../formats/index.js'
 import ItemViewerStrip from './ItemViewerStrip.vue'
 import ViewerSearch from './ViewerSearch.vue'
 import { registerFallbackSearch } from './viewerSearch.js'
@@ -90,6 +91,9 @@ watch(() => S.itemsVer, () => {
 watch([() => S.viewer?.index, viewerFile, () => itemFiles().length], schedulePreload, { immediate: true })
 onBeforeUnmount(() => clearTimeout(preloadTimer))
 const stage = ref()
+const liveEl = ref()
+watch(liveEl, (m, old) => old && releaseMedia(old))
+onBeforeUnmount(() => releaseMedia(liveEl.value))
 const menu = ref()
 const fallbackAnchor = ref()
 const fallbackPop = ref()
@@ -284,7 +288,7 @@ function down(e) {
   <div class="viewer" :class="['strip-' + (S.ui.viewerStripSide || 'bottom'), { show: S.fullscreen, pixelated: S.ui.pixelated, gray: L().grayscale, checker: S.ui.transparency }]">
     <div ref="stage" class="stage" :class="{ player: isPlayer, fingers: fingers.usable.value }" :style="fingers.style.value" @wheel="wheel" @touchmove="fingers.claim" @pointerdown="down" @contextmenu.prevent="context">
       <ItemPreview :id="shownId()" :zoom="V.zoom" :pan="V.pan" :rotation="V.rotation" :flip="V.flip" :raw-mode="effectiveRawMode" @loaded="onPreviewLoaded" @raw-source="(src) => (V.rawActual = src)" />
-      <video v-if="V.live && liveClip" class="live-clip" :src="playUrl(liveClip)" autoplay :muted="S.ui.hoverMuted !== false" @ended="V.live = false" @pointerdown.stop @dblclick.stop="V.live = false" />
+      <video v-if="V.live && liveClip" ref="liveEl" class="live-clip" :src="playUrl(liveClip)" autoplay :muted="S.ui.hoverMuted !== false" @ended="V.live = false" @pointerdown.stop @dblclick.stop="V.live = false" />
       <span ref="fallbackAnchor" class="search-fallback" aria-hidden="true" />
       <Popover ref="fallbackPop" class="list-pop" @show="fallbackOpen = true" @hide="fallbackOpen = false">
         <div class="search-fallback-body"><ViewerSearch v-if="fallbackOpen" popup /></div>
