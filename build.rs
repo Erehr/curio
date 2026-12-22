@@ -100,14 +100,16 @@ fn version() {
 /// `CURIO_BUILD`: the commit a build between releases was made from (`4f3c642`, with `-dirty` when files differ from it), shown after the version so such builds can be told apart; empty for a release, built from its `v<version>` tag, and without git.
 /// Only for showing: `CURIO_VERSION` stays the plain version that plugins' `min_curio` and the database compare against.
 fn build_label(version: &str) {
-    for watched in [".git/HEAD", ".git/index", ".git/refs/heads", ".git/refs/tags", ".git/packed-refs"] {
+    // cargo takes a missing file for a changed one and would build anew each time; a checkout has `packed-refs` only once git packed its refs, which changes `refs/heads` too
+    for watched in [".git/HEAD", ".git/index", ".git/refs/heads", ".git/refs/tags", ".git/packed-refs"].into_iter().filter(|p| Path::new(p).exists()) {
         println!("cargo:rerun-if-changed={watched}");
     }
     let git = |args: &[&str]| Command::new("git").args(args).output().ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string());
     let tagged = std::env::var("GITHUB_REF_TYPE").as_deref() == Ok("tag") || git(&["describe", "--tags", "--exact-match", "--match", &format!("v{version}"), "HEAD"]).is_some();
     let label = match git(&["rev-parse", "--short=7", "HEAD"]) {
         Some(hash) if !tagged => {
-            let dirty = git(&["status", "--porcelain", "--untracked-files=no"]).is_some_and(|s| !s.is_empty());
+            // a plain `status` may write the index, which is watched above
+            let dirty = git(&["--no-optional-locks", "status", "--porcelain", "--untracked-files=no"]).is_some_and(|s| !s.is_empty());
             if dirty { format!("{hash}-dirty") } else { hash }
         }
         _ => String::new(),
