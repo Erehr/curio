@@ -9,7 +9,7 @@ import { requestSearch, viewRequest } from './results.js'
 import { removeFromView, setScope } from './navigation.js'
 import { saveUi } from '../app/preferences.js'
 import { L } from '../layout/arrangement.js'
-import { refreshSidebar } from '../sidebar/sidebar.js'
+import { refreshSidebar, withInside } from '../sidebar/sidebar.js'
 import { invalidateFolderCover } from '../display/groupLabels.js'
 
 /** Reads these items' files again, with every reader or those filling `keys`; what was set by hand stays. */
@@ -148,17 +148,7 @@ export const edit = {
   /** Copy or move folders (with their subfolders, metadata and items) to another library. */
   sendFoldersTo: async (lib, ids, move, only = {}) => {
     if (!ids.length) return
-    const moved = new Set(ids)
-    let added = true
-    while (added) {
-      added = false
-      for (const f of S.sidebar.folders) {
-        if (f.parent_id != null && moved.has(f.parent_id) && !moved.has(f.id)) {
-          moved.add(f.id)
-          added = true
-        }
-      }
-    }
+    const moved = withInside(S.sidebar.folders, ids)
     try {
       const r = move ? await call('folder.moveToLibrary', { ids, to: lib.path, ...only }) : await call('folder.copyToLibrary', { ids, to: lib.path })
       if (move && !r.kept.length) {

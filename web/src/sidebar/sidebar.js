@@ -472,14 +472,29 @@ export function sideTargets(kind, id) {
   return [id]
 }
 
+/** These rows of a sidebar tree and all under them. */
+export function withInside(rows, ids) {
+  const all = new Set(ids)
+  for (let before = -1; before !== all.size; ) {
+    before = all.size
+    for (const r of rows) if (all.has(r.parent_id)) all.add(r.id)
+  }
+  return all
+}
+
+// the views of a sidebar entry; several folders or locations selected are one of `folders` or `roots`
+const SHOWS = { folder: ['folder'], smart: ['smart', 'smartBucket'], root: ['root', 'rootdir'] }
 /** Delete the selected folders, smart folders or locations (asks first). */
 export function deleteSide(kind, ids) {
   const n = ids.length
   const nameOf = (id) => (kind === 'folder' ? S.sidebar.folders : kind === 'smart' ? S.sidebar.smart : S.sidebar.roots).find((x) => x.id === id)
   const one = n === 1 ? nameOf(ids[0])?.name || nameOf(ids[0])?.label : null
+  // the view may show something inside what goes: a subfolder, a smart folder's group, a folder of a location
+  const gone = kind === 'root' ? new Set(ids) : withInside(kind === 'folder' ? S.sidebar.folders : S.sidebar.smart, ids)
   const leave = () => {
     S.sideSel = { kind: null, ids: [], anchor: null }
-    if ((S.scope.kind === kind && ids.includes(S.scope.id)) || S.scope.ids?.some((i) => ids.includes(i))) setScope('all')
+    const { kind: shown, id, ids: several } = S.scope
+    if ((SHOWS[kind].includes(shown) && gone.has(id)) || (shown === kind + 's' && several?.some((i) => gone.has(i)))) setScope('all')
   }
   if (kind === 'folder') {
     // nothing in it and no subfolders: gone at once, as there is nothing to lose
