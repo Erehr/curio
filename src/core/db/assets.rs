@@ -626,7 +626,7 @@ impl Db {
                 "tags" => chip_sets.push(query_ids("SELECT DISTINCT asset_id FROM asset_tags WHERE true", "asset_id")?),
                 "size" | "added" | "kind" | "path" => always = always.saturating_add(1),
                 "note" => asset_exprs.push("(annotation <> '')"),
-                "dimensions" => asset_exprs.push("(width > 0 AND height > 0 AND kind IN ('image', 'video'))"),
+                "dimensions" => asset_exprs.push("(COALESCE(width, 0) > 0 AND COALESCE(height, 0) > 0 AND kind IN ('image', 'video'))"),
                 "rating" => asset_exprs.push("(rating > 0)"),
                 "ext" => asset_exprs.push("(ext <> '')"),
                 "modified" => asset_exprs.push("(mtime IS NOT NULL AND mtime <> 0)"),

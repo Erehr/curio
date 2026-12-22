@@ -773,7 +773,7 @@ impl<'a> Compiler<'a> {
                     self.num_cond("a.aspect", op, &v2, unit_one)?
                 };
                 // an item without dimensions has no shape, so it never matches a comparison
-                format!("(a.width > 0 AND a.height > 0 AND {cond})")
+                format!("(COALESCE(a.width, 0) > 0 AND COALESCE(a.height, 0) > 0 AND {cond})")
             }
             Builtin::Duration => self.num_cond("a.duration", op, v, unit_mult_duration)?,
             Builtin::Animated => self.num_cond("COALESCE(a.animated, 0)", op, v, unit_one)?,
@@ -830,27 +830,49 @@ impl<'a> Compiler<'a> {
             Builtin::Folder => self.folder_cond(op, v)?,
             Builtin::FolderColor => self.folder_color(op, v)?,
             Builtin::Root => {
-                let (path, label) = (self.string_cond("path", &Op::Contains, v)?, self.string_cond("label", &Op::Contains, v)?);
-                format!("a.root_id IN (SELECT id FROM roots WHERE {path} OR {label})")
+                // by a part of its name or path unless the operator says which part, or by its number
+                let (not, op) = match op {
+                    Op::Eq | Op::Similar | Op::Contains | Op::In => (false, &Op::Contains),
+                    Op::Ne | Op::NotContains | Op::NotIn => (true, &Op::Contains),
+                    Op::Starts | Op::Ends | Op::Matches => (false, op),
+                    _ => return Err(format!("Operator {op:?} doesn't apply to a location")),
+                };
+                let items = v.items();
+                if items.is_empty() {
+                    return Err(EMPTY_LIST.into());
+                }
+                let mut any = Vec::with_capacity(items.len());
+                for x in &items {
+                    any.push(match x {
+                        Val::Num(n, None, text) if n.fract() == 0.0 && *op == Op::Contains => format!("id = {} OR label = {}", *n as i64, self.ptext(text)),
+                        x => format!("{} OR {}", self.string_cond("path", op, x)?, self.string_cond("label", op, x)?),
+                    });
+                }
+                format!("a.root_id {}IN (SELECT id FROM roots WHERE {})", if not { "NOT " } else { "" }, any.join(" OR "))
             }
             Builtin::Shape => {
-                let s = v.as_text().to_lowercase();
-                let r = crate::core::consts::PANORAMIC_RATIO;
-                let cond = match s.as_str() {
-                    "landscape" => format!("(a.width > a.height AND a.width * 1.0 / a.height < {r})"),
-                    "portrait" => format!("(a.height > a.width AND a.height * 1.0 / a.width < {r})"),
-                    "square" => "(a.width = a.height AND a.width > 0)".to_string(),
-                    "wide" | "panorama" => {
-                        format!("(a.width > a.height AND a.width * 1.0 / a.height >= {r})")
-                    }
-                    "tall" => format!("(a.height > a.width AND a.height * 1.0 / a.width >= {r})"),
-                    other => return Err(format!("Unknown shape '{other}'")),
-                };
-                if *op == Op::Ne {
-                    format!("(NOT {cond})")
-                } else {
-                    cond
+                if !matches!(op, Op::Eq | Op::Similar | Op::Ne | Op::In | Op::NotIn) {
+                    return Err(format!("Operator {op:?} doesn't apply to a shape"));
                 }
+                let items = v.items();
+                if items.is_empty() {
+                    return Err(EMPTY_LIST.into());
+                }
+                let r = crate::core::consts::PANORAMIC_RATIO;
+                let mut any = Vec::with_capacity(items.len());
+                for x in &items {
+                    any.push(match x.as_text().to_lowercase().as_str() {
+                        "landscape" => format!("a.width > a.height AND a.width * 1.0 / a.height < {r}"),
+                        "portrait" => format!("a.height > a.width AND a.height * 1.0 / a.width < {r}"),
+                        "square" => "a.width = a.height".to_string(),
+                        "wide" | "panorama" => format!("a.width > a.height AND a.width * 1.0 / a.height >= {r}"),
+                        "tall" => format!("a.height > a.width AND a.height * 1.0 / a.width >= {r}"),
+                        other => return Err(format!("Unknown shape '{other}'")),
+                    });
+                }
+                // without dimensions an item has no shape, so it is among those that aren't of one
+                let not = if matches!(op, Op::Ne | Op::NotIn) { "NOT " } else { "" };
+                format!("({not}(COALESCE(a.width, 0) > 0 AND COALESCE(a.height, 0) > 0 AND ({})))", any.join(" OR "))
             }
             Builtin::Color => {
                 let s = v.as_text();
