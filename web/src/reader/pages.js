@@ -144,7 +144,14 @@ export class PagesReading {
     this.surface.view.hidden = true
     this.grid.show(this.view_(), page)
     this.grid.view.focus({ preventScroll: true })
+    this.shell.sideChanged()
     this.tools()
+  }
+
+  /** What the side strip shows of this file, told again. */
+  fillSide() {
+    this.shell.side.load(this.sideContents(), this.labelled())
+    this.showPlace()
   }
 
   /** From the grid, reading from a page; `chosen` by the Page grid button, which the next file of its kind follows. */
@@ -157,6 +164,7 @@ export class PagesReading {
     this.surface.set(this.view_())
     this.surface.goTo(page)
     this.surface.view.focus({ preventScroll: true })
+    this.shell.sideChanged()
     this.tools()
     this.saveSoon(true)
   }

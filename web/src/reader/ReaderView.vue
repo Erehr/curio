@@ -204,6 +204,12 @@ const shell = {
     return readState
   },
   say,
+  /** The page grid was opened or closed over the pages. */
+  sideChanged() {
+    if (sideFor == null) return
+    offerSide()
+    if (reading?.sideable) reading.fillSide()
+  },
   toggleSide,
   openPanel,
   closeSide,
@@ -223,8 +229,37 @@ const shell = {
   },
 }
 
+// the file whose contents, bookmarks and search the viewer has, once it is open
+let sideFor = null
+/** Gives the viewer the contents, bookmarks and search of what is read, or takes them away where every page shows as a grid. */
+function offerSide() {
+  if (!reading?.sideable) {
+    clearViewerNav()
+    clearViewerSearch('reader')
+    return
+  }
+  setViewerNav({
+    go: (key) => reading?.goTo(key),
+    toggleMark: () => reading?.toggleMark(),
+    removeMark: (key) => reading?.removeMark(key),
+    renameMark: (key, label) => reading?.renameMark(key, label),
+    keyOf: shell.keyOf,
+  })
+  if (!reading.search) return clearViewerSearch('reader')
+  setViewerSearch({
+    owner: 'reader',
+    itemKey: `reader:${sideFor}`,
+    live: false,
+    placeholder: () => t('reader.search.placeholder'),
+    search: (q) => reading?.search?.(q),
+    go: (hit) => reading?.goTo?.(hit.key),
+    stop: () => reading?.stopSearch?.(),
+  })
+}
+
 async function openCurrent(itRow) {
   if (!itRow || !mainEl.value) return
+  sideFor = null
   const seq = ++openSeq
   clearViewerSearch('reader')
   clearViewerNav()
@@ -262,30 +297,8 @@ async function openCurrent(itRow) {
     handed = true
     await next.open(itRow, kept, it, isBook ? opened : extra)
     if (seq !== openSeq) return
-    if (reading?.sideable) {
-      setViewerNav({
-        go: (key) => reading?.goTo(key),
-        toggleMark: () => reading?.toggleMark(),
-        removeMark: (key) => reading?.removeMark(key),
-        renameMark: (key, label) => reading?.renameMark(key, label),
-        keyOf: shell.keyOf,
-      })
-    } else {
-      clearViewerNav()
-    }
-    if (reading?.sideable && reading?.search) {
-      setViewerSearch({
-        owner: 'reader',
-        itemKey: `reader:${id}`,
-        live: false,
-        placeholder: () => t('reader.search.placeholder'),
-        search: (q) => reading?.search?.(q),
-        go: (hit) => reading?.goTo?.(hit.key),
-        stop: () => reading?.stopSearch?.(),
-      })
-    } else {
-      clearViewerSearch('reader')
-    }
+    sideFor = id
+    offerSide()
   } catch (e) {
     clearTimeout(openNote)
     if (!handed) opened?.book?.destroy?.()
