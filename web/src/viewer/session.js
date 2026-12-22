@@ -83,15 +83,21 @@ export const viewerFile = () => (S.viewer ? (S.viewer.file ?? S.viewer.id) : nul
 export const itemFiles = () => (S.viewer && S.viewerFiles.item === S.viewer.id ? S.viewerFiles.ids : [])
 
 const byName = new Intl.Collator('en', { numeric: true, sensitivity: 'base' })
+// answers come in any order: one older than what is shown is set aside
+let filesAsked = 0
+let filesShown = 0
 /** The item's own file first, then those grouped into it by hand, by name. Files a rule grouped (a Live Photo's clip, a RAW, sidecars) belong to their file and have tools of their own. */
 export async function loadViewerFiles(id, parts) {
+  const seq = ++filesAsked
   if (!parts) {
+    filesShown = seq
     S.viewerFiles = { item: id, ids: [] }
     if (S.viewer?.id === id && S.viewer.file != null) S.viewer.file = null
     return
   }
   const d = await call('asset_detail', { id }).catch(() => null)
-  if (S.viewer?.id !== id) return
+  if (seq < filesShown || S.viewer?.id !== id) return
+  filesShown = seq
   const own = (d?.parts || []).filter((p) => p.rule === 'user').sort((a, b) => byName.compare(a.name, b.name))
   const ids = own.length ? [id, ...own.map((p) => p.id)] : []
   ensureItems(ids)
