@@ -197,7 +197,8 @@ async function locked(curio, item, file, ext) {
 export async function openBook(curio, item, it) {
   const ext = (item.ext || '').toLowerCase()
   const rawName = it?.name || it?.title || `book.${ext}`
-  const name = ext && !rawName.toLowerCase().endsWith(`.${ext}`) ? `${rawName}.${ext}` : rawName
+  // the ending tells foliate-js the format, in small letters only
+  const name = ext ? `${rawName.toLowerCase().endsWith(`.${ext}`) ? rawName.slice(0, -ext.length - 1) : rawName}.${ext}` : rawName
   const vendorReady = Promise.all([loadBookVendor(), loadVendor('foliate-js/view.js')])
   const { url } = await curio.item.fileUrl({ id: item.id })
   const [file, isLocked, [, { makeBook }]] = await Promise.all([
