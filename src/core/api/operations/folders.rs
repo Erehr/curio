@@ -151,7 +151,7 @@ pub(super) fn folder_update(c: &Ctx, p: FolderUpdate) -> ApiResult {
         // a search can ask for a folder's colour
         let mut ch = if p.color.is_some() { Changed::parts(Parts::FOLDERS) } else { Changed::looks(Parts::FOLDERS) };
         if let Some(t) = &p.auto_tags {
-            ch = ch.and(edits::folder_op(db, "auto_tags", FolderArgs { id: Some(p.id), value: Some(t.join(",")), ..Default::default() })?);
+            ch = ch.and(edits::folder_auto_tags(db, p.id, t)?);
         }
         Ok(ch)
     })

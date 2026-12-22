@@ -522,11 +522,6 @@ pub fn folder_op(db: &Db, op: &str, mut a: FolderArgs) -> DbResult<Changed> {
             db.clone_folder(id()?)?;
         }
         "clear" => db.clear_folders(&a.ids)?,
-        "auto_tags" => {
-            let tags: Vec<String> = a.value.as_deref().unwrap_or("").split(',').map(|t| t.trim().to_string()).filter(|t| !t.is_empty()).collect();
-            let tagged = db.set_folder_auto_tags(id()?, &tags)?;
-            return Ok(if tagged.is_empty() { Changed::looks(Parts::FOLDERS) } else { Changed::items(&tagged).with(Parts::FOLDERS | Parts::TAGS) });
-        }
         "color" => db.set_folder_color(id()?, a.value.as_deref())?,
         "icon" => db.set_folder_icon(id()?, a.value.as_deref())?,
         "add" => db.add_to_folder(&a.ids, id()?)?,
@@ -553,10 +548,17 @@ pub fn folder_op(db: &Db, op: &str, mut a: FolderArgs) -> DbResult<Changed> {
     Ok(match op {
         "add" | "move_items" | "unadd" | "unadd_tree" | "clear" | "reorder" => items,
         // the folders' order and looks: a search can't ask for them (a place may take a folder to another parent, which a view with subfolders sees)
-        "sort" | "icon" | "auto_tags" => Changed::looks(Parts::FOLDERS),
+        "sort" | "icon" => Changed::looks(Parts::FOLDERS),
         "create" if a.ids.is_empty() => Changed::looks(Parts::FOLDERS),
         _ => items.with(Parts::FOLDERS),
     })
+}
+
+/// The tags given to what a folder holds and gets; a name may have commas.
+pub fn folder_auto_tags(db: &Db, id: i64, tags: &[String]) -> DbResult<Changed> {
+    let tags: Vec<String> = tags.iter().map(|t| t.trim().to_string()).filter(|t| !t.is_empty()).collect();
+    let tagged = db.set_folder_auto_tags(id, &tags)?;
+    Ok(if tagged.is_empty() { Changed::looks(Parts::FOLDERS) } else { Changed::items(&tagged).with(Parts::FOLDERS | Parts::TAGS) })
 }
 
 #[derive(Default)]

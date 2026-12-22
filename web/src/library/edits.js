@@ -254,7 +254,7 @@ async function folderOp(op, a) {
     case 'pin': return shownAtOnce('folders', setRow(a.id, { pinned: a.value === 'true' }), () => folderOpCall(op, a))
     case 'color': return shownAtOnce('folders', setRow(a.id, { color: a.value || null }), () => run('folder.update', { id: a.id, color: a.value ?? '' }))
     case 'icon': return shownAtOnce('folders', setRow(a.id, { icon: a.value || null }), () => run('folder.update', { id: a.id, icon: a.value ?? '' }))
-    case 'auto_tags': return run('folder.update', { id: a.id, autoTags: (a.value || '').split(',').map((t) => t.trim()).filter(Boolean) })
+    case 'auto_tags': return run('folder.update', { id: a.id, autoTags: a.tags })
     case 'add': return run('item.addToFolders', into(a.ids, a.id))
     case 'unadd': return run('item.removeFromFolders', into(a.ids, a.id))
     case 'unadd_tree': {

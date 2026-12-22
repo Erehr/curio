@@ -83,7 +83,7 @@ function saveAutoTag() {
   } else if (kind === 'root') {
     edit.locationAutoTags(d.id, [...d.tags])
   } else {
-    edit.folder('auto_tags', { id: d.id, value: d.tags.join(', ') })
+    edit.folder('auto_tags', { id: d.id, tags: [...d.tags] })
     const f = S.sidebar.folders.find((x) => x.id === d.id)
     if (f && name && name !== f.name) edit.folder('rename', { id: d.id, name })
   }
