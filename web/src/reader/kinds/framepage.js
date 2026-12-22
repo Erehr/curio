@@ -14,13 +14,8 @@ function sizeIn(text) {
   return w > 0 && h > 0 ? { width: Number(w), height: Number(h) } : null
 }
 
-/** The size a page's document was made for: an SVG's viewBox, its viewport `meta`, the book's own, a lone picture's. */
+/** The size a page's document was made for: its viewport `meta`, the book's own, a lone picture's. */
 function viewportOf(doc, book) {
-  const root = doc.documentElement
-  if (root?.localName === 'svg') {
-    const [, , w, h] = (root.getAttribute('viewBox') || '').split(/[\s,]+/).map(Number)
-    if (w > 0 && h > 0) return { width: w, height: h }
-  }
   const meta = sizeIn(doc.querySelector('meta[name="viewport"]')?.getAttribute('content'))
   if (meta) return meta
   if (book) return book

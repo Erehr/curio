@@ -41,7 +41,6 @@ export function themeSwatches(s, key = 'bookTheme') {
 const MENU_MARKS = 40
 const MENU_PLACES = 300
 
-const SVG = 'image/svg+xml'
 const pct = (f) => `${Math.floor(Math.min(1, Math.max(0, f || 0)) * 100)}%`
 const lang = (x) => (!x ? '' : typeof x === 'string' ? x : x[Object.keys(x)[0]] ?? '')
 
@@ -74,28 +73,6 @@ pre { white-space: pre-wrap !important; }
 aside[epub|type~="endnote"], aside[epub|type~="footnote"], aside[epub|type~="note"], aside[epub|type~="rearnote"],
 aside[epub\\:type~="endnote"], aside[epub\\:type~="footnote"], aside[epub\\:type~="note"], aside[epub\\:type~="rearnote"] { display: none; }
 `
-}
-
-// foliate's paginator skips a section without a body, so an SVG page of a reflowable book is wrapped in XHTML; fixed layout reads SVG pages as they are.
-function svgPages(book) {
-  if (book.rendition?.layout === 'pre-paginated' || !book.transformTarget) return
-  const res = book.resources
-  const pages = new Set((res?.spine || []).map((s) => res.getItemByID(s.idref)).filter((i) => i?.mediaType === SVG).map((i) => i.href))
-  if (!pages.size) return
-  book.transformTarget.addEventListener('data', (e) => {
-    const d = e.detail
-    if (d.type !== SVG || !pages.has(d.name)) return
-    d.data = Promise.resolve(d.data).then((text) => {
-      const links = []
-      const svg = String(text).replace(/<\?xml-stylesheet([^>]*)\?>/g, (_, a) => {
-        const href = /href\s*=\s*["']([^"']+)/.exec(a)?.[1]
-        if (href) links.push(`<link rel="stylesheet" href="${href}"/>`)
-        return ''
-      }).replace(/<\?xml[^>]*\?>/g, '').replace(/<!DOCTYPE[^>]*>/i, '')
-      return `<?xml version="1.0" encoding="UTF-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title></title>${links.join('')}<style>html,body{margin:0;height:100%}body>svg{display:block;width:100%;height:100%}</style></head><body>${svg}</body></html>`
-    })
-    d.type = 'application/xhtml+xml'
-  })
 }
 
 /** A book's contents as rows, with their depth. */
@@ -190,7 +167,6 @@ export class Books {
     const { FootnoteHandler } = await loadVendor('foliate-js/footnotes.js')
     if (token !== this.token) return book.destroy?.()
     this.notes(FootnoteHandler)
-    svgPages(book)
     this.book = book
     this.toc = flatten(book.toc)
     // each section's chapter, for search results: the first contents entry in it, or the one before

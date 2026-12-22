@@ -1161,7 +1161,8 @@ class Loader {
                 [...doc.querySelectorAll('object[data]')].map(el => [el, 'data']),
             ].flat()
             await mapBounded(attrTasks, ([el, attr]) => replace(el, attr))
-            await mapBounded([...doc.querySelectorAll('[*|href]:not([href])')],
+            // Curio: an SVG link is an anchor too, though its href has a namespace
+            await mapBounded([...doc.querySelectorAll('[*|href]:not([href], a)')],
                 async el => el.setAttributeNS(NS.XLINK, 'href', await this.loadHref(
                     el.getAttributeNS(NS.XLINK, 'href'), href, parents)))
             await mapBounded([...doc.querySelectorAll('[srcset]')],
