@@ -99,6 +99,11 @@ pub fn reconcile(db: &mut Db, paths: &LibraryPaths, only: Option<&[PathBuf]>, li
                 if filesystem::is_temp_name(base_of(&rel)) {
                     continue;
                 }
+                // where names ignore case, the name something had before only its case changed still leads to it
+                if filesystem::IGNORES_CASE && store::disk::name_on_disk(p).is_some_and(|n| n != base_of(&rel)) {
+                    scope.push(rel);
+                    continue;
+                }
                 match std::fs::symlink_metadata(p) {
                     Ok(m) if m.file_type().is_symlink() => continue,
                     Ok(m) if m.is_dir() => walk(paths, &rel, &mut disk),
