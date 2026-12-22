@@ -1,6 +1,6 @@
-// Files a browser hands to the page: picked, dropped or pasted, each as `{ file, path }` with `path` the folders it was in.
+// Files for a library on another computer: picked, dropped or pasted, each as `{ file, path }` with `path` the folders it was in.
 import { call } from './ipc.js'
-import { remote } from './webBridge.js'
+import { browser, remote } from './webBridge.js'
 
 const input = (set) => Object.assign(document.createElement('input'), { type: 'file', ...set })
 
@@ -40,6 +40,30 @@ async function* under(entry, path) {
     if (!some.length) return
     for (const e of some) yield* under(e, [...path, entry.name])
   }
+}
+
+/** A file of this computer the shell lets a window of Curio's read, as `File` as sending one needs it. */
+class OwnFile {
+  constructor({ name, size, changed, url }) {
+    Object.assign(this, { name, size, url, lastModified: changed })
+  }
+
+  slice(from, to) {
+    const end = Math.min(to, this.size)
+    const blob = async () => {
+      if (end <= from) return new Blob([])
+      const r = await fetch(this.url, { headers: { Range: `bytes=${from}-${end - 1}` } })
+      if (!r.ok) throw { code: 'unreachable', message: `${r.status} ${r.statusText}` }
+      return r.blob()
+    }
+    return { size: end - from, blob, arrayBuffer: async () => (await blob()).arrayBuffer() }
+  }
+}
+
+/** The files at these paths of this computer and those in the folders among them, as a drop in a browser brings them. */
+export async function ownFiles(paths) {
+  const files = await call('network_files', { paths })
+  return { files: files.map(({ path, ...f }) => ({ file: new OwnFile(f), path })) }
 }
 
 const isAddress = (u) => /^https?:\/\//i.test(u)
@@ -99,8 +123,8 @@ export function onPageDrops(tell) {
   })
 }
 
-/** Whether the page may read the clipboard when asked to: only where the connection is encrypted, or on the same computer. */
-export const canReadClipboard = !!navigator.clipboard?.read
+/** Whether the page may read the clipboard when asked to: in a browser only where the connection is encrypted, or on the same computer. */
+export const canReadClipboard = !browser || !!navigator.clipboard?.read
 
 const stamp = () => {
   const d = new Date()
@@ -119,8 +143,14 @@ export function onPagePaste(tell) {
   })
 }
 
-/** The clipboard's picture or web addresses, read when the person asks for it. */
+/** The clipboard's picture, files or web addresses, read when the person asks for it. */
 export async function readClipboard() {
+  if (!browser) {
+    const { paths, picture, text } = await call('network_clipboard')
+    if (paths.length) return { ...(await ownFiles(paths)), urls: [] }
+    if (picture) return { files: [{ file: named(new File([await (await fetch(`data:image/png;base64,${picture}`)).blob()], 'image.png', { type: 'image/png' })), path: [] }], urls: [] }
+    return { files: [], urls: addressesOf(text) }
+  }
   const files = []
   let urls = []
   for (const item of await navigator.clipboard.read()) {

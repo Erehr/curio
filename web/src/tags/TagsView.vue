@@ -6,6 +6,7 @@ import { S } from '../app/state.js'
 import { edit } from '../library/edits.js'
 import { setScope, resetFilters } from '../library/navigation.js'
 import { requestSearch } from '../library/results.js'
+import { ownLibraries } from '../library/lifecycle.js'
 import { toast } from '../app/notify.js'
 import { LOOK_COLORS, colorName } from '../sidebar/sidebar.js'
 import { call, errorText } from '../platform/ipc.js'
@@ -265,7 +266,7 @@ function ctxGroup(e, g) {
   ]
   groupMenu.value.show(e)
 }
-const otherLibraries = () => S.libraries.filter((x) => !x.current && x.exists)
+const otherLibraries = () => ownLibraries().filter((x) => !x.current && x.exists)
 function removeGroup(g) {
   S.dialogs.confirm = {
     title: t('tags.view.removeGroup.title', { name: g.name }),

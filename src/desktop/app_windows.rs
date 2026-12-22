@@ -9,12 +9,14 @@ use tauri::{Emitter, Manager};
 use crate::core::library::instance;
 use crate::core::system::logging;
 use crate::core::model::*;
+use crate::core::remote::network::Place;
 use crate::desktop::process::HOLDING;
 use crate::desktop::process::RELAUNCH_WAIT;
 use crate::desktop::protocol::browser_args;
 use crate::desktop::config::own_data;
 use crate::desktop::config::load_config;
 use crate::desktop::libraries::library_title;
+use crate::desktop::network::name_of;
 use crate::desktop::settings::saved_look;
 
 /// Settings is a window of its own; asking again brings it forward at the given page.
@@ -93,7 +95,7 @@ pub(super) async fn window_shown(window: tauri::WebviewWindow, state: tauri::Sta
 /// Closing a window with a library open only hides it, while the setting is on or it is the last one and other devices use this computer's libraries.
 pub(super) fn keeps_running(app: &tauri::AppHandle) -> bool {
     let st = app.state::<AppState>();
-    st.db_path.read().is_some() && (load_config().close_to_tray || (crate::core::remote::sharing::load().on && other_holders(true).is_empty()))
+    st.at().is_some() && (load_config().close_to_tray || (crate::core::remote::sharing::load().on && other_holders(true).is_empty()))
 }
 
 /// The other processes of this app holding a library: with `windows`, only those with a window rather than background holders.
@@ -102,26 +104,27 @@ pub(super) fn other_holders(windows: bool) -> Vec<instance::Holder> {
     let me = std::process::id();
     let mut libs = cfg.libraries;
     libs.extend(cfg.current_library);
+    libs.extend(crate::desktop::network::folders());
     libs.dedup();
     libs.iter().filter_map(|l| instance::holder(l)).filter(|h| h.pid != me && h.port != 0 && !(windows && h.background)).collect()
 }
 
 /// Libraries open in some window of the app right now, with their names, in the order of the library list.
 pub(crate) fn open_libraries(app: &tauri::AppHandle) -> Vec<(PathBuf, String)> {
-    let mine = app.state::<AppState>().db_path.read().as_ref().and_then(|p| p.parent()).map(Path::to_path_buf);
+    let mine = app.state::<AppState>().at();
     let cfg = load_config();
     let mut libs = cfg.libraries;
     libs.extend(cfg.current_library);
+    libs.extend(crate::desktop::network::folders());
     libs.extend(mine.clone());
     let mut seen = std::collections::HashSet::new();
     libs.retain(|l| seen.insert(l.clone()));
-    libs.into_iter().filter(|l| mine.as_deref() == Some(l.as_path()) || instance::holder(l).is_some_and(|h| h.port != 0 && !h.background)).map(|l| (l.clone(), instance::library_name(&l))).collect()
+    libs.into_iter().filter(|l| mine.as_deref() == Some(l.as_path()) || instance::holder(l).is_some_and(|h| h.port != 0 && !h.background)).map(|l| (l.clone(), name_of(&l))).collect()
 }
 
 /// Bring back the window of one library.
 pub(crate) fn show_library(app: &tauri::AppHandle, lib: &Path) {
-    let mine = app.state::<AppState>().db_path.read().as_ref().and_then(|p| p.parent()).is_some_and(|p| p == lib);
-    if mine {
+    if app.state::<AppState>().at().as_deref() == Some(lib) {
         if let Some(w) = app.get_webview_window("main") {
             raise(&w);
         }
@@ -162,7 +165,7 @@ pub(super) async fn new_window(path: Option<String>) -> R<()> {
 
 pub(crate) fn spawn_window(path: Option<String>) -> R<()> {
     if let Some(p) = &path {
-        if !instance::is_library(Path::new(p)) {
+        if Place::of(Path::new(p)).is_none() && !instance::is_library(Path::new(p)) {
             return Err(format!("This library is no longer at {p}"));
         }
         if let Some(h) = instance::holder(Path::new(p)) {
@@ -197,7 +200,10 @@ pub(super) fn item_window(app: &tauri::AppHandle, ids: &[i64]) -> R<()> {
     if uids.is_empty() {
         return Ok(());
     }
-    let url = if lib_id.is_empty() { format!("index.html?items={}", uids.join(",")) } else { format!("index.html?items={}&lib={lib_id}", uids.join(",")) };
+    open_item_page(app, if lib_id.is_empty() { format!("index.html?items={}", uids.join(",")) } else { format!("index.html?items={}&lib={lib_id}", uids.join(",")) })
+}
+
+pub(super) fn open_item_page(app: &tauri::AppHandle, url: String) -> R<()> {
     let w = crate::desktop::system::material::sized(crate::desktop::system::material::frame(own_data(tauri::WebviewWindowBuilder::new(app, format!("item{}", fastrand::u32(..)), tauri::WebviewUrl::App(url.into())))), app, ITEM_WINDOW_WIDTH, ITEM_WINDOW_HEIGHT)
         .focused(!background())
         .always_on_bottom(background())
@@ -423,8 +429,8 @@ pub(super) fn build_main_window(app: &tauri::AppHandle, hidden: bool, on_main: b
     st.window_ready.store(false, Ordering::Relaxed);
     st.main_reveal.store(!hidden, Ordering::Relaxed);
     *st.main_normal_rect.lock() = None;
-    let title = st.db_path.read().as_ref().and_then(|p| p.parent()).map(library_title).unwrap_or_else(|| "Curio".into());
-    let base = crate::desktop::system::material::frame(own_data(tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::App("index.html".into())))).title(title).min_inner_size(720.0, 480.0).visible(false);
+    let title = st.at().as_deref().map(library_title).unwrap_or_else(|| "Curio".into());
+    let base = crate::desktop::system::material::frame(own_data(tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::App(st.main_page().into())))).title(title).min_inner_size(720.0, 480.0).visible(false);
     #[cfg(windows)]
     let (mut b, pre_maximized) = if let Some(saved) = saved_main_state().filter(|s| s.maximized) {
         if let Some(m) = saved_maximized_monitor(app, &saved) {

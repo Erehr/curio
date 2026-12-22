@@ -1,7 +1,11 @@
 // Thin wrapper over the Tauri commands exposed by src/desktop/.
-import { invoke } from '@tauri-apps/api/core'
+import { invoke as invokeShell } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { hasText, t } from '../shared/i18n.js'
+import { invokeThere, listenThere } from './webBridge.js'
+
+// for plugin pages' own calls (plugins/bridge.js, plugins/pageJobs.js): call() would send a dotted name through the trusted api command
+export const invoke = invokeThere || invokeShell
 
 /** A dotted name such as `item.update` is an operation of the API (src/core/api), shared with scripts and MCP; other names are the window's own commands. */
 export const call = (cmd, args = {}) => (cmd.includes('.') ? invoke('api', { op: cmd, args }) : invoke(cmd, args)).catch((e) => { throw new Failure(e) })
@@ -29,10 +33,15 @@ class Failure extends Error {
 
 /** Any error as the window shows it. */
 export const errorText = (e) => (e instanceof Failure ? String(e) : typeof e === 'string' ? e : (e?.message ?? String(e)))
-export const on = (event, fn) => listen(event, (e) => fn(e.payload))
+export async function on(event, fn) {
+  const there = listenThere(event, (e) => fn(e.payload))
+  const off = await listen(event, (e) => fn(e.payload))
+  return () => {
+    there?.()
+    off()
+  }
+}
 export { emit } from '@tauri-apps/api/event'
-// for plugin pages' own calls (plugins/bridge.js, plugins/pageJobs.js): call() would send a dotted name through the trusted api command
-export { invoke }
 
 /** The card-field bytes of these items, in their order, as `search` gives them. */
 export async function cardFieldCounts(ids, fields) {

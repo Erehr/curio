@@ -7,8 +7,8 @@ import { setMediaBase } from '../platform/fileUrls.js'
 import { loadActions } from '../actions/actions.js'
 import { serveWindowApi } from './windowRequests.js'
 import { S, folderOpen, smartOpen, rootOpen } from './state.js'
-import { onPageDrops, onPagePaste } from '../platform/pageFiles.js'
-import { arrive, remote } from '../platform/webBridge.js'
+import { onPageDrops, onPagePaste, ownFiles } from '../platform/pageFiles.js'
+import { arrive, browser, remote } from '../platform/webBridge.js'
 import { installBackButton } from './backButton.js'
 import { toast } from './notify.js'
 import { clearSelection, loadDetail, selectOnly } from '../library/selection.js'
@@ -143,7 +143,10 @@ function takeUi(saved) {
   }
 }
 
+let following = false
 function followSystemTheme() {
+  if (following) return
+  following = true
   const dark = window.matchMedia('(prefers-color-scheme: dark)')
   S.systemDark = dark.matches
   dark.addEventListener('change', (e) => {
@@ -152,21 +155,40 @@ function followSystemTheme() {
   })
 }
 
-/** In a browser: whether the library is there to show. Without one the page signs in, or offers the libraries. */
-async function atLibrary() {
-  S.remoteStart = await arrive()
+/** Shows the window once its page has drawn what there is now. */
+const reveal = (mounted) => mounted.then(() => nextTick(() => requestAnimationFrame(() => requestAnimationFrame(() => call('reveal_window').catch(() => {})))))
+
+/** How long a window waits for another computer before it says so. */
+const WAIT_SHOWN_MS = 400
+
+/** With the library on another computer: whether it is there to show. Without it the page signs in, offers the libraries, or says why there is none. */
+async function atLibrary(mounted) {
+  const dress = async () => {
+    takeUi(await call('ui_settings_load').catch(() => null))
+    followSystemTheme()
+    refreshTheme()
+  }
+  let waiting = null
+  if (!browser) {
+    refreshLibraries()
+    await dress()
+    waiting = setTimeout(() => {
+      S.remoteStart = { step: 'wait' }
+      reveal(mounted)
+    }, WAIT_SHOWN_MS)
+  }
+  S.remoteStart = await arrive().finally(() => clearTimeout(waiting))
   if (!S.remoteStart) {
     on('link', ({ lost }) => (S.linkLost = lost))
     return true
   }
-  takeUi(await call('ui_settings_load').catch(() => null))
-  followSystemTheme()
-  refreshTheme()
+  if (browser) await dress()
+  reveal(mounted)
   return false
 }
 
 export async function boot(mounted = Promise.resolve()) {
-  if (remote && !(await atLibrary())) return
+  if (remote && !(await atLibrary(mounted))) return
   const qs = new URLSearchParams(location.search)
   const plugin = qs.get('plugin')
   const tool = qs.get('tool')
@@ -205,7 +227,7 @@ export async function boot(mounted = Promise.resolve()) {
   followSystemTheme()
   refreshTheme()
   watchWindowShape()
-  if (remote) installBackButton()
+  if (browser) installBackButton()
   // another window of this program changed a setting
   on('ui-sync', (m) => {
     if (m.from === WINDOW_ID) return
@@ -258,7 +280,7 @@ export async function boot(mounted = Promise.resolve()) {
     } else if (ev.kind === 'downloads') {
       if (S.tool?.tool === 'downloads') refreshDownloads()
       else if (isMainWindow() && !remote) refreshDownloads().then(claimPageDownloads)
-      // the status tells a browser what runs; while something does it is asked for often anyway
+      // the status tells a window on another computer's library what runs; while something does it is asked for often anyway
       else if (isMainWindow() && !S.status.jobs?.length) pollStatus()
     } else if (ev.kind === 'download-cancel') {
       if (isMainWindow()) notifyPageCancel(ev.items)
@@ -348,6 +370,7 @@ export async function boot(mounted = Promise.resolve()) {
       return import('../tools/tools.js').then((x) => x.dropFilesOnTool(paths, p.position))
     }
     const folder = el ? Number(el.dataset.drop.split(':')[1]) : folderShown()
+    if (remote && paths.length) return addBrought(ownFiles(paths), folder)
     if (urls.length) saveLinks(urls, folder)
     if (paths.length) p.made ? addPaths(paths, true, folder) : dropOwnOrAdd(paths, folder)
   }
@@ -370,7 +393,8 @@ export async function boot(mounted = Promise.resolve()) {
   // where Curio's own drop target takes Tauri's place, it tells what it was given as drop-in
   getCurrentWebview().listen('drop-in', ({ payload: p }) => fileDrag(p)).then(() => call('take_drops')).catch(() => {})
   if (remote && !S.itemWindow) {
-    onPageDrops(fileDrag)
+    // a window of Curio's is told of drops by the shell
+    if (browser) onPageDrops(fileDrag)
     onPagePaste((brought) => takeBrought(brought))
   }
   pollStatus()
@@ -407,6 +431,5 @@ export async function boot(mounted = Promise.resolve()) {
   }
   serveWindowApi().catch(() => {})
   S.ready = true
-  await mounted
-  nextTick(() => requestAnimationFrame(() => requestAnimationFrame(() => call('reveal_window').catch(() => {}))))
+  reveal(mounted)
 }

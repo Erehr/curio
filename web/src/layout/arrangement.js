@@ -6,7 +6,7 @@ import { kindOf } from '../formats/index.js'
 import { S } from '../app/state.js'
 import { viewerFile } from '../viewer/session.js'
 import { saveUi } from '../app/preferences.js'
-import { remote } from '../platform/webBridge.js'
+import { browser } from '../platform/webBridge.js'
 import { rem } from '../shared/rem.js'
 
 // of a phone's arrangement only the Library's icons are a choice; an opened item takes their room
@@ -359,7 +359,7 @@ export function resetZones() {
 // a phone's short side; a window this narrow has one's room on any device
 const PHONE_PX = 600
 const coarse = window.matchMedia('(pointer: coarse)')
-const isPhone = () => remote && (window.innerWidth < PHONE_PX || (coarse.matches && Math.min(screen.width, screen.height) < PHONE_PX))
+const isPhone = () => browser && (window.innerWidth < PHONE_PX || (coarse.matches && Math.min(screen.width, screen.height) < PHONE_PX))
 
 const windowWidth = ref(window.innerWidth)
 // the grid beside both sidebars needs this much

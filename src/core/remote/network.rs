@@ -1,0 +1,158 @@
+//! The other computers whose libraries are opened here, with the sign-in each gave: `network.json` beside `app.json`, which holds this computer's own libraries only.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::core::system::{app_dirs, filesystem, logging};
+
+/// How long a change waits for another process's.
+const WAIT: Duration = Duration::from_secs(10);
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub(crate) struct Network {
+    pub(crate) computers: Vec<Computer>,
+    /// The library a window was last on, when that was one of these: its folder's name (`Place`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) current: Option<String>,
+    /// Part of every address the window reads from (`client::Door`); it stays the same so the web view finds again what it kept.
+    pub(crate) door: String,
+    /// What a newer Curio wrote.
+    #[serde(flatten)]
+    extra: BTreeMap<String, Value>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub(crate) struct Computer {
+    /// `Sharing::hub` there.
+    pub(crate) id: String,
+    pub(crate) name: String,
+    /// Its certificate (`tls::fingerprint`).
+    pub(crate) fingerprint: String,
+    pub(crate) token: String,
+    /// This computer's id in its list of devices.
+    pub(crate) device: String,
+    /// Where it was found or says it is, the one that answered last first.
+    pub(crate) addresses: Vec<String>,
+    pub(crate) libraries: Vec<Shared>,
+    #[serde(flatten)]
+    extra: BTreeMap<String, Value>,
+}
+
+/// A library a computer shares, as it last said.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub(crate) struct Shared {
+    pub(crate) id: String,
+    pub(crate) name: String,
+    pub(crate) icon: Option<String>,
+    pub(crate) color: Option<String>,
+    /// Left out of this computer's list of libraries.
+    pub(crate) hidden: bool,
+    #[serde(flatten)]
+    extra: BTreeMap<String, Value>,
+}
+
+impl Computer {
+    pub(crate) fn new(id: String, name: String, fingerprint: String, addresses: Vec<String>) -> Computer {
+        Computer { id, name, fingerprint, addresses, ..Default::default() }
+    }
+}
+
+impl Shared {
+    /// As a computer sent it: only what this version knows of it is kept, under an id in one case.
+    pub(crate) fn received(&mut self) {
+        self.extra.clear();
+        self.hidden = false;
+        self.id.make_ascii_lowercase();
+    }
+}
+
+impl Network {
+    pub(crate) fn computer(&self, id: &str) -> Option<&Computer> {
+        self.computers.iter().find(|c| c.id == id)
+    }
+
+    pub(crate) fn library(&self, place: &Place) -> Option<&Shared> {
+        self.computer(&place.computer)?.libraries.iter().find(|l| l.id == place.library)
+    }
+}
+
+/// One library of one computer. In its folder a window on it leaves what a window on a library of this computer leaves in the library's own (`library::instance`), so others find it the same way.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Place {
+    pub(crate) computer: String,
+    pub(crate) library: String,
+}
+
+/// Ids name folders and are parts of addresses here, and come from elsewhere.
+pub(crate) fn id_ok(id: &str) -> bool {
+    (1..=64).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+}
+
+impl Place {
+    pub(crate) fn new(computer: &str, library: &str) -> Place {
+        Place { computer: computer.into(), library: library.into() }
+    }
+
+    pub(crate) fn name(&self) -> String {
+        format!("{}.{}", self.computer, self.library)
+    }
+
+    pub(crate) fn named(name: &str) -> Option<Place> {
+        name.split_once('.').filter(|(c, l)| id_ok(c) && id_ok(l)).map(|(c, l)| Place::new(c, l))
+    }
+
+    pub(crate) fn folder(&self) -> PathBuf {
+        folders().join(self.name())
+    }
+
+    /// The library a path stands for where a list has both kinds.
+    pub(crate) fn of(path: &Path) -> Option<Place> {
+        path.parent().filter(|p| *p == folders()).and_then(|_| Place::named(path.file_name()?.to_str()?))
+    }
+}
+
+fn folders() -> PathBuf {
+    app_dirs::config_dir().join("network")
+}
+
+fn path() -> PathBuf {
+    app_dirs::config_dir().join("network.json")
+}
+
+fn read() -> Result<Network, String> {
+    match std::fs::read_to_string(path()) {
+        Ok(text) => serde_json::from_str(&text).map_err(|e| format!("network.json can't be read: {e}")),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Network::default()),
+        Err(e) => Err(format!("network.json can't be read: {e}")),
+    }
+}
+
+pub(crate) fn load() -> Network {
+    read().unwrap_or_else(|e| {
+        logging::error(&e);
+        Network::default()
+    })
+}
+
+/// Loads, changes and saves the file with no other process changing it meanwhile; nothing is saved when `f` fails or changes nothing.
+pub(crate) fn change<T>(f: impl FnOnce(&mut Network) -> Result<T, String>) -> Result<T, String> {
+    let _one = filesystem::lock_for_change(&app_dirs::config_dir().join("network.json.lock"), WAIT).map_err(|_| "Network libraries not changed: another Curio window is still changing them")?;
+    let mut n = read().or_else(|e| {
+        // kept for the person to look at, as app.json is
+        std::fs::rename(path(), path().with_extension("json.damaged")).map(|_| Network::default()).map_err(|_| e)
+    })?;
+    let before = serde_json::to_vec_pretty(&n).unwrap_or_default();
+    let out = f(&mut n)?;
+    let text = serde_json::to_vec_pretty(&n).map_err(|e| e.to_string())?;
+    if text != before {
+        filesystem::write_private(&path(), &text).map_err(|e| format!("Network libraries not changed: {e}"))?;
+    }
+    Ok(out)
+}

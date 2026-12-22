@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onMounted, onBeforeUnmount, provide, ref, watch } from 'vue'
 import { S } from './app/state.js'
-import { remote } from './platform/webBridge.js'
+import { browser } from './platform/webBridge.js'
 import { L, shownL, activeZone, dockSide, currentAspect, inspectorNarrow, libraryNarrow, liveScreen, railWidth } from './layout/arrangement.js'
 import { cardFieldsFor } from './display/listColumns.js'
 import { saveUi } from './app/preferences.js'
@@ -109,7 +109,7 @@ const rightPaneWidth = computed(() => {
 })
 // The window's controls sit in a strip above the pane at the window's right edge when it is full width; down to its icons, or with no pane there, they end the toolbar and the icons start at the top.
 const controlsOver = computed(() => {
-  if (S.ui.windowButtons === false || remote) return false
+  if (S.ui.windowButtons === false || browser) return false
   if (showLibrary.value && lay.value.libraryDock === 'right') return !compact.value
   if (showInspector.value && side.value === 'right') return !inspectorRail.value
   return false

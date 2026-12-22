@@ -4,15 +4,14 @@ import { t } from '../shared/i18n.js'
 import { S } from '../app/state.js'
 import { edit, addToLastFolder, recentOf, readMetadataAgain, setFolderCover } from './edits.js'
 import { run, toast } from '../app/notify.js'
-import { openItem } from './lifecycle.js'
+import { openItem, ownLibraries } from './lifecycle.js'
 import { listedRoot, rootIcon, showItemIn, startNewFolder } from '../sidebar/sidebar.js'
 import { openPicker } from '../tags/tags.js'
 import { L } from '../layout/arrangement.js'
 import { saveUi } from '../app/preferences.js'
 import { call, errorText } from '../platform/ipc.js'
 import { copyText } from '../platform/clipboard.js'
-import { downloadUrl } from '../platform/fileUrls.js'
-import { remote, saveAs } from '../platform/webBridge.js'
+import { browser, remote, saveItems } from '../platform/webBridge.js'
 import { actionFits, actionKey, pluginActions, runPluginAction } from '../plugins/pluginActions.js'
 import { shortcutLabel } from '../app/shortcuts.js'
 import { copyTags, pasteTags, customThumb, clipboardThumb, copyFiles, duplicate, exportFiles, refreshThumbs, inNewWindow } from './itemActions.js'
@@ -113,9 +112,11 @@ function coverEntry(many) {
   }
 }
 
+const download = () => saveItems(ids())?.then((count) => count && toast(t('library.exported', { count }))).catch((e) => toast(errorText(e), 'error'))
+
 // a browser opens tabs
 function openLabel(many) {
-  if (remote) return many ? t('library.menu.openTheseTab') : t('library.menu.items.openTab')
+  if (browser) return many ? t('library.menu.openTheseTab') : t('library.menu.items.openTab')
   return many ? t('library.menu.openThese') : t('library.menu.items.openWindow')
 }
 
@@ -127,7 +128,7 @@ function model() {
   list.push({ label: t('library.menu.items.openExternal'), icon: 'external-link', shortcut: sc('item.openExternal'), visible: S.can.files, command: () => ids().slice(0, 10).forEach((id) => openItem(id, 'open')) })
   list.push({ label: t('library.menu.items.openIn'), icon: 'apps', visible: !many && S.can.files, command: () => call('open_with', { id: first() }).catch((e) => toast(errorText(e), 'error')) })
   list.push({ label: t('library.menu.items.reveal'), icon: 'folder-open', shortcut: sc('item.reveal'), visible: !many && S.can.files, command: () => openItem(first(), 'reveal') })
-  list.push({ label: t('library.menu.items.download'), icon: 'download', visible: remote && !many && !isLink(), command: () => saveAs(downloadUrl(first())) })
+  list.push({ label: t('library.menu.items.download'), icon: 'download', visible: remote && (!many || !browser) && !isLink(), command: download })
   list.push(locationEntry(many))
   if (!many && isLink()) {
     list.push({ label: t('library.menu.items.openHere'), icon: 'world', visible: S.can.windows, command: async () => { const d = await call('asset_detail', { id: first() }); call('open_web', { url: d.asset.source_url, title: it?.title }) } })
@@ -146,7 +147,7 @@ function model() {
   const cover = coverEntry(many)
   if (cover) list.push(cover)
   list.push({ label: t('library.menu.items.addTags'), icon: 'tag', shortcut: sc('tags.add'), command: () => openPicker('tags', at.value) })
-  const others = S.libraries.filter((x) => !x.current && x.exists)
+  const others = ownLibraries().filter((x) => !x.current && x.exists)
   list.push({ label: t('library.menu.items.copyTo'), icon: 'copy', visible: others.length > 0 && S.can.manage, items: others.map((l) => ({ label: l.name, icon: 'books', command: () => edit.sendTo(l, ids(), false) })) })
   list.push({ label: t('library.menu.items.moveTo'), icon: 'corner-up-right', visible: others.length > 0 && S.can.manage, items: others.map((l) => ({ label: l.name, icon: 'books', command: () => edit.sendTo(l, ids(), true) })) })
   let allReadOnly = true

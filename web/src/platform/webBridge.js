@@ -1,15 +1,27 @@
-// In a browser no Tauri stands behind the page. This takes its place under `@tauri-apps/api`, so the rest of the window runs unchanged: the library's commands, files and events come from the computer that shares it (src/core/remote/), and what belongs to this device is done here.
+// A library on another computer. Its commands, files and events come from there (src/core/remote/), so the rest of the window runs unchanged.
+// In a browser no Tauri stands behind the page: this takes its place under `@tauri-apps/api`, and what belongs to the device is done here. A window of Curio's asks through this computer's own door (src/core/remote/client.rs), and leaves to its shell what belongs to this computer.
 // Imported first by main.js, before anything asks which window it is in.
 import { languages } from '../shared/i18n.js'
 import { pagesFor } from './webPages.js'
 
-/** Whether the page runs in a browser, its library on another device. */
-export const remote = !window.__TAURI_INTERNALS__
+const shell = window.__TAURI_INTERNALS__
+/** Whether the page runs in a browser rather than in a window of Curio's. */
+export const browser = !shell
 
-/** The library this page shows, from its address (`/l/<library>/`); without one the page signs in or offers the libraries. */
-const library = remote ? location.pathname.match(/^\/l\/([\w-]+)\//)?.[1] || null : null
+// a window of Curio's says in its address whose library it shows, `<computer>.<library>`, and where it asks for it (src/desktop/network.rs)
+const given = new URLSearchParams(browser ? '' : location.search)
+const door = given.get('door')?.match(/^http:\/\/127\.0\.0\.1:\d+\/\w+$/)?.[0]
+const place = door ? given.get('network')?.match(/^([\w-]+)\.([\w-]+)$/) : null
 
-const ROOT = '/r/v1'
+/** Whether the library is on another computer. */
+export const remote = browser || !!place
+
+/** The library this page shows, in a browser from its address (`/l/<library>/`); without one the page signs in or offers the libraries. */
+const library = (place ? place[2] : browser && location.pathname.match(/^\/l\/([\w-]+)\//)?.[1]) || null
+
+/** Where plugins' pages come from. */
+export const pagesOrigin = place ? new URL(door).origin : location.origin
+const ROOT = place ? `${door}/${place[1]}/r/v1` : '/r/v1'
 const BASE = `${ROOT}/l/${library}`
 /** Where the library's files are read from. */
 export const remoteMedia = `${BASE}/media`
@@ -39,7 +51,7 @@ const post = (body) => ({ method: 'POST', headers: { 'Content-Type': 'applicatio
 /** The page starts anew where what it shows is no longer its to show: the ids may mean other items since a backup was restored or Curio updated, or this device or library was taken off the list. */
 function leaveIfOver(code) {
   if (!opened) return
-  if (code === 'reopened' || code === 'sign_in') location.reload()
+  if (code === 'reopened' || code === 'sign_in' || (code === 'not_shared' && !browser)) location.reload()
   else if (code === 'not_shared') location.assign('/')
 }
 
@@ -62,8 +74,13 @@ export const uploads = {
   begin: (what) => ask('/uploads', post(what)),
   state: (id) => ask(`/uploads/${id}`),
   cancel: (id) => ask(`/uploads/${id}`, { method: 'DELETE' }),
-  /** Sends the piece that begins at `offset`; `onSent` hears how much of it has left. Only this kind of request tells of that. */
-  piece: (id, offset, piece, onSent, signal) => new Promise((ok, fail) => {
+  /** Sends the piece that begins at `offset`; `onSent` hears how much of it has left. */
+  piece: async (id, offset, piece, onSent, signal) => sendPiece(id, offset, piece instanceof Blob ? piece : await piece.blob(), onSent, signal),
+}
+
+// only this kind of request tells how much of it has left
+function sendPiece(id, offset, piece, onSent, signal) {
+  return new Promise((ok, fail) => {
     const x = new XMLHttpRequest()
     let stalled = null
     const going = () => {
@@ -94,7 +111,7 @@ export const uploads = {
     signal.addEventListener('abort', stop)
     going()
     x.send(piece)
-  }),
+  })
 }
 
 // ------------------------------------------------------------------ signing in
@@ -125,6 +142,7 @@ export async function arrive() {
     return await atTheDoor()
   } catch (e) {
     stopFollowing()
+    if (!browser) return { step: 'problem', error: e }
     if (e.code === 'sign_in') return atTheDoor().catch((error) => ({ step: 'problem', error }))
     if (e.code !== 'not_shared') return { step: 'problem', error: e }
     location.replace('/')
@@ -146,12 +164,15 @@ const ownLanguage = () => {
 }
 
 /** Has the browser save what an address of this computer's gives. */
-export function saveAs(url, name = '') {
+function saveAs(url, name = '') {
   const link = document.createElement('a')
   link.href = url
   link.download = name
   link.click()
 }
+
+/** Saves items' files on this device, a browser one at a time; resolves to how many, or to nothing where the person or the browser sees to it. */
+export const saveItems = (ids) => (browser ? saveAs(`${remoteMedia}/o/${ids[0]}`) : shell.invoke('network_save', { ids }))
 
 // what the first read of the library gave, until the window asks for it
 let start = null
@@ -171,14 +192,22 @@ let pluginsShown = []
 /** The API's window operations, which this page answers itself; app/windowRequests.js fills them in. */
 export const pageOps = {}
 
+async function startFacts() {
+  const s = start || (await ask('/start'))
+  start = null
+  opened = s.opened
+  // what changes while the page reads the library for the first time has to reach it
+  await Promise.race([following, new Promise((ok) => setTimeout(ok, FOLLOW_FIRST_MS))])
+  return s
+}
+
+// a remote window arranges itself without moving the panels of the others
+const LAYOUT_KEY = `curio.layout.${place ? place[0] : library}`
+
 /** Commands about this window or device rather than the library. Those that answer nothing have nothing to do in a browser. */
 const own = {
   async startup() {
-    const s = start || (await ask('/start'))
-    start = null
-    opened = s.opened
-    // what changes while the page reads the library for the first time has to reach it
-    await Promise.race([following, new Promise((ok) => setTimeout(ok, FOLLOW_FIRST_MS))])
+    const s = await startFacts()
     document.title = `${s.name} - Curio`
     return { ...s, safeMode: false, libraries: [s.current], libGen: 1, problems: [], warnings: [], platform: 'web', mediaBase: null, configDir: '', portable: false, materials: [] }
   },
@@ -219,12 +248,10 @@ const own = {
     input.click()
   }),
   open_url: ({ url }) => void window.open(url, '_blank', 'noopener'),
-  // a remote window arranges itself without moving the panels of the others
   library_json: ({ name, set }) => {
     if (name !== 'layout') return command('library_json', { name, set })
-    const key = `curio.layout.${library}`
-    if (set !== undefined) localStorage.setItem(key, JSON.stringify(set))
-    return JSON.parse(localStorage.getItem(key) || 'null')
+    if (set !== undefined) localStorage.setItem(LAYOUT_KEY, JSON.stringify(set))
+    return JSON.parse(localStorage.getItem(LAYOUT_KEY) || 'null')
   },
   // another window can't be dropped on from a tab
   pointer_over_other_window: () => false,
@@ -246,6 +273,8 @@ function emit(event, payload) {
 
 const pages = pagesFor({
   base: BASE,
+  origin: pagesOrigin,
+  socket,
   library,
   opened: () => opened,
   addresses: (plugins) => request(`${ROOT}/pages/${library}?plugins=${encodeURIComponent(plugins)}`),
@@ -254,7 +283,7 @@ const pages = pagesFor({
   unreachable,
   emit,
   hears: (event) => !!listeners.get(event)?.size,
-  open: { address: own.open_url, items: own.open_item_window },
+  open: { address: (args) => inPlace('open_url', args), items: (args) => inPlace('open_item_window', args) },
 })
 Object.assign(own, pages.commands)
 /** The address of a plugin's files on this device, without a slash at the end. */
@@ -283,7 +312,7 @@ const RETRY_MOST_MS = 30000
 const FOLLOW_FIRST_MS = 3000
 /** How long the connection may be gone before the window says so; a phone waking up or changing networks has it back in less. */
 const LOST_MS = 6000
-let socket = null
+let events = null
 let stopped = false
 let tries = 0
 let retry = null
@@ -291,12 +320,19 @@ let lost = null
 let heard = null
 const following = new Promise((ok) => (heard = ok))
 
+/** A connection to an address of the library's computer. */
+function socket(path) {
+  const url = new URL(path, location.href)
+  url.protocol = url.protocol.replace('http', 'ws')
+  return new WebSocket(url)
+}
+
 /** Follows the library's events. After a gap everything on show is read again, since nothing is sent twice. */
 function follow() {
   clearTimeout(retry)
-  if (socket || stopped) return
+  if (events || stopped) return
   let ready = false
-  const s = (socket = new WebSocket(`${location.origin.replace(/^http/, 'ws')}${BASE}/events${opened ? `?opened=${opened}` : ''}`))
+  const s = (events = socket(`${BASE}/events${opened ? `?opened=${opened}` : ''}`))
   s.onmessage = ({ data }) => {
     const e = JSON.parse(data)
     if (e.kind !== 'ready') return emit('lib', e)
@@ -312,7 +348,7 @@ function follow() {
     }
   }
   s.onclose = () => {
-    socket = null
+    events = null
     if (stopped) return
     if (!document.hidden) miss()
     // a browser doesn't say why it was refused
@@ -332,7 +368,7 @@ function stopFollowing() {
   stopped = true
   clearTimeout(retry)
   forgive()
-  socket?.close()
+  events?.close()
 }
 
 /** Tries the connection now rather than when its turn comes. */
@@ -341,7 +377,57 @@ export const reconnect = () => {
   follow()
 }
 
-if (remote) {
+/** One command of the page: about this window or device it is done here, anything else on the computer with the library. */
+async function inPlace(cmd, args) {
+  if (cmd === 'api') {
+    if (!browser && SHELL_OPS.test(args.op)) return shell.invoke(cmd, args)
+    return pageOps[args.op] ? pageOps[args.op](args.args ?? {}) : command(args.op, args.args)
+  }
+  const here = (!browser && (inShell[cmd] ?? (SHELL.has(cmd) && ((a) => shell.invoke(cmd, a))))) || own[cmd]
+  return here ? here(args ?? {}) : command(cmd, args)
+}
+
+// ------------------------------------------------------------------ in a window of Curio's
+
+/** What the shell does whichever library is open: this computer's settings, windows, dialogs and list of libraries. */
+const SHELL = new Set(['language', 'app_config', 'ui_settings_load', 'ui_settings_save', 'ui_settings_changed', 'ui_sync', 'theme_shown', 'window_look', 'reveal_window', 'quit_app', 'new_window', 'open_prefs_window', 'read_theme_file', 'pick_theme_file', 'clear_theme_file', 'save_text', 'pick_text_file', 'open_url', 'library_list', 'open_library', 'open_library_dialog', 'new_library', 'network_libraries', 'network_op', 'network_files', 'network_clipboard', 'sharing_settings', 'sharing_op', 'api_window_ready', 'take_drops'])
+const SHELL_OPS = /^(library\.(open|forget|place|rename|setLook)|clipboard\.\w+|app\.fonts)$/
+
+const inShell = {
+  async startup() {
+    const [here, there] = await Promise.all([shell.invoke('startup'), startFacts()])
+    return { ...here, ...there, current: hereAs, version: here.version, safeMode: false, libraries: [], libGen: 1, problems: [], warnings: [], mediaBase: null }
+  },
+  // two computers may have a library at the same path, and what this window keeps by it is not to mix
+  sidebar: async (args) => ({ ...(await command('sidebar', args)), library: hereAs }),
+  open_item_window: async ({ ids }) => {
+    const rows = new Map((await command('item_summaries', { ids })).map((r) => [r.id, r.uid]))
+    return shell.invoke('network_items', { uids: ids.map((id) => rows.get(id)).filter(Boolean) })
+  },
+  // the shell asks this window too, by numbers of its own (webPages.js)
+  api_window_reply: (args) => (args.id < 0 ? own.api_window_reply(args) : shell.invoke('api_window_reply', args)),
+}
+const hereAs = place && `network:${place[0]}`
+
+/** In a window of Curio's on another computer's library, what `platform/ipc.js` calls instead of the shell. */
+export const invokeThere = place ? inPlace : null
+/** The library's events, and what plugins' pages ask of this window, come from the bridge there; the shell tells of the rest. */
+const BRIDGED = ['lib', 'link', 'api-window', 'plugin-event']
+export function listenThere(event, fn) {
+  if (!place || !BRIDGED.includes(event)) return null
+  const id = ++lastId
+  callbacks.set(id, fn)
+  plugin['plugin:event|listen']({ event, handler: id })
+  return () => {
+    plugin['plugin:event|unlisten']({ event, eventId: id })
+    callbacks.delete(id)
+  }
+}
+
+/** Shows what is open now, after a library of this computer took this one's place. */
+export const startAnew = () => (place ? location.replace('/') : location.reload())
+
+if (browser) {
   window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: (event, id) => listeners.get(event)?.delete(id) }
   window.__TAURI_INTERNALS__ = {
     metadata: { currentWindow: { label: 'main' }, currentWebview: { windowLabel: 'main', label: 'main' } },
@@ -357,14 +443,15 @@ if (remote) {
     convertFileSrc: (path) => path,
     async invoke(cmd, args) {
       if (cmd.startsWith('plugin:')) return plugin[cmd]?.(args) ?? null
-      if (cmd === 'api') return pageOps[args.op] ? pageOps[args.op](args.args ?? {}) : command(args.op, args.args)
-      if (own[cmd]) return own[cmd](args ?? {})
-      return command(cmd, args)
+      return inPlace(cmd, args)
     },
   }
+}
+
+if (remote) {
   // a phone taken out of the pocket, or a network that came back, needn't wait for the next try
   const sooner = () => {
-    if (!library || socket || document.hidden) return
+    if (!library || events || document.hidden) return
     miss()
     reconnect()
   }

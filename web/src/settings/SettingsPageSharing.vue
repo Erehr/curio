@@ -12,7 +12,9 @@ import { toast } from '../app/notify.js'
 import { call, errorText } from '../platform/ipc.js'
 import { copyText } from '../platform/clipboard.js'
 import { fmtDate, fmtDay } from '../display/listColumns.js'
+import { ownLibraries } from '../library/lifecycle.js'
 import AppIcon from '../shared/AppIcon.vue'
+import SettingsPageSharingNetwork from './SettingsPageSharingNetwork.vue'
 import { onSettingsRefresh, onSettingsReset, useSettingsData } from './settingsData.js'
 import { t } from '../shared/i18n.js'
 
@@ -39,7 +41,7 @@ onSettingsRefresh(() => open() && read())
 onSettingsReset(() => set({ on: false }))
 
 const STATUS = computed(() => ({ on: ['success', t('settings.sharing.status.on')], starting: ['secondary', t('settings.sharing.status.starting')], failed: ['danger', t('settings.sharing.status.failed')] })[sharing.value?.status])
-const libraries = computed(() => S.libraries.filter((l) => l.id))
+const libraries = computed(() => ownLibraries().filter((l) => l.id))
 const isShared = (l) => sharing.value.libraries.some((id) => id.toLowerCase() === l.id.toLowerCase())
 const share = (l, on) => set({ libraries: [...sharing.value.libraries.filter((id) => id.toLowerCase() !== l.id.toLowerCase()), ...(on ? [l.id] : [])] })
 
@@ -187,6 +189,7 @@ function removeDevice(d) {
                 <Button severity="secondary" size="small" v-tooltip="$t('settings.sharing.add.copy')" :aria-label="$t('settings.sharing.add.copy')" @click="copyLink"><template #icon><AppIcon name="copy" :size="15" /></template></Button>
               </InputGroup>
               <div class="invite-code">{{ codeShown }}</div>
+              <span v-if="sharing.fingerprint" class="s-desc">{{ $t('settings.sharing.add.fingerprint') }} <span class="s-mono">{{ sharing.fingerprint }}</span></span>
               <span class="s-desc">{{ $t('settings.sharing.add.left', { time: minutes }) }}</span>
               <div class="s-actions"><Button :label="$t('common.cancel')" size="small" severity="secondary" @click="stopAdding" /></div>
             </div>
@@ -206,6 +209,7 @@ function removeDevice(d) {
         </div>
       </section>
     </template>
+    <SettingsPageSharingNetwork />
   </template>
 </template>
 

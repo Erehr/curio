@@ -186,7 +186,7 @@ pub(in crate::desktop) fn opened(app: &tauri::AppHandle, urls: Vec<tauri::Url>) 
         match link {
             Link::Open { background: false } => {}
             Link::Open { background: true } => {
-                if let (Some(w), true) = (app.get_webview_window("main"), st.db_path.read().is_some()) {
+                if let (Some(w), true) = (app.get_webview_window("main"), st.at().is_some()) {
                     let app = app.clone();
                     // claiming the tray may wait for the main thread, which runs this
                     std::thread::spawn(move || {

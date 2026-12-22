@@ -19,6 +19,7 @@
   "dialog": {
     "libraryFolder": "选择用于保存 {folder} 的文件夹",
     "openLibrary": "打开资料库文件夹",
+    "saveFiles": "将文件保存到",
     "moveFiles": "选择要移入的文件夹",
     "eagleLibrary": "选择 Eagle 资料库（.library 文件夹）",
     "relink": "选择文件的新位置",

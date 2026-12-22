@@ -15,8 +15,8 @@ export function openPrefs(tab = null) {
     S.dialogs.prefs = true
     return
   }
-  // without windows of its own, Settings opens over the library
-  if (!S.can.windows) {
+  // a browser has no other windows: there Settings opens over the library
+  if (!S.can.app) {
     if (tab) S.dialogs.prefsTab = tab
     S.dialogs.prefs = true
     return

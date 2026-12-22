@@ -98,7 +98,7 @@ export const ACTIONS = [
 ]
 
 // what an action needs of the window beyond showing the library (S.can); the rest work anywhere. A browser has its own key for pasting.
-const NEEDS = { 'thumb.fromClipboard': 'files', 'player.copyFrame': 'files', 'player.saveFrame': 'files', 'item.openExternal': 'files', 'item.reveal': 'files', 'item.copy': 'files', 'item.copyPath': 'files', 'item.export': 'files', 'item.paste': 'files', 'app.quit': 'windows' }
+const NEEDS = { 'thumb.fromClipboard': 'files', 'player.copyFrame': 'files', 'player.saveFrame': 'files', 'item.openExternal': 'files', 'item.reveal': 'files', 'item.copy': 'files', 'item.copyPath': 'files', 'item.export': 'files', 'item.paste': 'files', 'app.quit': 'app' }
 
 /** Whether this window can do an action at all. */
 export const canDo = (id) => !NEEDS[id] || S.can[NEEDS[id]]

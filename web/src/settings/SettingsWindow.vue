@@ -8,7 +8,7 @@ import { rem } from '../shared/rem.js'
 import { saveUi, resetSettings, uiFromElsewhere } from '../app/preferences.js'
 import { toast } from '../app/notify.js'
 import { call } from '../platform/ipc.js'
-import { openLibrary, refreshLibraries } from '../library/lifecycle.js'
+import { openLibrary, ownLibraries, refreshLibraries } from '../library/lifecycle.js'
 import { localizePlugins } from '../plugins/pluginText.js'
 import AppIcon from '../shared/AppIcon.vue'
 import AppSearchField from '../shared/AppSearchField.vue'
@@ -56,7 +56,7 @@ watch(() => S.startup.current, () => S.libOpen && refreshPage())
 onBeforeUnmount(() => window.removeEventListener('focus', refreshPage))
 
 const LIBRARY_TABS = new Set(['storage', 'backup', 'autoimport'])
-const libs = computed(() => S.libraries.filter((l) => l.exists))
+const libs = computed(() => ownLibraries().filter((l) => l.exists))
 const libByPath = (p) => libs.value.find((l) => l.path === p)
 const libName = computed(() => (S.startup.current || '').split(/[\\/]/).pop()?.replace(/\.curio$/, '') || t('sidebar.library'))
 const showLibPicker = computed(() => !searching.value && S.libOpen && LIBRARY_TABS.has(S.dialogs.prefsTab) && libs.value.length > 0)

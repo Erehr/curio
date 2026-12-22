@@ -144,11 +144,16 @@ export function refreshLibraries() {
   return libsPending
 }
 
+/** The libraries of this computer, without those of others: only their files are here to copy, move and look after. */
+export const ownLibraries = () => S.libraries.filter((l) => !l.computer)
+
 /** Open a library here; if another window has it, that window comes forward instead. */
 export async function openLibrary(path) {
   try {
     await flushUi()
-    await call('open_library', { path })
+    // on another computer's library the window has another page
+    const page = await call('open_library', { path })
+    if (page) return location.replace(page)
     await afterOpen(path)
   } catch (e) {
     toast(errorText(e), 'info')

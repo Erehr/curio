@@ -7,7 +7,7 @@ import { L } from '../layout/arrangement.js'
 import { edit, isFavorite, toggleFavorite } from '../library/edits.js'
 import { toast } from '../app/notify.js'
 import { saveUi } from '../app/preferences.js'
-import { exportFiles } from '../library/lifecycle.js'
+import { exportFiles, ownLibraries } from '../library/lifecycle.js'
 import { sideClick, sideSelected, sideCurrent, sideTargets, deleteSide, visibleFolderOrder, startNewFolder, finishNewFolder, newFolderListed, setAllFoldersOpen, moveFolders, folderInScope, sideScoped, hasSubfolders, LOOK_COLORS as COLORS, colorName, treeRowStyle, treeCaretLeft, treeGuides } from './sidebar.js'
 import { openPicker } from '../tags/tags.js'
 import { call } from '../platform/ipc.js'
@@ -63,7 +63,7 @@ async function ctx(e) {
   const ids = sideTargets('folder', props.folder.id)
   const many = ids.length > 1
   const f = props.folder
-  const others = S.libraries.filter((x) => !x.current && x.exists)
+  const others = ownLibraries().filter((x) => !x.current && x.exists)
   const lay = L()
   const fav = isFavorite('folder', f.id)
   const parent = f.parent_id ?? null

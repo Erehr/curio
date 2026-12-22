@@ -10,8 +10,10 @@ use crate::core::api;
 use crate::core::library::instance;
 use crate::core::library::{changes::Changed, LibEvent, Library};
 use crate::core::model::*;
+use crate::core::remote::network::{self, Place};
 use crate::core::said::Said;
 use crate::core::system::app_dirs::{config_dir, data_dir};
+use crate::core::system::logging;
 use crate::desktop::protocol::MEDIA_BASE;
 use crate::desktop::config::plugin_dirs;
 use crate::desktop::config::load_config_pruned;
@@ -20,7 +22,7 @@ use crate::desktop::app_windows::other_holders;
 use crate::desktop::viewer_page::close_viewer_page;
 
 /// Reported to the window when a library was already open elsewhere and that window was raised.
-const OPEN_ELSEWHERE: &str = "This library is already open in another window.";
+pub(super) const OPEN_ELSEWHERE: &str = "This library is already open in another window.";
 
 /// Closes secondary windows tied to the open library (popped-out item viewers, tools, plugin windows) and any embedded link viewer page in `main`.
 fn close_library_windows(app: &tauri::AppHandle, state: &AppState) {
@@ -35,7 +37,7 @@ fn close_library_windows(app: &tauri::AppHandle, state: &AppState) {
 }
 
 pub(super) fn library_title(path: &Path) -> String {
-    let name = instance::library_name(path);
+    let name = crate::desktop::network::name_of(path);
     if name.is_empty() {
         "Curio".into()
     } else {
@@ -45,6 +47,11 @@ pub(super) fn library_title(path: &Path) -> String {
 
 pub(super) fn close_library_inner(app: &tauri::AppHandle, state: &AppState) {
     let _one = state.switching.lock();
+    close_open_library(app, state);
+}
+
+/// Closes what is open, for a caller that holds `switching`.
+pub(super) fn close_open_library(app: &tauri::AppHandle, state: &AppState) {
     *state.lib_gen.lock() += 1;
     close_library_windows(app, state);
     if let Some(old) = state.lib.lock().take() {
@@ -57,6 +64,7 @@ pub(super) fn close_library_inner(app: &tauri::AppHandle, state: &AppState) {
     state.pages.clear();
     state.frame_files.lock().clear();
     state.clear_folders();
+    state.leave_network();
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.set_title("Curio");
     }
@@ -109,6 +117,10 @@ pub(super) fn open_library_inner(app: &tauri::AppHandle, state: &AppState, path:
         close_library_windows(app, state);
         old.shutdown();
     }
+    let from_network = state.leave_network();
+    if from_network {
+        close_library_windows(app, state);
+    }
     state.feed.end();
     state.selection.lock().clear();
     *state.viewer_shown.lock() = None;
@@ -150,7 +162,16 @@ pub(super) fn open_library_inner(app: &tauri::AppHandle, state: &AppState, path:
         });
     }
     if !background {
-        let _ = app.emit("library-switched", path.to_string_lossy().to_string());
+        if let Err(e) = network::change(|n| {
+            n.current = None;
+            Ok(())
+        }) {
+            logging::warn(&e);
+        }
+        // a window that was on another computer's library has another page to go to
+        if !from_network {
+            let _ = app.emit("library-switched", path.to_string_lossy().to_string());
+        }
     }
     if let Some(from) = from.filter(|_| !background) {
         let window = state.me.lock().window.clone();
@@ -315,7 +336,7 @@ pub(super) fn change_list<T>(app: &tauri::AppHandle, f: impl FnOnce(&mut AppConf
 }
 
 /// Tells this process's windows, and the other windows of the app, that something they show changed.
-fn announce(app: &tauri::AppHandle, name: &'static str) {
+pub(super) fn announce(app: &tauri::AppHandle, name: &'static str) {
     let _ = app.emit("event", serde_json::json!({ "name": name }));
     std::thread::spawn(move || {
         for h in other_holders(true) {
@@ -366,13 +387,20 @@ pub(super) async fn language() -> serde_json::Value {
     serde_json::json!({ "current": crate::desktop::locale::current(), "system": crate::desktop::locale::system() })
 }
 
+/// Shows this library in the window. Answers the page the window has to go to for it, when it isn't the one it has.
 #[tauri::command]
-pub(super) async fn open_library(app: tauri::AppHandle, state: tauri::State<'_, AppState>, path: String) -> Result<(), api::ApiError> {
+pub(super) async fn open_library(app: tauri::AppHandle, state: tauri::State<'_, AppState>, path: String) -> Result<Option<String>, api::ApiError> {
     let p = PathBuf::from(&path);
+    let from_network = state.network.lock().is_some();
+    if let Some(place) = Place::of(&p) {
+        crate::desktop::network::open(&app, place, true).await?;
+        return Ok(Some(state.main_page()));
+    }
     if let Some(said) = crate::core::db::Db::floor_refusal(&p.join("library.db")) {
         return Err(api::ApiError::said("failed", said));
     }
-    open_library_inner(&app, &state, p, false).map_err(api::ApiError::from)
+    open_library_inner(&app, &state, p, false)?;
+    Ok(from_network.then(|| "/".to_string()))
 }
 
 #[tauri::command]
@@ -412,12 +440,13 @@ pub(super) async fn open_library_dialog(app: tauri::AppHandle, state: tauri::Sta
     }
 }
 
-/// The libraries this computer knows, and which of them another window has open.
+/// The libraries this computer knows, its own and those of other computers, and which of them another window has open.
 #[tauri::command]
-pub(super) async fn library_list(state: tauri::State<'_, AppState>) -> R<serde_json::Value> {
+pub(super) async fn library_list(app: tauri::AppHandle, state: tauri::State<'_, AppState>) -> R<serde_json::Value> {
+    crate::desktop::network::keep_current(&app);
     let cfg = load_config();
-    let current = state.db_path.read().as_ref().and_then(|p| p.parent().map(Path::to_path_buf));
-    let list: Vec<serde_json::Value> = cfg
+    let current = state.at();
+    let mut list: Vec<serde_json::Value> = cfg
         .libraries
         .iter()
         .map(|p| {
@@ -435,5 +464,6 @@ pub(super) async fn library_list(state: tauri::State<'_, AppState>) -> R<serde_j
             })
         })
         .collect();
+    list.extend(crate::desktop::network::listed(current.as_deref()));
     Ok(serde_json::json!(list))
 }

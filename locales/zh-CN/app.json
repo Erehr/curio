@@ -1103,6 +1103,22 @@
       "body": "将重置设置、布局和快捷键。资料库、自定义主题、最近使用列表、API 设置及端口、开机启动和从浏览器打开的设置会保留。",
       "ok": "重置",
       "done": "设置已重置"
+    },
+    "sharing": {
+      "others": {
+        "title": "网络库",
+        "none": "其他电脑共享的库可以像自己的库一样在这里打开。",
+        "unreached": "未连接",
+        "show": "在库列表中显示“{name}”",
+        "noLibraries": "这台电脑目前没有共享任何库。",
+        "removeBody": "它的库会从列表中移除，这台电脑也会在那里注销。库本身不会改变。",
+        "notSignedOut": "无法连接 {name}。请同时在那台电脑的“设置”中的“共享”里移除这台电脑。"
+      },
+      "add": {
+        "fingerprint": "供其他电脑上的 Curio 核对的指纹："
+      },
+      "about": "让你选择的库可以在手机或平板电脑的浏览器中打开，也可以在其他电脑的 Curio 中打开。文件仍保留在这台电脑上。",
+      "networkHint": "允许同一网络中的设备连接。浏览器的连接未加密，因此只在你信任的网络中使用。"
     }
   },
   "common": {
@@ -2426,6 +2442,19 @@
     "picking": {
       "stop": "取消选择",
       "count": "已选择 {count} 项"
+    },
+    "network": {
+      "add": "添加网络库",
+      "how": "在存放该库的电脑上打开“设置”中的“共享”，选择“添加设备”。输入那里显示的地址，或粘贴登录链接。",
+      "address": "地址或链接",
+      "connect": "连接",
+      "enterCode": "输入 {computer} 上显示的代码。",
+      "compare": "仅当 {computer} 在代码下方显示相同的指纹时才登录：",
+      "added": "{computer} 共享了这些库，它们已加入你的库列表。",
+      "open": "打开",
+      "waiting": "正在连接 {computer}",
+      "others": "或打开其他库",
+      "notShared": "存放该库的电脑不再共享它。"
     }
   },
   "sidebar": {
@@ -2546,7 +2575,8 @@
       "subfolders": "显示子文件夹内容",
       "importEagle": "导入 Eagle 资料库",
       "addEagle": "将 Eagle 资料库添加为位置",
-      "quit": "退出 Curio"
+      "quit": "退出 Curio",
+      "addNetworkLibrary": "添加网络库"
     },
     "access": {
       "read_only": "只读",
@@ -2585,7 +2615,8 @@
       "newSmart": "新建智能文件夹",
       "newFolder": "新建文件夹",
       "addLocation": "添加位置",
-      "autoTags": "自动添加标签：{tags}"
+      "autoTags": "自动添加标签：{tags}",
+      "onComputer": "位于 {computer}"
     },
     "filter": {
       "tip": "筛选",
@@ -2629,7 +2660,8 @@
       "title": "清空资料库回收站？",
       "body": "资料库托管的副本会移入系统回收站，链接的原文件仍留在磁盘上。"
     },
-    "heading": "{name} ({n})"
+    "heading": "{name} ({n})",
+    "forgottenNetwork": "{name} 已从列表中移除。可在“设置”中的“共享”里重新打开。"
   },
   "tags": {
     "picker": {
@@ -4126,6 +4158,22 @@
     },
     "trash": {
       "notInTrash": "只能永久删除资料库回收站中的项目。请先将项目移入资料库回收站。"
+    },
+    "network": {
+      "unreachable": "无法连接 {computer}。请确认它已开机、Curio 正在运行，并且两台电脑在同一网络或 VPN 中。",
+      "certificate": "无法连接 {computer}：它的地址上是另一台电脑，或者那里的 Curio 已重新设置。如果是后者，请在“设置”中的“共享”里移除它并重新添加。",
+      "updateHere": "{computer} 上的 Curio 版本较新。请更新这台电脑上的 Curio 以打开它的库。",
+      "updateThere": "{computer} 上的 Curio 版本较旧。请更新那里的 Curio 以打开它的库。",
+      "signedOut": "{computer} 不再允许这台电脑访问。请用新代码重新添加它的库。",
+      "notShared": "{computer} 不再共享此库。",
+      "notCurio": "在 {address} 没有找到共享的库。请确认那里的 Curio 正在运行，并且“设置”中“共享”里的“共享库”已打开。",
+      "badAddress": "{address} 不是链接或地址",
+      "thisComputer": "这就是你正在使用的电脑。它的库已在列表中。",
+      "wrongCode": "代码不正确。还可以尝试 {count} 次。",
+      "noInvite": "代码已失效。请在那里重新选择“添加设备”获取新代码。",
+      "plain": "{address} 没有说明它是通过 https 访问的。请在那里设置“X-Forwarded-Proto”标头，或使用该电脑自己的地址。",
+      "lost": "与 {computer} 的连接在它答复之前中断，因此你要求的操作可能已经完成。",
+      "inUse": "有窗口正在显示 {computer} 的库。请先在该窗口中打开其他库或将其关闭。"
     }
   },
   "downloads": {

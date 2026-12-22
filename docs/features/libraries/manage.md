@@ -4,10 +4,11 @@ A Curio library is a self-contained folder ending in `.curio` that holds its SQL
 
 ## Create & switch
 
-When Curio opens with no library loaded, the Welcome screen offers two actions:
+When Curio opens with no library loaded, the Welcome screen offers three actions:
 
 - **Create new library**: Opens the name dialog, then asks you to choose the parent folder for `<name>.curio`.
 - **Open an existing library**: Opens a folder chooser for any `.curio` library folder. Curio checks for `library.db` inside it so ordinary folders are not opened as libraries by mistake.
+- **Add network library**: Opens libraries another computer shares. See [Other devices](sharing.md#open-a-library-of-another-computer).
 
 You can also drop files, folders or an existing `.curio` folder onto the Welcome screen. Dropping a `.curio` folder opens it immediately. Dropping ordinary files or folders creates `My Library.curio` in Curio's default libraries folder and imports them.
 
@@ -18,6 +19,7 @@ Once a library is open, use the **Library switcher** at the top of the Library s
 | Switch to a library | Click a library in the **Library switcher** or the **Libraries** sidebar section | Opens the library in the current window, or raises its window if it is already open elsewhere |
 | Create a new library | **Library switcher › New library** (or **Welcome › Create new library**) | Prompts for a name and parent folder, creates `<name>.curio` and opens it |
 | Open a library folder | **Library switcher › Open library folder** (or **Welcome › Open an existing library**) | Opens an existing `.curio` folder from anywhere on disk and adds it to your library list |
+| Add a network library | **Library switcher › Add network library** | Adds the libraries [another computer shares](sharing.md#open-a-library-of-another-computer) to your list |
 | Open in a second window | Library row **⋯ › Open in new window** | Launches a separate Curio window on that library while keeping the current window open |
 
 !!! note "Safe library switching"

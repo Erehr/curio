@@ -12,6 +12,7 @@ mod import;
 mod libraries;
 mod maintenance;
 mod media;
+mod network;
 mod plugin_manager;
 mod reads;
 mod settings;
@@ -42,6 +43,8 @@ use crate::core::library::instance;
 use crate::core::db::Db;
 use crate::core::library::changes::Changed;
 use crate::core::system::logging;
+use crate::core::remote::client::Door;
+use crate::core::remote::network::{self as network_store, Place};
 use crate::core::session::Session;
 use crate::core::model::*;
 
@@ -90,6 +93,10 @@ pub struct AppState {
     feed: crate::core::remote::feed::Feed,
     /// The port those are answered on, once one asked.
     service: Mutex<Option<u16>>,
+    /// The library of another computer the window is on, when it isn't on one of this computer's.
+    network: Mutex<Option<Place>>,
+    /// Where the window asks for that, made when first needed.
+    door: Mutex<Option<Arc<Door>>>,
     /// This process's part in sharing libraries with other devices.
     sharer: crate::core::remote::router::Sharer,
     /// API calls waiting for the window's answer (see `AppHost::window`).
@@ -430,7 +437,9 @@ pub fn run(mut opts: StartOptions) {
             }
         });
     }
-    let start_lib = opts.library.clone().or_else(|| if opts.no_library { None } else { load_config().current_library });
+    // files named on the command line go into a library of this computer
+    let last = || network_store::load().current.filter(|_| opts.files.is_empty()).and_then(|c| Place::named(&c)).map(|p| p.folder()).or_else(|| load_config().current_library);
+    let start_lib = opts.library.clone().or_else(|| if opts.no_library { None } else { last() });
     if let (Some(lib), false) = (&start_lib, opts.headless) {
         if opts.relaunch {
             instance::wait_until_free(lib, RELAUNCH_WAIT);
@@ -462,6 +471,8 @@ pub fn run(mut opts: StartOptions) {
         hub: Default::default(),
         feed: Default::default(),
         service: Mutex::new(None),
+        network: Default::default(),
+        door: Default::default(),
         sharer: Default::default(),
         ending: AtomicBool::new(false),
         window_calls: Mutex::new(HashMap::new()),
@@ -559,7 +570,12 @@ pub fn run(mut opts: StartOptions) {
             protocol::start_media_server(&handle);
             if let Some(p) = start_lib.clone() {
                 let st = handle.state::<AppState>();
-                match open_library_inner(&handle, &st, p.clone(), false) {
+                let opened = match Place::of(&p) {
+                    // its own page says when the computer isn't there, and tries again
+                    Some(place) => tauri::async_runtime::block_on(crate::desktop::network::open(&handle, place, false)).map_err(|e| e.message),
+                    None => open_library_inner(&handle, &st, p.clone(), false),
+                };
+                match opened {
                     Ok(_) if !opts.files.is_empty() => {
                         if let Err(e) = add_files(&st, opts.files.clone(), "window") {
                             logging::error(&e);
@@ -582,7 +598,7 @@ pub fn run(mut opts: StartOptions) {
                 return Ok(());
             }
             finish_downloads(&handle);
-            let to_tray = opts.tray && handle.state::<AppState>().db_path.read().is_some();
+            let to_tray = opts.tray && handle.state::<AppState>().at().is_some();
             let w = build_main_window(&handle, to_tray, true)?;
             if to_tray {
                 // without a tray to come back from, the window shows after all
@@ -684,6 +700,12 @@ pub fn run(mut opts: StartOptions) {
             settings::app_config,
             sharing::sharing_settings,
             sharing::sharing_op,
+            network::network_libraries,
+            network::network_op,
+            network::network_files,
+            network::network_items,
+            network::network_clipboard,
+            network::network_save,
             api_host::api_token_op,
             api_host::api,
         ]))

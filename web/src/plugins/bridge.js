@@ -3,7 +3,7 @@
 import { effectScope, watch } from 'vue'
 import { call, emit, invoke, on } from '../platform/ipc.js'
 import { getCurrentWindow } from '../platform/windowFrame.js'
-import { pageBase, remote } from '../platform/webBridge.js'
+import { pageBase, pagesOrigin, remote } from '../platform/webBridge.js'
 import { S, themeShown } from '../app/state.js'
 import { run } from '../app/notify.js'
 import { pointer } from '../app/windowRequests.js'
@@ -45,8 +45,8 @@ const isWin = navigator.userAgent.includes('Windows')
 const isLinux = navigator.userAgent.includes('Linux')
 const post = (f, m) => f.win?.postMessage({ curio: 1, ...m }, f.replyOrigin || f.origin)
 // a frame speaks for its plugin only while it shows the plugin's own page; WebKitGTK can report 'null' for custom schemes, never another plugin or web origin
-// in a browser every frame has the origin 'null' (PluginFrame.vue), and this page's policy keeps it from going anywhere but this address
-const originOf = (plugin) => (remote ? location.origin : pageOrigin(plugin, isWin))
+// with the library on another computer every frame has the origin 'null' (PluginFrame.vue), and this page's policy keeps it from going anywhere but where that library's pages are
+const originOf = (plugin) => (remote ? pagesOrigin : pageOrigin(plugin, isWin))
 const originAllowed = (f, origin) => (remote ? origin === 'null' : origin === f.origin || (isLinux && origin === 'null'))
 const plain = (v) => JSON.parse(JSON.stringify(v ?? {}))
 

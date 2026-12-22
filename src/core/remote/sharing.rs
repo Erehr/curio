@@ -10,10 +10,11 @@ use serde_json::Value;
 
 use crate::core::api::tokens::hash;
 use crate::core::model::{new_uid, now_ms};
-use crate::core::system::{app_dirs, filesystem, logging};
+use crate::core::remote::tls::Identity;
+use crate::core::system::{app_dirs, filesystem, logging, net};
 
 /// The port when none is chosen, beside the API's 41733.
-const PORT: u16 = 41735;
+pub(crate) const PORT: u16 = 41735;
 const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 /// How long an invitation is good for.
 pub(crate) const INVITE_MS: i64 = 5 * 60 * 1000;
@@ -44,6 +45,9 @@ pub(crate) struct Sharing {
     pub(crate) devices: Vec<Device>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) invite: Option<Invite>,
+    /// What other computers with Curio know this one by.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) identity: Option<Identity>,
     /// What a newer Curio wrote.
     #[serde(flatten)]
     extra: BTreeMap<String, Value>,
@@ -106,6 +110,25 @@ impl Sharing {
 
     pub(crate) fn shown_name(&self) -> String {
         if self.name.trim().is_empty() { computer_name() } else { self.name.trim().to_string() }
+    }
+
+    /// Where other devices find this computer, the address the person gave first and this computer's own last.
+    pub(crate) fn addresses(&self) -> Vec<String> {
+        let own = self.address.trim().trim_end_matches('/');
+        let given = (!own.is_empty()).then(|| own.to_string());
+        let network = if self.network { net::own_addresses() } else { vec![] };
+        given.into_iter().chain(network.into_iter().map(|ip| format!("http://{ip}:{}", self.port()))).chain([format!("http://127.0.0.1:{}", self.port())]).collect()
+    }
+
+    /// The same for Curio on another computer, which can also look it up by its name and so finds it after the network gave it a new address.
+    pub(crate) fn addresses_for_apps(&self) -> Vec<String> {
+        let name = computer_name();
+        let named = (self.network && !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')).then(|| format!("http://{}.local:{}", name.to_lowercase(), self.port()));
+        self.addresses().into_iter().chain(named).collect()
+    }
+
+    pub(crate) fn fingerprint(&self) -> Option<String> {
+        self.identity.as_ref().and_then(Identity::fingerprint)
     }
 
     pub(crate) fn shares(&self, library: &str) -> bool {
@@ -176,6 +199,9 @@ pub(crate) fn change<T>(f: impl FnOnce(&mut Sharing) -> Result<T, String>) -> Re
     let out = f(&mut s)?;
     if s.on && s.hub.is_empty() {
         s.hub = new_uid();
+    }
+    if s.on && s.identity.is_none() {
+        s.identity = Some(Identity::new()?);
     }
     let text = serde_json::to_vec_pretty(&s).map_err(|e| e.to_string())?;
     filesystem::write_private(&path(), &text).map_err(|e| format!("Sharing not changed: {e}"))?;

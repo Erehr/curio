@@ -14,7 +14,7 @@ import { afterOpen } from '../app/boot.js'
 import { requestSearch } from '../library/results.js'
 import { toggleOnTop } from '../app/windowChrome.js'
 import { call, errorText } from '../platform/ipc.js'
-import { remote, signOut } from '../platform/webBridge.js'
+import { browser, signOut, startAnew } from '../platform/webBridge.js'
 import { beginDrag, finalIndex } from '../app/dragDrop.js'
 import { parseLocationTarget, isFullLocation, dirDropText } from '../app/drops.js'
 import { fmtSize } from '../library/itemSelectors.js'
@@ -102,11 +102,13 @@ function clickQuick(item, fromPanel = false) {
 const isActive = (item) => (item.kind === 'tags' || item.pluginView ? S.view === item.kind : S.view === 'grid' && S.scope.kind === item.kind)
 
 // ---------------------------------------------------------------- menus
-const libName = computed(() => (S.startup.current || '').split(/[\\/]/).pop()?.replace(/\.curio$/, '') || t('sidebar.library'))
+const libName = computed(() => curLib.value.name || (S.startup.current || '').split(/[\\/]/).pop()?.replace(/\.curio$/, '') || t('sidebar.library'))
 function newWindow(path = null) {
-  ;(path ? call('library.open', { library: path }) : call('new_window', { path })).catch((e) => toast(errorText(e), 'error'))
+  call('new_window', { path }).catch((e) => toast(errorText(e), 'error'))
 }
 function forgetLibrary(l) {
+  // another computer's comes back with a switch in Settings
+  if (l.computer) return call('network_op', { op: 'show', id: l.computer.id, library: l.id, show: false }).then(() => toast(t('sidebar.forgottenNetwork', { name: l.name }))).catch((e) => toast(errorText(e), 'error'))
   call('library.forget', { library: l.path })
     .then(async () => {
       toast(t('sidebar.forgotten', { name: l.name }))
@@ -126,7 +128,7 @@ const refreshLibMenus = () => {
 const libItems = () => {
   refreshLibraries()
   return [
-    ...libraries.value.map((l, i) => ({ label: l.name, icon: l.icon || 'books', color: l.color, current: l.current, command: () => libClick(l), ...(S.can.manage && { more: libOptions(l), drop: 'lib:' + i, drag: (e, row) => dragLib(e, l, i, refreshLibMenus, row) }) })),
+    ...libraries.value.map((l, i) => ({ label: l.name, icon: l.icon || 'books', color: l.color, count: l.computer?.name, current: l.current, command: () => libClick(l), ...(S.can.app && { more: libOptions(l), ...(!l.computer && { drop: 'lib:' + i, drag: (e, row) => dragLib(e, l, i, refreshLibMenus, row) }) }) })),
     { separator: true },
     ...libAddItems(),
   ]
@@ -163,15 +165,15 @@ const mainItems = () => [
   // a phone's toolbar has no room for the Plugins button
   { label: t('sidebar.menu.plugins'), icon: 'puzzle-2', visible: S.phone && !!pluginEntries().length, items: S.phone ? pluginEntries() : [] },
   { separator: true },
-  { label: t('sidebar.menu.newWindow'), icon: 'app-window', visible: S.can.windows, command: () => newWindow() },
-  { label: t('sidebar.menu.onTop'), icon: 'pin', checked: S.onTop, visible: S.can.windows, command: toggleOnTop },
+  { label: t('sidebar.menu.newWindow'), icon: 'app-window', visible: S.can.app, command: () => newWindow() },
+  { label: t('sidebar.menu.onTop'), icon: 'pin', checked: S.onTop, visible: S.can.app, command: toggleOnTop },
   { separator: true },
   { label: t('sidebar.menu.exportJson'), icon: 'file-export', visible: S.can.files, command: () => exportSel('json') },
   { label: t('sidebar.menu.exportCsv'), icon: 'table-export', visible: S.can.files, command: () => exportSel('csv') },
   { label: t('sidebar.menu.exportSidecars'), icon: 'files', visible: S.can.files, command: () => exportSel('sidecar-folder') },
   { separator: true },
-  { label: t('sidebar.menu.signOut'), icon: 'logout', visible: remote, command: askSignOut },
-  { label: t('sidebar.menu.quit'), icon: 'power', shortcut: shortcutLabel(S.ui.keys, 'app.quit'), visible: S.can.windows, command: () => call('quit_app').catch((e) => toast(errorText(e), 'error')) },
+  { label: t('sidebar.menu.signOut'), icon: 'logout', visible: browser, command: askSignOut },
+  { label: t('sidebar.menu.quit'), icon: 'power', shortcut: shortcutLabel(S.ui.keys, 'app.quit'), visible: S.can.app, command: () => call('quit_app').catch((e) => toast(errorText(e), 'error')) },
 ]
 
 // a panel's filter is one of the filters, shown on the filter bar, not words in the search box
@@ -511,18 +513,19 @@ function dragFav(e, f, i) {
 // ---------------------------------------------------------------- libraries
 async function openFolderLibrary() {
   await flushUi()
-  if (await run('open_library_dialog')) location.reload()
+  if (await run('open_library_dialog')) startAnew()
 }
 function dragLib(e, l, i, placed, row) {
-  if (!S.can.manage) return
+  if (!S.can.app || l.computer) return
   beginDrag(e, {
     drop: (target, zone) => {
       const to = Number(target.split(':')[1])
-      const before = zone === 'before' ? libraries.value[to]?.path : libraries.value[to + 1]?.path
+      const next = libraries.value[zone === 'before' ? to : to + 1]
+      const before = next?.computer ? null : next?.path
       if (before === l.path) return
       call('library.place', { library: l.path, before: before ?? null }).then(refreshLibraries).then(placed).catch((err) => toast(errorText(err), 'error'))
     },
-  }, l.name, { sort: true, lift: row, accept: (t) => t.startsWith('lib:') && Number(t.split(':')[1]) !== i })
+  }, l.name, { sort: true, lift: row, accept: (t) => t.startsWith('lib:') && Number(t.split(':')[1]) !== i && !libraries.value[Number(t.split(':')[1])]?.computer })
 }
 function libClick(l) {
   if (l.current) return
@@ -530,7 +533,11 @@ function libClick(l) {
   else openLibrary(l.path).then(refreshLibraries)
 }
 const setLibLook = (l, what, value) => call('library.setLook', { library: l.path, [what]: value ?? '' }).then(refreshLibraries).catch((e) => toast(errorText(e), 'error'))
-const libOptions = (l) => [
+const libOptions = (l) => l.computer ? [
+  { label: t('sidebar.menu.openNewWindow'), icon: 'app-window', visible: !l.current && !l.openElsewhere, command: () => newWindow(l.path) },
+  { separator: true },
+  { label: t('sidebar.menu.removeFromList'), icon: 'playlist-x', visible: !l.current, command: () => forgetLibrary(l) },
+] : [
   { label: t('sidebar.menu.openNewWindow'), icon: 'app-window', disabled: !l.exists, visible: !l.current && !l.openElsewhere, command: () => newWindow(l.path) },
   { separator: true },
   renameItem(l),
@@ -540,13 +547,14 @@ const libOptions = (l) => [
   forgetItem(l),
 ]
 function libMenuFor(e, l) {
-  if (S.can.manage) openRow(e, libOptions(l))
+  if (S.can.app) openRow(e, libOptions(l))
 }
 // the open library's own look, for the switcher and the card
 const curLib = computed(() => libraries.value.find((l) => l.current) || {})
-const libAddItems = () => !S.can.manage ? [] : [
+const libAddItems = () => !S.can.app ? [] : [
   { label: t('sidebar.menu.newLibrary'), icon: 'library-plus', command: askNewLibrary },
   { label: t('sidebar.menu.openLibraryFolder'), icon: 'folder-open', command: openFolderLibrary },
+  { label: t('sidebar.menu.addNetworkLibrary'), icon: 'network', command: () => (S.dialogs.network = true) },
 ]
 
 // F2 with a smart folder selected
@@ -762,11 +770,12 @@ function railClick(e) {
 
   <template v-else-if="id === 'libraries'">
     <div class="head row"><span class="sec-toggle" @click="toggleSection"><span class="section-title">{{ $t('sidebar.sections.libraries', { n: libraries.length }) }}</span><AppIcon name="caret-right-filled" :size="11" class="sec-caret" :class="{ open: !closed }" /></span><span class="grow" />
-      <button v-if="S.can.manage" class="icon-btn mini" v-tooltip="$t('sidebar.tips.addLibrary')" @click="addLibMenu.toggle($event)"><AppIcon name="plus" :size="14" /></button></div>
+      <button v-if="S.can.app" class="icon-btn mini" v-tooltip="$t('sidebar.tips.addLibrary')" @click="addLibMenu.toggle($event)"><AppIcon name="plus" :size="14" /></button></div>
     <AppMenu ref="addLibMenu" :model="libAddItems" />
-    <div v-for="(l, i) in closed ? [] : libraries" :key="l.path" class="item" :class="{ active: l.current, dim: !l.exists }" :data-drop="'lib:' + i" v-tooltip.bottom="S.can.manage ? { value: String(l.path), showDelay: 600 } : undefined" @click="l.exists && libClick(l)" @pointerdown="dragLib($event, l, i)" @contextmenu.prevent="libMenuFor($event, l)">
+    <div v-for="(l, i) in closed ? [] : libraries" :key="l.path" class="item" :class="{ active: l.current, dim: !l.exists }" :data-drop="'lib:' + i" v-tooltip.bottom="S.can.app ? { value: l.computer ? $t('sidebar.tips.onComputer', { computer: l.computer.name }) : String(l.path), showDelay: 600 } : undefined" @click="l.exists && libClick(l)" @pointerdown="dragLib($event, l, i)" @contextmenu.prevent="libMenuFor($event, l)">
       <AppIcon :name="l.icon || 'books'" :size="18" :style="{ color: l.color || undefined }" />
       <span class="name">{{ l.name }}</span>
+      <AppIcon v-if="l.computer" name="network" :size="14" class="faint" />
       <AppIcon v-if="l.openElsewhere" name="app-window" :size="14" class="faint" v-tooltip="$t('sidebar.tips.openElsewhere')" />
     </div>
   </template>

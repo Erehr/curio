@@ -21,6 +21,7 @@ async function openExisting() {
     <p class="muted">{{ $t('library.welcome.about') }}</p>
     <button class="primary" @click="createLibrary"><AppIcon name="library-plus" :size="18" /> {{ $t('library.welcome.create') }}</button>
     <button class="secondary" @click="openExisting"><AppIcon name="folder-open" :size="18" /> {{ $t('library.welcome.open') }}</button>
+    <button class="secondary" @click="S.dialogs.network = true"><AppIcon name="network" :size="18" /> {{ $t('library.network.add') }}</button>
     <p class="faint small">{{ $t('library.welcome.drop') }} {{ S.startup.safeMode ? $t('library.welcome.safeMode') : '' }}</p>
   </div>
 </template>

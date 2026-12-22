@@ -1,16 +1,21 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import Button from 'openvue/button'
 import InputText from 'openvue/inputtext'
 import Message from 'openvue/message'
 import logo from '../../icons/logo.svg'
 import { S } from '../app/state.js'
-import { arrive, enterLibrary, signIn, signOut } from '../platform/webBridge.js'
+import { arrive, browser, enterLibrary, signIn, signOut } from '../platform/webBridge.js'
 import { errorText, saidText } from '../platform/ipc.js'
 import { t } from '../shared/i18n.js'
 import AppIcon from '../shared/AppIcon.vue'
+import { openPrefs } from '../app/preferences.js'
+import MacWindowButtons from '../app/MacWindowButtons.vue'
+import TheToasts from '../app/TheToasts.vue'
+import WindowControls from '../app/WindowControls.vue'
+import { openLibrary } from './lifecycle.js'
 
-// What a browser shows before a library: signing this device in, the libraries it may open, or why there is nothing to show.
+// What shows before a library on another computer does: in a browser signing this device in and the libraries it may open, in a window of Curio's the wait for that computer, and in both why there is nothing to show.
 const at = computed(() => S.remoteStart)
 const code = ref('')
 const name = ref(deviceName())
@@ -56,11 +61,20 @@ async function retry() {
   await look()
   busy.value = false
 }
+// a computer that was off or asleep may be back
+const AGAIN_MS = 10000
+const again = setInterval(() => at.value.step === 'problem' && at.value.error.code === 'unreachable' && !busy.value && !document.hidden && retry(), AGAIN_MS)
+onBeforeUnmount(() => clearInterval(again))
+
+// a window of Curio's can go on with another library
+const here = computed(() => S.libraries.find((l) => l.current))
+const others = computed(() => (browser ? [] : S.libraries.filter((l) => !l.current && l.exists && !l.openElsewhere)))
 
 onMounted(() => {
+  if (!browser) return
   document.title = 'Curio'
-  // a link from Settings › Sharing carries the invitation after the #, good for one use
-  const secret = location.hash.slice(1)
+  // a link from Settings › Sharing carries the invitation after the #, good for one use, and then what only Curio itself asks for
+  const secret = location.hash.slice(1).split('.')[0]
   if (secret) history.replaceState(null, '', location.pathname + location.search)
   if (at.value.step === 'signIn' && secret) enter(secret)
   else enterOnly()
@@ -68,7 +82,8 @@ onMounted(() => {
 </script>
 
 <template>
-  <main class="start">
+  <div v-if="!browser" class="start-bar" data-window-drag><MacWindowButtons v-if="S.lights" /></div>
+  <main class="start" :data-window-drag="browser ? null : ''">
     <img :src="logo" class="start-logo" alt="" />
 
     <form v-if="at.step === 'signIn'" class="start-part" @submit.prevent="enter(code)">
@@ -100,16 +115,32 @@ onMounted(() => {
       </div>
     </div>
 
+    <div v-else-if="at.step === 'wait'" class="start-part">
+      <h1>{{ here?.name }}</h1>
+      <p class="muted">{{ here ? $t('library.network.waiting', { computer: here.computer?.name }) : '' }}</p>
+    </div>
+
     <div v-else class="start-part">
       <h1>{{ $t('library.remote.cantOpen') }}</h1>
-      <p class="muted">{{ saidText(at.error.said, errorText(at.error)) }}</p>
+      <p class="muted">{{ at.error.code === 'not_shared' ? $t('library.network.notShared') : saidText(at.error.said, errorText(at.error)) }}</p>
       <Button :label="$t('library.remote.retry')" :disabled="busy" @click="retry" />
+      <template v-if="others.length">
+        <p class="muted">{{ $t('library.network.others') }}</p>
+        <button v-for="l in others" :key="l.path" class="start-library" @click="openLibrary(l.path)">
+          <AppIcon :name="l.icon || 'books'" :size="20" :style="{ color: l.color || undefined }" />
+          <span class="grow ellipsis">{{ l.name }}</span>
+          <AppIcon v-if="l.computer" name="network" :size="16" class="faint" />
+        </button>
+      </template>
+      <Button v-if="!browser" :label="$t('sidebar.menu.settings')" severity="secondary" text size="small" @click="openPrefs('sharing')" />
     </div>
   </main>
+  <template v-if="!browser"><WindowControls main /><TheToasts /></template>
 </template>
 
 <style scoped>
 .start { position: fixed; inset: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: center; justify-content: safe center; padding: calc(1.4rem * var(--g)); background: var(--bg); }
+.start-bar { position: fixed; z-index: 1; top: 0; left: 0; right: 0; display: flex; align-items: center; height: round(3.36rem, 1px); padding-left: var(--pane-pad); }
 .start-logo { width: round(5.03rem, 1px); height: round(5.03rem, 1px); margin-bottom: calc(1.12rem * var(--g)); }
 .start-part { display: flex; flex-direction: column; gap: calc(0.84rem * var(--g)); width: min(24rem, 100%); }
 h1 { margin: 0; font-size: 1.3rem; font-weight: 600; text-align: center; overflow-wrap: anywhere; }

@@ -1,7 +1,7 @@
 // The window's state, `S`, which components read and the modules beside them change, with its defaults.
 import { reactive, markRaw } from 'vue'
 import { DEFAULT_FOR, defaultDisplay } from '../layout/layouts.js'
-import { remote } from '../platform/webBridge.js'
+import { browser, remote } from '../platform/webBridge.js'
 
 export const DEFAULT_UI = () => ({
   themeMode: 'dark', darkTheme: 'Dark', lightTheme: 'Light',
@@ -76,14 +76,14 @@ export const S = reactive({
   ready: false,
   startup: {},
   libOpen: false,
-  // what this window can do beside showing the library, adding to it and editing its items: use the files, folders and programs of the computer with it, open other windows of Curio, manage the library and Curio itself, and open what plugins bring
+  // what this window can do beside showing the library, adding to it and editing its items: use the files, folders and programs of the computer with it, open its tools and plugins in windows of their own, manage it, and open what plugins bring; `app`: it is a window of Curio's, which has others, settings and libraries here
   can: {
-    files: !remote, windows: !remote, manage: !remote,
+    files: !remote, windows: !remote, manage: !remote, app: !browser,
     get plugins() {
       return !remote || !!(S.contrib.windows?.length || S.contrib.views?.length || S.contrib.actions?.length)
     },
   },
-  // a browser that has no library yet: the page to sign in or choose one (library/RemoteStart.vue)
+  // no library of another computer to show yet: the page to sign in, choose one or say why (library/RemoteStart.vue)
   remoteStart: null,
   // the computer with the library can't be reached right now
   linkLost: false,
@@ -135,7 +135,7 @@ export const S = reactive({
   copiedTags: null,
   // this window kept above the others
   onTop: false,
-  dialogs: { prefs: false, prefsTab: 'general', smart: null, libName: null, name: null, icon: null, confirm: null, choice: null, autoTag: null, action: null, examplePlugin: null },
+  dialogs: { prefs: false, prefsTab: 'general', smart: null, libName: null, network: false, name: null, icon: null, confirm: null, choice: null, autoTag: null, action: null, examplePlugin: null },
   // what F2 should start renaming in the sidebar or tag manager
   renameSide: null,
   // bumped when the list of libraries changed outside a library list

@@ -10,6 +10,8 @@ import { edit } from '../library/edits.js'
 import { run, toast } from './notify.js'
 import { openPicker, tagTint } from '../tags/tags.js'
 import { refreshLibraries } from '../library/lifecycle.js'
+import { startAnew } from '../platform/webBridge.js'
+import NetworkAdd from '../library/NetworkAdd.vue'
 import { refreshSidebar } from '../sidebar/sidebar.js'
 import { flushUi } from './preferences.js'
 import { call, errorText } from '../platform/ipc.js'
@@ -60,7 +62,7 @@ async function finishLibName() {
     }
   } else {
     await flushUi()
-    if (await run('new_library', { name, choose: true })) location.reload()
+    if (await run('new_library', { name, choose: true })) startAnew()
   }
 }
 
@@ -170,6 +172,8 @@ async function makeExample() {
       <Button :label="$t('common.cancel')" severity="secondary" @click="S.dialogs.examplePlugin = null" />
     </template>
   </Dialog>
+
+  <NetworkAdd v-if="S.dialogs.network" />
 
   <Dialog :visible="!!S.dialogs.libName" @update:visible="(v) => !v && (S.dialogs.libName = null)" modal :header="S.dialogs.libName?.mode === 'rename' ? $t('app.libName.rename') : $t('app.libName.new')" :style="{ width: '32.17rem' }">
     <template v-if="S.dialogs.libName">

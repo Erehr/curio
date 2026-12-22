@@ -308,8 +308,8 @@ fn describe(h: &mut HeaderMap, mime: &str, etag: &str, versioned: bool) {
     }
 }
 
-/// A file on disk, sent as it is read, whole or from where the player asked.
-pub(super) async fn file(path: &std::path::Path, mime: &str, versioned: bool, asked: &HeaderMap, using: Using) -> Response {
+/// A file on disk, sent as it is read, whole or from where the player asked; `held` is dropped with the answer.
+pub(super) async fn file(path: &std::path::Path, mime: &str, versioned: bool, asked: &HeaderMap, held: impl Send + 'static) -> Response {
     let Ok(mut f) = tokio::fs::File::open(path).await else { return StatusCode::NOT_FOUND.into_response() };
     let Ok(meta) = f.metadata().await else { return StatusCode::NOT_FOUND.into_response() };
     let len = meta.len();
@@ -330,7 +330,7 @@ pub(super) async fn file(path: &std::path::Path, mime: &str, versioned: bool, as
             return StatusCode::INTERNAL_SERVER_ERROR.into_response();
         }
         let parts = tokio_util::io::ReaderStream::with_capacity(f.take(count), 128 << 10).map(move |part| {
-            let _using = &using;
+            let _held = &held;
             part
         });
         let mut res = (status, Body::from_stream(parts)).into_response();

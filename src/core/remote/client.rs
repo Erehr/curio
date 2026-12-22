@@ -1,0 +1,752 @@
+//! Another computer's libraries in this computer's windows. The window works as it does in a browser and asks a door on this computer, `Door`, which finds the other one, knows it by its certificate and adds the sign-in, so no page ever holds that.
+
+use std::collections::HashMap;
+use std::error::Error as StdError;
+use std::future::Future;
+use std::net::Ipv4Addr;
+use std::path::PathBuf;
+use std::pin::Pin;
+use std::sync::{Arc, LazyLock};
+use std::task::{Context, Poll};
+use std::time::{Duration, Instant};
+
+use axum::body::{Body, Bytes};
+use axum::extract::{Path, Request, State};
+use axum::http::{header, HeaderMap, HeaderName, HeaderValue, Method, StatusCode, Uri};
+use axum::middleware::{self, Next};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{any, get};
+use axum::Json;
+use futures_util::stream::FuturesUnordered;
+use futures_util::StreamExt;
+use hyper::rt::{Read, ReadBufCursor, Write};
+use hyper::upgrade::OnUpgrade;
+use hyper_util::client::legacy::connect::{Connected, Connection, HttpConnector};
+use hyper_util::client::legacy::{Client, Error as SendError};
+use hyper_util::rt::{TokioExecutor, TokioIo, TokioTimer};
+use parking_lot::Mutex;
+use serde::Deserialize;
+use serde_json::{json, Value};
+use tokio::io::AsyncWriteExt;
+use tokio::net::TcpStream;
+use tokio_rustls::client::TlsStream;
+use tokio_rustls::rustls::pki_types::ServerName;
+use tokio_rustls::rustls::{CertificateError, ClientConfig, Error as TlsError};
+use tokio_rustls::TlsConnector;
+use tokio_util::sync::CancellationToken;
+use tower_service::Service;
+
+use crate::core::api::ApiError;
+use crate::core::model::mime_for_ext;
+use crate::core::remote::network::{self, id_ok, Computer, Shared};
+use crate::core::remote::router::{back, text, wants_websocket, CONTRACT, DOOR, NOT_PASSED, PREFIX};
+use crate::core::remote::{service, sharing, tls};
+use crate::core::said::Said;
+use crate::core::store::disk::rename_no_clobber;
+use crate::core::system::{logging, net};
+
+const CONNECT: Duration = Duration::from_secs(5);
+/// How long one address may take to say who is there.
+const HELLO: Duration = Duration::from_secs(8);
+/// How long the address that answered last is waited for before the others are asked too.
+const FIRST: Duration = Duration::from_millis(1200);
+/// How long a computer that wasn't found counts as such, so what a window asks together doesn't search one after another.
+const NOT_FOUND: Duration = Duration::from_secs(2);
+/// A computer that went to sleep or left the network is noticed after this long without a word.
+const QUIET: Duration = Duration::from_secs(10);
+const QUIET_AGAIN: Duration = Duration::from_secs(5);
+/// Bodies up to this size are kept to be sent again; larger ones pass through as they come.
+const KEPT_BODY: usize = 1 << 20;
+const MAX_ANSWER: usize = 4 << 20;
+
+/// What answers here and asks there. It lives as long as the process, so a connection one window made serves the next.
+pub(crate) fn runtime() -> &'static tokio::runtime::Runtime {
+    static ONE: LazyLock<tokio::runtime::Runtime> = LazyLock::new(|| tokio::runtime::Builder::new_multi_thread().worker_threads(2).thread_name("network").enable_all().build().expect("a runtime for the network"));
+    &ONE
+}
+
+// ---------------------------------------------------------------- connecting
+
+/// Curio's own addresses, `http` as people and browsers have them, are asked encrypted and for one certificate; `https` ones lead to a proxy or VPN that has a public one.
+#[derive(Clone)]
+struct Connector {
+    tcp: HttpConnector,
+    known: Arc<ClientConfig>,
+}
+
+/// An encrypted connection, as the client wants one.
+struct Line(TokioIo<TlsStream<TcpStream>>);
+
+impl Connector {
+    fn new(known: Arc<ClientConfig>) -> Connector {
+        let mut tcp = HttpConnector::new();
+        tcp.enforce_http(false);
+        tcp.set_nodelay(true);
+        tcp.set_connect_timeout(Some(CONNECT));
+        tcp.set_keepalive(Some(QUIET));
+        tcp.set_keepalive_interval(Some(QUIET_AGAIN));
+        tcp.set_keepalive_retries(Some(3));
+        Connector { tcp, known }
+    }
+}
+
+type BoxError = Box<dyn StdError + Send + Sync>;
+
+impl Service<Uri> for Connector {
+    type Response = Line;
+    type Error = BoxError;
+    type Future = Pin<Box<dyn Future<Output = Result<Line, BoxError>> + Send>>;
+
+    fn poll_ready(&mut self, cx: &mut Context<'_>) -> Poll<Result<(), BoxError>> {
+        self.tcp.poll_ready(cx).map_err(Into::into)
+    }
+
+    fn call(&mut self, to: Uri) -> Self::Future {
+        let own = to.scheme_str() != Some("https");
+        let known = if own { self.known.clone() } else { tls::vouched() };
+        let host = if own { "curio".to_string() } else { to.host().unwrap_or("").trim_matches(['[', ']']).to_string() };
+        let tcp = self.tcp.call(to);
+        Box::pin(async move {
+            let name = ServerName::try_from(host)?;
+            let line = tokio::time::timeout(CONNECT, TlsConnector::from(known).connect(name, tcp.await?.into_inner())).await??;
+            Ok(Line(TokioIo::new(line)))
+        })
+    }
+}
+
+impl Connection for Line {
+    fn connected(&self) -> Connected {
+        Connected::new()
+    }
+}
+
+impl Read for Line {
+    fn poll_read(mut self: Pin<&mut Self>, cx: &mut Context<'_>, buf: ReadBufCursor<'_>) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut self.0).poll_read(cx, buf)
+    }
+}
+
+impl Write for Line {
+    fn poll_write(mut self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &[u8]) -> Poll<std::io::Result<usize>> {
+        Pin::new(&mut self.0).poll_write(cx, buf)
+    }
+
+    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut self.0).poll_flush(cx)
+    }
+
+    fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut self.0).poll_shutdown(cx)
+    }
+
+    fn poll_write_vectored(mut self: Pin<&mut Self>, cx: &mut Context<'_>, bufs: &[std::io::IoSlice<'_>]) -> Poll<std::io::Result<usize>> {
+        Pin::new(&mut self.0).poll_write_vectored(cx, bufs)
+    }
+
+    fn is_write_vectored(&self) -> bool {
+        self.0.is_write_vectored()
+    }
+}
+
+type Caller = Client<Connector, Body>;
+
+fn caller(fingerprint: Option<String>) -> Caller {
+    Client::builder(TokioExecutor::new()).pool_timer(TokioTimer::new()).build(Connector::new(tls::knowing(fingerprint)))
+}
+
+// ---------------------------------------------------------------- finding a computer
+
+/// Why a computer wasn't found, the more telling reason last.
+#[derive(Clone, Copy, Debug, PartialEq, PartialOrd)]
+enum Unfound {
+    Silent,
+    /// Something answers that isn't this computer.
+    Other,
+    /// Something answers that doesn't have this computer's certificate.
+    Certificate,
+    /// Its Curio is of another time, by its `CONTRACT`.
+    Version(u32),
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub(crate) struct Hello {
+    product: String,
+    contract: u32,
+    pub(crate) id: String,
+    pub(crate) name: String,
+    signed_in: bool,
+    addresses: Vec<String>,
+}
+
+fn wrong_certificate(e: &(dyn StdError + 'static)) -> bool {
+    let mut at = Some(e);
+    while let Some(e) = at {
+        let inner = e.downcast_ref::<std::io::Error>().and_then(|io| io.get_ref()).and_then(|e| e.downcast_ref::<TlsError>()).or_else(|| e.downcast_ref::<TlsError>());
+        if matches!(inner, Some(TlsError::InvalidCertificate(CertificateError::ApplicationVerificationFailure))) {
+            return true;
+        }
+        at = e.source();
+    }
+    false
+}
+
+/// One answer that isn't passed on, whole.
+async fn fetch(client: &Caller, method: Method, url: &str, token: Option<&str>, body: Option<Value>) -> Result<(StatusCode, Value), Unfound> {
+    let mut req = Request::builder().method(method).uri(url);
+    if let Some(t) = token {
+        req = req.header(header::AUTHORIZATION, format!("Bearer {t}"));
+    }
+    if body.is_some() {
+        req = req.header(header::CONTENT_TYPE, "application/json");
+    }
+    let req = req.body(body.map_or(Body::empty(), |b| Body::from(b.to_string()))).map_err(|_| Unfound::Silent)?;
+    let whole = async {
+        let res = client.request(req).await.map_err(|e| if wrong_certificate(&e) { Unfound::Certificate } else { Unfound::Silent })?;
+        let status = res.status();
+        let bytes = axum::body::to_bytes(Body::new(res.into_body()), MAX_ANSWER).await.map_err(|_| Unfound::Silent)?;
+        Ok((status, serde_json::from_slice(&bytes).unwrap_or(Value::Null)))
+    };
+    tokio::time::timeout(HELLO, whole).await.unwrap_or(Err(Unfound::Silent))
+}
+
+async fn hello(client: &Caller, address: &str, id: Option<&str>, token: Option<&str>) -> Result<Hello, Unfound> {
+    let (_, answer) = fetch(client, Method::GET, &format!("{address}{PREFIX}/hello"), token, None).await?;
+    let there: Hello = serde_json::from_value(answer).map_err(|_| Unfound::Other)?;
+    if there.product != "Curio" || !id_ok(&there.id) || id.is_some_and(|id| id != there.id) {
+        return Err(Unfound::Other);
+    }
+    if there.contract != CONTRACT {
+        return Err(Unfound::Version(there.contract));
+    }
+    Ok(there)
+}
+
+/// Asks the first address, and soon the others too; whichever answers as it should is it.
+async fn find(client: &Caller, addresses: &[String], id: Option<&str>, token: Option<&str>) -> Result<(String, Hello), Unfound> {
+    let mut asked = FuturesUnordered::new();
+    let mut left = addresses.iter();
+    let mut why = Unfound::Silent;
+    let ask = |a: &String| {
+        let a = a.clone();
+        async move { (hello(client, &a, id, token).await, a) }
+    };
+    asked.extend(left.next().map(ask));
+    let others = tokio::time::sleep(FIRST);
+    tokio::pin!(others);
+    loop {
+        tokio::select! {
+            Some((got, address)) = asked.next() => match got {
+                Ok(there) => return Ok((address, there)),
+                Err(e) => {
+                    why = if e > why { e } else { why };
+                    asked.extend(left.by_ref().map(ask));
+                    if asked.is_empty() {
+                        return Err(why);
+                    }
+                }
+            },
+            _ = &mut others, if left.len() > 0 => asked.extend(left.by_ref().map(ask)),
+            else => return Err(why),
+        }
+    }
+}
+
+fn said(code: &str, id: &str, args: Value, text: String) -> ApiError {
+    ApiError::said(code, Said::new(id, args, text))
+}
+
+impl Unfound {
+    fn about(self, computer: &str) -> ApiError {
+        let args = json!({"computer": computer});
+        match self {
+            Unfound::Silent | Unfound::Other => said("unreachable", "errors.network.unreachable", args, format!("{computer} can't be reached. Make sure it is on, Curio is running there and both computers are on the same network or VPN.")),
+            Unfound::Certificate => said("unreachable", "errors.network.certificate", args, format!("{computer} can't be reached: another computer answers at its address, or Curio there was set up anew. In that case remove it under Settings > Network libraries and add it again.")),
+            Unfound::Version(theirs) if theirs > CONTRACT => said("version", "errors.network.updateHere", args, format!("{computer} has a newer Curio. Update Curio on this computer to open its libraries.")),
+            Unfound::Version(_) => said("version", "errors.network.updateThere", args, format!("{computer} has an older Curio. Update Curio there to open its libraries.")),
+        }
+    }
+}
+
+fn signed_out(computer: &str) -> ApiError {
+    said("sign_in", "errors.network.signedOut", json!({"computer": computer}), format!("{computer} no longer lets this computer in. Add its libraries again with a new link."))
+}
+
+/// The addresses to keep: those that lead only to the computer asked, `localhost` and its like, are of use on that one alone.
+fn worth_keeping(found: &str, given: Vec<String>) -> Vec<String> {
+    let local = |a: &str| url::Url::parse(a).ok().is_some_and(|u| matches!(u.host(), Some(url::Host::Ipv4(ip)) if ip.is_loopback()) || matches!(u.host(), Some(url::Host::Ipv6(ip)) if ip.is_loopback()) || u.host_str() == Some("localhost"));
+    let mut all = vec![found.to_string()];
+    all.extend(given.into_iter().filter(|a| a != found && (!local(a) || local(found))));
+    all
+}
+
+/// One computer as this process reaches it.
+pub(crate) struct Link {
+    client: Caller,
+    computer: Mutex<Computer>,
+    /// Where it answered last, until it doesn't.
+    at: Mutex<Option<String>>,
+    finding: tokio::sync::Mutex<Option<(Instant, ApiError)>>,
+    /// Ends what is open through this link.
+    over: CancellationToken,
+}
+
+impl Link {
+    pub(crate) fn new(computer: &Computer) -> Arc<Link> {
+        Arc::new(Link { client: caller(Some(computer.fingerprint.clone())), computer: Mutex::new(computer.clone()), at: Mutex::new(None), finding: Default::default(), over: CancellationToken::new() })
+    }
+
+    /// The address it answers on now. A new or returned one is found by asking all that are known.
+    pub(crate) async fn reach(&self) -> Result<String, ApiError> {
+        if let Some(at) = self.at.lock().clone() {
+            return Ok(at);
+        }
+        let mut finding = self.finding.lock().await;
+        if let Some(at) = self.at.lock().clone() {
+            return Ok(at);
+        }
+        if let Some((_, e)) = finding.as_ref().filter(|(when, _)| when.elapsed() < NOT_FOUND) {
+            return Err(e.clone());
+        }
+        let c = self.computer.lock().clone();
+        let found = find(&self.client, &c.addresses, Some(&c.id), Some(&c.token)).await.map_err(|e| e.about(&c.name)).and_then(|(at, there)| if there.signed_in { Ok((at, there)) } else { Err(signed_out(&c.name)) });
+        match found {
+            Ok((at, there)) => {
+                *finding = None;
+                *self.at.lock() = Some(at.clone());
+                self.learn(&at, there);
+                Ok(at)
+            }
+            Err(e) => {
+                *finding = Some((Instant::now(), e.clone()));
+                Err(e)
+            }
+        }
+    }
+
+    /// Notes what the computer says of itself: it may have moved, or been given a new name.
+    fn learn(&self, at: &str, there: Hello) {
+        let c = {
+            let mut c = self.computer.lock();
+            let addresses = worth_keeping(at, there.addresses);
+            if c.name == there.name && c.addresses == addresses {
+                return;
+            }
+            (c.name, c.addresses) = (there.name, addresses);
+            c.clone()
+        };
+        tokio::task::spawn_blocking(move || {
+            let saved = network::change(|n| {
+                if let Some(x) = n.computers.iter_mut().find(|x| x.id == c.id) {
+                    (x.name, x.addresses) = (c.name, c.addresses);
+                }
+                Ok(())
+            });
+            if let Err(e) = saved {
+                logging::warn(&e);
+            }
+        });
+    }
+
+    fn lost(&self, at: &str) {
+        let mut now = self.at.lock();
+        if now.as_deref() == Some(at) {
+            *now = None;
+        }
+    }
+
+    pub(crate) fn name(&self) -> String {
+        self.computer.lock().name.clone()
+    }
+
+    async fn ask(&self, method: Method, path: &str, body: Option<Value>) -> Result<Value, ApiError> {
+        let (name, token) = (self.name(), self.computer.lock().token.clone());
+        for again in [true, false] {
+            let at = self.reach().await?;
+            match fetch(&self.client, method.clone(), &format!("{at}{PREFIX}{path}"), Some(&token), body.clone()).await {
+                Ok((status, said)) if status.is_success() => return Ok(said),
+                Ok((StatusCode::UNAUTHORIZED, _)) => return Err(signed_out(&name)),
+                Ok((status, said)) => return Err(ApiError { code: said["code"].as_str().unwrap_or("failed").into(), message: said["message"].as_str().map_or_else(|| format!("{name} answered {status}"), String::from), said: vec![] }),
+                Err(e) => {
+                    self.lost(&at);
+                    if !again {
+                        return Err(e.about(&name));
+                    }
+                }
+            }
+        }
+        unreachable!("the second try answers either way")
+    }
+
+    /// Saves the file at `path` in `folder`, under the name it has there or the next free one.
+    pub(crate) async fn save(&self, path: &str, folder: &std::path::Path) -> Result<(), ApiError> {
+        let (name, token) = (self.name(), self.computer.lock().token.clone());
+        let at = self.reach().await?;
+        let req = Request::builder().uri(format!("{at}{PREFIX}{path}")).header(header::AUTHORIZATION, format!("Bearer {token}")).body(Body::empty()).map_err(|e| e.to_string())?;
+        let res = self.client.request(req).await.map_err(|e| {
+            self.lost(&at);
+            unsent(&e, &name)
+        })?;
+        if !res.status().is_success() {
+            return Err(format!("{name} answered {}", res.status()).into());
+        }
+        let file = text(res.headers(), header::CONTENT_DISPOSITION).and_then(|v| v.split("filename*=UTF-8''").nth(1)).and_then(net::percent_decode_strict).map(|n| crate::core::import::sanitize_name(&n)).filter(|n| !n.is_empty()).ok_or("The file came without a name")?;
+        // beside where it is to be, and in its place only once it is whole
+        let part = folder.join(format!(".{}.part", uuid::Uuid::new_v4().simple()));
+        let written = write_whole(&part, res.into_body(), &name).await;
+        let placed = match written {
+            Ok(()) => {
+                let (part, to) = (part.clone(), folder.join(file));
+                tokio::task::spawn_blocking(move || settle(&part, &to).map_err(|e| ApiError::from(format!("Couldn't save {}: {e}", to.display())))).await.map_err(|e| ApiError::from(e.to_string()))?
+            }
+            Err(e) => Err(e),
+        };
+        if placed.is_err() {
+            let _ = tokio::fs::remove_file(&part).await;
+        }
+        placed
+    }
+
+    /// The libraries it shares with this one now.
+    pub(crate) async fn libraries(&self) -> Result<Vec<Shared>, ApiError> {
+        let list = self.ask(Method::GET, "/libraries", None).await?;
+        let mut there: Vec<Shared> = serde_json::from_value(list).map_err(|e| e.to_string())?;
+        there.retain(|l| id_ok(&l.id));
+        there.iter_mut().for_each(Shared::received);
+        Ok(there)
+    }
+
+    /// Signs this computer out there.
+    pub(crate) async fn leave(&self) -> Result<(), ApiError> {
+        self.ask(Method::POST, "/leave", None).await.map(|_| ())
+    }
+}
+
+/// Gives a finished file its name, or the next free one numbered from 2.
+fn settle(part: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
+    let (stem, ext) = (to.file_stem().unwrap_or_default().to_string_lossy(), to.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default());
+    let mut names = std::iter::once(to.to_path_buf()).chain((2..).map(|n| to.with_file_name(format!("{stem} ({n}){ext}"))));
+    loop {
+        match rename_no_clobber(part, &names.next().unwrap_or_default()) {
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            done => return done,
+        }
+    }
+}
+
+async fn write_whole(to: &std::path::Path, body: hyper::body::Incoming, computer: &str) -> Result<(), ApiError> {
+    let failed = |e: std::io::Error| ApiError::from(format!("Couldn't save the file: {e}"));
+    let mut file = tokio::fs::File::create(to).await.map_err(failed)?;
+    let mut parts = Body::new(body).into_data_stream();
+    while let Some(part) = parts.next().await {
+        let part = part.map_err(|_| Unfound::Silent.about(computer))?;
+        file.write_all(&part).await.map_err(failed)?;
+    }
+    file.flush().await.map_err(failed)
+}
+
+// ---------------------------------------------------------------- signing in
+
+/// Someone's computer before it is known: what a link says of it, or what was found at an address.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Met {
+    pub(crate) address: String,
+    /// The certificate it has to have. None where a public one vouches for the address.
+    pub(crate) fingerprint: Option<String>,
+    /// The link's invitation.
+    pub(crate) secret: Option<String>,
+}
+
+fn not_curio(address: &str) -> ApiError {
+    said("unreachable", "errors.network.notCurio", json!({"address": address}), format!("No shared libraries were found at {address}. Make sure Curio is running there and \"Settings\" > \"Sharing\" is on."))
+}
+
+/// What was typed or pasted: a link of Settings › Sharing, or an address with or without its port.
+pub(crate) fn met(given: &str) -> Result<Met, ApiError> {
+    let given = given.trim();
+    let bad = || said("bad_request", "errors.network.badAddress", json!({"address": given}), format!("{given} isn't a link or an address"));
+    // an address alone is one of Curio's own
+    let bare = !given.contains("://");
+    let mut at = url::Url::parse(&if bare { format!("http://{given}") } else { given.to_string() }).map_err(|_| bad())?;
+    if !matches!(at.scheme(), "http" | "https") || at.host_str().is_none_or(str::is_empty) {
+        return Err(bad());
+    }
+    if bare && at.port().is_none() {
+        at.set_port(Some(sharing::PORT)).map_err(|_| bad())?;
+    }
+    let (secret, fingerprint) = match at.fragment().unwrap_or("").split_once('.') {
+        Some((s, f)) => (Some(s.to_string()), Some(f.to_string())),
+        None => (at.fragment().filter(|f| !f.is_empty()).map(String::from), None),
+    };
+    Ok(Met { address: at.origin().ascii_serialization(), fingerprint: fingerprint.filter(|_| at.scheme() == "http"), secret })
+}
+
+/// The certificate at an address, for the person to compare with what that computer shows.
+async fn certificate_at(address: &str) -> Option<String> {
+    let to: Uri = address.parse().ok()?;
+    let line = Connector::new(tls::knowing(None)).call(to).await.ok()?;
+    let certificate = line.0.inner().get_ref().1.peer_certificates()?.first()?.to_vec();
+    Some(tls::fingerprint(&certificate))
+}
+
+/// Who is at an address, with the certificate to expect from then on.
+pub(crate) async fn look_up(mut met: Met) -> Result<(Met, Hello), ApiError> {
+    if met.fingerprint.is_none() && met.address.starts_with("http:") {
+        met.fingerprint = Some(certificate_at(&met.address).await.ok_or_else(|| not_curio(&met.address))?);
+    }
+    let there = hello(&caller(met.fingerprint.clone()), &met.address, None, None).await.map_err(|e| if matches!(e, Unfound::Version(_)) { e.about(&met.address) } else { not_curio(&met.address) })?;
+    if there.id == sharing::load().hub {
+        return Err(said("bad_request", "errors.network.thisComputer", Value::Null, "This is the computer you are on. Its libraries are already in your list.".into()));
+    }
+    Ok((met, there))
+}
+
+/// Signs this computer in with an invitation's secret or code. It is known here from then on, with the libraries it shares.
+pub(crate) async fn pair(met: Met, code: &str) -> Result<Computer, ApiError> {
+    let (met, there) = look_up(met).await?;
+    let asked = json!({"code": code, "name": sharing::load().shown_name(), "app": true});
+    let (status, answer) = fetch(&caller(met.fingerprint.clone()), Method::POST, &format!("{}{PREFIX}/pair", met.address), None, Some(asked)).await.map_err(|e| e.about(&there.name))?;
+    let token = match (answer["token"].as_str(), answer["code"].as_str()) {
+        (Some(t), _) if status.is_success() => t.to_string(),
+        (_, Some("wrong_code")) => {
+            let left = answer["left"].as_u64().unwrap_or(0);
+            return Err(said("wrong_code", "errors.network.wrongCode", json!({"count": left}), format!("That isn't the code shown. {left} {} left.", if left == 1 { "try" } else { "tries" })));
+        }
+        (_, Some("no_invite")) => return Err(said("no_invite", "errors.network.noInvite", Value::Null, "The invitation is no longer valid. Choose \"Add device\" there again for a new one.".into())),
+        // a proxy that doesn't say it was asked over https is taken for a plain connection
+        (_, Some("not_allowed")) => return Err(said("not_allowed", "errors.network.plain", json!({"address": met.address}), format!("{} doesn't pass on that it was asked over https. Set its \"X-Forwarded-Proto\" header, or use the computer's own address.", met.address))),
+        _ => return Err(answer["message"].as_str().map_or_else(|| format!("{} answered {status}", there.name), String::from).into()),
+    };
+    let device = answer["device"].as_str().unwrap_or_default().to_string();
+    let addresses = serde_json::from_value(answer["addresses"].clone()).unwrap_or_default();
+    // through a proxy the certificate wasn't seen, but its own addresses are of use too
+    let fingerprint = met.fingerprint.or_else(|| answer["fingerprint"].as_str().map(String::from)).unwrap_or_default();
+    let mut new = Computer::new(there.id, there.name, fingerprint, worth_keeping(&met.address, addresses));
+    (new.token, new.device) = (token, device);
+    new.libraries = Link::new(&new).libraries().await?;
+    let saved = new.clone();
+    let before = tokio::task::spawn_blocking(move || {
+        network::change(|n| {
+            let before = n.computers.iter().position(|c| c.id == saved.id).map(|i| n.computers.remove(i));
+            n.computers.push(saved);
+            Ok(before)
+        })
+    });
+    // the sign-in it had before is of no more use there
+    if let Some(old) = before.await.map_err(|e| e.to_string())?? {
+        tokio::spawn(async move { Link::new(&old).leave().await });
+    }
+    Ok(new)
+}
+
+// ---------------------------------------------------------------- the door
+
+/// Where the window finds libraries of other computers, on this computer alone. Its addresses are secret: whoever knows one is let in.
+pub(crate) struct Door {
+    port: u16,
+    rooms: Arc<Rooms>,
+}
+
+/// Tried in this order, so each window mostly has the same one as the last time and what the web view kept stays of use.
+const PORTS: std::ops::Range<u16> = 41736..41746;
+
+struct Rooms {
+    secret: String,
+    /// The door's own address, where plugins' pages are.
+    origin: HeaderValue,
+    links: Mutex<HashMap<String, Arc<Link>>>,
+    /// The computer whose library is open.
+    current: Mutex<Option<String>>,
+    /// Files of this computer the window may read to send them.
+    files: Mutex<HashMap<String, PathBuf>>,
+}
+
+type AtDoor = State<Arc<Rooms>>;
+
+impl Door {
+    pub(crate) fn open() -> Result<Door, String> {
+        let mut secret = network::load().door;
+        if secret.len() < 32 {
+            secret = network::change(|n| {
+                if n.door.len() < 32 {
+                    n.door = format!("{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple());
+                }
+                Ok(n.door.clone())
+            })?;
+        }
+        let listener = PORTS.chain([0]).find_map(|p| std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, p)).ok()).ok_or("No free port on this computer for network libraries")?;
+        listener.set_nonblocking(true).map_err(|e| e.to_string())?;
+        let port = listener.local_addr().map_err(|e| e.to_string())?.port();
+        let origin = HeaderValue::from_str(&format!("http://127.0.0.1:{port}")).map_err(|e| e.to_string())?;
+        let rooms = Arc::new(Rooms { secret, origin, links: Default::default(), current: Default::default(), files: Default::default() });
+        let app = axum::Router::new()
+            .route("/curio/page/{*path}", any(page))
+            .route("/curio/ui/{*file}", get(kit))
+            .route("/{secret}/file/{key}", get(own_file))
+            .route("/{secret}/{computer}/r/v1/{*rest}", any(room))
+            .layer(middleware::from_fn(let_in))
+            .with_state(rooms.clone());
+        let _in = runtime().enter();
+        let listener = tokio::net::TcpListener::from_std(listener).map_err(|e| e.to_string())?;
+        runtime().spawn(async move {
+            if let Err(e) = axum::serve(listener, app).await {
+                logging::error(&format!("the door to network libraries closed: {e}"));
+            }
+        });
+        Ok(Door { port, rooms })
+    }
+
+    /// What the window asks of this computer's libraries begins with.
+    pub(crate) fn address(&self) -> String {
+        format!("http://127.0.0.1:{}/{}", self.port, self.rooms.secret)
+    }
+
+    pub(crate) fn link(&self, computer: &Computer) -> Arc<Link> {
+        let mut links = self.rooms.links.lock();
+        if let Some(l) = links.get(&computer.id).filter(|l| l.computer.lock().token == computer.token) {
+            return l.clone();
+        }
+        let new = Link::new(computer);
+        if let Some(old) = links.insert(computer.id.clone(), new.clone()) {
+            old.over.cancel();
+        }
+        new
+    }
+
+    /// The window is on a library of this computer from now on; what it had open of another ends.
+    pub(crate) fn enter(&self, computer: Option<&str>) {
+        *self.rooms.current.lock() = computer.map(String::from);
+        self.rooms.files.lock().clear();
+        self.rooms.links.lock().retain(|id, l| {
+            let stays = Some(id.as_str()) == computer;
+            if !stays {
+                l.over.cancel();
+            }
+            stays
+        });
+    }
+
+    /// An address the window can read a file of this computer from, for as long as it stays on the library.
+    pub(crate) fn file(&self, path: PathBuf) -> String {
+        let key = uuid::Uuid::new_v4().simple().to_string();
+        self.rooms.files.lock().insert(key.clone(), path);
+        format!("{}/file/{key}", self.address())
+    }
+}
+
+const PRIVATE_NETWORK: HeaderName = HeaderName::from_static("access-control-allow-private-network");
+/// Who may show plugins' pages in a frame: this program's own windows, whose address differs between systems.
+const WINDOWS: &str = "frame-ancestors tauri://localhost http://tauri.localhost https://tauri.localhost";
+
+/// The window's page has another origin than the door, so the browser asks whether it may read what it gets.
+async fn let_in(req: Request, next: Next) -> Response {
+    let mut res = if req.method() == Method::OPTIONS { StatusCode::NO_CONTENT.into_response() } else { next.run(req).await };
+    let h = res.headers_mut();
+    for (name, value) in [(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*"), (header::ACCESS_CONTROL_ALLOW_METHODS, "*"), (header::ACCESS_CONTROL_ALLOW_HEADERS, "*"), (header::ACCESS_CONTROL_EXPOSE_HEADERS, "*"), (header::ACCESS_CONTROL_MAX_AGE, "7200"), (PRIVATE_NETWORK, "true"), (HeaderName::from_static("cross-origin-resource-policy"), "cross-origin")] {
+        h.insert(name, HeaderValue::from_static(value));
+    }
+    res
+}
+
+async fn room(State(d): AtDoor, Path((secret, computer, _)): Path<(String, String, String)>, req: Request) -> Response {
+    let link = d.links.lock().get(&computer).cloned();
+    let (Some(link), true) = (link, secret == d.secret) else { return StatusCode::NOT_FOUND.into_response() };
+    let path = req.uri().path_and_query().map_or("", |p| p.as_str());
+    let path = path.splitn(4, '/').nth(3).map(|p| format!("/{p}")).unwrap_or_default();
+    through(&d, &link, path, req).await
+}
+
+/// A plugin's page. Its address says which device it is for, and with that whose it is.
+async fn page(State(d): AtDoor, Path(path): Path<String>, req: Request) -> Response {
+    let device = path.split('/').nth(1).and_then(|key| key.split('.').next()).unwrap_or("").to_string();
+    let link = d.links.lock().values().find(|l| l.computer.lock().device == device && !device.is_empty()).cloned();
+    let Some(link) = link else { return StatusCode::NOT_FOUND.into_response() };
+    let path = req.uri().path_and_query().map_or("", |p| p.as_str()).to_string();
+    let mut res = through(&d, &link, path, req).await;
+    let own = format!("frame-ancestors {}", d.origin.to_str().unwrap_or(""));
+    let policy = text(res.headers(), header::CONTENT_SECURITY_POLICY).filter(|p| p.contains(&own)).and_then(|p| HeaderValue::from_str(&p.replace(&own, WINDOWS)).ok());
+    if let Some(p) = policy {
+        res.headers_mut().insert(header::CONTENT_SECURITY_POLICY, p);
+    }
+    res
+}
+
+/// What plugins' pages share comes from the computer they do.
+async fn kit(State(d): AtDoor, req: Request) -> Response {
+    let link = d.current.lock().as_ref().and_then(|c| d.links.lock().get(c).cloned());
+    let Some(link) = link else { return StatusCode::NOT_FOUND.into_response() };
+    let path = req.uri().path_and_query().map_or("", |p| p.as_str()).to_string();
+    through(&d, &link, path, req).await
+}
+
+async fn own_file(State(d): AtDoor, Path((secret, key)): Path<(String, String)>, headers: HeaderMap) -> Response {
+    let path = d.files.lock().get(&key).cloned();
+    let (Some(path), true) = (path, secret == d.secret) else { return StatusCode::NOT_FOUND.into_response() };
+    let mime = mime_for_ext(&path.extension().unwrap_or_default().to_string_lossy().to_lowercase());
+    service::file(&path, mime, false, &headers, ()).await
+}
+
+fn refuse(e: &ApiError) -> Response {
+    (StatusCode::BAD_GATEWAY, Json(e)).into_response()
+}
+
+/// Passes a request on to the computer and its answer back. What only reads, or never left, is asked once more after the computer was looked for again.
+async fn through(d: &Rooms, link: &Link, path: String, req: Request) -> Response {
+    let websocket = wants_websocket(req.headers());
+    let (mut asked, body) = req.into_parts();
+    let from_window = asked.extensions.remove::<OnUpgrade>().filter(|_| websocket);
+    let small = text(&asked.headers, header::CONTENT_LENGTH).map_or(!asked.headers.contains_key(header::TRANSFER_ENCODING), |n| n.parse().is_ok_and(|n: usize| n <= KEPT_BODY));
+    let (kept, mut streamed) = if small {
+        let Ok(b) = axum::body::to_bytes(body, KEPT_BODY).await else { return StatusCode::BAD_REQUEST.into_response() };
+        (b, None)
+    } else {
+        (Bytes::new(), Some(body))
+    };
+    let token = link.computer.lock().token.clone();
+    for again in [small, false] {
+        let at = match link.reach().await {
+            Ok(at) => at,
+            Err(e) => return refuse(&e),
+        };
+        let body = streamed.take().unwrap_or_else(|| Body::from(kept.clone()));
+        let Ok(mut onward) = Request::builder().method(asked.method.clone()).uri(format!("{at}{path}")).body(body) else { return StatusCode::BAD_REQUEST.into_response() };
+        let h = onward.headers_mut();
+        for (name, value) in &asked.headers {
+            // where the window's page is says nothing there
+            if !NOT_PASSED.contains(name) && name != header::ORIGIN && name != header::REFERER {
+                h.append(name.clone(), value.clone());
+            }
+        }
+        if !small {
+            if let Some(n) = asked.headers.get(header::CONTENT_LENGTH) {
+                h.insert(header::CONTENT_LENGTH, n.clone());
+            }
+        }
+        if websocket {
+            h.insert(header::CONNECTION, HeaderValue::from_static("Upgrade"));
+            h.insert(header::UPGRADE, HeaderValue::from_static("websocket"));
+        }
+        let Ok(bearer) = HeaderValue::from_str(&format!("Bearer {token}")) else { return StatusCode::BAD_REQUEST.into_response() };
+        h.insert(header::AUTHORIZATION, bearer);
+        h.insert(DOOR, d.origin.clone());
+        match link.client.request(onward).await {
+            // said here, since only this end knows the computer by its name
+            Ok(res) if res.status() == StatusCode::UNAUTHORIZED => return (StatusCode::UNAUTHORIZED, Json(signed_out(&link.name()))).into_response(),
+            Ok(res) => return back(res, from_window, link.over.clone()),
+            Err(e) => {
+                link.lost(&at);
+                if !(again && (e.is_connect() || asked.method.is_safe())) {
+                    return refuse(&unsent(&e, &link.name()));
+                }
+            }
+        }
+    }
+    StatusCode::BAD_GATEWAY.into_response()
+}
+
+fn unsent(e: &SendError, computer: &str) -> ApiError {
+    if e.is_connect() {
+        return if wrong_certificate(e) { Unfound::Certificate } else { Unfound::Silent }.about(computer);
+    }
+    said("unreachable", "errors.network.lost", json!({"computer": computer}), format!("The connection to {computer} ended before it answered, so what you asked for may have been done."))
+}

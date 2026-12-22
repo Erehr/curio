@@ -1,10 +1,10 @@
-// Plugins' pages in a browser: where they come from, what they ask of the library's computer (src/core/remote/pages.rs) and of this page's window, and the events they follow. webBridge.js puts these in the place of the shell's commands.
+// Plugins' pages of a library on another computer: where they come from, what they ask of the library's computer (src/core/remote/pages.rs) and of this page's window, and the events they follow. webBridge.js puts these in the place of the shell's commands.
 
 const FOLLOW_AGAIN_MS = 3000
 /** Items a selection's event names at most, as src/desktop/reads.rs has it. */
 const SELECTION_TOLD = 1000
 
-export function pagesFor({ base: root, library, opened, addresses, uids, refused, unreachable, emit, hears, open }) {
+export function pagesFor({ base: root, origin, socket, library, opened, addresses, uids, refused, unreachable, emit, hears, open }) {
   const under = (plugin) => `${root}/plugin/${encodeURIComponent(plugin)}`
 
   // where each plugin's files come from, for this device
@@ -12,7 +12,7 @@ export function pagesFor({ base: root, library, opened, addresses, uids, refused
   async function find(plugins) {
     for (const id of bases.keys()) if (!plugins.includes(id)) bases.delete(id)
     const wanted = plugins.filter((id) => !bases.has(id))
-    if (wanted.length) for (const [id, path] of Object.entries(await addresses(wanted))) bases.set(id, location.origin + path)
+    if (wanted.length) for (const [id, path] of Object.entries(await addresses(wanted))) bases.set(id, origin + path)
   }
   const base = (plugin) => bases.get(plugin) ?? null
 
@@ -25,7 +25,7 @@ export function pagesFor({ base: root, library, opened, addresses, uids, refused
 
   // ---------------------------------------------------------------- calls
 
-  // questions to this page's window, put as the shell puts them (app/windowRequests.js), by id
+  // questions to this page's window, put as the shell puts them (app/windowRequests.js), by id; below zero, so the shell's own have others
   const waiting = new Map()
   let last = 0
   async function askWindow({ op, args }) {
@@ -33,7 +33,7 @@ export function pagesFor({ base: root, library, opened, addresses, uids, refused
     if (op === 'item.window') return await open.items(args), { ok: {} }
     if (!hears('api-window')) return { error: { code: 'no_window', message: 'This window answers no questions' } }
     return new Promise((ok) => {
-      waiting.set(++last, ok)
+      waiting.set(--last, ok)
       emit('api-window', { id: last, op, args, to: 'main' })
     })
   }
@@ -51,7 +51,7 @@ export function pagesFor({ base: root, library, opened, addresses, uids, refused
       const r = await fetch(`${under(plugin)}/call`, init).catch(() => null)
       if (!r) return { error: unreachable() }
       if (r.ok && r.headers.has('X-Curio-File')) {
-        const key = String(++last)
+        const key = String(--last)
         files.set(key, r)
         return { file: { key, type: r.headers.get('Content-Type') } }
       }
@@ -71,12 +71,12 @@ export function pagesFor({ base: root, library, opened, addresses, uids, refused
   const followers = new Map()
 
   function follow(sub, plugin, filter) {
-    const url = `${location.origin.replace(/^http/, 'ws')}${under(plugin)}/events?filter=${encodeURIComponent(JSON.stringify(filter))}`
+    const url = `${under(plugin)}/events?filter=${encodeURIComponent(JSON.stringify(filter))}`
     return new Promise((answer) => {
       const f = { names: filter.events, socket: null, retry: null }
       followers.set(sub, f)
       const connect = () => {
-        f.socket = new WebSocket(url)
+        f.socket = socket(url)
         f.socket.onmessage = ({ data }) => {
           const e = JSON.parse(data)
           if (e.ready) return answer({ ok: {} })

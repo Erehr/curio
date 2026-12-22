@@ -1,6 +1,6 @@
 # Other devices
 
-Open libraries of this computer in a browser on your phone, tablet or another computer. The library stays where it is: the other device shows Curio's own window, reads thumbnails and files as it needs them and sends edits and new files back. Every open window follows a change within a moment, on this computer and on the others.
+Open libraries of this computer in a browser on your phone, tablet or another computer, or in Curio on another computer. The library stays where it is: the other device shows Curio's own window, reads thumbnails and files as it needs them and sends edits and new files back. Every open window follows a change within a moment, on this computer and on the others.
 
 Sharing is off until you turn it on. While it is off, Curio listens for nothing.
 
@@ -28,11 +28,32 @@ A device signed in over the home network needs a new code after 30 days, since t
 
 To take a device's access away, choose **Remove** beside it. It loses what it has open within a second or two. The device can also sign itself out with **Main menu › Sign out**.
 
+## Open a library of another computer
+
+With Curio on both computers you don't need a browser. The other computer's libraries are in the same list as your own and open in the same windows.
+
+1. On the computer with the library, turn on sharing and choose **Add device** in **Settings › Sharing**.
+2. On your computer choose **Library switcher › Add network library**, or **Add network library** on the Welcome screen.
+3. Type the address shown on the first computer, such as `192.168.1.20`, and choose **Connect**. The port is needed only when it isn't 41735. If you can send yourself the sign-in link, paste it instead and skip the next step.
+4. Compare the fingerprint shown on both computers and type the six-digit code. A different fingerprint means that another computer answered.
+
+All libraries that computer shares join your list, marked with a network icon. **Settings › Sharing › Network libraries** shows the computers you added. Turn a library off there to leave it out of the list, or remove a computer to sign out of it.
+
+Unlike a browser over the home network, Curio always encrypts this connection, and the sign-in doesn't end after 30 days. It works at home, through a VPN and through a **Secure address**, and tries the addresses it knows until one answers.
+
+A window on a network library does what a browser does, listed below, with your own settings, themes and window buttons. You can also:
+
+- Drop files and folders on it from your computer, or paste them.
+- Save the originals of several assets at once with **Download** in their menu.
+- Open assets in windows of their own, and other libraries in windows beside it.
+
+If the other computer can't be reached, the window says so, tries again every few seconds and offers your other libraries. Switching to a library that can't be reached leaves the current one open.
+
 ## What a device can do
 
-| | In the browser |
+| | In the browser or a window on a network library |
 |---|---|
-| Browse, search, filter, sort, change the layout and theme | Yes. Layout, theme and shortcuts are kept in that browser |
+| Browse, search, filter, sort, change the layout and theme | Yes. Layout, theme and shortcuts are kept on that device |
 | View images, video, sound, documents, books, comics and 3D models | Yes. Formats the browser can't show are converted on this computer |
 | Rename, rate, tag, annotate, organize in folders, use the trash | Yes |
 | Add files, folders and links | Yes. See [Add files from a device](#add-files-from-a-device) |
@@ -100,9 +121,10 @@ If the connection is lost, the page keeps what it shows, says that the computer 
 ## Security
 
 - Only addresses of a home network, a VPN or this computer itself are answered. Curio opens no port in your router and uses no server on the internet.
+- Curio on another computer recognizes this one by a certificate made here when sharing was first turned on, and connects to no other. Restoring Curio's settings folder keeps it. Without it, each computer has to be added again.
 - Every device has a sign-in of its own. Curio keeps only its hash, in `sharing.json` beside its settings, never inside a library.
 - Pages of other sites can't use a device's sign-in, and neither can plugins.
-- The connection over **Home network** isn't encrypted. Someone on the same network could read what is sent, including the sign-in. Use it at home, not in a café or an office.
+- The connection of a browser over **Home network** isn't encrypted. Someone on the same network could read what is sent, including the sign-in. Use it at home, not in a café or an office.
 
 ## Away from home
 
@@ -126,6 +148,8 @@ Curio can't be reached from the internet by itself, and its port shouldn't be fo
 | **Can't start** beside **Share libraries** | Another program uses the port. Change **Port** in **Settings › Sharing** |
 | The device's browser can't find the address | Check that both devices are on the same network, that **Home network** is on and that the firewall allows Curio. Guest networks often keep devices apart |
 | "The computer with this library can't be reached" | The computer sleeps or Curio isn't running |
+| "Another computer answers at its address" | The network gave the address to another device, or Curio's settings there were reset. In the second case remove the computer under **Network libraries** and add it again |
+| "Update Curio" | The two computers have versions that don't work together. Update the one named |
 | The device asks to sign in again | Its sign-in ended or was removed. Choose **Add device** again |
 
 ## Related

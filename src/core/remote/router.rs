@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 use std::fs::File;
-use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::net::Ipv4Addr;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
@@ -30,6 +30,7 @@ use crate::core::plugins::pages::page_id_ok;
 use crate::core::remote::pages::{BASE, MAX_WRITE};
 use crate::core::remote::service::{gzip, takes_gzip, TOKEN};
 use crate::core::remote::sharing::{self, Device, Refused, Sharing};
+use crate::core::remote::tls::{Entrance, Peer};
 use crate::core::system::{app_dirs, logging, net};
 
 /// A process that can give other devices the window.
@@ -39,10 +40,12 @@ pub(crate) trait Hub: api::Host {
 }
 
 /// The version of the routes here and in `service`, raised only when an installed app of the release before could no longer use them.
-const CONTRACT: u32 = 1;
-const PREFIX: &str = "/r/v1";
+pub(crate) const CONTRACT: u32 = 1;
+pub(super) const PREFIX: &str = "/r/v1";
 /// Where plugins' pages are, and what they share: `curio.js` and the styles of `web/src/shared/curio.css`.
 const PAGES: &str = "/curio/page/";
+/// Where Curio on the device itself passes requests on from (`client::Door`), which is the address a plugin's page has there.
+pub(super) const DOOR: HeaderName = HeaderName::from_static("x-curio-door");
 /// The largest body passed on: a call's arguments (`service::MAX_CALL`).
 const MAX_BODY: usize = 32 << 20;
 /// How often what devices have open is held against the settings.
@@ -82,7 +85,11 @@ impl Drop for Serving {
 impl Sharer {
     /// Starts, moves or stops answering as the settings say. The process that answers may end at any time, so every process that may take over calls this every few seconds.
     pub(crate) fn keep(&self, host: impl FnOnce() -> Arc<dyn Hub>) {
-        let s = sharing::load();
+        let mut s = sharing::load();
+        // sharing turned on by a Curio that had no certificate yet
+        if s.on && s.identity.is_none() && sharing::change(|_| Ok(())).is_ok() {
+            s = sharing::load();
+        }
         let mut serving = self.serving.lock();
         if serving.as_ref().is_some_and(|r| !s.on || r.port != s.port() || r.network != s.network) {
             serving.take();
@@ -104,7 +111,6 @@ impl Sharer {
                 *self.problem.lock() = None;
             }
             Err(e) => {
-                let e = e.to_string();
                 let mut last = self.problem.lock();
                 if last.as_ref() != Some(&e) {
                     logging::error(&format!("sharing can't use port {}: {e}", s.port()));
@@ -153,11 +159,10 @@ struct Shared {
 
 type Router = State<Arc<Shared>>;
 
-fn start(host: Arc<dyn Hub>, s: &Sharing) -> std::io::Result<tokio::runtime::Runtime> {
+fn start(host: Arc<dyn Hub>, s: &Sharing) -> Result<tokio::runtime::Runtime, String> {
     let ip = if s.network { Ipv4Addr::UNSPECIFIED } else { Ipv4Addr::LOCALHOST };
-    let listener = std::net::TcpListener::bind((ip, s.port()))?;
-    listener.set_nonblocking(true)?;
-    let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).thread_name("sharing").enable_all().build()?;
+    let listener = std::net::TcpListener::bind((ip, s.port())).and_then(|l| l.set_nonblocking(true).map(|_| l)).map_err(|e| e.to_string())?;
+    let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).thread_name("sharing").enable_all().build().map_err(|e| e.to_string())?;
     let shared = Arc::new(Shared {
         host,
         client: Client::builder(TokioExecutor::new()).build_http(),
@@ -180,12 +185,12 @@ fn start(host: Arc<dyn Hub>, s: &Sharing) -> std::io::Result<tokio::runtime::Run
         .layer(middleware::from_fn(admit))
         .layer(DefaultBodyLimit::max(MAX_BODY))
         .with_state(shared.clone());
-    let listener = {
+    let entrance = {
         let _in = runtime.enter();
-        tokio::net::TcpListener::from_std(listener)?
+        Entrance::new(tokio::net::TcpListener::from_std(listener).map_err(|e| e.to_string())?, s.identity.as_ref())?
     };
     runtime.spawn(async move {
-        if let Err(e) = axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).await {
+        if let Err(e) = axum::serve(entrance, app.into_make_service_with_connect_info::<Peer>()).await {
             logging::error(&format!("sharing ended: {e}"));
         }
     });
@@ -290,7 +295,7 @@ fn find_service(host: &dyn Hub, id: &str) -> Result<Service, ApiError> {
     Err(last)
 }
 
-fn error(status: StatusCode, code: &str, message: &str) -> Response {
+pub(super) fn error(status: StatusCode, code: &str, message: &str) -> Response {
     (status, Json(json!({"code": code, "message": message}))).into_response()
 }
 
@@ -298,8 +303,8 @@ fn error(status: StatusCode, code: &str, message: &str) -> Response {
 const SHARED_WITH: HeaderName = HeaderName::from_static("cross-origin-resource-policy");
 
 /// Only devices of the home network, a VPN or this computer: nothing here is meant for the internet without a proxy in front of it.
-async fn admit(ConnectInfo(peer): ConnectInfo<SocketAddr>, req: Request, next: Next) -> Response {
-    if net::is_public(peer.ip()) {
+async fn admit(ConnectInfo(peer): ConnectInfo<Peer>, req: Request, next: Next) -> Response {
+    if net::is_public(peer.address.ip()) {
         return StatusCode::FORBIDDEN.into_response();
     }
     let mut res = next.run(req).await;
@@ -310,28 +315,28 @@ async fn admit(ConnectInfo(peer): ConnectInfo<SocketAddr>, req: Request, next: N
     res
 }
 
-fn text<'a>(h: &'a HeaderMap, name: impl header::AsHeaderName) -> Option<&'a str> {
+pub(super) fn text<'a>(h: &'a HeaderMap, name: impl header::AsHeaderName) -> Option<&'a str> {
     h.get(name).and_then(|v| v.to_str().ok())
 }
 
 /// What a proxy on this computer says of the connection it passes on; anyone else could make it up.
-fn forwarded<'a>(h: &'a HeaderMap, peer: IpAddr, name: &'static str) -> Option<&'a str> {
-    text(h, name).filter(|_| peer.is_loopback()).map(|v| v.split(',').next().unwrap_or("").trim())
+fn forwarded<'a>(h: &'a HeaderMap, peer: &Peer, name: &'static str) -> Option<&'a str> {
+    text(h, name).filter(|_| peer.address.ip().is_loopback()).map(|v| v.split(',').next().unwrap_or("").trim())
 }
 
-fn encrypted(h: &HeaderMap, peer: IpAddr) -> bool {
-    forwarded(h, peer, "x-forwarded-proto") == Some("https")
+fn encrypted(h: &HeaderMap, peer: &Peer) -> bool {
+    peer.encrypted || forwarded(h, peer, "x-forwarded-proto") == Some("https")
 }
 
 /// This address as the browser asking has it.
-fn own_origin(h: &HeaderMap, peer: IpAddr) -> Option<String> {
+fn own_origin(h: &HeaderMap, peer: &Peer) -> Option<String> {
     let host = forwarded(h, peer, "x-forwarded-host").or_else(|| text(h, header::HOST))?;
     let plain = !host.is_empty() && host.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':' | '[' | ']'));
     plain.then(|| format!("{}://{host}", if encrypted(h, peer) { "https" } else { "http" }))
 }
 
 /// Whether a page of this address sent it. A browser says where a request comes from whenever it changes something or opens a connection, so another site's page can't act through a device's sign-in.
-fn from_own_page(h: &HeaderMap, peer: IpAddr) -> bool {
+fn from_own_page(h: &HeaderMap, peer: &Peer) -> bool {
     let Some(from) = text(h, header::ORIGIN).and_then(|o| o.split_once("://")).map(|(_, host)| host) else { return false };
     [text(h, header::HOST), forwarded(h, peer, "x-forwarded-host")].into_iter().flatten().any(|host| host.eq_ignore_ascii_case(from))
 }
@@ -341,10 +346,20 @@ fn cookie_name(s: &Sharing) -> String {
     format!("curio_{}", s.hub.chars().filter(char::is_ascii_alphanumeric).take(12).collect::<String>())
 }
 
-fn signed_in(s: &Sharing, h: &HeaderMap) -> Option<Device> {
+/// A device by its sign-in.
+struct SignedIn {
+    device: Device,
+    /// It is Curio itself, which sends its sign-in on purpose. A browser adds its cookie to anything, so there the page asking counts too (`from_own_page`).
+    app: bool,
+}
+
+fn signed_in(s: &Sharing, h: &HeaderMap, peer: &Peer) -> Option<SignedIn> {
+    if let Some(token) = text(h, header::AUTHORIZATION).and_then(|v| v.strip_prefix("Bearer ")) {
+        return s.device(token).filter(|_| encrypted(h, peer)).map(|d| SignedIn { device: d.clone(), app: true });
+    }
     let name = cookie_name(s);
     let pairs = h.get_all(header::COOKIE).iter().filter_map(|v| v.to_str().ok()).flat_map(|v| v.split(';')).filter_map(|kv| kv.trim().split_once('='));
-    pairs.filter(|(k, _)| *k == name).find_map(|(_, v)| s.device(v)).cloned()
+    pairs.filter(|(k, _)| *k == name).find_map(|(_, v)| s.device(v)).map(|d| SignedIn { device: d.clone(), app: false })
 }
 
 fn cookie(s: &Sharing, token: &str, days: u32, secure: bool) -> Option<HeaderValue> {
@@ -359,9 +374,15 @@ fn foreign() -> Response {
     error(StatusCode::FORBIDDEN, "not_allowed", "Open Curio's own page to do this")
 }
 
-async fn hello(State(r): Router, headers: HeaderMap) -> Response {
+/// Who answers here. A device that is signed in also learns where else to find this computer.
+async fn hello(State(r): Router, ConnectInfo(peer): ConnectInfo<Peer>, headers: HeaderMap) -> Response {
     let s = r.sharing();
-    Json(json!({"product": "Curio", "contract": CONTRACT, "id": s.hub, "name": s.shown_name(), "signedIn": signed_in(&s, &headers).is_some()})).into_response()
+    let known = signed_in(&s, &headers, &peer).is_some();
+    let mut about = json!({"product": "Curio", "contract": CONTRACT, "version": env!("CURIO_VERSION"), "id": s.hub, "name": s.shown_name(), "signedIn": known});
+    if known {
+        about["addresses"] = json!(s.addresses_for_apps());
+    }
+    Json(about).into_response()
 }
 
 #[derive(Deserialize)]
@@ -370,16 +391,25 @@ struct Pair {
     code: String,
     #[serde(default)]
     name: String,
+    /// Curio itself signs in, not a browser: it is given its sign-in to keep.
+    #[serde(default)]
+    app: bool,
 }
 
-async fn pair(State(r): Router, ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap, Json(asked): Json<Pair>) -> Response {
-    if !from_own_page(&headers, peer.ip()) {
+async fn pair(State(r): Router, ConnectInfo(peer): ConnectInfo<Peer>, headers: HeaderMap, Json(asked): Json<Pair>) -> Response {
+    let secure = encrypted(&headers, &peer);
+    // a browser always says which page asks, so another site's can't pass for Curio
+    let app = asked.app && secure && !headers.contains_key(header::ORIGIN);
+    if !app && !from_own_page(&headers, &peer) {
         return foreign();
     }
-    let secure = encrypted(&headers, peer.ip());
     match tokio::task::spawn_blocking(move || sharing::redeem(&asked.code, &asked.name, !secure)).await {
         Ok(Ok((device, token))) => {
             logging::info(&format!("{} signed in to this computer's libraries", device.name));
+            if app {
+                let s = r.sharing();
+                return Json(json!({"signedIn": true, "token": token, "device": device.id, "fingerprint": s.fingerprint(), "addresses": s.addresses_for_apps()})).into_response();
+            }
             let mut res = Json(json!({"signedIn": true})).into_response();
             if let Some(c) = cookie(&r.sharing(), &token, COOKIE_DAYS, secure) {
                 res.headers_mut().insert(header::SET_COOKIE, c);
@@ -394,27 +424,28 @@ async fn pair(State(r): Router, ConnectInfo(peer): ConnectInfo<SocketAddr>, head
 }
 
 /// The device signs itself out.
-async fn leave(State(r): Router, ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap) -> Response {
-    if !from_own_page(&headers, peer.ip()) {
+async fn leave(State(r): Router, ConnectInfo(peer): ConnectInfo<Peer>, headers: HeaderMap) -> Response {
+    let s = r.sharing();
+    let who = signed_in(&s, &headers, &peer);
+    if !who.as_ref().is_some_and(|w| w.app) && !from_own_page(&headers, &peer) {
         return foreign();
     }
-    let s = r.sharing();
-    if let Some(d) = signed_in(&s, &headers) {
-        if let Ok(Err(e)) = tokio::task::spawn_blocking(move || sharing::remove(&d.id)).await {
+    if let Some(w) = who {
+        if let Ok(Err(e)) = tokio::task::spawn_blocking(move || sharing::remove(&w.device.id)).await {
             return error(StatusCode::INTERNAL_SERVER_ERROR, "failed", &e);
         }
     }
     let mut res = Json(json!({})).into_response();
-    if let Some(c) = cookie(&s, "", 0, encrypted(&headers, peer.ip())) {
+    if let Some(c) = cookie(&s, "", 0, encrypted(&headers, &peer)) {
         res.headers_mut().insert(header::SET_COOKIE, c);
     }
     res
 }
 
-async fn libraries(State(r): Router, headers: HeaderMap) -> Response {
+async fn libraries(State(r): Router, ConnectInfo(peer): ConnectInfo<Peer>, headers: HeaderMap) -> Response {
     let s = r.sharing();
-    let Some(device) = signed_in(&s, &headers) else { return sign_in() };
-    r.note(&device);
+    let Some(who) = signed_in(&s, &headers, &peer) else { return sign_in() };
+    r.note(&who.device);
     let host = r.host.clone();
     let list = tokio::task::spawn_blocking(move || {
         let known = host.config().libraries.into_iter().filter(|l| l.id.as_deref().is_some_and(|id| s.shares(id)));
@@ -424,7 +455,7 @@ async fn libraries(State(r): Router, headers: HeaderMap) -> Response {
 }
 
 /// What concerns one connection and not what it carries, or only this computer.
-const NOT_PASSED: [HeaderName; 11] = [header::CONNECTION, header::UPGRADE, header::TRANSFER_ENCODING, header::TE, header::TRAILER, header::PROXY_AUTHENTICATE, header::PROXY_AUTHORIZATION, header::HOST, header::COOKIE, header::AUTHORIZATION, header::CONTENT_LENGTH];
+pub(super) const NOT_PASSED: [HeaderName; 11] = [header::CONNECTION, header::UPGRADE, header::TRANSFER_ENCODING, header::TE, header::TRAILER, header::PROXY_AUTHENTICATE, header::PROXY_AUTHORIZATION, header::HOST, header::COOKIE, header::AUTHORIZATION, header::CONTENT_LENGTH];
 
 /// The request as the holder gets it.
 fn onward(asked: &Parts, to: &Service, body: Bytes, websocket: bool) -> Result<axum::http::Request<Body>, axum::http::Error> {
@@ -445,37 +476,43 @@ fn onward(asked: &Parts, to: &Service, body: Bytes, websocket: bool) -> Result<a
 }
 
 /// Passes a request of a library on and its answer back.
-async fn library(State(r): Router, ConnectInfo(peer): ConnectInfo<SocketAddr>, Path((library, _)): Path<(String, String)>, req: Request) -> Response {
+async fn library(State(r): Router, ConnectInfo(peer): ConnectInfo<Peer>, Path((library, _)): Path<(String, String)>, req: Request) -> Response {
     let s = r.sharing();
-    let Some(device) = signed_in(&s, req.headers()) else { return sign_in() };
-    let websocket = text(req.headers(), header::UPGRADE).is_some_and(|u| u.eq_ignore_ascii_case("websocket"));
-    if (websocket || !req.method().is_safe()) && !from_own_page(req.headers(), peer.ip()) {
+    let Some(who) = signed_in(&s, req.headers(), &peer) else { return sign_in() };
+    let websocket = wants_websocket(req.headers());
+    if (websocket || !req.method().is_safe()) && !who.app && !from_own_page(req.headers(), &peer) {
         return foreign();
     }
     if !s.shares(&library) {
         return error(StatusCode::NOT_FOUND, "not_shared", "This library isn't shared");
     }
-    r.note(&device);
-    pass_on(&r, &device, &library, req, websocket, MAX_BODY).await
+    r.note(&who.device);
+    pass_on(&r, &who.device, &library, req, websocket, MAX_BODY).await
+}
+
+pub(super) fn wants_websocket(h: &HeaderMap) -> bool {
+    text(h, header::UPGRADE).is_some_and(|u| u.eq_ignore_ascii_case("websocket"))
 }
 
 /// The addresses of these plugins' pages for this device, as `?plugins=` names them.
-async fn page_addresses(State(r): Router, Path(library): Path<String>, req: Request) -> Response {
+async fn page_addresses(State(r): Router, ConnectInfo(peer): ConnectInfo<Peer>, Path(library): Path<String>, req: Request) -> Response {
     let s = r.sharing();
-    let Some(device) = signed_in(&s, req.headers()) else { return sign_in() };
+    let Some(who) = signed_in(&s, req.headers(), &peer) else { return sign_in() };
     let asked = url::form_urlencoded::parse(req.uri().query().unwrap_or("").as_bytes()).find(|(k, _)| k == "plugins").map(|(_, v)| v.into_owned()).unwrap_or_default();
     let ids = asked.split(',').filter(|id| page_id_ok(id));
-    Json(ids.map(|id| (id.to_string(), json!(format!("{PAGES}{library}/{}/{id}", device.page_key(&library, id))))).collect::<serde_json::Map<_, _>>()).into_response()
+    Json(ids.map(|id| (id.to_string(), json!(format!("{PAGES}{library}/{}/{id}", who.device.page_key(&library, id))))).collect::<serde_json::Map<_, _>>()).into_response()
 }
 
 /// `<library>/<key>/<plugin>/<file>`: what a plugin's page on a device loads. The frame it is in has no origin, so no cookie comes with it and the address itself says whose it is.
-async fn page(State(r): Router, ConnectInfo(peer): ConnectInfo<SocketAddr>, mut req: Request) -> Response {
+async fn page(State(r): Router, ConnectInfo(peer): ConnectInfo<Peer>, mut req: Request) -> Response {
     let s = r.sharing();
     let path = req.uri().path().strip_prefix(PAGES).unwrap_or("").to_string();
     let mut parts = path.splitn(3, '/');
     let (Some(library), Some(key), Some(rest)) = (parts.next(), parts.next(), parts.next()) else { return StatusCode::NOT_FOUND.into_response() };
     let device = s.device_of_page(key, library, rest.split('/').next().unwrap_or("")).filter(|_| s.shares(library));
-    let (Some(device), Some(origin)) = (device, own_origin(req.headers(), peer.ip())) else { return StatusCode::NOT_FOUND.into_response() };
+    // only Curio on that device may say where its pages are
+    let door = text(req.headers(), DOOR).filter(|_| signed_in(&s, req.headers(), &peer).is_some_and(|w| w.app)).filter(|d| url::Url::parse(d).is_ok_and(|u| u.origin().ascii_serialization() == *d)).map(String::from);
+    let (Some(device), Some(origin)) = (device, door.or_else(|| own_origin(req.headers(), &peer))) else { return StatusCode::NOT_FOUND.into_response() };
     let query = req.uri().query().map(|q| format!("?{q}")).unwrap_or_default();
     let (Ok(to), Ok(base)) = (format!("/l/{library}/page/{rest}{query}").parse(), HeaderValue::from_str(&format!("{origin}{PAGES}{library}/{key}"))) else { return StatusCode::BAD_REQUEST.into_response() };
     *req.uri_mut() = to;
@@ -523,7 +560,8 @@ async fn pass_on(r: &Arc<Shared>, device: &Device, library: &str, req: Request, 
     error(StatusCode::SERVICE_UNAVAILABLE, "library_unavailable", "The library can't be opened right now")
 }
 
-fn back(mut res: axum::http::Response<hyper::body::Incoming>, from_device: Option<OnUpgrade>, ending: CancellationToken) -> Response {
+/// The answer as it comes, or the open connection a WebSocket became; both until `ending`.
+pub(super) fn back(mut res: axum::http::Response<hyper::body::Incoming>, from_device: Option<OnUpgrade>, ending: CancellationToken) -> Response {
     if let (StatusCode::SWITCHING_PROTOCOLS, Some(from_device)) = (res.status(), from_device) {
         let to_holder = hyper::upgrade::on(&mut res);
         tokio::spawn(async move {

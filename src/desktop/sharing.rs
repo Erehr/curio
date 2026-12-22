@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 
 use crate::core::remote::router::Hub;
 use crate::core::remote::sharing::{self, Sharing};
-use crate::core::system::net;
+use crate::core::remote::tls;
 use crate::desktop::api_host::AppHost;
 use crate::desktop::{AppState, R};
 
@@ -29,14 +29,6 @@ pub(super) fn keep_sharing(app: &tauri::AppHandle) {
     app.state::<AppState>().sharer.keep(|| Arc::new(AppHost(host)));
 }
 
-/// What a device can open, the address the person gave first.
-fn addresses(s: &Sharing) -> Vec<String> {
-    let own = s.address.trim().trim_end_matches('/');
-    let given = (!own.is_empty()).then(|| own.to_string());
-    let network = if s.network { net::own_addresses() } else { vec![] };
-    given.into_iter().chain(network.into_iter().map(|ip| format!("http://{ip}:{}", s.port()))).chain([format!("http://127.0.0.1:{}", s.port())]).collect()
-}
-
 /// Whether some process of Curio's with these settings answers on the port.
 fn answered(s: &Sharing) -> bool {
     let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(1)).build();
@@ -51,7 +43,7 @@ fn shown(state: &AppState) -> Value {
     let devices: Vec<Value> = s.devices.iter().filter(|d| s.knows(&d.id)).map(|d| json!({"id": d.id, "name": d.name, "added": d.added, "seen": d.seen, "until": d.until})).collect();
     json!({
         "on": s.on, "status": status, "problem": problem, "name": s.name, "shownName": s.shown_name(), "port": s.port(), "network": s.network, "address": s.address,
-        "libraries": s.libraries, "devices": devices, "addresses": addresses(&s), "inviting": s.inviting(),
+        "libraries": s.libraries, "devices": devices, "addresses": s.addresses(), "fingerprint": s.fingerprint().map(|f| tls::spoken(&f)), "inviting": s.inviting(),
     })
 }
 
@@ -104,8 +96,10 @@ pub(super) async fn sharing_op(state: tauri::State<'_, AppState>, op: String, id
     match op.as_str() {
         "invite" => {
             let i = sharing::invite()?;
-            // after the #, so it reaches neither a log nor a proxy
-            let links: Vec<Value> = addresses(&sharing::load()).iter().map(|a| format!("{a}/#{}", i.secret)).map(|link| json!({"link": link, "qr": qr(&link)})).collect();
+            let s = sharing::load();
+            // after the #, so it reaches neither a log nor a proxy; Curio on another computer also takes from it which certificate to expect
+            let known = s.fingerprint().map(|f| format!(".{f}")).unwrap_or_default();
+            let links: Vec<Value> = s.addresses().iter().map(|a| format!("{a}/#{}{known}", i.secret)).map(|link| json!({"link": link, "qr": qr(&link)})).collect();
             Ok(json!({"code": i.code, "until": i.until, "links": links}))
         }
         "cancel" => sharing::change(|s| {

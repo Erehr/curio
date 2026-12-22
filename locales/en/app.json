@@ -931,7 +931,7 @@
     "sharing": {
       "title": "Your other devices",
       "enable": "Share libraries",
-      "about": "Opens the libraries you choose in a browser on your phone, tablet or another computer. The files stay on this one.",
+      "about": "Opens the libraries you choose in a browser on your phone or tablet, or in Curio on another computer. The files stay on this one.",
       "status": {
         "on": "Active",
         "starting": "Starting",
@@ -939,7 +939,7 @@
       },
       "portTaken": "Port {port} can't be used: {problem}. Choose another port or close the program using it.",
       "network": "Home network",
-      "networkHint": "Lets devices on the same network connect. The connection isn't encrypted, so use it only on a network you trust.",
+      "networkHint": "Lets devices on the same network connect. Browsers connect without encryption, so use it only on a network you trust.",
       "firewall": "If Windows Firewall asks, allow private networks.",
       "address": "Secure address",
       "addressHint": "The https address of a VPN service or proxy that leads to port {port} on this computer, for use away from home.",
@@ -962,9 +962,19 @@
         "address": "Address",
         "copy": "Copy sign-in link",
         "copied": "Sign-in link copied. It works once.",
+        "fingerprint": "Fingerprint for Curio on another computer:",
         "left": "Valid for {time}, for one device",
         "done": "{name} signed in",
         "over": "The code is no longer valid"
+      },
+      "others": {
+        "title": "Network libraries",
+        "none": "Libraries shared by your other computers can open here like your own.",
+        "unreached": "Not connected",
+        "show": "Show \"{name}\" in the library list",
+        "noLibraries": "This computer shares no libraries right now.",
+        "removeBody": "Its libraries leave your list and this computer is signed out there. The libraries themselves aren't changed.",
+        "notSignedOut": "{name} couldn't be reached. Remove this computer there too, in \"Settings\", under \"Sharing\"."
       },
       "remove": {
         "title": "Remove \"{name}\"?",
@@ -2488,6 +2498,19 @@
       "drop": "You can also drop folders or files onto this window.",
       "safeMode": "Safe mode: customisations are off."
     },
+    "network": {
+      "add": "Add network library",
+      "how": "On the computer with the library, open \"Settings\", then \"Sharing\", and choose \"Add device\". Type the address shown there or paste the sign-in link.",
+      "address": "Address or link",
+      "connect": "Connect",
+      "enterCode": "Type the code shown on {computer}.",
+      "compare": "Sign in only if {computer} shows this fingerprint below the code:",
+      "added": "{computer} shares these libraries. They are now in your library list.",
+      "open": "Open",
+      "waiting": "Connecting to {computer}",
+      "others": "Or open another library",
+      "notShared": "The computer with this library no longer shares it."
+    },
     "remote": {
       "howTo": "On that computer, open \"Settings\", then \"Sharing\", choose \"Add device\" and type the code shown there.",
       "code": "Code",
@@ -2548,6 +2571,7 @@
       "panels": "Plugin panels"
     },
     "library": "Library",
+    "forgottenNetwork": "{name} is off the list. Turn it on again in \"Settings\", under \"Sharing\".",
     "forgotten": "{name} is off the list. Its files are untouched; \"Open library folder\" brings it back.",
     "newLibraryName": "New Library",
     "menu": {
@@ -2587,6 +2611,7 @@
       "removeFromLibrary": "Remove from library",
       "openNewWindow": "Open in new window",
       "newLibrary": "New library",
+      "addNetworkLibrary": "Add network library",
       "openLibraryFolder": "Open library folder",
       "newSmart": "New smart folder",
       "rescan": "Rescan",
@@ -2658,6 +2683,7 @@
       "hideLibrary": "Hide Library",
       "compact": "Compact",
       "addLibrary": "Add library",
+      "onComputer": "On {computer}",
       "openElsewhere": "Open in new window",
       "newSmart": "New smart folder",
       "newFolder": "New folder",
@@ -4130,6 +4156,22 @@
   },
   "errors": {
     "more": "(and {count} more, listed in curio.log)",
+    "network": {
+      "unreachable": "{computer} can't be reached. Make sure it is on, Curio is running there and both computers are on the same network or VPN.",
+      "certificate": "{computer} can't be reached: another computer answers at its address, or Curio there was set up anew. In that case remove it in \"Settings\", under \"Sharing\", and add it again.",
+      "updateHere": "{computer} has a newer Curio. Update Curio on this computer to open its libraries.",
+      "updateThere": "{computer} has an older Curio. Update Curio there to open its libraries.",
+      "signedOut": "{computer} no longer lets this computer in. Add its libraries again with a new code.",
+      "notShared": "{computer} no longer shares this library.",
+      "notCurio": "No shared libraries were found at {address}. Make sure Curio is running there and \"Share libraries\" is on in \"Settings\", under \"Sharing\".",
+      "badAddress": "{address} isn't a link or an address",
+      "thisComputer": "This is the computer you are on. Its libraries are already in your list.",
+      "wrongCode": "That isn't the code shown. {count} try left. | That isn't the code shown. {count} tries left.",
+      "noInvite": "The code is no longer valid. Choose \"Add device\" there again for a new one.",
+      "plain": "{address} doesn't pass on that it was asked over https. Set the \"X-Forwarded-Proto\" header there, or use the computer's own address.",
+      "lost": "The connection to {computer} ended before it answered, so what you asked for may have been done.",
+      "inUse": "A window shows a library of {computer}. Open another library in it or close it first."
+    },
     "plugins": {
       "disabled": "Plugin {plugin} was disabled after {count} failure | Plugin {plugin} was disabled after {count} failures"
     },
