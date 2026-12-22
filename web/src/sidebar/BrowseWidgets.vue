@@ -212,6 +212,11 @@ async function loadSmartBuckets(id) {
   const list = (await call('smart_buckets', { id }).catch(() => null)) || []
   if (smartBucketsSeq.get(id) === seq) smartBucketsMap[id] = list
 }
+// another library's smart folders may have the same ids; an answer on its way is for the one before
+watch(() => S.startup.current, () => {
+  for (const k of Object.keys(smartBucketsMap)) delete smartBucketsMap[k]
+  for (const [id, seq] of smartBucketsSeq) smartBucketsSeq.set(id, seq + 1)
+})
 function toggleSmart(sf) {
   smartOpen[sf.id] = !smartOpen[sf.id]
   if (smartOpen[sf.id] && sf.group_by) loadSmartBuckets(sf.id)
