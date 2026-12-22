@@ -17,10 +17,10 @@ export const viewerItem = computed(() => {
   void S.itemsVer
   return S.viewer ? S.items.get(S.viewer.id) : null
 })
-// the file on show, which may be one grouped into the item: its kind picks the viewer and the toolbar
+// the file on show, which may be one grouped into the item or the other of a RAW / JPEG pair: its kind picks the viewer and the toolbar
 const shownItem = computed(() => {
   void S.itemsVer
-  return S.viewer ? S.items.get(viewerFile()) : null
+  return S.viewer ? S.items.get(shownId()) || S.items.get(viewerFile()) : null
 })
 // a Live Photo's clip and a RAW / JPEG pair's other file go with the item's own file
 export const liveClip = computed(() => (S.viewer?.file == null ? viewerItem.value?.motion : null))
@@ -212,7 +212,7 @@ export const setViewerMounted = (on) => (mounted = on)
 export const viewerMounted = () => mounted
 export function rotate() {
   if (isVideo.value) V.rotation = (V.rotation + 90) % 360
-  else if (isPicture.value) rotateItem(viewerFile()).catch((e) => toast(errorText(e), 'error'))
+  else if (isPicture.value) rotateItem(shownId()).catch((e) => toast(errorText(e), 'error'))
 }
 export function flip() {
   V.flip = !V.flip
