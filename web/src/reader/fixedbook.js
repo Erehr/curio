@@ -10,7 +10,8 @@ import { t } from './readerText.js'
 /** A book's contents as places by page, with their depth. */
 function flatten(book, toc, depth = 0, out = []) {
   for (const entry of toc || []) {
-    const page = Number.isInteger(entry.index) ? entry.index : book.resolveHref?.(entry.href)?.index
+    // a PDF's entries have their page where they lead to one, and one that leads nowhere is an error to look up
+    const page = Number.isInteger(entry.index) || book.pdf ? entry.index : book.resolveHref?.(entry.href)?.index
     if (Number.isInteger(page)) out.push({ page, label: (entry.label || '').trim() || t('reader.untitled'), depth })
     if (entry.subitems?.length) flatten(book, entry.subitems, depth + 1, out)
   }
