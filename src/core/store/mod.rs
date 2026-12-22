@@ -114,13 +114,10 @@ pub fn clean_name(name: &str, is_dir: bool) -> String {
         }
         s = format!("{}{ext}", stem[..cut].trim_end_matches([' ', '.']));
     }
-    let base = split_ext(&s).0.to_ascii_lowercase();
-    if RESERVED.contains(&base.as_str()) {
-        let (stem, ext) = split_ext(&s);
-        s = match ext {
-            Some(e) => format!("{stem}_.{e}"),
-            None => format!("{stem}_"),
-        };
+    // Windows takes `NUL.tar.gz` and `NUL .txt` for the device too
+    let end = s.find('.').unwrap_or(s.len());
+    if RESERVED.contains(&s[..end].trim_end_matches(' ').to_ascii_lowercase().as_str()) {
+        s.insert(end, '_');
     }
     if s.is_empty() {
         "_".into()
