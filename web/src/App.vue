@@ -48,6 +48,8 @@ const visitedViews = ref([])
 const viewsNow = computed(() => (S.contrib.views || []).map((v) => ({ ...v, key: viewKey(v) })))
 const openViews = computed(() => viewsNow.value.filter((v) => visitedViews.value.includes(v.key)))
 watch(() => S.view, (v) => v.startsWith('view:') && !visitedViews.value.includes(v) && visitedViews.value.push(v), { immediate: true })
+// each library starts with none of them loaded
+watch(() => S.startup.current, () => (visitedViews.value = visitedViews.value.filter((v) => v === S.view)))
 watch(viewsNow, (list) => {
   if (S.view.startsWith('view:') && !list.some((v) => v.key === S.view)) S.view = 'grid'
 })
