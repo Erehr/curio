@@ -29,7 +29,11 @@ const tokenForm = ref(null)
 const newSecret = ref(null)
 function openTokenForm(tok) {
   newSecret.value = null
-  tokenForm.value = tok ? { id: tok.id, name: tok.name, perms: [...tok.perms], origins: tok.origins.join('\n'), libraries: [...tok.libraries] } : { id: null, name: '', perms: [...API_PRESETS[0][1]], origins: '', libraries: [] }
+  tokenForm.value = tok ? { id: tok.id, name: tok.name, perms: [...tok.perms], origins: tok.origins.join('\n'), every: !tok.libraries.length, libraries: [...tok.libraries] } : { id: null, name: '', perms: [...API_PRESETS[0][1]], origins: '', every: true, libraries: [] }
+}
+function reachEvery(on) {
+  tokenForm.value.every = on
+  if (!on && !tokenForm.value.libraries.length) tokenForm.value.libraries = apiLibs.value.filter((l) => l.id).map((l) => l.id)
 }
 function toggleIn(list, v, on) {
   const i = list.indexOf(v)
@@ -39,7 +43,7 @@ function toggleIn(list, v, on) {
 async function saveToken() {
   const f = tokenForm.value
   try {
-    const r = await call('api_token_op', { op: f.id ? 'update' : 'create', id: f.id, name: f.name, perms: f.perms, origins: f.origins.split(/\s+/).filter(Boolean), libraries: f.libraries })
+    const r = await call('api_token_op', { op: f.id ? 'update' : 'create', id: f.id, name: f.name, perms: f.perms, origins: f.origins.split(/\s+/).filter(Boolean), libraries: f.every ? [] : f.libraries })
     if (!f.id) newSecret.value = { name: r.token.name, secret: r.secret }
     tokenForm.value = null
     appCfg.value = await call('app_config', { set: null })
@@ -152,14 +156,14 @@ async function copyAs(text, msg) {
           </div>
           <div class="s-field">
             <span class="s-field-label">{{ $t('settings.api.tokens.libraries') }}</span>
-            <label class="opt"><Checkbox :modelValue="!tokenForm.libraries.length" binary @update:modelValue="(v) => (tokenForm.libraries = v ? [] : apiLibs.filter((l) => l.id).map((l) => l.id))" /> {{ $t('settings.api.reach.everyLibrary') }}</label>
-            <div v-if="tokenForm.libraries.length" class="s-check-grid">
+            <label class="opt"><Checkbox :modelValue="tokenForm.every" binary @update:modelValue="reachEvery" /> {{ $t('settings.api.reach.everyLibrary') }}</label>
+            <div v-if="!tokenForm.every" class="s-check-grid">
               <label v-for="l in apiLibs.filter((x) => x.id)" :key="l.id" class="opt"><Checkbox :modelValue="tokenForm.libraries.includes(l.id)" binary @update:modelValue="(v) => toggleIn(tokenForm.libraries, l.id, v)" /> {{ l.name }}</label>
             </div>
             <span class="s-desc">{{ $t('settings.api.tokens.librariesHint') }}</span>
           </div>
           <div class="s-actions right-actions">
-            <Button :label="tokenForm.id ? $t('common.save') : $t('settings.api.tokens.make')" size="small" :disabled="!tokenForm.perms.length" @click="saveToken" />
+            <Button :label="tokenForm.id ? $t('common.save') : $t('settings.api.tokens.make')" size="small" :disabled="!tokenForm.perms.length || (!tokenForm.every && !tokenForm.libraries.length)" @click="saveToken" />
             <Button :label="$t('common.cancel')" size="small" severity="secondary" @click="tokenForm = null" />
           </div>
         </div>
