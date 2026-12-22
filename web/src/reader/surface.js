@@ -507,7 +507,13 @@ export class Surface {
     const s = this.current + dir
     if (s < 0 || s >= this.groups.length) return false
     if (this.opts.continuous) {
+      // the page turned to counts at once: where several fit in the view, the place scrolled to would name another
+      this.current = s
       this.view.scrollTop = this.col.tops[s] - this.opts.gap
+      this.placedScroll = this.view.scrollTop
+      this.draw()
+      this.schedule()
+      this.told()
       return true
     }
     this.showSpread(s, opts)
@@ -515,10 +521,9 @@ export class Surface {
   }
 
   atEdge(dir) {
-    const v = this.view
-    const room = dir > 0 ? v.scrollHeight - v.clientHeight - v.scrollTop : v.scrollTop
-    if (room > 2) return false
-    return this.opts.continuous || (dir > 0 ? this.current >= this.groups.length - 1 : this.current <= 0)
+    // in a column the last pages may all be in view already: the keys still go on to the last one
+    if (!this.opts.continuous && !this.atScrollEdge(dir)) return false
+    return dir > 0 ? this.current >= this.groups.length - 1 : this.current <= 0
   }
 
   /** Zoom to `z` times the fitted size, keeping the point under (`x`, `y`) in the view where it is. */
