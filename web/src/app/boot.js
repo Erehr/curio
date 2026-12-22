@@ -7,7 +7,7 @@ import { setMediaBase, setOpened } from '../platform/fileUrls.js'
 import { forgetImages } from '../formats/imagePool.js'
 import { loadActions } from '../actions/actions.js'
 import { serveWindowApi } from './windowRequests.js'
-import { S, folderOpen, smartOpen, rootOpen } from './state.js'
+import { S, folderOpen, isMainWindow, smartOpen, rootOpen } from './state.js'
 import { onPageDrops, onPagePaste, ownFiles } from '../platform/pageFiles.js'
 import { arrive, browser, remote } from '../platform/webBridge.js'
 import { installBackButton } from './backButton.js'
@@ -33,8 +33,6 @@ window.addEventListener('focus', async () => {
   // shortcuts of Actions may have been changed in Settings
   if (S.libOpen && !S.prefsWindow) loadActions()
 })
-
-const isMainWindow = () => !S.prefsWindow && !S.itemWindow && !S.pluginWindow && !S.toolWindow
 
 /** The library opened with problems (damaged database, rejected restore): say so, offer the backups. */
 function offerRestore(problems) {

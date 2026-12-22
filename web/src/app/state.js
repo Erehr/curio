@@ -196,6 +196,9 @@ export const S = reactive({
   themeVer: 0,
 })
 
+/** Whether this is the library's own window, not Settings, a tool's, a plugin's or an item's. */
+export const isMainWindow = () => !S.prefsWindow && !S.itemWindow && !S.pluginWindow && !S.toolWindow
+
 /** The theme as plugin pages and app.theme get it: every token as its CSS variable takes it. */
 export const themeShown = { theme: null, seeThrough: false }
 

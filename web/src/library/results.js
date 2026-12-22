@@ -3,7 +3,7 @@ import { markRaw, nextTick } from 'vue'
 import { call, cardFieldCounts, errorText, search as apiSearch } from '../platform/ipc.js'
 import { arrangeLike } from './shuffle.js'
 import { touch, trimOldest } from './rowCache.js'
-import { S } from '../app/state.js'
+import { S, isMainWindow } from '../app/state.js'
 import { loadDetail } from './selection.js'
 import { fullQuery, plainWords } from '../filters/query.js'
 import { L, shownL } from '../layout/arrangement.js'
@@ -172,7 +172,7 @@ function markStartupPainted() {
 async function doSearch() {
   searchQueued = false
   searchImmediate = false
-  if (!S.libOpen || S.itemWindow || S.prefsWindow) return
+  if (!S.libOpen || !isMainWindow()) return
   const seq = ++searchSeq
   const scope = S.scope
   const lay = L()
