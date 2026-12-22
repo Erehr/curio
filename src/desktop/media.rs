@@ -40,8 +40,8 @@ pub(super) async fn page_jobs(state: tauri::State<'_, AppState>, limit: i64, ski
 
 /// A plugin page's thumbnail, or none: the system's thumbnailer then gets a try.
 #[tauri::command]
-pub(super) async fn page_job_done(app: tauri::AppHandle, id: i64, ver: Option<i64>, image: Option<String>, width: Option<i64>, height: Option<i64>) -> R<()> {
-    tauri::async_runtime::spawn_blocking(move || media::page_thumb_done(&app.state::<AppState>(), id, ver, image, width, height)).await.map_err(|e| e.to_string())?
+pub(super) async fn page_job_done(app: tauri::AppHandle, id: i64, uid: String, ver: Option<i64>, image: Option<String>, width: Option<i64>, height: Option<i64>) -> R<()> {
+    tauri::async_runtime::spawn_blocking(move || media::page_thumb_done(&app.state::<AppState>(), id, &uid, ver, image, width, height)).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]

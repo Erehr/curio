@@ -356,7 +356,7 @@ pub(super) async fn page_reads(state: tauri::State<'_, AppState>, limit: usize, 
 
 /// What a plugin page read from a file, or why it couldn't.
 #[tauri::command]
-pub(super) async fn page_read_done(state: tauri::State<'_, AppState>, id: i64, reader: String, mode: i64, values: Option<serde_json::Map<String, serde_json::Value>>, error: Option<String>, timed_out: bool) -> R<()> {
+pub(super) async fn page_read_done(state: tauri::State<'_, AppState>, id: i64, uid: String, reader: String, mode: i64, values: Option<serde_json::Map<String, serde_json::Value>>, error: Option<String>, timed_out: bool) -> R<()> {
     use crate::core::metadata::readers::{Mode, Outcome};
     let outcome = match (values, error) {
         _ if timed_out => Outcome::Failed("The page didn't answer within a minute".into()),
@@ -365,7 +365,7 @@ pub(super) async fn page_read_done(state: tauri::State<'_, AppState>, id: i64, r
         (v, None) => Outcome::Read(v.unwrap_or_default().iter().map(|(k, j)| (k.clone(), crate::core::plugins::run::json_to_raw(j))).collect()),
     };
     state.with_lib(|l| {
-        l.page_answered(crate::core::library::metadata::PageAnswer { id, reader, mode: Mode::from_db(mode), outcome });
+        l.page_answered(crate::core::library::metadata::PageAnswer { id, uid, reader, mode: Mode::from_db(mode), outcome });
         Ok(())
     })
 }

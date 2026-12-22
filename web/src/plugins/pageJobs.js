@@ -95,7 +95,7 @@ async function thumbnail(job) {
   } catch {
     /* reported as no picture: the system's thumbnailer then gets a try */
   }
-  await call('page_job_done', { id: job.id, ver: job.ver ?? null, image: answer?.data ?? null, width: answer?.width ?? null, height: answer?.height ?? null })
+  await call('page_job_done', { id: job.id, uid: job.uid, ver: job.ver ?? null, image: answer?.data ?? null, width: answer?.width ?? null, height: answer?.height ?? null })
 }
 
 // a frame or an address that can't be had leaves the file queued, for this window's next start
@@ -106,7 +106,7 @@ async function read(job) {
     const parts = await Promise.all(job.parts.map(async (p) => ({ role: p.role, name: p.name, item: p.uid, size: p.size, fileUrl: await fileUrl(job.plugin, p.uid).catch(() => null) })))
     return ask(frame, 'plugin.extract', { reader: job.reader, item: job.uid, ext: job.ext, name: job.name, size: job.size, fileUrl: url, parts })
   })
-  await call('page_read_done', { id: job.id, reader: job.reader, mode: job.mode, values: answer?.values ?? null, error: answer?.error ?? null, timedOut: !answer })
+  await call('page_read_done', { id: job.id, uid: job.uid, reader: job.reader, mode: job.mode, values: answer?.values ?? null, error: answer?.error ?? null, timedOut: !answer })
 }
 
 /** Runs `work` on the jobs `next(under)` hands out, `AT_ONCE` at a time, starting the next as each ends, so a slow file holds up only its own place; `under` are the jobs under way. Jobs are asked for `BATCH` at a time, again once those are started. Answers whether there was any. */

@@ -508,11 +508,12 @@ fn decode_picture(data: &str) -> R<image::DynamicImage> {
 }
 
 /// A thumbnail a plugin page made (`image`, base64), or none: the system's thumbnailer then gets a try. Blocks while it decodes and writes.
-pub(crate) fn page_thumb_done(s: &Session, id: i64, expected_ver: Option<i64>, image: Option<String>, width: Option<i64>, height: Option<i64>) -> R<()> {
+/// `uid` is the item's own id: another library, opened while the page worked, has other items under the same numbers.
+pub(crate) fn page_thumb_done(s: &Session, id: i64, uid: &str, expected_ver: Option<i64>, image: Option<String>, width: Option<i64>, height: Option<i64>) -> R<()> {
     let a = s.read(|db| db.asset(id)?.ok_or_else(|| "not found".to_string()))?;
     let ver = expected_ver.unwrap_or(a.thumb_ver);
     // drop stale answers (especially failures) if the item was invalidated again while the page worked
-    if a.thumb_ver != ver {
+    if a.uid != uid || a.thumb_ver != ver {
         return Ok(());
     }
     let dir = s.thumbs_dir.read().clone().ok_or(NO_LIBRARY)?;
@@ -535,7 +536,11 @@ pub(crate) fn page_thumb_done(s: &Session, id: i64, expected_ver: Option<i64>, i
     let visual = matches!(a.kind, AssetKind::Image | AssetKind::Video);
     let dims = visual.then(|| width.zip(height).filter(|(w, h)| *w > 0 && *h > 0)).flatten();
     let aspect = written.as_ref().map(|(_, _, asp)| *asp).filter(|a| a.is_finite() && *a > 0.0);
+    let uid = uid.to_string();
     s.write(move |db| {
+        if db.asset_by_uid(&uid) != Some(id) {
+            return Ok(Changed::default());
+        }
         let applied = match &written {
             Some((palette, look, _)) => db.set_thumb_done_at(id, ver, true, dims, Some(palette), Some(look))?,
             None => db.set_thumb_done_at(id, ver, false, dims, None, None)?,

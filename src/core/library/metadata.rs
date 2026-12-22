@@ -75,6 +75,8 @@ pub fn apply_extracted(db: &Db, cat: &crate::core::query::fields::FieldCatalog, 
 /// What a plugin's page read from one file in the window.
 pub struct PageAnswer {
     pub id: AssetId,
+    /// The file's own id: another library, opened while the page worked, has other files under the same numbers.
+    pub uid: String,
     pub reader: String,
     pub mode: Mode,
     pub outcome: Outcome,
@@ -123,7 +125,7 @@ pub(super) fn meta_loop(db: Db, writer: Sender<WriterJob>, ctx: Arc<Ctx>, shutdo
         answers.retain(|a| seen.insert((a.id, a.reader.clone())));
         if !answers.is_empty() {
             let cat = db.field_catalog();
-            for a in answers.into_iter().filter(|a| db.is_queued(a.id, &a.reader) && readers.iter().any(|r| r.id == a.reader)) {
+            for a in answers.into_iter().filter(|a| db.asset_by_uid(&a.uid) == Some(a.id) && db.is_queued(a.id, &a.reader) && readers.iter().any(|r| r.id == a.reader)) {
                 if let Some(job) = read_file(&db, &ctx, &readers, &cat, a.id, &[(a.reader.clone(), a.mode)], has_ffprobe, Some(&a.outcome), &shutdown) {
                     let _ = writer.send(job);
                 }
