@@ -161,6 +161,9 @@ impl Db {
 
     pub fn rename_tag(&mut self, id: i64, new_name: &str) -> DbResult<()> {
         let new_name = new_name.trim();
+        if new_name.is_empty() {
+            return Err("A tag needs a name".into());
+        }
         if let Some(other) = self.tag_id(new_name) {
             if other != id {
                 // merge into existing tag
