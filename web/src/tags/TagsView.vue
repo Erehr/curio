@@ -110,20 +110,25 @@ onBeforeUnmount(() => {
   S.tagTitle = ''
   S.tagSearch = ''
 })
-watch(place, () => (selected.value = new Set()))
+watch(place, () => {
+  selected.value = new Set()
+  anchor = null
+})
 
 // ---------------------------------------------------------------- choosing tags
 function click(e, t) {
   // a finger has no double click to show its items with
   if (byTouch()) return filterItems([t.name])
   const next = new Set(e.ctrlKey || e.metaKey || e.shiftKey ? selected.value : [])
-  if (e.shiftKey && anchor != null) {
-    const list = flat.value
-    const [a, b] = [list.findIndex((x) => x.id === anchor), list.findIndex((x) => x.id === t.id)]
+  const list = flat.value
+  const a = e.shiftKey ? list.findIndex((x) => x.id === anchor) : -1
+  if (a >= 0) {
+    const b = list.findIndex((x) => x.id === t.id)
     for (const x of list.slice(Math.min(a, b), Math.max(a, b) + 1)) next.add(x.id)
   } else if ((e.ctrlKey || e.metaKey) && next.has(t.id)) next.delete(t.id)
   else next.add(t.id)
-  if (!e.shiftKey) anchor = t.id
+  // a range starts here where the tag it would start from isn't listed any more
+  if (a < 0) anchor = t.id
   selected.value = next
 }
 const targets = () => allTags.value.filter((t) => selected.value.has(t.id))
