@@ -34,7 +34,7 @@ const thumb = computed(() => thumbOf(item.value))
 // the small preview of a file the viewer does show says so, rather than that there is none
 const opens = computed(() => props.compact && (['reader', 'model', 'font'].includes(kind.value) || S.contrib.viewers?.some((v) => v.exts.includes(String(item.value?.ext).toLowerCase()))))
 const failed = ref(false)
-watch(() => props.id, () => (failed.value = false))
+watch(() => [props.id, props.rawMode, item.value?.thumb_ver], () => (failed.value = false))
 </script>
 
 <template>
