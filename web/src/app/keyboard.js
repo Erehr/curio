@@ -42,7 +42,9 @@ function runPlayerAction(id, m) {
   const speeds = m.tagName === 'AUDIO' ? AUDIO_SPEEDS : VIDEO_SPEEDS
   const step = Math.min((m.duration || 0) * STEP_SHARE, STEP_MAX_SECONDS)
   const speed = (d) => {
-    const next = speeds[speeds.indexOf(S.ui.playerSpeed || 1) + d]
+    // a song plays at 1x where the speed kept is one only a video has, as the player's bar shows
+    const kept = speeds.indexOf(S.ui.playerSpeed || 1)
+    const next = speeds[(kept < 0 ? speeds.indexOf(1) : kept) + d]
     if (next) {
       S.ui.playerSpeed = next
       saveUi()
