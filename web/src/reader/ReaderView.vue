@@ -315,6 +315,8 @@ function trackPointer(e) {
 }
 
 onMounted(async () => {
+  readState = new ReadState(curio, () => settings.readState)
+  comic = new Comic(mainEl.value, shell)
   // One-time migration of legacy curio-reader plugin settings into S.ui.reader
   if (!S.ui.reader && !legacyReaderChecked) {
     legacyReaderChecked = true
@@ -324,9 +326,9 @@ onMounted(async () => {
       saveUi()
       settings = current(legacy)
     }
+    // closed before the answer came
+    if (!mainEl.value) return
   }
-  readState = new ReadState(curio, () => settings.readState)
-  comic = new Comic(mainEl.value, shell)
   openCurrent(props.item)
 })
 
