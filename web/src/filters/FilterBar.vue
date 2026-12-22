@@ -329,7 +329,8 @@ const dateRange = computed({
 })
 // One menu at a time: clicking another chip moves the menu there, its own chip closes it.
 const openId = ref(null)
-let openedAt = 0
+// the menu is on its way from one chip to another
+let moving = false
 function open(e, id) {
   const target = e.currentTarget
   // tags and folders use the same popups as adding them to items
@@ -367,7 +368,7 @@ function open(e, id) {
   pop.value.hide()
   current.value = id
   openId.value = id
-  openedAt = performance.now()
+  moving = true
   listQ.value = ''
   if (['rating', 'shape', 'types', 'ext', 'folderColor'].includes(id)) loadFacets(id)
   if (fieldKey(id)) {
@@ -376,7 +377,10 @@ function open(e, id) {
     loadFieldFacets(id)
   }
   for (const x of setOf(id)?.set || []) pickOf(x.key)
-  setTimeout(() => pop.value.show({ currentTarget: target }, target), 0)
+  setTimeout(() => {
+    moving = false
+    pop.value.show({ currentTarget: target }, target)
+  }, 0)
 }
 const ratingList = ref()
 const typesList = ref()
@@ -423,7 +427,7 @@ function onPanelKey(e) {
   }
 }
 function onHide() {
-  if (performance.now() - openedAt < 300) return
+  if (moving) return
   openId.value = null
   trying.value = null
   listQ.value = ''
