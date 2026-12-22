@@ -83,19 +83,31 @@ export class RangeFile {
     const from = a * BLOCK
     const to = Math.min(this.size, (z + 1) * BLOCK) - 1
     this.requests++
-    const whole = fetch(this.url, { headers: { Range: `bytes=${from}-${to}` } }).then(async (r) => {
-      if (!r.ok) throw new Error(t('reader.readFailed', { status: r.status }))
-      let bytes = new Uint8Array(await r.arrayBuffer())
-      // a server that ignores Range answers the whole file
-      if (r.status === 200 && bytes.length > to - from + 1) bytes = bytes.subarray(from, to + 1)
-      return bytes
-    })
+    const whole = this.fetchSpan(from, to)
     for (let b = a; b <= z; b++) {
       const p = whole.then((bytes) => (z === a && bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength ? bytes : bytes.slice((b - a) * BLOCK, (b - a + 1) * BLOCK)))
       this.blocks.set(b, p)
       p.catch(() => this.blocks.get(b) === p && this.blocks.delete(b))
     }
     return whole
+  }
+
+  /** The bytes `from` to `to`, asking on where an answer ends early, as Curio sends some megabytes at most at once. */
+  async fetchSpan(from, to) {
+    const size = to - from + 1
+    let out = null
+    for (let at = 0; at < size; ) {
+      const r = await fetch(this.url, { headers: { Range: `bytes=${from + at}-${to}` } })
+      let bytes = r.ok ? new Uint8Array(await r.arrayBuffer()) : null
+      // a server that ignores Range answers the whole file
+      if (r.status === 200) bytes = bytes.subarray(from + at, to + 1)
+      if (!bytes?.length) throw new Error(t('reader.readFailed', { status: r.status }))
+      if (bytes.length >= size) return bytes
+      out ||= new Uint8Array(size)
+      out.set(bytes.subarray(0, size - at), at)
+      at += bytes.length
+    }
+    return out
   }
 
   trim(first, last) {
