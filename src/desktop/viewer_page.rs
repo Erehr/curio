@@ -22,8 +22,8 @@ fn app_theme(app: &tauri::AppHandle) -> Option<tauri::Theme> {
 fn page_bg(app: &tauri::AppHandle) -> tauri::window::Color {
     let parsed = app.try_state::<crate::desktop::AppState>().and_then(|s| {
         let g = s.theme.lock();
-        let hex = g.as_ref()?["tokens"]["--bg"].as_str()?.trim().trim_start_matches('#');
-        if hex.len() != 6 {
+        let hex = g.as_ref()?["tokens"]["bg"].as_str()?.trim().trim_start_matches('#');
+        if hex.len() != 6 || !hex.is_ascii() {
             return None;
         }
         let r = u8::from_str_radix(&hex[0..2], 16).ok()?;
