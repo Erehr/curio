@@ -18,7 +18,7 @@ import { useSettingsData } from './settingsData.js'
 import { t } from '../shared/i18n.js'
 import { sizeText } from '../shared/numbers.js'
 
-const { libSettings, saveLib, shown } = useSettingsData()
+const { libSettings, saveLib, saveLibSoon, shown } = useSettingsData()
 const storeInfo = ref(null)
 const fileOps = ref(null)
 const orphans = ref(null)
@@ -136,7 +136,7 @@ const roots = computed(() => S.sidebar.roots.filter(listedRoot))
         <div class="s-meta"><span class="s-label">{{ $t('settings.storage.cache.limitLabel') }}</span></div>
         <div class="s-ctrl">
           <div class="s-slider-wrap">
-            <Slider v-model="libSettings.cache_limit_mb" :min="256" :max="65536" :step="256" @slideend="saveLib" />
+            <Slider v-model="libSettings.cache_limit_mb" :min="256" :max="65536" :step="256" @change="saveLibSoon" />
             <span class="s-slider-val">{{ $t('settings.storage.cache.mb', { size: libSettings.cache_limit_mb }) }}</span>
           </div>
         </div>

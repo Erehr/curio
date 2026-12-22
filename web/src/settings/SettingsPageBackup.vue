@@ -15,7 +15,7 @@ import { useSettingsData } from './settingsData.js'
 import { t } from '../shared/i18n.js'
 import { sizeText } from '../shared/numbers.js'
 
-const { libSettings, loadLib, saveLib, shown } = useSettingsData()
+const { libSettings, loadLib, saveLib, saveLibSoon, shown } = useSettingsData()
 const storeInfo = ref(null)
 const backups = ref([])
 const showBackups = ref(false)
@@ -134,7 +134,7 @@ const BACKUP_EVERY = computed(() => [[0, 'manual'], [24, 'daily'], [168, 'weekly
           <div class="s-meta"><span class="s-label">{{ $t('settings.storage.backups.keepLabel') }}</span></div>
           <div class="s-ctrl">
             <div class="s-slider-wrap">
-              <Slider v-model="libSettings.backup_keep" :min="0" :max="50" @slideend="saveLib" />
+              <Slider v-model="libSettings.backup_keep" :min="0" :max="50" @change="saveLibSoon" />
               <span class="s-slider-val">{{ libSettings.backup_keep ? libSettings.backup_keep : $t('settings.storage.backups.keepAllShort') }}</span>
             </div>
           </div>

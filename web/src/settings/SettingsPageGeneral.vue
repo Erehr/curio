@@ -10,7 +10,7 @@ import { systemLanguage } from '../app/language.js'
 import { languageName, languages, t } from '../shared/i18n.js'
 import { useSettingsData, setUi } from './settingsData.js'
 
-const { appCfg, libSettings, setCfg, saveLib } = useSettingsData()
+const { appCfg, libSettings, setCfg, saveLib, saveLibSoon } = useSettingsData()
 const NAME_SUFFIXES = computed(() => [{ v: 'paren', l: `${t('settings.general.background.exampleName')} (2).png` }, { v: 'hash', l: `${t('settings.general.background.exampleName')} #2.png` }, { v: 'dash', l: `${t('settings.general.background.exampleName')} - 2.png` }])
 const IMPORT_CLASH = computed(() => ['skip', 'ask', 'keep', 'replace'].map((v) => ({ v, l: t(`settings.general.background.clashPolicies.${v}`) })))
 const options = (keys, label) => keys.map((v) => ({ v, l: label(v) }))
@@ -106,7 +106,7 @@ const languageOptions = computed(() => [{ v: SYSTEM, l: t('settings.general.lang
           <div class="s-meta"><span class="s-label">{{ $t('settings.general.hashing.limitLabel') }}</span></div>
           <div class="s-ctrl">
             <div class="s-slider-wrap">
-              <Slider v-model="libSettings.hash_small_limit_mb" :min="1" :max="2048" @slideend="saveLib" />
+              <Slider v-model="libSettings.hash_small_limit_mb" :min="1" :max="2048" @change="saveLibSoon" />
               <span class="s-slider-val">{{ $t('settings.general.hashing.mb', { size: libSettings.hash_small_limit_mb }) }}</span>
             </div>
           </div>
@@ -121,7 +121,7 @@ const languageOptions = computed(() => [{ v: SYSTEM, l: t('settings.general.lang
           <div class="s-meta"><span class="s-label">{{ $t('settings.general.background.workersLabel') }} <Tag severity="secondary" :value="$t('settings.general.background.onReopen')" /></span></div>
           <div class="s-ctrl">
             <div class="s-slider-wrap">
-              <Slider v-model="libSettings.thumb_workers" :min="1" :max="16" @slideend="saveLib" />
+              <Slider v-model="libSettings.thumb_workers" :min="1" :max="16" @change="saveLibSoon" />
               <span class="s-slider-val">{{ libSettings.thumb_workers }}</span>
             </div>
           </div>
@@ -130,7 +130,7 @@ const languageOptions = computed(() => [{ v: SYSTEM, l: t('settings.general.lang
           <div class="s-meta"><span class="s-label">{{ $t('settings.general.background.maintenanceLabel') }}</span></div>
           <div class="s-ctrl">
             <div class="s-slider-wrap">
-              <Slider v-model="libSettings.maintenance_minutes" :min="5" :max="240" @slideend="saveLib" />
+              <Slider v-model="libSettings.maintenance_minutes" :min="5" :max="240" @change="saveLibSoon" />
               <span class="s-slider-val">{{ $t('settings.general.background.minutes', { minutes: libSettings.maintenance_minutes }) }}</span>
             </div>
           </div>

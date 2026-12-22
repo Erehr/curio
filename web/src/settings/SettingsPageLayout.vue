@@ -144,11 +144,11 @@ function finishLayout() {
         <div class="s-ctrl lay-edit-ctrl">
           <Select v-model="pan.dockLayout" :options="DOCK_LAYOUT_CHOICES" optionLabel="l" optionValue="v" class="lsel" @change="saveUi" />
           <div v-if="pan.dockLayout === 'row'" class="s-slider-wrap">
-            <Slider v-model="pan.dockItemWidth" :min="180" :max="600" @slideend="saveUi" />
+            <Slider v-model="pan.dockItemWidth" :min="180" :max="600" @change="saveUi" />
             <span class="s-slider-val">{{ $t('settings.layout.edit.itemWidth', { n: pan.dockItemWidth }) }}</span>
           </div>
           <div v-else-if="pan.dockLayout !== 'column'" class="s-slider-wrap">
-            <Slider v-model="pan.dockColumns" :min="1" :max="8" @slideend="saveUi" />
+            <Slider v-model="pan.dockColumns" :min="1" :max="8" @change="saveUi" />
             <span class="s-slider-val">{{ $t('settings.layout.edit.columns', { count: pan.dockColumns }) }}</span>
           </div>
         </div>

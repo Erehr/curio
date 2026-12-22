@@ -98,10 +98,14 @@ pub(super) fn ui_sync(app: tauri::AppHandle, from: String, json: String) -> R<()
 
 const SWITCHED: &str = "Another library was opened before the change was saved.";
 
+/// The open library's settings, after the changes in `set`; `library` is the one those were made for.
 #[tauri::command]
-pub(super) fn library_settings(state: tauri::State<AppState>, set: Option<serde_json::Map<String, serde_json::Value>>) -> R<LibrarySettings> {
+pub(super) fn library_settings(state: tauri::State<AppState>, set: Option<serde_json::Map<String, serde_json::Value>>, library: Option<std::path::PathBuf>) -> R<LibrarySettings> {
     state.with_lib(|l| {
         if let Some(patch) = set {
+            if library.is_some_and(|p| p != l.paths().root) {
+                return Err(SWITCHED.into());
+            }
             l.patch_settings(patch);
         }
         Ok(l.settings())
