@@ -19,7 +19,8 @@ function frame() {
   const A = V.layout
   const spanX = A.max[0] - A.min[0] || 1
   const spanY = A.max[1] - A.min[1] + 1
-  const k = Math.min((width.value - PAD * 2) / spanX, (width.value - PAD * 2) / spanY)
+  // a panel dragged almost shut still needs a scale above nothing: the place clicked is divided by it
+  const k = Math.max(1, width.value - PAD * 2) / Math.max(spanX, spanY)
   return { k, ox: width.value / 2 - ((A.min[0] + A.max[0]) / 2) * k, oy: width.value / 2 - ((A.min[1] + A.max[1]) / 2) * k }
 }
 function ensureBase(cv, A, dpr, px, fr) {
@@ -86,6 +87,8 @@ function down(e) {
   if (e.button !== 0 || !V.layout) return
   dragOff?.()
   const go = (ev) => {
+    // a change may empty the view under the pointer
+    if (!canvas.value || !V.layout) return
     const r = canvas.value.getBoundingClientRect()
     const { k, ox, oy } = frame()
     V.x = (ev.clientX - r.left - ox) / k
