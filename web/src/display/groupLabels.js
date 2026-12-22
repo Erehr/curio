@@ -295,7 +295,6 @@ export function useSubfolders(lay, subMenu, { scopeSource = () => S.resultsScope
     goSub(sub)
   }
   function openSubMenu(e, sub) {
-    if (sub.kind !== 'folder') return
     S.sideFocus = false
     pickedSub.value = sub.key
     clearSelection()
