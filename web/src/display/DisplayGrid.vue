@@ -699,9 +699,16 @@ const bgClass = computed(() => 'bg-' + (lay.value.thumbBg || 'auto'))
 
 // rubber-band selection on the empty background, or over items while holding Shift
 let bandOff = null
+/** Whether a press on the list landed on a scrollbar of the system's, which takes room of its own at its edges. */
+function onScrollbar(e) {
+  const el = scroller.value
+  if (e.currentTarget !== el) return false
+  const r = el.getBoundingClientRect()
+  return e.clientX >= r.left + el.clientLeft + el.clientWidth || e.clientY >= r.top + el.clientTop + el.clientHeight
+}
 function bgDown(e) {
   if (e.button === 1 && e.currentTarget === scroller.value) return middleScroll(e)
-  if (e.button !== 0 || e.pointerType === 'touch' || e.target !== e.currentTarget) return
+  if (e.button !== 0 || e.pointerType === 'touch' || e.target !== e.currentTarget || onScrollbar(e)) return
   startBand(e, false)
 }
 function startBand(e, onItem) {
