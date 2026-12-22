@@ -313,6 +313,8 @@ const RETRY_MS = 300
 const RETRIES = 5
 const GIVE_UP_RETRY_MS = 3000
 const tries = new Map()
+// requests on their way, with the rows that changed since they were asked for
+const itemRequests = new Set()
 
 async function flushItems() {
   fetchTimer = null
@@ -321,15 +323,25 @@ async function flushItems() {
   if (!ids.length) return
   // rows for a library that has since been closed must not land in the next one's cache
   const map = S.items
+  const q = { ids: new Set(ids), dropped: new Set() }
+  itemRequests.add(q)
   try {
     const rows = await call('item_summaries', { ids })
     if (S.items !== map) return
     for (const id of ids) {
+      if (q.dropped.has(id)) continue
       tries.delete(id)
       stale.delete(id)
     }
     let reshaped = false
+    const late = []
     for (const r of rows) {
+      if (q.dropped.has(r.id)) {
+        // better than an empty card, until the row as it is now arrives
+        if (S.items.has(r.id)) continue
+        stale.add(r.id)
+        late.push(r.id)
+      }
       S.items.delete(r.id)
       S.items.set(r.id, r)
       // a book, comic, PDF or link gets its shape with its thumbnail, after the results that hold it were laid out
@@ -345,12 +357,13 @@ async function flushItems() {
     if (rows.length < ids.length) {
       const got = new Set(rows.map((r) => r.id))
       for (const id of ids) {
-        if (got.has(id)) continue
+        if (got.has(id) || q.dropped.has(id)) continue
         gone.add(id)
         S.items.delete(id)
       }
     }
     if (S.items.size > ROWS_MAX) trimOldest(S.items, ROWS_KEEP, new Set(S.selected))
+    ensureItems(late)
     S.itemsVer++
     const want = rows.filter((r) => r.thumb_state === 0 || r.thumb_state === 3).map((r) => r.id)
     if (want.length) call('prioritize_thumbs', { ids: want }).catch(() => {})
@@ -367,6 +380,8 @@ async function flushItems() {
       // cards still empty ask again a little later, rather than waiting for a click to redraw them
       setTimeout(() => S.items === map && S.itemsVer++, GIVE_UP_RETRY_MS)
     }
+  } finally {
+    itemRequests.delete(q)
   }
 }
 
@@ -380,6 +395,7 @@ export function invalidateItems(ids) {
     gone.delete(id)
     S.cells.delete(id)
     for (const q of cellRequests) if (q.ids.has(id)) q.dropped.add(id)
+    for (const q of itemRequests) if (q.ids.has(id)) q.dropped.add(id)
     if (inPlace && S.items.has(id)) stale.add(id)
     else S.items.delete(id)
   }
