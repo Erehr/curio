@@ -681,7 +681,7 @@ pub(super) fn item_export(c: &Ctx, p: Export) -> ApiResult {
     for f in &files {
         let base = crate::core::system::filesystem::name_of(f);
         let dest = dir.join(&base);
-        crate::core::system::filesystem::copy_no_clobber_with(f, &dest, |n| style.apply(&base, n)).map_err(|e| format!("copy {}: {e}", f.display()))?;
+        crate::core::store::disk::copy_no_clobber(f, &dest, |n| style.apply(&base, n)).map_err(|e| format!("copy {}: {e}", f.display()))?;
     }
     Ok(json!({"success": true, "count": ids.len()}))
 }

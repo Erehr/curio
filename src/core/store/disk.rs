@@ -136,6 +136,31 @@ pub(super) fn exists(p: &Path) -> bool {
     std::fs::symlink_metadata(p).is_ok()
 }
 
+/// Copy a file without overwriting, naming clashing copies with `numbered(n)` starting at 2.
+pub fn copy_no_clobber(src: &Path, dest: &Path, numbered: impl Fn(usize) -> String) -> io::Result<PathBuf> {
+    if let Some(parent) = dest.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let tmp = dest.with_file_name(format!(".{:016x}.partial-copy", fastrand::u64(..)));
+    let copied = std::fs::copy(src, &tmp).and_then(|_| {
+        let mut target = dest.to_path_buf();
+        let mut n = 1;
+        loop {
+            // another program, or another export, may take a name between looking and renaming
+            match rename_no_clobber(&tmp, &target) {
+                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
+                    n += 1;
+                    target = dest.with_file_name(numbered(n));
+                }
+                r => return r.map(|_| target),
+            }
+        }
+    });
+    copied.inspect_err(|_| {
+        let _ = std::fs::remove_file(&tmp);
+    })
+}
+
 /// The name an entry has on disk, which differs from `p`'s only in case on a case-insensitive filesystem.
 pub(super) fn name_on_disk(p: &Path) -> Option<String> {
     let want = fold_path(&filesystem::name_of(p));
