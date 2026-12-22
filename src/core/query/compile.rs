@@ -288,9 +288,7 @@ impl<'a> Compiler<'a> {
 
     fn text(&mut self, t: &str) -> String {
         // Full-text search over name, annotation, url, tags and searchable custom text fields.
-        // Split on '_' as well so unicode61 never sees a multi-token phrase inside quotes (incompatible with detail=none).
-        let cleaned: String = t.chars().map(|c| if c.is_alphanumeric() { c } else { ' ' }).collect();
-        let terms: Vec<String> = cleaned.split_whitespace().map(|w| format!("\"{w}\"*")).collect();
+        let terms: Vec<String> = index_words(t).map(|w| format!("\"{w}\"*")).collect();
         if terms.is_empty() {
             let pat = format!("%{}%", escape_like(t));
             let a = self.ptext(&pat);
@@ -1096,6 +1094,17 @@ fn wide_prefixes(s: &str, prefix: usize) -> Vec<(String, String)> {
     firsts.sort();
     firsts.dedup();
     firsts.into_iter().map(|c| format!("{}{c}", &s[..at])).map(|p| (p.clone(), p + "\u{10FFFF}")).collect()
+}
+
+/// The words of a text as the full-text index cuts them (FTS5's `unicode61`): letters and numbers, and the accents it leaves out inside a word.
+/// Anything else has to end a word here too, such as the vowel signs of Hindi or Thai: quoted together, two of the index's words are a phrase, which an index with `detail=none` refuses.
+fn index_words(t: &str) -> impl Iterator<Item = &str> {
+    static WORD: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        // the accents of `sqlite3Fts5UnicodeIsdiacritic`
+        let accents = r"\x{300}-\x{304}\x{306}-\x{30C}\x{30F}\x{311}\x{31B}\x{323}-\x{328}\x{32D}\x{32E}\x{330}\x{331}";
+        regex::Regex::new(&format!(r"[\p{{L}}\p{{N}}\p{{Co}}][\p{{L}}\p{{N}}\p{{Co}}{accents}]*")).expect("a fixed pattern")
+    });
+    WORD.find_iter(t).map(|m| m.as_str())
 }
 
 pub fn escape_like(s: &str) -> String {
