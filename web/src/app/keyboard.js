@@ -72,12 +72,16 @@ function runPlayerAction(id, m) {
   }
 }
 
+// what changes the library's view or needs its panels: a window of one item has none, and would be left empty
+const LIBRARY_ONLY = new Set(['go.tags', 'nav.back', 'nav.forward', 'filters.toggle', 'filters.clear', 'sidebar.filter', 'folders.openAll', 'folder.new', 'folder.newInside', 'folder.defaultTags', 'smart.new', 'library.choose', 'item.selectAll', 'item.paste', 'look.gray'])
+
 function runAction(id, key) {
   const l = L()
   const sel = () => [...S.selected]
   const last = () => S.selected[S.selected.length - 1]
   const layoutOf = { 'layout.masonry': 'masonry', 'layout.justified': 'justified', 'layout.grid': 'grid', 'layout.list': 'list', 'layout.spectrum': 'spectrum' }
   const scopes = { 'go.all': 'all', 'go.uncategorized': 'uncategorized', 'go.untagged': 'untagged', 'go.recent': 'recent', 'go.random': 'random', 'go.trash': 'trash' }
+  if (S.itemWindow && (layoutOf[id] || scopes[id] || LIBRARY_ONLY.has(id))) return
   if (layoutOf[id]) {
     l.layout = layoutOf[id]
     return saveUi()

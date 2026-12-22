@@ -250,7 +250,7 @@ void currentAspect
   <RemoteStart v-if="S.remoteStart" />
 
   <!-- "Open in New Window": just the item -->
-  <div v-else-if="S.ready && S.itemWindow" class="app"><main class="center viewing" style="--controls-pad: var(--wc-width, 0px)"><LayoutZone name="toolbar" mode="bar" class="top-zone" data-window-drag /><div class="content"><ItemViewer v-if="S.viewer" /></div></main><TheDialogs /><PageOverlay /><WindowControls /><ToolPopup /><template v-if="S.tool"><TagFolderPicker /><ApiAsk /></template><TheToasts /></div>
+  <div v-else-if="S.ready && S.itemWindow" class="app"><main class="center viewing" style="--controls-pad: var(--wc-width, 0px)"><LayoutZone name="toolbar" mode="bar" class="top-zone" data-window-drag /><div class="content"><ItemViewer v-if="S.viewer" /></div></main><TheDialogs /><PageOverlay /><WindowControls /><ToolPopup /><TagFolderPicker /><ApiAsk v-if="S.tool" /><TheToasts /></div>
 
   <!-- a Window plugin's page -->
   <PluginWindow v-else-if="S.ready && S.pluginWindow" />
