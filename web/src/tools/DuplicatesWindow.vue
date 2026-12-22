@@ -148,7 +148,7 @@ function scopeArgs() {
   return null
 }
 const canFind = computed(() => WAYS.some((w) => s.ways[w].on) && !(s.scope === 'folder' && !folder.value))
-const canRunFind = computed(() => canFind.value && !job.value)
+const canRunFind = computed(() => canFind.value && !job.value && !loading.value)
 async function chooseFolder(title, selected = []) {
   const picked = await askHere({ kind: 'folders', title, selected, single: true }).catch(() => null)
   const id = picked?.[0]
@@ -219,9 +219,14 @@ async function present(r) {
   const ids = [...new Set(r.groups.flatMap((g) => g.members.map((m) => m.id)))]
   const items = new Map()
   loading.value = { done: 0, total: ids.length }
-  for (const it of await itemsOf(ids, (n) => (loading.value = { done: n, total: ids.length }))) items.set(it.id, markRaw(it))
-  await loadRows(ids)
-  loading.value = null
+  try {
+    for (const it of await itemsOf(ids, (n) => (loading.value = { done: n, total: ids.length }))) items.set(it.id, markRaw(it))
+    await loadRows(ids)
+  } catch (e) {
+    return toast(errorText(e), 'error')
+  } finally {
+    loading.value = null
+  }
   const list = r.groups.map((g, n) => prepare(g, items, `g${n}`)).filter((g) => g.members.every((m) => m.item))
   for (const g of list) g.keep = keeper(g, s.keep, keepFolder.value?.id)
   groups.value = list.map(markRaw)
@@ -320,7 +325,7 @@ function drop(g, members = null) {
 const skip = (g, i = null) => drop(g, i == null ? null : [i])
 
 function clearResults() {
-  if (busy.value || job.value) return
+  if (busy.value || job.value || loading.value) return
   groups.value = []
   order.value = []
   result.value = null
