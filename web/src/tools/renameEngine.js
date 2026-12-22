@@ -47,6 +47,8 @@ export const TAGS = [
 ]
 
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+/** Characters as the inside of a set, where a dash would stand for a range. */
+const inSet = (s) => escapeRe(s).replaceAll('-', '\\-')
 const pad = (v, arg) => {
   const s = String(v)
   const w = /^0+$/.test(arg || '') ? arg.length : Number(arg) || 0
@@ -207,9 +209,9 @@ export function plan(setup) {
     remove: on('remove') && s.remove.type === 'text' ? search(s.remove.text, s.remove, !s.remove.regex) : null,
   }
   const keep = s.case.keep.split(',').map((w) => w.trim()).filter(Boolean)
-  const trimSet = s.trim.chars ? `[${escapeRe(s.trim.chars)}]+` : null
+  const trimSet = s.trim.chars ? `[${inSet(s.trim.chars)}]+` : null
   const trimRe = trimSet && new RegExp(s.trim.where === 'start' ? `^${trimSet}` : s.trim.where === 'end' ? `${trimSet}$` : `^${trimSet}|${trimSet}$`, 'gu')
-  const charsRe = s.remove.chars ? new RegExp(`[${escapeRe(s.remove.chars)}]`, s.remove.matchCase ? 'gu' : 'giu') : null
+  const charsRe = s.remove.chars ? new RegExp(`[${inSet(s.remove.chars)}]`, s.remove.matchCase ? 'gu' : 'giu') : null
 
   function one(it, x) {
     let n = x.stem
