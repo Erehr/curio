@@ -458,9 +458,12 @@ async function useFilter(id) {
 function dragPin(e, i) {
   beginDrag(e, {
     drop: (target, zone) => {
-      const list = S.ui.pinnedFilters
-      const [x] = list.splice(i, 1)
-      list.splice(finalIndex(i, target, zone), 0, x)
+      const order = pinned.value.filter((p) => !p.extra).map((p) => p.id)
+      const [x] = order.splice(i, 1)
+      order.splice(finalIndex(i, target, zone), 0, x)
+      // one the bar has no chip for here, as of a field another library has, keeps its place
+      const listed = new Set(order)
+      S.ui.pinnedFilters = S.ui.pinnedFilters.map((id) => (listed.has(id) ? order.shift() : id))
       saveUi()
     },
   }, pinned.value[i]?.label || '', {
