@@ -211,6 +211,8 @@ fn exif_swaps_dims(path: &Path) -> bool {
 
 const MAX_PNG_TEXT_BYTES: usize = 8 << 20;
 const MAX_PNG_TEXT_TOTAL: usize = 16 << 20;
+// a picture's data alone can be tens of thousands of chunks
+const MAX_PNG_CHUNKS: usize = 1 << 17;
 
 fn inflate_zlib_capped(src: &[u8], cap: usize) -> Option<Vec<u8>> {
     use std::io::Read;
@@ -233,16 +235,19 @@ pub fn png_text_chunks(path: &Path) -> Result<HashMap<String, String>, String> {
     }
     let mut map = HashMap::new();
     let mut total = 0usize;
-    for _ in 0..4096 {
+    let mut after_picture = false;
+    for _ in 0..MAX_PNG_CHUNKS {
         let mut hdr = [0u8; 8];
         if f.read_exact(&mut hdr).is_err() {
             break;
         }
         let len = u32::from_be_bytes([hdr[0], hdr[1], hdr[2], hdr[3]]) as usize;
         let kind = &hdr[4..8];
-        if kind == b"IDAT" || kind == b"IEND" {
+        if kind == b"IEND" {
             break;
         }
+        // some programs write their texts behind the picture; the ones in front count more
+        after_picture |= kind == b"IDAT";
         if matches!(kind, b"tEXt" | b"zTXt" | b"iTXt") && len <= MAX_PNG_TEXT_BYTES && total < MAX_PNG_TEXT_TOTAL {
             let mut body = vec![0u8; len];
             f.read_exact(&mut body).map_err(|e| e.to_string())?;
@@ -272,7 +277,11 @@ pub fn png_text_chunks(path: &Path) -> Result<HashMap<String, String>, String> {
                 };
                 if let Some(v) = val {
                     total = total.saturating_add(v.len());
-                    map.insert(key, v);
+                    if after_picture {
+                        map.entry(key).or_insert(v);
+                    } else {
+                        map.insert(key, v);
+                    }
                 }
             }
         } else if f.seek(SeekFrom::Current(len as i64 + 4)).is_err() {
