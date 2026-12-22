@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { S } from '../app/state.js'
 import { call, on } from '../platform/ipc.js'
 import { thumbOf } from './index.js'
+import { pageOp } from './linkPage.js'
 import { closeViewer } from '../viewer/viewerControls.js'
 import AppIcon from '../shared/AppIcon.vue'
 
@@ -88,7 +89,7 @@ function refreshUnderlay(force = false) {
 /** Hides the child web view immediately when an up-to-date underlay is already composited beneath it; otherwise captures, waits for two paint frames, then hides. */
 async function hideWithSnapshot(gen, prevKey) {
   if (snap.value && snapKey === prevKey && !snapDirty && !snapTask) {
-    call('viewer_page', { op: 'place', rect: null }).catch(() => {})
+    pageOp({ op: 'place', rect: null }).catch(() => {})
     return
   }
   if (snapTask) {
@@ -98,7 +99,7 @@ async function hideWithSnapshot(gen, prevKey) {
       await nextTick()
       await twoFrames()
       if (gen !== snapGen) return
-      call('viewer_page', { op: 'place', rect: null }).catch(() => {})
+      pageOp({ op: 'place', rect: null }).catch(() => {})
       return
     }
   }
@@ -118,7 +119,7 @@ async function hideWithSnapshot(gen, prevKey) {
     await twoFrames()
     if (gen !== snapGen) return
   }
-  call('viewer_page', { op: 'place', rect: null }).catch(() => {})
+  pageOp({ op: 'place', rect: null }).catch(() => {})
 }
 const thumb = computed(() => thumbOf(props.item))
 const ytId = computed(() => {
@@ -224,7 +225,7 @@ function restoreWebview() {
   restoring = true
   clearTimeout(restoreTimer)
   const gen = ++snapGen
-  call('viewer_page', { op: 'place', rect: cur }).catch(() => {}).finally(() => {
+  pageOp({ op: 'place', rect: cur }).catch(() => {}).finally(() => {
     // keep the painted underlay underneath while WebView2 finishes re-presenting its surface; dispose it once settled if the pointer already returned to the webpage
     restoreTimer = setTimeout(() => {
       if (gen !== snapGen) return
@@ -247,7 +248,7 @@ function sync() {
     snapGen++
     clearSnap()
     covered.value = false
-    if (shown) call('viewer_page', { op: 'close' }).catch(() => {})
+    if (shown) pageOp({ op: 'close' }).catch(() => {})
     shown = null
     last = ''
     return
@@ -268,7 +269,8 @@ function sync() {
     if (!r) return
     shown = want
     last = key
-    call('viewer_page', { op: 'open', url: want, rect: r }).catch(() => (shown = null))
+    const url = want
+    pageOp({ op: 'open', url, rect: r }).catch(() => shown === url && (shown = null))
   } else if (!r) {
     // an overlay opened (or replaced another within the uncover grace window)
     if (uncoverTimer) {
@@ -292,7 +294,7 @@ function sync() {
     clearSnap()
     snapDirty = true
     covered.value = false
-    call('viewer_page', { op: 'place', rect: r }).catch(() => {})
+    pageOp({ op: 'place', rect: r }).catch(() => {})
   }
 }
 watch([page, link, pending], ([show, url, wait]) => {
