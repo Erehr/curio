@@ -39,11 +39,13 @@ const startView = (opening) => {
   V.zoom = 1
   V.pan = { x: 0, y: 0 }
   // on opening, the stage is measured first, in onMounted; when stepping, stageW is already known so compute 1:1 synchronously to avoid a wasted fit-size fetch
-  if (S.ui.defaultImageSize === 'original' && !opening) {
-    if (V.stageW > 0) oneToOne()
-    else nextTick(oneToOne)
+  if (!opening) {
+    if (V.stageW > 0) startOriginal()
+    else nextTick(startOriginal)
   }
 }
+// a text's size is a setting of its own, kept from file to file
+const startOriginal = () => S.ui.defaultImageSize === 'original' && !isText.value && oneToOne()
 startView(true)
 watch([() => S.viewer?.id, () => S.viewer?.file ?? null], () => startView(false))
 // an item on show counts as opened, for Recently used
@@ -125,7 +127,7 @@ onMounted(() => {
     },
     close: closeFallback,
   })
-  if (S.ui.defaultImageSize === 'original') oneToOne()
+  startOriginal()
 })
 onBeforeUnmount(() => {
   unregFallback?.()
