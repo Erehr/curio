@@ -273,7 +273,7 @@ onMounted(() => nextTick(() => grid.value && (scroll.value = grid.value.scrollTo
         <div class="props">
           <div v-for="r in detailRows" :key="r.label" class="kv">
             <span>{{ r.label }}</span>
-            <a v-if="r.href" :class="{ mono: r.mono }" :href="r.href" :title="r.href" @click.prevent="openUrl(r.href)" @auxclick.prevent="openUrl(r.href)" @dragstart.prevent>{{ r.value }}</a>
+            <a v-if="r.href" :class="{ mono: r.mono }" :href="r.href" :title="r.href" @click.prevent="openUrl(r.href)" @auxclick.middle.prevent="openUrl(r.href)" @dragstart.prevent>{{ r.value }}</a>
             <span v-else :class="{ mono: r.mono }" :title="r.value">{{ r.value }}</span>
           </div>
         </div>

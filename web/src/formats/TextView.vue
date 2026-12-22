@@ -196,7 +196,7 @@ function clickRendered(e) {
       <div v-if="mode !== 'source'" ref="renderedEl" class="pane" :class="{ web: rendered === 'web' }" @scroll="follow(renderedEl, sourceEl)">
         <iframe v-if="rendered === 'web'" class="web-page" sandbox="" referrerpolicy="no-referrer" :srcdoc="page" />
         <div v-else-if="rendered === 'json'" class="page mono json" :class="{ wrap: tv.wrap }" @click="refreshSearchSoon"><TextViewJson :key="tree" :tree="tree" /></div>
-        <article v-else class="page md" v-html="markdown" @click="clickRendered" @auxclick="clickRendered" />
+        <article v-else class="page md" v-html="markdown" @click="clickRendered" @auxclick.middle="clickRendered" />
       </div>
     </template>
   </div>
