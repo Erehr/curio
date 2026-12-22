@@ -172,7 +172,7 @@ async function switchOff() {
 
 // switching on: read the files now, or later
 const onAsk = ref(null)
-const isPluginGone = (f) => !readsFiles(f) && f.owner !== 'user' && !f.owner.startsWith('builtin-') && !props.plugins.some((p) => p.id === f.owner)
+const isPluginGone = (f) => !readsFiles(f) && f.owner !== 'user' && !f.owner.startsWith('builtin.') && !props.plugins.some((p) => p.id === f.owner)
 function toggleOn(f) {
   if (readsFiles(f)) onAsk.value = f
   else run('field.define', { key: f.key, indexed: true }).catch(() => {})
