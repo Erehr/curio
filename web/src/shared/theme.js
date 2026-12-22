@@ -165,11 +165,12 @@ export function toCss(theme) {
 }
 
 export function fromCss(css) {
-  const isDark = !/--mode:\s*light/.test(css)
-  const t = structuredClone(isDark ? BUILTIN.Dark : BUILTIN.Light)
+  const body = css.replace(/\/\*[\s\S]*?\*\//g, '')
+  const t = structuredClone(/--mode:\s*light/.test(body) ? BUILTIN.Light : BUILTIN.Dark)
   const nameMatch = css.match(/\/\*\s*theme:\s*([^*]+)\*\//)
   t.name = nameMatch ? nameMatch[1].trim() : 'Imported'
-  const body = css.replace(/\/\*[\s\S]*?\*\//g, '')
+  // the family is the stock theme's own
+  delete t.family
   for (const m of body.matchAll(/--([a-z0-9-]+)\s*:\s*([^;}]+)/gi)) {
     if (m[1] === 'mode') continue
     t.tokens[m[1]] = m[2].trim()
