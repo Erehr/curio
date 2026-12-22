@@ -416,6 +416,7 @@ pub(super) fn scanner_loop(mut db: Db, rx: Receiver<ScanJob>, self_tx: Sender<Sc
             }
             ScanJob::Backup => {
                 if let Ok(dir) = run_backup(&db, &ctx, "manual") {
+                    dirty_saved = false;
                     ctx.send(LibEvent::Done(Said::new("results.backup.saved", json!({"folder": dir.display().to_string()}), format!("Backup saved to {}", dir.display()))));
                 }
             }
