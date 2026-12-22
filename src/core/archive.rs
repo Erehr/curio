@@ -353,7 +353,8 @@ impl Archive {
     /// One entry's bytes; from several threads at once for a ZIP.
     pub fn read_entry(&self, name: &str) -> Result<Vec<u8>, String> {
         if let Some(z) = &self.zip {
-            return read_zip(&mut z.clone(), name, ENTRY_LIMIT);
+            // one byte more than allowed, by which an entry larger than it says is known
+            return read_zip(&mut z.clone(), name, ENTRY_LIMIT + 1);
         }
         let size = self.entries.iter().find(|e| e.name == name).map(|e| e.size).ok_or_else(|| format!("The archive has no {name}"))?;
         if size > ENTRY_LIMIT {
@@ -423,7 +424,7 @@ fn read_zip(z: &mut zip::ZipArchive<PosFile>, name: &str, limit: u64) -> Result<
         return Err(format!("{name} is larger than {} MB", ENTRY_LIMIT >> 20));
     }
     let mut buf = Vec::with_capacity(e.size().min(limit).min(RESERVE) as usize);
-    e.take(limit.min(ENTRY_LIMIT + 1)).read_to_end(&mut buf).map_err(|e| e.to_string())?;
+    e.take(limit).read_to_end(&mut buf).map_err(|e| e.to_string())?;
     if buf.len() as u64 > ENTRY_LIMIT {
         return Err(format!("{name} is larger than {} MB", ENTRY_LIMIT >> 20));
     }
@@ -499,8 +500,10 @@ fn unpack_root() -> PathBuf {
 
 fn unpack_key(path: &Path, stamp: (u64, Option<SystemTime>)) -> u64 {
     use std::hash::{Hash, Hasher};
+    // a folder for each opening: the one before may still be unpacking, and removes its own when it stops
+    static OPENED: AtomicU64 = AtomicU64::new(0);
     let mut h = std::collections::hash_map::DefaultHasher::new();
-    (path, stamp.0, stamp.1, std::process::id()).hash(&mut h);
+    (path, stamp.0, stamp.1, std::process::id(), OPENED.fetch_add(1, std::sync::atomic::Ordering::Relaxed)).hash(&mut h);
     h.finish()
 }
 
