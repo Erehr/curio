@@ -213,6 +213,8 @@ function moved(y, dy) {
   const from = trail[0]
   trail.push([now, y])
   if (y !== scrollTop.value) goingDown = y > scrollTop.value
+  // no height while the window is minimized or another pane takes all the room: a lead of NaN screens would show every item
+  if (!height.value) return
   const speed = from && now > from[0] ? Math.abs(y - from[1]) / (now - from[0]) : 0
   const leap = from && now - from[0] >= SPEED_MIN_MS ? dy > height.value * REST && Math.abs(y - from[1]) / (now - from[0]) > height.value / SCREEN_MS : dy > height.value * JUMP
   lead.value = leap ? 1 : Math.min(LEAD_MAX, Math.max(1, Math.round((speed * LEAD_MS * 2) / height.value) / 2))
@@ -367,6 +369,7 @@ function onScroll() {
 // a new thumbnail size keeps the view where it was: the focused item when it is in sight, else the one nearest the middle, stays at the same height on screen
 function anchorOf(L0, top0, sc) {
   const view = sc.clientHeight
+  if (!view) return null
   const shownAt = (i) => (L0.y[i] != null && L0.h[i] > 0 ? L0.y[i] + top0 + L0.h[i] / 2 - sc.scrollTop : null)
   // the focus outlives a cleared selection, and then it is no longer what the person is looking at
   const f = S.focus != null && selSet.value.has(S.results.ids[S.focus]) ? S.focus : null
