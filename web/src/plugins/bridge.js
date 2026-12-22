@@ -187,6 +187,7 @@ async function answer(f, m) {
     // a page starting in the frame follows nothing yet, and hears what it shows again
     endSubs(f)
     f.told.clear()
+    f.greeted = true
     if (S.viewerTools?.frame === f.n) S.viewerTools = null
     tellTheme(f)
     return { ok: { plugin: f.plugin } }
@@ -285,11 +286,19 @@ function endSubs(f) {
  */
 export function attachFrame(iframe, plugin, { role = 'window', run = {}, visible = true, onAnswer = null } = {}) {
   start()
-  const f = { n: ++seq, gen: 0, plugin, origin: originOf(plugin), role, iframe, win: iframe.contentWindow, local: new Map(), remote: new Map(), sticky: { 'plugin.run': plain(run), 'plugin.keys': pluginKeys(plugin) }, told: new Set(), queue: [], visible, replyOrigin: remote ? '*' : null, onAnswer }
+  const f = { n: ++seq, gen: 0, plugin, origin: originOf(plugin), role, iframe, win: iframe.contentWindow, local: new Map(), remote: new Map(), sticky: { 'plugin.run': plain(run), 'plugin.keys': pluginKeys(plugin) }, told: new Set(), queue: [], visible, greeted: false, replyOrigin: remote ? '*' : null, onAnswer }
   frames.set(f.n, f)
   iframe.dataset.drop = `frame:${f.n}`
-  // a page without curio.js still gets the theme's variables
-  const loaded = () => tellTheme(f)
+  const loaded = () => {
+    // a page that came in its place without saying so, as by a link in it, hears nothing that one asked for
+    if (!f.greeted) {
+      endSubs(f)
+      f.replyOrigin = remote ? '*' : null
+    }
+    f.greeted = false
+    // a page without curio.js still gets the theme's variables
+    tellTheme(f)
+  }
   iframe.addEventListener('load', loaded)
   return {
     n: f.n,
