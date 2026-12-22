@@ -67,7 +67,8 @@ function toggle() {
 }
 const positions = () => {
   try {
-    return JSON.parse(localStorage.getItem(POSITIONS_KEY) || '{}')
+    const kept = JSON.parse(localStorage.getItem(POSITIONS_KEY))
+    return kept && typeof kept === 'object' ? kept : {}
   } catch {
     return {}
   }
@@ -83,11 +84,16 @@ function remember(uid = props.item?.uid) {
   const m = el.value
   if (!m || !uid || S.ui.videoRememberPosition === false || !Number.isFinite(m.duration)) return
   const all = positions()
+  // set anew, so the ones past the most kept go from the longest unwatched
+  delete all[uid]
   if (m.currentTime >= START_MARGIN && m.currentTime < m.duration - END_MARGIN) all[uid] = m.currentTime
-  else delete all[uid]
   const keys = Object.keys(all)
   if (keys.length > KEEP_POSITIONS) delete all[keys[0]]
-  localStorage.setItem(POSITIONS_KEY, JSON.stringify(all))
+  try {
+    localStorage.setItem(POSITIONS_KEY, JSON.stringify(all))
+  } catch {
+    // a browser may keep nothing for a page
+  }
 }
 function metadata() {
   const m = el.value
