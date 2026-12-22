@@ -48,7 +48,7 @@ export class Grid {
     cancelAnimationFrame(this.frame)
     this.frame = 0
     for (const r of this.running?.values() || []) r.im.src = ''
-    for (const l of this.loaded?.values() || []) l.im.src = ''
+    for (const l of this.loaded?.values() || []) if (l.im) l.im.src = ''
     this.cells = new Map()
     this.loaded = new Map()
     this.running = new Map()
@@ -142,8 +142,9 @@ export class Grid {
         el.classList.toggle('selected', this.selected.has(p))
         el.classList.toggle('marked', this.pictures.marks.has(p))
         el.classList.toggle('current', this.current.has(p))
-        const im = this.loaded.get(p)?.im
-        if (im) el.append(im)
+        const was = this.loaded.get(p)
+        if (was?.im) el.append(was.im)
+        el.classList.toggle('failed', !!was?.failed)
         this.strip.append(el)
         this.cells.set(p, el)
       }
@@ -155,8 +156,8 @@ export class Grid {
     const keepTo = top + H * (1 + KEPT_SCREENS)
     for (const [p, l] of this.loaded) {
       if (b.y[p] + b.h[p] < keepFrom || b.y[p] > keepTo) {
-        l.im.remove()
-        l.im.src = ''
+        l.im?.remove()
+        if (l.im) l.im.src = ''
         this.loaded.delete(p)
       }
     }
@@ -180,7 +181,7 @@ export class Grid {
     const l = this.loaded.get(p)
     if (!l) return false
     const want = this.wantOf(p)
-    return l.size === 0 || (want !== 0 && l.size >= want)
+    return l.failed || l.size === 0 || (want !== 0 && l.size >= want)
   }
 
   pump() {
@@ -217,7 +218,10 @@ export class Grid {
       if (old && old !== run.im) old.src = ''
     } else {
       run.im.src = ''
-      el?.classList.add('failed')
+      // not asked for again until it has been out of view for a while; a smaller picture there already stays
+      const im = this.loaded.get(p)?.im
+      this.loaded.set(p, { im, size, failed: !im })
+      el?.classList.toggle('failed', !im)
     }
     this.jobs = (this.jobs || []).filter((j) => j !== p)
     this.pump()
