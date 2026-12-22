@@ -444,7 +444,7 @@ fn follow_files(db: &mut Db, paths: &LibraryPaths, root: i64, mut known: Vec<Pla
     Ok(())
 }
 
-/// An item whose linked placements no longer share one file (an editor saved one by replacing it): the newest wins and the others become links to it, their old files going to the Recycle Bin. An item edited in place gets its size, date and thumbnail renewed.
+/// An item whose linked placements no longer share one file (an editor saved one by replacing it): the one replaced wins, the newest of several, and the others become links to it, their old files going to the Recycle Bin. An item edited in place gets its size, date and thumbnail renewed.
 fn follow_content_with(db: &mut Db, paths: &LibraryPaths, asset: AssetId, a: &AssetSnap, all: &[Placement], disk: &HashMap<String, OnDisk>, links: bool) -> DbResult<bool> {
     let here: Vec<&Placement> = all.iter().filter(|p| disk.contains_key(&p.rel_path)).collect();
     if !a.in_store {
@@ -456,7 +456,8 @@ fn follow_content_with(db: &mut Db, paths: &LibraryPaths, asset: AssetId, a: &As
     let linked: Vec<&Placement> = here.iter().copied().filter(|p| p.linked).collect();
     let keys: HashSet<Option<&str>> = linked.iter().map(|p| disk[&p.rel_path].key.as_deref()).collect();
     if linked.len() > 1 && keys.len() > 1 {
-        let winner = linked.iter().max_by_key(|p| disk[&p.rel_path].mtime.unwrap_or(0)).unwrap();
+        // an editor may keep the file's date, so the date alone can't tell
+        let winner = linked.iter().max_by_key(|p| (a.file_key.is_some() && disk[&p.rel_path].key != a.file_key, disk[&p.rel_path].mtime.unwrap_or(0))).unwrap();
         let src = store::abs(paths, &winner.rel_path);
         let wkey = disk[&winner.rel_path].key.clone();
         for p in linked.iter().filter(|p| disk[&p.rel_path].key != wkey) {
