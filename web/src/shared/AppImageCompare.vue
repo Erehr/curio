@@ -165,6 +165,8 @@ function slideKey(e) {
   split.value = Math.min(100, Math.max(0, to))
 }
 function grab(e) {
+  // the right button zooms, as anywhere on the stage
+  if (e.button !== 0) return
   dragging = true
   e.stopPropagation()
   e.currentTarget.setPointerCapture(e.pointerId)
@@ -191,7 +193,7 @@ const isSvgUrl = (u) => typeof u === 'string' && /[?&]fg=[0-9a-f]{6}\b/i.test(u)
         <div v-if="b && mode === 'slider'" class="curio-compare-clip" :style="{ clipPath: `inset(0 0 0 ${split}%)` }"><div class="curio-compare-zoom top" :style="zooms[0].style.value"><img :src="b" :class="{ svg: isSvgUrl(b) }" draggable="false" alt="" @load="measure" /></div></div>
         <div v-if="b && mode === 'overlay'" class="curio-compare-zoom top" :style="{ ...zooms[0].style.value, opacity: opacity / 100 }"><img :src="b" :class="{ svg: isSvgUrl(b) }" draggable="false" alt="" @load="measure" /></div>
         <div v-if="b && mode === 'difference'" class="curio-compare-zoom top" :style="{ ...zooms[0].style.value, mixBlendMode: 'difference' }"><img :src="b" :class="{ svg: isSvgUrl(b) }" draggable="false" alt="" @load="measure" /></div>
-        <div v-if="b && mode === 'slider'" class="curio-compare-handle" :style="{ left: `${split}%` }" tabindex="0" role="slider" :aria-label="t('shared.compare.divider')" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.round(split)" @keydown="slideKey" @pointerdown="grab" @pointermove="slide" @pointerup="dragging = false"><span><AppIcon name="arrows-horizontal" :size="16" /></span></div>
+        <div v-if="b && mode === 'slider'" class="curio-compare-handle" :style="{ left: `${split}%` }" tabindex="0" role="slider" :aria-label="t('shared.compare.divider')" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.round(split)" @keydown="slideKey" @pointerdown="grab" @pointermove="slide" @pointerup="dragging = false" @lostpointercapture="dragging = false"><span><AppIcon name="arrows-horizontal" :size="16" /></span></div>
         <span v-if="shownLabels[0]" class="curio-compare-label left">{{ shownLabels[0] }}</span>
         <span v-if="shownLabels[1]" class="curio-compare-label right">{{ shownLabels[1] }}</span>
       </template>
