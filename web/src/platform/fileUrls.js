@@ -5,25 +5,25 @@ const isWin = navigator.userAgent.includes('Windows')
 const BASE = remote ? remoteMedia : isWin ? 'http://thumb.localhost' : 'thumb://localhost'
 
 export const thumbUrl = (uid, ver) => `${BASE}/t/${uid}/${ver}`
-export const originalUrl = (id, ver, fg = null) => {
-  const q = []
-  if (ver != null) q.push(`v=${ver}`)
-  if (fg) q.push(`fg=${fg}`)
-  return `${BASE}/f/${id}${q.length ? '?' + q.join('&') : ''}`
+// Every library numbers its items from 1, so an address by id also says which opening of a library it is for: a picture the web view keeps isn't taken for another library's.
+let opened = ''
+export const setOpened = (id) => (opened = String(id || ''))
+const query = (parts) => {
+  const q = Object.entries({ ...parts, o: opened }).filter(([, v]) => v != null && v !== '')
+  return q.length ? `?${q.map(([k, v]) => `${k}=${v}`).join('&')}` : ''
 }
-export const previewUrl = (id, size, ver, raw = null) => {
-  const q = []
-  if (ver != null) q.push(`v=${ver}`)
-  if (raw) q.push(`raw=${raw}`)
-  return `${BASE}/p/${id}/${size}${q.length ? '?' + q.join('&') : ''}`
-}
+export const originalUrl = (id, ver, fg = null) => `${BASE}/f/${id}${query({ v: ver, fg })}`
+export const previewUrl = (id, size, ver, raw = null) => `${BASE}/p/${id}/${size}${query({ v: ver, raw })}`
 // Linux's web view can't play media from the custom scheme, so the program offers a local address
 let mediaBase = null
 export const setMediaBase = (base) => (mediaBase = base || null)
-export const playUrl = (id) => `${mediaBase || BASE}/v/${id}`
-export const playCompatUrl = (id) => `${mediaBase || BASE}/v/${id}/compat`
-export const textUrl = (id) => `${BASE}/x/${id}`
-export const waveUrl = (id) => `${BASE}/w/${id}`
+export const playUrl = (id) => `${mediaBase || BASE}/v/${id}${query()}`
+export const playCompatUrl = (id) => `${mediaBase || BASE}/v/${id}/compat${query()}`
+/** A text file, or with `start` what a thumbnail of it reads. */
+export const textUrl = (id, ver, start = false) => `${BASE}/x/${id}${start ? '/thumb' : ''}${query({ v: ver })}`
+export const waveUrl = (id) => `${BASE}/w/${id}${query()}`
 const encodePath = (s) => String(s).split('/').map(encodeURIComponent).join('/')
-export const archiveEntryUrl = (id, name, size = 0, ver = 0) => `${BASE}/a/${id}/${size || 0}/${encodePath(name)}${ver ? '?v=' + ver : ''}`
-export const modelFileUrl = (id, ver = 0) => `${BASE}/m/${id}/_${ver != null ? '?v=' + ver : ''}`
+export const archiveEntryUrl = (id, name, size = 0, ver = 0) => `${BASE}/a/${id}/${size || 0}/${encodePath(name)}${query({ v: ver })}`
+/** A file beside a model's, at `url`. */
+export const besideModelUrl = (url) => (url.includes('?') ? url : url + query())
+export const modelFileUrl = (id, ver = 0) => `${BASE}/m/${id}/_${query({ v: ver })}`

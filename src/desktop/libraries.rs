@@ -266,6 +266,7 @@ pub(super) async fn startup(state: tauri::State<'_, AppState>) -> R<serde_json::
         "current": state.db_path.read().as_ref().and_then(|p| p.parent()).map(|p| p.to_path_buf()),
         "libraryId": state.library_id(),
         "libGen": *state.lib_gen.lock(),
+        "opened": state.lib.lock().as_ref().and_then(|l| l.ctx.openings.last().cloned()),
         "problems": state.lib.lock().as_ref().map(|l| l.problems.clone()).unwrap_or_default(),
         "warnings": state.lib.lock().as_ref().map(|l| l.warnings.clone()).unwrap_or_default().into_iter().chain(crate::core::system::app_dirs::problem().map(str::to_string)).collect::<Vec<_>>(),
         "platform": std::env::consts::OS,

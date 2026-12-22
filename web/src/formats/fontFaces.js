@@ -30,7 +30,7 @@ async function load(id, family) {
 
 /** The family name an item's font is loaded under, or null when the web view can't load it; `key` changes with the file. */
 export function fontFamily(id, key) {
-  const k = `${id}:${key}`
+  const k = `${originalUrl(id)}:${key}`
   let e = faces.get(k)
   if (e) {
     // the most recently used last, so the oldest go first

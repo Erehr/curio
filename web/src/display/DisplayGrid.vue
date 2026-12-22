@@ -768,18 +768,19 @@ const snippetVer = ref(0)
 function snippet(it) {
   if (kindOf(it) !== 'text' || it.ext === 'mhtml' || it.ext === 'mht') return null
   void snippetVer.value
-  if (!snippets.has(it.id)) {
-    snippets.set(it.id, '')
-    fetch(`${textUrl(it.id)}/thumb`)
+  const url = textUrl(it.id, it.thumb_ver ?? 0, true)
+  if (!snippets.has(url)) {
+    snippets.set(url, '')
+    fetch(url)
       .then((r) => r.text())
       .then((t) => {
-        snippets.set(it.id, t.slice(0, 1500))
+        snippets.set(url, t.slice(0, 1500))
         if (snippets.size > 3000) snippets.delete(snippets.keys().next().value)
         snippetVer.value++
       })
       .catch(() => {})
   }
-  return snippets.get(it.id)
+  return snippets.get(url)
 }
 const thumb = (it) => thumbOf(it, lay.value.thumbBg)
 </script>

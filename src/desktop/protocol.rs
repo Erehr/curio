@@ -129,9 +129,9 @@ pub(super) fn serve(app: &tauri::AppHandle, path: &str, query: &str, range: Opti
             }
             if routes::is_active(mime) {
                 r.headers_mut().insert("Content-Security-Policy", tauri::http::HeaderValue::from_static(routes::FILE_POLICY));
-                if !versioned {
-                    r.headers_mut().remove("Cache-Control");
-                }
+            }
+            if !versioned {
+                r.headers_mut().insert("Cache-Control", tauri::http::HeaderValue::from_static("no-store"));
             }
             r
         }

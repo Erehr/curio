@@ -1,4 +1,5 @@
 // Lazy-loads vendored three.js and its loaders from /vendor/three/ and parses 3D models into a scene object.
+import { besideModelUrl } from '../platform/fileUrls.js'
 import { upAxis, unzippedSize } from './modelMath.js'
 
 export const MB = 1 << 20
@@ -59,8 +60,8 @@ function besideModel(THREE, base) {
     if (/^(data|blob):/.test(url)) return url
     const plain = url.replace(/\\/g, '/')
     const rel = (plain.startsWith(base) ? plain.slice(base.length) : plain).replace(/^\.\//, '')
-    if (/^(?:[a-z][a-z0-9+.-]*:|\/)/i.test(rel) || rel.split('/').includes('..')) return base + rel.split('/').pop()
-    return base + rel
+    const inside = /^(?:[a-z][a-z0-9+.-]*:|\/)/i.test(rel) || rel.split('/').includes('..') ? rel.split('/').pop() : rel
+    return besideModelUrl(base + inside)
   })
   return manager
 }

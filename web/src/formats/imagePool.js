@@ -21,11 +21,13 @@ function urlMeta(url) {
   return null
 }
 
-function evictEntry(url) {
-  const old = pool.get(url)
-  pool.delete(url)
-  if (old?.blobUrl) URL.revokeObjectURL(old.blobUrl)
+function drop(entry) {
+  if (pool.get(entry.url) === entry) pool.delete(entry.url)
+  entry.dropped = true
+  if (entry.blobUrl) URL.revokeObjectURL(entry.blobUrl)
 }
+/** Lets go of every picture: another library was opened, whose items have the same ids. */
+export const forgetImages = () => [...pool.values()].forEach(drop)
 
 /** Load and decode a picture; asking again returns the same one. */
 export function loadImage(url) {
@@ -40,7 +42,7 @@ export function loadImage(url) {
   const img = new Image()
   img.draggable = false
   img.decoding = 'async'
-  const entry = { img, url, meta, done: false, rawSource: '', blobUrl: '', ready: null }
+  const entry = { img, url, meta, done: false, rawSource: '', blobUrl: '', dropped: false, ready: null }
   entry.ready = (async () => {
     if (meta?.raw) {
       // RAW requests use fetch so X-Curio-Raw-Source tells the viewer whether Embedded JPEG or decoded RAW was actually served.
@@ -51,7 +53,12 @@ export function loadImage(url) {
       const blobUrl = URL.createObjectURL(blob)
       entry.blobUrl = blobUrl
       img.src = blobUrl
-      await img.decode()
+      try {
+        await img.decode()
+      } finally {
+        // let go of before its address was made
+        if (entry.dropped) URL.revokeObjectURL(blobUrl)
+      }
     } else {
       img.src = url
       await img.decode()
@@ -59,9 +66,9 @@ export function loadImage(url) {
     entry.done = true
     return img
   })()
-  entry.ready.catch(() => evictEntry(url))
+  entry.ready.catch(() => drop(entry))
   pool.set(url, entry)
-  while (pool.size > KEEP) evictEntry(pool.keys().next().value)
+  while (pool.size > KEEP) drop(pool.values().next().value)
   return entry.ready
 }
 

@@ -3,7 +3,8 @@ import { markRaw, nextTick, toRaw } from 'vue'
 import { getCurrentWindow, getCurrentWebview } from '../platform/windowFrame.js'
 import { t } from '../shared/i18n.js'
 import { call, on, saidText } from '../platform/ipc.js'
-import { setMediaBase } from '../platform/fileUrls.js'
+import { setMediaBase, setOpened } from '../platform/fileUrls.js'
+import { forgetImages } from '../formats/imagePool.js'
 import { loadActions } from '../actions/actions.js'
 import { serveWindowApi } from './windowRequests.js'
 import { S, folderOpen, smartOpen, rootOpen } from './state.js'
@@ -73,6 +74,8 @@ async function runAfterOpen() {
   const st = await call('startup')
   if (seq !== openSeq) return
   setMediaBase(st.mediaBase)
+  setOpened(st.opened)
+  forgetImages()
   S.startup = { ...S.startup, ...st, current: st.current }
   S.libOpen = !!st.current
   offerRestore(st.problems)
@@ -207,6 +210,7 @@ export async function boot(mounted = Promise.resolve()) {
     return
   }
   setMediaBase(st.mediaBase)
+  setOpened(st.opened)
   S.startup = st
   S.libOpen = !!st.current
   if (plugin) S.pluginWindow = { plugin: pluginInfo.plugin, page: pluginInfo.page, title: pluginInfo.title, run: pluginInfo.run }
