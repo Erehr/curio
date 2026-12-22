@@ -71,7 +71,8 @@ impl Db {
         let has_ext = !ext.is_empty() && value.to_lowercase().ends_with(&format!(".{ext}"));
         let raw = if has_ext || ext.is_empty() { value.to_string() } else { format!("{value}.{ext}") };
         let file = crate::core::store::clean_name(&raw, false);
-        let stem = if !ext.is_empty() && file.to_lowercase().ends_with(&format!(".{ext}")) { &file[..file.len() - ext.len() - 1] } else { file.as_str() };
+        // a letter can take another number of bytes in small, so the ending is cut off as it is written
+        let stem = file.rsplit_once('.').filter(|(_, e)| !ext.is_empty() && e.to_lowercase() == ext).map_or(file.as_str(), |(stem, _)| stem);
         if stem.trim().is_empty() {
             return Err("A name can't be empty".into());
         }
