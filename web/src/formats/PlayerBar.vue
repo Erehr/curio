@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import Slider from 'openvue/slider'
 import { S } from '../app/state.js'
 import { saveUi } from '../app/preferences.js'
-import { stepViewer, viewerIdAt, viewerPosition } from '../viewer/session.js'
+import { stepViewer, viewerPosition } from '../viewer/session.js'
 import AppIcon from '../shared/AppIcon.vue'
 import AppMenu from '../shared/AppMenu.vue'
 import { fmtTime, kindOf, releaseMedia } from './index.js'
@@ -62,8 +62,10 @@ function sync() {
 const EVENTS = ['play', 'pause', 'timeupdate', 'durationchange', 'loadedmetadata', 'seeked']
 function ended() {
   if (endMode.value !== 'next' || !canNext.value) return
-  P.goOn = kindOf(S.items.get(viewerIdAt(viewPos.value.pos + 1))) === 'video'
+  const was = S.viewer.id
   stepViewer(1)
+  // set before the next player reads it, which is once the view is drawn
+  P.goOn = S.viewer.id !== was && kindOf(S.items.get(S.viewer.id)) === 'video'
 }
 function attach(m, old) {
   for (const e of EVENTS) {
