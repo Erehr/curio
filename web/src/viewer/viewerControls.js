@@ -77,12 +77,14 @@ export const clampZoom = (z) => {
   return Math.min(Math.max(PERCENT_MAX / 100 / share, 1), Math.max(Math.min(PERCENT_MIN / 100 / share, 1), z))
 }
 export const zoomFromPercent = (d) => clampZoom(d / 100 / (fitShare.value || 1))
+/** The width and height a fitted picture takes on screen, where a quarter turn swaps them. */
+const shownSize = (f) => ((shownItem.value?.rotation || 0) % 180 !== 0 ? [f.h, f.w] : [f.w, f.h])
 // a small picture opens at its own size, and Fit enlarges it to fill the stage
 const fillZoom = computed(() => {
   const f = fitted.value
   if (!f || !V.stageW || !V.stageH) return 1
-  const turned = (shownItem.value?.rotation || 0) % 180 !== 0
-  return clampZoom(Math.min(V.stageW / (turned ? f.h : f.w), V.stageH / (turned ? f.w : f.h)))
+  const [w, h] = shownSize(f)
+  return clampZoom(Math.min(V.stageW / w, V.stageH / h))
 })
 export const atFit = computed(() => isPicture.value && Math.abs(V.zoom / fillZoom.value - 1) < 0.01)
 
@@ -104,7 +106,10 @@ const WHEEL_DOUBLING = 500
 export const wheelFactor = (deltaY) => 2 ** (-deltaY / WHEEL_DOUBLING)
 
 /** How far a picture of this zoom may sit from the middle: none while it fits on that side. */
-const roomAt = (f, z) => [Math.max(0, (f.w * z - V.stageW) / 2), Math.max(0, (f.h * z - V.stageH) / 2)]
+function roomAt(f, z) {
+  const [w, h] = shownSize(f)
+  return [Math.max(0, (w * z - V.stageW) / 2), Math.max(0, (h * z - V.stageH) / 2)]
+}
 /** Whether the picture is larger than the stage, so there is more of it to move to. */
 export const overflows = () => !!fitted.value && roomAt(fitted.value, V.zoom).some((room) => room > 1)
 function clampPan(pan, z) {
