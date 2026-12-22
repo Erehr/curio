@@ -127,7 +127,10 @@ const scopeSummary = (f) => [...(f.kinds || []).map(kindLabel), ...(f.exts || []
 async function createField() {
   const x = nf.value
   if (!x.label.trim()) return
-  const key = x.key.trim() || x.label.trim().toLowerCase().replace(/[^a-z0-9_.]+/g, '_')
+  // letters of any script, as the library takes them
+  const key = x.key.trim() || x.label.trim().toLowerCase().replace(/[^\p{L}\p{N}_.]+/gu, '_').replace(/^_+|_+$/g, '')
+  // defining a field that is there would change it
+  if (fields.value.some((f) => f.key.toLowerCase() === key.toLowerCase())) return toast(t('settings.fields.taken', { key }), 'error')
   const { options, values } = x.type.endsWith('select') ? parseOptionPairs(x.options) : { options: [], values: {} }
   const def = { key, label: x.label.trim(), type: x.type, description: '', defaultValue: null, options, values, validation: { required: false }, format: '', widget: '', visible: true, sortOrder: 0 }
   await run('field.define', def, t('settings.fields.created', { name: def.label }))

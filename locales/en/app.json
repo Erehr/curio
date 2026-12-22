@@ -597,6 +597,7 @@
         "file_ref": "File reference"
       },
       "created": "Field \"{name}\" created",
+      "taken": "A field with the key \"{key}\" already exists. Enter another key.",
       "delete": {
         "title": "Delete field \"{name}\"?",
         "body": "Its values are removed from every item.",
