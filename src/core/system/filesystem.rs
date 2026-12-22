@@ -105,6 +105,9 @@ pub fn change_time(file: &impl std::os::fd::AsRawFd) -> i64 {
     (stat.st_ctime as i64).wrapping_mul(1_000_000_000).wrapping_add(stat.st_ctime_nsec as i64)
 }
 
+/// Whether the system's own drives take `Photo.jpg` and `photo.jpg` for the same file.
+pub const IGNORES_CASE: bool = cfg!(any(windows, target_os = "macos"));
+
 /// Stable identity of a file on its filesystem (survives rename/move within a volume).
 pub fn file_key(path: &Path) -> Option<String> {
     match file_id::get_file_id(path) {

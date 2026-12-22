@@ -12,6 +12,18 @@ use rusqlite::{params, OptionalExtension};
 use crate::core::system::filesystem;
 use crate::core::model::*;
 
+/// Matches the rows below a directory, by the pattern `below` makes of it. Linux tells names apart by case, which LIKE doesn't: it would also match `Photos/` for `photos`.
+pub(crate) const BELOW: &str = if filesystem::IGNORES_CASE { "rel_path LIKE ? ESCAPE '\\'" } else { "rel_path GLOB ?" };
+
+/// A directory as the pattern `BELOW` takes.
+pub(crate) fn below(dir: &str) -> String {
+    if filesystem::IGNORES_CASE {
+        format!("{}/%", crate::core::query::compile::escape_like(dir))
+    } else {
+        format!("{}/*", dir.replace('[', "[[]").replace('*', "[*]").replace('?', "[?]"))
+    }
+}
+
 fn root_row(r: &rusqlite::Row) -> rusqlite::Result<Root> {
     let path: String = r.get(1)?;
     let kind = RootKind::parse(&r.get::<_, String>(2)?);
@@ -144,8 +156,8 @@ impl Db {
         if rel.is_empty() {
             return Ok(false);
         }
-        let like = format!("{}/%", crate::core::query::compile::escape_like(rel));
-        let n = self.conn.execute("DELETE FROM root_dirs WHERE root_id = ? AND (rel_path = ? OR rel_path LIKE ? ESCAPE '\\')", params![root, rel, like]).map_err(e)?;
+        let below = below(rel);
+        let n = self.conn.execute(&format!("DELETE FROM root_dirs WHERE root_id = ? AND (rel_path = ? OR {BELOW})"), params![root, rel, below]).map_err(e)?;
         Ok(n > 0)
     }
 
@@ -153,10 +165,10 @@ impl Db {
     pub fn move_root_dir_tree(&self, from_root: i64, from_rel: &str, to_root: i64, to_rel: &str) -> DbResult<()> {
         let from_rel = from_rel.trim_matches('/');
         let to_rel = to_rel.trim_matches('/');
-        let like = format!("{}/%", crate::core::query::compile::escape_like(from_rel));
+        let below = below(from_rel);
         let rows: Vec<String> = {
-            let mut st = self.conn.prepare("SELECT rel_path FROM root_dirs WHERE root_id = ? AND (rel_path = ? OR rel_path LIKE ? ESCAPE '\\')").map_err(e)?;
-            let q = st.query_map(params![from_root, from_rel, like], |r| r.get(0)).map_err(e)?;
+            let mut st = self.conn.prepare(&format!("SELECT rel_path FROM root_dirs WHERE root_id = ? AND (rel_path = ? OR {BELOW})")).map_err(e)?;
+            let q = st.query_map(params![from_root, from_rel, below], |r| r.get(0)).map_err(e)?;
             q.filter_map(|r| r.ok()).collect()
         };
         self.remove_root_dir_tree(from_root, from_rel)?;
@@ -359,10 +371,10 @@ impl Db {
         if rel.is_empty() {
             return Ok(Vec::new());
         }
-        let like = format!("{}/%", crate::core::query::compile::escape_like(rel));
+        let below = below(rel);
         let ids: Vec<AssetId> = {
-            let mut st = self.conn.prepare("SELECT id FROM assets WHERE root_id = ? AND rel_path LIKE ? ESCAPE '\\'").map_err(e)?;
-            let rows = st.query_map(params![root_id, &like], |r| r.get(0)).map_err(e)?;
+            let mut st = self.conn.prepare(&format!("SELECT id FROM assets WHERE root_id = ? AND {BELOW}")).map_err(e)?;
+            let rows = st.query_map(params![root_id, &below], |r| r.get(0)).map_err(e)?;
             rows.filter_map(|r| r.ok()).collect()
         };
         let mut link_recycles = Vec::new();
@@ -376,10 +388,10 @@ impl Db {
         for pending in link_recycles {
             insert_link_recycles(&tx, Some(pending))?;
         }
-        tx.execute("DELETE FROM asset_fts WHERE rowid IN (SELECT id FROM assets WHERE root_id = ? AND rel_path LIKE ? ESCAPE '\\')", params![root_id, &like]).map_err(e)?;
-        tx.execute("DELETE FROM assets WHERE root_id = ? AND rel_path LIKE ? ESCAPE '\\'", params![root_id, &like]).map_err(e)?;
-        tx.execute("DELETE FROM forgotten_files WHERE root_id = ? AND rel_path LIKE ? ESCAPE '\\'", params![root_id, &like]).map_err(e)?;
-        tx.execute("DELETE FROM root_dirs WHERE root_id = ? AND (rel_path = ? OR rel_path LIKE ? ESCAPE '\\')", params![root_id, rel, &like]).map_err(e)?;
+        tx.execute(&format!("DELETE FROM asset_fts WHERE rowid IN (SELECT id FROM assets WHERE root_id = ? AND {BELOW})"), params![root_id, &below]).map_err(e)?;
+        tx.execute(&format!("DELETE FROM assets WHERE root_id = ? AND {BELOW}"), params![root_id, &below]).map_err(e)?;
+        tx.execute(&format!("DELETE FROM forgotten_files WHERE root_id = ? AND {BELOW}"), params![root_id, &below]).map_err(e)?;
+        tx.execute(&format!("DELETE FROM root_dirs WHERE root_id = ? AND (rel_path = ? OR {BELOW})"), params![root_id, rel, &below]).map_err(e)?;
         tx.commit().map_err(e)?;
         Ok(ids)
     }

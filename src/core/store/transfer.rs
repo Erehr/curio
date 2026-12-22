@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::core::db::roots::{below, BELOW};
 use crate::core::db::{Db, DbResult};
 use crate::core::system::filesystem;
 use crate::core::import::managed_root;
@@ -418,13 +419,13 @@ fn clean_dir_name(raw: &str) -> DbResult<String> {
 fn rewrite_dir_rows(db: &mut Db, from_root: i64, from_rel: &str, to_root: i64, to_rel: &str) -> DbResult<Vec<AssetId>> {
     let from_rel = from_rel.trim_matches('/');
     let to_rel = to_rel.trim_matches('/');
-    let like = format!("{}/%", crate::core::query::compile::escape_like(from_rel));
+    let below = below(from_rel);
     let prefix = format!("{from_rel}/");
     let mut ids = Vec::new();
     db.tx(|db| {
         let rows: Vec<(AssetId, String)> = {
-            let mut st = db.conn.prepare("SELECT id, rel_path FROM assets WHERE root_id = ? AND rel_path LIKE ? ESCAPE '\\'").map_err(|e| e.to_string())?;
-            let q = st.query_map(rusqlite::params![from_root, like], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|e| e.to_string())?;
+            let mut st = db.conn.prepare(&format!("SELECT id, rel_path FROM assets WHERE root_id = ? AND {BELOW}")).map_err(|e| e.to_string())?;
+            let q = st.query_map(rusqlite::params![from_root, below], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|e| e.to_string())?;
             q.filter_map(|r| r.ok()).collect()
         };
         let mut upd = db.conn.prepare_cached("UPDATE assets SET root_id = ?, rel_path = ? WHERE id = ?").map_err(|e| e.to_string())?;
@@ -437,12 +438,12 @@ fn rewrite_dir_rows(db: &mut Db, from_root: i64, from_rel: &str, to_root: i64, t
         }
         drop(upd);
         let frows: Vec<(String, i64, Option<i64>)> = {
-            let mut st = db.conn.prepare("SELECT rel_path, size, mtime FROM forgotten_files WHERE root_id = ? AND rel_path LIKE ? ESCAPE '\\'").map_err(|e| e.to_string())?;
-            let q = st.query_map(rusqlite::params![from_root, like], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).map_err(|e| e.to_string())?;
+            let mut st = db.conn.prepare(&format!("SELECT rel_path, size, mtime FROM forgotten_files WHERE root_id = ? AND {BELOW}")).map_err(|e| e.to_string())?;
+            let q = st.query_map(rusqlite::params![from_root, below], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).map_err(|e| e.to_string())?;
             q.filter_map(|r| r.ok()).collect()
         };
         if !frows.is_empty() {
-            db.conn.execute("DELETE FROM forgotten_files WHERE root_id = ? AND rel_path LIKE ? ESCAPE '\\'", rusqlite::params![from_root, like]).map_err(|e| e.to_string())?;
+            db.conn.execute(&format!("DELETE FROM forgotten_files WHERE root_id = ? AND {BELOW}"), rusqlite::params![from_root, below]).map_err(|e| e.to_string())?;
             let mut ins = db.conn.prepare_cached("INSERT INTO forgotten_files(root_id, rel_path, size, mtime) VALUES(?, ?, ?, ?) ON CONFLICT(root_id, rel_path) DO UPDATE SET size = excluded.size, mtime = excluded.mtime").map_err(|e| e.to_string())?;
             for (rel, size, mtime) in &frows {
                 if let Some(rest) = rel.strip_prefix(&prefix) {
@@ -594,10 +595,10 @@ pub fn move_dir(db: &mut Db, from_root: i64, from_rel: &str, to_root: i64, to_pa
                 }
                 Ok(())
             })?;
-            let like = format!("{}/%", crate::core::query::compile::escape_like(from_rel));
+            let below = below(from_rel);
             let items: Vec<(AssetId, String)> = {
-                let mut st = db.conn.prepare("SELECT id, rel_path FROM assets WHERE root_id = ? AND rel_path LIKE ? ESCAPE '\\' AND part_of IS NULL AND deleted = 0").map_err(|e| e.to_string())?;
-                let q = st.query_map(rusqlite::params![from_root, like], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|e| e.to_string())?;
+                let mut st = db.conn.prepare(&format!("SELECT id, rel_path FROM assets WHERE root_id = ? AND {BELOW} AND part_of IS NULL AND deleted = 0")).map_err(|e| e.to_string())?;
+                let q = st.query_map(rusqlite::params![from_root, below], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|e| e.to_string())?;
                 q.filter_map(|r| r.ok()).collect()
             };
             let mut moved = Vec::new();
@@ -662,10 +663,10 @@ pub fn location_dir_to_library(db: &mut Db, paths: &LibraryPaths, from_root: i64
         }
         Ok(top)
     })?;
-    let like = format!("{}/%", crate::core::query::compile::escape_like(from_rel));
+    let below = below(from_rel);
     let items: Vec<(AssetId, String)> = {
-        let mut st = db.conn.prepare("SELECT id, rel_path FROM assets WHERE root_id = ? AND rel_path LIKE ? ESCAPE '\\' AND part_of IS NULL AND deleted = 0").map_err(|e| e.to_string())?;
-        let q = st.query_map(rusqlite::params![from_root, like], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|e| e.to_string())?;
+        let mut st = db.conn.prepare(&format!("SELECT id, rel_path FROM assets WHERE root_id = ? AND {BELOW} AND part_of IS NULL AND deleted = 0")).map_err(|e| e.to_string())?;
+        let q = st.query_map(rusqlite::params![from_root, below], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|e| e.to_string())?;
         q.filter_map(|r| r.ok()).collect()
     };
     let mut out = Outcome::default();

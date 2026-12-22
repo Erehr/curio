@@ -11,7 +11,7 @@ mod folders;
 mod placements;
 mod plugins;
 mod reader_queue;
-mod roots;
+pub(crate) mod roots;
 pub(crate) mod row_ids;
 pub mod schema;
 mod search;
