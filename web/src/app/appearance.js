@@ -45,7 +45,7 @@ export const seeThrough = () => S.ui.windowMaterial !== 'off' && (S.startup.mate
 
 export function refreshTheme() {
   const t = currentTheme()
-  const tokens = applyTheme(t, { userCss: `${S.ui.userCss || ''}\n${themeFileCss}`, safeMode: !!S.startup.safeMode, extraVars: S.contrib.themeVariables || {}, seeThrough: seeThrough() })
+  const tokens = applyTheme(t, { userCss: `${S.ui.userCss || ''}\n${S.ui.themeFile ? themeFileCss : ''}`, safeMode: !!S.startup.safeMode, extraVars: S.contrib.themeVariables || {}, seeThrough: seeThrough() })
   const root = document.documentElement
   const px = baseFont()
   root.style.fontSize = `${px}px`

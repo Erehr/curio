@@ -28,7 +28,7 @@ import { invalidateSeries } from '../reader/seriesState.js'
 
 window.addEventListener('focus', async () => {
   await pickUpUi()
-  if (S.ui.themeFile) loadThemeFile()
+  loadThemeFile()
   // shortcuts of Actions may have been changed in Settings
   if (S.libOpen && !S.prefsWindow) loadActions()
 })
@@ -226,6 +226,7 @@ export async function boot(mounted = Promise.resolve()) {
   S.ui = await withLibraryUi(toRaw(S.ui))
   followSystemTheme()
   refreshTheme()
+  loadThemeFile()
   watchWindowShape()
   if (browser) installBackButton()
   // another window of this program changed a setting
@@ -234,6 +235,7 @@ export async function boot(mounted = Promise.resolve()) {
     S.ui = receiveUi(m.json)
     markReceived()
     refreshTheme()
+    loadThemeFile()
     // a plugin may have been switched
     refreshSidebarSoon(250)
   })

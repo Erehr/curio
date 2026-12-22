@@ -231,6 +231,7 @@ export function markReceived() {
 /** Every setting back to its default; themes the person made and the recently used lists stay. */
 export function resetSettings() {
   const own = Object.fromEntries(Object.entries(S.ui.layouts).filter(([n]) => !isBuiltinLayout(n)))
+  if (S.ui.themeFile) call('clear_theme_file').catch(() => {})
   const keep = { customThemes: S.ui.customThemes, recents: S.ui.recents, aspect: S.ui.aspect, layouts: own }
   S.ui = { ...mergeUi({}), ...keep }
   saveUi()
