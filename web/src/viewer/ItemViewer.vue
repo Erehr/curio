@@ -152,7 +152,10 @@ watch(() => S.fullscreen, (on) => {
   V.pan = { x: 0, y: 0 }
 })
 onBeforeUnmount(() => {
-  if (S.fullscreen) S.fullscreen = false
+  if (!S.fullscreen) return
+  S.fullscreen = false
+  // the watch above ends with the viewer, before it would hear of this
+  getCurrentWindow().setFullscreen(false).catch(() => {})
 })
 const WHEEL_PAGING_MS = 70
 let pagingTimer = null
