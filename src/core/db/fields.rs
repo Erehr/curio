@@ -107,7 +107,7 @@ pub fn typed_values(f: &FieldDef, raw: &RawValue) -> DbResult<Vec<(Option<String
                     }
                 }
                 // numeric shadow for text that looks like a number (allows sorting text fields numerically later)
-                let num = s.trim().parse::<f64>().ok();
+                let num = s.trim().parse::<f64>().ok().filter(|n| n.is_finite());
                 (Some(s), num)
             }
         };
