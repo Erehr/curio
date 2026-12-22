@@ -8,7 +8,7 @@ import AppIcon from '../shared/AppIcon.vue'
 import AppMenu from '../shared/AppMenu.vue'
 import { fmtTime, kindOf, releaseMedia } from './index.js'
 import AudioWaveform from './AudioWaveform.vue'
-import { AUDIO_SPEEDS, VIDEO_SPEEDS, P, showSubtitle } from './playerState.js'
+import { AUDIO_SPEEDS, VIDEO_SPEEDS, P, setVolume, showSubtitle } from './playerState.js'
 import { t } from '../shared/i18n.js'
 
 // The controls under a video or a song: the same bar for both, with a waveform for the timeline of
@@ -107,11 +107,6 @@ function toggle() {
 }
 function setUi(k, v) {
   S.ui[k] = v
-  saveUi()
-}
-function setVolume(v) {
-  S.ui.playerVolume = v
-  S.ui.playerMuted = v === 0
   saveUi()
 }
 const fraction = computed(() => (total.value ? Math.min(1, now.value / total.value) : 0))

@@ -18,7 +18,7 @@ import { useFingers } from './useFingers.js'
 import ItemMenu from '../library/ItemMenu.vue'
 import { shortcutLabel } from '../app/shortcuts.js'
 import { preloadAround } from '../formats/imagePool.js'
-import { copyFrame, loadSubtitles, saveFrame, setFrameAsThumbnail } from '../formats/playerState.js'
+import { copyFrame, loadSubtitles, saveFrame, setFrameAsThumbnail, stepVolume } from '../formats/playerState.js'
 import { t } from '../shared/i18n.js'
 
 // Mouse controls:
@@ -178,7 +178,7 @@ function wheel(e) {
   const video = !zoomKey && stage.value?.querySelector('video, audio')
   const pageVideo = video && S.ui.videoWheel === 'navigate'
   if (video && !pageVideo && mode !== 'navigate') {
-    if (S.ui.videoWheel === 'volume') video.volume = Math.max(0, Math.min(1, video.volume - Math.sign(e.deltaY) * WHEEL_VOLUME_STEP))
+    if (S.ui.videoWheel === 'volume') stepVolume(-Math.sign(e.deltaY) * WHEEL_VOLUME_STEP)
     else video.currentTime = Math.max(0, video.currentTime + Math.sign(e.deltaY) * WHEEL_SEEK_SECONDS)
     return
   }

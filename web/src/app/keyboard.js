@@ -16,7 +16,7 @@ import { startNewFolder, deleteSide, setAllFoldersOpen, stepSidebar, jumpSidebar
 import { actionFor, typingAllowed, comboOf, normalise, FROM_PAGE, fromWriter } from './shortcuts.js'
 import { runUserAction } from '../actions/actions.js'
 import { pluginActionFor, runPluginAction, viewerKeyFor } from '../plugins/pluginActions.js'
-import { AUDIO_SPEEDS, VIDEO_SPEEDS, copyFrame, saveFrame } from '../formats/playerState.js'
+import { AUDIO_SPEEDS, VIDEO_SPEEDS, copyFrame, saveFrame, stepVolume } from '../formats/playerState.js'
 import { fit, flip, nextTextMode, rotate, scrollText, toggleText, viewerMounted, zoomStep } from '../viewer/viewerControls.js'
 import { openViewerSearch, viewerSearch } from '../viewer/viewerSearch.js'
 import { clampSize } from '../display/cardSize.js'
@@ -41,10 +41,6 @@ const openMedia = () => document.querySelector('.viewer video, .viewer audio')
 function runPlayerAction(id, m) {
   const speeds = m.tagName === 'AUDIO' ? AUDIO_SPEEDS : VIDEO_SPEEDS
   const step = Math.min((m.duration || 0) * STEP_SHARE, STEP_MAX_SECONDS)
-  const volume = (d) => {
-    S.ui.playerVolume = Math.max(0, Math.min(1, (S.ui.playerVolume ?? 1) + d))
-    saveUi()
-  }
   const speed = (d) => {
     const next = speeds[speeds.indexOf(S.ui.playerSpeed || 1) + d]
     if (next) {
@@ -59,8 +55,8 @@ function runPlayerAction(id, m) {
   switch (id) {
     case 'player.copyFrame': return m.tagName === 'VIDEO' ? copyFrame() : undefined
     case 'player.saveFrame': return m.tagName === 'VIDEO' ? saveFrame() : undefined
-    case 'player.louder': return volume(VOLUME_STEP)
-    case 'player.quieter': return volume(-VOLUME_STEP)
+    case 'player.louder': return stepVolume(VOLUME_STEP)
+    case 'player.quieter': return stepVolume(-VOLUME_STEP)
     case 'player.seekAhead': m.currentTime += step; return
     case 'player.seekBack': m.currentTime -= step; return
     case 'player.faster': return speed(1)

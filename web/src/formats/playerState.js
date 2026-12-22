@@ -1,5 +1,7 @@
 // What belongs to the video or song open right now: its element, the part being repeated, subtitles.
 import { reactive } from 'vue'
+import { S } from '../app/state.js'
+import { saveUi } from '../app/preferences.js'
 import { toast } from '../app/notify.js'
 import { viewerFile } from '../viewer/session.js'
 import { call, errorText } from '../platform/ipc.js'
@@ -27,6 +29,18 @@ export function resetPlayer() {
 /** The speeds on offer. */
 export const VIDEO_SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 5]
 export const AUDIO_SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2]
+
+/** How loud every video and song plays, 0 to 1; muted at 0. */
+export function setVolume(v) {
+  S.ui.playerVolume = Math.max(0, Math.min(1, v))
+  S.ui.playerMuted = S.ui.playerVolume === 0
+  saveUi()
+}
+/** Louder or quieter by `d`; from silence when muted, where quieter changes nothing. */
+export function stepVolume(d) {
+  if (!S.ui.playerMuted) setVolume((S.ui.playerVolume ?? 1) + d)
+  else if (d > 0) setVolume(d)
+}
 
 /** SubRip to WebVTT: a header, full stops in the times, and styling braces made into tags. */
 export function srtToVtt(text) {
