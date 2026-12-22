@@ -119,6 +119,14 @@ function closeWindow(f, args) {
   return { success: true }
 }
 
+// Curio may take a later call first, and a page that starts again asks under the names of the one before: nothing is followed until what ended before it has
+let ended = Promise.resolve()
+/** Ends one of this window's subscriptions, or all of them. */
+function unfollow(sub) {
+  const done = invoke('plugin_unsubscribe', { sub }).catch(() => {})
+  ended = ended.then(() => done)
+}
+
 /** What a page's message is answered with; `told` runs once the answer is sent. */
 async function answer(f, m) {
   if (m.op && PAGE_OPS[m.op]) {
@@ -147,10 +155,11 @@ async function answer(f, m) {
     const gen = f.gen
     if (!asked.length || rest.length) {
       const key = `${label}:${f.n}:${sub}`
+      await ended
       const r = await invoke('plugin_subscribe', { plugin: f.plugin, sub: key, filter: { events: rest, ids: m.subscribe.ids || [] } })
       if (r.error) return r
       if (f.gen !== gen || !frames.has(f.n)) {
-        invoke('plugin_unsubscribe', { sub: key }).catch(() => {})
+        unfollow(key)
         return { error: { code: 'cancelled', message: 'The page closed' } }
       }
       f.remote.set(key, sub)
@@ -175,7 +184,7 @@ async function answer(f, m) {
     for (const [key, sub] of f.remote) {
       if (sub !== m.unsubscribe) continue
       f.remote.delete(key)
-      invoke('plugin_unsubscribe', { sub: key }).catch(() => {})
+      unfollow(key)
     }
     return { ok: {} }
   }
@@ -209,7 +218,7 @@ function start() {
   if (started) return
   started = true
   // what an earlier page of this window followed ended with it
-  invoke('plugin_unsubscribe', { sub: null }).catch(() => {})
+  unfollow(null)
   window.addEventListener('message', async (e) => {
     let f = [...frames.values()].find((x) => x.win === e.source)
     const leaving = !f && !!(f = [...closing].find((x) => x.win === e.source))
@@ -275,7 +284,7 @@ function start() {
 
 function endSubs(f) {
   f.gen++
-  for (const key of f.remote.keys()) invoke('plugin_unsubscribe', { sub: key }).catch(() => {})
+  for (const key of f.remote.keys()) unfollow(key)
   f.remote.clear()
   f.local.clear()
 }
