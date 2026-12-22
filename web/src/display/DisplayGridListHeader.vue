@@ -343,10 +343,7 @@ watch(() => lay.value.size, () => {
   if (!lay.value.listAutoFit || pending) return
   let changed = false
   for (const c of cols.value) {
-    if (c.render === 'thumb') {
-      wanted[c.id] = previewWidth() + padX()
-      changed = true
-    } else if (isChips(c)) {
+    if (c.render === 'thumb' || isChips(c)) {
       wanted[c.id] = fitWidth(c)
       changed = true
     }
