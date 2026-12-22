@@ -280,12 +280,12 @@ function endSubs(f) {
 }
 
 /**
- * Lets the page in `iframe` speak for `plugin`. `role` is window, view, widget, viewer, thumbnail or extractor; `onAnswer` hears a thumbnail's or an extractor's answer; `run` is what it was opened for.
+ * Lets the page in `iframe` speak for `plugin`. `role` is window, view, widget, viewer, thumbnail or extractor; `onAnswer` hears a thumbnail's or an extractor's answer; `run` is what it was opened for; `visible` whether it can be seen now.
  * Answers a handle: `tell(name, data)` sends it one of the page's own events, `item(data)` what a viewer shows now, `selection(data)` what a widget's window has selected, `run(data)` what it was opened for again, `visible(on)` whether it can be seen, `detach()` ends it.
  */
-export function attachFrame(iframe, plugin, { role = 'window', run = {}, onAnswer = null } = {}) {
+export function attachFrame(iframe, plugin, { role = 'window', run = {}, visible = true, onAnswer = null } = {}) {
   start()
-  const f = { n: ++seq, gen: 0, plugin, origin: originOf(plugin), role, iframe, win: iframe.contentWindow, local: new Map(), remote: new Map(), sticky: { 'plugin.run': plain(run), 'plugin.keys': pluginKeys(plugin) }, told: new Set(), queue: [], visible: true, replyOrigin: remote ? '*' : null, onAnswer }
+  const f = { n: ++seq, gen: 0, plugin, origin: originOf(plugin), role, iframe, win: iframe.contentWindow, local: new Map(), remote: new Map(), sticky: { 'plugin.run': plain(run), 'plugin.keys': pluginKeys(plugin) }, told: new Set(), queue: [], visible, replyOrigin: remote ? '*' : null, onAnswer }
   frames.set(f.n, f)
   iframe.dataset.drop = `frame:${f.n}`
   // a page without curio.js still gets the theme's variables

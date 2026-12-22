@@ -35,7 +35,7 @@ const loaded = () => {
 let handle = null
 const attach = () => {
   handle?.detach()
-  handle = frame.value ? attachFrame(frame.value, props.plugin, { role: props.role, run: props.run, onAnswer: props.onAnswer }) : null
+  handle = frame.value ? attachFrame(frame.value, props.plugin, { role: props.role, run: props.run, visible: props.visible, onAnswer: props.onAnswer }) : null
   if (handle && props.item) handle.item(props.item)
   if (handle && props.selection) handle.selection(props.selection)
 }
