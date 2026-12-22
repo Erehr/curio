@@ -49,7 +49,8 @@ async function addLocation() {
 async function maint(op) {
   const m = await run('maintenance', { op })
   if (m) toast(m)
-  if (op === 'cache-dir') cacheCustom.value = true
+  // nothing comes back when no folder was picked
+  if (op === 'cache-dir') cacheCustom.value ||= !!m
   else if (op === 'cache-default') cacheCustom.value = false
   loadStore()
 }
