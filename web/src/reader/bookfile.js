@@ -44,6 +44,9 @@ function sheetsOf(doc) {
   return out
 }
 
+// what a book's own style sheets are known by among those the reader and foliate-js add, so they can be turned off (books.js)
+export const BOOK_CSS = 'data-book-css'
+
 /** Takes out of a document what could run or load from outside, and what another parser could read as something else: chapters are parsed again as HTML, where a comment, CDATA or a doctype may end earlier than in XML. */
 function clean(doc) {
   doc.doctype?.remove()
@@ -68,6 +71,8 @@ function clean(doc) {
       el.removeAttributeNS(XLINK, 'href')
       if (!el.hasAttribute('href')) el.setAttribute('href', address)
     }
+    // a drawing's own styles are its colours and lines
+    if ((tag === 'style' || tag === 'link') && !el.closest('svg')) el.setAttribute(BOOK_CSS, '')
     // HTML takes the text of a style sheet as written, where XML would escape its `>`; these marks are comments to CSS in both
     if (tag === 'style' && doc.contentType !== 'text/html' && !/<|]]>/.test(el.textContent)) el.replaceChildren('/*', doc.createCDATASection(`*/${el.textContent}/*`), '*/')
   }
@@ -94,7 +99,7 @@ function asPage(doc, sheets) {
   // a head that isn't first would be no head to HTML
   const head = [...root.children].find((el) => el.localName === 'head' && el.namespaceURI === XHTML) || make('head')
   root.prepend(head)
-  head.prepend(make('meta', { 'http-equiv': 'Content-Security-Policy', content: BOOK_CSP }), ...sheets.map((href) => make('link', { rel: 'stylesheet', href })))
+  head.prepend(make('meta', { 'http-equiv': 'Content-Security-Policy', content: BOOK_CSP }), ...sheets.map((href) => make('link', { rel: 'stylesheet', href, ...(wrap ? {} : { [BOOK_CSS]: '' }) })))
   if (wrap) {
     const [, , w, h] = (page.querySelector('body > svg')?.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number)
     if (w > 0 && h > 0) head.append(make('meta', { name: 'viewport', content: `width=${w}, height=${h}` }))

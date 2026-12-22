@@ -4380,7 +4380,8 @@
       "off": "关闭",
       "paragraph": "段间距",
       "none": "无",
-      "hyphenation": "自动断字"
+      "hyphenation": "自动断字",
+      "bookStyles": "书籍样式"
     },
     "fonts": {
       "serif": "衬线字体",

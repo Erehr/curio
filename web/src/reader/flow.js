@@ -266,9 +266,9 @@ export class FlowView extends EventTarget {
     delete this.attrs[name]
   }
 
-  /** The stylesheet every section gets, over the book's own. */
-  setStyles(css) {
-    if (css === this.css) return
+  /** The stylesheet every section gets, over the book's own; `again` when those were turned on or off, which changes the heights too. */
+  setStyles(css, again = false) {
+    if (css === this.css && !again) return
     this.css = css
     this.measureText()
     for (const item of this.items) {

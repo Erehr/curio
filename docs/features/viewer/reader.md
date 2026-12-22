@@ -34,9 +34,9 @@ Switch reading layouts from the Reader toolbar or single-key shortcuts (customiz
 
 ## Typography
 
-Open the **Appearance** toolbar panel or cycle themes with ++k++:
+Open the **Text** toolbar panel of an ebook or the **Theme** panel of a PDF, or cycle themes with ++k++:
 
-- **Reflowable ebooks**: Choose installed system fonts, font size, line height, margins, column width, justification and reading color themes (light, sepia, dark or your active Curio theme).
+- **Reflowable ebooks**: Choose installed system fonts, font size, line height, margins, column width, justification and reading color themes (light, sepia, dark or your active Curio theme). Turn off **Book styles** to read without the book's own style sheets.
 - **PDFs**: Apply page color filters and inversion for dark-mode reading without modifying the PDF file.
 
 Comics, picture archives, PDFs and ebooks each remember their own layout and theme: the next file of the same kind opens as you left the last one. PDFs start in their original colors, ebooks in your Curio theme.

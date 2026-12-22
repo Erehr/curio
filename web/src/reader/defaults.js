@@ -4,7 +4,7 @@ export const DEFAULTS = {
   gridStyle: 'grid', gridSize: 200, readState: true,
   // a PDF, mostly a document printed as it is, starts in its own colours; a book in Curio's
   pdfTheme: 'book',
-  bookFlow: 'paginated', bookColumns: 'auto', bookTheme: 'curio', bookFont: '', bookSize: 100, bookLineHeight: 1.5, bookAlign: 'justify', bookIndent: 'book', bookParagraph: 'book', bookHyphenate: true, bookMargin: 48, bookPageWidth: 80, bookGap: 6,
+  bookFlow: 'paginated', bookColumns: 'auto', bookTheme: 'curio', bookFont: '', bookSize: 100, bookLineHeight: 1.5, bookAlign: 'justify', bookIndent: 'book', bookParagraph: 'book', bookHyphenate: true, bookStyles: true, bookMargin: 48, bookPageWidth: 80, bookGap: 6,
 }
 
 // a book's margins in px and the gap between its columns in %, in named steps; a gap under the smallest lets one column's text run into the next

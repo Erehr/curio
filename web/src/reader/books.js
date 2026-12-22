@@ -5,6 +5,7 @@ import { FlowView } from './flow.js'
 import { layoutOptions } from './pages.js'
 import { MARGINS, GAPS, nearest } from './defaults.js'
 import { noMarks } from './places.js'
+import { BOOK_CSS } from './bookfile.js'
 import { rememberedChanges } from './remember.js'
 import { loadVendor, vendor } from './vendor.js'
 import { t } from './readerText.js'
@@ -27,7 +28,7 @@ const TWO_COLUMNS_PX = 900
 // a click this near either edge of the view turns the page: a share of its width, at least so many px
 const EDGE_SHARE = 0.2
 const EDGE_MIN_PX = 80
-const BOOK_SETTINGS = ['bookTheme', 'bookFont', 'bookSize', 'bookLineHeight', 'bookAlign', 'bookIndent', 'bookParagraph', 'bookHyphenate', 'bookPageWidth', 'bookMargin', 'bookGap', 'wheelTurns']
+const BOOK_SETTINGS = ['bookTheme', 'bookFont', 'bookSize', 'bookLineHeight', 'bookAlign', 'bookIndent', 'bookParagraph', 'bookHyphenate', 'bookStyles', 'bookPageWidth', 'bookMargin', 'bookGap', 'wheelTurns']
 const STEPS = ['small', 'medium', 'large']
 const stepChoice = (id, label, steps, v) => ({ type: 'choice', id, label, value: String(nearest(steps, Number(v) || 0)), options: steps.map((n, i) => ({ value: String(n), label: t(`reader.steps.${STEPS[i]}`) })) })
 export const THEME_COLOURS = { light: ['#fbfbf8', '#1d1d1b', '#2a64b8'], sepia: ['#f4ecd8', '#5b4636', '#8a5a1c'], dark: ['#1f1f1f', '#d8d8d4', '#7fb2f0'], black: ['#000000', '#c4c4c0', '#7fb2f0'] }
@@ -120,6 +121,9 @@ export class Books {
     this.wheelTurns = new WheelTurns()
     this.fonts = null
     this.columns = 1
+    // the sections in the view, and whether the book's own styles are on in them
+    this.docs = new Set()
+    this.styled = null
     // the page width is a share of the view's
     this.ro = new ResizeObserver(() => this.view && this.layout())
     this.ro.observe(host)
@@ -199,6 +203,7 @@ export class Books {
     this.view?.close()
     this.view?.remove()
     this.scrolled = this.view_().flow === 'scrolled'
+    this.docs.clear()
     const view = this.scrolled ? new FlowView() : document.createElement('foliate-view')
     this.el.replaceChildren(view.node ?? view)
     this.view = view
@@ -314,11 +319,32 @@ export class Books {
     if (!r) return
     const s = this.shell.settings()
     const colours = this.colours()
-    r.setStyles?.(bookCss(s, colours, this.dark(), getComputedStyle(document.body).fontFamily))
+    const switched = s.bookStyles !== this.styled
+    this.styled = s.bookStyles
+    if (switched && [...this.docs].filter((doc) => doc.defaultView && this.ownStyles(doc)).length) return this.showAgain()
+    r.setStyles?.(bookCss(s, colours, this.dark(), getComputedStyle(document.body).fontFamily), switched)
     if (colours) r.setAttribute('no-background', '')
     else r.removeAttribute('no-background')
     this.el.style.background = colours?.[0] || ''
     this.el.dataset.theme = s.bookTheme
+  }
+
+  /** The style sheets a section came with, on or off as set. Answers whether that turned its text upright or on its side, which the view reads only as a section loads. */
+  ownStyles(doc) {
+    const upright = () => [doc.body, doc.body?.firstElementChild].some((el) => el && doc.defaultView.getComputedStyle(el).writingMode.startsWith('vertical'))
+    const was = upright()
+    for (const el of doc.querySelectorAll(`[${BOOK_CSS}]`)) {
+      if (!el.sheet) continue
+      // a sheet that was off by itself, an alternate one, stays off
+      if (this.styled && el.getAttribute(BOOK_CSS) === 'off') {
+        el.sheet.disabled = false
+        el.setAttribute(BOOK_CSS, '')
+      } else if (!this.styled && !el.sheet.disabled) {
+        el.sheet.disabled = true
+        el.setAttribute(BOOK_CSS, 'off')
+      }
+    }
+    return upright() !== was
   }
 
   settingsChanged() {
@@ -330,6 +356,9 @@ export class Books {
 
   /** Keys, the pointer, the wheel and turning by the page's edges from inside each section's frame, which the page's own listeners don't hear. */
   loaded({ doc }) {
+    for (const d of this.docs) if (!d.defaultView) this.docs.delete(d)
+    this.docs.add(doc)
+    this.ownStyles(doc)
     // calibre wraps cover images in <svg preserveAspectRatio="none">, which stretches them on wide viewports
     for (const svg of doc.querySelectorAll('svg[preserveAspectRatio="none"]')) {
       if (svg.querySelector('image')) svg.setAttribute('preserveAspectRatio', 'xMidYMid meet')
@@ -499,6 +528,7 @@ export class Books {
       { type: 'choice', id: 'bookIndent', label: t('reader.text.indent'), value: s.bookIndent, options: [{ value: 'book', label: t('reader.text.default') }, { value: 'indent', label: t('reader.text.on') }, { value: 'none', label: t('reader.text.off') }] },
       { type: 'choice', id: 'bookParagraph', label: t('reader.text.paragraph'), value: String(s.bookParagraph), options: [{ value: 'book', label: t('reader.text.default') }, { value: '0', label: t('reader.text.none') }, { value: '0.5', label: '½' }, { value: '1', label: '1' }, { value: '1.5', label: '1½' }] },
       { type: 'toggle', id: 'bookHyphenate', label: t('reader.text.hyphenation'), value: s.bookHyphenate },
+      { type: 'toggle', id: 'bookStyles', label: t('reader.text.bookStyles'), value: s.bookStyles },
     ]
   }
 
@@ -557,8 +587,12 @@ export class Books {
 
   /** The layout as the choices have it now: set on the view, or the book shown again where turning and scrolling changed places. */
   reflow() {
-    if (this.scrolled !== (this.view_().flow === 'scrolled')) this.show(this.moved ? this.loc?.cfi : this.keptPlace?.cfi || this.loc?.cfi)
+    if (this.scrolled !== (this.view_().flow === 'scrolled')) this.showAgain()
     else this.layout()
+  }
+
+  showAgain() {
+    return this.show(this.moved ? this.loc?.cfi : this.keptPlace?.cfi || this.loc?.cfi)
   }
 
   setOwn(change) {
@@ -748,6 +782,8 @@ export class Books {
       this.footnotes.addEventListener('before-render', (ev) => {
         // the note's view lays out only once it is in the page; it shows when its note is found
         this.mountNote(ev.detail.view)
+        // capturing, so a note is styled before the handler shows it
+        ev.detail.view.addEventListener('load', (e) => this.ownStyles(e.detail.doc), true)
         const r = ev.detail.view.renderer
         r.setAttribute('flow', 'scrolled')
         r.setAttribute('no-continuous-scroll', '')

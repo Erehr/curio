@@ -4441,7 +4441,8 @@
       "off": "Off",
       "paragraph": "Spacing",
       "none": "None",
-      "hyphenation": "Hyphenation"
+      "hyphenation": "Hyphenation",
+      "bookStyles": "Book styles"
     },
     "fonts": {
       "serif": "Serif",
