@@ -7,6 +7,7 @@ const HOLD_MS = 300
 const SPEED = 6
 
 let stop = null
+export const stopAutoscroll = () => stop?.()
 
 /** Starts scrolling `pane` from this middle-button press; false when there is nothing to scroll. */
 export function autoscroll(e, pane) {
@@ -22,6 +23,7 @@ export function autoscroll(e, pane) {
   let last = pressed
   let frame = 0
   const step = (now) => {
+    if (!pane.isConnected) return end()
     const dt = Math.min(0.05, (now - last) / 1000)
     last = now
     const along = (d) => Math.sign(d) * Math.max(0, Math.abs(d) - STILL_PX) * SPEED * dt

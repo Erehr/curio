@@ -13,7 +13,7 @@ import ItemPreview from '../formats/ItemPreview.vue'
 import ItemViewerStrip from './ItemViewerStrip.vue'
 import ViewerSearch from './ViewerSearch.vue'
 import { registerFallbackSearch } from './viewerSearch.js'
-import { autoscroll } from './autoscroll.js'
+import { autoscroll, stopAutoscroll } from './autoscroll.js'
 import { useFingers } from './useFingers.js'
 import ItemMenu from '../library/ItemMenu.vue'
 import { shortcutLabel } from '../app/shortcuts.js'
@@ -29,6 +29,7 @@ import { t } from '../shared/i18n.js'
 // Over text the wheel scrolls, Ctrl + wheel and the right-button gesture change its size, and left-drag and double-click select.
 // opening the viewer starts as new; stepping to another item keeps the zoom when Settings ask for it
 const startView = (opening) => {
+  stopAutoscroll()
   V.rotation = 0
   V.live = false
   V.alt = false
