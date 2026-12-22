@@ -41,24 +41,27 @@ export function fontFamily(id, ext, key) {
     return e.promise
   }
   const family = `curio-item-${++serial}`
-  e = { promise: null, face: null }
+  e = { promise: null, face: null, dropped: false }
   const entry = e
   e.promise = new Promise((resolve) => {
-    queue.push(() =>
-      load(id, ext, family).then(
+    queue.push(async () => {
+      // scrolled past before its turn came
+      if (entry.dropped) return resolve(null)
+      await load(id, ext, family).then(
         (f) => {
           entry.face = f
           resolve(f ? family : null)
         },
         () => resolve(null),
-      ),
-    )
+      )
+    })
   })
   faces.set(k, e)
   pump()
   for (const [old, x] of faces) {
     if (faces.size <= KEEP) break
     faces.delete(old)
+    x.dropped = true
     x.promise.then(() => x.face && document.fonts.delete(x.face))
   }
   return e.promise
