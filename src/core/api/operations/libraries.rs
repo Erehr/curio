@@ -25,7 +25,7 @@ pub(super) fn app_info(c: &Ctx, _: Nothing) -> ApiResult {
 pub(super) fn app_operations(c: &Ctx, _: Nothing) -> ApiResult {
     let list: Vec<Value> = crate::core::api::registry()
         .iter()
-        .filter(|o| o.callers.contains(&c.caller.kind) && c.caller.may(o.perm))
+        .filter(|o| crate::core::api::allowed(o, c.caller).is_ok())
         .map(|o| json!({"name": o.name, "description": o.doc, "permission": o.perm.name(), "kind": o.kind, "params": o.public_params()}))
         .collect();
     Ok(Value::Array(list))

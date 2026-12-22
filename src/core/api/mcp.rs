@@ -15,7 +15,7 @@ pub fn tool_names() -> Vec<String> {
 fn tools(caller: &Caller, off: &[String]) -> Vec<Value> {
     registry()
         .iter()
-        .filter(|o| o.mcp && o.callers.contains(&caller.kind) && caller.may(o.perm))
+        .filter(|o| o.mcp && super::allowed(o, caller).is_ok())
         .filter(|o| !off.contains(&o.mcp_name()))
         .map(|o| json!({"name": o.mcp_name(), "description": o.doc, "inputSchema": o.public_params()}))
         .collect()
