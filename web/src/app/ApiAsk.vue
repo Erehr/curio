@@ -65,9 +65,11 @@ watch(A, async (a) => {
     }
   }
 })
-// a question the caller stopped waiting for takes its picker with it
+// a question the caller stopped waiting for takes its picker or menu with it
 watch(() => S.apiAsk, (now, before) => {
-  if (!now && before && S.picker?.asked === before.call) S.picker = null
+  if (now || !before) return
+  if (S.picker?.asked === before.call) S.picker = null
+  if (before.kind === 'menu') menu.value?.hide()
 })
 
 const answer = answerAsked
