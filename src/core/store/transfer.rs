@@ -278,12 +278,12 @@ pub fn into_library(db: &mut Db, paths: &LibraryPaths, ids: &[AssetId], mode: Mo
             continue;
         }
         let mode = if mode == Mode::Copy && crate::core::import::eagle::eagle_images_path(&root.path) { Mode::Link } else { mode };
-        if let Some(f) = target {
-            db.tx(|db| db.add_to_folder(&[id], f))?;
-        }
         if mode == Mode::Move && root.access != RootAccess::Organize {
             out.problems.push(format!("{}: {} needs Full access in Settings › Storage to move its files (copy them instead, or change its access)", a.name, if root.label.is_empty() { &root.path } else { &root.label }));
             continue;
+        }
+        if let Some(f) = target {
+            db.tx(|db| db.add_to_folder(&[id], f))?;
         }
         // its links in its folders give way to the file coming in, which the store links there again; so do those of the files grouped into it
         let members: Vec<AssetId> = db.members_of(id)?.into_iter().map(|p| p.id).collect();
@@ -306,6 +306,7 @@ pub fn into_library(db: &mut Db, paths: &LibraryPaths, ids: &[AssetId], mode: Mo
             }
             Err(e) => {
                 db.mark_store_dirty(&[id])?;
+                db.mark_store_dirty(&members)?;
                 out.problems.push(e);
             }
         }
