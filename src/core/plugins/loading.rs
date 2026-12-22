@@ -437,6 +437,14 @@ pub fn resolve_dependencies(plugins: &mut [Plugin]) {
             }
         }
     }
+    // of two with one id the first stays, and is the one others depend on
+    let mut seen = HashSet::new();
+    for p in plugins.iter_mut() {
+        if !seen.insert(p.manifest.id.clone()) && p.problem.is_none() {
+            p.problem = Some("another plugin already uses this id".into());
+            p.blocked = true;
+        }
+    }
     // iterate until stable: a plugin is blocked if a dependency is missing, inactive or too old
     loop {
         let active: HashMap<String, String> =
@@ -458,14 +466,6 @@ pub fn resolve_dependencies(plugins: &mut [Plugin]) {
         }
         if !changed {
             break;
-        }
-    }
-    // duplicate ids: keep the first
-    let mut seen = HashSet::new();
-    for p in plugins.iter_mut() {
-        if !seen.insert(p.manifest.id.clone()) && p.problem.is_none() {
-            p.problem = Some("another plugin already uses this id".into());
-            p.blocked = true;
         }
     }
 }

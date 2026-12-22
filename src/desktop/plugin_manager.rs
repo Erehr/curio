@@ -218,7 +218,7 @@ pub(super) async fn plugin_op(state: tauri::State<'_, AppState>, op: String, id:
                 return Err("Built-in formats can't be switched off".into());
             }
             if turning_on {
-                if let Ok(Some(err)) = state.with_lib(|l| Ok(l.plugins().into_iter().find(|p| p.manifest.id == id && p.blocked).map(|p| format!("{}: {}", p.manifest.name, p.problem.as_deref().unwrap_or("can't be enabled"))))) {
+                if let Ok(Some(err)) = state.with_lib(|l| Ok(l.plugins().into_iter().find(|p| p.manifest.id == id).filter(|p| p.blocked).map(|p| format!("{}: {}", p.manifest.name, p.problem.as_deref().unwrap_or("can't be enabled"))))) {
                     return Err(err);
                 }
             }
