@@ -25,11 +25,15 @@ const BATCH = 32
 export const setFrameRef = (key, c) => (c ? refs.set(key, c) : refs.delete(key))
 export const frameRef = (key) => refs.get(key) || null
 
+const libraryNow = () => S.startup?.current ?? null
+/** What a hidden frame goes by. Each library has its own, so work begun just after a switch isn't closed with the frames of the one before. */
+export const frameKey = (role, plugin, page) => `${role}|${plugin}|${page}|${libraryNow()}`
+
 /** Ensures a hidden plugin frame is mounted and pinned active until `releaseFrame(key)` is called. */
 export async function acquireFrame(role, plugin, page) {
-  const key = `${role}|${plugin}|${page}`
+  const key = frameKey(role, plugin, page)
   let f = PJ.frames.find((x) => x.key === key)
-  if (!f) PJ.frames.push((f = { key, role, plugin, page, used: Date.now(), active: 0 }))
+  if (!f) PJ.frames.push((f = { key, role, plugin, page, lib: libraryNow(), used: Date.now(), active: 0 }))
   f.used = Date.now()
   f.active++
   for (let i = 0; i < 20 && !refs.get(key); i++) await nextTick()
@@ -132,18 +136,18 @@ export function startPageJobs() {
   const gaveUpReads = new Map()
   const answered = new Map()
   const madeThumbs = new Map()
-  let lib = S.startup?.current ?? null
+  let lib = libraryNow()
   let contrib = S.contrib
   // another library, or other plugins, start over
   const follow = () => {
-    const curLib = S.startup?.current ?? null
+    const curLib = libraryNow()
     if (curLib !== lib) {
       lib = curLib
       gaveUpThumbs.clear()
       gaveUpReads.clear()
       answered.clear()
       madeThumbs.clear()
-      PJ.frames = []
+      PJ.frames = PJ.frames.filter((f) => f.lib === lib)
     }
     if (S.contrib !== contrib) {
       contrib = S.contrib

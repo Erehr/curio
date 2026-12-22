@@ -4,7 +4,7 @@ import { call, errorText } from '../platform/ipc.js'
 import { remote } from '../platform/webBridge.js'
 import { S } from '../app/state.js'
 import { toast, run } from '../app/notify.js'
-import { acquireFrame, frameRef, releaseFrame } from '../plugins/pageJobs.js'
+import { acquireFrame, frameKey, frameRef, releaseFrame } from '../plugins/pageJobs.js'
 import { closeTool, openTool } from './tools.js'
 import { t } from '../shared/i18n.js'
 
@@ -253,7 +253,7 @@ export async function claimPageDownloads() {
 /** Forwards a cancellation from Rust to any running hidden runner frame (main window only). */
 export function notifyPageCancel(items) {
   for (const item of items || []) {
-    const key = activePageFrames.get(item.id) || `downloader|${item.plugin}|${item.page}`
+    const key = activePageFrames.get(item.id) || frameKey('downloader', item.plugin, item.page)
     frameRef(key)?.tell('plugin.downloadCancel', { id: item.id })
     if (activePageFrames.delete(item.id)) releaseFrame(key)
   }
