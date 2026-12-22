@@ -58,7 +58,7 @@ const OPENING_WAIT: Duration = Duration::from_millis(250);
 /// The longest a browser keeps a cookie.
 const COOKIE_DAYS: u32 = 400;
 /// What the window needs in a browser, as `tauri.conf.json` says it for the shell.
-const WINDOW_POLICY: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self' data: blob:; font-src 'self' data: blob:; frame-src 'self' blob: https://www.youtube-nocookie.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
+const WINDOW_POLICY: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' blob:; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self' data: blob:; font-src 'self' data: blob:; frame-src 'self' blob: https://www.youtube-nocookie.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
 
 /// This process's part in sharing: it answers other devices while that is on and no other process does.
 #[derive(Default)]

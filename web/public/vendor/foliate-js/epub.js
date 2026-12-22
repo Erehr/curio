@@ -1132,8 +1132,9 @@ class Loader {
                 let child = doc.firstChild
                 while (child instanceof ProcessingInstruction) {
                     if (child.data) {
+                        // Curio: the space before href is kept, without which none of its attributes can be read
                         const replacedData = await replaceSeries(child.data,
-                            /(?:^|\s*)(href\s*=\s*['"])([^'"]*)(['"])/i,
+                            /((?:^|\s)href\s*=\s*['"])([^'"]*)(['"])/i,
                             (_, p1, p2, p3) => this.loadHref(p2, href, parents)
                                 .then(p2 => `${p1}${p2}${p3}`))
                         child.replaceWith(doc.createProcessingInstruction(
