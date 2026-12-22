@@ -29,6 +29,8 @@ declare namespace Curio {
     library?: string;
     /** These items' events; needs library. */
     ids?: string[];
+    /** An event's id: the ones after it come first, as far as they are still kept. */
+    after?: string;
   }
 
   interface Event<N extends keyof EventMap = keyof EventMap> {
@@ -204,7 +206,7 @@ declare namespace Curio {
     id: number;
     key: string;
     label: string;
-    type: 'text' | 'integer' | 'float' | 'boolean' | 'date' | 'date_time' | 'single_select' | 'multi_select' | 'json' | 'url' | 'file_ref';
+    type: 'text' | 'integer' | 'float' | 'boolean' | 'date' | 'datetime' | 'single_select' | 'multi_select' | 'json' | 'url' | 'file_ref';
     description: string;
     defaultValue: string | null;
     options: string[];
@@ -2144,13 +2146,13 @@ declare namespace Curio {
       place(params: LibraryPlaceParams): Promise<Done>;
       /** Set a library's icon or colour in the lists. Needs library.manage. Names the library with library. */
       setLook(params: LibrarySetLookParams): Promise<Done>;
-      /** The rules grouping files into one item, in the order they are tried, each with how many files it grouped. Needs metadata.read. Takes library. */
-      grouping(params?: LibraryGroupingParams): Promise<{ rules: { id: string; owner: string; role: string; grouped: number; exts?: string[]; files?: string[] }[] }>;
       /** How many items and bytes there are by kind, extension, folder (with its subfolders), tag or month added, among the items a query finds. Needs metadata.read. Takes library. */
       stats(params: LibraryStatsParams): Promise<{ by: string; total: { count: number; bytes: number }; groups: { key: string; name: string; count: number; bytes: number }[] }>;
       /** Show another library in a window; if another window has it, that window comes forward instead. Needs library.manage. Takes window or library. */
       switch(params: LibrarySwitchParams): Promise<{ switched: boolean; window: string }>;
       grouping: {
+        /** The rules grouping files into one item, in the order they are tried, each with how many files it grouped. Needs metadata.read. Takes library. */
+        (params?: LibraryGroupingParams): Promise<{ rules: { id: string; owner: string; role: string; grouped: number; exts?: string[]; files?: string[] }[] }>;
         /** How many files already in the library each rule would group; nothing is grouped. Needs metadata.read. Takes library. */
         survey(params?: LibraryGroupingSurveyParams): Promise<{ rules: { id: string; count: number }[] }>;
         /** Group the files already in the library as the rules say, or only these `rules`; when that takes over two minutes the answer is `queued` and the work carries on. Needs metadata.write. Takes library. */

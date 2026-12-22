@@ -156,7 +156,7 @@ interface Field {
   id: number;
   key: string;
   label: string;
-  type: 'text' | 'integer' | 'float' | 'boolean' | 'date' | 'date_time' | 'single_select' | 'multi_select' | 'json' | 'url' | 'file_ref';
+  type: 'text' | 'integer' | 'float' | 'boolean' | 'date' | 'datetime' | 'single_select' | 'multi_select' | 'json' | 'url' | 'file_ref';
   description: string;
   defaultValue: string | null;
   options: string[];
@@ -455,8 +455,8 @@ fn tree() -> Node {
 
 fn api_members(n: &Node, depth: usize, out: &mut String) {
     let pad = "  ".repeat(depth);
-    for o in &n.ops {
-        let method = o.name.rsplit('.').next().unwrap_or(o.name);
+    let method = |o: &Op| o.name.rsplit('.').next().unwrap_or(o.name);
+    let write = |o: &Op, name: &str, pad: &str, out: &mut String| {
         let p = o.public_params();
         let args = if props(&p).is_empty() {
             String::new()
@@ -465,10 +465,17 @@ fn api_members(n: &Node, depth: usize, out: &mut String) {
         } else {
             format!("params?: {}", params_name(o.name))
         };
-        out.push_str(&format!("{pad}/** {}. {} */\n{pad}{method}({args}): Promise<{}>;\n", o.doc, needs(o).replace('`', ""), o.returns));
+        out.push_str(&format!("{pad}/** {}. {} */\n{pad}{name}({args}): Promise<{}>;\n", o.doc, needs(o).replace('`', ""), o.returns));
+    };
+    for o in n.ops.iter().filter(|o| !n.subs.iter().any(|(name, _)| name == method(o))) {
+        write(o, method(o), &pad, out);
     }
     for (name, sub) in &n.subs {
         out.push_str(&format!("{pad}{name}: {{\n"));
+        // an operation with others under its name, as library.grouping, is both a function and their object
+        if let Some(o) = n.ops.iter().find(|o| method(o) == *name) {
+            write(o, "", &format!("{pad}  "), out);
+        }
         api_members(sub, depth + 1, out);
         out.push_str(&format!("{pad}}};\n"));
     }
@@ -540,6 +547,8 @@ declare namespace Curio {
     library?: string;
     /** These items' events; needs library. */
     ids?: string[];
+    /** An event's id: the ones after it come first, as far as they are still kept. */
+    after?: string;
   }
 
   interface Event<N extends keyof EventMap = keyof EventMap> {
