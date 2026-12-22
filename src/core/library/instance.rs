@@ -148,8 +148,8 @@ pub fn acquire(lib: &Path, me: &Holder) -> Result<Acquired, String> {
     let mut tries = 0;
     let got = loop {
         match file.try_lock() {
-            // another window may only be looking (see `holder`)
-            Err(std::fs::TryLockError::WouldBlock) if read_info(lib).is_none() && tries < LOOK_TRIES => {
+            // another window may only be looking (see `holder`); after a crash the details of a window that is gone are still there
+            Err(std::fs::TryLockError::WouldBlock) if tries < if read_info(lib).is_none() { LOOK_TRIES } else { STALE_TRIES } => {
                 tries += 1;
                 std::thread::sleep(LOOK_PAUSE);
             }
@@ -170,6 +170,7 @@ pub fn acquire(lib: &Path, me: &Holder) -> Result<Acquired, String> {
 /// Looking takes the lock for an instant, so two looks at once would each see the other as a holder.
 static LOOKING: std::sync::Mutex<()> = std::sync::Mutex::new(());
 const LOOK_TRIES: u32 = 10;
+const STALE_TRIES: u32 = 3;
 const LOOK_PAUSE: std::time::Duration = std::time::Duration::from_millis(20);
 
 /// Who has this library open right now, without keeping any lock.
@@ -178,7 +179,11 @@ pub fn holder(lib: &Path) -> Option<Holder> {
     let file = OpenOptions::new().read(true).write(true).open(lib.join(LOCK_FILE)).ok()?;
     for _ in 0..LOOK_TRIES {
         match file.try_lock() {
-            Ok(()) => return None,
+            Ok(()) => {
+                // left by a window that crashed
+                let _ = std::fs::remove_file(lib.join(INFO_FILE));
+                return None;
+            }
             // a window holding the library writes its details straight away; without them it is most likely another window looking
             Err(std::fs::TryLockError::WouldBlock) => {
                 if let Some(h) = read_info(lib) {
