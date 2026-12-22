@@ -1585,7 +1585,7 @@ impl Queue {
         // one download may fetch several files at once
         let work_dir = self.dir.join(format!("{}-{}", rec.id, uuid::Uuid::new_v4().simple()));
         std::fs::create_dir_all(&work_dir).map_err(|e| format!("Couldn't prepare download folder: {e}"))?;
-        let _scratch = Scratch(work_dir.clone());
+        let scratch = Scratch(work_dir.clone());
         let agent = crate::core::system::net::download_agent();
         let (resp, final_url) = open_plugin_http(&agent, &req.url, &req.headers, cookie_hdr.as_deref(), ua.as_deref(), allowed_hosts, false, false, None).map_err(|f| f.words())?;
         let status = resp.status();
@@ -1678,14 +1678,16 @@ impl Queue {
                 prepared.push(PreparedCompanion { path: staged, role: comp.role, suffix: comp.suffix, cover: comp.cover });
             }
         }
-        self.commit_plugin_file(id, plugin, rec, primary_path, req.meta, prepared)
+        self.commit_plugin_file(id, plugin, rec, primary_path, req.meta, prepared, Some(scratch))
     }
 
-    fn commit_plugin_file(self: &Arc<Self>, id: &str, plugin: &str, rec: Record, path: PathBuf, meta: FileMeta, companions: Vec<PreparedCompanion>) -> Result<Value, String> {
+    /// `scratch` holds the files; the library may still be taking them in when the download is cancelled.
+    fn commit_plugin_file(self: &Arc<Self>, id: &str, plugin: &str, rec: Record, path: PathBuf, meta: FileMeta, companions: Vec<PreparedCompanion>, scratch: Option<Scratch>) -> Result<Value, String> {
         let (tx, rx) = crossbeam_channel::bounded(1);
         let plugin_owned = plugin.to_string();
         let q = self.clone();
         self.post.job(move |db, ctx| {
+            let _scratch = scratch;
             if !q.still_running(&rec.id) {
                 return Ok(Changed::default());
             }
@@ -1754,7 +1756,7 @@ impl Queue {
         if !path.is_file() {
             return Err("Produced file does not exist".into());
         }
-        self.commit_plugin_file(id, plugin, rec, path, meta, companions)
+        self.commit_plugin_file(id, plugin, rec, path, meta, companions, None)
     }
 
     /// Ends a `Page`-backed plugin download as done, failed, or parked in `State::Ready` after a metadata probe.
