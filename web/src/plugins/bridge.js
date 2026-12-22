@@ -119,6 +119,7 @@ function closeWindow(f, args) {
   return { success: true }
 }
 
+/** What a page's message is answered with; `told` runs once the answer is sent. */
 async function answer(f, m) {
   if (m.op && PAGE_OPS[m.op]) {
     try {
@@ -154,10 +155,11 @@ async function answer(f, m) {
       }
       f.remote.set(key, sub)
     }
-    if (local.length) f.local.set(sub, local)
     // what the page was opened for and what it shows, once, when it first listens for them; and what waited for it
-    setTimeout(() => {
+    // told only after the answer, which the page knows the subscription by: an event sent before it would be lost, or overtake one that waits
+    const told = () => {
       if (f.gen !== gen || !frames.has(f.n)) return
+      if (local.length) f.local.set(sub, local)
       for (const name of STICKY) if (f.sticky[name] && !f.told.has(name) && listens(f, name)) {
         f.told.add(name)
         tellLocal(f, name, f.sticky[name])
@@ -165,8 +167,8 @@ async function answer(f, m) {
       const waiting = f.queue.filter(([name]) => listens(f, name))
       f.queue = f.queue.filter(([name]) => !listens(f, name))
       for (const [name, data] of waiting) tellLocal(f, name, data)
-    })
-    return { ok: { sub } }
+    }
+    return { ok: { sub }, told }
   }
   if (m.unsubscribe != null) {
     f.local.delete(m.unsubscribe)
@@ -241,7 +243,9 @@ function start() {
     } catch (err) {
       r = { error: { code: 'failed', message: String(err?.message ?? err) } }
     }
-    post(f, { id: m.id, ...r })
+    const { told, ...reply } = r
+    post(f, { id: m.id, ...reply })
+    told?.()
   })
   // the event holds no values, which can be keys and passwords: only a window with a frame of that plugin reads them
   on('plugin-settings', async ({ plugin, from }) => {
