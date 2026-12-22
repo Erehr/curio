@@ -149,7 +149,9 @@ export class FrameSource {
 
   // search: results by page as CFIs within the page's document, marked in the frames in the page now
   async *find(query) {
+    const run = (this.searching = {})
     for await (const r of searchBook(this.book, query)) {
+      if (run !== this.searching) return
       if (r.progress != null) {
         yield r
         continue
@@ -161,6 +163,7 @@ export class FrameSource {
   }
 
   clearFound() {
+    this.searching = null
     this.hits.clear()
     this.hitAt = null
     for (const p of this.docs.keys()) this.paint(p)

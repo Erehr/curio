@@ -198,11 +198,12 @@ export class PdfSource {
 
   // search: the pages' text as pdf.js cuts it, results by page, marked in the pages in view
   async *find(query) {
+    const run = (this.searching = {})
     const { search } = await loadVendor('foliate-js/search.js')
     const n = this.pages.length
     for (let p = 0; p < n; p++) {
       const { strs, at } = await this.text(p).catch(() => ({ strs: [], at: [] }))
-      if (this.closed) return
+      if (this.closed || run !== this.searching) return
       if (p % 8 === 7 || p === n - 1) yield { progress: (p + 1) / n }
       const found = [...search(strs, query, { mode: 'contains', granularity: 'grapheme', sensitivity: 'base', locales: 'en' })]
       if (!found.length) continue
@@ -223,6 +224,7 @@ export class PdfSource {
   }
 
   clearFound() {
+    this.searching = null
     this.hits.clear()
     this.painted.clear()
     this.hitAt = null
