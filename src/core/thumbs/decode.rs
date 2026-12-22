@@ -390,7 +390,7 @@ fn find_svg_open_tag(s: &str) -> Option<(usize, usize, usize)> {
             i = next;
             continue;
         }
-        if i + 4 <= b.len() && s[i + 1..i + 4].eq_ignore_ascii_case("svg") {
+        if b.get(i + 1..i + 4).is_some_and(|t| t.eq_ignore_ascii_case(b"svg")) {
             if b.get(i + 4).is_some_and(|c| *c == b'>' || *c == b'/' || c.is_ascii_whitespace()) {
                 let end = find_tag_end(s, i + 4)?;
                 let insert_pos = if end > i + 4 && b[end - 1] == b'/' { end - 1 } else { end };
@@ -463,10 +463,8 @@ fn style_has_prop(style: &str, prop: &str) -> bool {
 
 fn is_uncolored_paint(val: &str) -> bool {
     let mut v = val.trim();
-    if let Some(prefix) = v.strip_suffix("!important").or_else(|| v.strip_suffix("!IMPORTANT")) {
+    if let Some((prefix, _)) = v.len().checked_sub("!important".len()).and_then(|at| v.split_at_checked(at)).filter(|(_, end)| end.eq_ignore_ascii_case("!important")) {
         v = prefix.trim();
-    } else if v.len() >= 10 && v[v.len() - 10..].eq_ignore_ascii_case("!important") {
-        v = v[..v.len() - 10].trim();
     }
     v.is_empty() || v.eq_ignore_ascii_case("none") || v.eq_ignore_ascii_case("currentcolor") || v.eq_ignore_ascii_case("transparent") || v.eq_ignore_ascii_case("inherit")
 }

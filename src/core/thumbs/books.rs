@@ -26,7 +26,11 @@ pub fn pdf_cover(path: &Path, max: u32) -> Option<DynamicImage> {
     if w <= 0.0 || h <= 0.0 || !w.is_finite() || !h.is_finite() {
         return None;
     }
-    let scale = (max.max(64) as f32 / w.max(h)).clamp(0.1, 4.0);
+    let scale = (max.max(64) as f32 / w.max(h)).min(4.0);
+    // a page so long and thin that nothing of it is left to see
+    if w * scale < 1.0 || h * scale < 1.0 {
+        return None;
+    }
     let cache = hayro::RenderCache::new();
     let pixmap = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         hayro::render(

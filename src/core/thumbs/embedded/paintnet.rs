@@ -6,7 +6,7 @@ use image::DynamicImage;
 
 pub fn preview(path: &Path) -> Option<DynamicImage> {
     let head = super::head(path, 7)?;
-    if !head.starts_with(b"PDN3") {
+    if head.len() < 7 || !head.starts_with(b"PDN3") {
         return None;
     }
     let len = u32::from_le_bytes([head[4], head[5], head[6], 0]) as u64;
