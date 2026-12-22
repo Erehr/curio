@@ -35,6 +35,8 @@ const typeOf = (r) => ruleType(r, ALL_PROPS.value)
 const optionsOf = (r) => ALL_PROPS.value.find((p) => p[0] === ruleKey(r))?.[3] || []
 const fieldOf = (r) => S.sidebar.fields.find((f) => f.key === ruleKey(r)) || null
 const pairOf = (r) => (r.op === '=' ? pairedField(ruleKey(r), S.sidebar.fields) : null)
+// a rule kept as text can't be written here, so the row under one asks for a name
+const addBelow = (g, ri) => g.rules.splice(ri + 1, 0, newRule(g.rules[ri].prop === QUERY_PROP[0] ? 'name' : g.rules[ri].prop, ALL_PROPS.value))
 function removeRule(gi, ri) {
   const g = props.groups[gi]
   g.rules.splice(ri, 1)
@@ -82,7 +84,7 @@ function changeOp(r) {
             <Select v-if="typeOf(r) !== 'query'" v-model="r.op" :options="OPS[typeOf(r)]" :optionLabel="(o) => opLabel(typeOf(r), o)" :optionValue="(o) => o[0]" class="op" @change="changeOp(r)" />
             <SmartFolderDialogRuleValue :rule="r" :type="typeOf(r)" :options="optionsOf(r)" :field="fieldOf(r)" :paired="pairOf(r)" />
             <Button severity="secondary" size="small" class="step-btn" :aria-label="$t('filters.rules.remove')" @click="removeRule(gi, ri)"><template #icon><AppIcon name="minus" :size="15" /></template></Button>
-            <Button severity="secondary" size="small" class="step-btn" :aria-label="$t('filters.rules.addBelow')" @click="g.rules.splice(ri + 1, 0, newRule(r.prop, ALL_PROPS))"><template #icon><AppIcon name="plus" :size="15" /></template></Button>
+            <Button severity="secondary" size="small" class="step-btn" :aria-label="$t('filters.rules.addBelow')" @click="addBelow(g, ri)"><template #icon><AppIcon name="plus" :size="15" /></template></Button>
           </div>
         </div>
       </div>
