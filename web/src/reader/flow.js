@@ -271,6 +271,7 @@ export class FlowView extends EventTarget {
     if (css === this.css && !again) return
     this.css = css
     this.measureText()
+    this.changed()
     for (const item of this.items) {
       item.measured = false
       const style = item.doc?.getElementById('curio-style')
@@ -294,9 +295,15 @@ img, svg, video, canvas { max-width: 100% !important; max-height: ${Math.max(200
 ${foundCss()}`
   }
 
+  /** Sections have new heights because of the person, not of themselves: how often each may change starts anew (RESIZES_MAX). */
+  changed() {
+    for (const item of this.items) item.resized.length = 0
+  }
+
   /** The view's size or the text's width changed: every section is as wide as the column again, and is measured again as it is laid out. */
   relayout() {
     if (!this.book || this.closed) return
+    const [W, H] = [this.W, this.H]
     this.W = this.el.clientWidth || 1
     this.H = this.el.clientHeight || 1
     const side = this.px('margin-left')
@@ -305,6 +312,7 @@ ${foundCss()}`
     const was = this.width
     this.width = Math.floor(width)
     this.measureText()
+    if (W !== this.W || H !== this.H || was !== this.width) this.changed()
     if (was && was !== this.width) {
       // text in a narrower column is taller by about as much
       for (const item of this.items) {
