@@ -16,9 +16,10 @@ fn public_v6(ip: Ipv6Addr) -> bool {
     if let Some(v4) = ip.to_ipv4_mapped() {
         return public_v4(v4);
     }
-    let first = ip.segments()[0];
-    // unique local fc00::/7, link-local fe80::/10, site-local fec0::/10, NAT64 64:ff9b::/96, 6to4 2002::/16, Teredo 2001::/32
-    !(ip.is_unspecified() || ip.is_loopback() || ip.is_multicast() || (first & 0xfe00) == 0xfc00 || (first & 0xffc0) == 0xfe80 || (first & 0xffc0) == 0xfec0 || first == 0x64 || first == 0x2002 || (first == 0x2001 && ip.segments()[1] == 0) || (first == 0x2001 && ip.segments()[1] == 0xdb8))
+    let [first, second, ..] = ip.segments();
+    // the internet's own addresses are 2000::/3; what else could lead inside (::a.b.c.d, NAT64, fc00::/7, fe80::/10) is none of them
+    // within it, 2001::/23 is for protocols (Teredo among them), 2002::/16 is 6to4, 2001:db8::/32 and 3fff::/20 are for examples
+    (first & 0xe000) == 0x2000 && first != 0x2002 && !(first == 0x2001 && (second < 0x200 || second == 0xdb8)) && !(first == 0x3fff && second < 0x1000)
 }
 
 pub fn is_public(ip: IpAddr) -> bool {
