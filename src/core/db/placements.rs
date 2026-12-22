@@ -11,14 +11,17 @@ use rusqlite::{params, OptionalExtension};
 use crate::core::system::filesystem;
 use crate::core::model::*;
 
+/// Directories of deleted folders wait while files are still on their way to the Recycle Bin, as `drop_gone_dirs` keeps one that isn't empty until then; the file work asks for another store pass once it is done.
+const GONE_DIRS_READY: &str = "(EXISTS(SELECT 1 FROM store_gone_dirs) AND NOT EXISTS(SELECT 1 FROM file_ops WHERE kind = 'recycle' AND state = 'pending'))";
+
 fn placement_row(r: &rusqlite::Row) -> rusqlite::Result<Placement> {
     Ok(Placement { id: r.get(0)?, asset_id: r.get(1)?, folder_id: r.get(2)?, rel_path: r.get(3)?, linked: r.get::<_, i64>(4)? != 0 })
 }
 
 impl Db {
-    /// Up to `limit` managed items queued for the store to follow, and whether the folder tree changed.
+    /// Up to `limit` managed items queued for the store to follow, and whether there is work on the folder tree: it changed, or directories of deleted folders are left to remove.
     pub fn store_dirty(&self, limit: i64) -> DbResult<(bool, Vec<AssetId>)> {
-        let folders = self.conn.query_row("SELECT EXISTS(SELECT 1 FROM store_dirty WHERE asset_id = 0)", [], |r| r.get::<_, bool>(0)).map_err(e)?;
+        let folders = self.conn.query_row(&format!("SELECT EXISTS(SELECT 1 FROM store_dirty WHERE asset_id = 0) OR {GONE_DIRS_READY}"), [], |r| r.get::<_, bool>(0)).map_err(e)?;
         // deleted items first (vacating filenames in folders), then items before grouped files
         let mut st = self.conn.prepare_cached("SELECT d.asset_id FROM store_dirty d LEFT JOIN assets a ON a.id = d.asset_id WHERE d.asset_id > 0 ORDER BY COALESCE(a.deleted, 0) DESC, a.part_of IS NOT NULL, d.asset_id LIMIT ?").map_err(e)?;
         let rows = st.query_map([limit], |r| r.get(0)).map_err(e)?;
@@ -26,7 +29,7 @@ impl Db {
     }
 
     pub fn store_dirty_any(&self) -> bool {
-        self.conn.query_row("SELECT EXISTS(SELECT 1 FROM store_dirty) OR EXISTS(SELECT 1 FROM store_gone_dirs)", [], |r| r.get(0)).unwrap_or(false)
+        self.conn.query_row(&format!("SELECT EXISTS(SELECT 1 FROM store_dirty) OR {GONE_DIRS_READY}"), [], |r| r.get(0)).unwrap_or(false)
     }
 
     pub fn mark_store_dirty(&self, ids: &[AssetId]) -> DbResult<()> {
