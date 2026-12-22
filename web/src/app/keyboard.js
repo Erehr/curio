@@ -184,7 +184,9 @@ function runAction(id, key) {
     case 'tags.pick': return S.selected.length ? openPicker('tags', null) : undefined
     case 'folders.pick': return S.selected.length ? openPicker('folders', null) : undefined
     case 'folders.openAll': return setAllFoldersOpen()
-    case 'item.copyPath': call('paths_of', { ids: sel() }).then((p) => copyText(p.join('\n')).then(() => toast(t('app.copiedPaths', { count: p.length })))); return
+    case 'item.copyPath':
+      if (S.selected.length) call('paths_of', { ids: sel() }).then((p) => copyText(p.join('\n')).then(() => toast(t('app.copiedPaths', { count: p.length })))).catch((e) => toast(errorText(e), 'error'))
+      return
     case 'item.copy': if (S.selected.length) copyFiles(); return
     case 'item.duplicate': if (S.selected.length) duplicate(); return
     case 'item.selectAll': return selectAll()
