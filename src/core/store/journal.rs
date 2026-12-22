@@ -3,6 +3,9 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use serde::{Deserialize, Serialize};
+
+use crate::core::db::roots::{below, BELOW};
 use crate::core::db::{Db, DbResult};
 use crate::core::system::filesystem;
 use crate::core::system::logging;
@@ -43,21 +46,52 @@ fn prepare_recycle(db: &Db, op: &FileOp) -> Result<Option<PathBuf>, String> {
     Ok(Some(path))
 }
 
-/// Work through up to `limit` pending recycle ops in shell batches. Returns (finished, failed, more left).
-pub fn run_recycles(db: &Db, limit: i64, stop: &AtomicBool) -> DbResult<(usize, usize, bool)> {
+/// What a recycle op is told besides: the folder of a location its files were moved out of to another drive, which goes once it is empty.
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+struct RecycleDetail {
+    emptied: Option<String>,
+}
+
+/// The files of `rel`, a folder moved to another drive, are only copied so far: with the last of them the folder goes too.
+pub fn remove_when_empty(db: &Db, root: i64, rel: &str) -> DbResult<()> {
+    let detail = serde_json::to_string(&RecycleDetail { emptied: Some(rel.to_string()) }).map_err(|e| e.to_string())?;
+    let sql = format!("UPDATE file_ops SET detail = ? WHERE kind = 'recycle' AND state = 'pending' AND root_id = ? AND {BELOW}");
+    db.conn.execute(&sql, rusqlite::params![detail, root, below(rel)]).map(|_| ()).map_err(|e| e.to_string())
+}
+
+/// Removes the folders a recycled file leaves empty, up to the one that was moved. Returns whether any went.
+fn remove_emptied(db: &Db, op: &FileOp) -> DbResult<bool> {
+    let Some(top) = op.detail.as_deref().and_then(|d| serde_json::from_str::<RecycleDetail>(d).ok()).and_then(|d| d.emptied) else { return Ok(false) };
+    let Some(root) = db.root(op.root_id).filter(|r| r.kind == RootKind::Linked) else { return Ok(false) };
+    let mut gone = false;
+    let mut at = op.rel_path.as_str();
+    while let Some((dir, _)) = at.rsplit_once('/') {
+        if dir != top && !dir.starts_with(&format!("{top}/")) || std::fs::remove_dir(filesystem::db_to_abs(&root.path, dir)).is_err() {
+            break;
+        }
+        db.remove_root_dir_tree(op.root_id, dir)?;
+        gone = true;
+        at = dir;
+    }
+    Ok(gone)
+}
+
+/// Work through up to `limit` pending recycle ops in shell batches. Returns (finished, failed, more left, folders removed).
+pub fn run_recycles(db: &Db, limit: i64, stop: &AtomicBool) -> DbResult<(usize, usize, bool, bool)> {
     let ops = db.file_ops(Some("recycle"), Some("pending"), limit)?;
-    let (mut done, mut failed) = (0, 0);
+    let (mut done, mut failed, mut emptied) = (0, 0, false);
     for chunk in ops.chunks(64) {
         if stop.load(Ordering::Relaxed) {
-            return Ok((done, failed, true));
+            return Ok((done, failed, true, emptied));
         }
         let mut ready: Vec<(&FileOp, PathBuf)> = Vec::new();
-        let mut to_remove: Vec<i64> = Vec::new();
+        let mut to_remove: Vec<&FileOp> = Vec::new();
         let mut to_fail: Vec<(&FileOp, String)> = Vec::new();
         for op in chunk {
             match prepare_recycle(db, op) {
                 Ok(Some(path)) => ready.push((op, path)),
-                Ok(None) => to_remove.push(op.id),
+                Ok(None) => to_remove.push(op),
                 Err(why) => to_fail.push((op, why)),
             }
         }
@@ -65,13 +99,14 @@ pub fn run_recycles(db: &Db, limit: i64, stop: &AtomicBool) -> DbResult<(usize, 
             let paths: Vec<PathBuf> = ready.iter().map(|(_, p)| p.clone()).collect();
             for ((op, _), res) in ready.into_iter().zip(filesystem::to_recycle_bin_many(&paths)) {
                 match res {
-                    Ok(()) => to_remove.push(op.id),
+                    Ok(()) => to_remove.push(op),
                     Err(why) => to_fail.push((op, why)),
                 }
             }
         }
-        for id in to_remove {
-            db.remove_file_op(id)?;
+        for op in to_remove {
+            emptied |= remove_emptied(db, op)?;
+            db.remove_file_op(op.id)?;
             done += 1;
         }
         for (op, why) in to_fail {
@@ -80,7 +115,7 @@ pub fn run_recycles(db: &Db, limit: i64, stop: &AtomicBool) -> DbResult<(usize, 
             failed += 1;
         }
     }
-    Ok((done, failed, ops.len() as i64 == limit))
+    Ok((done, failed, ops.len() as i64 == limit, emptied))
 }
 
 /// Finish or undo replaces cut short by a crash. Runs at open, before any worker can start a new one. Returns the items whose file changed.

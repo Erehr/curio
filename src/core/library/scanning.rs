@@ -441,7 +441,10 @@ pub(super) fn scanner_loop(mut db: Db, rx: Receiver<ScanJob>, self_tx: Sender<Sc
                 }
                 *ctx.busy.lock() = Some("Moving deleted copies to the Recycle Bin".into());
                 match crate::core::store::journal::run_recycles(&db, 100, &shutdown) {
-                    Ok((_, failed, more)) => {
+                    Ok((_, failed, more, emptied)) => {
+                        if emptied {
+                            ctx.send(LibEvent::Changed(Changed::parts(Parts::LOCATIONS)));
+                        }
                         if failed > 0 {
                             ctx.send(LibEvent::Error(Said::new("errors.store.notRecycled", json!({"count": failed}), format!("{failed} deleted cop{} couldn't go to the Recycle Bin. See Settings › Storage & backup.", if failed == 1 { "y" } else { "ies" }))));
                         }

@@ -613,6 +613,7 @@ pub fn move_dir(db: &mut Db, from_root: i64, from_rel: &str, to_root: i64, to_pa
                 problems.extend(out.problems);
             }
             if problems.is_empty() {
+                store::journal::remove_when_empty(db, from_root, from_rel)?;
                 let gone = prune_empty_under(Path::new(&src_root.path), &src);
                 db.tx(|db| {
                     for g in &gone {
@@ -690,6 +691,7 @@ pub fn location_dir_to_library(db: &mut Db, paths: &LibraryPaths, from_root: i64
     }
     if move_files && out.problems.is_empty() {
         let src = filesystem::db_to_abs(&root.path, from_rel);
+        store::journal::remove_when_empty(db, from_root, from_rel)?;
         let gone = prune_empty_under(Path::new(&root.path), &src);
         db.tx(|db| {
             for g in &gone {
