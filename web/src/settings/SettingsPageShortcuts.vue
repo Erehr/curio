@@ -10,10 +10,10 @@ import { localizeContrib } from '../plugins/pluginText.js'
 import { call } from '../platform/ipc.js'
 import { ACTIONS, DEFAULT_KEYS, actionName, canDo, comboOf, groupName } from '../app/shortcuts.js'
 import { actionDefaultKey, actionKeyId, keyHolders, viewerKeyId } from '../plugins/pluginActions.js'
-import { saveActions } from '../actions/actions.js'
+import { loadActions, saveActions } from '../actions/actions.js'
 import AppIcon from '../shared/AppIcon.vue'
 import AppSearchField from '../shared/AppSearchField.vue'
-import { useSettingsData, wordsOf, hasWords } from './settingsData.js'
+import { onSettingsRefresh, useSettingsData, wordsOf, hasWords } from './settingsData.js'
 import { t } from '../shared/i18n.js'
 import { keyText } from '../shared/keys.js'
 
@@ -57,7 +57,11 @@ watch(() => shown('shortcuts'), (on) => !on && stopRecording?.())
 onBeforeUnmount(() => stopRecording?.())
 // plugins' actions and their viewers' keys, each a group of its own after Curio's
 const pluginContrib = ref({ actions: [], viewerKeys: [], names: {} })
+// Actions belong to the open library and are changed in the main window too
+const readActions = () => shown('shortcuts') && S.libOpen && loadActions()
+onSettingsRefresh(readActions)
 watch(() => shown('shortcuts'), (on) => {
+  readActions()
   if (on) call('contributions').then(localizeContrib).then((c) => (pluginContrib.value = { actions: (c.actions || []).filter((a) => a.where.some((w) => w !== 'step')), viewerKeys: c.viewerKeys || [], names: c.names || {} })).catch(() => {})
 }, { immediate: true })
 const scRows = computed(() => [
