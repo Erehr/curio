@@ -14,10 +14,7 @@ function showAllWith(set, add = false) {
   if (add) {
     S.view = 'grid'
     S.viewer = null
-  } else {
-    showAll()
-    S.viewer = null
-  }
+  } else showAll()
   set(S.filters)
   requestSearch()
 }
@@ -87,7 +84,10 @@ export function setScope(kind, id = 0, ids = null, path = null) {
   // rows selected in the sidebar stay lit only while they are what the view shows
   const sel = S.sideSel
   if (sel.kind && !(ids ? ids.every((i) => sel.ids.includes(i)) : sel.kind === kind && sel.ids.includes(id))) S.sideSel = { kind: null, ids: [], anchor: null }
-  // a locked filter comes along; otherwise each view starts clean
+  startClean()
+}
+/** The scope just set, in the grid. A locked filter comes along; otherwise each view starts clean. */
+function startClean() {
   if (!S.filterLock) {
     resetFilters()
     S.search = ''
@@ -100,11 +100,7 @@ export function setScope(kind, id = 0, ids = null, path = null) {
 /** All, without the search and the filters that aren't locked, also when All is what is shown. */
 export function showAll() {
   setScope('all')
-  if (!S.filterLock) {
-    resetFilters()
-    S.search = ''
-  }
-  requestSearch()
+  startClean()
 }
 
 /** Take items off the screen at once; the selection moves to whatever took their place. */
@@ -175,34 +171,25 @@ export async function showMadeWith(id, fields) {
 // a view of several folders or locations has them selected in the sidebar
 const sideSelOf = (scope) => (scope.ids ? { kind: scope.kind === 'folders' ? 'folder' : 'root', ids: [...scope.ids], anchor: scope.ids[scope.ids.length - 1] } : { kind: null, ids: [], anchor: null })
 
+/** Shows a view been to before; the one left goes to `to`. */
+function showAgain(scope, to) {
+  to.push(S.scope)
+  S.scope = scope
+  S.sideKey = null
+  S.sideSel = sideSelOf(scope)
+  startClean()
+}
+
 export function goBack() {
   if (S.viewer) {
     S.viewer = null
     return
   }
-  const s = S.back.pop()
-  if (s) {
-    S.fwd.push(S.scope)
-    S.scope = s
-    S.sideKey = null
-    S.sideSel = sideSelOf(s)
-    S.view = 'grid'
-    S.viewer = null
-    requestSearch()
-  }
+  if (S.back.length) showAgain(S.back.pop(), S.fwd)
 }
 
 export function goForward() {
-  const s = S.fwd.pop()
-  if (s) {
-    S.back.push(S.scope)
-    S.scope = s
-    S.sideKey = null
-    S.sideSel = sideSelOf(s)
-    S.view = 'grid'
-    S.viewer = null
-    requestSearch()
-  }
+  if (S.fwd.length) showAgain(S.fwd.pop(), S.back)
 }
 
 export function scopeTitle() {
