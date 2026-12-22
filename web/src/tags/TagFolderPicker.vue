@@ -42,7 +42,6 @@ const collapsed = reactive({})
 const checked = reactive(new Set())
 const excluded = reactive(new Set())
 const cfg = computed(() => S.ui.picker)
-const NEW_FOLDER_WAIT_MS = 500
 // what orders the rows, as it was when the picker opened: a pick moves nothing until it opens again
 const atOpen = shallowRef({ recentTags: [], recentFolders: [], checked: new Set(), excluded: new Set(), counts: new Map() })
 const freeze = () => (atOpen.value = { recentTags: [...recentOf('tags')], recentFolders: [...recentOf('folders')], checked: new Set(checked), excluded: new Set(excluded), counts: new Map(S.sidebar.tags.map((t) => [t.id, t.count])) })
@@ -369,16 +368,10 @@ async function toggle(r) {
   if (p.onPick) {
     if (r.type === 'folder') p.onPick(r)
     else if (r.type === 'create') {
-      // made now and chosen as soon as it exists
-      const name = r.name
-      await edit.folder('create', { name })
-      const pickIt = p.onPick
-      setTimeout(() => {
-        const f = S.sidebar.folders.find((x) => x.name === name)
-        if (f) pickIt({ type: 'folder', id: f.id, name })
-      }, NEW_FOLDER_WAIT_MS)
+      const made = await edit.folder('create', { name: r.name })
+      p.onPick({ type: 'folder', id: made.id, name: r.name })
     }
-    close()
+    if (S.picker === p) close()
     return
   }
   if (p.onToggle) {
@@ -400,15 +393,11 @@ async function toggle(r) {
       checked.add(name)
       remember('tags', name)
     } else {
-      await edit.folder('create', { name, ids })
-      // the new folder arrives with the next sidebar refresh
-      setTimeout(() => {
-        const f = S.sidebar.folders.find((x) => x.name === name)
-        if (f) {
-          checked.add(f.id)
-          remember('folders', f.id)
-        }
-      }, 500)
+      const made = await edit.folder('create', { name, ids })
+      remember('folders', made.id)
+      // closed meanwhile, or open for something else
+      if (S.picker !== p) return
+      checked.add(made.id)
     }
   } else if (r.type === 'tag') {
     if (checked.has(r.name)) {
