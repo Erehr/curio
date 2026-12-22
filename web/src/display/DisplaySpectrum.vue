@@ -170,7 +170,7 @@ watch(() => [V.x, V.y, V.layout], () => {
   const A = V.layout
   if (!A?.n && !A?.folders?.count) return
   const [cx, cy] = spectrumCenter(A)
-  const R = Math.max(2, Math.max(A.max[0] - cx, cx - A.min[0], A.max[1] - cy, cy - A.min[1]) * 0.9)
+  const R = Math.max(2, A.max[0] - cx, cx - A.min[0], A.max[1] - cy, cy - A.min[1])
   const dx = V.x - cx
   const dy = V.y - cy
   const d = Math.hypot(dx, dy)
