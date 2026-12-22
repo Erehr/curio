@@ -18,6 +18,7 @@ use std::collections::{HashMap, HashSet};
 use std::io;
 use std::path::{Path, PathBuf};
 
+use rusqlite::OptionalExtension;
 use serde::{Deserialize, Serialize};
 
 use crate::core::db::{fold_path, Db, DbResult};
@@ -276,7 +277,8 @@ pub fn sync_folders(db: &mut Db, paths: &LibraryPaths) -> DbResult<Vec<String>> 
         let count = todo.len();
         let mut waiting = vec![];
         for (id, want) in todo {
-            let cur: Option<String> = db.conn.query_row("SELECT dir FROM folders WHERE id = ?", [id], |r| r.get(0)).map_err(|e| e.to_string())?;
+            // deleted meanwhile
+            let Some(cur) = db.conn.query_row("SELECT dir FROM folders WHERE id = ?", [id], |r| r.get::<_, Option<String>>(0)).optional().map_err(|e| e.to_string())? else { continue };
             match cur {
                 None => {
                     db.conn.execute("UPDATE folders SET dir = ? WHERE id = ?", rusqlite::params![want, id]).map_err(|e| e.to_string())?;
