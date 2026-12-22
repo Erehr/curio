@@ -422,6 +422,8 @@ pub fn run(mut opts: StartOptions) {
                 let state = w.app_handle().state::<AppState>();
                 state.plugin_windows.lock().remove(w.label());
                 state.tool_windows.lock().remove(w.label());
+                #[cfg(target_os = "macos")]
+                crate::desktop::viewer_page::forget_escape(w.label());
             }
             if let tauri::WindowEvent::CloseRequested { api, .. } = e {
                 if w.label() == "main" && keeps_running(w.app_handle()) {

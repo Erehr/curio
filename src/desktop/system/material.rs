@@ -57,7 +57,7 @@ mod imp {
     use windows::Win32::Foundation::HWND;
     use windows::Win32::Foundation::{LPARAM, WPARAM};
     use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMSBT_MAINWINDOW, DWMSBT_NONE, DWMSBT_TRANSIENTWINDOW, DWMWA_SYSTEMBACKDROP_TYPE, DWMWA_USE_IMMERSIVE_DARK_MODE, DWM_SYSTEMBACKDROP_TYPE};
-    use windows::Win32::UI::WindowsAndMessaging::{DefWindowProcW, WM_NCACTIVATE};
+    use windows::Win32::UI::WindowsAndMessaging::{DefWindowProcW, IsWindow, WM_NCACTIVATE};
 
     /// the windows whose material stays as on an active window
     static KEEP: std::sync::Mutex<Vec<isize>> = std::sync::Mutex::new(Vec::new());
@@ -78,7 +78,8 @@ mod imp {
         let Ok(hwnd) = window.hwnd() else { return };
         let h = hwnd.0 as isize;
         if let Ok(mut keep) = KEEP.lock() {
-            keep.retain(|&x| x != h);
+            // a closed window's handle may be given to another
+            keep.retain(|&x| x != h && unsafe { IsWindow(Some(HWND(x as _))) }.as_bool());
             if look.keep && look.material != Material::Off {
                 keep.push(h);
             }

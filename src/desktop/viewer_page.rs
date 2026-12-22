@@ -294,8 +294,9 @@ fn escape_closes_viewer(page: &tauri::Webview, window: &str) {
     });
 }
 
+/// On the main thread, which the monitors belong to.
 #[cfg(target_os = "macos")]
-fn forget_escape(window: &str) {
+pub(super) fn forget_escape(window: &str) {
     if let Some(old) = ESCAPE_MONITORS.with(|m| m.borrow_mut().remove(window)) {
         unsafe { objc2_app_kit::NSEvent::removeMonitor(&old) };
     }
