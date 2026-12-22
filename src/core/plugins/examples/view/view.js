@@ -29,7 +29,7 @@ async function load() {
       curio.selection.set({ ids: [item.id] })
     }
     btn.ondblclick = () => curio.viewer.open({ id: item.id })
-    curio.item.thumbnail({ id: item.id, size: 320 }).then((blob) => {
+    curio.item.thumbnail({ id: item.id }).then((blob) => {
       if (n !== seq || !blob) return
       const u = URL.createObjectURL(blob)
       urls.push(u)
