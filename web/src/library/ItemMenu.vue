@@ -25,18 +25,19 @@ const at = ref(null)
 // the item's folders and file, for Show in folder, fetched before the menu opens
 let place = null
 let hasTags = true
+let asked = 0
 defineExpose({
   show: async (e) => {
+    const seq = ++asked
     const ev = { type: e.type, clientX: e.clientX, clientY: e.clientY, currentTarget: e.currentTarget, preventDefault() {}, stopPropagation() {} }
-    at.value = { clientX: e.clientX, clientY: e.clientY }
     const id = S.selected.length === 1 ? first() : null
     const d = id == null ? null : S.detail?.asset?.id === id ? S.detail : await call('asset_detail', { id }).catch(() => null)
+    const s = id != null ? null : S.summary?.count === S.selected.length ? S.summary : await call('selection_summary', { ids: S.selected.slice(0, 200000) }).catch(() => null)
+    // another item was clicked meanwhile, or the view went away
+    if (seq !== asked || !cm.value) return
+    at.value = { clientX: ev.clientX, clientY: ev.clientY }
     place = d ? { folders: d.folders || [], asset: d.asset } : null
-    if (id != null) hasTags = (d?.tags?.length ?? 0) > 0
-    else {
-      const s = S.summary?.count === S.selected.length ? S.summary : await call('selection_summary', { ids: S.selected.slice(0, 200000) }).catch(() => null)
-      hasTags = s ? !!s.anyTag : true
-    }
+    hasTags = id != null ? (d?.tags?.length ?? 0) > 0 : s ? !!s.anyTag : true
     cm.value.show(ev)
   },
 })
