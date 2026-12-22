@@ -42,31 +42,25 @@ function transferDone(lib, { count, kept }, move, again) {
 
 const tagName = (id) => S.sidebar.tags.find((t) => t.id === id)?.name || t('library.views.tag')
 
+/** Shows the mark on the cards at once; one the library refuses goes back to what it was. */
+async function markAtOnce(ids, key, value) {
+  const map = S.items
+  const before = new Map(ids.filter((id) => map.has(id)).map((id) => [id, map.get(id)[key]]))
+  for (const id of before.keys()) map.get(id)[key] = value
+  S.itemsVer++
+  try {
+    return await run('item.update', { ids, [key]: value })
+  } catch (e) {
+    for (const [id, was] of before) if (map.has(id)) map.get(id)[key] = was
+    S.itemsVer++
+    throw e
+  }
+}
+
 export const edit = {
-  rating: (ids, rating) => {
-    for (const id of ids) {
-      const it = S.items.get(id)
-      if (it) it.rating = rating
-    }
-    S.itemsVer++
-    return run('item.update', { ids, rating })
-  },
-  favorite: (ids, favorite) => {
-    for (const id of ids) {
-      const it = S.items.get(id)
-      if (it) it.favorite = favorite
-    }
-    S.itemsVer++
-    return run('item.update', { ids, favorite })
-  },
-  explicit: (ids, explicit) => {
-    for (const id of ids) {
-      const it = S.items.get(id)
-      if (it) it.explicit = explicit
-    }
-    S.itemsVer++
-    return run('item.update', { ids, explicit })
-  },
+  rating: (ids, rating) => markAtOnce(ids, 'rating', rating),
+  favorite: (ids, favorite) => markAtOnce(ids, 'favorite', favorite),
+  explicit: (ids, explicit) => markAtOnce(ids, 'explicit', explicit),
   addTags: (ids, names) => run('item.addTags', { ids, tags: names }),
   removeTag: (ids, tagId) => run('item.removeTags', { ids, tags: [tagId] }),
   clearTags: (ids) => run('item.removeTags', { ids, all: true }),
@@ -82,12 +76,17 @@ export const edit = {
   field: (ids, key, value) => run('item.update', { ids, fields: { [key]: value } }),
   defineField: ({ key, label, type }) => run('field.define', { key, label, type }),
   /** In a folder view, Delete trashes the items' entries in that folder; they stay in their other folders. */
-  trash: (ids, deleted) => {
+  trash: async (ids, deleted) => {
     if (!ids.length) return
     const folder = deleted && S.scope.kind === 'folder' ? S.scope.id : null
     const go = (d) => (folder != null ? run('trash_in_folder', { ids, folder, deleted: d }) : run(d ? 'item.trash' : 'item.restore', { ids }))
-    go(deleted)
     removeFromView(ids)
+    try {
+      await go(deleted)
+    } catch {
+      // the reason is on show; the items are where they were
+      return requestSearch()
+    }
     const undo = async () => {
       await go(!deleted)
       requestSearch()

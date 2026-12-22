@@ -138,7 +138,7 @@ async function runStep(step, ids) {
       return
     }
     case 'trash':
-      edit.trash(ids, true)
+      await edit.trash(ids, true)
       return
   }
   // a plugin's program (`where: step`), waited for so the next step sees what it did
