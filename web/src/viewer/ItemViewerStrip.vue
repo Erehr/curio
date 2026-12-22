@@ -42,9 +42,10 @@ const visible = computed(() => {
 const thumb = thumbOf
 function center() {
   const L0 = layout.value
-  const i = activePos.value
   const el = strip.value
-  if (!L0 || i < 0 || !el) return
+  // an item no longer listed at the end of the results stands past the last one
+  const i = Math.min(activePos.value, (L0?.x.length ?? 0) - 1)
+  if (i < 0 || !el) return
   if (across.value) el.scrollLeft = Math.max(0, L0.x[i] + padStart.value + L0.w[i] / 2 - el.clientWidth / 2)
   else el.scrollTop = Math.max(0, L0.y[i] + padStart.value + L0.h[i] / 2 - el.clientHeight / 2)
 }
