@@ -1,6 +1,6 @@
 # Jobs
 
-Lifecycle, progress and live process-output events for long-running background tasks started by Curio (`duplicates.find`, `field.rescan`) or by plugins (`job.start`, `process.run`). All four events require `library.read`. Plugins only receive events for their own jobs; web tokens see all jobs.
+Lifecycle, progress and live process-output events for long-running background tasks started by Curio (`duplicates.find`, `field.rescan`) or by plugins (`job.start`, `process.run`). All four events require `library.read`. Plugins only receive events for their own jobs; web tokens see those of the libraries they may use. `library` is the one that was open when the job began.
 
 Subscribe over HTTP SSE by sending `{"events":["job.*"]}` to `POST /api/v1/events`, or use `curio.on(...)` below. See [Subscribe to the event stream](../connect/events.md) for stream filtering, heartbeats, replay windows and reconnection.
 
@@ -26,7 +26,7 @@ curio.on('job.started', (ev) => console.log('Started:', ev.data.id, ev.data.titl
 {
   "id": "1763941600000-a1b2c3d4-50",
   "name": "job.started",
-  "library": null,
+  "library": "c4b8f1d2-...",
   "at": 1763941600000,
   "data": { "id": "dup-8c21a4", "plugin": null, "title": "Finding duplicates", "done": 0, "total": 500, "text": "", "state": "running", "result": null, "error": null, "started": 1763941600000, "ended": null }
 }
@@ -64,7 +64,7 @@ curio.on('job.progress', (ev) => console.log(`${ev.data.done}/${ev.data.total}: 
 {
   "id": "1763941602500-a1b2c3d4-51",
   "name": "job.progress",
-  "library": null,
+  "library": "c4b8f1d2-...",
   "at": 1763941602500,
   "data": { "job": "dup-8c21a4", "plugin": null, "done": 250, "total": 500, "text": "Comparing thumbnails" }
 }
@@ -103,7 +103,7 @@ curio.on('job.output', (ev) => {
 {
   "id": "1763941603100-a1b2c3d4-52",
   "name": "job.output",
-  "library": null,
+  "library": "c4b8f1d2-...",
   "at": 1763941603100,
   "data": { "job": "proc-7f20b1", "plugin": "com.example.dl", "pipe": "stdout", "lines": ["[download]  42.5% of 18.2MiB"] }
 }
@@ -136,7 +136,7 @@ curio.on('job.finished', (ev) => {
 {
   "id": "1763941612400-a1b2c3d4-53",
   "name": "job.finished",
-  "library": null,
+  "library": "c4b8f1d2-...",
   "at": 1763941612400,
   "data": { "id": "dup-8c21a4", "plugin": null, "title": "Finding duplicates", "done": 500, "total": 500, "text": "", "state": "done", "result": { "groups": [] }, "error": null, "started": 1763941600000, "ended": 1763941612400 }
 }

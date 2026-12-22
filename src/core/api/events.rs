@@ -98,6 +98,8 @@ const QUEUE: usize = 4096;
 /// One process's events, handed to each subscriber.
 pub struct Hub {
     source: String,
+    /// The id of the library open now, for events whose maker doesn't know it, such as a job's.
+    library: Mutex<Option<String>>,
     inner: Mutex<Inner>,
 }
 
@@ -111,7 +113,7 @@ struct Inner {
 
 impl Default for Hub {
     fn default() -> Self {
-        Hub { source: uuid::Uuid::new_v4().simple().to_string()[..8].to_string(), inner: Mutex::new(Inner { n: 0, kept: VecDeque::new(), subs: vec![], lost: now_ms() - 1 }) }
+        Hub { source: uuid::Uuid::new_v4().simple().to_string()[..8].to_string(), library: Mutex::new(None), inner: Mutex::new(Inner { n: 0, kept: VecDeque::new(), subs: vec![], lost: now_ms() - 1 }) }
     }
 }
 
@@ -124,6 +126,10 @@ impl Hub {
             i.n
         };
         self.put(Arc::new(Event { id: format!("{at}-{}-{n}", self.source), name: name.into(), library: library.map(String::from), at, data }));
+    }
+
+    pub fn library(&self) -> Option<String> {
+        self.library.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
     /// Passes an event on as it is.
@@ -215,6 +221,7 @@ pub struct Relay {
 
 impl Relay {
     pub fn new(hub: Arc<Hub>, library: String, names: Names) -> Relay {
+        *hub.library.lock().unwrap_or_else(|e| e.into_inner()) = Some(library.clone()).filter(|l| !l.is_empty());
         Relay { hub, library, names, thumbs: vec![], since: None }
     }
 
@@ -368,6 +375,10 @@ impl Subscription {
         }
         // a job's lines and result are its plugin's own
         if e.name.starts_with("job.") && self.caller.plugin.is_some() && e.data["plugin"].as_str() != self.caller.plugin.as_deref() {
+            return None;
+        }
+        // work begun with no library open belongs to none, so it isn't for those who may hear of one library only
+        if e.name.starts_with("job.") && e.library.is_none() && (!self.caller.libraries.is_empty() || self.library.is_some()) {
             return None;
         }
         if let Some(lib) = &e.library {
