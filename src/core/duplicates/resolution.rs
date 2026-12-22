@@ -178,6 +178,7 @@ pub fn settle(db: &Db, groups: &[Settle], combine: bool, rename: bool) -> DbResu
             Ok(s)
         })?;
         if !alive.contains(&g.keep) {
+            skipped.push((g.keep, "It's no longer in the library".into()));
             continue;
         }
         let mut changed: HashSet<AssetId> = HashSet::new();

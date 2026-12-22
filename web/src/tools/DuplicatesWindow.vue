@@ -28,7 +28,7 @@ import AppImageCompare from '../shared/AppImageCompare.vue'
 import ToolPage from './ToolPage.vue'
 import ToolThumbnail from './ToolThumbnail.vue'
 import { asJob, closeTool, itemsOf, loadRows, rows as gridRows } from './tools.js'
-import { WAYS, RANGE, KEEP_RULES, SORTS, complete, findArgs, prepare, keeper, freed, removed, settleArgs, matchInfo, relation, dateText } from './duplicatesEngine.js'
+import { WAYS, RANGE, KEEP_RULES, SORTS, complete, findArgs, prepare, without, keeper, freed, removed, settleArgs, matchInfo, relation, dateText } from './duplicatesEngine.js'
 
 // The duplicate finder: where to look and the ways to compare in the side column, the groups found beside the active one with its members compared, and moving the copies to the trash in the footer.
 const title = (way) => t(`tools.duplicates.ways.${way}.title`)
@@ -297,25 +297,13 @@ async function setRule(v) {
 }
 /** Drops groups, or members of them, from what is shown; a group left with one member goes. */
 function drop(g, members = null) {
-  if (members) {
-    const keepIds = new Set(g.members.filter((_, i) => !members.includes(i)).map((m) => m.id))
-    if (keepIds.size > 1) {
-      const left = prepare({ members: g.members.filter((m) => keepIds.has(m.id)).map(({ item, ...m }) => m), links: [] }, new Map(g.members.map((m) => [m.id, m.item])), g.key)
-      // the links between the members left stay as they were
-      const old = g.members.map((m) => m.id)
-      left.members.forEach((a, i) => left.members.forEach((b, j) => {
-        if (i < j) {
-          const r = relation(g, old.indexOf(a.id), old.indexOf(b.id))
-          if (r && r.way !== 'content') left.links.set(`${i}-${j}`, r)
-        }
-      }))
-      left.keep = keeper(left, s.keep, keepFolder.value?.id)
-      left.include = g.include
-      groups.value = groups.value.map((x) => (x === g ? markRaw(left) : x))
-      focus.value = null
-      previewIdx.value = null
-      return bump()
-    }
+  const left = members && without(g, members)
+  if (left) {
+    if (left.keep < 0) left.keep = keeper(left, s.keep, keepFolder.value?.id)
+    groups.value = groups.value.map((x) => (x === g ? markRaw(left) : x))
+    focus.value = null
+    previewIdx.value = null
+    return bump()
   }
   const wasActive = active.value === g.key
   const at = shown.value.indexOf(g)
@@ -369,7 +357,13 @@ async function apply() {
   }
   const left = new Set(skipped.map((x) => x.id))
   const at = Math.max(0, shown.value.indexOf(current.value))
-  groups.value = groups.value.filter((g) => !settled.has(g) || g.members.some((m, i) => left.has(m.id) && i !== g.keep && !g.remove.has(i)))
+  groups.value = groups.value.map((g) => {
+    // nothing of a group is moved when its kept item can't be kept
+    if (!settled.has(g) || left.has(g.members[g.keep].id)) return g
+    const gone = removed(g).filter((i) => !left.has(g.members[i].id))
+    const rest = gone.length < removed(g).length && without(g, gone)
+    return rest ? markRaw(rest) : null
+  }).filter(Boolean)
   keepPlace(at)
   done.value = { removed: removedCount, skipped }
   toast(tc('tools.duplicates.moved', removedCount))

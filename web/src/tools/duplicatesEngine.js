@@ -73,6 +73,22 @@ export function likeness(g) {
   return matchInfo(g).score
 }
 
+/** A group without some of its members, the choices for the rest as they were, or null when fewer than two are left; `keep` is -1 when the kept one went. */
+export function without(g, members) {
+  const at = g.members.map((_, i) => i).filter((i) => !members.includes(i))
+  if (at.length < 2) return null
+  const left = prepare({ members: at.map((i) => g.members[i]), links: [] }, new Map(g.members.map((m) => [m.id, m.item])), g.key)
+  at.forEach((a, i) => at.forEach((b, j) => {
+    const r = i < j && relation(g, a, b)
+    if (r && r.way !== 'content') left.links.set(pairKey(i, j), r)
+  }))
+  left.keep = at.indexOf(g.keep)
+  left.remove = new Set(at.map((a, i) => (g.remove.has(a) ? i : -1)).filter((i) => i >= 0))
+  left.include = g.include
+  left.touched = g.touched
+  return left
+}
+
 const pixels = (it) => (it?.width || 0) * (it?.height || 0)
 const byBiggest = (a, b) => pixels(b.item) - pixels(a.item) || (b.item?.size || 0) - (a.item?.size || 0) || (a.item?.imported || 0) - (b.item?.imported || 0)
 
