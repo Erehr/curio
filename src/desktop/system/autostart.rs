@@ -38,6 +38,22 @@ mod sys {
     }
 }
 
+/// A program's path in a desktop entry's `Exec`: inside double quotes `"`, `` ` ``, `$` and `\` are escaped, and `%`, which begins a field code, is doubled.
+#[cfg(target_os = "linux")]
+pub fn quoted(path: &std::path::Path) -> String {
+    let mut s = String::from("\"");
+    for c in path.to_string_lossy().chars() {
+        match c {
+            '"' | '`' | '$' | '\\' => s.push('\\'),
+            '%' => s.push('%'),
+            _ => {}
+        }
+        s.push(c);
+    }
+    s.push('"');
+    s
+}
+
 #[cfg(target_os = "linux")]
 mod sys {
     use std::path::PathBuf;
@@ -45,19 +61,6 @@ mod sys {
     /// The system's own autostart folder, also in portable mode: the desktop only looks there.
     fn entry() -> Option<PathBuf> {
         dirs::config_dir().map(|d| d.join("autostart").join("curio.desktop"))
-    }
-
-    /// Quoted as the desktop entry format asks: inside double quotes, `"`, `` ` ``, `$` and `\` are escaped.
-    fn quoted(path: &std::path::Path) -> String {
-        let mut s = String::from("\"");
-        for c in path.to_string_lossy().chars() {
-            if matches!(c, '"' | '`' | '$' | '\\') {
-                s.push('\\');
-            }
-            s.push(c);
-        }
-        s.push('"');
-        s
     }
 
     pub fn enabled() -> bool {
@@ -72,7 +75,7 @@ mod sys {
                 _ => Ok(()),
             };
         }
-        let exec = format!("{} {}", quoted(&super::program()?), super::TRAY_ARG);
+        let exec = format!("{} {}", super::quoted(&super::program()?), super::TRAY_ARG);
         let comment = crate::desktop::locale::text("autostart.comment", &[]);
         let text = format!("[Desktop Entry]\nType=Application\nName=Curio\nComment={comment}\nExec={exec}\nIcon=curio\nTerminal=false\nX-GNOME-Autostart-enabled=true\n");
         if let Some(dir) = path.parent() {

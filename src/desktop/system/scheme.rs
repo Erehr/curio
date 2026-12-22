@@ -124,8 +124,8 @@ mod sys {
     }
 
     fn text() -> Result<String, String> {
-        let exe = super::program()?.to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"").replace('`', "\\`").replace('$', "\\$");
-        Ok(format!("[Desktop Entry]\nType=Application\nName=Curio\nExec=\"{exe}\" %u\nIcon=curio\nTerminal=false\nNoDisplay=true\nMimeType=x-scheme-handler/curio;\n"))
+        let exe = crate::desktop::system::autostart::quoted(&super::program()?);
+        Ok(format!("[Desktop Entry]\nType=Application\nName=Curio\nExec={exe} %u\nIcon=curio\nTerminal=false\nNoDisplay=true\nMimeType=x-scheme-handler/curio;\n"))
     }
 
     pub fn registered() -> bool {
