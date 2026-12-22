@@ -39,7 +39,7 @@ watch(() => props.item?.id, async (id) => {
   if (id == null) return
   try {
     const b = await loadWave(id)
-    if (id === props.item?.id) wave.value = b
+    if (id === props.item?.id) wave.value = b.length ? b : null
   } catch {
     /* no waveform: a plain line */
   }
