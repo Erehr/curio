@@ -30,11 +30,20 @@ const unknownType = computed(() => f.value && !KNOWN_TYPES.has(f.value.type))
 const batchFields = computed(() => {
   if (!props.batch || S.itemsVer < 0) return []
   const items = (props.ids || []).map((id) => S.items.get(id)).filter(Boolean)
-  return indexedFields().filter((x) => KNOWN_TYPES.has(x.type) && items.every((it) => fieldFitsAsset(x, it)))
+  return indexedFields().filter((x) => KNOWN_TYPES.has(x.type) && !x.read_only && items.every((it) => fieldFitsAsset(x, it)))
 })
 const batchGroups = computed(() => groupFields(batchFields.value))
 watch(batchFields, (list) => {
   if (chosenKey.value && !list.some((x) => x.key === chosenKey.value)) chosenKey.value = null
+})
+// what was set here since the field and the items were chosen; the items' own values may differ, so none of those is shown
+const given = ref([])
+const shownValues = computed(() => (props.batch ? given.value : props.values))
+const yesNo = computed(() => [{ value: 1, label: t('filters.value.yes') }, { value: 0, label: t('filters.value.no') }])
+watch(() => `${chosenKey.value} ${(props.ids || []).join()}`, () => {
+  given.value = []
+  text.value = ''
+  newChip.value = ''
 })
 
 function display(field, vals, formatted = false) {
@@ -57,7 +66,7 @@ function display(field, vals, formatted = false) {
     })
     .join(', ')
 }
-const current = computed(() => display(f.value, props.batch ? [] : props.values))
+const current = computed(() => display(f.value, shownValues.value))
 // a read-only box starts as tall as its text, up to four lines (about this many characters to a line in a sidebar)
 const RO_LINE_CHARS = 40
 const roRows = computed(() => Math.min(4, Math.max(1, String(current.value || '').split('\n').reduce((n, l) => n + Math.max(1, Math.ceil(l.length / RO_LINE_CHARS)), 0))))
@@ -67,11 +76,12 @@ const roChips = computed(() => f.value?.widget === 'chips' && !props.suffixes?.l
 const hasLinks = computed(() => !!f.value?.links && Object.keys(f.value.links).length > 0)
 const block = computed(() => f.value && !roChips.value && !hasLinks.value && (f.value.widget === 'block' || f.value.widget === 'code' || f.value.type === 'json' || (!(props.readonly && (props.values.length > 1 || props.suffixes?.length)) && current.value.length > 48)))
 const multi = computed(() => f.value?.type === 'multi_select')
-const chips = computed(() => (props.batch ? [] : props.values.map((v) => v.text).filter(Boolean)))
+const chips = computed(() => shownValues.value.map((v) => v.text).filter(Boolean))
 const newChip = ref('')
 
 function commit(value) {
   if (!f.value) return
+  if (props.batch) given.value = (Array.isArray(value) ? value : value == null || value === '' ? [] : [value]).map((v) => (['integer', 'float', 'boolean'].includes(f.value.type) ? { num: Number(v) } : { text: String(v) }))
   edit.field(props.ids, f.value.key, value === '' ? null : value)
 }
 function save() {
@@ -188,7 +198,8 @@ const inlineAddon = computed(() => !props.noLabel && labelMode.value === 'inline
     <template v-else-if="f">
       <div v-if="f.type === 'boolean'" class="lab row toggle-row">
         <span class="name ellipsis" v-tooltip.bottom="{ value: fieldTip(f), showDelay: 500 }">{{ f.label }}</span>
-        <ToggleSwitch :modelValue="!!values[0]?.num" @update:modelValue="(b) => commit(b)" />
+        <Select v-if="batch" :modelValue="given[0]?.num ?? null" :options="yesNo" optionLabel="label" optionValue="value" size="small" :aria-label="f.label" @update:modelValue="(n) => commit(!!n)" />
+        <ToggleSwitch v-else :modelValue="!!values[0]?.num" @update:modelValue="(b) => commit(b)" />
       </div>
       <template v-else>
         <div v-if="showLabelRow" class="lab row stacked">
