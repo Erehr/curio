@@ -5,7 +5,7 @@ import { listedRoot, sideClick, sideSelected, sideTargets, deleteSide, startNewF
 import { tagColor } from '../tags/tags.js'
 import { smartOpen, rootOpen, folderOpen, S } from '../app/state.js'
 import { openPrefs, saveUi, flushUi } from '../app/preferences.js'
-import { L, cycleLibrary } from '../layout/arrangement.js'
+import { L, cycleLibrary, openLibraryAt, togglePhoneRail } from '../layout/arrangement.js'
 import { setScope, filterByTag } from '../library/navigation.js'
 import { edit, isFavorite, toggleFavorite, reorderFavorites } from '../library/edits.js'
 import { run, toast } from '../app/notify.js'
@@ -19,6 +19,7 @@ import { beginDrag, finalIndex } from '../app/dragDrop.js'
 import { parseLocationTarget, isFullLocation, dirDropText } from '../app/drops.js'
 import { fmtSize } from '../library/itemSelectors.js'
 import { fuzzy } from '../shared/text.js'
+import { byTouch } from '../shared/touch.js'
 import AppIcon from '../shared/AppIcon.vue'
 import { WIDGETS } from '../layout/widgets.js'
 import AppSearchField from '../shared/AppSearchField.vue'
@@ -654,15 +655,20 @@ function pickRail(r) {
 }
 // beside the compact sidebar a menu opens on hover or on a click, as Settings › Layout says
 const railHover = () => rail.value && S.ui.railOpen !== 'click'
+// on a phone these open as they are in the whole Library, whose rows a finger can open and hold
+const OVER_PHONE = ['favorites', 'smart', 'folders', 'tags', 'locations', 'panels']
 function railEnter(e) {
-  if (railHover()) menu.value.hoverAt(e.currentTarget)
+  if (railHover() && e.pointerType !== 'touch') menu.value.hoverAt(e.currentTarget)
 }
-function railLeave() {
-  if (railHover()) menu.value.leave()
+function railLeave(e) {
+  if (railHover() && e.pointerType !== 'touch') menu.value.leave()
 }
 function railClick(e) {
-  if (!rail.value) menu.value.toggle(e)
-  else if (!railHover()) menu.value.isOpen() ? menu.value.hide() : menu.value.hoverAt(e.currentTarget, true)
+  if (S.phone && rail.value && OVER_PHONE.includes(props.id)) {
+    if (closed.value) toggleSection()
+    openLibraryAt(props.id)
+  } else if (!rail.value || S.phone) menu.value.toggle(e)
+  else if (!railHover() || byTouch()) menu.value.isOpen() ? menu.value.hide() : menu.value.hoverAt(e.currentTarget, true)
 }
 </script>
 
@@ -679,7 +685,7 @@ function railClick(e) {
     <button class="icon-btn" v-tooltip.bottom="withKey($t('sidebar.tips.switchLibrary'), 'library.choose')" @click="libMenu.toggle($event)"><AppIcon name="arrows-exchange" :size="18" /></button>
     <AppMenu ref="libMenu" :model="libItems" />
   </template>
-  <button v-else-if="id === 'b.library'" class="icon-btn" v-tooltip.bottom="lay.libraryCompact ? $t('sidebar.tips.hideLibrary') : $t('sidebar.tips.compact')" @click="cycleLibrary"><AppIcon name="layout-sidebar" :size="18" /></button>
+  <button v-else-if="id === 'b.library'" class="icon-btn" v-tooltip.bottom="lay.libraryCompact ? $t('sidebar.tips.hideLibrary') : $t('sidebar.tips.compact')" @click="S.phone ? togglePhoneRail() : cycleLibrary()"><AppIcon name="layout-sidebar" :size="18" /></button>
 
   <!-- icon with a menu: in a toolbar on click, in the compact sidebar on hover or on click -->
   <template v-else-if="!isList && !qItem && id !== 'libfilter'">

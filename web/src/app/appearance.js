@@ -33,9 +33,10 @@ export const spacingScale = () => SPACING[S.ui.spacing] ?? 1
 
 // the size every rem in the window is measured from: list and menu text as macOS draws it, a pixel above Windows' 12px menu font
 const BASE_FONT_PX = 13
-// a finger needs more, and a phone is read from nearer than its pixels suggest
-const TOUCH_FONT_PX = 15
-const baseFont = () => (remote && window.matchMedia('(pointer: coarse)').matches ? TOUCH_FONT_PX : BASE_FONT_PX)
+// a finger needs a little more
+const TOUCH_FONT_PX = 14
+// Settings › General › Zoom: a program's window is zoomed whole, a page in a browser by the size everything in it is measured from
+const baseFont = () => (remote ? ((window.matchMedia('(pointer: coarse)').matches ? TOUCH_FONT_PX : BASE_FONT_PX) * (S.ui.zoomLevel || 100)) / 100 : BASE_FONT_PX)
 
 const SYSTEM_FONT = "system-ui, 'Segoe UI', 'Noto Sans', 'DejaVu Sans'"
 

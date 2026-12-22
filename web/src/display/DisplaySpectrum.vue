@@ -19,6 +19,7 @@ import AppMenu from '../shared/AppMenu.vue'
 import AppIcon from '../shared/AppIcon.vue'
 import AppFolderPreview from '../shared/AppFolderPreview.vue'
 import HoverPlayer from '../formats/HoverPlayer.vue'
+import { cardRoom, clampSize } from './cardSize.js'
 import { buildSpectrum, foldersIn, pointAt, pointsIn, stepSpectrum, unpackLayout } from './spectrumLayout.js'
 import { spectrumView as V, showSpectrum, spectrumCenter, resetSpectrum } from './spectrumView.js'
 import { coverPic, coverColor, ensureSubCovers, retryEmptyCovers, subCoversVer, renameSubfolder, deleteSubfolder, useSubfolders } from './groupLabels.js'
@@ -38,12 +39,11 @@ const loaded = ref(false)
 // what each result is in the layout, -1 for none
 let pointOf = new Int32Array(0)
 let indexOf = new Int32Array(0)
-const ZOOM_MIN = 60
-const ZOOM_MAX = 640
 const ZOOM_STEP = 0.0012
 const STEP = 2
 
-const unit = computed(() => lay.value.size)
+watch(width, (w) => Object.assign(cardRoom, { width: w, gap: 0 }), { immediate: true })
+const unit = computed(() => clampSize(lay.value.size, 'spectrum'))
 watch([width, height, unit], () => {
   V.w = width.value / unit.value
   V.h = height.value / unit.value
@@ -336,6 +336,7 @@ function context(e, i, id) {
 }
 
 function down(e) {
+  caught = stopCoasting()
   if (e.button === 1 || e.pointerType === 'touch') return pan(e)
   const onTile = !!e.target.closest('[data-item], [data-sub]')
   if (e.button === 0 && (e.shiftKey || !onTile)) {
@@ -344,8 +345,45 @@ function down(e) {
     rubberBand(e, onTile)
   }
 }
+// a finger lifted while it moves leaves the disc going, slower and slower, as a list goes on scrolling
+const COAST_MS = 325
+const COAST_SAMPLE_MS = 100
+const COAST_LEAST = 0.05
+let coasting = 0
+/** `vx`, `vy`: px per ms. */
+function coast(vx, vy) {
+  let last = performance.now()
+  const on = (now) => {
+    const ms = Math.min(50, Math.max(0, now - last))
+    last = now
+    V.x -= (vx * ms) / unit.value
+    V.y -= (vy * ms) / unit.value
+    const slower = Math.exp(-ms / COAST_MS)
+    vx *= slower
+    vy *= slower
+    coasting = Math.hypot(vx, vy) > COAST_LEAST ? requestAnimationFrame(on) : 0
+  }
+  coasting = requestAnimationFrame(on)
+}
+/** True when it was still going. */
+function stopCoasting() {
+  if (!coasting) return false
+  cancelAnimationFrame(coasting)
+  coasting = 0
+  return true
+}
+onBeforeUnmount(stopCoasting)
+
 // the middle button held or a finger moves the disc; let go where it went down, it is a middle click on what is there
 let dragOff = null
+// a flick the browser took for scrolling would cost the next tap its click
+const claim = (e) => e.cancelable && e.preventDefault()
+// the tap that stops the moving disc opens nothing
+let caught = false
+function swallow(e) {
+  if (caught) e.stopPropagation()
+  caught = false
+}
 function pan(e) {
   const finger = e.pointerType === 'touch'
   if (!finger) e.preventDefault()
@@ -354,15 +392,20 @@ function pan(e) {
   const y0 = e.clientY
   const from = [V.x, V.y]
   let moved = false
+  let trail = []
   const move = (ev) => {
     if (ev.pointerId !== e.pointerId || (!moved && Math.abs(ev.clientX - x0) + Math.abs(ev.clientY - y0) < 5)) return
     if (!moved) hoverId.value = null
     moved = true
     V.x = from[0] - (ev.clientX - x0) / unit.value
     V.y = from[1] - (ev.clientY - y0) / unit.value
+    trail = [...trail.filter((p) => ev.timeStamp - p.t < COAST_SAMPLE_MS), { t: ev.timeStamp, x: ev.clientX, y: ev.clientY }]
   }
   const up = (ev) => {
     dragOff?.()
+    const [first, last] = [trail[0], trail.at(-1)]
+    // a finger that rested before it was lifted leaves the disc where it is
+    if (finger && last?.t > first?.t && ev.type === 'pointerup' && ev.timeStamp - last.t < COAST_SAMPLE_MS) coast((last.x - first.x) / (last.t - first.t), (last.y - first.y) / (last.t - first.t))
     if (moved || finger || ev.type !== 'pointerup') return
     const i = pointIndex(ev)
     if (i == null) return
@@ -424,23 +467,23 @@ function rubberBand(e, onItem = false) {
 }
 // the wheel zooms about the pointer, along with the thumbnail size
 function wheel(e) {
+  stopCoasting()
   e.preventDefault()
-  if (e.deltaY) resize(lay.value.size * (1 - e.deltaY * ZOOM_STEP), e.clientX, e.clientY)
+  if (e.deltaY) resize(unit.value * (1 - e.deltaY * ZOOM_STEP), e.clientX, e.clientY)
 }
 function resize(size, x, y) {
   const r = host.value.getBoundingClientRect()
   const [px, py] = toUnits(x - r.left, y - r.top)
   const before = unit.value
-  const l = lay.value
-  const next = Math.round(Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, size)))
-  if (next === l.size) return
-  l.size = next
-  const k = before / l.size
+  const next = clampSize(size, 'spectrum')
+  if (next === before) return
+  lay.value.size = next
+  const k = before / next
   V.x = px - (px - V.x) * k
   V.y = py - (py - V.y) * k
   saveUi()
 }
-const touch = useTouch({ scroller: ref(null), layout: () => (current() ? { range: spectrumRange } : null), size: () => lay.value.size, resize: (px, x, y) => (dragOff?.(), resize(px, x, y)) })
+const touch = useTouch({ scroller: ref(null), layout: () => (current() ? { range: spectrumRange } : null), size: () => unit.value, resize: (px, x, y) => (dragOff?.(), resize(px, x, y)) })
 
 // ---------------------------------------------------------------- what the keyboard asks of a view
 function reveal(i, center = false) {
@@ -549,7 +592,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="host" class="spectrum" :class="{ gray: lay.grayscale, pixelated: S.ui.pixelated }" @touchstart="touch.start" @pointerdown="down" @wheel="wheel">
+  <div ref="host" class="spectrum" :class="{ gray: lay.grayscale, pixelated: S.ui.pixelated }" @touchstart="touch.start" @touchmove="claim" @pointerdown="down" @click.capture="swallow" @wheel="wheel">
     <div class="plane" :style="plane">
       <div
         v-for="v in visibleSubs"

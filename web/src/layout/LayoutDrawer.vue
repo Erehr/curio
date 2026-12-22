@@ -12,6 +12,10 @@ const STILL_PX = 10
 const moved = reactive({ x: 0, y: 0, on: false })
 const close = () => (S.drawer = null)
 watch(() => [S.scope, S.view, S.tool, S.dialogs.prefs], () => S.drawer === 'library' && close())
+watch(() => S.drawer, () => {
+  if (S.drawer === 'library' && S.drawerAt) el.value?.querySelector(`.part-${S.drawerAt} > *`)?.scrollIntoView({ block: 'start' })
+  S.drawerAt = null
+}, { flush: 'post' })
 // an item the Inspector was opened for may be gone from the screen, but stepping to the next keeps it
 watch(() => !!S.viewer, (on) => !on && S.drawer === 'inspector' && close())
 // the view already shown is chosen too, though nothing changes by it

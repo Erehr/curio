@@ -8,6 +8,8 @@ const SWIPE_PX = 70
 // a short quick flick counts as a swipe too, in px per ms
 const FLICK = 0.45
 const TAP_MS = 300
+// from one lift to the next
+const DOUBLE_MS = 350
 const DOUBLE_ZOOM = 2.5
 const SLIDE_MS = 160
 
@@ -20,7 +22,6 @@ export function useFingers({ fromMiddle }) {
   let mode = null
   let last = null
   let tapped = null
-  let tapTimer = null
   let slideTimer = null
 
   const usable = computed(() => isPicture.value || isPlayer.value)
@@ -105,21 +106,14 @@ export function useFingers({ fromMiddle }) {
       requestAnimationFrame(rest)
     }, SLIDE_MS)
   }
-  // a second tap soon after zooms there or fits the picture again; a single one leaves the picture alone on the screen, or brings the rest back
+  // a second tap soon after zooms there, or fits the picture again
   function tap(e) {
     if (!isPicture.value) return
-    const twice = tapped && Math.hypot(e.clientX - tapped.x, e.clientY - tapped.y) < 40
-    clearTimeout(tapTimer)
-    tapped = twice ? null : { x: e.clientX, y: e.clientY }
-    if (twice) {
-      if (!atFit.value && overflows()) fit()
-      else zoomAround(Math.max(V.zoom * DOUBLE_ZOOM, zoomFromPercent(100)), ...fromMiddle(e))
-      return
-    }
-    tapTimer = setTimeout(() => {
-      tapped = null
-      V.alone = !V.alone
-    }, TAP_MS)
+    const twice = tapped && e.timeStamp - tapped.at < DOUBLE_MS && Math.hypot(e.clientX - tapped.x, e.clientY - tapped.y) < 40
+    tapped = twice ? null : { x: e.clientX, y: e.clientY, at: e.timeStamp }
+    if (!twice) return
+    if (!atFit.value && overflows()) fit()
+    else zoomAround(Math.max(V.zoom * DOUBLE_ZOOM, zoomFromPercent(100)), ...fromMiddle(e))
   }
   // a flick the browser took for scrolling would cost the next tap its click
   const claim = (e) => usable.value && e.cancelable && e.preventDefault()
@@ -136,9 +130,7 @@ export function useFingers({ fromMiddle }) {
   }
   onBeforeUnmount(() => {
     drop()
-    clearTimeout(tapTimer)
     clearTimeout(slideTimer)
-    V.alone = false
   })
   return { usable, style, down, claim, drop }
 }

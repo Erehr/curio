@@ -573,7 +573,8 @@ export async function showItemIn(id, at) {
 /** Show the name box for a new folder. */
 export function startNewFolder(parent = null) {
   const l = L()
-  if (!l.library || l.libraryCompact) {
+  if (S.phone) S.drawer = 'library'
+  else if (!l.library || l.libraryCompact) {
     l.library = true
     l.libraryCompact = false
   }

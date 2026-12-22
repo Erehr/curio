@@ -5,6 +5,7 @@ import { S } from '../app/state.js'
 import { withKey } from '../app/shortcuts.js'
 import { registerCollapsed } from './arrangement.js'
 import AppIcon from '../shared/AppIcon.vue'
+import { byTouch } from '../shared/touch.js'
 
 // A widget with no room to show: its icon, opening the widget itself in a popup.
 // Below the icon in a toolbar; beside it in a sidebar of icons, away from the window's edge.
@@ -51,14 +52,14 @@ let leaveTimer = null
 const onHover = () => S.ui.railOpen !== 'click' && !!btn.value?.closest('.zone.rail')
 function enter(e) {
   clearTimeout(leaveTimer)
-  if (props.disabled || S.customize || !onHover() || open.value) return
+  if (props.disabled || S.customize || e.pointerType === 'touch' || !onHover() || open.value) return
   if (current && current !== close) current()
   current = close
   pop.value.show(e, btn.value)
 }
 function click(e) {
   if (props.disabled || S.customize) return
-  if (onHover()) enter(e)
+  if (onHover() && !byTouch()) enter(e)
   else pop.value.toggle(e)
 }
 watch(() => props.disabled, (d) => { if (d) close() })
@@ -67,8 +68,8 @@ function busy() {
   const el = document.activeElement
   return (!!pop.value?.container?.contains(el) && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) || !!document.querySelector('.app-menu:not(.p-anchored-overlay-leave-active), .p-select-overlay:not(.p-anchored-overlay-leave-active), .p-datepicker-panel:not(.p-anchored-overlay-leave-active), .picker:not(.p-anchored-overlay-leave-active)')
 }
-function leave() {
-  if (!onHover()) return
+function leave(e) {
+  if (e.pointerType === 'touch' || !onHover()) return
   clearTimeout(leaveTimer)
   const later = () => (leaveTimer = setTimeout(() => (busy() ? later() : close()), LEAVE_MS))
   later()

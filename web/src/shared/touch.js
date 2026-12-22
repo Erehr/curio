@@ -60,7 +60,8 @@ export function installTouch() {
     beside = false
     e.preventDefault()
     e.stopPropagation()
-    if (document.querySelector(FLOATING)) (document.activeElement || document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }))
+    // as a press in a plugin's page does, and not an Escape, which would close the dialog under a list as well
+    if (document.querySelector(FLOATING)) window.dispatchEvent(new CustomEvent('curio-frame-down'))
   }, true)
   window.addEventListener('contextmenu', (e) => {
     if (e.isTrusted && !told) {

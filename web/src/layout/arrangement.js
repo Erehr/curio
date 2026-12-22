@@ -9,7 +9,16 @@ import { saveUi } from '../app/preferences.js'
 import { remote } from '../platform/webBridge.js'
 import { rem } from '../shared/rem.js'
 
-const phoneLayout = reactive(phoneArrangement())
+// of a phone's arrangement only the Library's icons are a choice; an opened item takes their room
+const phoneLayout = reactive({
+  ...phoneArrangement(),
+  get library() {
+    return S.ui.phoneRail && !S.viewer
+  },
+  set library(on) {
+    S.ui.phoneRail = on
+  },
+})
 
 /** The layout chosen for a window shape, stored the first time it is used so everyday changes have somewhere to go. */
 function arrangement(aspect) {
@@ -380,6 +389,19 @@ export function watchWindowShape() {
 
 const savedPanels = {}
 const toggleDrawer = (name) => (S.drawer = S.drawer === name ? null : name)
+
+/** Shows or hides the Library's icons beside a phone's grid. */
+export function togglePhoneRail() {
+  S.ui.phoneRail = !S.ui.phoneRail
+  S.drawer = null
+  saveUi()
+}
+
+/** Brings the Library over a phone's screen, scrolled to one of its lists. */
+export function openLibraryAt(list) {
+  S.drawerAt = list
+  S.drawer = 'library'
+}
 
 /** Expanded → compact (icons only) → hidden → expanded. */
 export function cycleLibrary() {

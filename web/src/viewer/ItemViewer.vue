@@ -275,7 +275,7 @@ function down(e) {
 </script>
 
 <template>
-  <div class="viewer" :class="['strip-' + (S.ui.viewerStripSide || 'bottom'), { show: S.fullscreen, alone: V.alone && isPicture, pixelated: S.ui.pixelated, gray: L().grayscale, checker: S.ui.transparency }]">
+  <div class="viewer" :class="['strip-' + (S.ui.viewerStripSide || 'bottom'), { show: S.fullscreen, pixelated: S.ui.pixelated, gray: L().grayscale, checker: S.ui.transparency }]">
     <div ref="stage" class="stage" :class="{ player: isPlayer, fingers: fingers.usable.value }" :style="fingers.style.value" @wheel="wheel" @touchmove="fingers.claim" @pointerdown="down" @contextmenu.prevent="context">
       <ItemPreview :id="shownId()" :zoom="V.zoom" :pan="V.pan" :rotation="V.rotation" :flip="V.flip" :raw-mode="effectiveRawMode" @loaded="onPreviewLoaded" @raw-source="(src) => (V.rawActual = src)" />
       <video v-if="V.live && liveClip" class="live-clip" :src="playUrl(liveClip)" autoplay :muted="S.ui.hoverMuted !== false" @ended="V.live = false" @pointerdown.stop @dblclick.stop="V.live = false" />
@@ -299,8 +299,6 @@ function down(e) {
 .live-clip { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; z-index: 1; background: transparent; }
 .viewer .stage:has(.viewer-page), .viewer .stage:has(.fills-stage) { cursor: default; }
 .viewer.show { position: fixed; z-index: 1000; background: #000; }
-/* under whatever a finger brings over it: the menu, the Inspector of a phone */
-.viewer.alone { position: fixed; z-index: 60; background: #000; }
 .stage.fingers { touch-action: none; }
 .viewer.pixelated :deep(img) { image-rendering: pixelated; }
 .viewer.gray :deep(img), .viewer.gray :deep(video) { filter: grayscale(1); }

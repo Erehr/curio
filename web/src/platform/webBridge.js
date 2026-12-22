@@ -255,8 +255,8 @@ const RETRY_MS = 1000
 const RETRY_MOST_MS = 30000
 /** How long the first read waits for the events; without them the page still works. */
 const FOLLOW_FIRST_MS = 3000
-/** How long the connection may be gone before the window says so; a phone's network changes in less. */
-const LOST_MS = 3000
+/** How long the connection may be gone before the window says so; a phone waking up or changing networks has it back in less. */
+const LOST_MS = 6000
 let socket = null
 let stopped = false
 let tries = 0
@@ -276,8 +276,7 @@ function follow() {
     if (e.kind !== 'ready') return emit('lib', e)
     ready = true
     tries = 0
-    clearTimeout(lost)
-    lost = null
+    forgive()
     emit('link', { lost: false })
     heard()
     // the library was read before this connection
@@ -289,7 +288,7 @@ function follow() {
   s.onclose = () => {
     socket = null
     if (stopped) return
-    lost ??= setTimeout(() => (document.hidden ? (lost = null) : emit('link', { lost: true })), LOST_MS)
+    if (!document.hidden) miss()
     // a browser doesn't say why it was refused
     if (!ready && opened) ask('/start').catch(() => {})
     const wait = Math.min(RETRY_MOST_MS, RETRY_MS * 2 ** tries++)
@@ -297,10 +296,16 @@ function follow() {
   }
 }
 
+const miss = () => (lost ??= setTimeout(() => emit('link', { lost: true }), LOST_MS))
+function forgive() {
+  clearTimeout(lost)
+  lost = null
+}
+
 function stopFollowing() {
   stopped = true
   clearTimeout(retry)
-  clearTimeout(lost)
+  forgive()
   socket?.close()
 }
 
@@ -333,8 +338,14 @@ if (remote) {
   }
   // a phone taken out of the pocket, or a network that came back, needn't wait for the next try
   const sooner = () => {
-    if (library && !socket && !document.hidden) reconnect()
+    if (!library || socket || document.hidden) return
+    miss()
+    reconnect()
   }
   addEventListener('online', sooner)
-  document.addEventListener('visibilitychange', sooner)
+  document.addEventListener('visibilitychange', () => {
+    // nobody is told meanwhile, and a clock stopped with the page would run out the moment it is back
+    if (document.hidden) forgive()
+    else sooner()
+  })
 }

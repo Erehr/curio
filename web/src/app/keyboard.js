@@ -19,6 +19,7 @@ import { pluginActionFor, runPluginAction, viewerKeyFor } from '../plugins/plugi
 import { AUDIO_SPEEDS, VIDEO_SPEEDS, copyFrame, saveFrame } from '../formats/playerState.js'
 import { fit, flip, nextTextMode, rotate, scrollText, toggleText, viewerMounted, zoomStep } from '../viewer/viewerControls.js'
 import { openViewerSearch, viewerSearch } from '../viewer/viewerSearch.js'
+import { clampSize } from '../display/cardSize.js'
 import { neighbor } from '../shared/gridLayout.js'
 import { call, errorText } from '../platform/ipc.js'
 import { copyText } from '../platform/clipboard.js'
@@ -124,8 +125,8 @@ function runAction(id, key) {
     case 'panel.right': return S.itemWindow ? undefined : cycleInspector()
     case 'panel.both': return S.itemWindow ? undefined : togglePanels()
     case 'go.tags': S.view = 'tags'; S.viewer = null; return
-    case 'cards.larger': if (S.viewer) return zoomStep(1); l.size = Math.min(640, Math.round(l.size * 1.15)); return saveUi()
-    case 'cards.smaller': if (S.viewer) return zoomStep(-1); l.size = Math.max(60, Math.round(l.size / 1.15)); return saveUi()
+    case 'cards.larger': if (S.viewer) return zoomStep(1); l.size = clampSize(clampSize(l.size, l.layout) * 1.15, l.layout); return saveUi()
+    case 'cards.smaller': if (S.viewer) return zoomStep(-1); l.size = clampSize(clampSize(l.size, l.layout) / 1.15, l.layout); return saveUi()
     case 'viewer.zoomReset': return S.viewer ? fit() : undefined
     case 'text.mode': return nextTextMode()
     case 'text.wrap': return toggleText('wrap')

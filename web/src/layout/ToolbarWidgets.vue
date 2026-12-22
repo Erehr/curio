@@ -4,7 +4,6 @@ import InputText from 'openvue/inputtext'
 import InputGroup from 'openvue/inputgroup'
 import InputGroupAddon from 'openvue/inputgroupaddon'
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
-import Slider from 'openvue/slider'
 import Popover from 'openvue/popover'
 import Select from 'openvue/select'
 import ToggleSwitch from 'openvue/toggleswitch'
@@ -34,6 +33,7 @@ import ActionButton from '../actions/ActionButton.vue'
 import { openTool } from '../tools/tools.js'
 import { DL, openDownloads } from '../tools/downloads.js'
 import { openPluginWindow } from '../plugins/pluginActions.js'
+import ToolbarWidgetsCardSize from './ToolbarWidgetsCardSize.vue'
 import ToolbarWidgetsFieldList from './ToolbarWidgetsFieldList.vue'
 
 // The small controls of the toolbar. Each can also sit in a sidebar.
@@ -131,10 +131,11 @@ const cardOff = (k) => CARD_TOGGLES.has(k) && (lay.value.layout === 'spectrum' |
 const shownToggles = computed(() => toggles.filter((k) => !cardOff(k) && (k === 'showSubfolders' ? S.scope.kind !== 'folders' && subfoldersApply() : k !== 'subfolders' || subfoldersApply())))
 // a sidebar as the toolbar's button cycles it: full, compact (its icons), hidden; the Inspector docked under the grid has no compact form, and in a narrow window that is all there is room for
 const sideStates = (narrow, icons = true) => ['full', 'icons', 'hidden'].filter((v) => icons || v !== 'icons').map((value) => ({ value, label: t(`layout.sides.${value}`), disabled: narrow && value === 'full', tip: narrow && value === 'full' ? t('layout.sides.narrow') : undefined }))
-const libraryStates = computed(() => sideStates(libraryNarrow.value))
+// a phone brings the full one over the screen instead
+const libraryStates = computed(() => sideStates(libraryNarrow.value).filter((s) => !S.phone || s.value !== 'full'))
 const inspectorStates = computed(() => sideStates(inspectorNarrow.value, dockSide() !== 'bottom'))
 const sideState = (shown, icons) => (!shown ? 'hidden' : icons ? 'icons' : 'full')
-const libraryState = computed({ get: () => sideState(lay.value.library, lay.value.libraryCompact || libraryNarrow.value), set: (v) => { lay.value.library = v !== 'hidden'; lay.value.libraryCompact = v === 'icons'; saveUi() } })
+const libraryState = computed({ get: () => sideState(lay.value.library, lay.value.libraryCompact || libraryNarrow.value), set: (v) => { lay.value.library = v !== 'hidden'; if (!S.phone) lay.value.libraryCompact = v === 'icons'; saveUi() } })
 const inspectorState = computed({ get: () => sideState(lay.value.inspector, (lay.value.inspectorCompact && dockSide() !== 'bottom') || inspectorNarrow.value), set: (v) => { lay.value.inspector = v !== 'hidden'; lay.value.inspectorCompact = v === 'icons'; saveUi() } })
 function showInspector() {
   if (S.phone) return cycleInspector()
@@ -143,7 +144,6 @@ function showInspector() {
 }
 const badgeModel = computed({ get: () => badgeShown(lay.value), set: (v) => { lay.value.extBadge = v; saveUi() } })
 const ownView = computed(() => folderViewState())
-const sizeModel = computed({ get: () => lay.value.size, set: (v) => { lay.value.size = v; saveUi() } })
 const recentWords = computed(() => S.sidebar.history.filter(plainWords).slice(0, 6))
 function pickHistory(h) {
   S.search = h
@@ -388,7 +388,7 @@ const dlFailed = computed(() => (DL.loaded ? DL.summary.failed : S.status.downlo
 </script>
 
 <template>
-  <button v-if="id === 'librarytoggle'" v-show="!lay.library || S.customize" class="icon-btn" v-tooltip.bottom="$t('layout.tips.showLibrary')" @click="cycleLibrary"><AppIcon name="layout-sidebar" :size="18" /></button>
+  <button v-if="id === 'librarytoggle'" v-show="!lay.library || S.phone || S.customize" class="icon-btn" v-tooltip.bottom="$t('layout.tips.showLibrary')" @click="cycleLibrary"><AppIcon name="layout-sidebar" :size="18" /></button>
 
   <span v-else-if="id === 'nav'" class="row tight" :class="{ pad: stacked }">
     <template v-if="S.viewer">
@@ -475,11 +475,7 @@ const dlFailed = computed(() => (DL.loaded ? DL.summary.failed : S.status.downlo
   <button v-else-if="winOf" class="icon-btn" :class="{ wide }" v-tooltip.bottom="winOf.title" @click="openPluginWindow(winOf.plugin, winOf.id)"><AppIcon :name="winOf.icon || 'app-window'" :size="18" /><span v-if="wide" class="action-name ellipsis">{{ winOf.title }}</span></button>
   <button v-else-if="actionOf" class="icon-btn" :class="{ wide }" v-tooltip.bottom="actionOf.name" @click="runUserAction(actionOf)"><AppIcon :name="actionOf.icon || 'bolt'" :size="18" /><span v-if="wide" class="action-name ellipsis">{{ actionOf.name }}</span></button>
 
-  <div v-else-if="id === 'zoom' && S.libOpen" class="zoom row" :class="{ pad: stacked }">
-    <button class="icon-btn small" @click="sizeModel = Math.max(60, sizeModel - 20)"><AppIcon name="minus" :size="14" /></button>
-    <Slider v-model="sizeModel" :min="60" :max="640" class="size-slider" />
-    <button class="icon-btn small" @click="sizeModel = Math.min(640, sizeModel + 20)"><AppIcon name="plus" :size="14" /></button>
-  </div>
+  <ToolbarWidgetsCardSize v-else-if="id === 'zoom' && S.libOpen" class="zoom" :class="{ pad: stacked }" />
 
   <div v-else-if="id === 'spacer'" class="spacer" />
 
@@ -505,7 +501,7 @@ const dlFailed = computed(() => (DL.loaded ? DL.summary.failed : S.status.downlo
           </div>
         </div>
         <div class="lp-row"><span>{{ $t('layout.pop.size') }}</span>
-          <span class="lp-zoom"><button class="icon-btn small" @click="sizeModel = Math.max(60, sizeModel - 20)"><AppIcon name="minus" :size="14" /></button><Slider v-model="sizeModel" :min="60" :max="640" class="lp-size" /><button class="icon-btn small" @click="sizeModel = Math.min(640, sizeModel + 20)"><AppIcon name="plus" :size="14" /></button></span>
+          <ToolbarWidgetsCardSize />
         </div>
         <hr />
         <div v-if="lay.layout === 'spectrum'" class="lp-row"><span>{{ $t('layout.pop.sortBy') }}</span>
@@ -541,9 +537,9 @@ const dlFailed = computed(() => (DL.loaded ? DL.summary.failed : S.status.downlo
           <hr />
           <ToolbarWidgetsFieldList :mode="lay.layout === 'list' ? 'list' : 'card'" @picker-open="fieldsPickerOpen = $event" />
         </template>
-        <template v-if="!S.phone">
         <hr />
         <div class="lp-row"><span>{{ $t('layout.pop.library') }}</span><AppSegments v-model="libraryState" :options="libraryStates" class="lp-side" /></div>
+        <template v-if="!S.phone">
         <div class="lp-row"><span>{{ $t('layout.pop.inspector') }}</span><AppSegments v-model="inspectorState" :options="inspectorStates" class="lp-side" /></div>
         <ButtonGroup class="lp-edit">
           <Button :label="$t('layout.pop.edit')" severity="secondary" class="lp-edit-main" @click="S.customize = true; displayPop.hide()" />
@@ -611,10 +607,9 @@ const dlFailed = computed(() => (DL.loaded ? DL.summary.failed : S.status.downlo
 .spacer { flex: 1; min-width: round(0.56rem, 1px); }
 .title { font-weight: 500; font-size: 1.08rem; margin-left: calc(0.56rem * var(--g)); max-width: 30vw; }
 .title-wrap { min-width: 0; }
-.zoom { gap: 0.14rem; }
-.size-slider { width: round(6.99rem, 1px); margin: 0 calc(0.56rem * var(--g)); }
-.zoom.pad .size-slider { flex: 1; }
-.icon-btn.small { min-width: round(1.54rem, 1px); height: round(1.68rem, 1px); padding: 0 calc(0.21rem * var(--g)); gap: 1px; }
+.zoom.pad { display: flex; }
+.zoom.card-size :deep(.p-slider) { width: round(6.99rem, 1px); }
+.zoom.card-size.pad :deep(.p-slider) { flex: 1; }
 .dl-tb-btn { position: relative; }
 .dl-tb-btn.warn { color: var(--warning); }
 .dl-tb-dot { position: absolute; top: 0.28rem; right: 0.28rem; width: 0.35rem; height: 0.35rem; border-radius: var(--round); background: var(--accent); }
@@ -631,8 +626,6 @@ const dlFailed = computed(() => (DL.loaded ? DL.summary.failed : S.status.downlo
 .hist-foot { border-top: 1px solid var(--border); padding: calc(0.28rem * var(--g)); display: flex; flex-direction: column; gap: 1px; }
 .hist-row { padding: calc(0.35rem * var(--g)) calc(0.56rem * var(--g)); border-radius: calc(6px * var(--r)); cursor: pointer; font-size: 0.85rem; }
 .hist-row:hover { background: var(--hover); }
-.lp-zoom { display: inline-flex; align-items: center; gap: 0.14rem; }
-.lp-size { width: round(9.09rem, 1px); margin: 0 calc(0.56rem * var(--g)); }
 .layout-pop { width: round(23.08rem, 1px); display: flex; flex-direction: column; gap: calc(0.7rem * var(--g)); padding: calc(0.28rem * var(--g)); }
 .lp-row { display: flex; align-items: center; justify-content: space-between; gap: calc(0.7rem * var(--g)); }
 .lp-select { min-width: round(10.49rem, 1px); }

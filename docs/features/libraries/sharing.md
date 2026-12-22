@@ -46,21 +46,22 @@ When two people change the same thing at the same time, the last change wins and
 
 ## On a phone or tablet
 
-A phone shows the grid or one asset at a time. The button at the start of the toolbar brings the Library from the left and the one at its end brings the Inspector from below. A tablet has the same window as a computer. On both a finger does the following:
+A phone shows the grid or one asset at a time. The button at the start of the toolbar brings the Library from the left and the one at its end brings the Inspector from below. To keep the Library's icons beside the grid, set **Library** to **Compact** in the **Display** popover. A tablet has the same window as a computer. On both a finger does the following:
 
 | | |
 |---|---|
 | Open an asset, a subfolder or a tag | Tap it |
 | Select | Hold an asset, then tap others to add or remove them. Slide on without lifting the finger to select everything passed over. The bar at the bottom has the actions for what is selected |
-| Change the size of the cards | Pinch the grid |
+| Change the size of the cards | Pinch the grid, or use **Size** in the **Display** popover |
 | Zoom a picture | Pinch it, or tap it twice. One finger moves it while it is larger than the screen |
 | Next or previous asset | Swipe a picture, video or song sideways. Text, books and 3D models have arrows in the toolbar |
 | Close an open asset | Swipe down, or go back |
 | Show the Inspector on a phone | Swipe up on an open picture, video or song |
-| See a picture alone on the screen | Tap it. Tap again to bring the toolbar back |
 | Open the menu of a folder, tag or location | Hold it |
 
 The browser's Back button, or its gesture, closes what is on top: a menu, a tool, the selection, the open asset. Then it goes back through the folders and views you visited, and only then leaves the page. This also works on a computer.
+
+If everything is too large or too small, change **Settings › General › Zoom**. It applies to that browser only.
 
 Dragging assets, folders and tags needs a mouse. **Add to folders** in the bar does the same for assets.
 

@@ -37,6 +37,7 @@ import DisplayGridListHeader from './DisplayGridListHeader.vue'
 import DisplayGridSectionHeader from './DisplayGridSectionHeader.vue'
 import HoverPlayer from '../formats/HoverPlayer.vue'
 import FontSample from '../formats/FontSample.vue'
+import { cardRoom, clampSize, SIZE_MAX, SIZE_MIN } from './cardSize.js'
 import { allColumns, activeCardFields, fmtDay, fmtDate, listRowHeight, sortedBy } from './listColumns.js'
 import { sectionTitle, coverPic, ensureSubCovers, retryEmptyCovers, renameSubfolder, deleteSubfolder, useSubfolders } from './groupLabels.js'
 import { useHoverPlay } from './useHoverPlay.js'
@@ -336,19 +337,19 @@ const rowChips = (c, id, width, lines) => fitPills(c.chips?.(rowCells(id)) || []
 const scrollbarW = computed(() => (scroller.value ? scroller.value.offsetWidth - width.value : 0))
 
 // ---------------------------------------------------------------- Ctrl + wheel changes the thumbnail size
-const ZOOM_MIN = 60
-const ZOOM_MAX = 640
 const ZOOM_STEP = 0.0012
+watch([contentW, gapPx], ([width, gap]) => Object.assign(cardRoom, { width, gap }), { immediate: true })
+const cardSize = () => clampSize(lay.value.size, lay.value.layout)
 function resize(px) {
-  lay.value.size = Math.round(Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, px)))
+  lay.value.size = clampSize(px, lay.value.layout)
   saveUi()
 }
 function wheel(e) {
   if (!e.ctrlKey) return
   e.preventDefault()
-  resize(lay.value.size * (1 - e.deltaY * ZOOM_STEP))
+  resize(cardSize() * (1 - e.deltaY * ZOOM_STEP))
 }
-const touch = useTouch({ scroller, layout: () => layoutRef.value, size: () => lay.value.size, resize })
+const touch = useTouch({ scroller, layout: () => layoutRef.value, size: cardSize, resize })
 
 const selSet = computed(() => new Set(S.selected))
 
@@ -415,13 +416,14 @@ async function ensureExpanded(i) {
   }
 }
 let ro
+function measure() {
+  if (!scroller.value) return
+  width.value = scroller.value.clientWidth
+  height.value = scroller.value.clientHeight
+}
 onMounted(async () => {
-  ro = new ResizeObserver(() => {
-    if (scroller.value) {
-      width.value = scroller.value.clientWidth
-      height.value = scroller.value.clientHeight
-    }
-  })
+  // under an item opened on a phone, which takes the room of the Library's icons too, the cards stay as they were
+  ro = new ResizeObserver(() => (S.phone && S.viewer) || measure())
   const sc = scroller.value
   if (sc) ro.observe(sc)
   // back from the viewer: the same place in the same list, or the last item viewed in the middle when it has scrolled out of sight
@@ -464,6 +466,10 @@ watch(() => S.viewer, async (v, was) => {
   if (v) hoverId.value = null
   else if (was && S.focus != null) {
     const i = S.focus
+    if (S.phone) {
+      await nextTick()
+      measure()
+    }
     await ensureExpanded(i)
     const L0 = layoutRef.value
     const sc = scroller.value
@@ -682,7 +688,7 @@ function loadFailed(src) {
 const shown = (src) => (src && !unloadable.has(src) ? src : null)
 const cellSrc = (it) => shown(playing(it) ? originalUrl(it.id, it.thumb_ver ?? 0) : thumb(it))
 // a list row's picture plays only from the middle of the Size slider up, where it is big enough to show anything
-const listPlays = computed(() => lay.value.size >= (ZOOM_MIN + ZOOM_MAX) / 2)
+const listPlays = computed(() => lay.value.size >= (SIZE_MIN + SIZE_MAX) / 2)
 const listSrc = (it) => (listPlays.value ? cellSrc(it) : shown(thumb(it)))
 function listEnter(e, it) {
   if (listPlays.value) enter(e, it)

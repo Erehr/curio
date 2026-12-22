@@ -2,6 +2,7 @@
 @media (pointer: coarse) {
   .m-row, .p-select-option, .p-row { min-height: 2.6rem; }
   .icon-btn:not(.mini, .small) { min-width: round(2.6rem, 1px); }
+  .rail .icon-btn { width: round(2.6rem, 1px); height: round(2.6rem, 1px); }
   /* a finger held on a picture picks it, rather than opening the browser's own menu or selecting text around it */
   .grid-wrap, .spectrum, .zone, .stage { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 }
@@ -9,7 +10,7 @@
 @media (hover: none) { .p-tooltip { display: none !important; } }
 
 html.phone .top-zone { position: relative; gap: 0; padding: 0.28rem; }
-html.phone .top-zone .icon-btn:not(.mini, .small) { min-width: 2.9rem; height: 2.9rem; }
+html.phone .top-zone .icon-btn:not(.mini, .small) { min-width: 2.8rem; height: 2.8rem; }
 html.phone .top-zone .title-wrap { flex: 1 1 0; }
 html.phone .top-zone .title { max-width: none; margin-left: 0.42rem; font-size: 1.2rem; }
 /* one row that scrolls sideways, with what clears it always in reach */

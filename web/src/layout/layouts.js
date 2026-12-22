@@ -28,7 +28,7 @@ export function defaultArrangement() {
 }
 
 /** The arrangement of a phone's screen. It is the same for everyone and never edited, so nothing of it is saved. */
-export const phoneArrangement = () => ({ ...defaultArrangement(), library: false, inspector: false, filterbar: false, zones: phoneZones() })
+export const phoneArrangement = () => ({ ...defaultArrangement(), libraryCompact: true, inspector: false, filterbar: false, zones: phoneZones() })
 
 export function defaultDisplay() {
   return {

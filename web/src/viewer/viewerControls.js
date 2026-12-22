@@ -10,8 +10,8 @@ import { fitBox, isRaw, isSvg, kindOf, renderedAs, textModesFor } from '../forma
 import { rotateItem } from '../actions/actions.js'
 import { errorText } from '../platform/ipc.js'
 
-// `live`: a Live Photo's clip plays over its still; `alt`: the other file of a RAW and JPEG pair is shown; `rawMode`: per-item RAW policy override (`null` follows S.ui.rawPreview); `alone`: a picture over the whole screen, without the toolbar, after a tap
-export const V = reactive({ zoom: 1, pan: { x: 0, y: 0 }, rotation: 0, flip: false, stageW: 0, stageH: 0, live: false, alt: false, rawMode: null, rawActual: '', alone: false })
+// `live`: a Live Photo's clip plays over its still; `alt`: the other file of a RAW and JPEG pair is shown; `rawMode`: per-item RAW policy override (`null` follows S.ui.rawPreview)
+export const V = reactive({ zoom: 1, pan: { x: 0, y: 0 }, rotation: 0, flip: false, stageW: 0, stageH: 0, live: false, alt: false, rawMode: null, rawActual: '' })
 
 export const viewerItem = computed(() => {
   void S.itemsVer
