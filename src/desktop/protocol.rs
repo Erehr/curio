@@ -31,6 +31,8 @@ pub(super) fn http_response(status: u16, mime: &str, body: Vec<u8>) -> tauri::ht
 
 /// What one ranged reply carries at most; the player asks again for the rest.
 const RANGE_CAP: u64 = 8 << 20;
+/// The largest file answered without a range.
+const WHOLE_CAP: u64 = 1 << 30;
 /// Open-ended media probes (`bytes=0-`) stay small so the web view parses container headers without waiting on a multi-megabyte buffer copy.
 const MEDIA_START_CAP: u64 = 512 << 10;
 /// Open-ended media reads after the start stay responsive for seeks and tail `moov` atoms while keeping request rate modest during playback.
@@ -84,7 +86,11 @@ pub(super) fn serve_file_for(path: &Path, mime: &str, range: Option<&str>, origi
             b.body(buf).unwrap_or_else(|_| tauri::http::Response::new(Vec::new()))
         }
         None => {
-            let mut buf = Vec::with_capacity(len as usize);
+            // it is handed over in one piece, held in memory
+            let mut buf = Vec::new();
+            if len > WHOLE_CAP || buf.try_reserve_exact(len as usize).is_err() {
+                return http_response(413, "text/plain", b"This file is too large to read at once. Ask for parts of it with Range.".to_vec());
+            }
             let _ = f.read_to_end(&mut buf);
             let mut b = tauri::http::Response::builder()
                 .status(200)
