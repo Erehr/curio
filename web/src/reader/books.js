@@ -111,6 +111,7 @@ export class Books {
     this.searchRun = 0
     this.wheelTurns = new WheelTurns()
     this.fonts = null
+    this.columns = 1
     // the page width is a share of the view's
     this.ro = new ResizeObserver(() => this.view && this.layout())
     this.ro.observe(host)
@@ -245,6 +246,8 @@ export class Books {
     const margin = Math.max(0, Number(s.bookMargin) || 0)
     const width = hostW * share
     const columns = !scrolled && (v.columns === 'two' ? hostW >= 480 : v.columns !== 'one' && width >= TWO_COLUMNS_PX) ? 2 : 1
+    const changed = columns !== this.columns
+    this.columns = columns
     const avail = Math.max(120, hostW - 2 * margin)
     const textW = Math.max(120, Math.floor(avail * share))
     const vertical = !!r.shadowRoot?.querySelector('.vertical')
@@ -274,6 +277,14 @@ export class Books {
       for (const side of ['left', 'right']) r.setAttribute(`margin-${side}`, `${margin}px`)
       r.setAttribute('max-inline-size', `${scrolled ? textW : Math.max(120, textW - margin)}px`)
     }
+    if (changed) this.tools()
+  }
+
+  /** Single, double or continuous, as the Page panel shows it: until one is chosen, what the view has room for. */
+  layoutNow() {
+    const v = this.view_()
+    if (v.flow === 'scrolled') return 'continuous'
+    return v.columns === 'two' || (v.columns !== 'one' && this.columns > 1) ? 'double' : 'single'
   }
 
   dark() {
@@ -487,7 +498,7 @@ export class Books {
   layoutPanel() {
     const s = this.shell.settings()
     const v = this.view_()
-    const layout = v.flow === 'scrolled' ? 'continuous' : v.columns === 'one' ? 'single' : 'double'
+    const layout = this.layoutNow()
     return [
       { type: 'choice', id: 'pageLayout', label: t('reader.tools.layout'), value: layout, options: layoutOptions() },
       { type: 'separator' },
@@ -504,7 +515,7 @@ export class Books {
     const v = this.view_()
     if (value !== undefined) {
       if (id === 'place' || id === 'placeSlider') this.view.goToFraction(value / SLIDER_STEPS)
-      else if (id === 'pageLayout') this.choose(value === 'continuous' ? { flow: 'scrolled' } : { flow: 'paginated', columns: value === 'double' ? 'auto' : 'one' })
+      else if (id === 'pageLayout') this.choose(value === 'continuous' ? { flow: 'scrolled' } : { flow: 'paginated', columns: value === 'double' ? 'two' : 'one' })
       else if (id === 'cover') this.choose({ cover: !!value })
       else if (id === 'bookMargin' || id === 'bookGap') this.shell.changeSettings({ [id]: Number(value) })
       else if (id === 'bookFont') this.shell.changeSettings({ bookFont: value === BOOK_FONT ? '' : value })
@@ -517,7 +528,7 @@ export class Books {
     else if (id === 'chapterBack' || id === 'chapterAhead') this.chapter(id === 'chapterAhead' ? 1 : -1)
     else if (id === 'search') this.shell.find()
     else if (id === 'continuous') this.choose({ flow: v.flow === 'scrolled' ? 'paginated' : 'scrolled' })
-    else if (id === 'double') this.choose({ columns: v.columns === 'one' ? 'auto' : 'one' })
+    else if (id === 'double') this.choose({ flow: 'paginated', columns: this.layoutNow() === 'double' ? 'one' : 'two' })
     else if (id === 'theme') this.shell.changeSettings({ bookTheme: THEMES[(THEMES.indexOf(this.shell.settings().bookTheme) + 1) % THEMES.length] })
     else return false
     return true
