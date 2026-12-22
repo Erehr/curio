@@ -60,10 +60,7 @@ pub(super) fn adopt_window_theme_file() {
 #[tauri::command]
 pub(super) async fn ui_settings_save(json: String) -> R<()> {
     let mut seen = UI_SEEN.lock();
-    std::fs::create_dir_all(config_dir()).map_err(|e| e.to_string())?;
-    let tmp = config_dir().join("ui-settings.json.tmp");
-    std::fs::write(&tmp, &json).map_err(|e| e.to_string())?;
-    std::fs::rename(&tmp, config_dir().join("ui-settings.json")).map_err(|e| e.to_string())?;
+    crate::core::system::filesystem::write_whole(&config_dir().join("ui-settings.json"), json.as_bytes()).map_err(|e| e.to_string())?;
     *seen = Some(json);
     Ok(())
 }
