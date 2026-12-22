@@ -388,8 +388,11 @@ impl Graph {
                     }
                 }
             } else {
-                for m in &class[1..] {
-                    join(class[0], *m, &mut cluster, &mut members);
+                // the copies past a full group make another
+                for part in class.chunks(MAX_GROUP) {
+                    for m in &part[1..] {
+                        join(part[0], *m, &mut cluster, &mut members);
+                    }
                 }
             }
         }
