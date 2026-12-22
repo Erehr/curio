@@ -201,7 +201,7 @@ fn read_stl_ascii(path: &Path) -> Result<Option<ModelFacts>, String> {
         let t = line.trim_start();
         let rest = if let Some(r) = t.strip_prefix("vertex") {
             r
-        } else if t.len() >= 6 && t[..6].eq_ignore_ascii_case("vertex") {
+        } else if t.as_bytes().get(..6).is_some_and(|b| b.eq_ignore_ascii_case(b"vertex")) {
             &t[6..]
         } else {
             continue;
@@ -408,7 +408,7 @@ fn read_ply(path: &Path) -> Result<Option<ModelFacts>, String> {
                 } else if is_face {
                     if let Some(n) = line.split_whitespace().next().and_then(|s| s.parse::<u64>().ok()) {
                         if n >= 3 {
-                            triangles += n - 2;
+                            triangles = triangles.saturating_add(n - 2);
                         }
                     }
                 }
@@ -422,6 +422,10 @@ fn read_ply(path: &Path) -> Result<Option<ModelFacts>, String> {
             let is_face = el.name == "face";
             if is_vert {
                 vertex_count = el.count as u64;
+            }
+            // nothing is stored for it, however many the header says there are
+            if el.props.is_empty() {
+                continue;
             }
             for _ in 0..el.count {
                 let (mut x, mut y, mut z) = (f64::NAN, f64::NAN, f64::NAN);
@@ -442,15 +446,16 @@ fn read_ply(path: &Path) -> Result<Option<ModelFacts>, String> {
                         }
                         PlyProp::List(name, ct, it) => {
                             let n = ct.read_usize(&mut r, le).map_err(|e| e.to_string())?;
-                            if is_face && matches!(name.as_str(), "vertex_indices" | "vertex_index") && n >= 3 {
-                                triangles += (n - 2) as u64;
-                            }
                             let skip = n.saturating_mul(it.size());
                             let mut left = skip;
                             while left > 0 {
                                 let take = left.min(scratch.len());
                                 r.read_exact(&mut scratch[..take]).map_err(|e| e.to_string())?;
                                 left -= take;
+                            }
+                            // counted once its corners are there, not as the file says
+                            if is_face && matches!(name.as_str(), "vertex_indices" | "vertex_index") && n >= 3 {
+                                triangles = triangles.saturating_add((n - 2) as u64);
                             }
                         }
                     }
@@ -667,6 +672,9 @@ enum ThreeMfObj {
     Components(Vec<ThreeMfComponent>),
 }
 
+/// Points and parts read of one 3MF, those of a part used again counted each time.
+const WORK_3MF: u64 = 100_000_000;
+
 fn read_3mf(path: &Path) -> Result<Option<ModelFacts>, String> {
     let entries = archive::list(path)?;
     let unzipped: u64 = entries.iter().map(|e| e.size).sum();
@@ -789,55 +797,42 @@ fn read_3mf(path: &Path) -> Result<Option<ModelFacts>, String> {
         }
     }
 
-    let mut bb = BBox::new();
-    let mut triangles = 0u64;
-    let mut vertices = 0u64;
-    let mut obj_count = 0u64;
-
-    fn visit_3mf(
-        key: &(String, String),
-        mat: &Mat34,
-        depth: usize,
-        objects: &HashMap<(String, String), ThreeMfObj>,
-        bb: &mut BBox,
-        triangles: &mut u64,
-        vertices: &mut u64,
-        obj_count: &mut u64,
-    ) {
-        if depth > 32 {
-            return;
-        }
-        let Some(obj) = objects.get(key) else { return };
+    struct Sum {
+        bb: BBox,
+        triangles: u64,
+        vertices: u64,
+        objects: u64,
+        work: u64,
+    }
+    /// Adds an object and what it is made of; false once that took more than `WORK_3MF`, as a small file of parts used by parts many times over can stand for billions.
+    fn visit_3mf(key: &(String, String), mat: &Mat34, depth: usize, objects: &HashMap<(String, String), ThreeMfObj>, sum: &mut Sum) -> bool {
+        let Some(obj) = objects.get(key).filter(|_| depth <= 32) else { return true };
+        sum.work += 1;
         match obj {
             ThreeMfObj::Mesh(m) => {
-                *obj_count += 1;
-                *triangles += m.tris;
-                *vertices += m.verts.len() as u64;
+                sum.work += m.verts.len() as u64;
+                sum.objects += 1;
+                sum.triangles += m.tris;
+                sum.vertices += m.verts.len() as u64;
                 for v in &m.verts {
-                    bb.include(apply_mat34(*v, mat));
+                    sum.bb.include(apply_mat34(*v, mat));
                 }
+                sum.work <= WORK_3MF
             }
-            ThreeMfObj::Components(list) => {
-                for c in list {
-                    let next = mul_mat34(&c.transform, mat);
-                    visit_3mf(&(c.path.clone(), c.object_id.clone()), &next, depth + 1, objects, bb, triangles, vertices, obj_count);
-                }
-            }
+            ThreeMfObj::Components(list) => sum.work <= WORK_3MF && list.iter().all(|c| visit_3mf(&(c.path.clone(), c.object_id.clone()), &mul_mat34(&c.transform, mat), depth + 1, objects, sum)),
         }
     }
 
-    if build_items.is_empty() {
-        let keys: Vec<(String, String)> = objects.keys().cloned().collect();
-        for k in keys {
-            if matches!(objects.get(&k), Some(ThreeMfObj::Mesh(_))) {
-                visit_3mf(&k, &MAT34_ID, 0, &objects, &mut bb, &mut triangles, &mut vertices, &mut obj_count);
-            }
-        }
+    let mut sum = Sum { bb: BBox::new(), triangles: 0, vertices: 0, objects: 0, work: 0 };
+    let whole = if build_items.is_empty() {
+        objects.iter().filter(|(_, o)| matches!(o, ThreeMfObj::Mesh(_))).all(|(k, _)| visit_3mf(k, &MAT34_ID, 0, &objects, &mut sum))
     } else {
-        for (mp, oid, mat) in &build_items {
-            visit_3mf(&(mp.clone(), oid.clone()), mat, 0, &objects, &mut bb, &mut triangles, &mut vertices, &mut obj_count);
-        }
+        build_items.iter().all(|(path, id, mat)| visit_3mf(&(path.clone(), id.clone()), mat, 0, &objects, &mut sum))
+    };
+    if !whole {
+        return Ok(None);
     }
+    let Sum { bb, triangles, vertices, objects: obj_count, .. } = sum;
 
     Ok(Some(ModelFacts {
         triangles,
@@ -998,8 +993,10 @@ fn parse_gltf_json(root: &serde_json::Value, path: &Path, glb_bin: Option<Vec<u8
     let materials = root.get("materials").and_then(|v| v.as_array()).map(Vec::as_slice).unwrap_or(&[]);
 
     let mut mesh_instances: Vec<(usize, Mat4)> = Vec::new();
-    fn visit_node(idx: usize, parent: &Mat4, depth: usize, nodes: &[serde_json::Value], out: &mut Vec<(usize, Mat4)>) {
-        if depth > 64 {
+    // a node has one parent, so one met again is a circle or a copy that would double at each level
+    let mut seen = vec![false; nodes.len()];
+    fn visit_node(idx: usize, parent: &Mat4, depth: usize, nodes: &[serde_json::Value], seen: &mut [bool], out: &mut Vec<(usize, Mat4)>) {
+        if depth > 64 || seen.get_mut(idx).is_none_or(|s| std::mem::replace(s, true)) {
             return;
         }
         let Some(node) = nodes.get(idx) else { return };
@@ -1010,7 +1007,7 @@ fn parse_gltf_json(root: &serde_json::Value, path: &Path, glb_bin: Option<Vec<u8
         if let Some(children) = node.get("children").and_then(|v| v.as_array()) {
             for c in children {
                 if let Some(ci) = c.as_u64() {
-                    visit_node(ci as usize, &world, depth + 1, nodes, out);
+                    visit_node(ci as usize, &world, depth + 1, nodes, seen, out);
                 }
             }
         }
@@ -1021,7 +1018,7 @@ fn parse_gltf_json(root: &serde_json::Value, path: &Path, glb_bin: Option<Vec<u8
         if let Some(roots) = scene.get("nodes").and_then(|v| v.as_array()) {
             for r in roots {
                 if let Some(ni) = r.as_u64() {
-                    visit_node(ni as usize, &MAT4_ID, 0, nodes, &mut mesh_instances);
+                    visit_node(ni as usize, &MAT4_ID, 0, nodes, &mut seen, &mut mesh_instances);
                 }
             }
         }

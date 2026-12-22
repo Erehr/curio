@@ -221,6 +221,9 @@ class PLYLoader extends Loader {
 
 			}
 
+			// Curio: nothing is stored for an element without properties, however many the header says there are
+			header.elements = header.elements.filter( ( e ) => e.properties.length );
+
 			return header;
 
 		}

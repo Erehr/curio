@@ -1391,6 +1391,9 @@ class ThreeMFLoader extends Loader {
 
 			const composite = new Group();
 
+			// Curio: a small file of parts within parts can stand for billions of them, which would never be done
+			let parts = 1;
+
 			for ( let j = 0; j < compositeData.length; j ++ ) {
 
 				const component = compositeData[ j ];
@@ -1402,6 +1405,10 @@ class ThreeMFLoader extends Loader {
 					build = objects[ component.objectId ];
 
 				}
+
+				parts += build.userData.parts || 1;
+				if ( parts > 100000 ) throw new Error( 'THREE.3MFLoader: too many parts' );
+				composite.userData.parts = parts;
 
 				const object3D = build.clone();
 
