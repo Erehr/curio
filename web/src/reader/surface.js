@@ -589,6 +589,9 @@ export class Surface {
     const r = v.getBoundingClientRect()
     const start = { x: e.clientX, y: e.clientY, left: v.scrollLeft, top: v.scrollTop, zoom: this.zoom }
     let moved = false
+    // text selected on a page: this click only lets go of it
+    const picked = getSelection()
+    const selecting = !!picked && !picked.isCollapsed && v.contains(picked.anchorNode)
     const move = (ev) => {
       const dx = ev.clientX - start.x
       const dy = ev.clientY - start.y
@@ -612,7 +615,7 @@ export class Surface {
         const pg = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('.pg')
         if (pg) this.onMenu?.(Number(pg.dataset.page) - 1)
       }
-      if (!moved && e.button === 0 && !this.opts.continuous) {
+      if (!moved && e.button === 0 && !this.opts.continuous && !selecting && ev.type !== 'pointercancel') {
         const left = ev.clientX - r.left < r.width / 2
         this.turn(left !== this.opts.rtl ? -1 : 1)
       }
