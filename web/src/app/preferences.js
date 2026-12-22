@@ -236,9 +236,15 @@ export function resetSettings() {
   saveUi()
   refreshTheme()
 }
+const alongside = new Set()
+/** Has `flushUi` run `save` too, for a page that saves its own a moment after typing stops; answers how to end that. */
+export function flushWith(save) {
+  alongside.add(save)
+  return () => alongside.delete(save)
+}
 /** Saves the settings now: before another window reads them, or another library is opened here. */
-export function flushUi() {
-  return writeUi()
+export async function flushUi() {
+  await Promise.all([writeUi(), ...[...alongside].map((save) => save())])
 }
 export function mergeUi(ui) {
   const def = DEFAULT_UI()

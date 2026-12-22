@@ -10,6 +10,7 @@ import Message from 'openvue/message'
 import { S } from '../app/state.js'
 import { openPicker, tagTint, folderLabel, folderPathTip } from '../tags/tags.js'
 import { toast } from '../app/notify.js'
+import { flushWith } from '../app/preferences.js'
 import { call, errorText, saidText } from '../platform/ipc.js'
 import AppIcon from '../shared/AppIcon.vue'
 import AppChip from '../shared/AppChip.vue'
@@ -40,6 +41,7 @@ const delayName = (o) => t(`settings.autoImport.delay.${o[0]}`)
 const optLabel = (k) => t(`settings.autoImport.options.${k}`)
 
 let lastSaved = ''
+let library = null
 let alive = true
 const snapshot = () => JSON.stringify(cfg.value)
 onMounted(async () => {
@@ -55,17 +57,19 @@ onMounted(async () => {
   }
   keeping.value = new Set((cfg.value.watches || []).filter((w) => w.after === 'keep').map((w) => w.id))
   report.value = r.watches
+  library = r.library
   lastSaved = snapshot()
 })
 
 // no Apply button: what is on screen is what is in force, a moment after typing stops
 let timer = null
 async function save() {
-  if (!cfg.value) return
+  clearTimeout(timer)
+  if (!cfg.value || !library) return
   const now = snapshot()
   if (now === lastSaved) return
   try {
-    const r = await call('auto_import_save', { config: JSON.parse(now) })
+    const r = await call('auto_import_save', { library, config: JSON.parse(now) })
     lastSaved = now
     if (alive) report.value = r.watches
   } catch (e) {
@@ -77,9 +81,10 @@ watch(cfg, () => {
   clearTimeout(timer)
   timer = setTimeout(save, SAVE_DELAY_MS)
 }, { deep: true })
+const unflush = flushWith(save)
 onBeforeUnmount(() => {
   alive = false
-  clearTimeout(timer)
+  unflush()
   save()
 })
 

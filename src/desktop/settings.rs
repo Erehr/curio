@@ -96,6 +96,8 @@ pub(super) fn ui_sync(app: tauri::AppHandle, from: String, json: String) -> R<()
     Ok(())
 }
 
+const SWITCHED: &str = "Another library was opened before the change was saved.";
+
 #[tauri::command]
 pub(super) fn library_settings(state: tauri::State<AppState>, set: Option<serde_json::Map<String, serde_json::Value>>) -> R<LibrarySettings> {
     state.with_lib(|l| {
@@ -193,7 +195,7 @@ fn auto_import_report(cfg: crate::core::import::auto_import::AutoImportConfig, r
             })
         })
         .collect();
-    serde_json::json!({ "config": cfg, "watches": watches })
+    serde_json::json!({ "config": cfg, "watches": watches, "library": root })
 }
 
 #[tauri::command]
@@ -204,16 +206,23 @@ pub(super) async fn auto_import_get(state: tauri::State<'_, AppState>) -> R<serd
 
 /// Save the watches. What the person just made or changed here counts as allowed; a watch that
 /// arrived with the library and wasn't touched keeps waiting for `auto_import_allow`.
+/// `library` is the one the watches were read from, as another may have been opened since.
 #[tauri::command]
-pub(super) async fn auto_import_save(state: tauri::State<'_, AppState>, config: crate::core::import::auto_import::AutoImportConfig) -> R<serde_json::Value> {
+pub(super) async fn auto_import_save(state: tauri::State<'_, AppState>, library: std::path::PathBuf, config: crate::core::import::auto_import::AutoImportConfig) -> R<serde_json::Value> {
     use crate::core::import::auto_import as ai;
     let (before_watches, root) = state.with_lib(|l| Ok((l.settings().auto_import.watches, l.paths().root.clone())))?;
+    if root != library {
+        return Err(SWITCHED.into());
+    }
     let before: std::collections::HashSet<String> = before_watches.iter().map(ai::fingerprint).collect();
     let fresh: Vec<String> = config.watches.iter().map(ai::fingerprint).filter(|f| !before.contains(f)).collect();
     ai::allow(&fresh);
     let mut patch = serde_json::Map::new();
     patch.insert("auto_import".to_string(), serde_json::to_value(&config).map_err(|e| e.to_string())?);
     state.with_lib(|l| {
+        if l.paths().root != library {
+            return Err(SWITCHED.into());
+        }
         l.patch_settings(patch);
         Ok(())
     })?;
