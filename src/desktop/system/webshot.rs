@@ -83,6 +83,7 @@ pub fn capture(app: &tauri::AppHandle, url: &str, out: &Path) -> Result<(), Stri
         .on_navigation(may_visit)
         // a link to a file would be saved to Downloads without a word
         .on_download(|_, _| false)
+        .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
         .on_page_load(move |_, p| {
             if matches!(p.event(), tauri::webview::PageLoadEvent::Finished) {
                 let _ = loaded_tx.try_send(());
