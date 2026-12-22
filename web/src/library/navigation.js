@@ -103,6 +103,14 @@ export function showAll() {
   startClean()
 }
 
+/** What the view holds without these items; nothing where a size isn't known, until the search says. */
+function summaryWithout(r, gone) {
+  const rows = r.summary ? [...new Set(r.ids.filter((id) => gone.has(id)))].map((id) => S.items.get(id)) : []
+  if (!r.summary || rows.some((it) => !it)) return null
+  const kinds = r.summary.kinds.map((k) => ({ ...k, count: k.count - rows.filter((it) => it.kind === k.kind).length }))
+  return { ...r.summary, size: r.summary.size - rows.reduce((n, it) => n + it.size, 0), kinds: kinds.filter((k) => k.count > 0) }
+}
+
 /** Take items off the screen at once; the selection moves to whatever took their place. */
 export function removeFromView(ids) {
   const gone = new Set(ids)
@@ -128,7 +136,8 @@ export function removeFromView(ids) {
       }
     }
   }
-  S.results = markRaw({ ids: Uint32Array.from(keep, (i) => r.ids[i]), aspects: Float32Array.from(keep, (i) => r.aspects[i]), cardMeta: r.cardMeta ? Uint8Array.from(keep, (i) => r.cardMeta[i]) : null, groups })
+  const left = Uint32Array.from(keep, (i) => r.ids[i])
+  S.results = markRaw({ ids: left, aspects: Float32Array.from(keep, (i) => r.aspects[i]), cardMeta: r.cardMeta ? Uint8Array.from(keep, (i) => r.cardMeta[i]) : null, groups, summary: summaryWithout(r, gone), total: r.total === r.ids.length ? left.length : new Set(left).size })
   S.resultsVer++
   // an item on show that was no longer listed went from where it had been
   if (first == null && S.viewer?.away && gone.has(S.viewer.id)) first = keep.findIndex((i) => i >= S.viewer.index)
