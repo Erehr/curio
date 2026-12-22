@@ -1,5 +1,5 @@
 // Which layout the window shows: its screen, the zones of that screen's arrangement, and the folder view's own.
-import { computed, reactive, ref, toRaw } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import { isBuiltinLayout, DEFAULT_FOR, LAYOUT_V, BUILTIN_LAYOUTS, defaultArrangement, isArrangeKey, phoneArrangement } from './layouts.js'
 import { screenKey, PIN_BOTTOM, pluginToolbar, screenDefaults, QUICK, PIN_TOP, itemInspector, ITEM_SCREENS, defaultZones, isItemScreen } from './widgets.js'
 import { kindOf } from '../formats/index.js'
@@ -153,7 +153,7 @@ export const L = () => {
           const chain = scopeChain()
           const slot = chain[0] ?? LIB_VIEW_KEY
           const lib = (S.ui.folderViews ||= {})[S.startup.current] ||= {}
-          if (!lib[slot]) lib[slot] = Object.fromEntries(FOLDER_VIEW_KEYS.map((key) => [key, structuredClone(toRaw(r[key]))]))
+          if (!lib[slot]) lib[slot] = Object.fromEntries(FOLDER_VIEW_KEYS.filter((key) => r[key] !== undefined).map((key) => [key, JSON.parse(JSON.stringify(r[key]))]))
           lib[slot][k] = v
           // mirror to display when Per-library layout is on so the library's layout.json stays current
           if (!chain.length && S.ui.layoutPerLibrary) t[k] = v

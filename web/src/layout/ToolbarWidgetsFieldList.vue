@@ -84,7 +84,7 @@ function toggle(id, removeIfOff = false) {
   if (isLocked(id)) return
   const wasOn = isOn(id)
   if (props.mode === 'list') {
-    const list = [...(lay.value.listCols || [])]
+    const list = (lay.value.listCols || []).map((x) => ({ ...x }))
     const i = list.findIndex((x) => x.id === id)
     if (i >= 0) list.splice(i, 1)
     else insertAtSessionPos(list, id, () => ({ id, w: byId.value.get(id)?.w || 120 }))
@@ -117,7 +117,7 @@ function dragRow(e, i, item) {
         order.splice(finalIndex(from, 'lpfield:' + to, zone), 0, x)
         sessionOrder.value = order
         const rank = new Map(order.map((id, idx) => [id, idx]))
-        if (props.mode === 'list') lay.value.listCols = [...(lay.value.listCols || [])].sort((a, b) => (rank.get(a.id) ?? 999) - (rank.get(b.id) ?? 999))
+        if (props.mode === 'list') lay.value.listCols = (lay.value.listCols || []).map((x) => ({ ...x })).sort((a, b) => (rank.get(a.id) ?? 999) - (rank.get(b.id) ?? 999))
         else lay.value.cardFields = [...(lay.value.cardFields || [])].sort((a, b) => (rank.get(a) ?? 999) - (rank.get(b) ?? 999))
         saveUi()
       },
