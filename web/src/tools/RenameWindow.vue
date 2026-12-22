@@ -214,11 +214,14 @@ onBeforeUnmount(() => {
   removeEventListener('keydown', onKey)
 })
 
-/** Renames in parts as a job: its bar here and in Curio's status area, where it can be cancelled between parts. */
-async function rename(list, jobTitle) {
+/** Renames in parts as a job, `each` told how many are renamed after every part: its bar here and in Curio's status area, where it can be cancelled between parts. */
+async function rename(list, jobTitle, each) {
   progress.value = { done: 0, total: list.length }
   try {
-    return await asJob(jobTitle, list, CHUNK, (part) => call('item.rename', { items: part }), (n) => (progress.value = { done: n, total: list.length }))
+    await asJob(jobTitle, list, CHUNK, (part) => call('item.rename', { items: part }), (n) => {
+      progress.value = { done: n, total: list.length }
+      each(n)
+    })
   } finally {
     progress.value = null
   }
@@ -230,25 +233,29 @@ async function apply() {
   const list = changing.value.map((r) => ({ id: r.id, name: r.after }))
   if (!list.length) return
   const before = changing.value.map((r) => ({ id: r.id, name: r.before }))
+  let n = 0
   try {
-    const n = await rename(list, tc('tools.rename.job.renaming', list.length))
-    done.value = { count: n, before: before.slice(0, n), at: Date.now() }
+    await rename(list, tc('tools.rename.job.renaming', list.length), (k) => (n = k))
     toast(n < list.length ? tc('tools.rename.notify.stopped', n) : tc('tools.rename.notify.renamed', n))
-    await refresh()
   } catch (e) {
     toast(errorText(e), 'error')
   }
+  // the parts renamed before a stop or an error can be undone too
+  if (n) done.value = { count: n, before: before.slice(0, n), at: Date.now() }
+  await refresh().catch((e) => toast(errorText(e), 'error'))
 }
 async function undo() {
   const back = done.value.before
+  let n = 0
   try {
-    await rename(back, tc('tools.rename.job.undoing', back.length))
-    toast(t('tools.rename.notify.undone'))
-    done.value = null
-    await refresh()
+    await rename(back, tc('tools.rename.job.undoing', back.length), (k) => (n = k))
+    if (n === back.length) toast(t('tools.rename.notify.undone'))
   } catch (e) {
     toast(errorText(e), 'error')
   }
+  const left = back.slice(n)
+  done.value = left.length ? { count: left.length, before: left, at: Date.now() } : null
+  await refresh().catch((e) => toast(errorText(e), 'error'))
 }
 // Undo is offered for a while after renaming
 const canUndo = ref(false)
