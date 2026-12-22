@@ -636,6 +636,8 @@ function middleScroll(e) {
   let last = 0
   const speed = (d, dt) => Math.sign(d) * Math.max(0, Math.abs(d) - SCROLL_DEAD) * SCROLL_SPEED * dt
   const step = (now) => {
+    // the view was left while scrolling: a removed element hears no end of it
+    if (!el.isConnected) return
     const dt = Math.min(now - last, 50)
     last = now
     el.scrollLeft += speed(dx, dt)
