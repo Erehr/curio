@@ -99,10 +99,15 @@ fn format_tag(v: &serde_json::Value, names: &[&str]) -> Option<String> {
     None
 }
 
+/// A file to read, as both programs take it. FFmpeg goes by what is in a file, so one named .mp4 can be a playlist of addresses: only files are read, nothing from the network.
+fn input(src: &Path) -> [String; 4] {
+    ["-protocol_whitelist".into(), "file".into(), "-i".into(), src.to_string_lossy().to_string()]
+}
+
 pub fn probe(src: &Path) -> Result<Probe, String> {
     let fp = ffprobe().ok_or("ffprobe is not available")?;
     let args: Vec<String> =
-        ["-v", "error", "-print_format", "json", "-show_format", "-show_streams"].iter().map(|s| s.to_string()).chain([src.to_string_lossy().to_string()]).collect();
+        ["-v", "error", "-print_format", "json", "-show_format", "-show_streams"].iter().map(|s| s.to_string()).chain(input(src)).collect();
     let out = process::run(&fp.to_string_lossy(), &args, None, Duration::from_secs(30))?;
     if out.status != Some(0) {
         return Err(format!("ffprobe failed: {}", out.stderr.trim()));
@@ -169,9 +174,8 @@ pub fn video_frame(src: &Path, out: &Path, max: u32, at: Option<f64>) -> Result<
         if let Some(s) = seek {
             args.extend(["-ss".into(), hhmmss(s)]);
         }
+        args.extend(input(src));
         args.extend([
-            "-i".into(),
-            src.to_string_lossy().to_string(),
             "-an".into(),
             "-sn".into(),
             "-dn".into(),
@@ -199,19 +203,17 @@ pub fn video_frame(src: &Path, out: &Path, max: u32, at: Option<f64>) -> Result<
 /// Decode any still image ffmpeg understands (AVIF, JPEG XL, HEIC tiles, PSD, EXR …) to PNG.
 pub fn image_to_png(src: &Path, out: &Path, max: u32) -> Result<(), String> {
     let ff = ffmpeg().ok_or("ffmpeg is not available")?;
-    let args: Vec<String> = vec![
-        "-y".into(),
-        "-v".into(),
-        "error".into(),
-        "-i".into(),
-        src.to_string_lossy().to_string(),
-        "-frames:v".into(),
-        "1".into(),
-        "-vf".into(),
-        format!("scale=w='min({max},iw)':h='min({max},ih)':force_original_aspect_ratio=decrease"),
-        out.to_string_lossy().to_string(),
-    ];
-    let r = process::run(&ff.to_string_lossy(), &args, None, Duration::from_secs(60))?;
+    let run = |how: &[&str]| {
+        let mut args: Vec<String> = ["-y", "-v", "error"].iter().chain(how).map(|s| s.to_string()).collect();
+        args.extend(input(src));
+        args.extend(["-frames:v".into(), "1".into(), "-vf".into(), format!("scale=w='min({max},iw)':h='min({max},ih)':force_original_aspect_ratio=decrease"), out.to_string_lossy().to_string()]);
+        process::run(&ff.to_string_lossy(), &args, None, Duration::from_secs(60))
+    };
+    // `%03d` in a picture's name stands for a series of pictures to FFmpeg, unless told otherwise
+    if src.file_name().is_some_and(|n| n.to_string_lossy().contains('%')) && run(&["-f", "image2", "-pattern_type", "none"]).is_ok_and(|r| r.status == Some(0)) && out.exists() {
+        return Ok(());
+    }
+    let r = run(&[])?;
     if r.status == Some(0) && out.exists() {
         Ok(())
     } else {
@@ -319,7 +321,7 @@ fn transcode(ff: &Path, src: &Path, cache: &Path, key: &str, out: PathBuf, force
     let mut last = String::new();
     for video in videos {
         let tmp = cache.join(format!("{key}.{:016x}.part.mp4", fastrand::u64(..)));
-        let mut args: Vec<String> = vec!["-y".into(), "-v".into(), "error".into(), "-i".into(), src.to_string_lossy().to_string()];
+        let mut args: Vec<String> = ["-y", "-v", "error"].iter().map(|s| s.to_string()).chain(input(src)).collect();
         if !audio_only {
             // capital V skips attached cover art streams so only the actual video track is encoded
             args.extend(["-map".into(), "0:V:0".into(), "-map".into(), "0:a:0?".into()]);
@@ -351,7 +353,7 @@ const WAVE_RATE: &str = "4000";
 /// The picture attached to an audio file (its cover), written to `out`.
 pub fn audio_cover(src: &Path, out: &Path) -> Result<(), String> {
     let ff = ffmpeg().ok_or("ffmpeg is not available")?;
-    let args: Vec<String> = vec!["-y".into(), "-v".into(), "error".into(), "-i".into(), src.to_string_lossy().to_string(), "-map".into(), "0:v:0".into(), "-frames:v".into(), "1".into(), out.to_string_lossy().to_string()];
+    let args: Vec<String> = ["-y", "-v", "error"].iter().map(|s| s.to_string()).chain(input(src)).chain(["-map".into(), "0:v:0".into(), "-frames:v".into(), "1".into(), out.to_string_lossy().to_string()]).collect();
     let r = process::run(&ff.to_string_lossy(), &args, None, Duration::from_secs(20))?;
     if r.status == Some(0) && out.exists() {
         Ok(())
@@ -369,7 +371,7 @@ pub fn waveform(src: &Path, cache: &Path, key: &str) -> Result<Vec<u8>, String> 
         }
     }
     let ff = ffmpeg().ok_or("ffmpeg is not available")?;
-    let args: Vec<String> = vec!["-v".into(), "error".into(), "-i".into(), src.to_string_lossy().to_string(), "-vn".into(), "-ac".into(), "1".into(), "-ar".into(), WAVE_RATE.into(), "-f".into(), "s16le".into(), "-".into()];
+    let args: Vec<String> = ["-v", "error"].iter().map(|s| s.to_string()).chain(input(src)).chain(["-vn", "-ac", "1", "-ar", WAVE_RATE, "-f", "s16le", "-"].map(String::from)).collect();
     let mut acc = Peaks::default();
     let r = process::run_streamed(&ff.to_string_lossy(), &args, Duration::from_secs(180), &mut |chunk| acc.feed(chunk))?;
     if acc.is_empty() {
@@ -393,10 +395,10 @@ pub fn gray_frames(src: &Path, times: &[f64], side: u32) -> Result<Vec<Vec<u8>>,
         return gray_frame(src, times[0], side).map(|f| vec![f]);
     }
     let ff = ffmpeg().ok_or("ffmpeg is not available")?;
-    let src_s = src.to_string_lossy().to_string();
     let mut args: Vec<String> = vec!["-v".into(), "error".into()];
     for &t in times {
-        args.extend(["-ss".into(), hhmmss(t.max(0.0)), "-i".into(), src_s.clone()]);
+        args.extend(["-ss".into(), hhmmss(t.max(0.0))]);
+        args.extend(input(src));
     }
     let mut filter = String::new();
     for i in 0..times.len() {
@@ -419,22 +421,9 @@ pub fn gray_frames(src: &Path, times: &[f64], side: u32) -> Result<Vec<Vec<u8>>,
 /// One frame at `at` seconds as `side` × `side` grey pixels, the picture squeezed to that square.
 pub fn gray_frame(src: &Path, at: f64, side: u32) -> Result<Vec<u8>, String> {
     let ff = ffmpeg().ok_or("ffmpeg is not available")?;
-    let args: Vec<String> = vec![
-        "-v".into(),
-        "error".into(),
-        "-ss".into(),
-        hhmmss(at.max(0.0)),
-        "-i".into(),
-        src.to_string_lossy().to_string(),
-        "-frames:v".into(),
-        "1".into(),
-        "-an".into(),
-        "-vf".into(),
-        format!("scale={side}:{side}:flags=area,format=gray"),
-        "-f".into(),
-        "rawvideo".into(),
-        "pipe:1".into(),
-    ];
+    let mut args: Vec<String> = vec!["-v".into(), "error".into(), "-ss".into(), hhmmss(at.max(0.0))];
+    args.extend(input(src));
+    args.extend(["-frames:v".into(), "1".into(), "-an".into(), "-vf".into(), format!("scale={side}:{side}:flags=area,format=gray"), "-f".into(), "rawvideo".into(), "pipe:1".into()]);
     let r = process::run(&ff.to_string_lossy(), &args, None, Duration::from_secs(60))?;
     if r.stdout.len() == (side * side) as usize {
         Ok(r.stdout)
@@ -446,7 +435,7 @@ pub fn gray_frame(src: &Path, at: f64, side: u32) -> Result<Vec<u8>, String> {
 /// The first `seconds` of a sound as mono 16-bit samples at `rate`.
 pub fn pcm(src: &Path, rate: u32, seconds: u32) -> Result<Vec<i16>, String> {
     let ff = ffmpeg().ok_or("ffmpeg is not available")?;
-    let args: Vec<String> = vec!["-v".into(), "error".into(), "-i".into(), src.to_string_lossy().to_string(), "-vn".into(), "-t".into(), seconds.to_string(), "-ac".into(), "1".into(), "-ar".into(), rate.to_string(), "-f".into(), "s16le".into(), "-".into()];
+    let args: Vec<String> = ["-v", "error"].iter().map(|s| s.to_string()).chain(input(src)).chain(["-vn", "-t", &seconds.to_string(), "-ac", "1", "-ar", &rate.to_string(), "-f", "s16le", "-"].map(String::from)).collect();
     let r = process::run(&ff.to_string_lossy(), &args, None, Duration::from_secs(120))?;
     if r.stdout.len() < 2 {
         return Err(format!("could not read the sound: {}", r.stderr.trim()));
