@@ -233,7 +233,8 @@ fn dot_library_item(info: &Path) -> Option<(serde_json::Value, String, PathBuf)>
         return None;
     }
     let file = info.join(&file_name);
-    file.is_file().then_some((item, file_name, file))
+    // nor may a link lead there
+    std::fs::symlink_metadata(&file).is_ok_and(|m| m.is_file()).then_some((item, file_name, file))
 }
 
 /// Everything the `.library` knew about an item, onto `id`: tags, folders, rating, note, link, palette, dates and trash.
