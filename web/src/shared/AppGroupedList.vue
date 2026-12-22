@@ -5,6 +5,7 @@ import AppIcon from './AppIcon.vue'
 import AppListSearch from './AppListSearch.vue'
 import AppHighlight from './AppHighlight.vue'
 import { fuzzy } from './text.js'
+import { hasKeyboard } from './keys.js'
 
 // Shared searchable list with collapsible source groups: single-select, toggle + pin, or multi-select with optional group toggle.
 const props = defineProps({
@@ -134,7 +135,7 @@ function reset(revealSelected = false) {
     if (g) openGroup.value = groupKey(g)
   }
   nextTick(() => {
-    if (props.searchable) searchEl.value?.focus()
+    if (props.searchable && hasKeyboard) searchEl.value?.focus()
     listEl.value?.querySelector('.gl-row.sel')?.scrollIntoView({ block: 'nearest' })
   })
 }

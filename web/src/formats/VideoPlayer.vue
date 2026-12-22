@@ -54,6 +54,11 @@ const style = computed(() => {
   }
   return s
 })
+// a finger has no pointer to bring to the bottom: a tap in full screen shows the bar and hides it
+function pressed(e) {
+  if (S.fullscreen && e.pointerType === 'touch') barShown.value = !barShown.value
+  else toggle()
+}
 function toggle() {
   const m = el.value
   if (!m) return
@@ -144,8 +149,8 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="video-player" :class="{ full: S.fullscreen }" @pointermove="pointer" @pointerleave="barShown = false">
-    <div ref="area" class="video-area" @click="toggle">
+  <div class="video-player" :class="{ full: S.fullscreen }" @pointermove="pointer" @pointerleave="(e) => e.pointerType !== 'touch' && (barShown = false)">
+    <div ref="area" class="video-area" @click="pressed">
       <video ref="el" :key="item.id" :src="src || undefined" :poster="poster" :autoplay="autoplay" class="video" :style="style" @loadedmetadata="metadata" @pause="remember()" @error="failed">
         <track v-for="s in P.subtitles" :key="s.url" kind="captions" srclang="en" :src="s.url" :label="s.name" />
       </video>

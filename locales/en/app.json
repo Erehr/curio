@@ -1935,6 +1935,9 @@
         "strip": {
           "label": "Strip"
         },
+        "more": {
+          "label": "Item menu"
+        },
         "live": {
           "label": "Live Photo"
         },
@@ -2156,7 +2159,8 @@
     "sides": {
       "full": "Full",
       "icons": "Compact",
-      "hidden": "Hidden"
+      "hidden": "Hidden",
+      "narrow": "The window is too narrow for the full sidebar"
     },
     "tags": {
       "grid": "Grid",
@@ -2208,6 +2212,7 @@
       "wrap": "Wrap lines",
       "lines": "Line numbers",
       "strip": "Strip",
+      "itemMenu": "Item menu",
       "settings": "Settings",
       "editLayout": "Edit layout",
       "shuffle": "Shuffle again",
@@ -2471,6 +2476,10 @@
         "metadata": "Reading metadata",
         "duplicates": "Looking for duplicates"
       }
+    },
+    "picking": {
+      "stop": "Stop selecting",
+      "count": "{count} selected"
     },
     "welcome": {
       "about": "Organize your files in a local library.",

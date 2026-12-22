@@ -29,6 +29,7 @@ import AppListSearch from '../shared/AppListSearch.vue'
 import AppGroupedList from '../shared/AppGroupedList.vue'
 import AppGroupedSelect from '../shared/AppGroupedSelect.vue'
 import { fuzzy } from '../shared/text.js'
+import { hasKeyboard } from '../shared/keys.js'
 import ColorPicker from 'openvue/colorpicker'
 
 // All built-in filters the bar can show; pinned ones appear as chips.
@@ -387,7 +388,7 @@ function focusSearch() {
     const c = pop.value?.container
     if (!c) return
     const target = c.querySelector('.p-listbox-filter, .list-search input') || c.querySelector('.p-listbox-list') || c.querySelector('input:not([disabled]):not([tabindex="-1"]), textarea:not([disabled])') || c.querySelector('.panel')
-    target?.focus()
+    if (hasKeyboard || !target?.matches('input, textarea')) target?.focus()
   })
 }
 function extraInputs() {

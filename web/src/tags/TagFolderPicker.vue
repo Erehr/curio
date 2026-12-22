@@ -8,6 +8,7 @@ import { spacingScale } from '../app/appearance.js'
 import { loadDetail } from '../library/selection.js'
 import { fuzzy, fuzzyRank } from '../shared/text.js'
 import { rem, remPx } from '../shared/rem.js'
+import { hasKeyboard } from '../shared/keys.js'
 import { call } from '../platform/ipc.js'
 import { pickerWidth } from './tags.js'
 import AppIcon from '../shared/AppIcon.vue'
@@ -100,7 +101,7 @@ watch(() => S.picker, async (p, old) => {
   resetScroll()
   // asked from a plugin's page, the keyboard is still in its frame
   if (document.activeElement?.tagName === 'IFRAME') document.activeElement.blur()
-  input.value?.focus()
+  if (hasKeyboard) input.value?.focus()
 }, { immediate: true })
 
 // ---------------------------------------------------------------- tags
@@ -429,7 +430,7 @@ async function toggle(r) {
   }
   q.value = ''
   loadDetail()
-  input.value?.focus()
+  if (hasKeyboard) input.value?.focus()
 }
 
 // ---------------------------------------------------------------- keyboard
@@ -561,7 +562,7 @@ function toggleStar(e, r) {
 <template>
   <Teleport to="body">
     <Transition name="p-anchored-overlay" @after-leave="!S.picker && (shown = null)">
-    <div v-if="S.picker" ref="root" class="picker" :class="{ tags: isTags }" :style="style" @keydown="key" @mouseup="input?.focus()">
+    <div v-if="S.picker" ref="root" class="picker" :class="{ tags: isTags }" :style="style" @keydown="key" @mouseup="hasKeyboard && input?.focus()">
       <div class="p-head">
         <AppIcon name="search" :size="17" class="faint" />
         <input ref="input" v-model="q" :placeholder="$t('tags.picker.search')" autocomplete="off" spellcheck="false" maxlength="128" @input="active = defaultActive(); moved = true" />

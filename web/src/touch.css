@@ -1,0 +1,54 @@
+/* What a finger and a phone's screen change. `phone` is on the page while it has one (layout/arrangement.js). */
+@media (pointer: coarse) {
+  .m-row, .p-select-option, .p-row { min-height: 2.6rem; }
+  .icon-btn:not(.mini, .small) { min-width: round(2.6rem, 1px); }
+  /* a finger held on a picture picks it, rather than opening the browser's own menu or selecting text around it */
+  .grid-wrap, .spectrum, .zone, .stage { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+}
+/* the pointer a tap leaves behind would keep a tooltip up */
+@media (hover: none) { .p-tooltip { display: none !important; } }
+
+html.phone .top-zone { position: relative; gap: 0; padding: 0.28rem; }
+html.phone .top-zone .icon-btn:not(.mini, .small) { min-width: 2.9rem; height: 2.9rem; }
+html.phone .top-zone .title-wrap { flex: 1 1 0; }
+html.phone .top-zone .title { max-width: none; margin-left: 0.42rem; font-size: 1.2rem; }
+/* one row that scrolls sideways, with what clears it always in reach */
+html.phone .filter-zone .filterbar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+html.phone .filter-zone .filterbar > * { flex: none; }
+html.phone .filter-zone .f-right { position: sticky; right: 0; background: var(--bg); }
+html.phone .fchip { height: 2.5rem; }
+/* the sidebar's rows have room to be pressed */
+html.phone .drawer { --row: 1.18; }
+
+/* menus, popups and lists come up from the bottom, over a dimmed screen */
+html.phone .app-menu.p-contextmenu, html.phone .p-popover, html.phone .picker { position: fixed; inset: auto 0 0 0 !important; box-sizing: border-box; width: auto !important; min-width: 0 !important; max-width: none; height: auto; margin: 0; padding-bottom: 0.42rem; border-width: 1px 0 0; border-radius: calc(14px * var(--r)) calc(14px * var(--r)) 0 0; outline: 100vmax solid rgba(0, 0, 0, 0.5); }
+html.phone .p-popover-content { max-height: 78dvh; overflow-y: auto; }
+html.phone .picker { height: 72dvh !important; }
+html.phone .picker .p-side { width: 38%; }
+html.phone .layout-pop, html.phone .sort-menu, html.phone .p-popover .hist, html.phone .fpop .panel { width: auto !important; }
+html.phone .app-menu .p-contextmenu-root-list { max-height: 78dvh; padding: 0.42rem; }
+/* a row's submenu opens under it */
+html.phone .app-menu .p-contextmenu-submenu { position: static; min-width: 0; max-width: none; max-height: none; margin-left: 1.4rem; padding: 0; overflow: visible; border: 0; border-left: 1px solid var(--border); border-radius: 0; background: transparent; backdrop-filter: none; }
+html.phone .app-menu .p-contextmenu-item-active > .p-contextmenu-item-content .m-arrow { transform: rotate(90deg); }
+html.phone .app-menu .m-key { display: none; }
+html.phone .p-dialog:not(.tool-popup) { max-width: calc(100vw - 1.5rem); max-height: calc(100dvh - 2rem); }
+html.phone .prefs-dialog.p-dialog { width: 100vw !important; height: 100dvh !important; max-width: none; max-height: none; border: 0; border-radius: 0; }
+
+/* over what is pressed at the bottom, never on it */
+html.phone .app-toasts.p-toast-bottom-right { left: 0.7rem !important; right: 0.7rem !important; bottom: 0.7rem !important; max-width: none; }
+html:has(.picked) .app-toasts.p-toast-bottom-right { bottom: 4.3rem !important; }
+html.phone:has(.player-bar) .app-toasts.p-toast-bottom-right { bottom: 6.8rem !important; }
+
+/* the time and the line over the buttons, which have no room beside them */
+html.phone .player-bar { flex-wrap: wrap; justify-content: space-between; gap: 0; height: auto; padding: 0 0.7rem 0.42rem; }
+html.phone .player-bar .time { order: -2; }
+html.phone .player-bar .line { order: -1; flex: 1 1 calc(100% - 8rem); height: 2.8rem; }
+html.phone .player-bar .line > :is(.trim, .head) { top: 0.8rem; bottom: 0.8rem; }
+html.phone .player-bar .pb { min-width: 2.6rem; height: 2.6rem; }
+html.phone .player-bar .vol-range { display: none; }
+/* the tag groups in a row over the tags */
+html.phone .tagsview { flex-direction: column; }
+html.phone .tagsview .groups { display: flex; align-items: center; gap: 0.28rem; width: auto; padding: 0.28rem var(--pane-pad); overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--border); scrollbar-width: none; }
+html.phone .tagsview .groups > * { flex: none; }
+html.phone .tagsview .groups .head { order: 1; margin: 0; padding: 0; }
+html.phone .tagsview .groups .section-title { display: none; }

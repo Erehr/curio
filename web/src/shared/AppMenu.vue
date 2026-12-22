@@ -5,7 +5,8 @@ import AppIcon from './AppIcon.vue'
 import AppHighlight from './AppHighlight.vue'
 import { fuzzy } from './text.js'
 import { t } from './i18n.js'
-import { keyText } from './keys.js'
+import { hasKeyboard, keyText } from './keys.js'
+import { byTouch } from './touch.js'
 
 // A menu at the pointer, under a button or beside a sidebar icon: OpenVue's ContextMenu with Curio's rows. `model` items:
 // `checked` marks a setting that is on, `current` the one chosen of several (lit as a list's chosen option).
@@ -149,7 +150,13 @@ function position() {
   c.style.left = left + window.scrollX + 'px'
   c.style.top = top + window.scrollY + 'px'
 }
-watch(cm, (m) => m && (m.position = position.bind(m)))
+watch(cm, (m) => {
+  if (!m) return
+  m.position = position.bind(m)
+  // the hover that comes with a tap would open the row's submenu for the tap to close again
+  const later = m.deferItemChange
+  m.deferItemChange = (e) => byTouch() || later(e)
+})
 // submenus are fixed to the window so that any list can scroll without clipping them: each is placed beside its row, flipped or lifted at the edges
 function placeSub(ul) {
   const row = ul.parentElement?.getBoundingClientRect()
@@ -164,8 +171,9 @@ function placeSub(ul) {
   ul.style.top = top + 'px'
 }
 let watcher = null
-// a scrolled list closes the submenus opened from it, which would no longer sit beside their rows
+// a scrolled list closes the submenus opened from it, which would no longer sit beside their rows; on a phone they are part of the list
 function scrolled(e) {
+  if (document.documentElement.classList.contains('phone')) return
   const list = e.target
   if (!list.matches?.('.p-contextmenu-root-list, .p-contextmenu-submenu') || !cm.value) return
   let depth = 0
@@ -183,7 +191,7 @@ function opened() {
   watcher = new MutationObserver((list) => list.forEach((m) => m.addedNodes.forEach((n) => n.nodeType === 1 && (n.matches('.p-contextmenu-submenu') ? [n] : n.querySelectorAll('.p-contextmenu-submenu')).forEach(placeSub))))
   if (el) watcher.observe(el, { childList: true, subtree: true })
   el?.addEventListener('scroll', scrolled, true)
-  if (props.searchable) requestAnimationFrame(() => el?.querySelector('.m-search input')?.focus({ preventScroll: true }))
+  if (props.searchable && hasKeyboard) requestAnimationFrame(() => el?.querySelector('.m-search input')?.focus({ preventScroll: true }))
   // a field's list takes the keys from the page it was opened from
   else if (field.value) requestAnimationFrame(() => el?.querySelector('.p-contextmenu-root-list')?.focus({ preventScroll: true }))
 }

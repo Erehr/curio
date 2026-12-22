@@ -2,7 +2,7 @@
 import { computed, onMounted, onBeforeUnmount, provide, ref, watch } from 'vue'
 import { S } from './app/state.js'
 import { remote } from './platform/webBridge.js'
-import { L, shownL, activeZone, dockSide, currentAspect, liveScreen } from './layout/arrangement.js'
+import { L, shownL, activeZone, dockSide, currentAspect, inspectorNarrow, libraryNarrow, liveScreen, railWidth } from './layout/arrangement.js'
 import { cardFieldsFor } from './display/listColumns.js'
 import { saveUi } from './app/preferences.js'
 import { requestSearch } from './library/results.js'
@@ -11,12 +11,14 @@ import { installDrops } from './app/dropHandler.js'
 import { installKeyboard } from './app/keyboard.js'
 import SelectButton from 'openvue/selectbutton'
 import LayoutZone from './layout/LayoutZone.vue'
+import LayoutDrawer from './layout/LayoutDrawer.vue'
 import DisplayGrid from './display/DisplayGrid.vue'
 import DisplaySpectrum from './display/DisplaySpectrum.vue'
 import ItemViewer from './viewer/ItemViewer.vue'
 import TagsView from './tags/TagsView.vue'
 import { startDownloads } from './tools/downloads.js'
 import WelcomeScreen from './library/WelcomeScreen.vue'
+import SelectionBar from './library/SelectionBar.vue'
 import RemoteStart from './library/RemoteStart.vue'
 import SettingsWindow from './settings/SettingsWindow.vue'
 import TheDialogs from './app/TheDialogs.vue'
@@ -30,7 +32,6 @@ import { reportCodecs } from './formats/mediaEngine.js'
 import ActionDialog from './actions/ActionDialog.vue'
 import ApiAsk from './app/ApiAsk.vue'
 import AppIcon from './shared/AppIcon.vue'
-import { rem } from './shared/rem.js'
 import PluginWindow from './plugins/PluginWindow.vue'
 import ToolWindow from './tools/ToolWindow.vue'
 import ToolPopup from './tools/ToolPopup.vue'
@@ -55,26 +56,13 @@ const viewFrames = {}
 const viewRunOf = (v) => (S.viewRun?.key === v.key ? S.viewRun.data : { view: v.id })
 watch(() => S.viewRun?.seq, () => S.viewRun && viewFrames[S.viewRun.key]?.run(S.viewRun.data))
 const mergedTab = ref('library')
-// the rail of icons a narrow sidebar becomes
-const railWidth = () => Math.round(rem(3.5))
 const SPLIT_MIN = 0.15
 
 const showLibrary = computed(() => lay.value.library || (lay.value.merged && lay.value.inspector) || S.customize)
-// a window too narrow for the grid beside both sidebars shows the Inspector as its icons, then the Library too, without changing either setting
-const GRID_MIN_PX = 360
-const winWidth = ref(window.innerWidth)
-const trackWidth = () => (winWidth.value = window.innerWidth)
-onMounted(() => window.addEventListener('resize', trackWidth))
 onBeforeUnmount(() => {
-  window.removeEventListener('resize', trackWidth)
   clearTimeout(revealTimer)
   resizeOff?.()
 })
-const fullWidth = (shown, w) => (shown ? w : 0)
-// an Inspector docked under the grid or merged into the Library takes no width of its own
-const inspectorBeside = () => lay.value.inspector && !lay.value.merged && side.value !== 'bottom'
-const inspectorNarrow = computed(() => inspectorBeside() && winWidth.value - fullWidth(lay.value.library && !lay.value.libraryCompact, lay.value.libraryWidth) - fullWidth(!lay.value.inspectorCompact, lay.value.inspectorWidth) < GRID_MIN_PX)
-const libraryNarrow = computed(() => winWidth.value - fullWidth(lay.value.library, lay.value.libraryWidth) - fullWidth(inspectorBeside(), railWidth()) < GRID_MIN_PX)
 const compact = computed(() => (lay.value.libraryCompact || libraryNarrow.value) && !lay.value.merged && !S.customize)
 // compact as icons, each opening its list or widget beside it
 const rail = computed(() => compact.value)
@@ -85,8 +73,8 @@ const revealed = ref(null)
 const revealEl = ref(null)
 let revealTimer = null
 let revealInside = false
-const libraryHidden = computed(() => S.ui.edgeReveal && S.libOpen && !showLibrary.value && !S.customize)
-const inspectorHidden = computed(() => S.ui.edgeReveal && S.libOpen && !lay.value.inspector && inspectorParts.value && !lay.value.merged && side.value !== 'bottom' && !S.customize)
+const libraryHidden = computed(() => S.ui.edgeReveal && !S.phone && S.libOpen && !showLibrary.value && !S.customize)
+const inspectorHidden = computed(() => S.ui.edgeReveal && !S.phone && S.libOpen && !lay.value.inspector && inspectorParts.value && !lay.value.merged && side.value !== 'bottom' && !S.customize)
 function revealEnter(which) {
   revealInside = true
   clearTimeout(revealTimer)
@@ -204,8 +192,9 @@ function resize(e, which) {
 
 installDrops()
 
-// The web view's own menu (Back, Refresh, Print) would reload or leave the app. Text fields and selected text keep it for copy and paste.
+// The web view's own menu (Back, Refresh, Print) would reload or leave the app. Text fields and selected text keep it for copy and paste, and one Curio sends for a finger held down (shared/touch.js) tells by this whether anything took it.
 window.addEventListener('contextmenu', (e) => {
+  if (!e.isTrusted) return
   const text = e.target.closest?.('input, textarea, [contenteditable]') || String(window.getSelection?.() || '').trim()
   if (!e.defaultPrevented && !text) e.preventDefault()
 })
@@ -308,6 +297,7 @@ void currentAspect
           <div v-for="v in openViews" v-show="S.libOpen && !S.viewer && S.view === v.key" :key="v.key" class="view-page"><PluginFrame :ref="(el) => (viewFrames[v.key] = el)" :plugin="v.plugin" :page="v.page" role="view" :visible="!S.viewer && S.view === v.key" :run="viewRunOf(v)" /></div>
           <div v-if="S.fileDrag" class="file-drop"><div class="file-drop-label"><AppIcon name="download" :size="22" />{{ fileDropText({ folder: S.fileDrag.folder, library: S.fileDrag.library }) }}</div></div>
         </div>
+        <SelectionBar v-if="S.picking && !S.viewer" />
         <template v-if="showInspector && side === 'bottom'">
           <div class="resizer-h" @pointerdown.prevent="resize($event, 'inspector-h')" />
           <LayoutZone name="inspector" class="bottom-inspector" :style="{ height: lay.inspectorHeight + 'px' }" />
@@ -331,6 +321,7 @@ void currentAspect
       <div v-else-if="lightsAt.has('strip:reveal')" class="win-head" data-window-drag><MacWindowButtons /></div>
       <LayoutZone :name="revealed" mode="panel" class="grow" />
     </aside>
+    <LayoutDrawer v-if="S.phone" />
     <TheDialogs />
     <ToolPopup />
     <TagFolderPicker />
@@ -346,7 +337,7 @@ void currentAspect
 
 <style scoped>
 .view-page { position: absolute; inset: 0; }
-.shell { display: flex; flex-direction: column; height: 100vh; width: 100vw; }
+.shell { display: flex; flex-direction: column; height: 100dvh; width: 100vw; }
 .app { flex: 1; min-height: 0; display: flex; height: 100%; width: 100%; background: var(--bg); }
 .pane { flex: none; height: 100%; }
 .side { display: flex; flex-direction: column; background: var(--panel); min-width: 0; }

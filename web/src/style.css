@@ -2,6 +2,8 @@
 @import './shared/curio.css';
 
 html, body, #app { margin: 0; height: 100%; overflow: hidden; }
+/* two fingers zoom what Curio shows, never the window, and pulling a list past its end doesn't load the page again */
+html { touch-action: pan-x pan-y; overscroll-behavior: none; }
 /* a Mac's window has rounded corners, drawn by the page over its see-through window */
 html.mac-window body { background: transparent; }
 html.mac-window #app { background: var(--bg); border-radius: 10px; }

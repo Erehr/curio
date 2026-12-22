@@ -1,0 +1,65 @@
+// In a browser its Back button (a gesture on a phone) closes what is on top, then goes back through what was looked at, and only then leaves the page.
+// The page holds as many entries of the browser's history as there are steps to go back, each marked with its depth.
+import { watch } from 'vue'
+import { S } from './state.js'
+import { goBack } from '../library/navigation.js'
+import { stopPicking } from '../library/selection.js'
+import { closeTool } from '../tools/tools.js'
+import { FLOATING } from '../shared/touch.js'
+
+// S.dialogs also keeps which page of Settings is open
+const openDialogs = () => Object.keys(S.dialogs).filter((k) => k !== 'prefsTab' && S.dialogs[k])
+const escape = () => (document.activeElement || document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }))
+
+/** Every step back there is, the first to be taken last. */
+function steps() {
+  const out = S.itemWindow ? [] : S.back.map(() => goBack)
+  if (S.view !== 'grid') out.push(() => (S.view = 'grid'))
+  if (S.viewer && !S.itemWindow) out.push(() => (S.fullscreen ? (S.fullscreen = false) : (S.viewer = null)))
+  if (S.picking) out.push(stopPicking)
+  if (S.drawer) out.push(() => (S.drawer = null))
+  if (S.tool) out.push(closeTool)
+  for (const k of openDialogs()) out.push(() => (k === 'prefs' ? (S.dialogs.prefs = false) : escape()))
+  if (S.picker) out.push(() => (S.picker = null))
+  return out
+}
+
+/** Takes steps back until this many are left, or one isn't taken, such as a question that wants an answer. */
+function stepBack(to) {
+  for (let left = steps(); left.length > to; ) {
+    left.at(-1)()
+    const now = steps()
+    if (now.length >= left.length) return
+    left = now
+  }
+}
+
+export function installBackButton() {
+  // a page loaded again starts from where it is
+  history.replaceState({ ...history.state, depth: 0 }, '')
+  let depth = 0
+  // moves asked for here, which are no press of the button
+  let own = false
+  function follow() {
+    if (own) return
+    const wanted = steps().length
+    while (depth < wanted) history.pushState({ depth: ++depth }, '')
+    if (depth > wanted) {
+      own = true
+      history.go(wanted - depth)
+    }
+  }
+  window.addEventListener('popstate', (e) => {
+    const to = e.state?.depth ?? 0
+    const pressed = !own && to < depth
+    own = false
+    depth = to
+    // menus and lists are no step of their own
+    if (pressed && document.querySelector(FLOATING)) escape()
+    else if (pressed) stepBack(to)
+    follow()
+  })
+  // full screen left by the browser's own key or gesture, which says so nowhere else
+  document.addEventListener('fullscreenchange', () => document.fullscreenElement || (S.fullscreen = false))
+  watch(() => steps().length, follow, { flush: 'post', immediate: true })
+}

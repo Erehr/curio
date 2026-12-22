@@ -1,14 +1,19 @@
 // Which layout the window shows: its screen, the zones of that screen's arrangement, and the folder view's own.
-import { computed, toRaw } from 'vue'
-import { isBuiltinLayout, DEFAULT_FOR, LAYOUT_V, BUILTIN_LAYOUTS, defaultArrangement, isArrangeKey } from './layouts.js'
+import { computed, reactive, ref, toRaw } from 'vue'
+import { isBuiltinLayout, DEFAULT_FOR, LAYOUT_V, BUILTIN_LAYOUTS, defaultArrangement, isArrangeKey, phoneArrangement } from './layouts.js'
 import { screenKey, PIN_BOTTOM, pluginToolbar, screenDefaults, QUICK, PIN_TOP, itemInspector, ITEM_SCREENS, defaultZones } from './widgets.js'
 import { kindOf } from '../formats/index.js'
 import { S } from '../app/state.js'
 import { viewerFile } from '../viewer/session.js'
 import { saveUi } from '../app/preferences.js'
+import { remote } from '../platform/webBridge.js'
+import { rem } from '../shared/rem.js'
+
+const phoneLayout = reactive(phoneArrangement())
 
 /** The layout chosen for a window shape, stored the first time it is used so everyday changes have somewhere to go. */
 function arrangement(aspect) {
+  if (aspect === 'phone') return phoneLayout
   const slot = aspect === 'vertical' ? 'vertical' : 'horizontal'
   let name = S.ui.layoutFor[slot]
   if (!S.ui.layouts[name] && !isBuiltinLayout(name)) name = S.ui.layoutFor[slot] = DEFAULT_FOR[slot]
@@ -121,6 +126,7 @@ export const L = () => {
     r = new Proxy(d, {
       get: (t, k, rec) => {
         if (isArrangeKey(k)) return arrangement(currentAspect())[k]
+        if (k === 'size' && S.phone) return S.ui.phoneSize
         if (FOLDER_VIEW_SET.has(k)) {
           const own = ownViews()
           if (own) {
@@ -132,6 +138,7 @@ export const L = () => {
       },
       set: (t, k, v) => {
         if (isArrangeKey(k)) arrangement(currentAspect())[k] = v
+        else if (k === 'size' && S.phone) S.ui.phoneSize = v
         else if (FOLDER_VIEW_SET.has(k) && S.startup.current) {
           // a scope's or library's first change snapshots all view keys as shown now, so changes above it no longer reach it
           const chain = scopeChain()
@@ -159,6 +166,7 @@ export const shownL = () => {
     r = new Proxy(d, {
       get: (t, k, rec) => {
         if (isArrangeKey(k)) return arrangement(currentAspect())[k]
+        if (k === 'size' && S.phone) return S.ui.phoneSize
         if (FOLDER_VIEW_SET.has(k)) {
           const own = ownViews()
           if (own) {
@@ -179,7 +187,7 @@ export const shownL = () => {
 }
 
 /** The shape being shown: the window's own, unless the edit mode picked the other one. */
-export const currentAspect = () => S.editAspect || (S.prefsWindow ? S.ui.aspect : S.windowAspect)
+export const currentAspect = () => S.editAspect || (S.prefsWindow ? S.ui.aspect : S.phone ? 'phone' : S.windowAspect)
 
 export const mainZones = () => arrangement(currentAspect()).zones
 
@@ -220,8 +228,8 @@ function screenStore() {
 /** What a screen starts as: a Format plugin's with its declared toolbar and Curio's item Inspector with the widgets it asks for. */
 function defaultsOf(screen) {
   const v = screen.includes('/') && S.contrib.viewers?.find((x) => screenKey(x) === screen)
-  if (v) return { ...mainZones(), toolbar: pluginToolbar(v, S.contrib), filterbar: [], inspector: [PIN_TOP, ...itemInspector(v.screen.inspector || []), PIN_BOTTOM] }
-  return screenDefaults(screen.includes('/') ? 'other' : screen, mainZones())
+  if (v) return { ...mainZones(), toolbar: pluginToolbar(v, S.contrib, S.phone), filterbar: [], inspector: [PIN_TOP, ...itemInspector(v.screen.inspector || []), PIN_BOTTOM] }
+  return screenDefaults(screen.includes('/') ? 'other' : screen, mainZones(), S.phone)
 }
 
 const isRowId = (k) => k === 'row' || k.startsWith('row@')
@@ -332,9 +340,33 @@ export function resetZones() {
   saveUi()
 }
 
+// ---------------------------------------------------------------- the window's shape
+// a phone's short side; a window this narrow has one's room on any device
+const PHONE_PX = 600
+const coarse = window.matchMedia('(pointer: coarse)')
+const isPhone = () => remote && (window.innerWidth < PHONE_PX || (coarse.matches && Math.min(screen.width, screen.height) < PHONE_PX))
+
+const windowWidth = ref(window.innerWidth)
+// the grid beside both sidebars needs this much
+const GRID_MIN_PX = 360
+/** How wide a sidebar is as its icons. */
+export const railWidth = () => Math.round(rem(3.5))
+const fullWidth = (shown, w) => (shown ? w : 0)
+// an Inspector docked under the grid or merged into the Library takes no width of its own
+const inspectorBeside = () => L().inspector && !L().merged && dockSide() !== 'bottom'
+/** A window too narrow for the grid beside both sidebars shows the Inspector as its icons, then the Library too, without changing either setting. */
+export const inspectorNarrow = computed(() => inspectorBeside() && windowWidth.value - fullWidth(L().library && !L().libraryCompact, L().libraryWidth) - fullWidth(!L().inspectorCompact, L().inspectorWidth) < GRID_MIN_PX)
+export const libraryNarrow = computed(() => !L().merged && windowWidth.value - fullWidth(L().library, L().libraryWidth) - fullWidth(inspectorBeside(), railWidth()) < GRID_MIN_PX)
+
 /** Keep track of the window's shape. */
 export function watchWindowShape() {
   const check = () => {
+    windowWidth.value = window.innerWidth
+    if (isPhone() !== S.phone) {
+      S.phone = !S.phone
+      S.drawer = null
+      document.documentElement.classList.toggle('phone', S.phone)
+    }
     const a = window.innerWidth >= window.innerHeight ? 'horizontal' : 'vertical'
     if (a !== S.windowAspect) S.windowAspect = a
     if (!S.prefsWindow && S.ui.aspect !== a) {
@@ -347,9 +379,11 @@ export function watchWindowShape() {
 }
 
 const savedPanels = {}
+const toggleDrawer = (name) => (S.drawer = S.drawer === name ? null : name)
 
 /** Expanded → compact (icons only) → hidden → expanded. */
 export function cycleLibrary() {
+  if (S.phone) return toggleDrawer('library')
   delete savedPanels[currentAspect()]
   const l = L()
   if (!l.library) {
@@ -365,6 +399,7 @@ export function cycleLibrary() {
 
 /** Expanded → icons only → hidden → expanded, as the Library; docked under the grid it has no icons-only form. */
 export function cycleInspector() {
+  if (S.phone) return toggleDrawer('inspector')
   delete savedPanels[currentAspect()]
   const l = L()
   if (!l.inspector) {
@@ -380,6 +415,7 @@ export function cycleInspector() {
 
 /** Hide whichever sidebars are open and remember them for the next press; when both are already hidden, show both. */
 export function togglePanels() {
+  if (S.phone) return toggleDrawer('library')
   const a = currentAspect()
   const l = L()
   if (l.library || l.inspector) {

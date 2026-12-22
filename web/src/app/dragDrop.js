@@ -132,7 +132,8 @@ function flowPlace(f, sizes) {
  * Any other target takes the drop whole (`zone` 'inside'). `opts.describe(target, mods)` says under the lifted element what dropping on the target (or on nothing) will do; `mods.shift` and `mods.ctrl` say whether Shift or Ctrl is held, and the drop handler gets the same, with the pointer's `x` and `y`. Escape puts it back.
  */
 export function beginDrag(ev, payload, label, opts = {}) {
-  if (ev.button !== 0) return
+  // a finger on a list scrolls it, except on a grip made for dragging
+  if (ev.button !== 0 || (ev.pointerType === 'touch' && getComputedStyle(ev.currentTarget).touchAction !== 'none')) return
   const sx = ev.clientX
   const sy = ev.clientY
   const from = opts.lift !== undefined ? opts.lift : ev.currentTarget

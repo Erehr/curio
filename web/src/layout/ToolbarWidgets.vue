@@ -3,14 +3,14 @@ import { t } from '../shared/i18n.js'
 import InputText from 'openvue/inputtext'
 import InputGroup from 'openvue/inputgroup'
 import InputGroupAddon from 'openvue/inputgroupaddon'
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
 import Slider from 'openvue/slider'
 import Popover from 'openvue/popover'
 import Select from 'openvue/select'
 import ToggleSwitch from 'openvue/toggleswitch'
 import Button from 'openvue/button'
 import ButtonGroup from 'openvue/buttongroup'
-import { badgeShown, L, cycleLibrary, cycleInspector, dockSide, folderViewState, resetFolderView } from './arrangement.js'
+import { badgeShown, L, cycleLibrary, cycleInspector, dockSide, folderViewState, inspectorNarrow, libraryNarrow, resetFolderView } from './arrangement.js'
 import { openPrefs, saveUi } from '../app/preferences.js'
 import { S } from '../app/state.js'
 import { goBack, goForward, scopeTitle, setScope } from '../library/navigation.js'
@@ -28,6 +28,7 @@ import AppGroupedList from '../shared/AppGroupedList.vue'
 import AppGroupedSelect from '../shared/AppGroupedSelect.vue'
 import PluginsMenu from '../plugins/PluginsMenu.vue'
 import AppMenu from '../shared/AppMenu.vue'
+import ItemMenu from '../library/ItemMenu.vue'
 import { subfoldersApply } from '../sidebar/sidebar.js'
 import ActionButton from '../actions/ActionButton.vue'
 import { openTool } from '../tools/tools.js'
@@ -128,12 +129,18 @@ const toggles = ['showName', 'showExt', 'showSubfolders', 'subfolders']
 // Spectrum draws no captions, and a list row always has its name and has columns for the rest: only the extension's toggle reaches it
 const cardOff = (k) => CARD_TOGGLES.has(k) && (lay.value.layout === 'spectrum' || (lay.value.layout === 'list' && k !== 'showExt'))
 const shownToggles = computed(() => toggles.filter((k) => !cardOff(k) && (k === 'showSubfolders' ? S.scope.kind !== 'folders' && subfoldersApply() : k !== 'subfolders' || subfoldersApply())))
-// a sidebar as the toolbar's button cycles it: full, compact (its icons), hidden; the Inspector docked under the grid has no compact form
-const SIDE_STATES = computed(() => ['full', 'icons', 'hidden'].map((value) => ({ value, label: t(`layout.sides.${value}`) })))
+// a sidebar as the toolbar's button cycles it: full, compact (its icons), hidden; the Inspector docked under the grid has no compact form, and in a narrow window that is all there is room for
+const sideStates = (narrow, icons = true) => ['full', 'icons', 'hidden'].filter((v) => icons || v !== 'icons').map((value) => ({ value, label: t(`layout.sides.${value}`), disabled: narrow && value === 'full', tip: narrow && value === 'full' ? t('layout.sides.narrow') : undefined }))
+const libraryStates = computed(() => sideStates(libraryNarrow.value))
+const inspectorStates = computed(() => sideStates(inspectorNarrow.value, dockSide() !== 'bottom'))
 const sideState = (shown, icons) => (!shown ? 'hidden' : icons ? 'icons' : 'full')
-const libraryState = computed({ get: () => sideState(lay.value.library, lay.value.libraryCompact), set: (v) => { lay.value.library = v !== 'hidden'; lay.value.libraryCompact = v === 'icons'; saveUi() } })
-const inspectorState = computed({ get: () => sideState(lay.value.inspector, lay.value.inspectorCompact && dockSide() !== 'bottom'), set: (v) => { lay.value.inspector = v !== 'hidden'; lay.value.inspectorCompact = v === 'icons'; saveUi() } })
-const inspectorStates = computed(() => (dockSide() === 'bottom' ? SIDE_STATES.value.filter((s) => s.value !== 'icons') : SIDE_STATES.value))
+const libraryState = computed({ get: () => sideState(lay.value.library, lay.value.libraryCompact || libraryNarrow.value), set: (v) => { lay.value.library = v !== 'hidden'; lay.value.libraryCompact = v === 'icons'; saveUi() } })
+const inspectorState = computed({ get: () => sideState(lay.value.inspector, (lay.value.inspectorCompact && dockSide() !== 'bottom') || inspectorNarrow.value), set: (v) => { lay.value.inspector = v !== 'hidden'; lay.value.inspectorCompact = v === 'icons'; saveUi() } })
+function showInspector() {
+  if (S.phone) return cycleInspector()
+  lay.value.inspector = true
+  saveUi()
+}
 const badgeModel = computed({ get: () => badgeShown(lay.value), set: (v) => { lay.value.extBadge = v; saveUi() } })
 const ownView = computed(() => folderViewState())
 const sizeModel = computed({ get: () => lay.value.size, set: (v) => { lay.value.size = v; saveUi() } })
@@ -156,7 +163,16 @@ const searchText = computed({
 function searchTyped() {
   if (!inTags.value) requestSearch(350)
 }
+// on a phone the box is its icon until it is wanted, and then takes the whole toolbar for as long as it holds anything
+const searchOpen = ref(false)
+const searchBox = ref()
+const searchIcon = computed(() => S.phone && !searchOpen.value && !searchText.value)
+function openSearch() {
+  searchOpen.value = true
+  nextTick(() => searchBox.value?.$el?.focus())
+}
 function clearSearch() {
+  searchOpen.value = false
   searchText.value = ''
   if (!inTags.value) requestSearch()
 }
@@ -293,6 +309,7 @@ const viewPos = computed(() => {
 const viewCount = computed(() => (S.viewer ? `${viewPos.value.away ? '-' : viewPos.value.pos + 1} / ${viewPos.value.length.toLocaleString()}` : '1 / 1'))
 // the files of an item holding several, as the viewer steps through them
 const fileAt = computed(() => itemFiles().indexOf(viewerFile()))
+const itemMenu = ref()
 const fileCount = computed(() => (itemFiles().length ? `${fileAt.value + 1} / ${itemFiles().length}` : '1 / 2'))
 const someRenamable = computed(() => {
   void S.itemsVer
@@ -440,6 +457,10 @@ const dlFailed = computed(() => (DL.loaded ? DL.summary.failed : S.status.downlo
   <button v-else-if="id === 't.lines'" v-show="S.customize || textAsWritten" class="icon-btn" :class="{ on: textView.lines }" v-tooltip.bottom="withKey($t('layout.tips.lines'), 'text.lines')" @click="toggleText('lines')"><AppIcon name="list-numbers" :size="19" /></button>
   <button v-else-if="id === 't.colors'" v-show="S.customize || textAsWritten" class="icon-btn" :class="{ on: textView.colors }" v-tooltip.bottom="withKey($t('layout.tips.colors'), 'text.colors')" @click="toggleText('colors')"><AppIcon name="palette" :size="19" /></button>
   <button v-else-if="id === 'v.strip'" v-show="!S.itemWindow" class="icon-btn" :class="{ on: S.ui.viewerStrip }" v-tooltip.bottom="$t('layout.tips.strip')" @click="toggleStrip"><AppIcon :name="{ left: 'layout-sidebar', right: 'layout-sidebar-right' }[S.ui.viewerStripSide] || 'layout-bottombar'" :size="19" /></button>
+  <template v-else-if="id === 'v.more'">
+    <button class="icon-btn" v-tooltip.bottom="$t('layout.tips.itemMenu')" @click="S.viewer && itemMenu.show($event)"><AppIcon name="dots-vertical" :size="19" /></button>
+    <ItemMenu ref="itemMenu" />
+  </template>
 
   <button v-else-if="id === 'b.prefs'" class="icon-btn" v-tooltip.bottom="$t('layout.tips.settings')" @click="openPrefs()"><AppIcon name="settings" :size="18" /></button>
   <button v-else-if="id === 'b.edit'" class="icon-btn" v-tooltip.bottom="$t('layout.tips.editLayout')" @click="S.customize = true"><AppIcon name="layout-board" :size="18" /></button>
@@ -520,24 +541,27 @@ const dlFailed = computed(() => (DL.loaded ? DL.summary.failed : S.status.downlo
           <hr />
           <ToolbarWidgetsFieldList :mode="lay.layout === 'list' ? 'list' : 'card'" @picker-open="fieldsPickerOpen = $event" />
         </template>
+        <template v-if="!S.phone">
         <hr />
-        <div class="lp-row"><span>{{ $t('layout.pop.library') }}</span><AppSegments v-model="libraryState" :options="SIDE_STATES" class="lp-side" /></div>
+        <div class="lp-row"><span>{{ $t('layout.pop.library') }}</span><AppSegments v-model="libraryState" :options="libraryStates" class="lp-side" /></div>
         <div class="lp-row"><span>{{ $t('layout.pop.inspector') }}</span><AppSegments v-model="inspectorState" :options="inspectorStates" class="lp-side" /></div>
         <ButtonGroup class="lp-edit">
           <Button :label="$t('layout.pop.edit')" severity="secondary" class="lp-edit-main" @click="S.customize = true; displayPop.hide()" />
           <Button severity="secondary" v-tooltip.bottom="$t('layout.pop.more')" :aria-label="$t('layout.pop.more')" @click="openPrefs('layout'); displayPop.hide()"><template #icon><AppIcon name="settings" :size="17" /></template></Button>
         </ButtonGroup>
+        </template>
       </div>
     </Popover>
   </template>
 
   <button v-else-if="id === 'filtertoggle' && S.libOpen" class="icon-btn" :class="{ on: lay.filterbar }" v-tooltip.bottom="withKey($t('layout.tips.filters'), 'filters.toggle')" @click="lay.filterbar = !lay.filterbar; saveUi()"><AppIcon name="filter" :size="18" /></button>
 
+  <button v-else-if="id === 'search' && S.libOpen && searchable && searchIcon" class="icon-btn" :aria-label="$t('layout.search.placeholder')" @click="openSearch"><AppIcon name="search" :size="18" /></button>
   <template v-else-if="id === 'search' && S.libOpen && searchable">
-    <InputGroup class="search" :class="{ error: S.queryError && !inTags, stacked }">
+    <InputGroup class="search" :class="{ error: S.queryError && !inTags, stacked, over: S.phone }">
       <InputGroupAddon><button v-if="!inTags" class="addon-btn" v-tooltip.bottom="$t('layout.search.scope')" :aria-label="$t('layout.search.scope')" @click="histPop.toggle($event)"><AppIcon name="search" :size="16" /></button><AppIcon v-else name="search" :size="16" /></InputGroupAddon>
-      <InputText id="search-box" v-model="searchText" :placeholder="$t('layout.search.placeholder')" autocomplete="off" spellcheck="false" @input="searchTyped" @keydown.enter="!inTags && requestSearch()" @keydown.esc="clearSearch" />
-      <InputGroupAddon v-if="searchText"><button class="addon-btn" :aria-label="$t('layout.search.clear')" @click="clearSearch"><AppIcon name="x" :size="14" /></button></InputGroupAddon>
+      <InputText id="search-box" ref="searchBox" v-model="searchText" :placeholder="$t('layout.search.placeholder')" autocomplete="off" spellcheck="false" @input="searchTyped" @keydown.enter="!inTags && requestSearch()" @keydown.esc="clearSearch" />
+      <InputGroupAddon v-if="searchText || S.phone"><button class="addon-btn" :aria-label="$t('layout.search.clear')" @click="clearSearch"><AppIcon name="x" :size="14" /></button></InputGroupAddon>
     </InputGroup>
     <Popover ref="histPop" class="list-pop" @show="scopeList?.reset()">
       <AppGroupedList ref="scopeList" class="hist" mode="multi" groupToggle :items="scopeItems" :groups="scopeGroups" :modelValue="scopeChecked" maxHeight="42vh" @toggle="(it) => toggleScope(it.id)" @toggle-group="toggleGroup">
@@ -558,7 +582,7 @@ const dlFailed = computed(() => (DL.loaded ? DL.summary.failed : S.status.downlo
     <InputGroupAddon v-if="fontSampleText"><button class="addon-btn" :aria-label="$t('layout.fontSample.clear')" @click="fontSampleText = ''"><AppIcon name="x" :size="14" /></button></InputGroupAddon>
   </InputGroup>
 
-  <button v-else-if="id === 'inspectortoggle' && S.libOpen" v-show="!lay.inspector || S.customize" class="icon-btn" v-tooltip.bottom="$t('layout.tips.showInspector')" @click="lay.inspector = true; saveUi()"><AppIcon name="layout-sidebar-right" :size="18" /></button>
+  <button v-else-if="id === 'inspectortoggle' && S.libOpen" v-show="(!lay.inspector && !(S.phone && S.itemWindow)) || S.customize" class="icon-btn" v-tooltip.bottom="$t('layout.tips.showInspector')" @click="showInspector"><AppIcon :name="S.phone ? 'info-circle' : 'layout-sidebar-right'" :size="18" /></button>
 </template>
 
 <style scoped>
@@ -599,6 +623,8 @@ const dlFailed = computed(() => (DL.loaded ? DL.summary.failed : S.status.downlo
 .search { flex: 1 1 9.79rem; width: auto; max-width: 18.18rem; height: var(--control-h); margin-left: calc(0.42rem * var(--g)); }
 .search.stacked { flex: 1; width: auto; max-width: none; margin: calc(0.28rem * var(--g)) 0; }
 .search .p-inputtext { min-width: 0; }
+/* a phone's toolbar gives its whole width to it */
+.search.over { align-items: center; position: absolute; z-index: 2; inset: 0; width: auto; max-width: none; height: auto; margin: 0; padding: 0.42rem var(--pane-pad); background: var(--bg); }
 .search.error :is(.p-inputtext, .p-inputgroupaddon) { border-color: var(--danger); }
 .hist { width: round(18.18rem, 1px); }
 .scope-title { padding: calc(0.42rem * var(--g)) calc(0.63rem * var(--g)) calc(0.14rem * var(--g)); }

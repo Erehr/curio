@@ -1,5 +1,5 @@
 // Layouts: how a window is arranged (panels and widget zones), kept apart from what it shows (view, sort, labels), which every layout shares.
-import { defaultZones } from './widgets.js'
+import { defaultZones, phoneZones } from './widgets.js'
 import { t } from '../shared/i18n.js'
 
 // Saved layouts of another version start again from the default.
@@ -26,6 +26,9 @@ export function defaultPanels() {
 export function defaultArrangement() {
   return { ...defaultPanels(), zones: defaultZones(), screens: {}, zonesV: LAYOUT_V }
 }
+
+/** The arrangement of a phone's screen. It is the same for everyone and never edited, so nothing of it is saved. */
+export const phoneArrangement = () => ({ ...defaultArrangement(), library: false, inspector: false, filterbar: false, zones: phoneZones() })
 
 export function defaultDisplay() {
   return {

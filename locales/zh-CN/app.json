@@ -1904,6 +1904,9 @@
         },
         "bookmarks": {
           "label": "书签"
+        },
+        "more": {
+          "label": "项目菜单"
         }
       },
       "t": {
@@ -2108,7 +2111,8 @@
     "sides": {
       "full": "完整",
       "icons": "紧凑",
-      "hidden": "隐藏"
+      "hidden": "隐藏",
+      "narrow": "窗口太窄，无法完整显示侧边栏"
     },
     "tags": {
       "grid": "网格",
@@ -2170,7 +2174,8 @@
       "plugins": "插件",
       "display": "显示方式",
       "filters": "筛选",
-      "colors": "语法颜色"
+      "colors": "语法颜色",
+      "itemMenu": "项目菜单"
     },
     "raw": {
       "badge": {
@@ -2417,6 +2422,10 @@
       "open": "打开现有资料库",
       "drop": "您也可以将文件夹或文件拖到此窗口。",
       "safeMode": "安全模式：已停用自定义设置。"
+    },
+    "picking": {
+      "stop": "取消选择",
+      "count": "已选择 {count} 项"
     }
   },
   "sidebar": {

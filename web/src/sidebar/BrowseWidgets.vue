@@ -153,7 +153,7 @@ function exportSel(kind) {
 const askSignOut = () => (S.dialogs.confirm = { title: t('sidebar.signOut.title'), body: t('sidebar.signOut.body'), okLabel: t('sidebar.menu.signOut'), ok: signOut })
 const mainItems = () => [
   { label: t('sidebar.menu.settings'), icon: 'settings', shortcut: shortcutLabel(S.ui.keys, 'app.settings'), command: () => openPrefs() },
-  { label: t('sidebar.menu.editLayout'), icon: 'layout-board', command: () => (S.customize = true) },
+  { label: t('sidebar.menu.editLayout'), icon: 'layout-board', visible: !S.phone, command: () => (S.customize = true) },
   { label: t('sidebar.menu.fields'), icon: 'forms', visible: S.can.manage, command: () => { openPrefs('fields') } },
   { label: t('sidebar.menu.plugins'), icon: 'puzzle', visible: S.can.manage, command: () => { openPrefs('plugins') } },
   { label: t('sidebar.menu.duplicates'), icon: 'copy-check', command: () => openTool('duplicates') },

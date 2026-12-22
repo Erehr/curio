@@ -40,6 +40,7 @@ import FontSample from '../formats/FontSample.vue'
 import { allColumns, activeCardFields, fmtDay, fmtDate, listRowHeight, sortedBy } from './listColumns.js'
 import { sectionTitle, coverPic, ensureSubCovers, retryEmptyCovers, renameSubfolder, deleteSubfolder, useSubfolders } from './groupLabels.js'
 import { useHoverPlay } from './useHoverPlay.js'
+import { useTouch } from './useTouch.js'
 import { t } from '../shared/i18n.js'
 
 const lay = computed(() => shownL())
@@ -338,13 +339,16 @@ const scrollbarW = computed(() => (scroller.value ? scroller.value.offsetWidth -
 const ZOOM_MIN = 60
 const ZOOM_MAX = 640
 const ZOOM_STEP = 0.0012
+function resize(px) {
+  lay.value.size = Math.round(Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, px)))
+  saveUi()
+}
 function wheel(e) {
   if (!e.ctrlKey) return
   e.preventDefault()
-  const l = lay.value
-  l.size = Math.round(Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, l.size * (1 - e.deltaY * ZOOM_STEP))))
-  saveUi()
+  resize(lay.value.size * (1 - e.deltaY * ZOOM_STEP))
 }
+const touch = useTouch({ scroller, layout: () => layoutRef.value, size: () => lay.value.size, resize })
 
 const selSet = computed(() => new Set(S.selected))
 
@@ -521,11 +525,13 @@ watch(() => S.scope, () => { firstClickId = null })
 function click(e, i, id) {
   if (e.detail === 1) firstClickId = id
   S.sideFocus = false
-  if (e.ctrlKey || e.metaKey) toggleSelect(id, i)
+  if (touch.byTouch()) touch.tap(i, id)
+  else if (e.ctrlKey || e.metaKey) toggleSelect(id, i)
   else if (e.shiftKey) selectRange(i, layoutRef.value)
   else selectOnly(id, i)
 }
 function dbl(e, i, id) {
+  if (touch.byTouch()) return
   if (e.detail >= 2 && firstClickId !== id) return
   firstClickId = null
   selectOnly(id, i)
@@ -559,6 +565,7 @@ function down(e, i, id) {
   })
 }
 function ctx(e, i, id) {
+  if (touch.byTouch()) return touch.hold(i, id)
   if (!selSet.value.has(id)) selectOnly(id, i)
   menu.value.show(e)
 }
@@ -657,7 +664,9 @@ function middleScroll(e) {
 // Animated GIF, WebP and PNG play while the pointer is on them (Alt holds them still), or all the
 // time with Settings → Controls; the thumbnail stays the first frame so scrolling stays light.
 // Videos and songs get a small player while the pointer is on them.
-const { hoverId, playing, hoverPlayable, hoverMounted, enter, leave, hoverItem } = useHoverPlay({ text: true })
+const { hoverId, playing, hoverPlayable, hoverMounted, enter: hoverIn, leave, hoverItem } = useHoverPlay({ text: true })
+const enter = (e, it) => touch.byTouch() || hoverIn(e, it)
+const clickSub = (e, sub) => (touch.byTouch() ? goSub(sub) : pickSub(e, sub))
 // files grouped into an item: what kind of group, or how many
 const partBadge = (it) => (it.part_role === 'motion' ? 'LIVE' : it.part_role === 'raw' || it.part_role === 'jpeg' ? 'RAW+JPG' : `+${it.parts}`)
 // a picture that fails to load is asked for again a few times, then gives way to the file type's icon
@@ -684,7 +693,7 @@ const bgClass = computed(() => 'bg-' + (lay.value.thumbBg || 'auto'))
 let bandOff = null
 function bgDown(e) {
   if (e.button === 1 && e.currentTarget === scroller.value) return middleScroll(e)
-  if (e.button !== 0 || e.target !== e.currentTarget) return
+  if (e.button !== 0 || e.pointerType === 'touch' || e.target !== e.currentTarget) return
   startBand(e, false)
 }
 function startBand(e, onItem) {
@@ -774,7 +783,7 @@ const thumb = (it) => thumbOf(it, lay.value.thumbBg)
 
     <template v-else>
       <DisplayGridListHeader v-if="isList" :pad="listPad" :cell-pad="cellPad" :scrollbar="scrollbarW" :content-width="listContentW" :room="columnRoom" :offset="scrollLeft" />
-      <div ref="scroller" class="scroller" :class="{ sideways: isList }" @scroll="onScroll" @pointerdown="bgDown" @mousedown.middle.prevent @wheel="wheel" @contextmenu="bgContext">
+      <div ref="scroller" class="scroller" :class="{ sideways: isList }" @scroll="onScroll" @touchstart="touch.start" @pointerdown="bgDown" @mousedown.middle.prevent @wheel="wheel" @contextmenu="bgContext">
         <div class="inner" :style="{ height: (layoutRef?.height || 0) + itemsTop + gridPad + 'px', width: isList ? listContentW + 'px' : undefined, '--list-pad': listPad + 'px', '--cell-pad': cellPad + 'px' }" @pointerdown="bgDown">
           <template v-if="hasSubs">
             <DisplayGridSectionHeader
@@ -798,7 +807,7 @@ const thumb = (it) => thumbOf(it, lay.value.thumbBg)
                 :class="{ sel: pickedSub === v.sub.key, odd: v.i % 2 }"
                 :style="subStyle(v.i)"
                 tabindex="0"
-                @click="pickSub($event, v.sub)"
+                @click="clickSub($event, v.sub)"
                 @dblclick="openSub($event, v.sub)"
                 @contextmenu.prevent.stop="openSubMenu($event, v.sub)"
                 @keydown.enter.stop.prevent="goSub(v.sub)"
@@ -839,7 +848,7 @@ const thumb = (it) => thumbOf(it, lay.value.thumbBg)
                 :class="{ sel: pickedSub === v.sub.key }"
                 :style="subStyle(v.i)"
                 tabindex="0"
-                @click="pickSub($event, v.sub)"
+                @click="clickSub($event, v.sub)"
                 @dblclick="openSub($event, v.sub)"
                 @contextmenu.prevent.stop="openSubMenu($event, v.sub)"
                 @keydown.enter.stop.prevent="goSub(v.sub)"
@@ -877,7 +886,7 @@ const thumb = (it) => thumbOf(it, lay.value.thumbBg)
           />
 
           <template v-if="isList">
-            <div v-for="v in visible" :key="S.results.groups ? `${v.i}:${v.id}` : v.id" :data-item="v.id" class="lrow" :class="{ sel: selSet.has(v.id), odd: v.odd }" :style="cellStyle(v.i)"
+            <div v-for="v in visible" :key="S.results.groups ? `${v.i}:${v.id}` : v.id" :data-item="v.id" :data-at="v.i" class="lrow" :class="{ sel: selSet.has(v.id), odd: v.odd }" :style="cellStyle(v.i)"
                  @click="click($event, v.i, v.id)" @dblclick="dbl($event, v.i, v.id)" @pointerdown="down($event, v.i, v.id)" @contextmenu.prevent="ctx($event, v.i, v.id)">
               <template v-if="v.item">
                 <template v-for="c in columns" :key="c.id">
@@ -903,7 +912,7 @@ const thumb = (it) => thumbOf(it, lay.value.thumbBg)
             </div>
           </template>
           <template v-else>
-            <div v-for="v in visible" :key="S.results.groups ? `${v.i}:${v.id}` : v.id" :data-item="v.id" class="cell" :class="{ sel: selSet.has(v.id), focus: S.focus === v.i && selSet.size > 1 }" :style="cellStyle(v.i)"
+            <div v-for="v in visible" :key="S.results.groups ? `${v.i}:${v.id}` : v.id" :data-item="v.id" :data-at="v.i" class="cell" :class="{ sel: selSet.has(v.id), focus: S.focus === v.i && selSet.size > 1 }" :style="cellStyle(v.i)"
                  @click="click($event, v.i, v.id)" @dblclick="dbl($event, v.i, v.id)" @pointerdown="down($event, v.i, v.id)" @contextmenu.prevent="ctx($event, v.i, v.id)" @mouseenter="enter($event, v.item)" @mouseleave="leave(v.item)">
               <div class="img" :class="{ explicit: v.item?.explicit }" :style="{ height: `calc(100% - ${layoutRef.below?.[v.i] ?? caption}px)` }">
                 <template v-if="v.item">
@@ -915,6 +924,7 @@ const thumb = (it) => thumbOf(it, lay.value.thumbBg)
                   <span v-if="badgeShown(lay) && !playing(v.item) && !hoverPlayable(v.item)" class="badge">{{ v.item.ext.toUpperCase() }}</span>
                   <span v-if="v.item.status !== 'Ok'" class="status" :class="v.item.status === 'Offline' ? 'off' : 'miss'" v-tooltip="v.item.status === 'Offline' ? $t('grid.badges.offline') : $t('grid.badges.missing')"><AppIcon name="alert-triangle" :size="13" /></span>
                 </template>
+                <span v-if="S.picking" class="pick" :class="{ on: selSet.has(v.id) }"><AppIcon v-if="selSet.has(v.id)" name="check" :size="16" /></span>
               </div>
               <div v-if="(caption || (cardLines.length && S.results.cardMeta?.[v.i])) && v.item" class="cap">
                 <div v-if="lay.showName" class="cap-name ellipsis">{{ shownTitle(v.item) }}</div>
@@ -981,6 +991,9 @@ const thumb = (it) => thumbOf(it, lay.value.thumbBg)
 .badge { position: absolute; left: 0.42rem; top: 0.42rem; font-size: 0.72rem; font-weight: 600; padding: 1px calc(0.35rem * var(--g)); border-radius: calc(4px * var(--r)); background: rgba(0,0,0,.55); color: #fff; border: 1px solid rgba(255,255,255,.25); }
 .pbadge { top: auto; bottom: 0.42rem; }
 .status { position: absolute; right: 0.42rem; top: 0.42rem; width: round(1.4rem, 1px); height: round(1.4rem, 1px); border-radius: var(--round); display: flex; align-items: center; justify-content: center; color: #111; }
+/* items being picked by touch: which are, on every card */
+.pick { position: absolute; right: 0.42rem; bottom: 0.42rem; width: round(1.6rem, 1px); height: round(1.6rem, 1px); box-sizing: border-box; display: flex; align-items: center; justify-content: center; border: 2px solid #fff; border-radius: var(--round); background: rgba(0,0,0,.35); color: var(--accent-text); }
+.pick.on { background: var(--accent); }
 .status.off { background: var(--warning); }
 .status.miss { background: var(--danger); }
 .cap { text-align: center; padding-top: calc(0.28rem * var(--g)); }

@@ -60,6 +60,22 @@ export function clearSelection() {
   loadDetail()
 }
 
+/** Picking items by touch starts with the one held down. */
+export function startPicking(id, idx) {
+  if (!S.picking) S.selected = []
+  S.picking = true
+  if (!S.selected.includes(id)) S.selected.push(id)
+  S.anchor = idx
+  S.focus = idx
+  loadDetail()
+}
+
+/** Ends the picking, with nothing selected. */
+export function stopPicking() {
+  S.picking = false
+  clearSelection()
+}
+
 let selTimer = null
 let summarySeq = 0
 function selectionChanged() {

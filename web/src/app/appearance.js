@@ -2,6 +2,7 @@
 import { call } from '../platform/ipc.js'
 import { fromCss, BUILTIN, applyTheme } from '../shared/theme.js'
 import { applyWindowLook } from '../platform/windowFrame.js'
+import { remote } from '../platform/webBridge.js'
 import { remPx } from '../shared/rem.js'
 import { S, themeShown } from './state.js'
 
@@ -32,6 +33,9 @@ export const spacingScale = () => SPACING[S.ui.spacing] ?? 1
 
 // the size every rem in the window is measured from: list and menu text as macOS draws it, a pixel above Windows' 12px menu font
 const BASE_FONT_PX = 13
+// a finger needs more, and a phone is read from nearer than its pixels suggest
+const TOUCH_FONT_PX = 15
+const baseFont = () => (remote && window.matchMedia('(pointer: coarse)').matches ? TOUCH_FONT_PX : BASE_FONT_PX)
 
 const SYSTEM_FONT = "system-ui, 'Segoe UI', 'Noto Sans', 'DejaVu Sans'"
 
@@ -42,8 +46,11 @@ export function refreshTheme() {
   const t = currentTheme()
   const tokens = applyTheme(t, { userCss: `${S.ui.userCss || ''}\n${themeFileCss}`, safeMode: !!S.startup.safeMode, extraVars: S.contrib.themeVariables || {}, seeThrough: seeThrough() })
   const root = document.documentElement
-  root.style.fontSize = `${BASE_FONT_PX}px`
-  remPx.value = BASE_FONT_PX
+  const px = baseFont()
+  root.style.fontSize = `${px}px`
+  remPx.value = px
+  // a phone's browser colours its own bar with it
+  if (remote) document.querySelector('meta[name=theme-color]').content = tokens.bg
   root.style.setProperty('--r', CORNERS[S.ui.corners] ?? 1)
   root.style.setProperty('--round', ROUND[S.ui.corners] ?? '999px')
   root.style.setProperty('--g', spacingScale())
@@ -56,7 +63,7 @@ export function refreshTheme() {
   applyWindowLook(S.ui, { dark: S.ui.themeMode === 'system' ? null : !!t.dark, materials: S.startup.materials || [] })
   const css = getComputedStyle(root)
   for (const k of SCALES) tokens[k] = root.style.getPropertyValue('--' + k).trim() || css.getPropertyValue('--' + k).trim()
-  tokens['font-size'] = `${BASE_FONT_PX}px`
+  tokens['font-size'] = `${px}px`
   themeShown.theme = { name: t.name, dark: !!t.dark, tokens }
   themeShown.seeThrough = seeThrough()
   S.themeVer++

@@ -10,8 +10,8 @@ import { fitBox, isRaw, isSvg, kindOf, renderedAs, textModesFor } from '../forma
 import { rotateItem } from '../actions/actions.js'
 import { errorText } from '../platform/ipc.js'
 
-// `live`: a Live Photo's clip plays over its still; `alt`: the other file of a RAW and JPEG pair is shown; `rawMode`: per-item RAW policy override (`null` follows S.ui.rawPreview)
-export const V = reactive({ zoom: 1, pan: { x: 0, y: 0 }, rotation: 0, flip: false, stageW: 0, stageH: 0, live: false, alt: false, rawMode: null, rawActual: '' })
+// `live`: a Live Photo's clip plays over its still; `alt`: the other file of a RAW and JPEG pair is shown; `rawMode`: per-item RAW policy override (`null` follows S.ui.rawPreview); `alone`: a picture over the whole screen, without the toolbar, after a tap
+export const V = reactive({ zoom: 1, pan: { x: 0, y: 0 }, rotation: 0, flip: false, stageW: 0, stageH: 0, live: false, alt: false, rawMode: null, rawActual: '', alone: false })
 
 export const viewerItem = computed(() => {
   void S.itemsVer
@@ -103,12 +103,14 @@ export function zoomDragValue(start, by) {
 const WHEEL_DOUBLING = 500
 export const wheelFactor = (deltaY) => 2 ** (-deltaY / WHEEL_DOUBLING)
 
-/** The furthest a picture of this zoom may sit from the middle: none while it fits on that side. */
+/** How far a picture of this zoom may sit from the middle: none while it fits on that side. */
+const roomAt = (f, z) => [Math.max(0, (f.w * z - V.stageW) / 2), Math.max(0, (f.h * z - V.stageH) / 2)]
+/** Whether the picture is larger than the stage, so there is more of it to move to. */
+export const overflows = () => !!fitted.value && roomAt(fitted.value, V.zoom).some((room) => room > 1)
 function clampPan(pan, z) {
   const f = fitted.value
   if (!f) return pan
-  const roomX = Math.max(0, (f.w * z - V.stageW) / 2)
-  const roomY = Math.max(0, (f.h * z - V.stageH) / 2)
+  const [roomX, roomY] = roomAt(f, z)
   return { x: Math.max(-roomX, Math.min(roomX, pan.x)), y: Math.max(-roomY, Math.min(roomY, pan.y)) }
 }
 /** Moves the picture, as far as its edges allow: every zoom and drag keeps to the same bounds, so the next one starts where this one left it. */

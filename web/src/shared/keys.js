@@ -4,6 +4,9 @@ import { hasText, t } from './i18n.js'
 // a Mac's keycaps carry symbols, and its Command key does what Ctrl does elsewhere (app/shortcuts.js stores both as Ctrl)
 const MAC = navigator.userAgent.includes('Mac')
 
+/** Whether there are likely keys to type with: on a touch screen the keyboard covers half of it, so nothing asks for it before the person does. */
+export const hasKeyboard = matchMedia('(hover: hover)').matches
+
 /** One key's name, as its keycap reads. */
 export const keyName = (key) => (MAC && hasText(`shared.keysMac.${key}`) ? t(`shared.keysMac.${key}`) : hasText(`shared.keys.${key}`) ? t(`shared.keys.${key}`) : key)
 

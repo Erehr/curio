@@ -37,12 +37,32 @@ To take a device's access away, choose **Remove** beside it. It loses what it ha
 | Rename, rate, tag, annotate, organize in folders, use the trash | Yes |
 | Add files, folders and links | Yes. See [Add files from a device](#add-files-from-a-device) |
 | Download from links, find duplicates, rename many assets, compare pictures | Yes. The tools open over the library, or fill a small screen. See [Downloads from a device](#downloads-from-a-device) |
-| Save an original | Right-click an asset and choose **Download** |
+| Save an original | Right-click an asset and choose **Download**. With a finger, open the asset and choose it from the menu at the end of the toolbar |
 | Empty the trash, manage locations, backups, fields, plugins and settings of the library | On this computer |
 | Open files in other programs, show them in the file manager, export | On this computer |
 | Plugins' own views, windows, widgets and viewers | On this computer |
 
 When two people change the same thing at the same time, the last change wins and every window shows it.
+
+## On a phone or tablet
+
+A phone shows the grid or one asset at a time. The button at the start of the toolbar brings the Library from the left and the one at its end brings the Inspector from below. A tablet has the same window as a computer. On both a finger does the following:
+
+| | |
+|---|---|
+| Open an asset, a subfolder or a tag | Tap it |
+| Select | Hold an asset, then tap others to add or remove them. Slide on without lifting the finger to select everything passed over. The bar at the bottom has the actions for what is selected |
+| Change the size of the cards | Pinch the grid |
+| Zoom a picture | Pinch it, or tap it twice. One finger moves it while it is larger than the screen |
+| Next or previous asset | Swipe a picture, video or song sideways. Text, books and 3D models have arrows in the toolbar |
+| Close an open asset | Swipe down, or go back |
+| Show the Inspector on a phone | Swipe up on an open picture, video or song |
+| See a picture alone on the screen | Tap it. Tap again to bring the toolbar back |
+| Open the menu of a folder, tag or location | Hold it |
+
+The browser's Back button, or its gesture, closes what is on top: a menu, a tool, the selection, the open asset. Then it goes back through the folders and views you visited, and only then leaves the page. This also works on a computer.
+
+Dragging assets, folders and tags needs a mouse. **Add to folders** in the bar does the same for assets.
 
 ## Add files from a device
 

@@ -27,6 +27,7 @@ import PluginFrame from '../plugins/PluginFrame.vue'
 import ToolPage from './ToolPage.vue'
 import { percentText, sizeText } from '../shared/numbers.js'
 import { t } from '../shared/i18n.js'
+import { hasKeyboard } from '../shared/keys.js'
 import { DL, cancelDownloads, clearDownloads, downloadLog, enqueueLinks, extractUrls, matchDownloader, refreshDownloads, removeDownload, retryDownloads, revealDownloadedItem, setConcurrency, startReadyDownloads, toggleDownloader } from './downloads.js'
 
 const CURRENT_OS = /Windows/i.test(navigator.userAgent) ? 'windows' : /Mac/i.test(navigator.userAgent) ? 'macos' : 'linux'
@@ -233,8 +234,6 @@ const footSummary = computed(() => {
 })
 
 const tool = S.tool
-// a phone's keyboard would cover the list
-const hasKeyboard = matchMedia('(hover: hover)').matches
 function focusBox() {
   if (!hasKeyboard) return
   nextTick(() => inputWrap.value?.querySelector('textarea')?.focus())

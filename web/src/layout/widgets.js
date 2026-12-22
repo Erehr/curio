@@ -107,6 +107,7 @@ export const WIDGETS = {
   'v.rotate': { icon: 'rotate-clockwise-2', group: 'viewer', form: 'launcher' },
   'v.fit': { icon: 'arrows-maximize', group: 'viewer', form: 'launcher' },
   'v.strip': { icon: 'layout-bottombar', group: 'viewer', form: 'launcher' },
+  'v.more': { icon: 'dots-vertical', group: 'viewer', form: 'launcher' },
   'v.live': { icon: 'live-photo', group: 'viewer', form: 'launcher' },
   'v.pair': { icon: 'switch-horizontal', group: 'viewer', form: 'launcher' },
   'v.raw': { icon: 'camera', group: 'viewer', form: 'launcher' },
@@ -227,6 +228,9 @@ export function defaultZones(sections = { smart: true, folders: true, tags: fals
   }
 }
 
+/** The spaces of a phone's screen: the sidebars as anywhere else, under a toolbar of one row. */
+export const phoneZones = () => ({ ...defaultZones(), toolbar: ['librarytoggle', 'title', 'shuffle', 'search', 'filtertoggle', 'display', 'inspectortoggle'] })
+
 const VIEW_BAR_START = ['v.back', 'v.count', 'v.group']
 const VIEW_BAR_END = ['v.strip', 'v.open', 'v.reveal', 'nav']
 const SCREEN_TOPS = {
@@ -237,18 +241,29 @@ const SCREEN_TOPS = {
   other: [...VIEW_BAR_START, 'spacer', 'v.zoom', 'v.search', 't.mode', 't.wrap', 't.lines', 't.colors', 'v.fit', ...VIEW_BAR_END],
 }
 
+// a phone steps through pictures and players with a swipe, and has the item's menu and its Inspector at the end of the toolbar
+const PHONE_END = ['v.more', 'inspectortoggle']
+const PHONE_TOPS = {
+  tags: ['librarytoggle', 'title', 'search', 'tagview', 'tagsort'],
+  image: [...VIEW_BAR_START, 'spacer', 'v.live', 'v.pair', 'v.raw', ...PHONE_END],
+  video: [...VIEW_BAR_START, 'spacer', ...PHONE_END],
+  audio: [...VIEW_BAR_START, 'spacer', ...PHONE_END],
+  other: ['v.back', 'v.group', 'spacer', 'v.search', 't.mode', 'nav', ...PHONE_END],
+}
+
 /** A Format plugin's screen's toolbar as it declares it: its own tools by their ids, Curio's widgets by their names where no tool takes them. */
-export function pluginToolbar(v, contrib) {
+export function pluginToolbar(v, contrib, phone = false) {
   const tools = (contrib?.viewerTools || []).filter((t) => t.plugin === v.plugin)
   const ids = v.screen.toolbar?.length ? v.screen.toolbar : [...VIEW_BAR_START, 'spacer', ...tools.map((t) => t.id), ...VIEW_BAR_END]
-  return ids.map((id) => (tools.some((t) => t.id === id) ? toolKey({ plugin: v.plugin, id }) : WIDGETS[baseOf(id)] ? id : null)).filter(Boolean)
+  const bar = ids.map((id) => (tools.some((t) => t.id === id) ? toolKey({ plugin: v.plugin, id }) : WIDGETS[baseOf(id)] ? id : null)).filter(Boolean)
+  return phone ? [...bar.filter((id) => id !== 'v.strip' && id !== 'v.count'), ...PHONE_END] : bar
 }
 
 /** What a screen shows until it is given a layout of its own: the main one, with its own toolbar and Inspector. */
-export function screenDefaults(screen, main) {
+export function screenDefaults(screen, main, phone = false) {
   if (!SCREEN_TOPS[screen]) return main
   const ins = screen === 'tags' ? ['t.best'] : ITEM_INSPECTOR[screen] || itemInspector()
-  return { ...main, toolbar: SCREEN_TOPS[screen], filterbar: [], inspector: [PIN_TOP, ...ins, PIN_BOTTOM] }
+  return { ...main, toolbar: (phone ? PHONE_TOPS : SCREEN_TOPS)[screen], filterbar: [], inspector: [PIN_TOP, ...ins, PIN_BOTTOM] }
 }
 
 /** Whether a widget belongs on a screen: viewer controls and widgets for selected items on the items' screens, the rest where nothing is selected. */

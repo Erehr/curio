@@ -9,6 +9,7 @@ import { serveWindowApi } from './windowRequests.js'
 import { S, folderOpen, smartOpen, rootOpen } from './state.js'
 import { onPageDrops, onPagePaste } from '../platform/pageFiles.js'
 import { arrive, remote } from '../platform/webBridge.js'
+import { installBackButton } from './backButton.js'
 import { toast } from './notify.js'
 import { clearSelection, loadDetail, selectOnly } from '../library/selection.js'
 import { resetFilters } from '../library/navigation.js'
@@ -204,6 +205,7 @@ export async function boot(mounted = Promise.resolve()) {
   followSystemTheme()
   refreshTheme()
   watchWindowShape()
+  if (remote) installBackButton()
   // another window of this program changed a setting
   on('ui-sync', (m) => {
     if (m.from === WINDOW_ID) return

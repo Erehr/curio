@@ -4,7 +4,7 @@ import { call } from '../platform/ipc.js'
 import { S, emptyFilters } from '../app/state.js'
 import { t } from '../shared/i18n.js'
 import { toast } from '../app/notify.js'
-import { clearSelection, selectOnly } from './selection.js'
+import { clearSelection, selectOnly, stopPicking } from './selection.js'
 import { filterKindOf } from '../filters/query.js'
 import { requestSearch } from './results.js'
 
@@ -134,6 +134,8 @@ export function removeFromView(ids) {
     S.viewer = null
     return clearSelection()
   }
+  // nothing takes the place of items picked by touch
+  if (S.picking && !S.viewer) return stopPicking()
   const id = S.results.ids[next]
   selectOnly(id, next)
   if (S.viewer) S.viewer = { index: next, id }

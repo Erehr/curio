@@ -5,10 +5,11 @@ import ColorPicker from 'openvue/colorpicker'
 import Popover from 'openvue/popover'
 import { OverlayRegistry } from '@openvue/core/utils'
 import { t } from './i18n.js'
+import { hasKeyboard } from './keys.js'
 
 /** Gives an OpenVue list component Curio's filter defaults (focused search box and localized placeholder). */
 export function applyFilterDefaults(c, autoFocus = true) {
-  if (autoFocus) c.extends.props.autoFilterFocus.default = true
+  if (autoFocus && hasKeyboard) c.extends.props.autoFilterFocus.default = true
   c.extends.props.filterPlaceholder = { type: String, default: () => t('shared.search') }
 }
 

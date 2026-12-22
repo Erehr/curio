@@ -53,6 +53,8 @@ export const DEFAULT_UI = () => ({
   themeFile: '',
   // the window shape the main window last had (Settings reads it from its own window)
   aspect: 'horizontal',
+  // the size of the cards on a phone, whatever is shown
+  phoneSize: 110,
   // Settings › Layout: each library keeps its own layouts, view and pinned filters
   layoutPerLibrary: false,
 })
@@ -161,6 +163,11 @@ export const S = reactive({
   tagSearch: '',
   tagTitle: '',
   windowAspect: 'horizontal',
+  // a phone's screen, where one thing shows at a time: the sidebars come over it, one at once, `drawer` being 'library', 'inspector' or null
+  phone: false,
+  drawer: null,
+  // items are being picked by touch: a tap adds or removes one rather than opening it
+  picking: false,
   // this window is Settings
   prefsWindow: false,
   fullscreen: false,

@@ -23,6 +23,7 @@ import { buildSpectrum, foldersIn, pointAt, pointsIn, stepSpectrum, unpackLayout
 import { spectrumView as V, showSpectrum, spectrumCenter, resetSpectrum } from './spectrumView.js'
 import { coverPic, coverColor, ensureSubCovers, retryEmptyCovers, subCoversVer, renameSubfolder, deleteSubfolder, useSubfolders } from './groupLabels.js'
 import { useHoverPlay } from './useHoverPlay.js'
+import { useTouch } from './useTouch.js'
 
 // The Spectrum view: pictures on a disc by hue and lightness (spectrumLayout.js). The middle button moves about, and the wheel zooms about the pointer.
 // Moving about moves one layer under the pictures; which pictures are there is worked out again only every STEP units, so a pan redraws nothing in between.
@@ -283,12 +284,14 @@ function click(e, i, id) {
   S.sideFocus = false
   i = liveIndex(i, id)
   if (i < 0) return
-  if (e.ctrlKey || e.metaKey) toggleSelect(id, i)
+  if (touch.byTouch()) touch.tap(i, id)
+  else if (e.ctrlKey || e.metaKey) toggleSelect(id, i)
   // while a new search is laid out, the places between belong to the one before
   else if (e.shiftKey && current()) selectRange(i, { range: spectrumRange })
   else selectOnly(id, i)
 }
 function dbl(e, i, id) {
+  if (touch.byTouch()) return
   if (e.detail >= 2 && firstClickId !== id) return
   firstClickId = null
   i = liveIndex(i, id)
@@ -324,12 +327,16 @@ function dragItems(e, i, id) {
   })
 }
 function context(e, i, id) {
+  if (touch.byTouch()) {
+    dragOff?.()
+    return touch.hold(liveIndex(i, id), id)
+  }
   if (!selSet.value.has(id)) selectOnly(id, liveIndex(i, id))
   menu.value.show(e)
 }
 
 function down(e) {
-  if (e.button === 1) return pan(e)
+  if (e.button === 1 || e.pointerType === 'touch') return pan(e)
   const onTile = !!e.target.closest('[data-item], [data-sub]')
   if (e.button === 0 && (e.shiftKey || !onTile)) {
     firstClickId = null
@@ -337,17 +344,18 @@ function down(e) {
     rubberBand(e, onTile)
   }
 }
-// the middle button held moves the disc; let go where it went down, it is a middle click on what is there
+// the middle button held or a finger moves the disc; let go where it went down, it is a middle click on what is there
 let dragOff = null
 function pan(e) {
-  e.preventDefault()
+  const finger = e.pointerType === 'touch'
+  if (!finger) e.preventDefault()
   dragOff?.()
   const x0 = e.clientX
   const y0 = e.clientY
   const from = [V.x, V.y]
   let moved = false
   const move = (ev) => {
-    if (!moved && Math.abs(ev.clientX - x0) + Math.abs(ev.clientY - y0) < 5) return
+    if (ev.pointerId !== e.pointerId || (!moved && Math.abs(ev.clientX - x0) + Math.abs(ev.clientY - y0) < 5)) return
     if (!moved) hoverId.value = null
     moved = true
     V.x = from[0] - (ev.clientX - x0) / unit.value
@@ -355,7 +363,7 @@ function pan(e) {
   }
   const up = (ev) => {
     dragOff?.()
-    if (moved || ev.type !== 'pointerup') return
+    if (moved || finger || ev.type !== 'pointerup') return
     const i = pointIndex(ev)
     if (i == null) return
     const id = idAt(i)
@@ -417,12 +425,14 @@ function rubberBand(e, onItem = false) {
 // the wheel zooms about the pointer, along with the thumbnail size
 function wheel(e) {
   e.preventDefault()
-  if (!e.deltaY) return
+  if (e.deltaY) resize(lay.value.size * (1 - e.deltaY * ZOOM_STEP), e.clientX, e.clientY)
+}
+function resize(size, x, y) {
   const r = host.value.getBoundingClientRect()
-  const [px, py] = toUnits(e.clientX - r.left, e.clientY - r.top)
+  const [px, py] = toUnits(x - r.left, y - r.top)
   const before = unit.value
   const l = lay.value
-  const next = Math.round(Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, l.size * (1 - e.deltaY * ZOOM_STEP))))
+  const next = Math.round(Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, size)))
   if (next === l.size) return
   l.size = next
   const k = before / l.size
@@ -430,6 +440,7 @@ function wheel(e) {
   V.y = py - (py - V.y) * k
   saveUi()
 }
+const touch = useTouch({ scroller: ref(null), layout: () => (current() ? { range: spectrumRange } : null), size: () => lay.value.size, resize: (px, x, y) => (dragOff?.(), resize(px, x, y)) })
 
 // ---------------------------------------------------------------- what the keyboard asks of a view
 function reveal(i, center = false) {
@@ -538,7 +549,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="host" class="spectrum" :class="{ gray: lay.grayscale, pixelated: S.ui.pixelated }" @pointerdown="down" @wheel="wheel">
+  <div ref="host" class="spectrum" :class="{ gray: lay.grayscale, pixelated: S.ui.pixelated }" @touchstart="touch.start" @pointerdown="down" @wheel="wheel">
     <div class="plane" :style="plane">
       <div
         v-for="v in visibleSubs"
@@ -550,7 +561,7 @@ onBeforeUnmount(() => {
         :style="subStyle(v.i)"
         tabindex="0"
         v-tooltip.bottom="`${v.sub.name} · ${$t('grid.subfolders.items', { count: subCount(v.sub).toLocaleString() }, subCount(v.sub))}`"
-        @click="pickSub($event, v.sub)"
+        @click="touch.byTouch() ? goSub(v.sub) : pickSub($event, v.sub)"
         @dblclick="openSub($event, v.sub)"
         @contextmenu.prevent.stop="openSubMenu($event, v.sub)"
         @keydown.enter.stop.prevent="goSub(v.sub)"
@@ -577,8 +588,8 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <div v-for="v in visible" :key="v.id" :data-item="v.id" class="cell" :class="{ sel: selSet.has(v.id), focus: focusedId === v.id && selSet.size > 1, explicit: v.item?.explicit }" :style="cellStyle(v)"
-           @click="click($event, v.i, v.id)" @dblclick="dbl($event, v.i, v.id)" @pointerdown="dragItems($event, v.i, v.id)" @contextmenu.prevent="context($event, v.i, v.id)" @mouseenter="enter($event, v.item)" @mouseleave="leave(v.item)">
+      <div v-for="v in visible" :key="v.id" :data-item="v.id" :data-at="v.i" class="cell" :class="{ sel: selSet.has(v.id), focus: focusedId === v.id && selSet.size > 1, explicit: v.item?.explicit }" :style="cellStyle(v)"
+           @click="click($event, v.i, v.id)" @dblclick="dbl($event, v.i, v.id)" @pointerdown="dragItems($event, v.i, v.id)" @contextmenu.prevent="context($event, v.i, v.id)" @mouseenter="touch.byTouch() || enter($event, v.item)" @mouseleave="leave(v.item)">
         <img v-if="v.item && cellSrc(v.item)" :src="cellSrc(v.item)" :class="{ svg: isDirectSvg(v.item) }" draggable="false" decoding="async" />
         <HoverPlayer v-if="hoverMounted(v.item)" :key="v.id" :item="hoverItem(v.item)" :reveal="hoverPlayable(v.item)" />
       </div>

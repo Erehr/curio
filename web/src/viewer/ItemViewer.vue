@@ -14,6 +14,7 @@ import ItemViewerStrip from './ItemViewerStrip.vue'
 import ViewerSearch from './ViewerSearch.vue'
 import { registerFallbackSearch } from './viewerSearch.js'
 import { autoscroll } from './autoscroll.js'
+import { useFingers } from './useFingers.js'
 import ItemMenu from '../library/ItemMenu.vue'
 import { shortcutLabel } from '../app/shortcuts.js'
 import { preloadAround } from '../formats/imagePool.js'
@@ -161,6 +162,7 @@ function fromMiddle(e) {
   const r = stage.value.getBoundingClientRect()
   return [e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2]
 }
+const fingers = useFingers({ fromMiddle })
 function wheel(e) {
   if (isText.value) {
     if (e.ctrlKey) {
@@ -208,6 +210,7 @@ let rightDragged = false
 let endGesture = null
 onBeforeUnmount(() => endGesture?.())
 function context(e) {
+  fingers.drop()
   if (rightDragged) return
   if (S.viewer) menu.value.show(e)
 }
@@ -241,6 +244,7 @@ function rightGesture(e) {
   window.addEventListener('pointercancel', up)
 }
 function down(e) {
+  if (fingers.down(e)) return
   if (e.button === 1) {
     if (isText.value && !e.target.closest?.('a[href]')) autoscroll(e, e.target.closest?.('.pane'))
     return
@@ -271,8 +275,8 @@ function down(e) {
 </script>
 
 <template>
-  <div class="viewer" :class="['strip-' + (S.ui.viewerStripSide || 'bottom'), { show: S.fullscreen, pixelated: S.ui.pixelated, gray: L().grayscale, checker: S.ui.transparency }]">
-    <div ref="stage" class="stage" :class="{ player: isPlayer }" @wheel="wheel" @pointerdown="down" @contextmenu.prevent="context">
+  <div class="viewer" :class="['strip-' + (S.ui.viewerStripSide || 'bottom'), { show: S.fullscreen, alone: V.alone && isPicture, pixelated: S.ui.pixelated, gray: L().grayscale, checker: S.ui.transparency }]">
+    <div ref="stage" class="stage" :class="{ player: isPlayer, fingers: fingers.usable.value }" :style="fingers.style.value" @wheel="wheel" @touchmove="fingers.claim" @pointerdown="down" @contextmenu.prevent="context">
       <ItemPreview :id="shownId()" :zoom="V.zoom" :pan="V.pan" :rotation="V.rotation" :flip="V.flip" :raw-mode="effectiveRawMode" @loaded="onPreviewLoaded" @raw-source="(src) => (V.rawActual = src)" />
       <video v-if="V.live && liveClip" class="live-clip" :src="playUrl(liveClip)" autoplay :muted="S.ui.hoverMuted !== false" @ended="V.live = false" @pointerdown.stop @dblclick.stop="V.live = false" />
       <span ref="fallbackAnchor" class="search-fallback" aria-hidden="true" />
@@ -295,6 +299,9 @@ function down(e) {
 .live-clip { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; z-index: 1; background: transparent; }
 .viewer .stage:has(.viewer-page), .viewer .stage:has(.fills-stage) { cursor: default; }
 .viewer.show { position: fixed; z-index: 1000; background: #000; }
+/* under whatever a finger brings over it: the menu, the Inspector of a phone */
+.viewer.alone { position: fixed; z-index: 60; background: #000; }
+.stage.fingers { touch-action: none; }
 .viewer.pixelated :deep(img) { image-rendering: pixelated; }
 .viewer.gray :deep(img), .viewer.gray :deep(video) { filter: grayscale(1); }
 /* only behind a picture that has loaded, where its transparent parts show it; never as a stand-in */

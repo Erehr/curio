@@ -10,6 +10,7 @@ import { toast } from '../app/notify.js'
 import { LOOK_COLORS, colorName } from '../sidebar/sidebar.js'
 import { call, errorText } from '../platform/ipc.js'
 import { beginDrag } from '../app/dragDrop.js'
+import { byTouch } from '../shared/touch.js'
 import { fuzzy } from '../shared/text.js'
 import AppIcon from '../shared/AppIcon.vue'
 import AppHighlight from '../shared/AppHighlight.vue'
@@ -112,6 +113,8 @@ watch(place, () => (selected.value = new Set()))
 
 // ---------------------------------------------------------------- choosing tags
 function click(e, t) {
+  // a finger has no double click to show its items with
+  if (byTouch()) return filterItems([t.name])
   const next = new Set(e.ctrlKey || e.metaKey || e.shiftKey ? selected.value : [])
   if (e.shiftKey && anchor != null) {
     const list = flat.value

@@ -5,11 +5,13 @@ import Tooltip from 'openvue/tooltip'
 import ToastService from 'openvue/toastservice'
 import { installOverlayScroll } from './shared/overlayScroll.js'
 import './style.css'
+import './touch.css'
 import { THEME_OPTIONS } from './shared/preset.js'
 import { openvueDefaults } from './shared/openvueDefaults.js'
 import App from './App.vue'
 import { boot } from './app/boot.js'
 import { loadIcons } from './app/icons.js'
+import { installTouch } from './shared/touch.js'
 import { installWindowDrag } from './platform/windowFrame.js'
 import { app as appText, openvue as openvueText } from 'virtual:curio-locales'
 import { followLanguage, makeI18n } from './shared/i18n.js'
@@ -22,6 +24,7 @@ app.use(makeI18n({ messages: appText, openvue: openvueText, warn: import.meta.en
 followLanguage(app)
 app.use(ToastService)
 installOverlayScroll()
+installTouch()
 // tooltips open below what they describe unless a position is given
 const POSITIONS = ['top', 'bottom', 'left', 'right']
 const below = (b) => (b.arg || Object.keys(b.modifiers || {}).some((k) => POSITIONS.includes(k)) ? b : { ...b, modifiers: { ...b.modifiers, bottom: true } })
