@@ -51,12 +51,15 @@ function save() {
   const f = form.value
   f.name = f.name.trim()
   for (const h of holders.value) {
-    if (h.id.startsWith('action:')) S.actions.find((a) => `action:${a.id}` === h.id).shortcut = ''
-    else S.ui.keys[h.id] = ''
+    const other = S.actions.find((a) => `action:${a.id}` === h.id)
+    if (other) other.shortcut = ''
+    else if (!h.id.startsWith('action:')) S.ui.keys[h.id] = ''
   }
   if (holders.value.length) saveUi()
-  if (f.id) S.actions.splice(S.actions.findIndex((x) => x.id === f.id), 1, f)
-  else S.actions.push({ ...f, id: 'a' + Date.now().toString(36) })
+  const at = f.id ? S.actions.findIndex((x) => x.id === f.id) : -1
+  // one deleted in another window meanwhile is added again
+  if (at >= 0) S.actions.splice(at, 1, f)
+  else S.actions.push({ ...f, id: f.id || 'a' + Date.now().toString(36) })
   saveActions()
   close()
 }
