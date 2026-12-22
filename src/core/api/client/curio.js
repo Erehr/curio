@@ -133,7 +133,7 @@ var Curio = (function () {
                 if (x.done) return resolve()
                 take(typeof x.value === 'string' ? x.value : dec.decode(x.value, { stream: true }))
                 pump()
-              }, resolve)
+              }).catch(resolve)
             }
             pump()
           }
@@ -389,12 +389,19 @@ var Curio = (function () {
       var last = null
       var ctl = { stop: null, opened: function () { if (onState) onState('open') } }
       var state = function (s, e) { if (onState) onState(s, e) }
-      var take = lineReader(function (e) {
-        last = e.id
-        if (!closed) onEvent(e)
-      })
       var run = function () {
         if (closed) return
+        // of its own for each connection, as one that broke can leave half a line
+        var take = lineReader(function (e) {
+          last = e.id
+          if (closed) return
+          try {
+            onEvent(e)
+          } catch (err) {
+            // the caller's own mistake is reported without ending the stream
+            setTimeout(function () { throw err })
+          }
+        })
         var f = filter || {}
         var body = JSON.stringify({ events: f.events, library: f.library, ids: f.ids, after: last || f.after || undefined })
         var open = streamXhr ? streamGm(streamXhr, base, base + 'events', headers, body, take, ctl) : streamFetch(base, base + 'events', headers, body, take, ctl)
