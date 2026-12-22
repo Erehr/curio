@@ -160,7 +160,8 @@ impl Db {
             rows.filter_map(|r| r.ok()).collect()
         };
         for (kid, name) in kids {
-            let same: Option<i64> = self.conn.query_row("SELECT id FROM folders WHERE parent_id = ? AND name = ? COLLATE NOCASE", params![dst, name], |r| r.get(0)).optional().map_err(e)?;
+            // merged into its own parent, the folder is still among the siblings, and what went into it would be deleted with it
+            let same: Option<i64> = self.conn.query_row("SELECT id FROM folders WHERE parent_id = ? AND name = ? COLLATE NOCASE AND id <> ?", params![dst, name, src], |r| r.get(0)).optional().map_err(e)?;
             match same {
                 Some(other) => self.merge_folder(kid, other)?,
                 None => {
