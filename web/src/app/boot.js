@@ -387,6 +387,8 @@ export async function boot(mounted = Promise.resolve()) {
   }
   const overPage = (p) => (S.toolWindow ? import('../tools/tools.js').then((x) => x.dragOverTool(p?.position)) : S.pluginWindow && import('../plugins/bridge.js').then((b) => b.dragOverWindow(p?.position)))
   const fileDrag = (p) => {
+    // Settings and an item's window show no place to drop on, so nothing is added from them unseen
+    if (S.prefsWindow || S.itemWindow) return
     if (p.type === 'enter') (enter(p), overPage(p))
     else if (p.type === 'over') S.pluginWindow || S.toolWindow ? overPage(p) : markFolder(folderAt(p))
     else if (p.type === 'leave') (endFileDrag(), overPage(null))
