@@ -243,6 +243,9 @@ export async function claimPageDownloads() {
         call('downloads_page_unopened', { id: job.id }).catch(() => {})
         continue
       }
+      // one claimed again, as after a retry, holds its page once
+      const before = activePageFrames.get(job.id)
+      if (before) releaseFrame(before)
       activePageFrames.set(job.id, key)
       keepTicking()
       frame.tell('plugin.download', { id: job.id, handler: job.handler, url: job.url, referer: job.referer ?? null, name: job.name ?? null, hasCookies: !!job.hasCookies, expanded: !!job.expanded, probe: !!job.probe, place: job.place || {} })
