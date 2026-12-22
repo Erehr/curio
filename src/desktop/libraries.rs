@@ -29,7 +29,7 @@ fn close_library_windows(app: &tauri::AppHandle, state: &AppState) {
     state.tool_windows.lock().clear();
     state.plugin_windows.lock().clear();
     close_viewer_page(app, "main");
-    for (label, w) in app.webview_windows() {
+    for (label, w) in app.windows() {
         if label.starts_with("item") || label.starts_with("tool") || label.starts_with("plugin") {
             let _ = w.close();
         }
@@ -65,7 +65,7 @@ pub(super) fn close_open_library(app: &tauri::AppHandle, state: &AppState) {
     state.frame_files.lock().clear();
     state.clear_folders();
     state.leave_network();
-    if let Some(w) = app.get_webview_window("main") {
+    if let Some(w) = app.get_window("main") {
         let _ = w.set_title("Curio");
     }
 }
@@ -127,7 +127,7 @@ pub(super) fn open_library_inner(app: &tauri::AppHandle, state: &AppState, path:
     *state.instance.lock() = new_lock;
     state.pages.clear();
     state.frame_files.lock().clear();
-    if let Some(w) = app.get_webview_window("main") {
+    if let Some(w) = app.get_window("main") {
         let _ = w.set_title(&library_title(&path));
     }
     state.set_folders(&lib);
@@ -200,7 +200,7 @@ pub(super) fn open_library_inner(app: &tauri::AppHandle, state: &AppState, path:
                 }
                 windows.hear(ev, |m| {
                     let prefs_notice = m.0.first().and_then(|p| p.id.as_deref()).is_some_and(|id| matches!(id.split('.').nth(1), Some("backup" | "maintenance" | "orphans")));
-                    (prefs_notice && app2.get_webview_window("prefs").is_some()).then_some("prefs")
+                    (prefs_notice && app2.get_window("prefs").is_some()).then_some("prefs")
                 });
                 true
             })

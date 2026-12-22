@@ -21,7 +21,7 @@ pub(super) async fn tool_window(app: tauri::AppHandle, state: tauri::State<'_, A
     run["items"] = serde_json::json!(items.unwrap_or_default());
     let open: Vec<String> = state.tool_windows.lock().iter().filter(|(_, x)| x.tool == id).map(|(l, _)| l.clone()).collect();
     for label in open {
-        match app.get_webview_window(&label) {
+        match app.get_window(&label) {
             Some(existing) => {
                 raise(&existing);
                 if let Some(x) = state.tool_windows.lock().get_mut(&label) {
@@ -42,7 +42,7 @@ pub(super) async fn tool_window(app: tauri::AppHandle, state: tauri::State<'_, A
 
 /// What a tool window shows and what it was opened for.
 #[tauri::command]
-pub(super) fn tool_window_info(window: tauri::WebviewWindow, state: tauri::State<AppState>) -> Option<serde_json::Value> {
+pub(super) fn tool_window_info(window: tauri::Window, state: tauri::State<AppState>) -> Option<serde_json::Value> {
     let w = state.tool_windows.lock().get(window.label()).cloned()?;
     if w.library_id != state.library_id() {
         return None;

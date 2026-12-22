@@ -85,7 +85,7 @@ pub(super) fn saved_look() -> crate::desktop::system::material::Look {
 
 /// The calling window's material and tint, set from its page whenever the settings or theme change.
 #[tauri::command]
-pub(super) fn window_look(window: tauri::WebviewWindow, look: crate::desktop::system::material::Look) {
+pub(super) fn window_look(window: tauri::Window, look: crate::desktop::system::material::Look) {
     crate::desktop::system::material::apply(&window, look)
 }
 

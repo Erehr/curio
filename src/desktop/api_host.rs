@@ -228,7 +228,7 @@ pub(super) fn window_call(app: &tauri::AppHandle, label: &str, op: &str, args: s
     if st.me.lock().background {
         return None;
     }
-    let w = app.get_webview_window(label)?;
+    let w = app.get_window(label)?;
     let _one = match ask.then(|| st.asking.try_lock()) {
         Some(None) => return Some(Err(api::ApiError::new("busy", "The window is already asking something"))),
         Some(g) => g,
@@ -299,7 +299,7 @@ pub(super) fn keep_claiming_ports(app: &tauri::AppHandle) {
 }
 
 #[tauri::command]
-pub(super) fn api_window_ready(window: tauri::WebviewWindow, state: tauri::State<AppState>) {
+pub(super) fn api_window_ready(window: tauri::Window, state: tauri::State<AppState>) {
     if window.label() == "main" {
         state.window_ready.store(true, Ordering::Relaxed);
     }
@@ -314,7 +314,7 @@ pub(super) fn api_window_reply(state: tauri::State<AppState>, id: u64, ok: Optio
 }
 
 /// The system's file dialogs for the API, over the window.
-fn api_dialog(w: &tauri::WebviewWindow, op: &str, args: &serde_json::Value) -> api::ApiResult {
+fn api_dialog(w: &tauri::Window, op: &str, args: &serde_json::Value) -> api::ApiResult {
     let mut d = rfd::FileDialog::new().set_parent(w);
     if let Some(t) = args["title"].as_str() {
         d = d.set_title(t);

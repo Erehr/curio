@@ -19,7 +19,7 @@ pub(super) async fn paths_of(state: tauri::State<'_, AppState>, ids: Vec<i64>) -
 const SELECTION_TOLD: usize = 1000;
 
 #[tauri::command]
-pub(super) async fn set_selection(window: tauri::WebviewWindow, state: tauri::State<'_, AppState>, ids: Vec<i64>) -> R<()> {
+pub(super) async fn set_selection(window: tauri::Window, state: tauri::State<'_, AppState>, ids: Vec<i64>) -> R<()> {
     if window.label() != "main" {
         return Ok(());
     }

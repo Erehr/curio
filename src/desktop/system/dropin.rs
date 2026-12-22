@@ -82,7 +82,7 @@ struct Pos {
 }
 
 /// Takes over what is dropped on this window from other programs, where Curio has a drop target of its own.
-pub fn take(window: &tauri::WebviewWindow) {
+pub fn take(window: &tauri::Window) {
     #[cfg(windows)]
     win::install(window);
     #[cfg(not(windows))]
@@ -96,7 +96,7 @@ mod win {
     use std::ffi::OsString;
     use std::os::windows::ffi::OsStringExt;
     use std::path::PathBuf;
-    use tauri::{Emitter, EventTarget, WebviewWindow};
+    use tauri::{Emitter, EventTarget, Window};
     use windows::Win32::Foundation::{DRAGDROP_E_INVALIDHWND, HGLOBAL, HWND, LPARAM, POINT, POINTL, S_OK};
     use windows::Win32::Graphics::Gdi::ScreenToClient;
     use windows::Win32::System::Com::{DVASPECT_CONTENT, FORMATETC, IDataObject, STGMEDIUM, TYMED_HGLOBAL, TYMED_ISTREAM};
@@ -232,7 +232,7 @@ mod win {
     #[implement(IDropTarget)]
     struct Target {
         hwnd: HWND,
-        window: WebviewWindow,
+        window: Window,
         effect: Cell<DROPEFFECT>,
     }
 
@@ -307,7 +307,7 @@ mod win {
     }
 
     /// Puts Curio's drop target on the web view's own windows in place of Tauri's, as Tauri puts its own there.
-    pub fn install(window: &WebviewWindow) {
+    pub fn install(window: &Window) {
         let w = window.clone();
         let _ = window.run_on_main_thread(move || {
             let Ok(parent) = w.hwnd() else { return };

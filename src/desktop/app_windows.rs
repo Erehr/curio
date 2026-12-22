@@ -1,4 +1,5 @@
 //! The program's windows: the main, item and Settings windows, showing them behind others in a background run, and quitting.
+//! A window is looked up and passed to commands as a `tauri::Window`: while a link's page shows in it too, Tauri has no `WebviewWindow` for it.
 
 use crate::desktop::AppState;
 use crate::desktop::background;
@@ -26,7 +27,7 @@ pub(super) async fn open_prefs_window(app: tauri::AppHandle, tab: Option<String>
 
 pub(crate) fn show_prefs(app: &tauri::AppHandle, tab: Option<String>) -> R<()> {
     let tab = tab.unwrap_or_else(|| "general".into());
-    if let Some(w) = app.get_webview_window(PREFS_WINDOW) {
+    if let Some(w) = app.get_window(PREFS_WINDOW) {
         raise(&w);
         let _ = app.emit("prefs-tab", tab);
         return Ok(());
@@ -42,7 +43,7 @@ pub(crate) fn show_prefs(app: &tauri::AppHandle, tab: Option<String>) -> R<()> {
         .visible(false)
         .build()
         .map_err(|e| e.to_string())?;
-    crate::desktop::system::material::apply(&w, saved_look());
+    crate::desktop::system::material::apply(&w.as_ref().window(), saved_look());
     configure_webview(&w);
     reveal_fallback(&w);
     Ok(())
@@ -56,7 +57,7 @@ const PREFS_HEIGHT: f64 = 760.0;
 
 /// The main window says what it shows, for the API's `view.changed` and viewer events.
 #[tauri::command]
-pub(super) async fn window_shown(window: tauri::WebviewWindow, state: tauri::State<'_, AppState>, what: String, value: serde_json::Value) -> R<()> {
+pub(super) async fn window_shown(window: tauri::Window, state: tauri::State<'_, AppState>, what: String, value: serde_json::Value) -> R<()> {
     if window.label() != "main" {
         return Ok(());
     }
@@ -124,7 +125,7 @@ pub(crate) fn open_libraries(app: &tauri::AppHandle) -> Vec<(PathBuf, String)> {
 /// Bring back the window of one library.
 pub(crate) fn show_library(app: &tauri::AppHandle, lib: &Path) {
     if app.state::<AppState>().at().as_deref() == Some(lib) {
-        if let Some(w) = app.get_webview_window("main") {
+        if let Some(w) = app.get_window("main") {
             raise(&w);
         }
     } else if let Some(h) = instance::holder(lib) {
@@ -134,7 +135,7 @@ pub(crate) fn show_library(app: &tauri::AppHandle, lib: &Path) {
 
 /// Bring back every window, hidden in the tray or not.
 pub(crate) fn show_all(app: &tauri::AppHandle) {
-    if let Some(w) = app.get_webview_window("main") {
+    if let Some(w) = app.get_window("main") {
         raise(&w);
     }
     for h in other_holders(true) {
@@ -212,7 +213,7 @@ pub(super) fn open_item_page(app: &tauri::AppHandle, url: String) -> R<()> {
         .min_inner_size(320.0, 240.0)
         .build()
         .map_err(|e| e.to_string())?;
-    crate::desktop::system::material::apply(&w, saved_look());
+    crate::desktop::system::material::apply(&w.as_ref().window(), saved_look());
     configure_webview(&w);
     reveal_fallback(&w);
     Ok(())
@@ -220,7 +221,7 @@ pub(super) fn open_item_page(app: &tauri::AppHandle, url: String) -> R<()> {
 
 /// Reveals a window once its page has painted its first frame, avoiding white/transparent and pre-restore size flashes.
 #[tauri::command]
-pub(super) fn reveal_window(window: tauri::WebviewWindow) {
+pub(super) fn reveal_window(window: tauri::Window) {
     if window.label() == "main" && !window.app_handle().state::<AppState>().main_reveal.swap(false, Ordering::Relaxed) {
         return;
     }
@@ -228,7 +229,7 @@ pub(super) fn reveal_window(window: tauri::WebviewWindow) {
         return;
     }
     if background() {
-        keep_behind(&window.as_ref().window());
+        keep_behind(&window);
         return;
     }
     #[cfg(windows)]
@@ -242,7 +243,7 @@ pub(super) fn reveal_window(window: tauri::WebviewWindow) {
 }
 
 #[cfg(windows)]
-fn reveal_maximized_win(window: &tauri::WebviewWindow, normal: Option<[i32; 4]>) {
+fn reveal_maximized_win(window: &tauri::Window, normal: Option<[i32; 4]>) {
     use windows::core::BOOL;
     use windows::Win32::Foundation::{HWND, RECT};
     use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_TRANSITIONS_FORCEDISABLED};
@@ -299,7 +300,7 @@ pub(super) fn configure_webview(w: &tauri::WebviewWindow) {
 
 /// Safety net so a secondary window built hidden still appears if its page fails before calling `reveal_window`.
 pub(super) fn reveal_fallback(w: &tauri::WebviewWindow) {
-    let w = w.clone();
+    let w = w.as_ref().window();
     std::thread::spawn(move || {
         std::thread::sleep(std::time::Duration::from_millis(2500));
         if !w.is_visible().unwrap_or(true) {
@@ -338,7 +339,7 @@ const YT_HOVER_SCRIPT: &str = r#"(() => {
 
 /// The library's window, brought forward even in a background run since the user asked for it, or made when this process is a background holder.
 pub(crate) fn show_library_window(app: &tauri::AppHandle) {
-    match app.get_webview_window("main") {
+    match app.get_window("main") {
         Some(w) => {
             #[cfg(windows)]
             if !w.is_visible().unwrap_or(false) && w.is_maximized().unwrap_or(false) {
@@ -359,7 +360,7 @@ pub(crate) fn show_library_window(app: &tauri::AppHandle) {
 /// The main window, made the first time a background holder's library is opened: from then on it is an ordinary window. Fails when the window can't be made or the holder is already ending.
 pub(super) fn show_main(app: &tauri::AppHandle) -> R<()> {
     let _one = HOLDING.lock();
-    if let Some(w) = app.get_webview_window("main") {
+    if let Some(w) = app.get_window("main") {
         raise(&w);
         return Ok(());
     }
@@ -475,7 +476,7 @@ pub(super) fn build_main_window(app: &tauri::AppHandle, hidden: bool, on_main: b
             }
         }
     }
-    crate::desktop::system::material::apply(&w, saved_look());
+    crate::desktop::system::material::apply(&w.as_ref().window(), saved_look());
     configure_webview(&w);
     if !hidden {
         reveal_fallback(&w);
@@ -513,10 +514,10 @@ fn push_down(w: &tauri::Window, extra: windows::Win32::UI::WindowsAndMessaging::
 }
 
 /// Bring a window to the front; a background run only shows a hidden one, as showing a shown window or restoring one also activates it on Windows.
-pub(super) fn raise(w: &tauri::WebviewWindow) {
+pub(super) fn raise(w: &tauri::Window) {
     if background() {
         if !w.is_visible().unwrap_or(true) {
-            keep_behind(&w.as_ref().window());
+            keep_behind(w);
         }
         return;
     }
@@ -536,7 +537,7 @@ pub(super) fn open_secondary_window(app: &tauri::AppHandle, label: String, url: 
         .min_inner_size(320.0, 240.0)
         .build()
         .map_err(|e| e.to_string())?;
-    crate::desktop::system::material::apply(&built, saved_look());
+    crate::desktop::system::material::apply(&built.as_ref().window(), saved_look());
     configure_webview(&built);
     reveal_fallback(&built);
     Ok(())

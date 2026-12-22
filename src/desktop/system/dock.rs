@@ -15,7 +15,7 @@ pub(in crate::desktop) fn follow_windows(app: &tauri::AppHandle) {
         let mut changed = Instant::now();
         loop {
             // a minimised window is in the Dock too
-            let any = app.webview_windows().values().any(|w| w.is_visible().unwrap_or(false) || w.is_minimized().unwrap_or(false));
+            let any = app.windows().values().any(|w| w.is_visible().unwrap_or(false) || w.is_minimized().unwrap_or(false));
             if shown != Some(any) {
                 shown = Some(any);
                 changed = Instant::now();

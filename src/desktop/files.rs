@@ -141,7 +141,7 @@ pub(super) async fn start_drag(app: tauri::AppHandle, state: tauri::State<'_, Ap
         .map(|i| i.thumbnail(DRAG_ICON_SIZE, DRAG_ICON_SIZE))
         .unwrap_or_else(|| image::DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(64, 64, image::Rgba([50, 151, 255, 200]))));
     let _ = img.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png);
-    let window = app.get_webview_window("main").ok_or("no window")?;
+    let window = app.get_window("main").ok_or("no window")?;
     let w2 = window.clone();
     window
         .run_on_main_thread(move || {
@@ -163,13 +163,13 @@ pub(super) async fn start_drag(app: tauri::AppHandle, state: tauri::State<'_, Ap
 
 /// This window takes what other programs drop on it beyond files with paths (`drop-in` events), where Curio has a drop target of its own.
 #[tauri::command]
-pub(super) fn take_drops(window: tauri::WebviewWindow) {
+pub(super) fn take_drops(window: tauri::Window) {
     crate::desktop::system::dropin::take(&window);
 }
 
 /// Whether another window stands over this one under the pointer: a drag held inside this window still has to go to the operating system to land there.
 #[tauri::command]
-pub(super) fn pointer_over_other_window(window: tauri::WebviewWindow) -> bool {
+pub(super) fn pointer_over_other_window(window: tauri::Window) -> bool {
     #[cfg(windows)]
     {
         use windows::Win32::Foundation::POINT;

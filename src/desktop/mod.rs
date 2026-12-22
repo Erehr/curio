@@ -601,7 +601,7 @@ pub fn run(mut opts: StartOptions) {
             // a click on its Dock icon brings back this process's window kept in the menu bar, as on a Mac it should
             #[cfg(target_os = "macos")]
             tauri::RunEvent::Reopen { has_visible_windows: false, .. } => {
-                if let Some(w) = app.get_webview_window("main") {
+                if let Some(w) = app.get_window("main") {
                     app_windows::raise(&w);
                 }
             }

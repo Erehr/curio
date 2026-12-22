@@ -122,7 +122,7 @@ pub(super) async fn open(app: &tauri::AppHandle, place: Place, ahead: bool) -> R
     }) {
         logging::warn(&e);
     }
-    if let Some(w) = app.get_webview_window("main") {
+    if let Some(w) = app.get_window("main") {
         let _ = w.set_title(&library_title(&folder));
     }
     Ok(())

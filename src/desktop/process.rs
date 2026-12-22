@@ -33,7 +33,7 @@ pub(super) static HOLDING: Mutex<()> = Mutex::new(());
 pub(super) fn end_holding(app: &tauri::AppHandle, quiet: Duration) -> bool {
     let _one = HOLDING.lock();
     let st = app.state::<AppState>();
-    if !st.me.lock().background || app.get_webview_window("main").is_some() || !control::unused(&st, &st.activity, quiet) || crate::desktop::system::notifications::showing() {
+    if !st.me.lock().background || app.get_window("main").is_some() || !control::unused(&st, &st.activity, quiet) || crate::desktop::system::notifications::showing() {
         return false;
     }
     st.ending.store(true, Ordering::Relaxed);

@@ -63,7 +63,7 @@ fn as_page<T>(app: &tauri::AppHandle, label: &str, p: &plugins::manifest::Plugin
 /// A plugin page's call, handed over by the page showing it (web/src/plugins/bridge.js), which knows which frame asked.
 /// Answers `{ok}` or `{error}`, so the page gets the error's code; a file comes back as a key for `plugin_file`.
 #[tauri::command]
-pub(super) async fn plugin_api(window: tauri::WebviewWindow, app: tauri::AppHandle, plugin: String, op: String, args: Option<serde_json::Value>) -> R<serde_json::Value> {
+pub(super) async fn plugin_api(window: tauri::Window, app: tauri::AppHandle, plugin: String, op: String, args: Option<serde_json::Value>) -> R<serde_json::Value> {
     let label = window.label().to_string();
     tauri::async_runtime::spawn_blocking(move || {
         let st = app.state::<AppState>();
@@ -112,7 +112,7 @@ pub(super) async fn plugin_file(state: tauri::State<'_, AppState>, key: String) 
 
 /// Follows events for a plugin page: what its plugin may receive of this window's library, sent to the window showing the page as `plugin-event`.
 #[tauri::command]
-pub(super) async fn plugin_subscribe(window: tauri::WebviewWindow, app: tauri::AppHandle, plugin: String, sub: String, filter: serde_json::Value) -> R<serde_json::Value> {
+pub(super) async fn plugin_subscribe(window: tauri::Window, app: tauri::AppHandle, plugin: String, sub: String, filter: serde_json::Value) -> R<serde_json::Value> {
     let label = window.label().to_string();
     let st = app.state::<AppState>();
     let p = match pages::plugin(&st, &plugin) {
@@ -136,7 +136,7 @@ pub(super) async fn plugin_subscribe(window: tauri::WebviewWindow, app: tauri::A
     }
     let stop_check = stop.clone();
     std::thread::spawn(move || {
-        while !stop.load(Ordering::Relaxed) && app.get_webview_window(&label).is_some() {
+        while !stop.load(Ordering::Relaxed) && app.get_window(&label).is_some() {
             match following.next(&app.state::<AppState>(), &host, Duration::from_millis(500)) {
                 Ok(Some(event)) => {
                     let _ = app.emit_to(label.as_str(), "plugin-event", serde_json::json!({"sub": sub, "to": label, "event": event}));
@@ -156,7 +156,7 @@ pub(super) async fn plugin_subscribe(window: tauri::WebviewWindow, app: tauri::A
 
 /// Ends one subscription, or every subscription of the asking window when its page starts again.
 #[tauri::command]
-pub(super) fn plugin_unsubscribe(window: tauri::WebviewWindow, state: tauri::State<AppState>, sub: Option<String>) {
+pub(super) fn plugin_unsubscribe(window: tauri::Window, state: tauri::State<AppState>, sub: Option<String>) {
     let mut subs = state.frame_subs.lock();
     subs.retain(|id, (label, stop)| {
         let ends = label == window.label() && sub.as_ref().is_none_or(|s| s == id);
@@ -187,7 +187,7 @@ pub(super) async fn plugin_window(app: tauri::AppHandle, state: tauri::State<'_,
     if !w.multiple {
         let open: Vec<String> = state.plugin_windows.lock().iter().filter(|(_, x)| x.plugin == plugin && x.window == window).map(|(l, _)| l.clone()).collect();
         for label in open {
-            match app.get_webview_window(&label) {
+            match app.get_window(&label) {
                 Some(existing) => {
                     raise(&existing);
                     if let Some(x) = state.plugin_windows.lock().get_mut(&label) {
@@ -210,7 +210,7 @@ pub(super) async fn plugin_window(app: tauri::AppHandle, state: tauri::State<'_,
 
 /// What a Window plugin's window shows: the plugin, its page and title, and what it was opened for.
 #[tauri::command]
-pub(super) fn plugin_window_info(window: tauri::WebviewWindow, state: tauri::State<AppState>) -> Option<serde_json::Value> {
+pub(super) fn plugin_window_info(window: tauri::Window, state: tauri::State<AppState>) -> Option<serde_json::Value> {
     let w = state.plugin_windows.lock().get(window.label()).cloned()?;
     if w.library_id != state.library_id() {
         return None;
@@ -220,7 +220,7 @@ pub(super) fn plugin_window_info(window: tauri::WebviewWindow, state: tauri::Sta
 
 /// The theme the main window applied; a change after the first is told as `app.themeChanged`.
 #[tauri::command]
-pub(super) fn theme_shown(window: tauri::WebviewWindow, state: tauri::State<AppState>, theme: serde_json::Value) {
+pub(super) fn theme_shown(window: tauri::Window, state: tauri::State<AppState>, theme: serde_json::Value) {
     if window.label() != "main" {
         return;
     }

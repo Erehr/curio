@@ -68,7 +68,7 @@ fn read_ui() -> Value {
 }
 
 fn main_focused(app: &tauri::AppHandle) -> bool {
-    app.get_webview_window("main").is_some_and(|w| w.is_focused().unwrap_or(false))
+    app.get_window("main").is_some_and(|w| w.is_focused().unwrap_or(false))
 }
 
 fn sound_enabled(kind: Kind) -> bool {

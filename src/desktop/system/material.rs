@@ -39,7 +39,7 @@ pub(crate) fn sized<'a>(b: tauri::WebviewWindowBuilder<'a, tauri::Wry, tauri::Ap
     }
 }
 
-pub fn apply(window: &tauri::WebviewWindow, look: Look) {
+pub fn apply(window: &tauri::Window, look: Look) {
     // the window keeps a mode chosen in Curio: on a change to the system's settings (a new wallpaper, its accent colour) the window layer otherwise sets its light or dark back to the system's, and Mica turns light under a dark page
     let _ = window.set_theme(look.dark.map(|d| if d { tauri::Theme::Dark } else { tauri::Theme::Light }));
     imp::apply(window, look)
@@ -74,7 +74,7 @@ mod imp {
         })
     }
 
-    pub fn apply(window: &tauri::WebviewWindow, look: Look) {
+    pub fn apply(window: &tauri::Window, look: Look) {
         let Ok(hwnd) = window.hwnd() else { return };
         let h = hwnd.0 as isize;
         if let Ok(mut keep) = KEEP.lock() {
@@ -123,7 +123,7 @@ mod imp {
         false
     }
 
-    pub fn apply(_window: &tauri::WebviewWindow, _look: Look) {}
+    pub fn apply(_window: &tauri::Window, _look: Look) {}
 
     pub fn deactivated(_window: &tauri::Window) {}
 }
