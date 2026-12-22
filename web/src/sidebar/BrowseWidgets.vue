@@ -360,7 +360,7 @@ function dirRows(r) {
     return { path: p, count, name: parts.at(-1), depth: parts.length, kids: hasChild.has(p), tail, first: firstChild.get(parentOf(p)) === p }
   })
 }
-const dirActive = (r, d) => S.scope.kind === 'rootdir' && S.scope.id === r.id && S.scope.path === d.path
+const dirActive = (r, d) => S.view === 'grid' && S.scope.kind === 'rootdir' && S.scope.id === r.id && S.scope.path === d.path
 
 // the folder or location the view shows, wherever it was opened from (an item's folder in the Inspector, the breadcrumb, back and forward, a subfolder in the grid): its list opens down to it and scrolls its row into view
 const REVEAL_TRIES = 20
@@ -829,7 +829,7 @@ function railClick(e) {
   <template v-else-if="id === 'tags'">
     <template v-if="S.sidebar.tags.length">
       <div class="head row"><span class="sec-toggle" @click="toggleSection"><span class="section-title">{{ $t('sidebar.sections.tags') }}</span><AppIcon name="caret-right-filled" :size="11" class="sec-caret" :class="{ open: !closed }" /></span><span class="grow" /></div>
-      <div v-for="t in closed ? [] : tags" :key="t.id" class="item" :data-side-nav="'tag:' + t.id" :class="{ active: S.scope.kind === 'tag' && S.scope.id === t.id, 'side-cur': sideCurrent('tag:' + t.id) }" :data-drop="'tag:' + t.id" @click="clickTag($event, t)">
+      <div v-for="t in closed ? [] : tags" :key="t.id" class="item" :data-side-nav="'tag:' + t.id" :class="{ active: S.view === 'grid' && S.scope.kind === 'tag' && S.scope.id === t.id, 'side-cur': sideCurrent('tag:' + t.id) }" :data-drop="'tag:' + t.id" @click="clickTag($event, t)">
         <AppIcon name="bookmark" :size="16" :style="{ color: tagColor(t) || undefined }" /><span class="name"><AppHighlight :text="t.name" :q="q" /></span><span class="count">{{ cnt(t.count) }}</span>
       </div>
     </template>
