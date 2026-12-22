@@ -45,7 +45,8 @@ curio.on('plugin.download', async ({ data }) => {
     await curio.download.progress({ id, text: 'Starting download' })
     const args = ['--no-playlist', '--print', 'after_move:filepath']
     if (settings.maxHeight) args.push('-f', `bestvideo[height<=${settings.maxHeight}]+bestaudio/best`)
-    args.push(url)
+    // what follows is an address, whatever it begins with
+    args.push('--', url)
     const run = await curio.process.run({ tool: 'yt-dlp', args, wait: false, title: url })
     active.set(id, run.job)
     await curio.download.progress({ id, job: run.job, text: 'Downloading' })

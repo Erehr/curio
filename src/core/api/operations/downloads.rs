@@ -26,15 +26,23 @@ pub(super) struct DownloadProgress {
     /// Optional `process.run` job id started by this plugin, cancelled automatically if the user cancels the download.
     #[serde(default)]
     job: Option<String>,
-    /// Optional public cover image URL fetched in the background and shown on the queue row while downloading.
+    /// Optional public cover image URL fetched in the background and shown on the queue row while downloading. Left out when the plugin could not fetch it itself, by its `network` permission and allowlist or by `exec`.
     #[serde(default)]
     thumbnail: Option<String>,
+}
+
+/// A picture's address given with a download, for Curio to fetch: only what the plugin could reach itself, by its network permission or by a program it runs.
+fn may_show(c: &Ctx, plugin: &str, thumbnail: Option<String>) -> Option<String> {
+    let url = thumbnail?;
+    let reaches = c.caller.may(Perm::Exec) || plugin_network_hosts(c, plugin).is_ok_and(|hosts| crate::core::plugins::pages::network_url_allowed(&url, &hosts).is_ok());
+    reaches.then_some(url)
 }
 
 pub(super) fn download_progress(c: &Ctx, p: DownloadProgress) -> ApiResult {
     let plugin = plugin_id(c)?;
     let queue = with_library(c.host, |lib| Ok(lib.downloads(&c.host.data_dir(), c.host.events())))?;
-    let cancelled = queue.plugin_progress(&p.id, &plugin, p.done, p.total, p.text.as_deref(), p.title.as_deref(), p.job.as_deref(), p.thumbnail.as_deref()).map_err(|e| ApiError::new("not_found", e))?;
+    let thumbnail = may_show(c, &plugin, p.thumbnail);
+    let cancelled = queue.plugin_progress(&p.id, &plugin, p.done, p.total, p.text.as_deref(), p.title.as_deref(), p.job.as_deref(), thumbnail.as_deref()).map_err(|e| ApiError::new("not_found", e))?;
     Ok(json!({ "cancelled": cancelled }))
 }
 
@@ -49,8 +57,11 @@ pub(super) struct DownloadExpand {
     ready: bool,
 }
 
-pub(super) fn download_expand(c: &Ctx, p: DownloadExpand) -> ApiResult {
+pub(super) fn download_expand(c: &Ctx, mut p: DownloadExpand) -> ApiResult {
     let plugin = plugin_id(c)?;
+    for e in &mut p.entries {
+        e.thumbnail = may_show(c, &plugin, e.thumbnail.take());
+    }
     let queue = with_library(c.host, |lib| Ok(lib.downloads(&c.host.data_dir(), c.host.events())))?;
     let ids = queue.plugin_expand(&p.id, &plugin, p.entries, p.ready).map_err(|e| ApiError::new("failed", e))?;
     Ok(json!({ "ids": ids }))

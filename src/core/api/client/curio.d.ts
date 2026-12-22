@@ -1069,7 +1069,7 @@ declare namespace Curio {
     job?: string;
     /** Live status line shown under the progress bar. */
     text?: string;
-    /** Optional public cover image URL fetched in the background and shown on the queue row while downloading. */
+    /** Optional public cover image URL fetched in the background and shown on the queue row while downloading. Left out when the plugin could not fetch it itself, by its `network` permission and allowlist or by `exec`. */
     thumbnail?: string;
     /** Resolved title replacing the raw URL in the Downloads list. */
     title?: string;
