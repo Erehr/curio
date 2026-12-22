@@ -68,6 +68,8 @@ function recordKey(e) {
   if (e.key === 'Tab') return
   e.preventDefault()
   e.stopPropagation()
+  // Escape is what closes and clears everywhere, so it can't be an action's
+  if (e.key === 'Escape') return e.target.blur()
   if (e.key === 'Backspace' || e.key === 'Delete') {
     form.value.shortcut = ''
     return
