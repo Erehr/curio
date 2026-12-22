@@ -1,0 +1,14 @@
+/.git
+/.github
+/.cache
+/.codegraph
+/.venv
+/docs
+/gen
+/shots
+/site
+/target
+/web/node_modules
+/web/dist
+/packaging
+/CHANGELOG.md

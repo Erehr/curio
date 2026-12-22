@@ -11,6 +11,12 @@ name = "curio"
 path = "src/main.rs"
 required-features = ["desktop"]
 
+# cargo build --no-default-features --features server --bin curio-server
+[[bin]]
+name = "curio-server"
+path = "src/server/main.rs"
+required-features = ["server"]
+
 [lib]
 name = "curio"
 path = "src/lib.rs"
@@ -19,6 +25,9 @@ path = "src/lib.rs"
 default = ["desktop"]
 # the window and what reaches the desktop around it; the engine alone builds without
 desktop = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-notification", "dep:tauri-plugin-window-state", "dep:drag", "dep:rfd", "dep:arboard", "dep:opener", "dep:webview2-com", "dep:webkit2gtk", "dep:gtk"]
+
+# libraries kept for other devices on a computer without a desktop, the window's files inside the program
+server = ["tokio/signal"]
 
 [dependencies]
 # unstable: a web view of its own inside a window, for a link's page in the viewer

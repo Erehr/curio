@@ -18,7 +18,7 @@ use crate::core::session::media::MediaError;
 use crate::core::session::pages::{self, Ended, Following, PageHost, PageWindow, FILE_POLICY, UNUSED_TTL};
 use crate::core::session::routes::Found;
 use crate::desktop::protocol::serve_file_for;
-use crate::desktop::process::new_token;
+use crate::core::library::control::new_token;
 use crate::desktop::api_host::window_call;
 
 /// The origin a plugin's pages are served from, its own so that no two plugins share storage or can script each other's frames: `http://plugin.<label>.localhost` on Windows (WebView2 takes `http://plugin.*` to the `plugin` scheme), `plugin://<label>` elsewhere.

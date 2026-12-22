@@ -359,6 +359,10 @@ pub trait Host: Send + Sync {
     fn page_write(&self, _write: PageWrite) -> Option<String> {
         None
     }
+    /// Whether this computer can show a window at all, where plugins' pages could do their work.
+    fn windows(&self) -> bool {
+        true
+    }
     /// Whether the window that calls is on another device.
     /// A call that asks it something is made again with its answer, so it may change nothing before asking.
     fn elsewhere(&self) -> bool {

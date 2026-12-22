@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use tauri::Manager;
 use crate::core::library::{changes::Changed, LibEvent, changes::Parts};
 use crate::core::said::Said;
-use crate::desktop::config::update_config;
+use crate::core::config::update_config;
 
 #[tauri::command]
 pub(super) async fn export(state: tauri::State<'_, AppState>, kind: String, ids: Vec<i64>) -> R<bool> {

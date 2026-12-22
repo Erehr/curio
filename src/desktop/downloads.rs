@@ -3,7 +3,7 @@
 use std::sync::Arc;
 use crate::core::import::downloads::Queue;
 use crate::core::system::app_dirs::data_dir;
-use crate::desktop::config::update_config;
+use crate::core::config::update_config;
 use crate::desktop::libraries::tell_windows;
 use crate::desktop::{AppState, R};
 

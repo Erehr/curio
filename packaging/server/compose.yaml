@@ -1,0 +1,28 @@
+# Curio's server. Change the marked lines, then run: docker compose up -d
+services:
+  curio:
+    image: curio-server
+    build:
+      context: ../..
+      dockerfile: packaging/server/Dockerfile
+    container_name: curio
+    # the user and group that own the folders below
+    user: "1000:1000"
+    ports:
+      - "41735:41735"
+    environment:
+      # where devices find this computer, or the address of your proxy
+      CURIO_ADDRESS: "http://192.168.1.10:41735"
+      # what devices call it
+      CURIO_NAME: "Curio server"
+      TZ: "Etc/UTC"
+    volumes:
+      # settings, sign-ins and plugins
+      - ./data:/data
+      # the libraries, on a disk of this computer
+      - ./libraries:/libraries
+      # originals that stay where they are, added as locations
+      # - /srv/photos:/media/photos
+    # time to finish what is being saved
+    stop_grace_period: 1m
+    restart: unless-stopped

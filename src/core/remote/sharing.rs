@@ -40,6 +40,9 @@ pub(crate) struct Sharing {
     pub(crate) network: bool,
     /// The address of a proxy or VPN that leads here, when there is one.
     pub(crate) address: String,
+    /// Proxies elsewhere whose word on who asks counts, as addresses or ranges (`net::Range`); one on this computer needs no mention.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) proxies: Vec<String>,
     /// Ids of the libraries shared.
     pub(crate) libraries: Vec<String>,
     pub(crate) devices: Vec<Device>,
@@ -89,9 +92,17 @@ pub(crate) struct Invite {
 
 /// An invitation as shown to the person.
 pub(crate) struct Invited {
-    pub(crate) secret: String,
+    secret: String,
     pub(crate) code: String,
     pub(crate) until: i64,
+}
+
+impl Invited {
+    /// The addresses that sign a device in, in the order of `Sharing::addresses`. The secret comes after the #, so it reaches neither a log nor a proxy; Curio on another computer also takes from it which certificate to expect.
+    pub(crate) fn links(&self, s: &Sharing) -> Vec<String> {
+        let known = s.fingerprint().map(|f| format!(".{f}")).unwrap_or_default();
+        s.addresses().iter().map(|a| format!("{a}/#{}{known}", self.secret)).collect()
+    }
 }
 
 #[derive(Debug, PartialEq)]
@@ -125,6 +136,13 @@ impl Sharing {
         let name = computer_name();
         let named = (self.network && !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')).then(|| format!("http://{}.local:{}", name.to_lowercase(), self.port()));
         self.addresses().into_iter().chain(named).collect()
+    }
+
+    /// Whether some process of Curio's with these settings answers on the port.
+    pub(crate) fn answered(&self) -> bool {
+        let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(1)).build();
+        let hello = agent.get(&format!("http://127.0.0.1:{}/r/v1/hello", self.port())).call().ok().and_then(|r| r.into_string().ok());
+        hello.and_then(|t| serde_json::from_str::<Value>(&t).ok()).is_some_and(|v| v["id"] == self.hub.as_str())
     }
 
     pub(crate) fn fingerprint(&self) -> Option<String> {
@@ -173,6 +191,11 @@ pub(crate) fn path() -> PathBuf {
     app_dirs::config_dir().join("sharing.json")
 }
 
+/// Held by the process that answers other devices, as long as it does.
+pub(crate) fn lock_path() -> PathBuf {
+    app_dirs::config_dir().join("sharing.lock")
+}
+
 fn read() -> Result<Sharing, String> {
     match std::fs::read_to_string(path()) {
         Ok(text) => serde_json::from_str(&text).map_err(|e| format!("sharing.json can't be read: {e}")),
@@ -206,6 +229,19 @@ pub(crate) fn change<T>(f: impl FnOnce(&mut Sharing) -> Result<T, String>) -> Re
     let text = serde_json::to_vec_pretty(&s).map_err(|e| e.to_string())?;
     filesystem::write_private(&path(), &text).map_err(|e| format!("Sharing not changed: {e}"))?;
     Ok(out)
+}
+
+/// The site part of a web address; `https` when the person left that out.
+pub(crate) fn clean_address(given: &str) -> Result<String, String> {
+    let given = given.trim();
+    if given.is_empty() {
+        return Ok(String::new());
+    }
+    let full = if given.contains("://") { given.to_string() } else { format!("https://{given}") };
+    match url::Url::parse(&full) {
+        Ok(u) if matches!(u.scheme(), "http" | "https") && u.host().is_some() => Ok(u.origin().ascii_serialization()),
+        _ => Err(format!("{given} isn't a web address")),
+    }
 }
 
 /// 244 random bits, from the system.

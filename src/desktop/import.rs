@@ -7,9 +7,7 @@ use std::time::Duration;
 use crate::core::library::{changes::Changed, LibEvent, changes::Parts};
 use crate::core::system::logging;
 use crate::core::model::*;
-use crate::core::library::edits;
 use crate::core::said::Said;
-use crate::core::store::OnClash;
 use crate::desktop::files::leave_transfer;
 
 #[tauri::command]
@@ -213,50 +211,6 @@ pub(super) async fn import_clashes(state: tauri::State<'_, AppState>, paths: Vec
         (0, 0, vec![])
     };
     Ok(serde_json::json!({ "count": count, "identical": identical, "names": names, "policy": policy }))
-}
-
-/// Files handed over by another window, the API or the command line, linked where they are.
-pub(super) fn add_files(state: &AppState, paths: Vec<PathBuf>, how: &'static str) -> R<()> {
-    state.with_lib(|lib| edits::add_paths(lib, paths, false, false, false, None, OnClash::Keep, None, None, how))
-}
-
-/// Receive a cross-library transfer package synchronously on the scanner thread, returning only after every file is copied (and verified when requested) and committed.
-pub(super) fn receive_transfer_package(state: &AppState, pkg: crate::core::import::transfer::TransferPackage) -> R<crate::core::import::transfer::Delivered> {
-    let (tx, rx) = crossbeam_channel::bounded(1);
-    state.with_lib(|lib| {
-        let style = lib.settings().name_suffix;
-        let lp = lib.paths().clone();
-        lib.job(move |db, ctx| {
-            let opts = ctx.scan_options();
-            let started = chrono::Utc::now().timestamp_millis();
-            let how: &'static str = if pkg.how == "api" { "api" } else { "window" };
-            let progress = |done: usize, total: usize, name: &str| {
-                *ctx.import.lock() = Some(crate::core::library::ImportState { done, total, name: name.to_string(), started, watch_id: None, phase: None });
-            };
-            let res = crate::core::import::transfer::receive_transfer(db, &lp, &pkg, style, &opts, &progress, &ctx.cancel);
-            *ctx.import.lock() = None;
-            match res {
-                Ok(got) => {
-                    let mut ch = if got.ids.is_empty() { Changed::default() } else { Changed::added(&got.ids, how) };
-                    if got.delivered.folders > 0 || got.covers_changed {
-                        ch = ch.with(Parts::FOLDERS);
-                    }
-                    if !got.ids.is_empty() {
-                        ch = ch.with(Parts::TAGS);
-                        ctx.thumbs_wanted.store(true, std::sync::atomic::Ordering::Relaxed);
-                    }
-                    let _ = tx.send(Ok(got.delivered));
-                    Ok(ch)
-                }
-                Err(e) => {
-                    let _ = tx.send(Err(e.clone()));
-                    Err(e)
-                }
-            }
-        });
-        Ok(())
-    })?;
-    rx.recv().map_err(|_| "The receiving library closed before the transfer finished".to_string())?
 }
 
 /// How often an import under way refreshes what's on screen.

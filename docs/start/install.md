@@ -49,6 +49,10 @@ Unlike Windows and macOS, Linux packages do not bundle FFmpeg. Media probing, th
 !!! note "Linux video playback"
     On some Linux WebKitGTK setups, opening full video playback in the viewer can terminate the WebKit web process depending on GPU and GStreamer driver combinations. Hover previews and audio playback work across setups; see [Play video and audio](../features/viewer/media.md) for codec and transcoding details.
 
+### Without a desktop
+
+`curio-server` keeps libraries on a home server or NAS for your other devices, as a container or a service. See [Server](../features/libraries/server.md).
+
 ## macOS
 
 Curio is primarily developed and tested on Windows and Linux. macOS `.dmg` builds are available for Apple Silicon and Intel, ad-hoc signed and not notarized with Apple. They bundle FFmpeg in `Curio.app/Contents/Resources/resources/ffmpeg/`.

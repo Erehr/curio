@@ -10,6 +10,7 @@
 
 pub mod backup;
 pub mod changes;
+pub(crate) mod control;
 pub mod edits;
 pub mod instance;
 pub mod metadata;
@@ -265,14 +266,9 @@ impl Ctx {
 
     /// Where this library's backups go.
     pub fn backup_dest(&self) -> PathBuf {
-        let custom = self.settings.read().backup_dir.trim().to_string();
-        if custom.is_empty() {
-            return self.paths.backups.clone();
-        }
-        // several libraries may share one destination
-        let name = self.paths.root.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "library".into());
-        PathBuf::from(custom).join(name)
+        self.settings.read().backup_dest(&self.paths)
     }
+
     pub fn scan_options(&self) -> ScanOptions {
         let s = self.settings.read();
         let c = self.contrib.read();

@@ -1,7 +1,9 @@
 //! A library's own settings, with their defaults.
 
+use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+use crate::core::library::paths::LibraryPaths;
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub enum HashPolicy {
@@ -135,6 +137,16 @@ impl LibrarySettings {
         read(map, "import_clash", &mut s.import_clash);
         read(map, "raw_pairs", &mut s.raw_pairs);
         s
+    }
+
+    /// Where the backups of the library at `paths` go.
+    pub fn backup_dest(&self, paths: &LibraryPaths) -> PathBuf {
+        let custom = self.backup_dir.trim();
+        if custom.is_empty() {
+            return paths.backups.clone();
+        }
+        // several libraries may share one destination
+        PathBuf::from(custom).join(paths.root.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "library".into()))
     }
 
     pub fn parse_stored(text: Option<&str>) -> (Map<String, Value>, Self) {

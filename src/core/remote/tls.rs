@@ -17,6 +17,8 @@ use tokio_rustls::rustls::pki_types::{CertificateDer, PrivatePkcs8KeyDer, Server
 use tokio_rustls::rustls::{CertificateError, ClientConfig, DigitallySignedStruct, Error, RootCertStore, ServerConfig, SignatureScheme};
 use tokio_rustls::TlsAcceptor;
 
+use crate::core::system::net::Range;
+
 /// The certificate and its key, in `sharing.json`; made when sharing is first turned on.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -74,6 +76,8 @@ pub(crate) struct Peer {
     pub(crate) address: SocketAddr,
     /// The connection is encrypted with this computer's own certificate.
     pub(crate) encrypted: bool,
+    /// It passes on what others ask, so what it says of them counts: a program on this computer, or an address the person named (`Sharing::proxies`).
+    pub(crate) proxy: bool,
 }
 
 pub(crate) trait Wire: AsyncRead + AsyncWrite + Send + Unpin {}
@@ -87,14 +91,17 @@ pub(crate) struct Entrance {
 
 impl Entrance {
     /// Has to be called in the runtime that answers.
-    pub(crate) fn new(listener: TcpListener, identity: Option<&Identity>) -> Result<Entrance, String> {
+    pub(crate) fn new(listener: TcpListener, identity: Option<&Identity>, proxies: Vec<Range>) -> Result<Entrance, String> {
         let acceptor = identity.map(Identity::acceptor).transpose()?;
         let address = listener.local_addr().map_err(|e| e.to_string())?;
         let (tx, came) = mpsc::channel(64);
         tokio::spawn(async move {
             loop {
                 match listener.accept().await {
-                    Ok((stream, address)) => drop(tokio::spawn(admit(stream, address, acceptor.clone(), tx.clone()))),
+                    Ok((stream, address)) => {
+                        let proxy = address.ip().to_canonical().is_loopback() || proxies.iter().any(|r| r.holds(address.ip()));
+                        tokio::spawn(admit(stream, Peer { address, encrypted: false, proxy }, acceptor.clone(), tx.clone()));
+                    }
                     // out of handles or a connection already gone
                     Err(_) => tokio::time::sleep(Duration::from_millis(100)).await,
                 }
@@ -108,17 +115,17 @@ impl Entrance {
 }
 
 /// Each connection finds out by itself what it is, so a silent one holds up no other.
-async fn admit(stream: TcpStream, address: SocketAddr, acceptor: Option<TlsAcceptor>, tx: mpsc::Sender<(Box<dyn Wire>, Peer)>) {
+async fn admit(stream: TcpStream, peer: Peer, acceptor: Option<TlsAcceptor>, tx: mpsc::Sender<(Box<dyn Wire>, Peer)>) {
     let _ = stream.set_nodelay(true);
     let mut first = [0u8; 1];
     let Ok(Ok(1)) = tokio::time::timeout(SILENT, stream.peek(&mut first)).await else { return };
     if first[0] != HANDSHAKE {
-        let _ = tx.send((Box::new(stream), Peer { address, encrypted: false })).await;
+        let _ = tx.send((Box::new(stream), peer)).await;
         return;
     }
     let Some(acceptor) = acceptor else { return };
     if let Ok(Ok(tls)) = tokio::time::timeout(HANDSHAKE_WAIT, acceptor.accept(stream)).await {
-        let _ = tx.send((Box::new(tls), Peer { address, encrypted: true })).await;
+        let _ = tx.send((Box::new(tls), Peer { encrypted: true, ..peer })).await;
     }
 }
 
@@ -134,7 +141,7 @@ impl Listener for Entrance {
     }
 
     fn local_addr(&self) -> std::io::Result<Peer> {
-        Ok(Peer { address: self.address, encrypted: false })
+        Ok(Peer { address: self.address, encrypted: false, proxy: false })
     }
 }
 

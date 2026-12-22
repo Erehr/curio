@@ -4,6 +4,8 @@ Open libraries of this computer in a browser on your phone, tablet or another co
 
 Sharing is off until you turn it on. While it is off, Curio listens for nothing.
 
+To have libraries available while your computer is off, keep them on a home server. See [Server](server.md).
+
 ## Turn on sharing
 
 1. Open **Settings › Sharing** and turn on **Share libraries**.

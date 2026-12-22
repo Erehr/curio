@@ -27,15 +27,39 @@ fn main() {
     println!("cargo:rerun-if-changed=locales");
     let pseudo = pseudo();
     let web = Path::new("web");
-    if cfg!(feature = "desktop") && std::env::var("CURIO_SKIP_WEB").is_err() && web.join("package.json").exists() {
+    if cfg!(any(feature = "desktop", feature = "server")) && std::env::var("CURIO_SKIP_WEB").is_err() && web.join("package.json").exists() {
         install(web);
         let st = npm().args(["run", "build"]).current_dir(web).env("CURIO_PSEUDO", if pseudo { "1" } else { "0" }).status().expect("npm run build");
         assert!(st.success(), "building the web front end failed");
     }
+    #[cfg(feature = "server")]
+    web_files(pseudo);
     locales();
     version();
     #[cfg(feature = "desktop")]
     tauri_build::build()
+}
+
+/// Lists the built window's files for the server (`server::host`), which has no Tauri to embed them.
+#[cfg(feature = "server")]
+fn web_files(pseudo: bool) {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join(if pseudo { "target/web-dist-debug" } else { "target/web-dist" });
+    println!("cargo:rerun-if-changed={}", root.display());
+    let mut left = vec![root.clone()];
+    let mut out = String::from("&[\n");
+    while let Some(dir) = left.pop() {
+        for e in std::fs::read_dir(&dir).unwrap_or_else(|e| panic!("the window isn't built, {} can't be read: {e}", dir.display())).flatten() {
+            let path = e.path();
+            if path.is_dir() {
+                left.push(path);
+                continue;
+            }
+            let name = path.strip_prefix(&root).unwrap().to_string_lossy().replace('\\', "/");
+            out.push_str(&format!("    ({name:?}, include_bytes!({:?})),\n", path.to_string_lossy()));
+        }
+    }
+    out.push(']');
+    std::fs::write(Path::new(&std::env::var("OUT_DIR").unwrap()).join("web.rs"), out).unwrap();
 }
 
 /// `npm ci` in `dir` when its node_modules is missing, older than its package files, or without vite.

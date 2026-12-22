@@ -573,7 +573,7 @@ function openExternal(url) {
                 <ProgressBar :value="Math.round((r.progress || 0) * 100)" :mode="r.progress == null || r.state === 'importing' || r.probe ? 'indeterminate' : 'determinate'" :show-value="false" class="dl-pbar" />
                 <span class="faint small">{{ progressLabel(r) }}</span>
               </div>
-              <span v-else-if="DL.windowless && r.state === 'waiting' && r.downloader?.kind === 'page'" class="faint small">{{ $t('downloads.needsWindow') }}</span>
+              <span v-else-if="DL.windowless && r.state === 'waiting' && r.downloader?.kind === 'page'" class="faint small">{{ DL.windowless === 'server' ? $t('downloads.needsDesktop') : $t('downloads.needsWindow') }}</span>
               <span v-else-if="r.state === 'ready' && readyMeta(r)" class="faint small">{{ readyMeta(r) }}</span>
               <div v-else-if="r.state === 'done' && r.itemCount > 1" class="dl-multi">
                 <button v-for="it in recordThumbs(r).slice(1)" :key="it.uid" type="button" class="dl-mini-thumb" :title="it.title" @click="revealDownloadedItem(it.uid, r.folder)">

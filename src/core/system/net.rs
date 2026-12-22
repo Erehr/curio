@@ -28,6 +28,28 @@ pub fn is_public(ip: IpAddr) -> bool {
     }
 }
 
+/// An address, or a range of them such as `172.16.0.0/12`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Range(IpAddr, u32);
+
+impl Range {
+    pub fn parse(text: &str) -> Option<Range> {
+        let (ip, bits) = text.trim().split_once('/').map_or((text.trim(), None), |(ip, bits)| (ip, Some(bits)));
+        let ip: IpAddr = ip.parse().ok()?;
+        let most = if ip.is_ipv4() { 32 } else { 128 };
+        let bits = bits.map_or(Some(most), |b| b.parse().ok())?;
+        (bits <= most).then_some(Range(ip, bits))
+    }
+
+    pub fn holds(&self, ip: IpAddr) -> bool {
+        match (self.0, ip.to_canonical()) {
+            (IpAddr::V4(a), IpAddr::V4(b)) => (u32::from(a) ^ u32::from(b)).checked_shr(32 - self.1).unwrap_or(0) == 0,
+            (IpAddr::V6(a), IpAddr::V6(b)) => (u128::from(a) ^ u128::from(b)).checked_shr(128 - self.1).unwrap_or(0) == 0,
+            _ => false,
+        }
+    }
+}
+
 /// This computer's addresses on its networks, the one it uses for the internet first.
 pub fn own_addresses() -> Vec<Ipv4Addr> {
     // connecting a datagram socket sends nothing, it only picks the way out

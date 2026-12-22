@@ -575,15 +575,71 @@ pub fn to_recycle_bin(path: &Path) -> Result<(), String> {
     NSFileManager::defaultManager().trashItemAtURL_resultingItemURL_error(&url, None).map_err(|e| e.localizedDescription().to_string())
 }
 
-/// The desktop's trash, through the standard tool.
+/// The desktop's trash, through the standard tool, or the drive's own where that tool is missing, as on a server.
 #[cfg(all(unix, not(target_os = "macos")))]
 pub fn to_recycle_bin(path: &Path) -> Result<(), String> {
-    let status = std::process::Command::new("gio").arg("trash").arg(path).status().map_err(|e| format!("could not reach the trash: {e}"))?;
-    if status.success() {
-        Ok(())
-    } else {
-        Err("could not move the file to the trash".into())
+    match std::process::Command::new("gio").arg("trash").arg(path).status() {
+        Ok(status) if status.success() => Ok(()),
+        Ok(_) => Err("could not move the file to the trash".into()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => to_drive_trash(path).map_err(|e| format!("could not move the file to the trash: {e}")),
+        Err(e) => Err(format!("could not reach the trash: {e}")),
     }
+}
+
+/// Moves a file into `.Trash-<user>` on its own drive, laid out as freedesktop.org's trash specification has it, so a desktop that sees the drive shows it.
+/// The highest folder that takes the file has it: folders mounted into a container can look like one drive and still not move files between them.
+#[cfg(all(unix, not(target_os = "macos")))]
+fn to_drive_trash(path: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::MetadataExt;
+    let path = std::path::absolute(path)?;
+    let drive = fs::symlink_metadata(&path)?.dev();
+    let trash = format!(".Trash-{}", unsafe { libc::geteuid() });
+    let tops: Vec<&Path> = path.ancestors().skip(1).take_while(|a| fs::metadata(a).is_ok_and(|m| m.dev() == drive)).collect();
+    let mut failed = std::io::Error::from(std::io::ErrorKind::NotFound);
+    for top in tops.into_iter().rev() {
+        match into_trash(&path, top, &top.join(&trash)) {
+            Ok(()) => return Ok(()),
+            Err(e) => failed = e,
+        }
+    }
+    Err(failed)
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn into_trash(path: &Path, top: &Path, trash: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::DirBuilderExt;
+    let (files, info) = (trash.join("files"), trash.join("info"));
+    let moved = (|| {
+        for d in [trash, &files, &info] {
+            fs::DirBuilder::new().mode(0o700).create(d).or_else(|e| if d.is_dir() { Ok(()) } else { Err(e) })?;
+        }
+        let from: Vec<String> = path.strip_prefix(top).unwrap_or(path).components().map(|c| super::net::url_segment(&c.as_os_str().to_string_lossy())).collect();
+        let said = format!("[Trash Info]\nPath={}\nDeletionDate={}\n", from.join("/"), chrono::Local::now().format("%Y-%m-%dT%H:%M:%S"));
+        let name = name_of(path);
+        for n in 1.. {
+            let free = if n == 1 { name.clone() } else { format!("{n}.{name}") };
+            let note = info.join(format!("{free}.trashinfo"));
+            // the note takes the name, so two at once never get the same
+            let mut f = match fs::OpenOptions::new().write(true).create_new(true).open(&note) {
+                Ok(f) => f,
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(e) => return Err(e),
+            };
+            let done = std::io::Write::write_all(&mut f, said.as_bytes()).and_then(|_| fs::rename(path, files.join(&free)));
+            if done.is_err() {
+                let _ = fs::remove_file(&note);
+            }
+            return done;
+        }
+        Ok(())
+    })();
+    if moved.is_err() {
+        // only what is empty goes
+        for d in [&files, &info, &trash.to_path_buf()] {
+            let _ = fs::remove_dir(d);
+        }
+    }
+    moved
 }
 
 /// Send a batch of files to the Recycle Bin in one shell operation when possible, falling back per file on partial failures so valid files still recycle and each failure keeps its exact error.

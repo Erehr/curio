@@ -1,12 +1,11 @@
 //! Sharing libraries with the person's other devices, as Settings › Sharing changes and shows it; `core::remote` does the work.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use serde_json::{json, Value};
 
 use crate::core::remote::router::Hub;
-use crate::core::remote::sharing::{self, Sharing};
+use crate::core::remote::sharing;
 use crate::core::remote::tls;
 use crate::desktop::api_host::AppHost;
 use crate::desktop::{AppState, R};
@@ -29,17 +28,10 @@ pub(super) fn keep_sharing(app: &tauri::AppHandle) {
     app.state::<AppState>().sharer.keep(|| Arc::new(AppHost(host)));
 }
 
-/// Whether some process of Curio's with these settings answers on the port.
-fn answered(s: &Sharing) -> bool {
-    let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(1)).build();
-    let hello = agent.get(&format!("http://127.0.0.1:{}/r/v1/hello", s.port())).call().ok().and_then(|r| r.into_string().ok());
-    hello.and_then(|t| serde_json::from_str::<Value>(&t).ok()).is_some_and(|v| v["id"] == s.hub.as_str())
-}
-
 fn shown(state: &AppState) -> Value {
     let s = sharing::load();
     let problem = state.sharer.problem();
-    let status = if !s.on { "off" } else if state.sharer.serving() || answered(&s) { "on" } else if problem.is_some() { "failed" } else { "starting" };
+    let status = if !s.on { "off" } else if state.sharer.serving() || s.answered() { "on" } else if problem.is_some() { "failed" } else { "starting" };
     let devices: Vec<Value> = s.devices.iter().filter(|d| s.knows(&d.id)).map(|d| json!({"id": d.id, "name": d.name, "added": d.added, "seen": d.seen, "until": d.until})).collect();
     json!({
         "on": s.on, "status": status, "problem": problem, "name": s.name, "shownName": s.shown_name(), "port": s.port(), "network": s.network, "address": s.address,
@@ -62,7 +54,7 @@ pub(super) async fn sharing_settings(app: tauri::AppHandle, state: tauri::State<
                 s.name = name.trim().chars().take(80).collect();
             }
             if let Some(address) = v["address"].as_str() {
-                s.address = clean_address(address)?;
+                s.address = sharing::clean_address(address)?;
             }
             if let Some(port) = v["port"].as_u64() {
                 s.port = Some(port.clamp(1024, 65535) as u16);
@@ -77,29 +69,13 @@ pub(super) async fn sharing_settings(app: tauri::AppHandle, state: tauri::State<
     Ok(shown(&state))
 }
 
-/// The site part of a web address; `https` when the person left that out.
-fn clean_address(given: &str) -> R<String> {
-    let given = given.trim();
-    if given.is_empty() {
-        return Ok(String::new());
-    }
-    let full = if given.contains("://") { given.to_string() } else { format!("https://{given}") };
-    match url::Url::parse(&full) {
-        Ok(u) if matches!(u.scheme(), "http" | "https") && u.host().is_some() => Ok(u.origin().ascii_serialization()),
-        _ => Err(format!("{given} isn't a web address")),
-    }
-}
-
 /// `invite` lets one more device in, `cancel` ends that, and `remove` signs the device `id` out.
 #[tauri::command]
 pub(super) async fn sharing_op(state: tauri::State<'_, AppState>, op: String, id: Option<String>) -> R<Value> {
     match op.as_str() {
         "invite" => {
             let i = sharing::invite()?;
-            let s = sharing::load();
-            // after the #, so it reaches neither a log nor a proxy; Curio on another computer also takes from it which certificate to expect
-            let known = s.fingerprint().map(|f| format!(".{f}")).unwrap_or_default();
-            let links: Vec<Value> = s.addresses().iter().map(|a| format!("{a}/#{}{known}", i.secret)).map(|link| json!({"link": link, "qr": qr(&link)})).collect();
+            let links: Vec<Value> = i.links(&sharing::load()).iter().map(|link| json!({"link": link, "qr": qr(link)})).collect();
             Ok(json!({"code": i.code, "until": i.until, "links": links}))
         }
         "cancel" => sharing::change(|s| {

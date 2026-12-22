@@ -6,7 +6,7 @@ use crate::desktop::protocol::WEB_WINDOW_PREFIX;
 use tauri::Manager;
 use tauri::Emitter;
 use crate::desktop::protocol::browser_args;
-use crate::desktop::config::own_data;
+use crate::desktop::app_windows::own_data;
 use crate::desktop::app_windows::keep_behind;
 
 /// Curio's active light/dark theme, so link thumbnails and link windows match the viewer instead of falling back to the OS theme.

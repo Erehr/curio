@@ -2500,7 +2500,7 @@
     },
     "network": {
       "add": "Add network library",
-      "how": "On the computer with the library, open \"Settings\", then \"Sharing\", and choose \"Add device\". Type the address shown there or paste the sign-in link.",
+      "how": "On the computer with the library, open \"Settings\", then \"Sharing\", and choose \"Add device\". Type the address shown there or paste the sign-in link. On a server, run \"curio-server pair\" instead.",
       "address": "Address or link",
       "connect": "Connect",
       "enterCode": "Type the code shown on {computer}.",
@@ -2512,14 +2512,14 @@
       "notShared": "The computer with this library no longer shares it."
     },
     "remote": {
-      "howTo": "On that computer, open \"Settings\", then \"Sharing\", choose \"Add device\" and type the code shown there.",
+      "howTo": "On that computer, open \"Settings\", then \"Sharing\", choose \"Add device\" and type the code shown there. On a server, run \"curio-server pair\" instead.",
       "code": "Code",
       "thisDevice": "Name of this device",
       "deviceName": "{browser} on {system}",
       "signIn": "Sign in",
       "wrongCode": "That isn't the code shown. {count} try left. | That isn't the code shown. {count} tries left.",
-      "noInvite": "The code is no longer valid. Choose \"Add device\" again for a new one.",
-      "noLibraries": "No libraries are shared yet. Choose them on that computer in \"Settings\", under \"Sharing\".",
+      "noInvite": "The code is no longer valid. Get a new one there.",
+      "noLibraries": "No libraries are shared yet. Choose them on that computer in \"Settings\", under \"Sharing\", or run \"curio-server add-library\" on a server.",
       "notThere": "Not available",
       "refresh": "Refresh",
       "cantOpen": "The library can't be opened",
@@ -4167,7 +4167,7 @@
       "badAddress": "{address} isn't a link or an address",
       "thisComputer": "This is the computer you are on. Its libraries are already in your list.",
       "wrongCode": "That isn't the code shown. {count} try left. | That isn't the code shown. {count} tries left.",
-      "noInvite": "The code is no longer valid. Choose \"Add device\" there again for a new one.",
+      "noInvite": "The code is no longer valid. Get a new one there.",
       "plain": "{address} doesn't pass on that it was asked over https. Set the \"X-Forwarded-Proto\" header there, or use the computer's own address.",
       "lost": "The connection to {computer} ended before it answered, so what you asked for may have been done.",
       "inUse": "A window shows a library of {computer}. Open another library in it or close it first."
@@ -4258,6 +4258,7 @@
     "noSettings": "This downloader has no settings.",
     "moreOptions": "More options are available on the computer with this library.",
     "needsWindow": "Starts when this library is open in Curio's window on the computer.",
+    "needsDesktop": "This plugin downloads through a Curio window, which a server doesn't have.",
     "storedPlain": "Kept unencrypted on this computer.",
     "concurrent": "Max concurrent",
     "startOne": "Start download",

@@ -1,0 +1,21 @@
+# Runs Curio's server as the user `curio`. Docs: https://erehr.github.io/curio/features/libraries/server/
+[Unit]
+Description=Curio server
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=curio
+Environment=CURIO_DATA=/var/lib/curio
+StateDirectory=curio
+StateDirectoryMode=0700
+ExecStart=/usr/local/bin/curio-server serve --network
+# time to finish what is being saved
+TimeoutStopSec=60
+Restart=on-failure
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target

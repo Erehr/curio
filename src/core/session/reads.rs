@@ -354,9 +354,9 @@ pub(crate) fn sidebar(s: &Session, sent: Option<f64>) -> R<serde_json::Value> {
 }
 
 /// Asked for every second or faster, so its counts over a large library must not run on a window's main thread.
-pub(crate) fn status(s: &Session) -> serde_json::Value {
-    // what plugin pages still have to do in the window: thumbnails to draw, files to read
-    let pages = s.with_lib(|l| Ok(l.page_readers())).and_then(|readers| s.read(|db| Ok((db.page_jobs_left()?, db.queue_left(&readers, None, true))))).unwrap_or((0, 0));
+pub(crate) fn status(s: &Session, windowless: bool) -> serde_json::Value {
+    // what plugin pages still have to do in the window: thumbnails to draw, files to read; without one they wait, which is no work under way
+    let pages = if windowless { Ok((0, 0)) } else { s.with_lib(|l| Ok(l.page_readers())).and_then(|readers| s.read(|db| Ok((db.page_jobs_left()?, db.queue_left(&readers, None, true))))) }.unwrap_or((0, 0));
     let g = s.lib.lock();
     match g.as_ref() {
         Some(l) => serde_json::json!({"open": true, "busy": l.busy(), "thumbs": l.thumbs_pending(), "pageThumbs": pages.0, "reads": pages.1, "import": l.import_state(), "jobs": api::jobs::running(), "downloads": l.downloads_summary()}),

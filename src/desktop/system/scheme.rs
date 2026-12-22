@@ -178,7 +178,7 @@ pub(in crate::desktop) fn opened(app: &tauri::AppHandle, urls: Vec<tauri::Url>) 
             start_again(&url);
             continue;
         }
-        let cfg = crate::desktop::config::load_config();
+        let cfg = crate::core::config::load_config();
         if cfg.no_browser_start {
             app.exit(0);
             return;

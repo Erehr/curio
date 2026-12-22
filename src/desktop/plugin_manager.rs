@@ -1,14 +1,14 @@
 //! The plugin list as the window shows it, plugin and tool operations, and jobs.
 
-use crate::desktop::AppConfig;
+use crate::core::config::AppConfig;
 use crate::desktop::AppState;
 use crate::desktop::R;
 use std::path::{Path, PathBuf};
 use crate::core::plugins;
-use crate::desktop::config::plugin_dirs;
-use crate::desktop::config::load_config_pruned;
-use crate::desktop::config::prune_plugin_dirs;
-use crate::desktop::config::load_config;
+use crate::core::config::plugin_dirs;
+use crate::core::config::load_config_pruned;
+use crate::core::config::prune_plugin_dirs;
+use crate::core::config::load_config;
 use crate::desktop::media::media_engine_info;
 
 fn is_linked_external(dir: &Path, cfg: &AppConfig) -> bool {
@@ -148,7 +148,7 @@ pub(super) async fn plugin_op(state: tauri::State<'_, AppState>, op: String, id:
             let pid = loaded.manifest.id;
             let asks = loaded.manifest.permissions;
             let canon = crate::core::system::filesystem::canonical(&d);
-            let dirs = crate::desktop::config::try_update_config(|cfg| {
+            let dirs = crate::core::config::try_update_config(|cfg| {
                 let pruned = prune_plugin_dirs(cfg);
                 let added = !cfg.plugin_dirs.iter().any(|x| crate::core::system::filesystem::canonical(x) == canon);
                 if added {
@@ -170,7 +170,7 @@ pub(super) async fn plugin_op(state: tauri::State<'_, AppState>, op: String, id:
         "remove" => {
             let pid = id.clone().ok_or("id")?;
             let dir = state.with_lib(|l| Ok(l.plugins().iter().find(|p| p.manifest.id == pid).map(|p| p.dir.clone())))?.ok_or("That plugin isn't there")?;
-            let dirs = crate::desktop::config::try_update_config(|cfg| {
+            let dirs = crate::core::config::try_update_config(|cfg| {
                 prune_plugin_dirs(cfg);
                 if !unlink_plugin_dir(&dir, cfg) {
                     return Err("Only externally added plugins can be removed here.".into());
@@ -189,7 +189,7 @@ pub(super) async fn plugin_op(state: tauri::State<'_, AppState>, op: String, id:
             let Some(d) = picked else { return Ok(String::new()) };
             let (folder, pid) = plugins::examples::write_example(&d, &kind)?;
             let canon = crate::core::system::filesystem::canonical(&folder);
-            let dirs = crate::desktop::config::try_update_config(|cfg| {
+            let dirs = crate::core::config::try_update_config(|cfg| {
                 let pruned = prune_plugin_dirs(cfg);
                 let added = !cfg.plugin_dirs.iter().any(|x| crate::core::system::filesystem::canonical(x) == canon);
                 if added {

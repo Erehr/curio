@@ -5,7 +5,7 @@ use std::path::Path;
 use tauri::Manager;
 use crate::core::session::media::MediaError;
 use crate::core::session::routes::{self, byte_range, Found};
-use crate::desktop::config::load_config;
+use crate::core::config::load_config;
 
 /// The only page allowed to read these responses from script.
 #[cfg(windows)]
@@ -149,7 +149,7 @@ pub(super) static MEDIA_BASE: std::sync::OnceLock<String> = std::sync::OnceLock:
 pub(super) fn start_media_server(app: &tauri::AppHandle) {
     let Ok(server) = tiny_http::Server::http("127.0.0.1:0") else { return };
     let port = server.server_addr().to_ip().map(|a| a.port()).unwrap_or(0);
-    let token = crate::desktop::process::new_token();
+    let token = crate::core::library::control::new_token();
     if MEDIA_BASE.set(format!("http://127.0.0.1:{port}/{token}")).is_err() {
         return;
     }

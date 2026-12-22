@@ -20,7 +20,6 @@ mod sharing;
 mod tools;
 mod viewer_page;
 mod api_host;
-mod config;
 mod plugin_pages;
 mod process;
 mod protocol;
@@ -35,7 +34,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::Arc;
 
 use parking_lot::Mutex;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use tauri::Manager;
 
 use crate::core::api;
@@ -153,12 +152,11 @@ use crate::desktop::process::start_control_server;
 use crate::desktop::plugin_pages::serve_plugin;
 use crate::desktop::protocol::serve;
 use crate::desktop::protocol::http_response;
-use crate::desktop::process::new_token;
-use crate::desktop::config::ensure_installation_id;
+use crate::core::library::control::{add_files, new_token};
+use crate::core::config::ensure_installation_id;
 use crate::desktop::process::RELAUNCH_WAIT;
-use crate::desktop::config::load_config;
+use crate::core::config::load_config;
 use crate::desktop::app_windows::build_main_window;
-use crate::desktop::import::add_files;
 use crate::desktop::libraries::open_library_inner;
 use crate::desktop::app_windows::keeps_running;
 
@@ -167,122 +165,6 @@ pub const BACKGROUND_ENV: &str = "CURIO_BACKGROUND";
 
 pub(crate) fn background() -> bool {
     std::env::var_os(BACKGROUND_ENV).is_some()
-}
-
-#[derive(Serialize, Deserialize, Clone)]
-struct AppConfig {
-    #[serde(default)]
-    libraries: Vec<PathBuf>,
-    #[serde(default)]
-    current_library: Option<PathBuf>,
-    #[serde(default)]
-    plugin_dirs: Vec<PathBuf>,
-    #[serde(default)]
-    cache_dir: Option<PathBuf>,
-    /// User-picked CSS file overlaid on the active theme (set only via `pick_theme_file`).
-    #[serde(default)]
-    theme_file: Option<PathBuf>,
-    /// the theme file the window kept in its own settings before `theme_file` was taken over, once
-    #[serde(default)]
-    theme_file_adopted: bool,
-    /// GPU acceleration of the web view (on by default; off adds --disable-gpu, needs restart)
-    #[serde(default = "yes")]
-    gpu: bool,
-    /// The API for scripts and extensions (on by default; every call needs a token)
-    #[serde(default = "yes")]
-    api_enabled: bool,
-    #[serde(default, alias = "mcp_port")]
-    api_port: Option<u16>,
-    #[serde(default)]
-    api_tokens: Vec<api::tokens::ApiToken>,
-    /// MCP at the API's address (off by default)
-    #[serde(default)]
-    mcp_enabled: bool,
-    /// MCP tools turned off in Settings
-    #[serde(default)]
-    mcp_disabled: Vec<String>,
-    /// Downloader handlers switched off in the Downloads window (`"<plugin>/<id>"`)
-    #[serde(default)]
-    disabled_downloaders: Vec<String>,
-    /// Maximum simultaneous active downloads (1 to 6; 3 unless set)
-    #[serde(default)]
-    max_concurrent_downloads: Option<usize>,
-    /// fetch previews of web links (off by default: a scanned link file must not make requests by itself)
-    #[serde(default)]
-    link_previews: bool,
-    /// identifies this computer's installation; made on first start
-    #[serde(default)]
-    installation_id: String,
-    /// closing a library's window keeps it running in the tray (on by default)
-    #[serde(default = "yes")]
-    close_to_tray: bool,
-    /// each library's own icon and colour in the library lists, by its folder
-    #[serde(default)]
-    library_looks: std::collections::BTreeMap<PathBuf, LibraryLook>,
-    /// each library's id, learnt when it was last open, so API callers can name libraries that aren't open
-    #[serde(default)]
-    library_ids: std::collections::BTreeMap<PathBuf, String>,
-    /// `curio://` links from the browser start Curio unless this is set (Settings › API)
-    #[serde(default)]
-    no_browser_start: bool,
-    #[serde(flatten, default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
-    extra: std::collections::BTreeMap<String, serde_json::Value>,
-    /// Known fields whose stored value didn't parse in this build, kept intact on save unless changed.
-    #[serde(skip)]
-    raw_fallbacks: std::collections::BTreeMap<String, serde_json::Value>,
-    /// Token entries from a newer format that didn't parse, kept intact on save.
-    #[serde(skip)]
-    raw_tokens: Vec<serde_json::Value>,
-}
-
-impl Default for AppConfig {
-    fn default() -> Self {
-        Self {
-            libraries: Vec::new(),
-            current_library: None,
-            plugin_dirs: Vec::new(),
-            cache_dir: None,
-            theme_file: None,
-            theme_file_adopted: false,
-            gpu: true,
-            api_enabled: true,
-            api_port: None,
-            api_tokens: Vec::new(),
-            mcp_enabled: false,
-            mcp_disabled: Vec::new(),
-            disabled_downloaders: Vec::new(),
-            max_concurrent_downloads: None,
-            link_previews: false,
-            installation_id: String::new(),
-            close_to_tray: true,
-            library_looks: std::collections::BTreeMap::new(),
-            library_ids: std::collections::BTreeMap::new(),
-            no_browser_start: false,
-            extra: std::collections::BTreeMap::new(),
-            raw_fallbacks: std::collections::BTreeMap::new(),
-            raw_tokens: Vec::new(),
-        }
-    }
-}
-
-impl AppConfig {
-    fn api_port(&self) -> u16 {
-        self.api_port.unwrap_or(api::DEFAULT_PORT)
-    }
-}
-
-#[derive(Serialize, Deserialize, Default, Clone)]
-struct LibraryLook {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    icon: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    color: Option<String>,
-    #[serde(flatten, default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
-    extra: std::collections::BTreeMap<String, serde_json::Value>,
-}
-
-fn yes() -> bool {
-    true
 }
 
 impl std::ops::Deref for AppState {
@@ -420,7 +302,7 @@ pub fn run(mut opts: StartOptions) {
     logging::init_file(&config_dir().join("curio.log"));
     logging::log_panics();
     crate::core::model::set_installation_id(ensure_installation_id());
-    crate::desktop::config::adopt_window_theme_file();
+    crate::desktop::settings::adopt_window_theme_file();
     crate::core::thumbs::links::set_link_previews(load_config().link_previews);
     sort_file_args(&mut opts);
     if opts.headless {

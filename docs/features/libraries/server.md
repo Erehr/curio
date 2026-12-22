@@ -1,0 +1,174 @@
+# Server
+
+`curio-server` keeps libraries on a Linux computer without a desktop, such as a home server or NAS, so they are there while your own computer is off. You open them from other devices: in a browser, or in Curio as [network libraries](sharing.md#open-a-library-of-another-computer).
+
+It is the same Curio without the window. It watches locations, makes thumbnails and backups and finishes downloads even while no device is connected. The library files are the same, so a library can move from your computer to the server and back.
+
+What needs a window isn't available on a server. See [What needs a desktop](#what-needs-a-desktop).
+
+## Install with Docker
+
+The source has everything needed in [`packaging/server/`](https://github.com/Erehr/curio/tree/main/packaging/server). FFmpeg is part of the image.
+
+1. Get the source and open that folder:
+
+    ```bash
+    git clone https://github.com/Erehr/curio.git
+    cd curio/packaging/server
+    mkdir data libraries
+    ```
+
+2. In `compose.yaml` set `CURIO_ADDRESS` to the address devices use to reach the computer, `TZ` to your time zone, and `user` to the user and group that own the folders (`id -u` and `id -g`).
+3. Start it: `docker compose up -d`. The first start builds the image, which takes several minutes.
+4. Make a library, or [bring one](#add-libraries):
+
+    ```bash
+    docker exec curio curio-server add-library /libraries/Photos.curio --new
+    ```
+
+5. Let a device in: `docker exec -it curio curio-server pair`.
+
+Keep these folders apart, so each can be on the drive that suits it:
+
+| In the container | What it is | Where to keep it |
+|---|---|---|
+| `/data` | Settings, sign-ins and plugins | Small. Part of your backup |
+| `/libraries` | The libraries, with their databases and managed files | A drive of the server itself. The database can be damaged on a network share |
+| `/media/…` | Originals that stay where they are, added as [locations](locations.md) | Anywhere, also a network share. Add `:ro` to the line in `compose.yaml` if Curio should never write there |
+
+## Install as a service
+
+1. Unpack `curio-server-<version>-linux-x64.tar.gz` from the [releases](https://github.com/Erehr/curio/releases) and copy the program: `sudo install curio-server /usr/local/bin/`.
+2. Install `ffmpeg` with your package manager. Without it, video and sound have no thumbnails and can't be converted for browsers.
+3. Add a user for it and start the service:
+
+    ```bash
+    sudo useradd --system --home-dir /var/lib/curio curio
+    sudo cp curio-server.service /etc/systemd/system/
+    sudo systemctl enable --now curio-server
+    ```
+
+4. Run the commands below as that user, for example:
+
+    ```bash
+    sudo -u curio curio-server add-library /var/lib/curio/Photos.curio --new --data /var/lib/curio
+    sudo -u curio curio-server pair --data /var/lib/curio
+    ```
+
+The service answers the home network. To put a proxy in front of it instead, remove `--network` from its `ExecStart` line.
+
+## Add libraries
+
+`add-library <folder> --new` makes a library. To move one from your computer:
+
+1. Quit Curio there, so nothing writes to the library any more.
+2. Copy the whole `.curio` folder to the server. The user the server runs as has to own it.
+3. Run `add-library <folder>`. It opens the library once and says if something is wrong with it.
+4. Files that stay outside the library have another path on the server. List the library's locations and point each to its new folder. Tags, ratings and folders stay:
+
+    ```bash
+    curio-server call location.list --library Photos
+    curio-server call location.relocate '{"id": 3, "path": "/media/photos"}' --library Photos
+    ```
+
+Devices may open every library on the server's list. Give a library to one computer at a time: two copies that both change can't be brought together again.
+
+## Commands
+
+The commands work while the server runs. With Docker, put `docker exec curio` in front. Without Docker, name the settings folder with `--data`, or once with the variable `CURIO_DATA`.
+
+| Command | What it does |
+|---|---|
+| `pair` | Shows a link, a QR code and a six-digit code that let one more device in within five minutes |
+| `devices`, `remove-device <device>` | Lists the signed-in devices, or signs one out |
+| `libraries`, `add-library <folder>`, `remove-library <library>` | Lists, adds and removes libraries. Removing one leaves its files alone |
+| `settings <library> [<json>]` | Shows a library's settings, or changes the ones given. The library closes for a moment |
+| `backup <library>`, `backups <library>`, `restore <library> <backup>` | Makes, lists and restores [backups](backup.md) of the database. A backup is also made daily when the library has changed |
+| `call <operation> [<json>]` | Runs an operation of Curio's [API](../../api/index.md) with every permission. Paths are the server's |
+| `status` | Says whether the server answers, and which libraries are open |
+
+For example, this puts backups on another drive and imports what lands in a folder. The folders have to exist, and with Docker they have to be mounted:
+
+```bash
+curio-server settings Photos '{"backup_dir": "/backups", "backup_keep": 30}'
+curio-server settings Photos '{"auto_import": {"enabled": true, "watches": [{"path": "/inbox", "after": "transfer"}]}}'
+```
+
+`auto_import` replaces all watched folders of the library. `after` says what becomes of a file once it is imported: `transfer` moves it into the library, `keep` leaves it where it is.
+
+`curio-server --help` lists the options of `serve`. Each can also be set as a variable, as `compose.yaml` does. An option you take away again is back at its default after the next start.
+
+## Addresses and encryption
+
+Curio on another computer always connects encrypted. A browser does so only through a proxy or VPN with a certificate. Over plain HTTP anyone on the same network could read what is sent, including the sign-in, so use that at home only. See [Security](sharing.md#security).
+
+Curio answers only home networks, VPNs and the computer itself. A proxy in front of it passes on whatever it lets in, so everyone who can reach the proxy can reach the sign-in page.
+
+- **Tailscale** on the same computer: run `tailscale serve --bg 41735` and set `--address` (`CURIO_ADDRESS`) to the `https://….ts.net` address it prints.
+- **Caddy**:
+
+    ```text
+    curio.example.org {
+      reverse_proxy 127.0.0.1:41735
+    }
+    ```
+
+- **nginx**:
+
+    ```nginx
+    server {
+      listen 443 ssl;
+      server_name curio.example.org;
+      ssl_certificate     /etc/ssl/curio.example.org.pem;
+      ssl_certificate_key /etc/ssl/curio.example.org.key;
+      client_max_body_size 64m;
+
+      location / {
+        proxy_pass http://127.0.0.1:41735;
+        proxy_http_version 1.1;
+        proxy_buffering off;
+        proxy_read_timeout 1h;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $http_connection;
+      }
+    }
+    ```
+
+Set `--address` to the proxy's address, so links lead there. When the proxy runs on another computer or in another container, also name it with `--proxy` (`CURIO_PROXY`), as an address or a range such as `172.16.0.0/12`. Otherwise Curio takes an encrypted connection for a plain one: sign-ins end after 30 days and plugin pages don't load. Name only proxies there, since Curio believes what they say about a connection.
+
+## Plugins
+
+Copy a plugin's folder into `plugins` in the data folder and restart the server. It is then on in every library, with the permissions it asks for. Its settings are in `plugin-settings`, which can be copied from the computer where you set them.
+
+## Delete files
+
+Devices move assets to the trash but can't delete them for good. On the server, this empties a library's trash:
+
+```bash
+curio-server call item.purge '{"all": true}' --library Photos
+```
+
+The files then go to a folder named `.Trash-<user id>` on the same drive. Delete what is in it to free the space.
+
+## Update
+
+A newer version upgrades the library's database when it first opens it and keeps a copy of the old one. Afterwards an older Curio may refuse the library, so update the computers that use it too. Open browser pages reload by themselves.
+
+- **Docker**: `git pull`, then `docker compose up -d --build`.
+- **Service**: replace the program and run `sudo systemctl restart curio-server`.
+
+Stopping the server saves what is under way. A device that was sending a file goes on with it after the start.
+
+## What needs a desktop
+
+- Downloader plugins that work through a window, thumbnails and metadata that only a plugin's page can make. They wait, and are made once the library is open in Curio on a computer.
+- Changing the settings of plugins and actions. What was set on a computer keeps working.
+- Curio's API and MCP for other programs. On the server itself use `call`.
+
+## Related guides
+
+- [Other devices](sharing.md): What a device can do, and how it signs in.
+- [Backup](backup.md): What a database backup holds, and what else to back up.
+- [Locations](locations.md): Files that stay where they are.

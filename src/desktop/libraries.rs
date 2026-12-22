@@ -1,10 +1,9 @@
 //! Opening, creating and listing libraries, and the window that shows each: its events forwarded to it.
 
-use crate::desktop::AppConfig;
+use crate::core::config::AppConfig;
 use crate::desktop::R;
 use crate::desktop::AppState;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
 use tauri::{Emitter, Manager};
 use crate::core::api;
 use crate::core::library::instance;
@@ -12,12 +11,13 @@ use crate::core::library::{changes::Changed, LibEvent, Library};
 use crate::core::model::*;
 use crate::core::remote::network::{self, Place};
 use crate::core::said::Said;
+use crate::core::session::events::ToWindow;
 use crate::core::system::app_dirs::{config_dir, data_dir};
 use crate::core::system::logging;
 use crate::desktop::protocol::MEDIA_BASE;
-use crate::desktop::config::plugin_dirs;
-use crate::desktop::config::load_config_pruned;
-use crate::desktop::config::load_config;
+use crate::core::config::plugin_dirs;
+use crate::core::config::load_config_pruned;
+use crate::core::config::load_config;
 use crate::desktop::app_windows::other_holders;
 use crate::desktop::viewer_page::close_viewer_page;
 
@@ -186,48 +186,19 @@ pub(super) fn open_library_inner(app: &tauri::AppHandle, state: &AppState, path:
     std::thread::Builder::new()
         .name("event-forward".into())
         .spawn(move || {
-            let mut batch = ToWindow::default();
+            let app = app2.clone();
+            let mut windows = ToWindow::new(move |event| tell_windows(&app, event));
             api::events::relay(rx, hub, id, names, |ev| {
                 if *app2.state::<AppState>().lib_gen.lock() != gen {
                     return false;
                 }
-                let Some(ev) = ev else {
-                    batch.send_due(&app2);
-                    return true;
-                };
-                match ev {
-                    LibEvent::Changed(c) => {
-                        tell_added(&app2, &root, c);
-                        batch.changed(c);
-                        batch.send_due(&app2);
-                        return true;
-                    }
-                    LibEvent::ThumbReady(id) => {
-                        batch.thumbs.push(*id);
-                        batch.send_due(&app2);
-                        return true;
-                    }
-                    _ => {}
+                if let Some(LibEvent::Changed(c)) = ev {
+                    tell_added(&app2, &root, c);
                 }
-                let notice_target = |m: &Said| -> Option<&'static str> {
+                windows.hear(ev, |m| {
                     let prefs_notice = m.0.first().and_then(|p| p.id.as_deref()).is_some_and(|id| matches!(id.split('.').nth(1), Some("backup" | "maintenance" | "orphans")));
                     (prefs_notice && app2.get_webview_window("prefs").is_some()).then_some("prefs")
-                };
-                let payload = match ev {
-                    LibEvent::Changed(_) | LibEvent::ThumbReady(_) => return true,
-                    LibEvent::Progress(m) => serde_json::json!({"kind": "info", "text": m.text(), "said": m}),
-                    LibEvent::Done(m) => serde_json::json!({"kind": "done", "text": m.text(), "said": m, "target": notice_target(m)}),
-                    LibEvent::Warning(m) => serde_json::json!({"kind": "warn", "text": m.text(), "said": m}),
-                    LibEvent::Error(m) => serde_json::json!({"kind": "error", "text": m.text(), "said": m, "target": notice_target(m)}),
-                    // a location's scan starting or ending: its sidebar row shows it under way
-                    LibEvent::Scan(n) if n.files == 0 || n.done.is_some() => serde_json::json!({"kind": "scan", "location": n.location, "done": n.done.is_some()}),
-                    LibEvent::Scan(_) => return true,
-                    LibEvent::Downloads => serde_json::json!({"kind": "downloads"}),
-                    LibEvent::DownloadCancel(items) => serde_json::json!({"kind": "download-cancel", "items": items}),
-                };
-                // what waits goes first, so the window sees events in order
-                batch.send(&app2);
-                tell_windows(&app2, payload);
+                });
                 true
             })
         })
@@ -239,58 +210,6 @@ pub(super) fn open_library_inner(app: &tauri::AppHandle, state: &AppState, path:
 pub(super) fn tell_windows(app: &tauri::AppHandle, event: serde_json::Value) {
     app.state::<AppState>().feed.tell(&event);
     let _ = app.emit("lib", event);
-}
-
-/// Thumbnails made and changes, for the window, sent together at most every `WINDOW_EVERY`: a large add makes thousands of them in a few seconds, and one event each kept the page busy handling and redrawing.
-struct ToWindow {
-    thumbs: Vec<AssetId>,
-    ids: Vec<AssetId>,
-    changed: bool,
-    structure: bool,
-    requery: bool,
-    reshaped: bool,
-    sent: Instant,
-}
-
-const WINDOW_EVERY: Duration = Duration::from_millis(100);
-
-impl Default for ToWindow {
-    fn default() -> Self {
-        ToWindow { thumbs: vec![], ids: vec![], changed: false, structure: false, requery: false, reshaped: false, sent: Instant::now().checked_sub(WINDOW_EVERY).unwrap_or_else(Instant::now) }
-    }
-}
-
-impl ToWindow {
-    fn changed(&mut self, c: &Changed) {
-        self.changed = true;
-        self.ids.extend(c.all_ids());
-        self.structure |= c.sidebar();
-        self.requery |= c.requery;
-        self.reshaped |= c.reshaped;
-    }
-
-    /// Sends what waits once `WINDOW_EVERY` has passed since the last send: the first after a quiet spell goes at once.
-    fn send_due(&mut self, app: &tauri::AppHandle) {
-        if self.sent.elapsed() >= WINDOW_EVERY {
-            self.send(app);
-        }
-    }
-
-    fn send(&mut self, app: &tauri::AppHandle) {
-        if self.thumbs.is_empty() && !self.changed {
-            return;
-        }
-        if !self.thumbs.is_empty() {
-            tell_windows(app, serde_json::json!({"kind": "thumbs", "ids": std::mem::take(&mut self.thumbs)}));
-        }
-        if self.changed {
-            self.ids.sort_unstable();
-            self.ids.dedup();
-            tell_windows(app, serde_json::json!({"kind": "changed", "ids": std::mem::take(&mut self.ids), "structure": self.structure, "requery": self.requery, "reshaped": self.reshaped}));
-            (self.changed, self.structure, self.requery, self.reshaped) = (false, false, false, false);
-        }
-        self.sent = Instant::now();
-    }
 }
 
 /// A notice of what was just added by a drop on the window, over the API or by Auto-Import; a scan, a copy, a restore and provisional mid-import batches add nothing new to tell of.
@@ -314,21 +233,9 @@ fn tell_added(app: &tauri::AppHandle, root: &Path, c: &Changed) {
     crate::desktop::system::notifications::added(app, crate::core::import::notices::Notice { kind: crate::core::import::notices::Kind::Added, library: root.to_path_buf(), items: items.into_iter().map(|i| i.1).collect(), names: name.into_iter().collect(), folder, folder_id, errors: vec![], of: None, again: vec![] });
 }
 
-/// The libraries on the list, in order, with their ids and looks: what `library.listChanged` is about.
-fn list_of(c: &AppConfig) -> String {
-    let rows: Vec<serde_json::Value> = c.libraries.iter().map(|p| serde_json::json!([p, c.library_ids.get(p), c.library_looks.get(p).map(|l| (&l.icon, &l.color))])).collect();
-    serde_json::to_string(&rows).unwrap_or_default()
-}
-
 /// The one way the library list changes: saved, and every window told when it did.
 pub(super) fn change_list<T>(app: &tauri::AppHandle, f: impl FnOnce(&mut AppConfig) -> R<T>) -> R<T> {
-    let (out, changed) = crate::desktop::config::try_update_config(|cfg| {
-        let before = list_of(cfg);
-        let current = cfg.current_library.clone();
-        let out = f(cfg)?;
-        let changed = list_of(cfg) != before;
-        Ok(((out, changed), changed || cfg.current_library != current))
-    })?;
+    let (out, changed) = crate::core::config::change_list(f)?;
     if changed {
         announce(app, "library.listChanged");
     }

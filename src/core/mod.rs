@@ -3,6 +3,7 @@
 
 pub mod api;
 pub mod archive;
+pub(crate) mod config;
 pub mod consts;
 pub mod db;
 pub mod duplicates;

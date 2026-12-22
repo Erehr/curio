@@ -127,7 +127,7 @@ calls! {
     selection_summary(f, ids: Vec<i64>, sent: Option<f64>) Beside => json(reads::selection_summary(f, &ids, sent)?);
     sidebar(f, sent: Option<f64>) Beside => json(reads::sidebar(f, sent)?);
     // asked for every second or faster
-    status(f) Beside => json(reads::status(f));
+    status(f) Beside => json(reads::status(f, f.host.me().background));
     prioritize_thumbs(f, ids: Vec<i64>) Now => json(reads::prioritize_thumbs(f, &ids)?);
     contributions(f) Beside => json(reads::contributions(f, &f.host.config().disabled_downloaders)?);
     // small JSON files kept with the library
@@ -188,8 +188,8 @@ calls! {
     downloads_list(f, brief: bool, have: Option<HashMap<String, u32>>) Beside => {
         let queue = f.downloads()?;
         let mut list = if brief { queue.brief() } else { queue.list(&have.unwrap_or_default()) };
-        // plugins' pages run in the library's window, so their downloads wait for one
-        list["windowless"] = json!(f.host.me().background);
+        // plugins' pages run in the library's window, so their downloads wait for one, which a server never has
+        list["windowless"] = if f.host.windows() { json!(f.host.me().background) } else { json!("server") };
         json(list)
     };
     downloads_log(f, id: String) Beside => json(f.downloads()?.log_of(&id));

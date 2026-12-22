@@ -1,4 +1,4 @@
-# Every download, built from a tag (v*) or by hand: macOS .dmg for Apple Silicon and Intel (ad-hoc signed, not notarized), the Windows installer and portable zip, and the Linux .deb, .rpm and AppImage.
+# Every download, built from a tag (v*) or by hand: macOS .dmg for Apple Silicon and Intel (ad-hoc signed, not notarized), the Windows installer and portable zip, and the Linux .deb, .rpm, AppImage and server.
 # A tag also drafts its GitHub release, with notes from the typed commit titles since the previous tag and the source of the FFmpeg the downloads carry.
 # FFmpeg is each publisher's newest release build, checked against the SHA-256 it publishes: BtbN's GPL shared build on Windows, Martin Riedl's static GPL builds on macOS; the Linux packages use the distribution's.
 # Run by hand, it can build one platform alone, which saves the private repository's minutes (macOS counts ten times); compiled dependencies are cached between runs.
@@ -273,10 +273,24 @@ jobs:
           npx --yes "$TAURI_CLI" build
           [ ! -e target/web-dist/pseudo.txt ] || { echo "::error::The built window was built for debugging, which a release must not be."; exit 1; }
 
+      # the window is the one just built
+      - name: The server
+        env:
+          CURIO_SKIP_WEB: "1"
+        run: |
+          cargo build --release --locked --no-default-features --features server --bin curio-server
+          v=$(node -p "require('./tauri.conf.json').version")
+          out="target/server/curio-server-$v-linux-x64"
+          mkdir -p "$out"
+          cp target/release/curio-server packaging/server/curio-server.service LICENSE LICENSING.md "$out"
+          strip "$out/curio-server"
+          tar -C target/server -czf "$out.tar.gz" "$(basename "$out")"
+
       - uses: actions/upload-artifact@v7
         with:
           name: curio-linux
           path: |
+            target/server/*.tar.gz
             target/release/bundle/deb/*.deb
             target/release/bundle/rpm/*.rpm
             target/release/bundle/appimage/*.AppImage

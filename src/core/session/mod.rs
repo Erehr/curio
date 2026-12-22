@@ -3,6 +3,7 @@
 
 pub(crate) mod calls;
 pub(crate) mod downloaders;
+pub(crate) mod events;
 pub(crate) mod media;
 pub(crate) mod pages;
 pub(crate) mod reads;

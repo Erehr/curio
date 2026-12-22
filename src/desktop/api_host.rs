@@ -1,11 +1,12 @@
 //! The public API's host in the shell: the `api` command, calls answered by a window, API tokens and the API port.
 
-use crate::desktop::AppConfig;
+use crate::core::config::AppConfig;
 use crate::desktop::app_windows::item_window;
 use crate::desktop::libraries::change_list;
 use crate::desktop::app_windows::spawn_window;
 use crate::desktop::app_windows::raise;
 use crate::desktop::app_windows::show_main;
+use crate::desktop::process::end_holding;
 use crate::desktop::settings::read_ui_settings;
 use crate::desktop::AppState;
 use crate::desktop::R;
@@ -13,15 +14,17 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
+use parking_lot::Mutex;
 use tauri::{Emitter, Manager};
 use crate::core::api;
+use crate::core::library::control::Holds;
 use crate::core::library::instance;
 use crate::core::db::Db;
 use crate::core::remote::{feed::Feed, service::Shares};
 use crate::core::session::Session;
 use crate::core::library::Library;
 use crate::core::system::logging;
-use crate::desktop::config::load_config;
+use crate::core::config::load_config;
 
 pub(super) fn token_json(t: &api::tokens::ApiToken) -> serde_json::Value {
     serde_json::json!({"id": t.id, "name": t.name, "perms": t.perms, "origins": t.origins, "libraries": t.libraries, "created": t.created})
@@ -31,7 +34,7 @@ pub(super) fn token_json(t: &api::tokens::ApiToken) -> serde_json::Value {
 #[tauri::command]
 pub(super) async fn api_token_op(op: String, id: Option<String>, name: Option<String>, perms: Option<Vec<String>>, origins: Option<Vec<String>>, libraries: Option<Vec<String>>) -> R<serde_json::Value> {
     let parse = |list: Option<Vec<String>>| list.map(|l| l.iter().filter_map(|p| api::Perm::parse(p)).filter(|p| api::Perm::FOR_TOKENS.contains(p)).collect::<Vec<_>>());
-    crate::desktop::config::try_update_config(|cfg| {
+    crate::core::config::try_update_config(|cfg| {
         let out = match op.as_str() {
             "create" => {
                 let (t, secret) = api::tokens::make(name.as_deref().unwrap_or(""), parse(perms).unwrap_or_default(), origins.unwrap_or_default(), libraries.unwrap_or_default());
@@ -138,69 +141,7 @@ impl api::Host for AppHost {
             }
             _ => {}
         }
-        change_list(&self.0, |cfg| {
-            Ok(match change {
-                C::Open(p) => p,
-                C::Add { path, id } => {
-                    if !cfg.libraries.contains(&path) {
-                        cfg.libraries.push(path.clone());
-                    }
-                    cfg.library_ids.insert(path.clone(), id);
-                    path
-                }
-                C::Rename(from, name) => {
-                    let to = instance::rename_library(&from, &name)?;
-                    if to == from {
-                        return Ok(to);
-                    }
-                    for p in cfg.libraries.iter_mut().filter(|p| **p == from) {
-                        *p = to.clone();
-                    }
-                    if cfg.current_library.as_deref() == Some(from.as_path()) {
-                        cfg.current_library = Some(to.clone());
-                    }
-                    if let Some(look) = cfg.library_looks.remove(&from) {
-                        cfg.library_looks.insert(to.clone(), look);
-                    }
-                    if let Some(id) = cfg.library_ids.remove(&from) {
-                        cfg.library_ids.insert(to.clone(), id);
-                    }
-                    to
-                }
-                C::Forget(target) => {
-                    if instance::holder(&target).is_some() {
-                        return Err("That library is open. Close its window first.".into());
-                    }
-                    cfg.libraries.retain(|p| p != &target);
-                    cfg.library_looks.remove(&target);
-                    cfg.library_ids.remove(&target);
-                    if cfg.current_library.as_deref() == Some(target.as_path()) {
-                        cfg.current_library = None;
-                    }
-                    target
-                }
-                C::Place(p, before) => {
-                    let Some(from) = cfg.libraries.iter().position(|x| x == &p) else { return Err("That library is not on the list".into()) };
-                    cfg.libraries.remove(from);
-                    let at = before.and_then(|b| cfg.libraries.iter().position(|x| x == &b)).unwrap_or(cfg.libraries.len());
-                    cfg.libraries.insert(at, p.clone());
-                    p
-                }
-                C::Look { path, icon, color } => {
-                    let look = cfg.library_looks.entry(path.clone()).or_default();
-                    if let Some(i) = icon {
-                        look.icon = Some(i).filter(|v| !v.is_empty());
-                    }
-                    if let Some(c) = color {
-                        look.color = Some(c).filter(|v| !v.is_empty());
-                    }
-                    if look.icon.is_none() && look.color.is_none() {
-                        cfg.library_looks.remove(&path);
-                    }
-                    path
-                }
-            })
-        })
+        change_list(&self.0, |cfg| cfg.change_library(change))
     }
 
     fn activity(&self) -> Option<&api::Activity> {
@@ -233,24 +174,41 @@ impl api::Host for AppHost {
     }
 
     fn config(&self) -> api::ApiConfig {
-        let cfg = load_config();
-        let libraries = cfg
-            .libraries
-            .iter()
-            .map(|p| {
-                let look = cfg.library_looks.get(p).cloned().unwrap_or_default();
-                api::KnownLibrary { path: p.clone(), id: cfg.library_ids.get(p).cloned(), icon: look.icon, color: look.color }
-            })
-            .collect();
-        api::ApiConfig { libraries, tokens: cfg.api_tokens, mcp_enabled: cfg.mcp_enabled, mcp_disabled: cfg.mcp_disabled, disabled_downloaders: cfg.disabled_downloaders, current: cfg.current_library }
+        load_config().for_api()
     }
 
     fn add_token(&self, token: api::tokens::ApiToken) -> R<()> {
-        crate::desktop::config::update_config(|cfg| cfg.api_tokens.push(token))
+        crate::core::config::update_config(|cfg| cfg.api_tokens.push(token))
     }
 
     fn drop_token(&self, id: &str) {
-        let _ = crate::desktop::config::update_config(|cfg| cfg.api_tokens.retain(|t| t.id != id));
+        let _ = crate::core::config::update_config(|cfg| cfg.api_tokens.retain(|t| t.id != id));
+    }
+}
+
+impl Holds for AppHost {
+    fn service_port(&self) -> &Mutex<Option<u16>> {
+        &self.0.state::<AppState>().inner().service
+    }
+
+    fn ending(&self) -> bool {
+        self.0.state::<AppState>().ending.load(Ordering::Relaxed)
+    }
+
+    fn release(&self) -> bool {
+        end_holding(&self.0, Duration::ZERO)
+    }
+
+    fn quit(&self) {
+        self.0.exit(0);
+    }
+
+    fn show(&self) {
+        let _ = show_main(&self.0);
+    }
+
+    fn changed_elsewhere(&self, event: &serde_json::Value) {
+        let _ = self.0.emit("event", event);
     }
 }
 

@@ -13,8 +13,7 @@ use crate::core::remote::network::Place;
 use crate::desktop::process::HOLDING;
 use crate::desktop::process::RELAUNCH_WAIT;
 use crate::desktop::protocol::browser_args;
-use crate::desktop::config::own_data;
-use crate::desktop::config::load_config;
+use crate::core::config::load_config;
 use crate::desktop::libraries::library_title;
 use crate::desktop::network::name_of;
 use crate::desktop::settings::saved_look;
@@ -380,7 +379,7 @@ pub(super) fn show_main(app: &tauri::AppHandle) -> R<()> {
     }
     if let Some(p) = st.db_path.read().as_ref().and_then(|p| p.parent()) {
         let p = p.to_path_buf();
-        let _ = crate::desktop::config::update_config(|cfg| cfg.current_library = Some(p));
+        let _ = crate::core::config::update_config(|cfg| cfg.current_library = Some(p));
     }
     crate::desktop::system::tray::start(app);
     Ok(())
@@ -541,4 +540,12 @@ pub(super) fn open_secondary_window(app: &tauri::AppHandle, label: String, url: 
     configure_webview(&built);
     reveal_fallback(&built);
     Ok(())
+}
+
+/// In portable mode the web view keeps its storage in the portable folder too.
+pub(super) fn own_data<'a, R: tauri::Runtime, M: tauri::Manager<R>>(b: tauri::WebviewWindowBuilder<'a, R, M>) -> tauri::WebviewWindowBuilder<'a, R, M> {
+    match crate::core::system::app_dirs::webview_dir() {
+        Some(d) => b.data_directory(d),
+        None => b,
+    }
 }

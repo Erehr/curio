@@ -9,7 +9,7 @@ use crate::core::library::{changes::Changed, settings::LibrarySettings, changes:
 use crate::core::system::app_dirs::config_dir;
 use crate::desktop::api_host::token_json;
 use crate::desktop::api_host::claim_api_port;
-use crate::desktop::config::load_config;
+use crate::core::config::load_config;
 use crate::desktop::media::media_engine_info;
 
 /// The window settings as this process last read or wrote them; another library's process may have saved others since.
@@ -40,6 +40,21 @@ pub(super) async fn ui_settings_changed() -> R<Option<serde_json::Value>> {
 
 pub(crate) fn read_ui_settings() -> Option<String> {
     std::fs::read_to_string(config_dir().join("ui-settings.json")).ok()
+}
+
+/// Earlier versions kept the theme file's path in the window's own settings; it is taken over once, as the app starts and before any window could change those, since only a file dialog sets it now.
+pub(super) fn adopt_window_theme_file() {
+    let _ = crate::core::config::try_update_config(|cfg| {
+        if cfg.theme_file_adopted {
+            return Ok(((), false));
+        }
+        cfg.theme_file_adopted = true;
+        if cfg.theme_file.is_none() {
+            let ui: serde_json::Value = read_ui_settings().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+            cfg.theme_file = ui["themeFile"].as_str().filter(|p| !p.is_empty()).map(std::path::PathBuf::from).filter(|p| p.is_file());
+        }
+        Ok(((), true))
+    });
 }
 
 #[tauri::command]
@@ -104,7 +119,7 @@ pub(super) async fn app_config(app: tauri::AppHandle, state: tauri::State<'_, Ap
             None
         };
         let mut link_previews_turned_on = false;
-        let cfg = crate::desktop::config::try_update_config(|cfg| {
+        let cfg = crate::core::config::try_update_config(|cfg| {
             if let Some(g) = v["gpu"].as_bool() {
                 cfg.gpu = g;
             }

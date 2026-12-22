@@ -31,7 +31,7 @@ use crate::core::remote::pages::{BASE, MAX_WRITE};
 use crate::core::remote::service::{gzip, takes_gzip, TOKEN};
 use crate::core::remote::sharing::{self, Device, Refused, Sharing};
 use crate::core::remote::tls::{Entrance, Peer};
-use crate::core::system::{app_dirs, logging, net};
+use crate::core::system::{logging, net};
 
 /// A process that can give other devices the window.
 pub(crate) trait Hub: api::Host {
@@ -69,6 +69,7 @@ pub(crate) struct Sharer {
 struct Serving {
     port: u16,
     network: bool,
+    proxies: Vec<String>,
     runtime: Option<tokio::runtime::Runtime>,
     _lock: File,
 }
@@ -91,7 +92,7 @@ impl Sharer {
             s = sharing::load();
         }
         let mut serving = self.serving.lock();
-        if serving.as_ref().is_some_and(|r| !s.on || r.port != s.port() || r.network != s.network) {
+        if serving.as_ref().is_some_and(|r| !s.on || r.port != s.port() || r.network != s.network || r.proxies != s.proxies) {
             serving.take();
         }
         if !s.on {
@@ -100,14 +101,14 @@ impl Sharer {
         if !s.on || serving.is_some() {
             return;
         }
-        let Some(lock) = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(app_dirs::config_dir().join("sharing.lock")).ok().filter(|f| f.try_lock().is_ok()) else {
+        let Some(lock) = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(sharing::lock_path()).ok().filter(|f| f.try_lock().is_ok()) else {
             *self.problem.lock() = None;
             return;
         };
         match start(host(), &s) {
             Ok(runtime) => {
                 logging::info(&format!("sharing on port {}{}", s.port(), if s.network { ", with the network" } else { "" }));
-                *serving = Some(Serving { port: s.port(), network: s.network, runtime: Some(runtime), _lock: lock });
+                *serving = Some(Serving { port: s.port(), network: s.network, proxies: s.proxies.clone(), runtime: Some(runtime), _lock: lock });
                 *self.problem.lock() = None;
             }
             Err(e) => {
@@ -118,6 +119,12 @@ impl Sharer {
                 *last = Some(e);
             }
         }
+    }
+
+    /// Ends what devices have open and answers no more.
+    #[cfg(feature = "server")]
+    pub(crate) fn stop(&self) {
+        self.serving.lock().take();
     }
 
     pub(crate) fn serving(&self) -> bool {
@@ -187,7 +194,7 @@ fn start(host: Arc<dyn Hub>, s: &Sharing) -> Result<tokio::runtime::Runtime, Str
         .with_state(shared.clone());
     let entrance = {
         let _in = runtime.enter();
-        Entrance::new(tokio::net::TcpListener::from_std(listener).map_err(|e| e.to_string())?, s.identity.as_ref())?
+        Entrance::new(tokio::net::TcpListener::from_std(listener).map_err(|e| e.to_string())?, s.identity.as_ref(), s.proxies.iter().filter_map(|p| net::Range::parse(p)).collect())?
     };
     runtime.spawn(async move {
         if let Err(e) = axum::serve(entrance, app.into_make_service_with_connect_info::<Peer>()).await {
@@ -319,9 +326,9 @@ pub(super) fn text<'a>(h: &'a HeaderMap, name: impl header::AsHeaderName) -> Opt
     h.get(name).and_then(|v| v.to_str().ok())
 }
 
-/// What a proxy on this computer says of the connection it passes on; anyone else could make it up.
+/// What a proxy says of the connection it passes on; anyone else could make it up.
 fn forwarded<'a>(h: &'a HeaderMap, peer: &Peer, name: &'static str) -> Option<&'a str> {
-    text(h, name).filter(|_| peer.address.ip().is_loopback()).map(|v| v.split(',').next().unwrap_or("").trim())
+    text(h, name).filter(|_| peer.proxy).map(|v| v.split(',').next().unwrap_or("").trim())
 }
 
 fn encrypted(h: &HeaderMap, peer: &Peer) -> bool {
