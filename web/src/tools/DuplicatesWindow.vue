@@ -28,7 +28,7 @@ import AppImageCompare from '../shared/AppImageCompare.vue'
 import ToolPage from './ToolPage.vue'
 import ToolThumbnail from './ToolThumbnail.vue'
 import { asJob, closeTool, itemsOf, loadRows, rows as gridRows } from './tools.js'
-import { WAYS, RANGE, KEEP_RULES, SORTS, complete, findArgs, prepare, without, keeper, freed, removed, settleArgs, matchInfo, relation, dateText } from './duplicatesEngine.js'
+import { WAYS, RANGE, KEEP_RULES, SORTS, complete, findArgs, prepare, isOptional, without, keeper, freed, removed, settleArgs, matchInfo, relation, dateText } from './duplicatesEngine.js'
 
 // The duplicate finder: where to look and the ways to compare in the side column, the groups found beside the active one with its members compared, and moving the copies to the trash in the footer.
 const title = (way) => t(`tools.duplicates.ways.${way}.title`)
@@ -283,6 +283,11 @@ function setKeep(g, i) {
   if (focus.value === i) focus.value = null
   bump()
 }
+function setIncluded(g, on) {
+  g.include = on
+  g.touched = true
+  bump()
+}
 function applyRule(rule, folderId = keepFolder.value?.id) {
   for (const g of groups.value) {
     g.keep = keeper(g, rule, folderId)
@@ -498,7 +503,7 @@ const groupRows = computed(() => {
     const f = freed(g)
     const m = matchInfo(g)
     const matchLabel = m.way === 'content' ? t('tools.duplicates.group.identical') : m.way === 'primary' ? t('tools.duplicates.group.primary') : t(`tools.duplicates.group.${m.way}`, { percent: percent(m.score) })
-    return { key: g.key, g, keepId: g.members[g.keep].id, name: g.members[g.keep].item?.name || '', matchLabel, copies: g.members.length.toLocaleString(), freedLabel: f.bytes ? sizeText(f.bytes) : '—' }
+    return { key: g.key, g, keepId: g.members[g.keep].id, name: g.members[g.keep].item?.name || '', matchLabel, copies: g.members.length.toLocaleString(), freedLabel: g.include && f.bytes ? sizeText(f.bytes) : '—', optional: isOptional(g), included: g.include }
   })
 })
 const selectedRow = computed(() => groupRows.value.find((r) => r.key === current.value?.key) || null)
@@ -757,6 +762,7 @@ const fraction = (p) => (p.total ? Math.round((p.done / p.total) * 100) : 0)
               <Column header="" :style="{ width: '3.7rem' }" :header-style="{ width: '3.7rem' }">
                 <template #body="{ data: r }">
                   <div class="dup-actions">
+                    <span v-if="r.optional" v-tooltip.bottom="$t('tools.duplicates.results.include')" class="dup-include" @click.stop><Checkbox :model-value="r.included" binary :aria-label="$t('tools.duplicates.results.include')" @update:model-value="(v) => setIncluded(r.g, v)" /></span>
                     <Button severity="secondary" text size="small" v-tooltip.bottom="$t('tools.duplicates.results.skip')" :aria-label="$t('tools.duplicates.results.skip')" @click.stop="skip(r.g)"><template #icon><AppIcon name="x" :size="15" /></template></Button>
                   </div>
                 </template>
@@ -874,6 +880,7 @@ const fraction = (p) => (p.total ? Math.round((p.done / p.total) * 100) : 0)
 .duplicates-tool .dup-cell-item { display: flex; flex-direction: column; gap: calc(0.14rem * var(--g)); min-width: 0; }
 .duplicates-tool .dup-title { font-weight: 500; min-width: 0; max-width: 100%; }
 .duplicates-tool .dup-actions { display: flex; align-items: center; justify-content: flex-end; }
+.duplicates-tool .dup-include { display: inline-flex; }
 .duplicates-tool .detail { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; container-type: inline-size; container-name: dup-detail; }
 .duplicates-tool .detail-head { display: flex; align-items: center; gap: calc(0.42rem * var(--g)); padding: calc(0.56rem * var(--g)) calc(0.98rem * var(--g)); border-bottom: 1px solid var(--border); }
 .duplicates-tool .detail-back { display: none; flex: none; }

@@ -3840,7 +3840,8 @@
         "left": "Left as they were: {list}."
       },
       "results": {
-        "skip": "Skip"
+        "skip": "Skip",
+        "include": "Include when trashing duplicates"
       },
       "group": {
         "identical": "Identical",

@@ -3784,7 +3784,8 @@
         "left": "已保留原样：{list}。"
       },
       "results": {
-        "skip": "跳过"
+        "skip": "跳过",
+        "include": "移入回收站时包含此组"
       },
       "group": {
         "identical": "相同",

@@ -31,7 +31,7 @@ Turn on any combination of Curio's six comparison methods:
 
 | Method | How it compares | Scope |
 |---|---|---|
-| **Identical assets** | Full BLAKE3 hash for files sharing an exact byte size | **Finds:** Exact byte-for-byte copies under any filename or extension. Copies with different [grouped files](../organize/grouped-files.md) are labeled **Same main file, different grouped files** and left out of **Trash duplicates** until you include them.<br>**Skips:** Re-encoded or edited copies. |
+| **Identical assets** | Full BLAKE3 hash for files sharing an exact byte size | **Finds:** Exact byte-for-byte copies under any filename or extension. Copies with different [grouped files](../organize/grouped-files.md) are labeled **Same main file, different grouped files** and left out of **Trash duplicates** until you check them in the list.<br>**Skips:** Re-encoded or edited copies. |
 | **Similar images** | Perceptual thumbnail fingerprint (DCT hash, gradient hash and quarter-color balance) | **Finds:** Resized, recompressed and format-converted images.<br>**Skips:** Crops, rotations, mirrors, recolored edits or different aspect ratios. |
 | **Similar thumbnails** | Perceptual thumbnail fingerprint across all formats (images, videos, books, comics, PDFs, fonts, 3D models, archives and links) | **Finds:** Copies, re-encodes or editions sharing a matching thumbnail. Restricts to matching file extensions by default (**Same file extension only**).<br>**Skips:** Crops, rotations, mirrors, recolored edits or assets without thumbnails. |
 | **Similar videos** | Six sampled frames spread across the clip (requires FFmpeg) | **Finds:** Same clip at different resolutions, bitrates or containers.<br>**Skips:** Heavily trimmed or re-edited cuts. |
