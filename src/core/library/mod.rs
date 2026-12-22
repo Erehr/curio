@@ -428,14 +428,16 @@ impl Library {
         let shutdown = Arc::new(AtomicBool::new(false));
         let thumbq = Arc::new(ThumbQueue { inner: Mutex::new(TQ::default()), cv: Condvar::new() });
 
+        // opened before the first thread starts, as nothing would end the threads of a library that then fails to open
+        let workers = settings.thumb_workers.max(1);
+        let (dbw, dbs, dbm) = (Db::open(&paths.db)?, Db::open(&paths.db)?, Db::open(&paths.db)?);
+        let thumb_dbs = (0..workers).map(|_| Db::open(&paths.db)).collect::<DbResult<Vec<Db>>>()?;
         {
             let ctx = ctx.clone();
-            let dbw = Db::open(&paths.db)?;
             std::thread::Builder::new().name("writer".into()).spawn(move || writer_loop(dbw, w_rx, ctx)).map_err(|e| e.to_string())?;
         }
         {
             let ctx = ctx.clone();
-            let dbs = Db::open(&paths.db)?;
             let s_tx2 = s_tx.clone();
             let sd = shutdown.clone();
             std::thread::Builder::new()
@@ -443,9 +445,8 @@ impl Library {
                 .spawn(move || scanner_loop(dbs, s_rx, s_tx2, ctx, sd))
                 .map_err(|e| e.to_string())?;
         }
-        for i in 0..settings.thumb_workers.max(1) {
+        for (i, dbt) in thumb_dbs.into_iter().enumerate() {
             let ctx = ctx.clone();
-            let dbt = Db::open(&paths.db)?;
             let q = thumbq.clone();
             let w = w_tx.clone();
             let sd = shutdown.clone();
@@ -456,7 +457,6 @@ impl Library {
         }
         {
             let ctx = ctx.clone();
-            let dbm = Db::open(&paths.db)?;
             let w = w_tx.clone();
             let sd = shutdown.clone();
             std::thread::Builder::new().name("metadata".into()).spawn(move || meta_loop(dbm, w, ctx, sd)).map_err(|e| e.to_string())?;
