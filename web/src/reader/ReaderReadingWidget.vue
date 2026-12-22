@@ -13,6 +13,7 @@ import { asset, fieldValues } from '../library/itemSelectors.js'
 import { addDate, dateFieldValue, parseDates, today } from './readstate.js'
 import { t } from './readerText.js'
 
+const PLACE = ['page', 'pages', 'cfi', 'fraction', 'chapter']
 const STATES = ['unread', 'want', 'reading', 'finished', 'dropped']
 const kept = ref({})
 const editing = ref(null)
@@ -43,10 +44,13 @@ const whereText = computed(() => {
 })
 
 let loadSeq = 0
+let keptOf = null
 async function loadKept() {
   const id = asset.value?.id
-  if (!id) return (kept.value = {})
   const seq = ++loadSeq
+  if (id !== keptOf) kept.value = {}
+  keptOf = id
+  if (!id) return
   const v = await call('reader_state_get', { id }).catch(() => null)
   if (seq === loadSeq) kept.value = v || {}
 }
@@ -65,17 +69,20 @@ const fromIso = (iso) => {
 }
 const formatDay = (iso) => iso.replaceAll('-', '/')
 
+/** Takes the kept place off an item. Its bookmarks and view, which the open reader saves without telling this widget, are read anew so they stay as they are. */
+async function forgetPlace(id) {
+  const now = await call('reader_state_get', { id }).catch(() => null)
+  if (!now) return
+  const rest = Object.fromEntries(Object.entries(now).filter(([k]) => !PLACE.includes(k)))
+  if (Object.keys(rest).length === Object.keys(now).length) return
+  await call('reader_state_set', { id, value: Object.keys(rest).length ? rest : null }).catch(() => {})
+  if (id === keptOf) kept.value = rest
+}
+
 async function setState(next) {
   const id = asset.value?.id
   if (!id || next === state.value) return
-  if (next !== 'reading') {
-    const { page, pages, cfi, fraction, chapter, ...rest } = kept.value || {}
-    void page; void pages; void cfi; void fraction; void chapter
-    if (kept.value && (page != null || cfi != null || fraction != null || chapter != null)) {
-      await call('reader_state_set', { id, value: Object.keys(rest).length ? rest : null }).catch(() => {})
-      kept.value = rest
-    }
-  }
+  if (next !== 'reading') await forgetPlace(id)
   const fields = { read_state: next === 'unread' ? null : next }
   if (next === 'unread' || next === 'want') fields.read_progress = null
   else if (next === 'finished') {
