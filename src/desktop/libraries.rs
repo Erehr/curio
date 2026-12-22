@@ -48,6 +48,8 @@ pub(super) fn library_title(path: &Path) -> String {
 pub(super) fn close_library_inner(app: &tauri::AppHandle, state: &AppState) {
     let _one = state.switching.lock();
     close_open_library(app, state);
+    // the window goes back to its start page
+    let _ = app.emit("library-switched", "");
 }
 
 /// Closes what is open, for a caller that holds `switching`.
