@@ -57,6 +57,7 @@ pub(super) fn serve_file_for(path: &Path, mime: &str, range: Option<&str>, origi
             .status(416)
             .header("Content-Range", format!("bytes */{len}"))
             .header("Access-Control-Allow-Origin", origin)
+            .header("Access-Control-Expose-Headers", "Content-Range")
             .body(Vec::new())
             .unwrap_or_else(|_| tauri::http::Response::new(Vec::new()))
     };
@@ -79,7 +80,8 @@ pub(super) fn serve_file_for(path: &Path, mime: &str, range: Option<&str>, origi
                 .header("Accept-Ranges", "bytes")
                 .header("Content-Range", format!("bytes {start}-{end}/{len}"))
                 .header("Content-Length", buf.len().to_string())
-                .header("Access-Control-Allow-Origin", origin);
+                .header("Access-Control-Allow-Origin", origin)
+                .header("Access-Control-Expose-Headers", "Content-Range");
             if sandbox_csp {
                 b = b.header("Content-Security-Policy", routes::FILE_POLICY);
             }

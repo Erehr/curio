@@ -19,7 +19,8 @@ export class RangeFile {
   static async open(url, name, size) {
     if (!size) {
       const r = await fetch(url, { headers: { Range: 'bytes=0-0' } })
-      size = Number(r.headers.get('Content-Range')?.split('/')[1]) || Number(r.headers.get('Content-Length')) || 0
+      // the length of an answer in part is that of the part
+      size = Number(r.headers.get('Content-Range')?.split('/')[1]) || (r.status === 200 && Number(r.headers.get('Content-Length'))) || 0
       await r.body?.cancel()
     }
     return new RangeFile(url, size, name)
