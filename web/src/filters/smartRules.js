@@ -143,7 +143,8 @@ function defaultUnit(type) {
   return type === 'size' ? 'MB' : type === 'duration' ? 'sec' : type === 'date' ? 'days' : ''
 }
 
-const quote = (v) => JSON.stringify(String(v))
+/** A text as the query language takes it: in quotes, with a backslash before a quote or another backslash, and everything else as it is. */
+export const quote = (v) => `"${String(v).replace(/[\\"]/g, '\\$&')}"`
 /** One word or "quoted phrase" looked for everywhere: the full-text index, and folder names and extensions, which it doesn't hold. */
 export function wordClause(raw) {
   const w = quote(String(raw).replace(/^"|"$/g, ''))
@@ -264,20 +265,16 @@ function wrapped(t) {
 }
 
 // the last WITH, as a value before it may hold the word
-const WITH_RANGE = /^(.+)\s+WITH\s+([\w.]+)\s+(?:BETWEEN\s+(-?[\d.]+)\s+AND\s+(-?[\d.]+)|>=\s*(-?[\d.]+)|<=\s*(-?[\d.]+))$/i
-const CLAUSE = /^([\w.]+)\s+(IS NOT EMPTY|IS EMPTY|NOT CONTAINS|CONTAINS|STARTS WITH|ENDS WITH|MATCHES|WITHIN|BETWEEN|!=|<=|>=|=|<|>|~)\s*(.*)$/i
+const WITH_RANGE = /^(.+)\s+WITH\s+([\w.]+)\s+(?:BETWEEN\s+(-?[\d.]+)\s+AND\s+(-?[\d.]+)|>=\s*(-?[\d.]+)|<=\s*(-?[\d.]+))$/is
+const CLAUSE = /^([\w.]+)\s+(IS NOT EMPTY|IS EMPTY|NOT CONTAINS|CONTAINS|STARTS WITH|ENDS WITH|MATCHES|WITHIN|BETWEEN|!=|<=|>=|=|<|>|~)\s*(.*)$/is
 const ALIASES = { tags: 'tag', folders: 'folder', stars: 'rating', note: 'annotation', type: 'ext', media: 'kind', source: 'url', colour: 'color' }
 
+const STRING = String.raw`"(?:[^"\\]|\\[\s\S])*"`
+const QUOTED = new RegExp(`^${STRING}$`)
 function unquote(v) {
   const t = v.trim()
-  if (t.startsWith('"')) {
-    try {
-      return JSON.parse(t)
-    } catch {
-      return null
-    }
-  }
-  return t
+  if (!t.startsWith('"')) return t
+  return QUOTED.test(t) ? t.slice(1, -1).replace(/\\([\s\S])/g, '$1') : null
 }
 
 /** A number with its unit: "5mb" into 5 and MB. */
@@ -349,7 +346,6 @@ function clauseToRule(text, props) {
 const NEGATED = { '=': '!=', '!=': '=', CONTAINS: 'NOT CONTAINS', 'NOT CONTAINS': 'CONTAINS', 'IS EMPTY': 'IS NOT EMPTY', 'IS NOT EMPTY': 'IS EMPTY', IN: 'HAS NONE', 'HAS NONE': 'IN' }
 // a list's operator, and how each of its items reads as a row
 const LISTS = { IN: ['=', 'any'], 'NOT IN': ['!=', 'all'], 'HAS ANY': ['=', 'any'], 'HAS ALL': ['=', 'all'], 'HAS NONE': ['!=', 'all'] }
-const STRING = String.raw`"(?:[^"\\]|\\.)*"`
 const WORDS = new RegExp(String.raw`^(${STRING})\s+OR\s+folder\s+CONTAINS\s+\1\s+OR\s+ext\s+CONTAINS\s+\1$`, 'i')
 const LONE = new RegExp(`^(${STRING})$`)
 
@@ -377,12 +373,7 @@ function listItems(text) {
 function wordsRule(t) {
   const m = t.match(WORDS) || t.match(LONE)
   if (!m) return null
-  let w
-  try {
-    w = JSON.parse(m[1])
-  } catch {
-    return null
-  }
+  const w = unquote(m[1])
   return { prop: TEXT_PROP[0], op: 'CONTAINS', value: /\s/.test(w) ? `"${w}"` : w, value2: '', unit: '' }
 }
 

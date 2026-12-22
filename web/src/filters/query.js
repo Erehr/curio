@@ -3,7 +3,7 @@ import { call } from '../platform/ipc.js'
 import { language, t } from '../shared/i18n.js'
 import { S, COLOR_ACCURACY } from '../app/state.js'
 import { run } from '../app/notify.js'
-import { fieldName, wordClause, wordsOf, pairedField, withRange } from './smartRules.js'
+import { fieldName, quote, wordClause, wordsOf, pairedField, withRange } from './smartRules.js'
 
 // ------------------------------------------------------------------ queries
 
@@ -11,12 +11,12 @@ const RATIOS = { '4:3': 4 / 3, '16:9': 16 / 9 }
 const ratioCond = (r, t = S.startup.ratioTolerance) => `(aspect >= ${(r - t).toFixed(4)} AND aspect <= ${(r + t).toFixed(4)})`
 const anyOf = (list) => (list.length > 1 ? `(${list.join(' OR ')})` : list[0])
 
-const quoted = (list) => list.map((t) => JSON.stringify(String(t))).join(', ')
+const quoted = (list) => list.map(quote).join(', ')
 
 // An extension row can mean the whole extension ("webp") or only its still ("webp:s") or moving ("webp:a") files.
 function extCond(v) {
   const [e, part] = String(v).split(':')
-  const x = `ext = ${JSON.stringify(e)}`
+  const x = `ext = ${quote(e)}`
   return part === 'a' ? `(${x} AND animated = 1)` : part === 's' ? `(${x} AND animated = 0)` : x
 }
 
@@ -111,7 +111,7 @@ export function filterQuery(except = null) {
     if (c.op === 'empty') p.push(`${name} IS EMPTY`)
     else if (c.op === 'notempty') p.push(`${name} IS NOT EMPTY`)
     else if (c.value !== '' && c.value != null) {
-      const v = /^-?\d+(\.\d+)?$/.test(String(c.value)) ? c.value : JSON.stringify(String(c.value))
+      const v = /^-?\d+(\.\d+)?$/.test(String(c.value)) ? c.value : quote(c.value)
       p.push(`${name} ${c.op} ${v}`)
     }
   }
@@ -133,8 +133,8 @@ export function filterQuery(except = null) {
 // commas separate keywords except inside quotes
 const keywords = (s) => (String(s || '').match(/"[^"]*"|[^,]+/g) || []).map((t) => t.replace(/"/g, '').trim()).filter(Boolean)
 // "red, blue" finds either word
-const containsAny = (key, s) => anyOf(keywords(s).map((k) => `${key} CONTAINS ${JSON.stringify(k)}`))
-const fieldLit = (v) => (typeof v === 'number' ? String(v) : JSON.stringify(String(v)))
+const containsAny = (key, s) => anyOf(keywords(s).map((k) => `${key} CONTAINS ${quote(k)}`))
+const fieldLit = (v) => (typeof v === 'number' ? String(v) : quote(v))
 
 /** How a field's own filter asks, unless Settings says otherwise: numbers by range, words from a list, long text by what it contains. */
 export function filterKindOf(field) {
@@ -264,7 +264,7 @@ export function scopedSearch(text) {
   const groups = terms.map((term) => {
     // everything ticked: the fast full-text index, plus what it doesn't hold
     if (all) return wordClause(term)
-    const w = JSON.stringify(term)
+    const w = quote(term)
     const parts = [...chosen, ...fields].map((k) => `${k} CONTAINS ${w}`)
     return `(${parts.join(' OR ')})`
   })

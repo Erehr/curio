@@ -5,6 +5,7 @@ import { S } from '../app/state.js'
 import { ensureItems, requestSearch } from '../library/results.js'
 import { resetFilters, setScope } from '../library/navigation.js'
 import { search } from '../platform/ipc.js'
+import { quote } from '../filters/smartRules.js'
 import { KIND_ICON, thumbOf } from '../formats/index.js'
 import AppIcon from '../shared/AppIcon.vue'
 
@@ -36,7 +37,7 @@ watch(names, async (list) => {
     return
   }
   busy.value = true
-  const text = `tag IN (${list.map((n) => JSON.stringify(n)).join(', ')}) AND rating >= 1`
+  const text = `tag IN (${list.map(quote).join(', ')}) AND rating >= 1`
   const r = await search({ scope: 'all', scope_id: 0, scope_ids: [], scope_path: '', history: '', text, sort_key: 'rating', sort_field: '', descending: true, subfolders: false }).catch(() => null)
   if (mine !== seq) return
   busy.value = false
