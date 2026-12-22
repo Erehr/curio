@@ -1,6 +1,8 @@
 //! Ids that no row had before. SQLite gives a table's highest id again once that row is deleted, and a device that last saw the library before then would act on the wrong row; so the highest id of a deleted row stays in `meta`.
 
-use rusqlite::Connection;
+use std::path::Path;
+
+use rusqlite::{Connection, OpenFlags};
 
 /// The tables whose ids front ends hold on to.
 const NUMBERED: [&str; 7] = ["assets", "folders", "smart_folders", "tags", "tag_groups", "fields", "roots"];
@@ -26,4 +28,25 @@ pub(super) fn keep_last_ids(conn: &Connection) -> rusqlite::Result<()> {
         })
         .collect();
     conn.execute_batch(&sql)
+}
+
+/// Notes the highest ids there are, as a library opens and closes: an older Curio using it in between deletes rows without a word.
+pub(crate) fn note_last_ids(conn: &Connection) -> rusqlite::Result<()> {
+    for t in NUMBERED {
+        conn.execute(&format!("INSERT INTO meta(key, value) SELECT 'last_id.{t}', id FROM (SELECT max(id) AS id FROM {t}) WHERE id IS NOT NULL ON CONFLICT(key) DO UPDATE SET value = excluded.value WHERE CAST(excluded.value AS INTEGER) > CAST(value AS INTEGER)"), [])?;
+    }
+    Ok(())
+}
+
+/// Has a library's database that is to take the place of another, as a restored backup does, go on from the ids the other one gave out: pages and pictures kept elsewhere know its rows by them. Tables that either of them lacks are passed over.
+pub(crate) fn go_on_from(old: &Path, new: &Path) -> rusqlite::Result<()> {
+    let (old, new) = (Connection::open_with_flags(old, OpenFlags::SQLITE_OPEN_READ_ONLY)?, Connection::open(new)?);
+    for t in NUMBERED {
+        let last = |c: &Connection| c.query_row(&format!("SELECT max(COALESCE((SELECT max(id) FROM {t}), 0), COALESCE((SELECT CAST(value AS INTEGER) FROM meta WHERE key = 'last_id.{t}'), 0))"), [], |r| r.get::<_, i64>(0));
+        let (Ok(before), Ok(now)) = (last(&old), last(&new)) else { continue };
+        if before > now {
+            new.execute("INSERT INTO meta(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", (format!("last_id.{t}"), before.to_string()))?;
+        }
+    }
+    Ok(())
 }

@@ -14,6 +14,8 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::core::library::backup;
+
 const LOCK_FILE: &str = "instance.lock";
 const INFO_FILE: &str = "instance.json";
 
@@ -73,9 +75,9 @@ pub fn library_name(path: &Path) -> String {
     name.strip_suffix(LIBRARY_SUFFIX).map(String::from).unwrap_or(name)
 }
 
-/// Only a folder holding a library database counts; opening must never turn other folders into libraries.
+/// Only a folder holding a library database counts, or a restored one still to take its place; opening must never turn other folders into libraries.
 pub fn is_library(path: &Path) -> bool {
-    path.join("library.db").is_file()
+    ["library.db", backup::PENDING].iter().any(|f| path.join(f).is_file())
 }
 
 pub const OPEN_LIBRARY_RENAME: &str = "That library is open. Close its window first, or rename it from another window.";

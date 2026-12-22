@@ -26,7 +26,7 @@ use crate::core::session::calls::{self, Answer, Front};
 use crate::core::session::media::MediaError;
 use crate::core::session::routes::{self, Found};
 use crate::core::session::Session;
-use crate::core::system::net;
+use crate::core::system::{filesystem, net};
 
 /// A process that can show its library elsewhere.
 pub(crate) trait Shares: api::Host {
@@ -203,7 +203,12 @@ pub(super) fn gzip(bytes: &[u8], level: flate2::Compression) -> Vec<u8> {
 }
 
 pub(super) fn takes_gzip(h: &HeaderMap) -> bool {
-    h.get(header::ACCEPT_ENCODING).and_then(|v| v.to_str().ok()).is_some_and(|v| v.contains("gzip"))
+    // `gzip;q=0` refuses it
+    let takes = |one: &str| {
+        let mut parts = one.split(';').map(str::trim);
+        parts.next().is_some_and(|name| name.eq_ignore_ascii_case("gzip")) && !parts.any(|p| p.strip_prefix("q=").and_then(|q| q.parse::<f32>().ok()) == Some(0.0))
+    };
+    h.get(header::ACCEPT_ENCODING).and_then(|v| v.to_str().ok()).is_some_and(|v| v.split(',').any(takes))
 }
 
 /// A call's answer, packed when that is worth it: a search of 100,000 items takes 0.8 MB as it is.
@@ -314,7 +319,8 @@ pub(super) async fn file(path: &std::path::Path, mime: &str, versioned: bool, as
     let Ok(meta) = f.metadata().await else { return StatusCode::NOT_FOUND.into_response() };
     let len = meta.len();
     let changed = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos());
-    let etag = format!("\"{len:x}-{changed:x}\"");
+    // programs that edit a file may keep its date
+    let etag = format!("\"{len:x}-{changed:x}-{:x}\"", filesystem::change_time(&f));
     let text = |h: &HeaderName| asked.get(h).and_then(|v| v.to_str().ok());
     let mut res = if unchanged(asked, &etag) {
         StatusCode::NOT_MODIFIED.into_response()

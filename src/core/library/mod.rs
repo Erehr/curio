@@ -31,7 +31,7 @@ use std::time::Duration;
 use crossbeam_channel::{unbounded, Receiver, Sender};
 use parking_lot::{Condvar, Mutex, RwLock};
 
-use crate::core::db::{Db, DbResult};
+use crate::core::db::{row_ids, Db, DbResult};
 use crate::core::library::paths::LibraryPaths;
 use crate::core::system::logging;
 use crate::core::model::*;
@@ -365,6 +365,7 @@ impl Library {
         // one transaction: each separate commit would add its pages to the WAL again
         let (library_id, openings) = db.in_tx(|db| {
             let openings = note_opening(db)?;
+            row_ids::note_last_ids(&db.conn).map_err(|e| e.to_string())?;
             db.meta_set("app_version", env!("CURIO_VERSION"))?;
             db.meta_set("written_by", &crate::core::db::schema::SCHEMA_VERSION.to_string())?;
             let library_id = match db.meta_get("library_id") {

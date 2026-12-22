@@ -219,6 +219,11 @@ fn open(server: &Arc<Server>, path: &Path) -> R<()> {
     let Acquired::Mine(lock) = instance::acquire(path, &me)? else { return Err("another process holds it".into()) };
     let cfg = load_config_pruned();
     let library = Library::open(path, cfg.cache_dir.as_deref(), &plugin_dirs(&cfg), cfg.library_ids.contains_key(path), false)?;
+    // a restored backup or another library in the same place has an id of its own
+    if let Err(e) = super::enlist(path, &library.ctx.library_id, false) {
+        library.shutdown();
+        return Err(e);
+    }
     for problem in library.problems.iter().chain(&library.warnings) {
         logging::warn(problem);
     }

@@ -699,19 +699,25 @@ fn add_urls_once(c: &Ctx, p: UrlsParams, req: Option<crate::core::api::requests:
     if let Some(v) = req.as_ref().and_then(|r| queue.repeat(&r.key())) {
         return Ok(v);
     }
-    let (entries, handed, refused) = if let Some(forced) = p.downloader.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+    // a downloader's program would take anything else for one of its options
+    let (urls, wrong): (Vec<String>, Vec<String>) = p.urls.into_iter().partition(|u| crate::core::import::links::check_web_url(u).is_ok());
+    let wrong: Vec<String> = wrong.into_iter().map(|u| format!("{u} isn't a web address")).collect();
+    if urls.is_empty() {
+        return Err(bad(wrong.join("; ")));
+    }
+    let (entries, handed, mut refused) = if let Some(forced) = p.downloader.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
         let contrib = with_library(c.host, |lib| Ok(lib.contributions()))?;
         let Some((plugin, d)) = contrib.downloaders.iter().find(|(pl, d)| crate::core::plugins::contributions::downloader_key(pl, &d.id) == forced && Some(pl.as_str()) != c.caller.plugin.as_deref()) else {
             return Err(ApiError::new("not_found", format!("Downloader {forced} isn't active")));
         };
         let dref = downloads::DownloaderRef::from_decl(plugin, d);
-        (p.urls.into_iter().map(|u| (u, Some(dref.clone()))).collect(), vec![], vec![])
+        (urls.into_iter().map(|u| (u, Some(dref.clone()))).collect(), vec![], vec![])
     } else if p.handlers.unwrap_or(true) {
         let contrib = with_library(c.host, |lib| Ok(lib.contributions()))?;
         let disabled = c.host.config().disabled_downloaders;
         let mut matched: Vec<(String, Option<downloads::DownloaderRef>)> = Vec::new();
         let mut rest_urls = Vec::new();
-        for u in p.urls {
+        for u in urls {
             // a caller that says file or link means just that
             let found = if save_as == "auto" { contrib.downloader_for(&u, c.caller.plugin.as_deref(), &disabled) } else { None };
             if let Some((plugin, d)) = found {
@@ -726,8 +732,9 @@ fn add_urls_once(c: &Ctx, p: UrlsParams, req: Option<crate::core::api::requests:
         }
         (matched, handed, refused)
     } else {
-        (p.urls.into_iter().map(|u| (u, None)).collect(), vec![], vec![])
+        (urls.into_iter().map(|u| (u, None)).collect(), vec![], vec![])
     };
+    refused.splice(0..0, wrong);
     if entries.is_empty() {
         if handed.is_empty() {
             return Err(ApiError::new("failed", refused.join("; ")));
@@ -777,9 +784,9 @@ fn add_urls_once(c: &Ctx, p: UrlsParams, req: Option<crate::core::api::requests:
     let queued = json!({"success": true, "queued": true});
     let mut out = if p.wait.unwrap_or(true) && !has_plugin_dl && !p.probe { rx.recv_timeout(URL_WAIT).unwrap_or(Ok(queued))? } else { queued };
     if !handed.is_empty() || !refused.is_empty() {
-        if let Some(e) = out["errors"].as_array_mut() {
-            e.extend(refused.into_iter().map(Value::String));
-        }
+        let mut errors = out["errors"].as_array().cloned().unwrap_or_default();
+        errors.extend(refused.into_iter().map(Value::String));
+        out["errors"] = json!(errors);
         out["handed"] = json!(handed);
     }
     Ok(out)

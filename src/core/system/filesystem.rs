@@ -86,6 +86,25 @@ pub fn stat(path: &Path) -> std::io::Result<FileStat> {
     })
 }
 
+/// When anything of an open file last changed, its content, date or name, in the system's own unit; 0 where that isn't known. A program can set the modification date back, not this.
+#[cfg(windows)]
+pub fn change_time(file: &impl std::os::windows::io::AsRawHandle) -> i64 {
+    use windows::Win32::{Foundation::HANDLE, Storage::FileSystem::{FileBasicInfo, GetFileInformationByHandleEx, FILE_BASIC_INFO}};
+    let mut info = FILE_BASIC_INFO::default();
+    let read = unsafe { GetFileInformationByHandleEx(HANDLE(file.as_raw_handle()), FileBasicInfo, (&raw mut info).cast(), size_of::<FILE_BASIC_INFO>() as u32) };
+    if read.is_ok() { info.ChangeTime } else { 0 }
+}
+
+#[cfg(unix)]
+pub fn change_time(file: &impl std::os::fd::AsRawFd) -> i64 {
+    let mut stat = std::mem::MaybeUninit::<libc::stat>::uninit();
+    if unsafe { libc::fstat(file.as_raw_fd(), stat.as_mut_ptr()) } != 0 {
+        return 0;
+    }
+    let stat = unsafe { stat.assume_init() };
+    (stat.st_ctime as i64).wrapping_mul(1_000_000_000).wrapping_add(stat.st_ctime_nsec as i64)
+}
+
 /// Stable identity of a file on its filesystem (survives rename/move within a volume).
 pub fn file_key(path: &Path) -> Option<String> {
     match file_id::get_file_id(path) {

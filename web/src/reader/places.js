@@ -2,7 +2,7 @@
 // What makes text takes the page's `t` (text.js).
 
 const COVERS = ['frontcover', 'innercover', 'backcover']
-// kept with the item's state, which holds 64 KB
+// kept with the item's state, which has room for them (READER_STATE_MOST in src/core/session/calls.rs)
 export const MARKS_MAX = 500
 export const LABEL_MAX = 120
 

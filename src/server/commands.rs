@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use serde_json::{json, Map, Value};
 
-use crate::core::api::{self, Caller, KnownLibrary, LibraryChange, Target};
+use crate::core::api::{self, Caller, KnownLibrary, Target};
 use crate::core::config::{self, load_config, load_config_pruned, plugin_dirs};
 use crate::core::db::Db;
 use crate::core::import::auto_import::{self, AutoImportConfig};
@@ -18,7 +18,7 @@ use crate::core::library::Library;
 use crate::core::model::{new_uid, set_installation_id};
 use crate::core::remote::sharing::{self, INVITE_MS};
 use crate::core::remote::tls;
-use crate::server::host::Server;
+use crate::server::host::{is_served, Server};
 use crate::server::R;
 
 /// How long an operation waits for its library to open.
@@ -115,6 +115,10 @@ pub(super) fn libraries() -> R<i32> {
     Ok(0)
 }
 
+fn not_there(path: &Path) -> String {
+    format!("{} isn't at {}. Its drive may be missing.", instance::library_name(path), path.display())
+}
+
 fn library(wanted: &str) -> R<KnownLibrary> {
     // `Library.curio` and `Library.curio/` are what a shell completes
     let named = wanted.trim_end_matches(['/', '\\']);
@@ -157,11 +161,7 @@ pub(super) fn add_library(folder: &Path, new: bool) -> R<i32> {
     let said: Vec<String> = opened.problems.iter().chain(&opened.warnings).cloned().collect();
     opened.shutdown();
     drop((opened, lock));
-    if let Some((other, _)) = cfg.library_ids.iter().find(|(p, i)| **i == id && cfg.libraries.contains(p)) {
-        return Err(format!("{name} is a copy of {}, which is on the list already. A server keeps only one of them.", other.display()));
-    }
-    config::change_list(|cfg| cfg.change_library(LibraryChange::Add { path, id }))?;
-    super::share_all()?;
+    super::enlist(&path, &id, true)?;
     println!("{name} is added");
     for s in said {
         println!("{s}");
@@ -201,6 +201,9 @@ pub(super) fn remove_library(wanted: &str) -> R<i32> {
 
 /// Where a library's backups are, read without opening it.
 fn backup_folder(l: &KnownLibrary) -> R<(Db, LibraryPaths, PathBuf)> {
+    if !instance::is_library(&l.path) {
+        return Err(not_there(&l.path));
+    }
     let paths = LibraryPaths::new(&l.path, load_config().cache_dir.as_deref());
     let db = Db::open_unmigrated(&paths.db)?;
     let dest = LibrarySettings::parse_stored(db.meta_get("settings").as_deref()).1.backup_dest(&paths);
@@ -248,8 +251,17 @@ pub(super) fn restore(wanted: &str, from: &str, sure: bool) -> R<i32> {
     if instance::holder(&l.path).is_some_and(|h| !h.background) {
         return Err(format!("{name} is open in a window of Curio. Restore it there, or close it first."));
     }
-    let paths = LibraryPaths::new(&l.path, load_config().cache_dir.as_deref());
-    if let Staged::NeedsConfirm(why) = backup::stage_restore(&paths, &file, l.id.as_deref().unwrap_or_default(), sure)? {
+    let cfg = load_config();
+    let paths = LibraryPaths::new(&l.path, cfg.cache_dir.as_deref());
+    // a library whose database is lost has its files
+    if !instance::is_library(&l.path) && !paths.managed.is_dir() {
+        return Err(not_there(&l.path));
+    }
+    let of_another = |id: &str| {
+        let other = instance::library_name(super::copy_of(&cfg, &l.path, id)?);
+        Some(format!("This is a backup of {other}, which is on the list as well. A server keeps a library only once. Restore it there, or take that library off the list first."))
+    };
+    if let Staged::NeedsConfirm(why) = backup::stage_restore(&paths, &file, l.id.as_deref().unwrap_or_default(), sure, of_another)? {
         return Err(format!("{why} Add --yes to restore it anyway."));
     }
     // it takes the backup's place as the library opens
@@ -275,10 +287,23 @@ pub(super) fn settings(wanted: &str, change: Option<&str>) -> R<i32> {
     check(&patch, &l.path)?;
     set_installation_id(config::ensure_installation_id());
     let name = instance::library_name(&l.path);
+    // an empty folder may be a drive that isn't mounted, where opening the database would make a new one
+    if !instance::is_library(&l.path) {
+        return Err(not_there(&l.path));
+    }
     // `serve` may open it again first
     for _ in 0..5 {
         let_go(&l.path)?;
-        let Acquired::Mine(_lock) = instance::acquire(&l.path, &Server::new(false).me.lock())? else { continue };
+        let Acquired::Mine(lock) = instance::acquire(&l.path, &Server::new(false).me.lock())? else { continue };
+        // the database here is about to make room for the restored one
+        if l.path.join(backup::PENDING).exists() {
+            if !is_served() {
+                return Err(format!("A restored backup of {name} takes its place as it next opens, and brings its own settings. Start the server first, then change them."));
+            }
+            drop(lock);
+            std::thread::sleep(Duration::from_secs(2));
+            continue;
+        }
         let db = Db::open(&l.path.join("library.db"))?;
         let (mut all, _) = LibrarySettings::parse_stored(db.meta_get("settings").as_deref());
         all.extend(patch);

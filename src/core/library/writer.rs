@@ -3,7 +3,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 use crossbeam_channel::Receiver;
-use crate::core::db::{Db, DbResult};
+use crate::core::db::{row_ids, Db, DbResult};
 use crate::core::system::logging;
 use crate::core::model::*;
 use crate::core::library::changes::Aspect;
@@ -57,6 +57,9 @@ pub(super) fn writer_loop(mut db: Db, rx: Receiver<WriterJob>, ctx: Arc<Ctx>) {
                 }
                 WriterJob::Shutdown(done) => {
                     flush_guarded(&mut db, &mut results, &ctx, &mut pending_ready);
+                    if let Err(e) = row_ids::note_last_ids(&db.conn) {
+                        logging::warn(&format!("the ids given out couldn't be noted: {e}"));
+                    }
                     drop(db);
                     drop(ctx);
                     let _ = done.send(());

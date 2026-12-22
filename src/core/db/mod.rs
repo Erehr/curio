@@ -12,7 +12,7 @@ mod placements;
 mod plugins;
 mod reader_queue;
 mod roots;
-mod row_ids;
+pub(crate) mod row_ids;
 pub mod schema;
 mod search;
 mod smart_folders;
@@ -391,9 +391,12 @@ impl Db {
             std::fs::create_dir_all(p).map_err(e)?;
         }
         self.conn.execute("VACUUM INTO ?", [dest.to_string_lossy().to_string()]).map_err(e)?;
-        // pages elsewhere must not go on with row ids given out after the copy (`library::note_opening`)
-        Connection::open(dest).and_then(|c| c.execute("DELETE FROM meta WHERE key = 'openings'", [])).map_err(e)?;
-        Ok(())
+        Self::forget_openings(dest)
+    }
+
+    /// For a copy of a library's database: pages elsewhere must not go on with row ids given out after it was made (`library::note_opening`).
+    pub fn forget_openings(copy: &Path) -> DbResult<()> {
+        Connection::open(copy).and_then(|c| c.execute("DELETE FROM meta WHERE key = 'openings'", [])).map(|_| ()).map_err(e)
     }
 
     pub fn meta_get(&self, key: &str) -> Option<String> {

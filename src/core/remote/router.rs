@@ -48,6 +48,8 @@ const PAGES: &str = "/curio/page/";
 pub(super) const DOOR: HeaderName = HeaderName::from_static("x-curio-door");
 /// The largest body passed on: a call's arguments (`service::MAX_CALL`).
 const MAX_BODY: usize = 32 << 20;
+/// What a device that isn't signed in may send: a code and its name.
+const MAX_PAIR: usize = 4 << 10;
 /// How often what devices have open is held against the settings.
 const CHECK: Duration = Duration::from_secs(1);
 /// How often and how far apart a library that is just being opened is asked again.
@@ -181,7 +183,7 @@ fn start(host: Arc<dyn Hub>, s: &Sharing) -> Result<tokio::runtime::Runtime, Str
     });
     let app = axum::Router::new()
         .route("/r/v1/hello", get(hello))
-        .route("/r/v1/pair", post(pair))
+        .route("/r/v1/pair", post(pair).layer(DefaultBodyLimit::max(MAX_PAIR)))
         .route("/r/v1/leave", post(leave))
         .route("/r/v1/libraries", get(libraries))
         .route("/r/v1/pages/{library}", get(page_addresses))
@@ -377,6 +379,10 @@ fn sign_in() -> Response {
     error(StatusCode::UNAUTHORIZED, "sign_in", "This device isn't signed in")
 }
 
+fn no_invite() -> Response {
+    error(StatusCode::FORBIDDEN, "no_invite", "There is no open invitation. Make a new one in Settings > Sharing")
+}
+
 fn foreign() -> Response {
     error(StatusCode::FORBIDDEN, "not_allowed", "Open Curio's own page to do this")
 }
@@ -410,6 +416,10 @@ async fn pair(State(r): Router, ConnectInfo(peer): ConnectInfo<Peer>, headers: H
     if !app && !from_own_page(&headers, &peer) {
         return foreign();
     }
+    // anyone on the network can ask, which mustn't write the settings each time
+    if !r.sharing().inviting() {
+        return no_invite();
+    }
     match tokio::task::spawn_blocking(move || sharing::redeem(&asked.code, &asked.name, !secure)).await {
         Ok(Ok((device, token))) => {
             logging::info(&format!("{} signed in to this computer's libraries", device.name));
@@ -424,7 +434,7 @@ async fn pair(State(r): Router, ConnectInfo(peer): ConnectInfo<Peer>, headers: H
             res
         }
         Ok(Err(Refused::Wrong(left))) => (StatusCode::FORBIDDEN, Json(json!({"code": "wrong_code", "message": "That isn't the code shown", "left": left}))).into_response(),
-        Ok(Err(Refused::Over)) => error(StatusCode::FORBIDDEN, "no_invite", "There is no open invitation. Make a new one in Settings > Sharing"),
+        Ok(Err(Refused::Over)) => no_invite(),
         Ok(Err(Refused::Failed(e))) => error(StatusCode::INTERNAL_SERVER_ERROR, "failed", &e),
         Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }

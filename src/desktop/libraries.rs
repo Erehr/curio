@@ -162,11 +162,14 @@ pub(super) fn open_library_inner(app: &tauri::AppHandle, state: &AppState, path:
         });
     }
     if !background {
-        if let Err(e) = network::change(|n| {
-            n.current = None;
-            Ok(())
-        }) {
-            logging::warn(&e);
+        // most people have no network library, and get no file about them
+        if network::load().current.is_some() {
+            if let Err(e) = network::change(|n| {
+                n.current = None;
+                Ok(())
+            }) {
+                logging::warn(&e);
+            }
         }
         // a window that was on another computer's library has another page to go to
         if !from_network {

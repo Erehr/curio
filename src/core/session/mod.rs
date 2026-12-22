@@ -14,6 +14,7 @@ use parking_lot::{Mutex, RwLock};
 
 use crate::core::db::Db;
 use crate::core::library::changes::Changed;
+use crate::core::library::writer::reply_within;
 use crate::core::library::Library;
 
 /// What every call here fails with when no library is open.
@@ -86,10 +87,10 @@ impl Session {
         })
     }
 
-    /// An edit its caller waits for, so one refused reaches it as an error and what was shown at once is put back; one still waiting its turn after a while is taken as made.
+    /// An edit its caller waits for, so one refused reaches it as an error and what was shown at once is put back. One still waiting its turn after a while is said to be queued; its change shows once it is made.
     pub(crate) fn write_answered(&self, f: impl FnOnce(&mut Db) -> Result<Changed, String> + Send + 'static) -> Result<(), String> {
         let rx = self.with_lib(|lib| Ok(lib.write_reply(move |db, _| f(db).map(|c| ((), c)))))?;
-        rx.recv_timeout(ANSWER_WAIT).unwrap_or(Ok(()))
+        reply_within(&rx, ANSWER_WAIT)
     }
 
     /// Points the read pool and the media answers at a library being opened.

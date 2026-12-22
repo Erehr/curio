@@ -5,6 +5,7 @@ import { uploads } from '../platform/webBridge.js'
 import { S } from '../app/state.js'
 import { toast } from '../app/notify.js'
 import { t } from '../shared/i18n.js'
+import { crc32 } from './crc32.js'
 import { remember } from './edits.js'
 
 const AT_ONCE = 3
@@ -14,6 +15,8 @@ const PIECE_MOST = 16 << 20
 const PIECE_MS = 5000
 const RETRY_MS = 1000
 const RETRY_MOST_MS = 30000
+/** How much of a file is read at once to compare it. */
+const COMPARED_AT_ONCE = 4 << 20
 
 /** What is being sent: how many files and bytes, how many of them are through, and the only file's name. */
 export const sending = reactive({ files: 0, done: 0, bytes: 0, sent: 0, since: 0, name: '' })
@@ -48,6 +51,22 @@ const pause = (ms) => new Promise((ok) => {
 
 // a file that was moved or changed since it was picked fails to go out as if the connection were gone
 const readable = (file) => file.slice(0, 1).arrayBuffer().then(() => true, () => false)
+const unreadable = () => ({ code: 'unreadable', message: t('library.uploads.unreadable') })
+
+const NOTHING = { offset: 0, sum: 0 }
+
+/** Whether what the computer has is the beginning of this file. What this page saw arrive (`job.sure`) isn't read again. */
+async function isBeginning(job, at) {
+  let { offset, sum } = at.offset < job.sure.offset ? NOTHING : job.sure
+  while (offset < at.offset) {
+    const bytes = await job.file.slice(offset, Math.min(at.offset, offset + COMPARED_AT_ONCE)).arrayBuffer().catch(() => { throw unreadable() })
+    if (job.stop.signal.aborted) throw CANCELLED
+    if (!bytes.byteLength) return false
+    sum = crc32(bytes, sum)
+    offset += bytes.byteLength
+  }
+  return sum === at.sum
+}
 
 async function send(job) {
   let tries = 0
@@ -56,6 +75,14 @@ async function send(job) {
     try {
       let at = job.id ? await uploads.state(job.id) : await uploads.begin(job.what)
       job.id = at.id
+      // one that ended long ago is known by its item alone
+      if (at.sum != null && !(await isBeginning(job, at))) {
+        // another file with this one's name, size and date: it stays there for whoever sends it
+        job.what.key += ` ${crypto.getRandomValues(new Uint32Array(1))[0]}`
+        Object.assign(job, { id: null, sure: NOTHING })
+        continue
+      }
+      if (at.sum != null) job.sure = at
       while (at.state === 'receiving' && !job.stop.signal.aborted) {
         const from = at.offset
         progress(job, from)
@@ -64,6 +91,7 @@ async function send(job) {
         const piece = job.file.slice(from, from + size)
         const began = performance.now()
         at = await uploads.piece(job.id, from, piece, (n) => progress(job, Math.min(job.file.size, from + n)), job.stop.signal)
+        job.sure = at
         const took = Math.max(1, performance.now() - began)
         if (piece.size === size) pieceSize = Math.round(Math.min(PIECE_MOST, Math.max(PIECE_LEAST, Math.min(4 * size, (size * PIECE_MS) / took))))
         tries = 0
@@ -80,7 +108,7 @@ async function send(job) {
       if (e.code === 'unknown_upload') job.id = null
       // the same file is being sent from another tab as well
       else if (e.code !== 'offset' && !passes(e)) throw e
-      else if (e.code === 'unreachable' && !(await readable(job.file))) throw { code: 'unreadable', message: t('library.uploads.unreadable') }
+      else if (e.code === 'unreachable' && !(await readable(job.file))) throw unreadable()
       await pause(Math.min(RETRY_MOST_MS, RETRY_MS * 2 ** tries++) * (0.7 + Math.random() * 0.6))
     }
   }
@@ -140,7 +168,7 @@ function enqueue(files, folder, onClash, skipIdentical) {
     sending.bytes += file.size
     sending.since ||= Date.now()
     sending.name = file.name
-    return new Promise((end) => waiting.push({ file, what, id: null, sent: 0, stop: new AbortController(), end }))
+    return new Promise((end) => waiting.push({ file, what, id: null, sure: NOTHING, sent: 0, stop: new AbortController(), end }))
   })
   addEventListener('beforeunload', askBeforeLeaving)
   next()

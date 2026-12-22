@@ -40,12 +40,12 @@ async fn on(s: &Service, f: impl FnOnce(&Session, &Uploads, &LibraryPaths) -> Go
 }
 
 /// Where an upload stands, once a file that is whole was added.
-async fn stands(s: &Service, got: Got, again: bool) -> Response {
+async fn stands(s: &Service, got: Got) -> Response {
     let up = match got {
         Ok(up) => up,
         Err(e) => return refused(e),
     };
-    if up.take_turn(again) {
+    if up.take_turn() {
         let (told, added) = tokio::sync::oneshot::channel();
         let (adds, using) = (up.clone(), Using::new(&s.host));
         let queued = s.host.session().with_lib(|l| {
@@ -66,8 +66,10 @@ async fn stands(s: &Service, got: Got, again: bool) -> Response {
 }
 
 pub(super) async fn begin(State(s): State<Service>, Json(asked): Json<Asked>) -> Response {
-    let got = on(&s, move |session, all, paths| session.read(|db| Ok(all.begin(db, paths, asked))).unwrap_or_else(|e| Err(Refused::Failed(e)))).await;
-    stands(&s, got, true).await
+    match on(&s, move |session, all, paths| session.read(|db| Ok(all.begin(db, paths, asked))).unwrap_or_else(|e| Err(Refused::Failed(e)))).await {
+        Ok(up) => Json(up.state()).into_response(),
+        Err(e) => refused(e),
+    }
 }
 
 pub(super) async fn piece(State(s): State<Service>, Path((_, id)): Path<(String, String)>, headers: HeaderMap, body: Bytes) -> Response {
@@ -75,7 +77,7 @@ pub(super) async fn piece(State(s): State<Service>, Path((_, id)): Path<(String,
         return refused(Refused::Invalid("Upload-Offset says where the piece begins"));
     };
     let got = on(&s, move |_, all, paths| all.append(paths, &id, at, &body)).await;
-    stands(&s, got, false).await
+    stands(&s, got).await
 }
 
 pub(super) async fn state(State(s): State<Service>, Path((_, id)): Path<(String, String)>) -> Response {
@@ -88,7 +90,7 @@ pub(super) async fn state(State(s): State<Service>, Path((_, id)): Path<(String,
             return Json(json!({"id": item, "state": "added", "item": item, "outcome": "new"})).into_response();
         }
     }
-    stands(&s, got, false).await
+    stands(&s, got).await
 }
 
 pub(super) async fn cancel(State(s): State<Service>, Path((_, id)): Path<(String, String)>) -> Response {

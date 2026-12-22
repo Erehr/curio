@@ -4322,6 +4322,7 @@
     "opening": "Opening",
     "cantOpenBook": "Can't open this book: {error}",
     "cantOpenArchive": "Can't open this archive: {error}",
+    "notSaved": "Your place and bookmarks couldn't be saved: {error}",
     "drm": "This book is DRM-protected. Open it in the app it was bought from.",
     "password": "Password-protected PDFs can’t be opened yet.",
     "readFailed": "Couldn't read the file ({status})",

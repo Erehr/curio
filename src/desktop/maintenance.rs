@@ -76,7 +76,7 @@ pub(super) async fn backup_restore(app: tauri::AppHandle, state: tauri::State<'_
     } else {
         PathBuf::from(path)
     };
-    match crate::core::library::backup::stage_restore(&lp, &file, &id, confirmed)? {
+    match crate::core::library::backup::stage_restore(&lp, &file, &id, confirmed, |_| None)? {
         crate::core::library::backup::Staged::NeedsConfirm(w) => Ok(serde_json::json!({ "confirm": w, "path": file })),
         crate::core::library::backup::Staged::Ready => {
             relaunch_on(&app, &state, &lp.root)?;

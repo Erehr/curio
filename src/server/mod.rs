@@ -7,7 +7,9 @@ mod serve;
 
 use std::path::{Path, PathBuf};
 
-use crate::core::config::load_config;
+use crate::core::api::LibraryChange;
+use crate::core::config::{self, load_config, AppConfig};
+use crate::core::library::instance;
 use crate::core::remote::sharing;
 use crate::core::system::app_dirs;
 
@@ -165,6 +167,25 @@ fn reachable(data: &Path, first: bool) -> R<()> {
         }
     }
     let _ = found;
+    Ok(())
+}
+
+/// The other library on the list with this id, which only a copy has.
+fn copy_of<'a>(cfg: &'a AppConfig, path: &Path, id: &str) -> Option<&'a PathBuf> {
+    cfg.libraries.iter().find(|p| *p != path && cfg.library_ids.get(*p).is_some_and(|i| i.eq_ignore_ascii_case(id)))
+}
+
+/// Notes a library's id on the list, where a `new` one is added. A device asks for libraries by their ids, so a copy of another one there is refused.
+fn enlist(path: &Path, id: &str, new: bool) -> R<()> {
+    let name = instance::library_name(path);
+    let change = |cfg: &mut AppConfig| match copy_of(cfg, path, id) {
+        Some(other) => Err(format!("{name} is a copy of {}, which is on the list already. A server keeps only one of them.", other.display())),
+        None if !new && !cfg.libraries.iter().any(|p| p == path) => Err(format!("{name} is off the list")),
+        None => cfg.change_library(LibraryChange::Add { path: path.to_path_buf(), id: id.into() }),
+    };
+    if config::change_list(change)?.1 {
+        share_all()?;
+    }
     Ok(())
 }
 

@@ -3,7 +3,8 @@
 use crate::core::library::LibraryPaths;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use crate::core::db::{Db, DbResult};
+use crate::core::db::{row_ids, Db, DbResult};
+use crate::core::system::logging;
 
 pub const BACKUP_FORMAT: &str = "curio-backup/1";
 
@@ -36,16 +37,7 @@ pub fn read_manifest(dir: &Path) -> Option<BackupManifest> {
 /// Full backup: consistent database snapshot with its manifest. Written to `<stamp>.tmp`,
 /// checked, described in `manifest.json`, then renamed, so a folder named `<stamp>` is complete.
 pub fn backup(db: &Db, dest: &Path, library_id: &str, kind: &str) -> DbResult<PathBuf> {
-    let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S").to_string();
-    let mut name = stamp.clone();
-    let mut n = 1;
-    while dest.join(&name).exists() || dest.join(format!("{name}.tmp")).exists() {
-        n += 1;
-        name = format!("{stamp}-{n}");
-    }
-    let tmp = dest.join(format!("{name}.tmp"));
-    let dir = dest.join(&name);
-    std::fs::create_dir_all(&tmp).map_err(|e| format!("can't create {}: {e}", tmp.display()))?;
+    let (tmp, dir) = reserve(dest)?;
     let made = (|| {
         let file = tmp.join("library.db");
         db.backup_to(&file)?;
@@ -76,6 +68,27 @@ pub fn backup(db: &Db, dest: &Path, library_id: &str, kind: &str) -> DbResult<Pa
         return Err(err);
     }
     Ok(dir)
+}
+
+/// A folder no other backup uses, also one another process makes in the same second: its `.tmp` folder, made here, and the name it gets.
+fn reserve(dest: &Path) -> Result<(PathBuf, PathBuf), String> {
+    std::fs::create_dir_all(dest).map_err(|e| format!("can't create {}: {e}", dest.display()))?;
+    let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S").to_string();
+    let mut name = stamp.clone();
+    for n in 2.. {
+        let (tmp, dir) = (dest.join(format!("{name}.tmp")), dest.join(&name));
+        match std::fs::create_dir(&tmp) {
+            Ok(()) if !dir.exists() => return Ok((tmp, dir)),
+            // finished meanwhile
+            Ok(()) => {
+                let _ = std::fs::remove_dir(&tmp);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(format!("can't create {}: {e}", tmp.display())),
+        }
+        name = format!("{stamp}-{n}");
+    }
+    unreachable!()
 }
 
 fn hash_file(p: &Path) -> Result<(u64, String), String> {
@@ -144,9 +157,8 @@ fn remove_side_files(db: &Path) {
     }
 }
 
-/// Is this file a Curio library database this build can open? Checked without migrating or
-/// writing. `Ok(Some(..))` is a warning: it belongs to another library.
-pub fn check_restore_file(file: &Path, library_id: Option<&str>) -> Result<Option<String>, String> {
+/// Is this file a Curio library database this build can open? Checked without migrating or writing. The id of the library it is of.
+fn check_restore_file(file: &Path) -> Result<Option<String>, String> {
     let mut head = [0u8; 16];
     std::fs::File::open(file)
         .and_then(|mut f| f.read_exact(&mut head))
@@ -163,12 +175,11 @@ pub fn check_restore_file(file: &Path, library_id: Option<&str>) -> Result<Optio
     if db.schema_version() < 1 || !has_assets {
         return Err("The database isn't a Curio library.".into());
     }
-    let theirs = db.meta_get("library_id");
-    Ok(match (theirs, library_id) {
-        (Some(t), Some(ours)) if t != ours => Some("This backup was made from a different library. Restoring it replaces everything in this one.".into()),
-        _ => None,
-    })
+    Ok(db.meta_get("library_id"))
 }
+
+/// The database a restore put in the library's folder, to take the place of `library.db` as the library opens next.
+pub const PENDING: &str = "restore-pending.db";
 
 pub enum Staged {
     Ready,
@@ -178,8 +189,8 @@ pub enum Staged {
 
 /// Copy a backup next to the library as `restore-pending.db`, to replace the database on the
 /// next open. The copy is checked before it gets that name, so a half-written or foreign file is
-/// never staged, and the live database isn't touched here.
-pub fn stage_restore(paths: &LibraryPaths, backup_db: &Path, library_id: &str, confirmed: bool) -> Result<Staged, String> {
+/// never staged, and the live database isn't touched here. `refused` says why a library of that id can't take this one's place.
+pub fn stage_restore(paths: &LibraryPaths, backup_db: &Path, library_id: &str, confirmed: bool, refused: impl FnOnce(&str) -> Option<String>) -> Result<Staged, String> {
     let tmp = paths.root.join("restore-pending.db.tmp");
     let _ = std::fs::remove_file(&tmp);
     remove_side_files(&tmp);
@@ -194,12 +205,19 @@ pub fn stage_restore(paths: &LibraryPaths, backup_db: &Path, library_id: &str, c
         }
         remove_side_files(&tmp);
         // an older backup is migrated, with its own pre-migration copy, when the library opens
-        let warning = check_restore_file(&tmp, Some(library_id))?;
+        let theirs = check_restore_file(&tmp)?;
         remove_side_files(&tmp);
-        if let (Some(w), false) = (warning, confirmed) {
-            return Ok(Staged::NeedsConfirm(w));
+        if let Some(theirs) = theirs.filter(|t| t != library_id) {
+            if let Some(why) = refused(&theirs) {
+                return Err(why);
+            }
+            if !confirmed {
+                return Ok(Staged::NeedsConfirm("This backup was made from a different library. Restoring it replaces everything in this one.".into()));
+            }
         }
-        std::fs::rename(&tmp, paths.root.join("restore-pending.db")).map_err(|e| e.to_string())?;
+        Db::forget_openings(&tmp)?;
+        remove_side_files(&tmp);
+        std::fs::rename(&tmp, paths.root.join(PENDING)).map_err(|e| e.to_string())?;
         Ok(Staged::Ready)
     })();
     if !matches!(staged, Ok(Staged::Ready)) {
@@ -241,16 +259,22 @@ pub fn apply_pending_restore(paths: &LibraryPaths) -> Result<Restore, String> {
 }
 
 fn apply_restore_with(paths: &LibraryPaths, put_in_place: impl Fn(&Path, &Path) -> std::io::Result<()>) -> Result<Restore, String> {
-    let pending = paths.root.join("restore-pending.db");
+    let pending = paths.root.join(PENDING);
     if !pending.exists() {
         return Ok(Restore::Nothing);
     }
     let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
-    if let Err(why) = check_restore_file(&pending, None) {
+    if let Err(why) = check_restore_file(&pending) {
         remove_side_files(&pending);
         let aside = paths.root.join(format!("restore-pending.db.rejected-{stamp}"));
         let _ = std::fs::rename(&pending, &aside);
         return Ok(Restore::Rejected(why));
+    }
+    if paths.db.exists() {
+        // the one in place may be damaged, which is why it is replaced
+        if let Err(e) = row_ids::go_on_from(&paths.db, &pending) {
+            logging::warn(&format!("the ids given out before the restore aren't known: {e}"));
+        }
     }
     remove_side_files(&pending);
     if paths.db.exists() {

@@ -6,7 +6,7 @@ let legacyReaderChecked = false
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { S } from '../app/state.js'
 import { saveUi } from '../app/preferences.js'
-import { call } from '../platform/ipc.js'
+import { call, errorText } from '../platform/ipc.js'
 import { language } from '../shared/i18n.js'
 import { pluginKeys } from '../plugins/pluginActions.js'
 import AppMenu from '../shared/AppMenu.vue'
@@ -135,6 +135,14 @@ function publishTools(args) {
 
 const curio = createReaderHost({ showMenu, setTools: publishTools })
 
+let saveFailed = false
+// said once until a save works again, since every page turned saves; a lost connection has a notice of its own
+function notSaved(e) {
+  if (saveFailed || e?.code === 'unreachable') return
+  saveFailed = true
+  curio.ui.notify({ text: t('reader.notSaved', { error: errorText(e) }), severity: 'error' })
+}
+
 function say(what) {
   const note = noteEl.value
   const main = mainEl.value
@@ -206,7 +214,7 @@ const shell = {
   setTools: (tools) => publishTools(tools),
   keyOf: (id) => keyText(keys[id] || ''),
   rawKeyOf: (id) => keys[id] || '',
-  saved: (id, value) => curio.plugin.itemState.set({ id, value }).catch(() => {}),
+  saved: (id, value) => curio.plugin.itemState.set({ id, value }).then(() => (saveFailed = false), notSaved),
   passKey: (e) => !window.dispatchEvent(new KeyboardEvent('keydown', { key: e.key, code: e.code, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey, altKey: e.altKey, metaKey: e.metaKey, repeat: e.repeat, cancelable: true })),
   find: (text) => {
     if (!reading?.sideable || !reading?.search) return
