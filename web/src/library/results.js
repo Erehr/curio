@@ -452,6 +452,10 @@ export function resetResults() {
   shownFor = ''
   clearTimeout(reshapeTimer)
   reshapeTimer = null
+  clearTimeout(patchTimer)
+  patchTimer = null
+  toPatch.clear()
+  S.queryError = null
   S.searching = false
   // the new library's search follows: until it answers the grid stays blank rather than saying the library is empty
   S.searchingAnew = S.libOpen
