@@ -15,12 +15,14 @@ import TextViewJson from './TextViewJson.vue'
 
 // Text files as a page down the middle of the viewer, in the colours of their language. Markdown, web pages and JSON also rendered (a page, a tree), as written, or side by side.
 const props = defineProps({ item: Object, compact: Boolean })
-const text = ref('')
 const failed = ref(null)
 const SMALL_PREVIEW = 3000
 // larger files are shown without colours: colouring them would hold up the window
 const MAX_COLORED = 500000
-const ext = computed(() => props.item?.ext || '')
+// what was read last, with the type it was read as: another file's text comes a moment after the item
+const read = shallowRef({ id: null, ver: 0, ext: props.item?.ext || '', text: '' })
+const text = computed(() => read.value.text)
+const ext = computed(() => read.value.ext)
 const tv = textView
 const rendered = computed(() => renderedAs(ext.value))
 const tree = computed(() => (rendered.value === 'json' ? parseJson(text.value) : null))
@@ -30,7 +32,7 @@ const sourceEl = ref()
 const renderedEl = ref()
 
 let asked = 0
-watch(() => [props.item?.id, props.item?.thumb_ver], async ([id], old) => {
+watch(() => [props.item?.id, props.item?.thumb_ver, props.item?.ext], async ([id, ver, type], old) => {
   const mine = ++asked
   failed.value = null
   try {
@@ -38,7 +40,7 @@ watch(() => [props.item?.id, props.item?.thumb_ver], async ([id], old) => {
     const t = await res.text()
     if (!res.ok) throw new Error(t || String(res.status))
     if (mine !== asked) return
-    text.value = t
+    read.value = { id, ver, ext: type || '', text: t }
     // another file starts at its top; the same file read again stays where it was
     if (id !== old?.[0]) nextTick(() => [sourceEl.value, renderedEl.value].forEach((el) => el && (el.scrollTop = 0)))
   } catch (e) {
@@ -52,12 +54,12 @@ const markdown = computed(() => (rendered.value === 'markdown' && mode.value !==
 // a saved page (MHTML) is read whole, past the text's limit, for the pictures it holds
 const page = shallowRef('')
 let pageAsked = 0
-watch(() => [rendered.value === 'web' && mode.value !== 'source', text.value, props.item?.id], async ([show]) => {
+watch(() => [rendered.value === 'web' && mode.value !== 'source', read.value], async ([show, { id, ver }]) => {
   const mine = ++pageAsked
-  if (!show) return (page.value = '')
+  if (!show || id == null) return (page.value = '')
   if (ext.value !== 'mhtml' && ext.value !== 'mht') return (page.value = pageFromHtml(text.value))
   try {
-    const res = await fetch(originalUrl(props.item.id, props.item.thumb_ver))
+    const res = await fetch(originalUrl(id, ver))
     if (!res.ok) throw new Error((await res.text()) || String(res.status))
     const built = pageFromMhtml(await res.arrayBuffer())
     if (mine === pageAsked) page.value = built ?? ''
