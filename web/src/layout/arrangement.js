@@ -3,7 +3,7 @@ import { computed, reactive, ref } from 'vue'
 import { isBuiltinLayout, DEFAULT_FOR, LAYOUT_V, BUILTIN_LAYOUTS, defaultArrangement, isArrangeKey, phoneArrangement } from './layouts.js'
 import { screenKey, PIN_BOTTOM, pluginToolbar, screenDefaults, QUICK, PIN_TOP, placePart, itemInspector, ITEM_SCREENS, defaultZones, isItemScreen } from './widgets.js'
 import { kindOf } from '../formats/index.js'
-import { S } from '../app/state.js'
+import { S, isMainWindow } from '../app/state.js'
 import { viewerFile } from '../viewer/session.js'
 import { saveUi } from '../app/preferences.js'
 import { browser } from '../platform/webBridge.js'
@@ -392,7 +392,8 @@ export function watchWindowShape() {
     }
     const a = window.innerWidth >= window.innerHeight ? 'horizontal' : 'vertical'
     if (a !== S.windowAspect) S.windowAspect = a
-    if (!S.prefsWindow && S.ui.aspect !== a) {
+    // Settings reads the main window's shape from here
+    if (isMainWindow() && S.ui.aspect !== a) {
       S.ui.aspect = a
       saveUi()
     }
