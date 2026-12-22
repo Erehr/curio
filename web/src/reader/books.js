@@ -773,13 +773,17 @@ export class Books {
   /** A link to a note opens it over the page; any other link is followed, and Back in the page's menu returns. */
   link(e) {
     // the view follows the link unless told otherwise at once, so the handler is there before any link is clicked
-    if (this.book) this.footnotes?.handle(this.book, e)?.catch(() => this.view?.goTo(e.detail.href))
+    if (!this.book) return
+    const asked = (this.noteAsked = {})
+    this.footnotes?.handle(this.book, e)?.catch(() => this.noteAsked === asked && this.view?.goTo(e.detail.href))
   }
 
   notes(FootnoteHandler) {
     if (!this.footnotes) {
       this.footnotes = new FootnoteHandler()
       this.footnotes.addEventListener('before-render', (ev) => {
+        // another book was opened while the note was read
+        if (ev.detail.view.book !== this.book) return ev.detail.view.close()
         // the note's view lays out only once it is in the page; it shows when its note is found
         this.mountNote(ev.detail.view)
         // capturing, so a note is styled before the handler shows it
@@ -795,11 +799,13 @@ export class Books {
         r.setAttribute('no-background', '')
         r.setStyles?.(bookCss(this.shell.settings(), this.colours() || THEME_COLOURS.light, this.dark(), getComputedStyle(document.body).fontFamily))
       })
-      this.footnotes.addEventListener('render', (ev) => this.showNote(ev.detail))
+      this.footnotes.addEventListener('render', (ev) => ev.detail.view === this.noteView && this.showNote(ev.detail))
     }
   }
 
   mountNote(view) {
+    this.noteView?.close()
+    this.noteView = view
     const box = document.createElement('div')
     box.className = 'body'
     box.append(view)
@@ -826,7 +832,11 @@ export class Books {
     this.note.append(bar)
   }
 
+  /** The note's view holds on to its part of the book until it is closed. */
   closeNote() {
+    this.noteAsked = null
+    this.noteView?.close()
+    this.noteView = null
     this.note.hidden = true
     this.note.replaceChildren()
   }
