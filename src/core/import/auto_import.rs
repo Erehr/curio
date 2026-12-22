@@ -411,10 +411,14 @@ fn list_of(s: &str) -> Vec<String> {
     s.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect()
 }
 
+/// Links are left alone, to files and to folders (Windows' junctions too): one leads out of the watched folder, or back up in it for ever.
 fn walk(dir: &Path, recursive: bool, out: &mut Vec<(PathBuf, std::fs::Metadata)>) {
     let Ok(rd) = std::fs::read_dir(dir) else { return };
     for e in rd.flatten() {
         let name = e.file_name().to_string_lossy().to_string();
+        if e.file_type().map_or(true, |t| t.is_symlink()) {
+            continue;
+        }
         let Ok(md) = e.metadata() else { continue };
         if md.is_dir() {
             if recursive && !dir_is_skipped(&name) {
