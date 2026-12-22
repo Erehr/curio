@@ -59,7 +59,10 @@ pub(crate) fn referer_ok(r: &str) -> bool {
 
 /// A downloaded file's name: the address's last part, else the one `Content-Disposition` gives, with an extension from the type when neither has one.
 pub(crate) fn file_name(url: &str, from_header: Option<String>, ctype: &str) -> String {
-    let mut name = url.split(['?', '#']).next().unwrap_or(url).rsplit('/').next().unwrap_or("download").to_string();
+    // an address without a path ends in the site's name, which is no file's
+    let path = url.split(['?', '#']).next().unwrap_or(url);
+    let path = path.split_once("://").map_or(path, |(_, rest)| rest.split_once('/').map_or("", |(_, p)| p));
+    let mut name = path.rsplit('/').next().unwrap_or("").to_string();
     if name.is_empty() {
         name = "download".into();
     }
@@ -69,7 +72,7 @@ pub(crate) fn file_name(url: &str, from_header: Option<String>, ctype: &str) -> 
         }
     }
     if filesystem::ext_of(Path::new(&name)).is_empty() {
-        let ext = match ctype.split(';').next().unwrap_or("") {
+        let ext = match ctype.split(';').next().unwrap_or("").trim().to_ascii_lowercase().as_str() {
             "image/png" => "png",
             "image/jpeg" => "jpg",
             "image/webp" => "webp",
