@@ -152,7 +152,7 @@ fn foot(face: &Face) -> Option<f32> {
     let one = |c: char| -> Option<f32> {
         let g = face.glyph_index(c)?;
         let bbox = face.glyph_bounding_box(g)?;
-        let (lo, h) = (bbox.y_min as f32, (bbox.y_max - bbox.y_min) as f32);
+        let (lo, h) = (bbox.y_min as f32, bbox.y_max as f32 - bbox.y_min as f32);
         if h <= 0.0 {
             return None;
         }

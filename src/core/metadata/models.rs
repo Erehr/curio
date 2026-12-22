@@ -677,7 +677,8 @@ const WORK_3MF: u64 = 100_000_000;
 
 fn read_3mf(path: &Path) -> Result<Option<ModelFacts>, String> {
     let entries = archive::list(path)?;
-    let unzipped: u64 = entries.iter().map(|e| e.size).sum();
+    // the sizes are the archive's own claims, which can add up to more than fits
+    let unzipped = entries.iter().fold(0u64, |n, e| n.saturating_add(e.size));
     if unzipped > UNZIPPED_LIMIT {
         return Ok(None);
     }

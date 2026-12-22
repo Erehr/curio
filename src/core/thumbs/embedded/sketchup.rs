@@ -34,11 +34,14 @@ fn pngs(d: &[u8]) -> impl Iterator<Item = &[u8]> {
         from = start + SIG.len();
         let mut at = from;
         let end = loop {
-            let len = u32::from_be_bytes(d.get(at..at + 4)?.try_into().ok()?) as usize;
-            let kind = d.get(at + 4..at + 8)?;
+            let Some(head) = d.get(at..at + 8) else { break None };
+            let (len, kind) = (u32::from_be_bytes([head[0], head[1], head[2], head[3]]) as usize, &head[4..]);
+            if len > super::MAX_PICTURE as usize {
+                break None;
+            }
             // length, type, data and CRC
-            let next = at.checked_add(12)?.checked_add(len)?;
-            if next > d.len() || len > super::MAX_PICTURE as usize {
+            let next = at + 12 + len;
+            if next > d.len() {
                 break None;
             }
             if kind == b"IEND" {
