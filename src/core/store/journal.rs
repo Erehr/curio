@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use crate::core::db::{Db, DbResult};
 use crate::core::system::filesystem;
 use crate::core::system::logging;
-use crate::core::model::{AssetId, FileOp};
+use crate::core::model::{AssetId, FileOp, RootKind};
 
 /// Whether the file at `path` is still the one the op recorded. An op without size and time proves nothing, so it counts as changed.
 pub fn unchanged(path: &Path, op: &FileOp) -> bool {
@@ -27,8 +27,9 @@ pub fn tmp_path(dest: &Path, op: &FileOp) -> Option<PathBuf> {
 /// Validate one pending recycle op before sending to the Recycle Bin: `Ok(Some(path))` to recycle, `Ok(None)` when already gone or re-added, `Err` to mark failed.
 fn prepare_recycle(db: &Db, op: &FileOp) -> Result<Option<PathBuf>, String> {
     let path = db.file_op_path(op).ok_or("its location is no longer part of the library")?;
-    // added back since: the file belongs to that item now
-    if db.asset_at(op.root_id, &op.rel_path).is_some() || db.placement_at(&op.rel_path).is_some() {
+    // added back since: the file belongs to that item now; a folder's links are in the library's own store alone, where a file moved in from a location often gets the same path
+    let in_store = db.root(op.root_id).is_some_and(|r| r.kind == RootKind::Managed);
+    if db.asset_at(op.root_id, &op.rel_path).is_some() || (in_store && db.placement_at(&op.rel_path).is_some()) {
         return Ok(None);
     }
     match std::fs::symlink_metadata(&path) {

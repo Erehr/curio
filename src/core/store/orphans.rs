@@ -21,18 +21,14 @@ pub fn managed_orphans(db: &Db, paths: &LibraryPaths, clean_temps: bool) -> DbRe
         let rows = st.query_map([root_id], |r| r.get::<_, String>(0)).map_err(|e| e.to_string())?;
         rows.filter_map(|r| r.ok()).map(|r| fold_path(&r)).collect()
     };
-    for op in db.file_ops(None, None, i64::MAX)?.into_iter().filter(|o| o.root_id == root_id) {
-        if let Some(d) = op.dest {
-            known.insert(fold_path(&d));
+    for op in db.file_ops(None, None, i64::MAX)? {
+        // work on a location's file may be bringing it into the store
+        for rel in op.dest.iter().chain((op.root_id == root_id).then_some(&op.rel_path)) {
+            if let Some(t) = &op.tmp {
+                known.insert(fold_path(&rel.rsplit_once('/').map_or_else(|| t.clone(), |(dir, _)| format!("{dir}/{t}"))));
+            }
+            known.insert(fold_path(rel));
         }
-        if let Some(t) = &op.tmp {
-            let tmp_rel = match op.rel_path.rsplit_once('/') {
-                Some((dir, _)) => format!("{dir}/{t}"),
-                None => t.clone(),
-            };
-            known.insert(fold_path(&tmp_rel));
-        }
-        known.insert(fold_path(&op.rel_path));
     }
     let mut out = vec![];
     let walker = walkdir::WalkDir::new(&paths.managed).into_iter().filter_entry(|e| {
