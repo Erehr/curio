@@ -41,6 +41,11 @@ export class PdfSource {
       addLinkAttributes: (link, url) => {
         link.href = url
         link.onclick = () => (this.on.link(url), false)
+        // the middle button would open the address in a window of the program's own
+        link.onauxclick = (e) => {
+          e.preventDefault()
+          if (e.button === 1) this.on.link(url)
+        }
       },
       executeNamedAction: () => {},
       executeSetOCGState: () => {},
