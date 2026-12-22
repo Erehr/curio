@@ -794,7 +794,7 @@ function railClick(e) {
         <span v-for="(g, gi) in treeGuides(depth, tail, !!(kids || sf.group_by), first)" :key="gi" class="guide" :class="g.cls" :style="{ left: g.left }" data-drag-skip />
         <span v-if="kids || sf.group_by" class="caret" :style="{ left: treeCaretLeft(depth) }" data-drag-skip @click.stop="toggleSmart(sf)" @pointerdown.stop><AppIcon :name="smartOpen[sf.id] ? 'caret-down-filled' : 'caret-right-filled'" :size="10" /></span>
         <AppIcon :name="sf.icon || 'layout-grid'" :size="18" />
-        <InputText v-if="renaming && renaming.id === sf.id" v-focus v-model="renaming.name" class="field inline" @keydown.enter="finishRename" @keydown.esc="renaming = null" @blur="finishRename" @click.stop />
+        <InputText v-if="renaming && renaming.id === sf.id" v-focus v-model="renaming.name" class="field inline" @keydown.enter="finishRename" @keydown.esc="renaming = null" @blur="finishRename" @click.stop @pointerdown.stop />
         <span v-else class="name"><AppHighlight :text="sf.name" :q="q" /></span>
         <AppIcon v-if="sf.auto_tags?.length" name="tag" :size="12" class="auto-tag-ico" v-tooltip.bottom="$t('sidebar.tips.autoTags', { tags: sf.auto_tags.join(', ') })" />
         <span class="count">{{ cnt(sf.count) }}</span>
