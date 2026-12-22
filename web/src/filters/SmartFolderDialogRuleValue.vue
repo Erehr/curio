@@ -84,7 +84,7 @@ const fromDate = (d) => (d instanceof Date ? `${d.getFullYear()}-${pad(d.getMont
     <Select v-else-if="type === 'bool'" v-model="r.value" :options="['true', 'false']" :optionLabel="(o) => (o === 'true' ? $t('filters.value.yes') : $t('filters.value.no'))" class="grow" />
     <Select v-else-if="type === 'yesno'" v-model="r.value" :options="['1', '0']" :optionLabel="(o) => (o === '1' ? $t('filters.value.yes') : $t('filters.value.no'))" class="grow" />
     <Select v-else-if="type === 'foldercolor'" v-model="r.value" :options="FOLDER_COLORS" :optionLabel="(o) => colorName(o[0])" :optionValue="(o) => o[1]" class="grow">
-      <template #option="{ option }"><span class="color-option"><span class="swatch" :style="{ background: option[1] }" />{{ option[0] }}</span></template>
+      <template #option="{ option }"><span class="color-option"><span class="swatch" :style="{ background: option[1] }" />{{ colorName(option[0]) }}</span></template>
     </Select>
     <span v-else-if="type === 'query'" class="faint grow">{{ $t('filters.value.kept') }}</span>
     <template v-else-if="type === 'select' && !typed">
