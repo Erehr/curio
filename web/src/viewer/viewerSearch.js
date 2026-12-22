@@ -185,6 +185,8 @@ export async function runViewerSearch({ scroll = true, keepIndex = false } = {})
         count++
       }
       if (items.length) viewerSearch.groups.push({ label: r.label || '', items })
+      // the rest of a long book has nothing more to add to the list
+      if (viewerSearch.more) break
     }
   } catch (e) {
     if (run === searchSeq) {
