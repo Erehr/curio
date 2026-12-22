@@ -1,0 +1,141 @@
+// Plugins' pages in a browser: where they come from, what they ask of the library's computer (src/core/remote/pages.rs) and of this page's window, and the events they follow. webBridge.js puts these in the place of the shell's commands.
+
+const FOLLOW_AGAIN_MS = 3000
+/** Items a selection's event names at most, as src/desktop/reads.rs has it. */
+const SELECTION_TOLD = 1000
+
+export function pagesFor({ base: root, library, opened, addresses, uids, refused, unreachable, emit, hears, open }) {
+  const under = (plugin) => `${root}/plugin/${encodeURIComponent(plugin)}`
+
+  // where each plugin's files come from, for this device
+  const bases = new Map()
+  async function find(plugins) {
+    for (const id of bases.keys()) if (!plugins.includes(id)) bases.delete(id)
+    const wanted = plugins.filter((id) => !bases.has(id))
+    if (wanted.length) for (const [id, path] of Object.entries(await addresses(wanted))) bases.set(id, location.origin + path)
+  }
+  const base = (plugin) => bases.get(plugin) ?? null
+
+  /** The plugins with something to open here, as the shell's `plugin_list` tells of them. */
+  function plugins(shown) {
+    const of = (list, id) => list.filter((x) => x.plugin === id)
+    const all = [...bases.keys()].map((id) => ({ id, name: shown.names[id] ?? id, icon: shown.icons[id], source: 'native', enabled: true, problem: null, windows: of(shown.windows, id), views: of(shown.views, id), widgets: of(shown.widgets, id).length, formats: [], actions: of(shown.actions, id).length }))
+    return all.filter((p) => p.windows.length || p.views.length || p.actions)
+  }
+
+  // ---------------------------------------------------------------- calls
+
+  // questions to this page's window, put as the shell puts them (app/windowRequests.js), by id
+  const waiting = new Map()
+  let last = 0
+  async function askWindow({ op, args }) {
+    if (op === 'app.openUrl') return open.address(args), { ok: {} }
+    if (op === 'item.window') return await open.items(args), { ok: {} }
+    if (!hears('api-window')) return { error: { code: 'no_window', message: 'This window answers no questions' } }
+    return new Promise((ok) => {
+      waiting.set(++last, ok)
+      emit('api-window', { id: last, op, args, to: 'main' })
+    })
+  }
+
+  // what is selected on this page, which the computer doesn't know
+  let selection = []
+  // files that calls were answered with, until they are taken
+  const files = new Map()
+
+  /** One call of a page. What it asks of the window is done here, and the call made again with the answer. */
+  async function call(plugin, op, args) {
+    const answers = []
+    for (;;) {
+      const init = { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Curio-Opened': opened() }, body: JSON.stringify({ op, args, base: base(plugin), selection, answers }) }
+      const r = await fetch(`${under(plugin)}/call`, init).catch(() => null)
+      if (!r) return { error: unreachable() }
+      if (r.ok && r.headers.has('X-Curio-File')) {
+        const key = String(++last)
+        files.set(key, r)
+        return { file: { key, type: r.headers.get('Content-Type') } }
+      }
+      const got = await r.json().catch(() => ({ code: 'failed', message: `${r.status} ${r.statusText}` }))
+      if (!r.ok) {
+        refused(got.code)
+        return { error: { code: got.code, message: got.message } }
+      }
+      if (!got.ask) return got
+      answers.push(await askWindow(got.ask))
+    }
+  }
+
+  // ---------------------------------------------------------------- events
+
+  // by subscription: the events asked for and the connection they come on
+  const followers = new Map()
+
+  function follow(sub, plugin, filter) {
+    const url = `${location.origin.replace(/^http/, 'ws')}${under(plugin)}/events?filter=${encodeURIComponent(JSON.stringify(filter))}`
+    return new Promise((answer) => {
+      const f = { names: filter.events, socket: null, retry: null }
+      followers.set(sub, f)
+      const connect = () => {
+        f.socket = new WebSocket(url)
+        f.socket.onmessage = ({ data }) => {
+          const e = JSON.parse(data)
+          if (e.ready) return answer({ ok: {} })
+          if (!e.error) return emit('plugin-event', { sub, to: 'main', event: e })
+          followers.delete(sub)
+          answer(e)
+        }
+        // tried again for as long as the page is there; what happened meanwhile isn't told
+        f.socket.onclose = () => {
+          if (followers.get(sub) === f) f.retry = setTimeout(connect, FOLLOW_AGAIN_MS)
+        }
+      }
+      connect()
+    })
+  }
+  function unfollow(sub) {
+    const f = followers.get(sub)
+    followers.delete(sub)
+    clearTimeout(f?.retry)
+    f?.socket?.close()
+  }
+
+  /** Tells the pages that follow it of something this window did, which the computer has no part in. */
+  async function tell(name, data) {
+    const subs = [...followers].filter(([, f]) => f.names.includes(name) || f.names.includes(`${name.split('.')[0]}.*`))
+    if (!subs.length) return
+    const event = { id: null, name, library, at: Date.now(), data: { window: 'main', ...(await data()) } }
+    for (const [sub, f] of subs) if (followers.get(sub) === f) emit('plugin-event', { sub, to: 'main', event })
+  }
+  let viewed = null
+  function shown(what, value) {
+    if (what === 'view') return tell('view.changed', () => value)
+    const before = viewed
+    viewed = value.id == null ? null : value
+    if (viewed) tell('viewer.opened', async () => {
+      const [id] = await uids([value.id])
+      return { id, file: value.file == null ? id : (await uids([value.file]))[0] }
+    })
+    else if (before) tell('viewer.closed', async () => ({ id: (await uids([before.id]))[0] }))
+  }
+
+  const commands = {
+    plugin_api: ({ plugin, op, args }) => call(plugin, op, args),
+    plugin_file: ({ key }) => {
+      const r = files.get(key)
+      files.delete(key)
+      return r.arrayBuffer()
+    },
+    api_window_reply: ({ id, ok, error }) => {
+      waiting.get(id)?.(error ? { error } : { ok: ok ?? {} })
+      waiting.delete(id)
+    },
+    plugin_subscribe: ({ plugin, sub, filter }) => follow(sub, plugin, filter),
+    plugin_unsubscribe: ({ sub }) => void (sub == null ? [...followers.keys()].forEach(unfollow) : unfollow(sub)),
+    set_selection: ({ ids }) => {
+      selection = ids
+      tell('selection.changed', async () => ({ count: ids.length, ids: await uids(ids.slice(0, SELECTION_TOLD)) }))
+    },
+    window_shown: ({ what, value }) => void shown(what, value),
+  }
+  return { find, base, plugins, commands }
+}

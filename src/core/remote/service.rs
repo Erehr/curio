@@ -21,7 +21,7 @@ use tokio::sync::Semaphore;
 
 use crate::core::api::{self, ApiError, Caller};
 use crate::core::remote::feed::Feed;
-use crate::core::remote::uploads;
+use crate::core::remote::{pages, uploads};
 use crate::core::session::calls::{self, Answer, Front};
 use crate::core::session::media::MediaError;
 use crate::core::session::routes::{self, Found};
@@ -35,7 +35,7 @@ pub(crate) trait Shares: api::Host {
 }
 
 /// The API operations another device may use besides the shared commands; each works on the library alone, without this computer's windows, programs or file system.
-const OPERATIONS: &[&str] = &[
+pub(super) const OPERATIONS: &[&str] = &[
     "item.query", "item.count", "item.get", "item.getMany", "item.readFields", "item.exif", "item.pngText", "item.similar",
     "folder.list", "folder.get", "folder.items", "folder.recent",
     "smartFolder.list", "smartFolder.get", "smartFolder.items",
@@ -56,7 +56,7 @@ const OPERATIONS: &[&str] = &[
 ];
 
 /// Those that wait for a download or for files being read or written, kept apart so they never hold up what a window shows.
-const SLOW: &[&str] = &["item.add.fromUrls", "item.duplicate", "item.rotateFile", "duplicates.resolve", "archive.compare"];
+pub(super) const SLOW: &[&str] = &["item.add.fromUrls", "item.duplicate", "item.rotateFile", "duplicates.resolve", "archive.compare"];
 
 /// The holder's token, on every request.
 pub(super) const TOKEN: &str = "x-curio-token";
@@ -75,17 +75,17 @@ const UPLOADS: usize = 4;
 const SLOWS: usize = 6;
 
 /// How often a quiet connection is tried, so a device gone without a word is noticed.
-const PING: Duration = Duration::from_secs(25);
+pub(super) const PING: Duration = Duration::from_secs(25);
 /// How long a device may take to receive an event.
-const SEND: Duration = Duration::from_secs(10);
+pub(super) const SEND: Duration = Duration::from_secs(10);
 
 #[derive(Clone)]
 pub(super) struct Service {
     pub(super) host: Arc<dyn Shares>,
-    calls: Arc<Semaphore>,
-    slow: Arc<Semaphore>,
+    pub(super) calls: Arc<Semaphore>,
+    pub(super) slow: Arc<Semaphore>,
     grid: Arc<Semaphore>,
-    viewer: Arc<Semaphore>,
+    pub(super) viewer: Arc<Semaphore>,
     pub(super) uploads: Arc<Semaphore>,
 }
 
@@ -102,6 +102,9 @@ pub(crate) fn start(host: Arc<dyn Shares>) -> std::io::Result<u16> {
         .route("/l/{library}/call/{name}", post(call))
         .route("/l/{library}/media/{*path}", get(media))
         .route("/l/{library}/events", any(events))
+        .route("/l/{library}/plugin/{id}/call", post(pages::call))
+        .route("/l/{library}/plugin/{id}/events", any(pages::events))
+        .route("/l/{library}/page/{*path}", any(pages::page))
         .route("/l/{library}/uploads", post(uploads::begin))
         .route("/l/{library}/uploads/{id}", get(uploads::state).patch(uploads::piece).delete(uploads::cancel))
         .layer(middleware::from_fn_with_state(service.clone(), admit))
@@ -252,26 +255,33 @@ async fn media(State(s): State<Service>, req: Request) -> Response {
     // the original, asked for to be saved rather than shown
     let keep = path.starts_with("o/");
     let slots = if matches!(path.split('/').next(), Some("t" | "x")) { &s.grid } else { &s.viewer };
-    let mut res = match s.work(slots, move |host| routes::find(host.session(), &path, &query, ranged)).await {
-        Some(Ok(Found::File { path, mime, versioned })) => {
-            let mut res = file(&path, &mime, versioned, req.headers(), using).await;
-            if let Some(name) = path.file_name().filter(|_| keep).and_then(|n| HeaderValue::from_str(&format!("attachment; filename*=UTF-8''{}", net::url_segment(&n.to_string_lossy()))).ok()) {
-                res.headers_mut().insert(header::CONTENT_DISPOSITION, name);
-            }
-            res
-        }
-        Some(Ok(Found::Bytes { body, mime, raw_source, versioned })) => {
+    let Some(got) = s.work(slots, move |host| routes::find(host.session(), &path, &query, ranged)).await else { return StatusCode::INTERNAL_SERVER_ERROR.into_response() };
+    let name = match &got {
+        Ok(Found::File { path, .. }) if keep => path.file_name().and_then(|n| HeaderValue::from_str(&format!("attachment; filename*=UTF-8''{}", net::url_segment(&n.to_string_lossy()))).ok()),
+        _ => None,
+    };
+    let mut res = found(got, req.headers(), using).await;
+    if let Some(name) = name {
+        res.headers_mut().insert(header::CONTENT_DISPOSITION, name);
+    }
+    res
+}
+
+/// What was found, sent as its kind is.
+pub(super) async fn found(got: Result<Found, MediaError>, asked: &HeaderMap, using: Using) -> Response {
+    let mut res = match got {
+        Ok(Found::File { path, mime, versioned }) => file(&path, &mime, versioned, asked, using).await,
+        Ok(Found::Bytes { body, mime, raw_source, versioned }) => {
             let etag = format!("\"{}\"", &blake3::hash(&body).to_hex()[..20]);
-            let mut res = if unchanged(req.headers(), &etag) { StatusCode::NOT_MODIFIED.into_response() } else { body.into_response() };
+            let mut res = if unchanged(asked, &etag) { StatusCode::NOT_MODIFIED.into_response() } else { body.into_response() };
             describe(res.headers_mut(), mime, &etag, versioned);
             if let Some(t) = raw_source {
                 res.headers_mut().insert("x-curio-raw-source", HeaderValue::from_static(t));
             }
             res
         }
-        Some(Err(MediaError::Unreadable(why))) => (StatusCode::UNSUPPORTED_MEDIA_TYPE, why).into_response(),
-        Some(Err(MediaError::NotFound)) => StatusCode::NOT_FOUND.into_response(),
-        None => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+        Err(MediaError::Unreadable(why)) => (StatusCode::UNSUPPORTED_MEDIA_TYPE, why).into_response(),
+        Err(MediaError::NotFound) => StatusCode::NOT_FOUND.into_response(),
     };
     if !res.status().is_success() && res.status() != StatusCode::NOT_MODIFIED {
         res.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
@@ -299,7 +309,7 @@ fn describe(h: &mut HeaderMap, mime: &str, etag: &str, versioned: bool) {
 }
 
 /// A file on disk, sent as it is read, whole or from where the player asked.
-async fn file(path: &std::path::Path, mime: &str, versioned: bool, asked: &HeaderMap, using: Using) -> Response {
+pub(super) async fn file(path: &std::path::Path, mime: &str, versioned: bool, asked: &HeaderMap, using: Using) -> Response {
     let Ok(mut f) = tokio::fs::File::open(path).await else { return StatusCode::NOT_FOUND.into_response() };
     let Ok(meta) = f.metadata().await else { return StatusCode::NOT_FOUND.into_response() };
     let len = meta.len();

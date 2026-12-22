@@ -1,9 +1,10 @@
 //! What a front end holds of the library it shows: the open `Library`, a pool of read connections and the library's folders, with the reads and media answers every window needs.
-//! The Tauri shell holds one today; nothing here knows how the answers reach a window.
+//! The Tauri shell holds one; nothing here knows how the answers reach a window.
 
 pub(crate) mod calls;
 pub(crate) mod downloaders;
 pub(crate) mod media;
+pub(crate) mod pages;
 pub(crate) mod reads;
 pub(crate) mod routes;
 
@@ -38,6 +39,8 @@ pub struct Session {
     pub(crate) handlers: RwLock<Vec<crate::core::thumbs::ExternalHandler>>,
     /// Counts library switches, so work started for one library drops its answer once another is open.
     pub(crate) lib_gen: Mutex<u64>,
+    /// The addresses made for plugins' pages.
+    pub(crate) pages: pages::Addresses,
 }
 
 impl Session {

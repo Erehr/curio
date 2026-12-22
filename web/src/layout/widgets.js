@@ -88,7 +88,7 @@ export const WIDGETS = {
   tagview: { icon: 'layout-list', group: 'toolbar' },
   tagsort: { icon: 'arrows-sort', group: 'toolbar', form: 'launcher' },
   zoom: { icon: 'zoom-in', group: 'toolbar' },
-  plugins: { icon: 'puzzle-2', group: 'toolbar', form: 'launcher', uses: 'manage' },
+  plugins: { icon: 'puzzle-2', group: 'toolbar', form: 'launcher', uses: 'plugins' },
   actions: { icon: 'bolt', group: 'toolbar', form: 'launcher' },
   display: { icon: 'layout', group: 'toolbar', form: 'launcher' },
   filtertoggle: { icon: 'adjustments', group: 'toolbar', form: 'launcher' },

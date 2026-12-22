@@ -593,7 +593,7 @@ fn hand_over(c: &Ctx, urls: Vec<String>, place: &Placing) -> Result<(Vec<String>
     let mut groups: Vec<(String, crate::core::plugins::manifest::UrlDecl, Vec<String>)> = Vec::new();
     let mut rest = Vec::new();
     for u in urls {
-        match contrib.url_handler(&u, c.caller.plugin.as_deref()).filter(|(_, h)| h.opens.is_none() || !c.caller.elsewhere()) {
+        match contrib.url_handler(&u, c.caller.plugin.as_deref()).filter(|(_, h)| h.opens.is_none() || !(c.caller.elsewhere() || c.host.elsewhere())) {
             Some((plugin, h)) => match groups.iter_mut().find(|g| g.0 == *plugin && g.1.id == h.id) {
                 Some(g) => g.2.push(u),
                 None => groups.push((plugin.clone(), h.clone(), vec![u])),

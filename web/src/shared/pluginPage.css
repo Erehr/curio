@@ -135,6 +135,13 @@
 :root.fx-see-through .tool-page-side { background: color-mix(in srgb, var(--panel) var(--fx-side, 85%), transparent); }
 .tool-page-body { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; background: transparent; }
 .tool-page-foot { display: flex; align-items: center; justify-content: flex-end; gap: calc(0.56rem * var(--g)); padding: calc(0.7rem * var(--g)) var(--pane-pad); border-top: 1px solid var(--border); background: transparent; flex: none; }
+/* on a phone, or in a window this narrow: the side column above the body, both scrolling as one page */
+@media (max-width: 620px) {
+  .tool-page > .tool-page-main { flex-direction: column; overflow-y: auto; }
+  .tool-page > .tool-page-main > .tool-page-side { width: auto; overflow: visible; border-right: 0; border-bottom: 1px solid var(--border); }
+  .tool-page > .tool-page-main > .tool-page-body { flex: none; min-height: 100%; }
+  .tool-page > .tool-page-foot { flex-wrap: wrap; }
+}
 .tool-page .side-scope { display: flex; flex-direction: column; gap: calc(0.56rem * var(--g)); padding: calc(0.84rem * var(--g)) var(--pane-pad) calc(0.98rem * var(--g)); border-bottom: 1px solid var(--border); }
 .tool-page .scope-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
 .tool-page .scope-title { font-weight: 500; font-size: 0.96rem; }

@@ -10,11 +10,9 @@ use serde_json::{json, Value};
 
 use super::events::{self, Gather, Since, Subscription};
 use super::tokens::{self, ApiToken};
-use super::{as_file, find, handle, mcp, reference, Activity, ApiError, Caller, CallerKind, Host, Target};
+use super::{as_file, find, handle, mcp, reference, Activity, ApiError, Caller, CallerKind, Host, Target, CLIENT_JS};
 
 pub const PREFIX: &str = "/api/v1/";
-/// The client, from `src/core/api/client/`; it holds no secrets and needs no token.
-const CLIENT_JS: &str = include_str!("client/curio.js");
 /// Room for a file sent as base64 to `item.add.fromBytes`.
 const MAX_BODY: u64 = 64 << 20;
 /// Requests handled at once; a client that never finishes its body holds one until it disconnects.

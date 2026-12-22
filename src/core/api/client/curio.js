@@ -157,9 +157,9 @@ var Curio = (function () {
     })
   }
 
-  // A plugin page runs in a sandboxed frame inside a Curio window; that window passes its calls on, as this plugin's.
+  // A plugin page runs in a sandboxed frame inside a Curio window; that window passes its calls on, as this plugin's. On another device it comes from the computer's own address, under /curio/page/.
   function inPluginPage() {
-    return typeof window === 'object' && window.parent && window.parent !== window && typeof location === 'object' && /^(http:\/\/plugin\.[a-z0-9-]+\.localhost\/|plugin:\/\/)/.test(location.href)
+    return typeof window === 'object' && window.parent && window.parent !== window && typeof location === 'object' && /^(http:\/\/plugin\.[a-z0-9-]+\.localhost\/|plugin:\/\/|https?:\/\/[^/]+\/curio\/page\/)/.test(location.href)
   }
 
   // the theme's tokens become the page's CSS variables, as in the app itself; root font scaling, .curio-kit and overlay scrollbars apply only when the page opts into curio.css

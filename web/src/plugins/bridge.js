@@ -3,11 +3,13 @@
 import { effectScope, watch } from 'vue'
 import { call, emit, invoke, on } from '../platform/ipc.js'
 import { getCurrentWindow } from '../platform/windowFrame.js'
+import { pageBase, remote } from '../platform/webBridge.js'
 import { S, themeShown } from '../app/state.js'
 import { run } from '../app/notify.js'
 import { pointer } from '../app/windowRequests.js'
 import { pageOrigin } from './pageLabel.js'
 import { choose, closePopover, fieldRect, popover } from './pageOverlay.js'
+import { closeTool } from '../tools/tools.js'
 import { pluginKeys } from './pluginActions.js'
 import { language } from '../shared/i18n.js'
 
@@ -19,6 +21,8 @@ const STICKY = ['plugin.run', 'plugin.item', 'plugin.selection', 'plugin.keys']
 const QUEUED = ['plugin.thumbnail', 'plugin.extract', 'plugin.download', 'plugin.downloadCancel']
 /** Operations the page showing the frame answers itself. */
 const PAGE_OPS = { 'viewer.setTools': setTools, 'plugin.close': closeWindow, 'ui.choose': chooseOption, 'ui.popover': openPopover }
+// the computer's own window may show another theme
+if (remote) PAGE_OPS['app.theme'] = () => plain(themeShown.theme)
 
 // a select's list and a popover open over the window, which a frame can't draw outside itself; under the page's field (`at`, in the page's coordinates)
 async function chooseOption(f, args) {
@@ -41,8 +45,9 @@ const isWin = navigator.userAgent.includes('Windows')
 const isLinux = navigator.userAgent.includes('Linux')
 const post = (f, m) => f.win?.postMessage({ curio: 1, ...m }, f.replyOrigin || f.origin)
 // a frame speaks for its plugin only while it shows the plugin's own page; WebKitGTK can report 'null' for custom schemes, never another plugin or web origin
-const originOf = (plugin) => pageOrigin(plugin, isWin)
-const originAllowed = (f, origin) => origin === f.origin || (isLinux && origin === 'null')
+// in a browser every frame has the origin 'null' (PluginFrame.vue), and this page's policy keeps it from going anywhere but this address
+const originOf = (plugin) => (remote ? location.origin : pageOrigin(plugin, isWin))
+const originAllowed = (f, origin) => (remote ? origin === 'null' : origin === f.origin || (isLinux && origin === 'null'))
 const plain = (v) => JSON.parse(JSON.stringify(v ?? {}))
 
 function tellTheme(f) {
@@ -108,8 +113,9 @@ function closeWindow(f, args) {
     closePopover(args.result === undefined ? null : plain(args.result))
     return { success: true }
   }
-  if (f.role !== 'window' || !S.pluginWindow) throw Object.assign(new Error('Only a page in a window of its own closes it'), { code: 'not_allowed' })
-  getCurrentWindow().close()
+  if (f.role !== 'window') throw Object.assign(new Error('Only a page in a window of its own closes it'), { code: 'not_allowed' })
+  if (S.pluginWindow) getCurrentWindow().close()
+  else closeTool()
   return { success: true }
 }
 
@@ -275,7 +281,7 @@ function endSubs(f) {
  */
 export function attachFrame(iframe, plugin, { role = 'window', run = {}, onAnswer = null } = {}) {
   start()
-  const f = { n: ++seq, gen: 0, plugin, origin: originOf(plugin), role, iframe, win: iframe.contentWindow, local: new Map(), remote: new Map(), sticky: { 'plugin.run': plain(run), 'plugin.keys': pluginKeys(plugin) }, told: new Set(), queue: [], visible: true, onAnswer }
+  const f = { n: ++seq, gen: 0, plugin, origin: originOf(plugin), role, iframe, win: iframe.contentWindow, local: new Map(), remote: new Map(), sticky: { 'plugin.run': plain(run), 'plugin.keys': pluginKeys(plugin) }, told: new Set(), queue: [], visible: true, replyOrigin: remote ? '*' : null, onAnswer }
   frames.set(f.n, f)
   iframe.dataset.drop = `frame:${f.n}`
   // a page without curio.js still gets the theme's variables
@@ -391,9 +397,9 @@ export function toolChanged(id, value) {
 
 /** Where a plugin's page is served, under the plugin's own origin. */
 export function pageUrl(plugin, page) {
-  const base = pageOrigin(plugin, navigator.userAgent.includes('Windows'))
+  const base = remote ? pageBase(plugin) : `${pageOrigin(plugin, isWin)}/${encodeURIComponent(plugin)}`
   const s = String(page)
   const at = s.search(/[?#]/)
   const [path, query] = at < 0 ? [s, ''] : [s.slice(0, at), s.slice(at)]
-  return `${base}/${encodeURIComponent(plugin)}/${path.split('/').map(encodeURIComponent).join('/')}${query}`
+  return `${base}/${path.split('/').map(encodeURIComponent).join('/')}${query}`
 }

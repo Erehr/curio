@@ -1,17 +1,22 @@
 <script setup>
-import { onBeforeUnmount, onMounted } from 'vue'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import Dialog from 'openvue/dialog'
 import { S } from '../app/state.js'
+import PluginFrame from '../plugins/PluginFrame.vue'
 import ToolContent from './ToolContent.vue'
+import { overlay } from '../plugins/pageOverlay.js'
 import { closeTool } from './tools.js'
 
-// One of Curio's tools over the library, where Curio has no windows of its own: a large dialog, or the whole screen when that is small.
+// One of Curio's tools or a plugin's window over the library, where Curio has no windows of its own: a large dialog, or the whole screen when that is small.
+const frame = ref(null)
+// opened again for other items: the page hears plugin.run once more
+watch(() => S.tool?.seq, (now, was) => was && now > was && frame.value?.run(S.tool.run))
 
 // Escape goes back a step in these before it closes them
 const ESCAPES = new Set(['duplicates', 'rename'])
-// heard before anything it closes: a picker or a list open over the tool takes the key alone
+// heard before anything it closes: a picker or a list open over the tool takes the key alone, and a plugin's page isn't closed from within, as its window isn't
 function onKey(e) {
-  if (e.key !== 'Escape' || !S.tool || ESCAPES.has(S.tool.tool) || S.apiAsk || S.picker || document.querySelector('.p-select-overlay')) return
+  if (e.key !== 'Escape' || !S.tool || e.fromPage || overlay.popover || overlay.choose || ESCAPES.has(S.tool.tool) || S.apiAsk || S.picker || document.querySelector('.p-select-overlay')) return
   closeTool()
 }
 onMounted(() => addEventListener('keydown', onKey, true))
@@ -19,7 +24,10 @@ onBeforeUnmount(() => removeEventListener('keydown', onKey, true))
 </script>
 
 <template>
-  <Dialog :visible="!!S.tool" modal :draggable="false" :close-on-escape="false" :header="S.tool ? $t(`tools.titles.${S.tool.tool}`) : ''" class="tool-popup" @update:visible="closeTool"><ToolContent /></Dialog>
+  <Dialog :visible="!!S.tool" modal :draggable="false" :close-on-escape="false" :header="S.tool ? S.tool.title || $t(`tools.titles.${S.tool.tool}`) : ''" class="tool-popup" @update:visible="closeTool">
+    <PluginFrame v-if="S.tool?.tool === 'plugin'" ref="frame" :key="`${S.tool.plugin}/${S.tool.window}`" :plugin="S.tool.plugin" :page="S.tool.page" :run="S.tool.run" />
+    <ToolContent v-else />
+  </Dialog>
 </template>
 
 <style>

@@ -1,6 +1,7 @@
 // Plugin actions: what plugins add to the item menu, the toolbar's Plugins menu and Curio's own actions (`actions` in plugin.json).
 import { S } from '../app/state.js'
 import { run } from '../app/notify.js'
+import { newRun, runAgain } from '../tools/tools.js'
 import { ACTIONS, DEFAULT_KEYS, actionName, comboOf, normalise } from '../app/shortcuts.js'
 
 /** The plugin actions shown in one place: item-menu, toolbar or step. */
@@ -29,7 +30,7 @@ export async function runPluginAction(a, rows) {
 
 /** A plugin's window, or its view as `view:<id>`, hearing `data` in plugin.run. */
 export function openPluginPage(plugin, opens, data = {}) {
-  if (!opens.startsWith('view:')) return run('plugin_window', { plugin, window: opens, items: null, run: data })
+  if (!opens.startsWith('view:')) return S.can.windows ? run('plugin_window', { plugin, window: opens, items: null, run: data }) : openPopup(plugin, opens, data)
   const key = `view:${plugin}/${opens.slice(5)}`
   if (!(S.contrib.views || []).some((v) => `view:${v.plugin}/${v.id}` === key)) throw new Error(`${plugin} has no view ${opens.slice(5)}`)
   S.viewer = null
@@ -37,10 +38,25 @@ export function openPluginPage(plugin, opens, data = {}) {
   S.view = key
 }
 
+// where there are no windows its page shows over the library, as Curio's tools do (tools/ToolPopup.vue)
+function openPopup(plugin, window, data) {
+  const w = (S.contrib.windows || []).find((x) => x.plugin === plugin && x.id === window)
+  if (!w) throw new Error(`${plugin} has no window ${window}`)
+  const told = { ...data, window }
+  if (S.tool?.plugin === plugin && S.tool.window === window) runAgain(told)
+  else S.tool = { ...newRun('plugin', told), plugin, window, page: w.page, title: w.title }
+}
+
 /** A Window plugin's window, for the selected items. */
 export function openPluginWindow(plugin, id) {
   return openPluginPage(plugin, id, { items: stableIds(S.selected) })
 }
+
+/** What plugins open on their own, as a menu's entries: their windows, for the selected items, and their views. */
+export const pluginEntries = () => [
+  ...(S.contrib.windows || []).map((w) => ({ label: w.title, icon: w.icon || 'app-window', command: () => openPluginWindow(w.plugin, w.id) })),
+  ...(S.contrib.views || []).map((v) => ({ label: v.title, icon: v.icon || 'layout-grid', command: () => openPluginPage(v.plugin, `view:${v.id}`) })),
+]
 
 // ---------------------------------------------------------------- shortcuts
 // Every plugin action can have a shortcut, kept with Curio's own in S.ui.keys under this id; '' there is one taken away.

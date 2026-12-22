@@ -28,6 +28,8 @@ use crate::core::library::instance::{self, Holder};
 use crate::core::library::Library;
 
 pub const API_VERSION: u32 = 1;
+/// The client of scripts, extensions and plugin pages; it holds no secrets and needs no token.
+pub(crate) const CLIENT_JS: &str = include_str!("client/curio.js");
 /// The address scripts, extensions and MCP clients use; the first Curio process to start answers on it.
 pub const DEFAULT_PORT: u16 = 41733;
 /// How long a call waits for a library that isn't open to open in the background.
@@ -356,6 +358,15 @@ pub trait Host: Send + Sync {
     /// An address a plugin's page sends a file to (`item.writeUrl`), for one write; `None` for any other caller.
     fn page_write(&self, _write: PageWrite) -> Option<String> {
         None
+    }
+    /// Whether the window that calls is on another device.
+    /// A call that asks it something is made again with its answer, so it may change nothing before asking.
+    fn elsewhere(&self) -> bool {
+        false
+    }
+    /// Opens a web address in the person's browser.
+    fn open_address(&self, url: &str) -> Result<(), String> {
+        crate::core::system::filesystem::open_address(url)
     }
     /// Where plugins' settings on this computer are kept, one file each.
     fn plugin_settings_dir(&self) -> PathBuf {

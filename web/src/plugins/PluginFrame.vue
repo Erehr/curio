@@ -1,9 +1,11 @@
 <script setup>
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { remote } from '../platform/webBridge.js'
 import { attachFrame, pageUrl } from './bridge.js'
 
 // A plugin's page in a sandboxed frame of its own origin; the host's menus, pickers and dialogs open over it.
 // The origin is the plugin's alone (pageOrigin), so `allow-same-origin` reaches nothing but its own storage and the frames it makes, as a book reader needs; it can't reach this window or another plugin.
+// In a browser pages come from the same address as this window, so there a page has no origin, and with it no storage of its own.
 // `item` is what a viewer shows now, told as `plugin.item`; `selection` what a widget's window has selected, told as `plugin.selection`; `visible` says whether it can be seen.
 const props = defineProps({
   plugin: { type: String, required: true },
@@ -16,6 +18,7 @@ const props = defineProps({
   onAnswer: { type: Function, default: null },
 })
 const emit = defineEmits(['height', 'title'])
+const SANDBOX = remote ? 'allow-scripts' : 'allow-scripts allow-same-origin'
 const frame = ref(null)
 const heightOf = (e) => {
   emit('height', e.detail)
@@ -50,7 +53,7 @@ defineExpose({ tell: (name, data) => handle?.tell(name, data), run: (data) => ha
 </script>
 
 <template>
-  <iframe ref="frame" class="plugin-frame" :class="{ themed }" @curio-height="heightOf" @curio-title="titleOf" :src="pageUrl(plugin, page)" sandbox="allow-scripts allow-same-origin" referrerpolicy="no-referrer" :data-plugin="plugin" :data-role="role" @load="loaded" />
+  <iframe ref="frame" class="plugin-frame" :class="{ themed }" @curio-height="heightOf" @curio-title="titleOf" :src="pageUrl(plugin, page)" :sandbox="SANDBOX" referrerpolicy="no-referrer" :data-plugin="plugin" :data-role="role" @load="loaded" />
 </template>
 
 <style scoped>

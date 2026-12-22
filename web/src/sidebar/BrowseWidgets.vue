@@ -32,6 +32,7 @@ import BrowseWidgetsFolderNode from './BrowseWidgetsFolderNode.vue'
 import { shortcutLabel, withKey } from '../app/shortcuts.js'
 import { openTool } from '../tools/tools.js'
 import { openDownloads } from '../tools/downloads.js'
+import { pluginEntries } from '../plugins/pluginActions.js'
 
 // Everything for finding your way around a library: lists in a sidebar, or an icon with a menu
 // when the part sits in a toolbar or in the compact sidebar.
@@ -159,6 +160,8 @@ const mainItems = () => [
   { label: t('sidebar.menu.plugins'), icon: 'puzzle', visible: S.can.manage, command: () => { openPrefs('plugins') } },
   { label: t('sidebar.menu.duplicates'), icon: 'copy-check', command: () => openTool('duplicates') },
   { label: t('sidebar.menu.downloads'), icon: 'world-download', shortcut: shortcutLabel(S.ui.keys, 'links.add'), command: () => openDownloads() },
+  // a phone's toolbar has no room for the Plugins button
+  { label: t('sidebar.menu.plugins'), icon: 'puzzle-2', visible: S.phone && !!pluginEntries().length, items: S.phone ? pluginEntries() : [] },
   { separator: true },
   { label: t('sidebar.menu.newWindow'), icon: 'app-window', visible: S.can.windows, command: () => newWindow() },
   { label: t('sidebar.menu.onTop'), icon: 'pin', checked: S.onTop, visible: S.can.windows, command: toggleOnTop },

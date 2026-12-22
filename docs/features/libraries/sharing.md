@@ -37,10 +37,10 @@ To take a device's access away, choose **Remove** beside it. It loses what it ha
 | Rename, rate, tag, annotate, organize in folders, use the trash | Yes |
 | Add files, folders and links | Yes. See [Add files from a device](#add-files-from-a-device) |
 | Download from links, find duplicates, rename many assets, compare pictures | Yes. The tools open over the library, or fill a small screen. See [Downloads from a device](#downloads-from-a-device) |
+| Use plugins' windows, views, widgets and viewers | Yes, for most plugins. See [Plugins on a device](#plugins-on-a-device) |
 | Save an original | Right-click an asset and choose **Download**. With a finger, open the asset and choose it from the menu at the end of the toolbar |
 | Empty the trash, manage locations, backups, fields, plugins and settings of the library | On this computer |
 | Open files in other programs, show them in the file manager, export | On this computer |
-| Plugins' own views, windows, widgets and viewers | On this computer |
 
 When two people change the same thing at the same time, the last change wins and every window shows it.
 
@@ -84,6 +84,15 @@ A notice shows the progress and can stop it. After a lost connection, a restart 
 - Most downloader plugins need the library open in a window of Curio on the computer. The window may be hidden in the tray. Until then such a download waits, and its row says so.
 - The device's own sign-ins aren't used. A site that asks for one works only as far as the computer can open it.
 
+## Plugins on a device
+
+Plugins switched on in Curio on the computer also work in the browser. A plugin's window opens over the library, or fills a small screen. Its views, viewers and Inspector widgets are where they are on the computer.
+
+- On a computer or tablet open them with the **Plugins** button in the toolbar. On a phone choose **Main menu › Plugins**.
+- For selected assets choose **Plugins** in their menu.
+- The computer does the work, such as looking up a book on the internet or writing its file.
+- Plugins that start programs or read files outside the library stay on the computer, and so do their settings and actions that don't open a window.
+
 ## When the connection is lost
 
 If the connection is lost, the page keeps what it shows, says that the computer can't be reached and tries again by itself. Edits made in the meantime fail with a notice and are not kept for later.
@@ -92,7 +101,7 @@ If the connection is lost, the page keeps what it shows, says that the computer 
 
 - Only addresses of a home network, a VPN or this computer itself are answered. Curio opens no port in your router and uses no server on the internet.
 - Every device has a sign-in of its own. Curio keeps only its hash, in `sharing.json` beside its settings, never inside a library.
-- Pages of other sites can't use a device's sign-in.
+- Pages of other sites can't use a device's sign-in, and neither can plugins.
 - The connection over **Home network** isn't encrypted. Someone on the same network could read what is sent, including the sign-in. Use it at home, not in a café or an office.
 
 ## Away from home

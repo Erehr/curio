@@ -8,7 +8,7 @@ use crate::core::api;
 use crate::core::library::changes::Changed;
 use crate::core::model::*;
 use crate::core::plugins;
-use crate::core::session::Session;
+use crate::core::session::{pages, Session};
 
 type R<T> = Result<T, String>;
 
@@ -417,7 +417,7 @@ pub(crate) fn contributions(s: &Session, disabled_downloaders: &[String]) -> R<s
         Ok(serde_json::json!({
             "widgets": c.widgets.iter().map(|(p, w)| serde_json::json!({"plugin": p, "id": w.id, "title": w.title, "fields": w.fields, "kinds": w.kinds, "exts": w.exts, "defaultVisible": w.default_visible, "page": w.page, "height": w.height, "selection": w.selection, "icon": w.icon, "headless": w.headless})).collect::<Vec<_>>(),
             "views": c.views.iter().map(|(p, v)| serde_json::json!({"plugin": p, "id": v.id, "title": v.title, "icon": v.icon, "page": v.page})).collect::<Vec<_>>(),
-            "windows": all_plugins.iter().filter(|p| p.active() && p.source == plugins::manifest::Source::Native).flat_map(|p| p.manifest.windows.iter().map(move |w| serde_json::json!({"plugin": p.manifest.id, "id": w.id, "title": w.title, "icon": w.icon})).collect::<Vec<_>>()).collect::<Vec<_>>(),
+            "windows": all_plugins.iter().filter(|p| p.active() && p.source == plugins::manifest::Source::Native).flat_map(|p| p.manifest.windows.iter().map(move |w| serde_json::json!({"plugin": p.manifest.id, "id": w.id, "title": w.title, "icon": w.icon, "page": w.page})).collect::<Vec<_>>()).collect::<Vec<_>>(),
             "viewers": c.viewers.iter().map(|(p, exts, page, screen)| serde_json::json!({"plugin": p, "exts": exts, "page": page, "screen": screen})).collect::<Vec<_>>(),
             "names": all_plugins.iter().map(|p| (p.manifest.id.clone(), p.manifest.name.clone())).collect::<std::collections::HashMap<_, _>>(),
             "icons": all_plugins.iter().filter_map(|p| p.manifest.icon.as_ref().map(|i| (p.manifest.id.clone(), i.clone()))).collect::<std::collections::HashMap<_, _>>(),
@@ -433,6 +433,8 @@ pub(crate) fn contributions(s: &Session, disabled_downloaders: &[String]) -> R<s
             "formatTypes": c.format_types.iter().map(|(label, exts)| serde_json::json!({"label": label, "exts": exts})).collect::<Vec<_>>(),
             "downloaders": downloaders,
             "themeVariables": c.theme_variables,
+            // plugins whose pages may show on the person's other devices
+            "elsewhere": all_plugins.iter().filter(|p| pages::elsewhere(p)).map(|p| p.manifest.id.clone()).collect::<Vec<_>>(),
             // plugins allowed to change items' metadata, whose pages may pass on the rating keys
             "writers": all_plugins.iter().filter(|p| p.active() && p.api_perms().contains(&api::Perm::MetadataWrite)).map(|p| p.manifest.id.clone()).collect::<Vec<_>>(),
         }))

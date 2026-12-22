@@ -35,6 +35,16 @@ Curio serves plugin pages with a strict Content Security Policy:
 - **Network isolation**: Without `network`, `connect-src` allows only the plugin's own origin, `/curio/ui/`, `data:` and `blob:`. With `network`, it allows only the hostnames declared in `plugin.json`'s `network[]` (or any `https:` or `wss:` host when `network[]` is empty). A site that sends no CORS headers is read with [`net.request`](../../api/operations/net.md) instead of `fetch`.
 - **WebView storage**: Each plugin origin gets isolated `localStorage` and IndexedDB, but treat them as caches only and use [`plugin.state` or `plugin.settings`](state.md) for persistent data. Service workers are blocked.
 
+## Other devices
+
+Windows, views, widgets and viewers also show in a browser on [another device](../../features/libraries/sharing.md) unless the plugin has the `exec` or `files.outside` permission. A window opens as a dialog over the library, or over the whole screen of a phone. The page and its calls stay the same, with these differences:
+
+- **No origin**: The frame has the opaque origin `null`, so `localStorage`, IndexedDB and cookies throw a `SecurityError`. Keep what has to last in [`plugin.state`](state.md) and wrap optional storage in `try`.
+- **Addresses**: Pages come from an address under Curio's own that is different for every device. Relative paths, `/curio/ui/...` and the URLs from `item.fileUrl`, `item.previewUrl`, `item.writeUrl` and `archive.entryUrl` work unchanged.
+- **Its own window**: `selection.*`, `view.*`, `viewer.*` and `ui.*`, and the events about them, are about the window on that device. `app.theme` is its theme.
+- **On the computer only**: Operations that use the computer itself answer `not_allowed`, such as `process.run`, `dialog.*`, `item.reveal`, `item.open` with `how: "app"` and `download.*`. Hidden pages, settings pages and program actions run only there.
+- **Small screens**: Lay the page out for a width of 360 px. The [`.tool-page` layout](appearance.md) does so by itself below 620 px.
+
 ## Connecting
 
 ```html

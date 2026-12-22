@@ -440,7 +440,7 @@ pub(super) fn app_open_url(c: &Ctx, p: OpenUrl) -> ApiResult {
     if answer["ok"] != json!(true) {
         return Ok(json!({"opened": false}));
     }
-    crate::core::system::filesystem::open_address(url).map_err(|e| ApiError::new("failed", e))?;
+    c.host.open_address(url).map_err(|e| ApiError::new("failed", e))?;
     Ok(json!({"opened": true}))
 }
 

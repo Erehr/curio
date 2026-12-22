@@ -1,0 +1,330 @@
+//! What a plugin's page reaches of the library, whichever window shows it: the API with the plugin's permissions, the addresses it reads an item's file from or sends one to, and the events it follows.
+
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use crossbeam_channel::{Receiver, RecvTimeoutError};
+use parking_lot::Mutex;
+use serde_json::{json, Value};
+
+use crate::core::api::{self, events, ApiError, ApiResult, Caller, Host, PageWrite, Perm};
+use crate::core::db::Db;
+use crate::core::library::{instance, Library};
+use crate::core::model::AssetId;
+use crate::core::plugins::manifest::{Plugin, Source};
+use crate::core::plugins::pages::{page_mime, percent_decode};
+use crate::core::session::media::{self, MediaError};
+use crate::core::session::routes::Found;
+use crate::core::session::Session;
+use crate::core::system::net;
+
+type R<T> = Result<T, String>;
+
+/// How long an address made for one use stays valid.
+pub(crate) const UNUSED_TTL: Duration = Duration::from_secs(600);
+/// Addresses of items' files kept; past this the oldest go.
+const LENT_MOST: usize = 4096;
+/// Names an item had while its address was in use.
+const NAMES_MOST: usize = 8;
+
+/// The items' files are data to a page and never run as pages of its plugin.
+pub(crate) const FILE_POLICY: &str = "sandbox; default-src 'none'; img-src * data: blob:; media-src * data: blob:; style-src * 'unsafe-inline'; font-src * data:";
+
+/// What an `item.fileUrl` address reaches: the item's file wherever it is now, and the files beside it when the plugin reads that format.
+#[derive(Clone)]
+struct Lent {
+    plugin: String,
+    item: AssetId,
+    lib_gen: u64,
+    siblings: bool,
+    seq: u64,
+    own_names: Vec<String>,
+}
+
+/// What a file sent to an `item.writeUrl` address becomes.
+struct Expected {
+    plugin: String,
+    write: PageWrite,
+    lib_gen: u64,
+    at: Instant,
+}
+
+/// The addresses made for plugins' pages, by the token in each.
+#[derive(Default)]
+pub(crate) struct Addresses {
+    lent: Mutex<HashMap<String, Lent>>,
+    seq: AtomicU64,
+    expected: Mutex<HashMap<String, Expected>>,
+}
+
+impl Addresses {
+    pub(crate) fn clear(&self) {
+        self.lent.lock().clear();
+        self.expected.lock().clear();
+    }
+}
+
+fn token() -> String {
+    format!("{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple())
+}
+
+/// Drops what is older than `UNUSED_TTL` and then the oldest, until there is room for one more under `most`.
+pub(crate) fn prune_oldest<T>(map: &mut HashMap<String, T>, most: usize, at: impl Fn(&T) -> Instant) {
+    let now = Instant::now();
+    map.retain(|_, v| now.saturating_duration_since(at(v)) < UNUSED_TTL);
+    while map.len() >= most {
+        let Some(oldest) = map.iter().min_by_key(|(_, v)| at(v)).map(|(k, _)| k.clone()) else { break };
+        map.remove(&oldest);
+    }
+}
+
+/// A plugin that may show pages now: on, approved, and loaded in this library.
+pub(crate) fn plugin(s: &Session, id: &str) -> R<Plugin> {
+    let found = s.with_lib(|l| Ok(l.plugins().into_iter().find(|p| p.manifest.id == id && p.source == Source::Native)))?;
+    match found {
+        Some(p) if p.active() => Ok(p),
+        Some(p) => Err(format!("The plugin {} is off{}", p.manifest.name, p.problem.map(|w| format!(": {w}")).unwrap_or_default())),
+        None => Err(format!("There is no plugin {id} in this library")),
+    }
+}
+
+/// Whether a plugin's pages may show on the person's other devices: one that starts programs or reads files outside the library works with this computer itself.
+pub(crate) fn elsewhere(p: &Plugin) -> bool {
+    const HERE_ONLY: [Perm; 2] = [Perm::Exec, Perm::FilesOutside];
+    p.source == Source::Native && p.active() && p.manifest.has_pages() && !HERE_ONLY.iter().any(|h| p.has(h.name()))
+}
+
+/// The window that shows a page, which does what only a window can.
+pub(crate) trait PageWindow: Send + Sync {
+    /// As `api::Host::window`.
+    fn window(&self, op: &str, args: Value, ask: bool) -> Option<ApiResult>;
+    /// What is selected in it, when that isn't what the process knows.
+    fn selection(&self) -> Option<Vec<i64>> {
+        None
+    }
+    /// As `api::Host::elsewhere`.
+    fn elsewhere(&self) -> bool {
+        false
+    }
+    /// Opens a web address where the person is.
+    fn open_address(&self, url: &str) -> R<()> {
+        crate::core::system::filesystem::open_address(url)
+    }
+}
+
+/// A plugin page's way into the API: the process's own host, but for the window showing the page and the addresses made for it.
+pub(crate) struct PageHost<'a> {
+    pub(crate) session: &'a Session,
+    pub(crate) host: &'a dyn Host,
+    pub(crate) window: &'a dyn PageWindow,
+    pub(crate) plugin: &'a Plugin,
+    /// Where the plugin's files are served, without a slash at the end.
+    pub(crate) base: String,
+}
+
+impl PageHost<'_> {
+    pub(crate) fn call(&self, op: &str, args: Value) -> ApiResult {
+        api::handle(self, &Caller::plugin(self.plugin), op, args)
+    }
+}
+
+impl Host for PageHost<'_> {
+    fn library(&self) -> Option<PathBuf> {
+        self.host.library()
+    }
+    fn me(&self) -> instance::Holder {
+        self.host.me()
+    }
+    fn read(&self, f: &mut dyn FnMut(&Db)) -> R<()> {
+        self.host.read(f)
+    }
+    fn with_library(&self, f: &mut dyn FnMut(&Library)) -> R<()> {
+        self.host.with_library(f)
+    }
+    fn selection(&self) -> Vec<i64> {
+        self.window.selection().unwrap_or_else(|| self.host.selection())
+    }
+    fn recent_folders(&self) -> Vec<i64> {
+        self.host.recent_folders()
+    }
+    fn config(&self) -> api::ApiConfig {
+        self.host.config()
+    }
+    fn change_library(&self, change: api::LibraryChange) -> R<PathBuf> {
+        self.host.change_library(change)
+    }
+    fn data_dir(&self) -> PathBuf {
+        self.host.data_dir()
+    }
+    fn activity(&self) -> Option<&api::Activity> {
+        self.host.activity()
+    }
+    fn start_holder(&self, library: &Path) -> R<()> {
+        self.host.start_holder(library)
+    }
+    fn events(&self) -> Option<Arc<events::Hub>> {
+        self.host.events()
+    }
+    fn theme(&self) -> Option<Value> {
+        self.host.theme()
+    }
+    fn language(&self) -> String {
+        self.host.language()
+    }
+    fn plugin_settings_dir(&self) -> PathBuf {
+        self.host.plugin_settings_dir()
+    }
+    fn window(&self, op: &str, args: Value, ask: bool) -> Option<ApiResult> {
+        self.window.window(op, args, ask)
+    }
+    fn elsewhere(&self) -> bool {
+        self.window.elsewhere()
+    }
+    fn open_address(&self, url: &str) -> R<()> {
+        self.window.open_address(url)
+    }
+
+    fn page_file(&self, item: AssetId, ext: &str) -> Option<String> {
+        let s = self.session;
+        let id = &self.plugin.manifest.id;
+        let siblings = self.plugin.manifest.formats.iter().any(|f| f.exts.iter().any(|e| e.trim_start_matches('.').eq_ignore_ascii_case(ext)));
+        let path = s.read(|db| Ok(db.abs_path(item))).ok().flatten()?;
+        let name = path.file_name()?.to_string_lossy().to_string();
+        let lib_gen = *s.lib_gen.lock();
+        let address = |token: &str| format!("{}/~item/{token}/{}", self.base, net::url_segment(&name));
+        let seq = s.pages.seq.fetch_add(1, Ordering::Relaxed);
+        let mut map = s.pages.lent.lock();
+        // the same item keeps its token, so a page's addresses for it stay the same and what the browser kept of them serves again
+        if let Some((token, t)) = map.iter_mut().find(|(_, t)| t.plugin == *id && t.item == item && t.lib_gen == lib_gen && t.siblings == siblings) {
+            t.seq = seq;
+            if !t.own_names.contains(&name) {
+                if t.own_names.len() >= NAMES_MOST {
+                    t.own_names.remove(0);
+                }
+                t.own_names.push(name.clone());
+            }
+            return Some(address(token));
+        }
+        let token = token();
+        if map.len() >= LENT_MOST {
+            let floor = seq.saturating_sub(LENT_MOST as u64 / 2);
+            map.retain(|_, t| t.seq >= floor);
+        }
+        map.insert(token.clone(), Lent { plugin: id.clone(), item, lib_gen, siblings, seq, own_names: vec![name.clone()] });
+        Some(address(&token))
+    }
+
+    fn page_write(&self, write: PageWrite) -> Option<String> {
+        let token = token();
+        let lib_gen = *self.session.lib_gen.lock();
+        let mut map = self.session.pages.expected.lock();
+        prune_oldest(&mut map, LENT_MOST, |e| e.at);
+        map.insert(token.clone(), Expected { plugin: self.plugin.manifest.id.clone(), write, lib_gen, at: Instant::now() });
+        Some(format!("{}/~write/{token}", self.base))
+    }
+}
+
+/// What `<token>/<file>` after `~item/` names for the plugin the token was made for: the item's file or one beside it, `~preview/<size>` of it or `~entry/<size>/<name>` in it.
+pub(crate) fn find_item(s: &Session, id: &str, rest: &str) -> Result<Found, MediaError> {
+    let (token, rel) = rest.split_once('/').unwrap_or((rest, ""));
+    let t = s.pages.lent.lock().get(token).cloned().ok_or(MediaError::NotFound)?;
+    if t.plugin != id || t.lib_gen != *s.lib_gen.lock() {
+        return Err(MediaError::NotFound);
+    }
+    // these addresses name the item's version, so a changed file gets another one
+    let made = |body, mime| Found::Bytes { body, mime, raw_source: None, versioned: true };
+    if let Some(size) = rel.strip_prefix("~preview/") {
+        let picture = media::scaled(s, t.item, size.parse().unwrap_or(0).clamp(256, 8192))?;
+        let mime = media::picture_mime(&picture);
+        return Ok(made(picture, mime));
+    }
+    if let Some(entry) = rel.strip_prefix("~entry/") {
+        let (size, name) = entry.split_once('/').unwrap_or(("0", entry));
+        let name = percent_decode(name).ok_or(MediaError::NotFound)?;
+        return media::archive_entry(s, t.item, &name, size.parse().unwrap_or(0)).map(|(mime, body)| made(body, mime)).ok_or(MediaError::NotFound);
+    }
+    let exts: Vec<String> = plugin(s, id).map(|p| p.manifest.formats.iter().flat_map(|f| f.exts.iter().map(|e| e.trim_start_matches('.').to_lowercase())).collect()).unwrap_or_default();
+    let path = media::resolve_item_file(s, t.item, rel, &t.own_names, t.siblings, |ext| exts.iter().any(|e| e == ext)).ok_or(MediaError::NotFound)?;
+    Ok(Found::File { mime: page_mime(&path).into(), path, versioned: false })
+}
+
+/// Puts a file a page sent where its `item.writeUrl` said, and answers as the call would. `h.plugin` is the plugin the address was used for.
+pub(crate) fn receive(h: &PageHost, token: &str, body: &[u8]) -> ApiResult {
+    let s = h.session;
+    let lib_gen = *s.lib_gen.lock();
+    let found = s.pages.expected.lock().remove(token).filter(|e| e.plugin == h.plugin.manifest.id && e.lib_gen == lib_gen && e.at.elapsed() < UNUSED_TTL);
+    let write = found.ok_or_else(|| ApiError::new("not_found", "That address was used already, or never made"))?.write;
+    let ext = match &write.name {
+        Some(n) if write.beside => Path::new(n).extension().map(|e| e.to_string_lossy().to_string()).unwrap_or_default(),
+        _ => s.read(|db| Ok(db.asset(write.item)?.map(|a| a.ext))).ok().flatten().unwrap_or_default(),
+    };
+    let tmp = s.tmp_dir.read().clone().ok_or_else(|| ApiError::new("library_closed", "No library is open"))?;
+    let file = tmp.join(format!("page-write-{}.{ext}", fastrand::u64(..)));
+    std::fs::create_dir_all(&tmp).and_then(|_| std::fs::write(&file, body)).map_err(|e| ApiError::new("failed", e.to_string()))?;
+    let done = api::finish_page_write(h, &Caller::plugin(h.plugin), &write, &file);
+    let _ = std::fs::remove_file(&file);
+    done
+}
+
+/// The events a page follows, as they happen from now on.
+pub(crate) struct Following {
+    plugin: String,
+    /// Items it follows alone; empty for all.
+    ids: HashSet<String>,
+    wanted: events::Subscription,
+    heard: Receiver<Arc<events::Event>>,
+}
+
+/// No more events will come.
+pub(crate) struct Ended;
+
+impl Following {
+    pub(crate) fn start(host: &dyn Host, p: &Plugin, filter: Value) -> Result<Following, ApiError> {
+        let mut f: events::Filter = serde_json::from_value(filter).map_err(|e| ApiError::new("bad_request", e.to_string()))?;
+        if f.library.is_some() {
+            return Err(ApiError::new("not_allowed", "A plugin follows the library of the window it was started from"));
+        }
+        // the library is this process's, which may not be on the list, so it and the items are told apart here
+        let ids = std::mem::take(&mut f.ids).into_iter().collect();
+        let wanted = events::subscription(host, &Caller::plugin(p), &f)?;
+        let heard = host.events().ok_or_else(|| ApiError::new("failed", "There are no events here"))?.subscribe(&events::Since::Now);
+        Ok(Following { plugin: p.manifest.id.clone(), ids, wanted, heard })
+    }
+
+    /// The next event for the page, if one comes within `wait`.
+    pub(crate) fn next(&self, s: &Session, host: &dyn Host, wait: Duration) -> Result<Option<Value>, Ended> {
+        match self.heard.recv_timeout(wait) {
+            Ok(e) => Ok(self.told(s, host, &e)),
+            Err(RecvTimeoutError::Timeout) => Ok(None),
+            Err(RecvTimeoutError::Disconnected) => Err(Ended),
+        }
+    }
+
+    fn told(&self, s: &Session, host: &dyn Host, e: &events::Event) -> Option<Value> {
+        let mut v = self.wanted.deliver(host, e)?;
+        // the open library and the plugin's state in it are looked at again, so switching libraries tells `library.switched` and what follows, and nothing reaches a plugin that is off there
+        let allowed = s.with_lib(|l| {
+            let own = (!l.ctx.library_id.is_empty()).then_some(l.ctx.library_id.as_str());
+            if e.library.is_some() && e.library.as_deref() != own {
+                return Ok(false);
+            }
+            let Some(p) = l.plugins().into_iter().find(|p| p.manifest.id == self.plugin && p.source == Source::Native && p.active()) else { return Ok(false) };
+            let caller = Caller::plugin(&p);
+            Ok(events::EVENTS.iter().find(|x| x.0 == e.name).is_none_or(|x| caller.may(x.1)))
+        });
+        if !allowed.unwrap_or(false) {
+            return None;
+        }
+        if !self.ids.is_empty() && e.name.starts_with("items.") {
+            let mine: Vec<Value> = v["data"]["ids"].as_array().into_iter().flatten().filter(|i| i.as_str().is_some_and(|i| self.ids.contains(i))).cloned().collect();
+            if mine.is_empty() {
+                return None;
+            }
+            v["data"]["ids"] = json!(mine);
+        }
+        Some(v)
+    }
+}

@@ -26,6 +26,8 @@ use tokio_util::sync::CancellationToken;
 
 use crate::core::api::{self, ApiError};
 use crate::core::library::instance;
+use crate::core::plugins::pages::page_id_ok;
+use crate::core::remote::pages::{BASE, MAX_WRITE};
 use crate::core::remote::service::{gzip, takes_gzip, TOKEN};
 use crate::core::remote::sharing::{self, Device, Refused, Sharing};
 use crate::core::system::{app_dirs, logging, net};
@@ -39,6 +41,8 @@ pub(crate) trait Hub: api::Host {
 /// The version of the routes here and in `service`, raised only when an installed app of the release before could no longer use them.
 const CONTRACT: u32 = 1;
 const PREFIX: &str = "/r/v1";
+/// Where plugins' pages are, and what they share: `curio.js` and the styles of `web/src/shared/curio.css`.
+const PAGES: &str = "/curio/page/";
 /// The largest body passed on: a call's arguments (`service::MAX_CALL`).
 const MAX_BODY: usize = 32 << 20;
 /// How often what devices have open is held against the settings.
@@ -168,7 +172,10 @@ fn start(host: Arc<dyn Hub>, s: &Sharing) -> std::io::Result<tokio::runtime::Run
         .route("/r/v1/pair", post(pair))
         .route("/r/v1/leave", post(leave))
         .route("/r/v1/libraries", get(libraries))
+        .route("/r/v1/pages/{library}", get(page_addresses))
         .route("/r/v1/l/{library}/{*rest}", any(library))
+        .route("/curio/ui/{*file}", get(page_kit))
+        .route("/curio/page/{*path}", any(page))
         .fallback(get(web))
         .layer(middleware::from_fn(admit))
         .layer(DefaultBodyLimit::max(MAX_BODY))
@@ -241,10 +248,14 @@ impl Shared {
     }
 
     fn file(&self, path: &str) -> Option<Arc<WebFile>> {
+        self.kept(path, || self.host.web_file(path))
+    }
+
+    fn kept(&self, path: &str, read: impl FnOnce() -> Option<(Vec<u8>, String)>) -> Option<Arc<WebFile>> {
         if let Some(f) = self.files.lock().get(path) {
             return f.clone();
         }
-        let made = self.host.web_file(path).map(|(bytes, mime)| {
+        let made = read().map(|(bytes, mime)| {
             let packed = ["text/", "javascript", "json", "svg", "wasm"].iter().any(|k| mime.contains(k)).then(|| gzip(&bytes, flate2::Compression::default())).filter(|z| z.len() < bytes.len());
             let etag = HeaderValue::from_str(&format!("\"{}\"", &blake3::hash(&bytes).to_hex()[..20])).unwrap_or(HeaderValue::from_static("\"\""));
             Arc::new(WebFile { packed: packed.map(Bytes::from), mime: HeaderValue::from_str(&mime).unwrap_or(HeaderValue::from_static("application/octet-stream")), etag, plain: bytes.into() })
@@ -283,6 +294,9 @@ fn error(status: StatusCode, code: &str, message: &str) -> Response {
     (status, Json(json!({"code": code, "message": message}))).into_response()
 }
 
+/// Which other sites' pages may use an answer.
+const SHARED_WITH: HeaderName = HeaderName::from_static("cross-origin-resource-policy");
+
 /// Only devices of the home network, a VPN or this computer: nothing here is meant for the internet without a proxy in front of it.
 async fn admit(ConnectInfo(peer): ConnectInfo<SocketAddr>, req: Request, next: Next) -> Response {
     if net::is_public(peer.ip()) {
@@ -292,7 +306,7 @@ async fn admit(ConnectInfo(peer): ConnectInfo<SocketAddr>, req: Request, next: N
     let h = res.headers_mut();
     h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
     h.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
-    h.insert(HeaderName::from_static("cross-origin-resource-policy"), HeaderValue::from_static("same-origin"));
+    h.entry(SHARED_WITH).or_insert(HeaderValue::from_static("same-origin"));
     res
 }
 
@@ -307,6 +321,13 @@ fn forwarded<'a>(h: &'a HeaderMap, peer: IpAddr, name: &'static str) -> Option<&
 
 fn encrypted(h: &HeaderMap, peer: IpAddr) -> bool {
     forwarded(h, peer, "x-forwarded-proto") == Some("https")
+}
+
+/// This address as the browser asking has it.
+fn own_origin(h: &HeaderMap, peer: IpAddr) -> Option<String> {
+    let host = forwarded(h, peer, "x-forwarded-host").or_else(|| text(h, header::HOST))?;
+    let plain = !host.is_empty() && host.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':' | '[' | ']'));
+    plain.then(|| format!("{}://{host}", if encrypted(h, peer) { "https" } else { "http" }))
 }
 
 /// Whether a page of this address sent it. A browser says where a request comes from whenever it changes something or opens a connection, so another site's page can't act through a device's sign-in.
@@ -435,16 +456,56 @@ async fn library(State(r): Router, ConnectInfo(peer): ConnectInfo<SocketAddr>, P
         return error(StatusCode::NOT_FOUND, "not_shared", "This library isn't shared");
     }
     r.note(&device);
-    let ending = r.ending(&device.id, &library);
+    pass_on(&r, &device, &library, req, websocket, MAX_BODY).await
+}
+
+/// The addresses of these plugins' pages for this device, as `?plugins=` names them.
+async fn page_addresses(State(r): Router, Path(library): Path<String>, req: Request) -> Response {
+    let s = r.sharing();
+    let Some(device) = signed_in(&s, req.headers()) else { return sign_in() };
+    let asked = url::form_urlencoded::parse(req.uri().query().unwrap_or("").as_bytes()).find(|(k, _)| k == "plugins").map(|(_, v)| v.into_owned()).unwrap_or_default();
+    let ids = asked.split(',').filter(|id| page_id_ok(id));
+    Json(ids.map(|id| (id.to_string(), json!(format!("{PAGES}{library}/{}/{id}", device.page_key(&library, id))))).collect::<serde_json::Map<_, _>>()).into_response()
+}
+
+/// `<library>/<key>/<plugin>/<file>`: what a plugin's page on a device loads. The frame it is in has no origin, so no cookie comes with it and the address itself says whose it is.
+async fn page(State(r): Router, ConnectInfo(peer): ConnectInfo<SocketAddr>, mut req: Request) -> Response {
+    let s = r.sharing();
+    let path = req.uri().path().strip_prefix(PAGES).unwrap_or("").to_string();
+    let mut parts = path.splitn(3, '/');
+    let (Some(library), Some(key), Some(rest)) = (parts.next(), parts.next(), parts.next()) else { return StatusCode::NOT_FOUND.into_response() };
+    let device = s.device_of_page(key, library, rest.split('/').next().unwrap_or("")).filter(|_| s.shares(library));
+    let (Some(device), Some(origin)) = (device, own_origin(req.headers(), peer.ip())) else { return StatusCode::NOT_FOUND.into_response() };
+    let query = req.uri().query().map(|q| format!("?{q}")).unwrap_or_default();
+    let (Ok(to), Ok(base)) = (format!("/l/{library}/page/{rest}{query}").parse(), HeaderValue::from_str(&format!("{origin}{PAGES}{library}/{key}"))) else { return StatusCode::BAD_REQUEST.into_response() };
+    *req.uri_mut() = to;
+    req.headers_mut().insert(BASE, base);
+    pass_on(&r, device, library, req, false, MAX_WRITE).await
+}
+
+/// What every plugin's page may load: the client and Curio's styles, the same for everyone.
+async fn page_kit(State(r): Router, Path(file): Path<String>, headers: HeaderMap) -> Response {
+    let shared = r.clone();
+    let found = tokio::task::spawn_blocking(move || if file == "curio.js" { shared.kept(&file, || Some((api::CLIENT_JS.as_bytes().to_vec(), "text/javascript; charset=utf-8".into()))) } else { shared.file(&format!("plugin/{file}")) });
+    let Ok(Some(found)) = found.await else { return StatusCode::NOT_FOUND.into_response() };
+    let mut res = send(&found, &headers, "no-cache");
+    res.headers_mut().insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, HeaderValue::from_static("*"));
+    res.headers_mut().insert(SHARED_WITH, HeaderValue::from_static("cross-origin"));
+    res
+}
+
+/// Asks the process holding the library, and the next one when it no longer does.
+async fn pass_on(r: &Arc<Shared>, device: &Device, library: &str, req: Request, websocket: bool, most: usize) -> Response {
+    let ending = r.ending(&device.id, library);
     let (mut asked, body) = req.into_parts();
     let from_device = asked.extensions.remove::<OnUpgrade>().filter(|_| websocket);
-    let Ok(body) = axum::body::to_bytes(body, MAX_BODY).await else { return StatusCode::PAYLOAD_TOO_LARGE.into_response() };
+    let Ok(body) = axum::body::to_bytes(body, most).await else { return StatusCode::PAYLOAD_TOO_LARGE.into_response() };
     for tried in 0..=OPENING_TRIES {
         let anew = tried > 0;
         if tried > 1 {
             tokio::time::sleep(OPENING_WAIT).await;
         }
-        let to = match r.service(&library, anew).await {
+        let to = match r.service(library, anew).await {
             Ok(to) => to,
             Err(e) => return error(StatusCode::SERVICE_UNAVAILABLE, "library_unavailable", &e.message),
         };
@@ -496,20 +557,25 @@ async fn web(State(r): Router, req: Request) -> Response {
     let named = path.clone();
     let shared = r.clone();
     let Ok(Some(file)) = tokio::task::spawn_blocking(move || shared.file(&named)).await else { return StatusCode::NOT_FOUND.into_response() };
+    // the names under assets/ change with what is in them
+    let mut res = send(&file, req.headers(), if path.starts_with("assets/") { "public, max-age=31536000, immutable" } else { "no-cache" });
+    if path.ends_with(".html") {
+        res.headers_mut().insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(WINDOW_POLICY));
+    }
+    res
+}
+
+fn send(file: &WebFile, asked: &HeaderMap, kept: &'static str) -> Response {
     let mut h = HeaderMap::new();
     h.insert(header::CONTENT_TYPE, file.mime.clone());
     h.insert(header::ETAG, file.etag.clone());
     h.insert(header::VARY, HeaderValue::from_static("Accept-Encoding"));
-    // the names under assets/ change with what is in them
-    h.insert(header::CACHE_CONTROL, HeaderValue::from_static(if path.starts_with("assets/") { "public, max-age=31536000, immutable" } else { "no-cache" }));
-    if path.ends_with(".html") {
-        h.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(WINDOW_POLICY));
-    }
-    if req.headers().get(header::IF_NONE_MATCH) == Some(&file.etag) {
+    h.insert(header::CACHE_CONTROL, HeaderValue::from_static(kept));
+    if asked.get(header::IF_NONE_MATCH) == Some(&file.etag) {
         return (StatusCode::NOT_MODIFIED, h).into_response();
     }
     let body = match &file.packed {
-        Some(z) if takes_gzip(req.headers()) => {
+        Some(z) if takes_gzip(asked) => {
             h.insert(header::CONTENT_ENCODING, HeaderValue::from_static("gzip"));
             z.clone()
         }

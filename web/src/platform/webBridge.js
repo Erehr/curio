@@ -1,6 +1,7 @@
 // In a browser no Tauri stands behind the page. This takes its place under `@tauri-apps/api`, so the rest of the window runs unchanged: the library's commands, files and events come from the computer that shares it (src/core/remote/), and what belongs to this device is done here.
 // Imported first by main.js, before anything asks which window it is in.
 import { languages } from '../shared/i18n.js'
+import { pagesFor } from './webPages.js'
 
 /** Whether the page runs in a browser, its library on another device. */
 export const remote = !window.__TAURI_INTERNALS__
@@ -155,7 +156,7 @@ export function saveAs(url, name = '') {
 // what the first read of the library gave, until the window asks for it
 let start = null
 
-// plugins' own pages stay on the computer; Curio's formats are drawn by the window itself
+// Curio's own formats are drawn by the window itself
 const ownPage = (x) => x.plugin.startsWith('builtin.')
 
 /** The downloader plugins switched on, with the options this device may choose (src/core/session/downloaders.rs); `more` when the computer has others. */
@@ -163,6 +164,9 @@ const downloadersHere = (all) => all.filter((d) => d.enabled).map((d) => {
   const options = d.options.filter((o) => o.kind === 'select' || o.kind === 'boolean')
   return { ...d, options, settings: null, more: !!d.settings || options.length < d.options.length }
 })
+
+// what `contributions` gave the plugins to open, for the toolbar's Plugins menu
+let pluginsShown = []
 
 /** The API's window operations, which this page answers itself; app/windowRequests.js fills them in. */
 export const pageOps = {}
@@ -190,9 +194,13 @@ const own = {
   },
   contributions: async () => {
     const c = await command('contributions')
-    return { ...c, windows: [], actions: [], downloaders: downloadersHere(c.downloaders), views: c.views.filter(ownPage), viewers: c.viewers.filter(ownPage), viewerTools: c.viewerTools.filter(ownPage), viewerKeys: c.viewerKeys.filter(ownPage), widgets: c.widgets.filter((w) => !w.page || ownPage(w)) }
+    await pages.find(c.elsewhere)
+    const here = (x) => ownPage(x) || !!pages.base(x.plugin)
+    const shown = { ...c, windows: c.windows.filter(here), actions: c.actions.filter((a) => a.opens && here(a)), downloaders: downloadersHere(c.downloaders), views: c.views.filter(here), viewers: c.viewers.filter(here), viewerTools: c.viewerTools.filter(here), viewerKeys: c.viewerKeys.filter(here), widgets: c.widgets.filter((w) => !w.page || here(w)) }
+    pluginsShown = pages.plugins(shown)
+    return shown
   },
-  plugin_list: () => [],
+  plugin_list: () => pluginsShown,
   ui_settings_load: () => localStorage.getItem(SETTINGS),
   ui_settings_save: ({ json }) => localStorage.setItem(SETTINGS, json),
   ui_settings_changed: () => null,
@@ -223,7 +231,9 @@ const own = {
   page_jobs: () => [],
   page_reads: () => [],
 }
-for (const name of ['window_look', 'theme_shown', 'window_shown', 'reveal_window', 'set_selection', 'media_codecs_found', 'take_drops', 'api_window_ready', 'api_window_reply', 'viewer_page']) own[name] = () => null
+for (const name of ['window_look', 'theme_shown', 'reveal_window', 'media_codecs_found', 'take_drops', 'api_window_ready', 'viewer_page']) own[name] = () => null
+
+// ------------------------------------------------------------------ in Tauri's place
 
 const callbacks = new Map()
 let lastId = 0
@@ -233,6 +243,22 @@ const listeners = new Map()
 function emit(event, payload) {
   for (const id of listeners.get(event) || []) callbacks.get(id)?.({ event, id, payload })
 }
+
+const pages = pagesFor({
+  base: BASE,
+  library,
+  opened: () => opened,
+  addresses: (plugins) => request(`${ROOT}/pages/${library}?plugins=${encodeURIComponent(plugins)}`),
+  uids: async (ids) => (ids.length ? (await command('item_summaries', { ids })).map((r) => r.uid) : []),
+  refused: leaveIfOver,
+  unreachable,
+  emit,
+  hears: (event) => !!listeners.get(event)?.size,
+  open: { address: own.open_url, items: own.open_item_window },
+})
+Object.assign(own, pages.commands)
+/** The address of a plugin's files on this device, without a slash at the end. */
+export const pageBase = pages.base
 
 /** What the page asks of its window, as far as a browser's tab can do it. */
 const plugin = {

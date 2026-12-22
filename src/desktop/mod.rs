@@ -113,26 +113,10 @@ pub struct AppState {
     frame_files: Mutex<HashMap<String, (PathBuf, String, std::time::Instant)>>,
     /// Plugin pages' event subscriptions, by id, with the window each is for.
     frame_subs: Mutex<HashMap<String, (String, Arc<AtomicBool>)>>,
-    /// Item files plugin pages read by address (`item.fileUrl`), by token.
-    frame_tokens: Mutex<HashMap<String, FileToken>>,
-    frame_token_seq: AtomicU64,
-    /// Addresses plugin pages send one file to (`item.writeUrl`): the plugin, where the file goes, the library generation, and when it was made, by token.
-    write_tokens: Mutex<HashMap<String, (String, api::PageWrite, u64, std::time::Instant)>>,
     /// Window plugins' windows by label: what each shows and what it was opened for.
     plugin_windows: Mutex<HashMap<String, PluginWin>>,
     /// Tool windows by label: which tool each shows and what it was opened for.
     tool_windows: Mutex<HashMap<String, ToolWin>>,
-}
-
-/// What an `item.fileUrl` address reaches: the item's file wherever it is now, and the files beside it when the plugin reads that format.
-#[derive(Clone)]
-struct FileToken {
-    plugin: String,
-    item: AssetId,
-    lib_gen: u64,
-    siblings: bool,
-    seq: u64,
-    own_names: Vec<String>,
 }
 
 /// A tool's window.
@@ -491,9 +475,6 @@ pub fn run(mut opts: StartOptions) {
         theme: Mutex::new(None),
         frame_files: Mutex::new(HashMap::new()),
         frame_subs: Mutex::new(HashMap::new()),
-        frame_tokens: Mutex::new(HashMap::new()),
-        frame_token_seq: AtomicU64::new(1),
-        write_tokens: Mutex::new(HashMap::new()),
         plugin_windows: Mutex::new(HashMap::new()),
         tool_windows: Mutex::new(HashMap::new()),
     };

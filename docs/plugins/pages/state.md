@@ -58,4 +58,4 @@ Calling `plugin.settings.set` notifies every other open page of your plugin acro
 ## Logs & storage
 
 - **Logs**: Write diagnostic lines to `curio.log` with [`plugin.log({ level, message })`](../../api/operations/plugin.md#plugin-log).
-- **WebView storage**: `localStorage` and IndexedDB work inside your plugin's isolated origin, but treat them as disposable caches because WebView storage can be cleared independently of library backups.
+- **WebView storage**: `localStorage` and IndexedDB work inside your plugin's isolated origin, except in a browser on [another device](runtime.md#other-devices), but treat them as disposable caches because WebView storage can be cleared independently of library backups.

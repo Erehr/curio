@@ -64,6 +64,15 @@ pub(crate) struct Device {
     extra: BTreeMap<String, Value>,
 }
 
+impl Device {
+    /// What an address of `plugin`'s pages carries instead of the device's sign-in, which a page mustn't see: it opens that plugin's files in that library and nothing else, for as long as the device is signed in.
+    pub(crate) fn page_key(&self, library: &str, plugin: &str) -> String {
+        let own = blake3::derive_key("Curio plugin pages on another device", self.hash.as_bytes());
+        let key = blake3::keyed_hash(&own, format!("{}\n{plugin}", library.to_lowercase()).as_bytes());
+        format!("{}.{}", self.id, &key.to_hex()[..40])
+    }
+}
+
 /// One device may sign in with this, once: with the secret of the link, or the short code typed by hand.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -112,6 +121,12 @@ impl Sharing {
     /// Whether a device can sign in with a code now.
     pub(crate) fn inviting(&self) -> bool {
         self.invite.as_ref().is_some_and(|i| i.until > now_ms())
+    }
+
+    /// The device an address of `plugin`'s pages was made for (`Device::page_key`), while it may still use it.
+    pub(crate) fn device_of_page(&self, key: &str, library: &str, plugin: &str) -> Option<&Device> {
+        let (id, _) = key.split_once('.')?;
+        self.devices.iter().find(|d| d.id == id).filter(|d| self.knows(&d.id) && d.page_key(library, plugin) == key)
     }
 
     pub(crate) fn knows(&self, device: &str) -> bool {

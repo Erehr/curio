@@ -1,7 +1,7 @@
 // Which layout the window shows: its screen, the zones of that screen's arrangement, and the folder view's own.
 import { computed, reactive, ref, toRaw } from 'vue'
 import { isBuiltinLayout, DEFAULT_FOR, LAYOUT_V, BUILTIN_LAYOUTS, defaultArrangement, isArrangeKey, phoneArrangement } from './layouts.js'
-import { screenKey, PIN_BOTTOM, pluginToolbar, screenDefaults, QUICK, PIN_TOP, itemInspector, ITEM_SCREENS, defaultZones } from './widgets.js'
+import { screenKey, PIN_BOTTOM, pluginToolbar, screenDefaults, QUICK, PIN_TOP, itemInspector, ITEM_SCREENS, defaultZones, isItemScreen } from './widgets.js'
 import { kindOf } from '../formats/index.js'
 import { S } from '../app/state.js'
 import { viewerFile } from '../viewer/session.js'
@@ -237,8 +237,14 @@ function screenStore() {
 /** What a screen starts as: a Format plugin's with its declared toolbar and Curio's item Inspector with the widgets it asks for. */
 function defaultsOf(screen) {
   const v = screen.includes('/') && S.contrib.viewers?.find((x) => screenKey(x) === screen)
-  if (v) return { ...mainZones(), toolbar: pluginToolbar(v, S.contrib, S.phone), filterbar: [], inspector: [PIN_TOP, ...itemInspector(v.screen.inspector || []), PIN_BOTTOM] }
-  return screenDefaults(screen.includes('/') ? 'other' : screen, mainZones(), S.phone)
+  const zones = v ? { ...mainZones(), toolbar: pluginToolbar(v, S.contrib, S.phone), filterbar: [], inspector: [PIN_TOP, ...itemInspector(v.screen.inspector || []), PIN_BOTTOM] } : screenDefaults(screen.includes('/') ? 'other' : screen, mainZones(), S.phone)
+  return S.phone && isItemScreen(screen) ? withPlugins(zones) : zones
+}
+
+// a phone's layout isn't edited, so its Inspector takes the widgets plugins bring by itself
+function withPlugins(zones) {
+  const own = S.contrib.widgets.filter((w) => w.defaultVisible && !w.plugin.startsWith('builtin.') && !zones.inspector.includes(w.id)).map((w) => w.id)
+  return own.length ? { ...zones, inspector: [...zones.inspector.filter((id) => id !== PIN_BOTTOM), ...own, PIN_BOTTOM] } : zones
 }
 
 const isRowId = (k) => k === 'row' || k.startsWith('row@')

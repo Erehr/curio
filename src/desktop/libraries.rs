@@ -54,8 +54,7 @@ pub(super) fn close_library_inner(app: &tauri::AppHandle, state: &AppState) {
     state.selection.lock().clear();
     *state.viewer_shown.lock() = None;
     *state.instance.lock() = None;
-    state.frame_tokens.lock().clear();
-    state.write_tokens.lock().clear();
+    state.pages.clear();
     state.frame_files.lock().clear();
     state.clear_folders();
     if let Some(w) = app.get_webview_window("main") {
@@ -114,8 +113,7 @@ pub(super) fn open_library_inner(app: &tauri::AppHandle, state: &AppState, path:
     state.selection.lock().clear();
     *state.viewer_shown.lock() = None;
     *state.instance.lock() = new_lock;
-    state.frame_tokens.lock().clear();
-    state.write_tokens.lock().clear();
+    state.pages.clear();
     state.frame_files.lock().clear();
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.set_title(&library_title(&path));

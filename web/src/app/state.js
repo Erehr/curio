@@ -76,8 +76,13 @@ export const S = reactive({
   ready: false,
   startup: {},
   libOpen: false,
-  // what this window can do beside showing the library, adding to it and editing its items: use the files, folders and programs of the computer with it, open other windows of Curio, and manage the library and Curio itself
-  can: { files: !remote, windows: !remote, manage: !remote },
+  // what this window can do beside showing the library, adding to it and editing its items: use the files, folders and programs of the computer with it, open other windows of Curio, manage the library and Curio itself, and open what plugins bring
+  can: {
+    files: !remote, windows: !remote, manage: !remote,
+    get plugins() {
+      return !remote || !!(S.contrib.windows?.length || S.contrib.views?.length || S.contrib.actions?.length)
+    },
+  },
   // a browser that has no library yet: the page to sign in or choose one (library/RemoteStart.vue)
   remoteStart: null,
   // the computer with the library can't be reached right now

@@ -2,24 +2,21 @@
 
 use crate::desktop::app_windows::raise;
 use crate::desktop::PluginWin;
-use crate::desktop::FileToken;
 use crate::desktop::api_host::AppHost;
 use crate::desktop::R;
 use crate::desktop::AppState;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use tauri::{Emitter, Manager};
 use crate::core::api;
-use crate::core::library::instance;
-use crate::core::db::Db;
-use crate::core::library::Library;
 use crate::core::model::*;
 use crate::core::plugins;
 use crate::desktop::protocol::APP_ORIGIN;
-use crate::core::session::media;
-use crate::core::system::net;
+use crate::core::session::media::MediaError;
+use crate::core::session::pages::{self, Ended, Following, PageHost, PageWindow, FILE_POLICY, UNUSED_TTL};
+use crate::core::session::routes::Found;
 use crate::desktop::protocol::serve_file_for;
 use crate::desktop::process::new_token;
 use crate::desktop::api_host::window_call;
@@ -37,131 +34,30 @@ fn plugin_origin(id: &str) -> String {
 /// Windows showing a Window plugin's page are labelled like this.
 const PLUGIN_WINDOW_PREFIX: &str = "plugin";
 
-/// The client every page gets, the same file scripts and extensions use.
-const CURIO_JS: &str = include_str!("../core/api/client/curio.js");
-
 /// A file plugin pages may fetch through `plugin_file`; past this they get an error rather than a copy in memory.
 const FRAME_FILE_LIMIT: u64 = 512 << 20;
 
-/// A plugin that may show pages now: on, approved, and loaded in this window's library.
-fn page_plugin(state: &AppState, id: &str) -> R<plugins::manifest::Plugin> {
-    let found = state.with_lib(|l| Ok(l.plugins().into_iter().find(|p| p.manifest.id == id && p.source == plugins::manifest::Source::Native)))?;
-    match found {
-        Some(p) if p.active() => Ok(p),
-        Some(p) => Err(format!("The plugin {} is off{}", p.manifest.name, p.problem.map(|w| format!(": {w}")).unwrap_or_default())),
-        None => Err(format!("There is no plugin {id} in this library")),
-    }
-}
-
-fn plugin_caller(p: &plugins::manifest::Plugin) -> api::Caller {
-    api::Caller::plugin(p)
-}
-
-/// A plugin page's way into the API: questions and dialogs open over the window showing the page; the rest is the main window's.
-struct FrameHost {
-    app: AppHost,
-    label: String,
-    plugin: String,
-}
-
-/// How long unclaimed `frame_files` and `write_tokens` stay valid before eviction.
-const FRAME_TOKEN_TTL: Duration = Duration::from_secs(600);
 const FRAME_FILES_CAP: usize = 512;
 const FRAME_SUBS_CAP: usize = 512;
 
-fn prune_oldest<T>(map: &mut std::collections::HashMap<String, T>, cap: usize, at: impl Fn(&T) -> std::time::Instant) {
-    let now = std::time::Instant::now();
-    map.retain(|_, v| now.saturating_duration_since(at(v)) < FRAME_TOKEN_TTL);
-    while map.len() >= cap {
-        let Some(oldest) = map.iter().min_by_key(|(_, v)| at(v)).map(|(k, _)| k.clone()) else { break };
-        map.remove(&oldest);
+/// The window showing a page: questions and dialogs open over it, the rest is the main window's.
+struct Shell<'a> {
+    app: &'a tauri::AppHandle,
+    label: &'a str,
+}
+
+impl PageWindow for Shell<'_> {
+    fn window(&self, op: &str, args: serde_json::Value, ask: bool) -> Option<api::ApiResult> {
+        let own = self.label != "main" && (op.starts_with("ui.") || op.starts_with("dialog."));
+        window_call(self.app, if own { self.label } else { "main" }, op, args, ask)
     }
 }
 
-/// Tokens kept for `item.fileUrl` addresses; past this the oldest go.
-const FRAME_TOKENS: usize = 4096;
-
-impl api::Host for FrameHost {
-    fn library(&self) -> Option<PathBuf> {
-        self.app.library()
-    }
-    fn me(&self) -> instance::Holder {
-        self.app.me()
-    }
-    fn read(&self, f: &mut dyn FnMut(&Db)) -> R<()> {
-        self.app.read(f)
-    }
-    fn with_library(&self, f: &mut dyn FnMut(&Library)) -> R<()> {
-        self.app.with_library(f)
-    }
-    fn selection(&self) -> Vec<i64> {
-        self.app.selection()
-    }
-    fn recent_folders(&self) -> Vec<i64> {
-        self.app.recent_folders()
-    }
-    fn config(&self) -> api::ApiConfig {
-        self.app.config()
-    }
-    fn change_library(&self, change: api::LibraryChange) -> R<PathBuf> {
-        self.app.change_library(change)
-    }
-    fn activity(&self) -> Option<&api::Activity> {
-        self.app.activity()
-    }
-    fn start_holder(&self, library: &Path) -> R<()> {
-        self.app.start_holder(library)
-    }
-    fn events(&self) -> Option<Arc<api::events::Hub>> {
-        self.app.events()
-    }
-    fn theme(&self) -> Option<serde_json::Value> {
-        self.app.theme()
-    }
-    fn language(&self) -> String {
-        self.app.language()
-    }
-    fn window(&self, op: &str, args: serde_json::Value, ask: bool) -> Option<api::ApiResult> {
-        let own = self.label != "main" && (op.starts_with("ui.") || op.starts_with("dialog."));
-        window_call(&self.app.0, if own { &self.label } else { "main" }, op, args, ask)
-    }
-    fn page_file(&self, item: AssetId, ext: &str) -> Option<String> {
-        let st = self.app.0.state::<AppState>();
-        let p = page_plugin(&st, &self.plugin).ok()?;
-        let siblings = p.manifest.formats.iter().any(|f| f.exts.iter().any(|e| e.trim_start_matches('.').eq_ignore_ascii_case(ext)));
-        let path = st.read(|db| Ok(db.abs_path(item))).ok().flatten()?;
-        let name = path.file_name()?.to_string_lossy().to_string();
-        let lib_gen = *st.lib_gen.lock();
-        let seq = st.frame_token_seq.fetch_add(1, Ordering::Relaxed);
-        let mut map = st.frame_tokens.lock();
-        // the same item keeps its token, so a page's addresses for it stay the same and what the web view kept of them serves again
-        if let Some((token, t)) = map.iter_mut().find(|(_, t)| t.plugin == self.plugin && t.item == item && t.lib_gen == lib_gen && t.siblings == siblings) {
-            t.seq = seq;
-            if !t.own_names.iter().any(|n| n == &name) {
-                if t.own_names.len() >= 8 {
-                    t.own_names.remove(0);
-                }
-                t.own_names.push(name.clone());
-            }
-            return Some(format!("{}/{}/~item/{token}/{}", plugin_origin(&self.plugin), self.plugin, net::url_segment(&name)));
-        }
-        let token = new_token();
-        if map.len() >= FRAME_TOKENS {
-            let floor = seq.saturating_sub(FRAME_TOKENS as u64 / 2);
-            map.retain(|_, t| t.seq >= floor);
-        }
-        map.insert(token.clone(), FileToken { plugin: self.plugin.clone(), item, lib_gen, siblings, seq, own_names: vec![name.clone()] });
-        Some(format!("{}/{}/~item/{token}/{}", plugin_origin(&self.plugin), self.plugin, net::url_segment(&name)))
-    }
-    fn page_write(&self, w: api::PageWrite) -> Option<String> {
-        let st = self.app.0.state::<AppState>();
-        let lib_gen = *st.lib_gen.lock();
-        let token = new_token();
-        let mut map = st.write_tokens.lock();
-        prune_oldest(&mut map, FRAME_TOKENS, |(_, _, _, at)| *at);
-        map.insert(token.clone(), (self.plugin.clone(), w, lib_gen, std::time::Instant::now()));
-        Some(format!("{}/{}/~write/{token}", plugin_origin(&self.plugin), self.plugin))
-    }
+/// Lets `f` act as a page of `p` shown in the window `label`.
+fn as_page<T>(app: &tauri::AppHandle, label: &str, p: &plugins::manifest::Plugin, f: impl FnOnce(&PageHost) -> T) -> T {
+    let host = AppHost(app.clone());
+    let st = app.state::<AppState>();
+    f(&PageHost { session: &st, host: &host, window: &Shell { app, label }, plugin: p, base: format!("{}/{}", plugin_origin(&p.manifest.id), p.manifest.id) })
 }
 
 /// A plugin page's call, handed over by the page showing it (web/src/plugins/bridge.js), which knows which frame asked.
@@ -171,19 +67,18 @@ pub(super) async fn plugin_api(window: tauri::WebviewWindow, app: tauri::AppHand
     let label = window.label().to_string();
     tauri::async_runtime::spawn_blocking(move || {
         let st = app.state::<AppState>();
-        let p = match page_plugin(&st, &plugin) {
+        let p = match pages::plugin(&st, &plugin) {
             Ok(p) => p,
             Err(e) => return serde_json::json!({"error": api::ApiError::new("not_allowed", e)}),
         };
-        let host = FrameHost { app: AppHost(app.clone()), label, plugin: plugin.clone() };
         let bytes = api::find(&op).is_some_and(|o| o.bytes);
-        match api::handle(&host, &plugin_caller(&p), &op, args.unwrap_or_default()) {
+        match as_page(&app, &label, &p, |h| h.call(&op, args.unwrap_or_default())) {
             // only an operation that answers with a file can: another's answer may hold what the plugin stored, `$file` included
             Ok(v) => match api::as_file(&v).filter(|_| bytes) {
                 Some((path, mime)) => {
                     let key = new_token();
                     let mut files = st.frame_files.lock();
-                    prune_oldest(&mut files, FRAME_FILES_CAP, |(_, _, at)| *at);
+                    pages::prune_oldest(&mut files, FRAME_FILES_CAP, |(_, _, at)| *at);
                     files.insert(key.clone(), (path, mime.clone(), std::time::Instant::now()));
                     serde_json::json!({"file": {"key": key, "type": mime}})
                 }
@@ -200,7 +95,7 @@ pub(super) async fn plugin_api(window: tauri::WebviewWindow, app: tauri::AppHand
 #[tauri::command]
 pub(super) async fn plugin_file(state: tauri::State<'_, AppState>, key: String) -> R<tauri::ipc::Response> {
     let (path, _, at) = state.frame_files.lock().remove(&key).ok_or("That file was already fetched")?;
-    if at.elapsed() >= FRAME_TOKEN_TTL {
+    if at.elapsed() >= UNUSED_TTL {
         return Err("That file expired".into());
     }
     let bytes = tauri::async_runtime::spawn_blocking(move || -> R<Vec<u8>> {
@@ -220,32 +115,20 @@ pub(super) async fn plugin_file(state: tauri::State<'_, AppState>, key: String) 
 pub(super) async fn plugin_subscribe(window: tauri::WebviewWindow, app: tauri::AppHandle, plugin: String, sub: String, filter: serde_json::Value) -> R<serde_json::Value> {
     let label = window.label().to_string();
     let st = app.state::<AppState>();
-    let fail = |code: &str, m: String| Ok(serde_json::json!({"error": api::ApiError::new(code, m)}));
-    let p = match page_plugin(&st, &plugin) {
+    let p = match pages::plugin(&st, &plugin) {
         Ok(p) => p,
-        Err(e) => return fail("not_allowed", e),
+        Err(e) => return Ok(api::ApiError::new("not_allowed", e).json()),
     };
-    let mut f: api::events::Filter = match serde_json::from_value(filter) {
-        Ok(f) => f,
-        Err(e) => return fail("bad_request", e.to_string()),
-    };
-    if f.library.is_some() {
-        return fail("not_allowed", "A plugin follows the library of the window it was started from".into());
-    }
-    // the library is this process's, which may not be on the list, so it and the items are told apart here
-    let ids: std::collections::HashSet<String> = std::mem::take(&mut f.ids).into_iter().collect();
     let host = AppHost(app.clone());
-    let caller = plugin_caller(&p);
-    let s = match api::events::subscription(&host, &caller, &f) {
-        Ok(s) => s,
+    let following = match Following::start(&host, &p, filter) {
+        Ok(f) => f,
         Err(e) => return Ok(e.json()),
     };
-    let rx = st.hub.subscribe(&api::events::Since::Now);
     let stop = Arc::new(AtomicBool::new(false));
     {
         let mut subs = st.frame_subs.lock();
         if !subs.contains_key(&sub) && subs.len() >= FRAME_SUBS_CAP {
-            return fail("too_many_requests", "Too many active event subscriptions".into());
+            return Ok(api::ApiError::new("too_many_requests", "Too many active event subscriptions").json());
         }
         if let Some((_, prev)) = subs.insert(sub.clone(), (label.clone(), stop.clone())) {
             prev.store(true, Ordering::Relaxed);
@@ -254,34 +137,12 @@ pub(super) async fn plugin_subscribe(window: tauri::WebviewWindow, app: tauri::A
     let stop_check = stop.clone();
     std::thread::spawn(move || {
         while !stop.load(Ordering::Relaxed) && app.get_webview_window(&label).is_some() {
-            match rx.recv_timeout(Duration::from_millis(500)) {
-                Ok(e) => {
-                    let Some(mut v) = s.deliver(&host, &e) else { continue };
-                    // re-check the open library and the plugin's state there, so switching libraries delivers `library.switched` and new events without leaking across disabled or unapproved plugins
-                    let st = app.state::<AppState>();
-                    let allowed = st.with_lib(|l| {
-                        let own = (!l.ctx.library_id.is_empty()).then_some(l.ctx.library_id.as_str());
-                        if e.library.is_some() && e.library.as_deref() != own {
-                            return Ok(false);
-                        }
-                        let Some(p) = l.plugins().into_iter().find(|p| p.manifest.id == plugin && p.source == plugins::manifest::Source::Native && p.active()) else { return Ok(false) };
-                        let caller = plugin_caller(&p);
-                        Ok(api::events::EVENTS.iter().find(|x| x.0 == e.name).is_none_or(|x| caller.may(x.1)))
-                    }).unwrap_or(false);
-                    if !allowed {
-                        continue;
-                    }
-                    if !ids.is_empty() && e.name.starts_with("items.") {
-                        let mine: Vec<serde_json::Value> = v["data"]["ids"].as_array().into_iter().flatten().filter(|i| i.as_str().is_some_and(|i| ids.contains(i))).cloned().collect();
-                        if mine.is_empty() {
-                            continue;
-                        }
-                        v["data"]["ids"] = serde_json::json!(mine);
-                    }
-                    let _ = app.emit_to(label.as_str(), "plugin-event", serde_json::json!({"sub": sub, "to": label, "event": v}));
+            match following.next(&app.state::<AppState>(), &host, Duration::from_millis(500)) {
+                Ok(Some(event)) => {
+                    let _ = app.emit_to(label.as_str(), "plugin-event", serde_json::json!({"sub": sub, "to": label, "event": event}));
                 }
-                Err(crossbeam_channel::RecvTimeoutError::Timeout) => {}
-                Err(_) => break,
+                Ok(None) => {}
+                Err(Ended) => break,
             }
         }
         let st = app.state::<AppState>();
@@ -310,7 +171,7 @@ pub(super) fn plugin_unsubscribe(window: tauri::WebviewWindow, state: tauri::Sta
 /// A plugin window that isn't `multiple` and is open already comes forward and hears `plugin.run` again.
 #[tauri::command]
 pub(super) async fn plugin_window(app: tauri::AppHandle, state: tauri::State<'_, AppState>, plugin: String, window: String, items: Option<Vec<String>>, run: Option<serde_json::Value>) -> R<()> {
-    let p = page_plugin(&state, &plugin)?;
+    let p = pages::plugin(&state, &plugin)?;
     let w = p.manifest.windows.iter().find(|w| w.id == window).ok_or_else(|| format!("{} has no window {window}", p.manifest.name))?;
     if !plugins::pages::page_id_ok(&w.id) {
         return Err(format!("{}'s window id {} can't be part of an address", p.manifest.name, w.id));
@@ -385,56 +246,23 @@ fn page_response(status: u16, mime: &str, body: Vec<u8>, csp: Option<String>) ->
     b.body(body).unwrap_or_else(|_| tauri::http::Response::new(Vec::new()))
 }
 
-/// Item files reached through `item.fileUrl` never run as pages of the plugin's origin.
-const ITEM_FILE_CSP: &str = "sandbox; default-src 'none'; img-src * data: blob:; media-src * data: blob:; style-src * 'unsafe-inline'; font-src * data:";
-
 /// `<origin>/<id>/~item/<token>/<file>`: an item's file, or one beside it, for the plugin the token was made for.
 fn serve_item_file(app: &tauri::AppHandle, id: &str, rest: &str, range: Option<&str>) -> tauri::http::Response<Vec<u8>> {
-    let missing = || page_response(404, "text/plain", b"not found".to_vec(), None);
-    let (token, rel) = rest.split_once('/').unwrap_or((rest, ""));
-    let st = app.state::<AppState>();
-    let Some(t) = st.frame_tokens.lock().get(token).cloned() else { return missing() };
-    if t.plugin != id || t.lib_gen != *st.lib_gen.lock() {
-        return missing();
-    }
-    if let Some(size) = rel.strip_prefix("~preview/") {
-        return kept(serve_item_preview(app, t.item, size.parse().unwrap_or(0)));
-    }
-    // `archive.entryUrl`: an entry of the item's archive, a picture scaled when a size is given
-    if let Some(entry) = rel.strip_prefix("~entry/") {
-        let (size, name) = entry.split_once('/').unwrap_or(("0", entry));
-        let Some(name) = plugins::pages::percent_decode(name) else { return missing() };
-        return match media::archive_entry(&st, t.item, &name, size.parse().unwrap_or(0)) {
-            Some((mime, bytes)) => kept(page_response(200, mime, bytes, Some(ITEM_FILE_CSP.into()))),
-            None => missing(),
-        };
-    }
-    let plugin_exts: Vec<String> = page_plugin(&st, &t.plugin)
-        .map(|p| p.manifest.formats.iter().flat_map(|f| f.exts.iter().map(|e| e.trim_start_matches('.').to_lowercase())).collect())
-        .unwrap_or_default();
-    let Some(file) = media::resolve_item_file(&st, t.item, rel, &t.own_names, t.siblings, |ext| plugin_exts.iter().any(|e| e == ext)) else { return missing() };
-    let mut r = serve_file_for(&file, plugins::pages::page_mime(&file), range, "*");
-    if let Ok(v) = tauri::http::HeaderValue::from_str(ITEM_FILE_CSP) {
-        r.headers_mut().insert("Content-Security-Policy", v);
-    }
-    r
-}
-
-/// A successful answer the web view may keep: its address names the item's version (`?v=`), so a changed file gets another address.
-fn kept(mut r: tauri::http::Response<Vec<u8>>) -> tauri::http::Response<Vec<u8>> {
-    if r.status() == 200 {
-        r.headers_mut().insert("Cache-Control", tauri::http::HeaderValue::from_static("private, max-age=31536000, immutable"));
-    }
-    r
-}
-
-/// `item.previewUrl`: the item's picture at `size` on its long edge, made by the viewer's own scaler when asked for.
-fn serve_item_preview(app: &tauri::AppHandle, item: AssetId, size: u32) -> tauri::http::Response<Vec<u8>> {
-    let st = app.state::<AppState>();
-    match media::scaled(&st, item, size.clamp(256, 8192)) {
-        Ok(b) => page_response(200, media::picture_mime(&b), b, Some(ITEM_FILE_CSP.into())),
-        Err(media::MediaError::NotFound) => page_response(404, "text/plain", b"not found".to_vec(), None),
-        Err(media::MediaError::Unreadable(e)) => page_response(415, "text/plain", e.into_bytes(), None),
+    match pages::find_item(&app.state::<AppState>(), id, rest) {
+        Ok(Found::File { path, mime, .. }) => {
+            let mut r = serve_file_for(&path, &mime, range, "*");
+            if let Ok(v) = tauri::http::HeaderValue::from_str(FILE_POLICY) {
+                r.headers_mut().insert("Content-Security-Policy", v);
+            }
+            r
+        }
+        Ok(Found::Bytes { body, mime, .. }) => {
+            let mut r = page_response(200, mime, body, Some(FILE_POLICY.into()));
+            r.headers_mut().insert("Cache-Control", tauri::http::HeaderValue::from_static("private, max-age=31536000, immutable"));
+            r
+        }
+        Err(MediaError::NotFound) => page_response(404, "text/plain", b"not found".to_vec(), None),
+        Err(MediaError::Unreadable(why)) => page_response(415, "text/plain", why.into_bytes(), None),
     }
 }
 
@@ -456,26 +284,10 @@ fn receive_page_write(app: &tauri::AppHandle, id: &str, token: &str, label: &str
     if method != "PUT" {
         return fail(api::ApiError::new("bad_request", "Send the file with PUT"));
     }
-    let st = app.state::<AppState>();
-    let cur_gen = *st.lib_gen.lock();
-    let found = st.write_tokens.lock().remove(token).filter(|(p, _, g, at)| p == id && *g == cur_gen && at.elapsed() < FRAME_TOKEN_TTL);
-    let Some((plugin, w, _, _)) = found else { return fail(api::ApiError::new("not_found", "That address was used already, or never made")) };
-    let p = match page_plugin(&st, &plugin) {
-        Ok(p) => p,
-        Err(e) => return fail(api::ApiError::new("not_allowed", e)),
+    let r = match pages::plugin(&app.state::<AppState>(), id) {
+        Ok(p) => as_page(app, label, &p, |h| pages::receive(h, token, &body)),
+        Err(e) => Err(api::ApiError::new("not_allowed", e)),
     };
-    let ext = match &w.name {
-        Some(n) if w.beside => Path::new(n).extension().map(|e| e.to_string_lossy().to_string()).unwrap_or_default(),
-        _ => st.read(|db| Ok(db.asset(w.item)?.map(|a| a.ext))).ok().flatten().unwrap_or_default(),
-    };
-    let Some(tmp) = st.tmp_dir.read().clone() else { return fail(api::ApiError::new("library_closed", "No library is open")) };
-    let file = tmp.join(format!("page-write-{}.{ext}", fastrand::u64(..)));
-    if let Err(e) = std::fs::create_dir_all(&tmp).and_then(|_| std::fs::write(&file, body)) {
-        return fail(api::ApiError::new("failed", e.to_string()));
-    }
-    let host = FrameHost { app: AppHost(app.clone()), label: label.to_string(), plugin: plugin.clone() };
-    let r = api::finish_page_write(&host, &plugin_caller(&p), &w, &file);
-    let _ = std::fs::remove_file(&file);
     match r {
         Ok(v) => json(200, serde_json::json!({"ok": v})),
         Err(e) => fail(e),
@@ -488,7 +300,7 @@ pub(super) fn serve_plugin(app: &tauri::AppHandle, host: &str, path: &str, range
     let path = path.trim_start_matches('/');
     if let Some(file) = path.strip_prefix("curio/ui/") {
         if file == "curio.js" {
-            return page_response(200, "text/javascript; charset=utf-8", CURIO_JS.as_bytes().to_vec(), None);
+            return page_response(200, "text/javascript; charset=utf-8", api::CLIENT_JS.as_bytes().to_vec(), None);
         }
         if !file.split('/').all(plugins::pages::page_id_ok) {
             return missing();
@@ -502,7 +314,7 @@ pub(super) fn serve_plugin(app: &tauri::AppHandle, host: &str, path: &str, range
     if host.strip_suffix(".localhost").unwrap_or(host) != plugins::pages::page_label(id) {
         return missing();
     }
-    let Ok(p) = page_plugin(&app.state::<AppState>(), id) else { return missing() };
+    let Ok(p) = pages::plugin(&app.state::<AppState>(), id) else { return missing() };
     if let Some(item) = rest.strip_prefix("~item/") {
         return serve_item_file(app, id, item, range);
     }
@@ -515,7 +327,7 @@ pub(super) fn serve_plugin(app: &tauri::AppHandle, host: &str, path: &str, range
     let network = p.has("network").then_some(p.manifest.network.as_slice());
     let origin = plugin_origin(id);
     let csp = if mime.contains("svg") || mime.contains("xml") {
-        Some(ITEM_FILE_CSP.to_string())
+        Some(FILE_POLICY.to_string())
     } else {
         Some(plugins::pages::page_csp(&format!("{origin}/{id}/"), &format!("{origin}/curio/ui/"), network, APP_ORIGIN))
     };

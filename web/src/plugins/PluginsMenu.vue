@@ -21,7 +21,7 @@ const rowMenu = ref()
 const q = ref('')
 const kind = ref('all')
 const list = ref([])
-const KINDS = [['all', 'apps'], ['window', 'app-window'], ['view', 'layout-grid'], ['widget', 'layout-sidebar-right'], ['format', 'file-code'], ['action', 'bolt']]
+const KINDS = [['all', 'apps'], ['window', 'app-window'], ['view', 'layout-grid'], ['widget', 'layout-sidebar-right'], ['format', 'file-code'], ['action', 'bolt']].filter(([k]) => S.can.manage || k !== 'format')
 const RECENT = 5
 
 const kindsOf = (p) => {
@@ -99,8 +99,8 @@ const rowItems = () => {
     { separator: true },
     { label: pins.value.includes(p.id) ? t('plugins.menu.unpin') : t('plugins.menu.pin'), icon: pins.value.includes(p.id) ? 'pinned-off' : 'pin', command: () => togglePin(p) },
     { label: t('plugins.menu.settings'), icon: 'settings', visible: !!p.settings, command: () => (pop.value.hide(), openPrefs('plugins')) },
-    { label: t('plugins.menu.reveal'), icon: 'folder-open', command: () => run('plugin_op', { op: 'reveal', id: p.id }) },
-    { label: t('plugins.menu.switchOff'), icon: 'power', danger: true, command: async () => { await run('plugin_op', { op: 'set', id: p.id, enabled: false, granted: p.granted }); list.value = await call('plugin_list').then(localizePlugins).catch(() => []); refreshSidebar() } },
+    { label: t('plugins.menu.reveal'), icon: 'folder-open', visible: S.can.files, command: () => run('plugin_op', { op: 'reveal', id: p.id }) },
+    { label: t('plugins.menu.switchOff'), icon: 'power', danger: true, visible: S.can.manage, command: async () => { await run('plugin_op', { op: 'set', id: p.id, enabled: false, granted: p.granted }); list.value = await call('plugin_list').then(localizePlugins).catch(() => []); refreshSidebar() } },
     { label: t('plugins.menu.remove'), icon: 'unlink', danger: true, visible: !!p.removable, command: async () => { await run('plugin_op', { op: 'remove', id: p.id }); list.value = await call('plugin_list').then(localizePlugins).catch(() => []); refreshSidebar() } },
   ]
 }
@@ -134,7 +134,7 @@ defineExpose({ show, toggle: (e) => (pop.value?.visible ? pop.value.hide() : sho
         </template>
         <div v-if="!sections.length" class="faint pm-none">{{ mine.length ? $t('plugins.menu.noMatches') : $t('plugins.menu.none') }}</div>
       </div>
-      <div class="pm-foot">
+      <div v-if="S.can.manage" class="pm-foot">
         <button class="pm-link" @click="addFolder"><AppIcon name="folder-plus" :size="16" /> {{ $t('plugins.menu.addFolder') }}</button>
         <button class="pm-link" @click="createExample"><AppIcon name="sparkles" :size="16" /> {{ $t('plugins.menu.example') }}</button>
         <button class="pm-link" @click="pop.hide(); openPrefs('plugins')"><AppIcon name="settings" :size="16" /> {{ $t('plugins.menu.manage') }}</button>
