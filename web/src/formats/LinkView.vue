@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { S } from '../app/state.js'
 import { call, errorText, on } from '../platform/ipc.js'
+import { remote } from '../platform/webBridge.js'
 import { toast } from '../app/notify.js'
 import { thumbOf } from './index.js'
 import { pageOp } from './linkPage.js'
@@ -158,7 +159,8 @@ const openOutside = () => call('open_url', { url: link.value }).catch((e) => toa
 
 // a mail or program's address is shown but not opened: only web pages are
 const onWeb = computed(() => /^https?:/i.test(link.value || ''))
-const page = computed(() => !props.compact && onWeb.value && !ytId.value)
+// the page's web view is the program's own, for windows on this computer's libraries
+const page = computed(() => !remote && !props.compact && onWeb.value && !ytId.value)
 const slot = ref(null)
 // the address the viewer should show, the one its web view has, and where that lies
 let want = null
