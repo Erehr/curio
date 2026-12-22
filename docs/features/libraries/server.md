@@ -94,7 +94,7 @@ curio-server settings Photos '{"backup_dir": "/backups", "backup_keep": 30}'
 curio-server settings Photos '{"auto_import": {"enabled": true, "watches": [{"path": "/inbox", "after": "transfer"}]}}'
 ```
 
-`auto_import` replaces all watched folders of the library. `after` says what becomes of a file once it is imported: `transfer` moves it into the library, `keep` leaves it where it is.
+`watches` replaces all watched folders of the library. Leave it out to keep them, as in `{"auto_import": {"enabled": false}}`. `after` says what becomes of a file once it is imported: `transfer` moves it into the library, `keep` leaves it where it is.
 
 `curio-server --help` lists the options of `serve`. Each can also be set as a variable, as `compose.yaml` does. An option you take away again is back at its default after the next start.
 

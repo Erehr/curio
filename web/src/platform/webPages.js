@@ -71,21 +71,27 @@ export function pagesFor({ base: root, origin, socket, library, opened, addresse
   const followers = new Map()
 
   function follow(sub, plugin, filter) {
-    const url = `${under(plugin)}/events?filter=${encodeURIComponent(JSON.stringify(filter))}`
     return new Promise((answer) => {
-      const f = { names: filter.events, socket: null, retry: null }
+      const f = { names: filter.events, socket: null, retry: null, after: filter.after }
       followers.set(sub, f)
       const connect = () => {
-        f.socket = socket(url)
+        f.socket = socket(`${under(plugin)}/events?filter=${encodeURIComponent(JSON.stringify({ ...filter, after: f.after }))}`)
         f.socket.onmessage = ({ data }) => {
           const e = JSON.parse(data)
-          if (e.ready) return answer({ ok: {} })
-          if (!e.error) return emit('plugin-event', { sub, to: 'main', event: e })
+          if (e.ready) {
+            f.after ??= e.from
+            return answer({ ok: {} })
+          }
+          if (!e.error) {
+            f.after = e.id
+            return emit('plugin-event', { sub, to: 'main', event: e })
+          }
           followers.delete(sub)
           answer(e)
         }
-        // tried again for as long as the page is there; what happened meanwhile isn't told
+        // tried again for as long as the page is there, from where it was; a first try that failed may have missed anything
         f.socket.onclose = () => {
+          f.after ??= '0'
           if (followers.get(sub) === f) f.retry = setTimeout(connect, FOLLOW_AGAIN_MS)
         }
       }

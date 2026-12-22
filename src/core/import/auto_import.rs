@@ -187,6 +187,26 @@ pub fn dir_is_skipped(name: &str) -> bool {
     lower.rsplit_once('.').map(|x| SKIP_DIR_EXTS.contains(&x.1)).unwrap_or(false)
 }
 
+/// What of a watched folder's settings Curio would pass over or take for something else, if anything. What is typed by hand has no list to choose from, and an `after` not known moves the originals away.
+pub fn misspelt(w: &Watch) -> Option<String> {
+    let unknown = |extra: &BTreeMap<String, Value>, of: &str| extra.keys().next().map(|k| format!("{of} has no setting {k}"));
+    let one_of = |key: &str, value: &str, known: &[&str]| (!known.contains(&value)).then(|| format!("{key} can't be \"{value}\", only {}", known.iter().filter(|k| !k.is_empty()).copied().collect::<Vec<_>>().join(", ")));
+    let rule = |r: &Rule| {
+        unknown(&r.extra, "a rule").or_else(|| one_of("matching", &r.matching, &["all", "any"])).or_else(|| {
+            r.conditions.iter().find_map(|c| {
+                let ops = if TEXT_FIELDS.contains(&c.field.as_str()) { TEXT_OPS } else { NUMBER_OPS };
+                unknown(&c.extra, "a condition").or_else(|| one_of("field", &c.field, &[TEXT_FIELDS, NUMBER_FIELDS].concat())).or_else(|| one_of("op", &c.op, ops))
+            })
+        })
+    };
+    unknown(&w.extra, "a watched folder")
+        .or_else(|| one_of("after", &w.after, &["transfer", "move", "delete", "keep"]))
+        .or_else(|| one_of("subfolders", &w.subfolders, &["off", "flat", "mirror", "match"]))
+        .or_else(|| one_of("interval", &w.interval, &["", "live", "5m", "15m", "30m", "1h", "6h", "1d", "reconnect", "manual"]))
+        .or_else(|| one_of("delay", &w.delay, &["", "off", "1m", "5m", "15m", "30m", "1h", "1d"]))
+        .or_else(|| w.rules.iter().find_map(rule))
+}
+
 /// Whether a `reconnect` watch points to a valid absolute path that is simply disconnected right now.
 pub fn watch_offline(w: &Watch) -> bool {
     if w.interval != "reconnect" {
@@ -305,6 +325,9 @@ pub fn compile_regex(src: &str) -> Option<regex::Regex> {
 }
 
 const TEXT_FIELDS: &[&str] = &["name", "filename", "ext", "relpath", "fullpath"];
+const TEXT_OPS: &[&str] = &["contains", "notcontains", "is", "isnot", "startswith", "endswith", "regex", "notregex"];
+const NUMBER_FIELDS: &[&str] = &["size", "width", "height", "ageDays"];
+const NUMBER_OPS: &[&str] = &["gt", "gte", "lt", "lte", "eq"];
 
 fn complete(c: &Condition) -> bool {
     if c.value.trim().is_empty() {

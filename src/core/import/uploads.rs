@@ -66,6 +66,9 @@ struct Come {
     /// CRC-32 of these bytes. The device compares its own: another file can have the same name, size and date.
     #[serde(default)]
     sum: u32,
+    /// The one piece of an empty file came, which no offset tells from none.
+    #[serde(default)]
+    empty: bool,
 }
 
 /// A file a device wants to send.
@@ -235,7 +238,8 @@ pub(crate) fn recover(db: &Db, paths: &LibraryPaths) {
 
 impl Upload {
     fn is_whole(&self) -> bool {
-        self.come.lock().offset == self.what.size
+        let come = self.come.lock();
+        come.offset == self.what.size && (self.what.size > 0 || come.empty)
     }
 
     fn left(&self) -> u64 {
@@ -244,6 +248,13 @@ impl Upload {
 
     fn save(&self, paths: &LibraryPaths, come: Come, going: Option<String>) -> std::io::Result<()> {
         save(paths, &self.id, &Record { what: self.what.clone(), come, going })
+    }
+
+    /// Notes what came, on disk first.
+    fn got(&self, paths: &LibraryPaths, come: Come) -> std::io::Result<()> {
+        self.save(paths, come, None)?;
+        *self.come.lock() = come;
+        Ok(())
     }
 
     /// Whether the file is whole and the caller is to have it added; only one caller is told so.
@@ -380,9 +391,9 @@ impl Uploads {
             f.sync_data()?;
             let mut sum = crc32fast::Hasher::new_with_initial(come.sum);
             sum.update(piece);
-            let come = Come { offset: at + piece.len() as u64, sum: sum.finalize() };
-            up.save(paths, come, None)?;
-            *up.come.lock() = come;
+            up.got(paths, Come { offset: at + piece.len() as u64, sum: sum.finalize(), empty: false })?;
+        } else if up.what.size == 0 {
+            up.got(paths, Come { empty: true, ..come })?;
         }
         drop(writing);
         Ok(up)

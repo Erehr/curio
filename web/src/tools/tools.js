@@ -42,8 +42,9 @@ export const rows = reactive(new Map())
 
 const ROWS_CHUNK = 1000
 
-export async function loadRows(ids) {
-  const missing = [...new Set(ids)].filter((id) => !rows.has(id))
+/** Reads the rows of these items that aren't here yet, or all of them `again`. */
+export async function loadRows(ids, again = false) {
+  const missing = [...new Set(ids)].filter((id) => again || !rows.has(id))
   for (let i = 0; i < missing.length; i += ROWS_CHUNK) for (const r of await call('item_summaries_by_uid', { uids: missing.slice(i, i + ROWS_CHUNK) }).catch(() => [])) rows.set(r.uid, r)
 }
 
@@ -57,12 +58,18 @@ export async function itemsOf(ids, each = () => {}) {
   return got
 }
 
+/** Seconds until a job whose page is gone counts as interrupted, and how often this one is told of: a tab in the background gets to run once a minute. */
+const JOB_TIMEOUT = 180
+const JOB_ALIVE_MS = 30000
+
 /** Work done in parts as a job, shown in Curio's status area where it can be cancelled between parts; answers how many were done. */
 export async function asJob(title, list, size, part, each = () => {}) {
-  const { job } = await call('job.start', { title, total: list.length })
+  const { job } = await call('job.start', { title, total: list.length, timeout: JOB_TIMEOUT })
+  const alive = setInterval(() => call('job.update', { job }).catch(() => {}), JOB_ALIVE_MS)
   try {
     for (let i = 0; i < list.length; i += size) {
-      const { cancelled } = await call('job.update', { job, done: i })
+      // one that isn't known any more was interrupted long ago
+      const { cancelled } = await call('job.update', { job, done: i }).catch((e) => (e.code === 'not_found' ? { cancelled: true } : Promise.reject(e)))
       if (cancelled) {
         await call('job.finish', { job }).catch(() => {})
         return i
@@ -75,6 +82,8 @@ export async function asJob(title, list, size, part, each = () => {}) {
   } catch (e) {
     await call('job.finish', { job, error: String(e?.message ?? e) }).catch(() => {})
     throw e
+  } finally {
+    clearInterval(alive)
   }
 }
 

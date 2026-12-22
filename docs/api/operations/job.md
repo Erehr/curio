@@ -20,6 +20,7 @@ Register a new tracked background job shown in Curio's progress toast area with 
 |---|---|---|
 | `title` *(required)* | `string` | Job title displayed to the user. |
 | `total` | `number` | Total work units (`0` for indeterminate spinner). Default: `0`. |
+| `timeout` | `number` | Seconds without a [`job.update`](#job-update) after which the job ends as `failed`, as when the page doing it was closed. The next `job.update` goes on with it. Without it, the job runs until [`job.finish`](#job-finish). |
 
 **Returns** `{ job: string }`.
 

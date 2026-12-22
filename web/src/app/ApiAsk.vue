@@ -6,7 +6,7 @@ import InputText from 'openvue/inputtext'
 import Button from 'openvue/button'
 import { S } from './state.js'
 import { openPicker } from '../tags/tags.js'
-import { pointer } from './windowRequests.js'
+import { answerAsked, pointer } from './windowRequests.js'
 import AppMenu from '../shared/AppMenu.vue'
 import ColorPicker from 'openvue/colorpicker'
 import RadioButton from 'openvue/radiobutton'
@@ -70,12 +70,7 @@ watch(() => S.apiAsk, (now, before) => {
   if (!now && before && S.picker?.asked === before.call) S.picker = null
 })
 
-function answer(v) {
-  const a = S.apiAsk
-  if (!a) return
-  S.apiAsk = null
-  a.resolve(v)
-}
+const answer = answerAsked
 const cancel = () => answer(null)
 
 function ok() {

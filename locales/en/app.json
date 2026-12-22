@@ -2347,6 +2347,7 @@
       "stop": "Stop sending",
       "failed": "\"{name}\" couldn't be added: {error} | {count} files couldn't be added. \"{name}\": {error}",
       "unreadable": "This device can't read the file",
+      "changed": "It changed while it was being sent. Add it again",
       "noSpace": "The library's drive doesn't have enough free space"
     },
     "clash": {

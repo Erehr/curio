@@ -3,19 +3,20 @@
 use std::collections::HashMap;
 use std::error::Error as StdError;
 use std::future::Future;
+use std::io::{Read as _, Seek, SeekFrom};
 use std::net::Ipv4Addr;
 use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::{Arc, LazyLock};
 use std::task::{Context, Poll};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use axum::body::{Body, Bytes};
 use axum::extract::{Path, Request, State};
-use axum::http::{header, HeaderMap, HeaderName, HeaderValue, Method, StatusCode, Uri};
+use axum::http::{header, HeaderName, HeaderValue, Method, StatusCode, Uri};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{any, get};
+use axum::routing::{any, delete, get};
 use axum::Json;
 use futures_util::stream::FuturesUnordered;
 use futures_util::StreamExt;
@@ -37,10 +38,9 @@ use tokio_util::sync::CancellationToken;
 use tower_service::Service;
 
 use crate::core::api::ApiError;
-use crate::core::model::mime_for_ext;
 use crate::core::remote::network::{self, id_ok, Computer, Shared};
 use crate::core::remote::router::{back, text, wants_websocket, CONTRACT, DOOR, NOT_PASSED, PREFIX};
-use crate::core::remote::{service, sharing, tls};
+use crate::core::remote::{sharing, tls};
 use crate::core::said::Said;
 use crate::core::store::disk::rename_no_clobber;
 use crate::core::system::{logging, net};
@@ -557,8 +557,39 @@ struct Rooms {
     links: Mutex<HashMap<String, Arc<Link>>>,
     /// The computer whose library is open.
     current: Mutex<Option<String>>,
-    /// Files of this computer the window may read to send them.
-    files: Mutex<HashMap<String, PathBuf>>,
+    /// Files of this computer the window may read to send them, by the drop or paste that brought them.
+    files: Mutex<HashMap<String, Arc<Vec<OwnFile>>>>,
+}
+
+/// The most of a file read at once; the window asks for less (web/src/library/uploads.js).
+const OWN_MOST: u64 = 32 << 20;
+
+/// A file of this computer as it was when the window heard of it. What it sends has to be of that one: parts of two would make a file that never was.
+pub(crate) struct OwnFile {
+    pub(crate) path: PathBuf,
+    pub(crate) size: u64,
+    pub(crate) modified: Option<SystemTime>,
+}
+
+impl OwnFile {
+    fn is_this(&self, open: &std::fs::File) -> std::io::Result<bool> {
+        let now = open.metadata()?;
+        Ok(now.len() == self.size && now.modified().ok() == self.modified)
+    }
+
+    /// The bytes from `from` up to `to`; none once the file is another.
+    fn read(&self, from: u64, to: u64) -> std::io::Result<Option<Vec<u8>>> {
+        let mut f = std::fs::File::open(&self.path)?;
+        if to > self.size || !self.is_this(&f)? {
+            return Ok(None);
+        }
+        let mut bytes = vec![0; to.saturating_sub(from) as usize];
+        f.seek(SeekFrom::Start(from))?;
+        match f.read_exact(&mut bytes) {
+            Err(e) if e.kind() != std::io::ErrorKind::UnexpectedEof => Err(e),
+            read => Ok((read.is_ok() && self.is_this(&f)?).then_some(bytes)),
+        }
+    }
 }
 
 type AtDoor = State<Arc<Rooms>>;
@@ -582,7 +613,8 @@ impl Door {
         let app = axum::Router::new()
             .route("/curio/page/{*path}", any(page))
             .route("/curio/ui/{*file}", get(kit))
-            .route("/{secret}/file/{key}", get(own_file))
+            .route("/{secret}/file/{batch}", delete(let_go))
+            .route("/{secret}/file/{batch}/{n}/{from}/{to}", get(own_file))
             .route("/{secret}/{computer}/r/v1/{*rest}", any(room))
             .layer(middleware::from_fn(let_in))
             .with_state(rooms.clone());
@@ -626,11 +658,12 @@ impl Door {
         });
     }
 
-    /// An address the window can read a file of this computer from, for as long as it stays on the library.
-    pub(crate) fn file(&self, path: PathBuf) -> String {
-        let key = uuid::Uuid::new_v4().simple().to_string();
-        self.rooms.files.lock().insert(key.clone(), path);
-        format!("{}/file/{key}", self.address())
+    /// The address the window can read these files of this computer below, each by its number, until it lets go of them or leaves the library.
+    pub(crate) fn files(&self, files: Vec<OwnFile>) -> String {
+        let batch = uuid::Uuid::new_v4().simple().to_string();
+        let address = format!("{}/file/{batch}", self.address());
+        self.rooms.files.lock().insert(batch, Arc::new(files));
+        address
     }
 }
 
@@ -679,11 +712,26 @@ async fn kit(State(d): AtDoor, req: Request) -> Response {
     through(&d, &link, path, req).await
 }
 
-async fn own_file(State(d): AtDoor, Path((secret, key)): Path<(String, String)>, headers: HeaderMap) -> Response {
-    let path = d.files.lock().get(&key).cloned();
-    let (Some(path), true) = (path, secret == d.secret) else { return StatusCode::NOT_FOUND.into_response() };
-    let mime = mime_for_ext(&path.extension().unwrap_or_default().to_string_lossy().to_lowercase());
-    service::file(&path, mime, false, &headers, ()).await
+/// The bytes from `from` up to `to` of a file of this computer; `409` once the file changed.
+async fn own_file(State(d): AtDoor, Path((secret, batch, n, from, to)): Path<(String, String, usize, u64, u64)>) -> Response {
+    let files = d.files.lock().get(&batch).cloned();
+    let (Some(files), true) = (files.filter(|f| n < f.len()), secret == d.secret) else { return StatusCode::NOT_FOUND.into_response() };
+    if to.saturating_sub(from) > OWN_MOST {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    match tokio::task::spawn_blocking(move || files[n].read(from, to)).await {
+        Ok(Ok(Some(bytes))) => ([(header::CONTENT_TYPE, "application/octet-stream"), (header::CACHE_CONTROL, "no-store")], bytes).into_response(),
+        Ok(Ok(None)) => StatusCode::CONFLICT.into_response(),
+        _ => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+/// The window is done with the files of a drop or paste.
+async fn let_go(State(d): AtDoor, Path((secret, batch)): Path<(String, String)>) -> StatusCode {
+    if secret == d.secret {
+        d.files.lock().remove(&batch);
+    }
+    StatusCode::NO_CONTENT
 }
 
 fn refuse(e: &ApiError) -> Response {

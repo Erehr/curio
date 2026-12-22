@@ -56,7 +56,7 @@ Emitted when existing items' metadata, files on disk, thumbnails or color palett
 
 | Field | Type | Description |
 |---|---|---|
-| `ids` | `string[]` | Up to 1,000 changed item UUIDs. |
+| `ids` | `string[]` | Up to 1,000 changed item UUIDs. Empty when any item may have changed, which a plugin page on another device gets after its connection was gone for over two minutes. Read what you show again then. |
 | `what` | `'metadata' \| 'file' \| 'thumbnail' \| 'palette'` | Aspect that changed. |
 
 ```javascript

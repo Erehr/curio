@@ -1,6 +1,7 @@
 // Files added from a browser. Each goes to the computer with the library a piece at a time, and goes on from where it was after a lost connection, a restart there, or the same file picked again.
 import { reactive, watch } from 'vue'
 import { call, errorText } from '../platform/ipc.js'
+import { letGoOf } from '../platform/pageFiles.js'
 import { uploads } from '../platform/webBridge.js'
 import { S } from '../app/state.js'
 import { toast } from '../app/notify.js'
@@ -51,7 +52,7 @@ const pause = (ms) => new Promise((ok) => {
 
 // a file that was moved or changed since it was picked fails to go out as if the connection were gone
 const readable = (file) => file.slice(0, 1).arrayBuffer().then(() => true, () => false)
-const unreadable = () => ({ code: 'unreadable', message: t('library.uploads.unreadable') })
+const unreadable = (e) => (e?.code === 'changed' ? e : { code: 'unreadable', message: t('library.uploads.unreadable') })
 
 const NOTHING = { offset: 0, sum: 0 }
 
@@ -59,7 +60,7 @@ const NOTHING = { offset: 0, sum: 0 }
 async function isBeginning(job, at) {
   let { offset, sum } = at.offset < job.sure.offset ? NOTHING : job.sure
   while (offset < at.offset) {
-    const bytes = await job.file.slice(offset, Math.min(at.offset, offset + COMPARED_AT_ONCE)).arrayBuffer().catch(() => { throw unreadable() })
+    const bytes = await job.file.slice(offset, Math.min(at.offset, offset + COMPARED_AT_ONCE)).arrayBuffer().catch((e) => { throw unreadable(e) })
     if (job.stop.signal.aborted) throw CANCELLED
     if (!bytes.byteLength) return false
     sum = crc32(bytes, sum)
@@ -105,6 +106,7 @@ async function send(job) {
       if (at.state === 'adding') await pause(RETRY_MS)
     } catch (e) {
       if (job.stop.signal.aborted) throw CANCELLED
+      if (e.code === 'changed') throw { ...e, message: t('library.uploads.changed') }
       if (e.code === 'unknown_upload') job.id = null
       // the same file is being sent from another tab as well
       else if (e.code !== 'offset' && !passes(e)) throw e
@@ -122,7 +124,8 @@ function next() {
     active.add(job)
     send(job)
       .catch((error) => {
-        if (error === CANCELLED && job.id) uploads.cancel(job.id).catch(() => {})
+        // a file that changed is another one from now on
+        if ((error === CANCELLED || error.code === 'changed') && job.id) uploads.cancel(job.id).catch(() => {})
         return { error }
       })
       .then((end) => {
@@ -186,8 +189,8 @@ function tell(ends, skipped, folder) {
   else if (skipped) toast(t('results.add.skipped', { count: skipped }), 'info', undefined, null, 'import')
 }
 
-/** Asks what becomes of files whose names are taken; `go` hears `keep`, `replace` or `skip`. */
-export function askClash(count, names, folder, go) {
+/** Asks what becomes of files whose names are taken; `go` hears `keep`, `replace` or `skip`, `cancel` that it was closed without an answer. */
+export function askClash(count, names, folder, go, cancel) {
   const some = names.slice(0, 5).join(', ') + (count > 5 ? ', …' : '')
   S.dialogs.choice = {
     title: t('library.clash.title', { count }),
@@ -198,6 +201,7 @@ export function askClash(count, names, folder, go) {
       { label: t('library.clash.skip'), value: 'skip', severity: 'secondary' },
     ],
     pick: go,
+    cancel,
   }
 }
 
@@ -208,6 +212,7 @@ export async function addFiles(files, folder = null) {
   try {
     plan = await call('upload_plan', { files: files.map(({ file, path }) => ({ name: file.name, size: file.size, path })), folder })
   } catch (e) {
+    letGoOf(files)
     return toast(errorText(e), 'error')
   }
   const ignored = new Set(plan.ignored)
@@ -216,6 +221,7 @@ export async function addFiles(files, folder = null) {
     const list = files.filter((_, i) => !ignored.has(i) && !(onClash === 'skip' && taken.has(i)))
     if (folder != null) remember('folders', folder)
     const ends = await enqueue(list, folder, onClash, skipIdentical)
+    letGoOf(files)
     tell(ends, onClash === 'skip' ? taken.size : 0, folder)
     const failed = ends.map((e, i) => ({ error: e.error, name: list[i].file.name })).filter((e) => e.error && e.error !== CANCELLED)
     if (failed.length) toast(t('library.uploads.failed', { count: failed.length, name: failed[0].name, error: failed[0].error.code === 'no_space' ? t('library.uploads.noSpace') : errorText(failed[0].error) }), 'error')
@@ -223,6 +229,6 @@ export async function addFiles(files, folder = null) {
   if (plan.policy !== 'ask') return go(plan.policy)
   // one of the same size is taken for the same file, and compared once it is there
   const differs = plan.taken.filter(([, same]) => !same).map(([i]) => files[i].file.name)
-  if (differs.length) askClash(differs.length, differs, folder, (v) => go(v, true))
+  if (differs.length) askClash(differs.length, differs, folder, (v) => go(v, true), () => letGoOf(files))
   else go('keep', true)
 }

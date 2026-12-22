@@ -1,11 +1,11 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import Button from 'openvue/button'
 import Column from 'openvue/column'
 import DataTable from 'openvue/datatable'
 import SelectButton from 'openvue/selectbutton'
 import Tag from 'openvue/tag'
-import { call, errorText } from '../platform/ipc.js'
+import { call, errorText, on } from '../platform/ipc.js'
 import { previewUrl } from '../platform/fileUrls.js'
 import { S } from '../app/state.js'
 import { toast } from '../app/notify.js'
@@ -46,15 +46,21 @@ const urlOf = (it) => {
 }
 const urls = computed(() => items.value.map(urlOf))
 let loadSeq = 0
-async function load(ids) {
+let want = [null, null]
+async function load(ids, again = false) {
   const seq = ++loadSeq
-  const want = [ids[0] ?? null, ids[1] ?? null]
-  const got = await call('item.getMany', { ids: want.filter(Boolean) }).catch(() => [])
-  if (seq !== loadSeq) return
-  await loadRows(got.map((i) => i.id))
+  want = [ids[0] ?? null, ids[1] ?? null]
+  const got = await call('item.getMany', { ids: want.filter(Boolean) }).catch(() => null)
+  if (!got || seq !== loadSeq) return
+  await loadRows(got.map((i) => i.id), again)
   if (seq !== loadSeq) return
   items.value = want.map((id) => got.find((i) => i.id === id) || null)
 }
+// what changed about them meanwhile, in another window or on another device; `missed`: anything may have
+const about = (e) => e.kind === 'missed' || e.ids?.some((id) => want.some((uid) => uid && gridRows.get(uid)?.id === id))
+let following
+onMounted(() => (following = on('lib', (e) => about(e) && load(want, true))))
+onBeforeUnmount(() => following?.then((stop) => stop()))
 const ids = () => items.value.map((i) => i?.id ?? null)
 const tool = S.tool
 watch(() => tool.seq, () => load((tool.run.items || []).slice(0, 2)), { immediate: true })
@@ -89,7 +95,6 @@ const bigger = computed(() => {
   if (!a || !b) return null
   return a.width * a.height === b.width * b.height ? null : a.width * a.height > b.width * b.height ? 0 : 1
 })
-// only the rating changes: the pictures stay, with their zoom
 async function rate(k, v) {
   try {
     await call('item.update', { id: items.value[k].id, rating: v ?? 0 })
@@ -98,6 +103,8 @@ async function rate(k, v) {
     toast(errorText(e), 'error')
   }
 }
+// other pictures start at their own zoom, while the same ones changed keep it
+const shown = computed(() => ids().join())
 const labels = computed(() => items.value.map((it, k) => (it ? `${SIDES[k]} · ${it.name}` : '')))
 </script>
 
@@ -119,7 +126,7 @@ const labels = computed(() => items.value.map((it, k) => (it ? `${SIDES[k]} · $
             <div v-else class="drop-here"><AppIcon name="photo-plus" :size="32" /><span>{{ $t('tools.compare.dropHere', { side: SIDES[k] }) }}</span></div>
           </template>
         </div>
-        <AppImageCompare v-else :images="urls" :mode="mode" :labels="labels" toolbar />
+        <AppImageCompare v-else :images="urls" :mode="mode" :labels="labels" :reset-key="shown" toolbar />
         <div v-if="over != null" class="drop-mark" :class="over ? 'b' : 'a'"><AppIcon name="photo-down" :size="28" /><span>{{ $t('tools.compare.dropAs', { side: SIDES[over] }) }}</span></div>
       </div>
       <section v-if="both && props" class="props">

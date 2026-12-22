@@ -2,6 +2,7 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
@@ -45,9 +46,21 @@ struct Job {
     ended: Option<i64>,
     cancel: Arc<AtomicBool>,
     hub: Option<Arc<Hub>>,
+    /// How long whoever does it may say nothing before it counts as given up.
+    timeout: Option<Duration>,
+    heard: Instant,
+    given_up: bool,
 }
 
 impl Job {
+    /// Whoever does it is still there, so one given up goes on: a phone in a pocket or a computer asleep only looked gone.
+    fn hear(&mut self) {
+        self.heard = Instant::now();
+        if std::mem::take(&mut self.given_up) {
+            (self.state, self.ended, self.error) = (State::Running, None, None);
+        }
+    }
+
     fn json(&self) -> Value {
         json!({"id": self.id, "plugin": self.plugin, "title": self.title, "done": self.done, "total": self.total, "text": self.text, "state": self.state.name(), "result": self.result, "error": self.error, "started": self.started, "ended": self.ended})
     }
@@ -59,6 +72,23 @@ fn with<T>(f: impl FnOnce(&mut Vec<Job>) -> T) -> T {
     f(&mut JOBS.lock().unwrap_or_else(|e| e.into_inner()))
 }
 
+/// Ends the jobs nobody spoke of for too long: the page doing one was closed, or never learnt its id.
+fn end_silent() {
+    let ended: Vec<_> = with(|all| {
+        let silent = all.iter_mut().filter(|j| j.state == State::Running && j.timeout.is_some_and(|t| j.heard.elapsed() > t));
+        silent
+            .map(|j| {
+                (j.state, j.ended, j.given_up) = (State::Failed, Some(now_ms()), true);
+                j.error = Some("Interrupted: the page doing this is gone".into());
+                (j.hub.clone(), j.json())
+            })
+            .collect()
+    });
+    for (hub, data) in ended {
+        publish(&hub, "job.finished", data);
+    }
+}
+
 fn publish(hub: &Option<Arc<Hub>>, name: &str, data: Value) {
     if let Some(h) = hub {
         h.publish(name, None, data);
@@ -67,9 +97,14 @@ fn publish(hub: &Option<Arc<Hub>>, name: &str, data: Value) {
 
 /// Starts a job and answers its id; `cancel` is set when someone cancels it.
 pub fn start(hub: Option<Arc<Hub>>, plugin: Option<&str>, title: &str, total: f64) -> (String, Arc<AtomicBool>) {
+    start_with(hub, plugin, title, total, None)
+}
+
+/// One that ends when nothing is heard of it for `timeout`, as a page does that may be closed any time.
+pub fn start_with(hub: Option<Arc<Hub>>, plugin: Option<&str>, title: &str, total: f64, timeout: Option<Duration>) -> (String, Arc<AtomicBool>) {
     let id = format!("job-{}", uuid::Uuid::new_v4().simple());
     let cancel = Arc::new(AtomicBool::new(false));
-    let job = Job { id: id.clone(), plugin: plugin.map(String::from), title: title.chars().take(200).collect(), done: 0.0, total: total.max(0.0), text: String::new(), state: State::Running, result: None, error: None, started: now_ms(), ended: None, cancel: cancel.clone(), hub: hub.clone() };
+    let job = Job { id: id.clone(), plugin: plugin.map(String::from), title: title.chars().take(200).collect(), done: 0.0, total: total.max(0.0), text: String::new(), state: State::Running, result: None, error: None, started: now_ms(), ended: None, cancel: cancel.clone(), hub: hub.clone(), timeout, heard: Instant::now(), given_up: false };
     let data = job.json();
     with(|all| {
         prune(all);
@@ -104,6 +139,7 @@ fn owned<'a>(all: &'a mut [Job], id: &str, plugin: Option<&str>) -> Result<&'a m
 pub fn progress(id: &str, plugin: Option<&str>, done: Option<f64>, total: Option<f64>, text: Option<&str>) -> Result<bool, String> {
     let (hub, data, cancelled) = with(|all| {
         let j = owned(all, id, plugin)?;
+        j.hear();
         if j.state != State::Running {
             return Ok((None, Value::Null, j.state == State::Cancelled));
         }
@@ -140,6 +176,7 @@ fn j_plugin(all: &[Job], id: &str) -> Option<String> {
 pub fn finish(id: &str, plugin: Option<&str>, result: Option<Value>, error: Option<String>) -> Result<(), String> {
     let (hub, data) = with(|all| {
         let j = owned(all, id, plugin)?;
+        j.hear();
         if j.state != State::Running {
             // what a stopped program printed is still worth reading
             if j.state == State::Cancelled && j.result.is_none() {
@@ -195,6 +232,7 @@ pub fn cancel(id: &str, plugin: Option<&str>) -> Result<(), String> {
 
 /// Running jobs and those finished lately, oldest first; a plugin sees its own only.
 pub fn list(plugin: Option<&str>) -> Vec<Value> {
+    end_silent();
     with(|all| {
         prune(all);
         all.iter().filter(|j| plugin.is_none() || j.plugin.as_deref() == plugin).map(Job::json).collect()
@@ -202,6 +240,7 @@ pub fn list(plugin: Option<&str>) -> Vec<Value> {
 }
 
 pub fn get(id: &str, plugin: Option<&str>) -> Result<Value, String> {
+    end_silent();
     with(|all| {
         prune(all);
         owned(all, id, plugin).map(|j| j.json())
@@ -210,5 +249,6 @@ pub fn get(id: &str, plugin: Option<&str>) -> Result<Value, String> {
 
 /// The running ones, for the window's status area.
 pub fn running() -> Vec<Value> {
+    end_silent();
     with(|all| all.iter().filter(|j| j.state == State::Running).map(Job::json).collect())
 }

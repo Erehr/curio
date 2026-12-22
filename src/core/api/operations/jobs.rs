@@ -19,10 +19,14 @@ pub(super) struct JobStart {
     /// How much there is to do, in any unit; 0 or none when it isn't known.
     #[serde(default)]
     total: Option<f64>,
+    /// Seconds without a job.update after which the job counts as interrupted, as when the page doing it was closed; the next job.update goes on with it. Without it, a job runs until job.finish.
+    #[serde(default)]
+    timeout: Option<u64>,
 }
 
 pub(super) fn job_start(c: &Ctx, p: JobStart) -> ApiResult {
-    let (id, _) = crate::core::api::jobs::start(c.host.events(), c.caller.plugin.as_deref(), &p.title, p.total.unwrap_or(0.0));
+    let timeout = p.timeout.map(|s| Duration::from_secs(s.clamp(1, 24 * 3600)));
+    let (id, _) = crate::core::api::jobs::start_with(c.host.events(), c.caller.plugin.as_deref(), &p.title, p.total.unwrap_or(0.0), timeout);
     Ok(json!({ "job": id }))
 }
 

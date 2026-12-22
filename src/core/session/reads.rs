@@ -359,7 +359,7 @@ pub(crate) fn status(s: &Session, windowless: bool) -> serde_json::Value {
     let pages = if windowless { Ok((0, 0)) } else { s.with_lib(|l| Ok(l.page_readers())).and_then(|readers| s.read(|db| Ok((db.page_jobs_left()?, db.queue_left(&readers, None, true))))) }.unwrap_or((0, 0));
     let g = s.lib.lock();
     match g.as_ref() {
-        Some(l) => serde_json::json!({"open": true, "busy": l.busy(), "thumbs": l.thumbs_pending(), "pageThumbs": pages.0, "reads": pages.1, "import": l.import_state(), "jobs": api::jobs::running(), "downloads": l.downloads_summary()}),
+        Some(l) => serde_json::json!({"open": true, "busy": l.busy(), "thumbs": l.thumbs_pending(), "pageThumbs": pages.0, "reads": pages.1, "import": l.import_state(), "scanning": l.ctx.scanning(), "jobs": api::jobs::running(), "downloads": l.downloads_summary()}),
         None => serde_json::json!({"open": false, "jobs": api::jobs::running(), "downloads": {"active": 0, "waiting": 0, "failed": 0, "progress": null}}),
     }
 }

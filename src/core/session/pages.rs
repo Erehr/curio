@@ -1,6 +1,6 @@
 //! What a plugin's page reaches of the library, whichever window shows it: the API with the plugin's permissions, the addresses it reads an item's file from or sends one to, and the events it follows.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
@@ -12,8 +12,8 @@ use serde_json::{json, Value};
 
 use crate::core::api::{self, events, ApiError, ApiResult, Caller, Host, PageWrite, Perm};
 use crate::core::db::Db;
-use crate::core::library::{instance, Library};
-use crate::core::model::AssetId;
+use crate::core::library::{changes::Parts, instance, Library};
+use crate::core::model::{now_ms, AssetId};
 use crate::core::plugins::manifest::{Plugin, Source};
 use crate::core::plugins::pages::{page_mime, percent_decode};
 use crate::core::session::media::{self, MediaError};
@@ -269,13 +269,19 @@ pub(crate) fn receive(h: &PageHost, token: &str, body: &[u8]) -> ApiResult {
     done
 }
 
-/// The events a page follows, as they happen from now on.
+/// The events a page follows, from now on or from the last one it had (`after`).
 pub(crate) struct Following {
     plugin: String,
     /// Items it follows alone; empty for all.
     ids: HashSet<String>,
     wanted: events::Subscription,
     heard: Receiver<Arc<events::Event>>,
+    /// Where it begins, for a page whose connection ends before the first event.
+    pub(crate) from: String,
+    /// It was away for longer than events are kept.
+    missed: bool,
+    /// Told before what is heard.
+    first: VecDeque<Value>,
 }
 
 /// No more events will come.
@@ -290,17 +296,36 @@ impl Following {
         // the library is this process's, which may not be on the list, so it and the items are told apart here
         let ids = std::mem::take(&mut f.ids).into_iter().collect();
         let wanted = events::subscription(host, &Caller::plugin(p), &f)?;
-        let heard = host.events().ok_or_else(|| ApiError::new("failed", "There are no events here"))?.subscribe(&events::Since::Now);
-        Ok(Following { plugin: p.manifest.id.clone(), ids, wanted, heard })
+        let hub = host.events().ok_or_else(|| ApiError::new("failed", "There are no events here"))?;
+        let from = hub.position();
+        let missed = f.after.as_deref().is_some_and(|a| !hub.reaches(a));
+        let heard = hub.subscribe(&events::Since::after(f.after.as_deref().filter(|_| !missed)));
+        Ok(Following { plugin: p.manifest.id.clone(), ids, wanted, heard, from, missed, first: VecDeque::new() })
     }
 
     /// The next event for the page, if one comes within `wait`.
-    pub(crate) fn next(&self, s: &Session, host: &dyn Host, wait: Duration) -> Result<Option<Value>, Ended> {
+    pub(crate) fn next(&mut self, s: &Session, host: &dyn Host, wait: Duration) -> Result<Option<Value>, Ended> {
+        if std::mem::take(&mut self.missed) {
+            self.first = self.anything(s.library_id());
+        }
+        if let Some(e) = self.first.pop_front() {
+            return Ok(Some(e));
+        }
         match self.heard.recv_timeout(wait) {
             Ok(e) => Ok(self.told(s, host, &e)),
             Err(RecvTimeoutError::Timeout) => Ok(None),
             Err(RecvTimeoutError::Disconnected) => Err(Ended),
         }
+    }
+
+    /// In place of events that are gone: every list it follows may have changed, and any item, so no `ids` are given unless it follows certain ones.
+    fn anything(&self, library: Option<String>) -> VecDeque<Value> {
+        let ids: Vec<&String> = self.ids.iter().collect();
+        let items = [("items.changed", json!({"ids": ids, "what": "metadata"})), ("items.added", json!({"ids": [], "how": "window"})), ("items.removed", json!({"ids": ids, "purged": false}))];
+        let lists = Parts::EVENTS.iter().map(|(_, name)| (*name, json!({})));
+        // one of the three is enough to have it read its items again
+        let told = items.into_iter().find(|(name, _)| self.wanted.wants(name)).into_iter().chain(lists.filter(|(name, _)| self.wanted.wants(name)));
+        told.map(|(name, data)| json!({"id": self.from, "name": name, "library": library, "at": now_ms(), "data": data})).collect()
     }
 
     fn told(&self, s: &Session, host: &dyn Host, e: &events::Event) -> Option<Value> {

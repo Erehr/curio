@@ -120,7 +120,7 @@ pub(super) async fn plugin_subscribe(window: tauri::WebviewWindow, app: tauri::A
         Err(e) => return Ok(api::ApiError::new("not_allowed", e).json()),
     };
     let host = AppHost(app.clone());
-    let following = match Following::start(&host, &p, filter) {
+    let mut following = match Following::start(&host, &p, filter) {
         Ok(f) => f,
         Err(e) => return Ok(e.json()),
     };

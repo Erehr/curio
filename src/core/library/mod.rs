@@ -186,9 +186,9 @@ fn purge_in_jobs(db: &mut Db, ctx: &Ctx, mut ids: Vec<AssetId>) -> DbResult<Chan
 /// Openings remembered; a page that saw none of them starts anew.
 const OPENINGS: usize = 64;
 
-/// Notes that the library is opened, in the library itself: a page elsewhere may go on with the row ids it has when the opening it had them from is still on the list. A backup leaves the list out, and another version of Curio begins it anew.
+/// Notes that the library is opened, in the library itself: a page elsewhere may go on with the row ids it has when the opening it had them from is still on the list. A backup leaves the list out, and another version of Curio begins it anew, as does one of the same version with an older database, which gives out the ids of deleted rows again.
 fn note_opening(db: &Db) -> DbResult<Vec<String>> {
-    let same = db.meta_get("app_version").as_deref() == Some(env!("CURIO_VERSION"));
+    let same = db.meta_get("app_version").as_deref() == Some(env!("CURIO_VERSION")) && db.meta_get("written_by") == Some(crate::core::db::schema::SCHEMA_VERSION.to_string());
     let mut list: Vec<String> = db.meta_get("openings").filter(|_| same).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
     list.push(format!("{:016x}", fastrand::u64(..)));
     list.drain(..list.len().saturating_sub(OPENINGS));

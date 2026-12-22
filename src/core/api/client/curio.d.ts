@@ -366,7 +366,7 @@ declare namespace Curio {
     'library.closed': { name: string };
     /** New items, at most 1,000 to an event. `ids`, `how`: window, api, autoImport, scan, duplicate or restore; `requestId` of the API add that made them, where it had one. Needs metadata.read. */
     'items.added': { ids: string[]; how: 'window' | 'api' | 'autoImport' | 'scan' | 'duplicate' | 'restore'; requestId?: string };
-    /** Items changed, at most 1,000 to an event. `ids`, `what`: metadata, file, thumbnail or palette. Needs metadata.read. */
+    /** Items changed, at most 1,000 to an event. `ids`: none when any may have changed, as after a plugin's page in a browser was cut off for minutes; `what`: metadata, file, thumbnail or palette. Needs metadata.read. */
     'items.changed': { ids: string[]; what: 'metadata' | 'file' | 'thumbnail' | 'palette' };
     /** Items moved to the trash, or deleted for good, at most 1,000 to an event. `ids`, `purged`. Needs metadata.read. */
     'items.removed': { ids: string[]; purged: boolean };
@@ -1010,6 +1010,8 @@ declare namespace Curio {
   }
 
   interface JobStartParams {
+    /** Seconds without a job.update after which the job counts as interrupted, as when the page doing it was closed; the next job.update goes on with it. Without it, a job runs until job.finish. */
+    timeout?: number;
     /** Shown in Curio's status area. */
     title: string;
     /** How much there is to do, in any unit; 0 or none when it isn't known. */

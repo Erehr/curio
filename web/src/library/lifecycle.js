@@ -115,7 +115,12 @@ export async function pollStatus() {
   clearTimeout(pollTimer)
   try {
     // a browser's tab in the background, or a phone in a pocket, has nobody to show it to
-    if (S.libOpen && !(remote && document.hidden)) S.status = await call('status')
+    if (S.libOpen && !(remote && document.hidden)) {
+      S.status = await call('status')
+      // a scan's end isn't told again to a window that was cut off
+      const now = S.status.scanning || []
+      if (now.length !== Object.keys(S.scanning).length || now.some((id) => !S.scanning[id])) S.scanning = Object.fromEntries(now.map((id) => [id, true]))
+    }
   } catch {
     /* ignore */
   }

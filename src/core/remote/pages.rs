@@ -228,7 +228,7 @@ fn of_a_window(event: &str) -> bool {
     ["selection.", "view.", "viewer.", "app.", "library."].iter().any(|n| event.starts_with(n))
 }
 
-/// The events a page follows, as `?filter=` says: `{ready: true}` or `{error}` first, then each event.
+/// The events a page follows, as `?filter=` says: `{ready: true, from}` or `{error}` first, then each event. A page whose connection ended goes on from the last event it had, or from `from`, as the filter's `after`.
 pub(super) async fn events(State(s): State<Service>, Path((_, id)): Path<(String, String)>, req: Request) -> Response {
     let filter = url::form_urlencoded::parse(req.uri().query().unwrap_or("").as_bytes()).find(|(k, _)| k == "filter").and_then(|(_, v)| serde_json::from_str(&v).ok()).unwrap_or(Value::Null);
     let (mut parts, _) = req.into_parts();
@@ -241,7 +241,7 @@ pub(super) async fn events(State(s): State<Service>, Path((_, id)): Path<(String
 async fn tell(mut socket: WebSocket, s: Service, id: String, filter: Value) {
     let using = Using::new(&s.host);
     let started = s.work(&s.calls, move |host| page_plugin(host, &id).and_then(|p| Following::start(host, &p, filter))).await;
-    let following = match started {
+    let mut following = match started {
         Some(Ok(f)) => f,
         Some(Err(e)) => {
             let _ = socket.send(Message::Text(e.json().to_string().into())).await;
@@ -249,7 +249,7 @@ async fn tell(mut socket: WebSocket, s: Service, id: String, filter: Value) {
         }
         None => return,
     };
-    if socket.send(Message::Text(json!({"ready": true}).to_string().into())).await.is_err() {
+    if socket.send(Message::Text(json!({"ready": true, "from": following.from}).to_string().into())).await.is_err() {
         return;
     }
     let gone = Arc::new(AtomicBool::new(false));

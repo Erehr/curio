@@ -13,7 +13,7 @@ use tauri::Manager;
 use crate::core::api::ApiError;
 use crate::core::library::instance;
 use crate::core::model::now_ms;
-use crate::core::remote::client::{self, Door, Link};
+use crate::core::remote::client::{self, Door, Link, OwnFile};
 use crate::core::remote::network::{self, Computer, Place, Shared};
 use crate::core::remote::tls;
 use crate::core::said::Said;
@@ -281,27 +281,25 @@ pub(super) async fn network_items(app: tauri::AppHandle, state: tauri::State<'_,
     open_item_page(&app, format!("{page}&items={}&lib={}", uids.join(","), place.library))
 }
 
-/// These files of this computer and those in the folders among them, with the folders each was in and an address the window can read it from to send it to the library of another computer.
+/// These files of this computer and those in the folders among them, with the folders each was in, and the address below which the window can read them by their numbers to send them to the library of another computer.
 #[tauri::command]
-pub(super) async fn network_files(state: tauri::State<'_, AppState>, paths: Vec<PathBuf>) -> R<Vec<Value>> {
+pub(super) async fn network_files(state: tauri::State<'_, AppState>, paths: Vec<PathBuf>) -> R<Value> {
     let door = state.door()?;
     let found = tauri::async_runtime::spawn_blocking(move || {
         let all = paths.iter().flat_map(|p| walkdir::WalkDir::new(p).into_iter().filter_map(Result::ok).filter(|e| e.file_type().is_file()).map(move |e| (p, e)));
         all.map(|(from, e)| {
             let inside = from.parent().and_then(|top| e.path().strip_prefix(top).ok()).and_then(Path::parent).unwrap_or(Path::new(""));
             let folders: Vec<String> = inside.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect();
-            let meta = e.metadata().ok();
-            let changed = meta.as_ref().and_then(|m| m.modified().ok()).and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis() as u64);
-            let about = json!({"name": e.file_name().to_string_lossy(), "path": folders, "size": meta.map_or(0, |m| m.len()), "changed": changed});
-            (e.into_path(), about)
+            // asked of the file itself, since the folder's listing may be behind while a program writes to it
+            let meta = std::fs::metadata(e.path()).ok();
+            let (size, modified) = (meta.as_ref().map_or(0, |m| m.len()), meta.and_then(|m| m.modified().ok()));
+            let changed = modified.and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis() as u64);
+            (json!({"name": e.file_name().to_string_lossy(), "path": folders, "size": size, "changed": changed}), OwnFile { path: e.into_path(), size, modified })
         })
-        .collect::<Vec<_>>()
+        .unzip::<_, _, Vec<_>, Vec<_>>()
     });
-    Ok(found.await.map_err(|e| e.to_string())?.into_iter().map(|(p, mut about)| {
-        about["url"] = json!(door.file(p));
-        about
-    })
-    .collect())
+    let (about, files) = found.await.map_err(|e| e.to_string())?;
+    Ok(json!({"address": (!files.is_empty()).then(|| door.files(files)), "files": about}))
 }
 
 /// What the clipboard holds, for a window that adds it to a library of another computer: files' paths, else a picture as a PNG in Base64, else its text.

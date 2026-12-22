@@ -86,6 +86,8 @@ try {
 }
 ```
 
+A page can be closed, reloaded or lose its connection in the middle of this, which leaves the job running with nobody doing it. Give `timeout: 120` to `job.start` to have Curio end it after two minutes without a `job.update`. During steps that take longer, call `job.update({ job })` from a timer.
+
 When a user clicks Cancel on a `process.run` job (or your plugin calls [`job.cancel`](../../api/operations/job.md#job-cancel)), Curio terminates the process and its entire child process tree immediately.
 
 ## Import & cleanup

@@ -44,26 +44,33 @@ async function* under(entry, path) {
 
 /** A file of this computer the shell lets a window of Curio's read, as `File` as sending one needs it. */
 class OwnFile {
-  constructor({ name, size, changed, url }) {
-    Object.assign(this, { name, size, url, lastModified: changed })
+  constructor({ name, size, changed }, batch, n) {
+    Object.assign(this, { name, size, batch, url: `${batch}/${n}`, lastModified: changed })
   }
 
+  // an empty part is asked for as well: the file may have something in it by now
   slice(from, to) {
-    const end = Math.min(to, this.size)
+    const end = Math.max(from, Math.min(to, this.size))
     const blob = async () => {
-      if (end <= from) return new Blob([])
-      const r = await fetch(this.url, { headers: { Range: `bytes=${from}-${end - 1}` } })
-      if (!r.ok) throw { code: 'unreachable', message: `${r.status} ${r.statusText}` }
-      return r.blob()
+      const r = await fetch(`${this.url}/${from}/${end}`, { cache: 'no-store' })
+      if (!r.ok) throw { code: r.status === 409 ? 'changed' : 'unreachable', message: `${r.status} ${r.statusText}` }
+      const part = await r.blob()
+      if (part.size !== end - from) throw { code: 'unreachable', message: 'cut short' }
+      return part
     }
     return { size: end - from, blob, arrayBuffer: async () => (await blob()).arrayBuffer() }
   }
 }
 
-/** The files at these paths of this computer and those in the folders among them, as a drop in a browser brings them. */
+/** The files at these paths of this computer and those in the folders among them, as a drop in a browser brings them. Whoever asks lets go of them in the end (`letGoOf`). */
 export async function ownFiles(paths) {
-  const files = await call('network_files', { paths })
-  return { files: files.map(({ path, ...f }) => ({ file: new OwnFile(f), path })) }
+  const { address, files } = await call('network_files', { paths })
+  return { files: files.map(({ path, ...f }, n) => ({ file: new OwnFile(f, address, n), path })) }
+}
+
+/** These files were sent or never will be, so the shell needn't know them any more; a browser's own need nothing. */
+export function letGoOf(files) {
+  for (const batch of new Set(files.map((f) => f.file.batch).filter(Boolean))) fetch(batch, { method: 'DELETE' }).catch(() => {})
 }
 
 const isAddress = (u) => /^https?:\/\//i.test(u)

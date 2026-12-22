@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, toRefs, watch } from 'vue'
 import Button from 'openvue/button'
 import Checkbox from 'openvue/checkbox'
 import Column from 'openvue/column'
@@ -19,7 +19,7 @@ import { askHere } from '../app/windowRequests.js'
 import { run, toast } from '../app/notify.js'
 import { call, errorText } from '../platform/ipc.js'
 import { thumbUrl } from '../platform/fileUrls.js'
-import { canReadClipboard, readClipboard } from '../platform/pageFiles.js'
+import { canReadClipboard, letGoOf, readClipboard } from '../platform/pageFiles.js'
 import { refreshSidebar } from '../sidebar/sidebar.js'
 import AppIcon from '../shared/AppIcon.vue'
 import AppChip from '../shared/AppChip.vue'
@@ -28,15 +28,13 @@ import ToolPage from './ToolPage.vue'
 import { percentText, sizeText } from '../shared/numbers.js'
 import { t } from '../shared/i18n.js'
 import { hasKeyboard } from '../shared/keys.js'
-import { DL, cancelDownloads, clearDownloads, downloadLog, enqueueLinks, extractUrls, matchDownloader, refreshDownloads, removeDownload, retryDownloads, revealDownloadedItem, setConcurrency, startReadyDownloads, toggleDownloader } from './downloads.js'
+import { DL, cancelDownloads, clearDownloads, downloadLog, draft, enqueueLinks, extractUrls, matchDownloader, refreshDownloads, removeDownload, retryDownloads, revealDownloadedItem, setConcurrency, startReadyDownloads, takeUpDraft, toggleDownloader } from './downloads.js'
 
 const CURRENT_OS = /Windows/i.test(navigator.userAgent) ? 'windows' : /Mac/i.test(navigator.userAgent) ? 'macos' : 'linux'
 const CONCURRENCY_OPTIONS = [1, 2, 3, 4, 5, 6].map((value) => ({ value, label: value.toLocaleString() }))
 
-const urlText = ref('')
-const folder = ref(null)
-const tags = ref([])
-const mode = ref('auto')
+takeUpDraft()
+const { text: urlText, folder, tags, mode, modeChosen } = toRefs(draft)
 const filter = ref('all')
 const sending = ref(false)
 const openHandler = ref(null)
@@ -54,7 +52,6 @@ const hasEnabledPlugin = computed(() => downloaders.value.some((d) => d.enabled)
 const folderName = computed(() => (folder.value != null ? S.sidebar.folders.find((f) => f.id === folder.value)?.name || null : null))
 const folderById = computed(() => new Map(S.sidebar.folders.map((f) => [f.id, f.name])))
 
-let modeChosenByUser = false
 const modeOptions = computed(() => [
   { value: 'auto', label: t('downloads.mode.plugin'), disabled: !hasEnabledPlugin.value },
   { value: 'direct', label: t('downloads.mode.direct') },
@@ -63,7 +60,7 @@ const modeOptions = computed(() => [
 
 function setMode(v) {
   mode.value = v
-  modeChosenByUser = true
+  modeChosen.value = true
 }
 
 watch(downloaders, (list) => {
@@ -81,7 +78,7 @@ async function loadToolVersions(list) {
 
 watch(hasEnabledPlugin, (has) => {
   if (!has && mode.value === 'auto') mode.value = 'direct'
-  else if (has && !modeChosenByUser && mode.value === 'direct') mode.value = 'auto'
+  else if (has && !modeChosen.value && mode.value === 'direct') mode.value = 'auto'
 }, { immediate: true })
 
 async function loadAllPluginSettings(list) {
@@ -240,7 +237,8 @@ function focusBox() {
 }
 
 watch(() => tool.seq, () => {
-  folder.value = tool.run.folder ?? null
+  // links left here last time stay with the folder chosen for them
+  if (tool.run.folder != null || !urlText.value.trim()) folder.value = tool.run.folder ?? null
   refreshDownloads()
   focusBox()
 }, { immediate: true })
@@ -265,7 +263,7 @@ onBeforeUnmount(() => {
 
 const canPaste = S.can.files || canReadClipboard
 async function pasteUrls() {
-  const text = S.can.files ? await call('clipboard.readText').catch(() => null) : (await readClipboard().catch(() => null))?.urls.join('\n')
+  const text = S.can.files ? await call('clipboard.readText').catch(() => null) : await readClipboard().then(({ files, urls }) => (letGoOf(files), urls.join('\n')), () => null)
   const raw = typeof text === 'string' ? text : text?.text || ''
   if (!raw.trim()) return
   urlText.value = urlText.value.trim() ? `${urlText.value.trim()}\n${raw.trim()}` : raw.trim()

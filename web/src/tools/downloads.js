@@ -20,6 +20,12 @@ export const DL = reactive({
   loaded: false,
 })
 
+const emptyDraft = () => ({ text: '', folder: null, tags: [], mode: 'auto', modeChosen: false })
+/** The links typed in Downloads and not sent yet, with what was chosen for them (`modeChosen`: by the person). Over a page a gesture closes the tool, so they stay until it is opened again. */
+export const draft = reactive(emptyDraft())
+/** Downloads opens: without links left from before it starts anew. */
+export const takeUpDraft = () => draft.text.trim() || Object.assign(draft, emptyDraft())
+
 // active `Page`-backed download id -> hidden frame key (main window only)
 const activePageFrames = new Map()
 let refreshing = null

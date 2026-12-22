@@ -9,7 +9,7 @@ use serde_json::{json, Map, Value};
 use crate::core::api::{self, Caller, KnownLibrary, Target};
 use crate::core::config::{self, load_config, load_config_pruned, plugin_dirs};
 use crate::core::db::Db;
-use crate::core::import::auto_import::{self, AutoImportConfig};
+use crate::core::import::auto_import::{self, AutoImportConfig, Watch};
 use crate::core::library::backup::{self, Staged};
 use crate::core::library::instance::{self, Acquired};
 use crate::core::library::paths::LibraryPaths;
@@ -279,7 +279,7 @@ pub(super) fn settings(wanted: &str, change: Option<&str>) -> R<i32> {
         return Ok(0);
     };
     let mut patch: Map<String, Value> = serde_json::from_str(change).map_err(|e| format!("The settings aren't a JSON object: {e}"))?;
-    if let Some(watches) = patch.get_mut("auto_import").and_then(|a| a["watches"].as_array_mut()) {
+    if let Some(watches) = patch.get_mut("auto_import").and_then(|a| a.get_mut("watches")?.as_array_mut()) {
         for w in watches.iter_mut().filter(|w| w.is_object() && w.get("id").is_none()) {
             w["id"] = json!(new_uid());
         }
@@ -306,6 +306,10 @@ pub(super) fn settings(wanted: &str, change: Option<&str>) -> R<i32> {
         }
         let db = Db::open(&l.path.join("library.db"))?;
         let (mut all, _) = LibrarySettings::parse_stored(db.meta_get("settings").as_deref());
+        // turning Auto-Import off or on leaves the watched folders there are
+        if let (Some(Value::Object(new)), Some(Value::Object(old))) = (patch.get_mut("auto_import"), all.get("auto_import")) {
+            *new = old.clone().into_iter().chain(std::mem::take(new)).collect();
+        }
         all.extend(patch);
         let new = LibrarySettings::from_map(&all);
         db.meta_set("settings", &Value::Object(all).to_string())?;
@@ -326,7 +330,11 @@ fn check(patch: &Map<String, Value>, library: &Path) -> R<()> {
         }
         if key == "auto_import" {
             let new: AutoImportConfig = serde_json::from_value(value.clone()).map_err(|e| format!("auto_import: {e}"))?;
-            if let Some((w, why)) = new.watches.iter().find_map(|w| Some((w, auto_import::watch_problem(&w.path, library)?))) {
+            if let Some(k) = new.extra.keys().next() {
+                return Err(format!("auto_import has no setting {k}"));
+            }
+            let problem = |w: &Watch| auto_import::misspelt(w).or_else(|| auto_import::watch_problem(&w.path, library).map(|why| why.to_string()));
+            if let Some((w, why)) = new.watches.iter().find_map(|w| Some((w, problem(w)?))) {
                 return Err(format!("{}: {why}", w.path));
             }
         } else if json!(LibrarySettings::from_map(&Map::from_iter([(key.clone(), value.clone())])))[key] != *value {

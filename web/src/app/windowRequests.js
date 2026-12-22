@@ -38,6 +38,14 @@ function ask(call, what) {
   return new Promise((resolve) => (S.apiAsk = { ...what, call, resolve }))
 }
 
+/** Answers what the window is asking; null when the person doesn't want to say. */
+export function answerAsked(v) {
+  const a = S.apiAsk
+  if (!a) return
+  S.apiAsk = null
+  a.resolve(v)
+}
+
 /** Asks the person over this window, as a page's question is asked: a tool's own confirmation or folder pick. */
 export const askHere = (what) => ask(null, what)
 
@@ -190,13 +198,7 @@ export async function serveWindowApi() {
     }
   })
   // the caller stopped waiting
-  await on('api-window-cancel', (id) => {
-    const a = S.apiAsk
-    if (a?.call === id) {
-      S.apiAsk = null
-      a.resolve(null)
-    }
-  })
+  await on('api-window-cancel', (id) => S.apiAsk?.call === id && answerAsked(null))
   // a plugin window, a tool's and Settings answer only what is asked of them
   if (S.pluginWindow || S.prefsWindow || S.toolWindow) return
   call('api_window_ready').catch(() => {})

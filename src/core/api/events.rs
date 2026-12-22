@@ -22,7 +22,7 @@ pub const EVENTS: &[(&str, Perm, &str, &str)] = &[
     ("library.opened", Perm::LibraryRead, "A library opened in a window or in the background, or its background process showed its window. `name`, `state` (window or background).", "{ name: string; state: 'window' | 'background' }"),
     ("library.closed", Perm::LibraryRead, "No process holds the library any more. `name`.", "{ name: string }"),
     ("items.added", Perm::MetadataRead, "New items, at most 1,000 to an event. `ids`, `how`: window, api, autoImport, scan, duplicate or restore; `requestId` of the API add that made them, where it had one.", "{ ids: string[]; how: 'window' | 'api' | 'autoImport' | 'scan' | 'duplicate' | 'restore'; requestId?: string }"),
-    ("items.changed", Perm::MetadataRead, "Items changed, at most 1,000 to an event. `ids`, `what`: metadata, file, thumbnail or palette.", "{ ids: string[]; what: 'metadata' | 'file' | 'thumbnail' | 'palette' }"),
+    ("items.changed", Perm::MetadataRead, "Items changed, at most 1,000 to an event. `ids`: none when any may have changed, as after a plugin's page in a browser was cut off for minutes; `what`: metadata, file, thumbnail or palette.", "{ ids: string[]; what: 'metadata' | 'file' | 'thumbnail' | 'palette' }"),
     ("items.removed", Perm::MetadataRead, "Items moved to the trash, or deleted for good, at most 1,000 to an event. `ids`, `purged`.", "{ ids: string[]; purged: boolean }"),
     ("folders.changed", Perm::MetadataRead, "Folders were made, renamed, moved, deleted or given another look; read folder.list again.", "{}"),
     ("smartFolders.changed", Perm::MetadataRead, "Smart folders changed; read smartFolder.list again.", "{}"),
@@ -101,16 +101,17 @@ pub struct Hub {
     inner: Mutex<Inner>,
 }
 
-#[derive(Default)]
 struct Inner {
     n: u64,
     kept: VecDeque<Arc<Event>>,
     subs: Vec<Sender<Arc<Event>>>,
+    /// Up to here events may be missing: when the last one no longer kept happened, or the hub began.
+    lost: i64,
 }
 
 impl Default for Hub {
     fn default() -> Self {
-        Hub { source: uuid::Uuid::new_v4().simple().to_string()[..8].to_string(), inner: Default::default() }
+        Hub { source: uuid::Uuid::new_v4().simple().to_string()[..8].to_string(), inner: Mutex::new(Inner { n: 0, kept: VecDeque::new(), subs: vec![], lost: now_ms() - 1 }) }
     }
 }
 
@@ -131,9 +132,19 @@ impl Hub {
         i.kept.push_back(e.clone());
         let old = e.at - KEEP_FOR_MS;
         while i.kept.len() > KEEP_AT_MOST || i.kept.front().is_some_and(|k| k.at < old) {
-            i.kept.pop_front();
+            i.lost = i.kept.pop_front().map_or(i.lost, |k| k.at.max(i.lost));
         }
         i.subs.retain(|s| s.try_send(e.clone()).is_ok());
+    }
+
+    /// This moment as an event's id, to follow on from later.
+    pub fn position(&self) -> String {
+        format!("{}-{}-{}", now_ms(), self.source, self.inner.lock().unwrap_or_else(|e| e.into_inner()).n)
+    }
+
+    /// Whether every event since the one with this id is still kept.
+    pub fn reaches(&self, id: &str) -> bool {
+        at_of(id) > self.inner.lock().unwrap_or_else(|e| e.into_inner()).lost
     }
 
     pub fn subscribe(&self, since: &Since) -> Receiver<Arc<Event>> {
@@ -346,6 +357,10 @@ pub fn subscription(host: &dyn Host, caller: &Caller, f: &Filter) -> Result<Subs
 }
 
 impl Subscription {
+    pub fn wants(&self, name: &str) -> bool {
+        self.names.contains(name)
+    }
+
     /// What this subscriber receives of an event, if anything.
     pub fn deliver(&self, host: &dyn Host, e: &Event) -> Option<Value> {
         if !self.names.contains(e.name.as_str()) {

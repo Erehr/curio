@@ -2,6 +2,7 @@
 // The page holds as many entries of the browser's history as there are steps to go back, each marked with its depth.
 import { ref, watch } from 'vue'
 import { S } from './state.js'
+import { answerAsked } from './windowRequests.js'
 import { goBack } from '../library/navigation.js'
 import { stopPicking } from '../library/selection.js'
 import { closeTool } from '../tools/tools.js'
@@ -30,6 +31,8 @@ function steps() {
   if (S.drawer) out.push(() => (S.drawer = null))
   if (S.tool) out.push(closeTool)
   for (const k of openDialogs()) out.push(() => (k === 'prefs' ? (S.dialogs.prefs = false) : escape()))
+  // asked for by a tool or a plugin's page, and over it; its menus and pickers are steps of their own
+  if (S.apiAsk && !['menu', 'tags', 'folders'].includes(S.apiAsk.kind)) out.push(() => answerAsked(null))
   if (S.picker) out.push(() => (S.picker = null))
   for (let i = 0; i < sheets.value; i++) out.push(closeFloating)
   return out

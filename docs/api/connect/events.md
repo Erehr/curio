@@ -76,3 +76,4 @@ Each Curio process keeps recent event history in bounded memory:
 
 - **Close idle streams**: Abort the HTTP request or call `sub.close()` in `curio.js` when you no longer need updates.
 - **Resync after gaps**: After an outage over 120 seconds or a lag disconnect, run a fresh read (`item.query`, `folder.list`, `tag.list`, `view.get`) before resuming updates.
+- **Plugin pages**: Curio reconnects by itself where a page shows a library on another device, and sends what it missed. After a longer gap it sends each `*.changed` event the page follows once instead, with [`items.changed`](../events/items.md#items-changed) naming no items.
