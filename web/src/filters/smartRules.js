@@ -377,6 +377,17 @@ function wordsRule(t) {
   return { prop: TEXT_PROP[0], op: 'CONTAINS', value: /\s/.test(w) ? `"${w}"` : w, value2: '', unit: '' }
 }
 
+/** The same, also of several words that all have to be found, in brackets or not. */
+function allWordsRule(text) {
+  const open = (t) => {
+    let x = t.trim()
+    while (wrapped(x)) x = x.slice(1, -1).trim()
+    return x
+  }
+  const rows = splitTop(open(text), 'AND').map((p) => wordsRule(open(p)))
+  return rows.every(Boolean) ? { ...rows[0], value: rows.map((r) => r.value).join(' ') } : null
+}
+
 // how a list of tags or folders reads as one row
 const NAME_LISTS = { IN: 'IN', 'HAS ANY': 'IN', 'HAS ALL': 'HAS ALL', 'NOT IN': 'HAS NONE', 'HAS NONE': 'HAS NONE' }
 function nameList(name, how, items, ctx) {
@@ -404,6 +415,8 @@ function groupOf(text, ctx) {
   let truth = 'true'
   const neg = t.match(/^NOT\s*(\(.*\))$/is)
   if (neg && wrapped(neg[1])) {
+    const without = allWordsRule(neg[1])
+    if (without) return { match: 'all', truth, rules: [{ ...without, op: 'NOT CONTAINS' }] }
     truth = 'false'
     t = neg[1]
   }
@@ -434,7 +447,7 @@ function partToRule(text, ctx) {
     const p = clauseToRule(range[1], ctx.props)
     if (p?.op === '=' && pairedField(ruleKey(p), ctx.fields)?.key === range[2].replace(/^field\./i, '')) return Object.assign(p, { pmin: range[3] ?? range[5] ?? '', pmax: range[4] ?? range[6] ?? '' })
   }
-  const words = wordsRule(t)
+  const words = wordsRule(t) || (wrapped(t) && allWordsRule(t))
   if (words) return words
   const list = t.match(/^([\w.]+)\s+(NOT\s+IN|IN|HAS\s+ANY|HAS\s+ALL|HAS\s+NONE)\s*\((.*)\)$/is)
   if (list) {
