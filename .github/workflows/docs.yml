@@ -1,7 +1,11 @@
-# Build and publish the Zensical documentation site (`zensical.toml` and `docs/`) to GitHub Pages.
+# Builds the Zensical documentation site (`zensical.toml` and `docs/`) and publishes it to GitHub Pages when a release is published, so it describes the version people can download.
+# A push only builds it, so what is broken shows before the release.
+# Run by hand it publishes the branch or tag chosen. The environment `github-pages` has to allow it: `main` and `v*` tags.
 name: docs
 
 on:
+  release:
+    types: [released]
   workflow_dispatch:
   push:
     branches:
@@ -16,8 +20,9 @@ permissions:
   pages: write
   id-token: write
 
+# a push never stops a publish
 concurrency:
-  group: pages
+  group: ${{ github.event_name == 'push' && 'docs' || 'pages' }}
   cancel-in-progress: true
 
 jobs:
@@ -43,6 +48,7 @@ jobs:
           path: site
 
   deploy:
+    if: github.event_name != 'push'
     needs: build
     environment:
       name: github-pages
