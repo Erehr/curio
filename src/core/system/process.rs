@@ -315,16 +315,28 @@ impl Drop for Group {
     }
 }
 
-/// Replace `{input}`, `{output}`, `{size}` placeholders in a command template.
+/// Replace `{input}`, `{output}`, `{size}` placeholders in a command template. What is put in is taken as it is, also a file's name with such a word in braces.
 pub fn expand(template: &[String], vars: &[(&str, String)]) -> Vec<String> {
     template
         .iter()
         .map(|a| {
-            let mut s = a.clone();
-            for (k, v) in vars {
-                s = s.replace(&format!("{{{k}}}"), v);
+            let mut out = String::with_capacity(a.len());
+            let mut rest = a.as_str();
+            while let Some(at) = rest.find('{') {
+                out.push_str(&rest[..at]);
+                rest = &rest[at..];
+                match vars.iter().find_map(|(k, v)| Some((rest[1..].strip_prefix(k)?.strip_prefix('}')?, v))) {
+                    Some((after, v)) => {
+                        out.push_str(v);
+                        rest = after;
+                    }
+                    None => {
+                        out.push('{');
+                        rest = &rest[1..];
+                    }
+                }
             }
-            s
+            out + rest
         })
         .collect()
 }
