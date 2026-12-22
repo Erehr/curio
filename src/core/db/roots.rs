@@ -161,6 +161,13 @@ impl Db {
         Ok(n > 0)
     }
 
+    /// `remove_root_dir_tree` for a directory whose name changed only in case: the one it has now stays.
+    pub fn remove_root_dir_tree_as_written(&self, root: i64, rel: &str) -> DbResult<bool> {
+        let below = format!("{rel}/");
+        let n = self.conn.execute("DELETE FROM root_dirs WHERE root_id = ? AND (rel_path = ? OR substr(rel_path, 1, length(?3)) = ?3)", params![root, rel, below]).map_err(e)?;
+        Ok(n > 0)
+    }
+
     /// Move/rename a directory and its descendants inside `root_dirs` (within the same root or into `to_root`).
     pub fn move_root_dir_tree(&self, from_root: i64, from_rel: &str, to_root: i64, to_rel: &str) -> DbResult<()> {
         let from_rel = from_rel.trim_matches('/');

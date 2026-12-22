@@ -15,6 +15,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use crate::core::consts::SCAN_BATCH;
+use crate::core::db::roots::{below, BELOW};
 use crate::core::db::{Db, DbResult, assets::ScannedFile};
 use crate::core::metadata::extract;
 use crate::core::system::filesystem;
@@ -537,13 +538,16 @@ pub fn reconcile_paths(db: &mut Db, root: &Root, paths: &[PathBuf], opts: &ScanO
     let mut stats = ScanStats::default();
     let mut events = Vec::new();
     let root_path = PathBuf::from(&root.path);
-    let mut gone = Vec::new();
+    // with whether the path is a name of before a rename that changed only its case: the rows written so are the ones gone, not those of the name it has now
+    let mut gone: Vec<(PathBuf, bool)> = Vec::new();
+    let real_root = filesystem::canonical(&root_path);
     let mut added_dirs: Vec<String> = Vec::new();
     // with what the listing says of each, so unchanged files are never opened
     let mut present: Vec<(PathBuf, Option<filesystem::FileStat>)> = Vec::new();
     for p in paths {
         match std::fs::symlink_metadata(p) {
             Ok(md) if md.file_type().is_symlink() => continue,
+            Ok(_) if filesystem::renamed_in_case(p, &root_path, &real_root) => gone.push((p.clone(), true)),
             Ok(md) if md.is_dir() => {
                 let walker = walkdir::WalkDir::new(p).follow_links(false).into_iter().filter_entry(|e| {
                     e.depth() == 0 || !filesystem::is_ignored_name(&e.file_name().to_string_lossy())
@@ -563,26 +567,27 @@ pub fn reconcile_paths(db: &mut Db, root: &Root, paths: &[PathBuf], opts: &ScanO
                 }
             }
             Ok(md) => present.push((p.clone(), Some(filesystem::listed(&md)))),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => gone.push(p.clone()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => gone.push((p.clone(), false)),
             Err(_) => stats.errors += 1,
         }
     }
     db.tx(|db| {
         // removals first so a rename (remove + create) in the same batch is matched as a move
-        for p in &gone {
+        for (p, renamed) in &gone {
             let rel = filesystem::rel_to_db(p.strip_prefix(&root_path).unwrap_or(p));
             if root.kind == RootKind::Linked && !root.explicit_only && !rel.is_empty() {
-                stats.dirs_changed |= db.remove_root_dir_tree(root.id, &rel)?;
+                stats.dirs_changed |= if *renamed { db.remove_root_dir_tree_as_written(root.id, &rel)? } else { db.remove_root_dir_tree(root.id, &rel)? };
             }
             let mut st = db
                 .conn
-                .prepare_cached("SELECT id FROM assets WHERE root_id = ? AND (rel_path = ? OR rel_path LIKE ? ESCAPE '\\') AND status <> 2")
+                .prepare_cached(&format!("SELECT id, rel_path FROM assets WHERE root_id = ? AND (rel_path = ? OR {BELOW}) AND status <> 2"))
                 .map_err(|e| e.to_string())?;
-            let like = format!("{}/%", crate::core::query::compile::escape_like(&rel));
             let ids: Vec<AssetId> = st
-                .query_map(rusqlite::params![root.id, rel, like], |r| r.get(0))
+                .query_map(rusqlite::params![root.id, rel, below(&rel)], |r| Ok((r.get(0)?, r.get::<_, String>(1)?)))
                 .map_err(|e| e.to_string())?
                 .filter_map(|r| r.ok())
+                .filter(|(_, at)| !renamed || at.starts_with(&rel))
+                .map(|(id, _)| id)
                 .collect();
             drop(st);
             db.set_status(&ids, Availability::Missing)?;

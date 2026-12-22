@@ -108,6 +108,19 @@ pub fn change_time(file: &impl std::os::fd::AsRawFd) -> i64 {
 /// Whether the system's own drives take `Photo.jpg` and `photo.jpg` for the same file.
 pub const IGNORES_CASE: bool = cfg!(any(windows, target_os = "macos"));
 
+/// Whether the disk writes a path below `root` in another case than given: the name a file or folder had before a rename that changed only that, which still opens it.
+/// `real_root` is `root` as `canonical` gives it.
+pub fn renamed_in_case(path: &Path, root: &Path, real_root: &Path) -> bool {
+    if !IGNORES_CASE {
+        return false;
+    }
+    let real = canonical(path);
+    match (path.strip_prefix(root), real.strip_prefix(real_root)) {
+        (Ok(given), Ok(real)) => given != real && given.to_string_lossy().to_lowercase() == real.to_string_lossy().to_lowercase(),
+        _ => false,
+    }
+}
+
 /// Stable identity of a file on its filesystem (survives rename/move within a volume).
 pub fn file_key(path: &Path) -> Option<String> {
     match file_id::get_file_id(path) {
