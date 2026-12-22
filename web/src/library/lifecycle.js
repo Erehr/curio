@@ -111,19 +111,28 @@ export async function importPaths(paths, copy, folder, move = false) {
 const POLL_MS = remote ? 5000 : 1000
 const POLL_IMPORT_MS = remote ? 1000 : 200
 let pollTimer = null
+// asked by its timer and by events at once, so answers may overlap: an older one never replaces a newer, and only one timer goes on
+let pollAsked = 0
+let pollShown = 0
 export async function pollStatus() {
   clearTimeout(pollTimer)
+  const seq = ++pollAsked
   try {
     // a browser's tab in the background, or a phone in a pocket, has nobody to show it to
     if (S.libOpen && !(remote && document.hidden)) {
-      S.status = await call('status')
-      // a scan's end isn't told again to a window that was cut off
-      const now = S.status.scanning || []
-      if (now.length !== Object.keys(S.scanning).length || now.some((id) => !S.scanning[id])) S.scanning = Object.fromEntries(now.map((id) => [id, true]))
+      const status = await call('status')
+      if (seq > pollShown) {
+        pollShown = seq
+        S.status = status
+        // a scan's end isn't told again to a window that was cut off
+        const now = status.scanning || []
+        if (now.length !== Object.keys(S.scanning).length || now.some((id) => !S.scanning[id])) S.scanning = Object.fromEntries(now.map((id) => [id, true]))
+      }
     }
   } catch {
     /* ignore */
   }
+  clearTimeout(pollTimer)
   pollTimer = setTimeout(pollStatus, S.status?.import || S.status?.jobs?.length ? POLL_IMPORT_MS : POLL_MS)
 }
 
