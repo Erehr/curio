@@ -50,8 +50,8 @@ watch([width, height, unit], () => {
 }, { immediate: true })
 
 // ---------------------------------------------------------------- hover playback & subfolders at the center of the disc
-const { hoverId, playing, hoverPlayable, hoverMounted, enter, leave, hoverItem } = useHoverPlay()
-const { subs, hasSubs, pickedSub, clearPickedSub, pickSub, goSub, openSub, openSubMenu, subMenuItems, subCount } = useSubfolders(lay, subMenu, { scopeSource: () => S.scope, onScopeChange: () => (hoverId.value = null) })
+const { playing, hoverPlayable, hoverMounted, enter, leave, stop: stopHover, hoverItem } = useHoverPlay()
+const { subs, hasSubs, pickedSub, clearPickedSub, pickSub, goSub, openSub, openSubMenu, subMenuItems, subCount } = useSubfolders(lay, subMenu, { scopeSource: () => S.scope, onScopeChange: stopHover })
 const folderPreview = computed(() => S.ui.folderPreview || 'cover')
 watch(subs, (list) => { if (list.length) ensureSubCovers(list) }, { immediate: true })
 function hexSpectrum(hex) {
@@ -317,7 +317,7 @@ function dragItems(e, i, id) {
     count: () => ids().length,
     onStart: () => {
       if (!selSet.value.has(id)) selectOnly(id, liveIndex(i, id))
-      hoverId.value = null
+      stopHover()
       S.drag = true
     },
     onEnd: () => (S.drag = null),
@@ -395,7 +395,7 @@ function pan(e) {
   let trail = []
   const move = (ev) => {
     if (ev.pointerId !== e.pointerId || (!moved && Math.abs(ev.clientX - x0) + Math.abs(ev.clientY - y0) < 5)) return
-    if (!moved) hoverId.value = null
+    if (!moved) stopHover()
     moved = true
     V.x = from[0] - (ev.clientX - x0) / unit.value
     V.y = from[1] - (ev.clientY - y0) / unit.value
@@ -558,8 +558,7 @@ watch(() => [S.revealAt, V.layout], ([i, A]) => {
 }, { immediate: true })
 
 watch(() => S.viewer, (v, was) => {
-  if (v) hoverId.value = null
-  else if (was && S.focus != null) reveal(S.focus, true)
+  if (!v && was && S.focus != null) reveal(S.focus, true)
 })
 
 let ro

@@ -27,7 +27,8 @@ export function useHoverPlay({ text = false } = {}) {
     hoverId.value = null
   }
   const onHide = () => { if (document.hidden) stop() }
-  watch(() => S.drag, (dragging) => { if (dragging) stop() })
+  // what plays goes on behind the viewer, with nothing there to stop it
+  watch(() => !!S.drag || !!S.viewer, (busy) => busy && stop())
   window.addEventListener('blur', stop)
   document.addEventListener('visibilitychange', onHide)
   document.documentElement.addEventListener('mouseleave', stop)
@@ -81,5 +82,5 @@ export function useHoverPlay({ text = false } = {}) {
     }
     return c
   }
-  return { hoverId, playing, hoverPlayable, hoverMounted, enter, leave, hoverItem }
+  return { hoverId, playing, hoverPlayable, hoverMounted, enter, leave, stop, hoverItem }
 }

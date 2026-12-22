@@ -466,8 +466,7 @@ watch(() => [S.revealAt, layoutRef.value], async ([i]) => {
   if (sc && L0 && L0.y[i] != null && L0.h[i] > 0) sc.scrollTop = L0.y[i] + itemsTop.value + L0.h[i] / 2 - sc.clientHeight / 2
 })
 watch(() => S.viewer, async (v, was) => {
-  if (v) hoverId.value = null
-  else if (was && S.focus != null) {
+  if (!v && was && S.focus != null) {
     const i = S.focus
     if (S.phone) {
       await nextTick()
@@ -564,7 +563,7 @@ function down(e, i, id) {
     lift: e.currentTarget.querySelector(isList.value ? '.lmain' : '.img') || undefined,
     onStart: () => {
       if (!selSet.value.has(id)) selectOnly(id, i)
-      hoverId.value = null
+      stopHover()
       S.drag = true
     },
     onEnd: () => (S.drag = null),
@@ -648,7 +647,7 @@ function middleScroll(e) {
     dy = ev.clientY - y0
     if (moved || Math.abs(dx) + Math.abs(dy) < 5) return
     moved = true
-    hoverId.value = null
+    stopHover()
     el.style.cursor = 'all-scroll'
     last = performance.now()
     frame = requestAnimationFrame(step)
@@ -673,7 +672,7 @@ function middleScroll(e) {
 // Animated GIF, WebP and PNG play while the pointer is on them (Alt holds them still), or all the
 // time with Settings → Controls; the thumbnail stays the first frame so scrolling stays light.
 // Videos and songs get a small player while the pointer is on them.
-const { hoverId, playing, hoverPlayable, hoverMounted, enter: hoverIn, leave, hoverItem } = useHoverPlay({ text: true })
+const { hoverId, playing, hoverPlayable, hoverMounted, enter: hoverIn, leave, stop: stopHover, hoverItem } = useHoverPlay({ text: true })
 const enter = (e, it) => touch.byTouch() || hoverIn(e, it)
 const clickSub = (e, sub) => (touch.byTouch() ? goSub(sub) : pickSub(e, sub))
 // files grouped into an item: what kind of group, or how many
@@ -720,7 +719,7 @@ function startBand(e, onItem) {
     const x1 = ev.clientX - rect.left + scroller.value.scrollLeft
     const y1 = ev.clientY - rect.top + scroller.value.scrollTop
     if (!moved && Math.abs(x1 - x0) + Math.abs(y1 - y0) < 5) return
-    if (!moved) hoverId.value = null
+    if (!moved) stopHover()
     moved = true
     const b = { x: Math.min(x0, x1), y: Math.min(y0, y1), w: Math.abs(x1 - x0), h: Math.abs(y1 - y0) }
     band.value = b
