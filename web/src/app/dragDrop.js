@@ -20,6 +20,9 @@ const SETTLE_MS = 1500
 const ROOM_MIN = 24
 const ROOM_MAX = 160
 
+// puts a list just reordered back to rest, while it still shows the order it was dropped in
+let settled = null
+
 let handler = () => {}
 let hoverHandler = () => {}
 export function onDrop(fn) {
@@ -558,6 +561,8 @@ export function beginDrag(ev, payload, label, opts = {}) {
   // ---------------------------------------------------------------- start, move, end
   function start() {
     started = true
+    // the drag before may still wait for its list, and would clear what this one marks
+    settled?.()
     const text = opts.describe ? opts.describe(null, { shift: shiftKey, ctrl }) : ''
     const name = () => (typeof label === 'function' ? label() : label)
     // only a drag from outside a reorderable list carries its copy aside; an item lifted from a list stays glued to the pointer
@@ -635,9 +640,14 @@ export function beginDrag(ev, payload, label, opts = {}) {
     slot?.remove()
     look?.remove()
   }
+  // the button may still be down: what it does next belongs to what is under the pointer
+  const letGo = () => {
+    try { ev.target.releasePointerCapture?.(ev.pointerId) } catch { /* not captured */ }
+  }
   // back where it came from
   const cancel = () => {
     detach()
+    letGo()
     finish()
     opts.onEnd?.()
   }
@@ -645,6 +655,7 @@ export function beginDrag(ev, payload, label, opts = {}) {
     const cb = opts.onLeaveWindow
     opts.onLeaveWindow = null
     detach()
+    letGo()
     finish()
     opts.onEnd?.()
     cb()
@@ -655,6 +666,7 @@ export function beginDrag(ev, payload, label, opts = {}) {
     const end = () => {
       if (done) return
       done = true
+      if (settled === end) settled = null
       obs.disconnect()
       clearTimeout(timer)
       finish()
@@ -662,6 +674,7 @@ export function beginDrag(ev, payload, label, opts = {}) {
     const obs = new MutationObserver(end)
     for (const b of boxes) if (b?.isConnected) obs.observe(b, { childList: true, subtree: true, characterData: true })
     const timer = setTimeout(end, SETTLE_MS)
+    settled = end
   }
   const up = (e) => {
     if (!started) {
