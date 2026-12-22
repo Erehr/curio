@@ -73,6 +73,36 @@ fn date_group_sql(col: &str, unset: &str, d: &DateBounds, select_params: &mut Ve
     (key, null_expr, rank)
 }
 
+/// NOCASE sorts `Ö` between `É` and `é`, so a group written both ways can come in two pieces: the later ones move behind the first.
+fn join_split_groups(rows: &mut Vec<(AssetId, f32)>, groups: &mut Vec<GroupSpan>) {
+    let mut order: Vec<Vec<usize>> = Vec::with_capacity(groups.len());
+    let mut at: std::collections::HashMap<&str, usize> = std::collections::HashMap::with_capacity(groups.len());
+    for (i, g) in groups.iter().enumerate() {
+        let n = *at.entry(&g.key).or_insert(order.len());
+        if n == order.len() {
+            order.push(vec![]);
+        }
+        order[n].push(i);
+    }
+    if order.len() == groups.len() {
+        return;
+    }
+    let mut joined = Vec::with_capacity(rows.len());
+    let mut out = Vec::with_capacity(order.len());
+    for pieces in order {
+        let mut g = groups[pieces[0]].clone();
+        g.start = joined.len() as u32;
+        for i in pieces {
+            let (start, n) = (groups[i].start as usize, groups[i].count as usize);
+            joined.extend_from_slice(&rows[start..start + n]);
+        }
+        g.count = joined.len() as u32 - g.start;
+        out.push(g);
+    }
+    *rows = joined;
+    *groups = out;
+}
+
 fn group_sql(db: &Db, scope: &Scope, group: &GroupBy, include_subfolders: bool, cat: &FieldCatalog) -> Option<GroupSql> {
     let mut select_params = Vec::new();
     let mut join_params = Vec::new();
@@ -546,6 +576,9 @@ impl Db {
                 let (kind, val) = gk.split_once(':').unwrap_or(("text", gk));
                 groups.push(GroupSpan { key: cmp, kind: kind.to_string(), val: val.to_string(), start: idx, count: 1 });
             }
+        }
+        if gs.nocase && groups.iter().any(|g| !g.key.is_ascii()) {
+            join_split_groups(&mut rows, &mut groups);
         }
         Ok((rows, groups, totals.finish()))
     }
