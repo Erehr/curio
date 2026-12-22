@@ -102,11 +102,12 @@ watch(s, () => {
   saveUi()
 }, { deep: true })
 
-// what the window was opened for wins over the scope used last time
+// what the window was opened for wins over the scope used last time, until another is chosen
 let wanted = null
 // a scope that can't apply now (nothing selected, no folder shown or chosen) falls back to the library
 function want() {
   if (wanted) Object.assign(s, wanted)
+  wanted = null
   const n = opened.value.items.length
   const can = { library: true, selected: n > 0, shown: !view.value || shownUsable.value, folder: !!folder.value }
   if (!can[s.scope]) s.scope = 'library'
