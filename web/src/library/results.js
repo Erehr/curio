@@ -95,23 +95,23 @@ function keepRandomOrder(r, scope) {
   if (scope !== 'random') return r
   if (reshuffleNext || !shuffleOrder) {
     reshuffleNext = false
-    shuffleOrder = Array.from(r.ids)
+    // grouped by folder, an item is listed in each of its folders
+    shuffleOrder = [...new Set(r.ids)]
     return r
   }
   if (r.groups?.length) {
     const ids = new Uint32Array(r.ids.length)
     const aspects = new Float32Array(r.aspects.length)
     const cardMeta = r.cardMeta ? new Uint8Array(r.cardMeta.length) : null
-    const order = []
     for (const g of r.groups) {
       const end = g.start + g.count
       const a = arrangeLike(shuffleOrder, r.ids.subarray(g.start, end), r.aspects.subarray(g.start, end), r.cardMeta ? r.cardMeta.subarray(g.start, end) : null)
       ids.set(a.ids, g.start)
       aspects.set(a.aspects, g.start)
       if (cardMeta && a.cardMeta) cardMeta.set(a.cardMeta, g.start)
-      for (const id of a.order) order.push(id)
     }
-    shuffleOrder = order
+    // each group knows only its own, so the new ones join the order here
+    shuffleOrder = [...new Set([...shuffleOrder, ...ids])]
     return { ids, aspects, cardMeta, groups: r.groups, summary: r.summary, total: r.total }
   }
   const a = arrangeLike(shuffleOrder, r.ids, r.aspects, r.cardMeta)
