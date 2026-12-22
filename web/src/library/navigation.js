@@ -6,6 +6,7 @@ import { t } from '../shared/i18n.js'
 import { toast } from '../app/notify.js'
 import { clearSelection, selectOnly, stopPicking } from './selection.js'
 import { filterKindOf } from '../filters/query.js'
+import { fieldName } from '../filters/smartRules.js'
 import { requestSearch } from './results.js'
 
 // Clicking a value on an item shows the whole library through the matching filter chip, where it can be seen, widened or taken off; holding Ctrl/Cmd adds to the active filters instead of replacing them.
@@ -161,7 +162,7 @@ export async function showMadeWith(id, fields) {
   const d = fields?.length && (await call('asset_detail', { id }).catch(() => null))
   if (!d) return
   const stem = d.asset.name.replace(/\.[^.]+$/, '')
-  const counts = await Promise.all(fields.map((k) => call('item.count', { query: `${k} = ${JSON.stringify(stem)}` }).then((r) => r.count, () => 0)))
+  const counts = await Promise.all(fields.map((k) => call('item.count', { query: `${fieldName(k)} = ${JSON.stringify(stem)}` }).then((r) => r.count, () => 0)))
   filterByField(fields[counts.indexOf(Math.max(...counts))], stem)
 }
 

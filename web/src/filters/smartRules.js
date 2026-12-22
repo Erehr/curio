@@ -23,6 +23,20 @@ export const BUILTIN_PROPS = [
   ['part', null, 'select', ['motion', 'raw', 'jpeg', 'edits', 'metadata', 'preview']],
 ]
 
+// Every name the query language has of its own (`builtin_for` in fields.rs; dev/checks/queries.mjs compares them). A field called one of these is asked for as `field.<key>`.
+const OWN_NAMES = new Set([
+  'name', 'display', 'display_name', 'filename', 'file', 'file_name', 'ext', 'extension', 'type', 'format', 'kind', 'media', 'mime', 'size', 'filesize', 'file_size', 'width', 'height',
+  'aspect', 'ratio', 'aspect_ratio', 'duration', 'length', 'created', 'btime', 'ctime', 'date_created', 'modified', 'mtime', 'date_modified', 'added', 'imported', 'indexed', 'date_added',
+  'date_imported', 'edited', 'updated', 'rating', 'stars', 'star', 'favorite', 'favourite', 'fav', 'explicit', 'nsfw', 'animated', 'animation', 'tag_count', 'tagcount', 'annotation',
+  'note', 'notes', 'description', 'comment', 'url', 'source', 'source_url', 'link', 'path', 'folder_path', 'hash', 'content_hash', 'status', 'availability', 'tag', 'tags', 'folder',
+  'folders', 'collection', 'collections', 'folder_color', 'folder_colour', 'color', 'colour', 'shape', 'orientation', 'deleted', 'trash', 'trashed', 'root', 'location', 'id', 'uid',
+  'parts', 'part_count', 'part',
+])
+const FIELD = 'field.'
+/** A field's name as a query says it. */
+export const fieldName = (key) => (OWN_NAMES.has(String(key).toLowerCase()) ? FIELD + key : key)
+const isBuiltin = (prop) => BUILTIN_PROPS.some((p) => p[0] === prop)
+
 // each type's operators: the query's and the id of its words, `filters.ops.<type>.<id>` in the catalogs
 export const OPS = {
   text: [['CONTAINS', 'contains'], ['NOT CONTAINS', 'doesNotContain'], ['=', 'is'], ['!=', 'isNot'], ['STARTS WITH', 'startsWith'], ['ENDS WITH', 'endsWith'], ['MATCHES', 'matchesRegex'], ['IS EMPTY', 'isEmpty'], ['IS NOT EMPTY', 'isNotEmpty']],
@@ -55,7 +69,7 @@ export const QUERY_PROP = ['__query', null, 'query']
 /** A rule's property as the builder lists it: Curio's own by its catalog name, a field by its label. */
 export const propLabel = (p) => p[1] ?? t(`filters.props.${p[0]}`)
 
-const custom = (fields) => (fields || []).filter((f) => !BUILTIN_PROPS.some((p) => p[0] === f.key))
+const custom = (fields) => (fields || []).filter((f) => !isBuiltin(f.key))
 function fieldProp(f) {
   const t = f.type
   const kind = t === 'integer' || t === 'float' ? 'num' : t === 'date' || t === 'datetime' ? 'date' : t === 'boolean' ? 'bool' : t === 'single_select' || t === 'multi_select' ? 'select' : 'text'
@@ -95,8 +109,9 @@ const isNum = (v) => v !== '' && v != null && Number.isFinite(Number(v))
 /** A range of the paired field for the value just named, as the query says it: ` WITH lora_strength BETWEEN 0.5 AND 1`, or '' without one. */
 export function withRange(paired, min, max) {
   if (!paired || (!isNum(min) && !isNum(max))) return ''
-  if (isNum(min) && isNum(max)) return ` WITH ${paired} BETWEEN ${Number(min)} AND ${Number(max)}`
-  return isNum(min) ? ` WITH ${paired} >= ${Number(min)}` : ` WITH ${paired} <= ${Number(max)}`
+  const name = fieldName(paired)
+  if (isNum(min) && isNum(max)) return ` WITH ${name} BETWEEN ${Number(min)} AND ${Number(max)}`
+  return isNum(min) ? ` WITH ${name} >= ${Number(min)}` : ` WITH ${name} <= ${Number(max)}`
 }
 
 /** A row holding rules of its own, matched as a whole. */
@@ -148,8 +163,8 @@ function ruleToClause(r, props, fields) {
     const q = groups.length > 1 ? `(${groups.join(' AND ')})` : groups[0]
     return r.op === 'NOT CONTAINS' ? `NOT ${q}` : q
   }
-  const key = ruleKey(r)
-  if (!key) return ''
+  if (!ruleKey(r)) return ''
+  const key = isBuiltin(ruleKey(r)) ? ruleKey(r) : fieldName(ruleKey(r))
   if (r.op.startsWith('IS ')) return `${key} ${r.op}`
   if (isListRule(r)) {
     const names = (Array.isArray(r.value) ? r.value : [r.value]).filter((v) => v !== '' && v != null)
@@ -177,7 +192,7 @@ function ruleToClause(r, props, fields) {
     const b = empty(r.value2) ? null : lit(r.value2)
     return b == null ? '' : `${key} BETWEEN ${a} AND ${b}`
   }
-  return `${key} ${r.op} ${a}` + (r.op === '=' ? withRange(pairedField(key, fields)?.key, r.pmin, r.pmax) : '')
+  return `${key} ${r.op} ${a}` + (r.op === '=' ? withRange(pairedField(ruleKey(r), fields)?.key, r.pmin, r.pmax) : '')
 }
 
 export function rulesToQuery(s, fields) {
@@ -251,7 +266,7 @@ function wrapped(t) {
 // the last WITH, as a value before it may hold the word
 const WITH_RANGE = /^(.+)\s+WITH\s+([\w.]+)\s+(?:BETWEEN\s+(-?[\d.]+)\s+AND\s+(-?[\d.]+)|>=\s*(-?[\d.]+)|<=\s*(-?[\d.]+))$/i
 const CLAUSE = /^([\w.]+)\s+(IS NOT EMPTY|IS EMPTY|NOT CONTAINS|CONTAINS|STARTS WITH|ENDS WITH|MATCHES|WITHIN|BETWEEN|!=|<=|>=|=|<|>|~)\s*(.*)$/i
-const ALIASES = { tags: 'tag', folders: 'folder', stars: 'rating', note: 'annotation', type: 'kind', source: 'url', colour: 'color' }
+const ALIASES = { tags: 'tag', folders: 'folder', stars: 'rating', note: 'annotation', type: 'ext', media: 'kind', source: 'url', colour: 'color' }
 
 function unquote(v) {
   const t = v.trim()
@@ -278,9 +293,10 @@ function splitUnit(v, units) {
 function clauseToRule(text, props) {
   const m = text.match(CLAUSE)
   if (!m) return null
-  const key = ALIASES[m[1].toLowerCase()] || m[1]
-  // a name the rows don't know (path, hash) is kept as it is
-  if (!props.some((p) => p[0] === key)) return null
+  const named = m[1].toLowerCase().startsWith(FIELD)
+  const key = named ? m[1].slice(FIELD.length) : ALIASES[m[1].toLowerCase()] || m[1]
+  // a name the rows don't know (path, hash) is kept as it is, and so is one that means Curio's own though a field has it too, or the other way round
+  if (!props.some((p) => p[0] === key) || (named ? isBuiltin(key) : !isBuiltin(key) && OWN_NAMES.has(key.toLowerCase()))) return null
   const prop = key
   const op = m[2].toUpperCase()
   const raw = m[3]
@@ -319,6 +335,9 @@ function clauseToRule(text, props) {
   if (op === 'BETWEEN') {
     const pair = raw.split(/\s+AND\s+/i)
     if (pair.length !== 2) return null
+    // a row has one unit for both ends
+    const unitOf = (v) => (units && type !== 'date' ? splitUnit(v, units)?.unit || defaultUnit(type) : '')
+    if (unitOf(pair[0]) !== unitOf(pair[1])) return null
     rule.value = one(pair[0])
     rule.value2 = one(pair[1])
     return rule.value == null || rule.value2 == null ? null : rule
@@ -422,7 +441,7 @@ function partToRule(text, ctx) {
   const range = t.match(WITH_RANGE)
   if (range) {
     const p = clauseToRule(range[1], ctx.props)
-    if (p?.op === '=' && pairedField(ruleKey(p), ctx.fields)?.key === range[2]) return Object.assign(p, { pmin: range[3] ?? range[5] ?? '', pmax: range[4] ?? range[6] ?? '' })
+    if (p?.op === '=' && pairedField(ruleKey(p), ctx.fields)?.key === range[2].replace(/^field\./i, '')) return Object.assign(p, { pmin: range[3] ?? range[5] ?? '', pmax: range[4] ?? range[6] ?? '' })
   }
   const words = wordsRule(t)
   if (words) return words

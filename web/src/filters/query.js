@@ -3,7 +3,7 @@ import { call } from '../platform/ipc.js'
 import { language, t } from '../shared/i18n.js'
 import { S, COLOR_ACCURACY } from '../app/state.js'
 import { run } from '../app/notify.js'
-import { wordClause, wordsOf, pairedField, withRange } from './smartRules.js'
+import { fieldName, wordClause, wordsOf, pairedField, withRange } from './smartRules.js'
 
 // ------------------------------------------------------------------ queries
 
@@ -107,23 +107,25 @@ export function filterQuery(except = null) {
   if (f.maxH > 0) p.push(`height <= ${f.maxH}`)
   for (const c of f.fieldConds || []) {
     if (!c.key) continue
-    if (c.op === 'empty') p.push(`${c.key} IS EMPTY`)
-    else if (c.op === 'notempty') p.push(`${c.key} IS NOT EMPTY`)
+    const name = fieldName(c.key)
+    if (c.op === 'empty') p.push(`${name} IS EMPTY`)
+    else if (c.op === 'notempty') p.push(`${name} IS NOT EMPTY`)
     else if (c.value !== '' && c.value != null) {
       const v = /^-?\d+(\.\d+)?$/.test(String(c.value)) ? c.value : JSON.stringify(String(c.value))
-      p.push(`${c.key} ${c.op} ${v}`)
+      p.push(`${name} ${c.op} ${v}`)
     }
   }
   for (const [key, c] of Object.entries(f.fieldPick || {})) {
     if (!c || except === 'field:' + key) continue
     // each value with the range given beside it for its paired field, as a LoRA with its strength
     const paired = pairedField(key, S.sidebar.fields)?.key
-    if (c.values?.length) p.push(anyOf(c.values.map((v) => `${key} = ${fieldLit(v)}` + withRange(paired, c.ranges?.[v]?.min, c.ranges?.[v]?.max))))
-    for (const v of c.not || []) p.push(`NOT ${key} = ${fieldLit(v)}`)
-    if (keywords(c.contains).length) p.push(containsAny(key, c.contains))
-    if (c.min != null && c.min !== '') p.push(`${key} >= ${Number(c.min)}`)
-    if (c.max != null && c.max !== '') p.push(`${key} <= ${Number(c.max)}`)
-    if (c.has != null) p.push(`${key} ${c.has ? 'IS NOT EMPTY' : 'IS EMPTY'}`)
+    const name = fieldName(key)
+    if (c.values?.length) p.push(anyOf(c.values.map((v) => `${name} = ${fieldLit(v)}` + withRange(paired, c.ranges?.[v]?.min, c.ranges?.[v]?.max))))
+    for (const v of c.not || []) p.push(`NOT ${name} = ${fieldLit(v)}`)
+    if (keywords(c.contains).length) p.push(containsAny(name, c.contains))
+    if (c.min != null && c.min !== '') p.push(`${name} >= ${Number(c.min)}`)
+    if (c.max != null && c.max !== '') p.push(`${name} <= ${Number(c.max)}`)
+    if (c.has != null) p.push(`${name} ${c.has ? 'IS NOT EMPTY' : 'IS EMPTY'}`)
   }
   if (f.preset) p.push(`(${f.preset.query})`)
   return p.join(' AND ')
@@ -257,7 +259,7 @@ export function scopedSearch(text) {
   if (!terms.length) return ''
   const on = (k) => S.ui.searchScope?.[k] !== false
   const chosen = SEARCH_SCOPES.filter(([k]) => on(k)).map(([k]) => k)
-  const fields = searchableFields().filter((f) => on('field:' + f.key)).map((f) => f.key)
+  const fields = searchableFields().filter((f) => on('field:' + f.key)).map((f) => fieldName(f.key))
   const all = (!chosen.length && !fields.length) || (chosen.length === SEARCH_SCOPES.length && fields.length === searchableFields().length)
   const groups = terms.map((term) => {
     // everything ticked: the fast full-text index, plus what it doesn't hold
