@@ -51,7 +51,9 @@ async function importTheme() {
   const got = await run('pick_text_file')
   if (!got) return
   const th = fromCss(got.text)
-  const name = th.name === 'Imported' ? got.name.replace(/\.css$/i, '') : th.name
+  const said = th.name === 'Imported' ? got.name.replace(/\.css$/i, '') : th.name
+  // Curio's own themes keep their names; one imported before is replaced
+  const name = BUILTIN[said] ? freeName(said) : said
   S.ui.customThemes[name] = got.text
   if (th.dark) S.ui.darkTheme = name
   else S.ui.lightTheme = name
