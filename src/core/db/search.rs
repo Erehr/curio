@@ -28,7 +28,8 @@ struct GroupSql {
     join_params: Vec<Value>,
 }
 
-fn date_group_sql(col: &str, d: &DateBounds, select_params: &mut Vec<Value>) -> (String, String, String) {
+/// `unset` is the condition for a date that isn't known; one before 1970 is a negative number.
+fn date_group_sql(col: &str, unset: &str, d: &DateBounds, select_params: &mut Vec<Value>) -> (String, String, String) {
     let push_bounds = |out: &mut Vec<Value>| {
         out.extend([
             Value::Integer(d.tomorrow),
@@ -45,7 +46,7 @@ fn date_group_sql(col: &str, d: &DateBounds, select_params: &mut Vec<Value>) -> 
     push_bounds(select_params);
     push_bounds(select_params);
     let key = format!(
-        "CASE WHEN {col} IS NULL OR {col} <= 0 THEN 'date:unknown' \
+        "CASE WHEN {unset} THEN 'date:unknown' \
          WHEN {col} >= ? THEN 'date:later' \
          WHEN {col} >= ? THEN 'date:today' \
          WHEN {col} >= ? THEN 'date:yesterday' \
@@ -54,11 +55,11 @@ fn date_group_sql(col: &str, d: &DateBounds, select_params: &mut Vec<Value>) -> 
          WHEN {col} >= ? THEN 'date:thisMonth' \
          WHEN {col} >= ? THEN 'date:lastMonth' \
          WHEN {col} >= ? THEN 'date:thisYear' \
-         ELSE COALESCE('year:' || strftime('%Y', ({col} + ?) / 1000, 'unixepoch'), 'date:unknown') END"
+         ELSE COALESCE('year:' || strftime('%Y', ({col} + ?) / 1000.0, 'unixepoch'), 'date:unknown') END"
     );
-    let null_expr = format!("({col} IS NULL OR {col} <= 0)");
+    let null_expr = format!("({unset})");
     let rank = format!(
-        "CASE WHEN {col} IS NULL OR {col} <= 0 THEN 0 \
+        "CASE WHEN {unset} THEN 0 \
          WHEN {col} >= ? THEN 100001 \
          WHEN {col} >= ? THEN 100000 \
          WHEN {col} >= ? THEN 99999 \
@@ -67,7 +68,7 @@ fn date_group_sql(col: &str, d: &DateBounds, select_params: &mut Vec<Value>) -> 
          WHEN {col} >= ? THEN 99996 \
          WHEN {col} >= ? THEN 99995 \
          WHEN {col} >= ? THEN 99994 \
-         ELSE CAST(COALESCE(strftime('%Y', ({col} + ?) / 1000, 'unixepoch'), '0') AS INTEGER) END"
+         ELSE CAST(COALESCE(strftime('%Y', ({col} + ?) / 1000.0, 'unixepoch'), '0') AS INTEGER) END"
     );
     (key, null_expr, rank)
 }
@@ -125,9 +126,9 @@ fn group_sql(db: &Db, scope: &Scope, group: &GroupBy, include_subfolders: bool, 
             nocase = true;
             ("CASE WHEN a.ext = '' THEN 'empty:' ELSE 'ext:' || upper(a.ext) END".into(), "(a.ext = '')".into(), "upper(a.ext)".into())
         }
-        GroupKey::Imported => date_group_sql("a.added_at", &group.dates, &mut select_params),
-        GroupKey::Modified => date_group_sql("a.mtime", &group.dates, &mut select_params),
-        GroupKey::Created => date_group_sql("a.ctime", &group.dates, &mut select_params),
+        GroupKey::Imported => date_group_sql("a.added_at", "a.added_at IS NULL OR a.added_at = 0", &group.dates, &mut select_params),
+        GroupKey::Modified => date_group_sql("a.mtime", "a.mtime IS NULL OR a.mtime = 0", &group.dates, &mut select_params),
+        GroupKey::Created => date_group_sql("a.ctime", "a.ctime IS NULL OR a.ctime = 0", &group.dates, &mut select_params),
         GroupKey::Rating => ("CASE WHEN a.rating > 0 THEN 'rating:' || a.rating ELSE 'rating:0' END".into(), "(a.rating <= 0)".into(), "a.rating".into()),
         GroupKey::Size => (
             "CASE WHEN a.size <= 0 THEN 'size:empty' WHEN a.size < 102400 THEN 'size:tiny' WHEN a.size < 1048576 THEN 'size:small' WHEN a.size < 16777216 THEN 'size:medium' WHEN a.size < 134217728 THEN 'size:large' ELSE 'size:huge' END".into(),
@@ -324,7 +325,7 @@ fn group_sql(db: &Db, scope: &Scope, group: &GroupBy, include_subfolders: bool, 
             extra_join = " LEFT JOIN field_values _gfv ON _gfv.asset_id = a.id AND _gfv.field_id = ? AND _gfv.idx = 0".into();
             join_params.push(Value::Integer(f.id));
             match &f.ftype {
-                FieldType::Date | FieldType::DateTime => date_group_sql("_gfv.num_value", &group.dates, &mut select_params),
+                FieldType::Date | FieldType::DateTime => date_group_sql("_gfv.num_value", "_gfv.num_value IS NULL", &group.dates, &mut select_params),
                 FieldType::Boolean => (
                     "CASE WHEN _gfv.num_value IS NULL THEN 'empty:' WHEN _gfv.num_value <> 0 THEN 'bool:1' ELSE 'bool:0' END".into(),
                     "(_gfv.num_value IS NULL)".into(),
