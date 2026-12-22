@@ -26,13 +26,14 @@ export function choose(rect, args) {
   return new Promise((resolve) => (overlay.choose = { rect, options, value: plainValue(args.value), search: !!args.search, resolve }))
 }
 
+let popovers = 0
 /** One of the plugin's own pages in a popover under the field; answers what that page closed it with. */
 export function popover(rect, plugin, args) {
   const page = String(args.page ?? '')
   if (!page || /^[a-z][a-z0-9+.-]*:|^\/|\.\.(\/|$)/i.test(page)) throw fail('bad_request', 'ui.popover needs `page`, a path in the plugin\'s folder')
   overlay.popover?.resolve({ result: null })
   const width = Math.max(160, Math.min(640, num(args.width) || 300))
-  return new Promise((resolve) => (overlay.popover = { rect, plugin, page: page.slice(0, 300), data: args.data ?? null, width, height: Math.max(0, num(args.height)), resolve }))
+  return new Promise((resolve) => (overlay.popover = { n: ++popovers, rect, plugin, page: page.slice(0, 300), data: args.data ?? null, width, height: Math.max(0, num(args.height)), resolve }))
 }
 
 /** The popover's page closed it: with what it gives. */

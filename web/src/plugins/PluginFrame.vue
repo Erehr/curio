@@ -40,7 +40,10 @@ const attach = () => {
   if (handle && props.selection) handle.selection(props.selection)
 }
 onMounted(attach)
-watch(() => props.plugin, attach)
+watch(() => [props.plugin, props.page], () => {
+  themed.value = false
+  attach()
+})
 // told only when what it says changes: the viewer makes a new item object whenever the item's fields change, and a page would open it again
 watch(() => (props.item ? JSON.stringify(props.item) : ''), (v) => v && handle?.item(props.item))
 watch(() => props.selection, (v) => v && handle?.selection(v), { deep: true })

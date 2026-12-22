@@ -79,7 +79,7 @@ onBeforeUnmount(() => {
   <AppMenu ref="list" :model="menuModel" @hide="listHidden" />
   <AppMenu ref="searchList" :model="menuModel" searchable @hide="listHidden" />
   <div v-if="overlay.popover" ref="pop" class="page-pop" :style="place">
-    <PluginFrame :key="overlay.popover.plugin + overlay.popover.page" :plugin="overlay.popover.plugin" :page="overlay.popover.page" role="popover" :run="overlay.popover.data ?? {}" @height="(h) => (fit = h)" />
+    <PluginFrame :key="overlay.popover.n" :plugin="overlay.popover.plugin" :page="overlay.popover.page" role="popover" :run="overlay.popover.data ?? {}" @height="(h) => (fit = h)" />
   </div>
 </template>
 
