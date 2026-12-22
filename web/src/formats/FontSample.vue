@@ -13,7 +13,7 @@ watch(
   async (key) => {
     family.value = null
     if (!key) return
-    const f = await fontFamily(props.item.id, key)
+    const f = await fontFamily(props.item.id, props.item.ext, key)
     if (key === keyOf(props.item)) family.value = f
   },
   { immediate: true },

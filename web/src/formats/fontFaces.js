@@ -1,5 +1,6 @@
 // Fonts of the library loaded into the window for the list's font samples (a plugin's `columns` with `render: "font"`): each item's file once, kept for the rows last shown.
 import { originalUrl } from '../platform/fileUrls.js'
+import { faceBytes } from './fontFile.js'
 
 const KEEP = 200
 const AT_ONCE = 4
@@ -19,17 +20,18 @@ function pump() {
   }
 }
 
-async function load(id, family) {
-  const r = await fetch(originalUrl(id))
-  if (!r.ok) return null
-  const face = new FontFace(family, await r.arrayBuffer())
+// files of several fonts, or in a format of the Mac's, which the web view can't read: the first font of them stands for the item
+const REBUILT = ['ttc', 'otc', 'dfont']
+
+async function load(id, ext, family) {
+  const face = new FontFace(family, await faceBytes(id, { container: REBUILT.includes(String(ext).toLowerCase()) ? 'collection' : '' }))
   await face.load()
   document.fonts.add(face)
   return face
 }
 
 /** The family name an item's font is loaded under, or null when the web view can't load it; `key` changes with the file. */
-export function fontFamily(id, key) {
+export function fontFamily(id, ext, key) {
   const k = `${originalUrl(id)}:${key}`
   let e = faces.get(k)
   if (e) {
@@ -43,7 +45,7 @@ export function fontFamily(id, key) {
   const entry = e
   e.promise = new Promise((resolve) => {
     queue.push(() =>
-      load(id, family).then(
+      load(id, ext, family).then(
         (f) => {
           entry.face = f
           resolve(f ? family : null)
