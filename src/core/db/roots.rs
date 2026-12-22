@@ -391,15 +391,17 @@ impl Db {
                 link_recycles.push(found);
             }
         }
-        let tx = self.conn.savepoint().map_err(e)?;
-        for pending in link_recycles {
-            insert_link_recycles(&tx, Some(pending))?;
-        }
-        tx.execute(&format!("DELETE FROM asset_fts WHERE rowid IN (SELECT id FROM assets WHERE root_id = ? AND {BELOW})"), params![root_id, &below]).map_err(e)?;
-        tx.execute(&format!("DELETE FROM assets WHERE root_id = ? AND {BELOW}"), params![root_id, &below]).map_err(e)?;
-        tx.execute(&format!("DELETE FROM forgotten_files WHERE root_id = ? AND {BELOW}"), params![root_id, &below]).map_err(e)?;
-        tx.execute(&format!("DELETE FROM root_dirs WHERE root_id = ? AND (rel_path = ? OR {BELOW})"), params![root_id, rel, &below]).map_err(e)?;
-        tx.commit().map_err(e)?;
+        self.in_tx(|db| {
+            db.release_from(&format!("SELECT id FROM assets WHERE root_id = ?1 AND {}", BELOW.replace('?', "?2")), params![root_id, &below])?;
+            for pending in link_recycles {
+                insert_link_recycles(&db.conn, Some(pending))?;
+            }
+            db.conn.execute(&format!("DELETE FROM asset_fts WHERE rowid IN (SELECT id FROM assets WHERE root_id = ? AND {BELOW})"), params![root_id, &below]).map_err(e)?;
+            db.conn.execute(&format!("DELETE FROM assets WHERE root_id = ? AND {BELOW}"), params![root_id, &below]).map_err(e)?;
+            db.conn.execute(&format!("DELETE FROM forgotten_files WHERE root_id = ? AND {BELOW}"), params![root_id, &below]).map_err(e)?;
+            db.conn.execute(&format!("DELETE FROM root_dirs WHERE root_id = ? AND (rel_path = ? OR {BELOW})"), params![root_id, rel, &below]).map_err(e)?;
+            Ok(())
+        })?;
         Ok(ids)
     }
 
@@ -407,17 +409,19 @@ impl Db {
     /// never touched. With `purge` the rows (and their tags/fields) are deleted from the index.
     pub fn remove_root(&mut self, id: i64, purge: bool) -> DbResult<()> {
         let pending = if purge { find_link_recycles(&self.conn, &format!("a.root_id = {id}"))? } else { None };
-        let tx = self.conn.savepoint().map_err(e)?;
-        tx.execute("DELETE FROM forgotten_files WHERE root_id = ?", [id]).map_err(e)?;
-        if purge {
-            insert_link_recycles(&tx, pending)?;
-            tx.execute("DELETE FROM asset_fts WHERE rowid IN (SELECT id FROM assets WHERE root_id = ?)", [id]).map_err(e)?;
-            tx.execute("DELETE FROM assets WHERE root_id = ?", [id]).map_err(e)?;
-            tx.execute("DELETE FROM roots WHERE id = ?", [id]).map_err(e)?;
-        } else {
-            tx.execute("UPDATE roots SET enabled = 0, watch = 0 WHERE id = ?", [id]).map_err(e)?;
-            tx.execute("UPDATE assets SET deleted = 1 WHERE root_id = ?", [id]).map_err(e)?;
-        }
-        tx.commit().map_err(e)
+        self.in_tx(|db| {
+            db.conn.execute("DELETE FROM forgotten_files WHERE root_id = ?", [id]).map_err(e)?;
+            if purge {
+                db.release_from("SELECT id FROM assets WHERE root_id = ?1", params![id])?;
+                insert_link_recycles(&db.conn, pending)?;
+                db.conn.execute("DELETE FROM asset_fts WHERE rowid IN (SELECT id FROM assets WHERE root_id = ?)", [id]).map_err(e)?;
+                db.conn.execute("DELETE FROM assets WHERE root_id = ?", [id]).map_err(e)?;
+                db.conn.execute("DELETE FROM roots WHERE id = ?", [id]).map_err(e)?;
+            } else {
+                db.conn.execute("UPDATE roots SET enabled = 0, watch = 0 WHERE id = ?", [id]).map_err(e)?;
+                db.conn.execute("UPDATE assets SET deleted = 1 WHERE root_id = ?", [id]).map_err(e)?;
+            }
+            Ok(())
+        })
     }
 }

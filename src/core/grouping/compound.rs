@@ -297,8 +297,18 @@ impl Db {
         Ok(hash.finalize().to_hex().to_string())
     }
 
+    /// Split off the files grouped into items about to be deleted (`items` selects their ids) that aren't deleted with them, so each is a whole item again.
+    pub(crate) fn release_from(&self, items: &str, params: &[&dyn rusqlite::ToSql]) -> DbResult<()> {
+        let members: Vec<AssetId> = {
+            let mut st = self.conn.prepare(&format!("SELECT id FROM assets WHERE part_of IN ({items}) AND id NOT IN ({items})")).map_err(e)?;
+            let rows = st.query_map(params, |r| r.get(0)).map_err(e)?;
+            rows.filter_map(|r| r.ok()).collect()
+        };
+        members.into_iter().try_for_each(|m| self.release(m, false))
+    }
+
     /// Give a member back what it had as an item, and the folders its item is in now, so its files stay where they are. `solo`: split off by hand, so rules never group it again.
-    fn release(&self, member: AssetId, solo: bool) -> DbResult<()> {
+    pub(crate) fn release(&self, member: AssetId, solo: bool) -> DbResult<()> {
         let (item, json): (Option<AssetId>, Option<String>) = self.conn.query_row("SELECT part_of, part_saved FROM assets WHERE id = ?", [member], |r| Ok((r.get(0)?, r.get(1)?))).map_err(e)?;
         let saved: Saved = json.and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default();
         let folders = refs_now(self, "folders", &saved.folder_uids, saved.folders.iter().map(|f| f.0).chain(saved.trashed.iter().map(|t| t.0)))?;
