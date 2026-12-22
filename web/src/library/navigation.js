@@ -15,11 +15,7 @@ function showAllWith(set, add = false) {
     S.view = 'grid'
     S.viewer = null
   } else {
-    setScope('all')
-    if (!S.filterLock) {
-      resetFilters()
-      S.search = ''
-    }
+    showAll()
     S.viewer = null
   }
   set(S.filters)
@@ -98,6 +94,16 @@ export function setScope(kind, id = 0, ids = null, path = null) {
   }
   S.view = 'grid'
   S.viewer = null
+  requestSearch()
+}
+
+/** All, without the search and the filters that aren't locked, also when All is what is shown. */
+export function showAll() {
+  setScope('all')
+  if (!S.filterLock) {
+    resetFilters()
+    S.search = ''
+  }
   requestSearch()
 }
 

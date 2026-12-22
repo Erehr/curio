@@ -7,7 +7,7 @@ import { openPluginPage } from '../plugins/pluginActions.js'
 import { S, emptyFilters } from './state.js'
 import { afterOpen } from './boot.js'
 import { saveUi, flushUi } from './preferences.js'
-import { filterByField, filterByTag, scopeTitle, setScope } from '../library/navigation.js'
+import { filterByField, filterByTag, scopeTitle, setScope, showAll } from '../library/navigation.js'
 import { fullQuery } from '../filters/query.js'
 import { indexOf, requestSearch, searched } from '../library/results.js'
 import { loadDetail, selectOnly } from '../library/selection.js'
@@ -118,7 +118,7 @@ const OPS = {
   'viewer.open': async ({ id, file }) => {
     let i = indexOf(id)
     if (i == null) {
-      setScope('all')
+      showAll()
       await searched()
       i = indexOf(id)
     }
