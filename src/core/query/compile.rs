@@ -749,15 +749,7 @@ impl<'a> Compiler<'a> {
                 if *op == Op::NotEmpty {
                     return Ok("(a.width > 0 AND a.height > 0)".into());
                 }
-                let v2 = match v {
-                    Val::Str(s) if s.contains('/') => {
-                        let mut it = s.split('/');
-                        let a: f64 = it.next().and_then(|x| x.parse().ok()).unwrap_or(1.0);
-                        let b: f64 = it.next().and_then(|x| x.parse().ok()).unwrap_or(1.0);
-                        Val::Num(a / b.max(1e-9), None, s.clone())
-                    }
-                    o => o.clone(),
-                };
+                let v2 = with_ratios(v)?;
                 if *op == Op::Ne {
                     let n = self.num_of(&v2, unit_one)?;
                     let lo = self.pnum(n - crate::core::consts::RATIO_TOLERANCE);
@@ -769,6 +761,18 @@ impl<'a> Compiler<'a> {
                     let lo = self.pnum(n - crate::core::consts::RATIO_TOLERANCE);
                     let hi = self.pnum(n + crate::core::consts::RATIO_TOLERANCE);
                     format!("(a.aspect BETWEEN {lo} AND {hi})")
+                } else if matches!(op, Op::In | Op::NotIn) {
+                    let mut near = Vec::new();
+                    for x in v2.items() {
+                        let n = self.num_of(&x, unit_one)?;
+                        let lo = self.pnum(n - crate::core::consts::RATIO_TOLERANCE);
+                        let hi = self.pnum(n + crate::core::consts::RATIO_TOLERANCE);
+                        near.push(format!("a.aspect BETWEEN {lo} AND {hi}"));
+                    }
+                    if near.is_empty() {
+                        return Err(EMPTY_LIST.into());
+                    }
+                    format!("{}({})", if *op == Op::NotIn { "NOT " } else { "" }, near.join(" OR "))
                 } else {
                     self.num_cond("a.aspect", op, &v2, unit_one)?
                 };
@@ -1022,6 +1026,34 @@ impl<'a> Compiler<'a> {
             Op::Ne if is_date => not_has(self.date_cond("fv.num_value", &Op::Eq, v)?),
             Op::Ne if numeric => not_has(self.num_cond("fv.num_value", &Op::Eq, v, unit_one)?),
             Op::Ne => not_has(self.string_cond("fv.text_value", &Op::Eq, v)?),
+            Op::Eq | Op::Similar | Op::In | Op::NotIn | Op::HasNone | Op::HasAll if f.ftype == FieldType::Boolean => {
+                // an item that was never asked says no
+                let is = |b: bool| if b { has("fv.num_value = 1".into()) } else { not_has("fv.num_value = 1".into()) };
+                let refuse = matches!(op, Op::NotIn | Op::HasNone);
+                let mut parts = Vec::new();
+                for x in v.items() {
+                    let b = parse_bool(&x.as_text()).map_err(|_| format!("'{}' is not true/false", x.as_text()))?;
+                    parts.push(is(b != refuse));
+                }
+                if parts.is_empty() {
+                    return Err(EMPTY_LIST.into());
+                }
+                format!("({})", parts.join(if refuse || *op == Op::HasAll { " AND " } else { " OR " }))
+            }
+            Op::In | Op::NotIn | Op::HasNone | Op::HasAll if is_date => {
+                let mut days = Vec::new();
+                for x in v.items() {
+                    days.push(self.date_cond("fv.num_value", &Op::Eq, &x)?);
+                }
+                if days.is_empty() {
+                    return Err(EMPTY_LIST.into());
+                }
+                match op {
+                    Op::HasAll => format!("({})", days.into_iter().map(has).collect::<Vec<_>>().join(" AND ")),
+                    Op::In => has(format!("({})", days.join(" OR "))),
+                    _ => not_has(format!("({})", days.join(" OR "))),
+                }
+            }
             Op::NotIn | Op::HasNone => {
                 let inner = if numeric { self.num_cond("fv.num_value", &Op::In, v, unit_one)? } else { self.string_cond("fv.text_value", &Op::In, v)? };
                 not_has(inner)
@@ -1038,10 +1070,7 @@ impl<'a> Compiler<'a> {
             _ if is_date => has(self.date_cond("fv.num_value", op, v)?),
             Op::Contains => has(self.custom_contains(f, v)?),
             Op::Starts | Op::Ends | Op::Matches => has(self.field_text_cond(fid, "fv", op, v)?),
-            _ if f.ftype == FieldType::Boolean => {
-                let b = parse_bool(&v.as_text()).map_err(|_| format!("'{}' is not true/false", v.as_text()))?;
-                if b { has("fv.num_value = 1".into()) } else { not_has("fv.num_value = 1".into()) }
-            }
+            _ if f.ftype == FieldType::Boolean => return Err(format!("Operator {op:?} doesn't apply to true/false")),
             _ if numeric => has(self.num_cond("fv.num_value", op, v, unit_one)?),
             // a number kept as text (such as a seed) mirrors its parsed numeric shadow in num_value, indexed by idx_fv_num
             Op::Lt | Op::Le | Op::Gt | Op::Ge if matches!(v, Val::Num(n, None, _) if n.is_finite()) => {
@@ -1081,6 +1110,20 @@ impl<'a> Compiler<'a> {
         }
         Ok(format!("({base} OR fv.text_value COLLATE NOCASE IN ({}))", matched.join(",")))
     }
+}
+
+/// A shape's `16/9` as its number, also in a list or a range.
+fn with_ratios(v: &Val) -> Result<Val, String> {
+    Ok(match v {
+        Val::Str(s) if s.contains('/') => {
+            let sides = s.split_once('/').and_then(|(a, b)| Some((a.trim().parse::<f64>().ok()?, b.trim().parse::<f64>().ok()?)));
+            let (a, b) = sides.filter(|(a, b)| *a > 0.0 && *b > 0.0 && (a / b).is_finite()).ok_or_else(|| format!("'{s}' is not a ratio such as 16/9"))?;
+            Val::Num(a / b, None, s.clone())
+        }
+        Val::List(l) => Val::List(l.iter().map(with_ratios).collect::<Result<_, _>>()?),
+        Val::Pair(a, b) => Val::Pair(Box::new(with_ratios(a)?), Box::new(with_ratios(b)?)),
+        o => o.clone(),
+    })
 }
 
 pub fn parse_bool(s: &str) -> Result<bool, ()> {
