@@ -1,11 +1,11 @@
 // Edits to items, folders and tags through the Rust core, with the recently used and favourites.
-import { call, errorText } from '../platform/ipc.js'
+import { call, errorText, search } from '../platform/ipc.js'
 import { pickPicture } from '../platform/pageFiles.js'
 import { copyText } from '../platform/clipboard.js'
 import { S } from '../app/state.js'
 import { t } from '../shared/i18n.js'
 import { run, toast, playNotifySound } from '../app/notify.js'
-import { requestSearch } from './results.js'
+import { requestSearch, viewRequest } from './results.js'
 import { removeFromView, setScope } from './navigation.js'
 import { saveUi } from '../app/preferences.js'
 import { L } from '../layout/arrangement.js'
@@ -109,9 +109,12 @@ export const edit = {
   },
   folder: async (op, args) => {
     const name = args.id != null ? folderName(args.id) : ''
-    const r = await folderOp(op, args)
     const n = args.ids?.length || 0
-    const again = (other) => () => folderOp(other, args)
+    // undoing leaves alone what the folder held already, or didn't hold
+    const had = n && (op === 'add' || op === 'unadd') ? await heldBy(args.id) : null
+    const changed = had ? args.ids.filter((id) => had.has(id) === (op === 'unadd')) : args.ids
+    const r = await folderOp(op, args)
+    const again = (other) => (changed.length ? () => folderOp(other, { ...args, ids: changed }) : undefined)
     if (op === 'add' && n) toast(t('library.folders.added', { count: n, name }), 'info', undefined, again('unadd'))
     // taken out of a folder, an item stays in the library, at its top level when it was in no other
     else if ((op === 'unadd' || op === 'unadd_tree') && n) toast(t('library.folders.takenOut', { count: n, name }), 'info', undefined, op === 'unadd' || !L().subfolders ? again('add') : undefined)
@@ -237,6 +240,9 @@ function leavesView(from, to) {
   for (let p = to; p != null; p = S.sidebar.folders.find((f) => f.id === p)?.parent_id ?? null) if (p === from) return false
   return true
 }
+
+/** The items in the folder itself, not those only in its subfolders. */
+const heldBy = (id) => search({ ...viewRequest(''), scope: 'folder', scope_id: id, scope_ids: [], scope_path: '', subfolders: false }).then((r) => new Set(r.ids), () => new Set())
 
 // Changes the API has operations for go through them; ordering, pinning, sorting and the like stay the window's own.
 async function folderOp(op, a) {

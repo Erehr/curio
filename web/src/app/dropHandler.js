@@ -1,6 +1,7 @@
 // What a drop inside the window does: items onto a folder, a location, a tag, the Trash or a plugin's page, and folders across Library Folders and Locations; drops.js words it while dragging.
 import { S, folderOpen, rootOpen } from './state.js'
 import { edit, remember } from '../library/edits.js'
+import { L } from '../layout/arrangement.js'
 import { run } from './notify.js'
 import { moveFolders, loadRootDirs, moveLocationDir, locationDirToLibrary, libraryFolderToLocation } from '../sidebar/sidebar.js'
 import { movesIn, parseLocationTarget, isFullLocation } from './drops.js'
@@ -21,6 +22,8 @@ function handleDrop(target, payload, el, zone, mods) {
     if (kind === 'frame') dropOnFrame(id, ids, mods)
     else if (loc) run('transfer', { action: 'to_dir', ids, folder: null, root: loc.root, path: loc.path })
     else if (kind === 'folder') {
+      // let go over the folder they are in
+      if (payload.from === id && !mods?.ctrl && !L().subfolders) return
       remember('folders', id)
       if (payload.trashed) edit.restoreTo(ids, id)
       else if (mods?.ctrl) edit.copyTo(ids, id)
