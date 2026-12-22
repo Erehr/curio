@@ -433,7 +433,7 @@ impl Db {
             }
             other => {
                 let Some(key) = other.strip_prefix("field:") else { return Ok(vec![]) };
-                let Some(f) = cat.by_key.get(key) else { return Ok(vec![]) };
+                let Some(f) = cat.by_key.get(&key.to_lowercase()) else { return Ok(vec![]) };
                 let mut params = plan.params.clone();
                 params.push(Value::Integer(f.id));
                 params.push(Value::Integer(min));
@@ -468,7 +468,7 @@ impl Db {
             "ext" => Some(("a.ext <> ''".into(), vec![])),
             "tag" => Some(("EXISTS (SELECT 1 FROM asset_tags _gt WHERE _gt.asset_id = a.id)".into(), vec![])),
             other => {
-                let Some(f) = other.strip_prefix("field:").and_then(|k| cat.by_key.get(k)) else { return Some(("0".into(), vec![])) };
+                let Some(f) = other.strip_prefix("field:").and_then(|k| cat.by_key.get(&k.to_lowercase())) else { return Some(("0".into(), vec![])) };
                 Some((
                     "EXISTS (SELECT 1 FROM field_values _gv WHERE _gv.asset_id = a.id AND _gv.field_id = ? AND (COALESCE(_gv.text_value, '') <> '' OR _gv.num_value IS NOT NULL))".into(),
                     vec![Value::Integer(f.id)],
@@ -496,7 +496,7 @@ impl Db {
             "tag" => Ok(("a.id IN (SELECT bt.asset_id FROM asset_tags bt JOIN tags t ON t.id = bt.tag_id WHERE t.name = ?)".into(), vec![Value::Text(value.into())])),
             other => {
                 let Some(key) = other.strip_prefix("field:") else { return Ok(("0".into(), vec![])) };
-                let Some(f) = cat.by_key.get(key) else { return Ok(("0".into(), vec![])) };
+                let Some(f) = cat.by_key.get(&key.to_lowercase()) else { return Ok(("0".into(), vec![])) };
                 let pfx: String = value.chars().take(64).collect();
                 if let Ok(n) = value.parse::<f64>() {
                     Ok(("a.id IN (SELECT bv.asset_id FROM field_values bv WHERE bv.field_id = ? AND ((substr(bv.text_value, 1, 64) = ? COLLATE NOCASE AND bv.text_value = ?) OR (bv.text_value IS NULL AND bv.num_value = ?)))".into(), vec![Value::Integer(f.id), Value::Text(pfx), Value::Text(value.into()), Value::Real(n)]))

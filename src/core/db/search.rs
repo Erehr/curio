@@ -269,7 +269,7 @@ fn group_sql(db: &Db, scope: &Scope, group: &GroupBy, include_subfolders: bool, 
                             )
                         }
                         other => {
-                            if let Some(f) = other.strip_prefix("field:").and_then(|k| cat.by_key.get(k)) {
+                            if let Some(f) = other.strip_prefix("field:").and_then(|k| cat.by_key.get(&k.to_lowercase())) {
                                 join_params.push(Value::Integer(f.id));
                                 let cond = match &allowed {
                                     None => String::new(),
