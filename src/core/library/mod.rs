@@ -141,7 +141,7 @@ pub struct Ctx {
     /// `meta.library_id`, stable for the life of the library folder
     pub library_id: String,
     /// This opening of the library, last, and those before it whose row ids still mean the same.
-    pub openings: Vec<String>,
+    openings: Vec<Opening>,
     /// changed since the last backup (persisted as `meta.backup_dirty` by the scanner)
     pub backup_dirty: AtomicBool,
     /// Whether the managed store's filesystem supports hard links; without them an item in several folders has a full copy in each.
@@ -186,17 +186,42 @@ fn purge_in_jobs(db: &mut Db, ctx: &Ctx, mut ids: Vec<AssetId>) -> DbResult<Chan
 /// Openings remembered; a page that saw none of them starts anew.
 const OPENINGS: usize = 64;
 
-/// Notes that the library is opened, in the library itself: a page elsewhere may go on with the row ids it has when the opening it had them from is still on the list. A backup leaves the list out, and another version of Curio begins it anew, as does one of the same version with an older database, which gives out the ids of deleted rows again.
-fn note_opening(db: &Db) -> DbResult<Vec<String>> {
+/// One opening of the library, with how many ids had been given out by then (`row_ids::given_out`).
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct Opening(String, i64);
+
+/// Notes that the library is opened, in the library itself: a page elsewhere may go on with the row ids it has when the opening it had them from is still on the list (`Ctx::goes_on`). A backup leaves the list out, and another version of Curio begins it anew, as does one of the same version with an older database, which gives out the ids of deleted rows again.
+fn note_opening(db: &Db) -> DbResult<Vec<Opening>> {
     let same = db.meta_get("app_version").as_deref() == Some(env!("CURIO_VERSION")) && db.meta_get("written_by") == Some(crate::core::db::schema::SCHEMA_VERSION.to_string());
-    let mut list: Vec<String> = db.meta_get("openings").filter(|_| same).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
-    list.push(format!("{:016x}", fastrand::u64(..)));
+    let mut list: Vec<Opening> = db.meta_get("openings").filter(|_| same).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+    list.push(Opening(format!("{:016x}", fastrand::u64(..)), row_ids::given_out(&db.conn).map_err(|e| e.to_string())?));
     list.drain(..list.len().saturating_sub(OPENINGS));
     db.meta_set("openings", &serde_json::to_string(&list).map_err(|e| e.to_string())?)?;
     Ok(list)
 }
 
 impl Ctx {
+    /// This opening of the library.
+    pub fn opening(&self) -> &str {
+        self.openings.last().map_or("", |o| &o.0)
+    }
+
+    /// What a page is told with the row ids it gets: the opening they are from, and how many ids had been given out by then.
+    pub fn seen(&self, db: &Db) -> Option<String> {
+        // another library was opened meanwhile
+        if db.path != self.paths.db {
+            return None;
+        }
+        row_ids::given_out(&db.conn).ok().map(|n| format!("{}-{n}", self.opening()))
+    }
+
+    /// Whether the row ids of a page that was told `seen` still mean the same. When the opening after that one began with fewer ids, the library had lost what the page saw, as after a power cut or with a snapshot put back, and may have given those ids to other rows.
+    pub fn goes_on(&self, seen: &str) -> bool {
+        let Some((opening, Ok(ids))) = seen.split_once('-').map(|(o, n)| (o, n.parse::<i64>())) else { return false };
+        let Some(at) = self.openings.iter().position(|o| o.0 == opening) else { return false };
+        self.openings.get(at + 1).is_none_or(|next| ids <= next.1)
+    }
+
     /// The locations whose scan is under way.
     pub fn scanning(&self) -> Vec<i64> {
         self.scanning.lock().iter().copied().collect()

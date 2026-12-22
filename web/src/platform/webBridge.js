@@ -26,8 +26,14 @@ const BASE = `${ROOT}/l/${library}`
 /** Where the library's files are read from. */
 export const remoteMedia = `${BASE}/media`
 
-// the opening of the library the ids on this page come from; they stay good while the computer still knows it
+// the opening of the library the ids on this page come from, and how many had been given out by the newest answer (`Ctx::seen` in src/core/library/mod.rs); they stay good while the computer still knows it and has lost none of them
 let opened = null
+/** Keeps what an answer says of the ids in it, unless a newer one came before it. */
+function note(seen) {
+  if (!seen) return
+  const [[at, ids], [was, had]] = [seen, opened || ''].map((s) => s.split('-'))
+  if (at !== was || Number(ids) > Number(had)) opened = seen
+}
 const SETTINGS = 'curio.ui'
 
 const unreachable = () => ({ code: 'unreachable', message: "The computer with this library can't be reached", said: [{ id: 'library.remote.unreachable' }] })
@@ -41,6 +47,7 @@ async function request(path, init = {}) {
     throw unreachable()
   }
   const json = r.headers.get('Content-Type')?.includes('json')
+  note(r.headers.get('X-Curio-Opened'))
   if (r.ok) return json ? r.json() : r.arrayBuffer()
   const e = json ? await r.json() : { code: 'failed', message: `${r.status} ${r.statusText}` }
   throw typeof e === 'object' ? { ...e, status: r.status } : e
@@ -136,7 +143,7 @@ export async function arrive() {
     if (library) {
       follow()
       start = await ask('/start')
-      opened = start.opened
+      note(start.opened)
       return null
     }
     return await atTheDoor()
@@ -195,10 +202,11 @@ export const pageOps = {}
 async function startFacts() {
   const s = start || (await ask('/start'))
   start = null
-  opened = s.opened
+  note(s.opened)
   // what changes while the page reads the library for the first time has to reach it
   await Promise.race([following, new Promise((ok) => setTimeout(ok, FOLLOW_FIRST_MS))])
-  return s
+  // the addresses of files name the opening alone, so what a browser keeps of them stays good as items are added
+  return { ...s, opened: s.opened.split('-')[0] }
 }
 
 // a remote window arranges itself without moving the panels of the others
@@ -343,7 +351,7 @@ function follow() {
     heard()
     // the library was read before this connection
     if (opened) {
-      opened = e.opened
+      note(e.opened)
       emit('lib', { kind: 'missed' })
     }
   }

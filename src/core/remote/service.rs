@@ -60,7 +60,7 @@ pub(super) const SLOW: &[&str] = &["item.add.fromUrls", "item.duplicate", "item.
 
 /// The holder's token, on every request.
 pub(super) const TOKEN: &str = "x-curio-token";
-/// The opening of the library a window's ids come from (`library::note_opening`); a page can't put it in a header of its WebSocket, so there it is `?opened=`.
+/// The opening of the library a window's ids come from, on what it asks and on what it is answered (`library::Ctx::seen`); a page can't put it in a header of its WebSocket, so there it is `?opened=`.
 const OPENED: HeaderName = HeaderName::from_static("x-curio-opened");
 
 /// The largest arguments a call may bring; a picture for a thumbnail comes inside them.
@@ -144,9 +144,16 @@ impl Drop for Using {
     }
 }
 
+/// What a page is to say with the ids it has got by now.
+fn seen(session: &Session) -> Option<String> {
+    let ctx = session.with_lib(|l| Ok(l.ctx.clone())).ok()?;
+    session.read(|db| Ok(ctx.seen(db))).ok()?
+}
+
 impl Service {
-    fn opened(&self) -> String {
-        self.host.session().with_lib(|l| Ok(l.ctx.openings.last().cloned().unwrap_or_default())).unwrap_or_default()
+    async fn opened(&self) -> String {
+        let host = self.host.clone();
+        tokio::task::spawn_blocking(move || seen(host.session())).await.ok().flatten().unwrap_or_default()
     }
 
     /// Runs `f` where a thread may stand still, once one of `slots` is free. A device that left while waiting costs nothing.
@@ -174,7 +181,7 @@ async fn admit(State(s): State<Service>, req: Request, next: Next) -> Response {
     }
     let wanted = req.uri().path().split('/').nth(2).unwrap_or("");
     let seen = req.headers().get(OPENED).and_then(|v| v.to_str().ok()).or_else(|| req.uri().query()?.split('&').find_map(|q| q.strip_prefix("opened=")));
-    let known = s.host.session().with_lib(|l| Ok(l.ctx.library_id.eq_ignore_ascii_case(wanted).then(|| seen.is_none_or(|o| l.ctx.openings.iter().any(|x| x == o)))));
+    let known = s.host.session().with_lib(|l| Ok(l.ctx.library_id.eq_ignore_ascii_case(wanted).then(|| seen.is_none_or(|s| l.ctx.goes_on(s)))));
     match known {
         Ok(Some(true)) => next.run(req).await,
         Ok(Some(false)) => error(StatusCode::CONFLICT, "reopened", "The library was replaced or Curio was updated, so its ids may mean other items"),
@@ -191,7 +198,7 @@ async fn start_facts(State(s): State<Service>) -> Response {
         "current": path,
         "name": path.as_deref().map(crate::core::library::instance::library_name),
         "libraryId": s.host.session().library_id(),
-        "opened": s.opened(),
+        "opened": s.opened().await,
         "version": env!("CURIO_VERSION"),
     }))
     .into_response()
@@ -211,16 +218,21 @@ pub(super) fn takes_gzip(h: &HeaderMap) -> bool {
     h.get(header::ACCEPT_ENCODING).and_then(|v| v.to_str().ok()).is_some_and(|v| v.split(',').any(takes))
 }
 
-/// A call's answer, packed when that is worth it: a search of 100,000 items takes 0.8 MB as it is.
-fn answered(answer: Answer, pack: bool) -> Response {
+/// A call's answer, packed when that is worth it: a search of 100,000 items takes 0.8 MB as it is. It says how far the library has come by then, for the ids in it.
+fn answered(answer: Answer, pack: bool, session: &Session) -> Response {
     let (kind, body) = match answer {
         Answer::Json(v) => ("application/json", v.into_bytes()),
         Answer::Bytes(b) => ("application/octet-stream", b),
     };
-    if pack && body.len() >= PACK_FROM {
-        return ([(header::CONTENT_TYPE, kind), (header::CONTENT_ENCODING, "gzip")], gzip(&body, flate2::Compression::fast())).into_response();
+    let mut res = if pack && body.len() >= PACK_FROM {
+        ([(header::CONTENT_TYPE, kind), (header::CONTENT_ENCODING, "gzip")], gzip(&body, flate2::Compression::fast())).into_response()
+    } else {
+        ([(header::CONTENT_TYPE, kind)], body).into_response()
+    };
+    if let Some(v) = seen(session).and_then(|s| HeaderValue::from_str(&s).ok()) {
+        res.headers_mut().insert(OPENED, v);
     }
-    ([(header::CONTENT_TYPE, kind)], body).into_response()
+    res
 }
 
 /// A shared command, or an operation of the API named with a dot, as the window's `call` sends them. Its failure is answered as the window gets it: a text, or `{ code, message, said }`.
@@ -237,9 +249,9 @@ async fn call(State(s): State<Service>, Path((_, name)): Path<(String, String)>,
             return error(StatusCode::BAD_REQUEST, "bad_request", "Another device works on the library it opened");
         }
         let slots = if SLOW.contains(&op) { &s.slow } else { &s.calls };
-        s.work(slots, move |host| api::handle(host, &Caller::device(), op, args).map(|v| answered(Answer::Json(v.to_string()), pack)).map_err(|e: ApiError| json!(e))).await
+        s.work(slots, move |host| api::handle(host, &Caller::device(), op, args).map(|v| answered(Answer::Json(v.to_string()), pack, host.session())).map_err(|e: ApiError| json!(e))).await
     } else if let Some(c) = calls::find(&name) {
-        s.work(&s.calls, move |host| c.run(&Front { session: host.session(), host }, &args).map(|a| answered(a, pack)).map_err(Value::from)).await
+        s.work(&s.calls, move |host| c.run(&Front { session: host.session(), host }, &args).map(|a| answered(a, pack, host.session())).map_err(Value::from)).await
     } else {
         return not_here();
     };
@@ -362,7 +374,7 @@ async fn tell(mut socket: WebSocket, s: Service) {
     let _using = Using::new(&s.host);
     let mut feed = s.host.feed().listen();
     // a library that closed since the request was let in has already told its listeners
-    if socket.send(Message::Text(json!({"kind": "ready", "opened": s.opened()}).to_string().into())).await.is_err() {
+    if socket.send(Message::Text(json!({"kind": "ready", "opened": s.opened().await}).to_string().into())).await.is_err() {
         return;
     }
     let mut ping = tokio::time::interval_at(tokio::time::Instant::now() + PING, PING);
