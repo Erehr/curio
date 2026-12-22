@@ -48,10 +48,10 @@ export function releaseFrame(key) {
   f.used = Date.now()
 }
 
-/** A page's answer, from the bridge. */
-export function pageAnswered(a) {
+/** An answer of the page in the frame `key`, from the bridge; only the page asked can give it. */
+export function pageAnswered(key, a) {
   const entry = waiting.get(a?.request)
-  if (!entry) return
+  if (!entry || entry.key !== key) return
   clearTimeout(entry.timer)
   waiting.delete(a.request)
   entry.resolve(a)
@@ -60,7 +60,7 @@ export function pageAnswered(a) {
 async function withFrame(role, plugin, page, fn) {
   const { key, frame } = await acquireFrame(role, plugin, page)
   try {
-    return await fn(frame)
+    return await fn(frame, key)
   } finally {
     releaseFrame(key)
   }
@@ -69,13 +69,13 @@ async function withFrame(role, plugin, page, fn) {
 const fileUrl = (plugin, uid) => invoke('plugin_api', { plugin, op: 'item.fileUrl', args: { id: uid } }).then((r) => r.ok?.url ?? null)
 
 /** Tells the page `name` and waits for its answer: null when it gives none in time. */
-function ask(frame, name, data) {
+function ask(frame, key, name, data) {
   const id = ++request
   return new Promise((resolve) => {
     const timer = setTimeout(() => {
       if (waiting.delete(id)) resolve(null)
     }, JOB_LIMIT_MS)
-    waiting.set(id, { resolve, timer })
+    waiting.set(id, { key, resolve, timer })
     frame.tell(name, { request: id, ...data })
   })
 }
@@ -87,9 +87,9 @@ async function thumbnail(job) {
     if (job.plugin === 'builtin.format.font') answer = { data: await drawFontThumb(job.id, job.size) }
     else if (job.plugin === 'builtin.format.model') answer = { data: await drawModelThumb(job.id, job.ext, job.size, job.ver ?? 0) }
     else {
-      answer = await withFrame('thumbnail', job.plugin, job.page, async (frame) => {
+      answer = await withFrame('thumbnail', job.plugin, job.page, async (frame, key) => {
         const url = await fileUrl(job.plugin, job.uid)
-        return frame && url ? ask(frame, 'plugin.thumbnail', { item: job.uid, ext: job.ext, size: job.size, fileUrl: url }) : null
+        return frame && url ? ask(frame, key, 'plugin.thumbnail', { item: job.uid, ext: job.ext, size: job.size, fileUrl: url }) : null
       })
     }
   } catch {
@@ -100,11 +100,11 @@ async function thumbnail(job) {
 
 // a frame or an address that can't be had leaves the file queued, for this window's next start
 async function read(job) {
-  const answer = await withFrame('extractor', job.plugin, job.page, async (frame) => {
+  const answer = await withFrame('extractor', job.plugin, job.page, async (frame, key) => {
     const url = await fileUrl(job.plugin, job.uid)
     if (!frame || !url) throw new Error('no page')
     const parts = await Promise.all(job.parts.map(async (p) => ({ role: p.role, name: p.name, item: p.uid, size: p.size, fileUrl: await fileUrl(job.plugin, p.uid).catch(() => null) })))
-    return ask(frame, 'plugin.extract', { reader: job.reader, item: job.uid, ext: job.ext, name: job.name, size: job.size, fileUrl: url, parts })
+    return ask(frame, key, 'plugin.extract', { reader: job.reader, item: job.uid, ext: job.ext, name: job.name, size: job.size, fileUrl: url, parts })
   })
   await call('page_read_done', { id: job.id, uid: job.uid, reader: job.reader, mode: job.mode, values: answer?.values ?? null, error: answer?.error ?? null, timedOut: !answer })
 }
