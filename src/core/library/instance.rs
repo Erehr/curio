@@ -95,7 +95,8 @@ pub fn rename_library(from: &Path, name: &str) -> Result<PathBuf, String> {
     if to == from {
         return Ok(to);
     }
-    if to.exists() {
+    // on a file system that ignores case, a name changed only in case is the folder itself
+    if to.exists() && std::fs::canonicalize(&to).ok() != std::fs::canonicalize(from).ok() {
         return Err(format!("{} already exists there", to.display()));
     }
     // a background holder that just let go may still be closing its files
