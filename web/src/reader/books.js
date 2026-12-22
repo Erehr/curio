@@ -41,6 +41,15 @@ export function themeSwatches(s, key = 'bookTheme') {
 const MENU_MARKS = 40
 const MENU_PLACES = 300
 
+// notes that a book's text leads to and that show over it only
+const NOTES = ['endnote', 'footnote', 'note', 'rearnote']
+const EPUB = 'http://www.idpf.org/2007/ops'
+const apart = (el) => {
+  const aside = el?.closest?.('aside')
+  const type = aside?.getAttributeNS(EPUB, 'type') || aside?.getAttribute('epub:type') || ''
+  return NOTES.some((x) => type.split(' ').includes(x))
+}
+
 const pct = (f) => `${Math.floor(Math.min(1, Math.max(0, f || 0)) * 100)}%`
 const lang = (x) => (!x ? '' : typeof x === 'string' ? x : x[Object.keys(x)[0]] ?? '')
 
@@ -52,7 +61,7 @@ export function bookCss(s, colours, dark, appFont = 'sans-serif') {
   const [bg, text, link] = colours || []
   // a frame whose colour scheme differs from the page's is drawn on opaque white or black, so it takes the page's own
   return `
-@namespace epub "http://www.idpf.org/2007/ops";
+@namespace epub "${EPUB}";
 html { font-size: ${s.bookSize}% !important; ${colours ? `color-scheme: ${dark ? 'dark' : 'light'} !important; color: ${text} !important; background: ${bg || 'transparent'} !important;` : ''} }
 ${colours ? `body { background: transparent !important; color: ${text} !important; } body *:not(a):not(a *) { color: inherit !important; } a:link, a:visited { color: ${link} !important; }` : ''}
 ${font ? `body { font-family: ${font} !important; } body *:not(code):not(pre):not(kbd):not(samp):not(code *):not(pre *) { font-family: inherit !important; }` : ''}
@@ -70,8 +79,7 @@ ${s.bookParagraph !== 'book' && Number.isFinite(gap) ? `p { margin-top: 0 !impor
 [align="center"] { text-align: center !important; }
 img, svg { max-width: 100%; max-height: 100%; object-fit: contain; }
 pre { white-space: pre-wrap !important; }
-aside[epub|type~="endnote"], aside[epub|type~="footnote"], aside[epub|type~="note"], aside[epub|type~="rearnote"],
-aside[epub\\:type~="endnote"], aside[epub\\:type~="footnote"], aside[epub\\:type~="note"], aside[epub\\:type~="rearnote"] { display: none; }
+${NOTES.flatMap((x) => [`aside[epub|type~="${x}"]`, `aside[epub\\:type~="${x}"]`]).join(', ')} { display: none; }
 `
 }
 
@@ -765,8 +773,10 @@ export class Books {
     this.note.hidden = false
   }
 
-  showNote({ href }) {
+  showNote({ href, target }) {
     this.note.querySelector('.bar')?.remove()
+    this.note.style.visibility = ''
+    if (apart(target)) return
     const go = document.createElement('button')
     go.className = 'btn'
     go.textContent = t('reader.links.goToNote')
@@ -778,7 +788,6 @@ export class Books {
     bar.className = 'bar'
     bar.append(go)
     this.note.append(bar)
-    this.note.style.visibility = ''
   }
 
   closeNote() {

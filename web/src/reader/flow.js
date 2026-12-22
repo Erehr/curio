@@ -284,13 +284,14 @@ export class FlowView extends EventTarget {
   }
 
   // a section's document is as tall as its text, whatever the book says of heights; pictures stay within a screen
+  // the reader's own rules come first, as they start with a namespace, which counts only at the top
   sheet() {
     const side = this.px('margin-left')
-    return `html { display: flow-root !important; height: auto !important; min-height: 0 !important; max-height: none !important; overflow: hidden !important; padding: 0 ${side}px !important; box-sizing: border-box !important; }
+    return `${this.css}
+html { display: flow-root !important; height: auto !important; min-height: 0 !important; max-height: none !important; overflow: hidden !important; padding: 0 ${side}px !important; box-sizing: border-box !important; }
 body { height: auto !important; min-height: 0 !important; max-height: none !important; overflow: visible !important; }
 img, svg, video, canvas { max-width: 100% !important; max-height: ${Math.max(200, this.H - 2 * this.gap)}px !important; object-fit: contain; }
-${foundCss()}
-${this.css}`
+${foundCss()}`
   }
 
   /** The view's size or the text's width changed: every section is as wide as the column again, and is measured again as it is laid out. */
