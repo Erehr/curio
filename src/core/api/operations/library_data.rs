@@ -234,7 +234,7 @@ struct ResolveGroup {
 pub(super) struct ResolveParams {
     /// Up to 1000 groups.
     groups: Vec<ResolveGroup>,
-    /// The kept item takes its copies' tags, folders, best rating, notes, source address and user fields; true unless set.
+    /// The kept item takes its copies' tags, folders, best rating, favorite and explicit marks, notes, source address and user fields; true unless set.
     #[serde(default)]
     combine: Option<bool>,
     /// Rename a kept managed copy to a removed copy's name when stripping a trailing copy suffix such as ` (2)` matches it; false unless set.

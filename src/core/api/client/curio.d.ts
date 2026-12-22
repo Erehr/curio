@@ -1280,7 +1280,7 @@ declare namespace Curio {
   }
 
   interface DuplicatesResolveParams {
-    /** The kept item takes its copies' tags, folders, best rating, notes, source address and user fields; true unless set. */
+    /** The kept item takes its copies' tags, folders, best rating, favorite and explicit marks, notes, source address and user fields; true unless set. */
     combine?: boolean;
     /** Up to 1000 groups. */
     groups: ({ identical?: (string | number)[]; keep: string | number; remove: (string | number)[] })[];
@@ -2330,7 +2330,7 @@ declare namespace Curio {
     duplicates: {
       /** Look for duplicates as a job: identical files, and with other `ways` pictures, covers, videos, sounds and archives that look or sound alike; the hashes and fingerprints it works out are kept for the next search. The job's result is the groups, each member matching every other one, and what couldn't be compared; job.finished tells when it is there. A search already running in the library stops. Needs metadata.read. Takes library. */
       find(params?: DuplicatesFindParams): Promise<{ job: string }>;
-      /** Keep one item of each group and move the others to the trash, the kept one first taking their tags, folders, best rating, notes, source address and user fields it hasn't any of. Each group is checked first: one whose kept item is gone, or a copy said to be identical that changed, is left as it is. Needs metadata.write. Takes library. */
+      /** Keep one item of each group and move the others to the trash, the kept one first taking their tags, folders, best rating, favorite and explicit marks, notes, source address and user fields it hasn't any of. Each group is checked first: one whose kept item is gone, or a copy said to be identical that changed, is left as it is. Needs metadata.write. Takes library. */
       resolve(params: DuplicatesResolveParams): Promise<{ removed: number; kept: number; skipped: { id: string; reason: string }[] }>;
       /** Mark items as not duplicates of each other: no search groups any two of them again. Needs metadata.write. Takes library. */
       ignore(params: DuplicatesIgnoreParams): Promise<{ pairs: number }>;

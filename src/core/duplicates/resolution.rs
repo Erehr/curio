@@ -160,7 +160,7 @@ pub fn check(g: &Group) -> (Option<Settle>, Skipped) {
     ((!out.is_empty()).then_some(Settle { keep, remove: out, compared }), skipped)
 }
 
-/// Settles groups in the writer: with `combine`, each kept item takes its copies' tags, folders, best rating, notes, source address and user fields it hasn't any of; with `rename`, a kept managed copy with a collision suffix takes the exact unsuffixed name of a removed copy; then the copies go to the trash. Answers how many were moved to the trash, and the compared copies left because a file of theirs or of the kept item changed since.
+/// Settles groups in the writer: with `combine`, each kept item takes its copies' tags, folders, best rating, favorite and explicit marks, notes, source address and user fields it hasn't any of; with `rename`, a kept managed copy with a collision suffix takes the exact unsuffixed name of a removed copy; then the copies go to the trash. Answers how many were moved to the trash, and the compared copies left because a file of theirs or of the kept item changed since.
 pub fn settle(db: &Db, groups: &[Settle], combine: bool, rename: bool) -> DbResult<((usize, Skipped), Changed)> {
     let before = db.list_sizes()?;
     let mut kept = Vec::new();
@@ -213,7 +213,7 @@ pub fn settle(db: &Db, groups: &[Settle], combine: bool, rename: bool) -> DbResu
         gone.extend(remove);
     }
     let n = gone.len();
-    Ok(((n, skipped), Changed::items(&kept).and(Changed::removed(&gone, false)).with(crate::core::library::edits::new_lists(db, before)? | Parts::TAGS | Parts::FOLDERS)))
+    Ok(((n, skipped), Changed::items(&kept).and(Changed::removed(&gone, false)).with(crate::core::library::edits::new_lists(db, before)? | Parts::TAGS | Parts::FOLDERS | Parts::SIDEBAR)))
 }
 
 /// If `keep_name` ends with a copy suffix (` (2)`, ` #2`, ` - 2`, `_2`) whose stripped name matches a removed copy, returns that removed copy's filename.
@@ -256,12 +256,15 @@ fn combine_into(db: &Db, keep: AssetId, from: &[AssetId]) -> DbResult<()> {
     let mut rating = k.rating;
     let mut notes = k.annotation.clone();
     let mut url = k.source_url.clone();
+    let (mut favorite, mut explicit) = (k.favorite, k.explicit);
     let mine: HashSet<i64> = db.asset_folders(keep)?.into_iter().map(|f| f.id).collect();
     for id in from {
         let Some(a) = db.asset(*id)? else { continue };
         tags.extend(db.asset_tags(*id)?.into_iter().map(|t| t.name));
         folders.extend(db.asset_folders(*id)?.into_iter().map(|f| f.id).filter(|f| !mine.contains(f)));
         rating = rating.max(a.rating);
+        favorite |= a.favorite;
+        explicit |= a.explicit;
         let note = a.annotation.trim();
         if !note.is_empty() && !notes.contains(note) {
             notes = if notes.trim().is_empty() { note.to_string() } else { format!("{}\n\n{note}", notes.trim_end()) };
@@ -280,6 +283,12 @@ fn combine_into(db: &Db, keep: AssetId, from: &[AssetId]) -> DbResult<()> {
     folders.dedup();
     for f in folders {
         db.add_to_folder(&[keep], f)?;
+    }
+    if favorite != k.favorite {
+        db.set_favorite(&[keep], true)?;
+    }
+    if explicit != k.explicit {
+        db.set_explicit(&[keep], true)?;
     }
     if rating != k.rating || notes != k.annotation || url != k.source_url {
         db.set_merged_meta(keep, rating, &notes, &url)?;
