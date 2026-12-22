@@ -41,9 +41,14 @@ fn clean_name(name: &str) -> String {
     if n.is_empty() { "Browser extension".into() } else { n }
 }
 
+/// The extension asking, by its origin.
+pub fn asker(origin: Option<&str>) -> Result<&str, ApiError> {
+    origin.filter(|o| extension_origin(o)).ok_or_else(|| ApiError::new("not_allowed", "Only a browser extension asks to be paired"))
+}
+
 /// Asks a window to allow the extension; answers the new token's secret, once, and the token's id to take it back if the answer can't be sent.
 pub fn request(host: &dyn Host, gate: &Gate, origin: Option<&str>, body: &str) -> Result<(Value, String), ApiError> {
-    let origin = origin.filter(|o| extension_origin(o)).ok_or_else(|| ApiError::new("not_allowed", "Only a browser extension asks to be paired"))?;
+    let origin = asker(origin)?;
     let v: Value = serde_json::from_str(body).map_err(|_| ApiError::new("bad_request", "Send { \"name\", \"code\" } as JSON"))?;
     let code = v["code"].as_str().unwrap_or("");
     if !(4..=8).contains(&code.len()) || !code.bytes().all(|b| b.is_ascii_digit()) {

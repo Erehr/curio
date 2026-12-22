@@ -15,6 +15,7 @@ use super::{as_file, find, handle, mcp, reference, Activity, ApiError, Caller, C
 pub const PREFIX: &str = "/api/v1/";
 /// Room for a file sent as base64 to `item.add.fromBytes`.
 const MAX_BODY: u64 = 64 << 20;
+const MAX_PAIR_BODY: u64 = 4 << 10;
 /// Requests handled at once; a client that never finishes its body holds one until it disconnects.
 const MAX_REQUESTS: usize = 8;
 /// Event streams open at once, beside the requests.
@@ -126,15 +127,15 @@ fn fail(req: tiny_http::Request, e: ApiError, cors: Option<&str>) {
     send(req, e.status(), &e.json(), cors)
 }
 
-/// The body, refused when it is too large.
-fn body_of(req: &mut tiny_http::Request) -> Result<String, ApiError> {
+/// The body, refused when it is larger than `max`.
+fn body_of(req: &mut tiny_http::Request, max: u64) -> Result<String, ApiError> {
     let too_large = || ApiError::new("bad_request", "The request is too large");
-    if req.body_length().is_some_and(|n| n as u64 > MAX_BODY) {
+    if req.body_length().is_some_and(|n| n as u64 > max) {
         return Err(too_large());
     }
     let mut body = String::new();
-    let n = std::io::Read::read_to_string(&mut std::io::Read::take(req.as_reader(), MAX_BODY + 1), &mut body).map_err(|e| ApiError::new("bad_request", e.to_string()))?;
-    if n as u64 > MAX_BODY {
+    let n = std::io::Read::read_to_string(&mut std::io::Read::take(req.as_reader(), max + 1), &mut body).map_err(|e| ApiError::new("bad_request", e.to_string()))?;
+    if n as u64 > max {
         return Err(too_large());
     }
     Ok(body)
@@ -195,7 +196,8 @@ fn serve(host: &dyn Host, mut req: tiny_http::Request, port: u16, streams: &Stre
     }
     // the one call without a token: a person allows it in a window
     if !programs && path == format!("{PREFIX}pair") && req.method() == &tiny_http::Method::Post {
-        let body = match body_of(&mut req) {
+        // any page can send this, so it is looked at before its body is read
+        let body = match super::pair::asker(origin.as_deref()).and_then(|_| body_of(&mut req, MAX_PAIR_BODY)) {
             Ok(b) => b,
             Err(e) => return fail(req, e, origin.as_deref()),
         };
@@ -274,7 +276,7 @@ fn serve(host: &dyn Host, mut req: tiny_http::Request, port: u16, streams: &Stre
     if !is_mcp && path[PREFIX.len()..].trim_matches('/') != "events" {
         return answer_call(host, req, path, query, ctype.as_deref(), &Caller::from_token(token, CallerKind::Web), cors);
     }
-    let body = match body_of(&mut req) {
+    let body = match body_of(&mut req, MAX_BODY) {
         Ok(b) => b,
         Err(e) => return fail(req, e, cors),
     };
@@ -321,7 +323,7 @@ fn serve(host: &dyn Host, mut req: tiny_http::Request, port: u16, streams: &Stre
 
 /// One call: the body as its parameters, the path as its name, the answer as JSON or a file.
 fn answer_call(host: &dyn Host, mut req: tiny_http::Request, path: &str, query: &str, ctype: Option<&str>, caller: &Caller, cors: Option<&str>) {
-    let body = match body_of(&mut req) {
+    let body = match body_of(&mut req, MAX_BODY) {
         Ok(b) => b,
         Err(e) => return fail(req, e, cors),
     };
