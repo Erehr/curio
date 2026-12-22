@@ -65,7 +65,7 @@ function makeThumb(entry, axis) {
   t._scroller = entry.el
   t.addEventListener('pointerdown', (e) => {
     const el = entry.el
-    if (!el.isConnected) return
+    if (e.button !== 0 || !el.isConnected) return
     e.preventDefault()
     e.stopPropagation()
     t.setPointerCapture(e.pointerId)
