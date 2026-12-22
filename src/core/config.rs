@@ -305,6 +305,8 @@ fn map_paths(c: &mut AppConfig, f: impl Fn(&Path) -> PathBuf) {
     for p in c.libraries.iter_mut().chain(c.plugin_dirs.iter_mut()).chain(c.current_library.iter_mut()).chain(c.cache_dir.iter_mut()).chain(c.theme_file.iter_mut()) {
         *p = f(p);
     }
+    c.library_looks = std::mem::take(&mut c.library_looks).into_iter().map(|(p, look)| (f(&p), look)).collect();
+    c.library_ids = std::mem::take(&mut c.library_ids).into_iter().map(|(p, id)| (f(&p), id)).collect();
 }
 
 static CONFIG_LOCK: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
