@@ -4,6 +4,13 @@ const FOLLOW_AGAIN_MS = 3000
 /** Items a selection's event names at most, as src/desktop/reads.rs has it. */
 const SELECTION_TOLD = 1000
 
+/** All that the library's computer may ask of this window for a page: what the operations it lets pages use (`PAGE_OPERATIONS` in src/core/remote/pages.rs) need of one. The window can do more, such as open a folder of this computer as a library, and that is not another computer's to ask. */
+const ASKED_OF_WINDOW = new Set([
+  'selection.set', 'view.get', 'view.show', 'view.setSearch', 'view.setSample', 'view.setFilters', 'view.showWith',
+  'viewer.open', 'viewer.close', 'viewer.current', 'item.window', 'app.openUrl',
+  'ui.notify', 'ui.confirm', 'ui.prompt', 'ui.pickTags', 'ui.pickFolders', 'ui.pickField', 'ui.pickColor', 'ui.menu',
+])
+
 export function pagesFor({ base: root, origin, connect, library, opened, addresses, uids, refused, unreachable, emit, hears, open }) {
   const under = (plugin) => `${root}/plugin/${encodeURIComponent(plugin)}`
 
@@ -29,6 +36,7 @@ export function pagesFor({ base: root, origin, connect, library, opened, address
   const waiting = new Map()
   let last = 0
   async function askWindow({ op, args }) {
+    if (!ASKED_OF_WINDOW.has(op)) return { error: { code: 'not_allowed', message: `This window does no ${op} for another computer` } }
     if (op === 'app.openUrl') return open.address(args), { ok: {} }
     if (op === 'item.window') return await open.items(args), { ok: {} }
     if (!hears('api-window')) return { error: { code: 'no_window', message: 'This window answers no questions' } }
