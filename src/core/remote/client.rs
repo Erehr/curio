@@ -65,6 +65,7 @@ const SENDS: Duration = Duration::from_secs(15);
 /// A computer that went to sleep or left the network is noticed after this long without a word.
 const QUIET: Duration = Duration::from_secs(10);
 const QUIET_AGAIN: Duration = Duration::from_secs(5);
+const QUIET_TRIES: u32 = 3;
 /// Bodies up to this size are kept to be sent again; larger ones pass through as they come.
 const KEPT_BODY: usize = 1 << 20;
 const MAX_ANSWER: usize = 4 << 20;
@@ -100,7 +101,10 @@ impl Connector {
         tcp.set_connect_timeout(Some(CONNECT));
         tcp.set_keepalive(Some(QUIET));
         tcp.set_keepalive_interval(Some(QUIET_AGAIN));
-        tcp.set_keepalive_retries(Some(3));
+        tcp.set_keepalive_retries(Some(QUIET_TRIES));
+        // the above is for a line at rest; what was on its way when the computer fell asleep would be sent again for minutes here
+        #[cfg(any(target_os = "android", target_os = "linux"))]
+        tcp.set_tcp_user_timeout(Some(QUIET + QUIET_TRIES * QUIET_AGAIN));
         Connector { tcp, known }
     }
 }
