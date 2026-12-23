@@ -55,9 +55,10 @@ const resize = (edge) => win.startResizeDragging(edge).catch(() => {})
     <button class="wc" :class="{ on: S.onTop }" v-tooltip.bottom="$t('app.windowControls.alwaysOnTop')" @click="toggleOnTop"><AppIcon :name="S.onTop ? 'pinned-filled' : 'pin'" :size="16" /></button>
     <template v-if="!MAC_BUTTONS">
       <span class="wc-sep" />
-      <button class="wc" :aria-label="$t('app.windowControls.minimize')" @click="win.minimize()"><AppIcon name="minus" :size="16" /></button>
-      <button class="wc" :aria-label="$t('app.windowControls.maximize')" @click="win.toggleMaximize()"><AppIcon :name="S.maximized ? 'squares' : 'square'" :size="14" /></button>
-      <button class="wc close" :aria-label="$t('app.windowControls.close')" @click="win.close()"><AppIcon name="x" :size="16" /></button>
+      <!-- as a system's own, none of them is reached with Tab -->
+      <button class="wc" tabindex="-1" :aria-label="$t('app.windowControls.minimize')" @click="win.minimize()"><AppIcon name="minus" :size="16" /></button>
+      <button class="wc" tabindex="-1" :aria-label="$t('app.windowControls.maximize')" @click="win.toggleMaximize()"><AppIcon :name="S.maximized ? 'squares' : 'square'" :size="14" /></button>
+      <button class="wc close" tabindex="-1" :aria-label="$t('app.windowControls.close')" @click="win.close()"><AppIcon name="x" :size="16" /></button>
     </template>
   </div>
   <!-- a Mac's window is resized at its edges by the system -->

@@ -15,6 +15,8 @@ import TheToasts from '../app/TheToasts.vue'
 const frame = ref(null)
 let off = null
 let gone = false
+// the page has the keyboard, which the system would give to one of the window's buttons
+onMounted(() => frame.value?.$el.focus())
 // opened again for other items while open: the page hears plugin.run once more
 onMounted(async () => {
   const me = getCurrentWindow().label

@@ -2,6 +2,7 @@ import Select from 'openvue/select'
 import MultiSelect from 'openvue/multiselect'
 import Listbox from 'openvue/listbox'
 import ColorPicker from 'openvue/colorpicker'
+import Dialog from 'openvue/dialog'
 import Popover from 'openvue/popover'
 import { OverlayRegistry } from '@openvue/core/utils'
 import { t } from './i18n.js'
@@ -90,10 +91,23 @@ function patchOverlayDismiss() {
   }
 }
 
+/** OpenVue's Dialog gives the keyboard to its Close button when nothing in it asks for it, ring and all. The dialog itself takes it here, and Tab goes on from there. */
+function patchDialogFocus() {
+  const orig = Dialog.methods.focus
+  Dialog.methods.focus = function focus() {
+    const el = this.container
+    if (!el || el.contains(document.activeElement)) return
+    if (el.querySelector('[autofocus]')) return orig.call(this)
+    el.tabIndex = -1
+    el.focus({ preventScroll: true })
+  }
+}
+
 /** Defaults Curio gives OpenVue's components: a list with a search has it focused as it opens, so typing searches at once, and says what it is. */
 export function openvueDefaults() {
   for (const c of [Select, MultiSelect]) applyFilterDefaults(c, true)
   applyFilterDefaults(Listbox, false)
   patchColorPicker()
   patchOverlayDismiss()
+  patchDialogFocus()
 }
