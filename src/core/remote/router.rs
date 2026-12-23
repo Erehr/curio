@@ -233,6 +233,15 @@ impl Shared {
         });
     }
 
+    /// What `device` is told once it may no longer use `library`.
+    fn refused(&self, device: &str, library: &str) -> Option<Response> {
+        let s = self.sharing();
+        if !s.knows(device) {
+            return Some(sign_in());
+        }
+        (!s.shares(library)).then(not_shared)
+    }
+
     /// The end of what `device` has open of `library`.
     fn ending(&self, device: &str, library: &str) -> CancellationToken {
         self.open.lock().entry((device.into(), library.to_lowercase())).or_default().clone()
@@ -379,6 +388,10 @@ fn sign_in() -> Response {
     error(StatusCode::UNAUTHORIZED, "sign_in", "This device isn't signed in")
 }
 
+fn not_shared() -> Response {
+    error(StatusCode::NOT_FOUND, "not_shared", "This library isn't shared")
+}
+
 fn no_invite() -> Response {
     error(StatusCode::FORBIDDEN, "no_invite", "There is no open invitation. Make a new one in Settings > Sharing")
 }
@@ -501,7 +514,7 @@ async fn library(State(r): Router, ConnectInfo(peer): ConnectInfo<Peer>, Path((l
         return foreign();
     }
     if !s.shares(&library) {
-        return error(StatusCode::NOT_FOUND, "not_shared", "This library isn't shared");
+        return not_shared();
     }
     r.note(&who.device);
     pass_on(&r, &who.device, &library, req, websocket, MAX_BODY).await
@@ -548,9 +561,18 @@ async fn page_kit(State(r): Router, Path(file): Path<String>, headers: HeaderMap
     res
 }
 
-/// Asks the process holding the library, and the next one when it no longer does.
+/// Passes a request on for as long as the device may use the library: one that is still coming in or waiting when that ends is never carried out. `file`: it brings one, which isn't held here.
 async fn pass_on(r: &Arc<Shared>, device: &Device, library: &str, req: Request, websocket: bool, most: usize) -> Response {
     let ending = r.ending(&device.id, library);
+    tokio::select! {
+        biased;
+        _ = ending.cancelled() => r.refused(&device.id, library).unwrap_or_else(sign_in),
+        res = ask_holder(r, device, library, req, websocket, most, &ending) => res,
+    }
+}
+
+/// Asks the process holding the library, and the next one when it no longer does.
+async fn ask_holder(r: &Arc<Shared>, device: &Device, library: &str, req: Request, websocket: bool, most: usize, ending: &CancellationToken) -> Response {
     let (mut asked, body) = req.into_parts();
     let from_device = asked.extensions.remove::<OnUpgrade>().filter(|_| websocket);
     let Ok(body) = axum::body::to_bytes(body, most).await else { return StatusCode::PAYLOAD_TOO_LARGE.into_response() };
@@ -563,11 +585,14 @@ async fn pass_on(r: &Arc<Shared>, device: &Device, library: &str, req: Request, 
             Ok(to) => to,
             Err(e) => return error(StatusCode::SERVICE_UNAVAILABLE, "library_unavailable", &e.message),
         };
+        if let Some(refused) = r.refused(&device.id, library) {
+            return refused;
+        }
         let Ok(req) = onward(&asked, &to, body.clone(), websocket) else { return StatusCode::BAD_REQUEST.into_response() };
         match r.client.request(req).await {
             // another process has the library by now, or it is still opening it
             Ok(res) if tried < OPENING_TRIES && matches!(res.status(), StatusCode::FORBIDDEN | StatusCode::MISDIRECTED_REQUEST) => continue,
-            Ok(res) => return back(res, from_device, ending),
+            Ok(res) => return back(res, from_device, ending.clone()),
             // nothing was sent, or it may be sent twice
             Err(e) if !anew && (e.is_connect() || asked.method.is_safe()) => continue,
             Err(e) if e.is_connect() => break,
