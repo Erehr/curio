@@ -83,6 +83,7 @@ Transfers run safety checks before modifying any files:
 - **Access restrictions**: Moving a linked file out of its location (**Move into the library** or **Move to folder on disk**) is refused if the source location is **Read** or **Edit**. Switch the location to **Full** first, or use **Copy into the library**. Moving files into a **Read** or **Edit** location is also refused.
 - **Trashed assets**: Storage transfers skip assets in the Trash and report them in the outcome notice. Restore them first before changing their storage mode.
 - **Name conflicts**: If the destination directory already has a file with the same name, or a name needed by a grouped companion file, Curio appends a number using your **Duplicate names** style (`(2)`, `#2` or `- 2`) instead of overwriting anything.
+- **Deleted originals**: When a linked file was deleted but a library folder still holds the asset's link or copy, **Copy into the library** keeps that file as the asset's own. If its folders hold different versions, nothing changes and Curio reports the file as missing.
 - **Missing or offline files**: Missing or offline source files cannot be transferred between libraries and are reported as errors. If a destination library folder no longer exists on disk, a cross-library transfer stops before changing the source library.
 - **Partial group failures**: If a primary asset moves while a companion is locked or missing, the companion stays in place and remains grouped with the asset. Curio reports the failure in an error toast.
 

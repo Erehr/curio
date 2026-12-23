@@ -14,9 +14,9 @@ use crate::core::system::filesystem;
 use crate::core::import::managed_root;
 use crate::core::library::paths::LibraryPaths;
 use crate::core::system::logging;
-use crate::core::model::{AssetId, FileOp, Root, RootAccess, RootKind};
+use crate::core::model::{AssetId, FileOp, Placement, Root, RootAccess, RootKind};
 use crate::core::said::Said;
-use crate::core::store::{self, SuffixStyle};
+use crate::core::store::{self, SuffixStyle, TRASH_DIR};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
@@ -97,7 +97,13 @@ fn followers(db: &Db, item: AssetId) -> DbResult<Vec<(AssetId, String, String)>>
 /// After `item` moved to `to_rel` in `to_root`: each file grouped into it goes beside it, named after it (`free` gives a free path for a name in a directory). One that can't go stays where it is and is reported; it stays grouped.
 #[allow(clippy::too_many_arguments)]
 fn bring_members(db: &mut Db, item: AssetId, to_root: i64, to_rel: &str, mode: Mode, folder: Option<i64>, problems: &mut Vec<String>, free: &dyn Fn(&Db, &str, &str) -> DbResult<String>) -> DbResult<()> {
+    let to_store = db.root(to_root).is_some_and(|r| r.kind == RootKind::Managed);
     for p in db.members_of(item)? {
+        // there already, where its entries follow its item's
+        if to_store && db.in_store(p.id) {
+            db.mark_store_dirty(&[p.id])?;
+            continue;
+        }
         let want = match &p.suffix {
             Some(s) => format!("{}{s}", crate::core::grouping::companions::stem(base_of(to_rel))),
             None => p.name.clone(),
@@ -302,6 +308,36 @@ pub struct Outcome {
     pub linked: usize,
 }
 
+/// Clears the way for an item's file coming into the store: its links in its folders go, as the store links them there again.
+/// Where the original is gone the links stay, the first becoming the item's own file, which is returned; nothing changes when they differ or the original's drive is away.
+fn make_way(db: &mut Db, paths: &LibraryPaths, managed: i64, asset: AssetId) -> DbResult<Option<Placement>> {
+    let Some(a) = db.asset(asset)?.filter(|a| a.root_id != managed) else { return Ok(None) };
+    let src = Path::new(&a.abs_path);
+    if filesystem::stat(src).is_ok() {
+        return store::placing::drop_links(db, paths, asset).map(|_| None);
+    }
+    if db.root(a.root_id).is_none_or(|r| db.root_away(&r)) || !src.symlink_metadata().is_err_and(|e| e.kind() == io::ErrorKind::NotFound) {
+        return Ok(None);
+    }
+    let mut here: Vec<Placement> = db.placements_of(asset)?.into_iter().filter(|p| store::disk::exists(&store::abs(paths, &p.rel_path))).collect();
+    here.sort_by_key(|p| parent_of(&p.rel_path) == TRASH_DIR);
+    let Some(own) = here.first().cloned() else { return Ok(None) };
+    let at = store::abs(paths, &own.rel_path);
+    if !here.iter().all(|p| store::placing::holds_same(&at, &store::abs(paths, &p.rel_path))) {
+        return Ok(None);
+    }
+    let st = filesystem::stat(&at).map_err(|e| e.to_string())?;
+    db.tx(|db| {
+        db.conn.execute("UPDATE assets SET root_id = ?, rel_path = ?, file_key = ?, status = 0 WHERE id = ?", rusqlite::params![managed, own.rel_path, st.file_key, asset]).map_err(|e| e.to_string())?;
+        // edited since the original went
+        if st.size as i64 != a.size || st.mtime != a.mtime {
+            db.file_rewritten(asset, None, st.size as i64, st.mtime)?;
+        }
+        db.mark_store_dirty(&[asset])
+    })?;
+    Ok(Some(own))
+}
+
 /// Copy or move linked items into the library's store, into the directory of `target` (a folder each joins with its file, as a drop onto it does) or else of their first folder. Moving needs a location set to organize files. A copy out of an Eagle library is a hard link where the drive allows, as importing one is.
 pub fn into_library(db: &mut Db, paths: &LibraryPaths, ids: &[AssetId], mode: Mode, target: Option<i64>, style: SuffixStyle) -> DbResult<Outcome> {
     let managed = managed_root(db, paths)?;
@@ -321,12 +357,20 @@ pub fn into_library(db: &mut Db, paths: &LibraryPaths, ids: &[AssetId], mode: Mo
             out.problems.push(format!("{}: {} needs Full access in Settings › Storage to move its files (copy them instead, or change its access)", a.name, if root.label.is_empty() { &root.path } else { &root.label }));
             continue;
         }
-        // its links in its folders give way to the file coming in, which the store links there again; so do those of the files grouped into it
         let members: Vec<AssetId> = db.members_of(id)?.into_iter().map(|p| p.id).collect();
-        if let Err(e) = std::iter::once(id).chain(members.iter().copied()).try_for_each(|m| store::placing::drop_links(db, paths, m)) {
+        let mut own = None;
+        if let Err(e) = std::iter::once(id).chain(members.iter().copied()).try_for_each(|m| make_way(db, paths, managed, m).map(|p| if m == id { own = p })) {
             db.mark_store_dirty(&[id])?;
             db.mark_store_dirty(&members)?;
             out.problems.push(format!("{}: {e}", a.name));
+            continue;
+        }
+        if let Some(own) = own {
+            if let Some(f) = target {
+                db.add_to_folder(&[id], f)?;
+            }
+            bring_members(db, id, managed, &own.rel_path, mode, own.folder_id, &mut out.problems, &|db, dir, name| Ok(store::free_name(db, paths, dir, name, style)))?;
+            out.moved.push(id);
             continue;
         }
         let folder: Option<i64> = target.or_else(|| db.conn.query_row("SELECT folder_id FROM asset_folders WHERE asset_id = ? ORDER BY folder_id LIMIT 1", [id], |r| r.get(0)).ok());
