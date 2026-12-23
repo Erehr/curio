@@ -1,10 +1,11 @@
 // Books whose text flows (EPUB, FB2, MOBI, AZW3), styled from the reader's settings and Curio's theme: turned a page at a time by foliate-js's view, scrolled in the reader's own column (flow.js), which answers to the same names.
 // One of the reader's readings (reader.js): the shell hands it the item and its kept state; it answers with the toolbar, the side strip's lists, keys and the place to keep.
+import { S } from '../app/state.js'
 import { WheelTurns } from './wheel.js'
 import { sideways } from './sideways.js'
 import { FlowView } from './flow.js'
 import { layoutOptions } from './pages.js'
-import { MARGINS, GAPS, nearest } from './defaults.js'
+import { MARGINS, GAPS, NARROW_MARGIN, NARROW_PX, nearest } from './defaults.js'
 import { noMarks } from './places.js'
 import { BOOK_CSS } from './bookfile.js'
 import { ReadingRecord } from './record.js'
@@ -259,8 +260,9 @@ export class Books {
     r.setAttribute('flow', scrolled ? 'scrolled' : 'paginated')
     // the text takes a share of the view's width; explicit Double always uses two columns where the view fits them
     const hostW = Math.max(1, this.host.clientWidth)
-    const share = Math.min(100, Math.max(20, s.bookPageWidth || 100)) / 100
-    const margin = Math.max(0, Number(s.bookMargin) || 0)
+    const narrow = hostW < NARROW_PX
+    const share = narrow ? 1 : Math.min(100, Math.max(20, s.bookPageWidth || 100)) / 100
+    const margin = Math.round(Math.max(0, Number(s.bookMargin) || 0) * (narrow ? NARROW_MARGIN : 1))
     const width = hostW * share
     const columns = !scrolled && (v.columns === 'two' ? hostW >= 480 : v.columns !== 'one' && width >= TWO_COLUMNS_PX) ? 2 : 1
     const changed = columns !== this.columns
@@ -502,7 +504,8 @@ export class Books {
   }
 
   zoomControl() {
-    if (!this.view) return null
+    // a phone's toolbar has no room for it, and the Text panel has the size too
+    if (!this.view || S.phone) return null
     const size = this.shell.settings().bookSize
     return {
       owner: 'reader',
@@ -545,7 +548,7 @@ export class Books {
     return [
       { type: 'choice', id: 'pageLayout', label: t('reader.tools.layout'), value: layout, options: layoutOptions() },
       { type: 'separator' },
-      { type: 'slider', id: 'bookPageWidth', label: t('reader.tools.pageWidth'), min: 30, max: 100, step: 5, unit: '%', value: s.bookPageWidth },
+      ...(this.host.clientWidth < NARROW_PX ? [] : [{ type: 'slider', id: 'bookPageWidth', label: t('reader.tools.pageWidth'), min: 30, max: 100, step: 5, unit: '%', value: s.bookPageWidth }]),
       stepChoice('bookMargin', t('reader.tools.margins'), MARGINS, s.bookMargin),
       ...(layout === 'double' ? [stepChoice('bookGap', t('reader.tools.columnGap'), GAPS, s.bookGap), { type: 'toggle', id: 'cover', label: t('reader.tools.separateCovers'), value: !!v.cover }] : []),
       ...(layout === 'continuous' ? [] : [{ type: 'separator' }, { type: 'toggle', id: 'wheelTurns', label: t('reader.tools.wheel'), value: !!s.wheelTurns }]),
