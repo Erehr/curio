@@ -1,4 +1,4 @@
-# Every download, built from a tag (v*) or by hand: macOS .dmg for Apple Silicon and Intel (ad-hoc signed, not notarized), the Windows installer and portable zip, and the Linux .deb, .rpm, AppImage and server.
+# Every download, built from a tag (v*) or by hand: macOS .dmg for Apple Silicon and Intel (ad-hoc signed, not notarized), the Windows installer and portable zip, the Linux .deb, .rpm, AppImage and server, and the Android .apk.
 # A tag also drafts its GitHub release, with notes from the typed commit titles since the previous tag and the source of the FFmpeg the downloads carry.
 # FFmpeg is each publisher's newest release build, checked against the SHA-256 it publishes: BtbN's GPL shared build on Windows, Martin Riedl's static GPL builds on macOS; the Linux packages use the distribution's.
 # Run by hand, it can build one platform alone, which saves the private repository's minutes (macOS counts ten times); compiled dependencies are cached between runs.
@@ -10,7 +10,7 @@ on:
       platforms:
         description: Which downloads to build
         type: choice
-        options: [all, linux, windows, macos, macos-arm, macos-intel]
+        options: [all, linux, windows, macos, macos-arm, macos-intel, android]
         default: all
   push:
     tags: ["v*"]
@@ -30,6 +30,7 @@ jobs:
       macos: ${{ steps.pick.outputs.macos }}
       windows: ${{ steps.pick.outputs.windows }}
       linux: ${{ steps.pick.outputs.linux }}
+      android: ${{ steps.pick.outputs.android }}
     steps:
       - uses: actions/checkout@v7
       - name: The tag is tauri.conf.json's version
@@ -42,6 +43,7 @@ jobs:
         id: pick
         env:
           PICKED: ${{ inputs.platforms || 'all' }}
+          ANDROID_KEY: ${{ secrets.ANDROID_KEYSTORE != '' }}
         run: |
           arm='{"runner":"macos-latest","target":"aarch64-apple-darwin","arch":"ARM64","ffmpeg":"arm64"}'
           intel='{"runner":"macos-15-intel","target":"x86_64-apple-darwin","arch":"X64","ffmpeg":"amd64"}'
@@ -54,6 +56,8 @@ jobs:
           echo "macos=$macs" >> "$GITHUB_OUTPUT"
           echo "windows=$([ "$PICKED" = all ] || [ "$PICKED" = windows ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           echo "linux=$([ "$PICKED" = all ] || [ "$PICKED" = linux ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          # a phone refuses an app without the maintainer's signature, so a release leaves it out until the repository has the key; by hand it is built to see that it builds
+          echo "android=$({ [ "$PICKED" = all ] && [ "$ANDROID_KEY" = true ]; } || [ "$PICKED" = android ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
 
   macos:
     needs: version
@@ -295,9 +299,77 @@ jobs:
             target/release/bundle/rpm/*.rpm
             target/release/bundle/appimage/*.AppImage
 
+  # dev/docs/building.md › The Android app
+  android:
+    needs: version
+    if: needs.version.outputs.android == 'true'
+    runs-on: ubuntu-latest
+    env:
+      NDK: 28.2.13676358
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: android
+          cache-on-failure: true
+
+      - name: The Android SDK's parts and the NDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;36.1.0" "ndk;$NDK" > /dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK" >> "$GITHUB_ENV"
+
+      - name: The window's packages
+        working-directory: web
+        run: npm ci
+
+      - name: The signing key
+        env:
+          ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        if: env.ANDROID_KEYSTORE != ''
+        run: |
+          echo "$ANDROID_KEYSTORE" | base64 -d > "$RUNNER_TEMP/curio.jks"
+          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=curio\n' "$RUNNER_TEMP/curio.jks" "$ANDROID_KEYSTORE_PASSWORD" > android/keystore.properties
+
+      - name: Build
+        run: |
+          mkdir -p target/web-dist
+          (cd android && ./gradlew assembleRelease --no-daemon)
+          [ ! -e target/web-dist/pseudo.txt ] || { echo "::error::The built window was built for debugging, which a release must not be."; exit 1; }
+          v=$(node -p "require('./tauri.conf.json').version")
+          mkdir -p target/apk
+          if [ -e android/keystore.properties ]; then
+            cp android/app/build/outputs/apk/release/app-release.apk "target/apk/Curio-$v-android-arm64.apk"
+            "$ANDROID_HOME/build-tools/36.1.0/apksigner" verify "target/apk/Curio-$v-android-arm64.apk"
+          else
+            cp android/app/build/outputs/apk/release/app-release-unsigned.apk "target/apk/Curio-$v-android-arm64-unsigned.apk"
+          fi
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: curio-android
+          path: target/apk/*.apk
+
   release:
-    needs: [macos, windows, linux]
-    if: startsWith(github.ref, 'refs/tags/')
+    needs: [macos, windows, linux, android]
+    # also without the Android app, which may be left out
+    if: ${{ !failure() && !cancelled() && startsWith(github.ref, 'refs/tags/') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
