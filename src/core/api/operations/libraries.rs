@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{json, Value};
-use crate::core::api::{library_named, read, ApiError, ApiResult, Ctx, KnownLibrary, LibraryChange, Perm};
+use crate::core::api::{library_named, open_window, read, ApiError, ApiResult, Ctx, KnownLibrary, LibraryChange, Perm};
 use crate::core::db::Db;
 use crate::core::library::instance;
 use crate::core::model::*;
@@ -62,7 +62,7 @@ fn named(c: &Ctx, path: &Path) -> Value {
 }
 
 pub(super) fn library_open(c: &Ctx, _: Nothing) -> ApiResult {
-    c.host.change_library(LibraryChange::Open(entry(c)?.path.clone()))?;
+    open_window(c.host, &entry(c)?.path)?;
     Ok(done())
 }
 
@@ -95,7 +95,7 @@ pub(super) fn library_create(c: &Ctx, p: LibraryCreate) -> ApiResult {
     Db::open_or_create(&path.join("library.db"))?.meta_set("library_id", &id)?;
     c.host.change_library(LibraryChange::Add { path: path.clone(), id: id.clone() })?;
     if p.open {
-        c.host.change_library(LibraryChange::Open(path.clone()))?;
+        open_window(c.host, &path)?;
     }
     let mut v = named(c, &path);
     v["id"] = json!(id);

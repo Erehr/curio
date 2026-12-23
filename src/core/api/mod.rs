@@ -34,6 +34,8 @@ pub(crate) const CLIENT_JS: &str = include_str!("client/curio.js");
 pub const DEFAULT_PORT: u16 = 41733;
 /// How long a call waits for a library that isn't open to open in the background.
 const HOLDER_WAIT: Duration = Duration::from_secs(30);
+/// How long `library.open` waits for its window to hold the library; one that can't open it says so itself.
+const WINDOW_WAIT: Duration = Duration::from_secs(10);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Perm {
@@ -749,12 +751,26 @@ pub(crate) fn holder_of(host: &dyn Host, path: &Path) -> Result<Holder, ApiError
         Some(h) if h.port != 0 => Ok(h),
         Some(_) => Err(ApiError::new("busy", format!("The window of {name} is still starting"))),
         None if !instance::is_library(path) => Err(ApiError::new("library_offline", format!("{name} can't be reached at {}", path.display()))),
-        None => wake(host, path, &name),
+        None => start(path, &name, HOLDER_WAIT, || host.start_holder(path).map_err(|e| ApiError::new("library_closed", e))),
     }
 }
 
-/// Has a library no process holds opened in the background, and waits until it answers; calls arriving meanwhile wait for the same holder.
-fn wake(host: &dyn Host, path: &Path, name: &str) -> Result<Holder, ApiError> {
+/// Opens a library in a window of its own. A new window is waited for, so the calls that follow reach it instead of opening the library in the background too.
+pub(crate) fn open_window(host: &dyn Host, path: &Path) -> Result<(), ApiError> {
+    let open = || host.change_library(LibraryChange::Open(path.to_path_buf())).map(|_| ()).map_err(ApiError::from);
+    if host.library().is_some_and(|l| same_path(&l, path)) || instance::holder(path).is_some() {
+        return open();
+    }
+    match start(path, &instance::library_name(path), WINDOW_WAIT, open) {
+        // another call had it opened in the background meanwhile
+        Ok(h) if h.background => open(),
+        Err(e) if e.code != "busy" => Err(e),
+        _ => Ok(()),
+    }
+}
+
+/// Runs `begin`, which starts a process for a library none holds, and waits until that answers; calls arriving meanwhile wait for the same one.
+fn start(path: &Path, name: &str, limit: Duration, begin: impl Fn() -> Result<(), ApiError>) -> Result<Holder, ApiError> {
     static STARTING: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
     let first = {
         let mut s = STARTING.lock().unwrap_or_else(|e| e.into_inner());
@@ -767,13 +783,13 @@ fn wake(host: &dyn Host, path: &Path, name: &str) -> Result<Holder, ApiError> {
     let started = Instant::now();
     let out = (|| {
         if first {
-            host.start_holder(path).map_err(|e| ApiError::new("library_closed", e))?;
+            begin()?;
         }
         loop {
             if let Some(h) = instance::holder(path).filter(|h| h.port != 0) {
                 return Ok(h);
             }
-            if started.elapsed() > HOLDER_WAIT {
+            if started.elapsed() > limit {
                 return Err(ApiError::said("busy", crate::core::said::Said::new("errors.library.stillOpening", json!({"name": name}), format!("{name} is still opening; try again shortly"))));
             }
             std::thread::sleep(Duration::from_millis(100));

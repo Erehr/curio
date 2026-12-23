@@ -192,6 +192,12 @@ impl Holds for AppHost {
         &self.0.state::<AppState>().inner().service
     }
 
+    fn opening(&self) -> bool {
+        let state = self.0.state::<AppState>();
+        let background = state.me.lock().background;
+        background || state.switching.is_locked()
+    }
+
     fn ending(&self) -> bool {
         self.0.state::<AppState>().ending.load(Ordering::Relaxed)
     }

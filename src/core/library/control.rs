@@ -28,6 +28,10 @@ const OPENING_WAIT: Duration = Duration::from_secs(30);
 pub(crate) trait Holds: Shares {
     /// The port its library is answered on to other devices, once one asked (`service`).
     fn service_port(&self) -> &Mutex<Option<u16>>;
+    /// It has claimed a library and is still opening it.
+    fn opening(&self) -> bool {
+        self.me().background
+    }
     /// It is giving its library up and answers nothing more.
     fn ending(&self) -> bool;
     /// Gives its library up if it holds it for others only and nothing runs; the process is then to end.
@@ -116,10 +120,10 @@ pub(crate) fn start(host: Arc<dyn Holds>, token: String) -> Option<u16> {
     answering.ok().map(|_| port)
 }
 
-/// A background process can be reached before its library has finished opening, which takes a while for a large one or on a slow disk.
+/// A process can be reached before its library has finished opening, which takes a while for a large one or on a slow disk.
 fn wait_open(host: &Arc<dyn Holds>) {
     let asked = Instant::now();
-    while host.me().background && host.library().is_none() && !host.ending() && asked.elapsed() < OPENING_WAIT {
+    while host.opening() && host.library().is_none() && !host.ending() && asked.elapsed() < OPENING_WAIT {
         std::thread::sleep(Duration::from_millis(50));
     }
 }

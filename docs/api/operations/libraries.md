@@ -194,7 +194,7 @@ Returns metadata, schema version and summary item and size counts for a single l
   <span class="curio-badge">MCP: library_open</span>
 </div>
 
-Opens a registered library in its own Curio window. If a window already has that library open, that window is raised to the foreground instead of spawning a duplicate window. Because this is an `Entry` operation, `library` is required.
+Opens a registered library in its own Curio window. If a window already has that library open, that window is raised to the foreground instead of spawning a duplicate window. A new window is waited for, up to 10 seconds, so calls for the library can follow at once. Because this is an `Entry` operation, `library` is required.
 
 **Parameters**
 
