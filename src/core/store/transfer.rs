@@ -12,6 +12,7 @@ use crate::core::db::roots::{below, compared, BELOW};
 use crate::core::db::{Db, DbResult};
 use crate::core::system::filesystem;
 use crate::core::import::managed_root;
+use crate::core::library::instance::LIBRARY_SUFFIX;
 use crate::core::library::paths::LibraryPaths;
 use crate::core::system::logging;
 use crate::core::model::{AssetId, FileOp, Placement, Root, RootAccess, RootKind};
@@ -179,6 +180,12 @@ pub fn move_item(db: &mut Db, asset: AssetId, to_root: i64, to_rel: &str, mode: 
     finish(db, &op, &detail, copied)
 }
 
+/// Has the scan of a location pass over a file as it is now.
+fn forget(db: &Db, root: i64, rel: &str, size: i64, mtime: Option<i64>) -> DbResult<()> {
+    let sql = "INSERT INTO forgotten_files(root_id, rel_path, size, mtime) VALUES(?, ?, ?, ?) ON CONFLICT(root_id, rel_path) DO UPDATE SET size = excluded.size, mtime = excluded.mtime";
+    db.conn.prepare_cached(sql).and_then(|mut st| st.execute(rusqlite::params![root, rel, size, mtime])).map(|_| ()).map_err(|e| e.to_string())
+}
+
 /// Point the item at its new file and clear the op, in one transaction. A move that had to copy queues its source for the Recycle Bin; a copy of a linked file remembers the source so its location's scan doesn't add it back.
 fn finish(db: &mut Db, op: &FileOp, d: &Detail, copied: bool) -> DbResult<()> {
     let uid = op.asset_uid.clone().unwrap_or_default();
@@ -218,9 +225,7 @@ fn finish(db: &mut Db, op: &FileOp, d: &Detail, copied: bool) -> DbResult<()> {
             db.add_file_op(&FileOp { kind: "recycle".into(), root_id: op.root_id, rel_path: op.rel_path.clone(), asset_uid: Some(uid.clone()), size: op.size, mtime: op.mtime, state: "pending".into(), ..Default::default() })?;
         }
         if d.copy && from.as_ref().is_some_and(|r| r.kind == RootKind::Linked && !r.explicit_only) {
-            db.conn
-                .execute("INSERT INTO forgotten_files(root_id, rel_path, size, mtime) VALUES(?, ?, ?, ?) ON CONFLICT(root_id, rel_path) DO UPDATE SET size = excluded.size, mtime = excluded.mtime", rusqlite::params![op.root_id, op.rel_path, op.size.unwrap_or(0), op.mtime])
-                .map_err(|e| e.to_string())?;
+            forget(db, op.root_id, &op.rel_path, op.size.unwrap_or(0), op.mtime)?;
         }
         db.remove_file_op(op.id)
     })
@@ -421,17 +426,23 @@ pub fn to_folder(db: &mut Db, ids: &[AssetId], dir: &Path, style: SuffixStyle) -
         if from.id == root.id && parent_of(&a.rel_path) == dir_rel {
             continue;
         }
-        let suffixes: Vec<(String, String)> = followers(db, id)?.into_iter().map(|(_, s, r)| (s, r)).collect();
-        let rel = free_in_dir_with(db, root.id, &dir_rel, &a.name, None, style, &suffixes)?;
-        match move_item(db, id, root.id, &rel, Mode::Move, None, base_of(&rel)) {
-            Ok(()) => {
-                bring_members(db, id, root.id, &rel, Mode::Move, None, &mut out.problems, &|db, dir, name| free_in_dir(db, root.id, dir, name, None, style))?;
-                out.moved.push(id);
-            }
-            Err(e) => out.problems.push(e),
-        }
+        to_dir(db, id, &a.name, root.id, &dir_rel, style, &mut out)?;
     }
     Ok(out)
+}
+
+/// Moves an item's file, and those grouped into it, into the directory `dir` of the location `root`.
+fn to_dir(db: &mut Db, id: AssetId, name: &str, root: i64, dir: &str, style: SuffixStyle, out: &mut Outcome) -> DbResult<()> {
+    let suffixes: Vec<(String, String)> = followers(db, id)?.into_iter().map(|(_, s, r)| (s, r)).collect();
+    let rel = free_in_dir_with(db, root, dir, name, None, style, &suffixes)?;
+    match move_item(db, id, root, &rel, Mode::Move, None, base_of(&rel)) {
+        Ok(()) => {
+            bring_members(db, id, root, &rel, Mode::Move, None, &mut out.problems, &|db, dir, name| free_in_dir(db, root, dir, name, None, style))?;
+            out.moved.push(id);
+        }
+        Err(e) => out.problems.push(e),
+    }
+    Ok(())
 }
 
 /// Rename a linked item's file in place to match its name, in a location set to organize files.
@@ -575,10 +586,9 @@ fn rewrite_dir_rows(db: &mut Db, from_root: i64, from_rel: &str, to_root: i64, t
         };
         if !frows.is_empty() {
             db.conn.execute(&format!("DELETE FROM forgotten_files WHERE root_id = ? AND {BELOW}"), rusqlite::params![from_root, below]).map_err(|e| e.to_string())?;
-            let mut ins = db.conn.prepare_cached("INSERT INTO forgotten_files(root_id, rel_path, size, mtime) VALUES(?, ?, ?, ?) ON CONFLICT(root_id, rel_path) DO UPDATE SET size = excluded.size, mtime = excluded.mtime").map_err(|e| e.to_string())?;
             for (rel, size, mtime) in &frows {
                 if let Some(rest) = rel.strip_prefix(&prefix) {
-                    ins.execute(rusqlite::params![to_root, join(to_rel, rest), size, mtime]).map_err(|e| e.to_string())?;
+                    forget(db, to_root, &join(to_rel, rest), *size, *mtime)?;
                 }
             }
         }
@@ -680,6 +690,49 @@ fn prune_empty_under(root_path: &Path, dir: &Path) -> Vec<String> {
     removed
 }
 
+/// The files of a folder that aren't an item's: ones the library was told to forget, and ones it doesn't list. Those waiting for the Recycle Bin are left to it, and what can't go along is said in `problems`.
+fn other_files(db: &Db, root: &Root, dir: &str, problems: &mut Vec<String>) -> DbResult<Vec<String>> {
+    let going: std::collections::HashSet<String> = db.file_ops(Some("recycle"), Some("pending"), i64::MAX)?.into_iter().filter(|op| op.root_id == root.id).map(|op| op.rel_path).collect();
+    let mut out = Vec::new();
+    let mut walk = walkdir::WalkDir::new(filesystem::db_to_abs(&root.path, dir)).follow_links(false).into_iter();
+    while let Some(entry) = walk.next() {
+        let entry = match entry {
+            Ok(e) => e,
+            Err(e) => {
+                problems.push(format!("Part of \"{dir}\" wasn't moved: {e}"));
+                continue;
+            }
+        };
+        let rel = filesystem::rel_to_db(entry.path().strip_prefix(&root.path).unwrap_or(entry.path()));
+        if entry.file_type().is_dir() {
+            // it may be open, and copied file by file it could come out broken
+            if rel.ends_with(LIBRARY_SUFFIX) {
+                problems.push(format!("\"{rel}\" wasn't moved because it is a library."));
+                walk.skip_current_dir();
+            }
+        } else if !entry.file_type().is_file() {
+            problems.push(format!("\"{rel}\" wasn't moved because it is a link."));
+        } else if !going.contains(&rel) && db.asset_at(root.id, &rel).is_none() {
+            out.push(rel);
+        }
+    }
+    Ok(out)
+}
+
+/// Moves a file that isn't an item's to another drive. One the library was told to forget (`forgotten`: its size and time then) stays forgotten there.
+fn move_other(db: &mut Db, from: &Root, rel: &str, to: &Root, to_rel: &str, forgotten: Option<(i64, Option<i64>)>) -> DbResult<()> {
+    let (src, dst) = (filesystem::db_to_abs(&from.path, rel), filesystem::db_to_abs(&to.path, to_rel));
+    let copied = filesystem::stat(&src).and_then(|st| store::disk::copy_verified(&src, &dst).and_then(|_| Ok((st, filesystem::stat(&dst)?))));
+    let (st, there) = copied.map_err(|e| format!("\"{rel}\" wasn't moved: {e}"))?;
+    db.tx(|db| {
+        if crate::core::scan::is_forgotten(forgotten, &st) {
+            db.conn.execute("DELETE FROM forgotten_files WHERE root_id = ? AND rel_path = ?", rusqlite::params![from.id, rel]).map_err(|e| e.to_string())?;
+            forget(db, to.id, to_rel, there.size as i64, there.mtime)?;
+        }
+        store::journal::recycle_copied(db, from.id, rel, &st, to.id, to_rel)
+    })
+}
+
 /// Move a subfolder within a Full-access location or across two Full-access locations.
 pub fn move_dir(db: &mut Db, from_root: i64, from_rel: &str, to_root: i64, to_parent: &str, style: SuffixStyle) -> Result<(String, Vec<AssetId>, Vec<String>), Said> {
     let src_root = require_organize(db, from_root)?;
@@ -712,7 +765,7 @@ pub fn move_dir(db: &mut Db, from_root: i64, from_rel: &str, to_root: i64, to_pa
             Ok((to_rel, ids, vec![]))
         }
         Err(e) if crosses_devices(&e) => {
-            // cross-drive: mirror empty/non-empty dirs, move every top-level asset + companions with verification, then prune emptied source dirs
+            // cross-drive: mirror empty/non-empty dirs, move every top-level asset (what is in the trash too) + companions and then the files that aren't items with verification, then prune emptied source dirs
             std::fs::create_dir_all(&dst).map_err(|e| format!("Couldn't create destination folder: {e}"))?;
             let subdirs: Vec<String> = db.root_dirs(from_root)?.into_iter().map(|(p, _)| p).filter(|p| p == from_rel || p.starts_with(&format!("{from_rel}/"))).collect();
             let prefix = format!("{from_rel}/");
@@ -728,25 +781,39 @@ pub fn move_dir(db: &mut Db, from_root: i64, from_rel: &str, to_root: i64, to_pa
                 Ok(())
             })?;
             let below = below(from_rel);
+            // one grouped into an item elsewhere has nothing here to go along with
             let items: Vec<(AssetId, String)> = {
-                let mut st = db.conn.prepare(&format!("SELECT id, rel_path FROM assets WHERE root_id = ? AND {BELOW} AND part_of IS NULL AND deleted = 0")).map_err(|e| e.to_string())?;
-                let q = st.query_map(rusqlite::params![from_root, below], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|e| e.to_string())?;
+                let here = format!("root_id = ? AND {BELOW}");
+                let mut st = db.conn.prepare(&format!("SELECT id, rel_path FROM assets WHERE {here} AND (part_of IS NULL OR part_of NOT IN (SELECT id FROM assets WHERE {here}))")).map_err(|e| e.to_string())?;
+                let q = st.query_map(rusqlite::params![from_root, below, from_root, below], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|e| e.to_string())?;
                 q.filter_map(|r| r.ok()).collect()
             };
-            let mut moved = Vec::new();
-            let mut problems = Vec::new();
-            for (id, rel) in items {
+            let mut out = Outcome::default();
+            let others = other_files(db, &src_root, from_rel, &mut out.problems)?;
+            let mut forgotten = db.forgotten(from_root)?;
+            forgotten.extend(db.recycling(from_root)?);
+            let rest = items.into_iter().map(|(id, rel)| (Some(id), rel)).chain(others.into_iter().map(|rel| (None, rel)));
+            for (id, rel) in rest {
                 if db.root_away(&dst_root) {
-                    problems.push(format!("The rest of \"{name}\" wasn't moved because {} is offline.", label_of(&dst_root)));
+                    out.problems.push(format!("The rest of \"{name}\" wasn't moved because {} is offline.", label_of(&dst_root)));
                     break;
                 }
-                let sub = parent_of(&rel).strip_prefix(&prefix).unwrap_or("");
-                let target_dir = filesystem::db_to_abs(&dst_root.path, &join(&to_rel, sub));
-                let _ = std::fs::create_dir_all(&target_dir);
-                let out = to_folder(db, &[id], &target_dir, style)?;
-                moved.extend(out.moved);
-                problems.extend(out.problems);
+                let new_rel = join(&to_rel, rel.strip_prefix(&prefix).unwrap_or(&rel));
+                let Some(id) = id else {
+                    if let Err(e) = move_other(db, &src_root, &rel, &dst_root, &new_rel, forgotten.get(&rel).copied()) {
+                        out.problems.push(e);
+                    }
+                    continue;
+                };
+                let Some(a) = db.asset(id)? else { continue };
+                // nothing is left to move of one in the trash whose file is gone
+                if a.deleted && !Path::new(&a.abs_path).exists() {
+                    continue;
+                }
+                let _ = std::fs::create_dir_all(filesystem::db_to_abs(&dst_root.path, parent_of(&new_rel)));
+                to_dir(db, id, &a.name, to_root, parent_of(&new_rel), style, &mut out)?;
             }
+            let Outcome { moved, problems, .. } = out;
             if problems.is_empty() {
                 store::journal::remove_when_empty(db, from_root, from_rel)?;
                 let gone = prune_empty_under(Path::new(&src_root.path), &src);

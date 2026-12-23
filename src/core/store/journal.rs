@@ -69,23 +69,35 @@ fn prepare_recycle(db: &Db, op: &FileOp) -> Result<Recycle, String> {
     Ok(Recycle::Now(path))
 }
 
-/// What a recycle op is told besides: the folder of a location its files were moved out of to another drive, which goes once it is empty.
+/// What a recycle op is told besides.
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 struct RecycleDetail {
+    /// The folder of a location its files were moved out of to another drive, which goes once it is empty.
     emptied: Option<String>,
+    /// For a file that was no item's, the location holding its copy, at the op's `dest`.
+    copy_in: Option<i64>,
+}
+
+fn detail_of(op: &FileOp) -> RecycleDetail {
+    op.detail.as_deref().and_then(|d| serde_json::from_str(d).ok()).unwrap_or_default()
+}
+
+/// Queues for the Recycle Bin a file that was no item's, once its verified copy is in the location `to`.
+pub(super) fn recycle_copied(db: &Db, root: i64, rel: &str, st: &filesystem::FileStat, to: i64, to_rel: &str) -> DbResult<()> {
+    let detail = serde_json::to_string(&RecycleDetail { copy_in: Some(to), ..Default::default() }).map_err(|e| e.to_string())?;
+    db.add_file_op(&FileOp { kind: "recycle".into(), root_id: root, rel_path: rel.into(), dest: Some(to_rel.into()), size: Some(st.size as i64), mtime: st.mtime, state: "pending".into(), detail: Some(detail), ..Default::default() }).map(|_| ())
 }
 
 /// The files of `rel`, a folder moved to another drive, are only copied so far: with the last of them the folder goes too.
 pub fn remove_when_empty(db: &Db, root: i64, rel: &str) -> DbResult<()> {
-    let detail = serde_json::to_string(&RecycleDetail { emptied: Some(rel.to_string()) }).map_err(|e| e.to_string())?;
-    let sql = format!("UPDATE file_ops SET detail = ? WHERE kind = 'recycle' AND state = 'pending' AND root_id = ? AND {BELOW}");
-    db.conn.execute(&sql, rusqlite::params![detail, root, below(rel)]).map(|_| ()).map_err(|e| e.to_string())
+    let sql = format!("UPDATE file_ops SET detail = json_set(COALESCE(detail, '{{}}'), '$.emptied', ?) WHERE kind = 'recycle' AND state = 'pending' AND root_id = ? AND {BELOW}");
+    db.conn.execute(&sql, rusqlite::params![rel, root, below(rel)]).map(|_| ()).map_err(|e| e.to_string())
 }
 
 /// Removes the folders a recycled file leaves empty, up to the one that was moved. Returns whether any went.
 fn remove_emptied(db: &Db, op: &FileOp) -> DbResult<bool> {
-    let Some(top) = op.detail.as_deref().and_then(|d| serde_json::from_str::<RecycleDetail>(d).ok()).and_then(|d| d.emptied) else { return Ok(false) };
+    let Some(top) = detail_of(op).emptied else { return Ok(false) };
     let Some(root) = db.root(op.root_id).filter(|r| r.kind == RootKind::Linked) else { return Ok(false) };
     let mut gone = false;
     let mut at = op.rel_path.as_str();
@@ -100,9 +112,13 @@ fn remove_emptied(db: &Db, op: &FileOp) -> DbResult<bool> {
     Ok(gone)
 }
 
-/// Deletes a file the Recycle Bin can't take, when its item was moved to another drive and the file there still holds the same. Returns whether it did: what a purge left is the only copy and stays.
+/// Deletes a file the Recycle Bin can't take, when it was moved to another drive and the file there still holds the same. Returns whether it did: what a purge left is the only copy and stays.
 fn delete_moved(db: &Db, op: &FileOp, path: &Path) -> Result<bool, String> {
-    let Some(own) = op.asset_uid.as_deref().and_then(|u| db.asset_by_uid(u)).and_then(|id| db.abs_path(id)) else { return Ok(false) };
+    let copy = match detail_of(op).copy_in {
+        Some(to) => db.root(to).zip(op.dest.as_deref()).map(|(r, rel)| filesystem::db_to_abs(&r.path, rel)),
+        None => op.asset_uid.as_deref().and_then(|u| db.asset_by_uid(u)).and_then(|id| db.abs_path(id)),
+    };
+    let Some(own) = copy else { return Ok(false) };
     // two locations can lead to one file
     if same_file(&own, path) || !holds_same(&own, path) {
         return Ok(false);
