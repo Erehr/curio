@@ -27,7 +27,6 @@ use crate::core::import::managed_root;
 use crate::core::library::paths::LibraryPaths;
 use crate::core::system::logging;
 use crate::core::model::{AssetId, Placement};
-use crate::core::store::disk::link_or_copy;
 use crate::core::store::disk::rename_no_clobber;
 use crate::core::store::placing::move_dir;
 use crate::core::store::disk::exists;
@@ -484,29 +483,6 @@ pub fn write_in(bytes: &[u8], dest: &Path) -> io::Result<()> {
         let _ = std::fs::remove_file(&tmp);
     }
     res
-}
-
-/// After an item's file was rewritten under its own path (replace, turn, saved frame), make its other placements entries of the new file again: each is swapped for a fresh link (or copy) in one rename, so it is never missing. Returns how many were renewed.
-pub fn relink(db: &Db, paths: &LibraryPaths, asset: AssetId) -> DbResult<usize> {
-    let primary: String = db.conn.query_row("SELECT rel_path FROM assets WHERE id = ?", [asset], |r| r.get(0)).map_err(|_| format!("no item {asset}"))?;
-    let main = abs(paths, &primary);
-    let Some(key) = filesystem::file_key(&main) else { return Ok(0) };
-    let mut n = 0;
-    for p in db.placements_of(asset)?.into_iter().filter(|p| p.rel_path != primary) {
-        let at = abs(paths, &p.rel_path);
-        if filesystem::file_key(&at).as_deref() == Some(key.as_str()) {
-            continue;
-        }
-        let tmp = PathBuf::from(format!("{}.relinking", at.display()));
-        let _ = std::fs::remove_file(&tmp);
-        let res = link_or_copy(&main, &tmp, p.linked).and_then(|_| std::fs::rename(&tmp, &at));
-        if let Err(e) = res {
-            let _ = std::fs::remove_file(&tmp);
-            return Err(format!("renewing {}: {e}", p.rel_path));
-        }
-        n += 1;
-    }
-    Ok(n)
 }
 
 pub fn abs(paths: &LibraryPaths, rel: &str) -> PathBuf {

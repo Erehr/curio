@@ -4,7 +4,6 @@ use std::collections::HashSet;
 use std::io;
 use std::path::{Path, PathBuf};
 use crate::core::db::{fold_path, Db, DbResult};
-use crate::core::system::filesystem;
 use crate::core::library::paths::LibraryPaths;
 use crate::core::system::logging;
 use crate::core::model::{AssetId, Availability, Placement};
@@ -29,7 +28,7 @@ use crate::core::store::placing::relocate_to;
 use crate::core::store::TRASH_DIR;
 use crate::core::store::parent_of;
 use crate::core::store::placing::unplace;
-use crate::core::store::disk::link_or_copy;
+use crate::core::store::disk::swap_entry;
 use crate::core::store::disk::same_file;
 use crate::core::store::abs;
 use crate::core::store::SuffixStyle;
@@ -77,7 +76,7 @@ fn renew(db: &mut Db, paths: &LibraryPaths, asset: AssetId, src: &Path, p: &Plac
         _ => false,
     };
     if edited {
-        match crate::core::store::journal::replace_with(db, asset, &at) {
+        match crate::core::store::journal::replace_own(db, asset, &at, vec![]) {
             Ok(()) => {
                 logging::info(&format!("{} was saved in the library's store; its location file now has the change", p.rel_path));
                 return Ok(());
@@ -85,14 +84,7 @@ fn renew(db: &mut Db, paths: &LibraryPaths, asset: AssetId, src: &Path, p: &Plac
             Err(e) => logging::warn(&format!("{} was saved in the library's store, but its location file can't take the change ({e}); the edited file goes to the Recycle Bin", p.rel_path)),
         }
     }
-    let tmp = PathBuf::from(format!("{}.relinking", at.display()));
-    let _ = std::fs::remove_file(&tmp);
-    let linked = link_or_copy(src, &tmp, links).map_err(|e| format!("renewing {}: {e}", p.rel_path))?;
-    let swap = if edited { filesystem::to_recycle_bin(&at) } else { Ok(()) }.and_then(|_| std::fs::rename(&tmp, &at).map_err(|e| e.to_string()));
-    if let Err(e) = swap {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(format!("renewing {}: {e}", p.rel_path));
-    }
+    let linked = swap_entry(src, &at, links, edited).map_err(|e| format!("renewing {}: {e}", p.rel_path))?;
     if linked != p.linked {
         db.set_placement_linked(p.id, linked)?;
     }
@@ -400,9 +392,12 @@ pub fn sync(db: &mut Db, paths: &LibraryPaths, links: bool, style: SuffixStyle, 
         db.clear_store_dirty(0)?;
         out.problems.extend(sync_folders(db, paths)?.into_iter().map(|p| (0, p)));
     }
+    let renewing = crate::core::store::journal::renewing_items(db)?;
     for id in &ids {
         db.clear_store_dirty(*id)?;
-        match sync_item(db, paths, *id, links, style) {
+        // a replaced item's entries first: whichever is moved or linked next has to have the new file
+        let renewed = if renewing.contains(id) { crate::core::store::journal::renew_entries(db, paths, *id) } else { Ok(()) };
+        match renewed.and_then(|_| sync_item(db, paths, *id, links, style)) {
             Ok(true) => {
                 // the files grouped into it follow its entries
                 let members: Vec<AssetId> = db.members_of(*id)?.into_iter().map(|p| p.id).collect();

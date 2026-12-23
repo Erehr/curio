@@ -66,7 +66,7 @@ impl Db {
 
     pub fn file_op_counts(&self) -> DbResult<(i64, i64)> {
         self.conn
-            .query_row("SELECT COUNT(*) FILTER (WHERE state <> 'failed'), COUNT(*) FILTER (WHERE state = 'failed') FROM file_ops", [], |r| Ok((r.get(0)?, r.get(1)?)))
+            .query_row("SELECT COUNT(*) FILTER (WHERE state NOT IN ('failed', 'renewing')), COUNT(*) FILTER (WHERE state = 'failed') FROM file_ops", [], |r| Ok((r.get(0)?, r.get(1)?)))
             .map_err(e)
     }
 
@@ -77,6 +77,11 @@ impl Db {
 
     pub fn set_file_op_state(&self, id: i64, state: &str, error: Option<&str>) -> DbResult<()> {
         self.conn.execute("UPDATE file_ops SET state = ?, error = ? WHERE id = ?", params![state, error, id]).map_err(e)?;
+        Ok(())
+    }
+
+    pub fn set_file_op_detail(&self, id: i64, detail: &str) -> DbResult<()> {
+        self.conn.execute("UPDATE file_ops SET detail = ? WHERE id = ?", params![detail, id]).map_err(e)?;
         Ok(())
     }
 

@@ -114,6 +114,20 @@ pub fn link_or_copy(src: &Path, dest: &Path, links: bool) -> io::Result<bool> {
     Ok(false)
 }
 
+/// Makes `at` an entry of `src` in one rename, so it is never missing; the file there goes to the Recycle Bin first when `recycle`. Returns whether it is a link.
+pub(super) fn swap_entry(src: &Path, at: &Path, links: bool, recycle: bool) -> Result<bool, String> {
+    let tmp = PathBuf::from(format!("{}.relinking", at.display()));
+    let _ = std::fs::remove_file(&tmp);
+    let linked = link_or_copy(src, &tmp, links).map_err(|e| e.to_string())?;
+    let mut recycled = false;
+    let swapped = if recycle { filesystem::to_recycle_bin(at).inspect(|_| recycled = true) } else { Ok(()) }.and_then(|_| std::fs::rename(&tmp, at).map_err(|e| e.to_string()));
+    // with nothing at `at` any more the new entry stays beside it, where the next look at the store finds it
+    if swapped.is_err() && !recycled {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    swapped.map(|_| linked)
+}
+
 /// Copies a file with the date it was changed, which `std::fs::copy` leaves out on Linux.
 pub fn copy_dated(src: &Path, dest: &Path) -> io::Result<()> {
     std::fs::copy(src, dest)?;

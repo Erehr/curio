@@ -447,6 +447,7 @@ fn follow_files(db: &mut Db, paths: &LibraryPaths, root: i64, mut known: Vec<Pla
     if touched_assets.is_empty() {
         return Ok(());
     }
+    let renewing = store::journal::renewing_entries(db)?;
     if full_scan {
         let mut by_asset: HashMap<AssetId, Vec<Placement>> = HashMap::with_capacity(touched_assets.len());
         for p in known {
@@ -460,7 +461,7 @@ fn follow_files(db: &mut Db, paths: &LibraryPaths, root: i64, mut known: Vec<Pla
         for asset in touched_assets {
             let Some(snap) = snaps.get(&asset) else { continue };
             let all = by_asset.get(&asset).map(Vec::as_slice).unwrap_or(&[]);
-            match follow_content_with(db, paths, asset, snap, all, disk, links) {
+            match follow_content_with(db, paths, asset, snap, all, disk, &renewing, links) {
                 Ok(true) => out.changed.push(asset),
                 Ok(false) => {}
                 Err(e) => out.problems.push(e),
@@ -478,7 +479,7 @@ fn follow_files(db: &mut Db, paths: &LibraryPaths, root: i64, mut known: Vec<Pla
                     }
                 }
             }
-            match follow_content_with(db, paths, asset, &snap, &all, disk, links) {
+            match follow_content_with(db, paths, asset, &snap, &all, disk, &renewing, links) {
                 Ok(true) => out.changed.push(asset),
                 Ok(false) => {}
                 Err(e) => out.problems.push(e),
@@ -488,9 +489,10 @@ fn follow_files(db: &mut Db, paths: &LibraryPaths, root: i64, mut known: Vec<Pla
     Ok(())
 }
 
-/// An item whose linked placements no longer share one file (an editor saved one by replacing it): the one replaced wins, the newest of several, and the others become links to it, their old files going to the Recycle Bin. An item edited in place gets its size, date and thumbnail renewed.
-fn follow_content_with(db: &mut Db, paths: &LibraryPaths, asset: AssetId, a: &AssetSnap, all: &[Placement], disk: &HashMap<String, OnDisk>, links: bool) -> DbResult<bool> {
-    let here: Vec<&Placement> = all.iter().filter(|p| disk.contains_key(&p.rel_path)).collect();
+/// An item whose linked placements no longer share one file (an editor saved one by replacing it): the one replaced wins, the newest of several, and the others become links to it, their old files going to the Recycle Bin. An item edited in place gets its size, date and thumbnail renewed. The entries `renewing` say nothing: they still have the file before Curio replaced it.
+#[allow(clippy::too_many_arguments)]
+fn follow_content_with(db: &mut Db, paths: &LibraryPaths, asset: AssetId, a: &AssetSnap, all: &[Placement], disk: &HashMap<String, OnDisk>, renewing: &HashSet<i64>, links: bool) -> DbResult<bool> {
+    let here: Vec<&Placement> = all.iter().filter(|p| disk.contains_key(&p.rel_path) && !renewing.contains(&p.id)).collect();
     if !a.in_store {
         if here.iter().any(|p| disk[&p.rel_path].size != a.size || (p.linked && disk[&p.rel_path].key != a.file_key)) {
             db.mark_store_dirty(&[asset])?;
@@ -505,15 +507,7 @@ fn follow_content_with(db: &mut Db, paths: &LibraryPaths, asset: AssetId, a: &As
         let src = store::abs(paths, &winner.rel_path);
         let wkey = disk[&winner.rel_path].key.clone();
         for p in linked.iter().filter(|p| disk[&p.rel_path].key != wkey) {
-            let at = store::abs(paths, &p.rel_path);
-            let tmp = PathBuf::from(format!("{}.relinking", at.display()));
-            let _ = std::fs::remove_file(&tmp);
-            store::disk::link_or_copy(&src, &tmp, links).map_err(|e| format!("{}: {e}", p.rel_path))?;
-            if let Err(e) = filesystem::to_recycle_bin(&at) {
-                let _ = std::fs::remove_file(&tmp);
-                return Err(format!("{}: {e}", p.rel_path));
-            }
-            std::fs::rename(&tmp, &at).map_err(|e| format!("{}: {e}", p.rel_path))?;
+            store::disk::swap_entry(&src, &store::abs(paths, &p.rel_path), links, true).map_err(|e| format!("{}: {e}", p.rel_path))?;
         }
         logging::info(&format!("{} was replaced outside Curio; its other folders now have the new file", winner.rel_path));
         let w = &disk[&winner.rel_path];
@@ -523,7 +517,7 @@ fn follow_content_with(db: &mut Db, paths: &LibraryPaths, asset: AssetId, a: &As
         })?;
         return Ok(true);
     }
-    let Some(primary) = disk.get(&a.rel_path) else { return Ok(false) };
+    let Some(primary) = disk.get(&a.rel_path).filter(|_| here.is_empty() || here.iter().any(|p| p.rel_path == a.rel_path)) else { return Ok(false) };
     let moved = primary.key.is_some() && a.file_key.is_some() && primary.key != a.file_key;
     if primary.size == a.size && primary.mtime == a.mtime && a.status == Availability::Ok && !moved {
         return Ok(false);

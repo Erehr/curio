@@ -84,6 +84,10 @@ pub(super) fn run_maintenance(db: &mut Db, ctx: &Ctx, compact: bool) -> DbResult
     }
     clean_tmp(&ctx.paths.tmp);
     ctx.uploads.tidy(&ctx.paths);
+    // held open for longer than the store goes on trying, on a server perhaps for weeks before the library opens again
+    if let Err(e) = crate::core::store::journal::renew_waiting(db, &ctx.paths) {
+        logging::warn(&e);
+    }
     let stored = thumbs::remove_stored_previews(&ctx.paths.previews);
     if stored > 0 {
         logging::info(&format!("removed {stored} viewer previews kept on disk by earlier versions"));

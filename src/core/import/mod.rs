@@ -198,22 +198,19 @@ fn import_one_inner(db: &mut Db, paths: &LibraryPaths, src: Incoming, name: &str
         store::Target::Existing(p) if clash == OnClash::Skip => return Ok((p.asset_id, Outcome::Skipped)),
         store::Target::Existing(p) => {
             match src {
-                Incoming::File(f) | Incoming::VerifiedFile(f) | Incoming::Linked(f) => crate::core::store::journal::replace_with(db, p.asset_id, f)?,
+                Incoming::File(f) | Incoming::VerifiedFile(f) | Incoming::Linked(f) => crate::core::store::journal::replace_with(db, paths, p.asset_id, f)?,
                 Incoming::Moved(f) => {
-                    crate::core::store::journal::replace_with(db, p.asset_id, f)?;
+                    crate::core::store::journal::replace_with(db, paths, p.asset_id, f)?;
                     let _ = std::fs::remove_file(f);
                 }
                 Incoming::Bytes(b) => {
                     let tmp = paths.tmp.join(format!("incoming-{}", fastrand::u64(..)));
                     std::fs::create_dir_all(&paths.tmp).map_err(|e| e.to_string())?;
                     std::fs::write(&tmp, b).map_err(|e| e.to_string())?;
-                    let r = crate::core::store::journal::replace_with(db, p.asset_id, &tmp);
+                    let r = crate::core::store::journal::replace_with(db, paths, p.asset_id, &tmp);
                     let _ = std::fs::remove_file(&tmp);
                     r?
                 }
-            }
-            if let Err(e) = store::relink(db, paths, p.asset_id) {
-                crate::core::system::logging::warn(&e);
             }
             if let Some(t) = &thumb {
                 db.tx(|db| apply_thumb(db, p.asset_id, t))?;

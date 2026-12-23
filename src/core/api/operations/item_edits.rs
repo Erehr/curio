@@ -347,13 +347,7 @@ pub(super) fn item_rotate_file(c: &Ctx, p: RotateFile) -> ApiResult {
     }
     let turns = p.turns.unwrap_or(1);
     job_for(c, FILE_WAIT, move |db, ctx| {
-        let a = db.asset(id)?.ok_or("not found")?;
-        let path = PathBuf::from(&a.abs_path);
-        let (w, h) = crate::core::images::rotate::rotate_in_place(&path, &a.ext, turns)?;
-        let st = crate::core::system::filesystem::stat(&path).map_err(|e| e.to_string())?;
-        db.file_rewritten(id, Some((w as i64, h as i64)), st.size as i64, st.mtime)?;
-        // the turned picture is a new file under the old name; the item's other folders get it too
-        crate::core::store::relink(db, &ctx.paths, id)?;
+        crate::core::store::journal::rewrite_with(db, &ctx.paths, id, |a| crate::core::images::rotate::rotate_in_place(std::path::Path::new(&a.abs_path), &a.ext, turns))?;
         Ok(((), Changed::files(&[id])))
     })?;
     Ok(done())
@@ -398,11 +392,7 @@ pub(super) fn item_replace_file(c: &Ctx, p: ReplaceFile) -> ApiResult {
         _ => return Err(bad("Give either `path` or `data`")),
     };
     let out = job_for(c, FILE_WAIT, move |db, ctx| {
-        let res = (|| -> Result<(), String> {
-            crate::core::store::journal::replace_with(db, id, &from)?;
-            crate::core::store::relink(db, &ctx.paths, id)?;
-            Ok(())
-        })();
+        let res = crate::core::store::journal::replace_with(db, &ctx.paths, id, &from);
         if temporary {
             let _ = std::fs::remove_file(&from);
         }

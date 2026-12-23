@@ -358,13 +358,7 @@ impl Library {
                 problems.push(format!("{n} unfinished file {} recorded {whence} skipped. See Settings › Storage & backup.", if n == 1 { "operation" } else { "operations" }));
             }
         }
-        let mut replaced = crate::core::store::journal::recover_replaces(&mut db);
-        // a replace cut short before its item's other folders were renewed renews them now
-        for id in &replaced {
-            if let Err(e) = crate::core::store::relink(&db, &paths, *id) {
-                logging::warn(&e);
-            }
-        }
+        let mut replaced = crate::core::store::journal::recover_replaces(&mut db, &paths);
         replaced.extend(crate::core::store::recovery::recover(&mut db, &paths));
         crate::core::import::uploads::recover(&db, &paths);
         if !crate::core::store::recovery::unknown_pending(&db).is_empty() {
@@ -952,7 +946,7 @@ impl Library {
 /// Whether an item has a queued store rename/move or an active file operation on disk.
 fn file_in_motion(db: &Db, id: AssetId, uid: &str) -> bool {
     db.conn.query_row("SELECT EXISTS(SELECT 1 FROM store_dirty WHERE asset_id = ?)", [id], |r| r.get::<_, bool>(0)).unwrap_or(false)
-        || db.conn.query_row("SELECT EXISTS(SELECT 1 FROM file_ops WHERE asset_uid = uid_bytes(?) AND state <> 'failed')", [uid], |r| r.get::<_, bool>(0)).unwrap_or(false)
+        || db.conn.query_row("SELECT EXISTS(SELECT 1 FROM file_ops WHERE asset_uid = uid_bytes(?) AND state NOT IN ('failed', 'renewing'))", [uid], |r| r.get::<_, bool>(0)).unwrap_or(false)
 }
 
 impl Drop for Library {

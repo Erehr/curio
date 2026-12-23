@@ -730,7 +730,7 @@ pub struct FileOp {
     pub asset_uid: Option<String>,
     pub size: Option<i64>,
     pub mtime: Option<i64>,
-    /// `pending`, `copying` or `staged` (replace), `failed`
+    /// `pending`, `failed`, or of a replace `copying`, `staged` and `renewing`
     pub state: String,
     pub error: Option<String>,
     pub created_at: i64,
