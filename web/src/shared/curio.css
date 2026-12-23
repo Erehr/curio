@@ -20,6 +20,8 @@ code, kbd { font-family: inherit; }
 .ico { flex: none; display: inline-block; vertical-align: middle; }
 
 html.overlay-scroll, html.overlay-scroll * { scrollbar-width: none; }
+/* web views on phones may not know scrollbar-width */
+html.overlay-scroll ::-webkit-scrollbar { display: none; }
 .ov-thumb { position: fixed; z-index: 5000; display: none; background: transparent; opacity: 0; pointer-events: none; transition: opacity var(--anim); }
 .ov-thumb::after { content: ''; position: absolute; border-radius: calc(4px * var(--r)); background: color-mix(in srgb, var(--text) 18%, transparent); }
 .ov-thumb.ov-y { width: round(0.64rem, 1px); }

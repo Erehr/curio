@@ -8,6 +8,12 @@
 }
 /* the pointer a tap leaves behind would keep a tooltip up */
 @media (hover: none) { .p-tooltip { display: none !important; } }
+/* and a button lit as if it were on */
+@media (hover: none) {
+  .icon-btn:hover:not(.on, .accent) { color: var(--text-muted); }
+  .icon-btn:hover:not(.on) { background: transparent; }
+  .icon-btn:active:not(.on) { background: var(--hover); }
+}
 
 /* the toolbar's icons and the filters' start and end where the cards do, the room around them reaching further out */
 html.phone .top-zone { position: relative; justify-content: flex-end; gap: 0; padding: 0.28rem calc(var(--pane-pad) - (var(--control-h) - 1.26rem) / 2); }
