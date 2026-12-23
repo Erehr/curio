@@ -125,7 +125,7 @@ fn held(place: &Place) -> bool {
 /// Sets what is kept of a library. With `Off` the copy is deleted, and what was kept of it.
 pub(crate) fn set(place: &Place, keep: Keep, locations: bool) -> R<()> {
     network::change(|n| {
-        n.library_mut(place).ok_or("This library is no longer in the list")?.set_keep(keep, locations);
+        n.library_mut(place).ok_or(network::GONE)?.set_keep(keep, locations);
         Ok(())
     })?;
     if keep != Keep::Off {

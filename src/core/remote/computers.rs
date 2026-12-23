@@ -2,7 +2,9 @@
 
 use std::path::Path;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
+use parking_lot::Mutex;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -44,6 +46,20 @@ pub(crate) async fn refresh(link: impl Fn(&Computer) -> Arc<Link>) -> Result<(Pr
         });
     }
     Ok((out, changed))
+}
+
+/// How often reading the list of libraries has the computers asked for what changed there: one may have been renamed, shared or taken back.
+const ASK_AGAIN: Duration = Duration::from_secs(60);
+
+/// Whether it is time to ask them again; the caller then does.
+pub(crate) fn due() -> bool {
+    static LAST: Mutex<Option<Instant>> = Mutex::new(None);
+    let mut last = LAST.lock();
+    if last.is_some_and(|t| t.elapsed() < ASK_AGAIN) || network::load().computers.is_empty() {
+        return false;
+    }
+    *last = Some(Instant::now());
+    true
 }
 
 /// Whether the library of `place` is still there to open, or a copy of it here; notes what else its computer shares now, and answers whether that changed the list.

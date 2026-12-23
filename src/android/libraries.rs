@@ -1,34 +1,22 @@
 //! The libraries of the person's computers in the app, and those computers (`core::remote::computers` does the work).
 
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
 
-use parking_lot::Mutex;
 use serde_json::{json, Value};
 use tauri::{Emitter, Manager};
 
 use crate::android::{phone, App};
 use crate::core::api::ApiError;
-use crate::core::remote::client::Link;
 use crate::core::remote::computers::{self, ask, Change, Problems};
-use crate::core::remote::network::{self, Computer, Place};
-use crate::core::system::{app_dirs, logging};
-
-/// How often reading the list has the computers asked for what changed there.
-const ASK_AGAIN: Duration = Duration::from_secs(60);
+use crate::core::remote::network::{self, Place};
+use crate::core::system::app_dirs;
 
 fn announce_list(app: &tauri::AppHandle) {
     let _ = app.emit("event", json!({"name": "library.listChanged"}));
 }
 
 async fn refresh(app: &tauri::AppHandle) -> Result<Problems, ApiError> {
-    // the open library's connection is of use for the others of that computer
-    let (door, open) = {
-        let state = app.state::<App>();
-        let open = state.open.lock().as_ref().map(|p| p.computer.clone());
-        (state.door.clone(), open)
-    };
-    let (problems, changed) = computers::refresh(move |c: &Computer| if open.as_ref() == Some(&c.id) { door.link(c) } else { Link::new(c) }).await?;
+    let (problems, changed) = computers::refresh(|c| app.state::<App>().link(c)).await?;
     if changed {
         announce_list(app);
     }
@@ -37,10 +25,7 @@ async fn refresh(app: &tauri::AppHandle) -> Result<Problems, ApiError> {
 
 #[tauri::command]
 pub(super) async fn library_list(app: tauri::AppHandle) -> Vec<Value> {
-    static LAST: Mutex<Option<Instant>> = Mutex::new(None);
-    let due = !LAST.lock().is_some_and(|t| t.elapsed() < ASK_AGAIN) && !network::load().computers.is_empty();
-    if due {
-        *LAST.lock() = Some(Instant::now());
+    if computers::due() {
         let app = app.clone();
         tauri::async_runtime::spawn(async move { refresh(&app).await });
     }
@@ -50,20 +35,13 @@ pub(super) async fn library_list(app: tauri::AppHandle) -> Vec<Value> {
 /// Shows this library, once its computer answers; until then the window stays on what it has. Answers the page to go to.
 #[tauri::command]
 pub(super) async fn open_library(app: tauri::AppHandle, path: String) -> Result<String, ApiError> {
-    let n = network::load();
-    let place = Place::of(Path::new(&path)).filter(|p| n.library(p).is_some()).ok_or("This library is no longer in the list")?;
-    let computer = n.computer(&place.computer).cloned().ok_or("This library is no longer in the list")?;
+    let place = Place::of(Path::new(&path)).ok_or(network::GONE)?;
+    let computer = network::load().there(&place)?.clone();
     let state = app.state::<App>();
-    let link = if state.open.lock().as_ref().is_some_and(|p| p.computer == place.computer) { state.door.link(&computer) } else { Link::new(&computer) };
-    if computers::still_shared(link, &computer, &place).await? {
+    if computers::still_shared(state.link(&computer), &computer, &place).await? {
         announce_list(&app);
     }
-    if let Err(e) = network::change(|n| {
-        n.current = Some(place.name());
-        Ok(())
-    }) {
-        logging::warn(&e);
-    }
+    network::note_current(&place);
     state.enter(Some(place));
     Ok(state.page())
 }
@@ -102,13 +80,8 @@ pub(super) fn tidy() {
 /// Saves items' files of the open library in the phone's Downloads. Answers how many.
 #[tauri::command]
 pub(super) async fn network_save(app: tauri::AppHandle, ids: Vec<i64>) -> Result<usize, ApiError> {
-    let (place, door) = {
-        let state = app.state::<App>();
-        let place = state.open.lock().clone().ok_or("No library is open")?;
-        (place, state.door.clone())
-    };
-    let computer = network::load().computer(&place.computer).cloned().ok_or("This library is no longer in the list")?;
-    let link = door.link(&computer);
+    let place = app.state::<App>().open.lock().clone().ok_or("No library is open")?;
+    let link = app.state::<App>().link(network::load().there(&place)?);
     for id in &ids {
         // each in a folder of its own, where its name is the only one
         let folder = saving().join(uuid::Uuid::new_v4().simple().to_string());

@@ -141,7 +141,7 @@ pub(crate) fn drop_gift(id: &str) -> Result<(), String> {
 pub(crate) fn send(id: &str, library: &Path, folder: Option<i64>, opened: Option<String>, on_clash: Option<String>) -> Result<(), String> {
     let dir = gift(id)?;
     let given: Given = read(&dir, "share.json").ok_or("These files are no longer there")?;
-    let place = Place::of(library).ok_or("This library is no longer in the list")?;
+    let place = Place::of(library).ok_or(network::GONE)?;
     let going = Going { library: place.name(), folder, opened: opened.filter(|_| folder.is_some()), on_clash, files: vec![Way::default(); given.files.len()] };
     save(&dir, &going)?;
     QUEUE.take_in(id, &given, &going);

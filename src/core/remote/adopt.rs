@@ -38,7 +38,7 @@ fn free_folder(base: &Path, name: &str, suffix: &str) -> PathBuf {
 /// Makes the library in a new folder of `base`, removes the copy and answers the folder.
 pub(crate) fn make_library(place: &Place, base: &Path) -> Result<PathBuf, ApiError> {
     let n = network::load();
-    let shared = n.library(place).ok_or("This library is no longer in the list")?;
+    let shared = n.library(place).ok_or(network::GONE)?;
     if shared.keep() != Keep::Everything {
         return Err(ApiError::said("not_whole", Said::new("errors.copy.notEverything", serde_json::Value::Null, "Only a copy of everything can become a library.")));
     }

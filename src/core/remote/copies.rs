@@ -146,7 +146,7 @@ pub(crate) fn keep(place: &Place, chosen: &[Chosen]) -> Result<bool, ApiError> {
         return Err(ApiError::new("bad_request", "Items, folders and smart folders can be kept, as `original` or `preview`"));
     }
     let on = network::change(|n| {
-        let l = n.library_mut(place).ok_or("This library is no longer in the list")?;
+        let l = n.library_mut(place).ok_or(network::GONE)?;
         let off = l.keep() == Keep::Off;
         if off {
             l.set_keep(Keep::Catalog, false);

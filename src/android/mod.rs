@@ -13,8 +13,9 @@ use parking_lot::Mutex;
 use serde_json::{json, Value};
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 
-use crate::core::remote::client::Door;
-use crate::core::remote::network::{self, Place};
+use crate::core::consts;
+use crate::core::remote::client::{Door, Link};
+use crate::core::remote::network::{self, Computer, Place};
 use crate::core::remote::sending;
 use crate::core::system::app_dirs::config_dir;
 use crate::core::system::logging;
@@ -41,8 +42,12 @@ impl App {
 
     /// The page for what is open.
     fn page(&self) -> String {
-        let place = self.open.lock().clone();
-        place.map_or("index.html".into(), |p| format!("index.html?{}", url::form_urlencoded::Serializer::new(String::new()).append_pair("network", &p.name()).append_pair("door", &self.door.address()).finish()))
+        self.open.lock().as_ref().map_or("index.html".into(), |p| self.door.page(p))
+    }
+
+    /// The connection to a computer, the open library's where that is the one.
+    fn link(&self, computer: &Computer) -> Arc<Link> {
+        self.door.link_or_new(computer, self.open.lock().as_ref())
     }
 
     /// Has the door lead to the computer of `place`, or nowhere.
@@ -127,14 +132,7 @@ fn run() {
 /// `invited` is a link another app gave to add a computer with, told once.
 #[tauri::command]
 fn startup() -> Value {
-    json!({
-        "invited": INVITED.lock().take(),
-        "frameSeconds": crate::core::consts::PLAYER_FRAME_SECONDS,
-        "ratioTolerance": crate::core::consts::RATIO_TOLERANCE,
-        "platform": std::env::consts::OS,
-        // a build between releases shows its commit after the version
-        "version": if env!("CURIO_BUILD").is_empty() { env!("CURIO_VERSION").to_string() } else { format!("{}+{}", env!("CURIO_VERSION"), env!("CURIO_BUILD")) },
-    })
+    consts::start_facts(json!({"invited": INVITED.lock().take(), "platform": std::env::consts::OS, "version": consts::build_version()}))
 }
 
 #[tauri::command]

@@ -346,9 +346,7 @@ pub(super) fn announce(app: &tauri::AppHandle, name: &'static str) {
 #[tauri::command]
 pub(super) async fn startup(state: tauri::State<'_, AppState>) -> R<serde_json::Value> {
     let cfg = load_config();
-    Ok(serde_json::json!({
-        "frameSeconds": crate::core::consts::PLAYER_FRAME_SECONDS,
-        "ratioTolerance": crate::core::consts::RATIO_TOLERANCE,
+    Ok(crate::core::consts::start_facts(serde_json::json!({
         "safeMode": state.opts.safe_mode,
         "libraries": cfg.libraries,
         "current": state.db_path.read().as_ref().and_then(|p| p.parent()).map(|p| p.to_path_buf()),
@@ -360,12 +358,11 @@ pub(super) async fn startup(state: tauri::State<'_, AppState>) -> R<serde_json::
         "warnings": state.lib.lock().as_ref().map(|l| l.warnings.clone()).unwrap_or_default().into_iter().chain(crate::core::system::app_dirs::problem().map(str::to_string)).collect::<Vec<_>>(),
         "platform": std::env::consts::OS,
         "mediaBase": MEDIA_BASE.get(),
-        // a build between releases shows its commit after the version
-        "version": if env!("CURIO_BUILD").is_empty() { env!("CURIO_VERSION").to_string() } else { format!("{}+{}", env!("CURIO_VERSION"), env!("CURIO_BUILD")) },
+        "version": crate::core::consts::build_version(),
         "configDir": config_dir(),
         "portable": crate::core::system::app_dirs::portable().is_some(),
         "materials": crate::desktop::system::material::materials(),
-    }))
+    })))
 }
 
 /// Releases deferred startup reconciliation once the window paints its first browse response for this library generation.

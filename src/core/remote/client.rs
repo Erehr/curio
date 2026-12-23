@@ -885,6 +885,16 @@ impl Door {
         format!("http://127.0.0.1:{}/{}", self.port, self.rooms.secret)
     }
 
+    /// The window's page for the library of `place`, which asks here.
+    pub(crate) fn page(&self, place: &Place) -> String {
+        format!("index.html?{}", url::form_urlencoded::Serializer::new(String::new()).append_pair("network", &place.name()).append_pair("door", &self.address()).finish())
+    }
+
+    /// The connection to a computer: the window's own where the library `open` in it is there too, of use for the others of that computer, else a new one.
+    pub(crate) fn link_or_new(&self, computer: &Computer, open: Option<&Place>) -> Arc<Link> {
+        if open.is_some_and(|p| p.computer == computer.id) { self.link(computer) } else { Link::new(computer) }
+    }
+
     pub(crate) fn link(&self, computer: &Computer) -> Arc<Link> {
         let mut links = self.rooms.links.lock();
         if let Some(l) = links.get(&computer.id).filter(|l| l.computer.lock().token == computer.token) {

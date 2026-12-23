@@ -90,6 +90,9 @@ impl Keep {
     }
 }
 
+/// Why nothing can be done with a library that isn't in the list.
+pub(crate) const GONE: &str = "This library is no longer in the list";
+
 /// Room for opened files when none was chosen.
 const CACHE: u64 = if cfg!(target_os = "android") { 1 << 30 } else { 5 << 30 };
 
@@ -139,6 +142,11 @@ impl Network {
 
     pub(crate) fn library(&self, place: &Place) -> Option<&Shared> {
         self.computer(&place.computer)?.libraries.iter().find(|l| l.id == place.library)
+    }
+
+    /// The computer of a library that is still in the list.
+    pub(crate) fn there(&self, place: &Place) -> Result<&Computer, String> {
+        self.library(place).and_then(|_| self.computer(&place.computer)).ok_or_else(|| GONE.into())
     }
 
     pub(crate) fn library_mut(&mut self, place: &Place) -> Option<&mut Shared> {
@@ -206,6 +214,17 @@ pub(crate) fn load() -> Network {
         logging::error(&e);
         Network::default()
     })
+}
+
+/// Notes the library a window is on now, for the next start to show again.
+pub(crate) fn note_current(place: &Place) {
+    let noted = change(|n| {
+        n.current = Some(place.name());
+        Ok(())
+    });
+    if let Err(e) = noted {
+        logging::warn(&e);
+    }
 }
 
 /// Loads, changes and saves the file with no other process changing it meanwhile; nothing is saved when `f` fails or changes nothing.

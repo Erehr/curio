@@ -71,3 +71,16 @@ pub const WATCH_OVERFLOW: usize = 2000;
 
 /// Auto-import folder poll interval (seconds); a file is taken once its size is stable over a poll.
 pub const AUTO_IMPORT_POLL_SECS: u64 = 5;
+
+/// This build's version; one between releases shows its commit after it.
+pub fn build_version() -> String {
+    let (version, commit) = (env!("CURIO_VERSION"), env!("CURIO_BUILD"));
+    if commit.is_empty() { version.into() } else { format!("{version}+{commit}") }
+}
+
+/// What a window hears as it starts, `facts` of the program that shows it, with the numbers here that windows work with too.
+pub fn start_facts(mut facts: serde_json::Value) -> serde_json::Value {
+    facts["frameSeconds"] = PLAYER_FRAME_SECONDS.into();
+    facts["ratioTolerance"] = RATIO_TOLERANCE.into();
+    facts
+}

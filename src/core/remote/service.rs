@@ -225,15 +225,7 @@ async fn start_facts(State(s): State<Service>) -> Response {
 }
 
 pub(super) fn facts(current: Value, name: Option<String>, library: Option<String>, opened: String) -> Value {
-    json!({
-        "frameSeconds": crate::core::consts::PLAYER_FRAME_SECONDS,
-        "ratioTolerance": crate::core::consts::RATIO_TOLERANCE,
-        "current": current,
-        "name": name,
-        "libraryId": library,
-        "opened": opened,
-        "version": env!("CURIO_VERSION"),
-    })
+    crate::core::consts::start_facts(json!({"current": current, "name": name, "libraryId": library, "opened": opened, "version": env!("CURIO_VERSION")}))
 }
 
 pub(super) fn gzip(bytes: &[u8], level: flate2::Compression) -> Vec<u8> {

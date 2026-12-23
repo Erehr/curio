@@ -3,7 +3,6 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
 
 use base64::prelude::{Engine, BASE64_STANDARD};
 use parking_lot::Mutex;
@@ -18,16 +17,10 @@ use crate::core::remote::computers::{self, ask, Change, Problems};
 use crate::core::remote::kept::Chosen;
 use crate::core::remote::network::{self, Computer, Keep, Place};
 use crate::core::remote::{adopt, copies, keeper, outbox};
-use crate::core::system::{app_dirs, clipboard, logging};
+use crate::core::system::{app_dirs, clipboard};
 use crate::desktop::app_windows::open_item_page;
 use crate::desktop::libraries::{announce, close_open_library, library_title, OPEN_ELSEWHERE};
 use crate::desktop::{AppState, R};
-
-/// The window's page for the library of `place`, at whose door it asks.
-fn page(door: &Door, place: &Place) -> String {
-    let asked = url::form_urlencoded::Serializer::new(String::new()).append_pair("network", &place.name()).append_pair("door", &door.address()).finish();
-    format!("index.html?{asked}")
-}
 
 impl AppState {
     /// The folder of the library this process has open, one of this computer's or the one that stands for another's.
@@ -46,9 +39,14 @@ impl AppState {
     /// The page of the main window for what is open.
     pub(super) fn main_page(&self) -> String {
         let place = self.network.lock().clone();
-        place.and_then(|p| self.door().ok().map(|d| page(&d, &p))).unwrap_or_else(|| "index.html".into())
+        place.and_then(|p| self.door().ok().map(|d| d.page(&p))).unwrap_or_else(|| "index.html".into())
     }
 
+    /// The connection to a computer, the window's own where the open library is there.
+    fn link(&self, computer: &Computer) -> Arc<Link> {
+        let open = self.network.lock().clone();
+        self.door.lock().as_ref().map_or_else(|| Link::new(computer), |d| d.link_or_new(computer, open.as_ref()))
+    }
 
     /// Nothing of another computer is open any more.
     pub(super) fn leave_network(&self) -> bool {
@@ -75,8 +73,7 @@ pub(super) fn folders() -> Vec<PathBuf> {
 
 /// Has this process show the library of `place`. With `ahead` nothing changes when neither it nor a copy of it can be read, so a window stays on what it shows; a window that starts on it says so itself.
 pub(super) async fn open(app: &tauri::AppHandle, place: Place, ahead: bool) -> Result<(), ApiError> {
-    let n = network::load();
-    let computer = n.computer(&place.computer).filter(|_| n.library(&place).is_some()).ok_or("This library is no longer in the list")?.clone();
+    let computer = network::load().there(&place)?.clone();
     let state = app.state::<AppState>();
     if state.network.lock().as_ref() == Some(&place) {
         return Ok(());
@@ -109,12 +106,7 @@ pub(super) async fn open(app: &tauri::AppHandle, place: Place, ahead: bool) -> R
     door.link(&computer);
     *state.instance.lock() = Some(lock);
     *state.network.lock() = Some(place.clone());
-    if let Err(e) = network::change(|n| {
-        n.current = Some(place.name());
-        Ok(())
-    }) {
-        logging::warn(&e);
-    }
+    network::note_current(&place);
     if let Some(w) = app.get_window("main") {
         let _ = w.set_title(&library_title(&folder));
     }
@@ -125,32 +117,17 @@ fn announce_list(app: &tauri::AppHandle) {
     announce(app, "library.listChanged");
 }
 
-/// How often reading the list of libraries has the computers asked for what changed there.
-const ASK_AGAIN: Duration = Duration::from_secs(60);
-
-/// Brings the list up to date behind the window's back, now and then: a library may have been renamed, shared or taken back.
+/// Brings the list up to date behind the window's back, now and then.
 pub(super) fn keep_current(app: &tauri::AppHandle) {
-    static LAST: Mutex<Option<Instant>> = Mutex::new(None);
-    let mut last = LAST.lock();
-    if last.is_some_and(|t| t.elapsed() < ASK_AGAIN) || network::load().computers.is_empty() {
-        return;
+    if computers::due() {
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move { refresh(&app).await });
     }
-    *last = Some(Instant::now());
-    let app = app.clone();
-    tauri::async_runtime::spawn(async move { refresh(&app).await });
 }
 
 /// Asks every computer what it shares now, and answers which of them couldn't say and why.
 async fn refresh(app: &tauri::AppHandle) -> Result<Problems, ApiError> {
-    // the open library's connection is of use for the others of that computer
-    let current = {
-        let state = app.state::<AppState>();
-        let computer = state.network.lock().as_ref().map(|p| p.computer.clone());
-        let door = state.door.lock().clone();
-        computer.zip(door)
-    };
-    let link = move |c: &Computer| current.as_ref().filter(|(id, _)| *id == c.id).map_or_else(|| Link::new(c), |(_, door)| door.link(c));
-    let (problems, changed) = computers::refresh(link).await?;
+    let (problems, changed) = computers::refresh(|c| app.state::<AppState>().link(c)).await?;
     if changed {
         announce_list(app);
     }
@@ -218,8 +195,7 @@ pub(super) async fn network_clipboard() -> Value {
 #[tauri::command]
 pub(super) async fn network_save(state: tauri::State<'_, AppState>, ids: Vec<i64>) -> Result<Option<usize>, ApiError> {
     let place = state.network.lock().clone().ok_or("This window isn't on a library of another computer")?;
-    let computer = network::load().computer(&place.computer).cloned().ok_or("This library is no longer in the list")?;
-    let link = state.door()?.link(&computer);
+    let link = state.link(network::load().there(&place)?);
     let picked = tauri::async_runtime::spawn_blocking(|| rfd::FileDialog::new().set_title(crate::desktop::locale::text("dialog.saveFiles", &[])).pick_folder()).await.map_err(|e| e.to_string())?;
     let Some(folder) = picked else { return Ok(None) };
     ask(async move {
@@ -233,7 +209,7 @@ pub(super) async fn network_save(state: tauri::State<'_, AppState>, ids: Vec<i64
 
 /// The library a command names, by its path in the list, or the one the window is on.
 fn place_of(state: &AppState, path: Option<PathBuf>) -> R<Place> {
-    path.as_deref().map_or_else(|| state.network.lock().clone(), Place::of).filter(|p| network::load().library(p).is_some()).ok_or("This library is no longer in the list".into())
+    path.as_deref().map_or_else(|| state.network.lock().clone(), Place::of).filter(|p| network::load().library(p).is_some()).ok_or(network::GONE.into())
 }
 
 /// Copies of libraries of other computers on this one (`core::remote::copies`). `list` says what is kept and how far it is; `set` picks a library's mode, `update` brings its copy up to date now and `make` turns it into a library of this computer.
@@ -249,8 +225,7 @@ pub(super) async fn network_copy(app: tauri::AppHandle, state: tauri::State<'_, 
         "cache" => copies::set_cache(limit.unwrap_or(0))?,
         "size" => {
             let place = place()?;
-            let computer = network::load().computer(&place.computer).cloned().ok_or("This library is no longer in the list")?;
-            let link = if state.network.lock().as_ref().is_some_and(|p| p.computer == place.computer) { state.door()?.link(&computer) } else { Link::new(&computer) };
+            let link = state.link(network::load().there(&place)?);
             let everything = mode.as_deref() == Some(Keep::Everything.name());
             return ask(async move { copies::size_of(&link, place, chosen, everything, locations).await }).await;
         }
