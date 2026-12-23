@@ -25,6 +25,8 @@ use crate::core::system::{filesystem, logging};
 
 /// An upload nobody went on with is dropped after this long.
 const KEPT: Duration = Duration::from_secs(7 * 86400);
+/// How long after its last piece an upload still has the room for the rest kept free.
+const ACTIVE: Duration = Duration::from_secs(600);
 /// How long an ended upload still says how it ended, for a device that missed the answer.
 const REMEMBERED_MS: i64 = 3_600_000;
 /// Left free on the drive for the database and thumbnails.
@@ -169,11 +171,15 @@ fn records(paths: &LibraryPaths) -> Vec<(String, Record)> {
     ids(paths).into_iter().filter_map(read).collect()
 }
 
-/// Drops the uploads that got nothing for a while. The files themselves may carry the date they had on the device.
+/// Whether an upload got its last piece, or was begun, longer ago than `long`. The files themselves may carry the date they had on the device.
+fn quiet(paths: &LibraryPaths, id: &str, long: Duration) -> bool {
+    std::fs::metadata(record(paths, id)).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|a| a > long)
+}
+
+/// Drops the uploads that got nothing for a while.
 fn drop_old(paths: &LibraryPaths) {
     for id in ids(paths) {
-        let age = std::fs::metadata(record(paths, &id)).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok());
-        if age.is_some_and(|a| a > KEPT) {
+        if quiet(paths, &id, KEPT) {
             drop_files(paths, &id);
         }
     }
@@ -350,7 +356,8 @@ impl Uploads {
             None => None,
         };
         std::fs::create_dir_all(dir(paths))?;
-        let coming: u64 = all.values().map(|u| u.left()).sum();
+        // one left behind keeps no room from the others; if it goes on, its pieces find out whether there still is some
+        let coming: u64 = all.values().filter(|u| u.left() > 0 && !quiet(paths, &u.id, ACTIVE)).map(|u| u.left()).sum();
         if filesystem::free_space(&paths.root).is_some_and(|free| free < coming.saturating_add(asked.size).saturating_add(SPARE)) {
             return Err(Refused::NoSpace);
         }
@@ -380,6 +387,9 @@ impl Uploads {
             return Err(Refused::Invalid("The piece goes past the end of the file"));
         }
         if !piece.is_empty() {
+            if filesystem::free_space(&paths.root).is_some_and(|free| free < SPARE + piece.len() as u64) {
+                return Err(Refused::NoSpace);
+            }
             let mut f = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(part(paths, id))?;
             let there = f.metadata()?.len();
             if there < at {
