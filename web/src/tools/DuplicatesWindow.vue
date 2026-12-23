@@ -734,8 +734,10 @@ const fraction = (p) => (p.total ? Math.round((p.done / p.total) * 100) : 0)
           <SelectButton :model-value="show" :options="showOptions" option-label="label" option-value="value" :allow-empty="false" size="small" @update:model-value="setShow" />
           <span class="grow" />
           <Select :model-value="sort" :options="sortOptions" option-label="label" option-value="value" :aria-label="$t('tools.duplicates.sorts.label')" class="sort" @update:model-value="setSort" />
-          <span class="side-label">{{ $t('tools.duplicates.keep.label') }}</span>
-          <Select :model-value="s.keep" :options="keepOptions" option-label="label" option-value="value" :aria-label="$t('tools.duplicates.keep.rule')" class="keep" @update:model-value="setRule" />
+          <div class="keep-rule">
+            <span class="side-label">{{ $t('tools.duplicates.keep.label') }}</span>
+            <Select :model-value="s.keep" :options="keepOptions" option-label="label" option-value="value" :aria-label="$t('tools.duplicates.keep.rule')" class="keep" @update:model-value="setRule" />
+          </div>
         </div>
         <div class="split">
           <div class="groups" :class="{ wide: !detail }">
@@ -866,9 +868,10 @@ const fraction = (p) => (p.total ? Math.round((p.done / p.total) * 100) : 0)
 .duplicates-tool .note { margin: calc(0.7rem * var(--g)) var(--pane-pad) 0; }
 .duplicates-tool .empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.42rem; text-align: center; padding: 1.68rem; }
 .duplicates-tool .empty p { margin: 0; }
-.duplicates-tool .results-bar { display: flex; align-items: center; gap: calc(0.56rem * var(--g)); padding: calc(0.56rem * var(--g)) var(--pane-pad); border-bottom: 1px solid var(--border); flex: none; }
+.duplicates-tool .results-bar { display: flex; flex-wrap: wrap; align-items: center; gap: calc(0.56rem * var(--g)); padding: calc(0.56rem * var(--g)) var(--pane-pad); border-bottom: 1px solid var(--border); flex: none; }
 .duplicates-tool .results-bar .sort { width: round(11.89rem, 1px); }
 .duplicates-tool .results-bar .keep { width: round(13.99rem, 1px); }
+.duplicates-tool .keep-rule { display: flex; align-items: center; gap: calc(0.56rem * var(--g)); margin-left: auto; }
 .duplicates-tool .split { flex: 1; min-height: 0; display: flex; }
 .duplicates-tool .groups { width: clamp(round(20rem, 1px), 38%, round(28rem, 1px)); flex: none; border-right: 1px solid var(--border); min-height: 0; display: flex; flex-direction: column; }
 .duplicates-tool .groups .p-datatable { flex: 1; min-height: 0; }
@@ -907,10 +910,8 @@ const fraction = (p) => (p.total ? Math.round((p.done / p.total) * 100) : 0)
   .duplicates-tool .meta-compact { display: block; }
 }
 @container tool (max-width: 44rem) {
-  .duplicates-tool .results-bar { flex-wrap: wrap; }
   .duplicates-tool .results-bar :is(.sort, .keep) { flex: 1; width: auto; }
-  .duplicates-tool .results-bar::after { content: ''; order: 1; flex-basis: 100%; }
-  .duplicates-tool .results-bar :is(.side-label, .keep) { order: 2; }
+  .duplicates-tool .keep-rule { flex-basis: 100%; }
   .duplicates-tool .groups:not(.wide) { display: none; }
   .duplicates-tool .detail-back { display: inline-flex; }
 }
