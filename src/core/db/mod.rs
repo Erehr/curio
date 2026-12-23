@@ -169,21 +169,18 @@ impl Db {
 
     fn setup(conn: Connection, path: &Path) -> DbResult<Db> {
         conn.busy_timeout(std::time::Duration::from_millis(8000)).map_err(e)?;
-        // Windows refuses SetEndOfFile on memory-mapped files (ERROR_USER_MAPPED_FILE), which prevents VACUUM from shrinking library.db while any other connection holds an mmap view.
-        #[cfg(target_os = "windows")]
         let pragmas = "PRAGMA journal_mode = WAL;
              PRAGMA synchronous = NORMAL;
              PRAGMA foreign_keys = ON;
              PRAGMA temp_store = MEMORY;
              PRAGMA cache_size = -65536;";
-        #[cfg(not(target_os = "windows"))]
-        let pragmas = "PRAGMA journal_mode = WAL;
-             PRAGMA synchronous = NORMAL;
-             PRAGMA foreign_keys = ON;
-             PRAGMA temp_store = MEMORY;
-             PRAGMA cache_size = -65536;
-             PRAGMA mmap_size = 268435456;";
         conn.execute_batch(pragmas).map_err(e)?;
+        // Windows refuses SetEndOfFile on memory-mapped files (ERROR_USER_MAPPED_FILE), which prevents VACUUM from shrinking library.db while any other connection holds an mmap view.
+        // Elsewhere reading a mapped page of a drive that went away ends the program, where an ordinary read only fails.
+        #[cfg(not(target_os = "windows"))]
+        if filesystem::volume_hint(path).is_none() {
+            conn.execute_batch("PRAGMA mmap_size = 268435456;").map_err(e)?;
+        }
         register_functions(&conn).map_err(e)?;
         let mut db = Db { conn, path: path.to_path_buf() };
         db.migrate()?;
