@@ -132,7 +132,7 @@ pub(super) fn copy_synced(src: &Path, tmp: &Path) -> io::Result<()> {
 }
 
 /// Waits until the drive holds a file, and the name it has there.
-fn sync(path: &Path) -> io::Result<()> {
+pub(super) fn sync(path: &Path) -> io::Result<()> {
     #[cfg(not(windows))]
     {
         std::fs::File::open(path)?.sync_all()?;
@@ -159,10 +159,20 @@ fn sync(path: &Path) -> io::Result<()> {
     Ok(())
 }
 
+/// Where a copy is made until it is whole.
+fn unfinished(dest: &Path) -> PathBuf {
+    PathBuf::from(format!("{}.partial-copy", dest.display()))
+}
+
+/// Removes what a copy to `dest` left when its drive went away. False when it is still there.
+pub(super) fn remove_unfinished(dest: &Path) -> bool {
+    std::fs::remove_file(unfinished(dest)).map_or_else(|e| e.kind() == io::ErrorKind::NotFound, |_| true)
+}
+
 /// Copy through `<dest>.partial-copy`, check size and content hash, then rename into place. Never replaces `dest`.
 /// The drive holds the copy under its name when this returns, as the original may be deleted next.
 pub fn copy_verified(src: &Path, dest: &Path) -> io::Result<()> {
-    let tmp = PathBuf::from(format!("{}.partial-copy", dest.display()));
+    let tmp = unfinished(dest);
     let res = (|| {
         if let Some(p) = dest.parent() {
             std::fs::create_dir_all(p)?;

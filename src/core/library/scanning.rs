@@ -647,6 +647,12 @@ fn scan_one(db: &mut Db, ctx: &Ctx, watcher: &mut FsWatcher, self_tx: &Sender<Sc
         reconcile_store(db, ctx, self_tx, None, unsettled_tries, shutdown);
         return;
     }
+    // moves its drive's going away cut short, before what they left there is taken for new files
+    let moved = crate::core::store::transfer::recover(db);
+    if !moved.is_empty() {
+        ctx.send(LibEvent::Changed(Changed::files(&moved)));
+        let _ = self_tx.send(ScanJob::FileOps);
+    }
     let label = root.label.clone();
     *ctx.busy.lock() = Some(format!("Scanning {label}"));
     ctx.scan_started(root_id);

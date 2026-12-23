@@ -237,21 +237,28 @@ pub fn recover(db: &mut Db) -> Vec<AssetId> {
     moved
 }
 
+/// Forgets a move that didn't happen, once what its copy left is gone.
+fn drop_move(db: &Db, op: &FileOp, d: &Detail) -> DbResult<Option<AssetId>> {
+    if abs_in(db, d.to_root, op.dest.as_deref().unwrap_or_default()).map_or(true, |dst| store::disk::remove_unfinished(&dst)) {
+        db.remove_file_op(op.id)?;
+    }
+    Ok(None)
+}
+
 fn recover_one(db: &mut Db, op: &FileOp) -> DbResult<Option<AssetId>> {
     let d: Detail = op.detail.as_deref().and_then(|s| serde_json::from_str(s).ok()).unwrap_or_default();
-    let Some(asset) = op.asset_uid.as_deref().and_then(|u| db.asset_by_uid(u)) else {
-        db.remove_file_op(op.id)?;
+    // a drive that isn't there doesn't tell how far the move got
+    if db.root(d.to_root).is_some_and(|r| db.root_away(&r)) {
         return Ok(None);
-    };
+    }
+    let Some(asset) = op.asset_uid.as_deref().and_then(|u| db.asset_by_uid(u)) else { return drop_move(db, op, &d) };
     let to_rel = op.dest.clone().unwrap_or_default();
     let a = db.asset(asset)?.ok_or("no such item")?;
     // done, or moved again since
     if a.root_id != op.root_id || a.rel_path != op.rel_path {
-        db.remove_file_op(op.id)?;
-        return Ok(None);
+        return drop_move(db, op, &d);
     }
-    // a drive that isn't there doesn't tell how far the move got
-    if !db.root_reachable(op.root_id) || !db.root_reachable(d.to_root) {
+    if !db.root_reachable(op.root_id) {
         return Ok(None);
     }
     let src = abs_in(db, op.root_id, &op.rel_path)?;
@@ -266,12 +273,14 @@ fn recover_one(db: &mut Db, op: &FileOp) -> DbResult<Option<AssetId>> {
     }
     match (src.exists(), dst.exists()) {
         (false, true) => finish(db, op, &d, false)?,
-        (true, false) => {
-            db.remove_file_op(op.id)?;
-            return Ok(None);
-        }
+        (true, false) => return drop_move(db, op, &d),
         (true, true) => {
-            let copy = op.state == "copied" && crate::core::store::journal::unchanged(&src, op) && std::fs::metadata(&dst).is_ok_and(|m| Some(m.len() as i64) == op.size);
+            // a drive just unplugged can still show, from memory, a copy it never got
+            if let Err(e) = store::disk::sync(&dst) {
+                return if filesystem::drive_failed(&e) { Ok(None) } else { Err(format!("{}: {e}", dst.display())) };
+            }
+            // one whose drive went before it was recorded as finished holds the same
+            let copy = crate::core::store::journal::unchanged(&src, op) && std::fs::metadata(&dst).is_ok_and(|m| Some(m.len() as i64) == op.size) && (op.state == "copied" || crate::core::import::same_file_bytes(&src, &dst));
             if !copy {
                 return Err(format!("both {} and {} exist and the copy wasn't recorded as finished, so neither was touched", src.display(), dst.display()));
             }

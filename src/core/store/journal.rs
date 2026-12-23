@@ -135,7 +135,7 @@ pub fn run_recycles(db: &Db, limit: i64, stop: &AtomicBool) -> DbResult<(usize, 
             for ((op, path), res) in ready.into_iter().zip(filesystem::to_recycle_bin_many(&paths)) {
                 match res {
                     Ok(true) => to_remove.push(op),
-                    Ok(false) | Err(_) if is_away(db, op.root_id) => {}
+                    Ok(false) | Err(_) if is_away(db, op.root_id) || filesystem::drive_dead(&path) => {}
                     Ok(false) => to_remove.push(op),
                     Err(why) if why == filesystem::NO_RECYCLE_BIN => match delete_moved(db, op, &path) {
                         Ok(true) => to_remove.push(op),
@@ -157,7 +157,8 @@ pub fn run_recycles(db: &Db, limit: i64, stop: &AtomicBool) -> DbResult<(usize, 
             failed += 1;
         }
     }
-    Ok((done, failed, ops.len() as i64 == limit, emptied))
+    // a full batch that all waits for its drive would only come again
+    Ok((done, failed, ops.len() as i64 == limit && done + failed > 0, emptied))
 }
 
 /// Finish or undo replaces cut short by a crash. Runs at open, before any worker can start a new one. Returns the items whose file changed.

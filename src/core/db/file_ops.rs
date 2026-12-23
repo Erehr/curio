@@ -50,9 +50,9 @@ impl Db {
         Ok(rows.filter_map(|r| r.ok()).collect())
     }
 
-    /// Files of a root with a recycle op not yet finished, with their size and time when it was queued: what a purge or a move to another drive left, which must not be taken for new files.
+    /// Files of a root with a recycle op not yet finished, with their size and time when it was queued: what a purge or a move to another drive left, which must not be taken for new files. The same goes for a copy such a move left unfinished on its way in.
     pub fn recycling(&self, root_id: i64) -> DbResult<HashMap<String, (i64, Option<i64>)>> {
-        let mut st = self.conn.prepare_cached("SELECT rel_path, COALESCE(size, -1), mtime FROM file_ops WHERE kind = 'recycle' AND root_id = ?").map_err(e)?;
+        let mut st = self.conn.prepare_cached("SELECT rel_path, COALESCE(size, -1), mtime FROM file_ops WHERE kind = 'recycle' AND root_id = ?1 UNION ALL SELECT dest, COALESCE(size, -1), mtime FROM file_ops WHERE kind = 'item_move' AND state <> 'failed' AND json_extract(detail, '$.to_root') = ?1").map_err(e)?;
         let rows = st.query_map([root_id], |r| Ok((r.get(0)?, (r.get(1)?, r.get(2)?)))).map_err(e)?;
         Ok(rows.filter_map(|r| r.ok()).collect())
     }
