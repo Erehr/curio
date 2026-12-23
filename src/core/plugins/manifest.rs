@@ -177,6 +177,17 @@ pub struct DownloaderOptionDecl {
     pub warn_os: Option<String>,
 }
 
+impl DownloaderOptionDecl {
+    /// Whether `value` is a choice of a list or a switch. What is typed, such as a key, a password or program flags, never is, and stays with the windows of the computer it was typed on.
+    pub(crate) fn offers(&self, value: &serde_json::Value) -> bool {
+        match self.kind.as_str() {
+            "select" => value.as_str().is_some_and(|v| self.options.iter().any(|o| o.value == v)),
+            "boolean" => value.is_boolean(),
+            _ => false,
+        }
+    }
+}
+
 /// A downloader registered into Curio's download queue (`downloaders[]`), backed by either a hidden runner page (`page`) or an external program (`run`).
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct DownloaderDecl {
@@ -219,6 +230,13 @@ pub struct DownloaderDecl {
     pub tools: Vec<String>,
     #[serde(skip)]
     pub dir: Option<PathBuf>,
+}
+
+impl DownloaderDecl {
+    /// Where the plugin's settings keep the options.
+    pub(crate) fn section(&self) -> &str {
+        self.settings_key.as_deref().unwrap_or(&self.id)
+    }
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]

@@ -5,8 +5,9 @@ use std::path::PathBuf;
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{json, Value};
-use crate::core::api::{read, ApiError, ApiResult, Ctx};
+use crate::core::api::{read, with_library, ApiError, ApiResult, Ctx};
 use crate::core::library::changes::Changed;
+use crate::core::plugins::manifest::DownloaderDecl;
 use crate::core::api::operations::done;
 use crate::core::api::operations::libraries::Nothing;
 use crate::core::api::operations::ItemRef;
@@ -98,15 +99,17 @@ pub(crate) fn read_plugin_settings(dir: &std::path::Path, plugin: &str) -> serde
 }
 
 pub(crate) fn write_plugin_settings(dir: &std::path::Path, plugin: &str, values: serde_json::Map<String, Value>) -> Result<serde_json::Map<String, Value>, String> {
-    change_plugin_settings(dir, plugin, |all| {
-        for (k, v) in values {
-            if v.is_null() {
-                all.remove(&k);
-            } else {
-                all.insert(k, v);
-            }
+    change_plugin_settings(dir, plugin, |all| merge(all, values))
+}
+
+fn merge(all: &mut serde_json::Map<String, Value>, values: serde_json::Map<String, Value>) {
+    for (k, v) in values {
+        if v.is_null() {
+            all.remove(&k);
+        } else {
+            all.insert(k, v);
         }
-    })
+    }
 }
 
 /// Saves the plugin's settings as `change` leaves them.
@@ -130,8 +133,33 @@ pub(crate) fn change_plugin_settings(dir: &std::path::Path, plugin: &str, change
     Ok(all)
 }
 
+/// The downloaders whose options the calling plugin declares, when its page shows on another device: what is typed there stays on this computer, as with `session::downloaders`.
+fn guarded(c: &Ctx, plugin: &str) -> Result<Vec<DownloaderDecl>, ApiError> {
+    if !c.host.elsewhere() {
+        return Ok(vec![]);
+    }
+    Ok(with_library(c.host, |lib| Ok(lib.plugins().into_iter().filter(|p| p.manifest.id == plugin).flat_map(|p| p.manifest.downloaders).collect()))?)
+}
+
+/// Takes out of a plugin's settings what isn't for other devices, as its section, option and value.
+fn take_typed(guarded: &[DownloaderDecl], all: &mut serde_json::Map<String, Value>) -> Vec<(String, String, Value)> {
+    let mut typed = vec![];
+    for d in guarded {
+        let Some(section) = all.get_mut(d.section()).and_then(Value::as_object_mut) else { continue };
+        for o in &d.options {
+            if section.get(&o.key).is_some_and(|v| !o.offers(v)) {
+                typed.extend(section.remove(&o.key).map(|v| (d.section().to_string(), o.key.clone(), v)));
+            }
+        }
+    }
+    typed
+}
+
 pub(super) fn plugin_settings_get(c: &Ctx, _: Nothing) -> ApiResult {
-    Ok(Value::Object(read_plugin_settings(&c.host.plugin_settings_dir(), &plugin_id(c)?)))
+    let plugin = plugin_id(c)?;
+    let mut all = read_plugin_settings(&c.host.plugin_settings_dir(), &plugin);
+    take_typed(&guarded(c, &plugin)?, &mut all);
+    Ok(Value::Object(all))
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -140,9 +168,28 @@ pub(super) struct SettingsSet {
     values: serde_json::Map<String, Value>,
 }
 
-pub(super) fn plugin_settings_set(c: &Ctx, p: SettingsSet) -> ApiResult {
+pub(super) fn plugin_settings_set(c: &Ctx, mut p: SettingsSet) -> ApiResult {
     let plugin = plugin_id(c)?;
-    let all = write_plugin_settings(&c.host.plugin_settings_dir(), &plugin, p.values).map_err(|e| ApiError::new("failed", e))?;
+    let guarded = guarded(c, &plugin)?;
+    if let Some((section, option, _)) = take_typed(&guarded, &mut p.values).first() {
+        return Err(ApiError::new("not_allowed", format!("{section}.{option} takes only its declared choices from another device; what is typed is set on the computer with the library")));
+    }
+    let all = change_plugin_settings(&c.host.plugin_settings_dir(), &plugin, |all| {
+        let typed = take_typed(&guarded, all);
+        merge(all, p.values);
+        // the page never saw these, so a section it sends back without them doesn't remove them
+        for (section, option, value) in typed {
+            let section = all.entry(section).or_insert_with(|| json!({}));
+            if !section.is_object() {
+                *section = json!({});
+            }
+            if section.get(&option).is_none() {
+                section[option] = value;
+            }
+        }
+    });
+    let mut all = all.map_err(|e| ApiError::new("failed", e))?;
+    take_typed(&guarded, &mut all);
     Ok(Value::Object(all))
 }
 

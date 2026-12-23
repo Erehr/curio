@@ -45,6 +45,8 @@ await curio.plugin.settings.set({ values: { fontSize: 18, theme: 'sepia' } })
 
 Calling `plugin.settings.set` notifies every other open page of your plugin across all windows (including **Settings › Plugins**) via [`plugin.settingsChanged`](../hooks/lifecycle.md#plugin-settingschanged).
 
+A page on [another device](runtime.md#other-devices) neither reads nor sets what is typed into an option of your [downloader](../contributions/downloaders.md), such as an API key.
+
 ## Fields vs state
 
 - **Store in `fields[]`**: Values the user may search, filter, sort, group by, inspect in columns or export (such as `read_state: "finished"`, `read_progress: 100`, `model_triangles`, `author` or `prompt`).

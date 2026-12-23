@@ -224,7 +224,7 @@ Read the plugin's computer-wide settings (shared across all libraries on this ma
 { "theme": "sepia", "fontSize": 18, "trackProgress": true }
 ```
 
-**Events and errors** Read-only. Returns `403 not_allowed` outside a plugin caller.
+**Events and errors** Read-only. A page on [another device](../../plugins/pages/runtime.md#other-devices) gets no typed options, such as API keys. Returns `403 not_allowed` outside a plugin caller.
 
 ---
 
@@ -262,7 +262,7 @@ Merge key-value updates into the plugin's computer-wide settings (up to **1 MiB*
 { "theme": "sepia", "fontSize": 20, "trackProgress": true }
 ```
 
-**Events and errors** Delivers [`plugin.settingsChanged`](../../plugins/hooks/lifecycle.md#plugin-settingschanged) to sibling pages of the plugin. Returns `400 bad_request` if total settings exceed 1 MiB, `403 not_allowed` outside a plugin caller or `422 failed` if the settings file cannot be written.
+**Events and errors** Delivers [`plugin.settingsChanged`](../../plugins/hooks/lifecycle.md#plugin-settingschanged) to sibling pages of the plugin. Returns `400 bad_request` if total settings exceed 1 MiB, `403 not_allowed` outside a plugin caller and for a typed option from a page on [another device](../../plugins/pages/runtime.md#other-devices), or `422 failed` if the settings file cannot be written.
 
 ---
 

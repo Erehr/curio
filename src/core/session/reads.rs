@@ -406,7 +406,7 @@ pub(crate) fn contributions(s: &Session, disabled_downloaders: &[String]) -> R<s
                     "domains": d.domains,
                     "patterns": d.patterns,
                     "page": d.page,
-                    "settingsKey": d.settings_key.as_deref().unwrap_or(&d.id),
+                    "settingsKey": d.section(),
                     "options": d.options,
                     "settings": d.settings,
                     "priority": d.priority,
