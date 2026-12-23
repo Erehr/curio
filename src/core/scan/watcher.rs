@@ -23,11 +23,13 @@ pub struct WatchBatch {
 }
 
 type RootMap = Arc<Mutex<HashMap<i64, PathBuf>>>;
+pub type Notify = Arc<Mutex<notify::RecommendedWatcher>>;
 
 pub struct FsWatcher {
-    watcher: Option<notify::RecommendedWatcher>,
+    watcher: Option<Notify>,
     roots: RootMap,
     pulses: HashMap<i64, Pulse>,
+    out: Sender<WatchBatch>,
 }
 
 impl FsWatcher {
@@ -38,11 +40,13 @@ impl FsWatcher {
             let _ = tx.send(res);
         })
         .map_err(|e| crate::core::system::logging::warn(&format!("filesystem notifications unavailable: {e}")))
-        .ok();
+        .ok()
+        .map(|w| Arc::new(Mutex::new(w)));
         let roots: RootMap = Default::default();
         let shared = roots.clone();
-        std::thread::Builder::new().name("fs-watch-debounce".into()).spawn(move || debounce_loop(rx, out, shared)).ok();
-        FsWatcher { watcher, roots, pulses: HashMap::new() }
+        let batches = out.clone();
+        std::thread::Builder::new().name("fs-watch-debounce".into()).spawn(move || debounce_loop(rx, batches, shared)).ok();
+        FsWatcher { watcher, roots, pulses: HashMap::new(), out }
     }
 
     pub fn watch(&mut self, root_id: i64, path: PathBuf) {
@@ -50,10 +54,11 @@ impl FsWatcher {
             return;
         }
         self.unwatch(root_id);
-        if let Some(w) = self.watcher.as_mut() {
-            match w.watch(&path, RecursiveMode::Recursive) {
+        if let Some(w) = &self.watcher {
+            let watched = w.lock().watch(&path, RecursiveMode::Recursive);
+            match watched {
                 Ok(()) => {
-                    if let Some(p) = Pulse::of(&path) {
+                    if let Some(p) = Pulse::of(root_id, &path, w, &self.out) {
                         self.pulses.insert(root_id, p);
                     }
                     self.roots.lock().insert(root_id, path);
@@ -65,9 +70,10 @@ impl FsWatcher {
 
     pub fn unwatch(&mut self, root_id: i64) {
         let removed = self.roots.lock().remove(&root_id);
-        if let (Some(p), Some(w)) = (removed, self.watcher.as_mut()) {
-            let _ = w.unwatch(&p);
+        if let (Some(p), Some(w)) = (removed, &self.watcher) {
+            let _ = w.lock().unwatch(&p);
         }
+        // not under the lock above, which a notice it waits for may be waiting for
         self.pulses.remove(&root_id);
     }
 
