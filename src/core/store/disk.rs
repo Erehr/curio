@@ -64,8 +64,15 @@ pub fn rename_no_clobber(src: &Path, dest: &Path) -> io::Result<()> {
         let err = io::Error::last_os_error();
         match err.raw_os_error() {
             Some(libc::ENOSYS) | Some(libc::EINVAL) => {}
-            // a new case of the same name, on a filesystem that ignores case
-            Some(libc::EEXIST) if same_entry(src, dest) => {}
+            // a new case of the same name on a drive that ignores case, which takes it only by way of another name; that one stays in sight, so a file left there is found again
+            Some(libc::EEXIST) if same_entry(src, dest) => {
+                let ext = dest.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
+                let between = dest.with_file_name(format!("{} {:08x}{ext}", filesystem::stem_of(dest), fastrand::u32(..)));
+                std::fs::rename(src, &between)?;
+                return std::fs::rename(&between, dest).inspect_err(|_| {
+                    let _ = std::fs::rename(&between, src);
+                });
+            }
             _ => return Err(err),
         }
     }
@@ -75,10 +82,13 @@ pub fn rename_no_clobber(src: &Path, dest: &Path) -> io::Result<()> {
     std::fs::rename(src, dest)
 }
 
-/// Whether two paths name one entry, as two cases of a name do where case is ignored.
+/// Whether two paths name one entry, as two cases of a name do where case is ignored. Two links to one file don't.
 #[cfg(not(windows))]
 fn same_entry(a: &Path, b: &Path) -> bool {
     use std::os::unix::fs::MetadataExt;
+    if fold_path(&a.to_string_lossy()) != fold_path(&b.to_string_lossy()) {
+        return false;
+    }
     match (std::fs::symlink_metadata(a), std::fs::symlink_metadata(b)) {
         (Ok(x), Ok(y)) => x.dev() == y.dev() && x.ino() == y.ino(),
         _ => false,

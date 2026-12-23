@@ -124,8 +124,8 @@ pub fn reconcile(db: &mut Db, paths: &LibraryPaths, only: Option<&[PathBuf]>, li
                 if filesystem::is_temp_name(base_of(&rel)) {
                     continue;
                 }
-                // where names ignore case, the name something had before only its case changed still leads to it
-                if filesystem::IGNORES_CASE && store::disk::name_on_disk(p).is_some_and(|n| n != base_of(&rel)) {
+                // where names ignore case, as on any drive without links, the name something had before only its case changed still leads to it
+                if (filesystem::IGNORES_CASE || !links) && store::disk::name_on_disk(p).is_some_and(|n| n != base_of(&rel)) {
                     scope.push(rel);
                     continue;
                 }
@@ -344,7 +344,13 @@ fn follow_files(db: &mut Db, paths: &LibraryPaths, root: i64, mut known: Vec<Pla
     let mut gone = vec![];
     for p in missing {
         let key = fsys_key_of(db, p.asset_id);
-        let found = key.as_deref().and_then(|k| fresh.iter().find(|(r, d)| d.key.as_deref() == Some(k) && !in_trash(r)).map(|(r, _)| r.clone()));
+        let by_key = key.as_deref().and_then(|k| fresh.iter().find(|(r, d)| d.key.as_deref() == Some(k) && !in_trash(r)).map(|(r, _)| r.clone()));
+        // written in another case on a drive that ignores it: this very entry, whatever its identity
+        let found = by_key.or_else(|| {
+            let at = Some(store::abs(paths, &p.rel_path)).filter(|at| store::disk::exists(at))?;
+            let rel = store::join(parent_of(&p.rel_path), &store::disk::name_on_disk(&at)?);
+            fresh.contains_key(&rel).then_some(rel)
+        });
         match found {
             Some(rel) => {
                 let d = fresh.remove(&rel).unwrap();
