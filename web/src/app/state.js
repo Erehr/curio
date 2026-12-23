@@ -57,6 +57,8 @@ export const DEFAULT_UI = () => ({
   phoneSize: 100,
   // the Library kept beside the grid as its icons on a phone
   phoneRail: false,
+  // what a tap on an asset does: `open` it, or `select` it, a second one opening it
+  tapAction: 'open',
   // Settings › Layout: each library keeps its own layouts, view and pinned filters
   layoutPerLibrary: false,
 })
@@ -181,7 +183,9 @@ export const S = reactive({
   drawer: null,
   // the list the Library is opened at
   drawerAt: null,
-  // items are being picked by touch: a tap adds or removes one rather than opening it
+  // the side column of a tool was brought over it, where it is narrow (tools/ToolPage.vue)
+  toolSide: false,
+  // items are picked by touch: 'many', a tap adding or removing one rather than opening it, or 'one', tapped to select it
   picking: false,
   // this window is Settings
   prefsWindow: false,

@@ -1,8 +1,8 @@
-// Fingers on the grid: a tap opens an item, one held down starts picking items, sliding on from there picks those passed over, and two fingers change the size of the cards.
+// Fingers on the grid: a tap opens an item or selects it first, as Settings › Controls say, one held down starts picking items, sliding on from there picks those passed over, and two fingers change the size of the cards.
 import { onBeforeUnmount } from 'vue'
 import { S } from '../app/state.js'
 import { byTouch } from '../shared/touch.js'
-import { loadDetail, selectOnly, selectRange, startPicking, toggleSelect } from '../library/selection.js'
+import { loadDetail, pickOne, selectOnly, selectRange, startPicking, toggleSelect } from '../library/selection.js'
 import { openViewer } from '../viewer/session.js'
 
 // this near the top or bottom the list scrolls under a sliding finger, faster the nearer it is
@@ -16,8 +16,9 @@ export function useTouch({ scroller, layout, size, resize }) {
   let frame = 0
 
   function tap(i, id) {
-    if (S.picking) return toggleSelect(id, i)
-    selectOnly(id, i)
+    if (S.picking === 'many') return toggleSelect(id, i)
+    if (S.ui.tapAction === 'select' && !(S.picking && S.selected.includes(id))) return pickOne(id, i)
+    if (!S.picking) selectOnly(id, i)
     openViewer(i, id)
   }
 

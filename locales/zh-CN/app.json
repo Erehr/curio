@@ -543,6 +543,13 @@
         "play": "播放／暂停",
         "scroll": "滚动"
       },
+      "tap": {
+        "title": "点按素材",
+        "open": "打开",
+        "select": "选择",
+        "openHint": "长按素材即可选择。",
+        "selectHint": "再次点按即可打开，长按另一项可同时选择两项。"
+      },
       "doubleClick": {
         "title": "双击",
         "here": "在此打开"

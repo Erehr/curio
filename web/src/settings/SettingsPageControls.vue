@@ -11,6 +11,8 @@ const SPACE = computed(() => [{ v: 'toggle', l: t('settings.controls.space.toggl
 const DOUBLE_CLICK = computed(() => [{ v: 'here', l: t('settings.controls.doubleClick.here') }, { v: 'app', l: t('settings.controls.openApp') }])
 const MIDDLE_CLICK = computed(() => [{ v: 'window', l: t('settings.controls.middleClick.window') }, { v: 'app', l: t('settings.controls.openApp') }, { v: 'none', l: t('settings.controls.middleClick.none') }])
 const SIDE_BUTTONS = computed(() => [{ v: 'history', l: t('settings.controls.sideButtons.history') }, { v: 'navigate', l: t('settings.controls.sideButtons.navigate') }, { v: 'none', l: t('settings.controls.sideButtons.none') }])
+const TAP = computed(() => [{ v: 'open', l: t('settings.controls.tap.open') }, { v: 'select', l: t('settings.controls.tap.select') }])
+const fingers = navigator.maxTouchPoints > 0
 const ANIMATED = computed(() => [{ v: false, l: t('settings.controls.animated.hover') }, { v: true, l: t('settings.controls.animated.always') }])
 </script>
 
@@ -39,6 +41,13 @@ const ANIMATED = computed(() => [{ v: false, l: t('settings.controls.animated.ho
   <section class="s-section">
     <div class="s-section-head"><span class="s-section-title">{{ $t('settings.controls.gridSection') }}</span></div>
     <div class="s-card">
+      <div v-if="fingers" class="s-row">
+        <div class="s-meta">
+          <span class="s-label">{{ $t('settings.controls.tap.title') }}</span>
+          <span class="s-desc">{{ $t(`settings.controls.tap.${S.ui.tapAction}Hint`) }}</span>
+        </div>
+        <div class="s-ctrl"><SelectButton v-model="S.ui.tapAction" :options="TAP" optionLabel="l" optionValue="v" :allowEmpty="false" @change="saveUi" /></div>
+      </div>
       <div class="s-row">
         <div class="s-meta"><span class="s-label">{{ $t('settings.controls.doubleClick.title') }}</span></div>
         <div class="s-ctrl"><SelectButton v-model="S.ui.doubleClick" :options="DOUBLE_CLICK" optionLabel="l" optionValue="v" :allowEmpty="false" @change="saveUi" /></div>

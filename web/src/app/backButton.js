@@ -26,8 +26,8 @@ function closeFloating() {
 function steps() {
   const out = S.itemWindow ? [] : S.back.map(() => goBack)
   if (S.view !== 'grid') out.push(() => (S.view = 'grid'))
-  if (S.viewer && !S.itemWindow) out.push(() => (S.fullscreen ? (S.fullscreen = false) : (S.viewer = null)))
   if (S.picking) out.push(stopPicking)
+  if (S.viewer && !S.itemWindow) out.push(() => (S.fullscreen ? (S.fullscreen = false) : (S.viewer = null)))
   if (S.drawer) out.push(() => (S.drawer = null))
   if (S.tool) out.push(closeTool)
   for (const k of openDialogs()) out.push(() => (['prefs', 'scan'].includes(k) ? (S.dialogs[k] = false) : escape()))
