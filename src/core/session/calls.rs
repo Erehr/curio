@@ -32,8 +32,10 @@ pub(crate) enum Runs {
     Now,
     /// Beside other calls: it reads.
     Beside,
-    /// Where a thread may stand still: it waits for the writer or decodes a file.
+    /// Where a thread may stand still: it decodes a file or sees to downloads.
     Waiting,
+    /// The same, until the writer has made its edit.
+    Writing,
 }
 
 /// The library shown, and the program around it.
@@ -153,9 +155,9 @@ calls! {
         json(f.read(|db| uploads::plan(db, &paths, &policy, &files, folder))?)
     };
 
-    folder_op(f, op: String, id: Option<i64>, ids: Option<Vec<i64>>, name: Option<String>, parent: Option<i64>, value: Option<String>, before: Option<i64>) Waiting => json(f.write_answered(move |db| edits::folder_op(db, &op, FolderArgs { id, ids: ids.unwrap_or_default(), name, parent, value, before }))?);
-    tag_op(f, op: String, id: Option<i64>, name: Option<String>, group: Option<i64>, color: Option<String>) Waiting => json(f.write_answered(move |db| edits::tag_op(db, &op, TagArgs { id, name, group, color }))?);
-    smart_op(f, op: String, id: Option<i64>, name: Option<String>, query: Option<String>, icon: Option<String>, parent: Option<i64>, before: Option<i64>) Waiting => json(f.write_answered(move |db| edits::smart_op(db, &op, SmartArgs { id, name, query, icon, group_by: None, group_min: None, parent, before, auto_tags: None }))?);
+    folder_op(f, op: String, id: Option<i64>, ids: Option<Vec<i64>>, name: Option<String>, parent: Option<i64>, value: Option<String>, before: Option<i64>) Writing => json(f.write_answered(move |db| edits::folder_op(db, &op, FolderArgs { id, ids: ids.unwrap_or_default(), name, parent, value, before }))?);
+    tag_op(f, op: String, id: Option<i64>, name: Option<String>, group: Option<i64>, color: Option<String>) Writing => json(f.write_answered(move |db| edits::tag_op(db, &op, TagArgs { id, name, group, color }))?);
+    smart_op(f, op: String, id: Option<i64>, name: Option<String>, query: Option<String>, icon: Option<String>, parent: Option<i64>, before: Option<i64>) Writing => json(f.write_answered(move |db| edits::smart_op(db, &op, SmartArgs { id, name, query, icon, group_by: None, group_min: None, parent, before, auto_tags: None }))?);
     // `kind` is folder, smart, root or tag
     favorite_op(f, op: String, kind: Option<String>, id: Option<i64>, list: Option<Vec<Value>>) Now => json(f.write(move |db| edits::favorite_op(db, &op, kind.as_deref(), id, list))?);
     // Delete in a folder view, and its undo (`deleted` false)
@@ -172,14 +174,14 @@ calls! {
     mark_used(f, id: i64) Beside => json(f.write(move |db| db.mark_used(id).map(|_| Changed::parts(Parts::SIDEBAR)))?);
     clear_used(f) Beside => json(f.write(|db| db.clear_used().map(|_| Changed::parts(Parts::SIDEBAR)))?);
     reader_state_get(f, id: i64) Beside => json(reads::item_state(f, READER_STATE, id)?);
-    reader_state_set(f, id: i64, value: Value) Waiting => {
+    reader_state_set(f, id: i64, value: Value) Writing => {
         if value.to_string().len() > READER_STATE_MOST {
             return Err(format!("Reading state is kept up to {} KB per item", READER_STATE_MOST >> 10));
         }
         set_item_state(f, READER_STATE, id, value)
     };
     model_state_get(f, id: i64) Beside => json(reads::item_state(f, MODEL_STATE, id)?);
-    model_state_set(f, id: i64, value: Value) Waiting => {
+    model_state_set(f, id: i64, value: Value) Writing => {
         if value.to_string().len() > 16 << 10 {
             return Err("Model state is kept up to 16 KB per item".into());
         }

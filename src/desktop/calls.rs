@@ -36,7 +36,7 @@ fn shared(invoke: Invoke) -> Option<Invoke> {
     match call.runs {
         Runs::Now => work(),
         Runs::Beside => drop(tauri::async_runtime::spawn(async move { work() })),
-        Runs::Waiting => drop(tauri::async_runtime::spawn_blocking(work)),
+        Runs::Waiting | Runs::Writing => drop(tauri::async_runtime::spawn_blocking(work)),
     }
     None
 }

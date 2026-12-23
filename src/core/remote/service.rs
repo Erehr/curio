@@ -19,11 +19,11 @@ use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::Semaphore;
 
-use crate::core::api::{self, ApiError, Caller};
+use crate::core::api::{self, ApiError, Caller, OpKind};
 use crate::core::remote::conversions::Conversions;
 use crate::core::remote::feed::Feed;
 use crate::core::remote::{pages, uploads};
-use crate::core::session::calls::{self, Answer, Front};
+use crate::core::session::calls::{self, Answer, Front, Runs};
 use crate::core::session::media::MediaError;
 use crate::core::session::routes::{self, Found};
 use crate::core::session::Session;
@@ -57,7 +57,7 @@ pub(super) const OPERATIONS: &[&str] = &[
 ];
 
 /// Those that wait for a download or for files being read or written, kept apart so they never hold up what a window shows.
-pub(super) const SLOW: &[&str] = &["item.add.fromUrls", "item.duplicate", "item.rotateFile", "duplicates.resolve", "archive.compare"];
+const SLOW: &[&str] = &["item.add.fromUrls", "item.duplicate", "item.rotateFile", "duplicates.resolve", "archive.compare"];
 
 /// The holder's token, on every request.
 pub(super) const TOKEN: &str = "x-curio-token";
@@ -68,8 +68,9 @@ const OPENED: HeaderName = HeaderName::from_static("x-curio-opened");
 const MAX_CALL: usize = 32 << 20;
 /// The smallest answer worth packing.
 const PACK_FROM: usize = 2048;
-/// Work done at once for other devices, apart from what this computer's own window asks: its calls, the grid's pictures, and what a viewer waits for.
+/// Work done at once for other devices, apart from what this computer's own window asks: its reads, its edits, which wait for each other and must not keep anyone from reading, the grid's pictures, and what a viewer waits for.
 const CALLS: usize = 6;
+const EDITS: usize = 6;
 const GRID: usize = 6;
 const VIEWER: usize = 4;
 const UPLOADS: usize = 4;
@@ -84,6 +85,7 @@ pub(super) const SEND: Duration = Duration::from_secs(10);
 pub(super) struct Service {
     pub(super) host: Arc<dyn Shares>,
     pub(super) calls: Arc<Semaphore>,
+    edits: Arc<Semaphore>,
     pub(super) slow: Arc<Semaphore>,
     grid: Arc<Semaphore>,
     pub(super) viewer: Arc<Semaphore>,
@@ -98,7 +100,7 @@ pub(crate) fn start(host: Arc<dyn Shares>) -> std::io::Result<u16> {
     let port = listener.local_addr()?.port();
     let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).thread_name("remote").enable_all().build()?;
     let slots = |n| Arc::new(Semaphore::new(n));
-    let service = Service { host, calls: slots(CALLS), slow: slots(SLOWS), grid: slots(GRID), viewer: slots(VIEWER), uploads: slots(UPLOADS), conversions: Conversions::new() };
+    let service = Service { host, calls: slots(CALLS), edits: slots(EDITS), slow: slots(SLOWS), grid: slots(GRID), viewer: slots(VIEWER), uploads: slots(UPLOADS), conversions: Conversions::new() };
     let app = Router::new()
         .route("/l/{library}/start", get(start_facts))
         .route("/l/{library}/call/{name}", post(call))
@@ -156,6 +158,17 @@ impl Service {
     async fn opened(&self) -> String {
         let host = self.host.clone();
         tokio::task::spawn_blocking(move || seen(host.session())).await.ok().flatten().unwrap_or_default()
+    }
+
+    /// Where an operation of the API has its turn.
+    pub(super) fn slots(&self, op: &str) -> &Arc<Semaphore> {
+        if SLOW.contains(&op) {
+            &self.slow
+        } else if api::find(op).is_some_and(|o| o.kind == OpKind::Write) {
+            &self.edits
+        } else {
+            &self.calls
+        }
     }
 
     /// Runs `f` where a thread may stand still, once one of `slots` is free. A device that left while waiting costs nothing.
@@ -250,10 +263,10 @@ async fn call(State(s): State<Service>, Path((_, name)): Path<(String, String)>,
         if args.get("library").is_some() || args.get("window").is_some() {
             return error(StatusCode::BAD_REQUEST, "bad_request", "Another device works on the library it opened");
         }
-        let slots = if SLOW.contains(&op) { &s.slow } else { &s.calls };
-        s.work(slots, move |host| api::handle(host, &Caller::device(), op, args).map(|v| answered(Answer::Json(v.to_string()), pack, host.session())).map_err(|e: ApiError| json!(e))).await
+        s.work(s.slots(op), move |host| api::handle(host, &Caller::device(), op, args).map(|v| answered(Answer::Json(v.to_string()), pack, host.session())).map_err(|e: ApiError| json!(e))).await
     } else if let Some(c) = calls::find(&name) {
-        s.work(&s.calls, move |host| c.run(&Front { session: host.session(), host }, &args).map(|a| answered(a, pack, host.session())).map_err(Value::from)).await
+        let slots = if c.runs == Runs::Writing { &s.edits } else { &s.calls };
+        s.work(slots, move |host| c.run(&Front { session: host.session(), host }, &args).map(|a| answered(a, pack, host.session())).map_err(Value::from)).await
     } else {
         return not_here();
     };

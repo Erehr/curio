@@ -20,7 +20,7 @@ use tokio::io::AsyncWriteExt;
 use crate::core::api::{self, ApiError, ApiResult};
 use crate::core::plugins::manifest::Plugin;
 use crate::core::plugins::pages::{page_csp, page_file, page_mime};
-use crate::core::remote::service::{error, file, found, Service, Shares, Using, OPERATIONS, PING, SEND, SLOW};
+use crate::core::remote::service::{error, file, found, Service, Shares, Using, OPERATIONS, PING, SEND};
 use crate::core::session::pages::{self, Arriving, Ended, Following, PageHost, PageWindow, FILE_POLICY};
 use crate::core::session::routes::is_active;
 
@@ -120,7 +120,7 @@ pub(super) async fn call(State(s): State<Service>, Path((_, id)): Path<(String, 
     if op == "item.open" && asked.args["how"] == "app" {
         return Json(ApiError::new("not_allowed", "Files open in other apps only on the computer with the library").json()).into_response();
     }
-    let slots = if SLOW.contains(&op) || PAGE_SLOW.contains(&op) { &s.slow } else { &s.calls };
+    let slots = if PAGE_SLOW.contains(&op) { &s.slow } else { s.slots(op) };
     let answer = s.work(slots, move |host| {
         let p = page_plugin(host, &id)?;
         let window = Elsewhere { answers: asked.answers, selection: asked.selection, ..Default::default() };
