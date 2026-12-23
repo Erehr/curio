@@ -13,6 +13,9 @@ use crate::core::thumbs::links::url_from_file;
 use crate::core::thumbs::ThumbResult;
 use crate::core::thumbs::ExternalHandler;
 
+/// The error for a type nothing here draws.
+pub const NO_GENERATOR: &str = "no thumbnail generator for this type";
+
 /// An archive's first picture in reading order; a JPEG page is decoded at the fraction of its size that still covers `max`, a quarter or less of a full page's work.
 fn archive_cover(src: &Path, max: u32) -> Result<(DynamicImage, Option<Vec<u8>>), String> {
     let bytes = crate::core::archive::first_picture(src).ok_or("no image inside archive")?;
@@ -194,7 +197,7 @@ pub(crate) fn decode_full(
     if let Some(img) = crate::core::thumbs::embedded::fallback(src, ext, max) {
         return Ok(plain(img));
     }
-    Err(format!("no thumbnail generator for .{ext}"))
+    Err(NO_GENERATOR.into())
 }
 
 fn pdf_inside(src: &Path) -> bool {

@@ -3,7 +3,7 @@
 use std::collections::{HashSet, VecDeque};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
 use crossbeam_channel::Sender;
 use parking_lot::{Condvar, Mutex};
@@ -17,6 +17,9 @@ use crate::core::library::changes::Changed;
 use crate::core::library::Ctx;
 use crate::core::library::ScanJob;
 use crate::core::library::file_in_motion;
+
+/// The file types without thumbnails that the log has named.
+static UNDRAWN: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(Default::default);
 
 pub(super) struct ThumbQueue {
     pub(super) inner: Mutex<TQ>,
@@ -258,7 +261,10 @@ fn make_thumb(db: &Db, ctx: &Ctx, id: AssetId, row: ThumbRow, shutdown: &AtomicB
             if let Some(requeue) = should_retry_thumb(db, id, src_id, &src_uid, ver, &root, &rel, &src, shutdown) {
                 return (None, requeue);
             }
-            logging::warn(&format!("thumbnail {}: {e}", src.display()));
+            // a library may hold thousands of a type without thumbnails, so the log names each once
+            if e != thumbs::decode::NO_GENERATOR || UNDRAWN.lock().insert(ext) {
+                logging::warn(&format!("thumbnail {}: {e}", src.display()));
+            }
             (Some(WriterJob::ThumbDone { id, ver, uid, ok: false, dims: None, aspect: None, palette: vec![], look: None, duration: None, title: None }), false)
         }
     }
