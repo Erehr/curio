@@ -33,7 +33,7 @@ export const phoneArrangement = () => ({ ...defaultArrangement(), libraryCompact
 export function defaultDisplay() {
   return {
     layout: 'masonry', size: 200, gap: 8, showName: false, showExt: false,
-    extBadge: true, showSubfolders: true, subfolders: false,
+    extBadge: false, showSubfolders: true, subfolders: true,
     // fields shown below cards in tile views
     cardFields: [],
     sort: { key: 'imported', field: '', desc: true },
