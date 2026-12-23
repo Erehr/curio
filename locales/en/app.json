@@ -4233,7 +4233,8 @@
       "noCover": "This asset has no thumbnail to use as a cover"
     },
     "locations": {
-      "inStore": "That folder is inside a library's own store"
+      "inStore": "That folder is inside a library's own store",
+      "pathsTaken": "\"{folder}\" still has {count} missing asset. Locate its file, or delete it and empty the trash, then try again. | \"{folder}\" still has {count} missing assets. Locate their files, or delete them and empty the trash, then try again."
     },
     "trash": {
       "notInTrash": "Only items in the trash can be deleted for good; move them to the trash first"

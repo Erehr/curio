@@ -8,6 +8,7 @@ use crate::core::library::{changes::Changed, LibEvent, changes::Parts};
 use crate::core::system::logging;
 use crate::core::model::*;
 use crate::core::said::Said;
+use crate::core::api::ApiError;
 use crate::desktop::files::leave_transfer;
 
 #[tauri::command]
@@ -109,7 +110,7 @@ pub(super) async fn location_dir_op(
     to_path: Option<String>,
     folder: Option<i64>,
     move_files: Option<bool>,
-) -> R<serde_json::Value> {
+) -> Result<serde_json::Value, ApiError> {
     use crate::core::store::transfer;
     if op == "reveal" {
         let abs = state.read(|db| {
@@ -126,16 +127,16 @@ pub(super) async fn location_dir_op(
         let lp = lib.paths().clone();
         lib.job(move |db, ctx| {
             let rel = path.unwrap_or_default();
-            let res: Result<(serde_json::Value, Changed), String> = match op.as_str() {
+            let res: Result<(serde_json::Value, Changed), Said> = match op.as_str() {
                 "create" => {
                     let n = name.as_deref().unwrap_or("New folder");
-                    transfer::create_dir(db, root, &rel, n).map(|created| (serde_json::json!({ "path": created }), Changed::parts(Parts::LOCATIONS)))
+                    transfer::create_dir(db, root, &rel, n).map(|created| (serde_json::json!({ "path": created }), Changed::parts(Parts::LOCATIONS))).map_err(Said::from)
                 }
                 "rename" => {
                     let n = name.as_deref().unwrap_or("");
                     transfer::rename_dir(db, root, &rel, n).map(|(new_path, ids)| (serde_json::json!({ "path": new_path }), Changed::files(&ids).with(Parts::LOCATIONS)))
                 }
-                "delete" => transfer::delete_dir(db, root, &rel).map(|ids| {
+                "delete" => transfer::delete_dir(db, root, &rel).map_err(Said::from).map(|ids| {
                     let ch = if ids.is_empty() { Changed::parts(Parts::LOCATIONS) } else { Changed::removed(&ids, true).with(Parts::LOCATIONS | Parts::FOLDERS | Parts::TAGS) };
                     (serde_json::json!({ "deleted": ids.len() }), ch)
                 }),
@@ -154,7 +155,7 @@ pub(super) async fn location_dir_op(
                 }
                 "to_library" => {
                     let mv = move_files.unwrap_or(false);
-                    transfer::location_dir_to_library(db, &lp, root, &rel, folder, mv, style).map(|(fid, out)| {
+                    transfer::location_dir_to_library(db, &lp, root, &rel, folder, mv, style).map_err(Said::from).map(|(fid, out)| {
                         for p in &out.problems {
                             logging::warn(&format!("moving folder to library: {p}"));
                         }
@@ -177,8 +178,9 @@ pub(super) async fn location_dir_op(
                         let ch = Changed::files(&out.moved).with(Parts::FOLDERS | Parts::LOCATIONS);
                         (serde_json::json!({ "path": new_path, "moved": out.moved.len(), "removedAll": removed_all, "problems": out.problems.len() }), ch)
                     })
+                    .map_err(Said::from)
                 }
-                other => Err(format!("unknown location dir op {other}")),
+                other => Err(format!("unknown location dir op {other}").into()),
             };
             match res {
                 Ok((val, ch)) => {
@@ -186,8 +188,10 @@ pub(super) async fn location_dir_op(
                     Ok(ch)
                 }
                 Err(e) => {
-                    let _ = tx.send(Err(e.clone()));
-                    Err(e)
+                    // the window that asked says it
+                    logging::error(&e.text());
+                    let _ = tx.send(Err(ApiError::said("failed", e)));
+                    Ok(Changed::default())
                 }
             }
         });

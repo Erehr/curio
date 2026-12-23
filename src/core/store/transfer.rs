@@ -6,6 +6,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 
 use crate::core::db::roots::{below, BELOW};
 use crate::core::db::{Db, DbResult};
@@ -14,6 +15,7 @@ use crate::core::import::managed_root;
 use crate::core::library::paths::LibraryPaths;
 use crate::core::system::logging;
 use crate::core::model::{AssetId, FileOp, Root, RootAccess, RootKind};
+use crate::core::said::Said;
 use crate::core::store::{self, SuffixStyle};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -462,7 +464,22 @@ fn clean_dir_name(raw: &str) -> DbResult<String> {
     Ok(clean)
 }
 
-/// Update `assets.rel_path`, `forgotten_files.rel_path` and `root_dirs` after a directory moved or was renamed on disk.
+/// Refuses a place for a folder where assets whose files are gone still have their paths: the files coming there would be taken for theirs.
+fn require_unclaimed(db: &Db, from_root: i64, from_rel: &str, to_root: i64, to_rel: &str) -> Result<(), Said> {
+    let sql = format!("SELECT count(DISTINCT COALESCE(part_of, id)) FROM assets WHERE root_id = ?1 AND {} AND NOT (root_id = ?3 AND substr(rel_path, 1, length(?4)) = ?4)", BELOW.replace('?', "?2"));
+    let n: i64 = db.conn.query_row(&sql, rusqlite::params![to_root, below(to_rel), from_root, format!("{from_rel}/")], |r| r.get(0)).map_err(|e| e.to_string())?;
+    if n == 0 {
+        return Ok(());
+    }
+    let text = if n == 1 {
+        format!("\"{to_rel}\" still has 1 missing asset. Locate its file, or delete it and empty the trash, then try again.")
+    } else {
+        format!("\"{to_rel}\" still has {n} missing assets. Locate their files, or delete them and empty the trash, then try again.")
+    };
+    Err(Said::new("errors.locations.pathsTaken", json!({"folder": to_rel, "count": n}), text))
+}
+
+/// Update `assets.rel_path`, `forgotten_files.rel_path` and `root_dirs` after a directory moved or was renamed on disk. When the database refuses, the directory goes back, or a scan would give its files to other items.
 fn rewrite_dir_rows(db: &mut Db, from_root: i64, from_rel: &str, to_root: i64, to_rel: &str) -> DbResult<Vec<AssetId>> {
     let from_rel = from_rel.trim_matches('/');
     let to_rel = to_rel.trim_matches('/');
@@ -503,6 +520,12 @@ fn rewrite_dir_rows(db: &mut Db, from_root: i64, from_rel: &str, to_root: i64, t
             db.touch(&ids)?;
         }
         Ok(())
+    })
+    .inspect_err(|_| {
+        let back = abs_in(db, to_root, to_rel).and_then(|at| rename(&at, &abs_in(db, from_root, from_rel)?).map_err(|e| e.to_string()));
+        if let Err(e) = back {
+            logging::error(&format!("the folder {to_rel} couldn't go back to {from_rel}: {e}"));
+        }
     })?;
     Ok(ids)
 }
@@ -525,7 +548,7 @@ pub fn create_dir(db: &mut Db, root_id: i64, parent: &str, name: &str) -> DbResu
 }
 
 /// Rename a subfolder inside a Full-access location on disk, updating every descendant asset's path without touching UUIDs or metadata.
-pub fn rename_dir(db: &mut Db, root_id: i64, rel: &str, new_name: &str) -> DbResult<(String, Vec<AssetId>)> {
+pub fn rename_dir(db: &mut Db, root_id: i64, rel: &str, new_name: &str) -> Result<(String, Vec<AssetId>), Said> {
     let root = require_organize(db, root_id)?;
     let rel = rel.trim_matches('/');
     if rel.is_empty() {
@@ -539,23 +562,14 @@ pub fn rename_dir(db: &mut Db, root_id: i64, rel: &str, new_name: &str) -> DbRes
     let src = filesystem::db_to_abs(&root.path, rel);
     let dst = filesystem::db_to_abs(&root.path, &new_rel);
     if !src.is_dir() {
-        return Err(format!("Folder \"{rel}\" was not found on disk."));
+        return Err(format!("Folder \"{rel}\" was not found on disk.").into());
     }
     let case_only = crate::core::db::fold_path(&new_rel) == crate::core::db::fold_path(rel);
     if !case_only && dst.symlink_metadata().is_ok() {
-        return Err(format!("A folder named \"{clean}\" already exists."));
+        return Err(format!("A folder named \"{clean}\" already exists.").into());
     }
-    if case_only {
-        // two-step rename on case-insensitive filesystems
-        let tmp = src.with_file_name(format!(".curio_ren_{}", crate::core::model::new_uid()));
-        std::fs::rename(&src, &tmp).map_err(|e| format!("Couldn't rename folder: {e}"))?;
-        if let Err(e) = std::fs::rename(&tmp, &dst) {
-            let _ = std::fs::rename(&tmp, &src);
-            return Err(format!("Couldn't rename folder: {e}"));
-        }
-    } else {
-        rename(&src, &dst).map_err(|e| format!("Couldn't rename folder: {e}"))?;
-    }
+    require_unclaimed(db, root_id, rel, root_id, &new_rel)?;
+    rename(&src, &dst).map_err(|e| format!("Couldn't rename folder: {e}"))?;
     let ids = rewrite_dir_rows(db, root_id, rel, root_id, &new_rel)?;
     Ok((new_rel, ids))
 }
@@ -600,7 +614,7 @@ fn prune_empty_under(root_path: &Path, dir: &Path) -> Vec<String> {
 }
 
 /// Move a subfolder within a Full-access location or across two Full-access locations.
-pub fn move_dir(db: &mut Db, from_root: i64, from_rel: &str, to_root: i64, to_parent: &str, style: SuffixStyle) -> DbResult<(String, Vec<AssetId>, Vec<String>)> {
+pub fn move_dir(db: &mut Db, from_root: i64, from_rel: &str, to_root: i64, to_parent: &str, style: SuffixStyle) -> Result<(String, Vec<AssetId>, Vec<String>), Said> {
     let src_root = require_organize(db, from_root)?;
     let dst_root = require_present(db, to_root)?;
     let from_rel = from_rel.trim_matches('/');
@@ -619,11 +633,12 @@ pub fn move_dir(db: &mut Db, from_root: i64, from_rel: &str, to_root: i64, to_pa
     let src = filesystem::db_to_abs(&src_root.path, from_rel);
     let dst = filesystem::db_to_abs(&dst_root.path, &to_rel);
     if !src.is_dir() {
-        return Err(format!("Folder \"{from_rel}\" was not found on disk."));
+        return Err(format!("Folder \"{from_rel}\" was not found on disk.").into());
     }
     if dst.symlink_metadata().is_ok() {
-        return Err(format!("A folder named \"{name}\" already exists there."));
+        return Err(format!("A folder named \"{name}\" already exists there.").into());
     }
+    require_unclaimed(db, from_root, from_rel, to_root, &to_rel)?;
     match rename(&src, &dst) {
         Ok(()) => {
             let ids = rewrite_dir_rows(db, from_root, from_rel, to_root, &to_rel)?;
@@ -677,7 +692,7 @@ pub fn move_dir(db: &mut Db, from_root: i64, from_rel: &str, to_root: i64, to_pa
             }
             Ok((to_rel, moved, problems))
         }
-        Err(e) => Err(format!("Couldn't move folder: {e}")),
+        Err(e) => Err(format!("Couldn't move folder: {e}").into()),
     }
 }
 
