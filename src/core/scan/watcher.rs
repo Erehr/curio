@@ -3,7 +3,7 @@
 //! batches fall back to a full reconcile of the affected root.
 
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -55,7 +55,7 @@ impl FsWatcher {
         }
         self.unwatch(root_id);
         if let Some(w) = &self.watcher {
-            let watched = w.lock().watch(&path, RecursiveMode::Recursive);
+            let watched = watch_below(&mut w.lock(), &path);
             match watched {
                 Ok(()) => {
                     if let Some(p) = Pulse::of(root_id, &path, w, &self.out) {
@@ -87,7 +87,32 @@ impl FsWatcher {
     }
 }
 
-fn root_for(roots: &HashMap<i64, PathBuf>, p: &std::path::Path) -> Option<i64> {
+/// Watches a folder and everything below it.
+#[cfg(not(target_os = "linux"))]
+fn watch_below(w: &mut notify::RecommendedWatcher, dir: &Path) -> notify::Result<()> {
+    w.watch(dir, RecursiveMode::Recursive)
+}
+
+/// Watches a folder and everything below it that may be read.
+/// Linux watches folder by folder, and one that is refused, as `lost+found` is on every ext4 drive, ends it for all that would follow.
+#[cfg(target_os = "linux")]
+fn watch_below(w: &mut notify::RecommendedWatcher, dir: &Path) -> notify::Result<()> {
+    use std::io::ErrorKind::{NotFound, PermissionDenied};
+    let refused = |e: &notify::Error| matches!(&e.kind, notify::ErrorKind::Io(io) if matches!(io.kind(), NotFound | PermissionDenied));
+    match w.watch(dir, RecursiveMode::Recursive) {
+        Err(e) if refused(&e) && !e.paths.iter().any(|p| p == dir) => {}
+        done => return done,
+    }
+    for child in std::fs::read_dir(dir).map_err(notify::Error::io)?.flatten().filter(|c| c.file_type().is_ok_and(|t| t.is_dir())) {
+        match watch_below(w, &child.path()) {
+            Err(e) if refused(&e) => {}
+            done => done?,
+        }
+    }
+    Ok(())
+}
+
+fn root_for(roots: &HashMap<i64, PathBuf>, p: &Path) -> Option<i64> {
     roots.iter().filter(|(_, r)| p.starts_with(r)).max_by_key(|(_, r)| r.as_os_str().len()).map(|(id, _)| *id)
 }
 
