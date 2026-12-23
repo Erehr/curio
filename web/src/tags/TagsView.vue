@@ -310,7 +310,8 @@ function dragGroup(e, g) {
   }, g.name, { sort: true, accept: (x) => /^tgroup:\d+$/.test(x) })
 }
 const description = ref('')
-watch(currentGroup, (g) => (description.value = g?.description || ''), { immediate: true })
+// not by other changes to the group, which would take what is being typed
+watch([() => currentGroup.value?.id, () => currentGroup.value?.description || ''], ([, text]) => (description.value = text), { immediate: true })
 function saveDescription() {
   const g = currentGroup.value
   if (g && description.value !== (g.description || '')) edit.tag('group_description', { id: g.id, name: description.value })

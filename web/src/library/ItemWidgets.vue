@@ -139,13 +139,11 @@ const bareName = () => {
   const n = a.value ? a.value.name : ''
   return extTail.value ? n.slice(0, -extTail.value.length) : n
 }
-if (type.value === 'w.name' || type.value === 'w.annotation' || type.value === 'w.url') {
-  watch([a, sum], ([x, s]) => {
-    name.value = bareName()
-    note.value = (s ? s.annotation : x?.annotation) || ''
-    url.value = (s ? s.url : x?.source_url) || ''
-  }, { immediate: true })
-}
+/** Fills a field with what is stored when other items or another value of its own show; any other change to the item leaves what is being typed. */
+const fill = (field, stored) => watch([() => (many.value ? S.selected : a.value?.id), () => S.selected.length, stored], () => (field.value = stored()), { immediate: true })
+if (type.value === 'w.name') fill(name, bareName)
+else if (type.value === 'w.annotation') fill(note, () => (sum.value ? sum.value.annotation : a.value?.annotation) || '')
+else if (type.value === 'w.url') fill(url, () => (sum.value ? sum.value.url : a.value?.source_url) || '')
 function saveName() {
   if (!a.value || !canRename.value) return
   if (!name.value.trim()) name.value = bareName()
