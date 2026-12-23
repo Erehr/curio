@@ -4,6 +4,7 @@ import { Surface } from './surface.js'
 import { Grid } from './grid.js'
 import { cleanMarks, toggleMark, nextMark, markLabel, noMarks, placeAt } from './places.js'
 import { DEFAULTS } from './defaults.js'
+import { ReadingRecord } from './record.js'
 import { rememberedChanges } from './remember.js'
 import { t, tc } from './readerText.js'
 
@@ -61,7 +62,7 @@ export class PagesReading {
     this.firstPage = null
     this.moved = false
     this.keptPage = null
-    this.stored = false
+    this.record = new ReadingRecord()
     this.unsaved = null
   }
 
@@ -115,7 +116,7 @@ export class PagesReading {
     const isReading = this.shell.readState.isReading()
     const start = isReading ? Math.min(Math.max(0, kept.page || 0), source.pages.length - 1) : 0
     this.keptPage = isReading && Number.isInteger(kept.page) && kept.page >= 0 ? start : null
-    this.stored = Object.keys(kept).length > 0
+    this.record = new ReadingRecord(kept)
     this.firstPage = null
     this.moved = false
     source.marks = new Set(this.marks.map((b) => b.page))
@@ -223,12 +224,9 @@ export class PagesReading {
     const changed = rememberedChanges(this.own, this.ownWas)
     this.ownWas = { ...this.own }
     if (changed) this.shell.remember(this.kind, changed)
-    const page = this.shell.readState.isReading() && this.keptPage != null ? { page: this.keptPage, ...(this.count ? { pages: this.count } : {}) } : {}
-    const value = { ...page, ...(Object.keys(this.own).length ? { view: this.own } : {}), ...(this.marks.length ? { bookmarks: this.marks } : {}) }
-    // nothing left to keep still has to clear what the library holds
-    const filled = Object.keys(value).length > 0
-    this.unsaved = filled || this.stored ? { id: this.item.id, value: filled ? value : null } : null
-    this.stored = filled
+    const place = this.shell.readState.isReading() && this.keptPage != null ? { page: this.keptPage, ...(this.count ? { pages: this.count } : {}) } : null
+    const value = this.record.value({ place, read: this.moved, view: this.own, bookmarks: this.marks })
+    this.unsaved = value && { id: this.item.id, value }
     clearTimeout(this.saving)
     if (now) this.save()
     else this.saving = setTimeout(() => this.save(), SAVE_MS)
@@ -269,7 +267,7 @@ export class PagesReading {
   }
 
   setMarks(next) {
-    this.marks = next
+    this.marks = next = this.record.marks(this.marks, next)
     this.source.marks = new Set(next.map((b) => b.page))
     this.surface.marked()
     this.grid.marked()

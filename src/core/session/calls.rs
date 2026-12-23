@@ -13,6 +13,7 @@ use crate::core::import::downloads::Queue;
 use crate::core::import::uploads;
 use crate::core::library::changes::{Changed, Parts};
 use crate::core::library::edits::{self, FolderArgs, SmartArgs, TagArgs};
+use crate::core::library::reading;
 use crate::core::session::{downloaders, media, reads, Session};
 use crate::core::session::reads::SearchReq;
 
@@ -101,11 +102,10 @@ macro_rules! calls {
     };
 }
 
-/// Viewer state kept per item under the namespaces the reader and the 3D viewer had as plugins, so existing libraries keep theirs.
-const READER_STATE: &str = "curio.reader";
+/// Viewer state kept per item, under the namespace the 3D viewer had as a plugin, so existing libraries keep theirs.
 const MODEL_STATE: &str = "curio.models";
-/// Holds the bookmarks one book may have with their labels at their longest (`MARKS_MAX` and `LABEL_MAX` in `web/src/reader/places.js`).
-const READER_STATE_MOST: usize = 256 << 10;
+/// Holds the bookmarks one book may have with their labels at their longest, and as many taken away (`MARKS_MAX` and `LABEL_MAX` in `web/src/reader/places.js`).
+const READER_STATE_MOST: usize = 384 << 10;
 
 fn set_item_state(front: &Front, namespace: &'static str, id: i64, value: Value) -> R<Answer> {
     json(front.write_answered(move |db| edits::set_item_state(db, namespace, id, &value))?)
@@ -168,12 +168,12 @@ calls! {
     // the viewer showed an item, which puts it in Recently used
     mark_used(f, id: i64) Beside => json(f.write(move |db| db.mark_used(id).map(|_| Changed::parts(Parts::SIDEBAR)))?);
     clear_used(f) Beside => json(f.write(|db| db.clear_used().map(|_| Changed::parts(Parts::SIDEBAR)))?);
-    reader_state_get(f, id: i64) Beside => json(reads::item_state(f, READER_STATE, id)?);
+    reader_state_get(f, id: i64) Beside => json(reads::item_state(f, reading::STATE, id)?);
     reader_state_set(f, id: i64, value: Value) Writing => {
         if value.to_string().len() > READER_STATE_MOST {
             return Err(format!("Reading state is kept up to {} KB per item", READER_STATE_MOST >> 10));
         }
-        set_item_state(f, READER_STATE, id, value)
+        json(f.write_answered(move |db| reading::save(db, id, &value))?)
     };
     model_state_get(f, id: i64) Beside => json(reads::item_state(f, MODEL_STATE, id)?);
     model_state_set(f, id: i64, value: Value) Writing => {

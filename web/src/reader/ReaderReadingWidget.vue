@@ -11,9 +11,9 @@ import { S } from '../app/state.js'
 import { call } from '../platform/ipc.js'
 import { asset, fieldValues } from '../library/itemSelectors.js'
 import { addDate, dateFieldValue, parseDates, today } from './readstate.js'
+import { hasPlace, withoutPlace } from './record.js'
 import { t } from './readerText.js'
 
-const PLACE = ['page', 'pages', 'cfi', 'fraction', 'chapter']
 const STATES = ['unread', 'want', 'reading', 'finished', 'dropped']
 const kept = ref({})
 const editing = ref(null)
@@ -72,10 +72,9 @@ const formatDay = (iso) => iso.replaceAll('-', '/')
 /** Takes the kept place off an item. Its bookmarks and view, which the open reader saves without telling this widget, are read anew so they stay as they are. */
 async function forgetPlace(id) {
   const now = await call('reader_state_get', { id }).catch(() => null)
-  if (!now) return
-  const rest = Object.fromEntries(Object.entries(now).filter(([k]) => !PLACE.includes(k)))
-  if (Object.keys(rest).length === Object.keys(now).length) return
-  await call('reader_state_set', { id, value: Object.keys(rest).length ? rest : null }).catch(() => {})
+  if (!now || !hasPlace(now)) return
+  const rest = withoutPlace(now)
+  await call('reader_state_set', { id, value: rest }).catch(() => {})
   if (id === keptOf) kept.value = rest
 }
 

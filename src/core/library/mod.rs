@@ -16,6 +16,7 @@ pub mod instance;
 pub mod metadata;
 pub mod paths;
 mod plugin_host;
+pub(crate) mod reading;
 mod scanning;
 pub mod settings;
 pub mod thumbnailing;

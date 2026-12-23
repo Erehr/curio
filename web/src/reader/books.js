@@ -7,6 +7,7 @@ import { layoutOptions } from './pages.js'
 import { MARGINS, GAPS, nearest } from './defaults.js'
 import { noMarks } from './places.js'
 import { BOOK_CSS } from './bookfile.js'
+import { ReadingRecord } from './record.js'
 import { rememberedChanges } from './remember.js'
 import { loadVendor, vendor } from './vendor.js'
 import { t } from './readerText.js'
@@ -168,13 +169,13 @@ export class Books {
     this.item = item
     this.own = kept.view || {}
     this.ownWas = { ...this.own }
-    this.marks = (Array.isArray(kept.bookmarks) ? kept.bookmarks : []).filter((b) => b && typeof b.cfi === 'string' && vendor.CFI.isCFI.test(b.cfi))
+    this.marks = (Array.isArray(kept.bookmarks) ? kept.bookmarks : []).filter((b) => b && typeof b.cfi === 'string' && vendor.CFI.isCFI.test(b.cfi)).sort((a, b) => vendor.CFI.compare(a.cfi, b.cfi))
     this.loc = null
     this.first = null
     this.moved = false
     const isReading = this.shell.readState.isReading()
     this.keptPlace = isReading && kept.cfi && vendor.CFI.isCFI.test(kept.cfi) ? { cfi: kept.cfi, fraction: kept.fraction, ...(kept.chapter ? { chapter: kept.chapter } : {}) } : null
-    this.stored = Object.keys(kept).length > 0
+    this.record = new ReadingRecord(kept)
     this.el.hidden = false
     this.file = file
     if (!this.fonts) this.curio.app.fonts().then((f) => (this.fonts = f), () => (this.fonts = []))
@@ -689,7 +690,7 @@ export class Books {
   }
 
   setMarks(next) {
-    this.marks = next.sort((a, b) => vendor.CFI.compare(a.cfi, b.cfi))
+    this.marks = this.record.marks(this.marks, next).sort((a, b) => vendor.CFI.compare(a.cfi, b.cfi))
     this.shell.side.setMarks(this.labelled())
     if (this.loc) this.relocated(this.loc)
     this.saveSoon(true)
@@ -871,11 +872,8 @@ export class Books {
     clearTimeout(this.saving)
     if (!this.item) return
     const place = this.shell.readState.isReading() && this.keptPlace ? this.keptPlace : null
-    const value = { ...(place || {}), ...(Object.keys(this.own).length ? { view: this.own } : {}), ...(this.marks.length ? { bookmarks: this.marks } : {}) }
-    // nothing left to keep still has to clear what the library holds
-    const filled = Object.keys(value).length > 0
-    if (filled || this.stored) this.shell.saved(this.item.id, filled ? value : null)
-    this.stored = filled
+    const value = this.record.value({ place, read: this.moved, view: this.own, bookmarks: this.marks })
+    if (value) this.shell.saved(this.item.id, value)
     this.shell.readState.write(true)
   }
 
