@@ -417,7 +417,11 @@ fn own_origin(h: &HeaderMap, peer: &Peer) -> Option<String> {
 
 /// Whether a page of this address sent it. A browser says where a request comes from whenever it changes something or opens a connection, so another site's page can't act through a device's sign-in.
 fn from_own_page(h: &HeaderMap, peer: &Peer) -> bool {
-    let Some(from) = text(h, header::ORIGIN).and_then(|o| o.split_once("://")).map(|(_, host)| host) else { return false };
+    let Some((scheme, from)) = text(h, header::ORIGIN).and_then(|o| o.split_once("://")) else { return false };
+    // anyone on the way can answer for this name without encryption
+    if encrypted(h, peer) && scheme != "https" {
+        return false;
+    }
     [text(h, header::HOST), forwarded(h, peer, "x-forwarded-host")].into_iter().flatten().any(|host| host.eq_ignore_ascii_case(from))
 }
 
