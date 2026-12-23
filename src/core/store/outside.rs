@@ -57,19 +57,43 @@ fn rel_of(paths: &LibraryPaths, p: &Path) -> Option<String> {
     p.strip_prefix(&paths.managed).ok().map(filesystem::rel_to_db).filter(|r| !r.is_empty())
 }
 
-/// Files under `dir` (store-relative, `""` = all of it), our own temporaries and hidden entries left out; `.trash` is walked too.
-fn walk(paths: &LibraryPaths, dir: &str, out: &mut HashMap<String, OnDisk>) {
+/// Whether an error says that something isn't there, rather than that it couldn't be looked at.
+fn is_absent(e: Option<&std::io::Error>) -> bool {
+    e.is_some_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+}
+
+/// Files under `dir` (store-relative, `""` = all of it), our own temporaries and hidden entries left out; `.trash` is walked too. `unread` takes what couldn't be read, which says nothing about the files there.
+fn walk(paths: &LibraryPaths, dir: &str, out: &mut HashMap<String, OnDisk>, unread: &mut Vec<String>) {
     let start = store::abs(paths, dir);
     let walker = walkdir::WalkDir::new(&start).follow_links(false).into_iter().filter_entry(|e| {
         let name = e.file_name().to_string_lossy();
         e.depth() == 0 || name == TRASH_DIR || !filesystem::is_ignored_name(&name)
     });
-    for e in walker.filter_map(|e| e.ok()).filter(|e| e.file_type().is_file()) {
-        if filesystem::is_temp_name(&e.file_name().to_string_lossy()) {
+    let mut trail = filesystem::WalkTrail::default();
+    for e in walker {
+        let e = match e {
+            Ok(e) => e,
+            Err(e) => {
+                if !is_absent(e.io_error()) {
+                    let sub = trail.unread(&e);
+                    unread.push(if sub.is_empty() { dir.to_string() } else { store::join(dir, &sub) });
+                }
+                continue;
+            }
+        };
+        if e.file_type().is_dir() {
+            trail.enter(&e);
+        }
+        if !e.file_type().is_file() || filesystem::is_temp_name(&e.file_name().to_string_lossy()) {
             continue;
         }
-        if let (Some(rel), Ok(st)) = (rel_of(paths, e.path()), filesystem::stat(e.path())) {
-            out.insert(rel, OnDisk { key: st.file_key, size: st.size as i64, mtime: st.mtime });
+        let Some(rel) = rel_of(paths, e.path()) else { continue };
+        match filesystem::stat(e.path()) {
+            Ok(st) => {
+                out.insert(rel, OnDisk { key: st.file_key, size: st.size as i64, mtime: st.mtime });
+            }
+            Err(e) if is_absent(Some(&e)) => {}
+            Err(_) => unread.push(rel),
         }
     }
 }
@@ -86,10 +110,11 @@ pub fn reconcile(db: &mut Db, paths: &LibraryPaths, only: Option<&[PathBuf]>, li
     out.changed.extend(store::recovery::recover(db, paths));
     let root = managed_root(db, paths)?;
     let mut disk: HashMap<String, OnDisk> = HashMap::new();
+    let mut unread: Vec<String> = Vec::new();
     let full_scan = only.is_none();
     let mut known: Vec<Placement> = match only {
         None => {
-            walk(paths, "", &mut disk);
+            walk(paths, "", &mut disk, &mut unread);
             db.placements()?
         }
         Some(changed) => {
@@ -106,13 +131,14 @@ pub fn reconcile(db: &mut Db, paths: &LibraryPaths, only: Option<&[PathBuf]>, li
                 }
                 match std::fs::symlink_metadata(p) {
                     Ok(m) if m.file_type().is_symlink() => continue,
-                    Ok(m) if m.is_dir() => walk(paths, &rel, &mut disk),
+                    Ok(m) if m.is_dir() => walk(paths, &rel, &mut disk, &mut unread),
                     Ok(_) => {
                         if let Ok(st) = filesystem::stat(p) {
                             disk.insert(rel.clone(), OnDisk { key: st.file_key, size: st.size as i64, mtime: st.mtime });
                         }
                     }
-                    Err(_) => {}
+                    Err(e) if is_absent(Some(&e)) => {}
+                    Err(_) => unread.push(rel.clone()),
                 }
                 scope.push(rel);
             }
@@ -123,9 +149,14 @@ pub fn reconcile(db: &mut Db, paths: &LibraryPaths, only: Option<&[PathBuf]>, li
             db.placements_matching(&scope)?
         }
     };
+    if !unread.is_empty() {
+        logging::warn(&format!("{} place(s) in the library's folder couldn't be read, so their files stay as they were: {}", unread.len(), if unread[0].is_empty() { "all of it" } else { &unread[0] }));
+    }
+    known.retain(|p| !filesystem::is_under(&p.rel_path, &unread));
     if known.iter().any(|p| !disk.contains_key(&p.rel_path)) {
         if follow_folder_moves(db, paths, &known, &disk, &mut out)? {
             known = if full_scan { db.placements()? } else { known.iter().filter_map(|p| db.placement(p.id)).collect() };
+            known.retain(|p| !filesystem::is_under(&p.rel_path, &unread));
         }
     }
     follow_files(db, paths, root, known, full_scan, &mut disk, links, now, &mut out)?;
@@ -326,6 +357,12 @@ fn follow_files(db: &mut Db, paths: &LibraryPaths, root: i64, mut known: Vec<Pla
     }
     // deleted: the item leaves that folder (a link in the trash: that trashed entry is gone), or is missing when no file of it is left
     for p in gone {
+        // looked at once more: a drive or share that was away for a moment lists nothing either
+        let at = store::abs(paths, &p.rel_path);
+        let there = std::fs::symlink_metadata(&at);
+        if !is_absent(there.as_ref().err()) && store::disk::name_on_disk(&at).is_none_or(|n| n == base_of(&p.rel_path)) {
+            continue;
+        }
         let others_here = !db.in_store(p.asset_id) || db.placements_of(p.asset_id)?.into_iter().any(|o| o.id != p.id && store::abs(paths, &o.rel_path).exists());
         if others_here && is_member(db, p.asset_id) {
             // a grouped file's entry: forgotten, and made again beside its item's by the next pass

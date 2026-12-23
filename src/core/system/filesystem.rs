@@ -194,6 +194,29 @@ pub fn root_online(root: &Path) -> bool {
     fs::read_dir(root).is_ok()
 }
 
+/// Follows a walk, to tell which folder a listing broke off in: the walk's error then says how deep that was, not where.
+#[derive(Default)]
+pub struct WalkTrail(Vec<PathBuf>);
+
+impl WalkTrail {
+    /// Called with every folder the walk gives, the first included.
+    pub fn enter(&mut self, dir: &walkdir::DirEntry) {
+        self.0.truncate(dir.depth());
+        self.0.push(dir.path().to_path_buf());
+    }
+
+    /// The folder `err` left unread, whole or in part, relative to where the walk began; empty when that is all of it.
+    pub fn unread(&self, err: &walkdir::Error) -> String {
+        let dir = err.path().or_else(|| self.0.get(err.depth().saturating_sub(1)).map(PathBuf::as_path));
+        dir.zip(self.0.first()).and_then(|(d, start)| d.strip_prefix(start).ok()).map(rel_to_db).unwrap_or_default()
+    }
+}
+
+/// Whether `rel` is one of `dirs` or below one; an empty one holds everything.
+pub fn is_under(rel: &str, dirs: &[String]) -> bool {
+    dirs.iter().any(|d| d.is_empty() || rel.strip_prefix(d.as_str()).is_some_and(|rest| rest.is_empty() || rest.starts_with('/')))
+}
+
 /// Volume-ish prefix of a path (drive letter, UNC share or mount point guess).
 pub fn volume_of(path: &Path) -> String {
     let s = path.to_string_lossy().to_string();
