@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use tauri::{Emitter, Manager};
 use crate::core::library::instance;
-use crate::core::system::logging;
+use crate::core::system::{logging, process};
 use crate::core::model::*;
 use crate::core::remote::network::Place;
 use crate::desktop::process::HOLDING;
@@ -177,13 +177,11 @@ pub(crate) fn spawn_window(path: Option<String>) -> R<()> {
             }
         }
     }
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    let mut cmd = std::process::Command::new(exe);
-    match path {
-        Some(p) => cmd.arg("--library").arg(p),
-        None => cmd.arg("--welcome"),
-    };
-    cmd.spawn().map(|_| ()).map_err(|e| format!("could not open another window: {e}"))
+    match &path {
+        Some(p) => process::start_curio(&["--library".as_ref(), p.as_ref()]),
+        None => process::start_curio(&["--welcome".as_ref()]),
+    }
+    .map_err(|e| format!("could not open another window: {e}"))
 }
 
 /// Open items in their own viewer window ("Open Item(s) in New Window").

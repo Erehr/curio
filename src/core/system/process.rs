@@ -1,4 +1,4 @@
-//! Running external tools (plugin commands, page captures) with a time limit, never through a shell.
+//! Running external tools (plugin commands, page captures) with a time limit, never through a shell, and starting another Curio.
 
 use std::io::{Read, Write};
 use std::process::{Command, Stdio};
@@ -313,6 +313,43 @@ impl Drop for Group {
             let _ = unsafe { windows::Win32::Foundation::CloseHandle(job) };
         }
     }
+}
+
+/// Starts another process of this program, which may outlive this one.
+#[cfg(not(windows))]
+pub fn start_curio(args: &[&std::ffi::OsStr]) -> std::io::Result<()> {
+    let mut child = Command::new(std::env::current_exe()?).args(args).spawn()?;
+    std::thread::spawn(move || child.wait());
+    Ok(())
+}
+
+/// Starts another process of this program, which may outlive this one.
+/// `Command` would hand it every handle that can be inherited, and `tiny_http` keeps such a one of each connection to the web API, which then stays open without anybody to answer once this process ends.
+#[cfg(windows)]
+pub fn start_curio(args: &[&std::ffi::OsStr]) -> std::io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows::core::{PCWSTR, PWSTR};
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Threading::{CreateProcessW, PROCESS_CREATION_FLAGS, PROCESS_INFORMATION, STARTUPINFOW};
+    let (quote, slash) = (u16::from(b'"'), u16::from(b'\\'));
+    let mut line = vec![];
+    for arg in std::iter::once(std::env::current_exe()?.as_os_str()).chain(args.iter().copied()) {
+        // no path has a quote in it, but a backslash at its end would take the closing one for a part of it
+        line.push(quote);
+        line.extend(arg.encode_wide());
+        let ending = line.iter().rev().take_while(|&&c| c == slash).count();
+        line.extend(std::iter::repeat_n(slash, ending));
+        line.extend([quote, u16::from(b' ')]);
+    }
+    line.push(0);
+    let how = STARTUPINFOW { cb: std::mem::size_of::<STARTUPINFOW>() as u32, ..Default::default() };
+    let mut started = PROCESS_INFORMATION::default();
+    unsafe {
+        CreateProcessW(PCWSTR::null(), Some(PWSTR(line.as_mut_ptr())), None, None, false, PROCESS_CREATION_FLAGS(0), None, PCWSTR::null(), &how, &mut started)?;
+        let _ = CloseHandle(started.hThread);
+        let _ = CloseHandle(started.hProcess);
+    }
+    Ok(())
 }
 
 /// Replace `{input}`, `{output}`, `{size}` placeholders in a command template. What is put in is taken as it is, also a file's name with such a word in braces.

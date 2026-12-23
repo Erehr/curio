@@ -7,6 +7,7 @@ use crate::core::db::Db;
 use crate::core::library::{changes::Changed, LibEvent, changes::Parts};
 use crate::core::said::Said;
 use crate::core::config::update_config;
+use crate::core::system::process;
 
 #[tauri::command]
 pub(super) async fn export(state: tauri::State<'_, AppState>, kind: String, ids: Vec<i64>) -> R<bool> {
@@ -42,8 +43,7 @@ pub(super) async fn export(state: tauri::State<'_, AppState>, kind: String, ids:
 
 /// A staged restore can only replace the database once this process's connections are gone, so a new process takes over. The library lock stays held until this one exits, which is what the new one waits for.
 fn relaunch_on(app: &tauri::AppHandle, state: &AppState, lib: &Path) -> R<()> {
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    std::process::Command::new(exe).arg("--relaunch").arg("--library").arg(lib).spawn().map_err(|e| format!("Restart Curio to finish restoring the backup: {e}"))?;
+    process::start_curio(&["--relaunch".as_ref(), "--library".as_ref(), lib.as_os_str()]).map_err(|e| format!("Restart Curio to finish restoring the backup: {e}"))?;
     if let Some(old) = state.lib.lock().take() {
         old.shutdown();
     }

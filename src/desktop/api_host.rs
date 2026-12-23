@@ -23,7 +23,7 @@ use crate::core::db::Db;
 use crate::core::remote::{feed::Feed, service::Shares};
 use crate::core::session::Session;
 use crate::core::library::Library;
-use crate::core::system::logging;
+use crate::core::system::{logging, process};
 use crate::core::config::load_config;
 
 pub(super) fn token_json(t: &api::tokens::ApiToken) -> serde_json::Value {
@@ -171,10 +171,7 @@ impl api::Host for AppHost {
         }
         let name = instance::library_name(library);
         logging::info(&format!("opening {name} in the background for the API"));
-        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-        let mut child = std::process::Command::new(exe).arg("--headless").arg("--library").arg(library).spawn().map_err(|e| format!("Couldn't open {name} in the background: {e}"))?;
-        std::thread::spawn(move || child.wait());
-        Ok(())
+        process::start_curio(&["--headless".as_ref(), "--library".as_ref(), library.as_os_str()]).map_err(|e| format!("Couldn't open {name} in the background: {e}"))
     }
 
     fn config(&self) -> api::ApiConfig {
