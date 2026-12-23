@@ -103,6 +103,8 @@ pub fn is_picture(name: &str) -> bool {
 /// Files a system left beside the real content: macOS forks, thumbnail caches.
 pub(crate) fn is_noise(name: &str) -> bool {
     let l = name.to_lowercase();
+    // `tar` and others name the entries of the folder they pack `./name`
+    let l = l.strip_prefix("./").unwrap_or(&l);
     l.starts_with("__macosx/") || l.contains("/.") || l.starts_with('.') || l.ends_with("thumbs.db") || l.ends_with(".ds_store")
 }
 
