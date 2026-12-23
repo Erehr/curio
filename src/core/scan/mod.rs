@@ -320,6 +320,7 @@ pub fn scan_root_with(db: &mut Db, root: &Root, opts: &ScanOptions, progress: &d
         let walker = walkdir::WalkDir::new(&root_path).follow_links(false).into_iter().filter_entry(|e| {
             e.depth() == 0 || !filesystem::is_ignored_name(&e.file_name().to_string_lossy())
         });
+        let mut trail = filesystem::WalkTrail::default();
         for entry in walker {
             if stop() {
                 return Ok((stats, if db.root_exists(root.id) { items_only(db, events)? } else { Vec::new() }));
@@ -328,14 +329,13 @@ pub fn scan_root_with(db: &mut Db, root: &Root, opts: &ScanOptions, progress: &d
                 Ok(e) => e,
                 Err(err) => {
                     stats.errors += 1;
-                    if let Some(p) = err.path() {
-                        unreadable.push(filesystem::rel_to_db(p.strip_prefix(&root_path).unwrap_or(p)));
-                    }
+                    unreadable.push(trail.unread(&err));
                     continue;
                 }
             };
             found_anything |= entry.depth() > 0;
             if entry.file_type().is_dir() {
+                trail.enter(&entry);
                 if entry.depth() > 0 && root.kind == RootKind::Linked {
                     let rel = filesystem::rel_to_db(entry.path().strip_prefix(&root_path).unwrap_or(entry.path()));
                     if !rel.is_empty() {
@@ -367,11 +367,10 @@ pub fn scan_root_with(db: &mut Db, root: &Root, opts: &ScanOptions, progress: &d
     // vanished entries of this root, candidates for move matching
     // the walk skips what isn't indexable right now, which says nothing about whether those files exist
     let looked_for = |rel: &str| root.explicit_only || wanted(&filesystem::ext_of(Path::new(rel)), opts);
-    let under_unreadable = |rel: &str| unreadable.iter().any(|d| d.is_empty() || rel == d || rel.starts_with(&format!("{d}/")));
     let mut vanished: HashMap<AssetId, &Known> =
-        known.iter().filter(|(rel, k)| !seen.contains(&k.id) && k.status != 2 && looked_for(rel) && !under_unreadable(rel)).map(|(_, k)| (k.id, k)).collect();
-    // an empty folder where files were known is most likely an unmounted drive or share, not a deletion
-    if !found_anything && !vanished.is_empty() {
+        known.iter().filter(|(rel, k)| !seen.contains(&k.id) && k.status != 2 && looked_for(rel) && !filesystem::is_under(rel, &unreadable)).map(|(_, k)| (k.id, k)).collect();
+    // an empty folder where files were known is most likely an unmounted drive or share, not a deletion, and one gone by now was unplugged while it was read
+    if !vanished.is_empty() && (!found_anything || !filesystem::root_online(&root_path)) {
         db.set_root_online(root.id, false)?;
         stats.offline = true;
         return Ok((stats, events));
@@ -572,6 +571,10 @@ pub fn reconcile_paths(db: &mut Db, root: &Root, paths: &[PathBuf], opts: &ScanO
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => gone.push((p.clone(), false)),
             Err(_) => stats.errors += 1,
         }
+    }
+    // the drive itself went away, which the look at the locations that follows takes up
+    if !gone.is_empty() && !filesystem::root_online(&root_path) {
+        return Ok((stats, events));
     }
     db.tx(|db| {
         // removals first so a rename (remove + create) in the same batch is matched as a move
