@@ -224,6 +224,10 @@ fn make_thumb(db: &Db, ctx: &Ctx, id: AssetId, row: ThumbRow, shutdown: &AtomicB
     let (src_id, src_uid, root, rel, ext, kind) = cover.unwrap_or((id, uid.clone(), root, rel, ext, kind));
     let src = crate::core::system::filesystem::db_to_abs(&root, &rel);
     let handlers = ctx.contrib.read().thumb_handlers.clone();
+    // with the library's drive away its folders would be made again where the drive belongs
+    if !ctx.paths.root.exists() {
+        return (None, false);
+    }
     let _ = std::fs::create_dir_all(&ctx.paths.tmp);
     let kind = AssetKind::parse(&kind);
     if paged {

@@ -296,6 +296,10 @@ pub fn sync_folders(db: &mut Db, paths: &LibraryPaths) -> DbResult<Vec<String>> 
                     db.move_folder_dirs(&c, &want)
                 })?,
             }
+            // with the library's drive away its folders would be made again where the drive belongs
+            if !exists(&paths.root) {
+                return Err(format!("{} isn't there", paths.root.display()));
+            }
             if let Err(e) = std::fs::create_dir_all(abs(paths, &want)) {
                 problems.push(format!("making the folder {want}: {e}"));
             }
