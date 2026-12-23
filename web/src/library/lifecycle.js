@@ -2,7 +2,7 @@
 import { call, errorText } from '../platform/ipc.js'
 import { pickFiles, readClipboard } from '../platform/pageFiles.js'
 import { remote } from '../platform/webBridge.js'
-import { S } from '../app/state.js'
+import { S, sameLibrary } from '../app/state.js'
 import { t } from '../shared/i18n.js'
 import { toast, run } from '../app/notify.js'
 import { remember } from './edits.js'
@@ -98,7 +98,10 @@ export async function importPaths(paths, copy, folder, move = false) {
     pollStatus()
   }
   if (!intoStore) return go('keep')
+  const here = sameLibrary()
   const c = await call('import_clashes', { paths, copy: intoStore, folder }).catch(() => ({ count: 0, identical: 0, names: [], policy: 'keep' }))
+  // meant for the library before, and its folder
+  if (!here()) return
   const policy = c.policy || 'skip'
   if (policy === 'skip') return go('skip')
   if (policy === 'keep') return go('keep')

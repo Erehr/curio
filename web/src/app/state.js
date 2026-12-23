@@ -76,6 +76,8 @@ export const S = reactive({
   ready: false,
   startup: {},
   libOpen: false,
+  // counts the libraries opened in this window (sameLibrary)
+  libVer: 0,
   // what this window can do beside showing the library, adding to it and editing its items: use the files, folders and programs of the computer with it, open its tools and plugins in windows of their own, manage it, and open what plugins bring; `app`: it is a window of Curio's, which has others, settings and libraries here
   can: {
     files: !remote, windows: !remote, manage: !remote, app: !browser,
@@ -195,6 +197,12 @@ export const S = reactive({
   // counts the themes applied, so plugin pages follow (themeShown)
   themeVer: 0,
 })
+
+/** Answers later whether the library open now still is. Row numbers of items, folders, tags and locations kept over a wait mean others in the next library. */
+export function sameLibrary() {
+  const ver = S.libVer
+  return () => S.libVer === ver
+}
 
 /** Whether this is the library's own window, not Settings, a tool's, a plugin's or an item's. */
 export const isMainWindow = () => !S.prefsWindow && !S.itemWindow && !S.pluginWindow && !S.toolWindow

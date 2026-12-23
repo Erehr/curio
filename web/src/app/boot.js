@@ -5,7 +5,7 @@ import { t } from '../shared/i18n.js'
 import { call, on, saidText } from '../platform/ipc.js'
 import { setMediaBase, setOpened } from '../platform/fileUrls.js'
 import { forgetImages } from '../formats/imagePool.js'
-import { serveWindowApi } from './windowRequests.js'
+import { answerAsked, serveWindowApi } from './windowRequests.js'
 import { S, folderOpen, isMainWindow, smartOpen, rootOpen } from './state.js'
 import { onPageDrops, onPagePaste, ownFiles } from '../platform/pageFiles.js'
 import { arrive, browser, remote } from '../platform/webBridge.js'
@@ -62,10 +62,20 @@ export function afterOpen(target = null) {
   return p
 }
 
+/** Takes away the questions, notices with Undo, menus, pickers and drags of the library before: they hold its row numbers, which are other items, folders and tags in the next one. */
+function letGoOfLibrary() {
+  S.libVer++
+  for (const k of Object.keys(S.dialogs)) if (k !== 'prefs' && k !== 'prefsTab') S.dialogs[k] = null
+  answerAsked(null)
+  // closes every menu, list and picker, as a press in a plugin's page does
+  window.dispatchEvent(new CustomEvent('curio-frame-down'))
+}
+
 // each opening counts up, so one overtaken by a later switch stops where it is
 let openSeq = 0
 async function runAfterOpen() {
   const seq = ++openSeq
+  letGoOfLibrary()
   refreshLibraries()
   const st = await call('startup')
   if (seq !== openSeq) return

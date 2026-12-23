@@ -2,7 +2,7 @@
 import { call, errorText, search } from '../platform/ipc.js'
 import { pickPicture } from '../platform/pageFiles.js'
 import { copyText } from '../platform/clipboard.js'
-import { S } from '../app/state.js'
+import { S, sameLibrary } from '../app/state.js'
 import { t } from '../shared/i18n.js'
 import { run, toast, playNotifySound } from '../app/notify.js'
 import { requestSearch, viewRequest } from './results.js'
@@ -23,7 +23,7 @@ export async function readMetadataAgain(ids, keys) {
 const TAG_RENAMED_MS = 2500
 const folderName = (id) => S.sidebar.folders.find((f) => f.id === id)?.name || t('library.views.folder')
 const fieldName = (key) => S.sidebar.fields.find((f) => f.key === key)?.label || key
-/** Says how a transfer to `lib` went. Assets that `again` could move without some of their values are asked about, and only those are sent again, losing only the values named. */
+/** Says how a transfer to `lib` went. Assets that `again`, when given, could move without some of their values are asked about, and only those are sent again, losing only the values named. */
 function transferDone(lib, { count, kept }, move, again) {
   const of = (reason) => kept.filter((k) => k.reason === reason)
   const [fields, exists, changed, failed] = ['fields', 'exists', 'changed', 'failed'].map(of)
@@ -31,7 +31,7 @@ function transferDone(lib, { count, kept }, move, again) {
   if (exists.length) toast(t('library.transfer.exists', { count: exists.length, name: lib.name }), 'warn')
   if (changed.length) toast(t('library.transfer.changed', { count: changed.length, name: lib.name }), 'warn')
   if (failed.length) toast(t('library.transfer.failed', { count: failed.length, error: failed[0].error }), 'error')
-  if (!fields.length) return
+  if (!fields.length || !again) return
   S.dialogs.confirm = {
     title: t('library.transfer.fieldsTitle'),
     body: t('library.transfer.fieldsBody', { count: fields.length, name: lib.name, fields: [...new Set(fields.flatMap((k) => k.fields))].map(fieldName).join(', ') }),
@@ -100,8 +100,9 @@ export const edit = {
       body: t('library.purge.body'),
       okLabel: t('library.purge.ok'),
       ok: async () => {
+        const here = sameLibrary()
         await run('item.purge', { ids })
-        removeFromView(ids)
+        if (here()) removeFromView(ids)
         playNotifySound('deleteItem')
       },
     }
@@ -129,17 +130,20 @@ export const edit = {
   /** Items dragged out of the trash onto a folder come back in it alone. */
   restoreTo: async (ids, folder) => {
     if (!ids.length) return
+    const here = sameLibrary()
+    const name = folderName(folder)
     await run('restore_to_folder', { ids, folder })
-    removeFromView(ids)
-    toast(t('library.restoredTo', { count: ids.length, name: folderName(folder) }))
+    if (here()) removeFromView(ids)
+    toast(t('library.restoredTo', { count: ids.length, name }))
   },
   /** Copy items to another library; a move verifies the copy and removes them from this library. */
   sendTo: async (lib, ids, move, dropFields = []) => {
     if (!ids.length) return
+    const here = sameLibrary()
     try {
       const r = move ? await call('item.moveToLibrary', { ids, to: lib.path, dropFields }) : await call('item.copyToLibrary', { ids, to: lib.path })
-      if (move && !r.kept.length) removeFromView(ids)
-      transferDone(lib, r, move, (left) => edit.sendTo(lib, left.ids, move, left.dropFields))
+      if (move && !r.kept.length && here()) removeFromView(ids)
+      transferDone(lib, r, move, here() && ((left) => edit.sendTo(lib, left.ids, move, left.dropFields)))
     } catch (e) {
       toast(errorText(e), 'error')
     }
@@ -148,14 +152,15 @@ export const edit = {
   sendFoldersTo: async (lib, ids, move, only = {}) => {
     if (!ids.length) return
     const moved = withInside(S.sidebar.folders, ids)
+    const here = sameLibrary()
     try {
       const r = move ? await call('folder.moveToLibrary', { ids, to: lib.path, ...only }) : await call('folder.copyToLibrary', { ids, to: lib.path })
-      if (move && !r.kept.length) {
+      if (move && !r.kept.length && here()) {
         S.sideSel = { kind: null, ids: [], anchor: null }
         if ((S.scope.kind === 'folder' && moved.has(S.scope.id)) || (S.scope.kind === 'folders' && S.scope.ids?.some((i) => moved.has(i)))) setScope('all')
       }
       // a folder stays where any of its assets did
-      transferDone(lib, r, move, (left) => edit.sendFoldersTo(lib, ids.filter((id) => S.sidebar.folders.some((f) => f.id === id)), move, { items: left.ids, dropFields: left.dropFields }))
+      transferDone(lib, r, move, here() && ((left) => edit.sendFoldersTo(lib, ids.filter((id) => S.sidebar.folders.some((f) => f.id === id)), move, { items: left.ids, dropFields: left.dropFields })))
     } catch (e) {
       toast(errorText(e), 'error')
     }
