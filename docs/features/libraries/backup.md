@@ -71,6 +71,15 @@ flowchart TD
 
 Clicking **Restore** asks for confirmation, stages the backup and restarts Curio on that library to swap the database while no connections are open.
 
+When the restored library opens, Curio arranges the files in `<library>.curio/files/` to match the backup:
+
+- Assets moved, renamed or trashed since the backup go back to the folders and names they had then, and assets taken out of a folder return to it.
+- Files added since the backup stay as assets of their own, without the tags, notes and other details they had. One that took the name of an asset from the backup gets a number in its name.
+- Files edited or replaced since the backup keep their current contents.
+- Assets deleted permanently since the backup are marked **Missing**. Restore their files from the Recycle Bin or Trash to reconnect them.
+
+Files in [indexed locations](locations.md) are left as they are, and their assets follow the names they have now.
+
 !!! note "Unfinished file operations from before a restore are set aside"
     When a library opens after a restore, pending file operations recorded in that backup are set aside instead of run. Files on disk may have changed since the backup was taken. Inspect them under **Settings › Storage › Files**.
 

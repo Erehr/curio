@@ -270,6 +270,10 @@ fn apply_restore_with(paths: &LibraryPaths, put_in_place: impl Fn(&Path, &Path) 
         let _ = std::fs::rename(&pending, &aside);
         return Ok(Restore::Rejected(why));
     }
+    // in the file itself, so nothing that ends Curio before the first look at the store loses it
+    if let Err(e) = Db::note_restored(&pending) {
+        logging::warn(&format!("changes made since the backup may be taken for changes made outside Curio: {e}"));
+    }
     if paths.db.exists() {
         // the one in place may be damaged, which is why it is replaced
         if let Err(e) = row_ids::go_on_from(&paths.db, &pending) {

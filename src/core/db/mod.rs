@@ -417,6 +417,11 @@ impl Db {
         Connection::open(copy).and_then(|c| c.execute("DELETE FROM meta WHERE key = 'openings'", [])).map(|_| ()).map_err(e)
     }
 
+    /// For a database about to be restored: it is an earlier state than the files beside it, and says where they belong until `store::outside::reconcile` has looked at them once.
+    pub fn note_restored(copy: &Path) -> DbResult<()> {
+        Connection::open(copy).and_then(|c| c.execute("INSERT INTO meta(key, value) VALUES('restored', '1') ON CONFLICT(key) DO UPDATE SET value = excluded.value", [])).map(|_| ()).map_err(e)
+    }
+
     pub fn meta_get(&self, key: &str) -> Option<String> {
         self.conn.query_row("SELECT value FROM meta WHERE key = ?", [key], |r| r.get(0)).optional().ok().flatten()
     }

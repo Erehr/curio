@@ -3,6 +3,7 @@
 //! Files are matched to placements by filesystem identity. A file moved or renamed takes its placement, folder membership and (renamed) item name along; a directory moved or renamed takes its library folder along; a deleted file leaves its folder, or marks its item missing when it was the item's last; a new file joins the folder of its directory; a placement whose file was replaced makes the item's other placements links to the new file.
 //! The links of an item indexed in place are views of its location file: renaming one doesn't rename the item, deleting one only takes the item out of that folder, and a replaced one is settled by the store's next pass over the item.
 
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
@@ -98,7 +99,7 @@ fn walk(paths: &LibraryPaths, dir: &str, out: &mut HashMap<String, OnDisk>, unre
     }
 }
 
-/// Bring the index in line with what is in `files/`. `only` limits the look to these changed paths (from filesystem notifications); `None` looks at everything (at open, after lost notifications).
+/// Bring the index in line with what is in `files/`. `only` limits the look to these changed paths (from filesystem notifications); `None` looks at everything (at open, after lost notifications). The first look after a restore is at everything, and has the files follow the index instead.
 pub fn reconcile(db: &mut Db, paths: &LibraryPaths, only: Option<&[PathBuf]>, links: bool, now: i64) -> DbResult<Reconciled> {
     let mut out = Reconciled::default();
     let unknown = store::recovery::unknown_pending(db);
@@ -111,6 +112,8 @@ pub fn reconcile(db: &mut Db, paths: &LibraryPaths, only: Option<&[PathBuf]>, li
     let root = managed_root(db, paths)?;
     let mut disk: HashMap<String, OnDisk> = HashMap::new();
     let mut unread: Vec<String> = Vec::new();
+    let restored = db.meta_get("restored").as_deref() == Some("1");
+    let only = only.filter(|_| !restored);
     let full_scan = only.is_none();
     let mut known: Vec<Placement> = match only {
         None => {
@@ -154,16 +157,147 @@ pub fn reconcile(db: &mut Db, paths: &LibraryPaths, only: Option<&[PathBuf]>, li
         logging::warn(&format!("{} place(s) in the library's folder couldn't be read, so their files stay as they were: {}", unread.len(), if unread[0].is_empty() { "all of it" } else { &unread[0] }));
     }
     known.retain(|p| !filesystem::is_under(&p.rel_path, &unread));
-    if known.iter().any(|p| !disk.contains_key(&p.rel_path)) {
+    if restored {
+        find_again(db, paths, &known, &mut disk, &mut out)?;
+        known = db.placements()?;
+        known.retain(|p| !filesystem::is_under(&p.rel_path, &unread));
+    } else if known.iter().any(|p| !disk.contains_key(&p.rel_path)) {
         if follow_folder_moves(db, paths, &known, &disk, &mut out)? {
             known = if full_scan { db.placements()? } else { known.iter().filter_map(|p| db.placement(p.id)).collect() };
             known.retain(|p| !filesystem::is_under(&p.rel_path, &unread));
         }
     }
     follow_files(db, paths, root, known, full_scan, &mut disk, links, now, &mut out)?;
+    if restored {
+        db.meta_set("restored", "0")?;
+    }
     out.changed.sort();
     out.changed.dedup();
     Ok(out)
+}
+
+/// After a restore: an entry whose file was moved, renamed or trashed since the backup is pointed at where the file is now, and the store's next pass takes it back from there. One whose file is gone while its item has another is forgotten, for that pass to make again. A file that took the place of either since makes room for it. `follow_files` then takes up the rest: files that came since, one changed where it was, and items whose files are gone.
+fn find_again(db: &mut Db, paths: &LibraryPaths, known: &[Placement], disk: &mut HashMap<String, OnDisk>, out: &mut Reconciled) -> DbResult<()> {
+    struct Own {
+        size: i64,
+        mtime: Option<i64>,
+        key: Option<String>,
+        hash: Option<String>,
+        in_store: bool,
+    }
+    let items: HashMap<AssetId, Own> = {
+        let mut st = db.conn.prepare("SELECT a.id, a.size, a.mtime, a.file_key, a.quick_hash, r.kind = 'managed' FROM assets a JOIN roots r ON r.id = a.root_id WHERE a.id IN (SELECT asset_id FROM placements)").map_err(|e| e.to_string())?;
+        let q = st.query_map([], |r| Ok((r.get(0)?, Own { size: r.get(1)?, mtime: r.get(2)?, key: r.get(3)?, hash: r.get(4)?, in_store: r.get(5)? }))).map_err(|e| e.to_string())?;
+        q.filter_map(|r| r.ok()).collect()
+    };
+    let known: Vec<(&Placement, &Own)> = known.iter().filter_map(|p| Some((p, items.get(&p.asset_id)?))).collect();
+    let mut by_key: HashMap<&str, Vec<&str>> = HashMap::new();
+    let mut by_size: HashMap<i64, Vec<&str>> = HashMap::new();
+    for (rel, d) in disk.iter() {
+        if let Some(k) = &d.key {
+            by_key.entry(k).or_default().push(rel);
+        }
+        by_size.entry(d.size).or_default().push(rel);
+    }
+    // each read once, as many files can be of one size
+    let hashes: RefCell<HashMap<&str, Option<String>>> = RefCell::default();
+    let same_content = |own: &Own, rel: &str| {
+        let Some((rel, d)) = disk.get_key_value(rel).filter(|(_, d)| own.hash.is_some() && d.size == own.size) else { return false };
+        *hashes.borrow_mut().entry(rel).or_insert_with(|| filesystem::quick_hash(&store::abs(paths, rel), d.size as u64).ok()) == own.hash
+    };
+    // items with an entry that has their file, and the paths spoken for
+    let mut at_home: HashSet<AssetId> = HashSet::new();
+    let mut taken: HashSet<&str> = HashSet::new();
+    let mut lost: Vec<(&Placement, &Own)> = vec![];
+    for &(p, own) in &known {
+        let has_own = |d: &OnDisk| {
+            // a copy has an identity of its own
+            if !p.linked || d.key.is_none() || d.key == own.key {
+                return true;
+            }
+            let Some(key) = own.key.as_deref() else { return true };
+            if !own.in_store {
+                // a location's file may have been replaced since, its links with it
+                return db.abs_path(p.asset_id).and_then(|f| filesystem::file_key(&f)).is_none_or(|k| Some(k) == d.key);
+            }
+            // every identity is new after the library was copied to another drive
+            !by_key.contains_key(key) && d.size == own.size && (d.mtime == own.mtime || same_content(own, &p.rel_path))
+        };
+        if disk.get(&p.rel_path).is_some_and(has_own) {
+            at_home.insert(p.asset_id);
+            taken.insert(&p.rel_path);
+        } else {
+            lost.push((p, own));
+        }
+    }
+    let mut found: Vec<(&Placement, &str)> = vec![];
+    lost.retain(|&(p, own)| {
+        // with other contents it is the same file changed since, unless its place still has one or the file system gave its identity to a new file, which NTFS doesn't
+        let changed = |r: &str| !disk.contains_key(&p.rel_path) && (cfg!(windows) || base_of(r) == base_of(&p.rel_path));
+        let known_as = own.key.as_deref().and_then(|k| by_key.get(k)).into_iter().flatten().find(|r| !taken.contains(**r) && (changed(r) || same_content(own, r)));
+        let looks_like = || by_size.get(&own.size).into_iter().flatten().filter(|_| own.in_store && !at_home.contains(&p.asset_id)).find(|r| !taken.contains(**r) && same_content(own, r));
+        let Some(rel) = known_as.or_else(looks_like).copied() else { return true };
+        taken.insert(rel);
+        at_home.insert(p.asset_id);
+        found.push((p, rel));
+        false
+    });
+    let in_place = |p: &Placement| disk.contains_key(&p.rel_path) && !taken.contains(p.rel_path.as_str());
+    let changed: HashSet<AssetId> = lost.iter().filter(|(p, own)| own.in_store && in_place(p) && !at_home.contains(&p.asset_id)).map(|(p, _)| p.asset_id).collect();
+    lost.retain(|(p, _)| !changed.contains(&p.asset_id) || !in_place(p));
+    let style = db.name_suffix();
+    // names that go back to an item of the backup, whatever has them now
+    let wanted: HashSet<String> = found.iter().map(|(p, _)| *p).chain(lost.iter().map(|(p, _)| *p)).map(|p| fold_path(&p.rel_path)).collect();
+    let homes: HashMap<&str, String> = found.iter().map(|(p, rel)| (*rel, fold_path(&p.rel_path))).collect();
+    let in_the_way: Vec<String> = disk
+        .keys()
+        .filter(|rel| {
+            let at = fold_path(rel);
+            wanted.contains(&at) && homes.get(rel.as_str()) != Some(&at)
+        })
+        .cloned()
+        .collect();
+    let mut aside: HashMap<String, String> = HashMap::new();
+    for rel in in_the_way {
+        let to = store::free_name(db, paths, parent_of(&rel), base_of(&rel), style);
+        match store::disk::rename_no_clobber(&store::abs(paths, &rel), &store::abs(paths, &to)) {
+            Ok(()) => {
+                aside.insert(rel, to);
+            }
+            Err(e) => logging::warn(&format!("{rel} is where a file of the backup belongs, and can't be renamed: {e}")),
+        }
+    }
+    let found: Vec<(&Placement, String)> = found.into_iter().map(|(p, rel)| (p, aside.get(rel).cloned().unwrap_or_else(|| rel.to_string()))).collect();
+    for (from, to) in aside {
+        if let Some(d) = disk.remove(&from) {
+            disk.insert(to, d);
+        }
+    }
+    let spoken_for: HashSet<String> = found.iter().map(|(_, rel)| fold_path(rel)).collect();
+    db.tx(|db| {
+        // files may have changed places with each other, and a path is one entry's at a time
+        for (p, _) in &found {
+            db.move_placement(p.id, p.folder_id, &format!("{TRASH_DIR}/.{}", p.id))?;
+        }
+        for (p, own) in &lost {
+            if !own.in_store || at_home.contains(&p.asset_id) || changed.contains(&p.asset_id) {
+                db.remove_placement(p.id)?;
+            } else if spoken_for.contains(&fold_path(&p.rel_path)) {
+                // missing, and another item's file is still where it was
+                db.move_placement(p.id, p.folder_id, &store::free_name(db, paths, parent_of(&p.rel_path), base_of(&p.rel_path), style))?;
+            } else {
+                continue;
+            }
+            out.changed.push(p.asset_id);
+        }
+        for (p, rel) in &found {
+            db.move_placement(p.id, p.folder_id, rel)?;
+            out.changed.push(p.asset_id);
+        }
+        // with the folders' directories, some of which may be gone
+        db.mark_store_dirty(&out.changed)?;
+        db.mark_store_dirty(&[0])
+    })
 }
 
 /// A library folder whose directory is gone while its files turn up, by identity and with the same layout, under one other directory: the folder moved or was renamed there.
