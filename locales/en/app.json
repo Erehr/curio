@@ -969,7 +969,8 @@
         "fingerprint": "Fingerprint for Curio on another computer:",
         "left": "Valid for {time}, for one device",
         "done": "{name} signed in",
-        "over": "The code is no longer valid"
+        "over": "The code is no longer valid",
+        "codeOver": "The code no longer works after five wrong tries. The link and its QR code still do."
       },
       "others": {
         "title": "Network libraries",

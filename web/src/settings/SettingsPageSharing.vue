@@ -188,7 +188,8 @@ function removeDevice(d) {
                 <InputText v-else class="s-mono" :modelValue="links[0].address" readonly :aria-label="$t('settings.sharing.add.address')" />
                 <Button severity="secondary" size="small" v-tooltip="$t('settings.sharing.add.copy')" :aria-label="$t('settings.sharing.add.copy')" @click="copyLink"><template #icon><AppIcon name="copy" :size="15" /></template></Button>
               </InputGroup>
-              <div class="invite-code">{{ codeShown }}</div>
+              <div v-if="!sharing.codeOver" class="invite-code">{{ codeShown }}</div>
+              <Message v-else severity="warn" :closable="false">{{ $t('settings.sharing.add.codeOver') }}</Message>
               <span v-if="sharing.fingerprint" class="s-desc">{{ $t('settings.sharing.add.fingerprint') }} <span class="s-mono">{{ sharing.fingerprint }}</span></span>
               <span class="s-desc">{{ $t('settings.sharing.add.left', { time: minutes }) }}</span>
               <div class="s-actions"><Button :label="$t('common.cancel')" size="small" severity="secondary" @click="stopAdding" /></div>

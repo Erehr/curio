@@ -18,7 +18,7 @@ pub(crate) const PORT: u16 = 41735;
 const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 /// How long an invitation is good for.
 pub(crate) const INVITE_MS: i64 = 5 * 60 * 1000;
-/// Wrong codes before an invitation ends.
+/// Wrong codes before the code ends. The link's secret can't be guessed and stays good.
 const TRIES: u32 = 5;
 /// A sign-in whose cookie travelled unencrypted ends after this long.
 const PLAIN_MS: i64 = 30 * DAY_MS;
@@ -85,6 +85,7 @@ impl Device {
 #[serde(rename_all = "camelCase", default)]
 pub(crate) struct Invite {
     secret: String,
+    /// Empty once it ended.
     code: String,
     pub(crate) until: i64,
     wrong: u32,
@@ -109,7 +110,7 @@ impl Invited {
 pub(crate) enum Refused {
     /// Not the code shown, with the tries left.
     Wrong(u32),
-    /// There is no invitation, or it has ended.
+    /// There is no invitation, or it or its code has ended.
     Over,
     Failed(String),
 }
@@ -159,9 +160,25 @@ impl Sharing {
         self.devices.iter().find(|d| d.hash == h && d.until.is_none_or(|t| t > now_ms()))
     }
 
-    /// Whether a device can sign in with a code now.
+    fn open_invite(&self) -> Option<&Invite> {
+        self.invite.as_ref().filter(|i| i.until > now_ms())
+    }
+
+    /// Whether a device can sign in now, if only with the link.
+    #[cfg(feature = "desktop")]
     pub(crate) fn inviting(&self) -> bool {
-        self.invite.as_ref().is_some_and(|i| i.until > now_ms())
+        self.open_invite().is_some()
+    }
+
+    /// Whether that is so after too many wrong codes.
+    #[cfg(feature = "desktop")]
+    pub(crate) fn code_over(&self) -> bool {
+        self.open_invite().is_some_and(|i| i.code.is_empty())
+    }
+
+    /// Whether `given` is worth redeeming: anyone on the network can try, which mustn't write the settings for good.
+    pub(crate) fn may_redeem(&self, given: &str) -> bool {
+        self.open_invite().is_some_and(|i| !i.code.is_empty() || i.secret == hash(&typed(given)))
     }
 
     /// The device an address of `plugin`'s pages was made for (`Device::page_key`), while it may still use it.
@@ -261,9 +278,14 @@ pub(crate) fn invite() -> Result<Invited, String> {
     Ok(new)
 }
 
+/// A code as it is, however its digits were spaced.
+fn typed(given: &str) -> String {
+    given.split_whitespace().collect()
+}
+
 /// Signs a device in with the secret or the code of the open invitation, which ends with it. `plain`: the answer travels unencrypted.
 pub(crate) fn redeem(given: &str, name: &str, plain: bool) -> Result<(Device, String), Refused> {
-    let given = hash(&given.split_whitespace().collect::<String>());
+    let given = hash(&typed(given));
     let token = secret();
     let got = change(|s| {
         let Some(open) = s.invite.as_mut().filter(|i| i.until > now_ms()) else {
@@ -274,7 +296,7 @@ pub(crate) fn redeem(given: &str, name: &str, plain: bool) -> Result<(Device, St
             open.wrong += 1;
             let left = TRIES.saturating_sub(open.wrong);
             if left == 0 {
-                s.invite = None;
+                open.code.clear();
             }
             return Ok(Err(if left == 0 { Refused::Over } else { Refused::Wrong(left) }));
         }

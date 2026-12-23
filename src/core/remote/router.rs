@@ -497,8 +497,7 @@ async fn pair(State(r): Router, ConnectInfo(peer): ConnectInfo<Peer>, headers: H
     if !app && !from_own_page(&headers, &peer) {
         return foreign();
     }
-    // anyone on the network can ask, which mustn't write the settings each time
-    if !r.sharing().inviting() {
+    if !r.sharing().may_redeem(&asked.code) {
         return no_invite();
     }
     match tokio::task::spawn_blocking(move || sharing::redeem(&asked.code, &asked.name, !secure)).await {

@@ -24,7 +24,7 @@ Devices connect only while Curio is running. Turn on **Start with system** to ha
 1. Choose **Add device** in **Settings › Sharing**.
 2. Scan the QR code with the device's camera, or open the address shown in its browser and type the six-digit code.
 
-The code and the link are valid for five minutes and for one device. Five wrong codes end them early. With one library shared the device goes straight to it, otherwise it shows the list.
+The code and the link are valid for five minutes and for one device. After five wrong codes the code stops working, while the link and its QR code stay valid. With one library shared the device goes straight to it, otherwise it shows the list.
 
 A device signed in over the home network needs a new code after 30 days, since that connection isn't encrypted. A device signed in through an `https` address stays signed in.
 

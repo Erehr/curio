@@ -35,7 +35,7 @@ fn shown(state: &AppState) -> Value {
     let devices: Vec<Value> = s.devices.iter().filter(|d| s.knows(&d.id)).map(|d| json!({"id": d.id, "name": d.name, "added": d.added, "seen": d.seen, "until": d.until})).collect();
     json!({
         "on": s.on, "status": status, "problem": problem, "name": s.name, "shownName": s.shown_name(), "port": s.port(), "network": s.network, "address": s.address,
-        "libraries": s.libraries, "devices": devices, "addresses": s.addresses(), "fingerprint": s.fingerprint().map(|f| tls::spoken(&f)), "inviting": s.inviting(),
+        "libraries": s.libraries, "devices": devices, "addresses": s.addresses(), "fingerprint": s.fingerprint().map(|f| tls::spoken(&f)), "inviting": s.inviting(), "codeOver": s.code_over(),
     })
 }
 
