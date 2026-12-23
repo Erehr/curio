@@ -11,15 +11,14 @@ use crate::core::config::update_config;
 #[tauri::command]
 pub(super) async fn export(state: tauri::State<'_, AppState>, kind: String, ids: Vec<i64>) -> R<bool> {
     let kind_pick = kind.clone();
-    let target: Option<PathBuf> = tauri::async_runtime::spawn_blocking(move || match kind_pick.as_str() {
+    let target: Option<PathBuf> = crate::desktop::import::picked(&state, move || match kind_pick.as_str() {
         "json" => rfd::FileDialog::new().set_file_name("metadata.json").save_file(),
         "csv" => rfd::FileDialog::new().set_file_name("metadata.csv").save_file(),
         "sidecar-folder" => rfd::FileDialog::new().pick_folder(),
         "sidecar-beside" => Some(PathBuf::new()),
         _ => None,
     })
-    .await
-    .map_err(|e| e.to_string())?;
+    .await;
     let Some(t) = target else { return Ok(false) };
     state.with_lib(|lib| {
         lib.job(move |db, ctx| {

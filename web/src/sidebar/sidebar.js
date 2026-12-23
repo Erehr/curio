@@ -4,7 +4,7 @@ import { call, errorText } from '../platform/ipc.js'
 import { setPagedExts } from '../formats/index.js'
 import { t } from '../shared/i18n.js'
 import { rem } from '../shared/rem.js'
-import { S, folderOpen, rootOpen, smartOpen } from '../app/state.js'
+import { S, folderOpen, rootOpen, sameLibrary, smartOpen } from '../app/state.js'
 import { spacingScale } from '../app/appearance.js'
 import { toast, run, playNotifySound } from '../app/notify.js'
 import { selectOnly } from '../library/selection.js'
@@ -491,7 +491,9 @@ export function deleteSide(kind, ids) {
   const one = n === 1 ? nameOf(ids[0])?.name || nameOf(ids[0])?.label : null
   // the view may show something inside what goes: a subfolder, a smart folder's group, a folder of a location
   const gone = kind === 'root' ? new Set(ids) : withInside(kind === 'folder' ? S.sidebar.folders : S.sidebar.smart, ids)
+  const here = sameLibrary()
   const leave = () => {
+    if (!here()) return
     S.sideSel = { kind: null, ids: [], anchor: null }
     const { kind: shown, id, ids: several } = S.scope
     if ((SHOWS[kind].includes(shown) && gone.has(id)) || (shown === kind + 's' && several?.some((i) => gone.has(i)))) setScope('all')
@@ -500,7 +502,7 @@ export function deleteSide(kind, ids) {
     // nothing in it and no subfolders: gone at once, as there is nothing to lose
     if (ids.every((id) => nameOf(id)?.count === 0 && !S.sidebar.folders.some((f) => f.parent_id === id))) {
       ;(async () => {
-        for (const id of ids) await edit.folder('delete', { id })
+        for (const id of ids) if (here()) await edit.folder('delete', { id })
         leave()
       })()
       return
@@ -510,7 +512,7 @@ export function deleteSide(kind, ids) {
       body: t('sidebar.delete.folderBody'),
       okLabel: t('sidebar.delete.ok'),
       ok: async () => {
-        for (const id of ids) await edit.folder('delete', { id })
+        for (const id of ids) if (here()) await edit.folder('delete', { id })
         leave()
       },
     }
@@ -520,7 +522,7 @@ export function deleteSide(kind, ids) {
       body: t('sidebar.delete.smartBody'),
       okLabel: t('sidebar.delete.ok'),
       ok: async () => {
-        for (const id of ids) await edit.smart('delete', { id })
+        for (const id of ids) if (here()) await edit.smart('delete', { id })
         leave()
         playNotifySound('deleteFolder')
       },
@@ -531,7 +533,7 @@ export function deleteSide(kind, ids) {
       body: t('sidebar.delete.locationBody'),
       okLabel: t('sidebar.delete.remove'),
       ok: async () => {
-        for (const id of ids) await run('location.remove', { id })
+        for (const id of ids) if (here()) await run('location.remove', { id })
         leave()
       },
     }
@@ -540,7 +542,9 @@ export function deleteSide(kind, ids) {
 
 /** Move folders under `parent` (null = the top), before `before` when given. A folder of the same name already there asks first: merge into it, keep both (the moved one is numbered) or cancel. */
 export async function moveFolders(ids, parent, before) {
+  const here = sameLibrary()
   for (const id of ids) {
+    if (!here()) return
     const f = S.sidebar.folders.find((x) => x.id === id)
     if (!f) continue
     const name = f.name.toLowerCase()
@@ -755,7 +759,9 @@ export function libraryFolderToLocation(folderIds, toRoot, toPath = '') {
   const exec = async () => {
     let lastPath = null
     let anyRemoved = false
+    const here = sameLibrary()
     for (const fid of ids) {
+      if (!here()) return
       const r = await run('location_dir_op', { op: 'from_library', root: toRoot, path: toPath, folder: fid })
       if (r?.path) lastPath = r.path
       if (r?.removedAll) anyRemoved = true

@@ -11,9 +11,16 @@ use crate::core::said::Said;
 use crate::core::api::ApiError;
 use crate::desktop::files::leave_transfer;
 
+/// What the person picks in a dialog of the system's; nothing once another library is open, where the row numbers it was picked for mean other items, folders and locations.
+pub(super) async fn picked<T: Send + 'static>(state: &AppState, ask: impl FnOnce() -> Option<T> + Send + 'static) -> Option<T> {
+    let gen = *state.lib_gen.lock();
+    let answer = tauri::async_runtime::spawn_blocking(ask).await.ok().flatten();
+    answer.filter(|_| *state.lib_gen.lock() == gen)
+}
+
 #[tauri::command]
-pub(super) async fn pick(kind: String, title: Option<String>) -> Option<Vec<String>> {
-    tauri::async_runtime::spawn_blocking(move || {
+pub(super) async fn pick(state: tauri::State<'_, AppState>, kind: String, title: Option<String>) -> R<Option<Vec<String>>> {
+    Ok(picked(&state, move || {
         let d = match title {
             Some(t) => rfd::FileDialog::new().set_title(t),
             None => rfd::FileDialog::new(),
@@ -28,9 +35,7 @@ pub(super) async fn pick(kind: String, title: Option<String>) -> Option<Vec<Stri
         };
         r.map(|v| v.into_iter().map(|p| p.to_string_lossy().to_string()).collect())
     })
-    .await
-    .ok()
-    .flatten()
+    .await)
 }
 
 /// Move items' files between the library and its locations: `copy_in` / `move_in` bring linked items into the library's store (into `folder`, which they join, when given), `to_folder` moves files into a folder picked here, and `to_dir` moves `ids` into `root`/`path`. For `copy_in`/`move_in` with `root`, the items are all those of that location or its folder `path`. Returns false when the picker was cancelled.
@@ -38,8 +43,7 @@ pub(super) async fn pick(kind: String, title: Option<String>) -> Option<Vec<Stri
 pub(super) async fn transfer(state: tauri::State<'_, AppState>, action: String, ids: Vec<i64>, folder: Option<i64>, root: Option<i64>, path: Option<String>) -> R<bool> {
     use crate::core::store::transfer::{self, Mode};
     let dir = if action == "to_folder" {
-        let picked = tauri::async_runtime::spawn_blocking(|| rfd::FileDialog::new().set_title(crate::desktop::locale::text("dialog.moveFiles", &[])).pick_folder()).await.map_err(|e| e.to_string())?;
-        match picked {
+        match picked(&state, || rfd::FileDialog::new().set_title(crate::desktop::locale::text("dialog.moveFiles", &[])).pick_folder()).await {
             Some(d) => Some(d),
             None => return Ok(false),
         }
@@ -319,7 +323,7 @@ pub(super) async fn root_op(state: tauri::State<'_, AppState>, op: String, id: i
 
 #[tauri::command]
 pub(super) async fn relink(state: tauri::State<'_, AppState>, id: i64) -> R<bool> {
-    let Some(f) = tauri::async_runtime::spawn_blocking(|| rfd::FileDialog::new().set_title(crate::desktop::locale::text("dialog.relink", &[])).pick_file()).await.map_err(|e| e.to_string())? else { return Ok(false) };
+    let Some(f) = picked(&state, || rfd::FileDialog::new().set_title(crate::desktop::locale::text("dialog.relink", &[])).pick_file()).await else { return Ok(false) };
     state.with_lib(|lib| {
         lib.job(move |db, _| {
             let f = crate::core::system::filesystem::canonical(&f);

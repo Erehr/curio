@@ -1,6 +1,6 @@
 // Actions: named lists of steps run on the selected items with one click or key. The first five steps are
 // the common ones first; the others extend them.
-import { S } from '../app/state.js'
+import { S, sameLibrary } from '../app/state.js'
 import { edit } from '../library/edits.js'
 import { invalidateItems } from '../library/results.js'
 import { loadDetail } from '../library/selection.js'
@@ -48,7 +48,7 @@ export async function rotateItem(id, { item = S.items.get(id), bump = true } = {
   return call('item.rotate', { ids: [id], degrees })
 }
 
-async function runStep(step, ids) {
+async function runStep(step, ids, here) {
   switch (step.type) {
     case 'tags_add':
       if (step.tags.length) await edit.addTags(ids, step.tags)
@@ -59,14 +59,14 @@ async function runStep(step, ids) {
     case 'tags_remove':
       for (const name of step.tags) {
         const tag = S.sidebar.tags.find((x) => x.name === name)
-        if (tag) await edit.removeTag(ids, tag.id)
+        if (tag && here()) await edit.removeTag(ids, tag.id)
       }
       return
     case 'folders_add':
-      for (const id of step.folders) await edit.folder('add', { id, ids })
+      for (const id of step.folders) if (here()) await edit.folder('add', { id, ids })
       return
     case 'folders_remove':
-      for (const id of step.folders) await edit.folder('unadd', { id, ids })
+      for (const id of step.folders) if (here()) await edit.folder('unadd', { id, ids })
       return
     case 'folders_clear':
       await edit.folder('clear', { ids })
@@ -94,7 +94,7 @@ async function runStep(step, ids) {
           if (!arr) byNote.set(note, (arr = []))
           arr.push(id)
         }
-        for (const [note, same] of byNote) await edit.text(same, 'annotation', note)
+        for (const [note, same] of byNote) if (here()) await edit.text(same, 'annotation', note)
       }
       return
     case 'url_set':
@@ -106,7 +106,7 @@ async function runStep(step, ids) {
     case 'rotate': {
       const missing = ids.filter((id) => !S.items.has(id))
       const fetched = missing.length ? new Map((await call('item_summaries', { ids: missing }).catch(() => [])).map((r) => [r.id, r])) : null
-      for (const id of ids) await rotateItem(id, { item: S.items.get(id) || fetched?.get(id), bump: false }).catch((e) => toast(errorText(e), 'error'))
+      for (const id of ids) if (here()) await rotateItem(id, { item: S.items.get(id) || fetched?.get(id), bump: false }).catch((e) => toast(errorText(e), 'error'))
       S.itemsVer++
       return
     }
@@ -167,13 +167,15 @@ function stepNeedsItems(step) {
   return true
 }
 
+/** Its steps one after another; those left when another library opens aren't done, as the items are the one before's. */
 export async function runUserAction(a) {
+  const here = sameLibrary()
   const ids = [...S.selected]
   const needsItems = a.steps.some(stepNeedsItems)
   if (needsItems && !ids.length) return toast(t('common.selectFirst'), 'error')
   try {
-    for (const step of a.steps) await runStep(step, ids)
-    if (needsItems) {
+    for (const step of a.steps) if (here()) await runStep(step, ids, here)
+    if (needsItems && here()) {
       toast(t('actions.done', { name: a.name, count: ids.length }))
       loadDetail()
     }
