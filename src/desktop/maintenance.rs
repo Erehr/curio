@@ -3,7 +3,7 @@
 use crate::desktop::AppState;
 use crate::desktop::R;
 use std::path::{Path, PathBuf};
-use tauri::Manager;
+use crate::core::db::Db;
 use crate::core::library::{changes::Changed, LibEvent, changes::Parts};
 use crate::core::said::Said;
 use crate::core::config::update_config;
@@ -85,7 +85,7 @@ pub(super) async fn backup_restore(app: tauri::AppHandle, state: tauri::State<'_
 }
 
 #[tauri::command]
-pub(super) async fn maintenance(app: tauri::AppHandle, state: tauri::State<'_, AppState>, op: String) -> R<String> {
+pub(super) async fn maintenance(state: tauri::State<'_, AppState>, op: String) -> R<String> {
     if op == "backup-dir" || op == "backup-default" {
         // the dialog runs without the library lock held
         let dir = if op == "backup-dir" {
@@ -113,9 +113,11 @@ pub(super) async fn maintenance(app: tauri::AppHandle, state: tauri::State<'_, A
         update_config(|cfg| cfg.cache_dir = picked)?;
         return Ok("Applies when the library reopens".into());
     }
-    // on a pooled connection: the status poll waits on the library lock, so a long check under it would freeze the window
+    // on a connection of its own: one that searched before an edit still has the search index in mind as it was, and calls the new one malformed
+    // not under the library lock: the status poll waits on it, so a long check would freeze the window
     if op == "integrity" {
-        return tauri::async_runtime::spawn_blocking(move || app.state::<AppState>().read(|db| Ok(format!("Integrity check: {}", db.integrity_check(false)?.join(", ")))))
+        let path = state.with_lib(|lib| Ok(lib.paths().db.clone()))?;
+        return tauri::async_runtime::spawn_blocking(move || Ok(format!("Integrity check: {}", Db::open_unmigrated(&path)?.integrity_check(false)?.join(", "))))
             .await
             .map_err(|e| e.to_string())?;
     }
