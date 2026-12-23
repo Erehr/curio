@@ -41,7 +41,7 @@ enum Recycle {
 /// Whether the drive of a file waiting for the Recycle Bin is away. An empty location says nothing of that file: the folder a drive is mounted at stays, empty, without the drive.
 fn is_away(db: &Db, root: i64) -> bool {
     db.root(root).is_some_and(|r| match std::fs::read_dir(&r.path) {
-        Ok(mut d) => r.kind == RootKind::Linked && d.next().is_none(),
+        Ok(d) => r.kind == RootKind::Linked && filesystem::looks_empty(d),
         Err(_) => true,
     })
 }

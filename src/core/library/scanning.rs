@@ -358,7 +358,7 @@ pub(super) fn scanner_loop(mut db: Db, rx: Receiver<ScanJob>, self_tx: Sender<Sc
                 last_online_check = Instant::now();
                 for r in db.roots().unwrap_or_default().into_iter().filter(|r| r.enabled && r.kind != RootKind::Unknown) {
                     // an empty mount point stays offline (see `scan_root`)
-                    let now_online = crate::core::system::filesystem::root_online(Path::new(&r.path)) && (r.online || r.explicit_only || std::fs::read_dir(&r.path).is_ok_and(|mut d| d.next().is_some()));
+                    let now_online = crate::core::system::filesystem::root_online(Path::new(&r.path)) && (r.online || r.explicit_only || std::fs::read_dir(&r.path).is_ok_and(|d| !crate::core::system::filesystem::looks_empty(d)));
                     if now_online != r.online {
                         if now_online {
                             logging::info(&format!("storage for {} is back; reconciling", r.label));

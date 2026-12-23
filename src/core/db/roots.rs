@@ -279,7 +279,7 @@ impl Db {
     /// Whether a location's drive is away: its folder can't be listed, or is empty although files are known there. The folder a drive is mounted at stays without the drive.
     pub fn root_away(&self, root: &Root) -> bool {
         match std::fs::read_dir(&root.path) {
-            Ok(mut d) => root.kind == RootKind::Linked && !root.explicit_only && d.next().is_none() && self.conn.query_row("SELECT EXISTS (SELECT 1 FROM assets WHERE root_id = ? AND status <> 2)", [root.id], |r| r.get(0)).unwrap_or(false),
+            Ok(d) => root.kind == RootKind::Linked && !root.explicit_only && filesystem::looks_empty(d) && self.conn.query_row("SELECT EXISTS (SELECT 1 FROM assets WHERE root_id = ? AND status <> 2)", [root.id], |r| r.get(0)).unwrap_or(false),
             Err(_) => true,
         }
     }

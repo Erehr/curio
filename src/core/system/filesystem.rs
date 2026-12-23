@@ -194,6 +194,27 @@ pub fn root_online(root: &Path) -> bool {
     fs::read_dir(root).is_ok()
 }
 
+/// Whether a listed folder holds nothing that shows. The folder a drive is mounted at stays without it, where a desktop's trash may just have made its own folder.
+pub fn looks_empty(mut listed: fs::ReadDir) -> bool {
+    !listed.any(|e| e.is_ok_and(|e| !is_ignored_name(&e.file_name().to_string_lossy())))
+}
+
+/// Whether an error says that the drive itself doesn't answer, as after its unplugging, rather than something about the file.
+pub fn drive_failed(e: &std::io::Error) -> bool {
+    #[cfg(unix)]
+    let codes = [libc::EIO, libc::ENXIO, libc::ENODEV, libc::ESTALE, libc::EROFS];
+    // winerror.h ERROR_NOT_READY, ERROR_DEV_NOT_EXIST, ERROR_NO_SUCH_DEVICE, ERROR_IO_DEVICE, ERROR_DEVICE_NOT_CONNECTED
+    #[cfg(windows)]
+    let codes = [21, 55, 433, 1117, 1167];
+    e.raw_os_error().is_some_and(|c| codes.contains(&c))
+}
+
+/// Whether the drive with this file is gone although it still looks mounted, as between its unplugging and the system taking the mount down. For looking after something failed there, as it waits for the drive.
+pub fn drive_dead(file: &Path) -> bool {
+    // Windows takes the drive's letter away at once
+    cfg!(unix) && fs::File::open(file).and_then(|f| f.sync_all()).is_err_and(|e| drive_failed(&e))
+}
+
 /// Follows a walk, to tell which folder a listing broke off in: the walk's error then says how deep that was, not where.
 #[derive(Default)]
 pub struct WalkTrail(Vec<PathBuf>);
