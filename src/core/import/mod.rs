@@ -484,6 +484,8 @@ pub struct Brought {
     pub skipped: usize,
     /// copied models using files that weren't copied with them, and the first of those files
     pub incomplete: Option<(usize, String)>,
+    /// folders inside a copied one that couldn't be read, so their files are left out, and the first of them
+    pub unread: Option<(usize, String)>,
     /// a location added in this import was removed while still scanning
     pub removed: bool,
 }
@@ -494,15 +496,22 @@ pub enum Located {
     Scanned(i64, crate::core::scan::ScanStats),
 }
 
-/// Files inside a dropped folder that would be taken in: all of a folder copied into the library, a linked one's as its location's scan takes them.
-fn files_under(dir: &Path, scan: &crate::core::scan::ScanOptions, copied: bool) -> Vec<PathBuf> {
-    walkdir::WalkDir::new(dir)
-        .into_iter()
-        .filter_map(|e| e.ok())
-        .filter(|e| e.file_type().is_file() && !filesystem::is_ignored_name(&e.file_name().to_string_lossy()))
-        .filter(|e| copied || crate::core::scan::indexable(&e.path().extension().map(|x| x.to_string_lossy().to_lowercase()).unwrap_or_default(), scan))
-        .map(|e| e.into_path())
-        .collect()
+/// Files inside a dropped folder that would be taken in: all of a folder copied into the library, a linked one's as its location's scan takes them. Hidden folders and those of the system are left out, as a drive's Recycle Bin is. `unread` takes the folders that couldn't be read.
+fn files_under(dir: &Path, scan: &crate::core::scan::ScanOptions, copied: bool, unread: &mut Vec<String>) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    let mut trail = filesystem::WalkTrail::default();
+    for e in walkdir::WalkDir::new(dir).into_iter().filter_entry(|e| e.depth() == 0 || !filesystem::is_ignored_name(&e.file_name().to_string_lossy())) {
+        match e {
+            Err(e) => {
+                let sub = trail.unread(&e);
+                unread.push(if sub.is_empty() { filesystem::name_of(dir) } else { sub });
+            }
+            Ok(e) if e.file_type().is_dir() => trail.enter(&e),
+            Ok(e) if e.file_type().is_file() && (copied || crate::core::scan::indexable(&filesystem::ext_of(e.path()), scan)) => out.push(e.into_path()),
+            Ok(_) => {}
+        }
+    }
+    out
 }
 
 /// The folder locations a dropped file may already be in; a location made for files added one by one isn't one.
@@ -582,7 +591,7 @@ pub fn count_clashes(db: &Db, paths: &LibraryPaths, files: &[PathBuf], copy: boo
             continue;
         }
         let top = f.parent().unwrap_or(f);
-        for file in files_under(f, scan, true) {
+        for file in files_under(f, scan, true, &mut Vec::new()) {
             let chain: Vec<String> = file.parent().and_then(|p| p.strip_prefix(top).ok()).map(|p| p.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect()).unwrap_or_default();
             let mut at = Ok(folder);
             for part in &chain {
@@ -672,6 +681,7 @@ pub fn bring_in_stepped(
     // a copied folder becomes a library folder of the same name, its subfolders too: each file's chain of names
     let mut chains: std::collections::HashMap<PathBuf, Vec<String>> = std::collections::HashMap::new();
     let mut total = 0;
+    let mut unread = Vec::new();
     let locations = folder_locations(db)?;
     for f in files {
         if cancel.load(Ordering::Relaxed) {
@@ -687,7 +697,7 @@ pub fn bring_in_stepped(
             total += n;
             work.push(f.clone());
         } else if f.is_dir() {
-            let inner = files_under(f, scan, as_copy);
+            let inner = files_under(f, scan, as_copy, &mut unread);
             total += inner.len();
             let top = f.parent().unwrap_or(f);
             for file in &inner {
@@ -866,7 +876,8 @@ pub fn bring_in_stepped(
             }
         }
     }
-    Ok(Brought { ids, known: known_ids, skipped, incomplete, removed })
+    let unread = unread.first().cloned().map(|name| (unread.len(), name));
+    Ok(Brought { ids, known: known_ids, skipped, incomplete, unread, removed })
 }
 
 /// The library folder at `chain` below `parent`, made where missing; a folder of that name already there is used.
