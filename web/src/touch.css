@@ -27,7 +27,7 @@ html.phone .app-menu.p-contextmenu, html.phone .p-popover, html.phone .picker { 
 html.phone .p-popover-content { max-height: 78dvh; overflow-y: auto; }
 html.phone .picker { height: 72dvh !important; }
 html.phone .picker .p-side { width: 38%; }
-html.phone .layout-pop, html.phone .sort-menu, html.phone .p-popover .hist, html.phone .fpop .panel { width: auto !important; }
+html.phone .p-popover-content > * { width: auto !important; }
 html.phone .p-selectbutton .p-togglebutton { flex-grow: 1; }
 html.phone .app-menu .p-contextmenu-root-list { max-height: 78dvh; padding: 0.42rem; }
 /* a row's submenu opens under it */
