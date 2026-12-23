@@ -1,5 +1,5 @@
 # Curio's server in a container. Build it from the top folder of the source:
-#   docker build -f packaging/server/Dockerfile -t curio-server .
+#   docker build -f server/Dockerfile -t curio-server .
 # compose.yaml beside this file runs it.
 
 FROM node:22-trixie-slim AS web

@@ -286,7 +286,7 @@ jobs:
           v=$(node -p "require('./tauri.conf.json').version")
           out="target/server/curio-server-$v-linux-x64"
           mkdir -p "$out"
-          cp target/release/curio-server packaging/server/curio-server.service LICENSE LICENSING.md "$out"
+          cp target/release/curio-server server/curio-server.service LICENSE LICENSING.md "$out"
           strip "$out/curio-server"
           tar -C target/server -czf "$out.tar.gz" "$(basename "$out")"
 

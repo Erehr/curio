@@ -10,5 +10,5 @@
 /target
 /web/node_modules
 /web/dist
-/packaging
+/server
 /CHANGELOG.md

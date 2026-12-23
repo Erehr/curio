@@ -8,13 +8,13 @@ What needs a window isn't available on a server. See [What needs a desktop](#wha
 
 ## Install with Docker
 
-The source has everything needed in [`packaging/server/`](https://github.com/Erehr/curio/tree/main/packaging/server). FFmpeg is part of the image.
+The source has everything needed in [`server/`](https://github.com/Erehr/curio/tree/main/server). FFmpeg is part of the image.
 
 1. Get the source and open that folder:
 
     ```bash
     git clone https://github.com/Erehr/curio.git
-    cd curio/packaging/server
+    cd curio/server
     mkdir data libraries
     ```
 

@@ -3,8 +3,8 @@ services:
   curio:
     image: curio-server
     build:
-      context: ../..
-      dockerfile: packaging/server/Dockerfile
+      context: ..
+      dockerfile: server/Dockerfile
     container_name: curio
     # the user and group that own the folders below
     user: "1000:1000"
