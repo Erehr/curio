@@ -11,7 +11,7 @@ use axum::extract::{Path, Request, State};
 use axum::http::{header, HeaderMap, HeaderName, HeaderValue, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
-use futures_util::StreamExt;
+use futures_util::{SinkExt, StreamExt};
 use parking_lot::Mutex;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -279,7 +279,8 @@ async fn tell(mut socket: WebSocket, s: Service, id: String, filter: Value) {
         }
         None => return,
     };
-    if socket.send(Message::Text(json!({"ready": true, "from": following.from}).to_string().into())).await.is_err() {
+    let ready = Message::Text(json!({"ready": true, "from": following.from}).to_string().into());
+    if socket.send(ready.clone()).await.is_err() {
         return;
     }
     let gone = Arc::new(AtomicBool::new(false));
@@ -318,10 +319,11 @@ async fn tell(mut socket: WebSocket, s: Service, id: String, filter: Value) {
                 }
             },
             _ = ping.tick() => {
-                if !std::mem::take(&mut answered) {
+                if !std::mem::take(&mut answered) || socket.feed(Message::Ping(Bytes::new())).await.is_err() {
                     break;
                 }
-                Message::Ping(Bytes::new())
+                // as `service::tell` does, in words that a page opened before Curio was updated takes for what it knows
+                ready.clone()
             }
         };
         if !matches!(tokio::time::timeout(SEND, socket.send(out)).await, Ok(Ok(()))) {

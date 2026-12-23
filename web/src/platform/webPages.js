@@ -4,7 +4,7 @@ const FOLLOW_AGAIN_MS = 3000
 /** Items a selection's event names at most, as src/desktop/reads.rs has it. */
 const SELECTION_TOLD = 1000
 
-export function pagesFor({ base: root, origin, socket, library, opened, addresses, uids, refused, unreachable, emit, hears, open }) {
+export function pagesFor({ base: root, origin, connect, library, opened, addresses, uids, refused, unreachable, emit, hears, open }) {
   const under = (plugin) => `${root}/plugin/${encodeURIComponent(plugin)}`
 
   // where each plugin's files come from, for this device
@@ -72,12 +72,11 @@ export function pagesFor({ base: root, origin, socket, library, opened, addresse
 
   function follow(sub, plugin, filter) {
     return new Promise((answer) => {
-      const f = { names: filter.events, socket: null, retry: null, after: filter.after }
+      const f = { names: filter.events, connection: null, retry: null, after: filter.after }
       followers.set(sub, f)
-      const connect = () => {
-        f.socket = socket(`${under(plugin)}/events?filter=${encodeURIComponent(JSON.stringify({ ...filter, after: f.after }))}`)
-        f.socket.onmessage = ({ data }) => {
-          const e = JSON.parse(data)
+      const begin = () => {
+        const told = (e) => {
+          // said again every so often, to show that the computer is there
           if (e.ready) {
             f.after ??= e.from
             return answer({ ok: {} })
@@ -90,19 +89,20 @@ export function pagesFor({ base: root, origin, socket, library, opened, addresse
           answer(e)
         }
         // tried again for as long as the page is there, from where it was; a first try that failed may have missed anything
-        f.socket.onclose = () => {
+        const ended = () => {
           f.after ??= '0'
-          if (followers.get(sub) === f) f.retry = setTimeout(connect, FOLLOW_AGAIN_MS)
+          if (followers.get(sub) === f) f.retry = setTimeout(begin, FOLLOW_AGAIN_MS)
         }
+        f.connection = connect(`${under(plugin)}/events?filter=${encodeURIComponent(JSON.stringify({ ...filter, after: f.after }))}`, told, ended)
       }
-      connect()
+      begin()
     })
   }
   function unfollow(sub) {
     const f = followers.get(sub)
     followers.delete(sub)
     clearTimeout(f?.retry)
-    f?.socket?.close()
+    f?.connection?.close()
   }
 
   /** Tells the pages that follow it of something this window did, which the computer has no part in. */

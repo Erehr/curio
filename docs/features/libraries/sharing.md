@@ -118,7 +118,7 @@ Plugins switched on in Curio on the computer also work in the browser. A plugin'
 
 ## When the connection is lost
 
-If the connection is lost, the page keeps what it shows, says that the computer can't be reached and tries again by itself. Edits made in the meantime fail with a notice and are not kept for later.
+If the connection is lost, the page keeps what it shows, says that the computer can't be reached and tries again by itself. This can take a minute when the network gives no sign, such as after a VPN dropped. Edits made in the meantime fail with a notice and are not kept for later. Once the computer is back, the page shows what changed there.
 
 ## Security
 

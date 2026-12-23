@@ -282,7 +282,7 @@ function emit(event, payload) {
 const pages = pagesFor({
   base: BASE,
   origin: pagesOrigin,
-  socket,
+  connect,
   library,
   opened: () => opened,
   addresses: (plugins) => request(`${ROOT}/pages/${library}?plugins=${encodeURIComponent(plugins)}`),
@@ -320,6 +320,11 @@ const RETRY_MOST_MS = 30000
 const FOLLOW_FIRST_MS = 3000
 /** How long the connection may be gone before the window says so; a phone waking up or changing networks has it back in less. */
 const LOST_MS = 6000
+/** How long the computer may be silent before a connection to it counts as dead; it says that it is there every 25 s (`PING` in src/core/remote/service.rs). */
+const SILENT_MS = 60000
+/** The same where a dead one is likely: the page woke up, or the network came back. */
+const SILENT_AWAKE_MS = 35000
+const LOOK_MS = 5000
 let events = null
 let stopped = false
 let tries = 0
@@ -328,11 +333,37 @@ let lost = null
 let heard = null
 const following = new Promise((ok) => (heard = ok))
 
-/** A connection to an address of the library's computer. */
-function socket(path) {
+const connections = new Set()
+
+/** A connection to an address of the library's computer: `told` hears each message, `ended` that it is over, unless it was closed here. */
+function connect(path, told, ended) {
   const url = new URL(path, location.href)
   url.protocol = url.protocol.replace('http', 'ws')
-  return new WebSocket(url)
+  const s = new WebSocket(url)
+  const c = {
+    heard: Date.now(),
+    close() {
+      connections.delete(c)
+      s.onmessage = s.onclose = null
+      s.close()
+    },
+    end() {
+      c.close()
+      ended()
+    },
+  }
+  s.onmessage = ({ data }) => {
+    c.heard = Date.now()
+    told(JSON.parse(data))
+  }
+  s.onclose = c.end
+  connections.add(c)
+  return c
+}
+
+/** Ends the connections that heard nothing for `most`: where the way to the computer is gone, a browser may never say so. */
+function endSilent(most) {
+  for (const c of connections) if (Date.now() - c.heard > most) c.end()
 }
 
 /** Follows the library's events. After a gap everything on show is read again, since nothing is sent twice. */
@@ -340,9 +371,8 @@ function follow() {
   clearTimeout(retry)
   if (events || stopped) return
   let ready = false
-  const s = (events = socket(`${BASE}/events${opened ? `?opened=${opened}` : ''}`))
-  s.onmessage = ({ data }) => {
-    const e = JSON.parse(data)
+  const told = (e) => {
+    if (e.kind === 'here') return
     if (e.kind !== 'ready') return emit('lib', e)
     ready = true
     tries = 0
@@ -355,15 +385,15 @@ function follow() {
       emit('lib', { kind: 'missed' })
     }
   }
-  s.onclose = () => {
+  const ended = () => {
     events = null
-    if (stopped) return
     if (!document.hidden) miss()
     // a browser doesn't say why it was refused
     if (!ready && opened) ask('/start').catch(() => {})
     const wait = Math.min(RETRY_MOST_MS, RETRY_MS * 2 ** tries++)
     retry = setTimeout(follow, wait * (0.7 + Math.random() * 0.6))
   }
+  events = connect(`${BASE}/events${opened ? `?opened=${opened}` : ''}`, told, ended)
 }
 
 const miss = () => (lost ??= setTimeout(() => emit('link', { lost: true }), LOST_MS))
@@ -459,10 +489,13 @@ if (browser) {
 if (remote) {
   // a phone taken out of the pocket, or a network that came back, needn't wait for the next try
   const sooner = () => {
-    if (!library || events || document.hidden) return
+    if (!library || document.hidden) return
+    endSilent(SILENT_AWAKE_MS)
+    if (events) return
     miss()
     reconnect()
   }
+  setInterval(() => endSilent(SILENT_MS), LOOK_MS)
   addEventListener('online', sooner)
   document.addEventListener('visibilitychange', () => {
     // nobody is told meanwhile, and a clock stopped with the page would run out the moment it is back

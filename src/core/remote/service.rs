@@ -13,7 +13,7 @@ use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{any, get, post};
 use axum::Router;
-use futures_util::StreamExt;
+use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use tokio::sync::broadcast::error::RecvError;
@@ -413,10 +413,11 @@ async fn tell(mut socket: WebSocket, s: Service) {
                 }
             },
             _ = ping.tick() => {
-                if !std::mem::take(&mut heard) {
+                if !std::mem::take(&mut heard) || socket.feed(Message::Ping(Bytes::new())).await.is_err() {
                     break;
                 }
-                Message::Ping(Bytes::new())
+                // a page can't see pings, and would otherwise never learn that the way here is gone
+                Message::Text(r#"{"kind":"here"}"#.into())
             }
         };
         if !matches!(tokio::time::timeout(SEND, socket.send(out)).await, Ok(Ok(()))) {
