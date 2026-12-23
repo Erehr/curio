@@ -7,7 +7,7 @@ use crate::core::db::read_only_message;
 use crate::core::db::e;
 use crate::core::db::DbResult;
 use crate::core::db::Db;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use rusqlite::{params, OptionalExtension};
 use crate::core::system::filesystem;
 use crate::core::model::*;
@@ -22,6 +22,12 @@ pub(crate) fn below(dir: &str) -> String {
     } else {
         format!("{}/*", dir.replace('[', "[[]").replace('*', "[*]").replace('?', "[?]"))
     }
+}
+
+/// A path to compare with others: resolved and, where the filesystem ignores case, folded, so another spelling of the same folder is still caught.
+pub(crate) fn compared(p: &Path) -> PathBuf {
+    let c = filesystem::canonical_existing_part(p);
+    if filesystem::IGNORES_CASE { fold_path(&c.to_string_lossy()).into() } else { c }
 }
 
 fn root_row(r: &rusqlite::Row) -> rusqlite::Result<Root> {
@@ -321,17 +327,8 @@ impl Db {
     pub fn require_writable_path(&self, path: &Path) -> DbResult<()> {
         let mut st = self.conn.prepare_cached("SELECT path, label FROM roots WHERE access = 'read_only'").map_err(e)?;
         let rows: Vec<(String, String)> = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).map_err(e)?.filter_map(|r| r.ok()).collect();
-        // compared resolved and, where the filesystem ignores case, folded, so another spelling of the same folder is still caught
-        let key = |p: &Path| {
-            let c = filesystem::canonical_existing_part(p).to_string_lossy().replace('\\', "/");
-            let c = if cfg!(any(windows, target_os = "macos")) { fold_path(&c) } else { c };
-            c.trim_end_matches('/').to_string()
-        };
-        let at = key(path);
-        match rows.iter().find(|(root, _)| {
-            let r = key(Path::new(root));
-            at == r || at.starts_with(&format!("{r}/"))
-        }) {
+        let at = compared(path);
+        match rows.iter().find(|(root, _)| at.starts_with(compared(Path::new(root)))) {
             Some((_, label)) => Err(read_only_message(label)),
             None => Ok(()),
         }

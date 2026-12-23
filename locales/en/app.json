@@ -4234,7 +4234,9 @@
     },
     "locations": {
       "inStore": "That folder is inside a library's own store",
-      "pathsTaken": "\"{folder}\" still has {count} missing asset. Locate its file, or delete it and empty the trash, then try again. | \"{folder}\" still has {count} missing assets. Locate their files, or delete them and empty the trash, then try again."
+      "pathsTaken": "\"{folder}\" still has {count} missing asset. Locate its file, or delete it and empty the trash, then try again. | \"{folder}\" still has {count} missing assets. Locate their files, or delete them and empty the trash, then try again.",
+      "holdsLocation": "\"{name}\" wasn't changed because it holds the location \"{location}\", whose files would go with it.",
+      "holdsFiles": "\"{name}\" wasn't changed because the library has other files in {path}, which would go with it."
     },
     "trash": {
       "notInTrash": "Only items in the trash can be deleted for good; move them to the trash first"

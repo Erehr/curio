@@ -136,7 +136,7 @@ pub(super) async fn location_dir_op(
                     let n = name.as_deref().unwrap_or("");
                     transfer::rename_dir(db, root, &rel, n).map(|(new_path, ids)| (serde_json::json!({ "path": new_path }), Changed::files(&ids).with(Parts::LOCATIONS)))
                 }
-                "delete" => transfer::delete_dir(db, root, &rel).map_err(Said::from).map(|ids| {
+                "delete" => transfer::delete_dir(db, root, &rel).map(|ids| {
                     let ch = if ids.is_empty() { Changed::parts(Parts::LOCATIONS) } else { Changed::removed(&ids, true).with(Parts::LOCATIONS | Parts::FOLDERS | Parts::TAGS) };
                     (serde_json::json!({ "deleted": ids.len() }), ch)
                 }),
@@ -155,7 +155,7 @@ pub(super) async fn location_dir_op(
                 }
                 "to_library" => {
                     let mv = move_files.unwrap_or(false);
-                    transfer::location_dir_to_library(db, &lp, root, &rel, folder, mv, style).map_err(Said::from).map(|(fid, out)| {
+                    transfer::location_dir_to_library(db, &lp, root, &rel, folder, mv, style).map(|(fid, out)| {
                         for p in &out.problems {
                             logging::warn(&format!("moving folder to library: {p}"));
                         }

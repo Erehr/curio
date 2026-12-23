@@ -34,7 +34,7 @@ When a location has **Full** access, you can also organize its directory tree on
 - **Move files and subfolders**: Drag assets onto a **Full** location or any of its subdirectories to move files on disk, or drag subdirectories within and between **Full** locations.
 - **Move between Locations and Folders**: Drag a location directory into **Folders** (or use **Move into the library**) to mirror its full subfolder tree in library folders (moving files into managed storage from **Full** locations, or holding ++shift++ / dragging from **Read** or **Edit** locations to link without moving). Drag a library folder onto a **Full** location or subdirectory to create the matching directory tree on disk and move its files there.
 
-Curio refuses to give a folder the path of a deleted one whose missing assets are still in the library: locate their files, or delete the assets and empty the trash, then try again.
+Curio refuses to rename, move or delete a folder that holds another location, as that location's files would go with it. It also refuses to give a folder the path of a deleted one whose missing assets are still in the library: locate their files, or delete the assets and empty the trash, then try again.
 
 ## Access levels
 

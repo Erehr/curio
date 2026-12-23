@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use crate::core::db::roots::{below, BELOW};
+use crate::core::db::roots::{below, compared, BELOW};
 use crate::core::db::{Db, DbResult};
 use crate::core::system::filesystem;
 use crate::core::import::managed_root;
@@ -443,6 +443,28 @@ fn label_of(r: &Root) -> &str {
     if r.label.is_empty() { &r.path } else { &r.label }
 }
 
+/// The place on disk of a location's folder that is renamed, moved or deleted as a whole. Another location inside refuses that: its files would go along whatever its access allows, and its path would lead nowhere. Inside another location, that one's access counts.
+fn whole_dir(db: &Db, root: &Root, rel: &str) -> Result<PathBuf, Said> {
+    let dir = filesystem::db_to_abs(&root.path, rel);
+    let (at, top) = (compared(&dir), compared(Path::new(&root.path)));
+    for other in db.roots()?.into_iter().filter(|r| r.id != root.id) {
+        let path = compared(Path::new(&other.path));
+        if path.starts_with(&at) {
+            let name = base_of(rel);
+            return Err(if other.listed {
+                let location = label_of(&other);
+                Said::new("errors.locations.holdsLocation", json!({"name": name, "location": location}), format!("\"{name}\" wasn't changed because it holds the location \"{location}\", whose files would go with it."))
+            } else {
+                Said::new("errors.locations.holdsFiles", json!({"name": name, "path": other.path}), format!("\"{name}\" wasn't changed because the library has other files in {}, which would go with it.", other.path))
+            });
+        }
+        if other.listed && path.starts_with(&top) && at.starts_with(&path) {
+            require_organize(db, other.id)?;
+        }
+    }
+    Ok(dir)
+}
+
 /// A location to make folders in or empty, which must be there: folders made where its drive belongs would be hidden once it is back.
 fn require_present(db: &Db, root_id: i64) -> DbResult<Root> {
     let r = require_organize(db, root_id)?;
@@ -559,8 +581,8 @@ pub fn rename_dir(db: &mut Db, root_id: i64, rel: &str, new_name: &str) -> Resul
     if new_rel == rel {
         return Ok((new_rel, vec![]));
     }
-    let src = filesystem::db_to_abs(&root.path, rel);
-    let dst = filesystem::db_to_abs(&root.path, &new_rel);
+    let src = whole_dir(db, &root, rel)?;
+    let dst = whole_dir(db, &root, &new_rel)?;
     if !src.is_dir() {
         return Err(format!("Folder \"{rel}\" was not found on disk.").into());
     }
@@ -575,20 +597,20 @@ pub fn rename_dir(db: &mut Db, root_id: i64, rel: &str, new_name: &str) -> Resul
 }
 
 /// Delete a subfolder inside a Full-access location by sending it to the OS Recycle Bin and purging its index entries.
-pub fn delete_dir(db: &mut Db, root_id: i64, rel: &str) -> DbResult<Vec<AssetId>> {
+pub fn delete_dir(db: &mut Db, root_id: i64, rel: &str) -> Result<Vec<AssetId>, Said> {
     let root = require_organize(db, root_id)?;
     let rel = rel.trim_matches('/');
     if rel.is_empty() {
         return Err("Cannot delete the location root folder.".into());
     }
-    let abs = filesystem::db_to_abs(&root.path, rel);
+    let abs = whole_dir(db, &root, rel)?;
     if db.root_away(&root) {
-        return Err(format!("\"{rel}\" wasn't deleted because {} is offline.", label_of(&root)));
+        return Err(format!("\"{rel}\" wasn't deleted because {} is offline.", label_of(&root)).into());
     }
     if abs.exists() {
         filesystem::to_recycle_bin(&abs).map_err(|e| format!("Couldn't move folder to the Recycle Bin: {e}"))?;
     }
-    db.purge_root_dir(root_id, rel)
+    Ok(db.purge_root_dir(root_id, rel)?)
 }
 
 /// Prune empty directories under `dir` (and `dir` itself) bottom-up; returns their relative paths under `root_path` that were removed.
@@ -630,8 +652,8 @@ pub fn move_dir(db: &mut Db, from_root: i64, from_rel: &str, to_root: i64, to_pa
     if from_root == to_root && crate::core::db::fold_path(&to_rel) == crate::core::db::fold_path(from_rel) {
         return Ok((from_rel.to_string(), vec![], vec![]));
     }
-    let src = filesystem::db_to_abs(&src_root.path, from_rel);
-    let dst = filesystem::db_to_abs(&dst_root.path, &to_rel);
+    let src = whole_dir(db, &src_root, from_rel)?;
+    let dst = whole_dir(db, &dst_root, &to_rel)?;
     if !src.is_dir() {
         return Err(format!("Folder \"{from_rel}\" was not found on disk.").into());
     }
@@ -697,11 +719,14 @@ pub fn move_dir(db: &mut Db, from_root: i64, from_rel: &str, to_root: i64, to_pa
 }
 
 /// Mirror a location directory (and its subfolders, including empty ones) into Library Folders, moving files into managed storage when `move_files` is true (requires Full access) or linking them otherwise.
-pub fn location_dir_to_library(db: &mut Db, paths: &LibraryPaths, from_root: i64, from_rel: &str, target_folder: Option<i64>, move_files: bool, style: SuffixStyle) -> DbResult<(i64, Outcome)> {
+pub fn location_dir_to_library(db: &mut Db, paths: &LibraryPaths, from_root: i64, from_rel: &str, target_folder: Option<i64>, move_files: bool, style: SuffixStyle) -> Result<(i64, Outcome), Said> {
     let root = if move_files { require_present(db, from_root)? } else { db.root(from_root).ok_or_else(|| format!("no location {from_root}"))? };
     let from_rel = from_rel.trim_matches('/');
     if from_rel.is_empty() {
         return Err("Choose a folder inside the location.".into());
+    }
+    if move_files {
+        whole_dir(db, &root, from_rel)?;
     }
     let top_name = base_of(from_rel);
     let subdirs: Vec<String> = db.root_dirs(from_root)?.into_iter().map(|(p, _)| p).filter(|p| p == from_rel || p.starts_with(&format!("{from_rel}/"))).collect();
