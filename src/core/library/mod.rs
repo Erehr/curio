@@ -16,6 +16,7 @@ pub mod instance;
 pub mod metadata;
 pub mod paths;
 mod plugin_host;
+pub(crate) mod offline;
 pub(crate) mod reading;
 mod scanning;
 pub mod settings;
@@ -214,8 +215,13 @@ impl Openings {
         row_ids::given_out(&db.conn).ok().map(|n| format!("{}-{n}", self.last()))
     }
 
-    /// See `Ctx::goes_on`.
+    /// See `Ctx::goes_on`. A page that saw rows a device made offline has ids the library never gave out.
     pub(crate) fn goes_on(&self, seen: &str) -> bool {
+        self.know(seen) && seen.split_once('-').is_some_and(|(_, n)| n.parse().is_ok_and(|n: i64| n < row_ids::APART))
+    }
+
+    /// The same where such rows are.
+    pub(crate) fn know(&self, seen: &str) -> bool {
         let Some((opening, Ok(ids))) = seen.split_once('-').map(|(o, n)| (o, n.parse::<i64>())) else { return false };
         let Some(at) = self.0.iter().position(|o| o.0 == opening) else { return false };
         self.0.get(at + 1).is_none_or(|next| ids <= next.1)

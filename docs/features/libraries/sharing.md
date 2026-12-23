@@ -68,7 +68,7 @@ The copy is brought up to date every 20 seconds while a window shows the library
 !!! warning "A copy is not a backup"
     A copy protects you from losing the other computer or its drive. It doesn't protect you from deleting something by mistake, since the copy follows. Keep [backups](backup.md) as well.
 
-While the other computer can't be reached, the window shows the copy and says from when it is. You can browse, search, view and read. Ratings, tags and all other changes have to wait until that computer is back.
+While the other computer can't be reached, the window shows the copy and says from when it is. You can browse, search, view, [read](#read-offline) and [edit details](#edit-offline). Everything else has to wait until that computer is back.
 
 ### Keep offline
 
@@ -88,6 +88,17 @@ Books, comics and PDFs keep your place, bookmarks and [progress](../viewer/reade
 - The most recent reading decides the place and the progress.
 - Bookmarks set on either side stay, and removed ones stay removed.
 - Finishing a book sets its status and adds the date to earlier ones.
+
+### Edit offline
+
+Without the other computer you can change names, notes, source links, ratings, **Favorite**, **Explicit** and fields, add and remove tags, and put assets in folders or take them out. The changes show at once and are sent when that computer can be reached again. Moving assets to the trash, adding files and creating folders have to wait.
+
+If a value was changed on the other computer as well, yours isn't applied and nothing is overwritten. The same goes when the asset or the folder was deleted there. Curio tells you, and **Settings › Sharing** lists these changes under the library in **Changes not applied**, with both values:
+
+- **Use mine** replaces the value in the library with yours.
+- **Keep theirs** forgets your change.
+
+If the library was restored from a backup, or opened by another version of Curio since then, your changes wait until you choose **Send** or **Discard** there.
 
 ### Opened files
 

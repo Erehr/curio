@@ -11,6 +11,7 @@ pub(crate) mod kept;
 pub(crate) mod network;
 mod opened;
 pub(crate) mod outbox;
+mod overlay;
 mod pages;
 pub(crate) mod replica;
 pub(crate) mod router;

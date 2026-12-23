@@ -27,6 +27,18 @@ const FAMILIES: [&str; 7] = ["f", "p", "v", "w", "a", "x", "m"];
 const PART_OF_ROOM: u64 = 4;
 /// How long a file that was opened in parts waits before it is fetched whole, so it doesn't compete with what the window is waiting for.
 const LATER: Duration = Duration::from_secs(3);
+/// The end of the names of files that aren't whole yet, and how long after its last byte one counts as cut off.
+const PART: &str = "part";
+const CUT_OFF: Duration = Duration::from_secs(24 * 60 * 60);
+
+/// Removes what programs that ended left of files on their way.
+pub(crate) fn tidy() {
+    // <library>/opened/<two letters>/<name>
+    let files = walkdir::WalkDir::new(kept::folder()).min_depth(4).max_depth(4).into_iter().filter_map(Result::ok).filter(|e| e.path().extension().is_some_and(|x| x == PART) && e.path().ancestors().nth(2).is_some_and(|f| f.ends_with("opened")));
+    for f in files.filter(|e| e.metadata().ok().and_then(|m| m.modified().ok()).and_then(|t| t.elapsed().ok()).is_some_and(|t| t > CUT_OFF)) {
+        let _ = std::fs::remove_file(f.path());
+    }
+}
 
 /// Names a file by its address, without what changes with each opening of the library.
 pub(super) fn key(path: &str, query: Option<&str>) -> Option<String> {
@@ -195,7 +207,7 @@ impl Writing {
         }
         let to = folder.join(&name[..2]).join(&name[..32]);
         std::fs::create_dir_all(to.parent()?).ok()?;
-        let tmp = to.with_extension(format!("{:x}.part", fastrand::u32(..)));
+        let tmp = to.with_extension(format!("{:x}.{PART}", fastrand::u32(..)));
         let as_kept = File { form: Form::Answer, key: o.key.clone(), path: kept::named_in(&to), bytes: length, size: 0, mtime: None, etag: of_header(h, &header::ETAG).into(), mime: of_header(h, &header::CONTENT_TYPE).into(), source: of_header(h, &RAW_SOURCE).into(), kept: false };
         Some(Writing { library, file: Some(std::fs::File::create(&tmp).ok()?), tmp, length, written: 0, as_kept })
     }

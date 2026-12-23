@@ -22,6 +22,7 @@ use crate::core::model::{now_ms, AssetKind, Scope, Sort};
 use crate::core::remote::client::{runtime, Link};
 use crate::core::remote::kept::{self, Chosen, File, Form};
 use crate::core::remote::network::{self, Computer, Keep, Network, Place, Shared};
+use crate::core::remote::opened;
 use crate::core::remote::outbox;
 use crate::core::remote::replica::{failed, no_space, Replica, SPARE_SPACE};
 use crate::core::remote::service::OPENED;
@@ -199,6 +200,7 @@ impl Keeper {
         let n = network::load();
         if !self.tidied.swap(true, Ordering::Relaxed) {
             tidy(&n);
+            opened::tidy();
         }
         let all = n.computers.iter().flat_map(|c| c.libraries.iter().map(|l| (Place::new(&c.id, &l.id), l.keep())));
         // what was read here is sent even when no copy is wanted any more

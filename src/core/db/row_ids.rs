@@ -4,6 +4,14 @@ use std::path::Path;
 
 use rusqlite::{Connection, OpenFlags};
 
+/// Where the ids of rows begin that are made in a copy of a library, which the library itself never reaches.
+pub(crate) const APART: i64 = 1 << 40;
+
+/// Has the tags made from now on begin there (`remote::overlay`).
+pub(crate) fn begin_apart(conn: &Connection) -> rusqlite::Result<()> {
+    conn.execute("INSERT INTO meta(key, value) VALUES('last_id.tags', ?1) ON CONFLICT(key) DO UPDATE SET value = excluded.value WHERE CAST(excluded.value AS INTEGER) > CAST(value AS INTEGER)", [APART.to_string()]).map(|_| ())
+}
+
 /// The tables whose ids front ends hold on to.
 const NUMBERED: [&str; 7] = ["assets", "folders", "smart_folders", "tags", "tag_groups", "fields", "roots"];
 

@@ -980,7 +980,8 @@
         "noLibraries": "This computer shares no libraries right now.",
         "removeBody": "Its libraries leave your list and this computer is signed out there. The libraries themselves aren't changed.",
         "notSignedOut": "{name} couldn't be reached. Remove this computer there too, in \"Settings\", under \"Sharing\".",
-        "removeCopies": "Its libraries leave your list, their copies on this device are deleted and this computer is signed out there. The libraries themselves aren't changed."
+        "removeCopies": "Its libraries leave your list, their copies on this device are deleted and this computer is signed out there. The libraries themselves aren't changed.",
+        "removeUnsent": "{count} change made offline hasn't been applied there and will be lost. | {count} changes made offline haven't been applied there and will be lost."
       },
       "copy": {
         "label": "Keep a copy on this device",
@@ -1001,6 +1002,29 @@
         "gone": "Not in the copy yet",
         "here": "{here} of {files} files, {size}",
         "herePreview": "{here} of {files} previews, {size}",
+        "unsent": "{count} change waits to be sent. | {count} changes wait to be sent.",
+        "refused": {
+          "label": "Changes not applied ({count})",
+          "hint": "Made offline while the library changed as well.",
+          "tagged": "Tag \"{name}\"",
+          "folder": "Folder \"{name}\"",
+          "changed": "{what}: yours is {mine}, the library has {theirs}.",
+          "gone": "{what}: the asset was deleted from the library.",
+          "noFolder": "{what}: it was deleted from the library.",
+          "failed": "{what}: {problem}",
+          "empty": "empty",
+          "on": "on",
+          "off": "off",
+          "mine": "Use mine",
+          "theirs": "Keep theirs",
+          "dismiss": "Dismiss"
+        },
+        "held": {
+          "label": "Send the changes made offline?",
+          "hint": "The library was restored from a backup or opened by another version of Curio since then.",
+          "send": "Send",
+          "discard": "Discard"
+        },
         "remove": {
           "title": "Delete the copy of \"{name}\"?",
           "body": "Its files, thumbnails and database are deleted from this device. The library on the other computer isn't changed.",
@@ -1012,6 +1036,7 @@
           "title": "Make the copy of \"{name}\" a library?",
           "body": "The copy is from {date}. It becomes a library of its own on this device and no longer follows the other computer.",
           "missing": "{count} file hasn't been copied and will be missing. | {count} files haven't been copied and will be missing.",
+          "refused": "{count} change listed under \"Changes not applied\" will be lost. | {count} changes listed under \"Changes not applied\" will be lost.",
           "ok": "Make this copy the library"
         }
       },
@@ -2560,7 +2585,8 @@
     "kept": {
       "keep": "Keep offline",
       "stop": "Stop keeping offline",
-      "shown": "The computer with this library can't be reached. This is the copy from {date}, which can be viewed and read but not edited.",
+      "shown": "The computer with this library can't be reached. This is the copy from {date}. Ratings, tags, folders and details you change are sent once it can.",
+      "refused": "{count} change made offline wasn't applied. \"Settings\" shows it under \"Sharing\". | {count} changes made offline weren't applied. \"Settings\" shows them under \"Sharing\".",
       "title": "Keep {count} asset offline? | Keep {count} assets offline?",
       "namedTitle": "Keep \"{name}\" offline?",
       "copyTitle": "Keep a copy of \"{name}\"?",
@@ -4251,7 +4277,7 @@
       "failed": "The copy couldn't be updated: {problem}",
       "updateHere": "{computer} has a newer Curio. Update Curio on this device to keep the copy up to date.",
       "updateThere": "{computer} has an older Curio. Update Curio on {computer} to keep a copy of its library.",
-      "readOnly": "{computer} can't be reached, so this library can only be read for now.",
+      "readOnly": "{computer} can't be reached, so this has to wait.",
       "notKept": "This file isn't kept on this device, and {computer} can't be reached.",
       "notEverything": "Only a copy of everything can become a library."
     },

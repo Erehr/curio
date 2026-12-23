@@ -17,7 +17,7 @@ use crate::core::remote::client::{self, Door, Link, OwnFile};
 use crate::core::remote::kept::Chosen;
 use crate::core::remote::network::{self, Computer, Keep, Place, Shared};
 use crate::core::remote::replica::Replica;
-use crate::core::remote::{adopt, copies, keeper};
+use crate::core::remote::{adopt, copies, keeper, outbox};
 use crate::core::remote::tls;
 use crate::core::said::Said;
 use crate::core::system::{app_dirs, clipboard, logging};
@@ -346,8 +346,9 @@ fn place_of(state: &AppState, path: Option<PathBuf>) -> R<Place> {
 
 /// Copies of libraries of other computers on this one (`core::remote::copies`). `list` says what is kept and how far it is; `set` picks a library's mode, `update` brings its copy up to date now and `make` turns it into a library of this computer.
 /// `size`, `keep`, `release`, `chosen` and `marks` are about what is chosen with Keep offline, and `cache` sets the room for opened files.
+/// `refused` lists the changes made offline that the library didn't take, `settle` decides about some of them (`ids`) and `held` about all that wait, to be made (`mine`) or not.
 #[tauri::command]
-pub(super) async fn network_copy(app: tauri::AppHandle, state: tauri::State<'_, AppState>, op: String, path: Option<PathBuf>, mode: Option<String>, locations: Option<bool>, chosen: Option<Vec<Chosen>>, limit: Option<u64>) -> Result<Value, ApiError> {
+pub(super) async fn network_copy(app: tauri::AppHandle, state: tauri::State<'_, AppState>, op: String, path: Option<PathBuf>, mode: Option<String>, locations: Option<bool>, chosen: Option<Vec<Chosen>>, limit: Option<u64>, ids: Option<Vec<String>>, mine: Option<bool>) -> Result<Value, ApiError> {
     let place = || place_of(&state, path.clone());
     let locations = locations == Some(true);
     let chosen = chosen.unwrap_or_default();
@@ -381,6 +382,13 @@ pub(super) async fn network_copy(app: tauri::AppHandle, state: tauri::State<'_, 
         "marks" => {
             let place = place()?;
             return Ok(json!(aside(move || copies::marks(&place)).await?));
+        }
+        "refused" => return Ok(json!(outbox::refused(&place()?)?)),
+        "settle" | "held" => {
+            let (place, ids, mine, held) = (place()?, ids.unwrap_or_default(), mine == Some(true), op == "held");
+            let of = place.clone();
+            aside(move || if held { outbox::settle_held(&of, mine) } else { outbox::settle_refused(&of, &ids, mine) }).await?;
+            keeper::poke(&place);
         }
         "make" => {
             let place = place()?;

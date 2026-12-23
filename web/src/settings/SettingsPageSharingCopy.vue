@@ -27,8 +27,10 @@ const state = computed(() => {
   if (s.phase === 'thumbs') return t('settings.sharing.copy.thumbs', { done: number(s.done), total: number(s.total) })
   if (s.phase === 'files') return t('settings.sharing.copy.files', { done: number(s.done), total: number(s.total) })
   if (!props.copy.current) return s.error ? '' : t('settings.sharing.copy.starting')
-  const updated = t('settings.sharing.copy.updated', { date: fmtDate(props.copy.current), size: sizeText(s.size) })
-  return s.waiting ? `${updated} ${t('settings.sharing.copy.waiting', { count: number(s.waiting) }, s.waiting)}` : updated
+  const lines = [t('settings.sharing.copy.updated', { date: fmtDate(props.copy.current), size: sizeText(s.size) })]
+  if (s.waiting) lines.push(t('settings.sharing.copy.waiting', { count: number(s.waiting) }, s.waiting))
+  if (props.copy.unsent) lines.push(t('settings.sharing.copy.unsent', { count: number(props.copy.unsent) }, props.copy.unsent))
+  return lines.join(' ')
 })
 const problem = computed(() => (props.copy.mode !== 'off' && props.copy.status.error ? saidText(props.copy.status.error.said, props.copy.status.error.message) : ''))
 
@@ -51,7 +53,7 @@ function make() {
   const s = props.copy.status
   S.dialogs.confirm = {
     title: t('settings.sharing.copy.make.title', { name: props.library.name }),
-    body: [t('settings.sharing.copy.make.body', { date: fmtDate(props.copy.current) }), s.waiting ? t('settings.sharing.copy.make.missing', { count: number(s.waiting) }, s.waiting) : ''].filter(Boolean).join(' '),
+    body: [t('settings.sharing.copy.make.body', { date: fmtDate(props.copy.current) }), s.waiting ? t('settings.sharing.copy.make.missing', { count: number(s.waiting) }, s.waiting) : '', props.copy.refused ? t('settings.sharing.copy.make.refused', { count: number(props.copy.refused) }, props.copy.refused) : ''].filter(Boolean).join(' '),
     okLabel: t('settings.sharing.copy.make.ok'),
     okSeverity: 'primary',
     ok: async () => {
@@ -71,6 +73,29 @@ const here = (c) => {
   return c.form === 'preview' ? t('settings.sharing.copy.herePreview', values) : t('settings.sharing.copy.here', values)
 }
 const ICONS = { folder: 'folder', smart: 'folder-cog', item: 'file' }
+
+// ------------------------------------------------------------------ what was edited offline
+const refused = ref([])
+watch(() => props.copy, async (c) => (refused.value = c.refused ? await copyOp('refused', { path: path.value }).catch(() => []) : []), { immediate: true })
+const decide = (op, args) => copyOp(op, { path: path.value, ...args }).then((now) => emit('changed', now), failed)
+
+function valueText(v) {
+  if (v === true || v === false) return t(v ? 'settings.sharing.copy.refused.on' : 'settings.sharing.copy.refused.off')
+  const text = Array.isArray(v) ? v.join(', ') : String(v ?? '')
+  return text ? `"${text.length > 80 ? `${text.slice(0, 80)}…` : text}"` : t('settings.sharing.copy.refused.empty')
+}
+function whatOf({ edit }) {
+  if (edit.what === 'tag') return t('settings.sharing.copy.refused.tagged', { name: edit.name })
+  if (edit.what === 'folder') return t('settings.sharing.copy.refused.folder', { name: edit.name })
+  return edit.key.startsWith('fields.') ? S.sidebar.fields.find((f) => `fields.${f.key}` === edit.key)?.label || edit.key.slice(7) : t(`filters.props.${edit.key}`)
+}
+function why(r) {
+  const what = whatOf(r)
+  if (r.outcome === 'changed') return t('settings.sharing.copy.refused.changed', { what, mine: valueText(r.edit.made), theirs: valueText(r.theirs) })
+  if (r.outcome === 'refused') return t('settings.sharing.copy.refused.failed', { what, problem: r.why })
+  return t(`settings.sharing.copy.refused.${r.outcome}`, { what })
+}
+
 async function release(c) {
   await letGo([c], path.value)
   emit('changed', await copyOp('list'))
@@ -90,6 +115,34 @@ async function release(c) {
       <Select :modelValue="copy.mode" :options="modes" optionLabel="label" optionValue="id" size="small" :aria-label="$t('settings.sharing.copy.of', { name: library.name })" @update:modelValue="pick" />
     </div>
   </div>
+  <div v-if="copy.held" class="s-row copy">
+    <div class="s-meta">
+      <span class="s-label">{{ $t('settings.sharing.copy.held.label') }}</span>
+      <span class="s-desc">{{ $t('settings.sharing.copy.held.hint') }}</span>
+    </div>
+    <div class="s-ctrl">
+      <Button :label="$t('settings.sharing.copy.held.send')" size="small" @click="decide('held', { mine: true })" />
+      <Button :label="$t('settings.sharing.copy.held.discard')" size="small" severity="secondary" @click="decide('held', { mine: false })" />
+    </div>
+  </div>
+  <template v-if="refused.length">
+    <div class="s-row copy">
+      <div class="s-meta">
+        <span class="s-label">{{ $t('settings.sharing.copy.refused.label', { count: number(refused.length) }) }}</span>
+        <span class="s-desc">{{ $t('settings.sharing.copy.refused.hint') }}</span>
+      </div>
+    </div>
+    <div v-for="r in refused" :key="r.id" class="s-row copy chosen">
+      <div class="s-meta">
+        <span class="s-label ellipsis">{{ r.label }}</span>
+        <span class="s-desc">{{ why(r) }}</span>
+      </div>
+      <div class="s-ctrl">
+        <Button v-if="r.outcome === 'changed'" :label="$t('settings.sharing.copy.refused.mine')" size="small" severity="secondary" @click="decide('settle', { ids: [r.id], mine: true })" />
+        <Button :label="r.outcome === 'changed' ? $t('settings.sharing.copy.refused.theirs') : $t('settings.sharing.copy.refused.dismiss')" size="small" severity="secondary" text @click="decide('settle', { ids: [r.id], mine: false })" />
+      </div>
+    </div>
+  </template>
   <div v-if="copy.chosen" class="s-row copy">
     <div class="s-meta"><span class="s-label">{{ $t('settings.sharing.copy.chosen', { count: number(copy.chosen) }) }}</span></div>
     <div class="s-ctrl"><Button :label="listed ? $t('settings.sharing.copy.hide') : $t('settings.sharing.copy.show')" size="small" severity="secondary" text @click="toggle" /></div>

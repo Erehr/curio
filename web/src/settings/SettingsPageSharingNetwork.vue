@@ -72,9 +72,11 @@ async function op(args) {
 }
 const show = (c, l, on) => op({ op: 'show', id: c.id, library: l.id, show: on })
 function remove(c) {
+  const kept = c.libraries.map(copyOf).filter(Boolean)
+  const lost = kept.reduce((n, x) => n + x.unsent + x.refused, 0)
   S.dialogs.confirm = {
     title: t('settings.sharing.remove.title', { name: c.name }),
-    body: c.libraries.some((l) => copyOf(l)?.mode !== 'off') ? t('settings.sharing.others.removeCopies') : t('settings.sharing.others.removeBody'),
+    body: [kept.some((x) => x.mode !== 'off') ? t('settings.sharing.others.removeCopies') : t('settings.sharing.others.removeBody'), lost ? t('settings.sharing.others.removeUnsent', { count: lost.toLocaleString() }, lost) : ''].filter(Boolean).join(' '),
     okLabel: t('common.remove'),
     ok: async () => {
       const now = await op({ op: 'remove', id: c.id })

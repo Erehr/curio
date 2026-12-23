@@ -42,6 +42,7 @@ use crate::core::remote::away::{self, Away};
 use crate::core::remote::copies::too_old;
 use crate::core::remote::network::{self, id_ok, Computer, Place, Shared};
 use crate::core::remote::opened::{Later, Opening};
+use crate::core::remote::outbox;
 use crate::core::remote::replica::Replica;
 use crate::core::remote::router::{back, text, wants_websocket, CONTRACT, DOOR, NOT_PASSED, PREFIX};
 use crate::core::remote::{sharing, tls};
@@ -59,6 +60,8 @@ const NOT_FOUND: Duration = Duration::from_secs(2);
 /// How long a window waits for a computer whose library has a copy here before that answers, and how often it is looked for from then on.
 const PATIENCE: Duration = Duration::from_secs(3);
 const LOOK_AGAIN: Duration = Duration::from_secs(5);
+/// How long a window stays with the copy while what was changed in it is sent.
+const SENDS: Duration = Duration::from_secs(15);
 /// A computer that went to sleep or left the network is noticed after this long without a word.
 const QUIET: Duration = Duration::from_secs(10);
 const QUIET_AGAIN: Duration = Duration::from_secs(5);
@@ -367,6 +370,12 @@ impl Link {
         tokio::time::timeout(PATIENCE, self.reach()).await.unwrap_or_else(|_| Err(Unfound::Silent.about(&self.name())))
     }
 
+    /// Its libraries that have a copy here, or something waiting to be sent.
+    pub(super) fn places(&self) -> Vec<Place> {
+        let c = self.computer.lock();
+        c.libraries.iter().map(|l| Place::new(&c.id, &l.id)).filter(|p| Replica::of(p).state().is_some() || outbox::waiting(p) > 0).collect()
+    }
+
     fn away(&self) -> Option<CancellationToken> {
         self.away.lock().clone()
     }
@@ -384,8 +393,17 @@ impl Link {
             while !link.over.is_cancelled() {
                 tokio::time::sleep(LOOK_AGAIN).await;
                 if link.reach().await.is_ok() {
+                    // first what was changed here, so that a window finds it there
+                    let sending = link.clone();
+                    let _ = tokio::time::timeout(SENDS, tokio::task::spawn_blocking(move || outbox::send_all(&sending))).await;
                     *link.away.lock() = None;
                     found.cancel();
+                    // what was asked of the copies has been answered by then
+                    tokio::time::sleep(LOOK_AGAIN).await;
+                    if link.away().is_none() {
+                        let computer = link.computer.lock().id.clone();
+                        let _ = tokio::task::spawn_blocking(move || away::rest(&computer)).await;
+                    }
                     return;
                 }
             }
@@ -846,6 +864,10 @@ impl Rooms {
     /// The copy that answers for a computer that wasn't found, from now on.
     async fn instead(&self, link: &Arc<Link>, of: Option<&Asked>, why: &ApiError) -> Option<(Arc<Away>, CancellationToken)> {
         let copy = self.copy(link, &of.filter(|_| why.code == "unreachable")?.place).await?;
+        if link.away().is_none() {
+            let copy = copy.clone();
+            let _ = tokio::task::spawn_blocking(move || copy.again()).await;
+        }
         Some((copy, link.go_away()))
     }
 }

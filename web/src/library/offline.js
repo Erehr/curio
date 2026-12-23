@@ -19,10 +19,22 @@ export async function refreshKept() {
   S.kept = markRaw(kept.items)
 }
 
+let refused = 0
+/** Says once when changes made offline weren't applied. */
+async function tellRefused() {
+  const now = ((await copyOp('list').catch(() => null))?.libraries || []).reduce((n, l) => n + l.refused, 0)
+  if (now > refused) toast(t('library.kept.refused', { count: now }, now), 'warn')
+  refused = now
+}
+
 export function followKept() {
   if (!canKeep) return
   refreshKept()
-  on('copies', refreshKept)
+  tellRefused()
+  on('copies', () => {
+    refreshKept()
+    tellRefused()
+  })
 }
 
 const isChosen = (c) => kept.chosen.some((x) => x.kind === c.kind && x.uid === c.uid)

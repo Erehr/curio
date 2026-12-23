@@ -158,7 +158,7 @@ impl Replica {
             let reading = locked_shared(&Self::read_lock(&db)).ok()?;
             // a sync may have moved on before the lock was there
             if self.state()?.file == state.file && db.is_file() {
-                return Some(Opened { db, files: Arc::new(CopyFiles { dir: self.files(), _reading: reading }) });
+                return Some(Opened { db, files: Arc::new(CopyFiles { dir: self.files(), _reading: Some(reading), edited: false }) });
             }
         }
         None
@@ -331,7 +331,7 @@ impl Replica {
             logging::error(&format!("the copy of a library on another computer wasn't updated: {why}"));
             damaged(&why)
         };
-        let db = Db::open_copy(part, Arc::new(CopyFiles { dir: self.files(), _reading: nobody })).map_err(refused)?;
+        let db = Db::open_copy(part, Arc::new(CopyFiles { dir: self.files(), _reading: Some(nobody), edited: false })).map_err(refused)?;
         let ok = db.integrity_check(true).map_err(refused)?;
         let id = db.meta_get("library_id").unwrap_or_default();
         drop(db);

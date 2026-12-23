@@ -10,6 +10,7 @@ use axum::response::{IntoResponse, Response};
 use axum::Json;
 use parking_lot::Mutex;
 use serde_json::{json, Value};
+use tokio::sync::broadcast::Receiver;
 use tokio_util::sync::CancellationToken;
 
 use crate::core::api::{self, ApiConfig, ApiError, Caller, LibraryChange};
@@ -17,10 +18,12 @@ use crate::core::db::Db;
 use crate::core::library::instance::Holder;
 use crate::core::library::{reading, Library, Openings};
 use crate::core::model::AssetKind;
+use crate::core::remote::feed::Feed;
 use crate::core::remote::kept::{self, File, Form};
 use crate::core::remote::network::Place;
 use crate::core::remote::opened;
 use crate::core::remote::outbox::{self, Read};
+use crate::core::remote::overlay::{Overlay, Wanted};
 use crate::core::remote::replica::Replica;
 use crate::core::remote::service::{answered, error, facts, found, takes_gzip, HERE, OPENED, PING};
 use crate::core::said::Said;
@@ -28,6 +31,7 @@ use crate::core::session::calls::{self, Answer, Front};
 use crate::core::session::media::source;
 use crate::core::session::routes;
 use crate::core::session::Session;
+use crate::core::system::logging;
 
 type R<T> = Result<T, String>;
 
@@ -43,6 +47,9 @@ const OWN: &[&str] = &["contributions", "library_json", "downloads_list", "downl
 
 /// What is asked about reading, which goes on here and is sent once the library is there again (`outbox`).
 const READING: &[&str] = &["reader_state_get", "reader_state_set", "asset_detail", "item.get", "item.update"];
+
+/// The edits that can be made without the library (`overlay`), which gets them once it can be reached.
+const EDITS: &[&str] = &["item.update", "item.addTags", "item.removeTags", "item.addToFolders", "item.removeFromFolders"];
 
 /// The API operations that only read the library's database and files.
 const OPERATIONS: &[&str] = &[
@@ -118,6 +125,10 @@ pub(crate) struct Away {
     host: Arc<Host>,
     computer: String,
     pub(super) replica: Replica,
+    /// Shown instead of the copy while that lacks what was edited here.
+    overlay: Mutex<Option<Overlay>>,
+    /// Tells the windows of those edits.
+    feed: Feed,
 }
 
 /// The copies this process shows, which let go of one that is deleted.
@@ -125,22 +136,33 @@ static SHOWN: Mutex<Vec<Weak<Away>>> = Mutex::new(Vec::new());
 
 /// Closes the copy of a library wherever this process shows it, so that its files can be removed.
 pub(super) fn let_go(place: &Place) {
+    close(|p| p == place);
+}
+
+/// The computer answers for itself again: the databases with the edits made here, each as large as the library's, are made anew when they are needed.
+pub(super) fn rest(computer: &str) {
+    close(|p| p.computer == computer);
+}
+
+fn close(of: impl Fn(&Place) -> bool) {
     let shown: Vec<Arc<Away>> = SHOWN.lock().iter().filter_map(Weak::upgrade).collect();
-    for away in shown.iter().filter(|a| a.replica.place == *place) {
+    for away in shown.iter().filter(|a| of(&a.replica.place)) {
+        let mut overlay = away.overlay.lock();
         away.session().show_copy(None);
+        *overlay = None;
     }
 }
 
 /// A change was asked for that only the computer with the library can make.
 fn read_only(computer: &str) -> Response {
-    let said = Said::new("errors.copy.readOnly", json!({"computer": computer}), format!("{computer} can't be reached, so this library can only be read for now."));
+    let said = Said::new("errors.copy.readOnly", json!({"computer": computer}), format!("{computer} can't be reached, so this has to wait."));
     (StatusCode::UNPROCESSABLE_ENTITY, Json(ApiError::said("offline", said))).into_response()
 }
 
 impl Away {
     /// The copy of a library, when there is one that can be read.
     pub(crate) fn of(place: &Place, name: &str, computer: &str) -> Option<Arc<Away>> {
-        let away = Arc::new(Away { host: Arc::new(Host { session: Session::default(), name: name.into() }), computer: computer.into(), replica: Replica::of(place) });
+        let away = Arc::new(Away { host: Arc::new(Host { session: Session::default(), name: name.into() }), computer: computer.into(), replica: Replica::of(place), overlay: Mutex::new(None), feed: Feed::default() });
         let mut shown = SHOWN.lock();
         shown.retain(|a| a.strong_count() > 0);
         shown.push(Arc::downgrade(&away));
@@ -150,7 +172,43 @@ impl Away {
 
     /// Whether there is a copy to read; it is the newest one from then on.
     pub(crate) fn there(&self) -> bool {
-        self.replica.show_in(&self.host.session)
+        let mut overlay = self.overlay.lock();
+        let Some(state) = self.replica.state() else {
+            return self.replica.show_in(self.session());
+        };
+        let base = self.replica.dir.join(&state.file);
+        if overlay.as_ref().map_or_else(|| self.session().db_path.read().as_ref() == Some(&base), |o| o.base == base) {
+            return true;
+        }
+        if !self.replica.show_in(self.session()) {
+            return false;
+        }
+        *overlay = None;
+        if outbox::mark(&self.replica.place, state.current).is_ok_and(|(n, _)| n > 0) {
+            if let Err(e) = self.begin(&mut overlay) {
+                logging::warn(&format!("changes made offline can't be shown: {e}"));
+            }
+        }
+        true
+    }
+
+    /// The computer went away again: what was sent to it since the last time may have come out differently.
+    pub(super) fn again(&self) {
+        let mut overlay = self.overlay.lock();
+        let current = self.replica.state().map_or(0, |s| s.current);
+        if overlay.as_ref().is_some_and(|o| !o.holds(&self.replica.place, current)) {
+            self.session().show_copy(None);
+            *overlay = None;
+        }
+    }
+
+    /// Shows a database of its own from now on, made of the copy with the edits that lacks.
+    fn begin<'a>(&self, overlay: &'a mut Option<Overlay>) -> R<&'a mut Overlay> {
+        let state = self.replica.state().ok_or(NOT_HERE)?;
+        let now = self.replica.open().ok_or(NOT_HERE)?;
+        let made = overlay.insert(Overlay::of(&self.replica, &now, state.current)?);
+        self.session().show_copy(Some((made.path.clone(), made.files.clone())));
+        Ok(made)
     }
 
     pub(crate) fn session(&self) -> &Session {
@@ -166,7 +224,7 @@ impl Away {
                 return Err(StatusCode::NOT_FOUND);
             }
             // ids from an opening the copy knows nothing of may mean other items there; those given out after it was made are of items it doesn't have, and are given to no other
-            let goes_on = seen.is_none_or(|s| me.session().read(|db| Ok(Openings::noted(db).goes_on(&s))).unwrap_or(false));
+            let goes_on = seen.is_none_or(|s| me.session().read(|db| Ok(Openings::noted(db).know(&s))).unwrap_or(false));
             if goes_on { Ok(me.session().seen().unwrap_or_default()) } else { Err(StatusCode::CONFLICT) }
         });
         let opened = match known.await {
@@ -183,7 +241,8 @@ impl Away {
                 match WebSocketUpgrade::from_request_parts(&mut parts, &()).await {
                     Ok(ws) => {
                         let ready = json!({"kind": "ready", "opened": opened, "copy": self.replica.state().map(|s| s.current)});
-                        ws.on_upgrade(move |socket| tell(socket, ready, back))
+                        let news = self.feed.listen();
+                        ws.on_upgrade(move |socket| tell(socket, ready, news, back))
                     }
                     Err(e) => e.into_response(),
                 }
@@ -220,6 +279,9 @@ impl Away {
                 return Some(answer.map(|v| Answer::Json(v.to_string())).map_err(Value::from));
             }
         }
+        if EDITS.contains(&name) {
+            return self.edit(name, &args).map(|r| r.map(|()| Answer::Json(json!({"success": true}).to_string())).map_err(Value::from));
+        }
         if OPERATIONS.contains(&name) {
             return Some(api::handle(host, &Caller::device(), name, args).map(|v| Answer::Json(v.to_string())).map_err(|e| json!(e)));
         }
@@ -232,6 +294,29 @@ impl Away {
             args["req"]["history"] = json!("");
         }
         Some(call.run(&Front { session: &host.session, host }, &args).map_err(Value::from))
+    }
+
+    /// See `EDITS`; none for what has to wait for the library.
+    fn edit(&self, name: &str, args: &Value) -> Option<R<()>> {
+        let given = args.as_object()?;
+        let ids: Vec<i64> = given.get("ids").and_then(Value::as_array).into_iter().flatten().chain(given.get("id")).map(|id| self.row(id)).collect::<Option<_>>()?;
+        let list = |key: &str| given.get(key).and_then(Value::as_array).cloned().unwrap_or_default();
+        let tag = |t: &Value| t.as_str().map(String::from).or_else(|| self.session().read(|db| Ok(db.conn.query_row("SELECT name FROM tags WHERE id = ?", [t.as_i64()], |r| r.get(0)).ok())).ok()?);
+        let wanted: Vec<Wanted> = match name {
+            "item.update" => Wanted::of_update(given)?,
+            "item.addTags" => list("tags").iter().map(|t| Some(Wanted::Tag(t.as_str()?.into(), true))).collect::<Option<_>>()?,
+            "item.removeTags" if given.get("all") == Some(&json!(true)) => self.session().read(|db| tags_of(db, &ids)).ok()?.into_iter().map(|t| Wanted::Tag(t, false)).collect(),
+            "item.removeTags" => list("tags").iter().map(|t| Some(Wanted::Tag(tag(t)?, false))).collect::<Option<_>>()?,
+            _ => list("folders").iter().map(|f| Some(Wanted::Folder(f.as_i64()?, name == "item.addToFolders"))).collect::<Option<_>>()?,
+        };
+        let mut overlay = self.overlay.lock();
+        let current = self.replica.state().map_or(0, |s| s.current);
+        let made = match overlay.as_mut() {
+            Some(o) => Ok(o),
+            None => self.begin(&mut overlay),
+        };
+        let changed = made.and_then(|o| o.edit(&self.replica.place, current, &ids, &wanted));
+        Some(changed.map(|c| self.feed.tell(&json!({"kind": "changed", "ids": c.all_ids(), "structure": c.sidebar(), "requery": c.requery, "reshaped": c.reshaped}))))
     }
 
     /// See `READING`; none for what isn't about that.
@@ -350,6 +435,14 @@ impl Away {
     }
 }
 
+/// The names of the tags any of these items has.
+fn tags_of(db: &Db, ids: &[i64]) -> R<Vec<String>> {
+    let list = ids.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
+    let mut st = db.conn.prepare(&format!("SELECT DISTINCT t.name FROM asset_tags a JOIN tags t ON t.id = a.tag_id WHERE a.asset_id IN ({list})")).map_err(|e| e.to_string())?;
+    let names = st.query_map([], |r| r.get(0)).and_then(Iterator::collect).map_err(|e| e.to_string());
+    names
+}
+
 fn json_of(answer: Answer) -> Option<Value> {
     match answer {
         Answer::Json(v) => serde_json::from_str(&v).ok(),
@@ -394,8 +487,8 @@ fn no_contributions() -> Value {
     Value::Object(none)
 }
 
-/// Nothing changes in a copy; the connection says that this is one, and ends once the computer is back, so that the window connects to that.
-async fn tell(mut socket: WebSocket, ready: Value, back: CancellationToken) {
+/// The connection says that this is a copy, tells of what is edited here, and ends once the computer is back, so that the window connects to that.
+async fn tell(mut socket: WebSocket, ready: Value, mut news: Receiver<Arc<str>>, back: CancellationToken) {
     if socket.send(Message::Text(ready.to_string().into())).await.is_err() {
         return;
     }
@@ -403,6 +496,11 @@ async fn tell(mut socket: WebSocket, ready: Value, back: CancellationToken) {
     loop {
         tokio::select! {
             _ = back.cancelled() => break,
+            event = news.recv() => match event {
+                Ok(e) => if socket.send(Message::Text(e.to_string().into())).await.is_err() { break },
+                // it reads everything again as it comes back
+                Err(_) => break,
+            },
             got = socket.recv() => if !matches!(got, Some(Ok(m)) if !matches!(m, Message::Close(_))) { break },
             _ = ping.tick() => if socket.send(Message::Text(HERE.into())).await.is_err() { break },
         }

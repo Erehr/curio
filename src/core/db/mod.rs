@@ -133,7 +133,9 @@ pub struct Db {
 pub(crate) struct CopyFiles {
     pub(crate) dir: PathBuf,
     /// Held for as long as the database file is read, which keeps a sync from writing into it.
-    pub(crate) _reading: std::fs::File,
+    pub(crate) _reading: Option<std::fs::File>,
+    /// Set where the database is one of this device's own, with the edits made offline (`remote::overlay`).
+    pub(crate) edited: bool,
 }
 
 impl CopyFiles {
@@ -194,11 +196,27 @@ impl Db {
 
     /// Opens a copy of another computer's library for reading (`remote::replica`). Nothing writes to such a file while it is read, so SQLite is told that it never changes and leaves nothing beside it.
     pub(crate) fn open_copy(path: &Path, files: Arc<CopyFiles>) -> DbResult<Db> {
+        if files.edited {
+            return Self::open_overlay(path, files);
+        }
         let open = connections::Open::new(path)?;
         let conn = Connection::open_with_flags(format!("{}?immutable=1", file_uri(path)), rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_URI | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX).map_err(e)?;
         conn.execute_batch("PRAGMA query_only = ON; PRAGMA temp_store = MEMORY; PRAGMA cache_size = -65536;").map_err(e)?;
         map_pages(&conn, path)?;
         register_functions(&conn).map_err(e)?;
+        let db = Db { conn, path: path.to_path_buf(), copy: Some(files), _open: open };
+        db.check_floor().map_err(|s| s.text())?;
+        Ok(db)
+    }
+
+    /// Opens a database made of such a copy, with the edits made here offline. It is made anew when it is lost, so nothing waits for the drive, and it is never brought to another schema.
+    pub(crate) fn open_overlay(path: &Path, files: Arc<CopyFiles>) -> DbResult<Db> {
+        let open = connections::Open::new(path)?;
+        let conn = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX).map_err(e)?;
+        conn.busy_timeout(std::time::Duration::from_millis(8000)).map_err(e)?;
+        conn.execute_batch("PRAGMA journal_mode = WAL; PRAGMA synchronous = OFF; PRAGMA foreign_keys = ON; PRAGMA temp_store = MEMORY; PRAGMA cache_size = -65536;").map_err(e)?;
+        register_functions(&conn).map_err(e)?;
+        row_ids::keep_last_ids(&conn).map_err(e)?;
         let db = Db { conn, path: path.to_path_buf(), copy: Some(files), _open: open };
         db.check_floor().map_err(|s| s.text())?;
         Ok(db)

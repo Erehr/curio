@@ -109,7 +109,8 @@ function importLabel(j) {
   return t('library.jobs.adding', { n: j.done.toLocaleString() + (j.total ? '/' + j.total.toLocaleString() : '') })
 }
 
-watch(() => S.toasts.map((x) => x.id), (ids) => {
+// from when the notices are there, as some come while the page still starts
+onMounted(() => watch(() => S.toasts.map((x) => x.id), (ids) => {
   for (const x of S.toasts) {
     const key = 'curio-' + x.id
     if (shown.has(key)) continue
@@ -123,7 +124,7 @@ watch(() => S.toasts.map((x) => x.id), (ids) => {
     shown.delete(key)
     toast.remove(m)
   }
-}, { immediate: true })
+}, { immediate: true }))
 
 watch(() => !!importJob.value, (active) => {
   if (active && !shown.has(IMPORT_ID)) {

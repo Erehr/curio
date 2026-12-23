@@ -35,7 +35,8 @@ pub(crate) fn list() -> Value {
         .map(|(place, l)| {
             let current = Replica::of(&place).state().map(|s| s.current);
             let chosen = kept::chosen(&place.name()).unwrap_or_default().len();
-            json!({"path": place.folder(), "mode": l.keep().name(), "locations": l.copy_locations, "current": current, "chosen": chosen, "unsent": outbox::waiting(&place), "status": keeper::status(&place)})
+            let (refused, held) = outbox::undecided(&place);
+            json!({"path": place.folder(), "mode": l.keep().name(), "locations": l.copy_locations, "current": current, "chosen": chosen, "unsent": outbox::waiting(&place), "refused": refused, "held": held, "status": keeper::status(&place)})
         })
         .collect();
     let (used, files) = kept::opened();
