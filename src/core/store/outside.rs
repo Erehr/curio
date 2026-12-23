@@ -360,11 +360,11 @@ fn follow_files(db: &mut Db, paths: &LibraryPaths, root: i64, mut known: Vec<Pla
             .and_then(|mut st| st.query_map([root], |r| r.get::<_, String>(0)).map(|q| q.filter_map(|r| r.ok()).collect()))
             .map_err(|e| e.to_string())?;
         // read after the placements: a purge forgets its rows and records its recycles in one transaction
-        let recycling = db.recycle_paths(root)?;
+        let recycling = db.recycling(root)?;
         let mut fresh: Vec<(String, OnDisk)> = fresh.into_iter().collect();
         fresh.sort_by(|a, b| a.0.cmp(&b.0));
         for (rel, d) in fresh {
-            if in_trash(&rel) || recycling.contains(&rel) {
+            if in_trash(&rel) || recycling.contains_key(&rel) {
                 continue;
             }
             let abs = store::abs(paths, &rel);

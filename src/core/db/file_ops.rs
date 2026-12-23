@@ -3,7 +3,7 @@
 use crate::core::db::e;
 use crate::core::db::DbResult;
 use crate::core::db::Db;
-use std::collections::HashSet;
+use std::collections::HashMap;
 use rusqlite::params;
 use crate::core::model::*;
 
@@ -48,10 +48,10 @@ impl Db {
         Ok(rows.filter_map(|r| r.ok()).collect())
     }
 
-    /// Paths of a root with a recycle op not yet finished: purged copies that must not be taken for new files.
-    pub fn recycle_paths(&self, root_id: i64) -> DbResult<HashSet<String>> {
-        let mut st = self.conn.prepare_cached("SELECT rel_path FROM file_ops WHERE kind = 'recycle' AND root_id = ?").map_err(e)?;
-        let rows = st.query_map([root_id], |r| r.get::<_, String>(0)).map_err(e)?;
+    /// Files of a root with a recycle op not yet finished, with their size and time when it was queued: what a purge or a move to another drive left, which must not be taken for new files.
+    pub fn recycling(&self, root_id: i64) -> DbResult<HashMap<String, (i64, Option<i64>)>> {
+        let mut st = self.conn.prepare_cached("SELECT rel_path, COALESCE(size, -1), mtime FROM file_ops WHERE kind = 'recycle' AND root_id = ?").map_err(e)?;
+        let rows = st.query_map([root_id], |r| Ok((r.get(0)?, (r.get(1)?, r.get(2)?)))).map_err(e)?;
         Ok(rows.filter_map(|r| r.ok()).collect())
     }
 

@@ -237,7 +237,9 @@ pub fn scan_root_with(db: &mut Db, root: &Root, opts: &ScanOptions, progress: &d
     }
     db.conn.execute("UPDATE roots SET online = 1 WHERE id = ?", [root.id]).map_err(|e| e.to_string())?;
     let known = known_files(db, root.id)?;
-    let forgotten = db.forgotten(root.id)?;
+    // read after the known files: a move to another drive leaves the item and queues its old file in one transaction
+    let mut forgotten = db.forgotten(root.id)?;
+    forgotten.extend(db.recycling(root.id)?);
     let mut seen: HashSet<AssetId> = HashSet::with_capacity(known.len());
     let mut new_files: Vec<ScannedFile> = Vec::new();
     let mut changed: Vec<(AssetId, ScannedFile)> = Vec::new();
@@ -613,6 +615,7 @@ pub fn reconcile_paths(db: &mut Db, root: &Root, paths: &[PathBuf], opts: &ScanO
         Restore(AssetId),
         Add(ScannedFile),
     }
+    let recycling = db.recycling(root.id)?;
     let mut new: HashSet<String> = HashSet::new();
     let mut dir_names = crate::core::grouping::companions::DirNames::default();
     for chunk in present.chunks(SCAN_BATCH) {
@@ -634,7 +637,7 @@ pub fn reconcile_paths(db: &mut Db, root: &Root, paths: &[PathBuf], opts: &ScanO
                 }
                 Some((id, _, _, status)) if status != 0 => steps.push((rel, Step::Restore(id))),
                 Some(_) => {}
-                None if root.explicit_only || is_forgotten(db.forgotten_one(root.id, &rel), &st) => {}
+                None if root.explicit_only || is_forgotten(db.forgotten_one(root.id, &rel), &st) || is_forgotten(recycling.get(&rel).copied(), &st) => {}
                 None if !indexable(&filesystem::ext_of(p), opts) && !crate::core::grouping::companions::may_pair(p, &opts.companions, &mut dir_names) => {}
                 None => {
                     with_key(&mut st);

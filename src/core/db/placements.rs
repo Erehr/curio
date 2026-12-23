@@ -246,7 +246,7 @@ impl Db {
         self.root(op.root_id).map(|r| filesystem::db_to_abs(&r.path, &op.rel_path))
     }
 
-    /// Purged files of a root: rel_path → (size, mtime) when purged.
+    /// Purged files of a root: rel_path → (size, mtime) when purged. Those still waiting for the Recycle Bin are in `recycling`.
     pub fn forgotten(&self, root_id: i64) -> DbResult<HashMap<String, (i64, Option<i64>)>> {
         let mut st = self.conn.prepare_cached("SELECT rel_path, size, mtime FROM forgotten_files WHERE root_id = ?").map_err(e)?;
         let rows = st.query_map([root_id], |r| Ok((r.get::<_, String>(0)?, (r.get(1)?, r.get(2)?)))).map_err(e)?;
