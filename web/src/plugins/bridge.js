@@ -11,7 +11,7 @@ import { pageOrigin } from './pageLabel.js'
 import { choose, closePopover, fieldRect, popover } from './pageOverlay.js'
 import { closeTool } from '../tools/tools.js'
 import { pluginKeys } from './pluginActions.js'
-import { language } from '../shared/i18n.js'
+import { language, t } from '../shared/i18n.js'
 
 /** Events the page showing a frame tells it itself; the rest come from the API. */
 const LOCAL = ['plugin.run', 'plugin.show', 'plugin.hide', 'plugin.beforeExit', 'plugin.item', 'plugin.selection', 'plugin.drop', 'plugin.dragOver', 'plugin.tool', 'plugin.thumbnail', 'plugin.extract', 'plugin.download', 'plugin.downloadCancel', 'plugin.settingsChanged', 'plugin.keys']
@@ -51,7 +51,7 @@ const originAllowed = (f, origin) => (remote ? origin === 'null' : origin === f.
 const plain = (v) => JSON.parse(JSON.stringify(v ?? {}))
 
 function tellTheme(f) {
-  if (themeShown.theme) post(f, { theme: themeShown.theme, seeThrough: themeShown.seeThrough, inactive: document.documentElement.classList.contains('fx-inactive'), role: f.role, overlayScroll: S.ui.overlayScrollbars !== false, lang: language(), wheel: S.ui.viewerWheel || 'navigate', rememberZoom: !!S.ui.rememberZoom })
+  if (themeShown.theme) post(f, { theme: themeShown.theme, seeThrough: themeShown.seeThrough, inactive: document.documentElement.classList.contains('fx-inactive'), role: f.role, overlayScroll: S.ui.overlayScrollbars !== false, lang: language(), wheel: S.ui.viewerWheel || 'navigate', rememberZoom: !!S.ui.rememberZoom, optionsLabel: t('tools.options') })
 }
 
 const listens = (f, name) => [...f.local.values()].some((names) => names.includes(name) || names.includes('plugin.*'))

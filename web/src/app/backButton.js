@@ -30,6 +30,7 @@ function steps() {
   if (S.viewer && !S.itemWindow) out.push(() => (S.fullscreen ? (S.fullscreen = false) : (S.viewer = null)))
   if (S.drawer) out.push(() => (S.drawer = null))
   if (S.tool) out.push(closeTool)
+  if (S.tool && S.toolSide) out.push(() => (S.toolSide = false))
   for (const k of openDialogs()) out.push(() => (['prefs', 'scan'].includes(k) ? (S.dialogs[k] = false) : escape()))
   // asked for by a tool or a plugin's page, and over it; its menus and pickers are steps of their own
   if (S.apiAsk && !['menu', 'tags', 'folders'].includes(S.apiAsk.kind)) out.push(() => answerAsked(null))

@@ -373,7 +373,7 @@ const footText = computed(() => (items.value.length ? (left.value.size ? tc('too
 </script>
 
 <template>
-  <ToolPage class="rename-tool">
+  <ToolPage class="rename-tool" side-first>
     <template #side>
       <div class="methods">
         <div v-for="m in METHODS" :key="m" class="method" :class="{ open: open === m, on: setup[m].on, bad: setup[m].on && bad[m] }" :data-method="m">

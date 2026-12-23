@@ -56,7 +56,7 @@ Link `/curio/ui/curio.css` to opt into Curio's base styles, root `rem` font scal
 | `.card`, `.field`, `.row`, `.grow`, `.muted`, `.faint`, `.kbd` | Surface cards, inputs, flex rows, subtle text and keycaps |
 | `.chip`, `.chip.chip-link`, `.chips-box` | Tag/value chips, clickable filter chips and editable chip containers |
 | `.page`, `.page-head`, `.page-main`, `.page-side`, `.page-body`, `.page-foot` | Window or view page layout with header, sidebar, scrolling body and action footer |
-| `.tool-page`, `.tool-page-main`, `.tool-page-side`, `.tool-page-body`, `.tool-page-foot`, `.side-scope`, `.methods`, `.method`, `.working`, `.results-bar`, `.split`, `.empty`, `.drop-overlay` | Full tool-window shell matching Curio's Duplicates and Downloads windows. Below 620 px the side column goes above the body and both scroll as one page |
+| `.tool-page`, `.tool-page-main`, `.tool-page-side`, `.tool-page-body`, `.tool-page-foot`, `.side-scope`, `.methods`, `.method`, `.working`, `.results-bar`, `.split`, `.empty`, `.drop-overlay` | Full tool-window shell matching Curio's Duplicates and Downloads windows. Below 620 px the side column comes over the body from an **Options** button that `curio.js` puts at the start of the footer. Give `.tool-page` the class `side-open` to show it at the start |
 | `.section`, `.form-row`, `.toolbar`, `.sidebar` (with `.side-head` and `.side-item`) | Section cards, rows of a label and its control, toolbars and side panels |
 
 ## Inspector styles

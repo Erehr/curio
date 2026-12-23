@@ -3701,6 +3701,7 @@
     }
   },
   "tools": {
+    "options": "选项",
     "titles": {
       "duplicates": "重复项",
       "rename": "批量重命名",

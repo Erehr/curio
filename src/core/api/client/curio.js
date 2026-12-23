@@ -182,6 +182,7 @@ var Curio = (function () {
     root.classList.toggle('fx-see-through', !!m.seeThrough)
     root.classList.toggle('fx-inactive', !!m.inactive)
     root.classList.toggle('overlay-scroll', styled && !!m.overlayScroll)
+    if (styled) sideButton(m.optionsLabel)
     // what the wheel does over a picture in Curio's viewer (navigate, zoom or scroll), for a viewer page to do the same
     if (m.wheel) root.dataset.curioWheel = m.wheel
     // whether Curio's viewer keeps the zoom when it steps to another picture, for a viewer page to do the same
@@ -194,6 +195,37 @@ var Curio = (function () {
       root.lang = m.lang
       if (typeof CustomEvent === 'function') window.dispatchEvent(new CustomEvent('curio-language', { detail: { language: m.lang } }))
     }
+  }
+
+  // on a narrow screen the side column of a tool's page (.tool-page of curio.css) comes over its body: from a button at the start of the footer, and away with a press beside it or on one of its main buttons
+  function sideButton(label) {
+    var page = document.querySelector('.tool-page')
+    var side = page && page.querySelector('.tool-page-main > .tool-page-side')
+    if (!side) return
+    var button = page.querySelector('.tool-page-options')
+    if (!button) {
+      var foot = page.querySelector('.tool-page-foot')
+      if (!foot) {
+        foot = page.appendChild(document.createElement('footer'))
+        foot.className = 'tool-page-foot made'
+      }
+      button = document.createElement('button')
+      button.type = 'button'
+      button.className = 'icon-btn tool-page-options'
+      button.innerHTML = '<svg width="1.4em" height="1.4em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M4 6h8M16 6h4M6 12a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M4 12h2M10 12h10M15 18a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M4 18h11M19 18h1"/></svg>'
+      foot.prepend(button)
+      var back = document.createElement('div')
+      back.className = 'tool-page-back'
+      side.after(back)
+      var show = function (on) { page.classList.toggle('side-open', on) }
+      button.addEventListener('click', function () { show(!page.classList.contains('side-open')) })
+      back.addEventListener('click', function () { show(false) })
+      side.addEventListener('click', function (e) { if (e.target.closest('.btn.primary')) show(false) })
+      var told = function () { button.setAttribute('aria-expanded', page.classList.contains('side-open')); button.classList.toggle('on', page.classList.contains('side-open')) }
+      new MutationObserver(told).observe(page, { attributes: true, attributeFilter: ['class'] })
+      told()
+    }
+    button.setAttribute('aria-label', label || 'Options')
   }
 
   // the web view's own menu (Back, Refresh, Print) would reload or leave the page; text fields and selected text keep it for copy and paste

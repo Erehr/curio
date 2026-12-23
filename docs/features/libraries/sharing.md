@@ -141,6 +141,7 @@ A phone shows the grid or one asset at a time. The button at the start of the to
 | Close an open asset | Swipe down, or go back |
 | Show the Inspector on a phone | Swipe up on an open picture, video or song |
 | Open the menu of a folder, tag or location | Hold it |
+| Show the options of a tool or plugin on a phone | Tap the button at the start of its bottom bar |
 
 The browser's Back button, or its gesture, closes what is on top: a menu, a tool, the selection, the open asset. Then it goes back through the folders and views you visited, and only then leaves the page. This also works on a computer.
 

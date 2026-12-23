@@ -180,8 +180,7 @@ async function find() {
   archiveCache.clear()
   archiveState.value = { key: null, loading: false, data: null, error: null }
   progress.value = { done: 0, total: 0, text: t('tools.duplicates.starting') }
-  // on a phone the results are below the options
-  page.value?.$el.querySelector('.tool-page-body').scrollIntoView({ behavior: 'smooth' })
+  page.value?.closeSide()
   try {
     const r = await call('duplicates.find', args)
     job.value = r.job
@@ -643,7 +642,7 @@ const fraction = (p) => (p.total ? Math.round((p.done / p.total) * 100) : 0)
 </script>
 
 <template>
-  <ToolPage ref="page" class="duplicates-tool">
+  <ToolPage ref="page" class="duplicates-tool" :side-first="!groups.length">
     <template #side>
       <div class="side-scroll">
         <div class="scope">

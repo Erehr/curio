@@ -43,6 +43,7 @@ const pluginSettings = reactive({})
 const openLogs = reactive({})
 const toolVersions = reactive({})
 const inputWrap = ref(null)
+const page = ref(null)
 const saveTimers = new Map()
 const pendingSaves = new Map()
 
@@ -288,6 +289,7 @@ async function submit(probe = false) {
     const sent = await enqueueLinks({ urls: [...urls.value], folder: folder.value, tags: tags.value, mode: mode.value, probe: probe && mode.value !== 'link' })
     // what couldn't be added, or was typed meanwhile, stays
     if (sent && urlText.value === text) urlText.value = (sent.refused || []).join('\n')
+    if (sent && !urlText.value) page.value?.closeSide()
   } finally {
     sending.value = false
   }
@@ -443,7 +445,7 @@ function openExternal(url) {
 </script>
 
 <template>
-  <ToolPage class="downloads-tool">
+  <ToolPage ref="page" class="downloads-tool" :side-first="!DL.records.length">
     <template #side>
       <div class="dl-top">
         <div class="dl-head">
@@ -689,9 +691,7 @@ function openExternal(url) {
 .downloads-tool .dl-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(0.42rem * var(--g)); text-align: center; padding: calc(2rem * var(--g)); }
 .downloads-tool .dl-empty-title { font-weight: 600; font-size: 1.08rem; }
 @container tool (max-width: 44rem) {
-  .downloads-tool .tool-page-body { min-height: 0; overflow: visible; }
   .downloads-tool .dl-textarea { min-height: 0; }
-  .downloads-tool .dl-methods { flex: none; }
   .downloads-tool .dl-col-wide { display: none; }
 }
 .downloads-tool .dl-empty-btn { margin-top: calc(0.42rem * var(--g)); }
