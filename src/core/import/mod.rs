@@ -500,7 +500,8 @@ pub enum Located {
 fn files_under(dir: &Path, scan: &crate::core::scan::ScanOptions, copied: bool, unread: &mut Vec<String>) -> Vec<PathBuf> {
     let mut out = Vec::new();
     let mut trail = filesystem::WalkTrail::default();
-    for e in walkdir::WalkDir::new(dir).into_iter().filter_entry(|e| e.depth() == 0 || !filesystem::is_ignored_name(&e.file_name().to_string_lossy())) {
+    // by name, which not every drive lists them in: items keep the order they came in
+    for e in walkdir::WalkDir::new(dir).sort_by_file_name().into_iter().filter_entry(|e| e.depth() == 0 || !filesystem::is_ignored_name(&e.file_name().to_string_lossy())) {
         match e {
             Err(e) => {
                 let sub = trail.unread(&e);

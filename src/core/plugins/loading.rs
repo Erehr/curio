@@ -329,11 +329,11 @@ pub fn discover(dirs: &[PathBuf]) -> Vec<Plugin> {
             continue;
         }
         let Ok(rd) = std::fs::read_dir(d) else { continue };
-        for entry in rd.flatten() {
-            let p = entry.path();
-            if p.is_dir() && p.join("plugin.json").exists() {
-                take(&p);
-            }
+        // Linux lists a folder in no order at all
+        let mut found: Vec<PathBuf> = rd.flatten().map(|e| e.path()).filter(|p| p.is_dir() && p.join("plugin.json").exists()).collect();
+        found.sort();
+        for p in found {
+            take(&p);
         }
     }
     out

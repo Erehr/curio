@@ -318,7 +318,8 @@ pub fn scan_root_with(db: &mut Db, root: &Root, opts: &ScanOptions, progress: &d
             }
         }
     } else {
-        let walker = walkdir::WalkDir::new(&root_path).follow_links(false).into_iter().filter_entry(|e| {
+        // by name, which not every drive lists them in: items keep the order they came in
+        let walker = walkdir::WalkDir::new(&root_path).follow_links(false).sort_by_file_name().into_iter().filter_entry(|e| {
             e.depth() == 0 || !filesystem::is_ignored_name(&e.file_name().to_string_lossy())
         });
         let mut trail = filesystem::WalkTrail::default();
