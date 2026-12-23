@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
 use serde_json::{json, Value};
@@ -21,6 +21,8 @@ type R<T> = Result<T, String>;
 const MAX_BODY: u64 = 64 << 20;
 /// A background holder with nothing to do ends after this long.
 pub(crate) const IDLE: Duration = Duration::from_secs(60);
+/// How long a call waits for the library to finish opening.
+const OPENING_WAIT: Duration = Duration::from_secs(30);
 
 /// A process that can hold a library, as the others see it.
 pub(crate) trait Holds: Shares {
@@ -114,7 +116,18 @@ pub(crate) fn start(host: Arc<dyn Holds>, token: String) -> Option<u16> {
     answering.ok().map(|_| port)
 }
 
+/// A background process can be reached before its library has finished opening, which takes a while for a large one or on a slow disk.
+fn wait_open(host: &Arc<dyn Holds>) {
+    let asked = Instant::now();
+    while host.me().background && host.library().is_none() && !host.ending() && asked.elapsed() < OPENING_WAIT {
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
 fn answer(host: &Arc<dyn Holds>, route: &str, v: &Value) -> Value {
+    if matches!(route, "/api" | "/transfer" | "/add") {
+        wait_open(host);
+    }
     match route {
         "/api" => return api::answer_forwarded(&**host, v),
         // a question for a person that the process on the API's port has no window to ask

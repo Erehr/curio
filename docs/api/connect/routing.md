@@ -63,7 +63,7 @@ When a `Library`-targeted call resolves to a closed library whose `.curio` folde
 
 1. The router spawns a headless background holder process (`curio --headless --library <folder>`).
 2. Concurrent calls to the same library share that startup wait instead of launching duplicate processes.
-3. Curio waits up to **30 seconds** for the holder to announce its control port. On timeout, Curio returns HTTP `503` (`busy`).
+3. Curio waits up to **30 seconds** for the holder to announce its control port, then up to **30 seconds** for it to finish opening the library. On timeout, Curio returns HTTP `503` (`busy`).
 4. Once open, the background holder answers API calls, streams events to the router and runs its scan, metadata and thumbnail queues.
 5. If an idle holder is shutting down as a call arrives, the router waits for it to exit and retries once with a fresh holder.
 6. After **1 minute** with no API calls, no open event streams and no queued background work, the background holder exits.
