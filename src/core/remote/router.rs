@@ -2,27 +2,34 @@
 //! One process of the person's has it at a time, whichever holds `sharing.lock` in the settings folder. Bodies pass through as they come, and a device removed in Settings loses what it has open.
 
 use std::collections::HashMap;
+use std::error::Error as StdError;
 use std::fs::File;
+use std::future::Future;
+use std::io;
 use std::net::Ipv4Addr;
+use std::pin::Pin;
 use std::sync::Arc;
+use std::task::{Context, Poll};
 use std::time::{Duration, SystemTime};
 
 use axum::body::{Body, Bytes};
-use axum::extract::{ConnectInfo, DefaultBodyLimit, Path, Request, State};
+use axum::extract::{ConnectInfo, DefaultBodyLimit, FromRequest, Path, Request, State};
 use axum::http::request::Parts;
 use axum::http::{header, HeaderMap, HeaderName, HeaderValue, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{any, get, post};
-use axum::Json;
+use axum::{BoxError, Json};
 use futures_util::StreamExt;
+use hyper::body::{Frame, Incoming, SizeHint};
 use hyper::upgrade::OnUpgrade;
 use hyper_util::client::legacy::{connect::HttpConnector, Client};
-use hyper_util::rt::{TokioExecutor, TokioIo};
+use hyper_util::rt::{TokioExecutor, TokioIo, TokioTimer};
 use parking_lot::Mutex;
 use serde::Deserialize;
 use serde_json::json;
 use tokio_util::sync::CancellationToken;
+use tower_service::Service as _;
 
 use crate::core::api::{self, ApiError};
 use crate::core::library::instance;
@@ -30,7 +37,7 @@ use crate::core::plugins::pages::page_id_ok;
 use crate::core::remote::pages::{BASE, MAX_WRITE};
 use crate::core::remote::service::{gzip, takes_gzip, TOKEN};
 use crate::core::remote::sharing::{self, Device, Refused, Sharing};
-use crate::core::remote::tls::{Entrance, Peer};
+use crate::core::remote::tls::{self, Peer, Wire, QUIET};
 use crate::core::system::{logging, net};
 
 /// A process that can give other devices the window.
@@ -50,6 +57,7 @@ pub(super) const DOOR: HeaderName = HeaderName::from_static("x-curio-door");
 const MAX_BODY: usize = 32 << 20;
 /// What a device that isn't signed in may send: a code and its name.
 const MAX_PAIR: usize = 4 << 10;
+const PAIR_WAIT: Duration = Duration::from_secs(10);
 /// How often what devices have open is held against the settings.
 const CHECK: Duration = Duration::from_secs(1);
 /// How often and how far apart a library that is just being opened is asked again.
@@ -194,13 +202,17 @@ fn start(host: Arc<dyn Hub>, s: &Sharing) -> Result<tokio::runtime::Runtime, Str
         .layer(middleware::from_fn(admit))
         .layer(DefaultBodyLimit::max(MAX_BODY))
         .with_state(shared.clone());
-    let entrance = {
+    let mut arrivals = {
         let _in = runtime.enter();
-        Entrance::new(tokio::net::TcpListener::from_std(listener).map_err(|e| e.to_string())?, s.identity.as_ref(), s.proxies.iter().filter_map(|p| net::Range::parse(p)).collect())?
+        tls::arrivals(tokio::net::TcpListener::from_std(listener).map_err(|e| e.to_string())?, s.identity.as_ref(), s.proxies.iter().filter_map(|p| net::Range::parse(p)).collect())?
     };
     runtime.spawn(async move {
-        if let Err(e) = axum::serve(entrance, app.into_make_service_with_connect_info::<Peer>()).await {
-            logging::error(&format!("sharing ended: {e}"));
+        while let Some((line, peer, place)) = arrivals.recv().await {
+            let app = app.clone();
+            tokio::spawn(async move {
+                answer(line, peer, app).await;
+                drop(place);
+            });
         }
     });
     runtime.spawn(async move {
@@ -210,6 +222,56 @@ fn start(host: Arc<dyn Hub>, s: &Sharing) -> Result<tokio::runtime::Runtime, Str
         }
     });
     Ok(runtime)
+}
+
+/// Answers what comes over one connection until it ends or becomes a WebSocket, which only a device that is signed in can have.
+async fn answer(line: Box<dyn Wire>, peer: Peer, app: axum::Router) {
+    let service = hyper::service::service_fn(move |req: axum::http::Request<Incoming>| {
+        let mut req = req.map(|body| Body::new(Flowing { body, quiet: None }));
+        req.extensions_mut().insert(ConnectInfo(peer));
+        app.clone().call(req)
+    });
+    let _ = hyper::server::conn::http1::Builder::new().timer(TokioTimer::new()).header_read_timeout(QUIET).serve_connection(TokioIo::new(line), service).with_upgrades().await;
+}
+
+/// What a request brings: it may take as long as it needs, but not stop for longer than `QUIET`.
+struct Flowing {
+    body: Incoming,
+    quiet: Option<Pin<Box<tokio::time::Sleep>>>,
+}
+
+impl hyper::body::Body for Flowing {
+    type Data = Bytes;
+    type Error = BoxError;
+
+    fn poll_frame(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Result<Frame<Bytes>, BoxError>>> {
+        if let Poll::Ready(got) = Pin::new(&mut self.body).poll_frame(cx) {
+            self.quiet = None;
+            return Poll::Ready(got.map(|f| f.map_err(Into::into)));
+        }
+        let quiet = self.quiet.get_or_insert_with(|| Box::pin(tokio::time::sleep(QUIET)));
+        quiet.as_mut().poll(cx).map(|_| Some(Err(io::Error::from(io::ErrorKind::TimedOut).into())))
+    }
+
+    fn is_end_stream(&self) -> bool {
+        self.body.is_end_stream()
+    }
+
+    fn size_hint(&self) -> SizeHint {
+        self.body.size_hint()
+    }
+}
+
+/// Why a body didn't come whole: its sender stopped, after which the device tries again, or it is too large.
+fn cut(e: &axum::Error) -> StatusCode {
+    let mut cause: Option<&(dyn StdError + 'static)> = Some(e);
+    while let Some(e) = cause {
+        if e.downcast_ref::<io::Error>().is_some_and(|e| e.kind() == io::ErrorKind::TimedOut) {
+            return StatusCode::REQUEST_TIMEOUT;
+        }
+        cause = e.source();
+    }
+    StatusCode::PAYLOAD_TOO_LARGE
 }
 
 impl Shared {
@@ -422,7 +484,13 @@ struct Pair {
     app: bool,
 }
 
-async fn pair(State(r): Router, ConnectInfo(peer): ConnectInfo<Peer>, headers: HeaderMap, Json(asked): Json<Pair>) -> Response {
+async fn pair(State(r): Router, ConnectInfo(peer): ConnectInfo<Peer>, headers: HeaderMap, req: Request) -> Response {
+    // the only body read of someone who isn't signed in
+    let Ok(asked) = tokio::time::timeout(PAIR_WAIT, Json::<Pair>::from_request(req, &())).await else { return StatusCode::REQUEST_TIMEOUT.into_response() };
+    let Json(asked) = match asked {
+        Ok(asked) => asked,
+        Err(e) => return e.into_response(),
+    };
     let secure = encrypted(&headers, &peer);
     // a browser always says which page asks, so another site's can't pass for Curio
     let app = asked.app && secure && !headers.contains_key(header::ORIGIN);
@@ -575,7 +643,10 @@ async fn pass_on(r: &Arc<Shared>, device: &Device, library: &str, req: Request, 
 async fn ask_holder(r: &Arc<Shared>, device: &Device, library: &str, req: Request, websocket: bool, most: usize, ending: &CancellationToken) -> Response {
     let (mut asked, body) = req.into_parts();
     let from_device = asked.extensions.remove::<OnUpgrade>().filter(|_| websocket);
-    let Ok(body) = axum::body::to_bytes(body, most).await else { return StatusCode::PAYLOAD_TOO_LARGE.into_response() };
+    let body = match axum::body::to_bytes(body, most).await {
+        Ok(b) => b,
+        Err(e) => return cut(&e).into_response(),
+    };
     for tried in 0..=OPENING_TRIES {
         let anew = tried > 0;
         if tried > 1 {
