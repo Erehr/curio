@@ -285,7 +285,11 @@ fn receive_page_write(app: &tauri::AppHandle, id: &str, token: &str, label: &str
         return fail(api::ApiError::new("bad_request", "Send the file with PUT"));
     }
     let r = match pages::plugin(&app.state::<AppState>(), id) {
-        Ok(p) => as_page(app, label, &p, |h| pages::receive(h, token, &body)),
+        Ok(p) => as_page(app, label, &p, |h| {
+            let arriving = pages::Arriving::at(h, token)?;
+            std::fs::write(&arriving.file, &body).map_err(|e| api::ApiError::new("failed", e.to_string()))?;
+            arriving.put(h)
+        }),
         Err(e) => Err(api::ApiError::new("not_allowed", e)),
     };
     match r {

@@ -15,7 +15,7 @@ use std::time::{Duration, SystemTime};
 use axum::body::{Body, Bytes};
 use axum::extract::{ConnectInfo, DefaultBodyLimit, FromRequest, Path, Request, State};
 use axum::http::request::Parts;
-use axum::http::{header, HeaderMap, HeaderName, HeaderValue, StatusCode};
+use axum::http::{header, HeaderMap, HeaderName, HeaderValue, Method, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{any, get, post};
@@ -34,7 +34,7 @@ use tower_service::Service as _;
 use crate::core::api::{self, ApiError};
 use crate::core::library::instance;
 use crate::core::plugins::pages::page_id_ok;
-use crate::core::remote::pages::{BASE, MAX_WRITE};
+use crate::core::remote::pages::BASE;
 use crate::core::remote::service::{gzip, takes_gzip, TOKEN};
 use crate::core::remote::sharing::{self, Device, Refused, Sharing};
 use crate::core::remote::tls::{self, Peer, Wire, QUIET};
@@ -556,9 +556,9 @@ async fn libraries(State(r): Router, ConnectInfo(peer): ConnectInfo<Peer>, heade
 pub(super) const NOT_PASSED: [HeaderName; 11] = [header::CONNECTION, header::UPGRADE, header::TRANSFER_ENCODING, header::TE, header::TRAILER, header::PROXY_AUTHENTICATE, header::PROXY_AUTHORIZATION, header::HOST, header::COOKIE, header::AUTHORIZATION, header::CONTENT_LENGTH];
 
 /// The request as the holder gets it.
-fn onward(asked: &Parts, to: &Service, body: Bytes, websocket: bool) -> Result<axum::http::Request<Body>, axum::http::Error> {
+fn onward(asked: &Parts, method: &Method, to: &Service, body: Body, websocket: bool) -> Result<axum::http::Request<Body>, axum::http::Error> {
     let path = asked.uri.path_and_query().map_or("", |p| p.as_str());
-    let mut req = axum::http::Request::builder().method(asked.method.clone()).uri(format!("http://127.0.0.1:{}{}", to.port, path.strip_prefix(PREFIX).unwrap_or(path))).body(Body::from(body))?;
+    let mut req = axum::http::Request::builder().method(method).uri(format!("http://127.0.0.1:{}{}", to.port, path.strip_prefix(PREFIX).unwrap_or(path))).body(body)?;
     let h = req.headers_mut();
     for (name, value) in &asked.headers {
         if !NOT_PASSED.contains(name) {
@@ -585,7 +585,7 @@ async fn library(State(r): Router, ConnectInfo(peer): ConnectInfo<Peer>, Path((l
         return not_shared();
     }
     r.note(&who.device);
-    pass_on(&r, &who.device, &library, req, websocket, MAX_BODY).await
+    pass_on(&r, &who.device, &library, req, websocket, false).await
 }
 
 pub(super) fn wants_websocket(h: &HeaderMap) -> bool {
@@ -615,7 +615,8 @@ async fn page(State(r): Router, ConnectInfo(peer): ConnectInfo<Peer>, mut req: R
     let (Ok(to), Ok(base)) = (format!("/l/{library}/page/{rest}{query}").parse(), HeaderValue::from_str(&format!("{origin}{PAGES}{library}/{key}"))) else { return StatusCode::BAD_REQUEST.into_response() };
     *req.uri_mut() = to;
     req.headers_mut().insert(BASE, base);
-    pass_on(&r, device, library, req, false, MAX_WRITE).await
+    let file = req.method() == Method::PUT && rest.split_once('/').is_some_and(|(_, f)| f.starts_with("~write/"));
+    pass_on(&r, device, library, req, false, file).await
 }
 
 /// What every plugin's page may load: the client and Curio's styles, the same for everyone.
@@ -630,22 +631,27 @@ async fn page_kit(State(r): Router, Path(file): Path<String>, headers: HeaderMap
 }
 
 /// Passes a request on for as long as the device may use the library: one that is still coming in or waiting when that ends is never carried out. `file`: it brings one, which isn't held here.
-async fn pass_on(r: &Arc<Shared>, device: &Device, library: &str, req: Request, websocket: bool, most: usize) -> Response {
+async fn pass_on(r: &Arc<Shared>, device: &Device, library: &str, req: Request, websocket: bool, file: bool) -> Response {
     let ending = r.ending(&device.id, library);
     tokio::select! {
         biased;
         _ = ending.cancelled() => r.refused(&device.id, library).unwrap_or_else(sign_in),
-        res = ask_holder(r, device, library, req, websocket, most, &ending) => res,
+        res = ask_holder(r, device, library, req, websocket, file, &ending) => res,
     }
 }
 
 /// Asks the process holding the library, and the next one when it no longer does.
-async fn ask_holder(r: &Arc<Shared>, device: &Device, library: &str, req: Request, websocket: bool, most: usize, ending: &CancellationToken) -> Response {
+async fn ask_holder(r: &Arc<Shared>, device: &Device, library: &str, req: Request, websocket: bool, file: bool, ending: &CancellationToken) -> Response {
     let (mut asked, body) = req.into_parts();
     let from_device = asked.extensions.remove::<OnUpgrade>().filter(|_| websocket);
-    let body = match axum::body::to_bytes(body, most).await {
-        Ok(b) => b,
-        Err(e) => return cut(&e).into_response(),
+    // a file can be sent on once only, so an empty question finds the process that has the library first
+    let (body, mut file, method) = if file {
+        (Bytes::new(), Some(body), Method::OPTIONS)
+    } else {
+        match axum::body::to_bytes(body, MAX_BODY).await {
+            Ok(b) => (b, None, asked.method.clone()),
+            Err(e) => return cut(&e).into_response(),
+        }
     };
     for tried in 0..=OPENING_TRIES {
         let anew = tried > 0;
@@ -659,18 +665,26 @@ async fn ask_holder(r: &Arc<Shared>, device: &Device, library: &str, req: Reques
         if let Some(refused) = r.refused(&device.id, library) {
             return refused;
         }
-        let Ok(req) = onward(&asked, &to, body.clone(), websocket) else { return StatusCode::BAD_REQUEST.into_response() };
+        let Ok(req) = onward(&asked, &method, &to, Body::from(body.clone()), websocket) else { return StatusCode::BAD_REQUEST.into_response() };
         match r.client.request(req).await {
             // another process has the library by now, or it is still opening it
             Ok(res) if tried < OPENING_TRIES && matches!(res.status(), StatusCode::FORBIDDEN | StatusCode::MISDIRECTED_REQUEST) => continue,
-            Ok(res) => return back(res, from_device, ending.clone()),
+            Ok(res) => {
+                let Some(file) = file.take() else { return back(res, from_device, ending.clone()) };
+                let Ok(req) = onward(&asked, &asked.method, &to, file, false) else { return StatusCode::BAD_REQUEST.into_response() };
+                return r.client.request(req).await.map_or_else(|_| lost(), |res| back(res, None, ending.clone()));
+            }
             // nothing was sent, or it may be sent twice
-            Err(e) if !anew && (e.is_connect() || asked.method.is_safe()) => continue,
+            Err(e) if !anew && (e.is_connect() || method.is_safe()) => continue,
             Err(e) if e.is_connect() => break,
-            Err(_) => return error(StatusCode::BAD_GATEWAY, "lost", "The connection ended before the answer came, so it may have been done"),
+            Err(_) => return lost(),
         }
     }
     error(StatusCode::SERVICE_UNAVAILABLE, "library_unavailable", "The library can't be opened right now")
+}
+
+fn lost() -> Response {
+    error(StatusCode::BAD_GATEWAY, "lost", "The connection ended before the answer came, so it may have been done")
 }
 
 /// The answer as it comes, or the open connection a WebSocket became; both until `ending`.

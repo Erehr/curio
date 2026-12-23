@@ -5,21 +5,23 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-use axum::body::Bytes;
+use axum::body::{Body, Bytes};
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{Path, Request, State};
 use axum::http::{header, HeaderMap, HeaderName, HeaderValue, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
+use futures_util::StreamExt;
 use parking_lot::Mutex;
 use serde::Deserialize;
 use serde_json::{json, Value};
+use tokio::io::AsyncWriteExt;
 
 use crate::core::api::{self, ApiError, ApiResult};
 use crate::core::plugins::manifest::Plugin;
 use crate::core::plugins::pages::{page_csp, page_file, page_mime};
 use crate::core::remote::service::{error, file, found, Service, Shares, Using, OPERATIONS, PING, SEND, SLOW};
-use crate::core::session::pages::{self, Ended, Following, PageHost, PageWindow, FILE_POLICY};
+use crate::core::session::pages::{self, Arriving, Ended, Following, PageHost, PageWindow, FILE_POLICY};
 use crate::core::session::routes::is_active;
 
 /// What a page may call there besides `OPERATIONS`: what its plugin keeps, the bytes of items, the sites it may read, and the window that shows it.
@@ -41,8 +43,8 @@ pub(super) const BASE: HeaderName = HeaderName::from_static("x-curio-pages");
 /// Marks an answer that is a file rather than what the call says.
 const FILE: HeaderName = HeaderName::from_static("x-curio-file");
 
-/// The largest file a page may send to an `item.writeUrl` address; it is held in memory on its way.
-pub(super) const MAX_WRITE: usize = 512 << 20;
+/// The largest file a page may send to an `item.writeUrl` address.
+const MAX_WRITE: usize = 512 << 20;
 /// How often a page's connection looks whether it is still there.
 const FOLLOW_CHECK: Duration = Duration::from_millis(500);
 
@@ -201,26 +203,54 @@ async fn receive(s: Service, id: String, token: String, base: String, req: Reque
     if req.method() == Method::OPTIONS {
         return (StatusCode::NO_CONTENT, [(header::ACCESS_CONTROL_ALLOW_METHODS, "PUT"), (header::ACCESS_CONTROL_ALLOW_HEADERS, "content-type")]).into_response();
     }
-    // the router takes a 403 for another process having the library by now
-    let refused = |e: ApiError| (StatusCode::from_u16(e.status()).ok().filter(|s| *s != StatusCode::FORBIDDEN).unwrap_or(StatusCode::UNPROCESSABLE_ENTITY), Json(e.json())).into_response();
+    let refused = |e: ApiError| (StatusCode::from_u16(e.status()).unwrap_or(StatusCode::UNPROCESSABLE_ENTITY), Json(e.json())).into_response();
     if req.method() != Method::PUT {
         return refused(ApiError::new("bad_request", "Send the file with PUT"));
     }
-    let body: Bytes = match axum::body::to_bytes(req.into_body(), MAX_WRITE).await {
-        Ok(b) => b,
-        Err(_) => return error(StatusCode::PAYLOAD_TOO_LARGE, "bad_request", "The file is too large"),
+    let base = format!("{base}/{id}");
+    let (named, at) = (id.clone(), base.clone());
+    let taken = s.work(&s.calls, move |host| {
+        let p = page_plugin(host, &named)?;
+        Arriving::at(&PageHost { session: host.session(), host, window: &Elsewhere::default(), plugin: &p, base: at }, &token)
+    });
+    let arriving = match taken.await {
+        Some(Ok(a)) => a,
+        Some(Err(e)) => {
+            // a browser that is cut off while it still sends never learns why
+            let mut rest = req.into_body().into_data_stream();
+            while let Some(Ok(_)) = rest.next().await {}
+            return refused(e);
+        }
+        None => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     };
+    if let Err(e) = keep(req.into_body(), &arriving.file).await {
+        return e;
+    }
     let done = s.work(&s.slow, move |host| {
         let p = page_plugin(host, &id)?;
-        let window = Elsewhere::default();
-        let base = format!("{base}/{id}");
-        pages::receive(&PageHost { session: host.session(), host, window: &window, plugin: &p, base }, &token, &body)
+        arriving.put(&PageHost { session: host.session(), host, window: &Elsewhere::default(), plugin: &p, base })
     });
     match done.await {
         Some(Ok(v)) => Json(json!({"ok": v})).into_response(),
         Some(Err(e)) => refused(e),
         None => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
+}
+
+/// Writes what comes to `file`, so that none of it is held in memory.
+async fn keep(body: Body, file: &std::path::Path) -> Result<(), Response> {
+    let failed = |e: std::io::Error| error(StatusCode::INTERNAL_SERVER_ERROR, "failed", &e.to_string());
+    let mut out = tokio::fs::File::create(file).await.map_err(failed)?;
+    let (mut parts, mut came) = (body.into_data_stream(), 0);
+    while let Some(part) = parts.next().await {
+        let part = part.map_err(|_| StatusCode::BAD_REQUEST.into_response())?;
+        came += part.len();
+        if came > MAX_WRITE {
+            return Err(error(StatusCode::PAYLOAD_TOO_LARGE, "bad_request", "The file is too large"));
+        }
+        out.write_all(&part).await.map_err(failed)?;
+    }
+    out.flush().await.map_err(failed)
 }
 
 /// What the window on the device tells its pages itself, of itself; the same events here are about this computer's windows.

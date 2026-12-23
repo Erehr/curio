@@ -251,22 +251,42 @@ pub(crate) fn find_item(s: &Session, id: &str, rest: &str) -> Result<Found, Medi
     Ok(Found::File { mime: page_mime(&path).into(), path, versioned: false })
 }
 
-/// Puts a file a page sent where its `item.writeUrl` said, and answers as the call would. `h.plugin` is the plugin the address was used for.
-pub(crate) fn receive(h: &PageHost, token: &str, body: &[u8]) -> ApiResult {
-    let s = h.session;
-    let lib_gen = *s.lib_gen.lock();
-    let found = s.pages.expected.lock().remove(token).filter(|e| e.plugin == h.plugin.manifest.id && e.lib_gen == lib_gen && e.at.elapsed() < UNUSED_TTL);
-    let write = found.ok_or_else(|| ApiError::new("not_found", "That address was used already, or never made"))?.write;
-    let ext = match &write.name {
-        Some(n) if write.beside => Path::new(n).extension().map(|e| e.to_string_lossy().to_string()).unwrap_or_default(),
-        _ => s.read(|db| Ok(db.asset(write.item)?.map(|a| a.ext))).ok().flatten().unwrap_or_default(),
-    };
-    let tmp = s.tmp_dir.read().clone().ok_or_else(|| ApiError::new("library_closed", "No library is open"))?;
-    let file = tmp.join(format!("page-write-{}.{ext}", fastrand::u64(..)));
-    std::fs::create_dir_all(&tmp).and_then(|_| std::fs::write(&file, body)).map_err(|e| ApiError::new("failed", e.to_string()))?;
-    let done = api::finish_page_write(h, &Caller::plugin(h.plugin), &write, &file);
-    let _ = std::fs::remove_file(&file);
-    done
+/// A file a page sends to an `item.writeUrl` address. What came of it goes with this.
+pub(crate) struct Arriving {
+    pub(crate) file: PathBuf,
+    write: PageWrite,
+    lib_gen: u64,
+}
+
+impl Drop for Arriving {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.file);
+    }
+}
+
+impl Arriving {
+    /// Takes the address, which is good for one file. `h.plugin` is the plugin it was used for.
+    pub(crate) fn at(h: &PageHost, token: &str) -> Result<Arriving, ApiError> {
+        let s = h.session;
+        let lib_gen = *s.lib_gen.lock();
+        let found = s.pages.expected.lock().remove(token).filter(|e| e.plugin == h.plugin.manifest.id && e.lib_gen == lib_gen && e.at.elapsed() < UNUSED_TTL);
+        let write = found.ok_or_else(|| ApiError::new("not_found", "That address was used already, or never made"))?.write;
+        let ext = match &write.name {
+            Some(n) if write.beside => Path::new(n).extension().map(|e| e.to_string_lossy().to_string()).unwrap_or_default(),
+            _ => s.read(|db| Ok(db.asset(write.item)?.map(|a| a.ext))).ok().flatten().unwrap_or_default(),
+        };
+        let tmp = s.tmp_dir.read().clone().ok_or_else(|| ApiError::new("library_closed", "No library is open"))?;
+        std::fs::create_dir_all(&tmp).map_err(|e| ApiError::new("failed", e.to_string()))?;
+        Ok(Arriving { file: tmp.join(format!("page-write-{}.{ext}", fastrand::u64(..))), write, lib_gen })
+    }
+
+    /// Puts the whole file where the address said, and answers as the call would.
+    pub(crate) fn put(self, h: &PageHost) -> ApiResult {
+        if *h.session.lib_gen.lock() != self.lib_gen {
+            return Err(ApiError::new("library_closed", "Another library was opened meanwhile"));
+        }
+        api::finish_page_write(h, &Caller::plugin(h.plugin), &self.write, &self.file)
+    }
 }
 
 /// The events a page follows, from now on or from the last one it had (`after`).
