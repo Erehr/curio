@@ -30,6 +30,10 @@ pub fn recover(db: &mut Db, paths: &LibraryPaths) -> Vec<AssetId> {
     let mut changed = crate::core::store::transfer::recover(db);
     let ops: Vec<FileOp> = db.file_ops(None, Some("pending"), 100_000).unwrap_or_default().into_iter().filter(|o| KINDS.contains(&o.kind.as_str())).collect();
     for op in ops {
+        // the item's file is on a drive that isn't there
+        if !db.root_reachable(op.root_id) {
+            continue;
+        }
         let asset = op.asset_uid.as_deref().and_then(|u| db.asset_by_uid(u));
         match recover_one(db, paths, &op) {
             Ok(()) => changed.extend(asset),

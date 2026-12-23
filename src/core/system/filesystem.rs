@@ -674,16 +674,16 @@ fn into_trash(path: &Path, top: &Path, trash: &Path) -> std::io::Result<()> {
     moved
 }
 
-/// Send a batch of files to the Recycle Bin in one shell operation when possible, falling back per file on partial failures so valid files still recycle and each failure keeps its exact error.
+/// Send a batch of files to the Recycle Bin in one shell operation when possible, falling back per file on partial failures so valid files still recycle and each failure keeps its exact error. `false` says a file wasn't there when its turn came: gone in the part of the batch that worked, or with its drive.
 #[cfg(windows)]
-pub fn to_recycle_bin_many(paths: &[PathBuf]) -> Vec<Result<(), String>> {
+pub fn to_recycle_bin_many(paths: &[PathBuf]) -> Vec<Result<bool, String>> {
     use std::os::windows::ffi::OsStrExt;
     use windows::core::PCWSTR;
     use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_ALL, COINIT_APARTMENTTHREADED};
     use windows::Win32::UI::Shell::{FileOperation, IFileOperation, IFileOperationProgressSink, IShellItem, SHCreateItemFromParsingName, FILEOPERATION_FLAGS};
 
     if paths.len() <= 1 {
-        return paths.iter().map(|p| to_recycle_bin(p)).collect();
+        return paths.iter().map(|p| to_recycle_bin(p).map(|_| true)).collect();
     }
     let wides: Vec<Vec<u16>> = paths.iter().map(|p| p.as_os_str().encode_wide().chain(std::iter::once(0)).collect()).collect();
     let batch = std::thread::Builder::new()
@@ -718,20 +718,20 @@ pub fn to_recycle_bin_many(paths: &[PathBuf]) -> Vec<Result<(), String>> {
         .and_then(|h| h.join().ok())
         .unwrap_or_else(|| Err("the file operation crashed".into()));
     if batch.is_ok() {
-        return vec![Ok(()); paths.len()];
+        return vec![Ok(true); paths.len()];
     }
-    paths.iter().map(|p| if !p.exists() { Ok(()) } else { to_recycle_bin(p) }).collect()
+    paths.iter().map(|p| if !p.exists() { Ok(false) } else { to_recycle_bin(p).map(|_| true) }).collect()
 }
 
 #[cfg(not(windows))]
-pub fn to_recycle_bin_many(paths: &[PathBuf]) -> Vec<Result<(), String>> {
+pub fn to_recycle_bin_many(paths: &[PathBuf]) -> Vec<Result<bool, String>> {
     #[cfg(all(unix, not(target_os = "macos")))]
     if paths.len() > 1 {
         if std::process::Command::new("gio").arg("trash").args(paths).status().is_ok_and(|s| s.success()) {
-            return vec![Ok(()); paths.len()];
+            return vec![Ok(true); paths.len()];
         }
     }
-    paths.iter().map(|p| if !p.exists() { Ok(()) } else { to_recycle_bin(p) }).collect()
+    paths.iter().map(|p| if !p.exists() { Ok(false) } else { to_recycle_bin(p).map(|_| true) }).collect()
 }
 
 /// Reveal a file in the platform's file manager.

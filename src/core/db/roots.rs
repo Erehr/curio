@@ -271,6 +271,19 @@ impl Db {
             .map_err(e)
     }
 
+    /// Whether a root's folder is there right now. One that is no longer part of the library isn't waited for.
+    pub fn root_reachable(&self, id: i64) -> bool {
+        self.root(id).is_none_or(|r| filesystem::root_online(Path::new(&r.path)))
+    }
+
+    /// Whether a location's drive is away: its folder can't be listed, or is empty although files are known there. The folder a drive is mounted at stays without the drive.
+    pub fn root_away(&self, root: &Root) -> bool {
+        match std::fs::read_dir(&root.path) {
+            Ok(mut d) => root.kind == RootKind::Linked && !root.explicit_only && d.next().is_none() && self.conn.query_row("SELECT EXISTS (SELECT 1 FROM assets WHERE root_id = ? AND status <> 2)", [root.id], |r| r.get(0)).unwrap_or(false),
+            Err(_) => true,
+        }
+    }
+
     pub fn set_root_online(&self, id: i64, online: bool) -> DbResult<()> {
         self.conn.execute("UPDATE roots SET online = ? WHERE id = ?", params![online as i64, id]).map_err(e)?;
         if !online {

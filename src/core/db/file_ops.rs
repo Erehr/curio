@@ -20,12 +20,14 @@ impl Db {
 
     /// Up to `limit` ops of `kind` in `state` (all states when `None`), oldest first.
     pub fn file_ops(&self, kind: Option<&str>, state: Option<&str>, limit: i64) -> DbResult<Vec<FileOp>> {
-        let mut st = self
-            .conn
-            .prepare_cached(
-                "SELECT id, kind, root_id, rel_path, tmp, uid_text(asset_uid), size, mtime, state, error, created_at, dest, detail FROM file_ops WHERE (?1 IS NULL OR kind = ?1) AND (?2 IS NULL OR state = ?2) ORDER BY id LIMIT ?3",
-            )
-            .map_err(e)?;
+        self.file_ops_outside(&[], kind, state, limit)
+    }
+
+    /// As `file_ops`, without those in these roots.
+    pub fn file_ops_outside(&self, roots: &[i64], kind: Option<&str>, state: Option<&str>, limit: i64) -> DbResult<Vec<FileOp>> {
+        let roots = roots.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
+        let sql = format!("SELECT id, kind, root_id, rel_path, tmp, uid_text(asset_uid), size, mtime, state, error, created_at, dest, detail FROM file_ops WHERE (?1 IS NULL OR kind = ?1) AND (?2 IS NULL OR state = ?2) AND root_id NOT IN ({roots}) ORDER BY id LIMIT ?3");
+        let mut st = self.conn.prepare_cached(&sql).map_err(e)?;
         let rows = st
             .query_map(params![kind, state, limit], |r| {
                 Ok(FileOp {
@@ -52,6 +54,13 @@ impl Db {
     pub fn recycling(&self, root_id: i64) -> DbResult<HashMap<String, (i64, Option<i64>)>> {
         let mut st = self.conn.prepare_cached("SELECT rel_path, COALESCE(size, -1), mtime FROM file_ops WHERE kind = 'recycle' AND root_id = ?").map_err(e)?;
         let rows = st.query_map([root_id], |r| Ok((r.get(0)?, (r.get(1)?, r.get(2)?)))).map_err(e)?;
+        Ok(rows.filter_map(|r| r.ok()).collect())
+    }
+
+    /// Roots with a recycle op waiting.
+    pub fn recycle_roots(&self) -> DbResult<Vec<i64>> {
+        let mut st = self.conn.prepare_cached("SELECT DISTINCT root_id FROM file_ops WHERE kind = 'recycle' AND state = 'pending'").map_err(e)?;
+        let rows = st.query_map([], |r| r.get(0)).map_err(e)?;
         Ok(rows.filter_map(|r| r.ok()).collect())
     }
 

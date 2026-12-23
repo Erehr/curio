@@ -27,23 +27,41 @@ pub fn tmp_path(dest: &Path, op: &FileOp) -> Option<PathBuf> {
     (plain && t.ends_with(".replacing")).then(|| dest.with_file_name(t))
 }
 
-/// Validate one pending recycle op before sending to the Recycle Bin: `Ok(Some(path))` to recycle, `Ok(None)` when already gone or re-added, `Err` to mark failed.
-fn prepare_recycle(db: &Db, op: &FileOp) -> Result<Option<PathBuf>, String> {
+/// What to do with a pending recycle op.
+enum Recycle {
+    Now(PathBuf),
+    /// Already gone, or an item's again.
+    Drop,
+    /// Its drive went away.
+    Later,
+}
+
+/// Whether the drive of a file waiting for the Recycle Bin is away. An empty location says nothing of that file: the folder a drive is mounted at stays, empty, without the drive.
+fn is_away(db: &Db, root: i64) -> bool {
+    db.root(root).is_some_and(|r| match std::fs::read_dir(&r.path) {
+        Ok(mut d) => r.kind == RootKind::Linked && d.next().is_none(),
+        Err(_) => true,
+    })
+}
+
+/// Looks at one pending recycle op before its file goes to the Recycle Bin; an error marks it failed.
+fn prepare_recycle(db: &Db, op: &FileOp) -> Result<Recycle, String> {
     let path = db.file_op_path(op).ok_or("its location is no longer part of the library")?;
     // added back since: the file belongs to that item now; a folder's links are in the library's own store alone, where a file moved in from a location often gets the same path
     let in_store = db.root(op.root_id).is_some_and(|r| r.kind == RootKind::Managed);
     if db.asset_at(op.root_id, &op.rel_path).is_some() || (in_store && db.placement_at(&op.rel_path).is_some()) {
-        return Ok(None);
+        return Ok(Recycle::Drop);
     }
     match std::fs::symlink_metadata(&path) {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(_) if is_away(db, op.root_id) => return Ok(Recycle::Later),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Recycle::Drop),
         Err(e) => return Err(e.to_string()),
         Ok(_) => {}
     }
     if !unchanged(&path, op) {
         return Err(format!("{} changed after it was deleted, so it was left in place", path.display()));
     }
-    Ok(Some(path))
+    Ok(Recycle::Now(path))
 }
 
 /// What a recycle op is told besides: the folder of a location its files were moved out of to another drive, which goes once it is empty.
@@ -77,9 +95,10 @@ fn remove_emptied(db: &Db, op: &FileOp) -> DbResult<bool> {
     Ok(gone)
 }
 
-/// Work through up to `limit` pending recycle ops in shell batches. Returns (finished, failed, more left, folders removed).
+/// Work through up to `limit` pending recycle ops in shell batches, leaving those on a drive that isn't there until it is back. Returns (finished, failed, more left, folders removed).
 pub fn run_recycles(db: &Db, limit: i64, stop: &AtomicBool) -> DbResult<(usize, usize, bool, bool)> {
-    let ops = db.file_ops(Some("recycle"), Some("pending"), limit)?;
+    let away: Vec<i64> = db.recycle_roots()?.into_iter().filter(|r| is_away(db, *r)).collect();
+    let ops = db.file_ops_outside(&away, Some("recycle"), Some("pending"), limit)?;
     let (mut done, mut failed, mut emptied) = (0, 0, false);
     if !ops.is_empty() {
         db.settle()?;
@@ -93,8 +112,9 @@ pub fn run_recycles(db: &Db, limit: i64, stop: &AtomicBool) -> DbResult<(usize, 
         let mut to_fail: Vec<(&FileOp, String)> = Vec::new();
         for op in chunk {
             match prepare_recycle(db, op) {
-                Ok(Some(path)) => ready.push((op, path)),
-                Ok(None) => to_remove.push(op),
+                Ok(Recycle::Now(path)) => ready.push((op, path)),
+                Ok(Recycle::Drop) => to_remove.push(op),
+                Ok(Recycle::Later) => {}
                 Err(why) => to_fail.push((op, why)),
             }
         }
@@ -102,7 +122,9 @@ pub fn run_recycles(db: &Db, limit: i64, stop: &AtomicBool) -> DbResult<(usize, 
             let paths: Vec<PathBuf> = ready.iter().map(|(_, p)| p.clone()).collect();
             for ((op, _), res) in ready.into_iter().zip(filesystem::to_recycle_bin_many(&paths)) {
                 match res {
-                    Ok(()) => to_remove.push(op),
+                    Ok(true) => to_remove.push(op),
+                    Ok(false) | Err(_) if is_away(db, op.root_id) => {}
+                    Ok(false) => to_remove.push(op),
                     Err(why) => to_fail.push((op, why)),
                 }
             }

@@ -675,6 +675,10 @@ fn scan_one(db: &mut Db, ctx: &Ctx, watcher: &mut FsWatcher, self_tx: &Sender<Sc
                 if root.watch && root.kind == RootKind::Linked && !root.explicit_only && ctx.settings.read().watch_folders {
                     watcher.watch(root.id, PathBuf::from(&root.path));
                 }
+                // files that were to be deleted while the drive was away
+                if db.recycle_roots().is_ok_and(|r| r.contains(&root_id)) {
+                    let _ = self_tx.send(ScanJob::FileOps);
+                }
                 let msg = format!(
                     "{label}: {} files checked in {:.1}s - {} new, {} changed, {} moved, {} missing",
                     stats.seen,

@@ -13,7 +13,7 @@ use crate::core::system::filesystem;
 use crate::core::import::managed_root;
 use crate::core::library::paths::LibraryPaths;
 use crate::core::system::logging;
-use crate::core::model::{AssetId, FileOp, RootAccess, RootKind};
+use crate::core::model::{AssetId, FileOp, Root, RootAccess, RootKind};
 use crate::core::store::{self, SuffixStyle};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -222,8 +222,13 @@ fn recover_one(db: &mut Db, op: &FileOp) -> DbResult<Option<AssetId>> {
     };
     let to_rel = op.dest.clone().unwrap_or_default();
     let a = db.asset(asset)?.ok_or("no such item")?;
-    if a.root_id == d.to_root && a.rel_path == to_rel {
+    // done, or moved again since
+    if a.root_id != op.root_id || a.rel_path != op.rel_path {
         db.remove_file_op(op.id)?;
+        return Ok(None);
+    }
+    // a drive that isn't there doesn't tell how far the move got
+    if !db.root_reachable(op.root_id) || !db.root_reachable(d.to_root) {
         return Ok(None);
     }
     let src = abs_in(db, op.root_id, &op.rel_path)?;
@@ -315,7 +320,7 @@ pub fn into_library(db: &mut Db, paths: &LibraryPaths, ids: &[AssetId], mode: Mo
 }
 
 /// The location holding `dir` (the innermost when locations nest).
-pub fn location_of(db: &Db, dir: &Path) -> DbResult<Option<crate::core::model::Root>> {
+pub fn location_of(db: &Db, dir: &Path) -> DbResult<Option<Root>> {
     let dir = filesystem::canonical(dir);
     Ok(db.roots()?.into_iter().filter(|r| r.kind == RootKind::Linked && dir.starts_with(filesystem::canonical(Path::new(&r.path)))).max_by_key(|r| r.path.len()))
 }
@@ -335,7 +340,7 @@ pub fn to_folder(db: &mut Db, ids: &[AssetId], dir: &Path, style: SuffixStyle) -
             continue;
         }
         if from.kind == RootKind::Linked && from.access != RootAccess::Organize {
-            out.problems.push(format!("{}: {} needs Full access in Settings › Storage to move its files", a.name, if from.label.is_empty() { &from.path } else { &from.label }));
+            out.problems.push(format!("{}: {} needs Full access in Settings › Storage to move its files", a.name, label_of(&from)));
             continue;
         }
         if from.id == root.id && parent_of(&a.rel_path) == dir_rel {
@@ -392,16 +397,19 @@ pub fn follow_name(db: &mut Db, asset: AssetId, style: SuffixStyle) -> DbResult<
 
 // ------------------------------------------------------------------ location folder operations & cross-moves
 
-fn require_organize(db: &Db, root_id: i64) -> DbResult<crate::core::model::Root> {
+fn require_organize(db: &Db, root_id: i64) -> DbResult<Root> {
     let r = db.root(root_id).ok_or_else(|| format!("no location {root_id}"))?;
     if r.kind != RootKind::Linked {
         return Err("Not an external location.".into());
     }
     if r.access != RootAccess::Organize {
-        let name = if r.label.is_empty() { &r.path } else { &r.label };
-        return Err(format!("{name} needs Full access in Settings › Storage to organize files and folders."));
+        return Err(format!("{} needs Full access in Settings › Storage to organize files and folders.", label_of(&r)));
     }
     Ok(r)
+}
+
+fn label_of(r: &Root) -> &str {
+    if r.label.is_empty() { &r.path } else { &r.label }
 }
 
 fn clean_dir_name(raw: &str) -> DbResult<String> {
@@ -522,6 +530,9 @@ pub fn delete_dir(db: &mut Db, root_id: i64, rel: &str) -> DbResult<Vec<AssetId>
         return Err("Cannot delete the location root folder.".into());
     }
     let abs = filesystem::db_to_abs(&root.path, rel);
+    if db.root_away(&root) {
+        return Err(format!("\"{rel}\" wasn't deleted because {} is offline.", label_of(&root)));
+    }
     if abs.exists() {
         filesystem::to_recycle_bin(&abs).map_err(|e| format!("Couldn't move folder to the Recycle Bin: {e}"))?;
     }
