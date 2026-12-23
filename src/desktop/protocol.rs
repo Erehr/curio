@@ -172,7 +172,7 @@ pub(super) fn start_media_server(app: &tauri::AppHandle) {
     });
 }
 
-#[cfg(target_os = "linux")]
+#[allow(dead_code)]
 fn answer_media(app: &tauri::AppHandle, token: &str, req: tiny_http::Request) {
     use std::io::{Read, Seek, SeekFrom};
     let empty = |code: u16| tiny_http::Response::empty(code);
@@ -189,16 +189,16 @@ fn answer_media(app: &tauri::AppHandle, token: &str, req: tiny_http::Request) {
         return;
     };
     let st = app.state::<AppState>();
-    let found = crate::core::session::media::playable(&st, id, compat);
-    let Some((path, mime, mut file, len)) = found.ok().and_then(|(path, mime)| {
-        let file = std::fs::File::open(&path).ok()?;
+    let found = routes::find(&st, &format!("/v/{id}{}", if compat { "/compat" } else { "" }), "", true);
+    let Some((mime, mut file, len)) = found.ok().and_then(|found| {
+        let Found::File { path, mime, .. } = found else { return None };
+        let file = std::fs::File::open(path).ok()?;
         let len = file.metadata().ok()?.len();
-        Some((path, mime, file, len))
+        Some((mime, file, len))
     }) else {
         let _ = req.respond(empty(404));
         return;
     };
-    let _ = path;
     let header = |k: &str, v: &str| tiny_http::Header::from_bytes(k.as_bytes(), v.as_bytes()).ok();
     let range = req.headers().iter().find(|h| h.field.equiv("Range")).map(|h| h.value.as_str().to_string());
     let Ok(wanted) = byte_range(range.as_deref(), len) else {

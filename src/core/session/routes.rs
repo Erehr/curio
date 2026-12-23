@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use crate::core::session::media::{self, Full, MediaError};
+use crate::core::session::media::{self, Conversion, Full, MediaError};
 use crate::core::session::Session;
 use crate::core::thumbs::raw::RawPreviewMode;
 
@@ -20,11 +20,24 @@ pub(crate) enum Found {
     File { path: PathBuf, mime: String, versioned: bool },
 }
 
+impl Found {
+    /// A video FFmpeg converted.
+    pub(crate) fn converted(path: PathBuf) -> Found {
+        Found::File { path, mime: "video/mp4".into(), versioned: false }
+    }
+}
+
 /// The largest SVG whose colours are matched to the theme.
 const TINTED_SVG: u64 = 32 << 20;
 
-/// What `path` (`/t/<uid>/<ver>`, `/f/<id>`…) with `query` names. `ranged`: only a part of a file is asked for.
+/// As `find_ready`, but a video that has to be converted first is converted here, however long that takes.
+#[cfg(feature = "desktop")]
 pub(crate) fn find(s: &Session, path: &str, query: &str, ranged: bool) -> Result<Found, MediaError> {
+    find_ready(s, path, query, ranged)?.or_else(|c| c.run(&std::sync::atomic::AtomicBool::new(false)).map(Found::converted).map_err(MediaError::Unreadable))
+}
+
+/// What `path` (`/t/<uid>/<ver>`, `/f/<id>`…) with `query` names, or the conversion it needs first. `ranged`: only a part of a file is asked for.
+pub(crate) fn find_ready(s: &Session, path: &str, query: &str, ranged: bool) -> Result<Result<Found, Conversion>, MediaError> {
     let asked = |key: &str| query.split('&').find_map(|kv| kv.split_once('=').filter(|(k, _)| *k == key).map(|(_, v)| v));
     let versioned = asked("v").is_some();
     let raw_mode = RawPreviewMode::parse(asked("raw"));
@@ -32,7 +45,7 @@ pub(crate) fn find(s: &Session, path: &str, query: &str, ranged: bool) -> Result
     let raw_picture = |(body, raw_source): (Vec<u8>, _)| Found::Bytes { mime: media::picture_mime(&body), body, raw_source, versioned };
     let id = |id: &str| id.parse().unwrap_or(0);
     let parts: Vec<&str> = path.trim_start_matches('/').split('/').collect();
-    match parts.as_slice() {
+    let found = match parts.as_slice() {
         // /t/<uid>/<ver> — thumbnail
         ["t", uid, ver] => media::thumbnail(s, uid, ver.parse().unwrap_or(0)).map(bytes_of_picture).ok_or(MediaError::NotFound),
         // /p/<id>/<size> — scaled preview (progressive loading of large images)
@@ -54,8 +67,8 @@ pub(crate) fn find(s: &Session, path: &str, query: &str, ranged: bool) -> Result
         // /o/<id> — the original as it is, to keep
         ["o", item] => media::original(s, id(item)).map(|(path, mime)| Found::File { path, mime: mime.into(), versioned }).ok_or(MediaError::NotFound),
         // /v/<id> — web-playable video/audio (the original when compatible, else a cached converted copy); /v/<id>/compat forces a re-encoded copy after a player error
-        ["v", item] => playable(s, item, false),
-        ["v", item, "compat"] => playable(s, item, true),
+        ["v", item] => return playable(s, item, false),
+        ["v", item, "compat"] => return playable(s, item, true),
         // /x/<id>[/<bytes>|/thumb] — text content (txt, md, json, code), capped at 4 MB; the grid asks for what a thumbnail reads
         ["x", item] | ["x", item, _] => {
             let cap = match parts.get(2).copied() {
@@ -75,20 +88,17 @@ pub(crate) fn find(s: &Session, path: &str, query: &str, ranged: bool) -> Result
             Ok(Found::File { mime: crate::core::plugins::pages::page_mime(&path).into(), path, versioned })
         }
         _ => Err(MediaError::NotFound),
-    }
+    };
+    found.map(Ok)
 }
 
 fn bytes_of_picture(body: Vec<u8>) -> Found {
     Found::Bytes { mime: media::picture_mime(&body), body, raw_source: None, versioned: true }
 }
 
-/// The playable file for `/v/<id>`, or why there is none; a failed conversion is logged.
-fn playable(s: &Session, id: &str, compat: bool) -> Result<Found, MediaError> {
-    media::playable(s, id.parse().unwrap_or(0), compat).map(|(path, mime)| Found::File { path, mime, versioned: false }).inspect_err(|e| {
-        if let MediaError::Unreadable(why) = e {
-            crate::core::system::logging::warn(&format!("playable copy for item {id} failed: {why}"));
-        }
-    })
+/// The playable file for `/v/<id>`, the conversion it needs, or why there is none.
+fn playable(s: &Session, id: &str, compat: bool) -> Result<Result<Found, Conversion>, MediaError> {
+    Ok(media::playable(s, id.parse().unwrap_or(0), compat)?.map(|(path, mime)| Found::File { path, mime, versioned: false }))
 }
 
 /// Extensions the web view draws or plays itself, or that the window's readers and font samples read in ranges; the rest are decoded for it.

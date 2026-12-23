@@ -5,6 +5,7 @@
 //! * frame captured at 1.5 s, or at duration × 0.25 when the clip is shorter than 1.5 s
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 use crate::core::media::{VIDEO_CAPTURE_AT, VIDEO_SHORT_FACTOR};
@@ -270,8 +271,8 @@ pub fn set_player_codecs(plays: Vec<String>) {
     *PLAYER.write() = plays;
 }
 
-/// Make a web-playable copy in the cache: remux when the codecs are fine (fast), otherwise transcode to 8-bit H.264/AAC. Returns the cached file.
-pub fn playable_copy(src: &Path, cache: &Path, key: &str, force_reencode: bool) -> Result<PathBuf, String> {
+/// Make a web-playable copy in the cache: remux when the codecs are fine (fast), otherwise transcode to 8-bit H.264/AAC. Returns the cached file, or an error once `stop` is set.
+pub fn playable_copy(src: &Path, cache: &Path, key: &str, force_reencode: bool, stop: &AtomicBool) -> Result<PathBuf, String> {
     let ff = ffmpeg().ok_or("ffmpeg is not available - install it or put ffmpeg next to the program")?;
     std::fs::create_dir_all(cache).map_err(|e| e.to_string())?;
     let out = cache.join(format!("{key}.mp4"));
@@ -281,7 +282,7 @@ pub fn playable_copy(src: &Path, cache: &Path, key: &str, force_reencode: bool) 
     // a second request for the same video waits for the first conversion instead of starting its own
     let lock = TRANSCODES.lock().entry(cache.join(key)).or_default().clone();
     let held = lock.lock();
-    let r = if out.exists() { Ok(out) } else { transcode(&ff, src, cache, key, out, force_reencode) };
+    let r = if out.exists() { Ok(out) } else { transcode(&ff, src, cache, key, out, force_reencode, stop) };
     drop(held);
     TRANSCODES.lock().retain(|_, l| !std::sync::Arc::ptr_eq(l, &lock) || std::sync::Arc::strong_count(l) > 2);
     r
@@ -303,7 +304,7 @@ fn h264_encoders() -> Vec<(&'static str, &'static [&'static str])> {
     v
 }
 
-fn transcode(ff: &Path, src: &Path, cache: &Path, key: &str, out: PathBuf, force_reencode: bool) -> Result<PathBuf, String> {
+fn transcode(ff: &Path, src: &Path, cache: &Path, key: &str, out: PathBuf, force_reencode: bool, stop: &AtomicBool) -> Result<PathBuf, String> {
     // a file that couldn't be probed isn't taken for one without a video
     let p = probe(src)?;
     let audio_only = p.video_codec.is_none();
@@ -329,7 +330,11 @@ fn transcode(ff: &Path, src: &Path, cache: &Path, key: &str, out: PathBuf, force
         args.extend(video);
         args.extend(audio.iter().cloned());
         args.extend(["-movflags".into(), "+faststart".into(), tmp.to_string_lossy().to_string()]);
-        match process::run(&ff.to_string_lossy(), &args, None, Duration::from_secs(3600)) {
+        match process::run_lines(&ff.to_string_lossy(), &args, None, None, &[], Duration::from_secs(3600), stop, &mut |_, _| {}, 16 << 10) {
+            Ok(r) if r.stopped => {
+                let _ = std::fs::remove_file(&tmp);
+                return Err("the conversion was stopped".into());
+            }
             Ok(r) if r.status == Some(0) && tmp.exists() => {
                 if let Err(e) = std::fs::rename(&tmp, &out) {
                     let _ = std::fs::remove_file(&tmp);

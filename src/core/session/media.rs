@@ -2,6 +2,7 @@
 //! Also video frames kept as thumbnails, copies or files, the thumbnails plugin pages make, and subtitles.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use base64::Engine;
 use parking_lot::Mutex;
@@ -191,11 +192,36 @@ pub(crate) fn clear_playable_cache() {
     }
 }
 
-/// The file to play for an item: the original when the player can play it, else a copy FFmpeg converts now and keeps.
+/// A copy the player can read that FFmpeg still has to make, which takes from a second to as long as the video.
+pub(crate) struct Conversion {
+    item: AssetId,
+    src: PathBuf,
+    dir: PathBuf,
+    key: String,
+    reencode: bool,
+}
+
+impl Conversion {
+    /// Tells it from every other conversion.
+    pub(crate) fn place(&self) -> PathBuf {
+        self.dir.join(&self.key)
+    }
+
+    /// Makes the copy, an MP4, and keeps it.
+    pub(crate) fn run(&self, stop: &AtomicBool) -> Result<PathBuf, String> {
+        crate::core::media::ffmpeg::playable_copy(&self.src, &self.dir, &self.key, self.reencode, stop).inspect_err(|why| {
+            if !stop.load(Ordering::Relaxed) {
+                crate::core::system::logging::warn(&format!("playable copy for item {} failed: {why}", self.item));
+            }
+        })
+    }
+}
+
+/// The file to play for an item: the original when the player can play it, else the copy FFmpeg made, or the conversion that makes it.
 /// `compat` forces a re-encoded 8-bit H.264/AAC copy after the player failed to decode what looked playable.
-pub(crate) fn playable(s: &Session, id: AssetId, compat: bool) -> Result<(PathBuf, String), MediaError> {
+pub(crate) fn playable(s: &Session, id: AssetId, compat: bool) -> Result<Result<(PathBuf, String), Conversion>, MediaError> {
     if crate::core::media::engine() != crate::core::media::Engine::Ffmpeg {
-        return if compat { Err(MediaError::Unreadable("ffmpeg is not available".to_string())) } else { playable_plain(s, id) };
+        return if compat { Err(MediaError::Unreadable("ffmpeg is not available".to_string())) } else { playable_plain(s, id).map(Ok) };
     }
     let src = source(s, id).ok_or(MediaError::NotFound)?;
     let key_base = format!("{}_{}", crate::core::thumbs::cache_key(&src.uid), src.ver);
@@ -203,12 +229,12 @@ pub(crate) fn playable(s: &Session, id: AssetId, compat: bool) -> Result<(PathBu
     if let Some(prev) = &prev {
         let compat_path = prev.join("video").join(format!("{key_base}_c.mp4"));
         if compat_path.exists() {
-            return Ok((compat_path, "video/mp4".to_string()));
+            return Ok(Ok((compat_path, "video/mp4".to_string())));
         }
     }
     if compat {
-        let prev = prev.ok_or(MediaError::NotFound)?;
-        return crate::core::media::ffmpeg::playable_copy(&src.abs, &prev.join("video"), &format!("{key_base}_c"), true).map(|p| (p, "video/mp4".to_string())).map_err(MediaError::Unreadable);
+        let dir = prev.ok_or(MediaError::NotFound)?.join("video");
+        return Ok(Err(Conversion { item: id, src: src.abs, dir, key: format!("{key_base}_c"), reencode: true }));
     }
     let native = {
         let known = KNOWN.get_or_init(Default::default);
@@ -236,10 +262,14 @@ pub(crate) fn playable(s: &Session, id: AssetId, compat: bool) -> Result<(PathBu
         })
     };
     if native {
-        return Ok((src.abs, mime_for_ext(&src.ext).to_string()));
+        return Ok(Ok((src.abs, mime_for_ext(&src.ext).to_string())));
     }
-    let prev = prev.ok_or(MediaError::NotFound)?;
-    crate::core::media::ffmpeg::playable_copy(&src.abs, &prev.join("video"), &key_base, false).map(|p| (p, "video/mp4".to_string())).map_err(MediaError::Unreadable)
+    let dir = prev.ok_or(MediaError::NotFound)?.join("video");
+    let made = dir.join(format!("{key_base}.mp4"));
+    if made.exists() {
+        return Ok(Ok((made, "video/mp4".to_string())));
+    }
+    Ok(Err(Conversion { item: id, src: src.abs, dir, key: key_base, reencode: false }))
 }
 
 const KNOWN_CAP: usize = 4096;

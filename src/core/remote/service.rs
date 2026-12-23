@@ -20,6 +20,7 @@ use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::Semaphore;
 
 use crate::core::api::{self, ApiError, Caller};
+use crate::core::remote::conversions::Conversions;
 use crate::core::remote::feed::Feed;
 use crate::core::remote::{pages, uploads};
 use crate::core::session::calls::{self, Answer, Front};
@@ -87,6 +88,7 @@ pub(super) struct Service {
     grid: Arc<Semaphore>,
     pub(super) viewer: Arc<Semaphore>,
     pub(super) uploads: Arc<Semaphore>,
+    conversions: Arc<Conversions>,
 }
 
 /// Starts answering and gives the port.
@@ -96,7 +98,7 @@ pub(crate) fn start(host: Arc<dyn Shares>) -> std::io::Result<u16> {
     let port = listener.local_addr()?.port();
     let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).thread_name("remote").enable_all().build()?;
     let slots = |n| Arc::new(Semaphore::new(n));
-    let service = Service { host, calls: slots(CALLS), slow: slots(SLOWS), grid: slots(GRID), viewer: slots(VIEWER), uploads: slots(UPLOADS) };
+    let service = Service { host, calls: slots(CALLS), slow: slots(SLOWS), grid: slots(GRID), viewer: slots(VIEWER), uploads: slots(UPLOADS), conversions: Conversions::new() };
     let app = Router::new()
         .route("/l/{library}/start", get(start_facts))
         .route("/l/{library}/call/{name}", post(call))
@@ -272,7 +274,12 @@ async fn media(State(s): State<Service>, req: Request) -> Response {
     // the original, asked for to be saved rather than shown
     let keep = path.starts_with("o/");
     let slots = if matches!(path.split('/').next(), Some("t" | "x")) { &s.grid } else { &s.viewer };
-    let Some(got) = s.work(slots, move |host| routes::find(host.session(), &path, &query, ranged)).await else { return StatusCode::INTERNAL_SERVER_ERROR.into_response() };
+    let Some(got) = s.work(slots, move |host| routes::find_ready(host.session(), &path, &query, ranged)).await else { return StatusCode::INTERNAL_SERVER_ERROR.into_response() };
+    let got = match got {
+        Ok(Ok(found)) => Ok(found),
+        Ok(Err(conversion)) => s.conversions.made(&s.host, conversion).await.map(Found::converted).map_err(MediaError::Unreadable),
+        Err(e) => Err(e),
+    };
     let name = match &got {
         Ok(Found::File { path, .. }) if keep => path.file_name().and_then(|n| HeaderValue::from_str(&format!("attachment; filename*=UTF-8''{}", net::url_segment(&n.to_string_lossy()))).ok()),
         _ => None,
