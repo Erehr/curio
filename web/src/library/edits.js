@@ -80,6 +80,7 @@ export const edit = {
     if (!ids.length) return
     const folder = deleted && S.scope.kind === 'folder' ? S.scope.id : null
     const go = (d) => (folder != null ? run('trash_in_folder', { ids, folder, deleted: d }) : run(d ? 'item.trash' : 'item.restore', { ids }))
+    const here = sameLibrary()
     removeFromView(ids)
     try {
       await go(deleted)
@@ -91,7 +92,7 @@ export const edit = {
       await go(!deleted)
       requestSearch()
     }
-    toast(deleted ? t('library.trashed', { count: ids.length }) : t('library.restored', { count: ids.length }), 'info', undefined, undo, deleted ? 'deleteItem' : 'other')
+    toast(deleted ? t('library.trashed', { count: ids.length }) : t('library.restored', { count: ids.length }), 'info', undefined, here() ? undo : null, deleted ? 'deleteItem' : 'other')
   },
   purge: (ids) => {
     if (!ids.length) return
@@ -110,11 +111,13 @@ export const edit = {
   folder: async (op, args) => {
     const name = args.id != null ? folderName(args.id) : ''
     const n = args.ids?.length || 0
+    const here = sameLibrary()
     // undoing leaves alone what the folder held already, or didn't hold
     const had = n && (op === 'add' || op === 'unadd') ? await heldBy(args.id) : null
+    if (!here()) return
     const changed = had ? args.ids.filter((id) => had.has(id) === (op === 'unadd')) : args.ids
     const r = await folderOp(op, args)
-    const again = (other) => (changed.length ? () => folderOp(other, { ...args, ids: changed }) : undefined)
+    const again = (other) => (changed.length && here() ? () => folderOp(other, { ...args, ids: changed }) : undefined)
     if (op === 'add' && n) toast(t('library.folders.added', { count: n, name }), 'info', undefined, again('unadd'))
     // taken out of a folder, an item stays in the library, at its top level when it was in no other
     else if ((op === 'unadd' || op === 'unadd_tree') && n) toast(t('library.folders.takenOut', { count: n, name }), 'info', undefined, op === 'unadd' || !L().subfolders ? again('add') : undefined)

@@ -66,6 +66,7 @@ export function afterOpen(target = null) {
 function letGoOfLibrary() {
   S.libVer++
   for (const k of Object.keys(S.dialogs)) if (k !== 'prefs' && k !== 'prefsTab') S.dialogs[k] = null
+  S.toasts = S.toasts.filter((x) => !x.undo)
   answerAsked(null)
   // closes every menu, list and picker, as a press in a plugin's page does
   window.dispatchEvent(new CustomEvent('curio-frame-down'))
