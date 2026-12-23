@@ -35,7 +35,7 @@ android = ["dep:tauri", "tauri/custom-protocol", "dep:tauri-build", "dep:jni", "
 
 [dependencies]
 # `unstable`, which the desktop takes: a web view of its own inside a window, for a link's page in the viewer
-tauri = { version = "2", optional = true }
+tauri = { version = "2", features = [], optional = true }
 base64 = "0.22"
 drag = { version = "2.1", optional = true }
 tiny_http = "0.12"
