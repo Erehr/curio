@@ -602,9 +602,9 @@ pub fn to_recycle_bin(path: &Path) -> Result<(), String> {
 /// The Trash, from which Finder can put the file back; a volume without one fails rather than deleting the file for good.
 #[cfg(target_os = "macos")]
 pub fn to_recycle_bin(path: &Path) -> Result<(), String> {
-    use objc2_foundation::{NSFileManager, NSString, NSURL};
+    use objc2_foundation::{NSFeatureUnsupportedError, NSFileManager, NSString, NSURL};
     let url = NSURL::fileURLWithPath(&NSString::from_str(&path.to_string_lossy()));
-    NSFileManager::defaultManager().trashItemAtURL_resultingItemURL_error(&url, None).map_err(|e| e.localizedDescription().to_string())
+    NSFileManager::defaultManager().trashItemAtURL_resultingItemURL_error(&url, None).map_err(|e| if e.code() == NSFeatureUnsupportedError { NO_RECYCLE_BIN.into() } else { e.localizedDescription().to_string() })
 }
 
 /// The desktop's trash, through the standard tool, or the drive's own where that tool is missing, as on a server.
@@ -612,10 +612,18 @@ pub fn to_recycle_bin(path: &Path) -> Result<(), String> {
 pub fn to_recycle_bin(path: &Path) -> Result<(), String> {
     match std::process::Command::new("gio").arg("trash").arg(path).status() {
         Ok(status) if status.success() => Ok(()),
+        Ok(_) if !has_trash(path) => Err(NO_RECYCLE_BIN.into()),
         Ok(_) => Err("could not move the file to the trash".into()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => to_drive_trash(path).map_err(|e| format!("could not move the file to the trash: {e}")),
         Err(e) => Err(format!("could not reach the trash: {e}")),
     }
+}
+
+/// Whether the file's drive has a trash. The tool's messages come in the person's language, this answer doesn't.
+#[cfg(all(unix, not(target_os = "macos")))]
+fn has_trash(path: &Path) -> bool {
+    let said = std::process::Command::new("gio").args(["info", "-a", "access::can-trash"]).arg(path).output();
+    said.map_or(true, |o| !String::from_utf8_lossy(&o.stdout).contains("access::can-trash: FALSE"))
 }
 
 /// Moves a file into `.Trash-<user>` on its own drive, laid out as freedesktop.org's trash specification has it, so a desktop that sees the drive shows it.

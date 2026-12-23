@@ -10,6 +10,8 @@ use crate::core::db::{Db, DbResult};
 use crate::core::system::filesystem;
 use crate::core::system::logging;
 use crate::core::model::{AssetId, FileOp, RootKind};
+use crate::core::store::disk::same_file;
+use crate::core::store::placing::holds_same;
 
 /// Whether the file at `path` is still the one the op recorded. An op without size and time proves nothing, so it counts as changed.
 pub fn unchanged(path: &Path, op: &FileOp) -> bool {
@@ -95,6 +97,16 @@ fn remove_emptied(db: &Db, op: &FileOp) -> DbResult<bool> {
     Ok(gone)
 }
 
+/// Deletes a file the Recycle Bin can't take, when its item was moved to another drive and the file there still holds the same. Returns whether it did: what a purge left is the only copy and stays.
+fn delete_moved(db: &Db, op: &FileOp, path: &Path) -> Result<bool, String> {
+    let Some(own) = op.asset_uid.as_deref().and_then(|u| db.asset_by_uid(u)).and_then(|id| db.abs_path(id)) else { return Ok(false) };
+    // two locations can lead to one file
+    if same_file(&own, path) || !holds_same(&own, path) {
+        return Ok(false);
+    }
+    std::fs::remove_file(path).map(|_| true).map_err(|e| e.to_string())
+}
+
 /// Work through up to `limit` pending recycle ops in shell batches, leaving those on a drive that isn't there until it is back. Returns (finished, failed, more left, folders removed).
 pub fn run_recycles(db: &Db, limit: i64, stop: &AtomicBool) -> DbResult<(usize, usize, bool, bool)> {
     let away: Vec<i64> = db.recycle_roots()?.into_iter().filter(|r| is_away(db, *r)).collect();
@@ -120,11 +132,16 @@ pub fn run_recycles(db: &Db, limit: i64, stop: &AtomicBool) -> DbResult<(usize, 
         }
         if !ready.is_empty() {
             let paths: Vec<PathBuf> = ready.iter().map(|(_, p)| p.clone()).collect();
-            for ((op, _), res) in ready.into_iter().zip(filesystem::to_recycle_bin_many(&paths)) {
+            for ((op, path), res) in ready.into_iter().zip(filesystem::to_recycle_bin_many(&paths)) {
                 match res {
                     Ok(true) => to_remove.push(op),
                     Ok(false) | Err(_) if is_away(db, op.root_id) => {}
                     Ok(false) => to_remove.push(op),
+                    Err(why) if why == filesystem::NO_RECYCLE_BIN => match delete_moved(db, op, &path) {
+                        Ok(true) => to_remove.push(op),
+                        Ok(false) => to_fail.push((op, why)),
+                        Err(e) => to_fail.push((op, e)),
+                    },
                     Err(why) => to_fail.push((op, why)),
                 }
             }

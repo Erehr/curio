@@ -28,7 +28,7 @@ Pick a destination folder inside one of your library's existing locations. The d
 Curio journals every storage move in the database before touching files on disk:
 
 - **Same drive**: Curio performs an atomic rename and never overwrites an existing file.
-- **Across drives**: Curio copies the file to the destination, verifies the copy, updates the database record and then sends the original to the OS Recycle Bin or Trash.
+- **Across drives**: Curio copies the file to the destination, verifies the copy, updates the database record and then sends the original to the OS Recycle Bin or Trash. Where the original's drive has neither, as with network shares and some removable drives, Curio deletes the original.
 - **Crash recovery**: If Curio crashes or power fails mid-move, the next open inspects the journal and completes or rolls back the operation.
 
 ## Between libraries

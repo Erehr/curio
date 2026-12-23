@@ -30,7 +30,7 @@ Dragging assets **inside** Curio onto a library folder (sidebar, Pinned or subfo
 |---|---|---|
 | **A library folder** | Managed file or location hard link moves into the target folder's directory | **Moves** assets out of the source folder (and shown subfolders) into the target folder |
 | **All**, **Favorites**, **Tag**, **Smart folder** or a **Read** / **Edit** location | Creates a hard link (or copy across drives) in the target folder's directory; location original stays untouched | **Links** the asset into the target folder while keeping existing memberships |
-| An indexed location set to **Full** | After confirmation, moves files into `files/<folder>/` (across drives: verified copy, then original to OS Recycle Bin or Trash) | Converts assets to managed copies inside that folder |
+| An indexed location set to **Full** | After confirmation, moves files into `files/<folder>/` (across drives: verified copy, then original to OS Recycle Bin or Trash, or deleted where its drive has neither) | Converts assets to managed copies inside that folder |
 | **Trash** | Moves file out of `files/.trash/` into `<folder>/` | **Restores** assets into that target folder only |
 
 In a [browser on another device](../libraries/sharing.md) dragging never moves files of a location: assets of a **Full** location are linked, and locations take no drops.

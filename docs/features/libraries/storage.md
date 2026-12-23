@@ -95,11 +95,11 @@ When two files land on the same name in one folder:
 
 ### Trash behavior
 
-Curio never permanently deletes files on its own:
+Curio never permanently deletes the only copy of a file on its own:
 
 1. Deleting an asset from a specific folder moves that folder's link into `files/.trash/` while leaving the asset active in its other folders. Deleting an asset from its last folder, or from **All**, moves the whole asset to the Trash.
 2. **Emptying the Trash** (or **Delete permanently**) drops trashed links and sends managed files to the OS **Recycle Bin** (Windows) or **Trash** (macOS and Linux). Linked files in locations are never deleted from disk; Curio remembers them so future scans do not re-add them unless the file changes.
-3. Where the OS has no Recycle Bin or Trash (network shares, some removable drives or files over the bin's size limit), Curio leaves the file in place and lists the failure under **Settings › Storage › Files**, where you can **Retry** or **Forget** it.
+3. Where the OS has no Recycle Bin or Trash (network shares, some removable drives or files over the bin's size limit), Curio leaves the file in place and lists the failure under **Settings › Storage › Files**, where you can **Retry** or **Forget** it. The original of a file you moved to another drive is deleted instead, once Curio has checked that the moved file has the same content.
 
 ## External edits
 
