@@ -170,6 +170,16 @@ const ownLanguage = () => {
   return asked.find((l) => known.includes(l)) || 'en'
 }
 
+/** The language chosen in Settings, null for none or one this build doesn't carry. */
+function chosenLanguage() {
+  try {
+    const { language } = JSON.parse(localStorage.getItem(SETTINGS))
+    return languages().includes(language) ? language : null
+  } catch {
+    return null
+  }
+}
+
 /** Has the browser save what an address of this computer's gives. */
 function saveAs(url, name = '') {
   const link = document.createElement('a')
@@ -220,7 +230,7 @@ const own = {
     return { ...s, safeMode: false, libraries: [s.current], libGen: 1, problems: [], warnings: [], platform: 'web', mediaBase: null, configDir: '', portable: false, materials: [] }
   },
   startup_painted: () => null,
-  language: () => ({ system: ownLanguage() }),
+  language: () => ({ system: ownLanguage(), current: chosenLanguage() }),
   library_list: async () => (await sharedLibraries()).map((l) => ({ path: libraryPage(l.id), id: l.id, name: l.name, icon: l.icon, color: l.color, current: l.id.toLowerCase() === library?.toLowerCase(), openElsewhere: false, exists: l.available })),
   // the page is gone before anything could be done after this
   open_library: ({ path }) => new Promise(() => location.assign(path)),
