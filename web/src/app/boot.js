@@ -5,7 +5,6 @@ import { t } from '../shared/i18n.js'
 import { call, on, saidText } from '../platform/ipc.js'
 import { setMediaBase, setOpened } from '../platform/fileUrls.js'
 import { forgetImages } from '../formats/imagePool.js'
-import { loadActions } from '../actions/actions.js'
 import { serveWindowApi } from './windowRequests.js'
 import { S, folderOpen, isMainWindow, smartOpen, rootOpen } from './state.js'
 import { onPageDrops, onPagePaste, ownFiles } from '../platform/pageFiles.js'
@@ -14,7 +13,7 @@ import { installBackButton } from './backButton.js'
 import { toast } from './notify.js'
 import { clearSelection, loadDetail, selectOnly } from '../library/selection.js'
 import { resetFilters } from '../library/navigation.js'
-import { loadSavedFilters } from '../filters/query.js'
+import { loadList, loadLists } from '../library/libraryLists.js'
 import { resetResults, requestSearch, reshapeSoon, patchCardMeta, searchSoon, invalidateItems } from '../library/results.js'
 import { edit } from '../library/edits.js'
 import { dropGoneViews, watchWindowShape, shownL } from '../layout/arrangement.js'
@@ -30,8 +29,6 @@ import { invalidateSeries } from '../reader/seriesState.js'
 window.addEventListener('focus', async () => {
   await pickUpUi()
   loadThemeFile()
-  // shortcuts of Actions may have been changed in Settings
-  if (S.libOpen && !S.prefsWindow) loadActions()
 })
 window.addEventListener('blur', saveWaiting)
 
@@ -123,7 +120,7 @@ async function runAfterOpen() {
     S.ui = ui
     sendUi()
   }
-  await Promise.all([loadSavedFilters(), loadActions()])
+  await loadLists()
   if (seq !== openSeq) return
   refreshTheme()
   requestSearch()
@@ -261,6 +258,7 @@ export async function boot(mounted = Promise.resolve()) {
     if (ev.kind === 'missed') {
       ev = { kind: 'changed', ids: [...S.items.keys()], structure: true, requery: true }
       if (S.tool?.tool === 'downloads') refreshDownloads()
+      loadLists()
     }
     if (ev.kind === 'changed') {
       invalidateSeries()
@@ -291,6 +289,8 @@ export async function boot(mounted = Promise.resolve()) {
       if (isMainWindow()) notifyPageCancel(ev.items)
     } else if (ev.kind === 'downloaders') {
       refreshSidebarSoon(50)
+    } else if (ev.kind === 'list') {
+      loadList(ev.name)
     } else if (ev.kind === 'status') {
       pollStatus()
       setTimeout(pollStatus, 100)
@@ -421,6 +421,8 @@ export async function boot(mounted = Promise.resolve()) {
     S.results = markRaw({ ids: Uint32Array.from(ids), aspects: new Float32Array(ids.length).fill(1) })
     S.resultsVer++
     refreshSidebar().catch(() => {})
+    // their shortcuts work here too
+    loadList('actions')
     selectOnly(ids[0], 0)
     S.viewer = { index: 0, id: ids[0] }
   } else if (only) {
@@ -432,7 +434,7 @@ export async function boot(mounted = Promise.resolve()) {
     refreshSidebar().catch(() => {})
   } else if (S.libOpen) {
     requestSearch()
-    await Promise.all([refreshSidebar(), loadSavedFilters(), loadActions()])
+    await Promise.all([refreshSidebar(), loadLists()])
     dropGoneViews()
     if (S.contrib.themeVariables && Object.keys(S.contrib.themeVariables).length) refreshTheme()
   }

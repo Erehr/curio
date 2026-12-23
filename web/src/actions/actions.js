@@ -4,7 +4,7 @@ import { S } from '../app/state.js'
 import { edit } from '../library/edits.js'
 import { invalidateItems } from '../library/results.js'
 import { loadDetail } from '../library/selection.js'
-import { run, toast } from '../app/notify.js'
+import { toast } from '../app/notify.js'
 import { call, errorText } from '../platform/ipc.js'
 import { t } from '../shared/i18n.js'
 import { openTool } from '../tools/tools.js'
@@ -35,14 +35,6 @@ export const STEP_TYPES = [
 
 export const stepValue = (type) => STEP_TYPES.find((s) => s[0] === type)?.[1]
 export const newStep = (type = 'tags_add') => ({ type, tags: [], folders: [], ratingKind: 'stars', rating: 5, flag: 'on', text: '', field: '', value: '', window: '', watch: '' })
-
-export async function loadActions() {
-  const list = await call('library_json', { name: 'actions', set: null }).catch(() => [])
-  S.actions = Array.isArray(list) ? list : []
-}
-export function saveActions() {
-  return run('library_json', { name: 'actions', set: S.actions })
-}
 
 /** Turn one item by a quarter, the way Settings says. */
 export async function rotateItem(id, { item = S.items.get(id), bump = true } = {}) {

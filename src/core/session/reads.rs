@@ -6,6 +6,7 @@ use serde::Deserialize;
 
 use crate::core::api;
 use crate::core::library::changes::Changed;
+use crate::core::library::LibEvent;
 use crate::core::model::*;
 use crate::core::plugins;
 use crate::core::session::{pages, Session};
@@ -441,16 +442,61 @@ pub(crate) fn contributions(s: &Session, disabled_downloaders: &[String]) -> R<s
     })
 }
 
-/// A settings file kept with the library (`filter-sets`, `actions`, `layout`, as `<name>.json`): `set` replaces it, and its content is answered either way, `empty` when there is none.
-pub(crate) fn library_file(s: &Session, name: &str, set: Option<serde_json::Value>, empty: serde_json::Value) -> R<serde_json::Value> {
-    let path = s.with_lib(|l| Ok(l.paths().root.join(format!("{name}.json"))))?;
-    if let Some(v) = set {
-        let tmp = path.with_extension("json.tmp");
-        std::fs::write(&tmp, serde_json::to_vec_pretty(&v).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
-        std::fs::rename(&tmp, &path).map_err(|e| e.to_string())?;
-        return Ok(v);
+/// The settings files kept with the library that are lists, each entry with an `id`.
+const LIBRARY_LISTS: [&str; 2] = ["actions", "filter-sets"];
+
+/// Answers a settings file kept with the library (`actions`, `filter-sets`, `layout`, as `<name>.json`) once `change` has given what to replace it with, if anything. One at a time, since every window and device changes the same lists.
+fn library_file(s: &Session, name: &str, change: impl FnOnce(&serde_json::Value) -> Option<serde_json::Value>) -> R<serde_json::Value> {
+    let list = LIBRARY_LISTS.contains(&name);
+    if !list && name != "layout" {
+        return Err(format!("unknown library file {name}"));
     }
-    Ok(std::fs::read(&path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(empty))
+    let _one = s.library_files.lock();
+    let path = s.with_lib(|l| Ok(l.paths().root.join(format!("{name}.json"))))?;
+    let now = match std::fs::read(&path) {
+        Ok(b) => serde_json::from_slice(&b).ok(),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => return Err(e.to_string()),
+    };
+    let now = now.unwrap_or_else(|| if list { serde_json::json!([]) } else { serde_json::Value::Null });
+    let Some(new) = change(&now) else { return Ok(now) };
+    let tmp = path.with_extension("json.tmp");
+    std::fs::write(&tmp, serde_json::to_vec_pretty(&new).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, &path).map_err(|e| e.to_string())?;
+    if list {
+        // a library closed meanwhile has nobody to tell
+        let _ = s.with_lib(|l| {
+            l.ctx.send(LibEvent::List(name.into()));
+            Ok(())
+        });
+    }
+    Ok(new)
+}
+
+/// A settings file kept with the library as it is, or replaced by `set`.
+pub(crate) fn library_json(s: &Session, name: &str, set: Option<serde_json::Value>) -> R<serde_json::Value> {
+    library_file(s, name, |_| set)
+}
+
+/// Puts `entry` in the place of the one with its id in a list kept with the library, or removes that one, and leaves what others changed in the list. A new entry follows the one named by `after`, or comes last. Answers the list.
+pub(crate) fn library_entry(s: &Session, name: &str, id: &str, entry: Option<serde_json::Value>, after: Option<&str>) -> R<serde_json::Value> {
+    if !LIBRARY_LISTS.contains(&name) {
+        return Err(format!("{name} isn't a list"));
+    }
+    if entry.as_ref().is_some_and(|e| e["id"] != id) {
+        return Err(format!("the entry's id isn't {id}"));
+    }
+    library_file(s, name, |now| {
+        let mut list = now.as_array().cloned().unwrap_or_default();
+        let place = |id: &str| list.iter().position(|e| e["id"] == id);
+        match (place(id), entry) {
+            (Some(at), Some(e)) => list[at] = e,
+            (Some(at), None) => drop(list.remove(at)),
+            (None, Some(e)) => list.insert(after.and_then(place).map_or(list.len(), |at| at + 1), e),
+            (None, None) => return None,
+        }
+        Some(list.into())
+    })
 }
 
 /// What the list view's columns show: dates, notes, colours, folders and every field of each row.

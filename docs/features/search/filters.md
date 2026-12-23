@@ -50,4 +50,4 @@ Every filter popover calculates live counts scoped to your current view and othe
 - **Pin chips**: Pin frequent filter chips (including custom fields) so they stay visible on the **Filter bar** while less used filters remain under **More filters**.
 - **Lock filter**: Click **Lock filter** to keep active filters applied as you switch between folders, locations and smart folders. Click **Unlock filter** to release them.
 - **Clear filters**: Click the clear icon on a chip (or middle-click the chip) to remove one filter, or click **Clear filters** to reset the bar.
-- **Saved filters**: Open **Saved filters** and choose **Save current filters** to store a reusable preset, or choose **Save as smart folder** to create a [Smart folder](smart-folders.md).
+- **Saved filters**: Open **Saved filters** and choose **Save current filters** to store a reusable preset for every window and device on the library, or choose **Save as smart folder** to create a [Smart folder](smart-folders.md).

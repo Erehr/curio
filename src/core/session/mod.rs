@@ -43,6 +43,8 @@ pub struct Session {
     pub(crate) lib_gen: Mutex<u64>,
     /// The addresses made for plugins' pages.
     pub(crate) pages: pages::Addresses,
+    /// Held while one of the library's settings files is read and changed.
+    pub(crate) library_files: Mutex<()>,
 }
 
 impl Session {

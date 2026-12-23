@@ -135,14 +135,9 @@ calls! {
     prioritize_thumbs(f, ids: Vec<i64>) Now => json(reads::prioritize_thumbs(f, &ids)?);
     contributions(f) Beside => json(reads::contributions(f, &f.host.config().disabled_downloaders)?);
     // small JSON files kept with the library
-    library_json(f, name: String, set: Option<Value>) Beside => {
-        let empty = match name.as_str() {
-            "actions" | "filter-sets" => json!([]),
-            "layout" => Value::Null,
-            other => return Err(format!("unknown library file {other}")),
-        };
-        json(reads::library_file(f, &name, set, empty)?)
-    };
+    library_json(f, name: String, set: Option<Value>) Beside => json(reads::library_json(f, &name, set)?);
+    // one entry of `actions` or `filter-sets`, removed without `entry`
+    library_entry(f, name: String, id: String, entry: Option<Value>, after: Option<String>) Waiting => json(reads::library_entry(f, &name, &id, entry, after.as_deref())?);
     font_describe(f, id: i64, face: usize) Beside => json(reads::font_describe(f, id, face)?);
     font_glyph_names(f, id: i64, face: usize, chars: Vec<u32>) Beside => json(reads::font_glyph_names(f, id, face, &chars)?);
     // one face of a collection or a dfont as a font file of its own, which the web view can load

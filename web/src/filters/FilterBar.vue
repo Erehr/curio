@@ -15,9 +15,10 @@ import DatePicker from 'openvue/datepicker'
 import { S, emptyFilters, DEFAULT_UI } from '../app/state.js'
 import { saveUi } from '../app/preferences.js'
 import { requestSearch, viewRequest } from '../library/results.js'
-import { filterQuery, fullQuery, storeSavedFilters, fieldPickActive, filterKindOf, formatFieldText, indexedFields, ownerName, ownerIcon, fieldIcon, groupFields } from './query.js'
+import { filterQuery, fullQuery, fieldPickActive, filterKindOf, formatFieldText, indexedFields, ownerName, ownerIcon, fieldIcon, groupFields } from './query.js'
 import { openPicker, folderByRef, folderLabel, folderPath } from '../tags/tags.js'
 import { resetFilters } from '../library/navigation.js'
+import { keepEntry, removeEntry } from '../library/libraryLists.js'
 import { withKey } from '../app/shortcuts.js'
 import { LOOK_COLORS, colorName } from '../sidebar/sidebar.js'
 import { KINDS, SIZE_UNITS, DURATION_UNITS, fieldGroups, pairedField } from './smartRules.js'
@@ -483,9 +484,9 @@ const hasFilter = computed(() => !!filterQuery())
 const anything = computed(() => hasFilter.value || !!S.search.trim())
 const savedMenu = ref()
 const filtersNow = () => ({ filters: JSON.parse(JSON.stringify(S.filters)), search: S.search })
-const replaceSaved = (x, change) => storeSavedFilters(S.savedFilters.map((y) => (y.id === x.id ? { ...y, ...change } : y)))
+const replaceSaved = (x, change) => keepEntry('filter-sets', { ...(S.savedFilters.find((y) => y.id === x.id) || x), ...change })
 function saveCurrent() {
-  S.dialogs.name = { title: t('filters.saved.saveTitle'), name: '', done: (name) => storeSavedFilters([...S.savedFilters, { id: Date.now().toString(36), name, ...filtersNow() }]) }
+  S.dialogs.name = { title: t('filters.saved.saveTitle'), name: '', done: (name) => keepEntry('filter-sets', { id: Date.now().toString(36), name, ...filtersNow() }) }
 }
 function applySaved(x) {
   Object.assign(S.filters, emptyFilters(), JSON.parse(JSON.stringify(x.filters)))
@@ -502,7 +503,7 @@ const savedItems = () => [
       { label: t('filters.saved.rename'), icon: 'cursor-text', command: () => (S.dialogs.name = { title: t('filters.saved.renameTitle'), name: x.name, okLabel: t('filters.saved.rename'), done: (name) => replaceSaved(x, { name }) }) },
       { label: t('filters.saved.update'), icon: 'refresh', disabled: !anything.value, command: () => replaceSaved(x, filtersNow()) },
       { separator: true },
-      { label: t('filters.saved.remove'), icon: 'trash', command: () => removeSaved(x) },
+      { label: t('filters.saved.remove'), icon: 'trash', command: () => removeEntry('filter-sets', x.id) },
     ],
   })),
   { separator: true },
@@ -511,9 +512,6 @@ const savedItems = () => [
 ]
 function saveAsSmart() {
   S.dialogs.smart = { id: null, name: t('filters.smart.newName'), query: fullQuery() }
-}
-function removeSaved(x) {
-  storeSavedFilters(S.savedFilters.filter((y) => y.id !== x.id))
 }
 watch(() => filterQuery(), () => requestSearch(150))
 </script>

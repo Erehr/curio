@@ -10,7 +10,7 @@ import { localizeContrib } from '../plugins/pluginText.js'
 import { call } from '../platform/ipc.js'
 import { ACTIONS, DEFAULT_KEYS, actionName, canDo, comboOf, groupName } from '../app/shortcuts.js'
 import { actionDefaultKey, actionKeyId, keyHolders, viewerKeyId } from '../plugins/pluginActions.js'
-import { loadActions, saveActions } from '../actions/actions.js'
+import { keepEntry, loadList } from '../library/libraryLists.js'
 import AppIcon from '../shared/AppIcon.vue'
 import AppSearchField from '../shared/AppSearchField.vue'
 import { onSettingsRefresh, useSettingsData, wordsOf, hasWords } from './settingsData.js'
@@ -58,7 +58,7 @@ onBeforeUnmount(() => stopRecording?.())
 // plugins' actions and their viewers' keys, each a group of its own after Curio's
 const pluginContrib = ref({ actions: [], viewerKeys: [], names: {} })
 // Actions belong to the open library and are changed in the main window too
-const readActions = () => shown('shortcuts') && S.libOpen && loadActions()
+const readActions = () => shown('shortcuts') && S.libOpen && loadList('actions')
 onSettingsRefresh(readActions)
 watch(() => shown('shortcuts'), (on) => {
   readActions()
@@ -75,10 +75,8 @@ const mineOf = (id) => (id.startsWith('action:') ? S.actions.find((a) => `action
 const keyOf = (id) => (id.startsWith('action:') ? mineOf(id)?.shortcut || '' : S.ui.keys[id] ?? defaultOf(id))
 function setKey(id, combo) {
   const mine = mineOf(id)
-  if (mine) {
-    mine.shortcut = combo
-    saveActions()
-  } else if (!id.startsWith('action:')) {
+  if (mine) keepEntry('actions', { ...mine, shortcut: combo })
+  else if (!id.startsWith('action:')) {
     S.ui.keys[id] = combo
     saveUi()
   }

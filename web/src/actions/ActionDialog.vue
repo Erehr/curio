@@ -12,7 +12,8 @@ import { S } from '../app/state.js'
 import { call } from '../platform/ipc.js'
 import { openPicker, tagTint, folderLabel, folderPathTip } from '../tags/tags.js'
 import { saveUi } from '../app/preferences.js'
-import { STEP_TYPES, newStep, saveActions, stepValue } from './actions.js'
+import { keepEntry } from '../library/libraryLists.js'
+import { STEP_TYPES, newStep, stepValue } from './actions.js'
 import { keyHolders, pluginActions } from '../plugins/pluginActions.js'
 import { comboOf } from '../app/shortcuts.js'
 import { keyText } from '../shared/keys.js'
@@ -52,15 +53,12 @@ function save() {
   f.name = f.name.trim()
   for (const h of holders.value) {
     const other = S.actions.find((a) => `action:${a.id}` === h.id)
-    if (other) other.shortcut = ''
+    if (other) keepEntry('actions', { ...other, shortcut: '' })
     else if (!h.id.startsWith('action:')) S.ui.keys[h.id] = ''
   }
   if (holders.value.length) saveUi()
-  const at = f.id ? S.actions.findIndex((x) => x.id === f.id) : -1
   // one deleted in another window meanwhile is added again
-  if (at >= 0) S.actions.splice(at, 1, f)
-  else S.actions.push({ ...f, id: f.id || 'a' + Date.now().toString(36) })
-  saveActions()
+  keepEntry('actions', { ...f, id: f.id || 'a' + Date.now().toString(36) })
   close()
 }
 // shortcut: press the keys in the box

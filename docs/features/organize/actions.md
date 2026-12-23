@@ -15,7 +15,7 @@ Click the **Actions** lightning button in the toolbar (or press ++g++) to open t
 - **Edit, duplicate or remove**: Hover an action in the **Actions** menu and open its overflow menu to **Edit**, **Duplicate** (creates `<Name> copy` directly below with no shortcut so keys do not collide) or **Remove** it.
 - **Add, remove and reorder steps**: Click **Add step** at the top of **Steps**, or click **+** or **−** on any row to insert or remove steps (at least one step is required). Drag a step's grip handle to reorder steps. Steps run from top to bottom.
 
-Actions are stored in `<library>.curio/actions.json`, so each library keeps its own workflow set.
+Actions are stored in `<library>.curio/actions.json`, so each library keeps its own workflow set. A change shows at once in every window and on every device with the library open.
 
 ## Folders & tags
 

@@ -49,6 +49,7 @@ impl<T: Fn(Value)> ToWindow<T> {
             Some(LibEvent::Scan(_)) => return,
             Some(LibEvent::Downloads) => json!({"kind": "downloads"}),
             Some(LibEvent::DownloadCancel(items)) => json!({"kind": "download-cancel", "items": items}),
+            Some(LibEvent::List(name)) => json!({"kind": "list", "name": name}),
         };
         // what waits goes first, so the window sees events in order
         self.send();

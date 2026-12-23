@@ -20,7 +20,7 @@ impl Default for Feed {
 /// What concerns a window elsewhere: not the plugin pages of this computer's window, nor notices meant for its Settings.
 fn for_devices(event: &Value) -> bool {
     match event["kind"].as_str() {
-        Some("changed" | "thumbs" | "scan" | "status" | "downloads" | "downloaders") => true,
+        Some("changed" | "thumbs" | "scan" | "status" | "downloads" | "downloaders" | "list") => true,
         Some("info" | "done" | "warn" | "error") => event["target"].is_null(),
         _ => false,
     }

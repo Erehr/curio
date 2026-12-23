@@ -1,8 +1,6 @@
 // The query the filters, the search field and the scope make, in the query language (docs/api/query/syntax.md).
-import { call } from '../platform/ipc.js'
 import { language, t } from '../shared/i18n.js'
 import { S, COLOR_ACCURACY } from '../app/state.js'
-import { run } from '../app/notify.js'
 import { fieldName, quote, wordClause, wordsOf, pairedField, withRange } from './smartRules.js'
 
 // ------------------------------------------------------------------ queries
@@ -148,16 +146,6 @@ export function filterKindOf(field) {
 
 /** A field filter chip is in use. */
 export const fieldPickActive = (c) => !!c && (c.values?.length > 0 || c.not?.length > 0 || !!c.contains || (c.min != null && c.min !== '') || (c.max != null && c.max !== '') || c.has != null)
-
-/** Saved filter sets are kept with the library. */
-export async function loadSavedFilters() {
-  const list = await call('library_json', { name: 'filter-sets', set: null }).catch(() => [])
-  S.savedFilters = list
-}
-export function storeSavedFilters(list) {
-  S.savedFilters = list
-  return run('library_json', { name: 'filter-sets', set: list })
-}
 
 // ------------------------------------------------------------------ what plain words search
 

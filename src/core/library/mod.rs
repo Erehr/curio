@@ -77,6 +77,8 @@ pub enum LibEvent {
     Downloads,
     /// Running page downloads that were cancelled, as `{ id, plugin, page }`.
     DownloadCancel(Vec<serde_json::Value>),
+    /// A list in a settings file of the library changed: `actions` or `filter-sets`.
+    List(String),
 }
 
 type WriteFn = Box<dyn FnOnce(&mut Db, &Ctx) -> DbResult<Changed> + Send>;
