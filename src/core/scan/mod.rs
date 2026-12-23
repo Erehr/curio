@@ -642,6 +642,8 @@ pub fn reconcile_paths(db: &mut Db, root: &Root, paths: &[PathBuf], opts: &ScanO
                 }
                 Some((id, _, _, status)) if status != 0 => steps.push((rel, Step::Restore(id))),
                 Some(_) => {}
+                // the folders above it count too: a repository's own files, or the trash folder of a drive that is a location as a whole
+                None if rel.split('/').any(filesystem::is_ignored_name) => {}
                 None if root.explicit_only || is_forgotten(db.forgotten_one(root.id, &rel), &st) || is_forgotten(recycling.get(&rel).copied(), &st) => {}
                 None if !indexable(&filesystem::ext_of(p), opts) && !crate::core::grouping::companions::may_pair(p, &opts.companions, &mut dir_names) => {}
                 None => {

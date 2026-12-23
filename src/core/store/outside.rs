@@ -121,7 +121,8 @@ pub fn reconcile(db: &mut Db, paths: &LibraryPaths, only: Option<&[PathBuf]>, li
             let mut scope: Vec<String> = vec![];
             for p in changed {
                 let Some(rel) = rel_of(paths, p) else { continue };
-                if filesystem::is_temp_name(base_of(&rel)) {
+                // as `walk` leaves them out; a path the library knows is looked at whatever its name
+                if filesystem::is_temp_name(base_of(&rel)) || rel.split('/').any(|n| n != TRASH_DIR && filesystem::is_ignored_name(n)) && db.placement_at(&rel).is_none() {
                     continue;
                 }
                 // where names ignore case, as on any drive without links, the name something had before only its case changed still leads to it

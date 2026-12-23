@@ -60,7 +60,7 @@ Unchanged files with matching size and modified time are skipped without hashing
 
 ### Indexed types
 
-Locations index all non-ignored files regardless of extension — including formats from Curio's built-in families, extensions registered by enabled plugins, companion files matching active grouping rules and unknown file types. Files without a preview handler still appear in the library and can be tagged, rated, organized and opened with their default system app. System files and temporary files (such as `.DS_Store`, `Thumbs.db` and hidden dotfiles) are skipped.
+Locations index all non-ignored files regardless of extension — including formats from Curio's built-in families, extensions registered by enabled plugins, companion files matching active grouping rules and unknown file types. Files without a preview handler still appear in the library and can be tagged, rated, organized and opened with their default system app. System files, temporary files (such as `.DS_Store`, `Thumbs.db` and hidden dotfiles) and everything in hidden folders (such as `.git`) are skipped.
 
 ## External drives
 
