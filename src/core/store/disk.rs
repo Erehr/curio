@@ -118,27 +118,39 @@ pub fn copy_dated(src: &Path, dest: &Path) -> io::Result<()> {
 /// Copies `src` to `tmp` and waits until the drive holds it.
 pub(super) fn copy_synced(src: &Path, tmp: &Path) -> io::Result<()> {
     copy_dated(src, tmp)?;
+    sync(tmp)
+}
+
+/// Waits until the drive holds a file, and the name it has there.
+fn sync(path: &Path) -> io::Result<()> {
     #[cfg(not(windows))]
-    std::fs::File::open(tmp)?.sync_all()?;
-    // the copy of a read-only file is read-only too, and Windows waits only through a handle that may write
+    {
+        std::fs::File::open(path)?.sync_all()?;
+        // the name is in the folder; some network drives can't wait for one
+        if let Some(dir) = path.parent() {
+            let _ = std::fs::File::open(dir).and_then(|d| d.sync_all());
+        }
+    }
+    // a read-only file, as the copy of one is, refuses the handle that may write, through which alone Windows waits
     #[cfg(windows)]
     {
-        let own = std::fs::metadata(tmp)?.permissions();
+        let own = std::fs::metadata(path)?.permissions();
         let locked = own.readonly();
         if locked {
             let mut open = own.clone();
             open.set_readonly(false);
-            std::fs::set_permissions(tmp, open)?;
+            std::fs::set_permissions(path, open)?;
         }
-        std::fs::OpenOptions::new().write(true).open(tmp)?.sync_all()?;
+        std::fs::OpenOptions::new().write(true).open(path)?.sync_all()?;
         if locked {
-            std::fs::set_permissions(tmp, own)?;
+            std::fs::set_permissions(path, own)?;
         }
     }
     Ok(())
 }
 
 /// Copy through `<dest>.partial-copy`, check size and content hash, then rename into place. Never replaces `dest`.
+/// The drive holds the copy under its name when this returns, as the original may be deleted next.
 pub fn copy_verified(src: &Path, dest: &Path) -> io::Result<()> {
     let tmp = PathBuf::from(format!("{}.partial-copy", dest.display()));
     let res = (|| {
@@ -154,8 +166,11 @@ pub fn copy_verified(src: &Path, dest: &Path) -> io::Result<()> {
     })();
     if res.is_err() {
         let _ = std::fs::remove_file(&tmp);
+        return res;
     }
-    res
+    sync(dest).inspect_err(|_| {
+        let _ = std::fs::remove_file(dest);
+    })
 }
 
 pub(crate) fn same_file(a: &Path, b: &Path) -> bool {

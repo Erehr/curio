@@ -162,6 +162,11 @@ impl Db {
         })
     }
 
+    /// Waits until the drive holds what was committed, before files that only it accounts for are deleted: a commit alone can be lost to a power cut or an unplugged drive.
+    pub fn settle(&self) -> DbResult<()> {
+        self.conn.query_row("PRAGMA wal_checkpoint(PASSIVE)", [], |_| Ok(())).map_err(e)
+    }
+
     fn setup(conn: Connection, path: &Path) -> DbResult<Db> {
         conn.busy_timeout(std::time::Duration::from_millis(8000)).map_err(e)?;
         // Windows refuses SetEndOfFile on memory-mapped files (ERROR_USER_MAPPED_FILE), which prevents VACUUM from shrinking library.db while any other connection holds an mmap view.

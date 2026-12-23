@@ -81,6 +81,9 @@ fn remove_emptied(db: &Db, op: &FileOp) -> DbResult<bool> {
 pub fn run_recycles(db: &Db, limit: i64, stop: &AtomicBool) -> DbResult<(usize, usize, bool, bool)> {
     let ops = db.file_ops(Some("recycle"), Some("pending"), limit)?;
     let (mut done, mut failed, mut emptied) = (0, 0, false);
+    if !ops.is_empty() {
+        db.settle()?;
+    }
     for chunk in ops.chunks(64) {
         if stop.load(Ordering::Relaxed) {
             return Ok((done, failed, true, emptied));

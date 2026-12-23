@@ -515,6 +515,10 @@ pub fn receive_transfer(
         }
         progress(index + 1, total, &item.name);
     }
+    // a move deletes them from the other library next
+    if !ids.is_empty() {
+        db.settle()?;
+    }
     delivered.count = ids.len();
     delivered.folders = folders_made;
     Ok(TransferReceived { ids, covers_changed, delivered })
