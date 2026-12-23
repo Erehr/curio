@@ -102,16 +102,16 @@ export class PagesReading {
     const s = { ...this.defaults(this.shell.settings()), ...this.shell.remembered(this.kind) }
     const budget = Math.max(64, s.budgetMB) << 20
     delete s.budgetMB
-    const v = { ...s, ...this.found, ...this.own, budget }
-    if (this.source && !this.hasGrid) v.grid = false
-    return v
+    return { ...s, ...this.found, ...this.own, budget }
   }
 
-  /** The end of opening: a source's pages on the surface from the kept page, or as a grid, with the kept bookmarks and choices. */
+  /** The end of opening: a source's pages on the surface from the kept page, with the kept bookmarks and choices. */
   begin(source, kept) {
     this.source = source
     this.marks = cleanMarks(kept.bookmarks, source.pages.length)
-    this.own = kept.view || {}
+    // a file closed with its page grid open was once kept so
+    const { grid, ...own } = kept.view || {}
+    this.own = own
     this.ownWas = { ...this.own }
     const isReading = this.shell.readState.isReading()
     const start = isReading ? Math.min(Math.max(0, kept.page || 0), source.pages.length - 1) : 0
@@ -123,12 +123,10 @@ export class PagesReading {
     this.grid.pictures = source
     this.grid.clear()
     this.shell.say('')
-    const v = this.view_()
-    this.surface.view.hidden = !!v.grid
-    this.surface.open(source, v, start)
+    this.surface.view.hidden = false
+    this.surface.open(source, this.view_(), start)
     this.shell.side.load(this.sideContents(), this.labelled())
-    if (v.grid) this.showGrid(start)
-    else this.surface.view.focus({ preventScroll: true })
+    this.surface.view.focus({ preventScroll: true })
     return start
   }
 
@@ -155,11 +153,8 @@ export class PagesReading {
     this.showPlace()
   }
 
-  /** From the grid, reading from a page; `chosen` by the Page grid button, which the next file of its kind follows. */
-  read(page, chosen = false) {
-    this.own.grid = false
-    // opening a page isn't choosing to read the next file of its kind as pages: the Page grid button is, turned on or off
-    if (!chosen) this.ownWas.grid = false
+  /** From the grid, reading from a page. */
+  read(page) {
     this.grid.hide()
     this.surface.view.hidden = false
     this.surface.set(this.view_())
@@ -330,7 +325,7 @@ export class PagesReading {
     const place = this.place
     if (!place.count) return
     const v = this.view_()
-    const gridButton = { id: 'grid', label: t('reader.grid.pageGrid'), icon: 'layout-grid', on: !!v.grid }
+    const gridButton = { id: 'grid', label: t('reader.grid.pageGrid'), icon: 'layout-grid', on: this.grid.shown }
     if (this.grid.shown) {
       const style = this.grid.style
       this.shell.setTools({
@@ -470,10 +465,9 @@ export class PagesReading {
     const v = this.view_()
     if (id === 'grid') {
       if (!this.hasGrid) return
-      if (v.grid) return this.read(this.place.page, true)
-      this.own.grid = true
-      this.showGrid(this.place.page)
-      return this.saveSoon(true)
+      // it lies over the pages only until one is opened, so whether it does is kept nowhere
+      if (this.grid.shown) return this.read(this.place.page)
+      return this.showGrid(this.place.page)
     }
     if (id === 'gridStyle') {
       this.own.gridStyle = GRID_STYLES[(GRID_STYLES.indexOf(this.grid.style) + 1) % GRID_STYLES.length]

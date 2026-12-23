@@ -30,7 +30,7 @@ Switch reading layouts from the Reader toolbar or single-key shortcuts (customiz
 ## Comics & grids
 
 - **Fit modes** (++w++): Cycles through fit-to-page, fit-to-width, fit-to-height and actual size, or zooms in and out.
-- **Page grid** (++g++) and **Grid style** (++s++): Opens a thumbnail overview of every page in a comic or PDF so you can jump to any spread or chapter.
+- **Page grid** (++g++) and **Grid style** (++s++): Opens a thumbnail overview of every page in a comic or PDF so you can jump to any spread or chapter. Clicking a page reads from there.
 
 ## Typography
 
