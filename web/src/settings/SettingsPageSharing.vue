@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import Button from 'openvue/button'
 import InputGroup from 'openvue/inputgroup'
 import InputText from 'openvue/inputtext'
@@ -25,14 +25,16 @@ const ADDRESS_START = 'https://'
 const sharing = ref(null)
 const failed = (e) => toast(errorText(e), 'error')
 
+// counts the answers to each setting's changes: a field is made again with each, so it shows what is kept and not what was refused or put right
+const answers = reactive({})
 async function read(set = null) {
   try {
     sharing.value = await call('sharing_settings', { set })
   } catch (e) {
     failed(e)
-    // a field shows what is kept, not what was refused
     if (set) await read()
   }
+  for (const k of Object.keys(set || {})) answers[k] = (answers[k] || 0) + 1
 }
 const set = (patch) => read(patch)
 const open = () => (S.dialogs.prefs || S.prefsWindow) && shown('sharing')
@@ -135,7 +137,7 @@ function removeDevice(d) {
               <span class="s-label">{{ $t('settings.sharing.address') }}</span>
               <span class="s-desc">{{ $t('settings.sharing.addressHint', { port: String(sharing.port) }) }}</span>
             </div>
-            <div class="s-ctrl w-md"><InputText :key="sharing.address" :modelValue="sharing.address" class="s-mono" :placeholder="ADDRESS_START" :aria-label="$t('settings.sharing.address')" @change="(e) => set({ address: e.target.value })" /></div>
+            <div class="s-ctrl w-md"><InputText :key="answers.address" :modelValue="sharing.address" class="s-mono" :placeholder="ADDRESS_START" :aria-label="$t('settings.sharing.address')" @change="(e) => set({ address: e.target.value })" /></div>
           </div>
           <div class="s-row">
             <div class="s-meta"><span class="s-label">{{ $t('settings.sharing.name') }}</span></div>
@@ -143,7 +145,7 @@ function removeDevice(d) {
           </div>
           <div class="s-row">
             <div class="s-meta"><span class="s-label">{{ $t('settings.api.service.port') }}</span></div>
-            <div class="s-ctrl w-sm"><InputText :modelValue="String(sharing.port)" class="s-mono" :aria-label="$t('settings.api.service.port')" @change="(e) => set({ port: Number(e.target.value) || DEFAULT_PORT })" /></div>
+            <div class="s-ctrl w-sm"><InputText :key="answers.port" :modelValue="String(sharing.port)" class="s-mono" :aria-label="$t('settings.api.service.port')" @change="(e) => set({ port: Number(e.target.value) || DEFAULT_PORT })" /></div>
           </div>
           <div v-if="appCfg" class="s-row">
             <div class="s-meta">

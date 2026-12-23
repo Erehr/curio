@@ -25,6 +25,8 @@ const apiLibs = ref([])
 watch(() => [S.dialogs.prefs, shown('api')], async () => {
   if (S.dialogs.prefs && shown('api')) apiLibs.value = await call('library_list').catch(() => [])
 }, { immediate: true })
+// counts the answers to the port's changes: its field is made again with each, so it shows what is kept
+const portAnswers = ref(0)
 const tokenForm = ref(null)
 const newSecret = ref(null)
 function openTokenForm(tok) {
@@ -106,7 +108,7 @@ async function copyAs(text, msg) {
         </div>
         <div class="s-row">
           <div class="s-meta"><span class="s-label">{{ $t('settings.api.service.port') }}</span></div>
-          <div class="s-ctrl w-sm"><InputText :modelValue="String(appCfg.apiPort)" class="s-mono" @change="(e) => setCfg({ apiPort: Number(e.target.value) || 41733 })" /></div>
+          <div class="s-ctrl w-sm"><InputText :key="portAnswers" :modelValue="String(appCfg.apiPort)" class="s-mono" @change="(e) => setCfg({ apiPort: Number(e.target.value) || 41733 }).then(() => portAnswers++)" /></div>
         </div>
         <div class="s-row">
           <div class="s-meta">
