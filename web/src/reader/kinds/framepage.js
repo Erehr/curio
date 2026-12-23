@@ -1,6 +1,7 @@
 // A fixed layout EPUB's pages as the surface's pages: each page's own document in a frame at the size it was made for, scaled to the box it shows in.
 // A frame loads only while it is in the page and again each time it is put back, so its size is taken, and what it needs from the reader set up, on every load.
 import { FRAME_SANDBOX } from '../bookfile.js'
+import { sideways } from '../sideways.js'
 import { searchBook, rangeOf, mark, FOUND, FOUND_AT, foundCss } from '../booksearch.js'
 
 const FALLBACK = { width: 1000, height: 1400 }
@@ -99,6 +100,7 @@ export class FrameSource {
   wire(p, doc, frame) {
     doc.addEventListener('keydown', (e) => this.on.key(e))
     doc.addEventListener('wheel', (e) => this.on.wheel(e, frame), { passive: false })
+    sideways(doc, this.on.finger)
     // the page's own listeners (menus placed at the pointer, closed by a press) hear the pointer over a frame too
     const pass = (e) => {
       const r = frame.getBoundingClientRect()

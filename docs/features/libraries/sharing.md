@@ -78,6 +78,7 @@ A phone shows the grid or one asset at a time. The button at the start of the to
 | Change the size of the cards | Pinch the grid, or use **Size** in the **Display** popover |
 | Zoom a picture | Pinch it, or tap it twice. One finger moves it while it is larger than the screen |
 | Next or previous asset | Swipe a picture, video or song sideways. Text, books and 3D models have arrows in the toolbar |
+| Turn the page of a book, comic or PDF | Swipe sideways. A page larger than the screen moves with the finger |
 | Close an open asset | Swipe down, or go back |
 | Show the Inspector on a phone | Swipe up on an open picture, video or song |
 | Open the menu of a folder, tag or location | Hold it |

@@ -1,6 +1,7 @@
 // Books whose text flows (EPUB, FB2, MOBI, AZW3), styled from the reader's settings and Curio's theme: turned a page at a time by foliate-js's view, scrolled in the reader's own column (flow.js), which answers to the same names.
 // One of the reader's readings (reader.js): the shell hands it the item and its kept state; it answers with the toolbar, the side strip's lists, keys and the place to keep.
 import { WheelTurns } from './wheel.js'
+import { sideways } from './sideways.js'
 import { FlowView } from './flow.js'
 import { layoutOptions } from './pages.js'
 import { MARGINS, GAPS, nearest } from './defaults.js'
@@ -206,6 +207,8 @@ export class Books {
     this.docs.clear()
     const view = this.scrolled ? new FlowView() : document.createElement('foliate-view')
     this.el.replaceChildren(view.node ?? view)
+    // the view for turned pages has its own swipes
+    if (this.scrolled) sideways(view.node)
     this.view = view
     view.addEventListener('relocate', (e) => view === this.view && this.relocated(e.detail))
     view.addEventListener('load', (e) => view === this.view && this.loaded(e.detail))
@@ -373,6 +376,7 @@ export class Books {
     doc.addEventListener('keydown', (e) => {
       if (this.key(e) || this.shell.passKey(e)) e.preventDefault()
     })
+    if (this.scrolled) sideways(doc)
     const frame = doc.defaultView?.frameElement
     // the page's own listeners (menus placed at the pointer, closed by a press) hear the pointer over the book's frames too
     const pass = (e) => {

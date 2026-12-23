@@ -1,6 +1,7 @@
 // The pages of an archive as thumbnails, in cells, justified rows or columns, as Curio's own grid lays items out: for galleries more than for reading.
 // Only the cells near the view are in the page, each asked for at the size it shows at, nearest first; the pictures far away are let go.
 import { thumbs, sizeToAsk } from './layout.js'
+import { sideways } from './sideways.js'
 
 const AT_ONCE = 6
 const MOUNTED_SCREENS = 1.5
@@ -33,6 +34,7 @@ export class Grid {
     this.view.addEventListener('scroll', () => this.queueDraw(), { passive: true })
     this.view.addEventListener('wheel', (e) => this.wheel(e), { passive: false })
     this.view.addEventListener('click', (e) => this.click(e))
+    sideways(this.view)
     this.view.addEventListener('contextmenu', (e) => this.context(e))
     this.ro = new ResizeObserver(() => this.shown && this.layout())
     this.ro.observe(this.view)

@@ -4,6 +4,12 @@ const STILL_PX = 10
 // a click may still follow the finger that was held
 const AFTER_MS = 400
 
+const SWIPE_PX = 70
+// a short quick flick counts as a swipe too, in px per ms
+const FLICK = 0.45
+/** Whether a finger that went `d` px in `ms` swiped. */
+export const swiped = (d, ms) => Math.abs(d) > SWIPE_PX || (Math.abs(d) > STILL_PX && Math.abs(d) / ms > FLICK)
+
 // one fading out has closed already
 const OPEN = ':not(.p-anchored-overlay-leave-active)'
 /** What floats over the page and goes away with Escape or a press beside it: menus, popups and lists. */

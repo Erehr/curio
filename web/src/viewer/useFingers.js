@@ -1,12 +1,10 @@
 // Fingers on an opened picture, video or song: two zoom a picture and one moves it while it is larger than the stage; otherwise a swipe goes to the next or previous item, down closes and up shows the Inspector on a phone.
 import { computed, onBeforeUnmount, reactive } from 'vue'
 import { S } from '../app/state.js'
+import { swiped } from '../shared/touch.js'
 import { V, atFit, closeViewer, fit, isPicture, isPlayer, overflows, panTo, step, zoomAround, zoomFromPercent } from './viewerControls.js'
 
 const STILL_PX = 10
-const SWIPE_PX = 70
-// a short quick flick counts as a swipe too, in px per ms
-const FLICK = 0.45
 const TAP_MS = 300
 // from one lift to the next
 const DOUBLE_MS = 350
@@ -85,7 +83,7 @@ export function useFingers({ fromMiddle }) {
     if (e.type !== 'pointerup') return rest()
     const d = mode === 'x' ? swipe.x : swipe.y
     const ms = performance.now() - start.at
-    const far = Math.abs(d) > SWIPE_PX || (Math.abs(d) > STILL_PX && Math.abs(d) / ms > FLICK)
+    const far = swiped(d, ms)
     if (mode === 'x' && far) return slideTo(d < 0 ? 1 : -1)
     if (mode === 'y' && far) {
       if (d > 0) return closeViewer()

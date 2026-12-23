@@ -16,6 +16,7 @@
 // The surface decides which pages are filled, the ones needed soonest first, a few at once, and lets them go again past a memory budget, furthest first.
 import { S } from '../app/state.js'
 import { WheelTurns } from './wheel.js'
+import { sideways } from './sideways.js'
 import { spreads, spreadOfPage, column, pageWidth, rowAt, rowsIn, pageAnchor, scrollForPage } from './layout.js'
 
 const AT_ONCE = 4
@@ -55,6 +56,17 @@ export class Surface {
     this.view.addEventListener('scroll', () => this.scrolled(), { passive: true })
     this.view.addEventListener('wheel', (e) => this.wheel(e), { passive: false })
     this.view.addEventListener('pointerdown', (e) => this.down(e))
+    // a swipe turns a page no wider than the view, as in a book of text; one zoomed in moves under the finger and stops at its edge
+    const turns = () => !this.opts.continuous && this.stripW <= this.W
+    this.finger = {
+      free: (dx) => (dx > 0 ? this.view.scrollLeft <= 1 : this.view.scrollLeft >= this.stripW - this.W - 1),
+      move: (dx) => turns() && (this.strip.style.transform = `translateX(${dx}px)`),
+      end: (dx) => {
+        this.strip.style.transform = ''
+        if (dx && turns()) this.turn(dx < 0 !== this.opts.rtl ? 1 : -1)
+      },
+    }
+    sideways(this.view, this.finger)
     this.view.addEventListener('contextmenu', (e) => e.preventDefault())
     this.view.addEventListener('dblclick', (e) => e.target.closest?.(OWN_POINTER) || this.setZoom(1))
     this.ro = new ResizeObserver(() => this.relayout())
@@ -597,6 +609,8 @@ export class Surface {
       const dy = ev.clientY - start.y
       if (!moved && Math.hypot(dx, dy) < 5) return
       moved = true
+      // under a finger the browser scrolls
+      if (e.pointerType === 'touch') return
       if (e.button === 2) {
         this.setZoom(start.zoom * 2 ** (-dy / DRAG_DOUBLING_PX), start.x - r.left, start.y - r.top)
       } else {
