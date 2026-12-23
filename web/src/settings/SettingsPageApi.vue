@@ -40,8 +40,12 @@ function toggleIn(list, v, on) {
   if (on && i < 0) list.push(v)
   if (!on && i >= 0) list.splice(i, 1)
 }
+// a second click while the first is on its way would make another token
+const saving = ref(false)
 async function saveToken() {
   const f = tokenForm.value
+  if (!f || saving.value) return
+  saving.value = true
   try {
     const r = await call('api_token_op', { op: f.id ? 'update' : 'create', id: f.id, name: f.name, perms: f.perms, origins: f.origins.split(/\s+/).filter(Boolean), libraries: f.every ? [] : f.libraries })
     if (!f.id) newSecret.value = { name: r.token.name, secret: r.secret }
@@ -49,6 +53,8 @@ async function saveToken() {
     appCfg.value = await call('app_config', { set: null })
   } catch (e) {
     toast(errorText(e), 'error')
+  } finally {
+    saving.value = false
   }
 }
 function deleteToken(token) {
@@ -163,7 +169,7 @@ async function copyAs(text, msg) {
             <span class="s-desc">{{ $t('settings.api.tokens.librariesHint') }}</span>
           </div>
           <div class="s-actions right-actions">
-            <Button :label="tokenForm.id ? $t('common.save') : $t('settings.api.tokens.make')" size="small" :disabled="!tokenForm.perms.length || (!tokenForm.every && !tokenForm.libraries.length)" @click="saveToken" />
+            <Button :label="tokenForm.id ? $t('common.save') : $t('settings.api.tokens.make')" size="small" :disabled="saving || !tokenForm.perms.length || (!tokenForm.every && !tokenForm.libraries.length)" @click="saveToken" />
             <Button :label="$t('common.cancel')" size="small" severity="secondary" @click="tokenForm = null" />
           </div>
         </div>

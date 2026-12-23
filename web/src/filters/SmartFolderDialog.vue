@@ -92,13 +92,20 @@ onBeforeUnmount(() => {
   valSeq++
   clearTimeout(vTimer)
 })
+// a second click while the first is on its way would make another folder
+const saving = ref(false)
 async function saveSmart() {
   const s = sf.value
   const q = sfQuery.value
-  if (!s.name.trim() || unfilled.value || sfError.value) return
+  if (saving.value || !s?.name.trim() || unfilled.value || sfError.value) return
   const groupMin = s.groupBy ? (s.groupMin || 0) : 0
-  if (s.id) await edit.smart('update', { id: s.id, name: s.name, query: q, groupBy: s.groupBy || '', groupMin })
-  else await edit.smart('create', { name: s.name, query: q, parent: s.parent, groupBy: s.groupBy || '', groupMin })
+  saving.value = true
+  try {
+    if (s.id) await edit.smart('update', { id: s.id, name: s.name, query: q, groupBy: s.groupBy || '', groupMin })
+    else await edit.smart('create', { name: s.name, query: q, parent: s.parent, groupBy: s.groupBy || '', groupMin })
+  } finally {
+    saving.value = false
+  }
   S.dialogs.smart = null
   if (s.id && (S.scope.kind === 'smart' || S.scope.kind === 'smartBucket') && S.scope.id === s.id) requestSearch()
 }
@@ -135,7 +142,7 @@ async function saveSmart() {
           <Tag v-if="!sfError && found != null" severity="info" :value="$t('filters.smart.found', { count: found, n: found.toLocaleString() }, found)" />
         </div>
         <div class="sf-foot-right">
-          <Button :label="$t('common.saveChanges')" @click="saveSmart" :disabled="!!sfError || unfilled" />
+          <Button :label="$t('common.saveChanges')" @click="saveSmart" :disabled="saving || !!sfError || unfilled" />
           <Button :label="$t('common.cancel')" severity="secondary" @click="S.dialogs.smart = null" />
         </div>
       </div>
