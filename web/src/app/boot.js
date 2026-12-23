@@ -20,7 +20,7 @@ import { edit } from '../library/edits.js'
 import { dropGoneViews, watchWindowShape, shownL } from '../layout/arrangement.js'
 import { cardFieldsFor } from '../display/listColumns.js'
 import { loadThemeFile, refreshTheme } from './appearance.js'
-import { pickUpUi, openPrefs, withLibraryUi, sendUi, loadUi, receiveUi, WINDOW_ID, markReceived } from './preferences.js'
+import { pickUpUi, saveWaiting, openPrefs, withLibraryUi, sendUi, loadUi, receiveUi, WINDOW_ID, markReceived } from './preferences.js'
 import { refreshSidebar, refreshSidebarSoon, clearRootDirs } from '../sidebar/sidebar.js'
 import { refreshLibraries, openLibrary, saveLinks, addBrought, addPaths, folderShown, pollStatus } from '../library/lifecycle.js'
 import { refreshDownloads, refreshDownloadThumbs, claimPageDownloads, notifyPageCancel } from '../tools/downloads.js'
@@ -33,6 +33,7 @@ window.addEventListener('focus', async () => {
   // shortcuts of Actions may have been changed in Settings
   if (S.libOpen && !S.prefsWindow) loadActions()
 })
+window.addEventListener('blur', saveWaiting)
 
 /** The library opened with problems (damaged database, rejected restore): say so, offer the backups. */
 function offerRestore(problems) {

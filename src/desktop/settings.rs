@@ -7,6 +7,7 @@ use tauri::Emitter;
 use crate::core::api;
 use crate::core::library::{changes::Changed, settings::LibrarySettings, changes::Parts};
 use crate::core::system::app_dirs::config_dir;
+use crate::core::system::filesystem;
 use crate::desktop::api_host::token_json;
 use crate::desktop::api_host::claim_api_port;
 use crate::core::config::load_config;
@@ -14,6 +15,7 @@ use crate::desktop::media::media_engine_info;
 
 /// The window settings as this process last read or wrote them; another library's process may have saved others since.
 static UI_SEEN: Mutex<Option<String>> = Mutex::new(None);
+const WAIT: std::time::Duration = std::time::Duration::from_secs(10);
 
 #[tauri::command]
 pub(super) async fn ui_settings_load() -> Option<String> {
@@ -29,13 +31,16 @@ pub(super) async fn ui_settings_load() -> Option<String> {
 /// The window settings when another process saved them since this one last read or wrote them, with the ones it had then, so a window can take only what changed.
 #[tauri::command]
 pub(super) async fn ui_settings_changed() -> R<Option<serde_json::Value>> {
-    let mut seen = UI_SEEN.lock();
-    let Some(text) = read_ui_settings() else { return Ok(None) };
+    Ok(saved_elsewhere(&mut UI_SEEN.lock()))
+}
+
+fn saved_elsewhere(seen: &mut Option<String>) -> Option<serde_json::Value> {
+    let text = read_ui_settings()?;
     if seen.as_deref() == Some(text.as_str()) {
-        return Ok(None);
+        return None;
     }
     let base = seen.replace(text.clone());
-    Ok(Some(serde_json::json!({ "text": text, "base": base })))
+    Some(serde_json::json!({ "text": text, "base": base }))
 }
 
 pub(crate) fn read_ui_settings() -> Option<String> {
@@ -57,12 +62,19 @@ pub(super) fn adopt_window_theme_file() {
     });
 }
 
+/// Saves the window settings, unless another process saved others meanwhile: those come back as from `ui_settings_changed`, for the window to put its own changes on top and save again.
 #[tauri::command]
-pub(super) async fn ui_settings_save(json: String) -> R<()> {
+pub(super) async fn ui_settings_save(json: String) -> R<Option<serde_json::Value>> {
     let mut seen = UI_SEEN.lock();
-    crate::core::system::filesystem::write_whole(&config_dir().join("ui-settings.json"), json.as_bytes()).map_err(|e| e.to_string())?;
+    let dir = config_dir();
+    // two processes saving at the same moment would both find nothing new, and one would write over the other
+    let _one = filesystem::lock_for_change(&dir.join("ui-settings.json.lock"), WAIT).map_err(|_| "Settings not saved: another Curio window is still changing them")?;
+    if let Some(others) = saved_elsewhere(&mut seen) {
+        return Ok(Some(others));
+    }
+    filesystem::write_whole(&dir.join("ui-settings.json"), json.as_bytes()).map_err(|e| e.to_string())?;
     *seen = Some(json);
-    Ok(())
+    Ok(None)
 }
 
 /// The window material saved in the UI settings, so a new window starts with it instead of waiting for its page.

@@ -138,9 +138,9 @@ function writeUi() {
   saveTimer = null
   const raw = toRaw(S.ui)
   const nextStored = buildStoredUi(raw)
+  const jobs = [writeShared(nextStored, usedBase)]
   storedUi = nextStored
   usedBase = clone(liveSharedOf(raw))
-  const jobs = [call('ui_settings_save', { json: JSON.stringify(toFile(nextStored)) })]
   if (raw.sharedLayout && S.libOpen) {
     const nextLib = buildStoredLib(raw)
     const libFile = toFile(nextLib)
@@ -153,6 +153,21 @@ function writeUi() {
     }
   }
   return Promise.all(jobs.map((p) => p.catch(() => {})))
+}
+
+/** `base`: the settings here as they were last saved or read. */
+async function writeShared(stored, base) {
+  const others = await call('ui_settings_save', { json: JSON.stringify(toFile(stored)) })
+  if (!others) return
+  // another library's window saved first, and nothing was written: what changed here since goes on top of that
+  usedBase = base
+  await takeSaved(others)
+  await writeUi()
+}
+
+/** Saves what waits to be saved now: another library's window may be coming to the front. */
+export function saveWaiting() {
+  if (saveTimer) writeUi()
 }
 
 /** These settings with the open library's own layout in the shared one's place, while each library keeps one; one it hasn't got yet starts as the shared one. */
@@ -174,39 +189,50 @@ export async function withLibraryUi(ui) {
 // the shape of this window's own main window, never another's
 const OWN_UI = ['aspect']
 
-/** The settings another library's window saved since this program last read or wrote them, taken when this window comes to the front: only those that changed, so its next save doesn't put the old ones back and changes made here stay. */
+/** The settings another library's window saved since this program last read or wrote them, taken when this window comes to the front. */
 export async function pickUpUi() {
   if (!S.ready || saveTimer) return
-  const got = await call('ui_settings_changed').catch(() => null)
-  if (!got) return
-  let file, base
+  const others = await call('ui_settings_changed').catch(() => null)
+  if (others) await takeSaved(others)
+}
+
+/** Takes what another library's window changed in the settings file (`text`, before that `base`). Changes made here and not saved yet stay on top. */
+async function takeSaved({ text, base }) {
+  let file, before
   try {
-    file = fromFile(JSON.parse(got.text))
-    base = got.base ? fromFile(JSON.parse(got.base)) : {}
+    file = fromFile(JSON.parse(text))
+    before = base ? fromFile(JSON.parse(base)) : {}
   } catch {
     return
   }
-  const changed = [...new Set([...Object.keys(file), ...Object.keys(base)])].filter((k) => !OWN_UI.includes(k) && !sameValue(file[k], base[k]))
+  const own = Object.fromEntries(OWN_UI.filter((k) => storedUi && k in storedUi).map((k) => [k, storedUi[k]]))
+  storedUi = { ...clone(file), ...own }
+  const merged = buildStoredUi(toRaw(S.ui))
+  // as saved, without the changes made here: another window may save again before they are
+  usedBase = clone(liveSharedOf(mergeUi(storedUi)))
+  const changed = [...new Set([...Object.keys(file), ...Object.keys(before)])].filter((k) => !OWN_UI.includes(k) && !sameValue(file[k], before[k]))
   if (!changed.length) return
   const next = { ...toRaw(S.ui) }
   // the switch for a layout in each library, turned on or off there: the file holds the layout every library shares
-  const flipped = changed.includes('layoutPerLibrary') && !!file.layoutPerLibrary !== !!next.layoutPerLibrary
-  if (flipped && file.layoutPerLibrary) next.sharedLayout = libraryUi(file)
+  const flipped = changed.includes('layoutPerLibrary') && !!merged.layoutPerLibrary !== !!next.layoutPerLibrary
+  if (flipped && merged.layoutPerLibrary) next.sharedLayout = libraryUi(merged)
   else if (flipped) {
     delete next.sharedLayout
-    for (const k of LIBRARY_UI) next[k] = file[k]
+    for (const k of LIBRARY_UI) next[k] = merged[k]
   }
   for (const k of changed) {
-    if (LIBRARY_UI.includes(k) && next.sharedLayout) next.sharedLayout = { ...next.sharedLayout, [k]: file[k] }
-    else if (k in file) next[k] = file[k]
+    if (LIBRARY_UI.includes(k) && next.sharedLayout) next.sharedLayout = { ...next.sharedLayout, [k]: merged[k] }
+    else if (k in merged) next[k] = merged[k]
     else delete next[k]
   }
-  const ui = flipped && file.layoutPerLibrary ? await withLibraryUi(mergeUi(next)) : mergeUi(next)
-  // a change made here meanwhile wins
-  if (saveTimer) return
-  const own = Object.fromEntries(OWN_UI.filter((k) => storedUi && k in storedUi).map((k) => [k, storedUi[k]]))
-  storedUi = { ...clone(file), ...own }
-  usedBase = clone(liveSharedOf(ui))
+  const waiting = saveTimer
+  const ui = flipped && merged.layoutPerLibrary ? await withLibraryUi(mergeUi(next)) : mergeUi(next)
+  // a change made here meanwhile wins, and what the other window changed is kept in the file
+  if (saveTimer !== waiting) {
+    storedUi = merged
+    usedBase = clone(liveSharedOf(toRaw(S.ui)))
+    return
+  }
   S.ui = ui
   sendUi()
   refreshTheme()
