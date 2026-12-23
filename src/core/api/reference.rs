@@ -103,7 +103,7 @@ interface Page<T> {
 }
 
 /** New items, or `queued` when adding them took longer than the call waits. */
-type Added = { success: true; ids: string[]; errors: string[]; handed?: { url: string; plugin: string; handler: string }[] } | { success: true; queued: true };
+type Added = { success: true; ids: string[]; errors: string[]; refused?: string[]; handed?: { url: string; plugin: string; handler: string }[] } | { success: true; queued: true; errors?: string[]; refused?: string[]; handed?: { url: string; plugin: string; handler: string }[] };
 
 interface Folder {
   id: number;

@@ -287,7 +287,7 @@ async function submit(probe = false) {
     const text = urlText.value
     const sent = await enqueueLinks({ urls: [...urls.value], folder: folder.value, tags: tags.value, mode: mode.value, probe: probe && mode.value !== 'link' })
     // what couldn't be added, or was typed meanwhile, stays
-    if (sent && urlText.value === text) urlText.value = ''
+    if (sent && urlText.value === text) urlText.value = (sent.refused || []).join('\n')
   } finally {
     sending.value = false
   }

@@ -156,7 +156,7 @@ Download remote images or files into managed storage, or save web pages as `.url
 }
 ```
 
-**Events and errors** Emits [`items.added`](../events/items.md#items-added). Individual download failures appear in `errors[]` rather than aborting the whole batch.
+**Events and errors** Emits [`items.added`](../events/items.md#items-added). Individual download failures appear in `errors[]` rather than aborting the whole batch. URLs that aren't taken at all are also listed in `refused[]`, even when the call answers `queued: true`.
 
 ---
 

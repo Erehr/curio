@@ -587,8 +587,8 @@ fn link_checked(db: &mut Db, paths: &crate::core::library::paths::LibraryPaths, 
     Ok((Some(crate::core::import::import_link_with_thumb(db, paths, url, title, folder, style, thumb)?), of))
 }
 
-/// Addresses plugins take over go to them: a program runs with them, or the plugin's page opens in the window with them in `plugin.run`. Answers the addresses left, what was handed over and what couldn't be.
-fn hand_over(c: &Ctx, urls: Vec<String>, place: &Placing) -> Result<(Vec<String>, Vec<Value>, Vec<String>), ApiError> {
+/// Addresses plugins take over go to them: a program runs with them, or the plugin's page opens in the window with them in `plugin.run`. Answers the addresses left, what was handed over and what couldn't be, each with why.
+fn hand_over(c: &Ctx, urls: Vec<String>, place: &Placing) -> Result<(Vec<String>, Vec<Value>, Vec<(String, String)>), ApiError> {
     let contrib = with_library(c.host, |lib| Ok(lib.contributions()))?;
     let mut groups: Vec<(String, crate::core::plugins::manifest::UrlDecl, Vec<String>)> = Vec::new();
     let mut rest = Vec::new();
@@ -607,11 +607,11 @@ fn hand_over(c: &Ctx, urls: Vec<String>, place: &Placing) -> Result<(Vec<String>
             Some(opens) => match c.host.window("plugin.open", json!({ "plugin": plugin, "opens": opens, "run": { "handler": h.id, "urls": list, "place": place.json() } }), false) {
                 Some(Ok(_)) => true,
                 Some(Err(e)) => {
-                    errors.extend(list.iter().map(|u| format!("{u}: {}", e.message)));
+                    errors.extend(list.iter().map(|u| (u.clone(), format!("{u}: {}", e.message))));
                     false
                 }
                 None => {
-                    errors.extend(list.iter().map(|u| format!("{u}: {} opens it in a window, and this library has none open", h.title)));
+                    errors.extend(list.iter().map(|u| (u.clone(), format!("{u}: {} opens it in a window, and this library has none open", h.title))));
                     false
                 }
             },
@@ -701,9 +701,10 @@ fn add_urls_once(c: &Ctx, p: UrlsParams, req: Option<crate::core::api::requests:
     }
     // a downloader's program would take anything else for one of its options
     let (urls, wrong): (Vec<String>, Vec<String>) = p.urls.into_iter().partition(|u| crate::core::import::links::check_web_url(u).is_ok());
-    let wrong: Vec<String> = wrong.into_iter().map(|u| format!("{u} isn't a web address")).collect();
+    // the addresses that aren't taken, each with why
+    let wrong: Vec<(String, String)> = wrong.into_iter().map(|u| (u.clone(), format!("{u} isn't a web address"))).collect();
     if urls.is_empty() {
-        return Err(bad(wrong.join("; ")));
+        return Err(bad(wrong.into_iter().map(|(_, why)| why).collect::<Vec<_>>().join("; ")));
     }
     let (entries, handed, mut refused) = if let Some(forced) = p.downloader.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
         let contrib = with_library(c.host, |lib| Ok(lib.contributions()))?;
@@ -735,11 +736,12 @@ fn add_urls_once(c: &Ctx, p: UrlsParams, req: Option<crate::core::api::requests:
         (urls.into_iter().map(|u| (u, None)).collect(), vec![], vec![])
     };
     refused.splice(0..0, wrong);
+    let (refused, why): (Vec<String>, Vec<String>) = refused.into_iter().unzip();
     if entries.is_empty() {
         if handed.is_empty() {
-            return Err(ApiError::new("failed", refused.join("; ")));
+            return Err(ApiError::new("failed", why.join("; ")));
         }
-        return Ok(json!({ "success": true, "ids": [], "errors": refused, "handed": handed }));
+        return Ok(json!({ "success": true, "ids": [], "errors": why, "refused": refused, "handed": handed }));
     }
     folders_exist(c, &p.place.folders)?;
     crate::core::api::operations::item_edits::check_plugin_fields(c, p.place.fields.as_ref())?;
@@ -785,8 +787,9 @@ fn add_urls_once(c: &Ctx, p: UrlsParams, req: Option<crate::core::api::requests:
     let mut out = if p.wait.unwrap_or(true) && !has_plugin_dl && !p.probe { rx.recv_timeout(URL_WAIT).unwrap_or(Ok(queued))? } else { queued };
     if !handed.is_empty() || !refused.is_empty() {
         let mut errors = out["errors"].as_array().cloned().unwrap_or_default();
-        errors.extend(refused.into_iter().map(Value::String));
+        errors.extend(why.into_iter().map(Value::String));
         out["errors"] = json!(errors);
+        out["refused"] = json!(refused);
         out["handed"] = json!(handed);
     }
     Ok(out)

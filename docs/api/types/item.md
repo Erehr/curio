@@ -166,16 +166,21 @@ type Added =
       success: true;
       ids: string[];
       errors: string[];
+      refused?: string[];
       handed?: { url: string; plugin: string; handler: string }[];
     }
   | {
       success: true;
       queued: true;
+      errors?: string[];
+      refused?: string[];
+      handed?: { url: string; plugin: string; handler: string }[];
     };
 ```
 
 - **`ids`**: Stable UUIDs of created items.
 - **`errors`**: Per-item error strings for URLs or files that failed in a multi-item batch.
+- **`refused`**: The URLs in `urls` that `item.add.fromUrls` didn't take, as they were sent. `errors` says why. Absent when it took all of them.
 - **`handed`**: Present when an enabled plugin URL handler claimed one or more URLs.
 - **`queued`**: Set to `true` when `wait: false` or when processing exceeded the synchronous wait timeout. Follow [`items.added`](../events/items.md#items-added) with your `requestId`.
 - **`duplicates`** *(runtime only)*: Returned by `item.add.fromUrls` and `item.add.fromBytes` when `onDuplicate` is `skip` or `tell` and matches exist. Entries use `{ id, of }` when kept or `{ of, skipped: true }` when skipped; not declared in `curio.d.ts`.
