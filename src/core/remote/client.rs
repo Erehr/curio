@@ -38,7 +38,11 @@ use tokio_util::sync::CancellationToken;
 use tower_service::Service;
 
 use crate::core::api::ApiError;
-use crate::core::remote::network::{self, id_ok, Computer, Shared};
+use crate::core::remote::away::{self, Away};
+use crate::core::remote::copies::too_old;
+use crate::core::remote::network::{self, id_ok, Computer, Place, Shared};
+use crate::core::remote::opened::{Later, Opening};
+use crate::core::remote::replica::Replica;
 use crate::core::remote::router::{back, text, wants_websocket, CONTRACT, DOOR, NOT_PASSED, PREFIX};
 use crate::core::remote::{sharing, tls};
 use crate::core::said::Said;
@@ -52,12 +56,20 @@ const HELLO: Duration = Duration::from_secs(8);
 const FIRST: Duration = Duration::from_millis(1200);
 /// How long a computer that wasn't found counts as such, so what a window asks together doesn't search one after another.
 const NOT_FOUND: Duration = Duration::from_secs(2);
+/// How long a window waits for a computer whose library has a copy here before that answers, and how often it is looked for from then on.
+const PATIENCE: Duration = Duration::from_secs(3);
+const LOOK_AGAIN: Duration = Duration::from_secs(5);
 /// A computer that went to sleep or left the network is noticed after this long without a word.
 const QUIET: Duration = Duration::from_secs(10);
 const QUIET_AGAIN: Duration = Duration::from_secs(5);
 /// Bodies up to this size are kept to be sent again; larger ones pass through as they come.
 const KEPT_BODY: usize = 1 << 20;
 const MAX_ANSWER: usize = 4 << 20;
+/// How long an answer to this process itself may take to begin, and then to go on: the other computer may have a large database to read first.
+const BEGINS: Duration = Duration::from_secs(120);
+const GOES_ON: Duration = Duration::from_secs(30);
+/// The most of an answer held in memory.
+const MOST_HELD: usize = 64 << 20;
 
 /// What answers here and asks there. It lives as long as the process, so a connection one window made serves the next.
 pub(crate) fn runtime() -> &'static tokio::runtime::Runtime {
@@ -287,13 +299,15 @@ pub(crate) struct Link {
     /// Where it answered last, until it doesn't.
     at: Mutex<Option<String>>,
     finding: tokio::sync::Mutex<Option<(Instant, ApiError)>>,
+    /// Set while copies answer for the computer; ended once it is back.
+    away: Mutex<Option<CancellationToken>>,
     /// Ends what is open through this link.
     over: CancellationToken,
 }
 
 impl Link {
     pub(crate) fn new(computer: &Computer) -> Arc<Link> {
-        Arc::new(Link { client: caller(Some(computer.fingerprint.clone())), computer: Mutex::new(computer.clone()), at: Mutex::new(None), finding: Default::default(), over: CancellationToken::new() })
+        Arc::new(Link { client: caller(Some(computer.fingerprint.clone())), computer: Mutex::new(computer.clone()), at: Mutex::new(None), finding: Default::default(), away: Default::default(), over: CancellationToken::new() })
     }
 
     /// The address it answers on now. A new or returned one is found by asking all that are known.
@@ -348,6 +362,38 @@ impl Link {
         });
     }
 
+    /// The same for what the library's copy here can do instead: after `PATIENCE` it counts as away.
+    pub(crate) async fn reach_soon(&self) -> Result<String, ApiError> {
+        tokio::time::timeout(PATIENCE, self.reach()).await.unwrap_or_else(|_| Err(Unfound::Silent.about(&self.name())))
+    }
+
+    fn away(&self) -> Option<CancellationToken> {
+        self.away.lock().clone()
+    }
+
+    /// The computer can't be reached: copies of its libraries answer from now on, until it is found again.
+    fn go_away(self: &Arc<Link>) -> CancellationToken {
+        let mut away = self.away.lock();
+        if let Some(back) = &*away {
+            return back.clone();
+        }
+        let back = CancellationToken::new();
+        *away = Some(back.clone());
+        let (link, found) = (self.clone(), back.clone());
+        tokio::spawn(async move {
+            while !link.over.is_cancelled() {
+                tokio::time::sleep(LOOK_AGAIN).await;
+                if link.reach().await.is_ok() {
+                    *link.away.lock() = None;
+                    found.cancel();
+                    return;
+                }
+            }
+            found.cancel();
+        });
+        back
+    }
+
     fn lost(&self, at: &str) {
         let mut now = self.at.lock();
         if now.as_deref() == Some(at) {
@@ -376,6 +422,73 @@ impl Link {
             }
         }
         unreachable!("the second try answers either way")
+    }
+
+    /// The answer to a request of this process's own, once it has begun; one that isn't a success is an error. What didn't leave, or only reads, is asked once more after the computer was looked for again.
+    pub(super) async fn begin(&self, method: Method, path: &str, body: Option<Value>, headers: &[(HeaderName, String)]) -> Result<Response, ApiError> {
+        let (name, token) = (self.name(), self.computer.lock().token.clone());
+        for again in [true, false] {
+            let at = self.reach().await?;
+            let mut req = Request::builder().method(method.clone()).uri(format!("{at}{PREFIX}{path}")).header(header::AUTHORIZATION, format!("Bearer {token}"));
+            for (k, v) in headers {
+                req = req.header(k, v);
+            }
+            if body.is_some() {
+                req = req.header(header::CONTENT_TYPE, "application/json");
+            }
+            let req = req.body(body.as_ref().map_or(Body::empty(), |b| Body::from(b.to_string()))).map_err(|e| e.to_string())?;
+            let sent = tokio::time::timeout(BEGINS, self.client.request(req)).await;
+            let e = match sent {
+                Ok(Ok(res)) if res.status().is_success() => return Ok(res.map(Body::new)),
+                Ok(Ok(res)) if res.status() == StatusCode::UNAUTHORIZED => return Err(signed_out(&name)),
+                Ok(Ok(res)) => {
+                    let status = res.status();
+                    let said: Value = axum::body::to_bytes(Body::new(res.into_body()), MAX_ANSWER).await.ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+                    // an address an older Curio doesn't have is answered without a word
+                    let code = said["code"].as_str().unwrap_or(if status == StatusCode::NOT_FOUND { "missing" } else { "failed" });
+                    return Err(ApiError { code: code.into(), message: said["message"].as_str().map_or_else(|| format!("{name} answered {status}"), String::from), said: vec![] });
+                }
+                Ok(Err(e)) => unsent(&e, &name),
+                Err(_) => Unfound::Silent.about(&name),
+            };
+            self.lost(&at);
+            if !again {
+                return Err(e);
+            }
+        }
+        unreachable!("the second try answers either way")
+    }
+
+    /// The next part of an answer that has begun; none at its end.
+    pub(super) async fn go_on(&self, parts: &mut axum::body::BodyDataStream) -> Result<Option<Bytes>, ApiError> {
+        match tokio::time::timeout(GOES_ON, parts.next()).await {
+            Ok(None) => Ok(None),
+            Ok(Some(Ok(part))) => Ok(Some(part)),
+            _ => Err(Unfound::Silent.about(&self.name())),
+        }
+    }
+
+    /// A whole answer.
+    async fn whole(&self, method: Method, path: &str, body: Option<Value>) -> Result<Bytes, ApiError> {
+        let mut parts = self.begin(method, path, body, &[]).await?.into_body().into_data_stream();
+        let mut all = Vec::new();
+        while let Some(part) = self.go_on(&mut parts).await? {
+            if all.len() + part.len() > MOST_HELD {
+                return Err(ApiError::from(format!("{} answered with more than was asked for", self.name())));
+            }
+            all.extend_from_slice(&part);
+        }
+        Ok(all.into())
+    }
+
+    /// The same, waited for on a thread that may stand still.
+    pub(super) fn wait_for(&self, method: Method, path: &str, body: Option<Value>) -> Result<Bytes, ApiError> {
+        runtime().block_on(self.whole(method, path, body))
+    }
+
+    pub(super) async fn answer(&self, method: Method, path: &str, body: Option<Value>) -> Result<Value, ApiError> {
+        let got = self.whole(method, path, body).await.map_err(|e| if e.code == "missing" { too_old(&self.name()) } else { e })?;
+        serde_json::from_slice(&got).map_err(|e| e.to_string().into())
     }
 
     /// Saves the file at `path` in `folder`, under the name it has there or the next free one.
@@ -524,16 +637,20 @@ pub(crate) async fn pair(met: Met, code: &str) -> Result<Computer, ApiError> {
     let mut new = Computer::new(there.id, there.name, fingerprint, worth_keeping(&met.address, addresses));
     (new.token, new.device) = (token, device);
     new.libraries = Link::new(&new).libraries().await?;
-    let saved = new.clone();
-    let before = tokio::task::spawn_blocking(move || {
+    let saved = tokio::task::spawn_blocking(move || {
         network::change(|n| {
-            let before = n.computers.iter().position(|c| c.id == saved.id).map(|i| n.computers.remove(i));
-            n.computers.push(saved);
-            Ok(before)
+            let before = n.computers.iter().position(|c| c.id == new.id).map(|i| n.computers.remove(i));
+            if let Some(before) = &before {
+                let there = std::mem::replace(&mut new.libraries, before.libraries.clone());
+                new.shares(there);
+            }
+            n.computers.push(new.clone());
+            Ok((before, new))
         })
     });
+    let (before, new) = saved.await.map_err(|e| e.to_string())??;
     // the sign-in it had before is of no more use there
-    if let Some(old) = before.await.map_err(|e| e.to_string())?? {
+    if let Some(old) = before {
         tokio::spawn(async move { Link::new(&old).leave().await });
     }
     Ok(new)
@@ -557,8 +674,11 @@ struct Rooms {
     links: Mutex<HashMap<String, Arc<Link>>>,
     /// The computer whose library is open.
     current: Mutex<Option<String>>,
+    /// The copies that answered for a computer that is away, by library.
+    copies: Mutex<HashMap<(String, String), Arc<Away>>>,
     /// Files of this computer the window may read to send them, by the drop or paste that brought them.
     files: Mutex<HashMap<String, Arc<Vec<OwnFile>>>>,
+    later: Arc<Later>,
 }
 
 /// The most of a file read at once; the window asks for less (web/src/library/uploads.js).
@@ -609,7 +729,7 @@ impl Door {
         listener.set_nonblocking(true).map_err(|e| e.to_string())?;
         let port = listener.local_addr().map_err(|e| e.to_string())?.port();
         let origin = HeaderValue::from_str(&format!("http://127.0.0.1:{port}")).map_err(|e| e.to_string())?;
-        let rooms = Arc::new(Rooms { secret, origin, links: Default::default(), current: Default::default(), files: Default::default() });
+        let rooms = Arc::new(Rooms { secret, origin, links: Default::default(), current: Default::default(), copies: Default::default(), files: Default::default(), later: Default::default() });
         let app = axum::Router::new()
             .route("/curio/page/{*path}", any(page))
             .route("/curio/ui/{*file}", get(kit))
@@ -649,6 +769,7 @@ impl Door {
     pub(crate) fn enter(&self, computer: Option<&str>) {
         *self.rooms.current.lock() = computer.map(String::from);
         self.rooms.files.lock().clear();
+        self.rooms.copies.lock().clear();
         self.rooms.links.lock().retain(|id, l| {
             let stays = Some(id.as_str()) == computer;
             if !stays {
@@ -686,7 +807,47 @@ async fn room(State(d): AtDoor, Path((secret, computer, _)): Path<(String, Strin
     let (Some(link), true) = (link, secret == d.secret) else { return StatusCode::NOT_FOUND.into_response() };
     let path = req.uri().path_and_query().map_or("", |p| p.as_str());
     let path = path.splitn(4, '/').nth(3).map(|p| format!("/{p}")).unwrap_or_default();
-    through(&d, &link, path, req).await
+    let of = path.split('?').next().and_then(|p| p.strip_prefix(PREFIX)?.strip_prefix("/l/")?.split_once('/')).filter(|(library, _)| id_ok(library)).map(|(library, what)| Asked { place: Place::new(&computer, &library.to_ascii_lowercase()), what: what.to_string() });
+    if let (Some(back), Some(of)) = (link.away(), &of) {
+        if let Some(copy) = d.copy(&link, &of.place).await {
+            return copy.answer(&of.what, req, back).await;
+        }
+    }
+    through(&d, &link, path, req, of).await
+}
+
+/// What a request asks of one library.
+struct Asked {
+    place: Place,
+    what: String,
+}
+
+impl Asked {
+    /// Whether it does no harm to ask it twice.
+    fn repeats(&self) -> bool {
+        self.what.strip_prefix("call/").is_some_and(away::repeats)
+    }
+}
+
+impl Rooms {
+    /// The copy of a library kept on this computer, when there is one.
+    async fn copy(&self, link: &Link, place: &Place) -> Option<Arc<Away>> {
+        let key = (place.computer.clone(), place.library.clone());
+        if let Some(copy) = self.copies.lock().get(&key) {
+            return Some(copy.clone());
+        }
+        let (place, computer) = (place.clone(), link.name());
+        let name = link.computer.lock().libraries.iter().find(|l| l.id == place.library).map(|l| l.name.clone()).unwrap_or_default();
+        let copy = tokio::task::spawn_blocking(move || Away::of(&place, &name, &computer)).await.ok()??;
+        self.copies.lock().insert(key, copy.clone());
+        Some(copy)
+    }
+
+    /// The copy that answers for a computer that wasn't found, from now on.
+    async fn instead(&self, link: &Arc<Link>, of: Option<&Asked>, why: &ApiError) -> Option<(Arc<Away>, CancellationToken)> {
+        let copy = self.copy(link, &of.filter(|_| why.code == "unreachable")?.place).await?;
+        Some((copy, link.go_away()))
+    }
 }
 
 /// A plugin's page. Its address says which device it is for, and with that whose it is.
@@ -695,7 +856,7 @@ async fn page(State(d): AtDoor, Path(path): Path<String>, req: Request) -> Respo
     let link = d.links.lock().values().find(|l| l.computer.lock().device == device && !device.is_empty()).cloned();
     let Some(link) = link else { return StatusCode::NOT_FOUND.into_response() };
     let path = req.uri().path_and_query().map_or("", |p| p.as_str()).to_string();
-    let mut res = through(&d, &link, path, req).await;
+    let mut res = through(&d, &link, path, req, None).await;
     let own = format!("frame-ancestors {}", d.origin.to_str().unwrap_or(""));
     let policy = text(res.headers(), header::CONTENT_SECURITY_POLICY).filter(|p| p.contains(&own)).and_then(|p| HeaderValue::from_str(&p.replace(&own, WINDOWS)).ok());
     if let Some(p) = policy {
@@ -709,7 +870,7 @@ async fn kit(State(d): AtDoor, req: Request) -> Response {
     let link = d.current.lock().as_ref().and_then(|c| d.links.lock().get(c).cloned());
     let Some(link) = link else { return StatusCode::NOT_FOUND.into_response() };
     let path = req.uri().path_and_query().map_or("", |p| p.as_str()).to_string();
-    through(&d, &link, path, req).await
+    through(&d, &link, path, req, None).await
 }
 
 /// The bytes from `from` up to `to` of a file of this computer; `409` once the file changed.
@@ -738,11 +899,11 @@ fn refuse(e: &ApiError) -> Response {
     (StatusCode::BAD_GATEWAY, Json(e)).into_response()
 }
 
-/// Passes a request on to the computer and its answer back. What only reads, or never left, is asked once more after the computer was looked for again.
-async fn through(d: &Rooms, link: &Link, path: String, req: Request) -> Response {
+/// Passes a request on to the computer and its answer back. What only reads, or never left, is asked once more after the computer was looked for again; without it the library's copy answers, when there is one (`of`).
+async fn through(d: &Rooms, link: &Arc<Link>, path: String, req: Request, of: Option<Asked>) -> Response {
     let websocket = wants_websocket(req.headers());
     let (mut asked, body) = req.into_parts();
-    let from_window = asked.extensions.remove::<OnUpgrade>().filter(|_| websocket);
+    let mut from_window = asked.extensions.remove::<OnUpgrade>().filter(|_| websocket);
     let small = text(&asked.headers, header::CONTENT_LENGTH).map_or(!asked.headers.contains_key(header::TRANSFER_ENCODING), |n| n.parse().is_ok_and(|n: usize| n <= KEPT_BODY));
     let (kept, mut streamed) = if small {
         let Ok(b) = axum::body::to_bytes(body, KEPT_BODY).await else { return StatusCode::BAD_REQUEST.into_response() };
@@ -751,10 +912,22 @@ async fn through(d: &Rooms, link: &Link, path: String, req: Request) -> Response
         (Bytes::new(), Some(body))
     };
     let token = link.computer.lock().token.clone();
+    let opening = match &of {
+        Some(of) => Opening::of(&of.place, &asked.method, &of.what, asked.uri.query()).await,
+        None => None,
+    };
+    let of = of.filter(|of| small && Replica::of(&of.place).state().is_some());
     for again in [small, false] {
-        let at = match link.reach().await {
+        let found = if of.is_some() { link.reach_soon().await } else { link.reach().await };
+        let at = match found {
             Ok(at) => at,
-            Err(e) => return refuse(&e),
+            Err(e) => {
+                let Some((copy, back)) = d.instead(link, of.as_ref(), &e).await else { return refuse(&e) };
+                if let Some(u) = from_window.take() {
+                    asked.extensions.insert(u);
+                }
+                return copy.answer(of.as_ref().map_or("", |o| &o.what), Request::from_parts(asked, Body::from(kept)), back).await;
+            }
         };
         let body = streamed.take().unwrap_or_else(|| Body::from(kept.clone()));
         let Ok(mut onward) = Request::builder().method(asked.method.clone()).uri(format!("{at}{path}")).body(body) else { return StatusCode::BAD_REQUEST.into_response() };
@@ -777,13 +950,27 @@ async fn through(d: &Rooms, link: &Link, path: String, req: Request) -> Response
         let Ok(bearer) = HeaderValue::from_str(&format!("Bearer {token}")) else { return StatusCode::BAD_REQUEST.into_response() };
         h.insert(header::AUTHORIZATION, bearer);
         h.insert(DOOR, d.origin.clone());
+        if let Some(o) = &opening {
+            o.ask(h);
+        }
         match link.client.request(onward).await {
             // said here, since only this end knows the computer by its name
             Ok(res) if res.status() == StatusCode::UNAUTHORIZED => return (StatusCode::UNAUTHORIZED, Json(signed_out(&link.name()))).into_response(),
-            Ok(res) => return back(res, from_window, link.over.clone()),
+            Ok(res) => {
+                if let (Some(o), StatusCode::NOT_MODIFIED) = (&opening, res.status()) {
+                    if let Some(here) = o.same(res.headers(), &asked.headers).await {
+                        return here;
+                    }
+                }
+                let res = back(res, from_window.take(), link.over.clone());
+                return match opening {
+                    Some(o) => o.keep(link, &d.later, res),
+                    None => res,
+                };
+            }
             Err(e) => {
                 link.lost(&at);
-                if !(again && (e.is_connect() || asked.method.is_safe())) {
+                if !(again && (e.is_connect() || asked.method.is_safe() || of.as_ref().is_some_and(Asked::repeats))) {
                     return refuse(&unsent(&e, &link.name()));
                 }
             }

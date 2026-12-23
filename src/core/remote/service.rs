@@ -22,7 +22,7 @@ use tokio::sync::Semaphore;
 use crate::core::api::{self, ApiError, Caller, OpKind};
 use crate::core::remote::conversions::Conversions;
 use crate::core::remote::feed::Feed;
-use crate::core::remote::{pages, uploads};
+use crate::core::remote::{copies, outbox, pages, snapshot, uploads};
 use crate::core::session::calls::{self, Answer, Front, Runs};
 use crate::core::session::media::MediaError;
 use crate::core::session::routes::{self, Found};
@@ -61,8 +61,14 @@ const SLOW: &[&str] = &["item.add.fromUrls", "item.duplicate", "item.rotateFile"
 
 /// The holder's token, on every request.
 pub(super) const TOKEN: &str = "x-curio-token";
+/// Said every `PING`: a page can't see pings, and would otherwise never learn that the way here is gone.
+pub(super) const HERE: &str = r#"{"kind":"here"}"#;
+
 /// The opening of the library a window's ids come from, on what it asks and on what it is answered (`library::Ctx::seen`); a page can't put it in a header of its WebSocket, so there it is `?opened=`.
-const OPENED: HeaderName = HeaderName::from_static("x-curio-opened");
+pub(super) const OPENED: HeaderName = HeaderName::from_static("x-curio-opened");
+
+/// Which picture of a camera file an answer shows.
+pub(super) const RAW_SOURCE: HeaderName = HeaderName::from_static("x-curio-raw-source");
 
 /// The largest arguments a call may bring; a picture for a thumbnail comes inside them.
 const MAX_CALL: usize = 32 << 20;
@@ -75,6 +81,8 @@ const GRID: usize = 6;
 const VIEWER: usize = 4;
 const UPLOADS: usize = 4;
 const SLOWS: usize = 6;
+/// Devices that keep a copy of the library work through it in the background.
+const COPIES: usize = 3;
 
 /// How often a quiet connection is tried, so a device gone without a word is noticed.
 pub(super) const PING: Duration = Duration::from_secs(25);
@@ -91,6 +99,7 @@ pub(super) struct Service {
     pub(super) viewer: Arc<Semaphore>,
     pub(super) uploads: Arc<Semaphore>,
     conversions: Arc<Conversions>,
+    pub(super) copies: Arc<Semaphore>,
 }
 
 /// Starts answering and gives the port.
@@ -100,7 +109,8 @@ pub(crate) fn start(host: Arc<dyn Shares>) -> std::io::Result<u16> {
     let port = listener.local_addr()?.port();
     let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).thread_name("remote").enable_all().build()?;
     let slots = |n| Arc::new(Semaphore::new(n));
-    let service = Service { host, calls: slots(CALLS), edits: slots(EDITS), slow: slots(SLOWS), grid: slots(GRID), viewer: slots(VIEWER), uploads: slots(UPLOADS), conversions: Conversions::new() };
+    let service = Service { host, calls: slots(CALLS), edits: slots(EDITS), slow: slots(SLOWS), grid: slots(GRID), viewer: slots(VIEWER), uploads: slots(UPLOADS), copies: slots(COPIES), conversions: Conversions::new() };
+    let keeps = service.clone();
     let app = Router::new()
         .route("/l/{library}/start", get(start_facts))
         .route("/l/{library}/call/{name}", post(call))
@@ -111,11 +121,20 @@ pub(crate) fn start(host: Arc<dyn Shares>) -> std::io::Result<u16> {
         .route("/l/{library}/page/{*path}", any(pages::page))
         .route("/l/{library}/uploads", post(uploads::begin))
         .route("/l/{library}/uploads/{id}", get(uploads::state).patch(uploads::piece).delete(uploads::cancel))
+        .route("/l/{library}/copy", get(snapshot::newest))
+        .route("/l/{library}/copy/{id}/hashes", post(snapshot::hashes))
+        .route("/l/{library}/copy/{id}/pages", post(snapshot::pages))
+        .route("/l/{library}/copy/size", post(copies::measured))
+        .route("/l/{library}/copy/edits", post(outbox::receive))
+        .route("/l/{library}/copy/thumbs", post(snapshot::thumbs))
+        .route("/l/{library}/copy/artwork", get(snapshot::artwork))
+        .route("/l/{library}/copy/artwork/{folder}/{name}", get(snapshot::artwork_file))
         .layer(middleware::from_fn_with_state(service.clone(), admit))
         .layer(DefaultBodyLimit::max(MAX_CALL))
         .with_state(service);
     std::thread::Builder::new().name("remote".into()).spawn(move || {
         runtime.block_on(async move {
+            tokio::spawn(snapshot::tidy(keeps));
             let served = match tokio::net::TcpListener::from_std(listener) {
                 Ok(l) => axum::serve(l, app).await,
                 Err(e) => Err(e),
@@ -148,16 +167,10 @@ impl Drop for Using {
     }
 }
 
-/// What a page is to say with the ids it has got by now.
-fn seen(session: &Session) -> Option<String> {
-    let ctx = session.with_lib(|l| Ok(l.ctx.clone())).ok()?;
-    session.read(|db| Ok(ctx.seen(db))).ok()?
-}
-
 impl Service {
     async fn opened(&self) -> String {
         let host = self.host.clone();
-        tokio::task::spawn_blocking(move || seen(host.session())).await.ok().flatten().unwrap_or_default()
+        tokio::task::spawn_blocking(move || host.session().seen()).await.ok().flatten().unwrap_or_default()
     }
 
     /// Where an operation of the API has its turn.
@@ -207,16 +220,20 @@ async fn admit(State(s): State<Service>, req: Request, next: Next) -> Response {
 /// What a window needs before its first call, as the shell's `startup` gives it here.
 async fn start_facts(State(s): State<Service>) -> Response {
     let path = s.host.library();
-    axum::Json(json!({
+    let name = path.as_deref().map(crate::core::library::instance::library_name);
+    axum::Json(facts(json!(path), name, s.host.session().library_id(), s.opened().await)).into_response()
+}
+
+pub(super) fn facts(current: Value, name: Option<String>, library: Option<String>, opened: String) -> Value {
+    json!({
         "frameSeconds": crate::core::consts::PLAYER_FRAME_SECONDS,
         "ratioTolerance": crate::core::consts::RATIO_TOLERANCE,
-        "current": path,
-        "name": path.as_deref().map(crate::core::library::instance::library_name),
-        "libraryId": s.host.session().library_id(),
-        "opened": s.opened().await,
+        "current": current,
+        "name": name,
+        "libraryId": library,
+        "opened": opened,
         "version": env!("CURIO_VERSION"),
-    }))
-    .into_response()
+    })
 }
 
 pub(super) fn gzip(bytes: &[u8], level: flate2::Compression) -> Vec<u8> {
@@ -234,7 +251,7 @@ pub(super) fn takes_gzip(h: &HeaderMap) -> bool {
 }
 
 /// A call's answer, packed when that is worth it: a search of 100,000 items takes 0.8 MB as it is. It says how far the library has come by then, for the ids in it.
-fn answered(answer: Answer, pack: bool, session: &Session) -> Response {
+pub(super) fn answered(answer: Answer, pack: bool, session: &Session) -> Response {
     let (kind, body) = match answer {
         Answer::Json(v) => ("application/json", v.into_bytes()),
         Answer::Bytes(b) => ("application/octet-stream", b),
@@ -244,7 +261,7 @@ fn answered(answer: Answer, pack: bool, session: &Session) -> Response {
     } else {
         ([(header::CONTENT_TYPE, kind)], body).into_response()
     };
-    if let Some(v) = seen(session).and_then(|s| HeaderValue::from_str(&s).ok()) {
+    if let Some(v) = session.seen().and_then(|s| HeaderValue::from_str(&s).ok()) {
         res.headers_mut().insert(OPENED, v);
     }
     res
@@ -294,7 +311,7 @@ async fn media(State(s): State<Service>, req: Request) -> Response {
         Err(e) => Err(e),
     };
     let name = match &got {
-        Ok(Found::File { path, .. }) if keep => path.file_name().and_then(|n| HeaderValue::from_str(&format!("attachment; filename*=UTF-8''{}", net::url_segment(&n.to_string_lossy()))).ok()),
+        Ok(Found::File { path, .. }) if keep => path.file_name().and_then(|n| HeaderValue::from_str(&saved_as(&n.to_string_lossy())).ok()),
         _ => None,
     };
     let mut res = found(got, req.headers(), using).await;
@@ -304,8 +321,13 @@ async fn media(State(s): State<Service>, req: Request) -> Response {
     res
 }
 
+/// `Content-Disposition` for a file to be saved under `name`.
+pub(super) fn saved_as(name: &str) -> String {
+    format!("attachment; filename*=UTF-8''{}", net::url_segment(name))
+}
+
 /// What was found, sent as its kind is.
-pub(super) async fn found(got: Result<Found, MediaError>, asked: &HeaderMap, using: Using) -> Response {
+pub(super) async fn found(got: Result<Found, MediaError>, asked: &HeaderMap, using: impl Send + 'static) -> Response {
     let mut res = match got {
         Ok(Found::File { path, mime, versioned }) => file(&path, &mime, versioned, asked, using).await,
         Ok(Found::Bytes { body, mime, raw_source, versioned }) => {
@@ -313,7 +335,7 @@ pub(super) async fn found(got: Result<Found, MediaError>, asked: &HeaderMap, usi
             let mut res = if unchanged(asked, &etag) { StatusCode::NOT_MODIFIED.into_response() } else { body.into_response() };
             describe(res.headers_mut(), mime, &etag, versioned);
             if let Some(t) = raw_source {
-                res.headers_mut().insert("x-curio-raw-source", HeaderValue::from_static(t));
+                res.headers_mut().insert(RAW_SOURCE, HeaderValue::from_static(t));
             }
             res
         }
@@ -347,12 +369,17 @@ fn describe(h: &mut HeaderMap, mime: &str, etag: &str, versioned: bool) {
 
 /// A file on disk, sent as it is read, whole or from where the player asked; `held` is dropped with the answer.
 pub(super) async fn file(path: &std::path::Path, mime: &str, versioned: bool, asked: &HeaderMap, held: impl Send + 'static) -> Response {
+    file_as(path, mime, versioned, None, asked, held).await
+}
+
+/// The same under the `etag` it has elsewhere, for a file kept from another computer.
+pub(super) async fn file_as(path: &std::path::Path, mime: &str, versioned: bool, etag: Option<&str>, asked: &HeaderMap, held: impl Send + 'static) -> Response {
     let Ok(mut f) = tokio::fs::File::open(path).await else { return StatusCode::NOT_FOUND.into_response() };
     let Ok(meta) = f.metadata().await else { return StatusCode::NOT_FOUND.into_response() };
     let len = meta.len();
     let changed = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos());
     // programs that edit a file may keep its date
-    let etag = format!("\"{len:x}-{changed:x}-{:x}\"", filesystem::change_time(&f));
+    let etag = etag.map_or_else(|| format!("\"{len:x}-{changed:x}-{:x}\"", filesystem::change_time(&f)), String::from);
     let text = |h: &HeaderName| asked.get(h).and_then(|v| v.to_str().ok());
     let mut res = if unchanged(asked, &etag) {
         StatusCode::NOT_MODIFIED.into_response()
@@ -416,8 +443,7 @@ async fn tell(mut socket: WebSocket, s: Service) {
                 if !std::mem::take(&mut heard) || socket.feed(Message::Ping(Bytes::new())).await.is_err() {
                     break;
                 }
-                // a page can't see pings, and would otherwise never learn that the way here is gone
-                Message::Text(r#"{"kind":"here"}"#.into())
+                Message::Text(HERE.into())
             }
         };
         if !matches!(tokio::time::timeout(SEND, socket.send(out)).await, Ok(Ok(()))) {

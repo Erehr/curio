@@ -10,12 +10,14 @@ pub(crate) mod reads;
 pub(crate) mod routes;
 
 use std::path::PathBuf;
+use std::sync::Arc;
+
 use parking_lot::{Mutex, RwLock};
 
-use crate::core::db::Db;
+use crate::core::db::{CopyFiles, Db};
 use crate::core::library::changes::Changed;
 use crate::core::library::writer::reply_within;
-use crate::core::library::Library;
+use crate::core::library::{Library, Openings};
 
 /// What every call here fails with when no library is open.
 pub(crate) const NO_LIBRARY: &str = "No library is open";
@@ -34,6 +36,8 @@ pub struct Session {
     pub(crate) lib: Mutex<Option<Library>>,
     pub(crate) readers: Mutex<Vec<Db>>,
     pub(crate) db_path: RwLock<Option<PathBuf>>,
+    /// Set where this shows a copy of another computer's library (`remote::away`). No library is open then, and nothing is written.
+    pub(crate) copy: RwLock<Option<Arc<CopyFiles>>>,
     pub(crate) thumbs_dir: RwLock<Option<PathBuf>>,
     pub(crate) artwork_dir: RwLock<Option<PathBuf>>,
     pub(crate) tmp_dir: RwLock<Option<PathBuf>>,
@@ -64,9 +68,13 @@ impl Session {
         let db = match self.readers.lock().pop() {
             Some(d) => d,
             None => {
-                let p = self.db_path.read().clone().ok_or(NO_LIBRARY)?;
+                // both at one moment, or a copy could be opened as a library
+                let (p, copy) = {
+                    let path = self.db_path.read();
+                    (path.clone().ok_or(NO_LIBRARY)?, self.copy.read().clone())
+                };
                 let t = std::time::Instant::now();
-                let db = Db::open(&p)?;
+                let db = copy.map_or_else(|| Db::open(&p), |c| Db::open_copy(&p, c))?;
                 if t.elapsed().as_millis() > SLOW_OPEN_MS {
                     crate::core::system::logging::info(&format!("opening a reading connection took {} ms", t.elapsed().as_millis()));
                 }
@@ -79,6 +87,15 @@ impl Session {
             pool.push(db);
         }
         out
+    }
+
+    /// What a page is to say with the ids it has got by now (`library::Ctx::seen`).
+    pub(crate) fn seen(&self) -> Option<String> {
+        if self.copy.read().is_some() {
+            return self.read(|db| Ok(Openings::noted(db).seen(db))).ok()?;
+        }
+        let ctx = self.with_lib(|l| Ok(l.ctx.clone())).ok()?;
+        self.read(|db| Ok(ctx.seen(db))).ok()?
     }
 
     /// Queue an edit on the writer; its changes reach every window as events.
@@ -104,6 +121,17 @@ impl Session {
         *self.tmp_dir.write() = Some(lib.paths().tmp.clone());
         *self.previews_dir.write() = Some(lib.paths().previews.clone());
         *self.handlers.write() = lib.contributions().thumb_handlers.clone();
+    }
+
+    /// Points the read pool at a copy of another computer's library, or away from it.
+    pub(crate) fn show_copy(&self, shown: Option<(PathBuf, Arc<CopyFiles>)>) {
+        let (db, files) = shown.unzip();
+        {
+            let mut path = self.db_path.write();
+            *self.copy.write() = files;
+            *path = db;
+        }
+        self.readers.lock().clear();
     }
 
     /// Forgets the closed library's folders and read connections.

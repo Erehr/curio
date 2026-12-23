@@ -1,12 +1,21 @@
 //! A library shown on other devices, in the window's own contract: the commands of `core::session::calls`, chosen API operations, the files of `core::session::routes` and the window's `lib` events. Plugins' pages come with them (`pages`). The other end is a browser, or Curio itself through `client`.
 
+pub(crate) mod adopt;
+pub(crate) mod away;
 pub(crate) mod client;
 mod conversions;
+pub(crate) mod copies;
 pub(crate) mod feed;
+pub(crate) mod keeper;
+pub(crate) mod kept;
 pub(crate) mod network;
+mod opened;
+pub(crate) mod outbox;
 mod pages;
+pub(crate) mod replica;
 pub(crate) mod router;
 pub(crate) mod service;
 pub(crate) mod sharing;
+pub(crate) mod snapshot;
 pub(crate) mod tls;
 mod uploads;

@@ -121,6 +121,7 @@ interface Folder {
 
 interface SmartFolder {
   id: number;
+  uid: string;
   name: string;
   query: string;
   sort: string | null;

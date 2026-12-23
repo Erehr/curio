@@ -23,6 +23,7 @@ mod text_index;
 use crate::core::db::schema::SCHEMA_VERSION;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use rusqlite::functions::FunctionFlags;
 use rusqlite::types::{Value, ValueRef};
@@ -97,6 +98,23 @@ fn e<E: std::fmt::Display>(err: E) -> String {
     err.to_string()
 }
 
+/// A path as SQLite takes it with parameters after it.
+fn file_uri(path: &Path) -> String {
+    let path = path.to_string_lossy();
+    let path = if cfg!(windows) { path.replace('\\', "/") } else { path.into_owned() };
+    let plain = |b: &u8| b.is_ascii_alphanumeric() || matches!(b, b'/' | b'-' | b'.' | b'_' | b':');
+    let written: String = path.as_bytes().iter().map(|b| if plain(b) { (*b as char).to_string() } else { format!("%{b:02X}") }).collect();
+    format!("file://{}{written}", if path.starts_with('/') { "" } else { "/" })
+}
+
+/// Reads the database through memory where that is safe: outside Windows, reading a mapped page of a drive that went away ends the program, where an ordinary read only fails.
+fn map_pages(conn: &Connection, path: &Path) -> DbResult<()> {
+    if cfg!(windows) || filesystem::volume_hint(path).is_none() {
+        conn.execute_batch("PRAGMA mmap_size = 268435456;").map_err(e)?;
+    }
+    Ok(())
+}
+
 /// Why a field can't be filtered, sorted, searched or written.
 pub fn not_indexed(key: &str) -> String {
     format!("Field '{key}' isn't indexed (Settings › Fields)")
@@ -105,8 +123,27 @@ pub fn not_indexed(key: &str) -> String {
 pub struct Db {
     pub conn: Connection,
     pub path: PathBuf,
+    /// Set where this reads a copy of another computer's library (`open_copy`).
+    pub(crate) copy: Option<Arc<CopyFiles>>,
     /// Dropped after `conn`, which has ended by then.
     _open: connections::Open,
+}
+
+/// Where the files of a copy of another computer's library are. Its rows name paths of that computer, which here lead nowhere or to something else, so a file is found by its item instead.
+pub(crate) struct CopyFiles {
+    pub(crate) dir: PathBuf,
+    /// Held for as long as the database file is read, which keeps a sync from writing into it.
+    pub(crate) _reading: std::fs::File,
+}
+
+impl CopyFiles {
+    /// Where an item's own file is, or would be.
+    pub(crate) fn of(dir: &Path, uid: &str, ext: &str) -> PathBuf {
+        let key = crate::core::thumbs::cache_key(uid);
+        // the extension comes from elsewhere and is part of a path here
+        let ext: String = ext.chars().filter(|c| c.is_alphanumeric()).take(16).collect();
+        dir.join(&key[key.len() - 2..]).join(if ext.is_empty() { key.to_string() } else { format!("{key}.{ext}") })
+    }
 }
 
 #[derive(Clone, Debug, Default, serde::Serialize)]
@@ -150,16 +187,36 @@ impl Db {
         let conn = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(e)?;
         conn.busy_timeout(std::time::Duration::from_millis(8000)).map_err(e)?;
         register_functions(&conn).map_err(e)?;
-        let db = Db { conn, path: path.to_path_buf(), _open: open };
+        let db = Db { conn, path: path.to_path_buf(), copy: None, _open: open };
         db.check_floor().map_err(|s| s.text())?;
         Ok(db)
+    }
+
+    /// Opens a copy of another computer's library for reading (`remote::replica`). Nothing writes to such a file while it is read, so SQLite is told that it never changes and leaves nothing beside it.
+    pub(crate) fn open_copy(path: &Path, files: Arc<CopyFiles>) -> DbResult<Db> {
+        let open = connections::Open::new(path)?;
+        let conn = Connection::open_with_flags(format!("{}?immutable=1", file_uri(path)), rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_URI | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX).map_err(e)?;
+        conn.execute_batch("PRAGMA query_only = ON; PRAGMA temp_store = MEMORY; PRAGMA cache_size = -65536;").map_err(e)?;
+        map_pages(&conn, path)?;
+        register_functions(&conn).map_err(e)?;
+        let db = Db { conn, path: path.to_path_buf(), copy: Some(files), _open: open };
+        db.check_floor().map_err(|s| s.text())?;
+        Ok(db)
+    }
+
+    /// The file of an item whose row says `root` and `rel`.
+    pub(super) fn file_at(&self, root: &str, rel: &str, uid: &str, ext: &str) -> PathBuf {
+        match &self.copy {
+            Some(c) => CopyFiles::of(&c.dir, uid, ext),
+            None => filesystem::db_to_abs(root, rel),
+        }
     }
 
     /// Check whether a library file on disk requires a newer version of Curio, without modifying it.
     pub fn floor_refusal(path: &Path) -> Option<crate::core::said::Said> {
         let open = connections::Open::new(path).ok()?;
         let conn = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).ok()?;
-        let db = Db { conn, path: path.to_path_buf(), _open: open };
+        let db = Db { conn, path: path.to_path_buf(), copy: None, _open: open };
         db.check_floor().err()
     }
 
@@ -192,13 +249,10 @@ impl Db {
              PRAGMA cache_size = -65536;";
         conn.execute_batch(pragmas).map_err(e)?;
         // Windows refuses SetEndOfFile on memory-mapped files (ERROR_USER_MAPPED_FILE), which prevents VACUUM from shrinking library.db while any other connection holds an mmap view.
-        // Elsewhere reading a mapped page of a drive that went away ends the program, where an ordinary read only fails.
         #[cfg(not(target_os = "windows"))]
-        if filesystem::volume_hint(path).is_none() {
-            conn.execute_batch("PRAGMA mmap_size = 268435456;").map_err(e)?;
-        }
+        map_pages(&conn, path)?;
         register_functions(&conn).map_err(e)?;
-        let mut db = Db { conn, path: path.to_path_buf(), _open: open };
+        let mut db = Db { conn, path: path.to_path_buf(), copy: None, _open: open };
         db.migrate()?;
         row_ids::keep_last_ids(&db.conn).map_err(e)?;
         Ok(db)

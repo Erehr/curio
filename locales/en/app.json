@@ -979,7 +979,46 @@
         "show": "Show \"{name}\" in the library list",
         "noLibraries": "This computer shares no libraries right now.",
         "removeBody": "Its libraries leave your list and this computer is signed out there. The libraries themselves aren't changed.",
-        "notSignedOut": "{name} couldn't be reached. Remove this computer there too, in \"Settings\", under \"Sharing\"."
+        "notSignedOut": "{name} couldn't be reached. Remove this computer there too, in \"Settings\", under \"Sharing\".",
+        "removeCopies": "Its libraries leave your list, their copies on this device are deleted and this computer is signed out there. The libraries themselves aren't changed."
+      },
+      "copy": {
+        "label": "Keep a copy on this device",
+        "of": "What to keep of \"{name}\" on this device",
+        "off": "Off",
+        "catalog": "Catalog only",
+        "everything": "Everything",
+        "starting": "Waiting to start",
+        "database": "Copying the database: {done} of {total}",
+        "thumbs": "Copying thumbnails: {done} of {total}",
+        "files": "Copying files: {done} of {total}",
+        "updated": "Updated {date}, {size}.",
+        "waiting": "{count} file is not here yet. | {count} files are not here yet.",
+        "update": "Update now",
+        "chosen": "Kept offline ({count})",
+        "show": "Show",
+        "hide": "Hide",
+        "gone": "Not in the copy yet",
+        "here": "{here} of {files} files, {size}",
+        "herePreview": "{here} of {files} previews, {size}",
+        "remove": {
+          "title": "Delete the copy of \"{name}\"?",
+          "body": "Its files, thumbnails and database are deleted from this device. The library on the other computer isn't changed.",
+          "ok": "Delete copy"
+        },
+        "make": {
+          "label": "If the other computer is lost",
+          "hint": "Turns this copy into a library of this device, with its files, tags and folders.",
+          "title": "Make the copy of \"{name}\" a library?",
+          "body": "The copy is from {date}. It becomes a library of its own on this device and no longer follows the other computer.",
+          "missing": "{count} file hasn't been copied and will be missing. | {count} files haven't been copied and will be missing.",
+          "ok": "Make this copy the library"
+        }
+      },
+      "cache": {
+        "label": "Space for opened files",
+        "hint": "Files opened from network libraries open faster the next time. {size} in use. When the space is full, those not opened for longest are removed.",
+        "gb": "{size} GB"
       },
       "remove": {
         "title": "Remove \"{name}\"?",
@@ -2518,6 +2557,30 @@
       "others": "Or open another library",
       "notShared": "The computer with this library no longer shares it."
     },
+    "kept": {
+      "keep": "Keep offline",
+      "stop": "Stop keeping offline",
+      "shown": "The computer with this library can't be reached. This is the copy from {date}, which can be viewed and read but not edited.",
+      "title": "Keep {count} asset offline? | Keep {count} assets offline?",
+      "namedTitle": "Keep \"{name}\" offline?",
+      "copyTitle": "Keep a copy of \"{name}\"?",
+      "copyOk": "Keep a copy",
+      "original": "Original files",
+      "originalHint": "Everything opens as it does now.",
+      "preview": "Previews",
+      "previewHint": "Takes less space. Pictures show at a reduced size, other files only as their thumbnail.",
+      "measuring": "Calculating the size",
+      "size": "{count} asset, {size} | {count} assets, {size}",
+      "missing": "{count} file can't be reached on the other computer right now. | {count} files can't be reached on the other computer right now.",
+      "followed": "Assets added to it later are kept too.",
+      "turnsOn": "Also turns on \"Catalog only\", which keeps the library's database and thumbnails on this device ({size}).",
+      "noSpace": "Only {size} is free on this device.",
+      "aboutCatalog": "Browse, search and view details without the other computer. The database and thumbnails take about {size}.",
+      "aboutEverything": "Copies {count} asset to this device, about {size} with the database and thumbnails. | Copies {count} assets to this device, about {size} with the database and thumbnails.",
+      "locations": "Include files at the library's locations",
+      "locationsHint": "Without them, only files stored in the library itself or placed in its folders are copied.",
+      "started": "The files are being copied to this device. \"Settings\" shows the progress under \"Sharing\"."
+    },
     "remote": {
       "howTo": "On that computer, open \"Settings\", then \"Sharing\", choose \"Add device\" and type the code shown there. On a server, run \"curio-server pair\" instead.",
       "code": "Code",
@@ -2920,7 +2983,9 @@
     "badges": {
       "parts": "{count} file grouped in | {count} files grouped in",
       "offline": "Storage offline",
-      "missing": "File missing"
+      "missing": "File missing",
+      "kept": "Kept offline",
+      "keeping": "Not copied to this device yet"
     },
     "header": {
       "name": "Name",
@@ -4179,6 +4244,16 @@
       "plain": "{address} doesn't pass on that it was asked over https. Set the \"X-Forwarded-Proto\" header there, or use the computer's own address.",
       "lost": "The connection to {computer} ended before it answered, so what you asked for may have been done.",
       "inUse": "A window shows a library of {computer}. Open another library in it or close it first."
+    },
+    "copy": {
+      "noSpace": "This device doesn't have enough free space for the copy.",
+      "noSpaceThere": "The drive with the library on {computer} doesn't have enough free space to copy its database.",
+      "failed": "The copy couldn't be updated: {problem}",
+      "updateHere": "{computer} has a newer Curio. Update Curio on this device to keep the copy up to date.",
+      "updateThere": "{computer} has an older Curio. Update Curio on {computer} to keep a copy of its library.",
+      "readOnly": "{computer} can't be reached, so this library can only be read for now.",
+      "notKept": "This file isn't kept on this device, and {computer} can't be reached.",
+      "notEverything": "Only a copy of everything can become a library."
     },
     "plugins": {
       "disabled": "Plugin {plugin} was disabled after {count} failure | Plugin {plugin} was disabled after {count} failures"

@@ -578,7 +578,7 @@ fn onward(asked: &Parts, method: &Method, to: &Service, body: Body, websocket: b
 }
 
 /// Passes a request of a library on and its answer back.
-async fn library(State(r): Router, ConnectInfo(peer): ConnectInfo<Peer>, Path((library, _)): Path<(String, String)>, req: Request) -> Response {
+async fn library(State(r): Router, ConnectInfo(peer): ConnectInfo<Peer>, Path((library, rest)): Path<(String, String)>, req: Request) -> Response {
     let s = r.sharing();
     let Some(who) = signed_in(&s, req.headers(), &peer) else { return sign_in() };
     let websocket = wants_websocket(req.headers());
@@ -587,6 +587,10 @@ async fn library(State(r): Router, ConnectInfo(peer): ConnectInfo<Peer>, Path((l
     }
     if !s.shares(&library) {
         return not_shared();
+    }
+    // the whole database, which only Curio itself has a use for
+    if !who.app && (rest == "copy" || rest.starts_with("copy/")) {
+        return StatusCode::NOT_FOUND.into_response();
     }
     r.note(&who.device);
     pass_on(&r, &who.device, &library, req, websocket, false).await

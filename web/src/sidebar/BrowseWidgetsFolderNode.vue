@@ -5,6 +5,7 @@ import InputText from 'openvue/inputtext'
 import { S, folderOpen } from '../app/state.js'
 import { L } from '../layout/arrangement.js'
 import { edit, isFavorite, toggleFavorite } from '../library/edits.js'
+import { keepEntry } from '../library/offline.js'
 import { toast } from '../app/notify.js'
 import { saveUi } from '../app/preferences.js'
 import { exportFiles, ownLibraries } from '../library/lifecycle.js'
@@ -101,6 +102,7 @@ async function ctx(e) {
     { separator: true },
     { label: t('sidebar.menu.duplicate'), icon: 'copy-plus', command: () => ids.forEach((id) => edit.folder('clone', { id })) },
     { separator: true },
+    keepEntry(ids.map((id) => ({ kind: 'folder', uid: S.sidebar.folders.find((x) => x.id === id)?.uid })).filter((c) => c.uid), many ? null : f.name),
     { label: t('sidebar.menu.exportFiles'), icon: 'upload', visible: S.can.files, command: async () => exportFiles(await allItems(ids)).catch(() => {}) },
     { label: t('sidebar.menu.copyTo'), icon: 'copy', visible: others.length > 0 && S.can.manage, items: others.map((l) => ({ label: l.name, icon: 'books', command: async () => edit.sendFoldersTo(l, ids, false) })) },
     { label: t('sidebar.menu.moveToLibrary'), icon: 'corner-up-right', visible: others.length > 0 && S.can.manage, items: others.map((l) => ({ label: l.name, icon: 'books', command: async () => edit.sendFoldersTo(l, ids, true) })) },

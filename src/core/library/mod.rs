@@ -144,7 +144,7 @@ pub struct Ctx {
     /// `meta.library_id`, stable for the life of the library folder
     pub library_id: String,
     /// This opening of the library, last, and those before it whose row ids still mean the same.
-    openings: Vec<Opening>,
+    openings: Openings,
     /// changed since the last backup (persisted as `meta.backup_dirty` by the scanner)
     pub backup_dirty: AtomicBool,
     /// Whether the managed store's filesystem supports hard links; without them an item in several folders has a full copy in each.
@@ -156,6 +156,8 @@ pub struct Ctx {
     pub meta_wake: Condvar,
     /// Files other devices are sending.
     pub uploads: crate::core::import::uploads::Uploads,
+    /// The database as other devices keeping a copy of it get it.
+    pub(crate) snapshots: crate::core::remote::snapshot::Snapshots,
     /// Opens once the window paints its first browse response (or on fallback timeout), gating startup scans and metadata backlog.
     pub startup_ready: AtomicBool,
     writer: Sender<WriterJob>,
@@ -193,20 +195,47 @@ const OPENINGS: usize = 64;
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 struct Opening(String, i64);
 
+/// The openings a library remembers, the newest last.
+#[derive(Clone, Default)]
+pub(crate) struct Openings(Vec<Opening>);
+
+impl Openings {
+    /// As the library's database has them.
+    pub(crate) fn noted(db: &Db) -> Openings {
+        Openings(db.meta_get("openings").and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default())
+    }
+
+    fn last(&self) -> &str {
+        self.0.last().map_or("", |o| &o.0)
+    }
+
+    /// See `Ctx::seen`.
+    pub(crate) fn seen(&self, db: &Db) -> Option<String> {
+        row_ids::given_out(&db.conn).ok().map(|n| format!("{}-{n}", self.last()))
+    }
+
+    /// See `Ctx::goes_on`.
+    pub(crate) fn goes_on(&self, seen: &str) -> bool {
+        let Some((opening, Ok(ids))) = seen.split_once('-').map(|(o, n)| (o, n.parse::<i64>())) else { return false };
+        let Some(at) = self.0.iter().position(|o| o.0 == opening) else { return false };
+        self.0.get(at + 1).is_none_or(|next| ids <= next.1)
+    }
+}
+
 /// Notes that the library is opened, in the library itself: a page elsewhere may go on with the row ids it has when the opening it had them from is still on the list (`Ctx::goes_on`). A backup leaves the list out, and another version of Curio begins it anew, as does one of the same version with an older database, which gives out the ids of deleted rows again.
-fn note_opening(db: &Db) -> DbResult<Vec<Opening>> {
+fn note_opening(db: &Db) -> DbResult<Openings> {
     let same = db.meta_get("app_version").as_deref() == Some(env!("CURIO_VERSION")) && db.meta_get("written_by") == Some(crate::core::db::schema::SCHEMA_VERSION.to_string());
-    let mut list: Vec<Opening> = db.meta_get("openings").filter(|_| same).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+    let mut list = if same { Openings::noted(db).0 } else { vec![] };
     list.push(Opening(format!("{:016x}", fastrand::u64(..)), row_ids::given_out(&db.conn).map_err(|e| e.to_string())?));
     list.drain(..list.len().saturating_sub(OPENINGS));
     db.meta_set("openings", &serde_json::to_string(&list).map_err(|e| e.to_string())?)?;
-    Ok(list)
+    Ok(Openings(list))
 }
 
 impl Ctx {
     /// This opening of the library.
     pub fn opening(&self) -> &str {
-        self.openings.last().map_or("", |o| &o.0)
+        self.openings.last()
     }
 
     /// What a page is told with the row ids it gets: the opening they are from, and how many ids had been given out by then.
@@ -215,14 +244,12 @@ impl Ctx {
         if db.path != self.paths.db {
             return None;
         }
-        row_ids::given_out(&db.conn).ok().map(|n| format!("{}-{n}", self.opening()))
+        self.openings.seen(db)
     }
 
     /// Whether the row ids of a page that was told `seen` still mean the same. When the opening after that one began with fewer ids, the library had lost what the page saw, as after a power cut or with a snapshot put back, and may have given those ids to other rows.
     pub fn goes_on(&self, seen: &str) -> bool {
-        let Some((opening, Ok(ids))) = seen.split_once('-').map(|(o, n)| (o, n.parse::<i64>())) else { return false };
-        let Some(at) = self.openings.iter().position(|o| o.0 == opening) else { return false };
-        self.openings.get(at + 1).is_none_or(|next| ids <= next.1)
+        self.openings.goes_on(seen)
     }
 
     /// The locations whose scan is under way.
@@ -431,6 +458,7 @@ impl Library {
             page_answers: Mutex::new(Vec::new()),
             meta_wake: Condvar::new(),
             uploads: Default::default(),
+            snapshots: Default::default(),
             startup_ready: AtomicBool::new(!defer_startup),
             writer: w_tx.clone(),
             scanner: s_tx.clone(),

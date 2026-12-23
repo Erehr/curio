@@ -7,6 +7,7 @@ import { smartOpen, rootOpen, folderOpen, S } from '../app/state.js'
 import { openPrefs, saveUi, flushUi } from '../app/preferences.js'
 import { L, cycleLibrary, openLibraryAt, togglePhoneRail } from '../layout/arrangement.js'
 import { setScope, filterByTag } from '../library/navigation.js'
+import { keepEntry } from '../library/offline.js'
 import { edit, isFavorite, toggleFavorite, reorderFavorites } from '../library/edits.js'
 import { run, toast } from '../app/notify.js'
 import { openLibrary, importPaths, refreshLibraries, relocateRoot, addPaths, addPicked } from '../library/lifecycle.js'
@@ -264,6 +265,7 @@ function smartRowItems(sf) {
     { label: t('sidebar.menu.rename'), icon: 'cursor-text', visible: !many, command: () => (renaming.value = { id: sf.id, name: sf.name }) },
     { label: t('sidebar.menu.autoTag'), icon: 'tag', shortcut: shortcutLabel(S.ui.keys, 'folder.defaultTags'), visible: !many, command: () => (S.dialogs.autoTag = { kind: 'smart', id: sf.id, name: sf.name, tags: [...(sf.auto_tags || [])] }) },
     { label: t('sidebar.menu.changeIcon'), icon: 'icons', visible: !many, command: () => (S.dialogs.icon = { kind: 'smart', id: sf.id, current: sf.icon }) },
+    keepEntry(ids.map((id) => ({ kind: 'smart', uid: S.sidebar.smart.find((x) => x.id === id)?.uid })).filter((c) => c.uid), many ? null : sf.name),
     { separator: true },
     { label: many ? t('sidebar.menu.deleteSmarts', { count: ids.length }) : smartKids(sf.id).length ? t('sidebar.menu.deleteWithSubfolders') : t('sidebar.menu.delete'), icon: 'trash', danger: true, shortcut: 'Delete', command: () => deleteSide('smart', ids) },
   ]

@@ -941,6 +941,7 @@ const thumb = (it) => thumbOf(it, lay.value.thumbBg)
                   <span v-if="v.item.parts && !hoverPlayable(v.item)" class="badge pbadge" v-tooltip="$t('grid.badges.parts', { count: v.item.parts })">{{ partBadge(v.item) }}</span>
                   <span v-if="badgeShown(lay) && !playing(v.item) && !hoverPlayable(v.item)" class="badge">{{ v.item.ext.toUpperCase() }}</span>
                   <span v-if="v.item.status !== 'Ok'" class="status" :class="v.item.status === 'Offline' ? 'off' : 'miss'" v-tooltip="v.item.status === 'Offline' ? $t('grid.badges.offline') : $t('grid.badges.missing')"><AppIcon name="alert-triangle" :size="13" /></span>
+                  <span v-if="v.item.uid in S.kept" class="kept" :class="{ coming: !S.kept[v.item.uid] }" v-tooltip="S.kept[v.item.uid] ? $t('grid.badges.kept') : $t('grid.badges.keeping')"><AppIcon :name="S.kept[v.item.uid] ? 'cloud-check' : 'cloud-down'" :size="13" /></span>
                 </template>
                 <span v-if="S.picking" class="pick" :class="{ on: selSet.has(v.id) }"><AppIcon v-if="selSet.has(v.id)" name="check" :size="16" /></span>
               </div>
@@ -1012,6 +1013,9 @@ const thumb = (it) => thumbOf(it, lay.value.thumbBg)
 /* items being picked by touch: which are, on every card */
 .pick { position: absolute; right: 0.42rem; bottom: 0.42rem; width: round(1.6rem, 1px); height: round(1.6rem, 1px); box-sizing: border-box; display: flex; align-items: center; justify-content: center; border: 2px solid #fff; border-radius: var(--round); background: rgba(0,0,0,.35); color: var(--accent-text); }
 .pick.on { background: var(--accent); }
+/* kept on this device, from a library on another computer */
+.kept { position: absolute; right: 0.42rem; bottom: 0.42rem; width: round(1.4rem, 1px); height: round(1.4rem, 1px); border-radius: var(--round); display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.55); color: #fff; }
+.kept.coming { opacity: 0.6; }
 .status.off { background: var(--warning); }
 .status.miss { background: var(--danger); }
 .cap { text-align: center; padding-top: calc(0.28rem * var(--g)); }

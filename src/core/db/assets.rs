@@ -404,18 +404,19 @@ impl Db {
         Ok(rows.filter_map(|r| r.ok()).filter(|id| !exclude.contains(id)).take(limit).collect())
     }
 
-    fn row_to_asset(r: &rusqlite::Row) -> rusqlite::Result<Asset> {
+    fn row_to_asset(&self, r: &rusqlite::Row) -> rusqlite::Result<Asset> {
         let root_path: String = r.get(27)?;
         let rel: String = r.get(3)?;
+        let (uid, ext): (String, String) = (r.get(1)?, r.get(5)?);
         let palette = crate::core::db::palette_from_value(r.get_ref(20)?);
         Ok(Asset {
             id: r.get(0)?,
-            uid: r.get(1)?,
             root_id: r.get(2)?,
-            abs_path: filesystem::db_to_abs(&root_path, &rel).to_string_lossy().to_string(),
+            abs_path: self.file_at(&root_path, &rel, &uid, &ext).to_string_lossy().to_string(),
+            uid,
             rel_path: rel,
             name: r.get(4)?,
-            ext: r.get(5)?,
+            ext,
             mime: r.get(6)?,
             kind: AssetKind::parse(&r.get::<_, String>(7)?),
             size: r.get(8)?,
@@ -450,7 +451,7 @@ impl Db {
             .query_row(
                 &format!("SELECT {ASSET_COLS} FROM assets a JOIN roots r ON r.id = a.root_id WHERE a.id = ?"),
                 [id],
-                Self::row_to_asset,
+                |r| self.row_to_asset(r),
             )
             .optional()
             .map_err(e)
@@ -464,25 +465,25 @@ impl Db {
                 .conn
                 .prepare(&format!("SELECT {ASSET_COLS} FROM assets a JOIN roots r ON r.id = a.root_id WHERE a.id IN ({ph})"))
                 .map_err(e)?;
-            let rows = st.query_map(params_from_iter(chunk.iter()), Self::row_to_asset).map_err(e)?;
+            let rows = st.query_map(params_from_iter(chunk.iter()), |r| self.row_to_asset(r)).map_err(e)?;
             out.extend(rows.filter_map(|r| r.ok()));
         }
         Ok(out)
     }
 
     pub fn abs_path(&self, id: AssetId) -> Option<PathBuf> {
-        let mut st = self.conn.prepare_cached("SELECT r.path, a.rel_path FROM assets a JOIN roots r ON r.id = a.root_id WHERE a.id = ?").ok()?;
-        st.query_row([id], |r| Ok(filesystem::db_to_abs(&r.get::<_, String>(0)?, &r.get::<_, String>(1)?))).optional().ok().flatten()
+        let mut st = self.conn.prepare_cached("SELECT r.path, a.rel_path, uid_text(a.uid), a.ext FROM assets a JOIN roots r ON r.id = a.root_id WHERE a.id = ?").ok()?;
+        st.query_row([id], |r| Ok(self.file_at(&r.get::<_, String>(0)?, &r.get::<_, String>(1)?, &r.get::<_, String>(2)?, &r.get::<_, String>(3)?))).optional().ok().flatten()
     }
 
     /// Lightweight 6-column source lookup for media serving (avoids reading all columns and decoding palette BLOBs).
     pub(crate) fn asset_source(&self, id: AssetId) -> DbResult<Option<(PathBuf, String, AssetKind, String, i64)>> {
         let mut st = self.conn.prepare_cached("SELECT r.path, a.rel_path, a.ext, a.kind, uid_text(a.uid), a.thumb_ver FROM assets a JOIN roots r ON r.id = a.root_id WHERE a.id = ?").map_err(e)?;
         st.query_row([id], |r| {
-            let abs = filesystem::db_to_abs(&r.get::<_, String>(0)?, &r.get::<_, String>(1)?);
             let ext: String = r.get(2)?;
             let kind = AssetKind::parse(&r.get::<_, String>(3)?);
             let uid: String = r.get(4)?;
+            let abs = self.file_at(&r.get::<_, String>(0)?, &r.get::<_, String>(1)?, &uid, &ext);
             let ver: i64 = r.get(5)?;
             Ok((abs, ext, kind, uid, ver))
         })
@@ -495,8 +496,8 @@ impl Db {
         let mut out = HashMap::with_capacity(ids.len());
         for chunk in ids.chunks(500) {
             let ph = vec!["?"; chunk.len()].join(",");
-            let Ok(mut st) = self.conn.prepare(&format!("SELECT a.id, r.path, a.rel_path FROM assets a JOIN roots r ON r.id = a.root_id WHERE a.id IN ({ph})")) else { continue };
-            let Ok(rows) = st.query_map(params_from_iter(chunk.iter()), |r| Ok((r.get::<_, AssetId>(0)?, filesystem::db_to_abs(&r.get::<_, String>(1)?, &r.get::<_, String>(2)?)))) else { continue };
+            let Ok(mut st) = self.conn.prepare(&format!("SELECT a.id, r.path, a.rel_path, uid_text(a.uid), a.ext FROM assets a JOIN roots r ON r.id = a.root_id WHERE a.id IN ({ph})")) else { continue };
+            let Ok(rows) = st.query_map(params_from_iter(chunk.iter()), |r| Ok((r.get::<_, AssetId>(0)?, self.file_at(&r.get::<_, String>(1)?, &r.get::<_, String>(2)?, &r.get::<_, String>(3)?, &r.get::<_, String>(4)?)))) else { continue };
             for (id, p) in rows.filter_map(|r| r.ok()) {
                 out.insert(id, p);
             }

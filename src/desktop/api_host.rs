@@ -294,6 +294,7 @@ pub(super) fn keep_claiming_ports(app: &tauri::AppHandle) {
         // a background holder ends when idle, so it leaves this to a process that stays
         if !app.state::<AppState>().me.lock().background {
             crate::desktop::sharing::keep_sharing(&app);
+            crate::desktop::network::keep_copies(&app);
         }
         std::thread::sleep(Duration::from_secs(3));
     });

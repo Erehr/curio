@@ -89,6 +89,10 @@ export const S = reactive({
   remoteStart: null,
   // the computer with the library can't be reached right now
   linkLost: false,
+  // when the copy on this device was made that is shown instead, while that computer is away
+  copyFrom: null,
+  // what is kept on this device of the library of another computer, by the item's uid: whether all its files are here (library/offline.js)
+  kept: {},
   scope: { kind: 'all', id: 0 },
   back: [],
   fwd: [],
@@ -137,7 +141,7 @@ export const S = reactive({
   copiedTags: null,
   // this window kept above the others
   onTop: false,
-  dialogs: { prefs: false, prefsTab: 'general', smart: null, libName: null, network: false, name: null, icon: null, confirm: null, choice: null, autoTag: null, action: null, examplePlugin: null },
+  dialogs: { prefs: false, prefsTab: 'general', smart: null, libName: null, network: false, offline: null, name: null, icon: null, confirm: null, choice: null, autoTag: null, action: null, examplePlugin: null },
   // what F2 should start renaming in the sidebar or tag manager
   renameSide: null,
   // bumped when the list of libraries changed outside a library list

@@ -13,6 +13,7 @@ import { arrive, browser, remote } from '../platform/webBridge.js'
 import { installBackButton } from './backButton.js'
 import { toast } from './notify.js'
 import { clearSelection, loadDetail, selectOnly } from '../library/selection.js'
+import { followKept } from '../library/offline.js'
 import { resetFilters } from '../library/navigation.js'
 import { loadList, loadLists } from '../library/libraryLists.js'
 import { resetResults, requestSearch, reshapeSoon, patchCardMeta, searchSoon, invalidateItems } from '../library/results.js'
@@ -198,9 +199,14 @@ async function atLibrary(mounted) {
       reveal(mounted)
     }, WAIT_SHOWN_MS)
   }
+  // the first word on the link may come while the library is still arriving
+  await on('link', ({ lost, copy = null }) => {
+    S.linkLost = lost
+    if (!lost) S.copyFrom = copy
+  })
   S.remoteStart = await arrive().finally(() => clearTimeout(waiting))
   if (!S.remoteStart) {
-    on('link', ({ lost }) => (S.linkLost = lost))
+    followKept()
     return true
   }
   if (browser) await dress()

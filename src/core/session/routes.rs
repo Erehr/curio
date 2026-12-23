@@ -31,7 +31,6 @@ impl Found {
 const TINTED_SVG: u64 = 32 << 20;
 
 /// As `find_ready`, but a video that has to be converted first is converted here, however long that takes.
-#[cfg(feature = "desktop")]
 pub(crate) fn find(s: &Session, path: &str, query: &str, ranged: bool) -> Result<Found, MediaError> {
     find_ready(s, path, query, ranged)?.or_else(|c| c.run(&std::sync::atomic::AtomicBool::new(false)).map(Found::converted).map_err(MediaError::Unreadable))
 }

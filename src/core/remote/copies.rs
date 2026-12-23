@@ -1,0 +1,207 @@
+//! What a person does with the copies of libraries on other computers: which are kept and how much of them (`Keep`), the items, folders and smart folders chosen with Keep offline, and the room for opened files. `keeper` does the rest.
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+
+use axum::extract::State;
+use axum::http::{Method, StatusCode};
+use axum::response::{IntoResponse, Response};
+use axum::Json;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+
+use crate::core::api::ApiError;
+use crate::core::db::Db;
+use crate::core::remote::client::Link;
+use crate::core::remote::keeper;
+use crate::core::remote::kept::{self, Chosen, Form};
+use crate::core::remote::network::{self, Keep, Place};
+use crate::core::remote::outbox;
+use crate::core::remote::replica::{Replica, SPARE_SPACE};
+use crate::core::remote::service::Service;
+use crate::core::said::Said;
+use crate::core::system::{app_dirs, filesystem};
+
+/// The most that can be chosen at once.
+const CHOSEN_AT_ONCE: usize = 100_000;
+
+/// What is kept of each library, how far it is, and the room for opened files.
+pub(crate) fn list() -> Value {
+    let n = network::load();
+    let libraries: Vec<Value> = n
+        .computers
+        .iter()
+        .flat_map(|c| c.libraries.iter().map(move |l| (Place::new(&c.id, &l.id), l)))
+        .map(|(place, l)| {
+            let current = Replica::of(&place).state().map(|s| s.current);
+            let chosen = kept::chosen(&place.name()).unwrap_or_default().len();
+            json!({"path": place.folder(), "mode": l.keep().name(), "locations": l.copy_locations, "current": current, "chosen": chosen, "unsent": outbox::waiting(&place), "status": keeper::status(&place)})
+        })
+        .collect();
+    let (used, files) = kept::opened();
+    json!({"cache": {"limit": n.cache_limit(), "used": used, "files": files}, "libraries": libraries})
+}
+
+/// Sets the room for opened files, in bytes; what is over goes at once.
+pub(crate) fn set_cache(limit: u64) -> Result<(), String> {
+    network::change(|n| {
+        n.cache = Some(limit);
+        Ok(())
+    })?;
+    kept::trim(limit)
+}
+
+/// How much something chosen comes to.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub(crate) struct Size {
+    /// Items, each once, and their files, among them those grouped into an item.
+    pub(crate) items: u64,
+    pub(crate) files: u64,
+    pub(crate) bytes: u64,
+    /// Files the computer with the library can't reach now.
+    pub(crate) missing: u64,
+}
+
+/// What is asked of the computer with the library before there is a copy here.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub(super) struct Measured {
+    chosen: Vec<Chosen>,
+    everything: bool,
+    locations: bool,
+}
+
+/// What a mode with these choices would keep, each item counted once.
+pub(super) fn measure(db: &Db, m: &Measured) -> Result<Size, String> {
+    let ids = keeper::ids_wanted(db, if m.everything { Keep::Everything } else { Keep::Catalog }, m.locations, &m.chosen)?;
+    let mut size = Size { files: ids.len() as u64, ..Default::default() };
+    for chunk in ids.chunks(500) {
+        let list = chunk.iter().map(|(id, _)| id.to_string()).collect::<Vec<_>>().join(",");
+        let sql = format!("SELECT count(*) FILTER (WHERE part_of IS NULL), COALESCE(sum(size), 0), count(*) FILTER (WHERE status <> 0) FROM assets WHERE id IN ({list})");
+        let (items, bytes, missing) = db.conn.query_row(&sql, [], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?, r.get::<_, i64>(2)?))).map_err(|e| e.to_string())?;
+        size.items += items as u64;
+        size.bytes += bytes as u64;
+        size.missing += missing as u64;
+    }
+    Ok(size)
+}
+
+/// About how much the thumbnails take, by the average of some of them.
+fn thumbs(db: &Db, dirs: &Option<(PathBuf, PathBuf)>) -> Result<u64, String> {
+    let Some((thumbs, artwork)) = dirs else { return Ok(0) };
+    let count: i64 = db.conn.query_row("SELECT count(*) FROM assets WHERE thumb_state = 1", [], |r| r.get(0)).map_err(|e| e.to_string())?;
+    let mut st = db.conn.prepare("SELECT uid_text(uid), thumb_ver FROM assets WHERE thumb_state = 1 ORDER BY id % 997, id LIMIT 200").map_err(|e| e.to_string())?;
+    let some = st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))).map_err(|e| e.to_string())?;
+    let sizes: Vec<u64> = some.flatten().filter_map(|(uid, ver)| std::fs::metadata(crate::core::thumbs::saved_path(thumbs, artwork, &uid, ver)).ok()).map(|m| m.len()).collect();
+    Ok(sizes.iter().sum::<u64>() * count as u64 / sizes.len().max(1) as u64)
+}
+
+/// What a library's catalog and its files come to, for a device without a copy yet: `{ database, thumbBytes, chosen: Size }`.
+pub(super) async fn measured(State(s): State<Service>, Json(m): Json<Measured>) -> Response {
+    if m.chosen.len() > CHOSEN_AT_ONCE {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    let got = s.work(&s.copies, move |host| {
+        let dirs = host.session().thumbs_dir.read().clone().zip(host.session().artwork_dir.read().clone());
+        host.session().read(|db| {
+            // the database before the one in use stays beside it
+            Ok(json!({"database": db.page_bytes().0 * 2, "thumbBytes": thumbs(db, &dirs)?, "chosen": measure(db, &m)?}))
+        })
+    });
+    match got.await {
+        Some(Ok(v)) => Json(v).into_response(),
+        Some(Err(e)) => (StatusCode::UNPROCESSABLE_ENTITY, Json(json!(e))).into_response(),
+        None => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+/// What keeping this would take, by the library itself, or by the copy here while that can't be reached.
+pub(crate) async fn size_of(link: &Link, place: Place, chosen: Vec<Chosen>, everything: bool, locations: bool) -> Result<Value, ApiError> {
+    let m = Measured { chosen, everything, locations };
+    let copy = Replica::of(&place);
+    let copied = copy.state().is_some();
+    let near = if copied { link.reach_soon().await.map(|_| ()) } else { Ok(()) };
+    let asked = match near {
+        Ok(()) => link.answer(Method::POST, &format!("/l/{}/copy/size", place.library), Some(json!(m))).await,
+        Err(e) => Err(e),
+    };
+    let mut size = match asked {
+        // the database and the thumbnails are here already
+        Ok(size) if copied => json!({"chosen": size["chosen"]}),
+        Err(e) if copied => {
+            let found = tokio::task::spawn_blocking(move || copy.open().and_then(|o| o.read().ok()).map(|db| measure(&db, &m)));
+            json!({"chosen": found.await.map_err(|e| e.to_string())?.ok_or(e)??})
+        }
+        asked => asked?,
+    };
+    size["free"] = json!(filesystem::free_space(&app_dirs::data_dir()).map(|n| n.saturating_sub(SPARE_SPACE)));
+    Ok(size)
+}
+
+/// Keeps this on the device from now on, and answers whether that turned the copy on.
+pub(crate) fn keep(place: &Place, chosen: &[Chosen]) -> Result<bool, ApiError> {
+    if chosen.iter().any(|c| !matches!(c.kind.as_str(), "item" | "folder" | "smart") || Form::named(&c.form).is_none_or(|f| !matches!(f, Form::Original | Form::Preview)) || !network::id_ok(&c.uid)) {
+        return Err(ApiError::new("bad_request", "Items, folders and smart folders can be kept, as `original` or `preview`"));
+    }
+    let on = network::change(|n| {
+        let l = n.library_mut(place).ok_or("This library is no longer in the list")?;
+        let off = l.keep() == Keep::Off;
+        if off {
+            l.set_keep(Keep::Catalog, false);
+        }
+        Ok(off)
+    })?;
+    kept::choose(&place.name(), chosen)?;
+    keeper::poke(place);
+    Ok(on)
+}
+
+/// Lets go of what was chosen; its files go when room is needed.
+pub(crate) fn release(place: &Place, chosen: &[Chosen]) -> Result<(), String> {
+    let which: Vec<(String, String)> = chosen.iter().map(|c| (c.kind.clone(), c.uid.clone())).collect();
+    kept::unchoose(&place.name(), &which)?;
+    keeper::poke(place);
+    Ok(())
+}
+
+/// What was chosen, with names, sizes and how much of it is here.
+pub(crate) fn chosen(place: &Place) -> Result<Vec<Value>, String> {
+    let all = kept::chosen(&place.name())?;
+    let Some(db) = Replica::of(place).open().and_then(|o| o.read().ok()) else {
+        return Ok(all.iter().map(|c| json!({"kind": c.kind, "uid": c.uid, "form": c.form})).collect());
+    };
+    let here = kept::files(&place.name())?;
+    all.iter()
+        .map(|c| {
+            let ids: Vec<i64> = keeper::ids_wanted(&db, Keep::Catalog, false, std::slice::from_ref(c))?.into_iter().map(|(id, _)| id).collect();
+            let form = Form::named(&c.form).unwrap_or(Form::Original);
+            let files: Vec<u64> = db.uids(&ids)?.into_iter().filter_map(|(_, uid)| here.get(&(form, uid)).filter(|f| f.kept).map(|f| f.bytes)).collect();
+            let named = |table: &str| db.conn.query_row(&format!("SELECT id, name FROM {table} WHERE uid = uid_bytes(?)"), [&c.uid], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))).ok();
+            let row = named(match c.kind.as_str() {
+                "folder" => "folders",
+                "smart" => "smart_folders",
+                _ => "assets",
+            });
+            Ok(json!({"kind": c.kind, "uid": c.uid, "form": c.form, "id": row.as_ref().map(|r| r.0), "name": row.map(|r| r.1), "files": ids.len(), "here": files.len(), "bytes": files.iter().sum::<u64>()}))
+        })
+        .collect()
+}
+
+/// What was chosen, and the items that come with it by whether all their files are here: `{ chosen, items: { <uid>: true | false } }`.
+pub(crate) fn marks(place: &Place) -> Result<Value, String> {
+    let all = kept::chosen(&place.name())?;
+    let mut items: HashMap<String, bool> = all.iter().filter(|c| c.kind == "item").map(|c| (c.uid.clone(), false)).collect();
+    if let Some(db) = Replica::of(place).open().and_then(|o| o.read().ok()).filter(|_| !all.is_empty()) {
+        let here = kept::files(&place.name())?;
+        let wanted: HashMap<i64, Form> = keeper::ids_wanted(&db, Keep::Catalog, false, &all)?.into_iter().collect();
+        let ids: Vec<i64> = wanted.keys().copied().collect();
+        items = db.uids(&ids)?.into_iter().map(|(id, uid)| (here.get(&(wanted[&id], uid.clone())).is_some_and(|f| f.kept), uid)).map(|(whole, uid)| (uid, whole)).collect();
+    }
+    Ok(json!({"chosen": all, "items": items}))
+}
+
+/// What a computer that has none of this says of itself.
+pub(super) fn too_old(computer: &str) -> ApiError {
+    ApiError::said("version", Said::new("errors.copy.updateThere", json!({"computer": computer}), format!("{computer} has an older Curio. Update Curio on {computer} to keep a copy of its library.")))
+}

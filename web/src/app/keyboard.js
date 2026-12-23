@@ -93,8 +93,8 @@ function runAction(id, key) {
   if (id.startsWith('rating.')) {
     if (S.selected.length) {
       const stars = Number(id.slice(-1))
-      edit.rating(sel(), stars)
-      toast(t('app.rated', { count: stars }), 'info', RATED_NOTICE_MS)
+      // a refusal says so itself
+      edit.rating(sel(), stars).then(() => toast(t('app.rated', { count: stars }), 'info', RATED_NOTICE_MS), () => {})
     }
     return
   }

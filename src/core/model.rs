@@ -310,6 +310,7 @@ pub struct TagGroup {
 #[derive(Clone, Debug, Serialize)]
 pub struct SmartFolder {
     pub id: i64,
+    pub uid: String,
     pub name: String,
     pub query: String,
     pub sort: Option<String>,

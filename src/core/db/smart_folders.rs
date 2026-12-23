@@ -144,12 +144,13 @@ impl Db {
     pub fn smart_folders(&self) -> DbResult<Vec<SmartFolder>> {
         let mut st = self
             .conn
-            .prepare("SELECT id, name, query, sort, icon, group_by, group_min, parent_id, sort_order, auto_tags FROM smart_folders ORDER BY sort_order, name COLLATE NOCASE")
+            .prepare("SELECT id, name, query, sort, icon, group_by, group_min, parent_id, sort_order, auto_tags, uid_text(uid) FROM smart_folders ORDER BY sort_order, name COLLATE NOCASE")
             .map_err(e)?;
         let rows = st
             .query_map([], |r| {
                 Ok(SmartFolder {
                     id: r.get(0)?,
+                    uid: r.get(10)?,
                     name: r.get(1)?,
                     query: r.get(2)?,
                     sort: r.get(3)?,

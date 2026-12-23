@@ -1,0 +1,43 @@
+// What of a library on another computer stays on this device: items, folders and smart folders chosen with Keep offline, and the library's copy (src/core/remote/copies.rs).
+import { markRaw } from 'vue'
+import { S } from '../app/state.js'
+import { toast } from '../app/notify.js'
+import { call, errorText, on } from '../platform/ipc.js'
+import { browser, remote } from '../platform/webBridge.js'
+import { t } from '../shared/i18n.js'
+
+/** Whether this window can keep something: a browser can't for certain. */
+export const canKeep = remote && !browser
+
+export const copyOp = (op, args = {}) => call('network_copy', { op, ...args })
+
+const none = { items: {}, chosen: [] }
+let kept = none
+
+export async function refreshKept() {
+  kept = (await copyOp('marks').catch(() => null)) || none
+  S.kept = markRaw(kept.items)
+}
+
+export function followKept() {
+  if (!canKeep) return
+  refreshKept()
+  on('copies', refreshKept)
+}
+
+const isChosen = (c) => kept.chosen.some((x) => x.kind === c.kind && x.uid === c.uid)
+
+/** Menu entry that keeps these offline or lets them go; `chosen` lists `{ kind, uid }`, and `name` is what the one folder is called. */
+export function keepEntry(chosen, name = null) {
+  const all = chosen.length > 0 && chosen.every(isChosen)
+  return {
+    label: all ? t('library.kept.stop') : t('library.kept.keep'), icon: all ? 'cloud-off' : 'cloud-down', visible: canKeep && chosen.length > 0,
+    command: () => (all ? letGo(chosen) : (S.dialogs.offline = { chosen, name })),
+  }
+}
+
+/** The files stay as opened files until room is needed. */
+export async function letGo(chosen, path = null) {
+  await copyOp('release', { path, chosen: chosen.map((c) => ({ kind: c.kind, uid: c.uid, form: 'original' })) }).catch((e) => toast(errorText(e), 'error'))
+  await refreshKept()
+}

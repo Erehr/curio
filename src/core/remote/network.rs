@@ -21,6 +21,9 @@ pub(crate) struct Network {
     pub(crate) current: Option<String>,
     /// Part of every address the window reads from (`client::Door`); it stays the same so the web view finds again what it kept.
     pub(crate) door: String,
+    /// The most that files opened from other computers may take here, in bytes (`kept`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) cache: Option<u64>,
     /// What a newer Curio wrote.
     #[serde(flatten)]
     extra: BTreeMap<String, Value>,
@@ -54,13 +57,59 @@ pub(crate) struct Shared {
     pub(crate) color: Option<String>,
     /// Left out of this computer's list of libraries.
     pub(crate) hidden: bool,
+    /// What of it is kept here, by the name of a `Keep`.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    keep: String,
+    /// Whether **Everything** has the files at the library's locations too, and not only those in the library itself.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) copy_locations: bool,
     #[serde(flatten)]
     extra: BTreeMap<String, Value>,
 }
 
+/// What this computer keeps of another one's library, so that it can be used without that one (`keeper`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Keep {
+    Off,
+    /// Its database and thumbnails, with the files chosen one by one.
+    Catalog,
+    Everything,
+}
+
+impl Keep {
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Keep::Off => "off",
+            Keep::Catalog => "catalog",
+            Keep::Everything => "everything",
+        }
+    }
+
+    pub(crate) fn named(name: &str) -> Option<Keep> {
+        [Keep::Off, Keep::Catalog, Keep::Everything].into_iter().find(|k| k.name() == name)
+    }
+}
+
+/// Room for opened files when none was chosen.
+const CACHE: u64 = 5 << 30;
+
 impl Computer {
     pub(crate) fn new(id: String, name: String, fingerprint: String, addresses: Vec<String>) -> Computer {
         Computer { id, name, fingerprint, addresses, ..Default::default() }
+    }
+
+    /// Takes what it says it shares now, with what was chosen for each library here; answers whether that changed anything. One of which something is kept stays in the list when it is no longer shared, since its copy may be all there is.
+    pub(crate) fn shares(&mut self, mut there: Vec<Shared>) -> bool {
+        for l in &mut there {
+            if let Some(before) = self.libraries.iter().find(|x| x.id == l.id) {
+                (l.hidden, l.copy_locations) = (before.hidden, before.copy_locations);
+                l.keep.clone_from(&before.keep);
+            }
+        }
+        there.extend(self.libraries.iter().filter(|l| l.keep() != Keep::Off && !there.iter().any(|x| x.id == l.id)).cloned().collect::<Vec<_>>());
+        let changed = self.libraries != there;
+        self.libraries = there;
+        changed
     }
 }
 
@@ -68,8 +117,18 @@ impl Shared {
     /// As a computer sent it: only what this version knows of it is kept, under an id in one case.
     pub(crate) fn received(&mut self) {
         self.extra.clear();
-        self.hidden = false;
+        self.keep.clear();
+        (self.hidden, self.copy_locations) = (false, false);
         self.id.make_ascii_lowercase();
+    }
+
+    pub(crate) fn keep(&self) -> Keep {
+        Keep::named(&self.keep).unwrap_or(Keep::Off)
+    }
+
+    pub(crate) fn set_keep(&mut self, keep: Keep, locations: bool) {
+        self.keep = if keep == Keep::Off { String::new() } else { keep.name().into() };
+        self.copy_locations = locations && keep == Keep::Everything;
     }
 }
 
@@ -80,6 +139,14 @@ impl Network {
 
     pub(crate) fn library(&self, place: &Place) -> Option<&Shared> {
         self.computer(&place.computer)?.libraries.iter().find(|l| l.id == place.library)
+    }
+
+    pub(crate) fn library_mut(&mut self, place: &Place) -> Option<&mut Shared> {
+        self.computers.iter_mut().find(|c| c.id == place.computer)?.libraries.iter_mut().find(|l| l.id == place.library)
+    }
+
+    pub(crate) fn cache_limit(&self) -> u64 {
+        self.cache.unwrap_or(CACHE)
     }
 }
 

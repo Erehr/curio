@@ -15,6 +15,7 @@ import { browser, remote, saveItems } from '../platform/webBridge.js'
 import { actionFits, actionKey, pluginActions, runPluginAction } from '../plugins/pluginActions.js'
 import { shortcutLabel } from '../app/shortcuts.js'
 import { copyTags, pasteTags, customThumb, clipboardThumb, copyFiles, duplicate, exportFiles, refreshThumbs, inNewWindow } from './itemActions.js'
+import { keepEntry } from './offline.js'
 import AppMenu from '../shared/AppMenu.vue'
 import { openTool } from '../tools/tools.js'
 
@@ -130,6 +131,7 @@ function model() {
   list.push({ label: t('library.menu.items.openIn'), icon: 'apps', visible: !many && S.can.files, command: () => call('open_with', { id: first() }).catch((e) => toast(errorText(e), 'error')) })
   list.push({ label: t('library.menu.items.reveal'), icon: 'folder-open', shortcut: sc('item.reveal'), visible: !many && S.can.files, command: () => openItem(first(), 'reveal') })
   list.push({ label: t('library.menu.items.download'), icon: 'download', visible: remote && (!many || !browser) && !isLink(), command: download })
+  list.push(keepEntry(ids().map((id) => ({ kind: 'item', uid: S.items.get(id)?.uid })).filter((c) => c.uid)))
   list.push(locationEntry(many))
   if (!many && isLink()) {
     list.push({ label: t('library.menu.items.openHere'), icon: 'world', visible: S.can.windows, command: async () => { const d = await call('asset_detail', { id: first() }); call('open_web', { url: d.asset.source_url, title: it?.title }) } })

@@ -100,6 +100,8 @@ pub struct AppState {
     door: Mutex<Option<Arc<Door>>>,
     /// This process's part in sharing libraries with other devices.
     sharer: crate::core::remote::router::Sharer,
+    /// This process's part in keeping copies of libraries of other computers up to date.
+    keeper: crate::core::remote::keeper::Keeper,
     /// API calls waiting for the window's answer (see `AppHost::window`).
     window_calls: Mutex<HashMap<u64, crossbeam_channel::Sender<api::ApiResult>>>,
     window_seq: AtomicU64,
@@ -359,6 +361,7 @@ pub fn run(mut opts: StartOptions) {
         away: Default::default(),
         door: Default::default(),
         sharer: Default::default(),
+        keeper: Default::default(),
         ending: AtomicBool::new(false),
         window_calls: Mutex::new(HashMap::new()),
         window_seq: AtomicU64::new(1),
@@ -599,6 +602,7 @@ pub fn run(mut opts: StartOptions) {
             network::network_items,
             network::network_clipboard,
             network::network_save,
+            network::network_copy,
             api_host::api_token_op,
             api_host::api,
         ]))

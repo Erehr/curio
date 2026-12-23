@@ -49,7 +49,55 @@ A window on a network library does what a browser does, listed below, with your 
 - Save the originals of several assets at once with **Download** in their menu.
 - Open assets in windows of their own, and other libraries in windows beside it.
 
-If the other computer can't be reached, the window says so, tries again every few seconds and offers your other libraries. Switching to a library that can't be reached leaves the current one open.
+If the other computer can't be reached, the window says so, tries again every few seconds and offers your other libraries. Switching to a library that can't be reached leaves the current one open, unless you [keep a copy](#keep-a-copy-of-a-network-library) of it, which opens instead.
+
+## Keep a copy of a network library
+
+Curio on your computer can keep a copy of a network library, so you can use it on the road or while the other computer is off. Choose what to keep under **Settings › Sharing › Network libraries**, in **Keep a copy on this device** below the library:
+
+| | What is kept | Without the other computer |
+|---|---|---|
+| **Off** | Files you opened lately | Nothing |
+| **Catalog only** | The database, all thumbnails and the assets you [keep offline](#keep-offline) | Browsing, searching and viewing details, and opening the files kept |
+| **Everything** | The same and every original | The same for every asset |
+
+Before a copy is made, Curio shows how much space it takes. **Everything** leaves out files at the library's [locations](locations.md) that aren't in a folder of the library, unless you turn on **Include files at the library's locations**.
+
+The copy is brought up to date every 20 seconds while a window shows the library, less often for very large libraries, every half hour otherwise, and at once with **Update now**. It follows the other computer in everything: what is deleted there for good is deleted here too. What is in the trash there stays in the trash of the copy.
+
+!!! warning "A copy is not a backup"
+    A copy protects you from losing the other computer or its drive. It doesn't protect you from deleting something by mistake, since the copy follows. Keep [backups](backup.md) as well.
+
+While the other computer can't be reached, the window shows the copy and says from when it is. You can browse, search, view and read. Ratings, tags and all other changes have to wait until that computer is back.
+
+### Keep offline
+
+Right-click assets, a folder or a smart folder and choose **Keep offline** to have their files on this computer with **Catalog only**. If the library has no copy yet, this turns on **Catalog only**.
+
+- **Original files** opens everything as it does now. **Previews** takes less space, but shows pictures at a reduced size and other files only as their thumbnail.
+- The files are copied in the background, and copying goes on after a lost connection.
+- A folder or smart folder is followed: what is added to it later is copied too.
+- A cloud icon on the card shows what is kept, and is dimmed until the files are here.
+
+Choose **Stop keeping offline** to let them go again, or see and remove everything you chose in **Settings › Sharing** under the library.
+
+### Read offline
+
+Books, comics and PDFs keep your place, bookmarks and [progress](../viewer/reader.md#progress-fields) without the other computer. Once it is back they are combined with what was read elsewhere, without asking:
+
+- The most recent reading decides the place and the progress.
+- Bookmarks set on either side stay, and removed ones stay removed.
+- Finishing a book sets its status and adds the date to earlier ones.
+
+### Opened files
+
+Files you open from network libraries stay on this computer until **Space for opened files** is full, so they open faster the next time. Then the ones not opened for longest go first. Curio still asks the other computer whether a file has changed. Files kept offline don't count and are never removed this way.
+
+### If the other computer is lost
+
+A copy of **Everything** can become a library of this computer. Choose **Make this copy the library** below it in **Settings › Sharing**. Curio shows from when the copy is and how many files haven't been copied.
+
+The new library is in the `Libraries` folder of Curio's data, with its files, folders, tags and thumbnails, and stops following the other computer. As with every library that comes from another computer, auto-import is off and its locations have to be [located](locations.md) here. Plugins stored in the library folder aren't copied. If the other computer turns up again, you have two separate libraries.
 
 ## What a device can do
 
@@ -119,7 +167,7 @@ Plugins switched on in Curio on the computer also work in the browser. A plugin'
 
 ## When the connection is lost
 
-If the connection is lost, the page keeps what it shows, says that the computer can't be reached and tries again by itself. This can take a minute when the network gives no sign, such as after a VPN dropped. Edits made in the meantime fail with a notice and are not kept for later. Once the computer is back, the page shows what changed there.
+If the connection is lost, the page keeps what it shows, says that the computer can't be reached and tries again by itself. This can take a minute when the network gives no sign, such as after a VPN dropped. Edits made in the meantime fail with a notice and are not kept for later. Once the computer is back, the page shows what changed there. Curio on another computer can [keep a copy](#keep-a-copy-of-a-network-library) and show that instead.
 
 ## Security
 
@@ -152,6 +200,7 @@ Curio can't be reached from the internet by itself, and its port shouldn't be fo
 | The device's browser can't find the address | Check that both devices are on the same network, that **Home network** is on and that the firewall allows Curio. Guest networks often keep devices apart |
 | "The computer with this library can't be reached" | The computer sleeps or Curio isn't running |
 | "Another computer answers at its address" | The network gave the address to another device, or Curio's settings there were reset. In the second case remove the computer under **Network libraries** and add it again |
+| "This file isn't kept on this device" | Only the library's catalog is on this computer. Choose **Keep offline** for the asset, or **Everything** for the library, while the other computer can be reached |
 | "Update Curio" | The two computers have versions that don't work together. Update the one named |
 | The device asks to sign in again | Its sign-in ended or was removed. Choose **Add device** again |
 

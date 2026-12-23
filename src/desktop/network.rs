@@ -14,10 +14,13 @@ use crate::core::api::ApiError;
 use crate::core::library::instance;
 use crate::core::model::now_ms;
 use crate::core::remote::client::{self, Door, Link, OwnFile};
-use crate::core::remote::network::{self, Computer, Place, Shared};
+use crate::core::remote::kept::Chosen;
+use crate::core::remote::network::{self, Computer, Keep, Place, Shared};
+use crate::core::remote::replica::Replica;
+use crate::core::remote::{adopt, copies, keeper};
 use crate::core::remote::tls;
 use crate::core::said::Said;
-use crate::core::system::{clipboard, logging};
+use crate::core::system::{app_dirs, clipboard, logging};
 use crate::desktop::app_windows::open_item_page;
 use crate::desktop::libraries::{announce, close_open_library, library_title, OPEN_ELSEWHERE};
 use crate::desktop::{AppState, R};
@@ -77,7 +80,7 @@ async fn ask<T: Send + 'static>(work: impl std::future::Future<Output = Result<T
     client::runtime().spawn(work).await.map_err(|e| ApiError::from(e.to_string()))?
 }
 
-/// Has this process show the library of `place`. With `ahead` nothing changes when it can't be reached, so a window stays on what it shows; a window that starts on it says so itself.
+/// Has this process show the library of `place`. With `ahead` nothing changes when neither it nor a copy of it can be read, so a window stays on what it shows; a window that starts on it says so itself.
 pub(super) async fn open(app: &tauri::AppHandle, place: Place, ahead: bool) -> Result<(), ApiError> {
     let n = network::load();
     let computer = n.computer(&place.computer).filter(|_| n.library(&place).is_some()).ok_or("This library is no longer in the list")?.clone();
@@ -88,11 +91,20 @@ pub(super) async fn open(app: &tauri::AppHandle, place: Place, ahead: bool) -> R
     let door = state.door()?;
     if ahead {
         let (link, id, name) = (door.link(&computer), place.library.clone(), computer.name.clone());
-        let there = ask(async move { link.libraries().await }).await?;
-        if !there.iter().any(|l| l.id == id) {
-            return Err(ApiError::said("not_shared", Said::new("errors.network.notShared", json!({"computer": name}), format!("{name} no longer shares this library."))));
+        let copied = Replica::of(&place).state().is_some();
+        let asked = ask(async move {
+            if copied {
+                link.reach_soon().await?;
+            }
+            link.libraries().await
+        });
+        match asked.await {
+            // its copy here is shown
+            Err(e) if copied && e.code == "unreachable" => {}
+            Err(e) => return Err(e),
+            Ok(there) if !there.iter().any(|l| l.id == id) => return Err(ApiError::said("not_shared", Said::new("errors.network.notShared", json!({"computer": name}), format!("{name} no longer shares this library.")))),
+            Ok(there) => keep_libraries(app, &computer.id, there)?,
         }
-        keep_libraries(app, &computer.id, there)?;
     }
     let _one = state.switching.lock();
     let folder = place.folder();
@@ -133,14 +145,8 @@ fn announce_list(app: &tauri::AppHandle) {
 }
 
 /// Keeps what a computer says it shares, with what is left out of the list here.
-fn keep_libraries(app: &tauri::AppHandle, computer: &str, mut there: Vec<Shared>) -> R<()> {
-    let changed = network::change(|n| {
-        let Some(c) = n.computers.iter_mut().find(|c| c.id == computer) else { return Ok(false) };
-        there.iter_mut().for_each(|l| l.hidden = c.libraries.iter().any(|x| x.id == l.id && x.hidden));
-        let changed = c.libraries != there;
-        c.libraries = there;
-        Ok(changed)
-    })?;
+fn keep_libraries(app: &tauri::AppHandle, computer: &str, there: Vec<Shared>) -> R<()> {
+    let changed = network::change(|n| Ok(n.computers.iter_mut().find(|c| c.id == computer).is_some_and(|c| c.shares(there))))?;
     if changed {
         announce_list(app);
     }
@@ -199,7 +205,7 @@ fn shown(problems: &[(String, Option<ApiError>)]) -> Value {
     let n = network::load();
     let computers = n.computers.iter().map(|c| {
         let asked = problems.iter().find(|(id, _)| *id == c.id);
-        let libraries: Vec<Value> = c.libraries.iter().map(|l| json!({"id": l.id, "path": Place::new(&c.id, &l.id).folder(), "name": l.name, "icon": l.icon, "color": l.color, "shown": !l.hidden})).collect();
+        let libraries: Vec<Value> = c.libraries.iter().map(|l| json!({"id": l.id, "path": Place::new(&c.id, &l.id).folder(), "name": l.name, "icon": l.icon, "color": l.color, "shown": !l.hidden, "copy": l.keep().name()})).collect();
         json!({"id": c.id, "name": c.name, "address": c.addresses.first(), "libraries": libraries, "reached": asked.map(|(_, e)| e.is_none()), "problem": asked.and_then(|(_, e)| e.as_ref())})
     });
     json!({"computers": computers.collect::<Vec<_>>()})
@@ -245,8 +251,13 @@ pub(super) async fn network_op(app: tauri::AppHandle, op: String, given: Option<
             })?;
             announce_list(&app);
             for l in &old.libraries {
+                let place = Place::new(&id, &l.id);
+                let there = place.clone();
+                if let Err(e) = aside(move || keeper::forget(&there)).await {
+                    logging::warn(&format!("a copy of a library that left the list is still there: {}", e.message));
+                }
                 // only the lock file Curio left there
-                let folder = Place::new(&id, &l.id).folder();
+                let folder = place.folder();
                 let _ = std::fs::remove_file(folder.join("instance.lock"));
                 let _ = std::fs::remove_dir(&folder);
             }
@@ -326,4 +337,80 @@ pub(super) async fn network_save(state: tauri::State<'_, AppState>, ids: Vec<i64
         Ok(Some(ids.len()))
     })
     .await
+}
+
+/// The library a command names, by its path in the list, or the one the window is on.
+fn place_of(state: &AppState, path: Option<PathBuf>) -> R<Place> {
+    path.as_deref().map_or_else(|| state.network.lock().clone(), Place::of).filter(|p| network::load().library(p).is_some()).ok_or("This library is no longer in the list".into())
+}
+
+/// Copies of libraries of other computers on this one (`core::remote::copies`). `list` says what is kept and how far it is; `set` picks a library's mode, `update` brings its copy up to date now and `make` turns it into a library of this computer.
+/// `size`, `keep`, `release`, `chosen` and `marks` are about what is chosen with Keep offline, and `cache` sets the room for opened files.
+#[tauri::command]
+pub(super) async fn network_copy(app: tauri::AppHandle, state: tauri::State<'_, AppState>, op: String, path: Option<PathBuf>, mode: Option<String>, locations: Option<bool>, chosen: Option<Vec<Chosen>>, limit: Option<u64>) -> Result<Value, ApiError> {
+    let place = || place_of(&state, path.clone());
+    let locations = locations == Some(true);
+    let chosen = chosen.unwrap_or_default();
+    match op.as_str() {
+        "list" => return Ok(copies::list()),
+        "cache" => copies::set_cache(limit.unwrap_or(0))?,
+        "size" => {
+            let place = place()?;
+            let computer = network::load().computer(&place.computer).cloned().ok_or("This library is no longer in the list")?;
+            let link = if state.network.lock().as_ref().is_some_and(|p| p.computer == place.computer) { state.door()?.link(&computer) } else { Link::new(&computer) };
+            let everything = mode.as_deref() == Some(Keep::Everything.name());
+            return ask(async move { copies::size_of(&link, place, chosen, everything, locations).await }).await;
+        }
+        "set" => {
+            let (place, keep) = (place()?, Keep::named(&mode.unwrap_or_default()).ok_or("There is no such mode")?);
+            aside(move || keeper::set(&place, keep, locations)).await?;
+        }
+        "update" => keeper::poke(&place()?),
+        "keep" => {
+            let place = place()?;
+            let on = aside(move || copies::keep(&place, &chosen)).await?;
+            let mut now = copies::list();
+            now["turnedOn"] = json!(on);
+            return Ok(now);
+        }
+        "release" => copies::release(&place()?, &chosen)?,
+        "chosen" => {
+            let place = place()?;
+            return Ok(json!(aside(move || copies::chosen(&place)).await?));
+        }
+        "marks" => {
+            let place = place()?;
+            return Ok(json!(aside(move || copies::marks(&place)).await?));
+        }
+        "make" => {
+            let place = place()?;
+            let made = aside(move || adopt::make_library(&place, &app_dirs::data_dir().join("Libraries"))).await?;
+            announce_list(&app);
+            return Ok(json!({"path": made}));
+        }
+        other => return Err(format!("unknown copy op {other}").into()),
+    }
+    state.keeper.keep();
+    Ok(copies::list())
+}
+
+/// Runs what reads or moves files where a thread may stand still.
+async fn aside<T: Send + 'static, E: Into<ApiError> + Send + 'static>(work: impl FnOnce() -> Result<T, E> + Send + 'static) -> Result<T, ApiError> {
+    tauri::async_runtime::spawn_blocking(work).await.map_err(|e| ApiError::from(e.to_string()))?.map_err(Into::into)
+}
+
+/// Tells the windows when a copy got further, for the marks and Settings.
+pub(super) fn keep_copies(app: &tauri::AppHandle) {
+    static TOLD: Mutex<Option<String>> = Mutex::new(None);
+    let state = app.state::<AppState>();
+    state.keeper.keep();
+    let now = keeper::news();
+    let mut told = TOLD.lock();
+    if told.as_ref() != Some(&now) {
+        let first = told.replace(now).is_none();
+        if !first {
+            use tauri::Emitter;
+            let _ = app.emit("copies", ());
+        }
+    }
 }

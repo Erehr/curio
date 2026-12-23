@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import Toast from 'openvue/toast'
 import { useToast } from 'openvue/usetoast'
 import { reconnect } from '../platform/webBridge.js'
@@ -7,6 +7,7 @@ import { S } from './state.js'
 import { closeToast, run } from './notify.js'
 import AppIcon from '../shared/AppIcon.vue'
 import { fmtTime } from '../formats/index.js'
+import { fmtDate } from '../display/listColumns.js'
 import { englishText, t } from '../shared/i18n.js'
 import { cancelUploads, sending } from '../library/uploads.js'
 import { fmtSize } from '../library/itemSelectors.js'
@@ -178,9 +179,11 @@ watch(() => jobs.value.map((j) => j.id), (ids) => {
   }
 }, { immediate: true })
 
-// the computer with the library can't be reached: said until it can
+// the computer with the library can't be reached: said until it can, with what is shown instead
 const LINK_ID = 'curio-link'
-watch(() => S.linkLost, (gone) => {
+const linkText = computed(() => (S.copyFrom ? t('library.kept.shown', { date: fmtDate(S.copyFrom) }) : t('library.remote.unreachable')))
+// from when the notices are there, as a window may open on a copy
+onMounted(() => watch(() => S.linkLost || !!S.copyFrom, (gone) => {
   if (gone && !shown.has(LINK_ID)) {
     const m = { id: LINK_ID, group: 'curio', severity: 'warn', styleClass: 'toast warn', closable: false }
     shown.set(LINK_ID, m)
@@ -189,7 +192,7 @@ watch(() => S.linkLost, (gone) => {
     toast.remove(shown.get(LINK_ID))
     shown.delete(LINK_ID)
   }
-}, { immediate: true })
+}, { immediate: true }))
 
 // what is still made after files are added, which has no job of its own: thumbnails, and files read by plugin pages (a comic's pages)
 // shown once it has gone on a while, as how much is done of all that has waited since it began; hidden by the user until it next ends
@@ -289,7 +292,7 @@ function undo(message) {
       </template>
       <template v-else-if="message.id === LINK_ID">
         <AppIcon name="plug-connected-x" :size="18" class="toast-state" />
-        <span class="text">{{ $t('library.remote.unreachable') }}</span>
+        <span class="text">{{ linkText }}</span>
         <button class="toast-action" v-tooltip.top="$t('library.remote.retry')" :aria-label="$t('library.remote.retry')" @click="reconnect"><AppIcon name="refresh" :size="15" /></button>
       </template>
       <template v-else>
