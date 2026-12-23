@@ -305,19 +305,19 @@ pub fn scan_root_with(db: &mut Db, root: &Root, opts: &ScanOptions, progress: &d
         }
     };
 
-    if root.explicit_only {
-        for rel in known.keys() {
-            if stop() {
-                return Ok((stats, if db.root_exists(root.id) { items_only(db, events)? } else { Vec::new() }));
-            }
-            let p = filesystem::db_to_abs(&root.path, rel);
-            match std::fs::metadata(&p) {
-                Ok(md) => visit(&p, Ok(filesystem::listed(&md)), &mut stats, &mut new_files),
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-                Err(e) => visit(&p, Err(e), &mut stats, &mut new_files),
-            }
+    // files added one by one, also those from a hidden folder, which the walk passes over
+    for rel in known.keys().filter(|rel| root.explicit_only || rel.split('/').any(filesystem::is_ignored_name)) {
+        if stop() {
+            return Ok((stats, if db.root_exists(root.id) { items_only(db, events)? } else { Vec::new() }));
         }
-    } else {
+        let p = filesystem::db_to_abs(&root.path, rel);
+        match std::fs::metadata(&p) {
+            Ok(md) => visit(&p, Ok(filesystem::listed(&md)), &mut stats, &mut new_files),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => visit(&p, Err(e), &mut stats, &mut new_files),
+        }
+    }
+    if !root.explicit_only {
         // by name, which not every drive lists them in: items keep the order they came in
         let walker = walkdir::WalkDir::new(&root_path).follow_links(false).sort_by_file_name().into_iter().filter_entry(|e| {
             e.depth() == 0 || !filesystem::is_ignored_name(&e.file_name().to_string_lossy())
