@@ -16,6 +16,7 @@ const USAGE: &str = "curio [--library <folder>] [--welcome] [--portable] [--tray
   --safe-mode   ignore themes, accent overrides and user CSS";
 
 fn main() {
+    curio::core::system::process::share_memory();
     let (link, args) = curio::desktop::system::scheme::start_args(std::env::args().skip(1).collect());
     curio::core::system::app_dirs::init(args.iter().any(|a| a == "--portable"));
     let mut opts = StartOptions { link, ..Default::default() };

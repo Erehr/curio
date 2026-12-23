@@ -1,8 +1,16 @@
-//! Running external tools (plugin commands, page captures) with a time limit, never through a shell, and starting another Curio.
+//! Running external tools (plugin commands, page captures) with a time limit, never through a shell, starting another Curio, and how this one keeps its memory.
 
 use std::io::{Read, Write};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
+
+/// Has threads share what memory they gave back. Glibc keeps up to eight stocks for each processor, and Curio's many short-lived threads fill them all, several hundred MB nobody uses. To be called before the first thread starts.
+pub fn share_memory() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    unsafe {
+        libc::mallopt(libc::M_ARENA_MAX, 2);
+    }
+}
 
 pub struct ProcOutput {
     pub status: Option<i32>,
