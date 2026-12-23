@@ -117,10 +117,13 @@ pub fn move_item(db: &mut Db, asset: AssetId, to_root: i64, to_rel: &str, mode: 
     let src = PathBuf::from(&a.abs_path);
     let to = db.root(to_root).ok_or_else(|| format!("no location {to_root}"))?;
     let dst = filesystem::db_to_abs(&to.path, to_rel);
-    let st = filesystem::stat(&src).map_err(|_| format!("{} is missing", a.name))?;
+    let from = db.root(a.root_id);
+    let refused = |r: &Root| format!("{} wasn't {} because {} is offline.", a.name, if mode == Mode::Move { "moved" } else { "copied" }, label_of(r));
+    let from_gone = |db: &Db| from.as_ref().filter(|r| db.root_away(r) || filesystem::drive_dead(&src)).map(refused);
+    let st = filesystem::stat(&src).map_err(|_| from_gone(db).unwrap_or_else(|| format!("{} is missing", a.name)))?;
     // its folders would be made where the drive belongs, and the file hidden once the drive is back
     if db.root_away(&to) {
-        return Err(format!("{} wasn't moved because {} is offline.", a.name, label_of(&to)));
+        return Err(refused(&to));
     }
     let detail = Detail { to_root, folder, copy: mode != Mode::Move, name: name.to_string() };
     let mut op = FileOp {
@@ -148,8 +151,17 @@ pub fn move_item(db: &mut Db, asset: AssetId, to_root: i64, to_rel: &str, mode: 
     let copied = match copied {
         Ok(c) => c,
         Err(e) => {
-            db.remove_file_op(op.id)?;
-            return Err(format!("{}: {e}", a.name));
+            let away = db.root_away(&to);
+            // what the copy left on a drive that went away goes once it is back (see `recover`); a library's own drive takes the library with it
+            if !(to.kind == RootKind::Linked && (away || filesystem::drive_failed(&e))) {
+                db.remove_file_op(op.id)?;
+            }
+            return Err(match from_gone(db) {
+                _ if away => refused(&to),
+                Some(why) => why,
+                None if filesystem::drive_failed(&e) && e.kind() != io::ErrorKind::ReadOnlyFilesystem => refused(&to),
+                None => format!("{}: {e}", a.name),
+            });
         }
     };
     // with both files there after a crash, only this says the target is the finished copy
@@ -179,6 +191,12 @@ fn finish(db: &mut Db, op: &FileOp, d: &Detail, copied: bool) -> DbResult<()> {
                 .execute("UPDATE assets SET root_id = ?, rel_path = ?, name = ? WHERE id = ?", rusqlite::params![d.to_root, to_rel, d.name, asset])
                 .map_err(|e| e.to_string())?;
             let folder = d.folder.filter(|f| db.conn.query_row("SELECT EXISTS(SELECT 1 FROM folders WHERE id = ?)", [f], |r| r.get::<_, bool>(0)).unwrap_or(false));
+            // it joins the folder with its file, so one that couldn't be moved stays as it was; a grouped file is in its item's folders
+            if let Some(f) = folder {
+                if db.conn.query_row("SELECT part_of IS NULL AND NOT EXISTS(SELECT 1 FROM asset_folders WHERE asset_id = ?1 AND folder_id = ?2) FROM assets WHERE id = ?1", [asset, f], |r| r.get::<_, bool>(0)).map_err(|e| e.to_string())? {
+                    db.add_to_folder(&[asset], f)?;
+                }
+            }
             db.add_placement(asset, folder, &to_rel, true)?;
             // its other folders get links through the store queue
             db.mark_store_dirty(&[asset])?;
@@ -273,7 +291,7 @@ pub struct Outcome {
     pub linked: usize,
 }
 
-/// Copy or move linked items into the library's store, into the directory of `target` (a folder they join first, as a drop onto it does) or else of their first folder. Moving needs a location set to organize files. A copy out of an Eagle library is a hard link where the drive allows, as importing one is.
+/// Copy or move linked items into the library's store, into the directory of `target` (a folder each joins with its file, as a drop onto it does) or else of their first folder. Moving needs a location set to organize files. A copy out of an Eagle library is a hard link where the drive allows, as importing one is.
 pub fn into_library(db: &mut Db, paths: &LibraryPaths, ids: &[AssetId], mode: Mode, target: Option<i64>, style: SuffixStyle) -> DbResult<Outcome> {
     let managed = managed_root(db, paths)?;
     let mut out = Outcome::default();
@@ -291,9 +309,6 @@ pub fn into_library(db: &mut Db, paths: &LibraryPaths, ids: &[AssetId], mode: Mo
         if mode == Mode::Move && root.access != RootAccess::Organize {
             out.problems.push(format!("{}: {} needs Full access in Settings › Storage to move its files (copy them instead, or change its access)", a.name, if root.label.is_empty() { &root.path } else { &root.label }));
             continue;
-        }
-        if let Some(f) = target {
-            db.tx(|db| db.add_to_folder(&[id], f))?;
         }
         // its links in its folders give way to the file coming in, which the store links there again; so do those of the files grouped into it
         let members: Vec<AssetId> = db.members_of(id)?.into_iter().map(|p| p.id).collect();
@@ -417,7 +432,7 @@ fn label_of(r: &Root) -> &str {
     if r.label.is_empty() { &r.path } else { &r.label }
 }
 
-/// A location to make folders in, which must be there: where its drive belongs they would be hidden once it is back.
+/// A location to make folders in or empty, which must be there: folders made where its drive belongs would be hidden once it is back.
 fn require_present(db: &Db, root_id: i64) -> DbResult<Root> {
     let r = require_organize(db, root_id)?;
     if db.root_away(&r) {
@@ -659,7 +674,7 @@ pub fn move_dir(db: &mut Db, from_root: i64, from_rel: &str, to_root: i64, to_pa
 
 /// Mirror a location directory (and its subfolders, including empty ones) into Library Folders, moving files into managed storage when `move_files` is true (requires Full access) or linking them otherwise.
 pub fn location_dir_to_library(db: &mut Db, paths: &LibraryPaths, from_root: i64, from_rel: &str, target_folder: Option<i64>, move_files: bool, style: SuffixStyle) -> DbResult<(i64, Outcome)> {
-    let root = if move_files { require_organize(db, from_root)? } else { db.root(from_root).ok_or_else(|| format!("no location {from_root}"))? };
+    let root = if move_files { require_present(db, from_root)? } else { db.root(from_root).ok_or_else(|| format!("no location {from_root}"))? };
     let from_rel = from_rel.trim_matches('/');
     if from_rel.is_empty() {
         return Err("Choose a folder inside the location.".into());
