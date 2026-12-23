@@ -7,6 +7,7 @@
 //! * Vanished files become "missing", never deleted. An unreachable root marks its assets
 //!   "offline" instead.
 
+pub mod pulse;
 pub mod watcher;
 
 use std::collections::{HashMap, HashSet};

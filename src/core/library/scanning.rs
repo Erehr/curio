@@ -368,6 +368,10 @@ pub(super) fn scanner_loop(mut db: Db, rx: Receiver<ScanJob>, self_tx: Sender<Sc
                             watcher.unwatch(r.id);
                             ctx.send(LibEvent::Changed(Changed::parts(Parts::LOCATIONS)));
                         }
+                    } else if now_online && watcher.has_stopped(r.id) {
+                        logging::info(&format!("storage for {} was away for a moment; reconciling", r.label));
+                        watcher.watch(r.id, PathBuf::from(&r.path));
+                        let _ = self_tx.send(ScanJob::Root(r.id));
                     }
                 }
             }

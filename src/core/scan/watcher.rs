@@ -12,6 +12,7 @@ use notify::{EventKind, RecursiveMode, Watcher};
 use parking_lot::Mutex;
 
 use crate::core::consts::{WATCH_BATCH_MS, WATCH_OVERFLOW};
+use crate::core::scan::pulse::Pulse;
 
 #[derive(Debug, Clone)]
 pub struct WatchBatch {
@@ -26,6 +27,7 @@ type RootMap = Arc<Mutex<HashMap<i64, PathBuf>>>;
 pub struct FsWatcher {
     watcher: Option<notify::RecommendedWatcher>,
     roots: RootMap,
+    pulses: HashMap<i64, Pulse>,
 }
 
 impl FsWatcher {
@@ -40,17 +42,20 @@ impl FsWatcher {
         let roots: RootMap = Default::default();
         let shared = roots.clone();
         std::thread::Builder::new().name("fs-watch-debounce".into()).spawn(move || debounce_loop(rx, out, shared)).ok();
-        FsWatcher { watcher, roots }
+        FsWatcher { watcher, roots, pulses: HashMap::new() }
     }
 
     pub fn watch(&mut self, root_id: i64, path: PathBuf) {
-        if self.roots.lock().get(&root_id) == Some(&path) {
+        if self.roots.lock().get(&root_id) == Some(&path) && !self.has_stopped(root_id) {
             return;
         }
         self.unwatch(root_id);
         if let Some(w) = self.watcher.as_mut() {
             match w.watch(&path, RecursiveMode::Recursive) {
                 Ok(()) => {
+                    if let Some(p) = Pulse::of(&path) {
+                        self.pulses.insert(root_id, p);
+                    }
                     self.roots.lock().insert(root_id, path);
                 }
                 Err(e) => crate::core::system::logging::warn(&format!("cannot watch {}: {e}", path.display())),
@@ -63,6 +68,12 @@ impl FsWatcher {
         if let (Some(p), Some(w)) = (removed, self.watcher.as_mut()) {
             let _ = w.unwatch(&p);
         }
+        self.pulses.remove(&root_id);
+    }
+
+    /// Whether a folder's watch ended by itself, as it does when its drive is unplugged. `watch` begins it again.
+    pub fn has_stopped(&self, root_id: i64) -> bool {
+        self.pulses.get(&root_id).is_some_and(Pulse::stopped)
     }
 
     pub fn is_watching(&self, root_id: i64) -> bool {
