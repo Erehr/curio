@@ -6,6 +6,7 @@ import { call, on, saidText } from '../platform/ipc.js'
 import { setMediaBase, setOpened } from '../platform/fileUrls.js'
 import { forgetImages } from '../formats/imagePool.js'
 import { answerAsked, serveWindowApi } from './windowRequests.js'
+import { cancelDrag } from './dragDrop.js'
 import { S, folderOpen, isMainWindow, smartOpen, rootOpen } from './state.js'
 import { onPageDrops, onPagePaste, ownFiles } from '../platform/pageFiles.js'
 import { arrive, browser, remote } from '../platform/webBridge.js'
@@ -62,9 +63,21 @@ export function afterOpen(target = null) {
   return p
 }
 
+/** Leaves the field being typed in without the blur or change it saves on, which would write to the library opened now. */
+function leaveField() {
+  const field = document.activeElement
+  if (!field?.matches('input, textarea')) return
+  const unheard = (e) => e.stopImmediatePropagation()
+  for (const type of ['blur', 'change']) window.addEventListener(type, unheard, true)
+  field.blur()
+  for (const type of ['blur', 'change']) window.removeEventListener(type, unheard, true)
+}
+
 /** Takes away the questions, notices with Undo, menus, pickers and drags of the library before: they hold its row numbers, which are other items, folders and tags in the next one. */
 function letGoOfLibrary() {
   S.libVer++
+  leaveField()
+  cancelDrag()
   for (const k of Object.keys(S.dialogs)) if (k !== 'prefs' && k !== 'prefsTab') S.dialogs[k] = null
   S.toasts = S.toasts.filter((x) => !x.undo)
   answerAsked(null)
@@ -113,10 +126,8 @@ async function runAfterOpen() {
   invalidateSeries()
   S.scope = { kind: 'all', id: 0 }
   S.sideSel = { kind: null, ids: [], anchor: null }
-  if (!S.libOpen) {
-    S.sidebar = { counts: {}, folders: [], tags: [], tagGroups: [], smart: [], roots: [], fields: [], history: [], favorites: [] }
-    return
-  }
+  S.sidebar = { counts: {}, folders: [], tags: [], tagGroups: [], smart: [], roots: [], fields: [], history: [], favorites: [] }
+  if (!S.libOpen) return
   // the sidebar starts at once, beside the layout and the search, rather than after them
   const sidebar = refreshSidebar()
   if (S.prefsWindow) {

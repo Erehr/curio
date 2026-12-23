@@ -167,6 +167,7 @@ function saveUrl() {
 const tagMenu = ref()
 const tagMenuItems = ref([])
 const renamingTag = ref(null)
+watch(() => S.libVer, () => (renamingTag.value = null))
 function tagsCtx(e) {
   tagMenuItems.value = [
     { label: t('inspector.tagMenu.copyAll'), icon: 'bookmarks', shortcut: shortcutLabel(S.ui.keys, 'tags.copy'), disabled: !tagList.value.length, command: () => edit.copyTagNames(tagList.value.map((t) => t.name)) },

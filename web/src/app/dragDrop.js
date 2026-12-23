@@ -22,6 +22,9 @@ const ROOM_MAX = 160
 
 // puts a list just reordered back to rest, while it still shows the order it was dropped in
 let settled = null
+// ends the drag under way with nothing dropped
+let dragging = null
+export const cancelDrag = () => dragging?.()
 
 let handler = () => {}
 let hoverHandler = () => {}
@@ -620,6 +623,7 @@ export function beginDrag(ev, payload, label, opts = {}) {
   }
   const detach = () => {
     ended = true
+    dragging = null
     clearTimeout(hoverTimer)
     cancelAnimationFrame(again)
     window.removeEventListener('pointermove', move)
@@ -704,6 +708,7 @@ export function beginDrag(ev, payload, label, opts = {}) {
     else look.remove()
     if (into && !home) finish()
   }
+  dragging = cancel
   window.addEventListener('pointermove', move)
   window.addEventListener('pointerup', up)
   window.addEventListener('pointercancel', cancel)

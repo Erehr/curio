@@ -214,6 +214,7 @@ async function loadSmartBuckets(id) {
 }
 // another library's smart folders may have the same ids; an answer on its way is for the one before
 watch(() => S.startup.current, () => {
+  renaming.value = null
   for (const k of Object.keys(smartBucketsMap)) delete smartBucketsMap[k]
   for (const [id, seq] of smartBucketsSeq) smartBucketsSeq.set(id, seq + 1)
 })
