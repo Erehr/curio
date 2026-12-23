@@ -181,8 +181,10 @@ function followSystemTheme() {
 /** Shows the window once its page has drawn what there is now. */
 const reveal = (mounted) => mounted.then(() => nextTick(() => requestAnimationFrame(() => requestAnimationFrame(() => call('reveal_window').catch(() => {})))))
 
-/** How long a window waits for another computer before it says so. */
-const WAIT_SHOWN_MS = 400
+/** Kept while the window or tab lives, over the page that each library loads: that one was shown here. */
+const SHOWN_KEY = 'curio.shown'
+/** How long a window waits for another computer before it says so: longer after another library was shown, whose computer answered just before. */
+const WAIT_SHOWN_MS = sessionStorage.getItem(SHOWN_KEY) ? 3000 : 400
 
 /** With the library on another computer: whether it is there to show. Without it the page signs in, offers the libraries, or says why there is none. */
 async function atLibrary(mounted) {
@@ -212,6 +214,7 @@ async function atLibrary(mounted) {
   })
   S.remoteStart = await arrive().finally(() => clearTimeout(waiting))
   if (!S.remoteStart) {
+    sessionStorage.setItem(SHOWN_KEY, '1')
     followKept()
     return true
   }
