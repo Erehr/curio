@@ -106,8 +106,9 @@ export const Preset = definePreset(Aura, {
         content: { checkedBackground: 'var(--button)' },
       }),
     },
+    // choices too many for one line go on below it
     selectbutton: {
-      css: () => `.p-selectbutton { ${TALL} padding: 0.14rem; gap: 0.14rem; background: var(--input); border: 1px solid var(--input-border); border-radius: calc(6px * var(--r)); } .p-selectbutton .p-togglebutton.p-togglebutton { height: 100%; border: 0; padding: 0; outline: none; border-radius: calc(4px * var(--r)); } .p-selectbutton .p-togglebutton-content { height: 100%; border-radius: calc(4px * var(--r)); }`,
+      css: () => `.p-selectbutton { flex-wrap: wrap; min-height: var(--control-h); padding: 0.14rem; gap: 0.14rem; background: var(--input); border: 1px solid var(--input-border); border-radius: calc(6px * var(--r)); } .p-selectbutton .p-togglebutton.p-togglebutton { min-height: calc(var(--control-h) - 0.28rem - 2px); border: 0; padding: 0; outline: none; border-radius: calc(4px * var(--r)); } .p-selectbutton .p-togglebutton-content { border-radius: calc(4px * var(--r)); }`,
     },
     // a see-through window lays its own track colours over the card (theme.js sets --switch-track)
     toggleswitch: {

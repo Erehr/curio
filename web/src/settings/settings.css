@@ -76,6 +76,7 @@
   .s-row:not(.sc-row):not(:has(> .s-ctrl > .p-toggleswitch:only-child)):not(:has(> :nth-child(3))) > .s-ctrl { width: auto; justify-content: flex-start; flex-wrap: wrap; }
   .s-row:not(.sc-row):not(:has(> .s-ctrl > .p-toggleswitch:only-child)):not(:has(> :nth-child(3))) > .s-ctrl.w-sm { width: round(9.8rem, 1px); }
   .s-row:not(.sc-row):not(:has(> .s-ctrl > .p-toggleswitch:only-child)):not(:has(> :nth-child(3))) .s-slider-wrap { width: 100%; }
+  .s-ctrl :deep(.p-selectbutton .p-togglebutton) { flex-grow: 1; }
 }
 /* a button in a row with fields stands as tall as they do */
 .row:has(.p-inputtext, .p-select) > .p-button-sm { height: var(--control-h); min-width: var(--control-h); }
