@@ -86,6 +86,8 @@ arboard = { version = "3", optional = true }
 ureq = "2"
 opener = { version = "0.7", features = ["reveal"], optional = true }
 regex = "1"
+# a letter and its marks in one character or apart, as a Mac names files (src/core/query/compile.rs)
+icu_normalizer = { version = "2", default-features = false, features = ["compiled_data"] }
 chrono = "0.4"
 fastrand = "2"
 uuid = { version = "1", features = ["v4", "v7"] }

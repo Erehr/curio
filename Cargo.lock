@@ -1106,6 +1106,7 @@ dependencies = [
  "hayro-syntax",
  "hyper",
  "hyper-util",
+ "icu_normalizer",
  "if-addrs",
  "image",
  "imagesize",

@@ -35,6 +35,7 @@ Bare words (`sunset`) and double-quoted phrases (`"blue sky"`) query Curio's SQL
 
 - **Indexed columns**: Matches item name, notes (`annotation`), source URL, tag names and indexed custom fields of type `text`, `single_select`, `multi_select` and `url`.
 - **Desktop vs API scope**: In the desktop search box, the field-scope menu limits which columns plain text searches. In API calls such as `item.query`, plain text always searches every indexed text column.
+- **Unicode forms**: A word finds names in composed or decomposed form, so `が` typed on a keyboard finds a file named on a Mac.
 
 ## Fields
 
@@ -53,7 +54,7 @@ Bare words (`sunset`) and double-quoted phrases (`"blue sky"`) query Curio's SQL
 
 | Operator | Applies to | Semantics |
 |---|---|---|
-| `=`, `!=` | All types | Case-insensitive match for text, in any script (`łódź` finds `ŁÓDŹ`); a value kept as text is compared by its characters, so `00123` and `123` differ; numeric equality with float tolerance on custom floats. On custom fields, `!=` also matches items with no value. |
+| `=`, `!=` | All types | Case-insensitive match for text, in any script (`łódź` finds `ŁÓDŹ`) and in composed or decomposed Unicode form; a value kept as text is compared by its characters, so `00123` and `123` differ; numeric equality with float tolerance on custom floats. On custom fields, `!=` also matches items with no value. |
 | `<`, `<=`, `>`, `>=` | Numbers, sizes, durations, dates, ratings | Numeric or chronological comparison. |
 | `BETWEEN a AND b` | Numbers, sizes, durations, dates | Inclusive range (`>= a AND <= b`). |
 | `IS EMPTY`, `IS NOT EMPTY` | Text, tags, folders, `folder_color`, `part`, custom fields | Matches missing or empty values (`model IS EMPTY`, `annotation IS NOT EMPTY`). |

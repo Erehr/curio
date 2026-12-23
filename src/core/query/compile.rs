@@ -1,5 +1,8 @@
 //! An expression compiled to a WHERE fragment with its parameters.
 
+use std::borrow::Cow;
+
+use icu_normalizer::{ComposingNormalizerBorrowed, DecomposingNormalizerBorrowed};
 use rusqlite::types::Value;
 use crate::core::consts::{COLOR_ACCURATE_DE2000, COLOR_DE2000_PER_ACCURACY, COLOR_LOOSEST_DE2000, COLOR_SIMILAR_DE2000};
 use crate::core::model::{FieldDef, FieldType};
@@ -288,20 +291,31 @@ impl<'a> Compiler<'a> {
 
     fn text(&mut self, t: &str) -> String {
         // Full-text search over name, annotation, url, tags and searchable custom text fields.
-        let terms: Vec<String> = index_words(t).map(|w| format!("\"{w}\"*")).collect();
+        // The index has each text as it is spelled, so a word is looked for in both spellings.
+        let mut terms = Vec::new();
+        for word in t.split_whitespace() {
+            let mut spelled: Vec<String> = [Cow::Borrowed(word), composed(word), decomposed(word)].iter().map(|w| index_terms(w).join(" AND ")).filter(|w| !w.is_empty()).collect();
+            spelled.sort();
+            spelled.dedup();
+            match spelled.as_slice() {
+                [] => {}
+                [one] => terms.push(one.clone()),
+                more => terms.push(format!("({})", more.join(" OR "))),
+            }
+        }
         if terms.is_empty() {
             let pat = format!("%{}%", escape_like(t));
             let a = self.ptext(&pat);
             return format!("(a.name LIKE {a} ESCAPE '\\')");
         }
-        let m = self.ptext(&terms.join(" "));
+        let m = self.ptext(&terms.join(" AND "));
         format!("a.id IN (SELECT rowid FROM asset_fts WHERE asset_fts MATCH {m})")
     }
 
     fn string_cond(&mut self, col: &str, op: &Op, v: &Val) -> Result<String, String> {
         let mut s = v.as_text();
-        // SQLite ignores case in ASCII alone, so other letters are compared folded
-        let folded = v.items().iter().any(|x| has_wide_case(&x.as_text()));
+        // SQLite ignores case in ASCII alone and compares spellings, so other letters are compared folded
+        let folded = v.items().iter().any(|x| needs_folding(&x.as_text()));
         let wide = format!("fold_text({col})");
         let col = if folded && matches!(op, Op::Eq | Op::Ne | Op::Contains | Op::Similar | Op::NotContains | Op::Starts | Op::Ends | Op::In | Op::NotIn) {
             s = fold_text(&s);
@@ -529,7 +543,7 @@ impl<'a> Compiler<'a> {
 
     /// An item in a tag or folder whose `col` matches. Positive forms use uncorrelated `IN` so SQLite can drive from the tag/folder index instead of scanning `assets`.
     fn set_one_by(&mut self, table: &str, key: &str, names: &str, col: &str, name: &str, how: &str, neg: bool) -> String {
-        let wide = has_wide_case(name);
+        let wide = needs_folding(name);
         let folded = if wide { fold_text(name) } else { name.to_string() };
         let name = folded.as_str();
         let col = if wide { format!("fold_text(n.{col})") } else { format!("n.{col}") };
@@ -588,14 +602,14 @@ impl<'a> Compiler<'a> {
             if crate::core::model::uid_bytes(&text).is_some() {
                 return format!("n.uid = uid_bytes({})", self.ptext(&text));
             }
-            let wide = has_wide_case(&text);
+            let wide = needs_folding(&text);
             let folded = if wide { fold_text(&text) } else { text };
             let col = if wide { "fold_text(n.name)" } else { "n.name" };
             let p = self.ptext(&folded);
             return format!("{col} = {p} COLLATE NOCASE");
         }
         let text = v.as_text();
-        let wide = has_wide_case(&text);
+        let wide = needs_folding(&text);
         let folded = if wide { fold_text(&text) } else { text };
         let col = if wide { "fold_text(n.name)" } else { "n.name" };
         let pat = match how {
@@ -955,8 +969,8 @@ impl<'a> Compiler<'a> {
     fn field_text_cond(&mut self, fid: i64, alias: &str, op: &Op, v: &Val) -> Result<String, String> {
         const PREFIX: usize = 64;
         let col = &format!("{alias}.text_value");
-        if matches!(op, Op::Eq | Op::In | Op::Starts) && v.items().iter().any(|x| has_wide_case(&x.as_text())) {
-            // the index ignores case in ASCII alone: it finds the values starting alike in either case of the first other letter, and the folded text decides among them; the index leaves out nulls, so each range has to say so
+        if matches!(op, Op::Eq | Op::In | Op::Starts) && v.items().iter().any(|x| needs_folding(&x.as_text())) {
+            // the index ignores case in ASCII alone: it finds the values starting alike in either case and spelling of the first other letter, and the folded text decides among them; the index leaves out nulls, so each range has to say so
             let mut starts = Vec::new();
             for x in v.items() {
                 for (from, to) in wide_prefixes(&x.as_text(), PREFIX) {
@@ -1134,42 +1148,67 @@ pub fn parse_bool(s: &str) -> Result<bool, ()> {
     }
 }
 
-/// Whether a text holds letters with two cases that SQLite's own comparisons tell apart.
-fn has_wide_case(s: &str) -> bool {
-    s.chars().any(wide_case)
+/// A text with each letter and its marks in one character where there is one, as keyboards write them.
+fn composed(s: &str) -> Cow<'_, str> {
+    ComposingNormalizerBorrowed::new_nfc().normalize(s)
 }
 
-fn wide_case(c: char) -> bool {
-    !c.is_ascii() && (!c.to_lowercase().eq([c]) || !c.to_uppercase().eq([c]))
+/// A text with the marks apart from their letters, as names from a Mac are often spelled.
+fn decomposed(s: &str) -> Cow<'_, str> {
+    DecomposingNormalizerBorrowed::new_nfd().normalize(s)
 }
 
-/// A text with its case taken out, letter by letter (`fold_text` in SQL).
+/// Whether SQLite's own comparisons tell a text apart from the same one in the other case or spelling.
+fn needs_folding(s: &str) -> bool {
+    s.chars().any(varies) || composed(s) != s
+}
+
+/// Whether a letter outside ASCII has two cases or two spellings.
+fn varies(c: char) -> bool {
+    !c.is_ascii() && (!c.to_lowercase().eq([c]) || !c.to_uppercase().eq([c]) || first_part(c) != c)
+}
+
+/// The letter a character with marks is made of.
+fn first_part(c: char) -> char {
+    DecomposingNormalizerBorrowed::new_nfd().normalize_iter([c].into_iter()).next().unwrap_or(c)
+}
+
+/// A text in one spelling and with its case taken out, letter by letter (`fold_text` in SQL).
 pub fn fold_text(s: &str) -> String {
-    s.chars().flat_map(char::to_lowercase).map(|c| if c == 'ς' { 'σ' } else { c }).collect()
+    composed(s).chars().flat_map(char::to_lowercase).map(|c| if c == 'ς' { 'σ' } else { c }).collect()
 }
 
-/// The ranges, as `idx_fv_text` sorts them, that hold every text starting like `s` up to its first letter outside ASCII with two cases. `prefix`: how much of a text is indexed.
+/// The ranges, as `idx_fv_text` sorts them, that hold every text starting like `s` up to its first letter outside ASCII with two cases or spellings. `prefix`: how much of a text is indexed.
 fn wide_prefixes(s: &str, prefix: usize) -> Vec<(String, String)> {
-    let s: String = s.chars().take(prefix).collect();
-    let Some((at, c)) = s.char_indices().find(|(_, c)| wide_case(*c)) else {
-        return vec![(s.clone(), s + "\u{10FFFF}")];
-    };
-    let low = fold_text(&c.to_string());
-    let mut firsts: Vec<char> = [c].into_iter().chain(low.chars().next()).chain(low.chars().next().into_iter().flat_map(char::to_uppercase)).chain(c.to_uppercase()).chain((low == "σ").then_some('ς')).collect();
-    firsts.sort();
-    firsts.dedup();
-    firsts.into_iter().map(|c| format!("{}{c}", &s[..at])).map(|p| (p.clone(), p + "\u{10FFFF}")).collect()
+    let mut starts = Vec::new();
+    // a sign that is a letter's other spelling, such as the ohm's, is found as itself too
+    for s in [Cow::Borrowed(s), composed(s)] {
+        let s: String = s.chars().take(prefix).collect();
+        let Some((at, c)) = s.char_indices().find(|(_, c)| varies(*c)) else {
+            starts.push(s);
+            continue;
+        };
+        for c in [c, first_part(c)] {
+            let low = fold_text(&c.to_string());
+            let firsts = [c].into_iter().chain(low.chars().next()).chain(low.chars().next().into_iter().flat_map(char::to_uppercase)).chain(c.to_uppercase()).chain((low == "σ").then_some('ς'));
+            starts.extend(firsts.map(|c| format!("{}{c}", &s[..at])));
+        }
+    }
+    starts.sort();
+    starts.dedup();
+    starts.into_iter().map(|p| (p.clone(), p + "\u{10FFFF}")).collect()
 }
 
-/// The words of a text as the full-text index cuts them (FTS5's `unicode61`): letters and numbers, and the accents it leaves out inside a word.
+/// The words of a text as terms for the full-text index, cut as it cuts them (FTS5's `unicode61`): letters and numbers, and the accents it leaves out inside a word.
 /// Anything else has to end a word here too, such as the vowel signs of Hindi or Thai: quoted together, two of the index's words are a phrase, which an index with `detail=none` refuses.
-fn index_words(t: &str) -> impl Iterator<Item = &str> {
+/// A word that a mark ends is whole in the index too; any other may go on.
+fn index_terms(t: &str) -> Vec<String> {
     static WORD: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
         // the accents of `sqlite3Fts5UnicodeIsdiacritic`
         let accents = r"\x{300}-\x{304}\x{306}-\x{30C}\x{30F}\x{311}\x{31B}\x{323}-\x{328}\x{32D}\x{32E}\x{330}\x{331}";
-        regex::Regex::new(&format!(r"[\p{{L}}\p{{N}}\p{{Co}}][\p{{L}}\p{{N}}\p{{Co}}{accents}]*")).expect("a fixed pattern")
+        regex::Regex::new(&format!(r"([\p{{L}}\p{{N}}\p{{Co}}][\p{{L}}\p{{N}}\p{{Co}}{accents}]*)(\p{{M}})?")).expect("a fixed pattern")
     });
-    WORD.find_iter(t).map(|m| m.as_str())
+    WORD.captures_iter(t).map(|c| format!("\"{}\"{}", &c[1], if c.get(2).is_some() { "" } else { "*" })).collect()
 }
 
 pub fn escape_like(s: &str) -> String {
