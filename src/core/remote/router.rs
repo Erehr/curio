@@ -87,8 +87,9 @@ struct Serving {
 impl Drop for Serving {
     fn drop(&mut self) {
         // the port is free again when this returns
+        // tokio panics where a thread of one runtime ends another, as a window's command would, so a plain thread does it
         if let Some(r) = self.runtime.take() {
-            r.shutdown_timeout(Duration::from_secs(2));
+            let _ = std::thread::spawn(move || r.shutdown_timeout(Duration::from_secs(2))).join();
         }
     }
 }
