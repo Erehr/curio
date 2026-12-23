@@ -943,7 +943,6 @@ const thumb = (it) => thumbOf(it, lay.value.thumbBg)
                   <span v-if="v.item.status !== 'Ok'" class="status" :class="v.item.status === 'Offline' ? 'off' : 'miss'" v-tooltip="v.item.status === 'Offline' ? $t('grid.badges.offline') : $t('grid.badges.missing')"><AppIcon name="alert-triangle" :size="13" /></span>
                   <span v-if="v.item.uid in S.kept" class="kept" :class="{ coming: !S.kept[v.item.uid] }" v-tooltip="S.kept[v.item.uid] ? $t('grid.badges.kept') : $t('grid.badges.keeping')"><AppIcon :name="S.kept[v.item.uid] ? 'cloud-check' : 'cloud-down'" :size="13" /></span>
                 </template>
-                <span v-if="S.picking" class="pick" :class="{ on: selSet.has(v.id) }"><AppIcon v-if="selSet.has(v.id)" name="check" :size="16" /></span>
               </div>
               <div v-if="(caption || (cardLines.length && S.results.cardMeta?.[v.i])) && v.item" class="cap">
                 <div v-if="lay.showName" class="cap-name ellipsis">{{ shownTitle(v.item) }}</div>
@@ -1010,9 +1009,6 @@ const thumb = (it) => thumbOf(it, lay.value.thumbBg)
 .badge { position: absolute; left: 0.42rem; top: 0.42rem; font-size: 0.72rem; font-weight: 600; padding: 1px calc(0.35rem * var(--g)); border-radius: calc(4px * var(--r)); background: rgba(0,0,0,.55); color: #fff; border: 1px solid rgba(255,255,255,.25); }
 .pbadge { top: auto; bottom: 0.42rem; }
 .status { position: absolute; right: 0.42rem; top: 0.42rem; width: round(1.4rem, 1px); height: round(1.4rem, 1px); border-radius: var(--round); display: flex; align-items: center; justify-content: center; color: #111; }
-/* items being picked by touch: which are, on every card */
-.pick { position: absolute; right: 0.42rem; bottom: 0.42rem; width: round(1.6rem, 1px); height: round(1.6rem, 1px); box-sizing: border-box; display: flex; align-items: center; justify-content: center; border: 2px solid #fff; border-radius: var(--round); background: rgba(0,0,0,.35); color: var(--accent-text); }
-.pick.on { background: var(--accent); }
 /* kept on this device, from a library on another computer */
 .kept { position: absolute; right: 0.42rem; bottom: 0.42rem; width: round(1.4rem, 1px); height: round(1.4rem, 1px); border-radius: var(--round); display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.55); color: #fff; }
 .kept.coming { opacity: 0.6; }
