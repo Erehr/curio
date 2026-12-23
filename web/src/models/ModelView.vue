@@ -36,7 +36,7 @@ const setPref = (patch) => {
 }
 
 // One-time import of legacy curio.models plugin settings when S.ui.models has not been saved yet.
-if (!S.ui.models && !legacyModelsChecked) {
+if (!S.ui.models && !legacyModelsChecked && S.can.files) {
   legacyModelsChecked = true
   call('plugin_settings_get', { plugin: 'curio.models' }).then((s) => {
     if (!s || typeof s !== 'object' || S.ui.models) return

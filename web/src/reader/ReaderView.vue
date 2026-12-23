@@ -318,7 +318,7 @@ onMounted(async () => {
   readState = new ReadState(curio, () => settings.readState)
   comic = new Comic(mainEl.value, shell)
   // One-time migration of legacy curio-reader plugin settings into S.ui.reader
-  if (!S.ui.reader && !legacyReaderChecked) {
+  if (!S.ui.reader && !legacyReaderChecked && S.can.files) {
     legacyReaderChecked = true
     const legacy = await call('plugin_settings_get', { plugin: 'curio.reader' }).catch(() => null)
     if (legacy && Object.keys(legacy).length) {

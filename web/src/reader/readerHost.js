@@ -28,7 +28,8 @@ export function createReaderHost({ showMenu, setTools }) {
       },
     },
     app: {
-      fonts: () => call('app.fonts'),
+      // a browser doesn't tell which it has
+      fonts: async () => (S.can.app ? call('app.fonts') : []),
       openUrl: ({ url }) => call('open_url', { url }),
     },
     clipboard: {
