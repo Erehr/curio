@@ -300,7 +300,8 @@ function onKey(e) {
   if (typing) return
   const k = e.key
   if (k === 'Escape') {
-    if (S.customize) {
+    if (S.drawer) S.drawer = null
+    else if (S.customize) {
       S.customize = false
       S.editAspect = null
     }
