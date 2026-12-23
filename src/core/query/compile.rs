@@ -227,7 +227,8 @@ impl<'a> Compiler<'a> {
                 }
                 format!("({})", parts.join(" OR "))
             }
-            Expr::Not(x) => format!("(NOT {})", self.expr(x)?),
+            // a comparison with a value that isn't there is NULL, which NOT leaves NULL
+            Expr::Not(x) => format!("(NOT COALESCE({}, 0))", self.expr(x)?),
             Expr::Text(t) => self.text(t),
             Expr::Near { lat, lon, km } => {
                 let (lat_id, lon_id) = self.gps_ids()?;
@@ -355,8 +356,11 @@ impl<'a> Compiler<'a> {
                     return Err(EMPTY_LIST.into());
                 }
                 let ph: Vec<String> = items.iter().map(|x| if folded { self.ptext(&fold_text(&x.as_text())) } else { self.ptext(&x.as_text()) }).collect();
-                let not = if *op == Op::NotIn { "NOT " } else { "" };
-                format!("{col} COLLATE NOCASE {not}IN ({})", ph.join(","))
+                if *op == Op::NotIn {
+                    format!("COALESCE({col},'') COLLATE NOCASE NOT IN ({})", ph.join(","))
+                } else {
+                    format!("{col} COLLATE NOCASE IN ({})", ph.join(","))
+                }
             }
             Op::Lt => format!("{col} < {}", self.ptext(&s)),
             Op::Le => format!("{col} <= {}", self.ptext(&s)),
@@ -380,8 +384,7 @@ impl<'a> Compiler<'a> {
                 for x in &items {
                     ph.push(self.ptext(&x.as_text().to_lowercase()));
                 }
-                let not = if *op == Op::NotIn { "NOT " } else { "" };
-                Ok(format!("{col} {not}IN ({})", ph.join(",")))
+                Ok(if *op == Op::NotIn { format!("COALESCE({col},'') NOT IN ({})", ph.join(",")) } else { format!("{col} IN ({})", ph.join(",")) })
             }
             _ => self.string_cond(col, op, v),
         }
@@ -463,8 +466,7 @@ impl<'a> Compiler<'a> {
                     let n = self.num_of(&x, mult)?;
                     ph.push(self.pnum(n));
                 }
-                let not = if *op == Op::NotIn { "NOT " } else { "" };
-                format!("{col} {not}IN ({})", ph.join(","))
+                if *op == Op::NotIn { format!("({col} IS NULL OR {col} NOT IN ({}))", ph.join(",")) } else { format!("{col} IN ({})", ph.join(",")) }
             }
             Op::Empty => format!("{col} IS NULL"),
             Op::NotEmpty => format!("{col} IS NOT NULL"),
@@ -764,18 +766,7 @@ impl<'a> Compiler<'a> {
                     return Ok("(a.width > 0 AND a.height > 0)".into());
                 }
                 let v2 = with_ratios(v)?;
-                if *op == Op::Ne {
-                    let n = self.num_of(&v2, unit_one)?;
-                    let lo = self.pnum(n - crate::core::consts::RATIO_TOLERANCE);
-                    let hi = self.pnum(n + crate::core::consts::RATIO_TOLERANCE);
-                    return Ok(format!("(a.width IS NULL OR a.height IS NULL OR a.width <= 0 OR a.height <= 0 OR NOT (a.aspect BETWEEN {lo} AND {hi}))"));
-                }
-                let cond = if *op == Op::Eq || *op == Op::Similar {
-                    let n = self.num_of(&v2, unit_one)?;
-                    let lo = self.pnum(n - crate::core::consts::RATIO_TOLERANCE);
-                    let hi = self.pnum(n + crate::core::consts::RATIO_TOLERANCE);
-                    format!("(a.aspect BETWEEN {lo} AND {hi})")
-                } else if matches!(op, Op::In | Op::NotIn) {
+                let cond = if matches!(op, Op::Eq | Op::Similar | Op::Ne | Op::In | Op::NotIn) {
                     let mut near = Vec::new();
                     for x in v2.items() {
                         let n = self.num_of(&x, unit_one)?;
@@ -786,12 +777,13 @@ impl<'a> Compiler<'a> {
                     if near.is_empty() {
                         return Err(EMPTY_LIST.into());
                     }
-                    format!("{}({})", if *op == Op::NotIn { "NOT " } else { "" }, near.join(" OR "))
+                    format!("({})", near.join(" OR "))
                 } else {
                     self.num_cond("a.aspect", op, &v2, unit_one)?
                 };
-                // an item without dimensions has no shape, so it never matches a comparison
-                format!("(COALESCE(a.width, 0) > 0 AND COALESCE(a.height, 0) > 0 AND {cond})")
+                // without dimensions an item has no shape: it matches no comparison, and is among those that aren't of one
+                let not = if matches!(op, Op::Ne | Op::NotIn) { "NOT " } else { "" };
+                format!("({not}(COALESCE(a.width, 0) > 0 AND COALESCE(a.height, 0) > 0 AND {cond}))")
             }
             Builtin::Duration => self.num_cond("a.duration", op, v, unit_mult_duration)?,
             Builtin::Animated => self.num_cond("COALESCE(a.animated, 0)", op, v, unit_one)?,
