@@ -36,7 +36,7 @@ pub fn rotate_in_place(path: &Path, ext: &str, turns: u32) -> Result<(u32, u32),
         other => return Err(format!(".{other} files can't be turned")),
     };
     // beside the original first, so a failure never leaves half a file
-    let tmp = path.with_extension(format!("{}.turning", fastrand::u32(..)));
+    let tmp = crate::core::system::filesystem::unfinished(path, &format!("{:016x}.turning", fastrand::u64(..)));
     let written = std::fs::File::create(&tmp).and_then(|mut f| {
         use std::io::Write;
         f.write_all(&out)?;

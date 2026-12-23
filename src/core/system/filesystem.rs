@@ -440,12 +440,25 @@ pub fn name_of(path: &Path) -> String {
     path.file_name().map(|e| e.to_string_lossy().to_string()).unwrap_or_default()
 }
 
-/// Endings of Curio's own unfinished files, in the store and beside linked files.
+/// What the names of Curio's own unfinished files and probes start with, and nobody else's.
+const OWN_TEMP: &str = ".curio-";
+
+/// Where a file is written until it is whole and takes its place at `dest`: beside it, `name` telling it from others there.
+pub fn unfinished(dest: &Path, name: &str) -> PathBuf {
+    dest.with_file_name(format!("{OWN_TEMP}{name}"))
+}
+
+/// Whether a file is certainly one Curio left unfinished, by its name.
+pub fn is_own_temp(name: &str) -> bool {
+    name.starts_with(OWN_TEMP)
+}
+
+/// Endings of unfinished files, which other programs' and a person's own can have too.
 pub const TEMP_ENDINGS: &[&str] = &[".partial", ".partial-copy", ".replacing", ".relinking", ".turning"];
 
-/// One of Curio's own unfinished files or probes, never an item.
+/// An unfinished file or probe, never an item.
 pub fn is_temp_name(name: &str) -> bool {
-    TEMP_ENDINGS.iter().any(|t| name.ends_with(t)) || name.starts_with(".curio-")
+    TEMP_ENDINGS.iter().any(|t| name.ends_with(t)) || is_own_temp(name)
 }
 
 /// Hidden or system entries we never index.

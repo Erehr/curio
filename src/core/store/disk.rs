@@ -175,7 +175,7 @@ pub(super) fn sync(path: &Path) -> io::Result<()> {
 
 /// Where a copy is made until it is whole.
 fn unfinished(dest: &Path) -> PathBuf {
-    PathBuf::from(format!("{}.partial-copy", dest.display()))
+    filesystem::unfinished(dest, &format!("{}.partial-copy", filesystem::name_of(dest)))
 }
 
 /// Removes what a copy to `dest` left when its drive went away. False when it is still there.
@@ -183,7 +183,7 @@ pub(super) fn remove_unfinished(dest: &Path) -> bool {
     std::fs::remove_file(unfinished(dest)).map_or_else(|e| e.kind() == io::ErrorKind::NotFound, |_| true)
 }
 
-/// Copy through `<dest>.partial-copy`, check size and content hash, then rename into place. Never replaces `dest`.
+/// Copy through a file beside `dest`, check size and content hash, then rename into place. Never replaces `dest`.
 /// The drive holds the copy under its name when this returns, as the original may be deleted next.
 pub fn copy_verified(src: &Path, dest: &Path) -> io::Result<()> {
     let tmp = unfinished(dest);
@@ -223,7 +223,7 @@ pub fn copy_no_clobber(src: &Path, dest: &Path, numbered: impl Fn(usize) -> Stri
     if let Some(parent) = dest.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    let tmp = dest.with_file_name(format!(".{:016x}.partial-copy", fastrand::u64(..)));
+    let tmp = filesystem::unfinished(dest, &format!("{:016x}.partial-copy", fastrand::u64(..)));
     let copied = copy_dated(src, &tmp).and_then(|_| {
         let mut target = dest.to_path_buf();
         let mut n = 1;

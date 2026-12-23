@@ -13,7 +13,7 @@ use crate::core::store::{self};
 const TEMP_MAX_AGE: std::time::Duration = std::time::Duration::from_secs(24 * 3600);
 
 /// Files in the managed store that no item uses and no file op covers.
-/// With `clean_temps`, our unfinished copies older than a day are removed; younger ones may still be in progress.
+/// With `clean_temps`, our unfinished copies older than a day are removed; younger ones may still be in progress. Files that only end like one may be a person's own and are left alone.
 pub fn managed_orphans(db: &Db, paths: &LibraryPaths, clean_temps: bool) -> DbResult<Vec<PathBuf>> {
     let Some(root_id) = db.conn.query_row("SELECT id FROM roots WHERE kind = 'managed'", [], |r| r.get::<_, i64>(0)).ok() else { return Ok(vec![]) };
     let mut known: HashSet<String> = {
@@ -43,7 +43,9 @@ pub fn managed_orphans(db: &Db, paths: &LibraryPaths, clean_temps: bool) -> DbRe
         let name = entry.file_name().to_string_lossy();
         if filesystem::is_temp_name(&name) {
             let old = entry.metadata().ok().and_then(|m| m.modified().ok()).and_then(|t| t.elapsed().ok()).is_some_and(|age| age > TEMP_MAX_AGE);
-            if clean_temps && old {
+            // a link left by an interrupted relink holds what its place does
+            let ours = filesystem::is_own_temp(&name) || rel.strip_suffix(".relinking").is_some_and(|at| store::placing::holds_same(&store::abs(paths, at), entry.path()));
+            if clean_temps && old && ours {
                 match std::fs::remove_file(entry.path()) {
                     Ok(()) => crate::core::system::logging::info(&format!("removed an unfinished copy: {}", entry.path().display())),
                     Err(e) => crate::core::system::logging::warn(&format!("couldn't remove {}: {e}", entry.path().display())),

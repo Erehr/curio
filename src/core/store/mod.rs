@@ -445,12 +445,12 @@ pub fn clash_path(db: &Db, folder: Option<i64>, name: &str) -> Option<String> {
     Some(join(&dir, &clean_name(name, false)))
 }
 
-/// Write `src` to `dest` through `<dest>.partial`, never replacing what is at `dest`.
+/// Write `src` to `dest` through a file beside it, never replacing what is at `dest`.
 pub fn copy_in(src: &Path, dest: &Path) -> io::Result<()> {
     if let Some(p) = dest.parent() {
         std::fs::create_dir_all(p)?;
     }
-    let tmp = PathBuf::from(format!("{}.partial", dest.display()));
+    let tmp = filesystem::unfinished(dest, &format!("{:016x}.partial", fastrand::u64(..)));
     let res = disk::copy_dated(src, &tmp).and_then(|_| rename_no_clobber(&tmp, dest));
     if res.is_err() {
         let _ = std::fs::remove_file(&tmp);
@@ -472,12 +472,12 @@ pub fn move_in(src: &Path, dest: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// Write `bytes` to `dest` through `<dest>.partial`, never replacing what is at `dest`.
+/// Write `bytes` to `dest` through a file beside it, never replacing what is at `dest`.
 pub fn write_in(bytes: &[u8], dest: &Path) -> io::Result<()> {
     if let Some(p) = dest.parent() {
         std::fs::create_dir_all(p)?;
     }
-    let tmp = PathBuf::from(format!("{}.partial", dest.display()));
+    let tmp = filesystem::unfinished(dest, &format!("{:016x}.partial", fastrand::u64(..)));
     let res = std::fs::write(&tmp, bytes).and_then(|_| rename_no_clobber(&tmp, dest));
     if res.is_err() {
         let _ = std::fs::remove_file(&tmp);
