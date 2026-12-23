@@ -911,10 +911,6 @@
       },
       "video": {
         "title": "Video & audio playback",
-        "wheel": "Mouse wheel",
-        "seek": "Seek",
-        "volume": "Volume",
-        "navigate": "Previous / next item",
         "hoverPlay": "Play on hover",
         "hoverScrub": "Scrubbing",
         "scrubBar": "Progress bar",

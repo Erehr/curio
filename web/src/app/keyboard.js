@@ -16,7 +16,7 @@ import { startNewFolder, deleteSide, setAllFoldersOpen, stepSidebar, jumpSidebar
 import { actionFor, typingAllowed, comboOf, normalise, FROM_PAGE, fromWriter } from './shortcuts.js'
 import { runUserAction } from '../actions/actions.js'
 import { pluginActionFor, runPluginAction, viewerKeyFor } from '../plugins/pluginActions.js'
-import { AUDIO_SPEEDS, VIDEO_SPEEDS, copyFrame, saveFrame, stepVolume } from '../formats/playerState.js'
+import { AUDIO_SPEEDS, VIDEO_SPEEDS, VOLUME_STEP, copyFrame, saveFrame, skipSeconds, stepVolume } from '../formats/playerState.js'
 import { fit, flip, nextTextMode, rotate, scrollText, toggleText, viewerMounted, zoomStep } from '../viewer/viewerControls.js'
 import { openViewerSearch, viewerSearch } from '../viewer/viewerSearch.js'
 import { clampSize } from '../display/cardSize.js'
@@ -33,14 +33,10 @@ const RATED_NOTICE_MS = 1000
 let grid = () => null
 
 // What the player's shortcuts do.
-const VOLUME_STEP = 0.1
-// a skip is a tenth of a short clip, else a few seconds
-const STEP_SHARE = 0.1
-const STEP_MAX_SECONDS = 5
 const openMedia = () => document.querySelector('.viewer video, .viewer audio')
 function runPlayerAction(id, m) {
   const speeds = m.tagName === 'AUDIO' ? AUDIO_SPEEDS : VIDEO_SPEEDS
-  const step = Math.min((m.duration || 0) * STEP_SHARE, STEP_MAX_SECONDS)
+  const step = skipSeconds(m.duration)
   const speed = (d) => {
     // a song plays at 1x where the speed kept is one only a video has, as the player's bar shows
     const kept = speeds.indexOf(S.ui.playerSpeed || 1)

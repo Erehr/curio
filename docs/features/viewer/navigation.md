@@ -50,7 +50,7 @@ Files grouped automatically by rules (Live Photo `.mov` clips, RAW + JPEG partne
 
 Configure viewer mouse and key actions in **Settings › Controls** and **Settings › Preview**:
 
-- **Mouse wheel**: Steps between assets by default over images (**Settings › Controls › Mouse wheel in the viewer** can switch it to **Zoom** or **Pan**). Over text, the wheel scrolls normally; ++ctrl++ + mouse wheel always zooms images and text.
+- **Mouse wheel**: Steps between assets by default over images (**Settings › Controls › Mouse wheel in the viewer** can switch it to **Zoom** or **Pan**) and always over video and audio, except over the player's [timeline and volume](media.md#playback). Over text, the wheel scrolls normally; ++ctrl++ + mouse wheel always zooms images and text.
 - **Right-drag**: Hold the right mouse button and drag up or down to zoom around the pointer (toggle in **Settings › Controls › Right-click drag to zoom**). Right-clicking without dragging opens the context menu.
 - **Left-drag and clicks**: Left-drag pans a zoomed image or selects text. Middle-click opens the shown file with the default app.
 - **Space and fullscreen**: ++space++ toggles the viewer (or plays and pauses media); configure its mode in **Settings › Controls › Space**. Press ++f11++ to toggle fullscreen mode.

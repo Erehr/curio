@@ -7,8 +7,8 @@ Curio plays video and audio through the WebView's hardware-accelerated media eng
 Open a video or audio asset in the main stage or a separate window. Click the video frame or audio cover to play or pause, or use the bottom transport bar:
 
 - **Play, pause and step**: Play/pause, **Previous item** and **Next item** buttons (skipping missing or offline assets).
-- **Volume and mute**: Click the speaker button to toggle mute, or hover it to adjust volume (`0–100%`). Volume and mute persist across assets and hover playback.
-- **Timeline and scrubbing**: Click or drag anywhere on the seek bar to scrub. Hovering over a video timeline displays a frame preview above the timestamp.
+- **Volume and mute**: Click the speaker button to toggle mute, or hover it to adjust volume (`0–100%`) with the slider or the mouse wheel. Volume and mute persist across assets and hover playback.
+- **Timeline and scrubbing**: Click or drag anywhere on the seek bar to scrub, or scroll the mouse wheel over it to skip ahead (up) or back (down) by up to 5 seconds a notch. Hovering over a video timeline displays a frame preview above the timestamp.
 - **A–B loop handles**: On videos, drag the start and end trim handles on the timeline to loop a segment continuously.
 - **Playback speed**: Choose `0.25x` to `5x` for video (`0.25x`, `0.5x`, `0.75x`, `1x`, `1.25x`, `1.5x`, `2x`, `3x`, `5x`) and `0.5x` to `2x` for audio.
 - **End behavior**: Cycle the repeat button between **Repeat** (default), **Play next** and **Stop**. Advancing to another video starts playback even when **Autoplay** is off.
@@ -21,7 +21,6 @@ Configure playback options under **Settings › Preview › Video & audio playba
 
 | Setting | Behavior |
 |---|---|
-| **Mouse wheel** | Sets whether scrolling over media **Seeks** (±5 s), adjusts **Volume** (±10%) or moves to **Previous / next item**. If **Settings › Controls › Mouse wheel in the viewer** is set to **Previous / next item**, plain scrolling navigates assets first. |
 | **Play on hover** | Hovering over a video or YouTube link card starts muted preview playback after a brief delay (250 ms). Hovering over an audio card shows its waveform, plays audio and lets you click to seek. Card mute and hover-play toggles persist app-wide. In List view, hovering a row's picture plays it the same way, without the buttons, once **Size** is at its middle or above. |
 | **Scrubbing** | Shown when **Play on hover** is enabled. **Progress bar** (default) scrubs only when clicking or dragging the bottom progress bar; **Cursor** scrubs horizontally as the pointer moves across the card. |
 | **Stretch to fill** | Scales videos smaller than the stage up to fill the viewer while keeping their aspect ratio. |

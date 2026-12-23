@@ -15,7 +15,6 @@ const ROTATION = computed(() => [{ v: 'preview', l: t('settings.preview.image.vi
 const RAW_PREVIEW = computed(() => [{ v: 'embedded', l: t('settings.preview.image.raw.embedded') }, { v: 'matched', l: t('settings.preview.image.raw.matched') }, { v: 'decoded', l: t('settings.preview.image.raw.decoded') }])
 const TRANSPARENCY = computed(() => [{ v: true, l: t('settings.preview.image.checkerboard') }, { v: false, l: t('settings.preview.image.solid') }])
 const FOLDER_PREVIEW = computed(() => [{ v: 'cover', l: t('settings.preview.folders.cover') }, { v: 'folder', l: t('settings.preview.folders.folder') }, { v: 'icon', l: t('settings.preview.folders.icon') }])
-const VIDEO_WHEEL = computed(() => [{ v: 'seek', l: t('settings.preview.video.seek') }, { v: 'volume', l: t('settings.preview.video.volume') }, { v: 'navigate', l: t('settings.preview.video.navigate') }])
 const HOVER_SCRUB = computed(() => [{ v: 'bar', l: t('settings.preview.video.scrubBar') }, { v: 'cursor', l: t('settings.preview.video.scrubCursor') }])
 </script>
 
@@ -60,10 +59,6 @@ const HOVER_SCRUB = computed(() => [{ v: 'bar', l: t('settings.preview.video.scr
   <section class="s-section">
     <div class="s-section-head"><span class="s-section-title">{{ $t('settings.preview.video.title') }}</span></div>
     <div class="s-card">
-      <div class="s-row">
-        <div class="s-meta"><span class="s-label">{{ $t('settings.preview.video.wheel') }}</span></div>
-        <div class="s-ctrl"><SelectButton v-model="S.ui.videoWheel" :options="VIDEO_WHEEL" optionLabel="l" optionValue="v" :allowEmpty="false" @change="saveUi" /></div>
-      </div>
       <div class="s-row">
         <div class="s-meta"><span class="s-label">{{ $t('settings.preview.video.hoverPlay') }}</span></div>
         <div class="s-ctrl"><ToggleSwitch v-model="S.ui.hoverPlay" :aria-label="$t('settings.preview.video.hoverPlay')" @change="saveUi" /></div>

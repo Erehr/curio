@@ -19,11 +19,11 @@ import { useFingers } from './useFingers.js'
 import ItemMenu from '../library/ItemMenu.vue'
 import { shortcutLabel } from '../app/shortcuts.js'
 import { preloadAround } from '../formats/imagePool.js'
-import { copyFrame, loadSubtitles, saveFrame, setFrameAsThumbnail, stepVolume } from '../formats/playerState.js'
+import { copyFrame, loadSubtitles, saveFrame, setFrameAsThumbnail } from '../formats/playerState.js'
 import { t } from '../shared/i18n.js'
 
 // Mouse controls:
-//   wheel            → previous / next item  (Settings: "wheel zooms" swaps these)
+//   wheel            → previous / next item, or over a picture what Settings say; over a player's timeline and volume, those (PlayerBar.vue)
 //   Ctrl + wheel     → zoom at the pointer
 //   right-drag up or down → zoom at where the button went down
 //   left-drag → pan;  middle-click → scroll over text
@@ -150,8 +150,6 @@ const mediaItems = () =>
         { separator: true },
       ]
     : []
-const WHEEL_SEEK_SECONDS = 5
-const WHEEL_VOLUME_STEP = 0.1
 // Full screen is the viewer over the whole screen with its bar hidden; the picture fits again on the way in and out.
 watch(() => S.fullscreen, (on) => {
   getCurrentWindow().setFullscreen(!!on).catch(() => {})
@@ -184,26 +182,13 @@ function wheel(e) {
   e.preventDefault()
   const zoomKey = e.ctrlKey && isPicture.value
   const mode = S.ui.viewerWheel || 'navigate'
-  // over a video the wheel seeks, changes volume or pages through items, whatever it does over a picture
-  const video = !zoomKey && stage.value?.querySelector('video, audio')
-  const pageVideo = video && S.ui.videoWheel === 'navigate'
-  if (video && !pageVideo && mode !== 'navigate') {
-    if (S.ui.videoWheel === 'volume') stepVolume(-Math.sign(e.deltaY) * WHEEL_VOLUME_STEP)
-    else video.currentTime = Math.max(0, video.currentTime + Math.sign(e.deltaY) * WHEEL_SEEK_SECONDS)
-    return
-  }
   if (e.ctrlKey && !isPicture.value) return
-  if (pageVideo) {
-    clearTimeout(pagingTimer)
-    pagingTimer = setTimeout(() => step(e.deltaY > 0 ? 1 : -1), WHEEL_PAGING_MS)
-    return
-  }
   if (zoomKey || (mode === 'zoom' && isPicture.value)) {
     const [px, py] = fromMiddle(e)
     zoomAround(V.zoom * wheelFactor(e.deltaY), px, py)
     return
   }
-  if (mode === 'scroll') {
+  if (mode === 'scroll' && isPicture.value) {
     panTo({ x: V.pan.x - e.deltaX, y: V.pan.y - e.deltaY })
     return
   }

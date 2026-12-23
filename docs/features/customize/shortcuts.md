@@ -92,8 +92,7 @@ Configure pointer and wheel behavior in **Settings › Controls** and **Settings
 
 | Input | Configurable behavior |
 |---|---|
-| **Mouse wheel in the viewer** | **Previous / next item** *(default)*, **Zoom** or **Pan**. ++ctrl+wheel++ always zooms; in Spectrum, the wheel zooms about the pointer without Ctrl. |
-| **Mouse wheel (video & audio)** | **Seek** (5 s), **Volume** or **Previous / next item** (**Settings › Preview › Video & audio playback**). |
+| **Mouse wheel in the viewer** | **Previous / next item** *(default)*, **Zoom** or **Pan**. ++ctrl+wheel++ always zooms; in Spectrum, the wheel zooms about the pointer without Ctrl. Over video and audio it always goes to the previous or next item, except over the timeline (skips up to 5 s) and the volume button (changes the volume). |
 | **Mouse side buttons** | **Back / forward** *(default)*, **Previous / next item** or **Nothing** (**Settings › Controls**). |
 | **Right-click drag to zoom** | Drag up or down in the viewer to zoom (toggle in **Settings › Controls**). |
 | **Middle click** | **New window** *(default)*, **Open with default app** or **Nothing**. It acts when the button is released without moving: hold and drag in the grid or list to scroll, faster the further you drag (in Spectrum, the drag pans). |

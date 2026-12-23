@@ -8,7 +8,7 @@ import AppIcon from '../shared/AppIcon.vue'
 import AppMenu from '../shared/AppMenu.vue'
 import { fmtTime, kindOf, releaseMedia } from './index.js'
 import AudioWaveform from './AudioWaveform.vue'
-import { AUDIO_SPEEDS, VIDEO_SPEEDS, P, setVolume, showSubtitle } from './playerState.js'
+import { AUDIO_SPEEDS, VIDEO_SPEEDS, VOLUME_STEP, P, setVolume, showSubtitle, skipSeconds, stepVolume } from './playerState.js'
 import { t } from '../shared/i18n.js'
 
 // The controls under a video or a song: the same bar for both, with a waveform for the timeline of
@@ -191,6 +191,13 @@ function lineDown(e) {
   trackDrag((ev) => seekTo(atPointer(ev)))
 }
 onBeforeUnmount(() => dragOff?.())
+// the wheel over the volume and the timeline: up is louder and ahead, a step a notch and less for the small moves of a touchpad
+const NOTCH_PX = 100
+const LINE_PX = 40
+const notches = (e) => (-e.deltaY * (e.deltaMode === 1 ? LINE_PX : 1)) / NOTCH_PX
+function lineWheel(e) {
+  if (total.value) seekTo(Math.max(0, Math.min(1, (props.media.currentTime + notches(e) * skipSeconds(total.value)) / total.value)))
+}
 const volIcon = computed(() => (muted.value || volume.value === 0 ? 'volume-off' : volume.value < 0.5 ? 'volume-2' : 'volume'))
 </script>
 
@@ -199,12 +206,12 @@ const volIcon = computed(() => (muted.value || volume.value === 0 ? 'volume-off'
     <button class="pb" v-tooltip.top="playing ? $t('formats.player.pause') : $t('formats.player.play')" @click="toggle"><AppIcon :name="playing ? 'player-pause' : 'player-play'" :size="19" /></button>
     <button class="pb" :disabled="!canPrev" v-tooltip.top="$t('formats.player.previous')" @click="stepViewer(-1)"><AppIcon name="player-skip-back" :size="18" /></button>
     <button class="pb" :disabled="!canNext" v-tooltip.top="$t('formats.player.next')" @click="stepViewer(1)"><AppIcon name="player-skip-forward" :size="18" /></button>
-    <div class="vol">
+    <div class="vol" @wheel.prevent="stepVolume(notches($event) * VOLUME_STEP)">
       <button class="pb" v-tooltip.top="muted ? $t('formats.player.unmute') : $t('formats.player.mute')" @click="setUi('playerMuted', !muted)"><AppIcon :name="volIcon" :size="19" /></button>
       <Slider class="vol-range" :min="0" :max="1" :step="0.01" :modelValue="muted ? 0 : volume" @update:modelValue="setVolume" />
     </div>
     <span class="time mono"><b>{{ fmtTime(now) }}</b><i>/</i><span>{{ fmtTime(total) }}</span></span>
-    <div ref="line" class="line" :class="{ waved: wave }" @pointerdown="lineDown" @pointermove="lineMove" @pointerleave="hoverAt = null">
+    <div ref="line" class="line" :class="{ waved: wave }" @pointerdown="lineDown" @pointermove="lineMove" @pointerleave="hoverAt = null" @wheel.prevent="lineWheel">
       <AudioWaveform v-if="wave" :peaks="wave" :played="fraction" class="line-wave" />
       <template v-else>
         <div class="track" />

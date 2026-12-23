@@ -911,10 +911,6 @@
       },
       "video": {
         "title": "视频和音频播放",
-        "wheel": "鼠标滚轮",
-        "seek": "调整播放进度",
-        "volume": "音量",
-        "navigate": "上一项／下一项",
         "hoverPlay": "悬停时播放",
         "hoverScrub": "拖动进度",
         "scrubBar": "进度条",

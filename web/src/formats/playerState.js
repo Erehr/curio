@@ -42,6 +42,13 @@ export function stepVolume(d) {
   else if (d > 0) setVolume(d)
 }
 
+export const VOLUME_STEP = 0.1
+// a skip is a tenth of a short clip, else a few seconds
+const SKIP_SHARE = 0.1
+const SKIP_MAX_SECONDS = 5
+/** How far one skip goes in a video or song this long. */
+export const skipSeconds = (total) => Math.min((total || 0) * SKIP_SHARE, SKIP_MAX_SECONDS)
+
 /** SubRip to WebVTT: a header, full stops in the times, and styling braces made into tags. */
 export function srtToVtt(text) {
   const body = text.replace(/^\uFEFF/, '')

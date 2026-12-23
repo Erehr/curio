@@ -18,7 +18,7 @@ export const DEFAULT_UI = () => ({
   pinnedFilters: ['color', 'tags', 'folder', 'shape', 'rating', 'types', 'ext', 'duration', 'size'],
   spaceAction: 'toggle', rightDragZoom: true,
   // how the mouse and animated images behave (Settings → Controls)
-  videoWheel: 'seek', doubleClick: 'here', middleClick: 'window', sideButtons: 'history', gifAlways: false,
+  doubleClick: 'here', middleClick: 'window', sideButtons: 'history', gifAlways: false,
   pixelated: false, transparency: false, rememberZoom: false,
   // the text viewer's size, Markdown view (rendered, source or split) and wrapping, the same for every file
   textView: { zoom: 1, mode: 'rendered', modeWeb: 'rendered', modeJson: 'rendered', wrap: true, lines: false, colors: true },
