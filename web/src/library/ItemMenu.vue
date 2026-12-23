@@ -11,7 +11,7 @@ import { L } from '../layout/arrangement.js'
 import { saveUi } from '../app/preferences.js'
 import { call, errorText } from '../platform/ipc.js'
 import { copyText } from '../platform/clipboard.js'
-import { browser, remote, saveItems } from '../platform/webBridge.js'
+import { android, browser, remote, saveItems } from '../platform/webBridge.js'
 import { actionFits, actionKey, pluginActions, runPluginAction } from '../plugins/pluginActions.js'
 import { shortcutLabel } from '../app/shortcuts.js'
 import { copyTags, pasteTags, customThumb, clipboardThumb, copyFiles, duplicate, exportFiles, refreshThumbs, inNewWindow } from './itemActions.js'
@@ -114,7 +114,7 @@ function coverEntry(many) {
   }
 }
 
-const download = () => saveItems(ids())?.then((count) => count && toast(t('library.exported', { count }))).catch((e) => toast(errorText(e), 'error'))
+const download = () => saveItems(ids())?.then((count) => count && toast(android ? t('library.downloaded', { count }) : t('library.exported', { count }))).catch((e) => toast(errorText(e), 'error'))
 
 // a browser opens tabs
 function openLabel(many) {
@@ -126,7 +126,7 @@ function model() {
   const many = S.selected.length > 1
   const it = item0()
   const list = props.top ? [...props.top()] : []
-  list.push({ label: openLabel(many), icon: 'app-window', shortcut: sc('item.newWindow'), command: inNewWindow })
+  list.push({ label: openLabel(many), icon: 'app-window', shortcut: sc('item.newWindow'), visible: S.can.apart, command: inNewWindow })
   list.push({ label: t('library.menu.items.openExternal'), icon: 'external-link', shortcut: sc('item.openExternal'), visible: S.can.files, command: () => ids().slice(0, 10).forEach((id) => openItem(id, 'open')) })
   list.push({ label: t('library.menu.items.openIn'), icon: 'apps', visible: !many && S.can.files, command: () => call('open_with', { id: first() }).catch((e) => toast(errorText(e), 'error')) })
   list.push({ label: t('library.menu.items.reveal'), icon: 'folder-open', shortcut: sc('item.reveal'), visible: !many && S.can.files, command: () => openItem(first(), 'reveal') })

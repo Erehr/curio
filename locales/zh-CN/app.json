@@ -1115,8 +1115,8 @@
         "unreached": "未连接",
         "show": "在库列表中显示“{name}”",
         "noLibraries": "这台电脑目前没有共享任何库。",
-        "removeBody": "它的库会从列表中移除，这台电脑也会在那里注销。库本身不会改变。",
-        "notSignedOut": "无法连接 {name}。请同时在那台电脑的“设置”中的“共享”里移除这台电脑。"
+        "removeBody": "它的库会从列表中移除，这台设备也会在那里注销。库本身不会改变。",
+        "notSignedOut": "无法连接 {name}。请同时在那台电脑的“设置”中的“共享”里移除这台设备。"
       },
       "add": {
         "fingerprint": "供其他电脑上的 Curio 核对的指纹：",
@@ -2460,8 +2460,51 @@
       "open": "打开",
       "waiting": "正在连接 {computer}",
       "others": "或打开其他库",
-      "notShared": "存放该库的电脑不再共享它。"
-    }
+      "notShared": "存放该库的电脑不再共享它。",
+      "howPhone": "在存放该库的电脑上打开“设置”中的“共享”，选择“添加设备”。扫描那里显示的二维码，或者输入地址、粘贴登录链接。如果是服务器，请改为运行“curio-server pair”。",
+      "scan": {
+        "title": "扫描二维码",
+        "aim": "将相机对准电脑上的二维码。",
+        "wrong": "这不是 Curio 的登录链接。",
+        "refused": "Curio 无法使用相机。请改为输入地址，或在 Android 设置中允许使用相机。",
+        "type": "输入地址"
+      },
+      "access": {
+        "why": "你的库在另一台电脑上，Curio 需要通过家庭网络连接它。Android 将此称为查找和连接附近的设备。",
+        "allow": "允许访问",
+        "refused": "Curio 的本地网络访问权限已关闭，因此无法连接你的电脑。",
+        "settings": "打开 Android 设置"
+      }
+    },
+    "uploads": {
+      "waiting": "正在等待电脑",
+      "notAllowed": "正在等待网络访问权限",
+      "forget": "不添加这些文件"
+    },
+    "remote": {
+      "inBrowser": "在此浏览器中登录",
+      "inApp": "使用 Curio 应用"
+    },
+    "phone": {
+      "about": "打开运行 Curio 的电脑上的库。请先在那台电脑“设置”中的“共享”里打开“共享库”。"
+    },
+    "share": {
+      "files": "添加 {count} 个文件",
+      "links": "保存 {count} 个链接",
+      "more": "还有 {count} 个",
+      "total": "共 {size}",
+      "folder": "文件夹",
+      "noFolder": "库的顶层",
+      "clearFolder": "使用库的顶层",
+      "topLevel": "文件将放在库的顶层。",
+      "openFirst": "请打开一个库来保存链接。在此之前会保留它。",
+      "addFirst": "请添加网络库来存放这些文件。在此之前会保留它们。",
+      "add": "添加",
+      "dont": "不添加",
+      "dontSave": "不保存",
+      "nothing": "分享的文本中没有可保存的链接。"
+    },
+    "downloaded": "已将 {count} 个文件保存到“下载”"
   },
   "sidebar": {
     "colors": {
@@ -4170,11 +4213,11 @@
       "notInTrash": "只能永久删除资料库回收站中的项目。请先将项目移入资料库回收站。"
     },
     "network": {
-      "unreachable": "无法连接 {computer}。请确认它已开机、Curio 正在运行，并且两台电脑在同一网络或 VPN 中。",
+      "unreachable": "无法连接 {computer}。请确认它已开机、Curio 正在运行，并且两台设备在同一网络或 VPN 中。",
       "certificate": "无法连接 {computer}：它的地址上是另一台电脑，或者那里的 Curio 已重新设置。如果是后者，请在“设置”中的“共享”里移除它并重新添加。",
-      "updateHere": "{computer} 上的 Curio 版本较新。请更新这台电脑上的 Curio 以打开它的库。",
+      "updateHere": "{computer} 上的 Curio 版本较新。请更新这台设备上的 Curio 以打开它的库。",
       "updateThere": "{computer} 上的 Curio 版本较旧。请更新那里的 Curio 以打开它的库。",
-      "signedOut": "{computer} 不再允许这台电脑访问。请用新代码重新添加它的库。",
+      "signedOut": "{computer} 不再允许这台设备访问。请用新代码重新添加它的库。",
       "notShared": "{computer} 不再共享此库。",
       "notCurio": "在 {address} 没有找到共享的库。请确认那里的 Curio 正在运行，并且“设置”中“共享”里的“共享库”已打开。",
       "badAddress": "{address} 不是链接或地址",
@@ -4183,7 +4226,12 @@
       "noInvite": "代码已失效。请在那里重新选择“添加设备”获取新代码。",
       "plain": "{address} 没有说明它是通过 https 访问的。请在那里设置“X-Forwarded-Proto”标头，或使用该电脑自己的地址。",
       "lost": "与 {computer} 的连接在它答复之前中断，因此你要求的操作可能已经完成。",
-      "inUse": "有窗口正在显示 {computer} 的库。请先在该窗口中打开其他库或将其关闭。"
+      "inUse": "有窗口正在显示 {computer} 的库。请先在该窗口中打开其他库或将其关闭。",
+      "localNetwork": "Curio 无法使用本地网络。请在 Android 设置中允许。"
+    },
+    "sending": {
+      "notListed": "此库已不在你的列表中。请重新添加其所在的电脑，然后重试。",
+      "folder": "找不到为此文件选择的文件夹。重试会将其添加到库的顶层。"
     }
   },
   "downloads": {

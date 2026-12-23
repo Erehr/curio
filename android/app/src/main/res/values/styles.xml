@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="logo">#3B9160</color>
+    <color name="ground">#141518</color>
+    <style name="Theme.Curio" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:windowBackground">@color/ground</item>
+    </style>
+</resources>

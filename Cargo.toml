@@ -24,14 +24,18 @@ path = "src/lib.rs"
 [features]
 default = ["desktop"]
 # the window and what reaches the desktop around it; the engine alone builds without
-desktop = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-notification", "dep:tauri-plugin-window-state", "dep:drag", "dep:rfd", "dep:arboard", "dep:opener", "dep:webview2-com", "dep:webkit2gtk", "dep:gtk"]
+desktop = ["dep:tauri", "tauri/tray-icon", "tauri/unstable", "dep:tauri-build", "dep:tauri-plugin-notification", "dep:tauri-plugin-window-state", "dep:drag", "dep:rfd", "dep:arboard", "dep:opener", "dep:webview2-com", "dep:webkit2gtk", "dep:gtk"]
 
 # libraries kept for other devices on a computer without a desktop, the window's files inside the program
 server = ["tokio/signal"]
 
+# the app for Android, a window on libraries of other computers alone; app/android/ builds it
+# `custom-protocol`: without it Tauri asks a development server for the page on a phone
+android = ["dep:tauri", "tauri/custom-protocol", "dep:tauri-build", "dep:jni", "dep:rqrr"]
+
 [dependencies]
-# unstable: a web view of its own inside a window, for a link's page in the viewer
-tauri = { version = "2", features = ["tray-icon", "unstable"], optional = true }
+# `unstable`, which the desktop takes: a web view of its own inside a window, for a link's page in the viewer
+tauri = { version = "2", optional = true }
 base64 = "0.22"
 drag = { version = "2.1", optional = true }
 tiny_http = "0.12"
@@ -114,6 +118,12 @@ windows = { version = "0.62", features = ["Win32_Foundation", "Win32_System_Com"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
+
+# the version wry uses
+[target.'cfg(target_os = "android")'.dependencies]
+jni = { version = "0.21", optional = true }
+# the code Settings › Sharing shows, in the camera's picture
+rqrr = { version = "0.11", default-features = false, optional = true }
 
 # the versions wry uses: the Trash and the installed fonts (src/core/system/filesystem.rs), Escape in a link's page (src/desktop/viewer_page.rs)
 [target.'cfg(target_os = "macos")'.dependencies]

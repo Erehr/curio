@@ -1,26 +1,31 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import Button from 'openvue/button'
 import InputText from 'openvue/inputtext'
 import Message from 'openvue/message'
 import logo from '../../icons/logo.svg'
 import { S } from '../app/state.js'
-import { arrive, browser, enterLibrary, signIn, signOut } from '../platform/webBridge.js'
-import { errorText, saidText } from '../platform/ipc.js'
+import { android, arrive, browser, enterLibrary, signIn, signOut, windowed } from '../platform/webBridge.js'
+import { call, errorText, saidText } from '../platform/ipc.js'
 import { t } from '../shared/i18n.js'
 import AppIcon from '../shared/AppIcon.vue'
 import { openPrefs } from '../app/preferences.js'
 import MacWindowButtons from '../app/MacWindowButtons.vue'
+import TheDialogs from '../app/TheDialogs.vue'
 import TheToasts from '../app/TheToasts.vue'
 import WindowControls from '../app/WindowControls.vue'
 import { openLibrary } from './lifecycle.js'
+import NetworkAccess from './NetworkAccess.vue'
 
-// What shows before a library on another computer does: in a browser signing this device in and the libraries it may open, in a window of Curio's the wait for that computer, and in both why there is nothing to show.
+// What shows before a library on another computer does: in a browser signing this device in and the libraries it may open, in a window of Curio's the wait for that computer, in the app for Android the libraries of the computers added there, and in all why there is nothing to show.
 const at = computed(() => S.remoteStart)
 const code = ref('')
 const name = ref(deviceName())
 const problem = ref('')
 const busy = ref(false)
+// an invitation is good for one use, so on Android the person first says whether the browser or the app is to have it
+const onAndroid = /Android/.test(navigator.userAgent)
+const invited = ref(null)
 
 function deviceName() {
   const ua = navigator.userAgent
@@ -54,6 +59,7 @@ async function enter(secret) {
     problem.value = REFUSED[e.code]?.(e) || saidText(e.said, errorText(e))
     code.value = ''
   }
+  invited.value = null
   busy.value = false
 }
 async function retry() {
@@ -70,23 +76,61 @@ onBeforeUnmount(() => clearInterval(again))
 const here = computed(() => S.libraries.find((l) => l.current))
 const others = computed(() => (browser ? [] : S.libraries.filter((l) => !l.current && l.exists && !l.openElsewhere)))
 
+// the app shows them by computer, and those of its computers that share nothing now
+const computers = ref(null)
+const groups = computed(() => {
+  const by = new Map()
+  for (const l of others.value) by.set(l.computer?.id, { id: l.computer?.id, name: l.computer?.name, libraries: [...(by.get(l.computer?.id)?.libraries || []), l] })
+  return [...by.values(), ...(computers.value || []).filter((c) => !c.libraries.length)]
+})
+async function readComputers(ask) {
+  const now = await call('network_libraries', { ask }).catch(() => null)
+  if (now) computers.value = now.computers
+}
+const barred = computed(() => android && at.value.step === 'problem' && at.value.error.code === 'local_network')
+// allowed, and still nothing: it is tried again as any other problem
+const allowed = ref(false)
+function goOn() {
+  allowed.value = true
+  retry()
+}
+// a phone taken out of the pocket
+const back = () => !document.hidden && at.value.step === 'problem' && ['unreachable', 'local_network'].includes(at.value.error.code) && !busy.value && (!barred.value || allowed.value) && retry()
+if (android) {
+  watch(() => S.libraries, () => readComputers(false))
+  onMounted(async () => {
+    document.addEventListener('visibilitychange', back)
+    await readComputers(false)
+    if (at.value.step === 'choose' && computers.value?.length) readComputers(true)
+  })
+  onBeforeUnmount(() => document.removeEventListener('visibilitychange', back))
+}
+
 onMounted(() => {
   if (!browser) return
   document.title = 'Curio'
   // a link from Settings › Sharing carries the invitation after the #, good for one use, and then what only Curio itself asks for
-  const secret = location.hash.slice(1).split('.')[0]
+  const given = location.hash
+  const secret = given.slice(1).split('.')[0]
   if (secret) history.replaceState(null, '', location.pathname + location.search)
-  if (at.value.step === 'signIn' && secret) enter(secret)
+  if (at.value.step === 'signIn' && secret && onAndroid) invited.value = { secret, app: `curio:${location.origin}/${given}` }
+  else if (at.value.step === 'signIn' && secret) enter(secret)
   else enterOnly()
 })
 </script>
 
 <template>
-  <div v-if="!browser" class="start-bar" data-window-drag><MacWindowButtons v-if="S.lights" /></div>
-  <main class="start" :data-window-drag="browser ? null : ''">
+  <div v-if="windowed" class="start-bar" data-window-drag><MacWindowButtons v-if="S.lights" /></div>
+  <main class="start" :data-window-drag="windowed ? '' : null">
     <img :src="logo" class="start-logo" alt="" />
 
-    <form v-if="at.step === 'signIn'" class="start-part" @submit.prevent="enter(code)">
+    <div v-if="invited" class="start-part">
+      <h1>{{ at.computer }}</h1>
+      <Button :label="$t('library.remote.inBrowser')" :disabled="busy" @click="enter(invited.secret)" />
+      <Button as="a" class="to-app" :href="invited.app" :label="$t('library.remote.inApp')" severity="secondary" />
+    </div>
+
+    <form v-else-if="at.step === 'signIn'" class="start-part" @submit.prevent="enter(code)">
       <h1>{{ at.computer }}</h1>
       <p class="muted">{{ $t('library.remote.howTo') }}</p>
       <Message v-if="problem" severity="error">{{ problem }}</Message>
@@ -120,11 +164,14 @@ onMounted(() => {
       <p class="muted">{{ here ? $t('library.network.waiting', { computer: here.computer?.name }) : '' }}</p>
     </div>
 
-    <div v-else class="start-part">
+    <div v-else-if="at.step === 'problem'" class="start-part">
       <h1>{{ $t('library.remote.cantOpen') }}</h1>
+      <NetworkAccess v-if="barred && !allowed" class="access" @allowed="goOn" />
+      <template v-else>
       <p class="muted">{{ at.error.code === 'not_shared' ? $t('library.network.notShared') : saidText(at.error.said, errorText(at.error)) }}</p>
       <Button :label="$t('library.remote.retry')" :disabled="busy" @click="retry" />
-      <template v-if="others.length">
+      </template>
+      <template v-if="windowed && others.length">
         <p class="muted">{{ $t('library.network.others') }}</p>
         <button v-for="l in others" :key="l.path" class="start-library" @click="openLibrary(l.path)">
           <AppIcon :name="l.icon || 'books'" :size="20" :style="{ color: l.color || undefined }" />
@@ -132,10 +179,29 @@ onMounted(() => {
           <AppIcon v-if="l.computer" name="network" :size="16" class="faint" />
         </button>
       </template>
-      <Button v-if="!browser" :label="$t('sidebar.menu.settings')" severity="secondary" text size="small" @click="openPrefs('sharing')" />
+      <Button v-if="windowed" :label="$t('sidebar.menu.settings')" severity="secondary" text size="small" @click="openPrefs('sharing')" />
+    </div>
+
+    <div v-if="android" class="start-part phone">
+      <p v-if="at.step === 'choose' && computers && !computers.length" class="muted">{{ $t('library.phone.about') }}</p>
+      <p v-else-if="at.step !== 'choose' && groups.length" class="muted">{{ $t('library.network.others') }}</p>
+      <section v-for="c in groups" :key="c.id" class="start-group">
+        <h2>{{ c.name }}</h2>
+        <button v-for="l in c.libraries" :key="l.path" class="start-library" @click="openLibrary(l.path)">
+          <AppIcon :name="l.icon || 'books'" :size="20" :style="{ color: l.color || undefined }" />
+          <span class="grow ellipsis">{{ l.name }}</span>
+        </button>
+        <p v-if="!c.libraries.length" class="faint">{{ $t('settings.sharing.others.noLibraries') }}</p>
+      </section>
+      <!-- the dialogs behind these are the library's too, and would start again as it opens -->
+      <template v-if="at.step !== 'wait' && computers">
+        <Button :label="$t('library.network.add')" :severity="at.step === 'choose' && !computers.length ? undefined : 'secondary'" @click="S.dialogs.network = true" />
+        <Button :label="$t('sidebar.menu.settings')" severity="secondary" text size="small" @click="openPrefs(computers.length ? 'sharing' : null)" />
+      </template>
     </div>
   </main>
   <template v-if="!browser"><WindowControls main /><TheToasts /></template>
+  <TheDialogs v-if="android && at.step !== 'wait'" />
 </template>
 
 <style scoped>
@@ -143,6 +209,7 @@ onMounted(() => {
 .start-bar { position: fixed; z-index: 1; top: 0; left: 0; right: 0; display: flex; align-items: center; height: round(3.36rem, 1px); padding-left: var(--pane-pad); }
 .start-logo { width: round(5.03rem, 1px); height: round(5.03rem, 1px); margin-bottom: calc(1.12rem * var(--g)); }
 .start-part { display: flex; flex-direction: column; gap: calc(0.84rem * var(--g)); width: min(24rem, 100%); }
+.to-app { text-decoration: none; }
 h1 { margin: 0; font-size: 1.3rem; font-weight: 600; text-align: center; overflow-wrap: anywhere; }
 p { margin: 0; text-align: center; }
 .start-field { display: flex; flex-direction: column; gap: calc(0.28rem * var(--g)); }
@@ -151,5 +218,9 @@ p { margin: 0; text-align: center; }
 .start-library { display: flex; align-items: center; gap: calc(0.7rem * var(--g)); min-height: round(3.08rem, 1px); padding: 0 calc(0.91rem * var(--g)); border: 1px solid var(--border); border-radius: calc(8px * var(--r)); background: var(--surface-2); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 .start-library:hover:not(:disabled) { background: var(--hover); }
 .start-library:disabled { opacity: 0.6; cursor: default; }
+.start-part + .phone { margin-top: calc(1.4rem * var(--g)); }
+.start-group { display: flex; flex-direction: column; gap: calc(0.56rem * var(--g)); }
+h2 { margin: calc(0.56rem * var(--g)) 0 0; font-size: 1rem; font-weight: 600; color: var(--text-muted); overflow-wrap: anywhere; }
+.start-group p { text-align: left; }
 .start-foot { display: flex; justify-content: space-between; }
 </style>

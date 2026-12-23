@@ -2,14 +2,17 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import Toast from 'openvue/toast'
 import { useToast } from 'openvue/usetoast'
+import Button from 'openvue/button'
 import { reconnect } from '../platform/webBridge.js'
 import { S } from './state.js'
 import { closeToast, run } from './notify.js'
+import { errorText, saidText } from '../platform/ipc.js'
 import AppIcon from '../shared/AppIcon.vue'
 import { fmtTime } from '../formats/index.js'
 import { fmtDate } from '../display/listColumns.js'
 import { englishText, t } from '../shared/i18n.js'
-import { cancelUploads, sending } from '../library/uploads.js'
+import { cancelUploads, onTheWay, queued } from '../library/uploads.js'
+import { againFailed, allowNetwork, forgetFailed } from '../library/shares.js'
 import { fmtSize } from '../library/itemSelectors.js'
 import { cancelDownloads, isDownloadChildJob, isDownloadJob, openDownloads } from '../tools/downloads.js'
 
@@ -19,6 +22,7 @@ const ERROR_MS = 8000
 const IMPORT_ID = 'curio-import'
 const DOWNLOADS_ID = 'curio-downloads'
 const UPLOADS_ID = 'curio-uploads'
+const FAILED_ID = 'curio-failed'
 const JOB_PREFIX = 'curio-job-'
 // the progress of imports, jobs and background work shows in the main window alone; Settings and other windows, which follow the same status, keep only their own notices
 const props = defineProps({ progress: { type: Boolean, default: false } })
@@ -85,7 +89,7 @@ const fraction = (done, total) => (total ? Math.min(1, done / total) : 0)
 const clock = ref(Date.now())
 let timer = null
 // the elapsed time ticks only while an import or job is running
-watch(() => !!(importJob.value || dlGroup.value || jobs.value.length || sending.files), (busy) => {
+watch(() => !!(importJob.value || dlGroup.value || jobs.value.length || onTheWay.value.files), (busy) => {
   clearInterval(timer)
   timer = busy ? setInterval(() => (clock.value = Date.now()), 500) : null
   clock.value = Date.now()
@@ -120,7 +124,7 @@ onMounted(() => watch(() => S.toasts.map((x) => x.id), (ids) => {
   }
   const active = new Set(ids.map((id) => 'curio-' + id))
   for (const [key, m] of shown) {
-    if (key === IMPORT_ID || key === DOWNLOADS_ID || key === UPLOADS_ID || key === LINK_ID || key.startsWith(JOB_PREFIX) || key.startsWith(BACKGROUND_PREFIX) || active.has(key)) continue
+    if (key === IMPORT_ID || key === DOWNLOADS_ID || key === UPLOADS_ID || key === FAILED_ID || key === LINK_ID || key.startsWith(JOB_PREFIX) || key.startsWith(BACKGROUND_PREFIX) || active.has(key)) continue
     shown.delete(key)
     toast.remove(m)
   }
@@ -150,9 +154,11 @@ watch(() => !!dlGroup.value, (active) => {
   }
 }, { immediate: true })
 
-// files on their way from this browser
-const upCount = () => (sending.files === 1 ? `${fmtSize(sending.sent)}/${fmtSize(sending.bytes)}` : `${sending.done.toLocaleString()}/${sending.files.toLocaleString()}`)
-watch(() => !!sending.files, (active) => {
+// files on their way from this device
+const upCount = ({ files, done, bytes, sent }) => (files === 1 ? `${fmtSize(sent)}/${fmtSize(bytes)}` : `${done.toLocaleString()}/${files.toLocaleString()}`)
+const WAITS = { unreachable: () => t('library.uploads.waiting'), local_network: () => t('library.uploads.notAllowed') }
+const upLabel = (u) => WAITS[u.waiting]?.() ?? t('library.uploads.sending', { count: u.files, name: u.name })
+watch(() => !!onTheWay.value.files, (active) => {
   if (active === shown.has(UPLOADS_ID)) return
   if (active) {
     const m = { id: UPLOADS_ID, group: 'curio', severity: 'info', styleClass: 'toast progress', closable: false }
@@ -161,6 +167,20 @@ watch(() => !!sending.files, (active) => {
   } else {
     toast.remove(shown.get(UPLOADS_ID))
     shown.delete(UPLOADS_ID)
+  }
+}, { immediate: true })
+
+// those the app for Android couldn't add stay until the person has decided
+const failedText = () => t('library.uploads.failed', { count: queued.failed.length, name: queued.failed[0]?.name, error: saidText(queued.failed[0]?.error?.said, errorText(queued.failed[0]?.error)) })
+watch(() => !!queued.failed.length, (some) => {
+  if (some === shown.has(FAILED_ID)) return
+  if (some) {
+    const m = { id: FAILED_ID, group: 'curio', severity: 'error', styleClass: 'toast error', closable: false }
+    shown.set(FAILED_ID, m)
+    toast.add(m)
+  } else {
+    toast.remove(shown.get(FAILED_ID))
+    shown.delete(FAILED_ID)
   }
 }, { immediate: true })
 
@@ -259,12 +279,19 @@ function undo(message) {
         <button v-if="S.can.manage" class="toast-action" v-tooltip.top="$t('library.jobs.stop')" :aria-label="$t('library.jobs.stop')" @click="run('cancel_import')"><AppIcon name="x" :size="15" /></button>
       </template>
       <template v-else-if="message.id === UPLOADS_ID">
-        <div class="toast-fill" :style="{ width: fraction(sending.sent, sending.bytes) * 100 + '%' }" />
+        <div class="toast-fill" :style="{ width: fraction(onTheWay.sent, onTheWay.bytes) * 100 + '%' }" />
         <span class="toast-progress-text">
-          <span class="ellipsis">{{ $t('library.uploads.sending', { count: sending.files, name: sending.name }) }}</span>
-          <span class="mono toast-time">{{ upCount() }} ({{ fmtTime(since(sending.since)) }})</span>
+          <span class="ellipsis">{{ upLabel(onTheWay) }}</span>
+          <span class="mono toast-time">{{ upCount(onTheWay) }}<template v-if="!onTheWay.waiting"> ({{ fmtTime(since(onTheWay.since)) }})</template></span>
         </span>
+        <Button v-if="onTheWay.waiting === 'local_network'" class="toast-button" :label="$t('library.network.access.allow')" severity="secondary" size="small" @click="allowNetwork" />
         <button class="toast-action" v-tooltip.top="$t('library.uploads.stop')" :aria-label="$t('library.uploads.stop')" @click="cancelUploads"><AppIcon name="x" :size="15" /></button>
+      </template>
+      <template v-else-if="message.id === FAILED_ID">
+        <AppIcon name="alert-circle-filled" :size="18" class="toast-state" />
+        <span class="text">{{ queued.failed.length ? failedText() : '' }}</span>
+        <button class="toast-action" v-tooltip.top="$t('library.remote.retry')" :aria-label="$t('library.remote.retry')" @click="againFailed"><AppIcon name="refresh" :size="15" /></button>
+        <button class="toast-action" v-tooltip.top="$t('library.uploads.forget')" :aria-label="$t('library.uploads.forget')" @click="forgetFailed"><AppIcon name="x" :size="15" /></button>
       </template>
       <template v-else-if="message.id === DOWNLOADS_ID && dlGroup">
         <div class="toast-fill" :class="{ endless: dlGroup.indeterminate }" :style="{ width: dlGroup.fraction * 100 + '%' }" />
@@ -326,6 +353,7 @@ function undo(message) {
 .p-toast .toast .toast-job-sub { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text-muted); }
 .p-toast .toast .toast-time { color: var(--text-muted); font-size: 0.92rem; margin-left: auto; }
 .p-toast .toast .toast-action { position: relative; z-index: 1; flex: none; width: round(1.54rem, 1px); height: round(1.54rem, 1px); display: flex; align-items: center; justify-content: center; border: 0; padding: 0; border-radius: calc(4px * var(--r)); background: transparent; color: var(--text-muted); cursor: pointer; transition: background-color var(--anim), color var(--anim); }
+.p-toast .toast .toast-button { position: relative; z-index: 1; flex: none; }
 .p-toast .toast .toast-action:hover { background: var(--hover); color: var(--text); }
 .p-toast .toast .p-toast-close-button { width: round(1.54rem, 1px); height: round(1.54rem, 1px); margin: 0; border-radius: calc(4px * var(--r)); color: var(--text-muted); }
 .p-toast .toast .p-toast-close-button:hover { background: var(--hover); color: var(--text); }

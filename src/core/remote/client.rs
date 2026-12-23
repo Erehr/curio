@@ -7,6 +7,8 @@ use std::io::{Read as _, Seek, SeekFrom};
 use std::net::Ipv4Addr;
 use std::path::PathBuf;
 use std::pin::Pin;
+#[cfg(feature = "android")]
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock};
 use std::task::{Context, Poll};
 use std::time::{Duration, Instant, SystemTime};
@@ -74,6 +76,14 @@ const BEGINS: Duration = Duration::from_secs(120);
 const GOES_ON: Duration = Duration::from_secs(30);
 /// The most of an answer held in memory.
 const MOST_HELD: usize = 64 << 20;
+/// How long an upload's answer may take that waits for the file to be added there (`uploads::ADDING`).
+#[cfg(feature = "android")]
+const ADDING: Duration = Duration::from_secs(30);
+/// How long a piece may make no progress before it is sent again.
+#[cfg(feature = "android")]
+const STALLED: Duration = Duration::from_secs(45);
+#[cfg(feature = "android")]
+const PART: usize = 64 << 10;
 
 /// What answers here and asks there. It lives as long as the process, so a connection one window made serves the next.
 pub(crate) fn runtime() -> &'static tokio::runtime::Runtime {
@@ -179,6 +189,8 @@ fn caller(fingerprint: Option<String>) -> Caller {
 #[derive(Clone, Copy, Debug, PartialEq, PartialOrd)]
 enum Unfound {
     Silent,
+    /// Nothing answers, and the system keeps this program off the local network.
+    KeptOff,
     /// Something answers that isn't this computer.
     Other,
     /// Something answers that doesn't have this computer's certificate.
@@ -261,7 +273,7 @@ async fn find(client: &Caller, addresses: &[String], id: Option<&str>, token: Op
                     why = if e > why { e } else { why };
                     asked.extend(left.by_ref().map(ask));
                     if asked.is_empty() {
-                        return Err(why);
+                        return Err(if why == Unfound::Silent && held_back(addresses) { Unfound::KeptOff } else { why });
                     }
                 }
             },
@@ -275,20 +287,30 @@ fn said(code: &str, id: &str, args: Value, text: String) -> ApiError {
     ApiError::said(code, Said::new(id, args, text))
 }
 
+fn kept_off() -> ApiError {
+    said("local_network", "errors.network.localNetwork", Value::Null, "Curio may not use the local network. Allow it in Android's settings.".into())
+}
+
+/// Whether the silence at any of these addresses may be the system's doing.
+fn held_back(addresses: &[String]) -> bool {
+    addresses.iter().filter_map(|a| url::Url::parse(a).ok()).any(|u| u.host_str().is_some_and(net::may_be_kept_off))
+}
+
 impl Unfound {
     fn about(self, computer: &str) -> ApiError {
         let args = json!({"computer": computer});
         match self {
-            Unfound::Silent | Unfound::Other => said("unreachable", "errors.network.unreachable", args, format!("{computer} can't be reached. Make sure it is on, Curio is running there and both computers are on the same network or VPN.")),
+            Unfound::Silent | Unfound::Other => said("unreachable", "errors.network.unreachable", args, format!("{computer} can't be reached. Make sure it is on, Curio is running there and both devices are on the same network or VPN.")),
+            Unfound::KeptOff => kept_off(),
             Unfound::Certificate => said("unreachable", "errors.network.certificate", args, format!("{computer} can't be reached: another computer answers at its address, or Curio there was set up anew. In that case remove it under Settings > Network libraries and add it again.")),
-            Unfound::Version(theirs) if theirs > CONTRACT => said("version", "errors.network.updateHere", args, format!("{computer} has a newer Curio. Update Curio on this computer to open its libraries.")),
+            Unfound::Version(theirs) if theirs > CONTRACT => said("version", "errors.network.updateHere", args, format!("{computer} has a newer Curio. Update Curio on this device to open its libraries.")),
             Unfound::Version(_) => said("version", "errors.network.updateThere", args, format!("{computer} has an older Curio. Update Curio there to open its libraries.")),
         }
     }
 }
 
 fn signed_out(computer: &str) -> ApiError {
-    said("sign_in", "errors.network.signedOut", json!({"computer": computer}), format!("{computer} no longer lets this computer in. Add its libraries again with a new link."))
+    said("sign_in", "errors.network.signedOut", json!({"computer": computer}), format!("{computer} no longer lets this device in. Add its libraries again with a new link."))
 }
 
 /// The addresses to keep: those that lead only to the computer asked, `localhost` and its like, are of use on that one alone.
@@ -513,6 +535,71 @@ impl Link {
         serde_json::from_slice(&got).map_err(|e| e.to_string().into())
     }
 
+    /// One request with headers of its own and a small JSON body, answered as `call` does.
+    #[cfg(feature = "android")]
+    pub(crate) async fn ask_with(&self, method: Method, path: &str, headers: &[(&'static str, String)], body: Value) -> Result<(StatusCode, Value), ApiError> {
+        self.sent(method, path, headers, Body::from(body.to_string()), HELLO).await
+    }
+
+    /// One request, with a piece of a file as its body, whose `sent` hears how much of it has left. Answers also what was refused; only a lost way there is an error, and the next request looks for a new one.
+    #[cfg(feature = "android")]
+    pub(crate) async fn call(&self, method: Method, path: &str, headers: &[(&'static str, String)], piece: Option<(&Piece, &(dyn Fn(u64) + Sync))>) -> Result<(StatusCode, Value), ApiError> {
+        let Some((piece, sent)) = piece else { return self.sent(method, path, headers, Body::empty(), ADDING).await };
+        let bytes = piece.read().await.map_err(|e| format!("{} can't be read: {e}", piece.path.display()))?;
+        let (all, gone) = (bytes.len(), Arc::new(AtomicUsize::new(0)));
+        let counted = gone.clone();
+        let parts = futures_util::stream::unfold(0, move |at| {
+            counted.store(at, Ordering::Relaxed);
+            let part = bytes.slice(at..(at + PART).min(all));
+            std::future::ready((!part.is_empty()).then(|| (Ok::<_, std::io::Error>(part.clone()), at + part.len())))
+        });
+        let mut headers = headers.to_vec();
+        headers.push(("content-length", all.to_string()));
+        let answer = self.sent(method, path, &headers, Body::from_stream(parts), Duration::MAX);
+        tokio::pin!(answer);
+        let (mut was, mut since) = (0, Instant::now());
+        loop {
+            tokio::select! {
+                done = &mut answer => return done,
+                _ = tokio::time::sleep(Duration::from_millis(250)) => {
+                    let now = gone.load(Ordering::Relaxed);
+                    if now != was {
+                        (was, since) = (now, Instant::now());
+                        sent(now as u64);
+                    } else if since.elapsed() > STALLED {
+                        return Err(Unfound::Silent.about(&self.name()));
+                    }
+                }
+            }
+        }
+    }
+
+    #[cfg(feature = "android")]
+    async fn sent(&self, method: Method, path: &str, headers: &[(&'static str, String)], body: Body, wait: Duration) -> Result<(StatusCode, Value), ApiError> {
+        let (name, token) = (self.name(), self.computer.lock().token.clone());
+        let at = self.reach().await?;
+        let mut req = Request::builder().method(method).uri(format!("{at}{PREFIX}{path}")).header(header::AUTHORIZATION, format!("Bearer {token}"));
+        for (k, v) in headers {
+            req = req.header(*k, v);
+        }
+        let req = req.body(body).map_err(|e| e.to_string())?;
+        let whole = async {
+            let res = self.client.request(req).await.map_err(|e| unsent(&e, &name))?;
+            let status = res.status();
+            let bytes = axum::body::to_bytes(Body::new(res.into_body()), MAX_ANSWER).await.map_err(|_| Unfound::Silent.about(&name))?;
+            Ok((status, serde_json::from_slice(&bytes).unwrap_or(Value::Null)))
+        };
+        let got = if wait == Duration::MAX { whole.await } else { tokio::time::timeout(wait, whole).await.unwrap_or_else(|_| Err(Unfound::Silent.about(&name))) };
+        match got {
+            Ok((StatusCode::UNAUTHORIZED, _)) => Err(signed_out(&name)),
+            Err(e) => {
+                self.lost(&at);
+                Err(e)
+            }
+            done => done,
+        }
+    }
+
     /// Saves the file at `path` in `folder`, under the name it has there or the next free one.
     pub(crate) async fn save(&self, path: &str, folder: &std::path::Path) -> Result<(), ApiError> {
         let (name, token) = (self.name(), self.computer.lock().token.clone());
@@ -557,6 +644,26 @@ impl Link {
     }
 }
 
+/// The bytes of a file from `from` up to `to`.
+#[cfg(feature = "android")]
+pub(crate) struct Piece {
+    pub(crate) path: PathBuf,
+    pub(crate) from: u64,
+    pub(crate) to: u64,
+}
+
+#[cfg(feature = "android")]
+impl Piece {
+    async fn read(&self) -> std::io::Result<Bytes> {
+        use tokio::io::{AsyncReadExt, AsyncSeekExt};
+        let mut f = tokio::fs::File::open(&self.path).await?;
+        f.seek(SeekFrom::Start(self.from)).await?;
+        let mut bytes = vec![0; (self.to - self.from) as usize];
+        f.read_exact(&mut bytes).await?;
+        Ok(bytes.into())
+    }
+}
+
 /// Gives a finished file its name, or the next free one numbered from 2.
 fn settle(part: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
     let (stem, ext) = (to.file_stem().unwrap_or_default().to_string_lossy(), to.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default());
@@ -593,6 +700,9 @@ pub(crate) struct Met {
 }
 
 fn not_curio(address: &str) -> ApiError {
+    if held_back(&[address.to_string()]) {
+        return kept_off();
+    }
     said("unreachable", "errors.network.notCurio", json!({"address": address}), format!("No shared libraries were found at {address}. Make sure Curio is running there and \"Settings\" > \"Sharing\" is on."))
 }
 

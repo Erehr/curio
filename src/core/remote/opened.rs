@@ -160,6 +160,10 @@ struct Fetch {
 
 impl Fetch {
     fn later(self) {
+        // a phone may pay for what it loads
+        if cfg!(target_os = "android") {
+            return;
+        }
         let name = (self.opening.place.name(), self.opening.key.clone());
         if !self.later.wanted.lock().insert(name.clone()) {
             return;

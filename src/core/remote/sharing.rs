@@ -193,9 +193,10 @@ impl Sharing {
 }
 
 fn computer_name() -> String {
-    #[cfg(windows)]
+    // an Android phone calls itself "localhost", so the app sets its real name there (`android::native`)
+    #[cfg(any(windows, target_os = "android"))]
     let name = std::env::var("COMPUTERNAME").ok();
-    #[cfg(unix)]
+    #[cfg(all(unix, not(target_os = "android")))]
     let name = {
         let mut buf = [0u8; 256];
         let got = unsafe { libc::gethostname(buf.as_mut_ptr().cast(), buf.len() - 1) } == 0;

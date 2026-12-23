@@ -9,7 +9,7 @@ import { answerAsked, serveWindowApi } from './windowRequests.js'
 import { cancelDrag } from './dragDrop.js'
 import { S, folderOpen, isMainWindow, smartOpen, rootOpen } from './state.js'
 import { onPageDrops, onPagePaste, ownFiles } from '../platform/pageFiles.js'
-import { arrive, browser, remote } from '../platform/webBridge.js'
+import { android, arrive, browser, remote } from '../platform/webBridge.js'
 import { installBackButton } from './backButton.js'
 import { toast } from './notify.js'
 import { clearSelection, loadDetail, selectOnly } from '../library/selection.js'
@@ -24,6 +24,7 @@ import { loadThemeFile, refreshTheme } from './appearance.js'
 import { pickUpUi, saveWaiting, openPrefs, withLibraryUi, sendUi, loadUi, receiveUi, WINDOW_ID, markReceived } from './preferences.js'
 import { refreshSidebar, refreshSidebarSoon, clearRootDirs } from '../sidebar/sidebar.js'
 import { refreshLibraries, openLibrary, saveLinks, addBrought, addPaths, folderShown, pollStatus } from '../library/lifecycle.js'
+import { followPhone } from '../library/shares.js'
 import { refreshDownloads, refreshDownloadThumbs, claimPageDownloads, notifyPageCancel } from '../tools/downloads.js'
 import { dropOnTool, newRun } from '../tools/tools.js'
 import { invalidateSeries } from '../reader/seriesState.js'
@@ -194,6 +195,11 @@ async function atLibrary(mounted) {
   if (!browser) {
     refreshLibraries()
     await dress()
+    if (android) {
+      watchWindowShape()
+      installBackButton()
+      await followPhone()
+    }
     waiting = setTimeout(() => {
       S.remoteStart = { step: 'wait' }
       reveal(mounted)

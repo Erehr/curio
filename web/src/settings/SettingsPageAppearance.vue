@@ -17,6 +17,7 @@ import { saveUi } from '../app/preferences.js'
 import { refreshTheme, currentTheme, loadThemeFile, seeThrough } from '../app/appearance.js'
 import { run, toast } from '../app/notify.js'
 import { call } from '../platform/ipc.js'
+import { android } from '../platform/webBridge.js'
 import { BUILTIN, TOKENS, applyTheme, toCss, toHex, fromCss, themeLabel } from '../shared/theme.js'
 import { onSettingsReset, setUi } from './settingsData.js'
 import { t } from '../shared/i18n.js'
@@ -193,7 +194,7 @@ onSettingsReset(() => (userCssDraft.value = ''))
     <div class="s-section-head">
       <span class="s-section-title">{{ $t('settings.appearance.theme.title') }}</span>
       <div class="s-section-actions">
-        <Button :label="$t('settings.appearance.files.export')" severity="secondary" size="small" @click="exportTheme" />
+        <Button v-if="!android" :label="$t('settings.appearance.files.export')" severity="secondary" size="small" @click="exportTheme" />
         <Button :label="$t('settings.appearance.files.import')" severity="secondary" size="small" @click="importTheme" />
       </div>
     </div>

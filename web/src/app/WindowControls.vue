@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { MAC_BUTTONS, getCurrentWindow } from '../platform/windowFrame.js'
-import { browser } from '../platform/webBridge.js'
+import { windowed } from '../platform/webBridge.js'
 import { S } from './state.js'
 import { toggleOnTop } from './windowChrome.js'
 import AppIcon from '../shared/AppIcon.vue'
@@ -21,11 +21,11 @@ async function refresh() {
   S.maximized = await win.isMaximized().catch(() => false)
   if (MAC_BUTTONS) fullScreen.value = await win.isFullscreen().catch(() => false)
 }
-// a browser's tab has the browser's own
-const shown = computed(() => !browser && !S.fullscreen && !props.edgesOnly && (S.ui.windowButtons !== false || !props.main))
+// a browser's tab has the browser's own, and the app for Android none
+const shown = computed(() => windowed && !S.fullscreen && !props.edgesOnly && (S.ui.windowButtons !== false || !props.main))
 // a Mac's close, minimise and zoom (MacWindowButtons): every window has them, Settings too, and a library's window while its buttons are shown
-watch(() => MAC_BUTTONS && !browser && !S.fullscreen && !fullScreen.value && (props.edgesOnly || shown.value), (on) => (S.lights = on), { immediate: true })
-watch(() => MAC_BUTTONS && !fullScreen.value, (on) => document.documentElement.classList.toggle('mac-window', on && !browser), { immediate: true })
+watch(() => MAC_BUTTONS && windowed && !S.fullscreen && !fullScreen.value && (props.edgesOnly || shown.value), (on) => (S.lights = on), { immediate: true })
+watch(() => MAC_BUTTONS && !fullScreen.value, (on) => document.documentElement.classList.toggle('mac-window', on && windowed), { immediate: true })
 // hidden in Settings: the toolbar takes the whole width
 watch(bar, (el, old) => {
   if (old) sized.unobserve(old)
@@ -61,7 +61,7 @@ const resize = (edge) => win.startResizeDragging(edge).catch(() => {})
     </template>
   </div>
   <!-- a Mac's window is resized at its edges by the system -->
-  <template v-if="!MAC_BUTTONS && !browser && !S.maximized && !S.fullscreen">
+  <template v-if="!MAC_BUTTONS && windowed && !S.maximized && !S.fullscreen">
     <div v-for="e in EDGES" :key="e" class="win-edge" :class="e" @pointerdown.prevent="resize(e)" />
   </template>
 </template>

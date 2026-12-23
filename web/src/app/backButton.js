@@ -1,4 +1,4 @@
-// In a browser its Back button (a gesture on a phone) closes what is on top, then goes back through what was looked at, and only then leaves the page.
+// In a browser and the app for Android the Back button (a gesture on a phone) closes what is on top, then goes back through what was looked at, and only then leaves the page.
 // The page holds as many entries of the browser's history as there are steps to go back, each marked with its depth.
 import { ref, watch } from 'vue'
 import { S } from './state.js'
@@ -30,7 +30,7 @@ function steps() {
   if (S.picking) out.push(stopPicking)
   if (S.drawer) out.push(() => (S.drawer = null))
   if (S.tool) out.push(closeTool)
-  for (const k of openDialogs()) out.push(() => (k === 'prefs' ? (S.dialogs.prefs = false) : escape()))
+  for (const k of openDialogs()) out.push(() => (['prefs', 'scan'].includes(k) ? (S.dialogs[k] = false) : escape()))
   // asked for by a tool or a plugin's page, and over it; its menus and pickers are steps of their own
   if (S.apiAsk && !['menu', 'tags', 'folders'].includes(S.apiAsk.kind)) out.push(() => answerAsked(null))
   if (S.picker) out.push(() => (S.picker = null))

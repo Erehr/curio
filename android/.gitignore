@@ -1,0 +1,6 @@
+.gradle/
+.kotlin/
+build/
+local.properties
+# names the signing key and holds its passwords
+keystore.properties

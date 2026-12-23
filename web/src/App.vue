@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onMounted, onBeforeUnmount, provide, ref, watch } from 'vue'
 import { S } from './app/state.js'
-import { browser } from './platform/webBridge.js'
+import { windowed } from './platform/webBridge.js'
 import { L, shownL, activeZone, dockSide, currentAspect, inspectorNarrow, libraryNarrow, liveScreen, railWidth } from './layout/arrangement.js'
 import { cardFieldsFor } from './display/listColumns.js'
 import { saveUi } from './app/preferences.js'
@@ -111,7 +111,7 @@ const rightPaneWidth = computed(() => {
 })
 // The window's controls sit in a strip above the pane at the window's right edge when it is full width; down to its icons, or with no pane there, they end the toolbar and the icons start at the top.
 const controlsOver = computed(() => {
-  if (S.ui.windowButtons === false || browser) return false
+  if (S.ui.windowButtons === false || !windowed) return false
   if (showLibrary.value && lay.value.libraryDock === 'right') return !compact.value
   if (showInspector.value && side.value === 'right') return !inspectorRail.value
   return false
@@ -248,7 +248,7 @@ void currentAspect
 </script>
 
 <template>
-  <!-- a browser that has no library to show yet -->
+  <!-- on a library of another computer, or in the app for Android, while there is none to show -->
   <RemoteStart v-if="S.remoteStart" />
 
   <!-- "Open in New Window": just the item -->

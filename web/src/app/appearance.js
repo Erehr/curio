@@ -2,7 +2,7 @@
 import { call } from '../platform/ipc.js'
 import { fromCss, BUILTIN, applyTheme } from '../shared/theme.js'
 import { applyWindowLook } from '../platform/windowFrame.js'
-import { browser } from '../platform/webBridge.js'
+import { browser, windowed } from '../platform/webBridge.js'
 import { remPx } from '../shared/rem.js'
 import { S, themeShown } from './state.js'
 
@@ -35,8 +35,8 @@ export const spacingScale = () => SPACING[S.ui.spacing] ?? 1
 const BASE_FONT_PX = 13
 // a finger needs a little more
 const TOUCH_FONT_PX = 14
-// Settings › General › Zoom: a program's window is zoomed whole, a page in a browser by the size everything in it is measured from
-const baseFont = () => (browser ? ((window.matchMedia('(pointer: coarse)').matches ? TOUCH_FONT_PX : BASE_FONT_PX) * (S.ui.zoomLevel || 100)) / 100 : BASE_FONT_PX)
+// Settings › General › Zoom: a program's window is zoomed whole, a page in a browser or the app for Android by the size everything in it is measured from
+const baseFont = () => (!windowed ? ((window.matchMedia('(pointer: coarse)').matches ? TOUCH_FONT_PX : BASE_FONT_PX) * (S.ui.zoomLevel || 100)) / 100 : BASE_FONT_PX)
 
 const SYSTEM_FONT = "system-ui, 'Segoe UI', 'Noto Sans', 'DejaVu Sans'"
 

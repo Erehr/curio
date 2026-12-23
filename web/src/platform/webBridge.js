@@ -1,5 +1,5 @@
 // A library on another computer. Its commands, files and events come from there (src/core/remote/), so the rest of the window runs unchanged.
-// In a browser no Tauri stands behind the page: this takes its place under `@tauri-apps/api`, and what belongs to the device is done here. A window of Curio's asks through this computer's own door (src/core/remote/client.rs), and leaves to its shell what belongs to this computer.
+// In a browser no Tauri stands behind the page: this takes its place under `@tauri-apps/api`, and what belongs to the device is done here. A window of Curio's and the app for Android ask through this device's own door (src/core/remote/client.rs), and leave to their shell what belongs to this device.
 // Imported first by main.js, before anything asks which window it is in.
 import { languages } from '../shared/i18n.js'
 import { pagesFor } from './webPages.js'
@@ -7,14 +7,18 @@ import { pagesFor } from './webPages.js'
 const shell = window.__TAURI_INTERNALS__
 /** Whether the page runs in a browser rather than in a window of Curio's. */
 export const browser = !shell
+/** Whether it is the app for Android (src/android/): one page filling the screen as in a browser, on libraries of other computers alone, with a shell that keeps the settings and the computers. */
+export const android = !browser && /Android/.test(navigator.userAgent)
+/** Whether it is a window on a desktop, with a frame of its own and others beside it. */
+export const windowed = !browser && !android
 
 // a window of Curio's says in its address whose library it shows, `<computer>.<library>`, and where it asks for it (src/desktop/network.rs)
 const given = new URLSearchParams(browser ? '' : location.search)
 const door = given.get('door')?.match(/^http:\/\/127\.0\.0\.1:\d+\/\w+$/)?.[0]
 const place = door ? given.get('network')?.match(/^([\w-]+)\.([\w-]+)$/) : null
 
-/** Whether the library is on another computer. */
-export const remote = browser || !!place
+/** Whether the library is on another computer; in the app also before one is open. */
+export const remote = browser || android || !!place
 
 /** The library this page shows, in a browser from its address (`/l/<library>/`); without one the page signs in or offers the libraries. */
 const library = (place ? place[2] : browser && location.pathname.match(/^\/l\/([\w-]+)\//)?.[1]) || null
@@ -28,6 +32,8 @@ export const remoteMedia = `${BASE}/media`
 
 // the opening of the library the ids on this page come from, and how many had been given out by the newest answer (`Ctx::seen` in src/core/library/mod.rs); they stay good while the computer still knows it and has lost none of them
 let opened = null
+/** The opening the ids on this page are good for, as the app's shell sends it with them. */
+export const openedAs = () => opened
 /** Keeps what an answer says of the ids in it, unless a newer one came before it. */
 function note(seen) {
   if (!seen) return
@@ -137,8 +143,9 @@ export async function signOut() {
   location.assign('/')
 }
 
-/** What a page asks before its library: `{ step: 'signIn', computer }`, `{ step: 'libraries', computer, libraries }`, `{ step: 'problem', error }`, or null when the library is there to show. */
+/** What a page asks before its library: `{ step: 'signIn', computer }`, `{ step: 'libraries', computer, libraries }`, `{ step: 'choose' }` in the app, `{ step: 'problem', error }`, or null when the library is there to show. */
 export async function arrive() {
+  if (android && !library) return { step: 'choose' }
   try {
     if (library) {
       follow()
@@ -170,10 +177,10 @@ const ownLanguage = () => {
   return asked.find((l) => known.includes(l)) || 'en'
 }
 
-/** The language chosen in Settings, null for none or one this build doesn't carry. */
-function chosenLanguage() {
+/** The language chosen in Settings, null for none or one this build doesn't carry; `saved` are the settings where the browser doesn't keep them. */
+function chosenLanguage(saved) {
   try {
-    const { language } = JSON.parse(localStorage.getItem(SETTINGS))
+    const { language } = JSON.parse(saved ?? localStorage.getItem(SETTINGS))
     return languages().includes(language) ? language : null
   } catch {
     return null
@@ -429,10 +436,10 @@ export const reconnect = () => {
 /** One command of the page: about this window or device it is done here, anything else on the computer with the library. */
 async function inPlace(cmd, args) {
   if (cmd === 'api') {
-    if (!browser && SHELL_OPS.test(args.op)) return shell.invoke(cmd, args)
+    if (windowed && SHELL_OPS.test(args.op)) return shell.invoke(cmd, args)
     return pageOps[args.op] ? pageOps[args.op](args.args ?? {}) : command(args.op, args.args)
   }
-  const here = (!browser && (inShell[cmd] ?? (SHELL.has(cmd) && ((a) => shell.invoke(cmd, a))))) || own[cmd]
+  const here = (!browser && (byShell[cmd] ?? (toShell.has(cmd) && ((a) => shell.invoke(cmd, a))))) || own[cmd]
   return here ? here(args ?? {}) : command(cmd, args)
 }
 
@@ -458,12 +465,48 @@ const inShell = {
 }
 const hereAs = place && `network:${place[0]}`
 
-/** In a window of Curio's on another computer's library, what `platform/ipc.js` calls instead of the shell. */
-export const invokeThere = place ? inPlace : null
+// ------------------------------------------------------------------ in the app for Android
+
+/** What the app's shell does (src/android/); anything else about the device is done as in a browser. */
+const PHONE = new Set(['ui_settings_load', 'ui_settings_save', 'library_list', 'open_library', 'network_libraries', 'network_op', 'network_save', 'open_url', 'phone_look', 'phone_fullscreen', 'local_network', 'app_settings', 'qr_read', 'shared_list', 'shared_send', 'shared_drop', 'sending_state', 'sending_op'])
+
+const inPhone = {
+  // before a library is there the shell alone has something to say
+  startup: () => (opened ? inShell.startup() : shell.invoke('startup')),
+  sidebar: inShell.sidebar,
+  language: async () => ({ system: ownLanguage(), current: chosenLanguage(await shell.invoke('ui_settings_load')) }),
+  // an item opens in the one page there is
+  open_item_window: async ({ ids }) => {
+    const [row] = await command('item_summaries', { ids: ids.slice(0, 1) })
+    if (row) await pageOps['viewer.open']?.({ id: row.uid })
+  },
+  theme_shown: ({ theme }) => {
+    const look = { color: solid(theme.tokens.bg), dark: theme.dark }
+    if (look.color === looked?.color && look.dark === looked.dark) return null
+    looked = look
+    return shell.invoke('phone_look', look)
+  },
+}
+let looked = null
+
+/** A colour of the theme, written in any way CSS has, as #rrggbb. */
+function solid(color) {
+  const g = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d')
+  g.fillStyle = color
+  g.fillRect(0, 0, 1, 1)
+  return `#${[...g.getImageData(0, 0, 1, 1).data.slice(0, 3)].map((n) => n.toString(16).padStart(2, '0')).join('')}`
+}
+
+const byShell = android ? inPhone : inShell
+const toShell = android ? PHONE : SHELL
+const bridged = !!place || android
+
+/** In a window of Curio's on another computer's library and in the app, what `platform/ipc.js` calls instead of the shell. */
+export const invokeThere = bridged ? inPlace : null
 /** The library's events, and what plugins' pages ask of this window, come from the bridge there; the shell tells of the rest. */
 const BRIDGED = ['lib', 'link', 'api-window', 'plugin-event']
 export function listenThere(event, fn) {
-  if (!place || !BRIDGED.includes(event)) return null
+  if (!bridged || !BRIDGED.includes(event)) return null
   const id = ++lastId
   callbacks.set(id, fn)
   plugin['plugin:event|listen']({ event, handler: id })

@@ -1,6 +1,6 @@
 // Files for a library on another computer: picked, dropped or pasted, each as `{ file, path }` with `path` the folders it was in.
 import { call } from './ipc.js'
-import { browser, remote } from './webBridge.js'
+import { remote, windowed } from './webBridge.js'
 
 const input = (set) => Object.assign(document.createElement('input'), { type: 'file', ...set })
 
@@ -130,8 +130,8 @@ export function onPageDrops(tell) {
   })
 }
 
-/** Whether the page may read the clipboard when asked to: in a browser only where the connection is encrypted, or on the same computer. */
-export const canReadClipboard = !browser || !!navigator.clipboard?.read
+/** Whether the page may read the clipboard when asked to: outside a desktop's window only where the connection is encrypted, or on the same device. */
+export const canReadClipboard = windowed || !!navigator.clipboard?.read
 
 const stamp = () => {
   const d = new Date()
@@ -152,7 +152,7 @@ export function onPagePaste(tell) {
 
 /** The clipboard's picture, files or web addresses, read when the person asks for it. */
 export async function readClipboard() {
-  if (!browser) {
+  if (windowed) {
     const { paths, picture, text } = await call('network_clipboard')
     if (paths.length) return { ...(await ownFiles(paths)), urls: [] }
     if (picture) return { files: [{ file: named(new File([await (await fetch(`data:image/png;base64,${picture}`)).blob()], 'image.png', { type: 'image/png' })), path: [] }], urls: [] }

@@ -129,7 +129,7 @@ const refreshLibMenus = () => {
 const libItems = () => {
   refreshLibraries()
   return [
-    ...libraries.value.map((l, i) => ({ label: l.name, icon: l.icon || 'books', color: l.color, count: l.computer?.name, current: l.current, command: () => libClick(l), ...(S.can.app && { more: libOptions(l), ...(!l.computer && { drop: 'lib:' + i, drag: (e, row) => dragLib(e, l, i, refreshLibMenus, row) }) }) })),
+    ...libraries.value.map((l, i) => ({ label: l.name, icon: l.icon || 'books', color: l.color, count: l.computer?.name, current: l.current, command: () => libClick(l), ...(S.can.network && { more: libOptions(l), ...(!l.computer && { drop: 'lib:' + i, drag: (e, row) => dragLib(e, l, i, refreshLibMenus, row) }) }) })),
     { separator: true },
     ...libAddItems(),
   ]
@@ -140,7 +140,7 @@ const addPick = async (kind, copy, move = false, title = null) => {
   if (p) copy || move ? addPaths(p, true, null, move) : importPaths(p, false, null)
 }
 const addItems = () => [
-  { label: t('sidebar.menu.importFolder'), icon: 'folder-share', command: () => (S.can.files ? addPick('folder', true) : addPicked(true)) },
+  { label: t('sidebar.menu.importFolder'), icon: 'folder-share', visible: S.can.folders, command: () => (S.can.files ? addPick('folder', true) : addPicked(true)) },
   { label: t('sidebar.menu.addLocation'), icon: 'folder-plus', visible: S.can.files, command: () => addPick('folder', false) },
   { label: t('sidebar.menu.importFiles'), icon: 'copy', command: () => (S.can.files ? addPick('files', true) : addPicked()) },
   { label: t('sidebar.menu.importLinks'), icon: 'world-download', command: () => openDownloads() },
@@ -542,7 +542,7 @@ function libClick(l) {
 }
 const setLibLook = (l, what, value) => call('library.setLook', { library: l.path, [what]: value ?? '' }).then(refreshLibraries).catch((e) => toast(errorText(e), 'error'))
 const libOptions = (l) => l.computer ? [
-  { label: t('sidebar.menu.openNewWindow'), icon: 'app-window', visible: !l.current && !l.openElsewhere, command: () => newWindow(l.path) },
+  { label: t('sidebar.menu.openNewWindow'), icon: 'app-window', visible: S.can.app && !l.current && !l.openElsewhere, command: () => newWindow(l.path) },
   { separator: true },
   { label: t('sidebar.menu.removeFromList'), icon: 'playlist-x', visible: !l.current, command: () => forgetLibrary(l) },
 ] : [
@@ -555,13 +555,13 @@ const libOptions = (l) => l.computer ? [
   forgetItem(l),
 ]
 function libMenuFor(e, l) {
-  if (S.can.app) openRow(e, libOptions(l))
+  if (S.can.network) openRow(e, libOptions(l))
 }
 // the open library's own look, for the switcher and the card
 const curLib = computed(() => libraries.value.find((l) => l.current) || {})
-const libAddItems = () => !S.can.app ? [] : [
-  { label: t('sidebar.menu.newLibrary'), icon: 'library-plus', command: askNewLibrary },
-  { label: t('sidebar.menu.openLibraryFolder'), icon: 'folder-open', command: openFolderLibrary },
+const libAddItems = () => !S.can.network ? [] : [
+  { label: t('sidebar.menu.newLibrary'), icon: 'library-plus', visible: S.can.app, command: askNewLibrary },
+  { label: t('sidebar.menu.openLibraryFolder'), icon: 'folder-open', visible: S.can.app, command: openFolderLibrary },
   { label: t('sidebar.menu.addNetworkLibrary'), icon: 'network', command: () => (S.dialogs.network = true) },
 ]
 
@@ -778,9 +778,9 @@ function railClick(e) {
 
   <template v-else-if="id === 'libraries'">
     <div class="head row"><span class="sec-toggle" @click="toggleSection"><span class="section-title">{{ $t('sidebar.sections.libraries', { n: libraries.length }) }}</span><AppIcon name="caret-right-filled" :size="11" class="sec-caret" :class="{ open: !closed }" /></span><span class="grow" />
-      <button v-if="S.can.app" class="icon-btn mini" v-tooltip="$t('sidebar.tips.addLibrary')" @click="addLibMenu.toggle($event)"><AppIcon name="plus" :size="14" /></button></div>
+      <button v-if="S.can.network" class="icon-btn mini" v-tooltip="$t('sidebar.tips.addLibrary')" @click="S.can.app ? addLibMenu.toggle($event) : (S.dialogs.network = true)"><AppIcon name="plus" :size="14" /></button></div>
     <AppMenu ref="addLibMenu" :model="libAddItems" />
-    <div v-for="(l, i) in closed ? [] : libraries" :key="l.path" class="item" :class="{ active: l.current, dim: !l.exists }" :data-drop="'lib:' + i" v-tooltip.bottom="S.can.app ? { value: l.computer ? $t('sidebar.tips.onComputer', { computer: l.computer.name }) : String(l.path), showDelay: 600 } : undefined" @click="l.exists && libClick(l)" @pointerdown="dragLib($event, l, i)" @contextmenu.prevent="libMenuFor($event, l)">
+    <div v-for="(l, i) in closed ? [] : libraries" :key="l.path" class="item" :class="{ active: l.current, dim: !l.exists }" :data-drop="'lib:' + i" v-tooltip.bottom="S.can.network ? { value: l.computer ? $t('sidebar.tips.onComputer', { computer: l.computer.name }) : String(l.path), showDelay: 600 } : undefined" @click="l.exists && libClick(l)" @pointerdown="dragLib($event, l, i)" @contextmenu.prevent="libMenuFor($event, l)">
       <AppIcon :name="l.icon || 'books'" :size="18" :style="{ color: l.color || undefined }" />
       <span class="name">{{ l.name }}</span>
       <AppIcon v-if="l.computer" name="network" :size="14" class="faint" />

@@ -1,0 +1,14 @@
+package app.curio.android
+
+import android.app.Application
+import android.os.Build
+import android.provider.Settings
+
+/** Begins every process of the app, for its window or for work in the background. */
+class CurioApp : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        Native.start(filesDir.path, cacheDir.path, Settings.Global.getString(contentResolver, Settings.Global.DEVICE_NAME) ?: Build.MODEL)
+        LocalNetwork.tell(this)
+    }
+}

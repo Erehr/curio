@@ -2,6 +2,7 @@
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, ToSocketAddrs};
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
@@ -59,6 +60,19 @@ pub fn own_addresses() -> Vec<Ipv4Addr> {
     all.sort_by_key(|ip| Some(IpAddr::V4(*ip)) != main);
     all.dedup();
     all
+}
+
+static KEPT_OFF: AtomicBool = AtomicBool::new(false);
+
+/// Android lets an app on the local network only where the person allowed it, and says nothing of what it holds back; the shell tells here how that stands.
+pub fn keep_off_local_network(off: bool) {
+    KEPT_OFF.store(off, Ordering::Relaxed);
+}
+
+/// Whether the system may be what keeps this program from `host`, an address or a name.
+pub fn may_be_kept_off(host: &str) -> bool {
+    let host = host.trim_matches(['[', ']']);
+    KEPT_OFF.load(Ordering::Relaxed) && host.parse::<IpAddr>().map_or_else(|_| !host.contains('.') || host.ends_with(".local"), |ip| !ip.is_loopback() && !is_public(ip))
 }
 
 /// Resolves `host:port` and keeps only public addresses.

@@ -978,9 +978,9 @@
         "unreached": "Not connected",
         "show": "Show \"{name}\" in the library list",
         "noLibraries": "This computer shares no libraries right now.",
-        "removeBody": "Its libraries leave your list and this computer is signed out there. The libraries themselves aren't changed.",
-        "notSignedOut": "{name} couldn't be reached. Remove this computer there too, in \"Settings\", under \"Sharing\".",
-        "removeCopies": "Its libraries leave your list, their copies on this device are deleted and this computer is signed out there. The libraries themselves aren't changed.",
+        "removeBody": "Its libraries leave your list and this device is signed out there. The libraries themselves aren't changed.",
+        "notSignedOut": "{name} couldn't be reached. Remove this device there too, in \"Settings\", under \"Sharing\".",
+        "removeCopies": "Its libraries leave your list, their copies on this device are deleted and this device is signed out there. The libraries themselves aren't changed.",
         "removeUnsent": "{count} change made offline hasn't been applied there and will be lost. | {count} changes made offline haven't been applied there and will be lost."
       },
       "copy": {
@@ -2417,7 +2417,10 @@
       "failed": "\"{name}\" couldn't be added: {error} | {count} files couldn't be added. \"{name}\": {error}",
       "unreadable": "This device can't read the file",
       "changed": "It changed while it was being sent. Add it again",
-      "noSpace": "The library's drive doesn't have enough free space"
+      "noSpace": "The library's drive doesn't have enough free space",
+      "waiting": "Waiting for the computer",
+      "notAllowed": "Waiting for network access",
+      "forget": "Don't add them"
     },
     "clash": {
       "title": "A file with this name exists | {count} file names already exist",
@@ -2580,7 +2583,21 @@
       "open": "Open",
       "waiting": "Connecting to {computer}",
       "others": "Or open another library",
-      "notShared": "The computer with this library no longer shares it."
+      "notShared": "The computer with this library no longer shares it.",
+      "howPhone": "On the computer with the library, open \"Settings\", then \"Sharing\", and choose \"Add device\". Scan the QR code shown there, or type the address or paste the sign-in link. On a server, run \"curio-server pair\" instead.",
+      "scan": {
+        "title": "Scan QR code",
+        "aim": "Point the camera at the QR code on the computer.",
+        "wrong": "This isn't a sign-in link from Curio.",
+        "refused": "Curio may not use the camera. Type the address instead, or allow the camera in Android's settings.",
+        "type": "Type the address"
+      },
+      "access": {
+        "why": "Your libraries are on another computer, which Curio reaches over your home network. Android calls this finding and connecting to nearby devices.",
+        "allow": "Allow access",
+        "refused": "Access to the local network is turned off for Curio, so it can't reach your computer.",
+        "settings": "Open Android's settings"
+      }
     },
     "kept": {
       "keep": "Keep offline",
@@ -2613,6 +2630,8 @@
       "thisDevice": "Name of this device",
       "deviceName": "{browser} on {system}",
       "signIn": "Sign in",
+      "inBrowser": "Sign in with this browser",
+      "inApp": "Use the Curio app",
       "wrongCode": "That isn't the code shown. {count} try left. | That isn't the code shown. {count} tries left.",
       "noInvite": "The code is no longer valid. Get a new one there.",
       "noLibraries": "No libraries are shared yet. Choose them on that computer in \"Settings\", under \"Sharing\", or run \"curio-server add-library\" on a server.",
@@ -2621,7 +2640,27 @@
       "cantOpen": "The library can't be opened",
       "unreachable": "The computer with this library can't be reached. Make sure it is on and Curio is running.",
       "retry": "Try again"
-    }
+    },
+    "phone": {
+      "about": "Opens the libraries of a computer that runs Curio with \"Share libraries\" on in \"Settings\", under \"Sharing\"."
+    },
+    "share": {
+      "files": "Add {count} file | Add {count} files",
+      "links": "Save link | Save {count} links",
+      "more": "and {count} more",
+      "total": "{size} in total",
+      "folder": "Folder",
+      "noFolder": "Library's top level",
+      "clearFolder": "Use the library's top level",
+      "topLevel": "The files go to the library's top level.",
+      "openFirst": "Open a library to save the link in. It is kept until then.",
+      "addFirst": "Add a network library to put the files in. They are kept until then.",
+      "add": "Add",
+      "dont": "Don't add",
+      "dontSave": "Don't save",
+      "nothing": "The shared text has no link to save."
+    },
+    "downloaded": "{count} file saved in Downloads | {count} files saved in Downloads"
   },
   "sidebar": {
     "colors": {
@@ -4256,11 +4295,11 @@
   "errors": {
     "more": "(and {count} more, listed in curio.log)",
     "network": {
-      "unreachable": "{computer} can't be reached. Make sure it is on, Curio is running there and both computers are on the same network or VPN.",
+      "unreachable": "{computer} can't be reached. Make sure it is on, Curio is running there and both devices are on the same network or VPN.",
       "certificate": "{computer} can't be reached: another computer answers at its address, or Curio there was set up anew. In that case remove it in \"Settings\", under \"Sharing\", and add it again.",
-      "updateHere": "{computer} has a newer Curio. Update Curio on this computer to open its libraries.",
+      "updateHere": "{computer} has a newer Curio. Update Curio on this device to open its libraries.",
       "updateThere": "{computer} has an older Curio. Update Curio there to open its libraries.",
-      "signedOut": "{computer} no longer lets this computer in. Add its libraries again with a new code.",
+      "signedOut": "{computer} no longer lets this device in. Add its libraries again with a new code.",
       "notShared": "{computer} no longer shares this library.",
       "notCurio": "No shared libraries were found at {address}. Make sure Curio is running there and \"Share libraries\" is on in \"Settings\", under \"Sharing\".",
       "badAddress": "{address} isn't a link or an address",
@@ -4269,7 +4308,12 @@
       "noInvite": "The code is no longer valid. Get a new one there.",
       "plain": "{address} doesn't pass on that it was asked over https. Set the \"X-Forwarded-Proto\" header there, or use the computer's own address.",
       "lost": "The connection to {computer} ended before it answered, so what you asked for may have been done.",
-      "inUse": "A window shows a library of {computer}. Open another library in it or close it first."
+      "inUse": "A window shows a library of {computer}. Open another library in it or close it first.",
+      "localNetwork": "Curio may not use the local network. Allow it in Android's settings."
+    },
+    "sending": {
+      "notListed": "This library is no longer in your list. Add its computer again, then try again.",
+      "folder": "The folder chosen for this file can't be found any more. Try again to add the file to the library's top level."
     },
     "copy": {
       "noSpace": "This device doesn't have enough free space for the copy.",

@@ -1,0 +1,82 @@
+//! What Kotlin calls (`app/android/app/src/main/java/app/curio/android/Native.kt`).
+
+use std::path::PathBuf;
+use std::time::Duration;
+
+use jni::objects::{JClass, JString};
+use jni::sys::{jboolean, jint};
+use jni::JNIEnv;
+use parking_lot::Mutex;
+use serde_json::Value;
+use tauri::Emitter;
+use tokio_util::sync::CancellationToken;
+
+use crate::android::{libraries, APP};
+use crate::core::remote::{client, opened};
+use crate::core::remote::sending::{self, QUEUE};
+use crate::core::system::{app_dirs, logging, net};
+
+/// Ends the wait of `send`.
+static STOP: Mutex<Option<CancellationToken>> = Mutex::new(None);
+
+fn text(env: &mut JNIEnv, s: &JString) -> String {
+    env.get_string(s).map(Into::into).unwrap_or_default()
+}
+
+/// The process began, for its window or for work in the background: where the app may keep its files, and what the person calls this phone.
+#[no_mangle]
+extern "system" fn Java_app_curio_android_Native_start(mut env: JNIEnv, _: JClass, files: JString, cache: JString, name: JString) {
+    std::env::set_var("TMPDIR", text(&mut env, &cache));
+    std::env::set_var("COMPUTERNAME", text(&mut env, &name));
+    app_dirs::init_at(&PathBuf::from(text(&mut env, &files)));
+    logging::init_file(&app_dirs::config_dir().join("curio.log"));
+    logging::log_panics();
+    sending::tidy();
+    opened::tidy();
+    libraries::tidy();
+}
+
+#[no_mangle]
+extern "system" fn Java_app_curio_android_Native_localNetwork(_: JNIEnv, _: JClass, allowed: jboolean) {
+    net::keep_off_local_network(allowed == 0);
+    if allowed != 0 {
+        QUEUE.kick();
+    }
+}
+
+/// Another app gave something, which is whole now in `shared/<id>`.
+#[no_mangle]
+extern "system" fn Java_app_curio_android_Native_given(mut env: JNIEnv, _: JClass, id: JString) {
+    let id = text(&mut env, &id);
+    let invited = sending::invitation(&id);
+    let told = if let Some(link) = invited {
+        *super::INVITED.lock() = Some(link.clone());
+        ("invited", Value::from(link))
+    } else {
+        ("shared", Value::Null)
+    };
+    if let Some(app) = APP.get() {
+        let _ = app.emit(told.0, told.1);
+    }
+}
+
+/// Sends what waits, for as long as something moves and `patience` seconds more. Answers whether nothing is left.
+#[no_mangle]
+extern "system" fn Java_app_curio_android_Native_send(_: JNIEnv, _: JClass, patience: jint) -> jboolean {
+    let stop = CancellationToken::new();
+    *STOP.lock() = Some(stop.clone());
+    QUEUE.kick();
+    client::runtime().block_on(async {
+        tokio::select! {
+            done = QUEUE.settled(Duration::from_secs(patience.max(0) as u64)) => done as jboolean,
+            _ = stop.cancelled() => 0,
+        }
+    })
+}
+
+#[no_mangle]
+extern "system" fn Java_app_curio_android_Native_stopWaiting(_: JNIEnv, _: JClass) {
+    if let Some(stop) = STOP.lock().take() {
+        stop.cancel();
+    }
+}

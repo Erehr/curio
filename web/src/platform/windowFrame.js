@@ -3,6 +3,7 @@
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { call } from './ipc.js'
+import { android } from './webBridge.js'
 
 // the rest of the window reaches Tauri through platform/ alone
 export { getCurrentWindow, getCurrentWebview }
@@ -23,6 +24,7 @@ let refreshActive = () => {}
 let modal = false
 
 export function installWindowDrag() {
+  if (android) return
   document.addEventListener('mousedown', (e) => {
     if (modal || e.button !== 0 || !e.target.closest?.('[data-window-drag]') || e.target.closest(INTERACTIVE)) return
     const win = getCurrentWindow()
@@ -50,13 +52,17 @@ export function installWindowDrag() {
   }).observe(document.body, { childList: true })
 }
 
+/** The whole screen for this window, or its place back. */
+export const setFullscreen = (on) => (android ? call('phone_fullscreen', { on }) : getCurrentWindow().setFullscreen(on))
+
 let zoom = 0
 let look = ''
 
 /** Settings → General: the zoom of the whole window, and the material behind see-through panels. */
 export function applyWindowLook(ui, { dark, materials }) {
   const z = (ui.zoomLevel || 100) / 100
-  if (z !== zoom) {
+  // the app's page is zoomed as a browser's (app/appearance.js)
+  if (z !== zoom && !android) {
     zoom = z
     getCurrentWebview().setZoom(z).catch(() => {})
   }

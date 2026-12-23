@@ -58,7 +58,7 @@ impl DriveCheck {
 }
 
 /// Whether the drive was mounted again between the openings of two files on it. An open file keeps the mount it came from, so the numbers differ.
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "android", target_os = "linux"))]
 fn mounted_anew(old: &File, now: &File) -> bool {
     use std::os::fd::AsRawFd;
     let mount = |f: &File| std::fs::read_to_string(format!("/proc/self/fdinfo/{}", f.as_raw_fd())).ok()?.lines().find_map(|l| l.strip_prefix("mnt_id:").map(|n| n.trim().to_string()));

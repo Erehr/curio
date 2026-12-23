@@ -48,9 +48,10 @@ app.directive('tooltip', {
     nameByTip(el, b)
   },
 })
-// names being typed get the cursor straight away, with any existing text selected
+// names being typed get the cursor straight away, with any existing text selected; not with `v-focus="false"`
 app.directive('focus', {
-  mounted(el) {
+  mounted(el, { value }) {
+    if (value === false) return
     const input = el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' ? el : el.querySelector('input,textarea')
     // a Dialog focuses its close button once it has opened, unless something in it is marked autofocus
     input?.setAttribute('autofocus', '')

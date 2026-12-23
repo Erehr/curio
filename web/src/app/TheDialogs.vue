@@ -13,6 +13,7 @@ import { refreshLibraries } from '../library/lifecycle.js'
 import { startAnew } from '../platform/webBridge.js'
 import NetworkAdd from '../library/NetworkAdd.vue'
 import OfflineDialog from '../library/OfflineDialog.vue'
+import ShareAdd from '../library/ShareAdd.vue'
 import { refreshSidebar } from '../sidebar/sidebar.js'
 import { flushUi } from './preferences.js'
 import { call, errorText } from '../platform/ipc.js'
@@ -174,6 +175,7 @@ async function makeExample() {
     </template>
   </Dialog>
 
+  <ShareAdd v-if="S.dialogs.share" :key="S.dialogs.share.id" />
   <NetworkAdd v-if="S.dialogs.network" />
   <OfflineDialog v-if="S.dialogs.offline" />
 

@@ -1,7 +1,7 @@
 // The window's state, `S`, which components read and the modules beside them change, with its defaults.
 import { reactive, markRaw } from 'vue'
 import { DEFAULT_FOR, defaultDisplay } from '../layout/layouts.js'
-import { browser, remote } from '../platform/webBridge.js'
+import { android, browser, remote, windowed } from '../platform/webBridge.js'
 
 export const DEFAULT_UI = () => ({
   themeMode: 'dark', darkTheme: 'Dark', lightTheme: 'Light',
@@ -78,9 +78,9 @@ export const S = reactive({
   libOpen: false,
   // counts the libraries opened in this window (sameLibrary)
   libVer: 0,
-  // what this window can do beside showing the library, adding to it and editing its items: use the files, folders and programs of the computer with it, open its tools and plugins in windows of their own, manage it, and open what plugins bring; `app`: it is a window of Curio's, which has others, settings and libraries here
+  // what this window can do beside showing the library, adding to it and editing its items: use the files, folders and programs of the computer with it, open its tools and plugins in windows of their own, manage it, and open what plugins bring; `app`: it is a window of Curio's on a desktop, which has others, settings and libraries here; `network`: it keeps computers whose libraries it lists; `apart`: an item can have a window or tab of its own; `folders`: whole folders can be picked, for which Android's web view has no picker
   can: {
-    files: !remote, windows: !remote, manage: !remote, app: !browser,
+    files: !remote, windows: !remote, manage: !remote, app: windowed, network: !browser, apart: !android, folders: !android,
     get plugins() {
       return !remote || !!(S.contrib.windows?.length || S.contrib.views?.length || S.contrib.actions?.length)
     },
@@ -141,7 +141,7 @@ export const S = reactive({
   copiedTags: null,
   // this window kept above the others
   onTop: false,
-  dialogs: { prefs: false, prefsTab: 'general', smart: null, libName: null, network: false, offline: null, name: null, icon: null, confirm: null, choice: null, autoTag: null, action: null, examplePlugin: null },
+  dialogs: { prefs: false, prefsTab: 'general', smart: null, libName: null, share: null, network: false, scan: null, offline: null, name: null, icon: null, confirm: null, choice: null, autoTag: null, action: null, examplePlugin: null },
   // what F2 should start renaming in the sidebar or tag manager
   renameSide: null,
   // bumped when the list of libraries changed outside a library list

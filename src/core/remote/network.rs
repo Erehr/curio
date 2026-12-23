@@ -91,7 +91,7 @@ impl Keep {
 }
 
 /// Room for opened files when none was chosen.
-const CACHE: u64 = 5 << 30;
+const CACHE: u64 = if cfg!(target_os = "android") { 1 << 30 } else { 5 << 30 };
 
 impl Computer {
     pub(crate) fn new(id: String, name: String, fingerprint: String, addresses: Vec<String>) -> Computer {

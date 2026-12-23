@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="share_failed">Curio 无法复制分享的内容</string>
+</resources>

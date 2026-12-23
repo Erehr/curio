@@ -5,6 +5,7 @@ import Tag from 'openvue/tag'
 import Slider from 'openvue/slider'
 import ToggleSwitch from 'openvue/toggleswitch'
 import { S } from '../app/state.js'
+import { leave } from '../library/shares.js'
 import { toast } from '../app/notify.js'
 import { call, errorText, on, saidText } from '../platform/ipc.js'
 import { copyOp } from '../library/offline.js'
@@ -80,6 +81,8 @@ function remove(c) {
     okLabel: t('common.remove'),
     ok: async () => {
       const now = await op({ op: 'remove', id: c.id })
+      // the library on show was one of its
+      if (now?.left) return leave(now.signedOut === false ? t('settings.sharing.others.notSignedOut', { name: c.name }) : '')
       readCopies()
       if (now?.signedOut === false) toast(t('settings.sharing.others.notSignedOut', { name: c.name }), 'warn')
     },

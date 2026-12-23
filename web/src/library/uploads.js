@@ -1,10 +1,10 @@
 // Files added from a browser. Each goes to the computer with the library a piece at a time, and goes on from where it was after a lost connection, a restart there, or the same file picked again.
-import { reactive, watch } from 'vue'
+import { computed, reactive, watch } from 'vue'
 import { call, errorText } from '../platform/ipc.js'
 import { letGoOf } from '../platform/pageFiles.js'
 import { uploads } from '../platform/webBridge.js'
 import { S } from '../app/state.js'
-import { toast } from '../app/notify.js'
+import { run, toast } from '../app/notify.js'
 import { t } from '../shared/i18n.js'
 import { crc32 } from './crc32.js'
 import { remember } from './edits.js'
@@ -21,6 +21,16 @@ const COMPARED_AT_ONCE = 4 << 20
 
 /** What is being sent: how many files and bytes, how many of them are through, and the only file's name. */
 export const sending = reactive({ files: 0, done: 0, bytes: 0, sent: 0, since: 0, name: '' })
+
+/** What the app for Android sends by itself, given to it by other apps (library/shares.js), as its shell tells of it. */
+export const queued = reactive({ files: 0, done: 0, bytes: 0, sent: 0, since: 0, name: '', waiting: null, failed: [] })
+export const takeQueued = (now) => Object.assign(queued, now, { since: now.files ? queued.since || Date.now() : 0 })
+
+/** Both together; `waiting` says why nothing moves. */
+export const onTheWay = computed(() => {
+  const sum = (k) => sending[k] + queued[k]
+  return { files: sum('files'), done: sum('done'), bytes: sum('bytes'), sent: sum('sent'), since: Math.min(...[sending.since, queued.since].filter(Boolean)), name: sending.name || queued.name, waiting: sending.files ? null : queued.waiting }
+})
 
 const waiting = []
 const active = new Set()
@@ -146,6 +156,7 @@ function next() {
 }
 
 export function cancelUploads() {
+  if (queued.files) run('sending_op', { op: 'cancel', id: null }).catch(() => {})
   for (const job of waiting.splice(0)) job.end({ error: CANCELLED })
   for (const job of active) job.stop.abort()
   wake()

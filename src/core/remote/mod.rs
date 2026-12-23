@@ -10,12 +10,14 @@ pub(crate) mod feed;
 pub(crate) mod keeper;
 pub(crate) mod kept;
 pub(crate) mod network;
-mod opened;
+pub(crate) mod opened;
 pub(crate) mod outbox;
 mod overlay;
 mod pages;
 pub(crate) mod replica;
 pub(crate) mod router;
+#[cfg(feature = "android")]
+pub(crate) mod sending;
 pub(crate) mod service;
 pub(crate) mod sharing;
 pub(crate) mod snapshot;

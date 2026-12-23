@@ -1,7 +1,7 @@
 <script setup>
 import { nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import Popover from 'openvue/popover'
-import { getCurrentWindow } from '../platform/windowFrame.js'
+import { setFullscreen } from '../platform/windowFrame.js'
 import { S } from '../app/state.js'
 import { L } from '../layout/arrangement.js'
 import { ensureItems } from '../library/results.js'
@@ -152,7 +152,7 @@ const mediaItems = () =>
     : []
 // Full screen is the viewer over the whole screen with its bar hidden; the picture fits again on the way in and out.
 watch(() => S.fullscreen, (on) => {
-  getCurrentWindow().setFullscreen(!!on).catch(() => {})
+  setFullscreen(!!on).catch(() => {})
   V.zoom = 1
   V.pan = { x: 0, y: 0 }
 })
@@ -160,7 +160,7 @@ onBeforeUnmount(() => {
   if (!S.fullscreen) return
   S.fullscreen = false
   // the watch above ends with the viewer, before it would hear of this
-  getCurrentWindow().setFullscreen(false).catch(() => {})
+  setFullscreen(false).catch(() => {})
 })
 const WHEEL_PAGING_MS = 70
 let pagingTimer = null

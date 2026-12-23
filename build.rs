@@ -28,7 +28,7 @@ fn main() {
     println!("cargo:rerun-if-changed=locales");
     let pseudo = pseudo();
     let web = Path::new("web");
-    if cfg!(any(feature = "desktop", feature = "server")) && std::env::var("CURIO_SKIP_WEB").is_err() && web.join("package.json").exists() {
+    if cfg!(any(feature = "desktop", feature = "server", feature = "android")) && std::env::var("CURIO_SKIP_WEB").is_err() && web.join("package.json").exists() {
         install(web);
         let st = npm().args(["run", "build"]).current_dir(web).env("CURIO_PSEUDO", if pseudo { "1" } else { "0" }).status().expect("npm run build");
         assert!(st.success(), "building the web front end failed");
@@ -37,7 +37,7 @@ fn main() {
     web_files(pseudo);
     locales();
     version();
-    #[cfg(feature = "desktop")]
+    #[cfg(any(feature = "desktop", feature = "android"))]
     tauri_build::build()
 }
 

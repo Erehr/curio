@@ -43,7 +43,7 @@ const ANIMATED = computed(() => [{ v: false, l: t('settings.controls.animated.ho
         <div class="s-meta"><span class="s-label">{{ $t('settings.controls.doubleClick.title') }}</span></div>
         <div class="s-ctrl"><SelectButton v-model="S.ui.doubleClick" :options="DOUBLE_CLICK" optionLabel="l" optionValue="v" :allowEmpty="false" @change="saveUi" /></div>
       </div>
-      <div class="s-row">
+      <div v-if="S.can.apart" class="s-row">
         <div class="s-meta"><span class="s-label">{{ $t('settings.controls.middleClick.title') }}</span></div>
         <div class="s-ctrl"><SelectButton v-model="S.ui.middleClick" :options="MIDDLE_CLICK" optionLabel="l" optionValue="v" :allowEmpty="false" @change="saveUi" /></div>
       </div>

@@ -6,7 +6,7 @@ import { kindOf } from '../formats/index.js'
 import { S, isMainWindow } from '../app/state.js'
 import { viewerFile } from '../viewer/session.js'
 import { saveUi } from '../app/preferences.js'
-import { browser } from '../platform/webBridge.js'
+import { windowed } from '../platform/webBridge.js'
 import { rem } from '../shared/rem.js'
 
 // of a phone's arrangement only the Library's icons are a choice; an opened item takes their room
@@ -367,7 +367,7 @@ export function resetZones() {
 // a phone's short side; a window this narrow has one's room on any device
 const PHONE_PX = 600
 const coarse = window.matchMedia('(pointer: coarse)')
-const isPhone = () => browser && (window.innerWidth < PHONE_PX || (coarse.matches && Math.min(screen.width, screen.height) < PHONE_PX))
+const isPhone = () => !windowed && (window.innerWidth < PHONE_PX || (coarse.matches && Math.min(screen.width, screen.height) < PHONE_PX))
 
 const windowWidth = ref(window.innerWidth)
 // the grid beside both sidebars needs this much
@@ -381,6 +381,7 @@ const inspectorBeside = () => L().inspector && !L().merged && dockSide() !== 'bo
 export const inspectorNarrow = computed(() => inspectorBeside() && windowWidth.value - fullWidth(L().library && !L().libraryCompact, L().libraryWidth) - fullWidth(!L().inspectorCompact, L().inspectorWidth) < GRID_MIN_PX)
 export const libraryNarrow = computed(() => !L().merged && windowWidth.value - fullWidth(L().library, L().libraryWidth) - fullWidth(inspectorBeside(), railWidth()) < GRID_MIN_PX)
 
+let shapeWatched = false
 /** Keep track of the window's shape. */
 export function watchWindowShape() {
   const check = () => {
@@ -399,6 +400,8 @@ export function watchWindowShape() {
     }
   }
   check()
+  if (shapeWatched) return
+  shapeWatched = true
   window.addEventListener('resize', check)
 }
 

@@ -1,0 +1,139 @@
+package app.curio.android
+
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.ContentValues
+import android.content.Intent
+import android.net.Uri
+import android.provider.MediaStore
+import android.provider.Settings
+import android.webkit.MimeTypeMap
+import android.webkit.WebView
+import androidx.activity.addCallback
+import app.tauri.annotation.Command
+import app.tauri.annotation.InvokeArg
+import app.tauri.annotation.TauriPlugin
+import app.tauri.plugin.Invoke
+import app.tauri.plugin.JSObject
+import app.tauri.plugin.Plugin
+import java.io.File
+import kotlin.concurrent.thread
+
+@InvokeArg
+class LookArgs {
+    lateinit var color: String
+    var dark = true
+}
+
+@InvokeArg
+class FullscreenArgs {
+    var on = false
+}
+
+@InvokeArg
+class AskArgs {
+    var ask = false
+}
+
+@InvokeArg
+class OpenArgs {
+    lateinit var url: String
+}
+
+@InvokeArg
+class SaveArgs {
+    lateinit var path: String
+}
+
+/** What the page and the engine have Android do (`app/src/android/phone.rs`). */
+@TauriPlugin
+class PhonePlugin(private val activity: Activity) : Plugin(activity) {
+    private val main get() = activity as MainActivity
+
+    /** Added after Tauri's own answer to Back, so it is asked first. */
+    override fun load(webView: WebView) {
+        main.onBackPressedDispatcher.addCallback(main) { main.goBack(webView) }
+    }
+
+    /** Does `work` where windows are changed, and answers once it is done. */
+    private fun Invoke.shown(work: () -> Unit) = activity.runOnUiThread {
+        try {
+            work()
+            resolve()
+        } catch (e: Exception) {
+            reject(e.message ?: e.toString())
+        }
+    }
+
+    @Command
+    fun look(invoke: Invoke) {
+        val args = invoke.parseArgs(LookArgs::class.java)
+        invoke.shown { main.look(args.color, args.dark) }
+    }
+
+    @Command
+    fun fullscreen(invoke: Invoke) {
+        val args = invoke.parseArgs(FullscreenArgs::class.java)
+        invoke.shown { main.fullscreen(args.on) }
+    }
+
+    @Command
+    fun localNetwork(invoke: Invoke) {
+        val args = invoke.parseArgs(AskArgs::class.java)
+        val answer = { invoke.resolve(JSObject().put("state", LocalNetwork.state(activity))) }
+        if (!args.ask || LocalNetwork.allowed(activity)) return answer()
+        activity.runOnUiThread {
+            main.requestPermissions(arrayOf(LocalNetwork.PERMISSION)) {
+                LocalNetwork.asked(activity)
+                LocalNetwork.tell(activity)
+                answer()
+            }
+        }
+    }
+
+    @Command
+    fun settings(invoke: Invoke) = invoke.shown {
+        activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", activity.packageName, null)))
+    }
+
+    @Command
+    fun open(invoke: Invoke) {
+        val args = invoke.parseArgs(OpenArgs::class.java)
+        invoke.shown {
+            try {
+                activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(args.url)))
+            } catch (e: ActivityNotFoundException) {
+                throw Exception("No app opens ${args.url}")
+            }
+        }
+    }
+
+    @Command
+    fun toDownloads(invoke: Invoke) {
+        val from = File(invoke.parseArgs(SaveArgs::class.java).path)
+        thread {
+            val files = activity.contentResolver
+            var made: Uri? = null
+            try {
+                val about = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, from.name)
+                    put(MediaStore.Downloads.MIME_TYPE, MimeTypeMap.getSingleton().getMimeTypeFromExtension(from.extension.lowercase()) ?: "application/octet-stream")
+                    put(MediaStore.Downloads.IS_PENDING, 1)
+                }
+                made = files.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, about) ?: throw Exception("Android took no file")
+                files.openOutputStream(made)!!.use { to -> from.inputStream().use { it.copyTo(to, 1 shl 20) } }
+                files.update(made, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
+                invoke.resolve()
+            } catch (e: Exception) {
+                made?.let { files.delete(it, null, null) }
+                invoke.reject(e.message ?: e.toString())
+            }
+        }
+    }
+
+    @Command
+    fun sendLater(invoke: Invoke) {
+        SendWorker.plan(activity)
+        invoke.resolve()
+    }
+}
