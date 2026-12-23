@@ -3,6 +3,7 @@
 pub(crate) mod adopt;
 pub(crate) mod away;
 pub(crate) mod client;
+pub(crate) mod computers;
 mod conversions;
 pub(crate) mod copies;
 pub(crate) mod feed;

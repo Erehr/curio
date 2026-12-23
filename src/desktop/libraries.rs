@@ -464,6 +464,6 @@ pub(super) async fn library_list(app: tauri::AppHandle, state: tauri::State<'_, 
             })
         })
         .collect();
-    list.extend(crate::desktop::network::listed(current.as_deref()));
+    list.extend(crate::core::remote::computers::listed(current.as_deref()));
     Ok(serde_json::json!(list))
 }

@@ -13,13 +13,11 @@ use tauri::Manager;
 use crate::core::api::ApiError;
 use crate::core::library::instance;
 use crate::core::model::now_ms;
-use crate::core::remote::client::{self, Door, Link, OwnFile};
+use crate::core::remote::client::{Door, Link, OwnFile};
+use crate::core::remote::computers::{self, ask, Change, Problems};
 use crate::core::remote::kept::Chosen;
-use crate::core::remote::network::{self, Computer, Keep, Place, Shared};
-use crate::core::remote::replica::Replica;
+use crate::core::remote::network::{self, Computer, Keep, Place};
 use crate::core::remote::{adopt, copies, keeper, outbox};
-use crate::core::remote::tls;
-use crate::core::said::Said;
 use crate::core::system::{app_dirs, clipboard, logging};
 use crate::desktop::app_windows::open_item_page;
 use crate::desktop::libraries::{announce, close_open_library, library_title, OPEN_ELSEWHERE};
@@ -75,11 +73,6 @@ pub(super) fn folders() -> Vec<PathBuf> {
     network::load().computers.iter().flat_map(|c| c.libraries.iter().map(|l| Place::new(&c.id, &l.id).folder())).collect()
 }
 
-/// Runs what asks other computers where its connections live, whichever thread waits for it.
-async fn ask<T: Send + 'static>(work: impl std::future::Future<Output = Result<T, ApiError>> + Send + 'static) -> Result<T, ApiError> {
-    client::runtime().spawn(work).await.map_err(|e| ApiError::from(e.to_string()))?
-}
-
 /// Has this process show the library of `place`. With `ahead` nothing changes when neither it nor a copy of it can be read, so a window stays on what it shows; a window that starts on it says so itself.
 pub(super) async fn open(app: &tauri::AppHandle, place: Place, ahead: bool) -> Result<(), ApiError> {
     let n = network::load();
@@ -90,20 +83,8 @@ pub(super) async fn open(app: &tauri::AppHandle, place: Place, ahead: bool) -> R
     }
     let door = state.door()?;
     if ahead {
-        let (link, id, name) = (door.link(&computer), place.library.clone(), computer.name.clone());
-        let copied = Replica::of(&place).state().is_some();
-        let asked = ask(async move {
-            if copied {
-                link.reach_soon().await?;
-            }
-            link.libraries().await
-        });
-        match asked.await {
-            // its copy here is shown
-            Err(e) if copied && e.code == "unreachable" => {}
-            Err(e) => return Err(e),
-            Ok(there) if !there.iter().any(|l| l.id == id) => return Err(ApiError::said("not_shared", Said::new("errors.network.notShared", json!({"computer": name}), format!("{name} no longer shares this library.")))),
-            Ok(there) => keep_libraries(app, &computer.id, there)?,
+        if computers::still_shared(door.link(&computer), &computer, &place).await? {
+            announce_list(app);
         }
     }
     let _one = state.switching.lock();
@@ -144,15 +125,6 @@ fn announce_list(app: &tauri::AppHandle) {
     announce(app, "library.listChanged");
 }
 
-/// Keeps what a computer says it shares, with what is left out of the list here.
-fn keep_libraries(app: &tauri::AppHandle, computer: &str, there: Vec<Shared>) -> R<()> {
-    let changed = network::change(|n| Ok(n.computers.iter_mut().find(|c| c.id == computer).is_some_and(|c| c.shares(there))))?;
-    if changed {
-        announce_list(app);
-    }
-    Ok(())
-}
-
 /// How often reading the list of libraries has the computers asked for what changed there.
 const ASK_AGAIN: Duration = Duration::from_secs(60);
 
@@ -169,116 +141,36 @@ pub(super) fn keep_current(app: &tauri::AppHandle) {
 }
 
 /// Asks every computer what it shares now, and answers which of them couldn't say and why.
-async fn refresh(app: &tauri::AppHandle) -> Result<Vec<(String, Option<ApiError>)>, ApiError> {
-    let state = app.state::<AppState>();
+async fn refresh(app: &tauri::AppHandle) -> Result<Problems, ApiError> {
     // the open library's connection is of use for the others of that computer
-    let current = state.network.lock().as_ref().map(|p| p.computer.clone()).zip(state.door.lock().clone());
-    let link = |c: &Computer| current.as_ref().filter(|(id, _)| *id == c.id).map_or_else(|| Link::new(c), |(_, door)| door.link(c));
-    let asked: Vec<(Computer, Arc<Link>)> = network::load().computers.into_iter().map(|c| (c.clone(), link(&c))).collect();
-    let got = ask(async move { Ok(futures_util::future::join_all(asked.into_iter().map(|(c, link)| async move { (c.id, link.libraries().await) })).await) }).await?;
-    let mut out = vec![];
-    for (id, there) in got {
-        out.push(match there {
-            Ok(list) => {
-                keep_libraries(app, &id, list)?;
-                (id, None)
-            }
-            Err(e) => (id, Some(e)),
-        });
+    let current = {
+        let state = app.state::<AppState>();
+        let computer = state.network.lock().as_ref().map(|p| p.computer.clone());
+        let door = state.door.lock().clone();
+        computer.zip(door)
+    };
+    let link = move |c: &Computer| current.as_ref().filter(|(id, _)| *id == c.id).map_or_else(|| Link::new(c), |(_, door)| door.link(c));
+    let (problems, changed) = computers::refresh(link).await?;
+    if changed {
+        announce_list(app);
     }
-    Ok(out)
-}
-
-/// The libraries of other computers as they stand in this one's list (`libraries::library_list`).
-pub(super) fn listed(current: Option<&Path>) -> Vec<Value> {
-    let n = network::load();
-    let all = n.computers.iter().flat_map(|c| c.libraries.iter().filter(|l| !l.hidden).map(move |l| (c, l)));
-    all.map(|(c, l)| {
-        let folder = Place::new(&c.id, &l.id).folder();
-        let me = current == Some(folder.as_path());
-        json!({"path": folder, "id": l.id, "name": l.name, "icon": l.icon, "color": l.color, "current": me, "openElsewhere": !me && instance::holder(&folder).is_some(), "exists": true, "computer": {"id": c.id, "name": c.name}})
-    })
-    .collect()
-}
-
-fn shown(problems: &[(String, Option<ApiError>)]) -> Value {
-    let n = network::load();
-    let computers = n.computers.iter().map(|c| {
-        let asked = problems.iter().find(|(id, _)| *id == c.id);
-        let libraries: Vec<Value> = c.libraries.iter().map(|l| json!({"id": l.id, "path": Place::new(&c.id, &l.id).folder(), "name": l.name, "icon": l.icon, "color": l.color, "shown": !l.hidden, "copy": l.keep().name()})).collect();
-        json!({"id": c.id, "name": c.name, "address": c.addresses.first(), "libraries": libraries, "reached": asked.map(|(_, e)| e.is_none()), "problem": asked.and_then(|(_, e)| e.as_ref())})
-    });
-    json!({"computers": computers.collect::<Vec<_>>()})
+    Ok(problems)
 }
 
 /// The computers whose libraries are listed here; with `ask` each is asked anew what it shares.
 #[tauri::command]
 pub(super) async fn network_libraries(app: tauri::AppHandle, ask: bool) -> Result<Value, ApiError> {
     let problems = if ask && !network::load().computers.is_empty() { refresh(&app).await? } else { vec![] };
-    Ok(shown(&problems))
+    Ok(computers::shown(&problems))
 }
 
-/// `find` says who is at a link or address, `add` signs in there with the link's invitation or a code, `remove` signs out of the computer `id`, and `show` has its `library` in the list or not.
+/// Changes which computers and libraries are listed (`computers::Change`).
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub(super) async fn network_op(app: tauri::AppHandle, op: String, given: Option<String>, code: Option<String>, fingerprint: Option<String>, id: Option<String>, library: Option<String>, show: Option<bool>) -> Result<Value, ApiError> {
-    let id = id.unwrap_or_default();
-    match op.as_str() {
-        "find" => {
-            let met = client::met(&given.unwrap_or_default())?;
-            let compared = met.fingerprint.is_none();
-            let (met, there) = ask(client::look_up(met)).await?;
-            let spoken = met.fingerprint.as_deref().filter(|_| compared).map(tls::spoken);
-            Ok(json!({"id": there.id, "name": there.name, "address": met.address, "invited": met.secret.is_some(), "fingerprint": met.fingerprint, "spoken": spoken}))
-        }
-        "add" => {
-            let mut met = client::met(&given.unwrap_or_default())?;
-            // the one the person compared, so nobody else can step in between
-            met.fingerprint = fingerprint.or(met.fingerprint);
-            let code = code.or(met.secret.clone()).unwrap_or_default();
-            let new = ask(async move { client::pair(met, &code).await }).await?;
-            announce_list(&app);
-            Ok(json!({"id": new.id, "name": new.name, "libraries": new.libraries.iter().map(|l| json!({"path": Place::new(&new.id, &l.id).folder(), "name": l.name, "icon": l.icon, "color": l.color})).collect::<Vec<_>>()}))
-        }
-        "remove" => {
-            let Some(old) = network::load().computer(&id).cloned() else { return Ok(shown(&[])) };
-            if app.state::<AppState>().network.lock().as_ref().is_some_and(|p| p.computer == id) || old.libraries.iter().any(|l| instance::holder(&Place::new(&id, &l.id).folder()).is_some()) {
-                return Err(ApiError::said("busy", Said::new("errors.network.inUse", json!({"computer": old.name}), format!("A window shows a library of {}. Open another library in it, or close it.", old.name))));
-            }
-            network::change(|n| {
-                n.computers.retain(|c| c.id != id);
-                n.current = n.current.take().filter(|c| Place::named(c).is_some_and(|p| p.computer != id));
-                Ok(())
-            })?;
-            announce_list(&app);
-            for l in &old.libraries {
-                let place = Place::new(&id, &l.id);
-                let there = place.clone();
-                if let Err(e) = aside(move || keeper::forget(&there)).await {
-                    logging::warn(&format!("a copy of a library that left the list is still there: {}", e.message));
-                }
-                // only the lock file Curio left there
-                let folder = place.folder();
-                let _ = std::fs::remove_file(folder.join("instance.lock"));
-                let _ = std::fs::remove_dir(&folder);
-            }
-            // a computer that is off keeps this one in its list, where it can be removed
-            let left = ask(async move { Link::new(&old).leave().await }).await.is_ok();
-            let mut now = shown(&[]);
-            now["signedOut"] = json!(left);
-            Ok(now)
-        }
-        "show" => {
-            network::change(|n| {
-                for l in n.computers.iter_mut().filter(|c| c.id == id).flat_map(|c| c.libraries.iter_mut()).filter(|l| Some(&l.id) == library.as_ref()) {
-                    l.hidden = show == Some(false);
-                }
-                Ok(())
-            })?;
-            announce_list(&app);
-            Ok(shown(&[]))
-        }
-        other => Err(format!("unknown network op {other}").into()),
-    }
+    let open = app.state::<AppState>().network.lock().as_ref().map(|p| p.computer.clone());
+    let in_use = move |c: &Computer| open.as_ref() == Some(&c.id) || c.libraries.iter().any(|l| instance::holder(&Place::new(&c.id, &l.id).folder()).is_some());
+    Change { op, given, code, fingerprint, id, library, show }.done(in_use, || announce_list(&app)).await
 }
 
 /// Opens items of the library of another computer in a window of their own, by their ids there.
