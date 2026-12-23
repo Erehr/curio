@@ -92,7 +92,7 @@ pub(super) fn library_create(c: &Ctx, p: LibraryCreate) -> ApiResult {
     }
     std::fs::create_dir_all(&path).map_err(|e| said("failed", "errors.library.folderFailed", json!({"error": e.to_string()}), format!("Couldn't make the library's folder: {e}")))?;
     let id = new_uid();
-    Db::open(&path.join("library.db"))?.meta_set("library_id", &id)?;
+    Db::open_or_create(&path.join("library.db"))?.meta_set("library_id", &id)?;
     c.host.change_library(LibraryChange::Add { path: path.clone(), id: id.clone() })?;
     if p.open {
         c.host.change_library(LibraryChange::Open(path.clone()))?;

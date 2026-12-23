@@ -11,6 +11,7 @@
 
 use std::fs::{File, OpenOptions};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
@@ -39,8 +40,41 @@ pub struct Holder {
 
 /// Held for as long as this process has the library open.
 pub struct InstanceLock {
-    _file: File,
+    file: Arc<File>,
     info: PathBuf,
+}
+
+/// Looks after the drive a library was opened on; apart from its lock, since a drive on a lost network can take a minute to answer.
+pub struct DriveCheck {
+    file: Arc<File>,
+    pub library: PathBuf,
+}
+
+impl DriveCheck {
+    /// Whether the library is out of reach for what was opened with it: its drive is away, or was for a moment, which nothing open on it survives.
+    pub fn lost(&self) -> bool {
+        !is_library(&self.library) || self.file.metadata().is_err() || File::open(self.library.join(LOCK_FILE)).is_ok_and(|now| mounted_anew(&self.file, &now))
+    }
+}
+
+/// Whether the drive was mounted again between the openings of two files on it. An open file keeps the mount it came from, so the numbers differ.
+#[cfg(target_os = "linux")]
+fn mounted_anew(old: &File, now: &File) -> bool {
+    use std::os::fd::AsRawFd;
+    let mount = |f: &File| std::fs::read_to_string(format!("/proc/self/fdinfo/{}", f.as_raw_fd())).ok()?.lines().find_map(|l| l.strip_prefix("mnt_id:").map(|n| n.trim().to_string()));
+    mount(old).zip(mount(now)).is_some_and(|(a, b)| a != b)
+}
+
+#[cfg(target_os = "macos")]
+fn mounted_anew(old: &File, now: &File) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    old.metadata().ok().zip(now.metadata().ok()).is_some_and(|(a, b)| a.dev() != b.dev())
+}
+
+/// A file opened before then can't even be asked about, which `lost` finds first.
+#[cfg(windows)]
+fn mounted_anew(_: &File, _: &File) -> bool {
+    false
 }
 
 impl InstanceLock {
@@ -48,11 +82,18 @@ impl InstanceLock {
     pub fn update(&self, me: &Holder) {
         write_private(&self.info, &serde_json::to_vec(me).unwrap_or_default());
     }
+
+    pub fn drive_check(&self) -> DriveCheck {
+        DriveCheck { file: self.file.clone(), library: self.info.parent().map(Path::to_path_buf).unwrap_or_default() }
+    }
 }
 
 impl Drop for InstanceLock {
     fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.info);
+        // after its drive was away another process may hold the library
+        if self.info.parent().and_then(read_info).is_some_and(|h| h.pid == std::process::id()) {
+            let _ = std::fs::remove_file(&self.info);
+        }
     }
 }
 
@@ -161,7 +202,7 @@ pub fn acquire(lib: &Path, me: &Holder) -> Result<Acquired, String> {
         Ok(()) => {
             let info = lib.join(INFO_FILE);
             write_private(&info, &serde_json::to_vec(me).unwrap_or_default());
-            Ok(Acquired::Mine(InstanceLock { _file: file, info }))
+            Ok(Acquired::Mine(InstanceLock { file: Arc::new(file), info }))
         }
         Err(std::fs::TryLockError::WouldBlock) => Ok(Acquired::Elsewhere(read_info(lib))),
         Err(std::fs::TryLockError::Error(e)) => Err(format!("cannot lock the library: {e}")),

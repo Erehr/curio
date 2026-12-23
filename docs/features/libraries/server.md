@@ -73,6 +73,8 @@ The service answers the home network. To put a proxy in front of it instead, rem
 
 Devices may open every library on the server's list. Give a library to one computer at a time: two copies that both change can't be brought together again.
 
+A library whose drive is disconnected closes, and opens again once the drive is back.
+
 ## Commands
 
 The commands work while the server runs. With Docker, put `docker exec curio` in front. Without Docker, name the settings folder with `--data`, or once with the variable `CURIO_DATA`.

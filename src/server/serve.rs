@@ -200,8 +200,15 @@ pub(super) fn hold(library: &Path) -> R<i32> {
         logging::warn(&format!("plugin programs get no API address: {e}"));
     }
     logging::info("open");
+    let mut lost = false;
     while !server.told_to_end(CHECK) {
         if !is_served() && server.close_unused(control::IDLE) {
+            break;
+        }
+        // nothing open on it survives that; `serve` opens the library anew once it is there
+        let before = std::mem::replace(&mut lost, server.drive_lost());
+        if before && lost {
+            logging::warn("its drive went away");
             break;
         }
     }

@@ -94,6 +94,8 @@ pub struct AppState {
     service: Mutex<Option<u16>>,
     /// The library of another computer the window is on, when it isn't on one of this computer's.
     network: Mutex<Option<Place>>,
+    /// The library that opens here once its drive is there (see `libraries::follow_drive`).
+    away: Mutex<Option<PathBuf>>,
     /// Where the window asks for that, made when first needed.
     door: Mutex<Option<Arc<Door>>>,
     /// This process's part in sharing libraries with other devices.
@@ -354,6 +356,7 @@ pub fn run(mut opts: StartOptions) {
         feed: Default::default(),
         service: Mutex::new(None),
         network: Default::default(),
+        away: Default::default(),
         door: Default::default(),
         sharer: Default::default(),
         ending: AtomicBool::new(false),
@@ -470,13 +473,19 @@ pub fn run(mut opts: StartOptions) {
                         logging::error(&format!("could not open {} in the background: {e}", instance::library_name(&p)));
                         std::process::exit(1);
                     }
-                    Err(e) => logging::error(&format!("could not open library: {e}")),
+                    Err(e) => {
+                        logging::error(&format!("could not open library: {e}"));
+                        if Place::of(&p).is_none() && !instance::is_library(&p) && load_config().libraries.contains(&p) {
+                            *st.away.lock() = Some(p);
+                        }
+                    }
                 }
             }
             if let Err(e) = api::programs::start(Arc::new(AppHost(handle.clone()))) {
                 logging::warn(&format!("plugin programs get no API address: {e}"));
             }
             keep_claiming_ports(&handle);
+            libraries::follow_drive(&handle);
             if opts.headless {
                 end_when_idle(&handle);
                 return Ok(());

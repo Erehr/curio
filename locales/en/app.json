@@ -2502,6 +2502,7 @@
     },
     "welcome": {
       "about": "Organize your files in a local library.",
+      "away": "The library folder isn't at {path}. Connect its drive and the library opens by itself. If you moved the folder, open it from its new place.",
       "create": "Create new library",
       "open": "Open an existing library",
       "drop": "You can also drop folders or files onto this window.",

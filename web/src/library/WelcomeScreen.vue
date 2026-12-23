@@ -17,8 +17,14 @@ async function openExisting() {
 <template>
   <div class="welcome">
     <img :src="logo" class="welcome-logo" alt="" />
-    <h1>Curio</h1>
-    <p class="muted">{{ $t('library.welcome.about') }}</p>
+    <template v-if="S.startup.away">
+      <h1>{{ S.startup.away.name }}</h1>
+      <p class="muted away">{{ $t('library.welcome.away', { path: S.startup.away.path }) }}</p>
+    </template>
+    <template v-else>
+      <h1>Curio</h1>
+      <p class="muted">{{ $t('library.welcome.about') }}</p>
+    </template>
     <button class="primary" @click="createLibrary"><AppIcon name="library-plus" :size="18" /> {{ $t('library.welcome.create') }}</button>
     <button class="secondary" @click="openExisting"><AppIcon name="folder-open" :size="18" /> {{ $t('library.welcome.open') }}</button>
     <button class="secondary" @click="S.dialogs.network = true"><AppIcon name="network" :size="18" /> {{ $t('library.network.add') }}</button>
@@ -34,5 +40,6 @@ button { display: inline-flex; align-items: center; justify-content: center; gap
 .primary { background: var(--accent); color: var(--accent-text); border-color: transparent; font-weight: 600; }
 .secondary { background: var(--button); color: var(--text); }
 .secondary:hover { background: var(--button-hover); }
+.away { max-width: min(90%, 34rem); margin-top: 0; text-align: center; overflow-wrap: anywhere; }
 .small { font-size: 0.92rem; }
 </style>

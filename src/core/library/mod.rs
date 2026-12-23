@@ -340,7 +340,7 @@ impl Library {
             }
             crate::core::library::backup::Restore::Nothing => {}
         }
-        let mut db = Db::open(&paths.db)?;
+        let mut db = Db::open_or_create(&paths.db)?;
         db.catch_up_if_needed()?;
         // journalled paths are resolved against the managed root, so it has to point here before recovery
         db.repoint_managed_root(&paths.managed.to_string_lossy())?;

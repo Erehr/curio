@@ -95,6 +95,12 @@ impl Server {
         self.instance.lock().take();
     }
 
+    /// Whether the drive went away that the library was opened on.
+    pub(super) fn drive_lost(&self) -> bool {
+        let check = self.instance.lock().as_ref().map(instance::InstanceLock::drive_check);
+        check.is_some_and(|c| c.lost())
+    }
+
     /// Lets go a library that nothing asked for since `quiet` and that has nothing to do.
     pub(super) fn close_unused(&self, quiet: Duration) -> bool {
         let unused = control::unused(&self.session, &self.activity, quiet);

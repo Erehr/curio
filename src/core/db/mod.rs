@@ -3,6 +3,7 @@
 //! asset never rewrites the library.
 
 pub mod assets;
+pub mod connections;
 mod duplicates;
 mod edits;
 pub mod fields;
@@ -104,6 +105,8 @@ pub fn not_indexed(key: &str) -> String {
 pub struct Db {
     pub conn: Connection,
     pub path: PathBuf,
+    /// Dropped after `conn`, which has ended by then.
+    _open: connections::Open,
 }
 
 #[derive(Clone, Debug, Default, serde::Serialize)]
@@ -121,29 +124,42 @@ pub struct Counts {
 }
 
 impl Db {
+    /// Open a library's database, which must be there: made anew where a drive that went away belongs, an empty one would take its place.
     pub fn open(path: &Path) -> DbResult<Db> {
+        Self::open_with(path, rusqlite::OpenFlags::default() - rusqlite::OpenFlags::SQLITE_OPEN_CREATE)
+    }
+
+    /// Open the database of a library being opened or made, which may still lack one.
+    pub fn open_or_create(path: &Path) -> DbResult<Db> {
         if let Some(p) = path.parent() {
             std::fs::create_dir_all(p).map_err(e)?;
         }
-        let conn = Connection::open(path).map_err(e)?;
-        Self::setup(conn, path)
+        Self::open_with(path, rusqlite::OpenFlags::default())
+    }
+
+    fn open_with(path: &Path, flags: rusqlite::OpenFlags) -> DbResult<Db> {
+        let open = connections::Open::new(path)?;
+        let conn = Connection::open_with_flags(path, flags).map_err(e)?;
+        Self::setup(conn, path, open)
     }
 
     /// Open without running migrations, for checking a file that may not be a live library
     /// (a backup about to be restored). Refuses a database whose floor is above this build.
     pub fn open_unmigrated(path: &Path) -> DbResult<Db> {
+        let open = connections::Open::new(path)?;
         let conn = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(e)?;
         conn.busy_timeout(std::time::Duration::from_millis(8000)).map_err(e)?;
         register_functions(&conn).map_err(e)?;
-        let db = Db { conn, path: path.to_path_buf() };
+        let db = Db { conn, path: path.to_path_buf(), _open: open };
         db.check_floor().map_err(|s| s.text())?;
         Ok(db)
     }
 
     /// Check whether a library file on disk requires a newer version of Curio, without modifying it.
     pub fn floor_refusal(path: &Path) -> Option<crate::core::said::Said> {
+        let open = connections::Open::new(path).ok()?;
         let conn = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).ok()?;
-        let db = Db { conn, path: path.to_path_buf() };
+        let db = Db { conn, path: path.to_path_buf(), _open: open };
         db.check_floor().err()
     }
 
@@ -167,7 +183,7 @@ impl Db {
         self.conn.query_row("PRAGMA wal_checkpoint(PASSIVE)", [], |_| Ok(())).map_err(e)
     }
 
-    fn setup(conn: Connection, path: &Path) -> DbResult<Db> {
+    fn setup(conn: Connection, path: &Path, open: connections::Open) -> DbResult<Db> {
         conn.busy_timeout(std::time::Duration::from_millis(8000)).map_err(e)?;
         let pragmas = "PRAGMA journal_mode = WAL;
              PRAGMA synchronous = NORMAL;
@@ -182,7 +198,7 @@ impl Db {
             conn.execute_batch("PRAGMA mmap_size = 268435456;").map_err(e)?;
         }
         register_functions(&conn).map_err(e)?;
-        let mut db = Db { conn, path: path.to_path_buf() };
+        let mut db = Db { conn, path: path.to_path_buf(), _open: open };
         db.migrate()?;
         row_ids::keep_last_ids(&db.conn).map_err(e)?;
         Ok(db)

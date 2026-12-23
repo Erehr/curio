@@ -50,6 +50,12 @@ When Curio opens the moved library, it updates its internal managed-store path t
 !!! tip "Portable mode uses relative paths"
     In [portable mode](../../start/install.md), libraries on the same drive as `Curio data` are stored with relative paths. Moving the USB drive to another computer or drive letter keeps those libraries working automatically.
 
+## Disconnected drives
+
+A library on a USB or network drive closes when the drive goes away, and the Welcome screen shows where the library folder should be. Once the drive is back, the library opens again by itself. The same happens when Curio starts before the drive is connected. Curio stops waiting when you open another library or remove this one from the list.
+
+Edits that Curio hadn't saved when the drive went away are lost. Before you eject a drive, switch to another library or quit Curio, as the system can't eject a drive while a library on it is open.
+
 ## Forget & reopen
 
 To take a library off the switcher list without touching its files on disk, open its **⋯** menu and choose **Remove from list**. This option is available for closed libraries and for the library open in the current window.

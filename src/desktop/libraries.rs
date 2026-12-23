@@ -4,8 +4,10 @@ use crate::core::config::AppConfig;
 use crate::desktop::R;
 use crate::desktop::AppState;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 use tauri::{Emitter, Manager};
 use crate::core::api;
+use crate::core::db::connections;
 use crate::core::library::instance;
 use crate::core::library::{changes::Changed, LibEvent, Library};
 use crate::core::model::*;
@@ -52,7 +54,7 @@ pub(super) fn close_library_inner(app: &tauri::AppHandle, state: &AppState) {
     let _ = app.emit("library-switched", "");
 }
 
-/// Closes what is open, for a caller that holds `switching`.
+/// Closes what is open, or stops waiting for its drive, for a caller that holds `switching`.
 pub(super) fn close_open_library(app: &tauri::AppHandle, state: &AppState) {
     *state.lib_gen.lock() += 1;
     close_library_windows(app, state);
@@ -66,14 +68,97 @@ pub(super) fn close_open_library(app: &tauri::AppHandle, state: &AppState) {
     state.pages.clear();
     state.frame_files.lock().clear();
     state.clear_folders();
+    *state.away.lock() = None;
     state.leave_network();
     if let Some(w) = app.get_window("main") {
         let _ = w.set_title("Curio");
     }
 }
 
+/// How often a process looks whether the drive with its library is there.
+const DRIVE_CHECK: Duration = Duration::from_secs(2);
+
+/// A drive that seems away is looked at again after this, as it may have been a hitch.
+const DRIVE_HITCH: Duration = Duration::from_millis(500);
+
+/// How often a library whose drive is back is tried before the window says why it doesn't open.
+const REOPEN_TRIES: u32 = 5;
+
+/// Closes a library whose drive goes away and opens it again once it is back. Nothing opened on a drive survives its going, so until then every read and edit would fail.
+pub(super) fn follow_drive(app: &tauri::AppHandle) {
+    let app = app.clone();
+    let _ = std::thread::Builder::new().name("library-drive".into()).spawn(move || {
+        let mut tries = 0;
+        loop {
+            std::thread::sleep(DRIVE_CHECK);
+            let state = app.state::<AppState>();
+            let check = state.instance.lock().as_ref().map(instance::InstanceLock::drive_check);
+            if let Some(check) = check.filter(|c| open_at(&state, &c.library) && c.lost()) {
+                std::thread::sleep(DRIVE_HITCH);
+                if check.lost() {
+                    let_go(&app, &state, &check.library);
+                    tries = 0;
+                }
+            }
+            let Some(path) = state.away.lock().clone() else { continue };
+            // taken off the list meanwhile, it isn't waited for
+            let listed = load_config().libraries.contains(&path);
+            if listed && !(instance::is_library(&path) && connections::ended(&path.join("library.db"))) {
+                continue;
+            }
+            let _one = state.switching.lock();
+            // another library may have been opened instead
+            if state.away.lock().as_ref() != Some(&path) {
+                continue;
+            }
+            if listed {
+                tries += 1;
+                match open_locked(&app, &state, path.clone(), false) {
+                    Ok(()) => continue,
+                    Err(why) if why != OPEN_ELSEWHERE && tries < REOPEN_TRIES => continue,
+                    Err(why) => {
+                        logging::error(&format!("could not open {} again: {why}", instance::library_name(&path)));
+                        tell_windows(&app, serde_json::json!({ "kind": "error", "text": why }));
+                    }
+                }
+            }
+            tries = 0;
+            *state.away.lock() = None;
+            let _ = app.emit("library-switched", "");
+        }
+    });
+}
+
+/// Whether the library open here is the one in `library`.
+fn open_at(state: &AppState, library: &Path) -> bool {
+    state.db_path.read().as_ref().and_then(|p| p.parent()) == Some(library)
+}
+
+fn let_go(app: &tauri::AppHandle, state: &AppState, library: &Path) {
+    let _one = state.switching.lock();
+    if !open_at(state, library) {
+        return;
+    }
+    logging::warn(&format!("{} was closed because its drive went away", instance::library_name(library)));
+    connections::lose(&library.join("library.db"));
+    // a process without a window ends, and the next call for the library starts another
+    let background = state.me.lock().background;
+    state.ending.store(background, std::sync::atomic::Ordering::Relaxed);
+    close_open_library(app, state);
+    if background {
+        return app.exit(0);
+    }
+    *state.away.lock() = Some(library.to_path_buf());
+    let _ = app.emit("library-switched", "");
+}
+
 pub(super) fn open_library_inner(app: &tauri::AppHandle, state: &AppState, path: PathBuf, create: bool) -> R<()> {
     let _one = state.switching.lock();
+    open_locked(app, state, path, create)
+}
+
+/// Opens a library in place of the open one, for a caller that holds `switching`.
+fn open_locked(app: &tauri::AppHandle, state: &AppState, path: PathBuf, create: bool) -> R<()> {
     let already = state.db_path.read().as_ref().and_then(|p| p.parent().map(Path::to_path_buf));
     if already.as_deref() == Some(path.as_path()) && state.lib.lock().is_some() {
         return Ok(());
@@ -146,6 +231,7 @@ pub(super) fn open_library_inner(app: &tauri::AppHandle, state: &AppState, path:
     // downloads left unfinished go on
     lib.downloads(&crate::core::system::app_dirs::data_dir(), Some(state.hub.clone()));
     *state.lib.lock() = Some(lib);
+    *state.away.lock() = None;
     // a background holder leaves the list and the last library as they are
     {
         let (path, id) = (path.clone(), id.clone());
@@ -266,6 +352,7 @@ pub(super) async fn startup(state: tauri::State<'_, AppState>) -> R<serde_json::
         "safeMode": state.opts.safe_mode,
         "libraries": cfg.libraries,
         "current": state.db_path.read().as_ref().and_then(|p| p.parent()).map(|p| p.to_path_buf()),
+        "away": state.away.lock().as_ref().map(|p| serde_json::json!({ "path": p, "name": instance::library_name(p) })),
         "libraryId": state.library_id(),
         "libGen": *state.lib_gen.lock(),
         "opened": state.lib.lock().as_ref().map(|l| l.ctx.opening().to_string()),

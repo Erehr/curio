@@ -165,6 +165,10 @@ impl api::Host for AppHost {
     }
 
     fn start_holder(&self, library: &Path) -> R<()> {
+        // the window waiting for its drive is about to open it
+        if self.0.state::<AppState>().away.lock().as_deref() == Some(library) {
+            return Ok(());
+        }
         let name = instance::library_name(library);
         logging::info(&format!("opening {name} in the background for the API"));
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
