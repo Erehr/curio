@@ -290,7 +290,7 @@ export class FlowView extends EventTarget {
     const side = this.px('margin-left')
     return `${this.css}
 html { display: flow-root !important; height: auto !important; min-height: 0 !important; max-height: none !important; overflow: hidden !important; padding: 0 ${side}px !important; box-sizing: border-box !important; }
-body { height: auto !important; min-height: 0 !important; max-height: none !important; overflow: visible !important; }
+body { height: auto !important; min-height: 0 !important; max-height: none !important; margin: 0 !important; overflow: visible !important; }
 img, svg, video, canvas { max-width: 100% !important; max-height: ${Math.max(200, this.H - 2 * this.gap)}px !important; object-fit: contain; }
 ${foundCss()}`
   }
