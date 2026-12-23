@@ -1,5 +1,5 @@
-// Fingers on an opened picture, video or song: two zoom a picture and one moves it while it is larger than the stage; otherwise a swipe goes to the next or previous item, down closes and up shows the Inspector on a phone.
-import { computed, onBeforeUnmount, reactive } from 'vue'
+// Fingers on an opened picture, video or song: two zoom a picture and one moves it while it is larger than the stage; otherwise a swipe goes to the next or previous item, down closes and up shows the Inspector on a phone, all once the finger lifts and with nothing going along with it.
+import { computed, onBeforeUnmount } from 'vue'
 import { S } from '../app/state.js'
 import { swiped } from '../shared/touch.js'
 import { V, atFit, closeViewer, fit, isPicture, isPlayer, overflows, panTo, step, zoomAround, zoomFromPercent } from './viewerControls.js'
@@ -9,22 +9,16 @@ const TAP_MS = 300
 // from one lift to the next
 const DOUBLE_MS = 350
 const DOUBLE_ZOOM = 2.5
-const SLIDE_MS = 160
 
 /** `fromMiddle({ clientX, clientY })`: a point of the screen measured from the middle of the stage. */
 export function useFingers({ fromMiddle }) {
   const points = new Map()
-  // how far the item has been carried by a swipe; `on` while the finger holds it
-  const swipe = reactive({ x: 0, y: 0, on: false })
   let start = null
   let mode = null
   let last = null
   let tapped = null
-  let slideTimer = null
 
   const usable = computed(() => isPicture.value || isPlayer.value)
-  const style = computed(() => (swipe.on || swipe.x || swipe.y ? { transform: `translate(${swipe.x}px, ${swipe.y}px)`, transition: swipe.on ? 'none' : `transform ${SLIDE_MS}ms ease-out` } : undefined))
-  const rest = () => Object.assign(swipe, { x: 0, y: 0, on: false })
 
   function spread() {
     const [a, b] = points.values()
@@ -46,7 +40,6 @@ export function useFingers({ fromMiddle }) {
       window.addEventListener('pointerup', up)
       window.addEventListener('pointercancel', up)
     } else {
-      rest()
       mode = 'pinch'
       last = spread()
     }
@@ -72,7 +65,6 @@ export function useFingers({ fromMiddle }) {
       mode = isPicture.value && overflows() ? 'pan' : S.itemWindow ? 'none' : Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'
     }
     if (mode === 'pan') panTo({ x: start.pan.x + dx, y: start.pan.y + dy })
-    else if (mode === 'x' || mode === 'y') Object.assign(swipe, { x: mode === 'x' ? dx : 0, y: mode === 'y' ? dy : 0, on: true })
   }
   function up(e) {
     const p = points.get(e.pointerId)
@@ -80,29 +72,14 @@ export function useFingers({ fromMiddle }) {
     // the finger left after a pinch goes on moving the picture
     if (points.size) return begin([...points.values()][0], 'pan')
     release()
-    if (e.type !== 'pointerup') return rest()
-    const d = mode === 'x' ? swipe.x : swipe.y
+    if (e.type !== 'pointerup') return
+    const d = mode === 'x' ? p.x - start.x : p.y - start.y
     const ms = performance.now() - start.at
-    const far = swiped(d, ms)
-    if (mode === 'x' && far) return slideTo(d < 0 ? 1 : -1)
-    if (mode === 'y' && far) {
-      if (d > 0) return closeViewer()
-      if (S.phone) S.drawer = 'inspector'
-    }
-    rest()
-    if (!mode && ms < TAP_MS) tap(e)
-  }
-  // the item goes off to the side and the next one takes its place, or it comes back when there is none
-  function slideTo(d) {
-    const was = S.viewer
-    Object.assign(swipe, { x: -d * V.stageW, on: false })
-    clearTimeout(slideTimer)
-    slideTimer = setTimeout(() => {
-      if (S.viewer === was) step(d)
-      if (S.viewer !== was) swipe.on = true
-      swipe.x = 0
-      requestAnimationFrame(rest)
-    }, SLIDE_MS)
+    if (!mode && ms < TAP_MS) return tap(e)
+    if ((mode !== 'x' && mode !== 'y') || !swiped(d, ms)) return
+    if (mode === 'x') step(d < 0 ? 1 : -1)
+    else if (d > 0) closeViewer()
+    else if (S.phone) S.drawer = 'inspector'
   }
   // a second tap soon after zooms there, or fits the picture again
   function tap(e) {
@@ -124,11 +101,7 @@ export function useFingers({ fromMiddle }) {
   function drop() {
     points.clear()
     release()
-    rest()
   }
-  onBeforeUnmount(() => {
-    drop()
-    clearTimeout(slideTimer)
-  })
-  return { usable, style, down, claim, drop }
+  onBeforeUnmount(drop)
+  return { usable, down, claim, drop }
 }
