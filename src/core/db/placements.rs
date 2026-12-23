@@ -84,11 +84,12 @@ impl Db {
             )
             .map_err(e)?;
         self.conn.execute("INSERT OR IGNORE INTO store_dirty SELECT 0 WHERE EXISTS (SELECT 1 FROM folders WHERE dir IS NULL)", []).map_err(e)?;
+        // a rename in Curio that didn't reach the file: nothing else makes the two names differ
         let organized = self
             .conn
             .execute(
                 "INSERT OR IGNORE INTO store_dirty SELECT a.id FROM assets a JOIN roots r ON r.id = a.root_id
-                 WHERE r.kind = 'linked' AND r.access = 'organize' AND a.deleted = 0 AND a.part_of IS NULL AND NOT name_fits(a.rel_path, a.name)",
+                 WHERE r.kind = 'linked' AND r.access = 'organize' AND a.deleted = 0 AND a.part_of IS NULL AND substr('/' || a.rel_path, -length(a.name) - 1) <> '/' || a.name",
                 [],
             )
             .map_err(e)?;

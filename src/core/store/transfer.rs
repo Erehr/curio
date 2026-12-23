@@ -442,7 +442,8 @@ pub fn follow_name(db: &mut Db, asset: AssetId, style: SuffixStyle) -> DbResult<
         return Ok(false);
     }
     let mut moved = false;
-    if base_of(&a.rel_path) != store::clean_name(&a.name, false) && Path::new(&a.abs_path).exists() {
+    // the names differ only after a rename in Curio; one of the file's own that `clean_name` would change stays
+    if base_of(&a.rel_path) != a.name && Path::new(&a.abs_path).exists() {
         let suffixes: Vec<(String, String)> = followers(db, asset)?.into_iter().map(|(_, s, r)| (s, r)).collect();
         let to = free_in_dir_with(db, root.id, parent_of(&a.rel_path), &a.name, Some(&a.rel_path), style, &suffixes)?;
         if to == a.rel_path {
@@ -455,7 +456,7 @@ pub fn follow_name(db: &mut Db, asset: AssetId, style: SuffixStyle) -> DbResult<
     // the files grouped into it take its stem; one that couldn't before tries again
     let item_rel: String = db.conn.query_row("SELECT rel_path FROM assets WHERE id = ?", [asset], |r| r.get(0)).map_err(|e| e.to_string())?;
     for (m, suffix, rel) in followers(db, asset)? {
-        let want = store::clean_name(&format!("{}{suffix}", crate::core::grouping::companions::stem(base_of(&item_rel))), false);
+        let want = format!("{}{suffix}", crate::core::grouping::companions::stem(base_of(&item_rel)));
         let at = join(parent_of(&item_rel), &want);
         let here = abs_in(db, root.id, &rel)?;
         if crate::core::db::fold_path(&at) == crate::core::db::fold_path(&rel) || !here.exists() || db.asset(m)?.is_none_or(|x| x.root_id != root.id) {
