@@ -27,7 +27,7 @@ When an HTTP API call fails, Curio returns a JSON body with `Content-Type: appli
 | `library_offline` | `409` | Target library folder is unreachable on disk (such as an unplugged drive or missing path). |
 | `no_window` | `409` | Window-targeted operation called when no matching Curio window is open (for example, only a background holder is running). |
 | `too_large` | `413` | `POST /api/v1/upload` exceeded 2 GiB or left less than 512 MiB free on the data drive. |
-| `busy` | `503` | Operation-level transient contention: over 16 open SSE streams, pairing already active, modal prompt open, window timeout or router handover. See [State & busy](#state-busy) for the plain-text HTTP request cap. |
+| `busy` | `503` | Transient contention: over 8 calls at once, over 16 open SSE streams, pairing already active, modal prompt open, window timeout or router handover. See [State & busy](#state-busy). |
 | `failed` | `422` | Runtime I/O, SQLite, FFmpeg, download or operation failure. |
 | `network` *(client-only)* | `0` | `curio.js` could not reach Curio at `127.0.0.1:<port>` (Curio is closed or the API is disabled). |
 
@@ -49,8 +49,7 @@ When an HTTP API call fails, Curio returns a JSON body with `Content-Type: appli
 
 ## State & busy
 
-- **HTTP concurrency cap**: Exceeding 8 concurrent HTTP requests returns plain-text HTTP `503` (`Too many requests at once`) without a JSON error envelope. `curio.js` converts this response into `Curio.Error` with `code: 'busy'` and `status: 503`.
-- **Operation-level `busy`**: Exceeding 16 open SSE streams, concurrent modal prompts or background startup timeouts return HTTP `503` with the standard JSON `busy` envelope. Retry `503` errors with backoff.
+- **`busy`**: Exceeding 8 calls at once or 16 open SSE streams, concurrent modal prompts and background startup timeouts return HTTP `503` with the standard JSON `busy` envelope. Retry `503` errors with backoff.
 - **Missing window (`409 no_window`)**: Window operations fail when only a background holder is running. Call [`library.open`](../operations/libraries.md#library-open) first (requires `library.manage`) or wait for a visible window.
 
 ## Limits & retry
@@ -62,7 +61,7 @@ When an HTTP API call fails, Curio returns a JSON body with `Content-Type: appli
 
 | Caller | Error surface |
 |---|---|
-| **HTTP** | HTTP status code plus `{"error":{"code":"...","message":"..."}}` (plain text on the 8-request `503` limit) |
+| **HTTP** | HTTP status code plus `{"error":{"code":"...","message":"..."}}` |
 | **`curio.js`** | Rejects the Promise with `Curio.Error` (`err.code`, `err.status`, `err.message`) |
 | **MCP (`tools/call`)** | Returns `{"jsonrpc":"2.0","id":...,"result":{"content":[{"type":"text","text":"..."}],"isError":true}}` |
 | **Plugin page (`bridge`)** | Rejects the Promise with `Curio.Error` (`err.code`, `err.status === 0`, `err.message`) |

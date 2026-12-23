@@ -164,14 +164,14 @@ Curio answers requests outside `/api/v1/` and `/mcp` with HTTP `404` (`not_found
 |---|---|
 | JSON body size | Capped at **64 MiB** to hold base64 payloads for [`item.add.fromBytes`](../operations/item-add.md#item-add-frombytes). Send larger files to [`POST /api/v1/upload`](files.md#uploads). |
 | Empty request bodies | Empty or whitespace-only bodies default to `{}` and need no `Content-Type` header. Any non-empty JSON body must decode to a JSON object (`400 bad_request` otherwise). |
-| Concurrent HTTP requests | At most **8** requests run at once. Excess requests receive plain-text HTTP `503` (`Too many requests at once`) rather than a JSON error envelope. |
+| Concurrent HTTP requests | At most **8** calls run at once. Excess calls return HTTP `503` with the JSON `busy` error envelope. A request counts from when its body has arrived until its answer is ready, so slow uploads and downloads hold up no others. |
 | Concurrent SSE streams | At most **16** event streams run at once, tracked separately from HTTP requests. Excess streams return HTTP `503` with the JSON `busy` error envelope. |
 
 **Responses:**
 
 - **JSON operations**: Return HTTP `200` with `Content-Type: application/json` and the operation result.
 - **Binary operations**: [`item.thumbnail`](../operations/item-files.md#item-thumbnail), [`item.file`](../operations/item-files.md#item-file) and [`archive.entry`](../operations/archive.md#archive-entry) return HTTP `200` with raw bytes and the detected `Content-Type`.
-- **Errors**: Return HTTP `400`, `401`, `403`, `404`, `409`, `413`, `422` or `503` with `{"error": {"code": "...", "message": "..."}}` (except the plain-text `503` concurrency limit above). See [Errors](errors.md).
+- **Errors**: Return HTTP `400`, `401`, `403`, `404`, `409`, `413`, `422` or `503` with `{"error": {"code": "...", "message": "..."}}`. See [Errors](errors.md).
 
 ## CORS & origins
 

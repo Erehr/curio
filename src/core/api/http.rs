@@ -16,7 +16,7 @@ pub const PREFIX: &str = "/api/v1/";
 /// Room for a file sent as base64 to `item.add.fromBytes`.
 const MAX_BODY: u64 = 64 << 20;
 const MAX_PAIR_BODY: u64 = 4 << 10;
-/// Requests handled at once; a client that never finishes its body holds one until it disconnects.
+/// Calls worked on at once. One takes its place once its body is here and gives it back before the answer is sent, so a client that stops sending or reading keeps none from the others.
 const MAX_REQUESTS: usize = 8;
 /// Event streams open at once, beside the requests.
 const MAX_STREAMS: usize = 16;
@@ -66,36 +66,28 @@ fn start_with(host: Arc<dyn Host>, port: u16, programs: bool) -> Result<Server, 
         .spawn(move || {
             while !stop2.load(Ordering::Relaxed) {
                 let Ok(Some(req)) = server.recv_timeout(Duration::from_millis(500)) else { continue };
-                if busy.fetch_add(1, Ordering::AcqRel) >= MAX_REQUESTS {
-                    busy.fetch_sub(1, Ordering::AcqRel);
-                    let _ = req.respond(tiny_http::Response::from_string("Too many requests at once").with_status_code(503));
-                    continue;
-                }
                 let host = host.clone();
-                let (busy2, streams, gather, pairing) = (busy.clone(), streams.clone(), gather.clone(), pairing.clone());
-                let spawned = std::thread::Builder::new().name("api-request".into()).spawn(move || {
-                    let _held = Count(&busy2, -1);
-                    serve(host.as_ref(), req, port, &Streams { busy: &busy2, open: &streams, gather: &gather, pairing: &pairing }, programs);
-                });
-                if spawned.is_err() {
-                    busy.fetch_sub(1, Ordering::AcqRel);
-                }
+                let (busy, streams, gather, pairing) = (busy.clone(), streams.clone(), gather.clone(), pairing.clone());
+                let _ = std::thread::Builder::new().name("api-request".into()).spawn(move || serve(host.as_ref(), req, port, &Streams { busy: &busy, open: &streams, gather: &gather, pairing: &pairing }, programs));
             }
         })
         .map_err(|e| e.to_string())?;
     Ok(Server { port, stop, thread })
 }
 
-/// Gives back a count when dropped, so a call that panics doesn't keep its place: `-1` takes one off, `1` puts one back.
-struct Count<'a>(&'a AtomicUsize, i8);
+/// A place among those a counter allows, given back when dropped, so a call that panics doesn't keep it.
+struct Place<'a>(&'a AtomicUsize);
 
-impl Drop for Count<'_> {
+impl<'a> Place<'a> {
+    fn take(taken: &'a AtomicUsize, most: usize) -> Option<Place<'a>> {
+        let place = Place(taken);
+        (taken.fetch_add(1, Ordering::AcqRel) < most).then_some(place)
+    }
+}
+
+impl Drop for Place<'_> {
     fn drop(&mut self) {
-        if self.1 < 0 {
-            self.0.fetch_sub(1, Ordering::AcqRel);
-        } else {
-            self.0.fetch_add(1, Ordering::AcqRel);
-        }
+        self.0.fetch_sub(1, Ordering::AcqRel);
     }
 }
 
@@ -151,7 +143,7 @@ fn token_of<'a>(list: &'a [ApiToken], auth: Option<&str>) -> Result<&'a ApiToken
     tokens::find(list, secret).ok_or_else(|| ApiError::new("unauthorized", "That token isn't known; it may have been deleted"))
 }
 
-/// What an event stream needs beside the request.
+/// What the requests share.
 struct Streams<'a> {
     busy: &'a AtomicUsize,
     open: &'a AtomicUsize,
@@ -253,7 +245,7 @@ fn serve(host: &dyn Host, mut req: tiny_http::Request, port: u16, streams: &Stre
             },
             None => return fail(req, ApiError::new("unauthorized", "Use the CURIO_API_TOKEN this program was started with; it ends with the program's run"), None),
         };
-        return answer_call(host, req, path, query, ctype.as_deref(), &caller, None);
+        return answer_call(host, req, path, query, ctype.as_deref(), &caller, None, streams.busy);
     }
     let cfg = host.config();
     if is_mcp && !cfg.mcp_enabled {
@@ -279,7 +271,7 @@ fn serve(host: &dyn Host, mut req: tiny_http::Request, port: u16, streams: &Stre
         };
     }
     if !is_mcp && path[PREFIX.len()..].trim_matches('/') != "events" {
-        return answer_call(host, req, path, query, ctype.as_deref(), &Caller::from_token(token, CallerKind::Web), cors);
+        return answer_call(host, req, path, query, ctype.as_deref(), &Caller::from_token(token, CallerKind::Web), cors, streams.busy);
     }
     let body = match body_of(&mut req, MAX_BODY) {
         Ok(b) => b,
@@ -290,7 +282,11 @@ fn serve(host: &dyn Host, mut req: tiny_http::Request, port: u16, streams: &Stre
     }
     if is_mcp {
         let caller = Caller::from_token(token, CallerKind::Mcp);
-        return match mcp::answer_body(host, &caller, &body) {
+        let answer = match Place::take(streams.busy, MAX_REQUESTS) {
+            Some(_place) => mcp::answer_body(host, &caller, &body),
+            None => return fail(req, too_many(), cors),
+        };
+        return match answer {
             Some(v) => send(req, 200, &v, cors),
             None => {
                 let mut r = tiny_http::Response::empty(202);
@@ -314,22 +310,22 @@ fn serve(host: &dyn Host, mut req: tiny_http::Request, port: u16, streams: &Stre
         Ok(s) => s,
         Err(e) => return fail(req, e, cors),
     };
-    if streams.open.fetch_add(1, Ordering::AcqRel) >= MAX_STREAMS {
-        streams.open.fetch_sub(1, Ordering::AcqRel);
+    let Some(_open) = Place::take(streams.open, MAX_STREAMS) else {
         return fail(req, ApiError::new("busy", "Too many event streams are open"), cors);
-    }
-    let _open = Count(streams.open, -1);
+    };
     // a token deleted or changed in Settings, in this process or another, ends its streams; the client reconnects under what it has now
     let granted = token.clone();
     let still = || token_of(&host.config().tokens, auth.as_deref()).is_ok_and(|t| *t == granted);
-    // a stream doesn't keep a request from being answered
-    streams.busy.fetch_sub(1, Ordering::AcqRel);
-    let _back = Count(streams.busy, 1);
     stream(host, req, &sub, &Since::after(last_id.as_deref().or(filter.after.as_deref())), streams.gather, cors, &still);
 }
 
+fn too_many() -> ApiError {
+    ApiError::new("busy", "Too many requests at once")
+}
+
 /// One call: the body as its parameters, the path as its name, the answer as JSON or a file.
-fn answer_call(host: &dyn Host, mut req: tiny_http::Request, path: &str, query: &str, ctype: Option<&str>, caller: &Caller, cors: Option<&str>) {
+#[allow(clippy::too_many_arguments)]
+fn answer_call(host: &dyn Host, mut req: tiny_http::Request, path: &str, query: &str, ctype: Option<&str>, caller: &Caller, cors: Option<&str>, busy: &AtomicUsize) {
     let body = match body_of(&mut req, MAX_BODY) {
         Ok(b) => b,
         Err(e) => return fail(req, e, cors),
@@ -351,7 +347,11 @@ fn answer_call(host: &dyn Host, mut req: tiny_http::Request, path: &str, query: 
             obj.entry("library").or_insert_with(|| json!(lib));
         }
     }
-    match handle(host, caller, &op, args) {
+    let answer = match Place::take(busy, MAX_REQUESTS) {
+        Some(_place) => handle(host, caller, &op, args),
+        None => Err(too_many()),
+    };
+    match answer {
         Ok(v) if find(&op).is_some_and(|o| o.bytes) => match as_file(&v) {
             Some((file, mime)) => send_file(req, &file, &mime, cors),
             None => send(req, 200, &v, cors),

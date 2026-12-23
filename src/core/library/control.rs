@@ -77,17 +77,19 @@ pub(crate) fn start(host: Arc<dyn Holds>, token: String) -> Option<u16> {
     let answering = std::thread::Builder::new().name("control".into()).spawn(move || {
         for mut req in server.incoming_requests() {
             let authorised = req.headers().iter().any(|h| h.field.equiv("X-Curio-Token") && h.value.as_str() == token);
-            if !authorised || host.ending() {
-                let _ = req.respond(tiny_http::Response::empty(if authorised { 503 } else { 403 }));
-                continue;
-            }
-            if req.url() == "/quit" {
+            let refused = if !authorised { Some(403) } else { host.ending().then_some(503) };
+            if refused.is_none() && req.url() == "/quit" {
                 let _ = req.respond(tiny_http::Response::from_string("{}"));
                 host.quit();
                 return;
             }
             let host = host.clone();
+            // refusals too: answering waits for the rest of a body, which may never come
             std::thread::spawn(move || {
+                if let Some(status) = refused {
+                    let _ = req.respond(tiny_http::Response::empty(status));
+                    return;
+                }
                 let route = req.url().to_string();
                 let Ok(v) = read_json(&mut req) else {
                     let _ = req.respond(tiny_http::Response::empty(413));
