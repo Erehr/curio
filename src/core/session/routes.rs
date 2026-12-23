@@ -68,6 +68,11 @@ pub(crate) fn find_ready(s: &Session, path: &str, query: &str, ranged: bool) -> 
         // /v/<id> — web-playable video/audio (the original when compatible, else a cached converted copy); /v/<id>/compat forces a re-encoded copy after a player error
         ["v", item] => return playable(s, item, false),
         ["v", item, "compat"] => return playable(s, item, true),
+        // /v/<id>/keys — when the keyframes of what /v/<id> plays show, in seconds, as JSON; null where the file doesn't say
+        ["v", item, "keys"] => match playable(s, item, false)? {
+            Ok(Found::File { path, .. }) => Ok(bytes(serde_json::to_vec(&crate::core::media::mp4::keyframes(&path)).unwrap_or_default(), "application/json", false)),
+            _ => Err(MediaError::NotFound),
+        },
         // /x/<id>[/<bytes>|/thumb] — text content (txt, md, json, code), capped at 4 MB; the grid asks for what a thumbnail reads
         ["x", item] | ["x", item, _] => {
             let cap = match parts.get(2).copied() {

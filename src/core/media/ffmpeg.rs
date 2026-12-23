@@ -304,6 +304,9 @@ fn h264_encoders() -> Vec<(&'static str, &'static [&'static str])> {
     v
 }
 
+/// A frame to jump to every two seconds, which the encoders leave ten apart.
+const KEY_EVERY: &str = "expr:gte(t,n_forced*2)";
+
 fn transcode(ff: &Path, src: &Path, cache: &Path, key: &str, out: PathBuf, force_reencode: bool, stop: &AtomicBool) -> Result<PathBuf, String> {
     // a file that couldn't be probed isn't taken for one without a video
     let p = probe(src)?;
@@ -317,7 +320,7 @@ fn transcode(ff: &Path, src: &Path, cache: &Path, key: &str, out: PathBuf, force
         vec![vec!["-c:v".into(), "copy".into()]]
     } else {
         // 4:2:0 encoders reject odd dimensions; truncating to even keeps even inputs untouched
-        h264_encoders().into_iter().map(|(name, opts)| ["-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", "-c:v", name].iter().chain(opts.iter()).map(|s| s.to_string()).collect()).collect()
+        h264_encoders().into_iter().map(|(name, opts)| ["-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", "-force_key_frames", KEY_EVERY, "-c:v", name].iter().chain(opts.iter()).map(|s| s.to_string()).collect()).collect()
     };
     let mut last = String::new();
     for video in videos {

@@ -13,7 +13,7 @@ import { t } from '../shared/i18n.js'
 
 // The controls under a video or a song: the same bar for both, with a waveform for the timeline of
 // songs. Volume, mute, speed and what happens at the end are remembered across items.
-const props = defineProps({ media: Object, wave: Object, ready: Boolean, previewSrc: String, aspect: { type: Number, default: 16 / 9 } })
+const props = defineProps({ media: Object, wave: Object, ready: Boolean, previewSrc: String, keys: Array, aspect: { type: Number, default: 16 / 9 } })
 const playing = ref(false)
 const now = ref(0)
 const total = ref(0)
@@ -52,11 +52,18 @@ function applySettings() {
   m.playbackRate = speed.value
   m.loop = loop.value
 }
+// where a drag has got to while the video still looks for an earlier place
+let wanted = null
+function reach() {
+  if (wanted != null) props.media.currentTime = wanted
+  wanted = null
+}
 function sync() {
   const m = props.media
   if (!m) return
+  if (!m.seeking) reach()
   playing.value = !m.paused
-  now.value = m.currentTime
+  now.value = wanted ?? m.currentTime
   total.value = Number.isFinite(m.duration) ? m.duration : 0
 }
 const EVENTS = ['play', 'pause', 'timeupdate', 'durationchange', 'loadedmetadata', 'seeked']
@@ -77,7 +84,10 @@ function attach(m, old) {
   applySettings()
   sync()
 }
-watch(() => props.media, attach, { immediate: true })
+watch(() => props.media, (m, old) => {
+  wanted = null
+  attach(m, old)
+}, { immediate: true })
 onBeforeUnmount(() => attach(null, props.media))
 watch(() => [volume.value, muted.value, speed.value, loop.value], applySettings)
 
@@ -87,7 +97,7 @@ function tick() {
   raf = 0
   const m = props.media
   if (!m || m.paused) return
-  now.value = m.currentTime
+  now.value = wanted ?? m.currentTime
   // the handles on the timeline: play only this part, over and over
   if (m.duration && (P.loopIn > 0 || P.loopOut < 1)) {
     const end = P.loopOut * m.duration
@@ -116,12 +126,24 @@ function atPointer(e) {
   const r = line.value.getBoundingClientRect()
   return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width))
 }
-function seekTo(f) {
+// a keyframe this near on the bar, as a part of it, stands in for the place pressed: over a network the frames before any other take seconds to arrive
+const NEAR_KEY = 0.02
+// a time rounded down would be in the frame before
+const INTO_FRAME_S = 0.005
+function pressedAt(e) {
+  const f = atPointer(e)
+  if (!props.keys?.length || !total.value) return f
+  const at = f * total.value
+  const key = props.keys.reduce((a, b) => (Math.abs(b - at) < Math.abs(a - at) ? b : a))
+  return Math.abs(key - at) <= NEAR_KEY * total.value ? Math.min(1, (key + INTO_FRAME_S) / total.value) : f
+}
+/** Goes there now, or with `wait` once the last place was reached: each reads another part of the file, which on a slow connection never ends while a drag asks for the next. */
+function seekTo(f, wait = false) {
   const m = props.media
-  if (m && total.value) {
-    m.currentTime = f * total.value
-    now.value = m.currentTime
-  }
+  if (!m || !total.value) return
+  wanted = f * total.value
+  now.value = wanted
+  if (!wait || !m.seeking) reach()
 }
 // the frame under the pointer, from a second copy of the video that only ever seeks; kept mounted for the current video after first hover so re-entering the bar never re-initializes the decoder
 const peek = ref()
@@ -159,14 +181,20 @@ function peekDone() {
 }
 function lineMove(e) {
   hoverAt.value = atPointer(e)
+  // the video itself shows where a finger is, and a second copy would take half of a slow connection
+  if (e.pointerType === 'touch') return
   if (props.previewSrc && !peekActive.value) peekActive.value = true
   peekAt(hoverAt.value)
 }
 const LOOP_MIN_GAP = 0.01
+const STILL_PX = 5
 let dragOff = null
 function trackDrag(move) {
   dragOff?.()
-  const up = () => dragOff?.()
+  const up = () => {
+    dragOff?.()
+    reach()
+  }
   dragOff = () => {
     window.removeEventListener('pointermove', move)
     window.removeEventListener('pointerup', up)
@@ -183,12 +211,16 @@ function dragTrim(e, which) {
     const f = atPointer(ev)
     if (which === 'in') P.loopIn = Math.min(f, P.loopOut - LOOP_MIN_GAP)
     else P.loopOut = Math.max(f, P.loopIn + LOOP_MIN_GAP)
-    seekTo(which === 'in' ? P.loopIn : P.loopOut)
+    seekTo(which === 'in' ? P.loopIn : P.loopOut, true)
   })
 }
 function lineDown(e) {
-  seekTo(atPointer(e))
-  trackDrag((ev) => seekTo(atPointer(ev)))
+  seekTo(pressedAt(e))
+  let still = true
+  trackDrag((ev) => {
+    still = still && Math.abs(ev.clientX - e.clientX) < STILL_PX
+    if (!still) seekTo(pressedAt(ev), true)
+  })
 }
 onBeforeUnmount(() => dragOff?.())
 // the wheel over the volume and the timeline: up is louder and ahead, a step a notch and less for the small moves of a touchpad

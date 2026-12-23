@@ -8,7 +8,7 @@ Open a video or audio asset in the main stage or a separate window. Click the vi
 
 - **Play, pause and step**: Play/pause, **Previous item** and **Next item** buttons (skipping missing or offline assets).
 - **Volume and mute**: Click the speaker button to toggle mute, or hover it to adjust volume (`0–100%`) with the slider or the mouse wheel. Volume and mute persist across assets and hover playback.
-- **Timeline and scrubbing**: Click or drag anywhere on the seek bar to scrub, or scroll the mouse wheel over it to skip ahead (up) or back (down) by up to 5 seconds a notch. Hovering over a video timeline displays a frame preview above the timestamp.
+- **Timeline and scrubbing**: Click or drag anywhere on the seek bar to scrub, or scroll the mouse wheel over it to skip ahead (up) or back (down) by up to 5 seconds a notch. Hovering over a video timeline displays a frame preview above the timestamp. On another device a press goes to the nearest keyframe of an MP4 or MOV when one is close, so playing goes on without a long wait.
 - **A–B loop handles**: On videos, drag the start and end trim handles on the timeline to loop a segment continuously.
 - **Playback speed**: Choose `0.25x` to `5x` for video (`0.25x`, `0.5x`, `0.75x`, `1x`, `1.25x`, `1.5x`, `2x`, `3x`, `5x`) and `0.5x` to `2x` for audio.
 - **End behavior**: Cycle the repeat button between **Repeat** (default), **Play next** and **Stop**. Advancing to another video starts playback even when **Autoplay** is off.

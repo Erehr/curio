@@ -19,6 +19,8 @@ let mediaBase = null
 export const setMediaBase = (base) => (mediaBase = base || null)
 export const playUrl = (id) => `${mediaBase || BASE}/v/${id}${query()}`
 export const playCompatUrl = (id) => `${mediaBase || BASE}/v/${id}/compat${query()}`
+/** The times a video can be shown from without reading what is before them. */
+export const keyframesUrl = (id) => `${mediaBase || BASE}/v/${id}/keys${query()}`
 /** A text file, or with `start` what a thumbnail of it reads. */
 export const textUrl = (id, ver, start = false) => `${BASE}/x/${id}${start ? '/thumb' : ''}${query({ v: ver })}`
 export const waveUrl = (id) => `${BASE}/w/${id}${query()}`

@@ -1,5 +1,5 @@
 //! Fast ISO BMFF (`mp4`, `m4v`, `mov`, `3gp`) codec sniff from `moov`, avoiding a cold `ffprobe` spawn on common web-playable videos.
-//! Returns `None` for anything ambiguous (multiple tracks, HEVC, 10-bit profiles, uncommon audio or malformed boxes) so `ffprobe` remains the authority.
+//! The probe is `None` for anything ambiguous (multiple tracks, HEVC, 10-bit profiles, uncommon audio or malformed boxes) so `ffprobe` remains the authority.
 
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
@@ -16,6 +16,76 @@ pub(crate) fn quick_probe(path: &Path) -> Option<Probe> {
     let file_len = f.metadata().ok()?.len();
     let moov = read_moov(&mut f, file_len)?;
     parse_moov(&moov)
+}
+
+/// When the frames that need no other to be drawn show, in seconds, for a file that lists them. A jump to one of these reads and decodes a single frame, one between them all since the last.
+pub(crate) fn keyframes(path: &Path) -> Option<Vec<f64>> {
+    let mut f = File::open(path).ok()?;
+    let file_len = f.metadata().ok()?.len();
+    let moov = read_moov(&mut f, file_len)?;
+    let trak = boxes(&moov).filter(|(k, _)| k == b"trak").map(|(_, t)| t).find(|t| find_box(t, b"mdia").and_then(|m| find_box(m, b"hdlr")).and_then(|h| h.get(8..12)) == Some(b"vide".as_slice()))?;
+    let mdia = find_box(trak, b"mdia")?;
+    let stbl = find_box(find_box(mdia, b"minf")?, b"stbl")?;
+    let scale = timescale(find_box(mdia, b"mdhd")?)?;
+    let (start, delay) = find_box(trak, b"edts").and_then(|e| find_box(e, b"elst")).map_or((0, 0.0), |e| edits(e, find_box(&moov, b"mvhd").and_then(timescale).unwrap_or(scale)));
+    let mut decoded = Runs::of(find_box(stbl, b"stts")?);
+    let mut shift = find_box(stbl, b"ctts").map(Runs::of);
+    let listed = find_box(stbl, b"stss")?.get(8..)?.chunks_exact(4).map(|n| u64::from(be32(n)));
+    listed.map(|n| {
+        let (before, _) = decoded.at(n.checked_sub(1)?)?;
+        let later = shift.as_mut().map_or(Some(0), |s| s.at(n - 1).map(|(_, v)| v))?;
+        Some(((before + later - start) as f64 / scale + delay).max(0.0))
+    }).collect()
+}
+
+fn be32(b: &[u8]) -> u32 {
+    u32::from_be_bytes([b[0], b[1], b[2], b[3]])
+}
+
+/// Units in a second, from `mvhd` or `mdhd`, whose dates before it are longer in version 1.
+fn timescale(b: &[u8]) -> Option<f64> {
+    let at = if *b.first()? == 1 { 20 } else { 12 };
+    Some(f64::from(be32(b.get(at..at + 4)?))).filter(|s| *s > 0.0)
+}
+
+/// Where in its media a track starts, and how many seconds later than the others.
+fn edits(elst: &[u8], movie: f64) -> (i64, f64) {
+    let long = elst.first() == Some(&1);
+    let mut empty = 0;
+    for e in elst.get(8..).unwrap_or_default().chunks_exact(if long { 20 } else { 12 }) {
+        let (length, start) = if long { (u64::from(be32(e)) << 32 | u64::from(be32(&e[4..])), i64::from(be32(&e[8..])) << 32 | i64::from(be32(&e[12..]))) } else { (u64::from(be32(e)), i64::from(be32(&e[4..]) as i32)) };
+        if start >= 0 {
+            return (start, empty as f64 / movie);
+        }
+        empty += length;
+    }
+    (0, 0.0)
+}
+
+/// A table that gives a value for so many frames after each other (`stts`, `ctts`), read forwards.
+struct Runs<'a> {
+    left: std::slice::ChunksExact<'a, u8>,
+    first: u64,
+    count: u64,
+    value: i64,
+    sum: i64,
+}
+
+impl<'a> Runs<'a> {
+    fn of(b: &'a [u8]) -> Self {
+        Runs { left: b.get(8..).unwrap_or_default().chunks_exact(8), first: 0, count: 0, value: 0, sum: 0 }
+    }
+
+    /// The sum of the values before frame `n`, and its own.
+    fn at(&mut self, n: u64) -> Option<(i64, i64)> {
+        while n >= self.first + self.count {
+            self.first += self.count;
+            self.sum += self.count as i64 * self.value;
+            let run = self.left.next()?;
+            (self.count, self.value) = (u64::from(be32(run)), i64::from(be32(&run[4..]) as i32));
+        }
+        Some((self.sum + (n.checked_sub(self.first)?) as i64 * self.value, self.value))
+    }
 }
 
 fn read_moov(f: &mut File, file_len: u64) -> Option<Vec<u8>> {

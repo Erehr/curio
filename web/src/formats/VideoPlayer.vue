@@ -3,7 +3,8 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { S } from '../app/state.js'
 import { toast } from '../app/notify.js'
 import { cantDecode, releaseMedia, thumbOf } from './index.js'
-import { playUrl, playCompatUrl } from '../platform/fileUrls.js'
+import { keyframesUrl, playUrl, playCompatUrl } from '../platform/fileUrls.js'
+import { remote } from '../platform/webBridge.js'
 import { P, loadSiblingSubtitles, resetPlayer, showSubtitle } from './playerState.js'
 import PlayerBar from './PlayerBar.vue'
 import { t } from '../shared/i18n.js'
@@ -95,7 +96,15 @@ function remember(uid = props.item?.uid) {
     // a browser may keep nothing for a page
   }
 }
+// where a jump on the progress bar is quick; from this computer's own disk every place is
+const keys = ref(null)
+async function readKeys() {
+  const id = props.item?.id
+  const got = await fetch(keyframesUrl(id)).then((r) => (r.ok ? r.json() : null)).catch(() => null)
+  if (id === props.item?.id) keys.value = got
+}
 function metadata() {
+  if (remote) readKeys()
   const m = el.value
   if (!m || !resumeAt.value) return
   if (Number.isFinite(m.duration) && resumeAt.value >= m.duration - END_MARGIN) m.currentTime = 0
@@ -117,6 +126,7 @@ function failed() {
 }
 watch(() => props.item?.id, () => {
   retried = false
+  keys.value = null
   resumeAt.value = savedPosition(props.item?.uid)
   baseSrc.value = props.item ? playUrl(props.item.id) : null
   src.value = withResume(baseSrc.value, resumeAt.value)
@@ -161,7 +171,7 @@ onBeforeUnmount(() => {
         <track v-for="s in P.subtitles" :key="s.url" kind="captions" srclang="en" :src="s.url" :label="s.name" />
       </video>
     </div>
-    <PlayerBar :class="{ shown: barShown }" :media="el" :preview-src="baseSrc || undefined" :aspect="item.width && item.height ? item.width / item.height : 16 / 9" />
+    <PlayerBar :class="{ shown: barShown }" :media="el" :preview-src="baseSrc || undefined" :keys="keys" :aspect="item.width && item.height ? item.width / item.height : 16 / 9" />
   </div>
 </template>
 
