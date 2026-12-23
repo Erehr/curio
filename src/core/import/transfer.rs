@@ -56,8 +56,6 @@ pub struct TransferMember {
 
 /// Where the built-in viewers keep bookmarks, reading positions and camera angles. What plugins keep can hold numbers of the library it came from, so it stays behind.
 const VIEWERS: [&str; 2] = ["curio.reader", "curio.models"];
-/// As the viewers' own commands accept.
-const VIEW_LIMIT: usize = 64 << 10;
 
 /// An item or file that didn't arrive, by its place in the package.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -407,8 +405,9 @@ fn taken(db: &Db, paths: &LibraryPaths, item: &TransferItem) -> DbResult<bool> {
     Ok(false)
 }
 
+/// However large: a move deletes what isn't kept here.
 fn keep_views(db: &Db, id: AssetId, views: &BTreeMap<String, serde_json::Value>) -> DbResult<()> {
-    for (name, v) in views.iter().filter(|(name, v)| VIEWERS.contains(&name.as_str()) && v.is_object() && v.to_string().len() <= VIEW_LIMIT) {
+    for (name, v) in views.iter().filter(|(name, v)| VIEWERS.contains(&name.as_str()) && v.is_object()) {
         db.set_plugin_item_data(name, id, Some(v))?;
     }
     Ok(())
