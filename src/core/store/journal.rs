@@ -186,7 +186,7 @@ pub fn replace_with(db: &mut Db, id: AssetId, src: &Path) -> DbResult<()> {
         db.remove_file_op(op.id)?;
         Err(err)
     };
-    if let Err(e) = std::fs::copy(src, &tmp).and_then(|_| std::fs::OpenOptions::new().write(true).open(&tmp)?.sync_all()) {
+    if let Err(e) = crate::core::store::disk::copy_synced(src, &tmp) {
         return abandon(db, e.to_string());
     }
     // from here on recovery finishes the swap rather than dropping the new copy

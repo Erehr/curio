@@ -104,6 +104,29 @@ pub fn link_or_copy(src: &Path, dest: &Path, links: bool) -> io::Result<bool> {
     Ok(false)
 }
 
+/// Copies `src` to `tmp` and waits until the drive holds it.
+pub(super) fn copy_synced(src: &Path, tmp: &Path) -> io::Result<()> {
+    std::fs::copy(src, tmp)?;
+    #[cfg(not(windows))]
+    std::fs::File::open(tmp)?.sync_all()?;
+    // the copy of a read-only file is read-only too, and Windows waits only through a handle that may write
+    #[cfg(windows)]
+    {
+        let own = std::fs::metadata(tmp)?.permissions();
+        let locked = own.readonly();
+        if locked {
+            let mut open = own.clone();
+            open.set_readonly(false);
+            std::fs::set_permissions(tmp, open)?;
+        }
+        std::fs::OpenOptions::new().write(true).open(tmp)?.sync_all()?;
+        if locked {
+            std::fs::set_permissions(tmp, own)?;
+        }
+    }
+    Ok(())
+}
+
 /// Copy through `<dest>.partial-copy`, check size and content hash, then rename into place. Never replaces `dest`.
 pub fn copy_verified(src: &Path, dest: &Path) -> io::Result<()> {
     let tmp = PathBuf::from(format!("{}.partial-copy", dest.display()));
@@ -111,8 +134,7 @@ pub fn copy_verified(src: &Path, dest: &Path) -> io::Result<()> {
         if let Some(p) = dest.parent() {
             std::fs::create_dir_all(p)?;
         }
-        std::fs::copy(src, &tmp)?;
-        std::fs::OpenOptions::new().write(true).open(&tmp)?.sync_all()?;
+        copy_synced(src, &tmp)?;
         let (a, b) = (std::fs::metadata(src)?.len(), std::fs::metadata(&tmp)?.len());
         if a != b || filesystem::content_hash(src)? != filesystem::content_hash(&tmp)? {
             return Err(io::Error::other(format!("the copy of {} doesn't match the original", src.display())));
