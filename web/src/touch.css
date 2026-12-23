@@ -15,6 +15,8 @@ html.phone .filter-zone { padding-inline: calc(var(--pane-pad) - 0.49rem * var(-
 /* with a large Zoom the last buttons go below it, rather than leave the name no room */
 html.phone .top-zone .title-wrap { flex: 1 1 5rem; }
 html.phone .top-zone .title { max-width: none; margin-left: 0.42rem; font-size: 1.2rem; }
+/* the zoom level alone, which opens its steps */
+html.phone .v-zoom > .icon-btn:not(.pct) { display: none; }
 /* one row that scrolls sideways, with what clears it always in reach */
 html.phone .filter-zone .filterbar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
 html.phone .filter-zone .filterbar > * { flex: none; }
