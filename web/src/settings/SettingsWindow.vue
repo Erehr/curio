@@ -204,7 +204,7 @@ function askReset() {
           <div v-if="groupVisible(g)" class="nav-group" :class="{ first: gi === 0 }">{{ $t(`settings.groups.${g.id}`) }}</div>
           <hr v-if="gi > 0 && groupVisible(g)" class="slim-sep" />
           <template v-for="n in g.items" :key="n[0]">
-            <div v-if="!searching || hits[n[0]]" class="nav" :class="{ active: S.dialogs.prefsTab === n[0] }" tabindex="0" role="link" :aria-current="S.dialogs.prefsTab === n[0] ? 'page' : undefined" :aria-label="label(n[0])" v-tooltip.right="slim ? label(n[0]) : undefined" @click="go(n[0])" @keydown.enter.space.prevent="go(n[0])" @keydown.down.prevent="stepNav($event, 1)" @keydown.up.prevent="stepNav($event, -1)">
+            <div v-if="!searching || hits[n[0]]" class="nav" :class="{ active: S.dialogs.prefsTab === n[0] }" tabindex="0" role="link" :autofocus="!S.prefsWindow && S.dialogs.prefsTab === n[0]" :aria-current="S.dialogs.prefsTab === n[0] ? 'page' : undefined" :aria-label="label(n[0])" v-tooltip.right="slim ? label(n[0]) : undefined" @click="go(n[0])" @keydown.enter.space.prevent="go(n[0])" @keydown.down.prevent="stepNav($event, 1)" @keydown.up.prevent="stepNav($event, -1)">
               <AppIcon :name="n[1]" :size="17" />
               <span class="nav-l">{{ label(n[0]) }}</span>
               <span v-if="searching && hits[n[0]]" class="nav-cnt">{{ hits[n[0]] }}</span>
