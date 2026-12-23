@@ -134,8 +134,8 @@ A phone shows the grid or one asset at a time. The button at the start of the to
 |---|---|
 | Open an asset, a subfolder or a tag | Tap it |
 | Select | Hold an asset, then tap others to add or remove them. Slide on without lifting the finger to select everything passed over. The bar at the bottom has the actions for what is selected |
-| Change the size of the cards | Pinch the grid, or use **Size** in the **Display** popover |
-| Zoom a picture | Pinch it, or tap it twice. One finger moves it while it is larger than the screen |
+| Change the size of the cards | Pinch the grid, or use **Size** in the **Display** popover. The page grid of a comic or PDF is pinched too |
+| Zoom a picture, or a page of a comic or PDF | Pinch it. A picture is also zoomed by tapping it twice. One finger moves it while it is larger than the screen |
 | Next or previous asset | Swipe a picture, video or song sideways. Text, books and 3D models have arrows in the toolbar |
 | Turn the page of a book, comic or PDF | Swipe sideways. A page larger than the screen moves with the finger |
 | Close an open asset | Swipe down, or go back |

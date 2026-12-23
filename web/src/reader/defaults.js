@@ -12,6 +12,8 @@ export const MARGINS = [24, 48, 80]
 // a view this narrow gives the text its whole width, and margins that much smaller: the small one ends where the toolbar's icons do
 export const NARROW_PX = 600
 export const NARROW_MARGIN = 0.6
+// and its page grid thumbnails that much smaller, so a phone has three beside each other
+export const NARROW_GRID = 0.5
 export const GAPS = [3, 6, 10]
 export const nearest = (steps, v) => steps.reduce((a, b) => (Math.abs(b - v) < Math.abs(a - v) ? b : a))
 

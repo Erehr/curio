@@ -57,7 +57,7 @@ export class FixedBook extends PagesReading {
       key: (e) => { if (this.key(e) || this.shell.passKey(e)) e.preventDefault() },
       wheel: (e, frame) => this.wheelIn(e, frame),
       click: (e, frame) => this.clickIn(e, frame),
-      finger: this.surface.finger,
+      fingers: this.surface.fingers,
       menu: (p) => this.menu(p, [p]),
     }
     const source = book.pdf ? new PdfSource(book, on) : new FrameSource(book, on)

@@ -2,7 +2,7 @@
 .reader-main { position: absolute; inset: 0; }
 .reader-main[hidden] { display: none; }
 
-.reader-root .surface { position: absolute; inset: 0; overflow: auto; outline: none; overscroll-behavior: contain; }
+.reader-root .surface { position: absolute; inset: 0; overflow: auto; outline: none; overscroll-behavior: contain; touch-action: pan-x pan-y; }
 .reader-root .surface.dragging { cursor: grabbing; }
 .reader-root .strip { position: relative; }
 .reader-root .spread { position: absolute; display: flex; }
@@ -29,7 +29,7 @@
 .reader-root .contents { align-self: start; width: min(50.35rem, 100%); padding: calc(1.12rem * var(--g)); box-sizing: border-box; }
 .reader-root .entry { display: flex; justify-content: space-between; gap: 0.84rem; padding: calc(0.28rem * var(--g)) 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
 
-.reader-root .grid { position: absolute; inset: 0; overflow: auto; outline: none; overscroll-behavior: contain; }
+.reader-root .grid { position: absolute; inset: 0; overflow: auto; outline: none; overscroll-behavior: contain; touch-action: pan-y; }
 .reader-root .grid[hidden], .reader-root .surface[hidden] { display: none; }
 .reader-root .cell { position: absolute; cursor: pointer; border-radius: calc(4px * var(--r)); overflow: hidden; background: color-mix(in srgb, var(--text) 5%, transparent); }
 .reader-root .cell::before { content: attr(data-page); position: absolute; inset: 0; display: grid; place-items: center; color: var(--text-faint); font-size: 0.85rem; }

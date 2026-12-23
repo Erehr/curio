@@ -1,7 +1,8 @@
 // The pages of an archive as thumbnails, in cells, justified rows or columns, as Curio's own grid lays items out: for galleries more than for reading.
 // Only the cells near the view are in the page, each asked for at the size it shows at, nearest first; the pictures far away are let go.
 import { thumbs, sizeToAsk } from './layout.js'
-import { sideways } from './sideways.js'
+import { bookFingers } from './bookFingers.js'
+import { NARROW_GRID, NARROW_PX } from './defaults.js'
 
 const AT_ONCE = 6
 const MOUNTED_SCREENS = 1.5
@@ -13,7 +14,7 @@ const GAP = 8
 const WHEEL_DOUBLING = 500
 
 export class Grid {
-  /** `pictures` gives the pages and their addresses; `onOpen(page)` reads from a page, `onMenu(page, selected)` asks for its menu, `onSelect(count)` hears the selection change, `onSized(size)` a size set with Ctrl + wheel. */
+  /** `pictures` gives the pages and their addresses; `onOpen(page)` reads from a page, `onMenu(page, selected)` asks for its menu, `onSelect(count)` hears the selection change, `onSized(size)` a size set with Ctrl + wheel or two fingers. */
   constructor(host, { pictures, onOpen, onMenu, onSelect, onSized }) {
     this.pictures = pictures
     this.onOpen = onOpen
@@ -34,7 +35,7 @@ export class Grid {
     this.view.addEventListener('scroll', () => this.queueDraw(), { passive: true })
     this.view.addEventListener('wheel', (e) => this.wheel(e), { passive: false })
     this.view.addEventListener('click', (e) => this.click(e))
-    sideways(this.view)
+    bookFingers(this.view, { pinch: (k) => this.sizeTo(this.size * k) })
     this.view.addEventListener('contextmenu', (e) => this.context(e))
     this.ro = new ResizeObserver(() => this.shown && this.layout())
     this.ro.observe(this.view)
@@ -97,7 +98,8 @@ export class Grid {
   layout() {
     const top = this.view.scrollTop
     const ratio = this.box?.total ? top / this.box.total : 0
-    this.box = thumbs(this.pictures.pages.map((p) => p.aspect), { width: this.view.clientWidth, size: this.size, gap: GAP, style: this.style })
+    const width = this.view.clientWidth
+    this.box = thumbs(this.pictures.pages.map((p) => p.aspect), { width, size: this.size * (width < NARROW_PX ? NARROW_GRID : 1), gap: GAP, style: this.style })
     this.strip.style.height = `${this.box.total}px`
     for (const [p, el] of this.cells) this.position(p, el)
     if (this.box.total) this.view.scrollTop = ratio * this.box.total
@@ -294,12 +296,16 @@ export class Grid {
   wheel(e) {
     if (!e.ctrlKey) return
     e.preventDefault()
+    this.sizeTo(this.size * 2 ** (-e.deltaY / WHEEL_DOUBLING))
+  }
+
+  sizeTo(size) {
     const was = this.size
-    if (this.resize(this.size * 2 ** (-e.deltaY / WHEEL_DOUBLING)) !== was) this.onSized?.(this.size)
+    if (this.resize(size) !== was) this.onSized?.(Math.round(this.size))
   }
 
   resize(size) {
-    const next = Math.round(Math.min(SIZE_MAX, Math.max(SIZE_MIN, size)))
+    const next = Math.min(SIZE_MAX, Math.max(SIZE_MIN, size))
     if (next === this.size) return this.size
     this.size = next
     this.layout()

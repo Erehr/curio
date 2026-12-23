@@ -16,7 +16,7 @@
 // The surface decides which pages are filled, the ones needed soonest first, a few at once, and lets them go again past a memory budget, furthest first.
 import { S } from '../app/state.js'
 import { WheelTurns } from './wheel.js'
-import { sideways } from './sideways.js'
+import { bookFingers } from './bookFingers.js'
 import { spreads, spreadOfPage, column, pageWidth, rowAt, rowsIn, pageAnchor, scrollForPage } from './layout.js'
 
 const AT_ONCE = 4
@@ -34,6 +34,8 @@ const ZOOM_LEAD = 2
 // as in Curio's viewer: this much wheel or this many pixels of a right-button drag doubles the size
 const WHEEL_DOUBLING = 500
 const DRAG_DOUBLING_PX = 160
+// a finger lifted this soon after a pinch was part of it, and no tap
+const PINCHED_MS = 350
 // text to select and links in a filled page take the pointer themselves; anywhere else a drag pans and a click turns the page
 const OWN_POINTER = '.textLayer :is(span, br), .annotationLayer a'
 
@@ -57,16 +59,19 @@ export class Surface {
     this.view.addEventListener('wheel', (e) => this.wheel(e), { passive: false })
     this.view.addEventListener('pointerdown', (e) => this.down(e))
     // a swipe turns a page no wider than the view, as in a book of text; one zoomed in moves under the finger and stops at its edge
-    const turns = () => !this.opts.continuous && this.stripW <= this.W
-    this.finger = {
+    this.fingers = {
       free: (dx) => (dx > 0 ? this.view.scrollLeft <= 1 : this.view.scrollLeft >= this.stripW - this.W - 1),
-      move: (dx) => turns() && (this.strip.style.transform = `translateX(${dx}px)`),
-      end: (dx) => {
-        this.strip.style.transform = ''
-        if (dx && turns()) this.turn(dx < 0 !== this.opts.rtl ? 1 : -1)
+      turn: (dx) => !this.opts.continuous && this.stripW <= this.W && this.turn(dx < 0 !== this.opts.rtl ? 1 : -1),
+      pinch: (k, x, y, dx, dy) => {
+        const r = this.view.getBoundingClientRect()
+        this.pinched = performance.now()
+        // no smaller than the page fits, unless it was already
+        this.setZoom(Math.max(Math.min(1, this.zoom), this.zoom * k), x - r.left, y - r.top)
+        this.view.scrollLeft -= dx
+        this.view.scrollTop -= dy
       },
     }
-    sideways(this.view, this.finger)
+    bookFingers(this.view, this.fingers)
     this.view.addEventListener('contextmenu', (e) => e.preventDefault())
     this.view.addEventListener('dblclick', (e) => e.target.closest?.(OWN_POINTER) || this.setZoom(1))
     this.ro = new ResizeObserver(() => this.relayout())
@@ -629,7 +634,7 @@ export class Surface {
         const pg = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('.pg')
         if (pg) this.onMenu?.(Number(pg.dataset.page) - 1)
       }
-      if (!moved && e.button === 0 && !this.opts.continuous && !selecting && ev.type !== 'pointercancel') {
+      if (!moved && e.button === 0 && !this.opts.continuous && !selecting && ev.type !== 'pointercancel' && performance.now() - (this.pinched || -Infinity) > PINCHED_MS) {
         const left = ev.clientX - r.left < r.width / 2
         this.turn(left !== this.opts.rtl ? -1 : 1)
       }

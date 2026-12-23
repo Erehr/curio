@@ -2,7 +2,7 @@
 // One of the reader's readings (reader.js): the shell hands it the item and its kept state; it answers with the toolbar, the side strip's lists, keys and the place to keep.
 import { S } from '../app/state.js'
 import { WheelTurns } from './wheel.js'
-import { sideways } from './sideways.js'
+import { bookFingers } from './bookFingers.js'
 import { FlowView } from './flow.js'
 import { layoutOptions } from './pages.js'
 import { MARGINS, GAPS, NARROW_MARGIN, NARROW_PX, nearest } from './defaults.js'
@@ -210,7 +210,7 @@ export class Books {
     const view = this.scrolled ? new FlowView() : document.createElement('foliate-view')
     this.el.replaceChildren(view.node ?? view)
     // the view for turned pages has its own swipes
-    if (this.scrolled) sideways(view.node)
+    if (this.scrolled) bookFingers(view.node)
     this.view = view
     view.addEventListener('relocate', (e) => view === this.view && this.relocated(e.detail))
     view.addEventListener('load', (e) => view === this.view && this.loaded(e.detail))
@@ -379,7 +379,7 @@ export class Books {
     doc.addEventListener('keydown', (e) => {
       if (this.key(e) || this.shell.passKey(e)) e.preventDefault()
     })
-    if (this.scrolled) sideways(doc)
+    if (this.scrolled) bookFingers(doc)
     const frame = doc.defaultView?.frameElement
     // the page's own listeners (menus placed at the pointer, closed by a press) hear the pointer over the book's frames too
     const pass = (e) => {
