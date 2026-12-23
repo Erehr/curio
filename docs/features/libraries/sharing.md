@@ -1,6 +1,6 @@
 # Other devices
 
-Open libraries of this computer in a browser on your phone, tablet or another computer, or in Curio on another computer. The library stays where it is: the other device shows Curio's own window, reads thumbnails and files as it needs them and sends edits and new files back. Every open window follows a change within a moment, on this computer and on the others.
+Open libraries of this computer in a browser on your phone, tablet or another computer, in the [Android app](android.md) or in Curio on another computer. The library stays where it is: the other device shows Curio's own window, reads thumbnails and files as it needs them and sends edits and new files back. Every open window follows a change within a moment, on this computer and on the others.
 
 Sharing is off until you turn it on. While it is off, Curio listens for nothing.
 
@@ -22,7 +22,7 @@ Devices connect only while Curio is running. Turn on **Start with system** to ha
 ## Add a device
 
 1. Choose **Add device** in **Settings › Sharing**.
-2. Scan the QR code with the device's camera, or open the address shown in its browser and type the six-digit code.
+2. Scan the QR code with the device's camera, or open the address shown in its browser and type the six-digit code. An Android device asks first whether to sign in with the browser or use the [Android app](android.md).
 
 The code and the link are valid for five minutes and for one device. After five wrong codes the code stops working, while the link and its QR code stay valid. With one library shared the device goes straight to it, otherwise it shows the list.
 

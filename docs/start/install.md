@@ -53,6 +53,10 @@ Unlike Windows and macOS, Linux packages do not bundle FFmpeg. Media probing, th
 
 `curio-server` keeps libraries on a home server or NAS for your other devices, as a container or a service. See [Server](../features/libraries/server.md).
 
+## Android
+
+The app opens the libraries of your computers and sends files to them. It keeps none itself. See [Android app](../features/libraries/android.md).
+
 ## macOS
 
 Curio is primarily developed and tested on Windows and Linux. macOS `.dmg` builds are available for Apple Silicon and Intel, ad-hoc signed and not notarized with Apple. They bundle FFmpeg in `Curio.app/Contents/Resources/resources/ffmpeg/`.

@@ -27,6 +27,7 @@ nav = [
       { "Transfers" = "features/libraries/transfers.md" },
       { "Windows" = "features/libraries/windows.md" },
       { "Other devices" = "features/libraries/sharing.md" },
+      { "Android app" = "features/libraries/android.md" },
       { "Server" = "features/libraries/server.md" },
       { "Backup" = "features/libraries/backup.md" },
     ] },
