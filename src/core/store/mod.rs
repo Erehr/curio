@@ -448,7 +448,7 @@ pub fn copy_in(src: &Path, dest: &Path) -> io::Result<()> {
         std::fs::create_dir_all(p)?;
     }
     let tmp = PathBuf::from(format!("{}.partial", dest.display()));
-    let res = std::fs::copy(src, &tmp).and_then(|_| rename_no_clobber(&tmp, dest));
+    let res = disk::copy_dated(src, &tmp).and_then(|_| rename_no_clobber(&tmp, dest));
     if res.is_err() {
         let _ = std::fs::remove_file(&tmp);
     }

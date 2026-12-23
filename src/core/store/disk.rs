@@ -104,9 +104,20 @@ pub fn link_or_copy(src: &Path, dest: &Path, links: bool) -> io::Result<bool> {
     Ok(false)
 }
 
+/// Copies a file with the date it was changed, which `std::fs::copy` leaves out on Linux.
+pub fn copy_dated(src: &Path, dest: &Path) -> io::Result<()> {
+    std::fs::copy(src, dest)?;
+    #[cfg(target_os = "linux")]
+    if let Ok(changed) = std::fs::metadata(src).and_then(|m| m.modified()) {
+        // a filesystem that takes no dates still takes the file
+        let _ = std::fs::File::open(dest).and_then(|f| f.set_modified(changed));
+    }
+    Ok(())
+}
+
 /// Copies `src` to `tmp` and waits until the drive holds it.
 pub(super) fn copy_synced(src: &Path, tmp: &Path) -> io::Result<()> {
-    std::fs::copy(src, tmp)?;
+    copy_dated(src, tmp)?;
     #[cfg(not(windows))]
     std::fs::File::open(tmp)?.sync_all()?;
     // the copy of a read-only file is read-only too, and Windows waits only through a handle that may write
@@ -164,7 +175,7 @@ pub fn copy_no_clobber(src: &Path, dest: &Path, numbered: impl Fn(usize) -> Stri
         std::fs::create_dir_all(parent)?;
     }
     let tmp = dest.with_file_name(format!(".{:016x}.partial-copy", fastrand::u64(..)));
-    let copied = std::fs::copy(src, &tmp).and_then(|_| {
+    let copied = copy_dated(src, &tmp).and_then(|_| {
         let mut target = dest.to_path_buf();
         let mut n = 1;
         loop {
