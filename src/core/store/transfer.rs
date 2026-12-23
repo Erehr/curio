@@ -115,8 +115,13 @@ pub fn move_item(db: &mut Db, asset: AssetId, to_root: i64, to_rel: &str, mode: 
     }
     let a = db.asset(asset)?.ok_or("no such item")?;
     let src = PathBuf::from(&a.abs_path);
-    let dst = abs_in(db, to_root, to_rel)?;
+    let to = db.root(to_root).ok_or_else(|| format!("no location {to_root}"))?;
+    let dst = filesystem::db_to_abs(&to.path, to_rel);
     let st = filesystem::stat(&src).map_err(|_| format!("{} is missing", a.name))?;
+    // its folders would be made where the drive belongs, and the file hidden once the drive is back
+    if db.root_away(&to) {
+        return Err(format!("{} wasn't moved because {} is offline.", a.name, label_of(&to)));
+    }
     let detail = Detail { to_root, folder, copy: mode != Mode::Move, name: name.to_string() };
     let mut op = FileOp {
         kind: "item_move".into(),
@@ -412,6 +417,15 @@ fn label_of(r: &Root) -> &str {
     if r.label.is_empty() { &r.path } else { &r.label }
 }
 
+/// A location to make folders in, which must be there: where its drive belongs they would be hidden once it is back.
+fn require_present(db: &Db, root_id: i64) -> DbResult<Root> {
+    let r = require_organize(db, root_id)?;
+    if db.root_away(&r) {
+        return Err(format!("{} is offline. Connect its drive and try again.", label_of(&r)));
+    }
+    Ok(r)
+}
+
 fn clean_dir_name(raw: &str) -> DbResult<String> {
     let trimmed = raw.trim();
     if trimmed.is_empty() || trimmed == "." || trimmed == ".." || trimmed.contains('/') || trimmed.contains('\\') || trimmed.contains('\0') {
@@ -471,7 +485,7 @@ fn rewrite_dir_rows(db: &mut Db, from_root: i64, from_rel: &str, to_root: i64, t
 
 /// Create a new subfolder inside a Full-access location on disk and record it in `root_dirs`.
 pub fn create_dir(db: &mut Db, root_id: i64, parent: &str, name: &str) -> DbResult<String> {
-    let root = require_organize(db, root_id)?;
+    let root = require_present(db, root_id)?;
     let clean = clean_dir_name(name)?;
     let rel = join(parent.trim_matches('/'), &clean);
     let abs = filesystem::db_to_abs(&root.path, &rel);
@@ -564,7 +578,7 @@ fn prune_empty_under(root_path: &Path, dir: &Path) -> Vec<String> {
 /// Move a subfolder within a Full-access location or across two Full-access locations.
 pub fn move_dir(db: &mut Db, from_root: i64, from_rel: &str, to_root: i64, to_parent: &str, style: SuffixStyle) -> DbResult<(String, Vec<AssetId>, Vec<String>)> {
     let src_root = require_organize(db, from_root)?;
-    let dst_root = require_organize(db, to_root)?;
+    let dst_root = require_present(db, to_root)?;
     let from_rel = from_rel.trim_matches('/');
     let to_parent = to_parent.trim_matches('/');
     if from_rel.is_empty() {
@@ -616,6 +630,10 @@ pub fn move_dir(db: &mut Db, from_root: i64, from_rel: &str, to_root: i64, to_pa
             let mut moved = Vec::new();
             let mut problems = Vec::new();
             for (id, rel) in items {
+                if db.root_away(&dst_root) {
+                    problems.push(format!("The rest of \"{name}\" wasn't moved because {} is offline.", label_of(&dst_root)));
+                    break;
+                }
                 let sub = parent_of(&rel).strip_prefix(&prefix).unwrap_or("");
                 let target_dir = filesystem::db_to_abs(&dst_root.path, &join(&to_rel, sub));
                 let _ = std::fs::create_dir_all(&target_dir);
@@ -716,7 +734,7 @@ pub fn location_dir_to_library(db: &mut Db, paths: &LibraryPaths, from_root: i64
 
 /// Move a Library folder (and its subfolders) onto disk inside a Full-access location, keeping other library-folder links intact and removing source library folders once all their items moved.
 pub fn library_folder_to_location(db: &mut Db, folder_id: i64, to_root: i64, to_parent: &str, style: SuffixStyle) -> DbResult<(String, Outcome, bool)> {
-    let dst_root = require_organize(db, to_root)?;
+    let dst_root = require_present(db, to_root)?;
     let folders = db.folders()?;
     let root_folder = folders.iter().find(|f| f.id == folder_id).ok_or("no such folder")?.clone();
     // collect subtree in parent-before-child order

@@ -71,7 +71,7 @@ Curio checks each location's storage volume and labels special drive types under
 
 Every `30` seconds, Curio checks whether enabled locations went offline or came back online:
 
-- **Disconnected drive or share**: Curio marks the location **Offline**, pauses its watcher and sets its assets to **Offline** instead of **Missing**. Tags, ratings, thumbnails and metadata stay visible.
+- **Disconnected drive or share**: Curio marks the location **Offline**, pauses its watcher and sets its assets to **Offline** instead of **Missing**. Tags, ratings, thumbnails and metadata stay visible. Files can't be moved into the location, and its folders can't be created or deleted, until it is back.
 - **Empty mount point**: If a mount point exists on disk as an empty directory where files were previously indexed, Curio treats it as **Offline** instead of marking its files deleted.
 - **Reconnecting**: When the drive or share becomes readable again, Curio reconciles the location, restores its assets to normal status and resumes watching.
 
