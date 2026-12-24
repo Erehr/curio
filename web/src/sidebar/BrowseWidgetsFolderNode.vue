@@ -127,8 +127,9 @@ function click(e) {
   }
   sideClick(e, 'folder', props.folder.id, visibleFolderOrder())
 }
-function dbl() {
-  if (shownChildren.value.length) open[props.folder.id] = !open[props.folder.id]
+function dbl(e) {
+  // its two presses did it already
+  if (shownChildren.value.length && !e.target.closest('.caret')) open[props.folder.id] = !open[props.folder.id]
 }
 async function finishRename() {
   const name = (renaming.value || '').trim()
