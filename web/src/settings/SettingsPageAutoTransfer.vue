@@ -70,7 +70,7 @@ const HELD = {
 }
 const heldText = (h, e) => (HELD[h.reason] || HELD.failed)(h, e)
 const names = (h) => h.names.join(', ') + (h.count > h.names.length ? ` ${t('settings.autoTransfer.held.more', { count: number(h.count - h.names.length) })}` : '')
-const answer = (e, h, goes, dropFields = []) => op('answer', { id: e.id, reason: h.reason, goes, dropFields })
+const answer = (e, h, goes, dropFields = []) => op('answer', { id: e.id, asks: h.asks, goes, dropFields })
 function go(e, h) {
   if (h.reason !== 'fields') return answer(e, h, true)
   S.dialogs.confirm = {

@@ -54,7 +54,7 @@ Each entry shows the last transfer, how many assets are waiting and why. Some ne
 - The other library has the same file with different details.
 - The asset changed during the transfer, or the transfer failed.
 
-**Try again** or **Move without values** transfers them, and **Skip** excludes them permanently. Other assets are transferred meanwhile.
+**Try again** or **Move without values** transfers them, and **Skip** excludes them permanently. Your answer applies only to the assets in the list. Other assets are transferred meanwhile.
 
 If the folder, location or smart folder of an entry is deleted, the entry stops until you choose another. Renaming one has no effect on it.
 

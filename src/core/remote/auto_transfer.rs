@@ -307,6 +307,16 @@ struct Held {
     /// The fields the other library lacks.
     fields: Vec<String>,
     error: Option<ApiError>,
+    /// All of them, of which a window only gets `asks`.
+    uids: Vec<String>,
+    /// Stands for these assets and fields, so that an answer counts for what the person was shown.
+    asks: String,
+}
+
+impl Held {
+    fn asks(&self) -> String {
+        blake3::hash(json!([self.reason, self.fields, self.uids]).to_string().as_bytes()).to_hex()[..16].to_string()
+    }
 }
 
 /// `<id>.json`, written by the process that runs the entry for all to read.
@@ -635,6 +645,7 @@ fn sort_out(uids: &[String], memory: &Memory, live: &mut Live, status: &mut Stat
                 });
                 let held = &mut status.held[at];
                 held.count += 1;
+                held.uids.push(uid.clone());
                 if held.names.len() < NAMES {
                     held.names.push(name.clone());
                 }
@@ -647,6 +658,7 @@ fn sort_out(uids: &[String], memory: &Memory, live: &mut Live, status: &mut Stat
             Some(_) => {}
         }
     }
+    status.held.iter_mut().for_each(|h| h.asks = h.asks());
 }
 
 /// Notes that what was there before the entry doesn't go.
@@ -691,8 +703,8 @@ pub(crate) enum Asked {
     Remove { id: String },
     Switch { id: String, on: bool },
     Run { id: String },
-    /// What the person decided about the assets that wait for one reason (`Held::reason`).
-    Answer { id: String, reason: String, goes: bool, #[serde(default)] drop_fields: Vec<String> },
+    /// What the person decided about the assets of one question (`Held::asks`).
+    Answer { id: String, asks: String, goes: bool, #[serde(default)] drop_fields: Vec<String> },
     /// The lists of the sidebar of a library, to choose from.
     Sidebar { library: PathBuf },
 }
@@ -711,11 +723,14 @@ pub(crate) async fn asked(what: Asked) -> Result<Value, ApiError> {
             }
             Asked::Switch { id, on } => change_one(&id, |e| e.on = on)?,
             Asked::Run { id } => change_one(&id, |e| e.asked = now_ms())?,
-            Asked::Answer { id, reason, goes, drop_fields } => {
+            Asked::Answer { id, asks, goes, drop_fields } => {
                 // it may be gone meanwhile
                 if let Some(e) = load()?.into_iter().find(|e| e.id == id) {
-                    let waits = Memory::read(&id, &e.to.library)?.of.into_iter().filter(|(_, l)| matches!(l, Line::Kept { why, .. } if why.reason == reason));
-                    let lines: Vec<Line> = waits.map(|(uid, _)| if goes { Line::Goes { uid, drop_fields: drop_fields.clone() } } else { Line::Done(uid) }).collect();
+                    let held = Status::read(&id)?.held.into_iter().find(|h| h.asks == asks);
+                    let held = held.ok_or_else(|| said("changed", "errors.autoTransfer.asksOther", Value::Null, "The assets that need a decision have changed. Check the list again.".into()))?;
+                    let memory = Memory::read(&id, &e.to.library)?.of;
+                    let waits = held.uids.into_iter().filter(|uid| matches!(memory.get(uid), Some(Line::Kept { why, .. }) if why.reason == held.reason));
+                    let lines: Vec<Line> = waits.map(|uid| if goes { Line::Goes { uid, drop_fields: drop_fields.clone() } } else { Line::Done(uid) }).collect();
                     remember(&id, &e.to.library, &lines)?;
                 }
                 change_one(&id, |e| e.asked = now_ms())?
@@ -737,6 +752,7 @@ fn shown(entries: Vec<Entry>) -> Value {
         if let Some((_, run)) = runs.iter().find(|(id, r)| *id == e.id && !r.is_over()) {
             status.goes(run);
         }
+        status.held.iter_mut().for_each(|h| h.uids.clear());
         let mut v = json!(e);
         for (side, s) in [("from", &e.from), ("to", &e.to)] {
             if let Some(path) = s.path() {
