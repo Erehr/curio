@@ -144,4 +144,4 @@ To preview the documentation locally, install Zensical (`pip install zensical`) 
 
 ## Credits and License
 
-Curio is free software under the **GNU General Public License v3.0** ([LICENSE](LICENSE)). See [LICENSING.md](LICENSING.md) for bundled third-party components and licenses. Each release also includes `Curio-<version>-ffmpeg-source.tar` with the bundled FFmpeg build details and corresponding source.
+Curio is free software under the **GNU General Public License v3.0** ([LICENSE](LICENSE)). See [LICENSING.md](LICENSING.md) for bundled third-party components and licenses. Each release also includes `Curio-<version>-ffmpeg-source.tar` with the source of the bundled FFmpeg and the script that builds it.

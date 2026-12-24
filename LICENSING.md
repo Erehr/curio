@@ -12,9 +12,9 @@ The GNU GPL version 3 is in [LICENSE](LICENSE); if it is missing, see https://ww
 
 Dependencies, vendored components and reference projects keep their own licenses and notices. Among those shipped with Curio:
 
-- FFmpeg on Windows (`resources/ffmpeg/`, with its `LICENSE.txt`): FFmpeg (https://ffmpeg.org) in BtbN's GPL build with shared libraries (https://github.com/BtbN/FFmpeg-Builds), the newest release build when Curio was built, under the GPL version 3. It is a separate program Curio runs, and plugins may run it too.
-- FFmpeg on macOS (`resources/ffmpeg/` in the app's `Contents/Resources`): FFmpeg (https://ffmpeg.org) in Martin Riedl's static GPL builds (https://ffmpeg.martin-riedl.de), the newest release build when Curio was built, under the GPL version 3. It is a separate program Curio runs, and plugins may run it too.
-- The release carrying a Windows or macOS download also carries `Curio-<version>-ffmpeg-source.tar`: which FFmpeg builds it bundles, with their addresses and SHA-256, FFmpeg's corresponding source for each, and the list of libraries each build compiles in. `ffmpeg -version` in `resources/ffmpeg/` names the version a copy carries.
+- FFmpeg (https://ffmpeg.org) on Windows (`resources/ffmpeg/`) and macOS (`resources/ffmpeg/` in the app's `Contents/Resources`), under the GPL version 3. Curio builds it from unchanged sources with `ffmpeg/build.sh`, which leaves out most of what FFmpeg can write. It is a separate program Curio runs, and plugins may run it too.
+- Compiled into that FFmpeg: x264 (GPL version 2 or later), LAME (LGPL), dav1d (BSD 2-clause), Opus, libjxl, Highway and skcms (BSD 3-clause), Brotli and libxml2 (MIT) and, on Windows, zlib (zlib license). `ffmpeg/sources.txt` has their versions, addresses and SHA-256, and `LICENSE.txt` beside the programs has their terms.
+- The release carrying a Windows or macOS download also carries `Curio-<version>-ffmpeg-source.tar`: the complete source of that FFmpeg and its libraries, and the script that builds it.
 - Vue, OpenVue and Tabler Icons (MIT) in the window.
 - pdf.js (Apache-2.0) and foliate-js (MIT, Readest fork) in `web/public/vendor/` for the built-in PDF and ebook reader.
 - three.js (MIT), Draco (Apache-2.0), meshoptimizer (MIT) and fflate (MIT) in `web/public/vendor/three/` for the built-in 3D model viewer and thumbnails.

@@ -1,6 +1,7 @@
 # Every download, built from a tag (v*) or by hand: macOS .dmg for Apple Silicon and Intel (ad-hoc signed, not notarized), the Windows installer and portable zip, the Linux .deb, .rpm, AppImage and server, and the Android .apk.
 # A tag also drafts its GitHub release, with notes from the typed commit titles since the previous tag and the source of the FFmpeg the downloads carry.
-# FFmpeg is each publisher's newest release build, checked against the SHA-256 it publishes: BtbN's GPL shared build on Windows, Martin Riedl's static GPL builds on macOS; the Linux packages use the distribution's.
+# The Windows and macOS downloads carry an FFmpeg built here by ffmpeg/build.sh, kept in the cache until its script or a source changes; the Linux packages use the distribution's.
+# A tag finds what a run on main put in the cache, not what another tag did.
 # Run by hand, it can build one platform alone, which saves the private repository's minutes (macOS counts ten times); compiled dependencies are cached between runs.
 name: release
 
@@ -22,6 +23,8 @@ permissions:
 env:
   TAURI_CLI: "@tauri-apps/cli@2"
   CARGO_PROFILE_RELEASE_INCREMENTAL: "false"
+  # a smaller program for a slower build, which only the downloads need
+  CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "1"
 
 jobs:
   version:
@@ -45,8 +48,8 @@ jobs:
           PICKED: ${{ inputs.platforms || 'all' }}
           ANDROID_KEY: ${{ secrets.ANDROID_KEYSTORE != '' }}
         run: |
-          arm='{"runner":"macos-latest","target":"aarch64-apple-darwin","arch":"ARM64","ffmpeg":"arm64"}'
-          intel='{"runner":"macos-15-intel","target":"x86_64-apple-darwin","arch":"X64","ffmpeg":"amd64"}'
+          arm='{"runner":"macos-latest","target":"aarch64-apple-darwin","arch":"ARM64"}'
+          intel='{"runner":"macos-15-intel","target":"x86_64-apple-darwin","arch":"X64"}'
           case "$PICKED" in
             all|macos) macs="[$arm,$intel]" ;;
             macos-arm) macs="[$arm]" ;;
@@ -85,35 +88,30 @@ jobs:
           key: ${{ matrix.target }}
           cache-on-failure: true
 
-      - name: FFmpeg, the newest release build
+      - name: FFmpeg from an earlier run
+        id: ffmpeg
+        uses: actions/cache/restore@v6
+        with:
+          path: target/ffmpeg
+          key: ffmpeg-macos-${{ matrix.arch }}-${{ hashFiles('ffmpeg/**', 'tauri.macos.conf.json') }}
+
+      - name: FFmpeg
+        if: steps.ffmpeg.outputs.cache-hit != 'true'
         run: |
-          mkdir -p target/ffmpeg
-          : > target/ffmpeg-build.txt
-          for p in ffmpeg ffprobe; do
-            # the address of the newest release build; the redirect sometimes answers 404 at first
-            url=$(curl -fsS --retry 5 --retry-all-errors -o /dev/null -w '%{redirect_url}' "https://ffmpeg.martin-riedl.de/redirect/latest/macos/${{ matrix.ffmpeg }}/release/$p.zip")
-            [ -n "$url" ] || { echo "::error::No latest release build of $p"; exit 1; }
-            curl -fsSL --retry 5 --retry-all-errors -o "$p.zip" "$url"
-            want=$(curl -fsSL --retry 5 --retry-all-errors "$url.sha256" | awk '{print $1}')
-            got=$(shasum -a 256 "$p.zip" | awk '{print $1}')
-            [ "$want" = "$got" ] || { echo "::error::$p.zip doesn't match its published SHA-256"; exit 1; }
-            unzip -q -o "$p.zip" -d target/ffmpeg
-            echo "$url $got" >> target/ffmpeg-build.txt
-          done
-          # the libraries this build compiles in, with their versions
-          curl -fsSL --retry 5 --retry-all-errors -o target/ffmpeg-versions.txt "${url%/*}/versions.txt"
-          chmod +x target/ffmpeg/ffmpeg target/ffmpeg/ffprobe
-          # a program built for a newer macOS than the app claims would fail on the oldest Macs it installs on
-          need=$(node -p "require('./tauri.macos.conf.json').bundle.macOS.minimumSystemVersion")
-          for f in target/ffmpeg/*; do
-            min=$(vtool -show-build "$f" | awk '/minos/ {print $2; exit}')
-            [ "$(printf '%s\n%s\n' "$need" "$min" | sort -V | tail -1)" = "$need" ] || { echo "::error::$f needs macOS $min, the app claims $need"; exit 1; }
-          done
-          # the app's signature seals Resources without signing the programs in it, and an Apple Silicon Mac won't run an unsigned one
-          for f in target/ffmpeg/*; do
-            codesign --verify "$f" 2>/dev/null || codesign --force --sign - "$f"
-          done
-          target/ffmpeg/ffmpeg -hide_banner -version | head -1 | tee -a target/ffmpeg-build.txt
+          # the runner has the other tools; Homebrew's meson needs its Python, which it no longer has ready for Intel
+          brew install --quiet nasm
+          pipx install meson
+          bash ffmpeg/build.sh macos target/ffmpeg
+
+      - uses: actions/cache/save@v6
+        if: steps.ffmpeg.outputs.cache-hit != 'true'
+        with:
+          path: target/ffmpeg
+          key: ${{ steps.ffmpeg.outputs.cache-primary-key }}
+
+      - name: FFmpeg runs
+        run: |
+          bash ffmpeg/build.sh check target/ffmpeg
           echo '{ "bundle": { "resources": { "target/ffmpeg/*": "resources/ffmpeg" } } }' > target/ffmpeg.conf.json
 
       - name: The window's packages
@@ -143,15 +141,41 @@ jobs:
           name: curio-macos-${{ matrix.arch }}
           path: target/${{ matrix.target }}/release/bundle/dmg/*.dmg
 
+  # Windows' FFmpeg is made on Linux, where its compiler and what builds the libraries are packages
+  ffmpeg:
+    needs: version
+    if: needs.version.outputs.windows == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: FFmpeg from an earlier run
+        id: ffmpeg
+        uses: actions/cache/restore@v6
+        with:
+          path: target/ffmpeg
+          key: ffmpeg-windows-${{ hashFiles('ffmpeg/**') }}
+
+      - name: FFmpeg
+        if: steps.ffmpeg.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends g++-mingw-w64-x86-64-posix nasm meson ninja-build cmake pkg-config
+          bash ffmpeg/build.sh windows target/ffmpeg
+
+      - uses: actions/cache/save@v6
+        if: steps.ffmpeg.outputs.cache-hit != 'true'
+        with:
+          path: target/ffmpeg
+          key: ${{ steps.ffmpeg.outputs.cache-primary-key }}
+
       - uses: actions/upload-artifact@v7
         with:
-          name: ffmpeg-macos-${{ matrix.arch }}
-          path: |
-            target/ffmpeg-build.txt
-            target/ffmpeg-versions.txt
+          name: ffmpeg-windows
+          path: target/ffmpeg
 
   windows:
-    needs: version
+    needs: [version, ffmpeg]
     if: needs.version.outputs.windows == 'true'
     runs-on: windows-latest
     defaults:
@@ -172,23 +196,14 @@ jobs:
         with:
           cache-on-failure: true
 
-      - name: FFmpeg, the newest release build
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: ffmpeg-windows
+          path: target/ffmpeg
+
+      - name: FFmpeg runs
         run: |
-          # BtbN's "latest" release holds a build of each release branch's newest commit; the highest branch is the newest release
-          name=$(gh release view latest -R BtbN/FFmpeg-Builds --json assets --jq '.assets[].name' | grep -E '^ffmpeg-n[0-9.]+-latest-win64-gpl-shared-[0-9.]+\.zip$' | sort -V | tail -1)
-          [ -n "$name" ] || { echo "::error::No release build of FFmpeg for Windows in BtbN's latest release"; exit 1; }
-          gh release download latest -R BtbN/FFmpeg-Builds -p "$name" -p checksums.sha256
-          want=$(awk -v n="$name" '$2 == n || $2 == "*" n {print $1}' checksums.sha256)
-          got=$(sha256sum "$name" | awk '{print $1}')
-          [ -n "$want" ] && [ "$want" = "$got" ] || { echo "::error::$name doesn't match its published SHA-256"; exit 1; }
-          7z x -y -offmpeg-unpacked "$name" > /dev/null
-          top="ffmpeg-unpacked/${name%.zip}"
-          mkdir -p target/ffmpeg
-          cp "$top"/bin/ffmpeg.exe "$top"/bin/ffprobe.exe "$top"/bin/*.dll "$top"/LICENSE.txt target/ffmpeg/
-          echo "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/$name $got" > target/ffmpeg-build.txt
-          target/ffmpeg/ffmpeg.exe -hide_banner -version | head -1 | tee -a target/ffmpeg-build.txt
+          bash ffmpeg/build.sh check target/ffmpeg
           echo '{ "bundle": { "resources": { "target/ffmpeg/*": "resources/ffmpeg" } } }' > target/ffmpeg.conf.json
 
       - name: The window's packages
@@ -230,11 +245,6 @@ jobs:
           path: |
             target/release/bundle/nsis/*-setup.exe
             target/portable/*.zip
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: ffmpeg-windows
-          path: target/ffmpeg-build.txt
 
   linux:
     needs: version
@@ -389,50 +399,21 @@ jobs:
           find dist -mindepth 1 -type d -empty -delete
           ls -l dist
 
-      - uses: actions/download-artifact@v8
-        with:
-          pattern: ffmpeg-*
-          path: ffmpeg-builds
-
-      # GPL-3.0: the source of the FFmpeg each download carries, beside them in the release
+      # GPL-3.0: the source of the FFmpeg the downloads carry, beside them in the release
       - name: FFmpeg's source
         run: |
           version=${GITHUB_REF_NAME#v}
           out="Curio-$version-ffmpeg-source"
           mkdir -p "$out"
-          {
-            echo "# The FFmpeg in Curio $version"
-            echo
-            echo "The Windows and macOS downloads carry FFmpeg as a separate program, under the GPL version 3 (LICENSING.md). These are the builds they carry, as published, and FFmpeg's source for each."
-            echo "The libraries each build compiles in, and their versions, are named by its publisher: BtbN's build scripts at https://github.com/BtbN/FFmpeg-Builds (each release names the commit it was built from), Martin Riedl's at https://git.martin-riedl.de/ffmpeg/build-script (each build's versions.txt is copied here beside its source)."
-            echo
-          } > "$out/README.md"
-          for f in ffmpeg-builds/*/ffmpeg-build.txt; do
-            platform=$(basename "$(dirname "$f")")
-            line=$(grep '^ffmpeg version' "$f")
-            echo "## ${platform#ffmpeg-}" >> "$out/README.md"
-            echo >> "$out/README.md"
-            grep -v '^ffmpeg version' "$f" | sed 's/^\(.*\) \(.*\)$/- \1 (SHA-256 \2)/' >> "$out/README.md"
-            echo "- $line" >> "$out/README.md"
-            # a build from a commit names it after -g, a release build its number
-            commit=$(echo "$line" | sed -n 's/^ffmpeg version [^ ]*-g\([0-9a-f]\{7,\}\).*/\1/p')
-            number=$(echo "$line" | sed -n 's/^ffmpeg version n\{0,1\}\([0-9][0-9.]*\).*/\1/p')
-            if [ -n "$commit" ]; then
-              src="ffmpeg-$commit.tar.gz"
-              [ -e "$out/$src" ] || curl -fsSL --retry 5 -o "$out/$src" "https://github.com/FFmpeg/FFmpeg/archive/$commit.tar.gz"
-            elif [ -n "$number" ]; then
-              src="ffmpeg-$number.tar.xz"
-              [ -e "$out/$src" ] || curl -fsSL --retry 5 -o "$out/$src" "https://ffmpeg.org/releases/$src"
-            else
-              echo "::error::Can't tell FFmpeg's source from: $line"; exit 1
-            fi
-            echo "- Source: $src" >> "$out/README.md"
-            if [ -e "$(dirname "$f")/ffmpeg-versions.txt" ]; then
-              cp "$(dirname "$f")/ffmpeg-versions.txt" "$out/${platform#ffmpeg-}-versions.txt"
-              echo "- The libraries compiled in: ${platform#ffmpeg-}-versions.txt" >> "$out/README.md"
-            fi
-            echo >> "$out/README.md"
-          done
+          cp -R ffmpeg tauri.macos.conf.json "$out"
+          bash ffmpeg/build.sh sources "$out/work/sources"
+          cat > "$out/README.md" <<EOF
+          # The FFmpeg in Curio $version
+
+          The Windows and macOS downloads carry FFmpeg as a separate program, under the GPL version 3 (LICENSING.md in the program's source). This is its complete source: FFmpeg and the libraries compiled into it, unchanged from their publishers, in work/sources/, and ffmpeg/build.sh, which builds it with all its settings and says what that takes.
+
+          In this folder, \`WORK=work bash ffmpeg/build.sh windows out\` or \`WORK=work bash ffmpeg/build.sh macos out\` builds it from these files.
+          EOF
           tar -cf "dist/$out.tar" "$out"
 
       # the typed commit titles since the previous tag (feat: ..., fix: ...), grouped as the changelog's types are

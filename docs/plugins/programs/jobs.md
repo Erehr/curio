@@ -17,7 +17,7 @@ Query [`tool.list`](../../api/operations/tool.md#tool-list) at runtime to check 
 
 ## Supported tools
 
-Curio locates seven standard CLI tools by checking the user's custom override in **Settings › Plugins › Tools**, Curio's bundled FFmpeg (for `ffmpeg` and `ffprobe` on Windows), system `PATH` and standard package manager directories (WinGet, Scoop, Chocolatey, Homebrew and `~/.local/bin`):
+Curio locates seven standard CLI tools by checking the user's custom override in **Settings › Plugins › Tools**, Curio's bundled FFmpeg (for `ffmpeg` and `ffprobe` on Windows and macOS), system `PATH` and standard package manager directories (WinGet, Scoop, Chocolatey, Homebrew and `~/.local/bin`):
 
 | Tool `name` | Display title | Purpose |
 |---|---|---|
@@ -28,6 +28,8 @@ Curio locates seven standard CLI tools by checking the user's custom override in
 | `exiftool` | ExifTool | Photo, video and document metadata reading and writing |
 | `magick` | ImageMagick | Command-line image conversion and processing |
 | `7z` | 7-Zip | Archive inspection and extraction |
+
+The bundled FFmpeg has [fewer encoders](../../features/viewer/media.md#ffmpeg-cache) than a full build and no filters that draw text or subtitles. When a job needs these, or H.265, VP9, AV1, Vorbis or WebP output, check `ffmpeg -encoders` or `ffmpeg -filters` first and tell the user to choose a full FFmpeg.
 
 Curio never downloads third-party tools. Users install them or point Curio at an existing binary in **Settings › Plugins › Tools**.
 

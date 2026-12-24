@@ -56,11 +56,14 @@ Curio searches for FFmpeg in this order:
 
 1. Custom path set for `ffmpeg` in **Settings › Plugins › Tools**.
 2. `ffmpeg` and `ffprobe` in Curio's FFmpeg plugin folder (`%APPDATA%\Curio\plugins\ffmpeg` on Windows, `~/Library/Application Support/Curio/plugins/ffmpeg` on macOS, `~/.local/share/Curio/plugins/ffmpeg` on Linux) or the `CURIO_FFMPEG_DIR` environment variable.
-3. The bundled FFmpeg build (Windows builds ship BtbN's GPL shared build in `resources/ffmpeg/`; macOS builds ship Martin Riedl's static GPL build in `Contents/Resources/resources/ffmpeg/`).
+3. The bundled FFmpeg (`resources/ffmpeg/` on Windows, `Contents/Resources/resources/ffmpeg/` on macOS).
 4. Your system `PATH`.
 5. Package-manager install directories (WinGet, Scoop and Chocolatey on Windows; Homebrew, `/usr/bin` and `~/.local/bin` on macOS and Linux).
 
 Verify which FFmpeg binary Curio uses on the **Video** entry in **Settings › Plugins**.
+
+!!! note "What the bundled FFmpeg writes"
+    The bundled FFmpeg reads everything FFmpeg decodes itself, but writes only H.264, FFV1, MJPEG and GIF video, AAC, MP3, Opus, FLAC, ALAC, AC-3 and WAV sound, PNG, APNG, JPEG, BMP and TIFF pictures and text subtitles. If a plugin or script needs another encoder, such as H.265, VP9, AV1, Vorbis or WebP, choose a full FFmpeg in **Settings › Plugins › Tools**.
 
 ## Codecs
 

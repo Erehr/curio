@@ -88,9 +88,9 @@ Curio is a native desktop application with no account, cloud sync or telemetry:
 
 | Platform | Packages | Runtime notes |
 |---|---|---|
-| **Windows** | NSIS per-user installer (`Curio_<version>_x64-setup.exe`) and portable ZIP (`Curio-<version>-windows-x64-portable.zip`) | Bundles FFmpeg (BtbN GPL shared build). The installer downloads WebView2 if it is missing. No admin rights needed. |
+| **Windows** | NSIS per-user installer (`Curio_<version>_x64-setup.exe`) and portable ZIP (`Curio-<version>-windows-x64-portable.zip`) | Bundles FFmpeg. The installer downloads WebView2 if it is missing. No admin rights needed. |
 | **Linux** | Debian/Ubuntu (`.deb`), Fedora/openSUSE (`.rpm`) and AppImage (`.AppImage`) | Uses system WebKitGTK 4.1, GStreamer (`gst-libav`) and FFmpeg. AppImage bundles GStreamer plugins. |
-| **macOS** | `.dmg` builds for Apple Silicon and Intel (ad-hoc signed, not notarized) | Needs macOS 12 Monterey or later with Safari 16.4 or later; bundles FFmpeg (Martin Riedl static GPL build). Run `xattr -cr /Applications/Curio.app` once after copying to `/Applications`. |
+| **macOS** | `.dmg` builds for Apple Silicon and Intel (ad-hoc signed, not notarized) | Needs macOS 12 Monterey or later with Safari 16.4 or later; bundles FFmpeg. Run `xattr -cr /Applications/Curio.app` once after copying to `/Applications`. |
 
 Start with [Install](start/install.md) to set up an installed or portable copy, then follow [First library](start/first-library.md) to import your first folder, tag assets and run a search.
 
