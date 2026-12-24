@@ -431,12 +431,6 @@ export function togglePhoneRail() {
   saveUi()
 }
 
-/** Brings the Library over a phone's screen, scrolled to one of its lists. */
-export function openLibraryAt(list) {
-  S.drawerAt = list
-  S.drawer = 'library'
-}
-
 /** Expanded → compact (icons only) → hidden → expanded. */
 export function cycleLibrary() {
   if (S.phone) return toggleDrawer('library')

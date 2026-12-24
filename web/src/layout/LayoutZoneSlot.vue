@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, inject, ref } from 'vue'
 import { S } from '../app/state.js'
 import { L, editZones, movePart } from './arrangement.js'
 import { saveUi } from '../app/preferences.js'
@@ -7,6 +7,7 @@ import { baseOf, fitsZone, formOf, hidePart, orderPinMarkers, widgetInfo } from 
 import { beginDrag } from '../app/dragDrop.js'
 import AppIcon from '../shared/AppIcon.vue'
 import BrowseWidgets from '../sidebar/BrowseWidgets.vue'
+import { onChosen } from '../sidebar/sidebar.js'
 import ToolbarWidgets from './ToolbarWidgets.vue'
 import ViewerTool from '../plugins/ViewerTool.vue'
 import { supplied } from '../plugins/viewerTools.js'
@@ -40,7 +41,7 @@ const applies = computed(() => {
   return w === 'one' ? n === 1 : w === 'many' ? n > 1 : w === 'some' ? n > 0 : n === 0
 })
 // an icon for a widget that would show nothing for this item goes too, as the widget does in an open sidebar
-const empty = computed(() => collapsed.value && !S.customize && !!info.value?.when && applies.value && (info.value.page ? pageEmpty.value : widgetEmpty(info.value, base.value)))
+const empty = computed(() => collapsed.value && !S.customize && (sheet.value ? !listed() : !!info.value?.when && applies.value && (info.value.page ? pageEmpty.value : widgetEmpty(info.value, base.value))))
 // a plugin's widget behind an icon stays loaded, out of sight, and is moved into the popup when it opens: its page then shows at once and can say it has nothing to show
 const kept = computed(() => collapsed.value && applies.value && !!info.value?.page && !S.customize)
 const keep = ref(null)
@@ -60,9 +61,17 @@ const headOnly = computed(() => !props.popup && S.customize && props.mode !== 'b
 // too wide for where it sits: its icon, opening it in a popup (in a toolbar a widget about the selection waits, greyed; in a compact sidebar it hides like in an open one)
 const collapsed = computed(() => {
   if (props.popup) return false
+  if (sheet.value) return true
   const form = formOf(info.value)
   return (props.mode === 'rail' && (form === 'panel' || form === 'inline')) || (props.mode === 'bar' && form === 'panel')
 })
+// Beside a phone's grid these open as they are in the whole Library, whose rows a finger can unfold and hold, and go once something in them is chosen.
+const SHEETS = ['favorites', 'smart', 'folders', 'tags', 'locations', 'panels']
+const sheet = computed(() => S.phone && props.mode === 'rail' && SHEETS.includes(base.value))
+const FAVORITES = { folder: 'folders', smart: 'smart', root: 'roots', tag: 'tags' }
+const listed = () => (base.value === 'favorites' ? S.sidebar.favorites?.some((f) => S.sidebar[FAVORITES[f.kind]]?.some((x) => x.id === f.id)) : base.value === 'tags' ? S.sidebar.tags.some((t) => t.count) : base.value === 'panels' ? S.contrib.panels.some((p) => p.filters.length) : true)
+const closeSheet = props.popup && SHEETS.includes(baseOf(props.id)) ? inject('closeCollapsed', null) : null
+const chosen = closeSheet ? onChosen(closeSheet) : undefined
 const panelPad = computed(() => props.mode === 'panel' && !props.popup && !info.value?.scroll && ['launcher', 'inline'].includes(formOf(info.value)))
 
 function dragPart(e) {
@@ -86,7 +95,7 @@ function remove() {
 </script>
 
 <template>
-  <div v-if="info && (applies || S.customize || (collapsed && mode === 'bar')) && !empty && !filtersOff && !toolOff && !viewOff && !searchOff && !navOff && !viewerOff" class="slot" :class="['part-' + base.replace('.', '-'), { 'popup-part': popup, 'panel-pad': panelPad }]" :data-drop="S.customize && !popup ? `zone:${zone}:${index}` : undefined">
+  <div v-if="info && (applies || S.customize || (collapsed && mode === 'bar')) && !empty && !filtersOff && !toolOff && !viewOff && !searchOff && !navOff && !viewerOff" class="slot" :class="['part-' + base.replace('.', '-'), { 'popup-part': popup, 'panel-pad': panelPad }]" :data-drop="S.customize && !popup ? `zone:${zone}:${index}` : undefined" @click="chosen">
     <LayoutZoneSlotCollapsedWidget v-if="collapsed" :id="base" :info="info" :mode="mode" :disabled="!applies && !S.customize" :keep="kept ? keep : null"><LayoutZoneSlot v-if="!kept" :id="id" :zone="zone" :index="index" mode="panel" popup /></LayoutZoneSlotCollapsedWidget>
     <div v-else-if="headOnly" class="edit-head"><AppIcon :name="info.icon" :size="16" /><span class="ellipsis grow">{{ info.label }}</span></div>
     <template v-else>
@@ -95,7 +104,7 @@ function remove() {
       <div v-else-if="base === 'spacer'" class="room-elastic" />
       <div v-else-if="base === 'separator'" class="room-line" />
       <LayoutZone v-else-if="base === 'row'" :name="id" :mode="mode === 'rail' ? 'rail' : 'bar'" class="row-zone" data-window-drag />
-      <BrowseWidgets v-else-if="BROWSE.includes(base) || base.startsWith('q.') || base.startsWith('view:')" :id="base" :mode="mode" />
+      <BrowseWidgets v-else-if="BROWSE.includes(base) || base.startsWith('q.') || base.startsWith('view:')" :id="base" :mode="mode" :popup="popup" />
       <PluginWidgets v-else-if="info.page" :id="id" :popup="popup" />
       <FilterBar v-else-if="base === 'filters'" :mode="mode" />
       <SelectionWidgets v-else-if="base === 'w.batch' || base === 'w.summary'" :many="base === 'w.batch'" />

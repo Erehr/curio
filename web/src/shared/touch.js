@@ -27,6 +27,7 @@ export const byTouch = () => last === 'touch'
 export function installTouch() {
   // the press that puts a menu away does nothing to what is under it, which a finger meets far more easily than a pointer
   let beside = false
+  let under = null
   let held = null
   let timer = null
   let told = 0
@@ -40,7 +41,10 @@ export function installTouch() {
     drop()
     told = 0
     const open = e.pointerType === 'touch' ? [...document.querySelectorAll(`${FLOATING}, ${PICKER}`)] : []
-    beside = open.length > 0 && !open.some((el) => el.contains(e.target))
+    // what a menu was opened from is beside it too, and stays
+    const menus = open.filter((el) => el.matches('.p-contextmenu'))
+    under = menus.length ? open.find((el) => !menus.includes(el)) : null
+    beside = open.length > 0 && !(menus.length ? menus : open).some((el) => el.contains(e.target))
     if (beside || e.pointerType !== 'touch' || !e.isPrimary || own(e)) return
     held = { x: e.clientX, y: e.clientY, target: e.target }
     timer = setTimeout(() => {
@@ -71,7 +75,7 @@ export function installTouch() {
     e.preventDefault()
     e.stopPropagation()
     // as a press in a plugin's page does, and not an Escape, which would close the dialog under a list as well
-    if (document.querySelector(FLOATING)) window.dispatchEvent(new CustomEvent('curio-frame-down'))
+    if (document.querySelector(FLOATING)) window.dispatchEvent(new CustomEvent('curio-frame-down', { detail: under }))
   }, true)
   window.addEventListener('contextmenu', (e) => {
     if (e.isTrusted && !told) {

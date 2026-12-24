@@ -5,7 +5,7 @@ import { listedRoot, sideClick, sideSelected, sideTargets, deleteSide, startNewF
 import { tagColor } from '../tags/tags.js'
 import { smartOpen, rootOpen, folderOpen, S } from '../app/state.js'
 import { openPrefs, saveUi } from '../app/preferences.js'
-import { L, cycleLibrary, openLibraryAt, togglePhoneRail } from '../layout/arrangement.js'
+import { L, cycleLibrary, togglePhoneRail } from '../layout/arrangement.js'
 import { setScope, filterByTag } from '../library/navigation.js'
 import { keepEntry } from '../library/offline.js'
 import { autoTransferEntry } from '../library/autoTransfer.js'
@@ -39,7 +39,8 @@ import { pluginEntries } from '../plugins/pluginActions.js'
 
 // Everything for finding your way around a library: lists in a sidebar, or an icon with a menu
 // when the part sits in a toolbar or in the compact sidebar.
-const props = defineProps({ id: String, mode: { type: String, default: 'panel' } })
+// `popup`: the one list of a phone's sheet, which its heading doesn't fold
+const props = defineProps({ id: String, mode: { type: String, default: 'panel' }, popup: Boolean })
 const lay = computed(() => L())
 // the menu forms always show as an icon with a menu, wherever they are put
 const listId = computed(() => props.id.replace(/^m\./, ''))
@@ -629,13 +630,14 @@ const label = computed(() => (LISTS.includes(listId.value) ? t(`sidebar.lists.${
 const icon = computed(() => ({ favorites: 'pin', libraries: 'books', quick: 'inbox', smart: 'layout-grid', folders: 'folder', tags: 'hash', locations: 'device-desktop', panels: 'puzzle', library: 'books', libcard: 'books', libswitcher: 'books' })[listId.value] || WIDGETS[props.id]?.icon || 'point')
 // ---------------------------------------------------------------- a section's heading folds it
 const sectionState = computed(() => L().widgetState?.['list.' + props.id] || {})
-const closed = computed(() => !!sectionState.value.collapsed && !q.value && !sideScoped())
+const closed = computed(() => !props.popup && !!sectionState.value.collapsed && !q.value && !sideScoped())
 // the filter's options, as the search's scope: only empty folders, only folders of some colours
 const sideScopePop = ref()
 // in the compact sidebar the options open inside its filter's popover, which another popover would close
 const railScope = ref(false)
 const clearSideScope = () => Object.assign(S.sideScope, { empty: null, colors: [] })
 function toggleSection() {
+  if (props.popup) return
   const l = L()
   l.widgetState ||= {}
   const st = (l.widgetState['list.' + props.id] ||= {})
@@ -678,8 +680,6 @@ function pickRail(r) {
 }
 // beside the compact sidebar a menu opens on hover or on a click, as Settings › Layout says
 const railHover = () => rail.value && S.ui.railOpen !== 'click'
-// on a phone these open as they are in the whole Library, whose rows a finger can open and hold
-const OVER_PHONE = ['favorites', 'smart', 'folders', 'tags', 'locations', 'panels']
 function railEnter(e) {
   if (railHover() && e.pointerType !== 'touch') menu.value.hoverAt(e.currentTarget)
 }
@@ -687,10 +687,7 @@ function railLeave(e) {
   if (railHover() && e.pointerType !== 'touch') menu.value.leave()
 }
 function railClick(e) {
-  if (S.phone && rail.value && OVER_PHONE.includes(props.id)) {
-    if (closed.value) toggleSection()
-    openLibraryAt(props.id)
-  } else if (!rail.value || S.phone) menu.value.toggle(e)
+  if (!rail.value || S.phone) menu.value.toggle(e)
   else if (!railHover() || byTouch()) menu.value.isOpen() ? menu.value.hide() : menu.value.hoverAt(e.currentTarget, true)
 }
 </script>

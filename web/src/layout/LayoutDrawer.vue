@@ -1,7 +1,8 @@
 <script setup>
-import { computed, nextTick, reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { S } from '../app/state.js'
 import { STILL_PX } from '../shared/touch.js'
+import { onChosen } from '../sidebar/sidebar.js'
 import { pulled } from './arrangement.js'
 import LayoutZone from './LayoutZone.vue'
 
@@ -13,17 +14,9 @@ const CLOSE_PX = 70
 const moved = reactive({ x: 0, y: 0, on: false })
 const shown = computed(() => S.drawer || (pulled.value == null ? null : 'inspector'))
 const close = () => (S.drawer = null)
-watch(() => [S.scope, S.view, S.tool, S.dialogs.prefs], () => S.drawer === 'library' && close())
-watch(() => S.drawer, () => {
-  if (S.drawer === 'library' && S.drawerAt) el.value?.querySelector(`.part-${S.drawerAt} > *`)?.scrollIntoView({ block: 'start' })
-  S.drawerAt = null
-}, { flush: 'post' })
+const chosen = onChosen(() => S.drawer === 'library' && close())
 // an item the Inspector was opened for may be gone from the screen, but stepping to the next keeps it
 watch(() => !!S.viewer, (on) => !on && S.drawer === 'inspector' && close())
-// the view already shown is chosen too, though nothing changes by it
-function chosen(e) {
-  if (S.drawer === 'library' && e.target.closest('.item.active') && !e.target.closest('.caret')) nextTick(close)
-}
 
 const wide = () => window.innerWidth > window.innerHeight
 const back = (dx, dy) => (S.drawer === 'library' ? [Math.min(0, dx), 0] : wide() ? [Math.max(0, dx), 0] : [0, Math.max(0, dy)])

@@ -183,8 +183,6 @@ export const S = reactive({
   // a phone's screen, where one thing shows at a time: the sidebars come over it, one at once, `drawer` being 'library', 'inspector' or null
   phone: false,
   drawer: null,
-  // the list the Library is opened at
-  drawerAt: null,
   // the side column of a tool was brought over it, where it is narrow (tools/ToolPage.vue)
   toolSide: false,
   // items are picked by touch: 'many', a tap adding or removing one rather than opening it, or 'one', tapped to select it

@@ -132,7 +132,7 @@ When two people change the same thing at the same time, the last change wins and
 
 ## On a phone or tablet
 
-A phone shows the grid or one asset at a time. The button at the start of the toolbar brings the Library from the left and the one at its end brings the Inspector from below. To keep the Library's icons beside the grid, set **Library** to **Compact** in the **Display** popover. A tablet has the same window as a computer. On both a finger does the following:
+A phone shows the grid or one asset at a time. The button at the start of the toolbar brings the Library from the left and the one at its end brings the Inspector from below. To keep the Library's icons beside the grid, set **Library** to **Compact** in the **Display** popover: **Folders**, **Locations** and its other lists then open from below. A tablet has the same window as a computer. On both a finger does the following:
 
 | | |
 |---|---|

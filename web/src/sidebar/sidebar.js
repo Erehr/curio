@@ -1,5 +1,5 @@
 // The sidebar's lists and what selecting in them does.
-import { reactive } from 'vue'
+import { nextTick, reactive, watch } from 'vue'
 import { call, errorText } from '../platform/ipc.js'
 import { onPhone } from '../platform/webBridge.js'
 import { setPagedExts } from '../formats/index.js'
@@ -12,7 +12,7 @@ import { selectOnly } from '../library/selection.js'
 import { invalidateItems, searched, indexOf } from '../library/results.js'
 import { setScope, resetFilters } from '../library/navigation.js'
 import { edit } from '../library/edits.js'
-import { L } from '../layout/arrangement.js'
+import { L, openCollapsed } from '../layout/arrangement.js'
 import { localizeContrib, localizeFields } from '../plugins/pluginText.js'
 
 /** Settings is a window of its own. */
@@ -590,11 +590,18 @@ export async function showItemIn(id, at) {
   S.revealAt = i
 }
 
+/** Runs `close` once what to look at is chosen in what lies over a phone's screen. What it gives handles the clicks there, as the view already shown is chosen too, though nothing changes by it. */
+export function onChosen(close) {
+  watch(() => [S.scope, S.view, S.tool, S.dialogs.prefs], close)
+  return (e) => e.target.closest('.item.active, .part-panels .item') && !e.target.closest('.caret') && nextTick(close)
+}
+
 /** Show the name box for a new folder. */
 export function startNewFolder(parent = null) {
   const l = L()
-  if (S.phone) S.drawer = 'library'
-  else if (!l.library || l.libraryCompact) {
+  if (S.phone) {
+    if (S.drawer !== 'library' && !openCollapsed('folders')) S.drawer = 'library'
+  } else if (!l.library || l.libraryCompact) {
     l.library = true
     l.libraryCompact = false
   }

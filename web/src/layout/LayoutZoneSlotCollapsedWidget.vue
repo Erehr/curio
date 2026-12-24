@@ -159,4 +159,5 @@ let current = null
 /* widgets kept for their popups, as wide as they show there; in the window though unseen, as a frame out of view runs throttled and would tell its height late */
 .kept-widgets { position: fixed; left: 0; top: 0; z-index: -1; width: round(20.98rem, 1px); padding: 0 calc(0.7rem * var(--g)); opacity: 0; pointer-events: none; }
 .part-pop .part-pop-body .w-head { padding-top: 0; }
+.part-pop .part-pop-body .head { margin-top: 0; }
 </style>
