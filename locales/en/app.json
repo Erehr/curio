@@ -385,6 +385,7 @@
       "empty": "No watched folders yet.",
       "errorTag": "Error",
       "disconnected": "Disconnected",
+      "leaves": "Files in these locations aren't imported because the library has them already: {names}",
       "runNow": "Check folder now",
       "optionsTitle": "Options",
       "optionsDefault": "Using defaults: no folder, flatten subfolders, all file types, check live.",
@@ -4528,7 +4529,8 @@
       "library": "A folder containing this library, or inside it, can't be watched",
       "otherLibrary": "A folder inside another library can't be watched",
       "home": "Your home folder can't be watched; choose a folder inside it",
-      "system": "A system folder can't be watched"
+      "system": "A system folder can't be watched",
+      "location": "This folder is in the location {name}, so its files are in the library already. Choose another folder or remove the location."
     },
     "store": {
       "notMoved": "Some files couldn't be moved to match their folders: {error}",

@@ -89,7 +89,7 @@ calls! {
         if !auto_import::load_approvals().contains(&auto_import::fingerprint(w)) {
             return Err("Allow this folder on this computer first.".into());
         }
-        if let Some(p) = auto_import::watch_problem(&w.path, &l.paths().root) {
+        if let Some(p) = f.read(|db| Ok(auto_import::stopped(db, l.paths(), w)))? {
             return Err(p.text().to_string());
         }
         l.run_auto_import_watch(id);
@@ -98,13 +98,13 @@ calls! {
 }
 
 fn watched(s: &Session) -> R<Value> {
-    let (cfg, root) = s.with_lib(|l| Ok((l.settings().auto_import, l.paths().root.clone())))?;
+    let (cfg, paths) = s.with_lib(|l| Ok((l.settings().auto_import, l.paths().clone())))?;
     let approved = auto_import::load_approvals();
-    let watches: Vec<Value> = cfg.watches.iter().map(|w| {
+    let watches: Vec<Value> = s.read(|db| Ok(cfg.watches.iter().map(|w| {
         let offline = auto_import::watch_offline(w);
-        json!({"id": w.id, "allowed": approved.contains(&auto_import::fingerprint(w)), "problem": if offline { None } else { auto_import::watch_problem(&w.path, &root) }, "offline": offline})
-    }).collect();
-    Ok(json!({"config": cfg, "watches": watches, "library": root}))
+        json!({"id": w.id, "allowed": approved.contains(&auto_import::fingerprint(w)), "problem": if offline { None } else { auto_import::stopped(db, &paths, w) }, "leaves": auto_import::left_alone(db, w), "offline": offline})
+    }).collect()))?;
+    Ok(json!({"config": cfg, "watches": watches, "library": paths.root}))
 }
 
 fn save_watched(s: &Session, library: PathBuf, config: AutoImportConfig) -> R<Value> {

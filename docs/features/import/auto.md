@@ -19,6 +19,8 @@ By default, a watched folder moves files into the library with no destination fo
 !!! note "Folders that cannot be watched"
     For safety, Curio refuses to watch whole drives and memory cards, your user home folder (or any parent folder containing it), OS system directories, the current `.curio` library folder or any other `.curio` library folder.
 
+A folder inside one of the library's [locations](../libraries/locations.md) isn't watched either, as the library has its files already. A watched folder that contains a location leaves that location's files in place and imports the rest. Watched folders set to **Copy, leave originals in place** aren't affected.
+
 ## Subfolder modes
 
 Choose how each watched folder handles files inside subdirectories:

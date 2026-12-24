@@ -19,8 +19,9 @@ use crate::core::db::{Db, DbResult};
 use crate::core::system::{filesystem, phone};
 use crate::core::import::{import_one, Incoming, Outcome as ImportOutcome};
 use crate::core::library::paths::LibraryPaths;
-use crate::core::model::AssetId;
+use crate::core::model::{AssetId, Root, RootKind};
 use crate::core::said::Said;
+use crate::core::scan::known_file;
 
 /// A file must stay unchanged this long, as seen by us, before it is imported. Its own
 /// timestamps aren't trusted: copy tools preserve them.
@@ -267,6 +268,39 @@ pub fn watch_problem(path: &str, library: &Path) -> Option<Said> {
         return Some(Said::new("errors.autoImport.system", serde_json::Value::Null, "A system folder can't be watched"));
     }
     None
+}
+
+/// The locations whose files a watch would take away from where the library has them: it leaves originals alone only when set to.
+fn claimed(db: &Db, w: &Watch) -> Vec<Root> {
+    if w.after == "keep" {
+        return vec![];
+    }
+    db.roots().unwrap_or_default().into_iter().filter(|r| r.kind != RootKind::Managed).collect()
+}
+
+fn has_all(r: &Root) -> bool {
+    r.listed && r.enabled && !r.explicit_only
+}
+
+/// Why this watch can't run in this library, if it can't.
+pub fn stopped(db: &Db, paths: &LibraryPaths, w: &Watch) -> Option<Said> {
+    watch_problem(&w.path, &paths.root).or_else(|| in_location(db, w))
+}
+
+fn in_location(db: &Db, w: &Watch) -> Option<Said> {
+    let locations = claimed(db, w);
+    let real = filesystem::canonical(Path::new(w.path.trim()));
+    let r = locations.iter().find(|r| has_all(r) && real.starts_with(&r.path))?;
+    Some(Said::new("errors.autoImport.location", serde_json::json!({"name": r.label}), format!("This folder is in the location {}, so its files are in the library already. Choose another folder or remove the location.", r.label)))
+}
+
+/// The locations inside a watched folder, whose files it leaves.
+pub fn left_alone(db: &Db, w: &Watch) -> Vec<String> {
+    if w.subfolders == "off" {
+        return vec![];
+    }
+    let real = filesystem::canonical(Path::new(w.path.trim()));
+    claimed(db, w).into_iter().filter(|r| has_all(r) && Path::new(&r.path) != real && Path::new(&r.path).starts_with(&real)).map(|r| r.label).collect()
 }
 
 // ------------------------------------------------------------------ rules
@@ -576,6 +610,8 @@ pub struct Schedule {
     last_run: HashMap<String, i64>,
     recheck: HashMap<String, Recheck>,
     was_online: HashMap<String, bool>,
+    /// Watches in a location, once the person was told.
+    told: HashSet<String>,
 }
 
 impl Schedule {
@@ -633,9 +669,16 @@ impl Schedule {
             if !cfg.enabled || !w.enabled || w.interval == "manual" {
                 self.recheck.retain(|id, r| *id != w.id || r.manual);
             }
+            if cfg.enabled && w.enabled && poll_due {
+                match in_location(db, w) {
+                    Some(why) if self.told.insert(w.id.clone()) => out.messages.push(format!("{}: {}", watch_label(w), why.text())),
+                    None => drop(self.told.remove(&w.id)),
+                    Some(_) => {}
+                }
+            }
             if self.recheck.get(&w.id).is_some_and(|r| now >= r.at) {
                 let rc = self.recheck.remove(&w.id).unwrap();
-                if watch_problem(&w.path, &paths.root).is_some() {
+                if stopped(db, paths, w).is_some() {
                     continue;
                 }
                 let mut one = RunResult::default();
@@ -677,7 +720,7 @@ impl Schedule {
                 "manual" => continue,
                 "reconnect" => {
                     let pb = Path::new(w.path.trim());
-                    let online = filesystem::root_online(pb) && pb.is_dir() && watch_problem(&w.path, &paths.root).is_none();
+                    let online = filesystem::root_online(pb) && pb.is_dir() && stopped(db, paths, w).is_none();
                     let prev = self.was_online.insert(w.id.clone(), online);
                     if !online {
                         self.recheck.remove(&w.id);
@@ -706,7 +749,7 @@ impl Schedule {
                 }
                 iv if interval_ms(iv).is_some() => {
                     let gap = interval_ms(iv).unwrap();
-                    if watch_problem(&w.path, &paths.root).is_some() {
+                    if stopped(db, paths, w).is_some() {
                         continue;
                     }
                     let last = self.last_run.get(&w.id).copied().unwrap_or(0);
@@ -734,7 +777,7 @@ impl Schedule {
                     out.messages.extend(one.messages);
                 }
                 _ => {
-                    if watch_problem(&w.path, &paths.root).is_some() {
+                    if stopped(db, paths, w).is_some() {
                         continue;
                     }
                     if let Err(e) = run_watch(db, paths, w, style, now, rules, false, now, cancel, on_step, &mut out) {
@@ -756,7 +799,7 @@ impl Schedule {
     #[allow(clippy::too_many_arguments)]
     pub fn run_now(&mut self, db: &mut Db, paths: &LibraryPaths, w: &Watch, approved: &HashSet<String>, style: crate::core::store::SuffixStyle, now: i64, rules: &[crate::core::grouping::companions::Rule], started: i64, cancel: &AtomicBool, on_step: &mut dyn FnMut(WatchStep)) -> DbResult<(RunResult, bool)> {
         let mut out = RunResult::default();
-        if !approved.contains(&fingerprint(w)) || watch_problem(&w.path, &paths.root).is_some() {
+        if !approved.contains(&fingerprint(w)) || stopped(db, paths, w).is_some() {
             return Ok((out, false));
         }
         self.last_run.insert(w.id.clone(), now);
@@ -981,6 +1024,16 @@ fn run_watch(db: &mut Db, paths: &LibraryPaths, w: &Watch, style: crate::core::s
         let facts = facts_of(file, &root, md.len() as i64, (now - mtime_ms(md)).max(0) as f64 / 86_400_000.0, needs_dims);
         compiled.selected(&facts) && !compiled.decide(w, &facts).skip
     };
+    // what the library has where it lies stays there
+    let (locations, real) = (claimed(db, w), filesystem::canonical(&root));
+    let has = |file: &Path| {
+        let file = real.join(file.strip_prefix(&root).unwrap_or(file));
+        locations.iter().any(|r| has_all(r) && file.starts_with(&r.path)) || known_file(db, &locations, &file).is_some()
+    };
+    let mut theirs: HashSet<PathBuf> = HashSet::new();
+    if !locations.is_empty() {
+        theirs.extend(files.iter().map(|(f, _)| f).filter(|f| has(f)).cloned());
+    }
     // collect every settled, eligible file first so progress knows the exact total before any copy or move
     let mut ready: Vec<ReadyFile> = Vec::new();
     for ((file, md), key) in files.into_iter().zip(keys) {
@@ -989,7 +1042,7 @@ fn run_watch(db: &mut Db, paths: &LibraryPaths, w: &Watch, style: crate::core::s
             return Ok(());
         }
         let size = md.len() as i64;
-        if size == 0 {
+        if size == 0 || theirs.contains(&file) {
             continue;
         }
         let mtime = mtime_ms(&md);
@@ -1031,7 +1084,7 @@ fn run_watch(db: &mut Db, paths: &LibraryPaths, w: &Watch, style: crate::core::s
         let mut wait = false;
         for (member, pair) in plan.members.get(&file).into_iter().flatten() {
             // an empty one is never imported, so it holds nothing back
-            let Some(mmd) = seen.get(member).filter(|m| m.len() > 0) else { continue };
+            let Some(mmd) = seen.get(member).filter(|m| m.len() > 0 && !theirs.contains(member)) else { continue };
             match settled_from(&states, member, mmd, now, settle_ms) {
                 Settled::Imported => {}
                 Settled::Yes if free_to_read(member) => bring.push((member.clone(), pair.clone(), mmd.clone())),

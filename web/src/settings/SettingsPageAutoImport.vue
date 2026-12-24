@@ -274,6 +274,7 @@ const allOn = computed({ get: () => !!cfg.value?.enabled, set: (v) => (cfg.value
               </div>
             </Message>
             <Message v-if="stateOf(w.id)?.problem" severity="error" :closable="false">{{ saidText(stateOf(w.id).problem) }}</Message>
+            <Message v-else-if="stateOf(w.id)?.leaves.length" severity="secondary" :closable="false">{{ $t('settings.autoImport.leaves', { names: stateOf(w.id).leaves.join(', ') }) }}</Message>
 
             <div class="s-form-grid">
               <div class="s-field">
