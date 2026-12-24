@@ -137,15 +137,17 @@ export function sizeToAsk(shownLong, naturalLong, animated) {
   return naturalLong && naturalLong <= Math.round(step * 1.5) ? 0 : step
 }
 
+const median = (aspects) => [...aspects].sort((a, b) => a - b)[aspects.length >> 1]
+
 /** A comic drawn to be read in a long strip: most pages more than two and a half times as tall as wide. */
-export function looksLikeStrip(aspects) {
-  if (aspects.length < 3) return false
-  const sorted = [...aspects].sort((a, b) => a - b)
-  return sorted[sorted.length >> 1] < 0.4
-}
+export const looksLikeStrip = (aspects) => aspects.length >= 3 && median(aspects) < 0.4
+
+// a cell of the page grid is at most twice as tall or wide as the other way, however long the pages are
+const CELL_NARROWEST = 0.5
+const CELL_WIDEST = 2
 
 /**
- * Pages as thumbnails across `width`: in cells of `size` (`grid`, each page within its square), in rows `size` tall stretched to the width (`justified`, the last row left as it is), or in columns `size` wide (`masonry`, each page under the shortest column).
+ * Pages as thumbnails across `width`: in cells `size` wide with the shape most pages have (`grid`, so those fill the width), in rows `size` tall stretched to the width (`justified`, the last row left as it is), or in columns `size` wide (`masonry`, each page under the shortest column).
  * Answers each page's box and the whole height.
  */
 export function thumbs(aspects, { width, size, gap = 8, style = 'grid' }) {
@@ -192,13 +194,14 @@ export function thumbs(aspects, { width, size, gap = 8, style = 'grid' }) {
     }
     return { x, y, w, h, total: n ? Math.max(...heights) : 0 }
   }
+  const shape = n ? Math.min(CELL_WIDEST, Math.max(CELL_NARROWEST, median(aspects))) : 1
+  const cellH = Math.round(cell / shape)
   for (let i = 0; i < n; i++) {
-    const a = aspects[i]
-    const [pw, ph] = a >= 1 ? [cell, Math.floor(cell / a)] : [Math.floor(cell * a), cell]
-    x[i] = gap + (i % cols) * (cell + gap) + (cell - pw) / 2
-    y[i] = gap + Math.floor(i / cols) * (cell + gap) + (cell - ph) / 2
-    w[i] = pw
-    h[i] = ph
+    const fills = aspects[i] >= shape
+    w[i] = fills ? cell : Math.round(cellH * aspects[i])
+    h[i] = fills ? Math.round(cell / aspects[i]) : cellH
+    x[i] = gap + (i % cols) * (cell + gap) + ((cell - w[i]) >> 1)
+    y[i] = gap + Math.floor(i / cols) * (cellH + gap) + ((cellH - h[i]) >> 1)
   }
-  return { x, y, w, h, total: n ? gap + Math.ceil(n / cols) * (cell + gap) : 0 }
+  return { x, y, w, h, total: n ? gap + Math.ceil(n / cols) * (cellH + gap) : 0 }
 }
