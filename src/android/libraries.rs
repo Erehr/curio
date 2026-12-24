@@ -246,9 +246,16 @@ pub(super) fn tidy() {
     }
 }
 
-/// The files of a library of the phone, where they are.
+/// The files of a library of the phone, where they are: all of them, or none when one is missing.
 fn own_files(ids: &[i64]) -> Result<Vec<PathBuf>, ApiError> {
-    Ok(host::shown().session().read(|db| Ok(ids.iter().filter_map(|id| db.abs_path(*id)).collect()))?)
+    let found: Vec<(String, Option<PathBuf>)> = host::shown().session().read(|db| ids.iter().map(|id| Ok((db.asset(*id)?.map(|a| a.name).unwrap_or_default(), db.abs_path(*id)))).collect())?;
+    let is_there = |f: &Option<PathBuf>| f.as_ref().is_some_and(|p| std::fs::File::open(p).is_ok());
+    let missing: Vec<&String> = found.iter().filter(|(_, f)| !is_there(f)).map(|(name, _)| name).collect();
+    if let Some(name) = missing.first() {
+        let count = missing.len();
+        return Err(ApiError::said("missing", Said::new("errors.files.notAllThere", json!({"count": count, "name": name}), format!("Missing files: {count}, among them {name}. Take them out of the selection and try again."))));
+    }
+    Ok(found.into_iter().filter_map(|f| f.1).collect())
 }
 
 /// Fetches an item's file from another computer into a folder of its own in `within`, where its name is the only one.
@@ -294,10 +301,6 @@ pub(super) async fn share(app: tauri::AppHandle, ids: Vec<i64>, text: Option<Str
         let place = app.state::<App>().open.lock().clone().ok_or("No library is open")?;
         if place.computer == HERE {
             files = own_files(&ids)?;
-            files.retain(|f| f.is_file());
-            if files.is_empty() {
-                return Err("The file is missing".into());
-            }
         } else {
             let link = app.state::<App>().link(network::load().there(&place)?);
             for id in &ids {

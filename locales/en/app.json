@@ -4566,6 +4566,7 @@
     "files": {
       "missing": "This item's file is missing or offline",
       "missingNamed": "{name}'s file is missing or offline",
+      "notAllThere": "The file of {name} is missing. Take it out of the selection and try again. | {count} files are missing, among them {name}. Take them out of the selection and try again.",
       "noneReachable": "None of these items' files can be reached",
       "none": "There is no file at {path}",
       "cantRotate": ".{ext} files can't be turned; JPG, PNG, BMP and still WebP can",
