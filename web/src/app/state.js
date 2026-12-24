@@ -82,7 +82,7 @@ export const S = reactive({
   libVer: 0,
   // what this window can do beside showing the library, adding to it and editing its items: use the files, folders and programs of the computer with it, open its tools and plugins in windows of their own, manage it, as also the app for Android does with those kept on its phone, and open what plugins bring; `app`: it is a window of Curio's on a desktop, which has others, settings and libraries here; `transfer`: it copies and moves assets to other libraries; `network`: it keeps computers whose libraries it lists; `apart`: an item can have a window or tab of its own; `folders`: whole folders can be picked, for which Android's web view has no picker
   can: {
-    files: !remote, windows: !remote, manage: !remote || onPhone, app: windowed, transfer: windowed || android, network: !browser, apart: !android, folders: !android,
+    files: !remote, windows: !remote, manage: !remote || onPhone, app: windowed, transfer: windowed || android, network: !browser, apart: !android, folders: !android, share: android,
     get plugins() {
       return !remote || !!(S.contrib.windows?.length || S.contrib.views?.length || S.contrib.actions?.length)
     },

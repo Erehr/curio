@@ -2092,6 +2092,9 @@
         "strip": {
           "label": "Strip"
         },
+        "share": {
+          "label": "Share"
+        },
         "more": {
           "label": "Item menu"
         },
@@ -2576,6 +2579,7 @@
         "openExternal": "Open with default app",
         "openIn": "Open with",
         "download": "Download",
+        "share": "Share",
         "reveal": "Show in file manager",
         "openHere": "Open here",
         "openBrowser": "Open in browser",
@@ -2781,7 +2785,8 @@
       "add": "Add",
       "dont": "Don't add",
       "dontSave": "Don't save",
-      "nothing": "No link found in the shared text."
+      "nothing": "No link found in the shared text.",
+      "getting": "Getting the files"
     },
     "downloaded": "{count} file saved in Downloads | {count} files saved in Downloads"
   },

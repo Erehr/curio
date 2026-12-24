@@ -4,6 +4,7 @@ import Popover from 'openvue/popover'
 import { S } from '../app/state.js'
 import { edit } from './edits.js'
 import { selectAll, stopPicking } from './selection.js'
+import { shareItems } from './shares.js'
 import { openPicker } from '../tags/tags.js'
 import { cycleInspector, letGoInspector, pulled, pullInspector } from '../layout/arrangement.js'
 import { STILL_PX, swiped } from '../shared/touch.js'
@@ -61,6 +62,7 @@ onBeforeUnmount(() => from && letGoInspector(false))
       <button class="icon-btn" :aria-label="$t('library.menu.items.restore')" @click="edit.trash(ids(), false)"><AppIcon name="restore" :size="20" /></button>
     </template>
     <template v-else>
+      <button v-if="S.can.share" class="icon-btn" :aria-label="$t('library.menu.items.share')" @click="shareItems(ids())"><AppIcon name="share" :size="20" /></button>
       <button class="icon-btn" :aria-label="$t('library.menu.items.rating')" @click="rate.toggle($event)"><AppIcon name="star" :size="20" /></button>
       <button class="icon-btn" :aria-label="$t('library.menu.items.addTags')" @click="openPicker('tags', $event)"><AppIcon name="bookmark" :size="20" /></button>
       <button class="icon-btn" :aria-label="$t('library.menu.items.toFolders')" @click="openPicker('folders', $event)"><AppIcon name="folder-plus" :size="20" /></button>

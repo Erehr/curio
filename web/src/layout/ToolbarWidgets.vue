@@ -14,6 +14,7 @@ import { openPrefs, saveUi } from '../app/preferences.js'
 import { S } from '../app/state.js'
 import { goBack, goForward, scopeTitle, setScope } from '../library/navigation.js'
 import { requestSearch, reshuffle, viewRequest } from '../library/results.js'
+import { shareItems } from '../library/shares.js'
 import { SEARCH_SCOPES, plainWords, searchableFields, sortsBy, fitsView, ownerName, ownerIcon, groupFields, filterQuery } from '../filters/query.js'
 import { call } from '../platform/ipc.js'
 import { toggleOnTop } from '../app/windowChrome.js'
@@ -472,6 +473,7 @@ const dlFailed = computed(() => (DL.loaded ? DL.summary.failed : S.status.downlo
   <button v-else-if="id === 't.lines'" v-show="S.customize || textAsWritten" class="icon-btn" :class="{ on: textView.lines }" v-tooltip.bottom="withKey($t('layout.tips.lines'), 'text.lines')" @click="toggleText('lines')"><AppIcon name="list-numbers" :size="19" /></button>
   <button v-else-if="id === 't.colors'" v-show="S.customize || textAsWritten" class="icon-btn" :class="{ on: textView.colors }" v-tooltip.bottom="withKey($t('layout.tips.colors'), 'text.colors')" @click="toggleText('colors')"><AppIcon name="palette" :size="19" /></button>
   <button v-else-if="id === 'v.strip'" v-show="!S.itemWindow" class="icon-btn" :class="{ on: S.ui.viewerStrip }" v-tooltip.bottom="$t('layout.tips.strip')" @click="toggleStrip"><AppIcon :name="{ left: 'layout-sidebar', right: 'layout-sidebar-right' }[stripSide()] || 'layout-bottombar'" :size="19" /></button>
+  <button v-else-if="id === 'v.share'" class="icon-btn" v-tooltip.bottom="$t('library.menu.items.share')" @click="S.viewer && shareItems([S.viewer.id])"><AppIcon name="share" :size="19" /></button>
   <template v-else-if="id === 'v.more'">
     <button class="icon-btn" v-tooltip.bottom="$t('layout.tips.itemMenu')" @click="S.viewer && itemMenu.show($event)"><AppIcon name="dots-vertical" :size="19" /></button>
     <ItemMenu ref="itemMenu" />

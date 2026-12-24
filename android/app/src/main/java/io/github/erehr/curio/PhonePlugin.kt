@@ -2,10 +2,13 @@ package io.github.erehr.curio
 
 import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ComponentName
 import android.content.ContentValues
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.TransactionTooLargeException
 import android.provider.MediaStore
 import android.provider.Settings
 import android.webkit.MimeTypeMap
@@ -13,6 +16,7 @@ import android.webkit.WebView
 import androidx.activity.addCallback
 import androidx.activity.result.ActivityResult
 import androidx.annotation.RequiresApi
+import androidx.core.content.FileProvider
 import app.tauri.annotation.ActivityCallback
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
@@ -54,6 +58,14 @@ class OpenArgs {
 @InvokeArg
 class SaveArgs {
     lateinit var path: String
+}
+
+@InvokeArg
+class ShareArgs {
+    var paths: Array<String> = arrayOf()
+
+    /** A web address, shared when there are no files. */
+    var text: String? = null
 }
 
 /** What the page and the engine have Android do (`app/src/android/phone.rs`). */
@@ -185,6 +197,39 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
                 throw Exception("No app opens ${args.url}")
             }
         }
+    }
+
+    /** Opens Android's list of apps that take these files, or the address. */
+    @Command
+    fun share(invoke: Invoke) {
+        val args = invoke.parseArgs(ShareArgs::class.java)
+        invoke.shown {
+            val files = args.paths.map { FileProvider.getUriForFile(activity, "${activity.packageName}.files", File(it)) }
+            val send = Intent(if (files.size > 1) Intent.ACTION_SEND_MULTIPLE else Intent.ACTION_SEND)
+            if (files.isEmpty()) {
+                send.setType("text/plain").putExtra(Intent.EXTRA_TEXT, args.text)
+            } else {
+                send.type = sharedType(files)
+                if (files.size > 1) send.putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(files)) else send.putExtra(Intent.EXTRA_STREAM, files[0])
+                // the list reads its previews from here, and the app chosen may read no other files
+                send.clipData = ClipData.newUri(activity.contentResolver, null, files[0]).apply { files.drop(1).forEach { addItem(ClipData.Item(it)) } }
+                send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            val me = arrayOf(ComponentName(activity, MainActivity::class.java))
+            try {
+                activity.startActivity(Intent.createChooser(send, null).putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, me))
+            } catch (e: RuntimeException) {
+                // the list of them has to fit in one message
+                throw if (e.cause is TransactionTooLargeException) Exception("Android can't share ${files.size} files at once") else e
+            }
+        }
+    }
+
+    /** What all of them are, or half of it (`image/` and any), so that apps for one kind of file are offered. */
+    private fun sharedType(files: List<Uri>): String {
+        val types = files.map { activity.contentResolver.getType(it) ?: "application/octet-stream" }.toSet()
+        val kinds = types.map { it.substringBefore('/') }.toSet()
+        return types.singleOrNull() ?: kinds.singleOrNull()?.let { "$it/*" } ?: "*/*"
     }
 
     @Command

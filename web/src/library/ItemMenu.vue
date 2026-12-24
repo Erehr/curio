@@ -12,6 +12,7 @@ import { saveUi } from '../app/preferences.js'
 import { call, errorText } from '../platform/ipc.js'
 import { copyText } from '../platform/clipboard.js'
 import { android, browser, remote, saveItems } from '../platform/webBridge.js'
+import { shareItems } from './shares.js'
 import { actionFits, actionKey, pluginActions, runPluginAction } from '../plugins/pluginActions.js'
 import { shortcutLabel } from '../app/shortcuts.js'
 import { copyTags, pasteTags, customThumb, clipboardThumb, copyFiles, duplicate, exportFiles, refreshThumbs, inNewWindow } from './itemActions.js'
@@ -132,6 +133,7 @@ function model() {
   list.push({ label: t('library.menu.items.openIn'), icon: 'apps', visible: !many && S.can.files, command: () => call('open_with', { id: first() }).catch((e) => toast(errorText(e), 'error')) })
   list.push({ label: t('library.menu.items.reveal'), icon: 'folder-open', shortcut: sc('item.reveal'), visible: !many && S.can.files, command: () => openItem(first(), 'reveal') })
   list.push({ label: t('library.menu.items.download'), icon: 'download', visible: remote && (!many || !browser) && !isLink(), command: download })
+  list.push({ label: t('library.menu.items.share'), icon: 'share', visible: S.can.share, command: () => shareItems(ids()) })
   list.push(keepEntry(ids().map((id) => ({ kind: 'item', uid: S.items.get(id)?.uid })).filter((c) => c.uid)))
   list.push(locationEntry(many))
   if (!many && isLink()) {

@@ -108,6 +108,7 @@ export const WIDGETS = {
   'v.rotate': { icon: 'rotate-clockwise-2', group: 'viewer', form: 'launcher' },
   'v.fit': { icon: 'arrows-maximize', group: 'viewer', form: 'launcher' },
   'v.strip': { icon: 'layout-bottombar', group: 'viewer', form: 'launcher' },
+  'v.share': { icon: 'share', group: 'viewer', form: 'launcher', uses: 'share' },
   'v.more': { icon: 'dots-vertical', group: 'viewer', form: 'launcher' },
   'v.live': { icon: 'live-photo', group: 'viewer', form: 'launcher' },
   'v.pair': { icon: 'switch-horizontal', group: 'viewer', form: 'launcher' },
@@ -233,7 +234,7 @@ export function defaultZones(sections = { smart: true, folders: true, tags: fals
 export const phoneZones = () => ({ ...defaultZones(), toolbar: ['librarytoggle', 'title', 'shuffle', 'search', 'filtertoggle', 'display', 'inspectortoggle'] })
 
 const VIEW_BAR_START = ['v.back', 'v.count', 'v.group']
-const VIEW_BAR_END = ['v.strip', 'v.open', 'v.reveal', 'nav']
+const VIEW_BAR_END = ['v.strip', 'v.share', 'v.open', 'v.reveal', 'nav']
 const SCREEN_TOPS = {
   tags: ['librarytoggle', 'nav', 'title', 'spacer', 'tagview', 'tagsort', 'search'],
   image: [...VIEW_BAR_START, 'spacer', 'v.zoom', 'v.live', 'v.pair', 'v.raw', 'v.flip', 'v.rotate', 'v.fit', ...VIEW_BAR_END],
@@ -251,6 +252,7 @@ const READER_SCREEN = 'builtin.format.book/reader'
 const PHONE_TAGS = ['librarytoggle', 'title', 'search', 'tagview', 'tagsort']
 /** `phone`: 'roomy' or 'tight'. */
 function phoneViewBar(bar, screen, phone) {
+  if (!bar.includes('v.share')) bar = [...bar, 'v.share']
   if (phone === 'roomy') return [...bar.flatMap((id) => (id === 'v.group' && !bar.some((x) => NAMES.includes(x)) ? [id, 'v.name'] : [id])), ...PHONE_END]
   const leaves = screen === READER_SCREEN ? [...PHONE_TIGHT_LEAVES, 'v.count'] : PHONE_TIGHT_LEAVES
   return [...bar.filter((id) => !leaves.includes(id)), ...PHONE_END]

@@ -159,6 +159,7 @@ fn run() {
             libraries::network_libraries,
             libraries::network_op,
             libraries::network_save,
+            libraries::share,
             copies::network_copy,
             transfers::network_transfer,
             transfers::auto_transfer,

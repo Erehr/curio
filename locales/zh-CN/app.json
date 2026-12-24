@@ -2001,6 +2001,9 @@
         "bookmarks": {
           "label": "书签"
         },
+        "share": {
+          "label": "分享"
+        },
         "more": {
           "label": "项目菜单"
         }
@@ -2454,6 +2457,7 @@
         "openExternal": "使用默认应用程序打开",
         "openIn": "打开方式",
         "download": "下载",
+        "share": "分享",
         "reveal": "在文件管理器中显示",
         "openHere": "在此打开",
         "openBrowser": "在浏览器中打开",
@@ -2622,7 +2626,8 @@
       "add": "添加",
       "dont": "不添加",
       "dontSave": "不保存",
-      "nothing": "在共享的文本中未找到链接。"
+      "nothing": "在共享的文本中未找到链接。",
+      "getting": "正在获取文件"
     },
     "downloaded": "已将 {count} 个文件保存到“下载”"
   },

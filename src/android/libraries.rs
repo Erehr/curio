@@ -1,6 +1,8 @@
 //! The libraries in the app: those kept on the phone (`host`), and those of the person's computers (`core::remote::computers` does the work).
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
 
 use serde_json::{json, Value};
 use tauri::{Emitter, Manager};
@@ -11,6 +13,7 @@ use crate::core::config::{self, load_config};
 use crate::core::import::sanitize_name;
 use crate::core::library::backup::{stage_restore, Staged};
 use crate::core::library::instance;
+use crate::core::remote::client::Link;
 use crate::core::remote::computers::{self, ask, Change, Problems};
 use crate::core::remote::here::HERE;
 use crate::core::remote::network::{self, Place};
@@ -213,14 +216,44 @@ pub(super) async fn network_op(app: tauri::AppHandle, op: String, given: Option<
     }
 }
 
-/// Where originals are until they are in the phone's Downloads.
+/// Where originals of another computer are until they are in the phone's Downloads.
 fn saving() -> PathBuf {
     app_dirs::config_dir().join("saving")
 }
 
-/// Drops what a process that was ended left there, before any is saved.
+/// Where they are for another app to read, which may take its time.
+fn sharing() -> PathBuf {
+    app_dirs::config_dir().join("sharing")
+}
+
+const SHARED_FOR: Duration = Duration::from_secs(24 * 60 * 60);
+
+/// Drops what a process that was ended left there, before any is saved, and what was shared long ago.
 pub(super) fn tidy() {
     let _ = std::fs::remove_dir_all(saving());
+    let old = |d: &std::fs::DirEntry| d.metadata().and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().is_ok_and(|age| age > SHARED_FOR));
+    for dir in std::fs::read_dir(sharing()).into_iter().flatten().flatten().filter(old) {
+        let _ = std::fs::remove_dir_all(dir.path());
+    }
+}
+
+/// The files of a library of the phone, where they are.
+fn own_files(ids: &[i64]) -> Result<Vec<PathBuf>, ApiError> {
+    Ok(host::shown().session().read(|db| Ok(ids.iter().filter_map(|id| db.abs_path(*id)).collect()))?)
+}
+
+/// Fetches an item's file from another computer into a folder of its own in `within`, where its name is the only one.
+async fn fetch(link: Arc<Link>, place: &Place, id: i64, within: &Path) -> Result<PathBuf, ApiError> {
+    let folder = within.join(uuid::Uuid::new_v4().simple().to_string());
+    std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    let (from, to) = (format!("/l/{}/media/o/{id}", place.library), folder.clone());
+    let got = ask(async move { link.save(&from, &to).await }).await;
+    let file = std::fs::read_dir(&folder).ok().and_then(|mut d| d.next()?.ok()).map(|e| e.path());
+    let done = got.and_then(|()| file.ok_or_else(|| "The file didn't arrive".into()));
+    if done.is_err() {
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+    done
 }
 
 /// Saves items' files of the open library in the phone's Downloads. Answers how many.
@@ -228,7 +261,7 @@ pub(super) fn tidy() {
 pub(super) async fn network_save(app: tauri::AppHandle, ids: Vec<i64>) -> Result<usize, ApiError> {
     let place = app.state::<App>().open.lock().clone().ok_or("No library is open")?;
     if place.computer == HERE {
-        let files: Vec<PathBuf> = host::shown().session().read(|db| Ok(ids.iter().filter_map(|id| db.abs_path(*id)).collect()))?;
+        let files = own_files(&ids)?;
         for file in &files {
             phone::to_downloads(&app, file).await?;
         }
@@ -236,19 +269,32 @@ pub(super) async fn network_save(app: tauri::AppHandle, ids: Vec<i64>) -> Result
     }
     let link = app.state::<App>().link(network::load().there(&place)?);
     for id in &ids {
-        // each in a folder of its own, where its name is the only one
-        let folder = saving().join(uuid::Uuid::new_v4().simple().to_string());
-        std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
-        let (link, from, to) = (link.clone(), format!("/l/{}/media/o/{id}", place.library), folder.clone());
-        let got = ask(async move { link.save(&from, &to).await }).await;
-        let file = std::fs::read_dir(&folder).ok().and_then(|mut d| d.next()?.ok()).map(|e| e.path());
-        let kept = match (got, file) {
-            (Ok(()), Some(file)) => phone::to_downloads(&app, &file).await,
-            (Err(e), _) => Err(e),
-            _ => Err("The file didn't arrive".into()),
-        };
-        let _ = std::fs::remove_dir_all(&folder);
+        let file = fetch(link.clone(), &place, *id, &saving()).await?;
+        let kept = phone::to_downloads(&app, &file).await;
+        let _ = std::fs::remove_dir_all(file.parent().unwrap_or(&file));
         kept?;
     }
     Ok(ids.len())
+}
+
+/// Opens Android's list of apps to give items' files of the open library to, or `text` where there are none.
+#[tauri::command]
+pub(super) async fn share(app: tauri::AppHandle, ids: Vec<i64>, text: Option<String>) -> Result<(), ApiError> {
+    let mut files = vec![];
+    if text.is_none() {
+        let place = app.state::<App>().open.lock().clone().ok_or("No library is open")?;
+        if place.computer == HERE {
+            files = own_files(&ids)?;
+            files.retain(|f| f.is_file());
+            if files.is_empty() {
+                return Err("The file is missing".into());
+            }
+        } else {
+            let link = app.state::<App>().link(network::load().there(&place)?);
+            for id in &ids {
+                files.push(fetch(link.clone(), &place, *id, &sharing()).await?);
+            }
+        }
+    }
+    phone::share(&app, &files, text).await
 }

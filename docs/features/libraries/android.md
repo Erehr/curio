@@ -123,6 +123,10 @@ A notice shows the progress. If the computer is off or the phone isn't at home, 
 
 A shared link is saved as a link in the open library.
 
+## Share with other apps
+
+**Share** opens Android's list of apps. It is in the toolbar of an open asset, in the bar for selected assets and in the asset menu. The other app gets the original files, or the address of a web link. Files of a computer's library are downloaded first.
+
 ## Save from a browser on the phone
 
 Browsers that take extensions on Android, such as Quetta, can use [Send to Curio](../import/browser.md).

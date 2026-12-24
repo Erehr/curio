@@ -1,6 +1,6 @@
 //! What Android does for the page, through the Kotlin class `PhonePlugin`.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use base64::prelude::{Engine, BASE64_STANDARD};
 use serde::de::DeserializeOwned;
@@ -45,6 +45,11 @@ pub(super) fn open_outside(app: &tauri::AppHandle, url: &str) {
 /// Moves a finished file into the phone's Downloads.
 pub(super) async fn to_downloads(app: &tauri::AppHandle, file: &Path) -> Result<(), ApiError> {
     ask::<Value>(app, "toDownloads", json!({"path": file})).await.map(|_| ()).map_err(|e| format!("Couldn't save {}: {e}", file.file_name().unwrap_or_default().to_string_lossy()).into())
+}
+
+/// Opens Android's list of apps for files or a web address.
+pub(super) async fn share(app: &tauri::AppHandle, files: &[PathBuf], text: Option<String>) -> Result<(), ApiError> {
+    ask::<Value>(app, "share", json!({"paths": files, "text": text})).await.map(|_| ()).map_err(ApiError::from)
 }
 
 /// The colour around the page, behind the system's bars.

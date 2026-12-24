@@ -16,7 +16,7 @@ Tabler icon name shown beside the screen title in **Edit layout**.
 
 ## formats[].screen.toolbar {#formats-screen-toolbar}
 <div class="curio-meta"><span class="curio-badge">string[]</span><span class="curio-badge curio-badge--muted">Default: [] (all tools)</span></div>
-Ordered list of default toolbar entries for this screen, mixing Curio's built-in viewer widgets (such as `"v.back"`, `"v.count"`, `"v.name"`, `"v.group"`, `"breadcrumb"`, `"v.reveal"`, `"v.open"`, `"v.strip"`, `"nav"`, `"spacer"`) and bare `viewer_tools[].id` values from this plugin (for example `"wireframe"`, `"fov"`, `"stats"`). Do not prefix tool IDs with `"tool:<plugin>/"` here; Curio resolves bare IDs against this plugin's `viewer_tools[]` automatically. When empty, Curio places all of the plugin's `viewer_tools[]` in the standard viewer toolbar.
+Ordered list of default toolbar entries for this screen, mixing Curio's built-in viewer widgets (such as `"v.back"`, `"v.count"`, `"v.name"`, `"v.group"`, `"breadcrumb"`, `"v.reveal"`, `"v.open"`, `"v.strip"`, `"v.share"`, `"nav"`, `"spacer"`) and bare `viewer_tools[].id` values from this plugin (for example `"wireframe"`, `"fov"`, `"stats"`). Do not prefix tool IDs with `"tool:<plugin>/"` here; Curio resolves bare IDs against this plugin's `viewer_tools[]` automatically. When empty, Curio places all of the plugin's `viewer_tools[]` in the standard viewer toolbar.
 
 ## formats[].screen.inspector {#formats-screen-inspector}
 <div class="curio-meta"><span class="curio-badge">string[]</span><span class="curio-badge curio-badge--muted">Default: []</span></div>
