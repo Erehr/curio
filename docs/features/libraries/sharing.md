@@ -138,7 +138,8 @@ A phone shows the grid or one asset at a time. The button at the start of the to
 | Select | Hold an asset, then tap others to add or remove them. Slide on without lifting the finger to select everything passed over. The bar at the bottom rates the selection, adds it to tags and folders and has its menu. Pull the bar up to show the Inspector |
 | Change the size of the cards | Pinch the grid, or use **Size** in the **Display** popover. The page grid of a comic or PDF is pinched too |
 | Zoom a picture, or a page of a comic or PDF | Pinch it. A picture is also zoomed by tapping it twice. One finger moves it while it is larger than the screen |
-| Next or previous asset | Swipe a picture, video or song sideways. Text, books and 3D models have arrows in the toolbar |
+| Next or previous asset | Swipe a picture, video or song sideways. With any other asset open, tap **Strip** in the toolbar and choose one below. A phone held sideways also has arrows in the toolbar |
+| Reach the rest of a full toolbar | Swipe along it |
 | Turn the page of a book, comic or PDF | Swipe sideways. A page larger than the screen moves with the finger |
 | Close an open asset | Tap the arrow at the start of the toolbar, or go back |
 | Show the Inspector on a phone | Swipe up on an open picture, video or song |

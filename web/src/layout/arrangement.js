@@ -234,10 +234,14 @@ function screenStore() {
   return (arrangement(currentAspect()).screens ||= {})
 }
 
+// held sideways a phone has room for all of a viewer's toolbar
+const PHONE_ROOMY_REM = 46
+const phoneRoom = computed(() => (!S.phone ? null : windowWidth.value >= rem(PHONE_ROOMY_REM) ? 'roomy' : 'tight'))
+
 /** What a screen starts as: a Format plugin's with its declared toolbar and Curio's item Inspector with the widgets it asks for. */
 function defaultsOf(screen) {
   const v = screen.includes('/') && S.contrib.viewers?.find((x) => screenKey(x) === screen)
-  const zones = v ? { ...mainZones(), toolbar: pluginToolbar(v, S.contrib, S.phone), filterbar: [], inspector: [PIN_TOP, ...itemInspector(v.screen.inspector || []), PIN_BOTTOM] } : screenDefaults(screen.includes('/') ? 'other' : screen, mainZones(), S.phone)
+  const zones = v ? { ...mainZones(), toolbar: pluginToolbar(v, S.contrib, phoneRoom.value), filterbar: [], inspector: [PIN_TOP, ...itemInspector(v.screen.inspector || []), PIN_BOTTOM] } : screenDefaults(screen.includes('/') ? 'other' : screen, mainZones(), phoneRoom.value)
   return S.phone && isItemScreen(screen) ? withPlugins(zones) : zones
 }
 

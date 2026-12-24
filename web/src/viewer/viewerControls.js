@@ -221,6 +221,8 @@ export function toggleStrip() {
   S.ui.viewerStrip = !S.ui.viewerStrip
   saveUi()
 }
+/** Beside an item on a phone there is no room for it. */
+export const stripSide = () => (S.phone ? 'bottom' : S.ui.viewerStripSide || 'bottom')
 export const step = (d) => stepViewer(d)
 export function closeViewer() {
   if (S.fullscreen) S.fullscreen = false

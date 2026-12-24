@@ -16,11 +16,21 @@
 }
 
 /* the toolbar's icons and the filters' start and end where the cards do, the room around them reaching further out */
-html.phone .top-zone { position: relative; justify-content: flex-end; gap: 0; padding: 0.28rem calc(var(--pane-pad) - (var(--control-h) - 1.26rem) / 2); }
+html.phone .top-zone { gap: 0; padding: 0.28rem calc(var(--pane-pad) - (var(--control-h) - 1.26rem) / 2); }
 html.phone .filter-zone { padding-inline: calc(var(--pane-pad) - 0.49rem * var(--g)); }
-/* with a large Zoom the last buttons go below it, rather than leave the name no room */
-html.phone .top-zone .title-wrap { flex: 1 1 5rem; }
+/* one row that scrolls sideways once it is full, with what is at its start and what the sidebars and the item's menu open from always in reach */
+html.phone .top-zone { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+html.phone .top-zone > .slot > * { flex-shrink: 0; }
+html.phone .top-zone > :is(.part-v-back, .part-librarytoggle, .part-v-more, .part-inspectortoggle) > .icon-btn { position: sticky; z-index: 1; }
+html.phone .top-zone > :is(.part-v-back, .part-librarytoggle, .part-v-more, .part-inspectortoggle) > .icon-btn:not(:active) { background: var(--bg); border-radius: 0; }
+html.phone .top-zone > :is(.part-v-back, .part-librarytoggle) > .icon-btn { left: 0; box-shadow: -0.7rem 0 var(--bg); }
+html.phone .top-zone > .part-v-more > .icon-btn { right: var(--control-h); }
+html.phone .top-zone > .part-inspectortoggle > .icon-btn { right: 0; box-shadow: 0.7rem 0 var(--bg); }
+/* the search box lies over it, however far it is scrolled */
+html.phone .center { position: relative; }
+html.phone .top-zone .title-wrap { flex: 1 0 5rem; }
 html.phone .top-zone .title { max-width: none; margin-left: 0.42rem; font-size: 1.2rem; }
+html.phone .top-zone > .slot > .p-selectbutton { margin-right: 0.28rem; }
 /* the zoom level alone, which opens its steps */
 html.phone .v-zoom > .icon-btn:not(.pct) { display: none; }
 /* one row that scrolls sideways, with what clears it always in reach */

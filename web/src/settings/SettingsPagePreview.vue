@@ -22,7 +22,7 @@ const HOVER_SCRUB = computed(() => [{ v: 'bar', l: t('settings.preview.video.scr
   <section class="s-section">
     <div class="s-section-head"><span class="s-section-title">{{ $t('settings.preview.image.title') }}</span></div>
     <div class="s-card">
-      <div class="s-row">
+      <div v-if="!S.phone" class="s-row">
         <div class="s-meta"><span class="s-label">{{ $t('settings.preview.image.filmstrip') }}</span></div>
         <div class="s-ctrl"><SelectButton :modelValue="S.ui.viewerStripSide || 'bottom'" :options="STRIP_SIDES" optionLabel="l" optionValue="v" :allowEmpty="false" @update:modelValue="(v) => setUi('viewerStripSide', v)" /></div>
       </div>

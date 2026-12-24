@@ -32,6 +32,7 @@ The filmstrip shows a scrollable ribbon of neighboring thumbnails from your curr
 - **Toggle visibility**: Click **Strip** in the viewer toolbar. The filmstrip hides automatically in fullscreen mode (++f11++) and in separate asset windows.
 - **Change position**: Right-click the filmstrip and choose **Left**, **Below** or **Right**, or configure **Settings › Preview › Image viewer › Strip**.
 - **Scroll and jump**: Scroll the mouse wheel over the filmstrip to pan along the strip (even when docked below), and click any thumbnail to jump to that asset.
+- **On a phone**: The filmstrip is always below the asset.
 
 The filmstrip keeps the active asset centered with the selection border.
 

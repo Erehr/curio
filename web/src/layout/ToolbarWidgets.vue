@@ -19,7 +19,7 @@ import { call } from '../platform/ipc.js'
 import { toggleOnTop } from '../app/windowChrome.js'
 import { stepViewer, itemFiles, stepFile, viewerFile, viewerPosition } from '../viewer/session.js'
 import { keyTip, shortcutLabel, withKey } from '../app/shortcuts.js'
-import { atFit, closeViewer, customZoomProvider, effectiveRawMode, fit, flip, hasFit, hasZoom, isPicture, isRawItem, isText, isVideo, liveClip, oneToOne, openExternally, pairFile, revealItem, rotate, setDefaultRawMode, setRawMode, setTextMode, textAsWritten, textMode, textModes, textRendered, textView, toggleFit, toggleStrip, toggleText, V, zoomDragValue, zoomLabel, zoomRaw, zoomStep, zoomSteps, zoomTo, zoomUnit, zoomValue } from '../viewer/viewerControls.js'
+import { atFit, closeViewer, customZoomProvider, effectiveRawMode, fit, flip, hasFit, hasZoom, isPicture, isRawItem, isText, isVideo, liveClip, oneToOne, openExternally, pairFile, revealItem, rotate, setDefaultRawMode, setRawMode, setTextMode, textAsWritten, textMode, textModes, textRendered, textView, toggleFit, stripSide, toggleStrip, toggleText, V, zoomDragValue, zoomLabel, zoomRaw, zoomStep, zoomSteps, zoomTo, zoomUnit, zoomValue } from '../viewer/viewerControls.js'
 import { runUserAction } from '../actions/actions.js'
 import AppIcon from '../shared/AppIcon.vue'
 import AppSegments from '../shared/AppSegments.vue'
@@ -310,6 +310,11 @@ const viewPos = computed(() => {
   return S.viewer ? viewerPosition() : { pos: 0, length: 1 }
 })
 const viewCount = computed(() => (S.viewer ? `${viewPos.value.away ? '-' : viewPos.value.pos + 1} / ${viewPos.value.length.toLocaleString()}` : '1 / 1'))
+const viewedName = computed(() => {
+  void S.itemsVer
+  const it = S.viewer && S.items.get(viewerFile())
+  return it?.title || it?.name
+})
 // the files of an item holding several, as the viewer steps through them
 const fileAt = computed(() => itemFiles().indexOf(viewerFile()))
 const itemMenu = ref()
@@ -433,6 +438,7 @@ const dlFailed = computed(() => (DL.loaded ? DL.summary.failed : S.status.downlo
 
   <button v-else-if="id === 'v.back'" class="icon-btn" v-tooltip.bottom="withKey($t('layout.tips.close'), 'item.open', 'Esc')" @click="S.viewer && closeViewer()"><AppIcon name="arrow-left" :size="18" /></button>
   <span v-else-if="id === 'v.count'" class="faint mono v-count">{{ viewCount }}</span>
+  <span v-else-if="id === 'v.name'" class="row tight title-wrap" :class="{ pad: stacked }"><span class="title ellipsis">{{ viewedName || $t('layout.parts.v.name.label') }}</span></span>
   <span v-else-if="id === 'v.group'" v-show="S.customize || itemFiles().length" class="row tight v-group">
     <button class="icon-btn file-btn" :disabled="fileAt <= 0" v-tooltip.bottom="withKey($t('layout.tips.previousFile'), 'viewer.fileBack')" :aria-label="$t('layout.tips.previousFile')" @click="stepFile(-1)"><AppIcon name="chevron-left" :size="18" /></button>
     <span class="faint mono v-files" v-tooltip.bottom="$t('layout.tips.files')"><AppIcon name="files" :size="15" />{{ fileCount }}</span>
@@ -459,7 +465,7 @@ const dlFailed = computed(() => (DL.loaded ? DL.summary.failed : S.status.downlo
   <button v-else-if="id === 't.wrap'" v-show="S.customize || textAsWritten" class="icon-btn" :class="{ on: textView.wrap }" v-tooltip.bottom="withKey($t('layout.tips.wrap'), 'text.wrap')" @click="toggleText('wrap')"><AppIcon name="text-wrap" :size="19" /></button>
   <button v-else-if="id === 't.lines'" v-show="S.customize || textAsWritten" class="icon-btn" :class="{ on: textView.lines }" v-tooltip.bottom="withKey($t('layout.tips.lines'), 'text.lines')" @click="toggleText('lines')"><AppIcon name="list-numbers" :size="19" /></button>
   <button v-else-if="id === 't.colors'" v-show="S.customize || textAsWritten" class="icon-btn" :class="{ on: textView.colors }" v-tooltip.bottom="withKey($t('layout.tips.colors'), 'text.colors')" @click="toggleText('colors')"><AppIcon name="palette" :size="19" /></button>
-  <button v-else-if="id === 'v.strip'" v-show="!S.itemWindow" class="icon-btn" :class="{ on: S.ui.viewerStrip }" v-tooltip.bottom="$t('layout.tips.strip')" @click="toggleStrip"><AppIcon :name="{ left: 'layout-sidebar', right: 'layout-sidebar-right' }[S.ui.viewerStripSide] || 'layout-bottombar'" :size="19" /></button>
+  <button v-else-if="id === 'v.strip'" v-show="!S.itemWindow" class="icon-btn" :class="{ on: S.ui.viewerStrip }" v-tooltip.bottom="$t('layout.tips.strip')" @click="toggleStrip"><AppIcon :name="{ left: 'layout-sidebar', right: 'layout-sidebar-right' }[stripSide()] || 'layout-bottombar'" :size="19" /></button>
   <template v-else-if="id === 'v.more'">
     <button class="icon-btn" v-tooltip.bottom="$t('layout.tips.itemMenu')" @click="S.viewer && itemMenu.show($event)"><AppIcon name="dots-vertical" :size="19" /></button>
     <ItemMenu ref="itemMenu" />
@@ -622,7 +628,7 @@ const dlFailed = computed(() => (DL.loaded ? DL.summary.failed : S.status.downlo
 .search.stacked { flex: 1; width: auto; max-width: none; margin: calc(0.28rem * var(--g)) 0; }
 .search .p-inputtext { min-width: 0; }
 /* a phone's toolbar gives its whole width to it */
-.search.over { align-items: center; position: absolute; z-index: 2; inset: 0; width: auto; max-width: none; height: auto; margin: 0; padding: 0.42rem var(--pane-pad); background: var(--bg); }
+.search.over { align-items: center; position: absolute; z-index: 2; inset: 0 0 auto 0; width: auto; max-width: none; height: round(3.36rem * var(--row), 1px); margin: 0; padding: 0.42rem var(--pane-pad); background: var(--bg); }
 .search.error :is(.p-inputtext, .p-inputgroupaddon) { border-color: var(--danger); }
 .hist { width: round(18.18rem, 1px); }
 .scope-title { padding: calc(0.42rem * var(--g)) calc(0.63rem * var(--g)) calc(0.14rem * var(--g)); }

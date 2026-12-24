@@ -2063,6 +2063,9 @@
         "count": {
           "label": "Position"
         },
+        "name": {
+          "label": "Asset name"
+        },
         "group": {
           "label": "Files",
           "hint": "Steps through files grouped into the item by hand"

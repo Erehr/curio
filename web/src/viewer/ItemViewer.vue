@@ -1,12 +1,13 @@
 <script setup>
-import { nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import Popover from 'openvue/popover'
 import { setFullscreen } from '../platform/windowFrame.js'
 import { S } from '../app/state.js'
-import { L } from '../layout/arrangement.js'
+import { L, activeZones } from '../layout/arrangement.js'
+import { isPlaced } from '../layout/widgets.js'
 import { ensureItems } from '../library/results.js'
 import { itemFiles, loadViewerFiles, viewerFile, viewerIdAt, viewerPosition, viewerResults } from './session.js'
-import { V, effectiveRawMode, panTo, shownId, closeViewer, fitShare, flip, gesturePercent, isPicture, isPlayer, isText, isVideo, liveClip, oneToOne, setTextZoom, setViewerMounted, step, textPercentFrom, textView, viewerItem, wheelFactor, zoomAround, zoomFromPercent } from './viewerControls.js'
+import { V, effectiveRawMode, panTo, shownId, closeViewer, fitShare, flip, gesturePercent, isPicture, isPlayer, isText, isVideo, liveClip, oneToOne, setTextZoom, setViewerMounted, step, stripSide, textPercentFrom, textView, viewerItem, wheelFactor, zoomAround, zoomFromPercent } from './viewerControls.js'
 import { playUrl } from '../platform/fileUrls.js'
 import { call } from '../platform/ipc.js'
 import ItemPreview from '../formats/ItemPreview.vue'
@@ -90,6 +91,8 @@ watch(() => S.itemsVer, () => {
 })
 watch([() => S.viewer?.index, viewerFile, () => itemFiles().length], schedulePreload, { immediate: true })
 onBeforeUnmount(() => clearTimeout(preloadTimer))
+// a plugin's viewer may have no button for it, and what no button closes stays away on a phone
+const stripShown = computed(() => S.ui.viewerStrip && !S.fullscreen && !S.itemWindow && (!S.phone || isPlaced(activeZones(), 'v.strip')))
 const stage = ref()
 const liveEl = ref()
 watch(liveEl, (m, old) => old && releaseMedia(old))
@@ -270,7 +273,7 @@ function down(e) {
 </script>
 
 <template>
-  <div class="viewer" :class="['strip-' + (S.ui.viewerStripSide || 'bottom'), { show: S.fullscreen, pixelated: S.ui.pixelated, gray: L().grayscale, checker: S.ui.transparency }]">
+  <div class="viewer" :class="['strip-' + stripSide(), { show: S.fullscreen, pixelated: S.ui.pixelated, gray: L().grayscale, checker: S.ui.transparency }]">
     <div ref="stage" class="stage" :class="{ player: isPlayer, fingers: fingers.usable.value }" @wheel="wheel" @touchmove="fingers.claim" @pointerdown="down" @contextmenu.prevent="context">
       <ItemPreview :id="shownId()" :zoom="V.zoom" :pan="V.pan" :rotation="V.rotation" :flip="V.flip" :raw-mode="effectiveRawMode" @loaded="onPreviewLoaded" @raw-source="(src) => (V.rawActual = src)" />
       <video v-if="V.live && liveClip" ref="liveEl" class="live-clip" :src="playUrl(liveClip)" autoplay :muted="S.ui.hoverMuted !== false" @ended="V.live = false" @pointerdown.stop @dblclick.stop="V.live = false" />
@@ -280,7 +283,7 @@ function down(e) {
       </Popover>
     </div>
     <ItemMenu ref="menu" :top="mediaItems" />
-    <ItemViewerStrip v-if="S.ui.viewerStrip && !S.fullscreen && !S.itemWindow" :side="S.ui.viewerStripSide || 'bottom'" />
+    <ItemViewerStrip v-if="stripShown" :side="stripSide()" />
   </div>
 </template>
 

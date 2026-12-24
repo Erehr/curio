@@ -14,7 +14,7 @@ import { t } from '../shared/i18n.js'
 
 // The neighbours of an open item, in a row below it or a column beside it.
 const props = defineProps({ side: { type: String, default: 'bottom' } })
-const STRIP_SIZE = 84
+const size = computed(() => (S.phone ? 60 : 84))
 const across = computed(() => props.side === 'bottom')
 // start/end insets inside the scroll content so item 0 aligns with sidebars and panels while scrolled items still clip cleanly at the frame edge
 const padStart = computed(() => (across.value ? Math.round(rem(0.7) * spacingScale()) : Math.max(4, Math.round(rem(0.28) * spacingScale()))))
@@ -29,7 +29,7 @@ const activePos = computed(() => {
 })
 const layout = computed(() => {
   void S.resultsVer
-  return layoutFor(viewerResults(), across.value ? 'filmstrip' : 'column', 0, STRIP_SIZE, GRID_GAP, 0)
+  return layoutFor(viewerResults(), across.value ? 'filmstrip' : 'column', 0, size.value, GRID_GAP, 0)
 })
 
 const visible = computed(() => {
@@ -77,7 +77,7 @@ function cellStyle(i) {
 </script>
 
 <template>
-  <div ref="strip" class="viewer-strip" data-no-scrollbar :class="[across ? 'across' : 'down', 'side-' + side]" @scroll="scrolled" @pointerdown.stop @dblclick.stop @wheel.stop.prevent="wheel" @contextmenu.prevent.stop="menu.show($event)">
+  <div ref="strip" class="viewer-strip" data-no-scrollbar :class="[across ? 'across' : 'down', 'side-' + side]" :style="{ '--strip': size + 'px' }" @scroll="scrolled" @pointerdown.stop @dblclick.stop @wheel.stop.prevent="wheel" @contextmenu.prevent.stop="S.phone || menu.show($event)">
     <div class="inner" :style="across ? { width: (layout?.width || 0) + padStart + padEnd + 'px' } : { height: (layout?.height || 0) + padStart + padEnd + 'px' }">
       <div v-for="v in visible" :key="v.id" class="thumb" :class="{ on: activePos === v.i && !away }" :style="cellStyle(v.i)" @click="go(v.i)">
         <img v-if="thumb(v.item)" :src="thumb(v.item)" :class="{ svg: isDirectSvg(v.item) }" draggable="false" />
@@ -90,16 +90,16 @@ function cellStyle(i) {
 
 <style scoped>
 .viewer-strip { flex: none; background: transparent; scrollbar-width: none; }
-.viewer-strip.across { height: calc(84px + 1.26rem * var(--g)); overflow-x: auto; overflow-y: hidden; }
-.viewer-strip.down { width: calc(84px + 1.12rem * var(--g)); overflow-x: hidden; overflow-y: auto; }
+.viewer-strip.across { height: calc(var(--strip) + 1.26rem * var(--g)); overflow-x: auto; overflow-y: hidden; overscroll-behavior: contain; touch-action: pan-x; }
+.viewer-strip.down { width: calc(var(--strip) + 1.12rem * var(--g)); overflow-x: hidden; overflow-y: auto; }
 .viewer-strip::-webkit-scrollbar { display: none; }
 .inner { position: relative; }
 .across .inner { height: 100%; }
 .down .inner { width: 100%; }
 .thumb { position: absolute; border-radius: calc(5px * var(--r)); overflow: hidden; background: var(--grid-item); display: flex; align-items: center; justify-content: center; cursor: pointer; }
-.across .thumb { bottom: calc(0.84rem * var(--g)); height: 84px; }
-.down.side-left .thumb { left: calc(0.7rem * var(--g)); width: 84px; }
-.down.side-right .thumb { right: calc(0.7rem * var(--g)); width: 84px; }
+.across .thumb { bottom: calc(0.84rem * var(--g)); height: var(--strip); }
+.down.side-left .thumb { left: calc(0.7rem * var(--g)); width: var(--strip); }
+.down.side-right .thumb { right: calc(0.7rem * var(--g)); width: var(--strip); }
 .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .thumb img.svg { object-fit: contain; padding: 10%; box-sizing: border-box; }
 .thumb.on { outline: 2px solid var(--selection-border); outline-offset: 1px; }

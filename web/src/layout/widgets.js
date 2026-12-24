@@ -99,6 +99,7 @@ export const WIDGETS = {
   // an opened item
   'v.back': { icon: 'arrow-left', group: 'viewer', form: 'launcher' },
   'v.count': { icon: 'list-numbers', group: 'viewer' },
+  'v.name': { icon: 'letter-case', group: 'viewer' },
   'v.group': { icon: 'files', group: 'viewer', hint: true },
   'v.zoom': { icon: 'zoom-in', group: 'viewer' },
   'v.reveal': { icon: 'folder-open', group: 'viewer', form: 'launcher', uses: 'files' },
@@ -241,29 +242,34 @@ const SCREEN_TOPS = {
   other: [...VIEW_BAR_START, 'spacer', 'v.zoom', 'v.search', 't.mode', 't.wrap', 't.lines', 't.colors', 'v.fit', ...VIEW_BAR_END],
 }
 
-// a phone steps through pictures and players with a swipe, and has the item's menu and its Inspector at the end of the toolbar
+// A phone's viewers have the toolbar they have on a computer, with the item's menu and its Inspector at the end.
+// Held upright it has no room for all of it: the same widgets are left out in every viewer, the filmstrip standing in for the arrows. The reader's own place is the count there.
 const PHONE_END = ['v.more', 'inspectortoggle']
-const PHONE_TOPS = {
-  tags: ['librarytoggle', 'title', 'search', 'tagview', 'tagsort'],
-  image: [...VIEW_BAR_START, 'spacer', 'v.live', 'v.pair', 'v.raw', ...PHONE_END],
-  video: [...VIEW_BAR_START, 'spacer', ...PHONE_END],
-  audio: [...VIEW_BAR_START, 'spacer', ...PHONE_END],
-  other: ['v.back', 'v.group', 'spacer', 'v.search', 't.mode', 'nav', ...PHONE_END],
+const NAMES = ['v.name', 'title', 'breadcrumb']
+const PHONE_TIGHT_LEAVES = [...NAMES, 'v.zoom', 'v.fit', 't.wrap', 't.lines', 't.colors', 'nav']
+const READER_SCREEN = 'builtin.format.book/reader'
+const PHONE_TAGS = ['librarytoggle', 'title', 'search', 'tagview', 'tagsort']
+/** `phone`: 'roomy' or 'tight'. */
+function phoneViewBar(bar, screen, phone) {
+  if (phone === 'roomy') return [...bar.flatMap((id) => (id === 'v.group' && !bar.some((x) => NAMES.includes(x)) ? [id, 'v.name'] : [id])), ...PHONE_END]
+  const leaves = screen === READER_SCREEN ? [...PHONE_TIGHT_LEAVES, 'v.count'] : PHONE_TIGHT_LEAVES
+  return [...bar.filter((id) => !leaves.includes(id)), ...PHONE_END]
 }
 
 /** A Format plugin's screen's toolbar as it declares it: its own tools by their ids, Curio's widgets by their names where no tool takes them. */
-export function pluginToolbar(v, contrib, phone = false) {
+export function pluginToolbar(v, contrib, phone = null) {
   const tools = (contrib?.viewerTools || []).filter((t) => t.plugin === v.plugin)
   const ids = v.screen.toolbar?.length ? v.screen.toolbar : [...VIEW_BAR_START, 'spacer', ...tools.map((t) => t.id), ...VIEW_BAR_END]
   const bar = ids.map((id) => (tools.some((t) => t.id === id) ? toolKey({ plugin: v.plugin, id }) : WIDGETS[baseOf(id)] ? id : null)).filter(Boolean)
-  return phone ? [...bar.filter((id) => id !== 'v.strip' && id !== 'v.count'), ...PHONE_END] : bar
+  return phone ? phoneViewBar(bar, screenKey(v), phone) : bar
 }
 
 /** What a screen shows until it is given a layout of its own: the main one, with its own toolbar and Inspector. */
-export function screenDefaults(screen, main, phone = false) {
+export function screenDefaults(screen, main, phone = null) {
   if (!SCREEN_TOPS[screen]) return main
+  const bar = SCREEN_TOPS[screen]
   const ins = screen === 'tags' ? ['t.best'] : ITEM_INSPECTOR[screen] || itemInspector()
-  return { ...main, toolbar: (phone ? PHONE_TOPS : SCREEN_TOPS)[screen], filterbar: [], inspector: [PIN_TOP, ...ins, PIN_BOTTOM] }
+  return { ...main, toolbar: !phone ? bar : screen === 'tags' ? PHONE_TAGS : phoneViewBar(bar, screen, phone), filterbar: [], inspector: [PIN_TOP, ...ins, PIN_BOTTOM] }
 }
 
 /** Whether a widget belongs on a screen: viewer controls and widgets for selected items on the items' screens, the rest where nothing is selected. */
