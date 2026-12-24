@@ -3,9 +3,8 @@ import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { playUrl, playCompatUrl, previewUrl, thumbUrl } from '../platform/fileUrls.js'
 import AppIcon from '../shared/AppIcon.vue'
 import { toast } from '../app/notify.js'
-import { t } from '../shared/i18n.js'
 import { cantDecode, releaseMedia } from './index.js'
-import { loadWave } from './mediaEngine.js'
+import { cantPlay, loadWave } from './mediaEngine.js'
 import PlayerBar from './PlayerBar.vue'
 
 // A song: its cover stays on screen while it plays, with the waveform as the timeline.
@@ -30,7 +29,7 @@ function failed() {
     src.value = playCompatUrl(props.item.id)
     return
   }
-  toast(t('formats.video.cantPlay', { ext: props.item.ext }), 'error')
+  toast(cantPlay(props.item.ext), 'error')
 }
 watch(() => props.item?.id, async (id) => {
   retried = false

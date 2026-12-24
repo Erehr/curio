@@ -3,11 +3,11 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { S } from '../app/state.js'
 import { toast } from '../app/notify.js'
 import { cantDecode, releaseMedia, thumbOf } from './index.js'
+import { cantPlay } from './mediaEngine.js'
 import { keyframesUrl, playUrl, playCompatUrl } from '../platform/fileUrls.js'
 import { remote } from '../platform/webBridge.js'
 import { P, loadSiblingSubtitles, resetPlayer, showSubtitle } from './playerState.js'
 import PlayerBar from './PlayerBar.vue'
-import { t } from '../shared/i18n.js'
 
 // A video: played as the file is, always fitted to fill the stage (including fullscreen and rotated), turned or mirrored only on screen. Settings → Preview chooses whether it starts by itself and picks up where it was left.
 // null while a file the player can't read gets its copy
@@ -106,12 +106,12 @@ async function readKeys() {
 function metadata() {
   if (remote) readKeys()
   const m = el.value
+  // only its sound is in a format the web view knows
+  if (m && !m.videoWidth && props.item?.width) toast(cantPlay(props.item.ext), 'error')
   if (!m || !resumeAt.value) return
   if (Number.isFinite(m.duration) && resumeAt.value >= m.duration - END_MARGIN) m.currentTime = 0
   else if (Math.abs(m.currentTime - resumeAt.value) > 1) m.currentTime = resumeAt.value
 }
-// Linux plays through the system's GStreamer, whose codecs come in optional packages
-const LINUX = navigator.userAgent.includes('Linux')
 let retried = false
 function failed() {
   if (!src.value) return
@@ -122,7 +122,7 @@ function failed() {
     src.value = withResume(baseSrc.value, resumeAt.value)
     return
   }
-  toast(LINUX ? t('formats.video.cantPlayLinux', { ext: props.item.ext }) : t('formats.video.cantPlay', { ext: props.item.ext }), 'error')
+  toast(cantPlay(props.item.ext), 'error')
 }
 watch(() => props.item?.id, () => {
   retried = false

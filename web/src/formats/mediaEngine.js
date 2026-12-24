@@ -1,6 +1,8 @@
-// FFmpeg reads video and sound on the program's side; this file tells it what the window's player reads, and fetches what it measured.
+// FFmpeg, or on a phone Android, reads video and sound on the program's side; this file tells it what the window's player reads, and fetches what it measured.
 import { call } from '../platform/ipc.js'
 import { waveUrl } from '../platform/fileUrls.js'
+import { remote } from '../platform/webBridge.js'
+import { t } from '../shared/i18n.js'
 
 // What to ask the player.
 const VIDEO_CODECS = [['H.264', 'video/mp4; codecs="avc1.42E01E"'], ['H.265', 'video/mp4; codecs="hvc1.1.6.L93.B0"'], ['AV1', 'video/mp4; codecs="av01.0.04M.08"'], ['VP9', 'video/webm; codecs="vp09.00.10.08"'], ['VP8', 'video/webm; codecs="vp8"'], ['Theora', 'video/ogg; codecs="theora"']]
@@ -19,11 +21,17 @@ export function playerCodecs() {
 // the program serves what the player reads as it is and converts the rest
 export const reportCodecs = () => call('media_codecs_found', { plays: playerCodecs().plays }).catch(() => {})
 
-/** A sound's loudness peaks, measured once by FFmpeg and then kept. */
+/** What to tell of a file the player gave up on. Only a file of this computer opens in another program from here, and Linux plays through the system's GStreamer, whose codecs come in optional packages. */
+export function cantPlay(ext) {
+  if (remote) return t('formats.video.cantPlayRemote', { ext })
+  return navigator.userAgent.includes('Linux') ? t('formats.video.cantPlayLinux', { ext }) : t('formats.video.cantPlay', { ext })
+}
+
+/** A sound's loudness peaks, measured once and then kept. */
 export async function loadWave(id) {
   const r = await fetch(waveUrl(id)).catch(() => null)
   return r?.ok ? new Uint8Array(await r.arrayBuffer()) : new Uint8Array(0)
 }
 
-/** Copy, save or use a frame, which FFmpeg takes from the file. */
+/** Copy, save or use a frame, taken from the file. */
 export const frameOp = (id, time, op) => call('video_frame_op', { id, time, op })

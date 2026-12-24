@@ -3451,7 +3451,8 @@
     },
     "video": {
       "cantPlay": "Can't play .{ext} files here. Use Open with default app.",
-      "cantPlayLinux": "Can't play .{ext} files here. Installing gst-libav and gst-plugins-bad may help. Use Open with default app."
+      "cantPlayLinux": "Can't play .{ext} files here. Installing gst-libav and gst-plugins-bad may help. Use Open with default app.",
+      "cantPlayRemote": "Can't play .{ext} files here. Choose Download and open the file in another app."
     },
     "subtitles": {
       "notSavedWhy": "Loaded, not saved. {why}",
