@@ -279,8 +279,13 @@ pub fn scan_root_with(db: &mut Db, root: &Root, opts: &ScanOptions, progress: &d
     // folders the walk couldn't read: their known files aren't missing, just unseen
     let mut unreadable: Vec<String> = Vec::new();
     let mut found_anything = root.explicit_only;
-    // a root that knows no files has none that moved within it, so its new files go in as the walk finds them rather than after it
-    let stream = known.is_empty() && !root.explicit_only;
+    // the first time a root is walked its new files go in as they are found rather than after it, so that a scan that is cut short goes on where it was
+    let stream = root.last_scan.is_none() && !root.explicit_only;
+    // but one that may be a known file moved within the root waits until the walk tells
+    let keys: HashSet<&str> = known.values().filter(|_| stream).filter_map(|k| k.file_key.as_deref()).collect();
+    let hashes: HashSet<(&str, i64)> = known.values().filter(|_| stream).filter_map(|k| Some((k.quick_hash.as_deref()?, k.size))).collect();
+    let familiar = |f: &ScannedFile| f.file_key.as_deref().is_some_and(|k| keys.contains(k)) || f.quick_hash.as_deref().is_some_and(|h| hashes.contains(&(h, f.size)));
+    let mut waiting: Vec<ScannedFile> = Vec::new();
     let mut streamed: Vec<String> = Vec::new();
     let mut seen_dirs: Vec<String> = Vec::new();
     let mut used: HashSet<AssetId> = HashSet::new();
@@ -384,7 +389,9 @@ pub fn scan_root_with(db: &mut Db, root: &Root, opts: &ScanOptions, progress: &d
             }
             visit(entry.path(), entry.metadata().map(|m| filesystem::listed(&m)).map_err(std::io::Error::from), &mut stats, &mut fresh);
             if fresh.len() >= read_ahead() {
-                new_files.append(&mut read_new(&root_path, std::mem::take(&mut fresh)));
+                let (later, now): (Vec<_>, Vec<_>) = read_new(&root_path, std::mem::take(&mut fresh)).into_iter().partition(&familiar);
+                waiting.extend(later);
+                new_files.extend(now);
             }
             if stream && new_files.len() >= SCAN_BATCH {
                 let chunk: Vec<ScannedFile> = new_files.drain(..).collect();
@@ -399,6 +406,7 @@ pub fn scan_root_with(db: &mut Db, root: &Root, opts: &ScanOptions, progress: &d
     }
 
     new_files.append(&mut read_new(&root_path, fresh));
+    new_files.append(&mut waiting);
 
     // vanished entries of this root, candidates for move matching
     // the walk skips what isn't indexable right now, which says nothing about whether those files exist
@@ -504,7 +512,9 @@ pub fn scan_root_with(db: &mut Db, root: &Root, opts: &ScanOptions, progress: &d
         db.tx(|db| chunk.iter().try_for_each(|(id, h)| db.fill_quick_hash(*id, h)))?;
     }
     if !stop() && db.root_exists(root.id) {
-        let new = streamed.into_iter().chain(new_files.iter().map(|f| f.rel_path.clone())).collect();
+        // those of a first scan that was cut short never got their pairs
+        let before = known.keys().filter(|_| stream).cloned();
+        let new = streamed.into_iter().chain(new_files.iter().map(|f| f.rel_path.clone())).chain(before).collect();
         stats.added -= pair_new(db, root, new, opts, &mut events)?;
         if root.kind == RootKind::Linked && !root.explicit_only {
             stats.dirs_changed = db.sync_root_dirs(root.id, &seen_dirs)?;
