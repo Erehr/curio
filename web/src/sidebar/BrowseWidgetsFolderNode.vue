@@ -65,7 +65,7 @@ async function ctx(e) {
   const ids = sideTargets('folder', props.folder.id)
   const many = ids.length > 1
   const f = props.folder
-  const [copyTo, moveTo] = [false, true].map((move) => toLibraries((l) => edit.sendFoldersTo(l, ids, move)))
+  const [copyInto, moveInto] = [false, true].map((move) => toLibraries((l) => edit.sendFoldersTo(l, ids, move)))
   const lay = L()
   const fav = isFavorite('folder', f.id)
   const parent = f.parent_id ?? null
@@ -105,8 +105,8 @@ async function ctx(e) {
     { separator: true },
     keepEntry(ids.map((id) => ({ kind: 'folder', uid: S.sidebar.folders.find((x) => x.id === id)?.uid })).filter((c) => c.uid), many ? null : f.name),
     { label: t('sidebar.menu.exportFiles'), icon: 'upload', visible: S.can.files, command: async () => exportFiles(await allItems(ids)).catch(() => {}) },
-    { label: t('sidebar.menu.copyTo'), icon: 'copy', visible: copyTo.length > 0, items: copyTo },
-    { label: t('sidebar.menu.moveToLibrary'), icon: 'corner-up-right', visible: moveTo.length > 0, items: moveTo },
+    { label: t('sidebar.menu.copyTo'), icon: 'copy', visible: copyInto.length > 0, items: copyInto },
+    { label: t('sidebar.menu.moveToLibrary'), icon: 'corner-up-right', visible: moveInto.length > 0, items: moveInto },
     { separator: true },
     { label: t('sidebar.menu.subfolders'), icon: 'folders', visible: hasSubfolders(ids), checked: !!lay.subfolders, command: () => { lay.subfolders = !lay.subfolders; saveUi() } },
     { separator: true },
