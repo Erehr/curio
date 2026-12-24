@@ -248,7 +248,7 @@ pub(super) async fn auto_transfer(what: auto_transfer::Asked) -> Result<Value, A
 /// Lets transfers reach this computer's libraries, and tells the windows how far they are.
 pub(super) fn follow_transfers(app: &tauri::AppHandle) {
     use tauri::Emitter;
-    let host = AppHost(app.clone());
+    let host = AppHost::new(app.clone());
     carrier::set_here(Box::new(move |path| router::own_library_at(&host, path)));
     let app = app.clone();
     tauri::async_runtime::spawn(async move {

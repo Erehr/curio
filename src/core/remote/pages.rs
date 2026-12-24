@@ -124,7 +124,7 @@ pub(super) async fn call(State(s): State<Service>, Path((_, id)): Path<(String, 
     let answer = s.work(slots, move |host| {
         let p = page_plugin(host, &id)?;
         let window = Elsewhere { answers: asked.answers, selection: asked.selection, ..Default::default() };
-        let r = PageHost { session: host.session(), host, window: &window, plugin: &p, base: asked.base }.call(op, asked.args);
+        let r = PageHost { session: host.session(), host, window: &window, plugin: &p, base: asked.base, bound: None }.call(op, asked.args);
         let ask = window.asked.lock().take();
         ask.map_or(r.map(Answer::Done), |ask| Ok(Answer::Ask(ask)))
     });
@@ -211,7 +211,8 @@ async fn receive(s: Service, id: String, token: String, base: String, req: Reque
     let (named, at) = (id.clone(), base.clone());
     let taken = s.work(&s.calls, move |host| {
         let p = page_plugin(host, &named)?;
-        Arriving::at(&PageHost { session: host.session(), host, window: &Elsewhere::default(), plugin: &p, base: at }, &token)
+        let page = PageHost { session: host.session(), host, window: &Elsewhere::default(), plugin: &p, base: at, bound: None };
+        Arriving::at(&page, &token)
     });
     let arriving = match taken.await {
         Some(Ok(a)) => a,
@@ -228,7 +229,8 @@ async fn receive(s: Service, id: String, token: String, base: String, req: Reque
     }
     let done = s.work(&s.slow, move |host| {
         let p = page_plugin(host, &id)?;
-        arriving.put(&PageHost { session: host.session(), host, window: &Elsewhere::default(), plugin: &p, base })
+        let page = PageHost { session: host.session(), host, window: &Elsewhere::default(), plugin: &p, base, bound: None };
+        arriving.put(&page)
     });
     match done.await {
         Some(Ok(v)) => Json(json!({"ok": v})).into_response(),

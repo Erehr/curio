@@ -12,7 +12,7 @@ use crate::desktop::{AppState, R};
 
 impl Hub for AppHost {
     fn web_file(&self, path: &str) -> Option<(Vec<u8>, String)> {
-        let files = self.0.asset_resolver();
+        let files = self.app.asset_resolver();
         // asked for a name it lacks, the resolver gives index.html
         if !files.iter().any(|(name, _)| name.trim_start_matches('/') == path) {
             return None;
@@ -25,7 +25,7 @@ impl Hub for AppHost {
 pub(super) fn keep_sharing(app: &tauri::AppHandle) {
     use tauri::Manager;
     let host = app.clone();
-    app.state::<AppState>().sharer.keep(|| Arc::new(AppHost(host)));
+    app.state::<AppState>().sharer.keep(|| Arc::new(AppHost::new(host)));
 }
 
 fn shown(state: &AppState) -> Value {

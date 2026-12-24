@@ -482,7 +482,7 @@ pub fn run(mut opts: StartOptions) {
                     }
                 }
             }
-            if let Err(e) = api::programs::start(Arc::new(AppHost(handle.clone()))) {
+            if let Err(e) = api::programs::start(Arc::new(AppHost::new(handle.clone()))) {
                 logging::warn(&format!("plugin programs get no API address: {e}"));
             }
             network::follow_transfers(&handle);

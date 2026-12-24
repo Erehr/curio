@@ -15,7 +15,7 @@ use crate::core::system::logging;
 /// Lets another window of the app raise this one or hand it files (`core::library::control`).
 pub(super) fn start_control_server(app: &tauri::AppHandle) {
     let token = app.state::<AppState>().me.lock().token.clone();
-    if let Some(port) = control::start(Arc::new(AppHost(app.clone())), token) {
+    if let Some(port) = control::start(Arc::new(AppHost::new(app.clone())), token) {
         app.state::<AppState>().me.lock().port = port;
     }
 }
@@ -52,7 +52,7 @@ pub(super) fn finish_downloads(app: &tauri::AppHandle) {
         std::thread::sleep(Duration::from_secs(3));
         for lib in crate::core::import::downloads::unfinished(&crate::core::system::app_dirs::data_dir()) {
             if lib.join("library.db").is_file() && instance::holder(&lib).is_none() {
-                if let Err(e) = api::Host::start_holder(&AppHost(app.clone()), &lib) {
+                if let Err(e) = api::Host::start_holder(&AppHost::new(app.clone()), &lib) {
                     logging::warn(&e);
                 }
             }

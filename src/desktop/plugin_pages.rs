@@ -55,9 +55,10 @@ impl PageWindow for Shell<'_> {
 
 /// Lets `f` act as a page of `p` shown in the window `label`.
 fn as_page<T>(app: &tauri::AppHandle, label: &str, p: &plugins::manifest::Plugin, f: impl FnOnce(&PageHost) -> T) -> T {
-    let host = AppHost(app.clone());
+    let host = AppHost::new(app.clone());
     let st = app.state::<AppState>();
-    f(&PageHost { session: &st, host: &host, window: &Shell { app, label }, plugin: p, base: format!("{}/{}", plugin_origin(&p.manifest.id), p.manifest.id) })
+    let page = PageHost { session: &st, host: &host, window: &Shell { app, label }, plugin: p, base: format!("{}/{}", plugin_origin(&p.manifest.id), p.manifest.id), bound: None };
+    f(&page)
 }
 
 /// A plugin page's call, handed over by the page showing it (web/src/plugins/bridge.js), which knows which frame asked.
@@ -119,7 +120,7 @@ pub(super) async fn plugin_subscribe(window: tauri::Window, app: tauri::AppHandl
         Ok(p) => p,
         Err(e) => return Ok(api::ApiError::new("not_allowed", e).json()),
     };
-    let host = AppHost(app.clone());
+    let host = AppHost::new(app.clone());
     let mut following = match Following::start(&host, &p, filter) {
         Ok(f) => f,
         Err(e) => return Ok(e.json()),

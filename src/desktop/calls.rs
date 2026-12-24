@@ -34,8 +34,8 @@ pub(super) fn is_of(state: &AppState, opened: Option<&str>) -> bool {
 fn answer<E: Into<InvokeError>>(call: &'static Call<E>, invoke: Invoke) {
     let Invoke { message, resolver, .. } = invoke;
     let work = move || {
-        let host = AppHost(message.webview_ref().app_handle().clone());
-        let state = host.0.state::<AppState>();
+        let host = AppHost::new(message.webview_ref().app_handle().clone());
+        let state = host.app.state::<AppState>();
         let none = serde_json::json!({});
         let args = match message.payload() {
             InvokeBody::Json(v) => v,

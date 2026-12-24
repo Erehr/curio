@@ -123,26 +123,35 @@ pub(crate) struct PageHost<'a> {
     pub(crate) plugin: &'a Plugin,
     /// Where the plugin's files are served, without a slash at the end.
     pub(crate) base: String,
+    /// `host` for a single call (`Host::bound`).
+    pub(crate) bound: Option<Box<dyn Host + 'a>>,
 }
 
 impl PageHost<'_> {
     pub(crate) fn call(&self, op: &str, args: Value) -> ApiResult {
         api::handle(self, &Caller::plugin(self.plugin), op, args)
     }
+
+    fn at_work(&self) -> &dyn Host {
+        self.bound.as_deref().unwrap_or(self.host)
+    }
 }
 
 impl Host for PageHost<'_> {
     fn library(&self) -> Option<PathBuf> {
-        self.host.library()
+        self.at_work().library()
+    }
+    fn bound<'b>(&'b self, library: &Path) -> Option<Box<dyn Host + 'b>> {
+        Some(Box::new(PageHost { session: self.session, host: self.host, window: self.window, plugin: self.plugin, base: self.base.clone(), bound: self.host.bound(library) }))
     }
     fn me(&self) -> instance::Holder {
         self.host.me()
     }
     fn read(&self, f: &mut dyn FnMut(&Db)) -> R<()> {
-        self.host.read(f)
+        self.at_work().read(f)
     }
     fn with_library(&self, f: &mut dyn FnMut(&Library)) -> R<()> {
-        self.host.with_library(f)
+        self.at_work().with_library(f)
     }
     fn selection(&self) -> Vec<i64> {
         self.window.selection().unwrap_or_else(|| self.host.selection())

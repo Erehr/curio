@@ -100,7 +100,7 @@ pub(super) fn tapped(id: i32) {
                 return;
             }
         }
-        if let Err(e) = notices::reveal(&Front, &n) {
+        if let Err(e) = notices::reveal(&Front::default(), &n) {
             logging::warn(&format!("showing what a notification tells of: {e}"));
         }
     });

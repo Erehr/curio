@@ -153,7 +153,7 @@ fn present(app: &tauri::AppHandle, n: Notice) {
 
 /// A click on a notice (show) or its button: keep both or retry.
 fn act(app: &tauri::AppHandle, n: &Notice, action: &str) -> Result<(), String> {
-    let host = crate::desktop::api_host::AppHost(app.clone());
+    let host = crate::desktop::api_host::AppHost::new(app.clone());
     let mine = api::Host::library(&host).is_some_and(|l| api::same_path(&l, &n.library));
     if !mine {
         return Err(format!("{} is no longer open here", instance::library_name(&n.library)));

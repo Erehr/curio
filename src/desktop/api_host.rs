@@ -41,7 +41,7 @@ pub(super) async fn api(app: tauri::AppHandle, op: String, args: Option<serde_js
         if !calls::is_of(&app.state::<AppState>(), opened.as_deref()) {
             return Err(api::ApiError::from(calls::ANOTHER));
         }
-        api::handle(&AppHost(app), &api::Caller::window(), &op, args.unwrap_or_default())
+        api::handle(&AppHost::new(app), &api::Caller::window(), &op, args.unwrap_or_default())
     };
     tauri::async_runtime::spawn_blocking(work).await.map_err(|e| api::ApiError::from(e.to_string()))?
 }
@@ -50,33 +50,61 @@ pub(super) async fn api(app: tauri::AppHandle, op: String, args: Option<serde_js
 const WINDOW_START: Duration = Duration::from_secs(30);
 
 /// What this process offers the API.
-pub(crate) struct AppHost(pub(crate) tauri::AppHandle);
+pub(crate) struct AppHost {
+    pub(crate) app: tauri::AppHandle,
+    /// The one library a call works on (`Host::bound`), None for whichever the window shows.
+    library: Option<PathBuf>,
+}
+
+impl AppHost {
+    pub(crate) fn new(app: tauri::AppHandle) -> AppHost {
+        AppHost { app, library: None }
+    }
+
+    /// Whether a folder is that of the library a call works on.
+    fn is_mine(&self, library: Option<&Path>) -> bool {
+        self.library.as_deref().is_none_or(|mine| library == Some(mine))
+    }
+}
 
 impl api::Host for AppHost {
     fn library(&self) -> Option<PathBuf> {
-        self.0.state::<AppState>().db_path.read().as_ref().and_then(|p| p.parent()).map(Path::to_path_buf)
+        if self.library.is_some() {
+            return self.library.clone();
+        }
+        self.app.state::<AppState>().db_path.read().as_ref().and_then(|p| p.parent()).map(Path::to_path_buf)
     }
 
     fn me(&self) -> instance::Holder {
-        self.0.state::<AppState>().me.lock().clone()
+        self.app.state::<AppState>().me.lock().clone()
+    }
+
+    fn bound<'a>(&'a self, library: &Path) -> Option<Box<dyn api::Host + 'a>> {
+        Some(Box::new(AppHost { app: self.app.clone(), library: Some(library.to_path_buf()) }))
     }
 
     fn read(&self, f: &mut dyn FnMut(&Db)) -> R<()> {
-        self.0.state::<AppState>().read(|db| {
+        self.app.state::<AppState>().read(|db| {
+            if !self.is_mine(db.path.parent()) {
+                return Err(api::MEANWHILE.into());
+            }
             f(db);
             Ok(())
         })
     }
 
     fn with_library(&self, f: &mut dyn FnMut(&Library)) -> R<()> {
-        self.0.state::<AppState>().with_lib(|lib| {
+        self.app.state::<AppState>().with_lib(|lib| {
+            if !self.is_mine(lib.paths().db.parent()) {
+                return Err(api::MEANWHILE.into());
+            }
             f(lib);
             Ok(())
         })
     }
 
     fn selection(&self) -> Vec<i64> {
-        self.0.state::<AppState>().selection.lock().clone()
+        self.app.state::<AppState>().selection.lock().clone()
     }
 
     fn recent_folders(&self) -> Vec<i64> {
@@ -91,7 +119,7 @@ impl api::Host for AppHost {
         let open_here = |p: &Path| mine.as_deref() == Some(p);
         if let C::Open(p) = change {
             if open_here(&p) {
-                show_main(&self.0)?;
+                show_main(&self.app)?;
             } else {
                 spawn_window(Some(p.to_string_lossy().to_string()))?;
             }
@@ -100,29 +128,29 @@ impl api::Host for AppHost {
         // a holder is told to let go before the settings are locked: it may be changing them itself
         match &change {
             C::Rename(from, _) if open_here(from) => return Err(instance::OPEN_LIBRARY_RENAME.into()),
-            C::Forget(target) if open_here(target) => crate::desktop::libraries::close_library_inner(&self.0, &self.0.state::<AppState>()),
+            C::Forget(target) if open_here(target) => crate::desktop::libraries::close_library_inner(&self.app, &self.app.state::<AppState>()),
             C::Rename(target, _) | C::Forget(target) => {
                 instance::release(target, false);
             }
             _ => {}
         }
-        change_list(&self.0, |cfg| cfg.change_library(change))
+        change_list(&self.app, |cfg| cfg.change_library(change))
     }
 
     fn activity(&self) -> Option<&api::Activity> {
-        Some(&self.0.state::<AppState>().inner().activity)
+        Some(&self.app.state::<AppState>().inner().activity)
     }
 
     fn events(&self) -> Option<Arc<api::events::Hub>> {
-        Some(self.0.state::<AppState>().hub.clone())
+        Some(self.app.state::<AppState>().hub.clone())
     }
 
     fn window(&self, op: &str, args: serde_json::Value, ask: bool) -> Option<api::ApiResult> {
-        window_call(&self.0, "main", op, args, ask)
+        window_call(&self.app, "main", op, args, ask)
     }
 
     fn theme(&self) -> Option<serde_json::Value> {
-        self.0.state::<AppState>().theme.lock().clone()
+        self.app.state::<AppState>().theme.lock().clone()
     }
 
     fn language(&self) -> String {
@@ -131,7 +159,7 @@ impl api::Host for AppHost {
 
     fn start_holder(&self, library: &Path) -> R<()> {
         // the window waiting for its drive is about to open it
-        if self.0.state::<AppState>().away.lock().as_deref() == Some(library) {
+        if self.app.state::<AppState>().away.lock().as_deref() == Some(library) {
             return Ok(());
         }
         let name = instance::library_name(library);
@@ -154,43 +182,43 @@ impl api::Host for AppHost {
 
 impl Holds for AppHost {
     fn service_port(&self) -> &Mutex<Option<u16>> {
-        &self.0.state::<AppState>().inner().service
+        &self.app.state::<AppState>().inner().service
     }
 
     fn opening(&self) -> bool {
-        let state = self.0.state::<AppState>();
+        let state = self.app.state::<AppState>();
         let background = state.me.lock().background;
         background || state.switching.is_locked()
     }
 
     fn ending(&self) -> bool {
-        self.0.state::<AppState>().ending.load(Ordering::Relaxed)
+        self.app.state::<AppState>().ending.load(Ordering::Relaxed)
     }
 
     fn release(&self) -> bool {
-        end_holding(&self.0, Duration::ZERO)
+        end_holding(&self.app, Duration::ZERO)
     }
 
     fn quit(&self) {
-        self.0.exit(0);
+        self.app.exit(0);
     }
 
     fn show(&self) {
-        let _ = show_main(&self.0);
+        let _ = show_main(&self.app);
     }
 
     fn changed_elsewhere(&self, event: &serde_json::Value) {
-        let _ = self.0.emit("event", event);
+        let _ = self.app.emit("event", event);
     }
 }
 
 impl Shares for AppHost {
     fn session(&self) -> &Session {
-        &self.0.state::<AppState>().inner().session
+        &self.app.state::<AppState>().inner().session
     }
 
     fn feed(&self) -> &Feed {
-        &self.0.state::<AppState>().inner().feed
+        &self.app.state::<AppState>().inner().feed
     }
 }
 
@@ -250,7 +278,7 @@ pub(super) fn claim_api_port(app: &tauri::AppHandle, cfg: &AppConfig) {
         }
     }
     if cfg.api_enabled && cur.is_none() {
-        if let Ok(s) = api::http::start(Arc::new(AppHost(app.clone())), port) {
+        if let Ok(s) = api::http::start(Arc::new(AppHost::new(app.clone())), port) {
             logging::info(&format!("API listening on http://127.0.0.1:{port}{}", api::http::PREFIX));
             *cur = Some(s);
         }

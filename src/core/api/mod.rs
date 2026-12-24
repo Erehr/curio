@@ -195,9 +195,12 @@ impl ApiError {
     }
 }
 
+/// What a call hears whose library was closed, or gave way to another, after it began. Made again, it finds that library.
+pub(crate) const MEANWHILE: &str = "Another library was opened meanwhile. Try again.";
+
 impl From<String> for ApiError {
     fn from(m: String) -> ApiError {
-        ApiError::new("failed", m)
+        ApiError::new(if m == MEANWHILE { "library_closed" } else { "failed" }, m)
     }
 }
 
@@ -311,6 +314,10 @@ pub trait Host: Send + Sync {
     /// How this process holds a library, if it does. The app for Android may hold several at once.
     fn holding(&self, library: &Path) -> Option<Holder> {
         self.library().filter(|mine| same_path(mine, library)).map(|_| self.me())
+    }
+    /// This host for a single call, on the library it was made for, whatever a window shows by the time it is done; `None` where that can't change.
+    fn bound<'a>(&'a self, _library: &Path) -> Option<Box<dyn Host + 'a>> {
+        None
     }
     /// The host of another library in this same process, opened for the call; `None` where each process holds one library.
     fn beside(&self, _library: &Path) -> Option<Result<Arc<dyn Host>, ApiError>> {
@@ -651,10 +658,9 @@ pub fn handle(host: &dyn Host, caller: &Caller, op: &str, mut args: Value) -> Ap
     }
     // the window's own calls, many a second while editing, skip reading the library list
     if wanted.is_none() && matches!(caller.kind, CallerKind::Window | CallerKind::Plugin) && caller.libraries.is_empty() {
-        if host.library().is_none() {
-            return Err(ApiError::new("library_closed", "No library is open in this window"));
-        }
-        return (o.run)(&Ctx { host, caller, entry: None }, args);
+        let mine = host.library().ok_or_else(|| ApiError::new("library_closed", "No library is open in this window"))?;
+        let bound = host.bound(&mine);
+        return (o.run)(&Ctx { host: bound.as_deref().unwrap_or(host), caller, entry: None }, args);
     }
     let cfg = host.config();
     let list = known(host, &cfg);
@@ -667,8 +673,9 @@ pub fn handle(host: &dyn Host, caller: &Caller, op: &str, mut args: Value) -> Ap
         (None, _) => default_library(host, &list, &cfg).ok_or_else(|| ApiError::new("library_closed", "No library is open in Curio"))?,
     };
     may_reach(caller, &target)?;
-    if host.library().as_deref().is_some_and(|m| same_path(m, &target.path)) {
-        return (o.run)(&Ctx { host, caller, entry: None }, args);
+    if let Some(mine) = host.library().filter(|m| same_path(m, &target.path)) {
+        let bound = host.bound(&mine);
+        return (o.run)(&Ctx { host: bound.as_deref().unwrap_or(host), caller, entry: None }, args);
     }
     if let Some(there) = host.beside(&target.path) {
         let there = there?;

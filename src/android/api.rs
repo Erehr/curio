@@ -45,7 +45,7 @@ pub(super) fn claim() {
         }
     }
     if on && server.is_none() {
-        match http::start(Arc::new(Front), port) {
+        match http::start(Arc::new(Front::default()), port) {
             Ok(s) => *server = Some(s),
             Err(e) => logging::warn(&e),
         }
@@ -74,11 +74,27 @@ pub(super) fn page_leaves() {
 }
 
 /// This process as the API's callers meet it: the library on show, and through it any other kept here.
-pub(super) struct Front;
+#[derive(Default)]
+pub(super) struct Front {
+    /// The one library a call works on (`Host::bound`), None for the one on show.
+    library: Option<PathBuf>,
+}
+
+impl Front {
+    fn host(&self) -> R<Arc<Host>> {
+        let Some(mine) = &self.library else { return Ok(host::shown()) };
+        let host = host::at(mine).unwrap_or_else(host::shown);
+        if api::Host::library(&*host).as_ref() == Some(mine) { Ok(host) } else { Err(api::MEANWHILE.into()) }
+    }
+}
 
 impl api::Host for Front {
     fn library(&self) -> Option<PathBuf> {
-        host::on_show()
+        self.library.clone().or_else(host::on_show)
+    }
+
+    fn bound<'a>(&'a self, library: &Path) -> Option<Box<dyn api::Host + 'a>> {
+        Some(Box::new(Front { library: Some(library.to_path_buf()) }))
     }
 
     fn me(&self) -> Holder {
@@ -104,11 +120,11 @@ impl api::Host for Front {
     }
 
     fn read(&self, f: &mut dyn FnMut(&Db)) -> R<()> {
-        host::shown().read(f)
+        self.host()?.read(f)
     }
 
     fn with_library(&self, f: &mut dyn FnMut(&Library)) -> R<()> {
-        host::shown().with_library(f)
+        self.host()?.with_library(f)
     }
 
     fn selection(&self) -> Vec<i64> {
