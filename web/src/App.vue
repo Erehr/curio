@@ -253,7 +253,7 @@ void currentAspect
   <RemoteStart v-if="S.remoteStart" />
 
   <!-- "Open in New Window": just the item -->
-  <div v-else-if="S.ready && S.itemWindow" class="app"><main class="center viewing" style="--controls-pad: var(--wc-width, 0px)"><LayoutZone name="toolbar" mode="bar" class="top-zone" data-window-drag /><div class="content"><ItemViewer v-if="S.viewer" /></div></main><TheDialogs /><PageOverlay /><WindowControls /><ToolPopup /><TagFolderPicker /><ApiAsk v-if="S.tool" /><TheToasts /></div>
+  <div v-else-if="S.ready && S.itemWindow" class="app"><main class="center viewing" style="--controls-pad: var(--wc-width, 0px)"><LayoutZone name="toolbar" mode="bar" class="top-zone" data-no-scrollbar data-window-drag /><div class="content"><ItemViewer v-if="S.viewer" /></div></main><TheDialogs /><PageOverlay /><WindowControls /><ToolPopup /><TagFolderPicker /><ApiAsk v-if="S.tool" /><TheToasts /></div>
 
   <!-- a Window plugin's page -->
   <PluginWindow v-else-if="S.ready && S.pluginWindow" />
@@ -286,7 +286,7 @@ void currentAspect
         <div v-if="!compact" class="resizer" :style="{ order: lay.libraryDock === 'right' ? 7 : 1 }" @pointerdown.prevent="resize($event, 'library')" />
       </template>
       <main class="center" :class="{ viewing: S.viewer }" :style="{ order: 4, '--controls-pad': controlsOver ? `max(0px, calc(var(--wc-width, 0px) - ${rightPaneWidth}px))` : 'var(--wc-width, 0px)' }">
-        <LayoutZone name="toolbar" mode="bar" class="top-zone" data-window-drag />
+        <LayoutZone name="toolbar" mode="bar" class="top-zone" data-no-scrollbar data-window-drag />
         <LayoutZone v-if="showFilter" name="filterbar" mode="bar" class="filter-zone" />
         <div class="content" @pointerdown="S.sideFocus = false">
           <WelcomeScreen v-if="!S.libOpen" />

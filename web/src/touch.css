@@ -37,10 +37,9 @@ html.phone .top-zone .title { max-width: none; margin-left: 0.42rem; font-size: 
 html.phone .top-zone > .slot > .p-selectbutton { margin-right: 0.28rem; }
 /* the zoom level alone, which opens its steps */
 html.phone .v-zoom > .icon-btn:not(.pct) { display: none; }
-/* one row that scrolls sideways, with what clears it always in reach */
+/* one row that scrolls sideways */
 html.phone .filter-zone .filterbar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
 html.phone .filter-zone .filterbar > * { flex: none; }
-html.phone .filter-zone .f-right { position: sticky; right: 0; background: var(--bg); }
 html.phone .fchip { height: 2.5rem; }
 /* the sidebar's rows have room to be pressed */
 html.phone :is(.drawer, .part-pop) { --row: 1.18; }

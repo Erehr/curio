@@ -517,7 +517,7 @@ watch(() => filterQuery(), () => requestSearch(150))
 </script>
 
 <template>
-  <div ref="bar" class="filterbar" :class="mode">
+  <div ref="bar" class="filterbar" :class="mode" data-no-scrollbar>
     <button v-for="(p, i) in pinned" :key="p.id" class="fchip" :class="{ on: active(p.id), open: openId === p.id || S.picker?.anchor?.dataset?.filter === p.id }" :data-filter="p.id" :data-drop="p.extra ? undefined : 'fpin:' + i" v-tooltip.bottom="p.id === 'folder' && [...f.folders, ...f.foldersNot].some((v) => folderByRef(v)?.parent_id != null) ? { value: named(f.folders.map((v) => folderPath(v) || folderLabel(v)), f.foldersNot.map((v) => folderPath(v) || folderLabel(v))), showDelay: 800 } : undefined" @pointerdown="!p.extra && $event.button === 0 && dragPin($event, i)" @mousedown.middle.prevent @auxclick.prevent="$event.button === 1 && active(p.id) && clearOne(p.id)" @click="open($event, p.id)">
       <span v-if="p.id === 'color'" class="rainbow" :class="{ solid: f.color && f.color !== 'grayscale', gray: f.color === 'grayscale' }" :style="f.color && f.color !== 'grayscale' ? { background: f.color } : {}" />
       <AppIcon v-else :name="p.icon" :size="17" />
