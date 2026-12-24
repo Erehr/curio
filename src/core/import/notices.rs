@@ -12,6 +12,7 @@ use crate::core::api::{self, Caller, Host};
 use crate::core::db::Db;
 use crate::core::library::changes::Changed;
 use crate::core::library::instance;
+use crate::core::remote::carrier;
 use crate::core::system::locale;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -171,7 +172,7 @@ pub fn gather(n: Notice, tell: impl Fn(Notice) + Send + 'static) {
 }
 
 fn where_to(n: &Notice) -> String {
-    let lib = instance::library_name(&n.library);
+    let lib = carrier::named(&n.library).0;
     match &n.folder {
         Some(f) => format!("{lib} › {f}"),
         None => lib,

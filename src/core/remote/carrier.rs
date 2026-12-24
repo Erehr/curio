@@ -1064,7 +1064,7 @@ pub(super) fn metered() -> ApiError {
 }
 
 /// A library's name in the list, and that of its computer when it is on another.
-pub(super) fn named(path: &Path) -> (String, Option<String>) {
+pub(crate) fn named(path: &Path) -> (String, Option<String>) {
     match Place::of(path) {
         Some(p) => {
             let n = network::load();

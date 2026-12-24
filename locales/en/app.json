@@ -2513,6 +2513,7 @@
       "noSpace": "Not enough free space on the library's drive",
       "waiting": "Waiting for the computer",
       "notAllowed": "Waiting for network access",
+      "phoneFull": "Phone storage is full",
       "forget": "Discard"
     },
     "clash": {

@@ -1,9 +1,9 @@
 //! Files this device was given for a library, of another computer or its own. Each gift is a folder under `shared/`: its files, named by their numbers, `share.json`, written once all of them are there, and `going.json` once the person said where they go. From then on they are sent as the uploads a page makes (`uploads`), however often the program ends in between, and the folder goes when nothing of it is left.
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::io::SeekFrom;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
 
@@ -18,6 +18,7 @@ use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use tokio::sync::Notify;
 
 use crate::core::api::ApiError;
+use crate::core::config::load_config;
 use crate::core::import::notices::{self, Kind, Notice};
 use crate::core::remote::client::{self, Link};
 use crate::core::remote::here::{self, HERE};
@@ -27,6 +28,8 @@ use crate::core::said::Said;
 use crate::core::system::{app_dirs, filesystem, logging};
 
 const AT_ONCE: usize = 3;
+/// The code of an error that says that nothing can be written here.
+const FULL: &str = "storage";
 
 /// What another program gave, as the shell writes it.
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -69,6 +72,13 @@ struct Way {
     ended: Option<End>,
 }
 
+impl Going {
+    /// Nothing of it is left to send, nor to be told of.
+    fn is_through(&self) -> bool {
+        self.files.iter().all(|w| matches!(w.ended, Some(End::Added | End::Dropped)))
+    }
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 enum End {
@@ -104,10 +114,10 @@ fn gifts() -> Vec<(String, Given)> {
     all
 }
 
-/// Drops the gifts whose copying was cut short, before any is received.
+/// Drops the gifts whose copying was cut short, before any is received, and those that are through.
 pub(crate) fn tidy() {
     for e in std::fs::read_dir(folder()).into_iter().flatten().flatten() {
-        if !e.path().join("share.json").exists() {
+        if !e.path().join("share.json").exists() || read::<Going>(&e.path(), "going.json").is_some_and(|g| g.is_through()) {
             let _ = std::fs::remove_dir_all(e.path());
         }
     }
@@ -155,9 +165,53 @@ struct Job {
     gift: String,
     n: usize,
     file: GivenFile,
+    /// `Going::library`
+    library: String,
     /// How many of its bytes are there.
     sent: AtomicU64,
-    ended: Mutex<bool>,
+    /// What became of it, with its id there: from then on nothing of it is sent.
+    end: Mutex<Option<(End, Option<String>)>>,
+    /// That is noted too, so it is through.
+    over: AtomicBool,
+}
+
+impl Job {
+    fn computer(&self) -> &str {
+        self.library.split_once('.').map_or("", |(computer, _)| computer)
+    }
+
+    fn is_over(&self) -> bool {
+        self.over.load(Ordering::Relaxed)
+    }
+}
+
+/// What gets no further now.
+struct Waits {
+    /// An error's `code`.
+    code: String,
+    until: Instant,
+    tries: u32,
+}
+
+impl Waits {
+    /// After one more try that came to nothing. Of several at once only the first counts.
+    fn after(before: Option<Waits>, code: &str) -> Waits {
+        match before {
+            Some(w) if w.until > Instant::now() => w,
+            w => {
+                let tries = w.map_or(0, |w| w.tries + 1);
+                Waits { code: code.into(), until: Instant::now() + pause(tries), tries }
+            }
+        }
+    }
+}
+
+/// A file that is through, to be told of.
+struct Told {
+    library: String,
+    name: String,
+    item: Option<String>,
+    error: Option<String>,
 }
 
 #[derive(Default)]
@@ -165,10 +219,40 @@ struct Now {
     /// The files since the queue was last empty, those that went among them.
     jobs: Vec<Arc<Job>>,
     running: bool,
-    /// Why nothing moves, an error's `code`.
-    held: Option<String>,
+    /// The computers that can't be reached. Their files wait without holding up others.
+    away: HashMap<String, Waits>,
+    /// Nothing can be noted here, as on a full phone, so nothing else begins.
+    full: Option<Waits>,
     /// When something last moved.
     moved: Option<Instant>,
+    told: Vec<Told>,
+}
+
+impl Now {
+    /// The files to begin with beside those on their way, and when there may be others. Each computer gets its turn; one that was away is tried with a single file.
+    fn next(&self, begun: &[Arc<Job>]) -> (Vec<Arc<Job>>, Option<Instant>) {
+        let at = Instant::now();
+        let most = self.full.as_ref().map_or(AT_ONCE, |f| usize::from(f.until <= at));
+        let mut all = begun.to_vec();
+        while all.len() < most {
+            let busy = |j: &Job| all.iter().filter(|b| b.computer() == j.computer()).count();
+            let may = |j: &&Arc<Job>| j.end.lock().is_none() && !all.iter().any(|b| Arc::ptr_eq(b, j)) && self.away.get(j.computer()).is_none_or(|w| w.until <= at && busy(j) == 0);
+            let Some(next) = self.jobs.iter().filter(may).min_by_key(|j| busy(j)).cloned() else { break };
+            all.push(next);
+        }
+        let later = self.away.values().chain(&self.full).map(|w| w.until).filter(|t| *t > at).min();
+        (all.split_off(begun.len()), later)
+    }
+
+    /// Why nothing moves, an error's `code`.
+    fn held(&self) -> Option<&str> {
+        if let Some(f) = &self.full {
+            return Some(&f.code);
+        }
+        let mut left = self.jobs.iter().filter(|j| !j.is_over()).map(|j| self.away.get(j.computer()));
+        let first = left.next()??;
+        left.all(|w| w.is_some()).then_some(&first.code)
+    }
 }
 
 pub(crate) struct Queue {
@@ -192,28 +276,33 @@ pub(crate) static QUEUE: LazyLock<Queue> = LazyLock::new(|| {
 /// Writes to one `going.json` one at a time.
 static WRITING: Mutex<()> = Mutex::new(());
 
-/// Changes how far a file of a gift is; the folder goes with the last one that is through.
-fn note(gift: &str, n: usize, f: impl FnOnce(&mut Way)) -> Result<(), String> {
+/// Changes how far a file of a gift is; the folder goes with the last one that is through. Answers whether the gift is still there.
+fn note(gift: &str, n: usize, f: impl FnOnce(&mut Way)) -> Result<bool, String> {
     let _one = WRITING.lock();
     let dir = folder().join(gift);
-    let mut going: Going = read(&dir, "going.json").ok_or("These files are no longer there")?;
-    let way = going.files.get_mut(n).ok_or("There is no such file")?;
+    let Some(mut going) = read::<Going>(&dir, "going.json") else { return Ok(false) };
+    let Some(way) = going.files.get_mut(n) else { return Ok(false) };
     f(way);
-    if matches!(way.ended, Some(End::Added | End::Dropped)) {
+    let through = matches!(way.ended, Some(End::Added | End::Dropped));
+    // which a full phone can still do
+    if going.is_through() && std::fs::remove_dir_all(&dir).is_ok() {
+        return Ok(true);
+    }
+    save(&dir, &going)?;
+    if through {
         let _ = std::fs::remove_file(dir.join(n.to_string()));
     }
-    if going.files.iter().all(|w| matches!(w.ended, Some(End::Added | End::Dropped))) {
-        return std::fs::remove_dir_all(&dir).map_err(|e| e.to_string());
-    }
-    save(&dir, &going)
+    Ok(true)
+}
+
+fn not_there() -> ApiError {
+    "These files are no longer there".into()
 }
 
 /// One file's way there, as `push` sends it.
 struct Sending<'a> {
     queue: &'a Queue,
     job: &'a Job,
-    /// How often its way there was lost since something last got through.
-    tries: AtomicU32,
 }
 
 impl Source for Sending<'_> {
@@ -233,13 +322,13 @@ impl Source for Sending<'_> {
     }
 
     fn went(&self, sent: u64) {
-        self.tries.store(0, Ordering::Relaxed);
         self.job.sent.store(sent, Ordering::Relaxed);
+        self.queue.now.lock().away.remove(self.job.computer());
         self.queue.moved();
     }
 
     fn stopped(&self) -> bool {
-        *self.job.ended.lock()
+        self.job.end.lock().is_some()
     }
 }
 
@@ -247,18 +336,20 @@ impl Queue {
     fn take_in(&self, id: &str, given: &Given, going: &Going) {
         let mut now = self.now.lock();
         for (n, (file, way)) in given.files.iter().zip(&going.files).enumerate() {
-            let known = now.jobs.iter().any(|j| j.gift == id && j.n == n && !*j.ended.lock());
+            let known = now.jobs.iter().any(|j| j.gift == id && j.n == n && !j.is_over());
             if way.ended.is_none() && !known {
-                now.jobs.push(Arc::new(Job { gift: id.into(), n, file: file.clone(), sent: AtomicU64::new(0), ended: Mutex::new(false) }));
+                now.jobs.push(Arc::new(Job { gift: id.into(), n, file: file.clone(), library: going.library.clone(), sent: AtomicU64::new(0), end: Mutex::new(None), over: AtomicBool::new(false) }));
             }
         }
     }
 
     /// Has what waits sent, now rather than when its turn comes.
     pub(crate) fn kick(&'static self) {
-        self.wake.notify_waiters();
         let mut now = self.now.lock();
-        if now.running || now.jobs.iter().all(|j| *j.ended.lock()) {
+        let Now { away, full, .. } = &mut *now;
+        away.values_mut().chain(full).for_each(|w| w.until = Instant::now());
+        self.wake.notify_waiters();
+        if now.running || now.jobs.iter().all(|j| j.is_over()) {
             return;
         }
         now.running = true;
@@ -285,84 +376,115 @@ impl Queue {
     }
 
     fn moved(&self) {
-        let mut now = self.now.lock();
-        now.held = None;
-        now.moved = Some(Instant::now());
-        drop(now);
-        self.changed.notify_one();
-    }
-
-    fn held(&self, e: &ApiError) {
-        self.now.lock().held = Some(e.code.clone());
+        self.now.lock().moved = Some(Instant::now());
         self.changed.notify_one();
     }
 
     async fn run(&'static self) {
         let mut links: Vec<(String, Arc<Link>)> = vec![];
         let mut going = FuturesUnordered::new();
-        let mut begun: HashSet<(String, usize)> = HashSet::new();
-        let mut ends: Vec<(Place, String, Option<String>)> = vec![];
+        let mut begun: Vec<Arc<Job>> = vec![];
         loop {
             let woken = self.wake.notified();
             tokio::pin!(woken);
             // from here on, so a file added while the next ones are chosen isn't missed
             woken.as_mut().enable();
-            let next: Vec<Arc<Job>> = {
+            let unnoted: Vec<Arc<Job>> = { let now = self.now.lock(); now.jobs.iter().filter(|j| !j.is_over() && j.end.lock().is_some() && now.full.as_ref().is_none_or(|f| f.until <= Instant::now())).cloned().collect() };
+            for job in unnoted {
+                self.finish(&job);
+            }
+            let (next, later) = {
                 let mut now = self.now.lock();
-                let next: Vec<Arc<Job>> = now.jobs.iter().filter(|j| !*j.ended.lock() && !begun.contains(&(j.gift.clone(), j.n))).take(AT_ONCE.saturating_sub(going.len())).cloned().collect();
-                if next.is_empty() && going.is_empty() {
+                if begun.is_empty() && now.jobs.iter().all(|j| j.is_over()) {
                     // whoever adds a file from here on begins anew
-                    now.running = false;
-                    now.held = None;
-                    now.jobs.clear();
+                    *now = Now::default();
                     break;
                 }
-                next
+                now.next(&begun)
             };
             for job in next {
-                begun.insert((job.gift.clone(), job.n));
+                begun.push(job.clone());
                 let link = self.link_for(&job, &mut links);
                 going.push(async move {
-                    match link {
-                        Ok((place, link)) => {
-                            let end = self.bring(&job, &place, &link).await;
-                            (job, Some(place), end)
-                        }
-                        Err(e) => (job, None, End::Failed(json!(e))),
-                    }
+                    let done = match link {
+                        Ok((place, link)) => self.bring(&job, &place, &link).await,
+                        Err(e) => Err(Stop::Final(e)),
+                    };
+                    (job, done)
                 });
             }
-            let (job, place, end) = tokio::select! {
+            let (job, done) = tokio::select! {
                 Some(done) = going.next() => done,
                 _ = &mut woken => continue,
+                _ = tokio::time::sleep_until(later.unwrap_or_else(Instant::now).into()), if later.is_some() => continue,
             };
-            // one the person stopped is noted already
-            if !*job.ended.lock() {
-                if let End::Failed(e) = &end {
-                    logging::warn(&format!("{} wasn't sent: {}", job.file.name, e["message"].as_str().unwrap_or("")));
+            begun.retain(|b| !Arc::ptr_eq(b, &job));
+            let end = match done {
+                Ok(item) => (End::Added, item),
+                Err(Stop::Final(e)) => (End::Failed(json!(e)), None),
+                Err(Stop::Dropped) => (End::Dropped, None),
+                Err(Stop::Again(e)) => {
+                    if e.code != FULL {
+                        let mut now = self.now.lock();
+                        let before = now.away.remove(job.computer());
+                        now.away.insert(job.computer().into(), Waits::after(before, &e.code));
+                    }
+                    self.changed.notify_one();
+                    continue;
                 }
-                match (place, &end) {
-                    (Some(place), End::Added) => ends.push((place, job.file.name.clone(), None)),
-                    (Some(place), End::Failed(e)) => ends.push((place, job.file.name.clone(), Some(e["message"].as_str().unwrap_or_default().into()))),
-                    _ => {}
-                }
-                if let Err(e) = note(&job.gift, job.n, |w| w.ended = Some(end)) {
-                    logging::warn(&e);
-                }
-                *job.ended.lock() = true;
-            }
-            begun.remove(&(job.gift.clone(), job.n));
-            self.moved();
+            };
+            // one the person stopped has its end
+            job.end.lock().get_or_insert(end);
+            self.finish(&job);
         }
         self.changed.notify_one();
-        tell_of(ends);
+    }
+
+    /// Notes what became of a file, after which it is through. While that can't be written it is tried again and again.
+    fn finish(&self, job: &Job) {
+        let Some((end, item)) = job.end.lock().clone().filter(|_| !job.is_over()) else { return };
+        if self.note(job, |w| w.ended = Some(end.clone())).is_err() {
+            return;
+        }
+        job.over.store(true, Ordering::Relaxed);
+        let mut now = self.now.lock();
+        let error = match &end {
+            End::Failed(e) => Some(e["message"].as_str().unwrap_or_default().to_string()),
+            _ => None,
+        };
+        if let Some(e) = &error {
+            logging::warn(&format!("{} wasn't sent: {e}", job.file.name));
+        }
+        if !matches!(end, End::Dropped) {
+            now.told.push(Told { library: job.library.clone(), name: job.file.name.clone(), item, error });
+        }
+        // each library's files are told of once none is left, whatever others wait for
+        let last = now.jobs.iter().all(|j| j.library != job.library || j.is_over());
+        let (these, rest) = std::mem::take(&mut now.told).into_iter().partition(|t| last && t.library == job.library);
+        now.told = rest;
+        drop(now);
+        self.moved();
+        tell_of(&job.library, these);
+    }
+
+    /// `note`, which says here that nothing can be written, or can again.
+    fn note(&self, job: &Job, f: impl FnOnce(&mut Way)) -> Result<bool, Stop> {
+        let noted = note(&job.gift, job.n, f);
+        let mut now = self.now.lock();
+        now.full = match &noted {
+            Ok(_) => None,
+            Err(_) => Some(Waits::after(now.full.take(), FULL)),
+        };
+        noted.map_err(|e| {
+            logging::warn(&e);
+            Stop::Again(ApiError::new(FULL, e))
+        })
     }
 
     /// The library a file goes to and the way there, one for all files of a computer.
     fn link_for(&self, job: &Job, links: &mut Vec<(String, Arc<Link>)>) -> Result<(Place, Arc<Link>), ApiError> {
         let gone = || ApiError::said("not_listed", Said::new("errors.sending.notListed", Value::Null, "This library is no longer in the list. Add its computer again, then try again.".to_string()));
-        let going: Going = read(&folder().join(&job.gift), "going.json").ok_or("These files are no longer there")?;
-        let place = Place::named(&going.library).ok_or_else(gone)?;
+        let place = Place::named(&job.library).ok_or_else(gone)?;
         let computer = if place.computer == HERE { here::computer() } else { network::load().computer(&place.computer).cloned().ok_or_else(gone)? };
         // signed in anew, a computer gives another token
         let known = links.iter().find(|(token, _)| *token == computer.token).map(|(_, l)| l.clone());
@@ -374,51 +496,35 @@ impl Queue {
         Ok((place, link))
     }
 
-    /// Sends one file, however often the way there is lost.
-    async fn bring(&self, job: &Job, place: &Place, link: &Link) -> End {
-        let file = Sending { queue: self, job, tries: AtomicU32::new(0) };
-        loop {
-            if *job.ended.lock() {
-                return End::Dropped;
-            }
-            match self.once(&file, place, link).await {
-                Ok(()) => return End::Added,
-                Err(Stop::Final(e)) => return End::Failed(json!(e)),
-                Err(Stop::Dropped) => return End::Dropped,
-                Err(Stop::Again(e)) => {
-                    self.held(&e);
-                    tokio::select! {
-                        _ = tokio::time::sleep(pause(file.tries.fetch_add(1, Ordering::Relaxed))) => {}
-                        _ = self.wake.notified() => {}
-                    }
-                }
-            }
-        }
-    }
-
-    /// One try, from where the last one got to.
-    async fn once(&self, file: &Sending<'_>, place: &Place, link: &Link) -> Result<(), Stop> {
-        let job = file.job;
+    /// Sends one file, from where the last try got to, and answers its id there.
+    async fn bring(&self, job: &Job, place: &Place, link: &Link) -> Result<Option<String>, Stop> {
+        let file = Sending { queue: self, job };
         let dir = folder().join(&job.gift);
         let base = format!("/l/{}", place.library);
-        let going: Going = read(&dir, "going.json").ok_or_else(|| Stop::Final("These files are no longer there".into()))?;
+        let going: Going = read(&dir, "going.json").ok_or_else(|| Stop::Final(not_there()))?;
         let id = going.files.get(job.n).and_then(|w| w.upload.clone());
-        let mut at = match &id {
+        let known = match &id {
             Some(id) => stands(link, &base, id).await?,
             None => None,
         };
-        if at.is_none() {
-            let new = self.begin(job, &base, link, &going).await?;
-            // noted before the first piece, since an upload that ended isn't found by its key
-            note(&job.gift, job.n, |w| w.upload = new["id"].as_str().map(String::from)).map_err(|e| Stop::Final(e.into()))?;
-            at = Some(new);
-        }
+        // one the library couldn't add is asked for once more under its key, which has it tried again with what is there
+        let at = match known.filter(|at| at["state"] != "failed") {
+            Some(at) => at,
+            None => {
+                let new = self.begin(job, &base, link, &going).await?;
+                // noted before the first piece, since an upload that ended isn't found by its key
+                if !self.note(job, |w| w.upload = new["id"].as_str().map(String::from))? {
+                    return Err(Stop::Final(not_there()));
+                }
+                new
+            }
+        };
         // dropped there meanwhile, it begins anew
-        let at = push(link, &base, at.unwrap_or_default(), file).await?.ok_or_else(|| Stop::Again("The upload was forgotten".into()))?;
+        let at = push(link, &base, at, &file).await?.ok_or_else(|| Stop::Again("The upload was forgotten".into()))?;
         match at["state"].as_str() {
             Some("added") => {
                 job.sent.store(job.file.size, Ordering::Relaxed);
-                Ok(())
+                Ok(at["item"].as_str().map(String::from))
             }
             Some("cancelled") => Err(Stop::Dropped),
             _ => Err(Stop::Final(at["error"].as_str().unwrap_or("The computer couldn't add the file").to_string().into())),
@@ -453,22 +559,24 @@ impl Queue {
     /// What is on its way and what didn't get there, for those who show it.
     pub(crate) fn state(&self) -> Value {
         let now = self.now.lock();
-        let ended = |j: &&Arc<Job>| *j.ended.lock();
         let bytes: u64 = now.jobs.iter().map(|j| j.file.size).sum();
-        let sent: u64 = now.jobs.iter().map(|j| if *j.ended.lock() { j.file.size } else { j.sent.load(Ordering::Relaxed) }).sum();
-        let at = now.jobs.iter().find(|j| !*j.ended.lock());
-        let (files, done, name, held) = (now.jobs.len(), now.jobs.iter().filter(ended).count(), at.map(|j| j.file.name.clone()), now.held.clone().map(|h| if h == "local_network" { "local_network" } else { "unreachable" }));
+        let sent: u64 = now.jobs.iter().map(|j| if j.is_over() { j.file.size } else { j.sent.load(Ordering::Relaxed) }).sum();
+        let left = || now.jobs.iter().filter(|j| !j.is_over());
+        // one that moves rather than one that waits
+        let at = left().find(|j| !now.away.contains_key(j.computer())).or_else(|| left().next());
+        let (files, done, name) = (now.jobs.len(), now.jobs.len() - left().count(), at.map(|j| j.file.name.clone()));
+        let held = now.held().map(|h| if [FULL, "local_network"].contains(&h) { h } else { "unreachable" }.to_string());
         drop(now);
         json!({"files": files, "done": done, "bytes": bytes, "sent": sent, "name": name.unwrap_or_default(), "waiting": held, "failed": failed()})
     }
 
     /// Stops everything that isn't through.
     pub(crate) fn cancel(&self) {
-        let left: Vec<Arc<Job>> = self.now.lock().jobs.iter().filter(|j| !*j.ended.lock()).cloned().collect();
+        let left: Vec<Arc<Job>> = self.now.lock().jobs.iter().filter(|j| !j.is_over()).cloned().collect();
         for job in left {
-            *job.ended.lock() = true;
-            if let Err(e) = note(&job.gift, job.n, |w| w.ended = Some(End::Dropped)) {
-                logging::warn(&e);
+            let new = { let mut end = job.end.lock(); let new = end.is_none(); end.get_or_insert((End::Dropped, None)); new };
+            if new {
+                self.finish(&job);
             }
         }
         self.wake.notify_waiters();
@@ -483,22 +591,20 @@ fn lost_folder(going: &Going) -> Option<Stop> {
     Some(Stop::Final(ApiError::said("no_folder", said)))
 }
 
-/// Has each library's files that got there and those that didn't told of in a notification. A library kept here tells of what it took in itself.
-fn tell_of(mut ends: Vec<(Place, String, Option<String>)>) {
-    while let Some(place) = ends.first().map(|e| e.0.clone()) {
-        let (these, others): (Vec<_>, Vec<_>) = ends.into_iter().partition(|e| e.0 == place);
-        ends = others;
-        let library = network::load().library(&place).map(|l| l.name.clone()).unwrap_or_default();
-        let (added, failed): (Vec<_>, Vec<_>) = these.into_iter().partition(|e| e.2.is_none());
-        let names: Vec<String> = added.into_iter().map(|e| e.1).collect();
-        let errors: Vec<String> = failed.into_iter().map(|(_, name, e)| format!("{name}: {}", e.unwrap_or_default())).collect();
-        let notice = |kind, items: Vec<String>, errors| Notice { kind, library: library.clone().into(), names: items.clone(), items, folder: None, folder_id: None, errors, of: None, again: vec![] };
-        if !names.is_empty() && place.computer != HERE {
-            notices::post(notice(Kind::Added, names, vec![]));
-        }
-        if !errors.is_empty() {
-            notices::post(notice(Kind::Failed, vec![], errors));
-        }
+/// Has a library's files that got there and those that didn't told of in a notification. A library kept here tells of what it took in itself.
+fn tell_of(library: &str, these: Vec<Told>) {
+    let Some(place) = Place::named(library) else { return };
+    let here = place.computer == HERE;
+    let path = if here { load_config().library_ids.into_iter().find(|(_, id)| *id == place.library).map(|l| l.0).unwrap_or_default() } else { place.folder() };
+    let (failed, added): (Vec<_>, Vec<_>) = these.into_iter().partition(|t| t.error.is_some());
+    let errors: Vec<String> = failed.into_iter().map(|t| format!("{}: {}", t.name, t.error.unwrap_or_default())).collect();
+    let notice = |kind, items, names, errors| Notice { kind, library: path.clone(), items, names, folder: None, folder_id: None, errors, of: None, again: vec![] };
+    if !added.is_empty() && !here {
+        let (names, items): (Vec<String>, Vec<Option<String>>) = added.into_iter().map(|t| (t.name, t.item)).unzip();
+        notices::post(notice(Kind::Added, items.into_iter().flatten().collect(), names, vec![]));
+    }
+    if !errors.is_empty() {
+        notices::post(notice(Kind::Failed, vec![], vec![], errors));
     }
 }
 
@@ -522,7 +628,7 @@ pub(crate) fn settle(id: &str, retry: bool) -> Result<(), String> {
     let (gift_id, n) = id.rsplit_once('.').and_then(|(g, n)| Some((g, n.parse::<usize>().ok()?))).ok_or("There is no such file")?;
     let dir = gift(gift_id)?;
     if !retry {
-        note(gift_id, n, |w| w.ended = Some(End::Dropped))?;
+        note(gift_id, n, |w| w.ended = Some(End::Dropped)).map(drop)?;
         QUEUE.changed.notify_one();
         return Ok(());
     }
@@ -547,5 +653,5 @@ pub(crate) fn settle(id: &str, retry: bool) -> Result<(), String> {
 
 /// Whether anything waits to be sent.
 pub(crate) fn any() -> bool {
-    !QUEUE.now.lock().jobs.iter().all(|j| *j.ended.lock())
+    !QUEUE.now.lock().jobs.iter().all(|j| j.is_over())
 }

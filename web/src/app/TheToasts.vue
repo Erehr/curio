@@ -158,7 +158,7 @@ watch(() => !!dlGroup.value, (active) => {
 
 // files on their way from this device
 const upCount = ({ files, done, bytes, sent }) => (files === 1 ? `${fmtSize(sent)}/${fmtSize(bytes)}` : `${done.toLocaleString()}/${files.toLocaleString()}`)
-const WAITS = { unreachable: () => t('library.uploads.waiting'), local_network: () => t('library.uploads.notAllowed') }
+const WAITS = { unreachable: () => t('library.uploads.waiting'), local_network: () => t('library.uploads.notAllowed'), storage: () => t('library.uploads.phoneFull') }
 const upLabel = (u) => WAITS[u.waiting]?.() ?? t('library.uploads.sending', { count: u.files, name: u.name })
 watch(() => !!onTheWay.value.files, (active) => {
   if (active === shown.has(UPLOADS_ID)) return
