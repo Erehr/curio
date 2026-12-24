@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use crossbeam_channel::Sender;
 use parking_lot::{Condvar, Mutex};
 use crate::core::db::{Db, DbResult};
-use crate::core::system::{logging, rest};
+use crate::core::system::{filesystem, logging, rest};
 use crate::core::model::*;
 use crate::core::thumbs;
 use crate::core::library::writer::guard;
@@ -86,7 +86,7 @@ pub(super) fn thumb_loop(db: Db, q: Arc<ThumbQueue>, writer: Sender<WriterJob>, 
                     g.feeding = true;
                     let exclude: HashSet<AssetId> = g.in_flight.union(&g.queued).copied().collect();
                     drop(g);
-                    let ids = db.pending_thumbs(256, &exclude, &ctx.scanning()).unwrap_or_default();
+                    let ids = if no_room(&ctx) { vec![] } else { db.pending_thumbs(256, &exclude, &ctx.scanning()).unwrap_or_default() };
                     g = q.inner.lock();
                     g.feeding = false;
                     if ids.is_empty() {
@@ -109,7 +109,7 @@ pub(super) fn thumb_loop(db: Db, q: Arc<ThumbQueue>, writer: Sender<WriterJob>, 
             let roots = ctx.scanning();
             !roots.is_empty() && db.conn.query_row("SELECT root_id FROM assets WHERE id = ?", [id], |r| r.get::<_, i64>(0)).is_ok_and(|r| roots.contains(&r))
         };
-        if under_scan() {
+        if under_scan() || no_room(&ctx) {
             q.inner.lock().in_flight.remove(&id);
             continue;
         }
@@ -130,6 +130,11 @@ pub(super) fn thumb_loop(db: Db, q: Arc<ThumbQueue>, writer: Sender<WriterJob>, 
             ctx.thumbs_done.fetch_add(1, Ordering::Relaxed);
         }
     }
+}
+
+/// Whether the drive is too full for thumbnails: they wait until it isn't, as one that failed would leave its file without a thumbnail for good.
+fn no_room(ctx: &Ctx) -> bool {
+    filesystem::free_space(&ctx.paths.thumbs).is_some_and(|free| free < 8 << 20)
 }
 
 struct ThumbRow {
@@ -269,6 +274,9 @@ fn make_thumb(db: &Db, ctx: &Ctx, id: AssetId, row: ThumbRow, shutdown: &AtomicB
         Err(e) => {
             if let Some(requeue) = should_retry_thumb(db, id, src_id, &src_uid, ver, &root, &rel, &src, shutdown) {
                 return (None, requeue);
+            }
+            if no_room(ctx) {
+                return (None, false);
             }
             // a library may hold thousands of a type without thumbnails, so the log names each once
             if e != thumbs::decode::NO_GENERATOR || UNDRAWN.lock().insert(ext) {
