@@ -24,6 +24,11 @@ export const keyframesUrl = (id) => `${mediaBase || BASE}/v/${id}/keys${query()}
 /** A text file, or with `start` what a thumbnail of it reads. */
 export const textUrl = (id, ver, start = false) => `${BASE}/x/${id}${start ? '/thumb' : ''}${query({ v: ver })}`
 export const waveUrl = (id) => `${BASE}/w/${id}${query()}`
+/** Whether the copy of a library on this device, which answers while its computer is away, has what the viewer for an item's kind reads. */
+export async function fileIsHere(kind, { id, thumb_ver: ver }) {
+  const url = kind === 'video' || kind === 'audio' ? playUrl(id) : kind === 'text' ? textUrl(id) : kind === 'model' ? modelFileUrl(id, ver ?? 0) : originalUrl(id, ver ?? 0)
+  return fetch(url, { method: 'HEAD' }).then((r) => r.status !== 404, () => true)
+}
 const encodePath = (s) => String(s).split('/').map(encodeURIComponent).join('/')
 export const archiveEntryUrl = (id, name, size = 0, ver = 0) => `${BASE}/a/${id}/${size || 0}/${encodePath(name)}${query({ v: ver })}`
 /** A file beside a model's, at `url`. */

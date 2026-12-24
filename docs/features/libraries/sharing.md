@@ -212,7 +212,7 @@ Curio can't be reached from the internet by itself, and its port shouldn't be fo
 | The device's browser can't find the address | Check that both devices are on the same network, that **Home network** is on and that the firewall allows Curio. Guest networks often keep devices apart |
 | "The computer with this library can't be reached" | The computer sleeps or Curio isn't running |
 | "Another computer answers at its address" | The network gave the address to another device, or Curio's settings there were reset. In the second case remove the computer under **Network libraries** and add it again |
-| "This file isn't kept on this device" | Only the library's catalog is on this computer. Choose **Keep offline** for the asset, or **Everything** for the library, while the other computer can be reached |
+| "Not kept on this device" or "This file isn't kept on this device" | Only the library's catalog is on this computer. Choose **Keep offline** for the asset, or **Everything** for the library, while the other computer can be reached |
 | "Update Curio" | The two computers have versions that don't work together. Update the one named |
 | The device asks to sign in again | Its sign-in ended or was removed. Choose **Add device** again |
 

@@ -3325,6 +3325,7 @@
     "preview": {
       "offline": "Storage offline",
       "missing": "File missing",
+      "notKept": "Not kept on this device",
       "none": "No built-in preview for .{ext}",
       "opens": "No thumbnail. Open the asset to view it."
     },

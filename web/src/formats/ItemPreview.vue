@@ -2,6 +2,8 @@
 import { computed, ref, watch } from 'vue'
 import { S } from '../app/state.js'
 import { ensureItems } from '../library/results.js'
+import { fileIsHere } from '../platform/fileUrls.js'
+import { t } from '../shared/i18n.js'
 import AppIcon from '../shared/AppIcon.vue'
 import { KIND_ICON, isAnimated, kindOf, thumbOf } from './index.js'
 import ImageView from './ImageView.vue'
@@ -35,6 +37,25 @@ const thumb = computed(() => thumbOf(item.value))
 const opens = computed(() => props.compact && (['reader', 'model', 'font'].includes(kind.value) || S.contrib.viewers?.some((v) => v.exts.includes(String(item.value?.ext).toLowerCase()))))
 const failed = ref(false)
 watch(() => [props.id, props.rawMode, item.value?.thumb_ver], () => (failed.value = false))
+// a library's copy on this device has the files kept here alone: null until that is known. A picture is tried in any case, since a smaller one may be here
+const here = ref(true)
+watch(() => [item.value?.id, item.value?.thumb_ver], async () => {
+  const it = item.value
+  here.value = true
+  if (!S.copyFrom || !it || it.status !== 'Ok' || ['image', 'link'].includes(kind.value)) return
+  here.value = null
+  const found = await fileIsHere(kind.value, it)
+  if (item.value?.id === it.id) here.value = found || !S.copyFrom
+}, { immediate: true })
+// what is open stays as it is when the computer goes away or comes back; what wasn't here is there again
+watch(() => S.copyFrom, (copy) => {
+  if (!copy && !here.value) here.value = true
+  if (!copy) failed.value = false
+})
+const gone = computed(() => {
+  if (item.value?.status !== 'Ok') return item.value?.status === 'Offline' ? t('formats.preview.offline') : t('formats.preview.missing')
+  return here.value === false || (failed.value && S.copyFrom) ? t('formats.preview.notKept') : ''
+})
 </script>
 
 <template>
@@ -42,14 +63,17 @@ watch(() => [props.id, props.rawMode, item.value?.thumb_ver], () => (failed.valu
     <!-- a viewer plugin's page stays loaded while its file is replaced or briefly gone, and says itself when it can't read it -->
     <PluginFrame v-if="viewer?.page" class="viewer-page" :plugin="viewer.plugin" :page="viewer.page" role="viewer" :run="{ item: shown.id }" :item="shown" />
     <template v-else-if="item">
-      <template v-if="item.status !== 'Ok' && thumb">
+      <template v-if="gone && thumb">
         <img :src="thumb" class="media" draggable="false" />
-        <span class="gone-note"><AppIcon name="alert-triangle" :size="13" /> {{ item.status === 'Offline' ? $t('formats.preview.offline') : $t('formats.preview.missing') }}</span>
+        <span class="gone-note"><AppIcon name="alert-triangle" :size="13" /> {{ gone }}</span>
       </template>
-      <div v-else-if="item.status !== 'Ok'" class="none">
+      <div v-else-if="gone" class="none">
         <AppIcon :name="KIND_ICON[item.kind] || 'file'" :size="compact ? 40 : 72" class="faint" />
-        <span class="faint">{{ item.status === 'Offline' ? $t('formats.preview.offline') : $t('formats.preview.missing') }}</span>
+        <span class="faint">{{ gone }}</span>
       </div>
+      <template v-else-if="here === null">
+        <img v-if="thumb" :src="thumb" class="media" draggable="false" />
+      </template>
       <FontView v-else-if="kind === 'font' && !compact && item.status === 'Ok'" :item="item" />
       <ReaderView v-else-if="kind === 'reader' && !compact && item.status === 'Ok'" :item="item" />
       <ModelView v-else-if="kind === 'model' && !compact && item.status === 'Ok'" :item="item" />

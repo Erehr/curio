@@ -774,13 +774,13 @@ function snippet(it) {
   if (!snippets.has(url)) {
     snippets.set(url, '')
     fetch(url)
-      .then((r) => r.text())
+      .then((r) => (r.ok ? r.text() : Promise.reject(r)))
       .then((t) => {
         snippets.set(url, t.slice(0, 1500))
         if (snippets.size > 3000) snippets.delete(snippets.keys().next().value)
         snippetVer.value++
       })
-      .catch(() => {})
+      .catch(() => snippets.delete(url))
   }
   return snippets.get(url)
 }

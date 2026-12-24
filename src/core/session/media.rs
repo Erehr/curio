@@ -290,9 +290,7 @@ pub(crate) fn text(s: &Session, id: AssetId, cap: u64) -> Result<Vec<u8>, MediaE
     let src = source(s, id).ok_or(MediaError::NotFound)?;
     let cap = cap.min(TEXT_CAP);
     let mut buf = Vec::new();
-    if let Ok(f) = std::fs::File::open(&src.abs) {
-        let _ = f.take(cap).read_to_end(&mut buf);
-    }
+    let _ = std::fs::File::open(&src.abs).map_err(|_| MediaError::NotFound)?.take(cap).read_to_end(&mut buf);
     while !buf.is_empty() && std::str::from_utf8(&buf).is_err() && buf.len() as u64 >= cap.saturating_sub(4) {
         buf.pop();
     }
