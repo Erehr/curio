@@ -61,6 +61,7 @@ export class Surface {
     // a swipe turns a page no wider than the view, as in a book of text; one zoomed in moves under the finger and stops at its edge
     this.fingers = {
       free: (dx) => (dx > 0 ? this.view.scrollLeft <= 1 : this.view.scrollLeft >= this.stripW - this.W - 1),
+      still: () => !this.opts.continuous && this.view.scrollHeight <= this.view.clientHeight + 1,
       turn: (dx) => !this.opts.continuous && this.stripW <= this.W && this.turn(dx < 0 !== this.opts.rtl ? 1 : -1),
       pinch: (k, x, y, dx, dy) => {
         const r = this.view.getBoundingClientRect()

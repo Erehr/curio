@@ -31,6 +31,8 @@ const TWO_COLUMNS_PX = 900
 // a click this near either edge of the view turns the page: a share of its width, at least so many px
 const EDGE_SHARE = 0.2
 const EDGE_MIN_PX = 80
+// the view for turned pages has its own swipes sideways
+const TURNED = { free: () => false, still: () => true }
 const BOOK_SETTINGS = ['bookTheme', 'bookFont', 'bookSize', 'bookLineHeight', 'bookAlign', 'bookIndent', 'bookParagraph', 'bookHyphenate', 'bookStyles', 'bookPageWidth', 'bookMargin', 'bookGap', 'wheelTurns']
 const STEPS = ['small', 'medium', 'large']
 const stepChoice = (id, label, steps, v) => ({ type: 'choice', id, label, value: String(nearest(steps, Number(v) || 0)), options: steps.map((n, i) => ({ value: String(n), label: t(`reader.steps.${STEPS[i]}`) })) })
@@ -209,8 +211,7 @@ export class Books {
     this.docs.clear()
     const view = this.scrolled ? new FlowView() : document.createElement('foliate-view')
     this.el.replaceChildren(view.node ?? view)
-    // the view for turned pages has its own swipes
-    if (this.scrolled) bookFingers(view.node)
+    bookFingers(view.node ?? view, this.scrolled ? {} : TURNED)
     this.view = view
     view.addEventListener('relocate', (e) => view === this.view && this.relocated(e.detail))
     view.addEventListener('load', (e) => view === this.view && this.loaded(e.detail))
@@ -379,7 +380,7 @@ export class Books {
     doc.addEventListener('keydown', (e) => {
       if (this.key(e) || this.shell.passKey(e)) e.preventDefault()
     })
-    if (this.scrolled) bookFingers(doc)
+    bookFingers(doc, this.scrolled ? {} : { ...TURNED, still: () => doc.getSelection()?.isCollapsed !== false })
     const frame = doc.defaultView?.frameElement
     // the page's own listeners (menus placed at the pointer, closed by a press) hear the pointer over the book's frames too
     const pass = (e) => {
