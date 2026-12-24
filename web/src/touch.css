@@ -83,3 +83,5 @@ html.phone .tagsview .groups { display: flex; align-items: center; gap: 0.28rem;
 html.phone .tagsview .groups > * { flex: none; }
 html.phone .tagsview .groups .head { order: 1; margin: 0; padding: 0; }
 html.phone .tagsview .groups .section-title { display: none; }
+/* two tags beside each other at the least */
+html.phone .tagsview .tag-list.grid { grid-template-columns: repeat(auto-fill, minmax(min(11rem, 50% - 0.42rem * var(--g)), 1fr)); column-gap: calc(0.84rem * var(--g)); }
