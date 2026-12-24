@@ -11,6 +11,9 @@ object Native {
     /** Whether the app is to be kept running while another is used. */
     @JvmStatic external fun keeps(): Boolean
 
+    /** Android ended the app while it was out of sight, and shows it again. */
+    @JvmStatic external fun back()
+
     /** The person tapped the notification with this number. */
     @JvmStatic external fun tapped(id: Int)
 

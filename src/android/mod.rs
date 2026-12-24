@@ -14,8 +14,8 @@ mod storage;
 mod transfers;
 
 use std::path::PathBuf;
-use std::sync::Arc;
-use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, OnceLock};
 
 use parking_lot::Mutex;
 use serde_json::{json, Value};
@@ -39,6 +39,9 @@ static APP: OnceLock<tauri::AppHandle> = OnceLock::new();
 
 /// The link the app was opened with to add a computer, until the page took it.
 static INVITED: Mutex<Option<String>> = Mutex::new(None);
+
+/// Android ended the app while it was out of sight, and the person is back in it: the page goes to where it was, once.
+static BACK: AtomicBool = AtomicBool::new(false);
 
 struct App {
     /// The library the window is on.
@@ -184,11 +187,11 @@ fn run() {
     }
 }
 
-/// `invited` is a link another app gave to add a computer with, told once.
+/// `invited` is a link another app gave to add a computer with, and `back` whether the page is to go to where it was; each is told once.
 #[tauri::command]
 fn startup() -> Value {
     let (problems, warnings) = host::shown().told();
-    consts::start_facts(json!({"invited": INVITED.lock().take(), "platform": std::env::consts::OS, "version": consts::build_version(), "problems": problems, "warnings": warnings}))
+    consts::start_facts(json!({"invited": INVITED.lock().take(), "back": BACK.swap(false, Ordering::Relaxed), "platform": std::env::consts::OS, "version": consts::build_version(), "problems": problems, "warnings": warnings}))
 }
 
 /// The page shows the library, so what was put off until then begins.

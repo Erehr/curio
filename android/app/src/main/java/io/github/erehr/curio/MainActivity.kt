@@ -22,6 +22,8 @@ class MainActivity : TauriActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
+        // before the page begins, which asks
+        if (savedInstanceState != null) Native.back()
         super.onCreate(savedInstanceState)
         window.isNavigationBarContrastEnforced = false
         // the page takes a moment to say what it looks like, so it begins as it was

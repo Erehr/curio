@@ -1,6 +1,7 @@
 //! What Kotlin calls (`app/android/app/src/main/java/io/github/erehr/curio/Native.kt`).
 
 use std::path::PathBuf;
+use std::sync::atomic::Ordering;
 use std::sync::Once;
 use std::time::Duration;
 
@@ -12,7 +13,7 @@ use serde_json::Value;
 use tauri::Emitter;
 use tokio_util::sync::CancellationToken;
 
-use crate::android::{api, decoders, host, libraries, notices, APP};
+use crate::android::{api, decoders, host, libraries, notices, APP, BACK};
 use crate::core::config::ensure_installation_id;
 use crate::core::model::set_installation_id;
 use crate::core::remote::client;
@@ -50,6 +51,12 @@ extern "system" fn Java_io_github_erehr_curio_Native_start(mut env: JNIEnv, _: J
 #[no_mangle]
 extern "system" fn Java_io_github_erehr_curio_Native_keeps(_: JNIEnv, _: JClass) -> jboolean {
     api::on() as jboolean
+}
+
+/// Android ended the app earlier and shows it again now, as if it had been there all along.
+#[no_mangle]
+extern "system" fn Java_io_github_erehr_curio_Native_back(_: JNIEnv, _: JClass) {
+    BACK.store(true, Ordering::Relaxed);
 }
 
 /// The person tapped the notification with this number.

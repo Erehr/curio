@@ -12,19 +12,25 @@ import { indexOf, requestSearch, searched } from './results.js'
 const PLACE = 'curio.place'
 const WITH_UID = { folder: 'folders', smart: 'smart' }
 
-/** Notes what the window shows, for a page that starts anew on the same library. Its ids may mean other items then, so by those that stay. */
-export function notePlace() {
+/** Notes what the window shows, for a page that starts anew on the same library, or in `storage` for an app that is begun again. Its ids may mean other items then, so by those that stay. */
+export function notePlace(storage = sessionStorage) {
   const { kind, id, ids } = S.scope
   const uid = S.sidebar[WITH_UID[kind]]?.find((x) => x.id === id)?.uid
   const middle = document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.closest('[data-item]')
   const item = S.items.get(S.viewer?.id ?? Number(middle?.dataset.item))?.uid
-  sessionStorage.setItem(PLACE, JSON.stringify({ library: S.startup.current, scope: uid || (!id && !ids) ? { kind, uid } : null, search: S.search, filters: S.filters, item, open: !!S.viewer }))
+  storage.setItem(PLACE, JSON.stringify({ library: S.startup.current, scope: uid || (!id && !ids) ? { kind, uid } : null, search: S.search, filters: S.filters, item, open: !!S.viewer }))
 }
 /** What `notePlace` noted of this library, once. */
 export function notedPlace() {
   const place = JSON.parse(sessionStorage.getItem(PLACE) || 'null')
   sessionStorage.removeItem(PLACE)
   return place?.library === S.startup.current ? place : null
+}
+/** Takes over the place noted before Android ended the app, or drops it if the person closed the app themselves. */
+export function pickUpPlace(ended) {
+  const place = localStorage.getItem(PLACE)
+  localStorage.removeItem(PLACE)
+  if (ended && place) sessionStorage.setItem(PLACE, place)
 }
 /** Shows a noted place, once the sidebar is there. */
 export async function backToPlace({ scope, search, filters, item, open }) {

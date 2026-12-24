@@ -478,7 +478,9 @@ export async function boot(mounted = Promise.resolve()) {
     if (!place) requestSearch()
     await Promise.all([refreshSidebar(), loadLists()])
     if (place) backToPlace(place)
-    if (remote) onStartAnew(notePlace)
+    if (remote) onStartAnew(() => notePlace())
+    // Android may end the app while it is out of sight
+    if (android) document.addEventListener('visibilitychange', () => document.hidden && S.libOpen && notePlace(localStorage))
     dropGoneViews()
     if (S.contrib.themeVariables && Object.keys(S.contrib.themeVariables).length) refreshTheme()
   }

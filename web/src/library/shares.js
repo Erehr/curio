@@ -7,6 +7,7 @@ import { closeToast, run, toast } from '../app/notify.js'
 import { t } from '../shared/i18n.js'
 import { folderShown, openLibrary, refreshLibraries, saveLinks } from './lifecycle.js'
 import { remember } from './edits.js'
+import { pickUpPlace } from './navigation.js'
 import { askClash, queued, takeQueued } from './uploads.js'
 
 /** The web addresses in a text; apps put a page's title before its address. */
@@ -106,8 +107,9 @@ export async function shareItems(ids) {
 export async function followPhone() {
   await Promise.all([on('invited', invited), on('open', openLibrary), on('shared', readShares), on('sending', takeQueued), on('event', (e) => e.name === 'library.listChanged' && refreshLibraries())])
   S.startup = await call('startup')
-  // told once, so the page asks for it whether or not a library opens
+  // both are told once, so the page asks for them whether or not a library opens
   invited(S.startup.invited)
+  pickUpPlace(S.startup.back)
   call('sending_state').then(takeQueued).catch(() => {})
   readShares()
   watch(() => S.libOpen, readShares)
