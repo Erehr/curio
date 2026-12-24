@@ -23,7 +23,7 @@ use crate::core::library::changes::{Changed, Parts};
 use crate::core::library::edits;
 use crate::core::library::paths::LibraryPaths;
 use crate::core::library::writer::reply_within;
-use crate::core::model::{AssetId, Scope};
+use crate::core::model::{now_ms, AssetId, Scope};
 use crate::core::remote::auto_transfer::Kind;
 use crate::core::remote::carrier::{self, Errand};
 use crate::core::remote::pushing::Stop;
@@ -207,6 +207,9 @@ pub(super) struct Wanted {
     pub(super) rule: Rule,
     /// Only those that were there before then, also when nothing of them is to be seen now.
     pub(super) before: Option<i64>,
+    /// What the clock said there that `before` is of.
+    #[serde(default)]
+    pub(super) clock: i64,
     /// The `Found::stamp` of an earlier answer.
     pub(super) known: Option<String>,
 }
@@ -233,7 +236,8 @@ pub(super) async fn found(State(s): State<Service>, Json(w): Json<Wanted>) -> Re
             let rule = &w.rule;
             let Some((scope, name)) = rule.place(db)? else { return Ok(json!(Found { name: None, busy, looked: true, stamp: String::new(), uids: None })) };
             let looked = roots.iter().filter(|r| r.listed && r.enabled && r.online && (rule.kind != Kind::Location || Some(&r.uid) == rule.uid.as_ref())).all(|r| r.last_scan.is_some());
-            let before = w.before;
+            // by the clock here
+            let before = w.before.map(|t| if w.clock == 0 { t } else { t.saturating_add(now_ms() - w.clock) });
             let mut uids = db.uids_for(&scope, &rule.to, before)?;
             // one put back from the Trash isn't new
             if before.is_some() && matches!(rule.kind, Kind::All | Kind::Location) {

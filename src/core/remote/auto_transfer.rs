@@ -138,7 +138,7 @@ impl Entry {
 
     /// What of its library it finds, all from `before` alone when that is given, or only that nothing is different from the answer `known`.
     async fn finds(&self, from: &Library, before: Option<i64>, known: Option<String>) -> Result<Found, Stop> {
-        let wanted = Wanted { rule: self.rule(), before, known };
+        let wanted = Wanted { rule: self.rule(), before, clock: now_ms(), known };
         let found: Found = serde_json::from_value(from.ask(Method::POST, "found", Some(json!(wanted))).await?).map_err(|e| Stop::Final(e.to_string().into()))?;
         if found.name.is_some() {
             return Ok(found);

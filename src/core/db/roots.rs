@@ -379,7 +379,7 @@ impl Db {
     }
 
     pub fn touch_root_scan(&self, id: i64) -> DbResult<()> {
-        self.conn.execute("UPDATE roots SET last_scan = ? WHERE id = ?", params![now_ms(), id]).map_err(e)?;
+        self.conn.execute("UPDATE roots SET first_scan = CASE WHEN last_scan IS NULL THEN ?1 ELSE first_scan END, last_scan = ?1 WHERE id = ?2", params![now_ms(), id]).map_err(e)?;
         Ok(())
     }
 

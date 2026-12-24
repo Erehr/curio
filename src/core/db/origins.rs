@@ -21,10 +21,11 @@ impl Db {
         Ok(())
     }
 
-    /// The uids of the items in `scope`, its subfolders among it, that didn't come from the library `to`: those whose files are there now or, with `before`, all that were added or whose file was last changed before then, as a drive may only be unplugged.
+    /// The uids of the items in `scope`, its subfolders among it, that didn't come from the library `to`: those whose files are there now or, with `before`, all that were there before then, as a drive may only be unplugged.
     pub fn uids_for(&self, scope: &Scope, to: &str, before: Option<i64>) -> DbResult<Vec<String>> {
         match before {
-            Some(t) => self.uids_with(scope, to, "(a.added_at < ? OR a.mtime < ?)", &[t, t]),
+            // a location that was first looked through after then may have had more, which only the dates of its files tell
+            Some(t) => self.uids_with(scope, to, "(a.added_at < ? OR (a.mtime < ? AND a.added_at <= (SELECT r.first_scan FROM roots r WHERE r.id = a.root_id AND r.kind <> 'managed' AND r.first_scan >= ?)))", &[t, t, t]),
             None => self.uids_with(scope, to, "a.status = 0", &[]),
         }
     }

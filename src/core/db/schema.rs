@@ -386,6 +386,12 @@ pub(super) const MIGRATIONS: &[Migration] = &[
         catch_up: &[CatchUp::Sql("UPDATE assets SET meta_state = 0 WHERE kind = 'image' AND ext IN ('heic', 'heif', 'hif', 'avif')")],
         sql: "UPDATE assets SET meta_state = 0 WHERE kind = 'image' AND ext IN ('heic', 'heif', 'hif', 'avif');",
     },
+    // when a location was looked through for the first time: what that found was there already (`Db::uids_for`). Null with a `last_scan` is before anybody asked
+    Migration {
+        floor: Floor::Keep,
+        catch_up: &[],
+        sql: "ALTER TABLE roots ADD COLUMN first_scan INTEGER;",
+    },
 ];
 
 pub const SCHEMA_VERSION: i64 = MIGRATIONS.len() as i64;
