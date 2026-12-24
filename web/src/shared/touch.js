@@ -4,6 +4,9 @@ const STILL_PX = 10
 // a click may still follow the finger that was held
 const AFTER_MS = 400
 
+/** Two taps this near each other, from one lift to the next, are a double tap. */
+export const DOUBLE_TAP_MS = 350
+
 const SWIPE_PX = 70
 // a short quick flick counts as a swipe too, in px per ms
 const FLICK = 0.45

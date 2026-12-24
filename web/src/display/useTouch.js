@@ -1,8 +1,8 @@
-// Fingers on the grid: a tap opens an item or selects it first, as Settings › Controls say, one held down starts picking items, sliding on from there picks those passed over, and two fingers change the size of the cards.
+// Fingers on the grid: a tap opens an item, or selects it and a double tap opens it, as Settings › Controls say, one held down starts picking items, sliding on from there picks those passed over, and two fingers change the size of the cards.
 import { onBeforeUnmount } from 'vue'
 import { S } from '../app/state.js'
-import { byTouch } from '../shared/touch.js'
-import { loadDetail, pickOne, selectOnly, selectRange, startPicking, toggleSelect } from '../library/selection.js'
+import { byTouch, DOUBLE_TAP_MS } from '../shared/touch.js'
+import { loadDetail, pickOne, selectOnly, selectRange, startPicking, stopPicking, toggleSelect } from '../library/selection.js'
 import { openViewer } from '../viewer/session.js'
 
 // this near the top or bottom the list scrolls under a sliding finger, faster the nearer it is
@@ -14,11 +14,19 @@ export function useTouch({ scroller, layout, size, resize }) {
   let sliding = null
   let pinch = null
   let frame = 0
+  let tapped = null
 
   function tap(i, id) {
     if (S.picking === 'many') return toggleSelect(id, i)
-    if (S.ui.tapAction === 'select' && !(S.picking && S.selected.includes(id))) return pickOne(id, i)
-    if (!S.picking) selectOnly(id, i)
+    if (S.ui.tapAction === 'select') {
+      const now = performance.now()
+      const twice = tapped?.id === id && now - tapped.at < DOUBLE_TAP_MS
+      tapped = twice ? null : { id, at: now }
+      const picked = S.picking && S.selected.includes(id)
+      if (!twice) return picked ? stopPicking() : pickOne(id, i)
+      // the first of the two taps deselected one that was selected before
+      if (!picked) pickOne(id, i)
+    } else if (!S.picking) selectOnly(id, i)
     openViewer(i, id)
   }
 

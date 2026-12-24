@@ -548,7 +548,7 @@
         "open": "Open",
         "select": "Select",
         "openHint": "Hold an asset to select it.",
-        "selectHint": "Tap it again to open it, or hold another to select both."
+        "selectHint": "Tap it again to deselect it, double-tap to open it, or hold another to select both."
       },
       "doubleClick": {
         "title": "Double-click",
