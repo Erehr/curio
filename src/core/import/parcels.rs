@@ -11,7 +11,7 @@ use serde_json::json;
 use crate::core::db::{fold_path, Db, DbResult};
 use crate::core::export::transfer_json;
 use crate::core::import::transfer::{build_items, copy_item, disagrees, homeless, item_folders, keep_views, look_of_part, part_disagrees, paths_below, trees, Comes, FolderMap, Kept, TransferFolder, TransferItem};
-use crate::core::import::{apply_transferred_thumb, fill_incoming, is_number, load_transferred_thumb};
+use crate::core::import::{apply_transferred_thumb, fill_incoming, is_number, load_transferred_thumb, origins};
 use crate::core::library::paths::LibraryPaths;
 use crate::core::model::AssetId;
 use crate::core::said::Said;
@@ -353,6 +353,8 @@ pub fn receive(db: &mut Db, paths: &LibraryPaths, parcel: &Parcel, files: &[Path
                 for (((m, folders), &part), picture) in item.members.iter().zip(&to.parts).zip(&parts).zip(&pictures) {
                     look_of_part(db, paths, part, m, picture.as_ref())?;
                     db.give_part(part, &m.state, folders)?;
+                    // one split off later is as little to go back
+                    db.add_origins(part, origins(&item.meta))?;
                     keep_views(db, part, &m.views)?;
                 }
                 Ok(())
