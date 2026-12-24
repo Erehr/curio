@@ -808,6 +808,8 @@ struct Rooms {
     current: Mutex<Option<String>>,
     /// The copies that answered for a computer that is away, by library.
     copies: Mutex<HashMap<(String, String), Arc<Away>>>,
+    /// Held while one of them is made: what a window asks together shows one copy, whose edits wait in a database of its own.
+    making: tokio::sync::Mutex<()>,
     /// Files of this computer the window may read to send them, by the drop or paste that brought them.
     files: Mutex<HashMap<String, Arc<Vec<OwnFile>>>>,
     later: Arc<Later>,
@@ -861,7 +863,7 @@ impl Door {
         listener.set_nonblocking(true).map_err(|e| e.to_string())?;
         let port = listener.local_addr().map_err(|e| e.to_string())?.port();
         let origin = HeaderValue::from_str(&format!("http://127.0.0.1:{port}")).map_err(|e| e.to_string())?;
-        let rooms = Arc::new(Rooms { secret, origin, links: Default::default(), current: Default::default(), copies: Default::default(), files: Default::default(), later: Default::default() });
+        let rooms = Arc::new(Rooms { secret, origin, links: Default::default(), current: Default::default(), copies: Default::default(), making: Default::default(), files: Default::default(), later: Default::default() });
         let app = axum::Router::new()
             .route("/curio/page/{*path}", any(page))
             .route("/curio/ui/{*file}", get(kit))
@@ -975,8 +977,13 @@ impl Rooms {
     /// The copy of a library kept on this computer, when there is one.
     async fn copy(&self, link: &Link, place: &Place) -> Option<Arc<Away>> {
         let key = (place.computer.clone(), place.library.clone());
-        if let Some(copy) = self.copies.lock().get(&key) {
-            return Some(copy.clone());
+        let made = || self.copies.lock().get(&key).cloned();
+        if let Some(copy) = made() {
+            return Some(copy);
+        }
+        let _making = self.making.lock().await;
+        if let Some(copy) = made() {
+            return Some(copy);
         }
         let (place, computer) = (place.clone(), link.name());
         let name = link.computer.lock().libraries.iter().find(|l| l.id == place.library).map(|l| l.name.clone()).unwrap_or_default();
