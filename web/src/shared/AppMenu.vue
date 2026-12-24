@@ -332,7 +332,7 @@ body.dragging .app-menu .p-contextmenu-item:not(.cur) > .p-contextmenu-item-cont
 .m-row .ico.blank { visibility: hidden; }
 .m-indent { flex: none; }
 /* what drags a row that can be reordered, in the margin before its icon */
-.m-grip { display: inline-flex; flex: none; margin: 0 calc(-0.28rem * var(--g)) 0 calc(-0.21rem * var(--g)); cursor: grab; }
+.m-grip { display: inline-flex; flex: none; margin: 0 calc(-0.28rem * var(--g)) 0 calc(-0.21rem * var(--g)); cursor: grab; touch-action: none; }
 .m-row .m-grip .ico { color: var(--text-faint); }
 .m-row .m-grip:hover .ico { color: var(--text); }
 .m-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }

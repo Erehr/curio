@@ -44,13 +44,22 @@ pub(super) async fn library_list(app: tauri::AppHandle) -> Vec<Value> {
         tauri::async_runtime::spawn(async move { refresh(&app).await });
     }
     let at = app.state::<App>().at();
-    let mut list = config::listed(&load_config(), at.as_deref());
+    let mut list = config::listed(&load_config(), at.as_deref(), computers::listed(at.as_deref()));
     // one Android keeps the app out of looks as if it was gone; opening it says what to do
     for l in list.iter_mut().filter(|l| l["path"].as_str().is_some_and(|p| host::closed(Path::new(p)))) {
         l["exists"] = json!(true);
     }
-    list.extend(computers::listed(at.as_deref()));
     list
+}
+
+/// Puts the libraries of the list in the order given.
+#[tauri::command]
+pub(super) async fn library_order(paths: Vec<PathBuf>) -> Result<(), ApiError> {
+    host::change_list(|cfg| {
+        cfg.order_libraries(paths);
+        Ok(())
+    })?;
+    Ok(())
 }
 
 /// The way into the API for the window on a library of the phone, with every permission.

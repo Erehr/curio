@@ -486,7 +486,7 @@ Removes a library from this computer's library list without deleting or altering
   <span class="curio-badge">MCP: library_place</span>
 </div>
 
-Reorders a library in this computer's library list by moving it immediately before another library, or to the end of the list when `before` is omitted.
+Reorders a library in this computer's library list by moving it immediately before another library, or to the end of the list when `before` is omitted. In a window, network libraries between them keep their places.
 
 **Parameters**
 

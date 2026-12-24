@@ -562,6 +562,7 @@ pub fn run(mut opts: StartOptions) {
             files::read_theme_file,
             files::open_url,
             libraries::library_list,
+            libraries::library_order,
             app_windows::new_window,
             app_windows::quit_app,
             import::copy_files,

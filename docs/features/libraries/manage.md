@@ -29,7 +29,7 @@ Once a library is open, use the **Library switcher** at the top of the Library s
 
 Every library you create or open is added to this computer's known library list. Adding, renaming, reordering, styling or removing a library syncs immediately across all open Curio windows.
 
-- **Reorder libraries**: Drag any library row up or down in the **Library switcher** menu or the **Libraries** sidebar section.
+- **Reorder libraries**: Drag any library row up or down in the **Library switcher** menu or the **Libraries** sidebar section. Network libraries can stand between this computer's own. On a phone, drag the row by its handle in the menu.
 - **Change icon and color**: Open the library's **⋯** menu (or right-click it in **Libraries**). Choose **Icon** to pick from the Tabler icon catalog, or click a color dot (`None`, `Accent`, `Red`, `Orange`, `Yellow`, `Green`, `Teal`, `Blue`, `Purple`, `Pink`).
 - **Rename a library**: Open the library's **⋯** menu and choose **Rename**. Curio renames the folder on disk to `<new name>.curio` in the same parent folder and updates the remembered path. All assets, settings, folders and IDs stay intact.
 

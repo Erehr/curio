@@ -421,7 +421,14 @@ pub(super) async fn open_library_dialog(app: tauri::AppHandle, state: tauri::Sta
 pub(super) async fn library_list(app: tauri::AppHandle, state: tauri::State<'_, AppState>) -> R<serde_json::Value> {
     crate::desktop::network::keep_current(&app);
     let current = state.at();
-    let mut list = crate::core::config::listed(&load_config(), current.as_deref());
-    list.extend(crate::core::remote::computers::listed(current.as_deref()));
-    Ok(serde_json::json!(list))
+    Ok(serde_json::json!(crate::core::config::listed(&load_config(), current.as_deref(), crate::core::remote::computers::listed(current.as_deref()))))
+}
+
+/// Puts the libraries of the list in the order given.
+#[tauri::command]
+pub(super) async fn library_order(app: tauri::AppHandle, paths: Vec<PathBuf>) -> R<()> {
+    change_list(&app, |cfg| {
+        cfg.order_libraries(paths);
+        Ok(())
+    })
 }

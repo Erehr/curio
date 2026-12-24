@@ -455,7 +455,7 @@ async function inPlace(cmd, args) {
 // ------------------------------------------------------------------ in a window of Curio's
 
 /** What the shell does whichever library is open: this computer's settings, windows, dialogs and list of libraries. */
-const SHELL = new Set(['language', 'app_config', 'ui_settings_load', 'ui_settings_save', 'ui_settings_changed', 'ui_sync', 'theme_shown', 'window_look', 'reveal_window', 'quit_app', 'new_window', 'open_prefs_window', 'read_theme_file', 'pick_theme_file', 'clear_theme_file', 'save_text', 'pick_text_file', 'open_url', 'library_list', 'open_library', 'open_library_dialog', 'new_library', 'network_libraries', 'network_op', 'network_copy', 'network_transfer', 'auto_transfer', 'network_files', 'network_clipboard', 'sharing_settings', 'sharing_op', 'api_window_ready', 'take_drops'])
+const SHELL = new Set(['language', 'app_config', 'ui_settings_load', 'ui_settings_save', 'ui_settings_changed', 'ui_sync', 'theme_shown', 'window_look', 'reveal_window', 'quit_app', 'new_window', 'open_prefs_window', 'read_theme_file', 'pick_theme_file', 'clear_theme_file', 'save_text', 'pick_text_file', 'open_url', 'library_list', 'library_order', 'open_library', 'open_library_dialog', 'new_library', 'network_libraries', 'network_op', 'network_copy', 'network_transfer', 'auto_transfer', 'network_files', 'network_clipboard', 'sharing_settings', 'sharing_op', 'api_window_ready', 'take_drops'])
 const SHELL_OPS = /^(library\.(open|forget|place|rename|setLook)|clipboard\.\w+|app\.fonts)$/
 
 const inShell = {
@@ -478,7 +478,7 @@ const hereAs = place && `network:${place[0]}`
 // ------------------------------------------------------------------ in the app for Android
 
 /** What the app's shell does (src/android/); anything else about the device is done as in a browser. */
-const PHONE = new Set(['startup_painted', 'app_config', 'api_token_op', 'api_window_ready', 'ui_settings_load', 'ui_settings_save', 'library_list', 'open_library', 'new_library', 'delete_library', 'move_library', 'open_library_folder', 'backup_restore', 'network_libraries', 'network_op', 'network_copy', 'network_transfer', 'auto_transfer', 'network_save', 'share', 'open_url', 'phone_look', 'phone_fullscreen', 'local_network', 'app_settings', 'qr_read', 'shared_list', 'shared_send', 'shared_drop', 'sending_state', 'sending_op', 'storage_access', 'storage_folders', 'pick'])
+const PHONE = new Set(['startup_painted', 'app_config', 'api_token_op', 'api_window_ready', 'ui_settings_load', 'ui_settings_save', 'library_list', 'library_order', 'open_library', 'new_library', 'delete_library', 'move_library', 'open_library_folder', 'backup_restore', 'network_libraries', 'network_op', 'network_copy', 'network_transfer', 'auto_transfer', 'network_save', 'share', 'open_url', 'phone_look', 'phone_fullscreen', 'local_network', 'app_settings', 'qr_read', 'shared_list', 'shared_send', 'shared_drop', 'sending_state', 'sending_op', 'storage_access', 'storage_folders', 'pick'])
 
 /** What it does for a library of the phone alone, whose window this is (src/core/session/owner.rs). */
 const OWNER = new Set(['library_settings', 'maintenance', 'backup_list', 'managed_orphans', 'file_ops', 'transfer', 'location_dir_op', 'root_op', 'import_clashes', 'cancel_import', 'auto_import_get', 'auto_import_save', 'auto_import_allow', 'auto_import_run'])

@@ -134,7 +134,7 @@ const refreshLibMenus = () => {
 const libItems = () => {
   refreshLibraries()
   return [
-    ...libraries.value.map((l, i) => ({ label: l.name, icon: l.icon || 'books', color: l.color, count: l.computer?.name, current: l.current, command: () => libClick(l), ...(S.can.network && { more: libOptions(l), ...(!l.computer && { drop: 'lib:' + i, drag: (e, row) => dragLib(e, l, i, refreshLibMenus, row) }) }) })),
+    ...libraries.value.map((l, i) => ({ label: l.name, icon: l.icon || 'books', color: l.color, count: l.computer?.name, current: l.current, command: () => libClick(l), ...(S.can.network && { more: libOptions(l), ...(libraries.value.length > 1 && { drop: 'lib:' + i, drag: (e, row) => dragLib(e, l, i, refreshLibMenus, row) }) }) })),
     { separator: true },
     ...libAddItems(),
   ]
@@ -527,16 +527,15 @@ function dragFav(e, f, i) {
 
 // ---------------------------------------------------------------- libraries
 function dragLib(e, l, i, placed, row) {
-  if (!S.can.app || l.computer) return
+  if (!S.can.network) return
   beginDrag(e, {
     drop: (target, zone) => {
-      const to = Number(target.split(':')[1])
-      const next = libraries.value[zone === 'before' ? to : to + 1]
-      const before = next?.computer ? null : next?.path
-      if (before === l.path) return
-      call('library.place', { library: l.path, before: before ?? null }).then(refreshLibraries).then(placed).catch((err) => toast(errorText(err), 'error'))
+      const paths = libraries.value.map((x) => x.path)
+      paths.splice(i, 1)
+      paths.splice(finalIndex(i, target, zone), 0, l.path)
+      call('library_order', { paths }).then(refreshLibraries).then(placed).catch((err) => toast(errorText(err), 'error'))
     },
-  }, l.name, { sort: true, lift: row, accept: (t) => t.startsWith('lib:') && Number(t.split(':')[1]) !== i && !libraries.value[Number(t.split(':')[1])]?.computer })
+  }, l.name, { sort: true, lift: row, accept: (t) => t.startsWith('lib:') && Number(t.split(':')[1]) !== i })
 }
 function libClick(l) {
   if (l.current) return

@@ -62,6 +62,9 @@ pub(crate) struct AppConfig {
     /// each library's own icon and colour in the library lists, by its folder
     #[serde(default)]
     pub(crate) library_looks: std::collections::BTreeMap<PathBuf, LibraryLook>,
+    /// the order the person gave the library lists, where those of other computers stand among this one's
+    #[serde(default)]
+    pub(crate) library_order: Vec<PathBuf>,
     /// each library's id, learnt when it was last open, so API callers can name libraries that aren't open
     #[serde(default)]
     pub(crate) library_ids: std::collections::BTreeMap<PathBuf, String>,
@@ -100,6 +103,7 @@ impl Default for AppConfig {
             installation_id: String::new(),
             close_to_tray: true,
             library_looks: std::collections::BTreeMap::new(),
+            library_order: Vec::new(),
             library_ids: std::collections::BTreeMap::new(),
             no_browser_start: false,
             extra: std::collections::BTreeMap::new(),
@@ -147,6 +151,7 @@ impl AppConfig {
                 }
                 self.libraries.retain(|p| p != &target);
                 self.library_looks.remove(&target);
+                self.library_order.retain(|p| p != &target);
                 self.library_ids.remove(&target);
                 if self.current_library.as_deref() == Some(target.as_path()) {
                     self.current_library = None;
@@ -158,6 +163,13 @@ impl AppConfig {
                 self.libraries.remove(from);
                 let at = before.and_then(|b| self.libraries.iter().position(|x| x == &b)).unwrap_or(self.libraries.len());
                 self.libraries.insert(at, p.clone());
+                // its places among other computers' libraries stay, with this computer's in their new order
+                let mut own = self.libraries.iter();
+                for place in self.library_order.iter_mut().filter(|x| self.libraries.contains(x)) {
+                    if let Some(next) = own.next() {
+                        place.clone_from(next);
+                    }
+                }
                 p
             }
             C::Look { path, icon, color } => {
@@ -178,7 +190,7 @@ impl AppConfig {
 
     /// The library that was in `from` is in `to` now, with its place on the list and its look.
     pub(crate) fn library_moved(&mut self, from: &Path, to: &Path) {
-        for p in self.libraries.iter_mut().filter(|p| *p == from) {
+        for p in self.libraries.iter_mut().chain(self.library_order.iter_mut()).filter(|p| *p == from) {
             *p = to.to_path_buf();
         }
         if self.current_library.as_deref() == Some(from) {
@@ -192,15 +204,22 @@ impl AppConfig {
         }
     }
 
+    /// Puts the libraries of the lists, this computer's and others', in the order given.
+    pub(crate) fn order_libraries(&mut self, order: Vec<PathBuf>) {
+        self.library_order = order;
+        let place = |p: &PathBuf| self.library_order.iter().position(|x| x == p).unwrap_or(usize::MAX);
+        self.libraries.sort_by_key(place);
+    }
+
     /// The libraries on the list, in order, with their ids and looks: what `library.listChanged` is about.
     fn list(&self) -> String {
         let rows: Vec<serde_json::Value> = self.libraries.iter().map(|p| serde_json::json!([p, self.library_ids.get(p), self.library_looks.get(p).map(|l| (&l.icon, &l.color))])).collect();
-        serde_json::to_string(&rows).unwrap_or_default()
+        serde_json::to_string(&(rows, &self.library_order)).unwrap_or_default()
     }
 }
 
-/// The libraries of this computer as windows list them; those of others come beside them (`remote::computers::listed`).
-pub(crate) fn listed(cfg: &AppConfig, current: Option<&Path>) -> Vec<serde_json::Value> {
+/// The libraries windows list: this computer's and `others`, those of other computers (`remote::computers::listed`), in the order the person gave them. What isn't in it yet comes last.
+pub(crate) fn listed(cfg: &AppConfig, current: Option<&Path>, others: Vec<serde_json::Value>) -> Vec<serde_json::Value> {
     let row = |p: &PathBuf| {
         let me = current == Some(p.as_path());
         let look = cfg.library_looks.get(p).cloned().unwrap_or_default();
@@ -215,7 +234,9 @@ pub(crate) fn listed(cfg: &AppConfig, current: Option<&Path>) -> Vec<serde_json:
             "exists": instance::is_library(p),
         })
     };
-    cfg.libraries.iter().map(row).collect()
+    let mut list: Vec<serde_json::Value> = cfg.libraries.iter().map(row).chain(others).collect();
+    list.sort_by_key(|l| cfg.library_order.iter().position(|p| l["path"].as_str().is_some_and(|x| Path::new(x) == p)).unwrap_or(usize::MAX));
+    list
 }
 
 #[derive(Serialize, Deserialize, Default, Clone)]
@@ -301,6 +322,7 @@ fn parse_config(text: &str) -> Result<AppConfig, String> {
     take(&mut map, &mut c.raw_fallbacks, "installation_id", &mut c.installation_id);
     take(&mut map, &mut c.raw_fallbacks, "close_to_tray", &mut c.close_to_tray);
     take(&mut map, &mut c.raw_fallbacks, "library_looks", &mut c.library_looks);
+    take(&mut map, &mut c.raw_fallbacks, "library_order", &mut c.library_order);
     take(&mut map, &mut c.raw_fallbacks, "library_ids", &mut c.library_ids);
     take(&mut map, &mut c.raw_fallbacks, "no_browser_start", &mut c.no_browser_start);
     c.extra = map.into_iter().collect();
@@ -332,7 +354,7 @@ fn serialize_config(c: &AppConfig) -> Result<String, serde_json::Error> {
 
 /// Every path `app.json` holds.
 fn map_paths(c: &mut AppConfig, f: impl Fn(&Path) -> PathBuf) {
-    for p in c.libraries.iter_mut().chain(c.plugin_dirs.iter_mut()).chain(c.current_library.iter_mut()).chain(c.cache_dir.iter_mut()).chain(c.theme_file.iter_mut()) {
+    for p in c.libraries.iter_mut().chain(c.library_order.iter_mut()).chain(c.plugin_dirs.iter_mut()).chain(c.current_library.iter_mut()).chain(c.cache_dir.iter_mut()).chain(c.theme_file.iter_mut()) {
         *p = f(p);
     }
     c.library_looks = std::mem::take(&mut c.library_looks).into_iter().map(|(p, look)| (f(&p), look)).collect();

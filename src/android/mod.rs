@@ -147,6 +147,7 @@ fn run() {
             ui_settings_load,
             ui_settings_save,
             libraries::library_list,
+            libraries::library_order,
             libraries::open_library,
             libraries::new_library,
             libraries::delete_library,
