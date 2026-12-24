@@ -21,6 +21,7 @@ import { stepViewer, itemFiles, stepFile, viewerFile, viewerPosition } from '../
 import { keyTip, shortcutLabel, withKey } from '../app/shortcuts.js'
 import { atFit, closeViewer, customZoomProvider, effectiveRawMode, fit, flip, hasFit, hasZoom, isPicture, isRawItem, isText, isVideo, liveClip, oneToOne, openExternally, pairFile, revealItem, rotate, setDefaultRawMode, setRawMode, setTextMode, textAsWritten, textMode, textModes, textRendered, textView, toggleFit, stripSide, toggleStrip, toggleText, V, zoomDragValue, zoomLabel, zoomRaw, zoomStep, zoomSteps, zoomTo, zoomUnit, zoomValue } from '../viewer/viewerControls.js'
 import { runUserAction } from '../actions/actions.js'
+import { hasKeyboard } from '../shared/keys.js'
 import AppIcon from '../shared/AppIcon.vue'
 import AppSegments from '../shared/AppSegments.vue'
 import AppGroupedList from '../shared/AppGroupedList.vue'
@@ -170,6 +171,11 @@ const searchOpen = ref(false)
 const searchBox = ref()
 const searchIcon = computed(() => S.phone && !searchOpen.value && (counting.value || !searchText.value))
 watch(counting, () => (searchOpen.value = false))
+/** The search is done as one types, so on a screen keyboard its key only puts the keyboard away. */
+function searchEntered(e) {
+  if (!inTags.value) requestSearch()
+  if (!hasKeyboard) e.target.blur()
+}
 function openSearch() {
   searchOpen.value = true
   nextTick(() => searchBox.value?.$el?.focus())
@@ -565,7 +571,7 @@ const dlFailed = computed(() => (DL.loaded ? DL.summary.failed : S.status.downlo
   <template v-else-if="id === 'search' && S.libOpen && searchable">
     <InputGroup class="search" :class="{ error: S.queryError && !inTags, stacked, over: S.phone }">
       <InputGroupAddon><button v-if="!inTags" class="addon-btn" v-tooltip.bottom="$t('layout.search.scope')" :aria-label="$t('layout.search.scope')" @click="histPop.toggle($event)"><AppIcon name="search" :size="16" /></button><AppIcon v-else name="search" :size="16" /></InputGroupAddon>
-      <InputText id="search-box" ref="searchBox" v-model="searchText" :placeholder="$t('layout.search.placeholder')" autocomplete="off" spellcheck="false" @input="searchTyped" @keydown.enter="!inTags && requestSearch()" @keydown.esc="clearSearch" />
+      <InputText id="search-box" ref="searchBox" v-model="searchText" :placeholder="$t('layout.search.placeholder')" autocomplete="off" spellcheck="false" enterkeyhint="search" @input="searchTyped" @keydown.enter="searchEntered" @keydown.esc="clearSearch" />
       <InputGroupAddon v-if="searchText || S.phone"><button class="addon-btn" :aria-label="$t('layout.search.clear')" @click="clearSearch"><AppIcon name="x" :size="14" /></button></InputGroupAddon>
     </InputGroup>
     <Popover ref="histPop" class="list-pop" @show="scopeList?.reset()">
