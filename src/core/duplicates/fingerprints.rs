@@ -203,13 +203,13 @@ pub fn frame_of(grey: &[u8]) -> Frame {
     Frame { dct: if grey.len() == DCT_SIDE * DCT_SIDE { dct_hash(grey) } else { 0 }, mean: mean.round() as u8, flat: spread < FLAT_SPREAD }
 }
 
-/// Frames at even steps through a clip `duration` seconds long, read with FFmpeg.
+/// Frames at even steps through a clip `duration` seconds long.
 pub fn video_frames(src: &Path, duration: f64) -> Result<Vec<Frame>, String> {
     if !(duration > 0.0) {
         return Err("The video's length isn't known yet".into());
     }
     let times: Vec<f64> = (0..VIDEO_FRAMES).map(|i| duration * (i as f64 + 0.5) / VIDEO_FRAMES as f64).collect();
-    crate::core::media::ffmpeg::gray_frames(src, &times, DCT_SIDE as u32).map(|gs| gs.iter().map(|g| frame_of(g)).collect())
+    crate::core::media::reader::gray_frames(src, &times, DCT_SIDE as u32).map(|gs| gs.iter().map(|g| frame_of(g)).collect())
 }
 
 pub fn frames_data(frames: &[Frame]) -> Vec<u8> {
@@ -348,9 +348,9 @@ pub fn sound_lengths_match(a: f64, b: f64) -> bool {
     (a - b).abs() <= (a.max(b) * 0.03).max(3.0)
 }
 
-/// A sound file's print, read with FFmpeg.
+/// A sound file's print.
 pub fn sound_of_file(src: &Path) -> Result<Vec<u32>, String> {
-    let print = sound_print(&crate::core::media::ffmpeg::pcm(src, SOUND_RATE, SOUND_SECONDS)?);
+    let print = sound_print(&crate::core::media::sound::pcm(src, SOUND_RATE, SOUND_SECONDS)?);
     if print.is_empty() {
         Err("The sound is silent or too short to compare".into())
     } else {

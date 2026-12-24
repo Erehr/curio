@@ -1,30 +1,59 @@
 //! What every build needs about video and sound: which files they are, the thumbnail rules, saved
-//! frames, subtitles and page captures. FFmpeg reads the media (`ffmpeg.rs`): the one that comes with Curio, or one of the person's own.
+//! frames, subtitles and page captures. FFmpeg reads the media (`ffmpeg.rs`): the one that comes with Curio, or one of the person's own. On a phone Android's decoders do (`android.rs`).
 //! Video thumbnails:
 //! * frame captured at 1.5 s, or a quarter of the way in when the clip is shorter than that
 //! * at most 512 px wide
 
+#[cfg(target_os = "android")]
+pub(crate) mod android;
 pub mod ffmpeg;
 pub(crate) mod mp4;
+pub mod sound;
+
+/// What reads the files here. Both offer `probe`, `frame`, `picture`, `gray_frames` and `sound`.
+#[cfg(target_os = "android")]
+pub(crate) use android as reader;
+#[cfg(not(target_os = "android"))]
+pub(crate) use ffmpeg as reader;
 
 use std::path::{Path, PathBuf};
 
-/// A thumbnail that waits for FFmpeg (thumb_state 4): made once FFmpeg is found again.
+/// A thumbnail that waits for what reads its file (thumb_state 4): made once FFmpeg is found again, or an app came that has Android's decoders do it.
 pub const NEEDS_FFMPEG: &str = "waiting for FFmpeg";
 
-/// Whether video and sound can be read: FFmpeg's two programs are found.
+/// What reads video and sound: FFmpeg, once its two programs are found.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Engine {
     Ffmpeg,
+    #[cfg(target_os = "android")]
+    Android,
     Off,
 }
 
 pub fn engine() -> Engine {
-    if crate::core::media::ffmpeg::ffmpeg().is_some() && crate::core::media::ffmpeg::ffprobe().is_some() {
-        Engine::Ffmpeg
-    } else {
-        Engine::Off
-    }
+    #[cfg(target_os = "android")]
+    let (engine, there) = (Engine::Android, android::ready());
+    #[cfg(not(target_os = "android"))]
+    let (engine, there) = (Engine::Ffmpeg, ffmpeg::ffmpeg().is_some() && ffmpeg::ffprobe().is_some());
+    if there { engine } else { Engine::Off }
+}
+
+/// What a video or sound is, its codecs by the names FFmpeg gives them.
+#[derive(Clone, Debug, Default, serde::Serialize)]
+pub struct Probe {
+    pub width: Option<i64>,
+    pub height: Option<i64>,
+    pub duration: Option<f64>,
+    pub rotation: i64,
+    pub video_codec: Option<String>,
+    pub pix_fmt: Option<String>,
+    pub audio_codec: Option<String>,
+    pub container: Option<String>,
+    pub fps: Option<f64>,
+    pub bitrate: Option<i64>,
+    pub channels: Option<i64>,
+    pub sample_rate: Option<i64>,
+    pub artist: Option<String>,
 }
 
 /// When the frame is taken …

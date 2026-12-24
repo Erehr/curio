@@ -45,6 +45,12 @@ Photos taken, edited, renamed, moved or deleted in other apps are followed while
 
 Curio does nothing in the background. An import, a scan or a move that isn't done when you leave the app stops after the file it is at and goes on when you are back. Only what you shared with Curio from other apps is still added or sent.
 
+### Videos and HEIC photos
+
+Android's own decoders draw thumbnails and read lengths, sizes and encodings, so videos and photos have what they have on a computer. Photos in HEIC open sharp and can be zoomed. If you kept a library on the phone before the app could do this, the missing thumbnails are made while the app is open.
+
+What the phone itself can't decode has a file icon instead of a thumbnail, such as `wmv` and `flv` videos on most phones and `exr` and `jxl` pictures. So do 3D models and fonts. Curio on the phone doesn't convert videos. One the player can't show says so, and **Download** saves it where another app can open it.
+
 ### Deleting photos
 
 **Delete** puts an asset in the library's trash. A photo in a location stays on the phone until you delete it there permanently or empty the trash:
@@ -115,6 +121,14 @@ A shared link is saved as a link in the open library.
 
 - Settings of a computer's library, its locations and backups are changed on the computer. Plugins, themes from a folder, Auto-Import and sharing are the desktop's.
 - A computer's library that isn't [kept on the phone](#use-a-library-offline) can't be opened without a connection to it.
+<<<<<<< 93bec2cf4506981706d173150dd850bf1343e613
 - Videos and HEIC pictures have no thumbnails in the phone's own libraries.
+||||||| media^
+- A copy on the phone can't become a library of its own, as it can on a [computer](sharing.md#if-the-other-computer-is-lost).
+- Videos and HEIC pictures have no thumbnails in the phone's own libraries.
+=======
+- A copy on the phone can't become a library of its own, as it can on a [computer](sharing.md#if-the-other-computer-is-lost).
+- Videos in formats the phone can't play aren't converted, as a computer does.
+>>>>>>> media
 - **Download** saves originals in the phone's **Downloads** folder.
 - **Import files** in the app takes files, not whole folders, and sends them only while the app is open. What you share from another app goes on without it.

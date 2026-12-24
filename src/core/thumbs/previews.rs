@@ -9,7 +9,7 @@ use crate::core::thumbs::raw::{decode_raw, RawPreviewMode};
 use crate::core::thumbs::ExternalHandler;
 
 /// The viewer's previews made lately, by item, version and size, so zooming back or stepping to the item before doesn't decode its file again. Memory only: nothing of a preview is written to disk.
-const PREVIEW_MEMORY_BYTES: usize = 192 << 20;
+const PREVIEW_MEMORY_BYTES: usize = if cfg!(target_os = "android") { 48 << 20 } else { 192 << 20 };
 
 type PreviewEntry = (std::sync::Arc<Vec<u8>>, Option<&'static str>);
 
@@ -70,6 +70,13 @@ pub fn preview_with_raw(key: &str, src: &Path, ext: &str, kind: AssetKind, max: 
     // the same preview may have been finished while waiting for a slot
     if let Some(hit) = remembered(&cache_key) {
         return Ok(hit);
+    }
+    // Android writes the copy itself, so no pixels pass through this process
+    #[cfg(target_os = "android")]
+    if !by_plugin && crate::core::media::android::copies(ext) {
+        let bytes = std::sync::Arc::new(crate::core::media::android::copy(src, max)?);
+        remember(cache_key, bytes.clone(), None);
+        return Ok((bytes, None));
     }
     let (img, icc, raw_source) = if is_raw {
         let r = decode_raw(src, max, raw_mode, crate::core::thumbs::raw::For::Viewer)?;

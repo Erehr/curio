@@ -31,7 +31,7 @@ enum MediaPrint {
     Sound(Vec<u32>),
 }
 
-/// Videos by their frames, or sounds by their prints, made with FFmpeg where missing; candidates are those of about the same length. Answers how many were compared.
+/// Videos by their frames, or sounds by their prints, made where missing; candidates are those of about the same length. Answers how many were compared.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn media(db: &Db, ctx: &dyn Store, u: &Universe, min_size: i64, max_size_diff: Option<SizeDiff>, way: Way, kind: &str, threshold: f64, graph: &mut Graph, found: &mut Found, problems: &mut Problems, stop: &AtomicBool, progress: &Progress) -> DbResult<usize> {
     let pk = if way == Way::Video { fingerprints::VIDEO } else { fingerprints::SOUND };
@@ -69,7 +69,7 @@ pub(super) fn media(db: &Db, ctx: &dyn Store, u: &Universe, min_size: i64, max_s
     let missing: Vec<usize> = (0..rows.len()).filter(|i| rows[*i].data.is_none()).collect();
     let mut made: HashMap<usize, Vec<u8>> = HashMap::new();
     if !missing.is_empty() {
-        if crate::core::media::ffmpeg::ffmpeg().is_none() {
+        if crate::core::media::engine() == crate::core::media::Engine::Off {
             found.no_ffmpeg += missing.iter().filter(|i| rows[**i].mine).count();
         } else {
             let paths = abs_paths(db, &missing.iter().map(|i| rows[*i].id).collect::<Vec<_>>());

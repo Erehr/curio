@@ -7,7 +7,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
-use crate::core::media::{VIDEO_CAPTURE_AT, VIDEO_SHORT_FACTOR};
+use image::DynamicImage;
+
+use crate::core::media::{Probe, VIDEO_CAPTURE_AT, VIDEO_SHORT_FACTOR};
 use crate::core::system::process;
 
 fn exe_name(n: &str) -> String {
@@ -70,23 +72,6 @@ pub fn ffmpeg() -> Option<PathBuf> {
 
 pub fn ffprobe() -> Option<PathBuf> {
     find("ffprobe")
-}
-
-#[derive(Clone, Debug, Default, serde::Serialize)]
-pub struct Probe {
-    pub width: Option<i64>,
-    pub height: Option<i64>,
-    pub duration: Option<f64>,
-    pub rotation: i64,
-    pub video_codec: Option<String>,
-    pub pix_fmt: Option<String>,
-    pub audio_codec: Option<String>,
-    pub container: Option<String>,
-    pub fps: Option<f64>,
-    pub bitrate: Option<i64>,
-    pub channels: Option<i64>,
-    pub sample_rate: Option<i64>,
-    pub artist: Option<String>,
 }
 
 fn format_tag(v: &serde_json::Value, names: &[&str]) -> Option<String> {
@@ -158,8 +143,31 @@ fn hhmmss(sec: f64) -> String {
     format!("{:02}:{:02}:{:02}.{:03}", s / 3600, (s % 3600) / 60, s % 60, ms)
 }
 
-/// Video frame → PNG at `out`, scaled to at most `max` px wide. Returns the probe.
-pub fn video_frame(src: &Path, out: &Path, max: u32, at: Option<f64>) -> Result<Probe, String> {
+/// A picture FFmpeg writes to a file in `tmp`, which goes again.
+fn drawn<T>(tmp: &Path, draw: impl FnOnce(&Path) -> Result<T, String>) -> Result<(DynamicImage, T), String> {
+    std::fs::create_dir_all(tmp).map_err(|e| e.to_string())?;
+    let out = tmp.join(format!("ff_{}.png", fastrand::u64(..)));
+    let drew = draw(&out).and_then(|t| image::open(&out).map(|img| (img, t)).map_err(|e| e.to_string()));
+    let _ = std::fs::remove_file(&out);
+    drew
+}
+
+/// A video's frame, at `at` seconds or where thumbnails are taken, no larger than `max`, and what the video is.
+pub fn frame(src: &Path, tmp: &Path, max: u32, at: Option<f64>) -> Result<(DynamicImage, Probe), String> {
+    drawn(tmp, |out| video_frame(src, out, max, at))
+}
+
+/// Any still picture FFmpeg understands (AVIF, JPEG XL, HEIC tiles, PSD, EXR …), no larger than `max`.
+pub fn picture(src: &Path, tmp: &Path, max: u32) -> Result<DynamicImage, String> {
+    drawn(tmp, |out| image_to_png(src, out, max)).map(|(img, _)| img)
+}
+
+/// The picture attached to an audio file (its cover).
+pub fn cover(src: &Path, tmp: &Path) -> Result<DynamicImage, String> {
+    drawn(tmp, |out| audio_cover(src, out)).map(|(img, _)| img)
+}
+
+fn video_frame(src: &Path, out: &Path, max: u32, at: Option<f64>) -> Result<Probe, String> {
     let ff = ffmpeg().ok_or("ffmpeg is not available")?;
     let pr = probe(src).unwrap_or_default();
     let dur = pr.duration.unwrap_or(0.0);
@@ -200,8 +208,7 @@ pub fn video_frame(src: &Path, out: &Path, max: u32, at: Option<f64>) -> Result<
     }
 }
 
-/// Decode any still image ffmpeg understands (AVIF, JPEG XL, HEIC tiles, PSD, EXR …) to PNG.
-pub fn image_to_png(src: &Path, out: &Path, max: u32) -> Result<(), String> {
+fn image_to_png(src: &Path, out: &Path, max: u32) -> Result<(), String> {
     let ff = ffmpeg().ok_or("ffmpeg is not available")?;
     let fit = format!("scale=w='min({max},iw)':h='min({max},ih)':force_original_aspect_ratio=decrease");
     let run = |how: &[&str], drawn: &[&str]| {
@@ -360,13 +367,7 @@ fn transcode(ff: &Path, src: &Path, cache: &Path, key: &str, out: PathBuf, force
     Err(format!("ffmpeg could not convert the video: {last}"))
 }
 
-/// How many peaks a waveform keeps; thumbnails and the audio player share them.
-pub const WAVE_POINTS: usize = 480;
-/// Low sample rate: only the loudness is wanted, and measuring stays quick.
-const WAVE_RATE: &str = "4000";
-
-/// The picture attached to an audio file (its cover), written to `out`.
-pub fn audio_cover(src: &Path, out: &Path) -> Result<(), String> {
+fn audio_cover(src: &Path, out: &Path) -> Result<(), String> {
     let ff = ffmpeg().ok_or("ffmpeg is not available")?;
     let args: Vec<String> = ["-y", "-v", "error"].iter().map(|s| s.to_string()).chain(input(src)).chain(["-map".into(), "0:v:0".into(), "-frames:v".into(), "1".into(), out.to_string_lossy().to_string()]).collect();
     let r = process::run(&ff.to_string_lossy(), &args, None, Duration::from_secs(20))?;
@@ -375,30 +376,6 @@ pub fn audio_cover(src: &Path, out: &Path) -> Result<(), String> {
     } else {
         Err("no cover".into())
     }
-}
-
-/// Loudness peaks (0-255, loudest = 255) measured once and kept in the cache.
-pub fn waveform(src: &Path, cache: &Path, key: &str) -> Result<Vec<u8>, String> {
-    let out = cache.join(format!("{key}.wave"));
-    if let Ok(b) = std::fs::read(&out) {
-        if !b.is_empty() {
-            return Ok(b);
-        }
-    }
-    let ff = ffmpeg().ok_or("ffmpeg is not available")?;
-    let args: Vec<String> = ["-v", "error"].iter().map(|s| s.to_string()).chain(input(src)).chain(["-vn", "-ac", "1", "-ar", WAVE_RATE, "-f", "s16le", "-"].map(String::from)).collect();
-    let mut acc = Peaks::default();
-    let r = process::run_streamed(&ff.to_string_lossy(), &args, Duration::from_secs(180), &mut |chunk| acc.feed(chunk))?;
-    if acc.is_empty() {
-        return Err(format!("could not read the sound: {}", r.stderr.trim()));
-    }
-    let peaks = acc.finish(WAVE_POINTS);
-    std::fs::create_dir_all(cache).map_err(|e| e.to_string())?;
-    let tmp = cache.join(format!("{key}.{:016x}.tmp", fastrand::u64(..)));
-    if std::fs::write(&tmp, &peaks).is_err() || std::fs::rename(&tmp, &out).is_err() {
-        let _ = std::fs::remove_file(&tmp);
-    }
-    Ok(peaks)
 }
 
 /// Several frames at `times` seconds as `side` × `side` grey pixels in one FFmpeg run, falling back to one per frame on odd containers.
@@ -447,75 +424,18 @@ pub fn gray_frame(src: &Path, at: f64, side: u32) -> Result<Vec<u8>, String> {
     }
 }
 
-/// The first `seconds` of a sound as mono 16-bit samples at `rate`.
-pub fn pcm(src: &Path, rate: u32, seconds: u32) -> Result<Vec<i16>, String> {
+/// The sound of a file as one channel of 16-bit samples at `rate`, or its first `seconds`: each piece goes to `each` as it is decoded.
+pub fn sound<S>(src: &Path, rate: u32, seconds: Option<u32>, begin: impl Fn() -> S, each: impl Fn(&mut S, &[u8])) -> Result<S, String> {
     let ff = ffmpeg().ok_or("ffmpeg is not available")?;
-    let args: Vec<String> = ["-v", "error"].iter().map(|s| s.to_string()).chain(input(src)).chain(["-vn", "-t", &seconds.to_string(), "-ac", "1", "-ar", &rate.to_string(), "-f", "s16le", "-"].map(String::from)).collect();
-    let r = process::run(&ff.to_string_lossy(), &args, None, Duration::from_secs(120))?;
-    if r.stdout.len() < 2 {
+    let until: Vec<String> = seconds.iter().flat_map(|s| ["-t".to_string(), s.to_string()]).collect();
+    let args: Vec<String> = ["-v", "error"].iter().map(|s| s.to_string()).chain(input(src)).chain(["-vn".into()]).chain(until).chain(["-ac", "1", "-ar", &rate.to_string(), "-f", "s16le", "-"].map(String::from)).collect();
+    let (mut kept, mut bytes) = (begin(), 0);
+    let r = process::run_streamed(&ff.to_string_lossy(), &args, Duration::from_secs(180), &mut |chunk| {
+        bytes += chunk.len();
+        each(&mut kept, chunk);
+    })?;
+    if bytes < 2 {
         return Err(format!("could not read the sound: {}", r.stderr.trim()));
     }
-    Ok(r.stdout.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect())
-}
-
-/// Blocks kept while a sound streams in; past this, neighbours are merged and each block covers twice the samples.
-const PEAK_BLOCKS: usize = 8192;
-
-/// The loudest sample of each block of 16-bit audio, for a sound of unknown length read as it is decoded.
-#[derive(Default)]
-pub struct Peaks {
-    blocks: Vec<u16>,
-    per: usize,
-    fill: usize,
-    carry: Option<u8>,
-}
-
-impl Peaks {
-    pub fn feed(&mut self, mut pcm: &[u8]) {
-        if let Some(lo) = self.carry.take() {
-            let Some((&hi, rest)) = pcm.split_first() else {
-                self.carry = Some(lo);
-                return;
-            };
-            self.sample(i16::from_le_bytes([lo, hi]));
-            pcm = rest;
-        }
-        let mut it = pcm.chunks_exact(2);
-        for b in &mut it {
-            self.sample(i16::from_le_bytes([b[0], b[1]]));
-        }
-        self.carry = it.remainder().first().copied();
-    }
-
-    fn sample(&mut self, v: i16) {
-        let v = v.unsigned_abs();
-        match self.blocks.last_mut() {
-            Some(last) if self.fill > 0 => *last = (*last).max(v),
-            _ => self.blocks.push(v),
-        }
-        self.fill += 1;
-        if self.fill >= self.per.max(1) {
-            self.fill = 0;
-            if self.blocks.len() >= PEAK_BLOCKS {
-                self.blocks = self.blocks.chunks(2).map(|p| p.iter().copied().max().unwrap_or(0)).collect();
-                self.per = self.per.max(1) * 2;
-            }
-        }
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.blocks.is_empty()
-    }
-
-    pub fn finish(&self, points: usize) -> Vec<u8> {
-        let n = self.blocks.len();
-        let points = points.max(1).min(n.max(1));
-        let mut top = vec![0u32; points];
-        for (i, v) in self.blocks.iter().enumerate() {
-            let slot = i * points / n.max(1);
-            top[slot] = top[slot].max(*v as u32);
-        }
-        let max = top.iter().copied().max().unwrap_or(0).max(1);
-        top.into_iter().map(|v| (v * 255 / max) as u8).collect()
-    }
+    Ok(kept)
 }

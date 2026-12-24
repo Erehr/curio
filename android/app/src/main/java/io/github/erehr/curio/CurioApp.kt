@@ -8,6 +8,9 @@ import android.provider.Settings
 class CurioApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        // the decoders' process has no need of the engine
+        if (getProcessName() != packageName) return
+        Decoders.begin(this)
         Native.start(filesDir.path, cacheDir.path, Settings.Global.getString(contentResolver, Settings.Global.DEVICE_NAME) ?: Build.MODEL)
         LocalNetwork.tell(this)
         Metered.follow(this)

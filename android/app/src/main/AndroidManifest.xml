@@ -50,5 +50,9 @@
                 <data android:scheme="curio" />
             </intent-filter>
         </activity>
+        <service
+            android:name=".DecoderService"
+            android:exported="false"
+            android:process=":decoders" />
     </application>
 </manifest>

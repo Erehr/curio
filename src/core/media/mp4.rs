@@ -5,7 +5,7 @@ use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 
-use crate::core::media::ffmpeg::Probe;
+use crate::core::media::Probe;
 
 const MAX_MOOV_BYTES: u64 = 16 << 20;
 const MAX_TOP_BOXES: usize = 256;

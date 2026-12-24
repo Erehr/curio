@@ -193,10 +193,10 @@ fn video(path: &Path, f: &FileInfo, c: &mut Cache) -> Outcome {
     if matches!(f.ext, "ts" | "mts") && !crate::core::formats::video::is_mpeg_ts(path) {
         return Outcome::Read(Vec::new());
     }
-    if crate::core::media::engine() != crate::core::media::Engine::Ffmpeg {
+    if crate::core::media::engine() == crate::core::media::Engine::Off {
         return Outcome::Skipped;
     }
-    match crate::core::media::ffmpeg::probe(path) {
+    match crate::core::media::reader::probe(path) {
         Ok(p) => {
             let d = f.duration.or(p.duration);
             if f.duration.is_none() {

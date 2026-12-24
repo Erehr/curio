@@ -1,6 +1,7 @@
 //! The app for Android (feature `android`, built by `app/android/`): one window, on a library kept on the phone (`host`) or on another computer. The page is the one a browser gets and asks through the door of `core::remote::client`, which answers from a library's copy here where there is one. What only Android can do is Kotlin, reached through `phone::Phone`.
 
 mod copies;
+mod decoders;
 mod host;
 mod libraries;
 mod native;

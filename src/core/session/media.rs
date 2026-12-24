@@ -279,7 +279,7 @@ const KNOWN_CAP: usize = 4096;
 pub(crate) fn waveform(s: &Session, id: AssetId) -> Result<Vec<u8>, MediaError> {
     let src = source(s, id).ok_or(MediaError::NotFound)?;
     let prev = s.previews_dir.read().clone().ok_or(MediaError::NotFound)?;
-    crate::core::media::ffmpeg::waveform(&src.abs, &prev.join("wave"), &format!("{}_{}", crate::core::thumbs::cache_key(&src.uid), src.ver)).map_err(MediaError::Unreadable)
+    crate::core::media::sound::waveform(&src.abs, &prev.join("wave"), &format!("{}_{}", crate::core::thumbs::cache_key(&src.uid), src.ver)).map_err(MediaError::Unreadable)
 }
 
 /// The text viewer reads at most this much of a file.
@@ -415,24 +415,19 @@ const FRAME_MAX_WIDTH: u32 = 16384;
 
 const FRAME_JPEG_QUALITY: u8 = 92;
 
-fn frame_with_ffmpeg(s: &Session, src: &Path, time: f64) -> R<image::DynamicImage> {
-    if crate::core::media::engine() != crate::core::media::Engine::Ffmpeg {
+fn frame_at(s: &Session, src: &Path, time: f64) -> R<image::DynamicImage> {
+    if crate::core::media::engine() == crate::core::media::Engine::Off {
         return Err(crate::core::media::ffmpeg::missing_message());
     }
     let tmp = s.tmp_dir.read().clone().unwrap_or_else(std::env::temp_dir);
-    let _ = std::fs::create_dir_all(&tmp);
-    let out = tmp.join(format!("frame_{}.png", fastrand::u64(..)));
-    crate::core::media::ffmpeg::video_frame(src, &out, FRAME_MAX_WIDTH, Some(time))?;
-    let img = image::open(&out).map_err(|e| e.to_string());
-    let _ = std::fs::remove_file(&out);
-    img
+    crate::core::media::reader::frame(src, &tmp, FRAME_MAX_WIDTH, Some(time)).map(|(img, _)| img)
 }
 
-/// A video's frame at a moment: as its thumbnail (`thumb`), on the clipboard (`copy`), or saved beside it (`save`). Blocks while FFmpeg runs; answers what was done.
+/// A video's frame at a moment: as its thumbnail (`thumb`), on the clipboard (`copy`), or saved beside it (`save`). Blocks while it is read; answers what was done.
 pub(crate) fn video_frame(s: &Session, id: i64, time: f64, op: &str) -> R<String> {
     let a = s.read(|db| db.asset(id)?.ok_or_else(|| "not found".to_string()))?;
     let src = PathBuf::from(&a.abs_path);
-    let frame = frame_with_ffmpeg(s, &src, time)?;
+    let frame = frame_at(s, &src, time)?;
     match op {
         "thumb" => {
             apply_thumbnail(s, vec![id], frame)?;

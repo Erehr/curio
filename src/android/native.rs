@@ -12,7 +12,7 @@ use serde_json::Value;
 use tauri::Emitter;
 use tokio_util::sync::CancellationToken;
 
-use crate::android::{host, libraries, APP};
+use crate::android::{decoders, host, libraries, APP};
 use crate::core::config::ensure_installation_id;
 use crate::core::model::set_installation_id;
 use crate::core::remote::client;
@@ -37,6 +37,7 @@ extern "system" fn Java_io_github_erehr_curio_Native_start(mut env: JNIEnv, _: J
     logging::log_panics();
     rest::unseen();
     set_installation_id(ensure_installation_id());
+    decoders::begin(&mut env);
     host::begin();
     sending::tidy();
     libraries::tidy();

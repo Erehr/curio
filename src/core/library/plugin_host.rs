@@ -42,8 +42,8 @@ pub(super) fn load_plugins(db: &Db, ctx: &Ctx, dirs: &[PathBuf]) {
         list.push(p);
     }
     plugins::loading::resolve_dependencies(&mut list);
-    // thumbnails that waited for FFmpeg are made now it is here
-    if crate::core::media::engine() == crate::core::media::Engine::Ffmpeg {
+    // thumbnails that waited for FFmpeg, or for an app that asks Android's decoders, are made now
+    if crate::core::media::engine() != crate::core::media::Engine::Off {
         if let Err(e) = db.requeue_waiting_thumbs() {
             logging::warn(&format!("thumbnails waiting for FFmpeg: {e}"));
         }

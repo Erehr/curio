@@ -5,9 +5,9 @@
 //!   1. plugin format handlers
 //!   2. OS thumbnailer for the formats whose own programs draw them best (shellthumb), then the preview a RAW or design file carries (embedded)
 //!   3. links (.url): YouTube poster (i.ytimg.com) or the page's preview image
-//!   4. videos and sound: FFmpeg
+//!   4. videos and sound: FFmpeg, or on a phone Android's own decoders
 //!   5. built-in decoders (png, jpg, gif, webp, bmp, tiff, ico, tga, qoi, dds, hdr, svg, cbz/zip)
-//!   6. what FFmpeg decodes (AVIF, HEIC, PSD, EXR …), and PDFs via pdftoppm
+//!   6. what those decode (AVIF, HEIC, with FFmpeg PSD, EXR …), and PDFs via pdftoppm
 //!   7. OS thumbnailer as last resort (480 px), then the small preview inside EPS and AI files
 
 pub mod books;

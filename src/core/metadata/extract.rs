@@ -624,9 +624,9 @@ fn without_child_links(mut t: Vec<u8>) -> Vec<u8> {
     t
 }
 
-/// Duration via ffprobe.
+/// The length as whatever reads media here says it.
 pub fn probe_duration(path: &Path) -> Option<f64> {
-    crate::core::media::ffmpeg::probe(path).ok()?.duration
+    crate::core::media::reader::probe(path).ok()?.duration
 }
 
 /// A codec as people know it, whichever reader named it: an MP4's own `avc1` and ffprobe's `h264` are both H.264, so one filter lists it once.

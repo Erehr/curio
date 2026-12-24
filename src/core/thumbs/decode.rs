@@ -73,36 +73,23 @@ pub(crate) fn decode_full(
         let (img, title) = link_image(&url, tmp_dir)?;
         return Ok((img, ThumbResult { title, ..Default::default() }));
     }
-    // 4) videos: FFmpeg, or they wait for it
+    // 4) videos: what reads them here, or they wait for it
     if kind == AssetKind::Video || (kind != AssetKind::Code && media::is_video_ext(ext)) {
-        if media::engine() != media::Engine::Ffmpeg {
-            // a phone has decoders of its own, and no FFmpeg
-            return if cfg!(target_os = "android") { waits_for_system(src, max) } else { Err(media::NEEDS_FFMPEG.into()) };
+        if media::engine() == media::Engine::Off {
+            return Err(media::NEEDS_FFMPEG.into());
         }
-        {
-            let out = tmp_dir.join(format!("vf_{}.png", fastrand::u64(..)));
-            let frame = crate::core::media::ffmpeg::video_frame(src, &out, max, None);
-            let img = image::open(&out).map_err(|e| e.to_string());
-            let _ = std::fs::remove_file(&out);
-            let why = match (frame, img) {
-                (Ok(p), Ok(img)) => {
-                    let dims = match (p.width, p.height) {
-                        (Some(w), Some(h)) => Some((w, h)),
-                        _ => None,
-                    };
-                    return Ok((img, ThumbResult { dims, duration: p.duration, ..Default::default() }));
-                }
-                (Err(e), _) | (_, Err(e)) => e,
-            };
-            if let Ok(img) = crate::core::thumbs::shell::thumbnail(src, crate::core::thumbs::shell::NATIVE_THUMB_DEFAULT) {
-                return Ok(plain(img));
-            }
-            // FFmpeg stopped at its time limit, as its first runs can be while a Mac checks the new program: the video waits for it and is made again when the library next opens
-            if process::timed_out(&why) {
-                return Err(media::NEEDS_FFMPEG.into());
-            }
-            return Err(format!("video thumbnail failed: {why}"));
+        let why = match media::reader::frame(src, tmp_dir, max, None) {
+            Ok((img, p)) => return Ok((img, ThumbResult { dims: p.width.zip(p.height), duration: p.duration, ..Default::default() })),
+            Err(why) => why,
+        };
+        if let Ok(img) = crate::core::thumbs::shell::thumbnail(src, crate::core::thumbs::shell::NATIVE_THUMB_DEFAULT) {
+            return Ok(plain(img));
         }
+        // FFmpeg stopped at its time limit, as its first runs can be while a Mac checks the new program: the video waits for it and is made again when the library next opens
+        if process::timed_out(&why) || why == media::NEEDS_FFMPEG {
+            return Err(media::NEEDS_FFMPEG.into());
+        }
+        return Err(format!("video thumbnail failed: {why}"));
     }
     // audio: the picture stored in the file, read by lofty whatever the engine; without one the engines may still find it
     if kind == AssetKind::Audio {
@@ -110,19 +97,19 @@ pub(crate) fn decode_full(
         if let Some(img) = cover {
             return Ok((img, ThumbResult { duration, ..Default::default() }));
         }
-        if media::engine() != media::Engine::Ffmpeg {
-            return Err(media::NEEDS_FFMPEG.into());
-        }
-        {
-            let out = tmp_dir.join(format!("cv_{}.png", fastrand::u64(..)));
-            let ok = crate::core::media::ffmpeg::audio_cover(src, &out).is_ok();
-            let img = if ok { image::open(&out).ok() } else { None };
-            let _ = std::fs::remove_file(&out);
-            if let Some(i) = img {
-                return Ok((i, ThumbResult { duration, ..Default::default() }));
+        match media::engine() {
+            media::Engine::Off => return Err(media::NEEDS_FFMPEG.into()),
+            media::Engine::Ffmpeg => {
+                if let Ok(img) = media::ffmpeg::cover(src, tmp_dir) {
+                    return Ok((img, ThumbResult { duration, ..Default::default() }));
+                }
             }
+            // Android finds covers in the same formats
+            #[cfg(target_os = "android")]
+            media::Engine::Android => {}
         }
     }
+    let mut why = NO_GENERATOR.to_string();
     // 5) built-in decoders
     match ext {
         "svg" => return render_svg(src, max).map(plain),
@@ -146,21 +133,17 @@ pub(crate) fn decode_full(
             let dims = (kind == AssetKind::Image && w > 0 && h > 0).then_some((w as i64, h as i64));
             return Ok((img, ThumbResult { dims, icc, ..Default::default() }));
         }
-        // 6) FFmpeg reads AVIF, HEIC, PSD, EXR …; an AVIF waits for it
-        if cfg!(target_os = "android") && matches!(ext, "avif" | "heic" | "heif" | "hif") {
-            return waits_for_system(src, max);
-        }
-        if ext == "avif" && media::engine() != media::Engine::Ffmpeg {
-            return Err(media::NEEDS_FFMPEG.into());
-        }
-        if media::engine() == media::Engine::Ffmpeg && crate::core::media::ffmpeg::ffmpeg().is_some() {
-            let out = tmp_dir.join(format!("im_{}.png", fastrand::u64(..)));
-            let ok = crate::core::media::ffmpeg::image_to_png(src, &out, max).is_ok();
-            let img = if ok { image::open(&out).ok() } else { None };
-            let _ = std::fs::remove_file(&out);
-            if let Some(i) = img {
-                return Ok(plain(i));
-            }
+        // 6) FFmpeg reads AVIF, HEIC, PSD, EXR …, Android the first two; an AVIF waits for it
+        match media::engine() {
+            media::Engine::Off if ext == "avif" => return Err(media::NEEDS_FFMPEG.into()),
+            media::Engine::Off => {}
+            _ => match media::reader::picture(src, tmp_dir, max) {
+                Ok(img) => return Ok(plain(img)),
+                Err(e) if e == media::NEEDS_FFMPEG => return Err(e),
+                // it draws these, so why it didn't is worth knowing
+                Err(e) if matches!(ext, "heic" | "heif" | "hif" | "avif") => why = e,
+                Err(_) => {}
+            },
         }
     }
     // an Illustrator file saved PDF-compatible is a PDF inside
@@ -201,12 +184,7 @@ pub(crate) fn decode_full(
     if let Some(img) = crate::core::thumbs::embedded::fallback(src, ext, max) {
         return Ok(plain(img));
     }
-    Err(NO_GENERATOR.into())
-}
-
-/// A picture the system draws; the thumbnail waits while it can't.
-fn waits_for_system(src: &Path, max: u32) -> Result<(DynamicImage, ThumbResult), String> {
-    crate::core::thumbs::shell::thumbnail(src, max).map(|img| (img, ThumbResult::default())).map_err(|_| media::NEEDS_FFMPEG.into())
+    Err(why)
 }
 
 fn pdf_inside(src: &Path) -> bool {
@@ -294,6 +272,13 @@ pub(super) fn render_svg_bytes(bytes: &[u8], max: u32) -> Result<DynamicImage, S
     let mut pixmap = resvg::tiny_skia::Pixmap::new(w, h).ok_or("svg too large")?;
     resvg::render(&tree, resvg::tiny_skia::Transform::from_scale(scale, scale), &mut pixmap.as_mut());
     let mut rgba = pixmap.take();
+    unpremultiply(&mut rgba);
+    let img = image::RgbaImage::from_raw(w, h, rgba).ok_or("svg buffer")?;
+    Ok(DynamicImage::ImageRgba8(img))
+}
+
+/// See-through pixels as pictures keep them, from colours already dimmed by how much shows through.
+pub(crate) fn unpremultiply(rgba: &mut [u8]) {
     for px in rgba.chunks_mut(4) {
         let a = px[3] as u32;
         if a > 0 && a < 255 {
@@ -302,8 +287,6 @@ pub(super) fn render_svg_bytes(bytes: &[u8], max: u32) -> Result<DynamicImage, S
             }
         }
     }
-    let img = image::RgbaImage::from_raw(w, h, rgba).ok_or("svg buffer")?;
-    Ok(DynamicImage::ImageRgba8(img))
 }
 
 fn render_svg(src: &Path, max: u32) -> Result<DynamicImage, String> {

@@ -30,6 +30,7 @@ Each built-in format family appears as a toggle in **Settings › Plugins**. Tur
     - **Windows**: Curio bundles `ffmpeg.exe` and `ffprobe.exe` in `resources/ffmpeg/` and queries the Windows shell thumbnail cache for formats with registered desktop thumbnail providers.
     - **macOS**: Ad-hoc signed, non-notarized macOS builds (macOS 12 Monterey or later, Apple Silicon and Intel) bundle `ffmpeg` and `ffprobe`. macOS Quick Look supplies OS thumbnails for PDFs, Office, Pages, Keynote and installed Quick Look extensions.
     - **Linux**: Curio uses the system `ffmpeg` package and GStreamer codecs for playback. Linux has no OS thumbnailer fallback.
+    - **Android**: In libraries on the phone, Android's decoders stand in for FFmpeg. They read HEIC, AVIF (Android 12 or later) and the videos the phone can play. See [Android app](../libraries/android.md#videos-and-heic-photos).
 
 ## Capabilities
 

@@ -118,7 +118,7 @@ pub(super) fn meta_loop(db: Db, writer: Sender<WriterJob>, ctx: Arc<Ctx>, shutdo
             inflight.clear();
         }
         let readers = ctx.contrib.read().readers.clone();
-        let has_ffprobe = crate::core::media::engine() == crate::core::media::Engine::Ffmpeg;
+        let reads_media = crate::core::media::engine() != crate::core::media::Engine::Off;
         // a cancelled read or a plugin switched off since takes the file off the queue, and its answer is dropped
         let mut answers: Vec<PageAnswer> = std::mem::take(&mut *ctx.page_answers.lock());
         // a file asked of its page twice before the first answer was applied is applied once
@@ -127,7 +127,7 @@ pub(super) fn meta_loop(db: Db, writer: Sender<WriterJob>, ctx: Arc<Ctx>, shutdo
         if !answers.is_empty() {
             let cat = db.field_catalog();
             for a in answers.into_iter().filter(|a| db.asset_by_uid(&a.uid) == Some(a.id) && db.is_queued(a.id, &a.reader) && readers.iter().any(|r| r.id == a.reader)) {
-                if let Some(job) = read_file(&db, &ctx, &readers, &cat, a.id, &[(a.reader.clone(), a.mode)], has_ffprobe, Some(&a.outcome), &shutdown) {
+                if let Some(job) = read_file(&db, &ctx, &readers, &cat, a.id, &[(a.reader.clone(), a.mode)], reads_media, Some(&a.outcome), &shutdown) {
                     let _ = writer.send(job);
                 }
             }
@@ -163,7 +163,7 @@ pub(super) fn meta_loop(db: Db, writer: Sender<WriterJob>, ctx: Arc<Ctx>, shutdo
             if shutdown.load(Ordering::Relaxed) {
                 return;
             }
-            if let Some(job) = read_file(&db, &ctx, &readers, &cat, id, &queued, has_ffprobe, None, &shutdown) {
+            if let Some(job) = read_file(&db, &ctx, &readers, &cat, id, &queued, reads_media, None, &shutdown) {
                 if queued.is_empty() {
                     inflight.insert((id, String::new()));
                 }
@@ -215,7 +215,7 @@ fn file_moved_or_replaced(db: &Db, a: &Asset, path: &Path, shutdown: &AtomicBool
 
 /// Reads one file: whole when `queued` is empty, otherwise with the queued readers and those filling a key of theirs, so a value another reader gives isn't taken for one that is gone. `page` is what the queued page reader answered.
 #[allow(clippy::too_many_arguments)]
-fn read_file(db: &Db, ctx: &Ctx, all: &[Reader], cat: &FieldCatalog, id: AssetId, queued: &[(String, Mode)], has_ffprobe: bool, page: Option<&Outcome>, shutdown: &AtomicBool) -> Option<WriterJob> {
+fn read_file(db: &Db, ctx: &Ctx, all: &[Reader], cat: &FieldCatalog, id: AssetId, queued: &[(String, Mode)], reads_media: bool, page: Option<&Outcome>, shutdown: &AtomicBool) -> Option<WriterJob> {
     let a = db.asset(id).ok().flatten()?;
     let whole = queued.is_empty();
     let mode_of = |r: &Reader| if whole { Some(Mode::All) } else { queued.iter().find(|(q, _)| *q == r.id).map(|(_, m)| *m) };
@@ -266,7 +266,7 @@ fn read_file(db: &Db, ctx: &Ctx, all: &[Reader], cat: &FieldCatalog, id: AssetId
             }
         }
         let (duration, dims) = if whole {
-            let sound = if has_ffprobe && a.kind == AssetKind::Audio && a.duration.is_none() && cache.duration.is_none() { crate::core::metadata::extract::probe_duration(&path) } else { None };
+            let sound = if reads_media && a.kind == AssetKind::Audio && a.duration.is_none() && cache.duration.is_none() { crate::core::metadata::extract::probe_duration(&path) } else { None };
             // a video's size comes with its thumbnail, unless FFmpeg was too slow to read it then, as on its first runs while a Mac checks the new program
             let dims = match a.kind {
                 _ if a.width.is_some() => None,
