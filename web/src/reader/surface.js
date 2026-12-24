@@ -650,7 +650,7 @@ export class Surface {
       }
     }
     v.setPointerCapture?.(e.pointerId)
-    v.classList.add('dragging')
+    if (e.button === 0 && (v.scrollWidth > v.clientWidth + 1 || v.scrollHeight > v.clientHeight + 1)) v.classList.add('dragging')
     v.addEventListener('pointermove', move)
     v.addEventListener('pointerup', up)
     v.addEventListener('pointercancel', up)

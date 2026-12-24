@@ -7,7 +7,7 @@ import { L, activeZones } from '../layout/arrangement.js'
 import { isPlaced } from '../layout/widgets.js'
 import { ensureItems } from '../library/results.js'
 import { itemFiles, loadViewerFiles, viewerFile, viewerIdAt, viewerPosition, viewerResults } from './session.js'
-import { V, effectiveRawMode, panTo, shownId, closeViewer, fitShare, flip, gesturePercent, isPicture, isPlayer, isText, isVideo, liveClip, oneToOne, setTextZoom, setViewerMounted, step, stripSide, textPercentFrom, textView, viewerItem, wheelFactor, zoomAround, zoomFromPercent } from './viewerControls.js'
+import { V, effectiveRawMode, panTo, shownId, closeViewer, fitShare, flip, gesturePercent, isPicture, isPlayer, isText, isVideo, liveClip, oneToOne, overflows, setTextZoom, setViewerMounted, step, stripSide, textPercentFrom, textView, viewerItem, wheelFactor, zoomAround, zoomFromPercent } from './viewerControls.js'
 import { playUrl } from '../platform/fileUrls.js'
 import { call } from '../platform/ipc.js'
 import ItemPreview from '../formats/ItemPreview.vue'
@@ -206,6 +206,8 @@ const GESTURE_STILL_PX = 3
 let rightDragged = false
 // a gesture whose button came up outside the window never saw its pointerup, and ends when the next one starts
 let endGesture = null
+// the picture goes with the mouse
+const panning = ref(false)
 onBeforeUnmount(() => endGesture?.())
 function context(e) {
   fingers.drop()
@@ -257,12 +259,14 @@ function down(e) {
   const sx = e.clientX
   const sy = e.clientY
   const pan0 = { ...V.pan }
+  panning.value = overflows()
   const move = (ev) => panTo({ x: pan0.x + ev.clientX - sx, y: pan0.y + ev.clientY - sy })
   const up = () => {
     window.removeEventListener('pointermove', move)
     window.removeEventListener('pointerup', up)
     window.removeEventListener('pointercancel', up)
     endGesture = null
+    panning.value = false
   }
   endGesture?.()
   endGesture = up
@@ -274,7 +278,7 @@ function down(e) {
 
 <template>
   <div class="viewer" :class="['strip-' + stripSide(), { show: S.fullscreen, pixelated: S.ui.pixelated, gray: L().grayscale, checker: S.ui.transparency }]">
-    <div ref="stage" class="stage" :class="{ player: isPlayer, fingers: fingers.usable.value }" @wheel="wheel" @touchmove="fingers.claim" @pointerdown="down" @contextmenu.prevent="context">
+    <div ref="stage" class="stage" :class="{ player: isPlayer, fingers: fingers.usable.value, pans: isPicture && overflows(), panning }" @wheel="wheel" @touchmove="fingers.claim" @pointerdown="down" @contextmenu.prevent="context">
       <ItemPreview :id="shownId()" :zoom="V.zoom" :pan="V.pan" :rotation="V.rotation" :flip="V.flip" :raw-mode="effectiveRawMode" @loaded="onPreviewLoaded" @raw-source="(src) => (V.rawActual = src)" />
       <video v-if="V.live && liveClip" ref="liveEl" class="live-clip" :src="playUrl(liveClip)" autoplay :muted="S.ui.hoverMuted !== false" @ended="V.live = false" @pointerdown.stop @dblclick.stop="V.live = false" />
       <span ref="fallbackAnchor" class="search-fallback" aria-hidden="true" />
@@ -290,7 +294,9 @@ function down(e) {
 <style scoped>
 .viewer { position: absolute; inset: 0; display: flex; flex-direction: column; }
 /* every kind of item fills the stage to the window's edges */
-.stage { flex: 1; min-height: 0; min-width: 0; position: relative; cursor: grab; }
+.stage { flex: 1; min-height: 0; min-width: 0; position: relative; }
+.stage.pans { cursor: grab; }
+.stage.panning { cursor: grabbing; }
 .viewer.strip-left, .viewer.strip-right { flex-direction: row; }
 .viewer.strip-left > :deep(.viewer-strip) { order: -1; }
 .viewer .stage.player { cursor: default; }
