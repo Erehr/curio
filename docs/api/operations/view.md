@@ -75,7 +75,7 @@ Return the active scope, search text, effective combined query, item count, work
   <span class="curio-badge">MCP: view_show</span>
 </div>
 
-Navigate the target window to a quick view, folder, smart folder, tag or location. Clears active search and Filter bar chips unless the window's **Filter lock** is enabled.
+Navigate the target window to a quick view, folder, smart folder, tag or location. Clears the selection, and also the active search and Filter bar chips unless the window's **Filter lock** is enabled.
 
 **Parameters**
 

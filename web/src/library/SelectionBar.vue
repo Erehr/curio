@@ -17,7 +17,7 @@ const menu = ref()
 const rate = ref()
 const inTrash = computed(() => S.scope.kind === 'trash')
 const ids = () => [...S.selected]
-// taking the last item off ends the picking, as leaving the view does
+// taking the last item off ends the picking
 watch(() => S.selected.length, (n) => !n && stopPicking())
 // where there is no Back, the menu ends the picking
 const first = () => [{ label: t('grid.menu.selectAll'), icon: 'select-all', command: selectAll }, { label: t('library.picking.stop'), icon: 'x', command: stopPicking }, { separator: true }]

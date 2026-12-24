@@ -1,4 +1,5 @@
 // Which items are selected, and the detail the Inspector shows for them.
+import { watch } from 'vue'
 import { call } from '../platform/ipc.js'
 import { S } from '../app/state.js'
 
@@ -82,6 +83,12 @@ export function stopPicking() {
   S.picking = false
   clearSelection()
 }
+
+// What was selected stays behind with its view: the next one may list it far out of sight, and no key may act on what can't be seen. At once, so that what the next view selects by itself stays.
+const leave = () => (S.picking || S.selected.length) && stopPicking()
+watch(() => S.scope, leave, { flush: 'sync' })
+// a View plugin's page may be about what is selected, so there and back only picking by touch ends
+watch(() => S.view, (v, was) => (S.picking || !(v.startsWith('view:') || was.startsWith('view:'))) && leave(), { flush: 'sync' })
 
 let selTimer = null
 let summarySeq = 0
