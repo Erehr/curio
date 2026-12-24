@@ -62,6 +62,8 @@ pub struct ThumbResult {
     /// links: the page title, when the asset has no display name yet
     pub title: Option<String>,
     pub icc: Option<Vec<u8>>,
+    /// videos: it is the frame the player opens with
+    pub opening: bool,
 }
 
 /// The name an item's cached files go by. Uids are short ASCII codes, but they come from the library file, so anything else (a path, a separator) is replaced by its hash.

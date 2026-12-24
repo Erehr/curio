@@ -5,6 +5,7 @@ use std::path::Path;
 use std::time::Duration;
 use image::{DynamicImage, ImageDecoder};
 use crate::core::consts::*;
+use crate::core::duplicates::fingerprints::Frame;
 use crate::core::media;
 use crate::core::model::AssetKind;
 use crate::core::system::process;
@@ -78,8 +79,15 @@ pub(crate) fn decode_full(
         if media::engine() == media::Engine::Off {
             return Err(media::NEEDS_FFMPEG.into());
         }
-        let why = match media::reader::frame(src, tmp_dir, max, None) {
-            Ok((img, p)) => return Ok((img, ThumbResult { dims: p.width.zip(p.height), duration: p.duration, ..Default::default() })),
+        // the first frame, which the player then opens with, unless there is nothing to see on it
+        let first = media::reader::frame(src, tmp_dir, max, media::Moment::Opening).map(|(img, p)| (!Frame::of(&img).flat, img, p));
+        let drawn = match first {
+            Ok((true, ..)) => first,
+            Err(why) if process::timed_out(&why) => Err(why),
+            first => media::reader::frame(src, tmp_dir, max, media::Moment::Later).map(|(img, p)| (false, img, p)).or(first),
+        };
+        let why = match drawn {
+            Ok((opening, img, p)) => return Ok((img, ThumbResult { dims: p.width.zip(p.height), duration: p.duration, opening, ..Default::default() })),
             Err(why) => why,
         };
         if let Ok(img) = crate::core::thumbs::shell::thumbnail(src, crate::core::thumbs::shell::NATIVE_THUMB_DEFAULT) {

@@ -404,6 +404,32 @@ impl Db {
         Ok(rows.filter_map(|r| r.ok()).filter(|id| !exclude.contains(id)).take(limit).collect())
     }
 
+    /// Videos with a thumbnail that isn't known to be their first frame or not, newest first: those of earlier versions and those that came with a thumbnail.
+    pub fn openings_unknown(&self, limit: usize, exclude: &HashSet<AssetId>, skip_roots: &[i64]) -> DbResult<Vec<AssetId>> {
+        let sql = format!("SELECT id FROM assets WHERE kind = 'video' AND thumb_state = 1 AND opening_ver IS NULL AND status = 0 AND deleted = 0 AND part_of IS NULL{} ORDER BY added_at DESC LIMIT ?", not_in_roots(skip_roots));
+        let mut st = self.conn.prepare_cached(&sql).map_err(e)?;
+        let rows = st.query_map([(limit + exclude.len()) as i64], |r| r.get::<_, i64>(0)).map_err(e)?;
+        Ok(rows.filter_map(|r| r.ok()).filter(|id| !exclude.contains(id)).take(limit).collect())
+    }
+
+    /// Whether version `ver` of a video's thumbnail is its first frame.
+    pub fn set_opening(&self, id: AssetId, ver: i64, opening: bool) -> DbResult<()> {
+        self.conn.prepare_cached("UPDATE assets SET opening_ver = ? WHERE id = ? AND kind = 'video'").map_err(e)?.execute(params![if opening { ver } else { -1 }, id]).map_err(e)?;
+        Ok(())
+    }
+
+    /// Which of `ids` are videos whose thumbnail is their first frame.
+    pub fn opening_thumbs(&self, ids: &[AssetId]) -> DbResult<HashSet<AssetId>> {
+        let mut out = HashSet::new();
+        for chunk in ids.chunks(500) {
+            let ph = vec!["?"; chunk.len()].join(",");
+            let mut st = self.conn.prepare(&format!("SELECT id FROM assets WHERE id IN ({ph}) AND opening_ver = thumb_ver AND thumb_state = 1")).map_err(e)?;
+            let rows = st.query_map(params_from_iter(chunk.iter()), |r| r.get::<_, i64>(0)).map_err(e)?;
+            out.extend(rows.filter_map(|r| r.ok()));
+        }
+        Ok(out)
+    }
+
     fn row_to_asset(&self, r: &rusqlite::Row) -> rusqlite::Result<Asset> {
         let root_path: String = r.get(27)?;
         let rel: String = r.get(3)?;
@@ -565,6 +591,7 @@ impl Db {
                         pair: r.get(25)?,
                         youtube,
                         custom_thumb: false,
+                        opening: false,
                     })
                 })
                 .map_err(e)?;

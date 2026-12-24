@@ -8,12 +8,14 @@ use std::time::{Duration, Instant};
 use crossbeam_channel::Sender;
 use parking_lot::{Condvar, Mutex};
 use crate::core::db::{Db, DbResult};
-use crate::core::system::{filesystem, logging, rest};
+use crate::core::duplicates::fingerprints::Frame;
+use crate::core::media::{self, Moment};
+use crate::core::system::{filesystem, logging, process, rest};
 use crate::core::model::*;
 use crate::core::thumbs;
 use crate::core::library::writer::guard;
 use crate::core::library::WriterJob;
-use crate::core::library::changes::Changed;
+use crate::core::library::changes::{Aspect, Changed};
 use crate::core::library::Ctx;
 use crate::core::library::ScanJob;
 use crate::core::library::file_in_motion;
@@ -86,7 +88,12 @@ pub(super) fn thumb_loop(db: Db, q: Arc<ThumbQueue>, writer: Sender<WriterJob>, 
                     g.feeding = true;
                     let exclude: HashSet<AssetId> = g.in_flight.union(&g.queued).copied().collect();
                     drop(g);
-                    let ids = if no_room(&ctx) { vec![] } else { db.pending_thumbs(256, &exclude, &ctx.scanning()).unwrap_or_default() };
+                    let room = !no_room(&ctx);
+                    let mut ids = if room { db.pending_thumbs(256, &exclude, &ctx.scanning()).unwrap_or_default() } else { vec![] };
+                    if ids.is_empty() && room && media::engine() != media::Engine::Off {
+                        let left = ctx.openings_left.lock().union(&exclude).copied().collect();
+                        ids = db.openings_unknown(64, &left, &ctx.scanning()).unwrap_or_default();
+                    }
                     g = q.inner.lock();
                     g.feeding = false;
                     if ids.is_empty() {
@@ -160,7 +167,7 @@ fn run_thumb(db: &Db, ctx: &Ctx, id: AssetId, shutdown: &AtomicBool) -> (Option<
         .ok();
     let Some(row) = row else { return (None, false) };
     let (ver, uid) = (row.ver, row.uid.clone());
-    guard("a thumbnail", || make_thumb(db, ctx, id, row, shutdown)).unwrap_or((Some(WriterJob::ThumbDone { id, ver, uid, ok: false, dims: None, aspect: None, palette: vec![], look: None, duration: None, title: None }), false))
+    guard("a thumbnail", || make_thumb(db, ctx, id, row, shutdown)).unwrap_or((Some(WriterJob::ThumbDone { id, ver, uid, ok: false, dims: None, aspect: None, palette: vec![], look: None, duration: None, title: None, opening: false }), false))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -218,13 +225,16 @@ fn make_thumb(db: &Db, ctx: &Ctx, id: AssetId, row: ThumbRow, shutdown: &AtomicB
     let ThumbRow { root, rel, ext, kind, uid, ver, state, status, source_url } = row;
     let dest = thumbs::thumb_path(&ctx.paths.thumbs, &uid, ver);
     if state == 1 && dest.exists() {
+        if kind == "video" {
+            look_at_opening(db, ctx, id, ver, uid, &root, &rel, &ext, &dest);
+        }
         return (None, false);
     }
     // a picture chosen for the item stands in for its file, even one that is missing
     if let Some(made) = thumbs::from_artwork(&ctx.paths.artwork, &uid, &dest) {
         match made {
             // a picture or video keeps its own shape
-            Ok(r) => return (Some(WriterJob::ThumbDone { id, ver, uid, ok: true, dims: None, aspect: r.aspect.filter(|_| !matches!(kind.as_str(), "image" | "video")), palette: r.palette, look: r.look, duration: None, title: None }), false),
+            Ok(r) => return (Some(WriterJob::ThumbDone { id, ver, uid, ok: true, dims: None, aspect: r.aspect.filter(|_| !matches!(kind.as_str(), "image" | "video")), palette: r.palette, look: r.look, duration: None, title: None, opening: false }), false),
             Err(e) => logging::warn(&format!("the thumbnail chosen for {rel}: {e}")),
         }
     }
@@ -258,7 +268,7 @@ fn make_thumb(db: &Db, ctx: &Ctx, id: AssetId, row: ThumbRow, shutdown: &AtomicB
             match current {
                 Some((cur_ver, _)) if cur_ver == ver => {
                     thumbs::remove_older(&ctx.paths.thumbs, &uid, ver);
-                    (Some(WriterJob::ThumbDone { id, ver, uid, ok: r.has_thumb, dims: r.dims, aspect: r.aspect, palette: r.palette, look: r.look, duration: r.duration, title: r.title }), false)
+                    (Some(WriterJob::ThumbDone { id, ver, uid, ok: r.has_thumb, dims: r.dims, aspect: r.aspect, palette: r.palette, look: r.look, duration: r.duration, title: r.title, opening: r.opening && src_id == id }), false)
                 }
                 Some((_, cur_state)) => {
                     let _ = std::fs::remove_file(&dest);
@@ -282,7 +292,81 @@ fn make_thumb(db: &Db, ctx: &Ctx, id: AssetId, row: ThumbRow, shutdown: &AtomicB
             if e != thumbs::decode::NO_GENERATOR || UNDRAWN.lock().insert(ext) {
                 logging::warn(&format!("thumbnail {}: {e}", src.display()));
             }
-            (Some(WriterJob::ThumbDone { id, ver, uid, ok: false, dims: None, aspect: None, palette: vec![], look: None, duration: None, title: None }), false)
+            (Some(WriterJob::ThumbDone { id, ver, uid, ok: false, dims: None, aspect: None, palette: vec![], look: None, duration: None, title: None, opening: false }), false)
         }
+    }
+}
+
+/// What to do with a video's thumbnail from before they showed the first frame.
+enum Before {
+    /// Made by an earlier version, a while into the video.
+    Automatic(thumbs::CustomThumb),
+    /// Chosen by the person or a download. Until 1.4.0 only the thumbnail cache had it.
+    Chosen(Vec<u8>),
+    Stays,
+}
+
+/// Brings a video's thumbnail made by an earlier version, or in another library, to its first frame. One that was chosen stays and is kept as those chosen since are.
+#[allow(clippy::too_many_arguments)]
+fn look_at_opening(db: &Db, ctx: &Ctx, id: AssetId, ver: i64, uid: String, root: &str, rel: &str, ext: &str, now: &Path) {
+    let src = filesystem::db_to_abs(root, rel);
+    let found = match db.conn.query_row("SELECT opening_ver IS NULL, EXISTS (SELECT 1 FROM assets m WHERE m.part_of = a.id AND m.part_cover = 1), a.size FROM assets a WHERE a.id = ?", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get::<_, i64>(2)?))) {
+        Ok((true, covered, size)) => {
+            let contrib = ctx.contrib.read();
+            let by_plugin = contrib.page_thumb(ext).is_some() || contrib.thumb_handlers.iter().any(|h| h.exts.iter().any(|e| e == ext));
+            drop(contrib);
+            if covered || by_plugin || thumbs::artwork_path(&ctx.paths.artwork, &uid).is_file() { Some(Before::Stays) } else { before_openings(&src, size, &ctx.paths.tmp, now) }
+        }
+        _ => return,
+    };
+    // asked again when the library next opens
+    let Some(found) = found else {
+        ctx.openings_left.lock().insert(id);
+        return;
+    };
+    ctx.write(move |db, ctx| {
+        let current: Option<(i64, i64)> = db.conn.query_row("SELECT thumb_ver, thumb_state FROM assets WHERE id = ?", [id], |r| Ok((r.get(0)?, r.get(1)?))).ok();
+        if current != Some((ver, 1)) {
+            return Ok(Changed::default());
+        }
+        match found {
+            Before::Stays => db.set_opening(id, ver, false)?,
+            Before::Chosen(bytes) => {
+                thumbs::write_bytes(&bytes, &thumbs::artwork_path(&ctx.paths.artwork, &uid))?;
+                db.set_opening(id, ver, false)?;
+            }
+            Before::Automatic(t) => {
+                let (_, ver, _) = db.next_thumb_version(id)?;
+                thumbs::write_bytes(&t.bytes, &thumbs::thumb_path(&ctx.paths.thumbs, &uid, ver))?;
+                db.set_thumb_done(id, true, None, Some(&t.palette), Some(&t.look))?;
+                db.set_opening(id, ver, true)?;
+                thumbs::remove_older(&ctx.paths.thumbs, &uid, ver);
+                return Ok(Changed::shown(&[id], Aspect::Thumbnail));
+            }
+        }
+        Ok(Changed::default())
+    });
+}
+
+/// `None` when it can't be told right now: the drive is away, or the file was changed since its thumbnail was made, which a scan has yet to notice.
+fn before_openings(src: &Path, size: i64, tmp: &Path, now: &Path) -> Option<Before> {
+    if !std::fs::metadata(src).is_ok_and(|m| m.len() as i64 == size) {
+        return None;
+    }
+    let bytes = std::fs::read(now).ok()?;
+    let Ok(old) = image::load_from_memory(&bytes).map(|i| Frame::of(&i)) else { return Some(Before::Stays) };
+    let frame = |moment| media::reader::frame(src, tmp, crate::core::consts::THUMBNAIL_SIZE, moment).map(|(img, _)| (Frame::of(&img), img));
+    let first = frame(Moment::Opening);
+    if !first.as_ref().is_ok_and(|(f, _)| f.is_same(&old)) {
+        match frame(Moment::Later) {
+            Ok((f, _)) if f.is_same(&old) => {}
+            Err(why) if process::timed_out(&why) => return None,
+            Err(_) => return Some(Before::Stays),
+            Ok(_) => return Some(Before::Chosen(bytes)),
+        }
+    }
+    match first {
+        Ok((f, img)) if !f.flat => thumbs::custom_thumbnail(&img).ok().map(Before::Automatic),
+        _ => Some(Before::Stays),
     }
 }

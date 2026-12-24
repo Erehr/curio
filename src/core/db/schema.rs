@@ -392,6 +392,15 @@ pub(super) const MIGRATIONS: &[Migration] = &[
         catch_up: &[],
         sql: "ALTER TABLE roots ADD COLUMN first_scan INTEGER;",
     },
+    // the version of a video's thumbnail that is its first frame, -1 for a thumbnail that shows something else. Null until somebody looked (`library::thumbnailing`)
+    Migration {
+        floor: Floor::Keep,
+        catch_up: &[],
+        sql: r#"
+            ALTER TABLE assets ADD COLUMN opening_ver INTEGER;
+            CREATE INDEX IF NOT EXISTS idx_assets_opening ON assets(added_at DESC) WHERE kind = 'video' AND thumb_state = 1 AND opening_ver IS NULL;
+        "#,
+    },
 ];
 
 pub const SCHEMA_VERSION: i64 = MIGRATIONS.len() as i64;

@@ -420,7 +420,7 @@ fn frame_at(s: &Session, src: &Path, time: f64) -> R<image::DynamicImage> {
         return Err(crate::core::media::ffmpeg::missing_message());
     }
     let tmp = s.tmp_dir.read().clone().unwrap_or_else(std::env::temp_dir);
-    crate::core::media::reader::frame(src, &tmp, FRAME_MAX_WIDTH, Some(time)).map(|(img, _)| img)
+    crate::core::media::reader::frame(src, &tmp, FRAME_MAX_WIDTH, crate::core::media::Moment::At(time)).map(|(img, _)| img)
 }
 
 /// A video's frame at a moment: as its thumbnail (`thumb`), on the clipboard (`copy`), or saved beside it (`save`). Blocks while it is read; answers what was done.

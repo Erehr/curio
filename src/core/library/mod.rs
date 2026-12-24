@@ -94,7 +94,7 @@ enum WriterJob {
     Run(WriteFn),
     /// An edit whose caller waits; told the outcome once the transaction is committed or rolled back.
     RunThen(WriteFn, DoneFn),
-    ThumbDone { id: AssetId, ver: i64, uid: String, ok: bool, dims: Option<(i64, i64)>, aspect: Option<f64>, palette: Vec<PaletteColor>, look: Option<crate::core::duplicates::fingerprints::Look>, duration: Option<f64>, title: Option<String> },
+    ThumbDone { id: AssetId, ver: i64, uid: String, ok: bool, dims: Option<(i64, i64)>, aspect: Option<f64>, palette: Vec<PaletteColor>, look: Option<crate::core::duplicates::fingerprints::Look>, duration: Option<f64>, title: Option<String>, opening: bool },
     /// Waits for FFmpeg to be found.
     ThumbWaiting { id: AssetId, ver: i64 },
     /// Left to a plugin's thumbnail page.
@@ -146,6 +146,8 @@ pub struct Ctx {
     pub import: Mutex<Option<ImportState>>,
     /// new items arrived while a long job runs: look for thumbnails again now
     pub thumbs_wanted: AtomicBool,
+    /// videos whose file couldn't be read to see whether their thumbnail is their first frame
+    pub openings_left: Mutex<HashSet<AssetId>>,
     /// locations whose scan is under way: their new items get thumbnails and metadata once it ends, rather than taking the writer from it batch by batch
     scanning: Mutex<HashSet<i64>>,
     /// how many jobs somebody asked for, such as imports and moves, wait or run
@@ -474,6 +476,7 @@ impl Library {
             busy: Mutex::new(None),
             import: Mutex::new(None),
             thumbs_wanted: AtomicBool::new(false),
+            openings_left: Default::default(),
             scanning: Mutex::new(HashSet::new()),
             asked: Default::default(),
             scanner_works: AtomicBool::new(false),

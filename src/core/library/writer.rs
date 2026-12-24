@@ -156,7 +156,7 @@ fn flush_results(db: &mut Db, results: &mut Vec<WriterJob>, ctx: &Ctx, ready: &m
                 WriterJob::ThumbPage { id, ver } => {
                     db.set_thumb_page(id, ver)?;
                 }
-                WriterJob::ThumbDone { id, ver, uid, ok, dims, aspect, palette, look, duration, title } => {
+                WriterJob::ThumbDone { id, ver, uid, ok, dims, aspect, palette, look, duration, title, opening } => {
                     let has_attrs = dims.is_some() || duration.is_some() || !palette.is_empty();
                     if !db.set_thumb_done_at(id, ver, ok, dims, if palette.is_empty() { None } else { Some(&palette) }, look.as_ref())? {
                         if ok {
@@ -164,6 +164,7 @@ fn flush_results(db: &mut Db, results: &mut Vec<WriterJob>, ctx: &Ctx, ready: &m
                         }
                         continue;
                     }
+                    db.set_opening(id, ver, opening)?;
                     if let Some(d) = duration {
                         db.set_duration(id, d)?;
                     }

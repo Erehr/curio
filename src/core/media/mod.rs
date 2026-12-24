@@ -56,7 +56,18 @@ pub struct Probe {
     pub artist: Option<String>,
 }
 
-/// When the frame is taken …
+/// Which of a video's frames is asked for.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Moment {
+    /// The one a player opens with.
+    Opening,
+    /// One `VIDEO_CAPTURE_AT` seconds in, for a video that opens on a blank frame.
+    Later,
+    /// The one shown at these seconds.
+    At(f64),
+}
+
+/// How far in `Moment::Later` is …
 pub const VIDEO_CAPTURE_AT: f64 = 1.5;
 /// … or this share of a clip too short for that
 pub const VIDEO_SHORT_FACTOR: f64 = 0.25;

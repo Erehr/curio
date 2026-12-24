@@ -11,7 +11,7 @@ use image::{DynamicImage, RgbaImage};
 use parking_lot::RwLock;
 use serde_json::{json, Value};
 
-use crate::core::media::{Probe, NEEDS_FFMPEG};
+use crate::core::media::{Moment, Probe, NEEDS_FFMPEG};
 
 /// The shell's way to the process.
 pub(crate) struct Way {
@@ -196,9 +196,14 @@ pub(crate) fn probe(src: &Path) -> Result<Probe, String> {
     ask(json!({"what": "probe", "file": src.to_string_lossy()}), |said, _| Ok(probed(said)))
 }
 
-/// A video's frame, at `at` seconds or where thumbnails are taken, no larger than `max`, and what the video is.
-pub(crate) fn frame(src: &Path, _: &Path, max: u32, at: Option<f64>) -> Result<(DynamicImage, Probe), String> {
-    ask(json!({"what": "frame", "file": src.to_string_lossy(), "max": max, "at": at, "now": at.is_some()}), |said, answer| Ok((answer.picture()?, probed(said))))
+/// A video's frame, no larger than `max`, and what the video is.
+pub(crate) fn frame(src: &Path, _: &Path, max: u32, moment: Moment) -> Result<(DynamicImage, Probe), String> {
+    let at = match moment {
+        Moment::Opening => Some(0.0),
+        Moment::Later => None,
+        Moment::At(t) => Some(t),
+    };
+    ask(json!({"what": "frame", "file": src.to_string_lossy(), "max": max, "at": at, "now": matches!(moment, Moment::At(_))}), |said, answer| Ok((answer.picture()?, probed(said))))
 }
 
 /// A picture Android reads, as HEIC and AVIF, no larger than `max`.

@@ -188,6 +188,8 @@ pub const VIDEO_FRAMES: usize = DUPLICATE_VIDEO_FRAMES;
 /// A frame's greys spread less than this (standard deviation) are a flat frame: black, white or a fade, whose DCT hash says nothing.
 const FLAT_SPREAD: f64 = 4.0;
 const FLAT_BRIGHTNESS_GAP: i32 = 16;
+/// Two pictures that have nothing to do with each other differ in about half of the 64 bits.
+const SAME_FRAME_BITS: u32 = 10;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Frame {
@@ -201,6 +203,22 @@ pub fn frame_of(grey: &[u8]) -> Frame {
     let mean = grey.iter().map(|p| *p as f64).sum::<f64>() / n;
     let spread = (grey.iter().map(|p| (*p as f64 - mean).powi(2)).sum::<f64>() / n).sqrt();
     Frame { dct: if grey.len() == DCT_SIDE * DCT_SIDE { dct_hash(grey) } else { 0 }, mean: mean.round() as u8, flat: spread < FLAT_SPREAD }
+}
+
+impl Frame {
+    pub fn of(img: &DynamicImage) -> Frame {
+        let small = image::imageops::resize(&flatten(img), DCT_SIDE as u32, DCT_SIDE as u32, image::imageops::FilterType::Triangle);
+        frame_of(&small.pixels().map(luma).collect::<Vec<u8>>())
+    }
+
+    /// Whether both are the same moment of a video, give or take a frame and how it was scaled and saved.
+    pub fn is_same(&self, o: &Frame) -> bool {
+        match (self.flat, o.flat) {
+            (true, true) => (self.mean as i32 - o.mean as i32).abs() <= FLAT_BRIGHTNESS_GAP,
+            (false, false) => bits_apart(self.dct, o.dct) <= SAME_FRAME_BITS,
+            _ => false,
+        }
+    }
 }
 
 /// Frames at even steps through a clip `duration` seconds long.

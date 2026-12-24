@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use image::DynamicImage;
 
-use crate::core::media::{Probe, VIDEO_CAPTURE_AT, VIDEO_SHORT_FACTOR};
+use crate::core::media::{Moment, Probe, VIDEO_CAPTURE_AT, VIDEO_SHORT_FACTOR};
 use crate::core::system::process;
 
 fn exe_name(n: &str) -> String {
@@ -152,9 +152,9 @@ fn drawn<T>(tmp: &Path, draw: impl FnOnce(&Path) -> Result<T, String>) -> Result
     drew
 }
 
-/// A video's frame, at `at` seconds or where thumbnails are taken, no larger than `max`, and what the video is.
-pub fn frame(src: &Path, tmp: &Path, max: u32, at: Option<f64>) -> Result<(DynamicImage, Probe), String> {
-    drawn(tmp, |out| video_frame(src, out, max, at))
+/// A video's frame, no larger than `max`, and what the video is.
+pub fn frame(src: &Path, tmp: &Path, max: u32, moment: Moment) -> Result<(DynamicImage, Probe), String> {
+    drawn(tmp, |out| video_frame(src, out, max, moment))
 }
 
 /// Any still picture FFmpeg understands (AVIF, JPEG XL, HEIC tiles, PSD, EXR …), no larger than `max`.
@@ -167,16 +167,16 @@ pub fn cover(src: &Path, tmp: &Path) -> Result<DynamicImage, String> {
     drawn(tmp, |out| audio_cover(src, out)).map(|(img, _)| img)
 }
 
-fn video_frame(src: &Path, out: &Path, max: u32, at: Option<f64>) -> Result<Probe, String> {
+fn video_frame(src: &Path, out: &Path, max: u32, moment: Moment) -> Result<Probe, String> {
     let ff = ffmpeg().ok_or("ffmpeg is not available")?;
     let pr = probe(src).unwrap_or_default();
     let dur = pr.duration.unwrap_or(0.0);
-    let mut t = if dur > 0.0 && dur < VIDEO_CAPTURE_AT { dur * VIDEO_SHORT_FACTOR } else { VIDEO_CAPTURE_AT };
-    if let Some(a) = at {
-        if dur == 0.0 || a <= dur {
-            t = a;
-        }
-    }
+    let seek = match moment {
+        Moment::Opening => None,
+        Moment::At(t) if dur == 0.0 || t <= dur => Some(t),
+        _ if dur > 0.0 && dur < VIDEO_CAPTURE_AT => Some(dur * VIDEO_SHORT_FACTOR),
+        _ => Some(VIDEO_CAPTURE_AT),
+    };
     let run = |seek: Option<f64>| -> Result<(), String> {
         let mut args: Vec<String> = vec!["-y".into(), "-v".into(), "error".into()];
         if let Some(s) = seek {
@@ -196,8 +196,8 @@ fn video_frame(src: &Path, out: &Path, max: u32, at: Option<f64>) -> Result<Prob
         let o = process::run(&ff.to_string_lossy(), &args, None, Duration::from_secs(60))?;
         if o.status == Some(0) { Ok(()) } else { Err(o.stderr.trim().lines().last().unwrap_or("ffmpeg failed").to_string()) }
     };
-    let mut why = run(Some(t)).err();
-    if !out.exists() && !why.as_deref().is_some_and(process::timed_out) {
+    let mut why = run(seek).err();
+    if seek.is_some() && !out.exists() && !why.as_deref().is_some_and(process::timed_out) {
         // very short or odd files: take the first frame
         why = run(None).err().or(why);
     }

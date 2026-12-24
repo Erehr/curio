@@ -25,8 +25,8 @@ const KEEP_POSITIONS = 200
 const END_MARGIN = 3
 // the first seconds count as not started, so skimming through videos remembers nothing
 const START_MARGIN = 10
-// Omit the thumbnail poster when it won't match the opening frame (custom cover or resuming mid-video).
-const poster = computed(() => (props.item?.custom_thumb || resumeAt.value > 0 ? undefined : thumbOf(props.item) || undefined))
+// A thumbnail that isn't the frame the video opens with (a chosen one, or playing on from the middle) would jump when it plays.
+const poster = computed(() => (props.item?.opening && !resumeAt.value ? thumbOf(props.item) || undefined : undefined))
 const goingOn = ref(P.goOn)
 P.goOn = false
 const autoplay = computed(() => S.ui.videoAutoplay !== false || goingOn.value)

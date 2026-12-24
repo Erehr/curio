@@ -220,29 +220,34 @@ pub(crate) fn root_dirs(s: &Session, id: i64) -> R<Vec<(String, i64)>> {
     s.read(|db| if db.root(id).is_some_and(|r| crate::core::import::eagle::eagle_images_path(&r.path)) { Ok(vec![]) } else { db.root_dirs(id) })
 }
 
-fn mark_custom_thumbs(s: &Session, rows: &mut [ItemSummary]) {
-    let Some(dir) = s.artwork_dir.read().clone() else { return };
+/// What the rows themselves don't say of their thumbnails.
+fn mark_thumbs(s: &Session, db: &crate::core::db::Db, rows: &mut [ItemSummary]) {
+    let videos: Vec<i64> = rows.iter().filter(|r| r.kind == AssetKind::Video).map(|r| r.id).collect();
+    // the copy of a network library from an earlier version doesn't know
+    let opening = if videos.is_empty() { Default::default() } else { db.opening_thumbs(&videos).unwrap_or_default() };
+    let artwork = s.artwork_dir.read().clone();
     for row in rows {
-        if (row.kind == AssetKind::Video || row.ext == "svg") && crate::core::thumbs::artwork_path(&dir, &row.uid).is_file() {
-            row.custom_thumb = true;
-        }
+        row.opening = opening.contains(&row.id);
+        row.custom_thumb = row.ext == "svg" && artwork.as_deref().is_some_and(|d| crate::core::thumbs::artwork_path(d, &row.uid).is_file());
     }
 }
 
 pub(crate) fn item_summaries(s: &Session, ids: &[i64]) -> R<Vec<ItemSummary>> {
-    let mut rows = s.read(|db| db.item_summaries(ids))?;
-    mark_custom_thumbs(s, &mut rows);
-    Ok(rows)
+    s.read(|db| {
+        let mut rows = db.item_summaries(ids)?;
+        mark_thumbs(s, db, &mut rows);
+        Ok(rows)
+    })
 }
 
 /// Summary rows of items named by their lasting API ids, for tool and item windows; unknown ids are left out.
 pub(crate) fn item_summaries_by_uid(s: &Session, uids: &[String]) -> R<Vec<ItemSummary>> {
-    let mut rows = s.read(|db| {
+    s.read(|db| {
         let ids: Vec<i64> = uids.iter().filter_map(|u| db.asset_by_uid(u)).collect();
-        db.item_summaries(&ids)
-    })?;
-    mark_custom_thumbs(s, &mut rows);
-    Ok(rows)
+        let mut rows = db.item_summaries(&ids)?;
+        mark_thumbs(s, db, &mut rows);
+        Ok(rows)
+    })
 }
 
 /// Which dropped files are already items of this library (dragged out of one of its windows), and which aren't.

@@ -39,7 +39,7 @@ If a search or filter returns fewer assets than expected for a file-reading fiel
 Thumbnails and audio waveforms are stored in the library's cache folder, with transcoded playable video copies in a separate cache:
 
 - Open **Settings › Storage** to inspect or move the thumbnail cache and adjust its **Cache limit**.
-- Click **Clear thumbnails** anytime to reclaim disk space. Curio rebuilds thumbnails as you browse without touching your files or metadata. Thumbnails and folder covers you chose are stored in the library's `artwork/` folder and survive clearing and the cache limit. Asset thumbnails chosen in Curio 1.4.0 or earlier exist only in the cache, so choose them again before clearing it.
+- Click **Clear thumbnails** anytime to reclaim disk space. Curio rebuilds thumbnails as you browse without touching your files or metadata. Thumbnails and folder covers you chose are stored in the library's `artwork/` folder and survive clearing and the cache limit. Thumbnails chosen in Curio 1.4.0 or earlier exist only in the cache, so choose them again before clearing it. For videos Curio finds and keeps these by itself, in the background after the library first opens.
 
 ## Previews
 
