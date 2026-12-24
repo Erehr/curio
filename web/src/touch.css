@@ -34,6 +34,7 @@ html.phone .drawer { --row: 1.18; }
 /* menus, popups and lists come up from the bottom, over a dimmed screen */
 html.phone .app-menu.p-contextmenu, html.phone .p-popover, html.phone .picker { position: fixed; inset: auto 0 0 0 !important; box-sizing: border-box; width: auto !important; min-width: 0 !important; max-width: none; height: auto; margin: 0; padding-bottom: 0.42rem; border-width: 1px 0 0; border-radius: calc(14px * var(--r)) calc(14px * var(--r)) 0 0; outline: 100vmax solid rgba(0, 0, 0, 0.5); }
 html.phone .p-popover-content { max-height: 78dvh; overflow-y: auto; }
+html.phone .rate-pop.p-popover { padding-bottom: 0; }
 html.phone .picker { height: 72dvh !important; }
 html.phone .picker .p-side { width: 38%; }
 html.phone .p-popover-content > * { width: auto !important; }

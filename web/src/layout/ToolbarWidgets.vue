@@ -3,7 +3,7 @@ import { t } from '../shared/i18n.js'
 import InputText from 'openvue/inputtext'
 import InputGroup from 'openvue/inputgroup'
 import InputGroupAddon from 'openvue/inputgroupaddon'
-import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import Popover from 'openvue/popover'
 import Select from 'openvue/select'
 import ToggleSwitch from 'openvue/toggleswitch'
@@ -163,10 +163,13 @@ const searchText = computed({
 function searchTyped() {
   if (!inTags.value) requestSearch(350)
 }
-// on a phone the box is its icon until it is wanted, and then takes the whole toolbar for as long as it holds anything
+// on a phone the title makes room for the number of items picked
+const counting = computed(() => S.phone && S.picking === 'many')
+// on a phone the box is its icon until it is wanted, and then takes the whole toolbar for as long as it holds anything or until items are picked
 const searchOpen = ref(false)
 const searchBox = ref()
-const searchIcon = computed(() => S.phone && !searchOpen.value && !searchText.value)
+const searchIcon = computed(() => S.phone && !searchOpen.value && (counting.value || !searchText.value))
+watch(counting, () => (searchOpen.value = false))
 function openSearch() {
   searchOpen.value = true
   nextTick(() => searchBox.value?.$el?.focus())
@@ -402,7 +405,7 @@ const dlFailed = computed(() => (DL.loaded ? DL.summary.failed : S.status.downlo
   </span>
 
   <span v-else-if="id === 'title'" class="row tight title-wrap" :class="{ pad: stacked }">
-    <span class="title ellipsis">{{ S.libOpen ? scopeTitle() : 'Curio' }}</span>
+    <span class="title ellipsis">{{ !S.libOpen ? 'Curio' : counting ? $t('library.picking.count', { count: S.selected.length.toLocaleString() }) : scopeTitle() }}</span>
   </span>
 
   <nav v-else-if="id === 'breadcrumb'" class="crumbs" :class="{ pad: stacked }" :aria-label="$t('layout.crumbs.label')">
