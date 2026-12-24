@@ -695,7 +695,7 @@ watch(() => filterQuery(), () => requestSearch(150))
 </template>
 
 <style scoped>
-.pins-foot { border-top: 1px solid var(--border); margin-top: calc(0.28rem * var(--g)); padding-top: calc(0.28rem * var(--g)); }
+.pins-foot { border-top: 1px solid var(--border); padding: calc(0.28rem * var(--g)); }
 .pins-reset { display: flex; align-items: center; gap: calc(0.49rem * var(--g)); width: 100%; height: round(2.1rem * var(--row), 1px); padding: 0 calc(0.49rem * var(--g)); border: 0; border-radius: calc(5px * var(--r)); background: transparent; color: var(--text); font: inherit; cursor: pointer; text-align: left; }
 .pins-reset :deep(svg) { color: var(--text-muted); flex: none; }
 .pins-reset:hover:not(:disabled) { background: var(--hover); }
