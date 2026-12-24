@@ -17,7 +17,7 @@ use crate::core::remote::network::{self, Keep, Place};
 use crate::core::remote::outbox;
 use crate::core::remote::replica::{failed, no_space, Replica, LIBRARY_FILES, SPARE_SPACE};
 use crate::core::said::Said;
-use crate::core::store::disk::{link_or_copy, Entries};
+use crate::core::store::{self, disk::{link_or_copy, Entries}};
 use crate::core::system::{filesystem, logging, phone};
 
 /// How long the copy's keeper gets to let go of it.
@@ -117,6 +117,7 @@ fn build(place: &Place, copy: &Replica, database: &Path, paths: &LibraryPaths, l
     for dir in dirs {
         std::fs::create_dir_all(filesystem::db_to_abs(&paths.managed.to_string_lossy(), &dir)).map_err(failed)?;
     }
+    let style = db.name_suffix();
     let mut at: Vec<(i64, PathBuf)> = vec![];
     for root in db.roots()? {
         let mine = rows.remove(&root.id).unwrap_or_default();
@@ -133,15 +134,20 @@ fn build(place: &Place, copy: &Replica, database: &Path, paths: &LibraryPaths, l
             if Path::new(&root.path).exists() {
                 db.set_root_flags(root.id, false, false)?;
             }
-            // an item from there that is in a folder has an entry in the library's own files, which is its file from now on
+            // an item from there that is in a folder has an entry in the library's own files, which is its file from now on; one in none, that was chosen to be kept, gets one
             for r in mine {
-                let entry: Option<String> = db.placements_of(r.id)?.into_iter().next().map(|p| p.rel_path);
-                if let Some(entry) = entry {
-                    db.conn.execute("UPDATE assets SET root_id = ?, rel_path = ? WHERE id = ?", params![managed, entry, r.id]).map_err(e)?;
-                    let to = filesystem::db_to_abs(&paths.managed.to_string_lossy(), &entry);
-                    put(&r.file, &to, links)?;
-                    at.push((r.id, to));
-                }
+                let entry = match db.placements_of(r.id)?.into_iter().next() {
+                    Some(p) => p.rel_path,
+                    None => {
+                        let free = store::free_name(&db, paths, "", r.rel.rsplit('/').next().unwrap_or(&r.rel), style);
+                        db.add_placement(r.id, None, &free, true)?;
+                        free
+                    }
+                };
+                db.conn.execute("UPDATE assets SET root_id = ?, rel_path = ? WHERE id = ?", params![managed, entry, r.id]).map_err(e)?;
+                let to = filesystem::db_to_abs(&paths.managed.to_string_lossy(), &entry);
+                put(&r.file, &to, links)?;
+                at.push((r.id, to));
             }
             continue;
         };
@@ -150,6 +156,10 @@ fn build(place: &Place, copy: &Replica, database: &Path, paths: &LibraryPaths, l
             put(&r.file, &to, links)?;
             at.push((r.id, to));
         }
+    }
+    // the copy goes once this is done
+    if let Some(r) = rows.values().flatten().next() {
+        return Err(failed(std::io::Error::other(format!("{} has no place in the new library", r.rel))));
     }
     // the other folders an item is in, and the files' identities on this drive
     db.in_tx(|db| {
@@ -169,7 +179,7 @@ fn build(place: &Place, copy: &Replica, database: &Path, paths: &LibraryPaths, l
             }
             db.conn.execute("UPDATE assets SET file_key = ? WHERE id = ?", params![filesystem::file_key(main), id]).map_err(|e| e.to_string())?;
         }
-        outbox::apply(place, db)
+        outbox::apply(place, db, copy.state().map_or(0, |s| s.current))
     })?;
 
     for (from, to) in [(copy.thumbs(), &paths.thumbs), (copy.artwork(), &paths.artwork)] {

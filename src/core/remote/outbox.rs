@@ -150,17 +150,18 @@ impl Read {
     }
 }
 
-fn readings(c: &Connection, item: &str) -> rusqlite::Result<Vec<(i64, bool, Reading)>> {
-    let mut st = c.prepare("SELECT seq, sent, value FROM edits WHERE item = ? AND command = 'reading' ORDER BY seq")?;
-    let rows = st.query_map([item], |r| Ok((r.get(0)?, r.get::<_, i64>(1)? != 0, serde_json::from_str(&r.get::<_, String>(2)?).unwrap_or_default())))?;
+/// Those a copy from `current` doesn't have yet.
+fn readings(c: &Connection, item: &str, current: i64) -> rusqlite::Result<Vec<(i64, bool, Reading)>> {
+    let mut st = c.prepare("SELECT seq, sent, value FROM edits WHERE item = ? AND command = 'reading' AND (sent = 0 OR sent >= ?) ORDER BY seq")?;
+    let rows = st.query_map(params![item, current], |r| Ok((r.get(0)?, r.get::<_, i64>(1)? != 0, serde_json::from_str(&r.get::<_, String>(2)?).unwrap_or_default())))?;
     rows.collect()
 }
 
-/// An item's reading as its copy has it, with what was read here since.
-pub(super) fn read(place: &Place, db: &Db, id: i64) -> R<Read> {
+/// An item's reading as its copy from `current` has it, with what was read here since.
+pub(super) fn read(place: &Place, db: &Db, id: i64, current: i64) -> R<Read> {
     let mut read = Read::of(db, id)?;
     if let Some(c) = open(place, false)? {
-        for (.., r) in readings(&c, &uid(db, id)?).map_err(|e| e.to_string())? {
+        for (.., r) in readings(&c, &uid(db, id)?, current).map_err(|e| e.to_string())? {
             read.with(&r);
         }
     }
@@ -182,14 +183,14 @@ pub(super) fn of_reading(fields: &serde_json::Map<String, Value>) -> bool {
     !fields.is_empty() && fields.keys().all(|k| [reading::STATUS, reading::PROGRESS, reading::DATES].contains(&k.as_str()))
 }
 
-/// Notes a change to what was read of an item, for when its library can be reached again.
-pub(super) fn note(place: &Place, db: &Db, id: i64, change: Change) -> R<()> {
+/// Notes a change to what was read of an item, for when its library can be reached again. `current` is when the copy is from.
+pub(super) fn note(place: &Place, db: &Db, id: i64, current: i64, change: Change) -> R<()> {
     let e = |e: rusqlite::Error| e.to_string();
     let uid = uid(db, id)?;
     let mut c = open(place, true)?.ok_or("The change couldn't be kept")?;
     let tx = c.transaction_with_behavior(TransactionBehavior::Immediate).map_err(e)?;
     let mut now = Read::of(db, id)?;
-    let before = readings(&tx, &uid).map_err(e)?;
+    let before = readings(&tx, &uid, current).map_err(e)?;
     before.iter().for_each(|(.., r)| now.with(r));
     let (seq, mut r) = before.into_iter().rev().find(|(_, sent, _)| !sent).map(|(seq, _, r)| (Some(seq), r)).unwrap_or_else(|| (None, Reading { before: now.status.clone(), ..Default::default() }));
     let newer = matches!(&change, Change::Fields(f) if f.contains_key(reading::STATUS) || f.contains_key(reading::PROGRESS));
@@ -400,12 +401,12 @@ pub(super) fn settle(place: &Place) -> R<()> {
     c.execute("DELETE FROM edits WHERE sent <> 0 AND sent < ?", [now_ms() - SETTLES_MS]).and_then(|_| c.execute("DELETE FROM tried WHERE id NOT IN (SELECT id FROM edits)", [])).map(|_| ()).map_err(|e| e.to_string())
 }
 
-/// Makes what was changed here in the library the copy becomes (`adopt`).
-pub(super) fn apply(place: &Place, db: &Db) -> R<()> {
+/// Makes what was changed here, and what the copy from `current` lacks of it, in the library the copy becomes (`adopt`).
+pub(super) fn apply(place: &Place, db: &Db, current: i64) -> R<()> {
     let e = |e: rusqlite::Error| e.to_string();
     let Some(c) = open(place, false)? else { return Ok(()) };
-    let mut st = c.prepare("SELECT id, command, item, value, at FROM edits ORDER BY seq").map_err(e)?;
-    let rows: Vec<(String, String, String, String, i64)> = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))).and_then(Iterator::collect).map_err(e)?;
+    let mut st = c.prepare("SELECT id, command, item, value, at FROM edits WHERE sent = 0 OR sent >= ? ORDER BY seq").map_err(e)?;
+    let rows: Vec<(String, String, String, String, i64)> = st.query_map([current], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))).and_then(Iterator::collect).map_err(e)?;
     for (edit, command, item, value, at) in rows {
         let Some(id) = db.asset_by_uid(&item) else { continue };
         if command == READING {

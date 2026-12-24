@@ -322,18 +322,19 @@ impl Away {
     /// See `READING`; none for what isn't about that.
     fn reading(&self, name: &str, args: &Value) -> Option<R<Value>> {
         let (place, session) = (&self.replica.place, &self.host.session);
+        let current = self.replica.state().map_or(0, |s| s.current);
         if name == "item.update" {
             // a rating or a name has to wait for the library, and so do they together
             let about = args.as_object()?.iter().all(|(k, _)| matches!(k.as_str(), "id" | "ids" | "fields"));
             let fields = args["fields"].as_object().filter(|f| about && outbox::of_reading(f))?;
             let ids: Vec<i64> = args["ids"].as_array().into_iter().flatten().chain(args.get("id")).map(|id| self.row(id)).collect::<Option<_>>()?;
-            return Some(session.read(|db| ids.iter().try_for_each(|id| outbox::note(place, db, *id, outbox::Change::Fields(fields)))).map(|()| Value::Null));
+            return Some(session.read(|db| ids.iter().try_for_each(|id| outbox::note(place, db, *id, current, outbox::Change::Fields(fields)))).map(|()| Value::Null));
         }
         let id = self.row(&args["id"])?;
         if name == "reader_state_set" {
-            return Some(session.read(|db| outbox::note(place, db, id, outbox::Change::Record(&args["value"]))).map(|()| Value::Null));
+            return Some(session.read(|db| outbox::note(place, db, id, current, outbox::Change::Record(&args["value"]))).map(|()| Value::Null));
         }
-        let read = match session.read(|db| outbox::read(place, db, id)) {
+        let read = match session.read(|db| outbox::read(place, db, id, current)) {
             Ok(read) => read,
             Err(e) => return Some(Err(e)),
         };
