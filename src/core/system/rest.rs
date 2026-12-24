@@ -68,10 +68,10 @@ pub fn out_of_sight() -> bool {
     NOW.lock().out_of_sight()
 }
 
-/// Stands still until the app is on show.
-pub fn wait_for_sight() {
+/// Stands still until the app is on show, unless `over` says that the work isn't wanted any more.
+pub fn wait_for_sight(over: impl Fn() -> bool) {
     let mut now = NOW.lock();
-    while now.out_of_sight() {
+    while now.out_of_sight() && !over() {
         CHANGED.wait(&mut now);
     }
 }

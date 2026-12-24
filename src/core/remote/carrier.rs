@@ -698,9 +698,25 @@ impl Run {
         (self.told.lock().ends.len(), self.order.items.len(), self.now.lock().waiting.as_ref().map(|w| w.0.clone()))
     }
 
-    /// Whether one that began by itself may go on: it doesn't cost the person anything they didn't allow. One begun by hand they wanted now.
+    /// Whether one that began by itself may go on: the app is on show, and it doesn't cost the person anything they didn't allow. One begun by hand they wanted now.
     fn may(&self) -> Result<(), ApiError> {
-        if self.order.by_itself.is_some() && costs(&self.order.from, &self.order.to) { Err(metered()) } else { Ok(()) }
+        if self.order.by_itself.is_none() {
+            return Ok(());
+        }
+        if rest::out_of_sight() {
+            return Err(ApiError::new("resting", "It goes on once the app is on show"));
+        }
+        if costs(&self.order.from, &self.order.to) { Err(metered()) } else { Ok(()) }
+    }
+
+    /// Stands still while the app rests, one that began by itself also while something else keeps the app at work out of sight.
+    async fn rests(&self) {
+        let by_itself = self.order.by_itself.is_some();
+        if if by_itself { rest::out_of_sight() } else { rest::resting() } {
+            let stop = self.stop.clone();
+            let over = move || stop.is_cancelled();
+            let _ = tokio::task::spawn_blocking(move || if by_itself { rest::wait_for_sight(over) } else { rest::wait(over) }).await;
+        }
     }
 
     /// Nothing moves, for this reason.
@@ -779,10 +795,7 @@ impl Run {
     async fn done(&self, step: Step) -> bool {
         let mut tries = 0;
         loop {
-            if rest::resting() {
-                let stop = self.stop.clone();
-                let _ = tokio::task::spawn_blocking(move || rest::wait(|| stop.is_cancelled())).await;
-            }
+            self.rests().await;
             // originals cost next to nothing, and are there twice until then
             if let (Err(e), false) = (self.may(), self.stop.is_cancelled() || matches!(step, Step::Originals(_))) {
                 self.waits_for(e);
@@ -810,7 +823,7 @@ impl Run {
                 Stop::Again(e) if self.stop.is_cancelled() => Some(e).filter(|_| matches!(step, Step::Originals(_))),
                 Stop::Again(e) => {
                     *self.open.lock() = Default::default();
-                    if e.code != "changed" {
+                    if !matches!(e.code.as_str(), "changed" | "resting") {
                         self.waits_for(e);
                     }
                     tokio::select! {

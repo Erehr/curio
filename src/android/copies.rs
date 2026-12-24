@@ -25,7 +25,7 @@ pub(super) fn follow(app: &tauri::AppHandle) {
     let _ = std::thread::Builder::new().name("copies".into()).spawn(move || loop {
         if rest::out_of_sight() {
             KEEPER.rest();
-            rest::wait_for_sight();
+            rest::wait_for_sight(|| false);
         }
         KEEPER.keep();
         if KEEPER.got_further() {
