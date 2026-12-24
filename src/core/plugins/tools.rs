@@ -127,12 +127,13 @@ pub fn version(t: &Tool, path: &Path) -> Option<String> {
     v
 }
 
-/// `ffmpeg version 7.1-full_build Copyright …` → `7.1-full_build`: the first word after "version" that starts with a digit.
+/// `ffmpeg version 7.1-full_build Copyright …` → `7.1-full_build`: the first word after "version" that is a number, as are `n9.0` and a snapshot's `N-121000`.
 fn short_version(line: &str) -> String {
     let lower = line.to_ascii_lowercase();
     let after = lower.find("version").map(|i| &line[i + "version".len()..]).unwrap_or(line);
     let words: Vec<&str> = after.split(|c: char| c.is_whitespace() || c == ':').filter(|w| !w.is_empty()).collect();
-    let v = words.iter().find(|w| w.starts_with(|c: char| c.is_ascii_digit())).or(words.first()).copied().unwrap_or(line);
+    let number = |w: &str| w.trim_start_matches("N-").trim_start_matches(['n', 'v']).starts_with(|c: char| c.is_ascii_digit());
+    let v = words.iter().find(|w| number(w)).or(words.first()).copied().unwrap_or(line);
     v.chars().take(60).collect()
 }
 
