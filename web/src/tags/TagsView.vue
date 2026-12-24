@@ -184,6 +184,8 @@ async function finishAddTag() {
   if (name) await edit.tag('new_tag', { name, group: currentGroup.value?.id ?? null })
 }
 function dragTag(e, t) {
+  // a finger scrolls the list, and a tag it is held on is chosen with its menu
+  if (e.pointerType === 'touch') return
   // with Ctrl or Shift the click that follows says what is chosen
   if (!e.ctrlKey && !e.metaKey && !e.shiftKey && !selected.value.has(t.id)) selected.value = new Set([t.id])
   const list = () => (selected.value.has(t.id) ? targets() : [t])
@@ -200,8 +202,11 @@ function dragTag(e, t) {
 const cols = ref()
 const band = ref(null)
 let bandOff = null
+const TAKES_PRESS = '.tag, input, textarea, button, .add-tag'
+/** A finger's tap beside the tags. */
+const clearByTouch = (e) => byTouch() && !e.target.closest(TAKES_PRESS) && (selected.value = new Set())
 function bandDown(e) {
-  if (e.button !== 0 || e.target.closest('.tag, input, textarea, button, .add-tag')) return
+  if (e.button !== 0 || e.pointerType === 'touch' || e.target.closest(TAKES_PRESS)) return
   bandOff?.()
   const el = cols.value
   const at = (ev) => {
@@ -343,7 +348,7 @@ function startAddTag() {
       </div>
     </aside>
     <div class="main">
-      <div ref="cols" class="cols" @pointerdown="bandDown">
+      <div ref="cols" class="cols" @pointerdown="bandDown" @click="clearByTouch">
         <template v-if="currentGroup">
           <h2><span>{{ currentGroup.name }}</span> <span class="count big">({{ shown.length }})</span><button class="icon-btn mini" v-tooltip="$t('tags.view.newTag')" @click="startAddTag"><AppIcon name="plus" :size="16" /></button></h2>
           <InputText v-model="description" class="desc" :placeholder="$t('tags.view.description')" spellcheck="false" @blur="saveDescription" @keydown.enter="$event.target.blur()" />
@@ -380,7 +385,7 @@ function startAddTag() {
 .g.active { background: var(--active); }
 .head { margin: calc(1.12rem * var(--g)) 0 calc(0.28rem * var(--g)); padding: 0 calc(0.42rem * var(--g)) 0 calc(0.7rem * var(--g)); }
 .icon-btn.mini { min-width: round(1.54rem, 1px); height: round(1.54rem, 1px); padding: 0; }
-.main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .cols { position: relative; flex: 1; min-height: 0; overflow-y: auto; user-select: none; padding: calc(0.98rem * var(--g)) var(--pane-pad) calc(2.1rem * var(--g)); }
 h2 { display: flex; align-items: center; gap: calc(0.56rem * var(--g)); margin: 0.14rem 0 calc(0.56rem * var(--g)); font-weight: 500; font-size: 1.45rem; }
 .desc { width: 100%; border: 0; outline: 0; background: transparent; color: var(--text); font: inherit; padding: 0.14rem 0; }
