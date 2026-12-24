@@ -4,6 +4,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use rusqlite::{params, OptionalExtension};
 use serde_json::Value;
 
 use crate::core::db::{row_ids, CopyFiles, Db};
@@ -117,7 +118,7 @@ impl Overlay {
 
 /// Makes an edit in an overlay. A tag that is new gets an id of its own range, as the library may give the next one to another tag.
 fn made_in(db: &Db, id: AssetId, edit: &Edit) -> R<Changed> {
-    if matches!(edit, Edit::Tag { name, on: true } if db.tag_id(name).is_none()) {
+    if matches!(edit, Edit::Tag { name, on: true, .. } if db.tag_id(name).is_none()) {
         row_ids::begin_apart(&db.conn).map_err(|e| e.to_string())?;
     }
     offline::make(db, id, edit)
@@ -134,8 +135,12 @@ pub(super) enum Wanted {
 impl Wanted {
     fn as_edit(&self, db: &Db, before: Option<Value>) -> R<Edit> {
         Ok(match self {
-            Wanted::Set(key, value) => Edit::Set { key: key.clone(), value: value.clone(), made: Value::Null, seen: before.into_iter().collect() },
-            Wanted::Tag(name, on) => Edit::Tag { name: name.trim().into(), on: *on },
+            Wanted::Set(key, value) => Edit::Set { key: key.clone(), value: value.clone(), made: Value::Null, seen: before.into_iter().collect(), field: key.strip_prefix(FIELD).map(|k| offline::field_known(db, k)).transpose()?.flatten() },
+            Wanted::Tag(name, on) => {
+                // one made here is new to the library
+                let uid = db.conn.query_row("SELECT uid_text(uid) FROM tags WHERE name = ? AND id < ?", params![name.trim(), row_ids::APART], |r| r.get(0)).optional().map_err(|e| e.to_string())?;
+                Edit::Tag { name: name.trim().into(), on: *on, uid }
+            }
             Wanted::Folder(id, on) => {
                 let (uid, name) = db.conn.query_row("SELECT uid_text(uid), name FROM folders WHERE id = ?", [id], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|_| format!("There is no folder {id}"))?;
                 Edit::Folder { uid, name, on: *on }

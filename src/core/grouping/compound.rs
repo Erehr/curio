@@ -372,6 +372,27 @@ impl Db {
         Ok(PartState { tags: saved.tags, folders: saved.folders.iter().filter_map(|(f, _)| paths.get(folders.get(f)?).cloned()).collect(), rating: saved.rating, annotation: saved.annotation, url: saved.url, favorite, explicit, solo, values })
     }
 
+    fn saved_for(&self, member: AssetId) -> DbResult<Option<Saved>> {
+        let json: Option<Option<String>> = self.conn.query_row("SELECT part_saved FROM assets WHERE id = ? AND part_of IS NOT NULL", [member], |r| r.get(0)).optional().map_err(e)?;
+        Ok(json.map(|j| j.and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default()))
+    }
+
+    /// The values a grouped file gets back of a field when split off, as text; none for an item of its own.
+    pub(crate) fn part_values(&self, member: AssetId, field: i64) -> DbResult<Option<Vec<String>>> {
+        Ok(self.saved_for(member)?.map(|s| s.values.into_iter().filter(|v| v.0 == field).filter_map(|v| v.2.or_else(|| v.3.map(|n| n.to_string()))).collect()))
+    }
+
+    /// Sets them, or takes them away; answers whether it is a grouped file.
+    pub(crate) fn set_part_value(&self, member: AssetId, f: &FieldDef, value: Option<&RawValue>) -> DbResult<bool> {
+        let Some(mut saved) = self.saved_for(member)? else { return Ok(false) };
+        let list = value.map(|v| crate::core::db::fields::typed_values(f, v)).transpose()?.unwrap_or_default();
+        saved.values.retain(|v| v.0 != f.id);
+        saved.values.extend(list.into_iter().enumerate().map(|(i, (text, num))| (f.id, i as i64, text, num, true)));
+        saved.name_refs(self)?;
+        self.save_part(member, &saved)?;
+        Ok(true)
+    }
+
     /// Add what came with a grouped file to what it gets back when split off. What it already has here stays.
     pub fn give_part(&self, member: AssetId, state: &PartState, folders: &[i64]) -> DbResult<()> {
         let json: Option<String> = self.conn.query_row("SELECT part_saved FROM assets WHERE id = ?", [member], |r| r.get(0)).map_err(e)?;

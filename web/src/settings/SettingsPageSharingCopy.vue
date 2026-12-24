@@ -82,10 +82,10 @@ const refused = ref([])
 watch(() => props.copy, async (c) => (refused.value = c.refused ? await copyOp('refused', { path: path.value }).catch(() => []) : []), { immediate: true })
 const decide = (op, args) => copyOp(op, { path: path.value, ...args }).then((now) => emit('changed', now), failed)
 
-function valueText(v) {
+function valueText(v, most = 80) {
   if (v === true || v === false) return t(v ? 'settings.sharing.copy.refused.on' : 'settings.sharing.copy.refused.off')
   const text = Array.isArray(v) ? v.join(', ') : String(v ?? '')
-  return text ? `"${text.length > 80 ? `${text.slice(0, 80)}…` : text}"` : t('settings.sharing.copy.refused.empty')
+  return text ? `"${text.length > most ? `${text.slice(0, most)}…` : text}"` : t('settings.sharing.copy.refused.empty')
 }
 function whatOf({ edit }) {
   if (edit.what === 'tag') return t('settings.sharing.copy.refused.tagged', { name: edit.name })
@@ -95,8 +95,9 @@ function whatOf({ edit }) {
 function why(r) {
   const what = whatOf(r)
   if (r.outcome === 'changed') return t('settings.sharing.copy.refused.changed', { what, mine: valueText(r.edit.made), theirs: valueText(r.theirs) })
-  if (r.outcome === 'refused') return t('settings.sharing.copy.refused.failed', { what, problem: r.why })
-  return t(`settings.sharing.copy.refused.${r.outcome}`, { what })
+  const text = r.outcome === 'refused' ? t('settings.sharing.copy.refused.failed', { what, problem: r.why }) : t(`settings.sharing.copy.refused.${r.outcome}`, { what, name: r.name })
+  // it can't be made any more, so what was written is shown whole
+  return r.edit.what === 'set' ? `${text} ${t('settings.sharing.copy.refused.yours', { mine: valueText(r.edit.made, Infinity) })}` : text
 }
 
 async function release(c) {

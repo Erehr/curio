@@ -10,6 +10,7 @@ use crate::core::db::Db;
 use crate::core::library::changes::Changed;
 use crate::core::library::edits;
 use crate::core::model::{now_ms, AssetId};
+use crate::core::plugins::run::json_to_raw;
 
 type R<T> = Result<T, String>;
 
@@ -124,7 +125,19 @@ fn present<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Value>, D::E
 /// An item's values of a field, as text.
 pub(crate) fn values(db: &Db, id: AssetId, key: &str) -> R<Vec<String>> {
     let Some(field) = db.field_catalog().custom(key).map(|f| f.id) else { return Ok(vec![]) };
+    if let Some(kept) = db.part_values(id, field)? {
+        return Ok(kept);
+    }
     Ok(db.field_values(id)?.into_iter().filter(|v| v.field_id == field).filter_map(|v| v.text.or_else(|| v.num.map(|n| n.to_string()))).collect())
+}
+
+/// Sets a field of an item. A file grouped into another keeps what was read of it for when it is split off, as it says nothing of its item.
+fn set(db: &Db, id: AssetId, key: &str, value: &Value) -> R<()> {
+    let Some(field) = db.field_catalog().custom(key).cloned() else { return Ok(()) };
+    if !db.set_part_value(id, &field, (!value.is_null()).then(|| json_to_raw(value)).as_ref())? {
+        edits::set_field(db, &[id], key, value)?;
+    }
+    Ok(())
 }
 
 /// Days as the reader writes them: none, one, or several with the latest first.
@@ -163,13 +176,13 @@ pub(crate) fn arrive(db: &Db, id: AssetId, edit: &str, mut new: Reading, when: i
     let changes = new.status.as_ref().is_some_and(|_| latest || status == new.before);
     let now = if changes { new.status.clone().unwrap_or_default() } else { status.clone() };
     if changes && now != status {
-        edits::set_field(db, &[id], STATUS, &if now.is_empty() { Value::Null } else { json!(now) })?;
+        set(db, id, STATUS, &if now.is_empty() { Value::Null } else { json!(now) })?;
     }
     if let Some(progress) = new.progress.as_ref().filter(|_| if new.status.is_some() { changes && (latest || now != "reading") } else { latest && now == "reading" }) {
-        edits::set_field(db, &[id], PROGRESS, progress)?;
+        set(db, id, PROGRESS, progress)?;
     }
     if !(new.days.is_empty() && new.not_days.is_empty()) {
-        edits::set_field(db, &[id], DATES, &days_value(new.days_with(values(db, id, DATES)?)))?;
+        set(db, id, DATES, &days_value(new.days_with(values(db, id, DATES)?)))?;
     }
     let mut joined = join(&had, &record);
     if let Some(r) = joined.as_object_mut() {

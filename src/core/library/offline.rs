@@ -21,9 +21,10 @@ pub(crate) const VALUES: [&str; 6] = ["name", "annotation", "url", "rating", "fa
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "what", rename_all = "camelCase")]
 pub(crate) enum Edit {
-    /// One of `VALUES` or a field. `made` is what it was once it was set, and `seen` what it was before on the device, the first and each one set since: any of them may be there when an answer got lost.
-    Set { key: String, value: Value, made: Value, seen: Vec<Value> },
-    Tag { name: String, on: bool },
+    /// One of `VALUES` or a field. `made` is what it was once it was set, and `seen` what it may be in the library: what it was before on the device, and each one sent since, whose answer may have got lost. `field` is the stable id of a field somebody made: another may have its key by now.
+    Set { key: String, value: Value, made: Value, seen: Vec<Value>, #[serde(default, skip_serializing_if = "Option::is_none")] field: Option<String> },
+    /// `uid` is that of a tag the library had: it may have another name by now, and another tag this one.
+    Tag { name: String, on: bool, #[serde(default, skip_serializing_if = "Option::is_none")] uid: Option<String> },
     Folder { uid: String, name: String, on: bool },
 }
 
@@ -32,19 +33,19 @@ impl Edit {
     pub(crate) fn name(&self) -> String {
         match self {
             Edit::Set { key, .. } => key.clone(),
-            Edit::Tag { name, .. } => format!("tag {}", name.to_lowercase()),
+            Edit::Tag { name, uid, .. } => format!("tag {}", uid.clone().unwrap_or_else(|| name.to_lowercase())),
             Edit::Folder { uid, .. } => format!("folder {uid}"),
         }
     }
 
-    /// This edit where `before`, one of the same name, hasn't been taken over for certain.
-    pub(crate) fn after(self, before: Edit) -> Edit {
+    /// This edit where `before`, one of the same name, hasn't been taken over for certain. `sent`: it may have been.
+    pub(crate) fn after(self, before: Edit, sent: bool) -> Edit {
         match (self, before) {
-            (Edit::Set { key, value, made, .. }, Edit::Set { made: was, mut seen, .. }) => {
-                if !seen.contains(&was) {
+            (Edit::Set { key, value, made, field, .. }, Edit::Set { made: was, mut seen, .. }) => {
+                if sent && !seen.contains(&was) {
                     seen.push(was);
                 }
-                Edit::Set { key, value, made, seen }
+                Edit::Set { key, value, made, seen, field }
             }
             (edit, _) => edit,
         }
@@ -63,6 +64,10 @@ pub(crate) enum Outcome {
     Gone,
     /// There is no such folder any more.
     NoFolder,
+    /// There is no such field any more, though another may have its key.
+    NoField,
+    /// It belongs to another item now, whose values aren't what the person saw.
+    Grouped { name: String },
     /// The library can't do it.
     Refused { why: String },
 }
@@ -93,6 +98,16 @@ fn folder_named(db: &Db, uid: &str) -> R<Option<i64>> {
     db.conn.query_row("SELECT id FROM folders WHERE uid = uid_bytes(?)", [uid], |r| r.get(0)).optional().map_err(|e| e.to_string())
 }
 
+/// The row and the name of a tag by its stable id.
+fn tag_known(db: &Db, uid: &str) -> R<Option<(i64, String)>> {
+    db.conn.query_row("SELECT id, name FROM tags WHERE uid = uid_bytes(?)", [uid], |r| Ok((r.get(0)?, r.get(1)?))).optional().map_err(|e| e.to_string())
+}
+
+/// The stable id of the field `key`, for one a person made. One of a plugin or a reader is known by its key, whenever it was made anew.
+pub(crate) fn field_known(db: &Db, key: &str) -> R<Option<String>> {
+    db.conn.query_row("SELECT uid_text(uid) FROM fields WHERE key = ? AND owner = 'user'", [key], |r| r.get(0)).optional().map_err(|e| e.to_string())
+}
+
 /// Makes an edit, whatever is there.
 pub(crate) fn make(db: &Db, id: AssetId, edit: &Edit) -> R<Changed> {
     let ids = [id];
@@ -106,11 +121,17 @@ pub(crate) fn make(db: &Db, id: AssetId, edit: &Edit) -> R<Changed> {
                 None => edits::set_text(db, &ids, key, v.as_str().ok_or("text")?),
             },
         },
-        Edit::Tag { name, on: true } => edits::add_tags(db, &ids, std::slice::from_ref(name)),
-        Edit::Tag { name, on: false } => match db.tag_id(name) {
-            Some(tag) => edits::remove_tags(db, &ids, &[tag]),
-            None => Ok(Changed::default()),
-        },
+        Edit::Tag { name, on: true, uid } => {
+            let now = uid.as_deref().map(|uid| tag_known(db, uid)).transpose()?.flatten().map(|t| t.1);
+            edits::add_tags(db, &ids, &[now.unwrap_or_else(|| name.clone())])
+        }
+        Edit::Tag { name, on: false, uid } => {
+            let tag = match uid {
+                Some(uid) => tag_known(db, uid)?.map(|t| t.0),
+                None => db.tag_id(name),
+            };
+            tag.map_or(Ok(Changed::default()), |tag| edits::remove_tags(db, &ids, &[tag]))
+        }
         Edit::Folder { uid, on, .. } => {
             let folder = folder_named(db, uid)?.ok_or("This folder no longer exists")?;
             edits::folder_op(db, if *on { "add" } else { "unadd" }, FolderArgs { id: Some(folder), ids: ids.to_vec(), ..Default::default() })
@@ -122,7 +143,13 @@ pub(crate) fn make(db: &Db, id: AssetId, edit: &Edit) -> R<Changed> {
 pub(crate) fn arrive(db: &mut Db, uid: &str, edit: &Edit) -> R<(Outcome, Changed)> {
     let Some(id) = db.asset_by_uid(uid) else { return Ok((Outcome::Gone, Changed::default())) };
     let nothing = |outcome| Ok((outcome, Changed::default()));
+    // an edit of a grouped file is one of its item, which isn't the one the person edited
+    let item = db.conn.query_row("SELECT i.name FROM assets a JOIN assets i ON i.id = a.part_of WHERE a.id = ?", [id], |r| r.get(0)).optional().map_err(|e| e.to_string())?;
+    if let Some(name) = item {
+        return nothing(Outcome::Grouped { name });
+    }
     match edit {
+        Edit::Set { key, field: Some(uid), .. } if key.strip_prefix(FIELD).map(|k| field_known(db, k)).transpose()?.flatten().as_ref() != Some(uid) => return nothing(Outcome::NoField),
         Edit::Set { key, made, seen, .. } => {
             let now = value_of(db, id, key)?;
             if now == *made {

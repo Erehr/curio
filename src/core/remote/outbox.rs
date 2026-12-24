@@ -44,6 +44,7 @@ const SCHEMA: &str = "
         at INTEGER NOT NULL, sent INTEGER NOT NULL DEFAULT 0, name TEXT NOT NULL DEFAULT '', label TEXT NOT NULL DEFAULT ''
     );
     CREATE INDEX IF NOT EXISTS idx_edits_item ON edits(item);
+    CREATE TABLE IF NOT EXISTS tried (id TEXT PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS refused (
         id TEXT PRIMARY KEY, item TEXT NOT NULL, label TEXT NOT NULL, value TEXT NOT NULL, outcome TEXT NOT NULL, at INTEGER NOT NULL
     );
@@ -249,10 +250,10 @@ pub(super) struct Edited {
 fn add(tx: &Connection, e: Edited) -> R<()> {
     let sql = |e: rusqlite::Error| e.to_string();
     let name = e.edit.name();
-    let before = tx.query_row("SELECT seq, value FROM edits WHERE item = ? AND name = ? AND command = ? AND sent = 0", [&e.item, &name, EDIT], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))).optional().map_err(sql)?;
+    let before = tx.query_row("SELECT seq, value, id IN (SELECT id FROM tried) FROM edits WHERE item = ? AND name = ? AND command = ? AND sent = 0", [&e.item, &name, EDIT], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, bool>(2)?))).optional().map_err(sql)?;
     let mut edit = e.edit;
-    if let Some((seq, value)) = before {
-        edit = edit.after(serde_json::from_str(&value).map_err(|e| e.to_string())?);
+    if let Some((seq, value, tried)) = before {
+        edit = edit.after(serde_json::from_str(&value).map_err(|e| e.to_string())?, tried);
         tx.execute("DELETE FROM edits WHERE seq = ?", [seq]).map_err(sql)?;
     }
     tx.execute("INSERT INTO edits(id, command, item, value, at, name, label) VALUES(?, ?, ?, ?, ?, ?, ?)", params![uuid::Uuid::new_v4().simple().to_string(), EDIT, e.item, json!(edit).to_string(), now_ms(), name, e.label]).map(|_| ()).map_err(sql)
@@ -312,11 +313,11 @@ pub(crate) fn settle_refused(place: &Place, ids: &[String], mine: bool) -> R<()>
     let tx = c.transaction_with_behavior(TransactionBehavior::Immediate).map_err(e)?;
     for r in all.into_iter().filter(|r| ids.contains(&r.id)) {
         tx.execute("DELETE FROM refused WHERE id = ?", [&r.id]).map_err(e)?;
-        if let (true, offline::Edit::Set { key, value, made, .. }, Outcome::Changed { theirs }) = (mine, r.edit, r.outcome) {
+        if let (true, offline::Edit::Set { key, value, made, field, .. }, Outcome::Changed { theirs }) = (mine, r.edit, r.outcome) {
             // one made here since then is the later word
             let later: i64 = tx.query_row("SELECT count(*) FROM edits WHERE item = ? AND name = ? AND command = ? AND sent = 0", [&r.item, &key, EDIT], |r| r.get(0)).map_err(e)?;
             if later == 0 {
-                add(&tx, Edited { item: r.item, label: r.label, edit: offline::Edit::Set { key, value, made, seen: vec![theirs] } })?;
+                add(&tx, Edited { item: r.item, label: r.label, edit: offline::Edit::Set { key, value, made, seen: vec![theirs], field } })?;
             }
         }
     }
@@ -349,6 +350,12 @@ pub(super) fn send(place: &Place, link: &Link) -> Result<(), ApiError> {
             return Ok(());
         }
         let opened = meta(&c, OPENED).filter(|_| edits.iter().any(|x| x.command == EDIT));
+        // from now on the library may have them, whether an answer comes or not
+        let tx = c.unchecked_transaction().map_err(e)?;
+        for edit in &edits {
+            tx.execute("INSERT OR IGNORE INTO tried(id) VALUES(?)", [&edit.id]).map_err(e)?;
+        }
+        tx.commit().map_err(e)?;
         let got = match link.wait_for(Method::POST, &format!("/l/{}/copy/edits", place.library), Some(json!(Sent { clock: now_ms(), opened, edits }))) {
             // what was read is sent without the rest
             Err(e) if e.code == "replaced" => {
@@ -390,7 +397,7 @@ pub(super) fn send_all(link: &Link) {
 /// Forgets what the copy has by now.
 pub(super) fn settle(place: &Place) -> R<()> {
     let Some(c) = open(place, false)? else { return Ok(()) };
-    c.execute("DELETE FROM edits WHERE sent <> 0 AND sent < ?", [now_ms() - SETTLES_MS]).map(|_| ()).map_err(|e| e.to_string())
+    c.execute("DELETE FROM edits WHERE sent <> 0 AND sent < ?", [now_ms() - SETTLES_MS]).and_then(|_| c.execute("DELETE FROM tried WHERE id NOT IN (SELECT id FROM edits)", [])).map(|_| ()).map_err(|e| e.to_string())
 }
 
 /// Makes what was changed here in the library the copy becomes (`adopt`).
