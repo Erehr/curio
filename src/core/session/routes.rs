@@ -48,7 +48,11 @@ pub(crate) fn find_ready(s: &Session, path: &str, query: &str, ranged: bool) -> 
         // /t/<uid>/<ver> — thumbnail
         ["t", uid, ver] => media::thumbnail(s, uid, ver.parse().unwrap_or(0)).map(bytes_of_picture).ok_or(MediaError::NotFound),
         // /p/<id>/<size> — scaled preview (progressive loading of large images)
-        ["p", item, size] => media::preview_with_raw(s, id(item), size.parse().unwrap_or(2048).clamp(256, 8192), raw_mode).map(raw_picture),
+        ["p", item, size] => {
+            let (body, raw_source, stands_in) = media::preview_with_raw(s, id(item), size.parse().unwrap_or(2048).clamp(256, 8192), raw_mode)?;
+            // the next try may succeed, as Android's decoders refuse when memory is short
+            Ok(Found::Bytes { mime: media::picture_mime(&body), body, raw_source, versioned: versioned && !stands_in })
+        }
         // /w/<id> — loudness peaks of a sound, for waveforms
         ["w", item] => media::waveform(s, id(item)).map(|b| bytes(b, "application/octet-stream", false)),
         // /f/<id> — the original, or a full-size decoded copy for formats a web view can't show

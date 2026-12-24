@@ -92,12 +92,13 @@ fn scaled_source_raw(s: &Session, src: &Source, size: u32, raw_mode: crate::core
     crate::core::thumbs::previews::preview_with_raw(&preview_key(s, &src.uid, src.ver), &src.abs, &src.ext, src.kind, size, raw_mode, &handlers, &tmp).map(|(b, tag)| (b.to_vec(), tag))
 }
 
-/// Like `scaled`, honoring per-request `raw_mode` for RAW files; formats without a preview of their own answer with their saved thumbnail.
-pub(crate) fn preview_with_raw(s: &Session, id: AssetId, size: u32, raw_mode: crate::core::thumbs::raw::RawPreviewMode) -> Result<(Vec<u8>, Option<&'static str>), MediaError> {
+/// Like `scaled`, honoring per-request `raw_mode` for RAW files. Where none can be made the saved thumbnail stands in, which the last value says.
+pub(crate) fn preview_with_raw(s: &Session, id: AssetId, size: u32, raw_mode: crate::core::thumbs::raw::RawPreviewMode) -> Result<(Vec<u8>, Option<&'static str>, bool), MediaError> {
     let src = source(s, id).ok_or(MediaError::NotFound)?;
-    scaled_source_raw(s, &src, size, raw_mode).or_else(|e| {
-        saved_thumbnail(s, &src.uid, src.ver).map(|b| (b, None)).ok_or(MediaError::Unreadable(e))
-    })
+    match scaled_source_raw(s, &src, size, raw_mode) {
+        Ok((b, tag)) => Ok((b, tag, false)),
+        Err(e) => saved_thumbnail(s, &src.uid, src.ver).map(|b| (b, None, true)).ok_or(MediaError::Unreadable(e)),
+    }
 }
 
 /// Formats a window can't draw itself are decoded once at up to this size.

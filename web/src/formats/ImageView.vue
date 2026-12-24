@@ -44,12 +44,14 @@ let lastSwitch = 0
 // the long edge an address was asked at; the file itself has all there is
 const pxOf = (url) => Number(/\/p\/\d+\/(\d+)/.exec(url)?.[1] ?? Infinity)
 function show(img, url) {
+  const before = shownUrl && holder.value?.firstElementChild
   shownUrl = url
   shownPx = pxOf(url)
   if (pending && pending.px <= shownPx) pending = null
   sharp.value = true
   const el = holder.value
-  if (!el) return
+  // a thumbnail stands in for a larger copy that couldn't be made
+  if (!el || before?.naturalWidth > img.naturalWidth) return
   // pool entries are shared by URL: clone when another ImageView already holds the element so it is never stolen from the viewer
   const node = img.parentNode && img.parentNode !== el ? img.cloneNode(false) : img
   node.className = 'sharp-img'
