@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use crate::core::api::{self, LibraryChange};
 use crate::core::library::instance;
+use crate::core::remote::network::Place;
 use crate::core::system::logging;
 use crate::core::model::*;
 use crate::core::system::app_dirs::{config_dir, data_dir};
@@ -163,13 +164,7 @@ impl AppConfig {
                 self.libraries.remove(from);
                 let at = before.and_then(|b| self.libraries.iter().position(|x| x == &b)).unwrap_or(self.libraries.len());
                 self.libraries.insert(at, p.clone());
-                // its places among other computers' libraries stay, with this computer's in their new order
-                let mut own = self.libraries.iter();
-                for place in self.library_order.iter_mut().filter(|x| self.libraries.contains(x)) {
-                    if let Some(next) = own.next() {
-                        place.clone_from(next);
-                    }
-                }
+                self.settle_order();
                 p
             }
             C::Look { path, icon, color } => {
@@ -209,6 +204,27 @@ impl AppConfig {
         self.library_order = order;
         let place = |p: &PathBuf| self.library_order.iter().position(|x| x == p).unwrap_or(usize::MAX);
         self.libraries.sort_by_key(place);
+    }
+
+    /// Curio before 1.5 orders and renames `libraries` alone, so that order counts: this computer's libraries take their places among the others' by it.
+    fn settle_order(&mut self) {
+        if self.libraries.is_empty() || self.library_order.is_empty() {
+            return;
+        }
+        let is_here = |p: &PathBuf| Place::of(p).is_none();
+        let mut gone = self.library_order.iter().filter(|p| is_here(p)).count().saturating_sub(self.libraries.len());
+        self.library_order.retain(|p| {
+            let drop = gone > 0 && is_here(p) && !self.libraries.contains(p);
+            gone -= usize::from(drop);
+            !drop
+        });
+        let mut own = self.libraries.iter();
+        for place in self.library_order.iter_mut().filter(|p| is_here(p)) {
+            if let Some(next) = own.next() {
+                place.clone_from(next);
+            }
+        }
+        self.library_order.extend(own.cloned());
     }
 
     /// The libraries on the list, in order, with their ids and looks: what `library.listChanged` is about.
@@ -272,6 +288,7 @@ fn read_config(dir: &Path) -> std::io::Result<AppConfig> {
     if let Some(base) = crate::core::system::app_dirs::portable() {
         map_paths(&mut c, |p| crate::core::system::app_dirs::resolve(base, p));
     }
+    c.settle_order();
     Ok(c)
 }
 
