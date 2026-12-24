@@ -1,12 +1,12 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import Popover from 'openvue/popover'
 import { S } from '../app/state.js'
 import { edit } from './edits.js'
 import { selectAll, stopPicking } from './selection.js'
 import { openPicker } from '../tags/tags.js'
-import { cycleInspector } from '../layout/arrangement.js'
-import { swiped } from '../shared/touch.js'
+import { cycleInspector, letGoInspector, pulled, pullInspector } from '../layout/arrangement.js'
+import { STILL_PX, swiped } from '../shared/touch.js'
 import { t } from '../shared/i18n.js'
 import AppIcon from '../shared/AppIcon.vue'
 import AppRating from '../shared/AppRating.vue'
@@ -32,20 +32,27 @@ function setRating(n) {
   edit.rating(ids(), n ?? 0)
 }
 
+const bar = ref()
 let from = null
 function down(e) {
   if (S.phone && e.pointerType !== 'mouse') from = { id: e.pointerId, y: e.clientY, at: e.timeStamp }
 }
+function move(e) {
+  if (e.pointerId !== from?.id) return
+  const up = from.y - e.clientY
+  if (pulled.value != null || up > STILL_PX) pullInspector(bar.value.offsetHeight + Math.max(0, up))
+}
 function up(e) {
   if (e.pointerId !== from?.id) return
   const dy = e.clientY - from.y
-  if (dy < 0 && swiped(dy, e.timeStamp - from.at)) S.drawer = 'inspector'
+  letGoInspector(dy < 0 && e.type === 'pointerup' && swiped(dy, e.timeStamp - from.at))
   from = null
 }
+onBeforeUnmount(() => from && letGoInspector(false))
 </script>
 
 <template>
-  <div class="picked" :class="{ pull: S.phone }" role="toolbar" @pointerdown="down" @pointerup="up" @pointercancel="from = null">
+  <div ref="bar" class="picked" :class="{ pull: S.phone }" role="toolbar" @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="up">
     <button v-if="S.phone" class="grip" :aria-label="$t('layout.tips.showInspector')" @click="cycleInspector"><i /></button>
     <button v-if="!inTrash" class="icon-btn" :aria-label="$t('library.menu.items.trash')" @click="edit.trash(ids(), true)"><AppIcon name="trash" :size="20" /></button>
     <span v-if="!S.phone && S.picking === 'many'" class="n" :aria-label="$t('library.picking.count', { count: S.selected.length })">{{ S.selected.length.toLocaleString() }}</span>

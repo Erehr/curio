@@ -1,13 +1,11 @@
-// Fingers on an opened picture, video or song: two zoom a picture and one moves it while it is larger than the stage; otherwise a swipe goes to the next or previous item, down closes and up shows the Inspector on a phone, all once the finger lifts and with nothing going along with it.
+// Fingers on an opened picture, video or song: two zoom a picture and one moves it while it is larger than the stage; otherwise a swipe goes to the next or previous item once the finger lifts, with nothing going along with it, and on a phone one pulls the Inspector up.
 import { computed, onBeforeUnmount } from 'vue'
 import { S } from '../app/state.js'
-import { swiped } from '../shared/touch.js'
-import { V, atFit, closeViewer, fit, isPicture, isPlayer, overflows, panTo, step, zoomAround, zoomFromPercent } from './viewerControls.js'
+import { letGoInspector, pullInspector } from '../layout/arrangement.js'
+import { DOUBLE_TAP_MS, STILL_PX, swiped } from '../shared/touch.js'
+import { V, atFit, fit, isPicture, isPlayer, overflows, panTo, step, zoomAround, zoomFromPercent } from './viewerControls.js'
 
-const STILL_PX = 10
 const TAP_MS = 300
-// from one lift to the next
-const DOUBLE_MS = 350
 const DOUBLE_ZOOM = 2.5
 
 /** `fromMiddle({ clientX, clientY })`: a point of the screen measured from the middle of the stage. */
@@ -40,6 +38,7 @@ export function useFingers({ fromMiddle }) {
       window.addEventListener('pointerup', up)
       window.addEventListener('pointercancel', up)
     } else {
+      if (mode === 'up') letGoInspector(false)
       mode = 'pinch'
       last = spread()
     }
@@ -62,9 +61,10 @@ export function useFingers({ fromMiddle }) {
     const dy = p.y - start.y
     if (!mode) {
       if (Math.hypot(dx, dy) < STILL_PX) return
-      mode = isPicture.value && overflows() ? 'pan' : S.itemWindow ? 'none' : Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'
+      mode = isPicture.value && overflows() ? 'pan' : S.itemWindow ? 'none' : Math.abs(dx) > Math.abs(dy) ? 'x' : S.phone && dy < 0 ? 'up' : 'none'
     }
     if (mode === 'pan') panTo({ x: start.pan.x + dx, y: start.pan.y + dy })
+    else if (mode === 'up') pullInspector(Math.max(0, -dy))
   }
   function up(e) {
     const p = points.get(e.pointerId)
@@ -72,19 +72,16 @@ export function useFingers({ fromMiddle }) {
     // the finger left after a pinch goes on moving the picture
     if (points.size) return begin([...points.values()][0], 'pan')
     release()
-    if (e.type !== 'pointerup') return
-    const d = mode === 'x' ? p.x - start.x : p.y - start.y
-    const ms = performance.now() - start.at
-    if (!mode && ms < TAP_MS) return tap(e)
-    if ((mode !== 'x' && mode !== 'y') || !swiped(d, ms)) return
-    if (mode === 'x') step(d < 0 ? 1 : -1)
-    else if (d > 0) closeViewer()
-    else if (S.phone) S.drawer = 'inspector'
+    const lifted = e.type === 'pointerup'
+    const [dx, dy, ms] = [p.x - start.x, p.y - start.y, performance.now() - start.at]
+    if (mode === 'up') letGoInspector(lifted && dy < 0 && swiped(dy, ms))
+    else if (mode === 'x' && lifted && swiped(dx, ms)) step(dx < 0 ? 1 : -1)
+    else if (!mode && lifted && ms < TAP_MS) tap(e)
   }
   // a second tap soon after zooms there, or fits the picture again
   function tap(e) {
     if (!isPicture.value) return
-    const twice = tapped && e.timeStamp - tapped.at < DOUBLE_MS && Math.hypot(e.clientX - tapped.x, e.clientY - tapped.y) < 40
+    const twice = tapped && e.timeStamp - tapped.at < DOUBLE_TAP_MS && Math.hypot(e.clientX - tapped.x, e.clientY - tapped.y) < 40
     tapped = twice ? null : { x: e.clientX, y: e.clientY, at: e.timeStamp }
     if (!twice) return
     if (!atFit.value && overflows()) fit()
@@ -99,6 +96,7 @@ export function useFingers({ fromMiddle }) {
   }
   /** Lets go of everything, as when a finger held down opens the menu. */
   function drop() {
+    if (mode === 'up' && points.size) letGoInspector(false)
     points.clear()
     release()
   }

@@ -1,6 +1,7 @@
 // A finger held still opens what a right click does. Android's browsers say so themselves, Windows only as the finger lifts and iOS never: there Curio says it.
 const HOLD_MS = 520
-const STILL_PX = 10
+/** A finger that went no further than this stands still. */
+export const STILL_PX = 10
 // a click may still follow the finger that was held
 const AFTER_MS = 400
 

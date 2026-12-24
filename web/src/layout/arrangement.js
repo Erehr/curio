@@ -405,6 +405,18 @@ export function watchWindowShape() {
   window.addEventListener('resize', check)
 }
 
+/** How far a finger has pulled the Inspector up from the bottom of a phone's screen, in px; null while none does. */
+export const pulled = ref(null)
+/** Has it go with the finger. On a phone held sideways it comes from the side, once the finger lifts. */
+export function pullInspector(px) {
+  if (window.innerWidth < window.innerHeight) pulled.value = px
+}
+/** The finger let go of it, far enough for it to stay or not. */
+export function letGoInspector(stays) {
+  if (stays) S.drawer = 'inspector'
+  pulled.value = null
+}
+
 const savedPanels = {}
 const toggleDrawer = (name) => (S.drawer = S.drawer === name ? null : name)
 
