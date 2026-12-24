@@ -12,12 +12,19 @@ import { indexOf, requestSearch, searched } from './results.js'
 const PLACE = 'curio.place'
 const WITH_UID = { folder: 'folders', smart: 'smart' }
 
+/** The item shown nearest to the middle of the window, which may be the gap between two. */
+function inTheMiddle() {
+  const [x, y] = [innerWidth / 2, innerHeight / 2]
+  const away = (r) => Math.hypot(Math.max(r.left - x, x - r.right, 0), Math.max(r.top - y, y - r.bottom, 0))
+  const all = [...document.querySelectorAll('[data-item]')].map((el) => ({ id: Number(el.dataset.item), away: away(el.getBoundingClientRect()) }))
+  return all.reduce((best, one) => (best && best.away <= one.away ? best : one), null)?.id
+}
+
 /** Notes what the window shows, for a page that starts anew on the same library, or in `storage` for an app that is begun again. Its ids may mean other items then, so by those that stay. */
 export function notePlace(storage = sessionStorage) {
   const { kind, id, ids } = S.scope
   const uid = S.sidebar[WITH_UID[kind]]?.find((x) => x.id === id)?.uid
-  const middle = document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.closest('[data-item]')
-  const item = S.items.get(S.viewer?.id ?? Number(middle?.dataset.item))?.uid
+  const item = S.items.get(S.viewer?.id ?? inTheMiddle())?.uid
   storage.setItem(PLACE, JSON.stringify({ library: S.startup.current, scope: uid || (!id && !ids) ? { kind, uid } : null, search: S.search, filters: S.filters, item, open: !!S.viewer }))
 }
 /** What `notePlace` noted of this library, once. */
