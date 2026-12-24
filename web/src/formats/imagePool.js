@@ -2,7 +2,7 @@
 // which is what makes stepping to the next item instant: the items on both sides, most recent kept.
 import { ensureItems } from '../library/results.js'
 import { S } from '../app/state.js'
-import { fitBox, imageUrlFor, isRaw, isSvg, kindOf, neededPixels, svgFgHex } from './index.js'
+import { fitBox, imageUrlFor, isRaw, isSvg, kindOf, neededPixels, svgFgHex, thumbOf } from './index.js'
 
 const KEEP = 16
 const pool = new Map()
@@ -112,6 +112,8 @@ export function preloadAround(index, areaW, areaH, ids = S.results.ids) {
       missing = true
       continue
     }
+    // the player shows it until the video plays
+    if (item.opening) loadImage(thumbOf(item)).catch(() => {})
     if (kindOf(item) !== 'image') continue
     const box = fitBox(item, areaW, areaH, null, item.rotation || 0)
     if (!box) continue
