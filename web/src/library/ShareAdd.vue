@@ -6,6 +6,7 @@ import Select from 'openvue/select'
 import { S } from '../app/state.js'
 import { openPicker } from '../tags/tags.js'
 import AppIcon from '../shared/AppIcon.vue'
+import LibraryName from './LibraryName.vue'
 import { fmtSize } from './itemSelectors.js'
 import { dropShare, linksIn, saveShared, sendShared, shareLater } from './shares.js'
 
@@ -47,9 +48,10 @@ async function add() {
     <template v-if="files.length && library">
       <div class="label">{{ $t('sidebar.library') }}</div>
       <Select v-if="libraries.length > 1" :modelValue="library.path" :options="libraries" optionLabel="name" optionValue="path" fluid :aria-label="$t('sidebar.library')" @update:modelValue="(v) => (share.library = v)">
-        <template #option="{ option }"><span class="row choice"><AppIcon :name="option.icon || 'books'" :size="17" :style="{ color: option.color || undefined }" /><span class="grow ellipsis">{{ option.name }}</span><span class="faint ellipsis">{{ option.computer?.name }}</span></span></template>
+        <template #value><LibraryName :library="library" /></template>
+        <template #option="{ option }"><LibraryName :library="option" /></template>
       </Select>
-      <div v-else class="row choice"><AppIcon :name="library.icon || 'books'" :size="17" :style="{ color: library.color || undefined }" /><span class="grow ellipsis">{{ library.name }}</span></div>
+      <LibraryName v-else :library="library" />
     </template>
 
     <template v-if="here">
@@ -74,7 +76,6 @@ async function add() {
 .what { display: flex; flex-direction: column; gap: calc(0.42rem * var(--g)); }
 .link { overflow-wrap: anywhere; }
 .row { gap: calc(0.7rem * var(--g)); }
-.choice { min-width: 0; width: 100%; }
 .label { margin: calc(1.12rem * var(--g)) 0 calc(0.35rem * var(--g)); }
 .folder { min-width: 0; justify-content: flex-start; }
 .about { margin: calc(1.12rem * var(--g)) 0 0; }

@@ -16,6 +16,7 @@ import AppGroupedSelect from '../shared/AppGroupedSelect.vue'
 import AppIcon from '../shared/AppIcon.vue'
 import { t } from '../shared/i18n.js'
 import { autoTransferOp, transferable } from './autoTransfer.js'
+import LibraryName from './LibraryName.vue'
 
 // One Auto-Transfer, a new one or one of the list; `saved` in it hears the list as it is then.
 const asked = S.dialogs.autoTransfer
@@ -135,13 +136,15 @@ async function save() {
       <Message v-if="problem" severity="error" class="note">{{ problem }}</Message>
       <div class="label first">{{ $t('settings.autoTransfer.from') }}</div>
       <Select :modelValue="at(e.from.path)?.path" :options="libraries" optionLabel="name" optionValue="path" fluid :placeholder="missing(e.from)" :aria-label="$t('settings.autoTransfer.from')" @update:modelValue="chooseFrom">
-        <template #option="{ option }"><span class="row choice"><AppIcon :name="option.icon || 'books'" :size="17" :style="{ color: option.color || undefined }" /><span class="grow ellipsis">{{ option.name }}</span><span class="faint ellipsis">{{ option.computer?.name }}</span></span></template>
+        <template #value="{ value, placeholder }"><LibraryName v-if="value" :library="at(value)" /><template v-else>{{ placeholder }}</template></template>
+        <template #option="{ option }"><LibraryName :library="option" /></template>
       </Select>
       <AppGroupedSelect v-model="what" :items="everything" :groups="groups" :placeholder="placeholder" :disabled="!source" :showGroupHint="false" fluid class="under" :ariaLabel="$t('settings.autoTransfer.what.label')" />
 
       <div class="label">{{ $t('settings.autoTransfer.to') }}</div>
       <Select :modelValue="at(e.to.path)?.path" :options="targets" optionLabel="name" optionValue="path" fluid :placeholder="missing(e.to)" :aria-label="$t('settings.autoTransfer.to')" @update:modelValue="chooseTo">
-        <template #option="{ option }"><span class="row choice"><AppIcon :name="option.icon || 'books'" :size="17" :style="{ color: option.color || undefined }" /><span class="grow ellipsis">{{ option.name }}</span><span class="faint ellipsis">{{ option.computer?.name }}</span></span></template>
+        <template #value="{ value, placeholder }"><LibraryName v-if="value" :library="at(value)" /><template v-else>{{ placeholder }}</template></template>
+        <template #option="{ option }"><LibraryName :library="option" /></template>
       </Select>
       <div class="row under">
         <Button class="grow pick" severity="secondary" outlined :disabled="!target" @click="pickFolder"><AppIcon :name="e.into ? folder?.icon || 'folder' : 'inbox'" :size="17" :style="{ color: folder?.color || undefined }" /><span class="ellipsis">{{ e.into ? folder?.name || e.into.name : $t('library.share.noFolder') }}</span></Button>
@@ -176,7 +179,6 @@ async function save() {
 .note { margin-bottom: calc(0.84rem * var(--g)); }
 .about { margin: 0; color: var(--text-muted); }
 .row { gap: calc(0.7rem * var(--g)); }
-.choice { min-width: 0; width: 100%; }
 .label { margin: calc(1.12rem * var(--g)) 0 calc(0.35rem * var(--g)); }
 .label.first { margin-top: 0; }
 .under { margin-top: calc(0.49rem * var(--g)); }

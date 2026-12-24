@@ -45,7 +45,7 @@ function remove(e) {
 }
 
 const number = (n) => n.toLocaleString()
-const placeOf = (library, inside) => [library.name, inside].filter(Boolean).join(' › ')
+const placeOf = (library, inside) => [S.libraries.find((l) => l.path === library.path)?.computer?.name, library.name, inside].filter(Boolean).join(' › ')
 const ICONS = { all: 'books', folder: 'folder', location: 'folder-share', smart: 'layout-grid' }
 const does = (e) => [
   e.moving ? t('settings.autoTransfer.move') : t('settings.autoTransfer.copy'),
