@@ -10,7 +10,7 @@ use serde_json::json;
 
 use crate::core::db::{fold_path, Db, DbResult};
 use crate::core::export::transfer_json;
-use crate::core::import::transfer::{build_items, copy_item, disagrees, homeless, item_folders, keep_views, part_disagrees, paths_below, trees, Comes, FolderMap, Kept, TransferFolder, TransferItem};
+use crate::core::import::transfer::{build_items, copy_item, disagrees, homeless, item_folders, keep_views, look_of_part, part_disagrees, paths_below, trees, Comes, FolderMap, Kept, TransferFolder, TransferItem};
 use crate::core::import::{apply_transferred_thumb, fill_incoming, is_number, load_transferred_thumb};
 use crate::core::library::paths::LibraryPaths;
 use crate::core::model::AssetId;
@@ -35,7 +35,7 @@ pub struct Parcel {
     pub stamp: String,
     /// Its paths are empty.
     pub item: TransferItem,
-    /// Its file, those grouped into it in their order, and its thumbnail when it has one.
+    /// Its file, those grouped into it in their order, its thumbnail when it has one, and the pictures chosen for those grouped into it.
     pub files: Vec<Content>,
 }
 
@@ -60,19 +60,20 @@ pub struct ListedFolder {
 
 /// The files of a packed item, in the order of `Parcel::files`.
 pub fn files_of(item: &TransferItem) -> Vec<PathBuf> {
-    let thumb = item.meta["thumb_path"].as_str().map(PathBuf::from);
-    std::iter::once(&item.path).chain(item.members.iter().map(|m| &m.path)).cloned().chain(thumb).collect()
+    let picture = |meta: &serde_json::Value| meta["thumb_path"].as_str().map(PathBuf::from);
+    let own = std::iter::once(&item.path).chain(item.members.iter().map(|m| &m.path)).cloned();
+    own.chain(picture(&item.meta)).chain(item.members.iter().filter_map(|m| picture(m.thumb.as_ref()?))).collect()
 }
 
 /// The file `n` of an item as its parcel numbers them.
 pub fn file_at(db: &Db, paths: &LibraryPaths, id: AssetId, n: usize) -> DbResult<Option<PathBuf>> {
-    let members = db.members_of(id)?;
-    Ok(match n.checked_sub(1) {
-        None => db.abs_path(id),
-        Some(m) if m < members.len() => db.abs_path(members[m].id),
-        Some(m) if m == members.len() => db.asset(id)?.and_then(|a| transfer_json(db, Some(paths), &[a]).pop()).and_then(|(_, meta)| meta["thumb_path"].as_str().map(PathBuf::from)),
-        Some(_) => None,
-    })
+    let own = db.with_members(&[id])?;
+    if let Some(&file) = own.get(n) {
+        return Ok(db.abs_path(file));
+    }
+    let thumb = db.asset(id)?.and_then(|a| transfer_json(db, Some(paths), &[a]).pop()).and_then(|(_, meta)| meta["thumb_path"].as_str().map(PathBuf::from));
+    let chosen = own[1..].iter().filter_map(|m| chosen_thumb(db, paths, *m).ok().filter(|p| p.is_file()));
+    Ok(thumb.into_iter().chain(chosen).nth(n - own.len()))
 }
 
 /// The picture chosen for a folder.
@@ -98,11 +99,16 @@ pub fn seal(stamp: String, mut item: TransferItem) -> std::io::Result<Parcel> {
     let files = files_of(&item).iter().map(read).collect::<std::io::Result<_>>()?;
     item.path = PathBuf::new();
     item.members.iter_mut().for_each(|m| m.path = PathBuf::new());
-    if let Some(meta) = item.meta.as_object_mut() {
+    for meta in std::iter::once(&mut item.meta).chain(item.members.iter_mut().filter_map(|m| m.thumb.as_mut())).filter_map(serde_json::Value::as_object_mut) {
         meta.remove("path");
         meta.remove("thumb_path");
     }
     Ok(Parcel { stamp, item, files })
+}
+
+/// Whether a file has this content, for which it is read.
+fn is(path: &Path, c: &Content) -> bool {
+    std::fs::metadata(path).is_ok_and(|m| m.len() == c.size) && filesystem::content_hash(path).is_ok_and(|h| h == c.hash)
 }
 
 /// The items `ids`, or all in the folders `roots`, and those folders.
@@ -130,12 +136,22 @@ pub fn list(db: &Db, paths: &LibraryPaths, ids: Option<Vec<AssetId>>, roots: &[i
 impl Parcel {
     /// Whether it says as many files as it names, so that each has its place.
     pub fn is_sound(&self) -> bool {
-        let named = 1 + self.item.members.len();
-        self.files.len() == named || (self.files.len() == named + 1 && self.files[named].size <= MOST_THUMB)
+        let (own, chosen) = (self.own(), self.chosen());
+        (own + chosen..=own + chosen + 1).contains(&self.files.len()) && self.files[own..].iter().all(|c| c.size <= MOST_THUMB)
+    }
+
+    /// How many of its files are the item's and those grouped into it.
+    pub fn own(&self) -> usize {
+        1 + self.item.members.len()
+    }
+
+    /// How many pictures come that were chosen for files grouped into it, which are the last ones.
+    fn chosen(&self) -> usize {
+        self.item.members.iter().filter(|m| m.thumb.is_some()).count()
     }
 
     fn has_thumb(&self) -> bool {
-        self.files.len() > 1 + self.item.members.len()
+        self.files.len() > self.own() + self.chosen()
     }
 
     /// The item with its files as they lie here. Nothing it says of paths itself counts: it came from another computer.
@@ -148,7 +164,12 @@ impl Parcel {
             inside(&mut m.state.folders);
         }
         inside(&mut item.folders);
-        item.meta["thumb_path"] = if self.has_thumb() { json!(files.last()) } else { serde_json::Value::Null };
+        item.meta["thumb_path"] = if self.has_thumb() { json!(files[self.own()]) } else { serde_json::Value::Null };
+        for (thumb, path) in item.members.iter_mut().filter_map(|m| m.thumb.as_mut()).zip(&files[files.len() - self.chosen()..]) {
+            *thumb = thumb.as_object().map_or(json!({}), |t| json!(t));
+            thumb["thumb_path"] = json!(path);
+            thumb["thumb_custom"] = json!(true);
+        }
         item
     }
 }
@@ -159,7 +180,7 @@ const MOST_THUMB: u64 = 64 << 20;
 /// An item of this library beside a parcel.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Twin {
-    /// Has the same files; `parts` are those grouped into it, in the parcel's order. With `lacks_thumb` a picture was chosen for the parcel's and none for this one, so its bytes have to come.
+    /// Has the same files; `parts` are those grouped into it, in the parcel's order. With `lacks_thumb` a picture was chosen for the parcel's, or for one of those files, and none for this one, so the bytes have to come.
     Same { id: AssetId, parts: Vec<AssetId>, lacks_thumb: bool },
     /// Has the parcel's id, and other files by now.
     Other,
@@ -172,17 +193,19 @@ fn chosen_thumb(db: &Db, paths: &LibraryPaths, id: AssetId) -> DbResult<PathBuf>
 
 /// The item `id` when it has these files.
 fn with_files(db: &Db, paths: &LibraryPaths, id: AssetId, parcel: &Parcel) -> DbResult<Option<Twin>> {
-    let same = |id: AssetId, c: &Content| db.abs_path(id).is_some_and(|p| std::fs::metadata(&p).is_ok_and(|m| m.len() == c.size) && filesystem::content_hash(&p).is_ok_and(|h| h == c.hash));
+    let same = |id: AssetId, c: &Content| db.abs_path(id).is_some_and(|p| is(&p, c));
     let mut have = db.members_of(id)?;
     if have.len() != parcel.item.members.len() || !same(id, &parcel.files[0]) {
         return Ok(None);
     }
     let mut parts = vec![];
+    let mut lacks_thumb = parcel.has_thumb() && parcel.item.meta["thumb_custom"] == true && !chosen_thumb(db, paths, id)?.is_file();
     for (m, c) in parcel.item.members.iter().zip(&parcel.files[1..]) {
         let Some(at) = have.iter().position(|p| p.role == m.role && p.size as u64 == c.size && same(p.id, c)) else { return Ok(None) };
-        parts.push(have.remove(at).id);
+        let part = have.remove(at).id;
+        lacks_thumb |= m.thumb.is_some() && !chosen_thumb(db, paths, part)?.is_file();
+        parts.push(part);
     }
-    let lacks_thumb = parcel.has_thumb() && parcel.item.meta["thumb_custom"] == true && !chosen_thumb(db, paths, id)?.is_file();
     Ok(Some(Twin::Same { id, parts, lacks_thumb }))
 }
 
@@ -260,22 +283,34 @@ pub fn receive(db: &mut Db, paths: &LibraryPaths, parcel: &Parcel, files: &[Path
         }
         item.folders.iter_mut().chain(item.members.iter_mut().flat_map(|m| &mut m.state.folders)).for_each(|f| drop(f.splice(0..0, path.iter().cloned())));
     }
-    if let Some(Twin::Same { id, .. }) = &how.twin {
+    if let Some(Twin::Same { id, parts, .. }) = &how.twin {
         // the same picture is there, so its bytes may not have come
-        let chosen = chosen_thumb(db, paths, *id)?;
-        if parcel.has_thumb() && parcel.files.last().is_some_and(|c| filesystem::content_hash(&chosen).is_ok_and(|h| h == c.hash)) {
-            item.meta["thumb_path"] = json!(chosen);
+        let there = |id: AssetId, c: &Content, meta: &mut serde_json::Value| -> DbResult<()> {
+            let chosen = chosen_thumb(db, paths, id)?;
+            if is(&chosen, c) {
+                meta["thumb_path"] = json!(chosen);
+            }
+            Ok(())
+        };
+        if parcel.has_thumb() {
+            there(*id, &parcel.files[parcel.own()], &mut item.meta)?;
+        }
+        for ((thumb, &part), c) in item.members.iter_mut().zip(parts).filter_map(|(m, part)| Some((m.thumb.as_mut()?, part))).zip(&parcel.files[parcel.files.len() - parcel.chosen()..]) {
+            there(part, c, thumb)?;
         }
     }
     let known = match how.twin {
         Some(Twin::Other) => return kept("exists", vec![]),
-        Some(Twin::Same { id, parts, .. }) if disagrees(db, paths, id, &item.meta, &item.views)? || others(db, &parts, &item)? => return kept("exists", vec![]),
+        Some(Twin::Same { id, parts, .. }) if disagrees(db, paths, id, &item.meta, &item.views)? || others(db, paths, &parts, &item)? => return kept("exists", vec![]),
         same => same,
     };
     let to = item_folders(db, &mut FolderMap::new(), &item)?;
     let done = match known {
         Some(Twin::Same { id, parts, lacks_thumb }) => {
-            let thumb = load_transferred_thumb(&item.meta).filter(|t| t.custom && lacks_thumb);
+            // lacking one of the pictures says nothing of the others
+            let had = chosen_thumb(db, paths, id)?.is_file();
+            let thumb = load_transferred_thumb(&item.meta).filter(|t| t.custom && lacks_thumb && !had);
+            let pictures: Vec<_> = item.members.iter().map(|m| m.thumb.as_ref().filter(|_| lacks_thumb).and_then(load_transferred_thumb)).collect();
             db.in_tx(|db| {
                 fill_incoming(db, id, &item.meta)?;
                 if let Some(t) = &thumb {
@@ -285,7 +320,8 @@ pub fn receive(db: &mut Db, paths: &LibraryPaths, parcel: &Parcel, files: &[Path
                 for &folder in &to.folders {
                     db.add_to_folder(&[id], folder)?;
                 }
-                for ((m, folders), &part) in item.members.iter().zip(&to.parts).zip(&parts) {
+                for (((m, folders), &part), picture) in item.members.iter().zip(&to.parts).zip(&parts).zip(&pictures) {
+                    look_of_part(db, paths, part, m, picture.as_ref())?;
                     db.give_part(part, &m.state, folders)?;
                     keep_views(db, part, &m.views)?;
                 }
@@ -309,9 +345,9 @@ pub fn receive(db: &mut Db, paths: &LibraryPaths, parcel: &Parcel, files: &[Path
 }
 
 /// Whether one of the files grouped into an item here has something else than the one that comes.
-fn others(db: &Db, parts: &[AssetId], item: &TransferItem) -> DbResult<bool> {
+fn others(db: &Db, paths: &LibraryPaths, parts: &[AssetId], item: &TransferItem) -> DbResult<bool> {
     for (&part, m) in parts.iter().zip(&item.members) {
-        if part_disagrees(db, part, m)? {
+        if part_disagrees(db, paths, part, m)? {
             return Ok(true);
         }
     }

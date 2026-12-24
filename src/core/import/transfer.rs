@@ -53,6 +53,11 @@ pub struct TransferMember {
     pub state: PartState,
     #[serde(default)]
     pub views: BTreeMap<String, serde_json::Value>,
+    #[serde(default)]
+    pub rotation: i64,
+    /// The picture chosen for it, as `load_transferred_thumb` takes it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thumb: Option<serde_json::Value>,
 }
 
 /// Where the built-in viewers keep bookmarks, reading positions and camera angles. What plugins keep can hold numbers of the library it came from, so it stays behind.
@@ -305,6 +310,20 @@ fn views_of(db: &Db, id: AssetId) -> DbResult<BTreeMap<String, serde_json::Value
     Ok(out)
 }
 
+/// The picture chosen for a file grouped into an item, with what is known of it; one drawn from the file is drawn again.
+fn chosen_for(db: &Db, paths: &LibraryPaths, id: AssetId) -> DbResult<Option<serde_json::Value>> {
+    let Some((_, meta)) = db.asset(id)?.and_then(|a| transfer_json(db, Some(paths), &[a]).pop()) else { return Ok(None) };
+    let keys = ["thumb_path", "thumb_custom", "width", "height", "aspect", "duration", "palette", "look"];
+    Ok((meta["thumb_custom"] == true).then(|| keys.into_iter().filter_map(|k| Some((k.to_string(), meta.get(k)?.clone()))).collect()))
+}
+
+/// Whether the picture chosen for the item here is another than the one that comes with `meta`.
+fn other_picture(db: &Db, paths: &LibraryPaths, id: AssetId, meta: &serde_json::Value) -> DbResult<bool> {
+    let Some(a) = db.asset(id)?.filter(|_| meta["thumb_custom"] == true) else { return Ok(false) };
+    let chosen = std::fs::read(thumbs::artwork_path(&paths.artwork, &a.uid)).ok();
+    Ok(chosen.is_some_and(|have| meta["thumb_path"].as_str().and_then(|p| std::fs::read(p).ok()).is_none_or(|new| new != have)))
+}
+
 pub(super) fn build_items(db: &Db, paths: &LibraryPaths, ids: &[AssetId], folders_map: Option<&HashMap<AssetId, Vec<Vec<String>>>>, paths_by_folder: &HashMap<i64, Vec<String>>) -> Result<(Vec<Sent>, Vec<TransferItem>), Said> {
     if ids.is_empty() {
         return Ok((Vec::new(), Vec::new()));
@@ -326,7 +345,8 @@ pub(super) fn build_items(db: &Db, paths: &LibraryPaths, ids: &[AssetId], folder
             };
             let state = db.part_state(p.id, paths_by_folder).map_err(Said::from)?;
             let views = views_of(db, p.id).map_err(Said::from)?;
-            members.push(TransferMember { path: mp, name: p.name, role: p.role, rule: p.rule, suffix: p.suffix, cover: p.cover, state, views });
+            let (rotation, thumb) = (db.rotation(p.id), chosen_for(db, paths, p.id).map_err(Said::from)?);
+            members.push(TransferMember { path: mp, name: p.name, role: p.role, rule: p.rule, suffix: p.suffix, cover: p.cover, state, views, rotation, thumb });
         }
         let folders = folders_map.and_then(|m| m.get(&a.id).cloned()).unwrap_or_default();
         let views = views_of(db, a.id).map_err(Said::from)?;
@@ -386,12 +406,15 @@ pub(super) fn disagrees(db: &Db, paths: &LibraryPaths, id: AssetId, meta: &serde
     if views.iter().any(|(k, v)| mine.get(k).is_some_and(|have| have != v)) {
         return Ok(true);
     }
-    let chosen = std::fs::read(thumbs::artwork_path(&paths.artwork, &a.uid)).ok();
-    Ok(meta["thumb_custom"] == true && chosen.is_some_and(|have| meta["thumb_path"].as_str().and_then(|p| std::fs::read(p).ok()).is_none_or(|new| new != have)))
+    other_picture(db, paths, id, meta)
 }
 
-/// Whether a file grouped into the same item here already gets something else back when split off, or has another place or view of its own.
-pub(super) fn part_disagrees(db: &Db, id: AssetId, m: &TransferMember) -> DbResult<bool> {
+/// Whether a file grouped into the same item here already gets something else back when split off, or has another place, view, turn or picture of its own.
+pub(super) fn part_disagrees(db: &Db, paths: &LibraryPaths, id: AssetId, m: &TransferMember) -> DbResult<bool> {
+    let turned = db.rotation(id);
+    if (turned != 0 && m.rotation != 0 && turned != m.rotation) || other_picture(db, paths, id, m.thumb.as_ref().unwrap_or(&serde_json::Value::Null))? {
+        return Ok(true);
+    }
     let here = db.part_state(id, &HashMap::new())?;
     let text = |have: &str, new: &str| !have.is_empty() && !new.is_empty() && have != new;
     if text(&here.annotation, &m.state.annotation) || text(&here.url, &m.state.url) || (here.rating != 0 && m.state.rating != 0 && here.rating != m.state.rating) {
@@ -427,13 +450,14 @@ fn taken(db: &Db, paths: &LibraryPaths, item: &TransferItem) -> DbResult<bool> {
             return Ok(true);
         }
         if grouped_here {
-            if part_disagrees(db, id, m)? {
+            if part_disagrees(db, paths, id, m)? {
                 return Ok(true);
             }
         } else {
             let fields: serde_json::Map<String, serde_json::Value> = m.state.values.iter().map(|(k, v)| (k.clone(), if let [one] = v.values.as_slice() { one.clone() } else { serde_json::json!(v.values) })).collect();
             let manual: Vec<&String> = m.state.values.keys().collect();
-            let meta = serde_json::json!({ "rating": m.state.rating, "annotation": m.state.annotation, "source_url": m.state.url, "manual": manual, "fields": fields });
+            let (custom, picture) = m.thumb.as_ref().map_or((false, None), |t| (true, t["thumb_path"].as_str()));
+            let meta = serde_json::json!({ "rating": m.state.rating, "annotation": m.state.annotation, "source_url": m.state.url, "rotation": m.rotation, "thumb_custom": custom, "thumb_path": picture, "manual": manual, "fields": fields });
             if ((solo || split_here) && m.rule != "user") || disagrees(db, paths, id, &meta, &m.views)? {
                 return Ok(true);
             }
@@ -602,12 +626,27 @@ impl Comes<'_> {
     }
 }
 
+/// The pictures chosen for the files grouped into an item, read before anything of it is made.
+fn part_thumbs(item: &TransferItem) -> DbResult<Vec<Option<TransferredThumb>>> {
+    item.members.iter().map(|m| m.thumb.as_ref().map(|t| load_transferred_thumb(t).ok_or_else(|| format!("Couldn't read the thumbnail chosen for {}", m.name))).transpose()).collect()
+}
+
+/// Gives a grouped file the turn and the picture that came with it, where it has none here.
+pub(super) fn look_of_part(db: &Db, paths: &LibraryPaths, id: AssetId, m: &TransferMember, thumb: Option<&TransferredThumb>) -> DbResult<()> {
+    if m.rotation != 0 && db.rotation(id) == 0 {
+        db.set_rotation(&[id], m.rotation)?;
+    }
+    let had = db.asset(id)?.is_some_and(|a| thumbs::artwork_path(&paths.artwork, &a.uid).is_file());
+    thumb.filter(|_| !had).map_or(Ok(()), |t| apply_transferred_thumb(db, paths, id, t))
+}
+
 /// The item and the files grouped into it brought into the store. One that stops halfway is taken back.
 pub(super) fn copy_item(db: &mut Db, paths: &LibraryPaths, item: &TransferItem, to: &Home, comes: Comes, style: SuffixStyle) -> DbResult<AssetId> {
     let thumb = load_transferred_thumb(&item.meta);
     if item.meta["thumb_custom"] == true && thumb.is_none() {
         return Err("Couldn't read the thumbnail chosen for it".into());
     }
+    let pictures = part_thumbs(item)?;
     let id = comes.bring(db, paths, 0, &item.path, &item.name, to.folders.first().copied(), style, thumb.as_ref())?;
     let mut made = vec![id];
     let rest = (|| {
@@ -623,7 +662,7 @@ pub(super) fn copy_item(db: &mut Db, paths: &LibraryPaths, item: &TransferItem, 
             return Ok(());
         }
         let actual_name: String = db.conn.query_row("SELECT name FROM assets WHERE id = ?", [id], |r| r.get(0)).map_err(|e| e.to_string())?;
-        for (n, (m, folders)) in item.members.iter().zip(&to.parts).enumerate() {
+        for (n, ((m, folders), picture)) in item.members.iter().zip(&to.parts).zip(&pictures).enumerate() {
             let want = match &m.suffix {
                 Some(s) => format!("{}{s}", crate::core::grouping::companions::stem(&actual_name)),
                 None => m.name.clone(),
@@ -631,6 +670,7 @@ pub(super) fn copy_item(db: &mut Db, paths: &LibraryPaths, item: &TransferItem, 
             let mid = comes.bring(db, paths, n + 1, &m.path, &want, None, style, None)?;
             made.push(mid);
             db.tx(|db| {
+                look_of_part(db, paths, mid, m, picture.as_ref())?;
                 db.group(id, mid, &m.role, &m.rule, m.suffix.as_deref(), m.cover)?;
                 db.give_part(mid, &m.state, folders)?;
                 // one split off later is as little to go back
@@ -658,6 +698,7 @@ fn link_item(db: &mut Db, paths: &LibraryPaths, item: &TransferItem, to: &Home, 
     if item.meta["thumb_custom"] == true && thumb.is_none() {
         return Err("Couldn't read the thumbnail chosen for it".into());
     }
+    let pictures = part_thumbs(item)?;
     let link = |db: &mut Db, path: &PathBuf, name: &str| -> DbResult<AssetId> {
         crate::core::scan::add_loose_files(db, std::slice::from_ref(path), &[])?;
         known_file(db, &db.roots()?, path).ok_or(format!("Couldn't link {name} into the destination library"))
@@ -675,8 +716,9 @@ fn link_item(db: &mut Db, paths: &LibraryPaths, item: &TransferItem, to: &Home, 
     for &fid in &to.folders {
         db.add_to_folder(&[id], fid)?;
     }
-    for (m, folders) in item.members.iter().zip(&to.parts) {
+    for ((m, folders), picture) in item.members.iter().zip(&to.parts).zip(&pictures) {
         let mid = link(db, &m.path, &m.name)?;
+        look_of_part(db, paths, mid, m, picture.as_ref())?;
         let part_of: Option<AssetId> = db.conn.query_row("SELECT part_of FROM assets WHERE id = ?", [mid], |r| r.get(0)).map_err(|e| e.to_string())?;
         if part_of != Some(id) {
             db.group(id, mid, &m.role, &m.rule, m.suffix.as_deref(), m.cover)?;
