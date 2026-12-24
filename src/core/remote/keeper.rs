@@ -433,6 +433,10 @@ impl Copying<'_> {
         self.tell(true, |s| {
             s.phase = phase.into();
             (s.done, s.total, s.bytes, s.bytes_total) = (0, total, 0, bytes_total);
+            // the computer has said by then what there is, so nothing it was waited for holds any more
+            if total > 0 {
+                s.error = None;
+            }
         });
     }
 
@@ -475,7 +479,7 @@ impl Copying<'_> {
         let changed = self.replica.sync(&link, &|done, total| {
             // small changes come and go without a word
             if first || total > 32 << 20 {
-                self.tell(false, |s| (s.phase, s.bytes, s.bytes_total) = ("database".into(), done, total));
+                self.tell(false, |s| (s.phase, s.bytes, s.bytes_total, s.error) = ("database".into(), done, total, None));
             }
             !self.stopped()
         })?;
