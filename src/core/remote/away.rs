@@ -31,7 +31,7 @@ use crate::core::session::calls::{self, Answer, Front};
 use crate::core::session::media::source;
 use crate::core::session::routes;
 use crate::core::session::Session;
-use crate::core::system::logging;
+use crate::core::system::{logging, net};
 
 type R<T> = Result<T, String>;
 
@@ -240,7 +240,7 @@ impl Away {
                 let (mut parts, _) = req.into_parts();
                 match WebSocketUpgrade::from_request_parts(&mut parts, &()).await {
                     Ok(ws) => {
-                        let ready = json!({"kind": "ready", "opened": opened, "copy": self.replica.state().map(|s| s.current)});
+                        let ready = json!({"kind": "ready", "opened": opened, "copy": self.replica.state().map(|s| s.current), "barred": net::kept_off()});
                         let news = self.feed.listen();
                         ws.on_upgrade(move |socket| tell(socket, ready, news, back))
                     }

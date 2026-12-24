@@ -5,18 +5,18 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use base64::prelude::{Engine, BASE64_STANDARD};
-use parking_lot::Mutex;
 use serde_json::{json, Value};
 use tauri::Manager;
 
 use crate::core::api::ApiError;
 use crate::core::library::instance;
 use crate::core::model::now_ms;
+use crate::core::remote::adopt;
 use crate::core::remote::client::{Door, Link, OwnFile};
 use crate::core::remote::computers::{self, ask, Change, Problems};
+use crate::core::remote::copies::{self, Asked};
 use crate::core::remote::kept::Chosen;
-use crate::core::remote::network::{self, Computer, Keep, Place};
-use crate::core::remote::{adopt, copies, keeper, outbox};
+use crate::core::remote::network::{self, Computer, Place};
 use crate::core::system::{app_dirs, clipboard};
 use crate::desktop::app_windows::open_item_page;
 use crate::desktop::libraries::{announce, close_open_library, library_title, OPEN_ELSEWHERE};
@@ -207,85 +207,26 @@ pub(super) async fn network_save(state: tauri::State<'_, AppState>, ids: Vec<i64
     .await
 }
 
-/// The library a command names, by its path in the list, or the one the window is on.
-fn place_of(state: &AppState, path: Option<PathBuf>) -> R<Place> {
-    path.as_deref().map_or_else(|| state.network.lock().clone(), Place::of).filter(|p| network::load().library(p).is_some()).ok_or(network::GONE.into())
-}
-
-/// Copies of libraries of other computers on this one (`core::remote::copies`). `list` says what is kept and how far it is; `set` picks a library's mode, `update` brings its copy up to date now and `make` turns it into a library of this computer.
-/// `size`, `keep`, `release`, `chosen` and `marks` are about what is chosen with Keep offline, and `cache` sets the room for opened files.
-/// `refused` lists the changes made offline that the library didn't take, `settle` decides about some of them (`ids`) and `held` about all that wait, to be made (`mine`) or not.
+/// Copies of libraries of other computers on this one (`copies::Asked`); `make` turns one into a library of this computer.
 #[tauri::command]
 pub(super) async fn network_copy(app: tauri::AppHandle, state: tauri::State<'_, AppState>, op: String, path: Option<PathBuf>, mode: Option<String>, locations: Option<bool>, chosen: Option<Vec<Chosen>>, limit: Option<u64>, ids: Option<Vec<String>>, mine: Option<bool>) -> Result<Value, ApiError> {
-    let place = || place_of(&state, path.clone());
-    let locations = locations == Some(true);
-    let chosen = chosen.unwrap_or_default();
-    match op.as_str() {
-        "list" => return Ok(copies::list()),
-        "cache" => copies::set_cache(limit.unwrap_or(0))?,
-        "size" => {
-            let place = place()?;
-            let link = state.link(network::load().there(&place)?);
-            let everything = mode.as_deref() == Some(Keep::Everything.name());
-            return ask(async move { copies::size_of(&link, place, chosen, everything, locations).await }).await;
-        }
-        "set" => {
-            let (place, keep) = (place()?, Keep::named(&mode.unwrap_or_default()).ok_or("There is no such mode")?);
-            aside(move || keeper::set(&place, keep, locations)).await?;
-        }
-        "update" => keeper::poke(&place()?),
-        "keep" => {
-            let place = place()?;
-            let on = aside(move || copies::keep(&place, &chosen)).await?;
-            let mut now = copies::list();
-            now["turnedOn"] = json!(on);
-            return Ok(now);
-        }
-        "release" => copies::release(&place()?, &chosen)?,
-        "chosen" => {
-            let place = place()?;
-            return Ok(json!(aside(move || copies::chosen(&place)).await?));
-        }
-        "marks" => {
-            let place = place()?;
-            return Ok(json!(aside(move || copies::marks(&place)).await?));
-        }
-        "refused" => return Ok(json!(outbox::refused(&place()?)?)),
-        "settle" | "held" => {
-            let (place, ids, mine, held) = (place()?, ids.unwrap_or_default(), mine == Some(true), op == "held");
-            let of = place.clone();
-            aside(move || if held { outbox::settle_held(&of, mine) } else { outbox::settle_refused(&of, &ids, mine) }).await?;
-            keeper::poke(&place);
-        }
-        "make" => {
-            let place = place()?;
-            let made = aside(move || adopt::make_library(&place, &app_dirs::data_dir().join("Libraries"))).await?;
-            announce_list(&app);
-            return Ok(json!({"path": made}));
-        }
-        other => return Err(format!("unknown copy op {other}").into()),
+    let open = state.network.lock().clone();
+    let asked = Asked { op, path, mode, locations, chosen, limit, ids, mine, on: None };
+    if asked.op == "make" {
+        let place = asked.place(open)?;
+        let made = copies::aside(move || adopt::make_library(&place, &app_dirs::data_dir().join("Libraries"))).await?;
+        announce_list(&app);
+        return Ok(json!({"path": made}));
     }
-    state.keeper.keep();
-    Ok(copies::list())
-}
-
-/// Runs what reads or moves files where a thread may stand still.
-async fn aside<T: Send + 'static, E: Into<ApiError> + Send + 'static>(work: impl FnOnce() -> Result<T, E> + Send + 'static) -> Result<T, ApiError> {
-    tauri::async_runtime::spawn_blocking(work).await.map_err(|e| ApiError::from(e.to_string()))?.map_err(Into::into)
+    asked.done(open, |c| state.link(c), &state.keeper).await
 }
 
 /// Tells the windows when a copy got further, for the marks and Settings.
 pub(super) fn keep_copies(app: &tauri::AppHandle) {
-    static TOLD: Mutex<Option<String>> = Mutex::new(None);
-    let state = app.state::<AppState>();
-    state.keeper.keep();
-    let now = keeper::news();
-    let mut told = TOLD.lock();
-    if told.as_ref() != Some(&now) {
-        let first = told.replace(now).is_none();
-        if !first {
-            use tauri::Emitter;
-            let _ = app.emit("copies", ());
-        }
+    let keeper = &app.state::<AppState>().keeper;
+    keeper.keep();
+    if keeper.got_further() {
+        use tauri::Emitter;
+        let _ = app.emit("copies", ());
     }
 }

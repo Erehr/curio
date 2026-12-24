@@ -399,8 +399,8 @@ function follow() {
     ready = true
     tries = 0
     forgive()
-    // while the computer is away its copy on this device answers, as it was then
-    emit('link', { lost: false, copy: e.copy || null })
+    // while the computer is away its copy on this device answers, as it was then; `barred` when Android may be what keeps the app from that computer
+    emit('link', { lost: false, copy: e.copy || null, barred: !!e.barred })
     heard()
     // the library was read before this connection
     if (opened) {
@@ -473,7 +473,7 @@ const hereAs = place && `network:${place[0]}`
 // ------------------------------------------------------------------ in the app for Android
 
 /** What the app's shell does (src/android/); anything else about the device is done as in a browser. */
-const PHONE = new Set(['ui_settings_load', 'ui_settings_save', 'library_list', 'open_library', 'network_libraries', 'network_op', 'network_save', 'open_url', 'phone_look', 'phone_fullscreen', 'local_network', 'app_settings', 'qr_read', 'shared_list', 'shared_send', 'shared_drop', 'sending_state', 'sending_op'])
+const PHONE = new Set(['ui_settings_load', 'ui_settings_save', 'library_list', 'open_library', 'network_libraries', 'network_op', 'network_copy', 'network_save', 'open_url', 'phone_look', 'phone_fullscreen', 'local_network', 'app_settings', 'qr_read', 'shared_list', 'shared_send', 'shared_drop', 'sending_state', 'sending_op'])
 
 const inPhone = {
   // before a library is there the shell alone has something to say

@@ -69,10 +69,25 @@ pub fn keep_off_local_network(off: bool) {
     KEPT_OFF.store(off, Ordering::Relaxed);
 }
 
+pub fn kept_off() -> bool {
+    KEPT_OFF.load(Ordering::Relaxed)
+}
+
 /// Whether the system may be what keeps this program from `host`, an address or a name.
 pub fn may_be_kept_off(host: &str) -> bool {
     let host = host.trim_matches(['[', ']']);
-    KEPT_OFF.load(Ordering::Relaxed) && host.parse::<IpAddr>().map_or_else(|_| !host.contains('.') || host.ends_with(".local"), |ip| !ip.is_loopback() && !is_public(ip))
+    kept_off() && host.parse::<IpAddr>().map_or_else(|_| !host.contains('.') || host.ends_with(".local"), |ip| !ip.is_loopback() && !is_public(ip))
+}
+
+static METERED: AtomicBool = AtomicBool::new(false);
+
+/// Whether what is loaded now may cost the person something, as over a phone's mobile data; the shell tells where the system knows.
+pub fn on_metered(metered: bool) {
+    METERED.store(metered, Ordering::Relaxed);
+}
+
+pub fn metered() -> bool {
+    METERED.load(Ordering::Relaxed)
 }
 
 /// Resolves `host:port` and keeps only public addresses.

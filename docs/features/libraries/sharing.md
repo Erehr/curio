@@ -53,7 +53,7 @@ If the other computer can't be reached, the window says so, tries again every fe
 
 ## Keep a copy of a network library
 
-Curio on your computer can keep a copy of a network library, so you can use it on the road or while the other computer is off. Choose what to keep under **Settings › Sharing › Network libraries**, in **Keep a copy on this device** below the library:
+Curio on your computer and the [Android app](android.md#use-a-library-offline) can keep a copy of a network library, so you can use it on the road or while the other computer is off. Choose what to keep under **Settings › Sharing › Network libraries**, in **Keep a copy on this device** below the library:
 
 | | What is kept | Without the other computer |
 |---|---|---|
@@ -179,7 +179,7 @@ Plugins switched on in Curio on the computer also work in the browser. A plugin'
 
 ## When the connection is lost
 
-If the connection is lost, the page keeps what it shows, says that the computer can't be reached and tries again by itself. This can take a minute when the network gives no sign, such as after a VPN dropped. Edits made in the meantime fail with a notice and are not kept for later. Once the computer is back, the page shows what changed there. Curio on another computer can [keep a copy](#keep-a-copy-of-a-network-library) and show that instead.
+If the connection is lost, the page keeps what it shows, says that the computer can't be reached and tries again by itself. This can take a minute when the network gives no sign, such as after a VPN dropped. Edits made in the meantime fail with a notice and are not kept for later. Once the computer is back, the page shows what changed there. Curio on another computer and the Android app can [keep a copy](#keep-a-copy-of-a-network-library) and show that instead.
 
 ## Security
 

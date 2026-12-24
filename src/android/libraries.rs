@@ -57,14 +57,27 @@ pub(super) async fn network_libraries(app: tauri::AppHandle, ask: bool) -> Resul
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub(super) async fn network_op(app: tauri::AppHandle, op: String, given: Option<String>, code: Option<String>, fingerprint: Option<String>, id: Option<String>, library: Option<String>, show: Option<bool>) -> Result<Value, ApiError> {
-    let open = app.state::<App>().open.lock().as_ref().map(|p| p.computer.clone());
-    let left = op == "remove" && open.is_some() && open == id;
-    let mut now = Change { op, given, code, fingerprint, id, library, show }.done(|_| false, || announce_list(&app)).await?;
-    if left {
-        app.state::<App>().enter(None);
-        now["left"] = json!(true);
+    let state = app.state::<App>();
+    let open = state.open.lock().clone();
+    let removes = op == "remove";
+    let left = open.filter(|p| removes && Some(&p.computer) == id.as_ref());
+    // before its copies go, which nobody may read then
+    if left.is_some() {
+        state.enter(None);
     }
-    Ok(now)
+    let done = Change { op, given, code, fingerprint, id, library, show }.done(|_| false, || announce_list(&app)).await;
+    match (done, left) {
+        (Ok(mut now), left) => {
+            now["left"] = json!(left.is_some());
+            Ok(now)
+        }
+        (Err(e), left) => {
+            if left.is_some() {
+                state.enter(left);
+            }
+            Err(e)
+        }
+    }
 }
 
 /// Where originals are until they are in the phone's Downloads.

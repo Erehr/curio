@@ -1052,6 +1052,10 @@
         "hint": "Files opened from network libraries open faster the next time. {size} in use. When the space is full, those not opened for longest are removed.",
         "gb": "{size} GB"
       },
+      "mobile": {
+        "label": "Use mobile data for offline copies",
+        "hint": "When off, copies and files kept offline are updated over Wi-Fi only. Changes made offline are sent either way."
+      },
       "remove": {
         "title": "Remove \"{name}\"?",
         "body": "It loses access at once and needs a new code to sign in again."
@@ -4328,6 +4332,7 @@
     "copy": {
       "noSpace": "This device doesn't have enough free space for the copy.",
       "noSpaceThere": "The drive with the library on {computer} doesn't have enough free space to copy its database.",
+      "metered": "Waiting for Wi-Fi. Mobile data isn't used for offline copies.",
       "failed": "The copy couldn't be updated: {problem}",
       "updateHere": "{computer} has a newer Curio. Update Curio on this device to keep the copy up to date.",
       "updateThere": "{computer} has an older Curio. Update Curio on {computer} to keep a copy of its library.",

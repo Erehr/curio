@@ -1,11 +1,12 @@
 # Android app
 
-Open the libraries of your computers on an Android phone or tablet, and send files to them from other apps. The app keeps no library on the phone. It needs Curio on a computer, or [Server](server.md), with sharing turned on.
+Open the libraries of your computers on an Android phone or tablet, read them without a connection, and send files to them from other apps. It needs Curio on a computer, or [Server](server.md), with sharing turned on.
 
 It shows the same window as a [browser on a phone](sharing.md#on-a-phone-or-tablet) and does the same with a finger. Unlike a browser it:
 
 - Encrypts the connection at home too, and stays signed in for longer than 30 days.
 - Lists the libraries of several computers together.
+- Keeps assets or whole libraries on the phone, to use [without a connection](#use-a-library-offline).
 - Appears where other apps offer **Share**, and goes on sending when it is closed.
 
 The app needs Android 10 or later on an arm64 phone.
@@ -30,6 +31,28 @@ The app starts with the library you used last. If it can't be opened, choose **T
 
 **Settings › Sharing** in the app lists the computers you added. Remove one there to sign out of it.
 
+## Use a library offline
+
+Keep books, comics, music or pictures on the phone while it can reach the computer, then open them on a flight or while the computer is off. It works as in [Curio on another computer](sharing.md#keep-a-copy-of-a-network-library):
+
+- For some assets, select them and choose **Keep offline** in the menu of the bar at the bottom. For a folder or smart folder, hold it.
+- For a whole library, open **Settings › Sharing** and set **Keep a copy on this device** below it to **Catalog only** or **Everything**.
+
+Without the computer the app opens the library from its copy, also right after it was started, and says from when the copy is. A file that wasn't kept says **Not kept on this device**. Places in books, bookmarks, ratings, tags and other details are sent to the computer once it can be reached again.
+
+On the phone:
+
+- **Copies are fetched and kept up to date while the app is open.** After you leave the app, copying stops within seconds and goes on where it was when you open it again. For a large copy, leave the app open until it is done.
+- **Changes made offline are sent the next time the app is open** and can reach the computer.
+- **Mobile data isn't used for copies** unless you turn on **Settings › Sharing › Use mobile data for offline copies**. A Wi-Fi network marked as metered in Android counts as mobile data. Changes made offline are sent over mobile data too.
+- Copies are in the app's own storage, which Android doesn't clear by itself and doesn't back up. Uninstalling the app or clearing its storage deletes them. Clearing only its cache doesn't.
+- Copying stops while the phone has less than 256 MB of free space.
+- Removing a computer in **Settings › Sharing** deletes the copies of its libraries.
+
+## Copy and move to another library
+
+Select assets and choose **Copy to another library** or **Move to another library** in the menu of the bar at the bottom. For a folder, hold it. The list has the libraries of every computer you added. It works as [on a computer](transfers.md#to-and-from-another-computer), and goes on only while the app is open. What is left goes when you open it again.
+
 ## Send files from other apps
 
 1. Choose **Share** in a gallery, browser or file manager, then **Curio**.
@@ -45,6 +68,7 @@ A shared link is saved as a link in the open library.
 ## Limits
 
 - Settings of the library, its locations, backups and plugins are changed on the computer.
-- Nothing can be browsed without a connection to the computer.
+- A library that isn't kept on the phone can't be opened without a connection to the computer.
+- A copy on the phone can't become a library of its own, as it can on a [computer](sharing.md#if-the-other-computer-is-lost).
 - **Download** saves originals in the phone's **Downloads** folder.
 - **Import files** in the app takes files, not whole folders, and sends them only while the app is open. What you share from another app goes on without it.

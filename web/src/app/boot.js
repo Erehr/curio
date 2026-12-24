@@ -208,9 +208,9 @@ async function atLibrary(mounted) {
     }
   }
   // the first word on the link may come while the library is still arriving
-  await on('link', ({ lost, copy = null }) => {
+  await on('link', ({ lost, copy = null, barred = false }) => {
     S.linkLost = lost
-    if (!lost) S.copyFrom = copy
+    if (!lost) Object.assign(S, { copyFrom: copy, linkBarred: barred })
   })
   const start = await arrive().finally(() => clearTimeout(waiting))
   if (!start) {

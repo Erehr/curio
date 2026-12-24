@@ -8,7 +8,8 @@ use std::net::Ipv4Addr;
 use std::path::PathBuf;
 use std::pin::Pin;
 #[cfg(feature = "android")]
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock};
 use std::task::{Context, Poll};
 use std::time::{Duration, Instant, SystemTime};
@@ -59,8 +60,9 @@ const HELLO: Duration = Duration::from_secs(8);
 const FIRST: Duration = Duration::from_millis(1200);
 /// How long a computer that wasn't found counts as such, so what a window asks together doesn't search one after another.
 const NOT_FOUND: Duration = Duration::from_secs(2);
-/// How long a window waits for a computer whose library has a copy here before that answers, and how often it is looked for from then on.
+/// How long a window waits for a computer whose library has a copy here before that answers, less for one this program never reached, and how often it is looked for from then on.
 const PATIENCE: Duration = Duration::from_secs(3);
+const PATIENCE_AT_FIRST: Duration = Duration::from_secs(1);
 const LOOK_AGAIN: Duration = Duration::from_secs(5);
 /// How long a window stays with the copy while what was changed in it is sent.
 const SENDS: Duration = Duration::from_secs(15);
@@ -309,6 +311,11 @@ impl Unfound {
     }
 }
 
+/// Whether a computer couldn't be asked, so that a copy of its library may answer.
+pub(super) fn unreached(e: &ApiError) -> bool {
+    matches!(e.code.as_str(), "unreachable" | "local_network")
+}
+
 fn signed_out(computer: &str) -> ApiError {
     said("sign_in", "errors.network.signedOut", json!({"computer": computer}), format!("{computer} no longer lets this device in. Add its libraries again with a new link."))
 }
@@ -328,6 +335,8 @@ pub(crate) struct Link {
     /// Where it answered last, until it doesn't.
     at: Mutex<Option<String>>,
     finding: tokio::sync::Mutex<Option<(Instant, ApiError)>>,
+    /// Whether it answered since this program began.
+    met: AtomicBool,
     /// Set while copies answer for the computer; ended once it is back.
     away: Mutex<Option<CancellationToken>>,
     /// Ends what is open through this link.
@@ -336,7 +345,7 @@ pub(crate) struct Link {
 
 impl Link {
     pub(crate) fn new(computer: &Computer) -> Arc<Link> {
-        Arc::new(Link { client: caller(Some(computer.fingerprint.clone())), computer: Mutex::new(computer.clone()), at: Mutex::new(None), finding: Default::default(), away: Default::default(), over: CancellationToken::new() })
+        Arc::new(Link { client: caller(Some(computer.fingerprint.clone())), computer: Mutex::new(computer.clone()), at: Mutex::new(None), finding: Default::default(), met: AtomicBool::new(false), away: Default::default(), over: CancellationToken::new() })
     }
 
     /// The address it answers on now. A new or returned one is found by asking all that are known.
@@ -356,6 +365,7 @@ impl Link {
         match found {
             Ok((at, there)) => {
                 *finding = None;
+                self.met.store(true, Ordering::Relaxed);
                 *self.at.lock() = Some(at.clone());
                 self.learn(&at, there);
                 Ok(at)
@@ -393,7 +403,8 @@ impl Link {
 
     /// The same for what the library's copy here can do instead: after `PATIENCE` it counts as away.
     pub(crate) async fn reach_soon(&self) -> Result<String, ApiError> {
-        tokio::time::timeout(PATIENCE, self.reach()).await.unwrap_or_else(|_| Err(Unfound::Silent.about(&self.name())))
+        let patience = if self.met.load(Ordering::Relaxed) { PATIENCE } else { PATIENCE_AT_FIRST };
+        tokio::time::timeout(patience, self.reach()).await.unwrap_or_else(|_| Err(Unfound::Silent.about(&self.name())))
     }
 
     /// Its libraries that have a copy here, or something waiting to be sent.
@@ -406,6 +417,11 @@ impl Link {
         self.away.lock().clone()
     }
 
+    /// Whether copies answer for it now.
+    pub(super) fn is_away(&self) -> bool {
+        self.away.lock().is_some()
+    }
+
     /// The computer can't be reached: copies of its libraries answer from now on, until it is found again.
     fn go_away(self: &Arc<Link>) -> CancellationToken {
         let mut away = self.away.lock();
@@ -416,8 +432,8 @@ impl Link {
         *away = Some(back.clone());
         let (link, found) = (self.clone(), back.clone());
         tokio::spawn(async move {
+            // the first look is the one that took too long
             while !link.over.is_cancelled() {
-                tokio::time::sleep(LOOK_AGAIN).await;
                 if link.reach().await.is_ok() {
                     // first what was changed here, so that a window finds it there
                     let sending = link.clone();
@@ -432,6 +448,7 @@ impl Link {
                     }
                     return;
                 }
+                tokio::time::sleep(LOOK_AGAIN).await;
             }
             found.cancel();
         });
@@ -994,7 +1011,7 @@ impl Rooms {
 
     /// The copy that answers for a computer that wasn't found, from now on.
     async fn instead(&self, link: &Arc<Link>, of: Option<&Asked>, why: &ApiError) -> Option<(Arc<Away>, CancellationToken)> {
-        let copy = self.copy(link, &of.filter(|_| why.code == "unreachable")?.place).await?;
+        let copy = self.copy(link, &of.filter(|_| unreached(why))?.place).await?;
         if link.away().is_none() {
             let copy = copy.clone();
             let _ = tokio::task::spawn_blocking(move || copy.again()).await;

@@ -43,6 +43,16 @@ class MainActivity : TauriActivity() {
         Shares.receive(this, intent)
     }
 
+    override fun onStart() {
+        super.onStart()
+        Native.shown(true)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        Native.shown(false)
+    }
+
     override fun onResume() {
         super.onResume()
         // it may have been changed in Android's settings

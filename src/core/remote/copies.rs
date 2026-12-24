@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use axum::extract::State;
 use axum::http::{Method, StatusCode};
@@ -12,10 +13,11 @@ use serde_json::{json, Value};
 
 use crate::core::api::ApiError;
 use crate::core::db::Db;
-use crate::core::remote::client::Link;
-use crate::core::remote::keeper;
+use crate::core::remote::client::{self, Link};
+use crate::core::remote::computers::ask;
+use crate::core::remote::keeper::{self, Keeper};
 use crate::core::remote::kept::{self, Chosen, Form};
-use crate::core::remote::network::{self, Keep, Place};
+use crate::core::remote::network::{self, Computer, Keep, Place};
 use crate::core::remote::outbox;
 use crate::core::remote::replica::{Replica, SPARE_SPACE};
 use crate::core::remote::service::Service;
@@ -25,8 +27,91 @@ use crate::core::system::{app_dirs, filesystem};
 /// The most that can be chosen at once.
 const CHOSEN_AT_ONCE: usize = 100_000;
 
+/// What a window asks about copies (`network_copy` of the shells). `list` says what is kept and how far it is, `set` picks a library's mode and `update` brings its copy up to date now.
+/// `size`, `keep`, `release`, `chosen` and `marks` are about what is chosen with Keep offline, `cache` sets the room for opened files, and `mobile` whether copies are kept up to date over mobile data (`on`).
+/// `refused` lists the changes made offline that the library didn't take, `settle` decides about some of them (`ids`) and `held` about all that wait, to be made (`mine`) or not.
+#[derive(Default)]
+pub(crate) struct Asked {
+    pub(crate) op: String,
+    /// The library by its folder in the list; None for the one that is open.
+    pub(crate) path: Option<PathBuf>,
+    pub(crate) mode: Option<String>,
+    pub(crate) locations: Option<bool>,
+    pub(crate) chosen: Option<Vec<Chosen>>,
+    pub(crate) limit: Option<u64>,
+    pub(crate) ids: Option<Vec<String>>,
+    pub(crate) mine: Option<bool>,
+    pub(crate) on: Option<bool>,
+}
+
+impl Asked {
+    /// The library asked about, `open` where none is named.
+    pub(crate) fn place(&self, open: Option<Place>) -> Result<Place, String> {
+        self.path.as_deref().map_or(open, Place::of).filter(|p| network::load().library(p).is_some()).ok_or(network::GONE.into())
+    }
+
+    /// Does it, with the shell's connection to a computer and the keeper of this process.
+    pub(crate) async fn done(self, open: Option<Place>, link: impl Fn(&Computer) -> Arc<Link>, keeper: &Keeper) -> Result<Value, ApiError> {
+        let place = self.place(open);
+        let locations = self.locations == Some(true);
+        let mine = self.mine == Some(true);
+        let chosen = self.chosen.unwrap_or_default();
+        match self.op.as_str() {
+            "list" => return Ok(list()),
+            "cache" => set_cache(self.limit.unwrap_or(0))?,
+            "mobile" => network::change(|n| {
+                n.mobile = self.on == Some(true);
+                Ok(())
+            })?,
+            "size" => {
+                let place = place?;
+                let link = link(network::load().there(&place)?);
+                let everything = self.mode.as_deref() == Some(Keep::Everything.name());
+                return ask(async move { size_of(&link, place, chosen, everything, locations).await }).await;
+            }
+            "set" => {
+                let (place, keep) = (place?, Keep::named(&self.mode.unwrap_or_default()).ok_or("There is no such mode")?);
+                aside(move || keeper::set(&place, keep, locations)).await?;
+            }
+            "update" => keeper::poke(&place?),
+            "keep" => {
+                let place = place?;
+                let on = aside(move || keep(&place, &chosen)).await?;
+                keeper.keep();
+                let mut now = list();
+                now["turnedOn"] = json!(on);
+                return Ok(now);
+            }
+            "release" => release(&place?, &chosen)?,
+            "chosen" => {
+                let place = place?;
+                return Ok(json!(aside(move || self::chosen(&place)).await?));
+            }
+            "marks" => {
+                let place = place?;
+                return aside(move || marks(&place)).await;
+            }
+            "refused" => return Ok(json!(outbox::refused(&place?)?)),
+            "settle" | "held" => {
+                let (place, ids, held) = (place?, self.ids.unwrap_or_default(), self.op == "held");
+                let of = place.clone();
+                aside(move || if held { outbox::settle_held(&of, mine) } else { outbox::settle_refused(&of, &ids, mine) }).await?;
+                keeper::poke(&place);
+            }
+            other => return Err(format!("unknown copy op {other}").into()),
+        }
+        keeper.keep();
+        Ok(list())
+    }
+}
+
+/// Runs what reads or moves files where a thread may stand still.
+pub(crate) async fn aside<T: Send + 'static, E: Into<ApiError> + Send + 'static>(work: impl FnOnce() -> Result<T, E> + Send + 'static) -> Result<T, ApiError> {
+    client::runtime().spawn_blocking(work).await.map_err(|e| ApiError::from(e.to_string()))?.map_err(Into::into)
+}
+
 /// What is kept of each library, how far it is, and the room for opened files.
-pub(crate) fn list() -> Value {
+fn list() -> Value {
     let n = network::load();
     let libraries: Vec<Value> = n
         .computers
@@ -40,11 +125,11 @@ pub(crate) fn list() -> Value {
         })
         .collect();
     let (used, files) = kept::opened();
-    json!({"cache": {"limit": n.cache_limit(), "used": used, "files": files}, "libraries": libraries})
+    json!({"cache": {"limit": n.cache_limit(), "used": used, "files": files}, "mobile": n.mobile, "libraries": libraries})
 }
 
 /// Sets the room for opened files, in bytes; what is over goes at once.
-pub(crate) fn set_cache(limit: u64) -> Result<(), String> {
+fn set_cache(limit: u64) -> Result<(), String> {
     network::change(|n| {
         n.cache = Some(limit);
         Ok(())
@@ -118,7 +203,7 @@ pub(super) async fn measured(State(s): State<Service>, Json(m): Json<Measured>) 
 }
 
 /// What keeping this would take, by the library itself, or by the copy here while that can't be reached.
-pub(crate) async fn size_of(link: &Link, place: Place, chosen: Vec<Chosen>, everything: bool, locations: bool) -> Result<Value, ApiError> {
+async fn size_of(link: &Link, place: Place, chosen: Vec<Chosen>, everything: bool, locations: bool) -> Result<Value, ApiError> {
     let m = Measured { chosen, everything, locations };
     let copy = Replica::of(&place);
     let copied = copy.state().is_some();
@@ -141,7 +226,7 @@ pub(crate) async fn size_of(link: &Link, place: Place, chosen: Vec<Chosen>, ever
 }
 
 /// Keeps this on the device from now on, and answers whether that turned the copy on.
-pub(crate) fn keep(place: &Place, chosen: &[Chosen]) -> Result<bool, ApiError> {
+fn keep(place: &Place, chosen: &[Chosen]) -> Result<bool, ApiError> {
     if chosen.iter().any(|c| !matches!(c.kind.as_str(), "item" | "folder" | "smart") || Form::named(&c.form).is_none_or(|f| !matches!(f, Form::Original | Form::Preview)) || !network::id_ok(&c.uid)) {
         return Err(ApiError::new("bad_request", "Items, folders and smart folders can be kept, as `original` or `preview`"));
     }
@@ -159,7 +244,7 @@ pub(crate) fn keep(place: &Place, chosen: &[Chosen]) -> Result<bool, ApiError> {
 }
 
 /// Lets go of what was chosen; its files go when room is needed.
-pub(crate) fn release(place: &Place, chosen: &[Chosen]) -> Result<(), String> {
+fn release(place: &Place, chosen: &[Chosen]) -> Result<(), String> {
     let which: Vec<(String, String)> = chosen.iter().map(|c| (c.kind.clone(), c.uid.clone())).collect();
     kept::unchoose(&place.name(), &which)?;
     keeper::poke(place);
@@ -167,7 +252,7 @@ pub(crate) fn release(place: &Place, chosen: &[Chosen]) -> Result<(), String> {
 }
 
 /// What was chosen, with names, sizes and how much of it is here.
-pub(crate) fn chosen(place: &Place) -> Result<Vec<Value>, String> {
+fn chosen(place: &Place) -> Result<Vec<Value>, String> {
     let all = kept::chosen(&place.name())?;
     let Some(db) = Replica::of(place).open().and_then(|o| o.read().ok()) else {
         return Ok(all.iter().map(|c| json!({"kind": c.kind, "uid": c.uid, "form": c.form})).collect());
@@ -190,7 +275,7 @@ pub(crate) fn chosen(place: &Place) -> Result<Vec<Value>, String> {
 }
 
 /// What was chosen, and the items that come with it by whether all their files are here: `{ chosen, items: { <uid>: true | false } }`.
-pub(crate) fn marks(place: &Place) -> Result<Value, String> {
+fn marks(place: &Place) -> Result<Value, String> {
     let all = kept::chosen(&place.name())?;
     let mut items: HashMap<String, bool> = all.iter().filter(|c| c.kind == "item").map(|c| (c.uid.clone(), false)).collect();
     if let Some(db) = Replica::of(place).open().and_then(|o| o.read().ok()).filter(|_| !all.is_empty()) {

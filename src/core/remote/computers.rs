@@ -76,6 +76,9 @@ pub(crate) fn chosen() -> u64 {
 pub(crate) async fn opens(link: Arc<Link>, computer: &Computer, place: &Place) -> Result<bool, ApiError> {
     let mine = chosen();
     let copied = Replica::of(place).state().is_some();
+    if copied && link.is_away() {
+        return Ok(false);
+    }
     let there = link.clone();
     let asked = ask(async move {
         if copied {
@@ -85,7 +88,7 @@ pub(crate) async fn opens(link: Arc<Link>, computer: &Computer, place: &Place) -
     });
     let there = match asked.await {
         // its copy here is shown
-        Err(e) if copied && e.code == "unreachable" => return Ok(false),
+        Err(e) if copied && client::unreached(&e) => return Ok(false),
         got => got?,
     };
     if !there.iter().any(|l| l.id == place.library) {
@@ -94,7 +97,10 @@ pub(crate) async fn opens(link: Arc<Link>, computer: &Computer, place: &Place) -
     }
     // listed there, it may still not open, as with its drive unplugged
     let start = format!("/l/{}/start", place.library);
-    ask(async move { link.begin(Method::GET, &start, None, &[]).await.map(drop) }).await?;
+    match ask(async move { link.begin(Method::GET, &start, None, &[]).await.map(drop) }).await {
+        Err(e) if copied && client::unreached(&e) => {}
+        opened => opened?,
+    }
     if CHOSEN.load(Ordering::Relaxed) != mine {
         return Err("Another library was chosen meanwhile".into());
     }

@@ -8,6 +8,7 @@ import { S } from '../app/state.js'
 import { leave } from '../library/shares.js'
 import { toast } from '../app/notify.js'
 import { call, errorText, on, saidText } from '../platform/ipc.js'
+import { android } from '../platform/webBridge.js'
 import { copyOp } from '../library/offline.js'
 import { sizeText } from '../shared/numbers.js'
 import AppIcon from '../shared/AppIcon.vue'
@@ -37,6 +38,7 @@ onSettingsRefresh(() => open() && read())
 
 // ------------------------------------------------------------------ what is kept of them here
 const GB = 2 ** 30
+const LIMIT_MOST = android ? 32 : 200
 const copies = ref(null)
 const limit = ref(0)
 function takeCopies(now) {
@@ -124,10 +126,17 @@ function remove(c) {
         </div>
         <div class="s-ctrl">
           <div class="s-slider-wrap">
-            <Slider v-model="limit" :min="0" :max="200" :aria-label="$t('settings.sharing.cache.label')" @change="saveLimit" />
+            <Slider v-model="limit" :min="0" :max="LIMIT_MOST" :aria-label="$t('settings.sharing.cache.label')" @change="saveLimit" />
             <span class="s-slider-val">{{ $t('settings.sharing.cache.gb', { size: limit }) }}</span>
           </div>
         </div>
+      </div>
+      <div v-if="android" class="s-row">
+        <div class="s-meta">
+          <span class="s-label">{{ $t('settings.sharing.mobile.label') }}</span>
+          <span class="s-desc">{{ $t('settings.sharing.mobile.hint') }}</span>
+        </div>
+        <div class="s-ctrl"><ToggleSwitch :modelValue="copies.mobile" :aria-label="$t('settings.sharing.mobile.label')" @update:modelValue="(on) => copyOp('mobile', { on }).then(takeCopies, failed)" /></div>
       </div>
     </div>
   </section>

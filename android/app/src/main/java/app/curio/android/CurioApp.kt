@@ -10,5 +10,6 @@ class CurioApp : Application() {
         super.onCreate()
         Native.start(filesDir.path, cacheDir.path, Settings.Global.getString(contentResolver, Settings.Global.DEVICE_NAME) ?: Build.MODEL)
         LocalNetwork.tell(this)
+        Metered.follow(this)
     }
 }

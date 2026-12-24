@@ -11,8 +11,8 @@ use serde_json::Value;
 use tauri::Emitter;
 use tokio_util::sync::CancellationToken;
 
-use crate::android::{libraries, APP};
-use crate::core::remote::{client, opened};
+use crate::android::{copies, libraries, APP};
+use crate::core::remote::client;
 use crate::core::remote::sending::{self, QUEUE};
 use crate::core::system::{app_dirs, logging, net};
 
@@ -32,7 +32,6 @@ extern "system" fn Java_app_curio_android_Native_start(mut env: JNIEnv, _: JClas
     logging::init_file(&app_dirs::config_dir().join("curio.log"));
     logging::log_panics();
     sending::tidy();
-    opened::tidy();
     libraries::tidy();
 }
 
@@ -42,6 +41,18 @@ extern "system" fn Java_app_curio_android_Native_localNetwork(_: JNIEnv, _: JCla
     if allowed != 0 {
         QUEUE.kick();
     }
+}
+
+/// Whether what is loaded now may cost the person something.
+#[no_mangle]
+extern "system" fn Java_app_curio_android_Native_metered(_: JNIEnv, _: JClass, metered: jboolean) {
+    net::on_metered(metered != 0);
+}
+
+/// The window is on show, or no longer.
+#[no_mangle]
+extern "system" fn Java_app_curio_android_Native_shown(_: JNIEnv, _: JClass, shown: jboolean) {
+    copies::shown(shown != 0);
 }
 
 /// Another app gave something, which is whole now in `shared/<id>`.

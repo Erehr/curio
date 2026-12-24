@@ -24,6 +24,9 @@ pub(crate) struct Network {
     /// The most that files opened from other computers may take here, in bytes (`kept`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) cache: Option<u64>,
+    /// Whether copies are kept up to date where that may cost something too (`net::metered`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) mobile: bool,
     /// What a newer Curio wrote.
     #[serde(flatten)]
     extra: BTreeMap<String, Value>,

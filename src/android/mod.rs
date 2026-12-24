@@ -1,5 +1,6 @@
-//! The app for Android (feature `android`, built by `app/android/`): one window, on a library of another computer. The page is the one a browser gets and asks through the door of `core::remote::client`; no library is kept here. What only Android can do is Kotlin, reached through `phone::Phone`.
+//! The app for Android (feature `android`, built by `app/android/`): one window, on a library of another computer. The page is the one a browser gets and asks through the door of `core::remote::client`, which answers from the library's copy here where there is one. What only Android can do is Kotlin, reached through `phone::Phone`.
 
+mod copies;
 mod libraries;
 mod native;
 mod phone;
@@ -14,6 +15,8 @@ use serde_json::{json, Value};
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 
 use crate::core::consts;
+use crate::core::library::instance::{self, Acquired, Holder, InstanceLock};
+use crate::core::model::now_ms;
 use crate::core::remote::client::{Door, Link};
 use crate::core::remote::network::{self, Computer, Place};
 use crate::core::remote::sending;
@@ -31,6 +34,8 @@ static INVITED: Mutex<Option<String>> = Mutex::new(None);
 struct App {
     /// The library the window is on.
     open: Mutex<Option<Place>>,
+    /// Says that a window is on it, whose copy is then kept up to date more often.
+    lock: Mutex<Option<InstanceLock>>,
     door: Arc<Door>,
 }
 
@@ -56,6 +61,17 @@ impl App {
         if let Some(c) = place.as_ref().and_then(|p| network::load().computer(&p.computer).cloned()) {
             self.door.link(&c);
         }
+        let mut lock = self.lock.lock();
+        // the one before may be the same library's
+        *lock = None;
+        *lock = place.as_ref().map(Place::folder).and_then(|folder| {
+            std::fs::create_dir_all(&folder).ok()?;
+            let me = Holder { pid: std::process::id(), opened: now_ms(), ..Default::default() };
+            match instance::acquire(&folder, &me) {
+                Ok(Acquired::Mine(lock)) => Some(lock),
+                _ => None,
+            }
+        });
         *self.open.lock() = place;
     }
 }
@@ -75,7 +91,7 @@ fn run() {
         }
     };
     let result = tauri::Builder::default()
-        .manage(App { open: Mutex::new(None), door })
+        .manage(App { open: Mutex::new(None), lock: Mutex::new(None), door })
         .plugin(phone::plugin())
         .setup(|app| {
             let handle = app.handle().clone();
@@ -85,6 +101,7 @@ fn run() {
             state.enter(n.current.as_deref().and_then(Place::named).filter(|p| n.library(p).is_some()));
             let page = state.page();
             shares::follow(&handle);
+            copies::follow(&handle);
             if sending::any() {
                 sending::QUEUE.kick();
                 shares::go_on_later(&handle);
@@ -111,6 +128,7 @@ fn run() {
             libraries::network_libraries,
             libraries::network_op,
             libraries::network_save,
+            copies::network_copy,
             phone::phone_look,
             phone::phone_fullscreen,
             phone::local_network,

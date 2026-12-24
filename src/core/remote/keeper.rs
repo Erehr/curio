@@ -13,7 +13,7 @@ use axum::http::{header, HeaderName, Method, StatusCode};
 use futures_util::StreamExt;
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde_json::{json, Value};
 
 use crate::core::api::ApiError;
 use crate::core::db::{CopyFiles, Db, DbResult};
@@ -27,7 +27,8 @@ use crate::core::remote::outbox;
 use crate::core::remote::replica::{failed, no_space, Replica, SPARE_SPACE};
 use crate::core::remote::service::OPENED;
 use crate::core::remote::snapshot::THUMBS_AT_ONCE;
-use crate::core::system::{filesystem, logging};
+use crate::core::said::Said;
+use crate::core::system::{filesystem, logging, net};
 use crate::core::thumbs;
 
 type R<T> = Result<T, String>;
@@ -154,11 +155,18 @@ pub(crate) fn forget(place: &Place) -> R<()> {
     std::fs::remove_dir_all(folder(place)).map_err(|e| e.to_string())
 }
 
-/// Changes whenever a copy got further.
-pub(crate) fn news() -> String {
-    let n = network::load();
-    let all = n.computers.iter().flat_map(|c| c.libraries.iter().map(|l| Place::new(&c.id, &l.id)));
-    all.map(|p| status(&p).at.to_string()).collect::<Vec<_>>().join(" ")
+fn places(n: &Network) -> impl Iterator<Item = (Place, &Shared)> {
+    n.computers.iter().flat_map(|c| c.libraries.iter().map(|l| (Place::new(&c.id, &l.id), l)))
+}
+
+/// The libraries something is kept of. What was changed here is sent even when no copy is wanted any more.
+fn wanted_here(n: &Network) -> Vec<Place> {
+    places(n).filter(|(p, l)| l.keep() != Keep::Off || outbox::waiting(p) > 0).map(|(p, _)| p).collect()
+}
+
+/// Whether copies have to wait, as loading may cost something now and the person didn't allow that.
+fn waits() -> bool {
+    net::metered() && !network::load().mobile
 }
 
 pub(super) fn remove_held(place: &Place) -> R<()> {
@@ -170,8 +178,7 @@ pub(super) fn remove_held(place: &Place) -> R<()> {
 
 /// Removes what is left of copies that no longer count, whose files were in use as they were deleted.
 fn tidy(n: &Network) {
-    for (c, l) in n.computers.iter().flat_map(|c| c.libraries.iter().filter(|l| l.keep() == Keep::Off).map(move |l| (c, l))) {
-        let place = Place::new(&c.id, &l.id);
+    for (place, _) in places(n).filter(|(_, l)| l.keep() == Keep::Off) {
         let copy = Replica::of(&place);
         if copy.dir.is_dir() && copy.state().is_none() {
             if let Some(Err(e)) = lock(&place, LOCK, Duration::ZERO).map(|_lock| remove_held(&place)) {
@@ -186,6 +193,8 @@ fn tidy(n: &Network) {
 pub(crate) struct Keeper {
     running: Mutex<Option<Running>>,
     tidied: AtomicBool,
+    /// When each copy got further, as it was told last.
+    told: Mutex<Option<Vec<i64>>>,
 }
 
 struct Running {
@@ -202,9 +211,7 @@ impl Keeper {
             tidy(&n);
             opened::tidy();
         }
-        let all = n.computers.iter().flat_map(|c| c.libraries.iter().map(|l| (Place::new(&c.id, &l.id), l.keep())));
-        // what was read here is sent even when no copy is wanted any more
-        let wanted: Vec<Place> = all.filter(|(p, keep)| *keep != Keep::Off || outbox::waiting(p) > 0).map(|(p, _)| p).collect();
+        let wanted = wanted_here(&n);
         if running.is_none() {
             // most people have none, and get no file about them
             if wanted.is_empty() || std::fs::create_dir_all(kept::folder()).is_err() {
@@ -232,12 +239,29 @@ impl Keeper {
             }
         }
     }
+
+    /// Whether any copy got further since this was last asked.
+    pub(crate) fn got_further(&self) -> bool {
+        let now: Vec<i64> = places(&network::load()).map(|(p, _)| status(&p).at).collect();
+        let before = self.told.lock().replace(now.clone());
+        before.is_some_and(|b| b != now)
+    }
+}
+
+#[cfg(feature = "android")]
+impl Keeper {
+    /// Ends the threads until `keep` is called again, for a phone whose app nobody looks at.
+    pub(crate) fn rest(&self) {
+        for (stop, _) in self.running.lock().iter().flat_map(|r| r.threads.values()) {
+            stop.store(true, Ordering::Relaxed);
+        }
+    }
 }
 
 /// Follows one library until it is no longer to be kept.
 fn follow(place: &Place, stop: &AtomicBool) {
     let Some(_lock) = lock(place, LOCK, LET_GO) else { return };
-    let mut copy = Copying { place: place.clone(), replica: Replica::of(place), link: None, stop, asked: None, since: now_ms(), looked: Cell::new(None), slice: Instant::now(), thumbs: None, checked: false, failed: HashMap::new(), status: RefCell::new(status(place)), told: Cell::new(None) };
+    let mut copy = Copying { place: place.clone(), replica: Replica::of(place), link: None, stop, asked: None, waits: false, since: now_ms(), looked: Cell::new(None), slice: Instant::now(), thumbs: None, checked: false, failed: HashMap::new(), status: RefCell::new(status(place)), told: Cell::new(None) };
     let mut unfound = 0;
     while !stop.load(Ordering::Relaxed) {
         let Some((computer, shared)) = listed(place) else { return };
@@ -249,6 +273,7 @@ fn follow(place: &Place, stop: &AtomicBool) {
             (copy.asked, copy.since) = (now, now_ms());
         }
         copy.looked.set(None);
+        copy.waits = waits();
         copy.slice = Instant::now();
         let wait = match copy.round(&computer, &shared) {
             Ok(true) => Duration::ZERO,
@@ -259,6 +284,10 @@ fn follow(place: &Place, stop: &AtomicBool) {
                 if copy.replica.state().is_some_and(|s| s.current < copy.since) { AGAIN } else { Duration::MAX }
             }
             Err(e) if e.code == "stopped" => Duration::ZERO,
+            Err(e) if e.code == "metered" => {
+                copy.rest(Some(e));
+                Duration::MAX
+            }
             // it was replaced or restored meanwhile: the next round reads it anew
             Err(e) if e.code == "reopened" => AGAIN,
             Err(e) => {
@@ -271,7 +300,7 @@ fn follow(place: &Place, stop: &AtomicBool) {
             }
         };
         let since = Instant::now();
-        while !stop.load(Ordering::Relaxed) && asked(place) == copy.asked {
+        while !stop.load(Ordering::Relaxed) && asked(place) == copy.asked && waits() == copy.waits {
             // a window may open on the library, or leave it, meanwhile
             let every = if instance::holder(&place.folder()).is_some() { OPEN.max(Duration::from_secs(copy.replica.state().map_or(0, |s| s.bytes) / PACE)) } else { CLOSED };
             if since.elapsed() >= wait.min(every) {
@@ -393,6 +422,8 @@ struct Copying<'a> {
     /// What `ask` held as the round began, and when that was new.
     asked: Option<Vec<u8>>,
     since: i64,
+    /// What `waits` said then.
+    waits: bool,
     looked: Cell<Option<Instant>>,
     /// When the round began.
     slice: Instant,
@@ -415,7 +446,7 @@ impl Copying<'_> {
             return false;
         }
         self.looked.set(Some(Instant::now()));
-        asked(&self.place) != self.asked
+        asked(&self.place) != self.asked || waits() != self.waits
     }
 
     /// Notes how far it is, now and then.
@@ -471,6 +502,9 @@ impl Copying<'_> {
         outbox::send(&self.place, &link)?;
         if shared.keep() == Keep::Off {
             return Ok(false);
+        }
+        if self.waits {
+            return Err(ApiError::said("metered", Said::new("errors.copy.metered", Value::Null, "The copy waits for Wi-Fi, since mobile data isn't used for it.")));
         }
         let first = self.replica.state().is_none();
         if first {

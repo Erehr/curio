@@ -93,6 +93,8 @@ export const S = reactive({
   linkLost: false,
   // when the copy on this device was made that is shown instead, while that computer is away
   copyFrom: null,
+  // that computer may be away only because the app for Android isn't allowed on the local network
+  linkBarred: false,
   // what is kept on this device of the library of another computer, by the item's uid: whether all its files are here (library/offline.js)
   kept: {},
   scope: { kind: 'all', id: 0 },

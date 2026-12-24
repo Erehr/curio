@@ -11,6 +11,12 @@ object Native {
     /** Whether Android lets the app on the local network now. */
     @JvmStatic external fun localNetwork(allowed: Boolean)
 
+    /** Whether what is loaded now may cost the person something. */
+    @JvmStatic external fun metered(metered: Boolean)
+
+    /** The window is on show, or no longer. Copies of libraries are kept up to date only while it is. */
+    @JvmStatic external fun shown(shown: Boolean)
+
     /** What another app gave is whole in the folder `id`. */
     @JvmStatic external fun given(id: String)
 

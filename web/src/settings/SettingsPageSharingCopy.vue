@@ -157,7 +157,7 @@ async function release(c) {
       <div class="s-ctrl"><Button severity="secondary" text size="small" v-tooltip="$t('library.kept.stop')" :aria-label="$t('library.kept.stop')" @click="release(c)"><template #icon><AppIcon name="x" :size="15" /></template></Button></div>
     </div>
   </template>
-  <div v-if="copy.mode === 'everything' && copy.current" class="s-row copy">
+  <div v-if="S.can.app && copy.mode === 'everything' && copy.current" class="s-row copy">
     <div class="s-meta">
       <span class="s-label">{{ $t('settings.sharing.copy.make.label') }}</span>
       <span class="s-desc">{{ $t('settings.sharing.copy.make.hint') }}</span>

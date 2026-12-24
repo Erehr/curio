@@ -19,7 +19,7 @@ use crate::core::remote::kept::{self, File, Form};
 use crate::core::remote::network::{self, Place};
 use crate::core::remote::replica::Replica;
 use crate::core::remote::service::{self, RAW_SOURCE};
-use crate::core::system::filesystem;
+use crate::core::system::{filesystem, net};
 
 /// The families of `session::routes` that are kept; thumbnails come with a copy, and are left to the web view without one.
 const FAMILIES: [&str; 7] = ["f", "p", "v", "w", "a", "x", "m"];
@@ -160,8 +160,7 @@ struct Fetch {
 
 impl Fetch {
     fn later(self) {
-        // a phone may pay for what it loads
-        if cfg!(target_os = "android") {
+        if net::metered() {
             return;
         }
         let name = (self.opening.place.name(), self.opening.key.clone());
