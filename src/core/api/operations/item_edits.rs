@@ -557,11 +557,14 @@ pub(super) fn send_over_network(c: &Ctx, to: PathBuf, items: Option<Vec<AssetId>
     let from = c.host.library().ok_or_else(|| ApiError::new("library_closed", "The library closed"))?;
     let got = carrier::carry(carrier::Asked { from, to, items, folders, into: None, moving, drop_fields, by_itself: None })?;
     let kept = got["kept"].as_array().cloned().unwrap_or_default();
+    if let Some(e) = got["error"].as_str().filter(|_| kept.is_empty()) {
+        return Err(ApiError { code: "failed".into(), message: e.into(), said: serde_json::from_value(got["said"].clone()).unwrap_or_default() });
+    }
     if got["count"] == 0 && !kept.is_empty() && kept.iter().all(|k| k["reason"] == "failed") {
         return Err(ApiError { code: "failed".into(), message: kept[0]["error"].as_str().unwrap_or_default().into(), said: serde_json::from_value(kept[0]["said"].clone()).unwrap_or_default() });
     }
     let kept: Vec<Value> = kept.into_iter().map(|mut k| { k.as_object_mut().map(|k| k.remove("said")); k }).collect();
-    Ok(json!({"success": kept.is_empty(), "count": got["count"], "folders": got["folders"], "kept": kept}))
+    Ok(json!({"success": kept.is_empty() && got["keptFolders"] == json!([]), "count": got["count"], "folders": got["folders"], "kept": kept, "keptFolders": got["keptFolders"]}))
 }
 
 /// Send a built `TransferPackage` to another library (open or closed), waiting until every file is copied and verified.
@@ -622,13 +625,16 @@ pub(super) fn kept_json(c: &Ctx, plan: &TransferPlan, kept: &[Kept], changed: &[
 }
 
 /// Deliver a packed transfer; a move then removes what arrived whole and hasn't changed here since it was packed.
-pub(super) fn send_transfer(c: &Ctx, target_path: &std::path::Path, paths: LibraryPaths, mut plan: TransferPlan, then_remove: bool) -> Result<(Delivered, Vec<Value>), ApiError> {
+pub(super) fn send_transfer(c: &Ctx, target_path: &std::path::Path, paths: LibraryPaths, plan: TransferPlan, then_remove: bool) -> Result<(Delivered, Vec<Value>), ApiError> {
     let mut got = deliver_transfer(c, target_path, &plan.package)?;
     let mut changed = Vec::new();
     if then_remove {
         let arrived: HashSet<usize> = got.arrived.iter().copied().collect();
         let sent: Vec<Sent> = plan.sent.iter().enumerate().filter(|(i, _)| arrived.contains(i)).map(|(_, s)| s.clone()).collect();
-        let folders = std::mem::take(&mut plan.folders);
+        let mut folders = plan.folders.clone();
+        for &i in &got.lacking {
+            folders.get_mut(i).map(|f| f.1.clear());
+        }
         let removed = write_for(c, move |db| edits::remove_transferred(db, &paths, &sent, &folders, false))?;
         got.count = removed.gone.len();
         changed = removed.changed;
@@ -649,7 +655,10 @@ fn send_to_library(c: &Ctx, p: ToLibrary, then_remove: bool) -> ApiResult {
     }
     if Place::of(&target_path).is_some() {
         let mut got = send_over_network(c, target_path, Some(ids), &[], p.drop_fields, then_remove)?;
-        got.as_object_mut().map(|g| g.remove("folders"));
+        if let Some(g) = got.as_object_mut() {
+            g.remove("folders");
+            g.remove("keptFolders");
+        }
         return Ok(got);
     }
     let paths = with_library(c.host, |lib| Ok(lib.paths().clone()))?;

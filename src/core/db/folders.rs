@@ -74,6 +74,14 @@ impl Db {
         Ok(())
     }
 
+    /// Its color, icon and automatic tags.
+    pub fn folder_look(&self, id: i64) -> DbResult<(Option<String>, Option<String>, Vec<String>)> {
+        self.conn
+            .query_row("SELECT color, icon, auto_tags FROM folders WHERE id = ?", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get::<_, Option<String>>(2)?)))
+            .map(|(color, icon, tags)| (color, icon, tags.and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()))
+            .map_err(e)
+    }
+
     /// Bumps the folder's cover version (always strictly increasing, even after a clear) and stores its palette.
     pub fn set_folder_cover(&self, id: i64, palette: Option<&[PaletteColor]>) -> DbResult<(String, i64)> {
         let (uid, prev): (String, i64) = self.conn.query_row("SELECT uid_text(uid), cover_ver FROM folders WHERE id = ?", [id], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|_| format!("no folder {id}"))?;
@@ -425,10 +433,16 @@ impl Db {
         }
     }
 
-    /// Tags added to whatever lands in this folder from now on. Returns the existing items that were tagged.
-    pub fn set_folder_auto_tags(&self, id: i64, tags: &[String]) -> DbResult<Vec<AssetId>> {
+    /// The automatic tags for what is added from now on.
+    pub fn keep_folder_auto_tags(&self, id: i64, tags: &[String]) -> DbResult<()> {
         let json = if tags.is_empty() { None } else { serde_json::to_string(tags).ok() };
         self.conn.execute("UPDATE folders SET auto_tags = ? WHERE id = ?", params![json, id]).map_err(e)?;
+        Ok(())
+    }
+
+    /// Tags added to whatever lands in this folder from now on. Returns the existing items that were tagged.
+    pub fn set_folder_auto_tags(&self, id: i64, tags: &[String]) -> DbResult<Vec<AssetId>> {
+        self.keep_folder_auto_tags(id, tags)?;
         if !tags.is_empty() {
             let mut st = self.conn.prepare("SELECT asset_id FROM asset_folders WHERE folder_id = ?").map_err(e)?;
             let inside: Vec<AssetId> = st.query_map([id], |r| r.get(0)).map_err(e)?.filter_map(|r| r.ok()).collect();

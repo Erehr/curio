@@ -2472,6 +2472,7 @@
       "exists": "{count} asset wasn't transferred because {name} already has the file with different details. | {count} assets weren't transferred because {name} already has the files with different details.",
       "changed": "{count} asset changed during the transfer and wasn't removed. {name} has the earlier version. | {count} assets changed during the transfer and weren't removed. {name} has the earlier versions.",
       "failed": "Couldn't transfer {count} asset: {error} | Couldn't transfer {count} assets: {error}",
+      "folders": "{count} folder wasn't removed because {name} doesn't have all of its color, icon, cover and automatic tags. | {count} folders weren't removed because {name} doesn't have all of their colors, icons, covers and automatic tags.",
       "copying": "Copying to {name}",
       "moving": "Moving to {name}",
       "stop": "Stop",

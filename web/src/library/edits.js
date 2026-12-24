@@ -145,7 +145,7 @@ export const edit = {
     const here = sameLibrary()
     try {
       const r = move ? await call('folder.moveToLibrary', { ids, to: lib.path, ...only }) : await call('folder.copyToLibrary', { ids, to: lib.path })
-      if (move && !r.kept.length && here()) {
+      if (move && !r.kept.length && !r.keptFolders.length && here()) {
         S.sideSel = { kind: null, ids: [], anchor: null }
         if ((S.scope.kind === 'folder' && moved.has(S.scope.id)) || (S.scope.kind === 'folders' && S.scope.ids?.some((i) => moved.has(i)))) setScope('all')
       }

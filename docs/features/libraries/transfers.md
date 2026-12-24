@@ -48,7 +48,7 @@ An asset stays in the source library, and Curio tells you why, when:
 - The destination already indexes the same file and its notes, rating, source URL or field values differ.
 - The asset, its grouped files or its folder changed during the move. The destination then has a copy from before the change.
 
-When you copy or move a folder from the sidebar, the destination library receives that folder (at its top level) together with its subfolder tree, folder color, icon, automatic tags, custom cover and items. Existing folders of the same name are reused. When moving a folder, items that also belong to another folder outside the moved tree stay in that other folder instead of being removed from the source library. A folder stays while it still holds anything.
+When you copy or move a folder from the sidebar, the destination library receives that folder (at its top level) together with its subfolder tree, folder color, icon, automatic tags, custom cover and items. Existing folders of the same name are reused: they keep their own color, icon, automatic tags and cover, and get those they don't have. Assets already in them aren't tagged. When moving a folder, items that also belong to another folder outside the moved tree stay in that other folder instead of being removed from the source library. A folder stays while it still holds anything, or when the destination folder doesn't have all of its color, icon, automatic tags and cover afterwards.
 
 ### Destination storage
 

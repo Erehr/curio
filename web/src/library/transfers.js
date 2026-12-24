@@ -11,15 +11,18 @@ export const toLibraries = (send) => (S.can.transfer ? S.libraries.filter((l) =>
 
 export const fieldName = (key) => S.sidebar.fields.find((f) => f.key === key)?.label || key
 
-/** Says how a transfer to `lib` went; `left` counts what one that was stopped left out. Assets that `again`, when given, could move without some of their values are asked about, and only those are sent again, losing only the values named. */
-export function transferDone(lib, { count, kept, left = 0 }, move, again) {
+/** Says how a transfer to `lib` went; `left` counts what one that was stopped left out, `keptFolders` names those a move left here. Assets that `again`, when given, could move without some of their values are asked about, and only those are sent again, losing only the values named. */
+export function transferDone(lib, { count, folders, kept, keptFolders = [], left = 0, error, said }, move, again) {
   const of = (reason) => kept.filter((k) => k.reason === reason)
   const [fields, exists, changed, failed] = ['fields', 'exists', 'changed', 'failed'].map(of)
+  // the folders couldn't be made there, and there was nothing else
+  if (error && !kept.length) return toast(saidText(said, error), 'error')
   if (left) toast(move ? t('library.transfer.stoppedMoving', { count, name: lib.name }) : t('library.transfer.stoppedCopying', { count, name: lib.name }), 'warn')
-  else if (count || !kept.length) toast(move ? t('library.movedToLibrary', { name: lib.name }) : t('library.copiedToLibrary', { name: lib.name }))
+  else if (count || folders || !(kept.length || keptFolders.length)) toast(move ? t('library.movedToLibrary', { name: lib.name }) : t('library.copiedToLibrary', { name: lib.name }))
   if (exists.length) toast(t('library.transfer.exists', { count: exists.length, name: lib.name }), 'warn')
   if (changed.length) toast(t('library.transfer.changed', { count: changed.length, name: lib.name }), 'warn')
   if (failed.length) toast(t('library.transfer.failed', { count: failed.length, error: saidText(failed[0].said, failed[0].error) }), 'error')
+  if (keptFolders.length && !error) toast(t('library.transfer.folders', { count: keptFolders.length.toLocaleString(), name: lib.name }, keptFolders.length), 'warn')
   if (!fields.length || !again) return
   S.dialogs.confirm = {
     title: t('library.transfer.fieldsTitle'),

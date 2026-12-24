@@ -259,7 +259,7 @@ pub(super) struct Folder {
     pub(super) picture: Option<String>,
 }
 
-/// Makes the folders that aren't there, each after its parent. Answers how many that were, the newest row the library has, which tells what it had before anything came (`Handed::known`), the room left on its drive and, with `?into=<uid>`, the name of that folder if there is one.
+/// Makes the folders that aren't there, each after its parent. Answers how many that were, the newest row the library has, which tells what it had before anything came (`Handed::known`), those of the list that don't have here all that came with them (`FolderCame::whole`), the room left on its drive and, with `?into=<uid>`, the name of that folder if there is one.
 pub(super) async fn folders(State(s): State<Service>, uri: Uri, Json(list): Json<Vec<Folder>>) -> Response {
     let into = uri.query().and_then(|q| q.strip_prefix("into=")).map(String::from);
     let got = s.work(&s.edits, move |host| {
@@ -267,15 +267,20 @@ pub(super) async fn folders(State(s): State<Service>, uri: Uri, Json(list): Json
         let rx = host.session().with_lib(|l| {
             Ok(l.write_reply(move |db, _| {
                 let known: AssetId = db.conn.query_row("SELECT COALESCE(max(id), 0) FROM assets", [], |r| r.get(0)).map_err(|e| e.to_string())?;
-                let (mut made, mut map) = (0, Default::default());
-                for f in list {
+                let (mut made, mut lacking, mut map) = (0, vec![], Default::default());
+                for (n, f) in list.into_iter().enumerate() {
                     // it came from another computer
                     let folder = TransferFolder { cover_path: None, path: f.folder.path.into_iter().filter(|n| n != "." && n != "..").collect(), ..f.folder };
+                    let came_with = f.picture.is_some();
                     let picture = f.picture.and_then(|p| BASE64_STANDARD.decode(p).ok());
-                    made += receive_folder(db, &paths, &mut map, &folder, picture.as_deref())?.0 as usize;
+                    let got = receive_folder(db, &paths, &mut map, &folder, picture.as_deref())?;
+                    made += got.made as usize;
+                    if !got.whole || (came_with && picture.is_none()) {
+                        lacking.push(n);
+                    }
                 }
                 let into = into.and_then(|uid| db.folder_by_uid(&uid).transpose()).transpose()?.map(|id| db.folder_path(id)).transpose()?.and_then(|mut path| path.pop());
-                Ok((json!({"made": made, "known": known, "free": free_space(&paths.root), "into": into}), if made > 0 { Changed::parts(Parts::FOLDERS | Parts::TAGS) } else { Changed::default() }))
+                Ok((json!({"made": made, "known": known, "lacking": lacking, "free": free_space(&paths.root), "into": into}), if map.is_empty() { Changed::default() } else { Changed::parts(Parts::FOLDERS | Parts::TAGS) }))
             }))
         })?;
         Ok(reply_within(&rx, EDIT)?)
@@ -283,7 +288,7 @@ pub(super) async fn folders(State(s): State<Service>, uri: Uri, Json(list): Json
     answer(got.await)
 }
 
-/// An item or folder as it was packed, a folder by its stamp alone.
+/// An item or folder as it was packed, a folder by its stamp alone; one without a stamp stays.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub(super) struct Packed {

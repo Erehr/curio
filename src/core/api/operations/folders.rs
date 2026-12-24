@@ -233,7 +233,7 @@ pub(super) struct FoldersToLibrary {
 fn send_folders_to_library(c: &Ctx, p: FoldersToLibrary, then_remove: bool) -> ApiResult {
     let target_path = resolve_transfer_target(c, &p.to)?;
     if p.ids.is_empty() {
-        return Ok(json!({"success": true, "count": 0, "folders": 0, "kept": []}));
+        return Ok(json!({"success": true, "count": 0, "folders": 0, "kept": [], "keptFolders": []}));
     }
     folders_exist(c, &p.ids)?;
     if Place::of(&target_path).is_some() {
@@ -246,8 +246,10 @@ fn send_folders_to_library(c: &Ctx, p: FoldersToLibrary, then_remove: bool) -> A
         plan.only(&crate::core::api::operations::items_of(c, items)?.into_iter().collect());
     }
     plan.package.drop_fields = p.drop_fields;
+    let names: Vec<String> = plan.package.folders.iter().map(|f| f.path.join("/")).collect();
     let (got, kept) = send_transfer(c, &target_path, paths, plan, then_remove)?;
-    Ok(json!({"success": kept.is_empty(), "count": got.count, "folders": got.folders, "kept": kept}))
+    let stay: Vec<&String> = got.lacking.iter().filter(|_| then_remove).filter_map(|&i| names.get(i)).collect();
+    Ok(json!({"success": kept.is_empty() && stay.is_empty(), "count": got.count, "folders": got.folders, "kept": kept, "keptFolders": stay}))
 }
 
 pub(super) fn folder_copy_to_library(c: &Ctx, p: FoldersToLibrary) -> ApiResult {

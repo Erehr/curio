@@ -87,6 +87,9 @@ pub struct Delivered {
     pub arrived: Vec<usize>,
     #[serde(default)]
     pub kept: Vec<Kept>,
+    /// Folders, by their place in the package, that don't have here all that came with them.
+    #[serde(default)]
+    pub lacking: Vec<usize>,
 }
 
 /// One primary item travelling to another library.
@@ -490,22 +493,25 @@ pub fn receive_transfer(
     let mut folder_map = FolderMap::new();
     let mut folders_made = 0usize;
     let mut covers_changed = false;
+    let mut delivered = Delivered::default();
 
-    for tf in &pkg.folders {
+    for (index, tf) in pkg.folders.iter().enumerate() {
         if cancel.load(Ordering::Relaxed) {
             return Err("Transfer cancelled".into());
         }
         let cover = tf.cover_path.as_ref().and_then(|p| std::fs::read(p).ok());
-        let (created, covered) = receive_folder(db, paths, &mut folder_map, tf, cover.as_deref())?;
-        folders_made += created as usize;
-        covers_changed |= covered;
+        let got = receive_folder(db, paths, &mut folder_map, tf, cover.as_deref())?;
+        folders_made += got.made as usize;
+        covers_changed |= got.covered;
+        if !got.whole || (cover.is_none() && tf.cover_path.is_some()) {
+            delivered.lacking.push(index);
+        }
     }
 
     let locations = folder_locations(db)?;
     let cat = db.field_catalog();
     let total = pkg.items.len();
     let mut ids = Vec::with_capacity(total);
-    let mut delivered = Delivered::default();
 
     for (index, item) in pkg.items.iter().enumerate() {
         if cancel.load(Ordering::Relaxed) {
@@ -552,26 +558,51 @@ pub fn receive_transfer(
 /// The folders already found or made, by their paths in lower case.
 pub(crate) type FolderMap = HashMap<Vec<String>, i64>;
 
-/// A folder with its look and its cover, all or nothing. One that is there already stays as it is. Answers whether it was made, and whether with a cover.
-pub(crate) fn receive_folder(db: &mut Db, paths: &LibraryPaths, map: &mut FolderMap, tf: &TransferFolder, cover: Option<&[u8]>) -> DbResult<(bool, bool)> {
-    let made = db.in_tx(|db| {
-        let Some((id, true)) = ensure_folder_path(db, map, &tf.path)? else { return Ok((false, false)) };
-        if let Some(col) = &tf.color {
-            db.set_folder_color(id, Some(col))?;
+/// What became of a folder that came.
+pub(crate) struct FolderCame {
+    pub(crate) made: bool,
+    /// It got the cover that came with it.
+    pub(crate) covered: bool,
+    /// All that came with it is here.
+    pub(crate) whole: bool,
+}
+
+/// A folder with its look and its cover. One that is there already keeps what it has and gets what it lacks.
+pub(crate) fn receive_folder(db: &mut Db, paths: &LibraryPaths, map: &mut FolderMap, tf: &TransferFolder, cover: Option<&[u8]>) -> DbResult<FolderCame> {
+    let came = db.in_tx(|db| {
+        let Some((id, made)) = ensure_folder_path(db, map, &tf.path)? else { return Ok(FolderCame { made: false, covered: false, whole: true }) };
+        let (color, icon, tags) = db.folder_look(id)?;
+        if color.is_none() && tf.color.is_some() {
+            db.set_folder_color(id, tf.color.as_deref())?;
         }
-        if let Some(ico) = &tf.icon {
-            db.set_folder_icon(id, Some(ico))?;
+        if icon.is_none() && tf.icon.is_some() {
+            db.set_folder_icon(id, tf.icon.as_deref())?;
         }
-        if !tf.auto_tags.is_empty() {
-            db.set_folder_auto_tags(id, &tf.auto_tags)?;
+        if tags.is_empty() && !tf.auto_tags.is_empty() {
+            // the assets it has already stay as they are
+            db.keep_folder_auto_tags(id, &tf.auto_tags)?;
         }
-        let palette = (!tf.cover_palette.is_empty()).then_some(tf.cover_palette.as_slice());
-        Ok((true, cover.filter(|bytes| is_thumb_image(bytes)).is_some_and(|bytes| edits::set_folder_cover(db, paths, id, bytes, palette).is_ok())))
+        let other = |here: &Option<String>, came: &Option<String>| here.is_some() && came.is_some() && here != came;
+        let tagged = tags.is_empty() || tf.auto_tags.iter().all(|t| tags.iter().any(|h| h.to_lowercase() == t.to_lowercase()));
+        let mut whole = tagged && !other(&color, &tf.color) && !other(&icon, &tf.icon);
+        let mut covered = false;
+        if let Some(bytes) = cover {
+            whole &= match cover_at(db, paths, id) {
+                Some(here) => std::fs::read(here).is_ok_and(|have| have == bytes),
+                None => {
+                    let palette = (!tf.cover_palette.is_empty()).then_some(tf.cover_palette.as_slice());
+                    // one that can't be written leaves no trace
+                    covered = is_thumb_image(bytes) && db.in_tx(|db| edits::set_folder_cover(db, paths, id, bytes, palette)).is_ok();
+                    covered
+                }
+            };
+        }
+        Ok(FolderCame { made, covered, whole })
     });
-    if made.is_err() {
+    if came.is_err() {
         map.clear();
     }
-    made
+    came
 }
 
 /// Where in this library's folders an item goes.

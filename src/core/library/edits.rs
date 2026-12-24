@@ -85,7 +85,7 @@ pub struct Removed {
 }
 
 /// Permanently remove items confirmed transferred to another library (not via the library's Trash, unless `to_trash`), then each of `folders` (parents first, as packed) left with nothing in it.
-/// An item, a grouped file or a folder that changed since it was packed stays, as does anything added meanwhile. An item that also belongs to a folder outside `folders` only leaves these.
+/// An item, a grouped file or a folder that changed since it was packed stays, as does anything added meanwhile. An item that also belongs to a folder outside `folders` only leaves these. A folder without a stamp stays.
 pub fn remove_transferred(db: &mut Db, paths: &LibraryPaths, sent: &[Sent], folders: &[(i64, String)], to_trash: bool) -> DbResult<(Removed, Changed)> {
     let err = |e: rusqlite::Error| e.to_string();
     let mut out = Removed { gone: Vec::new(), changed: Vec::new() };

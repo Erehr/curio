@@ -368,8 +368,10 @@ struct Order {
 enum Line {
     /// Folders were made there, which had rows up to `known` before.
     Folders { made: usize, known: i64 },
-    /// All of them are there.
-    Ready,
+    /// All of them are there; `lacking` numbers those that lack something the original has.
+    Ready { lacking: Vec<usize> },
+    /// They can't be made there.
+    NoFolders { why: ApiError },
     /// It is there with all it had.
     Arrived { n: usize, receipt: Receipt },
     /// Its original was taken away.
@@ -394,6 +396,8 @@ struct Told {
     made: usize,
     known: Option<i64>,
     ready: bool,
+    lacking: Vec<usize>,
+    no_folders: Option<ApiError>,
     stopped: bool,
     over: bool,
 }
@@ -405,7 +409,8 @@ impl Told {
                 self.made += made;
                 self.known.get_or_insert(known);
             }
-            Line::Ready => self.ready = true,
+            Line::Ready { lacking } => (self.ready, self.lacking) = (true, lacking),
+            Line::NoFolders { why } => self.no_folders = Some(why),
             Line::Arrived { n, receipt } => drop(self.ends.insert(n, End::Arrived(receipt))),
             Line::Gone { n } => drop(self.ends.insert(n, End::Gone)),
             Line::Left { n, why } => drop(self.ends.insert(n, End::Left(why))),
@@ -755,7 +760,7 @@ impl Run {
         }
         if self.order.moving {
             let arrived = self.arrived();
-            if !arrived.is_empty() || (!self.order.folders.is_empty() && !self.stop.is_cancelled()) {
+            if !arrived.is_empty() || (begun && !self.order.folders.is_empty() && !self.stop.is_cancelled()) {
                 self.done(Step::Originals(arrived)).await;
             }
         }
@@ -841,7 +846,7 @@ impl Run {
                 ns.into_iter().for_each(|n| self.note(Line::Left { n, why: Left::failed(e.clone()) }));
                 return;
             }
-            Step::Folders => {}
+            Step::Folders => self.note(Line::NoFolders { why: e.clone() }),
         }
         if all {
             let rest: Vec<usize> = { let told = self.told.lock(); (0..self.order.items.len()).filter(|n| !told.ends.contains_key(n)).collect() };
@@ -874,22 +879,28 @@ impl Run {
         match step {
             Step::Folders => {
                 let (from, to) = (self.from().await?, self.to().await?);
-                let (mut batch, mut size) = (vec![], 0);
+                let (mut batch, mut size, mut lacking) = (vec![], 0, vec![]);
                 for (i, f) in o.folders.iter().enumerate() {
                     let mut picture = vec![];
                     if f.cover {
-                        from.read(&format!("cover/{}", f.uid), None, &mut picture).await.or_else(|e| if e.code == "missing" { Ok(()) } else { Err(waits(e)) })?;
+                        match from.read(&format!("cover/{}", f.uid), None, &mut picture).await {
+                            // gone since, or another program has it
+                            Err(e) if e.code == "missing" => lacking.push(i),
+                            got => got.map_err(waits)?,
+                        }
                     }
                     size += picture.len() + 200;
                     let folder: TransferFolder = f.folder.clone();
                     batch.push(Folder { folder, picture: (!picture.is_empty()).then(|| BASE64_STANDARD.encode(picture)) });
                     if size > FOLDERS_AT_ONCE || i + 1 == o.folders.len() {
+                        let first = i + 1 - batch.len();
                         let there = to.ask(Method::POST, "folders", Some(json!(std::mem::take(&mut batch)))).await?;
+                        lacking.extend(there["lacking"].as_array().into_iter().flatten().filter_map(|n| Some(first + n.as_u64()? as usize)));
                         self.note(Line::Folders { made: there["made"].as_u64().unwrap_or(0) as usize, known: there["known"].as_i64().unwrap_or(0) });
                         size = 0;
                     }
                 }
-                self.note(Line::Ready);
+                self.note(Line::Ready { lacking });
             }
             Step::Item(n) => {
                 let known = self.told.lock().known.unwrap_or(0);
@@ -924,7 +935,9 @@ impl Run {
                 let ns = &self.still_there(ns).await?;
                 let from = self.from().await?;
                 let items: Vec<Was> = { let told = self.told.lock(); ns.iter().filter_map(|n| match told.ends.get(n) { Some(End::Arrived(r)) => Some(Was { uid: o.items[*n].uid.clone(), was: r.was.clone() }), _ => None }).collect() };
-                let folders = o.folders.iter().map(|f| Was { uid: f.uid.clone(), was: Packed { stamp: f.stamp.clone(), ..Default::default() } }).collect();
+                let lacking = self.told.lock().lacking.clone();
+                let stamp = |(i, f): (usize, &ListedFolder)| if lacking.contains(&i) { String::new() } else { f.stamp.clone() };
+                let folders = o.folders.iter().enumerate().map(|(i, f)| Was { uid: f.uid.clone(), was: Packed { stamp: stamp((i, f)), ..Default::default() } }).collect();
                 let moved = from.ask(Method::POST, "sent", Some(json!(Moved { items, folders }))).await?;
                 for &n in ns {
                     let gone = moved["gone"].as_array().is_some_and(|g| g.iter().any(|u| *u == o.items[n].uid));
@@ -998,7 +1011,14 @@ impl Run {
                 _ => {}
             }
         }
-        json!({"count": count, "folders": told.made, "kept": kept, "left": o.items.len() - count - kept.len(), "chosen": o.roots})
+        // a folder without all it has there is still here
+        let stays = |i: &usize| o.moving && (told.no_folders.is_some() || told.lacking.contains(i));
+        let folders: Vec<String> = o.folders.iter().enumerate().filter(|(i, _)| stays(i)).map(|(_, f)| f.folder.path.join("/")).collect();
+        let mut v = json!({"count": count, "folders": told.made, "kept": kept, "keptFolders": folders, "left": o.items.len() - count - kept.len(), "chosen": o.roots});
+        if let Some(e) = &told.no_folders {
+            (v["error"], v["said"]) = (json!(e.message), json!(e.said));
+        }
+        v
     }
 }
 
