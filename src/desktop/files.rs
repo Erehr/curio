@@ -35,7 +35,7 @@ pub(super) async fn open_with(state: tauri::State<'_, AppState>, id: i64) -> R<(
     #[cfg(target_os = "macos")]
     {
         let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-        let Some(app) = tauri::async_runtime::spawn_blocking(move || rfd::FileDialog::new().set_title(crate::desktop::locale::text("dialog.openWith", &[("name", &name)])).set_directory("/Applications").add_filter(crate::desktop::locale::text("dialog.apps", &[]), &["app"]).pick_file()).await.map_err(|e| e.to_string())? else { return Ok(()) };
+        let Some(app) = tauri::async_runtime::spawn_blocking(move || rfd::FileDialog::new().set_title(crate::core::system::locale::text("dialog.openWith", &[("name", &name)])).set_directory("/Applications").add_filter(crate::core::system::locale::text("dialog.apps", &[]), &["app"]).pick_file()).await.map_err(|e| e.to_string())? else { return Ok(()) };
         std::process::Command::new("open").arg("-a").arg(&app).arg(&p).spawn().map_err(|e| e.to_string())?;
     }
     #[cfg(target_os = "linux")]

@@ -22,7 +22,6 @@ mod api_host;
 mod plugin_pages;
 mod process;
 mod protocol;
-pub mod locale;
 pub mod system;
 
 use crate::desktop::api_host::AppHost;

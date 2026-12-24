@@ -3,6 +3,7 @@
 pub mod app_dirs;
 pub mod clipboard;
 pub mod filesystem;
+pub mod locale;
 pub mod logging;
 pub mod net;
 pub mod phone;

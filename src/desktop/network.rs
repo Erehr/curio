@@ -199,7 +199,7 @@ pub(super) async fn network_clipboard() -> Value {
 pub(super) async fn network_save(state: tauri::State<'_, AppState>, ids: Vec<i64>) -> Result<Option<usize>, ApiError> {
     let place = state.network.lock().clone().ok_or("This window isn't on a library of another computer")?;
     let link = state.link(network::load().there(&place)?);
-    let picked = tauri::async_runtime::spawn_blocking(|| rfd::FileDialog::new().set_title(crate::desktop::locale::text("dialog.saveFiles", &[])).pick_folder()).await.map_err(|e| e.to_string())?;
+    let picked = tauri::async_runtime::spawn_blocking(|| rfd::FileDialog::new().set_title(crate::core::system::locale::text("dialog.saveFiles", &[])).pick_folder()).await.map_err(|e| e.to_string())?;
     let Some(folder) = picked else { return Ok(None) };
     ask(async move {
         for id in &ids {

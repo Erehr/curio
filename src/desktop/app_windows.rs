@@ -34,7 +34,7 @@ pub(crate) fn show_prefs(app: &tauri::AppHandle, tab: Option<String>) -> R<()> {
     }
     let url = format!("index.html?prefs={tab}");
     let w = crate::desktop::system::material::sized(crate::desktop::system::material::frame(own_data(tauri::WebviewWindowBuilder::new(app, PREFS_WINDOW, tauri::WebviewUrl::App(url.into())))), app, PREFS_WIDTH, PREFS_HEIGHT)
-        .title(crate::desktop::locale::text("window.settings", &[]))
+        .title(crate::core::system::locale::text("window.settings", &[]))
         .additional_browser_args(&browser_args())
         .min_inner_size(640.0, 420.0)
         .resizable(true)

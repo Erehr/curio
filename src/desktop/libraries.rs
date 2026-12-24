@@ -8,6 +8,7 @@ use std::time::Duration;
 use tauri::{Emitter, Manager};
 use crate::core::api;
 use crate::core::db::connections;
+use crate::core::import::notices;
 use crate::core::library::instance;
 use crate::core::library::{changes::Changed, LibEvent, Library};
 use crate::core::model::*;
@@ -295,25 +296,10 @@ pub(super) fn tell_windows(app: &tauri::AppHandle, event: serde_json::Value) {
     let _ = app.emit("lib", event);
 }
 
-/// A notice of what was just added by a drop on the window, over the API or by Auto-Import; a scan, a copy, a restore and provisional mid-import batches add nothing new to tell of.
 fn tell_added(app: &tauri::AppHandle, root: &Path, c: &Changed) {
-    if c.provisional || c.added.is_empty() || !matches!(c.how, "window" | "api" | "autoImport") {
-        return;
+    if let Ok(Some(n)) = app.state::<AppState>().read(|db| Ok(notices::of_added(db, root, c))) {
+        crate::desktop::system::notifications::added(app, n);
     }
-    let first = c.added[0];
-    let read = app.state::<AppState>().read(|db| {
-        let uids = db.uids(&c.added)?;
-        let name = db.asset(first)?.map(|a| a.name);
-        let folders = db.assets_folders(&c.added)?;
-        let common = folders.get(&first).and_then(|fs| fs.first()).filter(|f| c.added.iter().all(|id| folders.get(id).is_some_and(|list| list.iter().any(|x| x.id == f.id))));
-        Ok((uids, name, common.map(|f| (f.id, f.name.clone()))))
-    });
-    let Ok((items, name, folder)) = read else { return };
-    if items.is_empty() {
-        return;
-    }
-    let (folder_id, folder) = folder.unzip();
-    crate::desktop::system::notifications::added(app, crate::core::import::notices::Notice { kind: crate::core::import::notices::Kind::Added, library: root.to_path_buf(), items: items.into_iter().map(|i| i.1).collect(), names: name.into_iter().collect(), folder, folder_id, errors: vec![], of: None, again: vec![] });
 }
 
 /// The one way the library list changes: saved, and every window told when it did.
@@ -373,7 +359,7 @@ pub(super) fn startup_painted(state: tauri::State<AppState>, gen: Option<u64>) {
 /// The language a window shows, and the system's, which an empty setting follows.
 #[tauri::command]
 pub(super) async fn language() -> serde_json::Value {
-    serde_json::json!({ "current": crate::desktop::locale::current(), "system": crate::desktop::locale::system() })
+    serde_json::json!({ "current": crate::core::system::locale::current(), "system": crate::core::system::locale::system() })
 }
 
 /// Shows this library in the window. Answers the page the window has to go to for it, when it isn't the one it has.
@@ -397,7 +383,7 @@ pub(super) async fn open_library(app: tauri::AppHandle, state: tauri::State<'_, 
 pub(super) async fn new_library(app: tauri::AppHandle, state: tauri::State<'_, AppState>, name: String, choose: bool) -> Result<Option<String>, api::ApiError> {
     let folder = format!("{}{}", crate::core::import::sanitize_name(name.trim()), instance::LIBRARY_SUFFIX);
     let base = if choose {
-        let title = crate::desktop::locale::text("dialog.libraryFolder", &[("folder", &folder)]);
+        let title = crate::core::system::locale::text("dialog.libraryFolder", &[("folder", &folder)]);
         let picked = tauri::async_runtime::spawn_blocking(move || rfd::FileDialog::new().set_title(title).pick_folder()).await.map_err(|e| api::ApiError::from(e.to_string()))?;
         match picked {
             Some(d) => d,
@@ -417,7 +403,7 @@ pub(super) async fn new_library(app: tauri::AppHandle, state: tauri::State<'_, A
 
 #[tauri::command]
 pub(super) async fn open_library_dialog(app: tauri::AppHandle, state: tauri::State<'_, AppState>) -> Result<bool, api::ApiError> {
-    let picked = tauri::async_runtime::spawn_blocking(|| rfd::FileDialog::new().set_title(crate::desktop::locale::text("dialog.openLibrary", &[])).pick_folder()).await.map_err(|e| api::ApiError::from(e.to_string()))?;
+    let picked = tauri::async_runtime::spawn_blocking(|| rfd::FileDialog::new().set_title(crate::core::system::locale::text("dialog.openLibrary", &[])).pick_folder()).await.map_err(|e| api::ApiError::from(e.to_string()))?;
     match picked {
         Some(d) => {
             if let Some(said) = crate::core::db::Db::floor_refusal(&d.join("library.db")) {

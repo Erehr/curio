@@ -44,7 +44,7 @@ pub fn start(app: &AppHandle) {
                     }
                 }
                 // the libraries open, and the language, which another library's window may have changed
-                let now = (crate::desktop::app_windows::open_libraries(&app), crate::desktop::locale::current());
+                let now = (crate::desktop::app_windows::open_libraries(&app), crate::core::system::locale::current());
                 if shown.as_ref() != Some(&now) {
                     match menu(&app, &now.0).and_then(|m| app.tray_by_id(TRAY_ID).map_or(Ok(()), |t| t.set_menu(Some(m)))) {
                         Ok(()) => shown = Some(now),
@@ -91,16 +91,16 @@ pub fn claim(app: &AppHandle) -> Tray {
 fn menu(app: &AppHandle, libs: &[(PathBuf, String)]) -> tauri::Result<Menu<tauri::Wry>> {
     let menu = Menu::new(app)?;
     for (path, name) in libs {
-        menu.append(&MenuItem::with_id(app, format!("{LIB_PREFIX}{}", path.display()), crate::desktop::locale::text("tray.show", &[("name", name)]), true, None::<&str>)?)?;
+        menu.append(&MenuItem::with_id(app, format!("{LIB_PREFIX}{}", path.display()), crate::core::system::locale::text("tray.show", &[("name", name)]), true, None::<&str>)?)?;
     }
     if libs.len() != 1 {
-        menu.append(&MenuItem::with_id(app, "show", crate::desktop::locale::text("tray.showAll", &[]), true, None::<&str>)?)?;
+        menu.append(&MenuItem::with_id(app, "show", crate::core::system::locale::text("tray.showAll", &[]), true, None::<&str>)?)?;
     }
     menu.append(&PredefinedMenuItem::separator(app)?)?;
-    menu.append(&MenuItem::with_id(app, "new", crate::desktop::locale::text("tray.newWindow", &[]), true, None::<&str>)?)?;
-    menu.append(&MenuItem::with_id(app, "prefs", crate::desktop::locale::text("tray.settings", &[]), true, None::<&str>)?)?;
+    menu.append(&MenuItem::with_id(app, "new", crate::core::system::locale::text("tray.newWindow", &[]), true, None::<&str>)?)?;
+    menu.append(&MenuItem::with_id(app, "prefs", crate::core::system::locale::text("tray.settings", &[]), true, None::<&str>)?)?;
     menu.append(&PredefinedMenuItem::separator(app)?)?;
-    menu.append(&MenuItem::with_id(app, "quit", crate::desktop::locale::text("tray.quit", &[]), true, None::<&str>)?)?;
+    menu.append(&MenuItem::with_id(app, "quit", crate::core::system::locale::text("tray.quit", &[]), true, None::<&str>)?)?;
     Ok(menu)
 }
 

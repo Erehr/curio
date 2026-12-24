@@ -76,7 +76,7 @@ mod sys {
             };
         }
         let exec = format!("{} {}", super::quoted(&super::program()?), super::TRAY_ARG);
-        let comment = crate::desktop::locale::text("autostart.comment", &[]);
+        let comment = crate::core::system::locale::text("autostart.comment", &[]);
         let text = format!("[Desktop Entry]\nType=Application\nName=Curio\nComment={comment}\nExec={exec}\nIcon=curio\nTerminal=false\nX-GNOME-Autostart-enabled=true\n");
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;

@@ -57,7 +57,7 @@ pub(super) async fn backup_restore(app: tauri::AppHandle, state: tauri::State<'_
     let (lp, dest, id) = state.with_lib(|l| Ok((l.paths().clone(), l.ctx.backup_dest(), l.ctx.library_id.clone())))?;
     let file = if path.is_empty() {
         let dest_pick = dest.clone();
-        let picked = tauri::async_runtime::spawn_blocking(move || rfd::FileDialog::new().set_directory(&dest_pick).add_filter(crate::desktop::locale::text("dialog.database", &[]), &["db"]).pick_file())
+        let picked = tauri::async_runtime::spawn_blocking(move || rfd::FileDialog::new().set_directory(&dest_pick).add_filter(crate::core::system::locale::text("dialog.database", &[]), &["db"]).pick_file())
             .await
             .map_err(|e| e.to_string())?;
         let Some(f) = picked else { return Ok(serde_json::json!({})) };

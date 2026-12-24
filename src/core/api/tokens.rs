@@ -3,9 +3,10 @@
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{json, Value};
 
 use super::Perm;
+use crate::core::config::try_update_config;
 
 pub const PREFIX: &str = "curio_";
 
@@ -55,6 +56,54 @@ pub fn make(name: &str, perms: Vec<Perm>, origins: Vec<String>, libraries: Vec<S
     let name = if name.trim().is_empty() { "Token".to_string() } else { name.trim().to_string() };
     let t = ApiToken { id: crate::core::model::new_uid(), name, hash: hash(&secret), perms, origins, libraries, created: crate::core::model::now_ms(), paired: false, extra: BTreeMap::new() };
     (t, secret)
+}
+
+/// A token as Settings lists it.
+pub fn shown(t: &ApiToken) -> Value {
+    json!({"id": t.id, "name": t.name, "perms": t.perms, "origins": t.origins, "libraries": t.libraries, "created": t.created})
+}
+
+/// What Settings does with web tokens: `create` (answers the secret, shown once), `update` and `delete`.
+pub fn change(op: &str, id: Option<String>, name: Option<String>, perms: Option<Vec<String>>, origins: Option<Vec<String>>, libraries: Option<Vec<String>>) -> Result<Value, String> {
+    let parse = |list: Option<Vec<String>>| list.map(|l| l.iter().filter_map(|p| Perm::parse(p)).filter(|p| Perm::FOR_TOKENS.contains(p)).collect::<Vec<_>>());
+    try_update_config(|cfg| {
+        let out = match op {
+            "create" => {
+                let (t, secret) = make(name.as_deref().unwrap_or(""), parse(perms).unwrap_or_default(), origins.unwrap_or_default(), libraries.unwrap_or_default());
+                let v = json!({"token": shown(&t), "secret": secret});
+                cfg.api_tokens.push(t);
+                v
+            }
+            "update" => {
+                let t = cfg.api_tokens.iter_mut().find(|t| Some(&t.id) == id.as_ref()).ok_or("That token was deleted")?;
+                if let Some(n) = name.filter(|n| !n.trim().is_empty()) {
+                    t.name = n.trim().to_string();
+                }
+                if let Some(p) = parse(perms) {
+                    let mut next: Vec<String> = p.into_iter().map(|x| x.name().to_string()).collect();
+                    for existing in &t.perms {
+                        if Perm::parse(existing).is_none() && !next.contains(existing) {
+                            next.push(existing.clone());
+                        }
+                    }
+                    t.perms = next;
+                }
+                if let Some(o) = origins {
+                    t.origins = o.iter().map(|x| clean_origin(x)).filter(|x| !x.is_empty()).collect();
+                }
+                if let Some(l) = libraries {
+                    t.libraries = l;
+                }
+                shown(t)
+            }
+            "delete" => {
+                cfg.api_tokens.retain(|t| Some(&t.id) != id.as_ref());
+                Value::Null
+            }
+            other => return Err(format!("Unknown token op {other}")),
+        };
+        Ok((out, true))
+    })
 }
 
 pub fn find<'a>(tokens: &'a [ApiToken], secret: &str) -> Option<&'a ApiToken> {

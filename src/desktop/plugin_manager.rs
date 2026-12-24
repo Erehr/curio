@@ -136,7 +136,7 @@ pub(super) async fn plugin_op(state: tauri::State<'_, AppState>, op: String, id:
     let current_dirs = || plugin_dirs(&load_config_pruned());
     match op.as_str() {
         "add-dir" => {
-            let picked = tauri::async_runtime::spawn_blocking(|| rfd::FileDialog::new().set_title(crate::desktop::locale::text("dialog.pluginFolder", &[])).pick_folder()).await.map_err(|e| e.to_string())?;
+            let picked = tauri::async_runtime::spawn_blocking(|| rfd::FileDialog::new().set_title(crate::core::system::locale::text("dialog.pluginFolder", &[])).pick_folder()).await.map_err(|e| e.to_string())?;
             let Some(d) = picked else { return Ok(String::new()) };
             if !d.join("plugin.json").is_file() {
                 return Err("That folder has no plugin.json. Choose a single plugin folder.".into());
@@ -185,7 +185,7 @@ pub(super) async fn plugin_op(state: tauri::State<'_, AppState>, op: String, id:
         // a plugin of the kind asked for, written where the person chooses, that plugin folder added and switched on
         "example" => {
             let kind = kind.unwrap_or_else(|| "window".into());
-            let picked = tauri::async_runtime::spawn_blocking(|| rfd::FileDialog::new().set_title(crate::desktop::locale::text("dialog.examplePlugin", &[])).pick_folder()).await.map_err(|e| e.to_string())?;
+            let picked = tauri::async_runtime::spawn_blocking(|| rfd::FileDialog::new().set_title(crate::core::system::locale::text("dialog.examplePlugin", &[])).pick_folder()).await.map_err(|e| e.to_string())?;
             let Some(d) = picked else { return Ok(String::new()) };
             let (folder, pid) = plugins::examples::write_example(&d, &kind)?;
             let canon = crate::core::system::filesystem::canonical(&folder);

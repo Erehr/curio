@@ -26,8 +26,8 @@ pub(super) async fn pick(state: tauri::State<'_, AppState>, kind: String, title:
             "folder" => d.pick_folder().map(|p| vec![p]),
             "files" => d.pick_files(),
             "file" => d.pick_file().map(|p| vec![p]),
-            "image" => d.add_filter(crate::desktop::locale::text("dialog.pictures", &[]), &["png", "jpg", "jpeg", "webp", "bmp", "gif", "tif", "tiff", "avif"]).pick_file().map(|p| vec![p]),
-            "subtitles" => d.add_filter(crate::desktop::locale::text("dialog.subtitles", &[]), &["srt", "vtt"]).pick_file().map(|p| vec![p]),
+            "image" => d.add_filter(crate::core::system::locale::text("dialog.pictures", &[]), &["png", "jpg", "jpeg", "webp", "bmp", "gif", "tif", "tiff", "avif"]).pick_file().map(|p| vec![p]),
+            "subtitles" => d.add_filter(crate::core::system::locale::text("dialog.subtitles", &[]), &["srt", "vtt"]).pick_file().map(|p| vec![p]),
             _ => None,
         };
         r.map(|v| v.into_iter().map(|p| p.to_string_lossy().to_string()).collect())
@@ -64,7 +64,7 @@ pub(super) async fn import_clipboard(state: tauri::State<'_, AppState>, folder: 
 
 #[tauri::command]
 pub(super) async fn import_dot_library(state: tauri::State<'_, AppState>, copy: Option<bool>) -> R<bool> {
-    let Some(d) = tauri::async_runtime::spawn_blocking(|| rfd::FileDialog::new().set_title(crate::desktop::locale::text("dialog.eagleLibrary", &[])).pick_folder()).await.map_err(|e| e.to_string())? else { return Ok(false) };
+    let Some(d) = tauri::async_runtime::spawn_blocking(|| rfd::FileDialog::new().set_title(crate::core::system::locale::text("dialog.eagleLibrary", &[])).pick_folder()).await.map_err(|e| e.to_string())? else { return Ok(false) };
     let copy = copy.unwrap_or(false);
     state.with_lib(|lib| {
         let style = lib.settings().name_suffix;
@@ -103,7 +103,7 @@ pub(super) async fn import_dot_library(state: tauri::State<'_, AppState>, copy: 
 
 #[tauri::command]
 pub(super) async fn relink(state: tauri::State<'_, AppState>, id: i64) -> R<bool> {
-    let Some(f) = picked(&state, || rfd::FileDialog::new().set_title(crate::desktop::locale::text("dialog.relink", &[])).pick_file()).await else { return Ok(false) };
+    let Some(f) = picked(&state, || rfd::FileDialog::new().set_title(crate::core::system::locale::text("dialog.relink", &[])).pick_file()).await else { return Ok(false) };
     state.with_lib(|lib| {
         lib.job(move |db, _| {
             let f = crate::core::system::filesystem::canonical(&f);

@@ -8,7 +8,6 @@ use crate::core::api;
 use crate::core::library::{changes::Changed, changes::Parts};
 use crate::core::system::app_dirs::config_dir;
 use crate::core::system::filesystem;
-use crate::desktop::api_host::token_json;
 use crate::desktop::api_host::claim_api_port;
 use crate::core::config::load_config;
 use crate::desktop::media::media_engine_info;
@@ -169,7 +168,7 @@ pub(super) async fn app_config(app: tauri::AppHandle, state: tauri::State<'_, Ap
         "apiEnabled": cfg.api_enabled, "apiPort": port, "apiUrl": format!("http://127.0.0.1:{port}{}", api::http::PREFIX),
         "apiServing": state.api.lock().as_ref().is_some_and(|s| s.port == port),
         "apiPermissions": api::Perm::FOR_TOKENS.iter().map(|p| p.name()).collect::<Vec<_>>(),
-        "apiTokens": cfg.api_tokens.iter().map(token_json).collect::<Vec<_>>(),
+        "apiTokens": cfg.api_tokens.iter().map(api::tokens::shown).collect::<Vec<_>>(),
         "mcpEnabled": cfg.mcp_enabled, "mcpTools": api::mcp::tool_names(), "mcpDisabled": cfg.mcp_disabled, "mcpUrl": format!("http://127.0.0.1:{port}/mcp"),
         "mediaEngine": media_engine_info(),
     }))
