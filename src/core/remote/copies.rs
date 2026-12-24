@@ -13,6 +13,7 @@ use serde_json::{json, Value};
 
 use crate::core::api::ApiError;
 use crate::core::db::Db;
+use crate::core::remote::adopt;
 use crate::core::remote::client::{self, Link};
 use crate::core::remote::computers::ask;
 use crate::core::remote::keeper::{self, Keeper};
@@ -48,6 +49,13 @@ impl Asked {
     /// The library asked about, `open` where none is named.
     pub(crate) fn place(&self, open: Option<Place>) -> Result<Place, String> {
         self.path.as_deref().map_or(open, Place::of).filter(|p| network::load().library(p).is_some()).ok_or(network::GONE.into())
+    }
+
+    /// Makes the copy a library of this device, in a new folder of `base`.
+    pub(crate) async fn make(self, open: Option<Place>, base: PathBuf) -> Result<Value, ApiError> {
+        let place = self.place(open)?;
+        let made = aside(move || adopt::make_library(&place, &base)).await?;
+        Ok(json!({"path": made}))
     }
 
     /// Does it, with the shell's connection to a computer and the keeper of this process.

@@ -6,7 +6,7 @@ use crate::core::library::paths::LibraryPaths;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use crate::core::db::{Db, DbResult, assets::ScannedFile};
-use crate::core::system::filesystem;
+use crate::core::system::{filesystem, rest};
 use crate::core::model::*;
 use crate::core::store::{self, OnClash, SuffixStyle};
 
@@ -735,6 +735,7 @@ pub fn bring_in_stepped(
     let mut removed = false;
     let mut done = 0;
     for f in &work {
+        rest::step(|| cancel.load(Ordering::Relaxed));
         if cancel.load(Ordering::Relaxed) {
             break;
         }

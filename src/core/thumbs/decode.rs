@@ -76,7 +76,8 @@ pub(crate) fn decode_full(
     // 4) videos: FFmpeg, or they wait for it
     if kind == AssetKind::Video || (kind != AssetKind::Code && media::is_video_ext(ext)) {
         if media::engine() != media::Engine::Ffmpeg {
-            return Err(media::NEEDS_FFMPEG.into());
+            // a phone has decoders of its own, and no FFmpeg
+            return if cfg!(target_os = "android") { waits_for_system(src, max) } else { Err(media::NEEDS_FFMPEG.into()) };
         }
         {
             let out = tmp_dir.join(format!("vf_{}.png", fastrand::u64(..)));
@@ -146,6 +147,9 @@ pub(crate) fn decode_full(
             return Ok((img, ThumbResult { dims, icc, ..Default::default() }));
         }
         // 6) FFmpeg reads AVIF, HEIC, PSD, EXR …; an AVIF waits for it
+        if cfg!(target_os = "android") && matches!(ext, "avif" | "heic" | "heif" | "hif") {
+            return waits_for_system(src, max);
+        }
         if ext == "avif" && media::engine() != media::Engine::Ffmpeg {
             return Err(media::NEEDS_FFMPEG.into());
         }
@@ -198,6 +202,11 @@ pub(crate) fn decode_full(
         return Ok(plain(img));
     }
     Err(NO_GENERATOR.into())
+}
+
+/// A picture the system draws; the thumbnail waits while it can't.
+fn waits_for_system(src: &Path, max: u32) -> Result<(DynamicImage, ThumbResult), String> {
+    crate::core::thumbs::shell::thumbnail(src, max).map(|img| (img, ThumbResult::default())).map_err(|_| media::NEEDS_FFMPEG.into())
 }
 
 fn pdf_inside(src: &Path) -> bool {

@@ -45,18 +45,22 @@ class MainActivity : TauriActivity() {
 
     override fun onStart() {
         super.onStart()
+        Storage.shown = true
         Native.shown(true)
     }
 
     override fun onStop() {
         super.onStop()
+        Storage.shown = false
         Native.shown(false)
     }
 
     override fun onResume() {
         super.onResume()
-        // it may have been changed in Android's settings
+        // they may have been changed in Android's settings
         LocalNetwork.tell(this)
+        Storage.tell(this)
+        Storage.lookAgain(applicationContext)
     }
 
     /** The page knows its steps back (`backButton.js`). The web view itself passes over those made without a touch, such as a dialog that opened by itself. */

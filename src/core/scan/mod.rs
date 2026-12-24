@@ -19,10 +19,12 @@ use crate::core::consts::SCAN_BATCH;
 use crate::core::db::roots::{below, BELOW};
 use crate::core::db::{Db, DbResult, assets::ScannedFile};
 use crate::core::metadata::extract;
-use crate::core::system::filesystem;
+use crate::core::system::{filesystem, phone};
 use crate::core::model::*;
 
 const PROGRESS_EVERY: Duration = Duration::from_millis(100);
+/// How many files are read at the same time on a phone.
+const READERS: usize = 8;
 
 #[derive(Clone, Debug, Default)]
 pub struct ScanStats {
@@ -194,6 +196,33 @@ pub(crate) fn scanned(root: &Path, path: &Path, st: &filesystem::FileStat) -> Sc
     }
 }
 
+/// How many new files a scan reads at once: one, so a hard drive reads them in turn, and several on a phone, where opening each waits for Android's media service.
+fn read_ahead() -> usize {
+    if phone::is_phone() { 32 } else { 1 }
+}
+
+/// Reads what the library keeps of new files, in the order given.
+fn read_new(root: &Path, files: Vec<(PathBuf, filesystem::FileStat)>) -> Vec<ScannedFile> {
+    let read = |(path, mut st): (PathBuf, filesystem::FileStat)| {
+        st.file_key = st.file_key.take().or_else(|| filesystem::file_key(&path));
+        scanned(root, &path, &st)
+    };
+    if files.len() < 2 || !phone::is_phone() {
+        return files.into_iter().map(read).collect();
+    }
+    let part = files.len().div_ceil(READERS);
+    let mut parts: Vec<Vec<_>> = Vec::with_capacity(READERS);
+    let mut files = files.into_iter();
+    while files.len() > 0 {
+        parts.push(files.by_ref().take(part).collect());
+    }
+    std::thread::scope(|s| {
+        let read = &read;
+        let running: Vec<_> = parts.into_iter().map(|p| s.spawn(move || p.into_iter().map(read).collect::<Vec<_>>())).collect();
+        running.into_iter().flat_map(|r| r.join().unwrap_or_else(|e| std::panic::resume_unwind(e))).collect()
+    })
+}
+
 /// Quick directory walk counting indexable/companion files under `dir` (same filter as `scan_root_with`, without opening or hashing files) so imports can show a real total. Returns `None` if cancelled.
 pub fn count_dir_files(dir: &Path, opts: &ScanOptions, stop: &dyn Fn() -> bool) -> Option<usize> {
     let mut n = 0usize;
@@ -242,6 +271,7 @@ pub fn scan_root_with(db: &mut Db, root: &Root, opts: &ScanOptions, progress: &d
     let mut forgotten = db.forgotten(root.id)?;
     forgotten.extend(db.recycling(root.id)?);
     let mut seen: HashSet<AssetId> = HashSet::with_capacity(known.len());
+    let mut fresh: Vec<(PathBuf, filesystem::FileStat)> = Vec::new();
     let mut new_files: Vec<ScannedFile> = Vec::new();
     let mut changed: Vec<(AssetId, ScannedFile)> = Vec::new();
     let mut back_online: Vec<AssetId> = Vec::new();
@@ -258,7 +288,7 @@ pub fn scan_root_with(db: &mut Db, root: &Root, opts: &ScanOptions, progress: &d
     let mut dir_names = crate::core::grouping::companions::DirNames::default();
     let mut last_progress = Instant::now();
     // a file's identity is read only for files new or changed, which need it to be matched to moved ones: opening every file for it made an unchanged rescan a hundred times slower than its walk
-    let mut visit = |path: &Path, st: std::io::Result<filesystem::FileStat>, stats: &mut ScanStats, new_files: &mut Vec<ScannedFile>| {
+    let mut visit = |path: &Path, st: std::io::Result<filesystem::FileStat>, stats: &mut ScanStats, fresh: &mut Vec<(PathBuf, filesystem::FileStat)>| {
         let rel = filesystem::rel_to_db(path.strip_prefix(&root_path).unwrap_or(path));
         let Ok(mut st) = st else {
             stats.errors += 1;
@@ -298,8 +328,7 @@ pub fn scan_root_with(db: &mut Db, root: &Root, opts: &ScanOptions, progress: &d
                 // a file only rules take in is looked at only beside a file that would take it
                 let mut wanted_here = || indexable(&filesystem::ext_of(path), opts) || crate::core::grouping::companions::may_pair(path, &opts.companions, &mut dir_names);
                 if !root.explicit_only && !is_forgotten(forgotten.get(&rel).copied(), &st) && wanted_here() {
-                    st.file_key = st.file_key.take().or_else(|| filesystem::file_key(path));
-                    new_files.push(scanned(&root_path, path, &st));
+                    fresh.push((path.to_path_buf(), st));
                 }
             }
         }
@@ -312,9 +341,9 @@ pub fn scan_root_with(db: &mut Db, root: &Root, opts: &ScanOptions, progress: &d
         }
         let p = filesystem::db_to_abs(&root.path, rel);
         match std::fs::metadata(&p) {
-            Ok(md) => visit(&p, Ok(filesystem::listed(&md)), &mut stats, &mut new_files),
+            Ok(md) => visit(&p, Ok(filesystem::listed(&md)), &mut stats, &mut fresh),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(e) => visit(&p, Err(e), &mut stats, &mut new_files),
+            Err(e) => visit(&p, Err(e), &mut stats, &mut fresh),
         }
     }
     if !root.explicit_only {
@@ -353,7 +382,10 @@ pub fn scan_root_with(db: &mut Db, root: &Root, opts: &ScanOptions, progress: &d
             if !wanted(&ext, opts) {
                 continue;
             }
-            visit(entry.path(), entry.metadata().map(|m| filesystem::listed(&m)).map_err(std::io::Error::from), &mut stats, &mut new_files);
+            visit(entry.path(), entry.metadata().map(|m| filesystem::listed(&m)).map_err(std::io::Error::from), &mut stats, &mut fresh);
+            if fresh.len() >= read_ahead() {
+                new_files.append(&mut read_new(&root_path, std::mem::take(&mut fresh)));
+            }
             if stream && new_files.len() >= SCAN_BATCH {
                 let chunk: Vec<ScannedFile> = new_files.drain(..).collect();
                 let Some(got) = insert_new(db, root, &chunk, opts, &HashMap::new(), &mut HashMap::new(), &mut used, &mut stats)? else {
@@ -366,13 +398,15 @@ pub fn scan_root_with(db: &mut Db, root: &Root, opts: &ScanOptions, progress: &d
         }
     }
 
+    new_files.append(&mut read_new(&root_path, fresh));
+
     // vanished entries of this root, candidates for move matching
     // the walk skips what isn't indexable right now, which says nothing about whether those files exist
     let looked_for = |rel: &str| root.explicit_only || wanted(&filesystem::ext_of(Path::new(rel)), opts);
     let mut vanished: HashMap<AssetId, &Known> =
-        known.iter().filter(|(rel, k)| !seen.contains(&k.id) && k.status != 2 && looked_for(rel) && !filesystem::is_under(rel, &unreadable)).map(|(_, k)| (k.id, k)).collect();
+        known.iter().filter(|(rel, k)| !seen.contains(&k.id) && k.status != 2 && looked_for(rel) && phone::shows(&root_path.join(rel)) && !filesystem::is_under(rel, &unreadable)).map(|(_, k)| (k.id, k)).collect();
     // an empty folder where files were known is most likely an unmounted drive or share, not a deletion, and one gone by now was unplugged while it was read
-    if !vanished.is_empty() && (!found_anything || !filesystem::root_online(&root_path)) {
+    if !vanished.is_empty() && ((!found_anything && filesystem::says_nothing(&root_path)) || !filesystem::root_online(&root_path)) {
         db.set_root_online(root.id, false)?;
         stats.offline = true;
         return Ok((stats, events));
@@ -544,13 +578,14 @@ pub fn reconcile_paths(db: &mut Db, root: &Root, paths: &[PathBuf], opts: &ScanO
     // with whether the path is a name of before a rename that changed only its case: the rows written so are the ones gone, not those of the name it has now
     let mut gone: Vec<(PathBuf, bool)> = Vec::new();
     let real_root = filesystem::canonical(&root_path);
+    let old_cases = filesystem::old_cases(paths);
     let mut added_dirs: Vec<String> = Vec::new();
     // with what the listing says of each, so unchanged files are never opened
     let mut present: Vec<(PathBuf, Option<filesystem::FileStat>)> = Vec::new();
     for p in paths {
         match std::fs::symlink_metadata(p) {
             Ok(md) if md.file_type().is_symlink() => continue,
-            Ok(_) if filesystem::renamed_in_case(p, &root_path, &real_root) => gone.push((p.clone(), true)),
+            Ok(_) if filesystem::renamed_in_case(p, &root_path, &real_root) || old_cases.contains(p.as_path()) => gone.push((p.clone(), true)),
             Ok(md) if md.is_dir() => {
                 let walker = walkdir::WalkDir::new(p).follow_links(false).into_iter().filter_entry(|e| {
                     e.depth() == 0 || !filesystem::is_ignored_name(&e.file_name().to_string_lossy())
@@ -570,6 +605,8 @@ pub fn reconcile_paths(db: &mut Db, root: &Root, paths: &[PathBuf], opts: &ScanO
                 }
             }
             Ok(md) => present.push((p.clone(), Some(filesystem::listed(&md)))),
+            // a file a phone hides from the app looks the same as none
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound && !phone::shows(p) && p.extension().is_some() => {}
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => gone.push((p.clone(), false)),
             Err(_) => stats.errors += 1,
         }

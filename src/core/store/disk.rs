@@ -5,6 +5,35 @@ use std::path::{Path, PathBuf};
 use crate::core::db::fold_path;
 use crate::core::system::filesystem;
 use crate::core::system::logging;
+use crate::core::system::phone;
+
+/// What an asset has on disk for the library folders it is in, beside its own file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Entries {
+    /// A hard link in each.
+    Linked,
+    /// A copy in each, on a drive without hard links.
+    Copied,
+    /// Nothing more: an asset of the library has its one file in one of them, one indexed in place its file in the location, and the index alone knows the rest. Android has no hard links, and copies would take the space of every photo in a folder twice. A computer that opens the library gives its folders their entries.
+    Own,
+}
+
+impl Entries {
+    /// What the store in `dir` gets on this system.
+    pub fn of(dir: &Path) -> Entries {
+        if phone::is_phone() {
+            Entries::Own
+        } else if probe_hard_links(dir) {
+            Entries::Linked
+        } else {
+            Entries::Copied
+        }
+    }
+
+    pub fn links(self) -> bool {
+        self == Entries::Linked
+    }
+}
 
 /// Whether `dir` (created when missing) is on a filesystem that supports hard links.
 pub fn probe_hard_links(dir: &Path) -> bool {
@@ -64,22 +93,30 @@ pub fn rename_no_clobber(src: &Path, dest: &Path) -> io::Result<()> {
         let err = io::Error::last_os_error();
         match err.raw_os_error() {
             Some(libc::ENOSYS) | Some(libc::EINVAL) => {}
-            // a new case of the same name on a drive that ignores case, which takes it only by way of another name; that one stays in sight, so a file left there is found again
-            Some(libc::EEXIST) if same_entry(src, dest) => {
-                let ext = dest.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
-                let between = dest.with_file_name(format!("{} {:08x}{ext}", filesystem::stem_of(dest), fastrand::u32(..)));
-                std::fs::rename(src, &between)?;
-                return std::fs::rename(&between, dest).inspect_err(|_| {
-                    let _ = std::fs::rename(&between, src);
-                });
-            }
+            Some(libc::EEXIST) if same_entry(src, dest) => return change_case(src, dest),
             _ => return Err(err),
         }
     }
-    if std::fs::symlink_metadata(dest).is_ok() && !same_entry(src, dest) {
-        return Err(io::Error::new(io::ErrorKind::AlreadyExists, format!("{} already exists", dest.display())));
+    if std::fs::symlink_metadata(dest).is_ok() {
+        if !same_entry(src, dest) {
+            return Err(io::Error::new(io::ErrorKind::AlreadyExists, format!("{} already exists", dest.display())));
+        }
+        // Android's shared storage says it did and keeps the name
+        #[cfg(target_os = "android")]
+        return change_case(src, dest);
     }
     std::fs::rename(src, dest)
+}
+
+/// Gives a file a new case of its name on a drive that ignores case, which takes it only by way of another name. That one stays in sight, so a file left there is found again.
+#[cfg(any(target_os = "android", target_os = "linux"))]
+fn change_case(src: &Path, dest: &Path) -> io::Result<()> {
+    let ext = dest.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
+    let between = dest.with_file_name(format!("{} {:08x}{ext}", filesystem::stem_of(dest), fastrand::u32(..)));
+    std::fs::rename(src, &between)?;
+    std::fs::rename(&between, dest).inspect_err(|_| {
+        let _ = std::fs::rename(&between, src);
+    })
 }
 
 /// Whether two paths name one entry, as two cases of a name do where case is ignored. Two links to one file don't.
@@ -131,7 +168,7 @@ pub(super) fn swap_entry(src: &Path, at: &Path, links: bool, recycle: bool) -> R
 /// Copies a file with the date it was changed, which `std::fs::copy` leaves out on Linux.
 pub fn copy_dated(src: &Path, dest: &Path) -> io::Result<()> {
     std::fs::copy(src, dest)?;
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "android", target_os = "linux"))]
     if let Ok(changed) = std::fs::metadata(src).and_then(|m| m.modified()) {
         // a filesystem that takes no dates still takes the file
         let _ = std::fs::File::open(dest).and_then(|f| f.set_modified(changed));

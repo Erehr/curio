@@ -24,7 +24,7 @@ pub(super) fn plugin() -> TauriPlugin<Wry> {
         .build()
 }
 
-async fn ask<T: DeserializeOwned>(app: &tauri::AppHandle, command: &str, args: impl Serialize) -> R<T> {
+pub(super) async fn ask<T: DeserializeOwned>(app: &tauri::AppHandle, command: &str, args: impl Serialize) -> R<T> {
     app.state::<Phone>().0.run_mobile_plugin_async(command, args).await.map_err(|e| e.to_string())
 }
 

@@ -1,6 +1,7 @@
 //! What Kotlin calls (`app/android/app/src/main/java/io/github/erehr/curio/Native.kt`).
 
 use std::path::PathBuf;
+use std::sync::Once;
 use std::time::Duration;
 
 use jni::objects::{JClass, JString};
@@ -11,10 +12,13 @@ use serde_json::Value;
 use tauri::Emitter;
 use tokio_util::sync::CancellationToken;
 
-use crate::android::{copies, libraries, APP};
+use crate::android::{host, libraries, APP};
+use crate::core::config::ensure_installation_id;
+use crate::core::model::set_installation_id;
 use crate::core::remote::client;
 use crate::core::remote::sending::{self, QUEUE};
-use crate::core::system::{app_dirs, logging, net};
+use crate::core::system::phone::{set_shared, Access};
+use crate::core::system::{app_dirs, logging, net, rest};
 
 /// Ends the wait of `send`.
 static STOP: Mutex<Option<CancellationToken>> = Mutex::new(None);
@@ -31,6 +35,9 @@ extern "system" fn Java_io_github_erehr_curio_Native_start(mut env: JNIEnv, _: J
     app_dirs::init_at(&PathBuf::from(text(&mut env, &files)));
     logging::init_file(&app_dirs::config_dir().join("curio.log"));
     logging::log_panics();
+    rest::unseen();
+    set_installation_id(ensure_installation_id());
+    host::begin();
     sending::tidy();
     libraries::tidy();
 }
@@ -49,10 +56,35 @@ extern "system" fn Java_io_github_erehr_curio_Native_metered(_: JNIEnv, _: JClas
     net::on_metered(metered != 0);
 }
 
+/// What the app may do with the storage the phone's apps share, and where that is. Told as the process begins, and when it may have changed.
+#[no_mangle]
+extern "system" fn Java_io_github_erehr_curio_Native_storage(mut env: JNIEnv, _: JClass, access: JString, volumes: JString) {
+    let access = match text(&mut env, &access).as_str() {
+        "all" => Access::All,
+        "pictures" => Access::Pictures,
+        "chosen" => Access::Chosen,
+        _ => Access::Nothing,
+    };
+    let volumes: Vec<PathBuf> = text(&mut env, &volumes).lines().map(PathBuf::from).collect();
+    let changed = set_shared(volumes, access);
+    // once, as the process begins: a move that goes on later isn't left over
+    static TIDY: Once = Once::new();
+    TIDY.call_once(host::tidy);
+    if changed {
+        std::thread::spawn(|| host::look_again(true));
+    }
+}
+
+/// Other apps changed files there.
+#[no_mangle]
+extern "system" fn Java_io_github_erehr_curio_Native_storageChanged(_: JNIEnv, _: JClass) {
+    host::look_again(false);
+}
+
 /// The window is on show, or no longer.
 #[no_mangle]
 extern "system" fn Java_io_github_erehr_curio_Native_shown(_: JNIEnv, _: JClass, shown: jboolean) {
-    copies::shown(shown != 0);
+    host::seen(shown != 0);
 }
 
 /// Another app gave something, which is whole now in `shared/<id>`.
@@ -74,6 +106,7 @@ extern "system" fn Java_io_github_erehr_curio_Native_given(mut env: JNIEnv, _: J
 /// Sends what waits, for as long as something moves and `patience` seconds more. Answers whether nothing is left.
 #[no_mangle]
 extern "system" fn Java_io_github_erehr_curio_Native_send(_: JNIEnv, _: JClass, patience: jint) -> jboolean {
+    let _on = rest::sending();
     let stop = CancellationToken::new();
     *STOP.lock() = Some(stop.clone());
     QUEUE.kick();

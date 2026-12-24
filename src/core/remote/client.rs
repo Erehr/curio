@@ -39,6 +39,8 @@ use tower_service::Service;
 use crate::core::api::ApiError;
 use crate::core::remote::away::{self, Away};
 use crate::core::remote::copies::too_old;
+#[cfg(feature = "android")]
+use crate::core::remote::here;
 use crate::core::remote::network::{self, id_ok, Computer, Place, Shared};
 use crate::core::remote::opened::{Later, Opening};
 use crate::core::remote::outbox;
@@ -369,6 +371,10 @@ impl Link {
 
     /// The address it answers on now. A new or returned one is found by asking all that are known.
     pub(crate) async fn reach(&self) -> Result<String, ApiError> {
+        #[cfg(feature = "android")]
+        if self.at_home() {
+            return Ok(String::new());
+        }
         if let Some(at) = self.at.lock().clone() {
             return Ok(at);
         }
@@ -474,6 +480,22 @@ impl Link {
         back
     }
 
+    /// Whether it leads to the libraries kept on this device.
+    #[cfg(feature = "android")]
+    fn at_home(&self) -> bool {
+        self.computer.lock().id == here::HERE
+    }
+
+    /// Sends a request for an address that begins with what `reach` gave. Its body and that of the answer go as they come.
+    async fn send(&self, req: Request) -> Result<Response, SendError> {
+        #[cfg(feature = "android")]
+        if self.at_home() {
+            let path = req.uri().path_and_query().map(|p| p.to_string()).unwrap_or_default();
+            return Ok(at_home(&path, req).await);
+        }
+        Ok(self.client.request(req).await?.map(Body::new))
+    }
+
     fn lost(&self, at: &str) {
         let mut now = self.at.lock();
         if now.as_deref() == Some(at) {
@@ -517,13 +539,13 @@ impl Link {
                 req = req.header(header::CONTENT_TYPE, "application/json");
             }
             let req = req.body(body.as_ref().map_or(Body::empty(), |b| Body::from(b.to_string()))).map_err(|e| e.to_string())?;
-            let sent = tokio::time::timeout(BEGINS, self.client.request(req)).await;
+            let sent = tokio::time::timeout(BEGINS, self.send(req)).await;
             let e = match sent {
-                Ok(Ok(res)) if res.status().is_success() => return Ok(res.map(Body::new)),
+                Ok(Ok(res)) if res.status().is_success() => return Ok(res),
                 Ok(Ok(res)) if res.status() == StatusCode::UNAUTHORIZED => return Err(signed_out(&name)),
                 Ok(Ok(res)) => {
                     let status = res.status();
-                    let said: Value = axum::body::to_bytes(Body::new(res.into_body()), MAX_ANSWER).await.ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+                    let said: Value = axum::body::to_bytes(res.into_body(), MAX_ANSWER).await.ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
                     // an address an older Curio doesn't have is answered without a word
                     let code = said["code"].as_str().unwrap_or(if status == StatusCode::NOT_FOUND { "missing" } else { "failed" });
                     return Err(ApiError { code: code.into(), message: said["message"].as_str().map_or_else(|| format!("{name} answered {status}"), String::from), said: serde_json::from_value(said["said"].clone()).unwrap_or_default() });
@@ -616,9 +638,9 @@ impl Link {
         }
         let req = req.body(body).map_err(|e| e.to_string())?;
         let whole = async {
-            let res = self.client.request(req).await.map_err(|e| unsent(&e, &name))?;
+            let res = self.send(req).await.map_err(|e| unsent(&e, &name))?;
             let status = res.status();
-            let bytes = axum::body::to_bytes(Body::new(res.into_body()), MAX_ANSWER).await.map_err(|_| Unfound::Silent.about(&name))?;
+            let bytes = axum::body::to_bytes(res.into_body(), MAX_ANSWER).await.map_err(|_| Unfound::Silent.about(&name))?;
             Ok((status, serde_json::from_slice(&bytes).unwrap_or(Value::Null)))
         };
         let got = if wait == Duration::MAX { whole.await } else { tokio::time::timeout(wait, whole).await.unwrap_or_else(|_| Err(Unfound::Silent.about(&name))) };
@@ -637,7 +659,7 @@ impl Link {
         let name = self.name();
         let at = self.reach().await?;
         let req = self.request(&at, Method::GET, path).body(Body::empty()).map_err(|e| e.to_string())?;
-        let res = self.client.request(req).await.map_err(|e| {
+        let res = self.send(req).await.map_err(|e| {
             self.lost(&at);
             unsent(&e, &name)
         })?;
@@ -688,10 +710,10 @@ fn settle(part: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
     }
 }
 
-async fn write_whole(to: &std::path::Path, body: hyper::body::Incoming, computer: &str) -> Result<(), ApiError> {
+async fn write_whole(to: &std::path::Path, body: Body, computer: &str) -> Result<(), ApiError> {
     let failed = |e: std::io::Error| ApiError::from(format!("Couldn't save the file: {e}"));
     let mut file = tokio::fs::File::create(to).await.map_err(failed)?;
-    let mut parts = Body::new(body).into_data_stream();
+    let mut parts = body.into_data_stream();
     while let Some(part) = parts.next().await {
         let part = part.map_err(|_| Unfound::Silent.about(computer))?;
         file.write_all(&part).await.map_err(failed)?;
@@ -960,10 +982,14 @@ async fn let_in(req: Request, next: Next) -> Response {
 }
 
 async fn room(State(d): AtDoor, Path((secret, computer, _)): Path<(String, String, String)>, req: Request) -> Response {
-    let link = d.links.lock().get(&computer).cloned();
-    let (Some(link), true) = (link, secret == d.secret) else { return StatusCode::NOT_FOUND.into_response() };
     let path = req.uri().path_and_query().map_or("", |p| p.as_str());
     let path = path.splitn(4, '/').nth(3).map(|p| format!("/{p}")).unwrap_or_default();
+    #[cfg(feature = "android")]
+    if computer == here::HERE && secret == d.secret {
+        return at_home(&path, req).await;
+    }
+    let link = d.links.lock().get(&computer).cloned();
+    let (Some(link), true) = (link, secret == d.secret) else { return StatusCode::NOT_FOUND.into_response() };
     let of = path.split('?').next().and_then(|p| p.strip_prefix(PREFIX)?.strip_prefix("/l/")?.split_once('/')).filter(|(library, _)| id_ok(library)).map(|(library, what)| Asked { place: Place::new(&computer, &library.to_ascii_lowercase()), what: what.to_string() });
     if let (Some(back), Some(of)) = (link.away(), &of) {
         if let Some(copy) = d.copy(&link, &of.place).await {
@@ -971,6 +997,23 @@ async fn room(State(d): AtDoor, Path((secret, computer, _)): Path<(String, Strin
         }
     }
     through(&d, &link, path, req, of).await
+}
+
+/// A library kept on this device answers for itself.
+#[cfg(feature = "android")]
+async fn at_home(path: &str, mut req: Request) -> Response {
+    let inner = path.strip_prefix(PREFIX).unwrap_or("");
+    let library = inner.strip_prefix("/l/").and_then(|p| p.split('/').next()).filter(|l| id_ok(l));
+    let (Some(library), Ok(uri)) = (library, inner.parse()) else { return StatusCode::NOT_FOUND.into_response() };
+    let library = library.to_string();
+    *req.uri_mut() = uri;
+    // what the door's own route found in the address would be counted with what the library's finds
+    let upgrade = req.extensions_mut().remove::<OnUpgrade>();
+    req.extensions_mut().clear();
+    if let Some(u) = upgrade {
+        req.extensions_mut().insert(u);
+    }
+    here::answer(library, req).await
 }
 
 /// What a request asks of one library.

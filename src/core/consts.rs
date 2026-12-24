@@ -60,6 +60,9 @@ pub const DUPLICATE_SOUND_SECONDS: u32 = 60;
 /// The watcher gathers file events for this long before acting on them.
 pub const WATCH_BATCH_MS: u64 = 300;
 
+/// What the names of libraries' folders end in.
+pub const LIBRARY_SUFFIX: &str = ".curio";
+
 /// Hashing: bytes read from each end of a file for the quick identity hash.
 pub const QUICK_HASH_CHUNK: usize = 64 * 1024;
 /// Rows per write transaction during scans.

@@ -16,7 +16,7 @@ use crate::core::remote::feed::Feed;
 use crate::core::session::events::ToWindow;
 use crate::core::session::Session;
 use crate::core::system::app_dirs::data_dir;
-use crate::core::system::logging;
+use crate::core::system::{logging, phone};
 
 type R<T> = Result<T, String>;
 
@@ -50,7 +50,8 @@ impl Holding {
         };
         let Acquired::Mine(lock) = instance::acquire(path, &me)? else { return Err("another process holds it".into()) };
         let cfg = load_config_pruned();
-        let library = Library::open(path, cfg.cache_dir.as_deref(), &plugin_dirs(&cfg), cfg.library_ids.contains_key(path), defer_startup)?;
+        let cache = cfg.cache_dir.clone().or_else(|| phone::thumbnails_for(path));
+        let library = Library::open(path, cache.as_deref(), &plugin_dirs(&cfg), cfg.library_ids.contains_key(path), defer_startup)?;
         // a restored backup or another library in the same place has an id of its own
         if let Err(e) = enlist(&library.ctx.library_id) {
             library.shutdown();

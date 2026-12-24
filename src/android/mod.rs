@@ -1,10 +1,12 @@
-//! The app for Android (feature `android`, built by `app/android/`): one window, on a library of another computer. The page is the one a browser gets and asks through the door of `core::remote::client`, which answers from the library's copy here where there is one. What only Android can do is Kotlin, reached through `phone::Phone`.
+//! The app for Android (feature `android`, built by `app/android/`): one window, on a library kept on the phone (`host`) or on another computer. The page is the one a browser gets and asks through the door of `core::remote::client`, which answers from a library's copy here where there is one. What only Android can do is Kotlin, reached through `phone::Phone`.
 
 mod copies;
+mod host;
 mod libraries;
 mod native;
 mod phone;
 mod shares;
+mod storage;
 mod transfers;
 
 use std::path::PathBuf;
@@ -15,10 +17,12 @@ use parking_lot::Mutex;
 use serde_json::{json, Value};
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 
+use crate::core::config::load_config;
 use crate::core::consts;
 use crate::core::library::instance::{self, Acquired, Holder, InstanceLock};
 use crate::core::model::now_ms;
 use crate::core::remote::client::{Door, Link};
+use crate::core::remote::here::HERE;
 use crate::core::remote::network::{self, Computer, Place};
 use crate::core::remote::sending;
 use crate::core::system::app_dirs::config_dir;
@@ -35,7 +39,7 @@ static INVITED: Mutex<Option<String>> = Mutex::new(None);
 struct App {
     /// The library the window is on.
     open: Mutex<Option<Place>>,
-    /// Says that a window is on it, whose copy is then kept up to date more often.
+    /// Says that a window is on it where it is another computer's, whose copy is then kept up to date more often.
     lock: Mutex<Option<InstanceLock>>,
     door: Arc<Door>,
 }
@@ -43,7 +47,8 @@ struct App {
 impl App {
     /// The folder that stands for the open library in the list.
     fn at(&self) -> Option<PathBuf> {
-        self.open.lock().as_ref().map(Place::folder)
+        let place = self.open.lock().clone()?;
+        if place.computer == HERE { host::path_of(&place.library) } else { Some(place.folder()) }
     }
 
     /// The page for what is open.
@@ -65,7 +70,7 @@ impl App {
         let mut lock = self.lock.lock();
         // the one before may be the same library's
         *lock = None;
-        *lock = place.as_ref().map(Place::folder).and_then(|folder| {
+        *lock = place.as_ref().filter(|p| p.computer != HERE).map(Place::folder).and_then(|folder| {
             std::fs::create_dir_all(&folder).ok()?;
             let me = Holder { pid: std::process::id(), opened: now_ms(), ..Default::default() };
             match instance::acquire(&folder, &me) {
@@ -74,6 +79,14 @@ impl App {
             }
         });
         *self.open.lock() = place;
+        host::show(self.at().as_deref().filter(|p| Place::of(p).is_none()));
+    }
+
+    /// The library the window was last on: one kept here, or another computer's that is still in the list.
+    fn last(&self) -> Option<Place> {
+        let (cfg, n) = (load_config(), network::load());
+        let own = cfg.current_library.filter(|p| instance::is_library(p)).and_then(|p| cfg.library_ids.get(&p).map(|id| Place::new(HERE, id)));
+        own.or_else(|| n.current.as_deref().and_then(Place::named).filter(|p| n.library(p).is_some()))
     }
 }
 
@@ -96,10 +109,9 @@ fn run() {
         .plugin(phone::plugin())
         .setup(|app| {
             let handle = app.handle().clone();
-            let n = network::load();
             let state = handle.state::<App>();
             // its own page says when the computer isn't there, and tries again
-            state.enter(n.current.as_deref().and_then(Place::named).filter(|p| n.library(p).is_some()));
+            state.enter(state.last());
             let page = state.page();
             shares::follow(&handle);
             copies::follow(&handle);
@@ -123,15 +135,26 @@ fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             startup,
+            startup_painted,
             ui_settings_load,
             ui_settings_save,
             libraries::library_list,
             libraries::open_library,
+            libraries::new_library,
+            libraries::delete_library,
+            libraries::move_library,
+            libraries::open_library_folder,
+            libraries::backup_restore,
+            libraries::api,
+            libraries::owner,
             libraries::network_libraries,
             libraries::network_op,
             libraries::network_save,
             copies::network_copy,
             transfers::network_transfer,
+            storage::storage_access,
+            storage::storage_folders,
+            storage::pick,
             phone::phone_look,
             phone::phone_fullscreen,
             phone::local_network,
@@ -153,7 +176,14 @@ fn run() {
 /// `invited` is a link another app gave to add a computer with, told once.
 #[tauri::command]
 fn startup() -> Value {
-    consts::start_facts(json!({"invited": INVITED.lock().take(), "platform": std::env::consts::OS, "version": consts::build_version()}))
+    let (problems, warnings) = host::shown().told();
+    consts::start_facts(json!({"invited": INVITED.lock().take(), "platform": std::env::consts::OS, "version": consts::build_version(), "problems": problems, "warnings": warnings}))
+}
+
+/// The page shows the library, so what was put off until then begins.
+#[tauri::command]
+fn startup_painted() {
+    host::shown().painted();
 }
 
 #[tauri::command]

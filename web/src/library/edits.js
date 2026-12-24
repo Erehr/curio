@@ -1,5 +1,6 @@
 // Edits to items, folders and tags through the Rust core, with the recently used and favourites.
 import { call, errorText, search } from '../platform/ipc.js'
+import { onPhone } from '../platform/webBridge.js'
 import { pickPicture } from '../platform/pageFiles.js'
 import { copyText } from '../platform/clipboard.js'
 import { S, sameLibrary } from '../app/state.js'
@@ -82,7 +83,7 @@ export const edit = {
     if (!ids.length) return
     S.dialogs.confirm = {
       title: t('library.purge.title', { count: ids.length }),
-      body: t('library.purge.body'),
+      body: onPhone ? t('library.purge.bodyPhone') : t('library.purge.body'),
       okLabel: t('library.purge.ok'),
       ok: async () => {
         const here = sameLibrary()

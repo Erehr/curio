@@ -1,24 +1,35 @@
-//! The libraries of the person's computers in the app, and those computers (`core::remote::computers` does the work).
+//! The libraries in the app: those kept on the phone (`host`), and those of the person's computers (`core::remote::computers` does the work).
 
 use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
 use tauri::{Emitter, Manager};
 
-use crate::android::{phone, App};
-use crate::core::api::ApiError;
+use crate::android::{host, phone, storage, App, APP};
+use crate::core::api::{self, ApiError};
+use crate::core::config::{self, load_config};
+use crate::core::import::sanitize_name;
+use crate::core::library::backup::{stage_restore, Staged};
+use crate::core::library::instance;
 use crate::core::remote::computers::{self, ask, Change, Problems};
+use crate::core::remote::here::HERE;
 use crate::core::remote::network::{self, Place};
+use crate::core::said::Said;
+use crate::core::session::calls::{Answer, Front};
+use crate::core::session::owner;
 use crate::core::system::app_dirs;
+use crate::core::system::phone::keep_from_gallery;
 
-fn announce_list(app: &tauri::AppHandle) {
-    let _ = app.emit("event", json!({"name": "library.listChanged"}));
+pub(super) fn announce_list() {
+    if let Some(app) = APP.get() {
+        let _ = app.emit("event", json!({"name": "library.listChanged"}));
+    }
 }
 
 async fn refresh(app: &tauri::AppHandle) -> Result<Problems, ApiError> {
     let (problems, changed) = computers::refresh(|c| app.state::<App>().link(c)).await?;
     if changed {
-        announce_list(app);
+        announce_list();
     }
     Ok(problems)
 }
@@ -29,19 +40,141 @@ pub(super) async fn library_list(app: tauri::AppHandle) -> Vec<Value> {
         let app = app.clone();
         tauri::async_runtime::spawn(async move { refresh(&app).await });
     }
-    computers::listed(app.state::<App>().at().as_deref())
+    let at = app.state::<App>().at();
+    let mut list = config::listed(&load_config(), at.as_deref());
+    // one Android keeps the app out of looks as if it was gone; opening it says what to do
+    for l in list.iter_mut().filter(|l| l["path"].as_str().is_some_and(|p| host::closed(Path::new(p)))) {
+        l["exists"] = json!(true);
+    }
+    list.extend(computers::listed(at.as_deref()));
+    list
+}
+
+/// The way into the API for the window on a library of the phone, with every permission.
+#[tauri::command]
+pub(super) async fn api(op: String, args: Option<Value>) -> Result<Value, ApiError> {
+    tauri::async_runtime::spawn_blocking(move || api::handle(&*host::shown(), &api::Caller::window(), &op, args.unwrap_or_default())).await.map_err(|e| ApiError::from(e.to_string()))?
+}
+
+/// The commands only the library's own window has (`core::session::owner`), by their names.
+#[tauri::command]
+pub(super) async fn owner(name: String, args: Value) -> Result<Value, ApiError> {
+    let call = owner::find(&name).ok_or("There is no such command")?;
+    let run = move || {
+        let host = host::shown();
+        call.run(&Front { session: host.session(), host: &*host }, &args)
+    };
+    match tauri::async_runtime::spawn_blocking(run).await.map_err(|e| ApiError::from(e.to_string()))?? {
+        Answer::Json(text) => serde_json::from_str(&text).map_err(|e| e.to_string().into()),
+        Answer::Bytes(_) => Err("The answer isn't text".into()),
+    }
+}
+
+/// Has the window go to a library kept here, once it is open. Answers the page.
+async fn enter_own(app: &tauri::AppHandle, path: PathBuf) -> Result<String, ApiError> {
+    let opened = path.clone();
+    let id = tauri::async_runtime::spawn_blocking(move || host::open(&opened)).await.map_err(|e| ApiError::from(e.to_string()))??;
+    host::change_list(|cfg| {
+        cfg.current_library = Some(path);
+        Ok(())
+    })?;
+    network::note_current(None);
+    let state = app.state::<App>();
+    state.enter(Some(Place::new(HERE, &id)));
+    Ok(state.page())
+}
+
+/// Makes a library of this name, in `folder` when the person picked one, and shows it. Answers the page.
+#[tauri::command]
+pub(super) async fn new_library(app: tauri::AppHandle, name: String, folder: Option<PathBuf>) -> Result<String, ApiError> {
+    let folder = folder.map_or_else(host::libraries_folder, |f| host::let_in(&f).map(|_| f))?;
+    let path = folder.join(format!("{}{}", sanitize_name(name.trim()), instance::LIBRARY_SUFFIX));
+    if path.exists() || load_config().libraries.iter().any(|p| p.file_name() == path.file_name()) {
+        return Err(host::name_taken(&name));
+    }
+    std::fs::create_dir_all(&path).and_then(|_| keep_from_gallery(&path)).map_err(|e| format!("The library can't be made: {e}"))?;
+    let made = enter_own(&app, path.clone()).await;
+    if made.is_err() {
+        let _ = std::fs::remove_dir_all(&path);
+    }
+    made
+}
+
+/// Moves a library kept here into the folder `to`.
+#[tauri::command]
+pub(super) async fn move_library(path: PathBuf, to: PathBuf) -> Result<(), ApiError> {
+    host::let_in(&to)?;
+    if !load_config().libraries.contains(&path) {
+        return Err(network::GONE.into());
+    }
+    std::fs::create_dir_all(&to).map_err(|e| e.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || host::move_to(&path, &to)).await.map_err(|e| ApiError::from(e.to_string()))?.map(|_| ())
+}
+
+/// Shows the library in a folder of the phone the person picks: one from before the app was installed anew, or copied from a computer. Answers the page, or nothing when no folder was picked.
+#[tauri::command]
+pub(super) async fn open_library_folder(app: tauri::AppHandle) -> Result<Option<String>, ApiError> {
+    let Some(path) = storage::picked(&app).await? else { return Ok(None) };
+    host::let_in(&path)?;
+    if !instance::is_library(&path) {
+        let name = path.file_name().unwrap_or_default().to_string_lossy().to_string();
+        return Err(ApiError::said("failed", Said::new("errors.library.notOne", json!({"name": name}), format!("{name} isn't a library of Curio. Choose the folder whose name ends in .curio."))));
+    }
+    keep_from_gallery(&path).map_err(|e| e.to_string())?;
+    enter_own(&app, path).await.map(Some)
+}
+
+/// Has the library on show go back to a backup. Answers what the person has to confirm first, or the page to go on with.
+#[tauri::command]
+pub(super) async fn backup_restore(app: tauri::AppHandle, path: PathBuf, confirmed: bool) -> Result<Value, ApiError> {
+    let shown = host::shown();
+    let (lp, id) = shown.session().with_lib(|l| Ok((l.paths().clone(), l.ctx.library_id.clone())))?;
+    let (root, file) = (lp.root.clone(), path.clone());
+    let staged = tauri::async_runtime::spawn_blocking(move || {
+        let staged = stage_restore(&lp, &file, &id, confirmed, |_| None)?;
+        if matches!(staged, Staged::Ready) {
+            host::make_way(&lp.root)?;
+        }
+        Ok::<_, ApiError>(staged)
+    });
+    match staged.await.map_err(|e| ApiError::from(e.to_string()))?? {
+        Staged::NeedsConfirm(why) => Ok(json!({"confirm": why, "path": path})),
+        Staged::Ready => Ok(json!({"page": enter_own(&app, root).await?})),
+    }
+}
+
+/// Deletes a library kept here with the files in it. Photos in its locations stay. Answers the page to go to when it was on show.
+#[tauri::command]
+pub(super) async fn delete_library(app: tauri::AppHandle, path: PathBuf) -> Result<Option<String>, ApiError> {
+    if !load_config().libraries.contains(&path) {
+        return Err(network::GONE.into());
+    }
+    let state = app.state::<App>();
+    let shown = state.at().as_ref() == Some(&path);
+    tauri::async_runtime::spawn_blocking(move || host::delete(&path)).await.map_err(|e| ApiError::from(e.to_string()))??;
+    if shown {
+        state.enter(None);
+    }
+    Ok(shown.then(|| state.page()))
 }
 
 /// Shows this library, once its computer has opened it; until then the window stays on what it has. Answers the page to go to.
 #[tauri::command]
-pub(super) async fn open_library(app: tauri::AppHandle, path: String) -> Result<String, ApiError> {
-    let place = Place::of(Path::new(&path)).ok_or(network::GONE)?;
+pub(super) async fn open_library(app: tauri::AppHandle, path: PathBuf) -> Result<String, ApiError> {
+    let Some(place) = Place::of(&path) else {
+        host::let_in(&path)?;
+        return if instance::is_library(&path) { enter_own(&app, path).await } else { Err(network::GONE.into()) };
+    };
     let computer = network::load().there(&place)?.clone();
     let state = app.state::<App>();
     if computers::opens(state.link(&computer), &computer, &place).await? {
-        announce_list(&app);
+        announce_list();
     }
     network::note_current(Some(&place));
+    host::change_list(|cfg| {
+        cfg.current_library = None;
+        Ok(())
+    })?;
     state.enter(Some(place));
     Ok(state.page())
 }
@@ -65,7 +198,7 @@ pub(super) async fn network_op(app: tauri::AppHandle, op: String, given: Option<
     if left.is_some() {
         state.enter(None);
     }
-    let done = Change { op, given, code, fingerprint, id, library, show }.done(|_| false, || announce_list(&app)).await;
+    let done = Change { op, given, code, fingerprint, id, library, show }.done(|_| false, announce_list).await;
     match (done, left) {
         (Ok(mut now), left) => {
             now["left"] = json!(left.is_some());
@@ -94,6 +227,13 @@ pub(super) fn tidy() {
 #[tauri::command]
 pub(super) async fn network_save(app: tauri::AppHandle, ids: Vec<i64>) -> Result<usize, ApiError> {
     let place = app.state::<App>().open.lock().clone().ok_or("No library is open")?;
+    if place.computer == HERE {
+        let files: Vec<PathBuf> = host::shown().session().read(|db| Ok(ids.iter().filter_map(|id| db.abs_path(*id)).collect()))?;
+        for file in &files {
+            phone::to_downloads(&app, file).await?;
+        }
+        return Ok(files.len());
+    }
     let link = app.state::<App>().link(network::load().there(&place)?);
     for id in &ids {
         // each in a folder of its own, where its name is the only one

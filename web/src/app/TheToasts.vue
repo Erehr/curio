@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import Toast from 'openvue/toast'
 import { useToast } from 'openvue/usetoast'
 import Button from 'openvue/button'
-import { android, reconnect } from '../platform/webBridge.js'
+import { android, onPhone, reconnect } from '../platform/webBridge.js'
 import { S } from './state.js'
 import { closeToast, run } from './notify.js'
 import { errorText, saidText } from '../platform/ipc.js'
@@ -12,6 +12,7 @@ import { fmtTime } from '../formats/index.js'
 import { fmtDate } from '../display/listColumns.js'
 import { englishText, t } from '../shared/i18n.js'
 import { cancelUploads, onTheWay, queued } from '../library/uploads.js'
+import { closed, moving } from '../library/phoneStorage.js'
 import { againFailed, allowNetwork, forgetFailed } from '../library/shares.js'
 import { fmtSize } from '../library/itemSelectors.js'
 import { carried, stopCarrying } from '../library/transfers.js'
@@ -227,16 +228,25 @@ onBeforeUnmount(() => clearTimeout(folding))
 watch(() => !!S.copyFrom, unfoldLink, { immediate: true })
 watch(() => !!S.viewer, (open) => open && android && S.copyFrom && (linkFolded.value = true))
 // from when the notices are there, as a window may open on a copy
-onMounted(() => watch(() => S.linkLost || !!S.copyFrom, (gone) => {
-  if (gone && !shown.has(LINK_ID)) {
-    const m = { id: LINK_ID, group: 'curio', severity: 'warn', styleClass: 'toast warn', closable: false }
-    shown.set(LINK_ID, m)
+onMounted(() => watch(() => !onPhone && (S.linkLost || !!S.copyFrom), (gone) => stand(LINK_ID, gone), { immediate: true }))
+
+// a library of the phone: Android no longer lets the app see the photos of its locations, or it is on its way to another place
+const CLOSED_ID = 'curio-closed'
+const MOVING_ID = 'curio-moving'
+onMounted(() => watch(closed, (on) => stand(CLOSED_ID, on), { immediate: true }))
+watch(moving, (on) => stand(MOVING_ID, on, 'info'))
+
+/** Shows a notice for as long as what it says is so. */
+function stand(id, on, severity = 'warn') {
+  if (on && !shown.has(id)) {
+    const m = { id, group: 'curio', severity, styleClass: `toast ${severity}`, closable: false }
+    shown.set(id, m)
     toast.add(m)
-  } else if (!gone && shown.has(LINK_ID)) {
-    toast.remove(shown.get(LINK_ID))
-    shown.delete(LINK_ID)
+  } else if (!on && shown.has(id)) {
+    toast.remove(shown.get(id))
+    shown.delete(id)
   }
-}, { immediate: true }))
+}
 
 // what is still made after files are added, which has no job of its own: thumbnails, and files read by plugin pages (a comic's pages)
 // shown once it has gone on a while, as how much is done of all that has waited since it began; hidden by the user until it next ends
@@ -356,6 +366,15 @@ function undo(message) {
         <span class="text">{{ linkText }}</span>
         <Button v-if="S.linkBarred" class="toast-button" :label="$t('library.network.access.allow')" severity="secondary" size="small" @click="allowNetwork" />
         <button class="toast-action" v-tooltip.top="$t('library.remote.retry')" :aria-label="$t('library.remote.retry')" @click="reconnect"><AppIcon name="refresh" :size="15" /></button>
+      </template>
+      <template v-else-if="message.id === MOVING_ID">
+        <AppIcon name="loader-2" :size="18" class="toast-state spinning" />
+        <span class="text">{{ $t('library.phone.keep.moving') }}</span>
+      </template>
+      <template v-else-if="message.id === CLOSED_ID">
+        <AppIcon name="plug-connected-x" :size="18" class="toast-state" />
+        <span class="text">{{ $t('library.phone.storage.closed') }}</span>
+        <Button class="toast-button" :label="$t('library.network.access.allow')" severity="secondary" size="small" @click="S.dialogs.phoneFolders = { access: true }" />
       </template>
       <template v-else>
         <AppIcon :name="message.severity === 'error' ? 'alert-circle-filled' : message.severity === 'warn' ? 'alert-triangle-filled' : 'circle-check-filled'" :size="18" class="toast-state" />

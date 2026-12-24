@@ -107,9 +107,9 @@ Files you open from network libraries stay on this computer until **Space for op
 
 ### If the other computer is lost
 
-A copy of **Everything** can become a library of this computer. Choose **Make this copy the library** below it in **Settings › Sharing**. Curio shows from when the copy is and how many files haven't been copied.
+A copy of **Everything** can become a library of this computer or phone. Choose **Make this copy the library** below it in **Settings › Sharing**. Curio shows from when the copy is and how many files haven't been copied.
 
-The new library is in the `Libraries` folder of Curio's data, with its files, folders, tags and thumbnails, and stops following the other computer. As with every library that comes from another computer, auto-import is off and its locations have to be [located](locations.md) here. Plugins stored in the library folder aren't copied. If the other computer turns up again, you have two separate libraries.
+The new library is in the `Libraries` folder of Curio's data, on a phone [in the app](android.md#keep-a-library-on-the-phone), with its files, folders, tags and thumbnails, and stops following the other computer. As with every library that comes from another computer, auto-import is off and its locations have to be [located](locations.md) here. Plugins stored in the library folder aren't copied. If the other computer turns up again, you have two separate libraries.
 
 ## What a device can do
 

@@ -58,6 +58,9 @@ const UNCATEGORIZED: &str = "NOT EXISTS (SELECT 1 FROM asset_folders f WHERE f.a
 
 const PURGE_OPS: &str = "INSERT INTO file_ops(kind, root_id, rel_path, asset_uid, size, mtime, created_at) SELECT 'recycle', a.root_id, COALESCE(p.rel_path, a.rel_path), a.uid, a.size, a.mtime, ?1 FROM assets a JOIN roots r ON r.id = a.root_id LEFT JOIN placements p ON p.asset_id = a.id WHERE a.deleted = 1 AND r.kind = 'managed'";
 
+/// The file of a purged item (`?2`) in a location, on a phone: the photo itself is what a person deletes there, so it goes to the phone's bin where Curio organizes files.
+const PURGE_PHOTO: &str = "INSERT INTO file_ops(kind, root_id, rel_path, asset_uid, size, mtime, created_at) SELECT 'recycle', a.root_id, a.rel_path, a.uid, a.size, a.mtime, ?1 FROM assets a JOIN roots r ON r.id = a.root_id WHERE a.deleted = 1 AND a.status <> 2 AND a.id = ?2 AND r.kind = 'linked' AND access_now(r.path, r.access) = 'organize'";
+
 /// Remembers a purged linked file (`?1`, the item) so the scanner doesn't add it back. Roots of single added files never pick up new files, so they need no rows.
 /// The item's filter is part of the WHERE here: anything appended would land after the upsert clause.
 const PURGE_FORGET: &str = "INSERT INTO forgotten_files(root_id, rel_path, size, mtime) SELECT a.root_id, a.rel_path, a.size, a.mtime FROM assets a JOIN roots r ON r.id = a.root_id WHERE a.deleted = 1 AND r.kind = 'linked' AND r.explicit_only = 0 AND a.id = ?1 ON CONFLICT(root_id, rel_path) DO UPDATE SET size = excluded.size, mtime = excluded.mtime";
@@ -560,6 +563,10 @@ fn register_functions(conn: &Connection) -> rusqlite::Result<()> {
         let (rel, name) = (ctx.get::<String>(0)?, ctx.get::<String>(1)?);
         let base = rel.rsplit_once('/').map(|(_, b)| b).unwrap_or(&rel);
         Ok(crate::core::store::is_variant(base, &crate::core::store::clean_name(&name, false)))
+    })?;
+    // not deterministic: the phone's answer changes with its permission
+    conn.create_scalar_function("access_now", 2, FunctionFlags::SQLITE_UTF8, |ctx| {
+        Ok(ctx.get::<Option<String>>(1)?.map(|set| roots::access_now(ctx.get_raw(0).as_str().unwrap_or(""), &set).as_str()))
     })?;
     conn.create_scalar_function("regexp", 2, flags, |ctx| {
         let pat: String = ctx.get(0)?;

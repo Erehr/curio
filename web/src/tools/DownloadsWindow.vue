@@ -70,7 +70,7 @@ watch(downloaders, (list) => {
 }, { immediate: true })
 
 async function loadToolVersions(list) {
-  if (!S.can.manage) return
+  if (!S.can.files) return
   const need = (list || []).some((d) => (d.tools || []).some((x) => x.found && !x.version && !(x.name in toolVersions)))
   if (!need) return
   const tools = await call('tool_op', { op: 'list' }).catch(() => [])
@@ -83,7 +83,7 @@ watch(hasEnabledPlugin, (has) => {
 }, { immediate: true })
 
 async function loadAllPluginSettings(list) {
-  if (!S.can.manage) return loadOptions(list)
+  if (!S.can.files) return loadOptions(list)
   const plugins = [...new Set((list || []).filter((d) => d.options?.length).map((d) => d.plugin))]
   for (const plugin of plugins) {
     if (pluginSettings[plugin]) continue
@@ -148,7 +148,7 @@ function setOpt(d, opt, val) {
   if (!pluginSettings[plugin] || typeof pluginSettings[plugin] !== 'object') pluginSettings[plugin] = {}
   const nextSec = { ...sectionOf(d), [opt.key]: val }
   pluginSettings[plugin] = { ...pluginSettings[plugin], [secKey]: nextSec }
-  if (!S.can.manage) return call('downloader_option_set', { key: d.key, option: opt.key, value: val }).catch((e) => toast(errorText(e), 'error'))
+  if (!S.can.files) return call('downloader_option_set', { key: d.key, option: opt.key, value: val }).catch((e) => toast(errorText(e), 'error'))
   const timerKey = `${plugin}:${secKey}`
   pendingSaves.set(timerKey, { plugin, secKey, changes: { ...pendingSaves.get(timerKey)?.changes, [opt.key]: val } })
   if (opt.kind === 'select' || opt.kind === 'boolean') {
@@ -162,7 +162,7 @@ function setOpt(d, opt, val) {
 function optWarning(d, opt) {
   if (!opt.warn_text || !opt.warn_on?.length) return ''
   // the system of a computer elsewhere isn't known here
-  if (opt.warn_os && S.can.manage && opt.warn_os.toLowerCase() !== CURRENT_OS) return ''
+  if (opt.warn_os && S.can.files && opt.warn_os.toLowerCase() !== CURRENT_OS) return ''
   return opt.warn_on.includes(String(optVal(d, opt) ?? '')) ? opt.warn_text : ''
 }
 
@@ -491,14 +491,14 @@ function openExternal(url) {
             <span class="method-name ellipsis">{{ d.title }}</span>
             <span class="method-sum" />
             <span v-if="supportedSites(d)" v-tooltip.right="supportedSites(d)" class="dl-help" @click.stop><AppIcon name="help-circle" :size="15" /></span>
-            <span v-if="S.can.manage" class="method-toggle" @click.stop><ToggleSwitch :model-value="d.enabled" :aria-label="d.title" @update:model-value="(v) => toggleDownloader(d.key, v)" /></span>
+            <span v-if="S.can.files" class="method-toggle" @click.stop><ToggleSwitch :model-value="d.enabled" :aria-label="d.title" @update:model-value="(v) => toggleDownloader(d.key, v)" /></span>
           </div>
 
           <div v-if="openHandler === d.key" class="method-body">
             <Message v-for="tool in missingTools(d)" :key="tool.name" severity="warn" :closable="false" class="dl-tool-warn">
               <div class="dl-warn-row">
                 <span>{{ $t('downloads.missingTools', { tools: tool.title }) }}</span>
-                <div v-if="S.can.manage" class="dl-warn-btns">
+                <div v-if="S.can.files" class="dl-warn-btns">
                   <Button v-if="tool.homepage" :label="$t('settings.plugins.tools.download')" severity="secondary" size="small" text @click="openExternal(tool.homepage)" />
                   <Button :label="$t('settings.plugins.tools.choose')" severity="secondary" size="small" text @click="chooseTool(tool)" />
                 </div>
@@ -542,7 +542,7 @@ function openExternal(url) {
     <div class="dl-bar">
       <SelectButton v-model="filter" :options="filterOptions" option-label="label" option-value="value" :allow-empty="false" size="small" />
       <span class="grow" />
-      <div v-if="S.can.manage" class="dl-conc">
+      <div v-if="S.can.files" class="dl-conc">
         <span class="faint small">{{ $t('downloads.concurrent') }}</span>
         <Select :model-value="DL.maxConcurrent" :options="CONCURRENCY_OPTIONS" option-label="label" option-value="value" size="small" class="dl-conc-sel" @update:model-value="setConcurrency" />
       </div>
@@ -623,7 +623,7 @@ function openExternal(url) {
       <AppIcon name="world-download" :size="36" class="faint" />
       <div class="dl-empty-title">{{ DL.records.length ? $t('downloads.emptyFiltered') : $t('downloads.emptyTitle') }}</div>
       <div class="faint small">{{ DL.records.length ? $t('downloads.emptyFilteredHint') : $t('downloads.emptyHint') }}</div>
-      <Button v-if="!downloaders.length && S.can.manage" :label="$t('downloads.openPlugins')" severity="secondary" size="small" class="dl-empty-btn" @click="openPrefs('plugins')" />
+      <Button v-if="!downloaders.length && S.can.files" :label="$t('downloads.openPlugins')" severity="secondary" size="small" class="dl-empty-btn" @click="openPrefs('plugins')" />
     </div>
 
     <template #foot>

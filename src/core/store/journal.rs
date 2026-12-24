@@ -43,10 +43,7 @@ enum Recycle {
 
 /// Whether the drive of a file waiting for the Recycle Bin is away. An empty location says nothing of that file: the folder a drive is mounted at stays, empty, without the drive.
 fn is_away(db: &Db, root: i64) -> bool {
-    db.root(root).is_some_and(|r| match std::fs::read_dir(&r.path) {
-        Ok(d) => r.kind == RootKind::Linked && filesystem::looks_empty(d),
-        Err(_) => true,
-    })
+    db.root(root).is_some_and(|r| if r.kind == RootKind::Linked { filesystem::says_nothing(Path::new(&r.path)) } else { !filesystem::root_online(Path::new(&r.path)) })
 }
 
 /// Looks at one pending recycle op before its file goes to the Recycle Bin; an error marks it failed.
@@ -153,7 +150,11 @@ pub fn run_recycles(db: &Db, limit: i64, stop: &AtomicBool) -> DbResult<(usize, 
             let paths: Vec<PathBuf> = ready.iter().map(|(_, p)| p.clone()).collect();
             for ((op, path), res) in ready.into_iter().zip(filesystem::to_recycle_bin_many(&paths)) {
                 match res {
-                    Ok(true) => to_remove.push(op),
+                    Ok(true) => {
+                        // one that comes back from there is new to the library
+                        db.unforget(op.root_id, &op.rel_path)?;
+                        to_remove.push(op);
+                    }
                     Ok(false) | Err(_) if is_away(db, op.root_id) || filesystem::drive_dead(&path) => {}
                     Ok(false) => to_remove.push(op),
                     Err(why) if why == filesystem::NO_RECYCLE_BIN => match delete_moved(db, op, &path) {

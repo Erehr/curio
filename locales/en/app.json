@@ -132,6 +132,7 @@
       "newAbout": "Next, choose the folder that will hold {name}.curio.",
       "renameButton": "Rename",
       "chooseFolder": "Choose folder",
+      "create": "Create library",
       "renamed": "Renamed to {name}"
     },
     "name": {
@@ -1193,7 +1194,9 @@
         "show": "Show",
         "adopt": "Add back to library",
         "recycle": "Send to Recycle Bin",
+        "delete": "Delete",
         "pending": "{count} deleted copy is on its way to the Recycle Bin. | {count} deleted copies are on their way to the Recycle Bin.",
+        "pendingPhone": "{count} deleted file is still being removed. | {count} deleted files are still being removed.",
         "failed": "{count} file couldn't be dealt with and was left where it is. | {count} files couldn't be dealt with and were left where they are.",
         "retry": "Retry",
         "forget": "Forget",
@@ -2378,6 +2381,8 @@
     "purge": {
       "title": "Delete this item permanently? | Delete {count} items permanently?",
       "body": "Their tags and notes are lost. Imported copies go to the Recycle Bin; linked files stay on disk.",
+      "bodyPhone": "Their tags and notes are lost. Files imported into the library are deleted. Files in locations set to \"Full\" go to the phone's bin for 30 days, and others stay on the phone.",
+      "trashPhone": "Files imported into the library are deleted. Files in locations set to \"Full\" go to the phone's bin for 30 days, and others stay on the phone.",
       "ok": "Delete permanently"
     },
     "folders": {
@@ -2424,6 +2429,7 @@
     "imagePasted": "Image pasted",
     "nothingToPaste": "No image, link or path to paste",
     "exportTo": "Export the files to",
+    "moveFilesTo": "Move the files to",
     "exported": "{count} file exported | {count} files exported",
     "locateFolder": "Locate folder",
     "savingLinks": "Saving link | Saving {count} links",
@@ -2660,7 +2666,39 @@
       "retry": "Try again"
     },
     "phone": {
-      "about": "Opens the libraries of a computer that runs Curio with \"Share libraries\" on in \"Settings\", under \"Sharing\"."
+      "about": "Keep a library on this phone, or open the libraries of a computer that runs Curio with \"Share libraries\" on in \"Settings\", under \"Sharing\".",
+      "here": "This phone",
+      "storage": {
+        "why": "Photos and other files stay in their folders on the phone. Choose what Curio may do with them.",
+        "all": "See and change all files",
+        "allHint": "Rename, move and delete them from Curio. Android asks for access to all files.",
+        "look": "See photos and videos",
+        "lookHint": "Sort and tag them in the library. Curio can't change the files.",
+        "refused": "Android didn't give Curio this access. If it no longer asks, allow it in Android's settings.",
+        "allowTitle": "Allow access to photos",
+        "lookOnly": "Curio may see photos and videos, but not change them.",
+        "chosen": "Curio sees only the photos you chose in Android's question.",
+        "allowAll": "Allow all files",
+        "none": "Every folder with photos is a location already.",
+        "other": "Other folder",
+        "add": "Add",
+        "closed": "Android no longer lets Curio see this library's locations. Their assets stay in the library.",
+        "camera": "Camera",
+        "screenshots": "Screenshots",
+        "downloads": "Downloads",
+        "documents": "Documents"
+      },
+      "keep": {
+        "folder": "Folder",
+        "choose": "Choose folder",
+        "about": "The library stays there when Curio is uninstalled. Android asks for access to all files.",
+        "moveLabel": "Move library",
+        "moveHint": "To another folder on the phone or a memory card.",
+        "moveTitle": "Move the library to {folder}?",
+        "moveBody": "The library is copied and checked, and then removed from its old place. This needs as much free space as the library takes.",
+        "move": "Move",
+        "moving": "The library is being moved. Keep Curio open until it is done."
+      }
     },
     "share": {
       "files": "Add {count} file | Add {count} files",
@@ -2727,6 +2765,11 @@
     "forgottenNetwork": "{name} is off the list. Turn it on again in \"Settings\", under \"Sharing\".",
     "forgotten": "{name} is off the list. Its files are untouched; \"Open library folder\" brings it back.",
     "newLibraryName": "New Library",
+    "deleteLibrary": {
+      "title": "Delete {name}?",
+      "body": "The files imported into the library, its folders, tags and ratings are deleted. Photos in its locations stay on the phone. This can't be undone.",
+      "ok": "Delete library"
+    },
     "menu": {
       "settings": "Settings",
       "deleteSmarts": "Delete {count} smart folder | Delete {count} smart folders",
@@ -2737,6 +2780,7 @@
       "unwatch": "Stop watching for changes",
       "filesHere": "Access",
       "removeFromList": "Remove from list",
+      "deleteLibrary": "Delete library",
       "rename": "Rename",
       "importFolder": "Import folder",
       "addLocation": "Add location",
@@ -2815,8 +2859,12 @@
       "deleteTitle": "Delete folder \"{name}\"?",
       "deleteBodyCount": "Moves the folder and its {count} item on disk to the Recycle Bin. | Moves the folder and its {count} items on disk to the Recycle Bin.",
       "deleteBodyEmpty": "Moves the folder on disk to the Recycle Bin.",
+      "deleteCountPhone": "Moves its {count} file to the phone's bin for 30 days and deletes the folder. | Moves its {count} files to the phone's bin for 30 days and deletes the folder.",
+      "deleteEmptyPhone": "Deletes the folder on the phone.",
       "deleteOk": "Move to Recycle Bin",
+      "deleteOkPhone": "Delete folder",
       "deleted": "Moved \"{name}\" to the Recycle Bin",
+      "deletedPhone": "Deleted \"{name}\"",
       "moved": "Moved \"{name}\" to {to}",
       "movedMany": "Moved {count} folder to {to} | Moved {count} folders to {to}",
       "movedToLib": "Moved \"{name}\" into the library",
@@ -4287,7 +4335,8 @@
     },
     "orphans": {
       "adopted": "{count} file added back to the library | {count} files added back to the library",
-      "recycled": "{count} file moved to the Recycle Bin | {count} files moved to the Recycle Bin"
+      "recycled": "{count} file moved to the Recycle Bin | {count} files moved to the Recycle Bin",
+      "deleted": "{count} file deleted | {count} files deleted"
     },
     "transfer": {
       "linked": "{count} item brought into the library as a hard link, taking no extra space | {count} items brought into the library as hard links, taking no extra space",
@@ -4392,6 +4441,11 @@
       "opening": "That library is being opened; try again",
       "stillOpening": "{name} is still opening; try again shortly",
       "alreadyThere": "The items are already in that library",
+      "nameTaken": "There is a library called {name} already. Choose another name.",
+      "closed": "Android doesn't let Curio use this folder. Allow access to all files.",
+      "notMoved": "The library couldn't be moved and is where it was: {error}",
+      "unfinished": "{name} is still finishing something, so nothing was changed. Try again in a moment.",
+      "notOne": "{name} isn't a library of Curio. Choose the folder whose name ends in \".curio\".",
       "existsAt": "{path} already exists. Choose another name, or use Open library folder.",
       "needsVersion": "This library needs Curio {version} or newer.",
       "tooNew": "This library was saved by a newer version of Curio."

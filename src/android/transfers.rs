@@ -1,4 +1,4 @@
-//! Copies and moves between libraries (`core::remote::carrier`). They go on while the app is on show (`copies::follow`), and where they were at the next start.
+//! Copies and moves between libraries (`core::remote::carrier`), those of the phone and of other computers alike. They go on while the app is on show (`core::system::rest`), and where they were at the next start.
 
 use std::time::Duration;
 
@@ -6,14 +6,19 @@ use serde_json::Value;
 use tauri::Emitter;
 
 use crate::core::api::ApiError;
-use crate::core::remote::{carrier, client};
+use crate::core::config::load_config;
+use crate::core::remote::client::{self, Link};
+use crate::core::remote::{carrier, here, network};
 
 /// How often the page hears of what is on its way.
 const TOLD: Duration = Duration::from_millis(250);
 
 /// Goes on with what an earlier process left, and tells the page how far everything is.
 pub(super) fn follow(app: &tauri::AppHandle) {
-    carrier::set_here(Box::new(|_| Err("This phone has no libraries of its own".into())));
+    carrier::set_here(Box::new(|path| {
+        let id = load_config().library_ids.remove(path).ok_or(network::GONE)?;
+        Ok((Link::new(&here::computer()), id))
+    }));
     carrier::go_on();
     let app = app.clone();
     client::runtime().spawn(async move {

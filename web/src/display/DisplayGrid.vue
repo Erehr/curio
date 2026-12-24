@@ -22,6 +22,7 @@ import { startNewFolder, createLocationDir } from '../sidebar/sidebar.js'
 import { edit } from '../library/edits.js'
 import { GRID_GAP, computeFolderSection, visibleFolderIndices, layoutFor, visibleItems, visibleRange, visibleSections, sectionOfIndex } from '../shared/gridLayout.js'
 import { call, errorText } from '../platform/ipc.js'
+import { onPhone } from '../platform/webBridge.js'
 import { originalUrl, textUrl } from '../platform/fileUrls.js'
 import { canReadClipboard } from '../platform/pageFiles.js'
 import { KIND_ICON, isDirectSvg, kindOf, thumbOf } from '../formats/index.js'
@@ -591,7 +592,7 @@ function bgItems() {
     return [
       { label: t('grid.menu.selectAll'), icon: 'select-all', shortcut: sc('item.selectAll'), visible: S.results.ids.length > 0, command: selectAll },
       { separator: true },
-      { label: t('grid.menu.emptyTrash'), icon: 'trash-x', danger: true, visible: S.can.manage && S.results.ids.length > 0, command: () => (S.dialogs.confirm = { title: t('grid.emptyTrash.title'), body: t('grid.emptyTrash.body'), okLabel: t('grid.emptyTrash.ok'), ok: () => run('item.purge', { all: true }) }) },
+      { label: t('grid.menu.emptyTrash'), icon: 'trash-x', danger: true, visible: S.can.manage && S.results.ids.length > 0, command: () => (S.dialogs.confirm = { title: t('grid.emptyTrash.title'), body: onPhone ? t('library.purge.trashPhone') : t('grid.emptyTrash.body'), okLabel: t('grid.emptyTrash.ok'), ok: () => run('item.purge', { all: true }) }) },
     ]
   }
   return [

@@ -16,7 +16,7 @@ use crate::core::session::calls::{self, Answer, Runs};
 use crate::core::session::Session;
 use crate::core::store::orphans;
 use crate::core::store::transfer::{self, Mode};
-use crate::core::system::{filesystem, logging};
+use crate::core::system::{filesystem, logging, phone};
 
 type R<T> = Result<T, ApiError>;
 type Call = calls::Call<ApiError>;
@@ -155,7 +155,8 @@ fn managed_orphans(s: &Session, action: &str, paths: Vec<PathBuf>) -> Result<Val
                 return Ok(Changed::added(&ids, "window"));
             }
             let n = orphans::recycle_orphans(db, &lp, &paths)?;
-            let said = Said::new("results.orphans.recycled", json!({"count": n}), format!("{n} files moved to the Recycle Bin"));
+            // a phone has no bin for files of the library
+            let said = if phone::is_phone() { Said::new("results.orphans.deleted", json!({"count": n}), format!("{n} files deleted")) } else { Said::new("results.orphans.recycled", json!({"count": n}), format!("{n} files moved to the Recycle Bin")) };
             ctx.send(LibEvent::Done(said));
             Ok(Changed::default())
         });

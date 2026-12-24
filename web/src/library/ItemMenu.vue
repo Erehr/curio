@@ -4,7 +4,7 @@ import { t } from '../shared/i18n.js'
 import { S } from '../app/state.js'
 import { edit, addToLastFolder, recentOf, readMetadataAgain, setFolderCover } from './edits.js'
 import { run, toast } from '../app/notify.js'
-import { openItem } from './lifecycle.js'
+import { moveFilesOut, openItem } from './lifecycle.js'
 import { listedRoot, rootIcon, showItemIn, startNewFolder } from '../sidebar/sidebar.js'
 import { openPicker } from '../tags/tags.js'
 import { L } from '../layout/arrangement.js'
@@ -209,14 +209,14 @@ function model() {
   })
   list.push({
     label: t('library.menu.items.storage'), icon: 'database',
-    visible: S.can.files && (someLinked || someMovable),
+    visible: S.can.manage && (someLinked || someMovable),
     items: [
       { label: t('library.menu.items.copyIn'), icon: 'copy-plus', visible: someLinked, command: () => run('transfer', { action: 'copy_in', ids: ids() }) },
       {
         label: t('library.menu.items.moveIn'), icon: 'arrow-bar-to-down', visible: someOrganized,
         command: () => edit.moveIn(ids()),
       },
-      { label: t('library.menu.items.toDiskFolder'), icon: 'folder-share', visible: someMovable, command: () => run('transfer', { action: 'to_folder', ids: ids() }) },
+      { label: t('library.menu.items.toDiskFolder'), icon: 'folder-share', visible: someMovable, command: () => moveFilesOut(ids()) },
     ],
   })
   const one = !many ? S.items.get(S.selected[0]) : null

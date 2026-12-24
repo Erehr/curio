@@ -17,8 +17,8 @@ use crate::core::remote::network::{self, Keep, Place};
 use crate::core::remote::outbox;
 use crate::core::remote::replica::{failed, no_space, Replica, LIBRARY_FILES, SPARE_SPACE};
 use crate::core::said::Said;
-use crate::core::store::disk::{link_or_copy, probe_hard_links};
-use crate::core::system::{filesystem, logging};
+use crate::core::store::disk::{link_or_copy, Entries};
+use crate::core::system::{filesystem, logging, phone};
 
 /// How long the copy's keeper gets to let go of it.
 const LET_GO: Duration = Duration::from_secs(60);
@@ -46,7 +46,8 @@ pub(crate) fn make_library(place: &Place, base: &Path) -> Result<PathBuf, ApiErr
     let copy = Replica::of(place);
     let opened = copy.open().ok_or("There is no copy of this library here")?;
     std::fs::create_dir_all(base).map_err(failed)?;
-    let paths = LibraryPaths::new(&free_folder(base, &shared.name, LIBRARY_SUFFIX), None);
+    let root = free_folder(base, &shared.name, LIBRARY_SUFFIX);
+    let paths = LibraryPaths::new(&root, phone::thumbnails_for(&root).as_deref());
     let mut made = vec![paths.root.clone()];
     let done = build(place, &copy, &opened.db, &paths, shared.copy_locations, &mut made);
     if let Err(e) = done {
@@ -75,7 +76,7 @@ struct Row {
 }
 
 fn build(place: &Place, copy: &Replica, database: &Path, paths: &LibraryPaths, locations: bool, made: &mut Vec<PathBuf>) -> Result<(), ApiError> {
-    paths.ensure().map_err(failed)?;
+    paths.ensure().and_then(|_| phone::keep_from_gallery(&paths.root)).map_err(failed)?;
     let part = paths.root.join(PART);
     if filesystem::free_space(&paths.root).is_some_and(|free| free < std::fs::metadata(database).map_or(0, |m| m.len()) + SPARE_SPACE) {
         return Err(no_space(true, ""));
@@ -98,7 +99,8 @@ fn build(place: &Place, copy: &Replica, database: &Path, paths: &LibraryPaths, l
             }
         }
     }
-    let links = probe_hard_links(&paths.root);
+    let entries = Entries::of(&paths.root);
+    let links = entries.links();
     if !links {
         let bytes: u64 = here.values().map(|f| f.bytes).sum();
         if filesystem::free_space(&paths.root).is_some_and(|free| free < bytes + SPARE_SPACE) {
@@ -155,6 +157,10 @@ fn build(place: &Place, copy: &Replica, database: &Path, paths: &LibraryPaths, l
             for p in db.placements_of(*id)? {
                 let to = filesystem::db_to_abs(&paths.managed.to_string_lossy(), &p.rel_path);
                 if to != *main && !to.exists() {
+                    if entries == Entries::Own {
+                        db.remove_placement(p.id)?;
+                        continue;
+                    }
                     let linked = put(main, &to, links).map_err(|e| e.message)?;
                     if linked != p.linked {
                         db.set_placement_linked(p.id, linked)?;

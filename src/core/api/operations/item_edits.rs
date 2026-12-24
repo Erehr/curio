@@ -591,8 +591,8 @@ pub(super) fn deliver_transfer(c: &Ctx, target_path: &std::path::Path, pkg: &Tra
             let cancel = std::sync::atomic::AtomicBool::new(false);
             let got = receive_transfer(&mut db, &lp, pkg, style, &Default::default(), &|_, _, _| {}, &cancel)?;
             if got.delivered.folders > 0 || db.store_dirty_any() {
-                let hard_links = crate::core::store::disk::probe_hard_links(&lp.managed);
-                let _ = crate::core::store::sync::sync(&mut db, &lp, hard_links, style, 10_000);
+                let entries = crate::core::store::disk::Entries::of(&lp.managed);
+                let _ = crate::core::store::sync::sync(&mut db, &lp, entries, style, 10_000);
             }
             Ok(got.delivered)
         }

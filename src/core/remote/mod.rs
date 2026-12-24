@@ -8,6 +8,8 @@ pub(crate) mod computers;
 mod conversions;
 pub(crate) mod copies;
 pub(crate) mod feed;
+#[cfg(feature = "android")]
+pub(crate) mod here;
 pub(crate) mod keeper;
 pub(crate) mod kept;
 pub(crate) mod network;

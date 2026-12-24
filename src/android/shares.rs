@@ -7,7 +7,10 @@ use serde_json::{json, Value};
 use tauri::Emitter;
 
 use crate::android::{phone, R};
+use crate::core::config::load_config;
 use crate::core::remote::client;
+use crate::core::remote::here::HERE;
+use crate::core::remote::network::{self, Place};
 use crate::core::remote::sending::{self, QUEUE};
 
 /// How often the page hears of what is on its way.
@@ -37,7 +40,8 @@ pub(super) async fn shared_list() -> Value {
 
 #[tauri::command]
 pub(super) async fn shared_send(app: tauri::AppHandle, id: String, library: PathBuf, folder: Option<i64>, opened: Option<String>, on_clash: Option<String>) -> R<()> {
-    sending::send(&id, &library, folder, opened, on_clash)?;
+    let place = Place::of(&library).or_else(|| load_config().library_ids.get(&library).map(|own| Place::new(HERE, own))).ok_or(network::GONE)?;
+    sending::send(&id, &place, folder, opened, on_clash)?;
     go_on_later(&app);
     Ok(())
 }

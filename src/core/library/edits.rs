@@ -288,7 +288,7 @@ pub fn add_paths(lib: &Library, paths: Vec<PathBuf>, copy: bool, take: bool, ski
     let transfer = crate::core::library::instance::read_transfer(&crate::core::system::app_dirs::data_dir());
     let style = lib.settings().name_suffix;
     let lp = lib.paths().clone();
-    let links = lib.hard_links();
+    let links = lib.entries().links();
     // an Eagle library is brought in as one, with its folders and tags, never as its per-item folders and their thumbnails
     let (eagle, paths): (Vec<PathBuf>, Vec<PathBuf>) = paths.into_iter().partition(|p| crate::core::import::eagle::is_eagle_library(p));
     lib.job(move |db, ctx| {

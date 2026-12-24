@@ -13,6 +13,7 @@ use crate::core::store::clean_name;
 use crate::core::store::join;
 use crate::core::store::base_of;
 use crate::core::store::disk::link_or_copy;
+use crate::core::store::disk::Entries;
 use crate::core::store::disk::exists;
 use crate::core::store::disk::same_file;
 use crate::core::store::own_of;
@@ -98,23 +99,23 @@ fn prune_dirs(db: &Db, paths: &LibraryPaths, mut dir: &str) {
 }
 
 /// Give `asset` a file in `folder` (`None` = store root): a hard link to its existing file. Returns the existing placement when it already has one there.
-pub fn place(db: &mut Db, paths: &LibraryPaths, asset: AssetId, folder: Option<i64>, links: bool, style: SuffixStyle) -> DbResult<Placement> {
+pub fn place(db: &mut Db, paths: &LibraryPaths, asset: AssetId, folder: Option<i64>, entries: Entries, style: SuffixStyle) -> DbResult<Placement> {
     if let Some(p) = db.placements_of(asset)?.into_iter().find(|p| p.folder_id == folder) {
         return Ok(p);
     }
     let dir = folder_dir(db, paths, folder)?;
-    place_in(db, paths, asset, folder, &dir, links, style)
+    place_in(db, paths, asset, folder, &dir, entries, style)
 }
 
 /// A new file entry of the item in the directory `dir`, recorded as being in `folder`: a link to one of its files in the store, or to its location file for an item indexed in place.
-pub(super) fn place_in(db: &mut Db, paths: &LibraryPaths, asset: AssetId, folder: Option<i64>, dir: &str, links: bool, style: SuffixStyle) -> DbResult<Placement> {
+pub(super) fn place_in(db: &mut Db, paths: &LibraryPaths, asset: AssetId, folder: Option<i64>, dir: &str, entries: Entries, style: SuffixStyle) -> DbResult<Placement> {
     let name = name_of_asset(db, asset)?;
     let rel = free_for(db, paths, dir, &name, style, &own_of(db, asset, None));
-    link_at(db, paths, asset, folder, &rel, links)
+    link_at(db, paths, asset, folder, &rel, entries)
 }
 
 /// A new file entry of the item at `rel`, which must be free.
-pub(super) fn link_at(db: &mut Db, paths: &LibraryPaths, asset: AssetId, folder: Option<i64>, rel: &str, links: bool) -> DbResult<Placement> {
+pub(super) fn link_at(db: &mut Db, paths: &LibraryPaths, asset: AssetId, folder: Option<i64>, rel: &str, entries: Entries) -> DbResult<Placement> {
     let a = db.asset(asset)?.ok_or("no such item")?;
     let (root, src_rel, src) = if db.in_store(asset) {
         let have = db.placements_of(asset)?;
@@ -125,7 +126,7 @@ pub(super) fn link_at(db: &mut Db, paths: &LibraryPaths, asset: AssetId, folder:
     };
     let rel = rel.to_string();
     let op = begin_at(db, root, &src, "place", &src_rel, Some(&rel), Some(a.uid.clone()), &Detail { folder, ..Default::default() })?;
-    let linked = match link_or_copy(&src, &abs(paths, &rel), links) {
+    let linked = match link_or_copy(&src, &abs(paths, &rel), entries.links()) {
         Ok(l) => l,
         Err(e) => return abandon(db, &op, e, &format!("adding {rel}")),
     };

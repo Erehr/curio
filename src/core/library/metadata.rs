@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use crossbeam_channel::Sender;
 use crate::core::db::Db;
-use crate::core::system::logging;
+use crate::core::system::{logging, rest};
 use crate::core::model::*;
 use crate::core::plugins::{self};
 use crate::core::query::fields::FieldCatalog;
@@ -90,6 +90,7 @@ pub(super) fn meta_loop(db: Db, writer: Sender<WriterJob>, ctx: Arc<Ctx>, shutdo
     // a whole read is in flight under its item and an empty reader, a queued one under its item and reader
     let mut inflight: HashSet<(AssetId, String)> = HashSet::new();
     loop {
+        rest::wait(|| shutdown.load(Ordering::Relaxed));
         if shutdown.load(Ordering::Relaxed) {
             return;
         }

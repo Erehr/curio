@@ -5,15 +5,20 @@ import android.content.ActivityNotFoundException
 import android.content.ContentValues
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.provider.MediaStore
 import android.provider.Settings
 import android.webkit.MimeTypeMap
 import android.webkit.WebView
 import androidx.activity.addCallback
+import androidx.activity.result.ActivityResult
+import androidx.annotation.RequiresApi
+import app.tauri.annotation.ActivityCallback
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
+import app.tauri.plugin.JSArray
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 import java.io.File
@@ -33,6 +38,12 @@ class FullscreenArgs {
 @InvokeArg
 class AskArgs {
     var ask = false
+}
+
+@InvokeArg
+class StorageArgs {
+    /** `pictures` or `all` to put the question to the person, null to only look. */
+    var ask: String? = null
 }
 
 @InvokeArg
@@ -89,6 +100,60 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
                 answer()
             }
         }
+    }
+
+    @Command
+    fun storage(invoke: Invoke) {
+        val ask = invoke.parseArgs(StorageArgs::class.java).ask ?: return storageAnswer(invoke)
+        activity.runOnUiThread {
+            if (ask == "all" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) startActivityForResult(invoke, allFiles(), "allFilesAnswered")
+            else main.requestPermissions(Storage.asked) { storageAnswer(invoke) }
+        }
+    }
+
+    /** The page of Android's settings that has the question; phones without the app's own have the list of all apps. */
+    @RequiresApi(Build.VERSION_CODES.R)
+    private fun allFiles(): Intent {
+        val own = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.fromParts("package", activity.packageName, null))
+        return if (own.resolveActivity(activity.packageManager) != null) own else Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
+    }
+
+    @ActivityCallback
+    fun allFilesAnswered(invoke: Invoke, @Suppress("UNUSED_PARAMETER") result: ActivityResult) = storageAnswer(invoke)
+
+    /** The engine knows it before the page does. */
+    private fun storageAnswer(invoke: Invoke) {
+        Storage.tell(activity)
+        invoke.resolve(JSObject().put("access", Storage.access(activity)))
+    }
+
+    @Command
+    fun folders(invoke: Invoke) {
+        thread {
+            try {
+                val list = JSArray()
+                for ((path, count) in Storage.folders(activity)) list.put(JSObject().put("path", path).put("count", count))
+                invoke.resolve(JSObject().put("folders", list))
+            } catch (e: Exception) {
+                invoke.reject(e.message ?: e.toString())
+            }
+        }
+    }
+
+    @Command
+    fun pickFolder(invoke: Invoke) = activity.runOnUiThread {
+        try {
+            startActivityForResult(invoke, Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), "folderPicked")
+        } catch (e: ActivityNotFoundException) {
+            invoke.reject("This phone has no app to choose a folder with")
+        }
+    }
+
+    @ActivityCallback
+    fun folderPicked(invoke: Invoke, result: ActivityResult) {
+        val picked = result.data?.data ?: return invoke.resolve(JSObject())
+        val path = Storage.path(activity, picked) ?: return invoke.reject("Only a folder on the phone or its memory card can be chosen")
+        invoke.resolve(JSObject().put("path", path))
     }
 
     @Command

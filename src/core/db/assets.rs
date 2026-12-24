@@ -53,7 +53,7 @@ impl Db {
     pub fn insert_scanned(&self, root_id: i64, f: &ScannedFile) -> DbResult<AssetId> {
         let now = now_ms();
         // added back, by the user or because it changed: no longer forgotten
-        self.conn.prepare_cached("DELETE FROM forgotten_files WHERE root_id = ? AND rel_path = ?").and_then(|mut st| st.execute(params![root_id, f.rel_path])).map_err(e)?;
+        self.unforget(root_id, &f.rel_path)?;
         let kind = f.kind.unwrap_or_else(|| kind_for_ext(&f.ext));
         let aspect = aspect_of(f.width, f.height);
         self.conn
@@ -517,7 +517,7 @@ impl Db {
                             a.rating, a.status, a.thumb_state, a.thumb_ver, a.mtime, COALESCE(a.animated, 0),
                             (SELECT group_concat(t.name, ', ') FROM (SELECT t.name FROM asset_tags x JOIN tags t ON t.id = x.tag_id
                                WHERE x.asset_id = a.id LIMIT 4) t),
-                            COALESCE(a.rotation, 0), r.access = 'read_only', r.kind = 'managed', r.access = 'organize', substr(COALESCE(a.annotation, ''), 1, 200),
+                            COALESCE(a.rotation, 0), access_now(r.path, r.access) = 'read_only', r.kind = 'managed', access_now(r.path, r.access) = 'organize', substr(COALESCE(a.annotation, ''), 1, 200),
                             (SELECT count(*) FROM assets m WHERE m.part_of = a.id), (SELECT m.part_role FROM assets m WHERE m.part_of = a.id ORDER BY CASE m.part_role WHEN 'motion' THEN 0 WHEN 'raw' THEN 1 WHEN 'jpeg' THEN 1 ELSE 2 END, m.id LIMIT 1), a.solo,
                             (SELECT m.id FROM assets m WHERE m.part_of = a.id AND m.part_role = 'motion' AND m.status = 0 ORDER BY m.id LIMIT 1),
                             (SELECT m.id FROM assets m WHERE m.part_of = a.id AND m.part_role IN ('raw', 'jpeg') AND m.status = 0 ORDER BY m.id LIMIT 1),

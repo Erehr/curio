@@ -36,7 +36,7 @@ pub(super) const LIBRARY_FILES: [&str; 3] = ["actions", "filter-sets", "layout"]
 /// Beside a database file, locked while it is read.
 const READ_LOCK: &str = "read";
 /// Left free on the drive.
-pub(super) const SPARE_SPACE: u64 = 256 << 20;
+pub(crate) const SPARE_SPACE: u64 = 256 << 20;
 /// How often a sync begins again when the snapshot it reads is gone.
 const TRIES: u32 = 4;
 
@@ -84,7 +84,7 @@ fn locked_shared(path: &Path) -> std::io::Result<File> {
     Ok(file)
 }
 
-pub(super) fn no_space(here: bool, computer: &str) -> ApiError {
+pub(crate) fn no_space(here: bool, computer: &str) -> ApiError {
     if here {
         return ApiError::said("no_space", Said::new("errors.copy.noSpace", Value::Null, "This device doesn't have enough free space for the copy."));
     }

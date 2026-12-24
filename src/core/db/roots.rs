@@ -9,7 +9,7 @@ use crate::core::db::DbResult;
 use crate::core::db::Db;
 use std::path::{Path, PathBuf};
 use rusqlite::{params, OptionalExtension};
-use crate::core::system::filesystem;
+use crate::core::system::{filesystem, phone};
 use crate::core::model::*;
 
 /// Matches the rows below a directory, by the pattern `below` makes of it. Linux tells names apart by case, which LIKE doesn't: it would also match `Photos/` for `photos`.
@@ -30,10 +30,19 @@ pub(crate) fn compared(p: &Path) -> PathBuf {
     if filesystem::IGNORES_CASE { fold_path(&c.to_string_lossy()).into() } else { c }
 }
 
+/// What Curio may do in a location at `path` now: what was set for it, unless a phone lets the app only look.
+pub(super) fn access_now(path: &str, set: &str) -> RootAccess {
+    match phone::access(Path::new(path)) {
+        None | Some(phone::Access::All) => RootAccess::parse(set),
+        _ => RootAccess::ReadOnly,
+    }
+}
+
 fn root_row(r: &rusqlite::Row) -> rusqlite::Result<Root> {
     let path: String = r.get(1)?;
     let kind = RootKind::parse(&r.get::<_, String>(2)?);
     let explicit_only = r.get::<_, i64>(6)? != 0;
+    let access = if kind == RootKind::Unknown { RootAccess::ReadOnly } else { access_now(&path, &r.get::<_, String>(10)?) };
     Ok(Root {
         id: r.get(0)?,
         listed: kind == RootKind::Linked && (!explicit_only || crate::core::import::eagle::eagle_images_path(&path)),
@@ -46,7 +55,7 @@ fn root_row(r: &rusqlite::Row) -> rusqlite::Result<Root> {
         online: kind != RootKind::Unknown && r.get::<_, i64>(7)? != 0,
         last_scan: r.get(8)?,
         asset_count: r.get(9)?,
-        access: if kind == RootKind::Unknown { RootAccess::ReadOnly } else { RootAccess::parse(&r.get::<_, String>(10)?) },
+        access,
         hint: None,
         icon: r.get(11)?,
         color: r.get(12)?,
@@ -284,10 +293,11 @@ impl Db {
 
     /// Whether a location's drive is away: its folder can't be listed, or is empty although files are known there. The folder a drive is mounted at stays without the drive.
     pub fn root_away(&self, root: &Root) -> bool {
-        match std::fs::read_dir(&root.path) {
-            Ok(d) => root.kind == RootKind::Linked && !root.explicit_only && filesystem::looks_empty(d) && self.conn.query_row("SELECT EXISTS (SELECT 1 FROM assets WHERE root_id = ? AND status <> 2)", [root.id], |r| r.get(0)).unwrap_or(false),
-            Err(_) => true,
+        let path = Path::new(&root.path);
+        if !filesystem::root_online(path) {
+            return true;
         }
+        root.kind == RootKind::Linked && !root.explicit_only && filesystem::says_nothing(path) && self.conn.query_row("SELECT EXISTS (SELECT 1 FROM assets WHERE root_id = ? AND status <> 2)", [root.id], |r| r.get(0)).unwrap_or(false)
     }
 
     pub fn set_root_online(&self, id: i64, online: bool) -> DbResult<()> {
@@ -312,20 +322,20 @@ impl Db {
 
     /// The one check before Curio writes a file inside a root.
     pub fn require_writable(&self, root_id: i64) -> DbResult<()> {
-        let row: Option<(String, String)> = self
+        let row: Option<(String, bool)> = self
             .conn
-            .query_row("SELECT label, access FROM roots WHERE id = ?", [root_id], |r| Ok((r.get(0)?, r.get(1)?)))
+            .query_row("SELECT label, access_now(path, access) = 'read_only' FROM roots WHERE id = ?", [root_id], |r| Ok((r.get(0)?, r.get(1)?)))
             .optional()
             .map_err(e)?;
         match row {
-            Some((label, access)) if RootAccess::parse(&access) == RootAccess::ReadOnly => Err(read_only_message(&label)),
+            Some((label, true)) => Err(read_only_message(&label)),
             _ => Ok(()),
         }
     }
 
     /// `require_writable` for a path that needn't belong to an asset: refused inside any read-only root.
     pub fn require_writable_path(&self, path: &Path) -> DbResult<()> {
-        let mut st = self.conn.prepare_cached("SELECT path, label FROM roots WHERE access = 'read_only'").map_err(e)?;
+        let mut st = self.conn.prepare_cached("SELECT path, label FROM roots WHERE access_now(path, access) = 'read_only'").map_err(e)?;
         let rows: Vec<(String, String)> = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).map_err(e)?.filter_map(|r| r.ok()).collect();
         let at = compared(path);
         match rows.iter().find(|(root, _)| at.starts_with(compared(Path::new(root)))) {

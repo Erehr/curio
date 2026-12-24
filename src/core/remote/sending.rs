@@ -1,4 +1,4 @@
-//! Files this device was given for a library of another computer. Each gift is a folder under `shared/`: its files, named by their numbers, `share.json`, written once all of them are there, and `going.json` once the person said where they go. From then on they are sent as the uploads a page makes (`uploads`), however often the program ends in between, and the folder goes when nothing of it is left.
+//! Files this device was given for a library, of another computer or its own. Each gift is a folder under `shared/`: its files, named by their numbers, `share.json`, written once all of them are there, and `going.json` once the person said where they go. From then on they are sent as the uploads a page makes (`uploads`), however often the program ends in between, and the folder goes when nothing of it is left.
 
 use std::collections::HashSet;
 use std::io::SeekFrom;
@@ -19,6 +19,7 @@ use tokio::sync::Notify;
 
 use crate::core::api::ApiError;
 use crate::core::remote::client::{self, Link};
+use crate::core::remote::here::{self, HERE};
 use crate::core::remote::network::{self, Place};
 use crate::core::remote::pushing::{passes, pause, push, refused, stands, Source, Stop};
 use crate::core::said::Said;
@@ -135,11 +136,10 @@ pub(crate) fn drop_gift(id: &str) -> Result<(), String> {
     }
 }
 
-/// Sends the files of a gift to the library whose folder in the list is `library`.
-pub(crate) fn send(id: &str, library: &Path, folder: Option<i64>, opened: Option<String>, on_clash: Option<String>) -> Result<(), String> {
+/// Sends the files of a gift to the library at `place`.
+pub(crate) fn send(id: &str, place: &Place, folder: Option<i64>, opened: Option<String>, on_clash: Option<String>) -> Result<(), String> {
     let dir = gift(id)?;
     let given: Given = read(&dir, "share.json").ok_or("These files are no longer there")?;
-    let place = Place::of(library).ok_or(network::GONE)?;
     let going = Going { library: place.name(), folder, opened: opened.filter(|_| folder.is_some()), on_clash, files: vec![Way::default(); given.files.len()] };
     save(&dir, &going)?;
     QUEUE.take_in(id, &given, &going);
@@ -353,7 +353,7 @@ impl Queue {
         let gone = || ApiError::said("not_listed", Said::new("errors.sending.notListed", Value::Null, "This library is no longer in your list. Add its computer again, then try again.".to_string()));
         let going: Going = read(&folder().join(&job.gift), "going.json").ok_or("These files are no longer there")?;
         let place = Place::named(&going.library).ok_or_else(gone)?;
-        let computer = network::load().computer(&place.computer).cloned().ok_or_else(gone)?;
+        let computer = if place.computer == HERE { here::computer() } else { network::load().computer(&place.computer).cloned().ok_or_else(gone)? };
         // signed in anew, a computer gives another token
         let known = links.iter().find(|(token, _)| *token == computer.token).map(|(_, l)| l.clone());
         let link = known.unwrap_or_else(|| {

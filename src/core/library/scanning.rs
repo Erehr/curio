@@ -1,6 +1,6 @@
 //! The scanner thread: locations read, the store kept in step with the index, auto-import.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use crossbeam_channel::{unbounded, Receiver, Sender};
 use serde_json::{json, Value};
 use crate::core::db::Db;
-use crate::core::system::logging;
+use crate::core::system::{filesystem, logging, phone, rest};
 use crate::core::model::*;
 use crate::core::said::Said;
 use crate::core::scan::{self};
@@ -69,7 +69,7 @@ fn apply_auto_tags(db: &mut Db, root: Option<&Root>, ch: &mut Changed) {
 /// Follow changes made in the store outside Curio (`only` = the notified paths, `None` = everything), then arrange what they queued.
 fn reconcile_store(db: &mut Db, ctx: &Ctx, self_tx: &Sender<ScanJob>, only: Option<&[PathBuf]>, unsettled_tries: &mut HashMap<PathBuf, u32>, shutdown: &Arc<AtomicBool>) {
     *ctx.busy.lock() = Some("Checking the library's files".into());
-    match crate::core::store::outside::reconcile(db, &ctx.paths, only, ctx.hard_links, crate::core::model::now_ms()) {
+    match crate::core::store::outside::reconcile(db, &ctx.paths, only, ctx.entries, crate::core::model::now_ms()) {
         Ok(mut r) => {
             match crate::core::grouping::companions::after_store_items(db, &ctx.paths, &r.adopted, &ctx.scan_options().companions) {
                 Ok(pairs) => {
@@ -147,7 +147,7 @@ fn sync_store(db: &mut Db, ctx: &Ctx, self_tx: &Sender<ScanJob>, tries: &mut Has
     *ctx.busy.lock() = Some("Arranging the library's files".into());
     let style = ctx.settings.read().name_suffix;
     let mut failed: Vec<AssetId> = vec![];
-    match crate::core::store::sync::sync(db, &ctx.paths, ctx.hard_links, style, STORE_BATCH) {
+    match crate::core::store::sync::sync(db, &ctx.paths, ctx.entries, style, STORE_BATCH) {
         Ok(r) => {
             if !r.moved.is_empty() {
                 ctx.send(LibEvent::Changed(Changed::files(&r.moved)));
@@ -233,6 +233,7 @@ pub(super) fn scanner_loop(mut db: Db, rx: Receiver<ScanJob>, self_tx: Sender<Sc
     let mut unsettled_tries: HashMap<PathBuf, u32> = HashMap::new();
     let mut animated_pending = true;
     let mut startup_done = false;
+    let mut kept: VecDeque<ScanJob> = VecDeque::new();
     // Fallback so a hidden/headless window never leaves startup reconciliation gated forever.
     let gate_deadline = Instant::now() + Duration::from_secs(4);
     let run_startup = |db: &mut Db, watcher: &mut FsWatcher, unsettled_tries: &mut HashMap<PathBuf, u32>, store_tries: &mut HashMap<AssetId, u32>| {
@@ -249,7 +250,7 @@ pub(super) fn scanner_loop(mut db: Db, rx: Receiver<ScanJob>, self_tx: Sender<Sc
         if let Err(e) = db.drop_empty_loose_roots() {
             logging::error(&format!("removing unused locations: {e}"));
         }
-        match db.mark_store_inconsistent().and_then(|n| Ok(n + crate::core::store::sync::mark_members_inconsistent(db)?)) {
+        match db.mark_store_inconsistent(ctx.entries).and_then(|n| Ok(n + crate::core::store::sync::mark_members_inconsistent(db, ctx.entries)?)) {
             Ok(n) if n > 0 => logging::info(&format!("{n} item(s) in the library's files don't match their folders; arranging them")),
             Ok(_) => {}
             Err(e) => logging::error(&format!("checking the library's files: {e}")),
@@ -264,6 +265,7 @@ pub(super) fn scanner_loop(mut db: Db, rx: Receiver<ScanJob>, self_tx: Sender<Sc
         }
         // files that came whole from other devices just before Curio ended
         for up in ctx.uploads.waiting(&ctx.paths) {
+            ctx.asked.fetch_add(1, Ordering::Relaxed);
             let _ = self_tx.send(ScanJob::Run(Box::new(move |db, ctx| crate::core::import::uploads::add(db, ctx, &up))));
         }
     };
@@ -284,16 +286,30 @@ pub(super) fn scanner_loop(mut db: Db, rx: Receiver<ScanJob>, self_tx: Sender<Sc
                 wait = wait.min(Duration::from_millis(cap));
             }
         }
-        let job = match rx.recv_timeout(wait) {
+        // while the app rests jobs keep their turn, except those that bring in what the person shared
+        let resting = rest::resting();
+        let next = if resting {
+            rx.recv().map_err(|_| crossbeam_channel::RecvTimeoutError::Disconnected)
+        } else if let Some(j) = kept.pop_front() {
+            Ok(j)
+        } else {
+            rx.recv_timeout(wait)
+        };
+        let job = match next {
             Ok(ScanJob::Shutdown) => break,
-            Ok(j) => Some(j),
+            Ok(j) if !resting || (matches!(j, ScanJob::Run(_)) && rest::sends()) => Some(j),
+            Ok(ScanJob::Wake) => continue,
+            Ok(j) => {
+                kept.push_back(j);
+                continue;
+            }
             Err(crossbeam_channel::RecvTimeoutError::Timeout) => None,
             Err(_) => break,
         };
         if shutdown.load(Ordering::Relaxed) {
             break;
         }
-        if !startup_done && (matches!(job, Some(ScanJob::Startup)) || ctx.startup_ready.load(Ordering::Acquire) || Instant::now() >= gate_deadline) {
+        if !resting && !startup_done && (matches!(job, Some(ScanJob::Startup)) || ctx.startup_ready.load(Ordering::Acquire) || Instant::now() >= gate_deadline) {
             startup_done = true;
             if !ctx.startup_ready.swap(true, Ordering::AcqRel) {
                 ctx.kick_file_ops();
@@ -304,7 +320,7 @@ pub(super) fn scanner_loop(mut db: Db, rx: Receiver<ScanJob>, self_tx: Sender<Sc
                 continue;
             }
         }
-        if startup_done {
+        if startup_done && !resting {
             if ai_schedule.manual_waiting().is_some() && ctx.cancel.swap(false, Ordering::Relaxed) {
                 ai_schedule.cancel_manual();
                 *ctx.import.lock() = None;
@@ -358,7 +374,8 @@ pub(super) fn scanner_loop(mut db: Db, rx: Receiver<ScanJob>, self_tx: Sender<Sc
                 last_online_check = Instant::now();
                 for r in db.roots().unwrap_or_default().into_iter().filter(|r| r.enabled && r.kind != RootKind::Unknown) {
                     // an empty mount point stays offline (see `scan_root`)
-                    let now_online = crate::core::system::filesystem::root_online(Path::new(&r.path)) && (r.online || r.explicit_only || std::fs::read_dir(&r.path).is_ok_and(|d| !crate::core::system::filesystem::looks_empty(d)));
+                    let path = Path::new(&r.path);
+                    let now_online = filesystem::root_online(path) && (r.online || r.explicit_only || !filesystem::says_nothing(path));
                     if now_online != r.online {
                         if now_online {
                             logging::info(&format!("storage for {} is back; reconciling", r.label));
@@ -378,13 +395,17 @@ pub(super) fn scanner_loop(mut db: Db, rx: Receiver<ScanJob>, self_tx: Sender<Sc
         }
         let Some(job) = job else { continue };
         ctx.cancel.store(false, Ordering::Relaxed);
+        let asked = matches!(job, ScanJob::Run(_));
         let finished = guard("a background job", || match job {
             ScanJob::All => {
                 for r in db.roots().unwrap_or_default().into_iter().filter(|r| r.enabled && r.kind != RootKind::Unknown) {
                     scan_one(&mut db, &ctx, &mut watcher, &self_tx, r.id, &mut unsettled_tries, &shutdown);
                 }
             }
-            ScanJob::Startup => {}
+            ScanJob::Startup | ScanJob::Wake => {}
+            ScanJob::Tell(to) => {
+                let _ = to.send(());
+            }
             ScanJob::Root(id) => scan_one(&mut db, &ctx, &mut watcher, &self_tx, id, &mut unsettled_tries, &shutdown),
             ScanJob::Watch(b) => {
                 let Some(root) = db.root(b.root_id) else { return };
@@ -488,6 +509,9 @@ pub(super) fn scanner_loop(mut db: Db, rx: Receiver<ScanJob>, self_tx: Sender<Sc
                 }
             }
         });
+        if asked {
+            ctx.asked.fetch_sub(1, Ordering::Relaxed);
+        }
         if finished.is_none() {
             db.rollback_open();
             *ctx.busy.lock() = None;
@@ -668,7 +692,8 @@ fn scan_one(db: &mut Db, ctx: &Ctx, watcher: &mut FsWatcher, self_tx: &Sender<Sc
     };
     // a first scan's items show as they are found
     let found = |ids: &[AssetId]| ctx.send(LibEvent::Changed(Changed { provisional: true, ..Changed::added(ids, "scan") }));
-    let stop = || ctx.cancel.load(Ordering::Relaxed) || ctx.is_root_cancelled(root_id);
+    let cut = std::cell::Cell::new(false);
+    let stop = || ctx.cancel.load(Ordering::Relaxed) || ctx.is_root_cancelled(root_id) || cut.get() || (rest::resting() && !cut.replace(true));
     match scan::scan_root_with(db, &root, &opts, &progress, &found, &stop) {
         Ok((stats, events)) => {
             if ctx.is_root_cancelled(root_id) || !db.root_exists(root_id) {
@@ -678,9 +703,15 @@ fn scan_one(db: &mut Db, ctx: &Ctx, watcher: &mut FsWatcher, self_tx: &Sender<Sc
                 *ctx.busy.lock() = None;
                 return;
             }
+            if cut.get() {
+                let _ = self_tx.send(ScanJob::Root(root_id));
+            }
             if stats.offline {
                 watcher.unwatch(root.id);
-                ctx.send(LibEvent::Progress(Said::new("results.locations.offline", json!({"location": label}), format!("{label} is offline; its items are marked unavailable"))));
+                // one a phone keeps the app out of says so by itself, once for all
+                if phone::access(Path::new(&root.path)).is_none() {
+                    ctx.send(LibEvent::Progress(Said::new("results.locations.offline", json!({"location": label}), format!("{label} is offline; its items are marked unavailable"))));
+                }
             } else {
                 if root.watch && root.kind == RootKind::Linked && !root.explicit_only && ctx.settings.read().watch_folders {
                     watcher.watch(root.id, PathBuf::from(&root.path));
@@ -699,7 +730,7 @@ fn scan_one(db: &mut Db, ctx: &Ctx, watcher: &mut FsWatcher, self_tx: &Sender<Sc
                     stats.missing
                 );
                 logging::info(&msg);
-                if stats.added + stats.updated + stats.moved + stats.missing > 0 {
+                if !cut.get() && stats.added + stats.updated + stats.moved + stats.missing > 0 {
                     let seconds = (started.elapsed().as_secs_f64() * 10.0).round() / 10.0;
                     let args = json!({"location": label, "count": stats.seen, "seconds": seconds, "added": stats.added, "changed": stats.updated, "moved": stats.moved, "missing": stats.missing});
                     let text = format!("{label}: checked {} files in {seconds} s. New: {}, changed: {}, moved: {}, missing: {}.", stats.seen, stats.added, stats.updated, stats.moved, stats.missing);

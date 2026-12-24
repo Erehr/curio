@@ -24,6 +24,7 @@ use crate::core::store::base_of;
 use crate::core::store::folder_dir;
 use crate::core::store::clean_name;
 use crate::core::store::disk::exists;
+use crate::core::store::disk::Entries;
 use crate::core::store::placing::relocate_to;
 use crate::core::store::TRASH_DIR;
 use crate::core::store::parent_of;
@@ -34,7 +35,7 @@ use crate::core::store::abs;
 use crate::core::store::SuffixStyle;
 
 /// Bring one item's files in the store in line with its folders, or with the trash. An item indexed in place first has its location file follow its name, where its location organizes files. Returns whether anything moved.
-pub fn sync_item(db: &mut Db, paths: &LibraryPaths, asset: AssetId, links: bool, style: SuffixStyle) -> DbResult<bool> {
+pub fn sync_item(db: &mut Db, paths: &LibraryPaths, asset: AssetId, entries: Entries, style: SuffixStyle) -> DbResult<bool> {
     let row: Option<(bool, String, String, bool)> = db
         .conn
         .query_row("SELECT a.deleted, a.name, a.rel_path, r.kind = 'managed' FROM assets a JOIN roots r ON r.id = a.root_id WHERE a.id = ?", [asset], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
@@ -47,14 +48,14 @@ pub fn sync_item(db: &mut Db, paths: &LibraryPaths, asset: AssetId, links: bool,
         if !same_root {
             return Ok(false);
         }
-        return follow_item(db, paths, asset, item, suffix.as_deref(), managed.then_some(rel.as_str()), links, style);
+        return follow_item(db, paths, asset, item, suffix.as_deref(), managed.then_some(rel.as_str()), entries, style);
     }
     if managed {
-        return follow_folders(db, paths, asset, deleted, name, Some(&rel), links, style);
+        return follow_folders(db, paths, asset, deleted, name, Some(&rel), entries, style);
     }
     let followed = crate::core::store::transfer::follow_name(db, asset, style)?;
     let name = if followed { db.conn.query_row("SELECT name FROM assets WHERE id = ?", [asset], |r| r.get(0)).unwrap_or(name) } else { name };
-    let synced = follow_folders(db, paths, asset, deleted, name, None, links, style)?;
+    let synced = follow_folders(db, paths, asset, deleted, name, None, entries, style)?;
     Ok(followed || synced)
 }
 
@@ -69,7 +70,7 @@ fn stale(paths: &LibraryPaths, src: &Path, p: &Placement) -> bool {
 }
 
 /// Make a stale link an entry of the location file again. A link newer than the location file was saved through the store, so its content first replaces the location file (whose old version goes to the Recycle Bin); the link follows on the next pass. A location that can't be written keeps its file, and the edited link goes to the Recycle Bin instead.
-fn renew(db: &mut Db, paths: &LibraryPaths, asset: AssetId, src: &Path, p: &Placement, links: bool) -> DbResult<()> {
+fn renew(db: &mut Db, paths: &LibraryPaths, asset: AssetId, src: &Path, p: &Placement, entries: Entries) -> DbResult<()> {
     let at = abs(paths, &p.rel_path);
     let edited = match (std::fs::metadata(src).and_then(|m| m.modified()), std::fs::metadata(&at).and_then(|m| m.modified())) {
         (Ok(s), Ok(d)) => d > s,
@@ -84,16 +85,16 @@ fn renew(db: &mut Db, paths: &LibraryPaths, asset: AssetId, src: &Path, p: &Plac
             Err(e) => logging::warn(&format!("{} was saved in the library's store, but its location file can't take the change ({e}); the edited file goes to the Recycle Bin", p.rel_path)),
         }
     }
-    let linked = swap_entry(src, &at, links, edited).map_err(|e| format!("renewing {}: {e}", p.rel_path))?;
+    let linked = swap_entry(src, &at, entries.links(), edited).map_err(|e| format!("renewing {}: {e}", p.rel_path))?;
     if linked != p.linked {
         db.set_placement_linked(p.id, linked)?;
     }
     Ok(())
 }
 
-/// Placements follow the item's folders and the trash. `own` is a library item's own path; such an item keeps one file in the trash when trashed whole, and an item with no file on disk is left as it is. An item indexed in place has a link per folder and per folder entry in the trash, none otherwise, and waits while its location file is missing. Placements whose file is gone are forgotten.
+/// Placements follow the item's folders and the trash. `own` is a library item's own path; such an item keeps one file in the trash when trashed whole, and an item with no file on disk is left as it is. An item indexed in place has a link per folder and per folder entry in the trash, none otherwise, and waits while its location file is missing. With `Entries::Own` no entry is made beside those there are. Placements whose file is gone are forgotten.
 #[allow(clippy::too_many_arguments)]
-fn follow_folders(db: &mut Db, paths: &LibraryPaths, asset: AssetId, deleted: bool, name: String, own: Option<&str>, links: bool, style: SuffixStyle) -> DbResult<bool> {
+fn follow_folders(db: &mut Db, paths: &LibraryPaths, asset: AssetId, deleted: bool, name: String, own: Option<&str>, entries: Entries, style: SuffixStyle) -> DbResult<bool> {
     if let Some(rel) = own {
         if db.placements_of(asset)?.is_empty() {
             db.add_placement(asset, None, rel, true)?;
@@ -149,17 +150,22 @@ fn follow_folders(db: &mut Db, paths: &LibraryPaths, asset: AssetId, deleted: bo
         }
         for p in &here {
             if stale(paths, &src, p) {
-                renew(db, paths, asset, &src, p, links)?;
+                renew(db, paths, asset, &src, p, entries)?;
                 moved = true;
             }
         }
     }
     // folder entries in the trash keep a link in the trash
-    let binned: Vec<i64> = {
+    let mut binned: Vec<i64> = {
         let mut st = db.conn.prepare_cached("SELECT folder_id FROM trashed_entries WHERE asset_id = ? ORDER BY folder_id").map_err(|e| e.to_string())?;
         let q = st.query_map([asset], |r| r.get::<_, i64>(0)).map_err(|e| e.to_string())?;
         q.filter_map(|r| r.ok()).collect()
     };
+    if own.is_none() && entries == Entries::Own {
+        // those a computer made go: its file in the location is all it has here
+        want.clear();
+        binned.clear();
+    }
     let clean = clean_name(&name, false);
     let mut done: HashSet<Option<i64>> = HashSet::new();
     let mut binned_done: HashSet<i64> = HashSet::new();
@@ -189,8 +195,9 @@ fn follow_folders(db: &mut Db, paths: &LibraryPaths, asset: AssetId, deleted: bo
                 let dir = folder_dir(db, paths, *f)?;
                 relocate_to(db, paths, p.id, *f, &dir, Some(&name), style)?;
             }
+            None if entries == Entries::Own => continue,
             None => {
-                place(db, paths, asset, *f, links, style)?;
+                place(db, paths, asset, *f, entries, style)?;
             }
         }
         moved = true;
@@ -201,8 +208,9 @@ fn follow_folders(db: &mut Db, paths: &LibraryPaths, asset: AssetId, deleted: bo
             Some(p) => {
                 relocate_to(db, paths, p.id, Some(*f), TRASH_DIR, Some(&name), style)?;
             }
+            None if entries == Entries::Own => continue,
             None => {
-                place_in(db, paths, asset, Some(*f), TRASH_DIR, links, style)?;
+                place_in(db, paths, asset, Some(*f), TRASH_DIR, entries, style)?;
             }
         }
         moved = true;
@@ -240,7 +248,7 @@ fn member_entries(db: &Db, member_name_now: &str, item: AssetId, suffix: Option<
 
 /// A grouped file's entries follow its item's: one beside each, named after it. A name taken by a file outside the group gives the item's entry there a free number, and this file follows on the next pass. A copied file keeps its own file until its item has an entry; one indexed in place waits while its location file is missing.
 #[allow(clippy::too_many_arguments)]
-fn follow_item(db: &mut Db, paths: &LibraryPaths, member: AssetId, item: AssetId, suffix: Option<&str>, own: Option<&str>, links: bool, style: SuffixStyle) -> DbResult<bool> {
+fn follow_item(db: &mut Db, paths: &LibraryPaths, member: AssetId, item: AssetId, suffix: Option<&str>, own: Option<&str>, entries: Entries, style: SuffixStyle) -> DbResult<bool> {
     let m = db.asset(member)?.ok_or("no such item")?;
     if let Some(rel) = own {
         if db.placements_of(member)?.is_empty() {
@@ -269,7 +277,7 @@ fn follow_item(db: &mut Db, paths: &LibraryPaths, member: AssetId, item: AssetId
         }
         for p in &here {
             if stale(paths, &src, p) {
-                renew(db, paths, member, &src, p, links)?;
+                renew(db, paths, member, &src, p, entries)?;
                 moved = true;
             }
         }
@@ -320,8 +328,9 @@ fn follow_item(db: &mut Db, paths: &LibraryPaths, member: AssetId, item: AssetId
             Some(p) => {
                 move_entry(db, paths, &p, *folder, rel)?;
             }
+            None if entries == Entries::Own => continue,
             None => {
-                link_at(db, paths, member, *folder, rel, links)?;
+                link_at(db, paths, member, *folder, rel, entries)?;
             }
         }
         done[i] = true;
@@ -347,7 +356,7 @@ fn follow_item(db: &mut Db, paths: &LibraryPaths, member: AssetId, item: AssetId
 }
 
 /// Queue the grouped files whose entries don't match their items': the check at open, which also finishes a pass cut short between an item's move and its files'.
-pub fn mark_members_inconsistent(db: &Db) -> DbResult<usize> {
+pub fn mark_members_inconsistent(db: &Db, entries: Entries) -> DbResult<usize> {
     let rows: Vec<(AssetId, AssetId, Option<String>, String)> = {
         let mut st = db
             .conn
@@ -362,7 +371,9 @@ pub fn mark_members_inconsistent(db: &Db) -> DbResult<usize> {
         let mut have: Vec<(Option<i64>, String)> = db.placements_of(member)?.into_iter().map(|p| (p.folder_id, fold_path(&p.rel_path))).collect();
         want.sort();
         have.sort();
-        if want != have && !(want.is_empty() && db.in_store(member)) {
+        // where nothing is made for folders, one of the item's entries is enough
+        let fits = want == have || (entries == Entries::Own && !have.is_empty() && have.iter().all(|h| want.contains(h)));
+        if !fits && !(want.is_empty() && db.in_store(member)) {
             off.push(member);
         }
     }
@@ -380,7 +391,7 @@ pub struct SyncResult {
 }
 
 /// Work through up to `limit` queued items (and the folder tree first, when it changed). Each is taken off the queue before its files move, so a change made meanwhile queues it again.
-pub fn sync(db: &mut Db, paths: &LibraryPaths, links: bool, style: SuffixStyle, limit: i64) -> DbResult<SyncResult> {
+pub fn sync(db: &mut Db, paths: &LibraryPaths, entries: Entries, style: SuffixStyle, limit: i64) -> DbResult<SyncResult> {
     let mut out = SyncResult::default();
     let unknown = crate::core::store::recovery::unknown_pending(db);
     if !unknown.is_empty() {
@@ -397,7 +408,7 @@ pub fn sync(db: &mut Db, paths: &LibraryPaths, links: bool, style: SuffixStyle, 
         db.clear_store_dirty(*id)?;
         // a replaced item's entries first: whichever is moved or linked next has to have the new file
         let renewed = if renewing.contains(id) { crate::core::store::journal::renew_entries(db, paths, *id) } else { Ok(()) };
-        match renewed.and_then(|_| sync_item(db, paths, *id, links, style)) {
+        match renewed.and_then(|_| sync_item(db, paths, *id, entries, style)) {
             Ok(true) => {
                 // the files grouped into it follow its entries
                 let members: Vec<AssetId> = db.members_of(*id)?.into_iter().map(|p| p.id).collect();

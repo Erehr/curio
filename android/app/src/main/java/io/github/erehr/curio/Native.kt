@@ -14,8 +14,14 @@ object Native {
     /** Whether what is loaded now may cost the person something. */
     @JvmStatic external fun metered(metered: Boolean)
 
-    /** The window is on show, or no longer. Copies of libraries are kept up to date only while it is. */
+    /** The window is on show, or no longer: out of sight nothing works but `send`. */
     @JvmStatic external fun shown(shown: Boolean)
+
+    /** What the app may do with the shared storage (`Storage.access`), and the folders of it, one a line. */
+    @JvmStatic external fun storage(access: String, volumes: String)
+
+    /** Files of the shared storage changed. Returns once the libraries on show have looked. */
+    @JvmStatic external fun storageChanged()
 
     /** What another app gave is whole in the folder `id`. */
     @JvmStatic external fun given(id: String)

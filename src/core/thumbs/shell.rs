@@ -116,7 +116,25 @@ pub fn thumbnail(path: &std::path::Path, size: u32) -> Result<image::DynamicImag
     img.map_err(|e| format!("Quick Look made no thumbnail: {}", ran.err().unwrap_or(e)))
 }
 
-#[cfg(not(any(windows, target_os = "macos")))]
+/// How Android's own decoders draw a file: a video's frame, or a picture Curio has no decoder for, turned as its EXIF says.
+#[cfg(target_os = "android")]
+type Decoder = fn(&std::path::Path, u32) -> Result<image::DynamicImage, String>;
+
+#[cfg(target_os = "android")]
+static DECODER: std::sync::OnceLock<Decoder> = std::sync::OnceLock::new();
+
+/// The app gives the way to them as it starts.
+#[cfg(target_os = "android")]
+pub fn set_decoder(decoder: Decoder) {
+    let _ = DECODER.set(decoder);
+}
+
+#[cfg(target_os = "android")]
+pub fn thumbnail(path: &std::path::Path, size: u32) -> Result<image::DynamicImage, String> {
+    DECODER.get().ok_or("Android's decoders aren't asked yet")?(path, size)
+}
+
+#[cfg(not(any(windows, target_os = "macos", target_os = "android")))]
 pub fn thumbnail(_path: &std::path::Path, _size: u32) -> Result<image::DynamicImage, String> {
     // Linux: thumbnails come from the built-in decoders, the window, or plugin handlers.
     Err("operating-system thumbnails are not used on Linux".into())

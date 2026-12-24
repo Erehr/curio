@@ -16,7 +16,7 @@ use crate::core::api::events::Hub;
 use crate::core::api::{jobs, ApiError};
 use crate::core::library::{changes::Changed, thumbnailing::Poster, Ctx as LibCtx, LibEvent};
 use crate::core::plugins::contributions::downloader_key;
-use crate::core::system::logging;
+use crate::core::system::{logging, rest};
 use crate::core::model::now_ms;
 
 const MAX_HOPS: usize = 5;
@@ -280,6 +280,7 @@ fn stream_response_to_file(mut body: impl Read, out: &mut std::fs::File, dir: &P
     let mut buf = vec![0u8; 64 << 10];
     let mut since_room = 0u64;
     loop {
+        rest::wait(cancel);
         if cancel() {
             return Err(Failed::Cancelled);
         }
@@ -2097,6 +2098,7 @@ impl Queue {
         if self.closed.swap(true, Ordering::Relaxed) {
             return;
         }
+        rest::stir();
         let mut child_jobs = Vec::new();
         {
             let mut inner = self.inner.lock();
@@ -2231,6 +2233,7 @@ impl Queue {
     }
 
     fn run(self: &Arc<Self>, id: &str) {
+        rest::wait(|| self.closed.load(Ordering::Relaxed));
         let snapshot = {
             let inner = self.inner.lock();
             inner.records.iter().find(|r| r.id == id).cloned().zip(inner.live.get(id).map(|l| (l.cookies.clone(), l.user_agent.clone(), l.job.clone(), l.cancel.clone())))

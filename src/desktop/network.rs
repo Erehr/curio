@@ -11,10 +11,9 @@ use tauri::Manager;
 use crate::core::api::ApiError;
 use crate::core::library::instance;
 use crate::core::model::now_ms;
-use crate::core::remote::adopt;
 use crate::core::remote::client::{Door, Link, OwnFile};
 use crate::core::remote::computers::{self, ask, Change, Problems};
-use crate::core::remote::copies::{self, Asked};
+use crate::core::remote::copies::Asked;
 use crate::core::remote::kept::Chosen;
 use crate::core::remote::network::{self, Computer, Place};
 use crate::core::remote::{carrier, router};
@@ -217,10 +216,9 @@ pub(super) async fn network_copy(app: tauri::AppHandle, state: tauri::State<'_, 
     let open = state.network.lock().clone();
     let asked = Asked { op, path, mode, locations, chosen, limit, ids, mine, on: None };
     if asked.op == "make" {
-        let place = asked.place(open)?;
-        let made = copies::aside(move || adopt::make_library(&place, &app_dirs::data_dir().join("Libraries"))).await?;
+        let made = asked.make(open, app_dirs::data_dir().join("Libraries")).await?;
         announce_list(&app);
-        return Ok(json!({"path": made}));
+        return Ok(made);
     }
     asked.done(open, |c| state.link(c), &state.keeper).await
 }

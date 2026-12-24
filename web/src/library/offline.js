@@ -3,11 +3,11 @@ import { markRaw } from 'vue'
 import { S } from '../app/state.js'
 import { toast } from '../app/notify.js'
 import { call, errorText, on } from '../platform/ipc.js'
-import { browser, remote } from '../platform/webBridge.js'
+import { browser, onPhone, remote } from '../platform/webBridge.js'
 import { t } from '../shared/i18n.js'
 
-/** Whether this window can keep something, which a browser can't for certain. */
-export const canKeep = remote && !browser
+/** Whether this window can keep something: its library is elsewhere, and it is no browser, which can't for certain. */
+export const canKeep = remote && !browser && !onPhone
 
 export const copyOp = (op, args = {}) => call('network_copy', { op, ...args })
 

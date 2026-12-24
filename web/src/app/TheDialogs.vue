@@ -3,16 +3,19 @@ import { computed, ref, watch } from 'vue'
 import { t } from '../shared/i18n.js'
 import Dialog from 'openvue/dialog'
 import Select from 'openvue/select'
+import InputGroup from 'openvue/inputgroup'
 import InputText from 'openvue/inputtext'
 import Button from 'openvue/button'
 import { S } from './state.js'
 import { edit } from '../library/edits.js'
 import { run, toast } from './notify.js'
 import { openPicker, tagTint } from '../tags/tags.js'
-import { refreshLibraries } from '../library/lifecycle.js'
-import { startAnew } from '../platform/webBridge.js'
+import { pickFolder, refreshLibraries } from '../library/lifecycle.js'
+import { android, startAnew } from '../platform/webBridge.js'
 import NetworkAdd from '../library/NetworkAdd.vue'
 import OfflineDialog from '../library/OfflineDialog.vue'
+import PhoneFolders from '../library/PhoneFolders.vue'
+import { allFiles, folderPlace } from '../library/phoneStorage.js'
 import ShareAdd from '../library/ShareAdd.vue'
 import { refreshSidebar } from '../sidebar/sidebar.js'
 import { flushUi } from './preferences.js'
@@ -49,6 +52,10 @@ function confirmOk() {
   d?.ok()
 }
 
+async function chooseLibFolder() {
+  const folder = await pickFolder()
+  if (folder && S.dialogs.libName) S.dialogs.libName.folder = folder
+}
 async function finishLibName() {
   const d = S.dialogs.libName
   const name = d?.name.trim()
@@ -59,12 +66,16 @@ async function finishLibName() {
       await call('library.rename', { library: d.path, name })
       refreshLibraries()
       toast(t('app.libName.renamed', { name }))
+      // the library was closed for it, and is in another folder now
+      if (android && d.current) startAnew()
     } catch (e) {
       toast(errorText(e), 'error')
     }
   } else {
     await flushUi()
-    if (await run('new_library', { name, choose: true })) startAnew()
+    if (android) {
+      if (await allFiles()) location.replace(await run('new_library', { name, folder: d.folder }))
+    } else if (await run('new_library', { name, choose: true })) startAnew()
   }
 }
 
@@ -177,14 +188,23 @@ async function makeExample() {
 
   <ShareAdd v-if="S.dialogs.share" :key="S.dialogs.share.id" />
   <NetworkAdd v-if="S.dialogs.network" />
+  <PhoneFolders v-if="S.dialogs.phoneFolders" />
   <OfflineDialog v-if="S.dialogs.offline" />
 
   <Dialog :visible="!!S.dialogs.libName" @update:visible="(v) => !v && (S.dialogs.libName = null)" modal :header="S.dialogs.libName?.mode === 'rename' ? $t('app.libName.rename') : $t('app.libName.new')" :style="{ width: '32.17rem' }">
     <template v-if="S.dialogs.libName">
       <div class="label">{{ $t('app.name.name') }}</div>
       <InputText v-model="S.dialogs.libName.name" v-focus fluid @keydown.enter="finishLibName" />
-      <p class="faint small">{{ S.dialogs.libName.mode === 'rename' ? $t('app.libName.renameAbout', { name: S.dialogs.libName.name.trim() }) : $t('app.libName.newAbout', { name: S.dialogs.libName.name.trim() }) }}</p>
-      <div class="row foot"><span class="grow" /><Button :label="S.dialogs.libName.mode === 'rename' ? $t('app.libName.renameButton') : $t('app.libName.chooseFolder')" :disabled="!S.dialogs.libName.name.trim()" @click="finishLibName" /><Button :label="$t('common.cancel')" severity="secondary" @click="S.dialogs.libName = null" /></div>
+      <template v-if="android && S.dialogs.libName.mode === 'new'">
+        <div class="label auto-label">{{ $t('library.phone.keep.folder') }}</div>
+        <InputGroup>
+          <InputText :modelValue="S.dialogs.libName.folder ? folderPlace(S.dialogs.libName.folder) : 'Documents/Curio'" readonly />
+          <Button :label="$t('library.phone.keep.choose')" severity="secondary" @click="chooseLibFolder" />
+        </InputGroup>
+        <p class="faint small">{{ $t('library.phone.keep.about') }}</p>
+      </template>
+      <p v-else class="faint small">{{ S.dialogs.libName.mode === 'rename' ? $t('app.libName.renameAbout', { name: S.dialogs.libName.name.trim() }) : $t('app.libName.newAbout', { name: S.dialogs.libName.name.trim() }) }}</p>
+      <div class="row foot"><span class="grow" /><Button :label="S.dialogs.libName.mode === 'rename' ? $t('app.libName.renameButton') : android ? $t('app.libName.create') : $t('app.libName.chooseFolder')" :disabled="!S.dialogs.libName.name.trim()" @click="finishLibName" /><Button :label="$t('common.cancel')" severity="secondary" @click="S.dialogs.libName = null" /></div>
     </template>
   </Dialog>
 

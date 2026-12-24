@@ -35,13 +35,14 @@ use parking_lot::{Condvar, Mutex, RwLock};
 
 use crate::core::db::{row_ids, Db, DbResult};
 use crate::core::library::paths::LibraryPaths;
-use crate::core::system::logging;
+use crate::core::system::{logging, rest};
 use crate::core::model::*;
 use crate::core::plugins::{self, contributions::Contributions, manifest::Plugin};
 use crate::core::metadata::readers::{self, Mode};
 use crate::core::said::Said;
 use crate::core::scan::{self, ScanOptions};
 use crate::core::scan::watcher::WatchBatch;
+use crate::core::store::disk::Entries;
 use crate::core::library::plugin_host::record_failure;
 use crate::core::library::plugin_host::apply_reply;
 use crate::core::library::plugin_host::plugin_succeeded;
@@ -119,6 +120,10 @@ enum ScanJob {
     /// stop watching a removed location
     Unwatch(i64),
     Run(WriteFn),
+    /// the app is on show again (`system::rest`)
+    Wake,
+    /// say once what was queued before is done
+    Tell(Sender<()>),
     Shutdown,
 }
 
@@ -140,6 +145,8 @@ pub struct Ctx {
     pub thumbs_wanted: AtomicBool,
     /// locations whose scan is under way: their new items get thumbnails and metadata once it ends, rather than taking the writer from it batch by batch
     scanning: Mutex<HashSet<i64>>,
+    /// how many jobs somebody asked for, such as imports and moves, wait or run
+    asked: Arc<AtomicUsize>,
     /// locations removed while a scan or import may still be walking them
     cancelled_roots: Mutex<HashSet<i64>>,
     /// `meta.library_id`, stable for the life of the library folder
@@ -148,8 +155,8 @@ pub struct Ctx {
     openings: Openings,
     /// changed since the last backup (persisted as `meta.backup_dirty` by the scanner)
     pub backup_dirty: AtomicBool,
-    /// Whether the managed store's filesystem supports hard links; without them an item in several folders has a full copy in each.
-    pub hard_links: bool,
+    /// What the library's folders have on disk of the items in them.
+    pub entries: Entries,
     /// The duplicate search under way, stopped when another starts.
     pub dup_search: Mutex<Option<Arc<AtomicBool>>>,
     /// What plugin pages read in the window, waiting for the metadata thread to apply it.
@@ -435,8 +442,8 @@ impl Library {
             Ok((library_id, openings))
         })?;
 
-        let hard_links = crate::core::store::disk::probe_hard_links(&paths.managed);
-        if !hard_links {
+        let entries = Entries::of(&paths.managed);
+        if entries == Entries::Copied {
             logging::warn("the managed store's filesystem doesn't support hard links; items in several folders get full copies");
         }
         let (ev_tx, ev_rx) = unbounded();
@@ -455,11 +462,12 @@ impl Library {
             import: Mutex::new(None),
             thumbs_wanted: AtomicBool::new(false),
             scanning: Mutex::new(HashSet::new()),
+            asked: Default::default(),
             cancelled_roots: Mutex::new(HashSet::new()),
             library_id,
             openings,
             backup_dirty: AtomicBool::new(backup_dirty),
-            hard_links,
+            entries,
             dup_search: Mutex::new(None),
             page_answers: Mutex::new(Vec::new()),
             meta_wake: Condvar::new(),
@@ -518,7 +526,7 @@ impl Library {
             std::thread::Builder::new().name("metadata".into()).spawn(move || meta_loop(dbm, w, ctx, sd)).map_err(|e| e.to_string())?;
         }
         let mut warnings = vec![];
-        if !hard_links {
+        if entries == Entries::Copied {
             warnings.push("This drive can't link files, so items in several folders are copied into each.".to_string());
         }
         if crate::core::system::filesystem::volume_hint(root) == Some("network") {
@@ -540,6 +548,11 @@ impl Library {
         Ok(lib)
     }
 
+    /// The app is on show again: what waited in turn goes on.
+    pub fn wake(&self) {
+        let _ = self.scanner.send(ScanJob::Wake);
+    }
+
     /// Opens the startup burst gate once the window paints its first browse response.
     pub fn release_startup(&self) {
         if !self.ctx.startup_ready.swap(true, Ordering::AcqRel) {
@@ -557,8 +570,8 @@ impl Library {
         self.ctx.scan_options()
     }
 
-    pub fn hard_links(&self) -> bool {
-        self.ctx.hard_links
+    pub fn entries(&self) -> Entries {
+        self.ctx.entries
     }
 
     pub fn settings(&self) -> LibrarySettings {
@@ -651,12 +664,25 @@ impl Library {
 
     /// Hands work to this library's job thread from elsewhere.
     pub fn poster(&self) -> Poster {
-        Poster { scanner: self.scanner.clone(), thumbq: self.thumbq.clone() }
+        Poster { scanner: self.scanner.clone(), asked: self.ctx.asked.clone(), thumbq: self.thumbq.clone() }
     }
 
     /// Run a long job (import, export, relink) on the scanner thread.
     pub fn job(&self, f: impl FnOnce(&mut Db, &Ctx) -> DbResult<Changed> + Send + 'static) {
+        self.ctx.asked.fetch_add(1, Ordering::Relaxed);
         let _ = self.scanner.send(ScanJob::Run(Box::new(f)));
+    }
+
+    /// Whether a job somebody asked for waits or runs, which closing the library would cut short.
+    pub fn at_work(&self) -> bool {
+        self.ctx.asked.load(Ordering::Relaxed) > 0
+    }
+
+    /// Hears once the work queued so far is done.
+    pub fn after_queued(&self) -> Receiver<()> {
+        let (tx, rx) = crossbeam_channel::bounded(1);
+        let _ = self.scanner.send(ScanJob::Tell(tx));
+        rx
     }
 
     pub fn scan_root(&self, id: i64) {
@@ -970,6 +996,7 @@ impl Library {
         self.ctx.cancel.store(true, Ordering::Relaxed);
         self.thumbq.cv.notify_all();
         self.ctx.meta_wake.notify_all();
+        rest::stir();
         let _ = self.ctx.scanner.send(ScanJob::Shutdown);
         // edits queued before closing are flushed in FIFO order before the writer exits and drops its DB handle
         let (tx, rx) = crossbeam_channel::bounded(1);

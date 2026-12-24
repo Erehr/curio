@@ -6,7 +6,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use crate::core::db::{Db, DbResult};
-use crate::core::system::logging;
+use crate::core::system::{logging, rest};
 use crate::core::model::*;
 use crate::core::said::Said;
 use crate::core::thumbs;
@@ -122,7 +122,7 @@ pub(super) fn run_maintenance(db: &mut Db, ctx: &Ctx, compact: bool) -> DbResult
             st.query_map([limit], |r| r.get(0)).map(|r| r.filter_map(|x| x.ok()).collect()).unwrap_or_default()
         };
         for chunk in ids.chunks(64) {
-            if ctx.cancel.load(Ordering::Relaxed) {
+            if ctx.cancel.load(Ordering::Relaxed) || rest::resting() {
                 break;
             }
             let mut hashed = Vec::new();
@@ -173,7 +173,7 @@ fn refill_quick_hashes(db: &mut Db, cancel: &std::sync::atomic::AtomicBool) {
         st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).map(|r| r.filter_map(|x| x.ok()).collect()).unwrap_or_default()
     };
     for chunk in rows.chunks(64) {
-        if cancel.load(Ordering::Relaxed) {
+        if cancel.load(Ordering::Relaxed) || rest::resting() {
             return;
         }
         let made: Vec<(AssetId, String, i64, Option<i64>)> = chunk.iter().filter_map(|&(id, size, mtime)| Some((id, crate::core::system::filesystem::quick_hash(&db.abs_path(id)?, size as u64).ok()?, size, mtime))).collect();

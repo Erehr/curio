@@ -1,4 +1,4 @@
-// A library on another computer. Its commands, files and events come from there (src/core/remote/), so the rest of the window runs unchanged.
+// A library on another computer, or one the app for Android keeps on its phone and asks the same way. Its commands, files and events come from there (src/core/remote/), so the rest of the window runs unchanged.
 // In a browser no Tauri stands behind the page: this takes its place under `@tauri-apps/api`, and what belongs to the device is done here. A window of Curio's and the app for Android ask through this device's own door (src/core/remote/client.rs), and leave to their shell what belongs to this device.
 // Imported first by main.js, before anything asks which window it is in.
 import { languages } from '../shared/i18n.js'
@@ -7,7 +7,7 @@ import { pagesFor } from './webPages.js'
 const shell = window.__TAURI_INTERNALS__
 /** Whether the page runs in a browser rather than in a window of Curio's. */
 export const browser = !shell
-/** Whether it is the app for Android (src/android/): one page filling the screen as in a browser, on libraries of other computers alone, with a shell that keeps the settings and the computers. */
+/** Whether it is the app for Android (src/android/): one page filling the screen as in a browser, with a shell that keeps the settings, the computers and libraries of the phone. */
 export const android = !browser && /Android/.test(navigator.userAgent)
 /** Whether it is a window on a desktop, with a frame of its own and others beside it. */
 export const windowed = !browser && !android
@@ -17,8 +17,10 @@ const given = new URLSearchParams(browser ? '' : location.search)
 const door = given.get('door')?.match(/^http:\/\/127\.0\.0\.1:\d+\/\w+$/)?.[0]
 const place = door ? given.get('network')?.match(/^([\w-]+)\.([\w-]+)$/) : null
 
-/** Whether the library is on another computer; in the app also before one is open. */
+/** Whether the library is asked for as one on another computer is; in the app always. */
 export const remote = browser || android || !!place
+/** Whether the library is one the app keeps on its phone (src/android/host.rs), whose owner this window is. */
+export const onPhone = android && place?.[1] === 'here'
 
 /** The library this page shows, in a browser from its address (`/l/<library>/`); without one the page signs in or offers the libraries. */
 const library = (place ? place[2] : browser && location.pathname.match(/^\/l\/([\w-]+)\//)?.[1]) || null
@@ -307,7 +309,7 @@ const pages = pagesFor({
   connect,
   library,
   opened: () => opened,
-  addresses: (plugins) => request(`${ROOT}/pages/${library}?plugins=${encodeURIComponent(plugins)}`),
+  addresses: async (plugins) => (onPhone ? {} : request(`${ROOT}/pages/${library}?plugins=${encodeURIComponent(plugins)}`)),
   uids: async (ids) => (ids.length ? (await command('item_summaries', { ids })).map((r) => r.uid) : []),
   refused: leaveIfOver,
   unreachable,
@@ -441,9 +443,11 @@ export const reconnect = () => {
 /** One command of the page: about this window or device it is done here, anything else on the computer with the library. */
 async function inPlace(cmd, args) {
   if (cmd === 'api') {
-    if (windowed && SHELL_OPS.test(args.op)) return shell.invoke(cmd, args)
-    return pageOps[args.op] ? pageOps[args.op](args.args ?? {}) : command(args.op, args.args)
+    if (!browser && SHELL_OPS.test(args.op)) return shell.invoke(cmd, args)
+    if (pageOps[args.op]) return pageOps[args.op](args.args ?? {})
+    return onPhone ? shell.invoke(cmd, args) : command(args.op, args.args)
   }
+  if (onPhone && OWNER.has(cmd)) return shell.invoke('owner', { name: cmd, args: args ?? {} })
   const here = (!browser && (byShell[cmd] ?? (toShell.has(cmd) && ((a) => shell.invoke(cmd, a))))) || own[cmd]
   return here ? here(args ?? {}) : command(cmd, args)
 }
@@ -457,7 +461,8 @@ const SHELL_OPS = /^(library\.(open|forget|place|rename|setLook)|clipboard\.\w+|
 const inShell = {
   async startup() {
     const [here, there] = await Promise.all([shell.invoke('startup'), startFacts()])
-    return { ...here, ...there, current: hereAs, version: here.version, safeMode: false, libraries: [], libGen: 1, problems: [], warnings: [], mediaBase: null }
+    const facts = { ...here, ...there, version: here.version, safeMode: false, libraries: [], libGen: 1, mediaBase: null }
+    return onPhone ? facts : { ...facts, current: hereAs, problems: [], warnings: [] }
   },
   // two computers may have a library at the same path, and what this window keeps by it is not to mix
   sidebar: async (args) => ({ ...(await command('sidebar', args)), library: hereAs }),
@@ -473,12 +478,15 @@ const hereAs = place && `network:${place[0]}`
 // ------------------------------------------------------------------ in the app for Android
 
 /** What the app's shell does (src/android/); anything else about the device is done as in a browser. */
-const PHONE = new Set(['ui_settings_load', 'ui_settings_save', 'library_list', 'open_library', 'network_libraries', 'network_op', 'network_copy', 'network_transfer', 'network_save', 'open_url', 'phone_look', 'phone_fullscreen', 'local_network', 'app_settings', 'qr_read', 'shared_list', 'shared_send', 'shared_drop', 'sending_state', 'sending_op'])
+const PHONE = new Set(['startup_painted', 'ui_settings_load', 'ui_settings_save', 'library_list', 'open_library', 'new_library', 'delete_library', 'move_library', 'open_library_folder', 'backup_restore', 'network_libraries', 'network_op', 'network_copy', 'network_transfer', 'network_save', 'open_url', 'phone_look', 'phone_fullscreen', 'local_network', 'app_settings', 'qr_read', 'shared_list', 'shared_send', 'shared_drop', 'sending_state', 'sending_op', 'storage_access', 'storage_folders', 'pick'])
+
+/** What it does for a library of the phone alone, whose window this is (src/core/session/owner.rs). */
+const OWNER = new Set(['library_settings', 'maintenance', 'backup_list', 'managed_orphans', 'file_ops', 'transfer', 'location_dir_op', 'root_op', 'import_clashes', 'cancel_import'])
 
 const inPhone = {
   // before a library is there the shell alone has something to say
   startup: () => (opened ? inShell.startup() : shell.invoke('startup')),
-  sidebar: inShell.sidebar,
+  sidebar: (args) => (onPhone ? command('sidebar', args) : inShell.sidebar(args)),
   language: async () => ({ system: ownLanguage(), current: chosenLanguage(await shell.invoke('ui_settings_load')) }),
   // an item opens in the one page there is
   open_item_window: async ({ ids }) => {
@@ -522,7 +530,7 @@ export function listenThere(event, fn) {
 }
 
 /** Shows what is open now, after a library of this computer took this one's place. */
-export const startAnew = () => (place ? location.replace('/') : location.reload())
+export const startAnew = () => (place && !android ? location.replace('/') : location.reload())
 
 if (browser) {
   window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: (event, id) => listeners.get(event)?.delete(id) }

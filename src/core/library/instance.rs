@@ -16,9 +16,15 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 
 use crate::core::library::backup;
+use crate::core::system::phone;
 
 const LOCK_FILE: &str = "instance.lock";
 const INFO_FILE: &str = "instance.json";
+
+/// Whether a library's file of this name is about the process that holds it.
+pub fn is_lock(name: &str) -> bool {
+    [LOCK_FILE, INFO_FILE].contains(&name)
+}
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Holder {
@@ -107,8 +113,7 @@ fn read_info(lib: &Path) -> Option<Holder> {
     serde_json::from_str(&std::fs::read_to_string(lib.join(INFO_FILE)).ok()?).ok()
 }
 
-/// The suffix library folders get.
-pub const LIBRARY_SUFFIX: &str = ".curio";
+pub use crate::core::consts::LIBRARY_SUFFIX;
 
 /// A library folder's name without its suffix.
 pub fn library_name(path: &Path) -> String {
@@ -195,6 +200,8 @@ pub fn acquire(lib: &Path, me: &Holder) -> Result<Acquired, String> {
                 tries += 1;
                 std::thread::sleep(LOOK_PAUSE);
             }
+            // a phone's shared storage has no such locks, and the app no second process that could open the library
+            Err(std::fs::TryLockError::Error(e)) if phone::is_phone() && e.kind() == std::io::ErrorKind::Unsupported => break Ok(()),
             other => break other,
         }
     };

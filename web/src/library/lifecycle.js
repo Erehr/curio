@@ -1,7 +1,8 @@
 // Opening libraries and items, importing and exporting, and the status of work in the background.
 import { call, errorText } from '../platform/ipc.js'
 import { pickFiles, readClipboard } from '../platform/pageFiles.js'
-import { remote } from '../platform/webBridge.js'
+import { android, onPhone, remote, startAnew } from '../platform/webBridge.js'
+import { allFiles } from './phoneStorage.js'
 import { S, sameLibrary } from '../app/state.js'
 import { t } from '../shared/i18n.js'
 import { closeToast, toast, run } from '../app/notify.js'
@@ -50,18 +51,34 @@ export function pasteClipboard() {
     .catch((err) => toast(errorText(err), 'error'))
 }
 
+/** The folder the person picks, or null. */
+export const pickFolder = async (title) => (await call('pick', { kind: 'folder', ...(title && { title }) }))?.[0] ?? null
+
+/** Has the person pick a folder as a location. A phone's are offered with the photos in them. */
+export async function addLocation() {
+  if (onPhone) return (S.dialogs.phoneFolders = {})
+  const folder = await pickFolder()
+  if (folder) importPaths([folder], false, null)
+}
+
 /** Copies of the items' files in a folder the person picks. */
 export async function exportFiles(ids) {
-  const dir = await call('pick', { kind: 'folder', title: t('library.exportTo') })
-  if (!dir) return
-  const r = await run('item.export', { ids, folder: dir[0] })
+  const folder = await pickFolder(t('library.exportTo'))
+  if (!folder) return
+  const r = await run('item.export', { ids, folder })
   toast(t('library.exported', { count: r.count }))
+}
+
+/** Moves the items' files into a folder the person picks, which is a location then. */
+export async function moveFilesOut(ids) {
+  const dir = await pickFolder(t('library.moveFilesTo'))
+  if (dir) await run('transfer', { action: 'to_folder', ids, dir })
 }
 
 /** A location's folder was moved or its drive letter changed: the person shows where it is now. */
 export async function relocateRoot(id) {
-  const dir = await call('pick', { kind: 'folder', title: t('library.locateFolder') })
-  if (dir) await run('location.relocate', { id, path: dir[0] })
+  const path = await pickFolder(t('library.locateFolder'))
+  if (path) await run('location.relocate', { id, path })
 }
 
 /** How many items a query finds; throws the parser's message when it doesn't parse. */
@@ -166,6 +183,13 @@ export function refreshLibraries() {
 /** The libraries of this computer, without those of others: only their files are here to copy, move and look after. */
 export const ownLibraries = () => S.libraries.filter((l) => !l.computer)
 
+/** Deletes a library the app for Android keeps on its phone. */
+export async function deleteLibrary({ path }) {
+  const page = await run('delete_library', { path })
+  if (page) location.replace(page)
+  else refreshLibraries()
+}
+
 /** How long another computer may take to open a library before a notice says what the window waits for. */
 const SLOW_MS = 700
 /** Longer than any library takes: the notice goes once there is an answer. */
@@ -185,10 +209,20 @@ export async function openLibrary(path) {
     if (page) return location.replace(page)
     await afterOpen(path)
   } catch (e) {
+    // the app for Android has to be let into its folder first
+    if (e.code === 'storage_access' && mine === chosen && (await allFiles())) return openLibrary(path)
     // one chosen after it is on its way instead
     if (mine === chosen) toast(errorText(e), computer ? 'error' : 'info')
   } finally {
     clearTimeout(slow)
     if (notice) closeToast(notice)
   }
+}
+
+/** Has the person pick a library's folder, and shows it. */
+export async function openLibraryFolder() {
+  await flushUi()
+  if (!android) return (await run('open_library_dialog')) && startAnew()
+  const page = (await allFiles()) && (await run('open_library_folder'))
+  if (page) location.replace(page)
 }

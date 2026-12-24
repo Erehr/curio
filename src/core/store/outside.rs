@@ -13,6 +13,7 @@ use crate::core::import::managed_root;
 use crate::core::library::paths::LibraryPaths;
 use crate::core::system::logging;
 use crate::core::model::{AssetId, Availability, Placement};
+use crate::core::store::disk::Entries;
 use crate::core::store::{self, TRASH_DIR};
 
 /// A new file younger than this may still be being written; it is looked at again later.
@@ -100,7 +101,7 @@ fn walk(paths: &LibraryPaths, dir: &str, out: &mut HashMap<String, OnDisk>, unre
 }
 
 /// Bring the index in line with what is in `files/`. `only` limits the look to these changed paths (from filesystem notifications); `None` looks at everything (at open, after lost notifications). The first look after a restore is at everything, and has the files follow the index instead.
-pub fn reconcile(db: &mut Db, paths: &LibraryPaths, only: Option<&[PathBuf]>, links: bool, now: i64) -> DbResult<Reconciled> {
+pub fn reconcile(db: &mut Db, paths: &LibraryPaths, only: Option<&[PathBuf]>, entries: Entries, now: i64) -> DbResult<Reconciled> {
     let mut out = Reconciled::default();
     let unknown = store::recovery::unknown_pending(db);
     if !unknown.is_empty() {
@@ -128,8 +129,8 @@ pub fn reconcile(db: &mut Db, paths: &LibraryPaths, only: Option<&[PathBuf]>, li
                 if filesystem::is_temp_name(base_of(&rel)) || rel.split('/').any(|n| n != TRASH_DIR && filesystem::is_ignored_name(n)) && db.placement_at(&rel).is_none() {
                     continue;
                 }
-                // where names ignore case, as on any drive without links, the name something had before only its case changed still leads to it
-                if (filesystem::IGNORES_CASE || !links) && store::disk::name_on_disk(p).is_some_and(|n| n != base_of(&rel)) {
+                // where names ignore case, as on any drive without entries, the name something had before only its case changed still leads to it
+                if (filesystem::IGNORES_CASE || !entries.links()) && store::disk::name_on_disk(p).is_some_and(|n| n != base_of(&rel)) {
                     scope.push(rel);
                     continue;
                 }
@@ -167,7 +168,7 @@ pub fn reconcile(db: &mut Db, paths: &LibraryPaths, only: Option<&[PathBuf]>, li
             known.retain(|p| !filesystem::is_under(&p.rel_path, &unread));
         }
     }
-    follow_files(db, paths, root, known, full_scan, &mut disk, links, now, &mut out)?;
+    follow_files(db, paths, root, known, full_scan, &mut disk, entries, now, &mut out)?;
     if restored {
         db.meta_set("restored", "0")?;
     }
@@ -459,7 +460,7 @@ fn asset_snap_row(r: &rusqlite::Row) -> rusqlite::Result<(AssetId, AssetSnap)> {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn follow_files(db: &mut Db, paths: &LibraryPaths, root: i64, mut known: Vec<Placement>, full_scan: bool, disk: &mut HashMap<String, OnDisk>, links: bool, now: i64, out: &mut Reconciled) -> DbResult<()> {
+fn follow_files(db: &mut Db, paths: &LibraryPaths, root: i64, mut known: Vec<Placement>, full_scan: bool, disk: &mut HashMap<String, OnDisk>, entries: Entries, now: i64, out: &mut Reconciled) -> DbResult<()> {
     // an interrupted relink left the new link beside its place
     for p in &known {
         if !disk.contains_key(&p.rel_path) {
@@ -595,7 +596,7 @@ fn follow_files(db: &mut Db, paths: &LibraryPaths, root: i64, mut known: Vec<Pla
         for asset in touched_assets {
             let Some(snap) = snaps.get(&asset) else { continue };
             let all = by_asset.get(&asset).map(Vec::as_slice).unwrap_or(&[]);
-            match follow_content_with(db, paths, asset, snap, all, disk, &renewing, links) {
+            match follow_content_with(db, paths, asset, snap, all, disk, &renewing, entries) {
                 Ok(true) => out.changed.push(asset),
                 Ok(false) => {}
                 Err(e) => out.problems.push(e),
@@ -613,7 +614,7 @@ fn follow_files(db: &mut Db, paths: &LibraryPaths, root: i64, mut known: Vec<Pla
                     }
                 }
             }
-            match follow_content_with(db, paths, asset, &snap, &all, disk, &renewing, links) {
+            match follow_content_with(db, paths, asset, &snap, &all, disk, &renewing, entries) {
                 Ok(true) => out.changed.push(asset),
                 Ok(false) => {}
                 Err(e) => out.problems.push(e),
@@ -625,7 +626,7 @@ fn follow_files(db: &mut Db, paths: &LibraryPaths, root: i64, mut known: Vec<Pla
 
 /// An item whose linked placements no longer share one file (an editor saved one by replacing it): the one replaced wins, the newest of several, and the others become links to it, their old files going to the Recycle Bin. An item edited in place gets its size, date and thumbnail renewed. The entries `renewing` say nothing: they still have the file before Curio replaced it.
 #[allow(clippy::too_many_arguments)]
-fn follow_content_with(db: &mut Db, paths: &LibraryPaths, asset: AssetId, a: &AssetSnap, all: &[Placement], disk: &HashMap<String, OnDisk>, renewing: &HashSet<i64>, links: bool) -> DbResult<bool> {
+fn follow_content_with(db: &mut Db, paths: &LibraryPaths, asset: AssetId, a: &AssetSnap, all: &[Placement], disk: &HashMap<String, OnDisk>, renewing: &HashSet<i64>, entries: Entries) -> DbResult<bool> {
     let here: Vec<&Placement> = all.iter().filter(|p| disk.contains_key(&p.rel_path) && !renewing.contains(&p.id)).collect();
     if !a.in_store {
         if here.iter().any(|p| disk[&p.rel_path].size != a.size || (p.linked && disk[&p.rel_path].key != a.file_key)) {
@@ -641,7 +642,7 @@ fn follow_content_with(db: &mut Db, paths: &LibraryPaths, asset: AssetId, a: &As
         let src = store::abs(paths, &winner.rel_path);
         let wkey = disk[&winner.rel_path].key.clone();
         for p in linked.iter().filter(|p| disk[&p.rel_path].key != wkey) {
-            store::disk::swap_entry(&src, &store::abs(paths, &p.rel_path), links, true).map_err(|e| format!("{}: {e}", p.rel_path))?;
+            store::disk::swap_entry(&src, &store::abs(paths, &p.rel_path), entries.links(), true).map_err(|e| format!("{}: {e}", p.rel_path))?;
         }
         logging::info(&format!("{} was replaced outside Curio; its other folders now have the new file", winner.rel_path));
         let w = &disk[&winner.rel_path];

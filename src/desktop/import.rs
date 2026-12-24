@@ -69,7 +69,7 @@ pub(super) async fn import_dot_library(state: tauri::State<'_, AppState>, copy: 
     state.with_lib(|lib| {
         let style = lib.settings().name_suffix;
         let lp = lib.paths().clone();
-        let links = lib.hard_links();
+        let links = lib.entries().links();
         lib.job(move |db, ctx| {
             let (s, added_ids) = if copy {
                 let started = chrono::Utc::now().timestamp_millis();

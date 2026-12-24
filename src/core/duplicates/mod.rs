@@ -265,6 +265,7 @@ fn in_parallel<T: Sync, R: Send>(items: &[T], threads: usize, stop: &AtomicBool,
     std::thread::scope(|sc| {
         for _ in 0..threads.clamp(1, items.len().max(1)) {
             sc.spawn(|| loop {
+                crate::core::system::rest::wait(|| stop.load(Ordering::Relaxed));
                 if stop.load(Ordering::Relaxed) {
                     break;
                 }

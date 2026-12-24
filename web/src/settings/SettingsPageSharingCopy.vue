@@ -7,7 +7,9 @@ import { toast } from '../app/notify.js'
 import { errorText, saidText } from '../platform/ipc.js'
 import { fmtDate } from '../display/listColumns.js'
 import { openLibrary } from '../library/lifecycle.js'
+import { android } from '../platform/webBridge.js'
 import { copyOp, letGo } from '../library/offline.js'
+import { allFiles } from '../library/phoneStorage.js'
 import { sizeText } from '../shared/numbers.js'
 import AppIcon from '../shared/AppIcon.vue'
 import { t } from '../shared/i18n.js'
@@ -57,6 +59,7 @@ function make() {
     okLabel: t('settings.sharing.copy.make.ok'),
     okSeverity: 'primary',
     ok: async () => {
+      if (android && !(await allFiles())) return
       const made = await copyOp('make', { path: path.value }).catch(failed)
       if (made) await openLibrary(made.path)
     },
@@ -157,7 +160,7 @@ async function release(c) {
       <div class="s-ctrl"><Button severity="secondary" text size="small" v-tooltip="$t('library.kept.stop')" :aria-label="$t('library.kept.stop')" @click="release(c)"><template #icon><AppIcon name="x" :size="15" /></template></Button></div>
     </div>
   </template>
-  <div v-if="S.can.app && copy.mode === 'everything' && copy.current" class="s-row copy">
+  <div v-if="(S.can.app || android) && copy.mode === 'everything' && copy.current" class="s-row copy">
     <div class="s-meta">
       <span class="s-label">{{ $t('settings.sharing.copy.make.label') }}</span>
       <span class="s-desc">{{ $t('settings.sharing.copy.make.hint') }}</span>

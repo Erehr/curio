@@ -4,18 +4,19 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { listedRoot, sideClick, sideSelected, sideTargets, deleteSide, startNewFolder, finishNewFolder, newFolderListed, rootIcon, LOOK_COLORS, colorName, sideScoped, sideItemInScope, folderInScope, rootDirsMap, loadRootDirs, focusSide, sideCurrent, intoView, treeRowStyle, treeCaretLeft, treeGuides, createLocationDir, renameLocationDir, deleteLocationDir, locationDirToLibrary } from './sidebar.js'
 import { tagColor } from '../tags/tags.js'
 import { smartOpen, rootOpen, folderOpen, S } from '../app/state.js'
-import { openPrefs, saveUi, flushUi } from '../app/preferences.js'
+import { openPrefs, saveUi } from '../app/preferences.js'
 import { L, cycleLibrary, openLibraryAt, togglePhoneRail } from '../layout/arrangement.js'
 import { setScope, filterByTag } from '../library/navigation.js'
 import { keepEntry } from '../library/offline.js'
 import { edit, isFavorite, toggleFavorite, reorderFavorites } from '../library/edits.js'
 import { run, toast } from '../app/notify.js'
-import { openLibrary, importPaths, refreshLibraries, relocateRoot, addPaths, addPicked } from '../library/lifecycle.js'
+import { addLocation, deleteLibrary, openLibrary, openLibraryFolder, refreshLibraries, relocateRoot, addPaths, addPicked } from '../library/lifecycle.js'
 import { afterOpen } from '../app/boot.js'
 import { requestSearch } from '../library/results.js'
 import { toggleOnTop } from '../app/windowChrome.js'
 import { call, errorText } from '../platform/ipc.js'
-import { browser, signOut, startAnew } from '../platform/webBridge.js'
+import { android, browser, onPhone, signOut } from '../platform/webBridge.js'
+import { setLocationAccess } from '../library/phoneStorage.js'
 import { beginDrag, finalIndex } from '../app/dragDrop.js'
 import { parseLocationTarget, isFullLocation, dirDropText } from '../app/drops.js'
 import { fmtSize } from '../library/itemSelectors.js'
@@ -80,7 +81,7 @@ const quick = computed(() => {
   ]
 })
 // this widget, when it is one of the views above
-const trashItems = () => [{ label: t('sidebar.trash.empty'), icon: 'trash-x', command: () => (S.dialogs.confirm = { title: t('sidebar.trash.title'), body: t('sidebar.trash.body'), ok: () => run('item.purge', { all: true }) }) }]
+const trashItems = () => [{ label: t('sidebar.trash.empty'), icon: 'trash-x', command: () => (S.dialogs.confirm = { title: t('sidebar.trash.title'), body: onPhone ? t('library.purge.trashPhone') : t('sidebar.trash.body'), ok: () => run('item.purge', { all: true }) }) }]
 const recentItems = () => [{ label: t('sidebar.recent.clear'), icon: 'trash-x', disabled: !(S.sidebar.counts?.recent > 0), command: () => run('clear_used') }]
 const quickMenu = (kind) => (kind === 'trash' ? S.can.manage && trashItems() : kind === 'recent' ? recentItems() : null)
 // a View plugin's page is a view like All tags
@@ -118,8 +119,10 @@ function forgetLibrary(l) {
     })
     .catch((e) => toast(errorText(e), 'error'))
 }
-const forgetItem = (l) => ({ label: t('sidebar.menu.removeFromList'), icon: 'playlist-x', visible: !l.openElsewhere, command: () => forgetLibrary(l) })
-const renameItem = (l) => ({ label: t('sidebar.menu.rename'), icon: 'cursor-text', visible: !l.current && !l.openElsewhere && l.exists, command: () => (S.dialogs.libName = { mode: 'rename', path: l.path, name: l.name }) })
+const forgetItem = (l) => ({ label: t('sidebar.menu.removeFromList'), icon: 'playlist-x', visible: !l.openElsewhere && !(android && l.current), command: () => forgetLibrary(l) })
+// the app for Android closes a library to rename it, where a computer's window would hold on to it
+const renameItem = (l) => ({ label: t('sidebar.menu.rename'), icon: 'cursor-text', visible: (!l.current || android) && !l.openElsewhere && l.exists, command: () => (S.dialogs.libName = { mode: 'rename', path: l.path, name: l.name, current: l.current }) })
+const askDelete = (l) => (S.dialogs.confirm = { title: t('sidebar.deleteLibrary.title', { name: l.name }), body: t('sidebar.deleteLibrary.body'), okLabel: t('sidebar.deleteLibrary.ok'), ok: () => deleteLibrary(l) })
 const askNewLibrary = () => (S.dialogs.libName = { mode: 'new', name: t('sidebar.newLibraryName') })
 // a row switches to its library, its button gives the library's own options and dragging it reorders them, as its row in the Library does; the switcher and the Libraries menu are the same list
 const refreshLibMenus = () => {
@@ -134,19 +137,19 @@ const libItems = () => {
     ...libAddItems(),
   ]
 }
-// imports land in the folder shown, a location is added beside the library's folders
-const addPick = async (kind, copy, move = false, title = null) => {
+// imports land in the folder shown
+const addPick = async (kind, move = false, title = null) => {
   const p = await call('pick', { kind, ...(title ? { title } : {}) })
-  if (p) copy || move ? addPaths(p, true, null, move) : importPaths(p, false, null)
+  if (p) addPaths(p, true, null, move)
 }
 const addItems = () => [
-  { label: t('sidebar.menu.importFolder'), icon: 'folder-share', visible: S.can.folders, command: () => (S.can.files ? addPick('folder', true) : addPicked(true)) },
-  { label: t('sidebar.menu.addLocation'), icon: 'folder-plus', visible: S.can.files, command: () => addPick('folder', false) },
-  { label: t('sidebar.menu.importFiles'), icon: 'copy', command: () => (S.can.files ? addPick('files', true) : addPicked()) },
+  { label: t('sidebar.menu.importFolder'), icon: 'folder-share', visible: S.can.folders, command: () => (S.can.files ? addPick('folder') : addPicked(true)) },
+  { label: t('sidebar.menu.addLocation'), icon: 'folder-plus', visible: S.can.manage, command: addLocation },
+  { label: t('sidebar.menu.importFiles'), icon: 'copy', command: () => (S.can.files ? addPick('files') : addPicked()) },
   { label: t('sidebar.menu.importLinks'), icon: 'world-download', command: () => openDownloads() },
   { separator: true },
-  { label: t('sidebar.menu.moveFolder'), icon: 'folder-up', visible: S.can.files, command: () => addPick('folder', true, true, t('sidebar.menu.moveFolder')) },
-  { label: t('sidebar.menu.moveFiles'), icon: 'file-arrow-right', visible: S.can.files, command: () => addPick('files', true, true, t('sidebar.menu.moveFiles')) },
+  { label: t('sidebar.menu.moveFolder'), icon: 'folder-up', visible: S.can.files, command: () => addPick('folder', true, t('sidebar.menu.moveFolder')) },
+  { label: t('sidebar.menu.moveFiles'), icon: 'file-arrow-right', visible: S.can.files, command: () => addPick('files', true, t('sidebar.menu.moveFiles')) },
   { separator: true },
   { label: t('sidebar.menu.importEagle'), icon: 'file-import', visible: S.can.files, command: () => run('import_dot_library', { copy: true }) },
   { label: t('sidebar.menu.addEagle'), icon: 'file-import', visible: S.can.files, command: () => run('import_dot_library', { copy: false }) },
@@ -160,7 +163,7 @@ const mainItems = () => [
   { label: t('sidebar.menu.settings'), icon: 'settings', shortcut: shortcutLabel(S.ui.keys, 'app.settings'), command: () => openPrefs() },
   { label: t('sidebar.menu.editLayout'), icon: 'layout-board', visible: !S.phone, command: () => (S.customize = true) },
   { label: t('sidebar.menu.fields'), icon: 'forms', visible: S.can.manage, command: () => { openPrefs('fields') } },
-  { label: t('sidebar.menu.plugins'), icon: 'puzzle', visible: S.can.manage, command: () => { openPrefs('plugins') } },
+  { label: t('sidebar.menu.plugins'), icon: 'puzzle', visible: S.can.files, command: () => { openPrefs('plugins') } },
   { label: t('sidebar.menu.duplicates'), icon: 'copy-check', command: () => openTool('duplicates') },
   { label: t('sidebar.menu.downloads'), icon: 'world-download', shortcut: shortcutLabel(S.ui.keys, 'links.add'), command: () => openDownloads() },
   // a phone's toolbar has no room for the Plugins button
@@ -399,7 +402,7 @@ function dirItems(r, d) {
   if (!S.can.manage) return []
   const full = r.access === 'organize'
   return [
-    { label: t('sidebar.menu.reveal'), icon: 'folder-open', command: () => run('location_dir_op', { op: 'reveal', root: r.id, path: d.path }) },
+    { label: t('sidebar.menu.reveal'), icon: 'folder-open', visible: S.can.files, command: () => run('location_dir_op', { op: 'reveal', root: r.id, path: d.path }) },
     { label: t('sidebar.menu.newSubfolder'), icon: 'folder-plus', visible: full, command: () => createLocationDir(r.id, d.path) },
     { label: t('sidebar.menu.rename'), icon: 'cursor-text', visible: full, command: () => renameLocationDir(r.id, d.path) },
     { separator: true },
@@ -448,7 +451,7 @@ function rootRowItems(r) {
   if (ids.length > 1) return [{ label: t('sidebar.menu.removeLocations', { count: ids.length }), icon: 'trash', danger: true, shortcut: 'Delete', command: () => deleteSide('root', ids) }]
   return [
     { label: t('sidebar.menu.rescan'), icon: 'refresh', command: () => run('location.rescan', { id: r.id }) },
-    { label: t('sidebar.menu.reveal'), icon: 'folder-open', command: () => run('root_op', { op: 'reveal', id: r.id, flag: null }) },
+    { label: t('sidebar.menu.reveal'), icon: 'folder-open', visible: S.can.files, command: () => run('root_op', { op: 'reveal', id: r.id, flag: null }) },
     { label: t('sidebar.menu.newFolder'), icon: 'folder-plus', visible: r.access === 'organize', command: () => createLocationDir(r.id, '') },
     { label: t('sidebar.menu.relocate'), icon: 'route', command: () => relocateRoot(r.id) },
     { label: t('sidebar.menu.copyIn'), icon: 'copy-plus', disabled: !r.asset_count, command: () => run('transfer', { action: 'copy_in', ids: [], root: r.id }) },
@@ -457,7 +460,7 @@ function rootRowItems(r) {
     { label: t('sidebar.menu.autoTag'), icon: 'tag', shortcut: shortcutLabel(S.ui.keys, 'folder.defaultTags'), command: () => (S.dialogs.autoTag = { kind: 'root', id: r.id, name: r.label, tags: [...(r.auto_tags || [])] }) },
     {
       label: t('sidebar.menu.filesHere'), icon: r.access === 'read_only' ? 'lock' : r.access === 'organize' ? 'folders' : 'pencil',
-      items: [['read_only', 'lock'], ['full', 'pencil'], ['organize', 'folders']].map(([v, icon]) => ({ label: t(`sidebar.access.${v}`), icon, current: r.access === v, command: () => run('location.setAccess', { id: r.id, access: v }) })),
+      items: [['read_only', 'lock'], ['full', 'pencil'], ['organize', 'folders']].map(([v, icon]) => ({ label: t(`sidebar.access.${v}`), icon, current: r.access === v, command: () => setLocationAccess(r.id, v) })),
     },
     { separator: true },
     { label: t('sidebar.menu.icon'), icon: 'mood-smile', command: () => (S.dialogs.icon = { kind: 'root', id: r.id, current: r.icon }) },
@@ -519,10 +522,6 @@ function dragFav(e, f, i) {
 }
 
 // ---------------------------------------------------------------- libraries
-async function openFolderLibrary() {
-  await flushUi()
-  if (await run('open_library_dialog')) startAnew()
-}
 function dragLib(e, l, i, placed, row) {
   if (!S.can.app || l.computer) return
   beginDrag(e, {
@@ -546,13 +545,15 @@ const libOptions = (l) => l.computer ? [
   { separator: true },
   { label: t('sidebar.menu.removeFromList'), icon: 'playlist-x', visible: !l.current, command: () => forgetLibrary(l) },
 ] : [
-  { label: t('sidebar.menu.openNewWindow'), icon: 'app-window', disabled: !l.exists, visible: !l.current && !l.openElsewhere, command: () => newWindow(l.path) },
+  { label: t('sidebar.menu.openNewWindow'), icon: 'app-window', disabled: !l.exists, visible: S.can.app && !l.current && !l.openElsewhere, command: () => newWindow(l.path) },
   { separator: true },
   renameItem(l),
   { label: t('sidebar.menu.icon'), icon: 'mood-smile', command: () => (S.dialogs.icon = { kind: 'library', path: l.path, current: l.icon }) },
   { dots: LOOK_COLORS.map(([n, c]) => ({ label: colorName(n), color: c, selected: (l.color || null) === c, command: () => setLibLook(l, 'color', c) })) },
   { separator: true },
   forgetItem(l),
+  // a phone has no file manager at hand to delete one with
+  { label: t('sidebar.menu.deleteLibrary'), icon: 'trash', danger: true, visible: android, command: () => askDelete(l) },
 ]
 function libMenuFor(e, l) {
   if (S.can.network) openRow(e, libOptions(l))
@@ -560,8 +561,8 @@ function libMenuFor(e, l) {
 // the open library's own look, for the switcher and the card
 const curLib = computed(() => libraries.value.find((l) => l.current) || {})
 const libAddItems = () => !S.can.network ? [] : [
-  { label: t('sidebar.menu.newLibrary'), icon: 'library-plus', visible: S.can.app, command: askNewLibrary },
-  { label: t('sidebar.menu.openLibraryFolder'), icon: 'folder-open', visible: S.can.app, command: openFolderLibrary },
+  { label: t('sidebar.menu.newLibrary'), icon: 'library-plus', visible: S.can.app || android, command: askNewLibrary },
+  { label: t('sidebar.menu.openLibraryFolder'), icon: 'folder-open', visible: S.can.app || android, command: openLibraryFolder },
   { label: t('sidebar.menu.addNetworkLibrary'), icon: 'network', command: () => (S.dialogs.network = true) },
 ]
 
@@ -840,7 +841,7 @@ function railClick(e) {
 
   <template v-else-if="id === 'locations'">
     <div class="head row"><span class="sec-toggle" @click="toggleSection"><span class="section-title">{{ $t('sidebar.sections.locations', { n: roots.length }) }}</span><AppIcon name="caret-right-filled" :size="11" class="sec-caret" :class="{ open: !closed }" /></span><span class="grow" />
-      <button v-if="S.can.manage" class="icon-btn mini" v-tooltip="$t('sidebar.tips.addLocation')" @click="addPick('folder', false)"><AppIcon name="plus" :size="14" /></button></div>
+      <button v-if="S.can.manage" class="icon-btn mini" v-tooltip="$t('sidebar.tips.addLocation')" @click="addLocation()"><AppIcon name="plus" :size="14" /></button></div>
     <template v-for="r in closed ? [] : roots" :key="r.id">
     <div class="item tree" data-depth="0" :data-side-nav="'root:' + r.id" :class="{ active: sideSelected('root', r.id), 'side-cur': sideCurrent('root:' + r.id), warn: !r.online }" :style="treeRowStyle(0)" :data-drop="'root:' + r.id"
          v-tooltip.bottom="{ value: r.path + (S.scanning[r.id] ? '\n' + $t('sidebar.scanning') : r.online ? '' : '\n' + $t('sidebar.offline')), showDelay: 500 }"

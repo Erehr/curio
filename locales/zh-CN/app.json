@@ -132,6 +132,7 @@
       "newAbout": "接下来选择保存 {name}.curio 的文件夹。",
       "renameButton": "重命名",
       "chooseFolder": "选择文件夹",
+      "create": "创建资料库",
       "renamed": "已重命名为 {name}"
     },
     "name": {
@@ -1071,7 +1072,9 @@
         "show": "显示",
         "adopt": "重新添加到资料库",
         "recycle": "移入系统回收站",
+        "delete": "删除",
         "pending": "有 {count} 个已删除的副本等待移入系统回收站。",
+        "pendingPhone": "仍在移除 {count} 个已删除的文件。",
         "failed": "有 {count} 个文件无法处理，仍留在原处。",
         "retry": "重试",
         "forget": "取消后续处理",
@@ -2272,6 +2275,8 @@
     "purge": {
       "title": "从资料库永久删除 {count} 个项目？",
       "body": "这些项目的标签和备注将丢失。资料库托管的副本会移入系统回收站，链接的原文件仍留在磁盘上。",
+      "bodyPhone": "这些项目的标签和备注将丢失。导入资料库的文件会被删除。访问权限为「完全」的位置中的文件会移入手机回收站并保留 30 天，其他文件仍留在手机上。",
+      "trashPhone": "导入资料库的文件会被删除。访问权限为「完全」的位置中的文件会移入手机回收站并保留 30 天，其他文件仍留在手机上。",
       "ok": "永久删除"
     },
     "folders": {
@@ -2318,6 +2323,7 @@
     "imagePasted": "图像已粘贴",
     "nothingToPaste": "没有可粘贴的图片、链接或路径",
     "exportTo": "选择文件导出位置",
+    "moveFilesTo": "选择要移入的文件夹",
     "exported": "已导出 {count} 个文件",
     "locateFolder": "定位文件夹",
     "savingLinks": "正在保存 {count} 个链接",
@@ -2503,7 +2509,39 @@
       "inApp": "使用 Curio 应用"
     },
     "phone": {
-      "about": "打开运行 Curio 的电脑上的库。请先在那台电脑“设置”中的“共享”里打开“共享库”。"
+      "about": "在这部手机上建立资料库，或打开运行 Curio 的电脑上的资料库。后者需先在那台电脑“设置”中的“共享”里打开“共享库”。",
+      "here": "这部手机",
+      "storage": {
+        "why": "照片和其他文件会留在手机上原来的文件夹中。请选择 Curio 可以对它们进行的操作。",
+        "all": "查看和更改所有文件",
+        "allHint": "可在 Curio 中重命名、移动和删除文件。Android 会请求授予所有文件的访问权限。",
+        "look": "查看照片和视频",
+        "lookHint": "可在资料库中整理照片和视频并添加标签。Curio 无法更改这些文件。",
+        "refused": "Android 未授予 Curio 此权限。如果不再询问，请在 Android 设置中允许。",
+        "allowTitle": "允许访问照片",
+        "lookOnly": "Curio 可以查看照片和视频，但无法更改。",
+        "chosen": "Curio 只能看到你在 Android 询问时选择的照片。",
+        "allowAll": "允许所有文件",
+        "none": "所有包含照片的文件夹都已是位置。",
+        "other": "其他文件夹",
+        "add": "添加",
+        "closed": "Android 不再允许 Curio 查看此资料库的位置。其中的项目仍保留在资料库中。",
+        "camera": "相机",
+        "screenshots": "屏幕截图",
+        "downloads": "下载",
+        "documents": "文档"
+      },
+      "keep": {
+        "folder": "文件夹",
+        "choose": "选择文件夹",
+        "about": "卸载 Curio 后，资料库仍会保留在那里。Android 会请求访问所有文件的权限。",
+        "moveLabel": "移动资料库",
+        "moveHint": "移到手机上的其他文件夹或存储卡。",
+        "moveTitle": "将资料库移到 {folder}？",
+        "moveBody": "资料库会先复制并校验，然后从原位置移除。所需的可用空间与资料库大小相同。",
+        "move": "移动",
+        "moving": "正在移动资料库。完成前请保持 Curio 打开。"
+      }
     },
     "share": {
       "files": "添加 {count} 个文件",
@@ -2569,6 +2607,11 @@
     "library": "资料库",
     "forgotten": "已从列表移除 {name}，文件仍在原处。可使用「打开资料库文件夹」重新添加。",
     "newLibraryName": "新建资料库",
+    "deleteLibrary": {
+      "title": "删除 {name}？",
+      "body": "导入到此资料库的文件及其文件夹、标签和评分都会被删除。其位置中的照片会保留在手机上。此操作无法撤销。",
+      "ok": "删除资料库"
+    },
     "menu": {
       "settings": "设置",
       "deleteSmarts": "删除 {count} 个智能文件夹",
@@ -2579,6 +2622,7 @@
       "unwatch": "停止监视变更",
       "filesHere": "访问权限",
       "removeFromList": "从列表中移除",
+      "deleteLibrary": "删除资料库",
       "rename": "重命名",
       "importFolder": "导入文件夹",
       "addLocation": "添加位置",
@@ -2656,8 +2700,12 @@
       "deleteTitle": "删除文件夹「{name}」？",
       "deleteBodyCount": "将磁盘上的此文件夹及其中的 {count} 个项目移入系统回收站。",
       "deleteBodyEmpty": "将磁盘上的此文件夹移入系统回收站。",
+      "deleteCountPhone": "将其中的 {count} 个文件移入手机回收站并保留 30 天，然后删除此文件夹。",
+      "deleteEmptyPhone": "删除手机上的此文件夹。",
       "deleteOk": "移入回收站",
+      "deleteOkPhone": "删除文件夹",
       "deleted": "已将「{name}」移入回收站",
+      "deletedPhone": "已删除「{name}」",
       "moved": "已将「{name}」移至 {to}",
       "movedMany": "已将 {count} 个文件夹移至 {to}",
       "movedToLib": "已将「{name}」移入资料库",
@@ -4142,7 +4190,8 @@
     },
     "orphans": {
       "adopted": "已将 {count} 个文件重新添加到资料库",
-      "recycled": "已将 {count} 个文件移入系统回收站"
+      "recycled": "已将 {count} 个文件移入系统回收站",
+      "deleted": "已删除 {count} 个文件"
     },
     "transfer": {
       "linked": "已通过硬链接将 {count} 个项目纳入资料库，不占用额外空间",
@@ -4215,6 +4264,11 @@
       "opening": "正在打开该资料库，请重试",
       "stillOpening": "仍在打开 {name}，请稍后重试",
       "alreadyThere": "这些项目已在该资料库中。",
+      "nameTaken": "已有名为 {name} 的资料库。请选择其他名称。",
+      "closed": "Android 不允许 Curio 使用此文件夹。请允许访问所有文件。",
+      "notMoved": "无法移动资料库，它仍在原位置：{error}",
+      "unfinished": "“{name}”仍在完成一些操作，因此未做任何更改。请稍后再试。",
+      "notOne": "{name} 不是 Curio 资料库。请选择名称以「.curio」结尾的文件夹。",
       "existsAt": "{path} 已存在。请选择其他名称，或使用「打开资料库文件夹」。",
       "needsVersion": "此资料库需要 Curio {version} 或更高版本。",
       "tooNew": "此资料库由更新版本的 Curio 保存。"

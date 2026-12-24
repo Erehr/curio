@@ -8,6 +8,7 @@ use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
 use crate::core::consts::QUICK_HASH_CHUNK;
+use crate::core::system::phone;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct FileStat {
@@ -121,6 +122,19 @@ pub fn renamed_in_case(path: &Path, root: &Path, real_root: &Path) -> bool {
     }
 }
 
+/// Of names that differ only in case, those the disk doesn't have: where case is ignored each of them leads to the one file, and not every system says under which name.
+pub fn old_cases(paths: &[PathBuf]) -> std::collections::HashSet<&Path> {
+    let mut spelled: std::collections::HashMap<String, Vec<&Path>> = Default::default();
+    for p in paths {
+        let of = spelled.entry(p.to_string_lossy().to_lowercase()).or_default();
+        if !of.contains(&p.as_path()) {
+            of.push(p);
+        }
+    }
+    let listed = |p: &Path| p.parent().and_then(|d| fs::read_dir(d).ok()).is_none_or(|d| d.flatten().any(|e| Some(e.file_name().as_os_str()) == p.file_name()));
+    spelled.into_values().filter(|of| of.len() > 1).flatten().filter(|p| !listed(p)).collect()
+}
+
 /// Stable identity of a file on its filesystem (survives rename/move within a volume).
 pub fn file_key(path: &Path) -> Option<String> {
     match file_id::get_file_id(path) {
@@ -189,14 +203,18 @@ pub fn db_to_abs(root: &str, rel: &str) -> PathBuf {
 }
 
 /// Is the storage that holds `root` reachable right now? A missing root directory on a
-/// removable or network drive means "offline", not "files deleted".
+/// removable or network drive means "offline", not "files deleted", and so does a phone's folder the app may not look into.
 pub fn root_online(root: &Path) -> bool {
-    fs::read_dir(root).is_ok()
+    phone::access(root) != Some(phone::Access::Nothing) && fs::read_dir(root).is_ok()
 }
 
-/// Whether a listed folder holds nothing that shows. The folder a drive is mounted at stays without it, where a desktop's trash may just have made its own folder.
-pub fn looks_empty(mut listed: fs::ReadDir) -> bool {
-    !listed.any(|e| e.is_ok_and(|e| !is_ignored_name(&e.file_name().to_string_lossy())))
+/// Whether a root's folder has nothing to say of the files known in it: it can't be listed, or is empty. The folder a drive is mounted at stays without it, where a desktop's trash may just have made its own folder. A phone tells what the app may see, so there an empty folder is one.
+pub fn says_nothing(root: &Path) -> bool {
+    if !root_online(root) {
+        return true;
+    }
+    let shows = |mut listed: fs::ReadDir| listed.any(|e| e.is_ok_and(|e| !is_ignored_name(&e.file_name().to_string_lossy())));
+    phone::access(root).is_none() && !fs::read_dir(root).is_ok_and(shows)
 }
 
 /// Whether an error says that the drive itself doesn't answer, as after its unplugging, rather than something about the file.
@@ -641,8 +659,14 @@ pub fn to_recycle_bin(path: &Path) -> Result<(), String> {
     NSFileManager::defaultManager().trashItemAtURL_resultingItemURL_error(&url, None).map_err(|e| if e.code() == NSFeatureUnsupportedError { NO_RECYCLE_BIN.into() } else { e.localizedDescription().to_string() })
 }
 
+/// The phone's own bin.
+#[cfg(target_os = "android")]
+pub fn to_recycle_bin(path: &Path) -> Result<(), String> {
+    phone::bin(path).map_err(|e| format!("{} can't be deleted: {e}", path.display()))
+}
+
 /// The desktop's trash, through the standard tool, or the drive's own where that tool is missing, as on a server.
-#[cfg(all(unix, not(target_os = "macos")))]
+#[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
 pub fn to_recycle_bin(path: &Path) -> Result<(), String> {
     match std::process::Command::new("gio").arg("trash").arg(path).status() {
         Ok(status) if status.success() => Ok(()),
@@ -654,7 +678,7 @@ pub fn to_recycle_bin(path: &Path) -> Result<(), String> {
 }
 
 /// Whether the file's drive has a trash. The tool's messages come in the person's language, this answer doesn't.
-#[cfg(all(unix, not(target_os = "macos")))]
+#[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
 fn has_trash(path: &Path) -> bool {
     let said = std::process::Command::new("gio").args(["info", "-a", "access::can-trash"]).arg(path).output();
     said.map_or(true, |o| !String::from_utf8_lossy(&o.stdout).contains("access::can-trash: FALSE"))
@@ -662,7 +686,7 @@ fn has_trash(path: &Path) -> bool {
 
 /// Moves a file into `.Trash-<user>` on its own drive, laid out as freedesktop.org's trash specification has it, so a desktop that sees the drive shows it.
 /// The highest folder that takes the file has it: folders mounted into a container can look like one drive and still not move files between them.
-#[cfg(all(unix, not(target_os = "macos")))]
+#[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
 fn to_drive_trash(path: &Path) -> std::io::Result<()> {
     use std::os::unix::fs::MetadataExt;
     let path = std::path::absolute(path)?;
@@ -679,7 +703,7 @@ fn to_drive_trash(path: &Path) -> std::io::Result<()> {
     Err(failed)
 }
 
-#[cfg(all(unix, not(target_os = "macos")))]
+#[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
 fn into_trash(path: &Path, top: &Path, trash: &Path) -> std::io::Result<()> {
     use std::os::unix::fs::DirBuilderExt;
     let (files, info) = (trash.join("files"), trash.join("info"));
@@ -767,7 +791,7 @@ pub fn to_recycle_bin_many(paths: &[PathBuf]) -> Vec<Result<bool, String>> {
 
 #[cfg(not(windows))]
 pub fn to_recycle_bin_many(paths: &[PathBuf]) -> Vec<Result<bool, String>> {
-    #[cfg(all(unix, not(target_os = "macos")))]
+    #[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
     if paths.len() > 1 {
         if std::process::Command::new("gio").arg("trash").args(paths).status().is_ok_and(|s| s.success()) {
             return vec![Ok(true); paths.len()];

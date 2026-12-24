@@ -1,8 +1,9 @@
-// Copies and moves between libraries: what became of them, and those with a library on another computer, which the shell carries whatever its windows show (src/core/remote/carrier.rs).
+// Copies and moves between libraries: what became of them, and those the shell carries whatever its windows show (src/core/remote/carrier.rs), which are all in the app for Android and elsewhere those with a library on another computer.
 import { computed, ref, watch } from 'vue'
 import { S } from '../app/state.js'
 import { toast } from '../app/notify.js'
 import { call, errorText, on, saidText } from '../platform/ipc.js'
+import { android } from '../platform/webBridge.js'
 import { t } from '../shared/i18n.js'
 
 /** Entries for the libraries the open one's assets can go to, on this computer and others. */
@@ -31,8 +32,8 @@ export function transferDone(lib, { count, kept, left = 0 }, move, again) {
 const transferOp = (op, args) => call('network_transfer', { op, ...args })
 const begin = (what) => transferOp('start', { what }).catch((e) => toast(errorText(e), 'error'))
 
-/** Whether one of the two is on another computer, so the shell carries what goes. */
-export const isCarried = (lib) => !!(lib.computer || S.libraries.find((l) => l.current)?.computer)
+/** Whether the shell carries what goes: one of the two is on another computer, or both are on a phone, where one process has them all. */
+export const isCarried = (lib) => android || !!(lib.computer || S.libraries.find((l) => l.current)?.computer)
 
 /** Has assets of the open library, or with `folders` all in them, brought to `lib`. */
 export async function carry(lib, { ids = null, folders = [], move }) {

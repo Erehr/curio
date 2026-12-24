@@ -88,14 +88,14 @@ impl FsWatcher {
 }
 
 /// Watches a folder and everything below it.
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "android", target_os = "linux")))]
 fn watch_below(w: &mut notify::RecommendedWatcher, dir: &Path) -> notify::Result<()> {
     w.watch(dir, RecursiveMode::Recursive)
 }
 
 /// Watches a folder and everything below it that may be read.
 /// Linux watches folder by folder, and one that is refused, as `lost+found` is on every ext4 drive, ends it for all that would follow.
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "android", target_os = "linux"))]
 fn watch_below(w: &mut notify::RecommendedWatcher, dir: &Path) -> notify::Result<()> {
     use std::io::ErrorKind::{NotFound, PermissionDenied};
     let refused = |e: &notify::Error| matches!(&e.kind, notify::ErrorKind::Io(io) if matches!(io.kind(), NotFound | PermissionDenied));

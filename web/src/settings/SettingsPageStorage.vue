@@ -8,12 +8,14 @@ import InputGroup from 'openvue/inputgroup'
 import Tag from 'openvue/tag'
 import Message from 'openvue/message'
 import { listedRoot, rootIcon } from '../sidebar/sidebar.js'
-import { relocateRoot, importPaths } from '../library/lifecycle.js'
+import { addLocation, pickFolder, relocateRoot } from '../library/lifecycle.js'
 import { S } from '../app/state.js'
 import { run, toast } from '../app/notify.js'
 import { call, on } from '../platform/ipc.js'
+import { onPhone } from '../platform/webBridge.js'
 import { copyText } from '../platform/clipboard.js'
 import AppIcon from '../shared/AppIcon.vue'
+import { folderPlace, moveLibrary, moving, setLocationAccess } from '../library/phoneStorage.js'
 import { useSettingsData } from './settingsData.js'
 import { t } from '../shared/i18n.js'
 import { sizeText } from '../shared/numbers.js'
@@ -42,17 +44,26 @@ async function fileOpsDo(action, ids) {
 watch(() => [S.dialogs.prefs, shown('storage'), S.startup.current], loadStore, { immediate: true })
 const offLib = on('lib', (p) => { if (p?.kind === 'done' || p?.kind === 'error') loadStore() })
 onBeforeUnmount(() => offLib.then((f) => f()))
-async function addLocation() {
-  const p = await call('pick', { kind: 'folder' })
-  if (p) importPaths(p, false, null)
-}
 async function maint(op) {
-  const m = await run('maintenance', { op })
+  const dir = op === 'cache-dir' ? await pickFolder() : null
+  if (op === 'cache-dir' && !dir) return
+  const m = await run('maintenance', { op, dir })
   if (m) toast(m)
-  // nothing comes back when no folder was picked
-  if (op === 'cache-dir') cacheCustom.value ||= !!m
+  if (op === 'cache-dir') cacheCustom.value = true
   else if (op === 'cache-default') cacheCustom.value = false
   loadStore()
+}
+async function askMove() {
+  const { root } = storeInfo.value
+  const to = await pickFolder()
+  if (!to || to === root.slice(0, root.lastIndexOf('/'))) return
+  S.dialogs.confirm = {
+    title: t('library.phone.keep.moveTitle', { folder: folderPlace(to) }),
+    body: t('library.phone.keep.moveBody'),
+    okLabel: t('library.phone.keep.move'),
+    okSeverity: 'primary',
+    ok: () => moveLibrary(root, to),
+  }
 }
 async function copyPath(p) {
   if (!p) return
@@ -96,7 +107,7 @@ const roots = computed(() => S.sidebar.roots.filter(listedRoot))
           <span class="s-desc s-mono ellipsis">{{ r.path }}</span>
         </div>
         <div class="s-ctrl">
-          <Select class="access-select" :modelValue="r.access" :options="ACCESS" optionLabel="l" optionValue="v" v-tooltip="accessTip(r)" @update:modelValue="(v) => run('location.setAccess', { id: r.id, access: v })" />
+          <Select class="access-select" :modelValue="r.access" :options="ACCESS" optionLabel="l" optionValue="v" v-tooltip="accessTip(r)" @update:modelValue="(v) => setLocationAccess(r.id, v)" />
           <Button severity="secondary" text size="small" :loading="!!S.scanning[r.id]" v-tooltip="$t('settings.storage.locations.rescan')" :aria-label="$t('settings.storage.locations.rescan')" @click="run('location.rescan', { id: r.id })"><template #icon><AppIcon name="refresh" :size="16" /></template></Button>
           <Button severity="secondary" text size="small" v-tooltip="$t('settings.storage.locations.relocate')" :aria-label="$t('settings.storage.locations.relocate')" @click="relocateRoot(r.id)"><template #icon><AppIcon name="route" :size="16" /></template></Button>
         </div>
@@ -123,7 +134,14 @@ const roots = computed(() => S.sidebar.roots.filter(listedRoot))
           </InputGroup>
         </div>
       </div>
-      <div class="s-row">
+      <div v-if="onPhone" class="s-row">
+        <div class="s-meta">
+          <span class="s-label">{{ $t('library.phone.keep.moveLabel') }}</span>
+          <span class="s-desc">{{ $t('library.phone.keep.moveHint') }}</span>
+        </div>
+        <div class="s-ctrl"><Button :label="$t('library.phone.keep.choose')" size="small" severity="secondary" :loading="moving" @click="askMove" /></div>
+      </div>
+      <div v-if="S.can.files" class="s-row">
         <div class="s-meta"><span class="s-label">{{ $t('settings.storage.cache.title') }}</span></div>
         <div class="s-ctrl w-lg">
           <InputGroup>
@@ -166,11 +184,11 @@ const roots = computed(() => S.sidebar.roots.filter(listedRoot))
         <div class="s-actions">
           <Button :label="showOrphans ? $t('settings.storage.files.hide') : $t('settings.storage.files.show')" size="small" severity="secondary" text @click="showOrphans = !showOrphans" />
           <Button :label="$t('settings.storage.files.adopt')" size="small" severity="secondary" @click="orphansDo('adopt')" />
-          <Button :label="$t('settings.storage.files.recycle')" size="small" severity="secondary" text @click="orphansDo('recycle')" />
+          <Button :label="onPhone ? $t('settings.storage.files.delete') : $t('settings.storage.files.recycle')" size="small" severity="secondary" text @click="orphansDo('recycle')" />
         </div>
       </div>
       <div v-if="fileOps?.pending" class="s-subblock">
-        <Message severity="info" :closable="false">{{ $t('settings.storage.files.pending', { count: fileOps.pending.toLocaleString() }, fileOps.pending) }}</Message>
+        <Message severity="info" :closable="false">{{ onPhone ? $t('settings.storage.files.pendingPhone', { count: fileOps.pending.toLocaleString() }, fileOps.pending) : $t('settings.storage.files.pending', { count: fileOps.pending.toLocaleString() }, fileOps.pending) }}</Message>
       </div>
       <div v-if="fileOps?.failed" class="s-subblock">
         <Message severity="warn" :closable="false">{{ $t('settings.storage.files.failed', { count: fileOps.failed.toLocaleString() }, fileOps.failed) }}</Message>
@@ -189,7 +207,7 @@ const roots = computed(() => S.sidebar.roots.filter(listedRoot))
     </div>
   </section>
 
-  <section class="s-section">
+  <section v-if="S.can.files" class="s-section">
     <div class="s-section-head"><span class="s-section-title">{{ $t('settings.storage.import.title') }}</span></div>
     <div class="s-card">
       <div class="s-row">

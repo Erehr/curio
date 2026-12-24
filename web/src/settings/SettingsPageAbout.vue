@@ -4,6 +4,7 @@ import InputGroup from 'openvue/inputgroup'
 import Button from 'openvue/button'
 import Tag from 'openvue/tag'
 import { copyText } from '../platform/clipboard.js'
+import { android } from '../platform/webBridge.js'
 import AppIcon from '../shared/AppIcon.vue'
 import { S } from '../app/state.js'
 import { toast } from '../app/notify.js'
@@ -48,7 +49,7 @@ async function copyDir() {
           <span class="s-desc">{{ $t('settings.about.built') }}</span>
         </div>
       </div>
-      <div class="s-row">
+      <div v-if="!android" class="s-row">
         <div class="s-meta">
           <span class="s-label">{{ $t('settings.about.creditsLabel') }}</span>
           <span class="s-desc">{{ $t('settings.about.credits') }}</span>

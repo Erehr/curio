@@ -3,12 +3,13 @@
 use crate::core::db::{find_link_recycles, insert_link_recycles, IN_TRASH};
 use crate::core::db::PURGE_FORGET;
 use crate::core::db::PURGE_OPS;
+use crate::core::db::PURGE_PHOTO;
 use crate::core::db::e;
 use crate::core::db::DbResult;
 use crate::core::db::Db;
 use std::path::Path;
 use rusqlite::{params, OptionalExtension};
-use crate::core::system::filesystem;
+use crate::core::system::{filesystem, phone};
 use crate::core::model::*;
 
 impl Db {
@@ -62,7 +63,7 @@ impl Db {
     pub fn rename_item(&self, id: AssetId, value: &str) -> DbResult<()> {
         let (ext, can_rename): (String, bool) = self
             .conn
-            .query_row("SELECT a.ext, r.kind = 'managed' OR r.access = 'organize' FROM assets a JOIN roots r ON r.id = a.root_id WHERE a.id = ?", [id], |r| Ok((r.get(0)?, r.get(1)?)))
+            .query_row("SELECT a.ext, r.kind = 'managed' OR access_now(r.path, r.access) = 'organize' FROM assets a JOIN roots r ON r.id = a.root_id WHERE a.id = ?", [id], |r| Ok((r.get(0)?, r.get(1)?)))
             .map_err(|_| format!("no item {id}"))?;
         if !can_rename {
             return Err("Files in this location can't be renamed. Set its access to Full in Settings › Storage.".into());
@@ -179,12 +180,16 @@ impl Db {
                 insert_link_recycles(&tx, Some(pending))?;
             }
             let mut op = tx.prepare_cached(&format!("{PURGE_OPS} AND a.id = ?2")).map_err(e)?;
+            let mut photo = if phone::is_phone() { Some(tx.prepare_cached(PURGE_PHOTO).map_err(e)?) } else { None };
             let mut forget = tx.prepare_cached(PURGE_FORGET).map_err(e)?;
             let mut fts = tx.prepare_cached("DELETE FROM asset_fts WHERE rowid = ?1 AND EXISTS (SELECT 1 FROM assets WHERE id = ?1 AND deleted = 1)").map_err(e)?;
             let mut row = tx.prepare_cached("DELETE FROM assets WHERE id = ? AND deleted = 1").map_err(e)?;
             let now = now_ms();
             for id in ids {
                 op.execute(params![now, id]).map_err(e)?;
+                if let Some(photo) = &mut photo {
+                    photo.execute(params![now, id]).map_err(e)?;
+                }
                 forget.execute([id]).map_err(e)?;
                 fts.execute([id]).map_err(e)?;
                 n += row.execute([id]).map_err(e)?;

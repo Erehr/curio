@@ -68,14 +68,15 @@ async function switchLibrary(path) {
 }
 
 // each is made when first shown and keeps its state while another shows, as long as Settings is open; Fields and Auto-Import start afresh, and with each library
-const PAGES = { general: SettingsPageGeneral, notifications: SettingsPageNotifications, appearance: SettingsPageAppearance, layout: SettingsPageLayout, controls: SettingsPageControls, preview: SettingsPagePreview, shortcuts: SettingsPageShortcuts, storage: SettingsPageStorage, backup: SettingsPageBackup, grouping: SettingsPageGrouping, plugins: SettingsPagePlugins, sharing: S.can.manage ? SettingsPageSharing : SettingsPageSharingNetwork, api: SettingsPageApi, mcp: SettingsPageMcp, about: SettingsPageAbout }
-// those about the library or this computer aren't for a browser, and a phone has one layout; the app for Android has libraries of other computers, though it shares none
-const MANAGING = new Set(['storage', 'backup', 'autoimport', 'grouping', 'fields', 'plugins', 'sharing', 'api', 'mcp'])
+const PAGES = { general: SettingsPageGeneral, notifications: SettingsPageNotifications, appearance: SettingsPageAppearance, layout: SettingsPageLayout, controls: SettingsPageControls, preview: SettingsPagePreview, shortcuts: SettingsPageShortcuts, storage: SettingsPageStorage, backup: SettingsPageBackup, grouping: SettingsPageGrouping, plugins: SettingsPagePlugins, sharing: S.can.files ? SettingsPageSharing : SettingsPageSharingNetwork, api: SettingsPageApi, mcp: SettingsPageMcp, about: SettingsPageAbout }
+// those about the library are for its owner, and those about this computer not for a browser or a phone, which has one layout too; the app for Android has libraries of other computers, though it shares none
+const MANAGING = new Set(['storage', 'backup', 'grouping', 'fields'])
+const COMPUTER = new Set(['autoimport', 'plugins', 'sharing', 'api', 'mcp'])
 const NAV_GROUPS = [
   { id: 'preferences', items: [['general', 'settings'], ['notifications', 'bell'], ['appearance', 'palette'], ['layout', 'layout-grid'], ['controls', 'adjustments-horizontal'], ['preview', 'eye'], ['shortcuts', 'command']] },
   { id: 'files', items: [['storage', 'database'], ['backup', 'history'], ['autoimport', 'download'], ['grouping', 'stack-2'], ['fields', 'forms']] },
   { id: 'extensions', items: [['plugins', 'puzzle'], ['sharing', 'devices'], ['api', 'api'], ['mcp', 'plug'], ['about', 'info-circle']] },
-].map((g) => ({ ...g, items: g.items.filter(([id]) => (S.can.manage || !MANAGING.has(id) || (id === 'sharing' && S.can.network)) && !(S.phone && id === 'layout')) })).filter((g) => g.items.length)
+].map((g) => ({ ...g, items: g.items.filter(([id]) => (S.can.manage || !MANAGING.has(id)) && (S.can.files || !COMPUTER.has(id) || (id === 'sharing' && S.can.network)) && !(S.phone && id === 'layout')) })).filter((g) => g.items.length)
 const PAGE_IDS = NAV_GROUPS.flatMap((g) => g.items.map((n) => n[0]))
 const label = (id) => (PAGE_IDS.includes(id) ? t(`settings.pages.${id}`) : '')
 const groupVisible = (g) => !searching.value || g.items.some((n) => hits.value[n[0]])
@@ -188,7 +189,7 @@ function askReset() {
     ok: async () => {
       resetSettings()
       for (const fn of resets) fn()
-      if (S.can.manage) await setCfg({ gpu: true, closeToTray: true, linkPreviews: false, mcpEnabled: false, mcpDisabled: [] })
+      if (S.can.files) await setCfg({ gpu: true, closeToTray: true, linkPreviews: false, mcpEnabled: false, mcpDisabled: [] })
       toast(t('settings.reset.done'))
     },
   }

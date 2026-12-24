@@ -67,7 +67,7 @@ export function provideSettingsData() {
     }
   }
   watch(() => [S.dialogs.prefs, S.dialogs.prefsTab, searching.value], async () => {
-    if (S.can.manage && S.dialogs.prefs && ['general', 'developer', 'about', 'preview', 'sharing', 'api', 'mcp'].some(shown)) appCfg.value = await call('app_config', { set: null }).catch(() => null)
+    if (S.can.files && S.dialogs.prefs && ['general', 'developer', 'about', 'preview', 'sharing', 'api', 'mcp'].some(shown)) appCfg.value = await call('app_config', { set: null }).catch(() => null)
   }, { immediate: true })
   const data = { plugins, libSettings, appCfg, loadLib, saveLib, saveLibSoon, setCfg, refreshes, resets, query, searching, words, shown }
   provide(KEY, data)

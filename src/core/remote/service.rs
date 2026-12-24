@@ -106,15 +106,10 @@ pub(super) struct Service {
     pub(super) copies: Arc<Semaphore>,
 }
 
-/// Starts answering and gives the port.
-pub(crate) fn start(host: Arc<dyn Shares>) -> std::io::Result<u16> {
-    let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
-    listener.set_nonblocking(true)?;
-    let port = listener.local_addr()?.port();
-    let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).thread_name("remote").enable_all().build()?;
+/// What answers for the library `host` holds.
+pub(super) fn answers(host: Arc<dyn Shares>, port: u16) -> (Router, Service) {
     let slots = |n| Arc::new(Semaphore::new(n));
     let service = Service { host, port, calls: slots(CALLS), edits: slots(EDITS), slow: slots(SLOWS), grid: slots(GRID), viewer: slots(VIEWER), uploads: slots(UPLOADS), copies: slots(COPIES), conversions: Conversions::new() };
-    let keeps = service.clone();
     let app = Router::new()
         .route("/l/{library}/start", get(start_facts))
         .route("/l/{library}/call/{name}", post(call))
@@ -142,7 +137,17 @@ pub(crate) fn start(host: Arc<dyn Shares>) -> std::io::Result<u16> {
         .route("/l/{library}/copy/artwork/{folder}/{name}", get(snapshot::artwork_file))
         .layer(middleware::from_fn_with_state(service.clone(), admit))
         .layer(DefaultBodyLimit::max(MAX_CALL))
-        .with_state(service);
+        .with_state(service.clone());
+    (app, service)
+}
+
+/// Starts answering and gives the port.
+pub(crate) fn start(host: Arc<dyn Shares>) -> std::io::Result<u16> {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
+    listener.set_nonblocking(true)?;
+    let port = listener.local_addr()?.port();
+    let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).thread_name("remote").enable_all().build()?;
+    let (app, keeps) = answers(host, port);
     std::thread::Builder::new().name("remote".into()).spawn(move || {
         runtime.block_on(async move {
             tokio::spawn(snapshot::tidy(keeps));

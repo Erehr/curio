@@ -29,7 +29,7 @@ use crate::core::remote::network::{self, Place};
 use crate::core::remote::pushing::{passes, pause, push, refused, Source, Stop};
 use crate::core::remote::transfers::{Folder, Moved, Was};
 use crate::core::said::Said;
-use crate::core::system::{app_dirs, filesystem, logging};
+use crate::core::system::{app_dirs, filesystem, logging, rest};
 
 const AT_ONCE: usize = 3;
 /// An item from this size on is asked room for before it is packed, which reads all of it.
@@ -362,16 +362,6 @@ struct Run {
 
 static RUNS: Mutex<Vec<Arc<Run>>> = Mutex::new(Vec::new());
 
-/// Whether transfers rest, for a phone whose app nobody looks at.
-#[cfg(feature = "android")]
-static RESTING: LazyLock<watch::Sender<bool>> = LazyLock::new(|| watch::Sender::new(false));
-
-/// Has transfers rest after the step each is at, or go on.
-#[cfg(feature = "android")]
-pub(crate) fn rest(rests: bool) {
-    RESTING.send_replace(rests);
-}
-
 /// Something changed for those who show the transfers.
 pub(crate) static CHANGED: LazyLock<Notify> = LazyLock::new(Notify::new);
 
@@ -506,6 +496,7 @@ pub(crate) fn state() -> Value {
 pub(crate) fn stop(id: &str) {
     if let Some(run) = RUNS.lock().iter().find(|r| r.id == id) {
         run.stop.cancel();
+        rest::stir();
     }
 }
 
@@ -629,8 +620,10 @@ impl Run {
     async fn done(&self, step: Step) -> bool {
         let mut tries = 0;
         loop {
-            #[cfg(feature = "android")]
-            let _ = RESTING.subscribe().wait_for(|rests| !rests).await;
+            if rest::resting() {
+                let stop = self.stop.clone();
+                let _ = tokio::task::spawn_blocking(move || rest::wait(|| stop.is_cancelled())).await;
+            }
             let why = match self.take(&step).await {
                 Ok(()) => {
                     // originals say nothing of the way to the other library

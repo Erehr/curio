@@ -1,6 +1,7 @@
 // The sidebar's lists and what selecting in them does.
 import { reactive } from 'vue'
 import { call, errorText } from '../platform/ipc.js'
+import { onPhone } from '../platform/webBridge.js'
 import { setPagedExts } from '../formats/index.js'
 import { t } from '../shared/i18n.js'
 import { rem } from '../shared/rem.js'
@@ -91,7 +92,7 @@ export const LOOK_COLORS = [['none', null], ['accent', 'var(--accent)'], ['red',
 export const colorName = (id) => t(`sidebar.colors.${id}`)
 const DRIVE_ICONS = { network: 'cloud-network', removable: 'usb', read_only_media: 'disc' }
 /** A location's own icon, else one for the kind of drive it is on; offline always shows as such, and a scan under way as a spinner. */
-export const rootIcon = (r) => (S.scanning[r.id] ? 'loader-2' : !r.online ? 'plug-connected-x' : r.icon || DRIVE_ICONS[r.hint] || 'device-desktop')
+export const rootIcon = (r) => (S.scanning[r.id] ? 'loader-2' : !r.online ? 'plug-connected-x' : r.icon || DRIVE_ICONS[r.hint] || (onPhone ? 'device-mobile' : 'device-desktop'))
 
 // Sidebar tree geometry shared by Folders, Smart folders and Locations: depth 0 aligns flush with flat sidebar items (.item padding-left 0.56rem * --g), with its expand caret sitting in the pane's left gutter (--pane-pad).
 const TREE_PAD = 0.56
@@ -689,8 +690,8 @@ export function deleteLocationDir(rootId, path, count = 0) {
   const name = dirBase(path)
   S.dialogs.confirm = {
     title: t('sidebar.locations.deleteTitle', { name }),
-    body: count > 0 ? t('sidebar.locations.deleteBodyCount', { count }) : t('sidebar.locations.deleteBodyEmpty'),
-    okLabel: t('sidebar.locations.deleteOk'),
+    body: !count ? (onPhone ? t('sidebar.locations.deleteEmptyPhone') : t('sidebar.locations.deleteBodyEmpty')) : onPhone ? t('sidebar.locations.deleteCountPhone', { count }) : t('sidebar.locations.deleteBodyCount', { count }),
+    okLabel: onPhone ? t('sidebar.locations.deleteOkPhone') : t('sidebar.locations.deleteOk'),
     ok: async () => {
       await run('location_dir_op', { op: 'delete', root: rootId, path })
       if (S.scope.kind === 'rootdir' && S.scope.id === rootId && (S.scope.path === path || S.scope.path?.startsWith(path + '/'))) {
@@ -699,7 +700,7 @@ export function deleteLocationDir(rootId, path, count = 0) {
         else setScope('root', rootId)
       }
       await loadRootDirs(rootId, true)
-      toast(t('sidebar.locations.deleted', { name }), 'info', undefined, null, 'deleteFolder')
+      toast(onPhone ? t('sidebar.locations.deletedPhone', { name }) : t('sidebar.locations.deleted', { name }), 'info', undefined, null, 'deleteFolder')
     },
   }
 }

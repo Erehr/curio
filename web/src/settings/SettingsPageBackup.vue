@@ -10,7 +10,10 @@ import Message from 'openvue/message'
 import { S } from '../app/state.js'
 import { run, toast } from '../app/notify.js'
 import { call, on } from '../platform/ipc.js'
+import { onPhone } from '../platform/webBridge.js'
+import { allFiles } from '../library/phoneStorage.js'
 import AppIcon from '../shared/AppIcon.vue'
+import { pickFolder } from '../library/lifecycle.js'
 import { useSettingsData } from './settingsData.js'
 import { t } from '../shared/i18n.js'
 import { sizeText } from '../shared/numbers.js'
@@ -48,7 +51,10 @@ const dbDetails = computed(() => {
 })
 
 async function maint(op) {
-  const m = await run('maintenance', { op })
+  if (op === 'backup-dir' && onPhone && !(await allFiles())) return
+  const dir = op === 'backup-dir' ? await pickFolder() : null
+  if (op === 'backup-dir' && !dir) return
+  const m = await run('maintenance', { op, dir })
   if (m) toast(m)
   if (op.startsWith('backup-')) {
     // the folder was saved on the Rust side; refresh the snapshot so a later saveLib doesn't send the old one back
@@ -68,7 +74,8 @@ async function restore(path, confirmed = false) {
   const r = await run('backup_restore', { path, confirmed })
   if (r?.confirm) {
     S.dialogs.confirm = { title: t('settings.storage.restore.title'), body: r.confirm, okLabel: t('settings.storage.restore.ok'), ok: () => restore(r.path, true) }
-  } else if (r?.message) toast(r.message)
+  } else if (r?.page) location.replace(r.page)
+  else if (r?.message) toast(r.message)
 }
 function askRestore(b) {
   S.dialogs.confirm = {
@@ -117,7 +124,7 @@ const BACKUP_EVERY = computed(() => [[0, 'manual'], [24, 'daily'], [168, 'weekly
             </div>
             <Button :label="$t('settings.storage.restore.ok')" size="small" severity="secondary" text @click="askRestore(b)" />
           </div>
-          <div class="s-actions">
+          <div v-if="S.can.files" class="s-actions">
             <Button :label="$t('settings.storage.backups.chooseFile')" size="small" severity="secondary" text @click="restore('')" />
           </div>
         </div>

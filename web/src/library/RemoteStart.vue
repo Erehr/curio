@@ -14,10 +14,10 @@ import MacWindowButtons from '../app/MacWindowButtons.vue'
 import TheDialogs from '../app/TheDialogs.vue'
 import TheToasts from '../app/TheToasts.vue'
 import WindowControls from '../app/WindowControls.vue'
-import { openLibrary } from './lifecycle.js'
+import { openLibrary, openLibraryFolder } from './lifecycle.js'
 import NetworkAccess from './NetworkAccess.vue'
 
-// What shows before a library on another computer does: in a browser signing this device in and the libraries it may open, in the app for Android the libraries of the computers added there while none is chosen, in both Curio's logo while the computer is awaited, and in all why there is nothing to show.
+// What shows before a library on another computer does: in a browser signing this device in and the libraries it may open, in the app for Android the libraries of the phone and of the computers added there while none is chosen, in both Curio's logo while the computer is awaited, and in all why there is nothing to show.
 const at = computed(() => S.remoteStart)
 const code = ref('')
 const name = ref(deviceName())
@@ -75,11 +75,11 @@ onBeforeUnmount(() => clearInterval(again))
 // a window of Curio's can go on with another library
 const others = computed(() => (browser ? [] : S.libraries.filter((l) => !l.current && l.exists && !l.openElsewhere)))
 
-// the app shows them by computer, and those of its computers that share nothing now
+// the app shows its own first, then the others by computer, and those of its computers that share nothing now
 const computers = ref(null)
 const groups = computed(() => {
   const by = new Map()
-  for (const l of S.libraries) by.set(l.computer?.id, { id: l.computer?.id, name: l.computer?.name, libraries: [...(by.get(l.computer?.id)?.libraries || []), l] })
+  for (const l of [...S.libraries].sort((a, b) => !!a.computer - !!b.computer)) by.set(l.computer?.id, { id: l.computer?.id, name: l.computer ? l.computer.name : t('library.phone.here'), libraries: [...(by.get(l.computer?.id)?.libraries || []), l] })
   return [...by.values(), ...(computers.value || []).filter((c) => !c.libraries.length)]
 })
 async function readComputers(ask) {
@@ -183,7 +183,7 @@ onMounted(() => {
     </div>
 
     <div v-else-if="at.step === 'choose'" class="start-part">
-      <p v-if="computers && !computers.length" class="muted">{{ $t('library.phone.about') }}</p>
+      <p v-if="computers && !groups.length" class="muted">{{ $t('library.phone.about') }}</p>
       <section v-for="c in groups" :key="c.id" class="start-group">
         <h2>{{ c.name }}</h2>
         <button v-for="l in c.libraries" :key="l.path" class="start-library" @click="openLibrary(l.path)">
@@ -193,7 +193,9 @@ onMounted(() => {
         <p v-if="!c.libraries.length" class="faint">{{ $t('settings.sharing.others.noLibraries') }}</p>
       </section>
       <template v-if="computers">
-        <Button :label="$t('library.network.add')" :severity="computers.length ? 'secondary' : undefined" @click="S.dialogs.network = true" />
+        <Button :label="$t('sidebar.menu.newLibrary')" :severity="groups.length ? 'secondary' : undefined" @click="S.dialogs.libName = { mode: 'new', name: $t('sidebar.newLibraryName') }" />
+        <Button :label="$t('library.network.add')" severity="secondary" @click="S.dialogs.network = true" />
+        <Button :label="$t('sidebar.menu.openLibraryFolder')" severity="secondary" @click="openLibraryFolder" />
         <Button :label="$t('sidebar.menu.settings')" severity="secondary" text size="small" @click="openPrefs(computers.length ? 'sharing' : null)" />
       </template>
     </div>

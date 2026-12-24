@@ -14,7 +14,7 @@ use crate::core::system::filesystem;
 use crate::core::import::managed_root;
 use crate::core::library::instance::LIBRARY_SUFFIX;
 use crate::core::library::paths::LibraryPaths;
-use crate::core::system::logging;
+use crate::core::system::{logging, rest};
 use crate::core::model::{AssetId, FileOp, Placement, Root, RootAccess, RootKind};
 use crate::core::said::Said;
 use crate::core::store::{self, SuffixStyle, TRASH_DIR};
@@ -348,6 +348,7 @@ pub fn into_library(db: &mut Db, paths: &LibraryPaths, ids: &[AssetId], mode: Mo
     let managed = managed_root(db, paths)?;
     let mut out = Outcome::default();
     for &id in ids {
+        rest::step(|| false);
         let Some(a) = db.asset(id)? else { continue };
         let Some(root) = db.root(a.root_id) else { continue };
         if root.kind == RootKind::Managed {
@@ -413,6 +414,7 @@ pub fn to_folder(db: &mut Db, ids: &[AssetId], dir: &Path, style: SuffixStyle) -
     let dir_rel = filesystem::rel_to_db(filesystem::canonical(dir).strip_prefix(&canon_root).unwrap_or(Path::new("")));
     let mut out = Outcome::default();
     for &id in ids {
+        rest::step(|| false);
         let Some(a) = db.asset(id)? else { continue };
         let Some(from) = db.root(a.root_id) else { continue };
         if a.deleted {

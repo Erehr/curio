@@ -2,13 +2,13 @@
 
 use std::collections::{HashSet, VecDeque};
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
 use crossbeam_channel::Sender;
 use parking_lot::{Condvar, Mutex};
 use crate::core::db::{Db, DbResult};
-use crate::core::system::logging;
+use crate::core::system::{logging, rest};
 use crate::core::model::*;
 use crate::core::thumbs;
 use crate::core::library::writer::guard;
@@ -30,11 +30,14 @@ pub(super) struct ThumbQueue {
 #[derive(Clone)]
 pub struct Poster {
     pub(super) scanner: Sender<ScanJob>,
+    /// `Ctx::asked`
+    pub(super) asked: Arc<AtomicUsize>,
     pub(super) thumbq: Arc<ThumbQueue>,
 }
 
 impl Poster {
     pub fn job(&self, f: impl FnOnce(&mut Db, &Ctx) -> DbResult<Changed> + Send + 'static) {
+        self.asked.fetch_add(1, Ordering::Relaxed);
         let _ = self.scanner.send(ScanJob::Run(Box::new(f)));
     }
 
@@ -64,6 +67,12 @@ pub(super) fn thumb_loop(db: Db, q: Arc<ThumbQueue>, writer: Sender<WriterJob>, 
             loop {
                 if shutdown.load(Ordering::Relaxed) {
                     return;
+                }
+                if rest::resting() {
+                    drop(g);
+                    rest::wait(|| shutdown.load(Ordering::Relaxed));
+                    g = q.inner.lock();
+                    continue;
                 }
                 if let Some(id) = g.urgent.pop_front().or_else(|| g.background.pop_front()) {
                     g.queued.remove(&id);

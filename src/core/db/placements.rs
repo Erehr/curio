@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use rusqlite::{params, OptionalExtension};
 use crate::core::system::filesystem;
 use crate::core::model::*;
+use crate::core::store::disk::Entries;
 
 /// Directories of deleted folders wait while files are still on their way to the Recycle Bin, as `drop_gone_dirs` keeps one that isn't empty until then; the file work asks for another store pass once it is done.
 const GONE_DIRS_READY: &str = "(EXISTS(SELECT 1 FROM store_gone_dirs) AND NOT EXISTS(SELECT 1 FROM file_ops WHERE kind = 'recycle' AND state = 'pending'))";
@@ -45,17 +46,18 @@ impl Db {
         Ok(())
     }
 
-    /// Queue every item whose placements don't match its folders, its folders' directories or the trash, and the folder tree when a folder has no directory yet. An item indexed in place has a placement per folder and none outside them; a missing one is left until its file is back.
-    pub fn mark_store_inconsistent(&self) -> DbResult<usize> {
-        const OFF: &str = "EXISTS (SELECT 1 FROM asset_folders x WHERE x.asset_id = a.id AND NOT EXISTS (SELECT 1 FROM placements p WHERE p.asset_id = a.id AND p.folder_id = x.folder_id))
-            OR EXISTS (SELECT 1 FROM trashed_entries t WHERE t.asset_id = a.id AND NOT EXISTS (SELECT 1 FROM placements p WHERE p.asset_id = a.id AND p.folder_id = t.folder_id))
-            OR EXISTS (SELECT 1 FROM placements p WHERE p.asset_id = a.id AND p.folder_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM asset_folders x WHERE x.asset_id = a.id AND x.folder_id = p.folder_id)
+    /// Queue every item whose placements don't match its folders, its folders' directories or the trash, and the folder tree when a folder has no directory yet. An item indexed in place has a placement per folder and none outside them; a missing one is left until its file is back. Where nothing is made for folders (`Entries::Own`) a folder without one is as it should be.
+    pub fn mark_store_inconsistent(&self, entries: Entries) -> DbResult<usize> {
+        const LACKS: &str = "EXISTS (SELECT 1 FROM asset_folders x WHERE x.asset_id = a.id AND NOT EXISTS (SELECT 1 FROM placements p WHERE p.asset_id = a.id AND p.folder_id = x.folder_id))
+            OR EXISTS (SELECT 1 FROM trashed_entries t WHERE t.asset_id = a.id AND NOT EXISTS (SELECT 1 FROM placements p WHERE p.asset_id = a.id AND p.folder_id = t.folder_id))";
+        const OFF: &str = "EXISTS (SELECT 1 FROM placements p WHERE p.asset_id = a.id AND p.folder_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM asset_folders x WHERE x.asset_id = a.id AND x.folder_id = p.folder_id)
                 AND NOT EXISTS (SELECT 1 FROM trashed_entries t WHERE t.asset_id = a.id AND t.folder_id = p.folder_id))
             OR EXISTS (SELECT 1 FROM placements p JOIN trashed_entries t ON t.asset_id = p.asset_id AND t.folder_id = p.folder_id WHERE p.asset_id = a.id
                 AND (substr(p.rel_key, 1, 7) <> '.trash/' OR instr(substr(p.rel_key, 8), '/') > 0))
             OR EXISTS (SELECT 1 FROM placements p WHERE p.asset_id = a.id AND NOT name_fits(p.rel_path, a.name))
             OR EXISTS (SELECT 1 FROM placements p JOIN folders f ON f.id = p.folder_id JOIN asset_folders x ON x.asset_id = p.asset_id AND x.folder_id = p.folder_id WHERE p.asset_id = a.id AND (f.dir IS NULL
                 OR substr(p.rel_key, 1, length(f.dir) + 1) <> fold_path(f.dir) || '/' OR instr(substr(p.rel_key, length(f.dir) + 2), '/') > 0))";
+        let off = if entries == Entries::Own { OFF.to_string() } else { format!("{LACKS} OR {OFF}") };
         let n = self
             .conn
             .execute(
@@ -64,13 +66,15 @@ impl Db {
                      SELECT a.id FROM assets a JOIN roots r ON r.id = a.root_id WHERE r.kind = 'managed' AND a.part_of IS NULL AND (
                        (a.deleted = 1 AND ((SELECT count(*) FROM placements p WHERE p.asset_id = a.id) <> 1
                            OR EXISTS (SELECT 1 FROM placements p WHERE p.asset_id = a.id AND (p.folder_id IS NOT NULL OR substr(p.rel_key, 1, 7) <> '.trash/' OR instr(substr(p.rel_key, 8), '/') > 0))))
-                       OR (a.deleted = 0 AND ({OFF}
+                       OR (a.deleted = 0 AND ({off}
                            OR EXISTS (SELECT 1 FROM placements p WHERE p.asset_id = a.id AND p.folder_id IS NULL) = EXISTS (SELECT 1 FROM asset_folders x WHERE x.asset_id = a.id)
                            OR EXISTS (SELECT 1 FROM placements p WHERE p.asset_id = a.id AND p.folder_id IS NULL AND instr(p.rel_path, '/') > 0))))"
                 ),
                 [],
             )
             .map_err(e)?;
+        // an entry a computer made for one indexed in place is one too many there
+        let off = if entries == Entries::Own { "EXISTS (SELECT 1 FROM placements p WHERE p.asset_id = a.id)".to_string() } else { off };
         let indexed = self
             .conn
             .execute(
@@ -78,7 +82,7 @@ impl Db {
                     "INSERT OR IGNORE INTO store_dirty
                      SELECT a.id FROM assets a JOIN roots r ON r.id = a.root_id WHERE r.kind <> 'managed' AND a.part_of IS NULL AND (
                        (a.deleted = 1 AND EXISTS (SELECT 1 FROM placements p WHERE p.asset_id = a.id))
-                       OR (a.deleted = 0 AND a.status = 0 AND ({OFF} OR EXISTS (SELECT 1 FROM placements p WHERE p.asset_id = a.id AND p.folder_id IS NULL))))"
+                       OR (a.deleted = 0 AND a.status = 0 AND ({off} OR EXISTS (SELECT 1 FROM placements p WHERE p.asset_id = a.id AND p.folder_id IS NULL))))"
                 ),
                 [],
             )
@@ -89,7 +93,7 @@ impl Db {
             .conn
             .execute(
                 "INSERT OR IGNORE INTO store_dirty SELECT a.id FROM assets a JOIN roots r ON r.id = a.root_id
-                 WHERE r.kind = 'linked' AND r.access = 'organize' AND a.deleted = 0 AND a.part_of IS NULL AND substr('/' || a.rel_path, -length(a.name) - 1) <> '/' || a.name",
+                 WHERE r.kind = 'linked' AND access_now(r.path, r.access) = 'organize' AND a.deleted = 0 AND a.part_of IS NULL AND substr('/' || a.rel_path, -length(a.name) - 1) <> '/' || a.name",
                 [],
             )
             .map_err(e)?;
@@ -252,6 +256,11 @@ impl Db {
         let mut st = self.conn.prepare_cached("SELECT rel_path, size, mtime FROM forgotten_files WHERE root_id = ?").map_err(e)?;
         let rows = st.query_map([root_id], |r| Ok((r.get::<_, String>(0)?, (r.get(1)?, r.get(2)?)))).map_err(e)?;
         Ok(rows.filter_map(|r| r.ok()).collect())
+    }
+
+    pub fn unforget(&self, root_id: i64, rel_path: &str) -> DbResult<()> {
+        self.conn.prepare_cached("DELETE FROM forgotten_files WHERE root_id = ? AND rel_path = ?").and_then(|mut st| st.execute(params![root_id, rel_path])).map_err(e)?;
+        Ok(())
     }
 
     pub fn forgotten_one(&self, root_id: i64, rel_path: &str) -> Option<(i64, Option<i64>)> {
