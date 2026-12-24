@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
+import android.os.Process
 import android.view.View
 import android.webkit.WebView
 import androidx.activity.enableEdgeToEdge
@@ -61,6 +62,12 @@ class MainActivity : TauriActivity() {
         super.onStop()
         Storage.shown = false
         Native.shown(false)
+    }
+
+    /** The engine's window can't begin twice in one process, so Tauri ends the process with it, which can crash in the graphics that are still at work. Ended here it doesn't, and Android begins `KeepService` again. */
+    override fun onDestroy() {
+        Process.killProcess(Process.myPid())
+        super.onDestroy()
     }
 
     override fun onResume() {
