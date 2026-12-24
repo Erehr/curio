@@ -15,6 +15,7 @@
 //   near                 paged, spreads either side of the one shown that stay in the page unseen, for pages that only load there (frames)
 // The surface decides which pages are filled, the ones needed soonest first, a few at once, and lets them go again past a memory budget, furthest first.
 import { S } from '../app/state.js'
+import { byTouch } from '../shared/touch.js'
 import { WheelTurns } from './wheel.js'
 import { bookFingers } from './bookFingers.js'
 import { spreads, spreadOfPage, column, pageWidth, rowAt, rowsIn, pageAnchor, scrollForPage } from './layout.js'
@@ -73,7 +74,14 @@ export class Surface {
       },
     }
     bookFingers(this.view, this.fingers)
-    this.view.addEventListener('contextmenu', (e) => e.preventDefault())
+    this.view.addEventListener('contextmenu', (e) => {
+      e.preventDefault()
+      // a mouse asks as its button is let go; a page in a frame asks by itself
+      const pg = byTouch() && e.target.tagName !== 'IFRAME' && e.target.closest('.pg')
+      if (!pg) return
+      this.held = true
+      this.onMenu?.(Number(pg.dataset.page) - 1)
+    })
     this.view.addEventListener('dblclick', (e) => e.target.closest?.(OWN_POINTER) || this.setZoom(1))
     this.ro = new ResizeObserver(() => this.relayout())
     this.ro.observe(this.view)
@@ -607,6 +615,7 @@ export class Surface {
     const r = v.getBoundingClientRect()
     const start = { x: e.clientX, y: e.clientY, left: v.scrollLeft, top: v.scrollTop, zoom: this.zoom }
     let moved = false
+    this.held = false
     // text selected on a page: this click only lets go of it
     const picked = getSelection()
     const selecting = !!picked && !picked.isCollapsed && v.contains(picked.anchorNode)
@@ -635,7 +644,7 @@ export class Surface {
         const pg = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('.pg')
         if (pg) this.onMenu?.(Number(pg.dataset.page) - 1)
       }
-      if (!moved && e.button === 0 && !this.opts.continuous && !selecting && ev.type !== 'pointercancel' && performance.now() - (this.pinched || -Infinity) > PINCHED_MS) {
+      if (!moved && !this.held && e.button === 0 && !this.opts.continuous && !selecting && ev.type !== 'pointercancel' && performance.now() - (this.pinched || -Infinity) > PINCHED_MS) {
         const left = ev.clientX - r.left < r.width / 2
         this.turn(left !== this.opts.rtl ? -1 : 1)
       }

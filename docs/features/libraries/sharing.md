@@ -146,7 +146,7 @@ A phone shows the grid or one asset at a time. The button at the start of the to
 | Turn the page of a book, comic or PDF | Swipe sideways. A page larger than the screen moves with the finger |
 | Close an open asset | Tap the arrow at the start of the toolbar, or go back |
 | Show the Inspector on a phone | Swipe up on an open picture, video or song, or on a page of a book, comic or PDF that fits the screen |
-| Open the menu of a folder, tag or location | Hold it |
+| Open the menu of a folder, tag, location, open asset or page | Hold it |
 | Show the options of a tool or plugin on a phone | Tap the button at the start of its bottom bar |
 
 The browser's Back button, or its gesture, closes what is on top: a menu, a tool, the selection, the open asset. Then it goes back through the folders and views you visited, and only then leaves the page. This also works on a computer.
