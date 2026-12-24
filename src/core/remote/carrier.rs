@@ -668,8 +668,9 @@ impl Run {
         self.order.by_itself.as_ref().is_some_and(|b| b.saved != saved)
     }
 
-    pub(super) fn goes_to(&self, library: &Path) -> bool {
-        same_path(&self.order.to, library)
+    /// The library it goes to, by the rule it began with.
+    pub(super) fn destination(&self) -> Option<&str> {
+        Some(&self.order.by_itself.as_ref()?.rule.as_ref()?.to)
     }
 
     /// Ends one that began by itself once its entry is another: nothing goes by a rule the person took back.

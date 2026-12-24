@@ -1,5 +1,5 @@
 //! Auto-Transfer: new assets going from one library to another by themselves. An entry belongs to this device, which reaches both libraries, and is kept beside its other settings; neither library knows of it. What goes is a transfer of `carrier`, as one begun by hand.
-//! `auto-transfers.json` has the entries. In `auto-transfers/` are what became of the assets of each (`<id>.log`, `Line`), how it stands (`<id>.json`, `Status`), and in `sources/` a file for every library of this device that one sends from, which whoever has that library open changes when something changed in it (`changed`). One process runs all entries, the one that holds `lock`.
+//! `auto-transfers.json` has the entries. In `auto-transfers/` are what became of the assets of each (`<id>.<library>.log`, `Line`), how it stands (`<id>.json`, `Status`), and in `sources/` a file for every library of this device that one sends from, which whoever has that library open changes when something changed in it (`changed`). One process runs all entries, the one that holds `lock`.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::File;
@@ -232,7 +232,7 @@ pub(super) fn turn_off(id: &str) {
 
 // ---------------------------------------------------------------- what became of the assets
 
-/// A line of `<id>.log`; the last about an asset counts.
+/// A line of `<id>.<library>.log`, which is about the way to that library alone: one chosen again later is known what it had. The last about an asset counts.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", rename_all_fields = "camelCase")]
 enum Line {
@@ -255,10 +255,10 @@ struct Memory {
 
 impl Memory {
     /// An error when it can't be read now: all would go once more if nothing were known of them.
-    fn read(id: &str) -> R<Memory> {
+    fn read(id: &str, to: &str) -> R<Memory> {
         let mut m = Memory::default();
         // a line cut short is as if it had not been written
-        let text = bytes_of(&log(id))?;
+        let text = bytes_of(&log(id, to))?;
         for line in text.split(|b| *b == b'\n').filter_map(|l| serde_json::from_slice(l).ok()) {
             match &line {
                 Line::Since(t) => m.since = Some(*t),
@@ -269,8 +269,16 @@ impl Memory {
     }
 }
 
-fn log(id: &str) -> PathBuf {
-    folder().join(format!("{id}.log"))
+/// Where what became of the assets on their way to the library `to` is noted.
+fn log(id: &str, to: &str) -> PathBuf {
+    folder().join(format!("{id}.{}.log", to.to_ascii_lowercase()))
+}
+
+/// Forgets what was noted of an entry.
+fn forget(id: &str) {
+    for f in std::fs::read_dir(folder()).into_iter().flatten().flatten().filter(|f| f.file_name().to_string_lossy().starts_with(&format!("{id}."))) {
+        let _ = std::fs::remove_file(f.path());
+    }
 }
 
 fn text_of<'a>(lines: impl IntoIterator<Item = &'a Line>) -> String {
@@ -278,10 +286,10 @@ fn text_of<'a>(lines: impl IntoIterator<Item = &'a Line>) -> String {
 }
 
 /// Adds to what is noted, on the drive for certain once this returns.
-fn remember(id: &str, lines: &[Line]) -> R<()> {
+fn remember(id: &str, to: &str, lines: &[Line]) -> R<()> {
     let _one = lock()?;
     let add = || -> std::io::Result<()> {
-        let mut f = std::fs::OpenOptions::new().create(true).append(true).open(log(id))?;
+        let mut f = std::fs::OpenOptions::new().create(true).append(true).open(log(id, to))?;
         f.write_all(text_of(lines).as_bytes())?;
         f.sync_data()
     };
@@ -533,9 +541,7 @@ fn take_in(entry: &Entry, run: &Run, live: &mut Live, status: &mut Status) -> R<
         }
     }
     // the person may have chosen another library since
-    if entry.to.path().is_none_or(|to| run.goes_to(&to)) {
-        remember(&entry.id, &lines)?;
-    }
+    remember(&entry.id, run.destination().unwrap_or(&entry.to.library), &lines)?;
     if went > 0 {
         (status.at, status.count) = (now_ms(), went);
         logging::info(&format!("an Auto-Transfer brought {went} assets"));
@@ -554,7 +560,7 @@ async fn look(entry: &Entry, live: &mut Live, status: &mut Status) -> Result<(),
     let source = carrier::open(&from).await?;
     // another program lets go of the file soon
     let memory = |live: &mut Live| {
-        Memory::read(&entry.id).map_err(|e| {
+        Memory::read(&entry.id, &entry.to.library).map_err(|e| {
             live.again = soon(SETTLE);
             Stop::Again(e.into())
         })
@@ -645,9 +651,9 @@ fn sort_out(uids: &[String], memory: &Memory, live: &mut Live, status: &mut Stat
 
 /// Notes that what was there before the entry doesn't go.
 fn note_old(entry: &Entry, uids: Option<Vec<String>>) -> R<()> {
-    let memory = Memory::read(&entry.id)?;
+    let memory = Memory::read(&entry.id, &entry.to.library)?;
     let old = uids.into_iter().flatten().filter(|uid| !memory.of.contains_key(uid)).map(Line::Old);
-    remember(&entry.id, &old.chain([Line::Since(entry.since)]).collect::<Vec<_>>())
+    remember(&entry.id, &entry.to.library, &old.chain([Line::Since(entry.since)]).collect::<Vec<_>>())
 }
 
 /// Keeps the names of an entry's libraries and folders as they are called now.
@@ -700,17 +706,18 @@ pub(crate) async fn asked(what: Asked) -> Result<Value, ApiError> {
             Asked::Save { entry } => save(entry).await?,
             Asked::Remove { id } => {
                 let rest = change(|all| all.retain(|e| e.id != id))?;
-                for f in [log(&id), Status::file(&id)] {
-                    let _ = std::fs::remove_file(f);
-                }
+                forget(&id);
                 rest
             }
             Asked::Switch { id, on } => change_one(&id, |e| e.on = on)?,
             Asked::Run { id } => change_one(&id, |e| e.asked = now_ms())?,
             Asked::Answer { id, reason, goes, drop_fields } => {
-                let waits = Memory::read(&id)?.of.into_iter().filter(|(_, l)| matches!(l, Line::Kept { why, .. } if why.reason == reason));
-                let lines: Vec<Line> = waits.map(|(uid, _)| if goes { Line::Goes { uid, drop_fields: drop_fields.clone() } } else { Line::Done(uid) }).collect();
-                remember(&id, &lines)?;
+                // it may be gone meanwhile
+                if let Some(e) = load()?.into_iter().find(|e| e.id == id) {
+                    let waits = Memory::read(&id, &e.to.library)?.of.into_iter().filter(|(_, l)| matches!(l, Line::Kept { why, .. } if why.reason == reason));
+                    let lines: Vec<Line> = waits.map(|(uid, _)| if goes { Line::Goes { uid, drop_fields: drop_fields.clone() } } else { Line::Done(uid) }).collect();
+                    remember(&id, &e.to.library, &lines)?;
+                }
                 change_one(&id, |e| e.asked = now_ms())?
             }
             Asked::Sidebar { library } => return carrier::open(&library).await.map_err(carrier::failure)?.sidebar().await.map_err(carrier::failure),
@@ -760,11 +767,11 @@ async fn save(mut e: Entry) -> Result<Vec<Entry>, ApiError> {
     e.tags.retain(|t| !t.trim().is_empty());
     let anew = before.as_ref().is_none_or(|b| !b.goes_where(&e) || b.old != e.old);
     e.since = if anew { e.saved } else { before.as_ref().map_or(e.saved, |b| b.since) };
-    if let Some(b) = before.as_ref().filter(|_| anew && e.old) {
+    if before.is_some() && anew && e.old {
         // what was there goes now, but nothing a second time to the same library
-        let kept: Vec<Line> = if b.to.is(&e.to) { Memory::read(&e.id)?.of.into_values().filter(|l| !matches!(l, Line::Old(_))).collect() } else { vec![] };
+        let kept: Vec<Line> = Memory::read(&e.id, &e.to.library)?.of.into_values().filter(|l| !matches!(l, Line::Old(_))).collect();
         let _one = lock()?;
-        filesystem::write_whole(&log(&e.id), text_of(&kept).as_bytes()).map_err(|e| format!("Auto-Transfer not changed: {e}"))?;
+        filesystem::write_whole(&log(&e.id, &e.to.library), text_of(&kept).as_bytes()).map_err(|e| format!("Auto-Transfer not changed: {e}"))?;
     }
     if anew && !e.old {
         // everything that comes from now on is new, whatever the clock of its computer says; a library that can't be asked now is asked by `look`
