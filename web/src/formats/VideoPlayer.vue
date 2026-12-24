@@ -27,6 +27,15 @@ const END_MARGIN = 3
 const START_MARGIN = 10
 // A thumbnail that isn't the frame the video opens with (a chosen one, or playing on from the middle) would jump when it plays.
 const poster = computed(() => (props.item?.opening && !resumeAt.value ? thumbOf(props.item) || undefined : undefined))
+// Android takes the poster away a moment before it paints the video, so the same picture stays behind until then
+const painted = ref(false)
+function playing() {
+  const m = el.value
+  if (painted.value || !m) return
+  const show = () => m === el.value && (painted.value = true)
+  if (m.requestVideoFrameCallback) m.requestVideoFrameCallback(() => requestAnimationFrame(show))
+  else show()
+}
 const goingOn = ref(P.goOn)
 P.goOn = false
 const autoplay = computed(() => S.ui.videoAutoplay !== false || goingOn.value)
@@ -42,6 +51,7 @@ const style = computed(() => {
   if (props.rotation) parts.push(`rotate(${props.rotation}deg)`)
   if (props.flip) parts.push('scaleX(-1)')
   const s = parts.length ? { transform: parts.join(' ') } : {}
+  if (poster.value && !painted.value) s.backgroundImage = `url("${poster.value}")`
   // Size the video and its poster to fill the stage cleanly in both normal view and fullscreen, including 90°/270° rotations.
   const { width: w, height: h } = props.item || {}
   if (w > 0 && h > 0 && box.value.w && box.value.h) {
@@ -126,6 +136,7 @@ function failed() {
 }
 watch(() => props.item?.id, () => {
   retried = false
+  painted.value = false
   keys.value = null
   resumeAt.value = savedPosition(props.item?.uid)
   baseSrc.value = props.item ? playUrl(props.item.id) : null
@@ -167,7 +178,7 @@ onBeforeUnmount(() => {
 <template>
   <div class="video-player" :class="{ full: S.fullscreen }" @pointermove="pointer" @pointerleave="(e) => e.pointerType !== 'touch' && (barShown = false)">
     <div ref="area" class="video-area" @click="pressed">
-      <video ref="el" :key="item.id" :src="src || undefined" :poster="poster" :autoplay="autoplay" class="video" :style="style" @loadedmetadata="metadata" @pause="remember()" @error="failed">
+      <video ref="el" :key="item.id" :src="src || undefined" :poster="poster" :autoplay="autoplay" class="video" :style="style" @loadedmetadata="metadata" @playing="playing" @pause="remember()" @error="failed">
         <track v-for="s in P.subtitles" :key="s.url" kind="captions" srclang="en" :src="s.url" :label="s.name" />
       </video>
     </div>
@@ -178,7 +189,7 @@ onBeforeUnmount(() => {
 <style scoped>
 .video-player { position: absolute; inset: 0; display: flex; flex-direction: column; }
 .video-area { flex: 1; min-height: 0; position: relative; display: flex; align-items: center; justify-content: center; overflow: hidden; }
-.video { width: 100%; height: 100%; object-fit: contain; display: block; flex: none; }
+.video { width: 100%; height: 100%; object-fit: contain; background: center / contain no-repeat; display: block; flex: none; }
 .video-player.full .player-bar { position: absolute; left: 0; right: 0; bottom: 0; opacity: 0; pointer-events: none; transition: opacity var(--anim); border-top: 0; background: color-mix(in srgb, var(--bg) 82%, transparent); }
 .video-player.full .player-bar.shown { opacity: 1; pointer-events: auto; }
 </style>
