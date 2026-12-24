@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::core::db::{Db, DbResult};
 use crate::core::export::transfer_json;
 use crate::core::grouping::compound::{PartState, PartValue};
-use crate::core::import::parcels::cover_at;
+use crate::core::import::parcels::{cover_at, still_has, Content};
 use crate::core::import::{apply_incoming, apply_transferred_thumb, copies_in, fill_incoming, folder_locations, import_one_inner, is_thumb_image, load_transferred_thumb, manual_values, origins, Incoming, IncomingThumb, Promised, TransferredThumb};
 use crate::core::library::edits;
 use crate::core::library::paths::LibraryPaths;
@@ -18,6 +18,7 @@ use crate::core::plugins::run::json_to_raw;
 use crate::core::query::fields::FieldCatalog;
 use crate::core::scan::{known_file, ScanOptions};
 use crate::core::store::{OnClash, SuffixStyle};
+use crate::core::system::filesystem;
 use crate::core::said::Said;
 
 /// One folder in a cross-library transfer, ordered parent-before-child.
@@ -512,6 +513,7 @@ pub fn receive_transfer(
     let cat = db.field_catalog();
     let total = pkg.items.len();
     let mut ids = Vec::with_capacity(total);
+    let mut copies = vec![];
 
     for (index, item) in pkg.items.iter().enumerate() {
         if cancel.load(Ordering::Relaxed) {
@@ -538,6 +540,9 @@ pub fn receive_transfer(
             Ok(id) => {
                 ids.push(id);
                 delivered.arrived.push(index);
+                if pkg.verify && as_copy {
+                    copies.push((index, id, db.change_times(id)?));
+                }
             }
             Err(e) => {
                 crate::core::system::logging::warn(&format!("transfer of {}: {e}", item.name));
@@ -546,6 +551,14 @@ pub fn receive_transfer(
         }
         progress(index + 1, total, &item.name);
     }
+    // a file may be gone or another by now
+    for (index, id, times) in copies {
+        if !still_copied(db, id, &pkg.items[index], &times)? {
+            ids.retain(|i| *i != id);
+            delivered.arrived.retain(|i| *i != index);
+            delivered.kept.push(Kept { index, reason: "failed".into(), fields: vec![], error: Some("The copy is missing or was changed, so the original was kept".into()) });
+        }
+    }
     // a move deletes them from the other library next
     if !ids.is_empty() {
         db.settle()?;
@@ -553,6 +566,18 @@ pub fn receive_transfer(
     delivered.count = ids.len();
     delivered.folders = folders_made;
     Ok(TransferReceived { ids, covers_changed, delivered })
+}
+
+/// Whether an item copied from `item` still has its files, which last changed at `times` then.
+fn still_copied(db: &Db, id: AssetId, item: &TransferItem, times: &[i64]) -> DbResult<bool> {
+    let there = db.with_members(&[id])?.into_iter().all(|id| db.abs_path(id).is_some_and(|p| p.is_file()));
+    if there && db.change_times(id)? == times {
+        return Ok(true);
+    }
+    let content = |p: &PathBuf| Some(Content { size: std::fs::metadata(p).ok()?.len(), hash: filesystem::content_hash(p).ok()?, modified: None });
+    let files: Option<Vec<Content>> = std::iter::once(&item.path).chain(item.members.iter().map(|m| &m.path)).map(content).collect();
+    let uid = db.uids(&[id])?.into_iter().next().map(|u| u.1).unwrap_or_default();
+    files.map_or(Ok(false), |files| still_has(db, &uid, &files, times))
 }
 
 /// The folders already found or made, by their paths in lower case.

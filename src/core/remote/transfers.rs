@@ -316,12 +316,15 @@ pub(super) struct Moved {
 pub(super) struct Came {
     uid: String,
     files: Vec<Content>,
+    /// `Receipt::there`
+    #[serde(default)]
+    there: Vec<i64>,
 }
 
-/// Whether the library still has each of these items with its files, for which they are read.
+/// Whether the library still has each of these items with its files. One that changed since they came is read.
 pub(super) async fn has(State(s): State<Service>, Json(items): Json<Vec<Came>>) -> Response {
     patient(async move {
-        let got = s.work(&s.slow, move |host| reading(host, |db, _| Ok(json!(items.iter().map(|i| parcels::still_has(db, &i.uid, &i.files)).collect::<DbResult<Vec<_>>>()?))));
+        let got = s.work(&s.slow, move |host| reading(host, |db, _| Ok(json!(items.iter().map(|i| parcels::still_has(db, &i.uid, &i.files, &i.there)).collect::<DbResult<Vec<_>>>()?))));
         got.await.unwrap_or_else(|| Err("The library closed".into()))
     })
 }

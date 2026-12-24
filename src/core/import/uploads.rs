@@ -145,7 +145,8 @@ pub struct Asked {
 enum Stage {
     Receiving,
     Adding,
-    Added { item: String, outcome: Outcome },
+    /// `there` as in `parcels::still_has`.
+    Added { item: String, outcome: Outcome, there: Vec<i64> },
     /// The library doesn't take the item as it is; nothing of it stays.
     Kept(Kept),
     Failed(String),
@@ -460,7 +461,7 @@ impl Upload {
         v["state"] = json!(match &self.live.lock().stage {
             Stage::Receiving => "receiving",
             Stage::Adding => "adding",
-            Stage::Added { item, outcome } => {
+            Stage::Added { item, outcome, there } => {
                 v["item"] = json!(item);
                 v["outcome"] = json!(match outcome {
                     Outcome::New => "new",
@@ -469,6 +470,7 @@ impl Upload {
                 });
                 if let Some(h) = &self.handed {
                     v["files"] = json!(h.parcel.files);
+                    v["there"] = json!(there);
                 }
                 "added"
             }
@@ -707,8 +709,9 @@ fn add_handed(db: &mut Db, ctx: &Ctx, up: &Upload, h: &Handed) -> DbResult<Chang
     })();
     let uid = |id: AssetId| -> DbResult<String> { Ok(db.uids(&[id])?.into_iter().next().map(|u| u.1).unwrap_or_default()) };
     let (stage, changed) = match made {
-        Ok(Arrival::New(id)) => (Stage::Added { item: uid(id)?, outcome: Outcome::New }, Changed::added(&[id], "window")),
-        Ok(Arrival::Known(id)) => (Stage::Added { item: uid(id)?, outcome: Outcome::Skipped }, Changed::items(&[id])),
+        Ok(Arrival::New(id)) => (Stage::Added { item: uid(id)?, outcome: Outcome::New, there: db.change_times(id)? }, Changed::added(&[id], "window")),
+        // they were compared before now
+        Ok(Arrival::Known(id)) => (Stage::Added { item: uid(id)?, outcome: Outcome::Skipped, there: vec![] }, Changed::items(&[id])),
         Ok(Arrival::Kept(k)) => (Stage::Kept(k), Changed::default()),
         Err(e) => {
             fail(db, paths, up, e);
@@ -776,7 +779,7 @@ pub fn add(db: &mut Db, ctx: &Ctx, up: &Upload) -> DbResult<Changed> {
         ctx.thumbs_wanted.store(true, Ordering::Relaxed);
         changed = changed.with(edits::new_lists(db, before)?);
     }
-    up.live.lock().stage = Stage::Added { item, outcome };
+    up.live.lock().stage = Stage::Added { item, outcome, there: vec![] };
     up.ended.store(now_ms(), Ordering::Relaxed);
     Ok(changed)
 }

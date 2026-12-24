@@ -43,8 +43,6 @@ const TAKEN_AT_ONCE: usize = 50;
 const TAKEN_EVERY: Duration = Duration::from_secs(2);
 /// How long a caller waits for a transfer that gets no further.
 const PATIENCE: Duration = Duration::from_secs(60);
-/// How long what arrived is taken to be there still.
-const FRESH: Duration = Duration::from_secs(60);
 /// How often one that waits for a network that costs nothing looks for it.
 const COSTS: Duration = Duration::from_secs(3);
 /// Folders are sent together up to this size.
@@ -135,6 +133,9 @@ pub(super) enum Came {
 pub(super) struct Receipt {
     /// Its id there, which is another when it was there before.
     item: String,
+    /// When its files there last changed as they had come, by that computer's clock. Not known of those it had before.
+    #[serde(default)]
+    there: Vec<i64>,
     #[serde(flatten)]
     was: Packed,
 }
@@ -284,7 +285,7 @@ pub(super) async fn bring(from: &Library, to: &Library, errand: &Errand, hears: 
             // what the answer is about has to be the item as it is now, with files that were read back and are the same
             Some("added") if at["stamp"] == json!(parcel.stamp) && at["files"] == json!(parcel.files) => {
                 let own = parcel.own();
-                return Ok(Came::Arrived(Receipt { item: at["item"].as_str().unwrap_or(&errand.becomes).into(), was: Packed { stamp: parcel.stamp, files: parcel.files.into_iter().take(own).collect(), changed: parcel.changed } }));
+                return Ok(Came::Arrived(Receipt { item: at["item"].as_str().unwrap_or(&errand.becomes).into(), there: serde_json::from_value(at["there"].clone()).unwrap_or_default(), was: Packed { stamp: parcel.stamp, files: parcel.files.into_iter().take(own).collect(), changed: parcel.changed } }));
             }
             Some("added") => {}
             // its files weren't what they were to be
@@ -424,8 +425,6 @@ impl Told {
 struct Now {
     /// Each item on its way: all its bytes, and those that are there.
     going: HashMap<usize, (u64, u64)>,
-    /// When items arrived that this process brought.
-    came: HashMap<usize, Instant>,
     /// Why nothing moves, and since when.
     waiting: Option<(ApiError, Instant)>,
 }
@@ -918,10 +917,7 @@ impl Run {
                     bring(&from, &to, &errand, &Following { run: self, n: *n }).await?
                 };
                 self.note(match came {
-                    Came::Arrived(receipt) => {
-                        self.now.lock().came.insert(*n, Instant::now());
-                        Line::Arrived { n: *n, receipt }
-                    }
+                    Came::Arrived(receipt) => Line::Arrived { n: *n, receipt },
                     Came::Left(why) => Line::Left { n: *n, why },
                 });
             }
@@ -948,27 +944,20 @@ impl Run {
         Ok(())
     }
 
-    /// Of these the items the other library has for certain. What it said long ago, or to a process that ended, it is asked again: its file may be gone by now, and the original with it.
+    /// Of these the items the other library has for certain. It is asked each time: a file may be gone or another a moment after it came, and the original with it.
     async fn still_there(&self, ns: &[usize]) -> Result<Vec<usize>, Stop> {
-        let old: Vec<(usize, Receipt)> = {
-            let (told, now) = (self.told.lock(), self.now.lock());
-            let fresh = |n: &usize| now.came.get(n).is_some_and(|t| t.elapsed() < FRESH);
-            ns.iter().filter(|n| !fresh(n)).filter_map(|n| match told.ends.get(n) { Some(End::Arrived(r)) => Some((*n, r.clone())), _ => None }).collect()
-        };
-        if old.is_empty() {
-            return Ok(ns.to_vec());
+        let came: Vec<(usize, Receipt)> = { let told = self.told.lock(); ns.iter().filter_map(|n| match told.ends.get(n) { Some(End::Arrived(r)) => Some((*n, r.clone())), _ => None }).collect() };
+        if came.is_empty() {
+            return Ok(vec![]);
         }
-        let asked: Vec<Value> = old.iter().map(|(_, r)| json!({"uid": r.item, "files": r.was.files})).collect();
+        let asked: Vec<Value> = came.iter().map(|(_, r)| json!({"uid": r.item, "files": r.was.files, "there": r.there})).collect();
         let there = self.to().await?.ask(Method::POST, "has", Some(json!(asked))).await?;
-        let lost: Vec<usize> = old.iter().enumerate().filter(|(i, _)| there[i] != true).map(|(_, (n, _))| *n).collect();
-        for &n in &lost {
+        let (have, lost): (Vec<_>, Vec<_>) = came.iter().enumerate().partition(|(i, _)| there[*i] == true);
+        for (_, (n, _)) in lost {
             let why = said("lost", "errors.transfer.lost", Value::Null, "The copy is missing or was changed, so the original was kept".into());
-            self.note(Line::Left { n, why: Left::failed(why) });
+            self.note(Line::Left { n: *n, why: Left::failed(why) });
         }
-        // asked just now
-        let mut now = self.now.lock();
-        now.came.extend(old.iter().map(|(n, _)| (*n, Instant::now())));
-        Ok(ns.iter().filter(|n| !lost.contains(n)).copied().collect())
+        Ok(have.into_iter().map(|(_, (n, _))| *n).collect())
     }
 
     fn state(&self) -> Value {

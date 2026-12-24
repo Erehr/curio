@@ -126,15 +126,19 @@ fn is(path: &Path, c: &Content) -> bool {
     std::fs::metadata(path).is_ok_and(|m| m.len() == c.size) && filesystem::content_hash(path).is_ok_and(|h| h == c.hash)
 }
 
-/// Whether an item that came with these files still has them, in the trash too. One that was grouped differently since hasn't.
-pub fn still_has(db: &Db, uid: &str, files: &[Content]) -> DbResult<bool> {
+/// Whether an item that came with these files still has them, in the trash too. One that was grouped differently since hasn't. `there` says when its files last changed as they had come (`Db::change_times`): those are not read again.
+pub fn still_has(db: &Db, uid: &str, files: &[Content], there: &[i64]) -> DbResult<bool> {
     let Some(id) = db.asset_by_uid(uid) else { return Ok(false) };
     let mut have: Vec<PathBuf> = db.with_members(&[id])?.into_iter().filter_map(|id| db.abs_path(id)).collect();
     if have.len() < files.len() {
         return Ok(false);
     }
     // its own file first, then those grouped into it in any order
-    Ok(files.iter().enumerate().all(|(n, c)| have.iter().take(if n == 0 { 1 } else { usize::MAX }).position(|p| is(p, c)).map(|at| have.remove(at)).is_some()))
+    let known = |p: &Path, c: &Content| {
+        let now = filesystem::changed_at(p);
+        now != 0 && there.contains(&now) && std::fs::metadata(p).is_ok_and(|m| m.len() == c.size)
+    };
+    Ok(files.iter().enumerate().all(|(n, c)| have.iter().take(if n == 0 { 1 } else { usize::MAX }).position(|p| known(p, c) || is(p, c)).map(|at| have.remove(at)).is_some()))
 }
 
 /// The items `ids`, or all in the folders `roots`, and those folders.
