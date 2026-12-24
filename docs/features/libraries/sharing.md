@@ -82,6 +82,8 @@ Right-click assets, a folder or a smart folder and choose **Keep offline** to ha
 
 Choose **Stop keeping offline** to let them go again, or see and remove everything you chose in **Settings › Sharing** under the library.
 
+A file is copied again when its size or date changes. If a program edits a file without changing either, as some tag editors do when told to keep the date, Curio doesn't notice and the copy keeps the older version.
+
 ### Read offline
 
 Books, comics and PDFs keep your place, bookmarks and [progress](../viewer/reader.md#progress-fields) without the other computer. Once it is back they are combined with what was read elsewhere, without asking:
