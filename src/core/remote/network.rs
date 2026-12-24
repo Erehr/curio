@@ -204,17 +204,9 @@ fn path() -> PathBuf {
     app_dirs::config_dir().join("network.json")
 }
 
-fn read() -> Result<Network, String> {
-    match std::fs::read_to_string(path()) {
-        Ok(text) => serde_json::from_str(&text).map_err(|e| format!("network.json can't be read: {e}")),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Network::default()),
-        Err(e) => Err(format!("network.json can't be read: {e}")),
-    }
-}
-
 pub(crate) fn load() -> Network {
-    read().unwrap_or_else(|e| {
-        logging::error(&e);
+    filesystem::read_json(&path()).unwrap_or_else(|e| {
+        logging::error(&format!("network.json can't be read: {e}"));
         Network::default()
     })
 }
@@ -237,10 +229,7 @@ pub(crate) fn note_current(place: Option<&Place>) {
 /// Loads, changes and saves the file with no other process changing it meanwhile; nothing is saved when `f` fails or changes nothing.
 pub(crate) fn change<T>(f: impl FnOnce(&mut Network) -> Result<T, String>) -> Result<T, String> {
     let _one = filesystem::lock_for_change(&app_dirs::config_dir().join("network.json.lock"), WAIT).map_err(|_| "Network libraries not changed: another Curio window is still changing them")?;
-    let mut n = read().or_else(|e| {
-        // kept for the person to look at, as app.json is
-        std::fs::rename(path(), path().with_extension("json.damaged")).map(|_| Network::default()).map_err(|_| e)
-    })?;
+    let mut n: Network = filesystem::read_json_to_change(&path()).map_err(|e| format!("Network libraries not changed: network.json can't be read: {e}"))?;
     let before = serde_json::to_vec_pretty(&n).unwrap_or_default();
     let out = f(&mut n)?;
     let text = serde_json::to_vec_pretty(&n).map_err(|e| e.to_string())?;

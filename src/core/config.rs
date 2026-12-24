@@ -7,6 +7,7 @@ use crate::core::library::instance;
 use crate::core::system::logging;
 use crate::core::model::*;
 use crate::core::system::app_dirs::{config_dir, data_dir};
+use crate::core::system::filesystem;
 
 #[derive(Serialize, Deserialize, Clone)]
 pub(crate) struct AppConfig {
@@ -237,7 +238,7 @@ fn load_config_from(dir: &Path) -> AppConfig {
 
 /// The settings as saved; defaults when there are none yet or the file is damaged, an error when it is there and can't be read.
 fn read_config(dir: &Path) -> std::io::Result<AppConfig> {
-    let text = match std::fs::read_to_string(dir.join("app.json")) {
+    let text = match filesystem::read_settings(&dir.join("app.json")) {
         Ok(s) => s,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
         Err(e) => return Err(e),
@@ -340,7 +341,7 @@ const CONFIG_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// Windows are separate processes sharing `app.json`: the one that holds this lock file is the one changing it. Where the file system has no locks, each process keeps its own changes in order.
 fn lock_config(dir: &Path) -> Result<Option<std::fs::File>, String> {
-    crate::core::system::filesystem::lock_for_change(&dir.join("app.json.lock"), CONFIG_WAIT).map_err(|_| "Settings not saved: another Curio window is still changing them".into())
+    filesystem::lock_for_change(&dir.join("app.json.lock"), CONFIG_WAIT).map_err(|_| "Settings not saved: another Curio window is still changing them".into())
 }
 
 /// Loads, changes and saves `app.json` with no other window changing it meanwhile. `f` mustn't call another window, which may be waiting to change it too.
@@ -378,7 +379,7 @@ pub(crate) fn change_list<T>(f: impl FnOnce(&mut AppConfig) -> Result<T, String>
 fn save_config_in(dir: &Path, c: &AppConfig) -> Result<(), String> {
     let path = dir.join("app.json");
     let failed = |e: std::io::Error| format!("Settings not saved: {e}");
-    match std::fs::read_to_string(&path) {
+    match filesystem::read_settings(&path) {
         Ok(text) if serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(&text).is_err() => {
             logging::error("app.json couldn't be read; it was kept as app.json.damaged");
             let _ = std::fs::rename(&path, dir.join("app.json.damaged"));

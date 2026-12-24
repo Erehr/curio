@@ -214,18 +214,10 @@ pub(crate) fn lock_path() -> PathBuf {
     app_dirs::config_dir().join("sharing.lock")
 }
 
-fn read() -> Result<Sharing, String> {
-    match std::fs::read_to_string(path()) {
-        Ok(text) => serde_json::from_str(&text).map_err(|e| format!("sharing.json can't be read: {e}")),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Sharing::default()),
-        Err(e) => Err(format!("sharing.json can't be read: {e}")),
-    }
-}
-
 /// The settings as saved. A file that can't be read shares nothing.
 pub(crate) fn load() -> Sharing {
-    read().unwrap_or_else(|e| {
-        logging::error(&e);
+    filesystem::read_json(&path()).unwrap_or_else(|e| {
+        logging::error(&format!("sharing.json can't be read: {e}"));
         Sharing::default()
     })
 }
@@ -233,10 +225,7 @@ pub(crate) fn load() -> Sharing {
 /// Loads, changes and saves the settings with no other process changing them meanwhile; nothing is saved when `f` fails.
 pub(crate) fn change<T>(f: impl FnOnce(&mut Sharing) -> Result<T, String>) -> Result<T, String> {
     let _one = filesystem::lock_for_change(&app_dirs::config_dir().join("sharing.json.lock"), WAIT).map_err(|_| "Sharing not changed: another Curio window is still changing it")?;
-    let mut s = read().or_else(|e| {
-        // kept for the person to look at, as app.json is
-        std::fs::rename(path(), path().with_extension("json.damaged")).map(|_| Sharing::default()).map_err(|_| e)
-    })?;
+    let mut s: Sharing = filesystem::read_json_to_change(&path()).map_err(|e| format!("Sharing not changed: sharing.json can't be read: {e}"))?;
     let out = f(&mut s)?;
     if s.on && s.hub.is_empty() {
         s.hub = new_uid();

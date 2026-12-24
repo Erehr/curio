@@ -6,6 +6,7 @@
 use std::fs;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use crate::core::consts::QUICK_HASH_CHUNK;
 use crate::core::system::phone;
@@ -37,6 +38,34 @@ pub fn write_whole(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let tmp = std::path::PathBuf::from(tmp);
     fs::write(&tmp, bytes).and_then(|_| fs::rename(&tmp, path)).inspect_err(|_| {
         let _ = fs::remove_file(&tmp);
+    })
+}
+
+/// Reads a file of settings, a few times when it can't be read at once: a virus scanner or a backup may have it open for a moment.
+pub fn read_settings(path: &Path) -> std::io::Result<String> {
+    for _ in 0..5 {
+        match fs::read_to_string(path) {
+            Err(e) if !matches!(e.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::InvalidData) => std::thread::sleep(Duration::from_millis(20)),
+            read => return read,
+        }
+    }
+    fs::read_to_string(path)
+}
+
+/// What a JSON file of settings says, the default when there is none. An error of the kind `InvalidData` means that it is damaged, any other that it can't be read now.
+pub fn read_json<T: Default + serde::de::DeserializeOwned>(path: &Path) -> std::io::Result<T> {
+    match read_settings(path) {
+        Ok(text) => serde_json::from_str(&text).map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(T::default()),
+        Err(e) => Err(e),
+    }
+}
+
+/// As `read_json`, for a file that is written anew next. A damaged one is kept as `<name>.damaged` for the person to look at, and one that can't be read now stays as it is.
+pub fn read_json_to_change<T: Default + serde::de::DeserializeOwned>(path: &Path) -> std::io::Result<T> {
+    read_json(path).or_else(|e| match e.kind() {
+        std::io::ErrorKind::InvalidData => fs::rename(path, path.with_extension("json.damaged")).map(|_| T::default()),
+        _ => Err(e),
     })
 }
 
