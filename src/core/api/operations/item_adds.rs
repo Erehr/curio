@@ -202,15 +202,17 @@ fn add_paths_once(c: &Ctx, p: PathsParams, req: Option<crate::core::api::request
             (Some(e), _) if ids.is_empty() => Err(ApiError::new("failed", e)),
             (error, Some(e)) => {
                 if let Some(r) = &pending.0 {
-                    r.done(&json!({"success": false, "ids": ids, "errors": error.into_iter().chain([e.clone()]).collect::<Vec<_>>()}));
+                    r.done_in(db, &json!({"success": false, "ids": ids, "errors": error.into_iter().chain([e.clone()]).collect::<Vec<_>>()}));
                 }
                 Err(unplaced(&e))
             }
             (Some(e), None) => Ok(json!({"success": true, "ids": ids, "errors": [e]})),
             (None, None) => Ok(json!({"success": true, "ids": ids})),
         };
-        if let Some(r) = &pending.0 {
-            r.finish(&answer);
+        match (&pending.0, &answer) {
+            (Some(r), Ok(v)) => r.done_in(db, v),
+            (Some(r), Err(_)) => r.forget(),
+            _ => {}
         }
         let _ = tx.send(answer);
     });
@@ -383,8 +385,8 @@ fn import_job(c: &Ctx, wait: Duration, place: Placing, req: Option<crate::core::
             if let Some(r) = &req {
                 // once something was added, a repeat must not add it again, even when placing it failed
                 match &answer {
-                    Ok(v) => r.done(v),
-                    Err(e) if !ids.is_empty() => r.done(&json!({"success": false, "ids": uids(db, &ids).unwrap_or_default(), "errors": [e.message]})),
+                    Ok(v) => r.done_in(db, v),
+                    Err(e) if !ids.is_empty() => r.done_in(db, &json!({"success": false, "ids": uids(db, &ids).unwrap_or_default(), "errors": [e.message]})),
                     Err(_) => {}
                 }
             }

@@ -502,6 +502,20 @@ impl Db {
         self.conn.query_row("SELECT value FROM meta WHERE key = ?", [key], |r| r.get(0)).optional().ok().flatten()
     }
 
+    /// What an API add answered less than `keep` ago (`core::api::requests`).
+    pub fn request_answer(&self, key: &str, keep: std::time::Duration) -> Option<serde_json::Value> {
+        let mut kept: serde_json::Value = serde_json::from_str(&self.meta_get(&format!("request:{key}"))?).ok()?;
+        let age = now_ms().abs_diff(kept["at"].as_i64()?);
+        (u128::from(age) < keep.as_millis()).then(|| kept["answer"].take())
+    }
+
+    /// Keeps such an answer, and lets go of those too old to matter.
+    pub fn keep_request(&self, key: &str, answer: &serde_json::Value, keep: std::time::Duration) -> DbResult<()> {
+        let now = now_ms();
+        self.conn.execute("DELETE FROM meta WHERE key >= 'request:' AND key < 'request;' AND abs(?1 - json_extract(value, '$.at')) >= ?2", params![now, keep.as_millis() as i64]).map_err(e)?;
+        self.meta_set(&format!("request:{key}"), &serde_json::json!({"at": now, "answer": answer}).to_string())
+    }
+
     pub fn meta_set(&self, key: &str, value: &str) -> DbResult<()> {
         self.conn
             .execute("INSERT INTO meta(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", [key, value])
