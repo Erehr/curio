@@ -196,7 +196,8 @@ pub fn probe_dims(path: &Path, ext: &str) -> Option<(i64, i64)> {
         return None;
     }
     let (w, h) = (s.width as i64, s.height as i64);
-    if matches!(ext, "jpg" | "jpeg" | "jfif" | "jpe" | "tif" | "tiff" | "webp" | "heic" | "heif" | "avif" | "png") && exif_swaps_dims(path) {
+    // HEIC and AVIF say in themselves how they are turned, which `imagesize` follows; their EXIF only repeats it
+    if matches!(ext, "jpg" | "jpeg" | "jfif" | "jpe" | "tif" | "tiff" | "webp" | "png") && exif_swaps_dims(path) {
         Some((h, w))
     } else {
         Some((w, h))
