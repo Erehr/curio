@@ -80,7 +80,7 @@ pub(super) async fn open(app: &tauri::AppHandle, place: Place, ahead: bool) -> R
     }
     let door = state.door()?;
     if ahead {
-        if computers::still_shared(door.link(&computer), &computer, &place).await? {
+        if computers::opens(door.link(&computer), &computer, &place).await? {
             announce_list(app);
         }
     }

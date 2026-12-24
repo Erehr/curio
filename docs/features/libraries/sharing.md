@@ -49,7 +49,7 @@ A window on a network library does what a browser does, listed below, with your 
 - Save the originals of several assets at once with **Download** in their menu.
 - Open assets in windows of their own, and other libraries in windows beside it.
 
-If the other computer can't be reached, the window says so, tries again every few seconds and offers your other libraries. Switching to a library that can't be reached leaves the current one open, unless you [keep a copy](#keep-a-copy-of-a-network-library) of it, which opens instead.
+If the other computer can't be reached, the window says so, tries again every few seconds and offers your other libraries. Switching to a library that can't be reached or opened leaves the current one open and says why, unless you [keep a copy](#keep-a-copy-of-a-network-library) of it, which opens instead.
 
 ## Keep a copy of a network library
 

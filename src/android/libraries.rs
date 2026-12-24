@@ -32,13 +32,13 @@ pub(super) async fn library_list(app: tauri::AppHandle) -> Vec<Value> {
     computers::listed(app.state::<App>().at().as_deref())
 }
 
-/// Shows this library, once its computer answers; until then the window stays on what it has. Answers the page to go to.
+/// Shows this library, once its computer has opened it; until then the window stays on what it has. Answers the page to go to.
 #[tauri::command]
 pub(super) async fn open_library(app: tauri::AppHandle, path: String) -> Result<String, ApiError> {
     let place = Place::of(Path::new(&path)).ok_or(network::GONE)?;
     let computer = network::load().there(&place)?.clone();
     let state = app.state::<App>();
-    if computers::still_shared(state.link(&computer), &computer, &place).await? {
+    if computers::opens(state.link(&computer), &computer, &place).await? {
         announce_list(&app);
     }
     network::note_current(&place);

@@ -4,7 +4,7 @@ import { pickFiles, readClipboard } from '../platform/pageFiles.js'
 import { remote } from '../platform/webBridge.js'
 import { S, sameLibrary } from '../app/state.js'
 import { t } from '../shared/i18n.js'
-import { toast, run } from '../app/notify.js'
+import { closeToast, toast, run } from '../app/notify.js'
 import { remember } from './edits.js'
 import { addFiles, askClash } from './uploads.js'
 import { flushUi } from '../app/preferences.js'
@@ -164,8 +164,18 @@ export function refreshLibraries() {
 /** The libraries of this computer, without those of others: only their files are here to copy, move and look after. */
 export const ownLibraries = () => S.libraries.filter((l) => !l.computer)
 
-/** Open a library here; if another window has it, that window comes forward instead. */
+/** How long another computer may take to open a library before a notice says what the window waits for. */
+const SLOW_MS = 700
+/** Longer than any library takes: the notice goes once there is an answer. */
+const WAITING_MS = 600_000
+let chosen = 0
+
+/** Open a library here; if another window has it, that window comes forward instead. What the window shows stays until the library is open, and for good when it can't be. */
 export async function openLibrary(path) {
+  const mine = ++chosen
+  const computer = S.libraries.find((l) => l.path === path)?.computer?.name
+  let notice = null
+  const slow = computer && setTimeout(() => (notice = toast(t('library.network.waiting', { computer }), 'info', WAITING_MS, null, 'none')), SLOW_MS)
   try {
     await flushUi()
     // on another computer's library the window has another page
@@ -173,6 +183,10 @@ export async function openLibrary(path) {
     if (page) return location.replace(page)
     await afterOpen(path)
   } catch (e) {
-    toast(errorText(e), 'info')
+    // one chosen after it is on its way instead
+    if (mine === chosen) toast(errorText(e), computer ? 'error' : 'info')
+  } finally {
+    clearTimeout(slow)
+    if (notice) closeToast(notice)
   }
 }

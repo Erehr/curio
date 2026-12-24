@@ -42,6 +42,7 @@ export function toast(text, kind = 'info', ms = undefined, undo = null, sound = 
   }
   S.toasts.push({ id, text, kind, undo, ms })
   playNotifySound(sound ?? (kind === 'error' ? 'error' : 'other'))
+  return id
 }
 
 export async function run(cmd, args, okMsg) {

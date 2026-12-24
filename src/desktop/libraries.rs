@@ -393,6 +393,7 @@ pub(super) async fn open_library(app: tauri::AppHandle, state: tauri::State<'_, 
         crate::desktop::network::open(&app, place, true).await?;
         return Ok(Some(state.main_page()));
     }
+    crate::core::remote::computers::chosen();
     if let Some(said) = crate::core::db::Db::floor_refusal(&p.join("library.db")) {
         return Err(api::ApiError::said("failed", said));
     }

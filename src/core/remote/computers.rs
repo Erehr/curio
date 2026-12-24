@@ -1,9 +1,11 @@
 //! The computers whose libraries are listed here, as a person changes and sees them, for every shell that has such a list; `client` reaches them and `network` keeps them.
 
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use axum::http::Method;
 use parking_lot::Mutex;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -62,14 +64,24 @@ pub(crate) fn due() -> bool {
     true
 }
 
-/// Whether the library of `place` is still there to open, or a copy of it here; notes what else its computer shares now, and answers whether that changed the list.
-pub(crate) async fn still_shared(link: Arc<Link>, computer: &Computer, place: &Place) -> Result<bool, ApiError> {
+/// Counts the libraries chosen to be shown.
+static CHOSEN: AtomicU64 = AtomicU64::new(0);
+
+/// Notes that a library was chosen to be shown, so one chosen before that is still opening on another computer no longer is.
+pub(crate) fn chosen() -> u64 {
+    CHOSEN.fetch_add(1, Ordering::Relaxed) + 1
+}
+
+/// Has its computer open the library of `place`, unless a copy of it here is shown instead; what can't be opened is an error, before anything here has changed. Notes what else that computer shares now, and answers whether that changed the list.
+pub(crate) async fn opens(link: Arc<Link>, computer: &Computer, place: &Place) -> Result<bool, ApiError> {
+    let mine = chosen();
     let copied = Replica::of(place).state().is_some();
+    let there = link.clone();
     let asked = ask(async move {
         if copied {
-            link.reach_soon().await?;
+            there.reach_soon().await?;
         }
-        link.libraries().await
+        there.libraries().await
     });
     let there = match asked.await {
         // its copy here is shown
@@ -79,6 +91,12 @@ pub(crate) async fn still_shared(link: Arc<Link>, computer: &Computer, place: &P
     if !there.iter().any(|l| l.id == place.library) {
         let name = &computer.name;
         return Err(ApiError::said("not_shared", Said::new("errors.network.notShared", json!({"computer": name}), format!("{name} no longer shares this library."))));
+    }
+    // listed there, it may still not open, as with its drive unplugged
+    let start = format!("/l/{}/start", place.library);
+    ask(async move { link.begin(Method::GET, &start, None, &[]).await.map(drop) }).await?;
+    if CHOSEN.load(Ordering::Relaxed) != mine {
+        return Err("Another library was chosen meanwhile".into());
     }
     Ok(keep(&computer.id, there)?)
 }
