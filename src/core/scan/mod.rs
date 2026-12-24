@@ -456,6 +456,10 @@ pub fn scan_root_with(db: &mut Db, root: &Root, opts: &ScanOptions, progress: &d
         done += chunk.len();
         progress(stats.seen, &format!("updating {done}/{total_batches}"));
     }
+    if !stream && !new_files.is_empty() {
+        let left = moved_away(db, root.id, &new_files)?;
+        db.set_status(&left, Availability::Missing)?;
+    }
     for chunk in new_files.chunks(SCAN_BATCH) {
         if stop() {
             return Ok((stats, if db.root_exists(root.id) { items_only(db, events)? } else { Vec::new() }));
@@ -511,6 +515,18 @@ pub fn scan_root_with(db: &mut Db, root: &Root, opts: &ScanOptions, progress: &d
     }
     db.touch_root_scan(root.id)?;
     Ok((stats, items_only(db, events)?))
+}
+
+/// Items of other locations that have the identity of one of these files and are no longer where they were: a file moved from there while nobody looked, before its own location is scanned.
+fn moved_away(db: &Db, root_id: i64, files: &[ScannedFile]) -> DbResult<Vec<AssetId>> {
+    let keys = serde_json::to_string(&files.iter().filter_map(|f| f.file_key.as_deref()).collect::<Vec<_>>()).map_err(|e| e.to_string())?;
+    let mut st = db
+        .conn
+        .prepare("SELECT a.id, r.path, a.rel_path FROM assets a JOIN roots r ON r.id = a.root_id WHERE r.kind = 'linked' AND r.id <> ?1 AND a.status = 0 AND a.file_key IN (SELECT value FROM json_each(?2))")
+        .map_err(|e| e.to_string())?;
+    let rows = st.query_map(rusqlite::params![root_id, keys], |r| Ok((r.get::<_, AssetId>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?))).map_err(|e| e.to_string())?;
+    let gone = |root: &str, rel: &str| std::fs::symlink_metadata(filesystem::db_to_abs(root, rel)).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) && filesystem::root_online(Path::new(root));
+    Ok(rows.flatten().filter(|(_, root, rel)| gone(root, rel)).map(|(id, ..)| id).collect())
 }
 
 /// New files in, in one transaction: each takes the place of an item that moved (by its file key, then its quick hash), or becomes a new item.

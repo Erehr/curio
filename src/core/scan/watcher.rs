@@ -154,9 +154,24 @@ fn debounce_loop(rx: Receiver<notify::Result<notify::Event>>, out: Sender<WatchB
                 first_at.get_or_insert_with(Instant::now);
             }
             Err(crossbeam_channel::RecvTimeoutError::Timeout) => {
+                // a file moved from one location to another has to be missing in the first by the time the second has it, or it would be a new item there
+                let several = pending.len() > 1;
+                let mut later = vec![];
                 for (root_id, paths) in pending.drain() {
-                    let full = rescan.remove(&root_id) || paths.len() > WATCH_OVERFLOW;
-                    let _ = out.send(WatchBatch { root_id, paths: if full { vec![] } else { paths.into_iter().collect() }, rescan: full });
+                    if rescan.remove(&root_id) || paths.len() > WATCH_OVERFLOW {
+                        later.push(WatchBatch { root_id, paths: vec![], rescan: true });
+                        continue;
+                    }
+                    let (there, gone): (Vec<PathBuf>, Vec<PathBuf>) = paths.into_iter().partition(|p| !several || std::fs::symlink_metadata(p).is_ok());
+                    if !gone.is_empty() {
+                        let _ = out.send(WatchBatch { root_id, paths: gone, rescan: false });
+                    }
+                    if !there.is_empty() {
+                        later.push(WatchBatch { root_id, paths: there, rescan: false });
+                    }
+                }
+                for batch in later {
+                    let _ = out.send(batch);
                 }
                 for root_id in rescan.drain() {
                     let _ = out.send(WatchBatch { root_id, paths: vec![], rescan: true });
