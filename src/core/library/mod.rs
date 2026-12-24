@@ -254,6 +254,11 @@ impl Ctx {
         self.openings.last()
     }
 
+    /// Whether `opening` was one of this library, so rows a window knows from then are rows of this one.
+    pub fn was_opened_as(&self, opening: &str) -> bool {
+        self.openings.0.iter().any(|o| o.0 == opening)
+    }
+
     /// What a page is told with the row ids it gets: the opening they are from, and how many ids had been given out by then.
     pub fn seen(&self, db: &Db) -> Option<String> {
         // another library was opened meanwhile

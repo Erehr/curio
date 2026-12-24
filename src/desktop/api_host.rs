@@ -2,6 +2,7 @@
 
 use crate::core::config::AppConfig;
 use crate::desktop::app_windows::item_window;
+use crate::desktop::calls;
 use crate::desktop::libraries::change_list;
 use crate::desktop::app_windows::spawn_window;
 use crate::desktop::app_windows::raise;
@@ -76,9 +77,15 @@ pub(super) async fn api_token_op(op: String, id: Option<String>, name: Option<St
 
 /// The window's way into the API: every permission, and its own library unless `library` names another.
 #[tauri::command]
-pub(super) async fn api(app: tauri::AppHandle, op: String, args: Option<serde_json::Value>) -> Result<serde_json::Value, api::ApiError> {
+pub(super) async fn api(app: tauri::AppHandle, op: String, args: Option<serde_json::Value>, opened: Option<String>) -> Result<serde_json::Value, api::ApiError> {
     // a call may wait on another process, or on the person answering a question
-    tauri::async_runtime::spawn_blocking(move || api::handle(&AppHost(app), &api::Caller::window(), &op, args.unwrap_or_default())).await.map_err(|e| api::ApiError::from(e.to_string()))?
+    let work = move || {
+        if !calls::is_of(&app.state::<AppState>(), opened.as_deref()) {
+            return Err(api::ApiError::from(calls::ANOTHER));
+        }
+        api::handle(&AppHost(app), &api::Caller::window(), &op, args.unwrap_or_default())
+    };
+    tauri::async_runtime::spawn_blocking(work).await.map_err(|e| api::ApiError::from(e.to_string()))?
 }
 
 /// How long a call waits for a window's page to load.

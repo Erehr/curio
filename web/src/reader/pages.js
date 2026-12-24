@@ -230,9 +230,9 @@ export class PagesReading {
   save(leaving = false) {
     if (leaving) this.surface?.flush?.()
     clearTimeout(this.saving)
-    if (this.unsaved) this.shell.saved(this.unsaved.id, this.unsaved.value)
+    const { unsaved } = this
     this.unsaved = null
-    this.shell.readState.write(true)
+    return Promise.all([unsaved && this.shell.saved(unsaved.id, unsaved.value), this.shell.readState.write(true)])
   }
 
   setOwn(change) {

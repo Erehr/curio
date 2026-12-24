@@ -5,7 +5,7 @@ let legacyReaderChecked = false
 <script setup>
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { S } from '../app/state.js'
-import { saveUi } from '../app/preferences.js'
+import { flushWith, saveUi } from '../app/preferences.js'
 import { call, errorText } from '../platform/ipc.js'
 import { language } from '../shared/i18n.js'
 import { pluginKeys } from '../plugins/pluginActions.js'
@@ -368,6 +368,7 @@ watch(() => S.detail, (det) => {
 
 const saveBeforeHide = () => reading?.save?.(true)
 const onFrameDown = () => closeSide()
+const unflush = flushWith(saveBeforeHide)
 window.addEventListener('pagehide', saveBeforeHide)
 window.addEventListener('curio-frame-down', onFrameDown)
 
@@ -376,6 +377,7 @@ onBeforeUnmount(() => {
   clearViewerSearch('reader')
   clearViewerNav()
   clearViewerZoom('reader')
+  unflush()
   window.removeEventListener('pagehide', saveBeforeHide)
   window.removeEventListener('curio-frame-down', onFrameDown)
   reading?.save?.(true)

@@ -876,8 +876,7 @@ export class Books {
     if (!this.item) return
     const place = this.shell.readState.isReading() && this.keptPlace ? this.keptPlace : null
     const value = this.record.value({ place, read: this.moved, view: this.own, bookmarks: this.marks })
-    if (value) this.shell.saved(this.item.id, value)
-    this.shell.readState.write(true)
+    return Promise.all([value && this.shell.saved(this.item.id, value), this.shell.readState.write(true)])
   }
 
   /** Title and authors, for the page's title. */

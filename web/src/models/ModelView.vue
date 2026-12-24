@@ -5,8 +5,8 @@ let legacyModelsChecked = false
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { S } from '../app/state.js'
-import { saveUi } from '../app/preferences.js'
-import { call } from '../platform/ipc.js'
+import { flushWith, saveUi } from '../app/preferences.js'
+import { call, callFor } from '../platform/ipc.js'
 import { modelFileUrl } from '../platform/fileUrls.js'
 import { language, t } from '../shared/i18n.js'
 import { pluginKeys } from '../plugins/pluginActions.js'
@@ -267,11 +267,14 @@ function keep() {
   saveTimer = setTimeout(saveView, 800)
 }
 
+const callHere = callFor(S.startup.opened)
 function saveView() {
   clearTimeout(saveTimer)
-  if (unsaved) call('model_state_set', unsaved).catch(() => {})
+  const view = unsaved
   unsaved = null
+  return view && callHere('model_state_set', view).catch(() => {})
 }
+const unflush = flushWith(saveView)
 
 function resize() {
   if (!renderer || !camera || !stageEl.value) return
@@ -549,6 +552,7 @@ watch(language, () => updateDetails())
 
 onMounted(() => show(props.item))
 onBeforeUnmount(() => {
+  unflush()
   unmounted = true
   loading++
   clearViewerZoom('model')

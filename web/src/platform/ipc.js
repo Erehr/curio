@@ -10,6 +10,9 @@ export const invoke = invokeThere || invokeShell
 /** A dotted name such as `item.update` is an operation of the API (src/core/api), shared with scripts and MCP; other names are the window's own commands. */
 export const call = (cmd, args = {}) => (cmd.includes('.') ? invoke('api', { op: cmd, args }) : invoke(cmd, args)).catch((e) => { throw new Failure(e) })
 
+/** `call` for what is about rows of the library that `opened` (`startup`) names, also when it is made late: it is refused once the window has another, whose rows have the same numbers. */
+export const callFor = (opened) => (cmd, args = {}) => (cmd.includes('.') ? invoke('api', { op: cmd, args, opened }) : invoke(cmd, { ...args, opened })).catch((e) => { throw new Failure(e) })
+
 /** What Rust said (`src/core/said.rs`) in the window's language: each sentence by its message id when the catalog has one, else as Rust wrote it. */
 export function saidText(said, text = '') {
   if (!said?.length) return text

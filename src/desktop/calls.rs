@@ -23,6 +23,14 @@ pub(super) fn core_first(own: impl Fn(Invoke) -> bool + Send + Sync + 'static) -
     }
 }
 
+/// What a window is told that names a library it no longer has (`callFor` in `ipc.js`).
+pub(super) const ANOTHER: &str = "Another library was opened meanwhile";
+
+/// Whether the open library is the one with this opening, when a command names one.
+pub(super) fn is_of(state: &AppState, opened: Option<&str>) -> bool {
+    opened.is_none_or(|o| state.with_lib(|l| Ok(l.ctx.was_opened_as(o))).unwrap_or(false))
+}
+
 fn answer<E: Into<InvokeError>>(call: &'static Call<E>, invoke: Invoke) {
     let Invoke { message, resolver, .. } = invoke;
     let work = move || {
@@ -33,6 +41,9 @@ fn answer<E: Into<InvokeError>>(call: &'static Call<E>, invoke: Invoke) {
             InvokeBody::Json(v) => v,
             InvokeBody::Raw(_) => &none,
         };
+        if !is_of(&state, args["opened"].as_str()) {
+            return resolver.reject(ANOTHER);
+        }
         let answer = call.run(&Front { session: &state, host: &host }, args);
         resolver.respond(answer.map(|a| match a {
             Answer::Json(s) => InvokeResponseBody::Json(s),

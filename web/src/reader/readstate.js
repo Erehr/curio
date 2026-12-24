@@ -111,6 +111,6 @@ export class ReadState {
       dates: 'read_date' in fields ? r.dates : r.written.dates,
     })
     r.writing++
-    this.curio.item.update({ ids: [r.id], fields }).catch(() => {}).finally(() => r.writing--)
+    return this.curio.item.update({ ids: [r.id], fields }).catch(() => {}).finally(() => r.writing--)
   }
 }
