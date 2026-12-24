@@ -45,6 +45,7 @@ fn root_row(r: &rusqlite::Row) -> rusqlite::Result<Root> {
     let access = if kind == RootKind::Unknown { RootAccess::ReadOnly } else { access_now(&path, &r.get::<_, String>(10)?) };
     Ok(Root {
         id: r.get(0)?,
+        uid: r.get(14)?,
         listed: kind == RootKind::Linked && (!explicit_only || crate::core::import::eagle::eagle_images_path(&path)),
         path,
         kind,
@@ -262,7 +263,7 @@ impl Db {
             .conn
             .prepare(
                 "SELECT r.id, r.path, r.kind, r.label, r.enabled, r.watch, r.explicit_only, r.online, r.last_scan,
-                        (SELECT count(*) FROM assets a WHERE a.root_id = r.id AND a.deleted = 0 AND a.part_of IS NULL), r.access, r.icon, r.color, r.auto_tags
+                        (SELECT count(*) FROM assets a WHERE a.root_id = r.id AND a.deleted = 0 AND a.part_of IS NULL), r.access, r.icon, r.color, r.auto_tags, uid_text(r.uid)
                  FROM roots r ORDER BY r.sort_order, r.kind DESC, r.label COLLATE NOCASE",
             )
             .map_err(e)?;
@@ -273,7 +274,7 @@ impl Db {
     /// One location, without the item count the sidebar shows.
     pub fn root(&self, id: i64) -> Option<Root> {
         self.conn
-            .query_row("SELECT r.id, r.path, r.kind, r.label, r.enabled, r.watch, r.explicit_only, r.online, r.last_scan, 0, r.access, r.icon, r.color, r.auto_tags FROM roots r WHERE r.id = ?", [id], root_row)
+            .query_row("SELECT r.id, r.path, r.kind, r.label, r.enabled, r.watch, r.explicit_only, r.online, r.last_scan, 0, r.access, r.icon, r.color, r.auto_tags, uid_text(r.uid) FROM roots r WHERE r.id = ?", [id], root_row)
             .optional()
             .ok()
             .flatten()

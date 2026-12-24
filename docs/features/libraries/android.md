@@ -83,7 +83,7 @@ On the phone:
 
 - **Copies are fetched and kept up to date while the app is open.** After you leave the app, copying stops within seconds and goes on where it was when you open it again. For a large copy, leave the app open until it is done.
 - **Changes made offline are sent the next time the app is open** and can reach the computer.
-- **Mobile data isn't used for copies** unless you turn on **Settings › Sharing › Use mobile data for offline copies**. A Wi-Fi network marked as metered in Android counts as mobile data. Changes made offline are sent over mobile data too.
+- **Mobile data isn't used for copies** unless you turn on **Settings › Sharing › Use mobile data for copies and Auto-Transfer**. A Wi-Fi network marked as metered in Android counts as mobile data. Changes made offline are sent over mobile data too.
 - Copies are in the app's own storage, which Android doesn't clear by itself and doesn't back up. Uninstalling the app or clearing its storage deletes them. Clearing only its cache doesn't.
 - Copying stops while the phone has less than 256 MB of free space.
 - Removing a computer in **Settings › Sharing** deletes the copies of its libraries.
@@ -94,6 +94,10 @@ On the phone:
 Select assets and choose **Copy to another library** or **Move to another library** in the menu of the bar at the bottom. For a folder, hold it. The list has the libraries on the phone and those of every computer you added. It works as [on a computer](transfers.md#to-and-from-another-computer), and goes on only while the app is open. What is left goes when you open it again.
 
 A move takes the original away once the asset has arrived with all its details. A photo in a location set to **Full** then goes to the phone's own bin for 30 days. In other locations it stays in its folder and leaves the library alone.
+
+### New photos by themselves
+
+**Settings › Auto-Transfer** sends new photos to a library on your computer while the app is open. See [Photos from the phone](auto-transfer.md#photos-from-the-phone).
 
 ## Send files from other apps
 

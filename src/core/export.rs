@@ -60,6 +60,10 @@ pub fn transfer_json(db: &Db, paths: Option<&LibraryPaths>, assets: &[Asset]) ->
         let manual = serde_json::json!(manual);
         j["manual"] = manual;
         j["rotation"] = serde_json::json!(db.rotation(a.id));
+        let origins = db.origins(a.id).unwrap_or_default();
+        if !origins.is_empty() {
+            j["origins"] = serde_json::json!(origins);
+        }
         let chosen = paths.map(|p| crate::core::thumbs::artwork_path(&p.artwork, &a.uid)).filter(|p| p.is_file());
         if chosen.is_some() {
             j["thumb_custom"] = serde_json::json!(true);

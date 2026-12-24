@@ -21,12 +21,14 @@ import VirtualScroller from 'openvue/virtualscroller'
 //   `above`, when set, is where its bottom edge goes instead of its top at `y`, and `end` where its right edge goes instead of its left at `x`;
 //   with `ids` a click adds to or removes from those items at once;
 //   with `value`/`onToggle` it picks values for a filter (nothing is created): tag names, and folder names or, with `byId`/`byUid`, numeric ids or stable UUIDs.
+//   `lists` are another library's folders, tags and tag groups to pick among instead of the open one's.
 //   `onClose` runs once it closes or another takes its place.
 // Keep the last picker snapshot alive during its leave animation so its layout and rows do not collapse while fading out.
 const shown = shallowRef(null)
 const P = computed(() => S.picker || shown.value)
 const isTags = computed(() => P.value?.kind === 'tags')
 const forFilter = computed(() => !!P.value?.onToggle)
+const lists = computed(() => P.value?.lists || S.sidebar)
 const q = ref('')
 const input = ref()
 const root = ref()
@@ -44,7 +46,7 @@ const excluded = reactive(new Set())
 const cfg = computed(() => S.ui.picker)
 // what orders the rows, as it was when the picker opened: a pick moves nothing until it opens again
 const atOpen = shallowRef({ recentTags: [], recentFolders: [], checked: new Set(), excluded: new Set(), counts: new Map() })
-const freeze = () => (atOpen.value = { recentTags: [...recentOf('tags')], recentFolders: [...recentOf('folders')], checked: new Set(checked), excluded: new Set(excluded), counts: new Map(S.sidebar.tags.map((t) => [t.id, t.count])) })
+const freeze = () => (atOpen.value = { recentTags: [...recentOf('tags')], recentFolders: P.value?.lists ? [] : [...recentOf('folders')], checked: new Set(checked), excluded: new Set(excluded), counts: new Map(lists.value.tags.map((t) => [t.id, t.count])) })
 const wasChecked = (v) => checked.has(v) || atOpen.value.checked.has(v)
 
 // what the selected items already have
@@ -104,16 +106,16 @@ watch(() => S.picker, async (p, old) => {
 }, { immediate: true })
 
 // ---------------------------------------------------------------- tags
-const tagGroups = computed(() => S.sidebar.tagGroups)
+const tagGroups = computed(() => lists.value.tagGroups)
 const groupById = computed(() => new Map(tagGroups.value.map((g) => [g.id, g])))
 const groupCounts = computed(() => {
   const byGroup = new Map()
   let ungrouped = 0
-  for (const tag of S.sidebar.tags) {
+  for (const tag of lists.value.tags) {
     if (!tag.group_ids?.length) ungrouped++
     else for (const gid of tag.group_ids) byGroup.set(gid, (byGroup.get(gid) || 0) + 1)
   }
-  return { all: S.sidebar.tags.length, ungrouped, byGroup }
+  return { all: lists.value.tags.length, ungrouped, byGroup }
 })
 const groupCount = (id) => (id === 'none' ? groupCounts.value.ungrouped : id == null ? groupCounts.value.all : groupCounts.value.byGroup.get(id) || 0)
 const sideRows = computed(() => [
@@ -124,9 +126,9 @@ const sideRows = computed(() => [
 ])
 const sideCount = (g) => (g.id === 'selected' ? checked.size + excluded.size : groupCount(g.id))
 const tagsInGroup = computed(() => {
-  if (group.value == null || group.value === 'selected') return S.sidebar.tags
-  if (group.value === 'none') return S.sidebar.tags.filter((t) => !t.group_ids?.length)
-  return S.sidebar.tags.filter((t) => t.group_ids?.includes(group.value))
+  if (group.value == null || group.value === 'selected') return lists.value.tags
+  if (group.value === 'none') return lists.value.tags.filter((t) => !t.group_ids?.length)
+  return lists.value.tags.filter((t) => t.group_ids?.includes(group.value))
 })
 // Starred, Recent, then every group; each folds away.
 const tagSections = computed(() => {
@@ -170,7 +172,7 @@ const tagSections = computed(() => {
     if (l.length) out.push({ id: 'g' + g.id, name: group.value === g.id ? null : g.name, color: g.color, rows: l.map((t) => row(t, 'g')) })
   }
   const rest = take(pool)
-  const extra = forFilter.value && P.value?.onUntagged && group.value == null ? [{ type: 'untagged', key: 'untagged', name: t('tags.picker.untagged'), id: null, count: S.sidebar.counts?.untagged, section: 'o' }] : []
+  const extra = forFilter.value && P.value?.onUntagged && group.value == null ? [{ type: 'untagged', key: 'untagged', name: t('tags.picker.untagged'), id: null, count: lists.value.counts?.untagged, section: 'o' }] : []
   if (rest.length || extra.length) out.push({ id: 'others', name: out.length && group.value !== 'none' ? (tagGroups.value.length ? t('tags.picker.uncategorized') : t('tags.picker.others')) : null, rows: [...extra, ...rest.map((t) => row(t, 'o'))] })
   return out
 })
@@ -193,7 +195,7 @@ function setRule(v) {
 const untaggedOn = ref(null)
 
 // ---------------------------------------------------------------- folders
-const folders = computed(() => S.sidebar.folders)
+const folders = computed(() => lists.value.folders)
 const childrenOf = computed(() => {
   const m = new Map()
   for (const f of folders.value) {
@@ -246,7 +248,7 @@ const canCreate = computed(() => !((forFilter.value || P.value?.onPick) && !P.va
 const createRow = computed(() => {
   const term = q.value.trim()
   if (!term || !canCreate.value) return null
-  const list = isTags.value ? S.sidebar.tags : folders.value
+  const list = isTags.value ? lists.value.tags : folders.value
   if (list.some((x) => x.name.toLowerCase() === term.toLowerCase())) return null
   return { type: 'create', key: 'create', name: term }
 })

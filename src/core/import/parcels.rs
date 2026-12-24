@@ -234,6 +234,8 @@ pub struct Receive<'a> {
     /// The id the item gets.
     pub uid: &'a str,
     pub twin: Option<Twin>,
+    /// `Handed::into`
+    pub into: Option<&'a str>,
     /// The original is deleted next, so nothing of it may be lost.
     pub moving: bool,
     pub dropped: &'a [String],
@@ -250,6 +252,14 @@ pub fn receive(db: &mut Db, paths: &LibraryPaths, parcel: &Parcel, files: &[Path
         return kept("fields", lost);
     }
     let mut item = parcel.item_at(files);
+    if let Some(uid) = how.into {
+        let Some(folder) = db.folder_by_uid(uid)? else { return kept("folder", vec![]) };
+        let path = db.folder_path(folder)?;
+        if item.folders.is_empty() {
+            item.folders.push(vec![]);
+        }
+        item.folders.iter_mut().chain(item.members.iter_mut().flat_map(|m| &mut m.state.folders)).for_each(|f| drop(f.splice(0..0, path.iter().cloned())));
+    }
     if let Some(Twin::Same { id, .. }) = &how.twin {
         // the same picture is there, so its bytes may not have come
         let chosen = chosen_thumb(db, paths, *id)?;

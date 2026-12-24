@@ -359,7 +359,7 @@ function undo(message) {
           <span class="toast-job-sub">{{ carriedNow(carriedOf(message)) }}</span>
           <span class="mono toast-time">{{ carriedOf(message).done.toLocaleString() }}/{{ carriedOf(message).total.toLocaleString() }}<template v-if="!carriedOf(message).waiting"> ({{ fmtTime(since(carriedOf(message).at)) }})</template></span>
         </span>
-        <button v-if="!carriedOf(message).stopping" class="toast-action" v-tooltip.top="$t('library.transfer.stop')" :aria-label="$t('library.transfer.stop')" @click="stopCarrying(carriedOf(message).id)"><AppIcon name="x" :size="15" /></button>
+        <button v-if="!carriedOf(message).stopping" class="toast-action" v-tooltip.top="$t('library.transfer.stop')" :aria-label="$t('library.transfer.stop')" @click="stopCarrying(carriedOf(message))"><AppIcon name="x" :size="15" /></button>
       </template>
       <template v-else-if="message.id === LINK_ID">
         <AppIcon name="plug-connected-x" :size="18" class="toast-state" />

@@ -8,6 +8,7 @@ import { openPrefs, saveUi } from '../app/preferences.js'
 import { L, cycleLibrary, openLibraryAt, togglePhoneRail } from '../layout/arrangement.js'
 import { setScope, filterByTag } from '../library/navigation.js'
 import { keepEntry } from '../library/offline.js'
+import { autoTransferEntry } from '../library/autoTransfer.js'
 import { edit, isFavorite, toggleFavorite, reorderFavorites } from '../library/edits.js'
 import { run, toast } from '../app/notify.js'
 import { addLocation, deleteLibrary, openLibrary, openLibraryFolder, refreshLibraries, relocateRoot, addPaths, addPicked } from '../library/lifecycle.js'
@@ -268,6 +269,7 @@ function smartRowItems(sf) {
     { label: t('sidebar.menu.rename'), icon: 'cursor-text', visible: !many, command: () => (renaming.value = { id: sf.id, name: sf.name }) },
     { label: t('sidebar.menu.autoTag'), icon: 'tag', shortcut: shortcutLabel(S.ui.keys, 'folder.defaultTags'), visible: !many, command: () => (S.dialogs.autoTag = { kind: 'smart', id: sf.id, name: sf.name, tags: [...(sf.auto_tags || [])] }) },
     { label: t('sidebar.menu.changeIcon'), icon: 'icons', visible: !many, command: () => (S.dialogs.icon = { kind: 'smart', id: sf.id, current: sf.icon }) },
+    autoTransferEntry('smart', sf, many),
     keepEntry(ids.map((id) => ({ kind: 'smart', uid: S.sidebar.smart.find((x) => x.id === id)?.uid })).filter((c) => c.uid), many ? null : sf.name),
     { separator: true },
     { label: many ? t('sidebar.menu.deleteSmarts', { count: ids.length }) : smartKids(sf.id).length ? t('sidebar.menu.deleteWithSubfolders') : t('sidebar.menu.delete'), icon: 'trash', danger: true, shortcut: 'Delete', command: () => deleteSide('smart', ids) },
@@ -447,7 +449,7 @@ function dragRoot(e, r) {
 const pinItem = (kind, id) => ({ label: isFavorite(kind, id) ? t('sidebar.menu.unpin') : t('sidebar.menu.pin'), icon: isFavorite(kind, id) ? 'pinned-off' : 'pin', command: () => toggleFavorite(kind, id) })
 function rootRowItems(r) {
   const ids = sideTargets('root', r.id)
-  if (!S.can.manage) return ids.length > 1 ? [] : [pinItem('root', r.id)]
+  if (!S.can.manage) return ids.length > 1 ? [] : [pinItem('root', r.id), autoTransferEntry('location', r)]
   if (ids.length > 1) return [{ label: t('sidebar.menu.removeLocations', { count: ids.length }), icon: 'trash', danger: true, shortcut: 'Delete', command: () => deleteSide('root', ids) }]
   return [
     { label: t('sidebar.menu.rescan'), icon: 'refresh', command: () => run('location.rescan', { id: r.id }) },
@@ -458,6 +460,7 @@ function rootRowItems(r) {
     pinItem('root', r.id),
     { label: r.watch ? t('sidebar.menu.unwatch') : t('sidebar.menu.watch'), icon: r.watch ? 'eye-off' : 'eye', command: () => run('root_op', { op: 'watch', id: r.id, flag: !r.watch }) },
     { label: t('sidebar.menu.autoTag'), icon: 'tag', shortcut: shortcutLabel(S.ui.keys, 'folder.defaultTags'), command: () => (S.dialogs.autoTag = { kind: 'root', id: r.id, name: r.label, tags: [...(r.auto_tags || [])] }) },
+    autoTransferEntry('location', r),
     {
       label: t('sidebar.menu.filesHere'), icon: r.access === 'read_only' ? 'lock' : r.access === 'organize' ? 'folders' : 'pencil',
       items: [['read_only', 'lock'], ['full', 'pencil'], ['organize', 'folders']].map(([v, icon]) => ({ label: t(`sidebar.access.${v}`), icon, current: r.access === v, command: () => setLocationAccess(r.id, v) })),

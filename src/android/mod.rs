@@ -152,6 +152,7 @@ fn run() {
             libraries::network_save,
             copies::network_copy,
             transfers::network_transfer,
+            transfers::auto_transfer,
             storage::storage_access,
             storage::storage_folders,
             storage::pick,

@@ -555,7 +555,7 @@ pub(super) fn resolve_transfer_target(c: &Ctx, to: &str) -> Result<PathBuf, ApiE
 pub(super) fn send_over_network(c: &Ctx, to: PathBuf, items: Option<Vec<AssetId>>, folders: &[i64], drop_fields: Vec<String>, moving: bool) -> ApiResult {
     let (items, folders) = read(c.host, |db| Ok((items.map(|ids| uids(db, &ids)).transpose()?, folder_uids(db, folders)?)))?;
     let from = c.host.library().ok_or_else(|| ApiError::new("library_closed", "The library closed"))?;
-    let got = carrier::carry(carrier::Asked { from, to, items, folders, into: vec![], moving, drop_fields })?;
+    let got = carrier::carry(carrier::Asked { from, to, items, folders, into: None, moving, drop_fields, by_itself: None })?;
     let kept = got["kept"].as_array().cloned().unwrap_or_default();
     if got["count"] == 0 && !kept.is_empty() && kept.iter().all(|k| k["reason"] == "failed") {
         return Err(ApiError { code: "failed".into(), message: kept[0]["error"].as_str().unwrap_or_default().into(), said: serde_json::from_value(kept[0]["said"].clone()).unwrap_or_default() });

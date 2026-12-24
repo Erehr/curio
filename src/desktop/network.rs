@@ -16,7 +16,7 @@ use crate::core::remote::computers::{self, ask, Change, Problems};
 use crate::core::remote::copies::Asked;
 use crate::core::remote::kept::Chosen;
 use crate::core::remote::network::{self, Computer, Place};
-use crate::core::remote::{carrier, router};
+use crate::core::remote::{auto_transfer, carrier, router};
 use crate::core::system::{app_dirs, clipboard};
 use crate::desktop::api_host::AppHost;
 use crate::desktop::app_windows::open_item_page;
@@ -237,6 +237,12 @@ pub(super) fn keep_copies(app: &tauri::AppHandle) {
 #[tauri::command]
 pub(super) async fn network_transfer(op: String, what: Option<carrier::Asked>, id: Option<String>) -> Result<Value, ApiError> {
     carrier::asked(&op, what, id).await
+}
+
+/// The Auto-Transfers of this computer (`auto_transfer::asked`).
+#[tauri::command]
+pub(super) async fn auto_transfer(what: auto_transfer::Asked) -> Result<Value, ApiError> {
+    auto_transfer::asked(what).await
 }
 
 /// Lets transfers reach this computer's libraries, and tells the windows how far they are.

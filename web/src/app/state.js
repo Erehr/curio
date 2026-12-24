@@ -145,7 +145,7 @@ export const S = reactive({
   copiedTags: null,
   // this window kept above the others
   onTop: false,
-  dialogs: { prefs: false, prefsTab: 'general', smart: null, libName: null, share: null, network: false, scan: null, offline: null, name: null, icon: null, confirm: null, choice: null, autoTag: null, action: null, examplePlugin: null },
+  dialogs: { prefs: false, prefsTab: 'general', smart: null, libName: null, share: null, network: false, autoTransfer: null, scan: null, offline: null, name: null, icon: null, confirm: null, choice: null, autoTag: null, action: null, examplePlugin: null },
   // what F2 should start renaming in the sidebar or tag manager
   renameSide: null,
   // bumped when the list of libraries changed outside a library list

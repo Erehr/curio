@@ -24,7 +24,9 @@ use crate::core::import::parcels::{Content, Listed, ListedFolder, Parcel};
 use crate::core::import::transfer::TransferFolder;
 use crate::core::library::instance;
 use crate::core::model::{now_ms, uid_bytes};
+use crate::core::remote::auto_transfer;
 use crate::core::remote::client::{runtime, Link};
+use crate::core::remote::keeper;
 use crate::core::remote::network::{self, Place};
 use crate::core::remote::pushing::{passes, pause, push, refused, Source, Stop};
 use crate::core::remote::transfers::{Folder, Moved, Was};
@@ -41,6 +43,8 @@ const TAKEN_AT_ONCE: usize = 50;
 const TAKEN_EVERY: Duration = Duration::from_secs(2);
 /// How long a caller waits for a transfer that gets no further.
 const PATIENCE: Duration = Duration::from_secs(60);
+/// How often one that waits for a network that costs nothing looks for it.
+const COSTS: Duration = Duration::from_secs(3);
 /// Folders are sent together up to this size.
 const FOLDERS_AT_ONCE: usize = 4 << 20;
 
@@ -60,6 +64,10 @@ pub(super) trait Hears: Sync {
     fn stopped(&self) -> bool {
         false
     }
+    /// Whether it may go on now.
+    fn may(&self) -> Result<(), ApiError> {
+        Ok(())
+    }
 }
 
 pub(super) struct Unheard;
@@ -75,13 +83,38 @@ pub(super) struct Errand {
     becomes: String,
     /// The folders it goes with.
     folders: Vec<String>,
-    /// The folder there it goes to, by the names on the way; empty for none.
+    /// `Handed::into`
     #[serde(default)]
-    into: Vec<String>,
+    into: Option<String>,
+    #[serde(default)]
+    by_itself: Option<ByItself>,
     moving: bool,
     drop_fields: Vec<String>,
     /// `Handed::known`.
     known: i64,
+}
+
+/// What a transfer has that an entry of `auto_transfer` began.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub(crate) struct ByItself {
+    pub(super) entry: String,
+    /// `Entry::saved` then.
+    pub(super) saved: i64,
+    /// Added to what arrives.
+    pub(super) tags: Vec<String>,
+    /// Whether the folders assets are in come along.
+    pub(super) folders: bool,
+}
+
+impl ByItself {
+    /// The details of an asset of the library `from` as they are to arrive: it won't go back there by itself.
+    fn mark(&self, meta: &mut Value, from: &str) {
+        for (key, more) in [("tags", self.tags.as_slice()), ("origins", &[from.to_string()])] {
+            let mut list: Vec<Value> = meta[key].as_array().cloned().unwrap_or_default();
+            list.extend(more.iter().map(|m| json!(m)));
+            meta[key] = json!(list);
+        }
+    }
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -109,7 +142,7 @@ impl Left {
     }
 }
 
-fn said(code: &str, id: &str, args: Value, text: String) -> ApiError {
+pub(super) fn said(code: &str, id: &str, args: Value, text: String) -> ApiError {
     ApiError::said(code, Said::new(id, args, text))
 }
 
@@ -132,7 +165,7 @@ impl Library {
     }
 
     /// Asks one of its `transfer/` routes.
-    async fn ask(&self, method: Method, path: &str, body: Option<Value>) -> Result<Value, Stop> {
+    pub(super) async fn ask(&self, method: Method, path: &str, body: Option<Value>) -> Result<Value, Stop> {
         let name = self.link.name();
         let old = |e: ApiError| if e.code == "missing" { said("version", "errors.transfer.updateThere", json!({"computer": name}), format!("{name} has an older Curio. Update Curio there to copy or move assets to or from its libraries.")) } else { e };
         let got = self.link.whole(method, &format!("{}/transfer/{path}", self.base()), body).await.map_err(|e| waits(old(e)))?;
@@ -141,6 +174,19 @@ impl Library {
             Some(e) => Err(waits(serde_json::from_value(e).unwrap_or_else(|e| e.to_string().into()))),
             None => Ok(answer),
         }
+    }
+
+    /// How it stands before anything comes to it (`transfers::folders`), with the name of the folder `into`, which has to be there.
+    pub(super) async fn ready(&self, into: Option<&str>) -> Result<Value, Stop> {
+        let there = self.ask(Method::POST, &into.map_or("folders".into(), |f| format!("folders?into={f}")), Some(json!([]))).await?;
+        if into.is_some() && !there["into"].is_string() { Err(Stop::Final(no_folder())) } else { Ok(there) }
+    }
+
+    /// The lists of its sidebar, and its id.
+    pub(super) async fn sidebar(&self) -> Result<Value, Stop> {
+        let mut side = self.link.answer(Method::POST, &format!("{}/call/sidebar", self.base()), Some(json!({}))).await.map_err(waits)?;
+        side["id"] = json!(self.id);
+        Ok(side)
     }
 
     /// Bytes of one of its files.
@@ -168,6 +214,7 @@ impl<H: Hears> Source for Files<'_, H> {
     }
 
     async fn read(&self, from: u64, to: u64) -> Result<Bytes, Stop> {
+        self.hears.may().map_err(Stop::Again)?;
         let mut out = Vec::with_capacity((to - from) as usize);
         let mut began = 0;
         for (n, c) in self.files.iter().enumerate() {
@@ -196,14 +243,15 @@ impl<H: Hears> Source for Files<'_, H> {
 /// Brings one item to another library. Asked again after it was cut short it goes on, or finds the item there.
 pub(super) async fn bring(from: &Library, to: &Library, errand: &Errand, hears: &impl Hears) -> Result<Came, Stop> {
     for _ in 0..PACKED {
-        let parcel = from.ask(Method::POST, &format!("item/{}", errand.uid), Some(json!({"folders": errand.folders}))).await?;
+        let all = errand.by_itself.as_ref().is_some_and(|b| b.folders);
+        let parcel = from.ask(Method::POST, &format!("item/{}", errand.uid), Some(json!({"folders": errand.folders, "all": all}))).await?;
         let mut parcel: Parcel = serde_json::from_value(parcel).map_err(|e| Stop::Final(e.to_string().into()))?;
-        if !errand.into.is_empty() {
-            parcel.item.folders = vec![errand.into.clone()];
+        if let Some(b) = &errand.by_itself {
+            b.mark(&mut parcel.item.meta, &from.id);
         }
         let source = Files { from, uid: &errand.uid, files: &parcel.files, hears };
         hears.weighs(source.size());
-        let handed = json!({"id": errand.becomes, "parcel": parcel, "moving": errand.moving, "dropFields": errand.drop_fields, "known": errand.known});
+        let handed = json!({"id": errand.becomes, "parcel": parcel, "moving": errand.moving, "dropFields": errand.drop_fields, "known": errand.known, "into": errand.into});
         let what = json!({"key": errand.becomes, "name": parcel.item.name, "size": source.size(), "handed": handed});
         let begun = to.link.ask_with(Method::POST, &format!("{}/uploads", to.base()), &[("content-type", "application/json".into())], what).await.map_err(waits)?;
         let at = match begun {
@@ -223,6 +271,7 @@ pub(super) async fn bring(from: &Library, to: &Library, errand: &Errand, hears: 
             Some("added") => {}
             // its files weren't what they were to be
             Some("kept") if at["kept"]["reason"] == "changed" => {}
+            Some("kept") if at["kept"]["reason"] == "folder" => return Err(Stop::Final(no_folder())),
             Some("kept") => {
                 let fields = serde_json::from_value(at["kept"]["fields"].clone()).unwrap_or_default();
                 return Ok(Came::Left(Left { reason: at["kept"]["reason"].as_str().unwrap_or("failed").into(), fields, error: None }));
@@ -232,6 +281,10 @@ pub(super) async fn bring(from: &Library, to: &Library, errand: &Errand, hears: 
         }
     }
     Ok(Came::Left(Left::failed(changing())))
+}
+
+fn no_folder() -> ApiError {
+    said("no_folder", "errors.transfer.noFolder", Value::Null, "The folder it was to go to is no longer there".into())
 }
 
 fn no_space() -> ApiError {
@@ -260,13 +313,16 @@ pub(crate) struct Asked {
     pub(crate) items: Option<Vec<String>>,
     #[serde(default)]
     pub(crate) folders: Vec<String>,
-    /// A folder there for items alone, by the names on the way.
+    /// A folder there, by its uid.
     #[serde(default)]
-    pub(crate) into: Vec<String>,
+    pub(crate) into: Option<String>,
     #[serde(default)]
     pub(crate) moving: bool,
     #[serde(default)]
     pub(crate) drop_fields: Vec<String>,
+    /// For no window to say.
+    #[serde(skip)]
+    pub(crate) by_itself: Option<ByItself>,
 }
 
 /// `<id>.json`.
@@ -280,7 +336,10 @@ struct Order {
     /// The folders chosen, and those with all below them.
     roots: Vec<String>,
     folders: Vec<ListedFolder>,
-    into: Vec<String>,
+    #[serde(default)]
+    into: Option<String>,
+    #[serde(default)]
+    by_itself: Option<ByItself>,
     items: Vec<Listed>,
     at: i64,
 }
@@ -305,7 +364,7 @@ enum Line {
 
 /// What became of an item so far.
 #[derive(Clone)]
-enum End {
+pub(super) enum End {
     Arrived(String),
     Gone,
     Left(Left),
@@ -346,8 +405,8 @@ struct Now {
     waiting: Option<(ApiError, Instant)>,
 }
 
-struct Run {
-    id: String,
+pub(super) struct Run {
+    pub(super) id: String,
     order: Order,
     log: Mutex<File>,
     told: Mutex<Told>,
@@ -378,12 +437,12 @@ enum Step {
 }
 
 /// Another computer won't answer otherwise until the person does something.
-fn ends_all(code: &str) -> bool {
-    matches!(code, "sign_in" | "not_shared" | "version" | "not_listed" | "no_space_at_all")
+pub(super) fn ends_all(code: &str) -> bool {
+    matches!(code, "sign_in" | "not_shared" | "version" | "not_listed" | "no_folder" | "no_space_at_all")
 }
 
 /// The library at a folder of the list.
-async fn open(path: &Path) -> Result<Library, Stop> {
+pub(super) async fn open(path: &Path) -> Result<Library, Stop> {
     if let Some(place) = Place::of(path) {
         let computer = network::load().there(&place).cloned().map_err(|e| Stop::Final(ApiError::new("not_listed", e)))?;
         return Ok(Library::new(Link::new(&computer), place.library));
@@ -399,7 +458,7 @@ fn same_computer(from: &Path, to: &Path) -> bool {
     Place::of(from).zip(Place::of(to)).is_some_and(|(a, b)| a.computer == b.computer)
 }
 
-fn failure(stop: Stop) -> ApiError {
+pub(super) fn failure(stop: Stop) -> ApiError {
     match stop {
         Stop::Again(e) | Stop::Final(e) => e,
         Stop::Dropped => "The transfer was stopped".into(),
@@ -411,32 +470,35 @@ pub(crate) async fn start(asked: Asked) -> Result<String, ApiError> {
     if same_path(&asked.from, &asked.to) {
         return Err(said("bad_request", "errors.library.alreadyThere", Value::Null, "The items are already in that library".into()));
     }
-    let going = async move {
-        let (from, to) = (open(&asked.from).await?, open(&asked.to).await?);
-        let list = from.ask(Method::POST, "list", Some(json!({"items": asked.items, "folders": asked.folders}))).await?;
-        let read = |e: serde_json::Error| Stop::Final(e.to_string().into());
-        let (items, folders): (Vec<Listed>, Vec<ListedFolder>) = (serde_json::from_value(list["items"].clone()).map_err(read)?, serde_json::from_value(list["folders"].clone()).map_err(read)?);
-        if items.is_empty() && folders.is_empty() && asked.items.is_some_and(|i| !i.is_empty()) {
-            return Err(Stop::Final(said("not_found", "errors.transfer.gone", Value::Null, "The asset is no longer there".into())));
-        }
-        // asked now, so that one that can't take anything says so at once
-        let there = to.ask(Method::POST, "folders", Some(json!([]))).await?;
-        let order = Order { from: asked.from, to: asked.to, moving: asked.moving, drop_fields: asked.drop_fields, roots: asked.folders, folders, into: asked.into, items, at: now_ms() };
-        let run = Run::new(order).map_err(|e| Stop::Final(format!("The transfer can't be noted: {e}").into()))?;
-        run.note(Line::Folders { made: 0, known: there["known"].as_i64().unwrap_or(0) });
-        let id = run.id.clone();
-        RUNS.lock().push(run.clone());
-        tokio::spawn(run.go());
-        Ok(id)
-    };
-    runtime().spawn(going).await.map_err(|e| ApiError::from(e.to_string()))?.map_err(failure)
+    runtime().spawn(begin(asked)).await.map_err(|e| ApiError::from(e.to_string()))?.map_err(failure)
 }
 
-/// Goes on with the transfers no process has any more. Called now and then by every process that stays.
+/// The same on the network's own runtime, saying what may pass by itself.
+pub(super) async fn begin(asked: Asked) -> Result<String, Stop> {
+    let (from, to) = (open(&asked.from).await?, open(&asked.to).await?);
+    let list = from.ask(Method::POST, "list", Some(json!({"items": asked.items, "folders": asked.folders}))).await?;
+    let read = |e: serde_json::Error| Stop::Final(e.to_string().into());
+    let (items, folders): (Vec<Listed>, Vec<ListedFolder>) = (serde_json::from_value(list["items"].clone()).map_err(read)?, serde_json::from_value(list["folders"].clone()).map_err(read)?);
+    if items.is_empty() && folders.is_empty() && asked.items.is_some_and(|i| !i.is_empty()) {
+        return Err(Stop::Final(said("not_found", "errors.transfer.gone", Value::Null, "The asset is no longer there".into())));
+    }
+    // asked now, so that one that can't take anything says so at once
+    let there = to.ready(asked.into.as_deref()).await?;
+    let order = Order { from: asked.from, to: asked.to, moving: asked.moving, drop_fields: asked.drop_fields, roots: asked.folders, folders, into: asked.into, by_itself: asked.by_itself, items, at: now_ms() };
+    let run = Run::new(order).map_err(|e| Stop::Final(format!("The transfer can't be noted: {e}").into()))?;
+    run.note(Line::Folders { made: 0, known: there["known"].as_i64().unwrap_or(0) });
+    let id = run.id.clone();
+    RUNS.lock().push(run.clone());
+    tokio::spawn(run.go());
+    Ok(id)
+}
+
+/// Goes on with the transfers no process has any more, and begins those that begin by themselves. Called every few seconds by every process that stays.
 pub(crate) fn go_on() {
     if HERE.get().is_none() {
         return;
     }
+    auto_transfer::go_on();
     for e in std::fs::read_dir(folder()).into_iter().flatten().flatten() {
         let path = e.path();
         let id = filesystem::stem_of(&path);
@@ -481,7 +543,9 @@ pub(crate) async fn asked(op: &str, what: Option<Asked>, id: Option<String>) -> 
         "start" => return Ok(json!(start(what.ok_or("Nothing to copy was named")?).await?)),
         "list" => {}
         "stop" => stop(&id),
-        "seen" => seen(&id),
+        // what became of one that began by itself is for `auto_transfer` to note
+        "seen" if by_themselves().iter().all(|(_, r)| r.id != id) => seen(&id),
+        "seen" => {}
         other => return Err(format!("unknown transfer op {other}").into()),
     }
     Ok(state())
@@ -492,12 +556,18 @@ pub(crate) fn state() -> Value {
     RUNS.lock().iter().map(|r| r.state()).collect()
 }
 
-/// Stops a transfer. What arrived stays there, the rest stays here.
+/// The transfers of this process that entries of `auto_transfer` began, each with its entry's id.
+pub(super) fn by_themselves() -> Vec<(String, Arc<Run>)> {
+    RUNS.lock().iter().filter_map(|r| Some((r.order.by_itself.as_ref()?.entry.clone(), r.clone()))).collect()
+}
+
+/// Stops a transfer. What arrived stays there, the rest stays here. One that began by itself would begin again, so its entry is turned off.
 pub(crate) fn stop(id: &str) {
-    if let Some(run) = RUNS.lock().iter().find(|r| r.id == id) {
-        run.stop.cancel();
-        rest::stir();
+    let Some(run) = RUNS.lock().iter().find(|r| r.id == id).cloned() else { return };
+    if let Some(b) = &run.order.by_itself {
+        auto_transfer::turn_off(&b.entry);
     }
+    run.halt();
 }
 
 /// The person was told what became of an ended transfer.
@@ -546,11 +616,70 @@ impl Run {
     fn again(id: &str) -> Option<Arc<Run>> {
         let lock = Run::lock(id)?;
         let order: Order = serde_json::from_slice(&std::fs::read(folder().join(format!("{id}.json"))).ok()?).ok()?;
+        if order.by_itself.is_some() && !auto_transfer::runs_here() {
+            return None;
+        }
+        let on = match &order.by_itself {
+            Some(b) => auto_transfer::is_on(&b.entry).ok()?,
+            None => true,
+        };
         let mut told = Told::default();
-        // a last line cut short is as if it had not been written
-        let text = std::fs::read(folder().join(format!("{id}.log"))).unwrap_or_default();
+        // a last line cut short is as if it had not been written; one that can't be read now has it go on later
+        let text = filesystem::read_if_there(&folder().join(format!("{id}.log"))).ok()?;
         text.split(|b| *b == b'\n').filter_map(|l| serde_json::from_slice(l).ok()).for_each(|l| told.hear(l));
+        told.stopped |= !on;
         Run::with(id.into(), order, told, lock).ok()
+    }
+
+    pub(super) fn halt(&self) {
+        if !self.stop.is_cancelled() {
+            self.note(Line::Stopped);
+            self.stop.cancel();
+            rest::stir();
+        }
+    }
+
+    pub(super) fn is_over(&self) -> bool {
+        self.told.lock().over
+    }
+
+    /// Whether it ever came to its items: both libraries answered.
+    pub(super) fn got_to_items(&self) -> bool {
+        self.told.lock().ready
+    }
+
+    /// Whether its entry was another then.
+    pub(super) fn began_before(&self, saved: i64) -> bool {
+        self.order.by_itself.as_ref().is_some_and(|b| b.saved != saved)
+    }
+
+    pub(super) fn goes_to(&self, library: &Path) -> bool {
+        same_path(&self.order.to, library)
+    }
+
+    /// The uid, name and end of each of its items, None for one it didn't get to.
+    pub(super) fn ends(&self) -> Vec<(String, String, Option<End>)> {
+        let told = self.told.lock();
+        self.order.items.iter().enumerate().map(|(n, i)| (i.uid.clone(), i.name.clone(), told.ends.get(&n).cloned())).collect()
+    }
+
+    /// How many of its items are through, of how many, and why nothing moves.
+    pub(super) fn progress(&self) -> (usize, usize, Option<ApiError>) {
+        (self.told.lock().ends.len(), self.order.items.len(), self.now.lock().waiting.as_ref().map(|w| w.0.clone()))
+    }
+
+    /// Whether one that began by itself may go on: it doesn't cost the person anything they didn't allow. One begun by hand they wanted now.
+    fn may(&self) -> Result<(), ApiError> {
+        if self.order.by_itself.is_some() && costs(&self.order.from, &self.order.to) { Err(metered()) } else { Ok(()) }
+    }
+
+    /// Nothing moves, for this reason.
+    fn waits_for(&self, e: ApiError) {
+        let mut now = self.now.lock();
+        let since = now.waiting.take().map_or_else(Instant::now, |w| w.1);
+        now.waiting = Some((e, since));
+        drop(now);
+        CHANGED.notify_one();
     }
 
     /// Written first, so that a process that goes on with it knows.
@@ -624,6 +753,15 @@ impl Run {
                 let stop = self.stop.clone();
                 let _ = tokio::task::spawn_blocking(move || rest::wait(|| stop.is_cancelled())).await;
             }
+            // originals cost next to nothing, and are there twice until then
+            if let (Err(e), false) = (self.may(), self.stop.is_cancelled() || matches!(step, Step::Originals(_))) {
+                self.waits_for(e);
+                tokio::select! {
+                    _ = tokio::time::sleep(COSTS) => {}
+                    _ = self.stop.cancelled() => {}
+                }
+                continue;
+            }
             let why = match self.take(&step).await {
                 Ok(()) => {
                     // originals say nothing of the way to the other library
@@ -643,11 +781,8 @@ impl Run {
                 Stop::Again(e) => {
                     *self.open.lock() = Default::default();
                     if e.code != "changed" {
-                        let mut now = self.now.lock();
-                        let since = now.waiting.take().map_or_else(Instant::now, |w| w.1);
-                        now.waiting = Some((e, since));
+                        self.waits_for(e);
                     }
-                    CHANGED.notify_one();
                     tokio::select! {
                         _ = tokio::time::sleep(pause(tries)) => {}
                         _ = self.stop.cancelled() => {}
@@ -729,7 +864,7 @@ impl Run {
             }
             Step::Item(n) => {
                 let known = self.told.lock().known.unwrap_or(0);
-                let errand = Errand { uid: o.items[*n].uid.clone(), becomes: self.becomes(*n), folders: o.roots.clone(), into: o.into.clone(), moving: o.moving, drop_fields: o.drop_fields.clone(), known };
+                let errand = Errand { uid: o.items[*n].uid.clone(), becomes: self.becomes(*n), folders: o.roots.clone(), into: o.into.clone(), by_itself: o.by_itself.clone(), moving: o.moving, drop_fields: o.drop_fields.clone(), known };
                 self.now.lock().going.insert(*n, (o.items[*n].size, 0));
                 let (from, to) = (self.from().await?, self.to().await?);
                 if o.items[*n].size >= LARGE && to.ask(Method::POST, "folders", Some(json!([]))).await?["free"].as_u64().is_some_and(|free| free < o.items[*n].size) {
@@ -770,7 +905,7 @@ impl Run {
         let going: u64 = now.going.iter().map(|(n, (all, sent))| (o.items[*n].size as f64 * (*sent as f64 / (*all).max(1) as f64)) as u64).sum();
         let first = now.going.keys().min().map(|n| o.items[*n].name.clone());
         let (total, bytes) = (o.items.len(), o.items.iter().map(|i| i.size).sum::<u64>());
-        let mut v = json!({"id": self.id, "from": o.from, "fromName": from, "to": o.to, "toName": to, "computer": computer, "moving": o.moving, "total": total, "done": told.ends.len(), "bytes": bytes, "sent": done + going, "name": first, "waiting": now.waiting.as_ref().map(|w| &w.0), "at": o.at, "stopping": self.stop.is_cancelled()});
+        let mut v = json!({"id": self.id, "from": o.from, "fromName": from, "to": o.to, "toName": to, "computer": computer, "moving": o.moving, "total": total, "done": told.ends.len(), "bytes": bytes, "sent": done + going, "name": first, "waiting": now.waiting.as_ref().map(|w| &w.0), "at": o.at, "stopping": self.stop.is_cancelled(), "entry": o.by_itself.as_ref().map(|b| &b.entry)});
         let over = told.over;
         drop((told, now));
         if over {
@@ -829,10 +964,23 @@ impl Hears for Following<'_> {
     fn stopped(&self) -> bool {
         self.run.stop.is_cancelled()
     }
+
+    fn may(&self) -> Result<(), ApiError> {
+        self.run.may()
+    }
+}
+
+/// Whether what goes from one library to the other costs something now (`keeper::waits`), which it doesn't within this device or another computer.
+pub(super) fn costs(from: &Path, to: &Path) -> bool {
+    (Place::of(from).is_some() || Place::of(to).is_some()) && !same_computer(from, to) && keeper::waits()
+}
+
+pub(super) fn metered() -> ApiError {
+    said("metered", "errors.transfer.metered", Value::Null, "Waiting for Wi-Fi, since mobile data isn't used for this.".into())
 }
 
 /// A library's name in the list, and that of its computer when it is on another.
-fn named(path: &Path) -> (String, Option<String>) {
+pub(super) fn named(path: &Path) -> (String, Option<String>) {
     match Place::of(path) {
         Some(p) => {
             let n = network::load();

@@ -396,6 +396,7 @@ pub(super) fn scanner_loop(mut db: Db, rx: Receiver<ScanJob>, self_tx: Sender<Sc
         let Some(job) = job else { continue };
         ctx.cancel.store(false, Ordering::Relaxed);
         let asked = matches!(job, ScanJob::Run(_));
+        ctx.scanner_works.store(true, Ordering::Relaxed);
         let finished = guard("a background job", || match job {
             ScanJob::All => {
                 for r in db.roots().unwrap_or_default().into_iter().filter(|r| r.enabled && r.kind != RootKind::Unknown) {
@@ -509,6 +510,7 @@ pub(super) fn scanner_loop(mut db: Db, rx: Receiver<ScanJob>, self_tx: Sender<Sc
                 }
             }
         });
+        ctx.scanner_works.store(false, Ordering::Relaxed);
         if asked {
             ctx.asked.fetch_sub(1, Ordering::Relaxed);
         }

@@ -9,6 +9,7 @@ import { keepEntry } from '../library/offline.js'
 import { toast } from '../app/notify.js'
 import { saveUi } from '../app/preferences.js'
 import { exportFiles } from '../library/lifecycle.js'
+import { autoTransferEntry } from '../library/autoTransfer.js'
 import { toLibraries } from '../library/transfers.js'
 import { sideClick, sideSelected, sideCurrent, sideTargets, deleteSide, visibleFolderOrder, startNewFolder, finishNewFolder, newFolderListed, setAllFoldersOpen, moveFolders, folderInScope, sideScoped, hasSubfolders, LOOK_COLORS as COLORS, colorName, treeRowStyle, treeCaretLeft, treeGuides } from './sidebar.js'
 import { openPicker } from '../tags/tags.js'
@@ -107,6 +108,7 @@ async function ctx(e) {
     { label: t('sidebar.menu.exportFiles'), icon: 'upload', visible: S.can.files, command: async () => exportFiles(await allItems(ids)).catch(() => {}) },
     { label: t('sidebar.menu.copyTo'), icon: 'copy', visible: copyInto.length > 0, items: copyInto },
     { label: t('sidebar.menu.moveToLibrary'), icon: 'corner-up-right', visible: moveInto.length > 0, items: moveInto },
+    autoTransferEntry('folder', f, many),
     { separator: true },
     { label: t('sidebar.menu.subfolders'), icon: 'folders', visible: hasSubfolders(ids), checked: !!lay.subfolders, command: () => { lay.subfolders = !lay.subfolders; saveUi() } },
     { separator: true },

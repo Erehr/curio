@@ -369,8 +369,14 @@ fn neighbour_metadata(src: &Path) -> Option<serde_json::Value> {
     }))
 }
 
+/// The libraries an asset came from by itself, as they come with it.
+pub(super) fn origins(meta: &serde_json::Value) -> impl Iterator<Item = &str> {
+    meta["origins"].as_array().into_iter().flatten().filter_map(|l| l.as_str())
+}
+
 /// Apply tags, rating, notes, link and matching custom fields that came with a file.
 pub fn apply_incoming(db: &Db, id: AssetId, meta: &serde_json::Value) -> DbResult<()> {
+    db.add_origins(id, origins(meta))?;
     if let Some(list) = meta["tags"].as_array() {
         let names: Vec<String> = list.iter().filter_map(|t| t.as_str().map(String::from)).collect();
         if !names.is_empty() {

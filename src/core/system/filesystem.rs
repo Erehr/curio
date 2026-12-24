@@ -28,6 +28,14 @@ fn to_ms(t: std::io::Result<std::time::SystemTime>) -> Option<i64> {
         .map(|d| d.as_millis() as i64)
 }
 
+/// What a file has, nothing when there is none. One that is there and can't be read, as while another program has it open, is an error, which is not to be taken for a file that isn't there.
+pub fn read_if_there(path: &Path) -> std::io::Result<Vec<u8>> {
+    match fs::read(path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(vec![]),
+        got => got,
+    }
+}
+
 /// Writes a file whole or not at all: beside it first, then in its place, so another process starting at the same time never reads half of it.
 pub fn write_whole(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     if let Some(d) = path.parent() {

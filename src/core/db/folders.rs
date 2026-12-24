@@ -273,8 +273,12 @@ impl Db {
         Ok(trashed)
     }
 
+    pub fn folder_by_uid(&self, uid: &str) -> DbResult<Option<i64>> {
+        self.conn.query_row("SELECT id FROM folders WHERE uid = uid_bytes(?)", [uid], |r| r.get(0)).optional().map_err(e)
+    }
+
     /// Names from the top down to `folder`.
-    fn folder_path(&self, folder: i64) -> DbResult<Vec<String>> {
+    pub fn folder_path(&self, folder: i64) -> DbResult<Vec<String>> {
         let mut out = vec![];
         let mut at = Some(folder);
         while let Some(f) = at {

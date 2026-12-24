@@ -34,7 +34,7 @@ Curio journals every storage move in the database before touching files on disk:
 
 ## Between libraries
 
-Transfer assets between two Curio libraries in three ways:
+Transfer assets between two Curio libraries in three ways, or have new ones go by themselves with [Auto-Transfer](auto-transfer.md):
 
 1. **Context menu (no second window needed)**: Select assets (or right-click a folder in the sidebar) and choose **Copy to another library › `<Library>`** or **Move to another library › `<Library>`**. [Network libraries](#to-and-from-another-computer) are in the same list.
 2. **Drag and drop between windows**: Open both libraries side by side and drag assets from one window onto the other window or onto a sidebar folder.
@@ -114,4 +114,5 @@ Transfers run safety checks before modifying any files:
 - [Add and manage locations](locations.md): Configuring **Read**, **Edit** and **Full** access.
 - [Libraries in multiple windows](windows.md): Working with two library windows side by side.
 - [Other devices](sharing.md): Using libraries of another computer.
+- [Auto-Transfer](auto-transfer.md): New assets going to another library by themselves.
 - [Transfer, export and remove API](../../api/operations/item-lifecycle.md): `item.copyToLibrary`, `item.moveToLibrary`, `folder.copyToLibrary` and `folder.moveToLibrary`.

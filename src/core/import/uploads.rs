@@ -9,7 +9,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use parking_lot::{Mutex, MutexGuard};
-use rusqlite::OptionalExtension;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
@@ -71,6 +70,9 @@ pub struct Handed {
     /// The newest row this library had when the transfer began: an item up to it may be this one already.
     #[serde(default)]
     pub known: i64,
+    /// The folder here, by its uid, in which it goes or the folders it comes with.
+    #[serde(default)]
+    pub into: Option<String>,
 }
 
 impl Handed {
@@ -563,10 +565,12 @@ impl Uploads {
                 gone.drop_files(paths);
                 all.remove(&id);
             }
+            let kept = |reason: &str, fields| Some(Kept { index: 0, reason: reason.into(), fields, error: None });
             let lost = if h.moving { parcels::lost_fields(db, &h.parcel, &h.drop_fields) } else { vec![] };
-            if !lost.is_empty() {
+            let placeless = h.into.as_ref().is_some_and(|f| db.folder_by_uid(f).is_ok_and(|f| f.is_none()));
+            if let Some(kept) = if placeless { kept("folder", vec![]) } else if lost.is_empty() { None } else { kept("fields", lost) } {
                 let what = What { key: asked.key, name: asked.name, size: asked.size, modified: None, folder: None, path: vec![], on_clash: OnClash::Keep, skip_identical: false, parts: vec![] };
-                let up = Arc::new(Upload::new(id.clone(), what, None, Stage::Kept(Kept { index: 0, reason: "fields".into(), fields: lost, error: None })));
+                let up = Arc::new(Upload::new(id.clone(), what, None, Stage::Kept(kept)));
                 all.insert(id, up.clone());
                 return Ok(up);
             }
@@ -698,7 +702,7 @@ fn add_handed(db: &mut Db, ctx: &Ctx, up: &Upload, h: &Handed) -> DbResult<Chang
             let come = *up.come.lock();
             up.save(paths, come, list).map_err(|e| e.to_string())
         };
-        let how = Receive { uid: &up.id, twin, moving: h.moving, dropped: &h.drop_fields, style: ctx.settings.read().name_suffix, going: &going };
+        let how = Receive { uid: &up.id, twin, into: h.into.as_deref(), moving: h.moving, dropped: &h.drop_fields, style: ctx.settings.read().name_suffix, going: &going };
         parcels::receive(db, paths, &h.parcel, &up.files(paths), how)
     })();
     let uid = |id: AssetId| -> DbResult<String> { Ok(db.uids(&[id])?.into_iter().next().map(|u| u.1).unwrap_or_default()) };
@@ -794,7 +798,7 @@ fn import(db: &mut Db, ctx: &Ctx, up: &Upload) -> DbResult<(AssetId, Outcome)> {
     drop(f);
     // the library's top level where the folder was deleted meanwhile
     let folder: Option<i64> = match &what.folder {
-        Some(uid) => db.conn.query_row("SELECT id FROM folders WHERE uid = uid_bytes(?)", [uid], |r| r.get(0)).optional().map_err(|e| e.to_string())?,
+        Some(uid) => db.folder_by_uid(uid)?,
         None => None,
     };
     let folder = folder_chain(db, folder, what.path.iter().map(String::as_str), None)?;

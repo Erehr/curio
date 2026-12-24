@@ -10,6 +10,8 @@ const LINGER: Duration = Duration::from_secs(10);
 struct Now {
     /// None while the app is on show.
     rests_from: Option<Instant>,
+    /// How often it came on show.
+    shown: u64,
     /// How many are sending files the person shared with the app.
     sending: usize,
 }
@@ -20,13 +22,20 @@ impl Now {
     }
 }
 
-static NOW: Mutex<Now> = Mutex::new(Now { rests_from: None, sending: 0 });
+static NOW: Mutex<Now> = Mutex::new(Now { rests_from: None, shown: 0, sending: 0 });
 static CHANGED: Condvar = Condvar::new();
 
 /// The app is on show, or no longer.
 pub fn shown(shown: bool) {
-    NOW.lock().rests_from = (!shown).then(|| Instant::now() + LINGER);
+    let mut now = NOW.lock();
+    now.rests_from = (!shown).then(|| Instant::now() + LINGER);
+    now.shown += u64::from(shown);
     CHANGED.notify_all();
+}
+
+/// How often the app came on show, for what may have changed while it wasn't, however short that was.
+pub fn times_shown() -> u64 {
+    NOW.lock().shown
 }
 
 /// The process began without a window, as it does to send what was shared.

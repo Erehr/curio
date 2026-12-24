@@ -34,8 +34,8 @@ use crate::core::thumbs;
 type R<T> = Result<T, String>;
 
 /// How often a library is asked for changes while a window here is on it, and while none is. A large database is copied less often, so that keeping up never writes more than `PACE` bytes a second for long.
-const OPEN: Duration = Duration::from_secs(20);
-const CLOSED: Duration = Duration::from_secs(30 * 60);
+pub(super) const OPEN: Duration = Duration::from_secs(20);
+pub(super) const CLOSED: Duration = Duration::from_secs(30 * 60);
 const PACE: u64 = 1 << 20;
 /// How long after a computer wasn't found it is looked for again, at first and at most.
 const AGAIN: Duration = Duration::from_secs(5);
@@ -165,7 +165,7 @@ fn wanted_here(n: &Network) -> Vec<Place> {
 }
 
 /// Whether copies have to wait, as loading may cost something now and the person didn't allow that.
-fn waits() -> bool {
+pub(super) fn waits() -> bool {
     net::metered() && !network::load().mobile
 }
 
@@ -302,13 +302,18 @@ fn follow(place: &Place, stop: &AtomicBool) {
         let since = Instant::now();
         while !stop.load(Ordering::Relaxed) && asked(place) == copy.asked && waits() == copy.waits {
             // a window may open on the library, or leave it, meanwhile
-            let every = if instance::holder(&place.folder()).is_some() { OPEN.max(Duration::from_secs(copy.replica.state().map_or(0, |s| s.bytes) / PACE)) } else { CLOSED };
+            let every = if is_shown(place) { OPEN.max(Duration::from_secs(copy.replica.state().map_or(0, |s| s.bytes) / PACE)) } else { CLOSED };
             if since.elapsed() >= wait.min(every) {
                 break;
             }
             std::thread::sleep(Duration::from_secs(1).min(wait));
         }
     }
+}
+
+/// Whether a window here is on the library.
+pub(super) fn is_shown(place: &Place) -> bool {
+    instance::holder(&place.folder()).is_some()
 }
 
 fn asked(place: &Place) -> Option<Vec<u8>> {

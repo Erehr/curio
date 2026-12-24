@@ -527,6 +527,62 @@
       },
       "stopWatching": "停止监视"
     },
+    "autoTransfer": {
+      "title": "自动传输",
+      "add": "添加",
+      "new": "新建自动传输",
+      "edit": "编辑自动传输",
+      "delete": "删除",
+      "empty": "暂无内容。自动传输会自动将新项目从一个资料库复制或移动到另一个资料库，例如将手机中的照片传到电脑上的资料库。",
+      "oneLibrary": "自动传输需要列表中有第二个资料库。请从另一台电脑添加一个。",
+      "from": "来源",
+      "to": "目标",
+      "chooseLibrary": "选择资料库",
+      "what": {
+        "label": "传输内容",
+        "all": "所有项目",
+        "location": "位置",
+        "folder": "文件夹",
+        "smart": "智能文件夹",
+        "choose": "选择传输内容"
+      },
+      "how": "复制或移动",
+      "copy": "复制",
+      "move": "移动",
+      "moveHint": "另一个资料库收到完整的项目后，该项目会从原资料库中移除。位置中的文件会保留在磁盘上。",
+      "moveHintPhone": "另一个资料库收到完整的项目后，该项目会从原资料库中移除。设为“完全”的位置中的照片会移到手机的回收站，其他位置中的照片会留在原文件夹中。",
+      "moveHintNetwork": "另一个资料库收到完整的项目后，该项目会移到原资料库的回收站。",
+      "tags": "在目标中添加的标签",
+      "folders": "保留文件夹",
+      "foldersHint": "项目会放入目标中的同名文件夹，缺少的文件夹会自动创建。",
+      "old": "包括已有的项目",
+      "oldHint": "关闭时，仅传输从现在起添加的项目。",
+      "does": {
+        "old": "新项目和已有项目",
+        "new": "新项目",
+        "folders": "保留文件夹"
+      },
+      "never": "尚未传输任何内容。",
+      "last": "上次于 {date} 传输了 {count} 个项目。",
+      "going": "正在传输：{done}/{total}。",
+      "waiting": "{count} 个项目正在等待。",
+      "problem": "问题",
+      "on": "从 {from} 到 {to} 的自动传输",
+      "run": "立即运行",
+      "remove": {
+        "title": "删除此自动传输？",
+        "body": "新项目将不再从 {from} 传输到 {to}。已传输的项目会保留。"
+      },
+      "held": {
+        "fields": "{count} 个项目未传输，因为 {name} 没有与以下值匹配的字段：{fields}。",
+        "exists": "{count} 个项目未传输，因为 {name} 中已有相同文件，但详细信息不同。",
+        "changed": "{count} 个项目在传输过程中发生了更改。{name} 中的副本不包含这些更改。",
+        "failed": "无法传输 {count} 个项目：{error}",
+        "more": "以及另外 {count} 个",
+        "again": "重试",
+        "leave": "不传输"
+      }
+    },
     "controls": {
       "viewerSection": "查看器控件",
       "gridSection": "网格与鼠标操作",
@@ -1104,6 +1160,7 @@
       "storage": "存储",
       "backup": "备份",
       "autoimport": "自动导入",
+      "autotransfer": "自动传输",
       "grouping": "分组文件",
       "fields": "字段",
       "plugins": "插件",
@@ -1120,8 +1177,8 @@
     },
     "sharing": {
       "mobile": {
-        "label": "使用移动数据更新离线副本",
-        "hint": "关闭时，仅通过 Wi-Fi 更新副本和离线保留的文件。离线时所做的更改始终会发送。"
+        "label": "使用移动数据更新副本和自动传输",
+        "hint": "关闭时，仅通过 Wi-Fi 更新离线副本和运行自动传输。离线时所做的更改和手动开始的传输始终会使用移动数据。"
       },
       "others": {
         "title": "网络库",
@@ -2304,7 +2361,8 @@
       "stop": "停止",
       "stopping": "正在停止",
       "stoppedCopying": "已停止。{count} 个项目已复制到 {name}。",
-      "stoppedMoving": "已停止。{count} 个项目已移到 {name}，其余的留在原处。"
+      "stoppedMoving": "已停止。{count} 个项目已移到 {name}，其余的留在原处。",
+      "turnedOff": "此自动传输现已关闭。可在“设置”的“自动传输”中重新开启。"
     },
     "moveIn": {
       "title": "将 {count} 个文件移入资料库？",
@@ -2664,6 +2722,7 @@
       "moveTo": "移动到",
       "moveToTop": "移到顶端",
       "autoTag": "自动添加标签",
+      "autoTransfer": "设置自动传输",
       "orderFolders": "排列文件夹",
       "sortLevelAz": "当前层级，A 到 Z",
       "sortLevelZa": "当前层级，Z 到 A",
@@ -4220,11 +4279,22 @@
     "transfer": {
       "gone": "该项目已不在那里",
       "folderGone": "该文件夹已不在那里",
+      "noFolder": "要传输到的文件夹已不存在",
       "unreadable": "无法读取 {name}：{error}",
       "changing": "它在发送期间发生了更改",
       "noSpace": "目标资料库所在的驱动器没有足够的可用空间",
       "original": "已复制，但无法移除原件：{error}",
-      "updateThere": "{computer} 上的 Curio 版本较旧。请更新那里的 Curio，以便与它的库相互复制或移动项目。"
+      "updateThere": "{computer} 上的 Curio 版本较旧。请更新那里的 Curio，以便与它的库相互复制或移动项目。",
+      "metered": "正在等待 Wi-Fi，因为此操作不使用移动数据。"
+    },
+    "autoTransfer": {
+      "library": "“{name}”已不在你的资料库列表中。请重新添加或选择其他资料库。",
+      "folder": "文件夹“{name}”已不存在。请编辑此自动传输并选择其他文件夹。",
+      "location": "位置“{name}”已不存在。请编辑此自动传输并选择其他位置。",
+      "smart": "智能文件夹“{name}”已不存在。请编辑此自动传输并选择其他智能文件夹。",
+      "preparing": "Curio 首次浏览完该位置后开始。",
+      "same": "请选择两个不同的资料库。",
+      "incomplete": "请选择要传输的内容和目标资料库。"
     },
     "more": "（另有 {count} 项，详见 curio.log）",
     "plugins": {

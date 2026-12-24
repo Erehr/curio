@@ -75,7 +75,7 @@ Choose how Curio brings each file into managed storage:
 | **Copy, move originals to Recycle Bin** | Copies the file into the library, verifies the original did not change and the copy matches byte for byte, then sends the original to the OS Recycle Bin or Trash. |
 | **Copy, leave originals in place** | Copies the file and leaves the original untouched. Offered only to folders set to it in an earlier version. |
 
-To index files without moving or copying them, add the folder as a [Location](../libraries/locations.md) instead.
+To index files without moving or copying them, add the folder as a [Location](../libraries/locations.md) instead. To have new assets of one library go to another, or photos from a phone, use [Auto-Transfer](../libraries/auto-transfer.md).
 
 ## Schedule & import delay
 

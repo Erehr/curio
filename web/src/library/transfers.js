@@ -9,7 +9,7 @@ import { t } from '../shared/i18n.js'
 /** Entries for the libraries the open one's assets can go to, on this computer and others. */
 export const toLibraries = (send) => (S.can.transfer ? S.libraries.filter((l) => !l.current && l.exists) : []).map((l) => ({ label: l.name, icon: l.computer ? 'network' : 'books', count: l.computer?.name, command: () => send(l) }))
 
-const fieldName = (key) => S.sidebar.fields.find((f) => f.key === key)?.label || key
+export const fieldName = (key) => S.sidebar.fields.find((f) => f.key === key)?.label || key
 
 /** Says how a transfer to `lib` went; `left` counts what one that was stopped left out. Assets that `again`, when given, could move without some of their values are asked about, and only those are sent again, losing only the values named. */
 export function transferDone(lib, { count, kept, left = 0 }, move, again) {
@@ -49,15 +49,18 @@ export async function carry(lib, { ids = null, folders = [], move }) {
 
 /** Has assets of a library here, which its window handed over, brought into `folder` of the open one on another computer. */
 export function carryHere({ from, items }, folder) {
-  const into = []
-  for (let f = S.sidebar.folders.find((x) => x.id === folder); f; f = S.sidebar.folders.find((x) => x.id === f.parent_id)) into.unshift(f.name)
-  return begin({ from, to: S.libraries.find((l) => l.current)?.path, items, into })
+  return begin({ from, to: S.libraries.find((l) => l.current)?.path, items, into: S.sidebar.folders.find((f) => f.id === folder)?.uid })
 }
 
 const all = ref([])
-/** Those on their way. */
-export const carried = computed(() => all.value.filter((x) => !x.result))
-export const stopCarrying = (id) => transferOp('stop', { id }).catch(() => {})
+// what went by itself in less time isn't shown on its way
+const QUICK_MS = 2000
+/** Those on their way; of Auto-Transfers only what moves, as Settings says why others wait. */
+export const carried = computed(() => all.value.filter((x) => !x.result && (!x.entry || (!x.waiting && Date.now() - x.at > QUICK_MS))))
+export function stopCarrying(x) {
+  transferOp('stop', { id: x.id }).catch(() => {})
+  if (x.entry) toast(t('library.transfer.turnedOff'))
+}
 
 /** Follows them for the main window, and says once how each ended to a person who can see it. */
 export async function followTransfers() {
@@ -66,7 +69,7 @@ export async function followTransfers() {
   const told = new Set()
   document.addEventListener('visibilitychange', () => (seen.value = !document.hidden))
   await on('transfers', (now) => (all.value = now))
-  watch(() => seen.value && !S.dialogs.confirm && all.value.find((x) => x.result && !told.has(x.id)), (x) => {
+  watch(() => seen.value && !S.dialogs.confirm && all.value.find((x) => x.result && !x.entry && !told.has(x.id)), (x) => {
     if (!x) return
     told.add(x.id)
     transferOp('seen', { id: x.id }).catch(() => {})

@@ -63,6 +63,7 @@ impl RootAccess {
 #[derive(Clone, Debug, Serialize)]
 pub struct Root {
     pub id: i64,
+    pub uid: String,
     pub path: String,
     pub kind: RootKind,
     pub label: String,

@@ -1,0 +1,768 @@
+//! Auto-Transfer: new assets going from one library to another by themselves. An entry belongs to this device, which reaches both libraries, and is kept beside its other settings; neither library knows of it. What goes is a transfer of `carrier`, as one begun by hand.
+//! `auto-transfers.json` has the entries. In `auto-transfers/` are what became of the assets of each (`<id>.log`, `Line`), how it stands (`<id>.json`, `Status`), and in `sources/` a file for every library of this device that one sends from, which whoever has that library open changes when something changed in it (`changed`). One process runs all entries, the one that holds `lock`.
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::fs::File;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use axum::http::Method;
+use parking_lot::Mutex;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+
+use crate::core::api::ApiError;
+use crate::core::config::load_config;
+use crate::core::library::instance;
+use crate::core::model::{new_uid, now_ms, uid_bytes};
+use crate::core::remote::carrier::{self, said, ByItself, End, Left, Library, Run};
+use crate::core::remote::client::runtime;
+use crate::core::remote::keeper;
+use crate::core::remote::network::{self, Place};
+use crate::core::remote::pushing::Stop;
+use crate::core::remote::transfers::{self, Found, Wanted};
+use crate::core::system::{app_dirs, filesystem, logging, rest};
+
+type R<T> = Result<T, String>;
+
+/// How long a change waits for another process's.
+const WAIT: Duration = Duration::from_secs(10);
+/// New assets go once no more came for this long, so many make one transfer.
+const SETTLE: Duration = Duration::from_secs(5);
+/// They go without that after so long, or this long while an import or a scan still goes on.
+const UNSETTLED: Duration = Duration::from_secs(60);
+const IMPORTING: Duration = Duration::from_secs(600);
+/// How long after a library couldn't be reached it is tried again, with new assets waiting and without, and after something only the person can change.
+const AWAY: Duration = Duration::from_secs(30);
+const NOTHING_WAITS: Duration = Duration::from_secs(300);
+const TROUBLE: Duration = Duration::from_secs(120);
+/// How many names are told of assets that wait for an answer.
+const NAMES: usize = 5;
+
+// ---------------------------------------------------------------- entries
+
+/// What of a library goes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(super) enum Kind {
+    #[default]
+    All,
+    /// With its subfolders.
+    Folder,
+    Location,
+    Smart,
+}
+
+/// A library by its id, as the list of libraries here has it.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct Side {
+    /// The computer it is on, None for this device.
+    computer: Option<String>,
+    library: String,
+    /// Names are as they were last heard, for when nobody can be asked.
+    name: String,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct Part {
+    kind: Kind,
+    uid: Option<String>,
+    name: String,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub(crate) struct Entry {
+    id: String,
+    on: bool,
+    from: Side,
+    what: Part,
+    to: Side,
+    /// The folder there, by its uid.
+    into: Option<Part>,
+    moving: bool,
+    tags: Vec<String>,
+    /// Whether the folders assets are in come along.
+    folders: bool,
+    /// Whether what is there already goes too.
+    old: bool,
+    /// What was there before then is that.
+    since: i64,
+    /// When it was last changed, and when the person last had it run.
+    saved: i64,
+    asked: i64,
+    /// What a newer Curio wrote.
+    #[serde(flatten)]
+    extra: BTreeMap<String, Value>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+struct Entries {
+    entries: Vec<Entry>,
+    /// The file has something else in it, so what the entries were isn't known.
+    #[serde(skip)]
+    damaged: bool,
+    #[serde(flatten)]
+    extra: BTreeMap<String, Value>,
+}
+
+impl Side {
+    /// Its folder in the list of libraries here.
+    fn path(&self) -> Option<PathBuf> {
+        if let Some(c) = &self.computer {
+            let place = Place::new(c, &self.library);
+            return network::load().library(&place).map(|_| place.folder());
+        }
+        let known: Vec<PathBuf> = load_config().library_ids.into_iter().filter(|(_, id)| id.eq_ignore_ascii_case(&self.library)).map(|(p, _)| p).collect();
+        known.iter().find(|p| instance::is_library(p)).or(known.first()).cloned()
+    }
+
+    fn there(&self) -> Result<PathBuf, Stop> {
+        self.path().ok_or_else(|| Stop::Final(said("not_listed", "errors.autoTransfer.library", json!({"name": self.name}), format!("The library {} is no longer in the list.", self.name))))
+    }
+
+    fn is(&self, o: &Side) -> bool {
+        self.computer == o.computer && self.library.eq_ignore_ascii_case(&o.library)
+    }
+}
+
+impl Entry {
+    /// What of its library it finds, all from `before` alone when that is given, or only that nothing is different from the answer `known`.
+    async fn finds(&self, from: &Library, before: Option<i64>, known: Option<String>) -> Result<Found, Stop> {
+        let wanted = Wanted { kind: self.what.kind, uid: self.what.uid.clone(), to: self.to.library.clone(), before, known };
+        let found: Found = serde_json::from_value(from.ask(Method::POST, "found", Some(json!(wanted))).await?).map_err(|e| Stop::Final(e.to_string().into()))?;
+        if found.name.is_some() {
+            return Ok(found);
+        }
+        let name = &self.what.name;
+        Err(Stop::Final(match self.what.kind {
+            Kind::Location => said("not_there", "errors.autoTransfer.location", json!({"name": name}), format!("The location {name} is no longer there.")),
+            Kind::Smart => said("not_there", "errors.autoTransfer.smart", json!({"name": name}), format!("The smart folder {name} is no longer there.")),
+            Kind::All | Kind::Folder => said("not_there", "errors.autoTransfer.folder", json!({"name": name}), format!("The folder {name} is no longer there.")),
+        }))
+    }
+
+    fn goes_where(&self, o: &Entry) -> bool {
+        self.from.is(&o.from) && self.to.is(&o.to) && self.what.kind == o.what.kind && self.what.uid == o.what.uid
+    }
+}
+
+fn file() -> PathBuf {
+    app_dirs::config_dir().join("auto-transfers.json")
+}
+
+fn folder() -> PathBuf {
+    app_dirs::config_dir().join("auto-transfers")
+}
+
+fn read() -> R<Entries> {
+    let bytes = bytes_of(&file())?;
+    if bytes.is_empty() {
+        return Ok(Entries::default());
+    }
+    Ok(serde_json::from_slice(&bytes).unwrap_or_else(|_| Entries { damaged: true, ..Default::default() }))
+}
+
+/// The entries there are for certain. Nothing may be ended, forgotten or begun because they can't be read now.
+fn load() -> R<Vec<Entry>> {
+    let all = read()?;
+    if all.damaged { Err("auto-transfers.json is damaged".into()) } else { Ok(all.entries) }
+}
+
+fn bytes_of(path: &Path) -> R<Vec<u8>> {
+    filesystem::read_if_there(path).map_err(|e| format!("{} can't be read: {e}", filesystem::name_of(path)))
+}
+
+/// Held by whoever changes the entries or what is noted of them.
+fn lock() -> R<Option<File>> {
+    filesystem::lock_for_change(&folder().join("change.lock"), WAIT).map_err(|_| "Auto-Transfer not changed: another Curio window is still changing it".into())
+}
+
+/// Changes the entries with no other process doing so meanwhile, and answers them as they are then.
+fn change(f: impl FnOnce(&mut Vec<Entry>)) -> R<Vec<Entry>> {
+    let _one = lock()?;
+    let failed = |e: std::io::Error| format!("Auto-Transfer not changed: {e}");
+    let mut all = read()?;
+    if all.damaged {
+        // kept for the person to look at, as app.json is
+        logging::error("auto-transfers.json couldn't be read; it was kept as auto-transfers.json.damaged");
+        std::fs::rename(file(), file().with_extension("json.damaged")).map_err(failed)?;
+    }
+    f(&mut all.entries);
+    let text = serde_json::to_vec_pretty(&all).map_err(|e| e.to_string())?;
+    filesystem::write_whole(&file(), &text).map_err(failed)?;
+    Ok(all.entries)
+}
+
+fn change_one(id: &str, f: impl FnOnce(&mut Entry)) -> R<Vec<Entry>> {
+    change(|all| {
+        // it may be gone meanwhile
+        if let Some(e) = all.iter_mut().find(|e| e.id == id) {
+            f(e);
+        }
+    })
+}
+
+pub(super) fn is_on(id: &str) -> R<bool> {
+    Ok(load()?.iter().any(|e| e.id == id && e.on))
+}
+
+pub(super) fn turn_off(id: &str) {
+    if let Err(e) = change_one(id, |e| e.on = false) {
+        logging::warn(&e);
+    }
+}
+
+// ---------------------------------------------------------------- what became of the assets
+
+/// A line of `<id>.log`; the last about an asset counts.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", rename_all_fields = "camelCase")]
+enum Line {
+    /// It was there before, so it doesn't go.
+    Old(String),
+    /// All those from before `Entry::since` are noted.
+    Since(i64),
+    /// It went, or the person said that it stays.
+    Done(String),
+    Kept { uid: String, name: String, why: Left },
+    /// The person had it go all the same, without the values of these fields.
+    Goes { uid: String, drop_fields: Vec<String> },
+}
+
+#[derive(Default)]
+struct Memory {
+    of: HashMap<String, Line>,
+    since: Option<i64>,
+}
+
+impl Memory {
+    /// An error when it can't be read now: all would go once more if nothing were known of them.
+    fn read(id: &str) -> R<Memory> {
+        let mut m = Memory::default();
+        // a line cut short is as if it had not been written
+        let text = bytes_of(&log(id))?;
+        for line in text.split(|b| *b == b'\n').filter_map(|l| serde_json::from_slice(l).ok()) {
+            match &line {
+                Line::Since(t) => m.since = Some(*t),
+                Line::Old(uid) | Line::Done(uid) | Line::Kept { uid, .. } | Line::Goes { uid, .. } => drop(m.of.insert(uid.clone(), line)),
+            }
+        }
+        Ok(m)
+    }
+}
+
+fn log(id: &str) -> PathBuf {
+    folder().join(format!("{id}.log"))
+}
+
+fn text_of<'a>(lines: impl IntoIterator<Item = &'a Line>) -> String {
+    lines.into_iter().filter_map(|l| serde_json::to_string(l).ok()).fold(String::from("\n"), |all, l| all + &l + "\n")
+}
+
+/// Adds to what is noted, on the drive for certain once this returns.
+fn remember(id: &str, lines: &[Line]) -> R<()> {
+    let _one = lock()?;
+    let add = || -> std::io::Result<()> {
+        let mut f = std::fs::OpenOptions::new().create(true).append(true).open(log(id))?;
+        f.write_all(text_of(lines).as_bytes())?;
+        f.sync_data()
+    };
+    add().map_err(|e| format!("What was transferred can't be noted: {e}"))
+}
+
+/// Assets that wait for the person, for one reason.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct Held {
+    /// `Left::reason`
+    reason: String,
+    count: usize,
+    names: Vec<String>,
+    /// The fields the other library lacks.
+    fields: Vec<String>,
+    error: Option<ApiError>,
+}
+
+/// `<id>.json`, written by the process that runs the entry for all to read.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct Status {
+    /// When assets last went, and how many.
+    at: i64,
+    count: usize,
+    /// New ones that didn't go yet, why, and whether that passes by itself.
+    waiting: usize,
+    why: Option<ApiError>,
+    passes: bool,
+    /// How far those are that go now; `total` is 0 when none do.
+    done: usize,
+    total: usize,
+    held: Vec<Held>,
+}
+
+impl Status {
+    fn file(id: &str) -> PathBuf {
+        folder().join(format!("{id}.json"))
+    }
+
+    fn read(id: &str) -> R<Status> {
+        Ok(serde_json::from_slice(&bytes_of(&Status::file(id))?).unwrap_or_default())
+    }
+
+    /// How far a transfer is.
+    fn goes(&mut self, run: &Run) {
+        (self.done, self.total, self.why) = run.progress();
+        self.passes = true;
+    }
+}
+
+// ---------------------------------------------------------------- running them
+
+/// What the process that runs them knows of an entry besides.
+#[derive(Default)]
+struct Live {
+    entry: Entry,
+    /// Of the file in `sources/`, as it was before the last look.
+    mark: Vec<u8>,
+    looked: Option<Instant>,
+    /// `rest::times_shown` at the last turn. A library of the phone that isn't open says nothing of new photos.
+    shown: u64,
+    /// When to look again whatever happens.
+    again: Option<Instant>,
+    /// `Found::stamp` of what `new` and `goes` were found in.
+    stamp: Option<String>,
+    new: Vec<String>,
+    goes: Vec<(String, Vec<String>)>,
+    /// Since when there are any.
+    since: Option<Instant>,
+    /// `Found::stamp` of the last look at them.
+    last: Option<String>,
+    /// The person said so: nothing more is waited for.
+    now: bool,
+    /// Those that failed are tried once more.
+    retry: bool,
+}
+
+struct Engine {
+    _lock: File,
+    live: HashMap<String, Arc<tokio::sync::Mutex<Live>>>,
+    /// Why the entries couldn't be read the last time.
+    unread: Option<String>,
+}
+
+static ENGINE: Mutex<Option<Engine>> = Mutex::new(None);
+
+/// Whether this process runs the entries.
+pub(super) fn runs_here() -> bool {
+    ENGINE.lock().is_some()
+}
+
+fn sources() -> PathBuf {
+    folder().join("sources")
+}
+
+/// Something changed in an open library of this device, by which a search may find others than before.
+pub(crate) fn changed(library: &str) {
+    let mark = sources().join(library.to_ascii_lowercase());
+    if mark.exists() {
+        let _ = std::fs::write(mark, format!("{:x}", fastrand::u64(..)));
+    }
+}
+
+/// Keeps a file in `sources/` for each library of this device that is sent from.
+fn mark_sources(entries: &[Entry]) {
+    let wanted: HashSet<String> = entries.iter().filter(|e| e.on && e.from.computer.is_none()).map(|e| e.from.library.to_ascii_lowercase()).filter(|id| uid_bytes(id).is_some()).collect();
+    let there: HashSet<String> = std::fs::read_dir(sources()).into_iter().flatten().flatten().map(|f| f.file_name().to_string_lossy().into_owned()).collect();
+    for gone in there.difference(&wanted) {
+        let _ = std::fs::remove_file(sources().join(gone));
+    }
+    for new in wanted.difference(&there) {
+        let _ = std::fs::create_dir_all(sources()).and_then(|_| std::fs::write(sources().join(new), []));
+    }
+}
+
+/// Goes on with every entry. The process that does it may end at any time, so every process that stays calls this every few seconds.
+pub(crate) fn go_on() {
+    // most people have none
+    if !file().is_file() {
+        return;
+    }
+    let mut engine = ENGINE.lock();
+    if engine.is_none() {
+        let _ = std::fs::create_dir_all(folder());
+        let lock = File::options().create(true).truncate(false).write(true).open(folder().join("lock")).ok().filter(|f| f.try_lock().is_ok());
+        *engine = lock.map(|lock| Engine { _lock: lock, live: HashMap::new(), unread: None });
+    }
+    let Some(engine) = engine.as_mut() else { return };
+    if rest::resting() {
+        return;
+    }
+    let entries = match load() {
+        Ok(entries) => entries,
+        Err(e) => {
+            // everything stays as it is until they can be
+            if engine.unread.as_ref() != Some(&e) {
+                logging::warn(&e);
+            }
+            engine.unread = Some(e);
+            return;
+        }
+    };
+    engine.unread = None;
+    mark_sources(&entries);
+    for (id, run) in carrier::by_themselves() {
+        if !entries.iter().any(|e| e.id == id) {
+            if run.is_over() { carrier::seen(&run.id) } else { run.halt() }
+        }
+    }
+    engine.live.retain(|id, _| entries.iter().any(|e| e.id == *id));
+    for entry in entries {
+        // one that is still being looked at has its turn later
+        let Ok(mut live) = engine.live.entry(entry.id.clone()).or_default().clone().try_lock_owned() else { continue };
+        let shown = rest::times_shown();
+        if live.shown != shown {
+            (live.shown, live.looked, live.retry) = (shown, None, true);
+        }
+        runtime().spawn(async move {
+            let Ok(before) = Status::read(&entry.id) else { return };
+            let mut status = before.clone();
+            step(&entry, &mut live, &mut status).await;
+            let gone = load().is_ok_and(|all| all.iter().all(|e| e.id != entry.id));
+            if status != before && !gone {
+                let _ = serde_json::to_vec(&status).map(|s| filesystem::write_whole(&Status::file(&entry.id), &s));
+            }
+        });
+    }
+}
+
+fn soon(wait: Duration) -> Option<Instant> {
+    Some(Instant::now() + wait)
+}
+
+async fn step(entry: &Entry, live: &mut Live, status: &mut Status) {
+    // new here, or changed by the person
+    if live.entry.id.is_empty() || (live.entry.saved, live.entry.asked, live.entry.on) != (entry.saved, entry.asked, entry.on) {
+        let known = !live.entry.id.is_empty();
+        *live = Live { now: known && live.entry.asked != entry.asked, retry: true, shown: live.shown, ..Default::default() };
+    }
+    live.entry = entry.clone();
+    for (id, run) in carrier::by_themselves() {
+        if id != entry.id {
+            continue;
+        }
+        if !run.is_over() {
+            if !entry.on || run.began_before(entry.saved) {
+                run.halt();
+            }
+            return status.goes(&run);
+        }
+        if let Err(e) = take_in(entry, &run, live, status) {
+            // it is still there to be taken in
+            logging::warn(&e);
+            status.why = Some(e.into());
+            return;
+        }
+        carrier::seen(&run.id);
+    }
+    (status.done, status.total) = (0, 0);
+    if !entry.on {
+        (status.waiting, status.why) = (0, None);
+        return;
+    }
+    let mark = std::fs::read(sources().join(entry.from.library.to_ascii_lowercase())).unwrap_or_default();
+    // another computer says nothing by itself, and is asked as often as for a copy of its library
+    let every = entry.from.computer.as_ref().map(|c| if keeper::is_shown(&Place::new(c, &entry.from.library)) { keeper::OPEN } else { keeper::CLOSED });
+    let due = match (live.looked, live.again) {
+        (None, _) => true,
+        (_, Some(at)) if at <= Instant::now() => true,
+        (Some(t), _) => every.map_or(mark != live.mark, |every| t.elapsed() >= every),
+    };
+    if !due {
+        return;
+    }
+    (live.mark, live.looked, live.again) = (mark, Some(Instant::now()), None);
+    let (why, passes) = match look(entry, live, status).await {
+        Ok(()) | Err(Stop::Dropped) => return,
+        Err(Stop::Again(e)) => (e, true),
+        Err(Stop::Final(e)) => (e, false),
+    };
+    if status.why.as_ref() != Some(&why) {
+        logging::info(&format!("an Auto-Transfer waits: {}", why.message));
+    }
+    (status.why, status.passes) = (Some(why), passes);
+    live.again = live.again.or(soon(match passes {
+        true if status.waiting > 0 => AWAY,
+        true => NOTHING_WAITS,
+        false => TROUBLE,
+    }));
+}
+
+/// Notes what became of the assets of a transfer that is over.
+fn take_in(entry: &Entry, run: &Run, live: &mut Live, status: &mut Status) -> R<()> {
+    let (mut lines, mut went, mut trouble) = (vec![], 0, None);
+    for (uid, name, end) in run.ends() {
+        match end {
+            Some(End::Gone | End::Arrived(_)) => {
+                went += 1;
+                lines.push(Line::Done(uid));
+            }
+            // nothing about the asset is wrong, so it goes another time
+            Some(End::Left(Left { error: Some(e), .. })) if !run.got_to_items() || carrier::ends_all(&e.code) || e.code == "no_space" => trouble = Some(e),
+            // one deleted meanwhile stays deleted
+            Some(End::Left(Left { error: Some(e), .. })) if transfers::is_gone(&e) => {}
+            Some(End::Left(why)) => lines.push(Line::Kept { uid, name, why }),
+            None => {}
+        }
+    }
+    // the person may have chosen another library since
+    if entry.to.path().is_none_or(|to| run.goes_to(&to)) {
+        remember(&entry.id, &lines)?;
+    }
+    if went > 0 {
+        (status.at, status.count) = (now_ms(), went);
+        logging::info(&format!("an Auto-Transfer brought {went} assets"));
+    }
+    (live.stamp, live.again, status.why) = (None, soon(Duration::ZERO), None);
+    if trouble.is_some() {
+        (status.why, status.passes) = (trouble, false);
+        live.again = soon(TROUBLE);
+    }
+    Ok(())
+}
+
+/// Looks what is new, and has it go once no more comes.
+async fn look(entry: &Entry, live: &mut Live, status: &mut Status) -> Result<(), Stop> {
+    let (from, to) = (entry.from.there()?, entry.to.there()?);
+    let source = carrier::open(&from).await?;
+    // another program lets go of the file soon
+    let memory = |live: &mut Live| {
+        Memory::read(&entry.id).map_err(|e| {
+            live.again = soon(SETTLE);
+            Stop::Again(e.into())
+        })
+    };
+    // it couldn't be asked as the entry was saved
+    if !entry.old && live.stamp.is_none() && memory(live)?.since != Some(entry.since) {
+        let before = entry.finds(&source, Some(entry.since), None).await?;
+        if !before.looked {
+            (status.why, status.passes) = (Some(said("preparing", "errors.autoTransfer.preparing", Value::Null, "Begins once Curio has looked through the location for the first time.".into())), true);
+            live.again = soon(SETTLE);
+            return Ok(());
+        }
+        note_old(entry, before.uids).map_err(|e| Stop::Again(e.into()))?;
+        status.why = None;
+    }
+    let found = entry.finds(&source, None, live.stamp.clone()).await?;
+    if let Some(uids) = &found.uids {
+        sort_out(uids, &memory(live)?, live, status);
+        live.stamp = Some(found.stamp.clone());
+    }
+    rename(entry, &from, &to, found.name, None);
+    status.waiting = live.new.len() + live.goes.len();
+    if status.waiting == 0 {
+        (live.since, live.last, live.now, live.retry, status.why) = (None, None, false, false, None);
+        return Ok(());
+    }
+    let since = *live.since.get_or_insert_with(Instant::now);
+    let same = live.last.replace(found.stamp.clone()) == Some(found.stamp);
+    if !live.now && !(same && !found.busy) && since.elapsed() < if found.busy { IMPORTING } else { UNSETTLED } {
+        live.again = soon(SETTLE);
+        return Ok(());
+    }
+    if carrier::costs(&from, &to) {
+        return Err(Stop::Again(carrier::metered()));
+    }
+    let into = entry.into.as_ref().and_then(|f| f.uid.clone());
+    let there = carrier::open(&to).await?.ready(into.as_deref()).await?;
+    rename(entry, &from, &to, None, there["into"].as_str());
+    // those the person answered for go by themselves, as only they may lose values
+    let (items, drop_fields) = if live.goes.is_empty() {
+        (live.new.clone(), vec![])
+    } else {
+        let fields: HashSet<String> = live.goes.iter().flat_map(|g| g.1.iter().cloned()).collect();
+        (live.goes.iter().map(|g| g.0.clone()).collect(), fields.into_iter().collect())
+    };
+    let count = items.len();
+    let by_itself = Some(ByItself { entry: entry.id.clone(), saved: entry.saved, tags: entry.tags.clone(), folders: entry.folders });
+    match carrier::begin(carrier::Asked { from, to, items: Some(items), folders: vec![], into, moving: entry.moving, drop_fields, by_itself }).await {
+        Ok(_) => {
+            (status.why, status.total) = (None, count);
+            (live.since, live.last, live.retry) = (None, None, false);
+        }
+        // all of them were deleted just now
+        Err(Stop::Final(e)) if e.code == "not_found" => (live.stamp, live.again) = (None, soon(SETTLE)),
+        Err(e) => return Err(e),
+    }
+    Ok(())
+}
+
+/// Tells of what was found what is new, what the person answered for and what waits for an answer.
+fn sort_out(uids: &[String], memory: &Memory, live: &mut Live, status: &mut Status) {
+    (live.new, live.goes, status.held) = (vec![], vec![], vec![]);
+    for uid in uids {
+        match memory.of.get(uid) {
+            None => live.new.push(uid.clone()),
+            Some(Line::Goes { drop_fields, .. }) => live.goes.push((uid.clone(), drop_fields.clone())),
+            Some(Line::Kept { why, .. }) if live.retry && why.reason == "failed" => live.new.push(uid.clone()),
+            Some(Line::Kept { name, why, .. }) => {
+                let at = status.held.iter().position(|h| h.reason == why.reason).unwrap_or_else(|| {
+                    status.held.push(Held { reason: why.reason.clone(), error: why.error.clone(), ..Default::default() });
+                    status.held.len() - 1
+                });
+                let held = &mut status.held[at];
+                held.count += 1;
+                if held.names.len() < NAMES {
+                    held.names.push(name.clone());
+                }
+                for f in &why.fields {
+                    if !held.fields.contains(f) {
+                        held.fields.push(f.clone());
+                    }
+                }
+            }
+            Some(_) => {}
+        }
+    }
+}
+
+/// Notes that what was there before the entry doesn't go.
+fn note_old(entry: &Entry, uids: Option<Vec<String>>) -> R<()> {
+    let memory = Memory::read(&entry.id)?;
+    let old = uids.into_iter().flatten().filter(|uid| !memory.of.contains_key(uid)).map(Line::Old);
+    remember(&entry.id, &old.chain([Line::Since(entry.since)]).collect::<Vec<_>>())
+}
+
+/// Keeps the names of an entry's libraries and folders as they are called now.
+fn rename(entry: &Entry, from: &Path, to: &Path, what: Option<String>, into: Option<&str>) {
+    let mut e = entry.clone();
+    let set = |name: &mut String, now: &str| if !now.is_empty() && name != now { *name = now.into(); true } else { false };
+    let mut changed = set(&mut e.from.name, &carrier::named(from).0) | set(&mut e.to.name, &carrier::named(to).0) | set(&mut e.what.name, what.as_deref().unwrap_or_default());
+    if let Some(f) = &mut e.into {
+        changed |= set(&mut f.name, into.unwrap_or_default());
+    }
+    if changed {
+        // names alone, whatever else the person changes meanwhile
+        let _ = change_one(&entry.id, |now| {
+            (now.from.name, now.to.name) = (if now.from.is(&e.from) { e.from.name } else { now.from.name.clone() }, if now.to.is(&e.to) { e.to.name } else { now.to.name.clone() });
+            if now.what.uid == e.what.uid {
+                now.what.name = e.what.name;
+            }
+            if let (Some(now), Some(f)) = (&mut now.into, e.into) {
+                if now.uid == f.uid {
+                    now.name = f.name;
+                }
+            }
+        });
+    }
+}
+
+// ---------------------------------------------------------------- what a window asks
+
+#[derive(Deserialize)]
+#[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub(crate) enum Asked {
+    List,
+    /// Adds an entry, or changes the one with its id.
+    Save { entry: Entry },
+    Remove { id: String },
+    Switch { id: String, on: bool },
+    Run { id: String },
+    /// What the person decided about the assets that wait for one reason (`Held::reason`).
+    Answer { id: String, reason: String, goes: bool, #[serde(default)] drop_fields: Vec<String> },
+    /// The lists of the sidebar of a library, to choose from.
+    Sidebar { library: PathBuf },
+}
+
+/// Does what a window asks. All but `Sidebar` answer the entries as they are then, each with how it stands.
+pub(crate) async fn asked(what: Asked) -> Result<Value, ApiError> {
+    runtime().spawn(async move {
+        let entries = match what {
+            // of a damaged file as none, until a change sets it aside
+            Asked::List => read()?.entries,
+            Asked::Save { entry } => save(entry).await?,
+            Asked::Remove { id } => {
+                let rest = change(|all| all.retain(|e| e.id != id))?;
+                for f in [log(&id), Status::file(&id)] {
+                    let _ = std::fs::remove_file(f);
+                }
+                rest
+            }
+            Asked::Switch { id, on } => change_one(&id, |e| e.on = on)?,
+            Asked::Run { id } => change_one(&id, |e| e.asked = now_ms())?,
+            Asked::Answer { id, reason, goes, drop_fields } => {
+                let waits = Memory::read(&id)?.of.into_iter().filter(|(_, l)| matches!(l, Line::Kept { why, .. } if why.reason == reason));
+                let lines: Vec<Line> = waits.map(|(uid, _)| if goes { Line::Goes { uid, drop_fields: drop_fields.clone() } } else { Line::Done(uid) }).collect();
+                remember(&id, &lines)?;
+                change_one(&id, |e| e.asked = now_ms())?
+            }
+            Asked::Sidebar { library } => return carrier::open(&library).await.map_err(carrier::failure)?.sidebar().await.map_err(carrier::failure),
+        };
+        Ok(shown(entries))
+    })
+    .await
+    .map_err(|e| ApiError::from(e.to_string()))?
+}
+
+/// Entries with how each stands, for a window.
+fn shown(entries: Vec<Entry>) -> Value {
+    let runs = carrier::by_themselves();
+    entries.into_iter().map(|e| {
+        let mut status = Status::read(&e.id).unwrap_or_default();
+        // as it is this moment, where this process runs them
+        if let Some((_, run)) = runs.iter().find(|(id, r)| *id == e.id && !r.is_over()) {
+            status.goes(run);
+        }
+        let mut v = json!(e);
+        for (side, s) in [("from", &e.from), ("to", &e.to)] {
+            if let Some(path) = s.path() {
+                let (name, computer) = carrier::named(&path);
+                (v[side]["name"], v[side]["computerName"], v[side]["path"]) = (json!(name), json!(computer), json!(path));
+            }
+        }
+        v["status"] = json!(status);
+        v
+    }).collect()
+}
+
+async fn save(mut e: Entry) -> Result<Vec<Entry>, ApiError> {
+    if e.from.is(&e.to) {
+        return Err(said("bad_request", "errors.autoTransfer.same", Value::Null, "Choose two different libraries.".into()));
+    }
+    if e.from.library.is_empty() || e.to.library.is_empty() || (e.what.kind != Kind::All && e.what.uid.is_none()) {
+        return Err(said("bad_request", "errors.autoTransfer.incomplete", Value::Null, "Choose what goes and to which library.".into()));
+    }
+    let before = read()?.entries.into_iter().find(|b| b.id == e.id);
+    if before.is_none() {
+        e.id = new_uid();
+    }
+    // what else the window has of it, such as how it stands
+    e.extra.clear();
+    e.saved = now_ms();
+    e.asked = before.as_ref().map_or(0, |b| b.asked);
+    e.tags.retain(|t| !t.trim().is_empty());
+    let anew = before.as_ref().is_none_or(|b| !b.goes_where(&e) || b.old != e.old);
+    e.since = if anew { e.saved } else { before.as_ref().map_or(e.saved, |b| b.since) };
+    if let Some(b) = before.as_ref().filter(|_| anew && e.old) {
+        // what was there goes now, but nothing a second time to the same library
+        let kept: Vec<Line> = if b.to.is(&e.to) { Memory::read(&e.id)?.of.into_values().filter(|l| !matches!(l, Line::Old(_))).collect() } else { vec![] };
+        let _one = lock()?;
+        filesystem::write_whole(&log(&e.id), text_of(&kept).as_bytes()).map_err(|e| format!("Auto-Transfer not changed: {e}"))?;
+    }
+    if anew && !e.old {
+        // everything that comes from now on is new, whatever the clock of its computer says; a library that can't be asked now is asked by `look`
+        let there = async { e.finds(&carrier::open(&e.from.there()?).await?, Some(i64::MAX), None).await };
+        if let Some(found) = there.await.ok().filter(|f| f.looked) {
+            note_old(&e, found.uids)?;
+        }
+    }
+    Ok(change(|all| match all.iter_mut().find(|x| x.id == e.id) {
+        Some(x) => *x = Entry { extra: std::mem::take(&mut x.extra), ..e },
+        None => all.push(e),
+    })?)
+}

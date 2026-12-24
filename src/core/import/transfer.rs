@@ -10,7 +10,7 @@ use crate::core::db::{Db, DbResult};
 use crate::core::export::transfer_json;
 use crate::core::grouping::compound::{PartState, PartValue};
 use crate::core::import::parcels::cover_at;
-use crate::core::import::{apply_incoming, apply_transferred_thumb, copies_in, fill_incoming, folder_locations, import_one_inner, is_thumb_image, load_transferred_thumb, manual_values, Incoming, IncomingThumb, Promised, TransferredThumb};
+use crate::core::import::{apply_incoming, apply_transferred_thumb, copies_in, fill_incoming, folder_locations, import_one_inner, is_thumb_image, load_transferred_thumb, manual_values, origins, Incoming, IncomingThumb, Promised, TransferredThumb};
 use crate::core::library::edits;
 use crate::core::library::paths::LibraryPaths;
 use crate::core::model::{AssetId, FieldType, Folder, PaletteColor, RawValue};
@@ -62,7 +62,7 @@ const VIEWERS: [&str; 2] = ["curio.reader", "curio.models"];
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Kept {
     pub index: usize,
-    /// `fields`: values no field there can hold. `exists`: the file is already there with different details. `failed`: see `error`.
+    /// `fields`: values no field there can hold. `exists`: the file is already there with different details. `folder`: the folder it was to go to is gone. `failed`: see `error`.
     pub reason: String,
     #[serde(default)]
     pub fields: Vec<String>,
@@ -633,6 +633,8 @@ pub(super) fn copy_item(db: &mut Db, paths: &LibraryPaths, item: &TransferItem, 
             db.tx(|db| {
                 db.group(id, mid, &m.role, &m.rule, m.suffix.as_deref(), m.cover)?;
                 db.give_part(mid, &m.state, folders)?;
+                // one split off later is as little to go back
+                db.add_origins(mid, origins(&item.meta))?;
                 keep_views(db, mid, &m.views)
             })?;
         }

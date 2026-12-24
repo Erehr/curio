@@ -594,6 +594,7 @@ pub fn run(mut opts: StartOptions) {
             network::network_save,
             network::network_copy,
             network::network_transfer,
+            network::auto_transfer,
             api_host::api_token_op,
             api_host::api,
         ]))

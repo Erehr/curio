@@ -527,6 +527,62 @@
       },
       "stopWatching": "Stop watching"
     },
+    "autoTransfer": {
+      "title": "Auto-Transfers",
+      "add": "Add",
+      "new": "New Auto-Transfer",
+      "edit": "Edit Auto-Transfer",
+      "delete": "Delete",
+      "empty": "Nothing here yet. An Auto-Transfer copies or moves new assets from one library to another by itself, such as photos from a phone to the library on a computer.",
+      "oneLibrary": "Auto-Transfer needs a second library in your list. Add one from another computer.",
+      "from": "From",
+      "to": "To",
+      "chooseLibrary": "Choose a library",
+      "what": {
+        "label": "What to transfer",
+        "all": "All assets",
+        "location": "Locations",
+        "folder": "Folders",
+        "smart": "Smart folders",
+        "choose": "Choose what to transfer"
+      },
+      "how": "Copy or move",
+      "copy": "Copy",
+      "move": "Move",
+      "moveHint": "An asset leaves its library once the other one has all of it. Files in locations stay on the disk.",
+      "moveHintPhone": "An asset leaves its library once the other one has all of it. A photo in a location set to \"Full\" goes to the phone's bin. In other locations it stays in its folder.",
+      "moveHintNetwork": "An asset goes to the trash of its library once the other one has all of it.",
+      "tags": "Tags to add there",
+      "folders": "Keep folders",
+      "foldersHint": "Assets go into folders of the same names there. Missing ones are created.",
+      "old": "Include existing assets",
+      "oldHint": "When off, only assets added from now on are transferred.",
+      "does": {
+        "old": "New and existing assets",
+        "new": "New assets",
+        "folders": "Keeps folders"
+      },
+      "never": "Nothing transferred yet.",
+      "last": "Last transferred {count} asset on {date}. | Last transferred {count} assets on {date}.",
+      "going": "Transferring: {done} of {total}.",
+      "waiting": "{count} asset waiting. | {count} assets waiting.",
+      "problem": "Problem",
+      "on": "Auto-Transfer from {from} to {to}",
+      "run": "Run now",
+      "remove": {
+        "title": "Delete this Auto-Transfer?",
+        "body": "New assets are no longer transferred from {from} to {to}. Assets that already arrived stay there."
+      },
+      "held": {
+        "fields": "{count} asset wasn't transferred because {name} has no matching field for its values: {fields}. | {count} assets weren't transferred because {name} has no matching field for their values: {fields}.",
+        "exists": "{count} asset wasn't transferred because {name} already has the file with different details. | {count} assets weren't transferred because {name} already has the files with different details.",
+        "changed": "{count} asset changed while it was being transferred. {name} has a copy without the changes. | {count} assets changed while they were being transferred. {name} has copies without the changes.",
+        "failed": "Couldn't transfer {count} asset: {error} | Couldn't transfer {count} assets: {error}",
+        "more": "and {count} more",
+        "again": "Try again",
+        "leave": "Don't transfer"
+      }
+    },
     "controls": {
       "viewerSection": "Viewer controls",
       "gridSection": "Grid & mouse actions",
@@ -1054,8 +1110,8 @@
         "gb": "{size} GB"
       },
       "mobile": {
-        "label": "Use mobile data for offline copies",
-        "hint": "When off, copies and files kept offline are updated over Wi-Fi only. Changes made offline are sent either way."
+        "label": "Use mobile data for copies and Auto-Transfer",
+        "hint": "When off, offline copies are updated and Auto-Transfers run over Wi-Fi only. Changes made offline and transfers you start yourself use mobile data either way."
       },
       "remove": {
         "title": "Remove \"{name}\"?",
@@ -1226,6 +1282,7 @@
       "storage": "Storage",
       "backup": "Backup",
       "autoimport": "Auto-Import",
+      "autotransfer": "Auto-Transfer",
       "grouping": "Grouped files",
       "fields": "Fields",
       "plugins": "Plugins",
@@ -2410,7 +2467,8 @@
       "stop": "Stop",
       "stopping": "Stopping",
       "stoppedCopying": "Stopped. {count} asset was copied to {name}. | Stopped. {count} assets were copied to {name}.",
-      "stoppedMoving": "Stopped. {count} asset was moved to {name}. The rest stayed where it was. | Stopped. {count} assets were moved to {name}. The rest stayed where it was."
+      "stoppedMoving": "Stopped. {count} asset was moved to {name}. The rest stayed where it was. | Stopped. {count} assets were moved to {name}. The rest stayed where it was.",
+      "turnedOff": "This Auto-Transfer is off now. Turn it on again in \"Settings\", under \"Auto-Transfer\"."
     },
     "moveIn": {
       "title": "Move the file into the library? | Move {count} files into the library?",
@@ -2823,6 +2881,7 @@
       "moveTo": "Move to",
       "moveToTop": "Move to top",
       "autoTag": "Auto-tag",
+      "autoTransfer": "Set up Auto-Transfer",
       "orderFolders": "Order folders",
       "sortLevelAz": "This level, A to Z",
       "sortLevelZa": "This level, Z to A",
@@ -4365,11 +4424,22 @@
     "transfer": {
       "gone": "The asset is no longer there",
       "folderGone": "The folder is no longer there",
+      "noFolder": "The folder it was to go to is no longer there",
       "unreadable": "{name} can't be read: {error}",
       "changing": "It changed while it was being sent",
       "noSpace": "The other library's drive doesn't have enough free space",
       "original": "It was copied, but the original couldn't be removed: {error}",
-      "updateThere": "{computer} has an older Curio. Update Curio there to copy or move assets to or from its libraries."
+      "updateThere": "{computer} has an older Curio. Update Curio there to copy or move assets to or from its libraries.",
+      "metered": "Waiting for Wi-Fi, since mobile data isn't used for this."
+    },
+    "autoTransfer": {
+      "library": "\"{name}\" is no longer in your list of libraries. Add it again or choose another library.",
+      "folder": "The folder \"{name}\" is no longer there. Edit this Auto-Transfer to choose another.",
+      "location": "The location \"{name}\" is no longer there. Edit this Auto-Transfer to choose another.",
+      "smart": "The smart folder \"{name}\" is no longer there. Edit this Auto-Transfer to choose another.",
+      "preparing": "Starts once Curio has looked through the location for the first time.",
+      "same": "Choose two different libraries.",
+      "incomplete": "Choose what to transfer and the library it goes to."
     },
     "more": "(and {count} more, listed in curio.log)",
     "network": {

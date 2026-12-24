@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use axum::body::{Body, Bytes};
 use axum::extract::{Path, State};
-use axum::http::{header, HeaderMap, StatusCode};
+use axum::http::{header, HeaderMap, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use base64::prelude::{Engine, BASE64_STANDARD};
@@ -22,7 +22,8 @@ use crate::core::library::changes::{Changed, Parts};
 use crate::core::library::edits;
 use crate::core::library::paths::LibraryPaths;
 use crate::core::library::writer::reply_within;
-use crate::core::model::AssetId;
+use crate::core::model::{AssetId, Scope};
+use crate::core::remote::auto_transfer::Kind;
 use crate::core::remote::carrier::{self, Errand};
 use crate::core::remote::pushing::Stop;
 use crate::core::remote::client::Link;
@@ -72,6 +73,11 @@ fn gone() -> Said {
     Said::new("errors.transfer.gone", Value::Null, "The asset is no longer there")
 }
 
+/// Whether an asset didn't go as it isn't there any more.
+pub(super) fn is_gone(e: &ApiError) -> bool {
+    e.said.first().map(|s| &s.id) == gone().0.first().map(|s| &s.id)
+}
+
 /// What is to go: the items, or all in the folders, or of those only the items.
 #[derive(Deserialize)]
 pub(super) struct Chosen {
@@ -99,11 +105,13 @@ pub(super) async fn list(State(s): State<Service>, Json(chosen): Json<Chosen>) -
     answer(got.await)
 }
 
-/// The folders an item goes with.
+/// The folders an item goes with: those in these, or `all` it is in.
 #[derive(Deserialize)]
 pub(super) struct Below {
     #[serde(default)]
     folders: Vec<String>,
+    #[serde(default)]
+    all: bool,
 }
 
 /// An item packed, with what its files are, for which each is read.
@@ -112,7 +120,8 @@ pub(super) async fn item(State(s): State<Service>, Path((_, uid)): Path<(String,
         let packed = s.work(&s.calls, move |host| {
             reading(host, |db, paths| {
                 let id = db.asset_by_uid(&uid).filter(|id| db.asset(*id).ok().flatten().is_some_and(|a| !a.deleted)).ok_or_else(gone)?;
-                parcels::pack(db, paths, id, &folder_ids(db, &below.folders)?)
+                let roots = if below.all { db.folders()?.iter().filter(|f| f.parent_id.is_none()).map(|f| f.id).collect() } else { folder_ids(db, &below.folders)? };
+                parcels::pack(db, paths, id, &roots)
             })
         });
         let (stamp, item) = packed.await.unwrap_or_else(|| Err("The library closed".into()))?;
@@ -148,6 +157,60 @@ pub(super) async fn cover(State(s): State<Service>, Path((_, uid)): Path<(String
     }
 }
 
+/// The assets an Auto-Transfer from this library asks for.
+#[derive(Serialize, Deserialize)]
+pub(super) struct Wanted {
+    pub(super) kind: Kind,
+    pub(super) uid: Option<String>,
+    /// The library they go to, from which none may have come.
+    pub(super) to: String,
+    /// Only those that were there before then, also when nothing of them is to be seen now.
+    pub(super) before: Option<i64>,
+    /// The `Found::stamp` of an earlier answer.
+    pub(super) known: Option<String>,
+}
+
+#[derive(Serialize, Deserialize)]
+pub(super) struct Found {
+    /// The folder, location or smart folder, as it is called now; None when it is no longer there.
+    pub(super) name: Option<String>,
+    /// Whether more may follow at once: an import or a scan is under way.
+    pub(super) busy: bool,
+    /// Whether every location was looked through once. Until then what is new in it isn't told from what was there.
+    pub(super) looked: bool,
+    pub(super) stamp: String,
+    /// None when they are the ones already known.
+    pub(super) uids: Option<Vec<String>>,
+}
+
+/// What an Auto-Transfer finds now.
+pub(super) async fn found(State(s): State<Service>, Json(w): Json<Wanted>) -> Response {
+    let got = s.work(&s.calls, move |host| {
+        let busy = host.session().with_lib(|l| Ok(l.at_work() || l.scans()))?;
+        reading(host, |db, _| {
+            let roots = db.roots()?;
+            let uid = w.uid.unwrap_or_default();
+            let place = match w.kind {
+                Kind::All => Some((Scope::All, String::new())),
+                Kind::Folder => db.folder_by_uid(&uid)?.map(|id| Ok::<_, String>((Scope::Folder(id), db.folder_path(id)?.pop().unwrap_or_default()))).transpose()?,
+                Kind::Location => roots.iter().find(|r| r.uid == uid && r.listed).map(|r| (Scope::Root(r.id), r.label.clone())),
+                Kind::Smart => db.smart_folders()?.into_iter().find(|f| f.uid == uid).map(|f| (Scope::SmartFolder(f.id), f.name)),
+            };
+            let Some((scope, name)) = place else { return Ok(json!(Found { name: None, busy, looked: true, stamp: String::new(), uids: None })) };
+            let looked = roots.iter().filter(|r| r.listed && r.enabled && r.online && (w.kind != Kind::Location || r.uid == uid)).all(|r| r.last_scan.is_some());
+            let mut uids = db.uids_for(&scope, &w.to, w.before)?;
+            // one put back from the Trash isn't new
+            if w.before.is_some() && matches!(w.kind, Kind::All | Kind::Location) {
+                uids.extend(db.uids_for(&Scope::Trash, &w.to, w.before)?);
+            }
+            let stamp = blake3::hash(uids.concat().as_bytes()).to_hex().to_string();
+            let known = w.known.is_some_and(|k| k == stamp);
+            Ok(json!(Found { name: Some(name), busy, looked, stamp, uids: (!known).then_some(uids) }))
+        })
+    });
+    answer(got.await)
+}
+
 #[derive(Serialize, Deserialize)]
 pub(super) struct Folder {
     #[serde(flatten)]
@@ -156,8 +219,9 @@ pub(super) struct Folder {
     pub(super) picture: Option<String>,
 }
 
-/// Makes the folders that aren't there, each after its parent. Answers how many that were, the newest row the library has, which tells what it had before anything came (`Handed::known`), and the room left on its drive.
-pub(super) async fn folders(State(s): State<Service>, Json(list): Json<Vec<Folder>>) -> Response {
+/// Makes the folders that aren't there, each after its parent. Answers how many that were, the newest row the library has, which tells what it had before anything came (`Handed::known`), the room left on its drive and, with `?into=<uid>`, the name of that folder if there is one.
+pub(super) async fn folders(State(s): State<Service>, uri: Uri, Json(list): Json<Vec<Folder>>) -> Response {
+    let into = uri.query().and_then(|q| q.strip_prefix("into=")).map(String::from);
     let got = s.work(&s.edits, move |host| {
         let paths = host.session().with_lib(|l| Ok(l.paths().clone()))?;
         let rx = host.session().with_lib(|l| {
@@ -170,7 +234,8 @@ pub(super) async fn folders(State(s): State<Service>, Json(list): Json<Vec<Folde
                     let picture = f.picture.and_then(|p| BASE64_STANDARD.decode(p).ok());
                     made += receive_folder(db, &paths, &mut map, &folder, picture.as_deref())?.0 as usize;
                 }
-                Ok((json!({"made": made, "known": known, "free": free_space(&paths.root)}), if made > 0 { Changed::parts(Parts::FOLDERS | Parts::TAGS) } else { Changed::default() }))
+                let into = into.and_then(|uid| db.folder_by_uid(&uid).transpose()).transpose()?.map(|id| db.folder_path(id)).transpose()?.and_then(|mut path| path.pop());
+                Ok((json!({"made": made, "known": known, "free": free_space(&paths.root), "into": into}), if made > 0 { Changed::parts(Parts::FOLDERS | Parts::TAGS) } else { Changed::default() }))
             }))
         })?;
         Ok(reply_within(&rx, EDIT)?)

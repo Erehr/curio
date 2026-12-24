@@ -374,6 +374,12 @@ pub(super) const MIGRATIONS: &[Migration] = &[
             );
         "#,
     },
+    // the libraries an asset came from by itself, which it doesn't go back to by itself (`remote::auto_transfer`)
+    Migration {
+        floor: Floor::Keep,
+        catch_up: &[],
+        sql: "CREATE TABLE IF NOT EXISTS origins ( asset_id INTEGER NOT NULL REFERENCES assets(id) ON DELETE CASCADE, library BLOB NOT NULL, PRIMARY KEY (asset_id, library) ) WITHOUT ROWID;",
+    },
 ];
 
 pub const SCHEMA_VERSION: i64 = MIGRATIONS.len() as i64;

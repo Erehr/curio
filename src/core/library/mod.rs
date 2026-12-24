@@ -39,6 +39,7 @@ use crate::core::system::{logging, rest};
 use crate::core::model::*;
 use crate::core::plugins::{self, contributions::Contributions, manifest::Plugin};
 use crate::core::metadata::readers::{self, Mode};
+use crate::core::remote::auto_transfer;
 use crate::core::said::Said;
 use crate::core::scan::{self, ScanOptions};
 use crate::core::scan::watcher::WatchBatch;
@@ -147,6 +148,8 @@ pub struct Ctx {
     scanning: Mutex<HashSet<i64>>,
     /// how many jobs somebody asked for, such as imports and moves, wait or run
     asked: Arc<AtomicUsize>,
+    /// the scanner has a job under way, whoever it is for
+    scanner_works: AtomicBool,
     /// locations removed while a scan or import may still be walking them
     cancelled_roots: Mutex<HashSet<i64>>,
     /// `meta.library_id`, stable for the life of the library folder
@@ -329,6 +332,9 @@ impl Ctx {
         if matches!(&e, LibEvent::Changed(c) if !c.is_empty()) {
             self.backup_dirty.store(true, Ordering::Relaxed);
         }
+        if matches!(&e, LibEvent::Changed(c) if c.requery) {
+            auto_transfer::changed(&self.library_id);
+        }
         let _ = self.events.send(e);
     }
 
@@ -463,6 +469,7 @@ impl Library {
             thumbs_wanted: AtomicBool::new(false),
             scanning: Mutex::new(HashSet::new()),
             asked: Default::default(),
+            scanner_works: AtomicBool::new(false),
             cancelled_roots: Mutex::new(HashSet::new()),
             library_id,
             openings,
@@ -676,6 +683,11 @@ impl Library {
     /// Whether a job somebody asked for waits or runs, which closing the library would cut short.
     pub fn at_work(&self) -> bool {
         self.ctx.asked.load(Ordering::Relaxed) > 0
+    }
+
+    /// Whether files that came or changed may still be read in, whose assets show only once all of them are.
+    pub fn scans(&self) -> bool {
+        self.ctx.scanner_works.load(Ordering::Relaxed) || !self.scanner.is_empty() || !self.ctx.scanning.lock().is_empty()
     }
 
     /// Hears once the work queued so far is done.
