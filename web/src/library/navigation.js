@@ -7,7 +7,43 @@ import { toast } from '../app/notify.js'
 import { clearSelection, selectOnly, stopPicking } from './selection.js'
 import { filterKindOf } from '../filters/query.js'
 import { fieldName, quote } from '../filters/smartRules.js'
-import { requestSearch } from './results.js'
+import { indexOf, requestSearch, searched } from './results.js'
+
+const PLACE = 'curio.place'
+const WITH_UID = { folder: 'folders', smart: 'smart' }
+
+/** Notes what the window shows, for a page that starts anew on the same library. Its ids may mean other items then, so by those that stay. */
+export function notePlace() {
+  const { kind, id, ids } = S.scope
+  const uid = S.sidebar[WITH_UID[kind]]?.find((x) => x.id === id)?.uid
+  const middle = document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.closest('[data-item]')
+  const item = S.items.get(S.viewer?.id ?? Number(middle?.dataset.item))?.uid
+  sessionStorage.setItem(PLACE, JSON.stringify({ library: S.startup.current, scope: uid || (!id && !ids) ? { kind, uid } : null, search: S.search, filters: S.filters, item, open: !!S.viewer }))
+}
+/** What `notePlace` noted of this library, once. */
+export function notedPlace() {
+  const place = JSON.parse(sessionStorage.getItem(PLACE) || 'null')
+  sessionStorage.removeItem(PLACE)
+  return place?.library === S.startup.current ? place : null
+}
+/** Shows a noted place, once the sidebar is there. */
+export async function backToPlace({ scope, search, filters, item, open }) {
+  const id = scope?.uid ? S.sidebar[WITH_UID[scope.kind]].find((x) => x.uid === scope.uid)?.id : 0
+  if (scope && id != null) {
+    S.scope = { kind: scope.kind, id }
+    S.search = search
+    Object.assign(S.filters, filters)
+  }
+  requestSearch()
+  await searched()
+  const [row] = item ? await call('item_summaries_by_uid', { uids: [item] }).catch(() => []) : []
+  const i = row ? indexOf(row.id) : null
+  if (i == null || S.viewer) return
+  S.revealAt = i
+  if (!open) return
+  selectOnly(row.id, i)
+  S.viewer = { index: i, id: row.id }
+}
 
 // Clicking a value on an item shows the whole library through the matching filter chip, where it can be seen, widened or taken off; holding Ctrl/Cmd adds to the active filters instead of replacing them.
 function showAllWith(set, add = false) {

@@ -61,9 +61,14 @@ async function request(path, init = {}) {
 
 const post = (body) => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) })
 
+let beforeAnew = () => {}
+/** `note` is called before the page starts anew on the library it shows. */
+export const onStartAnew = (note) => (beforeAnew = note)
+
 /** The page starts anew where what it shows is no longer its to show: the ids may mean other items since a backup was restored or Curio updated, or this device or library was taken off the list. */
 function leaveIfOver(code) {
   if (!opened) return
+  if (code === 'reopened') beforeAnew()
   if (code === 'reopened' || code === 'sign_in' || (code === 'not_shared' && !browser)) location.reload()
   else if (code === 'not_shared') location.assign('/')
 }

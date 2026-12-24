@@ -9,12 +9,12 @@ import { answerAsked, serveWindowApi } from './windowRequests.js'
 import { cancelDrag } from './dragDrop.js'
 import { S, folderOpen, isMainWindow, smartOpen, rootOpen } from './state.js'
 import { onPageDrops, onPagePaste, ownFiles } from '../platform/pageFiles.js'
-import { android, arrive, browser, remote } from '../platform/webBridge.js'
+import { android, arrive, browser, onStartAnew, remote } from '../platform/webBridge.js'
 import { installBackButton } from './backButton.js'
 import { toast } from './notify.js'
 import { clearSelection, loadDetail, selectOnly } from '../library/selection.js'
 import { followKept } from '../library/offline.js'
-import { resetFilters } from '../library/navigation.js'
+import { backToPlace, notedPlace, notePlace, resetFilters } from '../library/navigation.js'
 import { loadList, loadLists } from '../library/libraryLists.js'
 import { resetResults, requestSearch, reshapeSoon, patchCardMeta, searchSoon, invalidateItems } from '../library/results.js'
 import { edit } from '../library/edits.js'
@@ -472,8 +472,11 @@ export async function boot(mounted = Promise.resolve()) {
   } else if (S.libOpen && S.prefsWindow) {
     refreshSidebar().catch(() => {})
   } else if (S.libOpen) {
-    requestSearch()
+    const place = remote && notedPlace()
+    if (!place) requestSearch()
     await Promise.all([refreshSidebar(), loadLists()])
+    if (place) backToPlace(place)
+    if (remote) onStartAnew(notePlace)
     dropGoneViews()
     if (S.contrib.themeVariables && Object.keys(S.contrib.themeVariables).length) refreshTheme()
   }
