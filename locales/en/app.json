@@ -2645,6 +2645,7 @@
       "notThere": "Not available",
       "refresh": "Refresh",
       "cantOpen": "The library can't be opened",
+      "choose": "Choose another library",
       "unreachable": "The computer with this library can't be reached. Make sure it is on and Curio is running.",
       "retry": "Try again"
     },

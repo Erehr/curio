@@ -26,6 +26,8 @@ You can also open the sign-in link in the phone's browser and choose **Use the C
 
 On Android 17 and later, Android asks whether Curio may find and connect to nearby devices. It means the computers on your network, and without it the app can't reach yours. If you refused, choose **Open Android's settings** in the app and allow **Nearby devices** under **Permissions**.
 
+The app starts with the library you used last. If it can't be opened, choose **Try again** or **Choose another library**.
+
 **Settings › Sharing** in the app lists the computers you added. Remove one there to sign out of it.
 
 ## Send files from other apps

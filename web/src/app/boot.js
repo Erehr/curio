@@ -183,8 +183,8 @@ const reveal = (mounted) => mounted.then(() => nextTick(() => requestAnimationFr
 
 /** Kept while the window or tab lives, over the page that each library loads: that one was shown here. */
 const SHOWN_KEY = 'curio.shown'
-/** How long a window waits for another computer before it says so: longer after another library was shown, whose computer answered just before. */
-const WAIT_SHOWN_MS = sessionStorage.getItem(SHOWN_KEY) ? 3000 : 400
+/** How long a window waits for another computer before it shows Curio's logo: longer after another library was shown, or the logo would flash between the two. The app for Android is in view from the start. */
+const WAIT_SHOWN_MS = sessionStorage.getItem(SHOWN_KEY) ? 3000 : android ? 0 : 400
 
 /** With the library on another computer: whether it is there to show. Without it the page signs in, offers the libraries, or says why there is none. */
 async function atLibrary(mounted) {
@@ -197,27 +197,29 @@ async function atLibrary(mounted) {
   if (!browser) {
     refreshLibraries()
     await dress()
+    waiting = setTimeout(() => {
+      S.remoteStart = { step: 'wait' }
+      reveal(mounted)
+    }, WAIT_SHOWN_MS)
     if (android) {
       watchWindowShape()
       installBackButton()
       await followPhone()
     }
-    waiting = setTimeout(() => {
-      S.remoteStart = { step: 'wait' }
-      reveal(mounted)
-    }, WAIT_SHOWN_MS)
   }
   // the first word on the link may come while the library is still arriving
   await on('link', ({ lost, copy = null }) => {
     S.linkLost = lost
     if (!lost) S.copyFrom = copy
   })
-  S.remoteStart = await arrive().finally(() => clearTimeout(waiting))
-  if (!S.remoteStart) {
+  const start = await arrive().finally(() => clearTimeout(waiting))
+  if (!start) {
+    // the logo stays until the library is there to draw (`boot`)
     sessionStorage.setItem(SHOWN_KEY, '1')
     followKept()
     return true
   }
+  S.remoteStart = start
   if (browser) await dress()
   reveal(mounted)
   return false
@@ -476,6 +478,7 @@ export async function boot(mounted = Promise.resolve()) {
     if (S.contrib.themeVariables && Object.keys(S.contrib.themeVariables).length) refreshTheme()
   }
   serveWindowApi().catch(() => {})
+  S.remoteStart = null
   S.ready = true
   reveal(mounted)
 }

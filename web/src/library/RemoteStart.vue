@@ -17,7 +17,7 @@ import WindowControls from '../app/WindowControls.vue'
 import { openLibrary } from './lifecycle.js'
 import NetworkAccess from './NetworkAccess.vue'
 
-// What shows before a library on another computer does: in a browser signing this device in and the libraries it may open, in a window of Curio's the wait for that computer, in the app for Android the libraries of the computers added there, and in all why there is nothing to show.
+// What shows before a library on another computer does: in a browser signing this device in and the libraries it may open, in the app for Android the libraries of the computers added there while none is chosen, in both Curio's logo while the computer is awaited, and in all why there is nothing to show.
 const at = computed(() => S.remoteStart)
 const code = ref('')
 const name = ref(deviceName())
@@ -73,19 +73,23 @@ const again = setInterval(() => at.value.step === 'problem' && at.value.error.co
 onBeforeUnmount(() => clearInterval(again))
 
 // a window of Curio's can go on with another library
-const here = computed(() => S.libraries.find((l) => l.current))
 const others = computed(() => (browser ? [] : S.libraries.filter((l) => !l.current && l.exists && !l.openElsewhere)))
 
 // the app shows them by computer, and those of its computers that share nothing now
 const computers = ref(null)
 const groups = computed(() => {
   const by = new Map()
-  for (const l of others.value) by.set(l.computer?.id, { id: l.computer?.id, name: l.computer?.name, libraries: [...(by.get(l.computer?.id)?.libraries || []), l] })
+  for (const l of S.libraries) by.set(l.computer?.id, { id: l.computer?.id, name: l.computer?.name, libraries: [...(by.get(l.computer?.id)?.libraries || []), l] })
   return [...by.values(), ...(computers.value || []).filter((c) => !c.libraries.length)]
 })
 async function readComputers(ask) {
   const now = await call('network_libraries', { ask }).catch(() => null)
   if (now) computers.value = now.computers
+}
+/** Leaves the library that can't be opened for the list of them all. */
+function choose() {
+  S.remoteStart = { step: 'choose' }
+  readComputers(true)
 }
 const barred = computed(() => android && at.value.step === 'problem' && at.value.error.code === 'local_network')
 // allowed, and still nothing: it is tried again as any other problem
@@ -122,7 +126,7 @@ onMounted(() => {
 <template>
   <div v-if="windowed" class="start-bar" data-window-drag><MacWindowButtons v-if="S.lights" /></div>
   <main class="start" :data-window-drag="windowed ? '' : null">
-    <img :src="logo" class="start-logo" alt="" />
+    <img :src="logo" class="start-logo" :class="{ waiting: at.step === 'wait' }" alt="" />
 
     <div v-if="invited" class="start-part">
       <h1>{{ at.computer }}</h1>
@@ -159,11 +163,6 @@ onMounted(() => {
       </div>
     </div>
 
-    <div v-else-if="at.step === 'wait'" class="start-part">
-      <h1>{{ here?.name }}</h1>
-      <p class="muted">{{ here ? $t('library.network.waiting', { computer: here.computer?.name }) : '' }}</p>
-    </div>
-
     <div v-else-if="at.step === 'problem'" class="start-part">
       <h1>{{ $t('library.remote.cantOpen') }}</h1>
       <NetworkAccess v-if="barred && !allowed" class="access" @allowed="goOn" />
@@ -180,11 +179,11 @@ onMounted(() => {
         </button>
       </template>
       <Button v-if="windowed" :label="$t('sidebar.menu.settings')" severity="secondary" text size="small" @click="openPrefs('sharing')" />
+      <Button v-if="android" :label="$t('library.remote.choose')" severity="secondary" text @click="choose" />
     </div>
 
-    <div v-if="android" class="start-part phone">
-      <p v-if="at.step === 'choose' && computers && !computers.length" class="muted">{{ $t('library.phone.about') }}</p>
-      <p v-else-if="at.step !== 'choose' && groups.length" class="muted">{{ $t('library.network.others') }}</p>
+    <div v-else-if="at.step === 'choose'" class="start-part">
+      <p v-if="computers && !computers.length" class="muted">{{ $t('library.phone.about') }}</p>
       <section v-for="c in groups" :key="c.id" class="start-group">
         <h2>{{ c.name }}</h2>
         <button v-for="l in c.libraries" :key="l.path" class="start-library" @click="openLibrary(l.path)">
@@ -193,14 +192,14 @@ onMounted(() => {
         </button>
         <p v-if="!c.libraries.length" class="faint">{{ $t('settings.sharing.others.noLibraries') }}</p>
       </section>
-      <!-- the dialogs behind these are the library's too, and would start again as it opens -->
-      <template v-if="at.step !== 'wait' && computers">
-        <Button :label="$t('library.network.add')" :severity="at.step === 'choose' && !computers.length ? undefined : 'secondary'" @click="S.dialogs.network = true" />
+      <template v-if="computers">
+        <Button :label="$t('library.network.add')" :severity="computers.length ? 'secondary' : undefined" @click="S.dialogs.network = true" />
         <Button :label="$t('sidebar.menu.settings')" severity="secondary" text size="small" @click="openPrefs(computers.length ? 'sharing' : null)" />
       </template>
     </div>
   </main>
   <template v-if="!browser"><WindowControls main /><TheToasts /></template>
+  <!-- not while waiting: they are the library's too, and would start again as it opens -->
   <TheDialogs v-if="android && at.step !== 'wait'" />
 </template>
 
@@ -208,6 +207,10 @@ onMounted(() => {
 .start { position: fixed; inset: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: center; justify-content: safe center; padding: calc(1.4rem * var(--g)); background: var(--bg); }
 .start-bar { position: fixed; z-index: 1; top: 0; left: 0; right: 0; display: flex; align-items: center; height: round(3.36rem, 1px); padding-left: var(--pane-pad); }
 .start-logo { width: round(5.03rem, 1px); height: round(5.03rem, 1px); margin-bottom: calc(1.12rem * var(--g)); }
+/* said by the logo alone, once the wait is one */
+.waiting { margin-bottom: 0; animation: waiting 2s ease-in-out 1s infinite; }
+@keyframes waiting { 50% { opacity: 0.4; } }
+@media (prefers-reduced-motion: reduce) { .waiting { animation: none; } }
 .start-part { display: flex; flex-direction: column; gap: calc(0.84rem * var(--g)); width: min(24rem, 100%); }
 .to-app { text-decoration: none; }
 h1 { margin: 0; font-size: 1.3rem; font-weight: 600; text-align: center; overflow-wrap: anywhere; }
@@ -218,7 +221,6 @@ p { margin: 0; text-align: center; }
 .start-library { display: flex; align-items: center; gap: calc(0.7rem * var(--g)); min-height: round(3.08rem, 1px); padding: 0 calc(0.91rem * var(--g)); border: 1px solid var(--border); border-radius: calc(8px * var(--r)); background: var(--surface-2); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 .start-library:hover:not(:disabled) { background: var(--hover); }
 .start-library:disabled { opacity: 0.6; cursor: default; }
-.start-part + .phone { margin-top: calc(1.4rem * var(--g)); }
 .start-group { display: flex; flex-direction: column; gap: calc(0.56rem * var(--g)); }
 h2 { margin: calc(0.56rem * var(--g)) 0 0; font-size: 1rem; font-weight: 600; color: var(--text-muted); overflow-wrap: anywhere; }
 .start-group p { text-align: left; }
