@@ -1,4 +1,4 @@
-package app.curio.android
+package io.github.erehr.curio
 
 import android.content.Context
 import android.net.ConnectivityManager

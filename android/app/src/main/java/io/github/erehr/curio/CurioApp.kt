@@ -1,4 +1,4 @@
-package app.curio.android
+package io.github.erehr.curio
 
 import android.app.Application
 import android.os.Build

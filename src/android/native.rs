@@ -1,4 +1,4 @@
-//! What Kotlin calls (`app/android/app/src/main/java/app/curio/android/Native.kt`).
+//! What Kotlin calls (`app/android/app/src/main/java/io/github/erehr/curio/Native.kt`).
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -25,7 +25,7 @@ fn text(env: &mut JNIEnv, s: &JString) -> String {
 
 /// The process began, for its window or for work in the background: where the app may keep its files, and what the person calls this phone.
 #[no_mangle]
-extern "system" fn Java_app_curio_android_Native_start(mut env: JNIEnv, _: JClass, files: JString, cache: JString, name: JString) {
+extern "system" fn Java_io_github_erehr_curio_Native_start(mut env: JNIEnv, _: JClass, files: JString, cache: JString, name: JString) {
     std::env::set_var("TMPDIR", text(&mut env, &cache));
     std::env::set_var("COMPUTERNAME", text(&mut env, &name));
     app_dirs::init_at(&PathBuf::from(text(&mut env, &files)));
@@ -36,7 +36,7 @@ extern "system" fn Java_app_curio_android_Native_start(mut env: JNIEnv, _: JClas
 }
 
 #[no_mangle]
-extern "system" fn Java_app_curio_android_Native_localNetwork(_: JNIEnv, _: JClass, allowed: jboolean) {
+extern "system" fn Java_io_github_erehr_curio_Native_localNetwork(_: JNIEnv, _: JClass, allowed: jboolean) {
     net::keep_off_local_network(allowed == 0);
     if allowed != 0 {
         QUEUE.kick();
@@ -45,19 +45,19 @@ extern "system" fn Java_app_curio_android_Native_localNetwork(_: JNIEnv, _: JCla
 
 /// Whether what is loaded now may cost the person something.
 #[no_mangle]
-extern "system" fn Java_app_curio_android_Native_metered(_: JNIEnv, _: JClass, metered: jboolean) {
+extern "system" fn Java_io_github_erehr_curio_Native_metered(_: JNIEnv, _: JClass, metered: jboolean) {
     net::on_metered(metered != 0);
 }
 
 /// The window is on show, or no longer.
 #[no_mangle]
-extern "system" fn Java_app_curio_android_Native_shown(_: JNIEnv, _: JClass, shown: jboolean) {
+extern "system" fn Java_io_github_erehr_curio_Native_shown(_: JNIEnv, _: JClass, shown: jboolean) {
     copies::shown(shown != 0);
 }
 
 /// Another app gave something, which is whole now in `shared/<id>`.
 #[no_mangle]
-extern "system" fn Java_app_curio_android_Native_given(mut env: JNIEnv, _: JClass, id: JString) {
+extern "system" fn Java_io_github_erehr_curio_Native_given(mut env: JNIEnv, _: JClass, id: JString) {
     let id = text(&mut env, &id);
     let invited = sending::invitation(&id);
     let told = if let Some(link) = invited {
@@ -73,7 +73,7 @@ extern "system" fn Java_app_curio_android_Native_given(mut env: JNIEnv, _: JClas
 
 /// Sends what waits, for as long as something moves and `patience` seconds more. Answers whether nothing is left.
 #[no_mangle]
-extern "system" fn Java_app_curio_android_Native_send(_: JNIEnv, _: JClass, patience: jint) -> jboolean {
+extern "system" fn Java_io_github_erehr_curio_Native_send(_: JNIEnv, _: JClass, patience: jint) -> jboolean {
     let stop = CancellationToken::new();
     *STOP.lock() = Some(stop.clone());
     QUEUE.kick();
@@ -86,7 +86,7 @@ extern "system" fn Java_app_curio_android_Native_send(_: JNIEnv, _: JClass, pati
 }
 
 #[no_mangle]
-extern "system" fn Java_app_curio_android_Native_stopWaiting(_: JNIEnv, _: JClass) {
+extern "system" fn Java_io_github_erehr_curio_Native_stopWaiting(_: JNIEnv, _: JClass) {
     if let Some(stop) = STOP.lock().take() {
         stop.cancel();
     }

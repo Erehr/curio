@@ -18,7 +18,7 @@ struct Phone(PluginHandle<Wry>);
 pub(super) fn plugin() -> TauriPlugin<Wry> {
     tauri::plugin::Builder::new("phone")
         .setup(|app, api| {
-            app.manage(Phone(api.register_android_plugin("app.curio.android", "PhonePlugin")?));
+            app.manage(Phone(api.register_android_plugin("io.github.erehr.curio", "PhonePlugin")?));
             Ok(())
         })
         .build()

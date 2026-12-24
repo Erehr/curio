@@ -48,7 +48,7 @@ abstract class CargoBuild @Inject constructor(private val exec: ExecOperations) 
                         "CFLAGS_$lower" to aim,
                         "CXXFLAGS_$lower" to aim,
                         "AR_$lower" to host.resolve("llvm-ar$exe").path,
-                        "WRY_ANDROID_PACKAGE" to "app.curio.android",
+                        "WRY_ANDROID_PACKAGE" to "io.github.erehr.curio",
                         "WRY_ANDROID_LIBRARY" to "curio",
                         "WRY_ANDROID_KOTLIN_FILES_OUT_DIR" to kotlin.get().asFile.path,
                         "CARGO_PROFILE_RELEASE_STRIP" to "symbols",
@@ -65,7 +65,7 @@ abstract class CargoBuild @Inject constructor(private val exec: ExecOperations) 
 }
 
 android {
-    namespace = "app.curio.android"
+    namespace = "io.github.erehr.curio"
     compileSdk {
         version = release(37) { minorApiLevel = 0 }
     }
@@ -73,7 +73,7 @@ android {
     ndkPath = ndk.path
 
     defaultConfig {
-        applicationId = "app.curio.android"
+        applicationId = "io.github.erehr.curio"
         minSdk = oldest
         targetSdk = 37
         versionName = curioVersion

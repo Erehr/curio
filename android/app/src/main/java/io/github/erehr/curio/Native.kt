@@ -1,4 +1,4 @@
-package app.curio.android
+package io.github.erehr.curio
 
 /** The engine, from `app/src/android/native.rs`. */
 object Native {
