@@ -293,7 +293,7 @@ fn said(code: &str, id: &str, args: Value, text: String) -> ApiError {
 }
 
 fn kept_off() -> ApiError {
-    said("local_network", "errors.network.localNetwork", Value::Null, "Curio may not use the local network. Allow it in Android's settings.".into())
+    said("local_network", "errors.network.localNetwork", Value::Null, "Local network access is turned off. Allow it in Android's settings.".into())
 }
 
 /// Whether the silence at any of these addresses may be the system's doing.
@@ -307,9 +307,9 @@ impl Unfound {
         match self {
             Unfound::Silent | Unfound::Other => said("unreachable", "errors.network.unreachable", args, format!("{computer} can't be reached. Make sure it is on, Curio is running there and both devices are on the same network or VPN.")),
             Unfound::KeptOff => kept_off(),
-            Unfound::Certificate => said("unreachable", "errors.network.certificate", args, format!("{computer} can't be reached: another computer answers at its address, or Curio there was set up anew. In that case remove it under Settings > Network libraries and add it again.")),
-            Unfound::Version(theirs) if theirs > CONTRACT => said("version", "errors.network.updateHere", args, format!("{computer} has a newer Curio. Update Curio on this device to open its libraries.")),
-            Unfound::Version(_) => said("version", "errors.network.updateThere", args, format!("{computer} has an older Curio. Update Curio there to open its libraries.")),
+            Unfound::Certificate => said("unreachable", "errors.network.certificate", args, format!("{computer} can't be verified. Another computer may be using its address, or Curio was set up again there. If so, remove it in \"Settings\", under \"Sharing\", and add it again.")),
+            Unfound::Version(theirs) if theirs > CONTRACT => said("version", "errors.network.updateHere", args, format!("{computer} runs a newer version of Curio. Update this device to open its libraries.")),
+            Unfound::Version(_) => said("version", "errors.network.updateThere", args, format!("{computer} runs an older version of Curio. Update it to open its libraries.")),
         }
     }
 }
@@ -320,7 +320,7 @@ pub(super) fn unreached(e: &ApiError) -> bool {
 }
 
 fn signed_out(computer: &str) -> ApiError {
-    said("sign_in", "errors.network.signedOut", json!({"computer": computer}), format!("{computer} no longer lets this device in. Add its libraries again with a new link."))
+    said("sign_in", "errors.network.signedOut", json!({"computer": computer}), format!("This device is signed out of {computer}. Add its libraries again with a new code."))
 }
 
 /// The addresses to keep: those that lead only to the computer asked, `localhost` and its like, are of use on that one alone.
@@ -776,7 +776,7 @@ pub(crate) async fn look_up(mut met: Met) -> Result<(Met, Hello), ApiError> {
     }
     let there = hello(&caller(met.fingerprint.clone()), &met.address, None, None).await.map_err(|e| if matches!(e, Unfound::Version(_)) { e.about(&met.address) } else { not_curio(&met.address) })?;
     if there.id == sharing::load().hub {
-        return Err(said("bad_request", "errors.network.thisComputer", Value::Null, "This is the computer you are on. Its libraries are already in your list.".into()));
+        return Err(said("bad_request", "errors.network.thisComputer", Value::Null, "This is the address of this computer. Its libraries are already in the list.".into()));
     }
     Ok((met, there))
 }
@@ -790,11 +790,11 @@ pub(crate) async fn pair(met: Met, code: &str) -> Result<Computer, ApiError> {
         (Some(t), _) if status.is_success() => t.to_string(),
         (_, Some("wrong_code")) => {
             let left = answer["left"].as_u64().unwrap_or(0);
-            return Err(said("wrong_code", "errors.network.wrongCode", json!({"count": left}), format!("That isn't the code shown. {left} {} left.", if left == 1 { "try" } else { "tries" })));
+            return Err(said("wrong_code", "errors.network.wrongCode", json!({"count": left}), format!("Wrong code. {left} {} left.", if left == 1 { "try" } else { "tries" })));
         }
-        (_, Some("no_invite")) => return Err(said("no_invite", "errors.network.noInvite", Value::Null, "The invitation is no longer valid. Choose \"Add device\" there again for a new one.".into())),
+        (_, Some("no_invite")) => return Err(said("no_invite", "errors.network.noInvite", Value::Null, "The code is no longer valid. Create a new one on the computer.".into())),
         // a proxy that doesn't say it was asked over https is taken for a plain connection
-        (_, Some("not_allowed")) => return Err(said("not_allowed", "errors.network.plain", json!({"address": met.address}), format!("{} doesn't pass on that it was asked over https. Set its \"X-Forwarded-Proto\" header, or use the computer's own address.", met.address))),
+        (_, Some("not_allowed")) => return Err(said("not_allowed", "errors.network.plain", json!({"address": met.address}), format!("The proxy at {} doesn't report HTTPS. Set its \"X-Forwarded-Proto\" header, or use the computer's own address.", met.address))),
         _ => return Err(answer["message"].as_str().map_or_else(|| format!("{} answered {status}", there.name), String::from).into()),
     };
     let device = answer["device"].as_str().unwrap_or_default().to_string();
@@ -1192,5 +1192,5 @@ fn unsent(e: &SendError, computer: &str) -> ApiError {
     if e.is_connect() {
         return if wrong_certificate(e) { Unfound::Certificate } else { Unfound::Silent }.about(computer);
     }
-    said("unreachable", "errors.network.lost", json!({"computer": computer}), format!("The connection to {computer} ended before it answered, so what you asked for may have been done."))
+    said("unreachable", "errors.network.lost", json!({"computer": computer}), format!("Lost the connection to {computer}. The last action may have been applied."))
 }

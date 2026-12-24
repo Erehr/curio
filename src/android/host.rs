@@ -83,7 +83,7 @@ pub(super) fn let_in(path: &Path) -> Result<(), ApiError> {
     if !closed(path) {
         return Ok(());
     }
-    Err(ApiError::said("storage_access", Said::new("errors.library.closed", serde_json::Value::Null, "Android doesn't let Curio use this folder. Allow access to all files.")))
+    Err(ApiError::said("storage_access", Said::new("errors.library.closed", serde_json::Value::Null, "Curio has no access to this folder. Allow access to all files.")))
 }
 
 /// Has the door and the files on their way find the libraries here.
@@ -105,7 +105,7 @@ pub(super) fn begin() {
 }
 
 pub(super) fn name_taken(name: &str) -> ApiError {
-    ApiError::said("failed", Said::new("errors.library.nameTaken", serde_json::json!({"name": name}), format!("There is a library called {name} already. Choose another name.")))
+    ApiError::said("failed", Said::new("errors.library.nameTaken", serde_json::json!({"name": name}), format!("A library named {name} already exists. Choose another name.")))
 }
 
 /// The library on the list with this id.
@@ -212,7 +212,7 @@ fn bring_to_rest(path: &Path) -> Result<(), ApiError> {
         return Ok(());
     }
     let name = instance::library_name(path);
-    Err(ApiError::said("failed", Said::new("errors.library.unfinished", serde_json::json!({"name": name}), format!("{name} is still finishing something, so nothing was changed. Try again in a moment."))))
+    Err(ApiError::said("failed", Said::new("errors.library.unfinished", serde_json::json!({"name": name}), format!("{name} is busy, so nothing was changed. Try again in a moment."))))
 }
 
 /// Closes the library in `path`, so that the backup staged for it takes its place as the next request opens it. One that can't be closed goes on without the backup.
@@ -433,7 +433,7 @@ pub(super) fn move_to(path: &Path, base: &Path) -> Result<PathBuf, ApiError> {
         if e.kind() == std::io::ErrorKind::StorageFull {
             return Err(no_space(true, ""));
         }
-        return Err(ApiError::said("failed", Said::new("errors.library.notMoved", serde_json::json!({"error": e.to_string()}), format!("The library couldn't be moved and is where it was: {e}"))));
+        return Err(ApiError::said("failed", Said::new("errors.library.notMoved", serde_json::json!({"error": e.to_string()}), format!("The library wasn't moved: {e}"))));
     }
     change_list(|cfg| {
         cfg.library_moved(path, &to);

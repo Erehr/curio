@@ -75,13 +75,12 @@ onBeforeUnmount(() => clearInterval(again))
 // a window of Curio's can go on with another library
 const others = computed(() => (browser ? [] : S.libraries.filter((l) => !l.current && l.exists && !l.openElsewhere)))
 
-// the app shows its own first, then the others by computer, and those of its computers that share nothing now
+// the app shows its own first, then those of other computers, and which of these share nothing now
 const computers = ref(null)
-const groups = computed(() => {
-  const by = new Map()
-  for (const l of [...S.libraries].sort((a, b) => !!a.computer - !!b.computer)) by.set(l.computer?.id, { id: l.computer?.id, name: l.computer ? l.computer.name : t('library.phone.here'), libraries: [...(by.get(l.computer?.id)?.libraries || []), l] })
-  return [...by.values(), ...(computers.value || []).filter((c) => !c.libraries.length)]
-})
+const groups = computed(() => [
+  { id: 'local', name: t('library.phone.local'), libraries: S.libraries.filter((l) => !l.computer), bare: [] },
+  { id: 'network', name: t('library.phone.network'), libraries: S.libraries.filter((l) => l.computer), bare: (computers.value || []).filter((c) => !c.libraries.length) },
+].filter((g) => g.libraries.length || g.bare.length))
 async function readComputers(ask) {
   const now = await call('network_libraries', { ask }).catch(() => null)
   if (now) computers.value = now.computers
@@ -184,13 +183,17 @@ onMounted(() => {
 
     <div v-else-if="at.step === 'choose'" class="start-part">
       <p v-if="computers && !groups.length" class="muted">{{ $t('library.phone.about') }}</p>
-      <section v-for="c in groups" :key="c.id" class="start-group">
-        <h2>{{ c.name }}</h2>
-        <button v-for="l in c.libraries" :key="l.path" class="start-library" @click="openLibrary(l.path)">
+      <section v-for="g in groups" :key="g.id" class="start-group">
+        <h2>{{ g.name }}</h2>
+        <button v-for="l in g.libraries" :key="l.path" class="start-library" @click="openLibrary(l.path)">
           <AppIcon :name="l.icon || 'books'" :size="20" :style="{ color: l.color || undefined }" />
           <span class="grow ellipsis">{{ l.name }}</span>
+          <span v-if="l.computer" class="start-computer faint ellipsis">{{ l.computer.name }}</span>
         </button>
-        <p v-if="!c.libraries.length" class="faint">{{ $t('settings.sharing.others.noLibraries') }}</p>
+        <button v-for="c in g.bare" :key="c.id" class="start-library" disabled>
+          <span class="grow ellipsis">{{ $t('settings.sharing.others.noLibraries') }}</span>
+          <span class="start-computer faint ellipsis">{{ c.name }}</span>
+        </button>
       </section>
       <template v-if="computers">
         <Button :label="$t('sidebar.menu.newLibrary')" :severity="groups.length ? 'secondary' : undefined" @click="S.dialogs.libName = { mode: 'new', name: $t('sidebar.newLibraryName') }" />
@@ -223,8 +226,8 @@ p { margin: 0; text-align: center; }
 .start-library { display: flex; align-items: center; gap: calc(0.7rem * var(--g)); min-height: round(3.08rem, 1px); padding: 0 calc(0.91rem * var(--g)); border: 1px solid var(--border); border-radius: calc(8px * var(--r)); background: var(--surface-2); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 .start-library:hover:not(:disabled) { background: var(--hover); }
 .start-library:disabled { opacity: 0.6; cursor: default; }
+.start-computer { flex: none; max-width: 45%; }
 .start-group { display: flex; flex-direction: column; gap: calc(0.56rem * var(--g)); }
 h2 { margin: calc(0.56rem * var(--g)) 0 0; font-size: 1rem; font-weight: 600; color: var(--text-muted); overflow-wrap: anywhere; }
-.start-group p { text-align: left; }
 .start-foot { display: flex; justify-content: space-between; }
 </style>

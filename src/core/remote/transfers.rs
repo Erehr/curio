@@ -70,7 +70,7 @@ fn folder_ids(db: &Db, uids: &[String]) -> DbResult<Vec<i64>> {
 }
 
 fn gone() -> Said {
-    Said::new("errors.transfer.gone", Value::Null, "The asset is no longer there")
+    Said::new("errors.transfer.gone", Value::Null, "The asset no longer exists")
 }
 
 /// Whether an asset didn't go as it isn't there any more.
@@ -93,7 +93,7 @@ pub(super) async fn list(State(s): State<Service>, Json(chosen): Json<Chosen>) -
             let roots = folder_ids(db, &chosen.folders)?;
             // some may have gone with an earlier transfer
             if roots.is_empty() && !chosen.folders.is_empty() {
-                return Err(Said::new("errors.transfer.folderGone", Value::Null, "The folder is no longer there"));
+                return Err(Said::new("errors.transfer.folderGone", Value::Null, "The folder no longer exists"));
             }
             let ids = chosen.items.map(|uids| uids.iter().filter_map(|u| db.asset_by_uid(u)).collect::<Vec<_>>());
             // a file grouped into an item stands for its item

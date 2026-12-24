@@ -350,7 +350,7 @@ impl Queue {
 
     /// The library a file goes to and the way there, one for all files of a computer.
     fn link_for(&self, job: &Job, links: &mut Vec<(String, Arc<Link>)>) -> Result<(Place, Arc<Link>), ApiError> {
-        let gone = || ApiError::said("not_listed", Said::new("errors.sending.notListed", Value::Null, "This library is no longer in your list. Add its computer again, then try again.".to_string()));
+        let gone = || ApiError::said("not_listed", Said::new("errors.sending.notListed", Value::Null, "This library is no longer in the list. Add its computer again, then try again.".to_string()));
         let going: Going = read(&folder().join(&job.gift), "going.json").ok_or("These files are no longer there")?;
         let place = Place::named(&going.library).ok_or_else(gone)?;
         let computer = if place.computer == HERE { here::computer() } else { network::load().computer(&place.computer).cloned().ok_or_else(gone)? };
@@ -469,7 +469,7 @@ impl Queue {
 /// The folder chosen can't be told any more, because the library was replaced meanwhile or the folder deleted. A second try goes without it.
 fn lost_folder(going: &Going) -> Option<Stop> {
     going.folder?;
-    let said = Said::new("errors.sending.folder", Value::Null, "The folder chosen for this file can't be found any more. Try again to add the file to the library's top level.".to_string());
+    let said = Said::new("errors.sending.folder", Value::Null, "The destination folder no longer exists. Try again to add the file to the library's top level.".to_string());
     Some(Stop::Final(ApiError::said("no_folder", said)))
 }
 

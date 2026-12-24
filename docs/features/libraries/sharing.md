@@ -107,7 +107,7 @@ Files you open from network libraries stay on this computer until **Space for op
 
 ### If the other computer is lost
 
-A copy of **Everything** can become a library of this computer or phone. Choose **Make this copy the library** below it in **Settings › Sharing**. Curio shows from when the copy is and how many files haven't been copied.
+A copy of **Everything** can be converted to a local library. Choose **Convert** below it in **Settings › Sharing**. Curio shows from when the copy is and how many files haven't been copied.
 
 The new library is in the `Libraries` folder of Curio's data, on a phone [in the app](android.md#keep-a-library-on-the-phone), with its files, folders, tags and thumbnails, and stops following the other computer. As with every library that comes from another computer, auto-import is off and its locations have to be [located](locations.md) here. Plugins stored in the library folder aren't copied. If the other computer turns up again, you have two separate libraries.
 
@@ -214,7 +214,7 @@ Curio can't be reached from the internet by itself, and its port shouldn't be fo
 | The device's browser can't find the address | Check that both devices are on the same network, that **Home network** is on and that the firewall allows Curio. Guest networks often keep devices apart |
 | "The computer with this library can't be reached" | The computer sleeps or Curio isn't running |
 | "Another computer answers at its address" | The network gave the address to another device, or Curio's settings there were reset. In the second case remove the computer under **Network libraries** and add it again |
-| "Not kept on this device" or "This file isn't kept on this device" | Only the library's catalog is on this computer. Choose **Keep offline** for the asset, or **Everything** for the library, while the other computer can be reached |
+| "Not available offline" or "This file isn't available offline" | Only the library's catalog is on this computer. Choose **Keep offline** for the asset, or **Everything** for the library, while the other computer can be reached |
 | "Update Curio" | The two computers have versions that don't work together. Update the one named |
 | The device asks to sign in again | Its sign-in ended or was removed. Choose **Add device** again |
 

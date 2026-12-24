@@ -297,5 +297,5 @@ fn marks(place: &Place) -> Result<Value, String> {
 
 /// What a computer that has none of this says of itself.
 pub(super) fn too_old(computer: &str) -> ApiError {
-    ApiError::said("version", Said::new("errors.copy.updateThere", json!({"computer": computer}), format!("{computer} has an older Curio. Update Curio on {computer} to keep a copy of its library.")))
+    ApiError::said("version", Said::new("errors.copy.updateThere", json!({"computer": computer}), format!("{computer} runs an older version of Curio. Update it to keep a copy of its library.")))
 }

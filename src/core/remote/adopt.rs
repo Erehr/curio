@@ -40,7 +40,7 @@ pub(crate) fn make_library(place: &Place, base: &Path) -> Result<PathBuf, ApiErr
     let n = network::load();
     let shared = n.library(place).ok_or(network::GONE)?;
     if shared.keep() != Keep::Everything {
-        return Err(ApiError::said("not_whole", Said::new("errors.copy.notEverything", serde_json::Value::Null, "Only a copy of everything can become a library.")));
+        return Err(ApiError::said("not_whole", Said::new("errors.copy.notEverything", serde_json::Value::Null, "Only a copy of \"Everything\" can be converted to a local library.")));
     }
     let _held = keeper::hold(place, LET_GO).ok_or("The copy is still being updated. Try again in a moment.")?;
     let copy = Replica::of(place);

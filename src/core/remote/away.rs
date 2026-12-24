@@ -155,7 +155,7 @@ fn close(of: impl Fn(&Place) -> bool) {
 
 /// A change was asked for that only the computer with the library can make.
 fn read_only(computer: &str) -> Response {
-    let said = Said::new("errors.copy.readOnly", json!({"computer": computer}), format!("{computer} can't be reached, so this has to wait."));
+    let said = Said::new("errors.copy.readOnly", json!({"computer": computer}), format!("Not available while {computer} can't be reached."));
     (StatusCode::UNPROCESSABLE_ENTITY, Json(ApiError::said("offline", said))).into_response()
 }
 
@@ -428,7 +428,7 @@ impl Away {
 
     /// A file that isn't kept here.
     fn missing(&self) -> Response {
-        let said = Said::new("errors.copy.notKept", json!({"computer": self.computer}), format!("This file isn't kept on this device, and {} can't be reached.", self.computer));
+        let said = Said::new("errors.copy.notKept", json!({"computer": self.computer}), format!("This file isn't available offline, and {} can't be reached.", self.computer));
         let mut res = (StatusCode::NOT_FOUND, Json(ApiError::said("not_kept", said))).into_response();
         res.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
         res

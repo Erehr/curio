@@ -1,26 +1,26 @@
 # Auto-Transfer
 
-**Auto-Transfer** (**Settings › Auto-Transfer**) copies or moves new assets from one library to another by itself. Photos taken on the phone arrive in the library on your computer, or what you tag in one library goes to a second.
+**Auto-Transfer** (**Settings › Auto-Transfer**) automatically copies or moves new assets from one library to another, such as photos from your phone to your computer, or assets with a certain tag to a second library.
 
-It sends each asset once. It isn't a sync: what you change or delete later in one library stays as it is in the other.
+Each asset is transferred once. Later edits and deletions aren't synced.
 
 ## Set one up
 
 1. Open **Settings › Auto-Transfer** and choose **Add**. Or right-click a folder, location or smart folder in the sidebar and choose **Set up Auto-Transfer**.
-2. Under **From** choose the library and what goes: **All assets**, a location, a folder with its subfolders, or a smart folder.
-3. Under **To** choose the library, and a folder of it if they should go into one.
-4. Choose the rest and save:
+2. Under **From** choose the source library and what to transfer: **All assets**, a location, a folder with its subfolders, or a smart folder.
+3. Under **To** choose the destination library and, optionally, a folder in it.
+4. Set the options and save:
 
 | Setting | Meaning |
 |---|---|
-| **Copy** or **Move** | A move takes an asset out of the first library once the other one has all of it, [as a move by hand does](transfers.md#between-libraries). |
-| **Tags to add there** | Every asset that arrives gets these tags besides its own. |
-| **Keep folders** | Assets go into folders of the same names there, below the folder you chose. Missing ones are created. |
-| **Include existing assets** | When off, only assets added from then on go. |
+| **Copy** or **Move** | A move removes assets from the source library once their transfer is verified, [as a manual move does](transfers.md#between-libraries). |
+| **Add tags** | Adds these tags to every transferred asset, beside its own. |
+| **Keep folder structure** | Places assets in folders of the same names in the destination and creates missing ones. |
+| **Include existing assets** | When off, only assets added after setup are transferred. |
 
 Either library can be on this device or be a [network library](sharing.md#open-a-library-of-another-computer). An Auto-Transfer belongs to the device you set it up on, and only that device runs it.
 
-Assets go with their tags, folders, ratings, notes and fields, [as with a transfer by hand](transfers.md#preserved-metadata).
+Tags, folders, ratings, notes and fields are transferred too, [as with a manual transfer](transfers.md#preserved-metadata).
 
 ### Photos from the phone
 
@@ -28,38 +28,38 @@ Assets go with their tags, folders, ratings, notes and fields, [as with a transf
 2. Choose **Add** in **Settings › Auto-Transfer**. The camera's photos and the computer's library are filled in.
 3. Save.
 
-New photos go while the app is open, and the rest when you open it again. Nothing is sent in the background. Mobile data isn't used unless you turn on **Settings › Sharing › Use mobile data for copies and Auto-Transfer**.
+New photos are transferred while the app is open, not in the background. Mobile data isn't used unless you turn on **Settings › Sharing › Use mobile data for offline copies and Auto-Transfer**.
 
 ## When it runs
 
-- When something changes in the library the assets come from, and once when Curio starts. Curio waits until no more assets arrive for a few seconds, so an import goes as one transfer.
-- A network library as the source is asked when Curio starts, every 20 seconds while you have it open and otherwise every 30 minutes.
-- **Run now** doesn't wait for any of this.
+- When the source library changes, when Curio starts and, on a phone, whenever you return to the app. Curio waits a few seconds for more assets, so an import becomes one transfer.
+- A network library as the source is checked when Curio starts, every 20 seconds while it is open and otherwise every 30 minutes.
+- **Run now** starts it immediately.
 
-Curio has to be running on this device. The other computer has to be reachable, with sharing on. If it is off, new assets wait and go once it is back.
+Curio must be running on this device, and the other computer must be reachable with sharing on. Otherwise new assets wait until it is.
 
-A smart folder sends an asset as soon as it matches, also when it was in the library long before. Turned off, an Auto-Transfer catches up when you turn it on again.
+A smart folder transfers an asset once it matches, even if it was already in the library. When you turn an Auto-Transfer back on, it catches up with the assets added meanwhile.
 
-## What never goes
+## What is skipped
 
-- An asset that went before, even when it was renamed, edited or deleted in the other library since.
-- An asset you deleted before it went.
-- An asset that an Auto-Transfer brought from the library it would go to. So two libraries can send each other what is new, and nothing comes back.
+- Assets that were already transferred, even if they were renamed, edited or deleted in the destination since.
+- Assets deleted before their transfer.
+- Assets that came from the destination through an Auto-Transfer. Two libraries can therefore send each other new assets without duplicates.
 
-## Assets that wait for you
+## Assets that need a decision
 
-Each entry shows when assets last went, how many wait and why. Some need a decision, as with a transfer by hand:
+Each entry shows the last transfer, how many assets are waiting and why. Some need a decision, as with a manual transfer:
 
 - A move would lose values, because the other library has no matching field.
 - The other library has the same file with different details.
-- The asset changed while it was being transferred, or couldn't be transferred.
+- The asset changed during the transfer, or the transfer failed.
 
-**Try again** or **Move without values** has them go, and **Don't transfer** leaves them where they are for good. Other assets go on meanwhile.
+**Try again** or **Move without values** transfers them, and **Skip** excludes them permanently. Other assets are transferred meanwhile.
 
-When a folder, location or smart folder of an entry is deleted, the entry stops and says so until you choose another. Renaming one changes nothing.
+If the folder, location or smart folder of an entry is deleted, the entry stops until you choose another. Renaming one has no effect on it.
 
 ## Related
 
-- [Transfer assets between libraries](transfers.md#between-libraries): Copying and moving by hand, and what travels along.
-- [Auto-Import](../import/auto.md): Bringing files from folders into a library.
-- [Android app](android.md): Libraries and photos on the phone.
+- [Transfer assets between libraries](transfers.md#between-libraries): Copy and move assets manually, and what is preserved.
+- [Auto-Import](../import/auto.md): Import files from watched folders.
+- [Android app](android.md): Libraries and photos on a phone.

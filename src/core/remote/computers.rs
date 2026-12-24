@@ -166,7 +166,7 @@ impl Change {
             "remove" => {
                 let Some(old) = network::load().computer(&id).cloned() else { return Ok(shown(&vec![])) };
                 if in_use(&old) {
-                    return Err(ApiError::said("busy", Said::new("errors.network.inUse", json!({"computer": old.name}), format!("A window shows a library of {}. Open another library in it, or close it.", old.name))));
+                    return Err(ApiError::said("busy", Said::new("errors.network.inUse", json!({"computer": old.name}), format!("A library of {} is open in another window. Close it or switch to another library first.", old.name))));
                 }
                 network::change(|n| {
                     n.computers.retain(|c| c.id != id);

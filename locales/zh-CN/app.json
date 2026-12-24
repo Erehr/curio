@@ -533,8 +533,8 @@
       "new": "新建自动传输",
       "edit": "编辑自动传输",
       "delete": "删除",
-      "empty": "暂无内容。自动传输会自动将新项目从一个资料库复制或移动到另一个资料库，例如将手机中的照片传到电脑上的资料库。",
-      "oneLibrary": "自动传输需要列表中有第二个资料库。请从另一台电脑添加一个。",
+      "empty": "自动将新项目复制或移动到另一个资料库，例如将手机中的照片传到电脑。",
+      "oneLibrary": "自动传输需要两个资料库。请再新建一个，或添加网络资料库。",
       "from": "来源",
       "to": "目标",
       "chooseLibrary": "选择资料库",
@@ -549,22 +549,22 @@
       "how": "复制或移动",
       "copy": "复制",
       "move": "移动",
-      "moveHint": "另一个资料库收到完整的项目后，该项目会从原资料库中移除。位置中的文件会保留在磁盘上。",
-      "moveHintPhone": "另一个资料库收到完整的项目后，该项目会从原资料库中移除。设为“完全”的位置中的照片会移到手机的回收站，其他位置中的照片会留在原文件夹中。",
-      "moveHintNetwork": "另一个资料库收到完整的项目后，该项目会移到原资料库的回收站。",
-      "tags": "在目标中添加的标签",
-      "folders": "保留文件夹",
-      "foldersHint": "项目会放入目标中的同名文件夹，缺少的文件夹会自动创建。",
+      "moveHint": "传输经过校验后，项目会从来源资料库中移除。位置中的文件会保留。",
+      "moveHintPhone": "传输经过校验后，项目会从来源资料库中移除。访问权限为“完全”的位置中的文件会移入 Android 回收站并保留 30 天，其他链接的文件会保留。",
+      "moveHintNetwork": "传输经过校验后，项目会移到来源资料库的回收站。",
+      "tags": "添加标签",
+      "folders": "保留文件夹结构",
+      "foldersHint": "在目标中创建缺少的文件夹。",
       "old": "包括已有的项目",
       "oldHint": "关闭时，仅传输从现在起添加的项目。",
       "does": {
         "old": "新项目和已有项目",
         "new": "新项目",
-        "folders": "保留文件夹"
+        "folders": "文件夹结构"
       },
-      "never": "尚未传输任何内容。",
-      "last": "上次于 {date} 传输了 {count} 个项目。",
-      "going": "正在传输：{done}/{total}。",
+      "never": "尚无传输。",
+      "last": "上次传输：{count} 个项目，{date}。",
+      "going": "正在传输 {done}/{total}。",
       "waiting": "{count} 个项目正在等待。",
       "problem": "问题",
       "on": "从 {from} 到 {to} 的自动传输",
@@ -576,11 +576,11 @@
       "held": {
         "fields": "{count} 个项目未传输，因为 {name} 没有与以下值匹配的字段：{fields}。",
         "exists": "{count} 个项目未传输，因为 {name} 中已有相同文件，但详细信息不同。",
-        "changed": "{count} 个项目在传输过程中发生了更改。{name} 中的副本不包含这些更改。",
+        "changed": "{count} 个项目在传输期间发生更改。{name} 中是更改前的版本。",
         "failed": "无法传输 {count} 个项目：{error}",
         "more": "以及另外 {count} 个",
         "again": "重试",
-        "leave": "不传输"
+        "leave": "跳过"
       }
     },
     "controls": {
@@ -1177,17 +1177,17 @@
     },
     "sharing": {
       "mobile": {
-        "label": "使用移动数据更新副本和自动传输",
-        "hint": "关闭时，仅通过 Wi-Fi 更新离线副本和运行自动传输。离线时所做的更改和手动开始的传输始终会使用移动数据。"
+        "label": "离线副本和自动传输使用移动数据",
+        "hint": "关闭时，两者会等待 Wi-Fi。离线编辑和手动开始的传输始终使用移动数据。"
       },
       "others": {
         "title": "网络库",
-        "none": "其他电脑共享的库可以像自己的库一样在这里打开。",
+        "none": "添加其他电脑共享的资料库，即可在此打开。",
         "unreached": "未连接",
         "show": "在库列表中显示“{name}”",
-        "noLibraries": "这台电脑目前没有共享任何库。",
-        "removeBody": "它的库会从列表中移除，这台设备也会在那里注销。库本身不会改变。",
-        "notSignedOut": "无法连接 {name}。请同时在那台电脑的“设置”中的“共享”里移除这台设备。"
+        "noLibraries": "没有共享的资料库",
+        "removeBody": "从列表中移除它的资料库，并注销此设备。资料库本身不会改变。",
+        "notSignedOut": "无法连接 {name}。请同时在那台电脑的“设置”中的“共享”里移除此设备。"
       },
       "add": {
         "fingerprint": "供其他电脑上的 Curio 核对的指纹：",
@@ -2332,8 +2332,8 @@
     "purge": {
       "title": "从资料库永久删除 {count} 个项目？",
       "body": "这些项目的标签和备注将丢失。资料库托管的副本会移入系统回收站，链接的原文件仍留在磁盘上。",
-      "bodyPhone": "这些项目的标签和备注将丢失。导入资料库的文件会被删除。访问权限为「完全」的位置中的文件会移入手机回收站并保留 30 天，其他文件仍留在手机上。",
-      "trashPhone": "导入资料库的文件会被删除。访问权限为「完全」的位置中的文件会移入手机回收站并保留 30 天，其他文件仍留在手机上。",
+      "bodyPhone": "这些项目的标签和备注将丢失。导入的文件会被删除。访问权限为“完全”的位置中的文件会移入 Android 回收站并保留 30 天，其他链接的文件会保留。",
+      "trashPhone": "导入的文件会被删除。访问权限为“完全”的位置中的文件会移入 Android 回收站并保留 30 天，其他链接的文件会保留。",
       "ok": "永久删除"
     },
     "folders": {
@@ -2351,18 +2351,18 @@
     "copiedToLibrary": "已复制到 {name}",
     "transfer": {
       "fieldsTitle": "移动时舍弃部分值？",
-      "fieldsBody": "{count} 个项目留在此处，因为 {name} 没有与其值匹配的字段：{fields}。仍要移动将丢失这些值。",
+      "fieldsBody": "{count} 个项目未移动，因为 {name} 没有与其值匹配的字段：{fields}。仍要移动将丢失这些值。",
       "fieldsOk": "舍弃这些值并移动",
       "exists": "未传输 {count} 个项目，因为 {name} 已有相同文件但详细信息不同。",
-      "changed": "{count} 个项目在复制期间发生更改，已留在此处。{name} 中的副本不含这些更改。",
+      "changed": "{count} 个项目在传输期间发生更改，因此未被移除。{name} 中是更改前的版本。",
       "failed": "无法传输 {count} 个项目：{error}",
       "copying": "正在复制到 {name}",
       "moving": "正在移到 {name}",
       "stop": "停止",
       "stopping": "正在停止",
       "stoppedCopying": "已停止。{count} 个项目已复制到 {name}。",
-      "stoppedMoving": "已停止。{count} 个项目已移到 {name}，其余的留在原处。",
-      "turnedOff": "此自动传输现已关闭。可在“设置”的“自动传输”中重新开启。"
+      "stoppedMoving": "已停止。{count} 个项目已移到 {name}。",
+      "turnedOff": "自动传输已关闭。可在“设置”的“自动传输”中重新开启。"
     },
     "moveIn": {
       "title": "将 {count} 个文件移入资料库？",
@@ -2538,53 +2538,54 @@
       "connect": "连接",
       "enterCode": "输入 {computer} 上显示的代码。",
       "compare": "仅当 {computer} 在代码下方显示相同的指纹时才登录：",
-      "added": "{computer} 共享了这些库，它们已加入你的库列表。",
+      "added": "已将 {computer} 的资料库添加到列表。",
       "open": "打开",
       "waiting": "正在连接 {computer}",
       "others": "或打开其他库",
-      "notShared": "存放该库的电脑不再共享它。",
+      "notShared": "此资料库已不再共享。",
       "howPhone": "在存放该库的电脑上打开“设置”中的“共享”，选择“添加设备”。扫描那里显示的二维码，或者输入地址、粘贴登录链接。如果是服务器，请改为运行“curio-server pair”。",
       "scan": {
         "title": "扫描二维码",
         "aim": "将相机对准电脑上的二维码。",
         "wrong": "这不是 Curio 的登录链接。",
-        "refused": "Curio 无法使用相机。请改为输入地址，或在 Android 设置中允许使用相机。",
+        "refused": "相机访问权限已关闭。请输入地址，或在 Android 设置中允许使用相机。",
         "type": "输入地址"
       },
       "access": {
-        "why": "你的库在另一台电脑上，Curio 需要通过家庭网络连接它。Android 将此称为查找和连接附近的设备。",
+        "why": "Curio 通过家庭网络连接你的电脑。Android 会将此请求显示为访问附近的设备。",
         "allow": "允许访问",
-        "refused": "Curio 的本地网络访问权限已关闭，因此无法连接你的电脑。",
+        "refused": "本地网络访问权限已关闭，因此 Curio 无法连接你的电脑。",
         "settings": "打开 Android 设置"
       }
     },
     "uploads": {
       "waiting": "正在等待电脑",
       "notAllowed": "正在等待网络访问权限",
-      "forget": "不添加这些文件"
+      "forget": "放弃"
     },
     "remote": {
       "inBrowser": "在此浏览器中登录",
       "inApp": "使用 Curio 应用"
     },
     "phone": {
-      "about": "在这部手机上建立资料库，或打开运行 Curio 的电脑上的资料库。后者需先在那台电脑“设置”中的“共享”里打开“共享库”。",
-      "here": "这部手机",
+      "about": "新建本地资料库，或从已在“设置”的“共享”中开启“共享资料库”的电脑添加网络资料库。",
+      "network": "网络",
+      "local": "本地",
       "storage": {
-        "why": "照片和其他文件会留在手机上原来的文件夹中。请选择 Curio 可以对它们进行的操作。",
-        "all": "查看和更改所有文件",
-        "allHint": "可在 Curio 中重命名、移动和删除文件。Android 会请求授予所有文件的访问权限。",
-        "look": "查看照片和视频",
-        "lookHint": "可在资料库中整理照片和视频并添加标签。Curio 无法更改这些文件。",
-        "refused": "Android 未授予 Curio 此权限。如果不再询问，请在 Android 设置中允许。",
+        "why": "文件会留在原来的文件夹中。请选择 Curio 可以访问的内容。",
+        "all": "所有文件",
+        "allHint": "查看、重命名、移动和删除文件。",
+        "look": "照片和视频，只读",
+        "lookHint": "查看、添加标签和整理，但不更改文件。",
+        "refused": "未授予访问权限。如果 Android 不再询问，请在 Android 设置中允许。",
         "allowTitle": "允许访问照片",
-        "lookOnly": "Curio 可以查看照片和视频，但无法更改。",
-        "chosen": "Curio 只能看到你在 Android 询问时选择的照片。",
-        "allowAll": "允许所有文件",
-        "none": "所有包含照片的文件夹都已是位置。",
+        "lookOnly": "对照片和视频只有只读访问权限。",
+        "chosen": "只能访问选定的照片。",
+        "allowAll": "允许访问所有文件",
+        "none": "所有包含照片的文件夹都已添加。",
         "other": "其他文件夹",
         "add": "添加",
-        "closed": "Android 不再允许 Curio 查看此资料库的位置。其中的项目仍保留在资料库中。",
+        "closed": "Curio 无法访问此资料库的位置。其中的项目仍保留在资料库中。",
         "camera": "相机",
         "screenshots": "屏幕截图",
         "downloads": "下载",
@@ -2593,11 +2594,11 @@
       "keep": {
         "folder": "文件夹",
         "choose": "选择文件夹",
-        "about": "卸载 Curio 后，资料库仍会保留在那里。Android 会请求访问所有文件的权限。",
+        "about": "卸载 Curio 后资料库仍会保留。需要所有文件的访问权限。",
         "moveLabel": "移动资料库",
-        "moveHint": "移到手机上的其他文件夹或存储卡。",
+        "moveHint": "移到其他文件夹或存储卡。",
         "moveTitle": "将资料库移到 {folder}？",
-        "moveBody": "资料库会先复制并校验，然后从原位置移除。所需的可用空间与资料库大小相同。",
+        "moveBody": "资料库会先复制并校验，然后从当前文件夹中删除。需要足够的可用空间来存放完整副本。",
         "move": "移动",
         "moving": "正在移动资料库。完成前请保持 Curio 打开。"
       }
@@ -2610,13 +2611,13 @@
       "folder": "文件夹",
       "noFolder": "库的顶层",
       "clearFolder": "使用库的顶层",
-      "topLevel": "文件将放在库的顶层。",
-      "openFirst": "请打开一个库来保存链接。在此之前会保留它。",
-      "addFirst": "请添加网络库来存放这些文件。在此之前会保留它们。",
+      "topLevel": "文件会添加到资料库的顶层。",
+      "openFirst": "请打开资料库以保存链接。在此之前会一直保留。",
+      "addFirst": "请新建本地资料库或添加网络资料库以保存文件。在此之前会一直保留。",
       "add": "添加",
       "dont": "不添加",
       "dontSave": "不保存",
-      "nothing": "分享的文本中没有可保存的链接。"
+      "nothing": "在共享的文本中未找到链接。"
     },
     "downloaded": "已将 {count} 个文件保存到“下载”"
   },
@@ -2668,7 +2669,7 @@
     "newLibraryName": "新建资料库",
     "deleteLibrary": {
       "title": "删除 {name}？",
-      "body": "导入到此资料库的文件及其文件夹、标签和评分都会被删除。其位置中的照片会保留在手机上。此操作无法撤销。",
+      "body": "删除资料库及其导入的文件、文件夹、标签和评分。其位置中的文件会保留。此操作无法撤销。",
       "ok": "删除资料库"
     },
     "menu": {
@@ -2760,8 +2761,8 @@
       "deleteTitle": "删除文件夹「{name}」？",
       "deleteBodyCount": "将磁盘上的此文件夹及其中的 {count} 个项目移入系统回收站。",
       "deleteBodyEmpty": "将磁盘上的此文件夹移入系统回收站。",
-      "deleteCountPhone": "将其中的 {count} 个文件移入手机回收站并保留 30 天，然后删除此文件夹。",
-      "deleteEmptyPhone": "删除手机上的此文件夹。",
+      "deleteCountPhone": "将其中的 {count} 个文件移入 Android 回收站并保留 30 天，然后删除文件夹。",
+      "deleteEmptyPhone": "从此设备中删除文件夹。",
       "deleteOk": "移入回收站",
       "deleteOkPhone": "删除文件夹",
       "deleted": "已将「{name}」移入回收站",
@@ -2835,7 +2836,7 @@
       "body": "资料库托管的副本会移入系统回收站，链接的原文件仍留在磁盘上。"
     },
     "heading": "{name} ({n})",
-    "forgottenNetwork": "{name} 已从列表中移除。可在“设置”中的“共享”里重新打开。"
+    "forgottenNetwork": "已从列表中移除 {name}。可在“设置”的“共享”中重新开启。"
   },
   "tags": {
     "picker": {
@@ -3279,7 +3280,7 @@
     "preview": {
       "offline": "存储位置离线",
       "missing": "文件缺失",
-      "notKept": "未保留在这台设备上",
+      "notKept": "离线时不可用",
       "none": ".{ext} 暂无内置预览",
       "opens": "没有缩略图。打开资源即可查看。"
     },
@@ -4279,24 +4280,24 @@
   },
   "errors": {
     "transfer": {
-      "gone": "该项目已不在那里",
-      "folderGone": "该文件夹已不在那里",
-      "noFolder": "要传输到的文件夹已不存在",
+      "gone": "该项目已不存在",
+      "folderGone": "该文件夹已不存在",
+      "noFolder": "目标文件夹已不存在",
       "unreadable": "无法读取 {name}：{error}",
-      "changing": "它在发送期间发生了更改",
-      "noSpace": "目标资料库所在的驱动器没有足够的可用空间",
-      "original": "已复制，但无法移除原件：{error}",
-      "updateThere": "{computer} 上的 Curio 版本较旧。请更新那里的 Curio，以便与它的库相互复制或移动项目。",
-      "metered": "正在等待 Wi-Fi，因为此操作不使用移动数据。"
+      "changing": "文件在传输期间发生了更改",
+      "noSpace": "另一个资料库所在的驱动器可用空间不足",
+      "original": "已复制，但无法移除原文件：{error}",
+      "updateThere": "{computer} 上的 Curio 版本较旧。请更新后再与其资料库传输项目。",
+      "metered": "正在等待 Wi-Fi。自动传输未启用移动数据。"
     },
     "autoTransfer": {
-      "library": "“{name}”已不在你的资料库列表中。请重新添加或选择其他资料库。",
-      "folder": "文件夹“{name}”已不存在。请编辑此自动传输并选择其他文件夹。",
-      "location": "位置“{name}”已不存在。请编辑此自动传输并选择其他位置。",
-      "smart": "智能文件夹“{name}”已不存在。请编辑此自动传输并选择其他智能文件夹。",
-      "preparing": "Curio 首次浏览完该位置后开始。",
+      "library": "列表中已没有资料库 {name}。请重新添加或选择其他资料库。",
+      "folder": "文件夹 {name} 已不存在。请编辑此自动传输并另选一个。",
+      "location": "位置 {name} 已不存在。请编辑此自动传输并另选一个。",
+      "smart": "智能文件夹 {name} 已不存在。请编辑此自动传输并另选一个。",
+      "preparing": "将在首次扫描该位置后开始。",
       "same": "请选择两个不同的资料库。",
-      "incomplete": "请选择要传输的内容和目标资料库。"
+      "incomplete": "请选择传输内容和目标资料库。"
     },
     "more": "（另有 {count} 项，详见 curio.log）",
     "plugins": {
@@ -4336,11 +4337,11 @@
       "opening": "正在打开该资料库，请重试",
       "stillOpening": "仍在打开 {name}，请稍后重试",
       "alreadyThere": "这些项目已在该资料库中。",
-      "nameTaken": "已有名为 {name} 的资料库。请选择其他名称。",
-      "closed": "Android 不允许 Curio 使用此文件夹。请允许访问所有文件。",
-      "notMoved": "无法移动资料库，它仍在原位置：{error}",
-      "unfinished": "“{name}”仍在完成一些操作，因此未做任何更改。请稍后再试。",
-      "notOne": "{name} 不是 Curio 资料库。请选择名称以「.curio」结尾的文件夹。",
+      "nameTaken": "名为 {name} 的资料库已存在。请选择其他名称。",
+      "closed": "Curio 无法访问此文件夹。请允许访问所有文件。",
+      "notMoved": "未能移动资料库：{error}",
+      "unfinished": "{name} 正忙，未做任何更改。请稍后重试。",
+      "notOne": "{name} 不是 Curio 资料库。请选择以“.curio”结尾的文件夹。",
       "existsAt": "{path} 已存在。请选择其他名称，或使用「打开资料库文件夹」。",
       "needsVersion": "此资料库需要 Curio {version} 或更高版本。",
       "tooNew": "此资料库由更新版本的 Curio 保存。"
@@ -4367,28 +4368,28 @@
       "notInTrash": "只能永久删除资料库回收站中的项目。请先将项目移入资料库回收站。"
     },
     "copy": {
-      "metered": "正在等待 Wi-Fi。离线副本不使用移动数据。"
+      "metered": "正在等待 Wi-Fi。离线副本未启用移动数据。"
     },
     "network": {
       "unreachable": "无法连接 {computer}。请确认它已开机、Curio 正在运行，并且两台设备在同一网络或 VPN 中。",
-      "certificate": "无法连接 {computer}：它的地址上是另一台电脑，或者那里的 Curio 已重新设置。如果是后者，请在“设置”中的“共享”里移除它并重新添加。",
-      "updateHere": "{computer} 上的 Curio 版本较新。请更新这台设备上的 Curio 以打开它的库。",
-      "updateThere": "{computer} 上的 Curio 版本较旧。请更新那里的 Curio 以打开它的库。",
-      "signedOut": "{computer} 不再允许这台设备访问。请用新代码重新添加它的库。",
+      "certificate": "无法验证 {computer}。可能有另一台电脑正在使用它的地址，或 Curio 在那里重新设置过。如果是后者，请在“设置”的“共享”中移除它并重新添加。",
+      "updateHere": "{computer} 上的 Curio 版本较新。请更新此设备上的 Curio 以打开它的资料库。",
+      "updateThere": "{computer} 上的 Curio 版本较旧。请更新后再打开它的资料库。",
+      "signedOut": "此设备已从 {computer} 注销。请使用新代码重新添加它的资料库。",
       "notShared": "{computer} 不再共享此库。",
       "notCurio": "在 {address} 没有找到共享的库。请确认那里的 Curio 正在运行，并且“设置”中“共享”里的“共享库”已打开。",
       "badAddress": "{address} 不是链接或地址",
-      "thisComputer": "这就是你正在使用的电脑。它的库已在列表中。",
-      "wrongCode": "代码不正确。还可以尝试 {count} 次。",
-      "noInvite": "代码已失效。请在那里重新选择“添加设备”获取新代码。",
-      "plain": "{address} 没有说明它是通过 https 访问的。请在那里设置“X-Forwarded-Proto”标头，或使用该电脑自己的地址。",
-      "lost": "与 {computer} 的连接在它答复之前中断，因此你要求的操作可能已经完成。",
-      "inUse": "有窗口正在显示 {computer} 的库。请先在该窗口中打开其他库或将其关闭。",
-      "localNetwork": "Curio 无法使用本地网络。请在 Android 设置中允许。"
+      "thisComputer": "这是本机的地址。它的资料库已在列表中。",
+      "wrongCode": "代码错误。还可尝试 {count} 次。",
+      "noInvite": "该代码已失效。请在电脑上重新生成。",
+      "plain": "{address} 处的代理未报告 HTTPS。请设置其“X-Forwarded-Proto”标头，或使用电脑自己的地址。",
+      "lost": "与 {computer} 的连接已断开。上一个操作可能已生效。",
+      "inUse": "{computer} 的资料库正在另一个窗口中打开。请先关闭该窗口或切换到其他资料库。",
+      "localNetwork": "本地网络访问权限已关闭。请在 Android 设置中允许。"
     },
     "sending": {
-      "notListed": "此库已不在你的列表中。请重新添加其所在的电脑，然后重试。",
-      "folder": "找不到为此文件选择的文件夹。重试会将其添加到库的顶层。"
+      "notListed": "列表中已没有此资料库。请重新添加它的电脑，然后重试。",
+      "folder": "目标文件夹已不存在。重试会将文件添加到资料库的顶层。"
     }
   },
   "downloads": {

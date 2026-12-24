@@ -123,7 +123,7 @@ impl Side {
     }
 
     fn there(&self) -> Result<PathBuf, Stop> {
-        self.path().ok_or_else(|| Stop::Final(said("not_listed", "errors.autoTransfer.library", json!({"name": self.name}), format!("The library {} is no longer in the list.", self.name))))
+        self.path().ok_or_else(|| Stop::Final(said("not_listed", "errors.autoTransfer.library", json!({"name": self.name}), format!("The library {} is no longer in the list. Add it again or choose another library.", self.name))))
     }
 
     fn is(&self, o: &Side) -> bool {
@@ -141,9 +141,9 @@ impl Entry {
         }
         let name = &self.what.name;
         Err(Stop::Final(match self.what.kind {
-            Kind::Location => said("not_there", "errors.autoTransfer.location", json!({"name": name}), format!("The location {name} is no longer there.")),
-            Kind::Smart => said("not_there", "errors.autoTransfer.smart", json!({"name": name}), format!("The smart folder {name} is no longer there.")),
-            Kind::All | Kind::Folder => said("not_there", "errors.autoTransfer.folder", json!({"name": name}), format!("The folder {name} is no longer there.")),
+            Kind::Location => said("not_there", "errors.autoTransfer.location", json!({"name": name}), format!("The location {name} no longer exists. Edit this Auto-Transfer to choose another.")),
+            Kind::Smart => said("not_there", "errors.autoTransfer.smart", json!({"name": name}), format!("The smart folder {name} no longer exists. Edit this Auto-Transfer to choose another.")),
+            Kind::All | Kind::Folder => said("not_there", "errors.autoTransfer.folder", json!({"name": name}), format!("The folder {name} no longer exists. Edit this Auto-Transfer to choose another.")),
         }))
     }
 
@@ -551,7 +551,7 @@ async fn look(entry: &Entry, live: &mut Live, status: &mut Status) -> Result<(),
     if !entry.old && live.stamp.is_none() && memory(live)?.since != Some(entry.since) {
         let before = entry.finds(&source, Some(entry.since), None).await?;
         if !before.looked {
-            (status.why, status.passes) = (Some(said("preparing", "errors.autoTransfer.preparing", Value::Null, "Begins once Curio has looked through the location for the first time.".into())), true);
+            (status.why, status.passes) = (Some(said("preparing", "errors.autoTransfer.preparing", Value::Null, "Starts after the location's first scan.".into())), true);
             live.again = soon(SETTLE);
             return Ok(());
         }
@@ -735,7 +735,7 @@ async fn save(mut e: Entry) -> Result<Vec<Entry>, ApiError> {
         return Err(said("bad_request", "errors.autoTransfer.same", Value::Null, "Choose two different libraries.".into()));
     }
     if e.from.library.is_empty() || e.to.library.is_empty() || (e.what.kind != Kind::All && e.what.uid.is_none()) {
-        return Err(said("bad_request", "errors.autoTransfer.incomplete", Value::Null, "Choose what goes and to which library.".into()));
+        return Err(said("bad_request", "errors.autoTransfer.incomplete", Value::Null, "Choose what to transfer and a destination library.".into()));
     }
     let before = read()?.entries.into_iter().find(|b| b.id == e.id);
     if before.is_none() {

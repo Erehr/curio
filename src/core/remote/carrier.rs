@@ -152,7 +152,7 @@ fn waits(e: ApiError) -> Stop {
 }
 
 fn changing() -> ApiError {
-    said("changed", "errors.transfer.changing", Value::Null, "It changed while it was being sent".into())
+    said("changed", "errors.transfer.changing", Value::Null, "The file changed during the transfer".into())
 }
 
 impl Library {
@@ -167,7 +167,7 @@ impl Library {
     /// Asks one of its `transfer/` routes.
     pub(super) async fn ask(&self, method: Method, path: &str, body: Option<Value>) -> Result<Value, Stop> {
         let name = self.link.name();
-        let old = |e: ApiError| if e.code == "missing" { said("version", "errors.transfer.updateThere", json!({"computer": name}), format!("{name} has an older Curio. Update Curio there to copy or move assets to or from its libraries.")) } else { e };
+        let old = |e: ApiError| if e.code == "missing" { said("version", "errors.transfer.updateThere", json!({"computer": name}), format!("{name} runs an older version of Curio. Update it to transfer assets to or from its libraries.")) } else { e };
         let got = self.link.whole(method, &format!("{}/transfer/{path}", self.base()), body).await.map_err(|e| waits(old(e)))?;
         let mut answer: Value = serde_json::from_slice(&got).map_err(|e| Stop::Final(e.to_string().into()))?;
         match answer.get_mut("error").map(Value::take) {
@@ -284,11 +284,11 @@ pub(super) async fn bring(from: &Library, to: &Library, errand: &Errand, hears: 
 }
 
 fn no_folder() -> ApiError {
-    said("no_folder", "errors.transfer.noFolder", Value::Null, "The folder it was to go to is no longer there".into())
+    said("no_folder", "errors.transfer.noFolder", Value::Null, "The destination folder no longer exists".into())
 }
 
 fn no_space() -> ApiError {
-    said("no_space", "errors.transfer.noSpace", Value::Null, "The other library's drive doesn't have enough free space".into())
+    said("no_space", "errors.transfer.noSpace", Value::Null, "Not enough free space on the other library's drive".into())
 }
 
 // ---------------------------------------------------------------- a transfer
@@ -480,7 +480,7 @@ pub(super) async fn begin(asked: Asked) -> Result<String, Stop> {
     let read = |e: serde_json::Error| Stop::Final(e.to_string().into());
     let (items, folders): (Vec<Listed>, Vec<ListedFolder>) = (serde_json::from_value(list["items"].clone()).map_err(read)?, serde_json::from_value(list["folders"].clone()).map_err(read)?);
     if items.is_empty() && folders.is_empty() && asked.items.is_some_and(|i| !i.is_empty()) {
-        return Err(Stop::Final(said("not_found", "errors.transfer.gone", Value::Null, "The asset is no longer there".into())));
+        return Err(Stop::Final(said("not_found", "errors.transfer.gone", Value::Null, "The asset no longer exists".into())));
     }
     // asked now, so that one that can't take anything says so at once
     let there = to.ready(asked.into.as_deref()).await?;
@@ -811,7 +811,7 @@ impl Run {
         match step {
             Step::Item(n) => self.note(Line::Left { n, why: Left::failed(e.clone()) }),
             Step::Originals(ns) => {
-                let e = said("failed", "errors.transfer.original", json!({"error": e.message}), format!("It was copied, but the original couldn't be removed: {}", e.message));
+                let e = said("failed", "errors.transfer.original", json!({"error": e.message}), format!("Copied, but the original couldn't be removed: {}", e.message));
                 ns.into_iter().for_each(|n| self.note(Line::Left { n, why: Left::failed(e.clone()) }));
                 return;
             }
@@ -976,7 +976,7 @@ pub(super) fn costs(from: &Path, to: &Path) -> bool {
 }
 
 pub(super) fn metered() -> ApiError {
-    said("metered", "errors.transfer.metered", Value::Null, "Waiting for Wi-Fi, since mobile data isn't used for this.".into())
+    said("metered", "errors.transfer.metered", Value::Null, "Waiting for Wi-Fi. Mobile data is turned off for Auto-Transfer.".into())
 }
 
 /// A library's name in the list, and that of its computer when it is on another.

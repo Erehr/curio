@@ -533,8 +533,8 @@
       "new": "New Auto-Transfer",
       "edit": "Edit Auto-Transfer",
       "delete": "Delete",
-      "empty": "Nothing here yet. An Auto-Transfer copies or moves new assets from one library to another by itself, such as photos from a phone to the library on a computer.",
-      "oneLibrary": "Auto-Transfer needs a second library in your list. Add one from another computer.",
+      "empty": "Automatically copies or moves new assets to another library, such as photos from your phone to your computer.",
+      "oneLibrary": "Auto-Transfer needs two libraries. Create another one or add a network library.",
       "from": "From",
       "to": "To",
       "chooseLibrary": "Choose a library",
@@ -549,38 +549,38 @@
       "how": "Copy or move",
       "copy": "Copy",
       "move": "Move",
-      "moveHint": "An asset leaves its library once the other one has all of it. Files in locations stay on the disk.",
-      "moveHintPhone": "An asset leaves its library once the other one has all of it. A photo in a location set to \"Full\" goes to the phone's bin. In other locations it stays in its folder.",
-      "moveHintNetwork": "An asset goes to the trash of its library once the other one has all of it.",
-      "tags": "Tags to add there",
-      "folders": "Keep folders",
-      "foldersHint": "Assets go into folders of the same names there. Missing ones are created.",
+      "moveHint": "Assets are removed from the source library once their transfer is verified. Files in locations are kept.",
+      "moveHintPhone": "Assets are removed from the source library once their transfer is verified. Files in locations with \"Full\" access move to Android's trash for 30 days, other linked files are kept.",
+      "moveHintNetwork": "Assets move to the source library's trash once their transfer is verified.",
+      "tags": "Add tags",
+      "folders": "Keep folder structure",
+      "foldersHint": "Creates missing folders in the destination.",
       "old": "Include existing assets",
       "oldHint": "When off, only assets added from now on are transferred.",
       "does": {
         "old": "New and existing assets",
         "new": "New assets",
-        "folders": "Keeps folders"
+        "folders": "Folder structure"
       },
-      "never": "Nothing transferred yet.",
-      "last": "Last transferred {count} asset on {date}. | Last transferred {count} assets on {date}.",
-      "going": "Transferring: {done} of {total}.",
+      "never": "No transfers yet.",
+      "last": "Last transfer: {count} asset, {date}. | Last transfer: {count} assets, {date}.",
+      "going": "Transferring {done} of {total}.",
       "waiting": "{count} asset waiting. | {count} assets waiting.",
       "problem": "Problem",
       "on": "Auto-Transfer from {from} to {to}",
       "run": "Run now",
       "remove": {
         "title": "Delete this Auto-Transfer?",
-        "body": "New assets are no longer transferred from {from} to {to}. Assets that already arrived stay there."
+        "body": "New assets are no longer transferred from {from} to {to}. Transferred assets are kept."
       },
       "held": {
         "fields": "{count} asset wasn't transferred because {name} has no matching field for its values: {fields}. | {count} assets weren't transferred because {name} has no matching field for their values: {fields}.",
         "exists": "{count} asset wasn't transferred because {name} already has the file with different details. | {count} assets weren't transferred because {name} already has the files with different details.",
-        "changed": "{count} asset changed while it was being transferred. {name} has a copy without the changes. | {count} assets changed while they were being transferred. {name} has copies without the changes.",
+        "changed": "{count} asset changed during the transfer. {name} has the earlier version. | {count} assets changed during the transfer. {name} has the earlier versions.",
         "failed": "Couldn't transfer {count} asset: {error} | Couldn't transfer {count} assets: {error}",
         "more": "and {count} more",
         "again": "Try again",
-        "leave": "Don't transfer"
+        "leave": "Skip"
       }
     },
     "controls": {
@@ -1038,14 +1038,14 @@
       },
       "others": {
         "title": "Network libraries",
-        "none": "Libraries shared by your other computers can open here like your own.",
+        "none": "Add libraries shared by other computers to open them here.",
         "unreached": "Not connected",
         "show": "Show \"{name}\" in the library list",
-        "noLibraries": "This computer shares no libraries right now.",
-        "removeBody": "Its libraries leave your list and this device is signed out there. The libraries themselves aren't changed.",
-        "notSignedOut": "{name} couldn't be reached. Remove this device there too, in \"Settings\", under \"Sharing\".",
-        "removeCopies": "Its libraries leave your list, their copies on this device are deleted and this device is signed out there. The libraries themselves aren't changed.",
-        "removeUnsent": "{count} change made offline hasn't been applied there and will be lost. | {count} changes made offline haven't been applied there and will be lost."
+        "noLibraries": "No shared libraries",
+        "removeBody": "Removes its libraries from the list and signs this device out. The libraries aren't changed.",
+        "notSignedOut": "Couldn't reach {name}. Remove this device there too, in \"Settings\", under \"Sharing\".",
+        "removeCopies": "Removes its libraries from the list, deletes their offline copies and signs this device out. The libraries aren't changed.",
+        "removeUnsent": "{count} offline change hasn't been sent and will be lost. | {count} offline changes haven't been sent and will be lost."
       },
       "copy": {
         "label": "Keep a copy on this device",
@@ -1058,7 +1058,7 @@
         "thumbs": "Copying thumbnails: {done} of {total}",
         "files": "Copying files: {done} of {total}",
         "updated": "Updated {date}, {size}.",
-        "waiting": "{count} file is not here yet. | {count} files are not here yet.",
+        "waiting": "{count} file not copied yet. | {count} files not copied yet.",
         "update": "Update now",
         "chosen": "Kept offline ({count})",
         "show": "Show",
@@ -1066,10 +1066,10 @@
         "gone": "Not in the copy yet",
         "here": "{here} of {files} files, {size}",
         "herePreview": "{here} of {files} previews, {size}",
-        "unsent": "{count} change waits to be sent. | {count} changes wait to be sent.",
+        "unsent": "{count} change not sent yet. | {count} changes not sent yet.",
         "refused": {
           "label": "Changes not applied ({count})",
-          "hint": "Made offline while the library changed as well.",
+          "hint": "The library changed while these were made offline.",
           "tagged": "Tag \"{name}\"",
           "folder": "Folder \"{name}\"",
           "changed": "{what}: yours is {mine}, the library has {theirs}.",
@@ -1095,13 +1095,13 @@
           "ok": "Delete copy"
         },
         "make": {
-          "label": "If the other computer is lost",
-          "hint": "Turns this copy into a library of this device, with its files, tags and folders.",
-          "title": "Make the copy of \"{name}\" a library?",
-          "body": "The copy is from {date}. It becomes a library of its own on this device and no longer follows the other computer.",
+          "label": "Convert to local library",
+          "hint": "For when the other computer is lost. Keeps the files, tags and folders of this copy.",
+          "title": "Convert the copy of \"{name}\" to a local library?",
+          "body": "The copy is from {date}. It is no longer updated from the other computer.",
           "missing": "{count} file hasn't been copied and will be missing. | {count} files haven't been copied and will be missing.",
           "refused": "{count} change listed under \"Changes not applied\" will be lost. | {count} changes listed under \"Changes not applied\" will be lost.",
-          "ok": "Make this copy the library"
+          "ok": "Convert"
         }
       },
       "cache": {
@@ -1110,8 +1110,8 @@
         "gb": "{size} GB"
       },
       "mobile": {
-        "label": "Use mobile data for copies and Auto-Transfer",
-        "hint": "When off, offline copies are updated and Auto-Transfers run over Wi-Fi only. Changes made offline and transfers you start yourself use mobile data either way."
+        "label": "Use mobile data for offline copies and Auto-Transfer",
+        "hint": "When off, both wait for Wi-Fi. Offline edits and transfers you start yourself always use mobile data."
       },
       "remove": {
         "title": "Remove \"{name}\"?",
@@ -2438,8 +2438,8 @@
     "purge": {
       "title": "Delete this item permanently? | Delete {count} items permanently?",
       "body": "Their tags and notes are lost. Imported copies go to the Recycle Bin; linked files stay on disk.",
-      "bodyPhone": "Their tags and notes are lost. Files imported into the library are deleted. Files in locations set to \"Full\" go to the phone's bin for 30 days, and others stay on the phone.",
-      "trashPhone": "Files imported into the library are deleted. Files in locations set to \"Full\" go to the phone's bin for 30 days, and others stay on the phone.",
+      "bodyPhone": "Their tags and notes are lost. Imported files are deleted. Files in locations with \"Full\" access move to Android's trash for 30 days, other linked files are kept.",
+      "trashPhone": "Imported files are deleted. Files in locations with \"Full\" access move to Android's trash for 30 days, other linked files are kept.",
       "ok": "Delete permanently"
     },
     "folders": {
@@ -2457,18 +2457,18 @@
     "copiedToLibrary": "Copied to {name}",
     "transfer": {
       "fieldsTitle": "Move without some values?",
-      "fieldsBody": "{count} asset stayed here because {name} has no matching field for its values: {fields}. Moving it anyway loses those values. | {count} assets stayed here because {name} has no matching field for their values: {fields}. Moving them anyway loses those values.",
+      "fieldsBody": "{count} asset wasn't moved because {name} has no matching field for its values: {fields}. Moving it anyway loses those values. | {count} assets weren't moved because {name} has no matching field for their values: {fields}. Moving them anyway loses those values.",
       "fieldsOk": "Move without values",
       "exists": "{count} asset wasn't transferred because {name} already has the file with different details. | {count} assets weren't transferred because {name} already has the files with different details.",
-      "changed": "{count} asset changed while it was being copied and stayed here. {name} has a copy without the changes. | {count} assets changed while they were being copied and stayed here. {name} has copies without the changes.",
+      "changed": "{count} asset changed during the transfer and wasn't removed. {name} has the earlier version. | {count} assets changed during the transfer and weren't removed. {name} has the earlier versions.",
       "failed": "Couldn't transfer {count} asset: {error} | Couldn't transfer {count} assets: {error}",
       "copying": "Copying to {name}",
       "moving": "Moving to {name}",
       "stop": "Stop",
       "stopping": "Stopping",
-      "stoppedCopying": "Stopped. {count} asset was copied to {name}. | Stopped. {count} assets were copied to {name}.",
-      "stoppedMoving": "Stopped. {count} asset was moved to {name}. The rest stayed where it was. | Stopped. {count} assets were moved to {name}. The rest stayed where it was.",
-      "turnedOff": "This Auto-Transfer is off now. Turn it on again in \"Settings\", under \"Auto-Transfer\"."
+      "stoppedCopying": "Stopped after copying {count} asset to {name}. | Stopped after copying {count} assets to {name}.",
+      "stoppedMoving": "Stopped after moving {count} asset to {name}. | Stopped after moving {count} assets to {name}.",
+      "turnedOff": "Auto-Transfer turned off. Turn it on again in \"Settings\", under \"Auto-Transfer\"."
     },
     "moveIn": {
       "title": "Move the file into the library? | Move {count} files into the library?",
@@ -2497,11 +2497,11 @@
       "stop": "Stop sending",
       "failed": "\"{name}\" couldn't be added: {error} | {count} files couldn't be added. \"{name}\": {error}",
       "unreadable": "This device can't read the file",
-      "changed": "It changed while it was being sent. Add it again",
-      "noSpace": "The library's drive doesn't have enough free space",
+      "changed": "The file changed during the upload. Add it again",
+      "noSpace": "Not enough free space on the library's drive",
       "waiting": "Waiting for the computer",
       "notAllowed": "Waiting for network access",
-      "forget": "Don't add them"
+      "forget": "Discard"
     },
     "clash": {
       "title": "A file with this name exists | {count} file names already exist",
@@ -2660,50 +2660,50 @@
       "connect": "Connect",
       "enterCode": "Type the code shown on {computer}.",
       "compare": "Sign in only if {computer} shows this fingerprint below the code:",
-      "added": "{computer} shares these libraries. They are now in your library list.",
+      "added": "Added the libraries of {computer} to your list.",
       "open": "Open",
       "waiting": "Connecting to {computer}",
       "others": "Or open another library",
-      "notShared": "The computer with this library no longer shares it.",
+      "notShared": "This library is no longer shared.",
       "howPhone": "On the computer with the library, open \"Settings\", then \"Sharing\", and choose \"Add device\". Scan the QR code shown there, or type the address or paste the sign-in link. On a server, run \"curio-server pair\" instead.",
       "scan": {
         "title": "Scan QR code",
         "aim": "Point the camera at the QR code on the computer.",
-        "wrong": "This isn't a sign-in link from Curio.",
-        "refused": "Curio may not use the camera. Type the address instead, or allow the camera in Android's settings.",
+        "wrong": "This isn't a Curio sign-in link.",
+        "refused": "Camera access is turned off. Type the address, or allow the camera in Android's settings.",
         "type": "Type the address"
       },
       "access": {
-        "why": "Your libraries are on another computer, which Curio reaches over your home network. Android calls this finding and connecting to nearby devices.",
+        "why": "Curio connects to your computer over the home network. Android asks for this as access to nearby devices.",
         "allow": "Allow access",
-        "refused": "Access to the local network is turned off for Curio, so it can't reach your computer.",
+        "refused": "Local network access is turned off, so Curio can't reach your computer.",
         "settings": "Open Android's settings"
       }
     },
     "kept": {
       "keep": "Keep offline",
       "stop": "Stop keeping offline",
-      "shown": "The computer with this library can't be reached. This is the copy from {date}. Ratings, tags, folders and details you change are sent once it can.",
-      "refused": "{count} change made offline wasn't applied. \"Settings\" shows it under \"Sharing\". | {count} changes made offline weren't applied. \"Settings\" shows them under \"Sharing\".",
+      "shown": "Offline copy from {date}. Changes to ratings, tags, folders and details are sent once the computer is reachable again.",
+      "refused": "{count} offline change wasn't applied. Review it in \"Settings\", under \"Sharing\". | {count} offline changes weren't applied. Review them in \"Settings\", under \"Sharing\".",
       "title": "Keep {count} asset offline? | Keep {count} assets offline?",
       "namedTitle": "Keep \"{name}\" offline?",
       "copyTitle": "Keep a copy of \"{name}\"?",
       "copyOk": "Keep a copy",
       "original": "Original files",
-      "originalHint": "Everything opens as it does now.",
+      "originalHint": "Full quality in every viewer.",
       "preview": "Previews",
       "previewHint": "Takes less space. Pictures show at a reduced size, other files only as their thumbnail.",
       "measuring": "Calculating the size",
       "size": "{count} asset, {size} | {count} assets, {size}",
-      "missing": "{count} file can't be reached on the other computer right now. | {count} files can't be reached on the other computer right now.",
-      "followed": "Assets added to it later are kept too.",
+      "missing": "{count} file isn't available on the other computer. | {count} files aren't available on the other computer.",
+      "followed": "Includes assets added later.",
       "turnsOn": "Also turns on \"Catalog only\", which keeps the library's database and thumbnails on this device ({size}).",
       "noSpace": "Only {size} is free on this device.",
       "aboutCatalog": "Browse, search and view details without the other computer. The database and thumbnails take about {size}.",
       "aboutEverything": "Copies {count} asset to this device, about {size} with the database and thumbnails. | Copies {count} assets to this device, about {size} with the database and thumbnails.",
       "locations": "Include files at the library's locations",
-      "locationsHint": "Without them, only files stored in the library itself or placed in its folders are copied.",
-      "started": "The files are being copied to this device. \"Settings\" shows the progress under \"Sharing\"."
+      "locationsHint": "When off, only files stored in the library or placed in its folders are copied.",
+      "started": "Copying files to this device. See the progress in \"Settings\", under \"Sharing\"."
     },
     "remote": {
       "howTo": "On that computer, open \"Settings\", then \"Sharing\", choose \"Add device\" and type the code shown there. On a server, run \"curio-server pair\" instead.",
@@ -2713,8 +2713,8 @@
       "signIn": "Sign in",
       "inBrowser": "Sign in with this browser",
       "inApp": "Use the Curio app",
-      "wrongCode": "That isn't the code shown. {count} try left. | That isn't the code shown. {count} tries left.",
-      "noInvite": "The code is no longer valid. Get a new one there.",
+      "wrongCode": "Wrong code. {count} try left. | Wrong code. {count} tries left.",
+      "noInvite": "The code is no longer valid. Create a new one on the computer.",
       "noLibraries": "No libraries are shared yet. Choose them on that computer in \"Settings\", under \"Sharing\", or run \"curio-server add-library\" on a server.",
       "notThere": "Not available",
       "refresh": "Refresh",
@@ -2724,23 +2724,24 @@
       "retry": "Try again"
     },
     "phone": {
-      "about": "Keep a library on this phone, or open the libraries of a computer that runs Curio with \"Share libraries\" on in \"Settings\", under \"Sharing\".",
-      "here": "This phone",
+      "about": "Create a local library, or add a network library from a computer with \"Share libraries\" turned on in \"Settings\", under \"Sharing\".",
+      "network": "Network",
+      "local": "Local",
       "storage": {
-        "why": "Photos and other files stay in their folders on the phone. Choose what Curio may do with them.",
-        "all": "See and change all files",
-        "allHint": "Rename, move and delete them from Curio. Android asks for access to all files.",
-        "look": "See photos and videos",
-        "lookHint": "Sort and tag them in the library. Curio can't change the files.",
-        "refused": "Android didn't give Curio this access. If it no longer asks, allow it in Android's settings.",
+        "why": "Files stay in their original folders. Choose what Curio can access.",
+        "all": "All files",
+        "allHint": "View, rename, move and delete files.",
+        "look": "Photos and videos, read-only",
+        "lookHint": "View, tag and organize them without changing the files.",
+        "refused": "Access wasn't granted. If Android no longer asks, allow it in Android's settings.",
         "allowTitle": "Allow access to photos",
-        "lookOnly": "Curio may see photos and videos, but not change them.",
-        "chosen": "Curio sees only the photos you chose in Android's question.",
-        "allowAll": "Allow all files",
-        "none": "Every folder with photos is a location already.",
+        "lookOnly": "Read-only access to photos and videos.",
+        "chosen": "Access to selected photos only.",
+        "allowAll": "Allow access to all files",
+        "none": "All folders with photos are already added.",
         "other": "Other folder",
         "add": "Add",
-        "closed": "Android no longer lets Curio see this library's locations. Their assets stay in the library.",
+        "closed": "Curio has no access to this library's locations. Their assets stay in the library.",
         "camera": "Camera",
         "screenshots": "Screenshots",
         "downloads": "Downloads",
@@ -2749,13 +2750,13 @@
       "keep": {
         "folder": "Folder",
         "choose": "Choose folder",
-        "about": "The library stays there when Curio is uninstalled. Android asks for access to all files.",
+        "about": "The library is kept when Curio is uninstalled. Requires access to all files.",
         "moveLabel": "Move library",
-        "moveHint": "To another folder on the phone or a memory card.",
+        "moveHint": "Move it to another folder or a memory card.",
         "moveTitle": "Move the library to {folder}?",
-        "moveBody": "The library is copied and checked, and then removed from its old place. This needs as much free space as the library takes.",
+        "moveBody": "The library is copied, verified and then deleted from the current folder. Requires enough free space for a full copy.",
         "move": "Move",
-        "moving": "The library is being moved. Keep Curio open until it is done."
+        "moving": "Moving the library. Keep Curio open until it finishes."
       }
     },
     "share": {
@@ -2766,13 +2767,13 @@
       "folder": "Folder",
       "noFolder": "Library's top level",
       "clearFolder": "Use the library's top level",
-      "topLevel": "The files go to the library's top level.",
-      "openFirst": "Open a library to save the link in. It is kept until then.",
-      "addFirst": "Add a network library to put the files in. They are kept until then.",
+      "topLevel": "Files are added to the library's top level.",
+      "openFirst": "Open a library to save the link. It is kept until then.",
+      "addFirst": "Create a local library or add a network library to save the files. They are kept until then.",
       "add": "Add",
       "dont": "Don't add",
       "dontSave": "Don't save",
-      "nothing": "The shared text has no link to save."
+      "nothing": "No link found in the shared text."
     },
     "downloaded": "{count} file saved in Downloads | {count} files saved in Downloads"
   },
@@ -2820,12 +2821,12 @@
       "panels": "Plugin panels"
     },
     "library": "Library",
-    "forgottenNetwork": "{name} is off the list. Turn it on again in \"Settings\", under \"Sharing\".",
+    "forgottenNetwork": "Removed {name} from the list. Turn it on again in \"Settings\", under \"Sharing\".",
     "forgotten": "{name} is off the list. Its files are untouched; \"Open library folder\" brings it back.",
     "newLibraryName": "New Library",
     "deleteLibrary": {
       "title": "Delete {name}?",
-      "body": "The files imported into the library, its folders, tags and ratings are deleted. Photos in its locations stay on the phone. This can't be undone.",
+      "body": "Deletes the library with its imported files, folders, tags and ratings. Files in its locations are kept. This can't be undone.",
       "ok": "Delete library"
     },
     "menu": {
@@ -2918,8 +2919,8 @@
       "deleteTitle": "Delete folder \"{name}\"?",
       "deleteBodyCount": "Moves the folder and its {count} item on disk to the Recycle Bin. | Moves the folder and its {count} items on disk to the Recycle Bin.",
       "deleteBodyEmpty": "Moves the folder on disk to the Recycle Bin.",
-      "deleteCountPhone": "Moves its {count} file to the phone's bin for 30 days and deletes the folder. | Moves its {count} files to the phone's bin for 30 days and deletes the folder.",
-      "deleteEmptyPhone": "Deletes the folder on the phone.",
+      "deleteCountPhone": "Moves its {count} file to Android's trash for 30 days and deletes the folder. | Moves its {count} files to Android's trash for 30 days and deletes the folder.",
+      "deleteEmptyPhone": "Deletes the folder from this device.",
       "deleteOk": "Move to Recycle Bin",
       "deleteOkPhone": "Delete folder",
       "deleted": "Moved \"{name}\" to the Recycle Bin",
@@ -3442,7 +3443,7 @@
     "preview": {
       "offline": "Storage offline",
       "missing": "File missing",
-      "notKept": "Not kept on this device",
+      "notKept": "Not available offline",
       "none": "No built-in preview for .{ext}",
       "opens": "No thumbnail. Open the asset to view it."
     },
@@ -3631,14 +3632,22 @@
         "name": "Books",
         "description": "Reads ebooks, PDFs and comics with covers, metadata, adjustable layouts and bookmarks.",
         "fields": {
-          "read_state": { "label": "Reading status" },
-          "read_progress": { "label": "Progress (%)" },
-          "read_date": { "label": "Date read" },
+          "read_state": {
+            "label": "Reading status"
+          },
+          "read_progress": {
+            "label": "Progress (%)"
+          },
+          "read_date": {
+            "label": "Date read"
+          },
           "pages": {
             "label": "Pages",
             "description": "A PDF's or comic's pages; a book's as calibre counted them, its printed pages, or estimated at 1,500 characters of text a page"
           },
-          "words": { "label": "Words" },
+          "words": {
+            "label": "Words"
+          },
           "title": {
             "label": "Title",
             "description": "Title stored in the file"
@@ -3647,20 +3656,32 @@
             "label": "Author",
             "description": "Writers, in the order the book names them"
           },
-          "series": { "label": "Series" },
-          "series_index": { "label": "Number in series" },
-          "published": { "label": "Published" },
-          "publisher": { "label": "Publisher" },
+          "series": {
+            "label": "Series"
+          },
+          "series_index": {
+            "label": "Number in series"
+          },
+          "published": {
+            "label": "Published"
+          },
+          "publisher": {
+            "label": "Publisher"
+          },
           "language": {
             "label": "Language",
             "description": "Language code, such as en"
           },
-          "isbn": { "label": "ISBN" },
+          "isbn": {
+            "label": "ISBN"
+          },
           "identifiers": {
             "label": "Identifiers",
             "description": "Such as isbn:9780140328721 or goodreads:4981"
           },
-          "genre": { "label": "Genre" }
+          "genre": {
+            "label": "Genre"
+          }
         },
         "viewerTools": {
           "place": "Progress",
@@ -4423,57 +4444,57 @@
   },
   "errors": {
     "transfer": {
-      "gone": "The asset is no longer there",
-      "folderGone": "The folder is no longer there",
-      "noFolder": "The folder it was to go to is no longer there",
+      "gone": "The asset no longer exists",
+      "folderGone": "The folder no longer exists",
+      "noFolder": "The destination folder no longer exists",
       "unreadable": "{name} can't be read: {error}",
-      "changing": "It changed while it was being sent",
-      "noSpace": "The other library's drive doesn't have enough free space",
-      "original": "It was copied, but the original couldn't be removed: {error}",
-      "updateThere": "{computer} has an older Curio. Update Curio there to copy or move assets to or from its libraries.",
-      "metered": "Waiting for Wi-Fi, since mobile data isn't used for this."
+      "changing": "The file changed during the transfer",
+      "noSpace": "Not enough free space on the other library's drive",
+      "original": "Copied, but the original couldn't be removed: {error}",
+      "updateThere": "{computer} runs an older version of Curio. Update it to transfer assets to or from its libraries.",
+      "metered": "Waiting for Wi-Fi. Mobile data is turned off for Auto-Transfer."
     },
     "autoTransfer": {
-      "library": "\"{name}\" is no longer in your list of libraries. Add it again or choose another library.",
-      "folder": "The folder \"{name}\" is no longer there. Edit this Auto-Transfer to choose another.",
-      "location": "The location \"{name}\" is no longer there. Edit this Auto-Transfer to choose another.",
-      "smart": "The smart folder \"{name}\" is no longer there. Edit this Auto-Transfer to choose another.",
-      "preparing": "Starts once Curio has looked through the location for the first time.",
+      "library": "The library {name} is no longer in the list. Add it again or choose another library.",
+      "folder": "The folder {name} no longer exists. Edit this Auto-Transfer to choose another.",
+      "location": "The location {name} no longer exists. Edit this Auto-Transfer to choose another.",
+      "smart": "The smart folder {name} no longer exists. Edit this Auto-Transfer to choose another.",
+      "preparing": "Starts after the location's first scan.",
       "same": "Choose two different libraries.",
-      "incomplete": "Choose what to transfer and the library it goes to."
+      "incomplete": "Choose what to transfer and a destination library."
     },
     "more": "(and {count} more, listed in curio.log)",
     "network": {
       "unreachable": "{computer} can't be reached. Make sure it is on, Curio is running there and both devices are on the same network or VPN.",
-      "certificate": "{computer} can't be reached: another computer answers at its address, or Curio there was set up anew. In that case remove it in \"Settings\", under \"Sharing\", and add it again.",
-      "updateHere": "{computer} has a newer Curio. Update Curio on this device to open its libraries.",
-      "updateThere": "{computer} has an older Curio. Update Curio there to open its libraries.",
-      "signedOut": "{computer} no longer lets this device in. Add its libraries again with a new code.",
+      "certificate": "{computer} can't be verified. Another computer may be using its address, or Curio was set up again there. If so, remove it in \"Settings\", under \"Sharing\", and add it again.",
+      "updateHere": "{computer} runs a newer version of Curio. Update this device to open its libraries.",
+      "updateThere": "{computer} runs an older version of Curio. Update it to open its libraries.",
+      "signedOut": "This device is signed out of {computer}. Add its libraries again with a new code.",
       "notShared": "{computer} no longer shares this library.",
       "notCurio": "No shared libraries were found at {address}. Make sure Curio is running there and \"Share libraries\" is on in \"Settings\", under \"Sharing\".",
       "badAddress": "{address} isn't a link or an address",
-      "thisComputer": "This is the computer you are on. Its libraries are already in your list.",
-      "wrongCode": "That isn't the code shown. {count} try left. | That isn't the code shown. {count} tries left.",
-      "noInvite": "The code is no longer valid. Get a new one there.",
-      "plain": "{address} doesn't pass on that it was asked over https. Set the \"X-Forwarded-Proto\" header there, or use the computer's own address.",
-      "lost": "The connection to {computer} ended before it answered, so what you asked for may have been done.",
-      "inUse": "A window shows a library of {computer}. Open another library in it or close it first.",
-      "localNetwork": "Curio may not use the local network. Allow it in Android's settings."
+      "thisComputer": "This is the address of this computer. Its libraries are already in the list.",
+      "wrongCode": "Wrong code. {count} try left. | Wrong code. {count} tries left.",
+      "noInvite": "The code is no longer valid. Create a new one on the computer.",
+      "plain": "The proxy at {address} doesn't report HTTPS. Set its \"X-Forwarded-Proto\" header, or use the computer's own address.",
+      "lost": "Lost the connection to {computer}. The last action may have been applied.",
+      "inUse": "A library of {computer} is open in another window. Close it or switch to another library first.",
+      "localNetwork": "Local network access is turned off. Allow it in Android's settings."
     },
     "sending": {
-      "notListed": "This library is no longer in your list. Add its computer again, then try again.",
-      "folder": "The folder chosen for this file can't be found any more. Try again to add the file to the library's top level."
+      "notListed": "This library is no longer in the list. Add its computer again, then try again.",
+      "folder": "The destination folder no longer exists. Try again to add the file to the library's top level."
     },
     "copy": {
-      "noSpace": "This device doesn't have enough free space for the copy.",
-      "noSpaceThere": "The drive with the library on {computer} doesn't have enough free space to copy its database.",
-      "metered": "Waiting for Wi-Fi. Mobile data isn't used for offline copies.",
+      "noSpace": "Not enough free space on this device for the copy.",
+      "noSpaceThere": "Not enough free space on the library's drive on {computer} to copy its database.",
+      "metered": "Waiting for Wi-Fi. Mobile data is turned off for offline copies.",
       "failed": "The copy couldn't be updated: {problem}",
-      "updateHere": "{computer} has a newer Curio. Update Curio on this device to keep the copy up to date.",
-      "updateThere": "{computer} has an older Curio. Update Curio on {computer} to keep a copy of its library.",
-      "readOnly": "{computer} can't be reached, so this has to wait.",
-      "notKept": "This file isn't kept on this device, and {computer} can't be reached.",
-      "notEverything": "Only a copy of everything can become a library."
+      "updateHere": "{computer} runs a newer version of Curio. Update this device to keep the copy up to date.",
+      "updateThere": "{computer} runs an older version of Curio. Update it to keep a copy of its library.",
+      "readOnly": "Not available while {computer} can't be reached.",
+      "notKept": "This file isn't available offline, and {computer} can't be reached.",
+      "notEverything": "Only a copy of \"Everything\" can be converted to a local library."
     },
     "plugins": {
       "disabled": "Plugin {plugin} was disabled after {count} failure | Plugin {plugin} was disabled after {count} failures"
@@ -4512,11 +4533,11 @@
       "opening": "That library is being opened; try again",
       "stillOpening": "{name} is still opening; try again shortly",
       "alreadyThere": "The items are already in that library",
-      "nameTaken": "There is a library called {name} already. Choose another name.",
-      "closed": "Android doesn't let Curio use this folder. Allow access to all files.",
-      "notMoved": "The library couldn't be moved and is where it was: {error}",
-      "unfinished": "{name} is still finishing something, so nothing was changed. Try again in a moment.",
-      "notOne": "{name} isn't a library of Curio. Choose the folder whose name ends in \".curio\".",
+      "nameTaken": "A library named {name} already exists. Choose another name.",
+      "closed": "Curio has no access to this folder. Allow access to all files.",
+      "notMoved": "The library wasn't moved: {error}",
+      "unfinished": "{name} is busy, so nothing was changed. Try again in a moment.",
+      "notOne": "{name} isn't a Curio library. Choose a folder ending in \".curio\".",
       "existsAt": "{path} already exists. Choose another name, or use Open library folder.",
       "needsVersion": "This library needs Curio {version} or newer.",
       "tooNew": "This library was saved by a newer version of Curio."

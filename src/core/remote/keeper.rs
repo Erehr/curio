@@ -509,7 +509,7 @@ impl Copying<'_> {
             return Ok(false);
         }
         if self.waits {
-            return Err(ApiError::said("metered", Said::new("errors.copy.metered", Value::Null, "The copy waits for Wi-Fi, since mobile data isn't used for it.")));
+            return Err(ApiError::said("metered", Said::new("errors.copy.metered", Value::Null, "Waiting for Wi-Fi. Mobile data is turned off for offline copies.")));
         }
         let first = self.replica.state().is_none();
         if first {

@@ -86,9 +86,9 @@ fn locked_shared(path: &Path) -> std::io::Result<File> {
 
 pub(crate) fn no_space(here: bool, computer: &str) -> ApiError {
     if here {
-        return ApiError::said("no_space", Said::new("errors.copy.noSpace", Value::Null, "This device doesn't have enough free space for the copy."));
+        return ApiError::said("no_space", Said::new("errors.copy.noSpace", Value::Null, "Not enough free space on this device for the copy."));
     }
-    ApiError::said("no_space", Said::new("errors.copy.noSpaceThere", json!({"computer": computer}), format!("The drive with the library on {computer} doesn't have enough free space to copy its database.")))
+    ApiError::said("no_space", Said::new("errors.copy.noSpaceThere", json!({"computer": computer}), format!("Not enough free space on the library's drive on {computer} to copy its database.")))
 }
 
 /// What a failed write says; a full drive is named as such.
@@ -248,7 +248,7 @@ impl Replica {
         let about: About = serde_json::from_slice(&about).map_err(|e| damaged(&e.to_string()))?;
         let at = asked - about.age as i64;
         if about.schema > SCHEMA_VERSION && about.floor > SCHEMA_VERSION {
-            return Err(ApiError::said("version", Said::new("errors.copy.updateHere", json!({"computer": link.name()}), format!("{} has a newer Curio. Update Curio on this device to keep the copy up to date.", link.name()))));
+            return Err(ApiError::said("version", Said::new("errors.copy.updateHere", json!({"computer": link.name()}), format!("{} runs a newer version of Curio. Update this device to keep the copy up to date.", link.name()))));
         }
         if let Some(mut same) = current.clone().filter(|s| s.hash == about.hash) {
             same.current = same.current.max(at);

@@ -118,7 +118,7 @@ pub(super) async fn open_library_folder(app: tauri::AppHandle) -> Result<Option<
     host::let_in(&path)?;
     if !instance::is_library(&path) {
         let name = path.file_name().unwrap_or_default().to_string_lossy().to_string();
-        return Err(ApiError::said("failed", Said::new("errors.library.notOne", json!({"name": name}), format!("{name} isn't a library of Curio. Choose the folder whose name ends in .curio."))));
+        return Err(ApiError::said("failed", Said::new("errors.library.notOne", json!({"name": name}), format!("{name} isn't a Curio library. Choose a folder ending in \".curio\"."))));
     }
     keep_from_gallery(&path).map_err(|e| e.to_string())?;
     enter_own(&app, path).await.map(Some)

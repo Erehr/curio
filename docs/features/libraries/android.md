@@ -26,22 +26,22 @@ The library and its backups stay when Curio is uninstalled, and the folder can b
 
 **Settings › Storage › Move library** moves it to another folder. In the list of libraries, **Remove from list** leaves the folder where it is and **Delete library** deletes it.
 
-Files come into the library from **Import files** and **Import from links** in the **Add** menu, and from **Share** in other apps. The library has a copy of its own, so they are on the phone twice until you delete the original. Photos you want to keep where they are belong in a location.
+Files come into the library from **Import files** and **Import from links** in the **Add** menu, and from **Share** in other apps. Imported files are copies and take up space beside the originals. To use photos without copying them, add their folder as a location.
 
 ### Photos where they are
 
-**Add location** lists the folders with photos and videos, such as Camera, Screenshots and Downloads, and **Other folder** takes any folder. The photos appear in the library and stay in their folders. Putting them in library folders, tagging and rating them changes nothing on the phone and takes no space.
+**Add location** lists the folders with photos and videos, such as Camera, Screenshots and Downloads, and **Other folder** takes any folder. The photos appear in the library and stay in their folders. Sorting them into library folders, tagging and rating them doesn't change the files or take up space.
 
-The first time, choose what Curio may do:
+The first time, choose the access:
 
-| | Android asks for | Curio may |
+| Access | Android permission | In Curio |
 |---|---|---|
-| **See and change all files** | Access to all files | Rename, move, turn and delete photos and other files |
-| **See photos and videos** | Photos and videos | Show and sort them. It can't change the files, or see others such as documents |
+| **All files** | Access to all files | View, rename, move, rotate and delete photos and other files |
+| **Photos and videos, read-only** | Photos and videos | View and organize photos and videos. Files can't be changed, and other files such as documents aren't shown |
 
-If you give access to chosen photos only, Curio shows those. **Settings › Storage** sets what Curio may do in each location and asks for access to all files when it needs that.
+With access to selected photos only, Curio shows just those. **Settings › Storage** sets the access for each location and asks for access to all files when it is needed.
 
-Photos taken, edited, renamed, moved or deleted in other apps are followed while Curio is open, and when it opens. When you take the permission away, the location is marked as offline. Its assets, with their tags and folders, stay as they are until Curio may see the files again.
+Curio picks up photos taken, edited, renamed, moved or deleted in other apps while it is open and when it starts. If you revoke the permission, the location goes offline. Its assets keep their tags and folders until access is granted again.
 
 Curio does nothing in the background. An import, a scan or a move that isn't done when you leave the app stops after the file it is at and goes on when you are back. Only what you shared with Curio from other apps is still added or sent.
 
@@ -55,9 +55,9 @@ What the phone itself can't decode has a file icon instead of a thumbnail, such 
 
 **Delete** puts an asset in the library's trash. A photo in a location stays on the phone until you delete it there permanently or empty the trash:
 
-- In a location set to **Full** the photo goes to the phone's own bin, where the gallery shows it for 30 days. One restored there comes back to the library as a new asset.
-- In other locations the photo stays on the phone and leaves the library alone.
-- Files imported into the library are deleted at once, since the phone has no bin for them.
+- With **Full** access to the location, the photo moves to Android's trash for 30 days, where the gallery shows it. A photo restored there returns to the library as a new asset.
+- In other locations, only the asset is removed. The photo is kept.
+- Files imported into the library are deleted immediately.
 
 ### Backups
 
@@ -83,25 +83,25 @@ Keep books, comics, music or pictures on the phone while it can reach the comput
 - For some assets, select them and choose **Keep offline** in the menu of the bar at the bottom. For a folder or smart folder, hold it.
 - For a whole library, open **Settings › Sharing** and set **Keep a copy on this device** below it to **Catalog only** or **Everything**.
 
-Without the computer the app opens the library from its copy, also right after it was started, and says from when the copy is. A file that wasn't kept says **Not kept on this device**. Places in books, bookmarks, ratings, tags and other details are sent to the computer once it can be reached again.
+Without the computer the app opens the library from its copy, also right after it was started, and says from when the copy is. Other files show **Not available offline**. Places in books, bookmarks, ratings, tags and other details are sent to the computer once it can be reached again.
 
 On the phone:
 
 - **Copies are fetched and kept up to date while the app is open.** After you leave the app, copying stops within seconds and goes on where it was when you open it again. For a large copy, leave the app open until it is done.
 - **Changes made offline are sent the next time the app is open** and can reach the computer.
-- **Mobile data isn't used for copies** unless you turn on **Settings › Sharing › Use mobile data for copies and Auto-Transfer**. A Wi-Fi network marked as metered in Android counts as mobile data. Changes made offline are sent over mobile data too.
+- **Mobile data isn't used for copies** unless you turn on **Settings › Sharing › Use mobile data for offline copies and Auto-Transfer**. A Wi-Fi network marked as metered in Android counts as mobile data. Changes made offline are sent over mobile data too.
 - Copies are in the app's own storage, which Android doesn't clear by itself and doesn't back up. Uninstalling the app or clearing its storage deletes them. Clearing only its cache doesn't.
 - Copying stops while the phone has less than 256 MB of free space.
 - Removing a computer in **Settings › Sharing** deletes the copies of its libraries.
-- If the computer is lost, a copy of **Everything** can become [a library of the phone](sharing.md#if-the-other-computer-is-lost) in `Documents/Curio`. This needs as much free space as the copy takes, and the copy is removed at the end.
+- If the computer is lost, a copy of **Everything** can be [converted to a local library](sharing.md#if-the-other-computer-is-lost) in `Documents/Curio`. This needs as much free space as the copy takes, and the copy is removed at the end.
 
 ## Copy and move to another library
 
 Select assets and choose **Copy to another library** or **Move to another library** in the menu of the bar at the bottom. For a folder, hold it. The list has the libraries on the phone and those of every computer you added. It works as [on a computer](transfers.md#to-and-from-another-computer), and goes on only while the app is open. What is left goes when you open it again.
 
-A move takes the original away once the asset has arrived with all its details. A photo in a location set to **Full** then goes to the phone's own bin for 30 days. In other locations it stays in its folder and leaves the library alone.
+A move removes the original once the transfer is verified. With **Full** access to its location, the photo moves to Android's trash for 30 days. In other locations, only the asset is removed and the photo is kept.
 
-### New photos by themselves
+### Transfer new photos automatically
 
 **Settings › Auto-Transfer** sends new photos to a library on your computer while the app is open. See [Photos from the phone](auto-transfer.md#photos-from-the-phone).
 
@@ -121,14 +121,6 @@ A shared link is saved as a link in the open library.
 
 - Settings of a computer's library, its locations and backups are changed on the computer. Plugins, themes from a folder, Auto-Import and sharing are the desktop's.
 - A computer's library that isn't [kept on the phone](#use-a-library-offline) can't be opened without a connection to it.
-<<<<<<< 93bec2cf4506981706d173150dd850bf1343e613
-- Videos and HEIC pictures have no thumbnails in the phone's own libraries.
-||||||| media^
-- A copy on the phone can't become a library of its own, as it can on a [computer](sharing.md#if-the-other-computer-is-lost).
-- Videos and HEIC pictures have no thumbnails in the phone's own libraries.
-=======
-- A copy on the phone can't become a library of its own, as it can on a [computer](sharing.md#if-the-other-computer-is-lost).
-- Videos in formats the phone can't play aren't converted, as a computer does.
->>>>>>> media
+- Videos in formats the phone can't play aren't converted, as they are on a computer.
 - **Download** saves originals in the phone's **Downloads** folder.
 - **Import files** in the app takes files, not whole folders, and sends them only while the app is open. What you share from another app goes on without it.
