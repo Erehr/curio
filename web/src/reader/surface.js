@@ -38,6 +38,8 @@ const WHEEL_DOUBLING = 500
 const DRAG_DOUBLING_PX = 160
 // a finger lifted this soon after a pinch was part of it, and no tap
 const PINCHED_MS = 350
+// a double click takes this long to fit the page again
+const GLIDE_MS = 200
 // text to select and links in a filled page take the pointer themselves; anywhere else a drag pans and a click turns the page
 const OWN_POINTER = '.textLayer :is(span, br), .annotationLayer a'
 
@@ -84,7 +86,7 @@ export class Surface {
       this.onMenu?.(Number(pg.dataset.page) - 1)
     })
     // two quick clicks on a side are two pages turned
-    this.view.addEventListener('dblclick', (e) => e.target.closest?.(OWN_POINTER) || this.sideAt(e.clientX) || this.setZoom(1))
+    this.view.addEventListener('dblclick', (e) => e.target.closest?.(OWN_POINTER) || this.sideAt(e.clientX) || this.glideTo(1))
     this.ro = new ResizeObserver(() => this.relayout())
     this.ro.observe(this.view)
   }
@@ -585,6 +587,22 @@ export class Surface {
       this.schedule()
     }, SETTLE_MS)
     this.onZoom?.()
+  }
+
+  /** Zooms to `z` over a few frames, as a pinch would, unless something else sets the zoom meanwhile. */
+  glideTo(z) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return this.setZoom(z)
+    const from = this.zoom
+    const began = performance.now()
+    let last = from
+    const draw = (now) => {
+      if (this.zoom !== last) return
+      const t = Math.min(1, Math.max(0, (now - began) / GLIDE_MS))
+      this.setZoom(t < 1 ? from * (z / from) ** (1 - (1 - t) ** 3) : z)
+      last = this.zoom
+      if (t < 1) requestAnimationFrame(draw)
+    }
+    requestAnimationFrame(draw)
   }
 
   /** The side `clientX` is on, where a click turns a page: -1, 1, or 0 for neither. */

@@ -1,5 +1,5 @@
 // Fingers on an opened picture, video or song: two zoom a picture and one moves it while it is larger than the stage; otherwise a swipe goes to the next or previous item once the finger lifts, with nothing going along with it, and on a phone one pulls the Inspector up.
-import { computed, onBeforeUnmount } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import { S } from '../app/state.js'
 import { letGoInspector, pullInspector } from '../layout/arrangement.js'
 import { DOUBLE_TAP_MS, STILL_PX, swiped } from '../shared/touch.js'
@@ -20,6 +20,8 @@ export function useFingers({ fromMiddle }) {
   let tapped = null
   let free = false
   let stepped = -Infinity
+  // the picture goes to where a double tap put it rather than being there at once
+  const gliding = ref(false)
 
   const usable = computed(() => isPicture.value || isPlayer.value)
 
@@ -34,6 +36,7 @@ export function useFingers({ fromMiddle }) {
 
   /** True when the press is a finger's and handled here. */
   function down(e) {
+    gliding.value = false
     if (e.pointerType !== 'touch') return false
     if (!usable.value || points.size > 1) return true
     points.set(e.pointerId, { x: e.clientX, y: e.clientY })
@@ -96,6 +99,7 @@ export function useFingers({ fromMiddle }) {
     const twice = tapped && e.timeStamp - tapped.at < DOUBLE_TAP_MS && Math.hypot(e.clientX - tapped.x, e.clientY - tapped.y) < 40
     tapped = twice ? null : { x: e.clientX, y: e.clientY, at: e.timeStamp }
     if (!twice) return
+    gliding.value = true
     if (!atFit.value && overflows()) fit()
     else zoomAround(Math.max(V.zoom * DOUBLE_ZOOM, zoomFromPercent(100)), ...fromMiddle(e))
   }
@@ -115,5 +119,5 @@ export function useFingers({ fromMiddle }) {
     release()
   }
   onBeforeUnmount(drop)
-  return { usable, down, claim, clicked, drop }
+  return { usable, gliding, down, claim, clicked, drop }
 }

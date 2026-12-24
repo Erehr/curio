@@ -287,7 +287,7 @@ function down(e) {
 
 <template>
   <div class="viewer" :class="['strip-' + stripSide(), { show: S.fullscreen, pixelated: S.ui.pixelated, gray: L().grayscale, checker: S.ui.transparency }]">
-    <div ref="stage" class="stage" :class="{ player: isPlayer, fingers: fingers.usable.value, pans: isPicture && overflows(), panning }" @wheel="wheel" @touchmove="fingers.claim" @pointerdown="down" @click.capture="fingers.clicked" @contextmenu.prevent="context">
+    <div ref="stage" class="stage" :class="{ player: isPlayer, fingers: fingers.usable.value, pans: isPicture && overflows(), panning, glides: fingers.gliding.value }" @wheel="wheel" @touchmove="fingers.claim" @pointerdown="down" @click.capture="fingers.clicked" @transitionend="fingers.gliding.value = false" @contextmenu.prevent="context">
       <ItemPreview :id="shownId()" :zoom="V.zoom" :pan="V.pan" :rotation="V.rotation" :flip="V.flip" :raw-mode="effectiveRawMode" @loaded="onPreviewLoaded" @raw-source="(src) => (V.rawActual = src)" />
       <video v-if="V.live && liveClip" ref="liveEl" class="live-clip" :src="playUrl(liveClip)" autoplay :muted="S.ui.hoverMuted !== false" @ended="V.live = false" @pointerdown.stop @dblclick.stop="V.live = false" />
       <span ref="fallbackAnchor" class="search-fallback" aria-hidden="true" />
@@ -313,6 +313,7 @@ function down(e) {
 .viewer .stage:has(.viewer-page), .viewer .stage:has(.fills-stage) { cursor: default; }
 .viewer.show { position: fixed; z-index: 1000; background: #000; }
 .stage.fingers { touch-action: none; }
+.stage.glides :deep(.image-box) { transition: transform calc(var(--anim) * 1.5) ease-out; }
 .viewer.pixelated :deep(img) { image-rendering: pixelated; }
 .viewer.gray :deep(img), .viewer.gray :deep(video) { filter: grayscale(1); }
 /* only behind a picture that has loaded, where its transparent parts show it; never as a stand-in */
