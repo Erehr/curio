@@ -37,6 +37,9 @@ pub struct Parcel {
     pub item: TransferItem,
     /// Its file, those grouped into it in their order, its thumbnail when it has one, and the pictures chosen for those grouped into it.
     pub files: Vec<Content>,
+    /// When the first of these, which are the item's own, last changed as they were read (`filesystem::change_time`).
+    #[serde(default)]
+    pub changed: Vec<i64>,
 }
 
 /// What another library knows an item by before it is sent.
@@ -96,19 +99,42 @@ pub fn seal(stamp: String, mut item: TransferItem) -> std::io::Result<Parcel> {
         let stat = filesystem::stat(p)?;
         Ok(Content { size: stat.size, hash: filesystem::content_hash(p)?, modified: stat.mtime })
     };
-    let files = files_of(&item).iter().map(read).collect::<std::io::Result<_>>()?;
+    let places = files_of(&item);
+    let changed = places[..=item.members.len()].iter().map(|p| filesystem::changed_at(p)).collect();
+    let files = places.iter().map(read).collect::<std::io::Result<_>>()?;
     item.path = PathBuf::new();
     item.members.iter_mut().for_each(|m| m.path = PathBuf::new());
     for meta in std::iter::once(&mut item.meta).chain(item.members.iter_mut().filter_map(|m| m.thumb.as_mut())).filter_map(serde_json::Value::as_object_mut) {
         meta.remove("path");
         meta.remove("thumb_path");
     }
-    Ok(Parcel { stamp, item, files })
+    Ok(Parcel { stamp, item, files, changed })
+}
+
+/// Whether files are what they were as they were packed: by the drive's word when they last changed (`Parcel::changed`), or read again where it says something else, which a new name or link does too. Answers those times as they are now, by which the one who deletes them knows that nothing happened since.
+pub fn unchanged(files: &[PathBuf], was: &[Content], changed: &[i64]) -> Option<Vec<i64>> {
+    let same = |(n, path): (usize, &PathBuf)| {
+        let now = filesystem::changed_at(path);
+        let known = now != 0 && changed.get(n) == Some(&now);
+        (known || is(path, was.get(n)?)).then_some(now)
+    };
+    files.iter().enumerate().map(same).collect()
 }
 
 /// Whether a file has this content, for which it is read.
 fn is(path: &Path, c: &Content) -> bool {
     std::fs::metadata(path).is_ok_and(|m| m.len() == c.size) && filesystem::content_hash(path).is_ok_and(|h| h == c.hash)
+}
+
+/// Whether an item that came with these files still has them, in the trash too. One that was grouped differently since hasn't.
+pub fn still_has(db: &Db, uid: &str, files: &[Content]) -> DbResult<bool> {
+    let Some(id) = db.asset_by_uid(uid) else { return Ok(false) };
+    let mut have: Vec<PathBuf> = db.with_members(&[id])?.into_iter().filter_map(|id| db.abs_path(id)).collect();
+    if have.len() < files.len() {
+        return Ok(false);
+    }
+    // its own file first, then those grouped into it in any order
+    Ok(files.iter().enumerate().all(|(n, c)| have.iter().take(if n == 0 { 1 } else { usize::MAX }).position(|p| is(p, c)).map(|at| have.remove(at)).is_some()))
 }
 
 /// The items `ids`, or all in the folders `roots`, and those folders.

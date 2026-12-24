@@ -4451,6 +4451,7 @@
       "changing": "The file changed during the transfer",
       "noSpace": "Not enough free space on the other library's drive",
       "original": "Copied, but the original couldn't be removed: {error}",
+      "lost": "The copy is missing or was changed, so the original was kept",
       "updateThere": "{computer} runs an older version of Curio. Update it to transfer assets to or from its libraries.",
       "metered": "Waiting for Wi-Fi. Mobile data is turned off for Auto-Transfer."
     },

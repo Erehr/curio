@@ -126,6 +126,7 @@ pub(super) fn answers(host: Arc<dyn Shares>, port: u16) -> (Router, Service) {
         .route("/l/{library}/transfer/file/{uid}/{n}", get(transfers::file))
         .route("/l/{library}/transfer/cover/{uid}", get(transfers::cover))
         .route("/l/{library}/transfer/folders", post(transfers::folders))
+        .route("/l/{library}/transfer/has", post(transfers::has))
         .route("/l/{library}/transfer/sent", post(transfers::sent))
         .route("/l/{library}/transfer/over/{to}", post(transfers::over))
         .route("/l/{library}/copy", get(snapshot::newest))

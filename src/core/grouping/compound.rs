@@ -297,6 +297,11 @@ impl Db {
         Ok(hash.finalize().to_hex().to_string())
     }
 
+    /// When the files of an item and of those grouped into it last changed (`filesystem::change_time`). A program can save another file of the same size and date, which the stamp doesn't show.
+    pub fn change_times(&self, item: AssetId) -> DbResult<Vec<i64>> {
+        Ok(self.with_members(&[item])?.into_iter().map(|id| self.abs_path(id).map_or(0, |p| filesystem::changed_at(&p))).collect())
+    }
+
     /// Split off the files grouped into items about to be deleted (`items` selects their ids) that aren't deleted with them, so each is a whole item again.
     pub(crate) fn release_from(&self, items: &str, params: &[&dyn rusqlite::ToSql]) -> DbResult<()> {
         let members: Vec<AssetId> = {

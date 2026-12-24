@@ -143,6 +143,11 @@ pub fn change_time(file: &impl std::os::fd::AsRawFd) -> i64 {
     (stat.st_ctime as i64).wrapping_mul(1_000_000_000).wrapping_add(stat.st_ctime_nsec as i64)
 }
 
+/// The same of a file by its path, 0 also for one that can't be opened.
+pub fn changed_at(path: &Path) -> i64 {
+    fs::File::open(path).map_or(0, |f| change_time(&f))
+}
+
 /// Whether the system's own drives take `Photo.jpg` and `photo.jpg` for the same file.
 pub const IGNORES_CASE: bool = cfg!(any(windows, target_os = "macos"));
 

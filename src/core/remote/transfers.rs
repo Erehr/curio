@@ -2,6 +2,7 @@
 
 use std::convert::Infallible;
 use std::future::Future;
+use std::path::PathBuf;
 use std::time::Duration;
 
 use axum::body::{Body, Bytes};
@@ -16,7 +17,7 @@ use serde_json::{json, Value};
 
 use crate::core::api::ApiError;
 use crate::core::db::{Db, DbResult};
-use crate::core::import::parcels;
+use crate::core::import::parcels::{self, Content};
 use crate::core::import::transfer::{receive_folder, Sent, TransferFolder};
 use crate::core::library::changes::{Changed, Parts};
 use crate::core::library::edits;
@@ -243,11 +244,21 @@ pub(super) async fn folders(State(s): State<Service>, uri: Uri, Json(list): Json
     answer(got.await)
 }
 
-/// An item or folder as it was packed.
+/// An item or folder as it was packed, a folder by its stamp alone.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub(super) struct Packed {
+    pub(super) stamp: String,
+    /// The item's file and those grouped into it, and `Parcel::changed`.
+    pub(super) files: Vec<Content>,
+    pub(super) changed: Vec<i64>,
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 pub(super) struct Was {
     pub(super) uid: String,
-    pub(super) stamp: String,
+    #[serde(flatten)]
+    pub(super) was: Packed,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -256,10 +267,37 @@ pub(super) struct Moved {
     pub(super) folders: Vec<Was>,
 }
 
+/// An item that came here, and what its files were.
+#[derive(Deserialize)]
+pub(super) struct Came {
+    uid: String,
+    files: Vec<Content>,
+}
+
+/// Whether the library still has each of these items with its files, for which they are read.
+pub(super) async fn has(State(s): State<Service>, Json(items): Json<Vec<Came>>) -> Response {
+    patient(async move {
+        let got = s.work(&s.slow, move |host| reading(host, |db, _| Ok(json!(items.iter().map(|i| parcels::still_has(db, &i.uid, &i.files)).collect::<DbResult<Vec<_>>>()?))));
+        got.await.unwrap_or_else(|| Err("The library closed".into()))
+    })
+}
+
 /// Takes the originals away of items another library said it has, and the folders left with nothing in them. What changed since it was packed stays.
 /// Another device can't delete for good: what it moves away is in the trash here.
 pub(super) async fn sent(State(s): State<Service>, headers: HeaderMap, Json(moved): Json<Moved>) -> Response {
-    let to_trash = headers.contains_key(DEVICE);
+    patient(take_away(s, headers.contains_key(DEVICE), moved))
+}
+
+async fn take_away(s: Service, to_trash: bool, mut moved: Moved) -> Result<Value, ApiError> {
+    // read where nothing waits for it, and none is taken for what it was that isn't
+    let looked = s.work(&s.slow, move |host| {
+        let places = reading(host, |db, _| Ok(moved.items.iter().map(|w| db.asset_by_uid(&w.uid).map(|id| Ok(db.with_members(&[id])?.into_iter().filter_map(|id| db.abs_path(id)).collect())).transpose()).collect::<DbResult<Vec<Option<Vec<PathBuf>>>>>()?))?;
+        for (w, files) in moved.items.iter_mut().zip(places) {
+            w.was.changed = files.filter(|f| f.len() == w.was.files.len()).and_then(|f| parcels::unchanged(&f, &w.was.files, &w.was.changed)).unwrap_or_default();
+        }
+        Ok::<_, ApiError>(moved)
+    });
+    let moved = looked.await.ok_or("The library closed")??;
     let got = s.work(&s.edits, move |host| {
         let paths = host.session().with_lib(|l| Ok(l.paths().clone()))?;
         let rx = host.session().with_lib(|l| {
@@ -267,7 +305,7 @@ pub(super) async fn sent(State(s): State<Service>, headers: HeaderMap, Json(move
                 let (mut gone, mut still, mut uids) = (vec![], vec![], std::collections::HashMap::new());
                 let (mut folders, with_folders) = (vec![], !moved.folders.is_empty());
                 for w in moved.folders {
-                    folders.extend(folder_ids(db, &[w.uid])?.into_iter().map(|id| (id, w.stamp.clone())));
+                    folders.extend(folder_ids(db, &[w.uid])?.into_iter().map(|id| (id, w.was.stamp.clone())));
                 }
                 for w in moved.items {
                     let id = db.asset_by_uid(&w.uid).filter(|id| db.asset(*id).ok().flatten().is_some_and(|a| !a.deleted));
@@ -276,7 +314,7 @@ pub(super) async fn sent(State(s): State<Service>, headers: HeaderMap, Json(move
                     match id {
                         Some(id) if there(id)? => {
                             uids.insert(id, w.uid);
-                            still.push(Sent { id, stamp: w.stamp });
+                            still.push(Sent { id, stamp: w.was.stamp, changed: w.was.changed });
                         }
                         _ => gone.push(w.uid),
                     }
@@ -289,7 +327,7 @@ pub(super) async fn sent(State(s): State<Service>, headers: HeaderMap, Json(move
         })?;
         Ok(reply_within(&rx, EDIT)?)
     });
-    answer(got.await)
+    got.await.unwrap_or_else(|| Err("The library closed".into()))
 }
 
 /// Has this computer bring an item to another of its libraries by itself, for a device that may use both; the router saw to that.

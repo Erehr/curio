@@ -90,7 +90,7 @@ pub fn remove_transferred(db: &mut Db, paths: &LibraryPaths, sent: &[Sent], fold
     let err = |e: rusqlite::Error| e.to_string();
     let mut out = Removed { gone: Vec::new(), changed: Vec::new() };
     for s in sent {
-        if db.stamp(s.id, &paths.artwork).is_ok_and(|now| now == s.stamp) {
+        if db.stamp(s.id, &paths.artwork).is_ok_and(|now| now == s.stamp) && db.change_times(s.id)? == s.changed {
             out.gone.push(s.id);
         } else {
             out.changed.push(s.id);

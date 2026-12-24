@@ -132,6 +132,8 @@ pub struct TransferReceived {
 pub struct Sent {
     pub id: AssetId,
     pub stamp: String,
+    /// When its files last changed (`Db::change_times`).
+    pub changed: Vec<i64>,
 }
 
 use crate::core::thumbs;
@@ -329,7 +331,7 @@ pub(super) fn build_items(db: &Db, paths: &LibraryPaths, ids: &[AssetId], folder
         return Ok((Vec::new(), Vec::new()));
     }
     // taken first: an edit made while the package is built then shows as a change
-    let stamps = ids.iter().map(|id| Ok((*id, db.stamp(*id, &paths.artwork)?))).collect::<DbResult<HashMap<_, _>>>().map_err(Said::from)?;
+    let mut stamps = ids.iter().map(|id| Ok((*id, (db.stamp(*id, &paths.artwork)?, db.change_times(*id)?)))).collect::<DbResult<HashMap<_, _>>>().map_err(Said::from)?;
     let list = db.assets(ids).map_err(Said::from)?;
     let metas = transfer_json(db, Some(paths), &list);
     let mut sent = Vec::with_capacity(list.len());
@@ -350,7 +352,8 @@ pub(super) fn build_items(db: &Db, paths: &LibraryPaths, ids: &[AssetId], folder
         }
         let folders = folders_map.and_then(|m| m.get(&a.id).cloned()).unwrap_or_default();
         let views = views_of(db, a.id).map_err(Said::from)?;
-        sent.push(Sent { id: a.id, stamp: stamps.get(&a.id).cloned().unwrap_or_default() });
+        let (stamp, changed) = stamps.remove(&a.id).unwrap_or_default();
+        sent.push(Sent { id: a.id, stamp, changed });
         out.push(TransferItem { path, name: a.name, meta, folders, members, views });
     }
     Ok((sent, out))
