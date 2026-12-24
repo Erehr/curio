@@ -623,12 +623,12 @@ fn without_child_links(mut t: Vec<u8>) -> Vec<u8> {
     t
 }
 
-/// Duration via ffprobe, under the FFmpeg plugin. (Under Mediabunny the window reports it with the thumbnail.)
+/// Duration via ffprobe.
 pub fn probe_duration(path: &Path) -> Option<f64> {
     crate::core::media::ffmpeg::probe(path).ok()?.duration
 }
 
-/// A codec as people know it, whichever reader named it: Mediabunny's `avc` and ffprobe's `h264` are both H.264, so one filter lists it once.
+/// A codec as people know it, whichever reader named it: an MP4's own `avc1` and ffprobe's `h264` are both H.264, so one filter lists it once.
 pub fn codec_label(raw: &str) -> String {
     let c = raw.trim().to_lowercase();
     let known = match c.as_str() {

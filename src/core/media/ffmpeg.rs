@@ -1,5 +1,4 @@
 //! Reads video and sound with the ffmpeg and ffprobe programs: the FFmpeg that comes with Curio, or one of the person's own; docs/features/viewer/media.md says where it is looked for. Plugins get the same one.
-//! Thumbnail rules are shared with the Mediabunny plugin, see `media.rs`:
 //! * probe with `ffprobe -v error -print_format json -show_format -show_streams`
 //! * rotation from the stream's side_data_list (else tags.rotate); -90 → 270; 90/270 swap w/h
 //! * frame captured at 1.5 s, or at duration × 0.25 when the clip is shorter than 1.5 s

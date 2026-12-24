@@ -49,17 +49,17 @@ Curio's built-in EXIF reader does **not** convert embedded IPTC keywords, XMP su
 
 Three built-in readers extract audio and video metadata:
 
-- **Audio tags**: Reads embedded tags across `mp3`, `wav`, `flac`, `ogg`, `oga`, `opus`, `aac`, `m4a`, `aiff`, `aif` and `wma`, regardless of which media engine is enabled:
+- **Audio tags**: Reads embedded tags across `mp3`, `wav`, `flac`, `ogg`, `oga`, `opus`, `aac`, `m4a`, `aiff`, `aif` and `wma`, also without FFmpeg:
     - Extracts `title` (**Title**), `artist` (**Artist**), `album` (**Album**), `album_artist` (**Album artist**), `composer` (**Composer**), `track` (**Track**), `disc` (**Disc**), `year` (**Year**) and `genre` (**Genre**, multi-value; splits `/` and `;` separators and strips numeric ID3 genre codes such as `(17)`).
     - Uses embedded cover art (front cover first, then any embedded picture, or `cover`, `folder`, `front` or `albumart` images beside the file) as the asset's thumbnail.
 - **Audio encoding**: Reads audio container properties, including distinguishing AAC and ALAC inside `.m4a`:
     - Extracts `audio_codec` (**Audio codec**), `bit_rate` (**Bit rate (kb/s)**), `channels` (**Channels**) and `sample_rate` (**Sample rate (Hz)**).
-- **Video encoding**: Probes `mp4`, `mov`, `m4v`, `webm`, `mkv`, `avi`, `wmv`, `mpg`, `mpeg`, `mts`, `m2ts`, `ts`, `flv`, `f4v`, `3gp`, `ogv` and `ogm` using `ffprobe` when the FFmpeg media engine is active:
+- **Video encoding**: Probes `mp4`, `mov`, `m4v`, `webm`, `mkv`, `avi`, `wmv`, `mpg`, `mpeg`, `mts`, `m2ts`, `ts`, `flv`, `f4v`, `3gp`, `ogv` and `ogm` using `ffprobe`:
     - Extracts `video_codec` (**Video codec**), `audio_codec` (**Audio codec**), `frame_rate` (**Frame rate**, rounded to 3 decimal places), `bit_rate` (**Bit rate (kb/s)**, computed from file size and duration), `channels` (**Channels**) and `sample_rate` (**Sample rate (Hz)**).
     - Normalizes codec names across readers (`avc`, `avc1` and `h264` become `H.264`; `hevc`, `hvc1` and `h265` become `H.265`; `mp4a` becomes `AAC`) so filters list each codec once.
 
-!!! note "When FFmpeg is not active"
-    If the FFmpeg media engine is off (for example when using Mediabunny alone), the video encoding reader skips video files instead of marking them as failed. Curio probes them automatically if you enable FFmpeg later.
+!!! note "Without FFmpeg"
+    If Curio finds no [FFmpeg](../viewer/media.md), the video encoding reader skips video files instead of marking them as failed. Curio reads them by itself once it finds one.
 
 ## Fonts
 
