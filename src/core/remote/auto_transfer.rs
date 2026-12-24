@@ -22,7 +22,7 @@ use crate::core::remote::client::runtime;
 use crate::core::remote::keeper;
 use crate::core::remote::network::{self, Place};
 use crate::core::remote::pushing::Stop;
-use crate::core::remote::transfers::{self, Found, Wanted};
+use crate::core::remote::transfers::{self, Found, Rule, Wanted};
 use crate::core::system::{app_dirs, filesystem, logging, rest};
 
 type R<T> = Result<T, String>;
@@ -132,9 +132,13 @@ impl Side {
 }
 
 impl Entry {
+    fn rule(&self) -> Rule {
+        Rule { kind: self.what.kind, uid: self.what.uid.clone(), to: self.to.library.clone() }
+    }
+
     /// What of its library it finds, all from `before` alone when that is given, or only that nothing is different from the answer `known`.
     async fn finds(&self, from: &Library, before: Option<i64>, known: Option<String>) -> Result<Found, Stop> {
-        let wanted = Wanted { kind: self.what.kind, uid: self.what.uid.clone(), to: self.to.library.clone(), before, known };
+        let wanted = Wanted { rule: self.rule(), before, known };
         let found: Found = serde_json::from_value(from.ask(Method::POST, "found", Some(json!(wanted))).await?).map_err(|e| Stop::Final(e.to_string().into()))?;
         if found.name.is_some() {
             return Ok(found);
@@ -208,8 +212,16 @@ fn change_one(id: &str, f: impl FnOnce(&mut Entry)) -> R<Vec<Entry>> {
     })
 }
 
-pub(super) fn is_on(id: &str) -> R<bool> {
-    Ok(load()?.iter().any(|e| e.id == id && e.on))
+/// What a transfer that began by itself asks of its entry on its way.
+pub(super) struct EntryNow {
+    pub(super) on: bool,
+    pub(super) saved: i64,
+    pub(super) moving: bool,
+}
+
+/// An entry as the person has it now, None when it is gone.
+pub(super) fn entry_now(id: &str) -> R<Option<EntryNow>> {
+    Ok(load()?.into_iter().find(|e| e.id == id).map(|e| EntryNow { on: e.on, saved: e.saved, moving: e.moving }))
 }
 
 pub(super) fn turn_off(id: &str) {
@@ -514,8 +526,8 @@ fn take_in(entry: &Entry, run: &Run, live: &mut Live, status: &mut Status) -> R<
             }
             // nothing about the asset is wrong, so it goes another time
             Some(End::Left(Left { error: Some(e), .. })) if !run.got_to_items() || carrier::ends_all(&e.code) || e.code == "no_space" => trouble = Some(e),
-            // one deleted meanwhile stays deleted
-            Some(End::Left(Left { error: Some(e), .. })) if transfers::is_gone(&e) => {}
+            // one deleted meanwhile stays deleted, and one that is no longer to go is asked about again once it is
+            Some(End::Left(Left { error: Some(e), .. })) if transfers::is_gone(&e) || transfers::is_unmatched(&e) => {}
             Some(End::Left(why)) => lines.push(Line::Kept { uid, name, why }),
             None => {}
         }
@@ -589,7 +601,7 @@ async fn look(entry: &Entry, live: &mut Live, status: &mut Status) -> Result<(),
         (live.goes.iter().map(|g| g.0.clone()).collect(), fields.into_iter().collect())
     };
     let count = items.len();
-    let by_itself = Some(ByItself { entry: entry.id.clone(), saved: entry.saved, tags: entry.tags.clone(), folders: entry.folders });
+    let by_itself = Some(ByItself { entry: entry.id.clone(), saved: entry.saved, tags: entry.tags.clone(), folders: entry.folders, rule: Some(entry.rule()) });
     match carrier::begin(carrier::Asked { from, to, items: Some(items), folders: vec![], into, moving: entry.moving, drop_fields, by_itself }).await {
         Ok(_) => {
             (status.why, status.total) = (None, count);

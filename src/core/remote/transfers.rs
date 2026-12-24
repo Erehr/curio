@@ -113,6 +113,40 @@ pub(super) struct Below {
     folders: Vec<String>,
     #[serde(default)]
     all: bool,
+    /// It goes only while an Auto-Transfer would find it.
+    #[serde(default)]
+    rule: Option<Rule>,
+}
+
+/// What an Auto-Transfer from this library takes.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub(super) struct Rule {
+    pub(super) kind: Kind,
+    pub(super) uid: Option<String>,
+    /// The library they go to, from which none may have come.
+    pub(super) to: String,
+}
+
+impl Rule {
+    /// Where its assets are and what that is called now, None when it is no longer there.
+    fn place(&self, db: &Db) -> DbResult<Option<(Scope, String)>> {
+        let uid = self.uid.as_deref().unwrap_or_default();
+        Ok(match self.kind {
+            Kind::All => Some((Scope::All, String::new())),
+            Kind::Folder => db.folder_by_uid(uid)?.map(|id| Ok::<_, String>((Scope::Folder(id), db.folder_path(id)?.pop().unwrap_or_default()))).transpose()?,
+            Kind::Location => db.roots()?.into_iter().find(|r| r.uid == uid && r.listed).map(|r| (Scope::Root(r.id), r.label)),
+            Kind::Smart => db.smart_folders()?.into_iter().find(|f| f.uid == uid).map(|f| (Scope::SmartFolder(f.id), f.name)),
+        })
+    }
+}
+
+fn unmatched() -> Said {
+    Said::new("errors.autoTransfer.unmatched", Value::Null, "The asset no longer matches this Auto-Transfer")
+}
+
+/// Whether an asset didn't go as its Auto-Transfer wouldn't find it any more.
+pub(super) fn is_unmatched(e: &ApiError) -> bool {
+    e.said.first().map(|s| &s.id) == unmatched().0.first().map(|s| &s.id)
 }
 
 /// An item packed, with what its files are, for which each is read.
@@ -122,7 +156,15 @@ pub(super) async fn item(State(s): State<Service>, Path((_, uid)): Path<(String,
             reading(host, |db, paths| {
                 let id = db.asset_by_uid(&uid).filter(|id| db.asset(*id).ok().flatten().is_some_and(|a| !a.deleted)).ok_or_else(gone)?;
                 let roots = if below.all { db.folders()?.iter().filter(|f| f.parent_id.is_none()).map(|f| f.id).collect() } else { folder_ids(db, &below.folders)? };
-                parcels::pack(db, paths, id, &roots)
+                let packed = parcels::pack(db, paths, id, &roots)?;
+                // asked of the item as it was packed or later: what changes after that shows as its original is to go
+                if let Some(rule) = &below.rule {
+                    let scope = rule.place(db)?.ok_or_else(unmatched)?.0;
+                    if !db.goes_to(&scope, &rule.to, id)? {
+                        return Err(unmatched());
+                    }
+                }
+                Ok(packed)
             })
         });
         let (stamp, item) = packed.await.unwrap_or_else(|| Err("The library closed".into()))?;
@@ -161,10 +203,8 @@ pub(super) async fn cover(State(s): State<Service>, Path((_, uid)): Path<(String
 /// The assets an Auto-Transfer from this library asks for.
 #[derive(Serialize, Deserialize)]
 pub(super) struct Wanted {
-    pub(super) kind: Kind,
-    pub(super) uid: Option<String>,
-    /// The library they go to, from which none may have come.
-    pub(super) to: String,
+    #[serde(flatten)]
+    pub(super) rule: Rule,
     /// Only those that were there before then, also when nothing of them is to be seen now.
     pub(super) before: Option<i64>,
     /// The `Found::stamp` of an earlier answer.
@@ -190,19 +230,14 @@ pub(super) async fn found(State(s): State<Service>, Json(w): Json<Wanted>) -> Re
         let busy = host.session().with_lib(|l| Ok(l.at_work() || l.scans()))?;
         reading(host, |db, _| {
             let roots = db.roots()?;
-            let uid = w.uid.unwrap_or_default();
-            let place = match w.kind {
-                Kind::All => Some((Scope::All, String::new())),
-                Kind::Folder => db.folder_by_uid(&uid)?.map(|id| Ok::<_, String>((Scope::Folder(id), db.folder_path(id)?.pop().unwrap_or_default()))).transpose()?,
-                Kind::Location => roots.iter().find(|r| r.uid == uid && r.listed).map(|r| (Scope::Root(r.id), r.label.clone())),
-                Kind::Smart => db.smart_folders()?.into_iter().find(|f| f.uid == uid).map(|f| (Scope::SmartFolder(f.id), f.name)),
-            };
-            let Some((scope, name)) = place else { return Ok(json!(Found { name: None, busy, looked: true, stamp: String::new(), uids: None })) };
-            let looked = roots.iter().filter(|r| r.listed && r.enabled && r.online && (w.kind != Kind::Location || r.uid == uid)).all(|r| r.last_scan.is_some());
-            let mut uids = db.uids_for(&scope, &w.to, w.before)?;
+            let rule = &w.rule;
+            let Some((scope, name)) = rule.place(db)? else { return Ok(json!(Found { name: None, busy, looked: true, stamp: String::new(), uids: None })) };
+            let looked = roots.iter().filter(|r| r.listed && r.enabled && r.online && (rule.kind != Kind::Location || Some(&r.uid) == rule.uid.as_ref())).all(|r| r.last_scan.is_some());
+            let before = w.before;
+            let mut uids = db.uids_for(&scope, &rule.to, before)?;
             // one put back from the Trash isn't new
-            if w.before.is_some() && matches!(w.kind, Kind::All | Kind::Location) {
-                uids.extend(db.uids_for(&Scope::Trash, &w.to, w.before)?);
+            if before.is_some() && matches!(rule.kind, Kind::All | Kind::Location) {
+                uids.extend(db.uids_for(&Scope::Trash, &rule.to, before)?);
             }
             let stamp = blake3::hash(uids.concat().as_bytes()).to_hex().to_string();
             let known = w.known.is_some_and(|k| k == stamp);

@@ -4461,6 +4461,7 @@
       "location": "The location {name} no longer exists. Edit this Auto-Transfer to choose another.",
       "smart": "The smart folder {name} no longer exists. Edit this Auto-Transfer to choose another.",
       "preparing": "Starts after the location's first scan.",
+      "unmatched": "The asset no longer matches this Auto-Transfer",
       "same": "Choose two different libraries.",
       "incomplete": "Choose what to transfer and a destination library."
     },

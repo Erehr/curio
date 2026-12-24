@@ -23,18 +23,24 @@ impl Db {
 
     /// The uids of the items in `scope`, its subfolders among it, that didn't come from the library `to`: those whose files are there now or, with `before`, all that were added or whose file was last changed before then, as a drive may only be unplugged.
     pub fn uids_for(&self, scope: &Scope, to: &str, before: Option<i64>) -> DbResult<Vec<String>> {
+        match before {
+            Some(t) => self.uids_with(scope, to, "(a.added_at < ? OR a.mtime < ?)", &[t, t]),
+            None => self.uids_with(scope, to, "a.status = 0", &[]),
+        }
+    }
+
+    /// Whether this item is among them now.
+    pub fn goes_to(&self, scope: &Scope, to: &str, id: AssetId) -> DbResult<bool> {
+        Ok(!self.uids_with(scope, to, "a.status = 0 AND a.id = ?", &[id])?.is_empty())
+    }
+
+    fn uids_with(&self, scope: &Scope, to: &str, also: &str, values: &[i64]) -> DbResult<Vec<String>> {
         let plan = self.search_plan(scope, "", &Sort::default(), true, &self.field_catalog())?;
-        let mut sql = format!("SELECT uid_text(a.uid) FROM assets a{} WHERE {} AND NOT EXISTS (SELECT 1 FROM origins o WHERE o.asset_id = a.id AND o.library = ?)", plan.joins, plan.filter);
+        let sql = format!("SELECT uid_text(a.uid) FROM assets a{} WHERE {} AND NOT EXISTS (SELECT 1 FROM origins o WHERE o.asset_id = a.id AND o.library = ?) AND {also} ORDER BY a.id", plan.joins, plan.filter);
         let mut params = plan.params;
         params.push(Value::Blob(uid_bytes(to).unwrap_or_default().to_vec()));
-        match before {
-            Some(t) => {
-                sql.push_str(" AND (a.added_at < ? OR a.mtime < ?)");
-                params.extend([Value::Integer(t), Value::Integer(t)]);
-            }
-            None => sql.push_str(" AND a.status = 0"),
-        }
-        let mut st = self.conn.prepare(&(sql + " ORDER BY a.id")).map_err(e)?;
+        params.extend(values.iter().map(|v| Value::Integer(*v)));
+        let mut st = self.conn.prepare(&sql).map_err(e)?;
         let rows = st.query_map(rusqlite::params_from_iter(params), |r| r.get(0)).map_err(e)?;
         rows.collect::<Result<_, _>>().map_err(e)
     }

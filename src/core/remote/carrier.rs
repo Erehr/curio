@@ -29,7 +29,7 @@ use crate::core::remote::client::{runtime, Link};
 use crate::core::remote::keeper;
 use crate::core::remote::network::{self, Place};
 use crate::core::remote::pushing::{passes, pause, push, refused, Source, Stop};
-use crate::core::remote::transfers::{Folder, Moved, Packed, Was};
+use crate::core::remote::transfers::{Folder, Moved, Packed, Rule, Was};
 use crate::core::said::Said;
 use crate::core::system::{app_dirs, filesystem, logging, rest};
 
@@ -106,6 +106,9 @@ pub(crate) struct ByItself {
     pub(super) tags: Vec<String>,
     /// Whether the folders assets are in come along.
     pub(super) folders: bool,
+    /// What an asset has to be in as it goes, whatever it was in as the transfer began.
+    #[serde(default)]
+    pub(super) rule: Option<Rule>,
 }
 
 impl ByItself {
@@ -255,7 +258,8 @@ impl<H: Hears> Source for Files<'_, H> {
 pub(super) async fn bring(from: &Library, to: &Library, errand: &Errand, hears: &impl Hears) -> Result<Came, Stop> {
     for _ in 0..PACKED {
         let all = errand.by_itself.as_ref().is_some_and(|b| b.folders);
-        let parcel = from.ask(Method::POST, &format!("item/{}", errand.uid), Some(json!({"folders": errand.folders, "all": all}))).await?;
+        let rule = errand.by_itself.as_ref().and_then(|b| b.rule.as_ref());
+        let parcel = from.ask(Method::POST, &format!("item/{}", errand.uid), Some(json!({"folders": errand.folders, "all": all, "rule": rule}))).await?;
         let mut parcel: Parcel = serde_json::from_value(parcel).map_err(|e| Stop::Final(e.to_string().into()))?;
         if let Some(b) = &errand.by_itself {
             b.mark(&mut parcel.item.meta, &from.id);
@@ -635,15 +639,10 @@ impl Run {
         if order.by_itself.is_some() && !auto_transfer::runs_here() {
             return None;
         }
-        let on = match &order.by_itself {
-            Some(b) => auto_transfer::is_on(&b.entry).ok()?,
-            None => true,
-        };
         let mut told = Told::default();
         // a last line cut short is as if it had not been written; one that can't be read now has it go on later
         let text = filesystem::read_if_there(&folder().join(format!("{id}.log"))).ok()?;
         text.split(|b| *b == b'\n').filter_map(|l| serde_json::from_slice(l).ok()).for_each(|l| told.hear(l));
-        told.stopped |= !on;
         Run::with(id.into(), order, told, lock).ok()
     }
 
@@ -671,6 +670,16 @@ impl Run {
 
     pub(super) fn goes_to(&self, library: &Path) -> bool {
         same_path(&self.order.to, library)
+    }
+
+    /// Ends one that began by itself once its entry is another: nothing goes by a rule the person took back.
+    fn holds_good(&self) -> Result<(), Stop> {
+        let Some(b) = &self.order.by_itself else { return Ok(()) };
+        if auto_transfer::entry_now(&b.entry).map_err(|e| Stop::Again(e.into()))?.is_some_and(|now| now.on && now.saved == b.saved) {
+            return Ok(());
+        }
+        self.halt();
+        Err(Stop::Dropped)
     }
 
     /// The uid, name and end of each of its items, None for one it didn't get to.
@@ -858,6 +867,9 @@ impl Run {
 
     async fn take(&self, step: &Step) -> Result<(), Stop> {
         let o = &self.order;
+        if !matches!(step, Step::Originals(_)) {
+            self.holds_good()?;
+        }
         match step {
             Step::Folders => {
                 let (from, to) = (self.from().await?, self.to().await?);
@@ -902,6 +914,12 @@ impl Run {
                 });
             }
             Step::Originals(ns) => {
+                // the person has them copied by now, and what arrived is that
+                if let Some(b) = &o.by_itself {
+                    if auto_transfer::entry_now(&b.entry).map_err(|e| Stop::Again(e.into()))?.is_some_and(|now| !now.moving) {
+                        return Ok(());
+                    }
+                }
                 let ns = &self.still_there(ns).await?;
                 let from = self.from().await?;
                 let items: Vec<Was> = { let told = self.told.lock(); ns.iter().filter_map(|n| match told.ends.get(n) { Some(End::Arrived(r)) => Some(Was { uid: o.items[*n].uid.clone(), was: r.was.clone() }), _ => None }).collect() };
