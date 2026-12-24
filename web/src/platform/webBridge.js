@@ -481,7 +481,7 @@ const hereAs = place && `network:${place[0]}`
 const PHONE = new Set(['startup_painted', 'ui_settings_load', 'ui_settings_save', 'library_list', 'open_library', 'new_library', 'delete_library', 'move_library', 'open_library_folder', 'backup_restore', 'network_libraries', 'network_op', 'network_copy', 'network_transfer', 'auto_transfer', 'network_save', 'open_url', 'phone_look', 'phone_fullscreen', 'local_network', 'app_settings', 'qr_read', 'shared_list', 'shared_send', 'shared_drop', 'sending_state', 'sending_op', 'storage_access', 'storage_folders', 'pick'])
 
 /** What it does for a library of the phone alone, whose window this is (src/core/session/owner.rs). */
-const OWNER = new Set(['library_settings', 'maintenance', 'backup_list', 'managed_orphans', 'file_ops', 'transfer', 'location_dir_op', 'root_op', 'import_clashes', 'cancel_import'])
+const OWNER = new Set(['library_settings', 'maintenance', 'backup_list', 'managed_orphans', 'file_ops', 'transfer', 'location_dir_op', 'root_op', 'import_clashes', 'cancel_import', 'auto_import_get', 'auto_import_save', 'auto_import_allow', 'auto_import_run'])
 
 const inPhone = {
   // before a library is there the shell alone has something to say

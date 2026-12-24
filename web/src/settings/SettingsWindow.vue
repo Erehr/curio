@@ -71,8 +71,8 @@ async function switchLibrary(path) {
 // each is made when first shown and keeps its state while another shows, as long as Settings is open; Fields and Auto-Import start afresh, and with each library
 const PAGES = { general: SettingsPageGeneral, notifications: SettingsPageNotifications, appearance: SettingsPageAppearance, layout: SettingsPageLayout, controls: SettingsPageControls, preview: SettingsPagePreview, shortcuts: SettingsPageShortcuts, storage: SettingsPageStorage, backup: SettingsPageBackup, autotransfer: SettingsPageAutoTransfer, grouping: SettingsPageGrouping, plugins: SettingsPagePlugins, sharing: S.can.files ? SettingsPageSharing : SettingsPageSharingNetwork, api: SettingsPageApi, mcp: SettingsPageMcp, about: SettingsPageAbout }
 // those about the library are for its owner, and those about this computer not for a browser or a phone, which has one layout too; the app for Android has libraries of other computers, though it shares none
-const MANAGING = new Set(['storage', 'backup', 'grouping', 'fields'])
-const COMPUTER = new Set(['autoimport', 'plugins', 'sharing', 'api', 'mcp'])
+const MANAGING = new Set(['storage', 'backup', 'autoimport', 'grouping', 'fields'])
+const COMPUTER = new Set(['plugins', 'sharing', 'api', 'mcp'])
 const NAV_GROUPS = [
   { id: 'preferences', items: [['general', 'settings'], ['notifications', 'bell'], ['appearance', 'palette'], ['layout', 'layout-grid'], ['controls', 'adjustments-horizontal'], ['preview', 'eye'], ['shortcuts', 'command']] },
   { id: 'files', items: [['storage', 'database'], ['backup', 'history'], ['autoimport', 'download'], ['autotransfer', 'transfer'], ['grouping', 'stack-2'], ['fields', 'forms']] },

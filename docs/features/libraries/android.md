@@ -45,6 +45,12 @@ Curio picks up photos taken, edited, renamed, moved or deleted in other apps whi
 
 Curio does nothing in the background. An import, a scan or a move that isn't done when you leave the app stops after the file it is at and goes on when you are back. Only what you shared with Curio from other apps is still added or sent.
 
+### Import new files automatically
+
+**Settings › Auto-Import** brings new files from folders on the phone into the library, such as Downloads or the folder another app saves its pictures in. Choose **Add folder**, set what happens to the files, then switch the folder and **Auto-import service** on. It needs access to all files and has the same [options and rules](../import/auto.md) as on a computer.
+
+Curio checks the folders while the app is open. **Move into library** takes the files out of their folder, so galleries and other apps no longer show them. To keep photos where they are, add the folder as a location instead.
+
 ### Videos and HEIC photos
 
 Android's own decoders draw thumbnails and read lengths, sizes and encodings, so videos and photos have what they have on a computer. Photos in HEIC open sharp and can be zoomed. If you kept a library on the phone before the app could do this, the missing thumbnails are made while the app is open.
@@ -119,7 +125,7 @@ A shared link is saved as a link in the open library.
 
 ## Limits
 
-- Settings of a computer's library, its locations and backups are changed on the computer. Plugins, themes from a folder, Auto-Import and sharing are the desktop's.
+- Settings of a computer's library, its locations and backups are changed on the computer. Plugins, themes from a folder and sharing are the desktop's.
 - A computer's library that isn't [kept on the phone](#use-a-library-offline) can't be opened without a connection to it.
 - Videos in formats the phone can't play aren't converted, as they are on a computer.
 - **Download** saves originals in the phone's **Downloads** folder.

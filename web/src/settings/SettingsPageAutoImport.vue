@@ -12,6 +12,9 @@ import { openPicker, tagTint, folderLabel, folderPathTip } from '../tags/tags.js
 import { toast } from '../app/notify.js'
 import { flushWith } from '../app/preferences.js'
 import { call, errorText, saidText } from '../platform/ipc.js'
+import { onPhone } from '../platform/webBridge.js'
+import { pickSources } from '../library/lifecycle.js'
+import { folderName } from '../library/phoneStorage.js'
 import AppIcon from '../shared/AppIcon.vue'
 import AppChip from '../shared/AppChip.vue'
 import SettingsPageAutoImportRuleDialog from './SettingsPageAutoImportRuleDialog.vue'
@@ -134,17 +137,18 @@ function changeOpt(w, idx, nextKey) {
   optsFor(w)[idx] = nextKey
 }
 
+const watched = () => cfg.value.watches.map((w) => w.path)
 async function addWatch() {
-  const p = await call('pick', { kind: 'folder' })
-  if (!p) return
-  const id = newId()
-  // off until the person has set it up and switches it on
-  cfg.value.watches.push({ id, enabled: false, name: p[0].split(/[\\/]/).pop(), path: p[0], subfolders: 'flat', extensions: '', ignore: '', folder: null, tags: [], after: 'transfer', interval: 'live', delay: 'off', rules: [] })
-  open[id] = true
+  for (const path of await pickSources(watched())) {
+    const id = newId()
+    // off until the person has set it up and switches it on
+    cfg.value.watches.push({ id, enabled: false, name: onPhone ? folderName(path) : path.split(/[\\/]/).pop(), path, subfolders: 'flat', extensions: '', ignore: '', folder: null, tags: [], after: 'transfer', interval: 'live', delay: 'off', rules: [] })
+    open[id] = true
+  }
 }
 async function choosePath(w) {
-  const p = await call('pick', { kind: 'folder' })
-  if (p) w.path = p[0]
+  const [path] = await pickSources(watched(), true)
+  if (path) w.path = path
 }
 function removeWatch(w) {
   delete watchOpts[w.id]

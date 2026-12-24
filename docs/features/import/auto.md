@@ -17,7 +17,7 @@
 By default, a watched folder moves files into the library with no destination folder, flattens subfolders, accepts all supported file types and checks live.
 
 !!! note "Folders that cannot be watched"
-    For safety, Curio refuses to watch whole drives, your user home folder (or any parent folder containing it), OS system directories, the current `.curio` library folder or any other `.curio` library folder.
+    For safety, Curio refuses to watch whole drives and memory cards, your user home folder (or any parent folder containing it), OS system directories, the current `.curio` library folder or any other `.curio` library folder.
 
 ## Subfolder modes
 
@@ -91,7 +91,7 @@ Each watched folder can override how often Curio checks it and how long new file
 ## Settling & approval
 
 - **Settle check**: A file must stay unchanged for at least `2.5` seconds (or the configured **Import delay**) and unlocked before Curio imports it. This prevents half-written downloads or exports from importing too early. When a scheduled, reconnect or manual pass discovers new files, Curio automatically schedules a short follow-up pass once they settle instead of waiting for the next interval.
-- **Library lifetime**: Auto-Import runs only while the library is open in a window or background holder.
+- **Library lifetime**: Auto-Import runs only while the library is open in a window or background holder. On a phone it runs while the app is open, and [needs access to all files](../libraries/android.md#import-new-files-automatically).
 
 !!! note "Per-computer approval"
     Auto-Import watches live inside the `.curio` library database, so moving a library to another computer could otherwise trigger unexpected disk moves on the new machine. Watches created on this computer run immediately, while watches brought from another computer start paused with an **Allow** button until you approve them. Changing a watch's folder path, subfolder mode, file types, ignore patterns or after-import action requires approval on this computer again.

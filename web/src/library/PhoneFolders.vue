@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import Button from 'openvue/button'
 import Checkbox from 'openvue/checkbox'
 import Dialog from 'openvue/dialog'
@@ -11,7 +11,7 @@ import AppIcon from '../shared/AppIcon.vue'
 import { pickFolder } from './lifecycle.js'
 import { folderName, folderPlace, storageAccess } from './phoneStorage.js'
 
-// Folders of the phone for the library to have as locations, those with photos first. Android has to let the app see them, and what the person allows is worked with; with `access` alone the dialog is over once that is settled.
+// Folders of the phone for the library to have as locations, those with photos first. Android has to let the app see them, and what the person allows is worked with; with `access` alone the dialog is over once that is settled. With `done` they are to import from, which asks for all files and answers the paths (`pickSources`).
 const asked = S.dialogs.phoneFolders
 const access = ref(null)
 const refused = ref(false)
@@ -19,11 +19,15 @@ const folders = ref(null)
 const chosen = ref([])
 const problem = ref('')
 const busy = ref(false)
-const close = () => (S.dialogs.phoneFolders = null)
+const close = () => {
+  asked.done?.([])
+  S.dialogs.phoneFolders = null
+}
+const enough = computed(() => (asked.done ? access.value === 'all' : access.value !== 'nothing'))
 
 async function look() {
   access.value = await storageAccess()
-  if (access.value !== 'nothing') folders.value = await call('storage_folders')
+  if (enough.value) folders.value = await call('storage_folders', { files: !!asked.done })
 }
 const step = async (work) => {
   busy.value = true
@@ -45,11 +49,14 @@ onMounted(() => {
 })
 onBeforeUnmount(() => document.removeEventListener('visibilitychange', back))
 
-const known = computed(() => S.sidebar.roots.filter(listedRoot).map((r) => r.path))
+const known = computed(() => asked.known ?? S.sidebar.roots.filter(listedRoot).map((r) => r.path))
 const shown = computed(() => (folders.value || []).filter((f) => !known.value.some((k) => f.path === k || f.path.startsWith(k + '/'))))
 
+watch(chosen, (all) => asked.one && all.length > 1 && (chosen.value = all.slice(-1)))
+
 const add = (paths) => step(async () => {
-  for (const path of paths) await call('location.add', { path, label: folderName(path), access: 'organize' })
+  if (asked.done) asked.done(paths)
+  else for (const path of paths) await call('location.add', { path, label: folderName(path), access: 'organize' })
   close()
 })
 const addOther = () => step(async () => {
@@ -59,15 +66,15 @@ const addOther = () => step(async () => {
 </script>
 
 <template>
-  <Dialog visible modal :header="asked.access ? $t('library.phone.storage.allowTitle') : $t('sidebar.menu.addLocation')" :style="{ width: '33.57rem' }" @update:visible="(v) => v || close()">
+  <Dialog visible modal :header="asked.access ? $t('library.phone.storage.allowTitle') : asked.done ? $t('settings.autoImport.addFolder') : $t('sidebar.menu.addLocation')" :style="{ width: '33.57rem' }" @update:visible="(v) => v || close()">
     <Message v-if="problem" severity="error" class="note">{{ problem }}</Message>
-    <template v-if="access === 'nothing'">
-      <p class="about">{{ $t('library.phone.storage.why') }}</p>
+    <template v-if="access && !enough">
+      <p class="about">{{ asked.done ? $t('library.phone.storage.whyImport') : $t('library.phone.storage.why') }}</p>
       <Message v-if="refused" severity="warn" class="note">{{ $t('library.phone.storage.refused') }}</Message>
       <button class="way" :disabled="busy" @click="allow('all')">
         <AppIcon name="folders" :size="22" /><span><span>{{ $t('library.phone.storage.all') }}</span><span class="hint">{{ $t('library.phone.storage.allHint') }}</span></span>
       </button>
-      <button class="way" :disabled="busy" @click="allow('pictures')">
+      <button v-if="!asked.done" class="way" :disabled="busy" @click="allow('pictures')">
         <AppIcon name="eye" :size="22" /><span><span>{{ $t('library.phone.storage.look') }}</span><span class="hint">{{ $t('library.phone.storage.lookHint') }}</span></span>
       </button>
       <div class="row foot"><Button v-if="refused" :label="$t('library.network.access.settings')" severity="secondary" text @click="call('app_settings').catch(() => {})" /><span class="grow" /><Button :label="$t('common.cancel')" severity="secondary" @click="close" /></div>

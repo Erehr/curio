@@ -2732,6 +2732,7 @@
       "local": "Local",
       "storage": {
         "why": "Files stay in their original folders. Choose what Curio can access.",
+        "whyImport": "Auto-Import requires access to all files.",
         "all": "All files",
         "allHint": "View, rename, move and delete files.",
         "look": "Photos and videos, read-only",
@@ -4509,7 +4510,8 @@
     },
     "autoImport": {
       "choose": "Choose a folder to watch",
-      "invalidPath": "This path isn't valid on this computer",
+      "invalidPath": "This path isn't valid on this device",
+      "access": "Allow access to all files to import from this folder",
       "missing": "This folder doesn't exist right now",
       "drive": "A whole drive can't be watched",
       "library": "A folder containing this library, or inside it, can't be watched",

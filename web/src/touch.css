@@ -49,6 +49,10 @@ html.phone .p-dialog:not(.tool-popup) { max-width: calc(100vw - 1.5rem); max-hei
 html.phone .rule-row { flex-wrap: wrap; }
 html.phone .rule-row :is(.pp, .op) { flex: 1 1 40%; width: auto; }
 html.phone .rule-row .rv { flex-basis: 60%; }
+html.phone :is(.rd-row, .opt-row) { flex-wrap: wrap; }
+html.phone .rd-row > :is(.col-field, .col-op) { flex: 1 1 40%; width: auto; }
+html.phone :is(.rd-row > .col-action, .opt-row > .opt-sel) { flex: 1 1 100%; }
+html.phone :is(.rd-row, .opt-row) > .grow { flex: 1 1 60%; }
 html.phone .prefs-dialog.p-dialog { width: 100vw !important; height: 100dvh !important; max-width: none; max-height: none; border: 0; border-radius: 0; }
 
 /* over what is pressed at the bottom, never on it */

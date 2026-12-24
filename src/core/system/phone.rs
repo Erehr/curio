@@ -53,6 +53,11 @@ pub fn access(path: &Path) -> Option<Access> {
     SHARED.read().as_ref().filter(|s| s.volumes.iter().any(|v| path.starts_with(v))).map(|s| s.access)
 }
 
+/// Whether this is all of the shared storage, or a whole memory card.
+pub fn is_volume(path: &Path) -> bool {
+    SHARED.read().as_ref().is_some_and(|s| s.volumes.iter().any(|v| v == path))
+}
+
 /// The phone's own shared storage, which stays when the app is uninstalled.
 pub fn shared_storage() -> Option<PathBuf> {
     SHARED.read().as_ref().and_then(|s| s.volumes.first().cloned())

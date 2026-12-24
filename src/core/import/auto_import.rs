@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::core::db::{Db, DbResult};
-use crate::core::system::filesystem;
+use crate::core::system::{filesystem, phone};
 use crate::core::import::{import_one, Incoming, Outcome as ImportOutcome};
 use crate::core::library::paths::LibraryPaths;
 use crate::core::model::AssetId;
@@ -217,7 +217,12 @@ pub fn watch_offline(w: &Watch) -> bool {
         return false;
     }
     let pb = Path::new(p);
-    pb.is_absolute() && (!filesystem::root_online(pb) || !pb.is_dir())
+    pb.is_absolute() && !closed(pb) && (!filesystem::root_online(pb) || !pb.is_dir())
+}
+
+/// Whether the phone keeps the app from moving files out of here. It may show pictures alone, or nothing, without saying that there is more.
+fn closed(path: &Path) -> bool {
+    phone::access(path).is_some_and(|a| a != phone::Access::All)
 }
 
 /// Why this folder can't be watched, if it can't.
@@ -228,13 +233,16 @@ pub fn watch_problem(path: &str, library: &Path) -> Option<Said> {
     }
     let pb = Path::new(p);
     if !pb.is_absolute() {
-        return Some(Said::new("errors.autoImport.invalidPath", serde_json::Value::Null, "This path isn't valid on this computer"));
+        return Some(Said::new("errors.autoImport.invalidPath", serde_json::Value::Null, "This path isn't valid on this device"));
+    }
+    if closed(pb) {
+        return Some(Said::new("errors.autoImport.access", serde_json::Value::Null, "Allow access to all files to import from this folder"));
     }
     if !pb.exists() {
         return Some(Said::new("errors.autoImport.missing", serde_json::Value::Null, "This folder doesn't exist right now"));
     }
     let real = filesystem::canonical(pb);
-    if real.parent().is_none() || real.parent().map(|x| x.parent().is_none() && cfg!(windows) && real.components().count() < 2).unwrap_or(false) {
+    if phone::is_volume(pb) || phone::is_volume(&real) || real.parent().is_none() || real.parent().map(|x| x.parent().is_none() && cfg!(windows) && real.components().count() < 2).unwrap_or(false) {
         return Some(Said::new("errors.autoImport.drive", serde_json::Value::Null, "A whole drive can't be watched"));
     }
     let lib = filesystem::canonical(library);

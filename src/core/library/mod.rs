@@ -78,6 +78,8 @@ pub enum LibEvent {
     /// What was done left something out.
     Warning(Said),
     Error(Said),
+    /// Work began that `status` tells of.
+    Status,
     Downloads,
     /// Running page downloads that were cancelled, as `{ id, plugin, page }`.
     DownloadCancel(Vec<serde_json::Value>),
@@ -652,6 +654,7 @@ impl Library {
 
     pub fn run_auto_import_watch(&self, id: String) {
         let _ = self.scanner.send(ScanJob::AutoImportWatch(id));
+        self.ctx.send(LibEvent::Status);
     }
 
     /// The library's downloads, read from the app's data in `data_dir` the first time, when unfinished ones go on.

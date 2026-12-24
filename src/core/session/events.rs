@@ -47,6 +47,7 @@ impl<T: Fn(Value)> ToWindow<T> {
             // a location's scan starting or ending: its sidebar row shows it under way
             Some(LibEvent::Scan(n)) if n.files == 0 || n.done.is_some() => json!({"kind": "scan", "location": n.location, "done": n.done.is_some()}),
             Some(LibEvent::Scan(_)) => return,
+            Some(LibEvent::Status) => json!({"kind": "status"}),
             Some(LibEvent::Downloads) => json!({"kind": "downloads"}),
             Some(LibEvent::DownloadCancel(items)) => json!({"kind": "download-cancel", "items": items}),
             Some(LibEvent::List(name)) => json!({"kind": "list", "name": name}),

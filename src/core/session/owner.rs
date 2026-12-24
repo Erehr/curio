@@ -1,5 +1,6 @@
 //! The commands only a library's own window has, on the computer or phone that keeps it: its settings, locations, files and upkeep. Another device never reaches them; `calls` has those every front end shares.
 
+use std::collections::HashSet;
 use std::path::PathBuf;
 
 use serde::Deserialize;
@@ -8,6 +9,7 @@ use serde_json::{json, Map, Value};
 use crate::core::api::ApiError;
 use crate::core::config::update_config;
 use crate::core::db::Db;
+use crate::core::import::auto_import::{self, AutoImportConfig};
 use crate::core::library::changes::{Changed, Parts};
 use crate::core::library::{backup, edits, upkeep, LibEvent};
 use crate::core::model::installation_id;
@@ -71,6 +73,52 @@ calls! {
         l.cancel_jobs();
         Ok(())
     })?);
+    // the watched folders, and which of them can run here
+    auto_import_get(f) Beside => json(watched(f)?);
+    // what the person just made or changed here counts as allowed; one that arrived with the library and wasn't touched keeps waiting for `auto_import_allow`. `library` is the one they were read from
+    auto_import_save(f, library: PathBuf, config: AutoImportConfig) Beside => json(save_watched(f, library, config)?);
+    auto_import_allow(f, id: String) Beside => {
+        let cfg = f.with_lib(|l| Ok(l.settings().auto_import))?;
+        auto_import::allow(&cfg.watches.iter().filter(|w| w.id == id).map(auto_import::fingerprint).collect::<Vec<_>>());
+        json(watched(f)?)
+    };
+    // looks through one now
+    auto_import_run(f, id: String) Beside => json(f.with_lib(|l| {
+        let cfg = l.settings().auto_import;
+        let w = cfg.watches.iter().find(|w| w.id == id).ok_or("That watched folder isn't there.")?;
+        if !auto_import::load_approvals().contains(&auto_import::fingerprint(w)) {
+            return Err("Allow this folder on this computer first.".into());
+        }
+        if let Some(p) = auto_import::watch_problem(&w.path, &l.paths().root) {
+            return Err(p.text().to_string());
+        }
+        l.run_auto_import_watch(id);
+        Ok(())
+    })?);
+}
+
+fn watched(s: &Session) -> R<Value> {
+    let (cfg, root) = s.with_lib(|l| Ok((l.settings().auto_import, l.paths().root.clone())))?;
+    let approved = auto_import::load_approvals();
+    let watches: Vec<Value> = cfg.watches.iter().map(|w| {
+        let offline = auto_import::watch_offline(w);
+        json!({"id": w.id, "allowed": approved.contains(&auto_import::fingerprint(w)), "problem": if offline { None } else { auto_import::watch_problem(&w.path, &root) }, "offline": offline})
+    }).collect();
+    Ok(json!({"config": cfg, "watches": watches, "library": root}))
+}
+
+fn save_watched(s: &Session, library: PathBuf, config: AutoImportConfig) -> R<Value> {
+    let patch = Map::from_iter([("auto_import".to_string(), serde_json::to_value(&config).map_err(|e| e.to_string())?)]);
+    s.with_lib(|l| {
+        if l.paths().root != library {
+            return Err(SWITCHED.into());
+        }
+        let before: HashSet<String> = l.settings().auto_import.watches.iter().map(auto_import::fingerprint).collect();
+        auto_import::allow(&config.watches.iter().map(auto_import::fingerprint).filter(|f| !before.contains(f)).collect::<Vec<_>>());
+        l.patch_settings(patch);
+        Ok(())
+    })?;
+    watched(s)
 }
 
 fn maintenance(s: &Session, op: &str, dir: Option<PathBuf>) -> Result<String, String> {

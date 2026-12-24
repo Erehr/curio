@@ -54,6 +54,13 @@ export function pasteClipboard() {
 /** The folder the person picks, or null. */
 export const pickFolder = async (title) => (await call('pick', { kind: 'folder', ...(title && { title }) }))?.[0] ?? null
 
+/** The folders to import from the person picks, only `one` of them if so. A phone's are offered with the photos in them, except those `known`. */
+export async function pickSources(known, one = false) {
+  if (onPhone) return new Promise((done) => (S.dialogs.phoneFolders = { known, one, done }))
+  const folder = await pickFolder()
+  return folder ? [folder] : []
+}
+
 /** Has the person pick a folder as a location. A phone's are offered with the photos in them. */
 export async function addLocation() {
   if (onPhone) return (S.dialogs.phoneFolders = {})
