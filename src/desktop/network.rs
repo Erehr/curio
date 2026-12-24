@@ -108,7 +108,7 @@ pub(super) async fn open(app: &tauri::AppHandle, place: Place, ahead: bool) -> R
     door.link(&computer);
     *state.instance.lock() = Some(lock);
     *state.network.lock() = Some(place.clone());
-    network::note_current(&place);
+    network::note_current(Some(&place));
     if let Some(w) = app.get_window("main") {
         let _ = w.set_title(&library_title(&folder));
     }

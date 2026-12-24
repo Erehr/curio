@@ -6,7 +6,6 @@
 mod app_windows;
 mod calls;
 mod downloads;
-mod edits;
 mod files;
 mod import;
 mod libraries;
@@ -509,7 +508,7 @@ pub fn run(mut opts: StartOptions) {
             }
             Ok(())
         })
-        .invoke_handler(calls::shared_first(tauri::generate_handler![
+        .invoke_handler(calls::core_first(tauri::generate_handler![
             libraries::startup,
             libraries::startup_painted,
             plugin_manager::tool_op,
@@ -533,7 +532,6 @@ pub fn run(mut opts: StartOptions) {
             media::subtitle_load,
             settings::ui_sync,
             app_windows::open_prefs_window,
-            import::cancel_import,
             libraries::open_library,
             libraries::new_library,
             libraries::open_library_dialog,
@@ -542,26 +540,17 @@ pub fn run(mut opts: StartOptions) {
             settings::ui_settings_save,
             settings::ui_settings_changed,
             reads::items_at_paths,
-            edits::file_ops,
-            edits::managed_orphans,
             import::pick,
-            import::import_clashes,
             downloads::downloads_page_claim,
             downloads::downloads_page_unopened,
             downloads::downloader_toggle,
             downloads::downloads_concurrency_set,
-            import::transfer,
-            import::location_dir_op,
             import::import_clipboard,
             import::import_dot_library,
-            import::root_op,
             import::relink,
             files::open_item,
             reads::paths_of,
             maintenance::export,
-            settings::library_settings,
-            maintenance::maintenance,
-            maintenance::backup_list,
             maintenance::backup_restore,
             plugin_manager::plugin_list,
             plugin_manager::plugin_op,

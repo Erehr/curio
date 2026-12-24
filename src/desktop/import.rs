@@ -1,14 +1,11 @@
-//! Bringing files in: picking and adding them, transfers and their clashes, the clipboard, Eagle libraries, locations, relinking and copies.
+//! Bringing files in: picking them, the clipboard, Eagle libraries, relinking and copies.
 
 use crate::desktop::AppState;
 use crate::desktop::R;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::Duration;
 use crate::core::library::{changes::Changed, LibEvent, changes::Parts};
-use crate::core::system::logging;
 use crate::core::model::*;
-use crate::core::said::Said;
-use crate::core::api::ApiError;
 use crate::desktop::files::leave_transfer;
 
 /// What the person picks in a dialog of the system's; nothing once another library is open, where the row numbers it was picked for mean other items, folders and locations.
@@ -38,199 +35,8 @@ pub(super) async fn pick(state: tauri::State<'_, AppState>, kind: String, title:
     .await)
 }
 
-/// Move items' files between the library and its locations: `copy_in` / `move_in` bring linked items into the library's store (into `folder`, which they join, when given), `to_folder` moves files into a folder picked here, and `to_dir` moves `ids` into `root`/`path`. For `copy_in`/`move_in` with `root`, the items are all those of that location or its folder `path`. Returns false when the picker was cancelled.
-#[tauri::command]
-pub(super) async fn transfer(state: tauri::State<'_, AppState>, action: String, ids: Vec<i64>, folder: Option<i64>, root: Option<i64>, path: Option<String>) -> R<bool> {
-    use crate::core::store::transfer::{self, Mode};
-    let dir = if action == "to_folder" {
-        match picked(&state, || rfd::FileDialog::new().set_title(crate::desktop::locale::text("dialog.moveFiles", &[])).pick_folder()).await {
-            Some(d) => Some(d),
-            None => return Ok(false),
-        }
-    } else {
-        None
-    };
-    state.with_lib(|lib| {
-        let style = lib.settings().name_suffix;
-        let lp = lib.paths().clone();
-        lib.job(move |db, ctx| {
-            let (ids, target_dir) = if action == "to_dir" {
-                let rid = root.ok_or("no destination location")?;
-                let r = db.root(rid).ok_or("no such location")?;
-                let rel = path.as_deref().unwrap_or("").trim_matches('/');
-                let d = if rel.is_empty() { PathBuf::from(&r.path) } else { crate::core::system::filesystem::db_to_abs(&r.path, rel) };
-                (ids, Some(d))
-            } else {
-                let ids = match root {
-                    Some(r) => db.items_under(r, path.as_deref())?,
-                    None => ids,
-                };
-                (ids, dir)
-            };
-            let out = match (action.as_str(), &target_dir) {
-                ("copy_in", _) => transfer::into_library(db, &lp, &ids, Mode::Copy, folder, style)?,
-                ("move_in", _) => transfer::into_library(db, &lp, &ids, Mode::Move, folder, style)?,
-                ("to_folder" | "to_dir", Some(d)) => transfer::to_folder(db, &ids, d, style)?,
-                (other, _) => return Err(format!("unknown transfer {other}")),
-            };
-            for p in &out.problems {
-                logging::warn(&format!("moving files: {p}"));
-            }
-            if let Some(first) = out.problems.first() {
-                ctx.send(LibEvent::Error(Said::from(first.as_str()).and_more(out.problems.len())));
-            }
-            if !out.moved.is_empty() {
-                let n = out.moved.len();
-                let items = format!("{n} item{}", if n == 1 { "" } else { "s" });
-                let args = serde_json::json!({"count": n, "linked": out.linked});
-                ctx.send(LibEvent::Done(match action.as_str() {
-                    "copy_in" if out.linked == n => Said::new("results.transfer.linked", args, format!("{items} brought into the library as hard links, taking no extra space")),
-                    "copy_in" if out.linked > 0 => Said::new("results.transfer.partlyLinked", args, format!("{items} brought into the library, {} as hard links", out.linked)),
-                    "copy_in" => Said::new("results.transfer.copied", args, format!("{items} copied into the library")),
-                    "move_in" => Said::new("results.transfer.movedIn", args, format!("{items} moved into the library")),
-                    _ => Said::new("results.transfer.moved", args, format!("{items} moved")),
-                }));
-            } else if root.is_some() && action != "to_dir" && out.problems.is_empty() {
-                ctx.send(LibEvent::Done(Said::new("results.transfer.allThere", serde_json::Value::Null, "Every item there is already in the library")));
-            }
-            Ok(Changed::files(&out.moved).with(Parts::LOCATIONS))
-        });
-        // sources of moves across drives wait in the Recycle Bin queue
-        lib.kick_file_ops();
-        Ok(true)
-    })
-}
-
-/// Operations on directories inside Full-access locations and cross-moves between Library Folders and Locations.
-#[allow(clippy::too_many_arguments)]
-#[tauri::command]
-pub(super) async fn location_dir_op(
-    state: tauri::State<'_, AppState>,
-    op: String,
-    root: i64,
-    path: Option<String>,
-    name: Option<String>,
-    to_root: Option<i64>,
-    to_path: Option<String>,
-    folder: Option<i64>,
-    move_files: Option<bool>,
-) -> Result<serde_json::Value, ApiError> {
-    use crate::core::store::transfer;
-    if op == "reveal" {
-        let abs = state.read(|db| {
-            let r = db.root(root).ok_or_else(|| "no such location".to_string())?;
-            let rel = path.as_deref().unwrap_or("").trim_matches('/');
-            Ok(if rel.is_empty() { PathBuf::from(&r.path) } else { crate::core::system::filesystem::db_to_abs(&r.path, rel) })
-        })?;
-        crate::core::system::filesystem::open_default(&abs)?;
-        return Ok(serde_json::json!({ "ok": true }));
-    }
-    let (tx, rx) = crossbeam_channel::bounded(1);
-    state.with_lib(|lib| {
-        let style = lib.settings().name_suffix;
-        let lp = lib.paths().clone();
-        lib.job(move |db, ctx| {
-            let rel = path.unwrap_or_default();
-            let res: Result<(serde_json::Value, Changed), Said> = match op.as_str() {
-                "create" => {
-                    let n = name.as_deref().unwrap_or("New folder");
-                    transfer::create_dir(db, root, &rel, n).map(|created| (serde_json::json!({ "path": created }), Changed::parts(Parts::LOCATIONS))).map_err(Said::from)
-                }
-                "rename" => {
-                    let n = name.as_deref().unwrap_or("");
-                    transfer::rename_dir(db, root, &rel, n).map(|(new_path, ids)| (serde_json::json!({ "path": new_path }), Changed::files(&ids).with(Parts::LOCATIONS)))
-                }
-                "delete" => transfer::delete_dir(db, root, &rel).map(|ids| {
-                    let ch = if ids.is_empty() { Changed::parts(Parts::LOCATIONS) } else { Changed::removed(&ids, true).with(Parts::LOCATIONS | Parts::FOLDERS | Parts::TAGS) };
-                    (serde_json::json!({ "deleted": ids.len() }), ch)
-                }),
-                "move" => {
-                    let dst_root = to_root.unwrap_or(root);
-                    let dst_parent = to_path.as_deref().unwrap_or("");
-                    transfer::move_dir(db, root, &rel, dst_root, dst_parent, style).map(|(new_path, ids, problems)| {
-                        for p in &problems {
-                            logging::warn(&format!("moving folder: {p}"));
-                        }
-                        if let Some(first) = problems.first() {
-                            ctx.send(LibEvent::Error(Said::from(first.as_str()).and_more(problems.len())));
-                        }
-                        (serde_json::json!({ "path": new_path, "moved": ids.len() }), Changed::files(&ids).with(Parts::LOCATIONS))
-                    })
-                }
-                "to_library" => {
-                    let mv = move_files.unwrap_or(false);
-                    transfer::location_dir_to_library(db, &lp, root, &rel, folder, mv, style).map(|(fid, out)| {
-                        for p in &out.problems {
-                            logging::warn(&format!("moving folder to library: {p}"));
-                        }
-                        if let Some(first) = out.problems.first() {
-                            ctx.send(LibEvent::Error(Said::from(first.as_str()).and_more(out.problems.len())));
-                        }
-                        let ch = Changed::files(&out.moved).with(Parts::FOLDERS | Parts::LOCATIONS);
-                        (serde_json::json!({ "folder": fid, "moved": out.moved.len(), "problems": out.problems.len() }), ch)
-                    })
-                }
-                "from_library" => {
-                    let fid = folder.ok_or("no folder")?;
-                    transfer::library_folder_to_location(db, fid, root, &rel, style).map(|(new_path, out, removed_all)| {
-                        for p in &out.problems {
-                            logging::warn(&format!("moving library folder to location: {p}"));
-                        }
-                        if let Some(first) = out.problems.first() {
-                            ctx.send(LibEvent::Error(Said::from(first.as_str()).and_more(out.problems.len())));
-                        }
-                        let ch = Changed::files(&out.moved).with(Parts::FOLDERS | Parts::LOCATIONS);
-                        (serde_json::json!({ "path": new_path, "moved": out.moved.len(), "removedAll": removed_all, "problems": out.problems.len() }), ch)
-                    })
-                    .map_err(Said::from)
-                }
-                other => Err(format!("unknown location dir op {other}").into()),
-            };
-            match res {
-                Ok((val, ch)) => {
-                    let _ = tx.send(Ok(val));
-                    Ok(ch)
-                }
-                Err(e) => {
-                    // the window that asked says it
-                    logging::error(&e.text());
-                    let _ = tx.send(Err(ApiError::said("failed", e)));
-                    Ok(Changed::default())
-                }
-            }
-        });
-        lib.kick_file_ops();
-        Ok(())
-    })?;
-    tauri::async_runtime::spawn_blocking(move || rx.recv())
-        .await
-        .map_err(|e| e.to_string())?
-        .map_err(|_| "The operation was interrupted".to_string())?
-}
-
-/// How many files an import would copy onto names already taken in their folders, plus the library's clash policy.
-#[tauri::command]
-pub(super) async fn import_clashes(state: tauri::State<'_, AppState>, paths: Vec<String>, copy: bool, folder: Option<i64>) -> R<serde_json::Value> {
-    let files: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
-    let (scan, lp, policy) = state.with_lib(|l| Ok((l.ctx_scan_options(), l.paths().clone(), l.settings().import_clash)))?;
-    let (count, identical, names) = if policy == "ask" {
-        state.read(|db| crate::core::import::count_clashes(db, &lp, &files, copy, folder, &scan))?
-    } else {
-        (0, 0, vec![])
-    };
-    Ok(serde_json::json!({ "count": count, "identical": identical, "names": names, "policy": policy }))
-}
-
 /// How often an import under way refreshes what's on screen.
 const IMPORT_REFRESH: Duration = Duration::from_millis(400);
-
-#[tauri::command]
-pub(super) fn cancel_import(state: tauri::State<AppState>) -> R<()> {
-    state.with_lib(|l| {
-        l.cancel_jobs();
-        Ok(())
-    })
-}
 
 #[tauri::command]
 pub(super) async fn import_clipboard(state: tauri::State<'_, AppState>, folder: Option<i64>) -> R<String> {
@@ -292,32 +98,6 @@ pub(super) async fn import_dot_library(state: tauri::State<'_, AppState>, copy: 
         });
         lib.kick_thumbs();
         Ok(true)
-    })
-}
-
-/// A location's place in the list, its watching and showing it in the file manager; the rest goes through the API's `location.*`.
-#[tauri::command]
-pub(super) async fn root_op(state: tauri::State<'_, AppState>, op: String, id: i64, flag: Option<bool>, before: Option<i64>) -> R<()> {
-    if op == "reveal" {
-        let path = state.read(|db| db.root(id).map(|r| r.path).ok_or_else(|| "no such location".into()))?;
-        return crate::core::system::filesystem::open_default(Path::new(&path));
-    }
-    state.with_lib(|lib| {
-        match op.as_str() {
-            "place" => lib.write(move |db, _| {
-                db.place_root(id, before)?;
-                Ok(Changed::parts(Parts::LOCATIONS))
-            }),
-            "watch" => {
-                let on = flag.unwrap_or(true);
-                lib.write(move |db, _| {
-                    db.set_root_flags(id, true, on)?;
-                    Ok(Changed::parts(Parts::LOCATIONS))
-                });
-            }
-            other => return Err(format!("unknown root op {other}")),
-        }
-        Ok(())
     })
 }
 

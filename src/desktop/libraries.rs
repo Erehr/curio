@@ -250,15 +250,7 @@ fn open_locked(app: &tauri::AppHandle, state: &AppState, path: PathBuf, create: 
         });
     }
     if !background {
-        // most people have no network library, and get no file about them
-        if network::load().current.is_some() {
-            if let Err(e) = network::change(|n| {
-                n.current = None;
-                Ok(())
-            }) {
-                logging::warn(&e);
-            }
-        }
+        network::note_current(None);
         // a window that was on another computer's library has another page to go to
         if !from_network {
             let _ = app.emit("library-switched", path.to_string_lossy().to_string());
@@ -442,26 +434,8 @@ pub(super) async fn open_library_dialog(app: tauri::AppHandle, state: tauri::Sta
 #[tauri::command]
 pub(super) async fn library_list(app: tauri::AppHandle, state: tauri::State<'_, AppState>) -> R<serde_json::Value> {
     crate::desktop::network::keep_current(&app);
-    let cfg = load_config();
     let current = state.at();
-    let mut list: Vec<serde_json::Value> = cfg
-        .libraries
-        .iter()
-        .map(|p| {
-            let me = current.as_deref() == Some(p.as_path());
-            let look = cfg.library_looks.get(p).cloned().unwrap_or_default();
-            serde_json::json!({
-                "path": p,
-                "id": cfg.library_ids.get(p),
-                "name": instance::library_name(p),
-                "icon": look.icon,
-                "color": look.color,
-                "current": me,
-                "openElsewhere": !me && instance::holder(p).is_some_and(|h| !h.background),
-                "exists": instance::is_library(p),
-            })
-        })
-        .collect();
+    let mut list = crate::core::config::listed(&load_config(), current.as_deref());
     list.extend(crate::core::remote::computers::listed(current.as_deref()));
     Ok(serde_json::json!(list))
 }

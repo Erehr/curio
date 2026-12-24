@@ -133,18 +133,7 @@ impl AppConfig {
                 if to == from {
                     return Ok(to);
                 }
-                for p in self.libraries.iter_mut().filter(|p| **p == from) {
-                    *p = to.clone();
-                }
-                if self.current_library.as_deref() == Some(from.as_path()) {
-                    self.current_library = Some(to.clone());
-                }
-                if let Some(look) = self.library_looks.remove(&from) {
-                    self.library_looks.insert(to.clone(), look);
-                }
-                if let Some(id) = self.library_ids.remove(&from) {
-                    self.library_ids.insert(to.clone(), id);
-                }
+                self.library_moved(&from, &to);
                 to
             }
             C::Forget(target) => {
@@ -182,11 +171,46 @@ impl AppConfig {
         })
     }
 
+    /// The library that was in `from` is in `to` now, with its place on the list and its look.
+    pub(crate) fn library_moved(&mut self, from: &Path, to: &Path) {
+        for p in self.libraries.iter_mut().filter(|p| *p == from) {
+            *p = to.to_path_buf();
+        }
+        if self.current_library.as_deref() == Some(from) {
+            self.current_library = Some(to.to_path_buf());
+        }
+        if let Some(look) = self.library_looks.remove(from) {
+            self.library_looks.insert(to.to_path_buf(), look);
+        }
+        if let Some(id) = self.library_ids.remove(from) {
+            self.library_ids.insert(to.to_path_buf(), id);
+        }
+    }
+
     /// The libraries on the list, in order, with their ids and looks: what `library.listChanged` is about.
     fn list(&self) -> String {
         let rows: Vec<serde_json::Value> = self.libraries.iter().map(|p| serde_json::json!([p, self.library_ids.get(p), self.library_looks.get(p).map(|l| (&l.icon, &l.color))])).collect();
         serde_json::to_string(&rows).unwrap_or_default()
     }
+}
+
+/// The libraries of this computer as windows list them; those of others come beside them (`remote::computers::listed`).
+pub(crate) fn listed(cfg: &AppConfig, current: Option<&Path>) -> Vec<serde_json::Value> {
+    let row = |p: &PathBuf| {
+        let me = current == Some(p.as_path());
+        let look = cfg.library_looks.get(p).cloned().unwrap_or_default();
+        serde_json::json!({
+            "path": p,
+            "id": cfg.library_ids.get(p),
+            "name": instance::library_name(p),
+            "icon": look.icon,
+            "color": look.color,
+            "current": me,
+            "openElsewhere": !me && instance::holder(p).is_some_and(|h| !h.background),
+            "exists": instance::is_library(p),
+        })
+    };
+    cfg.libraries.iter().map(row).collect()
 }
 
 #[derive(Serialize, Deserialize, Default, Clone)]

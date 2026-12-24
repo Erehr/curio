@@ -1,6 +1,7 @@
 //! What a process of the server offers the engine: the one that answers devices holds no library, each of the others holds one.
 
 use std::collections::HashSet;
+use std::ops::Deref;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -13,14 +14,15 @@ use parking_lot::Mutex;
 use crate::core::api::{self, events::Hub as Events, Activity, LibraryChange};
 use crate::core::config::{self, load_config};
 use crate::core::db::Db;
-use crate::core::library::control::{self, Holds};
-use crate::core::library::instance::{self, Holder, InstanceLock};
+use crate::core::library::control::Holds;
+use crate::core::library::instance::{self, Holder};
 use crate::core::library::Library;
 use crate::core::model::mime_for_ext;
 use crate::core::remote::feed::Feed;
 use crate::core::remote::router::Hub;
 use crate::core::remote::service::Shares;
 use crate::core::remote::sharing;
+use crate::core::session::holding::Holding;
 use crate::core::session::Session;
 use crate::core::system::app_dirs::data_dir;
 
@@ -30,12 +32,7 @@ type R<T> = Result<T, String>;
 static WEB: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/web.rs"));
 
 pub(super) struct Server {
-    pub(super) session: Session,
-    pub(super) instance: Mutex<Option<InstanceLock>>,
-    pub(super) me: Mutex<Holder>,
-    pub(super) activity: Activity,
-    pub(super) events: Arc<Events>,
-    pub(super) feed: Feed,
+    pub(super) held: Arc<Holding>,
     service: Mutex<Option<u16>>,
     ending: AtomicBool,
     /// The processes this one started for libraries, while they run.
@@ -44,6 +41,14 @@ pub(super) struct Server {
     stop: (Sender<()>, Receiver<()>),
     /// It stays to read what the processes it starts write to stderr; otherwise they write to `curio.log`.
     stays: bool,
+}
+
+impl Deref for Server {
+    type Target = Holding;
+
+    fn deref(&self) -> &Holding {
+        &self.held
+    }
 }
 
 /// The program as it was started: once an update has replaced it, Linux names the running one "… (deleted)".
@@ -56,12 +61,7 @@ impl Server {
     pub(super) fn new(stays: bool) -> Arc<Server> {
         let _ = program();
         Arc::new(Server {
-            session: Session::default(),
-            instance: Mutex::new(None),
-            me: Mutex::new(Holder { pid: std::process::id(), token: control::new_token(), background: true, ..Default::default() }),
-            activity: Activity::default(),
-            events: Default::default(),
-            feed: Feed::default(),
+            held: Holding::new(),
             service: Mutex::new(None),
             ending: AtomicBool::new(false),
             holders: Default::default(),
@@ -88,11 +88,7 @@ impl Server {
     /// Saves what is queued and lets the library go.
     pub(super) fn close(&self) {
         self.ending.store(true, Ordering::Relaxed);
-        if let Some(lib) = self.session.lib.lock().take() {
-            lib.shutdown();
-        }
-        self.feed.end();
-        self.instance.lock().take();
+        self.held.close();
     }
 
     /// Whether the drive went away that the library was opened on.
@@ -103,7 +99,7 @@ impl Server {
 
     /// Lets go a library that nothing asked for since `quiet` and that has nothing to do.
     pub(super) fn close_unused(&self, quiet: Duration) -> bool {
-        let unused = control::unused(&self.session, &self.activity, quiet);
+        let unused = self.unused(quiet);
         if unused {
             self.close();
         }
@@ -136,7 +132,7 @@ async fn asked_to_end() {
 
 impl api::Host for Server {
     fn library(&self) -> Option<PathBuf> {
-        self.session.db_path.read().as_ref().and_then(|p| p.parent()).map(Path::to_path_buf)
+        self.path()
     }
 
     fn me(&self) -> Holder {

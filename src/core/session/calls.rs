@@ -59,14 +59,15 @@ impl Front<'_> {
     }
 }
 
-pub(crate) struct Call {
+/// A command, which fails with an `E`.
+pub(crate) struct Call<E = String> {
     pub(crate) name: &'static str,
     pub(crate) runs: Runs,
-    run: fn(&Front, &Value) -> R<Answer>,
+    pub(super) run: fn(&Front, &Value) -> Result<Answer, E>,
 }
 
-impl Call {
-    pub(crate) fn run(&self, front: &Front, args: &Value) -> R<Answer> {
+impl<E> Call<E> {
+    pub(crate) fn run(&self, front: &Front, args: &Value) -> Result<Answer, E> {
         (self.run)(front, args)
     }
 }
@@ -75,7 +76,7 @@ pub(crate) fn find(name: &str) -> Option<&'static Call> {
     CALLS.iter().find(|c| c.name == name)
 }
 
-fn json(v: impl Serialize) -> R<Answer> {
+pub(super) fn json(v: impl Serialize) -> R<Answer> {
     serde_json::to_string(&v).map(Answer::Json).map_err(|e| e.to_string())
 }
 
@@ -83,7 +84,7 @@ fn bytes(v: Vec<u8>) -> R<Answer> {
     Ok(Answer::Bytes(v))
 }
 
-/// Each command as `name(front, its arguments) runs => its answer`; an argument that may be left out is an `Option`.
+/// Each command as `name(front, its arguments) runs => its answer`; an argument that may be left out is an `Option`. `owner` has a list of its own.
 macro_rules! calls {
     ($($name:ident($front:ident $(, $arg:ident: $of:ty)*) $runs:ident => $answer:expr;)*) => {
         const CALLS: &[Call] = &[$(Call {

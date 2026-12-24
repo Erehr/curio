@@ -1,11 +1,12 @@
-//! The window's settings and their sync between windows, a library's settings, the app's config as the window reads it, system fonts and auto-import.
+//! The window's settings and their sync between windows, the app's config as the window reads it, system fonts and auto-import.
 
 use crate::desktop::AppState;
 use crate::desktop::R;
 use parking_lot::Mutex;
 use tauri::Emitter;
 use crate::core::api;
-use crate::core::library::{changes::Changed, settings::LibrarySettings, changes::Parts};
+use crate::core::library::{changes::Changed, changes::Parts};
+use crate::core::session::owner::SWITCHED;
 use crate::core::system::app_dirs::config_dir;
 use crate::core::system::filesystem;
 use crate::desktop::api_host::token_json;
@@ -103,22 +104,6 @@ pub(super) fn window_look(window: tauri::Window, look: crate::desktop::system::m
 pub(super) fn ui_sync(app: tauri::AppHandle, from: String, json: String) -> R<()> {
     let _ = app.emit("ui-sync", serde_json::json!({ "from": from, "json": json }));
     Ok(())
-}
-
-const SWITCHED: &str = "Another library was opened before the change was saved.";
-
-/// The open library's settings, after the changes in `set`; `library` is the one those were made for.
-#[tauri::command]
-pub(super) fn library_settings(state: tauri::State<AppState>, set: Option<serde_json::Map<String, serde_json::Value>>, library: Option<std::path::PathBuf>) -> R<LibrarySettings> {
-    state.with_lib(|l| {
-        if let Some(patch) = set {
-            if library.is_some_and(|p| p != l.paths().root) {
-                return Err(SWITCHED.into());
-            }
-            l.patch_settings(patch);
-        }
-        Ok(l.settings())
-    })
 }
 
 #[tauri::command]

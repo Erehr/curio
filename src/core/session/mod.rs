@@ -1,10 +1,14 @@
 //! What a front end holds of the library it shows: the open `Library`, a pool of read connections and the library's folders, with the reads and media answers every window needs.
 //! The Tauri shell holds one; nothing here knows how the answers reach a window.
 
+#[macro_use]
 pub(crate) mod calls;
 pub(crate) mod downloaders;
 pub(crate) mod events;
+#[cfg(any(feature = "android", feature = "server"))]
+pub(crate) mod holding;
 pub(crate) mod media;
+pub(crate) mod owner;
 pub(crate) mod pages;
 pub(crate) mod reads;
 pub(crate) mod routes;

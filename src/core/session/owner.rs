@@ -1,0 +1,361 @@
+//! The commands only a library's own window has, on the computer or phone that keeps it: its settings, locations, files and upkeep. Another device never reaches them; `calls` has those every front end shares.
+
+use std::path::PathBuf;
+
+use serde::Deserialize;
+use serde_json::{json, Map, Value};
+
+use crate::core::api::ApiError;
+use crate::core::config::update_config;
+use crate::core::db::Db;
+use crate::core::library::changes::{Changed, Parts};
+use crate::core::library::{backup, edits, upkeep, LibEvent};
+use crate::core::model::installation_id;
+use crate::core::said::Said;
+use crate::core::session::calls::{self, Answer, Runs};
+use crate::core::session::Session;
+use crate::core::store::orphans;
+use crate::core::store::transfer::{self, Mode};
+use crate::core::system::{filesystem, logging};
+
+type R<T> = Result<T, ApiError>;
+type Call = calls::Call<ApiError>;
+
+pub(crate) const SWITCHED: &str = "Another library was opened before the change was saved.";
+
+pub(crate) fn find(name: &str) -> Option<&'static Call> {
+    CALLS.iter().find(|c| c.name == name)
+}
+
+fn json(v: impl serde::Serialize) -> R<Answer> {
+    Ok(calls::json(v)?)
+}
+
+calls! {
+    // the library's settings, after the changes in `set`; `library` is the one those were made for
+    library_settings(f, set: Option<Map<String, Value>>, library: Option<PathBuf>) Now => json(f.with_lib(|l| {
+        if let Some(patch) = set {
+            if library.is_some_and(|p| p != l.paths().root) {
+                return Err(SWITCHED.into());
+            }
+            l.patch_settings(patch);
+        }
+        Ok(l.settings())
+    })?);
+    // `dir` for `backup-dir` and `cache-dir`
+    maintenance(f, op: String, dir: Option<PathBuf>) Waiting => json(maintenance(f, &op, dir)?);
+    // its backup folder, plus pre-migration copies and databases set aside by earlier restores
+    backup_list(f) Beside => {
+        let (dirs, id) = f.with_lib(|l| Ok((vec![l.ctx.backup_dest(), l.paths().backups.clone(), l.paths().root.clone()], l.ctx.library_id.clone())))?;
+        json(backup::list_backups(&dirs, &id))
+    };
+    // files in the library's own folder that belong to no item: `list`, or `adopt` / `recycle` the given ones
+    managed_orphans(f, action: String, paths: Vec<PathBuf>) Beside => json(managed_orphans(f, &action, paths)?);
+    // file work that is waiting or failed (`list`), or act on failed ops: `retry` or `forget` (the file stays where it is)
+    file_ops(f, action: String, ids: Vec<i64>) Writing => json(file_ops(f, &action, ids)?);
+    // `copy_in` / `move_in` bring linked items into the library's store (into `folder`, which they join, when given), `to_folder` moves files to `dir`, and `to_dir` moves `ids` into `root`/`path`; for `copy_in`/`move_in` with `root`, the items are all those of that location or its folder `path`
+    transfer(f, action: String, ids: Vec<i64>, folder: Option<i64>, root: Option<i64>, path: Option<String>, dir: Option<PathBuf>) Beside => json(transfer(f, action, ids, folder, root, path, dir)?);
+    // the directories inside Full-access locations, and moves between the library's folders and its locations
+    location_dir_op(f, op: String, root: i64, path: Option<String>, name: Option<String>, to_root: Option<i64>, to_path: Option<String>, folder: Option<i64>, move_files: Option<bool>) Waiting => {
+        json(location_dir_op(f, op, DirArgs { root, path: path.unwrap_or_default(), name, to_root, to_path, folder, move_files: move_files.unwrap_or(false) })?)
+    };
+    // a location's place in the list, its watching and showing it in the file manager; the rest goes through the API's `location.*`
+    root_op(f, op: String, id: i64, flag: Option<bool>, before: Option<i64>) Beside => json(root_op(f, &op, id, flag, before)?);
+    // how many files an import would copy onto names already taken in their folders, plus the library's clash policy
+    import_clashes(f, paths: Vec<PathBuf>, copy: bool, folder: Option<i64>) Beside => {
+        let (scan, lp, policy) = f.with_lib(|l| Ok((l.ctx_scan_options(), l.paths().clone(), l.settings().import_clash)))?;
+        let (count, identical, names) = if policy == "ask" { f.read(|db| crate::core::import::count_clashes(db, &lp, &paths, copy, folder, &scan))? } else { (0, 0, vec![]) };
+        json(json!({"count": count, "identical": identical, "names": names, "policy": policy}))
+    };
+    cancel_import(f) Now => json(f.with_lib(|l| {
+        l.cancel_jobs();
+        Ok(())
+    })?);
+}
+
+fn maintenance(s: &Session, op: &str, dir: Option<PathBuf>) -> Result<String, String> {
+    let given = || dir.clone().ok_or("no folder was given");
+    match op {
+        "backup-dir" | "backup-default" => {
+            let to = if op == "backup-dir" { given()?.to_string_lossy().to_string() } else { String::new() };
+            return s.with_lib(|lib| {
+                lib.patch_settings(Map::from_iter([("backup_dir".to_string(), Value::String(to))]));
+                Ok(format!("New backups go to {}", lib.ctx.backup_dest().display()))
+            });
+        }
+        "cache-dir" | "cache-default" => {
+            let to = if op == "cache-dir" { Some(given()?) } else { None };
+            update_config(|cfg| cfg.cache_dir = to)?;
+            return Ok("Applies when the library reopens".into());
+        }
+        // on a connection of its own: one that searched before an edit still has the search index in mind as it was, and calls the new one malformed
+        // not under the library lock: the status poll waits on it, so a long check would freeze the window
+        "integrity" => {
+            let path = s.with_lib(|lib| Ok(lib.paths().db.clone()))?;
+            return Ok(format!("Integrity check: {}", Db::open_unmigrated(&path)?.integrity_check(false)?.join(", ")));
+        }
+        "paths" => {
+            let (root, db_path, thumbs, backups, id) = s.with_lib(|lib| Ok((lib.paths().root.clone(), lib.paths().db.clone(), lib.paths().thumbs.clone(), lib.ctx.backup_dest(), lib.ctx.library_id.clone())))?;
+            let db_size = std::fs::metadata(&db_path).map(|m| m.len()).unwrap_or(0);
+            let mut wal_os = db_path.as_os_str().to_os_string();
+            wal_os.push("-wal");
+            let wal_size = std::fs::metadata(PathBuf::from(wal_os)).map(|m| m.len()).unwrap_or(0);
+            let (schema, backup, (logical_bytes, freelist)) = s.read(|db| Ok((db.schema_version(), upkeep::backup_status(db), db.page_bytes())))?;
+            let db_freelist = freelist.saturating_add(db_size.saturating_sub(logical_bytes));
+            return Ok(json!({"root": root, "thumbs": thumbs, "backups": backups, "schema": schema, "library_id": id, "installation_id": installation_id(), "backup": backup, "db_size": db_size, "wal_size": wal_size, "db_freelist": db_freelist}).to_string());
+        }
+        _ => {}
+    }
+    s.with_lib(|lib| match op {
+        "backup" => {
+            lib.backup_now();
+            Ok("Backing up".into())
+        }
+        "optimize" => {
+            lib.maintenance();
+            Ok("Optimizing in the background".into())
+        }
+        "rescan" => {
+            lib.scan_all();
+            Ok(String::new())
+        }
+        "clear-thumbs" => {
+            let paths = lib.paths().clone();
+            lib.job(move |db, _| {
+                upkeep::keep_folder_covers(db, &paths);
+                let _ = std::fs::remove_dir_all(&paths.thumbs);
+                let _ = std::fs::create_dir_all(&paths.thumbs);
+                db.conn.execute("UPDATE assets SET thumb_state = 0, thumb_ver = thumb_ver + 1", []).map_err(|e| e.to_string())?;
+                Ok(Changed::parts(Parts::SIDEBAR))
+            });
+            lib.kick_thumbs();
+            Ok("Thumbnails will be rebuilt".into())
+        }
+        other => Err(format!("unknown op {other}")),
+    })
+}
+
+fn managed_orphans(s: &Session, action: &str, paths: Vec<PathBuf>) -> Result<Value, String> {
+    let lp = s.with_lib(|l| Ok(l.paths().clone()))?;
+    if action == "list" {
+        let found = s.read(|db| orphans::managed_orphans(db, &lp, false))?;
+        let items: Vec<String> = found.iter().take(200).map(|p| p.to_string_lossy().to_string()).collect();
+        return Ok(json!({ "count": found.len(), "items": items }));
+    }
+    let adopt = match action {
+        "adopt" => true,
+        "recycle" => false,
+        other => return Err(format!("unknown action {other}")),
+    };
+    s.with_lib(|l| {
+        l.job(move |db, ctx| {
+            if adopt {
+                let ids = orphans::adopt_orphans(db, &lp, &paths)?;
+                ctx.send(LibEvent::Done(Said::new("results.orphans.adopted", json!({"count": ids.len()}), format!("{} files added back to the library", ids.len()))));
+                return Ok(Changed::added(&ids, "window"));
+            }
+            let n = orphans::recycle_orphans(db, &lp, &paths)?;
+            let said = Said::new("results.orphans.recycled", json!({"count": n}), format!("{n} files moved to the Recycle Bin"));
+            ctx.send(LibEvent::Done(said));
+            Ok(Changed::default())
+        });
+        if adopt {
+            l.kick_thumbs();
+        }
+        Ok(json!({}))
+    })
+}
+
+fn file_ops(s: &Session, action: &str, ids: Vec<i64>) -> Result<Value, String> {
+    if action == "list" {
+        return s.read(|db| {
+            let (pending, failed) = db.file_op_counts()?;
+            let mut items = vec![];
+            for op in db.file_ops(None, Some("failed"), 200)? {
+                let path = db.file_op_path(&op).map(|p| p.to_string_lossy().to_string()).unwrap_or(op.rel_path.clone());
+                items.push(json!({ "id": op.id, "kind": op.kind, "path": path, "error": op.error, "at": op.created_at }));
+            }
+            Ok(json!({ "pending": pending, "failed": failed, "items": items }))
+        });
+    }
+    let retry = match action {
+        "retry" => true,
+        "forget" => false,
+        other => return Err(format!("unknown action {other}")),
+    };
+    s.write_answered(move |db| edits::retry_file_ops(db, &ids, retry).map(|_| Changed::default()))?;
+    s.with_lib(|l| {
+        l.kick_file_ops();
+        Ok(())
+    })?;
+    Ok(json!({}))
+}
+
+fn transfer(s: &Session, action: String, ids: Vec<i64>, folder: Option<i64>, root: Option<i64>, path: Option<String>, dir: Option<PathBuf>) -> Result<bool, String> {
+    s.with_lib(|lib| {
+        let style = lib.settings().name_suffix;
+        let lp = lib.paths().clone();
+        lib.job(move |db, ctx| {
+            let (ids, target_dir) = if action == "to_dir" {
+                let rid = root.ok_or("no destination location")?;
+                let r = db.root(rid).ok_or("no such location")?;
+                let rel = path.as_deref().unwrap_or("").trim_matches('/');
+                let d = if rel.is_empty() { PathBuf::from(&r.path) } else { filesystem::db_to_abs(&r.path, rel) };
+                (ids, Some(d))
+            } else {
+                let ids = match root {
+                    Some(r) => db.items_under(r, path.as_deref())?,
+                    None => ids,
+                };
+                (ids, dir)
+            };
+            let out = match (action.as_str(), &target_dir) {
+                ("copy_in", _) => transfer::into_library(db, &lp, &ids, Mode::Copy, folder, style)?,
+                ("move_in", _) => transfer::into_library(db, &lp, &ids, Mode::Move, folder, style)?,
+                ("to_folder" | "to_dir", Some(d)) => transfer::to_folder(db, &ids, d, style)?,
+                (other, _) => return Err(format!("unknown transfer {other}")),
+            };
+            for p in &out.problems {
+                logging::warn(&format!("moving files: {p}"));
+            }
+            if let Some(first) = out.problems.first() {
+                ctx.send(LibEvent::Error(Said::from(first.as_str()).and_more(out.problems.len())));
+            }
+            if !out.moved.is_empty() {
+                let n = out.moved.len();
+                let items = format!("{n} item{}", if n == 1 { "" } else { "s" });
+                let args = json!({"count": n, "linked": out.linked});
+                ctx.send(LibEvent::Done(match action.as_str() {
+                    "copy_in" if out.linked == n => Said::new("results.transfer.linked", args, format!("{items} brought into the library as hard links, taking no extra space")),
+                    "copy_in" if out.linked > 0 => Said::new("results.transfer.partlyLinked", args, format!("{items} brought into the library, {} as hard links", out.linked)),
+                    "copy_in" => Said::new("results.transfer.copied", args, format!("{items} copied into the library")),
+                    "move_in" => Said::new("results.transfer.movedIn", args, format!("{items} moved into the library")),
+                    _ => Said::new("results.transfer.moved", args, format!("{items} moved")),
+                }));
+            } else if root.is_some() && action != "to_dir" && out.problems.is_empty() {
+                ctx.send(LibEvent::Done(Said::new("results.transfer.allThere", Value::Null, "Every item there is already in the library")));
+            }
+            Ok(Changed::files(&out.moved).with(Parts::LOCATIONS))
+        });
+        // sources of moves across drives wait in the Recycle Bin queue
+        lib.kick_file_ops();
+        Ok(true)
+    })
+}
+
+struct DirArgs {
+    root: i64,
+    path: String,
+    name: Option<String>,
+    to_root: Option<i64>,
+    to_path: Option<String>,
+    folder: Option<i64>,
+    move_files: bool,
+}
+
+fn location_dir_op(s: &Session, op: String, args: DirArgs) -> R<Value> {
+    if op == "reveal" {
+        let abs = s.read(|db| {
+            let r = db.root(args.root).ok_or_else(|| "no such location".to_string())?;
+            let rel = args.path.trim_matches('/');
+            Ok(if rel.is_empty() { PathBuf::from(&r.path) } else { filesystem::db_to_abs(&r.path, rel) })
+        })?;
+        filesystem::open_default(&abs)?;
+        return Ok(json!({"ok": true}));
+    }
+    let (tx, rx) = crossbeam_channel::bounded(1);
+    s.with_lib(|lib| {
+        let style = lib.settings().name_suffix;
+        let lp = lib.paths().clone();
+        lib.job(move |db, ctx| {
+            let DirArgs { root, path: rel, name, to_root, to_path, folder, move_files } = args;
+            let res: Result<(Value, Changed), Said> = match op.as_str() {
+                "create" => {
+                    let n = name.as_deref().unwrap_or("New folder");
+                    transfer::create_dir(db, root, &rel, n).map(|created| (json!({ "path": created }), Changed::parts(Parts::LOCATIONS))).map_err(Said::from)
+                }
+                "rename" => {
+                    let n = name.as_deref().unwrap_or("");
+                    transfer::rename_dir(db, root, &rel, n).map(|(new_path, ids)| (json!({ "path": new_path }), Changed::files(&ids).with(Parts::LOCATIONS)))
+                }
+                "delete" => transfer::delete_dir(db, root, &rel).map(|ids| {
+                    let ch = if ids.is_empty() { Changed::parts(Parts::LOCATIONS) } else { Changed::removed(&ids, true).with(Parts::LOCATIONS | Parts::FOLDERS | Parts::TAGS) };
+                    (json!({ "deleted": ids.len() }), ch)
+                }),
+                "move" => {
+                    let dst_root = to_root.unwrap_or(root);
+                    let dst_parent = to_path.as_deref().unwrap_or("");
+                    transfer::move_dir(db, root, &rel, dst_root, dst_parent, style).map(|(new_path, ids, problems)| {
+                        for p in &problems {
+                            logging::warn(&format!("moving folder: {p}"));
+                        }
+                        if let Some(first) = problems.first() {
+                            ctx.send(LibEvent::Error(Said::from(first.as_str()).and_more(problems.len())));
+                        }
+                        (json!({ "path": new_path, "moved": ids.len() }), Changed::files(&ids).with(Parts::LOCATIONS))
+                    })
+                }
+                "to_library" => {
+                    transfer::location_dir_to_library(db, &lp, root, &rel, folder, move_files, style).map(|(fid, out)| {
+                        for p in &out.problems {
+                            logging::warn(&format!("moving folder to library: {p}"));
+                        }
+                        if let Some(first) = out.problems.first() {
+                            ctx.send(LibEvent::Error(Said::from(first.as_str()).and_more(out.problems.len())));
+                        }
+                        let ch = Changed::files(&out.moved).with(Parts::FOLDERS | Parts::LOCATIONS);
+                        (json!({ "folder": fid, "moved": out.moved.len(), "problems": out.problems.len() }), ch)
+                    })
+                }
+                "from_library" => {
+                    let fid = folder.ok_or("no folder")?;
+                    transfer::library_folder_to_location(db, fid, root, &rel, style).map(|(new_path, out, removed_all)| {
+                        for p in &out.problems {
+                            logging::warn(&format!("moving library folder to location: {p}"));
+                        }
+                        if let Some(first) = out.problems.first() {
+                            ctx.send(LibEvent::Error(Said::from(first.as_str()).and_more(out.problems.len())));
+                        }
+                        let ch = Changed::files(&out.moved).with(Parts::FOLDERS | Parts::LOCATIONS);
+                        (json!({ "path": new_path, "moved": out.moved.len(), "removedAll": removed_all, "problems": out.problems.len() }), ch)
+                    })
+                    .map_err(Said::from)
+                }
+                other => Err(format!("unknown location dir op {other}").into()),
+            };
+            match res {
+                Ok((val, ch)) => {
+                    let _ = tx.send(Ok(val));
+                    Ok(ch)
+                }
+                Err(e) => {
+                    // the window that asked says it
+                    logging::error(&e.text());
+                    let _ = tx.send(Err(ApiError::said("failed", e)));
+                    Ok(Changed::default())
+                }
+            }
+        });
+        lib.kick_file_ops();
+        Ok(())
+    })?;
+    rx.recv().map_err(|_| "The operation was interrupted")?
+}
+
+fn root_op(s: &Session, op: &str, id: i64, flag: Option<bool>, before: Option<i64>) -> Result<(), String> {
+    match op {
+        "reveal" => {
+            let path = s.read(|db| db.root(id).map(|r| r.path).ok_or_else(|| "no such location".into()))?;
+            filesystem::open_default(path.as_ref())
+        }
+        "place" => s.write(move |db| {
+            db.place_root(id, before)?;
+            Ok(Changed::parts(Parts::LOCATIONS))
+        }),
+        "watch" => s.write(move |db| {
+            db.set_root_flags(id, true, flag.unwrap_or(true))?;
+            Ok(Changed::parts(Parts::LOCATIONS))
+        }),
+        other => Err(format!("unknown root op {other}")),
+    }
+}

@@ -219,10 +219,14 @@ pub(crate) fn load() -> Network {
     })
 }
 
-/// Notes the library a window is on now, for the next start to show again.
-pub(crate) fn note_current(place: &Place) {
+/// Notes the library a window is on now, for the next start to show again; None for one of this computer's own. Most people have no others, and get no file about them.
+pub(crate) fn note_current(place: Option<&Place>) {
+    let now = place.map(Place::name);
+    if load().current == now {
+        return;
+    }
     let noted = change(|n| {
-        n.current = Some(place.name());
+        n.current = now;
         Ok(())
     });
     if let Err(e) = noted {

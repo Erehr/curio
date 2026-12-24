@@ -6,17 +6,13 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use crate::core::api;
-use crate::core::config::{self, load_config, load_config_pruned, plugin_dirs};
-use crate::core::import::downloads;
+use crate::core::config::{self, load_config};
 use crate::core::library::control;
-use crate::core::library::instance::{self, Acquired, Holder};
-use crate::core::library::Library;
-use crate::core::model::{now_ms, set_installation_id};
+use crate::core::library::instance::{self, Holder};
+use crate::core::model::set_installation_id;
 use crate::core::remote::router::Sharer;
 use crate::core::remote::sharing::{self, clean_address};
 use crate::core::remote::tls;
-use crate::core::session::events::ToWindow;
-use crate::core::system::app_dirs::data_dir;
 use crate::core::system::{logging, net};
 use crate::server::host::{is_served, Server};
 use crate::server::{Given, R};
@@ -192,7 +188,7 @@ pub(super) fn hold(library: &Path) -> R<i32> {
     let token = server.me.lock().token.clone();
     let port = control::start(server.clone(), token).ok_or("No port on this computer can be used")?;
     server.me.lock().port = port;
-    if let Err(e) = open(&server, library) {
+    if let Err(e) = server.held.open(library, false, |id| super::enlist(library, id, false)) {
         logging::error(&format!("couldn't be opened: {e}"));
         return Ok(1);
     }
@@ -215,44 +211,4 @@ pub(super) fn hold(library: &Path) -> R<i32> {
     server.close();
     logging::info("closed");
     Ok(0)
-}
-
-fn open(server: &Arc<Server>, path: &Path) -> R<()> {
-    let me: Holder = {
-        let mut me = server.me.lock();
-        me.opened = now_ms();
-        me.clone()
-    };
-    let Acquired::Mine(lock) = instance::acquire(path, &me)? else { return Err("another process holds it".into()) };
-    let cfg = load_config_pruned();
-    let library = Library::open(path, cfg.cache_dir.as_deref(), &plugin_dirs(&cfg), cfg.library_ids.contains_key(path), false)?;
-    // a restored backup or another library in the same place has an id of its own
-    if let Err(e) = super::enlist(path, &library.ctx.library_id, false) {
-        library.shutdown();
-        return Err(e);
-    }
-    for problem in library.problems.iter().chain(&library.warnings) {
-        logging::warn(problem);
-    }
-    *server.instance.lock() = Some(lock);
-    server.session.set_folders(&library);
-    if let Some(limit) = cfg.max_concurrent_downloads {
-        downloads::sync_concurrency(limit);
-    }
-    // downloads left unfinished go on
-    library.downloads(&data_dir(), Some(server.events.clone()));
-    let (rx, id) = (library.subscribe(), library.ctx.library_id.clone());
-    *server.session.lib.lock() = Some(library);
-    let (events, names, windows) = (server.events.clone(), server.clone(), server.clone());
-    let mut to_window = ToWindow::new(move |event| windows.feed.tell(&event));
-    std::thread::Builder::new()
-        .name("event-forward".into())
-        .spawn(move || {
-            api::events::relay(rx, events, id, move |ids| names.session.read(|db| db.uids(ids)).unwrap_or_default(), |ev| {
-                to_window.hear(ev, |_| None);
-                true
-            })
-        })
-        .map_err(|e| e.to_string())?;
-    Ok(())
 }

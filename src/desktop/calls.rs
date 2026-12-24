@@ -1,23 +1,29 @@
-//! The commands every front end shares (`core::session::calls`), answered to a window ahead of the shell's own in `generate_handler!`.
+//! The commands of `core::session` (those every front end shares, `calls`, and the owner's, `owner`), answered to a window ahead of the shell's own in `generate_handler!`.
 
 use tauri::ipc::{Invoke, InvokeBody, InvokeError, InvokeResponseBody};
 use tauri::Manager;
 
-use crate::core::session::calls::{self, Answer, Front, Runs};
+use crate::core::session::calls::{self, Answer, Call, Front, Runs};
+use crate::core::session::owner;
 use crate::desktop::api_host::AppHost;
 use crate::desktop::AppState;
 
-/// Tauri's handler for a window's commands: the shared ones, then the shell's `own`.
-pub(super) fn shared_first(own: impl Fn(Invoke) -> bool + Send + Sync + 'static) -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
-    move |invoke| match shared(invoke) {
-        Some(invoke) => own(invoke),
-        None => true,
+/// Tauri's handler for a window's commands: the core's, then the shell's `own`.
+pub(super) fn core_first(own: impl Fn(Invoke) -> bool + Send + Sync + 'static) -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
+    move |invoke| {
+        let name = invoke.message.command();
+        if let Some(call) = calls::find(name) {
+            answer(call, invoke);
+        } else if let Some(call) = owner::find(name) {
+            answer(call, invoke);
+        } else {
+            return own(invoke);
+        }
+        true
     }
 }
 
-/// Answers a shared command, or gives back one that isn't.
-fn shared(invoke: Invoke) -> Option<Invoke> {
-    let Some(call) = calls::find(invoke.message.command()) else { return Some(invoke) };
+fn answer<E: Into<InvokeError>>(call: &'static Call<E>, invoke: Invoke) {
     let Invoke { message, resolver, .. } = invoke;
     let work = move || {
         let host = AppHost(message.webview_ref().app_handle().clone());
@@ -31,12 +37,11 @@ fn shared(invoke: Invoke) -> Option<Invoke> {
         resolver.respond(answer.map(|a| match a {
             Answer::Json(s) => InvokeResponseBody::Json(s),
             Answer::Bytes(b) => InvokeResponseBody::Raw(b),
-        }).map_err(InvokeError::from));
+        }).map_err(Into::into));
     };
     match call.runs {
         Runs::Now => work(),
         Runs::Beside => drop(tauri::async_runtime::spawn(async move { work() })),
         Runs::Waiting | Runs::Writing => drop(tauri::async_runtime::spawn_blocking(work)),
     }
-    None
 }

@@ -20,7 +20,6 @@
     "libraryFolder": "Choose the folder that will hold {folder}",
     "openLibrary": "Open a library folder",
     "saveFiles": "Save the files in",
-    "moveFiles": "Move the files to",
     "eagleLibrary": "Choose an Eagle library (.library folder)",
     "relink": "Where is this file now?",
     "openWith": "Choose an app to open {name}",

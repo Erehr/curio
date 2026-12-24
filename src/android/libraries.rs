@@ -41,7 +41,7 @@ pub(super) async fn open_library(app: tauri::AppHandle, path: String) -> Result<
     if computers::opens(state.link(&computer), &computer, &place).await? {
         announce_list(&app);
     }
-    network::note_current(&place);
+    network::note_current(Some(&place));
     state.enter(Some(place));
     Ok(state.page())
 }
