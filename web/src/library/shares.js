@@ -1,7 +1,7 @@
 // The app for Android: files and links other apps give it until they have a place (library/ShareAdd.vue), those on their way, and what its shell tells this page.
 import { watch } from 'vue'
 import { call, errorText, on } from '../platform/ipc.js'
-import { openedAs } from '../platform/webBridge.js'
+import { openedAs, pageOps } from '../platform/webBridge.js'
 import { S } from '../app/state.js'
 import { closeToast, run, toast } from '../app/notify.js'
 import { t } from '../shared/i18n.js'
@@ -103,9 +103,16 @@ export async function shareItems(ids) {
   }
 }
 
+/** Selects assets of a library of another computer that a notification told of. */
+async function reveal(ids) {
+  if (!S.libOpen) await new Promise((ok) => watch(() => S.libOpen, ok, { once: true }))
+  await pageOps['view.show']({ what: 'all' })
+  await pageOps['selection.set']({ ids })
+}
+
 /** Listens to the app's shell, then takes what came before this page did. */
 export async function followPhone() {
-  await Promise.all([on('invited', invited), on('open', openLibrary), on('shared', readShares), on('sending', takeQueued), on('event', (e) => e.name === 'library.listChanged' && refreshLibraries())])
+  await Promise.all([on('invited', invited), on('open', openLibrary), on('reveal', reveal), on('shared', readShares), on('sending', takeQueued), on('event', (e) => e.name === 'library.listChanged' && refreshLibraries())])
   S.startup = await call('startup')
   // both are told once, so the page asks for them whether or not a library opens
   invited(S.startup.invited)

@@ -191,6 +191,7 @@ fn run() {
 /// `invited` is a link another app gave to add a computer with, and `back` whether the page is to go to where it was; each is told once.
 #[tauri::command]
 fn startup() -> Value {
+    api::page_listens();
     let (problems, warnings) = host::shown().told();
     consts::start_facts(json!({"invited": INVITED.lock().take(), "back": BACK.swap(false, Ordering::Relaxed), "platform": std::env::consts::OS, "version": consts::build_version(), "problems": problems, "warnings": warnings}))
 }

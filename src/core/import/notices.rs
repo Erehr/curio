@@ -6,6 +6,7 @@ use std::sync::OnceLock;
 use std::time::Duration;
 
 use parking_lot::Mutex;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use crate::core::api::{self, Caller, Host};
@@ -15,7 +16,7 @@ use crate::core::library::instance;
 use crate::core::remote::carrier;
 use crate::core::system::locale;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Kind {
     Added,
     /// Skipped: the library already holds it.
@@ -23,7 +24,7 @@ pub enum Kind {
     Failed,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Notice {
     pub kind: Kind,
     pub library: PathBuf,

@@ -28,6 +28,8 @@ static ACTIVITY: LazyLock<Activity> = LazyLock::new(Activity::default);
 
 /// Whether the page is there to answer what is asked of a window.
 static PAGE: AtomicBool = AtomicBool::new(false);
+/// Whether it hears what the app tells it, also while it has no library.
+static HEARS: AtomicBool = AtomicBool::new(false);
 /// What the page was asked, by numbers, until it answers.
 static ASKED: LazyLock<Mutex<HashMap<u64, Sender<ApiResult>>>> = LazyLock::new(Mutex::default);
 static LAST: AtomicU64 = AtomicU64::new(1);
@@ -68,9 +70,19 @@ pub(super) fn has_page() -> bool {
     PAGE.load(Ordering::Relaxed)
 }
 
+pub(super) fn page_hears() -> bool {
+    HEARS.load(Ordering::Relaxed)
+}
+
+/// The page listens by the time it asks how the app started (`followPhone` in web/src/library/shares.js).
+pub(super) fn page_listens() {
+    HEARS.store(true, Ordering::Relaxed);
+}
+
 /// The page is about to go to another library, so it answers nothing more.
 pub(super) fn page_leaves() {
     PAGE.store(false, Ordering::Relaxed);
+    HEARS.store(false, Ordering::Relaxed);
 }
 
 /// This process as the API's callers meet it: the library on show, and through it any other kept here.
