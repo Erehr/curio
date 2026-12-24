@@ -26,6 +26,9 @@ use crate::core::api::operations::said;
 use crate::core::api::operations::done;
 use crate::core::api::operations::item_reads::OneItem;
 use crate::core::api::operations::uids;
+use crate::core::api::operations::{folder_uids, network_library_named};
+use crate::core::remote::carrier;
+use crate::core::remote::network::Place;
 use crate::core::api::operations::FILE_WAIT;
 use crate::core::api::operations::job_for;
 use crate::core::api::operations::bad;
@@ -526,7 +529,7 @@ pub(super) fn item_duplicate(c: &Ctx, p: Items) -> ApiResult {
 #[serde(rename_all = "camelCase")]
 pub(super) struct ToLibrary {
     ids: Vec<ItemRef>,
-    /// The library they go to: its id from library.list, its folder or its name.
+    /// The library they go to: its id from library.list, its folder or its name. One of another computer in the list of Network libraries goes by its id or name.
     to: String,
     /// Moving: keys of the fields whose values may be lost where that library has no field to hold them. Items with other such values stay.
     #[serde(default)]
@@ -535,7 +538,10 @@ pub(super) struct ToLibrary {
 
 /// Resolve and check the destination library before reading files or packaging a transfer.
 pub(super) fn resolve_transfer_target(c: &Ctx, to: &str) -> Result<PathBuf, ApiError> {
-    let target = library_named(c.host, c.caller, to)?;
+    let target = match library_named(c.host, c.caller, to) {
+        Err(e) if e.code == "unknown_library" => return network_library_named(c.caller, to).unwrap_or(Err(e)),
+        found => found?,
+    };
     if c.host.library().is_some_and(|m| same_path(&m, &target.path)) {
         return Err(said("bad_request", "errors.library.alreadyThere", Value::Null, "The items are already in that library"));
     }
@@ -543,6 +549,19 @@ pub(super) fn resolve_transfer_target(c: &Ctx, to: &str) -> Result<PathBuf, ApiE
         return Err(unreachable_library(&target));
     }
     Ok(target.path)
+}
+
+/// Has items, or with `folders` all in them or of those only the items, brought to a library of another computer, and answers what became of them. They go on their way without the caller when that computer stops answering.
+pub(super) fn send_over_network(c: &Ctx, to: PathBuf, items: Option<Vec<AssetId>>, folders: &[i64], drop_fields: Vec<String>, moving: bool) -> ApiResult {
+    let (items, folders) = read(c.host, |db| Ok((items.map(|ids| uids(db, &ids)).transpose()?, folder_uids(db, folders)?)))?;
+    let from = c.host.library().ok_or_else(|| ApiError::new("library_closed", "The library closed"))?;
+    let got = carrier::carry(carrier::Asked { from, to, items, folders, into: vec![], moving, drop_fields })?;
+    let kept = got["kept"].as_array().cloned().unwrap_or_default();
+    if got["count"] == 0 && !kept.is_empty() && kept.iter().all(|k| k["reason"] == "failed") {
+        return Err(ApiError { code: "failed".into(), message: kept[0]["error"].as_str().unwrap_or_default().into(), said: serde_json::from_value(kept[0]["said"].clone()).unwrap_or_default() });
+    }
+    let kept: Vec<Value> = kept.into_iter().map(|mut k| { k.as_object_mut().map(|k| k.remove("said")); k }).collect();
+    Ok(json!({"success": kept.is_empty(), "count": got["count"], "folders": got["folders"], "kept": kept}))
 }
 
 /// Send a built `TransferPackage` to another library (open or closed), waiting until every file is copied and verified.
@@ -610,7 +629,7 @@ pub(super) fn send_transfer(c: &Ctx, target_path: &std::path::Path, paths: Libra
         let arrived: HashSet<usize> = got.arrived.iter().copied().collect();
         let sent: Vec<Sent> = plan.sent.iter().enumerate().filter(|(i, _)| arrived.contains(i)).map(|(_, s)| s.clone()).collect();
         let folders = std::mem::take(&mut plan.folders);
-        let removed = write_for(c, move |db| edits::remove_transferred(db, &paths, &sent, &folders))?;
+        let removed = write_for(c, move |db| edits::remove_transferred(db, &paths, &sent, &folders, false))?;
         got.count = removed.gone.len();
         changed = removed.changed;
     }
@@ -627,6 +646,11 @@ fn send_to_library(c: &Ctx, p: ToLibrary, then_remove: bool) -> ApiResult {
     let ids = items_of(c, &p.ids)?;
     if ids.is_empty() {
         return Ok(json!({"success": true, "count": 0, "kept": []}));
+    }
+    if Place::of(&target_path).is_some() {
+        let mut got = send_over_network(c, target_path, Some(ids), &[], p.drop_fields, then_remove)?;
+        got.as_object_mut().map(|g| g.remove("folders"));
+        return Ok(got);
     }
     let paths = with_library(c.host, |lib| Ok(lib.paths().clone()))?;
     let mut plan = read_checked(c, |db| Ok(package_items(db, &paths, &ids, then_remove, how(c)).map_err(|s| ApiError::said("failed", s))))?;

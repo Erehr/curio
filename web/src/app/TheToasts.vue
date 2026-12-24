@@ -14,6 +14,7 @@ import { englishText, t } from '../shared/i18n.js'
 import { cancelUploads, onTheWay, queued } from '../library/uploads.js'
 import { againFailed, allowNetwork, forgetFailed } from '../library/shares.js'
 import { fmtSize } from '../library/itemSelectors.js'
+import { carried, stopCarrying } from '../library/transfers.js'
 import { cancelDownloads, isDownloadChildJob, isDownloadJob, openDownloads } from '../tools/downloads.js'
 
 // The notices and live import/job progress bars at the bottom right, and the thumbnails and reads still under way after files are added; progress toasts stay until finished or cancelled.
@@ -89,7 +90,7 @@ const fraction = (done, total) => (total ? Math.min(1, done / total) : 0)
 const clock = ref(Date.now())
 let timer = null
 // the elapsed time ticks only while an import or job is running
-watch(() => !!(importJob.value || dlGroup.value || jobs.value.length || onTheWay.value.files), (busy) => {
+watch(() => !!(importJob.value || dlGroup.value || jobs.value.length || onTheWay.value.files || carried.value.length), (busy) => {
   clearInterval(timer)
   timer = busy ? setInterval(() => (clock.value = Date.now()), 500) : null
   clock.value = Date.now()
@@ -124,7 +125,7 @@ onMounted(() => watch(() => S.toasts.map((x) => x.id), (ids) => {
   }
   const active = new Set(ids.map((id) => 'curio-' + id))
   for (const [key, m] of shown) {
-    if (key === IMPORT_ID || key === DOWNLOADS_ID || key === UPLOADS_ID || key === FAILED_ID || key === LINK_ID || key.startsWith(JOB_PREFIX) || key.startsWith(BACKGROUND_PREFIX) || active.has(key)) continue
+    if (key === IMPORT_ID || key === DOWNLOADS_ID || key === UPLOADS_ID || key === FAILED_ID || key === LINK_ID || key.startsWith(JOB_PREFIX) || key.startsWith(BACKGROUND_PREFIX) || key.startsWith(CARRIED_PREFIX) || active.has(key)) continue
     shown.delete(key)
     toast.remove(m)
   }
@@ -199,6 +200,16 @@ watch(() => jobs.value.map((j) => j.id), (ids) => {
     toast.remove(m)
   }
 }, { immediate: true })
+
+// assets on their way between libraries of which one is on another computer
+const CARRIED_PREFIX = 'curio-carried-'
+const carriedOf = (m) => (typeof m.id === 'string' && m.id.startsWith(CARRIED_PREFIX) ? carried.value.find((x) => CARRIED_PREFIX + x.id === m.id) : null)
+const carriedTitle = (x) => (x.moving ? t('library.transfer.moving', { name: x.toName }) : t('library.transfer.copying', { name: x.toName }))
+const carriedNow = (x) => (x.stopping ? t('library.transfer.stopping') : x.waiting ? (WAITS[x.waiting.code]?.() ?? saidText(x.waiting.said, x.waiting.message)) : x.name)
+onMounted(() => watch(() => (props.progress ? carried.value.map((x) => CARRIED_PREFIX + x.id) : []), (keys) => {
+  for (const key of keys) showBackground(key, true)
+  for (const key of [...shown.keys()]) if (key.startsWith(CARRIED_PREFIX) && !keys.includes(key)) showBackground(key, false)
+}, { immediate: true }))
 
 // the computer with the library can't be reached: said until it can, with what is shown instead
 const LINK_ID = 'curio-link'
@@ -331,6 +342,15 @@ function undo(message) {
         <button class="toast-action" v-tooltip.top="$t('library.jobs.hide')" :aria-label="$t('library.jobs.hide')" @click="hideBackground(backgroundKind(message))"><AppIcon name="x" :size="15" /></button>
       </template>
       <button v-else-if="message.id === LINK_ID && linkFolded" class="toast-folded" :class="{ gone: S.viewer }" :aria-label="linkText" @click="unfoldLink"><AppIcon name="plug-connected-x" :size="18" class="toast-state" /></button>
+      <template v-else-if="carriedOf(message)">
+        <div class="toast-fill" :style="{ width: (carriedOf(message).bytes ? fraction(carriedOf(message).sent, carriedOf(message).bytes) : fraction(carriedOf(message).done, carriedOf(message).total)) * 100 + '%' }" />
+        <span class="toast-progress-text" :data-carried="carriedOf(message).id">
+          <span class="toast-job-title">{{ carriedTitle(carriedOf(message)) }}</span>
+          <span class="toast-job-sub">{{ carriedNow(carriedOf(message)) }}</span>
+          <span class="mono toast-time">{{ carriedOf(message).done.toLocaleString() }}/{{ carriedOf(message).total.toLocaleString() }}<template v-if="!carriedOf(message).waiting"> ({{ fmtTime(since(carriedOf(message).at)) }})</template></span>
+        </span>
+        <button v-if="!carriedOf(message).stopping" class="toast-action" v-tooltip.top="$t('library.transfer.stop')" :aria-label="$t('library.transfer.stop')" @click="stopCarrying(carriedOf(message).id)"><AppIcon name="x" :size="15" /></button>
+      </template>
       <template v-else-if="message.id === LINK_ID">
         <AppIcon name="plug-connected-x" :size="18" class="toast-state" />
         <span class="text">{{ linkText }}</span>

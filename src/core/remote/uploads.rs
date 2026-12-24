@@ -1,4 +1,5 @@
 //! Files another device adds to the library, in pieces (`core::import::uploads`): `POST uploads` begins one or finds the one begun before, `PATCH uploads/<id>` sends the piece at `Upload-Offset`, `GET` says how far it is and `DELETE` drops it. Every answer is where the upload stands.
+//! An item of another library that is here already ends as it begins, without its bytes.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -14,6 +15,7 @@ use crate::core::import::uploads::{self, Asked, Refused, Upload, Uploads};
 use crate::core::library::paths::LibraryPaths;
 use crate::core::remote::service::{error, Service, Using};
 use crate::core::session::Session;
+use crate::core::system::logging;
 
 /// How long an answer waits for the file to be added; after that the device asks again.
 const ADDING: Duration = Duration::from_secs(20);
@@ -46,28 +48,59 @@ async fn stands(s: &Service, got: Got) -> Response {
         Err(e) => return refused(e),
     };
     if up.take_turn() {
-        let (told, added) = tokio::sync::oneshot::channel();
-        let (adds, using) = (up.clone(), Using::new(&s.host));
-        let queued = s.host.session().with_lib(|l| {
-            l.job(move |db, ctx| {
-                let _using = using;
-                let changed = uploads::add(db, ctx, &adds);
-                let _ = told.send(());
-                changed
-            });
-            l.kick_thumbs();
-            Ok(())
-        });
-        if queued.is_ok() {
-            let _ = tokio::time::timeout(ADDING, added).await;
-        }
+        soon(add(s.clone(), up.clone())).await;
     }
     Json(up.state()).into_response()
 }
 
+/// Goes on with `work` however long it takes, and waits for it as long as an answer may.
+async fn soon(work: impl std::future::Future<Output = ()> + Send + 'static) {
+    let _ = tokio::time::timeout(ADDING, tokio::spawn(work)).await;
+}
+
+/// Has a whole upload added. An item handed over is checked before its turn comes, as nothing else is added meanwhile.
+async fn add(s: Service, up: Arc<Upload>) {
+    let checks = up.clone();
+    s.work(&s.uploads, move |host| host.session().with_lib(|l| Ok(l.ctx.clone())).and_then(|ctx| checks.check(&ctx.paths))).await;
+    let (told, added) = tokio::sync::oneshot::channel();
+    let using = Using::new(&s.host);
+    let queued = s.host.session().with_lib(|l| {
+        l.job(move |db, ctx| {
+            let _using = using;
+            let changed = uploads::add(db, ctx, &up);
+            let _ = told.send(());
+            changed
+        });
+        l.kick_thumbs();
+        Ok(())
+    });
+    if queued.is_ok() {
+        let _ = added.await;
+    }
+}
+
+/// Looks whether the library has the item handed over, which then only gets what it lacks.
+async fn search(s: Service, up: Arc<Upload>) {
+    let searches = up.clone();
+    let found = s.work(&s.uploads, move |host| {
+        let paths = host.session().with_lib(|l| Ok(l.paths().clone()))?;
+        host.session().read(|db| searches.search(db, &paths))
+    });
+    let found = found.await;
+    let twin = found.and_then(|f| f.inspect_err(|e| logging::warn(&format!("looking for an asset that is being sent: {e}"))).ok()).flatten();
+    if up.found(twin) {
+        add(s, up).await;
+    }
+}
+
 pub(super) async fn begin(State(s): State<Service>, Json(asked): Json<Asked>) -> Response {
     match on(&s, move |session, all, paths| session.read(|db| Ok(all.begin(db, paths, asked))).unwrap_or_else(|e| Err(Refused::Failed(e)))).await {
-        Ok(up) => Json(up.state()).into_response(),
+        Ok(up) => {
+            if up.begin_search() {
+                soon(search(s.clone(), up.clone())).await;
+            }
+            Json(up.state()).into_response()
+        }
         Err(e) => refused(e),
     }
 }

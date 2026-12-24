@@ -1,0 +1,245 @@
+//! What a library does as items go from it to another, or come to it, with all they have (`carrier` does the going). An item is packed here (`parcels`) and comes to the other library as an upload; its original goes once that one said it has it.
+
+use std::convert::Infallible;
+use std::future::Future;
+use std::time::Duration;
+
+use axum::body::{Body, Bytes};
+use axum::extract::{Path, State};
+use axum::http::{header, HeaderMap, StatusCode};
+use axum::response::{IntoResponse, Response};
+use axum::Json;
+use base64::prelude::{Engine, BASE64_STANDARD};
+use rusqlite::OptionalExtension;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+
+use crate::core::api::ApiError;
+use crate::core::db::{Db, DbResult};
+use crate::core::import::parcels;
+use crate::core::import::transfer::{receive_folder, Sent, TransferFolder};
+use crate::core::library::changes::{Changed, Parts};
+use crate::core::library::edits;
+use crate::core::library::paths::LibraryPaths;
+use crate::core::library::writer::reply_within;
+use crate::core::model::AssetId;
+use crate::core::remote::carrier::{self, Errand};
+use crate::core::remote::pushing::Stop;
+use crate::core::remote::client::Link;
+use crate::core::remote::router::own_library;
+use crate::core::remote::service::{self, Service, Shares, Using, DEVICE};
+use crate::core::said::Said;
+use crate::core::system::filesystem::free_space;
+
+/// How often an answer that takes long says that it is coming.
+const SAYS: Duration = Duration::from_secs(5);
+/// How long an edit waits for its turn.
+const EDIT: Duration = Duration::from_secs(120);
+
+/// `what` of the open library, read where a thread may stand still.
+fn reading<T>(host: &dyn Shares, what: impl FnOnce(&Db, &LibraryPaths) -> Result<T, Said>) -> Result<T, ApiError> {
+    let paths = host.session().with_lib(|l| Ok(l.paths().clone()))?;
+    host.session().read(|db| Ok(what(db, &paths)))?.map_err(|said| ApiError::said("failed", said))
+}
+
+fn answer(got: Option<Result<Value, ApiError>>) -> Response {
+    match got {
+        Some(Ok(v)) => Json(v).into_response(),
+        Some(Err(e)) => (StatusCode::UNPROCESSABLE_ENTITY, Json(e)).into_response(),
+        None => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+/// An answer that may take long to make. Spaces, which JSON may begin with, say meanwhile that it is coming; why it failed is in it as `error` (`carrier::Library::ask`).
+fn patient(work: impl Future<Output = Result<Value, ApiError>> + Send + 'static) -> Response {
+    let parts = futures_util::stream::unfold(Some((Box::pin(work), tokio::time::interval(SAYS))), |going| async move {
+        let (mut work, mut says) = going?;
+        tokio::select! {
+            done = &mut work => Some((done.unwrap_or_else(|e| json!({"error": e})).to_string().into(), None)),
+            _ = says.tick() => Some((Bytes::from_static(b" "), Some((work, says)))),
+        }
+    });
+    ([(header::CONTENT_TYPE, "application/json")], Body::from_stream(futures_util::StreamExt::map(parts, Ok::<Bytes, Infallible>))).into_response()
+}
+
+fn folder_ids(db: &Db, uids: &[String]) -> DbResult<Vec<i64>> {
+    let mut st = db.conn.prepare_cached("SELECT id FROM folders WHERE uid = uid_bytes(?)").map_err(|e| e.to_string())?;
+    let found = uids.iter().map(|u| st.query_row([u], |r| r.get(0)).optional()).collect::<Result<Vec<Option<i64>>, _>>().map_err(|e| e.to_string())?;
+    Ok(found.into_iter().flatten().collect())
+}
+
+fn gone() -> Said {
+    Said::new("errors.transfer.gone", Value::Null, "The asset is no longer there")
+}
+
+/// What is to go: the items, or all in the folders, or of those only the items.
+#[derive(Deserialize)]
+pub(super) struct Chosen {
+    items: Option<Vec<String>>,
+    #[serde(default)]
+    folders: Vec<String>,
+}
+
+/// What goes, by name, before anything does.
+pub(super) async fn list(State(s): State<Service>, Json(chosen): Json<Chosen>) -> Response {
+    let got = s.work(&s.calls, move |host| {
+        reading(host, |db, paths| {
+            let roots = folder_ids(db, &chosen.folders)?;
+            // some may have gone with an earlier transfer
+            if roots.is_empty() && !chosen.folders.is_empty() {
+                return Err(Said::new("errors.transfer.folderGone", Value::Null, "The folder is no longer there"));
+            }
+            let ids = chosen.items.map(|uids| uids.iter().filter_map(|u| db.asset_by_uid(u)).collect::<Vec<_>>());
+            // a file grouped into an item stands for its item
+            let ids = ids.map(|ids| db.items_of(&ids)).transpose()?;
+            let (items, folders) = parcels::list(db, paths, ids, &roots)?;
+            Ok(json!({"items": items, "folders": folders}))
+        })
+    });
+    answer(got.await)
+}
+
+/// The folders an item goes with.
+#[derive(Deserialize)]
+pub(super) struct Below {
+    #[serde(default)]
+    folders: Vec<String>,
+}
+
+/// An item packed, with what its files are, for which each is read.
+pub(super) async fn item(State(s): State<Service>, Path((_, uid)): Path<(String, String)>, Json(below): Json<Below>) -> Response {
+    patient(async move {
+        let packed = s.work(&s.calls, move |host| {
+            reading(host, |db, paths| {
+                let id = db.asset_by_uid(&uid).filter(|id| db.asset(*id).ok().flatten().is_some_and(|a| !a.deleted)).ok_or_else(gone)?;
+                parcels::pack(db, paths, id, &folder_ids(db, &below.folders)?)
+            })
+        });
+        let (stamp, item) = packed.await.unwrap_or_else(|| Err("The library closed".into()))?;
+        let name = item.name.clone();
+        let sealed = s.work(&s.slow, move |_| parcels::seal(stamp, item)).await.ok_or("The library closed")?;
+        let parcel = sealed.map_err(|e| ApiError::said("failed", Said::new("errors.transfer.unreadable", json!({"name": name, "error": e.to_string()}), format!("{name} can't be read: {e}"))))?;
+        Ok(json!(parcel))
+    })
+}
+
+/// A file of an item, by its number in the parcel.
+pub(super) async fn file(State(s): State<Service>, Path((_, uid, n)): Path<(String, String, usize)>, headers: HeaderMap) -> Response {
+    let using = Using::new(&s.host);
+    let found = s.work(&s.calls, move |host| {
+        reading(host, |db, paths| {
+            let id = db.asset_by_uid(&uid).ok_or_else(gone)?;
+            Ok(parcels::file_at(db, paths, id, n)?)
+        })
+    });
+    match found.await {
+        Some(Ok(Some(path))) => service::file(&path, "application/octet-stream", false, &headers, using).await,
+        _ => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+/// The picture chosen for a folder.
+pub(super) async fn cover(State(s): State<Service>, Path((_, uid)): Path<(String, String)>, headers: HeaderMap) -> Response {
+    let using = Using::new(&s.host);
+    let found = s.work(&s.calls, move |host| reading(host, |db, paths| Ok(folder_ids(db, &[uid])?.first().and_then(|id| parcels::cover_at(db, paths, *id)))));
+    match found.await {
+        Some(Ok(Some(path))) => service::file(&path, "application/octet-stream", false, &headers, using).await,
+        _ => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+pub(super) struct Folder {
+    #[serde(flatten)]
+    pub(super) folder: TransferFolder,
+    /// Its picture in Base64.
+    pub(super) picture: Option<String>,
+}
+
+/// Makes the folders that aren't there, each after its parent. Answers how many that were, the newest row the library has, which tells what it had before anything came (`Handed::known`), and the room left on its drive.
+pub(super) async fn folders(State(s): State<Service>, Json(list): Json<Vec<Folder>>) -> Response {
+    let got = s.work(&s.edits, move |host| {
+        let paths = host.session().with_lib(|l| Ok(l.paths().clone()))?;
+        let rx = host.session().with_lib(|l| {
+            Ok(l.write_reply(move |db, _| {
+                let known: AssetId = db.conn.query_row("SELECT COALESCE(max(id), 0) FROM assets", [], |r| r.get(0)).map_err(|e| e.to_string())?;
+                let (mut made, mut map) = (0, Default::default());
+                for f in list {
+                    // it came from another computer
+                    let folder = TransferFolder { cover_path: None, path: f.folder.path.into_iter().filter(|n| n != "." && n != "..").collect(), ..f.folder };
+                    let picture = f.picture.and_then(|p| BASE64_STANDARD.decode(p).ok());
+                    made += receive_folder(db, &paths, &mut map, &folder, picture.as_deref())?.0 as usize;
+                }
+                Ok((json!({"made": made, "known": known, "free": free_space(&paths.root)}), if made > 0 { Changed::parts(Parts::FOLDERS | Parts::TAGS) } else { Changed::default() }))
+            }))
+        })?;
+        Ok(reply_within(&rx, EDIT)?)
+    });
+    answer(got.await)
+}
+
+/// An item or folder as it was packed.
+#[derive(Clone, Serialize, Deserialize)]
+pub(super) struct Was {
+    pub(super) uid: String,
+    pub(super) stamp: String,
+}
+
+#[derive(Serialize, Deserialize)]
+pub(super) struct Moved {
+    pub(super) items: Vec<Was>,
+    pub(super) folders: Vec<Was>,
+}
+
+/// Takes the originals away of items another library said it has, and the folders left with nothing in them. What changed since it was packed stays.
+/// Another device can't delete for good: what it moves away is in the trash here.
+pub(super) async fn sent(State(s): State<Service>, headers: HeaderMap, Json(moved): Json<Moved>) -> Response {
+    let to_trash = headers.contains_key(DEVICE);
+    let got = s.work(&s.edits, move |host| {
+        let paths = host.session().with_lib(|l| Ok(l.paths().clone()))?;
+        let rx = host.session().with_lib(|l| {
+            Ok(l.write_reply(move |db, _| {
+                let (mut gone, mut still, mut uids) = (vec![], vec![], std::collections::HashMap::new());
+                let (mut folders, with_folders) = (vec![], !moved.folders.is_empty());
+                for w in moved.folders {
+                    folders.extend(folder_ids(db, &[w.uid])?.into_iter().map(|id| (id, w.stamp.clone())));
+                }
+                for w in moved.items {
+                    let id = db.asset_by_uid(&w.uid).filter(|id| db.asset(*id).ok().flatten().is_some_and(|a| !a.deleted));
+                    // it left with an answer that got lost, for good or only these folders
+                    let there = |id: AssetId| -> DbResult<bool> { Ok(!with_folders || db.asset_folders(id)?.iter().any(|f| folders.iter().any(|p| p.0 == f.id))) };
+                    match id {
+                        Some(id) if there(id)? => {
+                            uids.insert(id, w.uid);
+                            still.push(Sent { id, stamp: w.stamp });
+                        }
+                        _ => gone.push(w.uid),
+                    }
+                }
+                let (removed, changed) = edits::remove_transferred(db, &paths, &still, &folders, to_trash)?;
+                let named = |ids: &[AssetId]| ids.iter().filter_map(|id| uids.get(id).cloned()).collect::<Vec<_>>();
+                gone.extend(named(&removed.gone));
+                Ok((json!({"gone": gone, "changed": named(&removed.changed)}), changed))
+            }))
+        })?;
+        Ok(reply_within(&rx, EDIT)?)
+    });
+    answer(got.await)
+}
+
+/// Has this computer bring an item to another of its libraries by itself, for a device that may use both; the router saw to that.
+pub(super) async fn over(State(s): State<Service>, Path((library, to)): Path<(String, String)>, Json(errand): Json<Errand>) -> Response {
+    patient(async move {
+        let using = Using::new(&s.host);
+        let (host, id) = (s.host.clone(), to.clone());
+        let there = tokio::task::spawn_blocking(move || own_library(&*host, &id)).await.map_err(|e| ApiError::from(e.to_string()))??;
+        let from = carrier::Library::new(Link::here(s.port, s.host.me().token), library);
+        let came = carrier::bring(&from, &carrier::Library::new(there, to), &errand, &carrier::Unheard).await;
+        drop(using);
+        match came {
+            Ok(came) => Ok(json!(came)),
+            Err(Stop::Again(e) | Stop::Final(e)) => Err(e),
+            Err(Stop::Dropped) => Err("The transfer was stopped".into()),
+        }
+    })
+}

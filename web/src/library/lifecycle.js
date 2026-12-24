@@ -6,6 +6,7 @@ import { S, sameLibrary } from '../app/state.js'
 import { t } from '../shared/i18n.js'
 import { closeToast, toast, run } from '../app/notify.js'
 import { remember } from './edits.js'
+import { carryHere } from './transfers.js'
 import { addFiles, askClash } from './uploads.js'
 import { flushUi } from '../app/preferences.js'
 import { afterOpen } from '../app/boot.js'
@@ -19,7 +20,8 @@ export const folderShown = () => (S.scope.kind === 'folder' && S.view === 'grid'
 
 /** Adds what a browser gives the page (`platform/pageFiles.js`), to the folder shown as it was given. */
 export async function addBrought(brought, folder = folderShown()) {
-  const { files, urls = [], unreadable } = await brought
+  const { files, urls = [], assets, unreadable } = await brought
+  if (assets) carryHere(assets, folder)
   if (unreadable) toast(t('library.uploads.unreadable'), 'error')
   if (files.length) addFiles(files, folder)
   else if (urls.length) saveLinks(urls, folder)
@@ -33,7 +35,7 @@ export function pasteClipboard() {
   const folder = folderShown()
   if (remote) {
     return readClipboard()
-      .then((got) => (got.files.length || got.urls.length ? addBrought(got, folder) : toast(t('library.nothingToPaste'), 'error')))
+      .then((got) => (got.files.length || got.urls.length || got.assets ? addBrought(got, folder) : toast(t('library.nothingToPaste'), 'error')))
       // the person said no to the browser's question
       .catch(() => {})
   }

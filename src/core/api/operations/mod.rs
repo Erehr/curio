@@ -19,6 +19,7 @@ mod tags;
 mod windows;
 
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use base64::Engine;
@@ -27,11 +28,12 @@ use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use crate::core::api::{read, with_library, ApiError, ApiResult, CallerKind, Ctx, KnownLibrary, Op, OpKind, Perm, Target};
+use crate::core::api::{read, same_path, with_library, ApiError, ApiResult, Caller, CallerKind, Ctx, KnownLibrary, Op, OpKind, Perm, Target};
 use crate::core::db::{Db, DbResult};
 use crate::core::library::instance;
 use crate::core::library::{writer::reply_within, changes::Changed, Ctx as LibCtx};
 use crate::core::model::*;
+use crate::core::remote::network::{self, Place};
 use crate::core::said::Said;
 use crate::core::api::operations::windows::clipboard_copy_files;
 use crate::core::api::operations::windows::clipboard_write_text;
@@ -625,6 +627,25 @@ fn either(id: Option<ItemRef>, ids: Option<Vec<ItemRef>>) -> Result<Vec<ItemRef>
         }
         _ => Err(bad("Give `id`, or `ids` for several items")),
     }
+}
+
+/// A library of another computer that is in this one's list, by its id, folder or name.
+fn network_library_named(caller: &Caller, wanted: &str) -> Option<Result<PathBuf, ApiError>> {
+    let n = network::load();
+    let all: Vec<(PathBuf, &str, &str)> = n.computers.iter().flat_map(|c| c.libraries.iter().filter(|l| !l.hidden).map(|l| (Place::new(&c.id, &l.id).folder(), l.id.as_str(), l.name.as_str()))).collect();
+    let exact: Vec<_> = all.iter().filter(|(path, id, _)| *id == wanted || same_path(path, Path::new(wanted))).collect();
+    let found = if exact.is_empty() { all.iter().filter(|l| l.2.to_lowercase() == wanted.to_lowercase()).collect() } else { exact };
+    match found.as_slice() {
+        [] => None,
+        [(path, id, name)] if caller.libraries.is_empty() || caller.libraries.iter().any(|l| l == id) => Some(Ok(path.clone())).filter(|_| !name.is_empty()),
+        [(_, _, name)] => Some(Err(ApiError::new("not_allowed", format!("{} may not use the library {name}", caller.name)))),
+        _ => Some(Err(ApiError::new("unknown_library", format!("Several libraries are called {wanted}; use its id")))),
+    }
+}
+
+fn folder_uids(db: &Db, ids: &[i64]) -> DbResult<Vec<String>> {
+    let mut st = db.conn.prepare_cached("SELECT uid_text(uid) FROM folders WHERE id = ?").map_err(|e| e.to_string())?;
+    ids.iter().map(|id| st.query_row([id], |r| r.get(0)).map_err(|e| e.to_string())).collect()
 }
 
 fn uids(db: &Db, ids: &[AssetId]) -> DbResult<Vec<String>> {

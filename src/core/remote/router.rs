@@ -7,6 +7,7 @@ use std::fs::File;
 use std::future::Future;
 use std::io;
 use std::net::Ipv4Addr;
+use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{Context, Poll};
@@ -27,17 +28,19 @@ use hyper_util::client::legacy::{connect::HttpConnector, Client};
 use hyper_util::rt::{TokioExecutor, TokioIo, TokioTimer};
 use parking_lot::Mutex;
 use serde::Deserialize;
-use serde_json::json;
+use serde_json::{json, Value};
 use tokio_util::sync::CancellationToken;
 use tower_service::Service as _;
 
 use crate::core::api::{self, ApiError};
 use crate::core::library::instance;
 use crate::core::plugins::pages::page_id_ok;
+use crate::core::remote::client::Link;
 use crate::core::remote::pages::BASE;
-use crate::core::remote::service::{gzip, takes_gzip, TOKEN};
+use crate::core::remote::service::{gzip, takes_gzip, DEVICE, TOKEN};
 use crate::core::remote::sharing::{self, Device, Refused, Sharing};
 use crate::core::remote::tls::{self, Peer, Wire, QUIET};
+use crate::core::said::Said;
 use crate::core::system::{logging, net};
 
 /// A process that can give other devices the window.
@@ -328,7 +331,7 @@ impl Shared {
             return Ok(s.clone());
         }
         let (host, id) = (self.host.clone(), key.clone());
-        let found = tokio::task::spawn_blocking(move || find_service(&*host, &id)).await.map_err(|e| ApiError::from(e.to_string()))??;
+        let found = tokio::task::spawn_blocking(move || find_service(&*host as &dyn api::Host, &id)).await.map_err(|e| ApiError::from(e.to_string()))??;
         self.services.lock().insert(key, found.clone());
         Ok(found)
     }
@@ -355,21 +358,48 @@ impl Shared {
 }
 
 /// The process holding a shared library, started when there is none, and the port it answers on.
-fn find_service(host: &dyn Hub, id: &str) -> Result<Service, ApiError> {
+fn find_service(host: &dyn api::Host, id: &str) -> Result<Service, ApiError> {
+    service_of(host, &shared_at(host, id)?).map(|(s, _)| s)
+}
+
+fn shared_at(host: &dyn api::Host, id: &str) -> Result<PathBuf, ApiError> {
     let known = host.config().libraries.into_iter().find(|l| l.id.as_deref().is_some_and(|x| x.eq_ignore_ascii_case(id)));
-    let path = known.ok_or_else(|| ApiError::new("unknown_library", "This library is no longer in Curio's list"))?.path;
+    Ok(known.ok_or_else(|| ApiError::new("unknown_library", "This library is no longer in Curio's list"))?.path)
+}
+
+/// A library of this computer as another one reaches it, by its id.
+pub(super) fn own_library(host: &dyn api::Host, id: &str) -> Result<Arc<Link>, ApiError> {
+    own_library_at(host, &shared_at(host, id)?).map(|(link, _)| link)
+}
+
+/// The same by its folder, with its id. Waits until it is open there.
+pub(crate) fn own_library_at(host: &dyn api::Host, path: &std::path::Path) -> Result<(Arc<Link>, String), ApiError> {
+    for _ in 0..OPENING_TRIES {
+        let (s, open) = service_of(host, path)?;
+        let there = open["path"].as_str().is_some_and(|p| api::same_path(std::path::Path::new(p), path));
+        if let Some(id) = open["id"].as_str().filter(|id| there && !id.is_empty()) {
+            return Ok((Link::here(s.port, s.token.to_str().unwrap_or_default().to_string()), id.to_string()));
+        }
+        std::thread::sleep(OPENING_WAIT);
+    }
+    let name = instance::library_name(path);
+    Err(ApiError::said("busy", Said::new("errors.library.stillOpening", json!({"name": name}), format!("{name} is still opening; try again shortly"))))
+}
+
+/// Where the process holding a library answers for it, and the library that has open by now.
+fn service_of(host: &dyn api::Host, path: &std::path::Path) -> Result<(Service, Value), ApiError> {
     let mut last = ApiError::new("busy", "The library didn't answer");
     for _ in 0..2 {
-        let h = api::holder_of(host, &path)?;
+        let h = api::holder_of(host, path)?;
         match instance::tell(&h, "service", &json!({})) {
             Ok(r) => match (r["port"].as_u64(), HeaderValue::from_str(&h.token)) {
-                (Some(port), Ok(token)) => return Ok(Service { port: port as u16, token }),
+                (Some(port), Ok(token)) => return Ok((Service { port: port as u16, token }, r["open"].clone())),
                 _ => return Err(ApiError::new("busy", "The library can't be shared right now")),
             },
             // it was ending as the request came
             Err(e) => {
                 last = ApiError::new("busy", e);
-                instance::wait_gone(&path, h.pid, Duration::from_secs(10));
+                instance::wait_gone(path, h.pid, Duration::from_secs(10));
             }
         }
     }
@@ -574,6 +604,7 @@ fn onward(asked: &Parts, method: &Method, to: &Service, body: Body, websocket: b
         h.insert(header::UPGRADE, HeaderValue::from_static("websocket"));
     }
     h.insert(TOKEN, to.token.clone());
+    h.insert(DEVICE, HeaderValue::from_static("1"));
     Ok(req)
 }
 
@@ -588,9 +619,13 @@ async fn library(State(r): Router, ConnectInfo(peer): ConnectInfo<Peer>, Path((l
     if !s.shares(&library) {
         return not_shared();
     }
-    // the whole database, which only Curio itself has a use for
-    if !who.app && (rest == "copy" || rest.starts_with("copy/")) {
+    // the whole database and items with all they have, which only Curio itself has a use for
+    if !who.app && (rest == "copy" || rest.starts_with("copy/") || rest.starts_with("transfer/")) {
         return StatusCode::NOT_FOUND.into_response();
+    }
+    // what goes from one library here to another reaches both
+    if rest.strip_prefix("transfer/over/").is_some_and(|to| !s.shares(to)) {
+        return not_shared();
     }
     r.note(&who.device);
     pass_on(&r, &who.device, &library, req, websocket, false).await

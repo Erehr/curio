@@ -97,7 +97,7 @@ Curio pins every plugin page and plugin program to the library and window contex
 
 - **Forbidden selectors**: Passing `library` on a `Library` operation, or passing `library` or `window` on a `Window` operation, fails with HTTP `403` (`not_allowed`).
 - **Library operations**: Always run against the library held by the process that launched the plugin.
-- **Cross-library copy and move**: A plugin holding `files.write` can still pass a destination library in `to` for [`item.copyToLibrary`](../operations/item-lifecycle.md#item-copytolibrary) or [`item.moveToLibrary`](../operations/item-lifecycle.md#item-movetolibrary). That parameter is an operation argument, not the target `library`.
+- **Cross-library copy and move**: A plugin holding `files.write` can still pass a destination library in `to` for [`item.copyToLibrary`](../operations/item-lifecycle.md#item-copytolibrary) or [`item.moveToLibrary`](../operations/item-lifecycle.md#item-movetolibrary), also a network library in this computer's list. That parameter is an operation argument, not the target `library`.
 
 **Window routing for plugins:**
 

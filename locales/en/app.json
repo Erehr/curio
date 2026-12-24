@@ -2399,7 +2399,13 @@
       "fieldsOk": "Move without values",
       "exists": "{count} asset wasn't transferred because {name} already has the file with different details. | {count} assets weren't transferred because {name} already has the files with different details.",
       "changed": "{count} asset changed while it was being copied and stayed here. {name} has a copy without the changes. | {count} assets changed while they were being copied and stayed here. {name} has copies without the changes.",
-      "failed": "Couldn't transfer {count} asset: {error} | Couldn't transfer {count} assets: {error}"
+      "failed": "Couldn't transfer {count} asset: {error} | Couldn't transfer {count} assets: {error}",
+      "copying": "Copying to {name}",
+      "moving": "Moving to {name}",
+      "stop": "Stop",
+      "stopping": "Stopping",
+      "stoppedCopying": "Stopped. {count} asset was copied to {name}. | Stopped. {count} assets were copied to {name}.",
+      "stoppedMoving": "Stopped. {count} asset was moved to {name}. The rest stayed where it was. | Stopped. {count} assets were moved to {name}. The rest stayed where it was."
     },
     "moveIn": {
       "title": "Move the file into the library? | Move {count} files into the library?",
@@ -4307,6 +4313,15 @@
     }
   },
   "errors": {
+    "transfer": {
+      "gone": "The asset is no longer there",
+      "folderGone": "The folder is no longer there",
+      "unreadable": "{name} can't be read: {error}",
+      "changing": "It changed while it was being sent",
+      "noSpace": "The other library's drive doesn't have enough free space",
+      "original": "It was copied, but the original couldn't be removed: {error}",
+      "updateThere": "{computer} has an older Curio. Update Curio there to copy or move assets to or from its libraries."
+    },
     "more": "(and {count} more, listed in curio.log)",
     "network": {
       "unreachable": "{computer} can't be reached. Make sure it is on, Curio is running there and both devices are on the same network or VPN.",

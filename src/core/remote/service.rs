@@ -22,7 +22,7 @@ use tokio::sync::Semaphore;
 use crate::core::api::{self, ApiError, Caller, OpKind};
 use crate::core::remote::conversions::Conversions;
 use crate::core::remote::feed::Feed;
-use crate::core::remote::{copies, outbox, pages, snapshot, uploads};
+use crate::core::remote::{copies, outbox, pages, snapshot, transfers, uploads};
 use crate::core::session::calls::{self, Answer, Front, Runs};
 use crate::core::session::media::MediaError;
 use crate::core::session::routes::{self, Found};
@@ -61,6 +61,8 @@ const SLOW: &[&str] = &["item.add.fromUrls", "item.duplicate", "item.rotateFile"
 
 /// The holder's token, on every request.
 pub(super) const TOKEN: &str = "x-curio-token";
+/// Set by the router on what another device asks, whatever that sent itself: without it this computer asks its own library (`client::Link::here`).
+pub(super) const DEVICE: HeaderName = HeaderName::from_static("x-curio-device");
 /// Said every `PING`: a page can't see pings, and would otherwise never learn that the way here is gone.
 pub(super) const HERE: &str = r#"{"kind":"here"}"#;
 
@@ -92,8 +94,10 @@ pub(super) const SEND: Duration = Duration::from_secs(10);
 #[derive(Clone)]
 pub(super) struct Service {
     pub(super) host: Arc<dyn Shares>,
+    /// Where it answers.
+    pub(super) port: u16,
     pub(super) calls: Arc<Semaphore>,
-    edits: Arc<Semaphore>,
+    pub(super) edits: Arc<Semaphore>,
     pub(super) slow: Arc<Semaphore>,
     grid: Arc<Semaphore>,
     pub(super) viewer: Arc<Semaphore>,
@@ -109,7 +113,7 @@ pub(crate) fn start(host: Arc<dyn Shares>) -> std::io::Result<u16> {
     let port = listener.local_addr()?.port();
     let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).thread_name("remote").enable_all().build()?;
     let slots = |n| Arc::new(Semaphore::new(n));
-    let service = Service { host, calls: slots(CALLS), edits: slots(EDITS), slow: slots(SLOWS), grid: slots(GRID), viewer: slots(VIEWER), uploads: slots(UPLOADS), copies: slots(COPIES), conversions: Conversions::new() };
+    let service = Service { host, port, calls: slots(CALLS), edits: slots(EDITS), slow: slots(SLOWS), grid: slots(GRID), viewer: slots(VIEWER), uploads: slots(UPLOADS), copies: slots(COPIES), conversions: Conversions::new() };
     let keeps = service.clone();
     let app = Router::new()
         .route("/l/{library}/start", get(start_facts))
@@ -121,6 +125,13 @@ pub(crate) fn start(host: Arc<dyn Shares>) -> std::io::Result<u16> {
         .route("/l/{library}/page/{*path}", any(pages::page))
         .route("/l/{library}/uploads", post(uploads::begin))
         .route("/l/{library}/uploads/{id}", get(uploads::state).patch(uploads::piece).delete(uploads::cancel))
+        .route("/l/{library}/transfer/list", post(transfers::list))
+        .route("/l/{library}/transfer/item/{uid}", post(transfers::item))
+        .route("/l/{library}/transfer/file/{uid}/{n}", get(transfers::file))
+        .route("/l/{library}/transfer/cover/{uid}", get(transfers::cover))
+        .route("/l/{library}/transfer/folders", post(transfers::folders))
+        .route("/l/{library}/transfer/sent", post(transfers::sent))
+        .route("/l/{library}/transfer/over/{to}", post(transfers::over))
         .route("/l/{library}/copy", get(snapshot::newest))
         .route("/l/{library}/copy/{id}/hashes", post(snapshot::hashes))
         .route("/l/{library}/copy/{id}/pages", post(snapshot::pages))

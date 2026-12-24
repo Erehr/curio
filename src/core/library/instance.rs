@@ -279,21 +279,35 @@ fn tell_with(agent: &ureq::Agent, holder: &Holder, route: &str, body: &serde_jso
 const TRANSFER_MAX_AGE_MS: i64 = 60 * 60 * 1000;
 
 /// What the source window knows about the files it is handing over (tags, rating, notes …),
-/// left where the receiving window can read it because a file drop only carries paths.
-pub fn write_transfer(data_dir: &Path, items: Vec<(String, serde_json::Value)>) {
+/// left where the receiving window can read it because a file drop only carries paths. `from` is the library they are of.
+pub fn write_transfer(data_dir: &Path, from: &Path, items: Vec<(String, serde_json::Value)>) {
     let map: serde_json::Map<String, serde_json::Value> = items.into_iter().collect();
-    let body = serde_json::json!({ "at": crate::core::model::now_ms(), "items": map });
+    let body = serde_json::json!({ "at": crate::core::model::now_ms(), "from": from, "items": map });
     let _ = std::fs::create_dir_all(data_dir);
     let _ = std::fs::write(data_dir.join("transfer.json"), serde_json::to_vec(&body).unwrap_or_default());
 }
 
+fn last_transfer(data_dir: &Path) -> Option<serde_json::Value> {
+    let v: serde_json::Value = serde_json::from_slice(&std::fs::read(data_dir.join("transfer.json")).ok()?).ok()?;
+    (crate::core::model::now_ms() - v["at"].as_i64()? <= TRANSFER_MAX_AGE_MS).then_some(v)
+}
+
 pub fn read_transfer(data_dir: &Path) -> serde_json::Map<String, serde_json::Value> {
-    let Ok(text) = std::fs::read_to_string(data_dir.join("transfer.json")) else { return Default::default() };
-    let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) else { return Default::default() };
-    if crate::core::model::now_ms() - v["at"].as_i64().unwrap_or(0) > TRANSFER_MAX_AGE_MS {
-        return Default::default();
+    last_transfer(data_dir).and_then(|v| v["items"].as_object().cloned()).unwrap_or_default()
+}
+
+/// Which of these files are assets a window handed over: their library and their ids there, and the paths that are none.
+pub fn handed_over(data_dir: &Path, paths: Vec<PathBuf>) -> (Option<(PathBuf, Vec<String>)>, Vec<PathBuf>) {
+    let Some(v) = last_transfer(data_dir) else { return (None, paths) };
+    let Some(from) = v["from"].as_str().map(PathBuf::from).filter(|l| is_library(l)) else { return (None, paths) };
+    let (mut ids, mut rest) = (vec![], vec![]);
+    for p in paths {
+        match v["items"][transfer_key(&p.to_string_lossy())]["uid"].as_str() {
+            Some(id) => ids.push(id.to_string()),
+            None => rest.push(p),
+        }
     }
-    v["items"].as_object().cloned().unwrap_or_default()
+    ((!ids.is_empty()).then_some((from, ids)), rest)
 }
 
 /// Dropped paths and stored paths can differ in case and slashes on Windows.

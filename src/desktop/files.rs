@@ -196,12 +196,12 @@ const DRAG_ICON_SIZE: u32 = 96;
 
 /// Tags, ratings, notes and thumbnail references of these items, for the library that receives them.
 pub(super) fn leave_transfer(state: &AppState, ids: &[i64]) {
-    let paths = state.with_lib(|lib| Ok(lib.paths().clone())).ok();
+    let Ok(paths) = state.with_lib(|lib| Ok(lib.paths().clone())) else { return };
     let items = state.read(|db| {
         let list = db.assets(ids)?;
-        Ok(crate::core::export::transfer_json(db, paths.as_ref(), &list))
+        Ok(crate::core::export::transfer_json(db, Some(&paths), &list))
     });
     if let Ok(items) = items {
-        instance::write_transfer(&data_dir(), items);
+        instance::write_transfer(&data_dir(), &paths.root, items);
     }
 }

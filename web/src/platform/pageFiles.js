@@ -62,10 +62,10 @@ class OwnFile {
   }
 }
 
-/** The files at these paths of this computer and those in the folders among them, as a drop in a browser brings them. Whoever asks lets go of them in the end (`letGoOf`). */
+/** The files at these paths of this computer and those in the folders among them, as a drop in a browser brings them. Whoever asks lets go of them in the end (`letGoOf`). Those another window handed over as assets of its library are apart in `assets`. */
 export async function ownFiles(paths) {
-  const { address, files } = await call('network_files', { paths })
-  return { files: files.map(({ path, ...f }, n) => ({ file: new OwnFile(f, address, n), path })) }
+  const { address, files, assets } = await call('network_files', { paths })
+  return { assets, files: files.map(({ path, ...f }, n) => ({ file: new OwnFile(f, address, n), path })) }
 }
 
 /** These files were sent or never will be, so the shell needn't know them any more; a browser's own need nothing. */

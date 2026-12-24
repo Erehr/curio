@@ -1,11 +1,12 @@
 //! Files another device sends a piece at a time. What came so far waits in `<library>/uploading`, on the library's own drive, beside a record of what the file is to become. Once whole it is added as one item, whose id was given out as the upload began: however often either side is cut off, that id says whether the item is in.
+//! An upload may also be an item of another library with all it has (`parcels`). Its bytes are then the item's files one after another, each kept apart here.
 
 use std::collections::HashMap;
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Component, Path, PathBuf};
-use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::Arc;
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 use parking_lot::{Mutex, MutexGuard};
 use rusqlite::OptionalExtension;
@@ -14,8 +15,10 @@ use serde_json::{json, Value};
 
 use crate::core::db::{Db, DbResult};
 use crate::core::grouping::companions;
+use crate::core::import::parcels::{self, Arrival, Parcel, Receive, Twin};
+use crate::core::import::transfer::Kept;
 use crate::core::import::{folder_chain, identical_there, import_promised, Incoming, Outcome, Promised};
-use crate::core::library::changes::Changed;
+use crate::core::library::changes::{Changed, Parts};
 use crate::core::library::edits;
 use crate::core::library::paths::LibraryPaths;
 use crate::core::library::Ctx;
@@ -24,7 +27,7 @@ use crate::core::store::{self, OnClash};
 use crate::core::system::{filesystem, logging};
 
 /// An upload nobody went on with is dropped after this long.
-const KEPT: Duration = Duration::from_secs(7 * 86400);
+const KEPT_FOR: Duration = Duration::from_secs(7 * 86400);
 /// How long after its last piece an upload still has the room for the rest kept free.
 const ACTIVE: Duration = Duration::from_secs(600);
 /// How long an ended upload still says how it ended, for a device that missed the answer.
@@ -48,6 +51,33 @@ struct What {
     path: Vec<String>,
     on_clash: OnClash,
     skip_identical: bool,
+    /// The sizes of a parcel's files (`Handed`), none for a file alone.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    parts: Vec<u64>,
+}
+
+/// An item another library hands over, whose files are the upload's bytes. Kept in a file of its own, as the record is written with every piece.
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Handed {
+    /// The id the item gets, chosen by the one who sends it: what was sent before is known by it for good.
+    pub id: String,
+    pub parcel: Parcel,
+    /// The original is deleted once it is here.
+    pub moving: bool,
+    /// Fields whose values may be lost.
+    #[serde(default)]
+    pub drop_fields: Vec<String>,
+    /// The newest row this library had when the transfer began: an item up to it may be this one already.
+    #[serde(default)]
+    pub known: i64,
+}
+
+impl Handed {
+    /// Whether nothing about it changed since it was begun here.
+    fn is(&self, o: &Handed) -> bool {
+        self.parcel.stamp == o.parcel.stamp && self.parcel.files == o.parcel.files && self.moving == o.moving && self.drop_fields == o.drop_fields
+    }
 }
 
 /// An upload as it is kept on disk.
@@ -57,8 +87,25 @@ struct Record {
     what: What,
     #[serde(flatten)]
     come: Come,
-    /// Where in the store the import was about to put the file.
-    going: Option<String>,
+    /// Where in the store the import was about to put the files, by their numbers.
+    #[serde(default, deserialize_with = "one_or_more")]
+    going: Vec<String>,
+}
+
+/// An upload begun by a Curio that knew no parcels has one path or null.
+fn one_or_more<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Going {
+        None,
+        One(String),
+        All(Vec<String>),
+    }
+    Ok(match Going::deserialize(d)? {
+        Going::None => vec![],
+        Going::One(path) => vec![path],
+        Going::All(paths) => paths,
+    })
 }
 
 /// What of the file is on disk for certain.
@@ -88,24 +135,42 @@ pub struct Asked {
     on_clash: OnClash,
     #[serde(default)]
     skip_identical: bool,
+    /// The item it is of another library.
+    #[serde(default)]
+    handed: Option<Handed>,
 }
 
 enum Stage {
     Receiving,
     Adding,
     Added { item: String, outcome: Outcome },
+    /// The library doesn't take the item as it is; nothing of it stays.
+    Kept(Kept),
     Failed(String),
     Cancelled,
 }
 
 struct Live {
     stage: Stage,
-    going: Option<String>,
+    going: Vec<String>,
+    /// An item here that is the one handed over.
+    twin: Option<Twin>,
+}
+
+impl Live {
+    fn at(stage: Stage) -> Mutex<Live> {
+        Mutex::new(Live { stage, going: vec![], twin: None })
+    }
 }
 
 pub struct Upload {
     id: String,
     what: What,
+    handed: Option<Handed>,
+    /// Whether the library was searched for the item handed over.
+    searched: AtomicBool,
+    /// Whether its files were found to be what they were to be.
+    sound: AtomicBool,
     come: Mutex<Come>,
     /// When it ended, 0 while it goes on.
     ended: AtomicI64,
@@ -141,8 +206,14 @@ fn dir(paths: &LibraryPaths) -> PathBuf {
     paths.root.join("uploading")
 }
 
-fn part(paths: &LibraryPaths, id: &str) -> PathBuf {
-    dir(paths).join(format!("{id}.part"))
+/// Where the file `n` of an upload waits; one that is no parcel has only the first.
+fn part(paths: &LibraryPaths, id: &str, n: usize) -> PathBuf {
+    dir(paths).join(if n == 0 { format!("{id}.part") } else { format!("{id}.{n}.part") })
+}
+
+/// Where the item handed over is described.
+fn description(paths: &LibraryPaths, id: &str) -> PathBuf {
+    dir(paths).join(format!("{id}.item"))
 }
 
 fn record(paths: &LibraryPaths, id: &str) -> PathBuf {
@@ -179,7 +250,7 @@ fn quiet(paths: &LibraryPaths, id: &str, long: Duration) -> bool {
 /// Drops the uploads that got nothing for a while.
 fn drop_old(paths: &LibraryPaths) {
     for id in ids(paths) {
-        if quiet(paths, &id, KEPT) {
+        if quiet(paths, &id, KEPT_FOR) {
             drop_files(paths, &id);
         }
     }
@@ -189,7 +260,8 @@ fn drop_old(paths: &LibraryPaths) {
 fn drop_strays(paths: &LibraryPaths) {
     for e in std::fs::read_dir(dir(paths)).into_iter().flatten().flatten() {
         let p = e.path();
-        if p.extension().is_some_and(|x| x == "part" || x == "tmp") && !p.with_extension("json").exists() {
+        let id = e.file_name().to_string_lossy().split('.').next().unwrap_or_default().to_string();
+        if p.extension().is_some_and(|x| x == "part" || x == "item" || x == "tmp") && !record(paths, &id).exists() {
             let _ = std::fs::remove_file(p);
         }
     }
@@ -213,29 +285,45 @@ fn is_it(path: &Path, what: &What, sum: u32) -> bool {
     read().unwrap_or(false)
 }
 
-/// Puts a file back that an import had moved to `rel` in the store without its item having been made. Another file put there since stays.
-fn take_back(db: &Db, paths: &LibraryPaths, id: &str, what: &What, sum: u32, rel: &str) {
-    let part = part(paths, id);
-    let inside = Path::new(rel).components().all(|c| matches!(c, Component::Normal(_)));
-    if !inside || part.exists() || db.asset_by_uid(id).is_some() || db.placement_at(rel).is_some() {
+/// Puts the files back that an import had moved to `going` in the store without their item having been made. Another file put there since stays.
+fn take_back(db: &Db, paths: &LibraryPaths, id: &str, what: &What, handed: Option<&Handed>, sum: u32, going: &[String]) {
+    if db.asset_by_uid(id).is_some() {
         return;
     }
-    let there = store::abs(paths, rel);
-    if is_it(&there, what, sum) {
+    for (n, rel) in going.iter().enumerate() {
+        let (part, there) = (part(paths, id, n), store::abs(paths, rel));
+        let inside = !rel.is_empty() && Path::new(rel).components().all(|c| matches!(c, Component::Normal(_)));
+        if !inside || part.exists() || db.placement_at(rel).is_some() {
+            continue;
+        }
+        let ours = match handed {
+            Some(h) => h.parcel.files.get(n).is_some_and(|c| std::fs::metadata(&there).is_ok_and(|m| m.len() == c.size) && filesystem::content_hash(&there).is_ok_and(|h| h == c.hash)),
+            None => is_it(&there, what, sum),
+        };
+        if !ours {
+            continue;
+        }
         if let Err(e) = std::fs::rename(&there, &part) {
             logging::warn(&format!("an upload cut short stays in the library's files as {}: {e}", there.display()));
         }
     }
 }
 
+fn read_handed(paths: &LibraryPaths, id: &str) -> Option<Handed> {
+    serde_json::from_slice::<Handed>(&std::fs::read(description(paths, id)).ok()?).ok().filter(|h| h.parcel.is_sound())
+}
+
 /// Before the store is looked over as a library opens: a file moved there by an import cut short would be taken for one added by hand, and then come in a second time.
 pub(crate) fn recover(db: &Db, paths: &LibraryPaths) {
     for (id, r) in records(paths) {
-        let Some(rel) = r.going.as_ref().filter(|_| db.asset_by_uid(&id).is_none()) else { continue };
-        take_back(db, paths, &id, &r.what, r.come.sum, rel);
-        if !part(paths, &id).exists() {
+        if r.going.is_empty() || db.asset_by_uid(&id).is_some() {
+            continue;
+        }
+        let handed = if r.what.parts.is_empty() { None } else { read_handed(paths, &id) };
+        take_back(db, paths, &id, &r.what, handed.as_ref(), r.come.sum, &r.going);
+        if (0..r.going.len()).any(|n| !part(paths, &id, n).exists()) {
             // the device sends it again
-            if let Err(e) = save(paths, &id, &Record { come: Come::default(), going: None, ..r }) {
+            if let Err(e) = save(paths, &id, &Record { come: Come::default(), going: vec![], ..r }) {
                 logging::warn(&format!("an upload cut short can't start anew: {e}"));
             }
         }
@@ -243,6 +331,23 @@ pub(crate) fn recover(db: &Db, paths: &LibraryPaths) {
 }
 
 impl Upload {
+    fn new(id: String, what: What, handed: Option<Handed>, stage: Stage) -> Upload {
+        let ended = if matches!(stage, Stage::Kept(_)) { now_ms() } else { 0 };
+        Upload { id, what, handed, searched: false.into(), sound: false.into(), come: Default::default(), ended: ended.into(), writing: Mutex::new(()), live: Live::at(stage) }
+    }
+
+    /// How much of each file is there once `offset` bytes came.
+    fn ends(&self, mut offset: u64) -> Vec<(usize, u64)> {
+        let whole = [self.what.size];
+        let sizes = if self.what.parts.is_empty() { whole.as_slice() } else { &self.what.parts };
+        let came = sizes.iter().enumerate().map(|(n, &size)| {
+            let here = offset.min(size);
+            offset -= here;
+            (n, here)
+        });
+        came.filter(|(_, len)| *len > 0).collect()
+    }
+
     fn is_whole(&self) -> bool {
         let come = self.come.lock();
         come.offset == self.what.size && (self.what.size > 0 || come.empty)
@@ -252,13 +357,83 @@ impl Upload {
         if self.ended.load(Ordering::Relaxed) > 0 { 0 } else { self.what.size - self.come.lock().offset }
     }
 
-    fn save(&self, paths: &LibraryPaths, come: Come, going: Option<String>) -> std::io::Result<()> {
+    fn save(&self, paths: &LibraryPaths, come: Come, going: Vec<String>) -> std::io::Result<()> {
         save(paths, &self.id, &Record { what: self.what.clone(), come, going })
+    }
+
+    /// The parts of a piece that begins at `at`: the number of the file each is of, where in it, and its bytes.
+    fn split<'a>(&self, mut at: u64, mut piece: &'a [u8]) -> Vec<(usize, u64, &'a [u8])> {
+        let whole = [self.what.size];
+        let sizes = if self.what.parts.is_empty() { whole.as_slice() } else { &self.what.parts };
+        let mut out = vec![];
+        for (n, &size) in sizes.iter().enumerate() {
+            if at >= size {
+                at -= size;
+                continue;
+            }
+            let (now, rest) = piece.split_at(piece.len().min((size - at) as usize));
+            if now.is_empty() {
+                break;
+            }
+            out.push((n, at, now));
+            (at, piece) = (0, rest);
+        }
+        out
+    }
+
+    fn files(&self, paths: &LibraryPaths) -> Vec<PathBuf> {
+        (0..self.what.parts.len().max(1)).map(|n| part(paths, &self.id, n)).collect()
+    }
+
+    fn drop_files(&self, paths: &LibraryPaths) {
+        drop_files(paths, &self.id);
+    }
+
+    /// Whether the files of an item handed over are what they are to be, read back from the drive since the original may be deleted next. Takes as long as they are large, and is done once.
+    pub fn check(&self, paths: &LibraryPaths) -> Result<bool, String> {
+        let Some(h) = self.handed.as_ref().filter(|_| !self.sound.load(Ordering::Relaxed)) else { return Ok(true) };
+        for (path, c) in self.files(paths).iter().zip(&h.parcel.files) {
+            let failed = |e: std::io::Error| format!("what came of {} can't be read: {e}", self.what.name);
+            if c.size == 0 {
+                std::fs::File::create(path).map_err(failed)?;
+            }
+            if std::fs::metadata(path).map_err(failed)?.len() != c.size || filesystem::content_hash(path).map_err(failed)? != c.hash {
+                return Ok(false);
+            }
+        }
+        self.sound.store(true, Ordering::Relaxed);
+        Ok(true)
+    }
+
+    /// Whether the library is to be searched now for the item handed over; only one caller is told so, and nothing else is done with the upload until `found`.
+    pub fn begin_search(&self) -> bool {
+        let mut live = self.live.lock();
+        let first = self.handed.is_some() && matches!(live.stage, Stage::Receiving) && self.come.lock().offset == 0 && !self.searched.swap(true, Ordering::Relaxed);
+        if first {
+            live.stage = Stage::Adding;
+        }
+        first
+    }
+
+    /// Searches it, which may read files.
+    pub fn search(&self, db: &Db, paths: &LibraryPaths) -> DbResult<Option<Twin>> {
+        self.handed.as_ref().map_or(Ok(None), |h| parcels::twin(db, paths, &self.id, &h.parcel, h.known))
+    }
+
+    /// What the search came to. Answers whether the item is to be added without its bytes.
+    pub fn found(&self, twin: Option<Twin>) -> bool {
+        let mut live = self.live.lock();
+        let needed = matches!(twin, None | Some(Twin::Same { lacks_thumb: true, .. }));
+        live.twin = twin;
+        if needed {
+            live.stage = Stage::Receiving;
+        }
+        !needed
     }
 
     /// Notes what came, on disk first.
     fn got(&self, paths: &LibraryPaths, come: Come) -> std::io::Result<()> {
-        self.save(paths, come, None)?;
+        self.save(paths, come, vec![])?;
         *self.come.lock() = come;
         Ok(())
     }
@@ -276,6 +451,10 @@ impl Upload {
     pub fn state(&self) -> Value {
         let come = *self.come.lock();
         let mut v = json!({"id": self.id, "offset": come.offset, "sum": come.sum, "size": self.what.size});
+        if let Some(h) = &self.handed {
+            // which state of the item this is about
+            v["stamp"] = json!(h.parcel.stamp);
+        }
         v["state"] = json!(match &self.live.lock().stage {
             Stage::Receiving => "receiving",
             Stage::Adding => "adding",
@@ -286,7 +465,14 @@ impl Upload {
                     Outcome::Replaced => "replaced",
                     Outcome::Skipped => "skipped",
                 });
+                if let Some(h) = &self.handed {
+                    v["files"] = json!(h.parcel.files);
+                }
                 "added"
+            }
+            Stage::Kept(k) => {
+                v["kept"] = json!(k);
+                "kept"
             }
             Stage::Failed(e) => {
                 v["error"] = json!(e);
@@ -304,13 +490,20 @@ impl Uploads {
         if all.is_none() {
             drop_old(paths);
             drop_strays(paths);
-            let known = records(paths).into_iter().map(|(id, r)| {
-                let there = std::fs::metadata(part(paths, &id)).map(|m| m.len());
+            let known = records(paths).into_iter().filter_map(|(id, r)| {
+                let handed = read_handed(paths, &id);
+                if !r.what.parts.is_empty() && handed.is_none() {
+                    drop_files(paths, &id);
+                    return None;
+                }
+                let up = Upload::new(id.clone(), r.what, handed, Stage::Receiving);
                 // one moved into the store and not taken back has its item
-                let kept = r.come.offset <= r.what.size && there.map_or(r.come.offset == 0 || r.going.is_some(), |n| n >= r.come.offset);
-                let come = if kept { r.come } else { Come::default() };
-                let up = Upload { id: id.clone(), come: Mutex::new(come), what: r.what, ended: 0.into(), writing: Mutex::new(()), live: Mutex::new(Live { stage: Stage::Receiving, going: r.going }) };
-                (id, Arc::new(up))
+                let there = |(n, len): (usize, u64)| std::fs::metadata(part(paths, &id, n)).is_ok_and(|m| m.len() >= len) || !r.going.is_empty();
+                if r.come.offset <= up.what.size && up.ends(r.come.offset).into_iter().all(there) {
+                    *up.come.lock() = r.come;
+                }
+                up.live.lock().going = r.going;
+                Some((id, Arc::new(up)))
             });
             *all = Some(known.collect());
         }
@@ -340,11 +533,44 @@ impl Uploads {
         if asked.name.trim().is_empty() || asked.key.is_empty() || asked.key.len() > 32 << 10 || asked.path.len() > 64 {
             return Err(Refused::Invalid("An upload needs a name and a key"));
         }
+        let id = match &asked.handed {
+            Some(h) if uid_bytes(&h.id).is_none() || h.id.bytes().any(|b| b.is_ascii_uppercase()) || !h.parcel.is_sound() || h.parcel.files.iter().try_fold(0u64, |sum, c| sum.checked_add(c.size)) != Some(asked.size) => return Err(Refused::Invalid("The item doesn't fit its files")),
+            Some(h) => h.id.clone(),
+            None => new_uid(),
+        };
         let mut all = self.all(paths);
         let all = all.get_or_insert_default();
         let now = now_ms();
         all.retain(|_, u| !matches!(u.ended.load(Ordering::Relaxed), 1.. if now - u.ended.load(Ordering::Relaxed) > REMEMBERED_MS));
-        if let Some(u) = all.values().find(|u| u.ended.load(Ordering::Relaxed) == 0 && u.what.size == asked.size && u.what.key == asked.key) {
+        if let Some(h) = &asked.handed {
+            if let Some(u) = all.get(&id) {
+                let mut live = u.live.lock();
+                let same = u.handed.as_ref().is_some_and(|have| have.is(h));
+                // what is being made of it can't be stopped, and is told apart from what comes now once it is there
+                if matches!(live.stage, Stage::Adding) || (same && matches!(live.stage, Stage::Receiving | Stage::Added { .. })) {
+                    drop(live);
+                    return Ok(u.clone());
+                }
+                if same && matches!(live.stage, Stage::Failed(_)) {
+                    live.stage = Stage::Receiving;
+                    drop(live);
+                    return Ok(u.clone());
+                }
+                live.stage = Stage::Cancelled;
+                drop(live);
+                let gone = u.clone();
+                let _writing = gone.writing.lock();
+                gone.drop_files(paths);
+                all.remove(&id);
+            }
+            let lost = if h.moving { parcels::lost_fields(db, &h.parcel, &h.drop_fields) } else { vec![] };
+            if !lost.is_empty() {
+                let what = What { key: asked.key, name: asked.name, size: asked.size, modified: None, folder: None, path: vec![], on_clash: OnClash::Keep, skip_identical: false, parts: vec![] };
+                let up = Arc::new(Upload::new(id.clone(), what, None, Stage::Kept(Kept { index: 0, reason: "fields".into(), fields: lost, error: None })));
+                all.insert(id, up.clone());
+                return Ok(up);
+            }
+        } else if let Some(u) = all.values().find(|u| u.ended.load(Ordering::Relaxed) == 0 && u.what.size == asked.size && u.what.key == asked.key) {
             let mut live = u.live.lock();
             if matches!(live.stage, Stage::Failed(_)) {
                 live.stage = Stage::Receiving;
@@ -362,9 +588,13 @@ impl Uploads {
             return Err(Refused::NoSpace);
         }
         let path = asked.path.into_iter().filter(|p| !p.trim().is_empty() && p != "." && p != "..").collect();
-        let what = What { key: asked.key, name: asked.name, size: asked.size, modified: asked.modified, folder, path, on_clash: asked.on_clash, skip_identical: asked.skip_identical };
-        let up = Arc::new(Upload { id: new_uid(), what, come: Default::default(), ended: 0.into(), writing: Mutex::new(()), live: Mutex::new(Live { stage: Stage::Receiving, going: None }) });
-        up.save(paths, Come::default(), None)?;
+        let parts = asked.handed.iter().flat_map(|h| &h.parcel.files).map(|c| c.size).collect();
+        let what = What { key: asked.key, name: asked.name, size: asked.size, modified: asked.modified, folder, path, on_clash: asked.on_clash, skip_identical: asked.skip_identical, parts };
+        if let Some(h) = &asked.handed {
+            std::fs::write(description(paths, &id), serde_json::to_vec(h).map_err(std::io::Error::from)?)?;
+        }
+        let up = Arc::new(Upload::new(id, what, asked.handed, Stage::Receiving));
+        up.save(paths, Come::default(), vec![])?;
         all.insert(up.id.clone(), up.clone());
         Ok(up)
     }
@@ -376,7 +606,7 @@ impl Uploads {
         match up.live.lock().stage {
             Stage::Cancelled => return Err(Refused::Unknown),
             // an answer that got lost, or the same upload from another tab
-            Stage::Adding | Stage::Added { .. } => return Err(Refused::Offset(up.what.size)),
+            Stage::Adding | Stage::Added { .. } | Stage::Kept(_) => return Err(Refused::Offset(up.what.size)),
             Stage::Receiving | Stage::Failed(_) => {}
         }
         let come = *up.come.lock();
@@ -390,15 +620,17 @@ impl Uploads {
             if filesystem::free_space(&paths.root).is_some_and(|free| free < SPARE + piece.len() as u64) {
                 return Err(Refused::NoSpace);
             }
-            let mut f = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(part(paths, id))?;
-            let there = f.metadata()?.len();
-            if there < at {
-                *up.come.lock() = Come::default();
-                return Err(Refused::Offset(0));
+            for (n, at, bytes) in up.split(at, piece) {
+                let mut f = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(part(paths, id, n))?;
+                let there = f.metadata()?.len();
+                if there < at {
+                    *up.come.lock() = Come::default();
+                    return Err(Refused::Offset(0));
+                }
+                f.seek(SeekFrom::Start(at))?;
+                f.write_all(bytes)?;
+                f.sync_data()?;
             }
-            f.seek(SeekFrom::Start(at))?;
-            f.write_all(piece)?;
-            f.sync_data()?;
             let mut sum = crc32fast::Hasher::new_with_initial(come.sum);
             sum.update(piece);
             up.got(paths, Come { offset: at + piece.len() as u64, sum: sum.finalize(), empty: false })?;
@@ -430,32 +662,93 @@ impl Uploads {
 
 /// The record goes last: without its file it says that nothing came yet.
 fn drop_files(paths: &LibraryPaths, id: &str) {
-    for f in [part(paths, id), record(paths, id)] {
+    let parts = serde_json::from_slice::<Record>(&std::fs::read(record(paths, id)).unwrap_or_default()).map_or(1, |r| r.what.parts.len().max(1));
+    for f in (0..parts).map(|n| part(paths, id, n)).chain([description(paths, id), record(paths, id)]) {
         if let Err(e) = std::fs::remove_file(&f).or_else(|e| if e.kind() == std::io::ErrorKind::NotFound { Ok(()) } else { Err(e) }) {
             logging::warn(&format!("{} stays behind: {e}", f.display()));
         }
     }
 }
 
+/// Adds an item handed over with all it has, or completes the one here that is the same.
+fn add_handed(db: &mut Db, ctx: &Ctx, up: &Upload, h: &Handed) -> DbResult<Changed> {
+    let before = db.list_sizes()?;
+    let paths = &ctx.paths;
+    let mut twin = up.live.lock().twin.clone();
+    let made = (|| {
+        // made, but Curio ended before that could be noted; it was made whole
+        if let Some(id) = db.asset_by_uid(&up.id).filter(|_| twin.is_none()) {
+            return Ok(Arrival::New(id));
+        }
+        if up.is_whole() && !up.check(paths)? {
+            return Ok(Arrival::Kept(Kept { index: 0, reason: "changed".into(), fields: vec![], error: None }));
+        }
+        // Curio ended since the library was searched
+        if !up.searched.swap(true, Ordering::Relaxed) {
+            twin = up.search(db, paths)?;
+        }
+        let going = |n: usize, rel: &str| {
+            let list = {
+                let mut live = up.live.lock();
+                let all = live.going.len().max(n + 1);
+                live.going.resize(all, String::new());
+                live.going[n] = rel.to_string();
+                live.going.clone()
+            };
+            let come = *up.come.lock();
+            up.save(paths, come, list).map_err(|e| e.to_string())
+        };
+        let how = Receive { uid: &up.id, twin, moving: h.moving, dropped: &h.drop_fields, style: ctx.settings.read().name_suffix, going: &going };
+        parcels::receive(db, paths, &h.parcel, &up.files(paths), how)
+    })();
+    let uid = |id: AssetId| -> DbResult<String> { Ok(db.uids(&[id])?.into_iter().next().map(|u| u.1).unwrap_or_default()) };
+    let (stage, changed) = match made {
+        Ok(Arrival::New(id)) => (Stage::Added { item: uid(id)?, outcome: Outcome::New }, Changed::added(&[id], "window")),
+        Ok(Arrival::Known(id)) => (Stage::Added { item: uid(id)?, outcome: Outcome::Skipped }, Changed::items(&[id])),
+        Ok(Arrival::Kept(k)) => (Stage::Kept(k), Changed::default()),
+        Err(e) => {
+            fail(db, paths, up, e);
+            return Ok(Changed::default());
+        }
+    };
+    up.drop_files(paths);
+    let kept = matches!(stage, Stage::Kept(_));
+    up.live.lock().stage = stage;
+    up.ended.store(now_ms(), Ordering::Relaxed);
+    if kept {
+        return Ok(changed);
+    }
+    ctx.thumbs_wanted.store(true, Ordering::Relaxed);
+    Ok(changed.with(Parts::TAGS | Parts::FOLDERS).with(edits::new_lists(db, before)?))
+}
+
+/// Notes why a whole upload couldn't be added, with its files back where they can be tried again.
+fn fail(db: &Db, paths: &LibraryPaths, up: &Upload, e: String) {
+    logging::error(&format!("{}, sent from another device, couldn't be added: {e}", up.what.name));
+    let mut live = up.live.lock();
+    let mut come = up.come.lock();
+    let going = std::mem::take(&mut live.going);
+    take_back(db, paths, &up.id, &up.what, up.handed.as_ref(), come.sum, &going);
+    // one that is gone can be sent again
+    if up.ends(come.offset).into_iter().any(|(n, len)| std::fs::metadata(part(paths, &up.id, n)).map_or(0, |m| m.len()) < len) {
+        *come = Come::default();
+    }
+    live.twin = None;
+    live.stage = Stage::Failed(e);
+}
+
 /// Adds a whole file to the library, on the library's job thread. What stops it is told to the device that sent it.
 pub fn add(db: &mut Db, ctx: &Ctx, up: &Upload) -> DbResult<Changed> {
+    if let Some(h) = &up.handed {
+        return add_handed(db, ctx, up, h);
+    }
     let before = db.list_sizes()?;
     let paths = &ctx.paths;
     let made = import(db, ctx, up).and_then(|(id, outcome)| Ok((id, outcome, db.uids(&[id])?.into_iter().next().map(|u| u.1).unwrap_or_default())));
     let (id, outcome, item) = match made {
         Ok(m) => m,
         Err(e) => {
-            logging::error(&format!("{}, sent from another device, couldn't be added: {e}", up.what.name));
-            let mut live = up.live.lock();
-            let mut come = up.come.lock();
-            if let Some(rel) = live.going.take() {
-                take_back(db, paths, &up.id, &up.what, come.sum, &rel);
-            }
-            // one that is gone can be sent again
-            if std::fs::metadata(part(paths, &up.id)).map_or(0, |m| m.len()) < come.offset {
-                *come = Come::default();
-            }
-            live.stage = Stage::Failed(e);
+            fail(db, paths, up, e);
             return Ok(Changed::default());
         }
     };
@@ -491,12 +784,10 @@ fn import(db: &mut Db, ctx: &Ctx, up: &Upload) -> DbResult<(AssetId, Outcome)> {
     }
     let (paths, what) = (&ctx.paths, &up.what);
     let style = ctx.settings.read().name_suffix;
-    let file = part(paths, &up.id);
+    let file = part(paths, &up.id, 0);
     let mut f = std::fs::OpenOptions::new();
     let f = f.create(what.size == 0).truncate(false).write(true).open(&file).map_err(|e| format!("what came of {} can't be read: {e}", what.name))?;
-    if let Some(t) = what.modified.filter(|t| *t > 0).and_then(|t| SystemTime::UNIX_EPOCH.checked_add(Duration::from_millis(t as u64))) {
-        let _ = f.set_modified(t);
-    }
+    parcels::date(&file, what.modified);
     if f.metadata().map_err(|e| e.to_string())?.len() != what.size {
         return Err(format!("{} came incomplete", what.name));
     }
@@ -514,11 +805,11 @@ fn import(db: &mut Db, ctx: &Ctx, up: &Upload) -> DbResult<(AssetId, Outcome)> {
     // a replaced file's new content is copied, so a replace cut short finds it here and runs again
     let src = if what.on_clash == OnClash::Replace && held(db).is_some() { Incoming::File(&file) } else { Incoming::Moved(&file) };
     let going = |rel: &str| {
-        up.live.lock().going = Some(rel.to_string());
+        up.live.lock().going = vec![rel.to_string()];
         let come = *up.come.lock();
-        up.save(paths, come, Some(rel.to_string())).map_err(|e| e.to_string())
+        up.save(paths, come, vec![rel.to_string()]).map_err(|e| e.to_string())
     };
-    import_promised(db, paths, src, &what.name, folder, what.on_clash, style, Promised { uid: &up.id, going: &going })
+    import_promised(db, paths, src, &what.name, folder, what.on_clash, style, Promised { uid: Some(&up.id), going: &going })
 }
 
 /// A file a device is about to send, before it does.

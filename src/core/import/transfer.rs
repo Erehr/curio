@@ -9,7 +9,8 @@ use serde::{Deserialize, Serialize};
 use crate::core::db::{Db, DbResult};
 use crate::core::export::transfer_json;
 use crate::core::grouping::compound::{PartState, PartValue};
-use crate::core::import::{apply_incoming, apply_transferred_thumb, copies_in, fill_incoming, folder_locations, import_one, import_one_with_transferred, is_thumb_image, load_transferred_thumb, manual_values, Incoming};
+use crate::core::import::parcels::cover_at;
+use crate::core::import::{apply_incoming, apply_transferred_thumb, copies_in, fill_incoming, folder_locations, import_one_inner, is_thumb_image, load_transferred_thumb, manual_values, Incoming, IncomingThumb, Promised, TransferredThumb};
 use crate::core::library::edits;
 use crate::core::library::paths::LibraryPaths;
 use crate::core::model::{AssetId, FieldType, Folder, PaletteColor, RawValue};
@@ -152,9 +153,52 @@ impl TransferPlan {
     }
 }
 
+/// Folders to be transferred, and what is in them.
+pub(super) struct Trees {
+    /// Each after its parent, with its stamp.
+    pub(super) stamps: Vec<(i64, String)>,
+    pub(super) folders: Vec<TransferFolder>,
+    pub(super) items: Vec<AssetId>,
+    /// The paths of the folders each item is in.
+    item_folders: HashMap<AssetId, Vec<Vec<String>>>,
+    paths: HashMap<i64, Vec<String>>,
+}
+
 /// Build a transfer package for `folder_ids`, including all subfolders (even empty ones) and their non-deleted items.
-/// Nested selections are collapsed so a subfolder selected alongside its ancestor stays nested beneath it.
 pub fn package_folders(db: &Db, paths: &LibraryPaths, folder_ids: &[i64], verify: bool, how: &str) -> Result<TransferPlan, Said> {
+    let t = trees(db, paths, folder_ids)?;
+    let (sent, items) = build_items(db, paths, &t.items, Some(&t.item_folders), &t.paths)?;
+    Ok(TransferPlan { folders: t.stamps, sent, package: TransferPackage { folders: t.folders, items, verify, drop_fields: Vec::new(), how: how.to_string() } })
+}
+
+/// The path of every folder in the trees of `roots`, from the top one of them it is in.
+pub(super) fn paths_below(db: &Db, roots: &[i64]) -> DbResult<HashMap<i64, Vec<String>>> {
+    if roots.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let mut st = db.conn.prepare_cached("SELECT id, parent_id, name FROM folders").map_err(|e| e.to_string())?;
+    let all = st.query_map([], |r| Ok((r.get::<_, i64>(0)?, (r.get::<_, Option<i64>>(1)?, r.get::<_, String>(2)?)))).map_err(|e| e.to_string())?.collect::<Result<HashMap<_, _>, _>>().map_err(|e| e.to_string())?;
+    let mut out = HashMap::new();
+    for &id in all.keys() {
+        let (mut names, mut top, mut at) = (vec![], None, Some(id));
+        while let Some((parent, name)) = at.and_then(|a| all.get(&a)) {
+            names.push(name.clone());
+            if at.is_some_and(|a| roots.contains(&a)) {
+                top = Some(names.len());
+            }
+            at = *parent;
+        }
+        if let Some(n) = top {
+            names.truncate(n);
+            names.reverse();
+            out.insert(id, names);
+        }
+    }
+    Ok(out)
+}
+
+/// The folders `folder_ids` with all below them. Nested selections are collapsed so a subfolder selected alongside its ancestor stays nested beneath it.
+pub(super) fn trees(db: &Db, paths: &LibraryPaths, folder_ids: &[i64]) -> Result<Trees, Said> {
     let all = db.folders().map_err(Said::from)?;
     let by_id: HashMap<i64, &Folder> = all.iter().map(|f| (f.id, f)).collect();
     let wanted: HashSet<i64> = folder_ids.iter().copied().collect();
@@ -212,13 +256,7 @@ pub fn package_folders(db: &Db, paths: &LibraryPaths, folder_ids: &[i64], verify
     let mut folders = Vec::with_capacity(ordered.len());
     for (fid, path) in &ordered {
         let f = by_id[fid];
-        let (cover_path, cover_palette) = match covers.get(fid) {
-            Some((uid, ver, pal)) => {
-                let found = [thumbs::artwork_path(&paths.artwork, uid), thumbs::thumb_path(&paths.thumbs, uid, *ver)].into_iter().find(|p| p.is_file());
-                (found, pal.clone())
-            }
-            None => (None, Vec::new()),
-        };
+        let (cover_path, cover_palette) = covers.get(fid).map_or((None, Vec::new()), |(_, _, palette)| (cover_at(db, paths, *fid), palette.clone()));
         folders.push(TransferFolder {
             path: path.clone(),
             color: f.color.clone(),
@@ -254,8 +292,7 @@ pub fn package_folders(db: &Db, paths: &LibraryPaths, folder_ids: &[i64], verify
         }
     }
 
-    let (sent, items) = build_items(db, paths, &item_ids, Some(&item_folders), &path_by_folder)?;
-    Ok(TransferPlan { folders: stamps, sent, package: TransferPackage { folders, items, verify, drop_fields: Vec::new(), how: how.to_string() } })
+    Ok(Trees { stamps, folders, items: item_ids, item_folders, paths: path_by_folder })
 }
 
 fn views_of(db: &Db, id: AssetId) -> DbResult<BTreeMap<String, serde_json::Value>> {
@@ -268,7 +305,7 @@ fn views_of(db: &Db, id: AssetId) -> DbResult<BTreeMap<String, serde_json::Value
     Ok(out)
 }
 
-fn build_items(db: &Db, paths: &LibraryPaths, ids: &[AssetId], folders_map: Option<&HashMap<AssetId, Vec<Vec<String>>>>, paths_by_folder: &HashMap<i64, Vec<String>>) -> Result<(Vec<Sent>, Vec<TransferItem>), Said> {
+pub(super) fn build_items(db: &Db, paths: &LibraryPaths, ids: &[AssetId], folders_map: Option<&HashMap<AssetId, Vec<Vec<String>>>>, paths_by_folder: &HashMap<i64, Vec<String>>) -> Result<(Vec<Sent>, Vec<TransferItem>), Said> {
     if ids.is_empty() {
         return Ok((Vec::new(), Vec::new()));
     }
@@ -323,7 +360,7 @@ fn holds(cat: &FieldCatalog, key: &str, raw: &RawValue) -> bool {
 }
 
 /// The fields whose values, set by hand on the item or a file grouped into it, have no place here.
-fn homeless(cat: &FieldCatalog, item: &TransferItem) -> Vec<String> {
+pub(super) fn homeless(cat: &FieldCatalog, item: &TransferItem) -> Vec<String> {
     let mut out: Vec<String> = item.meta["manual"].as_array().into_iter().flatten().filter_map(|k| k.as_str()).filter(|k| !holds(cat, k, &json_to_raw(&item.meta["fields"][*k]))).map(String::from).collect();
     out.extend(item.members.iter().flat_map(|m| &m.state.values).filter(|(k, v): &(&String, &PartValue)| !holds(cat, k, &v.raw())).map(|(k, _)| k.clone()));
     out.sort();
@@ -332,7 +369,7 @@ fn homeless(cat: &FieldCatalog, item: &TransferItem) -> Vec<String> {
 }
 
 /// Whether an item this library already had for the file has details the incoming ones would replace.
-fn disagrees(db: &Db, paths: &LibraryPaths, id: AssetId, meta: &serde_json::Value, views: &BTreeMap<String, serde_json::Value>) -> DbResult<bool> {
+pub(super) fn disagrees(db: &Db, paths: &LibraryPaths, id: AssetId, meta: &serde_json::Value, views: &BTreeMap<String, serde_json::Value>) -> DbResult<bool> {
     let Some(a) = db.asset(id)? else { return Ok(true) };
     let text = |have: &str, key: &str| !have.is_empty() && meta[key].as_str().is_some_and(|t| !t.is_empty() && t != have);
     let number = |have: i64, key: &str| have != 0 && meta[key].as_i64().is_some_and(|n| n != 0 && n != have);
@@ -354,7 +391,7 @@ fn disagrees(db: &Db, paths: &LibraryPaths, id: AssetId, meta: &serde_json::Valu
 }
 
 /// Whether a file grouped into the same item here already gets something else back when split off, or has another place or view of its own.
-fn part_disagrees(db: &Db, id: AssetId, m: &TransferMember) -> DbResult<bool> {
+pub(super) fn part_disagrees(db: &Db, id: AssetId, m: &TransferMember) -> DbResult<bool> {
     let here = db.part_state(id, &HashMap::new())?;
     let text = |have: &str, new: &str| !have.is_empty() && !new.is_empty() && have != new;
     if text(&here.annotation, &m.state.annotation) || text(&here.url, &m.state.url) || (here.rating != 0 && m.state.rating != 0 && here.rating != m.state.rating) {
@@ -406,7 +443,7 @@ fn taken(db: &Db, paths: &LibraryPaths, item: &TransferItem) -> DbResult<bool> {
 }
 
 /// However large: a move deletes what isn't kept here.
-fn keep_views(db: &Db, id: AssetId, views: &BTreeMap<String, serde_json::Value>) -> DbResult<()> {
+pub(super) fn keep_views(db: &Db, id: AssetId, views: &BTreeMap<String, serde_json::Value>) -> DbResult<()> {
     for (name, v) in views.iter().filter(|(name, v)| VIEWERS.contains(&name.as_str()) && v.is_object()) {
         db.set_plugin_item_data(name, id, Some(v))?;
     }
@@ -423,7 +460,7 @@ pub fn receive_transfer(
     progress: &dyn Fn(usize, usize, &str),
     cancel: &AtomicBool,
 ) -> DbResult<TransferReceived> {
-    let mut folder_map: HashMap<Vec<String>, i64> = HashMap::new();
+    let mut folder_map = FolderMap::new();
     let mut folders_made = 0usize;
     let mut covers_changed = false;
 
@@ -431,29 +468,10 @@ pub fn receive_transfer(
         if cancel.load(Ordering::Relaxed) {
             return Err("Transfer cancelled".into());
         }
-        let Some((id, created)) = ensure_folder_path(db, &mut folder_map, &tf.path)? else { continue };
-        if created {
-            folders_made += 1;
-            if let Some(col) = &tf.color {
-                db.set_folder_color(id, Some(col))?;
-            }
-            if let Some(ico) = &tf.icon {
-                db.set_folder_icon(id, Some(ico))?;
-            }
-            if !tf.auto_tags.is_empty() {
-                db.set_folder_auto_tags(id, &tf.auto_tags)?;
-            }
-            if let Some(cp) = &tf.cover_path {
-                if let Ok(bytes) = std::fs::read(cp) {
-                    if is_thumb_image(&bytes) {
-                        let pal = (!tf.cover_palette.is_empty()).then_some(tf.cover_palette.as_slice());
-                        if edits::set_folder_cover(db, paths, id, &bytes, pal).is_ok() {
-                            covers_changed = true;
-                        }
-                    }
-                }
-            }
-        }
+        let cover = tf.cover_path.as_ref().and_then(|p| std::fs::read(p).ok());
+        let (created, covered) = receive_folder(db, paths, &mut folder_map, tf, cover.as_deref())?;
+        folders_made += created as usize;
+        covers_changed |= covered;
     }
 
     let locations = folder_locations(db)?;
@@ -479,29 +497,10 @@ pub fn receive_transfer(
             delivered.kept.push(Kept { index, reason: "exists".into(), fields: vec![], error: None });
             continue;
         }
-        let got = (|| {
-            let mut folder_ids = Vec::with_capacity(item.folders.len());
-            for path in &item.folders {
-                if let Some((fid, created)) = ensure_folder_path(db, &mut folder_map, path)? {
-                    folders_made += created as usize;
-                    if !folder_ids.contains(&fid) {
-                        folder_ids.push(fid);
-                    }
-                }
-            }
-            let mut part_folders = Vec::with_capacity(item.members.len());
-            for m in &item.members {
-                let mut list = Vec::new();
-                for path in &m.state.folders {
-                    if let Some((fid, created)) = ensure_folder_path(db, &mut folder_map, path)? {
-                        folders_made += created as usize;
-                        list.push(fid);
-                    }
-                }
-                part_folders.push(list);
-            }
-            if as_copy { copy_item(db, paths, item, &folder_ids, &part_folders, pkg.verify, style) } else { db.in_tx(|db| link_item(db, paths, item, &folder_ids, &part_folders, scan)) }
-        })();
+        let got = item_folders(db, &mut folder_map, item).and_then(|to| {
+            folders_made += to.made;
+            if as_copy { copy_item(db, paths, item, &to, if pkg.verify { Comes::Verified } else { Comes::Copied }, style) } else { db.in_tx(|db| link_item(db, paths, item, &to, scan)) }
+        });
         match got {
             Ok(id) => {
                 ids.push(id);
@@ -523,20 +522,99 @@ pub fn receive_transfer(
     Ok(TransferReceived { ids, covers_changed, delivered })
 }
 
-/// The item and the files grouped into it copied into the store. A copy that stops halfway is taken back.
-fn copy_item(db: &mut Db, paths: &LibraryPaths, item: &TransferItem, folder_ids: &[i64], part_folders: &[Vec<i64>], verify: bool, style: SuffixStyle) -> DbResult<AssetId> {
+/// The folders already found or made, by their paths in lower case.
+pub(crate) type FolderMap = HashMap<Vec<String>, i64>;
+
+/// A folder with its look and its cover, all or nothing. One that is there already stays as it is. Answers whether it was made, and whether with a cover.
+pub(crate) fn receive_folder(db: &mut Db, paths: &LibraryPaths, map: &mut FolderMap, tf: &TransferFolder, cover: Option<&[u8]>) -> DbResult<(bool, bool)> {
+    let made = db.in_tx(|db| {
+        let Some((id, true)) = ensure_folder_path(db, map, &tf.path)? else { return Ok((false, false)) };
+        if let Some(col) = &tf.color {
+            db.set_folder_color(id, Some(col))?;
+        }
+        if let Some(ico) = &tf.icon {
+            db.set_folder_icon(id, Some(ico))?;
+        }
+        if !tf.auto_tags.is_empty() {
+            db.set_folder_auto_tags(id, &tf.auto_tags)?;
+        }
+        let palette = (!tf.cover_palette.is_empty()).then_some(tf.cover_palette.as_slice());
+        Ok((true, cover.filter(|bytes| is_thumb_image(bytes)).is_some_and(|bytes| edits::set_folder_cover(db, paths, id, bytes, palette).is_ok())))
+    });
+    if made.is_err() {
+        map.clear();
+    }
+    made
+}
+
+/// Where in this library's folders an item goes.
+pub(super) struct Home {
+    pub(super) folders: Vec<i64>,
+    /// Those each file grouped into it gets back when split off.
+    pub(super) parts: Vec<Vec<i64>>,
+    pub(super) made: usize,
+}
+
+pub(super) fn item_folders(db: &Db, map: &mut FolderMap, item: &TransferItem) -> DbResult<Home> {
+    let mut to = Home { folders: vec![], parts: vec![], made: 0 };
+    let mut each = |list: &[Vec<String>]| -> DbResult<Vec<i64>> {
+        let mut ids = Vec::with_capacity(list.len());
+        for path in list {
+            if let Some((id, created)) = ensure_folder_path(db, map, path)? {
+                to.made += created as usize;
+                if !ids.contains(&id) {
+                    ids.push(id);
+                }
+            }
+        }
+        Ok(ids)
+    };
+    let folders = each(&item.folders)?;
+    let parts = item.members.iter().map(|m| each(&m.state.folders)).collect::<DbResult<_>>()?;
+    (to.folders, to.parts) = (folders, parts);
+    Ok(to)
+}
+
+/// How the files of an item come into the store.
+#[derive(Clone, Copy)]
+pub(super) enum Comes<'a> {
+    Copied,
+    /// Compared with the original afterwards.
+    Verified,
+    /// They are the library's already and only move, under the id given out for the item; `going` hears where the file of that number goes, before it does.
+    Taken { uid: &'a str, going: &'a dyn Fn(usize, &str) -> DbResult<()> },
+}
+
+impl Comes<'_> {
+    /// The file `n` of an item, which is its own at 0 and then those grouped into it.
+    #[allow(clippy::too_many_arguments)]
+    fn bring(self, db: &mut Db, paths: &LibraryPaths, n: usize, path: &std::path::Path, name: &str, folder: Option<i64>, style: SuffixStyle, thumb: Option<&TransferredThumb>) -> DbResult<AssetId> {
+        let note = |rel: &str| match self {
+            Comes::Taken { going, .. } => going(n, rel),
+            _ => Ok(()),
+        };
+        let (src, promised) = match self {
+            Comes::Copied => (Incoming::File(path), None),
+            Comes::Verified => (Incoming::VerifiedFile(path), None),
+            Comes::Taken { uid, .. } => (Incoming::Moved(path), Some(Promised { uid: (n == 0).then_some(uid), going: &note })),
+        };
+        import_one_inner(db, paths, src, name, folder, OnClash::Keep, style, None, thumb.map(IncomingThumb::Transferred), promised).map(|(id, _)| id)
+    }
+}
+
+/// The item and the files grouped into it brought into the store. One that stops halfway is taken back.
+pub(super) fn copy_item(db: &mut Db, paths: &LibraryPaths, item: &TransferItem, to: &Home, comes: Comes, style: SuffixStyle) -> DbResult<AssetId> {
     let thumb = load_transferred_thumb(&item.meta);
     if item.meta["thumb_custom"] == true && thumb.is_none() {
         return Err("Couldn't read the thumbnail chosen for it".into());
     }
-    let incoming = |path| if verify { Incoming::VerifiedFile(path) } else { Incoming::File(path) };
-    let (id, _) = import_one_with_transferred(db, paths, incoming(&item.path), &item.name, folder_ids.first().copied(), OnClash::Keep, style, None, thumb.as_ref())?;
+    let id = comes.bring(db, paths, 0, &item.path, &item.name, to.folders.first().copied(), style, thumb.as_ref())?;
     let mut made = vec![id];
     let rest = (|| {
         db.tx(|db| {
             apply_incoming(db, id, &item.meta)?;
             keep_views(db, id, &item.views)?;
-            for &fid in folder_ids.iter().skip(1) {
+            for &fid in to.folders.iter().skip(1) {
                 db.add_to_folder(&[id], fid)?;
             }
             Ok(())
@@ -545,12 +623,12 @@ fn copy_item(db: &mut Db, paths: &LibraryPaths, item: &TransferItem, folder_ids:
             return Ok(());
         }
         let actual_name: String = db.conn.query_row("SELECT name FROM assets WHERE id = ?", [id], |r| r.get(0)).map_err(|e| e.to_string())?;
-        for (m, folders) in item.members.iter().zip(part_folders) {
+        for (n, (m, folders)) in item.members.iter().zip(&to.parts).enumerate() {
             let want = match &m.suffix {
                 Some(s) => format!("{}{s}", crate::core::grouping::companions::stem(&actual_name)),
                 None => m.name.clone(),
             };
-            let (mid, _) = import_one(db, paths, incoming(&m.path), &want, None, OnClash::Keep, style, None)?;
+            let mid = comes.bring(db, paths, n + 1, &m.path, &want, None, style, None)?;
             made.push(mid);
             db.tx(|db| {
                 db.group(id, mid, &m.role, &m.rule, m.suffix.as_deref(), m.cover)?;
@@ -571,7 +649,7 @@ fn copy_item(db: &mut Db, paths: &LibraryPaths, item: &TransferItem, folder_ids:
 }
 
 /// The item and the files grouped into it linked where a location of this library holds them. What the library already had for them stays (see `taken`).
-fn link_item(db: &mut Db, paths: &LibraryPaths, item: &TransferItem, folder_ids: &[i64], part_folders: &[Vec<i64>], scan: &ScanOptions) -> DbResult<AssetId> {
+fn link_item(db: &mut Db, paths: &LibraryPaths, item: &TransferItem, to: &Home, scan: &ScanOptions) -> DbResult<AssetId> {
     let roots = db.roots()?;
     let known = known_file(db, &roots, &item.path).is_some();
     let thumb = load_transferred_thumb(&item.meta);
@@ -592,10 +670,10 @@ fn link_item(db: &mut Db, paths: &LibraryPaths, item: &TransferItem, folder_ids:
         apply_transferred_thumb(db, paths, id, t)?;
     }
     keep_views(db, id, &item.views)?;
-    for &fid in folder_ids {
+    for &fid in &to.folders {
         db.add_to_folder(&[id], fid)?;
     }
-    for (m, folders) in item.members.iter().zip(part_folders) {
+    for (m, folders) in item.members.iter().zip(&to.parts) {
         let mid = link(db, &m.path, &m.name)?;
         let part_of: Option<AssetId> = db.conn.query_row("SELECT part_of FROM assets WHERE id = ?", [mid], |r| r.get(0)).map_err(|e| e.to_string())?;
         if part_of != Some(id) {
@@ -609,7 +687,7 @@ fn link_item(db: &mut Db, paths: &LibraryPaths, item: &TransferItem, folder_ids:
     Ok(id)
 }
 
-fn ensure_folder_path(db: &Db, map: &mut HashMap<Vec<String>, i64>, path: &[String]) -> DbResult<Option<(i64, bool)>> {
+pub(super) fn ensure_folder_path(db: &Db, map: &mut FolderMap, path: &[String]) -> DbResult<Option<(i64, bool)>> {
     let mut parent: Option<i64> = None;
     let mut key = Vec::with_capacity(path.len());
     let mut last_created = false;

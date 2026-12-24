@@ -17,7 +17,9 @@ use crate::core::remote::computers::{self, ask, Change, Problems};
 use crate::core::remote::copies::{self, Asked};
 use crate::core::remote::kept::Chosen;
 use crate::core::remote::network::{self, Computer, Place};
+use crate::core::remote::{carrier, router};
 use crate::core::system::{app_dirs, clipboard};
+use crate::desktop::api_host::AppHost;
 use crate::desktop::app_windows::open_item_page;
 use crate::desktop::libraries::{announce, close_open_library, library_title, OPEN_ELSEWHERE};
 use crate::desktop::{AppState, R};
@@ -161,13 +163,14 @@ pub(super) async fn network_items(app: tauri::AppHandle, state: tauri::State<'_,
     open_item_page(&app, format!("{page}&items={}&lib={}", uids.join(","), place.library))
 }
 
-/// These files of this computer and those in the folders among them, with the folders each was in, and the address below which the window can read them by their numbers to send them to the library of another computer.
+/// These files of this computer and those in the folders among them, with the folders each was in, and the address below which the window can read them by their numbers to send them to the library of another computer. Those that a window here handed over as its assets are apart in `assets`, to go with all they have (`network_transfer`).
 #[tauri::command]
 pub(super) async fn network_files(state: tauri::State<'_, AppState>, paths: Vec<PathBuf>) -> R<Value> {
     let door = state.door()?;
     let found = tauri::async_runtime::spawn_blocking(move || {
+        let (assets, paths) = instance::handed_over(&app_dirs::data_dir(), paths);
         let all = paths.iter().flat_map(|p| walkdir::WalkDir::new(p).into_iter().filter_map(Result::ok).filter(|e| e.file_type().is_file()).map(move |e| (p, e)));
-        all.map(|(from, e)| {
+        let (about, files) = all.map(|(from, e)| {
             let inside = from.parent().and_then(|top| e.path().strip_prefix(top).ok()).and_then(Path::parent).unwrap_or(Path::new(""));
             let folders: Vec<String> = inside.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect();
             // asked of the file itself, since the folder's listing may be behind while a program writes to it
@@ -176,10 +179,11 @@ pub(super) async fn network_files(state: tauri::State<'_, AppState>, paths: Vec<
             let changed = modified.and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis() as u64);
             (json!({"name": e.file_name().to_string_lossy(), "path": folders, "size": size, "changed": changed}), OwnFile { path: e.into_path(), size, modified })
         })
-        .unzip::<_, _, Vec<_>, Vec<_>>()
+        .unzip::<_, _, Vec<_>, Vec<_>>();
+        (assets.map(|(from, items)| json!({"from": from, "items": items})), about, files)
     });
-    let (about, files) = found.await.map_err(|e| e.to_string())?;
-    Ok(json!({"address": (!files.is_empty()).then(|| door.files(files)), "files": about}))
+    let (assets, about, files) = found.await.map_err(|e| e.to_string())?;
+    Ok(json!({"address": (!files.is_empty()).then(|| door.files(files)), "files": about, "assets": assets}))
 }
 
 /// What the clipboard holds, for a window that adds it to a library of another computer: files' paths, else a picture as a PNG in Base64, else its text.
@@ -229,4 +233,25 @@ pub(super) fn keep_copies(app: &tauri::AppHandle) {
         use tauri::Emitter;
         let _ = app.emit("copies", ());
     }
+}
+
+/// Copies and moves between libraries of which one is on another computer (`carrier::asked`).
+#[tauri::command]
+pub(super) async fn network_transfer(op: String, what: Option<carrier::Asked>, id: Option<String>) -> Result<Value, ApiError> {
+    carrier::asked(&op, what, id).await
+}
+
+/// Lets transfers reach this computer's libraries, and tells the windows how far they are.
+pub(super) fn follow_transfers(app: &tauri::AppHandle) {
+    use tauri::Emitter;
+    let host = AppHost(app.clone());
+    carrier::set_here(Box::new(move |path| router::own_library_at(&host, path)));
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        loop {
+            carrier::CHANGED.notified().await;
+            let _ = app.emit("transfers", carrier::state());
+            tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+        }
+    });
 }

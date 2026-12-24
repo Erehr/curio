@@ -8,7 +8,8 @@ import { edit, isFavorite, toggleFavorite } from '../library/edits.js'
 import { keepEntry } from '../library/offline.js'
 import { toast } from '../app/notify.js'
 import { saveUi } from '../app/preferences.js'
-import { exportFiles, ownLibraries } from '../library/lifecycle.js'
+import { exportFiles } from '../library/lifecycle.js'
+import { toLibraries } from '../library/transfers.js'
 import { sideClick, sideSelected, sideCurrent, sideTargets, deleteSide, visibleFolderOrder, startNewFolder, finishNewFolder, newFolderListed, setAllFoldersOpen, moveFolders, folderInScope, sideScoped, hasSubfolders, LOOK_COLORS as COLORS, colorName, treeRowStyle, treeCaretLeft, treeGuides } from './sidebar.js'
 import { openPicker } from '../tags/tags.js'
 import { call } from '../platform/ipc.js'
@@ -64,7 +65,7 @@ async function ctx(e) {
   const ids = sideTargets('folder', props.folder.id)
   const many = ids.length > 1
   const f = props.folder
-  const others = ownLibraries().filter((x) => !x.current && x.exists)
+  const [copyTo, moveTo] = [false, true].map((move) => toLibraries((l) => edit.sendFoldersTo(l, ids, move)))
   const lay = L()
   const fav = isFavorite('folder', f.id)
   const parent = f.parent_id ?? null
@@ -104,8 +105,8 @@ async function ctx(e) {
     { separator: true },
     keepEntry(ids.map((id) => ({ kind: 'folder', uid: S.sidebar.folders.find((x) => x.id === id)?.uid })).filter((c) => c.uid), many ? null : f.name),
     { label: t('sidebar.menu.exportFiles'), icon: 'upload', visible: S.can.files, command: async () => exportFiles(await allItems(ids)).catch(() => {}) },
-    { label: t('sidebar.menu.copyTo'), icon: 'copy', visible: others.length > 0 && S.can.manage, items: others.map((l) => ({ label: l.name, icon: 'books', command: async () => edit.sendFoldersTo(l, ids, false) })) },
-    { label: t('sidebar.menu.moveToLibrary'), icon: 'corner-up-right', visible: others.length > 0 && S.can.manage, items: others.map((l) => ({ label: l.name, icon: 'books', command: async () => edit.sendFoldersTo(l, ids, true) })) },
+    { label: t('sidebar.menu.copyTo'), icon: 'copy', visible: copyTo.length > 0, items: copyTo },
+    { label: t('sidebar.menu.moveToLibrary'), icon: 'corner-up-right', visible: moveTo.length > 0, items: moveTo },
     { separator: true },
     { label: t('sidebar.menu.subfolders'), icon: 'folders', visible: hasSubfolders(ids), checked: !!lay.subfolders, command: () => { lay.subfolders = !lay.subfolders; saveUi() } },
     { separator: true },

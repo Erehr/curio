@@ -777,14 +777,14 @@ Items whose only folder memberships were inside the deleted subtree move to the 
   <span class="curio-badge">MCP: folder_copyToLibrary</span>
 </div>
 
-Copies one or more folders (with their subfolder trees, folder colors, icons, automatic tags, custom covers and non-deleted items) into another open or closed library. Each selected top-most folder lands at the destination library's top level, reusing any existing folder of the same name.
+Copies one or more folders (with their subfolder trees, folder colors, icons, automatic tags, custom covers and non-deleted items) into another open or closed library, or a network library as in [`item.copyToLibrary`](item-lifecycle.md#item-copytolibrary). Each selected top-most folder lands at the destination library's top level, reusing any existing folder of the same name.
 
 **Parameters**
 
 | Parameter | Type | Description |
 |---|---|---|
 | `ids` *(required)* | `number[]` | Source folder IDs. |
-| `to` *(required)* | `string` | Destination library ID from [`library.list`](libraries.md#library-list), folder path or name. |
+| `to` *(required)* | `string` | Destination library ID from [`library.list`](libraries.md#library-list), folder path or name. For a [network library](../../features/libraries/sharing.md#open-a-library-of-another-computer), its ID or name. |
 | `library` | `string` | Source library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** `{ success: boolean; count: number; folders: number; kept: KeptItem[] }`. `folders` is how many folders were made in the destination. `count` and `kept` are as in [`item.copyToLibrary`](item-lifecycle.md#item-copytolibrary).
@@ -806,7 +806,7 @@ Copies folders, their subfolders and their items to another library with fsync a
 | Parameter | Type | Description |
 |---|---|---|
 | `ids` *(required)* | `number[]` | Source folder IDs. |
-| `to` *(required)* | `string` | Destination library ID from [`library.list`](libraries.md#library-list), folder path or name. |
+| `to` *(required)* | `string` | Destination library ID from [`library.list`](libraries.md#library-list), folder path or name. For a [network library](../../features/libraries/sharing.md#open-a-library-of-another-computer), its ID or name. |
 | `dropFields` | `string[]` | Keys of fields whose values may be lost where the destination can't hold them. Items with other such values stay. Pass the `fields` of the items in `kept` after asking. |
 | `items` | `(string \| number)[]` | Move only these of the folders' items, such as the ones in `kept`. The others stay, and so do the folders they are in. Default: every item. |
 | `library` | `string` | Source library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. Defaults to the default library. |

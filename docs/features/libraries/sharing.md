@@ -46,6 +46,7 @@ Unlike a browser over the home network, Curio always encrypts this connection, a
 A window on a network library does what a browser does, listed below, with your own settings, themes and window buttons. You can also:
 
 - Drop files and folders on it from your computer, or paste them.
+- Copy or move assets and folders between it and your other libraries, with their tags, folders, notes and fields. See [To and from another computer](transfers.md#to-and-from-another-computer).
 - Save the originals of several assets at once with **Download** in their menu.
 - Open assets in windows of their own, and other libraries in windows beside it.
 
@@ -120,6 +121,7 @@ The new library is in the `Libraries` folder of Curio's data, with its files, fo
 | Add files, folders and links | Yes. See [Add files from a device](#add-files-from-a-device) |
 | Download from links, find duplicates, rename many assets, compare pictures | Yes. The tools open over the library, or fill a small screen. See [Downloads from a device](#downloads-from-a-device) |
 | Use plugins' windows, views, widgets and viewers | Yes, for most plugins. See [Plugins on a device](#plugins-on-a-device) |
+| Copy or move assets to other libraries, with all their details | In a window of Curio, not in the browser. See [To and from another computer](transfers.md#to-and-from-another-computer) |
 | Save an original | Right-click an asset and choose **Download**. With a finger, open the asset and choose it from the menu at the end of the toolbar |
 | Empty the trash, manage locations, backups, fields, plugins and settings of the library | On this computer |
 | Open files in other programs, show them in the file manager, export | On this computer |

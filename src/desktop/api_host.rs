@@ -20,7 +20,7 @@ use crate::core::api;
 use crate::core::library::control::Holds;
 use crate::core::library::instance;
 use crate::core::db::Db;
-use crate::core::remote::{feed::Feed, service::Shares};
+use crate::core::remote::{carrier, feed::Feed, service::Shares};
 use crate::core::session::Session;
 use crate::core::library::Library;
 use crate::core::system::{logging, process};
@@ -301,6 +301,7 @@ pub(super) fn keep_claiming_ports(app: &tauri::AppHandle) {
         if !app.state::<AppState>().me.lock().background {
             crate::desktop::sharing::keep_sharing(&app);
             crate::desktop::network::keep_copies(&app);
+            carrier::go_on();
         }
         std::thread::sleep(Duration::from_secs(3));
     });

@@ -36,7 +36,7 @@ Curio journals every storage move in the database before touching files on disk:
 
 Transfer assets between two Curio libraries in three ways:
 
-1. **Context menu (no second window needed)**: Select assets (or right-click a folder in the sidebar) and choose **Copy to another library › `<Library>`** or **Move to another library › `<Library>`**.
+1. **Context menu (no second window needed)**: Select assets (or right-click a folder in the sidebar) and choose **Copy to another library › `<Library>`** or **Move to another library › `<Library>`**. [Network libraries](#to-and-from-another-computer) are in the same list.
 2. **Drag and drop between windows**: Open both libraries side by side and drag assets from one window onto the other window or onto a sidebar folder.
 3. **Copy and paste across windows**: Press ++ctrl+c++ on assets in one library window, switch to the second window and press ++ctrl+v++.
 
@@ -58,6 +58,27 @@ When you copy or move a folder from the sidebar, the destination library receive
 | Inside an external disk folder (indexed location) | Links the file in place in the receiving library unless you copied it explicitly |
 
 If the destination library is open in another window, Curio sends the transfer directly to that window. If the destination library is closed, Curio acquires its lock temporarily to write the incoming records and then releases it. Thumbnails for the newly arrived assets are generated the next time that library opens.
+
+### To and from another computer
+
+**Copy to another library** and **Move to another library** also list the [network libraries](sharing.md#open-a-library-of-another-computer) you added, marked with a network icon and the name of their computer. In a window on a network library they list your own libraries, so you can bring assets to this computer. Between two network libraries it works as well: when both are on one computer, that computer does it by itself, otherwise the files pass through yours, which doesn't need room for them.
+
+The transfer goes on in the background, and a notice shows how far it is:
+
+- If a connection is lost, it waits and goes on once the other computer can be reached.
+- If you close Curio, it goes on the next time Curio runs.
+- **Stop** ends it. What arrived stays there, the rest stays where it was, and Curio tells you how much arrived.
+
+Every file is checked against its original on arrival, also when you copy. A moved original goes only after the other library has the whole asset. Originals moved out of a network library are in the trash there, since another device can't delete for good.
+
+The questions are the same as between two libraries of this computer. Two things differ:
+
+- Files are always copied into the receiving library, because the other computer can't use a file where it lies.
+- An asset counts as already there when the library has a file of the same name and content.
+
+Both computers need a Curio that can do this. If the other one is older, Curio asks you to update it.
+
+Assets you drag from a window of your own library onto a window of a network library, or copy and paste there, arrive with their details too. To bring assets the other way, use the menu.
 
 ## Preserved metadata
 
@@ -92,4 +113,5 @@ Transfers run safety checks before modifying any files:
 - [Copied files and indexed locations](storage.md): How managed storage and hard links work.
 - [Add and manage locations](locations.md): Configuring **Read**, **Edit** and **Full** access.
 - [Libraries in multiple windows](windows.md): Working with two library windows side by side.
+- [Other devices](sharing.md): Using libraries of another computer.
 - [Transfer, export and remove API](../../api/operations/item-lifecycle.md): `item.copyToLibrary`, `item.moveToLibrary`, `folder.copyToLibrary` and `folder.moveToLibrary`.

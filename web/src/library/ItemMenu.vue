@@ -4,7 +4,7 @@ import { t } from '../shared/i18n.js'
 import { S } from '../app/state.js'
 import { edit, addToLastFolder, recentOf, readMetadataAgain, setFolderCover } from './edits.js'
 import { run, toast } from '../app/notify.js'
-import { openItem, ownLibraries } from './lifecycle.js'
+import { openItem } from './lifecycle.js'
 import { listedRoot, rootIcon, showItemIn, startNewFolder } from '../sidebar/sidebar.js'
 import { openPicker } from '../tags/tags.js'
 import { L } from '../layout/arrangement.js'
@@ -16,6 +16,7 @@ import { actionFits, actionKey, pluginActions, runPluginAction } from '../plugin
 import { shortcutLabel } from '../app/shortcuts.js'
 import { copyTags, pasteTags, customThumb, clipboardThumb, copyFiles, duplicate, exportFiles, refreshThumbs, inNewWindow } from './itemActions.js'
 import { keepEntry } from './offline.js'
+import { toLibraries } from './transfers.js'
 import AppMenu from '../shared/AppMenu.vue'
 import { openTool } from '../tools/tools.js'
 
@@ -150,9 +151,9 @@ function model() {
   const cover = coverEntry(many)
   if (cover) list.push(cover)
   list.push({ label: t('library.menu.items.addTags'), icon: 'tag', shortcut: sc('tags.add'), command: () => openPicker('tags', at.value) })
-  const others = ownLibraries().filter((x) => !x.current && x.exists)
-  list.push({ label: t('library.menu.items.copyTo'), icon: 'copy', visible: others.length > 0 && S.can.manage, items: others.map((l) => ({ label: l.name, icon: 'books', command: () => edit.sendTo(l, ids(), false) })) })
-  list.push({ label: t('library.menu.items.moveTo'), icon: 'corner-up-right', visible: others.length > 0 && S.can.manage, items: others.map((l) => ({ label: l.name, icon: 'books', command: () => edit.sendTo(l, ids(), true) })) })
+  const [copyTo, moveTo] = [false, true].map((move) => toLibraries((l) => edit.sendTo(l, ids(), move)))
+  list.push({ label: t('library.menu.items.copyTo'), icon: 'copy', visible: copyTo.length > 0, items: copyTo })
+  list.push({ label: t('library.menu.items.moveTo'), icon: 'corner-up-right', visible: moveTo.length > 0, items: moveTo })
   let allReadOnly = true
   let loadedCount = 0
   let someLinked = false

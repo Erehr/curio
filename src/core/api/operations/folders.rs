@@ -22,8 +22,9 @@ use crate::core::api::operations::item_reads::page;
 use crate::core::api::operations::item_reads::sort_of;
 use crate::core::api::operations::item_reads::found;
 use crate::core::api::operations::item_adds::how;
-use crate::core::api::operations::item_edits::{folders_exist, resolve_transfer_target, send_transfer};
+use crate::core::api::operations::item_edits::{folders_exist, resolve_transfer_target, send_over_network, send_transfer};
 use crate::core::import::transfer::package_folders;
+use crate::core::remote::network::Place;
 use crate::core::api::operations::not_found;
 use crate::core::api::operations::to_json;
 use crate::core::api::operations::libraries::Nothing;
@@ -219,7 +220,7 @@ pub(super) fn folder_set_cover(c: &Ctx, p: FolderSetCover) -> ApiResult {
 #[serde(rename_all = "camelCase")]
 pub(super) struct FoldersToLibrary {
     ids: Vec<i64>,
-    /// The library they go to: its id from library.list, its folder or its name.
+    /// The library they go to: its id from library.list, its folder or its name. One of another computer in the list of Network libraries goes by its id or name.
     to: String,
     /// Only these of the folders' items; the others stay, and the folders they are in. Every item unless set.
     #[serde(default)]
@@ -235,6 +236,10 @@ fn send_folders_to_library(c: &Ctx, p: FoldersToLibrary, then_remove: bool) -> A
         return Ok(json!({"success": true, "count": 0, "folders": 0, "kept": []}));
     }
     folders_exist(c, &p.ids)?;
+    if Place::of(&target_path).is_some() {
+        let items = p.items.map(|items| crate::core::api::operations::items_of(c, &items)).transpose()?;
+        return send_over_network(c, target_path, items, &p.ids, p.drop_fields, then_remove);
+    }
     let paths = with_library(c.host, |lib| Ok(lib.paths().clone()))?;
     let mut plan = read_checked(c, |db| Ok(package_folders(db, &paths, &p.ids, then_remove, how(c)).map_err(|s| ApiError::said("failed", s))))?;
     if let Some(items) = &p.items {

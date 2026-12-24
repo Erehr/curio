@@ -9,6 +9,7 @@ use parking_lot::Mutex;
 use tauri::Manager;
 use crate::core::api;
 use crate::core::library::{control, instance};
+use crate::core::remote::carrier;
 use crate::core::system::logging;
 
 /// Lets another window of the app raise this one or hand it files (`core::library::control`).
@@ -33,7 +34,7 @@ pub(super) static HOLDING: Mutex<()> = Mutex::new(());
 pub(super) fn end_holding(app: &tauri::AppHandle, quiet: Duration) -> bool {
     let _one = HOLDING.lock();
     let st = app.state::<AppState>();
-    if !st.me.lock().background || app.get_window("main").is_some() || !control::unused(&st, &st.activity, quiet) || crate::desktop::system::notifications::showing() {
+    if !st.me.lock().background || app.get_window("main").is_some() || !control::unused(&st, &st.activity, quiet) || carrier::any() || crate::desktop::system::notifications::showing() {
         return false;
     }
     st.ending.store(true, Ordering::Relaxed);

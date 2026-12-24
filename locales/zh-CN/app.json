@@ -2293,7 +2293,13 @@
       "fieldsOk": "舍弃这些值并移动",
       "exists": "未传输 {count} 个项目，因为 {name} 已有相同文件但详细信息不同。",
       "changed": "{count} 个项目在复制期间发生更改，已留在此处。{name} 中的副本不含这些更改。",
-      "failed": "无法传输 {count} 个项目：{error}"
+      "failed": "无法传输 {count} 个项目：{error}",
+      "copying": "正在复制到 {name}",
+      "moving": "正在移到 {name}",
+      "stop": "停止",
+      "stopping": "正在停止",
+      "stoppedCopying": "已停止。{count} 个项目已复制到 {name}。",
+      "stoppedMoving": "已停止。{count} 个项目已移到 {name}，其余的留在原处。"
     },
     "moveIn": {
       "title": "将 {count} 个文件移入资料库？",
@@ -4162,6 +4168,15 @@
     }
   },
   "errors": {
+    "transfer": {
+      "gone": "该项目已不在那里",
+      "folderGone": "该文件夹已不在那里",
+      "unreadable": "无法读取 {name}：{error}",
+      "changing": "它在发送期间发生了更改",
+      "noSpace": "目标资料库所在的驱动器没有足够的可用空间",
+      "original": "已复制，但无法移除原件：{error}",
+      "updateThere": "{computer} 上的 Curio 版本较旧。请更新那里的 Curio，以便与它的库相互复制或移动项目。"
+    },
     "more": "（另有 {count} 项，详见 curio.log）",
     "plugins": {
       "disabled": "插件 {plugin} 在失败 {count} 次后已停用"

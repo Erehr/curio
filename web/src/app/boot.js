@@ -14,6 +14,7 @@ import { installBackButton } from './backButton.js'
 import { toast } from './notify.js'
 import { clearSelection, loadDetail, selectOnly } from '../library/selection.js'
 import { followKept } from '../library/offline.js'
+import { followTransfers } from '../library/transfers.js'
 import { backToPlace, notedPlace, notePlace, resetFilters } from '../library/navigation.js'
 import { loadList, loadLists } from '../library/libraryLists.js'
 import { resetResults, requestSearch, reshapeSoon, patchCardMeta, searchSoon, invalidateItems } from '../library/results.js'
@@ -342,6 +343,7 @@ export async function boot(mounted = Promise.resolve()) {
       }
     }
   })
+  if (isMainWindow()) followTransfers()
   // files dragged in from outside: show where they would land, and open a folder held over
   let lastFolderEl = null
   let expandTimer = null

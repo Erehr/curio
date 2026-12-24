@@ -66,14 +66,17 @@ Create independent duplicate items with their own copied file bytes and identica
   <span class="curio-badge">MCP: item_copyToLibrary</span>
 </div>
 
-Copy items (and their grouped companions, tags, ratings, notes, matching custom fields, bookmarks, reading positions and saved model views) into another open or closed library on this computer. The caller must also be permitted to access the destination library.
+Copy items (and their grouped companions, tags, ratings, notes, matching custom fields, bookmarks, reading positions and saved model views) into another open or closed library. The caller must also be permitted to access the destination library.
+
+!!! note "Network libraries"
+    `to` also takes a network library in this computer's list, which [`library.list`](libraries.md#library-list) leaves out; a caller limited to certain libraries needs its ID among them. The answer comes when everything has arrived. If nothing gets through for a minute, the call fails with `503 busy` and the transfer goes on by itself, so don't repeat it. The source is always a library of this computer.
 
 **Parameters**
 
 | Parameter | Type | Description |
 |---|---|---|
 | `ids` *(required)* | `(string \| number)[]` | Source item IDs. |
-| `to` *(required)* | `string` | Destination library ID from [`library.list`](libraries.md#library-list), folder path or name. |
+| `to` *(required)* | `string` | Destination library ID from [`library.list`](libraries.md#library-list), folder path or name. For a [network library](../../features/libraries/sharing.md#open-a-library-of-another-computer), its ID or name. |
 | `library` | `string` | Source library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** `{ success: boolean; count: number; kept: KeptItem[] }`. `count` is how many items were copied. `kept` lists the ones that stayed only in the source library, and `success` is `true` when it is empty:
@@ -128,14 +131,14 @@ Copy items (and their grouped companions, tags, ratings, notes, matching custom 
   <span class="curio-badge">MCP: item_moveToLibrary</span>
 </div>
 
-Copy items to another library with fsync and BLAKE3 byte verification, then remove them from the source library (without leaving them in the source library's Trash; managed copies go to the OS Recycle Bin and linked files on disk are left untouched). An item leaves the source only when the destination has all of it and it hasn't changed since it was read. Data that third-party plugins keep for an item is not transferred.
+Copy items to another library with fsync and BLAKE3 byte verification, then remove them from the source library (without leaving them in the source library's Trash; managed copies go to the OS Recycle Bin and linked files on disk are left untouched). An item leaves the source only when the destination has all of it and it hasn't changed since it was read. Data that third-party plugins keep for an item is not transferred. A network library as `to` works as in [`item.copyToLibrary`](#item-copytolibrary).
 
 **Parameters**
 
 | Parameter | Type | Description |
 |---|---|---|
 | `ids` *(required)* | `(string \| number)[]` | Source item IDs. |
-| `to` *(required)* | `string` | Destination library ID from [`library.list`](libraries.md#library-list), folder path or name. |
+| `to` *(required)* | `string` | Destination library ID from [`library.list`](libraries.md#library-list), folder path or name. For a [network library](../../features/libraries/sharing.md#open-a-library-of-another-computer), its ID or name. |
 | `dropFields` | `string[]` | Keys of fields whose values may be lost where the destination can't hold them. Items with other such values stay. Pass the `fields` of the items in `kept` after asking. |
 | `library` | `string` | Source library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. Defaults to the default library. |
 

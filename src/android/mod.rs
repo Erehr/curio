@@ -5,6 +5,7 @@ mod libraries;
 mod native;
 mod phone;
 mod shares;
+mod transfers;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -102,6 +103,7 @@ fn run() {
             let page = state.page();
             shares::follow(&handle);
             copies::follow(&handle);
+            transfers::follow(&handle);
             if sending::any() {
                 sending::QUEUE.kick();
                 shares::go_on_later(&handle);
@@ -129,6 +131,7 @@ fn run() {
             libraries::network_op,
             libraries::network_save,
             copies::network_copy,
+            transfers::network_transfer,
             phone::phone_look,
             phone::phone_fullscreen,
             phone::local_network,

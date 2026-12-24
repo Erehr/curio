@@ -11,6 +11,7 @@ import { saveUi } from '../app/preferences.js'
 import { L } from '../layout/arrangement.js'
 import { refreshSidebar, withInside } from '../sidebar/sidebar.js'
 import { invalidateFolderCover } from '../display/groupLabels.js'
+import { carry, isCarried, transferDone } from './transfers.js'
 
 /** Reads these items' files again, with every reader or those filling `keys`; what was set by hand stays. */
 export async function readMetadataAgain(ids, keys) {
@@ -22,23 +23,6 @@ export async function readMetadataAgain(ids, keys) {
 
 const TAG_RENAMED_MS = 2500
 const folderName = (id) => S.sidebar.folders.find((f) => f.id === id)?.name || t('library.views.folder')
-const fieldName = (key) => S.sidebar.fields.find((f) => f.key === key)?.label || key
-/** Says how a transfer to `lib` went. Assets that `again`, when given, could move without some of their values are asked about, and only those are sent again, losing only the values named. */
-function transferDone(lib, { count, kept }, move, again) {
-  const of = (reason) => kept.filter((k) => k.reason === reason)
-  const [fields, exists, changed, failed] = ['fields', 'exists', 'changed', 'failed'].map(of)
-  if (count || !kept.length) toast(move ? t('library.movedToLibrary', { name: lib.name }) : t('library.copiedToLibrary', { name: lib.name }))
-  if (exists.length) toast(t('library.transfer.exists', { count: exists.length, name: lib.name }), 'warn')
-  if (changed.length) toast(t('library.transfer.changed', { count: changed.length, name: lib.name }), 'warn')
-  if (failed.length) toast(t('library.transfer.failed', { count: failed.length, error: failed[0].error }), 'error')
-  if (!fields.length || !again) return
-  S.dialogs.confirm = {
-    title: t('library.transfer.fieldsTitle'),
-    body: t('library.transfer.fieldsBody', { count: fields.length, name: lib.name, fields: [...new Set(fields.flatMap((k) => k.fields))].map(fieldName).join(', ') }),
-    okLabel: t('library.transfer.fieldsOk'),
-    ok: () => again({ ids: fields.map((k) => k.id), dropFields: [...new Set(fields.flatMap((k) => k.fields))] }),
-  }
-}
 
 const tagName = (id) => S.sidebar.tags.find((t) => t.id === id)?.name || t('library.views.tag')
 
@@ -142,6 +126,7 @@ export const edit = {
   /** Copy items to another library; a move verifies the copy and removes them from this library. */
   sendTo: async (lib, ids, move, dropFields = []) => {
     if (!ids.length) return
+    if (isCarried(lib)) return carry(lib, { ids, move })
     const here = sameLibrary()
     try {
       const r = move ? await call('item.moveToLibrary', { ids, to: lib.path, dropFields }) : await call('item.copyToLibrary', { ids, to: lib.path })
@@ -154,6 +139,7 @@ export const edit = {
   /** Copy or move folders (with their subfolders, metadata and items) to another library. */
   sendFoldersTo: async (lib, ids, move, only = {}) => {
     if (!ids.length) return
+    if (isCarried(lib)) return carry(lib, { folders: ids, move })
     const moved = withInside(S.sidebar.folders, ids)
     const here = sameLibrary()
     try {

@@ -1,32 +1,30 @@
 //! Files this device was given for a library of another computer. Each gift is a folder under `shared/`: its files, named by their numbers, `share.json`, written once all of them are there, and `going.json` once the person said where they go. From then on they are sent as the uploads a page makes (`uploads`), however often the program ends in between, and the folder goes when nothing of it is left.
 
 use std::collections::HashSet;
+use std::io::SeekFrom;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
 
-use axum::http::{Method, StatusCode};
+use axum::body::Bytes;
+use axum::http::Method;
 use futures_util::stream::FuturesUnordered;
 use futures_util::StreamExt;
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use tokio::sync::Notify;
 
 use crate::core::api::ApiError;
-use crate::core::remote::client::{self, Link, Piece};
+use crate::core::remote::client::{self, Link};
 use crate::core::remote::network::{self, Place};
+use crate::core::remote::pushing::{passes, pause, push, refused, stands, Source, Stop};
 use crate::core::said::Said;
 use crate::core::system::{app_dirs, filesystem, logging};
 
 const AT_ONCE: usize = 3;
-const PIECE_LEAST: u64 = 1 << 20;
-const PIECE_MOST: u64 = 16 << 20;
-/// How long a piece should take: a lost connection costs no more than that.
-const PIECE_TIME: Duration = Duration::from_secs(5);
-const RETRY: Duration = Duration::from_secs(1);
-const RETRY_MOST: Duration = Duration::from_secs(30);
 
 /// What another program gave, as the shell writes it.
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -209,32 +207,38 @@ fn note(gift: &str, n: usize, f: impl FnOnce(&mut Way)) -> Result<(), String> {
     save(&dir, &going)
 }
 
-/// What a try ended with.
-enum Stop {
-    /// The way there is gone for now.
-    Again(ApiError),
-    /// An answer that won't change by itself.
-    Final(ApiError),
-    /// The person stopped it.
-    Dropped,
+/// One file's way there, as `push` sends it.
+struct Sending<'a> {
+    queue: &'a Queue,
+    job: &'a Job,
+    /// How often its way there was lost since something last got through.
+    tries: AtomicU32,
 }
 
-fn refused(status: StatusCode, said: &Value) -> Stop {
-    let e = ApiError { code: said["code"].as_str().unwrap_or("failed").into(), message: said["message"].as_str().map_or_else(|| format!("The computer answered {status}"), String::from), said: vec![] };
-    if matches!(status.as_u16(), 408 | 421 | 429 | 502 | 503 | 504) { Stop::Again(e) } else { Stop::Final(e) }
-}
+impl Source for Sending<'_> {
+    fn size(&self) -> u64 {
+        self.job.file.size
+    }
 
-/// Whether trying again by itself may help.
-fn passes(e: ApiError) -> Stop {
-    if matches!(e.code.as_str(), "unreachable" | "local_network") { Stop::Again(e) } else { Stop::Final(e) }
-}
+    async fn read(&self, from: u64, to: u64) -> Result<Bytes, Stop> {
+        let path = folder().join(&self.job.gift).join(self.job.n.to_string());
+        let read = async {
+            let mut f = tokio::fs::File::open(&path).await?;
+            f.seek(SeekFrom::Start(from)).await?;
+            let mut bytes = vec![0; (to - from) as usize];
+            f.read_exact(&mut bytes).await.map(|_| bytes.into())
+        };
+        read.await.map_err(|e: std::io::Error| Stop::Final(format!("{} can't be read: {e}", path.display()).into()))
+    }
 
-/// Where an upload stands; None when the computer doesn't know it any more.
-async fn stands(link: &Link, base: &str, id: &str) -> Result<Option<Value>, Stop> {
-    match link.call(Method::GET, &format!("{base}/uploads/{id}"), &[], None).await.map_err(passes)? {
-        (s, at) if s.is_success() => Ok(Some(at)),
-        (_, said) if said["code"] == "unknown_upload" => Ok(None),
-        (s, said) => Err(refused(s, &said)),
+    fn went(&self, sent: u64) {
+        self.tries.store(0, Ordering::Relaxed);
+        self.job.sent.store(sent, Ordering::Relaxed);
+        self.queue.moved();
+    }
+
+    fn stopped(&self) -> bool {
+        *self.job.ended.lock()
     }
 }
 
@@ -362,21 +366,19 @@ impl Queue {
 
     /// Sends one file, however often the way there is lost.
     async fn bring(&self, job: &Job, place: &Place, link: &Link) -> End {
-        let mut tries = 0u32;
+        let file = Sending { queue: self, job, tries: AtomicU32::new(0) };
         loop {
             if *job.ended.lock() {
                 return End::Dropped;
             }
-            match self.once(job, place, link, &mut tries).await {
+            match self.once(&file, place, link).await {
                 Ok(()) => return End::Added,
                 Err(Stop::Final(e)) => return End::Failed(json!(e)),
                 Err(Stop::Dropped) => return End::Dropped,
                 Err(Stop::Again(e)) => {
                     self.held(&e);
-                    let wait = RETRY_MOST.min(RETRY * 2u32.saturating_pow(tries.min(10))).mul_f64(0.7 + fastrand::f64() * 0.6);
-                    tries += 1;
                     tokio::select! {
-                        _ = tokio::time::sleep(wait) => {}
+                        _ = tokio::time::sleep(pause(file.tries.fetch_add(1, Ordering::Relaxed))) => {}
                         _ = self.wake.notified() => {}
                     }
                 }
@@ -385,64 +387,31 @@ impl Queue {
     }
 
     /// One try, from where the last one got to.
-    async fn once(&self, job: &Job, place: &Place, link: &Link, tries: &mut u32) -> Result<(), Stop> {
+    async fn once(&self, file: &Sending<'_>, place: &Place, link: &Link) -> Result<(), Stop> {
+        let job = file.job;
         let dir = folder().join(&job.gift);
         let base = format!("/l/{}", place.library);
         let going: Going = read(&dir, "going.json").ok_or_else(|| Stop::Final("These files are no longer there".into()))?;
-        let mut id = going.files.get(job.n).and_then(|w| w.upload.clone());
+        let id = going.files.get(job.n).and_then(|w| w.upload.clone());
         let mut at = match &id {
             Some(id) => stands(link, &base, id).await?,
             None => None,
         };
         if at.is_none() {
             let new = self.begin(job, &base, link, &going).await?;
-            id = new["id"].as_str().map(String::from);
             // noted before the first piece, since an upload that ended isn't found by its key
-            note(&job.gift, job.n, |w| w.upload = id.clone()).map_err(|e| Stop::Final(e.into()))?;
+            note(&job.gift, job.n, |w| w.upload = new["id"].as_str().map(String::from)).map_err(|e| Stop::Final(e.into()))?;
             at = Some(new);
         }
-        let (id, mut at) = (id.unwrap_or_default(), at.unwrap_or_default());
-        let mut size = PIECE_LEAST;
-        loop {
-            self.moved();
-            *tries = 0;
-            match at["state"].as_str() {
-                Some("added") => {
-                    job.sent.store(job.file.size, Ordering::Relaxed);
-                    return Ok(());
-                }
-                Some("receiving") => {}
-                Some("adding") => {
-                    tokio::time::sleep(RETRY).await;
-                    at = stands(link, &base, &id).await?.unwrap_or_default();
-                    continue;
-                }
-                Some("cancelled") => return Err(Stop::Dropped),
-                _ => return Err(Stop::Final(at["error"].as_str().unwrap_or("The computer couldn't add the file").to_string().into())),
+        // dropped there meanwhile, it begins anew
+        let at = push(link, &base, at.unwrap_or_default(), file).await?.ok_or_else(|| Stop::Again("The upload was forgotten".into()))?;
+        match at["state"].as_str() {
+            Some("added") => {
+                job.sent.store(job.file.size, Ordering::Relaxed);
+                Ok(())
             }
-            if *job.ended.lock() {
-                let _ = link.call(Method::DELETE, &format!("{base}/uploads/{id}"), &[], None).await;
-                return Err(Stop::Dropped);
-            }
-            let from = at["offset"].as_u64().unwrap_or(0);
-            job.sent.store(from, Ordering::Relaxed);
-            let piece = Piece { path: dir.join(job.n.to_string()), from, to: (from + size).min(job.file.size) };
-            let headers = [("content-type", "application/offset+octet-stream".to_string()), ("upload-offset", from.to_string())];
-            let began = Instant::now();
-            let sent = |n: u64| {
-                job.sent.store(from + n, Ordering::Relaxed);
-                self.moved();
-            };
-            at = match link.call(Method::PATCH, &format!("{base}/uploads/{id}"), &headers, Some((&piece, &sent))).await.map_err(passes)? {
-                (s, at) if s.is_success() => at,
-                // the answer to an earlier piece got lost
-                (_, said) if said["code"] == "offset" => stands(link, &base, &id).await?.unwrap_or_default(),
-                (s, said) => return Err(refused(s, &said)),
-            };
-            if piece.to - piece.from == size {
-                let fits = size as f64 * PIECE_TIME.as_secs_f64() / began.elapsed().as_secs_f64().max(0.001);
-                size = (fits as u64).clamp(PIECE_LEAST, (4 * size).min(PIECE_MOST));
-            }
+            Some("cancelled") => Err(Stop::Dropped),
+            _ => Err(Stop::Final(at["error"].as_str().unwrap_or("The computer couldn't add the file").to_string().into())),
         }
     }
 

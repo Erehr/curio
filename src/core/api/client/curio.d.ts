@@ -723,7 +723,7 @@ declare namespace Curio {
     /** Moving: keys of the fields whose values may be lost where that library has no field to hold them. Items with other such values stay. */
     dropFields?: string[];
     ids: (string | number)[];
-    /** The library they go to: its id from library.list, its folder or its name. */
+    /** The library they go to: its id from library.list, its folder or its name. One of another computer in the list of Network libraries goes by its id or name. */
     to: string;
     /** The library to use: its id from library.list, its folder or its name. Without it, the library of the most recently used window. */
     library?: string;
@@ -733,7 +733,7 @@ declare namespace Curio {
     /** Moving: keys of the fields whose values may be lost where that library has no field to hold them. Items with other such values stay. */
     dropFields?: string[];
     ids: (string | number)[];
-    /** The library they go to: its id from library.list, its folder or its name. */
+    /** The library they go to: its id from library.list, its folder or its name. One of another computer in the list of Network libraries goes by its id or name. */
     to: string;
     /** The library to use: its id from library.list, its folder or its name. Without it, the library of the most recently used window. */
     library?: string;
@@ -1407,7 +1407,7 @@ declare namespace Curio {
     ids: number[];
     /** Only these of the folders' items; the others stay, and the folders they are in. Every item unless set. */
     items?: (string | number)[];
-    /** The library they go to: its id from library.list, its folder or its name. */
+    /** The library they go to: its id from library.list, its folder or its name. One of another computer in the list of Network libraries goes by its id or name. */
     to: string;
     /** The library to use: its id from library.list, its folder or its name. Without it, the library of the most recently used window. */
     library?: string;
@@ -1419,7 +1419,7 @@ declare namespace Curio {
     ids: number[];
     /** Only these of the folders' items; the others stay, and the folders they are in. Every item unless set. */
     items?: (string | number)[];
-    /** The library they go to: its id from library.list, its folder or its name. */
+    /** The library they go to: its id from library.list, its folder or its name. One of another computer in the list of Network libraries goes by its id or name. */
     to: string;
     /** The library to use: its id from library.list, its folder or its name. Without it, the library of the most recently used window. */
     library?: string;

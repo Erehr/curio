@@ -7,9 +7,7 @@ use std::io::{Read as _, Seek, SeekFrom};
 use std::net::Ipv4Addr;
 use std::path::PathBuf;
 use std::pin::Pin;
-#[cfg(feature = "android")]
-use std::sync::atomic::AtomicUsize;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock};
 use std::task::{Context, Poll};
 use std::time::{Duration, Instant, SystemTime};
@@ -32,8 +30,6 @@ use parking_lot::Mutex;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio::io::AsyncWriteExt;
-use tokio::net::TcpStream;
-use tokio_rustls::client::TlsStream;
 use tokio_rustls::rustls::pki_types::ServerName;
 use tokio_rustls::rustls::{CertificateError, ClientConfig, Error as TlsError};
 use tokio_rustls::TlsConnector;
@@ -48,6 +44,8 @@ use crate::core::remote::opened::{Later, Opening};
 use crate::core::remote::outbox;
 use crate::core::remote::replica::Replica;
 use crate::core::remote::router::{back, text, wants_websocket, CONTRACT, DOOR, NOT_PASSED, PREFIX};
+use crate::core::remote::service::TOKEN;
+use crate::core::remote::tls::Wire;
 use crate::core::remote::{sharing, tls};
 use crate::core::said::Said;
 use crate::core::store::disk::rename_no_clobber;
@@ -79,12 +77,9 @@ const GOES_ON: Duration = Duration::from_secs(30);
 /// The most of an answer held in memory.
 const MOST_HELD: usize = 64 << 20;
 /// How long an upload's answer may take that waits for the file to be added there (`uploads::ADDING`).
-#[cfg(feature = "android")]
 const ADDING: Duration = Duration::from_secs(30);
 /// How long a piece may make no progress before it is sent again.
-#[cfg(feature = "android")]
 const STALLED: Duration = Duration::from_secs(45);
-#[cfg(feature = "android")]
 const PART: usize = 64 << 10;
 
 /// What answers here and asks there. It lives as long as the process, so a connection one window made serves the next.
@@ -99,14 +94,15 @@ pub(crate) fn runtime() -> &'static tokio::runtime::Runtime {
 #[derive(Clone)]
 struct Connector {
     tcp: HttpConnector,
-    known: Arc<ClientConfig>,
+    /// None for this computer itself, which is asked as it is.
+    known: Option<Arc<ClientConfig>>,
 }
 
-/// An encrypted connection, as the client wants one.
-struct Line(TokioIo<TlsStream<TcpStream>>);
+/// A connection, as the client wants one.
+struct Line(TokioIo<Box<dyn Wire>>);
 
 impl Connector {
-    fn new(known: Arc<ClientConfig>) -> Connector {
+    fn new(known: Option<Arc<ClientConfig>>) -> Connector {
         let mut tcp = HttpConnector::new();
         tcp.enforce_http(false);
         tcp.set_nodelay(true);
@@ -134,13 +130,14 @@ impl Service<Uri> for Connector {
 
     fn call(&mut self, to: Uri) -> Self::Future {
         let own = to.scheme_str() != Some("https");
-        let known = if own { self.known.clone() } else { tls::vouched() };
+        let known = if own { self.known.clone() } else { Some(tls::vouched()) };
         let host = if own { "curio".to_string() } else { to.host().unwrap_or("").trim_matches(['[', ']']).to_string() };
         let tcp = self.tcp.call(to);
         Box::pin(async move {
+            let Some(known) = known else { return Ok(Line(TokioIo::new(Box::new(tcp.await?.into_inner())))) };
             let name = ServerName::try_from(host)?;
             let line = tokio::time::timeout(CONNECT, TlsConnector::from(known).connect(name, tcp.await?.into_inner())).await??;
-            Ok(Line(TokioIo::new(line)))
+            Ok(Line(TokioIo::new(Box::new(line))))
         })
     }
 }
@@ -182,7 +179,11 @@ impl Write for Line {
 type Caller = Client<Connector, Body>;
 
 fn caller(fingerprint: Option<String>) -> Caller {
-    Client::builder(TokioExecutor::new()).pool_timer(TokioTimer::new()).build(Connector::new(tls::knowing(fingerprint)))
+    calling(Some(tls::knowing(fingerprint)))
+}
+
+fn calling(known: Option<Arc<ClientConfig>>) -> Caller {
+    Client::builder(TokioExecutor::new()).pool_timer(TokioTimer::new()).build(Connector::new(known))
 }
 
 // ---------------------------------------------------------------- finding a computer
@@ -341,11 +342,29 @@ pub(crate) struct Link {
     away: Mutex<Option<CancellationToken>>,
     /// Ends what is open through this link.
     over: CancellationToken,
+    /// It leads to a library of this computer (`Link::here`).
+    here: bool,
 }
 
 impl Link {
     pub(crate) fn new(computer: &Computer) -> Arc<Link> {
-        Arc::new(Link { client: caller(Some(computer.fingerprint.clone())), computer: Mutex::new(computer.clone()), at: Mutex::new(None), finding: Default::default(), met: AtomicBool::new(false), away: Default::default(), over: CancellationToken::new() })
+        Arc::new(Link { client: caller(Some(computer.fingerprint.clone())), computer: Mutex::new(computer.clone()), at: Mutex::new(None), finding: Default::default(), met: AtomicBool::new(false), away: Default::default(), over: CancellationToken::new(), here: false })
+    }
+
+    /// The same way to a library of this computer: what the process holding it answers other devices (`service`), without a router between. It is of no more use once that process has ended.
+    pub(crate) fn here(port: u16, token: String) -> Arc<Link> {
+        let mut computer = Computer::default();
+        (computer.name, computer.token) = (sharing::load().shown_name(), token);
+        Arc::new(Link { client: calling(None), computer: Mutex::new(computer), at: Mutex::new(Some(format!("http://127.0.0.1:{port}"))), finding: Default::default(), met: AtomicBool::new(true), away: Default::default(), over: CancellationToken::new(), here: true })
+    }
+
+    /// A request of this process's own to where the computer answers, with the sign-in it gave.
+    fn request(&self, at: &str, method: Method, path: &str) -> axum::http::request::Builder {
+        let token = self.computer.lock().token.clone();
+        if self.here {
+            return Request::builder().method(method).uri(format!("{at}{path}")).header(TOKEN, token);
+        }
+        Request::builder().method(method).uri(format!("{at}{PREFIX}{path}")).header(header::AUTHORIZATION, format!("Bearer {token}"))
     }
 
     /// The address it answers on now. A new or returned one is found by asking all that are known.
@@ -487,10 +506,10 @@ impl Link {
 
     /// The answer to a request of this process's own, once it has begun; one that isn't a success is an error. What didn't leave, or only reads, is asked once more after the computer was looked for again.
     pub(super) async fn begin(&self, method: Method, path: &str, body: Option<Value>, headers: &[(HeaderName, String)]) -> Result<Response, ApiError> {
-        let (name, token) = (self.name(), self.computer.lock().token.clone());
+        let name = self.name();
         for again in [true, false] {
             let at = self.reach().await?;
-            let mut req = Request::builder().method(method.clone()).uri(format!("{at}{PREFIX}{path}")).header(header::AUTHORIZATION, format!("Bearer {token}"));
+            let mut req = self.request(&at, method.clone(), path);
             for (k, v) in headers {
                 req = req.header(k, v);
             }
@@ -507,7 +526,7 @@ impl Link {
                     let said: Value = axum::body::to_bytes(Body::new(res.into_body()), MAX_ANSWER).await.ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
                     // an address an older Curio doesn't have is answered without a word
                     let code = said["code"].as_str().unwrap_or(if status == StatusCode::NOT_FOUND { "missing" } else { "failed" });
-                    return Err(ApiError { code: code.into(), message: said["message"].as_str().map_or_else(|| format!("{name} answered {status}"), String::from), said: vec![] });
+                    return Err(ApiError { code: code.into(), message: said["message"].as_str().map_or_else(|| format!("{name} answered {status}"), String::from), said: serde_json::from_value(said["said"].clone()).unwrap_or_default() });
                 }
                 Ok(Err(e)) => unsent(&e, &name),
                 Err(_) => Unfound::Silent.about(&name),
@@ -530,7 +549,7 @@ impl Link {
     }
 
     /// A whole answer.
-    async fn whole(&self, method: Method, path: &str, body: Option<Value>) -> Result<Bytes, ApiError> {
+    pub(super) async fn whole(&self, method: Method, path: &str, body: Option<Value>) -> Result<Bytes, ApiError> {
         let mut parts = self.begin(method, path, body, &[]).await?.into_body().into_data_stream();
         let mut all = Vec::new();
         while let Some(part) = self.go_on(&mut parts).await? {
@@ -552,17 +571,14 @@ impl Link {
         serde_json::from_slice(&got).map_err(|e| e.to_string().into())
     }
 
-    /// One request with headers of its own and a small JSON body, answered as `call` does.
-    #[cfg(feature = "android")]
+    /// One request with headers of its own and a JSON body, answered as `call` does.
     pub(crate) async fn ask_with(&self, method: Method, path: &str, headers: &[(&'static str, String)], body: Value) -> Result<(StatusCode, Value), ApiError> {
-        self.sent(method, path, headers, Body::from(body.to_string()), HELLO).await
+        self.sent(method, path, headers, Body::from(body.to_string()), ADDING).await
     }
 
     /// One request, with a piece of a file as its body, whose `sent` hears how much of it has left. Answers also what was refused; only a lost way there is an error, and the next request looks for a new one.
-    #[cfg(feature = "android")]
-    pub(crate) async fn call(&self, method: Method, path: &str, headers: &[(&'static str, String)], piece: Option<(&Piece, &(dyn Fn(u64) + Sync))>) -> Result<(StatusCode, Value), ApiError> {
-        let Some((piece, sent)) = piece else { return self.sent(method, path, headers, Body::empty(), ADDING).await };
-        let bytes = piece.read().await.map_err(|e| format!("{} can't be read: {e}", piece.path.display()))?;
+    pub(crate) async fn call(&self, method: Method, path: &str, headers: &[(&'static str, String)], piece: Option<(Bytes, &(dyn Fn(u64) + Sync))>) -> Result<(StatusCode, Value), ApiError> {
+        let Some((bytes, sent)) = piece else { return self.sent(method, path, headers, Body::empty(), ADDING).await };
         let (all, gone) = (bytes.len(), Arc::new(AtomicUsize::new(0)));
         let counted = gone.clone();
         let parts = futures_util::stream::unfold(0, move |at| {
@@ -591,11 +607,10 @@ impl Link {
         }
     }
 
-    #[cfg(feature = "android")]
     async fn sent(&self, method: Method, path: &str, headers: &[(&'static str, String)], body: Body, wait: Duration) -> Result<(StatusCode, Value), ApiError> {
-        let (name, token) = (self.name(), self.computer.lock().token.clone());
+        let name = self.name();
         let at = self.reach().await?;
-        let mut req = Request::builder().method(method).uri(format!("{at}{PREFIX}{path}")).header(header::AUTHORIZATION, format!("Bearer {token}"));
+        let mut req = self.request(&at, method, path);
         for (k, v) in headers {
             req = req.header(*k, v);
         }
@@ -619,9 +634,9 @@ impl Link {
 
     /// Saves the file at `path` in `folder`, under the name it has there or the next free one.
     pub(crate) async fn save(&self, path: &str, folder: &std::path::Path) -> Result<(), ApiError> {
-        let (name, token) = (self.name(), self.computer.lock().token.clone());
+        let name = self.name();
         let at = self.reach().await?;
-        let req = Request::builder().uri(format!("{at}{PREFIX}{path}")).header(header::AUTHORIZATION, format!("Bearer {token}")).body(Body::empty()).map_err(|e| e.to_string())?;
+        let req = self.request(&at, Method::GET, path).body(Body::empty()).map_err(|e| e.to_string())?;
         let res = self.client.request(req).await.map_err(|e| {
             self.lost(&at);
             unsent(&e, &name)
@@ -658,26 +673,6 @@ impl Link {
     /// Signs this computer out there.
     pub(crate) async fn leave(&self) -> Result<(), ApiError> {
         self.ask(Method::POST, "/leave", None).await.map(|_| ())
-    }
-}
-
-/// The bytes of a file from `from` up to `to`.
-#[cfg(feature = "android")]
-pub(crate) struct Piece {
-    pub(crate) path: PathBuf,
-    pub(crate) from: u64,
-    pub(crate) to: u64,
-}
-
-#[cfg(feature = "android")]
-impl Piece {
-    async fn read(&self) -> std::io::Result<Bytes> {
-        use tokio::io::{AsyncReadExt, AsyncSeekExt};
-        let mut f = tokio::fs::File::open(&self.path).await?;
-        f.seek(SeekFrom::Start(self.from)).await?;
-        let mut bytes = vec![0; (self.to - self.from) as usize];
-        f.read_exact(&mut bytes).await?;
-        Ok(bytes.into())
     }
 }
 
@@ -746,8 +741,9 @@ pub(crate) fn met(given: &str) -> Result<Met, ApiError> {
 /// The certificate at an address, for the person to compare with what that computer shows.
 async fn certificate_at(address: &str) -> Option<String> {
     let to: Uri = address.parse().ok()?;
-    let line = Connector::new(tls::knowing(None)).call(to).await.ok()?;
-    let certificate = line.0.inner().get_ref().1.peer_certificates()?.first()?.to_vec();
+    let tcp = Connector::new(None).tcp.call(to).await.ok()?.into_inner();
+    let line = tokio::time::timeout(CONNECT, TlsConnector::from(tls::knowing(None)).connect(ServerName::try_from("curio").ok()?, tcp)).await.ok()?.ok()?;
+    let certificate = line.get_ref().1.peer_certificates()?.first()?.to_vec();
     Some(tls::fingerprint(&certificate))
 }
 

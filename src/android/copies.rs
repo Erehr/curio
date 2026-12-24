@@ -10,6 +10,7 @@ use tauri::{Emitter, Manager};
 
 use crate::android::App;
 use crate::core::api::ApiError;
+use crate::core::remote::carrier;
 use crate::core::remote::copies::Asked;
 use crate::core::remote::keeper::Keeper;
 use crate::core::remote::kept::Chosen;
@@ -23,7 +24,7 @@ static KEEPER: LazyLock<Keeper> = LazyLock::new(Keeper::default);
 static SHOWN: Mutex<bool> = Mutex::new(false);
 static CHANGED: Condvar = Condvar::new();
 
-/// Keeps the copies for the window, and tells it when one got further.
+/// Keeps the copies for the window, and tells it when one got further. Transfers rest with them.
 pub(super) fn follow(app: &tauri::AppHandle) {
     let app = app.clone();
     let _ = std::thread::Builder::new().name("copies".into()).spawn(move || {
@@ -33,7 +34,9 @@ pub(super) fn follow(app: &tauri::AppHandle) {
                 let mut shown = SHOWN.lock();
                 if !*shown && last.elapsed() > LINGER {
                     KEEPER.rest();
+                    carrier::rest(true);
                     CHANGED.wait_while(&mut shown, |shown| !*shown);
+                    carrier::rest(false);
                 }
                 if *shown {
                     last = Instant::now();

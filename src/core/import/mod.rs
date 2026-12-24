@@ -15,6 +15,7 @@ pub mod downloads;
 pub mod eagle;
 pub mod links;
 pub mod notices;
+pub mod parcels;
 pub mod transfer;
 pub mod uploads;
 
@@ -176,7 +177,8 @@ pub(crate) fn import_one_with_transferred(db: &mut Db, paths: &LibraryPaths, src
 
 /// An item whose id was given out before its file was all here, so an import cut short and run again still makes one item.
 pub(crate) struct Promised<'a> {
-    pub uid: &'a str,
+    /// None for a file that is grouped into such an item.
+    pub uid: Option<&'a str>,
     /// Told the file's place in the store before the file is put there.
     pub going: &'a dyn Fn(&str) -> DbResult<()>,
 }
@@ -236,7 +238,7 @@ fn import_one_inner(db: &mut Db, paths: &LibraryPaths, src: Incoming, name: &str
     }
     .map_err(|e| format!("copy {what}: {e}"))?;
     let mut scanned = probe_managed_file(paths, &dest)?;
-    scanned.uid = promised.map(|p| p.uid.to_string());
+    scanned.uid = promised.and_then(|p| p.uid.map(String::from));
     let id = db.tx(|db| {
         let id = insert_scanned_managed_file(db, root_id, &scanned, source_url, folder)?;
         if let Some(t) = &thumb {
@@ -326,6 +328,11 @@ pub(crate) fn is_default_link_name(name: &str, url: &str) -> bool {
     if rest.is_empty() {
         return true;
     }
+    is_number(rest)
+}
+
+/// Whether the end of a name is one a second file of that name gets, in any of the styles.
+pub(super) fn is_number(rest: &str) -> bool {
     let digits = rest.strip_prefix(" (").and_then(|s| s.strip_suffix(')')).or_else(|| rest.strip_prefix(" #")).or_else(|| rest.strip_prefix(" - "));
     digits.is_some_and(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit()))
 }

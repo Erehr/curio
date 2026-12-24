@@ -6,7 +6,7 @@ import { S } from '../app/state.js'
 import { edit } from '../library/edits.js'
 import { setScope, resetFilters } from '../library/navigation.js'
 import { requestSearch } from '../library/results.js'
-import { ownLibraries } from '../library/lifecycle.js'
+import { toLibraries } from '../library/transfers.js'
 import { toast } from '../app/notify.js'
 import { LOOK_COLORS, colorName } from '../sidebar/sidebar.js'
 import { call, errorText } from '../platform/ipc.js'
@@ -258,20 +258,20 @@ onBeforeUnmount(() => {
 // ---------------------------------------------------------------- groups
 function ctxGroup(e, g) {
   place.value = g.id
+  const copyTo = toLibraries((l) => call('tag_group_items', { id: g.id }).then((ids) => edit.sendTo(l, ids, false), (err) => toast(errorText(err), 'error')))
   groupItems.value = [
     { label: t('tags.view.menu.showItems'), icon: 'photo-search', disabled: !inGroup(g.id).length, command: () => filterItems(inGroup(g.id).map((t) => t.name)) },
     { separator: true },
     { label: t('tags.view.menu.rename'), icon: 'cursor-text', shortcut: 'F2', command: () => (renamingGroup.value = { id: g.id, name: g.name }) },
     { label: t('tags.view.menu.changeIcon'), icon: 'mood-smile', command: () => (S.dialogs.icon = { kind: 'tagGroup', id: g.id, current: g.icon, color: g.color }) },
     { label: t('tags.view.menu.remove'), icon: 'trash', shortcut: 'Delete', command: () => removeGroup(g) },
-    { separator: true, visible: otherLibraries().length > 0 },
-    { label: t('tags.view.menu.copyTo'), icon: 'books', visible: otherLibraries().length > 0, items: otherLibraries().map((l) => ({ label: l.name, icon: 'books', command: () => call('tag_group_items', { id: g.id }).then((ids) => edit.sendTo(l, ids, false), (err) => toast(errorText(err), 'error')) })) },
+    { separator: true, visible: copyTo.length > 0 },
+    { label: t('tags.view.menu.copyTo'), icon: 'books', visible: copyTo.length > 0, items: copyTo },
     { separator: true },
     { dots: LOOK_COLORS.map(([n, c]) => ({ label: colorName(n), color: c, selected: (g.color || null) === c, command: () => edit.tag('group_look', { id: g.id, color: c, name: g.icon }) })) },
   ]
   groupMenu.value.show(e)
 }
-const otherLibraries = () => ownLibraries().filter((x) => !x.current && x.exists)
 function removeGroup(g) {
   S.dialogs.confirm = {
     title: t('tags.view.removeGroup.title', { name: g.name }),

@@ -161,7 +161,9 @@ fn answer(host: &Arc<dyn Holds>, route: &str, v: &Value) -> Value {
             if port.is_none() {
                 *port = service::start(host.clone()).inspect_err(|e| logging::error(&format!("couldn't answer other devices: {e}"))).ok();
             }
-            return json!({ "port": *port });
+            // the one it has open, which may still be another than the one it holds
+            let open = host.session().with_lib(|l| Ok(json!({ "id": l.ctx.library_id, "path": l.paths().root }))).ok();
+            return json!({ "port": *port, "open": open });
         }
         "/release" => {
             let released = host.release();

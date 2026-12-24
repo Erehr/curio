@@ -2,6 +2,7 @@
 
 pub(crate) mod adopt;
 pub(crate) mod away;
+pub(crate) mod carrier;
 pub(crate) mod client;
 pub(crate) mod computers;
 mod conversions;
@@ -14,6 +15,7 @@ pub(crate) mod opened;
 pub(crate) mod outbox;
 mod overlay;
 mod pages;
+mod pushing;
 pub(crate) mod replica;
 pub(crate) mod router;
 #[cfg(feature = "android")]
@@ -22,4 +24,5 @@ pub(crate) mod service;
 pub(crate) mod sharing;
 pub(crate) mod snapshot;
 pub(crate) mod tls;
+mod transfers;
 mod uploads;
