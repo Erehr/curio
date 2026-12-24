@@ -2,4 +2,9 @@
 <resources>
     <string name="app_name" translatable="false">Curio</string>
     <string name="share_failed">Curio couldn\'t copy what was shared</string>
+    <string name="channel_added">Imports</string>
+    <string name="channel_questions">Questions</string>
+    <string name="channel_running">Running in the background</string>
+    <string name="running">Curio is running</string>
+    <string name="running_text">Browser extensions can save to it.</string>
 </resources>

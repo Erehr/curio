@@ -18,6 +18,7 @@ use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use tokio::sync::Notify;
 
 use crate::core::api::ApiError;
+use crate::core::import::notices::{self, Kind, Notice};
 use crate::core::remote::client::{self, Link};
 use crate::core::remote::here::{self, HERE};
 use crate::core::remote::network::{self, Place};
@@ -300,6 +301,7 @@ impl Queue {
         let mut links: Vec<(String, Arc<Link>)> = vec![];
         let mut going = FuturesUnordered::new();
         let mut begun: HashSet<(String, usize)> = HashSet::new();
+        let mut ends: Vec<(Place, String, Option<String>)> = vec![];
         loop {
             let woken = self.wake.notified();
             tokio::pin!(woken);
@@ -321,14 +323,16 @@ impl Queue {
                 begun.insert((job.gift.clone(), job.n));
                 let link = self.link_for(&job, &mut links);
                 going.push(async move {
-                    let end = match link {
-                        Ok((place, link)) => self.bring(&job, &place, &link).await,
-                        Err(e) => End::Failed(json!(e)),
-                    };
-                    (job, end)
+                    match link {
+                        Ok((place, link)) => {
+                            let end = self.bring(&job, &place, &link).await;
+                            (job, Some(place), end)
+                        }
+                        Err(e) => (job, None, End::Failed(json!(e))),
+                    }
                 });
             }
-            let (job, end) = tokio::select! {
+            let (job, place, end) = tokio::select! {
                 Some(done) = going.next() => done,
                 _ = &mut woken => continue,
             };
@@ -336,6 +340,11 @@ impl Queue {
             if !*job.ended.lock() {
                 if let End::Failed(e) = &end {
                     logging::warn(&format!("{} wasn't sent: {}", job.file.name, e["message"].as_str().unwrap_or("")));
+                }
+                match (place, &end) {
+                    (Some(place), End::Added) => ends.push((place, job.file.name.clone(), None)),
+                    (Some(place), End::Failed(e)) => ends.push((place, job.file.name.clone(), Some(e["message"].as_str().unwrap_or_default().into()))),
+                    _ => {}
                 }
                 if let Err(e) = note(&job.gift, job.n, |w| w.ended = Some(end)) {
                     logging::warn(&e);
@@ -346,6 +355,7 @@ impl Queue {
             self.moved();
         }
         self.changed.notify_one();
+        tell_of(ends);
     }
 
     /// The library a file goes to and the way there, one for all files of a computer.
@@ -471,6 +481,25 @@ fn lost_folder(going: &Going) -> Option<Stop> {
     going.folder?;
     let said = Said::new("errors.sending.folder", Value::Null, "The destination folder no longer exists. Try again to add the file to the library's top level.".to_string());
     Some(Stop::Final(ApiError::said("no_folder", said)))
+}
+
+/// Has each library's files that got there and those that didn't told of in a notification. A library kept here tells of what it took in itself.
+fn tell_of(mut ends: Vec<(Place, String, Option<String>)>) {
+    while let Some(place) = ends.first().map(|e| e.0.clone()) {
+        let (these, others): (Vec<_>, Vec<_>) = ends.into_iter().partition(|e| e.0 == place);
+        ends = others;
+        let library = network::load().library(&place).map(|l| l.name.clone()).unwrap_or_default();
+        let (added, failed): (Vec<_>, Vec<_>) = these.into_iter().partition(|e| e.2.is_none());
+        let names: Vec<String> = added.into_iter().map(|e| e.1).collect();
+        let errors: Vec<String> = failed.into_iter().map(|(_, name, e)| format!("{name}: {}", e.unwrap_or_default())).collect();
+        let notice = |kind, items: Vec<String>, errors| Notice { kind, library: library.clone().into(), names: items.clone(), items, folder: None, folder_id: None, errors, of: None, again: vec![] };
+        if !names.is_empty() && place.computer != HERE {
+            notices::post(notice(Kind::Added, names, vec![]));
+        }
+        if !errors.is_empty() {
+            notices::post(notice(Kind::Failed, vec![], errors));
+        }
+    }
 }
 
 /// The files that didn't get there, by `<gift>.<number>`.

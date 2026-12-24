@@ -12,7 +12,7 @@ use serde_json::Value;
 use tauri::Emitter;
 use tokio_util::sync::CancellationToken;
 
-use crate::android::{decoders, host, libraries, APP};
+use crate::android::{api, decoders, host, libraries, notices, APP};
 use crate::core::config::ensure_installation_id;
 use crate::core::model::set_installation_id;
 use crate::core::remote::client;
@@ -27,20 +27,35 @@ fn text(env: &mut JNIEnv, s: &JString) -> String {
     env.get_string(s).map(Into::into).unwrap_or_default()
 }
 
-/// The process began, for its window or for work in the background: where the app may keep its files, and what the person calls this phone.
+/// The process began, for its window or for work in the background: where the app may keep its files, what the person calls this phone, and the languages they read, the best first and with colons between.
 #[no_mangle]
-extern "system" fn Java_io_github_erehr_curio_Native_start(mut env: JNIEnv, _: JClass, files: JString, cache: JString, name: JString) {
+extern "system" fn Java_io_github_erehr_curio_Native_start(mut env: JNIEnv, _: JClass, files: JString, cache: JString, name: JString, languages: JString) {
     std::env::set_var("TMPDIR", text(&mut env, &cache));
     std::env::set_var("COMPUTERNAME", text(&mut env, &name));
+    std::env::set_var("LANGUAGE", text(&mut env, &languages));
     app_dirs::init_at(&PathBuf::from(text(&mut env, &files)));
     logging::init_file(&app_dirs::config_dir().join("curio.log"));
     logging::log_panics();
     rest::unseen();
     set_installation_id(ensure_installation_id());
     decoders::begin(&mut env);
+    notices::begin(&mut env);
     host::begin();
     sending::tidy();
     libraries::tidy();
+    api::claim();
+}
+
+/// Whether Android is to keep the app running while another is used.
+#[no_mangle]
+extern "system" fn Java_io_github_erehr_curio_Native_keeps(_: JNIEnv, _: JClass) -> jboolean {
+    api::on() as jboolean
+}
+
+/// The person tapped the notification with this number.
+#[no_mangle]
+extern "system" fn Java_io_github_erehr_curio_Native_tapped(_: JNIEnv, _: JClass, id: jint) {
+    notices::tapped(id);
 }
 
 #[no_mangle]

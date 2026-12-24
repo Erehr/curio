@@ -40,7 +40,7 @@ object Storage {
     private var seen: String? = null
     private var waiting = false
 
-    /** Whether the window is on show. While it isn't, changes are left until `lookAgain`. */
+    /** Whether the window is on show. While it isn't, and nothing keeps the app running, changes are left until `lookAgain`. */
     @Volatile var shown = false
 
     private fun granted(context: Context, permission: String) = ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
@@ -63,7 +63,7 @@ object Storage {
     fun follow(context: Context) {
         context.contentResolver.registerContentObserver(MediaStore.AUTHORITY_URI, true, object : ContentObserver(work) {
             override fun onChange(self: Boolean) {
-                if (waiting || !shown) return
+                if (waiting || !shown && !KeepService.running) return
                 waiting = true
                 work.postDelayed({
                     waiting = false

@@ -36,6 +36,8 @@ sequenceDiagram
 3. In Curio's pairing dialog, check that the verification code and browser name match the extension.
 4. Choose whether to allow all libraries or specific ones, then click **Allow**.
 
+On an Android phone the API is off until you turn it on. See [Save from a browser on the phone](../libraries/android.md#save-from-a-browser-on-the-phone).
+
 Curio generates a token pinned to the extension's `chrome-extension://` or `moz-extension://` origin with `library.read`, `metadata.read`, `metadata.write`, `organize` and `files.write`. Inspect, rename, narrow or revoke it anytime in **Settings › API**. For manual setup, click **Other ways** in Extension Options and paste a token from **Settings › API**.
 
 ## Destinations

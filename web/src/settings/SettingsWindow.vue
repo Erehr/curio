@@ -8,6 +8,7 @@ import { rem } from '../shared/rem.js'
 import { saveUi, resetSettings, uiFromElsewhere } from '../app/preferences.js'
 import { toast } from '../app/notify.js'
 import { call } from '../platform/ipc.js'
+import { android } from '../platform/webBridge.js'
 import { openLibrary, ownLibraries, refreshLibraries } from '../library/lifecycle.js'
 import { localizePlugins } from '../plugins/pluginText.js'
 import AppIcon from '../shared/AppIcon.vue'
@@ -77,7 +78,7 @@ const NAV_GROUPS = [
   { id: 'preferences', items: [['general', 'settings'], ['notifications', 'bell'], ['appearance', 'palette'], ['layout', 'layout-grid'], ['controls', 'adjustments-horizontal'], ['preview', 'eye'], ['shortcuts', 'command']] },
   { id: 'files', items: [['storage', 'database'], ['backup', 'history'], ['autoimport', 'download'], ['autotransfer', 'transfer'], ['grouping', 'stack-2'], ['fields', 'forms']] },
   { id: 'extensions', items: [['plugins', 'puzzle'], ['sharing', 'devices'], ['api', 'api'], ['mcp', 'plug'], ['about', 'info-circle']] },
-].map((g) => ({ ...g, items: g.items.filter(([id]) => (S.can.manage || !MANAGING.has(id)) && (S.can.files || !COMPUTER.has(id) || (id === 'sharing' && S.can.network)) && (S.can.transfer || id !== 'autotransfer') && !(S.phone && id === 'layout')) })).filter((g) => g.items.length)
+].map((g) => ({ ...g, items: g.items.filter(([id]) => (S.can.manage || !MANAGING.has(id)) && (S.can.files || !COMPUTER.has(id) || (id === 'sharing' && S.can.network) || (id === 'api' && android)) && (S.can.transfer || id !== 'autotransfer') && !(S.phone && id === 'layout')) })).filter((g) => g.items.length)
 const PAGE_IDS = NAV_GROUPS.flatMap((g) => g.items.map((n) => n[0]))
 const label = (id) => (PAGE_IDS.includes(id) ? t(`settings.pages.${id}`) : '')
 const groupVisible = (g) => !searching.value || g.items.some((n) => hits.value[n[0]])

@@ -43,6 +43,7 @@ pub(super) async fn shared_send(app: tauri::AppHandle, id: String, library: Path
     let place = Place::of(&library).or_else(|| load_config().library_ids.get(&library).map(|own| Place::new(HERE, own))).ok_or(network::GONE)?;
     sending::send(&id, &place, folder, opened, on_clash)?;
     go_on_later(&app);
+    phone::tell(&app, "notices", json!({}));
     Ok(())
 }
 

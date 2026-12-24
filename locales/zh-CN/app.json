@@ -292,6 +292,7 @@
         "servedHere": "此窗口",
         "servedElsewhere": "其他窗口或程序",
         "local": "仅通过本机（127.0.0.1）访问。每次请求都需要下方的令牌。",
+        "phone": "此手机上的浏览器扩展可以保存到 Curio。使用其他应用时 Curio 会继续运行，Android 会为此显示一条通知。",
         "browserStartHint": "curio:// 链接会在系统托盘中启动 Curio",
         "browserStartHintMac": "curio:// 链接会在菜单栏中启动 Curio",
         "browserStart": "从浏览器打开",

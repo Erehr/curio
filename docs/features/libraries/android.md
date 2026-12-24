@@ -43,7 +43,7 @@ With access to selected photos only, Curio shows just those. **Settings › Stor
 
 Curio picks up photos taken, edited, renamed, moved or deleted in other apps while it is open and when it starts. If you revoke the permission, the location goes offline. Its assets keep their tags and folders until access is granted again.
 
-Curio does nothing in the background. An import, a scan or a move that isn't done when you leave the app stops after the file it is at and goes on when you are back. Only what you shared with Curio from other apps is still added or sent.
+Curio stops working soon after you leave the app. An import, a scan or a move that isn't done then stops after the file it is at and goes on when you are back. Only what you shared with Curio from other apps is still added or sent. With [the API on](#save-from-a-browser-on-the-phone) Curio keeps running, and imports, scans and moves go on too.
 
 ### Import new files automatically
 
@@ -122,6 +122,22 @@ The app copies the files first, so the other app can be closed and the originals
 A notice shows the progress. If the computer is off or the phone isn't at home, the files wait and go on by themselves, also after the app was closed or the phone was restarted. Android decides when an app may work in the background, which can take some minutes, longer while battery saver is on. Opening the app goes on at once.
 
 A shared link is saved as a link in the open library.
+
+## Save from a browser on the phone
+
+Browsers that take extensions on Android, such as Quetta, can use [Send to Curio](../import/browser.md).
+
+1. In Curio turn on **Settings › API › Enable API** and allow notifications.
+2. Install the extension in the browser, open its options and choose **Connect**.
+3. Tap the notification with the extension's code. Curio asks whether it may connect.
+
+Curio then keeps running while you use other apps, for which Android shows a notification. If Android still ends it, open Curio again. Some phones have a battery setting that lets an app run without limits.
+
+It saves to the libraries on the phone. To save to a computer's library, choose **Share** in the browser, then **Curio**, or let [Auto-Transfer](auto-transfer.md) move new assets there.
+
+## Notifications
+
+While Curio isn't on the screen, Android shows what was added or couldn't be: files sent from other apps, assets saved by the browser extension and Auto-Import. Tap a notification to see the assets. **Settings › Notifications › Import notifications** turns them off or limits them to failures. The settings Android has for the app also have the sound and how each kind is shown.
 
 ## Limits
 

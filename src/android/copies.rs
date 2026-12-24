@@ -23,9 +23,9 @@ static KEEPER: LazyLock<Keeper> = LazyLock::new(Keeper::default);
 pub(super) fn follow(app: &tauri::AppHandle) {
     let app = app.clone();
     let _ = std::thread::Builder::new().name("copies".into()).spawn(move || loop {
-        if rest::resting() {
+        if rest::out_of_sight() {
             KEEPER.rest();
-            rest::wait(|| false);
+            rest::wait_for_sight();
         }
         KEEPER.keep();
         if KEEPER.got_further() {

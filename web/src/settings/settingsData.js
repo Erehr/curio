@@ -5,6 +5,7 @@ import { flushWith, saveUi } from '../app/preferences.js'
 import { refreshTheme } from '../app/appearance.js'
 import { run, toast } from '../app/notify.js'
 import { call, errorText } from '../platform/ipc.js'
+import { android } from '../platform/webBridge.js'
 
 const KEY = Symbol('settings')
 const SAVE_SOON_MS = 250
@@ -67,7 +68,7 @@ export function provideSettingsData() {
     }
   }
   watch(() => [S.dialogs.prefs, S.dialogs.prefsTab, searching.value], async () => {
-    if (S.can.files && S.dialogs.prefs && ['general', 'developer', 'about', 'preview', 'sharing', 'api', 'mcp'].some(shown)) appCfg.value = await call('app_config', { set: null }).catch(() => null)
+    if ((S.can.files ? ['general', 'developer', 'about', 'preview', 'sharing', 'api', 'mcp'] : android ? ['api'] : []).some(shown) && S.dialogs.prefs) appCfg.value = await call('app_config', { set: null }).catch(() => null)
   }, { immediate: true })
   const data = { plugins, libSettings, appCfg, loadLib, saveLib, saveLibSoon, setCfg, refreshes, resets, query, searching, words, shown }
   provide(KEY, data)

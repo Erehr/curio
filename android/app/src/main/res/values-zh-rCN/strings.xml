@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="share_failed">Curio 无法复制分享的内容</string>
+    <string name="channel_added">导入</string>
+    <string name="channel_questions">提问</string>
+    <string name="channel_running">后台运行</string>
+    <string name="running">Curio 正在运行</string>
+    <string name="running_text">浏览器扩展可以保存到 Curio。</string>
 </resources>

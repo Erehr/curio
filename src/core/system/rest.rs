@@ -1,4 +1,4 @@
-//! Whether the app may work now. On a phone it works while it is on show and no longer: out of sight, what is under way ends its step and waits until the app is back, which `src/android/native.rs` tells. A program on a computer never rests.
+//! Whether the app may work now. On a phone it works while it is on show and no longer: out of sight, what is under way ends its step and waits until the app is back, which `src/android/native.rs` tells. The API there keeps it at work, but for what asks other computers by itself. A program on a computer never rests.
 
 use std::time::{Duration, Instant};
 
@@ -14,15 +14,21 @@ struct Now {
     shown: u64,
     /// How many are sending files the person shared with the app.
     sending: usize,
+    /// Android keeps the app running, so it works out of sight too.
+    kept: bool,
 }
 
 impl Now {
-    fn rests(&self) -> bool {
+    fn out_of_sight(&self) -> bool {
         self.rests_from.is_some_and(|from| from <= Instant::now())
+    }
+
+    fn rests(&self) -> bool {
+        !self.kept && self.out_of_sight()
     }
 }
 
-static NOW: Mutex<Now> = Mutex::new(Now { rests_from: None, shown: 0, sending: 0 });
+static NOW: Mutex<Now> = Mutex::new(Now { rests_from: None, shown: 0, sending: 0, kept: false });
 static CHANGED: Condvar = Condvar::new();
 
 /// The app is on show, or no longer.
@@ -43,8 +49,31 @@ pub fn unseen() {
     NOW.lock().rests_from = Some(Instant::now());
 }
 
+/// Android keeps the app running from now on, or no longer.
+pub fn keep(on: bool) {
+    NOW.lock().kept = on;
+    CHANGED.notify_all();
+}
+
 pub fn resting() -> bool {
     NOW.lock().rests()
+}
+
+pub fn on_show() -> bool {
+    NOW.lock().rests_from.is_none()
+}
+
+/// Whether the app wasn't on show for a while, when it asks other computers nothing by itself.
+pub fn out_of_sight() -> bool {
+    NOW.lock().out_of_sight()
+}
+
+/// Stands still until the app is on show.
+pub fn wait_for_sight() {
+    let mut now = NOW.lock();
+    while now.out_of_sight() {
+        CHANGED.wait(&mut now);
+    }
 }
 
 /// Held while files the person shared are sent, the one thing that goes on out of sight.

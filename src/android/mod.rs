@@ -1,10 +1,13 @@
 //! The app for Android (feature `android`, built by `app/android/`): one window, on a library kept on the phone (`host`) or on another computer. The page is the one a browser gets and asks through the door of `core::remote::client`, which answers from a library's copy here where there is one. What only Android can do is Kotlin, reached through `phone::Phone`.
 
+mod api;
 mod copies;
 mod decoders;
 mod host;
+mod kotlin;
 mod libraries;
 mod native;
+mod notices;
 mod phone;
 mod shares;
 mod storage;
@@ -52,8 +55,9 @@ impl App {
         if place.computer == HERE { host::path_of(&place.library) } else { Some(place.folder()) }
     }
 
-    /// The page for what is open.
+    /// The page for what is open. The window goes to it, so the one on show answers nothing more.
     fn page(&self) -> String {
+        api::page_leaves();
         self.open.lock().as_ref().map_or("index.html".into(), |p| self.door.page(p))
     }
 
@@ -147,6 +151,10 @@ fn run() {
             libraries::open_library_folder,
             libraries::backup_restore,
             libraries::api,
+            api::app_config,
+            api::api_token_op,
+            api::api_window_ready,
+            api::api_window_reply,
             libraries::owner,
             libraries::network_libraries,
             libraries::network_op,

@@ -14,7 +14,11 @@
     "notAdded": "Not added",
     "notAddedCount": "Not added: {count}",
     "keepBoth": "Keep both",
-    "retry": "Retry"
+    "retry": "Retry",
+    "pair": "{name} wants to connect",
+    "pairCode": "Code {code}. Tap to allow or deny.",
+    "question": "Curio has a question",
+    "questionHint": "Tap to answer."
   },
   "dialog": {
     "libraryFolder": "Choose the folder that will hold {folder}",

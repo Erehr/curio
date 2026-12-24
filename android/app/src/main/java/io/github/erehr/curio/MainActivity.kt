@@ -32,7 +32,7 @@ class MainActivity : TauriActivity() {
             WindowInsetsCompat.CONSUMED
         }
         // an activity made anew, or brought back from the list of recent apps, has its old intent again
-        if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) Shares.receive(this, intent)
+        if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) receive(intent)
     }
 
     /** White until its page is drawn, if it weren't seen through. */
@@ -40,13 +40,19 @@ class MainActivity : TauriActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        receive(intent)
+    }
+
+    private fun receive(intent: Intent) {
         Shares.receive(this, intent)
+        Notices.tapped(intent)
     }
 
     override fun onStart() {
         super.onStart()
         Storage.shown = true
         Native.shown(true)
+        KeepService.follow(this)
     }
 
     override fun onStop() {

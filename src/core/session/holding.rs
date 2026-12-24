@@ -8,9 +8,9 @@ use parking_lot::Mutex;
 
 use crate::core::api::{self, events::Hub as Events, Activity};
 use crate::core::config::{load_config_pruned, plugin_dirs};
-use crate::core::import::downloads;
+use crate::core::import::{downloads, notices};
 use crate::core::library::instance::{self, Acquired, Holder, InstanceLock};
-use crate::core::library::{control, Library};
+use crate::core::library::{control, LibEvent, Library};
 use crate::core::model::now_ms;
 use crate::core::remote::feed::Feed;
 use crate::core::session::events::ToWindow;
@@ -69,13 +69,18 @@ impl Holding {
         library.downloads(&data_dir(), Some(self.events.clone()));
         let (rx, id) = (library.subscribe(), library.ctx.library_id.clone());
         *self.session.lib.lock() = Some(library);
-        let (events, names, windows) = (self.events.clone(), self.clone(), self.clone());
+        let (events, names, windows, told, root) = (self.events.clone(), self.clone(), self.clone(), self.clone(), path.to_path_buf());
         let mut to_window = ToWindow::new(move |event| windows.feed.tell(&event));
         std::thread::Builder::new()
             .name("event-forward".into())
             .spawn(move || {
                 api::events::relay(rx, events, id, move |ids| names.session.read(|db| db.uids(ids)).unwrap_or_default(), |ev| {
                     to_window.hear(ev, |_| None);
+                    if let (Some(LibEvent::Changed(c)), true) = (ev, notices::heard()) {
+                        if let Ok(Some(n)) = told.session.read(|db| Ok(notices::of_added(db, &root, c))) {
+                            notices::post(n);
+                        }
+                    }
                     true
                 })
             })

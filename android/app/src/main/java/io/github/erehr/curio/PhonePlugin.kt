@@ -88,6 +88,20 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
         invoke.shown { main.fullscreen(args.on) }
     }
 
+    /** The API was turned on or off (`app/src/android/api.rs`). */
+    @Command
+    fun keep(invoke: Invoke) = activity.runOnUiThread {
+        val follow = {
+            KeepService.follow(activity)
+            invoke.resolve()
+        }
+        if (Native.keeps()) Notices.ask(main, follow) else follow()
+    }
+
+    /** Something begins that may end while the app isn't on show. */
+    @Command
+    fun notices(invoke: Invoke) = activity.runOnUiThread { Notices.ask(main) { invoke.resolve() } }
+
     @Command
     fun localNetwork(invoke: Invoke) {
         val args = invoke.parseArgs(AskArgs::class.java)

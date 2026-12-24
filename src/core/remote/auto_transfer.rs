@@ -420,7 +420,7 @@ pub(crate) fn go_on() {
         *engine = lock.map(|lock| Engine { _lock: lock, live: HashMap::new(), unread: None });
     }
     let Some(engine) = engine.as_mut() else { return };
-    if rest::resting() {
+    if rest::out_of_sight() {
         return;
     }
     let entries = match load() {

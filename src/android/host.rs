@@ -118,6 +118,11 @@ pub(super) fn at(path: &Path) -> Option<Arc<Host>> {
     OPEN.lock().iter().find(|o| o.path == path).map(|o| o.host.clone())
 }
 
+/// The library the page is on, if it is one kept here and open.
+pub(super) fn on_show() -> Option<PathBuf> {
+    SHOWN.lock().clone().filter(|p| at(p).is_some())
+}
+
 /// The host of the library on show, opened again if it was closed for a moment, or one without a library while there is none or its folder is being worked on.
 pub(super) fn shown() -> Arc<Host> {
     let path = SHOWN.lock().clone();
@@ -150,6 +155,7 @@ pub(super) fn open(path: &Path) -> Result<String, ApiError> {
     })?;
     let host = Arc::new(Host(held));
     let inside = Arc::new(Inside::new(host.clone()));
+    crate::android::api::follow(&host.0.events);
     OPEN.lock().push(Open { id: id.clone(), path: path.to_path_buf(), host, inside });
     if !shown {
         let path = path.to_path_buf();

@@ -24,6 +24,9 @@ object Shares {
     /** Before the address, which alone would open the browser. */
     private const val LINK = "curio:"
 
+    /** With which a browser's extension begins the app, and nothing more. */
+    private const val BEGIN = "//open"
+
     /** One at a time, so a second share doesn't slow the first one down. */
     private val copying = Executors.newSingleThreadExecutor()
 
@@ -37,7 +40,7 @@ object Shares {
             // an app that names one of Curio's own files would get it back out of the library
             .filter { it.scheme == "content" && it.authority?.startsWith(activity.packageName) != true }
         val text = (if (intent.action == Intent.ACTION_VIEW) intent.dataString?.removePrefix(LINK) else intent.getStringExtra(Intent.EXTRA_TEXT))?.trim().orEmpty()
-        if (streams.isEmpty() && text.isEmpty()) return
+        if (streams.isEmpty() && (text.isEmpty() || intent.action == Intent.ACTION_VIEW && text.startsWith(BEGIN))) return
         val context = activity.applicationContext
         copying.execute {
             try {

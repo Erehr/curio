@@ -11,7 +11,8 @@ class CurioApp : Application() {
         // the decoders' process has no need of the engine
         if (getProcessName() != packageName) return
         Decoders.begin(this)
-        Native.start(filesDir.path, cacheDir.path, Settings.Global.getString(contentResolver, Settings.Global.DEVICE_NAME) ?: Build.MODEL)
+        Notices.begin(this)
+        Native.start(filesDir.path, cacheDir.path, Settings.Global.getString(contentResolver, Settings.Global.DEVICE_NAME) ?: Build.MODEL, resources.configuration.locales.toLanguageTags().replace(',', ':'))
         LocalNetwork.tell(this)
         Metered.follow(this)
         Storage.tell(this)

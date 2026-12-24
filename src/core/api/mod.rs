@@ -308,6 +308,14 @@ pub trait Host: Send + Sync {
     fn library(&self) -> Option<PathBuf>;
     /// This process's control channel and focus times.
     fn me(&self) -> Holder;
+    /// How this process holds a library, if it does. The app for Android may hold several at once.
+    fn holding(&self, library: &Path) -> Option<Holder> {
+        self.library().filter(|mine| same_path(mine, library)).map(|_| self.me())
+    }
+    /// The host of another library in this same process, opened for the call; `None` where each process holds one library.
+    fn beside(&self, _library: &Path) -> Option<Result<Arc<dyn Host>, ApiError>> {
+        None
+    }
     /// Runs `f` on a read connection to this process's library.
     fn read(&self, f: &mut dyn FnMut(&Db)) -> Result<(), String>;
     /// Runs `f` with this process's open library.
@@ -581,15 +589,7 @@ fn resolve(list: &[KnownLibrary], wanted: &str) -> Result<KnownLibrary, ApiError
 
 /// Who holds each open library, this process included.
 fn holders(host: &dyn Host, list: &[KnownLibrary]) -> Vec<(KnownLibrary, Holder)> {
-    let mine = host.library();
-    list.iter()
-        .filter_map(|l| {
-            if mine.as_deref().is_some_and(|m| same_path(m, &l.path)) {
-                return Some((l.clone(), host.me()));
-            }
-            instance::holder(&l.path).filter(|h| h.port != 0).map(|h| (l.clone(), h))
-        })
-        .collect()
+    list.iter().filter_map(|l| host.holding(&l.path).or_else(|| instance::holder(&l.path).filter(|h| h.port != 0)).map(|h| (l.clone(), h))).collect()
 }
 
 /// The library of the most recently focused window, else of the window opened last, else of a background holder, else the one last open in a window.
@@ -670,6 +670,11 @@ pub fn handle(host: &dyn Host, caller: &Caller, op: &str, mut args: Value) -> Ap
     if host.library().as_deref().is_some_and(|m| same_path(m, &target.path)) {
         return (o.run)(&Ctx { host, caller, entry: None }, args);
     }
+    if let Some(there) = host.beside(&target.path) {
+        let there = there?;
+        let _answering = there.activity().map(Activity::begin);
+        return (o.run)(&Ctx { host: &*there, caller, entry: None }, args);
+    }
     let name = instance::library_name(&target.path);
     for again in [false, true] {
         let h = holder_of(host, &target.path)?;
@@ -689,8 +694,7 @@ pub fn handle(host: &dyn Host, caller: &Caller, op: &str, mut args: Value) -> Ap
 /// `job.get` and `job.list` for a caller outside Curio's windows: each process keeps the jobs of the library it holds, so the ones holding the libraries the caller may reach are asked too.
 fn jobs_anywhere(host: &dyn Host, caller: &Caller, o: &Op, args: Value) -> ApiResult {
     let list = known(host, &host.config());
-    let mine = host.library();
-    let is_mine = |l: &KnownLibrary| mine.as_deref().is_some_and(|m| same_path(m, &l.path));
+    let is_mine = |l: &KnownLibrary| host.holding(&l.path).is_some();
     let open = holders(host, &list);
     let reaches_mine = caller.libraries.is_empty() || open.iter().any(|(l, _)| is_mine(l) && may_reach(caller, l).is_ok());
     let ran = (o.run)(&Ctx { host, caller, entry: None }, args.clone());

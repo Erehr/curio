@@ -292,6 +292,7 @@
         "servedHere": "this window",
         "servedElsewhere": "another window or program",
         "local": "Local only (127.0.0.1). Every call needs a token below.",
+        "phone": "Browser extensions on this phone can save to Curio. It keeps running while you use other apps, and Android shows a notification for it.",
         "browserStartHint": "curio:// links start Curio in the tray",
         "browserStartHintMac": "curio:// links start Curio in the menu bar",
         "browserStart": "Open from the browser",

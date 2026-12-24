@@ -5,7 +5,7 @@ import { openedAs } from '../platform/webBridge.js'
 import { S } from '../app/state.js'
 import { run, toast } from '../app/notify.js'
 import { t } from '../shared/i18n.js'
-import { folderShown, refreshLibraries, saveLinks } from './lifecycle.js'
+import { folderShown, openLibrary, refreshLibraries, saveLinks } from './lifecycle.js'
 import { remember } from './edits.js'
 import { askClash, queued, takeQueued } from './uploads.js'
 
@@ -85,7 +85,7 @@ const invited = (given) => given && (S.dialogs.network = { given })
 
 /** Listens to the app's shell, then takes what came before this page did. */
 export async function followPhone() {
-  await Promise.all([on('invited', invited), on('shared', readShares), on('sending', takeQueued), on('event', (e) => e.name === 'library.listChanged' && refreshLibraries())])
+  await Promise.all([on('invited', invited), on('open', openLibrary), on('shared', readShares), on('sending', takeQueued), on('event', (e) => e.name === 'library.listChanged' && refreshLibraries())])
   S.startup = await call('startup')
   // told once, so the page asks for it whether or not a library opens
   invited(S.startup.invited)

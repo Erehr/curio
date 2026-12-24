@@ -14,7 +14,11 @@
     "notAdded": "未添加",
     "notAddedCount": "未添加：{count}",
     "keepBoth": "两者都保留",
-    "retry": "重试"
+    "retry": "重试",
+    "pair": "{name} 请求连接",
+    "pairCode": "代码 {code}。点按以允许或拒绝。",
+    "question": "Curio 需要你确认",
+    "questionHint": "点按以回答。"
   },
   "dialog": {
     "libraryFolder": "选择用于保存 {folder} 的文件夹",

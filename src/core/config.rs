@@ -31,6 +31,9 @@ pub(crate) struct AppConfig {
     /// The API for scripts and extensions (on by default; every call needs a token)
     #[serde(default = "yes")]
     pub(crate) api_enabled: bool,
+    /// The same in the app for Android (off by default), which stays running for it with a notification
+    #[serde(default)]
+    pub(crate) api_on_phone: bool,
     #[serde(default, alias = "mcp_port")]
     pub(crate) api_port: Option<u16>,
     #[serde(default)]
@@ -86,6 +89,7 @@ impl Default for AppConfig {
             theme_file_adopted: false,
             gpu: true,
             api_enabled: true,
+            api_on_phone: false,
             api_port: None,
             api_tokens: Vec::new(),
             mcp_enabled: false,
@@ -271,6 +275,7 @@ fn parse_config(text: &str) -> Result<AppConfig, String> {
     take(&mut map, &mut c.raw_fallbacks, "theme_file_adopted", &mut c.theme_file_adopted);
     take(&mut map, &mut c.raw_fallbacks, "gpu", &mut c.gpu);
     take(&mut map, &mut c.raw_fallbacks, "api_enabled", &mut c.api_enabled);
+    take(&mut map, &mut c.raw_fallbacks, "api_on_phone", &mut c.api_on_phone);
     if map.contains_key("api_port") {
         take(&mut map, &mut c.raw_fallbacks, "api_port", &mut c.api_port);
     } else if map.contains_key("mcp_port") {

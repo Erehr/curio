@@ -6,7 +6,13 @@ object Native {
         System.loadLibrary("curio")
     }
 
-    @JvmStatic external fun start(files: String, cache: String, name: String)
+    @JvmStatic external fun start(files: String, cache: String, name: String, languages: String)
+
+    /** Whether the app is to be kept running while another is used. */
+    @JvmStatic external fun keeps(): Boolean
+
+    /** The person tapped the notification with this number. */
+    @JvmStatic external fun tapped(id: Int)
 
     /** Whether Android lets the app on the local network now. */
     @JvmStatic external fun localNetwork(allowed: Boolean)

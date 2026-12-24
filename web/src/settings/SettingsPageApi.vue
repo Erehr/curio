@@ -10,6 +10,7 @@ import Message from 'openvue/message'
 import { S } from '../app/state.js'
 import { toast } from '../app/notify.js'
 import { call, errorText } from '../platform/ipc.js'
+import { android } from '../platform/webBridge.js'
 import { copyText } from '../platform/clipboard.js'
 import AppIcon from '../shared/AppIcon.vue'
 import { useSettingsData } from './settingsData.js'
@@ -88,7 +89,7 @@ async function copyAs(text, msg) {
         <div class="s-row">
           <div class="s-meta">
             <span class="s-label">{{ $t('settings.api.service.enable') }}</span>
-            <span class="s-desc">{{ $t('settings.api.service.local') }}</span>
+            <span class="s-desc">{{ android ? $t('settings.api.service.phone') : $t('settings.api.service.local') }}</span>
           </div>
           <div class="s-ctrl"><ToggleSwitch :modelValue="appCfg.apiEnabled" :aria-label="$t('settings.api.service.enable')" @update:modelValue="(v) => setCfg({ apiEnabled: v })" /></div>
         </div>
@@ -96,7 +97,7 @@ async function copyAs(text, msg) {
           <div class="s-meta">
             <span class="s-label">
               <span>{{ $t('settings.api.service.endpoint') }}</span>
-              <Tag :severity="appCfg.apiServing ? 'success' : 'secondary'" :value="appCfg.apiServing ? $t('settings.api.service.servedHere') : $t('settings.api.service.servedElsewhere')" />
+              <Tag v-if="!android" :severity="appCfg.apiServing ? 'success' : 'secondary'" :value="appCfg.apiServing ? $t('settings.api.service.servedHere') : $t('settings.api.service.servedElsewhere')" />
             </span>
           </div>
           <div class="s-ctrl w-lg">
@@ -110,7 +111,7 @@ async function copyAs(text, msg) {
           <div class="s-meta"><span class="s-label">{{ $t('settings.api.service.port') }}</span></div>
           <div class="s-ctrl w-sm"><InputText :key="portAnswers" :modelValue="String(appCfg.apiPort)" class="s-mono" @change="(e) => setCfg({ apiPort: Number(e.target.value) || 41733 }).then(() => portAnswers++)" /></div>
         </div>
-        <div class="s-row">
+        <div v-if="!android" class="s-row">
           <div class="s-meta">
             <span class="s-label">{{ $t('settings.api.service.browserStart') }}</span>
             <span class="s-desc">{{ appCfg.browserStartAllowed ? (MAC ? $t('settings.api.service.browserStartHintMac') : $t('settings.api.service.browserStartHint')) : $t('settings.api.service.browserStartOff') }}</span>
