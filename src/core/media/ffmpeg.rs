@@ -203,21 +203,29 @@ pub fn video_frame(src: &Path, out: &Path, max: u32, at: Option<f64>) -> Result<
 /// Decode any still image ffmpeg understands (AVIF, JPEG XL, HEIC tiles, PSD, EXR …) to PNG.
 pub fn image_to_png(src: &Path, out: &Path, max: u32) -> Result<(), String> {
     let ff = ffmpeg().ok_or("ffmpeg is not available")?;
-    let run = |how: &[&str]| {
+    let fit = format!("scale=w='min({max},iw)':h='min({max},ih)':force_original_aspect_ratio=decrease");
+    let run = |how: &[&str], drawn: &[&str]| {
         let mut args: Vec<String> = ["-y", "-v", "error"].iter().chain(how).map(|s| s.to_string()).collect();
         args.extend(input(src));
-        args.extend(["-frames:v".into(), "1".into(), "-vf".into(), format!("scale=w='min({max},iw)':h='min({max},ih)':force_original_aspect_ratio=decrease"), out.to_string_lossy().to_string()]);
+        args.extend(["-frames:v", "1"].iter().chain(drawn).map(|s| s.to_string()));
+        args.push(out.to_string_lossy().to_string());
         process::run(&ff.to_string_lossy(), &args, None, Duration::from_secs(60))
     };
+    let worked = |r: &Result<process::ProcOutput, String>| r.as_ref().is_ok_and(|r| r.status == Some(0)) && out.exists();
     // `%03d` in a picture's name stands for a series of pictures to FFmpeg, unless told otherwise
-    if src.file_name().is_some_and(|n| n.to_string_lossy().contains('%')) && run(&["-f", "image2", "-pattern_type", "none"]).is_ok_and(|r| r.status == Some(0)) && out.exists() {
+    if src.file_name().is_some_and(|n| n.to_string_lossy().contains('%')) && worked(&run(&["-f", "image2", "-pattern_type", "none"], &["-vf", &fit])) {
         return Ok(());
     }
-    let r = run(&[])?;
-    if r.status == Some(0) && out.exists() {
+    // phones write a photo as tiles, which FFmpeg puts together only for a filter that names them
+    let tiles = src.extension().is_some_and(|e| ["heic", "heif", "hif", "avif"].iter().any(|t| e.eq_ignore_ascii_case(t)));
+    if tiles && worked(&run(&[], &["-filter_complex", &format!("[0:g:0]{fit}[whole]"), "-map", "[whole]"])) {
+        return Ok(());
+    }
+    let r = run(&[], &["-vf", &fit]);
+    if worked(&r) {
         Ok(())
     } else {
-        Err(r.stderr.trim().lines().last().unwrap_or("ffmpeg could not decode the image").to_string())
+        Err(r?.stderr.trim().lines().last().unwrap_or("ffmpeg could not decode the image").to_string())
     }
 }
 
