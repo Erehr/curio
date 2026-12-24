@@ -190,13 +190,16 @@ pub(super) fn note(place: &Place, db: &Db, id: i64, current: i64, change: Change
     let mut c = open(place, true)?.ok_or("The change couldn't be kept")?;
     let tx = c.transaction_with_behavior(TransactionBehavior::Immediate).map_err(e)?;
     let mut now = Read::of(db, id)?;
+    let theirs = reading::at(&now.record);
     let before = readings(&tx, &uid, current).map_err(e)?;
     before.iter().for_each(|(.., r)| now.with(r));
     let (seq, mut r) = before.into_iter().rev().find(|(_, sent, _)| !sent).map(|(seq, _, r)| (Some(seq), r)).unwrap_or_else(|| (None, Reading { before: now.status.clone(), ..Default::default() }));
     let newer = matches!(&change, Change::Fields(f) if f.contains_key(reading::STATUS) || f.contains_key(reading::PROGRESS));
     match change {
         Change::Record(new) => {
-            r.placed |= new["at"].as_i64() > now.record["at"].as_i64();
+            if reading::at(new) > reading::at(&now.record) {
+                (r.placed, r.saw) = (true, theirs);
+            }
             r.record = Some(reading::join(&now.record, new));
         }
         Change::Fields(fields) => {
@@ -219,6 +222,9 @@ pub(super) fn note(place: &Place, db: &Db, id: i64, current: i64, change: Change
                 r.not_days.extend(gone);
             }
         }
+    }
+    if newer {
+        r.saw = theirs;
     }
     let (id, value) = (uuid::Uuid::new_v4().simple().to_string(), json!(r).to_string());
     // what is being sent now keeps its name there, so this is sent after it

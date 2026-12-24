@@ -28,7 +28,7 @@ pub(crate) const PROGRESS: &str = "read_progress";
 pub(crate) const DATES: &str = "read_date";
 
 /// The time of the record's place.
-fn at(record: &Value) -> i64 {
+pub(crate) fn at(record: &Value) -> i64 {
     record["at"].as_i64().unwrap_or(0)
 }
 
@@ -103,6 +103,8 @@ pub(crate) struct Reading {
     pub(crate) record: Option<Value>,
     /// Whether the record's place is one read there, and not the one the library had.
     pub(crate) placed: bool,
+    /// The time of the library's record that the person had before them: this reading is the later one, whatever the clocks say.
+    pub(crate) saw: i64,
     /// The status it got, empty for none, and the one it had before.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) status: Option<String>,
@@ -166,10 +168,11 @@ pub(crate) fn arrive(db: &Db, id: AssetId, edit: &str, mut new: Reading, when: i
         return Ok(Changed::default());
     }
     let here = |there: i64| now_ms() - (clock - there).max(0);
-    let latest = here(when) >= at(&had);
+    let seen = at(&had) <= new.saw;
+    let latest = seen || here(when) >= at(&had);
     let mut record = new.record.take().unwrap_or(Value::Null);
     if new.placed {
-        record["at"] = json!(here(at(&record)));
+        record["at"] = json!(here(at(&record)).max(if seen { at(&had) + 1 } else { 0 }));
     }
     let status = values(db, id, STATUS)?.into_iter().next().unwrap_or_default();
     // a status changed on both sides is that of the most recent reading
