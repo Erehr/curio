@@ -269,7 +269,8 @@ fn read_file(db: &Db, ctx: &Ctx, all: &[Reader], cat: &FieldCatalog, id: AssetId
             let sound = if reads_media && a.kind == AssetKind::Audio && a.duration.is_none() && cache.duration.is_none() { crate::core::metadata::extract::probe_duration(&path) } else { None };
             // a video's size comes with its thumbnail, unless FFmpeg was too slow to read it then, as on its first runs while a Mac checks the new program
             let dims = match a.kind {
-                _ if a.width.is_some() => None,
+                // up to 1.4.0 an upright one was stored with width and height swapped
+                _ if a.width.is_some() && !matches!(a.ext.as_str(), "heic" | "heif" | "hif" | "avif") => None,
                 AssetKind::Image => crate::core::metadata::extract::probe_dims(&path, &a.ext),
                 AssetKind::Video => cache.dims,
                 _ => None,

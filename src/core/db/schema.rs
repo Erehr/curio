@@ -380,6 +380,12 @@ pub(super) const MIGRATIONS: &[Migration] = &[
         catch_up: &[],
         sql: "CREATE TABLE IF NOT EXISTS origins ( asset_id INTEGER NOT NULL REFERENCES assets(id) ON DELETE CASCADE, library BLOB NOT NULL, PRIMARY KEY (asset_id, library) ) WITHOUT ROWID;",
     },
+    // upright HEIC and AVIF photos had width and height swapped; reading them again puts that right and leaves what was edited by hand
+    Migration {
+        floor: Floor::Keep,
+        catch_up: &[CatchUp::Sql("UPDATE assets SET meta_state = 0 WHERE kind = 'image' AND ext IN ('heic', 'heif', 'hif', 'avif')")],
+        sql: "UPDATE assets SET meta_state = 0 WHERE kind = 'image' AND ext IN ('heic', 'heif', 'hif', 'avif');",
+    },
 ];
 
 pub const SCHEMA_VERSION: i64 = MIGRATIONS.len() as i64;
