@@ -131,8 +131,9 @@ function subCellText(c, sub) {
 
 // ---------------------------------------------------------------- item sections (Group by + Contents below Subfolders)
 const collapsedGroups = reactive(new Set())
+// as text, so they open again only in another view: each reading makes an array of its own
 watch(
-  () => [S.resultsScope?.kind, S.resultsScope?.id, S.resultsScope?.path, S.resultsScope?.ids?.join(), lay.value.layout, lay.value.group?.key, lay.value.group?.field, lay.value.group?.desc],
+  () => JSON.stringify([S.resultsScope?.kind, S.resultsScope?.id, S.resultsScope?.path, S.resultsScope?.ids?.join(), lay.value.layout, lay.value.group?.key, lay.value.group?.field, lay.value.group?.desc]),
   () => collapsedGroups.clear(),
 )
 const itemGroups = computed(() => {

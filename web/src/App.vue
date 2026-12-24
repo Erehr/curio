@@ -224,8 +224,9 @@ onMounted(() => {
   removeKeyboard = installKeyboard({ grid: () => gridRef.value })
 })
 onBeforeUnmount(() => removeKeyboard())
+// as text, so it searches only for a changed setting: each reading makes an array of its own, and Random would be dealt again
 watch(
-  () => [
+  () => JSON.stringify([
     lay.value.sort.key,
     lay.value.sort.field,
     lay.value.sort.desc,
@@ -234,7 +235,7 @@ watch(
     lay.value.layout === 'spectrum' ? false : !!lay.value.group?.desc,
     !!lay.value.subfolders,
     cardFieldsFor(lay.value).join(','),
-  ],
+  ]),
   () => requestSearch(),
 )
 watch(() => S.customize, (on) => {
