@@ -21,6 +21,7 @@ While the viewer is open, Curio steps through the exact ordered list shown in yo
 
 - Use the **Previous item** and **Next item** toolbar arrows to step through assets. The **Position** readout (`3 / 120`) shows your place in the results.
 - Press ++left++ / ++right++ (or ++up++ / ++down++) to step to the previous or next asset.
+- Click the left or right quarter of a picture that fits the window. In a comic, PDF or paged book the same click turns the page. On a phone, tap the left or right third, also of a video or song.
 - Stepping updates the library selection so the Inspector reflects the asset you are viewing.
 
 Curio preloads the previous asset and the next two assets in the background after you pause on an asset. Stepping past assets cancels pending decodes for skipped files.

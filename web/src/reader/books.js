@@ -1,6 +1,7 @@
 // Books whose text flows (EPUB, FB2, MOBI, AZW3), styled from the reader's settings and Curio's theme: turned a page at a time by foliate-js's view, scrolled in the reader's own column (flow.js), which answers to the same names.
 // One of the reader's readings (reader.js): the shell hands it the item and its kept state; it answers with the toolbar, the side strip's lists, keys and the place to keep.
 import { S } from '../app/state.js'
+import { forSides, sideOf } from '../viewer/sides.js'
 import { WheelTurns } from './wheel.js'
 import { bookFingers } from './bookFingers.js'
 import { FlowView } from './flow.js'
@@ -28,9 +29,6 @@ const BOOK_FONT = '(book)'
 export const APP_FONT = '(app)'
 // the text's width from which it is set in two columns, when they are on
 const TWO_COLUMNS_PX = 900
-// a click this near either edge of the view turns the page: a share of its width, at least so many px
-const EDGE_SHARE = 0.2
-const EDGE_MIN_PX = 80
 // the view for turned pages has its own swipes sideways
 const TURNED = { free: () => false, still: () => true }
 const BOOK_SETTINGS = ['bookTheme', 'bookFont', 'bookSize', 'bookLineHeight', 'bookAlign', 'bookIndent', 'bookParagraph', 'bookHyphenate', 'bookStyles', 'bookPageWidth', 'bookMargin', 'bookGap', 'wheelTurns']
@@ -133,6 +131,9 @@ export class Books {
     this.ro = new ResizeObserver(() => this.view && this.layout())
     this.ro.observe(host)
     host.addEventListener('wheel', (e) => this.wheel(e), { passive: false })
+    // a press beside an open note only closes that
+    this.pressed = (e) => (this.free = this.note.hidden && forSides(e))
+    this.el.addEventListener('pointerdown', this.pressed)
     // the room around the text, outside the book's frames, turns pages too
     this.el.addEventListener('click', (e) => e.button === 0 && this.edgeClick(e.clientX - host.getBoundingClientRect().left))
     this.onDocDown = (e) => !this.note.hidden && !this.note.contains(e.target) && this.closeNote()
@@ -361,7 +362,7 @@ export class Books {
     this.tools()
   }
 
-  /** Keys, the pointer, the wheel and turning by the page's edges from inside each section's frame, which the page's own listeners don't hear. */
+  /** Keys, the pointer, the wheel and turning by the page's sides from inside each section's frame, which the page's own listeners don't hear. */
   loaded({ doc }) {
     for (const d of this.docs) if (!d.defaultView) this.docs.delete(d)
     this.docs.add(doc)
@@ -392,6 +393,7 @@ export class Books {
       if (e.type === 'pointerdown') window.dispatchEvent(new CustomEvent('curio-frame-down'))
     }
     doc.addEventListener('pointermove', pass, { passive: true })
+    doc.addEventListener('pointerdown', this.pressed, { passive: true })
     doc.addEventListener('pointerdown', pass, { passive: true })
     doc.addEventListener('wheel', (e) => this.wheel(e), { passive: false })
     doc.addEventListener('click', (e) => {
@@ -411,13 +413,12 @@ export class Books {
     })
   }
 
-  /** A click `x` px from the view's left edge: near either edge, paged, it turns the page. */
+  /** A click `x` px from the view's left edge: on either side, paged, it turns the page. */
   edgeClick(x) {
-    if (!this.view || this.view_().flow === 'scrolled') return
-    const w = this.host.clientWidth
-    const zone = Math.max(EDGE_MIN_PX, w * EDGE_SHARE)
-    if (x < zone) this.view.goLeft()
-    else if (x > w - zone) this.view.goRight()
+    if (!this.free || !this.view || this.view_().flow === 'scrolled') return
+    const side = sideOf(x, this.host.clientWidth)
+    if (side < 0) this.view.goLeft()
+    else if (side) this.view.goRight()
   }
 
   /** Paged, the wheel turns pages: a notch at a time, more for a longer spin. Scrolled, it scrolls. */

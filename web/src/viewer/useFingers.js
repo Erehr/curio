@@ -3,10 +3,13 @@ import { computed, onBeforeUnmount } from 'vue'
 import { S } from '../app/state.js'
 import { letGoInspector, pullInspector } from '../layout/arrangement.js'
 import { DOUBLE_TAP_MS, STILL_PX, swiped } from '../shared/touch.js'
+import { forSides, sideOf } from './sides.js'
 import { V, atFit, fit, isPicture, isPlayer, overflows, panTo, step, zoomAround, zoomFromPercent } from './viewerControls.js'
 
 const TAP_MS = 300
 const DOUBLE_ZOOM = 2.5
+// a click has the time its finger lifted, however late it comes
+const CLICK_MS = 100
 
 /** `fromMiddle({ clientX, clientY })`: a point of the screen measured from the middle of the stage. */
 export function useFingers({ fromMiddle }) {
@@ -15,6 +18,8 @@ export function useFingers({ fromMiddle }) {
   let mode = null
   let last = null
   let tapped = null
+  let free = false
+  let stepped = -Infinity
 
   const usable = computed(() => isPicture.value || isPlayer.value)
 
@@ -34,6 +39,7 @@ export function useFingers({ fromMiddle }) {
     points.set(e.pointerId, { x: e.clientX, y: e.clientY })
     if (points.size === 1) {
       begin({ x: e.clientX, y: e.clientY })
+      free = forSides(e)
       window.addEventListener('pointermove', move)
       window.addEventListener('pointerup', up)
       window.addEventListener('pointercancel', up)
@@ -78,8 +84,14 @@ export function useFingers({ fromMiddle }) {
     else if (mode === 'x' && lifted && swiped(dx, ms)) step(dx < 0 ? 1 : -1)
     else if (!mode && lifted && ms < TAP_MS) tap(e)
   }
-  // a second tap soon after zooms there, or fits the picture again
+  // one on a side goes to the item there, unless the picture is zoomed in; elsewhere a second one soon after zooms there, or fits the picture again
   function tap(e) {
+    const side = free && !S.itemWindow && !(isPicture.value && overflows()) && sideOf(fromMiddle(e)[0] + V.stageW / 2, V.stageW)
+    if (side) {
+      tapped = null
+      stepped = e.timeStamp
+      return step(side)
+    }
     if (!isPicture.value) return
     const twice = tapped && e.timeStamp - tapped.at < DOUBLE_TAP_MS && Math.hypot(e.clientX - tapped.x, e.clientY - tapped.y) < 40
     tapped = twice ? null : { x: e.clientX, y: e.clientY, at: e.timeStamp }
@@ -89,6 +101,8 @@ export function useFingers({ fromMiddle }) {
   }
   // a flick the browser took for scrolling would cost the next tap its click
   const claim = (e) => usable.value && e.cancelable && e.preventDefault()
+  // the click after a tap that went to another item would play or pause that one
+  const clicked = (e) => e.timeStamp - stepped < CLICK_MS && e.stopPropagation()
   function release() {
     window.removeEventListener('pointermove', move)
     window.removeEventListener('pointerup', up)
@@ -101,5 +115,5 @@ export function useFingers({ fromMiddle }) {
     release()
   }
   onBeforeUnmount(drop)
-  return { usable, down, claim, drop }
+  return { usable, down, claim, clicked, drop }
 }

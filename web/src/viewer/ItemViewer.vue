@@ -16,6 +16,7 @@ import ItemViewerStrip from './ItemViewerStrip.vue'
 import ViewerSearch from './ViewerSearch.vue'
 import { registerFallbackSearch } from './viewerSearch.js'
 import { autoscroll, stopAutoscroll } from './autoscroll.js'
+import { forSides, sideOf } from './sides.js'
 import { useFingers } from './useFingers.js'
 import ItemMenu from '../library/ItemMenu.vue'
 import { shortcutLabel } from '../app/shortcuts.js'
@@ -27,7 +28,7 @@ import { t } from '../shared/i18n.js'
 //   wheel            → previous / next item, or over a picture what Settings say; over a player's timeline and volume, those (PlayerBar.vue)
 //   Ctrl + wheel     → zoom at the pointer
 //   right-drag up or down → zoom at where the button went down
-//   left-drag → pan;  middle-click → scroll over text
+//   left-drag → pan;  click on a side of a picture shown whole → next or previous;  middle-click → scroll over text
 // Over text the wheel scrolls, Ctrl + wheel and the right-button gesture change its size, and left-drag and double-click select.
 // opening the viewer starts as new; stepping to another item keeps the zoom when Settings ask for it
 const startView = (opening) => {
@@ -203,6 +204,7 @@ function wheel(e) {
 
 // the right-button gesture: up or down zooms, no movement opens the menu
 const GESTURE_STILL_PX = 3
+const CLICK_STILL_PX = 5
 let rightDragged = false
 // a gesture whose button came up outside the window never saw its pointerup, and ends when the next one starts
 let endGesture = null
@@ -260,13 +262,20 @@ function down(e) {
   const sy = e.clientY
   const pan0 = { ...V.pan }
   panning.value = overflows()
-  const move = (ev) => panTo({ x: pan0.x + ev.clientX - sx, y: pan0.y + ev.clientY - sy })
-  const up = () => {
+  // zoomed in, a click is the end of a drag as often as not
+  let still = !overflows() && !S.itemWindow && forSides(e)
+  const move = (ev) => {
+    if (Math.hypot(ev.clientX - sx, ev.clientY - sy) > CLICK_STILL_PX) still = false
+    panTo({ x: pan0.x + ev.clientX - sx, y: pan0.y + ev.clientY - sy })
+  }
+  const up = (ev) => {
     window.removeEventListener('pointermove', move)
     window.removeEventListener('pointerup', up)
     window.removeEventListener('pointercancel', up)
     endGesture = null
     panning.value = false
+    const side = still && ev?.type === 'pointerup' && sideOf(fromMiddle(ev)[0] + V.stageW / 2, V.stageW)
+    if (side) step(side)
   }
   endGesture?.()
   endGesture = up
@@ -278,7 +287,7 @@ function down(e) {
 
 <template>
   <div class="viewer" :class="['strip-' + stripSide(), { show: S.fullscreen, pixelated: S.ui.pixelated, gray: L().grayscale, checker: S.ui.transparency }]">
-    <div ref="stage" class="stage" :class="{ player: isPlayer, fingers: fingers.usable.value, pans: isPicture && overflows(), panning }" @wheel="wheel" @touchmove="fingers.claim" @pointerdown="down" @contextmenu.prevent="context">
+    <div ref="stage" class="stage" :class="{ player: isPlayer, fingers: fingers.usable.value, pans: isPicture && overflows(), panning }" @wheel="wheel" @touchmove="fingers.claim" @pointerdown="down" @click.capture="fingers.clicked" @contextmenu.prevent="context">
       <ItemPreview :id="shownId()" :zoom="V.zoom" :pan="V.pan" :rotation="V.rotation" :flip="V.flip" :raw-mode="effectiveRawMode" @loaded="onPreviewLoaded" @raw-source="(src) => (V.rawActual = src)" />
       <video v-if="V.live && liveClip" ref="liveEl" class="live-clip" :src="playUrl(liveClip)" autoplay :muted="S.ui.hoverMuted !== false" @ended="V.live = false" @pointerdown.stop @dblclick.stop="V.live = false" />
       <span ref="fallbackAnchor" class="search-fallback" aria-hidden="true" />

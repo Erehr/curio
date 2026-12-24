@@ -18,6 +18,7 @@ import { S } from '../app/state.js'
 import { byTouch } from '../shared/touch.js'
 import { WheelTurns } from './wheel.js'
 import { bookFingers } from './bookFingers.js'
+import { forSides, sideOf } from '../viewer/sides.js'
 import { spreads, spreadOfPage, column, pageWidth, rowAt, rowsIn, pageAnchor, scrollForPage } from './layout.js'
 
 const AT_ONCE = 4
@@ -82,7 +83,8 @@ export class Surface {
       this.held = true
       this.onMenu?.(Number(pg.dataset.page) - 1)
     })
-    this.view.addEventListener('dblclick', (e) => e.target.closest?.(OWN_POINTER) || this.setZoom(1))
+    // two quick clicks on a side are two pages turned
+    this.view.addEventListener('dblclick', (e) => e.target.closest?.(OWN_POINTER) || this.sideAt(e.clientX) || this.setZoom(1))
     this.ro = new ResizeObserver(() => this.relayout())
     this.ro.observe(this.view)
   }
@@ -585,6 +587,12 @@ export class Surface {
     this.onZoom?.()
   }
 
+  /** The side `clientX` is on, where a click turns a page: -1, 1, or 0 for neither. */
+  sideAt(clientX) {
+    const r = this.view.getBoundingClientRect()
+    return this.opts.continuous ? 0 : sideOf(clientX - r.left, r.width)
+  }
+
   wheel(e) {
     // zoomed in, the wheel does what it does over a picture in Curio's viewer (Settings › Controls)
     const curio = this.zoom > 1 ? S.ui.viewerWheel || null : null
@@ -607,7 +615,7 @@ export class Surface {
     return dir > 0 ? v.scrollTop + v.clientHeight >= v.scrollHeight - 2 : v.scrollTop <= 0
   }
 
-  /** Left button: drag to pan, click a half to turn (paged); right button: drag up and down to zoom about where it started. */
+  /** Left button: drag to pan, click a side to turn (paged); right button: drag up and down to zoom about where it started. */
   down(e) {
     if (e.button !== 0 && e.button !== 2) return
     if (e.button === 0 && e.target.closest?.(OWN_POINTER)) return
@@ -616,6 +624,7 @@ export class Surface {
     const start = { x: e.clientX, y: e.clientY, left: v.scrollLeft, top: v.scrollTop, zoom: this.zoom }
     let moved = false
     this.held = false
+    const free = forSides(e)
     // text selected on a page: this click only lets go of it
     const picked = getSelection()
     const selecting = !!picked && !picked.isCollapsed && v.contains(picked.anchorNode)
@@ -644,9 +653,9 @@ export class Surface {
         const pg = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('.pg')
         if (pg) this.onMenu?.(Number(pg.dataset.page) - 1)
       }
-      if (!moved && !this.held && e.button === 0 && !this.opts.continuous && !selecting && ev.type !== 'pointercancel' && performance.now() - (this.pinched || -Infinity) > PINCHED_MS) {
-        const left = ev.clientX - r.left < r.width / 2
-        this.turn(left !== this.opts.rtl ? -1 : 1)
+      if (!moved && !this.held && free && e.button === 0 && !selecting && ev.type !== 'pointercancel' && performance.now() - (this.pinched || -Infinity) > PINCHED_MS) {
+        const side = this.sideAt(ev.clientX)
+        if (side) this.turn(this.opts.rtl ? -side : side)
       }
     }
     v.setPointerCapture?.(e.pointerId)
