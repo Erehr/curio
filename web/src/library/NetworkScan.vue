@@ -4,6 +4,7 @@ import Button from 'openvue/button'
 import { S } from '../app/state.js'
 import { call } from '../platform/ipc.js'
 import AppIcon from '../shared/AppIcon.vue'
+import { aboveDialogs } from '../shared/layers.js'
 
 // Reads a sign-in link's QR code with the camera; the app's shell finds the code in the picture.
 const emit = defineEmits(['found'])
@@ -16,6 +17,8 @@ const refused = ref(false)
 const wrong = ref(false)
 const canvas = Object.assign(document.createElement('canvas'), { width: SIDE, height: SIDE })
 const picture = canvas.getContext('2d', { willReadFrequently: true })
+// over the dialog it was opened from
+const layer = aboveDialogs(1950)
 let stream = null
 let starting = false
 let timer = null
@@ -92,7 +95,7 @@ onBeforeUnmount(() => {
 
 <template>
   <Teleport to="body">
-    <div class="scan" role="dialog" aria-modal="true" :aria-label="$t('library.network.scan.title')">
+    <div class="scan" :style="{ zIndex: layer }" role="dialog" aria-modal="true" :aria-label="$t('library.network.scan.title')">
       <video v-show="!refused" ref="video" muted playsinline />
       <div v-if="!refused" class="aim" />
       <div class="bar"><Button severity="secondary" :aria-label="$t('common.cancel')" @click="close"><template #icon><AppIcon name="x" :size="20" /></template></Button></div>
@@ -105,8 +108,7 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-/* over the dialog it was opened from, under notices */
-.scan { position: fixed; inset: 0; z-index: 1950; overflow: hidden; background: var(--bg); color: var(--text); }
+.scan { position: fixed; inset: 0; overflow: hidden; background: var(--bg); color: var(--text); }
 video { width: 100%; height: 100%; object-fit: cover; }
 .aim { position: absolute; top: 45%; left: 50%; width: min(70vw, 50vh); aspect-ratio: 1; transform: translate(-50%, -50%); border: 2px solid var(--accent); border-radius: calc(14px * var(--r)); outline: 100vmax solid rgba(0, 0, 0, 0.45); }
 .bar { position: absolute; top: calc(0.7rem * var(--g)); right: calc(0.7rem * var(--g)); }

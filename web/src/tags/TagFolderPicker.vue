@@ -12,6 +12,7 @@ import { hasKeyboard } from '../shared/keys.js'
 import { call } from '../platform/ipc.js'
 import { pickerWidth } from './tags.js'
 import AppIcon from '../shared/AppIcon.vue'
+import { aboveDialogs } from '../shared/layers.js'
 import AppHighlight from '../shared/AppHighlight.vue'
 import Checkbox from 'openvue/checkbox'
 import VirtualScroller from 'openvue/virtualscroller'
@@ -69,15 +70,14 @@ async function loadChecked() {
   for (const x of list) checked.add(isTags.value ? x.name : x.id)
 }
 
-// a dialog opened while a popup is up stacks above that popup's layer, so the picker goes above whichever dialog is open
-const zIndex = ref(2500)
-const aboveDialogs = () => Math.max(2500, ...[...document.querySelectorAll('.p-dialog-mask')].map((m) => (parseInt(m.style.zIndex, 10) || 0) + 1))
+const LAYER = 2500
+const zIndex = ref(LAYER)
 
 watch(() => S.picker, async (p, old) => {
   if (old && old !== p) old.onClose?.()
   if (!p) return
   shown.value = p
-  zIndex.value = aboveDialogs()
+  zIndex.value = aboveDialogs(LAYER)
   q.value = ''
   active.value = 0
   moved.value = false
