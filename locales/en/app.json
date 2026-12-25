@@ -62,7 +62,7 @@
       "filter": "Filter",
       "nothing": "Nothing to choose",
       "pair": {
-        "wants": "{name} wants to add to your libraries.",
+        "wants": "{name} wants to add to the libraries.",
         "code": "Allow only if the extension shows this code.",
         "may": "It may {perms}.",
         "all": "All libraries",
@@ -104,7 +104,7 @@
       },
       "title": "New example plugin",
       "kind": "Kind",
-      "about": "Creates a working plugin in the folder you choose and switches it on.",
+      "about": "Creates a working plugin in the chosen folder and switches it on.",
       "choose": "Choose a folder"
     },
     "icons": {
@@ -123,7 +123,7 @@
       "about": "Saving also adds them to what is in the folder now.",
       "aboutLocation": "Saving also adds them to what is in the location now. New files found in it get these tags once.",
       "aboutSmart": "Saving also adds them to every item that matches now, and to items that match after they are added or updated.",
-      "smartNotice": "If you remove one of these tags from a matching item, it will come back the next time that item is updated."
+      "smartNotice": "If one of these tags is removed from a matching item, it comes back the next time that item is updated."
     },
     "libName": {
       "rename": "Rename library",
@@ -292,7 +292,7 @@
         "servedHere": "this window",
         "servedElsewhere": "another window or program",
         "local": "Local only (127.0.0.1). Every call needs a token below.",
-        "phone": "Browser extensions on this phone can save to Curio. It keeps running while you use other apps, and Android shows a notification for it.",
+        "phone": "Browser extensions on this phone can save to Curio. It keeps running behind other apps, and Android shows a notification for it.",
         "browserStartHint": "curio:// links start Curio in the tray",
         "browserStartHintMac": "curio:// links start Curio in the menu bar",
         "browserStart": "Open from the browser",
@@ -537,7 +537,7 @@
       "new": "New Auto-Transfer",
       "edit": "Edit Auto-Transfer",
       "delete": "Delete",
-      "empty": "Automatically copies or moves new assets to another library, such as photos from your phone to your computer.",
+      "empty": "Automatically copies or moves new assets to another library, such as photos from phone to computer.",
       "oneLibrary": "Auto-Transfer needs two libraries. Create another one or add a network library.",
       "from": "From",
       "to": "To",
@@ -1004,9 +1004,9 @@
       }
     },
     "sharing": {
-      "title": "Your other devices",
+      "title": "Other devices",
       "enable": "Share libraries",
-      "about": "Opens the libraries you choose in a browser on your phone or tablet, or in Curio on another computer. The files stay on this one.",
+      "about": "Opens the chosen libraries in a browser on a phone or tablet, or in Curio on another computer. The files stay on this one.",
       "status": {
         "on": "Active",
         "starting": "Starting",
@@ -1014,7 +1014,7 @@
       },
       "portTaken": "Port {port} can't be used: {problem}. Choose another port or close the program using it.",
       "network": "Home network",
-      "networkHint": "Lets devices on the same network connect. Browsers connect without encryption, so use it only on a network you trust.",
+      "networkHint": "Lets devices on the same network connect. Browsers connect without encryption, so use it only on a trusted network.",
       "firewall": "If Windows Firewall asks, allow private networks.",
       "address": "Secure address",
       "addressHint": "The https address of a VPN service or proxy that leads to port {port} on this computer, for use away from home.",
@@ -1079,12 +1079,12 @@
           "hint": "The library changed while these were made offline.",
           "tagged": "Tag \"{name}\"",
           "folder": "Folder \"{name}\"",
-          "changed": "{what}: yours is {mine}, the library has {theirs}.",
+          "changed": "{what}: changed here to {mine}, the library has {theirs}.",
           "gone": "{what}: the asset was deleted from the library.",
           "noFolder": "{what}: it was deleted from the library.",
           "noField": "{what}: the field was deleted from the library.",
           "grouped": "{what}: the asset is now grouped with \"{name}\".",
-          "yours": "Your change: {mine}",
+          "yours": "Change made here: {mine}",
           "failed": "{what}: {problem}",
           "empty": "empty",
           "on": "on",
@@ -1121,7 +1121,7 @@
       },
       "mobile": {
         "label": "Use mobile data for offline copies and Auto-Transfer",
-        "hint": "When off, both wait for Wi-Fi. Offline edits and transfers you start yourself always use mobile data."
+        "hint": "When off, both wait for Wi-Fi. Offline edits and transfers started by hand always use mobile data."
       },
       "remove": {
         "title": "Remove \"{name}\"?",
@@ -1130,7 +1130,7 @@
     },
     "shortcuts": {
       "pluginViewer": "{plugin} viewer",
-      "yourActions": "Your actions",
+      "yourActions": "Custom actions",
       "also": "Also: {names}",
       "custom": "Custom",
       "recording": "Press keys (Esc cancels)",
@@ -1176,7 +1176,7 @@
         "noneYet": "No backup made yet.",
         "failed": "Backup failed {date}: {error}",
         "summary": "{count} backup · {size} | {count} backups · {size}",
-        "hint": "Backups hold the library database, not your files. Automatic backups run only after changes."
+        "hint": "Backups hold the library database, not the files. Automatic backups run only after changes."
       },
       "maintenance": {
         "title": "Maintenance",
@@ -1250,7 +1250,7 @@
         "clearHint": "Thumbnails are rebuilt as needed.",
         "clear": "Clear thumbnails",
         "clearTitle": "Clear thumbnail cache?",
-        "clearBody": "Generated thumbnails are deleted and rebuilt as you browse. Thumbnails and folder covers you chose are kept. Your files and metadata stay untouched."
+        "clearBody": "Generated thumbnails are deleted and rebuilt while browsing. Chosen thumbnails and folder covers are kept. Files and metadata stay untouched."
       },
       "files": {
         "title": "Files",
@@ -1717,7 +1717,7 @@
       "annotation": "Note"
     },
     "owners": {
-      "user": "Your fields",
+      "user": "Custom fields",
       "image": "Images",
       "video": "Video",
       "audio": "Audio",
@@ -2240,7 +2240,7 @@
     "groups": {
       "layout": "Layout",
       "buttons": "Buttons",
-      "actions": "Your actions",
+      "actions": "Custom actions",
       "toolbar": "Toolbar",
       "viewer": "Viewer",
       "browse": "Browse",
@@ -2665,11 +2665,11 @@
       "count": "{count} selected"
     },
     "welcome": {
-      "about": "Organize your files in a local library.",
-      "away": "The library folder isn't at {path}. Connect its drive and the library opens by itself. If you moved the folder, open it from its new place.",
+      "about": "Organize files in a local library.",
+      "away": "The library folder isn't at {path}. Connect its drive and the library opens by itself. If the folder was moved, open it from its new place.",
       "create": "Create new library",
       "open": "Open an existing library",
-      "drop": "You can also drop folders or files onto this window.",
+      "drop": "Or drop folders or files onto this window.",
       "safeMode": "Safe mode: customisations are off."
     },
     "network": {
@@ -2679,7 +2679,7 @@
       "connect": "Connect",
       "enterCode": "Type the code shown on {computer}.",
       "compare": "Sign in only if {computer} shows this fingerprint below the code:",
-      "added": "Added the libraries of {computer} to your list.",
+      "added": "Added the libraries of {computer} to the list.",
       "open": "Open",
       "waiting": "Connecting to {computer}",
       "others": "Or open another library",
@@ -2693,9 +2693,9 @@
         "type": "Type the address"
       },
       "access": {
-        "why": "Curio connects to your computer over the home network. Android asks for this as access to nearby devices.",
+        "why": "Curio connects to the computer over the home network. Android asks for this as access to nearby devices.",
         "allow": "Allow access",
-        "refused": "Local network access is turned off, so Curio can't reach your computer.",
+        "refused": "Local network access is turned off, so Curio can't reach the computer.",
         "settings": "Open Android's settings"
       }
     },
@@ -4534,7 +4534,7 @@
       "drive": "A whole drive can't be watched",
       "library": "A folder containing this library, or inside it, can't be watched",
       "otherLibrary": "A folder inside another library can't be watched",
-      "home": "Your home folder can't be watched; choose a folder inside it",
+      "home": "The home folder can't be watched; choose a folder inside it",
       "system": "A system folder can't be watched",
       "location": "This folder is in the location {name}, so its files are in the library already. Choose another folder or remove the location."
     },
@@ -4682,7 +4682,7 @@
     "opening": "Opening",
     "cantOpenBook": "Can't open this book: {error}",
     "cantOpenArchive": "Can't open this archive: {error}",
-    "notSaved": "Your place and bookmarks couldn't be saved: {error}",
+    "notSaved": "The reading place and bookmarks couldn't be saved: {error}",
     "drm": "This book is DRM-protected. Open it in the app it was bought from.",
     "password": "Password-protected PDFs can’t be opened yet.",
     "readFailed": "Couldn't read the file ({status})",

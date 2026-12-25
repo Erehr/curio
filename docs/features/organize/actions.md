@@ -70,6 +70,6 @@ Select one or more assets in the grid or viewer, then run an action in any of th
 
 1. Click the **Actions** button in the toolbar (or press ++g++) and click the action.
 2. Press the action's keyboard shortcut whenever focus is not in a text box.
-3. Place the action as a toolbar or sidebar button via **Edit layout** under **Your actions**. See [Arrange the window](../customize/layout.md).
+3. Place the action as a toolbar or sidebar button via **Edit layout** under **Custom actions**. See [Arrange the window](../customize/layout.md).
 
-To assign or clear a shortcut inside the action dialog, click the **Shortcut** box and press a key combination. Press ++backspace++ or ++delete++, or click the clear button beside the box, to remove it. If another action or built-in command uses that key combination, the dialog warns immediately and saving moves the shortcut to this action. All action shortcuts also appear under **Your actions** in **Settings › Shortcuts**, where they can be reviewed or rebound alongside built-in shortcuts.
+To assign or clear a shortcut inside the action dialog, click the **Shortcut** box and press a key combination. Press ++backspace++ or ++delete++, or click the clear button beside the box, to remove it. If another action or built-in command uses that key combination, the dialog warns immediately and saving moves the shortcut to this action. All action shortcuts also appear under **Custom actions** in **Settings › Shortcuts**, where they can be reviewed or rebound alongside built-in shortcuts.

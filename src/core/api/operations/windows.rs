@@ -367,7 +367,7 @@ pub(super) fn item_open(c: &Ctx, p: OpenItem) -> ApiResult {
                 // a saved link opens in the browser, and only a web address
                 let url = thumbs::links::url_from_file(&path).filter(|u| u.starts_with("http://") || u.starts_with("https://")).ok_or_else(|| ApiError::new("not_allowed", "This link doesn't point to a web page"))?;
                 if outside {
-                    let answer = in_window(c, "ui.confirm", asking(c, json!({"title": "Open this address in your browser?", "body": url, "okLabel": "Open"})), true)?;
+                    let answer = in_window(c, "ui.confirm", asking(c, json!({"title": "Open this address in the browser?", "body": url, "okLabel": "Open"})), true)?;
                     if answer["ok"] != json!(true) {
                         return Ok(done());
                     }
@@ -440,7 +440,7 @@ pub(super) fn app_open_url(c: &Ctx, p: OpenUrl) -> ApiResult {
         return Err(ApiError::new("bad_request", "Only http, https and mailto addresses open in the browser"));
     }
     // the person sees the whole address before anything leaves Curio
-    let answer = in_window(c, "ui.confirm", asking(c, json!({"title": "Open this address in your browser?", "body": url, "okLabel": "Open"})), true)?;
+    let answer = in_window(c, "ui.confirm", asking(c, json!({"title": "Open this address in the browser?", "body": url, "okLabel": "Open"})), true)?;
     if answer["ok"] != json!(true) {
         return Ok(json!({"opened": false}));
     }

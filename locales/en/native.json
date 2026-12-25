@@ -38,6 +38,6 @@
     "settings": "Settings"
   },
   "autostart": {
-    "comment": "Keeps your libraries up to date from the tray"
+    "comment": "Keeps libraries up to date from the tray"
   }
 }

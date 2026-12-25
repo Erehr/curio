@@ -256,7 +256,7 @@ pub fn watch_problem(path: &str, library: &Path) -> Option<Said> {
     if let Some(home) = dirs::home_dir() {
         let home = filesystem::canonical(&home);
         if real == home || home.starts_with(&real) {
-            return Some(Said::new("errors.autoImport.home", serde_json::Value::Null, "Your home folder can't be watched; choose a folder inside it"));
+            return Some(Said::new("errors.autoImport.home", serde_json::Value::Null, "The home folder can't be watched; choose a folder inside it"));
         }
     }
     let system: Vec<PathBuf> = if cfg!(windows) {

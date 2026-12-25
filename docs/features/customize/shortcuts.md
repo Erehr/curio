@@ -110,5 +110,5 @@ Each global shortcut belongs to one action. Assigning a key already in use trans
 
 ## Actions & plugins
 
-- **Your actions**: Every reusable action from [Build reusable actions](../organize/actions.md) appears in its own group in **Settings › Shortcuts**.
+- **Custom actions**: Every reusable action from [Build reusable actions](../organize/actions.md) appears in its own group in **Settings › Shortcuts**.
 - **Plugin actions & viewer keys**: Each enabled plugin's actions and viewer shortcuts appear in dedicated groups. If a plugin default collides with an existing shortcut, it stays unassigned until bound. Plugin tooltips and pages update automatically to display custom bindings.
