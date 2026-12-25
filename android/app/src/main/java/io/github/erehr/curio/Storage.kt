@@ -24,6 +24,9 @@ object Storage {
     /** Changes come in numbers, as when photos are copied to the phone, so they are looked at after a pause. */
     private const val PAUSE = 1500L
 
+    /** Android's own names for the folders of the shared storage. */
+    private const val DOCUMENTS = "com.android.externalstorage.documents"
+
     /** What lets the app see everyone's pictures and videos. */
     private val reading = when {
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> arrayOf(READ_MEDIA_IMAGES, READ_MEDIA_VIDEO)
@@ -107,7 +110,7 @@ object Storage {
 
     /** The path of a folder picked in Android's own dialog; null for one of a cloud or another app. */
     fun path(context: Context, picked: Uri): String? {
-        if (picked.authority != "com.android.externalstorage.documents") return null
+        if (picked.authority != DOCUMENTS) return null
         val (volume, folder) = (DocumentsContract.getTreeDocumentId(picked) + ":").split(":")
         val root = when (volume) {
             "primary" -> Environment.getExternalStorageDirectory().path
@@ -115,5 +118,12 @@ object Storage {
             else -> volumes(context).find { it.endsWith("/$volume") } ?: return null
         }
         return File(root, folder).path
+    }
+
+    /** What Android's file manager knows a folder by; null for one outside the shared storage. */
+    fun document(context: Context, folder: File): Uri? {
+        val volume = volumes(context).find { folder.startsWith(it) } ?: return null
+        val name = if (volume == Environment.getExternalStorageDirectory().path) "primary" else volume.substringAfterLast('/')
+        return DocumentsContract.buildDocumentUri(DOCUMENTS, "$name:${folder.relativeTo(File(volume)).path}")
     }
 }

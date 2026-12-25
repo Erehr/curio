@@ -416,7 +416,7 @@ const partTip = (p) => (p.status === 'Ok' ? p.name : p.status === 'Offline' ? t(
         <div class="kv"><span>{{ $t('inspector.storage.label') }}</span><span>{{ storage }}</span></div>
         <div class="path mono">{{ a.abs_path }}</div>
         <div class="row wrap">
-          <button v-if="S.can.files" class="add-btn" @click="openItem(a.id, 'reveal')"><AppIcon name="folder-open" /> {{ $t('inspector.reveal') }}</button>
+          <button v-if="S.can.reveal" class="add-btn" @click="openItem(a.id, 'reveal')"><AppIcon name="folder-open" /> {{ $t('inspector.reveal') }}</button>
           <button class="add-btn" @click="copyText(a.abs_path); toast($t('inspector.pathCopied'))"><AppIcon name="clipboard" /> {{ $t('inspector.copyPath') }}</button>
           <button v-if="a.status !== 'Ok' && S.can.files" class="add-btn" @click="run('relink', { id: a.id })"><AppIcon name="link" /> {{ $t('inspector.relink') }}</button>
         </div>
@@ -431,8 +431,8 @@ const partTip = (p) => (p.status === 'Ok' ? p.name : p.status === 'Offline' ? t(
           <span class="pname" v-tooltip.bottom="partTip(p)">{{ p.name }}</span>
           <span class="meta faint">{{ roleText(p.role) }} · {{ fmtSize(p.size) }}</span>
           <span class="acts">
-            <button v-if="S.can.files" class="icon-btn mini" v-tooltip.bottom="$t('inspector.parts.open')" :aria-label="$t('inspector.parts.open')" @click="openItem(p.id, 'open')"><AppIcon name="external-link" /></button>
-            <button v-if="S.can.files" class="icon-btn mini" v-tooltip.bottom="$t('inspector.reveal')" :aria-label="$t('inspector.reveal')" @click="openItem(p.id, 'reveal')"><AppIcon name="folder-open" /></button>
+            <button v-if="S.can.outside" class="icon-btn mini" v-tooltip.bottom="$t('inspector.parts.open')" :aria-label="$t('inspector.parts.open')" @click="openItem(p.id, 'open')"><AppIcon name="external-link" /></button>
+            <button v-if="S.can.reveal" class="icon-btn mini" v-tooltip.bottom="$t('inspector.reveal')" :aria-label="$t('inspector.reveal')" @click="openItem(p.id, 'reveal')"><AppIcon name="folder-open" /></button>
             <button class="icon-btn mini" v-tooltip.bottom="$t('inspector.parts.detach')" :aria-label="$t('inspector.parts.detach')" @click="detachPart(p)"><AppIcon name="unlink" /></button>
             <button v-if="p.status !== 'Ok' && S.can.manage" class="icon-btn mini" v-tooltip.bottom="$t('inspector.parts.forget')" :aria-label="$t('inspector.parts.forget')" @click="forgetPart(p)"><AppIcon name="trash-x" /></button>
           </span>

@@ -102,8 +102,8 @@ export const WIDGETS = {
   'v.name': { icon: 'letter-case', group: 'viewer' },
   'v.group': { icon: 'files', group: 'viewer', hint: true },
   'v.zoom': { icon: 'zoom-in', group: 'viewer' },
-  'v.reveal': { icon: 'folder-open', group: 'viewer', form: 'launcher', uses: 'files' },
-  'v.open': { icon: 'external-link', group: 'viewer', form: 'launcher', uses: 'files' },
+  'v.reveal': { icon: 'folder-open', group: 'viewer', form: 'launcher', uses: 'reveal' },
+  'v.open': { icon: 'external-link', group: 'viewer', form: 'launcher', uses: 'outside' },
   'v.flip': { icon: 'flip-vertical', group: 'viewer', form: 'launcher' },
   'v.rotate': { icon: 'rotate-clockwise-2', group: 'viewer', form: 'launcher' },
   'v.fit': { icon: 'arrows-maximize', group: 'viewer', form: 'launcher' },
@@ -246,12 +246,15 @@ const SCREEN_TOPS = {
 // A phone's viewers have the toolbar they have on a computer, with the item's menu and its Inspector at the end.
 // Held upright it has no room for all of it: the same widgets are left out in every viewer, the filmstrip standing in for the arrows. The reader's own place is the count there.
 const PHONE_END = ['v.more', 'inspectortoggle']
+// in the item's menu there
+const PHONE_LEAVES = ['v.open', 'v.reveal']
 const NAMES = ['v.name', 'title', 'breadcrumb']
 const PHONE_TIGHT_LEAVES = [...NAMES, 'v.zoom', 'v.fit', 't.wrap', 't.lines', 't.colors', 'nav']
 const READER_SCREEN = 'builtin.format.book/reader'
 const PHONE_TAGS = ['librarytoggle', 'title', 'search', 'tagview', 'tagsort']
 /** `phone`: 'roomy' or 'tight'. */
 function phoneViewBar(bar, screen, phone) {
+  bar = bar.filter((id) => !PHONE_LEAVES.includes(id))
   if (!bar.includes('v.share')) bar = [...bar, 'v.share']
   if (phone === 'roomy') return [...bar.flatMap((id) => (id === 'v.group' && !bar.some((x) => NAMES.includes(x)) ? [id, 'v.name'] : [id])), ...PHONE_END]
   const leaves = screen === READER_SCREEN ? [...PHONE_TIGHT_LEAVES, 'v.count'] : PHONE_TIGHT_LEAVES

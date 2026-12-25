@@ -3,9 +3,9 @@ import { watch } from 'vue'
 import { call, errorText, on } from '../platform/ipc.js'
 import { openedAs, pageOps } from '../platform/webBridge.js'
 import { S } from '../app/state.js'
-import { closeToast, run, toast } from '../app/notify.js'
+import { run, toast } from '../app/notify.js'
 import { t } from '../shared/i18n.js'
-import { folderShown, openLibrary, refreshLibraries, saveLinks } from './lifecycle.js'
+import { folderShown, openLibrary, refreshLibraries, saveLinks, webLink, whileFetching } from './lifecycle.js'
 import { remember } from './edits.js'
 import { pickUpPlace } from './navigation.js'
 import { askClash, queued, takeQueued } from './uploads.js'
@@ -84,22 +84,13 @@ export function leave(notice) {
 
 const invited = (given) => given && (S.dialogs.network = { given })
 
-// how long the files of another computer may take before the window says what it waits for
-const SLOW_MS = 700
-const WAITING_MS = 600_000
 /** Opens Android's list of apps to give items' files to, or the address of a web link. */
 export async function shareItems(ids) {
-  const one = ids.length === 1 && S.items.get(ids[0])
-  let notice = null
-  const slow = setTimeout(() => (notice = toast(t('library.share.getting'), 'info', WAITING_MS, null, 'none')), SLOW_MS)
   try {
-    const text = one && ['url', 'webloc'].includes(one.ext) ? (await call('asset_detail', { id: one.id })).asset.source_url : null
-    await call('share', { ids, text })
+    const text = ids.length === 1 ? await webLink(ids[0]) : null
+    await whileFetching(call('share', { ids, text }))
   } catch (e) {
     toast(errorText(e), 'error')
-  } finally {
-    clearTimeout(slow)
-    if (notice) closeToast(notice)
   }
 }
 

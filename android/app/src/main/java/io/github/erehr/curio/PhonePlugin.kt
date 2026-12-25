@@ -9,6 +9,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.TransactionTooLargeException
+import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.provider.Settings
 import android.webkit.MimeTypeMap
@@ -56,7 +57,7 @@ class OpenArgs {
 }
 
 @InvokeArg
-class SaveArgs {
+class PathArgs {
     lateinit var path: String
 }
 
@@ -199,12 +200,43 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
         }
     }
 
+    /** Opens a file in the app Android has for its kind, which may read no other files. */
+    @Command
+    fun openFile(invoke: Invoke) {
+        val file = File(invoke.parseArgs(PathArgs::class.java).path)
+        invoke.shown {
+            // for a kind Android has no name for, any app can be chosen
+            val type = MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase()) ?: "*/*"
+            val view = Intent(Intent.ACTION_VIEW).setDataAndType(shareable(file), type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            try {
+                activity.startActivity(view)
+            } catch (e: ActivityNotFoundException) {
+                throw Exception("No app on this phone opens ${file.name}")
+            }
+        }
+    }
+
+    @Command
+    fun showFolder(invoke: Invoke) {
+        val folder = File(invoke.parseArgs(PathArgs::class.java).path)
+        invoke.shown {
+            val place = Storage.document(activity, folder) ?: throw Exception("The file manager can't show ${folder.path}")
+            try {
+                activity.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(place, DocumentsContract.Document.MIME_TYPE_DIR))
+            } catch (e: ActivityNotFoundException) {
+                throw Exception("No app on this phone shows folders")
+            }
+        }
+    }
+
+    private fun shareable(file: File): Uri = FileProvider.getUriForFile(activity, "${activity.packageName}.files", file)
+
     /** Opens Android's list of apps that take these files, or the address. */
     @Command
     fun share(invoke: Invoke) {
         val args = invoke.parseArgs(ShareArgs::class.java)
         invoke.shown {
-            val files = args.paths.map { FileProvider.getUriForFile(activity, "${activity.packageName}.files", File(it)) }
+            val files = args.paths.map { shareable(File(it)) }
             val send = Intent(if (files.size > 1) Intent.ACTION_SEND_MULTIPLE else Intent.ACTION_SEND)
             if (files.isEmpty()) {
                 send.setType("text/plain").putExtra(Intent.EXTRA_TEXT, args.text)
@@ -234,7 +266,7 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
 
     @Command
     fun toDownloads(invoke: Invoke) {
-        val from = File(invoke.parseArgs(SaveArgs::class.java).path)
+        val from = File(invoke.parseArgs(PathArgs::class.java).path)
         thread {
             val files = activity.contentResolver
             var made: Uri? = null

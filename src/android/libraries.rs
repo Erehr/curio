@@ -20,7 +20,7 @@ use crate::core::remote::network::{self, Place};
 use crate::core::said::Said;
 use crate::core::session::calls::{Answer, Front};
 use crate::core::session::owner;
-use crate::core::system::app_dirs;
+use crate::core::system::{app_dirs, filesystem};
 use crate::core::system::phone::keep_from_gallery;
 
 pub(super) fn announce_list() {
@@ -70,7 +70,11 @@ pub(super) async fn api(op: String, args: Option<Value>) -> Result<Value, ApiErr
 
 /// The commands only the library's own window has (`core::session::owner`), by their names.
 #[tauri::command]
-pub(super) async fn owner(name: String, args: Value) -> Result<Value, ApiError> {
+pub(super) async fn owner(app: tauri::AppHandle, name: String, args: Value) -> Result<Value, ApiError> {
+    if args["op"] == "reveal" {
+        phone::show_folder(&app, &location_folder(&args)?).await?;
+        return Ok(json!({"ok": true}));
+    }
     let call = owner::find(&name).ok_or("There is no such command")?;
     let run = move || {
         let host = host::shown();
@@ -80,6 +84,16 @@ pub(super) async fn owner(name: String, args: Value) -> Result<Value, ApiError> 
         Answer::Json(text) => serde_json::from_str(&text).map_err(|e| e.to_string().into()),
         Answer::Bytes(_) => Err("The answer isn't text".into()),
     }
+}
+
+/// The folder a location's menu is for: `root` and `path` of one in it, or `id` of the location itself.
+fn location_folder(args: &Value) -> Result<PathBuf, ApiError> {
+    let root = args["root"].as_i64().or(args["id"].as_i64()).ok_or("Which location isn't said")?;
+    let path = host::shown().session().read(|db| db.root(root).map(|r| r.path).ok_or_else(|| "no such location".into()))?;
+    Ok(match args["path"].as_str().unwrap_or_default().trim_matches('/') {
+        "" => PathBuf::from(path),
+        rel => filesystem::db_to_abs(&path, rel),
+    })
 }
 
 /// Has the window go to a library kept here, once it is open. Answers the page.
@@ -293,20 +307,33 @@ pub(super) async fn network_save(app: tauri::AppHandle, ids: Vec<i64>) -> Result
     Ok(ids.len())
 }
 
+/// Items' files of the open library for another app to read, those of another computer fetched first.
+async fn files_for_others(app: &tauri::AppHandle, ids: &[i64]) -> Result<Vec<PathBuf>, ApiError> {
+    let place = app.state::<App>().open.lock().clone().ok_or("No library is open")?;
+    if place.computer == HERE {
+        return own_files(ids);
+    }
+    let link = app.state::<App>().link(network::load().there(&place)?);
+    let mut files = vec![];
+    for id in ids {
+        files.push(fetch(link.clone(), &place, *id, &sharing()).await?);
+    }
+    Ok(files)
+}
+
 /// Opens Android's list of apps to give items' files of the open library to, or `text` where there are none.
 #[tauri::command]
 pub(super) async fn share(app: tauri::AppHandle, ids: Vec<i64>, text: Option<String>) -> Result<(), ApiError> {
-    let mut files = vec![];
-    if text.is_none() {
-        let place = app.state::<App>().open.lock().clone().ok_or("No library is open")?;
-        if place.computer == HERE {
-            files = own_files(&ids)?;
-        } else {
-            let link = app.state::<App>().link(network::load().there(&place)?);
-            for id in &ids {
-                files.push(fetch(link.clone(), &place, *id, &sharing()).await?);
-            }
-        }
-    }
+    let files = if text.is_some() { vec![] } else { files_for_others(&app, &ids).await? };
     phone::share(&app, &files, text).await
+}
+
+/// Opens an item's file in the app Android has for it, or with `reveal` its folder in the file manager, which only a library of the phone has here.
+#[tauri::command]
+pub(super) async fn open_item(app: tauri::AppHandle, id: i64, how: String) -> Result<(), ApiError> {
+    if how == "reveal" {
+        let file = own_files(&[id])?.remove(0);
+        return phone::show_folder(&app, file.parent().unwrap_or(&file)).await;
+    }
+    phone::open_file(&app, &files_for_others(&app, &[id]).await?[0]).await
 }

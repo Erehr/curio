@@ -12,8 +12,32 @@ import { addFiles, askClash } from './uploads.js'
 import { flushUi } from '../app/preferences.js'
 import { afterOpen } from '../app/boot.js'
 
-export function openItem(id, how = 'open') {
-  return call('open_item', { id, how }).catch((e) => toast(errorText(e), 'error'))
+/** Opens an item in the app the system has for it, or with `reveal` shows it in the file manager. */
+export async function openItem(id, how = 'open') {
+  try {
+    if (!android) return await call('open_item', { id, how })
+    const url = how === 'open' && (await webLink(id))
+    if (url) return await call('open_url', { url })
+    await whileFetching(call('open_item', { id, how }))
+    call('mark_used', { id }).catch(() => {})
+  } catch (e) {
+    toast(errorText(e), 'error')
+  }
+}
+
+/** The address of a web link; null for any other item. */
+export const webLink = async (id) => (['url', 'webloc'].includes(S.items.get(id)?.ext) ? (await call('asset_detail', { id })).asset.source_url : null)
+
+/** Says what the window waits for when the files of another computer take a while. */
+export async function whileFetching(work) {
+  let notice = null
+  const slow = setTimeout(() => (notice = toast(t('library.share.getting'), 'info', WAITING_MS, null, 'none')), SLOW_MS)
+  try {
+    return await work
+  } finally {
+    clearTimeout(slow)
+    if (notice) closeToast(notice)
+  }
 }
 
 /** The folder being looked at, where new files go unless told otherwise. */
@@ -197,9 +221,9 @@ export async function deleteLibrary({ path }) {
   else refreshLibraries()
 }
 
-/** How long another computer may take to open a library before a notice says what the window waits for. */
+/** How long another computer may take before a notice says what the window waits for. */
 const SLOW_MS = 700
-/** Longer than any library takes: the notice goes once there is an answer. */
+/** Longer than any library or file takes: the notice goes once there is an answer. */
 const WAITING_MS = 600_000
 let chosen = 0
 

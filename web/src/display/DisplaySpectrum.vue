@@ -297,7 +297,7 @@ function dbl(e, i, id) {
   i = liveIndex(i, id)
   if (i < 0) return
   selectOnly(id, i)
-  if (S.ui.doubleClick === 'app' && S.can.files) openItem(id, 'open')
+  if (S.ui.doubleClick === 'app' && S.can.outside) openItem(id, 'open')
   else openViewer(i, id)
 }
 function dragItems(e, i, id) {
@@ -411,7 +411,7 @@ function pan(e) {
     if (i == null) return
     const id = idAt(i)
     if (S.ui.middleClick === 'window') unreadable(id) || call('open_item_window', { ids: [id] }).catch((err) => toast(errorText(err), 'error'))
-    else if (S.ui.middleClick === 'app' && S.can.files) openItem(id, 'open')
+    else if (S.ui.middleClick === 'app' && S.can.outside) openItem(id, 'open')
   }
   dragOff = () => {
     window.removeEventListener('pointermove', move)

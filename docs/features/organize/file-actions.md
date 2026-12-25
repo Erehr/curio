@@ -8,7 +8,7 @@ Right-click any asset (or selection) in the grid to access file actions:
 
 - **Open** (++enter++ or double-click): Opens the asset in Curio's built-in viewer or a plugin viewer.
 - **Open in a window** (or **Open these in a window** for multiple assets): Opens the selection in a standalone viewer window that can stay pinned **Always on top**.
-- **Open with default app**: Launches the file in the operating system's default application.
+- **Open with default app**: Launches the file in the operating system's default application. On Android too, see [Open in other apps](../libraries/android.md#open-in-other-apps).
 - **Open with** (single asset): Opens the file in a chosen external program. External programs can only be launched from Curio's window, never remotely through the API.
 - **Show in file manager** (single asset): Opens the OS file manager with the file highlighted.
 - **Copy › Files** / **Copy › Path**: Copies the files to the system clipboard (ready to paste into a file manager, chat or editor via [`clipboard.copyFiles`](../../api/operations/clipboard.md#clipboard-copyfiles)) or copies their full disk paths as text.

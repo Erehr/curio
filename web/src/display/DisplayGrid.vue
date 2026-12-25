@@ -545,7 +545,7 @@ function dbl(e, i, id) {
   if (e.detail >= 2 && firstClickId !== id) return
   firstClickId = null
   selectOnly(id, i)
-  if (S.ui.doubleClick === 'app' && S.can.files) openItem(id, 'open')
+  if (S.ui.doubleClick === 'app' && S.can.outside) openItem(id, 'open')
   else openViewer(i, id)
 }
 function down(e, i, id) {
@@ -665,7 +665,7 @@ function middleScroll(e) {
     el.style.cursor = ''
     if (moved || ev.type !== 'pointerup' || id == null) return
     if (S.ui.middleClick === 'window') unreadable(id) || call('open_item_window', { ids: [id] }).catch((err) => toast(errorText(err), 'error'))
-    else if (S.ui.middleClick === 'app' && S.can.files) openItem(id, 'open')
+    else if (S.ui.middleClick === 'app' && S.can.outside) openItem(id, 'open')
   }
   el.setPointerCapture(e.pointerId)
   el.addEventListener('pointermove', move)

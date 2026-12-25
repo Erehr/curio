@@ -52,6 +52,16 @@ pub(super) async fn share(app: &tauri::AppHandle, files: &[PathBuf], text: Optio
     ask::<Value>(app, "share", json!({"paths": files, "text": text})).await.map(|_| ()).map_err(ApiError::from)
 }
 
+/// Opens a file in the app Android has for its kind.
+pub(super) async fn open_file(app: &tauri::AppHandle, file: &Path) -> Result<(), ApiError> {
+    ask::<Value>(app, "openFile", json!({"path": file})).await.map(|_| ()).map_err(ApiError::from)
+}
+
+/// Shows a folder of the shared storage in the phone's file manager.
+pub(super) async fn show_folder(app: &tauri::AppHandle, folder: &Path) -> Result<(), ApiError> {
+    ask::<Value>(app, "showFolder", json!({"path": folder})).await.map(|_| ()).map_err(ApiError::from)
+}
+
 /// The colour around the page, behind the system's bars.
 #[tauri::command]
 pub(super) async fn phone_look(app: tauri::AppHandle, color: String, dark: bool) -> R<()> {

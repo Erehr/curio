@@ -405,7 +405,7 @@ function dirItems(r, d) {
   if (!S.can.manage) return []
   const full = r.access === 'organize'
   return [
-    { label: t('sidebar.menu.reveal'), icon: 'folder-open', visible: S.can.files, command: () => run('location_dir_op', { op: 'reveal', root: r.id, path: d.path }) },
+    { label: t('sidebar.menu.reveal'), icon: 'folder-open', visible: S.can.reveal, command: () => run('location_dir_op', { op: 'reveal', root: r.id, path: d.path }) },
     { label: t('sidebar.menu.newSubfolder'), icon: 'folder-plus', visible: full, command: () => createLocationDir(r.id, d.path) },
     { label: t('sidebar.menu.rename'), icon: 'cursor-text', visible: full, command: () => renameLocationDir(r.id, d.path) },
     { separator: true },
@@ -454,7 +454,7 @@ function rootRowItems(r) {
   if (ids.length > 1) return [{ label: t('sidebar.menu.removeLocations', { count: ids.length }), icon: 'trash', danger: true, shortcut: 'Delete', command: () => deleteSide('root', ids) }]
   return [
     { label: t('sidebar.menu.rescan'), icon: 'refresh', command: () => run('location.rescan', { id: r.id }) },
-    { label: t('sidebar.menu.reveal'), icon: 'folder-open', visible: S.can.files, command: () => run('root_op', { op: 'reveal', id: r.id, flag: null }) },
+    { label: t('sidebar.menu.reveal'), icon: 'folder-open', visible: S.can.reveal, command: () => run('root_op', { op: 'reveal', id: r.id, flag: null }) },
     { label: t('sidebar.menu.newFolder'), icon: 'folder-plus', visible: r.access === 'organize', command: () => createLocationDir(r.id, '') },
     { label: t('sidebar.menu.relocate'), icon: 'route', command: () => relocateRoot(r.id) },
     { label: t('sidebar.menu.copyIn'), icon: 'copy-plus', disabled: !r.asset_count, command: () => run('transfer', { action: 'copy_in', ids: [], root: r.id }) },

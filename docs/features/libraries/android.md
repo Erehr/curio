@@ -33,6 +33,7 @@ Android asks when something first needs a permission. To allow one later, open A
 | Photos and videos | Choosing **Photos and videos, read-only** for a location | Curio can't show the photos |
 | Nearby devices, on Android 17 and later | Adding a computer | Curio can't reach computers on the network |
 | Camera | Choosing **Scan QR code** | Type the address and the code instead |
+| Install unknown apps | Opening an `.apk` file with **Open with default app** | The app isn't installed |
 | Notifications | Sharing files with Curio or turning on **Enable API** | Curio works, but Android doesn't show what was added |
 
 ## Keep a library on the phone
@@ -153,6 +154,11 @@ The app copies the files first, so the other app can be closed and the originals
 A notice shows the progress. If the computer is off or the phone isn't at home, the files wait and go on by themselves, also after the app was closed or the phone was restarted. Android decides when an app may work in the background, which can take some minutes, longer while battery saver is on. Opening the app goes on at once.
 
 A shared link is saved as a link in the open library.
+
+## Open in other apps
+
+- **Open with default app** in the menu of an asset opens its file in the app Android has for that type. Without a default, Android asks which one to use. The other app can read the file but not change it. Files of a computer's library are downloaded first.
+- **Show in file manager** in the menu of an asset, a location or a folder in it opens the folder in the phone's file manager. It is only there for libraries on the phone.
 
 ## Share with other apps
 

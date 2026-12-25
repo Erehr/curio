@@ -175,7 +175,7 @@ export function subfolderMenuItems(sub) {
     const r = S.sidebar.roots.find((x) => x.id === sub.rootId)
     const full = r?.access === 'organize'
     return [
-      { label: t('sidebar.menu.reveal'), icon: 'folder-open', visible: S.can.files, command: () => run('location_dir_op', { op: 'reveal', root: sub.rootId, path: sub.path }) },
+      { label: t('sidebar.menu.reveal'), icon: 'folder-open', visible: S.can.reveal, command: () => run('location_dir_op', { op: 'reveal', root: sub.rootId, path: sub.path }) },
       { label: t('sidebar.menu.newSubfolder'), icon: 'folder-plus', visible: full, command: () => createLocationDir(sub.rootId, sub.path) },
       { label: t('sidebar.menu.rename'), icon: 'cursor-text', shortcut: 'F2', visible: full, command: () => renameLocationDir(sub.rootId, sub.path) },
       { separator: true },
