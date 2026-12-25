@@ -1,6 +1,7 @@
 //! What was changed here while a library couldn't be reached, until its computer has it: `outbox.db` in the library's folder, beside the copy and never replaced with it.
 //! Reading is joined there (`library::reading`) and needs no question; one edit stands for all that was read of an item. Other edits (`library::offline`) are made there unless the library was changed too, and one that isn't made stays here until the person decides. Each is sent as often as it takes, and counts once.
 
+use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -24,7 +25,7 @@ use crate::core::remote::client::Link;
 use crate::core::remote::{keeper, kept};
 use crate::core::remote::network::Place;
 use crate::core::remote::service::{error, Service};
-use crate::core::system::logging;
+use crate::core::system::{filesystem, logging};
 
 type R<T> = Result<T, String>;
 
@@ -37,6 +38,12 @@ const HELD: &str = "held";
 const SETTLES_MS: i64 = 60_000;
 /// Edits sent together.
 const AT_ONCE: usize = 200;
+/// Held while they are sent, and how long another one waits for that.
+const LOCK: &str = "outbox.lock";
+const SENDS_MOST: Duration = Duration::from_secs(60);
+/// What came of the edits taken here lately: one whose answer was lost comes once more, maybe after somebody here undid it.
+static TAKEN: Mutex<VecDeque<(String, Outcome)>> = Mutex::new(VecDeque::new());
+const TAKEN_MOST: usize = 10_000;
 
 const SCHEMA: &str = "
     CREATE TABLE IF NOT EXISTS edits (
@@ -347,6 +354,11 @@ pub(crate) fn settle_held(place: &Place, send: bool) -> R<()> {
 /// Gives the library what was changed here, in the order it was.
 pub(super) fn send(place: &Place, link: &Link) -> Result<(), ApiError> {
     let e = |e: rusqlite::Error| ApiError::from(e.to_string());
+    if !path(place).is_file() {
+        return Ok(());
+    }
+    // the window that found the computer again and what keeps the copy send too, and what one of them sent twice could undo what is done there since
+    let _alone = filesystem::lock_for_change(&path(place).with_file_name(LOCK), SENDS_MOST).map_err(|_| ApiError::from("Changes made offline are still being sent"))?;
     let Some(c) = open(place, false)? else { return Ok(()) };
     loop {
         let held = meta(&c, HELD).is_some();
@@ -379,10 +391,10 @@ pub(super) fn send(place: &Place, link: &Link) -> Result<(), ApiError> {
         for Answer { id, outcome } in done {
             // one changed again meanwhile has another id, and is sent as that
             if outcome == Outcome::Made {
-                tx.execute("UPDATE edits SET sent = ? WHERE id = ?", params![now_ms(), id]).map_err(e)?;
+                tx.execute("UPDATE edits SET sent = ? WHERE id = ? AND sent = 0", params![now_ms(), id]).map_err(e)?;
             } else {
-                tx.execute("INSERT INTO refused(id, item, label, value, outcome, at) SELECT id, item, label, value, ?, ? FROM edits WHERE id = ?", params![json!(outcome).to_string(), now_ms(), id]).map_err(e)?;
-                tx.execute("DELETE FROM edits WHERE id = ?", [id]).map_err(e)?;
+                tx.execute("INSERT INTO refused(id, item, label, value, outcome, at) SELECT id, item, label, value, ?, ? FROM edits WHERE id = ? AND sent = 0", params![json!(outcome).to_string(), now_ms(), id]).map_err(e)?;
+                tx.execute("DELETE FROM edits WHERE id = ? AND sent = 0", [id]).map_err(e)?;
             }
         }
         tx.commit().map_err(e)?;
@@ -439,6 +451,11 @@ pub(super) async fn receive(State(s): State<Service>, Json(sent): Json<Sent>) ->
         let mut done = vec![];
         for edit in sent.edits.into_iter().filter(|e| [READING, EDIT].contains(&e.command.as_str())) {
             let id = edit.id.clone();
+            let before = TAKEN.lock().iter().rev().find(|t| t.0 == id).map(|t| t.1.clone());
+            if let Some(outcome) = before {
+                done.push(Answer { id, outcome });
+                continue;
+            }
             let outcome = Arc::new(Mutex::new(Outcome::Made));
             let told = outcome.clone();
             let made = host.session().write_answered(move |db| {
@@ -451,6 +468,12 @@ pub(super) async fn receive(State(s): State<Service>, Json(sent): Json<Sent>) ->
                 break;
             }
             let outcome = outcome.lock().clone();
+            let mut taken = TAKEN.lock();
+            if taken.len() == TAKEN_MOST {
+                taken.pop_front();
+            }
+            taken.push_back((id.clone(), outcome.clone()));
+            drop(taken);
             done.push(Answer { id, outcome });
         }
         Some(done)
@@ -480,7 +503,7 @@ fn take(db: &mut Db, edit: Edit, clock: i64) -> (Outcome, Changed) {
 
 /// Removes the outbox of a library that is no longer in the list, or whose copy has it all.
 pub(crate) fn remove(place: &Place) {
-    for name in ["outbox.db", "outbox.db-wal", "outbox.db-shm"] {
+    for name in ["outbox.db", "outbox.db-wal", "outbox.db-shm", LOCK] {
         let _ = std::fs::remove_file(path(place).with_file_name(name));
     }
 }
