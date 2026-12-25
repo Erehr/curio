@@ -147,7 +147,7 @@ async function save() {
         <template #option="{ option }"><LibraryName :library="option" /></template>
       </Select>
       <div class="row under">
-        <Button class="grow pick" severity="secondary" outlined :disabled="!target" @click="pickFolder"><AppIcon :name="e.into ? folder?.icon || 'folder' : 'inbox'" :size="17" :style="{ color: folder?.color || undefined }" /><span class="ellipsis">{{ e.into ? folder?.name || e.into.name : $t('library.share.noFolder') }}</span></Button>
+        <Button class="grow pick" :class="{ chosen: e.into }" severity="secondary" outlined :disabled="!target" @click="pickFolder"><AppIcon :name="e.into ? folder?.icon || 'folder' : 'inbox'" :size="17" :style="{ color: folder?.color || undefined }" /><span class="ellipsis">{{ e.into ? folder?.name || e.into.name : $t('library.share.noFolder') }}</span></Button>
         <Button v-if="e.into" severity="secondary" text :aria-label="$t('library.share.clearFolder')" @click="e.into = null"><template #icon><AppIcon name="x" :size="17" /></template></Button>
       </div>
 
@@ -182,7 +182,8 @@ async function save() {
 .label { margin: calc(1.12rem * var(--g)) 0 calc(0.35rem * var(--g)); }
 .label.first { margin-top: 0; }
 .under { margin-top: calc(0.49rem * var(--g)); }
-.pick { min-width: 0; justify-content: flex-start; color: var(--text); }
+.pick { min-width: 0; justify-content: flex-start; }
+.row > .pick.chosen { color: var(--text); }
 .pickbox { display: flex; flex-wrap: wrap; align-items: center; gap: calc(0.35rem * var(--g)); min-height: var(--control-h); padding: 0.14rem calc(0.56rem * var(--g)); border-radius: calc(6px * var(--r)); background: var(--input); border: 1px solid var(--input-border); cursor: pointer; }
 .pickbox:focus { border-color: var(--accent); outline: 0; }
 .pickbox.off { opacity: 0.55; }

@@ -57,7 +57,7 @@ async function add() {
     <template v-if="here">
       <div class="label">{{ $t('library.share.folder') }}</div>
       <div class="row">
-        <Button class="grow folder" severity="secondary" outlined @click="pickFolder"><AppIcon :name="folder ? folder.icon || 'folder' : 'inbox'" :size="17" :style="{ color: folder?.color || undefined }" /><span class="ellipsis">{{ folder ? folder.name : $t('library.share.noFolder') }}</span></Button>
+        <Button class="grow folder" :class="{ chosen: folder }" severity="secondary" outlined @click="pickFolder"><AppIcon :name="folder ? folder.icon || 'folder' : 'inbox'" :size="17" :style="{ color: folder?.color || undefined }" /><span class="ellipsis">{{ folder ? folder.name : $t('library.share.noFolder') }}</span></Button>
         <Button v-if="folder" severity="secondary" text :aria-label="$t('library.share.clearFolder')" @click="share.folder = null"><template #icon><AppIcon name="x" :size="17" /></template></Button>
       </div>
     </template>
@@ -78,6 +78,7 @@ async function add() {
 .row { gap: calc(0.7rem * var(--g)); }
 .label { margin: calc(1.12rem * var(--g)) 0 calc(0.35rem * var(--g)); }
 .folder { min-width: 0; justify-content: flex-start; }
+.row > .folder.chosen { color: var(--text); }
 .about { margin: calc(1.12rem * var(--g)) 0 0; }
 .foot { margin-top: calc(1.12rem * var(--g)); }
 </style>
