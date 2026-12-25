@@ -28,6 +28,11 @@ Tags, folders, ratings, notes and fields are transferred too, [as with a manual 
 2. Choose **Add** in **Settings › Auto-Transfer**. The camera's photos and the computer's library are filled in.
 3. Save.
 
+<figure class="curio-shot curio-shot--clear" markdown>
+![Adding the phone's Camera folder as a location, and an Auto-Transfer that moves its new photos to a library on Studio PC](../../assets/screenshots/auto-transfer.png)
+<figcaption>The Camera folder added as a location, and an Auto-Transfer that moves its new photos to a folder on the computer and tags them.</figcaption>
+</figure>
+
 New photos are transferred while the app is open, not in the background. Mobile data isn't used, not even to look for new assets, unless you turn on **Settings › Sharing › Use mobile data for offline copies and Auto-Transfer**.
 
 ## When it runs

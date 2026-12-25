@@ -10,6 +10,11 @@ Curio organizes its window in four levels: **window orientation**, **screen**, *
 - **Phones and other devices**: A phone's screen has a fixed layout of its own. Browsers on computers and tablets keep the layout you set there on that device. See [Other devices](../libraries/sharing.md#on-a-phone-or-tablet).
 - **Per-library layouts**: Enable **Settings › Layout › Per-library layout** to save layouts, view mode, sort and pinned filters in each library's `layout.json` file instead of sharing one layout across libraries.
 
+<figure class="curio-shot curio-shot--clear" markdown>
+![Curio in the browser of a tablet held upright, with the Inspector below the grid](../../assets/screenshots/browser-tablet-upright.png)
+<figcaption>The Vertical layout in the browser of a tablet held upright, with the Inspector below the grid.</figcaption>
+</figure>
+
 ## Docking
 
 In **Settings › Layout**, click **Edit** on a layout to set its panel positions:

@@ -44,19 +44,22 @@ Comics, picture archives, PDFs and ebooks each remember their own layout and the
 ## Navigation
 
 - **Contents**, **Bookmarks** and **Search**: Open from their toolbar buttons. **Contents** has no default key; set one in **Settings › Shortcuts**.
-- **Chapter stepping**: Jump to the previous or next chapter with ++shift+[++ (`{`) and ++shift+]++ (`}`).
-- **Bookmarks**: Toggle a bookmark on the current page with ++b++, and step between bookmarks with ++[++ and ++]++.
-- **In-book search**: Press ++/++ to search full text inside an open ebook or PDF and step between matches.
+- **Chapter stepping**: Jump to the previous or next chapter with ++shift+bracket-left++ (`{`) and ++shift+bracket-right++ (`}`).
+- **Bookmarks**: Toggle a bookmark on the current page with ++b++, and step between bookmarks with ++bracket-left++ and ++bracket-right++.
+- **In-book search**: Press ++slash++ to search full text inside an open ebook or PDF and step between matches.
 - **Links and footnotes**: Internal cross-references and popup footnotes open inline while keeping jump history.
 
 ## Progress & fields
 
-Curio saves your exact reading position per asset privately (avoiding unnecessary library change events while turning pages) and updates searchable library fields:
+Curio keeps your exact position and updates **Progress (%)** only while the asset's **Reading status** is **Reading**, which you set in the **Reading** widget. At the end the status becomes **Finished** and today's date is added to **Date read**. Any status other than **Reading** clears the position, so the asset opens from the start. Bookmarks are kept with every status.
+
+The position is stored privately, so turning pages doesn't cause library change events. These fields are searchable:
 
 | Field | Type | Notes |
 |---|---|---|
 | **Reading status** (`read_state`) | Single choice | `unread`, `want`, `reading`, `finished`, `dropped` |
-| **Progress (%)** (`read_progress`) | Whole number | Updated automatically as you read |
+| **Progress (%)** (`read_progress`) | Whole number | Updated as you read while the status is **Reading** |
+| **Date read** (`read_date`) | One or more dates | Added when you finish, or by hand in the **Reading** widget |
 | **Pages**, **Words** (`pages`, `words`) | Whole number | PDF or comic pages, printed pages or estimated at 1,500 chars/page |
 | **Bibliographic metadata** (`title`, `author`, `publisher`, `language`, `isbn`, `identifiers`) | Text | Extracted from EPUB, OPF, PDF and ComicInfo |
 | **Series**, **Number in series** (`series`, `series_index`) | Text + paired Decimal number | Sorting by **Series** breaks ties ascending by **Number in series** |

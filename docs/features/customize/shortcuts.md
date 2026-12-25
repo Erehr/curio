@@ -67,7 +67,7 @@ On macOS, `Ctrl` shortcuts map to `Cmd` (`⌘`) and `Alt` shortcuts map to `Opti
 | ++space++ | Play or pause |
 | ++ctrl+up++ / ++ctrl+down++ | Volume ±10% |
 | ++ctrl+right++ / ++ctrl+left++ | Skip forward or back (1/10 of length, up to 5 seconds) |
-| ++]++ / ++[++ | Faster or slower playback speed (0.25×–5× video, 0.5×–2× audio) |
+| ++bracket-right++ / ++bracket-left++ | Faster or slower playback speed (0.25×–5× video, 0.5×–2× audio) |
 | ++comma++ / ++period++ | Step 1 frame back or forward (`Alt+,` / `Alt+.` for 10 frames) |
 | ++alt+c++ / ++alt+s++ | Copy current video frame / Save frame as image |
 
@@ -76,7 +76,7 @@ On macOS, `Ctrl` shortcuts map to `Cmd` (`⌘`) and `Alt` shortcuts map to `Opti
 Plugin and specialized viewer shortcuts work only while that viewer is open and take priority over global grid shortcuts:
 
 - **Fonts viewer**: ++s++ (Sample text), ++w++ (Waterfall), ++y++ (Glyphs), ++i++ (Details).
-- **Reader viewer**: ++b++ (Bookmark), ++[++ / ++]++ (Previous / next bookmark), ++shift+[++ / ++shift+]++ (Previous / next chapter), ++slash++ (Search), ++d++ (Double page), ++c++ (Continuous), ++m++ (Right to left), ++w++ (Fit), ++g++ (Page grid), ++s++ (Grid style), ++k++ (Next theme), ++equal++ / ++minus++ / ++0++ (Text size / zoom).
+- **Reader viewer**: ++b++ (Bookmark), ++bracket-left++ / ++bracket-right++ (Previous / next bookmark), ++shift+bracket-left++ / ++shift+bracket-right++ (Previous / next chapter), ++slash++ (Search), ++d++ (Double page), ++c++ (Continuous), ++m++ (Right to left), ++w++ (Fit), ++g++ (Page grid), ++s++ (Grid style), ++k++ (Next theme), ++equal++ / ++minus++ / ++0++ (Text size / zoom).
 - **3D models viewer**: ++f++ (Fit), ++g++ (Floor grid), ++e++ (Edges), ++t++ (Textures), ++i++ (Details), ++s++ (Next shading).
 
 ## Tools

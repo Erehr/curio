@@ -14,6 +14,11 @@ To have libraries available while your computer is off, keep them on a home serv
     - **Secure address** is for a VPN service or proxy you run yourself. See [Away from home](#away-from-home).
 3. Under **Libraries**, turn on each library devices may open.
 
+<figure class="curio-shot" markdown>
+![Settings, Sharing: Share libraries on, a secure address, three shared libraries and a laptop, phone and tablet as devices](../../assets/screenshots/sharing.png)
+<figcaption>Settings › Sharing with a secure address, three shared libraries and three devices. The port was changed here from the default 41735.</figcaption>
+</figure>
+
 Devices connect only while Curio is running. Turn on **Start with system** to have it start with the computer. With sharing on, closing the last window keeps Curio in the tray or menu bar even when **On close** is set to **Quit**. **Main menu › Quit Curio** ends it.
 
 !!! note "Windows Firewall"
@@ -39,7 +44,12 @@ With Curio on both computers you don't need a browser. The other computer's libr
 3. Type the address shown on the first computer, such as `192.168.1.20`, and choose **Connect**. The port is needed only when it isn't 41735. If you can send yourself the sign-in link, paste it instead and skip the next step.
 4. Compare the fingerprint shown on both computers and type the six-digit code. A different fingerprint means that another computer answered.
 
-All libraries that computer shares join your list, marked with a network icon. **Settings › Sharing › Network libraries** shows the computers you added. Turn a library off there to leave it out of the list, or remove a computer to sign out of it.
+All libraries that computer shares join your list, marked with the computer's name. **Settings › Sharing › Network libraries** shows the computers you added. Turn a library off there to leave it out of the list, or remove a computer to sign out of it.
+
+<figure class="curio-shot" markdown>
+![Library menu listing a local library and three libraries of Studio PC](../../assets/screenshots/library-switcher.png)
+<figcaption>The Library switcher with a local library and three libraries of another computer.</figcaption>
+</figure>
 
 Unlike a browser over the home network, Curio always encrypts this connection, and the sign-in doesn't end after 30 days. It works at home, through a VPN and through a **Secure address**, and tries the addresses it knows until one answers.
 
@@ -62,6 +72,11 @@ Curio on your computer and the [Android app](android.md#use-a-library-offline) c
 | **Catalog only** | The database, all thumbnails and the assets you [keep offline](#keep-offline) | Browsing, searching and viewing details, and opening the files kept |
 | **Everything** | The same and every original | The same for every asset |
 
+<figure class="curio-shot" markdown>
+![Network libraries in Settings: one with a copy of everything, one with the catalog only and one without a copy](../../assets/screenshots/network-libraries.png)
+<figcaption>Network libraries in Settings › Sharing, each with its own choice of what to keep.</figcaption>
+</figure>
+
 Before a copy is made, Curio shows how much space it takes. **Everything** leaves out files at the library's [locations](locations.md) that aren't in a folder of the library, unless you turn on **Include files at the library's locations**.
 
 The copy is brought up to date every 20 seconds while a window shows the library, less often for very large libraries, every half hour otherwise, and at once with **Update now**. It follows the other computer in everything: what is deleted there for good is deleted here too. What is in the trash there stays in the trash of the copy.
@@ -70,6 +85,11 @@ The copy is brought up to date every 20 seconds while a window shows the library
     A copy protects you from losing the other computer or its drive. It doesn't protect you from deleting something by mistake, since the copy follows. Keep [backups](backup.md) as well.
 
 While the other computer can't be reached, the window shows the copy and says from when it is. You can browse, search, view, [read](#read-offline) and [edit details](#edit-offline). Everything else has to wait until that computer is back.
+
+<figure class="curio-shot" markdown>
+![A network library opened from its copy, with a notice saying when the copy was made and that edits are sent later](../../assets/screenshots/offline-copy.png)
+<figcaption>A network library opened from its copy while the other computer is off.</figcaption>
+</figure>
 
 ### Keep offline
 
@@ -133,6 +153,11 @@ When two people change the same thing at the same time, the last change wins and
 ## On a phone or tablet
 
 A phone shows the grid or one asset at a time. The button at the start of the toolbar brings the Library from the left and the one at its end brings the Inspector from below. To keep the Library's icons beside the grid, set **Library** to **Compact** in the **Display** popover: **Folders**, **Locations** and its other lists then open from below. A tablet has the same window as a computer. On both a finger does the following:
+
+<figure class="curio-shot curio-shot--clear" markdown>
+![A phone's browser showing a folder, an open picture, and three selected assets with the selection bar](../../assets/screenshots/browser-phone.png)
+<figcaption>Curio in a phone's browser: a folder, an open picture and a selection with its bar.</figcaption>
+</figure>
 
 | | |
 |---|---|

@@ -2,6 +2,11 @@
 
 `curio-server` keeps libraries on a Linux computer without a desktop, such as a home server or NAS, so they are there while your own computer is off. You open them from other devices: in a browser, or in Curio as [network libraries](sharing.md#open-a-library-of-another-computer).
 
+<figure class="curio-shot curio-shot--clear" markdown>
+![A painting open in Curio in a tablet's browser, with sidebar, strip and Inspector](../../assets/screenshots/browser-tablet.png)
+<figcaption>A library open in a tablet's browser. It looks the same from a server as from a computer.</figcaption>
+</figure>
+
 It is the same Curio without the window. It watches locations, makes thumbnails and backups and finishes downloads even while no device is connected. The library files are the same, so a library can move from your computer to the server and back.
 
 What needs a window isn't available on a server. See [What needs a desktop](#what-needs-a-desktop).

@@ -2,6 +2,11 @@
 
 Keep a library on an Android phone or tablet, with its photos where they are, open the libraries of your computers, and read them without a connection. For those the app needs Curio on a computer, or [Server](server.md), with sharing turned on.
 
+<figure class="curio-shot curio-shot--clear" markdown>
+![The Android app with a folder's grid, and with a photo open above the strip](../../assets/screenshots/android-photos.png)
+<figcaption>The Android app: a folder's grid, and an open photo with the strip below it.</figcaption>
+</figure>
+
 It shows the same window as a [browser on a phone](sharing.md#on-a-phone-or-tablet) and does the same with a finger. Unlike a browser it:
 
 - Encrypts the connection at home too, and stays signed in for longer than 30 days.
@@ -45,6 +50,11 @@ Android has no [hard links](storage.md#hard-links), so an imported file is in on
 ### Photos where they are
 
 **Add location** lists the folders with photos and videos, such as Camera, Screenshots and Downloads, and **Other folder** takes any folder. The photos appear in the library and stay in their folders. Sorting them into library folders, tagging and rating them doesn't change the files or take up space.
+
+<figure class="curio-shot" markdown>
+![Add location on Android with the folders Downloads, Camera, Screenshots and Documents and their number of photos](../../assets/screenshots/cutout-add-location.png)
+<figcaption>Add location on a phone, with the number of photos and videos in each folder.</figcaption>
+</figure>
 
 The first time, choose the access:
 
@@ -92,6 +102,11 @@ On Android 17 and later, Android asks whether Curio may find and connect to near
 
 The app starts with the library you used last. If it can't be opened, choose **Try again** or **Choose another library**.
 
+<figure class="curio-shot curio-shot--clear" markdown>
+![The Android app's list of local and network libraries, and the sidebar of a network library](../../assets/screenshots/android-libraries.png)
+<figcaption>Local and network libraries in the app, and the sidebar of a network library.</figcaption>
+</figure>
+
 **Settings › Sharing** in the app lists the computers you added. Remove one there to sign out of it.
 
 ## Use a library offline
@@ -100,6 +115,11 @@ Keep books, comics, music or pictures on the phone while it can reach the comput
 
 - For some assets, select them and choose **Keep offline** in the menu of the bar at the bottom. For a folder or smart folder, hold it.
 - For a whole library, open **Settings › Sharing** and set **Keep a copy on this device** below it to **Catalog only** or **Everything**.
+
+<figure class="curio-shot curio-shot--clear" markdown>
+![Dialog on Android that keeps the folder Photography offline as original files or previews, with the space it takes](../../assets/screenshots/android-offline.png)
+<figcaption>Keeping a folder offline as original files or previews.</figcaption>
+</figure>
 
 Without the computer the app opens the library from its copy, also right after it was started, and says from when the copy is. Other files show **Not available offline**. Places in books, bookmarks, ratings, tags and other details are sent to the computer once it can be reached again.
 

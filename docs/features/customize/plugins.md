@@ -3,13 +3,13 @@
 Open **Settings › Plugins** to manage built-in format families, add external plugins, adjust permissions, configure CLI tools and rescan metadata or thumbnails.
 
 <figure class="curio-shot" markdown>
-![Curio Settings Plugins page showing optional plugins and their permissions](../../assets/screenshots/cutout-plugins.png)
-<figcaption>Settings › Plugins listing optional plugins with per-library toggles, rescan buttons and permission checkboxes.</figcaption>
+![Curio Settings Plugins page, Downloaders tab, with the Downloader plugin expanded to show its permissions](../../assets/screenshots/cutout-plugins.png)
+<figcaption>Settings › Plugins with per-library toggles, and the permissions of the Downloader plugin.</figcaption>
 </figure>
 
 ## Plugin types
 
-**Settings › Plugins** groups entries into four tabs: **Formats**, **Widgets**, **Windows** and **Tools**:
+**Settings › Plugins** groups entries into five tabs: **Formats**, **Widgets**, **Windows**, **Downloaders** and **Tools**:
 
 - **Built-in format plugins** (badged **core**): Ship inside Curio for images, RAW, video, audio, fonts, documents, code, design projects, books, PDFs, comics, 3D models, links and archives. They stay active automatically.
 - **Optional Curio plugins** ([**Erehr/curio-plugins**](https://github.com/Erehr/curio-plugins)): **Book Metadata** (`curio.book-metadata`, online details and covers for EPUB files), **AI Generation** (`curio.ai-generated`, prompts, LoRAs and model weights) and **Downloader** (`curio.downloader`, `yt-dlp` and `gallery-dl`).
@@ -23,7 +23,7 @@ Open **Settings › Plugins** to manage built-in format families, add external p
 
 ## Permissions
 
-- **Per-library enablement**: Added plugins and those in the app plugins folder start on in every library. Toggle any plugin on or off for the active library, which keeps your choice. Expand a plugin row to turn individual permissions on or off (`metadata.read`, `metadata.write`, `organize`, `files.read`, `files.write`, `files.outside`, `ui`, `exec`, `network`).
+- **Per-library enablement**: Added plugins and those in the app plugins folder start on in every library. Toggle any plugin on or off for the active library, which keeps your choice. Expand a plugin row to turn individual permissions on or off (`metadata.read`, `metadata.write`, `organize`, `files.read`, `files.write`, `files.outside`, `ui`, `exec`, `network`, `cookies`).
 - **Per-computer approval**: Plugins stored inside a `.curio` library folder wait for explicit approval on each new computer before running pages or programs. See [Permissions and isolation](../../plugins/start/permissions.md).
 - **Plugin settings**: If a plugin includes its own settings page, expanding its row in **Settings › Plugins** embeds that panel inline.
 

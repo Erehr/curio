@@ -63,6 +63,11 @@ If the destination library is open in another window, Curio sends the transfer d
 
 **Copy to another library** and **Move to another library** also list the [network libraries](sharing.md#open-a-library-of-another-computer) you added, marked with a network icon and the name of their computer. In a window on a network library they list your own libraries, so you can bring assets to this computer. Between two network libraries it works as well: when both are on one computer, that computer does it by itself, otherwise the files pass through yours, which doesn't need room for them.
 
+<figure class="curio-shot" markdown>
+![Menu of three selected photos with Copy to another library open, listing three libraries of Studio PC](../../assets/screenshots/copy-to-library.png)
+<figcaption>Copy to another library with three network libraries of one computer.</figcaption>
+</figure>
+
 The transfer goes on in the background, and a notice shows how far it is:
 
 - If a connection is lost, it waits and goes on once the other computer can be reached.
