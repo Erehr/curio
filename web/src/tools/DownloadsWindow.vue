@@ -457,7 +457,7 @@ function openExternal(url) {
         </div>
 
         <div ref="inputWrap" class="dl-input-wrap">
-          <Textarea v-model="urlText" :placeholder="$t('downloads.placeholder')" rows="3" auto-resize :autofocus="hasKeyboard" class="dl-textarea" @keydown.ctrl.enter.prevent="submit(mode === 'auto')" @keydown.meta.enter.prevent="submit(mode === 'auto')" />
+          <Textarea v-model="urlText" :placeholder="$t('downloads.placeholder')" rows="3" :autofocus="hasKeyboard" class="dl-textarea" @keydown.ctrl.enter.prevent="submit(mode === 'auto')" @keydown.meta.enter.prevent="submit(mode === 'auto')" />
         </div>
         <p class="hint">{{ routeSummary || $t('downloads.hint') }}</p>
 
@@ -641,7 +641,7 @@ function openExternal(url) {
 .downloads-tool .dl-head { display: flex; align-items: center; justify-content: space-between; gap: calc(0.42rem * var(--g)); }
 .downloads-tool .dl-head-actions { display: flex; align-items: center; gap: calc(0.14rem * var(--g)); }
 .downloads-tool .dl-input-wrap { display: flex; }
-.downloads-tool .dl-textarea { width: 100%; resize: vertical; min-height: round(5.2rem, 1px); max-height: round(14rem, 1px); font-size: 0.92rem; }
+.downloads-tool .dl-textarea { width: 100%; resize: vertical; field-sizing: content; min-height: round(5.2rem, 1px); max-height: round(14rem, 1px); font-size: 0.92rem; }
 .downloads-tool .dl-mode { display: flex; width: 100%; }
 .downloads-tool .dl-mode .p-togglebutton { flex: 1; }
 .downloads-tool .dl-dest { display: flex; flex-direction: column; gap: calc(0.42rem * var(--g)); }
@@ -691,7 +691,7 @@ function openExternal(url) {
 .downloads-tool .dl-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(0.42rem * var(--g)); text-align: center; padding: calc(2rem * var(--g)); }
 .downloads-tool .dl-empty-title { font-weight: 600; font-size: 1.08rem; }
 @container tool (max-width: 44rem) {
-  .downloads-tool .dl-textarea { min-height: 0; }
+  .downloads-tool .dl-textarea { min-height: round(4.6rem, 1px); }
   .downloads-tool .dl-col-wide { display: none; }
 }
 .downloads-tool .dl-empty-btn { margin-top: calc(0.42rem * var(--g)); }
