@@ -10,6 +10,7 @@ const NEAR_W = 160
 const NEAR_H = 120
 const ROW_H = 3.36
 const ROW_W = 260
+const LIFTED = '0.94'
 // past this many elements only the outer one keeps its look, so the drag starts at once
 const MAX_NODES = 400
 // what a copy keeps of each element's computed style: it leaves the ancestors whose rules gave it its look
@@ -87,7 +88,7 @@ export function liftCopy(src, x, y, { count = 1, text = '', near = false } = {})
   const hasOverlay = [...src.children].some((c) => getComputedStyle(c).position === 'absolute')
   const pad = row && !hasOverlay && clear(cs.backgroundColor) && !parseFloat(cs.paddingLeft) && !parseFloat(cs.paddingRight) ? Math.round(rem(0.56)) : 0
   node.classList.add('drag-lift')
-  Object.assign(node.style, { position: 'fixed', zIndex: '9999', left: baseLeft - pad + 'px', top: r.top + 'px', width: w + pad * 2 + 'px', height: r.height + 'px', margin: '0', boxSizing: 'border-box', overflow: 'hidden', transformOrigin: '0 0', visibility: 'visible', opacity: '0.94' })
+  Object.assign(node.style, { position: 'fixed', zIndex: '9999', left: baseLeft - pad + 'px', top: r.top + 'px', width: w + pad * 2 + 'px', height: r.height + 'px', margin: '0', boxSizing: 'border-box', overflow: 'hidden', transformOrigin: '0 0', visibility: 'visible', opacity: LIFTED })
   if (pill > 0) node.style.paddingLeft = cs.paddingRight
   if (pad) Object.assign(node.style, { paddingLeft: pad + 'px', paddingRight: pad + 'px' })
   if (translucent(cs.backgroundColor)) node.style.backgroundColor = 'var(--surface)'
@@ -138,6 +139,10 @@ export function liftCopy(src, x, y, { count = 1, text = '', near = false } = {})
       place()
     },
     say,
+    show(on) {
+      node.style.opacity = on ? LIFTED : '0'
+      if (cap) cap.style.opacity = on ? '' : '0'
+    },
     // where it was dropped, at its own size, until the list draws it there
     put(to) {
       cap?.remove()
@@ -168,6 +173,9 @@ export function liftLabel(text, x, y) {
     move,
     say(t) {
       cap.textContent = t || text
+    },
+    show(on) {
+      cap.style.opacity = on ? '' : '0'
     },
     put() {
       cap.remove()

@@ -12,7 +12,7 @@ import { isDirectSvg, thumbOf } from '../formats/index.js'
 import { originalUrl } from '../platform/fileUrls.js'
 import { call, errorText } from '../platform/ipc.js'
 import { toast } from '../app/notify.js'
-import { beginDrag } from '../app/dragDrop.js'
+import { beginDrag, cancelDrag } from '../app/dragDrop.js'
 import { acceptItemDrop, itemDropText } from '../app/drops.js'
 import ItemMenu from '../library/ItemMenu.vue'
 import AppMenu from '../shared/AppMenu.vue'
@@ -323,7 +323,7 @@ function dragItems(e, i, id) {
     onEnd: () => (S.drag = null),
     accept: (t) => acceptItemDrop(t, { from, root, trashed, uncategorized, sidebar: S.sidebar }),
     describe: (target, mods) => itemDropText(target, ids().length, S.sidebar, { shift: mods?.shift, ctrl: mods?.ctrl, from, root, trashed }),
-    onLeaveWindow: () => S.can.files && call('start_drag', { ids: ids() }).catch((err) => toast(errorText(err), 'error')),
+    onLeaveWindow: S.can.files && (() => call('start_drag', { ids: ids() }).catch((err) => (cancelDrag(), toast(errorText(err), 'error')))),
   })
 }
 function context(e, i, id) {

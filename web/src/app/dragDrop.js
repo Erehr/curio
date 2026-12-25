@@ -20,11 +20,17 @@ const SETTLE_MS = 1500
 const ROOM_MIN = 24
 const ROOM_MAX = 160
 
+// the keys that lead to another window; on a Mac they change what a drop does
+const LEAVING_KEYS = new Set(navigator.userAgent.includes('Mac') ? [] : ['Alt', 'Meta'])
+
 // puts a list just reordered back to rest, while it still shows the order it was dropped in
 let settled = null
 // ends the drag under way with nothing dropped
 let dragging = null
 export const cancelDrag = () => dragging?.()
+// a drag of this window's own that the operating system carries now: what it tells of the drag over this window goes on moving it here
+let carried = null
+export const carriedDrag = () => carried
 
 let handler = () => {}
 let hoverHandler = () => {}
@@ -134,11 +140,13 @@ function flowPlace(f, sizes) {
  * `opts.sort` (true, or a test of the target) makes the targets lists that are reordered: their entries make room where the drop would land, and the drop names the entry it lands before (`zone` 'before'), or the last with 'after'.
  * A list is the targets of one kind (the part before the first colon) under one `[data-drop-list]`, else one parent; one that wraps onto several lines is set again around the room, as it would stand with the entry there.
  * `opts.zones: true` makes them a tree, each row's depth in `data-depth`: near a row's top or bottom edge the drop lands before it or after it and what it holds, with room made there; over its middle, into it, the room left where it was and dimmed.
+ * `opts.onLeaveWindow` hands the drag to the operating system as the pointer or the focus leaves; `carriedDrag()` then takes what it tells of the drag, and its end.
  * `opts.radius` rounds the room shown for the drop (a CSS length) and `opts.wide` makes it span the whole list across, for something that wraps others.
  * Any other target takes the drop whole (`zone` 'inside'). `opts.describe(target, mods)` says under the lifted element what dropping on the target (or on nothing) will do; `mods.shift` and `mods.ctrl` say whether Shift or Ctrl is held, and the drop handler gets the same, with the pointer's `x` and `y`. Escape puts it back.
  */
 export function beginDrag(ev, payload, label, opts = {}) {
   // a finger on a list scrolls it, except on a grip made for dragging
+  carried?.end()
   if (ev.button !== 0 || (ev.pointerType === 'touch' && getComputedStyle(ev.currentTarget).touchAction !== 'none')) return
   const sx = ev.clientX
   const sy = ev.clientY
@@ -605,6 +613,9 @@ export function beginDrag(ev, payload, label, opts = {}) {
         if (other && !ended && opts.onLeaveWindow) leave()
       }).catch(() => (asking = false))
     }
+    aim()
+  }
+  const aim = () => {
     const t = pick(px, py)
     if (same(t, at)) return
     at = t
@@ -620,21 +631,27 @@ export function beginDrag(ev, payload, label, opts = {}) {
       return cancel()
     }
     if (started && track(e)) say()
+    // Alt+Tab and the Windows key lead to another window, and the operating system takes a drag over only while this one is still in front
+    if (e.type === 'keydown' && !e.repeat && LEAVING_KEYS.has(e.key) && started && opts.onLeaveWindow) leave(true)
   }
   const detach = () => {
     ended = true
     dragging = null
+    carried = null
     clearTimeout(hoverTimer)
     cancelAnimationFrame(again)
-    window.removeEventListener('pointermove', move)
-    window.removeEventListener('pointerup', up)
-    window.removeEventListener('pointercancel', cancel)
-    window.removeEventListener('blur', cancel)
-    window.removeEventListener('keydown', key, true)
-    window.removeEventListener('keyup', key, true)
+    unlisten()
     window.removeEventListener('scroll', scanSoon, true)
     watch?.disconnect()
     document.body.classList.remove('dragging')
+  }
+  const unlisten = () => {
+    window.removeEventListener('pointermove', move)
+    window.removeEventListener('pointerup', up)
+    window.removeEventListener('pointercancel', cancel)
+    window.removeEventListener('blur', blur)
+    window.removeEventListener('keydown', key, true)
+    window.removeEventListener('keyup', key, true)
   }
   // everything back as it was before the drag
   const finish = () => {
@@ -655,15 +672,34 @@ export function beginDrag(ev, payload, label, opts = {}) {
     finish()
     opts.onEnd?.()
   }
-  const leave = () => {
+  // the operating system carries the drag on; `here` while the pointer is still over this window
+  const leave = (here = false) => {
     const cb = opts.onLeaveWindow
     opts.onLeaveWindow = null
-    detach()
+    unlisten()
     letGo()
-    finish()
-    opts.onEnd?.()
+    const event = (x, y, keys) => ({ clientX: x, clientY: y, shiftKey: keys?.shift, ctrlKey: keys?.ctrl, altKey: keys?.alt })
+    const over = (...at) => {
+      look.show(true)
+      move(event(...at))
+    }
+    const out = () => {
+      clearTimeout(hoverTimer)
+      at = null
+      render()
+      say()
+      look.show(false)
+    }
+    const drop = (...at) => {
+      over(...at)
+      up(event(...at))
+    }
+    carried = { over, out, drop, end: cancel }
+    if (!here) out()
     cb()
   }
+  // focus that only went into a frame of this page is still here
+  const blur = () => (started && opts.onLeaveWindow && !document.hasFocus() ? leave() : cancel())
   // the new order stays on show until the list draws it, or a while if it never does
   const settle = (boxes) => {
     let done = false
@@ -712,7 +748,7 @@ export function beginDrag(ev, payload, label, opts = {}) {
   window.addEventListener('pointermove', move)
   window.addEventListener('pointerup', up)
   window.addEventListener('pointercancel', cancel)
-  window.addEventListener('blur', cancel)
+  window.addEventListener('blur', blur)
   window.addEventListener('keydown', key, true)
   window.addEventListener('keyup', key, true)
 }

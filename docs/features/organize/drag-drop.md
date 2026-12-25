@@ -65,8 +65,9 @@ Hold a modifier key **before releasing** to override the default folder drop beh
 Drag any selection out of Curio's grid onto the OS file manager, Photoshop, Blender, Figma, Discord or any desktop application:
 
 - Curio starts a native OS file drag referencing the original file paths on disk.
+- When Curio covers the whole screen, switch to the receiving window with ++alt+tab++ while holding the mouse button.
 - The receiving program decides whether to open, import or copy the files. Curio offers copy semantics so external apps do not delete managed files unexpectedly.
-- If an asset is dragged out over another window and back onto the same Curio window, dropping it on a folder links it into that folder. Dropping it back on the open grid does nothing.
+- Dragged out and back onto the same Curio window, the assets are dropped as if they had never left it.
 
 ## Drop preview
 

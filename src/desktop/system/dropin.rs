@@ -73,6 +73,15 @@ struct DropIn {
     /// the paths are copies Curio wrote, to be copied in and never linked
     made: bool,
     position: Option<Pos>,
+    /// what is held during the drag, for one that began in this window
+    keys: Keys,
+}
+
+#[derive(serde::Serialize, Clone, Copy, Default)]
+struct Keys {
+    shift: bool,
+    ctrl: bool,
+    alt: bool,
 }
 
 #[derive(serde::Serialize, Clone)]
@@ -91,7 +100,7 @@ pub fn take(window: &tauri::Window) {
 
 #[cfg(windows)]
 mod win {
-    use super::{DropIn, Pos};
+    use super::{DropIn, Keys, Pos};
     use std::cell::Cell;
     use std::ffi::OsString;
     use std::os::windows::ffi::OsStringExt;
@@ -103,12 +112,18 @@ mod win {
     use windows::Win32::System::DataExchange::RegisterClipboardFormatW;
     use windows::Win32::System::Memory::{GlobalLock, GlobalSize, GlobalUnlock};
     use windows::Win32::System::Ole::{CF_HDROP, CF_UNICODETEXT, DROPEFFECT, DROPEFFECT_COPY, DROPEFFECT_LINK, DROPEFFECT_NONE, IDropTarget, IDropTarget_Impl, RegisterDragDrop, ReleaseStgMedium, RevokeDragDrop};
-    use windows::Win32::System::SystemServices::MODIFIERKEYS_FLAGS;
+    use windows::Win32::System::SystemServices::{MK_CONTROL, MK_SHIFT, MODIFIERKEYS_FLAGS};
     use windows::Win32::UI::Shell::{DragQueryFileW, FD_ATTRIBUTES, FD_FILESIZE, FILEDESCRIPTORW, HDROP};
     use windows::Win32::UI::WindowsAndMessaging::EnumChildWindows;
     use windows::core::{BOOL, Ref, implement, w};
 
     const FILE_ATTRIBUTE_DIRECTORY: u32 = 0x10;
+    // of OLE's own, beside the MK_ flags of the mouse messages
+    const MK_ALT: u32 = 0x20;
+
+    fn held(keys: MODIFIERKEYS_FLAGS) -> Keys {
+        Keys { shift: keys.contains(MK_SHIFT), ctrl: keys.contains(MK_CONTROL), alt: keys.0 & MK_ALT != 0 }
+    }
 
     struct Formats {
         group: u16,
@@ -237,18 +252,18 @@ mod win {
     }
 
     impl Target {
-        fn tell(&self, kind: &'static str, paths: Vec<PathBuf>, urls: Vec<String>, made: bool, pt: Option<&POINTL>) {
+        fn tell(&self, kind: &'static str, paths: Vec<PathBuf>, urls: Vec<String>, made: bool, pt: Option<&POINTL>, keys: Keys) {
             let position = pt.map(|pt| {
                 let mut p = POINT { x: pt.x, y: pt.y };
                 let _ = unsafe { ScreenToClient(self.hwnd, &mut p) };
                 Pos { x: p.x, y: p.y }
             });
-            let _ = self.window.emit_to(EventTarget::webview(self.window.label()), "drop-in", DropIn { kind, paths, urls, made, position });
+            let _ = self.window.emit_to(EventTarget::webview(self.window.label()), "drop-in", DropIn { kind, paths, urls, made, position, keys });
         }
     }
 
     impl IDropTarget_Impl for Target_Impl {
-        fn DragEnter(&self, data: Ref<'_, IDataObject>, _keys: MODIFIERKEYS_FLAGS, pt: &POINTL, effect: *mut DROPEFFECT) -> windows::core::Result<()> {
+        fn DragEnter(&self, data: Ref<'_, IDataObject>, keys: MODIFIERKEYS_FLAGS, pt: &POINTL, effect: *mut DROPEFFECT) -> windows::core::Result<()> {
             let f = formats();
             let (takes, files) = match data.as_ref() {
                 Some(d) => unsafe { (has(d, CF_HDROP.0) || has(d, f.group) || has(d, f.url) || !urls(d, &f).is_empty(), paths(d)) },
@@ -259,29 +274,29 @@ mod win {
             self.effect.set(chosen);
             unsafe { *effect = chosen };
             if chosen != DROPEFFECT_NONE {
-                self.tell("enter", files, vec![], false, Some(pt));
+                self.tell("enter", files, vec![], false, Some(pt), held(keys));
             }
             Ok(())
         }
 
-        fn DragOver(&self, _keys: MODIFIERKEYS_FLAGS, pt: &POINTL, effect: *mut DROPEFFECT) -> windows::core::Result<()> {
+        fn DragOver(&self, keys: MODIFIERKEYS_FLAGS, pt: &POINTL, effect: *mut DROPEFFECT) -> windows::core::Result<()> {
             let chosen = self.effect.get();
             unsafe { *effect = chosen };
             if chosen != DROPEFFECT_NONE {
-                self.tell("over", vec![], vec![], false, Some(pt));
+                self.tell("over", vec![], vec![], false, Some(pt), held(keys));
             }
             Ok(())
         }
 
         fn DragLeave(&self) -> windows::core::Result<()> {
             if self.effect.get() != DROPEFFECT_NONE {
-                self.tell("leave", vec![], vec![], false, None);
+                self.tell("leave", vec![], vec![], false, None, Keys::default());
             }
             self.effect.set(DROPEFFECT_NONE);
             Ok(())
         }
 
-        fn Drop(&self, data: Ref<'_, IDataObject>, _keys: MODIFIERKEYS_FLAGS, pt: &POINTL, effect: *mut DROPEFFECT) -> windows::core::Result<()> {
+        fn Drop(&self, data: Ref<'_, IDataObject>, keys: MODIFIERKEYS_FLAGS, pt: &POINTL, effect: *mut DROPEFFECT) -> windows::core::Result<()> {
             let chosen = self.effect.replace(DROPEFFECT_NONE);
             unsafe { *effect = chosen };
             if chosen == DROPEFFECT_NONE {
@@ -301,7 +316,7 @@ mod win {
                 },
                 None => (vec![], vec![], false),
             };
-            self.tell("drop", files, links, made, Some(pt));
+            self.tell("drop", files, links, made, Some(pt), held(keys));
             Ok(())
         }
     }

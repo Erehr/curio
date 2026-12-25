@@ -26,7 +26,7 @@ import { onPhone } from '../platform/webBridge.js'
 import { originalUrl, textUrl } from '../platform/fileUrls.js'
 import { canReadClipboard } from '../platform/pageFiles.js'
 import { KIND_ICON, isDirectSvg, kindOf, thumbOf } from '../formats/index.js'
-import { beginDrag } from '../app/dragDrop.js'
+import { beginDrag, cancelDrag } from '../app/dragDrop.js'
 import { acceptItemDrop, itemDropText } from '../app/drops.js'
 import AppIcon from '../shared/AppIcon.vue'
 import AppFolderPreview from '../shared/AppFolderPreview.vue'
@@ -571,7 +571,7 @@ function down(e, i, id) {
     onEnd: () => (S.drag = null),
     accept: (t) => acceptItemDrop(t, { from, root, trashed, uncategorized, sidebar: S.sidebar }),
     describe: (target, mods) => itemDropText(target, selSet.value.has(id) ? S.selected.length : 1, S.sidebar, { shift: mods?.shift, ctrl: mods?.ctrl, from, root, trashed }),
-    onLeaveWindow: () => S.can.files && call('start_drag', { ids: selSet.value.has(id) ? [...S.selected] : [id] }).catch((e) => toast(errorText(e), 'error')),
+    onLeaveWindow: S.can.files && (() => call('start_drag', { ids: selSet.value.has(id) ? [...S.selected] : [id] }).catch((e) => (cancelDrag(), toast(errorText(e), 'error')))),
   })
 }
 function ctx(e, i, id) {

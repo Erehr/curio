@@ -6,7 +6,7 @@ import { call, on, saidText } from '../platform/ipc.js'
 import { setMediaBase, setOpened } from '../platform/fileUrls.js'
 import { forgetImages } from '../formats/imagePool.js'
 import { answerAsked, serveWindowApi } from './windowRequests.js'
-import { cancelDrag } from './dragDrop.js'
+import { cancelDrag, carriedDrag } from './dragDrop.js'
 import { S, folderOpen, isMainWindow, smartOpen, rootOpen } from './state.js'
 import { onPageDrops, onPagePaste, ownFiles } from '../platform/pageFiles.js'
 import { android, arrive, browser, onStartAnew, remote } from '../platform/webBridge.js'
@@ -431,6 +431,13 @@ export async function boot(mounted = Promise.resolve()) {
   }
   const overPage = (p) => (S.toolWindow ? import('../tools/tools.js').then((x) => x.dragOverTool(p?.position)) : S.pluginWindow && import('../plugins/bridge.js').then((b) => b.dragOverWindow(p?.position)))
   const fileDrag = (p) => {
+    // a drag of this window's own that comes back over it goes on as the drag it was
+    const own = carriedDrag()
+    if (own) {
+      const r = window.devicePixelRatio || 1
+      const at = p.position && [p.position.x / r, p.position.y / r, p.keys]
+      return p.type === 'leave' || !at ? own.out() : p.type === 'drop' ? own.drop(...at) : own.over(...at)
+    }
     // Settings and an item's window show no place to drop on, so nothing is added from them unseen
     if (S.prefsWindow || S.itemWindow) return
     if (p.type === 'enter') (enter(p), overPage(p))
@@ -442,6 +449,7 @@ export async function boot(mounted = Promise.resolve()) {
   getCurrentWebview().onDragDropEvent(({ payload: p }) => fileDrag(p)).catch(() => {})
   // where Curio's own drop target takes Tauri's place, it tells what it was given as drop-in
   getCurrentWebview().listen('drop-in', ({ payload: p }) => fileDrag(p)).then(() => call('take_drops')).catch(() => {})
+  getCurrentWebview().listen('drag-done', () => carriedDrag()?.end()).catch(() => {})
   if (remote && !S.itemWindow) {
     // a window of Curio's is told of drops by the shell
     if (browser) onPageDrops(fileDrag)

@@ -3,7 +3,7 @@
 use crate::desktop::AppState;
 use crate::desktop::R;
 use std::path::{Path, PathBuf};
-use tauri::Manager;
+use tauri::{Emitter, EventTarget, Manager};
 use crate::core::library::instance;
 use crate::core::library::changes::Changed;
 use crate::core::library::changes::Parts;
@@ -121,7 +121,7 @@ pub(super) async fn read_theme_file() -> R<String> {
     .map_err(|e| e.to_string())?
 }
 
-/// Native drag of the selected files out of the window (to Explorer, other apps).
+/// Native drag of the selected files out of the window (to Explorer, other apps); its page is told `drag-done` once it ended, wherever that was.
 #[tauri::command]
 pub(super) async fn start_drag(app: tauri::AppHandle, state: tauri::State<'_, AppState>, ids: Vec<i64>) -> R<()> {
     let (paths, icon) = state.read(|db| {
@@ -142,19 +142,25 @@ pub(super) async fn start_drag(app: tauri::AppHandle, state: tauri::State<'_, Ap
     let _ = img.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png);
     let window = app.get_window("main").ok_or("no window")?;
     let w2 = window.clone();
+    let page = window.clone();
+    let done = move || {
+        let _ = page.emit_to(EventTarget::webview(page.label()), "drag-done", ());
+    };
     window
         .run_on_main_thread(move || {
             #[cfg(target_os = "linux")]
             let target = match w2.gtk_window() {
                 Ok(g) => g,
-                Err(_) => return,
+                Err(_) => return done(),
             };
             #[cfg(target_os = "linux")]
             let target = &target;
             #[cfg(not(target_os = "linux"))]
             let target = &w2;
-            if let Err(e) = drag::start_drag(target, drag::DragItem::Files(paths), drag::Image::Raw(png), |_res, _pos| {}, drag::Options::default()) {
+            let ended = done.clone();
+            if let Err(e) = drag::start_drag(target, drag::DragItem::Files(paths), drag::Image::Raw(png), move |_res, _pos| ended(), drag::Options::default()) {
                 logging::warn(&format!("drag out failed: {e}"));
+                done();
             }
         })
         .map_err(|e| e.to_string())
