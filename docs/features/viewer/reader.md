@@ -3,8 +3,8 @@
 Curio opens ebooks, PDFs and comic book archives in its built-in reader. It draws their covers, reads their bibliographic details and tracks your reading progress. No plugin is needed.
 
 <figure class="curio-shot" markdown>
-![Curio's reader open in Moby-Dick with reading progress slider, toolbar controls, cover filmstrip and Book widget](../../assets/screenshots/reader.png)
-<figcaption>The reader showing an EPUB book with the reading progress slider, Reader toolbar controls, cover filmstrip and Book widget.</figcaption>
+![Curio's reader open in the middle of Moby-Dick with reading progress, toolbar and a strip of book covers](../../assets/screenshots/reader.png)
+<figcaption>The reader showing an EPUB book with its reading progress, the Reader toolbar and a strip of book covers.</figcaption>
 </figure>
 
 ## Formats

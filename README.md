@@ -6,7 +6,7 @@
 **A local-first digital asset manager.**<br>Organize images, video, audio, documents, books, fonts, 3D models, code and web links while your files stay where you expect them.
 
 ![License: GNU GPL v3](https://img.shields.io/badge/license-GPL--3.0-3B9160?style=flat-square)
-![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-2b2f36?style=flat-square)
+![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS%20%7C%20Android-2b2f36?style=flat-square)
 ![Stack](https://img.shields.io/badge/stack-Rust%20%C2%B7%20SQLite%20%C2%B7%20Tauri%202%20%C2%B7%20Vue%203-2b2f36?style=flat-square)
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20Curio-FF5E5B?style=flat-square&logo=ko-fi&logoColor=white)](https://ko-fi.com/erehr)
 
@@ -17,7 +17,7 @@
 > [!WARNING]
 > Curio is in early development and made mainly for personal use. Breaking changes can and will happen in any release: plugins, the API, settings and layouts may change or reset, noted in the release notes. Your library's data is the exception: newer versions always open older libraries and back them up before upgrading them.
 
-![Curio main window showing the Library sidebar, Filter bar, Masonry grid and Inspector](docs/assets/screenshots/main-window.png)
+![The same Curio library on a desktop monitor, in a tablet's browser and in the Android app on a phone](docs/assets/screenshots/hero.png)
 
 ---
 
@@ -25,12 +25,12 @@
 
 Curio runs on a native Rust and SQLite engine with a Tauri 2 desktop window. Your originals remain ordinary files you can browse, edit or back up from any file manager:
 
-- **Plain files and folders**: Index existing folders in place as **Locations** (**Read-only**, **Edit files** or **Edit and organize** access), or copy assets into managed storage where `files/` mirrors your folder tree with real filenames and hard links.
-- **Local and offline**: No account, telemetry, subscription or cloud service. Everything runs on your machine.
+- **Plain files and folders**: Index existing folders in place as **Locations** (**Read**, **Edit** or **Full** access), or copy assets into managed storage where `files/` mirrors your folder tree with real filenames and hard links.
+- **Local and offline**: No account, telemetry, subscription or cloud service. Everything runs on your own devices.
 - **Open, inspectable metadata**: Library state lives in a standard SQLite database (`library.db`) beside your files, with scheduled backups, integrity checks and export to **JSON**, **CSV** and **`.curio.json` sidecars**.
 - **Built-in portable mode**: Start with `--portable` or place a `Curio data` folder beside the executable to keep settings, plugins and relative-path libraries together on a USB drive.
 - **Eagle migration**: Inspired by [Eagle](https://eagle.cool), with a built-in `.library` importer for folders, tags, ratings, notes, smart folders and files.
-- **Free software under GNU GPL v3**: The desktop app, the JavaScript/TypeScript API client and the starter plugin templates are licensed under the [GNU GPL v3](LICENSE).
+- **Free software under GNU GPL v3**: The application, the JavaScript/TypeScript API client and the starter plugin templates are licensed under the [GNU GPL v3](LICENSE).
 
 ---
 
@@ -38,10 +38,16 @@ Curio runs on a native Rust and SQLite engine with a Tauri 2 desktop window. You
 
 ### Libraries & Storage
 - **Multiple libraries and windows**: Keep separate `.curio` libraries for design, photography, 3D or personal archives, and open multiple libraries or standalone asset windows side by side.
-- **Libraries on other devices**: Open a library in a browser on your phone, tablet or another computer, over your home network or a VPN, with a sign-in for each device. Off by default.
 - **Indexed Locations**: Watch existing folders on local disks, removable drives or mounted shares with live filesystem updates, offline status tracking and root relocation.
 - **Managed hard-link store**: Placing an asset in multiple library folders creates hard links inside `files/` instead of duplicating bytes on disk, backed by a crash-safe placement journal and recovery tools.
 - **Transfers and backups**: Copy or move assets between indexed locations, managed storage and other libraries while keeping tags, folders, custom fields and grouped files. Schedule automatic database backups with retention limits and restore.
+
+### Other Devices & Server
+- **Sharing**: Open a library in a browser on your phone, tablet or another computer, or in Curio on another computer, over your home network or a VPN, with a sign-in for each device. Off by default.
+- **Android app**: Keep libraries on the phone with its photos where they are, open those of your computers, import from folders and other apps' share sheet, and save from a browser with the **Send to Curio** extension.
+- **Offline copies**: Keep chosen assets, the catalog or a whole library on another computer or phone, and browse, read and edit it without a connection. Edits are sent later, and conflicts are listed instead of overwritten.
+- **Transfers and Auto-Transfer**: Copy or move assets between your devices with tags, folders and fields, each file checked on arrival, or send new photos from the phone to a library on your computer automatically.
+- **Server**: Keep libraries on a home server or NAS without a desktop, as a Docker container or a systemd service, with watched folders and daily database backups.
 
 ### Browse, Views & Color
 - **Five layouts**: Switch between **Grid**, **Masonry**, **Justified**, **List** (resizable, reorderable custom field columns and a live **Font sample** column) and **Spectrum**.
@@ -81,8 +87,9 @@ Curio runs on a native Rust and SQLite engine with a Tauri 2 desktop window. You
 | | |
 |---|---|
 | ![Curio Spectrum 2D color map arranging photographs by hue and lightness alongside the minimap](docs/assets/screenshots/spectrum.png)<br>**Spectrum color map**: Explore results radially by dominant hue and brightness with a live minimap. | ![Curio built-in image viewer with zoom slider, toolbar controls, filmstrip and live Inspector](docs/assets/screenshots/viewer.png)<br>**Built-in viewer**: Logarithmic zoom, transforms, thumbnail strip and live Inspector metadata. |
-| ![Curio's reader open in the middle of Moby-Dick with reading progress, toolbar, filmstrip and Book widget](docs/assets/screenshots/reader.png)<br>**Built-in reader**: Reflowable EPUB, PDF and comic reader with progress tracking, bookmarks and cover thumbnails. | ![Curio Find duplicates window comparing identical and visually similar image groups side by side](docs/assets/screenshots/duplicates.png)<br>**Find duplicates**: Exact BLAKE3 hashes and perceptual image, cover, video, audio and archive matching with side-by-side comparison and metadata merge. |
+| ![Curio's reader open in the middle of Moby-Dick with reading progress, toolbar and a strip of book covers](docs/assets/screenshots/reader.png)<br>**Built-in reader**: Reflowable EPUB, PDF and comic reader with progress tracking, bookmarks and cover thumbnails. | ![Curio Find duplicates window comparing identical and visually similar image groups side by side](docs/assets/screenshots/duplicates.png)<br>**Find duplicates**: Exact BLAKE3 hashes and perceptual image, cover, video, audio and archive matching with side-by-side comparison and metadata merge. |
 | ![Curio searchable Settings window](docs/assets/screenshots/settings.png)<br>**Searchable Settings**: Application and per-library pages covering storage, fields, plugins, API and MCP. | ![Curio Auto-Import settings with watched folders, options and ordered import rules](docs/assets/screenshots/cutout-auto-import.png)<br>**Auto-Import rules**: Watch local folders with subfolder policies, ignore patterns and ordered condition/action rules. |
+| ![The Android app with a folder's grid, and with a photo open above the strip](docs/assets/screenshots/android-photos.png)<br>**Android app**: Libraries on the phone and on your computers, with photos kept in their folders. | ![Network libraries in Settings: one with a copy of everything, one with the catalog only and one without a copy](docs/assets/screenshots/network-libraries.png)<br>**Network libraries**: Open libraries of another computer or a server, and keep a copy for use offline. |
 
 ![Curio seven built-in color themes: Default, Nord, Catppuccin, Tokyo Night, Gruvbox, Everforest and Solarized](docs/assets/screenshots/cutout-themes.png)
 
@@ -92,7 +99,7 @@ Curio runs on a native Rust and SQLite engine with a Tauri 2 desktop window. You
 
 ## API, MCP and Plugins
 
-- **Local HTTP API**: 164 operations and 24 Server-Sent Events on a single loopback port (`127.0.0.1:41733`), protected by scoped bearer tokens with permission presets, library allowlists and origin pinning, plus a zero-dependency JavaScript/TypeScript client served by the app (`curio.js` / `curio.d.ts`).
+- **Local HTTP API**: 177 operations and 24 Server-Sent Events on a single loopback port (`127.0.0.1:41733`), protected by scoped bearer tokens with permission presets, library allowlists and origin pinning, plus a zero-dependency JavaScript/TypeScript client served by the app (`curio.js` / `curio.d.ts`).
 - **Built-in MCP server**: Connect AI assistants over Streamable HTTP (`POST /mcp`) with per-tool allowlists and token scoping.
 - **Sandboxed plugin system**: Extend Curio with `plugin.json` manifests, sandboxed HTML/JS pages (widgets, views, windows, custom viewers, settings pages, thumbnailers and extractors) and native CLI programs for actions, URL handlers and background jobs.
 
@@ -108,6 +115,9 @@ Download builds from [GitHub Releases](https://github.com/Erehr/curio/releases) 
 - **Linux (AppImage)**: Make executable (`chmod +x Curio_<version>_amd64.AppImage`) and run. Carries GStreamer plugins and uses system `ffmpeg`.
 - **macOS**: A `.dmg` for Apple Silicon or Intel, macOS 12 Monterey or later with Safari 16.4 or later. Bundles FFmpeg. The app is ad-hoc signed and not notarized: after dragging **Curio.app** into `/Applications`, run `xattr -cr /Applications/Curio.app` once or choose **Open Anyway** in **System Settings › Privacy & Security**.
 
+- **Android**: Open `Curio-<version>-android-arm64.apk` on the phone. Android 10 or later on arm64. See [Android app](https://erehr.github.io/curio/features/libraries/android/).
+- **Server (Linux)**: Build the container from [`server/`](server) with `docker compose up -d`, or install `curio-server-<version>-linux-x64.tar.gz` as a systemd service. See [Server](https://erehr.github.io/curio/features/libraries/server/).
+
 ### Settings & Portable Mode
 
 By default, Curio stores application settings and default libraries in your OS user directories:
@@ -118,6 +128,8 @@ By default, Curio stores application settings and default libraries in your OS u
 
 For a self-contained portable setup (such as a USB drive), launch once with `--portable` or create a `Curio data` folder next to `Curio.exe` (Windows) or the `.AppImage` / binary (Linux). Libraries on the same drive are stored with relative paths so they stay reachable across drive-letter changes. See [Storage](docs/features/libraries/storage.md).
 
+On Android, libraries are in `Documents/Curio` and stay when the app is uninstalled. The server keeps settings and libraries in the folders you give it.
+
 ---
 
 ## Documentation
@@ -127,8 +139,8 @@ Browse the full documentation site at **[erehr.github.io/curio](https://erehr.gi
 | Section | Start here | Covers |
 |---|---|---|
 | **Start** | [Install](https://erehr.github.io/curio/start/install/) · [First library](https://erehr.github.io/curio/start/first-library/) · [Window](https://erehr.github.io/curio/start/window/) | Setup, first library walkthrough, workspace overview and terminology. |
-| **Features** | [Features guide](https://erehr.github.io/curio/features/) | Libraries, storage, import/export, organization, views, Spectrum, search, smart folders, viewers, tools, customization and recovery. |
-| **API & MCP** | [API overview](https://erehr.github.io/curio/api/) · [Query syntax](https://erehr.github.io/curio/api/query/syntax/) · [MCP](https://erehr.github.io/curio/api/connect/mcp/) | HTTP endpoints, tokens, JS/TS client, SSE events, MCP setup, types and all 164 operations. |
+| **Features** | [Features guide](https://erehr.github.io/curio/features/) | Libraries, storage, other devices, Android app, server, import/export, organization, views, Spectrum, search, smart folders, viewers, tools, customization and recovery. |
+| **API & MCP** | [API overview](https://erehr.github.io/curio/api/) · [Query syntax](https://erehr.github.io/curio/api/query/syntax/) · [MCP](https://erehr.github.io/curio/api/connect/mcp/) | HTTP endpoints, tokens, JS/TS client, SSE events, MCP setup, types and all 177 operations. |
 | **Plugins** | [Plugins overview](https://erehr.github.io/curio/plugins/) · [First plugin](https://erehr.github.io/curio/plugins/start/first-plugin/) · [Manifest](https://erehr.github.io/curio/plugins/manifest/) | Extension points, page runtime, UI kit, native programs, page hooks and `plugin.json` reference. |
 
 To preview the documentation locally, install Zensical (`pip install zensical`) and run `zensical serve` in this folder.
