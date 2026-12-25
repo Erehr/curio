@@ -13,6 +13,7 @@ use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode};
 use axum::response::Response;
 use futures_util::{Stream, StreamExt};
 use parking_lot::Mutex;
+use tokio::sync::watch;
 
 use crate::core::remote::client::Link;
 use crate::core::remote::kept::{self, File, Form};
@@ -25,7 +26,8 @@ use crate::core::system::{filesystem, net};
 const FAMILIES: [&str; 7] = ["f", "p", "v", "w", "a", "x", "m"];
 /// One file may take this part of the room.
 const PART_OF_ROOM: u64 = 4;
-/// How long a file that was opened in parts waits before it is fetched whole, so it doesn't compete with what the window is waiting for.
+/// How long nothing may have been on its way to the window before a file that was opened in parts is fetched whole.
+/// A video that plays needs the connection to itself.
 const LATER: Duration = Duration::from_secs(3);
 /// The end of the names of files that aren't whole yet, and how long after its last byte one counts as cut off.
 const PART: &str = "part";
@@ -117,6 +119,7 @@ impl Opening {
 
     /// Passes an answer on and keeps it once it was whole. One asked for in parts is fetched whole afterwards.
     pub(super) fn keep(self, link: &Arc<Link>, later: &Arc<Later>, res: Response) -> Response {
+        let busy = later.busy();
         let etag = of_header(res.headers(), &header::ETAG).to_string();
         let length: Option<u64> = of_header(res.headers(), &header::CONTENT_LENGTH).parse().ok();
         // what a part is of
@@ -125,18 +128,16 @@ impl Opening {
             StatusCode::PARTIAL_CONTENT => of_header(res.headers(), &header::CONTENT_RANGE).rsplit('/').next().and_then(|n| n.parse().ok()),
             _ => None,
         };
-        let Some(whole) = whole.filter(|n| *n > 0 && !etag.is_empty()) else { return res };
-        if whole > network::load().cache_limit() / PART_OF_ROOM {
-            return res;
-        }
+        let (parts, body) = res.into_parts();
+        let pass = |parts, writing, fetch| Response::from_parts(parts, Body::from_stream(Passing { body: body.into_data_stream().boxed(), writing, fetch, _busy: busy }));
+        let Some(whole) = whole.filter(|n| *n > 0 && !etag.is_empty() && *n <= network::load().cache_limit() / PART_OF_ROOM) else { return pass(parts, None, None) };
         let fetch = Fetch { opening: self, link: link.clone(), later: later.clone() };
         if length != Some(whole) {
             fetch.later();
-            return res;
+            return pass(parts, None, None);
         }
-        let (parts, body) = res.into_parts();
-        let Some(writing) = Writing::begin(&fetch.opening, &parts.headers, whole) else { return Response::from_parts(parts, body) };
-        Response::from_parts(parts, Body::from_stream(Passing { body: body.into_data_stream().boxed(), writing: Some(writing), fetch: Some(fetch) }))
+        let Some(writing) = Writing::begin(&fetch.opening, &parts.headers, whole) else { return pass(parts, None, None) };
+        pass(parts, Some(writing), Some(fetch))
     }
 }
 
@@ -144,11 +145,40 @@ impl Opening {
 pub(super) struct Later {
     wanted: Mutex<HashSet<(String, String)>>,
     one: tokio::sync::Semaphore,
+    /// How many answers are on their way to the window.
+    passing: watch::Sender<usize>,
 }
 
 impl Default for Later {
     fn default() -> Self {
-        Later { wanted: Default::default(), one: tokio::sync::Semaphore::new(1) }
+        Later { wanted: Default::default(), one: tokio::sync::Semaphore::new(1), passing: watch::Sender::new(0) }
+    }
+}
+
+impl Later {
+    fn busy(self: &Arc<Self>) -> Busy {
+        self.passing.send_modify(|n| *n += 1);
+        Busy(self.clone())
+    }
+
+    /// Waits until nothing has been on its way for a while.
+    async fn quiet(&self) {
+        let mut passing = self.passing.subscribe();
+        loop {
+            let _ = passing.wait_for(|n| *n == 0).await;
+            if tokio::time::timeout(LATER, passing.wait_for(|n| *n > 0)).await.is_err() {
+                return;
+            }
+        }
+    }
+}
+
+/// Counts an answer for as long as it is on its way.
+struct Busy(Arc<Later>);
+
+impl Drop for Busy {
+    fn drop(&mut self) {
+        self.0.passing.send_modify(|n| *n -= 1);
     }
 }
 
@@ -168,8 +198,8 @@ impl Fetch {
             return;
         }
         tokio::spawn(async move {
-            tokio::time::sleep(LATER).await;
             if let Ok(_one) = self.later.one.acquire().await {
+                self.later.quiet().await;
                 self.whole().await;
             }
             self.later.wanted.lock().remove(&name);
@@ -184,6 +214,9 @@ impl Fetch {
         let mut parts = res.into_body().into_data_stream();
         while let Some(part) = self.link.go_on(&mut parts).await.ok()? {
             writing.add(&part);
+            if *self.later.passing.borrow() > 0 {
+                self.later.quiet().await;
+            }
         }
         writing.end();
         Some(())
@@ -253,6 +286,7 @@ struct Passing {
     body: futures_util::stream::BoxStream<'static, Result<Bytes, axum::Error>>,
     writing: Option<Writing>,
     fetch: Option<Fetch>,
+    _busy: Busy,
 }
 
 impl Stream for Passing {
