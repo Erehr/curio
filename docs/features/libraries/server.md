@@ -13,18 +13,18 @@ What needs a window isn't available on a server. See [What needs a desktop](#wha
 
 ## Install with Docker
 
-The source has everything needed in [`server/`](https://github.com/Erehr/curio/tree/main/server). FFmpeg is part of the image.
+The image `ghcr.io/erehr/curio-server` is for x64 and arm64 and includes FFmpeg.
 
-1. Get the source of a [release](https://github.com/Erehr/curio/releases), with its version in place of `<version>`, and open that folder:
+1. Make a folder for it and get [`compose.yaml`](https://github.com/Erehr/curio/blob/main/server/compose.yaml):
 
     ```bash
-    git clone --branch v<version> https://github.com/Erehr/curio.git
-    cd curio/server
+    mkdir curio && cd curio
     mkdir data libraries
+    curl -O https://raw.githubusercontent.com/Erehr/curio/main/server/compose.yaml
     ```
 
 2. In `compose.yaml` set `CURIO_ADDRESS` to the address devices use to reach the computer, `TZ` to your time zone, and `user` to the user and group that own the folders (`id -u` and `id -g`).
-3. Start it: `docker compose up -d`. The first start builds the image, which takes several minutes.
+3. Start it: `docker compose up -d`.
 4. Make a library, or [bring one](#add-libraries):
 
     ```bash
@@ -186,17 +186,14 @@ The files then go to a folder named `.Trash-<user id>` on the same drive. Delete
 
 A newer version upgrades the library's database when it first opens it and keeps a copy of the old one. Afterwards an older Curio may refuse the library, so update the computers and phones that use it too. Open browser pages reload by themselves.
 
-- **Docker**: In the `server` folder get the new release and build it:
+- **Docker**: In the folder of `compose.yaml` get the newest release and start it:
 
     ```bash
-    git fetch --tags
-    git stash
-    git checkout v<version>
-    git stash pop
-    docker compose up -d --build
+    docker compose pull
+    docker compose up -d
     ```
 
-    `git stash` sets your changes to `compose.yaml` aside and `git stash pop` brings them back. Stay on releases: the `main` branch can upgrade a library so that released versions refuse it.
+    To stay on a version, name it in `compose.yaml` in place of `latest`, such as `ghcr.io/erehr/curio-server:1.5.0`.
 - **Service**: replace the program and run `sudo systemctl restart curio-server`.
 
 Stopping the server saves what is under way. A device that was sending a file goes on with it after the start.

@@ -98,7 +98,7 @@ Curio has no account, cloud service or telemetry:
 |---|---|---|
 | **Windows** | NSIS per-user installer (`Curio_<version>_x64-setup.exe`) and portable ZIP (`Curio-<version>-windows-x64-portable.zip`) | Bundles FFmpeg. The installer downloads WebView2 if it is missing. No admin rights needed. |
 | **Linux** | Debian/Ubuntu (`.deb`), Fedora/openSUSE (`.rpm`) and AppImage (`.AppImage`) | Uses system WebKitGTK 4.1, GStreamer (`gst-libav`) and FFmpeg. AppImage bundles GStreamer plugins. |
-| **Linux server** | Container built from the source, or `curio-server-<version>-linux-x64.tar.gz` for a systemd service | For a home server or NAS without a desktop. See [Server](features/libraries/server.md). |
+| **Linux server** | Container `ghcr.io/erehr/curio-server` for x64 and arm64, or `curio-server-<version>-linux-x64.tar.gz` for a systemd service | For a home server or NAS without a desktop. See [Server](features/libraries/server.md). |
 | **Android** | `Curio-<version>-android-arm64.apk` | Android 10 or later on an arm64 phone or tablet. See [Android app](features/libraries/android.md). |
 | **macOS** | `.dmg` builds for Apple Silicon and Intel (ad-hoc signed, not notarized) | Needs macOS 12 Monterey or later with Safari 16.4 or later; bundles FFmpeg. Run `xattr -cr /Applications/Curio.app` once after copying to `/Applications`. |
 

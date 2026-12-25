@@ -116,7 +116,7 @@ Download builds from [GitHub Releases](https://github.com/Erehr/curio/releases) 
 - **macOS**: A `.dmg` for Apple Silicon or Intel, macOS 12 Monterey or later with Safari 16.4 or later. Bundles FFmpeg. The app is ad-hoc signed and not notarized: after dragging **Curio.app** into `/Applications`, run `xattr -cr /Applications/Curio.app` once or choose **Open Anyway** in **System Settings › Privacy & Security**.
 
 - **Android**: Open `Curio-<version>-android-arm64.apk` on the phone. Android 10 or later on arm64. See [Android app](https://erehr.github.io/curio/features/libraries/android/).
-- **Server (Linux)**: Build the container from [`server/`](server) with `docker compose up -d`, or install `curio-server-<version>-linux-x64.tar.gz` as a systemd service. See [Server](https://erehr.github.io/curio/features/libraries/server/).
+- **Server (Linux)**: Run the container `ghcr.io/erehr/curio-server` (x64 and arm64) with [`compose.yaml`](server/compose.yaml), or install `curio-server-<version>-linux-x64.tar.gz` as a systemd service. See [Server](https://erehr.github.io/curio/features/libraries/server/).
 
 ### Settings & Portable Mode
 
