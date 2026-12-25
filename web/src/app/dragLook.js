@@ -69,17 +69,24 @@ const translucent = (color) => {
   return !!m && parseFloat(m[1]) < 0.95
 }
 
-/** A copy of `src` lifted where it is: held at the point (`x`, `y`) it was pressed, or carried beside the pointer when `near`. */
-export function liftCopy(src, x, y, { count = 1, text = '', near = false } = {}) {
+/** A copy of `src` lifted where it is: held at the point (`x`, `y`) it was pressed, or carried beside the pointer when `near`, drawn as big as that allows when `fill`. */
+export function liftCopy(src, x, y, { count = 1, text = '', near = false, fill = false } = {}) {
   const r = src.getBoundingClientRect()
   const cs = getComputedStyle(src)
-  const node = copyOf(src)
+  let node = copyOf(src)
+  // a picture can't hold the count, and the box around it is what blurs an explicit one
+  if (src.tagName === 'IMG') {
+    const box = src.parentElement.cloneNode(false)
+    box.style.borderRadius = cs.borderTopLeftRadius
+    box.append(node)
+    node = box
+  }
   const pill = parseFloat(cs.getPropertyValue('--pill-left')) || 0
   const baseLeft = r.left + pill
   const baseW = r.width - pill
-  const row = r.height <= rem(ROW_H)
+  const row = !fill && r.height <= rem(ROW_H)
   const w = row && near ? Math.min(baseW, ROW_W) : baseW
-  const k = row ? 1 : near ? Math.min(1, NEAR_W / baseW, NEAR_H / r.height) : Math.min(1, MAX_W / baseW, MAX_H / r.height)
+  const k = row ? 1 : near ? Math.min(fill ? Infinity : 1, NEAR_W / baseW, NEAR_H / r.height) : Math.min(1, MAX_W / baseW, MAX_H / r.height)
   const ox = x - baseLeft
   const oy = y - r.top
   // where the pointer is on the copy as drawn

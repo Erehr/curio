@@ -560,9 +560,12 @@ function down(e, i, id) {
   const root = S.scope.kind === 'root' || S.scope.kind === 'rootdir' ? S.scope.id : null
   const trashed = S.scope.kind === 'trash'
   const uncategorized = S.scope.kind === 'uncategorized'
+  const pressed = e.currentTarget.querySelector.bind(e.currentTarget)
   beginDrag(e, { type: 'items', ids: selSet.value.has(id) ? [...S.selected] : [id], from, root, trashed }, () => `${selSet.value.has(id) ? S.selected.length : 1} item(s)`, {
     count: () => (selSet.value.has(id) ? S.selected.length : 1),
-    lift: e.currentTarget.querySelector(isList.value ? '.lmain' : '.img') || undefined,
+    // the picture in every view; a list without its preview column has only the name
+    lift: (isList.value ? pressed('.lpic > img') || pressed('.lpic') || pressed('.lmain') : pressed('.img')) || undefined,
+    fill: isList.value && !!pressed('.lpic'),
     onStart: () => {
       if (!selSet.value.has(id)) selectOnly(id, i)
       stopHover()

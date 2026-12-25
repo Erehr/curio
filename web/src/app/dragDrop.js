@@ -140,6 +140,7 @@ function flowPlace(f, sizes) {
  * `opts.sort` (true, or a test of the target) makes the targets lists that are reordered: their entries make room where the drop would land, and the drop names the entry it lands before (`zone` 'before'), or the last with 'after'.
  * A list is the targets of one kind (the part before the first colon) under one `[data-drop-list]`, else one parent; one that wraps onto several lines is set again around the room, as it would stand with the entry there.
  * `opts.zones: true` makes them a tree, each row's depth in `data-depth`: near a row's top or bottom edge the drop lands before it or after it and what it holds, with room made there; over its middle, into it, the room left where it was and dimmed.
+ * `opts.fill` draws the lifted element as big as one carried beside the pointer may be, also a smaller one.
  * `opts.onLeaveWindow` hands the drag to the operating system as the pointer or the focus leaves; `carriedDrag()` then takes what it tells of the drag, and its end.
  * `opts.radius` rounds the room shown for the drop (a CSS length) and `opts.wide` makes it span the whole list across, for something that wraps others.
  * Any other target takes the drop whole (`zone` 'inside'). `opts.describe(target, mods)` says under the lifted element what dropping on the target (or on nothing) will do; `mods.shift` and `mods.ctrl` say whether Shift or Ctrl is held, and the drop handler gets the same, with the pointer's `x` and `y`. Escape puts it back.
@@ -577,7 +578,7 @@ export function beginDrag(ev, payload, label, opts = {}) {
     const text = opts.describe ? opts.describe(null, { shift: shiftKey, ctrl }) : ''
     const name = () => (typeof label === 'function' ? label() : label)
     // only a drag from outside a reorderable list carries its copy aside; an item lifted from a list stays glued to the pointer
-    look = from?.isConnected ? liftCopy(from, sx, sy, { count: count(), text, near: !own }) : liftLabel(text || name(), sx, sy)
+    look = from?.isConnected ? liftCopy(from, sx, sy, { count: count(), text, near: !own, fill: !!opts.fill }) : liftLabel(text || name(), sx, sy)
     slot = dropSlot(opts.radius ?? look.radius)
     // keep receiving moves when the pointer leaves the window (drag-out hand-off)
     try { ev.target.setPointerCapture?.(ev.pointerId) } catch { /* not capturable */ }
