@@ -288,6 +288,11 @@ fn text_of<'a>(lines: impl IntoIterator<Item = &'a Line>) -> String {
 /// Adds to what is noted, on the drive for certain once this returns.
 fn remember(id: &str, to: &str, lines: &[Line]) -> R<()> {
     let _one = lock()?;
+    add_lines(id, to, lines)
+}
+
+/// The same for who holds the lock.
+fn add_lines(id: &str, to: &str, lines: &[Line]) -> R<()> {
     let add = || -> std::io::Result<()> {
         let mut f = std::fs::OpenOptions::new().create(true).append(true).open(log(id, to))?;
         f.write_all(text_of(lines).as_bytes())?;
@@ -309,13 +314,20 @@ struct Held {
     error: Option<ApiError>,
     /// All of them, of which a window only gets `asks`.
     uids: Vec<String>,
-    /// Stands for these assets and fields, so that an answer counts for what the person was shown.
+    /// The library they are held on their way to, and `Entry::saved` then: the entry may be changed while the question is open.
+    to: String,
+    saved: i64,
+    /// Stands for all of this, so that an answer counts for what the person was shown.
     asks: String,
 }
 
 impl Held {
     fn asks(&self) -> String {
-        blake3::hash(json!([self.reason, self.fields, self.uids]).to_string().as_bytes()).to_hex()[..16].to_string()
+        blake3::hash(json!([self.reason, self.fields, self.uids, self.to, self.saved]).to_string().as_bytes()).to_hex()[..16].to_string()
+    }
+
+    fn is_of(&self, e: &Entry) -> bool {
+        self.saved == e.saved && self.to.eq_ignore_ascii_case(&e.to.library)
     }
 }
 
@@ -592,7 +604,7 @@ async fn look(entry: &Entry, live: &mut Live, status: &mut Status) -> Result<(),
     }
     let found = entry.finds(&source, None, live.stamp.clone()).await?;
     if let Some(uids) = &found.uids {
-        sort_out(uids, &memory(live)?, live, status);
+        sort_out(entry, uids, &memory(live)?, live, status);
         live.stamp = Some(found.stamp.clone());
     }
     rename(entry, &from, &to, found.name, None);
@@ -635,7 +647,7 @@ async fn look(entry: &Entry, live: &mut Live, status: &mut Status) -> Result<(),
 }
 
 /// Tells of what was found what is new, what the person answered for and what waits for an answer.
-fn sort_out(uids: &[String], memory: &Memory, live: &mut Live, status: &mut Status) {
+fn sort_out(entry: &Entry, uids: &[String], memory: &Memory, live: &mut Live, status: &mut Status) {
     (live.new, live.goes, status.held) = (vec![], vec![], vec![]);
     for uid in uids {
         match memory.of.get(uid) {
@@ -644,7 +656,7 @@ fn sort_out(uids: &[String], memory: &Memory, live: &mut Live, status: &mut Stat
             Some(Line::Kept { why, .. }) if live.retry && why.reason == "failed" => live.new.push(uid.clone()),
             Some(Line::Kept { name, why, .. }) => {
                 let at = status.held.iter().position(|h| h.reason == why.reason).unwrap_or_else(|| {
-                    status.held.push(Held { reason: why.reason.clone(), error: why.error.clone(), ..Default::default() });
+                    status.held.push(Held { reason: why.reason.clone(), error: why.error.clone(), to: entry.to.library.clone(), saved: entry.saved, ..Default::default() });
                     status.held.len() - 1
                 });
                 let held = &mut status.held[at];
@@ -729,14 +741,16 @@ pub(crate) async fn asked(what: Asked) -> Result<Value, ApiError> {
             Asked::Run { id } => change_one(&id, |e| e.asked = now_ms())?,
             Asked::Answer { id, asks, goes, drop_fields } => {
                 // it may be gone meanwhile
+                let _one = lock()?;
                 if let Some(e) = load()?.into_iter().find(|e| e.id == id) {
-                    let held = Status::read(&id)?.held.into_iter().find(|h| h.asks == asks);
+                    let held = Status::read(&id)?.held.into_iter().find(|h| h.asks == asks && h.is_of(&e));
                     let held = held.ok_or_else(|| said("changed", "errors.autoTransfer.asksOther", Value::Null, "The assets that need a decision have changed. Check the list again.".into()))?;
                     let memory = Memory::read(&id, &e.to.library)?.of;
                     let waits = held.uids.into_iter().filter(|uid| matches!(memory.get(uid), Some(Line::Kept { why, .. }) if why.reason == held.reason));
                     let lines: Vec<Line> = waits.map(|uid| if goes { Line::Goes { uid, drop_fields: drop_fields.clone() } } else { Line::Done(uid) }).collect();
-                    remember(&id, &e.to.library, &lines)?;
+                    add_lines(&id, &e.to.library, &lines)?;
                 }
+                drop(_one);
                 change_one(&id, |e| e.asked = now_ms())?
             }
             Asked::Sidebar { library } => return carrier::open(&library).await.map_err(carrier::failure)?.sidebar().await.map_err(carrier::failure),
