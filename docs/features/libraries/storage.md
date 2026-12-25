@@ -74,6 +74,7 @@ Curio's managed store uses filesystem hard links so one asset can belong to mult
 Hard links work only within a single filesystem volume that supports them (NTFS on Windows, ext4, Btrfs or XFS on Linux, APFS on macOS):
 
 - **Drives without hard-link support**: FAT32, exFAT and some network shares do not support hard links. Curio detects this when opening the library and shows a warning. The library still works, but multi-folder assets get an independent copy in each folder. Editing one copy outside Curio does not update the others.
+- **On Android**: A phone's storage has no hard links, and no copies are made either. Each file is in one place, and only the library knows its other folders. See [Android app](android.md#keep-a-library-on-the-phone).
 - **Location on another drive**: Hard links cannot span two volumes. When an indexed location sits on a different drive from `<library>.curio/files/`, adding its asset to a library folder places a full copy in `files/<folder>/`. Curio refreshes that copy whenever the source file changes on scan.
 - **Locked files on Windows**: If an antivirus scanner or another program holds a file open during sync, Curio retries with exponential backoff (`7` attempts over about half a minute) before notifying you. It retries again on the next change or library open.
 
@@ -116,7 +117,7 @@ Curio watches `<library>.curio/files/` while the library is open and reconciles 
 | Copy a new file into `files/` | Waits until the file stops changing (`2` seconds and unlocked), then adopts it as a new asset in that folder |
 | External editor saves by replacing one hard link | Detects the replacement, updates the asset's other folders to link to the new file and sends the old version to the Recycle Bin or Trash |
 | Rename, move or delete a grouped companion file | Restores the companion beside its primary asset, or marks it missing if it was the last copy |
-| Edit or rename a link of a linked-in-place asset | Renaming reverts to the asset's name; deleting removes it from that folder only; replacing writes back to the location file (or reverts if the location is **Read-only**) |
+| Edit or rename a link of a linked-in-place asset | Renaming reverts to the asset's name; deleting removes it from that folder only; replacing writes back to the location file (or reverts if the location is set to **Read**) |
 
 !!! note "Nothing extra is written into `files/`"
     Curio reserves `files/` for your assets. Names inside `files/` starting with a dot (`.`) are reserved for Curio (such as `.trash/`), so user folders cannot start with a dot. Loaded external subtitles are shown without being saved beside copied videos, and **Sidecars beside files** skips managed assets. If a crash leaves stray files in `files/` that belong to no asset, Curio reports them under **Settings › Storage › Files** so you can **Add back to library** or **Send to Recycle Bin**.

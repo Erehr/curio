@@ -147,7 +147,7 @@ try {
 
 ## Types & helpers
 
-Download `/api/v1/curio.d.ts` into your TypeScript or JSDoc project for autocomplete across all **164** registered operations, parameter interfaces, return types and `EventMap`.
+Download `/api/v1/curio.d.ts` into your TypeScript or JSDoc project for autocomplete across every registered operation, parameter interfaces, return types and `EventMap`.
 
 Inside **hidden plugin worker pages**, the bridge client exposes two page-only completion helpers:
 

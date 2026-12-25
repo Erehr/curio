@@ -18,7 +18,7 @@ Each asset is transferred once. Later edits and deletions aren't synced.
 | **Keep folder structure** | Places assets in folders of the same names in the destination and creates missing ones. |
 | **Include existing assets** | When off, only assets added after setup are transferred. |
 
-Either library can be on this device or be a [network library](sharing.md#open-a-library-of-another-computer). An Auto-Transfer belongs to the device you set it up on, and only that device runs it.
+Either library can be on this device or be a [network library](sharing.md#open-a-library-of-another-computer). An Auto-Transfer belongs to the device you set it up on, and only that device runs it. A [server](server.md) runs none itself, but its libraries can be the source or the destination.
 
 Tags, folders, ratings, notes and fields are transferred too, [as with a manual transfer](transfers.md#preserved-metadata).
 

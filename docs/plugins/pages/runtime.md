@@ -37,13 +37,15 @@ Curio serves plugin pages with a strict Content Security Policy:
 
 ## Other devices
 
-Windows, views, widgets and viewers also show in a browser on [another device](../../features/libraries/sharing.md) unless the plugin has the `exec` or `files.outside` permission. A window opens as a dialog over the library, or over the whole screen of a phone. The page and its calls stay the same, with these differences:
+Windows, views, widgets and viewers also show on [another device](../../features/libraries/sharing.md) that opens the library, in a browser, in the Android app or in Curio on another computer, unless the plugin has the `exec` or `files.outside` permission. A window opens as a dialog over the library, or over the whole screen of a phone. The page and its calls stay the same, with these differences:
 
 - **No origin**: The frame has the opaque origin `null`, so `localStorage`, IndexedDB and cookies throw a `SecurityError`. Keep what has to last in [`plugin.state`](state.md) and wrap optional storage in `try`.
 - **Addresses**: Pages come from an address under Curio's own that is different for every device. Relative paths, `/curio/ui/...` and the URLs from `item.fileUrl`, `item.previewUrl`, `item.writeUrl` and `archive.entryUrl` work unchanged.
 - **Its own window**: `selection.*`, `view.*`, `viewer.*` and `ui.*`, and the events about them, are about the window on that device. `app.theme` is its theme.
 - **On the computer only**: Operations that use the computer itself answer `not_allowed`, such as `process.run`, `dialog.*`, `item.reveal`, `item.open` with `how: "app"` and `download.*`. Hidden pages, settings pages and program actions run only there.
 - **Typed options**: [`plugin.settings`](state.md) leaves out what is typed into an option of your [downloader](../contributions/downloaders.md), such as an API key, and refuses to set it. Choices and switches work as usual. Keep a key there and not under a name of your own, which Curio can't recognize as private. Use it in a hidden page or a program, which run on the computer.
+- **Servers**: A [server](../../features/libraries/server.md#what-needs-a-desktop) has no window, so hidden pages such as thumbnailers and page extractors wait until the library is open in Curio on a computer. Command extractors and thumbnailers run on the server.
+- **Phone libraries**: Libraries kept in the Android app have no plugins.
 - **Small screens**: Lay the page out for a width of 360 px. The [`.tool-page` layout](appearance.md) does so by itself below 620 px, with its side column behind an **Options** button in the footer.
 
 ## Connecting

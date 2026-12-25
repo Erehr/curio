@@ -132,7 +132,7 @@ The program writes newline-delimited JSON messages to `stdout`:
 
 Set `downloaders[].settings` to an HTML file inside your plugin folder to show settings directly inside the downloader's collapsible card in the **Downloads** window.
 
-- Load `/curio/ui/curio.js` and `/curio/ui/curio.css` as in a standard [Settings page](surfaces.md#settings-page).
+- Load `/curio/ui/curio.js` and `/curio/ui/curio.css` as in a standard [Settings page](surfaces.md#settings).
 - Persist preferences with `curio.plugin.settings.get()` and `curio.plugin.settings.set(...)` (namespace keys per downloader if one plugin declares several).
 - Curio automatically resizes the embedded card to match your page's content height.
 

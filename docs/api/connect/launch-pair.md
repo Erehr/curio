@@ -21,6 +21,8 @@ Because any website can publish a `curio://` link, launch links never add, chang
 - Before opening a library, Curio checks `GET /api/v1/ping` on the configured API port. If another Curio process already answers, the launcher process exits immediately and leaves existing windows untouched.
 - If Curio is not running, it opens the last library in the tray (menu bar on macOS) so the API answers `GET /api/v1/ping`.
 
+On Android, both forms open the app, which answers once **Settings › API › Enable API** is on. `curio://library/<id>` isn't supported there.
+
 ## `curio://library/<id>`
 
 `curio://library/<id>` opens a specific library in its own window, or raises that window if already open.
@@ -133,6 +135,7 @@ Curio validates the `Origin` header on every `POST /api/v1/pair` request:
 When a valid pairing request arrives:
 
 1. If the router process owns a window, Curio raises it and opens the pairing prompt directly. Otherwise, the router forwards the prompt to the most recently focused Curio window.
+   On Android, a notification with the code brings the app forward if it isn't on the screen.
 2. The prompt shows the extension's `name`, `code`, fixed permission summary and library selector (all libraries or specific libraries).
 3. When the user clicks **Allow**, Curio creates a `paired: true` token pinned to the extension's `Origin` and chosen libraries. The token receives `library.read`, `metadata.read`, `metadata.write`, `organize` and `files.write`, subject to the [paired token deny list](authorization.md#extension-limits).
 

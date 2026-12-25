@@ -2,6 +2,8 @@
 
 Add assets to a library through file dialogs, drag and drop, clipboard paste, watched folders, browser capture or the API. Every method keeps original file contents unchanged and queues thumbnails, color palettes and enabled metadata readers in the background.
 
+To add files from another device, see [Add files from a device](../libraries/sharing.md#add-files-from-a-device). On a phone you can also [share them with Curio](../libraries/android.md#send-files-from-other-apps).
+
 ## File chooser
 
 Click the **+** (**Add**) button in the sidebar header to pick files or folders from disk:
@@ -47,7 +49,7 @@ Press ++ctrl+v++ anywhere in the main window (outside text inputs) to import fro
 ## Duplicates
 
 - **Files already inside an indexed location**: Dropping or adding a file whose path already belongs to one of the library's locations does not create a managed copy. Curio links the existing location asset and adds it to the target folder if dropped onto one.
-- **Name collisions in a folder**: When a copied file shares a name with an existing asset in the target folder, Curio prompts once for the batch: **Keep both** (adds a numeric suffix using your library's style), **Replace** or **Skip**.
+- **Name collisions in a folder**: When a copied file shares a name with an existing asset in the target folder, Curio follows **Settings › General › Background work › Existing files on import**: **Skip** by default, or **Ask**, **Keep both** or **Replace**. See [Names & trash](../libraries/storage.md#names-trash).
 - **Duplicate detection**: Content hashing runs in the background. Review exact byte duplicates or similar assets anytime with [Find duplicates](../tools/duplicates.md).
 
 ## Progress

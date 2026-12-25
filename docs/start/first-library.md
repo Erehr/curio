@@ -9,16 +9,19 @@ Every Curio library is a self-contained folder ending in `.curio` (for example `
 Create your first library on a **local disk**, such as your internal drive.
 
 !!! warning "Keep the `.curio` library folder on a local disk"
-    Curio's SQLite database requires reliable local file locking. Do not place a `.curio` library folder inside a live cloud-sync folder (OneDrive, Dropbox, Google Drive) or open the same `.curio` folder from two computers over a network share at the same time. If your media lives on a NAS or external drive, keep the `.curio` folder on your local disk and add the NAS folder as an **indexed location** instead. See [Libraries in multiple windows](../features/libraries/windows.md).
+    Curio's SQLite database requires reliable local file locking. Do not place a `.curio` library folder inside a live cloud-sync folder (OneDrive, Dropbox, Google Drive) or open the same `.curio` folder from two computers over a network share at the same time. If your media lives on a NAS or external drive, keep the `.curio` folder on your local disk and add the NAS folder as an **indexed location** instead. See [Libraries in multiple windows](../features/libraries/windows.md). To use one library from several devices, [share it](../features/libraries/sharing.md) or keep it on a [server](../features/libraries/server.md).
 
 You can change the default parent folder for new libraries in **Settings › General**.
 
 ## Add files
 
-On first launch, the **Welcome** screen offers two starting actions:
+On first launch, the **Welcome** screen offers three starting actions:
 
 - **Create new library**: Choose a name and parent folder to create a `<Name>.curio` library.
 - **Open an existing library**: Open an existing `.curio` folder on disk.
+- **Add network library**: Open a library that [another computer shares](../features/libraries/sharing.md#open-a-library-of-another-computer).
+
+On a phone, see [Keep a library on the phone](../features/libraries/android.md#keep-a-library-on-the-phone).
 
 Once your library opens, decide how to bring files in. You can mix both storage modes in the same library:
 

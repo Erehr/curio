@@ -1,6 +1,6 @@
 # Connections
 
-Use this checklist when the Curio window does not appear, the local API or browser extension cannot connect, MCP tools are missing or a plugin fails to load.
+Use this checklist when the Curio window does not appear, the local API or browser extension cannot connect, MCP tools are missing or a plugin fails to load. If a phone, browser or other computer can't open a shared library, see [Other devices](../libraries/sharing.md#troubleshooting).
 
 ## Tray & port
 
@@ -32,7 +32,7 @@ If your AI assistant connects to `POST http://127.0.0.1:41733/mcp` but sees fewe
 2. Check which tool families and individual operations are switched on in **Settings › MCP**.
 3. Check that your client's Bearer token grants the permissions those tools need.
 
-Available tools are the intersection of eligible operations (up to 140 MCP tools), tools enabled in **Settings › MCP** and your token's permissions. Page-only, plugin-only, binary non-image and token-revocation calls are never exposed over MCP.
+Available tools are the intersection of eligible operations (up to 146 MCP tools), tools enabled in **Settings › MCP** and your token's permissions. Page-only, plugin-only, binary non-image and token-revocation calls are never exposed over MCP.
 
 See [Connect an MCP client](../../api/connect/mcp.md).
 
@@ -54,9 +54,11 @@ Curio writes diagnostic logs (including Auto-Import activity, scanner and reader
 | **macOS** | `~/Library/Application Support/Curio/curio.log` |
 | **Portable mode** | `<Curio folder>\Curio data\curio.log` |
 
+A server writes to its [container's or service's log](../libraries/server.md#commands).
+
 When reporting an issue, include:
 
-- Curio version (from **Settings › About**) and OS version (Windows 10/11, Linux distribution and Wayland/X11, or macOS).
+- Curio version (from **Settings › About**) and OS version (Windows 10/11, Linux distribution and Wayland/X11, macOS or Android).
 - Whether the library uses managed storage or indexed Locations, and whether files are on an internal SSD, external drive or NAS.
 - Relevant lines from `curio.log` around the error timestamp with personal file paths and API tokens redacted.
 - Minimal steps to reproduce the issue, plus any request JSON or `plugin.json` snippet for API or plugin problems.

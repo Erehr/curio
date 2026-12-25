@@ -27,17 +27,17 @@ flowchart LR
 
 When no library is open (on first launch, with `--welcome`, or after removing the current library from your list), Curio shows the **Welcome** screen:
 
-- **Create new library** and **Open an existing library** buttons.
+- **Create new library**, **Open an existing library** and **Add network library** buttons.
 - Your **recent libraries** list with each library's icon, color, path and online/offline status.
 - Drag-and-drop support for opening an existing `.curio` folder or importing files directly onto the window.
 
-Once a library is open, the **Library switcher** sits at the start of the top toolbar. Click it to switch libraries, open another library in a new window, create a library, change a library's name, icon or color, or remove a library from the list without deleting its folder on disk.
+Once a library is open, the **Library switcher** sits at the start of the top toolbar. Click it to switch libraries, open another library in a new window, create a library, add one of [another computer](../features/libraries/sharing.md#open-a-library-of-another-computer), change a library's name, icon or color, or remove a library from the list without deleting its folder on disk.
 
 ## Toolbar
 
 The top **Toolbar** holds common controls:
 
-- **Menu**: File operations, tools (**Batch rename**, **Find duplicates**, **Compare**), Plugins menu, **Edit layout** and **Settings**.
+- **Menu**: **Settings**, **Edit layout**, **Duplicates**, **Downloads**, **New window**, metadata export and **Quit Curio**.
 - **Back and forward** (++alt+left++ / ++alt+right++): Step through browsing history. While the viewer is open, **Back** closes it first.
 - **Breadcrumb**: Shows the current scope (such as a nested folder path or location directory). Click any parent segment to jump up the tree.
 - **Search** (++ctrl+f++): Accepts plain words, prefix queries and [Query language](../api/query/syntax.md) expressions, with a menu to choose which fields plain text searches.
@@ -71,9 +71,13 @@ Switch the sidebar between **Full**, **Compact** (icon rail), **Hidden** and **E
 Curio opens secondary windows when you want reference material or tools beside your library:
 
 - **Asset windows**: Right-click an asset (or press ++shift+alt+w++) and choose **Open in a window** to keep a reference image, video, book or model open alongside the main grid, with optional **Always on top**.
-- **Built-in tool windows**: **Batch rename**, **Find duplicates** and **Compare** open in focused windows that stay synced with your library.
+- **Built-in tool windows**: **Batch rename**, **Duplicates**, **Downloads** and **Compare** open in focused windows that stay synced with your library.
 - **Plugin windows and views**: Plugins can open standalone windows or register views beside the main grid and Tag Manager.
-- **Settings window** (++ctrl+comma++): Opens in a searchable window covering all 16 Settings pages. Library-scoped pages (**Storage**, **Backup**, **Auto-Import**, **Grouped files** and **Fields**) display the active library's name in their header when multiple libraries exist.
+- **Settings window** (++ctrl+comma++): Opens in a searchable window covering all 18 [Settings pages](../features/customize/settings.md). Library-scoped pages (**Storage**, **Backup**, **Auto-Import**, **Grouped files** and **Fields**) display the active library's name in their header when multiple libraries exist.
+
+## Phones & browsers
+
+In a browser and in the Android app the same window fills the page or the screen. A phone shows the grid or one asset at a time, with the Library and the Inspector brought over it, and Settings, tools and plugin windows open over the library. See [On a phone or tablet](../features/libraries/sharing.md#on-a-phone-or-tablet) for every gesture.
 
 ## Commands & shortcuts
 

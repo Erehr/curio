@@ -1,13 +1,13 @@
 ---
 title: Curio
-description: Local-first digital asset manager for Windows, Linux and macOS.
+description: Local-first digital asset manager for Windows, Linux, macOS and Android.
 ---
 
 <div class="curio-hero" markdown>
 
 # Curio
 
-<p class="curio-hero-lead">A local-first digital asset manager for Windows, Linux and macOS. Organize images, video, audio, documents, books, fonts, 3D models, archives, code and web links while your files stay where you expect them.</p>
+<p class="curio-hero-lead">A local-first digital asset manager for Windows, Linux, macOS and Android. Organize images, video, audio, documents, books, fonts, 3D models, archives, code and web links while your files stay where you expect them.</p>
 
 <div class="curio-hero-actions">
   <a class="md-button md-button--primary" href="start/install/">Install Curio</a>
@@ -39,6 +39,14 @@ Curio is an open-source (GNU GPL v3) alternative to proprietary asset managers s
     Index existing folders where they live with **Read**, **Edit** or **Full** access, or copy files into managed storage whose `files/` tree mirrors library folders with real filenames and hard links.
 
     [Storage & locations](features/libraries/storage.md)
+
+-   :lucide-monitor-smartphone: **Your libraries on every device**
+
+    ---
+
+    Open the libraries of your computer or home server in a browser, in Curio on another computer or in the Android app. Keep a copy to use offline, and transfer new photos from the phone automatically.
+
+    [Other devices](features/libraries/sharing.md) · [Android app](features/libraries/android.md) · [Server](features/libraries/server.md)
 
 -   :lucide-palette: **Visual browsing & Spectrum**
 
@@ -84,19 +92,21 @@ Curio is an open-source (GNU GPL v3) alternative to proprietary asset managers s
 
 ## Get started
 
-Curio is a native desktop application with no account, cloud sync or telemetry:
+Curio has no account, cloud service or telemetry:
 
 | Platform | Packages | Runtime notes |
 |---|---|---|
 | **Windows** | NSIS per-user installer (`Curio_<version>_x64-setup.exe`) and portable ZIP (`Curio-<version>-windows-x64-portable.zip`) | Bundles FFmpeg. The installer downloads WebView2 if it is missing. No admin rights needed. |
 | **Linux** | Debian/Ubuntu (`.deb`), Fedora/openSUSE (`.rpm`) and AppImage (`.AppImage`) | Uses system WebKitGTK 4.1, GStreamer (`gst-libav`) and FFmpeg. AppImage bundles GStreamer plugins. |
+| **Linux server** | Container built from the source, or `curio-server-<version>-linux-x64.tar.gz` for a systemd service | For a home server or NAS without a desktop. See [Server](features/libraries/server.md). |
+| **Android** | `Curio-<version>-android-arm64.apk` | Android 10 or later on an arm64 phone or tablet. See [Android app](features/libraries/android.md). |
 | **macOS** | `.dmg` builds for Apple Silicon and Intel (ad-hoc signed, not notarized) | Needs macOS 12 Monterey or later with Safari 16.4 or later; bundles FFmpeg. Run `xattr -cr /Applications/Curio.app` once after copying to `/Applications`. |
 
 Start with [Install](start/install.md) to set up an installed or portable copy, then follow [First library](start/first-library.md) to import your first folder, tag assets and run a search.
 
 ## Features
 
-The **Features** guide covers every desktop workflow:
+The **Features** guide covers every workflow:
 
 <div class="grid cards" markdown>
 
@@ -107,6 +117,14 @@ The **Features** guide covers every desktop workflow:
     Manage multiple libraries in separate windows, configure in-place locations, move assets across libraries and run scheduled SQLite backups with integrity checks.
 
     [Libraries & files](features/libraries/manage.md)
+
+-   **Phones, other computers & servers**
+
+    ---
+
+    Share chosen libraries with your devices, keep copies for offline use, copy and move assets between devices and run Curio on a computer without a desktop.
+
+    [Other devices](features/libraries/sharing.md) · [Auto-Transfer](features/libraries/auto-transfer.md)
 
 -   **Import, capture & export**
 
@@ -138,7 +156,7 @@ The **Features** guide covers every desktop workflow:
 
 Scripts, browser extensions, plugins and AI assistants all call the same operations, with the same names, parameters and permission checks:
 
-- **HTTP API (`POST /api/v1/<namespace>/<method>`)**: Call 164 operations on `http://127.0.0.1:41733`, upload binaries and stream live updates over Server-Sent Events (`POST /api/v1/events`). See [Web API and service discovery](api/connect/http.md).
+- **HTTP API (`POST /api/v1/<namespace>/<method>`)**: Call more than 170 operations on `http://127.0.0.1:41733`, upload binaries and stream live updates over Server-Sent Events (`POST /api/v1/events`). See [Web API and service discovery](api/connect/http.md).
 - **JavaScript & TypeScript client (`curio.js`)**: Served by the running app at `/api/v1/curio.js` with TypeScript definitions at `/api/v1/curio.d.ts`. Works in browsers, Node.js, browser extensions and plugin pages. See [JavaScript and TypeScript client](api/connect/client.md).
 - **Model Context Protocol (`POST /mcp`)**: Turn on the built-in Streamable HTTP MCP server in **Settings › MCP** and choose which tools and token permissions an AI assistant may use. See [Connect an MCP client](api/connect/mcp.md).
 - **Browser capture markup**: Add `data-curio-*` attributes or listen for `curio:collect` on web pages to pass high-resolution files and metadata to Send to Curio. See [Browser markup](api/connect/browser-markup.md).
@@ -157,5 +175,5 @@ Start with [Choose a plugin extension point](plugins/index.md) or build a starte
 
 - **Terminology**: See [Curio terminology](start/terms.md) for how libraries, locations, folders, grouped files and screens differ.
 - **Troubleshooting**: Diagnose missing files and pending operations in [Recover files and library data](features/help/storage.md), background queues in [Indexing, previews and performance](features/help/performance.md) and API/MCP/plugin issues in [Fix connection and plugin problems](features/help/connections.md).
-- **Repositories**: Source code and releases are on GitHub at [**Erehr/curio**](https://github.com/Erehr/curio) (desktop app), [**Erehr/curio-plugins**](https://github.com/Erehr/curio-plugins) (Book Metadata, AI Generation and Downloader) and [**Erehr/curio-extension**](https://github.com/Erehr/curio-extension) (Send to Curio browser extension).
-- **License**: Curio (the desktop application, `curio.js`, starter templates and documentation examples) is free software under the **GNU General Public License v3.0**.
+- **Repositories**: Source code and releases are on GitHub at [**Erehr/curio**](https://github.com/Erehr/curio) (Curio, its Android app and its server), [**Erehr/curio-plugins**](https://github.com/Erehr/curio-plugins) (Book Metadata, AI Generation and Downloader) and [**Erehr/curio-extension**](https://github.com/Erehr/curio-extension) (Send to Curio browser extension).
+- **License**: Curio (the application, `curio.js`, starter templates and documentation examples) is free software under the **GNU General Public License v3.0**.

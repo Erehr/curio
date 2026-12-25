@@ -1,6 +1,6 @@
 [project]
 site_name = "Curio"
-site_description = "Local-first digital asset manager for Windows, Linux and macOS: feature guide, HTTP/MCP API and plugin documentation."
+site_description = "Local-first digital asset manager for Windows, Linux, macOS and Android: feature guide, server setup, HTTP/MCP API and plugin documentation."
 site_url = "https://erehr.github.io/curio/"
 repo_url = "https://github.com/Erehr/curio"
 repo_name = "Erehr/curio"
@@ -27,10 +27,12 @@ nav = [
       { "Transfers" = "features/libraries/transfers.md" },
       { "Auto-Transfer" = "features/libraries/auto-transfer.md" },
       { "Windows" = "features/libraries/windows.md" },
+      { "Backup" = "features/libraries/backup.md" },
+    ] },
+    { "Devices" = [
       { "Other devices" = "features/libraries/sharing.md" },
       { "Android app" = "features/libraries/android.md" },
       { "Server" = "features/libraries/server.md" },
-      { "Backup" = "features/libraries/backup.md" },
     ] },
     { "Import & Export" = [
       { "Files" = "features/import/files.md" },

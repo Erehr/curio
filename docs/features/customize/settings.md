@@ -15,18 +15,22 @@ Open **Settings** with ++ctrl+comma++ or from the **Main menu**. Settings opens 
 | **Notifications** | Application | Sound effects toggle, per-event sound checkboxes, **Test sound** button and **Import notifications** timing (*Always*, *In background*, *Failures only* or *Off*). |
 | **Appearance** | Application | Dark and Light theme slots, **Follow system**, built-in and custom themes, interface font, corners, spacing, scrollbars and **Custom CSS**. |
 | **Layout** | Application *(or Per library)* | Landscape and Portrait layout presets, Library and Inspector dock positions, compact rail behavior, edge-hover reveal and **Per-library layout**. |
-| **Controls** | Application | **Viewer controls** (mouse wheel, **Space** mode, right-click drag to zoom) and **Grid & mouse actions** (double-click, middle-click, side buttons, animated images). |
-| **Preview** | Application | **Image viewer** (strip, upscaling, default zoom, rotation, transparency, remember zoom), **Video & audio playback** and **Web links** (**Link previews**). |
+| **Controls** | Application | **Viewer controls** (mouse wheel, **Space** mode, right-click drag to zoom) and **Grid & mouse actions** (**Tap on an asset**, double-click, middle-click, side buttons, animated images). |
+| **Preview** | Application | **Image viewer** (strip, upscaling, default zoom, rotation, transparency, remember zoom), **Video & audio playback**, **Web links** (**Link previews**) and **Folders** (**Folder preview**). |
 | **Shortcuts** | Application | Search, record, clear and reset app, viewer, user action and plugin keyboard shortcuts with conflict detection. |
 | **Storage** | Per library | Indexed **Locations**, library paths and IDs, thumbnail cache location and limit, stray or pending **Files** and Eagle `.library` import. |
 | **Backup** | Per library | Manual and scheduled **Database backups**, restore list, retention count, backup folder and **Maintenance** (**Check integrity** and **Optimize**). |
 | **Auto-Import** | Per library | Auto-import toggle, watched folders with per-folder options, per-computer approval and ordered import rules. |
+| **Auto-Transfer** | Application | Rules that copy or move new assets [from one library to another](../libraries/auto-transfer.md) by themselves, **Run now** and assets that need a decision. |
 | **Grouped files** | Per library | **RAW + JPEG** display mode, built-in and plugin companion grouping rules, **Check**, **Group existing** and **Split all**. |
 | **Fields** | Per library | User-defined **Custom** fields, built-in and plugin metadata fields, indexing toggles, filter kinds, failure inspection, rescans and **Clean up**. |
 | **Plugins** | Per library *(tools: App)* | Built-in and external plugins across **Formats**, **Widgets** and **Windows**, permissions, rescans and external CLI tool paths under **Tools**. |
+| **Sharing** | Application | [Which libraries other devices may open](../libraries/sharing.md) and how they reach this computer, signed-in devices, **Network libraries** of other computers and their offline copies. |
 | **API** | Application | Local loopback API toggle, endpoint URL, port (default `41733`), **Open from the browser** handler and scoped API tokens. |
 | **MCP** | Application | Built-in Streamable HTTP MCP server (`POST /mcp`), endpoint URL and per-family toggles for exposed MCP tools. |
 | **About** | Application | Curio version, portable status, copyable settings folder path, built-with stack and credits. |
+
+In a browser on another device, and in the Android app, Settings has only the pages that apply there. Settings of a network library are changed on its computer, or on a [server](../libraries/server.md#commands) with its commands. A phone has no **Layout** page.
 
 ## Languages
 
@@ -41,7 +45,7 @@ Curio ships with **English** (`en`) and **Simplified Chinese** (`zh-CN`, 简体�
 
 | Scope | Where stored | Examples |
 |---|---|---|
-| **Application (this computer)** | `%APPDATA%\Curio` (Windows), `~/.config/Curio` (Linux), `~/Library/Application Support/Curio` (macOS) or `Curio data/` (portable) | General (window and startup), Notifications, Appearance, Controls, Preview, Shortcuts, API, MCP, CLI tool paths, recent libraries and computer-level plugin settings. |
+| **Application (this computer)** | `%APPDATA%\Curio` (Windows), `~/.config/Curio` (Linux), `~/Library/Application Support/Curio` (macOS) or `Curio data/` (portable) | General (window and startup), Notifications, Appearance, Controls, Preview, Shortcuts, Auto-Transfer, Sharing, API, MCP, CLI tool paths, recent libraries and computer-level plugin settings. |
 | **Library (travels with `.curio`)** | Inside `<Library>.curio/library.db` (plus optional `layout.json`) | General (indexing, hashing and background work), Storage, Backup, Auto-Import (paused until approved on another computer), Grouped files, Fields, per-library Plugins and **Per-library layout**. |
 | **Window (session)** | Per open window | Current folder or scope, search text, unlocked filters, filmstrip visibility, window geometry and always-on-top state. |
 

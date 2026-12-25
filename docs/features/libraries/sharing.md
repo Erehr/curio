@@ -21,7 +21,7 @@ Devices connect only while Curio is running. Turn on **Start with system** to ha
 
 ## Add a device
 
-1. Choose **Add device** in **Settings › Sharing**.
+1. Choose **Add device** in **Settings › Sharing**. On a [server](server.md#commands), run `curio-server pair` instead.
 2. Scan the QR code with the device's camera, or open the address shown in its browser and type the six-digit code. An Android device asks first whether to sign in with the browser or use the [Android app](android.md).
 
 The code and the link are valid for five minutes and for one device. After five wrong codes the code stops working, while the link and its QR code stay valid. With one library shared the device goes straight to it, otherwise it shows the list.
@@ -105,7 +105,7 @@ If the library was restored from a backup, or opened by another version of Curio
 
 ### Opened files
 
-Files you open from network libraries stay on this computer until **Space for opened files** is full, so they open faster the next time. Then the ones not opened for longest go first. Curio still asks the other computer whether a file has changed. Files kept offline don't count and are never removed this way.
+Files you open from network libraries stay on this computer until **Space for opened files** is full, so they open faster the next time. Then the ones not opened for longest go first. Curio still asks the other computer whether a file has changed. Files kept offline don't count and are never removed this way. The space is 5 GB at first, or 1 GB on a phone.
 
 ### If the other computer is lost
 

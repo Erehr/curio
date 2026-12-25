@@ -1,6 +1,6 @@
 # Features
 
-Desktop workflows in Curio, from filesystem-first storage and browser capture to color browsing, smart folders, viewers, tools and workspace customization.
+What Curio does, from filesystem-first storage and browser capture to color browsing, smart folders, viewers, tools, workspace customization and use on your other devices.
 
 ## Import
 
@@ -12,7 +12,7 @@ Desktop workflows in Curio, from filesystem-first storage and browser capture to
 
     Create `.curio` libraries, mix copied managed files (`files/` hard-link mirror) with in-place indexed locations, transfer assets between libraries, run multiple windows and schedule backups.
 
-    [Create and manage libraries](libraries/manage.md) · [Storage modes](libraries/storage.md) · [Locations](libraries/locations.md) · [Transfers](libraries/transfers.md) · [Auto-Transfer](libraries/auto-transfer.md) · [Multiple windows](libraries/windows.md) · [Other devices](libraries/sharing.md) · [Android app](libraries/android.md) · [Server](libraries/server.md) · [Back up & restore](libraries/backup.md)
+    [Create and manage libraries](libraries/manage.md) · [Storage modes](libraries/storage.md) · [Locations](libraries/locations.md) · [Transfers](libraries/transfers.md) · [Auto-Transfer](libraries/auto-transfer.md) · [Multiple windows](libraries/windows.md) · [Back up & restore](libraries/backup.md)
 
 -   **Import, capture & export**
 
@@ -21,6 +21,28 @@ Desktop workflows in Curio, from filesystem-first storage and browser capture to
     Drop files and folders, paste clipboard images or URL lists, capture from the web with **Send to Curio**, automate watched folders with **Auto-Import**, import Eagle `.library` folders and export files or sidecars.
 
     [Files & clipboard](import/files.md) · [Links & downloads](import/links.md) · [Browser capture](import/browser.md) · [Auto-Import](import/auto.md) · [Import from Eagle](import/eagle.md) · [Export](import/export.md)
+
+</div>
+
+## Devices
+
+<div class="grid cards" markdown>
+
+-   **Phones, tablets & other computers**
+
+    ---
+
+    Open libraries in a browser or in Curio on another computer, keep copies to browse, read and edit offline, and use the Android app with libraries on the phone, share sheet and Auto-Import.
+
+    [Other devices](libraries/sharing.md) · [Offline copies](libraries/sharing.md#keep-a-copy-of-a-network-library) · [Android app](libraries/android.md)
+
+-   **Server & transfers**
+
+    ---
+
+    Run Curio on a home server or NAS with Docker or systemd, copy and move assets between devices and send new ones to another library automatically.
+
+    [Server](libraries/server.md) · [To and from another computer](libraries/transfers.md#to-and-from-another-computer) · [Auto-Transfer](libraries/auto-transfer.md)
 
 </div>
 
@@ -84,7 +106,7 @@ Desktop workflows in Curio, from filesystem-first storage and browser capture to
 
     ---
 
-    Dock sidebars and the Inspector where you want them, arrange widgets per screen, customize themes and CSS tokens, rebind keyboard and mouse controls, install plugins and browse every option across all 16 Settings pages.
+    Dock sidebars and the Inspector where you want them, arrange widgets per screen, customize themes and CSS tokens, rebind keyboard and mouse controls, install plugins and browse every option across all 18 Settings pages.
 
     [Arrange the window](customize/layout.md) · [Appearance & themes](customize/theme.md) · [Keyboard & mouse](customize/shortcuts.md) · [Install & manage plugins](customize/plugins.md) · [Settings directory](customize/settings.md)
 

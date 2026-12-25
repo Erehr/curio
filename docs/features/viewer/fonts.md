@@ -16,7 +16,7 @@ Curio parses only the required OpenType and TrueType tables from disk without lo
 Legacy PostScript Type 1 (`.pfb`, `.pfa`), Windows bitmap fonts (`.fon`, `.fnt`), Embedded OpenType (`.eot`) and SVG fonts are not rendered because the WebView cannot load them.
 
 !!! tip "Browse your installed system fonts without copying them"
-    Add your operating system's font folder (`C:\Windows\Fonts` on Windows, `~/Library/Fonts` on macOS or `/usr/share/fonts` on Linux) with **Add location**, then set that location to **Read-only** in **Settings › Storage**. Curio indexes installed fonts in place without modifying them and updates automatically when fonts are installed or removed.
+    Add your operating system's font folder (`C:\Windows\Fonts` on Windows, `~/Library/Fonts` on macOS or `/usr/share/fonts` on Linux) with **Add location**, then set that location to **Read** in **Settings › Storage**. Curio indexes installed fonts in place without modifying them and updates automatically when fonts are installed or removed.
 
 ## Specimen
 

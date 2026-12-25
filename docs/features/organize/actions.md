@@ -50,7 +50,7 @@ Seven built-in steps act on previews, metadata, orientation, windows, Auto-Impor
 
 | Step | Behavior |
 |---|---|
-| **Rotate** | Rotates each selected asset 90 degrees clockwise, following **Settings › Preview › Image viewer › Rotation** (**View only** or **Save to file**; **Read-only** locations always rotate view-only) |
+| **Rotate** | Rotates each selected asset 90 degrees clockwise, following **Settings › Preview › Image viewer › Rotation** (**View only** or **Save to file**; locations set to **Read** always rotate view-only) |
 | **Refresh thumbnail** | Clears cached thumbnails for the selection and queues thumbnail regeneration |
 | **Refresh colors** | Re-extracts the dominant color palette for every selected asset |
 | **Refresh metadata** | Re-reads file metadata with active readers for every selected asset (manual overrides stay) |

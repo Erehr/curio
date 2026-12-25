@@ -10,10 +10,10 @@ What needs a window isn't available on a server. See [What needs a desktop](#wha
 
 The source has everything needed in [`server/`](https://github.com/Erehr/curio/tree/main/server). FFmpeg is part of the image.
 
-1. Get the source and open that folder:
+1. Get the source of a [release](https://github.com/Erehr/curio/releases), with its version in place of `<version>`, and open that folder:
 
     ```bash
-    git clone https://github.com/Erehr/curio.git
+    git clone --branch v<version> https://github.com/Erehr/curio.git
     cd curio/server
     mkdir data libraries
     ```
@@ -98,7 +98,22 @@ curio-server settings Photos '{"auto_import": {"enabled": true, "watches": [{"pa
 
 `watches` replaces all watched folders of the library. Leave it out to keep them, as in `{"auto_import": {"enabled": false}}`. `after` says what becomes of a file once it is imported: `transfer` moves it into the library, `keep` leaves it where it is.
 
-`curio-server --help` lists the options of `serve`. Each can also be set as a variable, as `compose.yaml` does. An option you take away again is back at its default after the next start.
+Messages go to the container's or the service's log: `docker logs curio`, or `journalctl -u curio-server`.
+
+## Options
+
+Options of `serve` are set where it is started: as variables in `compose.yaml`, or in the `ExecStart` line of the service. Restart the server after a change. An option you take away again is back at its default.
+
+| Option | Variable | What it does |
+|---|---|---|
+| `--data <folder>` | `CURIO_DATA` | Where settings, sign-ins and plugins are. `/data` in the container, `/var/lib/curio` for the service |
+| `--network` | `CURIO_NETWORK` | Answers the home network, not only programs on the same computer. On in the container and in the service |
+| `--port <port>` | `CURIO_PORT` | `41735` by default. With Docker, change the first number under `ports` instead |
+| `--address <address>` | `CURIO_ADDRESS` | Where devices find the server: its own address with Docker, or that of a proxy or VPN |
+| `--proxy <address,...>` | `CURIO_PROXY` | Proxies on other computers or in other containers. See [Addresses and encryption](#addresses-and-encryption) |
+| `--name <name>` | `CURIO_NAME` | What devices call the server. The computer's name by default |
+| `--cache <folder>` | `CURIO_CACHE` | Keeps thumbnails and previews there instead of in each library |
+| `--link-previews` | `CURIO_LINK_PREVIEWS` | Fetches preview pictures of saved web links from their sites. Off by default |
 
 ## Addresses and encryption
 
@@ -144,6 +159,14 @@ Set `--address` to the proxy's address, so links lead there. When the proxy runs
 
 Copy a plugin's folder into `plugins` in the data folder and restart the server. It is then on in every library, with the permissions it asks for. Its settings are in `plugin-settings`, which can be copied from the computer where you set them.
 
+## What to back up
+
+The server backs up each library's database daily when it has changed, and keeps 10 backups in the library's folder. These hold tags, folders and notes, [not the files](backup.md#originals-plugins). Back up with a tool of your own:
+
+- The data folder (`/data`, or `/var/lib/curio` for the service). Without it, every device has to sign in again.
+- The library folders. They hold the imported files, chosen thumbnails and the database backups.
+- The folders you added as locations.
+
 ## Delete files
 
 Devices move assets to the trash but can't delete them for good. On the server, this empties a library's trash:
@@ -156,9 +179,19 @@ The files then go to a folder named `.Trash-<user id>` on the same drive. Delete
 
 ## Update
 
-A newer version upgrades the library's database when it first opens it and keeps a copy of the old one. Afterwards an older Curio may refuse the library, so update the computers that use it too. Open browser pages reload by themselves.
+A newer version upgrades the library's database when it first opens it and keeps a copy of the old one. Afterwards an older Curio may refuse the library, so update the computers and phones that use it too. Open browser pages reload by themselves.
 
-- **Docker**: `git pull`, then `docker compose up -d --build`.
+- **Docker**: In the `server` folder get the new release and build it:
+
+    ```bash
+    git fetch --tags
+    git stash
+    git checkout v<version>
+    git stash pop
+    docker compose up -d --build
+    ```
+
+    `git stash` sets your changes to `compose.yaml` aside and `git stash pop` brings them back. Stay on releases: the `main` branch can upgrade a library so that released versions refuse it.
 - **Service**: replace the program and run `sudo systemctl restart curio-server`.
 
 Stopping the server saves what is under way. A device that was sending a file goes on with it after the start.
@@ -166,6 +199,7 @@ Stopping the server saves what is under way. A device that was sending a file go
 ## What needs a desktop
 
 - Downloader plugins that work through a window, thumbnails and metadata that only a plugin's page can make. They wait, and are made once the library is open in Curio on a computer.
+- [Auto-Transfer](auto-transfer.md). Set it up in Curio on a computer or phone, with the server's library as its source or destination.
 - Changing the settings of plugins and actions. What was set on a computer keeps working.
 - Curio's API and MCP for other programs. On the server itself use `call`.
 

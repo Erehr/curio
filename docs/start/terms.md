@@ -17,6 +17,14 @@ Curio uses distinct words for where files live, how assets are grouped, how wind
 | **Location** | An existing directory on your computer, external drive or mounted network share indexed **in place** without copying its files into the library. Has an access level (**Read**, **Edit** or **Full**). | Originals stay where they are. Curio watches for external changes and only edits, renames or moves location files when the access level allows it. |
 | **Directory** | A real filesystem subdirectory inside an indexed **Location** (shown when expanding a Location in the sidebar or viewing location subfolders). | Maps 1:1 to a folder on disk. |
 
+## Devices
+
+- **Sharing**: Lets the devices you sign in open chosen libraries of this computer. The libraries stay where they are.
+- **Network library**: A library another computer or a server shares, listed in Curio beside the **local** ones of this device.
+- **Offline copy**: What a device keeps of a network library to use it while the other computer is away: chosen assets, the catalog or everything. It follows the other computer, so it isn't a [backup](../features/libraries/backup.md).
+- **Auto-Transfer**: A rule that copies or moves new assets from one library to another. **Auto-Import** brings files from watched folders into a library.
+- **Server** (`curio-server`): Curio without a window, for a Linux computer without a desktop. See [Server](../features/libraries/server.md).
+
 ## Tags & fields
 
 - **Tag**: A freeform keyword attached to any number of assets. Tags can be starred, colored, merged, renamed or applied automatically through folder **auto-tags**.
@@ -38,7 +46,7 @@ Three separate features use the word *group* in Curio:
 - **Widget (Part)**: An individual control or panel placed inside a zone (such as Breadcrumb, Search, Rating, Properties, Colors or a plugin widget or viewer button).
 - **Screen**: A window mode with its own layout: **Main** browsing, **Folder**, **Tags** or a **Viewer** screen (image, video, audio, font, Reader, 3D models or a screen a plugin declares). The Library sidebar zone is shared across browsing screens.
 - **Layout**: A saved arrangement of zones, dock positions and widgets. Curio keeps separate layouts for landscape and portrait window shapes, and optionally per library.
-- **Window kind**: Curio opens five kinds of windows: **main** library windows, standalone **asset** windows, built-in **tool** windows (Batch rename, Find duplicates, Compare), the **Settings** window and **plugin** windows.
+- **Window kind**: Curio opens five kinds of windows: **main** library windows, standalone **asset** windows, built-in **tool** windows (Batch rename, Duplicates, Downloads, Compare), the **Settings** window and **plugin** windows.
 
 ## Plugins & actions
 

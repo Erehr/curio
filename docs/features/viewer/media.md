@@ -25,7 +25,6 @@ Configure playback options under **Settings › Preview › Video & audio playba
 |---|---|
 | **Play on hover** | Hovering over a video or YouTube link card starts muted preview playback after a brief delay (250 ms). Hovering over an audio card shows its waveform, plays audio and lets you click to seek. Card mute and hover-play toggles persist app-wide. In List view, hovering a row's picture plays it the same way, without the buttons, once **Size** is at its middle or above. |
 | **Scrubbing** | Shown when **Play on hover** is enabled. **Progress bar** (default) scrubs only when clicking or dragging the bottom progress bar; **Cursor** scrubs horizontally as the pointer moves across the card. |
-| **Stretch to fill** | Scales videos smaller than the stage up to fill the viewer while keeping their aspect ratio. |
 | **Autoplay** | Starts video playback as soon as a video opens (enabled by default). |
 | **Resume playback** | Saves your playback position for the last 200 assets when you pause, step away or close the viewer. Stopping in the first 10 seconds or the last 3 clears it, so skimming through videos saves nothing. |
 
@@ -72,4 +71,6 @@ Verify which FFmpeg binary Curio uses on the **Video** entry in **Settings › P
 - **Windows**: Curio bundles `ffmpeg.exe` and `ffprobe.exe` in `resources/ffmpeg/`, and WebView2 handles native hardware decoding. No extra packages are required.
 - **macOS**: Ad-hoc signed macOS builds (macOS 12 Monterey or later, Apple Silicon and Intel) bundle `ffmpeg` and `ffprobe`, and WebKit handles native playback.
 - **Linux**: Curio uses the system `ffmpeg` package for thumbnails, metadata, waveforms and playable copies, and WebKitGTK uses GStreamer for playback. If a video fails to play, install your distribution's GStreamer plugins (`gst-plugins-good`, `gst-plugins-bad`, `gst-plugins-ugly` and `gst-libav` or hardware VA-API packages).
+- **Browsers on other devices**: The computer or server with the library converts what the browser can't play.
+- **Android**: The app plays what the phone can play and converts nothing itself. See [Videos and HEIC photos](../libraries/android.md#videos-and-heic-photos).
 - **Without FFmpeg**: Media files still index and play directly when the WebView supports their codecs, but thumbnails, durations, waveforms and cached playable copies cannot be generated. Those assets stay queued and generate thumbnails and durations automatically the next time you open the library with FFmpeg present.

@@ -18,7 +18,7 @@ Bring in an entire location or any subdirectory inside it at once by right-click
 
 Right-click selected assets and choose **Storage › Move to folder on disk**. Use this to move managed files into an indexed location or move linked files between disk directories.
 
-Pick a destination folder inside one of your library's existing locations. The destination cannot sit outside your locations or inside a **Read-only** location:
+Pick a destination folder inside one of your library's existing locations. The destination cannot sit outside your locations or inside a location set to **Read**:
 
 - **Managed assets**: The file leaves `<library>.curio/files/` and moves to the chosen disk folder, and the asset becomes linked in place. It keeps all of its library folders, and its entries in `files/` become links to the moved file.
 - **Linked assets**: Moving between disk directories requires both the source and destination locations to be set to **Full**.
@@ -66,10 +66,10 @@ If the destination library is open in another window, Curio sends the transfer d
 The transfer goes on in the background, and a notice shows how far it is:
 
 - If a connection is lost, it waits and goes on once the other computer can be reached.
-- If you close Curio, it goes on the next time Curio runs.
+- If you close Curio, it goes on the next time Curio runs. On a phone it goes on [while the app is open](android.md#in-the-background).
 - **Stop** ends it. What arrived stays there, the rest stays where it was, and Curio tells you how much arrived.
 
-Every file is checked against its original on arrival, also when you copy. A moved original goes only after the other library has the whole asset. Originals moved out of a network library are in the trash there, since another device can't delete for good.
+Every file is checked against its original on arrival, also when you copy. An original is removed only once the other library confirms that it has the asset with all its files and the thumbnails chosen for them, and a folder only once it is there with its cover, color, icon and automatic tags. Whatever is missing there keeps its original, and the result names it. Originals moved out of a network library are in the trash there, since another device can't delete for good.
 
 The questions are the same as between two libraries of this computer. Two things differ:
 
@@ -106,7 +106,6 @@ Transfers run safety checks before modifying any files:
 - **Name conflicts**: If the destination directory already has a file with the same name, or a name needed by a grouped companion file, Curio appends a number using your **Duplicate names** style (`(2)`, `#2` or `- 2`) instead of overwriting anything.
 - **Deleted originals**: When a linked file was deleted but a library folder still holds the asset's link or copy, **Copy into the library** keeps that file as the asset's own. If its folders hold different versions, nothing changes and Curio reports the file as missing.
 - **Missing or offline files**: Missing or offline source files cannot be transferred between libraries and are reported as errors. If a destination library folder no longer exists on disk, a cross-library transfer stops before changing the source library.
-- **Moves to another device**: An original is removed only once the other library confirms that it still has the files and the thumbnails chosen for them, and a folder only once it is there with its cover, color, icon and automatic tags. Whatever is missing there by then keeps its original, and the result names it. A move that Curio was closed during goes on when it next starts.
 - **Partial group failures**: If a primary asset moves while a companion is locked or missing, the companion stays in place and remains grouped with the asset. Curio reports the failure in an error toast.
 
 ## Related

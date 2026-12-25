@@ -12,7 +12,7 @@ flowchart LR
   PLUG["Plugin Pages & Programs<br/>Bridge / CURIO_API_TOKEN"] --> Router
 
   subgraph Router["Curio API Router (127.0.0.1:41733)"]
-    REG["Unified Operation Registry<br/>164 operations · 11 permissions"]
+    REG["Unified Operation Registry<br/>177 operations · 11 permissions"]
     SSE["Event Hub & SSE Stream<br/>POST /api/v1/events"]
   end
 
@@ -90,6 +90,8 @@ Every operation has a dotted name (`item.add.fromUrls`), an HTTP path (`POST /ap
 | Validate queries, count facets, read/create archives, find/resolve duplicates | `query.*`, `archive.*`, `duplicates.*` | [Query](operations/query.md) · [Archive](operations/archive.md) · [Duplicates](operations/duplicates.md) |
 | Control window selection, scope, search, filters, viewer, dialogs, clipboard | `selection.*`, `view.*`, `viewer.*`, `ui.*`, `dialog.*`, `clipboard.*` | [Selection](operations/selection.md) · [View](operations/view.md) · [Viewer](operations/viewer.md) · [UI](operations/ui.md) · [Dialogs](operations/dialog.md) · [Clipboard](operations/clipboard.md) |
 | Plugin state/settings/logging, background jobs, external processes & tools, web requests | `plugin.*`, `job.*`, `process.*`, `tool.*`, `net.*` | [Plugin](operations/plugin.md) · [Jobs](operations/job.md) · [Process](operations/process.md) · [Tools](operations/tool.md) · [Net](operations/net.md) |
+
+The API runs on the computer, or on the phone, that keeps the library. For servers, phones and network libraries see [Other devices](connect/http.md#other-devices).
 
 ## Events & types
 

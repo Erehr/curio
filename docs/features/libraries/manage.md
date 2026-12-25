@@ -78,6 +78,7 @@ Curio also creates libraries automatically without asking, such as on a Welcome 
 | Linux (installed) | `$XDG_DATA_HOME/Curio/Libraries/` (typically `~/.local/share/Curio/Libraries/`) |
 | macOS | `~/Library/Application Support/Curio/Libraries/` |
 | Portable mode (`Curio data` beside the executable) | `<program folder>/Curio data/Libraries/` |
+| [Android](android.md#keep-a-library-on-the-phone) | `Documents/Curio/` in the phone's storage |
 
 View the open library's path, schema version and identifiers under **Settings › Storage › Library & thumbnail cache**.
 

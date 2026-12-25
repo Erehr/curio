@@ -20,10 +20,10 @@ Drag the **Size** slider in the **Display** popover, or hold ++ctrl++ and scroll
 
 Configure card details in the **Display** popover for Grid, Masonry and Justified layouts (caption toggles do not appear in Spectrum; List view keeps only **Show extension**, which ends each row's name):
 
-- **Show name**, **Show extension**, **Show dimensions**, **Show note**: Choose which caption lines appear below cards. Pixel dimensions appear only for image and video assets; books, PDFs and archives do not fall back to file size.
-- **Show format badges**: Shows compact format, duration, animation and grouped-file badges on thumbnails.
+- **Show name**, **Show extension** and **Card info**: Choose which caption lines appear below cards. **Card info** adds details such as dimensions, notes, tags or custom fields. Pixel dimensions appear only for image and video assets; books, PDFs and archives do not fall back to file size.
+- **Show format badges**: Shows compact format, duration, animation and grouped-file badges on thumbnails. Off by default.
 - **Explicit blur**: Assets flagged as **Explicit** show a 10 px blur over thumbnails across Grid, Masonry, Justified, List and Spectrum views. They remain unblurred in the Inspector preview and full viewer.
-- **Show subfolders** and **Show subfolder contents**: Independent toggles in the **Display** popover. When **Show subfolders** is on, immediate subfolders appear above the grid as 4:3 cover-stack cards (or rows in List view) scaled by **Size**. Single-click selects a subfolder card; double-click or ++enter++ opens it.
+- **Show subfolders** and **Show subfolder contents**: Independent toggles in the **Display** popover, both on by default. When **Show subfolders** is on, immediate subfolders appear above the grid as 4:3 cover-stack cards (or rows in List view) scaled by **Size**. Single-click selects a subfolder card; double-click or ++enter++ opens it.
 
 ## List columns
 

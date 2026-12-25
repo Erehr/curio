@@ -22,6 +22,18 @@ Open **Settings › API** to turn the loopback service on or off and choose its 
 
 Each open library runs in its own OS process. The first Curio process to bind the configured port routes requests for every library on the computer. It forwards each call over the target process's private loopback control channel. When the router process exits, another running Curio process claims the port within a few seconds.
 
+### Other devices
+
+The API answers only programs on the device it runs on:
+
+- **Android app**: Off until **Settings › API › Enable API** is turned on, and then the app [keeps running](../../features/libraries/android.md#in-the-background). It serves the libraries kept on the phone to browser extensions and other programs there. The phone has no MCP and no plugins, and operations on windows need the app's window.
+- **Server**: `curio-server` has no HTTP API and no MCP for other programs. Run operations with [`curio-server call`](../../features/libraries/server.md#commands), which has every permission.
+- **Network libraries**: Libraries of another computer aren't in [`library.list`](../operations/libraries.md#library-list), and calls can't target them. Only copying and moving between libraries takes one, as [`to`](../operations/item-lifecycle.md#item-copytolibrary). To automate such a library, call the API on the computer that keeps it.
+
+Browsers and Curio on [other devices](../../features/libraries/sharing.md) use a separate service on port `41735` with sign-ins of its own. It isn't a public API and changes without notice.
+
+### Host check
+
 To block DNS rebinding from remote websites, Curio checks the `Host` header on every request. The header must match `127.0.0.1:<port>`, `localhost:<port>` or `[::1]:<port>` (case-insensitive). Curio rejects any other `Host` value with HTTP `403` (`not_allowed`).
 
 ## GET /api/v1/ping

@@ -33,6 +33,8 @@ To protect your full collection against drive failure, include these folders in 
 | Thumbnails and folder covers you chose | `<library>.curio/artwork/` | No; back up with `.curio` folder |
 | Generated thumbnails & previews | `<library>.curio/cache/` | No (regenerable; safe to exclude) |
 
+On a server, see [What to back up](server.md#what-to-back-up). For a library on a phone, see [Android app](android.md#backups). An [offline copy](sharing.md#keep-a-copy-of-a-network-library) of a network library isn't a backup.
+
 ## Schedule
 
 Configure automatic backups per library under **Settings › Backup › Database backups**:

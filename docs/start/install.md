@@ -1,6 +1,6 @@
 # Install
 
-Curio runs locally on Windows, Linux and macOS. No account, cloud connection or administrator privileges are required.
+Curio runs locally on Windows, Linux, macOS and Android, and on Linux servers without a desktop. No account, cloud connection or administrator privileges are required.
 
 ## Windows
 
@@ -16,9 +16,9 @@ Each release includes two Windows x64 packages:
 The NSIS installer supports unattended installation from PowerShell or Command Prompt:
 
 ```powershell
-.\Curio_1.0.0_x64-setup.exe /S
+.\Curio_<version>_x64-setup.exe /S
 # Install to a custom folder:
-.\Curio_1.0.0_x64-setup.exe /S /D=D:\Apps\Curio
+.\Curio_<version>_x64-setup.exe /S /D=D:\Apps\Curio
 ```
 
 ### Upgrade & uninstall
@@ -51,11 +51,11 @@ Unlike Windows and macOS, Linux packages do not bundle FFmpeg. Media probing, th
 
 ### Without a desktop
 
-`curio-server` keeps libraries on a home server or NAS for your other devices, as a container or a service. See [Server](../features/libraries/server.md).
+`curio-server` keeps libraries on a home server or NAS for your other devices, as a [container](../features/libraries/server.md#install-with-docker) or a [systemd service](../features/libraries/server.md#install-as-a-service).
 
 ## Android
 
-The app opens the libraries of your computers and sends files to them. It keeps none itself. See [Android app](../features/libraries/android.md).
+The app keeps libraries on the phone and opens those of your computers. It needs Android 10 or later on an arm64 phone or tablet. Download `Curio-<version>-android-arm64.apk` on the phone and open it. See [Android app](../features/libraries/android.md).
 
 ## macOS
 
@@ -78,6 +78,8 @@ Download installers and archives from [**GitHub Releases**](https://github.com/E
 
 - Windows NSIS installer (`Curio_<version>_x64-setup.exe`) and portable ZIP (`Curio-<version>-windows-x64-portable.zip`)
 - Linux `.deb` (`Curio_<version>_amd64.deb`), `.rpm` (`Curio-<version>-1.x86_64.rpm`) and AppImage (`Curio_<version>_amd64.AppImage`)
+- Linux server `curio-server-<version>-linux-x64.tar.gz`
+- Android app `Curio-<version>-android-arm64.apk`
 - macOS `.dmg` for Apple Silicon (`Curio_<version>_aarch64.dmg`) and Intel (`Curio_<version>_x64.dmg`), ad-hoc signed, not notarized
 - Source of the bundled FFmpeg (`Curio-<version>-ffmpeg-source.tar`)
 - Companion repositories: the [**Send to Curio**](https://github.com/Erehr/curio-extension) browser extension and optional official plugins ([**curio-plugins**](https://github.com/Erehr/curio-plugins): Book Metadata, AI Generation and Downloader)
@@ -106,7 +108,9 @@ Curio keeps application settings and library data separate from the program bina
 | **macOS** | `~/Library/Application Support/Curio` | `~/Library/Application Support/Curio` |
 
 !!! tip "Updating"
-    Curio doesn't update itself or check for updates online. To update, install the newer package over your existing installation, or replace the program files in a portable folder while keeping `Curio data/`.
+    Curio doesn't update itself or check for updates online. To update, install the newer package over your existing installation, or replace the program files in a portable folder while keeping `Curio data/`. On Android open the newer APK, and for a server see [Update](../features/libraries/server.md#update).
+
+    Computers and phones that share libraries need versions that work together, so update them at the same time. If one is too old, Curio says which.
 
 ## Portable mode
 
@@ -129,7 +133,7 @@ For full details on how libraries store files and handle external drives, see [C
 
 ## License
 
-Curio is free software under the **GNU General Public License, version 3 (GPL-3.0)**, covering the desktop app, `curio.js`, starter plugin templates and documentation examples. Bundled third-party components keep their own licenses:
+Curio is free software under the **GNU General Public License, version 3 (GPL-3.0)**, covering the application, `curio.js`, starter plugin templates and documentation examples. Bundled third-party components keep their own licenses:
 
 | Component | License |
 |---|---|

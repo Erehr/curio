@@ -62,7 +62,7 @@ Window buttons belong to the window chrome, not the layout, so **Edit layout** d
 
 ### System tray
 
-By default, closing a window with an open library keeps it running in the background so folder watching, scanning and Auto-Import continue. Change this under **Settings › General › Startup & system › On close**: choose **Minimize to tray** (Windows and Linux) or **Keep in menu bar** (macOS), or choose **Quit**. A window showing the Welcome screen always closes immediately. On Linux desktops without a system tray indicator service (such as `libayatana-appindicator`), closing the window always quits.
+By default, closing a window with an open library keeps it running in the background so folder watching, scanning and Auto-Import continue. Change this under **Settings › General › Startup & system › On close**: choose **Minimize to tray** (Windows and Linux) or **Keep in menu bar** (macOS), or choose **Quit**. While [sharing](sharing.md#turn-on-sharing) is on, the last window with a library stays in the tray either way. A window showing the Welcome screen always closes immediately. On Linux desktops without a system tray indicator service (such as `libayatana-appindicator`), closing the window always quits.
 
 Curio shows one tray or menu bar icon regardless of how many windows are open. If the window holding the icon closes, another open window takes over within `2` seconds. The monochrome leaf icon adapts to light or dark taskbars and panels (white on dark, black on light) and draws at native taskbar DPI on Windows.
 
@@ -97,7 +97,7 @@ This keeps `library.db`, its SQLite WAL journal and thumbnail caches on local st
 
 ## Two computers
 
-To use one library from several devices at once, let one computer keep it and open it from the others in a browser. See [Other devices](sharing.md).
+To use one library from several devices at once, let one computer or a [server](server.md) keep it, and open it from the others in Curio, a browser or the Android app. See [Other devices](sharing.md).
 
 !!! warning "Do not open one `.curio` folder from two computers at the same time"
     Two copies of Curio working on the same `.curio` folder over a network share or sync folder is **unsupported** and risks database corruption. Do not store an active library on a network share (SMB/NFS) or cloud-sync folder (Dropbox, OneDrive, Syncthing or Google Drive) for concurrent access.
