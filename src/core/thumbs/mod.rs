@@ -347,9 +347,8 @@ pub fn write_custom_thumbnail(img: &DynamicImage, dest: &Path) -> Result<(Vec<Pa
     Ok((t.palette, t.look, t.aspect))
 }
 
-/// Thumbnail cache size control: delete the oldest cache files until under `max_bytes`.
-/// Remove the oldest files across `dirs` until they fit in `max_bytes` together. Returns the size left.
-pub fn enforce_cache_limit(dirs: &[&Path], max_bytes: u64) -> u64 {
+/// Removes the oldest files across `dirs`, but those that `stay`, until they fit in `max_bytes` together. Returns the size left.
+pub fn enforce_cache_limit(dirs: &[&Path], max_bytes: u64, stay: &std::collections::HashSet<PathBuf>) -> u64 {
     let mut files: Vec<(std::time::SystemTime, u64, PathBuf)> = dirs
         .iter()
         .flat_map(|d| walkdir::WalkDir::new(d))
@@ -370,7 +369,7 @@ pub fn enforce_cache_limit(dirs: &[&Path], max_bytes: u64) -> u64 {
         if cur <= max_bytes {
             break;
         }
-        if std::fs::remove_file(&p).is_ok() {
+        if !stay.contains(&p) && std::fs::remove_file(&p).is_ok() {
             cur -= len;
         }
     }

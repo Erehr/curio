@@ -415,6 +415,12 @@ pub(super) const MIGRATIONS: &[Migration] = &[
             CREATE INDEX idx_assets_unsettled ON assets(added_at DESC) WHERE thumb_state = 1 AND settled_ver IS NOT thumb_ver;
         "#,
     },
+    // a thumbnail other than an item's first may be one chosen in an earlier version, for any kind of file: `library::thumbnailing` looks
+    Migration {
+        floor: Floor::Keep,
+        catch_up: &[],
+        sql: "UPDATE assets SET settled_ver = NULL WHERE thumb_state = 1 AND thumb_ver > 0 AND artwork_ver IS NULL AND kind <> 'video';",
+    },
 ];
 
 pub const SCHEMA_VERSION: i64 = MIGRATIONS.len() as i64;

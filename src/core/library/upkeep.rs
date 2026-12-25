@@ -105,7 +105,14 @@ pub(super) fn run_maintenance(db: &mut Db, ctx: &Ctx, compact: bool) -> DbResult
         }
     }
     let limit = ctx.settings.read().cache_limit_mb * 1024 * 1024;
-    let size = thumbs::enforce_cache_limit(&[&ctx.paths.thumbs, &ctx.paths.previews], limit);
+    // one an earlier version wrote may be a choice that is nowhere else
+    let size = match db.unsettled_thumbs(&ctx.paths.thumbs) {
+        Ok(stay) => thumbs::enforce_cache_limit(&[&ctx.paths.thumbs, &ctx.paths.previews], limit, &stay),
+        Err(e) => {
+            logging::warn(&format!("the thumbnail cache keeps its size: {e}"));
+            0
+        }
+    };
     logging::info(&format!("maintenance done; thumbnail cache {} MB", size / 1024 / 1024));
     match crate::core::store::orphans::managed_orphans(db, &ctx.paths, true) {
         Ok(o) if !o.is_empty() => logging::info(&format!("{} files in the library's own folder belong to no item; see Settings › Storage", o.len())),
