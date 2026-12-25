@@ -118,7 +118,8 @@ export function liftCopy(src, x, y, { count = 1, text = '', near = false, fill =
     node.style.transform = `translate(${tx}px, ${ty}px) scale(${k})`
     if (cap && cap.style.display !== 'none') {
       cap.style.left = Math.max(4, Math.min(baseLeft + tx, innerWidth - cap.offsetWidth - 4)) + 'px'
-      cap.style.top = r.top + ty + r.height * k + 6 + 'px'
+      // near the bottom of the window it stands over the copy, still in sight
+      cap.style.top = Math.min(r.top + ty + r.height * k + 6, innerHeight - cap.offsetHeight - 4) + 'px'
     }
   }
   const say = (t) => {
