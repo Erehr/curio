@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use rusqlite::OptionalExtension;
 use serde::{Deserialize, Serialize};
@@ -149,6 +149,23 @@ pub fn still_has(db: &Db, paths: &LibraryPaths, uid: &str, files: &[Content], pi
     let mut order: Vec<usize> = (0..files.len()).collect();
     order.sort_by_key(|n| (*n > 0, picture(*n).is_none()));
     Ok(order.into_iter().all(|n| have.iter().take(if n == 0 { 1 } else { usize::MAX }).position(|h| same(h, n)).map(|at| have.remove(at)).is_some()))
+}
+
+/// The same where the library goes on beside this. A file is renamed on the drive before its row says so, as when those grouped into an item follow it into a folder's directory, so one that isn't where its row says is looked for again until `until`.
+pub fn soon_has(db: &Db, paths: &LibraryPaths, uid: &str, files: &[Content], pictures: &[(usize, Content)], there: &[i64], until: Instant) -> DbResult<bool> {
+    let mut last = false;
+    loop {
+        if still_has(db, paths, uid, files, pictures, there)? {
+            return Ok(true);
+        }
+        let Some(id) = db.asset_by_uid(uid).filter(|_| !last) else { return Ok(false) };
+        let moving = db.with_members(&[id])?.into_iter().any(|id| db.abs_path(id).is_some_and(|p| !p.is_file()));
+        // it may have come to rest between the two looks
+        last = !moving || Instant::now() >= until;
+        if moving {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
 }
 
 /// The items `ids`, or all in the folders `roots`, and those folders.

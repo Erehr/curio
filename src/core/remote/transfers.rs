@@ -3,7 +3,7 @@
 use std::convert::Infallible;
 use std::future::Future;
 use std::path::PathBuf;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use axum::body::{Body, Bytes};
 use axum::extract::{Path, State};
@@ -35,6 +35,8 @@ use crate::core::system::filesystem::free_space;
 
 /// How often an answer that takes long says that it is coming.
 const SAYS: Duration = Duration::from_secs(5);
+/// How long files that aren't where they are to be are waited for (`parcels::soon_has`).
+const SETTLES: Duration = Duration::from_secs(10);
 /// How long an edit waits for its turn.
 const EDIT: Duration = Duration::from_secs(120);
 
@@ -346,7 +348,8 @@ pub(super) struct Came {
 /// Whether the library still has each of these items with its files and the pictures chosen for them. One that changed since they came is read.
 pub(super) async fn has(State(s): State<Service>, Json(items): Json<Vec<Came>>) -> Response {
     patient(async move {
-        let got = s.work(&s.slow, move |host| reading(host, |db, paths| Ok(json!(items.iter().map(|i| parcels::still_has(db, paths, &i.uid, &i.files, &i.pictures, &i.there)).collect::<DbResult<Vec<_>>>()?))));
+        let until = Instant::now() + SETTLES;
+        let got = s.work(&s.slow, move |host| reading(host, |db, paths| Ok(json!(items.iter().map(|i| parcels::soon_has(db, paths, &i.uid, &i.files, &i.pictures, &i.there, until)).collect::<DbResult<Vec<_>>>()?))));
         got.await.unwrap_or_else(|| Err("The library closed".into()))
     })
 }
