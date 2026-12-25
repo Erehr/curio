@@ -18,7 +18,7 @@ use serde_json::{json, Value};
 use crate::core::api::ApiError;
 use crate::core::db::{Db, DbResult};
 use crate::core::import::parcels::{self, Content};
-use crate::core::import::transfer::{receive_folder, Sent, TransferFolder};
+use crate::core::import::transfer::{has_folder, receive_folder, Sent, TransferFolder};
 use crate::core::library::changes::{Changed, Parts};
 use crate::core::library::edits;
 use crate::core::library::paths::LibraryPaths;
@@ -260,7 +260,23 @@ pub(super) struct Folder {
 }
 
 /// Makes the folders that aren't there, each after its parent. Answers how many that were, the newest row the library has, which tells what it had before anything came (`Handed::known`), those of the list that don't have here all that came with them (`FolderCame::whole`), the room left on its drive and, with `?into=<uid>`, the name of that folder if there is one.
+/// With `?there` none is made, and only those that lack something, or aren't there, are answered.
 pub(super) async fn folders(State(s): State<Service>, uri: Uri, Json(list): Json<Vec<Folder>>) -> Response {
+    if uri.query() == Some("there") {
+        let got = s.work(&s.calls, move |host| {
+            reading(host, |db, paths| {
+                let mut lacking = vec![];
+                for (n, f) in list.iter().enumerate() {
+                    let picture = f.picture.as_ref().map(|p| BASE64_STANDARD.decode(p).unwrap_or_default());
+                    if !has_folder(db, paths, &f.folder, picture.as_deref())? {
+                        lacking.push(n);
+                    }
+                }
+                Ok(json!({"lacking": lacking}))
+            })
+        });
+        return answer(got.await);
+    }
     let into = uri.query().and_then(|q| q.strip_prefix("into=")).map(String::from);
     let got = s.work(&s.edits, move |host| {
         let paths = host.session().with_lib(|l| Ok(l.paths().clone()))?;

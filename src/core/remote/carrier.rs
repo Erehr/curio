@@ -456,8 +456,8 @@ fn folder() -> PathBuf {
 enum Step {
     Folders,
     Item(usize),
-    /// Takes away the originals of these, and the folders left empty.
-    Originals(Vec<usize>),
+    /// Takes away the originals of these, and at `last` the folders left empty.
+    Originals { ns: Vec<usize>, last: bool },
 }
 
 /// Another computer won't answer otherwise until the person does something.
@@ -750,7 +750,8 @@ impl Run {
     }
 
     async fn go(self: Arc<Run>) {
-        let begun = self.told.lock().ready || self.done(Step::Folders).await;
+        // one gone on with makes them again: the library there may have been restored since
+        let begun = (self.told.lock().ready && self.stop.is_cancelled()) || self.done(Step::Folders).await;
         let mut going = FuturesUnordered::new();
         let mut left = (0..self.order.items.len()).filter(|_| begun);
         let mut taken = Instant::now();
@@ -768,15 +769,16 @@ impl Run {
             if self.order.moving {
                 let arrived = self.arrived();
                 if arrived.len() >= TAKEN_AT_ONCE || (taken.elapsed() > TAKEN_EVERY && !arrived.is_empty()) {
-                    self.done(Step::Originals(arrived)).await;
+                    self.done(Step::Originals { ns: arrived, last: false }).await;
                     taken = Instant::now();
                 }
             }
         }
         if self.order.moving {
             let arrived = self.arrived();
-            if !arrived.is_empty() || (begun && !self.order.folders.is_empty() && !self.stop.is_cancelled()) {
-                self.done(Step::Originals(arrived)).await;
+            let some_went = self.told.lock().ends.values().any(|e| matches!(e, End::Gone));
+            if !arrived.is_empty() || (begun && !self.order.folders.is_empty() && (some_went || !self.stop.is_cancelled())) {
+                self.done(Step::Originals { ns: arrived, last: true }).await;
             }
         }
         self.note(Line::Over);
@@ -797,7 +799,7 @@ impl Run {
         loop {
             self.rests().await;
             // originals cost next to nothing, and are there twice until then
-            if let (Err(e), false) = (self.may(), self.stop.is_cancelled() || matches!(step, Step::Originals(_))) {
+            if let (Err(e), false) = (self.may(), self.stop.is_cancelled() || matches!(step, Step::Originals { .. })) {
                 self.waits_for(e);
                 tokio::select! {
                     _ = tokio::time::sleep(COSTS) => {}
@@ -808,7 +810,7 @@ impl Run {
             let why = match self.take(&step).await {
                 Ok(()) => {
                     // originals say nothing of the way to the other library
-                    if tries > 0 || !matches!(step, Step::Originals(_)) {
+                    if tries > 0 || !matches!(step, Step::Originals { .. }) {
                         self.now.lock().waiting = None;
                     }
                     self.forget(&step);
@@ -820,7 +822,7 @@ impl Run {
                 Stop::Dropped => None,
                 Stop::Final(e) => Some(e),
                 // with the transfer stopped, what is there already gets one try more
-                Stop::Again(e) if self.stop.is_cancelled() => Some(e).filter(|_| matches!(step, Step::Originals(_))),
+                Stop::Again(e) if self.stop.is_cancelled() => Some(e).filter(|_| matches!(step, Step::Originals { .. })),
                 Stop::Again(e) => {
                     *self.open.lock() = Default::default();
                     if !matches!(e.code.as_str(), "changed" | "resting") {
@@ -853,7 +855,10 @@ impl Run {
         let all = matches!(step, Step::Folders) || ends_all(&e.code);
         match step {
             Step::Item(n) => self.note(Line::Left { n, why: Left::failed(e.clone()) }),
-            Step::Originals(ns) => {
+            Step::Originals { ns, last } => {
+                if last {
+                    self.note(Line::Ready { lacking: (0..self.order.folders.len()).collect() });
+                }
                 let e = said("failed", "errors.transfer.original", json!({"error": e.message}), format!("Copied, but the original couldn't be removed: {}", e.message));
                 ns.into_iter().for_each(|n| self.note(Line::Left { n, why: Left::failed(e.clone()) }));
                 return;
@@ -885,33 +890,12 @@ impl Run {
 
     async fn take(&self, step: &Step) -> Result<(), Stop> {
         let o = &self.order;
-        if !matches!(step, Step::Originals(_)) {
+        if !matches!(step, Step::Originals { .. }) {
             self.holds_good()?;
         }
         match step {
             Step::Folders => {
-                let (from, to) = (self.from().await?, self.to().await?);
-                let (mut batch, mut size, mut lacking) = (vec![], 0, vec![]);
-                for (i, f) in o.folders.iter().enumerate() {
-                    let mut picture = vec![];
-                    if f.cover {
-                        match from.read(&format!("cover/{}", f.uid), None, &mut picture).await {
-                            // gone since, or another program has it
-                            Err(e) if e.code == "missing" => lacking.push(i),
-                            got => got.map_err(waits)?,
-                        }
-                    }
-                    size += picture.len() + 200;
-                    let folder: TransferFolder = f.folder.clone();
-                    batch.push(Folder { folder, picture: (!picture.is_empty()).then(|| BASE64_STANDARD.encode(picture)) });
-                    if size > FOLDERS_AT_ONCE || i + 1 == o.folders.len() {
-                        let first = i + 1 - batch.len();
-                        let there = to.ask(Method::POST, "folders", Some(json!(std::mem::take(&mut batch)))).await?;
-                        lacking.extend(there["lacking"].as_array().into_iter().flatten().filter_map(|n| Some(first + n.as_u64()? as usize)));
-                        self.note(Line::Folders { made: there["made"].as_u64().unwrap_or(0) as usize, known: there["known"].as_i64().unwrap_or(0) });
-                        size = 0;
-                    }
-                }
+                let lacking = self.through_folders(true).await?;
                 self.note(Line::Ready { lacking });
             }
             Step::Item(n) => {
@@ -934,7 +918,7 @@ impl Run {
                     Came::Left(why) => Line::Left { n: *n, why },
                 });
             }
-            Step::Originals(ns) => {
+            Step::Originals { ns, last } => {
                 // the person has them copied by now, and what arrived is that
                 if let Some(b) = &o.by_itself {
                     if auto_transfer::entry_now(&b.entry).map_err(|e| Stop::Again(e.into()))?.is_some_and(|now| !now.moving) {
@@ -944,8 +928,18 @@ impl Run {
                 let ns = &self.still_there(ns).await?;
                 let from = self.from().await?;
                 let items: Vec<Was> = { let told = self.told.lock(); ns.iter().filter_map(|n| match told.ends.get(n) { Some(End::Arrived(r)) => Some(Was { uid: o.items[*n].uid.clone(), was: r.was.clone() }), _ => None }).collect() };
+                if ns.is_empty() && !last {
+                    return Ok(());
+                }
+                // folders go last, once the other library says that it has them as it had them then
+                if *last && !o.folders.is_empty() {
+                    let (gone, before) = (self.through_folders(false).await?, self.told.lock().lacking.clone());
+                    if gone.iter().any(|i| !before.contains(i)) {
+                        self.note(Line::Ready { lacking: (0..o.folders.len()).filter(|i| gone.contains(i) || before.contains(i)).collect() });
+                    }
+                }
                 let lacking = self.told.lock().lacking.clone();
-                let stamp = |(i, f): (usize, &ListedFolder)| if lacking.contains(&i) { String::new() } else { f.stamp.clone() };
+                let stamp = |(i, f): (usize, &ListedFolder)| if !last || lacking.contains(&i) { String::new() } else { f.stamp.clone() };
                 let folders = o.folders.iter().enumerate().map(|(i, f)| Was { uid: f.uid.clone(), was: Packed { stamp: stamp((i, f)), ..Default::default() } }).collect();
                 let moved = from.ask(Method::POST, "sent", Some(json!(Moved { items, folders }))).await?;
                 for &n in ns {
@@ -955,6 +949,36 @@ impl Run {
             }
         }
         Ok(())
+    }
+
+    /// Goes through the folders at the other library, some at a time: `make`s those that aren't there, or only asks. Answers those that lack something there.
+    async fn through_folders(&self, make: bool) -> Result<Vec<usize>, Stop> {
+        let o = &self.order;
+        let (from, to) = (self.from().await?, self.to().await?);
+        let (mut batch, mut size, mut lacking) = (vec![], 0, vec![]);
+        for (i, f) in o.folders.iter().enumerate() {
+            let mut picture = vec![];
+            if f.cover {
+                match from.read(&format!("cover/{}", f.uid), None, &mut picture).await {
+                    // gone since, or another program has it
+                    Err(e) if e.code == "missing" => lacking.push(i),
+                    got => got.map_err(waits)?,
+                }
+            }
+            size += picture.len() + 200;
+            let folder: TransferFolder = f.folder.clone();
+            batch.push(Folder { folder, picture: (!picture.is_empty()).then(|| BASE64_STANDARD.encode(picture)) });
+            if size > FOLDERS_AT_ONCE || i + 1 == o.folders.len() {
+                let first = i + 1 - batch.len();
+                let there = to.ask(Method::POST, if make { "folders" } else { "folders?there" }, Some(json!(std::mem::take(&mut batch)))).await?;
+                lacking.extend(there["lacking"].as_array().into_iter().flatten().filter_map(|n| Some(first + n.as_u64()? as usize)));
+                if make {
+                    self.note(Line::Folders { made: there["made"].as_u64().unwrap_or(0) as usize, known: there["known"].as_i64().unwrap_or(0) });
+                }
+                size = 0;
+            }
+        }
+        Ok(lacking)
     }
 
     /// Of these the items the other library has for certain. It is asked each time: a file may be gone or another a moment after it came, and the original with it.

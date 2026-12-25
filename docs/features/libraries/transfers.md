@@ -106,6 +106,7 @@ Transfers run safety checks before modifying any files:
 - **Name conflicts**: If the destination directory already has a file with the same name, or a name needed by a grouped companion file, Curio appends a number using your **Duplicate names** style (`(2)`, `#2` or `- 2`) instead of overwriting anything.
 - **Deleted originals**: When a linked file was deleted but a library folder still holds the asset's link or copy, **Copy into the library** keeps that file as the asset's own. If its folders hold different versions, nothing changes and Curio reports the file as missing.
 - **Missing or offline files**: Missing or offline source files cannot be transferred between libraries and are reported as errors. If a destination library folder no longer exists on disk, a cross-library transfer stops before changing the source library.
+- **Moves to another device**: An original is removed only once the other library confirms that it still has the files and the thumbnails chosen for them, and a folder only once it is there with its cover, color, icon and automatic tags. Whatever is missing there by then keeps its original, and the result names it. A move that Curio was closed during goes on when it next starts.
 - **Partial group failures**: If a primary asset moves while a companion is locked or missing, the companion stays in place and remains grouped with the asset. Curio reports the failure in an error toast.
 
 ## Related

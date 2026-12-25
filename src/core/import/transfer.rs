@@ -631,6 +631,22 @@ pub(crate) fn receive_folder(db: &mut Db, paths: &LibraryPaths, map: &mut Folder
     came
 }
 
+/// Whether a folder is here with all that came with it, its cover where the thumbnail cache can't lose it.
+pub(crate) fn has_folder(db: &Db, paths: &LibraryPaths, tf: &TransferFolder, cover: Option<&[u8]>) -> DbResult<bool> {
+    let mut at = None;
+    for name in tf.path.iter().filter(|n| !n.is_empty() && *n != "." && *n != "..") {
+        at = db.child_folder(at, name)?;
+        if at.is_none() {
+            return Ok(false);
+        }
+    }
+    let Some(id) = at else { return Ok(true) };
+    let (color, icon, tags) = db.folder_look(id)?;
+    let same = |here: &Option<String>, came: &Option<String>| came.is_none() || here == came;
+    let kept = || Ok::<_, String>(db.folder_covers_custom(&[id])?.remove(&id).and_then(|(uid, ..)| db.artwork_of(&paths.artwork, &uid)).and_then(|p| std::fs::read(p).ok()));
+    Ok(same(&color, &tf.color) && same(&icon, &tf.icon) && tf.auto_tags.iter().all(|t| tags.iter().any(|h| h.to_lowercase() == t.to_lowercase())) && (cover.is_none() || kept()?.as_deref() == cover))
+}
+
 /// Where in this library's folders an item goes.
 pub(super) struct Home {
     pub(super) folders: Vec<i64>,
