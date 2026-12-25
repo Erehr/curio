@@ -6,6 +6,7 @@ import Tag from 'openvue/tag'
 import { S } from '../app/state.js'
 import { run, toast } from '../app/notify.js'
 import { call } from '../platform/ipc.js'
+import { ownerName } from '../filters/query.js'
 import { useSettingsData, onSettingsRefresh } from './settingsData.js'
 import { t } from '../shared/i18n.js'
 
@@ -25,7 +26,8 @@ function ruleLabel(g) {
   if (g.id === 'user') return t('settings.grouping.byHand')
   if (g.id === 'library/raw-pairs') return t('settings.grouping.rawJpeg')
   const role = ROLE_NAMES.has(g.role) ? t(`settings.grouping.roles.${g.role}`) : g.role.charAt(0).toUpperCase() + g.role.slice(1)
-  return [plugins.value.find((p) => p.id === g.owner)?.name || g.owner, role].join(' · ')
+  // a phone or a browser lists only the plugins with something to open there
+  return [plugins.value.find((p) => p.id === g.owner)?.name || ownerName(g.owner), role].join(' · ')
 }
 function formatTemplate(tpl) {
   return tpl.startsWith('{stem}') || tpl.startsWith('{name}') ? tpl.slice(6) : tpl
@@ -120,4 +122,8 @@ loadGrouping()
 <style scoped src="./settings.css"></style>
 <style scoped>
 .unseen { visibility: hidden; pointer-events: none; }
+/* where a row's button has a line of its own, one that isn't there leaves none */
+@container (max-width: 31rem) {
+  .s-ctrl:has(> .unseen) { display: none; }
+}
 </style>
