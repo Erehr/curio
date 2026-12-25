@@ -58,6 +58,14 @@ Plugins bundled inside `<Library>.curio/plugins/` never run until approved on th
 - **Python bytecode guard**: Python child processes run with `PYTHONDONTWRITEBYTECODE=1` so running a script does not create `.pyc` files and invalidate the folder's approval hash.
 - **Invalidation**: Adding, editing or replacing any file inside a library-local plugin directory, or changing its granted permissions, invalidates approval and pauses the plugin until the user approves it again in **Settings › Plugins**.
 
+## On other devices
+
+The pages of a plugin show on [other devices](../pages/runtime.md#other-devices) only while it is granted neither `exec` nor `files.outside`, as both work with the files and programs of the computer that holds the library.
+
+## Permissions added by an update
+
+An update never grants itself anything. A library that already had the plugin keeps the permissions it granted, and calls that need a new one fail with `not_allowed` until the user allows it. **Settings › Plugins** marks such a plugin with the number of permissions it lacks and offers **Allow all** on its card, also for permissions the user turned off. Handle the refusal and say which feature needs the permission.
+
 ## Refusals
 
 - **Missing permissions**: Contributions lacking a required permission remain listed with a disabled reason (such as *"needs the 'exec' permission"*). API calls lacking a grant fail with `Curio.Error` (`code: "not_allowed"`).

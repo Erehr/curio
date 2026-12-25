@@ -76,6 +76,8 @@ function togglePerm(p, perm, on) {
   on ? g.add(perm) : g.delete(perm)
   pluginOp('set', { id: p.id, enabled: p.enabled, granted: [...g] })
 }
+// what it asks for and doesn't have: added by an update, or unticked here
+const refused = (p) => (p.enabled && !p.blocked && !p.waitingApproval ? PERMS.filter((x) => p.requested.includes(x) && !p.granted.includes(x)) : [])
 </script>
 
 <template>
@@ -122,6 +124,7 @@ function togglePerm(p, perm, on) {
               <span class="ellipsis">{{ p.name }}</span>
               <Tag v-if="p.source === 'builtin'" :value="$t('settings.plugins.core')" severity="secondary" />
               <Tag v-if="p.problem" severity="warn" :value="$t('settings.plugins.issueTag')" v-tooltip.bottom="p.problem" />
+              <Tag v-if="refused(p).length" severity="secondary" :value="$t('settings.plugins.refusedTag', { count: refused(p).length }, refused(p).length)" />
             </span>
             <span class="s-desc" :class="{ ellipsis: pluginOpen !== p.id }">{{ p.description }}</span>
           </div>
@@ -164,6 +167,10 @@ function togglePerm(p, perm, on) {
             <span class="s-field-label">{{ $t('settings.plugins.more.permissions') }}</span>
             <div class="s-check-grid">
               <label v-for="perm in PERMS.filter((x) => p.requested.includes(x))" :key="perm" class="opt small" v-tooltip="$t(`settings.plugins.perms.${perm}`)"><Checkbox :modelValue="p.granted.includes(perm)" binary @update:modelValue="(v) => togglePerm(p, perm, v)" /> <span class="s-mono">{{ perm }}</span></label>
+            </div>
+            <div v-if="refused(p).length" class="s-actions">
+              <span class="s-desc">{{ $t('settings.plugins.more.refused', { list: refused(p).join(', ') }, refused(p).length) }}</span>
+              <Button :label="$t('settings.plugins.more.allowAll')" severity="secondary" size="small" @click.stop="pluginOp('set', { id: p.id, enabled: true, granted: [...new Set([...p.granted, ...p.requested])] })" />
             </div>
           </div>
         </div>

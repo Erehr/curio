@@ -918,6 +918,7 @@
       "none": "No plugins installed.",
       "builtIn": "Built in",
       "issueTag": "Issue",
+      "refusedTag": "{count} permission not allowed | {count} permissions not allowed",
       "more": {
         "plays": "Plays {codecs}.",
         "notPlays": "Not: {codecs}.",
@@ -941,7 +942,9 @@
           "filters": "{count} filter | {count} filters",
           "formats": "{count} format | {count} formats"
         },
-        "permissions": "Permissions:"
+        "permissions": "Permissions:",
+        "refused": "Not allowed: {list}. Features that need it won't work. | Not allowed: {list}. Features that need them won't work.",
+        "allowAll": "Allow all"
       },
       "core": "core"
     },
