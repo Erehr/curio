@@ -1250,7 +1250,7 @@
         "clearHint": "Thumbnails are rebuilt as needed.",
         "clear": "Clear thumbnails",
         "clearTitle": "Clear thumbnail cache?",
-        "clearBody": "Generated thumbnails are deleted and rebuilt as you browse. Thumbnails and folder covers you chose are kept, except asset thumbnails chosen in Curio 1.4.0 or earlier. Your files and metadata stay untouched."
+        "clearBody": "Generated thumbnails are deleted and rebuilt as you browse. Thumbnails and folder covers you chose are kept. Your files and metadata stay untouched."
       },
       "files": {
         "title": "Files",
