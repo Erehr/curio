@@ -624,7 +624,7 @@ fn follow_files(db: &mut Db, paths: &LibraryPaths, root: i64, mut known: Vec<Pla
     Ok(())
 }
 
-/// An item whose linked placements no longer share one file (an editor saved one by replacing it): the one replaced wins, the newest of several, and the others become links to it, their old files going to the Recycle Bin. An item edited in place gets its size, date and thumbnail renewed. The entries `renewing` say nothing: they still have the file before Curio replaced it.
+/// An item whose linked placements no longer share one file (an editor saved one by replacing it): the one replaced wins, the newest of several, and the others become links to it, their old files going to the Recycle Bin. The entries `renewing` say nothing: they still have the file before Curio replaced it.
 #[allow(clippy::too_many_arguments)]
 fn follow_content_with(db: &mut Db, paths: &LibraryPaths, asset: AssetId, a: &AssetSnap, all: &[Placement], disk: &HashMap<String, OnDisk>, renewing: &HashSet<i64>, entries: Entries) -> DbResult<bool> {
     let here: Vec<&Placement> = all.iter().filter(|p| disk.contains_key(&p.rel_path) && !renewing.contains(&p.id)).collect();
@@ -633,6 +633,12 @@ fn follow_content_with(db: &mut Db, paths: &LibraryPaths, asset: AssetId, a: &As
             db.mark_store_dirty(&[asset])?;
         }
         return Ok(false);
+    }
+    if !entries.links() {
+        if let Some(changed) = follow_copies(db, paths, asset, a, &here, disk, entries)? {
+            return Ok(changed);
+        }
+        return follow_primary(db, paths, asset, a, &here, disk);
     }
     let linked: Vec<&Placement> = here.iter().copied().filter(|p| p.linked).collect();
     let keys: HashSet<Option<&str>> = linked.iter().map(|p| disk[&p.rel_path].key.as_deref()).collect();
@@ -652,6 +658,70 @@ fn follow_content_with(db: &mut Db, paths: &LibraryPaths, asset: AssetId, a: &As
         })?;
         return Ok(true);
     }
+    follow_primary(db, paths, asset, a, &here, disk)
+}
+
+/// The files of an item on a drive without hard links, where each folder has one of its own, also those a library copied there had as links. The one edited since goes into the other folders, the newest of several. None when only the item's own file can have changed, or nothing did.
+fn follow_copies(db: &mut Db, paths: &LibraryPaths, asset: AssetId, a: &AssetSnap, here: &[&Placement], disk: &HashMap<String, OnDisk>, entries: Entries) -> DbResult<Option<bool>> {
+    if here.len() < 2 {
+        return Ok(None);
+    }
+    for p in here.iter().filter(|p| p.linked) {
+        db.set_placement_linked(p.id, false)?;
+    }
+    let own = store::abs(paths, &a.rel_path);
+    let dated = |p: &Placement| (disk[&p.rel_path].size, disk[&p.rel_path].mtime);
+    let Some(primary) = here.iter().copied().find(|p| p.rel_path == a.rel_path) else { return Ok(None) };
+    let mut others: Vec<&Placement> = here.iter().copied().filter(|p| p.id != primary.id && dated(p) != dated(primary)).collect();
+    if others.is_empty() {
+        return Ok(None);
+    }
+    others.retain(|p| {
+        let at = store::abs(paths, &p.rel_path);
+        let same = store::placing::holds_same(&own, &at);
+        // copied without its date, as over USB to a phone, it would be compared all through each time
+        if same {
+            if let Ok(date) = std::fs::metadata(&own).and_then(|m| m.modified()) {
+                let _ = std::fs::OpenOptions::new().write(true).open(&at).and_then(|f| f.set_modified(date));
+            }
+        }
+        !same
+    });
+    let known = (a.size, a.mtime);
+    // an older one than the library knows was left behind by an earlier edit
+    let edited = |p: &Placement| dated(p) != known && (p.id == primary.id || dated(p).1 > a.mtime);
+    let Some(winner) = others.iter().copied().chain([primary]).filter(|p| edited(p)).max_by_key(|p| dated(p).1) else { return Ok(None) };
+    let src = store::abs(paths, &winner.rel_path);
+    for p in others.iter().copied().chain([primary]).filter(|p| p.id != winner.id) {
+        let at = store::abs(paths, &p.rel_path);
+        let failed = |e: String| format!("{}: {e}", p.rel_path);
+        if dated(p) != known {
+            if p.id != primary.id && !edited(p) {
+                continue;
+            }
+            // the older of two edits: into the Recycle Bin, or beside it under a name of its own where there is none, which makes it an item
+            if entries != Entries::Own && store::disk::swap_entry(&src, &at, false, true).is_ok() {
+                continue;
+            }
+            let aside = store::free_name(db, paths, parent_of(&p.rel_path), base_of(&p.rel_path), Default::default());
+            store::disk::copy_dated(&at, &store::abs(paths, &aside)).map_err(|e| failed(e.to_string()))?;
+        }
+        store::disk::swap_entry(&src, &at, false, false).map_err(failed)?;
+    }
+    if winner.id == primary.id {
+        return Ok(None);
+    }
+    logging::info(&format!("{} was changed outside Curio; its other folders now have the new file", winner.rel_path));
+    let now = filesystem::stat(&own).map_err(|e| format!("{}: {e}", a.rel_path))?;
+    db.tx(|db| {
+        db.file_rewritten(asset, None, now.size as i64, now.mtime)?;
+        db.conn.execute("UPDATE assets SET status = 0 WHERE id = ?", [asset]).map_err(|e| e.to_string())
+    })?;
+    Ok(Some(true))
+}
+
+/// An item whose own file was edited in place or replaced gets its size, date and thumbnail renewed.
+fn follow_primary(db: &mut Db, paths: &LibraryPaths, asset: AssetId, a: &AssetSnap, here: &[&Placement], disk: &HashMap<String, OnDisk>) -> DbResult<bool> {
     let Some(primary) = disk.get(&a.rel_path).filter(|_| here.is_empty() || here.iter().any(|p| p.rel_path == a.rel_path)) else { return Ok(false) };
     let moved = primary.key.is_some() && a.file_key.is_some() && primary.key != a.file_key;
     if primary.size == a.size && primary.mtime == a.mtime && a.status == Availability::Ok && !moved {
