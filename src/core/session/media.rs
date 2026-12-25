@@ -399,17 +399,24 @@ pub(crate) fn archive_entry(s: &Session, item: AssetId, name: &str, size: u32) -
     }
 }
 
-/// Use a picture as the thumbnail of these items. Refresh Thumbnail goes back to the automatic one.
-fn apply_thumbnail(s: &Session, ids: Vec<i64>, img: image::DynamicImage) -> R<()> {
-    let paths = s.with_lib(|lib| Ok(lib.paths().clone()))?;
+/// Use a picture as the thumbnail of these items of the library that had this `opening`. Refresh Thumbnail goes back to the automatic one.
+fn apply_thumbnail(s: &Session, opening: &str, ids: Vec<i64>, img: image::DynamicImage) -> R<()> {
     let t = crate::core::thumbs::custom_thumbnail(&img)?;
-    s.write(move |db| edits::custom_thumbnail(db, &paths, &ids, &t))
+    s.with_same_lib(opening, |lib| {
+        lib.write(move |db, ctx| edits::custom_thumbnail(db, &ctx.paths, &ids, &t));
+        Ok(())
+    })
+}
+
+fn opening(s: &Session) -> R<String> {
+    s.with_lib(|lib| Ok(lib.ctx.opening().to_string()))
 }
 
 /// The picture on the clipboard as the thumbnail of these items.
 pub(crate) fn clipboard_thumbnail(s: &Session, ids: Vec<i64>) -> R<()> {
+    let opening = opening(s)?;
     let img = image::load_from_memory(&crate::core::system::clipboard::clipboard_image_png()?).map_err(|e| e.to_string())?;
-    apply_thumbnail(s, ids, img)
+    apply_thumbnail(s, &opening, ids, img)
 }
 
 const FRAME_MAX_WIDTH: u32 = 16384;
@@ -426,29 +433,34 @@ fn frame_at(s: &Session, src: &Path, time: f64) -> R<image::DynamicImage> {
 
 /// A video's frame at a moment: as its thumbnail (`thumb`), on the clipboard (`copy`), or saved beside it (`save`). Blocks while it is read; answers what was done.
 pub(crate) fn video_frame(s: &Session, id: i64, time: f64, op: &str) -> R<String> {
-    let a = s.read(|db| db.asset(id)?.ok_or_else(|| "not found".to_string()))?;
+    // reading a frame takes a while, in which another library can be opened
+    let opening = opening(s);
+    let (a, root) = s.read(|db| {
+        let a = db.asset(id)?.ok_or_else(|| "not found".to_string())?;
+        let root = db.require_writable(a.root_id).map(|_| db.root(a.root_id));
+        Ok((a, root))
+    })?;
     let src = PathBuf::from(&a.abs_path);
     let frame = frame_at(s, &src, time)?;
     match op {
         "thumb" => {
-            apply_thumbnail(s, vec![id], frame)?;
+            apply_thumbnail(s, &opening?, vec![id], frame)?;
             Ok("Thumbnail set".into())
         }
         "copy" => {
             crate::core::system::clipboard::put_image(frame.to_rgba8())?;
             Ok("Copied to clipboard".into())
         }
-        "save" => save_frame(s, &a, &src, time, frame),
+        "save" => save_frame(s, &opening?, &a, root?.is_some_and(|r| r.kind == RootKind::Managed), time, frame),
         other => Err(format!("unknown frame action {other}")),
     }
 }
 
-/// Next to the video, as a JPEG, in the same folders with the same source link.
-fn save_frame(s: &Session, a: &Asset, src: &Path, time: f64, frame: image::DynamicImage) -> R<String> {
+/// Next to the video, as a JPEG, in the same folders with the same source link. `managed`: the video is in the library's own folder.
+fn save_frame(s: &Session, opening: &str, a: &Asset, managed: bool, time: f64, frame: image::DynamicImage) -> R<String> {
     let id = a.id;
-    s.read(|db| db.require_writable(a.root_id))?;
+    let src = Path::new(&a.abs_path);
     let stem = src.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "frame".into());
-    let managed = s.read(|db| Ok(db.root(a.root_id).is_some_and(|r| r.kind == RootKind::Managed)))?;
     if managed {
         // a copied video's frame becomes a copied item of its own, in each of the video's folders
         let img = frame.to_rgb8();
@@ -458,7 +470,7 @@ fn save_frame(s: &Session, a: &Asset, src: &Path, time: f64, frame: image::Dynam
         let name = crate::core::media::frame_file_name(&stem, time);
         let source_url = a.source_url.clone();
         let shown = name.clone();
-        s.with_lib(|l| {
+        s.with_same_lib(opening, |l| {
             let style = l.settings().name_suffix;
             let lp = l.paths().clone();
             l.job(move |db, _| {
@@ -478,7 +490,7 @@ fn save_frame(s: &Session, a: &Asset, src: &Path, time: f64, frame: image::Dynam
         })?;
         return Ok(format!("Saved {shown}"));
     }
-    let style = s.with_lib(|l| Ok(l.settings().name_suffix))?;
+    let style = s.with_same_lib(opening, |l| Ok(l.settings().name_suffix))?;
     let dir = src.parent().ok_or("no folder")?.to_path_buf();
     let wanted = crate::core::media::frame_file_name(&stem, time);
     let mut dest = dir.join(&wanted);
@@ -498,7 +510,7 @@ fn save_frame(s: &Session, a: &Asset, src: &Path, time: f64, frame: image::Dynam
     }
     let source_url = a.source_url.clone();
     let name = dest.file_name().map(|x| x.to_string_lossy().to_string()).unwrap_or_default();
-    s.with_lib(|l| {
+    s.with_same_lib(opening, |l| {
         l.write(move |db, _| {
             let new = crate::core::scan::add_loose_files(db, &[dest], &[])?;
             for f in db.asset_folders(id)? {

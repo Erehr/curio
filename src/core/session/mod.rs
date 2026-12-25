@@ -18,6 +18,7 @@ use std::sync::Arc;
 
 use parking_lot::{Mutex, RwLock};
 
+use crate::core::api::MEANWHILE;
 use crate::core::db::{CopyFiles, Db};
 use crate::core::library::changes::Changed;
 use crate::core::library::writer::reply_within;
@@ -65,6 +66,12 @@ impl Session {
         let g = self.lib.lock();
         let lib = g.as_ref().ok_or(NO_LIBRARY)?;
         f(lib)
+    }
+
+    /// `with_lib` for what goes on with something read a while ago, when that library had this `opening`: another one opened meanwhile has other items under the same numbers.
+    pub(crate) fn with_same_lib<T>(&self, opening: &str, f: impl FnOnce(&Library) -> Result<T, String>) -> Result<T, String> {
+        let lib = self.lib.lock();
+        lib.as_ref().filter(|lib| lib.ctx.opening() == opening).map_or(Err(MEANWHILE.into()), f)
     }
 
     /// Run a read on a pooled connection, which keeps a window's reads off the writer.
