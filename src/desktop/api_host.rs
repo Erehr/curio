@@ -239,6 +239,9 @@ pub(super) fn window_call(app: &tauri::AppHandle, label: &str, op: &str, args: s
     }
     match op {
         "item.window" => {
+            if !calls::is_of(&st, args["opened"].as_str()) {
+                return Some(Err(api::ApiError::from(api::MEANWHILE.to_string())));
+            }
             let ids: Vec<i64> = serde_json::from_value(args["ids"].clone()).unwrap_or_default();
             return Some(item_window(app, &ids).map(|_| serde_json::json!({})).map_err(api::ApiError::from));
         }

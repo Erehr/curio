@@ -2,10 +2,11 @@
 import { watch } from 'vue'
 import { getCurrentWindow } from '../platform/windowFrame.js'
 import { call, on } from '../platform/ipc.js'
+import { openedNow } from '../platform/fileUrls.js'
 import { pageOps, remote } from '../platform/webBridge.js'
 import { openPluginPage } from '../plugins/pluginActions.js'
-import { S, emptyFilters } from './state.js'
-import { afterOpen } from './boot.js'
+import { S, emptyFilters, sameLibrary } from './state.js'
+import { afterOpen, switching } from './boot.js'
 import { saveUi, flushUi } from './preferences.js'
 import { filterByField, filterByTag, scopeTitle, setScope, showAll } from '../library/navigation.js'
 import { fullQuery } from '../filters/query.js'
@@ -22,6 +23,33 @@ class Refused extends Error {
 }
 
 const SHOW = { smart: 'smartFolder', root: 'location', rootdir: 'locationFolder', roots: 'locations' }
+
+// asked for with row numbers of one library, or answered with them; the others ask or tell the person something, whatever is open
+const OF_LIBRARY = new Set(['selection.set', 'view.get', 'view.show', 'view.setSearch', 'view.showWith', 'view.setFilters', 'viewer.open', 'viewer.close', 'viewer.current', 'ui.pickTags', 'ui.pickFolders', 'ui.pickField'])
+const CATCH_UP_MS = 5000
+
+const another = () => new Refused('library_closed', 'Another library was opened meanwhile. Try again.')
+
+/** Waits until the page shows the library a call is about, as it may still be on its way there. Every library numbers its rows from 1, so in another one the call would act on something else. */
+async function shows(opened) {
+  const by = Date.now() + CATCH_UP_MS
+  let went = false
+  for (;;) {
+    if (switching()) went = true
+    else if (openedNow() === opened) return
+    // it left that library, or never comes to it
+    else if (went || Date.now() > by) throw another()
+    await new Promise((r) => setTimeout(r, 20))
+  }
+}
+
+/** What `f` answers, unless the page goes to another library until then. */
+async function here(f) {
+  const same = sameLibrary()
+  const got = await f()
+  if (!same()) throw another()
+  return got
+}
 
 /** What the window shows, as view.get answers and view.changed tells. */
 function viewState() {
@@ -119,18 +147,18 @@ const OPS = {
     let i = indexOf(id)
     if (i == null) {
       showAll()
-      await searched()
+      await here(searched)
       i = indexOf(id)
     }
     if (i == null) throw new Refused('not_found', 'The item is in the trash or hidden by a locked filter')
-    const [row] = await call('item_summaries', { ids: [id] }).catch(() => [])
+    const [row] = await here(() => call('item_summaries', { ids: [id] }).catch(() => []))
     if (row && row.status !== 'Ok') throw new Refused('failed', row.status === 'Offline' ? "The item's storage is offline" : "The item's file is missing")
     S.view = 'grid'
     selectOnly(id, i)
     S.viewer = { index: i, id }
     // the files are read again, as the file may have been grouped in just now
     if (file != null) {
-      await loadViewerFiles(id, row?.parts)
+      await here(() => loadViewerFiles(id, row?.parts))
       if (S.viewer?.id === id && itemFiles().includes(file)) S.viewer.file = file
     }
     return {}
@@ -192,7 +220,10 @@ export async function serveWindowApi() {
     try {
       const f = OPS[op]
       if (!f) throw new Refused('unknown_operation', `The window can't do ${op}`)
-      reply({ ok: (await f(args || {}, id)) ?? {} })
+      const of = args?.opened && OF_LIBRARY.has(op)
+      if (of) await shows(args.opened)
+      const ask = () => f(args || {}, id)
+      reply({ ok: (await (of ? here(ask) : ask())) ?? {} })
     } catch (e) {
       reply({ error: { code: e?.code || 'failed', message: String(e?.message ?? e) } })
     }

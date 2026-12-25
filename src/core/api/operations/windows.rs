@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{json, Value};
-use crate::core::api::{library_named, read, same_path, with_library, ApiError, ApiResult, Ctx};
+use crate::core::api::{library_named, read, same_path, with_library, ApiError, ApiResult, Ctx, MEANWHILE};
 use crate::core::library::instance;
 use crate::core::library::changes::Changed;
 use crate::core::library::changes::Parts;
@@ -34,8 +34,12 @@ use crate::core::api::operations::item_edits::TagRef;
 use crate::core::api::operations::items_json;
 use crate::core::api::operations::assets_in_order;
 
-/// Has the window do something and waits for its answer.
-fn in_window(c: &Ctx, op: &str, args: Value, ask: bool) -> ApiResult {
+/// Has the window do something and waits for its answer. It is told which opening of a library that is about, as another one opened meanwhile has the same row numbers.
+fn in_window(c: &Ctx, op: &str, mut args: Value, ask: bool) -> ApiResult {
+    args["opened"] = match with_library(c.host, |lib| Ok(lib.ctx.opening().to_string())) {
+        Err(e) if e == MEANWHILE => return Err(e.into()),
+        opening => json!(opening.ok()),
+    };
     c.host.window(op, args, ask).unwrap_or_else(|| Err(ApiError::new("no_window", "This library has no window open")))
 }
 

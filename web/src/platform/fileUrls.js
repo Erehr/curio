@@ -8,6 +8,8 @@ export const thumbUrl = (uid, ver) => `${BASE}/t/${uid}/${ver}`
 // Every library numbers its items from 1, so an address by id also says which opening of a library it is for: a picture the web view keeps isn't taken for another library's.
 let opened = ''
 export const setOpened = (id) => (opened = String(id || ''))
+/** Which opening the page shows. */
+export const openedNow = () => opened
 const query = (parts) => {
   const q = Object.entries({ ...parts, o: opened }).filter(([, v]) => v != null && v !== '')
   return q.length ? `?${q.map(([k, v]) => `${k}=${v}`).join('&')}` : ''

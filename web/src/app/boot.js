@@ -65,6 +65,8 @@ export function afterOpen(target = null) {
   openingPromise = p
   return p
 }
+/** Whether the page is on its way to another library. */
+export const switching = () => !!openingPromise
 
 /** Leaves the field being typed in without the blur or change it saves on, which would write to the library opened now. */
 function leaveField() {
