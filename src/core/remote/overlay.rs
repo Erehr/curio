@@ -116,9 +116,17 @@ impl Overlay {
     }
 }
 
-/// Makes an edit in an overlay. A tag that is new gets an id of its own range, as the library may give the next one to another tag.
+/// Makes an edit in an overlay. A tag that is new, also one a folder gives, gets an id of its own range, as the library may give the next one to another tag.
 fn made_in(db: &Db, id: AssetId, edit: &Edit) -> R<Changed> {
-    if matches!(edit, Edit::Tag { name, on: true, .. } if db.tag_id(name).is_none()) {
+    let given: Vec<String> = match edit {
+        Edit::Tag { name, on: true, .. } => vec![name.clone()],
+        Edit::Folder { uid, on: true, .. } => {
+            let tags: Option<String> = db.conn.query_row("SELECT auto_tags FROM folders WHERE uid_text(uid) = ?", [uid], |r| r.get(0)).optional().map_err(|e| e.to_string())?.flatten();
+            tags.and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+        }
+        _ => vec![],
+    };
+    if given.iter().any(|name| db.tag_id(name).is_none()) {
         row_ids::begin_apart(&db.conn).map_err(|e| e.to_string())?;
     }
     offline::make(db, id, edit)
