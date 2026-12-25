@@ -573,7 +573,7 @@ function down(e, i, id) {
     },
     onEnd: () => (S.drag = null),
     accept: (t) => acceptItemDrop(t, { from, root, trashed, uncategorized, sidebar: S.sidebar }),
-    describe: (target, mods) => itemDropText(target, selSet.value.has(id) ? S.selected.length : 1, S.sidebar, { shift: mods?.shift, ctrl: mods?.ctrl, from, root, trashed }),
+    describe: (target, mods) => itemDropText(target, selSet.value.has(id) ? S.selected.length : 1, S.sidebar, { how: mods?.how, from, root, trashed }),
     onLeaveWindow: S.can.files && (() => call('start_drag', { ids: selSet.value.has(id) ? [...S.selected] : [id] }).catch((e) => (cancelDrag(), toast(errorText(e), 'error')))),
   })
 }

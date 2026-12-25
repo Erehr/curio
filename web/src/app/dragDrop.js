@@ -1,6 +1,7 @@
 // Pointer-based drag and drop inside the window: items onto folders, tags, the Trash and plugin pages, and the lists reordered by dragging (folders, libraries, filters, columns, widgets).
 // Native HTML5 drag events are reserved by the web view for dropping files from the desktop, which Tauri hands to us with real paths.
 import { call } from '../platform/ipc.js'
+import { dropAction } from './drops.js'
 import { liftCopy, liftLabel, dropSlot, shift, trim, unshiftAll } from './dragLook.js'
 
 // How long the pointer rests on a closed folder before it opens.
@@ -143,7 +144,7 @@ function flowPlace(f, sizes) {
  * `opts.fill` draws the lifted element as big as one carried beside the pointer may be, also a smaller one.
  * `opts.onLeaveWindow` hands the drag to the operating system as the pointer or the focus leaves; `carriedDrag()` then takes what it tells of the drag, and its end.
  * `opts.radius` rounds the room shown for the drop (a CSS length) and `opts.wide` makes it span the whole list across, for something that wraps others.
- * Any other target takes the drop whole (`zone` 'inside'). `opts.describe(target, mods)` says under the lifted element what dropping on the target (or on nothing) will do; `mods.shift` and `mods.ctrl` say whether Shift or Ctrl is held, and the drop handler gets the same, with the pointer's `x` and `y`. Escape puts it back.
+ * Any other target takes the drop whole (`zone` 'inside'). `opts.describe(target, mods)` says under the lifted element what dropping on the target (or on nothing) will do; `mods.how` is what the keys held ask for (`dropAction`), and the drop handler gets the same, with the pointer's `x` and `y`. Escape puts it back.
  */
 export function beginDrag(ev, payload, label, opts = {}) {
   // a finger on a list scrolls it, except on a grip made for dragging
@@ -159,8 +160,8 @@ export function beginDrag(ev, payload, label, opts = {}) {
   const count = () => (typeof opts.count === 'function' ? opts.count() : opts.count || 1)
   let started = false
   let ended = false
-  let shiftKey = !!ev.shiftKey
-  let ctrl = !!(ev.ctrlKey || ev.metaKey)
+  const held = (e) => dropAction({ shift: e?.shiftKey, ctrl: e?.ctrlKey, alt: e?.altKey, meta: e?.metaKey })
+  let how = held(ev)
   let px = sx
   let py = sy
   let look = null
@@ -174,18 +175,16 @@ export function beginDrag(ev, payload, label, opts = {}) {
   let watch = null
   let again = 0
   let gone = []
-  const mods = (e) => ({ shift: !!e?.shiftKey, ctrl: !!(e?.ctrlKey || e?.metaKey), x: e?.clientX, y: e?.clientY })
+  const mods = (e) => ({ how: held(e), x: e?.clientX, y: e?.clientY })
 
   const say = () => {
-    if (opts.describe) look?.say(opts.describe(at?.el.dataset.drop || null, { shift: shiftKey, ctrl }))
+    if (opts.describe) look?.say(opts.describe(at?.el.dataset.drop || null, { how }))
   }
-  // true when the held modifiers changed
+  // true when the keys held ask for something else now
   const track = (e) => {
-    const c = !!(e.ctrlKey || e.metaKey)
-    if (e.shiftKey === shiftKey && c === ctrl) return false
-    shiftKey = e.shiftKey
-    ctrl = c
-    return true
+    const was = how
+    how = held(e)
+    return how !== was
   }
 
   // ---------------------------------------------------------------- the lists on show
@@ -575,7 +574,7 @@ export function beginDrag(ev, payload, label, opts = {}) {
     started = true
     // the drag before may still wait for its list, and would clear what this one marks
     settled?.()
-    const text = opts.describe ? opts.describe(null, { shift: shiftKey, ctrl }) : ''
+    const text = opts.describe ? opts.describe(null, { how }) : ''
     const name = () => (typeof label === 'function' ? label() : label)
     // only a drag from outside a reorderable list carries its copy aside; an item lifted from a list stays glued to the pointer
     look = from?.isConnected ? liftCopy(from, sx, sy, { count: count(), text, near: !own, fill: !!opts.fill }) : liftLabel(text || name(), sx, sy)

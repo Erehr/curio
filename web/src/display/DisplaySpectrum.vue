@@ -322,7 +322,7 @@ function dragItems(e, i, id) {
     },
     onEnd: () => (S.drag = null),
     accept: (t) => acceptItemDrop(t, { from, root, trashed, uncategorized, sidebar: S.sidebar }),
-    describe: (target, mods) => itemDropText(target, ids().length, S.sidebar, { shift: mods?.shift, ctrl: mods?.ctrl, from, root, trashed }),
+    describe: (target, mods) => itemDropText(target, ids().length, S.sidebar, { how: mods?.how, from, root, trashed }),
     onLeaveWindow: S.can.files && (() => call('start_drag', { ids: ids() }).catch((err) => (cancelDrag(), toast(errorText(err), 'error')))),
   })
 }

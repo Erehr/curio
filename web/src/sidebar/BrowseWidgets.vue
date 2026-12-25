@@ -428,7 +428,7 @@ function dragDir(e, r, d) {
       if (loc.root === r.id && (loc.path === d.path || loc.path.startsWith(d.path + '/') || loc.path === parent)) return false
       return true
     },
-    describe: (target, mods) => dirDropText(target, r.id, S.sidebar, { shift: mods?.shift }),
+    describe: (target, mods) => dirDropText(target, r.id, S.sidebar, { how: mods?.how }),
   })
 }
 function openDir(r, d) {

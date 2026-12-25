@@ -29,21 +29,22 @@ Dragging assets **inside** Curio onto a library folder (sidebar, Pinned or subfo
 | Drag starts in | Disk effect (`files/` hard links) | Library effect |
 |---|---|---|
 | **A library folder** | Managed file or location hard link moves into the target folder's directory | **Moves** assets out of the source folder (and shown subfolders) into the target folder |
-| **All**, **Favorites**, **Tag**, **Smart folder** or a **Read** / **Edit** location | Creates a hard link (or copy across drives) in the target folder's directory; location original stays untouched | **Links** the asset into the target folder while keeping existing memberships |
-| An indexed location set to **Full** | After confirmation, moves files into `files/<folder>/` (across drives: verified copy, then original to OS Recycle Bin or Trash, or deleted where its drive has neither) | Converts assets to managed copies inside that folder |
+| **All**, **Favorites**, **Tag**, **Smart folder** or a location | Creates a hard link (or copy across drives) in the target folder's directory; location original stays untouched | **Links** the asset into the target folder while keeping existing memberships |
 | **Trash** | Moves file out of `files/.trash/` into `<folder>/` | **Restores** assets into that target folder only |
 
-In a [browser on another device](../libraries/sharing.md) dragging never moves files of a location: assets of a **Full** location are linked, and locations take no drops.
+In a [browser on another device](../libraries/sharing.md) dragging never moves files of a location, and locations take no drops.
 
 ## Modifiers
 
-Hold a modifier key **before releasing** to override the default folder drop behavior:
+Hold a key **before releasing** to choose what a drop onto a folder does. The keys are those of the system's file manager:
 
-| Modifier | Effect when dropping assets onto a folder |
-|---|---|
-| *(None)* | Default behavior above (Move from folder or **Full** location; Link from **All**, tags, smart folders and other locations). |
-| ++shift++ | **Link (keep in source)**: Adds the assets to the target folder while keeping them in their current folder, and links **Full** location assets without moving their files. |
-| ++ctrl++ | **Copy (duplicate)**: Creates independent copies with their own bytes on disk and copied metadata (tags, rating, notes and custom fields). Indexed location assets become new managed copies. |
+| Effect | Windows | Linux | macOS |
+|---|---|---|---|
+| **Copy**: Creates independent copies with their own bytes on disk and copied metadata (tags, rating, notes and custom fields). Indexed location assets become new managed copies. | ++ctrl++ | ++ctrl++ | ++option++ |
+| **Move**: Takes the assets out of the folder they were dragged from, or out of every other folder when dragged from **All**, a tag, search or smart folder. From a **Full** location, moves the files into `files/<folder>/` after confirmation (across drives: verified copy, then original to OS Recycle Bin or Trash, or deleted where its drive has neither). Assets of a **Read** or **Edit** location are linked instead. | ++shift++ | ++shift++ | ++command++ |
+| **Link**: Adds the assets to the target folder while keeping them in their current folder. | ++alt++ or ++ctrl+shift++ | ++ctrl+shift++ | ++command+option++ |
+
+Without a key, the default behavior above applies: a location acts like another drive, so its files stay in place unless moved with the key for **Move**. Drops onto a **Full** location always move.
 
 ### Between windows
 
@@ -58,7 +59,7 @@ Hold a modifier key **before releasing** to override the default folder drop beh
 - **Onto a Pinned folder**: Behaves identically to dropping onto that folder in the **Folders** tree.
 - **Onto Trash**: When dragged from a folder while the asset belongs to other folders too, trashes only that folder's entry. Otherwise moves the whole asset to **Trash**.
 - **Onto a Full location or subdirectory** (sidebar or subfolder card): Moves managed assets or assets from another **Full** location into that directory on disk. Locations with **Read** or **Edit** access do not accept drops.
-- **Cross-moving folders**: Drag a subdirectory within or between **Full** locations to move it on disk. Drag a location subdirectory onto **Folders** (or a folder) to mirror its full tree into library folders — moving files into managed storage from **Full** locations, or holding ++shift++ (or dragging from **Read** / **Edit** locations) to link without moving. Drag a library folder onto a **Full** location or subdirectory to create the matching directory tree on disk and move its files there.
+- **Cross-moving folders**: Drag a subdirectory within or between **Full** locations to move it on disk. Drag a location subdirectory onto **Folders** (or a folder) to mirror its full tree into library folders, with the files linked in place. From a **Full** location, the key for [**Move**](#modifiers) moves them into managed storage. Drag a library folder onto a **Full** location or subdirectory to create the matching directory tree on disk and move its files there.
 
 ## Drag out
 
@@ -71,6 +72,6 @@ Drag any selection out of Curio's grid onto the OS file manager, Photoshop, Blen
 
 ## Drop preview
 
-- While dragging inside Curio, an accent highlight marks valid drop targets. Dragging assets onto a folder shows no floating label unless ++shift++ (**Link**) or ++ctrl++ (**Copy**) is held; other targets (such as tags, Trash, **All** or locations) show a floating pill naming the operation.
+- While dragging inside Curio, an accent highlight marks valid drop targets. Dragging assets onto a folder shows no floating label unless a key for **Copy**, **Move** or **Link** is held; other targets (such as tags, Trash, **All** or locations) show a floating pill naming the operation.
 - When a copy drop hits filename collisions in the target folder, Curio asks once for the whole drop: **Keep both**, **Replace** (replaces the existing file's bytes while keeping its tags, notes and folders; old bytes go to the OS Recycle Bin or Trash) or **Skip**.
 - An asset in multiple folders has one hard link per folder under `<library>.curio/files/`. Editing, rotating or replacing the file updates every folder automatically without duplicating storage space.

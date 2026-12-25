@@ -24,8 +24,8 @@ Curio folders are memberships, not exclusive containers. Add an asset to more fo
 |---|---|---|
 | Folder picker (++f++ or ++ctrl+shift+d++) | Toggles membership in each checked folder | Check multiple folders to keep an asset in all of them; uncheck one to remove it without trashing |
 | **Add to last folder** (++alt+d++) | Adds the selection to the most recently picked folder | Uses the library's recent folders list |
-| Drag from **All**, a tag, search or smart folder onto a folder | Links the asset into the target folder | Hold ++ctrl++ to create independent file copies in that folder |
-| Drag from a folder onto another folder | Moves the asset out of the source folder into the target folder | Hold ++shift++ to keep the asset in both folders; hold ++ctrl++ to copy |
+| Drag from **All**, a tag, search or smart folder onto a folder | Links the asset into the target folder | Hold ++ctrl++ to create independent file copies in that folder, or ++shift++ to take the asset out of its other folders |
+| Drag from a folder onto another folder | Moves the asset out of the source folder into the target folder | Hold ++alt++ to keep the asset in both folders, or ++ctrl++ to copy ([keys on Linux and macOS](drag-drop.md#modifiers)) |
 | Inspector **Folders** widget | Lists every folder containing the asset as removable chips | Click **Add to folders** to open the picker, or remove a chip to take the asset out |
 
 !!! warning "Removing from a folder vs. pressing Delete"
