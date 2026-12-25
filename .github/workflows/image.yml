@@ -1,0 +1,105 @@
+# The server's container image for x64 and arm64, ghcr.io/erehr/curio-server, built from the source of a release once that is published.
+# Each platform is built and tried on a computer of its own, and nothing is published unless both work.
+# Run by hand it builds the release chosen, and only tries it unless told to publish.
+name: image
+
+on:
+  release:
+    types: [released]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The release to build, such as v1.5.0
+        required: true
+      publish:
+        description: Publish the image, not only try it
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/erehr/curio-server
+  TAG: ${{ inputs.tag || github.event.release.tag_name }}
+
+concurrency:
+  group: image
+  cancel-in-progress: false
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ inputs.tag || github.event.release.tag_name }}
+
+      # the source label is what ties the package to the repository
+      - name: Build
+        run: |
+          docker build -f server/Dockerfile -t curio-server \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.version=${TAG#v}" \
+            --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" \
+            --label "org.opencontainers.image.licenses=GPL-3.0-only" \
+            --label "org.opencontainers.image.description=Keeps Curio's libraries on a home server or NAS for your other devices." .
+
+      - name: Try it
+        run: |
+          [ "$(docker run --rm curio-server --version)" = "curio-server ${TAG#v}" ]
+          docker run --rm --entrypoint ffmpeg curio-server -version | head -1
+          docker run -d --name curio -p 41735:41735 curio-server
+          for _ in $(seq 30); do docker exec curio curio-server status && break; sleep 1; done
+          docker exec curio curio-server add-library /libraries/Test.curio --new
+          docker exec curio curio-server call library.info --library Test
+          curl -sSf -o /dev/null http://127.0.0.1:41735/
+          docker restart curio
+          for _ in $(seq 30); do docker exec curio curio-server status && break; sleep 1; done
+          docker exec curio curio-server libraries | grep Test
+          docker logs curio
+
+      - name: Keep it for publishing
+        run: docker save curio-server | gzip > image.tar.gz
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: image-${{ matrix.arch }}
+          path: image.tar.gz
+          retention-days: 1
+
+  publish:
+    if: github.event_name == 'release' || inputs.publish
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: image-*
+
+      # `latest` stays with the newest release when an older one is built again
+      - name: Publish
+        run: |
+          version=${TAG#v}
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          parts=()
+          for arch in amd64 arm64; do
+            docker load -i "image-$arch/image.tar.gz"
+            docker tag curio-server "$IMAGE:$version-$arch"
+            docker push "$IMAGE:$version-$arch"
+            parts+=("$IMAGE:$version-$arch")
+          done
+          names=(-t "$IMAGE:$version")
+          [ "$(gh release view -R "$GITHUB_REPOSITORY" --json tagName --jq .tagName)" != "$TAG" ] || names+=(-t "$IMAGE:latest")
+          docker buildx imagetools create "${names[@]}" "${parts[@]}"
+          docker buildx imagetools inspect "$IMAGE:$version"
