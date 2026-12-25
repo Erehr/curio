@@ -179,9 +179,9 @@ fn flush_results(db: &mut Db, results: &mut Vec<WriterJob>, ctx: &Ctx, ready: &m
                             rusqlite::params![asp, id]).map_err(|e| e.to_string())?;
                     }
                     // rename an untitled managed bookmark to the page title so disk and app stay in sync
-                    let titled = if let Some(t) = title.filter(|t| !t.trim().is_empty()) {
+                    let titled = if let Some(t) = title.map(|t| crate::core::import::fit_title(&t)).filter(|t| !t.is_empty()) {
                         let row: Option<(String, String)> = db.conn.query_row("SELECT name, source_url FROM assets WHERE id = ?", [id], |r| Ok((r.get(0)?, r.get(1)?))).ok();
-                        if row.is_some_and(|(name, url)| crate::core::import::is_default_link_name(&name, &url)) && db.rename_item(id, t.trim()).is_ok() {
+                        if row.is_some_and(|(name, url)| crate::core::import::is_default_link_name(&name, &url)) && db.rename_item(id, &t).is_ok() {
                             meta_changed.push(id);
                             true
                         } else {

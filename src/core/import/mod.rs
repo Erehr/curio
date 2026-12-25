@@ -26,6 +26,12 @@ pub fn sanitize_name(name: &str) -> String {
     crate::core::store::clean_name(name, false)
 }
 
+/// A page's or video's title with a hyphen for each character a file name can't have, as Chromium names a link dragged out of it.
+/// The window's `shared/fileNames.js` has the same rule for what is typed.
+pub(crate) fn fit_title(title: &str) -> String {
+    title.trim().chars().map(|c| if c.is_control() { ' ' } else if "<>:\"/\\|?*".contains(c) { '-' } else { c }).collect()
+}
+
 pub fn managed_root(db: &Db, paths: &LibraryPaths) -> DbResult<i64> {
     db.add_root(&paths.managed.to_string_lossy(), RootKind::Managed, true)
 }
@@ -366,8 +372,9 @@ pub fn import_link(db: &mut Db, paths: &LibraryPaths, url: &str, title: Option<&
 pub(crate) fn import_link_with_thumb(db: &mut Db, paths: &LibraryPaths, url: &str, title: Option<&str>, folder: Option<i64>, style: SuffixStyle, thumb: Option<&crate::core::thumbs::CustomThumb>) -> DbResult<AssetId> {
     check_web_url(url)?;
     let file = title
-        .map(|t| sanitize_name(t.trim()).trim_end_matches('.').to_string())
+        .map(fit_title)
         .filter(|t| !t.is_empty())
+        .map(|t| sanitize_name(&t).trim_end_matches('.').to_string())
         .map(|stem| format!("{stem}.url"))
         .unwrap_or_else(|| default_link_file(url));
     let body = format!("[InternetShortcut]\r\nURL={url}\r\n");

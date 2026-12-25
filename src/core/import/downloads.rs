@@ -767,10 +767,10 @@ fn host_key(url: &str) -> String {
 
 /// A given name with the downloaded file's extension.
 fn named(given: Option<&str>, fetched: &str) -> String {
-    let Some(g) = given.map(str::trim).filter(|g| !g.is_empty()) else { return fetched.to_string() };
+    let Some(g) = given.map(crate::core::import::fit_title).filter(|g| !g.is_empty()) else { return fetched.to_string() };
     let ext = crate::core::system::filesystem::ext_of(Path::new(fetched));
-    if ext.is_empty() || crate::core::system::filesystem::ext_of(Path::new(g)).eq_ignore_ascii_case(&ext) {
-        return crate::core::import::sanitize_name(g);
+    if ext.is_empty() || crate::core::system::filesystem::ext_of(Path::new(&g)).eq_ignore_ascii_case(&ext) {
+        return crate::core::import::sanitize_name(&g);
     }
     crate::core::import::sanitize_name(&format!("{g}.{ext}"))
 }

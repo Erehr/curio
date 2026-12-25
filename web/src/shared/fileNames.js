@@ -8,19 +8,9 @@ const REFUSED = /[<>:"/\\|?*\u0000-\u001f\u007f]/
 const SHOWN = [...'\\/:*?"<>|'].join('\u00a0')
 const TIP_MS = 4000
 
-/** Text without the characters a file name can't have: a hyphen where one joined two words, nothing beside a space. */
+/** Text with a hyphen for each character a file name can't have, as Chromium names a link dragged out of it. */
 export function fitFileName(text) {
-  if (!REFUSED.test(text)) return text
-  return text
-    .replace(/[\s\u0000-\u001f\u007f]+/g, ' ')
-    .replace(/([\p{L}\p{N}])\?+(?=[\p{L}\p{N}])/gu, '$1-')
-    .replace(/["?]/g, '')
-    .replace(/ ?[<>:/\\|*][ <>:/\\|*]*/g, (run, at, all) => {
-      if (!at || at + run.length === all.length) return ''
-      const before = run.startsWith(' ')
-      const after = run.endsWith(' ')
-      return before && after ? ' - ' : before || after ? ' ' : '-'
-    })
+  return text.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/[<>:"/\\|?*]/g, '-')
 }
 
 let tip = null
