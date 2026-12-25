@@ -126,9 +126,15 @@ fn is(path: &Path, c: &Content) -> bool {
 }
 
 /// Whether an item that came with these files still has them, in the trash too. One that was grouped differently since hasn't. `there` says when its files last changed as they had come (`Db::change_times`): those are not read again.
-pub fn still_has(db: &Db, uid: &str, files: &[Content], there: &[i64]) -> DbResult<bool> {
+///
+/// Of the pictures chosen for them (`Parcel::pictures`) the ones kept count, as the thumbnail cache can lose its own.
+pub fn still_has(db: &Db, paths: &LibraryPaths, uid: &str, files: &[Content], pictures: &[(usize, Content)], there: &[i64]) -> DbResult<bool> {
     let Some(id) = db.asset_by_uid(uid) else { return Ok(false) };
-    let mut have: Vec<PathBuf> = db.with_members(&[id])?.into_iter().filter_map(|id| db.abs_path(id)).collect();
+    let mut have: Vec<(PathBuf, Option<PathBuf>)> = vec![];
+    for id in db.with_members(&[id])? {
+        let Some((path, uid)) = db.abs_path(id).zip(db.uids(&[id])?.pop()) else { continue };
+        have.push((path, db.artwork_of(&paths.artwork, &uid.1)));
+    }
     if have.len() < files.len() {
         return Ok(false);
     }
@@ -137,7 +143,12 @@ pub fn still_has(db: &Db, uid: &str, files: &[Content], there: &[i64]) -> DbResu
         let now = filesystem::changed_at(p);
         now != 0 && there.contains(&now) && std::fs::metadata(p).is_ok_and(|m| m.len() == c.size)
     };
-    Ok(files.iter().enumerate().all(|(n, c)| have.iter().take(if n == 0 { 1 } else { usize::MAX }).position(|p| known(p, c) || is(p, c)).map(|at| have.remove(at)).is_some()))
+    let picture = |n: usize| pictures.iter().find(|p| p.0 == n).map(|p| &p.1);
+    let same = |(path, kept): &(PathBuf, Option<PathBuf>), n: usize| picture(n).is_none_or(|c| kept.as_ref().is_some_and(|k| is(k, c))) && (known(path, &files[n]) || is(path, &files[n]));
+    // of two files alike, the one with the picture is for the one that came with it
+    let mut order: Vec<usize> = (0..files.len()).collect();
+    order.sort_by_key(|n| (*n > 0, picture(*n).is_none()));
+    Ok(order.into_iter().all(|n| have.iter().take(if n == 0 { 1 } else { usize::MAX }).position(|h| same(h, n)).map(|at| have.remove(at)).is_some()))
 }
 
 /// The items `ids`, or all in the folders `roots`, and those folders.
@@ -177,6 +188,14 @@ impl Parcel {
     /// How many pictures come that were chosen for files grouped into it, which are the last ones.
     fn chosen(&self) -> usize {
         self.item.members.iter().filter(|m| m.thumb.is_some()).count()
+    }
+
+    /// The pictures chosen for its files, each with the number of its file.
+    pub fn pictures(&self) -> Vec<(usize, Content)> {
+        let of_item = self.has_thumb() && self.item.meta["thumb_custom"] == true;
+        let own = of_item.then(|| (0, self.files[self.own()].clone()));
+        let members = self.item.members.iter().enumerate().filter(|(_, m)| m.thumb.is_some()).map(|(n, _)| n + 1);
+        own.into_iter().chain(members.zip(self.files[self.files.len() - self.chosen()..].iter().cloned())).collect()
     }
 
     fn has_thumb(&self) -> bool {

@@ -284,8 +284,8 @@ pub(super) async fn bring(from: &Library, to: &Library, errand: &Errand, hears: 
         match at["state"].as_str() {
             // what the answer is about has to be the item as it is now, with files that were read back and are the same
             Some("added") if at["stamp"] == json!(parcel.stamp) && at["files"] == json!(parcel.files) => {
-                let own = parcel.own();
-                return Ok(Came::Arrived(Receipt { item: at["item"].as_str().unwrap_or(&errand.becomes).into(), there: serde_json::from_value(at["there"].clone()).unwrap_or_default(), was: Packed { stamp: parcel.stamp, files: parcel.files.into_iter().take(own).collect(), changed: parcel.changed } }));
+                let (own, pictures) = (parcel.own(), parcel.pictures());
+                return Ok(Came::Arrived(Receipt { item: at["item"].as_str().unwrap_or(&errand.becomes).into(), there: serde_json::from_value(at["there"].clone()).unwrap_or_default(), was: Packed { stamp: parcel.stamp, files: parcel.files.into_iter().take(own).collect(), changed: parcel.changed, pictures } }));
             }
             Some("added") => {}
             // its files weren't what they were to be
@@ -987,7 +987,7 @@ impl Run {
         if came.is_empty() {
             return Ok(vec![]);
         }
-        let asked: Vec<Value> = came.iter().map(|(_, r)| json!({"uid": r.item, "files": r.was.files, "there": r.there})).collect();
+        let asked: Vec<Value> = came.iter().map(|(_, r)| json!({"uid": r.item, "files": r.was.files, "pictures": r.was.pictures, "there": r.there})).collect();
         let there = self.to().await?.ask(Method::POST, "has", Some(json!(asked))).await?;
         let (have, lost): (Vec<_>, Vec<_>) = came.iter().enumerate().partition(|(i, _)| there[*i] == true);
         for (_, (n, _)) in lost {

@@ -554,7 +554,7 @@ pub fn receive_transfer(
     }
     // a file may be gone or another by now
     for (index, id, times) in copies {
-        if !still_copied(db, id, &pkg.items[index], &times)? {
+        if !still_copied(db, paths, id, &pkg.items[index], &times)? {
             ids.retain(|i| *i != id);
             delivered.arrived.retain(|i| *i != index);
             delivered.kept.push(Kept { index, reason: "failed".into(), fields: vec![], error: Some("The copy is missing or was changed, so the original was kept".into()) });
@@ -569,16 +569,18 @@ pub fn receive_transfer(
     Ok(TransferReceived { ids, covers_changed, delivered })
 }
 
-/// Whether an item copied from `item` still has its files, which last changed at `times` then.
-fn still_copied(db: &Db, id: AssetId, item: &TransferItem, times: &[i64]) -> DbResult<bool> {
+/// Whether an item copied from `item` still has its files, which last changed at `times` then, and the pictures chosen for them.
+fn still_copied(db: &Db, paths: &LibraryPaths, id: AssetId, item: &TransferItem, times: &[i64]) -> DbResult<bool> {
     let there = db.with_members(&[id])?.into_iter().all(|id| db.abs_path(id).is_some_and(|p| p.is_file()));
-    if there && db.change_times(id)? == times {
-        return Ok(true);
-    }
-    let content = |p: &PathBuf| Some(Content { size: std::fs::metadata(p).ok()?.len(), hash: filesystem::content_hash(p).ok()?, modified: None });
-    let files: Option<Vec<Content>> = std::iter::once(&item.path).chain(item.members.iter().map(|m| &m.path)).map(content).collect();
+    // files that didn't change are known by that, and aren't read
+    let untouched = there && db.change_times(id)? == times;
+    let content = |p: &std::path::Path, read: bool| Some(Content { size: std::fs::metadata(p).ok()?.len(), hash: if read { filesystem::content_hash(p).ok()? } else { String::new() }, modified: None });
+    let files: Option<Vec<Content>> = std::iter::once(&item.path).chain(item.members.iter().map(|m| &m.path)).map(|p| content(p, !untouched)).collect();
+    let thumbs = std::iter::once(Some(&item.meta)).chain(item.members.iter().map(|m| m.thumb.as_ref())).enumerate();
+    let chosen = thumbs.filter_map(|(n, meta)| Some((n, meta.filter(|m| m["thumb_custom"] == true)?["thumb_path"].as_str()?)));
+    let pictures: Option<Vec<(usize, Content)>> = chosen.map(|(n, p)| Some((n, content(p.as_ref(), true)?))).collect();
     let uid = db.uids(&[id])?.into_iter().next().map(|u| u.1).unwrap_or_default();
-    files.map_or(Ok(false), |files| still_has(db, &uid, &files, times))
+    files.zip(pictures).map_or(Ok(false), |(files, pictures)| still_has(db, paths, &uid, &files, &pictures, times))
 }
 
 /// The folders already found or made, by their paths in lower case.

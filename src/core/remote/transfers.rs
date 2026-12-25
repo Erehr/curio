@@ -312,6 +312,9 @@ pub(super) struct Packed {
     /// The item's file and those grouped into it, and `Parcel::changed`.
     pub(super) files: Vec<Content>,
     pub(super) changed: Vec<i64>,
+    /// `Parcel::pictures`
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(super) pictures: Vec<(usize, Content)>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -332,15 +335,18 @@ pub(super) struct Moved {
 pub(super) struct Came {
     uid: String,
     files: Vec<Content>,
+    /// `Parcel::pictures`
+    #[serde(default)]
+    pictures: Vec<(usize, Content)>,
     /// `Receipt::there`
     #[serde(default)]
     there: Vec<i64>,
 }
 
-/// Whether the library still has each of these items with its files. One that changed since they came is read.
+/// Whether the library still has each of these items with its files and the pictures chosen for them. One that changed since they came is read.
 pub(super) async fn has(State(s): State<Service>, Json(items): Json<Vec<Came>>) -> Response {
     patient(async move {
-        let got = s.work(&s.slow, move |host| reading(host, |db, _| Ok(json!(items.iter().map(|i| parcels::still_has(db, &i.uid, &i.files, &i.there)).collect::<DbResult<Vec<_>>>()?))));
+        let got = s.work(&s.slow, move |host| reading(host, |db, paths| Ok(json!(items.iter().map(|i| parcels::still_has(db, paths, &i.uid, &i.files, &i.pictures, &i.there)).collect::<DbResult<Vec<_>>>()?))));
         got.await.unwrap_or_else(|| Err("The library closed".into()))
     })
 }
