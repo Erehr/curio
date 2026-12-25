@@ -8,7 +8,7 @@ import { keyframesUrl, playUrl, playCompatUrl } from '../platform/fileUrls.js'
 import { remote } from '../platform/webBridge.js'
 import { P, loadSiblingSubtitles, resetPlayer, showSubtitle } from './playerState.js'
 import PlayerBar from './PlayerBar.vue'
-import { FLOATING } from '../shared/touch.js'
+import { DOUBLE_TAP_MS, FLOATING } from '../shared/touch.js'
 
 // A video: played as the file is, always fitted to fill the stage (including fullscreen and rotated), turned or mirrored only on screen. Settings → Preview chooses whether it starts by itself and picks up where it was left.
 // null while a file the player can't read gets its copy
@@ -98,12 +98,17 @@ const style = computed(() => {
   }
   return s
 })
-// a finger has no pointer to bring to the bottom: a tap in full screen shows the bar and hides it
+// a click plays or pauses at once, and a second one takes that back and goes in or out of full screen
+let clicked = -Infinity
 function pressed(e) {
+  const twice = e.pointerType === 'touch' ? e.timeStamp - clicked < DOUBLE_TAP_MS : e.detail % 2 === 0 && e.detail > 0
+  clicked = twice ? -Infinity : e.timeStamp
+  // a finger has no pointer to bring to the bottom: a tap in full screen shows the bar and hides it
   if (S.fullscreen && e.pointerType === 'touch') {
     barShown.value = !barShown.value
     stir()
   } else toggle()
+  if (twice) S.fullscreen = !S.fullscreen
 }
 function toggle() {
   const m = el.value

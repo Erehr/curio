@@ -1,10 +1,10 @@
-// Fingers on an opened picture, video or song: two zoom a picture and one moves it while it is larger than the stage; otherwise a swipe goes to the next or previous item once the finger lifts, with nothing going along with it, and on a phone one pulls the Inspector up.
+// Fingers on an opened picture, video or song: two zoom a picture and one moves it while it is larger than the stage; otherwise a swipe goes to the next or previous item once the finger lifts, with nothing going along with it and not from a video in full screen, and on a phone one pulls the Inspector up.
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { S } from '../app/state.js'
 import { letGoInspector, pullInspector } from '../layout/arrangement.js'
 import { DOUBLE_TAP_MS, STILL_PX, swiped } from '../shared/touch.js'
 import { forSides, sideOf } from './sides.js'
-import { V, atFit, fit, isPicture, isPlayer, overflows, panTo, step, zoomAround, zoomFromPercent } from './viewerControls.js'
+import { V, atFit, fit, isPicture, isPlayer, isVideo, overflows, panTo, step, zoomAround, zoomFromPercent } from './viewerControls.js'
 
 const TAP_MS = 300
 const DOUBLE_ZOOM = 2.5
@@ -70,7 +70,7 @@ export function useFingers({ fromMiddle }) {
     const dy = p.y - start.y
     if (!mode) {
       if (Math.hypot(dx, dy) < STILL_PX) return
-      mode = isPicture.value && overflows() ? 'pan' : S.itemWindow ? 'none' : Math.abs(dx) > Math.abs(dy) ? 'x' : S.phone && dy < 0 ? 'up' : 'none'
+      mode = isPicture.value && overflows() ? 'pan' : S.itemWindow || (S.fullscreen && isVideo.value) ? 'none' : Math.abs(dx) > Math.abs(dy) ? 'x' : S.phone && dy < 0 ? 'up' : 'none'
     }
     if (mode === 'pan') panTo({ x: start.pan.x + dx, y: start.pan.y + dy })
     else if (mode === 'up') pullInspector(Math.max(0, -dy))
@@ -89,13 +89,13 @@ export function useFingers({ fromMiddle }) {
   }
   // one on a side goes to the item there, unless the picture is zoomed in; elsewhere a second one soon after zooms there, or fits the picture again
   function tap(e) {
-    const side = free && !S.itemWindow && !(isPicture.value && overflows()) && sideOf(fromMiddle(e)[0] + V.stageW / 2, V.stageW)
+    if (!isPicture.value) return
+    const side = free && !S.itemWindow && !overflows() && sideOf(fromMiddle(e)[0] + V.stageW / 2, V.stageW)
     if (side) {
       tapped = null
       stepped = e.timeStamp
       return step(side)
     }
-    if (!isPicture.value) return
     const twice = tapped && e.timeStamp - tapped.at < DOUBLE_TAP_MS && Math.hypot(e.clientX - tapped.x, e.clientY - tapped.y) < 40
     tapped = twice ? null : { x: e.clientX, y: e.clientY, at: e.timeStamp }
     if (!twice) return

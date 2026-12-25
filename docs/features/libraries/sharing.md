@@ -167,7 +167,8 @@ A phone shows the grid or one asset at a time. The button at the start of the to
 | Change the size of the cards | Pinch the grid, or use **Size** in the **Display** popover. The page grid of a comic or PDF is pinched too |
 | Zoom a picture, or a page of a comic or PDF | Pinch it. A picture is also zoomed by tapping its middle twice, and fits the screen again when tapped twice anywhere. One finger moves it while it is larger than the screen |
 | Next or previous asset | Swipe a picture, video or song sideways, or tap its left or right third (on a tablet, its left or right quarter). Zoom a picture out first. With any other asset open, tap **Strip** in the toolbar and choose one below. A phone held sideways also has arrows in the toolbar |
-| Play or pause a video or song | Tap its middle |
+| Play or pause a video or song | Tap it. In full screen a tap on a video shows or hides its controls |
+| Show a video in full screen, or leave it | Tap it twice |
 | Reach the rest of a full toolbar | Swipe along it |
 | Turn the page of a book, comic or PDF | Swipe sideways, or tap the left or right third (on a tablet, the left or right quarter). A page larger than the screen moves with the finger |
 | Close an open asset | Tap the arrow at the start of the toolbar, or go back |
