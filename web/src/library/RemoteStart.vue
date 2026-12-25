@@ -109,17 +109,23 @@ if (android) {
   onBeforeUnmount(() => document.removeEventListener('visibilitychange', back))
 }
 
-onMounted(() => {
-  if (!browser) return
-  document.title = 'Curio'
-  // a link from Settings › Sharing carries the invitation after the #, good for one use, and then what only Curio itself asks for
+/** Takes the invitation a link from Settings › Sharing carries after the #, good for one use, and then what only Curio itself asks for. */
+function takeInvitation() {
   const given = location.hash
   const secret = given.slice(1).split('.')[0]
   if (secret) history.replaceState(null, '', location.pathname + location.search)
   if (at.value.step === 'signIn' && secret && onAndroid) invited.value = { secret, app: `curio:${location.origin}/${given}` }
   else if (at.value.step === 'signIn' && secret) enter(secret)
   else enterOnly()
+}
+onMounted(() => {
+  if (!browser) return
+  document.title = 'Curio'
+  takeInvitation()
+  // a link opened in a tab that is here already changes only what is after the #
+  window.addEventListener('hashchange', takeInvitation)
 })
+onBeforeUnmount(() => window.removeEventListener('hashchange', takeInvitation))
 </script>
 
 <template>
