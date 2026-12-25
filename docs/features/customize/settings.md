@@ -49,4 +49,4 @@ Curio ships with **English** (`en`) and **Simplified Chinese** (`zh-CN`, 简体�
 | **Library (travels with `.curio`)** | Inside `<Library>.curio/library.db` (plus optional `layout.json`) | General (indexing, hashing and background work), Storage, Backup, Auto-Import (paused until approved on another computer), Grouped files, Fields, per-library Plugins and **Per-library layout**. |
 | **Window (session)** | Per open window | Current folder or scope, search text, unlocked filters, filmstrip visibility, window geometry and always-on-top state. |
 
-When you have multiple libraries, **Storage**, **Backup** and **Auto-Import** show a library switcher in the Settings header so you can inspect or configure another library directly.
+**Storage**, **Backup**, **Auto-Import**, **Grouped files** and **Fields** start with **Library**, the library they are about. Choosing another there opens it in Curio's window too.

@@ -58,18 +58,19 @@ watch(() => S.ui.language, refreshPage)
 watch(() => S.startup.current, () => S.libOpen && refreshPage())
 onBeforeUnmount(() => window.removeEventListener('focus', refreshPage))
 
-const LIBRARY_TABS = new Set(['storage', 'backup', 'autoimport'])
+// the pages about one library, which start with the choice of it
+const LIBRARY_PAGES = new Set(['storage', 'backup', 'autoimport', 'grouping', 'fields'])
 const libs = computed(() => ownLibraries().filter((l) => l.exists))
 const libByPath = (p) => libs.value.find((l) => l.path === p)
 const libName = computed(() => (S.startup.current || '').split(/[\\/]/).pop()?.replace(/\.curio$/, '') || t('sidebar.library'))
-const showLibPicker = computed(() => !searching.value && S.libOpen && LIBRARY_TABS.has(S.dialogs.prefsTab) && libs.value.length > 0)
+const picksLibrary = (id) => !searching.value && S.libOpen && LIBRARY_PAGES.has(id) && libs.value.length > 0
 async function switchLibrary(path) {
   if (!path || path === S.startup.current) return
   await openLibrary(path)
   await refreshPage()
 }
 
-// each is made when first shown and keeps its state while another shows, as long as Settings is open; Fields and Auto-Import start afresh, and with each library
+// each is made when first shown and keeps its state while another shows, as long as Settings is open; Fields and Auto-Import start afresh, and with each library, as Grouped files does
 const PAGES = { general: SettingsPageGeneral, notifications: SettingsPageNotifications, appearance: SettingsPageAppearance, layout: SettingsPageLayout, controls: SettingsPageControls, preview: SettingsPagePreview, shortcuts: SettingsPageShortcuts, storage: SettingsPageStorage, backup: SettingsPageBackup, autotransfer: SettingsPageAutoTransfer, grouping: SettingsPageGrouping, plugins: SettingsPagePlugins, sharing: S.can.files ? SettingsPageSharing : SettingsPageSharingNetwork, api: SettingsPageApi, mcp: SettingsPageMcp, about: SettingsPageAbout }
 // those about the library are for its owner, and those about this computer not for a browser or a phone, which has one layout too; the app for Android has libraries of other computers, though it shares none
 const MANAGING = new Set(['storage', 'backup', 'autoimport', 'grouping', 'fields'])
@@ -227,21 +228,28 @@ function askReset() {
       <div class="phead" data-window-drag>
         <MacWindowButtons v-if="S.lights && slim" />
         <span class="grow ellipsis">{{ searching ? $t('settings.results') : label(S.dialogs.prefsTab) }}</span>
-        <Select v-if="showLibPicker" :modelValue="S.startup.current" :options="libs" optionLabel="name" optionValue="path" size="small" class="lib-picker" :aria-label="$t('sidebar.library')" @update:modelValue="switchLibrary">
-          <template #value="{ value }">
-            <span class="lib-opt"><AppIcon :name="libByPath(value)?.icon || 'books'" :size="15" :style="{ color: libByPath(value)?.color || undefined }" /><span class="ellipsis">{{ libByPath(value)?.name || libName }}</span></span>
-          </template>
-          <template #option="{ option }">
-            <span class="lib-opt"><AppIcon :name="option.icon || 'books'" :size="15" :style="{ color: option.color || undefined }" /><span class="ellipsis grow">{{ option.name }}</span><AppIcon v-if="option.openElsewhere" name="app-window" :size="14" class="faint" /></span>
-          </template>
-        </Select>
         <AppSearchField v-if="slim" v-model="query" :placeholder="$t('settings.search')" class="search-head" @focusin="makeAll" />
         <Button v-if="!S.lights" severity="secondary" text size="small" :aria-label="$t('app.windowControls.close')" @click="closePrefs"><template #icon><AppIcon name="x" :size="17" /></template></Button>
       </div>
       <div ref="scrollEl" class="pscroll">
         <div v-for="id in PAGE_IDS" :key="id" v-show="shown(id)" class="find-page" :data-page="id">
           <div v-if="searching" class="find-head">{{ label(id) }}</div>
-          <component :is="PAGES[id]" v-if="PAGES[id] && made.has(id)" />
+          <div v-if="picksLibrary(id)" class="s-card">
+            <div class="s-row">
+              <div class="s-meta"><span class="s-label">{{ $t('sidebar.library') }}</span></div>
+              <div class="s-ctrl w-md">
+                <Select :modelValue="S.startup.current" :options="libs" optionLabel="name" optionValue="path" class="lib-picker" :aria-label="$t('sidebar.library')" @update:modelValue="switchLibrary">
+                  <template #value="{ value }">
+                    <span class="lib-opt"><AppIcon :name="libByPath(value)?.icon || 'books'" :size="17" :style="{ color: libByPath(value)?.color || undefined }" /><span class="ellipsis">{{ libByPath(value)?.name || libName }}</span></span>
+                  </template>
+                  <template #option="{ option }">
+                    <span class="lib-opt"><AppIcon :name="option.icon || 'books'" :size="17" :style="{ color: option.color || undefined }" /><span class="ellipsis grow">{{ option.name }}</span><AppIcon v-if="option.openElsewhere" name="app-window" :size="15" class="faint" /></span>
+                  </template>
+                </Select>
+              </div>
+            </div>
+          </div>
+          <component :is="PAGES[id]" v-if="PAGES[id] && made.has(id)" :key="id === 'grouping' ? S.startup.current : id" />
           <SettingsPageFields v-else-if="id === 'fields' && shown(id)" :key="S.startup.current" :plugins="plugins" />
           <SettingsPageAutoImport v-else-if="id === 'autoimport' && shown(id)" :key="S.startup.current" />
         </div>
@@ -272,14 +280,12 @@ nav { width: round(15.6rem, 1px); flex: none; padding: 0 var(--pane-pad) var(--p
 .nav.reset { margin-bottom: 0; color: var(--text-muted); }
 .pbody { flex: 1; display: flex; flex-direction: column; min-width: 0; background: var(--surface); border-left: 1px solid var(--border-subtle); }
 .phead { display: flex; align-items: center; gap: calc(0.56rem * var(--g)); height: round(3.36rem, 1px); flex: none; padding: 0 var(--pane-pad); font-weight: 600; font-size: 1.08rem; }
-.lib-picker { width: round(12.6rem, 1px); flex: none; font-weight: 400; font-size: 0.92rem; }
 .lib-opt { display: inline-flex; align-items: center; gap: calc(0.42rem * var(--g)); min-width: 0; width: 100%; }
 .pscroll { container-type: inline-size; flex: 1; overflow-y: auto; padding: calc(0.56rem * var(--g)) var(--pane-pad) calc(1.68rem * var(--g)); display: flex; flex-direction: column; gap: calc(1.26rem * var(--g)); font-size: 1rem; }
 /* a narrow window: the list of pages keeps its icons; pages adapt rows to actual pane width */
 .prefs.slim nav { width: round(3.92rem, 1px); padding: 0 calc(0.49rem * var(--g)) calc(0.56rem * var(--g)); }
 .prefs.slim .ptitle { visibility: hidden; }
 .prefs.slim .slim-sep { display: block; }
-.prefs.slim .lib-picker { width: round(9.2rem, 1px); }
 .search-head { flex: 0 1 12.59rem; min-width: round(6.99rem, 1px); }
 .prefs.slim .nav { justify-content: center; padding: 0; }
 /* a page's sections are its own root elements, so each stands in the column as it does alone */
