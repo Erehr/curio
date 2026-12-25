@@ -101,9 +101,10 @@ export const edit = {
     const had = n && (op === 'add' || op === 'unadd') ? await heldBy(args.id) : null
     if (!here()) return
     const changed = had ? args.ids.filter((id) => had.has(id) === (op === 'unadd')) : args.ids
+    if (op === 'add' && n && !changed.length) return
     const r = await folderOp(op, args)
     const again = (other) => (changed.length && here() ? () => folderOp(other, { ...args, ids: changed }) : undefined)
-    if (op === 'add' && n) toast(t('library.folders.added', { count: n, name }), 'info', undefined, again('unadd'))
+    if (op === 'add' && n) toast(t('library.folders.added', { count: changed.length, name }), 'info', undefined, again('unadd'))
     // taken out of a folder, an item stays in the library, at its top level when it was in no other
     else if ((op === 'unadd' || op === 'unadd_tree') && n) toast(t('library.folders.takenOut', { count: n, name }), 'info', undefined, op === 'unadd' || !L().subfolders ? again('add') : undefined)
     else if (op === 'clear' && n) toast(t('library.folders.cleared', { count: n }))
