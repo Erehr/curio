@@ -165,8 +165,8 @@ A phone shows the grid or one asset at a time. The button at the start of the to
 | Show or hide a folder's subfolders | Tap its icon or the arrow before it. Its name opens the folder |
 | Select | Hold an asset, then tap others to add or remove them. Slide on without lifting the finger to select everything passed over. The bar at the bottom rates the selection, adds it to tags and folders and has its menu. Pull the bar up to show the Inspector |
 | Change the size of the cards | Pinch the grid, or use **Size** in the **Display** popover. The page grid of a comic or PDF is pinched too |
-| Zoom a picture, or a page of a comic or PDF | Pinch it. A picture is also zoomed by tapping its middle twice, and fits the screen again when tapped twice anywhere. One finger moves it while it is larger than the screen |
-| Next or previous asset | Swipe a picture, video or song sideways, or tap its left or right third (on a tablet, its left or right quarter). Zoom a picture out first. With any other asset open, tap **Strip** in the toolbar and choose one below. A phone held sideways also has arrows in the toolbar |
+| Zoom a picture, or a page of a comic or PDF | Pinch it. A picture is also zoomed by tapping it twice, and fits the screen again when tapped twice. One finger moves it while it is larger than the screen |
+| Next or previous asset | Swipe a picture, video or song sideways. Zoom a picture out and leave full screen on a video first. With **Settings › Controls › Click picture sides to navigate** on, a tap on the left or right third of a picture does the same (on a tablet, the left or right quarter). With any other asset open, tap **Strip** in the toolbar and choose one below. A phone held sideways also has arrows in the toolbar |
 | Play or pause a video or song | Tap it. In full screen a tap on a video shows or hides its controls |
 | Show a video in full screen, or leave it | Tap it twice |
 | Reach the rest of a full toolbar | Swipe along it |

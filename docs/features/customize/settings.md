@@ -15,7 +15,7 @@ Open **Settings** with ++ctrl+comma++ or from the **Main menu**. Settings opens 
 | **Notifications** | Application | Sound effects toggle, per-event sound checkboxes, **Test sound** button and **Import notifications** timing (*Always*, *In background*, *Failures only* or *Off*). |
 | **Appearance** | Application | Dark and Light theme slots, **Follow system**, built-in and custom themes, interface font, corners, spacing, scrollbars and **Custom CSS**. |
 | **Layout** | Application *(or Per library)* | Landscape and Portrait layout presets, Library and Inspector dock positions, compact rail behavior, edge-hover reveal and **Per-library layout**. |
-| **Controls** | Application | **Viewer controls** (mouse wheel, **Space** mode, right-click drag to zoom) and **Grid & mouse actions** (**Tap on an asset**, double-click, middle-click, side buttons, animated images). |
+| **Controls** | Application | **Viewer controls** (mouse wheel, **Space** mode, right-click drag to zoom, clicks on picture sides) and **Grid & mouse actions** (**Tap on an asset**, double-click, middle-click, side buttons, animated images). |
 | **Preview** | Application | **Image viewer** (strip, upscaling, default zoom, rotation, transparency, remember zoom), **Video & audio playback**, **Web links** (**Link previews**) and **Folders** (**Folder preview**). |
 | **Shortcuts** | Application | Search, record, clear and reset app, viewer, user action and plugin keyboard shortcuts with conflict detection. |
 | **Storage** | Per library | Indexed **Locations**, library paths and IDs, thumbnail cache location and limit, stray or pending **Files** and Eagle `.library` import. |

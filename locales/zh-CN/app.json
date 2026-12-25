@@ -629,6 +629,10 @@
       "rightClick": {
         "dragZoom": "按住鼠标右键拖动以缩放"
       },
+      "sides": {
+        "title": "点击图片两侧切换",
+        "hint": "点击或点按图片的左侧或右侧可转到上一项或下一项。"
+      },
       "sideButtons": {
         "title": "鼠标侧键",
         "history": "后退／前进",

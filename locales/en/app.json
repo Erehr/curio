@@ -632,6 +632,10 @@
       "rightClick": {
         "dragZoom": "Right-click drag to zoom"
       },
+      "sides": {
+        "title": "Click picture sides to navigate",
+        "hint": "A click or tap on the left or right side of a picture goes to the previous or next item."
+      },
       "sideButtons": {
         "title": "Mouse side buttons",
         "history": "Back / forward",

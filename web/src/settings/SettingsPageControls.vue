@@ -35,6 +35,13 @@ const ANIMATED = computed(() => [{ v: false, l: t('settings.controls.animated.ho
         <div class="s-meta"><span class="s-label">{{ $t('settings.controls.rightClick.dragZoom') }}</span></div>
         <div class="s-ctrl"><ToggleSwitch v-model="S.ui.rightDragZoom" :aria-label="$t('settings.controls.rightClick.dragZoom')" @change="saveUi" /></div>
       </div>
+      <div class="s-row">
+        <div class="s-meta">
+          <span class="s-label">{{ $t('settings.controls.sides.title') }}</span>
+          <span class="s-desc">{{ $t('settings.controls.sides.hint') }}</span>
+        </div>
+        <div class="s-ctrl"><ToggleSwitch v-model="S.ui.sideClicks" :aria-label="$t('settings.controls.sides.title')" @change="saveUi" /></div>
+      </div>
     </div>
   </section>
 

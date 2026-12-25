@@ -87,10 +87,10 @@ export function useFingers({ fromMiddle }) {
     else if (mode === 'x' && lifted && swiped(dx, ms)) step(dx < 0 ? 1 : -1)
     else if (!mode && lifted && ms < TAP_MS) tap(e)
   }
-  // one on a side goes to the item there, unless the picture is zoomed in; elsewhere a second one soon after zooms there, or fits the picture again
+  // a second one soon after zooms there, or fits the picture again; with Settings › Controls › sides on, one on a side of a picture shown whole goes to the item there
   function tap(e) {
     if (!isPicture.value) return
-    const side = free && !S.itemWindow && !overflows() && sideOf(fromMiddle(e)[0] + V.stageW / 2, V.stageW)
+    const side = S.ui.sideClicks && free && !S.itemWindow && !overflows() && sideOf(fromMiddle(e)[0] + V.stageW / 2, V.stageW)
     if (side) {
       tapped = null
       stepped = e.timeStamp

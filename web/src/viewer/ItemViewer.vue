@@ -28,7 +28,7 @@ import { t } from '../shared/i18n.js'
 //   wheel            → previous / next item, or over a picture what Settings say; over a player's timeline and volume, those (PlayerBar.vue)
 //   Ctrl + wheel     → zoom at the pointer
 //   right-drag up or down → zoom at where the button went down
-//   left-drag → pan;  click on a side of a picture shown whole → next or previous;  middle-click → scroll over text
+//   left-drag → pan;  click on a side of a picture shown whole → next or previous, if Settings say so;  middle-click → scroll over text
 // Over text the wheel scrolls, Ctrl + wheel and the right-button gesture change its size, and left-drag and double-click select.
 // opening the viewer starts as new; stepping to another item keeps the zoom when Settings ask for it
 const startView = (opening) => {
@@ -263,7 +263,7 @@ function down(e) {
   const pan0 = { ...V.pan }
   panning.value = overflows()
   // zoomed in, a click is the end of a drag as often as not
-  let still = !overflows() && !S.itemWindow && forSides(e)
+  let still = S.ui.sideClicks && !overflows() && !S.itemWindow && forSides(e)
   const move = (ev) => {
     if (Math.hypot(ev.clientX - sx, ev.clientY - sy) > CLICK_STILL_PX) still = false
     panTo({ x: pan0.x + ev.clientX - sx, y: pan0.y + ev.clientY - sy })

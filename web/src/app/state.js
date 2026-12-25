@@ -16,7 +16,7 @@ export const DEFAULT_UI = () => ({
   addNotices: 'background', notifySound: true, notifySoundOs: true,
   notifySoundEvents: { import: true, deleteItem: true, deleteFolder: true, error: true, other: false },
   pinnedFilters: ['color', 'tags', 'folder', 'shape', 'rating', 'types', 'ext', 'duration', 'size'],
-  spaceAction: 'toggle', rightDragZoom: true,
+  spaceAction: 'toggle', rightDragZoom: true, sideClicks: false,
   // how the mouse and animated images behave (Settings → Controls)
   doubleClick: 'here', middleClick: 'window', sideButtons: 'history', gifAlways: false,
   pixelated: false, transparency: false, rememberZoom: false,
