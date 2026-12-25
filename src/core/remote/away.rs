@@ -144,6 +144,14 @@ pub(super) fn rest(computer: &str) {
     close(|p| p.computer == computer);
 }
 
+/// The person decided about edits that weren't made: windows that show the copy show it without them, or with them again.
+pub(super) fn decided(place: &Place) {
+    close(|p| p == place);
+    for away in SHOWN.lock().iter().filter_map(Weak::upgrade).filter(|a| a.replica.place == *place) {
+        away.feed.tell(&json!({"kind": "missed"}));
+    }
+}
+
 fn close(of: impl Fn(&Place) -> bool) {
     let shown: Vec<Arc<Away>> = SHOWN.lock().iter().filter_map(Weak::upgrade).collect();
     for away in shown.iter().filter(|a| of(&a.replica.place)) {
@@ -195,6 +203,9 @@ impl Away {
     /// The computer went away again: what was sent to it since the last time may have come out differently.
     pub(super) fn again(&self) {
         let mut overlay = self.overlay.lock();
+        if overlay.is_none() {
+            return;
+        }
         let current = self.replica.state().map_or(0, |s| s.current);
         if overlay.as_ref().is_some_and(|o| !o.holds(&self.replica.place, current)) {
             self.session().show_copy(None);
@@ -219,7 +230,12 @@ impl Away {
     pub(super) async fn answer(self: &Arc<Away>, path: &str, req: Request, back: CancellationToken) -> Response {
         let me = self.clone();
         let seen = req.headers().get(OPENED).and_then(|v| v.to_str().ok()).or_else(|| req.uri().query()?.split('&').find_map(|q| q.strip_prefix("opened="))).map(String::from);
+        let shows = !path.starts_with("media/");
         let known = tokio::task::spawn_blocking(move || {
+            // another process may have sent or settled some
+            if shows {
+                me.again();
+            }
             if !me.there() {
                 return Err(StatusCode::NOT_FOUND);
             }

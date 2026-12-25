@@ -13,7 +13,7 @@ use serde_json::{json, Value};
 
 use crate::core::api::ApiError;
 use crate::core::db::Db;
-use crate::core::remote::adopt;
+use crate::core::remote::{adopt, away};
 use crate::core::remote::client::{self, Link};
 use crate::core::remote::computers::ask;
 use crate::core::remote::keeper::{self, Keeper};
@@ -104,6 +104,7 @@ impl Asked {
                 let (place, ids, held) = (place?, self.ids.unwrap_or_default(), self.op == "held");
                 let of = place.clone();
                 aside(move || if held { outbox::settle_held(&of, mine) } else { outbox::settle_refused(&of, &ids, mine) }).await?;
+                away::decided(&place);
                 keeper::poke(&place);
             }
             other => return Err(format!("unknown copy op {other}").into()),
