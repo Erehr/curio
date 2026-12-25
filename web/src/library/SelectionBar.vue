@@ -11,17 +11,23 @@ import { STILL_PX, swiped } from '../shared/touch.js'
 import { t } from '../shared/i18n.js'
 import AppIcon from '../shared/AppIcon.vue'
 import AppRating from '../shared/AppRating.vue'
+import AppMenu from '../shared/AppMenu.vue'
 import ItemMenu from './ItemMenu.vue'
+import { canDeleteSubs, deleteSubfolders, pickedOf, scopeSubs, subfolderMenuItems } from '../display/groupLabels.js'
 
-// What can be done with the items picked by touch, where there are no keys and no right button. Delete is at the other end from the rest, so that no finger meets it by mistake. On a phone the toolbar says how many they are, and it is pulled up to the Inspector, as that is pulled down again.
+// What can be done with the items, or subfolders, picked by touch, where there are no keys and no right button. Delete is at the other end from the rest, so that no finger meets it by mistake. On a phone the toolbar says how many they are, and it is pulled up to the Inspector, as that is pulled down again.
 const menu = ref()
 const rate = ref()
 const inTrash = computed(() => S.scope.kind === 'trash')
 const ids = () => [...S.selected]
 // taking the last item off ends the picking
-watch(() => S.selected.length, (n) => !n && stopPicking())
+watch(() => S.selected.length + S.pickedSubs.length, (n) => !n && stopPicking())
+const subs = computed(() => pickedOf(scopeSubs()))
+const subMenu = ref()
+const picked = computed(() => S.selected.length || S.pickedSubs.length)
+const pickAllSubs = () => (S.pickedSubs = scopeSubs().map((s) => s.key))
 // where there is no Back, the menu ends the picking
-const first = () => [{ label: t('grid.menu.selectAll'), icon: 'select-all', command: selectAll }, { label: t('library.picking.stop'), icon: 'x', command: stopPicking }, { separator: true }]
+const first = (all) => [{ label: t('grid.menu.selectAll'), icon: 'select-all', command: all }, { label: t('library.picking.stop'), icon: 'x', command: stopPicking }, { separator: true }]
 
 const rows = computed(() => (void S.itemsVer, S.selected.map((id) => S.items.get(id)).filter(Boolean)))
 const rating = computed(() => (rows.value.length && rows.value.every((r) => r.rating === rows.value[0].rating) ? rows.value[0].rating || 0 : 0))
@@ -55,20 +61,22 @@ onBeforeUnmount(() => from && letGoInspector(false))
 <template>
   <div ref="bar" class="picked" :class="{ pull: S.phone }" role="toolbar" @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="up">
     <button v-if="S.phone" class="grip" :aria-label="$t('layout.tips.showInspector')" @click="cycleInspector"><i /></button>
-    <button v-if="!inTrash" class="icon-btn" :aria-label="$t('library.menu.items.trash')" @click="edit.trash(ids(), true)"><AppIcon name="trash" :size="20" /></button>
-    <span v-if="!S.phone && S.picking === 'many'" class="n" :aria-label="$t('library.picking.count', { count: S.selected.length })">{{ S.selected.length.toLocaleString() }}</span>
+    <button v-if="S.pickedSubs.length" class="icon-btn" :disabled="!canDeleteSubs(subs)" :aria-label="$t('sidebar.menu.delete')" @click="deleteSubfolders(subs)"><AppIcon name="trash" :size="20" /></button>
+    <button v-else-if="!inTrash" class="icon-btn" :aria-label="$t('library.menu.items.trash')" @click="edit.trash(ids(), true)"><AppIcon name="trash" :size="20" /></button>
+    <span v-if="!S.phone && S.picking === 'many'" class="n" :aria-label="$t('library.picking.count', { count: picked })">{{ picked.toLocaleString() }}</span>
     <span class="grow" />
     <template v-if="inTrash">
       <button class="icon-btn" :aria-label="$t('library.menu.items.restore')" @click="edit.trash(ids(), false)"><AppIcon name="restore" :size="20" /></button>
     </template>
-    <template v-else>
+    <template v-else-if="!S.pickedSubs.length">
       <button v-if="S.can.share" class="icon-btn" :aria-label="$t('library.menu.items.share')" @click="shareItems(ids())"><AppIcon name="share" :size="20" /></button>
       <button class="icon-btn" :aria-label="$t('library.menu.items.rating')" @click="rate.toggle($event)"><AppIcon name="star" :size="20" /></button>
       <button class="icon-btn" :aria-label="$t('library.menu.items.addTags')" @click="openPicker('tags', $event)"><AppIcon name="bookmark" :size="20" /></button>
       <button class="icon-btn" :aria-label="$t('library.menu.items.toFolders')" @click="openPicker('folders', $event)"><AppIcon name="folder-plus" :size="20" /></button>
     </template>
-    <button class="icon-btn" :aria-label="$t('shared.menu.more')" @click="menu.show($event)"><AppIcon name="dots-vertical" :size="20" /></button>
-    <ItemMenu ref="menu" :top="first" />
+    <button class="icon-btn" :aria-label="$t('shared.menu.more')" @click="(S.pickedSubs.length ? subMenu : menu).show($event)"><AppIcon name="dots-vertical" :size="20" /></button>
+    <ItemMenu ref="menu" :top="() => first(selectAll)" />
+    <AppMenu ref="subMenu" :model="() => [...first(pickAllSubs), ...subfolderMenuItems(subs)]" />
     <Popover ref="rate" class="rate-pop">
       <div class="rate">
         <AppRating :model-value="rating" :size="22" @update:model-value="setRating" />

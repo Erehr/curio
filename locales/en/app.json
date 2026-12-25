@@ -613,10 +613,10 @@
         "scroll": "Scroll"
       },
       "tap": {
-        "title": "Tap on an asset",
+        "title": "Tap on an asset or folder",
         "open": "Open",
         "select": "Select",
-        "openHint": "Hold an asset to select it.",
+        "openHint": "Hold one to select it.",
         "selectHint": "Tap it again to deselect it, double-tap to open it, or hold another to select both."
       },
       "doubleClick": {
@@ -2959,6 +2959,10 @@
       "deleteOkPhone": "Delete folder",
       "deleted": "Moved \"{name}\" to the Recycle Bin",
       "deletedPhone": "Deleted \"{name}\"",
+      "deleteMany": "Moves the folders and everything in them on disk to the Recycle Bin.",
+      "deleteManyPhone": "Moves their files to Android's trash for 30 days and deletes the folders.",
+      "deletedMany": "Moved {count} folder to the Recycle Bin | Moved {count} folders to the Recycle Bin",
+      "deletedManyPhone": "Deleted {count} folder | Deleted {count} folders",
       "moved": "Moved \"{name}\" to {to}",
       "copied": "Copied \"{name}\" to {to}",
       "copiedMany": "Copied {count} folder to {to} | Copied {count} folders to {to}",

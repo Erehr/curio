@@ -13,6 +13,7 @@ import { selectOnly } from '../library/selection.js'
 import { invalidateItems, searched, indexOf } from '../library/results.js'
 import { setScope, resetFilters } from '../library/navigation.js'
 import { edit } from '../library/edits.js'
+import { openPicker } from '../tags/tags.js'
 import { L, openCollapsed } from '../layout/arrangement.js'
 import { localizeContrib, localizeFields } from '../plugins/pluginText.js'
 
@@ -580,6 +581,9 @@ export async function moveFolders(ids, parent, before) {
   }
 }
 
+/** Asks which folder these folders should move into. */
+export const moveFoldersTo = (ids) => openPicker('folders', null, { ids: [], onPick: (r) => moveFolders(ids.filter((id) => id !== r.id), r.id) })
+
 /** Shows a place (`{ kind: 'folder' | 'root' | 'rootdir' | 'all', id, path }`) with the item selected in it, scrolled into view. */
 export async function showItemIn(id, at) {
   if (at.kind === 'folder') {
@@ -720,6 +724,24 @@ export function deleteLocationDir(rootId, path, count = 0) {
       }
       await loadRootDirs(rootId, true)
       toast(onPhone ? t('sidebar.locations.deletedPhone', { name }) : t('sidebar.locations.deleted', { name }), 'info', undefined, null, 'deleteFolder')
+    },
+  }
+}
+
+/** Delete several folders of one location (`{ path }`) from disk, asking once. */
+export function deleteLocationDirs(rootId, dirs) {
+  const n = dirs.length
+  S.dialogs.confirm = {
+    title: t('sidebar.delete.folders', { count: n }),
+    body: onPhone ? t('sidebar.locations.deleteManyPhone') : t('sidebar.locations.deleteMany'),
+    okLabel: onPhone ? t('sidebar.delete.ok') : t('sidebar.locations.deleteOk'),
+    ok: async () => {
+      try {
+        for (const d of dirs) await run('location_dir_op', { op: 'delete', root: rootId, path: d.path })
+      } finally {
+        await loadRootDirs(rootId, true)
+      }
+      toast(onPhone ? t('sidebar.locations.deletedManyPhone', { count: n }) : t('sidebar.locations.deletedMany', { count: n }), 'info', undefined, null, 'deleteFolder')
     },
   }
 }

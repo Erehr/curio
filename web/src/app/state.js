@@ -187,6 +187,8 @@ export const S = reactive({
   toolSide: false,
   // items are picked by touch: 'many', a tap adding or removing one rather than opening it, or 'one', tapped to select it
   picking: false,
+  // the subfolders selected above the grid (their keys), never together with items
+  pickedSubs: [],
   // this window is Settings
   prefsWindow: false,
   fullscreen: false,

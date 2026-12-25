@@ -610,10 +610,10 @@
         "scroll": "滚动"
       },
       "tap": {
-        "title": "点按素材",
+        "title": "点按素材或文件夹",
         "open": "打开",
         "select": "选择",
-        "openHint": "长按素材即可选择。",
+        "openHint": "长按即可选择。",
         "selectHint": "再次点按可取消选择，双击可打开，长按另一项可同时选择两项。"
       },
       "doubleClick": {
@@ -2790,6 +2790,10 @@
       "deleteOkPhone": "删除文件夹",
       "deleted": "已将「{name}」移入回收站",
       "deletedPhone": "已删除「{name}」",
+      "deleteMany": "将磁盘上的这些文件夹及其中的所有内容移入系统回收站。",
+      "deleteManyPhone": "将其中的文件移入 Android 回收站并保留 30 天，然后删除这些文件夹。",
+      "deletedMany": "已将 {count} 个文件夹移入回收站",
+      "deletedManyPhone": "已删除 {count} 个文件夹",
       "moved": "已将「{name}」移至 {to}",
       "copied": "已将「{name}」复制到 {to}",
       "copiedMany": "已将 {count} 个文件夹复制到 {to}",

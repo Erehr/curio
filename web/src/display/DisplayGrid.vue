@@ -40,7 +40,7 @@ import HoverPlayer from '../formats/HoverPlayer.vue'
 import FontSample from '../formats/FontSample.vue'
 import { cardRoom, clampSize, SIZE_MAX, SIZE_MIN } from './cardSize.js'
 import { allColumns, activeCardFields, fmtDay, fmtDate, listRowHeight, sortedBy } from './listColumns.js'
-import { sectionTitle, coverPic, ensureSubCovers, retryEmptyCovers, renameSubfolder, deleteSubfolder, useSubfolders } from './groupLabels.js'
+import { sectionTitle, coverPic, ensureSubCovers, retryEmptyCovers, renameSubfolder, useSubfolders } from './groupLabels.js'
 import { useHoverPlay } from './useHoverPlay.js'
 import { useTouch } from './useTouch.js'
 import { t } from '../shared/i18n.js'
@@ -105,7 +105,7 @@ const secGap = computed(() => Math.round(rem(1.12) * spacingScale()))
 const collapsedGap = computed(() => Math.round(rem(0.28) * spacingScale()))
 
 // ---------------------------------------------------------------- subfolders (Curio folders and Location directories)
-const { subs, hasSubs, pickedSub, clearPickedSub, pickSub, goSub, openSub, openSubMenu, subMenuItems, subCount } = useSubfolders(lay, subMenu)
+const { subs, hasSubs, isPicked, clearPickedSubs, clickSub, goSub, openSub, openSubMenu, removeSub, subMenuItems, subCount } = useSubfolders(lay, subMenu)
 const subCapH = computed(() => Math.round(rem(0.28) * spacingScale()) + Math.round(rem(1.33)) + Math.round(rem(1.12)) + Math.round(rem(0.21)))
 const subLayout = computed(() => computeFolderSection(lay.value.layout, subs.value.length, contentW.value, lay.value.size, gapPx.value, rowH.value, subCapH.value, headH.value, !!lay.value.subfoldersClosed, secGap.value))
 const folderPreview = computed(() => S.ui.folderPreview || 'cover')
@@ -681,7 +681,6 @@ function middleScroll(e) {
 // Videos and songs get a small player while the pointer is on them.
 const { hoverId, playing, hoverPlayable, hoverMounted, enter: hoverIn, leave, stop: stopHover, hoverItem } = useHoverPlay({ text: true })
 const enter = (e, it) => touch.byTouch() || hoverIn(e, it)
-const clickSub = (e, sub) => (touch.byTouch() ? goSub(sub) : pickSub(e, sub))
 // files grouped into an item: what kind of group, or how many
 const partBadge = (it) => (it.part_role === 'motion' ? 'LIVE' : it.part_role === 'raw' || it.part_role === 'jpeg' ? 'RAW+JPG' : `+${it.parts}`)
 // a picture that fails to load is asked for again a few times, then gives way to the file type's icon
@@ -722,7 +721,7 @@ function startBand(e, onItem) {
   if (onItem) e.preventDefault()
   bandOff?.()
   firstClickId = null
-  clearPickedSub()
+  if (!e.ctrlKey && !e.metaKey && !e.shiftKey) clearPickedSubs()
   const rect = scroller.value.getBoundingClientRect()
   const x0 = e.clientX - rect.left + scroller.value.scrollLeft
   const y0 = e.clientY - rect.top + scroller.value.scrollTop
@@ -827,7 +826,7 @@ const thumb = (it) => thumbOf(it, lay.value.thumbBg)
                 :data-sub="v.sub.key"
                 :data-drop="v.sub.drop || undefined"
                 class="lrow sub-lrow"
-                :class="{ sel: pickedSub === v.sub.key, odd: v.i % 2 }"
+                :class="{ sel: isPicked(v.sub), odd: v.i % 2 }"
                 :style="subStyle(v.i)"
                 tabindex="0"
                 @click="clickSub($event, v.sub)"
@@ -835,7 +834,7 @@ const thumb = (it) => thumbOf(it, lay.value.thumbBg)
                 @contextmenu.prevent.stop="openSubMenu($event, v.sub)"
                 @keydown.enter.stop.prevent="goSub(v.sub)"
                 @keydown.f2.stop.prevent="renameSubfolder(v.sub)"
-                @keydown.delete.stop.prevent="deleteSubfolder(v.sub)"
+                @keydown.delete.stop.prevent="removeSub(v.sub)"
               >
                 <template v-for="c in columns" :key="c.id">
                   <div v-if="c.id === 'name'" class="lmain" :style="{ width: c.w + 'px' }" data-col="name">
@@ -868,7 +867,7 @@ const thumb = (it) => thumbOf(it, lay.value.thumbBg)
                 :data-sub="v.sub.key"
                 :data-drop="v.sub.drop || undefined"
                 class="sub-card"
-                :class="{ sel: pickedSub === v.sub.key }"
+                :class="{ sel: isPicked(v.sub) }"
                 :style="subStyle(v.i)"
                 tabindex="0"
                 @click="clickSub($event, v.sub)"
@@ -876,7 +875,7 @@ const thumb = (it) => thumbOf(it, lay.value.thumbBg)
                 @contextmenu.prevent.stop="openSubMenu($event, v.sub)"
                 @keydown.enter.stop.prevent="goSub(v.sub)"
                 @keydown.f2.stop.prevent="renameSubfolder(v.sub)"
-                @keydown.delete.stop.prevent="deleteSubfolder(v.sub)"
+                @keydown.delete.stop.prevent="removeSub(v.sub)"
               >
                 <div class="sub-stack" :style="{ height: subLayout.faceH + 'px', paddingTop: subStackPad + 'px' }">
                   <template v-if="subStackPad">

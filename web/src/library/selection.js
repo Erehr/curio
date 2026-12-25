@@ -58,6 +58,7 @@ export function selectAll() {
 // through loadDetail, so a detail still on its way for the items that were selected stays out
 export function clearSelection() {
   S.selected = []
+  S.pickedSubs = []
   S.anchor = null
   loadDetail()
 }
@@ -85,7 +86,7 @@ export function stopPicking() {
 }
 
 // What was selected stays behind with its view: the next one may list it far out of sight, and no key may act on what can't be seen. At once, so that what the next view selects by itself stays.
-const leave = () => (S.picking || S.selected.length) && stopPicking()
+const leave = () => (S.picking || S.selected.length || S.pickedSubs.length) && stopPicking()
 watch(() => S.scope, leave, { flush: 'sync' })
 // a View plugin's page may be about what is selected, so there and back only picking by touch ends
 watch(() => S.view, (v, was) => (S.picking || !(v.startsWith('view:') || was.startsWith('view:'))) && leave(), { flush: 'sync' })

@@ -44,8 +44,8 @@ Multi-selection works across Grid, Masonry, Justified, List and Spectrum views:
 |---|---|
 | Select one asset or subfolder card | Single click |
 | Open asset or subfolder | Double-click or ++enter++ |
-| Select a contiguous range | ++shift+click++ or ++shift+arrow-keys++ |
-| Toggle individual assets in selection | ++ctrl+click++ |
+| Select a contiguous range | ++shift+click++, or ++shift+arrow-keys++ between assets |
+| Toggle individual assets or subfolder cards in selection | ++ctrl+click++ |
 | Select all assets in the current view | ++ctrl+a++ |
 | Select an entire display group | Right-click a **Group by** header › **Select items in group** |
 | Clear selection | Click empty space or press ++escape++ |

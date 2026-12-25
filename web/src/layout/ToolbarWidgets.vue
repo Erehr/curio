@@ -417,7 +417,7 @@ const dlFailed = computed(() => (DL.loaded ? DL.summary.failed : S.status.downlo
   </span>
 
   <span v-else-if="id === 'title'" class="row tight title-wrap" :class="{ pad: stacked }">
-    <span class="title ellipsis">{{ !S.libOpen ? 'Curio' : counting ? $t('library.picking.count', { count: S.selected.length.toLocaleString() }) : scopeTitle() }}</span>
+    <span class="title ellipsis">{{ !S.libOpen ? 'Curio' : counting ? $t('library.picking.count', { count: (S.selected.length || S.pickedSubs.length).toLocaleString() }) : scopeTitle() }}</span>
   </span>
 
   <nav v-else-if="id === 'breadcrumb'" class="crumbs" :class="{ pad: stacked }" :aria-label="$t('layout.crumbs.label')">

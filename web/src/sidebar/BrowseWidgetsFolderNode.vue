@@ -11,8 +11,7 @@ import { saveUi } from '../app/preferences.js'
 import { exportFiles } from '../library/lifecycle.js'
 import { autoTransferEntry } from '../library/autoTransfer.js'
 import { toLibraries } from '../library/transfers.js'
-import { sideClick, sideSelected, sideCurrent, sideTargets, sideMenuClosed, deleteSide, visibleFolderOrder, startNewFolder, finishNewFolder, newFolderListed, setAllFoldersOpen, moveFolders, folderInScope, sideScoped, hasSubfolders, LOOK_COLORS as COLORS, colorName, treeRowStyle, treeCaretLeft, treeGuides } from './sidebar.js'
-import { openPicker } from '../tags/tags.js'
+import { sideClick, sideSelected, sideCurrent, sideTargets, sideMenuClosed, deleteSide, visibleFolderOrder, startNewFolder, finishNewFolder, newFolderListed, setAllFoldersOpen, moveFolders, moveFoldersTo, folderInScope, sideScoped, hasSubfolders, LOOK_COLORS as COLORS, colorName, treeRowStyle, treeCaretLeft, treeGuides } from './sidebar.js'
 import { call } from '../platform/ipc.js'
 import { beginDrag } from '../app/dragDrop.js'
 import { parseLocationTarget, isFullLocation, folderDropText } from '../app/drops.js'
@@ -57,9 +56,6 @@ async function allItems(ids) {
   const lists = await Promise.all(ids.map((id) => call('folder_items', { id })))
   return [...new Set(lists.flat())]
 }
-function moveTo(ids) {
-  openPicker('folders', null, { ids: [], onPick: (r) => moveFolders(ids.filter((id) => id !== r.id), r.id) })
-}
 
 async function ctx(e) {
   const point = { type: 'contextmenu', clientX: e.clientX, clientY: e.clientY }
@@ -73,7 +69,7 @@ async function ctx(e) {
   menuItems.value = [
     { label: t('sidebar.menu.newFolder'), icon: 'folder-plus', shortcut: sc('folder.new'), visible: !many, command: () => startNewFolder() },
     { label: t('sidebar.menu.newSubfolder'), icon: 'folder-down', shortcut: sc('folder.newInside'), visible: !many, command: () => startNewFolder(f.id) },
-    { label: t('sidebar.menu.moveTo'), icon: 'corner-up-right', command: () => moveTo(ids) },
+    { label: t('sidebar.menu.moveTo'), icon: 'corner-up-right', command: () => moveFoldersTo(ids) },
     { label: t('sidebar.menu.moveToTop'), icon: 'arrow-bar-to-up', visible: many || parent != null, command: () => moveFolders(ids, null) },
     { separator: true },
     { label: fav ? t('sidebar.menu.unpin') : t('sidebar.menu.pin'), icon: fav ? 'pinned-off' : 'pin', visible: !many, command: () => toggleFavorite('folder', f.id) },

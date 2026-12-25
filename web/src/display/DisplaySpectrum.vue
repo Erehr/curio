@@ -22,7 +22,7 @@ import HoverPlayer from '../formats/HoverPlayer.vue'
 import { cardRoom, clampSize } from './cardSize.js'
 import { buildSpectrum, foldersIn, pointAt, pointsIn, stepSpectrum, unpackLayout } from './spectrumLayout.js'
 import { spectrumView as V, showSpectrum, spectrumCenter, resetSpectrum } from './spectrumView.js'
-import { coverPic, coverColor, ensureSubCovers, retryEmptyCovers, subCoversVer, renameSubfolder, deleteSubfolder, useSubfolders } from './groupLabels.js'
+import { coverPic, coverColor, ensureSubCovers, retryEmptyCovers, subCoversVer, renameSubfolder, useSubfolders } from './groupLabels.js'
 import { useHoverPlay } from './useHoverPlay.js'
 import { useTouch } from './useTouch.js'
 
@@ -51,7 +51,7 @@ watch([width, height, unit], () => {
 
 // ---------------------------------------------------------------- hover playback & subfolders at the center of the disc
 const { playing, hoverPlayable, hoverMounted, enter, leave, stop: stopHover, hoverItem } = useHoverPlay()
-const { subs, hasSubs, pickedSub, clearPickedSub, pickSub, goSub, openSub, openSubMenu, subMenuItems, subCount } = useSubfolders(lay, subMenu, { scopeSource: () => S.scope, onScopeChange: stopHover })
+const { subs, hasSubs, isPicked, clearPickedSubs, clickSub, goSub, openSub, openSubMenu, removeSub, subMenuItems, subCount } = useSubfolders(lay, subMenu, { scopeSource: () => S.scope, onScopeChange: stopHover })
 const folderPreview = computed(() => S.ui.folderPreview || 'cover')
 watch(subs, (list) => { if (list.length) ensureSubCovers(list) }, { immediate: true })
 function hexSpectrum(hex) {
@@ -341,7 +341,7 @@ function down(e) {
   const onTile = !!e.target.closest('[data-item], [data-sub]')
   if (e.button === 0 && (e.shiftKey || !onTile)) {
     firstClickId = null
-    clearPickedSub()
+    if (!e.ctrlKey && !e.metaKey && !e.shiftKey) clearPickedSubs()
     rubberBand(e, onTile)
   }
 }
@@ -599,16 +599,16 @@ onBeforeUnmount(() => {
         :data-sub="v.sub.key"
         :data-drop="v.sub.drop || undefined"
         class="sub-cell"
-        :class="{ sel: pickedSub === v.sub.key, compact: subCompact }"
+        :class="{ sel: isPicked(v.sub), compact: subCompact }"
         :style="subStyle(v.i)"
         tabindex="0"
         v-tooltip.bottom="`${v.sub.name} · ${$t('grid.subfolders.items', { count: subCount(v.sub).toLocaleString() }, subCount(v.sub))}`"
-        @click="touch.byTouch() ? goSub(v.sub) : pickSub($event, v.sub)"
+        @click="clickSub($event, v.sub)"
         @dblclick="openSub($event, v.sub)"
         @contextmenu.prevent.stop="openSubMenu($event, v.sub)"
         @keydown.enter.stop.prevent="goSub(v.sub)"
         @keydown.f2.stop.prevent="renameSubfolder(v.sub)"
-        @keydown.delete.stop.prevent="deleteSubfolder(v.sub)"
+        @keydown.delete.stop.prevent="removeSub(v.sub)"
       >
         <div class="sub-stack" :style="{ paddingTop: folderPreview === 'cover' ? subStackPad + 'px' : '0' }">
           <template v-if="folderPreview === 'cover' && subStackPad">

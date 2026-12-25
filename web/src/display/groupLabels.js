@@ -4,12 +4,13 @@ import { S, folderOpen, rootOpen } from '../app/state.js'
 import { call } from '../platform/ipc.js'
 import { thumbUrl } from '../platform/fileUrls.js'
 import { setScope } from '../library/navigation.js'
-import { clearSelection } from '../library/selection.js'
-import { directRootDirs, deleteSide, loadRootDirs, createLocationDir, renameLocationDir, deleteLocationDir, locationDirToLibrary } from '../sidebar/sidebar.js'
+import { clearSelection, stopPicking } from '../library/selection.js'
+import { directRootDirs, deleteSide, loadRootDirs, createLocationDir, moveFolders, moveFoldersTo, renameLocationDir, deleteLocationDir, deleteLocationDirs, locationDirToLibrary } from '../sidebar/sidebar.js'
 import { edit, pickFolderCover, resetFolderCover } from '../library/edits.js'
 import { run } from '../app/notify.js'
 import { shortcutLabel } from '../app/shortcuts.js'
 import { t } from '../shared/i18n.js'
+import { byTouch, DOUBLE_TAP_MS } from '../shared/touch.js'
 
 const KNOWN_KINDS = new Set(['image', 'video', 'audio', 'document', 'code', 'link', 'archive', 'font', 'model', 'other'])
 const KNOWN_DATES = new Set(['later', 'today', 'yesterday', 'thisWeek', 'lastWeek', 'thisMonth', 'lastMonth', 'thisYear', 'unknown'])
@@ -158,18 +159,36 @@ export function renameSubfolder(sub) {
   }
 }
 
-export function deleteSubfolder(sub) {
-  if (!sub) return
-  if (sub.kind === 'rootdir') {
-    const r = S.sidebar.roots.find((x) => x.id === sub.rootId)
-    if (r?.access === 'organize') deleteLocationDir(sub.rootId, sub.path, sub.count)
-    return
-  }
-  if (sub.kind !== 'folder') return
-  deleteSide('folder', [sub.id])
+/** Whether these subfolders of one view can be deleted: the library's own always, those on disk in a Full location. */
+export const canDeleteSubs = (subs) => subs[0]?.kind === 'folder' || S.sidebar.roots.find((x) => x.id === subs[0]?.rootId)?.access === 'organize'
+export function deleteSubfolders(subs) {
+  if (!canDeleteSubs(subs)) return
+  const [sub] = subs
+  if (sub.kind === 'folder') deleteSide('folder', subs.map((s) => s.id))
+  else if (subs.length > 1) deleteLocationDirs(sub.rootId, subs)
+  else deleteLocationDir(sub.rootId, sub.path, sub.count)
 }
 
-export function subfolderMenuItems(sub) {
+function manySubfoldersMenuItems(subs) {
+  const remove = { icon: 'trash', danger: true, shortcut: 'Delete', visible: canDeleteSubs(subs), command: () => deleteSubfolders(subs) }
+  if (subs[0].kind === 'rootdir') {
+    const copyIn = async () => {
+      for (const sub of subs) if (sub.count) await run('transfer', { action: 'copy_in', ids: [], root: sub.rootId, path: sub.path })
+    }
+    return [{ label: t('sidebar.menu.copyIn'), icon: 'copy-plus', disabled: subs.every((s) => !s.count), command: copyIn }, { separator: true }, { ...remove, label: t('sidebar.menu.delete') }]
+  }
+  const ids = subs.map((s) => s.id)
+  return [
+    { label: t('sidebar.menu.moveTo'), icon: 'corner-up-right', command: () => moveFoldersTo(ids) },
+    { label: t('sidebar.menu.moveToTop'), icon: 'arrow-bar-to-up', command: () => moveFolders(ids, null) },
+    { separator: true },
+    { ...remove, danger: false, icon: 'folder-x', label: t('sidebar.menu.removeFolders', { count: ids.length }) },
+  ]
+}
+
+export function subfolderMenuItems(subs) {
+  if (subs.length > 1) return manySubfoldersMenuItems(subs)
+  const [sub] = subs
   if (!sub) return []
   if (sub.kind === 'rootdir') {
     const r = S.sidebar.roots.find((x) => x.id === sub.rootId)
@@ -191,6 +210,7 @@ export function subfolderMenuItems(sub) {
   return [
     { label: t('sidebar.menu.rename'), icon: 'cursor-text', shortcut: 'F2', command: () => renameSubfolder(sub) },
     { label: t('sidebar.menu.autoTag'), icon: 'tag', shortcut: shortcutLabel(S.ui.keys, 'folder.defaultTags'), command: () => (S.dialogs.autoTag = { id: f.id, name: f.name, tags: [...(f.auto_tags || [])] }) },
+    { label: t('sidebar.menu.moveTo'), icon: 'corner-up-right', command: () => moveFoldersTo([f.id]) },
     { separator: true },
     { label: t('sidebar.menu.setCover'), icon: 'photo-edit', command: () => pickFolderCover(f.id) },
     { label: t('sidebar.menu.resetCover'), icon: 'photo-off', visible: (f.cover_ver || 0) > 0, command: () => resetFolderCover(f.id) },
@@ -255,6 +275,9 @@ async function flushCovers() {
   if (changed) subCoversVer.value++
 }
 
+/** The selected ones of these subfolders. */
+export const pickedOf = (list) => list.filter((s) => S.pickedSubs.includes(s.key))
+
 /** Subfolder listing, selection and context-menu state shared by grid and spectrum views. */
 export function useSubfolders(lay, subMenu, { scopeSource = () => S.resultsScope, onScopeChange } = {}) {
   watch(
@@ -266,42 +289,80 @@ export function useSubfolders(lay, subMenu, { scopeSource = () => S.resultsScope
   )
   const subs = computed(() => (lay.value.showSubfolders === false ? [] : scopeSubs()))
   const hasSubs = computed(() => subs.value.length > 0)
-  const pickedSub = ref(null)
-  const subMenuTarget = ref(null)
+  const picked = computed(() => new Set(S.pickedSubs))
+  const isPicked = (sub) => picked.value.has(sub.key)
   let firstSubClick = null
-  const clearPickedSub = () => {
-    pickedSub.value = null
-    firstSubClick = null
+  let anchor = null
+  let tapped = null
+  const clearPickedSubs = () => {
+    S.pickedSubs = []
+    firstSubClick = anchor = null
   }
   watch(scopeSource, () => {
-    clearPickedSub()
+    clearPickedSubs()
     onScopeChange?.()
   })
-  watch(() => S.selected.length, (n) => {
-    if (n) pickedSub.value = null
+  // either items are selected or subfolders are
+  watch(() => S.selected.length, (n) => n && (S.pickedSubs = []))
+  // one deleted or moved away is no longer selected
+  watch(subs, (list) => {
+    const left = pickedOf(list)
+    if (left.length < S.pickedSubs.length) S.pickedSubs = left.map((s) => s.key)
   })
-  function pickSub(e, sub) {
-    if (e.detail === 1) firstSubClick = sub.key
+  function setPicked(keys) {
     S.sideFocus = false
-    pickedSub.value = sub.key
     clearSelection()
+    S.pickedSubs = keys
+  }
+  const toggled = (sub) => (isPicked(sub) ? S.pickedSubs.filter((k) => k !== sub.key) : [...S.pickedSubs, sub.key])
+  function clickSub(e, sub) {
+    if (byTouch()) return tapSub(sub)
+    if (e.detail === 1) firstSubClick = sub.key
+    const keys = subs.value.map((s) => s.key)
+    const from = keys.indexOf(anchor)
+    const to = keys.indexOf(sub.key)
+    if (e.shiftKey && from >= 0) return setPicked(keys.slice(Math.min(from, to), Math.max(from, to) + 1))
+    anchor = sub.key
+    setPicked(e.ctrlKey || e.metaKey ? toggled(sub) : [sub.key])
+  }
+  // as a tap on an item does (useTouch.js)
+  function tapSub(sub) {
+    if (S.picking === 'many') return setPicked(toggled(sub))
+    if (S.ui.tapAction === 'select') {
+      const now = performance.now()
+      const twice = tapped?.key === sub.key && now - tapped.at < DOUBLE_TAP_MS
+      tapped = twice ? null : { key: sub.key, at: now }
+      if (!twice) {
+        if (S.picking && isPicked(sub)) return stopPicking()
+        S.picking = 'one'
+        return setPicked([sub.key])
+      }
+    }
+    goSub(sub)
   }
   function goSub(sub) {
-    clearPickedSub()
+    clearPickedSubs()
     openSubfolder(sub)
   }
   function openSub(e, sub) {
-    if (e.detail >= 2 && firstSubClick !== sub.key) return
+    if (byTouch() || (e.detail >= 2 && firstSubClick !== sub.key)) return
     goSub(sub)
   }
   function openSubMenu(e, sub) {
-    S.sideFocus = false
-    pickedSub.value = sub.key
-    clearSelection()
-    subMenuTarget.value = sub
+    if (byTouch()) {
+      S.picking = 'many'
+      navigator.vibrate?.(10)
+      if (!isPicked(sub)) setPicked(toggled(sub))
+      return
+    }
+    if (!isPicked(sub)) {
+      anchor = sub.key
+      setPicked([sub.key])
+    }
     subMenu.value.show(e)
   }
-  const subMenuItems = () => subfolderMenuItems(subMenuTarget.value)
+  const removeSub = (sub) => deleteSubfolders(isPicked(sub) ? pickedOf(subs.value) : [sub])
+  const subMenuItems = () => subfolderMenuItems(pickedOf(subs.value))
   const subCount = (sub) => coverOf(sub)?.count ?? sub.count
-  return { subs, hasSubs, pickedSub, clearPickedSub, pickSub, goSub, openSub, openSubMenu, subMenuItems, subCount }
+  return { subs, hasSubs, isPicked, clearPickedSubs, clickSub, goSub, openSub, openSubMenu, removeSub, subMenuItems, subCount }
 }

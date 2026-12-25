@@ -161,9 +161,9 @@ A phone shows the grid or one asset at a time. The button at the start of the to
 
 | | |
 |---|---|
-| Open an asset, a subfolder or a tag | Tap it. To select an asset with a tap instead, set **Settings › Controls › Tap on an asset** to **Select**: another tap deselects it and a double tap opens it |
+| Open an asset, a subfolder or a tag | Tap it. To select an asset or a subfolder with a tap instead, set **Settings › Controls › Tap on an asset or folder** to **Select**: another tap deselects it and a double tap opens it |
 | Show or hide a folder's subfolders | Tap its icon or the arrow before it. Its name opens the folder |
-| Select | Hold an asset, then tap others to add or remove them. Slide on without lifting the finger to select everything passed over. The bar at the bottom rates the selection, adds it to tags and folders and has its menu. Pull the bar up to show the Inspector |
+| Select | Hold an asset, then tap others to add or remove them. Slide on without lifting the finger to select everything passed over. The bar at the bottom rates the selection, adds it to tags and folders and has its menu. Subfolders above the grid are selected the same way, one tap at a time. Pull the bar up to show the Inspector |
 | Change the size of the cards | Pinch the grid, or use **Size** in the **Display** popover. The page grid of a comic or PDF is pinched too |
 | Zoom a picture, or a page of a comic or PDF | Pinch it. A picture is also zoomed by tapping it twice, and fits the screen again when tapped twice. One finger moves it while it is larger than the screen |
 | Next or previous asset | Swipe a picture, video or song sideways. Zoom a picture out and leave full screen on a video first. With **Settings › Controls › Click picture sides to navigate** on, a tap on the left or right third of a picture does the same (on a tablet, the left or right quarter). With any other asset open, tap **Strip** in the toolbar and choose one below. A phone held sideways also has arrows in the toolbar |
@@ -173,7 +173,7 @@ A phone shows the grid or one asset at a time. The button at the start of the to
 | Turn the page of a book, comic or PDF | Swipe sideways, or tap the left or right third (on a tablet, the left or right quarter). A page larger than the screen moves with the finger |
 | Close an open asset | Tap the arrow at the start of the toolbar, or go back |
 | Show the Inspector on a phone | Swipe up on an open picture, video or song, or on a page of a book, comic or PDF that fits the screen |
-| Open the menu of a folder, tag, location, open asset or page | Hold it |
+| Open the menu of a folder in the Library, a tag, location, open asset or page | Hold it |
 | Show the options of a tool or plugin on a phone | Tap the button at the start of its bottom bar |
 
 The browser's Back button, or its gesture, closes what is on top: a menu, a tool, the selection, the open asset. Then it goes back through the visited folders and views, and only then leaves the page. This also works on a computer.
