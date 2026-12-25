@@ -8,6 +8,7 @@ import { keyframesUrl, playUrl, playCompatUrl } from '../platform/fileUrls.js'
 import { remote } from '../platform/webBridge.js'
 import { P, loadSiblingSubtitles, resetPlayer, showSubtitle } from './playerState.js'
 import PlayerBar from './PlayerBar.vue'
+import { FLOATING } from '../shared/touch.js'
 
 // A video: played as the file is, always fitted to fill the stage (including fullscreen and rotated), turned or mirrored only on screen. Settings → Preview chooses whether it starts by itself and picks up where it was left.
 // null while a file the player can't read gets its copy
@@ -39,12 +40,44 @@ function playing() {
 const goingOn = ref(P.goOn)
 P.goOn = false
 const autoplay = computed(() => S.ui.videoAutoplay !== false || goingOn.value)
-// in full screen the bar lies over the picture, shown while the pointer is near the bottom
+// in full screen the bar lies over the picture, shown while the pointer moves near the bottom; the bar and the pointer go once nothing was moved or pressed for a while
 const BAR_ZONE_PX = 110
+const REST_MS = 2500
 const barShown = ref(false)
-function pointer(e) {
-  if (S.fullscreen) barShown.value = e.currentTarget.getBoundingClientRect().bottom - e.clientY < BAR_ZONE_PX
+const resting = ref(false)
+let restTimer = null
+// a press that began on the bar, such as a drag along the timeline, keeps it wherever it goes
+let barHeld = false
+function rest() {
+  if (barHeld || document.querySelector(FLOATING)) return stir()
+  barShown.value = false
+  resting.value = true
 }
+function stir() {
+  resting.value = false
+  clearTimeout(restTimer)
+  restTimer = S.fullscreen ? setTimeout(rest, REST_MS) : null
+}
+function pointer(e) {
+  if (!S.fullscreen || barHeld || e.pointerType === 'touch') return
+  barShown.value = e.currentTarget.getBoundingClientRect().bottom - e.clientY < BAR_ZONE_PX
+  stir()
+}
+function holdBar() {
+  barHeld = true
+  window.addEventListener('pointerup', letGoBar)
+  window.addEventListener('pointercancel', letGoBar)
+}
+function letGoBar() {
+  barHeld = false
+  window.removeEventListener('pointerup', letGoBar)
+  window.removeEventListener('pointercancel', letGoBar)
+  stir()
+}
+watch(() => S.fullscreen, (on) => {
+  barShown.value = on
+  stir()
+})
 const style = computed(() => {
   const turned = props.rotation % 180 !== 0
   const parts = []
@@ -67,8 +100,10 @@ const style = computed(() => {
 })
 // a finger has no pointer to bring to the bottom: a tap in full screen shows the bar and hides it
 function pressed(e) {
-  if (S.fullscreen && e.pointerType === 'touch') barShown.value = !barShown.value
-  else toggle()
+  if (S.fullscreen && e.pointerType === 'touch') {
+    barShown.value = !barShown.value
+    stir()
+  } else toggle()
 }
 function toggle() {
   const m = el.value
@@ -168,6 +203,8 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   remember()
+  letGoBar()
+  clearTimeout(restTimer)
   ro?.disconnect()
   releaseMedia(el.value)
   P.el = null
@@ -176,13 +213,13 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="video-player" :class="{ full: S.fullscreen }" @pointermove="pointer" @pointerleave="(e) => e.pointerType !== 'touch' && (barShown = false)">
+  <div class="video-player" :class="{ full: S.fullscreen, resting }" @pointermove="pointer" @pointerleave="(e) => e.pointerType !== 'touch' && !barHeld && (barShown = false)">
     <div ref="area" class="video-area" @click="pressed">
       <video ref="el" :key="item.id" :src="src || undefined" :poster="poster" :autoplay="autoplay" class="video" :style="style" @loadedmetadata="metadata" @playing="playing" @pause="remember()" @error="failed">
         <track v-for="s in P.subtitles" :key="s.url" kind="captions" srclang="en" :src="s.url" :label="s.name" />
       </video>
     </div>
-    <PlayerBar :class="{ shown: barShown }" :media="el" :preview-src="baseSrc || undefined" :keys="keys" :aspect="item.width && item.height ? item.width / item.height : 16 / 9" />
+    <PlayerBar :class="{ shown: barShown }" @pointerdown.capture="holdBar" @wheel.capture="stir" :media="el" :preview-src="baseSrc || undefined" :keys="keys" :aspect="item.width && item.height ? item.width / item.height : 16 / 9" />
   </div>
 </template>
 
@@ -190,6 +227,7 @@ onBeforeUnmount(() => {
 .video-player { position: absolute; inset: 0; display: flex; flex-direction: column; }
 .video-area { flex: 1; min-height: 0; position: relative; display: flex; align-items: center; justify-content: center; overflow: hidden; }
 .video { width: 100%; height: 100%; object-fit: contain; background: center / contain no-repeat; display: block; flex: none; }
+.video-player.full.resting { cursor: none; }
 .video-player.full .player-bar { position: absolute; left: 0; right: 0; bottom: 0; opacity: 0; pointer-events: none; transition: opacity var(--anim); border-top: 0; background: color-mix(in srgb, var(--bg) 82%, transparent); }
 .video-player.full .player-bar.shown { opacity: 1; pointer-events: auto; }
 </style>

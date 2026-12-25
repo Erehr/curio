@@ -12,7 +12,7 @@ Open a video or audio asset in the main stage or a separate window. Click the vi
 - **A–B loop handles**: On videos, drag the start and end trim handles on the timeline to loop a segment continuously.
 - **Playback speed**: Choose `0.25x` to `5x` for video (`0.25x`, `0.5x`, `0.75x`, `1x`, `1.25x`, `1.5x`, `2x`, `3x`, `5x`) and `0.5x` to `2x` for audio.
 - **End behavior**: Cycle the repeat button between **Repeat** (default), **Play next** and **Stop**. Advancing to another video starts playback even when **Autoplay** is off.
-- **Fullscreen**: Click the fullscreen button or press ++f11++. In fullscreen video, the transport bar hides and reappears when the pointer moves within 110 px of the bottom edge.
+- **Fullscreen**: Click the fullscreen button or press ++f11++. In fullscreen video, the transport bar shows when the pointer moves within 110 px of the bottom edge or a finger taps the video. The bar and the pointer hide after 2.5 seconds without movement.
 - **Orientation and frame actions**: Rotate videos in 90° steps (++r++) and mirror horizontally (++h++) on screen without changing the file. Right-clicking a video offers **Set frame as thumbnail**, **Copy this frame** (++alt+c++), **Save frame as image** (++alt+s++, hidden on read-only locations) and **Load subtitles**.
 
 A video's thumbnail is its first frame, so it passes into the playing video without a jump. A video that starts with a blank frame, such as a fade from black, gets a frame from a moment later. Chosen thumbnails and the covers of downloaded videos stay as they are.
