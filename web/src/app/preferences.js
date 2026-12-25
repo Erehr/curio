@@ -127,7 +127,7 @@ export function saveUi() {
 }
 
 // what Settings › Layout can keep for each library (library_json `layout`); while it does, S.ui.sharedLayout holds every library's own
-const LIBRARY_UI = ['layouts', 'layoutFor', 'display', 'pinnedFilters']
+const LIBRARY_UI = ['layouts', 'layoutFor', 'display', 'pinnedFilters', 'phoneSize', 'phoneRail', 'phoneFilterbar']
 const libraryUiJson = (ui) => JSON.stringify(Object.fromEntries(LIBRARY_UI.map((k) => [k, ui[k]])))
 const libraryUi = (ui) => JSON.parse(libraryUiJson(ui))
 let libraryUiSaved = ''

@@ -57,6 +57,8 @@ export const DEFAULT_UI = () => ({
   phoneSize: 100,
   // the Library kept beside the grid as its icons on a phone
   phoneRail: false,
+  // the filter bar shown on a phone
+  phoneFilterbar: false,
   // what a tap on an asset does: `open` it, or `select` it, a second one opening it
   tapAction: 'open',
   // Settings › Layout: each library keeps its own layouts, view and pinned filters

@@ -9,7 +9,7 @@ import { saveUi } from '../app/preferences.js'
 import { windowed } from '../platform/webBridge.js'
 import { rem } from '../shared/rem.js'
 
-// of a phone's arrangement only the Library's icons are a choice; an opened item takes their room
+// of a phone's arrangement only the Library's icons and the filter bar are a choice; an opened item takes the icons' room
 const phoneLayout = reactive({
   ...phoneArrangement(),
   get library() {
@@ -17,6 +17,12 @@ const phoneLayout = reactive({
   },
   set library(on) {
     S.ui.phoneRail = on
+  },
+  get filterbar() {
+    return S.ui.phoneFilterbar
+  },
+  set filterbar(on) {
+    S.ui.phoneFilterbar = on
   },
 })
 
