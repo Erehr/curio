@@ -26,7 +26,10 @@ export function useTouch({ scroller, layout, size, resize }) {
       if (!twice) return picked ? stopPicking() : pickOne(id, i)
       // the first of the two taps deselected one that was selected before
       if (!picked) pickOne(id, i)
-    } else if (!S.picking) selectOnly(id, i)
+    } else {
+      S.picking = false
+      selectOnly(id, i)
+    }
     openViewer(i, id)
   }
 

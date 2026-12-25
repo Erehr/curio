@@ -8,6 +8,7 @@ import { openPluginPage } from '../plugins/pluginActions.js'
 import { S, emptyFilters, sameLibrary } from './state.js'
 import { afterOpen, switching } from './boot.js'
 import { saveUi, flushUi } from './preferences.js'
+import { byTouch } from '../shared/touch.js'
 import { filterByField, filterByTag, scopeTitle, setScope, showAll } from '../library/navigation.js'
 import { fullQuery } from '../filters/query.js'
 import { indexOf, requestSearch, searched } from '../library/results.js'
@@ -109,6 +110,7 @@ const OPS = {
     S.anchor = last
     S.focus = last
     if (last != null) S.revealAt = last
+    if (byTouch() && !S.view.startsWith('view:')) S.picking = shown.length > 1 ? 'many' : shown.length === 1 && 'one'
     loadDetail()
     return { selected: shown.length, notShown: ids.length - shown.length }
   },

@@ -2,6 +2,7 @@
 import { watch } from 'vue'
 import { call } from '../platform/ipc.js'
 import { S } from '../app/state.js'
+import { byTouch } from '../shared/touch.js'
 
 // ------------------------------------------------------------------ selection + detail
 
@@ -68,6 +69,9 @@ export function pickOne(id, idx) {
   S.picking = 'one'
   selectOnly(id, idx)
 }
+
+/** Selects an item the grid is brought to, with what a finger has to act on it. */
+export const selectShown = (id, idx) => (byTouch() ? pickOne(id, idx) : selectOnly(id, idx))
 
 /** Picking several items by touch starts with the one held down. */
 export function startPicking(id, idx) {

@@ -9,7 +9,7 @@ import { byTouch } from '../shared/touch.js'
 import { S, folderOpen, rootOpen, sameLibrary, smartOpen } from '../app/state.js'
 import { spacingScale } from '../app/appearance.js'
 import { toast, run, playNotifySound } from '../app/notify.js'
-import { selectOnly } from '../library/selection.js'
+import { selectShown } from '../library/selection.js'
 import { invalidateItems, searched, indexOf } from '../library/results.js'
 import { setScope, resetFilters } from '../library/navigation.js'
 import { edit } from '../library/edits.js'
@@ -600,7 +600,7 @@ export async function showItemIn(id, at) {
   await searched()
   const i = indexOf(id)
   if (i == null) return toast(t('sidebar.hiddenByFilters'), 'info')
-  selectOnly(id, i)
+  selectShown(id, i)
   S.revealAt = i
 }
 
