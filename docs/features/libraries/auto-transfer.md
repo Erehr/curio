@@ -28,7 +28,7 @@ Tags, folders, ratings, notes and fields are transferred too, [as with a manual 
 2. Choose **Add** in **Settings › Auto-Transfer**. The camera's photos and the computer's library are filled in.
 3. Save.
 
-New photos are transferred while the app is open, not in the background. Mobile data isn't used unless you turn on **Settings › Sharing › Use mobile data for offline copies and Auto-Transfer**.
+New photos are transferred while the app is open, not in the background. Mobile data isn't used, not even to look for new assets, unless you turn on **Settings › Sharing › Use mobile data for offline copies and Auto-Transfer**.
 
 ## When it runs
 

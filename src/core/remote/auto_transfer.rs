@@ -527,7 +527,7 @@ async fn step(entry: &Entry, live: &mut Live, status: &mut Status) {
     }
     (status.why, status.passes) = (Some(why), passes);
     live.again = live.again.or(soon(match passes {
-        true if status.waiting > 0 => AWAY,
+        true if status.waiting > 0 || status.why.as_ref().is_some_and(|e| e.code == "metered") => AWAY,
         true => NOTHING_WAITS,
         false => TROUBLE,
     }));
@@ -567,6 +567,10 @@ fn take_in(entry: &Entry, run: &Run, live: &mut Live, status: &mut Status) -> R<
 /// Looks what is new, and has it go once no more comes.
 async fn look(entry: &Entry, live: &mut Live, status: &mut Status) -> Result<(), Stop> {
     let (from, to) = (entry.from.there()?, entry.to.there()?);
+    // even asking what is new costs something
+    if Place::of(&from).is_some() && keeper::waits() {
+        return Err(Stop::Again(carrier::metered()));
+    }
     let source = carrier::open(&from).await?;
     // another program lets go of the file soon
     let memory = |live: &mut Live| {
@@ -791,7 +795,10 @@ async fn save(mut e: Entry) -> Result<Vec<Entry>, ApiError> {
     }
     if anew && !e.old {
         // everything that comes from now on is new, whatever the clock of its computer says; a library that can't be asked now is asked by `look`
-        let there = async { e.finds(&carrier::open(&e.from.there()?).await?, Some(i64::MAX), None).await };
+        let there = async {
+            let from = e.from.there()?;
+            if Place::of(&from).is_some() && keeper::waits() { Err(Stop::Again(carrier::metered())) } else { e.finds(&carrier::open(&from).await?, Some(i64::MAX), None).await }
+        };
         if let Some(found) = there.await.ok().filter(|f| f.looked) {
             note_old(&e, found.uids)?;
         }
