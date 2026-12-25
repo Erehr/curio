@@ -35,6 +35,10 @@ const COLOURS = {
   },
 }
 
+// the red of a button that deletes, as strong as the stock green accent: white on it meets WCAG AA, which on Aura's own reds it does not
+const DANGER = '#913b3b'
+const DANGER_HOVER = `color-mix(in srgb, ${DANGER} 85%, white)`
+const DANGER_ACTIVE = `color-mix(in srgb, ${DANGER} 80%, black)`
 // a box a field's colours: the check box's and the radio button's edge
 const BOX = { background: 'transparent', borderColor: 'color-mix(in srgb, var(--text) 45%, transparent)', hoverBorderColor: 'var(--text-muted)' }
 // what is otherwise fully round follows Settings › Appearance › Corners too
@@ -92,7 +96,7 @@ export const Preset = definePreset(Aura, {
   components: {
     button: {
       root: { roundedBorderRadius: ROUND },
-      colorScheme: both({ root: { secondary: { background: 'var(--button)', hoverBackground: 'var(--button-hover)', activeBackground: 'var(--button-hover)', borderColor: 'var(--button)', hoverBorderColor: 'var(--button-hover)', activeBorderColor: 'var(--button-hover)', color: 'var(--text)', hoverColor: 'var(--text)', activeColor: 'var(--text)' } } }),
+      colorScheme: both({ root: { danger: { background: DANGER, hoverBackground: DANGER_HOVER, activeBackground: DANGER_ACTIVE, borderColor: DANGER, hoverBorderColor: DANGER_HOVER, activeBorderColor: DANGER_ACTIVE, color: '#ffffff', hoverColor: '#ffffff', activeColor: '#ffffff', focusRing: { color: DANGER } }, secondary: { background: 'var(--button)', hoverBackground: 'var(--button-hover)', activeBackground: 'var(--button-hover)', borderColor: 'var(--button)', hoverBorderColor: 'var(--button-hover)', activeBorderColor: 'var(--button-hover)', color: 'var(--text)', hoverColor: 'var(--text)', activeColor: 'var(--text)' } } }),
       css: () => `.p-button:not(.p-button-sm):not(.p-button-lg):not(.p-button-text):not(.p-button-link) { ${TALL} } .p-button-icon-only.p-button-rounded { border-radius: ${ROUND}; }`,
     },
     checkbox: { root: BOX },
