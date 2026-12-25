@@ -12,7 +12,7 @@ import { edit } from '../library/edits.js'
 import { requestSearch } from '../library/results.js'
 import { countOf } from '../library/lifecycle.js'
 import SmartFolderDialogRules from './SmartFolderDialogRules.vue'
-import { groupsToQuery, queryToGroups, newGroup, allProps } from './smartRules.js'
+import { groupsToQuery, queryToGroups, newGroup, allProps, fieldName } from './smartRules.js'
 import { groupFields, indexedFields } from './query.js'
 import { t } from '../shared/i18n.js'
 import { errorText } from '../platform/ipc.js'
@@ -57,13 +57,16 @@ const sfParents = computed(() => {
   }
   return out
 })
+// with automatic subfolders a smart folder holds only what falls into one of them, as smart_has_group_value_cond in Rust says
+const GROUPED = { rating: 'rating > 0 OR favorite = true OR explicit = true', tag: 'tag IS NOT EMPTY', ext: 'ext IS NOT EMPTY', 'year:created': 'created IS NOT EMPTY', 'month:created': 'created IS NOT EMPTY', 'year:modified': 'modified IS NOT EMPTY', 'month:modified': 'modified IS NOT EMPTY' }
+const groupedOnly = (by) => (by?.startsWith('field:') ? `${fieldName(by.slice(6))} IS NOT EMPTY` : GROUPED[by] || '')
 let vTimer = null
 // one without rules finds what its subfolders find, which isn't counted here
 const noRules = computed(() => !sf.value?.groups.length)
 const sfQuery = computed(() => (!sf.value || noRules.value ? '' : groupsToQuery(sf.value.groups, S.sidebar.fields)))
 // rows still to be filled in write no query, which is not the same as having none
 const unfilled = computed(() => !noRules.value && !sfQuery.value.trim())
-const sfCombined = computed(() => (noRules.value ? '' : [...sfParents.value.map((x) => x.query), sfQuery.value].filter((q) => q?.trim()).map((q) => `(${q})`).join(' AND ')))
+const sfCombined = computed(() => (noRules.value ? '' : [...sfParents.value.flatMap((x) => [x.query, groupedOnly(x.group_by)]), sfQuery.value, groupedOnly(sf.value.groupBy)].filter((q) => q?.trim()).map((q) => `(${q})`).join(' AND ')))
 let valSeq = 0
 watch([sfQuery, sfCombined], ([q, all]) => {
   clearTimeout(vTimer)
