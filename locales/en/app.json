@@ -1319,7 +1319,8 @@
     "ok": "OK",
     "save": "Save",
     "create": "Create",
-    "continue": "Continue"
+    "continue": "Continue",
+    "fileNameRefused": "A file name can't contain {characters}"
   },
   "actions": {
     "copyName": "{name} copy",

@@ -344,7 +344,7 @@ const partTip = (p) => (p.status === 'Ok' ? p.name : p.status === 'Offline' ? t(
 
       <ItemHistogram v-else-if="type === 'w.histogram'" :item="a" :mode="histMode" />
 
-      <InputText v-else-if="type === 'w.name'" id="item-name" v-model="name" class="field big" :readonly="!canRename" :aria-label="$t('inspector.fileName')" @blur="saveName" @keydown.enter="$event.target.blur()" v-tooltip.bottom="canRename ? undefined : { value: $t('inspector.nameReadOnly'), showDelay: 800 }" />
+      <InputText v-else-if="type === 'w.name'" id="item-name" v-model="name" v-file-name class="field big" :readonly="!canRename" :aria-label="$t('inspector.fileName')" @blur="saveName" @keydown.enter="$event.target.blur()" v-tooltip.bottom="canRename ? undefined : { value: $t('inspector.nameReadOnly'), showDelay: 800 }" />
       <Textarea v-else-if="type === 'w.annotation'" ref="noteEl" v-model="note" class="field" rows="2" :placeholder="sum && sum.annotation == null ? $t('inspector.notesDiffer') : $t('inspector.notes')" @blur="saveNote" @pointerup="commitNoteHeight($event.target)" />
 
       <InputGroup v-else-if="type === 'w.url'">

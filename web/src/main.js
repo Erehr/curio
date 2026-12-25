@@ -12,6 +12,7 @@ import App from './App.vue'
 import { boot } from './app/boot.js'
 import { loadIcons } from './app/icons.js'
 import { installTouch } from './shared/touch.js'
+import { vFileName } from './shared/fileNames.js'
 import { installWindowDrag } from './platform/windowFrame.js'
 import { app as appText, openvue as openvueText } from 'virtual:curio-locales'
 import { followLanguage, makeI18n } from './shared/i18n.js'
@@ -48,6 +49,7 @@ app.directive('tooltip', {
     nameByTip(el, b)
   },
 })
+app.directive('file-name', vFileName)
 // names being typed get the cursor straight away, with any existing text selected; not with `v-focus="false"`
 app.directive('focus', {
   mounted(el, { value }) {

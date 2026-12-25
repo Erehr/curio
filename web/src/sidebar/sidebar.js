@@ -671,6 +671,7 @@ export function createLocationDir(rootId, parentPath = '') {
   S.dialogs.name = {
     title: t('sidebar.locations.newFolderTitle'),
     name: t('library.newFolderName'),
+    file: true,
     okLabel: t('common.create'),
     done: async (name) => {
       const r = await run('location_dir_op', { op: 'create', root: rootId, path: parentPath, name })
@@ -688,6 +689,7 @@ export function renameLocationDir(rootId, path) {
   S.dialogs.name = {
     title: t('grid.subfolders.renameTitle'),
     name: current,
+    file: true,
     okLabel: t('common.save'),
     done: async (name) => {
       if (!name || name === current) return

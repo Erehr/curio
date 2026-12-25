@@ -1208,7 +1208,8 @@
     "ok": "确定",
     "save": "保存",
     "create": "创建",
-    "continue": "继续"
+    "continue": "继续",
+    "fileNameRefused": "文件名不能包含 {characters}"
   },
   "actions": {
     "copyName": "{name} 的副本",

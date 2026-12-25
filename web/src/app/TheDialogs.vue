@@ -196,7 +196,7 @@ async function makeExample() {
   <Dialog :visible="!!S.dialogs.libName" @update:visible="(v) => !v && (S.dialogs.libName = null)" modal :header="S.dialogs.libName?.mode === 'rename' ? $t('app.libName.rename') : $t('app.libName.new')" :style="{ width: '32.17rem' }">
     <template v-if="S.dialogs.libName">
       <div class="label">{{ $t('app.name.name') }}</div>
-      <InputText v-model="S.dialogs.libName.name" v-focus fluid @keydown.enter="finishLibName" />
+      <InputText v-model="S.dialogs.libName.name" v-focus v-file-name fluid @keydown.enter="finishLibName" />
       <template v-if="android && S.dialogs.libName.mode === 'new'">
         <div class="label auto-label">{{ $t('library.phone.keep.folder') }}</div>
         <InputGroup>
@@ -213,7 +213,7 @@ async function makeExample() {
   <Dialog :visible="!!S.dialogs.name" @update:visible="(v) => !v && (S.dialogs.name = null)" modal :header="S.dialogs.name?.title" :style="{ width: '29.37rem' }">
     <template v-if="S.dialogs.name">
       <div class="label">{{ $t('app.name.name') }}</div>
-      <InputText v-model="S.dialogs.name.name" v-focus fluid spellcheck="false" maxlength="200" @keydown.enter="finishName" />
+      <InputText v-model="S.dialogs.name.name" v-focus v-file-name="!!S.dialogs.name.file" fluid spellcheck="false" maxlength="200" @keydown.enter="finishName" />
       <div class="row foot"><span class="grow" /><Button :label="S.dialogs.name.okLabel || $t('common.save')" :disabled="!S.dialogs.name.name.trim()" @click="finishName" /><Button :label="$t('common.cancel')" severity="secondary" @click="S.dialogs.name = null" /></div>
     </template>
   </Dialog>

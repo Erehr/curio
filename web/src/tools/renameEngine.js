@@ -1,6 +1,8 @@
 // Batch rename's methods and tags, without the page: a setup in, every item's new name out.
 // Methods run top to bottom on the name without its extension, each on what the one before left.
 
+import { fitFileName } from '../shared/fileNames.js'
+
 export const METHODS = ['newName', 'add', 'replace', 'list', 'remove', 'case', 'trim']
 
 export const DEFAULTS = {
@@ -264,6 +266,8 @@ export function plan(setup) {
       ext = s.case.ext === 'lower' ? ext.toLowerCase() : s.case.ext === 'upper' ? ext.toUpperCase() : ext
     }
     if (on('trim') && trimRe) n = n.replace(trimRe, '')
+    // a name the methods leave alone stays as it is on disk
+    if (n !== x.stem) n = fitFileName(n)
     return { stem: n.replace(/\s+/g, ' ').trim(), ext }
   }
 
