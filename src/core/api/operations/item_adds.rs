@@ -159,7 +159,10 @@ fn add_paths_once(c: &Ctx, p: PathsParams, req: Option<crate::core::api::request
     folders_exist(c, &p.place.folders)?;
     crate::core::api::operations::item_edits::check_plugin_fields(c, p.place.fields.as_ref())?;
     check_values(c, p.place.fields.as_ref())?;
-    let paths: Vec<PathBuf> = p.paths.iter().map(PathBuf::from).collect();
+    let mut paths: Vec<PathBuf> = p.paths.iter().map(PathBuf::from).collect();
+    // what was moved in before this add was cut short is no longer there
+    let had = req.as_ref().map_or(Ok(vec![]), |r| read(c.host, |db| r.had(db)))?;
+    paths.retain(|p| p.exists() || !had.iter().any(|f| f.starts_with(p)));
     // a caller handing over files hears what came of each; the window shows its moves as they go
     if p.take && c.caller.kind != CallerKind::Window && !paths.iter().any(|f| f.is_dir()) {
         let same = p.skip_identical;
@@ -168,7 +171,7 @@ fn add_paths_once(c: &Ctx, p: PathsParams, req: Option<crate::core::api::request
             for f in &paths {
                 let name = crate::core::system::filesystem::name_of(f);
                 let one = crate::core::import::check_movable(db, lp, std::slice::from_ref(f)).and_then(|_| {
-                    if same && crate::core::import::identical_there(db, lp, f, &name, folder) {
+                    if same && !db.had_added(&f.to_string_lossy()) && crate::core::import::identical_there(db, lp, f, &name, folder) {
                         return Ok(None);
                     }
                     let (id, outcome) = crate::core::import::import_one(db, lp, crate::core::import::Incoming::Moved(f), &name, folder, clash, style, None)?;
@@ -180,6 +183,7 @@ fn add_paths_once(c: &Ctx, p: PathsParams, req: Option<crate::core::api::request
                     Err(e) => made.errors.push(format!("{}: {e}", f.display())),
                 }
             }
+            made.items.extend(moved_before(db));
             made
         });
     }
@@ -194,11 +198,15 @@ fn add_paths_once(c: &Ctx, p: PathsParams, req: Option<crate::core::api::request
         }
         place.apply(db, new)
     });
+    let follow = req.clone();
+    let before = Box::new(move |db: &Db| follow.map_or(Ok(()), |r| r.follow(db)));
     // an import dropped before it ran, as the library closed, frees its id too
     let pending = Pending(req);
     let ended = Box::new(move |db: &Db, got: edits::Imported| {
         let ids = uids(db, &got.ids).unwrap_or_default();
         let answer = match (got.error, got.unplaced) {
+            // a repeat goes on with the rest
+            _ if got.cut => Err(ApiError::new("library_closed", CLOSED)),
             (Some(e), _) if ids.is_empty() => Err(ApiError::new("failed", e)),
             (error, Some(e)) => {
                 if let Some(r) = &pending.0 {
@@ -216,15 +224,22 @@ fn add_paths_once(c: &Ctx, p: PathsParams, req: Option<crate::core::api::request
         }
         let _ = tx.send(answer);
     });
-    with_library(c.host, |lib| edits::add_paths(lib, paths, p.copy || p.take, p.take, p.skip_identical, first, clash, Some(after), Some(ended), how))?;
+    with_library(c.host, |lib| edits::add_paths(lib, paths, p.copy || p.take, p.take, p.skip_identical, first, clash, Some(before), Some(after), Some(ended), how))?;
     if !wait {
         return Ok(json!({"success": true, "queued": true}));
     }
     match rx.recv_timeout(FILE_WAIT) {
         Ok(answer) => answer,
         Err(crossbeam_channel::RecvTimeoutError::Timeout) => Ok(json!({"success": true, "queued": true})),
-        Err(_) => Err(String::from("The library closed before the work was done").into()),
+        Err(_) => Err(ApiError::new("library_closed", CLOSED)),
     }
+}
+
+const CLOSED: &str = "The library closed before the work was done";
+
+/// What an add that is made again had moved in before it was cut short, with their names.
+fn moved_before(db: &Db) -> Vec<(AssetId, String)> {
+    db.rest_added().and_then(|ids| db.assets(&ids)).unwrap_or_default().into_iter().map(|a| (a.id, a.name)).collect()
 }
 
 /// Frees a request id that never got an answer.
@@ -373,6 +388,9 @@ fn import_job(c: &Ctx, wait: Duration, place: Placing, req: Option<crate::core::
         let lp = lib.paths().clone();
         lib.job(move |db, ctx| {
             let before = db.list_sizes()?;
+            if let Some(r) = &req {
+                r.follow(db)?;
+            }
             let made = f(db, ctx, &lp, style, place.first());
             let ids: Vec<AssetId> = made.items.iter().map(|m| m.0).collect();
             let (answer, mut changed) = settle(db, ctx, &place, &made, how, before)?;
@@ -698,7 +716,7 @@ fn add_urls_once(c: &Ctx, p: UrlsParams, req: Option<crate::core::api::requests:
     }
     let thumbnail = parse_thumbnail(p.thumbnail.as_deref())?;
     let queue = with_library(c.host, |lib| Ok(lib.downloads(&c.host.data_dir(), c.host.events())))?;
-    if let Some(v) = req.as_ref().and_then(|r| queue.repeat(&r.key())) {
+    if let Some(v) = req.as_ref().and_then(|r| queue.repeat(r.key())) {
         return Ok(v);
     }
     // a downloader's program would take anything else for one of its options
@@ -763,7 +781,7 @@ fn add_urls_once(c: &Ctx, p: UrlsParams, req: Option<crate::core::api::requests:
                 on_duplicate: on_duplicate.clone(),
                 how,
                 request_id: req.as_ref().map(|r| r.id.clone()),
-                request_key: req.as_ref().map(|r| r.key()),
+                request_key: req.as_ref().map(|r| r.key().to_string()),
                 notify: c.caller.kind == CallerKind::Web,
                 downloader,
                 probe: p.probe,
@@ -834,6 +852,11 @@ fn add_bytes_once(c: &Ctx, p: BytesParams, dup: edits::OnDuplicate, req: Option<
             let (dir, token) = (crate::core::api::upload::spool(&c.host.data_dir()), c.caller.token.clone());
             // claimed in the job, after the folders were found, so a call refused before it never spends the upload
             return import_job(c, FILE_WAIT, p.place, req, move |db, _, lp, style, folder| {
+                // it was taken before this add was cut short
+                let before = moved_before(db);
+                if !before.is_empty() {
+                    return Made { items: before, ..Default::default() };
+                }
                 let file = match crate::core::api::upload::claim(&dir, &id, token.as_deref()) {
                     Ok(f) => f,
                     Err(e) => return Made { errors: vec![e], ..Default::default() },

@@ -268,14 +268,19 @@ pub struct Imported {
     pub error: Option<String>,
     /// `AfterImport` failed and was undone
     pub unplaced: Option<String>,
+    /// The library closed before all of it was in.
+    pub cut: bool,
 }
+
+/// Runs as an import begins.
+pub type BeforeImport = Box<dyn FnOnce(&Db) -> DbResult<()> + Send>;
 
 /// Told once how an import ended, whichever way it did.
 pub type ImportEnded = Box<dyn FnOnce(&Db, Imported) + Send>;
 
-/// Files and folders dropped or sent to the library, imported on the scanner thread with progress; `after` then runs on the new items, `ended` hears the outcome, and `how` says where they came from (see `Changed::how`). With `take`, files and folders are moved into the library instead of copied.
+/// Files and folders dropped or sent to the library, imported on the scanner thread with progress; `before` runs first, `after` then runs on the new items, `ended` hears the outcome, and `how` says where they came from (see `Changed::how`). With `take`, files and folders are moved into the library instead of copied.
 #[allow(clippy::too_many_arguments)]
-pub fn add_paths(lib: &Library, paths: Vec<PathBuf>, copy: bool, take: bool, skip_identical: bool, folder: Option<i64>, clash: OnClash, after: Option<AfterImport>, ended: Option<ImportEnded>, how: &'static str) -> DbResult<()> {
+pub fn add_paths(lib: &Library, paths: Vec<PathBuf>, copy: bool, take: bool, skip_identical: bool, folder: Option<i64>, clash: OnClash, before: Option<BeforeImport>, after: Option<AfterImport>, ended: Option<ImportEnded>, how: &'static str) -> DbResult<()> {
     // the first file is checked: very long folder names arrive as odd paths
     if let Some(first) = paths.first() {
         if !first.exists() {
@@ -291,12 +296,14 @@ pub fn add_paths(lib: &Library, paths: Vec<PathBuf>, copy: bool, take: bool, ski
     let links = lib.entries().links();
     // an Eagle library is brought in as one, with its folders and tags, never as its per-item folders and their thumbnails
     let (eagle, paths): (Vec<PathBuf>, Vec<PathBuf>) = paths.into_iter().partition(|p| crate::core::import::eagle::is_eagle_library(p));
+    let closing = lib.shutdown.clone();
     lib.job(move |db, ctx| {
         let mut ended = ended;
         let run = |db: &mut Db| {
+            before.map_or(Ok(()), |f| f(db))?;
             let opts = ctx.scan_options();
             let started = chrono::Utc::now().timestamp_millis();
-            let before = db.list_sizes()?;
+            let sizes = db.list_sizes()?;
             // shown as they arrive, a few times a second: every file would be too many refreshes
             let batch = std::cell::RefCell::new((Vec::new(), std::time::Instant::now()));
             let brought = std::cell::RefCell::new(Vec::new());
@@ -346,7 +353,7 @@ pub fn add_paths(lib: &Library, paths: Vec<PathBuf>, copy: bool, take: bool, ski
                 };
                 told.push(crate::core::import::eagle::eagle_report(&s, copy));
             }
-            let got = if paths.is_empty() { Ok(crate::core::import::Brought::default()) } else { crate::core::import::bring_in_stepped(db, &lp, &paths, copy, take, skip_identical, folder, style, clash, &transfer, &opts, &step, &ctx.cancel, &|id| ctx.is_root_cancelled(id)) };
+            let got = if paths.is_empty() { db.rest_added().map(|ids| crate::core::import::Brought { ids, ..Default::default() }) } else { crate::core::import::bring_in_stepped(db, &lp, &paths, copy, take, skip_identical, folder, style, clash, &transfer, &opts, &step, &ctx.cancel, &|id| ctx.is_root_cancelled(id)) };
             *ctx.import.lock() = None;
             for id in scanning.take() {
                 ctx.clear_root_cancel(id);
@@ -376,7 +383,7 @@ pub fn add_paths(lib: &Library, paths: Vec<PathBuf>, copy: bool, take: bool, ski
                 fail(e);
             }
             if let Some(f) = ended.take() {
-                f(db, Imported { ids: ids.iter().chain(&known).copied().collect(), error, unplaced });
+                f(db, Imported { ids: ids.iter().chain(&known).copied().collect(), error, unplaced, cut: closing.load(Ordering::Relaxed) });
             }
             let smart_tagged = db.tx(|db| db.apply_smart_auto_tags(&ids))?;
             ctx.thumbs_wanted.store(true, Ordering::Relaxed);
@@ -413,11 +420,11 @@ pub fn add_paths(lib: &Library, paths: Vec<PathBuf>, copy: bool, take: bool, ski
             let c = if smart_tagged.is_empty() { c } else { c.and(Changed::items(&smart_tagged).with(Parts::TAGS | Parts::SMART)) };
             let c = if known.is_empty() { c } else { c.and(Changed::items(&known).with(Parts::FOLDERS)) };
             let c = if eagle.is_empty() { c } else { c.with(Parts::ALL) };
-            Ok(Changed { skip_smart_auto_tags: true, ..c.with(new_lists(db, before)?) })
+            Ok(Changed { skip_smart_auto_tags: true, ..c.with(new_lists(db, sizes)?) })
         };
         let res = run(db);
         if let (Err(e), Some(f)) = (&res, ended) {
-            f(db, Imported { ids: vec![], error: Some(e.clone()), unplaced: None });
+            f(db, Imported { ids: vec![], error: Some(e.clone()), unplaced: None, cut: closing.load(Ordering::Relaxed) });
         }
         res
     });
@@ -443,7 +450,7 @@ pub fn import_checked(db: &mut Db, lp: &LibraryPaths, src: crate::core::import::
 /// Like `import_checked`, applying `thumb` inside the insert transaction when the item is added.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn import_checked_with_thumb(db: &mut Db, lp: &LibraryPaths, src: crate::core::import::Incoming, name: &str, url: Option<&str>, folder: Option<i64>, style: crate::core::store::SuffixStyle, dup: OnDuplicate, thumb: Option<&CustomThumb>) -> DbResult<(Option<AssetId>, Option<AssetId>)> {
-    let found = if dup == OnDuplicate::Keep {
+    let found = if dup == OnDuplicate::Keep || db.had_added(&src.named(name)) {
         None
     } else {
         let (size, hash) = match &src {

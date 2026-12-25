@@ -367,7 +367,7 @@ pub struct Library {
     scanner: Sender<ScanJob>,
     events: Receiver<LibEvent>,
     thumbq: Arc<ThumbQueue>,
-    shutdown: Arc<AtomicBool>,
+    pub(super) shutdown: Arc<AtomicBool>,
     downloads: std::sync::OnceLock<Arc<crate::core::import::downloads::Queue>>,
     /// found while opening: a damaged database, a rejected restore
     pub problems: Vec<String>,

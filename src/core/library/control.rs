@@ -61,7 +61,7 @@ pub(crate) fn unused(s: &Session, activity: &api::Activity, quiet: Duration) -> 
 
 /// Files handed over by another window, the API or the command line, linked where they are.
 pub(crate) fn add_files(s: &Session, paths: Vec<PathBuf>, how: &'static str) -> R<()> {
-    s.with_lib(|lib| edits::add_paths(lib, paths, false, false, false, None, OnClash::Keep, None, None, how))
+    s.with_lib(|lib| edits::add_paths(lib, paths, false, false, false, None, OnClash::Keep, None, None, None, how))
 }
 
 fn read_json(req: &mut tiny_http::Request) -> Result<Value, ()> {

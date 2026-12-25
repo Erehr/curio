@@ -13,6 +13,7 @@ mod origins;
 mod placements;
 mod plugins;
 mod reader_queue;
+mod requests;
 pub(crate) mod roots;
 pub(crate) mod row_ids;
 pub mod schema;
@@ -129,6 +130,8 @@ pub struct Db {
     pub path: PathBuf,
     /// Set where this reads a copy of another computer's library (`open_copy`).
     pub(crate) copy: Option<Arc<CopyFiles>>,
+    /// The API's add whose files are being brought in (`Db::begin_adding`).
+    adding: std::cell::RefCell<Option<requests::Adding>>,
     /// Dropped after `conn`, which has ended by then.
     _open: connections::Open,
 }
@@ -193,7 +196,7 @@ impl Db {
         let conn = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(e)?;
         conn.busy_timeout(std::time::Duration::from_millis(8000)).map_err(e)?;
         register_functions(&conn).map_err(e)?;
-        let db = Db { conn, path: path.to_path_buf(), copy: None, _open: open };
+        let db = Db { conn, path: path.to_path_buf(), copy: None, adding: Default::default(), _open: open };
         db.check_floor().map_err(|s| s.text())?;
         Ok(db)
     }
@@ -208,7 +211,7 @@ impl Db {
         conn.execute_batch("PRAGMA query_only = ON; PRAGMA temp_store = MEMORY; PRAGMA cache_size = -65536;").map_err(e)?;
         map_pages(&conn, path)?;
         register_functions(&conn).map_err(e)?;
-        let db = Db { conn, path: path.to_path_buf(), copy: Some(files), _open: open };
+        let db = Db { conn, path: path.to_path_buf(), copy: Some(files), adding: Default::default(), _open: open };
         db.check_floor().map_err(|s| s.text())?;
         Ok(db)
     }
@@ -221,7 +224,7 @@ impl Db {
         conn.execute_batch("PRAGMA journal_mode = WAL; PRAGMA synchronous = OFF; PRAGMA foreign_keys = ON; PRAGMA temp_store = MEMORY; PRAGMA cache_size = -65536;").map_err(e)?;
         register_functions(&conn).map_err(e)?;
         row_ids::keep_last_ids(&conn).map_err(e)?;
-        let db = Db { conn, path: path.to_path_buf(), copy: Some(files), _open: open };
+        let db = Db { conn, path: path.to_path_buf(), copy: Some(files), adding: Default::default(), _open: open };
         db.check_floor().map_err(|s| s.text())?;
         Ok(db)
     }
@@ -238,7 +241,7 @@ impl Db {
     pub fn floor_refusal(path: &Path) -> Option<crate::core::said::Said> {
         let open = connections::Open::new(path).ok()?;
         let conn = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).ok()?;
-        let db = Db { conn, path: path.to_path_buf(), copy: None, _open: open };
+        let db = Db { conn, path: path.to_path_buf(), copy: None, adding: Default::default(), _open: open };
         db.check_floor().err()
     }
 
@@ -274,7 +277,7 @@ impl Db {
         #[cfg(not(target_os = "windows"))]
         map_pages(&conn, path)?;
         register_functions(&conn).map_err(e)?;
-        let mut db = Db { conn, path: path.to_path_buf(), copy: None, _open: open };
+        let mut db = Db { conn, path: path.to_path_buf(), copy: None, adding: Default::default(), _open: open };
         db.migrate()?;
         row_ids::keep_last_ids(&db.conn).map_err(e)?;
         Ok(db)
@@ -500,20 +503,6 @@ impl Db {
 
     pub fn meta_get(&self, key: &str) -> Option<String> {
         self.conn.query_row("SELECT value FROM meta WHERE key = ?", [key], |r| r.get(0)).optional().ok().flatten()
-    }
-
-    /// What an API add answered less than `keep` ago (`core::api::requests`).
-    pub fn request_answer(&self, key: &str, keep: std::time::Duration) -> Option<serde_json::Value> {
-        let mut kept: serde_json::Value = serde_json::from_str(&self.meta_get(&format!("request:{key}"))?).ok()?;
-        let age = now_ms().abs_diff(kept["at"].as_i64()?);
-        (u128::from(age) < keep.as_millis()).then(|| kept["answer"].take())
-    }
-
-    /// Keeps such an answer, and lets go of those too old to matter.
-    pub fn keep_request(&self, key: &str, answer: &serde_json::Value, keep: std::time::Duration) -> DbResult<()> {
-        let now = now_ms();
-        self.conn.execute("DELETE FROM meta WHERE key >= 'request:' AND key < 'request;' AND abs(?1 - json_extract(value, '$.at')) >= ?2", params![now, keep.as_millis() as i64]).map_err(e)?;
-        self.meta_set(&format!("request:{key}"), &serde_json::json!({"at": now, "answer": answer}).to_string())
     }
 
     pub fn meta_set(&self, key: &str, value: &str) -> DbResult<()> {

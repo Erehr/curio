@@ -99,6 +99,16 @@ pub enum Incoming<'a> {
     Bytes(&'a [u8]),
 }
 
+impl Incoming<'_> {
+    /// Its path, or its name where it has none.
+    pub(crate) fn named(&self, name: &str) -> String {
+        match self {
+            Incoming::File(f) | Incoming::VerifiedFile(f) | Incoming::Linked(f) | Incoming::Moved(f) => f.to_string_lossy().into_owned(),
+            Incoming::Bytes(_) => name.to_string(),
+        }
+    }
+}
+
 /// A pre-built thumbnail copied directly from another library (or item) without re-encoding.
 pub(crate) struct TransferredThumb {
     pub bytes: Vec<u8>,
@@ -195,6 +205,11 @@ fn import_one_inner(db: &mut Db, paths: &LibraryPaths, src: Incoming, name: &str
         IncomingThumb::Custom(c) => crate::core::library::edits::custom_thumbnail(db, paths, &[id], c).map(|_| ()),
         IncomingThumb::Transferred(c) => apply_transferred_thumb(db, paths, id, c),
     };
+    let from = src.named(name);
+    // the API's add it belongs to was cut short after this file, and is made again
+    if let Some(id) = db.take_added(&from) {
+        return Ok((id, Outcome::New));
+    }
     let root_id = managed_root(db, paths)?;
     let rel = match store::target_for(db, paths, folder, name, clash, style)? {
         store::Target::Existing(p) if clash == OnClash::Skip => return Ok((p.asset_id, Outcome::Skipped)),
@@ -222,10 +237,6 @@ fn import_one_inner(db: &mut Db, paths: &LibraryPaths, src: Incoming, name: &str
         store::Target::New(rel) => rel,
     };
     let dest = store::abs(paths, &rel);
-    let what = match &src {
-        Incoming::File(f) | Incoming::VerifiedFile(f) | Incoming::Linked(f) | Incoming::Moved(f) => f.display().to_string(),
-        Incoming::Bytes(_) => name.to_string(),
-    };
     if let Some(p) = &promised {
         (p.going)(&rel)?;
     }
@@ -236,7 +247,7 @@ fn import_one_inner(db: &mut Db, paths: &LibraryPaths, src: Incoming, name: &str
         Incoming::Moved(f) => store::move_in(f, &dest),
         Incoming::Bytes(b) => store::write_in(b, &dest),
     }
-    .map_err(|e| format!("copy {what}: {e}"))?;
+    .map_err(|e| format!("copy {from}: {e}"))?;
     let mut scanned = probe_managed_file(paths, &dest)?;
     scanned.uid = promised.and_then(|p| p.uid.map(String::from));
     let id = db.tx(|db| {
@@ -244,6 +255,7 @@ fn import_one_inner(db: &mut Db, paths: &LibraryPaths, src: Incoming, name: &str
         if let Some(t) = &thumb {
             apply_thumb(db, id, t)?;
         }
+        db.note_added(&from, id)?;
         Ok(id)
     })?;
     Ok((id, Outcome::New))
@@ -806,7 +818,7 @@ pub fn bring_in_stepped(
             };
             let clash = if brought.contains(f) { OnClash::Keep } else { clash };
             let name = filesystem::name_of(f);
-            let same_existing = skip_identical && !brought.contains(f) && clash != OnClash::Skip && identical_there(db, paths, f, &name, target);
+            let same_existing = skip_identical && !db.had_added(&f.to_string_lossy()) && !brought.contains(f) && clash != OnClash::Skip && identical_there(db, paths, f, &name, target);
             if same_existing {
                 skipped += 1;
                 vec![]
@@ -880,6 +892,7 @@ pub fn bring_in_stepped(
             members.insert(m);
         }
     }
+    ids.extend(db.rest_added()?);
     ids.retain(|id| !members.contains(id));
     if take && !cancel.load(Ordering::Relaxed) {
         for f in files {

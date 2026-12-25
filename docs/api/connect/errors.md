@@ -23,7 +23,7 @@ When an HTTP API call fails, Curio returns a JSON body with `Content-Type: appli
 | `not_found` | `404` | Item, folder, smart folder, tag, field, location, archive entry, job, file on disk or route (`/mcp` when disabled) does not exist. |
 | `unknown_operation` | `404` | Operation name does not exist in Curio's registry. |
 | `unknown_library` | `404` | No library matches `library`, or multiple libraries share the same name (pass the library UUID or path instead). |
-| `library_closed` | `409` | Target library is closed and could not be opened for the request. |
+| `library_closed` | `409` | Target library is closed and could not be opened for the request, or another library took its place in the window or process before the request was done. |
 | `library_offline` | `409` | Target library folder is unreachable on disk (such as an unplugged drive or missing path). |
 | `no_window` | `409` | Window-targeted operation called when no matching Curio window is open (for example, only a background holder is running). |
 | `too_large` | `413` | `POST /api/v1/upload` exceeded 2 GiB or left less than 512 MiB free on the data drive. |

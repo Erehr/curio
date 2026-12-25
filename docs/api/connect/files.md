@@ -101,7 +101,7 @@ When calling [`item.add.fromUrls`](../operations/item-add.md#item-add-fromurls):
 
 All `item.add.*` operations accept an optional **`requestId`** (up to 128 characters) and a **`wait`** boolean:
 
-- **Idempotency (`requestId`)**: Resending the same `requestId` within **10 minutes** returns the original result (or `{"success": true, "queued": true}` while running) with `"repeat": true`. Curio never imports the file twice.
+- **Idempotency (`requestId`)**: Resending the same `requestId` within **10 minutes** returns the original result (or `{"success": true, "queued": true}` while running) with `"repeat": true`. Curio never imports the file twice. If Curio ended before the import did, the repeat brings in the files that are still missing and answers the `ids` of all.
 - **Immediate vs waited responses**: With `wait: false`, or past the call timeout (60 s for URLs, 120 s for files), Curio returns `{"success": true, "queued": true}` and continues in its persistent queue.
 - **Correlating finished items**: Subscribe to [`items.added`](../events/items.md#items-added) and match `event.data.requestId` to collect the created item UUIDs once the queued import completes.
 

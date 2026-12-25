@@ -498,6 +498,7 @@ pub(super) fn scanner_loop(mut db: Db, rx: Receiver<ScanJob>, self_tx: Sender<Sc
                         ctx.send(LibEvent::Error(e.into()));
                     }
                 }
+                db.end_adding();
                 *ctx.busy.lock() = None;
                 if db.store_dirty_any() {
                     let _ = self_tx.send(ScanJob::SyncStore);
