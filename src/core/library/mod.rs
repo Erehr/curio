@@ -386,6 +386,8 @@ impl Library {
         paths.ensure().map_err(|e| format!("cannot create library folders: {e}"))?;
         // shown to the user once the window is up
         let mut problems = vec![];
+        // those a backup wouldn't help with
+        let mut warnings = vec![];
         let mut restored = false;
         match crate::core::library::backup::apply_pending_restore(&paths)? {
             crate::core::library::backup::Restore::Applied => {
@@ -413,7 +415,7 @@ impl Library {
             let n = db.set_aside_file_ops(why)?;
             if n > 0 {
                 logging::warn(&format!("set aside {n} file operations: {why}"));
-                problems.push(format!("{n} unfinished file {} recorded {whence} skipped. See Settings › Storage.", if n == 1 { "operation" } else { "operations" }));
+                warnings.push(format!("{n} unfinished file {} recorded {whence} skipped. See Settings › Storage.", if n == 1 { "operation" } else { "operations" }));
             }
         }
         let mut replaced = crate::core::store::journal::recover_replaces(&mut db, &paths);
@@ -436,7 +438,7 @@ impl Library {
             }
             db.meta_set("settings", &serde_json::to_string(&settings_raw).map_err(|e| e.to_string())?)?;
             logging::warn("auto-import turned off: the library is new to this computer");
-            problems.push("Auto-import was turned off: this library is new to this computer, and its watched folders were chosen elsewhere. Check them in Settings › Auto-Import before turning it on.".into());
+            warnings.push("Auto-import was turned off: this library is new to this computer, and its watched folders were chosen elsewhere. Check them in Settings › Auto-Import before turning it on.".into());
         }
         let backup_dirty = db.meta_get("backup_dirty").as_deref() != Some("0");
         // one transaction: each separate commit would add its pages to the WAL again
@@ -542,7 +544,6 @@ impl Library {
             let sd = shutdown.clone();
             std::thread::Builder::new().name("metadata".into()).spawn(move || meta_loop(dbm, w, ctx, sd)).map_err(|e| e.to_string())?;
         }
-        let mut warnings = vec![];
         if entries == Entries::Copied {
             warnings.push("This drive can't link files, so items in several folders are copied into each.".to_string());
         }
