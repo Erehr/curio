@@ -5,6 +5,7 @@ import { onPhone } from '../platform/webBridge.js'
 import { setPagedExts } from '../formats/index.js'
 import { t } from '../shared/i18n.js'
 import { rem } from '../shared/rem.js'
+import { byTouch } from '../shared/touch.js'
 import { S, folderOpen, rootOpen, sameLibrary, smartOpen } from '../app/state.js'
 import { spacingScale } from '../app/appearance.js'
 import { toast, run, playNotifySound } from '../app/notify.js'
@@ -469,8 +470,17 @@ export function sideSelected(kind, id) {
 export function sideTargets(kind, id) {
   const s = S.sideSel
   if (s.kind === kind && s.ids.includes(id) && s.ids.length > 1) return [...s.ids]
+  // no key follows a finger, so the row it held is marked only while its menu is open
+  before = byTouch() ? { sel: s, held: `${kind}:${id}` } : null
   S.sideSel = { kind, ids: [id], anchor: id }
   return [id]
+}
+let before = null
+/** The menu of a row closed. */
+export function sideMenuClosed() {
+  const s = S.sideSel
+  if (before && s.ids.length === 1 && `${s.kind}:${s.ids[0]}` === before.held && !(S.scope.kind === s.kind && S.scope.id === s.ids[0])) S.sideSel = before.sel
+  before = null
 }
 
 /** These rows of a sidebar tree and all under them. */

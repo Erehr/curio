@@ -1,7 +1,7 @@
 <script setup>
 import { t } from '../shared/i18n.js'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
-import { listedRoot, sideClick, sideSelected, sideTargets, deleteSide, startNewFolder, finishNewFolder, newFolderListed, rootIcon, LOOK_COLORS, colorName, sideScoped, sideItemInScope, folderInScope, rootDirsMap, loadRootDirs, focusSide, sideCurrent, intoView, treeRowStyle, treeCaretLeft, treeGuides, createLocationDir, renameLocationDir, deleteLocationDir, locationDirToLibrary } from './sidebar.js'
+import { listedRoot, sideClick, sideSelected, sideTargets, sideMenuClosed, deleteSide, startNewFolder, finishNewFolder, newFolderListed, rootIcon, LOOK_COLORS, colorName, sideScoped, sideItemInScope, folderInScope, rootDirsMap, loadRootDirs, focusSide, sideCurrent, intoView, treeRowStyle, treeCaretLeft, treeGuides, createLocationDir, renameLocationDir, deleteLocationDir, locationDirToLibrary } from './sidebar.js'
 import { tagColor } from '../tags/tags.js'
 import { smartOpen, rootOpen, folderOpen, S } from '../app/state.js'
 import { openPrefs, saveUi } from '../app/preferences.js'
@@ -871,7 +871,7 @@ function railClick(e) {
     </template>
   </template>
 
-  <AppMenu v-if="isList || qItem" ref="rowMenu" :model="() => rowItems" />
+  <AppMenu v-if="isList || qItem" ref="rowMenu" :model="() => rowItems" @hide="sideMenuClosed" />
 </template>
 
 <style scoped>

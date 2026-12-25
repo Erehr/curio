@@ -11,7 +11,7 @@ import { saveUi } from '../app/preferences.js'
 import { exportFiles } from '../library/lifecycle.js'
 import { autoTransferEntry } from '../library/autoTransfer.js'
 import { toLibraries } from '../library/transfers.js'
-import { sideClick, sideSelected, sideCurrent, sideTargets, deleteSide, visibleFolderOrder, startNewFolder, finishNewFolder, newFolderListed, setAllFoldersOpen, moveFolders, folderInScope, sideScoped, hasSubfolders, LOOK_COLORS as COLORS, colorName, treeRowStyle, treeCaretLeft, treeGuides } from './sidebar.js'
+import { sideClick, sideSelected, sideCurrent, sideTargets, sideMenuClosed, deleteSide, visibleFolderOrder, startNewFolder, finishNewFolder, newFolderListed, setAllFoldersOpen, moveFolders, folderInScope, sideScoped, hasSubfolders, LOOK_COLORS as COLORS, colorName, treeRowStyle, treeCaretLeft, treeGuides } from './sidebar.js'
 import { openPicker } from '../tags/tags.js'
 import { call } from '../platform/ipc.js'
 import { beginDrag } from '../app/dragDrop.js'
@@ -181,7 +181,7 @@ function drag(e) {
       <InputText v-if="S.newFolder.name == null" v-focus v-model="adding" class="field inline" :placeholder="$t('sidebar.subfolderName')" @keydown.enter="finishAdd" @keydown.esc="adding = ''; S.newFolder = null" @blur="finishAdd" />
       <span v-else class="name">{{ S.newFolder.name }}</span>
     </div>
-    <AppMenu ref="menu" :model="() => menuItems" searchable />
+    <AppMenu ref="menu" :model="() => menuItems" searchable @hide="sideMenuClosed" />
   </template>
 </template>
 
