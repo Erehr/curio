@@ -17,7 +17,7 @@ Background tasks run in separate, non-blocking queues:
 
 - Reopening a library loads the database right away and displays cached thumbnails without waiting for a full disk scan.
 - Background scans and thumbnailing resume automatically. Adjust **Thumbnail workers** and maintenance timing in **Settings › General › Background work**.
-- Collapsed **Group by** sections and off-screen rows in virtualized Grid and List views skip layout and thumbnail loading until you scroll to them.
+- Collapsed **Group by** sections and off-screen rows in virtualized Grid and List views skip layout and thumbnail loading until scrolled into view.
 
 ## Jobs
 
@@ -30,7 +30,7 @@ If a search or filter returns fewer assets than expected for a file-reading fiel
 
 1. Open **Settings › Fields** and find the field's source section.
 2. Check for **waiting**, **failed** or **Not scanned · Scan now** indicators beside the section or field.
-3. Confirm the field's toggle is on. Unindexed fields are read on demand when you inspect an asset rather than stored for search.
+3. Confirm the field's toggle is on. Unindexed fields are read on demand when an asset is inspected rather than stored for search.
 4. Click any **failed** count to inspect the affected files and error messages, then click **Try again**.
 5. Click **Rescan** and choose **Missing only** or **Everything** to re-read files. Hand-edited overrides (marked with a pencil in the Inspector) stay intact.
 
@@ -39,10 +39,10 @@ If a search or filter returns fewer assets than expected for a file-reading fiel
 Thumbnails and audio waveforms are stored in the library's cache folder, with transcoded playable video copies in a separate cache:
 
 - Open **Settings › Storage** to inspect or move the thumbnail cache and adjust its **Cache limit**.
-- Click **Clear thumbnails** anytime to reclaim disk space. Curio rebuilds thumbnails as you browse without touching your files or metadata. Thumbnails and folder covers you chose are stored in the library's `artwork/` folder and survive clearing and the cache limit. Thumbnails chosen in Curio 1.4.0 or earlier are found in the background and kept too, and clearing leaves those that Curio hasn't looked at yet. A video's thumbnail refreshed in such a version counts as chosen as well: **More › Refresh thumbnail** replaces it with the first frame.
+- Click **Clear thumbnails** anytime to reclaim disk space. Curio rebuilds thumbnails while browsing without touching files or metadata. Chosen thumbnails and folder covers are stored in the library's `artwork/` folder and survive clearing and the cache limit. Thumbnails chosen in Curio 1.4.0 or earlier are found in the background and kept too, and clearing leaves those that Curio hasn't looked at yet. A video's thumbnail refreshed in such a version counts as chosen as well: **More › Refresh thumbnail** replaces it with the first frame.
 
 ## Previews
 
 - **Stale or broken thumbnail**: Right-click the asset and choose **More › Refresh thumbnail**. Choose **More › Refresh colors** if its Spectrum color position looks wrong.
-- **Large pictures**: Opening a large image displays a scaled preview first and decodes higher detail as you zoom. Zoom previews stay in memory rather than on disk.
-- **Video codecs**: Formats your platform's WebView cannot play natively use FFmpeg to build a cached playable copy. On Linux, playback relies on system FFmpeg and GStreamer packages. See [Video & audio](../viewer/media.md) for codec and FFmpeg details.
+- **Large pictures**: Opening a large image displays a scaled preview first and decodes higher detail while zooming. Zoom previews stay in memory rather than on disk.
+- **Video codecs**: Formats the platform's WebView cannot play natively use FFmpeg to build a cached playable copy. On Linux, playback relies on system FFmpeg and GStreamer packages. See [Video & audio](../viewer/media.md) for codec and FFmpeg details.

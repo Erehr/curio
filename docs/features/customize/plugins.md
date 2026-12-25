@@ -18,12 +18,12 @@ Open **Settings › Plugins** to manage built-in format families, add external p
 ## Add plugins
 
 - **Add an external plugin folder**: Click **Add plugin** in **Settings › Plugins** and choose the plugin directory itself (it must contain `plugin.json` directly). Curio registers the path for every library and turns the plugin on with the permissions it asks for.
-- **App-level & per-library folders**: You can also place plugins in Curio's app plugins folder (`%APPDATA%\Curio\plugins` on Windows, `~/.local/share/Curio/plugins` on Linux, `~/Library/Application Support/Curio/plugins` on macOS) or inside a library's `<Library>.curio/plugins/` folder, which you create when you need it.
+- **App-level & per-library folders**: Plugins can also be placed in Curio's app plugins folder (`%APPDATA%\Curio\plugins` on Windows, `~/.local/share/Curio/plugins` on Linux, `~/Library/Application Support/Curio/plugins` on macOS) or inside a library's `<Library>.curio/plugins/` folder, which has to be created when needed.
 - **Automatic cleanup**: When an externally added plugin folder is moved, renamed or deleted from disk, Curio removes its stale entry on open or reload.
 
 ## Permissions
 
-- **Per-library enablement**: Added plugins and those in the app plugins folder start on in every library. Toggle any plugin on or off for the active library, which keeps your choice. Expand a plugin row to turn individual permissions on or off (`metadata.read`, `metadata.write`, `organize`, `files.read`, `files.write`, `files.outside`, `ui`, `exec`, `network`, `cookies`).
+- **Per-library enablement**: Added plugins and those in the app plugins folder start on in every library. Toggle any plugin on or off for the active library, which keeps the choice. Expand a plugin row to turn individual permissions on or off (`metadata.read`, `metadata.write`, `organize`, `files.read`, `files.write`, `files.outside`, `ui`, `exec`, `network`, `cookies`).
 - **Per-computer approval**: Plugins stored inside a `.curio` library folder wait for explicit approval on each new computer before running pages or programs. See [Permissions and isolation](../../plugins/start/permissions.md).
 - **Plugin settings**: If a plugin includes its own settings page, expanding its row in **Settings › Plugins** embeds that panel inline.
 
@@ -38,7 +38,7 @@ Enabled plugins add their features to the matching areas of Curio:
 ## Conflicts & tools
 
 - **Format overrides**: When two active plugins register the same extension, the overridden plugin's details show which plugin currently handles those extensions.
-- **External tools**: Open the **Tools** tab in **Settings › Plugins** to check whether Curio found `ffmpeg`, `ffprobe`, `yt-dlp`, `gallery-dl`, `exiftool`, `magick` and `7z` on your `PATH`. Each row lists dependent plugins, a **Download** link if missing, a **Choose** button for a custom path and an **Auto-detect** reset button.
+- **External tools**: Open the **Tools** tab in **Settings › Plugins** to check whether Curio found `ffmpeg`, `ffprobe`, `yt-dlp`, `gallery-dl`, `exiftool`, `magick` and `7z` on the `PATH`. Each row lists dependent plugins, a **Download** link if missing, a **Choose** button for a custom path and an **Auto-detect** reset button.
 - **Dependencies & API version**: If a plugin needs another plugin or an unsupported API version, Curio marks it with an **Issue** badge and keeps it inactive until resolved.
 
 ## Rescan
@@ -46,11 +46,11 @@ Enabled plugins add their features to the matching areas of Curio:
 After turning on a format plugin on an existing library:
 
 - Expand the plugin row in **Settings › Plugins** and click **Rescan missing** (reads only files missing values or thumbnails) or **Rescan all** (rebuilds thumbnails and re-extracts metadata for matching files).
-- You can also check failed reads and rescan individual fields in **Settings › Fields**.
+- Failed reads can also be checked, and individual fields rescanned, in **Settings › Fields**.
 
 ## Reload & remove
 
 - **Reload**: Click the **Reload** icon in **Settings › Plugins** after editing `plugin.json`, HTML pages or scripts during development.
-- **Disable**: Turning a plugin off hides its widgets, views, formats and actions without deleting your library data or saved plugin data.
+- **Disable**: Turning a plugin off hides its widgets, views, formats and actions without deleting library data or saved plugin data.
 - **Remove plugin**: Externally added plugins show a **Remove plugin** button that unlinks the folder from Curio without deleting files on disk.
 - **Retained data**: Private plugin data stays in SQLite while a plugin is disabled. To inspect or remove values extracted by a disabled plugin, click **Clean up** in **Settings › Fields** (or use the [Fields API](../../api/operations/field.md#field-cleanup)).

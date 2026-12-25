@@ -85,7 +85,7 @@ See [JavaScript and TypeScript client](client.md) for the full client reference.
 
 `GET /api/v1/curio.d.ts` serves the generated TypeScript declarations (`Content-Type: text/plain; charset=utf-8`, `Access-Control-Allow-Origin: *`) from Curio's live operation registry. It requires no token.
 
-Save it beside your script and add `/// <reference path="curio.d.ts" />` for editor completion and type checking across `Curio.connect`, every operation and `Curio.EventMap`.
+Save it beside the script and add `/// <reference path="curio.d.ts" />` for editor completion and type checking across `Curio.connect`, every operation and `Curio.EventMap`.
 
 ## `POST /api/v1/<namespace>/<method>`
 

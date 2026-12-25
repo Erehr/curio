@@ -1,6 +1,6 @@
 # Backup
 
-Curio includes built-in database backups, integrity checks and guided restoration under **Settings › Backup**. Backups run while your library is open and are verified before completion.
+Curio includes built-in database backups, integrity checks and guided restoration under **Settings › Backup**. Backups run while the library is open and are verified before completion.
 
 ## What is backed up
 
@@ -13,14 +13,14 @@ Each backup is a timestamped folder (for example `20261124-143015/`) containing 
 
 Backups are built inside a `<timestamp>.tmp` folder, verified and atomically renamed to `<timestamp>` only after all checks pass. Any folder without `.tmp` that contains a valid `manifest.json` is complete.
 
-Curio also creates an automatic **pre-migration backup** (`backups/pre-migration-v<old>-<timestamp>/library.db`) whenever a newer Curio version upgrades your database schema. If creating or checking that backup fails, the upgrade aborts and leaves your database untouched.
+Curio also creates an automatic **pre-migration backup** (`backups/pre-migration-v<old>-<timestamp>/library.db`) whenever a newer Curio version upgrades the database schema. If creating or checking that backup fails, the upgrade aborts and leaves the database untouched.
 
 ## Originals & plugins
 
-!!! warning "Database backups do not copy your asset files"
-    Curio's built-in backups protect your **index and organization** (`library.db`). They do **not** copy your media files, external locations, chosen thumbnails and covers, or standalone plugin folders.
+!!! warning "Database backups do not copy asset files"
+    Curio's built-in backups protect the **index and organization** (`library.db`). They do **not** copy media files, external locations, chosen thumbnails and covers, or standalone plugin folders.
 
-To protect your full collection against drive failure, include these folders in your regular system backup tool (such as Windows File History, Time Machine, Borg, Restic or rsync):
+To protect the full collection against drive failure, include these folders in the regular system backup tool (such as Windows File History, Time Machine, Borg, Restic or rsync):
 
 | Data | Where it lives | Included in Curio DB backup? |
 |---|---|---|
@@ -30,7 +30,7 @@ To protect your full collection against drive failure, include these folders in 
 | Custom actions & per-library layouts | `<library>.curio/actions.json`, `layout.json` | No; back up with `.curio` folder |
 | Library-local plugins | `<library>.curio/plugins/` | No; back up with `.curio` folder |
 | Global app settings, themes, API tokens, installed plugins | Curio settings and data folders (or `Curio data/` in portable mode) | No; back up separately |
-| Thumbnails and folder covers you chose | `<library>.curio/artwork/` | No; back up with `.curio` folder |
+| Chosen thumbnails and folder covers | `<library>.curio/artwork/` | No; back up with `.curio` folder |
 | Generated thumbnails & previews | `<library>.curio/cache/` | No (regenerable; safe to exclude) |
 
 On a server, see [What to back up](server.md#what-to-back-up). For a library on a phone, see [Android app](android.md#backups). An [offline copy](sharing.md#keep-a-copy-of-a-network-library) of a network library isn't a backup.
@@ -41,7 +41,7 @@ Configure automatic backups per library under **Settings › Backup › Database
 
 - **Back up automatically**: Choose **By hand only** (`0`), **Daily** (`24` hours, default) or **Weekly** (`168` hours). Automatic backups run only when the library has changed since the last backup and wait until startup reconciliation finishes. If a scheduled backup fails, Curio shows the error in Settings and retries after an hour.
 - **Keep backups**: Drag the slider to keep `1` to `50` verified backups of this library (default `10`), or set it to `0` (**All**). Pruning removes only verified backups belonging to this library. Backups from other libraries, pre-migration copies and folders without a manifest are never deleted automatically. Unfinished `.tmp` folders older than `1` hour are cleaned up automatically.
-- **Backup folder**: By default, backups go into `<library>.curio/backups/`. Click **Change** to pick a folder on another drive so a single drive failure does not destroy both your library and its backups. With a custom destination, Curio creates a subfolder named after `<library>.curio` so multiple libraries can share one backup folder. Click **Default location** to return to `<library>.curio/backups/`.
+- **Backup folder**: By default, backups go into `<library>.curio/backups/`. Click **Change** to pick a folder on another drive so a single drive failure does not destroy both the library and its backups. With a custom destination, Curio creates a subfolder named after `<library>.curio` so multiple libraries can share one backup folder. Click **Default location** to return to `<library>.curio/backups/`.
 
 The panel shows the timestamp of the last successful backup, or the error message and time if the last attempt failed.
 
@@ -49,13 +49,13 @@ The panel shows the timestamp of the last successful backup, or the error messag
 
 Manual snapshot and maintenance actions live under **Settings › Backup**:
 
-- **Back up now** (**Database backups**): Runs a verified manual backup in the background and notifies you when done.
+- **Back up now** (**Database backups**): Runs a verified manual backup in the background and notifies when done.
 - **Check integrity** (**Maintenance**): Runs a full SQLite `PRAGMA integrity_check` on the live library database using a pooled read connection so the window stays responsive. Curio also runs `PRAGMA quick_check` every time a library opens and offers to open **Settings › Backup** if it finds problems.
 - **Optimize** (**Maintenance**): Runs SQLite `PRAGMA optimize`, merges full-text search segments, compacts unused space with `VACUUM`, truncates the WAL file, enforces the thumbnail cache limit, cleans stale temporary files and checks for stray files in `files/`. Curio also runs lightweight background maintenance (without `VACUUM`) on the timer configured under **Settings › General › Background work › Maintenance interval** (default `30` minutes).
 
 ## Restore
 
-Click **Restore a backup** under **Settings › Backup › Database backups** to list restorable databases sorted newest first. The list scans your configured backup folder, `<library>.curio/backups/` and `<library>.curio/` (including `pre-migration` and `before-restore` copies). Each row shows the timestamp, kind (**By hand**, **Automatic**, **Before an upgrade**, **Set aside by a restore** or **Older backup**), schema version and size. Verified backups show a checkmark when their manifest matches their file size, and backups from a different library show an **other library** badge.
+Click **Restore a backup** under **Settings › Backup › Database backups** to list restorable databases sorted newest first. The list scans the configured backup folder, `<library>.curio/backups/` and `<library>.curio/` (including `pre-migration` and `before-restore` copies). Each row shows the timestamp, kind (**By hand**, **Automatic**, **Before an upgrade**, **Set aside by a restore** or **Older backup**), schema version and size. Verified backups show a checkmark when their manifest matches their file size, and backups from a different library show an **other library** badge.
 
 Click **Choose file** at the bottom of the list to pick any `.db` file from disk.
 
@@ -92,7 +92,7 @@ Before staging or applying a restore, Curio validates the selected file without 
 - **Valid SQLite and Curio schema**: The file must be a valid SQLite 3 database passing `PRAGMA quick_check`, with schema version `>= 1` and an `assets` table. If a picked file has a `-wal` file beside it, Curio copies the WAL alongside the temporary copy and checkpoints it first so recent writes are not lost.
 - **Older schema versions**: Restoring a backup from an older Curio version is supported. When Curio reopens the restored database, it creates a pre-migration backup and runs forward migrations up to the current schema.
 - **Newer schema versions**: A backup created by a newer Curio version whose schema exceeds what the installed build understands is refused with an error so newer data is never corrupted.
-- **Safety copy before replacement**: Before placing the restored database at `library.db`, Curio moves your current `library.db` (with its `-wal` and `-shm` files) into `<library>.curio/before-restore-<timestamp>/`. If the swap fails, Curio rolls those files back into place. That `before-restore` folder also appears in **Restore a backup** so you can undo a restore.
+- **Safety copy before replacement**: Before placing the restored database at `library.db`, Curio moves the current `library.db` (with its `-wal` and `-shm` files) into `<library>.curio/before-restore-<timestamp>/`. If the swap fails, Curio rolls those files back into place. That `before-restore` folder also appears in **Restore a backup** to undo a restore.
 
 ## Related
 

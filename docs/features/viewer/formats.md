@@ -1,6 +1,6 @@
 # Formats
 
-Curio indexes every file in a library, assigns a format family and selects a decoder or viewer for its extension. You can turn off individual built-in format families in **Settings › Plugins**. Optional plugins can add viewers, thumbnails and metadata extractors, such as for AI generation metadata.
+Curio indexes every file in a library, assigns a format family and selects a decoder or viewer for its extension. Individual built-in format families can be turned off in **Settings › Plugins**. Optional plugins can add viewers, thumbnails and metadata extractors, such as for AI generation metadata.
 
 ## By family
 
@@ -36,7 +36,7 @@ Each built-in format family appears as a toggle in **Settings › Plugins**. Tur
 
 Every indexed file is searchable by name and path, taggable and assignable to folders. Beyond indexing, each asset can use up to four pipelines:
 
-1. **Thumbnails**: Background workers generate thumbnails, prioritizing assets visible on screen. Thumbnail resolution matches your cache setting (320 px, 480 px or 960 px).
+1. **Thumbnails**: Background workers generate thumbnails, prioritizing assets visible on screen. Thumbnail resolution matches the cache setting (320 px, 480 px or 960 px).
 2. **Viewer previews**: Opening a picture shows its cached thumbnail at fitted dimensions first, then swaps in a preview sized in 256 px steps (up to 8192 px). Zooming requests sharper pixels on demand; JPEGs use scaled DCT decoding for speed.
 3. **Playback**: Video and audio play through the WebView's hardware-accelerated media engine. FFmpeg converts unsupported containers or codecs once into a cached playable MP4.
 4. **Metadata extraction**: Built-in extractors read image EXIF and dimensions, video and audio encoding, audio tags (artist, album, title, track, disc, year, genre and composer), font tables, book and comic details and 3D model geometry. Optional plugins supply additional fields.
@@ -65,7 +65,7 @@ Curio's built-in reader opens books, PDFs and comics:
 - **Ebooks** (`epub`, `fb2`, `fbz`, `mobi`, `azw3`, `azw`, `prc`): Cover extraction, bibliographic metadata and paginated or scrolled reading.
 - **Comics** (`cbz`, `cb7`): First-image covers in reading order, two-page spreads, continuous strip and page grids.
 
-`zip`, `7z`, `cbz` and `cb7` archives use their first image in reading order as their thumbnail. Other archives (`rar`, `tar`, `gz`, `tgz`, `xz`) stay indexed and open in your system's default archive app. See [Read books, PDFs and comics](reader.md).
+`zip`, `7z`, `cbz` and `cb7` archives use their first image in reading order as their thumbnail. Other archives (`rar`, `tar`, `gz`, `tgz`, `xz`) stay indexed and open in the system's default archive app. See [Read books, PDFs and comics](reader.md).
 
 ## Text, code & 3D
 
@@ -79,7 +79,7 @@ Saved web links (`.url` and `.webloc`) belong to the **Links** asset type. Link 
 
 When generating thumbnails, Curio checks enabled plugin thumbnailers first, then embedded previews and OS thumbnails (Windows shell cache or macOS Quick Look). It then falls back to built-in decoders, FFmpeg, `pdftoppm` and finally a file-type icon.
 
-Assets without a built-in or plugin viewer show their thumbnail or file-type icon in the viewer stage. Launch them in your system's default app with **Open with default app** (++shift+alt+o++) or by middle-clicking the viewer stage.
+Assets without a built-in or plugin viewer show their thumbnail or file-type icon in the viewer stage. Launch them in the system's default app with **Open with default app** (++shift+alt+o++) or by middle-clicking the viewer stage.
 
 ## Plugins
 

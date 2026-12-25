@@ -1,6 +1,6 @@
 # Recovery
 
-Curio keeps your originals safe and helps you recover from moved drives, external file edits, interrupted disk writes or database errors. Recovery tools are in **Settings › Storage**, **Settings › Backup** and the **Missing & offline** sidebar view.
+Curio keeps originals safe and helps to recover from moved drives, external file edits, interrupted disk writes or database errors. Recovery tools are in **Settings › Storage**, **Settings › Backup** and the **Missing & offline** sidebar view.
 
 ## Missing vs offline
 
@@ -41,10 +41,10 @@ In **Settings › Backup › Maintenance**:
 
 ## Restore
 
-If `library.db` is damaged or you need to roll back a bulk change:
+If `library.db` is damaged or a bulk change has to be rolled back:
 
 1. Open **Settings › Backup › Database backups** and click **Restore a backup**.
 2. Review the available manual, automatic, pre-migration and before-restore snapshots with their dates, schema versions and sizes.
 3. Click **Restore** on a snapshot, or click **Choose file** to pick a backup from another folder.
-4. Confirm the restore. Curio saves a safety copy of your current database before swapping in the backup and restarting.
-5. Run **Rescan** on your Locations and check **Files** in **Settings › Storage** for any orphaned files. See [Back up and restore](../libraries/backup.md).
+4. Confirm the restore. Curio saves a safety copy of the current database before swapping in the backup and restarting.
+5. Run **Rescan** on the Locations and check **Files** in **Settings › Storage** for any orphaned files. See [Back up and restore](../libraries/backup.md).

@@ -1,6 +1,6 @@
 # Features
 
-What Curio does, from filesystem-first storage and browser capture to color browsing, smart folders, viewers, tools, workspace customization and use on your other devices.
+What Curio does, from filesystem-first storage and browser capture to color browsing, smart folders, viewers, tools, workspace customization and use on other devices.
 
 ## Import
 
@@ -106,7 +106,7 @@ What Curio does, from filesystem-first storage and browser capture to color brow
 
     ---
 
-    Dock sidebars and the Inspector where you want them, arrange widgets per screen, customize themes and CSS tokens, rebind keyboard and mouse controls, install plugins and browse every option across all 18 Settings pages.
+    Dock sidebars and the Inspector, arrange widgets per screen, customize themes and CSS tokens, rebind keyboard and mouse controls, install plugins and browse every option across all 18 Settings pages.
 
     [Arrange the window](customize/layout.md) · [Appearance & themes](customize/theme.md) · [Keyboard & mouse](customize/shortcuts.md) · [Install & manage plugins](customize/plugins.md) · [Settings directory](customize/settings.md)
 

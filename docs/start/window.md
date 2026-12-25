@@ -1,6 +1,6 @@
 # Window
 
-Curio's main window is built from rearrangeable **zones** and **widgets**. You can use the default layout as is or dock, collapse and rearrange panels to fit landscape or portrait screens.
+Curio's main window is built from rearrangeable **zones** and **widgets**. Use the default layout as is, or dock, collapse and rearrange panels to fit landscape or portrait screens.
 
 <figure class="curio-shot" markdown>
 ![Curio main window workspace with sidebar, toolbar, filter bar, grid and Inspector](../assets/screenshots/main-window.png)
@@ -25,10 +25,10 @@ flowchart LR
 
 ## Welcome & switcher
 
-When no library is open (on first launch, with `--welcome`, or after removing the current library from your list), Curio shows the **Welcome** screen:
+When no library is open (on first launch, with `--welcome`, or after removing the current library from the list), Curio shows the **Welcome** screen:
 
 - **Create new library**, **Open an existing library** and **Add network library** buttons.
-- Your **recent libraries** list with each library's icon, color, path and online/offline status.
+- The **recent libraries** list with each library's icon, color, path and online/offline status.
 - Drag-and-drop support for opening an existing `.curio` folder or importing files directly onto the window.
 
 Once a library is open, the **Library switcher** sits at the start of the top toolbar. Click it to switch libraries, open another library in a new window, create a library, add one of [another computer](../features/libraries/sharing.md#open-a-library-of-another-computer), change a library's name, icon or color, or remove a library from the list without deleting its folder on disk.
@@ -68,10 +68,10 @@ Switch the sidebar between **Full**, **Compact** (icon rail), **Hidden** and **E
 
 ## Extra windows
 
-Curio opens secondary windows when you want reference material or tools beside your library:
+Curio opens secondary windows for reference material or tools beside the library:
 
 - **Asset windows**: Right-click an asset (or press ++shift+alt+w++) and choose **Open in a window** to keep a reference image, video, book or model open alongside the main grid, with optional **Always on top**.
-- **Built-in tool windows**: **Batch rename**, **Duplicates**, **Downloads** and **Compare** open in focused windows that stay synced with your library.
+- **Built-in tool windows**: **Batch rename**, **Duplicates**, **Downloads** and **Compare** open in focused windows that stay synced with the library.
 - **Plugin windows and views**: Plugins can open standalone windows or register views beside the main grid and Tag Manager.
 - **Settings window** (++ctrl+comma++): Opens in a searchable window covering all 18 [Settings pages](../features/customize/settings.md). Library-scoped pages (**Storage**, **Backup**, **Auto-Import**, **Grouped files** and **Fields**) display the active library's name in their header when multiple libraries exist.
 

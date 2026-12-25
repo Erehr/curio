@@ -1,10 +1,10 @@
 # Grouped files
 
-Related files that belong together can live as **one asset** in Curio. Examples include Live Photos with motion clips, RAW + JPEG camera pairs, `.xmp` or `.aae` sidecars and 3D models with material or buffer files. You can also group AI model weights with previews and metadata, or combine several versions by hand.
+Related files that belong together can live as **one asset** in Curio. Examples include Live Photos with motion clips, RAW + JPEG camera pairs, `.xmp` or `.aae` sidecars and 3D models with material or buffer files. AI model weights can also be grouped with previews and metadata, and several versions combined by hand.
 
 ## Manual grouping
 
-Select two or more assets in the grid, right-click the one you want as primary and choose **Group as one item**:
+Select two or more assets in the grid, right-click the one to use as primary and choose **Group as one item**:
 
 - The primary asset holds the other selected assets as grouped **members**.
 - The primary asset takes on the combined tags, folders, notes, ratings and custom fields that it lacked. Each member keeps its original file on disk and remembers its prior metadata so splitting later restores it.
@@ -12,7 +12,7 @@ Select two or more assets in the grid, right-click the one you want as primary a
 
 ## Stepping
 
-When you open a manually grouped asset in the viewer:
+When a manually grouped asset is opened in the viewer:
 
 - Use the viewer's file switcher (or the Inspector **Files** widget) to step between the primary file and any manually grouped member without leaving the asset.
 - Each member opens in the viewer for its own file type, such as stepping from a finished PNG to a layered PSD or reference sketch.
@@ -47,7 +47,7 @@ Open **Settings › Grouped files** (scoped to the active library):
 
 ## Survey & apply
 
-Changing **RAW + JPEG** or enabling a plugin does not change existing assets until you run grouping:
+Changing **RAW + JPEG** or enabling a plugin does not change existing assets until grouping is run:
 
 1. In **Settings › Grouped files**, click **Check** to preview how many ungrouped files each rule would pair (`+N` badges).
 2. Click **Group existing** (or **Group N files**) to apply active rules across the library. Long runs continue in the background.

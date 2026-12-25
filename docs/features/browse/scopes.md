@@ -15,13 +15,13 @@ Built-in views sit at the top of the **Library** sidebar with live asset counts:
 
 ## Recent & Random
 
-- **Recently used**: Shows assets you recently opened, in the viewer or another program, newest first.
-- **Random**: Displays your library in a shuffled order. Click **Shuffle again** or re-select **Random** for a new order without changing sort settings in other views.
+- **Recently used**: Shows recently opened assets, in the viewer or another program, newest first.
+- **Random**: Displays the library in a shuffled order. Click **Shuffle again** or re-select **Random** for a new order without changing sort settings in other views.
 
 ## Missing & Trash
 
 - **Missing & offline**: Collects assets whose files are unreachable. It separates **Storage offline** (an unplugged drive or disconnected share) from **Missing** (the drive is online, but the file moved or disappeared outside Curio). See [Recover files and library data](../help/storage.md).
-- **Trash**: Lists trashed assets and folder entries so you can **Restore** them or run **Empty trash** permanently. See [File operations and trash](../organize/file-actions.md).
+- **Trash**: Lists trashed assets and folder entries to **Restore** them or remove them permanently with **Empty trash**. See [File operations and trash](../organize/file-actions.md).
 
 ## Trees & tags
 
@@ -33,7 +33,7 @@ Built-in views sit at the top of the **Library** sidebar with live asset counts:
 
 ## History
 
-- **History navigation**: Use the toolbar **Back** (++alt+left++) and **Forward** (++alt+right++) buttons, or your mouse side buttons. Configure side buttons in **Settings › Controls › Mouse side buttons** as *Back / forward*, *Previous / next item* or *Nothing*. When the viewer is open, **Back** returns to the grid before stepping through earlier views.
+- **History navigation**: Use the toolbar **Back** (++alt+left++) and **Forward** (++alt+right++) buttons, or the mouse side buttons. Configure side buttons in **Settings › Controls › Mouse side buttons** as *Back / forward*, *Previous / next item* or *Nothing*. When the viewer is open, **Back** returns to the grid before stepping through earlier views.
 - **Breadcrumbs**: The toolbar breadcrumb shows the path to the active folder, smart folder or location directory. Click any parent segment to jump to that level.
 
 ## Selection

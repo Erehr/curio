@@ -1,6 +1,6 @@
 # Filters
 
-The **Filter bar** (++ctrl+shift+l++) sits above your results with popovers, live counts and reusable filter presets. Clicking an open filter chip closes it again.
+The **Filter bar** (++ctrl+shift+l++) sits above the results with popovers, live counts and reusable filter presets. Clicking an open filter chip closes it again.
 
 ## Color
 
@@ -43,11 +43,11 @@ Indexed custom fields and plugin contributions integrate directly into the **Fil
 
 ## Facet counts
 
-Every filter popover calculates live counts scoped to your current view and other active filters. You see how many assets match each tag, extension, rating, type or field value before clicking. When multiple values are selected, they appear separated by commas on the active chip.
+Every filter popover calculates live counts scoped to the current view and other active filters. They show how many assets match each tag, extension, rating, type or field value before clicking. When multiple values are selected, they appear separated by commas on the active chip.
 
 ## Presets
 
 - **Pin chips**: Pin frequent filter chips (including custom fields) so they stay visible on the **Filter bar** while less used filters remain under **More filters**.
-- **Lock filter**: Click **Lock filter** to keep active filters applied as you switch between folders, locations and smart folders. Click **Unlock filter** to release them.
+- **Lock filter**: Click **Lock filter** to keep active filters applied when switching between folders, locations and smart folders. Click **Unlock filter** to release them.
 - **Clear filters**: Click the clear icon on a chip (or middle-click the chip) to remove one filter, or click **Clear filters** to reset the bar.
 - **Saved filters**: Open **Saved filters** and choose **Save current filters** to store a reusable preset for every window and device on the library, or choose **Save as smart folder** to create a [Smart folder](smart-folders.md).

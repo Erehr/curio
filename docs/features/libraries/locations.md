@@ -1,6 +1,6 @@
 # Locations
 
-A **location** is an existing folder on your computer, external drive or mounted network share that Curio indexes in place. Your files stay where they are on disk while gaining Curio's search, tags, ratings, custom fields, library folders and smart folders.
+A **location** is an existing folder on the computer, an external drive or a mounted network share that Curio indexes in place. Files stay where they are on disk while gaining Curio's search, tags, ratings, custom fields, library folders and smart folders.
 
 ## Add location
 
@@ -11,7 +11,7 @@ Add a location in any of these ways:
 - Open **Settings › Storage › Locations** and click **Add location**.
 - Choose **Add Eagle library as location** from the **Add** menu or **Settings › Storage › Import** to index an Eagle `.library` in place (see [Bring an Eagle library into Curio](../import/eagle.md)).
 
-The location appears under **Locations** in the sidebar with a spinning icon during its first scan. Assets stream into the library in batches as the directory tree is walked so you can browse right away. Thumbnails and metadata extraction follow once the scan completes so directory traversal stays fast.
+The location appears under **Locations** in the sidebar with a spinning icon during its first scan. Assets stream into the library in batches as the directory tree is walked so browsing works right away. Thumbnails and metadata extraction follow once the scan completes so directory traversal stays fast.
 
 !!! note "Locations vs. Uncategorized"
     Assets indexed inside a full location already live in their own disk directory tree, so they are excluded from **Uncategorized**. The **Uncategorized** view lists only managed assets and individually linked files that belong to no Curio folder.
@@ -28,7 +28,7 @@ Every location with subdirectories — including empty folders — shows an expa
 - Use **Show subfolders** and **Show subfolder contents** in the **Display** popover (or grid context menu) to switch between direct files and recursive contents.
 - Right-click a location or any subdirectory inside it and choose **Copy into the library** to bring all assets under that path into managed storage.
 
-When a location has **Full** access, you can also organize its directory tree on disk from Curio:
+When a location has **Full** access, its directory tree can also be organized on disk from Curio:
 
 - **Create, rename and delete folders**: Right-click a location or subdirectory (in the sidebar or subfolder cards) to create a **New folder** / **New subfolder**, **Rename** a folder on disk (preserving all asset IDs, tags and metadata), or **Delete** it to the OS Recycle Bin or Trash.
 - **Move files and subfolders**: Drag assets onto a **Full** location or any of its subdirectories to move files on disk, or drag subdirectories within and between **Full** locations.
@@ -44,12 +44,12 @@ Each location has an access level that controls what Curio may write on disk ins
 |---|---|---|
 | **Read** | `read_only` | Read and index files only. Curio never modifies, rotates, replaces, renames, moves or writes sidecars in this location. |
 | **Edit** *(default)* | `full` | Everything in Read, plus editing file contents in place when asked (rotating pictures, replacing a file, saving video frames, writing `.curio.json` sidecars). Curio never renames or moves files or folders. |
-| **Full** | `organize` | Everything in Edit, plus renaming files on disk (and their grouped companions) when you rename assets in Curio, moving files in and out of the location, and creating, renaming, moving or deleting folders on disk. |
+| **Full** | `organize` | Everything in Edit, plus renaming files on disk (and their grouped companions) when assets are renamed in Curio, moving files in and out of the location, and creating, renaming, moving or deleting folders on disk. |
 
 The library's own managed store (`files/`) is always writable and cannot be restricted to **Read**.
 
 !!! tip "Read-only media hint"
-    If Curio detects that a location sits on read-only media, **Settings › Storage › Locations** shows a `Read-only media` hint recommending **Read** access. The choice stays yours.
+    If Curio detects that a location sits on read-only media, **Settings › Storage › Locations** shows a `Read-only media` hint recommending **Read** access. Any access can still be chosen.
 
 ## Watching & rescans
 
@@ -62,7 +62,7 @@ Unchanged files with matching size and modified time are skipped without hashing
 
 ### Indexed types
 
-Locations index all non-ignored files regardless of extension — including formats from Curio's built-in families, extensions registered by enabled plugins, companion files matching active grouping rules and unknown file types. Files without a preview handler still appear in the library and can be tagged, rated, organized and opened with their default system app. System files, temporary files (such as `.DS_Store`, `Thumbs.db` and hidden dotfiles) and everything in hidden folders (such as `.git`) are skipped. A file you add by hand from a hidden folder stays in the library, and files that appear beside it are still skipped.
+Locations index all non-ignored files regardless of extension — including formats from Curio's built-in families, extensions registered by enabled plugins, companion files matching active grouping rules and unknown file types. Files without a preview handler still appear in the library and can be tagged, rated, organized and opened with their default system app. System files, temporary files (such as `.DS_Store`, `Thumbs.db` and hidden dotfiles) and everything in hidden folders (such as `.git`) are skipped. A file added by hand from a hidden folder stays in the library, and files that appear beside it are still skipped.
 
 ## External drives
 
@@ -78,7 +78,7 @@ Every `30` seconds, Curio checks whether enabled locations went offline or came 
 - **Reconnecting**: When the drive or share becomes readable again, Curio reconciles the location, restores its assets to normal status and resumes watching.
 
 !!! tip "Network folders work best from a local library"
-    Keep your `.curio` library folder on a local SSD and add your NAS or file share as a **location**. Never store the `.curio` library database on a network share for multi-computer use; see [Libraries in multiple windows](windows.md).
+    Keep the `.curio` library folder on a local SSD and add the NAS or file share as a **location**. Never store the `.curio` library database on a network share for multi-computer use; see [Libraries in multiple windows](windows.md).
 
 ## Offline & relocate
 

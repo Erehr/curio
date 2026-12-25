@@ -4,7 +4,7 @@ The companion [**Erehr/curio-plugins**](https://github.com/Erehr/curio-plugins) 
 
 ## Book Metadata (`curio.book-metadata`)
 
-Book Metadata finds details and large covers for EPUB files in online sources, shows them beside the current values and writes what you choose.
+Book Metadata finds details and large covers for EPUB files in online sources, shows them beside the current values and writes the chosen ones.
 
 - **Window & action**: Declares one `windows[]` entry and a `Fetch book metadata` action (`"where": ["item-menu", "toolbar"]`, `"exts": ["epub"]`) that opens it for the selected books.
 - **Network access**: Lists every host in `network[]` and reaches them with `net.request`.

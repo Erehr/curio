@@ -1,6 +1,6 @@
 # Views
 
-Switch layouts and configure captions, columns, sorting and grouping from the **Display** popover in the top toolbar. You can apply display settings globally or override them per folder.
+Switch layouts and configure captions, columns, sorting and grouping from the **Display** popover in the top toolbar. Display settings apply globally and can be overridden per folder.
 
 ## Layouts
 

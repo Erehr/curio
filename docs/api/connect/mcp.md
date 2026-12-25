@@ -1,6 +1,6 @@
 # MCP
 
-Curio includes a built-in **Model Context Protocol (MCP)** server over loopback HTTP. AI assistants (Claude Code, Claude Desktop, IDE agents and custom LLM clients) can search, inspect, tag and organize your local libraries.
+Curio includes a built-in **Model Context Protocol (MCP)** server over loopback HTTP. AI assistants (Claude Code, Claude Desktop, IDE agents and custom LLM clients) can search, inspect, tag and organize local libraries.
 
 ## Setup
 

@@ -115,4 +115,4 @@ For MCP clients, [`tools/list`](connect/mcp.md#toolslist) returns the exact subs
 Curio is in early development and made mainly for its maintainer's own use. Operations, parameters, response fields, events and plugin interfaces can change or be removed in any release; changes that break callers are listed in the release notes.
 
 - **Strict request parameters**: Every operation rejects unknown top-level parameters with `bad_request` so newer client options are never silently ignored. Feature-detect newer parameters with `app.operations`.
-- **Unknown fields**: Responses and event payloads usually change by gaining fields, so ignore fields you don't recognize.
+- **Unknown fields**: Responses and event payloads usually change by gaining fields, so ignore unrecognized fields.

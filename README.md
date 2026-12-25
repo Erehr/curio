@@ -3,7 +3,7 @@
 
 # Curio
 
-**A local-first digital asset manager.**<br>Organize images, video, audio, documents, books, fonts, 3D models, code and web links while your files stay where you expect them.
+**A local-first digital asset manager.**<br>Organize images, video, audio, documents, books, fonts, 3D models, code and web links while files stay where they are expected.
 
 ![License: GNU GPL v3](https://img.shields.io/badge/license-GPL--3.0-3B9160?style=flat-square)
 ![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS%20%7C%20Android-2b2f36?style=flat-square)
@@ -15,7 +15,7 @@
 </div>
 
 > [!WARNING]
-> Curio is in early development and made mainly for personal use. Breaking changes can and will happen in any release: plugins, the API, settings and layouts may change or reset, noted in the release notes. Your library's data is the exception: newer versions always open older libraries and back them up before upgrading them.
+> Curio is in early development and made mainly for personal use. Breaking changes can and will happen in any release: plugins, the API, settings and layouts may change or reset, noted in the release notes. Library data is the exception: newer versions always open older libraries and back them up before upgrading them.
 
 ![The same Curio library on a desktop monitor, in a tablet's browser and in the Android app on a phone](docs/assets/screenshots/hero.png)
 
@@ -23,11 +23,11 @@
 
 ## Data Ownership
 
-Curio runs on a native Rust and SQLite engine with a Tauri 2 desktop window. Your originals remain ordinary files you can browse, edit or back up from any file manager:
+Curio runs on a native Rust and SQLite engine with a Tauri 2 desktop window. Originals remain ordinary files that any file manager can browse, edit or back up:
 
-- **Plain files and folders**: Index existing folders in place as **Locations** (**Read**, **Edit** or **Full** access), or copy assets into managed storage where `files/` mirrors your folder tree with real filenames and hard links.
-- **Local and offline**: No account, telemetry, subscription or cloud service. Everything runs on your own devices.
-- **Open, inspectable metadata**: Library state lives in a standard SQLite database (`library.db`) beside your files, with scheduled backups, integrity checks and export to **JSON**, **CSV** and **`.curio.json` sidecars**.
+- **Plain files and folders**: Index existing folders in place as **Locations** (**Read**, **Edit** or **Full** access), or copy assets into managed storage where `files/` mirrors the folder tree with real filenames and hard links.
+- **Local and offline**: No account, telemetry, subscription or cloud service. Everything runs on local devices.
+- **Open, inspectable metadata**: Library state lives in a standard SQLite database (`library.db`) beside the files, with scheduled backups, integrity checks and export to **JSON**, **CSV** and **`.curio.json` sidecars**.
 - **Built-in portable mode**: Start with `--portable` or place a `Curio data` folder beside the executable to keep settings, plugins and relative-path libraries together on a USB drive.
 - **Eagle migration**: Inspired by [Eagle](https://eagle.cool), with a built-in `.library` importer for folders, tags, ratings, notes, smart folders and files.
 - **Free software under GNU GPL v3**: The application, the JavaScript/TypeScript API client and the starter plugin templates are licensed under the [GNU GPL v3](LICENSE).
@@ -43,10 +43,10 @@ Curio runs on a native Rust and SQLite engine with a Tauri 2 desktop window. You
 - **Transfers and backups**: Copy or move assets between indexed locations, managed storage and other libraries while keeping tags, folders, custom fields and grouped files. Schedule automatic database backups with retention limits and restore.
 
 ### Other Devices & Server
-- **Sharing**: Open a library in a browser on your phone, tablet or another computer, or in Curio on another computer, over your home network or a VPN, with a sign-in for each device. Off by default.
-- **Android app**: Keep libraries on the phone with its photos where they are, open those of your computers, import from folders and other apps' share sheet, and save from a browser with the **Send to Curio** extension.
+- **Sharing**: Open a library in a browser on a phone, tablet or another computer, or in Curio on another computer, over the home network or a VPN, with a sign-in for each device. Off by default.
+- **Android app**: Keep libraries on the phone with its photos where they are, open those of other computers, import from folders and other apps' share sheet, and save from a browser with the **Send to Curio** extension.
 - **Offline copies**: Keep chosen assets, the catalog or a whole library on another computer or phone, and browse, read and edit it without a connection. Edits are sent later, and conflicts are listed instead of overwritten.
-- **Transfers and Auto-Transfer**: Copy or move assets between your devices with tags, folders and fields, each file checked on arrival, or send new photos from the phone to a library on your computer automatically.
+- **Transfers and Auto-Transfer**: Copy or move assets between devices with tags, folders and fields, each file checked on arrival, or send new photos from the phone to a library on a computer automatically.
 - **Server**: Keep libraries on a home server or NAS without a desktop, as a Docker container or a systemd service, with watched folders and daily database backups.
 
 ### Browse, Views & Color
@@ -56,7 +56,7 @@ Curio runs on a native Rust and SQLite engine with a Tauri 2 desktop window. You
 - **Quick views and Pinned**: Jump to **All**, **Favorites**, **Uncategorized**, **Untagged**, **Recently used**, **Random**, **Missing & offline** and **Trash**, or pin folders, smart folders, tags and location folders under **Pinned**.
 
 ### Search, Filters & Smart Folders
-- **Prefix search and query language**: Search names, tags and notes as you type, or write structured queries with `AND`/`OR`/`NOT`, numeric and date ranges, regex (`MATCHES`), list operators (`HAS ALL`, `HAS ANY`, `HAS NONE`), paired field filters (`WITH`), color similarity and `NEAR`/`INSIDE` geographic queries.
+- **Prefix search and query language**: Search names, tags and notes while typing, or write structured queries with `AND`/`OR`/`NOT`, numeric and date ranges, regex (`MATCHES`), list operators (`HAS ALL`, `HAS ANY`, `HAS NONE`), paired field filters (`WITH`), color similarity and `NEAR`/`INSIDE` geographic queries.
 - **Filter bar**: Narrow results by color, tags, folders, shape, dimensions, rating, favorite/explicit flags, file types, extensions, dates, duration, custom fields and plugin filters, with live result counts and saved filter presets.
 - **Smart Folders**: Build rule-based saved queries with nesting, inline query expressions and **Automatic subfolders** grouped by year, month, rating, type, extension, tag or custom field.
 
@@ -78,7 +78,7 @@ Curio runs on a native Rust and SQLite engine with a Tauri 2 desktop window. You
 ### Customizable Workspace
 - **Arrangeable layouts**: Dock, collapse, edge-hover and rearrange zones and widgets per screen (main, folder, tags, viewers) and optionally per library.
 - **Themes and styling**: Seven built-in dark and light theme families (Default, Nord, Catppuccin, Tokyo Night, Gruvbox, Everforest, Solarized), live theme editor, Custom CSS, typography and density controls, Windows 11 Mica/Acrylic materials, shortcut rebinding and notification sounds.
-- **Languages**: Available in **English** (`en`) and **Simplified Chinese** (`zh-CN`, 简体中文), matching your system display language by default or selectable in **Settings › General › Language**.
+- **Languages**: Available in **English** (`en`) and **Simplified Chinese** (`zh-CN`, 简体中文), matching the system display language by default or selectable in **Settings › General › Language**.
 
 ---
 
@@ -89,7 +89,7 @@ Curio runs on a native Rust and SQLite engine with a Tauri 2 desktop window. You
 | ![Curio Spectrum 2D color map arranging photographs by hue and lightness alongside the minimap](docs/assets/screenshots/spectrum.png)<br>**Spectrum color map**: Explore results radially by dominant hue and brightness with a live minimap. | ![Curio built-in image viewer with zoom slider, toolbar controls, filmstrip and live Inspector](docs/assets/screenshots/viewer.png)<br>**Built-in viewer**: Logarithmic zoom, transforms, thumbnail strip and live Inspector metadata. |
 | ![Curio's reader open in the middle of Moby-Dick with reading progress, toolbar and a strip of book covers](docs/assets/screenshots/reader.png)<br>**Built-in reader**: Reflowable EPUB, PDF and comic reader with progress tracking, bookmarks and cover thumbnails. | ![Curio Find duplicates window comparing identical and visually similar image groups side by side](docs/assets/screenshots/duplicates.png)<br>**Find duplicates**: Exact BLAKE3 hashes and perceptual image, cover, video, audio and archive matching with side-by-side comparison and metadata merge. |
 | ![Curio searchable Settings window](docs/assets/screenshots/settings.png)<br>**Searchable Settings**: Application and per-library pages covering storage, fields, plugins, API and MCP. | ![Curio Auto-Import settings with watched folders, options and ordered import rules](docs/assets/screenshots/cutout-auto-import.png)<br>**Auto-Import rules**: Watch local folders with subfolder policies, ignore patterns and ordered condition/action rules. |
-| ![The Android app with a folder's grid, and with a photo open above the strip](docs/assets/screenshots/android-photos.png)<br>**Android app**: Libraries on the phone and on your computers, with photos kept in their folders. | ![Network libraries in Settings: one with a copy of everything, one with the catalog only and one without a copy](docs/assets/screenshots/network-libraries.png)<br>**Network libraries**: Open libraries of another computer or a server, and keep a copy for use offline. |
+| ![The Android app with a folder's grid, and with a photo open above the strip](docs/assets/screenshots/android-photos.png)<br>**Android app**: Libraries on the phone and on other computers, with photos kept in their folders. | ![Network libraries in Settings: one with a copy of everything, one with the catalog only and one without a copy](docs/assets/screenshots/network-libraries.png)<br>**Network libraries**: Open libraries of another computer or a server, and keep a copy for use offline. |
 
 ![Curio seven built-in color themes: Default, Nord, Catppuccin, Tokyo Night, Gruvbox, Everforest and Solarized](docs/assets/screenshots/cutout-themes.png)
 
@@ -110,7 +110,7 @@ Curio runs on a native Rust and SQLite engine with a Tauri 2 desktop window. You
 Download builds from [GitHub Releases](https://github.com/Erehr/curio/releases) or see the [Install guide](https://erehr.github.io/curio/start/install/) for full details:
 
 - **Windows**: Run `Curio_<version>_x64-setup.exe` (no administrator rights required), or extract the portable ZIP and run `Curio.exe`. Both bundle FFmpeg.
-- **Linux (`.deb`)**: `sudo apt install ./Curio_<version>_amd64.deb` (FFmpeg and GStreamer plugins come from your distribution).
+- **Linux (`.deb`)**: `sudo apt install ./Curio_<version>_amd64.deb` (FFmpeg and GStreamer plugins come from the distribution).
 - **Linux (`.rpm`)**: `sudo dnf install ./Curio-<version>-1.x86_64.rpm` (uses system FFmpeg and GStreamer).
 - **Linux (AppImage)**: Make executable (`chmod +x Curio_<version>_amd64.AppImage`) and run. Carries GStreamer plugins and uses system `ffmpeg`.
 - **macOS**: A `.dmg` for Apple Silicon or Intel, macOS 12 Monterey or later with Safari 16.4 or later. Bundles FFmpeg. The app is ad-hoc signed and not notarized: after dragging **Curio.app** into `/Applications`, run `xattr -cr /Applications/Curio.app` once or choose **Open Anyway** in **System Settings › Privacy & Security**.
@@ -120,7 +120,7 @@ Download builds from [GitHub Releases](https://github.com/Erehr/curio/releases) 
 
 ### Settings & Portable Mode
 
-By default, Curio stores application settings and default libraries in your OS user directories:
+By default, Curio stores application settings and default libraries in the OS user directories:
 
 - **Windows**: `%APPDATA%\Curio` (settings, default libraries and app-level plugins)
 - **Linux**: `~/.config/Curio` (settings) and `~/.local/share/Curio` (default libraries and app-level plugins)
@@ -128,7 +128,7 @@ By default, Curio stores application settings and default libraries in your OS u
 
 For a self-contained portable setup (such as a USB drive), launch once with `--portable` or create a `Curio data` folder next to `Curio.exe` (Windows) or the `.AppImage` / binary (Linux). Libraries on the same drive are stored with relative paths so they stay reachable across drive-letter changes. See [Storage](docs/features/libraries/storage.md).
 
-On Android, libraries are in `Documents/Curio` and stay when the app is uninstalled. The server keeps settings and libraries in the folders you give it.
+On Android, libraries are in `Documents/Curio` and stay when the app is uninstalled. The server keeps settings and libraries in the folders it is given.
 
 ---
 

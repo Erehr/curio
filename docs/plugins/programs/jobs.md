@@ -72,7 +72,7 @@ const sub = curio.subscribe({ events: ['job.output', 'job.finished'] }, async (e
 
 ## Progress & cancel
 
-When your plugin runs multi-step work inside a page without `process.run` (for example batch Canvas image conversion), track progress with [`job.start`](../../api/operations/job.md#job-start), [`job.update`](../../api/operations/job.md#job-update) and [`job.finish`](../../api/operations/job.md#job-finish):
+When a plugin runs multi-step work inside a page without `process.run` (for example batch Canvas image conversion), track progress with [`job.start`](../../api/operations/job.md#job-start), [`job.update`](../../api/operations/job.md#job-update) and [`job.finish`](../../api/operations/job.md#job-finish):
 
 ```javascript
 const { job } = await curio.job.start({ title: 'Converting images', total: items.length })
@@ -90,7 +90,7 @@ try {
 
 A page can be closed, reloaded or lose its connection in the middle of this, which leaves the job running with nobody doing it. Give `timeout: 120` to `job.start` to have Curio end it after two minutes without a `job.update`. During steps that take longer, call `job.update({ job })` from a timer.
 
-When a user clicks Cancel on a `process.run` job (or your plugin calls [`job.cancel`](../../api/operations/job.md#job-cancel)), Curio terminates the process and its entire child process tree immediately.
+When a user clicks Cancel on a `process.run` job (or the plugin calls [`job.cancel`](../../api/operations/job.md#job-cancel)), Curio terminates the process and its entire child process tree immediately.
 
 ## Import & cleanup
 

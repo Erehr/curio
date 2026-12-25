@@ -590,10 +590,10 @@ Delete stored values belonging to unindexed file-reading fields (excluding manua
   <span class="curio-badge">MCP: field_prune</span>
 </div>
 
-Permanently delete orphaned plugin fields: every field that a plugin added and no installed plugin declares anymore. The definition goes with all its stored values, including those edited by hand. Fields you created yourself and the fields of installed plugins are never touched, even while a plugin is turned off. To delete only values read from files and keep the definitions, use [`field.cleanup`](#field-cleanup).
+Permanently delete orphaned plugin fields: every field that a plugin added and no installed plugin declares anymore. The definition goes with all its stored values, including those edited by hand. Fields created by hand and the fields of installed plugins are never touched, even while a plugin is turned off. To delete only values read from files and keep the definitions, use [`field.cleanup`](#field-cleanup).
 
 !!! warning "Not reversible"
-    Without `keys`, one call deletes every orphaned field. Call it with `dryRun` first, then pass the keys you reviewed. Installing the plugin again doesn't bring back values edited by hand.
+    Without `keys`, one call deletes every orphaned field. Call it with `dryRun` first, then pass the reviewed keys. Installing the plugin again doesn't bring back values edited by hand.
 
 **Parameters**
 
@@ -622,7 +622,7 @@ Permanently delete orphaned plugin fields: every field that a plugin added and n
       -H "Content-Type: application/json" \
       -d '{"dryRun":true}'
 
-    # then delete what you reviewed
+    # then delete the reviewed fields
     curl -s -X POST http://127.0.0.1:41733/api/v1/field/prune \
       -H "Authorization: Bearer curio_..." \
       -H "Content-Type: application/json" \

@@ -1,17 +1,17 @@
 # Other devices
 
-Open libraries of this computer in a browser on your phone, tablet or another computer, in the [Android app](android.md) or in Curio on another computer. The library stays where it is: the other device shows Curio's own window, reads thumbnails and files as it needs them and sends edits and new files back. Every open window follows a change within a moment, on this computer and on the others.
+Open libraries of this computer in a browser on a phone, tablet or another computer, in the [Android app](android.md) or in Curio on another computer. The library stays where it is: the other device shows Curio's own window, reads thumbnails and files as it needs them and sends edits and new files back. Every open window follows a change within a moment, on this computer and on the others.
 
-Sharing is off until you turn it on. While it is off, Curio listens for nothing.
+Sharing is off until turned on. While it is off, Curio listens for nothing.
 
-To have libraries available while your computer is off, keep them on a home server. See [Server](server.md).
+To have libraries available while this computer is off, keep them on a home server. See [Server](server.md).
 
 ## Turn on sharing
 
 1. Open **Settings › Sharing** and turn on **Share libraries**.
 2. Choose how devices reach this computer:
     - **Home network** lets devices on the same network connect.
-    - **Secure address** is for a VPN service or proxy you run yourself. See [Away from home](#away-from-home).
+    - **Secure address** is for a separate VPN service or proxy. See [Away from home](#away-from-home).
 3. Under **Libraries**, turn on each library devices may open.
 
 <figure class="curio-shot" markdown>
@@ -22,7 +22,7 @@ To have libraries available while your computer is off, keep them on a home serv
 Devices connect only while Curio is running. Turn on **Start with system** to have it start with the computer. With sharing on, closing the last window keeps Curio in the tray or menu bar even when **On close** is set to **Quit**. **Main menu › Quit Curio** ends it.
 
 !!! note "Windows Firewall"
-    The first time **Home network** is turned on, Windows may ask whether Curio may use the network. Allow private networks. If a device can't connect, check that Windows lists your network as private.
+    The first time **Home network** is turned on, Windows may ask whether Curio may use the network. Allow private networks. If a device can't connect, check that Windows lists the network as private.
 
 ## Add a device
 
@@ -37,14 +37,14 @@ To take a device's access away, choose **Remove** beside it. It loses what it ha
 
 ## Open a library of another computer
 
-With Curio on both computers you don't need a browser. The other computer's libraries are in the same list as your own and open in the same windows.
+With Curio on both computers no browser is needed. The other computer's libraries are in the same list as local ones and open in the same windows.
 
 1. On the computer with the library, turn on sharing and choose **Add device** in **Settings › Sharing**.
-2. On your computer choose **Library switcher › Add network library**, or **Add network library** on the Welcome screen.
-3. Type the address shown on the first computer, such as `192.168.1.20`, and choose **Connect**. The port is needed only when it isn't 41735. If you can send yourself the sign-in link, paste it instead and skip the next step.
+2. On the other computer choose **Library switcher › Add network library**, or **Add network library** on the Welcome screen.
+3. Type the address shown on the first computer, such as `192.168.1.20`, and choose **Connect**. The port is needed only when it isn't 41735. If the sign-in link can be sent to this computer, paste it instead and skip the next step.
 4. Compare the fingerprint shown on both computers and type the six-digit code. A different fingerprint means that another computer answered.
 
-All libraries that computer shares join your list, marked with the computer's name. **Settings › Sharing › Network libraries** shows the computers you added. Turn a library off there to leave it out of the list, or remove a computer to sign out of it.
+All libraries that computer shares join the list, marked with the computer's name. **Settings › Sharing › Network libraries** shows the added computers. Turn a library off there to leave it out of the list, or remove a computer to sign out of it.
 
 <figure class="curio-shot" markdown>
 ![Library menu listing a local library and three libraries of Studio PC](../../assets/screenshots/library-switcher.png)
@@ -53,23 +53,23 @@ All libraries that computer shares join your list, marked with the computer's na
 
 Unlike a browser over the home network, Curio always encrypts this connection, and the sign-in doesn't end after 30 days. It works at home, through a VPN and through a **Secure address**, and tries the addresses it knows until one answers.
 
-A window on a network library does what a browser does, listed below, with your own settings, themes and window buttons. You can also:
+A window on a network library does what a browser does, listed below, with its own settings, themes and window buttons. Also possible:
 
-- Drop files and folders on it from your computer, or paste them.
-- Copy or move assets and folders between it and your other libraries, with their tags, folders, notes and fields. See [To and from another computer](transfers.md#to-and-from-another-computer).
+- Drop files and folders on it from this computer, or paste them.
+- Copy or move assets and folders between it and other libraries, with their tags, folders, notes and fields. See [To and from another computer](transfers.md#to-and-from-another-computer).
 - Save the originals of several assets at once with **Download** in their menu.
 - Open assets in windows of their own, and other libraries in windows beside it.
 
-If the other computer can't be reached, the window says so, tries again every few seconds and offers your other libraries. Switching to a library that can't be reached or opened leaves the current one open and says why, unless you [keep a copy](#keep-a-copy-of-a-network-library) of it, which opens instead.
+If the other computer can't be reached, the window says so, tries again every few seconds and offers other libraries. Switching to a library that can't be reached or opened leaves the current one open and says why, unless [a copy](#keep-a-copy-of-a-network-library) of it is kept, which opens instead.
 
 ## Keep a copy of a network library
 
-Curio on your computer and the [Android app](android.md#use-a-library-offline) can keep a copy of a network library, so you can use it on the road or while the other computer is off. Choose what to keep under **Settings › Sharing › Network libraries**, in **Keep a copy on this device** below the library:
+Curio on a computer and the [Android app](android.md#use-a-library-offline) can keep a copy of a network library, for use on the road or while the other computer is off. Choose what to keep under **Settings › Sharing › Network libraries**, in **Keep a copy on this device** below the library:
 
 | | What is kept | Without the other computer |
 |---|---|---|
-| **Off** | Files you opened lately | Nothing |
-| **Catalog only** | The database, all thumbnails and the assets you [keep offline](#keep-offline) | Browsing, searching and viewing details, and opening the files kept |
+| **Off** | Files opened lately | Nothing |
+| **Catalog only** | The database, all thumbnails and the assets [kept offline](#keep-offline) | Browsing, searching and viewing details, and opening the files kept |
 | **Everything** | The same and every original | The same for every asset |
 
 <figure class="curio-shot" markdown>
@@ -77,14 +77,14 @@ Curio on your computer and the [Android app](android.md#use-a-library-offline) c
 <figcaption>Network libraries in Settings › Sharing, each with its own choice of what to keep.</figcaption>
 </figure>
 
-Before a copy is made, Curio shows how much space it takes. **Everything** leaves out files at the library's [locations](locations.md) that aren't in a folder of the library, unless you turn on **Include files at the library's locations**.
+Before a copy is made, Curio shows how much space it takes. **Everything** leaves out files at the library's [locations](locations.md) that aren't in a folder of the library, unless **Include files at the library's locations** is on.
 
 The copy is brought up to date every 20 seconds while a window shows the library, less often for very large libraries, every half hour otherwise, and at once with **Update now**. It follows the other computer in everything: what is deleted there for good is deleted here too. What is in the trash there stays in the trash of the copy.
 
 !!! warning "A copy is not a backup"
-    A copy protects you from losing the other computer or its drive. It doesn't protect you from deleting something by mistake, since the copy follows. Keep [backups](backup.md) as well.
+    A copy protects against losing the other computer or its drive. It doesn't protect against deleting something by mistake, since the copy follows. Keep [backups](backup.md) as well.
 
-While the other computer can't be reached, the window shows the copy and says from when it is. You can browse, search, view, [read](#read-offline) and [edit details](#edit-offline). Everything else has to wait until that computer is back.
+While the other computer can't be reached, the window shows the copy and says from when it is. Browsing, searching, viewing, [reading](#read-offline) and [editing details](#edit-offline) work. Everything else has to wait until that computer is back.
 
 <figure class="curio-shot" markdown>
 ![A network library opened from its copy, with a notice saying when the copy was made and that edits are sent later](../../assets/screenshots/offline-copy.png)
@@ -100,13 +100,13 @@ Right-click assets, a folder or a smart folder and choose **Keep offline** to ha
 - A folder or smart folder is followed: what is added to it later is copied too.
 - A cloud icon on the card shows what is kept, and is dimmed until the files are here.
 
-Choose **Stop keeping offline** to let them go again, or see and remove everything you chose in **Settings › Sharing** under the library.
+Choose **Stop keeping offline** to let them go again, or see and remove everything chosen in **Settings › Sharing** under the library.
 
 A file is copied again when its size or date changes. If a program edits a file without changing either, as some tag editors do when told to keep the date, Curio doesn't notice and the copy keeps the older version.
 
 ### Read offline
 
-Books, comics and PDFs keep your place, bookmarks and [progress](../viewer/reader.md#progress-fields) without the other computer. Once it is back they are combined with what was read elsewhere, without asking:
+Books, comics and PDFs keep the place, bookmarks and [progress](../viewer/reader.md#progress-fields) without the other computer. Once it is back they are combined with what was read elsewhere, without asking:
 
 - The most recent reading decides the place and the progress.
 - Bookmarks set on either side stay, and removed ones stay removed.
@@ -114,24 +114,24 @@ Books, comics and PDFs keep your place, bookmarks and [progress](../viewer/reade
 
 ### Edit offline
 
-Without the other computer you can change names, notes, source links, ratings, **Favorite**, **Explicit** and fields, add and remove tags, and put assets in folders or take them out. The changes show at once and are sent when that computer can be reached again. Moving assets to the trash, adding files and creating folders have to wait.
+Possible without the other computer: changing names, notes, source links, ratings, **Favorite**, **Explicit** and fields, adding and removing tags, and putting assets in folders or taking them out. The changes show at once and are sent when that computer can be reached again. Moving assets to the trash, adding files and creating folders have to wait.
 
-If a value was changed on the other computer as well, yours isn't applied and nothing is overwritten. The same goes when the asset or the folder was deleted there. Curio tells you, and **Settings › Sharing** lists these changes under the library in **Changes not applied**, with both values:
+If a value was changed on the other computer as well, the change made here isn't applied and nothing is overwritten. The same goes when the asset or the folder was deleted there. Curio says so, and **Settings › Sharing** lists these changes under the library in **Changes not applied**, with both values:
 
-- **Use mine** replaces the value in the library with yours.
-- **Keep theirs** forgets your change.
+- **Use mine** replaces the value in the library with the one set here.
+- **Keep theirs** forgets the change made here.
 
-If the library was restored from a backup, or opened by another version of Curio since then, your changes wait until you choose **Send** or **Discard** there.
+If the library was restored from a backup, or opened by another version of Curio since then, the changes wait for **Send** or **Discard** there.
 
 ### Opened files
 
-Files you open from network libraries stay on this computer until **Space for opened files** is full, so they open faster the next time. Then the ones not opened for longest go first. Curio still asks the other computer whether a file has changed. Files kept offline don't count and are never removed this way. The space is 5 GB at first, or 1 GB on a phone.
+Files opened from network libraries stay on this computer until **Space for opened files** is full, so they open faster the next time. Then the ones not opened for longest go first. Curio still asks the other computer whether a file has changed. Files kept offline don't count and are never removed this way. The space is 5 GB at first, or 1 GB on a phone.
 
 ### If the other computer is lost
 
 A copy of **Everything** can be converted to a local library. Choose **Convert** below it in **Settings › Sharing**. Curio shows from when the copy is and how many files haven't been copied.
 
-The new library is in the `Libraries` folder of Curio's data, on a phone [in the app](android.md#keep-a-library-on-the-phone), with its files, folders, tags and thumbnails, and stops following the other computer. As with every library that comes from another computer, auto-import is off and its locations have to be [located](locations.md) here. Plugins stored in the library folder aren't copied. If the other computer turns up again, you have two separate libraries.
+The new library is in the `Libraries` folder of Curio's data, on a phone [in the app](android.md#keep-a-library-on-the-phone), with its files, folders, tags and thumbnails, and stops following the other computer. As with every library that comes from another computer, auto-import is off and its locations have to be [located](locations.md) here. Plugins stored in the library folder aren't copied. If the other computer turns up again, there are two separate libraries.
 
 ## What a device can do
 
@@ -165,7 +165,7 @@ A phone shows the grid or one asset at a time. The button at the start of the to
 | Show or hide a folder's subfolders | Tap its icon or the arrow before it. Its name opens the folder |
 | Select | Hold an asset, then tap others to add or remove them. Slide on without lifting the finger to select everything passed over. The bar at the bottom rates the selection, adds it to tags and folders and has its menu. Pull the bar up to show the Inspector |
 | Change the size of the cards | Pinch the grid, or use **Size** in the **Display** popover. The page grid of a comic or PDF is pinched too |
-| Zoom a picture, or a page of a comic or PDF | Pinch it. A picture is also zoomed by tapping its middle twice, and fits the screen again when you tap it twice anywhere. One finger moves it while it is larger than the screen |
+| Zoom a picture, or a page of a comic or PDF | Pinch it. A picture is also zoomed by tapping its middle twice, and fits the screen again when tapped twice anywhere. One finger moves it while it is larger than the screen |
 | Next or previous asset | Swipe a picture, video or song sideways, or tap its left or right third (on a tablet, its left or right quarter). Zoom a picture out first. With any other asset open, tap **Strip** in the toolbar and choose one below. A phone held sideways also has arrows in the toolbar |
 | Play or pause a video or song | Tap its middle |
 | Reach the rest of a full toolbar | Swipe along it |
@@ -175,7 +175,7 @@ A phone shows the grid or one asset at a time. The button at the start of the to
 | Open the menu of a folder, tag, location, open asset or page | Hold it |
 | Show the options of a tool or plugin on a phone | Tap the button at the start of its bottom bar |
 
-The browser's Back button, or its gesture, closes what is on top: a menu, a tool, the selection, the open asset. Then it goes back through the folders and views you visited, and only then leaves the page. This also works on a computer.
+The browser's Back button, or its gesture, closes what is on top: a menu, a tool, the selection, the open asset. Then it goes back through the visited folders and views, and only then leaves the page. This also works on a computer.
 
 If everything is too large or too small, change **Settings › General › Zoom**. It applies to that browser only.
 
@@ -215,7 +215,7 @@ If the connection is lost, the page keeps what it shows, says that the computer 
 
 ## Security
 
-- Only addresses of a home network, a VPN or this computer itself are answered. Curio opens no port in your router and uses no server on the internet.
+- Only addresses of a home network, a VPN or this computer itself are answered. Curio opens no port in the router and uses no server on the internet.
 - Curio on another computer recognizes this one by a certificate made here when sharing was first turned on, and connects to no other. Restoring Curio's settings folder keeps it. Without it, each computer has to be added again.
 - Every device has a sign-in of its own. Curio keeps only its hash, in `sharing.json` beside its settings, never inside a library.
 - Pages of other sites can't use a device's sign-in, and neither can plugins.
@@ -225,7 +225,7 @@ If the connection is lost, the page keeps what it shows, says that the computer 
 
 Curio can't be reached from the internet by itself, and its port shouldn't be forwarded in a router. Use a VPN or a proxy with a certificate:
 
-- **Tailscale**: run `tailscale serve --bg 41735` on this computer and enter the `https://….ts.net` address it prints as **Secure address**. Only devices of your own Tailscale network can open it.
+- **Tailscale**: run `tailscale serve --bg 41735` on this computer and enter the `https://….ts.net` address it prints as **Secure address**. Only devices of the same Tailscale network can open it.
 - **A reverse proxy on this computer**, such as Caddy or nginx: forward to `127.0.0.1:41735` with WebSockets, and pass `X-Forwarded-Host` and `X-Forwarded-Proto`. Caddy does both without further settings:
 
     ```text
@@ -238,7 +238,7 @@ Curio can't be reached from the internet by itself, and its port shouldn't be fo
 
 ## Troubleshooting
 
-| What you see | What to do |
+| Problem | What to do |
 |---|---|
 | **Can't start** beside **Share libraries** | Another program uses the port. Change **Port** in **Settings › Sharing** |
 | The device's browser can't find the address | Check that both devices are on the same network, that **Home network** is on and that the firewall allows Curio. Guest networks often keep devices apart |

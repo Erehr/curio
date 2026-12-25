@@ -23,9 +23,9 @@ When a process opens `<name>.curio`, it acquires an OS-level lock on the library
 
 | Situation | What happens |
 |---|---|
-| You open a library that another Curio window already holds | The existing window comes to the front; no second window opens |
-| You launch Curio with no arguments while its last library is already open (or minimized to the tray or menu bar) | That existing window comes back to the front |
-| You open a library held by a headless background API process | The background process opens its main window, or hands the library over if an existing window switches to it |
+| A library is opened that another Curio window already holds | The existing window comes to the front; no second window opens |
+| Curio is launched with no arguments while its last library is already open (or minimized to the tray or menu bar) | That existing window comes back to the front |
+| A library is opened that a headless background API process holds | The background process opens its main window, or hands the library over if an existing window switches to it |
 | A Curio process crashes or is force-killed | The operating system releases the library lock automatically so the library opens normally next time |
 
 ## Switch windows
@@ -43,17 +43,17 @@ Open one or more selected assets in a standalone viewer window to inspect or com
 - Middle-click an asset in the grid (default behavior; configurable under **Settings › Controls › Middle click**).
 - Right-click selected assets and choose **Open in a window** (or **Open these in a window** when multiple assets are selected).
 
-Inside an item window, step through every asset you opened together and zoom, rotate or play media independently of the main window. Press ++escape++ or double-click to close it.
+Inside an item window, step through every asset opened together and zoom, rotate or play media independently of the main window. Press ++escape++ or double-click to close it.
 
 ## Tray & background
 
 ### Always on top
 
-Pin any Curio window above other desktop applications with the **Always on top** button in the window title bar or **Main menu › Always on top**. If you hide window chrome buttons under **Settings › General › Window & interface › Window buttons**, **Always on top** stays available in the main menu.
+Pin any Curio window above other desktop applications with the **Always on top** button in the window title bar or **Main menu › Always on top**. If window chrome buttons are hidden under **Settings › General › Window & interface › Window buttons**, **Always on top** stays available in the main menu.
 
 ### Window buttons
 
-Window button placement adapts to your operating system and sidebar layout:
+Window button placement adapts to the operating system and sidebar layout:
 
 - **Windows and Linux**: The minimize, maximize and close buttons sit in a strip above a full-width sidebar on the right edge. When that sidebar is compact or hidden, the buttons sit at the right end of the toolbar instead.
 - **macOS**: Curio draws its own close, minimize and zoom buttons on the left. When a full-width sidebar is on the left and starts with a pinned button row (without merged tabs), the buttons sit at the start of that row. If the left sidebar starts with anything else, Curio places them in a strip above it. When no full-width sidebar sits on the left (hidden, docked right or compact), the buttons sit at the left end of the toolbar.
@@ -82,7 +82,7 @@ Choosing **Main menu › Quit Curio** (++ctrl+q++) or **Tray › Quit Curio** se
 
 ## Network locations
 
-If your media files live on a NAS, SMB share or file server, keep `<name>.curio` on a **local drive** on each computer and add the mounted network share as an indexed [location](locations.md):
+If media files live on a NAS, SMB share or file server, keep `<name>.curio` on a **local drive** on each computer and add the mounted network share as an indexed [location](locations.md):
 
 ```mermaid
 flowchart LR
@@ -102,7 +102,7 @@ To use one library from several devices at once, let one computer or a [server](
 !!! warning "Do not open one `.curio` folder from two computers at the same time"
     Two copies of Curio working on the same `.curio` folder over a network share or sync folder is **unsupported** and risks database corruption. Do not store an active library on a network share (SMB/NFS) or cloud-sync folder (Dropbox, OneDrive, Syncthing or Google Drive) for concurrent access.
 
-Network filesystems have unreliable advisory locking and caching for SQLite WAL mode, and sync tools can create conflicted copies of `library.db` and `library.db-wal`. If Curio detects that a library folder is stored on a network volume, it shows a startup warning advising you to move the library to a local drive.
+Network filesystems have unreliable advisory locking and caching for SQLite WAL mode, and sync tools can create conflicted copies of `library.db` and `library.db-wal`. If Curio detects that a library folder is stored on a network volume, it shows a startup warning that recommends moving the library to a local drive.
 
 To move between two computers with a copy of the folder instead, quit Curio completely on the first computer and let syncing finish before opening the library on the second computer.
 

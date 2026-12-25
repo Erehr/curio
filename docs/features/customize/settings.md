@@ -9,7 +9,7 @@ Open **Settings** with ++ctrl+comma++ or from the **Main menu**. Settings opens 
 
 ## Pages
 
-| Page | Scope | What you configure here |
+| Page | Scope | What it configures |
 |---|---|---|
 | **General** | Application *(and Per library)* | Language (**English**, **Simplified Chinese**), zoom, Windows 11 window material, startup, close behavior, GPU acceleration and this library's indexing, hashing and background workers. |
 | **Notifications** | Application | Sound effects toggle, per-event sound checkboxes, **Test sound** button and **Import notifications** timing (*Always*, *In background*, *Failures only* or *Off*). |
@@ -34,7 +34,7 @@ In a browser on another device, and in the Android app, Settings has only the pa
 
 ## Languages
 
-Curio ships with **English** (`en`) and **Simplified Chinese** (`zh-CN`, 简体中文). By default it matches your system display language and falls back to English; pick a language explicitly under **Settings › General › Language**.
+Curio ships with **English** (`en`) and **Simplified Chinese** (`zh-CN`, 简体中文). By default it matches the system display language and falls back to English; pick a language explicitly under **Settings › General › Language**.
 
 ## Search & reset
 

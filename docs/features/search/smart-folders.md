@@ -7,7 +7,7 @@
 Create a smart folder in one of two ways:
 
 1. Click **+** beside **Smart Folders** in the sidebar, or right-click an existing smart folder and choose **New smart folder** to nest one inside it.
-2. Open **Saved filters** on the **Filter bar** and choose **Save as smart folder** to save your current criteria.
+2. Open **Saved filters** on the **Filter bar** and choose **Save as smart folder** to save the current criteria.
 
 ## Scope & nesting
 
@@ -27,7 +27,7 @@ The rule editor organizes conditions into `AND`-joined rule groups:
 
 - Click **+** or **−** on rows inside a group to add or remove conditions, and set the group to match **all** (`AND`) or **any** (`OR`) of its rows.
 - Use the group header buttons to add or remove sibling groups (joined by `AND`).
-- Curio validates rules live as you edit and displays the matching asset count in the footer. Invalid rules show an inline syntax error.
+- Curio validates rules live during editing and displays the matching asset count in the footer. Invalid rules show an inline syntax error.
 
 ## Automatic subfolders
 
@@ -46,7 +46,7 @@ Any smart folder can expand in the sidebar into live virtual subfolders using **
 
 A smart folder with automatic subfolders holds only assets that fall into one of them. Grouped by **Rating**, it leaves out unrated assets that are neither a favorite nor explicit. To find unrated assets, use the rule `rating = 0` in a smart folder without this grouping.
 
-Virtual subfolders are calculated live when you expand the smart folder in the sidebar. Clicking a bucket filters to assets matching both the smart folder query and that bucket value.
+Virtual subfolders are calculated live when the smart folder is expanded in the sidebar. Clicking a bucket filters to assets matching both the smart folder query and that bucket value.
 
 ## Container folders
 

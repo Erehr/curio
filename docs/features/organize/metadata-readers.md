@@ -1,6 +1,6 @@
 # Metadata
 
-Curio ships with six built-in metadata readers covering photos, fonts, audio tags, audio encoding, video encoding and web shortcuts. Plugin extractors run alongside them in the background metadata queue. Extraction is read-only: Curio never modifies your source files while reading metadata.
+Curio ships with six built-in metadata readers covering photos, fonts, audio tags, audio encoding, video encoding and web shortcuts. Plugin extractors run alongside them in the background metadata queue. Extraction is read-only: Curio never modifies source files while reading metadata.
 
 ## Camera & EXIF
 
@@ -43,7 +43,7 @@ Two authorship fields are extracted from EXIF primary IFDs:
 - `artist` (**Artist**): Read from EXIF `Artist` on images and shared with the audio tag reader (`artist` on audio files).
 - `copyright` (**Copyright**): Read from EXIF `Copyright`.
 
-Curio's built-in EXIF reader does **not** convert embedded IPTC keywords, XMP subjects or Windows photo keywords into Curio tags. Embedded file metadata stays in typed fields, while Curio tags stay an explicit library taxonomy under your control. Plugins that need extra EXIF tags beyond the built-in 12 fields can extract them into their own fields or tags.
+Curio's built-in EXIF reader does **not** convert embedded IPTC keywords, XMP subjects or Windows photo keywords into Curio tags. Embedded file metadata stays in typed fields, while Curio tags stay an explicit library taxonomy under manual control. Plugins that need extra EXIF tags beyond the built-in 12 fields can extract them into their own fields or tags.
 
 ## Audio & video
 
@@ -63,7 +63,7 @@ Three built-in readers extract audio and video metadata:
 
 ## Fonts
 
-The built-in font reader inspects the first face of `ttf`, `otf`, `ttc`, `otc`, `woff`, `woff2` and `dfont` files. To keep indexes lean, Curio enables the most filter-useful font fields by default and leaves the rest off until you enable them in **Settings › Fields**:
+The built-in font reader inspects the first face of `ttf`, `otf`, `ttc`, `otc`, `woff`, `woff2` and `dfont` files. To keep indexes lean, Curio enables the most filter-useful font fields by default and leaves the rest off until they are enabled in **Settings › Fields**:
 
 | Field | Type | Notes |
 |---|---|---|
@@ -94,9 +94,9 @@ See [Register a metadata reader](../../plugins/contributions/extractors.md) to w
 
 ## Indexing & rescan
 
-You do not need to index every field across your whole library to inspect one file:
+Inspecting one file does not need every field indexed across the whole library:
 
-- **Inspect one asset on demand**: Selecting a single asset runs readers for switched-off fields on that file in memory and displays the results in the Inspector, marked **Not indexed**. Nothing is written to the database, and those values are not searchable until you turn the field on.
+- **Inspect one asset on demand**: Selecting a single asset runs readers for switched-off fields on that file in memory and displays the results in the Inspector, marked **Not indexed**. Nothing is written to the database, and those values are not searchable until the field is turned on.
 - **Enable indexing for searches**: Toggle a field on in **Settings › Fields** and choose **Scan now** to backfill existing files, or **Later** to index only new and changed files going forward.
 - **Rescan selected assets**: Right-click selected assets and choose **More › Rescan metadata** to re-run active readers on those files. Manual overrides are preserved.
 - **Rescan a group or field**: In **Settings › Fields**, click **Rescan** on any source card or expanded field row and choose **Missing only** or **Everything**. When a file's modification time changes on disk during a location scan, Curio re-queues metadata extraction automatically.

@@ -1,6 +1,6 @@
 # Tags
 
-Tags describe assets across folder boundaries: subjects, styles, statuses, clients or anything else that cuts across your hierarchy. Tag groups organize tags into named collections with icons, descriptions and inherited colors. A single tag can belong to multiple groups at once.
+Tags describe assets across folder boundaries: subjects, styles, statuses, clients or anything else that cuts across the hierarchy. Tag groups organize tags into named collections with icons, descriptions and inherited colors. A single tag can belong to multiple groups at once.
 
 ## Assign & copy
 
@@ -19,11 +19,11 @@ Copying tags stores the unique tag names for pasting onto other assets in the sa
 
 ## Tag picker
 
-Press ++t++ or ++ctrl+k++ to open the floating tag picker beside the Inspector or selected asset. Changes apply immediately as you check or uncheck rows, and the picker stays open so you can toggle several tags in a row:
+Press ++t++ or ++ctrl+k++ to open the floating tag picker beside the Inspector or selected asset. Changes apply immediately as rows are checked or unchecked, and the picker stays open to toggle several tags in a row:
 
 - **Search and create**: Type to fuzzy-search tag names and tag group names. Closer matches rank first, with ties broken by asset count. If no tag matches exactly, click **Create "&lt;name&gt;"** or press ++enter++ to create it and attach it to the selection.
 - **Sections**: Without a search term, tags appear in collapsible sections: **Starred**, **Recent** (up to 12 per library), each tag group and **Uncategorized** (or **Others**). Right-click any section header to collapse or expand all sections.
-- **Header toggles**: Show or hide the left **Tag groups** pane, the **Starred** section and the **Recent** section. Your choices persist across sessions.
+- **Header toggles**: Show or hide the left **Tag groups** pane, the **Starred** section and the **Recent** section. The choices persist across sessions.
 - **Star inline**: Right-click any tag row in the assignment picker to star or unstar it. When opened from the **Tags** filter on the filter bar, right-clicking a row excludes that tag instead; see [Use filters and presets](../search/filters.md).
 - **Keyboard**: Press ++arrow-up++ and ++arrow-down++ to move through rows, ++enter++ to toggle, ++tab++ to switch focus between the tag list and **Tag groups**, and ++escape++ to close.
 
@@ -34,7 +34,7 @@ Click **All tags** in the Library sidebar or press ++ctrl+6++ to open the Tag Ma
 - **All tags**: Every tag in the library, including unused tags with count `0`.
 - **Uncategorized**: Tags that belong to no tag group.
 - **Starred**: Starred tags that appear at the top of the tag picker with a star icon.
-- **Groups**: Every tag group in your custom order, with its icon, color and member tag count.
+- **Groups**: Every tag group in the custom order, with its icon, color and member tag count.
 
 Double-click any tag in the Tag Manager to filter the grid by that tag, or right-click selected tags and choose **Show items**. Right-click a tag group and choose **Show items** to filter the grid by all tags in that group.
 
@@ -69,8 +69,8 @@ Manage tag groups in the Tag Manager's left pane:
 
 - **Create**: Click **+** beside **Groups**, type a name and press ++enter++.
 - **Order**: Drag any group up or down in **Groups** to reorder it. Group order controls both the sidebar list and which group's color wins when a tag belongs to multiple groups.
-- **Description and inline creation**: Click a group to open it and edit its **Description** beneath the heading (saved when you click away or press ++enter++). Click **+** beside the group title to create a tag inside it.
-- **Group context menu**: Right-click a group to **Show items**, **Rename** (++f2++), **Change icon** (from the Tabler set) or pick a **Color** swatch. You can also **Copy to another library** (copies all assets carrying that group's tags) or **Remove** (++delete++). Removing a group deletes only the group; its tags stay in the library.
+- **Description and inline creation**: Click a group to open it and edit its **Description** beneath the heading (saved on clicking away or pressing ++enter++). Click **+** beside the group title to create a tag inside it.
+- **Group context menu**: Right-click a group to **Show items**, **Rename** (++f2++), **Change icon** (from the Tabler set) or pick a **Color** swatch. The menu also has **Copy to another library** (copies all assets carrying that group's tags) and **Remove** (++delete++). Removing a group deletes only the group; its tags stay in the library.
 
 ## Inherited color
 
@@ -85,4 +85,4 @@ A tag can belong to zero, one or multiple tag groups at the same time:
 | Right-click tag(s) › **Remove from group** (inside a group) | Removes the tag from the current group only |
 | Right-click tag(s) › **Remove from all groups** (outside a group) | Removes the tag from every group |
 
-Everywhere a tag appears (in the Tag Manager, tag picker, sidebar **Tags** list, Inspector chips and List view **Tags** column), it inherits the color of its **first group** according to your Tag Manager group order. Reordering groups updates inherited colors automatically. For automation and scripting, see the [Tag API](../../api/operations/tag.md) and [Tag group API](../../api/operations/tag-group.md).
+Everywhere a tag appears (in the Tag Manager, tag picker, sidebar **Tags** list, Inspector chips and List view **Tags** column), it inherits the color of its **first group** according to the Tag Manager group order. Reordering groups updates inherited colors automatically. For automation and scripting, see the [Tag API](../../api/operations/tag.md) and [Tag group API](../../api/operations/tag-group.md).

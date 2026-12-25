@@ -6,9 +6,9 @@ Open assets inside the main window, pop them out into separate windows or hand t
 
 Open any selected asset in three ways:
 
-- **Open in the current window**: Double-click an asset (default in **Settings › Controls › Double-click**), press ++enter++ or press ++space++ (when **Space** is set to **Toggle viewer**). The asset fills the central stage while keeping your viewer screen's sidebar, toolbar and Inspector layout.
-- **Open in a window**: Middle-click an asset in the grid (default in **Settings › Controls › Middle click**), press ++shift+alt+w++ or choose **Open in a window** from the context menu. Separate windows stay open side by side while you browse in the main window.
-- **Open with default app**: Press ++shift+alt+o++, choose **Open with default app** from the context menu or middle-click the open viewer stage. You can also set **Double-click** or **Middle click** in **Settings › Controls** to open files directly in the default app.
+- **Open in the current window**: Double-click an asset (default in **Settings › Controls › Double-click**), press ++enter++ or press ++space++ (when **Space** is set to **Toggle viewer**). The asset fills the central stage while keeping the viewer screen's sidebar, toolbar and Inspector layout.
+- **Open in a window**: Middle-click an asset in the grid (default in **Settings › Controls › Middle click**), press ++shift+alt+w++ or choose **Open in a window** from the context menu. Separate windows stay open side by side while browsing in the main window.
+- **Open with default app**: Press ++shift+alt+o++, choose **Open with default app** from the context menu or middle-click the open viewer stage. Or set **Double-click** or **Middle click** in **Settings › Controls** to open files directly in the default app.
 
 Some plugins define custom open behavior for specific file types, such as AI model weights opening matching generated images. See [Inspect AI generation metadata](ai.md).
 
@@ -17,18 +17,18 @@ Some plugins define custom open behavior for specific file types, such as AI mod
 
 ## Stepping
 
-While the viewer is open, Curio steps through the exact ordered list shown in your active folder, search, filters and sort order:
+While the viewer is open, Curio steps through the exact ordered list shown in the active folder, search, filters and sort order:
 
-- Use the **Previous item** and **Next item** toolbar arrows to step through assets. The **Position** readout (`3 / 120`) shows your place in the results.
+- Use the **Previous item** and **Next item** toolbar arrows to step through assets. The **Position** readout (`3 / 120`) shows the current place in the results.
 - Press ++left++ / ++right++ (or ++up++ / ++down++) to step to the previous or next asset.
 - Click the left or right quarter of a picture that fits the window. In a comic, PDF or paged book the same click turns the page. On a phone, tap the left or right third, also of a video or song.
-- Stepping updates the library selection so the Inspector reflects the asset you are viewing.
+- Stepping updates the library selection so the Inspector reflects the viewed asset.
 
-Curio preloads the previous asset and the next two assets in the background after you pause on an asset. Stepping past assets cancels pending decodes for skipped files.
+Curio preloads the previous asset and the next two assets in the background after a pause on an asset. Stepping past assets cancels pending decodes for skipped files.
 
 ## Filmstrip
 
-The filmstrip shows a scrollable ribbon of neighboring thumbnails from your current result set so you can jump to another asset without returning to the grid.
+The filmstrip shows a scrollable ribbon of neighboring thumbnails from the current result set to jump to another asset without returning to the grid.
 
 - **Toggle visibility**: Click **Strip** in the viewer toolbar. The filmstrip hides automatically in fullscreen mode (++f11++) and in separate asset windows.
 - **Change position**: Right-click the filmstrip and choose **Left**, **Below** or **Right**, or configure **Settings › Preview › Image viewer › Strip**.
@@ -39,7 +39,7 @@ The filmstrip keeps the active asset centered with the selection border.
 
 ## Grouped files
 
-When you combine multiple assets from one location with **Group as one item**, Curio treats them as one library asset while letting you inspect every file inside the viewer:
+When multiple assets from one location are combined with **Group as one item**, Curio treats them as one library asset while every file can still be inspected inside the viewer:
 
 - The viewer opens on the primary file first, followed by manually grouped files sorted naturally by name.
 - Press ++page-up++ and ++page-down++, or use the **Files** stepper widget (`1 / N`) in the viewer toolbar, to move between files inside the asset.
@@ -61,9 +61,9 @@ For the complete list of keyboard shortcuts, mouse actions and media controls, s
 
 ## Closing
 
-Close the viewer and return to the grid at your current selection in any of these ways:
+Close the viewer and return to the grid at the current selection in any of these ways:
 
 - Press ++escape++ (exits fullscreen first if active, otherwise closes the viewer or separate asset window).
 - Click the **Close** button in the viewer toolbar.
-- Press ++alt+left++ or your mouse's **Back** side button (when set to **Back / forward**): **Back** closes an open viewer before stepping back through view history.
+- Press ++alt+left++ or the mouse's **Back** side button (when set to **Back / forward**): **Back** closes an open viewer before stepping back through view history.
 - Press ++space++ (when **Space** is set to **Toggle viewer**) or release ++space++ (when set to **Hold to preview**).

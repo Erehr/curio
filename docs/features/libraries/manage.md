@@ -6,11 +6,11 @@ A Curio library is a self-contained folder ending in `.curio` that holds its SQL
 
 When Curio opens with no library loaded, the Welcome screen offers three actions:
 
-- **Create new library**: Opens the name dialog, then asks you to choose the parent folder for `<name>.curio`.
+- **Create new library**: Opens the name dialog, then asks for the parent folder for `<name>.curio`.
 - **Open an existing library**: Opens a folder chooser for any `.curio` library folder. Curio checks for `library.db` inside it so ordinary folders are not opened as libraries by mistake.
 - **Add network library**: Opens libraries another computer shares. See [Other devices](sharing.md#open-a-library-of-another-computer).
 
-You can also drop files, folders or an existing `.curio` folder onto the Welcome screen. Dropping a `.curio` folder opens it immediately. Dropping ordinary files or folders creates `My Library.curio` in Curio's default libraries folder and imports them.
+Files, folders or an existing `.curio` folder can also be dropped onto the Welcome screen. Dropping a `.curio` folder opens it immediately. Dropping ordinary files or folders creates `My Library.curio` in Curio's default libraries folder and imports them.
 
 Once a library is open, use the **Library switcher** at the top of the Library sidebar (or press ++ctrl+shift+o++) to switch libraries, create a new one or open an existing folder:
 
@@ -18,16 +18,16 @@ Once a library is open, use the **Library switcher** at the top of the Library s
 |---|---|---|
 | Switch to a library | Click a library in the **Library switcher** or the **Libraries** sidebar section | Opens the library in the current window, or raises its window if it is already open elsewhere |
 | Create a new library | **Library switcher › New library** (or **Welcome › Create new library**) | Prompts for a name and parent folder, creates `<name>.curio` and opens it |
-| Open a library folder | **Library switcher › Open library folder** (or **Welcome › Open an existing library**) | Opens an existing `.curio` folder from anywhere on disk and adds it to your library list |
-| Add a network library | **Library switcher › Add network library** | Adds the libraries [another computer shares](sharing.md#open-a-library-of-another-computer) to your list |
+| Open a library folder | **Library switcher › Open library folder** (or **Welcome › Open an existing library**) | Opens an existing `.curio` folder from anywhere on disk and adds it to the library list |
+| Add a network library | **Library switcher › Add network library** | Adds the libraries [another computer shares](sharing.md#open-a-library-of-another-computer) to the list |
 | Open in a second window | Library row **⋯ › Open in new window** | Launches a separate Curio window on that library while keeping the current window open |
 
 !!! note "Safe library switching"
-    When you switch libraries in the same window, Curio opens the new library before closing the old one. If opening the new library fails, your previous library stays open and active.
+    When switching libraries in the same window, Curio opens the new library before closing the old one. If opening the new library fails, the previous library stays open and active.
 
 ## Appearance
 
-Every library you create or open is added to this computer's known library list. Adding, renaming, reordering, styling or removing a library syncs immediately across all open Curio windows.
+Every created or opened library is added to this computer's known library list. Adding, renaming, reordering, styling or removing a library syncs immediately across all open Curio windows.
 
 - **Reorder libraries**: Drag any library row up or down in the **Library switcher** menu or the **Libraries** sidebar section. Network libraries can stand between this computer's own. On a phone, drag the row by its handle in the menu.
 - **Change icon and color**: Open the library's **⋯** menu (or right-click it in **Libraries**). Choose **Icon** to pick from the Tabler icon catalog, or click a color dot (`None`, `Accent`, `Red`, `Orange`, `Yellow`, `Green`, `Teal`, `Blue`, `Purple`, `Pink`).
@@ -41,7 +41,7 @@ Every library you create or open is added to this computer's known library list.
 Because a `.curio` folder is self-contained, move it like any other folder on disk:
 
 1. Close the library by switching to another library or quitting Curio.
-2. Move the entire `<name>.curio` folder to its new path in your file manager.
+2. Move the entire `<name>.curio` folder to its new path in the file manager.
 3. Open Curio and choose **Library switcher › Open library folder**, or drop the moved `.curio` folder onto the window.
 4. Remove the old entry from the library list with **⋯ › Remove from list**.
 
@@ -52,23 +52,23 @@ When Curio opens the moved library, it updates its internal managed-store path t
 
 ## Disconnected drives
 
-A library on a USB or network drive closes when the drive goes away, and the Welcome screen shows where the library folder should be. Once the drive is back, the library opens again by itself. The same happens when Curio starts before the drive is connected. Curio stops waiting when you open another library or remove this one from the list.
+A library on a USB or network drive closes when the drive goes away, and the Welcome screen shows where the library folder should be. Once the drive is back, the library opens again by itself. The same happens when Curio starts before the drive is connected. Curio stops waiting when another library is opened or this one is removed from the list.
 
-Edits that Curio hadn't saved when the drive went away are lost. Before you eject a drive, switch to another library or quit Curio, as the system can't eject a drive while a library on it is open.
+Edits that Curio hadn't saved when the drive went away are lost. Before ejecting a drive, switch to another library or quit Curio, as the system can't eject a drive while a library on it is open.
 
 ## Forget & reopen
 
 To take a library off the switcher list without touching its files on disk, open its **⋯** menu and choose **Remove from list**. This option is available for closed libraries and for the library open in the current window.
 
 - **Removing the active library**: Curio closes it, removes it from the remembered list and returns the window to the Welcome screen.
-- **Library open in another window**: **Remove from list** is hidden until you close that window.
+- **Library open in another window**: **Remove from list** is hidden until that window is closed.
 - **Files stay intact**: Removing a library from the list never deletes `<name>.curio` or any assets inside it.
 
 To add a forgotten library back, choose **Open library folder** in the Library switcher, click **Open an existing library** on the Welcome screen or drop the `.curio` folder onto the Curio window.
 
 ## Default folder
 
-When you create a library with **New library** or **Create new library**, Curio asks you to pick the parent folder for `<name>.curio`.
+When a library is created with **New library** or **Create new library**, Curio asks for the parent folder for `<name>.curio`.
 
 Curio also creates libraries automatically without asking, such as on a Welcome screen drop or a [`library.create`](../../api/operations/libraries.md) call without a `folder` parameter. Those libraries go in the default `Libraries` folder:
 

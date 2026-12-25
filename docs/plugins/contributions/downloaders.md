@@ -2,7 +2,7 @@
 
 Downloader contributions (`downloaders[]`) integrate directly with Curio's **Downloads** window and persistent download queue. When a URL matches an enabled downloader — or when a user selects a downloader explicitly in **Download with** — Curio tracks it alongside direct downloads with live progress, concurrency limits, cancellation, retries, error logs and automatic import into the user's chosen folder and tags.
 
-Use `downloaders[]` when a plugin downloads files from supported sites (such as `yt-dlp` or `gallery-dl`). Use [`urls[]`](urls.md) only when you want to open a custom interactive window or view before importing.
+Use `downloaders[]` when a plugin downloads files from supported sites (such as `yt-dlp` or `gallery-dl`). Use [`urls[]`](urls.md) only to open a custom interactive window or view before importing.
 
 ## Manifest declaration
 
@@ -130,11 +130,11 @@ The program writes newline-delimited JSON messages to `stdout`:
 
 ## Embedded settings (`settings`)
 
-Set `downloaders[].settings` to an HTML file inside your plugin folder to show settings directly inside the downloader's collapsible card in the **Downloads** window.
+Set `downloaders[].settings` to an HTML file inside the plugin folder to show settings directly inside the downloader's collapsible card in the **Downloads** window.
 
 - Load `/curio/ui/curio.js` and `/curio/ui/curio.css` as in a standard [Settings page](surfaces.md#settings).
 - Persist preferences with `curio.plugin.settings.get()` and `curio.plugin.settings.set(...)` (namespace keys per downloader if one plugin declares several).
-- Curio automatically resizes the embedded card to match your page's content height.
+- Curio automatically resizes the embedded card to match the page's content height.
 
 ## Security
 

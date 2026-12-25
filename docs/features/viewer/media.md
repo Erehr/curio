@@ -15,7 +15,7 @@ Open a video or audio asset in the main stage or a separate window. Click the vi
 - **Fullscreen**: Click the fullscreen button or press ++f11++. In fullscreen video, the transport bar hides and reappears when the pointer moves within 110 px of the bottom edge.
 - **Orientation and frame actions**: Rotate videos in 90° steps (++r++) and mirror horizontally (++h++) on screen without changing the file. Right-clicking a video offers **Set frame as thumbnail**, **Copy this frame** (++alt+c++), **Save frame as image** (++alt+s++, hidden on read-only locations) and **Load subtitles**.
 
-A video's thumbnail is its first frame, so it passes into the playing video without a jump. A video that starts with a blank frame, such as a fade from black, gets a frame from a moment later. Thumbnails you choose and the covers of downloaded videos stay as they are.
+A video's thumbnail is its first frame, so it passes into the playing video without a jump. A video that starts with a blank frame, such as a fade from black, gets a frame from a moment later. Chosen thumbnails and the covers of downloaded videos stay as they are.
 
 ## Behavior
 
@@ -23,10 +23,10 @@ Configure playback options under **Settings › Preview › Video & audio playba
 
 | Setting | Behavior |
 |---|---|
-| **Play on hover** | Hovering over a video or YouTube link card starts muted preview playback after a brief delay (250 ms). Hovering over an audio card shows its waveform, plays audio and lets you click to seek. Card mute and hover-play toggles persist app-wide. In List view, hovering a row's picture plays it the same way, without the buttons, once **Size** is at its middle or above. |
+| **Play on hover** | Hovering over a video or YouTube link card starts muted preview playback after a brief delay (250 ms). Hovering over an audio card shows its waveform, plays audio and seeks on click. Card mute and hover-play toggles persist app-wide. In List view, hovering a row's picture plays it the same way, without the buttons, once **Size** is at its middle or above. |
 | **Scrubbing** | Shown when **Play on hover** is enabled. **Progress bar** (default) scrubs only when clicking or dragging the bottom progress bar; **Cursor** scrubs horizontally as the pointer moves across the card. |
 | **Autoplay** | Starts video playback as soon as a video opens (enabled by default). |
-| **Resume playback** | Saves your playback position for the last 200 assets when you pause, step away or close the viewer. Stopping in the first 10 seconds or the last 3 clears it, so skimming through videos saves nothing. |
+| **Resume playback** | Saves the playback position for the last 200 assets on pausing, stepping away or closing the viewer. Stopping in the first 10 seconds or the last 3 clears it, so skimming through videos saves nothing. |
 
 ## Subtitles
 
@@ -38,7 +38,7 @@ The video player supports `.srt` (SubRip) and `.vtt` (WebVTT) subtitles:
 
 ## Audio
 
-When you open an audio file (`mp3`, `wav`, `flac`, `ogg`, `oga`, `opus`, `aac`, `m4a`, `aiff`, `aif`, `wma`):
+When an audio file (`mp3`, `wav`, `flac`, `ogg`, `oga`, `opus`, `aac`, `m4a`, `aiff`, `aif`, `wma`) opens:
 
 - **Cover art**: Curio shows embedded artwork stored in the file (with FFmpeg as fallback), or a sibling image named `cover`, `folder`, `front` or `albumart`. Otherwise it displays a music icon.
 - **Waveform timeline**: FFmpeg computes and caches a peak waveform once per file. Both the player transport bar and grid hover previews use this waveform as a seek bar.
@@ -58,7 +58,7 @@ Curio searches for FFmpeg in this order:
 1. Custom path set for `ffmpeg` in **Settings › Plugins › Tools**.
 2. `ffmpeg` and `ffprobe` in Curio's FFmpeg plugin folder (`%APPDATA%\Curio\plugins\ffmpeg` on Windows, `~/Library/Application Support/Curio/plugins/ffmpeg` on macOS, `~/.local/share/Curio/plugins/ffmpeg` on Linux) or the `CURIO_FFMPEG_DIR` environment variable.
 3. The bundled FFmpeg (`resources/ffmpeg/` on Windows, `Contents/Resources/resources/ffmpeg/` on macOS).
-4. Your system `PATH`.
+4. The system `PATH`.
 5. Package-manager install directories (WinGet, Scoop and Chocolatey on Windows; Homebrew, `/usr/bin` and `~/.local/bin` on macOS and Linux).
 
 Verify which FFmpeg binary Curio uses on the **Video** entry in **Settings › Plugins**.
@@ -70,7 +70,7 @@ Verify which FFmpeg binary Curio uses on the **Video** entry in **Settings › P
 
 - **Windows**: Curio bundles `ffmpeg.exe` and `ffprobe.exe` in `resources/ffmpeg/`, and WebView2 handles native hardware decoding. No extra packages are required.
 - **macOS**: Ad-hoc signed macOS builds (macOS 12 Monterey or later, Apple Silicon and Intel) bundle `ffmpeg` and `ffprobe`, and WebKit handles native playback.
-- **Linux**: Curio uses the system `ffmpeg` package for thumbnails, metadata, waveforms and playable copies, and WebKitGTK uses GStreamer for playback. If a video fails to play, install your distribution's GStreamer plugins (`gst-plugins-good`, `gst-plugins-bad`, `gst-plugins-ugly` and `gst-libav` or hardware VA-API packages).
+- **Linux**: Curio uses the system `ffmpeg` package for thumbnails, metadata, waveforms and playable copies, and WebKitGTK uses GStreamer for playback. If a video fails to play, install the distribution's GStreamer plugins (`gst-plugins-good`, `gst-plugins-bad`, `gst-plugins-ugly` and `gst-libav` or hardware VA-API packages).
 - **Browsers on other devices**: The computer or server with the library converts what the browser can't play.
 - **Android**: The app plays what the phone can play and converts nothing itself. See [Videos and HEIC photos](../libraries/android.md#videos-and-heic-photos).
-- **Without FFmpeg**: Media files still index and play directly when the WebView supports their codecs, but thumbnails, durations, waveforms and cached playable copies cannot be generated. Those assets stay queued and generate thumbnails and durations automatically the next time you open the library with FFmpeg present.
+- **Without FFmpeg**: Media files still index and play directly when the WebView supports their codecs, but thumbnails, durations, waveforms and cached playable copies cannot be generated. Those assets stay queued and generate thumbnails and durations automatically the next time the library is opened with FFmpeg present.

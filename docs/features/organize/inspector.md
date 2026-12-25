@@ -1,6 +1,6 @@
 # Inspector
 
-The Inspector shows details and editors for the current selection, or a summary of the current view when nothing is selected. Every section in the Inspector is an independent widget that you can collapse, reorder, duplicate or hide from **Edit layout** (see [Arrange the window](../customize/layout.md)). Press ++ctrl+alt+b++ to cycle the Inspector between full, compact and hidden, or press ++tab++ to toggle both sidebars.
+The Inspector shows details and editors for the current selection, or a summary of the current view when nothing is selected. Every section in the Inspector is an independent widget to collapse, reorder, duplicate or hide from **Edit layout** (see [Arrange the window](../customize/layout.md)). Press ++ctrl+alt+b++ to cycle the Inspector between full, compact and hidden, or press ++tab++ to toggle both sidebars.
 
 ## Selection modes
 
@@ -19,7 +19,7 @@ Widgets that do not apply to the current selection hide automatically instead of
 In the default Inspector layout, the primary editable fields sit directly under the preview and color palette:
 
 - **Name** (single selection): Edits the asset's display name while keeping its file extension attached. Press ++f2++ with one asset selected to focus this box, then click away or press ++enter++ to save. Clearing the box restores the previous name.
-- **Notes** (single or multiple): Multi-line text box saved when you click away. When selected assets have different notes, the placeholder reads *"Different notes; typing sets them for all"* and leaves existing notes untouched unless you type a new value.
+- **Notes** (single or multiple): Multi-line text box saved on clicking away. When selected assets have different notes, the placeholder reads *"Different notes; typing sets them for all"* and leaves existing notes untouched unless a new value is typed.
 - **URL** (single or multiple): Source web address, with an **Open in browser** button whenever a URL is set. Click away or press ++enter++ to save. When selected assets have different URLs, the placeholder reads *"multiple URLs"* and leaves existing values untouched until edited.
 - **Rating** (single or multiple): Sits below **URL** and above **Tags** in a single row with no heading and three controls:
     - **Stars (1 to 5)**: Click a star to set the rating, or click the active star on a single asset to clear it to unrated (`0`). On a multi-selection, stars display only when every selected asset shares the same rating. Press ++0++ through ++5++ to rate the selection from the grid.
@@ -31,11 +31,11 @@ In the default Inspector layout, the primary editable fields sit directly under 
 - **Tags**: Shows all tags on one asset, or tags shared by **all** selected assets. Click **+** (or press ++t++ / ++ctrl+k++) to open the tag picker. Click a chip to filter by that tag, or middle-click or click its remove button to remove it. Right-click a chip to **Rename tag** (globally), **Copy tag**, **Paste tags** or **Remove**. Right-click the **Tags** heading to **Copy tags**, **Paste tags** or **Remove all tags**.
 - **Folders**: Shows every folder containing the asset (or containing **all** selected assets). Click **+** (or press ++f++ / ++ctrl+shift+d++) to open the folder picker. Click a folder chip to open that folder. Middle-click a chip or click its remove button to remove the selection from that folder without deleting the asset.
 - **Custom and plugin fields**: Visible custom fields appear at the bottom of **Properties**, and any field can be placed as its own widget in **Edit layout**. Plugin and built-in reader widgets render populated fields as type-aware editors or read-only rows:
-    - Read-only field rows are informational; linked values (such as book identifiers or URLs) open in your browser when clicked.
+    - Read-only field rows are informational; linked values (such as book identifiers or URLs) open in the browser when clicked.
     - Chip fields (such as **Genres** or **Trigger words**) click to filter the library by that value.
     - Multi-value read-only fields and paired fields (such as LoRAs with strengths or a series with its number) display each value on its own row with its paired value.
     - Long text, code and JSON fields open in a vertically resizable box with a **Copy** button.
-    - When you edit a file-backed field by hand, a pencil-check button appears beside its label. Click it to **Restore file value** so metadata readers fill it again.
+    - When a file-backed field is edited by hand, a pencil-check button appears beside its label. Click it to **Restore file value** so metadata readers fill it again.
     - Fields switched off in **Settings › Fields** still show values read on demand from the file in read-only mode, marked **Not indexed**.
 
 ## Properties
@@ -64,8 +64,8 @@ Each property is also available as a standalone single-row widget in **Edit layo
 
 ## File & parts
 
-- **File & location** (single selection, collapsed by default; add it from **Edit layout** if hidden): Shows **Status** (**Available**, **Storage offline** or **Missing**) and **Storage** (**Copied into the library** or **Linked in &lt;location&gt; · &lt;access&gt;**). Also shows the full path on disk and the first 16 characters of its `BLAKE3` content hash when hashed. Action buttons let you **Show in file manager**, **Copy path** or **Relink** (when offline or missing).
-- **Files** (shown for grouped assets): Lists the primary file first, then each member with its role (`metadata`, `preview`, `buffers`, `materials` or a plugin-defined role) and size, plus the combined **Total** size. For each member you can **Open**, **Show in file manager**, **Detach** (turns it into a standalone asset) or **Forget** (for missing or offline members). You can also drag a member row out of Curio to another app, or click **Split** to separate all members into individual assets. See [Keep related files in one asset](grouped-files.md).
+- **File & location** (single selection, collapsed by default; add it from **Edit layout** if hidden): Shows **Status** (**Available**, **Storage offline** or **Missing**) and **Storage** (**Copied into the library** or **Linked in &lt;location&gt; · &lt;access&gt;**). Also shows the full path on disk and the first 16 characters of its `BLAKE3` content hash when hashed. Action buttons: **Show in file manager**, **Copy path** or **Relink** (when offline or missing).
+- **Files** (shown for grouped assets): Lists the primary file first, then each member with its role (`metadata`, `preview`, `buffers`, `materials` or a plugin-defined role) and size, plus the combined **Total** size. For each member, choose **Open**, **Show in file manager**, **Detach** (turns it into a standalone asset) or **Forget** (for missing or offline members). Or drag a member row out of Curio to another app, or click **Split** to separate all members into individual assets. See [Keep related files in one asset](grouped-files.md).
 
 ## Bulk & export
 

@@ -27,9 +27,9 @@ The URL stays valid for the item even if its file moves between managed folders.
 
 ## Companions
 
-For extensions declared in your plugin's `formats[]`, Curio resolves sibling and grouped files relative to the `item.fileUrl` path (up to 3 subdirectories deep, excluding hidden files and folders):
+For extensions declared in the plugin's `formats[]`, Curio resolves sibling and grouped files relative to the `item.fileUrl` path (up to 3 subdirectories deep, excluding hidden files and folders):
 
-- **Allowed files**: Images, `.mtl`, `.bin`, GPU texture formats (`tga`, `dds`, `ktx`, `ktx2`, `hdr`, `exr`), any extension declared by your plugin and any file grouped into the item by companion rules.
+- **Allowed files**: Images, `.mtl`, `.bin`, GPU texture formats (`tga`, `dds`, `ktx`, `ktx2`, `hdr`, `exr`), any extension declared by the plugin and any file grouped into the item by companion rules.
 - **Relative loader support**: Standard loaders such as Three.js `OBJLoader` + `MTLLoader` or `GLTFLoader` can fetch external `.mtl`, `.bin` and texture maps with no custom URL rewriting.
 
 ## Previews

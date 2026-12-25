@@ -1,6 +1,6 @@
 # Android app
 
-Keep a library on an Android phone or tablet, with its photos where they are, open the libraries of your computers, and read them without a connection. For those the app needs Curio on a computer, or [Server](server.md), with sharing turned on.
+Keep a library on an Android phone or tablet, with its photos where they are, open the libraries of other computers, and read them without a connection. For those the app needs Curio on a computer, or [Server](server.md), with sharing turned on.
 
 <figure class="curio-shot curio-shot--clear" markdown>
 ![The Android app with a folder's grid, and with a photo open above the strip](../../assets/screenshots/android-photos.png)
@@ -21,7 +21,7 @@ The app needs Android 10 or later on an arm64 phone.
 1. Download `Curio-<version>-android-arm64.apk` from [**GitHub Releases**](https://github.com/Erehr/curio/releases) on the phone and open it.
 2. Allow the browser or file manager to install apps when Android asks.
 
-To update, open a newer APK. Your libraries, computers, settings and files still waiting to be sent stay. Curio doesn't check for updates.
+To update, open a newer APK. Libraries, computers, settings and files still waiting to be sent stay. Curio doesn't check for updates.
 
 ### Permissions
 
@@ -29,15 +29,15 @@ Android asks when something first needs a permission. To allow one later, open A
 
 | Android asks for | When | Without it |
 |---|---|---|
-| Access to all files | You create or open a library on the phone, use Auto-Import or choose **All files** for a location | None of these work |
-| Photos and videos | You choose **Photos and videos, read-only** for a location | Curio can't show the photos |
-| Nearby devices, on Android 17 and later | You add a computer | Curio can't reach computers on your network |
-| Camera | You choose **Scan QR code** | Type the address and the code instead |
-| Notifications | You share files with Curio or turn on **Enable API** | Curio works, but Android doesn't show what was added |
+| Access to all files | Creating or opening a library on the phone, using Auto-Import or choosing **All files** for a location | None of these work |
+| Photos and videos | Choosing **Photos and videos, read-only** for a location | Curio can't show the photos |
+| Nearby devices, on Android 17 and later | Adding a computer | Curio can't reach computers on the network |
+| Camera | Choosing **Scan QR code** | Type the address and the code instead |
+| Notifications | Sharing files with Curio or turning on **Enable API** | Curio works, but Android doesn't show what was added |
 
 ## Keep a library on the phone
 
-Choose **New library** and its name. The library is a folder like one of a computer's, `Documents/Curio/<name>.curio`, unless you choose another folder on the phone or a memory card. Android asks for access to all files.
+Choose **New library** and its name. The library is a folder like one of a computer's, `Documents/Curio/<name>.curio`, unless another folder on the phone or a memory card is chosen. Android asks for access to all files.
 
 The library and its backups stay when Curio is uninstalled, and the folder can be copied to a computer. Thumbnails are kept in the app and made again when needed. After installing Curio again, or to open a library copied from a computer, choose **Open library folder**.
 
@@ -65,7 +65,7 @@ The first time, choose the access:
 
 With access to selected photos only, Curio shows just those. **Settings › Storage** sets the access for each location and asks for access to all files when it is needed.
 
-Curio picks up photos taken, edited, renamed, moved or deleted in other apps while it is open and when it starts. If you revoke the permission, the location goes offline. Its assets keep their tags and folders until access is granted again.
+Curio picks up photos taken, edited, renamed, moved or deleted in other apps while it is open and when it starts. If the permission is revoked, the location goes offline. Its assets keep their tags and folders until access is granted again.
 
 ### Import new files automatically
 
@@ -75,13 +75,13 @@ Curio checks the folders while the app is [open or kept running](#in-the-backgro
 
 ### Videos and HEIC photos
 
-Android's own decoders draw thumbnails and read lengths, sizes and encodings, so videos and photos have what they have on a computer. Photos in HEIC open sharp and can be zoomed. If you kept a library on the phone before the app could do this, the missing thumbnails are made while the app is open.
+Android's own decoders draw thumbnails and read lengths, sizes and encodings, so videos and photos have what they have on a computer. Photos in HEIC open sharp and can be zoomed. If a library was on the phone before the app could do this, the missing thumbnails are made while the app is open.
 
 What the phone itself can't decode has a file icon instead of a thumbnail, such as `wmv` and `flv` videos on most phones and `exr` and `jxl` pictures. So do 3D models and fonts. Curio on the phone doesn't convert videos. One the player can't show says so, and **Download** saves it where another app can open it.
 
 ### Deleting photos
 
-**Delete** puts an asset in the library's trash. A photo in a location stays on the phone until you delete it there permanently or empty the trash:
+**Delete** puts an asset in the library's trash. A photo in a location stays on the phone until it is deleted there permanently or the trash is emptied:
 
 - With **Full** access to the location, the photo moves to Android's trash for 30 days, where the gallery shows it. A photo restored there returns to the library as a new asset.
 - In other locations, only the asset is removed. The photo is kept.
@@ -89,25 +89,25 @@ What the phone itself can't decode has a file icon instead of a thumbnail, such 
 
 ### Backups
 
-**Settings › Backup** backs up the library's database, with tags, folders and notes, but not files. Automatic ones are made while Curio is open or kept running. Backups are kept inside the library until you choose another **Backup folder** on the phone.
+**Settings › Backup** backs up the library's database, with tags, folders and notes, but not files. Automatic ones are made while Curio is open or kept running. Backups are kept inside the library until another **Backup folder** on the phone is chosen.
 
 ## Add a computer
 
 1. On the computer turn on sharing and choose **Add device** in **Settings › Sharing**. See [Other devices](sharing.md#add-a-device).
 2. In the app choose **Add network library**, then **Scan QR code** and point the camera at the code on the computer. Or type the address shown there, compare the fingerprint and type the six-digit code.
 
-You can also open the sign-in link in the phone's browser and choose **Use the Curio app** there, or share the link with Curio from another app. The app then shows the address and waits for you to choose **Connect**.
+Or open the sign-in link in the phone's browser and choose **Use the Curio app** there, or share the link with Curio from another app. The app then shows the address and waits for **Connect**.
 
-On Android 17 and later, Android asks whether Curio may find and connect to nearby devices, which means the computers on your network. If you refused, choose **Open Android's settings** in the app and allow **Nearby devices** under **Permissions**.
+On Android 17 and later, Android asks whether Curio may find and connect to nearby devices, which means the computers on the network. If that was refused, choose **Open Android's settings** in the app and allow **Nearby devices** under **Permissions**.
 
-The app starts with the library you used last. If it can't be opened, choose **Try again** or **Choose another library**.
+The app starts with the library used last. If it can't be opened, choose **Try again** or **Choose another library**.
 
 <figure class="curio-shot curio-shot--clear" markdown>
 ![The Android app's list of local and network libraries, and the sidebar of a network library](../../assets/screenshots/android-libraries.png)
 <figcaption>Local and network libraries in the app, and the sidebar of a network library.</figcaption>
 </figure>
 
-**Settings › Sharing** in the app lists the computers you added. Remove one there to sign out of it.
+**Settings › Sharing** in the app lists the added computers. Remove one there to sign out of it.
 
 ## Use a library offline
 
@@ -126,7 +126,7 @@ Without the computer the app opens the library from its copy, also right after i
 On the phone:
 
 - **Copies are fetched and kept up to date, and changes made offline are sent, only while the app is open.** For a large copy, leave the app open until it is done.
-- **Mobile data isn't used for copies** unless you turn on **Settings › Sharing › Use mobile data for offline copies and Auto-Transfer**. A Wi-Fi network marked as metered in Android counts as mobile data. Changes made offline and transfers you start yourself always use it.
+- **Mobile data isn't used for copies** unless **Settings › Sharing › Use mobile data for offline copies and Auto-Transfer** is on. A Wi-Fi network marked as metered in Android counts as mobile data. Changes made offline and transfers started by hand always use it.
 - Copies are in the app's own storage, which Android doesn't clear by itself and doesn't back up. Uninstalling the app or clearing its storage deletes them. Clearing only its cache doesn't.
 - Copying stops while the phone has less than 256 MB of free space.
 - Removing a computer in **Settings › Sharing** deletes the copies of its libraries.
@@ -134,13 +134,13 @@ On the phone:
 
 ## Copy and move to another library
 
-Select assets and choose **Copy to another library** or **Move to another library** in the menu of the bar at the bottom. For a folder, hold it. The list has the libraries on the phone and those of every computer you added. It works as [on a computer](transfers.md#to-and-from-another-computer).
+Select assets and choose **Copy to another library** or **Move to another library** in the menu of the bar at the bottom. For a folder, hold it. The list has the libraries on the phone and those of every added computer. It works as [on a computer](transfers.md#to-and-from-another-computer).
 
 A move removes the original once the transfer is verified. With **Full** access to its location, the photo moves to Android's trash for 30 days. In other locations, only the asset is removed and the photo is kept.
 
 ### Transfer new photos automatically
 
-**Settings › Auto-Transfer** sends new photos to a library on your computer while the app is open. See [Photos from the phone](auto-transfer.md#photos-from-the-phone).
+**Settings › Auto-Transfer** sends new photos to a library on a computer while the app is open. See [Photos from the phone](auto-transfer.md#photos-from-the-phone).
 
 ## Send files from other apps
 
@@ -166,19 +166,19 @@ Browsers that take extensions on Android, such as Quetta, can use [Send to Curio
 2. Install the extension in the browser, open its options and choose **Connect**.
 3. Tap the notification with the extension's code. Curio asks whether it may connect.
 
-Curio then keeps running while you use other apps, for which Android shows a notification. If Android still ends it, open Curio again. Some phones have a battery setting that lets an app run without limits.
+Curio then keeps running behind other apps, for which Android shows a notification. If Android still ends it, open Curio again. Some phones have a battery setting that lets an app run without limits.
 
 It saves to the libraries on the phone. The API is the [same as on a computer](../../api/connect/http.md#other-devices), for other programs on the phone too. To save to a computer's library, choose **Share** in the browser, then **Curio**, or let [Auto-Transfer](auto-transfer.md) move new assets there.
 
 ## In the background
 
-Android stops an app soon after you leave it. What Curio was doing then stops after the file it is at and goes on where it was when you open the app again. With **Settings › API › Enable API** on, Curio keeps running and does more:
+Android stops an app soon after it leaves the screen. What Curio was doing then stops after the file it is at and goes on where it was when the app is opened again. With **Settings › API › Enable API** on, Curio keeps running and does more:
 
-| | After you leave the app | With the API on |
+| | After leaving the app | With the API on |
 |---|---|---|
 | Files shared from other apps | Added or sent, also after the app was closed | The same |
-| Imports into libraries on the phone, downloads, scans, thumbnails, Auto-Import, and copies or moves you started | Go on when you open the app | Go on |
-| Auto-Transfer, offline copies and sending changes made offline | Go on when you open the app | Go on when you open the app |
+| Imports into libraries on the phone, downloads, scans, thumbnails, Auto-Import, and copies or moves started by hand | Go on when the app is opened | Go on |
+| Auto-Transfer, offline copies and sending changes made offline | Go on when the app is opened | Go on when the app is opened |
 
 ## Notifications
 
@@ -193,4 +193,4 @@ While Curio isn't on the screen, Android shows what was added or couldn't be: fi
 - A computer's library that isn't [kept on the phone](#use-a-library-offline) can't be opened without a connection to it.
 - Videos in formats the phone can't play aren't converted, as they are on a computer.
 - **Download** saves originals in the phone's **Downloads** folder.
-- **Import files** in the app takes files, not whole folders, and sends them only while the app is open. What you share from another app goes on without it.
+- **Import files** in the app takes files, not whole folders, and sends them only while the app is open. What is shared from another app goes on without it.

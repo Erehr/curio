@@ -1,6 +1,6 @@
 # Fonts
 
-Curio includes built-in font inspection, script-aware thumbnails, a live specimen viewer with variable-axis controls, a List **Font sample** column and searchable typographic fields. **Fonts** is enabled by default in **Settings › Plugins**. Turning it off keeps font files in your library as plain files without font thumbnails, fields or the Font viewer.
+Curio includes built-in font inspection, script-aware thumbnails, a live specimen viewer with variable-axis controls, a List **Font sample** column and searchable typographic fields. **Fonts** is enabled by default in **Settings › Plugins**. Turning it off keeps font files in the library as plain files without font thumbnails, fields or the Font viewer.
 
 ## Font files
 
@@ -15,8 +15,8 @@ Curio parses only the required OpenType and TrueType tables from disk without lo
 
 Legacy PostScript Type 1 (`.pfb`, `.pfa`), Windows bitmap fonts (`.fon`, `.fnt`), Embedded OpenType (`.eot`) and SVG fonts are not rendered because the WebView cannot load them.
 
-!!! tip "Browse your installed system fonts without copying them"
-    Add your operating system's font folder (`C:\Windows\Fonts` on Windows, `~/Library/Fonts` on macOS or `/usr/share/fonts` on Linux) with **Add location**, then set that location to **Read** in **Settings › Storage**. Curio indexes installed fonts in place without modifying them and updates automatically when fonts are installed or removed.
+!!! tip "Browse installed system fonts without copying them"
+    Add the operating system's font folder (`C:\Windows\Fonts` on Windows, `~/Library/Fonts` on macOS or `/usr/share/fonts` on Linux) with **Add location**, then set that location to **Read** in **Settings › Storage**. Curio indexes installed fonts in place without modifying them and updates automatically when fonts are installed or removed.
 
 ## Specimen
 
@@ -33,7 +33,7 @@ Additional Font viewer toolbar controls:
 - **Appearance**: Chooses the reading backdrop (**Theme**, **Paper**, **Ink**, **Blue** or **Yellow**). For variable fonts, it also shows a **Named style** dropdown and live sliders for every non-hidden variable axis (`wght`, `wdth`, `slnt`, `ital`, `opsz` or custom axes).
 - **Face** (shown for `.ttc` and `.otc` collections with multiple faces): Switches which face is loaded and inspected.
 
-Curio remembers your chosen view, text size and backdrop across fonts.
+Curio remembers the chosen view, text size and backdrop across fonts.
 
 ## Sample text
 

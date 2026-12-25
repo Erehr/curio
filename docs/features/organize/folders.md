@@ -14,11 +14,11 @@ Create a top-level folder or subfolder from the Library sidebar, the grid backgr
 Type a name and press ++enter++ to save, or ++escape++ to cancel. Sibling folder names are compared case-insensitively because each folder maps to a directory in `files/`. If a sibling already uses that name, Curio appends a number using the style in **Settings › General › Background work › Duplicate names**.
 
 !!! tip "Keyboard shortcuts for the folder tree"
-    Press ++slash++ to expand or collapse all folders in the sidebar. You can also double-click any folder with subfolders, or right-click it and choose **Expand / collapse**, **Expand / collapse level** or **Expand / collapse all**.
+    Press ++slash++ to expand or collapse all folders in the sidebar. Or double-click any folder with subfolders, or right-click it and choose **Expand / collapse**, **Expand / collapse level** or **Expand / collapse all**.
 
 ## Membership
 
-Curio folders are memberships, not exclusive containers. You can add an asset to more folders or move it out of its current folder:
+Curio folders are memberships, not exclusive containers. Add an asset to more folders or move it out of its current folder:
 
 | Method | Default effect | How to change or trigger |
 |---|---|---|

@@ -95,20 +95,20 @@ Configure pointer and wheel behavior in **Settings › Controls** and **Settings
 | **Mouse wheel in the viewer** | **Previous / next item** *(default)*, **Zoom** or **Pan**. ++ctrl+wheel++ always zooms; in Spectrum, the wheel zooms about the pointer without Ctrl. Over video and audio it always goes to the previous or next item, except over the timeline (skips up to 5 s) and the volume button (changes the volume). |
 | **Mouse side buttons** | **Back / forward** *(default)*, **Previous / next item** or **Nothing** (**Settings › Controls**). |
 | **Right-click drag to zoom** | Drag up or down in the viewer to zoom (toggle in **Settings › Controls**). |
-| **Middle click** | **New window** *(default)*, **Open with default app** or **Nothing**. It acts when the button is released without moving: hold and drag in the grid or list to scroll, faster the further you drag (in Spectrum, the drag pans). |
+| **Middle click** | **New window** *(default)*, **Open with default app** or **Nothing**. It acts when the button is released without moving: hold and drag in the grid or list to scroll, faster with more distance (in Spectrum, the drag pans). |
 | **Space** | **Toggle viewer** *(default)*, **Hold to preview**, **Play / pause** or **Scroll**. |
 
 ## Rebind
 
 In **Settings › Shortcuts**:
 
-1. Click a shortcut cell and press your key combination. Press ++escape++ to cancel recording.
+1. Click a shortcut cell and press the key combination. Press ++escape++ to cancel recording.
 2. Click the clear (`×`) button beside a shortcut to leave it unassigned.
 3. Click **Reset all shortcuts** to restore defaults.
 
-Each global shortcut belongs to one action. Assigning a key already in use transfers it to the new action and names the displaced action. Any remaining conflict is marked in the list. You can bind ++backspace++ and ++delete++ like any other key.
+Each global shortcut belongs to one action. Assigning a key already in use transfers it to the new action and names the displaced action. Any remaining conflict is marked in the list. ++backspace++ and ++delete++ can be bound like any other key.
 
 ## Actions & plugins
 
 - **Your actions**: Every reusable action from [Build reusable actions](../organize/actions.md) appears in its own group in **Settings › Shortcuts**.
-- **Plugin actions & viewer keys**: Each enabled plugin's actions and viewer shortcuts appear in dedicated groups. If a plugin default collides with an existing shortcut, it stays unassigned until you bind it. Plugin tooltips and pages update automatically to display your custom bindings.
+- **Plugin actions & viewer keys**: Each enabled plugin's actions and viewer shortcuts appear in dedicated groups. If a plugin default collides with an existing shortcut, it stays unassigned until bound. Plugin tooltips and pages update automatically to display custom bindings.

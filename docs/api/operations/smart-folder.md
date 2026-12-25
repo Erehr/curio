@@ -23,7 +23,7 @@ Every operation in this namespace targets a single library (see [Choose a librar
   <span class="curio-badge">MCP: smartFolder_list</span>
 </div>
 
-Returns every smart folder in the library as a flat array ordered by `sortOrder` and case-insensitive `name`. For fast listing, `count` is always `null` on entries returned by `smartFolder.list`; call [`smartFolder.get`](#smartfolder-get) when you need the evaluated item count.
+Returns every smart folder in the library as a flat array ordered by `sortOrder` and case-insensitive `name`. For fast listing, `count` is always `null` on entries returned by `smartFolder.list`; call [`smartFolder.get`](#smartfolder-get) for the evaluated item count.
 
 **Parameters**
 

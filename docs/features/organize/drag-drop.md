@@ -1,6 +1,6 @@
 # Drag & drop
 
-Curio shows a live drop preview while you drag so you know whether a drop will **link**, **move**, **copy**, **tag**, **restore** or **open** files. Dragging an indexed asset onto a folder never moves or renames its file on disk unless the location grants **Full** access and you confirm.
+Curio shows a live drop preview during a drag, which shows whether a drop will **link**, **move**, **copy**, **tag**, **restore** or **open** files. Dragging an indexed asset onto a folder never moves or renames its file on disk unless the location grants **Full** access and the change is confirmed.
 
 ## From desktop
 
@@ -12,7 +12,7 @@ Curio shows a live drop preview while you drag so you know whether a drop will *
 | **One `.curio` library folder** → Curio window | Untouched | Opens that library |
 | **One Eagle `.library` folder** → Curio window or folder | Hard-linked on the same drive, or copied across drives | Imports its assets, folders, tags and smart folders |
 
-Indexed locations in the sidebar are not drop targets for desktop files. To add files into an indexed location on disk, copy or move them into that directory using your OS file manager (while Curio watches or rescans it), or use **Storage › Move to folder on disk** for existing assets.
+Indexed locations in the sidebar are not drop targets for desktop files. To add files into an indexed location on disk, copy or move them into that directory using the OS file manager (while Curio watches or rescans it), or use **Storage › Move to folder on disk** for existing assets.
 
 ## From browser
 
@@ -62,14 +62,14 @@ Hold a modifier key **before releasing** to override the default folder drop beh
 
 ## Drag out
 
-Drag any selection out of Curio's grid onto your OS file manager, Photoshop, Blender, Figma, Discord or any desktop application:
+Drag any selection out of Curio's grid onto the OS file manager, Photoshop, Blender, Figma, Discord or any desktop application:
 
 - Curio starts a native OS file drag referencing the original file paths on disk.
 - The receiving program decides whether to open, import or copy the files. Curio offers copy semantics so external apps do not delete managed files unexpectedly.
-- If you drag an asset out over another window and back onto the same Curio window, dropping it on a folder links it into that folder. Dropping it back on the open grid does nothing.
+- If an asset is dragged out over another window and back onto the same Curio window, dropping it on a folder links it into that folder. Dropping it back on the open grid does nothing.
 
 ## Drop preview
 
-- While you drag inside Curio, an accent highlight marks valid drop targets. Dragging assets onto a folder shows no floating label unless ++shift++ (**Link**) or ++ctrl++ (**Copy**) is held; other targets (such as tags, Trash, **All** or locations) show a floating pill naming the operation.
+- While dragging inside Curio, an accent highlight marks valid drop targets. Dragging assets onto a folder shows no floating label unless ++shift++ (**Link**) or ++ctrl++ (**Copy**) is held; other targets (such as tags, Trash, **All** or locations) show a floating pill naming the operation.
 - When a copy drop hits filename collisions in the target folder, Curio asks once for the whole drop: **Keep both**, **Replace** (replaces the existing file's bytes while keeping its tags, notes and folders; old bytes go to the OS Recycle Bin or Trash) or **Skip**.
 - An asset in multiple folders has one hard link per folder under `<library>.curio/files/`. Editing, rotating or replacing the file updates every folder automatically without duplicating storage space.

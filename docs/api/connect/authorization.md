@@ -14,7 +14,7 @@ To create a token manually:
 Each token secret uses the format `curio_<64 hex characters>` (two UUIDv4 hex strings with a `curio_` prefix). Curio shows the plaintext secret once at creation. It saves only the BLAKE3 hex hash alongside the token's metadata (`id`, `name`, `perms`, `origins`, `libraries`, `created` and `paired`) in this computer's `app.json`. Curio never writes tokens inside a `.curio` library folder.
 
 !!! warning "Lost secrets cannot be recovered"
-    Because Curio stores only the BLAKE3 hash, you cannot view a token secret again after closing the creation banner. If you lose a secret, delete the token and create a new one.
+    Because Curio stores only the BLAKE3 hash, a token secret cannot be viewed again after the creation banner is closed. If a secret is lost, delete the token and create a new one.
 
 ## Permissions
 
@@ -46,7 +46,7 @@ Calling an operation without its required permission returns HTTP `403` (`not_al
 
 ## Scope & origins
 
-You can narrow any token in **Settings › API** along two extra dimensions:
+Narrow any token in **Settings › API** along two extra dimensions:
 
 - **Allowed libraries (`libraries`)**: A list of stable library IDs.
   - When empty, the token can reach every library on this computer.
@@ -97,6 +97,6 @@ Run tokens stay only in memory and reject any request carrying an `Origin` heade
 ## Revoke
 
 - **Edit or narrow a token**: Edit any token in **Settings › API** to rename it or change its permissions, libraries and origins. Curio saves changes to `app.json` immediately without rotating the secret.
-- **Active SSE stream enforcement**: Curio checks every open [`POST /api/v1/events`](events.md) stream against its token record every **3 seconds**. If you delete or edit the token (permissions, libraries, origins or name), Curio closes the stream so the client reconnects under the updated grant.
+- **Active SSE stream enforcement**: Curio checks every open [`POST /api/v1/events`](events.md) stream against its token record every **3 seconds**. If the token is deleted or edited (permissions, libraries, origins or name), Curio closes the stream so the client reconnects under the updated grant.
 - **Revoke a token**: Delete the token in **Settings › API**. Future HTTP and MCP requests using that secret fail immediately with HTTP `401` (`unauthorized`).
 - **Self-revocation (`token.forget`)**: Any web token can delete itself by calling [`token.forget`](../operations/credentials.md#token-forget) (requires `library.read`; available to web tokens, not MCP or plugins). Browser extensions call `token.forget` when the user clicks **Disconnect**.

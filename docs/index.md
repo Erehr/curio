@@ -7,7 +7,7 @@ description: Local-first digital asset manager for Windows, Linux, macOS and And
 
 # Curio
 
-<p class="curio-hero-lead">A local-first digital asset manager for Windows, Linux, macOS and Android. Organize images, video, audio, documents, books, fonts, 3D models, archives, code and web links while your files stay where you expect them.</p>
+<p class="curio-hero-lead">A local-first digital asset manager for Windows, Linux, macOS and Android. Organize images, video, audio, documents, books, fonts, 3D models, archives, code and web links while files stay where they are expected.</p>
 
 <div class="curio-hero-actions">
   <a class="md-button md-button--primary" href="start/install/">Install Curio</a>
@@ -28,7 +28,7 @@ description: Local-first digital asset manager for Windows, Linux, macOS and And
 
 ## Why Curio
 
-Curio is an open-source (GNU GPL v3) alternative to proprietary asset managers such as Eagle, built on a Rust and SQLite engine with a Tauri 2 desktop window. Your files stay accessible from any file manager.
+Curio is an open-source (GNU GPL v3) alternative to proprietary asset managers such as Eagle, built on a Rust and SQLite engine with a Tauri 2 desktop window. Files stay accessible from any file manager.
 
 <div class="grid cards" markdown>
 
@@ -40,11 +40,11 @@ Curio is an open-source (GNU GPL v3) alternative to proprietary asset managers s
 
     [Storage & locations](features/libraries/storage.md)
 
--   :lucide-monitor-smartphone: **Your libraries on every device**
+-   :lucide-monitor-smartphone: **Libraries on every device**
 
     ---
 
-    Open the libraries of your computer or home server in a browser, in Curio on another computer or in the Android app. Keep a copy to use offline, and transfer new photos from the phone automatically.
+    Open the libraries of a computer or home server in a browser, in Curio on another computer or in the Android app. Keep a copy to use offline, and transfer new photos from the phone automatically.
 
     [Other devices](features/libraries/sharing.md) · [Android app](features/libraries/android.md) · [Server](features/libraries/server.md)
 
@@ -102,7 +102,7 @@ Curio has no account, cloud service or telemetry:
 | **Android** | `Curio-<version>-android-arm64.apk` | Android 10 or later on an arm64 phone or tablet. See [Android app](features/libraries/android.md). |
 | **macOS** | `.dmg` builds for Apple Silicon and Intel (ad-hoc signed, not notarized) | Needs macOS 12 Monterey or later with Safari 16.4 or later; bundles FFmpeg. Run `xattr -cr /Applications/Curio.app` once after copying to `/Applications`. |
 
-Start with [Install](start/install.md) to set up an installed or portable copy, then follow [First library](start/first-library.md) to import your first folder, tag assets and run a search.
+Start with [Install](start/install.md) to set up an installed or portable copy, then follow [First library](start/first-library.md) to import a first folder, tag assets and run a search.
 
 ## Features
 
@@ -122,7 +122,7 @@ The **Features** guide covers every workflow:
 
     ---
 
-    Share chosen libraries with your devices, keep copies for offline use, copy and move assets between devices and run Curio on a computer without a desktop.
+    Share chosen libraries with other devices, keep copies for offline use, copy and move assets between devices and run Curio on a computer without a desktop.
 
     [Other devices](features/libraries/sharing.md) · [Auto-Transfer](features/libraries/auto-transfer.md)
 

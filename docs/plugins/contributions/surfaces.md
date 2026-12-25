@@ -47,7 +47,7 @@ Declare main-area views under `views[]`:
 
 - A view plugin mounts in the center pane beside the item grid and **Tag Manager** (`view: "view:<plugin>/<view>"`).
 - Switching away from the view keeps the iframe loaded in memory and notifies it via [`plugin.hide`](../hooks/lifecycle.md#plugin-hide) and [`plugin.show`](../hooks/lifecycle.md#plugin-show).
-- While a view is active, calling [`selection.set`](../../api/operations/selection.md#selection-set) selects any item in the library so Curio's Inspector displays that item's details beside your view UI.
+- While a view is active, calling [`selection.set`](../../api/operations/selection.md#selection-set) selects any item in the library so Curio's Inspector displays that item's details beside the view's UI.
 
 ## Launching
 
@@ -62,7 +62,7 @@ Windows and views launch in three ways:
 Set top-level `"settings": "settings.html"` in `plugin.json`:
 
 - Curio embeds `settings.html` inside the plugin's expanded card in **Settings › Plugins** and resizes its iframe height to fit its content.
-- Read and write persistent computer-wide preferences with [`plugin.settings.get`](../../api/operations/plugin.md#plugin-settings-get) and [`plugin.settings.set`](../../api/operations/plugin.md#plugin-settings-set) without extra permissions. Other open pages of your plugin receive [`plugin.settingsChanged`](../hooks/lifecycle.md#plugin-settingschanged).
+- Read and write persistent computer-wide preferences with [`plugin.settings.get`](../../api/operations/plugin.md#plugin-settings-get) and [`plugin.settings.set`](../../api/operations/plugin.md#plugin-settings-set) without extra permissions. Other open pages of the plugin receive [`plugin.settingsChanged`](../hooks/lifecycle.md#plugin-settingschanged).
 
 ## Context & close
 

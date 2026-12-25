@@ -1,6 +1,6 @@
 # Export
 
-Export asset files for other programs or save your tags, folders, notes, ratings and custom fields in **JSON**, **CSV** or per-file `.curio.json` sidecars.
+Export asset files for other programs or save tags, folders, notes, ratings and custom fields in **JSON**, **CSV** or per-file `.curio.json` sidecars.
 
 ## Files
 
@@ -8,7 +8,7 @@ Export asset files for other programs or save your tags, folders, notes, ratings
 2. Right-click and choose **Export › Files** (++ctrl+shift+s++), or click **Export › Export files** in the Inspector.
 3. Pick a destination folder on disk.
 
-Curio copies the selected files into that destination without modifying your library or originals. Missing or offline assets are skipped and reported. To automate exports, call [`item.export`](../../api/operations/item-lifecycle.md#item-export) through the API.
+Curio copies the selected files into that destination without modifying the library or originals. Missing or offline assets are skipped and reported. To automate exports, call [`item.export`](../../api/operations/item-lifecycle.md#item-export) through the API.
 
 ## JSON & CSV
 
@@ -16,7 +16,7 @@ For selected assets, right-click and open **Export** (**Metadata as JSON** or **
 
 === "JSON (`curio-metadata/1`)"
 
-    Writes a single UTF-8 JSON file with your custom field definitions alongside every exported asset:
+    Writes a single UTF-8 JSON file with the custom field definitions alongside every exported asset:
 
     ```json
     {
@@ -66,7 +66,7 @@ For selected assets, right-click and open **Export** (**Metadata as JSON** or **
 
 Curio can write one `.curio.json` sidecar file per asset using the `curio-metadata/1` format:
 
-- **Sidecars to folder** (**Main menu › Export sidecars** or **Export › Sidecars to folder**): Writes `<uid>-<sanitized_name>.curio.json` for every exported asset inside the folder you choose. Works for both managed and location assets.
+- **Sidecars to folder** (**Main menu › Export sidecars** or **Export › Sidecars to folder**): Writes `<uid>-<sanitized_name>.curio.json` for every exported asset inside the chosen folder. Works for both managed and location assets.
 - **Sidecars beside files** (**Export › Sidecars beside files**): Writes `<original_path>.curio.json` next to each original file on disk.
   - Allowed only for assets in indexed locations set to **Edit** or **Full**. Managed assets inside `<Library>.curio/files/` and assets in **Read** locations are skipped.
   - **Safety guard**: If a `.curio.json` file already exists at the target path, Curio overwrites it only when its `format` field is `curio-metadata/1` (confirming Curio wrote it).
@@ -90,4 +90,4 @@ Curio can write one `.curio.json` sidecar file per asset using the `curio-metada
 
 ## Backups
 
-Exports provide **portability, spreadsheets and archival interoperability**, not full library restoration. Use [Back up and restore](../libraries/backup.md) to preserve your complete library database. Backups keep folder hierarchy with icons, colors and auto-tags, smart folders, tag groups, library settings and plugin asset state.
+Exports provide **portability, spreadsheets and archival interoperability**, not full library restoration. Use [Back up and restore](../libraries/backup.md) to preserve the complete library database. Backups keep folder hierarchy with icons, colors and auto-tags, smart folders, tag groups, library settings and plugin asset state.

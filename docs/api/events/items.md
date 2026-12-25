@@ -56,7 +56,7 @@ Emitted when existing items' metadata, files on disk, thumbnails or color palett
 
 | Field | Type | Description |
 |---|---|---|
-| `ids` | `string[]` | Up to 1,000 changed item UUIDs. Empty when any item may have changed, which a plugin page on another device gets after its connection was gone for over two minutes. Read what you show again then. |
+| `ids` | `string[]` | Up to 1,000 changed item UUIDs. Empty when any item may have changed, which a plugin page on another device gets after its connection was gone for over two minutes. Read everything on display again then. |
 | `what` | `'metadata' \| 'file' \| 'thumbnail' \| 'palette'` | Aspect that changed. |
 
 ```javascript
@@ -122,7 +122,7 @@ curio.on('items.removed', (ev) => console.log('Removed:', ev.data.ids, 'purged:'
   <span class="curio-badge curio-badge--muted">Payload: {}</span>
 </div>
 
-These five library-scoped events signal that a structural list changed. Each carries an empty `{}` payload, so call the matching list operation to refresh your copy.
+These five library-scoped events signal that a structural list changed. Each carries an empty `{}` payload, so call the matching list operation to refresh the copy.
 
 ```javascript
 curio.on('folders.changed', async () => {

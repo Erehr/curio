@@ -23,7 +23,7 @@ Every plugin receives a dedicated origin computed from its ID and a hash (`<labe
 - **Linux and macOS (WebKit)**: `plugin://<label>/<plugin-id>/<path>`
 - **Windows (WebView2)**: `http://plugin.<label>.localhost/<plugin-id>/<path>`
 
-Always reference your own scripts, CSS, WebAssembly and images with relative paths (`src="app.js"`, `href="style.css"`) and Curio's shared runtime with `/curio/ui/...` (`/curio/ui/curio.js`, `/curio/ui/curio.css`). Never hardcode the origin. Path traversal outside the plugin folder (including through symlinks) is refused, and no other plugin's files are served under your origin.
+Always reference the plugin's own scripts, CSS, WebAssembly and images with relative paths (`src="app.js"`, `href="style.css"`) and Curio's shared runtime with `/curio/ui/...` (`/curio/ui/curio.js`, `/curio/ui/curio.css`). Never hardcode the origin. Path traversal outside the plugin folder (including through symlinks) is refused, and no other plugin's files are served under the plugin's origin.
 
 ## Sandbox & CSP
 
@@ -43,7 +43,7 @@ Windows, views, widgets and viewers also show on [another device](../../features
 - **Addresses**: Pages come from an address under Curio's own that is different for every device. Relative paths, `/curio/ui/...` and the URLs from `item.fileUrl`, `item.previewUrl`, `item.writeUrl` and `archive.entryUrl` work unchanged.
 - **Its own window**: `selection.*`, `view.*`, `viewer.*` and `ui.*`, and the events about them, are about the window on that device. `app.theme` is its theme.
 - **On the computer only**: Operations that use the computer itself answer `not_allowed`, such as `process.run`, `dialog.*`, `item.reveal`, `item.open` with `how: "app"` and `download.*`. Hidden pages, settings pages and program actions run only there.
-- **Typed options**: [`plugin.settings`](state.md) leaves out what is typed into an option of your [downloader](../contributions/downloaders.md), such as an API key, and refuses to set it. Choices and switches work as usual. Keep a key there and not under a name of your own, which Curio can't recognize as private. Use it in a hidden page or a program, which run on the computer.
+- **Typed options**: [`plugin.settings`](state.md) leaves out what is typed into an option of the plugin's [downloader](../contributions/downloaders.md), such as an API key, and refuses to set it. Choices and switches work as usual. Keep a key there and not under another name, which Curio can't recognize as private. Use it in a hidden page or a program, which run on the computer.
 - **Servers**: A [server](../../features/libraries/server.md#what-needs-a-desktop) has no window, so hidden pages such as thumbnailers and page extractors wait until the library is open in Curio on a computer. Command extractors and thumbnailers run on the server.
 - **Phone libraries**: Libraries kept in the Android app have no plugins.
 - **Small screens**: Lay the page out for a width of 360 px. The [`.tool-page` layout](appearance.md) does so by itself below 620 px, with its side column behind an **Options** button in the footer.
@@ -71,7 +71,7 @@ const curio = Curio.connect()
 const info = await curio.app.info()
 ```
 
-Calling `Curio.connect()` with no arguments selects the `bridge` transport (`window.parent.postMessage`), authenticates as your plugin and needs no API token.
+Calling `Curio.connect()` with no arguments selects the `bridge` transport (`window.parent.postMessage`), authenticates as the plugin and needs no API token.
 
 ## Scoping
 
@@ -81,12 +81,12 @@ Every call from a plugin page targets the **originating library** (and its main 
 
 `curio.js` forwards unhandled `keydown` events (outside `<input>`, `<textarea>`, `<select>` and `contenteditable`) to the Curio host window so navigation shortcuts (`ArrowLeft`, `ArrowRight`, `Escape` and viewer controls) continue working while a plugin page has focus:
 
-- Call `event.preventDefault()` on any key your page handles itself to stop it from reaching Curio.
+- Call `event.preventDefault()` on any key the page handles itself to stop it from reaching Curio.
 - Curio accepts forwarded keys only from the currently focused frame and ignores destructive shortcuts (rating, trash, paste, export and running actions) replayed from a plugin page.
 - `curio.js` suppresses the WebView's default browser context menu (Back, Reload, Print) everywhere except inside text inputs or text selections.
 
 ## Lifecycle
 
-- Subscribe to [`plugin.hide`](../hooks/lifecycle.md#plugin-hide) and [`plugin.show`](../hooks/lifecycle.md#plugin-show) to pause animations, WebGL loops or timers while your view or window is hidden.
+- Subscribe to [`plugin.hide`](../hooks/lifecycle.md#plugin-hide) and [`plugin.show`](../hooks/lifecycle.md#plugin-show) to pause animations, WebGL loops or timers while the view or window is hidden.
 - Subscribe to [`plugin.beforeExit`](../hooks/lifecycle.md#plugin-beforeexit) (fired synchronously on `pagehide`) for final synchronous cleanup. Async API calls will not finish once `beforeExit` fires.
-- Curio unsubscribes all remote event streams when an iframe detaches or reloads, and you should still call `sub.close()` on subscriptions you no longer need.
+- Curio unsubscribes all remote event streams when an iframe detaches or reloads, and `sub.close()` should still be called on subscriptions no longer needed.

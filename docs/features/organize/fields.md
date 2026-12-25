@@ -4,7 +4,7 @@ Curio uses one unified typed field system for both custom metadata and propertie
 
 ## Custom fields
 
-Open **Settings › Fields** (from the main menu › **Fields** or **Settings › Fields**). The top **Custom** card manages fields you create yourself:
+Open **Settings › Fields** (from the main menu › **Fields** or **Settings › Fields**). The top **Custom** card manages fields created by hand:
 
 1. Enter a **Label** (required).
 2. Optionally enter a **key**. If left blank, Curio derives one from the label using lowercase letters, digits, `_` and `.`.
@@ -12,10 +12,10 @@ Open **Settings › Fields** (from the main menu › **Fields** or **Settings �
 4. For **Single choice** or **Multiple choice**, optionally enter the allowed options, one per line. To show a label other than the stored value, write `value : label` (for example `unread : Not started`); only a colon followed by a space splits a line, so values such as `16:9` stay whole. Leave options empty to allow free-form values.
 5. Click **Create** (or press ++enter++).
 
-Field keys cannot collide with built-in query properties (`name`, `tag`, `rating`, `size` and similar). Click any custom field row to expand its settings and inspect its key, type and options. From there you can toggle **Inspector and columns**, mark it **Read-only** (rendered like **Properties** rows and hidden when empty, for values populated via the API, actions or batch edit), choose its Inspector **Label** placement (**Hidden**, **Inline** or **Above**), limit **Applies to** by asset kinds or file extensions, or choose its **Filter** control. Use the row's switch to turn a field off without losing its stored values.
+Field keys cannot collide with built-in query properties (`name`, `tag`, `rating`, `size` and similar). Click any custom field row to expand its settings and inspect its key, type and options. From there, toggle **Inspector and columns**, mark it **Read-only** (rendered like **Properties** rows and hidden when empty, for values populated via the API, actions or batch edit), choose its Inspector **Label** placement (**Hidden**, **Inline** or **Above**), limit **Applies to** by asset kinds or file extensions, or choose its **Filter** control. Use the row's switch to turn a field off without losing its stored values.
 
 !!! warning "Deleting a custom field removes all its values"
-    Clicking the trash button on a custom field deletes the field definition and permanently removes all of its stored values from every asset. Switch the field off instead if you might need that data later.
+    Clicking the trash button on a custom field deletes the field definition and permanently removes all of its stored values from every asset. Switch the field off instead if that data might be needed later.
 
 ## Field types
 
@@ -42,8 +42,8 @@ Every field stores validated, typed values in SQLite so sorting, range queries a
 
 Every field belongs to the source that defined it:
 
-- **Custom**: Fields you create in **Settings › Fields** or through the API. You can edit, switch off or delete them.
-- **Built-in format readers**: Shipped with Curio for **Images**, **Audio**, **Video** and **Fonts**, grouped into one card per format family in **Settings › Fields**. You can switch them on or off, but not delete them.
+- **Custom**: Fields created in **Settings › Fields** or through the API. They can be edited, switched off or deleted.
+- **Built-in format readers**: Shipped with Curio for **Images**, **Audio**, **Video** and **Fonts**, grouped into one card per format family in **Settings › Fields**. They can be switched on or off, but not deleted.
 - **Plugin fields**: Declared by enabled plugins (such as AI generation) and grouped under each plugin's card and icon.
 - **Shared fields**: When two plugins or built-in format families declare the same key with the same type, both readers populate the same searchable field. For example, **Video** and **Audio** share `audio_codec`, `bit_rate`, `channels` and `sample_rate`, while **Images** and **Audio** share `artist`. Declaring an existing key with a different type is refused.
 
@@ -51,9 +51,9 @@ Every field belongs to the source that defined it:
 
 Custom fields and editable plugin fields can be edited in the Inspector, in **Batch edit**, in **Actions** (**Set field**) or through the API (`item.update`).
 
-When you edit a field that is also populated by a file reader, Curio records a **manual override** for that asset and field:
+When a field that is also populated by a file reader is edited, Curio records a **manual override** for that asset and field:
 
-- Future background metadata rescans and file re-reads skip overridden fields so your manual edits stay intact.
+- Future background metadata rescans and file re-reads skip overridden fields so manual edits stay intact.
 - Clearing an editable field (or setting it to `null` through `item.update`) removes the override so the value read from the file returns on rescan.
 - Running **Clean up** on switched-off fields removes only values read from files and keeps manual edits.
 
@@ -63,7 +63,7 @@ Expand any active field row in **Settings › Fields** to control where and how 
 
 | Setting | What it controls |
 |---|---|
-| **Shown › Inspector and columns** | Controls whether the field appears in the Inspector (**Custom fields** widget) and as a List view column. You can also place any field as its own Inspector widget in **Edit layout** (which moves it out of **Custom fields** to avoid duplicates). |
+| **Shown › Inspector and columns** | Controls whether the field appears in the Inspector (**Custom fields** widget) and as a List view column. Any field can also be placed as its own Inspector widget in **Edit layout** (which moves it out of **Custom fields** to avoid duplicates). |
 | **Options** *(custom choice fields)* | The allowed options, one per line, each `value` or `value : label`. Labels show in the Inspector, filters, columns and smart folder rules, and search finds items by them. |
 | **Read-only** *(custom fields)* | Displays the field as a read-only `Properties`-style row and hides it when empty; values can still be set through the API, actions or batch edit. |
 | **Label** *(custom fields)* | Sets how editable fields show their label in the Inspector: **Hidden** (placeholder only, default), **Inline** (prefix addon inside the input) or **Above**. |
@@ -86,7 +86,7 @@ Plugins can declare two relationships between related fields (see [Field declara
 
 Every field card in **Settings › Fields** displays an on/off switch on every field row, including custom fields, manual plugin fields and file-reading fields. A card's heading shows how many fields are on (for example `9/14` when 5 are switched off).
 
-- **Switching a field on**: Custom fields and manual plugin fields turn on immediately. For file-reading fields, Curio asks whether to **Scan now** or **Later**. **Scan now** queues a background rescan for files missing that field and its pair. **Later** marks the field `Not scanned · Scan now` and indexes new and changed files automatically until you backfill existing files.
+- **Switching a field on**: Custom fields and manual plugin fields turn on immediately. For file-reading fields, Curio asks whether to **Scan now** or **Later**. **Scan now** queues a background rescan for files missing that field and its pair. **Later** marks the field `Not scanned · Scan now` and indexes new and changed files automatically until existing files are backfilled.
 - **Switching a field off**: Curio lists everything referencing that field and its pair in a confirmation dialog: smart folders, plugin filters, plugin sorts, pinned filter chips, List view columns and the current sort order. Those references stay intact and **stored values stay in the database** so turning the field back on restores them immediately. Queries, filters, sorts and grouping cannot use a field while it is off.
 - **On-demand inspection while off**: Selecting a single asset still reads switched-off file-backed fields directly from disk on demand and shows them in the Inspector as read-only, marked **Not indexed**.
 
@@ -99,6 +99,6 @@ Each source card in **Settings › Fields** tracks indexing health live:
     - **Missing only**: Scans only files without a recorded read for that reader.
     - **Everything**: Re-reads all matching files, replaces extracted values and clears values the file no longer holds. Manual overrides stay intact.
 - **Failed files and retry**: When a reader fails on one or more files, a red **N failed** link appears on the group header and field row. Click it to open **Failed files** (listing file name, reader and error message) and click **Try again** to re-queue only those failed assets.
-- **Clean up**: When switched-off built-in or plugin fields still hold extracted values, a footer bar shows *"N values kept for fields switched off"* with a **Clean up** button. Clicking it previews the count per field and removes only file-extracted values while keeping manual edits. Fields from uninstalled plugins (marked **plugin gone**) start unchecked by default so you do not discard their data accidentally.
+- **Clean up**: When switched-off built-in or plugin fields still hold extracted values, a footer bar shows *"N values kept for fields switched off"* with a **Clean up** button. Clicking it previews the count per field and removes only file-extracted values while keeping manual edits. Fields from uninstalled plugins (marked **plugin gone**) start unchecked by default so their data is not discarded accidentally.
 
 For automation and scripting, see the [Fields and indexing API](../../api/operations/field.md) and [Register indexable fields](../../plugins/contributions/fields.md).

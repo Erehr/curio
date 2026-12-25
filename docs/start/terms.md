@@ -4,7 +4,7 @@ Curio uses distinct words for where files live, how assets are grouped, how wind
 
 ## Library & assets
 
-- **Library**: A `.curio` folder on disk containing `library.db` (the SQLite index), thumbnail and preview caches, database backups and a `files/` folder tree. One Curio process holds one open library at a time; you can run multiple libraries simultaneously in separate windows.
+- **Library**: A `.curio` folder on disk containing `library.db` (the SQLite index), thumbnail and preview caches, database backups and a `files/` folder tree. One Curio process holds one open library at a time; multiple libraries can run simultaneously in separate windows.
 - **Asset (Item)**: One catalog entry in a library with a stable UUID (`id`), title, rating, favorite and explicit flags, notes, source URL, tags, folder memberships, custom fields and color palette. User documentation calls this an **asset**; the API and plugin references call it an **item** to match the `item.*` namespace.
 - **File**: An actual file on disk referenced by an asset. Most assets point to one file; **grouped files** attach one or more companion or manually grouped files to a primary file under one asset.
 
@@ -14,12 +14,12 @@ Curio uses distinct words for where files live, how assets are grouped, how wind
 |---|---|---|
 | **Folder** | A container inside Curio's **Folders** tree. One asset can belong to zero, one or many folders at once. | Curio mirrors every folder as a real directory inside `<Library>.curio/files/`. Managed assets live there as hard links; indexed location assets receive a hard link (or a copy across drives) inside `files/` while their originals stay untouched in their location. |
 | **Smart folder** | A saved live query built visually with rule groups or written in the [Query language](../api/query/syntax.md). Can nest inside another smart folder to narrow it and optionally generate **Automatic subfolders**. | None; computed from the database index. |
-| **Location** | An existing directory on your computer, external drive or mounted network share indexed **in place** without copying its files into the library. Has an access level (**Read**, **Edit** or **Full**). | Originals stay where they are. Curio watches for external changes and only edits, renames or moves location files when the access level allows it. |
+| **Location** | An existing directory on the computer, an external drive or a mounted network share indexed **in place** without copying its files into the library. Has an access level (**Read**, **Edit** or **Full**). | Originals stay where they are. Curio watches for external changes and only edits, renames or moves location files when the access level allows it. |
 | **Directory** | A real filesystem subdirectory inside an indexed **Location** (shown when expanding a Location in the sidebar or viewing location subfolders). | Maps 1:1 to a folder on disk. |
 
 ## Devices
 
-- **Sharing**: Lets the devices you sign in open chosen libraries of this computer. The libraries stay where they are.
+- **Sharing**: Lets signed-in devices open chosen libraries of this computer. The libraries stay where they are.
 - **Network library**: A library another computer or a server shares, listed in Curio beside the **local** ones of this device.
 - **Offline copy**: What a device keeps of a network library to use it while the other computer is away: chosen assets, the catalog or everything. It follows the other computer, so it isn't a [backup](../features/libraries/backup.md).
 - **Auto-Transfer**: A rule that copies or moves new assets from one library to another. **Auto-Import** brings files from watched folders into a library.
@@ -30,7 +30,7 @@ Curio uses distinct words for where files live, how assets are grouped, how wind
 - **Tag**: A freeform keyword attached to any number of assets. Tags can be starred, colored, merged, renamed or applied automatically through folder **auto-tags**.
 - **Tag group**: A named collection of tags (with optional color, icon and description) used to organize tags in the **Tag Manager** and tag pickers. A tag can belong to multiple tag groups and inherits its primary group's color when it has no color of its own.
 - **Custom field**: A typed metadata attribute (text, integer, float, boolean, date, date/time, single choice, multiple choice, JSON, URL or file reference) attached to assets. Fields can be **user-defined** (in **Settings › Fields** or via `field.define`), **built-in** or **plugin-owned** (declared in `plugin.json`). A field can also be **paired** with another field (such as `LoRA` paired with `LoRA strength`, or `Series` paired with `Number in series`).
-- **Reader (Extractor)**: A built-in or plugin component that reads metadata from files (EXIF camera info, audio tags, font metrics, PNG text chunks, companion JSON files, HTML extractor pages or CLI commands) and writes values into indexed fields. Manual edits override reader output so rescans keep your edits.
+- **Reader (Extractor)**: A built-in or plugin component that reads metadata from files (EXIF camera info, audio tags, font metrics, PNG text chunks, companion JSON files, HTML extractor pages or CLI commands) and writes values into indexed fields. Manual edits override reader output so rescans keep those edits.
 
 ## Grouping
 

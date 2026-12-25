@@ -14,7 +14,7 @@ With the `ui` permission, any plugin page can invoke Curio's native dialogs and 
 
 ## ui.choose
 
-[`ui.choose`](../../api/operations/ui.md#ui-choose) requires **no extra permission** (covered by `library.read`) and renders a native Curio dropdown menu anchored under any button or `.select-btn` in your page:
+[`ui.choose`](../../api/operations/ui.md#ui-choose) requires **no extra permission** (covered by `library.read`) and renders a native Curio dropdown menu anchored under any button or `.select-btn` in the page:
 
 ```javascript
 const btn = document.querySelector('#status-btn')
@@ -35,11 +35,11 @@ btn.addEventListener('click', async () => {
 ```
 
 - **Options**: Supports up to **1,000** options (`string | number` or `{ label, value, icon?, hint?, heading?, disabled? }`) plus optional live search (`search: true`).
-- **Focus restoration**: After closing, Curio returns keyboard focus to your plugin iframe.
+- **Focus restoration**: After closing, Curio returns keyboard focus to the plugin iframe.
 
 ## ui.popover
 
-[`ui.popover`](../../api/operations/ui.md#ui-popover) requires **no extra permission** and opens another HTML page from your plugin folder inside a floating Curio popover anchored to an element in your calling page:
+[`ui.popover`](../../api/operations/ui.md#ui-popover) requires **no extra permission** and opens another HTML page from the plugin folder inside a floating Curio popover anchored to an element in the calling page:
 
 ```javascript
 const r = triggerBtn.getBoundingClientRect()

@@ -1,6 +1,6 @@
 # Auto-Transfer
 
-**Auto-Transfer** (**Settings › Auto-Transfer**) automatically copies or moves new assets from one library to another, such as photos from your phone to your computer, or assets with a certain tag to a second library.
+**Auto-Transfer** (**Settings › Auto-Transfer**) automatically copies or moves new assets from one library to another, such as photos from phone to computer, or assets with a certain tag to a second library.
 
 Each asset is transferred once. Later edits and deletions aren't synced.
 
@@ -18,7 +18,7 @@ Each asset is transferred once. Later edits and deletions aren't synced.
 | **Keep folder structure** | Places assets in folders of the same names in the destination and creates missing ones. |
 | **Include existing assets** | When off, only assets added after setup are transferred. |
 
-Either library can be on this device or be a [network library](sharing.md#open-a-library-of-another-computer). An Auto-Transfer belongs to the device you set it up on, and only that device runs it. A [server](server.md) runs none itself, but its libraries can be the source or the destination.
+Either library can be on this device or be a [network library](sharing.md#open-a-library-of-another-computer). An Auto-Transfer belongs to the device it was set up on, and only that device runs it. A [server](server.md) runs none itself, but its libraries can be the source or the destination.
 
 Tags, folders, ratings, notes and fields are transferred too, [as with a manual transfer](transfers.md#preserved-metadata).
 
@@ -33,17 +33,17 @@ Tags, folders, ratings, notes and fields are transferred too, [as with a manual 
 <figcaption>The Camera folder added as a location, and an Auto-Transfer that moves its new photos to a folder on the computer and tags them.</figcaption>
 </figure>
 
-New photos are transferred while the app is open, not in the background. Mobile data isn't used, not even to look for new assets, unless you turn on **Settings › Sharing › Use mobile data for offline copies and Auto-Transfer**.
+New photos are transferred while the app is open, not in the background. Mobile data isn't used, not even to look for new assets, unless **Settings › Sharing › Use mobile data for offline copies and Auto-Transfer** is on.
 
 ## When it runs
 
-- When the source library changes, when Curio starts and, on a phone, whenever you return to the app. Curio waits a few seconds for more assets, so an import becomes one transfer.
+- When the source library changes, when Curio starts and, on a phone, whenever the app is opened again. Curio waits a few seconds for more assets, so an import becomes one transfer.
 - A network library as the source is checked when Curio starts, every 20 seconds while it is open and otherwise every 30 minutes.
 - **Run now** starts it immediately.
 
 Curio must be running on this device, and the other computer must be reachable with sharing on. Otherwise new assets wait until it is.
 
-A smart folder transfers an asset once it matches, even if it was already in the library. When you turn an Auto-Transfer back on, it catches up with the assets added meanwhile.
+A smart folder transfers an asset once it matches, even if it was already in the library. When an Auto-Transfer is turned back on, it catches up with the assets added meanwhile.
 
 ## What is skipped
 
@@ -59,9 +59,9 @@ Each entry shows the last transfer, how many assets are waiting and why. Some ne
 - The other library has the same file with different details.
 - The asset changed during the transfer, or the transfer failed.
 
-**Try again** or **Move without values** transfers them, and **Skip** excludes them permanently. Your answer applies only to the assets in the list. Other assets are transferred meanwhile.
+**Try again** or **Move without values** transfers them, and **Skip** excludes them permanently. The answer applies only to the assets in the list. Other assets are transferred meanwhile.
 
-If the folder, location or smart folder of an entry is deleted, the entry stops until you choose another. Renaming one has no effect on it.
+If the folder, location or smart folder of an entry is deleted, the entry stops until another is chosen. Renaming one has no effect on it.
 
 ## Related
 

@@ -11,9 +11,9 @@ My Library.curio/
 ├── library.db           SQLite database (index, folders, tags, fields, settings)
 ├── actions.json         Library-scoped custom actions
 ├── layout.json          Per-library layouts and view state (when per-library layout is enabled)
-├── files/               Managed store mirroring your library folders and files
+├── files/               Managed store mirroring the library folders and files
 │   └── .trash/          Hidden folder holding trashed managed files and links
-├── artwork/             Thumbnails and folder covers you chose
+├── artwork/             Chosen thumbnails and folder covers
 ├── cache/
 │   ├── thumbs/          Generated thumbnails
 │   ├── previews/        Derived preview cache
@@ -23,7 +23,7 @@ My Library.curio/
 └── plugins/             Optional library-local plugins
 ```
 
-Move the thumbnail cache to another drive under **Settings › Storage › Library & thumbnail cache**, where you can also set a size limit from `256 MB` to `65536 MB` (default `4096 MB`). Everything else stays inside `<name>.curio`.
+Move the thumbnail cache to another drive under **Settings › Storage › Library & thumbnail cache**, which also has a size limit from `256 MB` to `65536 MB` (default `4096 MB`). Everything else stays inside `<name>.curio`.
 
 ## Storage modes
 
@@ -41,13 +41,13 @@ Switch individual assets or whole locations between the two modes at any time wi
 
 ## Mirroring
 
-Opening `<library>.curio/files/` in Explorer, Finder or a Linux file manager shows your library's folders as real directories and your assets under their own filenames. Picking a file from another program matches browsing it in Curio:
+Opening `<library>.curio/files/` in Explorer, Finder or a Linux file manager shows the library's folders as real directories and assets under their own filenames. Picking a file from another program matches browsing it in Curio:
 
 - Importing a folder keeps its directory tree: `Shoot/day 1/IMG_0001.jpg` becomes `files/Shoot/day 1/IMG_0001.jpg`.
 - Every library folder gets a real directory in `files/` when created, even while empty.
 - Renaming or moving a folder in Curio renames or moves its directory in `files/`.
 - Deleting a folder removes its directory and sends assets that belong to no other folder to the Trash. Restoring a trashed asset recreates its folder and puts the file back. Dragging it from the Trash onto a different folder restores it there instead.
-- Sibling folders cannot share a name regardless of case. Creating a duplicate sibling numbers the new folder (`Test (2)`, `Test #2` or `Test - 2` depending on your numbering style). Renaming onto an existing sibling name is refused, and moving a folder beside a matching sibling asks whether to **Merge** (including matching subfolders) or **Keep both**.
+- Sibling folders cannot share a name regardless of case. Creating a duplicate sibling numbers the new folder (`Test (2)`, `Test #2` or `Test - 2` depending on the numbering style). Renaming onto an existing sibling name is refused, and moving a folder beside a matching sibling asks whether to **Merge** (including matching subfolders) or **Keep both**.
 
 Curio journals every file placement, move, rename and removal in the database before changing files on disk. If Curio crashes or power fails mid-operation, the next launch completes or rolls back unfinished work.
 
@@ -66,7 +66,7 @@ Curio's managed store uses filesystem hard links so one asset can belong to mult
 
 - **Unfiled managed assets**: An asset in no library folder sits at the top level of `files/` (for example `files/sketch.png`).
 - **Assets in multiple folders**: Adding a managed asset to more folders (++shift++ + drag, the folder picker or **Add to folders**) creates a hard link to the same file data in each folder's directory. It uses the disk space of one file, and in-place edits made in one folder appear everywhere. Replacing or rotating the file in Curio changes it in every folder. A folder where another program holds it open gets the new file after that program closes it, and changes saved there meanwhile go to the Recycle Bin or Trash.
-- **Linked-in-place assets in library folders**: An indexed location asset stays where it is on disk. When you add it to a library folder, Curio creates a hard link inside `files/<folder>/` so `files/` reflects every folder's contents. Removing the asset from that folder removes only the link. If an external editor replaces the location file on save, Curio renews its folder links at the next scan.
+- **Linked-in-place assets in library folders**: An indexed location asset stays where it is on disk. When it is added to a library folder, Curio creates a hard link inside `files/<folder>/` so `files/` reflects every folder's contents. Removing the asset from that folder removes only the link. If an external editor replaces the location file on save, Curio renews its folder links at the next scan.
 - **Grouped files**: Companion files grouped into an asset (such as a Live Photo `.mov`, `.aae` edits, `.xmp` sidecars or a 3D model's preview) sit beside their primary file in every folder and in `.trash/`. They keep the primary file's stem and their own suffix (for example `Beach.heic` and `Beach.mov`). See [Keep related files in one asset](../organize/grouped-files.md).
 
 ## Volume limits
@@ -76,11 +76,11 @@ Hard links work only within a single filesystem volume that supports them (NTFS 
 - **Drives without hard-link support**: FAT32, exFAT and some network shares do not support hard links. Curio detects this when opening the library and shows a warning. The library still works, but multi-folder assets get an independent copy in each folder. Editing one copy outside Curio does not update the others.
 - **On Android**: A phone's storage has no hard links, and no copies are made either. Each file is in one place, and only the library knows its other folders. See [Android app](android.md#keep-a-library-on-the-phone).
 - **Location on another drive**: Hard links cannot span two volumes. When an indexed location sits on a different drive from `<library>.curio/files/`, adding its asset to a library folder places a full copy in `files/<folder>/`. Curio refreshes that copy whenever the source file changes on scan.
-- **Locked files on Windows**: If an antivirus scanner or another program holds a file open during sync, Curio retries with exponential backoff (`7` attempts over about half a minute) before notifying you. It retries again on the next change or library open.
+- **Locked files on Windows**: If an antivirus scanner or another program holds a file open during sync, Curio retries with exponential backoff (`7` attempts over about half a minute) before showing a notice. It retries again on the next change or library open.
 
 ## Names & trash
 
-Curio keeps your original filenames wherever the filesystem allows them, adjusting only disallowed characters and names:
+Curio keeps original filenames wherever the filesystem allows them, adjusting only disallowed characters and names:
 
 - Forbidden characters (`< > : " / \ | ? *` and control characters) become `_`.
 - Trailing spaces and dots are trimmed. Directory names starting with `.` have the leading dot replaced with `_` so directory walkers do not skip them.
@@ -100,11 +100,11 @@ Curio never permanently deletes the only copy of a file on its own:
 
 1. Deleting an asset from a specific folder moves that folder's link into `files/.trash/` while leaving the asset active in its other folders. Deleting an asset from its last folder, or from **All**, moves the whole asset to the Trash.
 2. **Emptying the Trash** (or **Delete permanently**) drops trashed links and sends managed files to the OS **Recycle Bin** (Windows) or **Trash** (macOS and Linux). Linked files in locations are never deleted from disk; Curio remembers them so future scans do not re-add them unless the file changes.
-3. Where the OS has no Recycle Bin or Trash (network shares, some removable drives or files over the bin's size limit), Curio leaves the file in place and lists the failure under **Settings › Storage › Files**, where you can **Retry** or **Forget** it. The original of a file you moved to another drive is deleted instead, once Curio has checked that the moved file has the same content.
+3. Where the OS has no Recycle Bin or Trash (network shares, some removable drives or files over the bin's size limit), Curio leaves the file in place and lists the failure under **Settings › Storage › Files**, with **Retry** and **Forget**. The original of a file moved to another drive is deleted instead, once Curio has checked that the moved file has the same content.
 
 ## External edits
 
-Curio watches `<library>.curio/files/` while the library is open and reconciles it on startup, so you can work directly in Explorer, Finder or your Linux file manager:
+Curio watches `<library>.curio/files/` while the library is open and reconciles it on startup, so changes can be made directly in Explorer, Finder or a Linux file manager:
 
 | Action outside Curio in `files/` | How Curio updates the library |
 |---|---|
@@ -120,7 +120,7 @@ Curio watches `<library>.curio/files/` while the library is open and reconciles 
 | Edit or rename a link of a linked-in-place asset | Renaming reverts to the asset's name; deleting removes it from that folder only; replacing writes back to the location file (or reverts if the location is set to **Read**) |
 
 !!! note "Nothing extra is written into `files/`"
-    Curio reserves `files/` for your assets. Names inside `files/` starting with a dot (`.`) are reserved for Curio (such as `.trash/`), so user folders cannot start with a dot. Loaded external subtitles are shown without being saved beside copied videos, and **Sidecars beside files** skips managed assets. If a crash leaves stray files in `files/` that belong to no asset, Curio reports them under **Settings › Storage › Files** so you can **Add back to library** or **Send to Recycle Bin**.
+    Curio reserves `files/` for assets. Names inside `files/` starting with a dot (`.`) are reserved for Curio (such as `.trash/`), so user folders cannot start with a dot. Loaded external subtitles are shown without being saved beside copied videos, and **Sidecars beside files** skips managed assets. If a crash leaves stray files in `files/` that belong to no asset, Curio reports them under **Settings › Storage › Files** with **Add back to library** and **Send to Recycle Bin**.
 
 ## Version compatibility
 
@@ -128,7 +128,7 @@ Libraries work in both directions across Curio versions:
 
 - **Newer builds opening older libraries**: Curio saves and verifies a pre-migration backup in `backups/`, then applies append-only schema migrations in a transaction.
 - **Older builds opening newer libraries**: Older builds can open and edit newer libraries down to the last version that introduced an incompatible schema change. Additive changes (new tables, columns or indexes) remain readable, and settings files keep unknown keys from newer builds.
-- **Unsupported newer libraries**: If a library requires a newer Curio version than the one installed, Curio refuses to open it without changing `library.db` and names the version required. Pre-migration backups in `backups/` remain available if you need to roll back.
+- **Unsupported newer libraries**: If a library requires a newer Curio version than the one installed, Curio refuses to open it without changing `library.db` and names the version required. Pre-migration backups in `backups/` remain available for rolling back.
 
 ## Related
 

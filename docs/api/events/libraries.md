@@ -53,7 +53,7 @@ Related: [`app.theme`](../operations/app.md#app-theme). Plugin pages also receiv
   <span class="curio-badge curio-badge--muted">Wildcard: library.*</span>
 </div>
 
-Emitted when a library is created, opened, forgotten, renamed, moved, reordered or given a new icon or color. Even when a subscription filters to one `library`, this event still arrives with the list limited to libraries your token can access.
+Emitted when a library is created, opened, forgotten, renamed, moved, reordered or given a new icon or color. Even when a subscription filters to one `library`, this event still arrives with the list limited to libraries the token can access.
 
 **Payload** (`{ libraries: Library[] }`)
 

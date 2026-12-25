@@ -91,4 +91,4 @@ Every user-defined, built-in reader and plugin custom field is queryable automat
 | `multi_select` | `=`, `!=`, `IN`, `NOT IN`, `HAS ANY`, `HAS ALL`, `HAS NONE`, `CONTAINS`, `IS [NOT] EMPTY`, `WITH` (when paired) | Yes |
 | `json` | `IS [NOT] EMPTY`, `CONTAINS` | No |
 
-File-reading custom fields must have **`indexed: true`** (enabled in **Settings › Fields**) before you can query them. Naming an unindexed file-reading field returns a validation error directing you to **Settings › Fields**.
+File-reading custom fields must have **`indexed: true`** (enabled in **Settings › Fields**) before they can be queried. Naming an unindexed file-reading field returns a validation error pointing to **Settings › Fields**.

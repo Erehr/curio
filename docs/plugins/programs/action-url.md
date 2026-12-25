@@ -122,7 +122,7 @@ For workflows such as downloading files, querying related items, creating folder
 
 === "Node.js"
 
-    Download `curio.js` from `http://127.0.0.1:41733/api/v1/curio.js` or bundle it alongside your script.
+    Download `curio.js` from `http://127.0.0.1:41733/api/v1/curio.js` or bundle it alongside the script.
 
     ```javascript
     const fs = require('node:fs')

@@ -62,7 +62,7 @@ Seven built-in steps act on previews, metadata, orientation, windows, Auto-Impor
 
 Any enabled plugin that registers a step program appears in the step type dropdown beneath Curio's built-in steps. When the action runs, Curio executes that plugin program on the selected assets and waits for it to finish before running the next step. Later steps and the window reflect any changes the program makes.
 
-See [Register actions and shortcuts](../../plugins/contributions/actions.md) and [Action and URL program contracts](../../plugins/programs/action-url.md) to build your own plugin steps.
+See [Register actions and shortcuts](../../plugins/contributions/actions.md) and [Action and URL program contracts](../../plugins/programs/action-url.md) to build custom plugin steps.
 
 ## Run & shortcuts
 
@@ -72,4 +72,4 @@ Select one or more assets in the grid or viewer, then run an action in any of th
 2. Press the action's keyboard shortcut whenever focus is not in a text box.
 3. Place the action as a toolbar or sidebar button via **Edit layout** under **Your actions**. See [Arrange the window](../customize/layout.md).
 
-To assign or clear a shortcut inside the action dialog, click the **Shortcut** box and press a key combination. Press ++backspace++ or ++delete++, or click the clear button beside the box, to remove it. If another action or built-in command uses that key combination, the dialog warns you immediately and saving moves the shortcut to this action. All action shortcuts also appear under **Your actions** in **Settings › Shortcuts**, where you can review or rebind them alongside built-in shortcuts.
+To assign or clear a shortcut inside the action dialog, click the **Shortcut** box and press a key combination. Press ++backspace++ or ++delete++, or click the clear button beside the box, to remove it. If another action or built-in command uses that key combination, the dialog warns immediately and saving moves the shortcut to this action. All action shortcuts also appear under **Your actions** in **Settings › Shortcuts**, where they can be reviewed or rebound alongside built-in shortcuts.

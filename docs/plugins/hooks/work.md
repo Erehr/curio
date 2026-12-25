@@ -1,6 +1,6 @@
 # Work
 
-Queued hooks arrive in hidden background worker frames (`formats[].thumbnail_page` and `extractors[].page`). Curio queues both hooks until your script calls `curio.on(...)` so startup requests are never dropped. Answer every request with its completion helper (`curio.thumbnailDone` or `curio.extractDone`) within **60 seconds**.
+Queued hooks arrive in hidden background worker frames (`formats[].thumbnail_page` and `extractors[].page`). Curio queues both hooks until the script calls `curio.on(...)` so startup requests are never dropped. Answer every request with its completion helper (`curio.thumbnailDone` or `curio.extractDone`) within **60 seconds**.
 
 See [Complete a thumbnail or extraction request](../pages/completions.md) for full rendering patterns, accepted picture formats and error-handling guidance.
 
@@ -13,7 +13,7 @@ See [Complete a thumbnail or extraction request](../pages/completions.md) for fu
   <span class="curio-badge curio-badge--muted">Reply: curio.thumbnailDone()</span>
 </div>
 
-Curio sends this event when an item matching your plugin's `formats[].thumbnail_page` needs a rendered thumbnail.
+Curio sends this event when an item matching the plugin's `formats[].thumbnail_page` needs a rendered thumbnail.
 
 **Payload**
 
@@ -52,7 +52,7 @@ See [Complete a thumbnail or extraction request](../pages/completions.md) for su
   <span class="curio-badge curio-badge--muted">Reply: curio.extractDone()</span>
 </div>
 
-Curio sends this event when an item matching your plugin's `extractors[].page` needs metadata extraction.
+Curio sends this event when an item matching the plugin's `extractors[].page` needs metadata extraction.
 
 **Payload**
 

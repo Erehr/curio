@@ -1,6 +1,6 @@
 # plugin.json
 
-Top-level manifest schema for `plugin.json`. Place `plugin.json` at the root of your plugin folder. Optional translated strings for manifest labels live beside it in `locales/<lang>.json`.
+Top-level manifest schema for `plugin.json`. Place `plugin.json` at the root of the plugin folder. Optional translated strings for manifest labels live beside it in `locales/<lang>.json`.
 
 ## id {#id}
 <div class="curio-meta"><span class="curio-badge">string</span><span class="curio-badge">Required</span></div>

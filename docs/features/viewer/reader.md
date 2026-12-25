@@ -1,6 +1,6 @@
 # Reader
 
-Curio opens ebooks, PDFs and comic book archives in its built-in reader. It draws their covers, reads their bibliographic details and tracks your reading progress. No plugin is needed.
+Curio opens ebooks, PDFs and comic book archives in its built-in reader. It draws their covers, reads their bibliographic details and tracks reading progress. No plugin is needed.
 
 <figure class="curio-shot" markdown>
 ![Curio's reader open in the middle of Moby-Dick with reading progress, toolbar and a strip of book covers](../../assets/screenshots/reader.png)
@@ -30,16 +30,16 @@ Switch reading layouts from the Reader toolbar or single-key shortcuts (customiz
 ## Comics & grids
 
 - **Fit modes** (++w++): Cycles through fit-to-page, fit-to-width, fit-to-height and actual size, or zooms in and out.
-- **Page grid** (++g++) and **Grid style** (++s++): Opens a thumbnail overview of every page in a comic or PDF so you can jump to any spread or chapter. Clicking a page reads from there.
+- **Page grid** (++g++) and **Grid style** (++s++): Opens a thumbnail overview of every page in a comic or PDF to jump to any spread or chapter. Clicking a page reads from there.
 
 ## Typography
 
 Open the **Text** toolbar panel of an ebook or the **Theme** panel of a PDF, or cycle themes with ++k++:
 
-- **Reflowable ebooks**: Choose installed system fonts, font size, line height, margins, column width, justification and reading color themes (light, sepia, dark or your active Curio theme). Turn off **Book styles** to read without the book's own style sheets.
+- **Reflowable ebooks**: Choose installed system fonts, font size, line height, margins, column width, justification and reading color themes (light, sepia, dark or the active Curio theme). Turn off **Book styles** to read without the book's own style sheets.
 - **PDFs**: Apply page color filters and inversion for dark-mode reading without modifying the PDF file.
 
-Comics, picture archives, PDFs and ebooks each remember their own layout and theme: the next file of the same kind opens as you left the last one. PDFs start in their original colors, ebooks in your Curio theme.
+Comics, picture archives, PDFs and ebooks each remember their own layout and theme: the next file of the same kind opens the way the last one was left. PDFs start in their original colors, ebooks in the Curio theme.
 
 ## Navigation
 
@@ -51,15 +51,15 @@ Comics, picture archives, PDFs and ebooks each remember their own layout and the
 
 ## Progress & fields
 
-Curio keeps your exact position and updates **Progress (%)** only while the asset's **Reading status** is **Reading**, which you set in the **Reading** widget. At the end the status becomes **Finished** and today's date is added to **Date read**. Any status other than **Reading** clears the position, so the asset opens from the start. Bookmarks are kept with every status.
+Curio keeps the exact position and updates **Progress (%)** only while the asset's **Reading status** is **Reading**, which is set in the **Reading** widget. At the end the status becomes **Finished** and today's date is added to **Date read**. Any status other than **Reading** clears the position, so the asset opens from the start. Bookmarks are kept with every status.
 
 The position is stored privately, so turning pages doesn't cause library change events. These fields are searchable:
 
 | Field | Type | Notes |
 |---|---|---|
 | **Reading status** (`read_state`) | Single choice | `unread`, `want`, `reading`, `finished`, `dropped` |
-| **Progress (%)** (`read_progress`) | Whole number | Updated as you read while the status is **Reading** |
-| **Date read** (`read_date`) | One or more dates | Added when you finish, or by hand in the **Reading** widget |
+| **Progress (%)** (`read_progress`) | Whole number | Updated during reading while the status is **Reading** |
+| **Date read** (`read_date`) | One or more dates | Added on finishing, or by hand in the **Reading** widget |
 | **Pages**, **Words** (`pages`, `words`) | Whole number | PDF or comic pages, printed pages or estimated at 1,500 chars/page |
 | **Bibliographic metadata** (`title`, `author`, `publisher`, `language`, `isbn`, `identifiers`) | Text | Extracted from EPUB, OPF, PDF and ComicInfo |
 | **Series**, **Number in series** (`series`, `series_index`) | Text + paired Decimal number | Sorting by **Series** breaks ties ascending by **Number in series** |

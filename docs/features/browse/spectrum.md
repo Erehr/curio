@@ -11,7 +11,7 @@
 
 Switch to **Spectrum** from the **Display** popover or its toolbar shortcut in any scope: **All**, **Favorites**, a **Folder**, a **Smart folder**, a **Location** or search results.
 
-- Spectrum respects active **Filter bar** filters and your **Search** query.
+- Spectrum respects active **Filter bar** filters and the **Search** query.
 - When **Show subfolders** is on, subfolder cards form a centered 4:3 cluster inside a ring at the center of the wheel. Cards are ordered by cover color (or folder color) to match the surrounding hues.
 - Toggle **Show subfolder contents** in the **Display** popover to switch between direct assets and recursive subfolder contents.
 
@@ -23,7 +23,7 @@ Switch to **Spectrum** from the **Display** popover or its toolbar shortcut in a
   - **Mouse wheel**: Zooms around the pointer without holding ++ctrl++.
   - **Middle-click drag**: Drag with the middle button, drag empty canvas or use scrollbars to pan on both axes.
   - **Arrow keys**: Move selection to neighboring assets in 2D space, panning only as far as needed to reveal off-screen selections.
-  - **Minimap**: Shows your viewport across the full color map so you can click to jump to another cluster in large libraries.
+  - **Minimap**: Shows the viewport across the full color map. Click it to jump to another cluster in large libraries.
 
 ## Inspect & open
 

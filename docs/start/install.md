@@ -25,7 +25,7 @@ The NSIS installer supports unattended installation from PowerShell or Command P
 
 - Running a newer installer over an existing installation offers to uninstall the previous version first. Choosing **Uninstall** removes old shortcuts and taskbar pins; choosing **Do not uninstall** upgrades in place and keeps them.
 - The installer refuses to downgrade over a newer installed version.
-- Uninstalling Curio removes program files in `%LOCALAPPDATA%\Curio` and leaves your settings (`%APPDATA%\Curio`) and `.curio` libraries untouched.
+- Uninstalling Curio removes program files in `%LOCALAPPDATA%\Curio` and leaves settings (`%APPDATA%\Curio`) and `.curio` libraries untouched.
 
 ## Linux
 
@@ -37,7 +37,7 @@ Each release includes three Linux x64 packages:
 | **Fedora / openSUSE (`.rpm`)** | `Curio-<version>-1.x86_64.rpm` | Install with `sudo dnf install ./Curio-<version>-1.x86_64.rpm`. Fedora's `ffmpeg-free` lacks some codecs (H.264, H.265); RPM Fusion's `ffmpeg` includes them. |
 | **AppImage** | `Curio_<version>_amd64.AppImage` | Run across distributions without installation: `chmod +x Curio_<version>_amd64.AppImage` and launch directly. Carries GStreamer plugins for playback and uses the system `ffmpeg`. |
 
-Unlike Windows and macOS, Linux packages do not bundle FFmpeg. Media probing, thumbnails and playback rely on packages from your distribution:
+Unlike Windows and macOS, Linux packages do not bundle FFmpeg. Media probing, thumbnails and playback rely on packages from the distribution:
 
 | Dependency | Role | Required |
 |---|---|---|
@@ -51,11 +51,11 @@ Unlike Windows and macOS, Linux packages do not bundle FFmpeg. Media probing, th
 
 ### Without a desktop
 
-`curio-server` keeps libraries on a home server or NAS for your other devices, as a [container](../features/libraries/server.md#install-with-docker) or a [systemd service](../features/libraries/server.md#install-as-a-service).
+`curio-server` keeps libraries on a home server or NAS for other devices, as a [container](../features/libraries/server.md#install-with-docker) or a [systemd service](../features/libraries/server.md#install-as-a-service).
 
 ## Android
 
-The app keeps libraries on the phone and opens those of your computers. It needs Android 10 or later on an arm64 phone or tablet. Download `Curio-<version>-android-arm64.apk` on the phone and open it. See [Android app](../features/libraries/android.md).
+The app keeps libraries on the phone and opens those of other computers. It needs Android 10 or later on an arm64 phone or tablet. Download `Curio-<version>-android-arm64.apk` on the phone and open it. See [Android app](../features/libraries/android.md).
 
 ## macOS
 
@@ -70,7 +70,7 @@ Curio requires macOS 12 Monterey or later with Safari 16.4 or later installed, b
 xattr -cr /Applications/Curio.app
 ```
 
-Alternatively, launch Curio once and choose **Done** when macOS says "Curio" Not Opened, then choose **Open Anyway** for Curio in **System Settings › Privacy & Security** and confirm with your password.
+Alternatively, launch Curio once and choose **Done** when macOS says "Curio" Not Opened, then choose **Open Anyway** for Curio in **System Settings › Privacy & Security** and confirm with the password.
 
 ## Downloads
 
@@ -108,7 +108,7 @@ Curio keeps application settings and library data separate from the program bina
 | **macOS** | `~/Library/Application Support/Curio` | `~/Library/Application Support/Curio` |
 
 !!! tip "Updating"
-    Curio doesn't update itself or check for updates online. To update, install the newer package over your existing installation, or replace the program files in a portable folder while keeping `Curio data/`. On Android open the newer APK, and for a server see [Update](../features/libraries/server.md#update).
+    Curio doesn't update itself or check for updates online. To update, install the newer package over the existing installation, or replace the program files in a portable folder while keeping `Curio data/`. On Android open the newer APK, and for a server see [Update](../features/libraries/server.md#update).
 
     Computers and phones that share libraries need versions that work together, so update them at the same time. If one is too old, Curio says which.
 
@@ -126,7 +126,7 @@ Use either method:
 ### Moving
 
 - Curio stores all settings, themes, API tokens and app-level plugins inside `Curio data/`.
-- Any `.curio` library on the **same drive** as the portable executable is recorded with a **relative path**. When a USB drive receives a different drive letter on another Windows computer (for example `E:\` instead of `G:\`), Curio resolves the library without prompting you to relocate it.
+- Any `.curio` library on the **same drive** as the portable executable is recorded with a **relative path**. When a USB drive receives a different drive letter on another Windows computer (for example `E:\` instead of `G:\`), Curio resolves the library without asking to relocate it.
 - Libraries on another drive keep absolute paths and appear offline while that drive is absent.
 
 For full details on how libraries store files and handle external drives, see [Copied files and indexed locations](../features/libraries/storage.md).

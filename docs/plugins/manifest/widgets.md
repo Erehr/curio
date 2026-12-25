@@ -4,7 +4,7 @@ Keys inside `plugin.json`'s `widgets[]` array. A widget is either a **field widg
 
 ## widgets[].id {#widgets-id}
 <div class="curio-meta"><span class="curio-badge">string</span><span class="curio-badge">Required</span></div>
-Unique widget identifier (prefix with your plugin ID, for example `"com.example.generation"` or `"com.example.review"`). Used in saved window layouts and `formats[].screen.inspector`.
+Unique widget identifier (prefix with the plugin ID, for example `"com.example.generation"` or `"com.example.review"`). Used in saved window layouts and `formats[].screen.inspector`.
 
 ## widgets[].title {#widgets-title}
 <div class="curio-meta"><span class="curio-badge">string</span><span class="curio-badge">Required</span></div>

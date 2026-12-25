@@ -1,6 +1,6 @@
 # Auto-Import
 
-**Auto-Import** (**Settings › Auto-Import**) watches disk folders you choose and moves or copies new files into the active library. It files, tags, rates and annotates each asset according to your folder options and ordered rules. Auto-Import settings are stored **per library**.
+**Auto-Import** (**Settings › Auto-Import**) watches chosen disk folders and moves or copies new files into the active library. It files, tags, rates and annotates each asset according to the folder options and ordered rules. Auto-Import settings are stored **per library**.
 
 <figure class="curio-shot" markdown>
 ![Curio Settings Auto-Import page showing watched folders, override options and an ordered import rule](../../assets/screenshots/cutout-auto-import.png)
@@ -11,13 +11,13 @@
 
 1. Open **Settings › Auto-Import** and turn on **Auto-import service**.
 2. Click **Add folder** and choose the directory on disk.
-3. Give the folder a **Name**, choose its **Action** (**Move into library**, **Copy, move originals to `.imported`**, or **Copy, move originals to Recycle Bin**), and add any **Options** you want to override (**Destination**, **Tags**, **Subfolders**, **File types**, **Ignore**, **Schedule** or **Import delay**).
+3. Give the folder a **Name**, choose its **Action** (**Move into library**, **Copy, move originals to `.imported`**, or **Copy, move originals to Recycle Bin**), and add any **Options** to override (**Destination**, **Tags**, **Subfolders**, **File types**, **Ignore**, **Schedule** or **Import delay**).
 4. Add optional **Rules**, then switch the watched folder on. Changes save automatically. Use the play button on a folder row to check it immediately on demand.
 
 By default, a watched folder moves files into the library with no destination folder, flattens subfolders, accepts all supported file types and checks live.
 
 !!! note "Folders that cannot be watched"
-    For safety, Curio refuses to watch whole drives and memory cards, your user home folder (or any parent folder containing it), OS system directories, the current `.curio` library folder or any other `.curio` library folder.
+    For safety, Curio refuses to watch whole drives and memory cards, the user home folder (or any parent folder containing it), OS system directories, the current `.curio` library folder or any other `.curio` library folder.
 
 A folder inside one of the library's [locations](../libraries/locations.md) isn't watched either, as the library has its files already. A watched folder that contains a location leaves that location's files in place and imports the rest. Watched folders set to **Copy, leave originals in place** aren't affected.
 
@@ -87,8 +87,8 @@ Each watched folder can override how often Curio checks it and how long new file
   - **Live** (default): Checks continuously every few seconds, throttled on large trees to stay within `5%` of elapsed wall time.
   - **Every 5 minutes / 15 minutes / 30 minutes / hour / 6 hours / day**: Runs on a fixed interval whose last-run time is persisted per library across restarts. Useful for NAS shares, sleeping drives or batched output folders.
   - **When connected**: Lightweight availability check without walking the folder while mounted. Runs once when the drive or network share connects (or when the library opens while already connected), then stays quiet until it disconnects and returns. Shows as **Disconnected** instead of an error while unmounted.
-  - **Manual only**: Never runs automatically; imports only when you click **Check folder now** on the watch row or trigger it with a **Run Auto-Import** [Action](../organize/actions.md).
-- **Import delay**: Optional wait (`1 minute` to `1 day`) from when Curio first sees a file unchanged before importing it, giving you time to inspect, rename or delete files in folders like Downloads or Screenshots. Clicking **Check folder now** bypasses the configured import delay while keeping the safety settle check.
+  - **Manual only**: Never runs automatically; imports only through **Check folder now** on the watch row or a **Run Auto-Import** [Action](../organize/actions.md).
+- **Import delay**: Optional wait (`1 minute` to `1 day`) from when Curio first sees a file unchanged before importing it, giving time to inspect, rename or delete files in folders like Downloads or Screenshots. Clicking **Check folder now** bypasses the configured import delay while keeping the safety settle check.
 
 ## Settling & approval
 
@@ -96,4 +96,4 @@ Each watched folder can override how often Curio checks it and how long new file
 - **Library lifetime**: Auto-Import runs only while the library is open in a window or background holder. A [server](../libraries/server.md#commands) keeps its libraries open all the time. On a phone it runs while the app is [open or kept running](../libraries/android.md#in-the-background), and [needs access to all files](../libraries/android.md#import-new-files-automatically).
 
 !!! note "Per-computer approval"
-    Auto-Import watches live inside the `.curio` library database, so moving a library to another computer could otherwise trigger unexpected disk moves on the new machine. Watches created on this computer run immediately, while watches brought from another computer start paused with an **Allow** button until you approve them. Changing a watch's folder path, subfolder mode, file types, ignore patterns or after-import action requires approval on this computer again.
+    Auto-Import watches live inside the `.curio` library database, so moving a library to another computer could otherwise trigger unexpected disk moves on the new machine. Watches created on this computer run immediately, while watches brought from another computer start paused with an **Allow** button until approved. Changing a watch's folder path, subfolder mode, file types, ignore patterns or after-import action requires approval on this computer again.

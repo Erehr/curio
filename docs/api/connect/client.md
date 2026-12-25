@@ -39,7 +39,7 @@ Calling `Curio.connect()` without arguments works inside **plugin pages** (using
 
 `client.options` returns a shallow copy of the options passed to `Curio.connect()` with `token` set to `undefined` so logging never leaks credentials.
 
-- On HTTP callers, `client.options` keeps whatever properties you passed (plus `url` from `CURIO_API_URL` in plugin Node.js programs when `token` was omitted). Unspecified defaults such as `host`, `port` or `transport` are not filled in.
+- On HTTP callers, `client.options` keeps whatever properties were passed (plus `url` from `CURIO_API_URL` in plugin Node.js programs when `token` was omitted). Unspecified defaults such as `host`, `port` or `transport` are not filled in.
 - On plugin pages, `client.options` includes `transport: 'bridge'` alongside any options passed to `Curio.connect()`.
 
 ## `client.<namespace>.<method>(params)`
@@ -147,7 +147,7 @@ try {
 
 ## Types & helpers
 
-Download `/api/v1/curio.d.ts` into your TypeScript or JSDoc project for autocomplete across every registered operation, parameter interfaces, return types and `EventMap`.
+Download `/api/v1/curio.d.ts` into a TypeScript or JSDoc project for autocomplete across every registered operation, parameter interfaces, return types and `EventMap`.
 
 Inside **hidden plugin worker pages**, the bridge client exposes two page-only completion helpers:
 

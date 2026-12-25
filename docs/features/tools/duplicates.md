@@ -23,7 +23,7 @@ Assets in **Trash**, companion files grouped inside another asset and missing or
 ## Compare mode
 
 - **Each other**: Finds duplicates only among the assets inside the chosen scope.
-- **Library**: Compares assets in the chosen scope against the entire library, returning only groups that contain at least one asset from your scope.
+- **Library**: Compares assets in the chosen scope against the entire library, returning only groups that contain at least one asset from that scope.
 
 ## Match methods
 
@@ -31,7 +31,7 @@ Turn on any combination of Curio's six comparison methods:
 
 | Method | How it compares | Scope |
 |---|---|---|
-| **Identical assets** | Full BLAKE3 hash for files sharing an exact byte size | **Finds:** Exact byte-for-byte copies under any filename or extension. Copies with different [grouped files](../organize/grouped-files.md) are labeled **Same main file, different grouped files** and left out of **Trash duplicates** until you check them in the list.<br>**Skips:** Re-encoded or edited copies. |
+| **Identical assets** | Full BLAKE3 hash for files sharing an exact byte size | **Finds:** Exact byte-for-byte copies under any filename or extension. Copies with different [grouped files](../organize/grouped-files.md) are labeled **Same main file, different grouped files** and left out of **Trash duplicates** until they are checked in the list.<br>**Skips:** Re-encoded or edited copies. |
 | **Similar images** | Perceptual thumbnail fingerprint (DCT hash, gradient hash and quarter-color balance) | **Finds:** Resized, recompressed and format-converted images.<br>**Skips:** Crops, rotations, mirrors, recolored edits or different aspect ratios. |
 | **Similar thumbnails** | Perceptual thumbnail fingerprint across all formats (images, videos, books, comics, PDFs, fonts, 3D models, archives and links) | **Finds:** Copies, re-encodes or editions sharing a matching thumbnail. Restricts to matching file extensions by default (**Same file extension only**).<br>**Skips:** Crops, rotations, mirrors, recolored edits or assets without thumbnails. |
 | **Similar videos** | Six sampled frames spread across the clip (requires FFmpeg) | **Finds:** Same clip at different resolutions, bitrates or containers.<br>**Skips:** Heavily trimmed or re-edited cuts. |
@@ -39,7 +39,7 @@ Turn on any combination of Curio's six comparison methods:
 | **Same archive** | CRC-32 and uncompressed size of every entry inside ZIP, CBZ, EPUB, 7z or CB7 | **Finds:** Repacked or renamed archives, or archives differing by a few entries.<br>**Skips:** Archives whose inner images were recompressed (use *Similar thumbnails* instead). |
 
 !!! warning "Only *Identical assets* proves byte equality"
-    Perceptual methods show candidates for your review. Curio never removes similar assets unless you include their group.
+    Perceptual methods show candidates for review. Curio never removes similar assets unless their group is included.
 
 Curio caches hashes and fingerprints in SQLite and invalidates them only when a file or thumbnail changes, so repeat scans finish faster.
 
@@ -66,7 +66,7 @@ Click the **×** button on a group (or on one member in **Details**) to dismiss 
 
 ## Ignore list
 
-The **Duplicates** window only supports temporary skipping for the current session. To mark assets as **not duplicates** permanently so future scans never group them again, use the [Duplicates API](../../api/operations/duplicates.md#duplicates-ignore). You can clear permanent ignore marks later through the [unignore operation](../../api/operations/duplicates.md#duplicates-unignore).
+The **Duplicates** window only supports temporary skipping for the current session. To mark assets as **not duplicates** permanently so future scans never group them again, use the [Duplicates API](../../api/operations/duplicates.md#duplicates-ignore). Permanent ignore marks can be cleared later through the [unignore operation](../../api/operations/duplicates.md#duplicates-unignore).
 
 ## Resolve
 
@@ -75,4 +75,4 @@ Click **Trash duplicates** and confirm to process every included group:
 1. **Safety recheck**: Verifies the kept file exists and reads identical copies in full to check that they still match byte-for-byte, together with every file grouped into them. Changed copies are skipped and reported. Large files take a while to read.
 2. **Metadata merge**: When **Combine metadata** is on, Curio copies missing tags, folders, ratings, notes, source URLs and empty user fields onto the kept asset. Existing values and file-extracted metadata stay untouched.
 3. **Copy suffix cleanup**: When **Strip copy suffix** is on and the kept file is in managed storage, Curio renames it to a removed copy's filename if stripping a trailing copy suffix (` (2)`, ` #2`, ` - 2`, `_2`) matches that removed copy.
-4. **Trash**: Moves non-kept copies to Curio's **Trash** (recoverable with **Restore**). In managed `files/` storage, folders that held removed copies receive hard links to the kept copy and space is freed when you empty Trash. Linked location originals stay on disk.
+4. **Trash**: Moves non-kept copies to Curio's **Trash** (recoverable with **Restore**). In managed `files/` storage, folders that held removed copies receive hard links to the kept copy and space is freed when Trash is emptied. Linked location originals stay on disk.

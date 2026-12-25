@@ -27,7 +27,7 @@ Each entry appears in the **Filter bar** menu, combines via `AND` with other act
 
 ## Shared queries
 
-All plugin filter queries use Curio's [Query language](../../api/query/syntax.md). When a user turns off indexing for a field referenced by a plugin filter or sort, [`field.usedBy`](../../api/operations/field.md#field-usedby) reports your filter or sort label so the user sees what will stop working.
+All plugin filter queries use Curio's [Query language](../../api/query/syntax.md). When a user turns off indexing for a field referenced by a plugin filter or sort, [`field.usedBy`](../../api/operations/field.md#field-usedby) reports the filter or sort label so the user sees what will stop working.
 
 ## Sorts
 

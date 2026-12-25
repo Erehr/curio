@@ -1,13 +1,13 @@
 # Server
 
-`curio-server` keeps libraries on a Linux computer without a desktop, such as a home server or NAS, so they are there while your own computer is off. You open them from other devices: in a browser, or in Curio as [network libraries](sharing.md#open-a-library-of-another-computer).
+`curio-server` keeps libraries on a Linux computer without a desktop, such as a home server or NAS, so they are there while other computers are off. Open them from other devices: in a browser, or in Curio as [network libraries](sharing.md#open-a-library-of-another-computer).
 
 <figure class="curio-shot curio-shot--clear" markdown>
 ![A painting open in Curio in a tablet's browser, with sidebar, strip and Inspector](../../assets/screenshots/browser-tablet.png)
 <figcaption>A library open in a tablet's browser. It looks the same from a server as from a computer.</figcaption>
 </figure>
 
-It is the same Curio without the window. It watches locations, makes thumbnails and backups and finishes downloads even while no device is connected. The library files are the same, so a library can move from your computer to the server and back.
+It is the same Curio without the window. It watches locations, makes thumbnails and backups and finishes downloads even while no device is connected. The library files are the same, so a library can move from a computer to the server and back.
 
 What needs a window isn't available on a server. See [What needs a desktop](#what-needs-a-desktop).
 
@@ -23,7 +23,7 @@ The image `ghcr.io/erehr/curio-server` is for x64 and arm64 and includes FFmpeg.
     curl -O https://raw.githubusercontent.com/Erehr/curio/main/server/compose.yaml
     ```
 
-2. In `compose.yaml` set `CURIO_ADDRESS` to the address devices use to reach the computer, `TZ` to your time zone, and `user` to the user and group that own the folders (`id -u` and `id -g`).
+2. In `compose.yaml` set `CURIO_ADDRESS` to the address devices use to reach the computer, `TZ` to the local time zone, and `user` to the user and group that own the folders (`id -u` and `id -g`).
 3. Start it: `docker compose up -d`.
 4. Make a library, or [bring one](#add-libraries):
 
@@ -37,14 +37,14 @@ Keep these folders apart, so each can be on the drive that suits it:
 
 | In the container | What it is | Where to keep it |
 |---|---|---|
-| `/data` | Settings, sign-ins and plugins | Small. Part of your backup |
+| `/data` | Settings, sign-ins and plugins | Small. Include it in backups |
 | `/libraries` | The libraries, with their databases and managed files | A drive of the server itself. The database can be damaged on a network share |
 | `/media/…` | Originals that stay where they are, added as [locations](locations.md) | Anywhere, also a network share. Add `:ro` to the line in `compose.yaml` if Curio should never write there |
 
 ## Install as a service
 
 1. Unpack `curio-server-<version>-linux-x64.tar.gz` from the [releases](https://github.com/Erehr/curio/releases) and copy the program: `sudo install curio-server /usr/local/bin/`.
-2. Install `ffmpeg` with your package manager. Without it, video and sound have no thumbnails and can't be converted for browsers.
+2. Install `ffmpeg` with the package manager. Without it, video and sound have no thumbnails and can't be converted for browsers.
 3. Add a user for it and start the service:
 
     ```bash
@@ -64,7 +64,7 @@ The service answers the home network. To put a proxy in front of it instead, rem
 
 ## Add libraries
 
-`add-library <folder> --new` makes a library. To move one from your computer:
+`add-library <folder> --new` makes a library. To move one from a computer:
 
 1. Quit Curio there, so nothing writes to the library any more.
 2. Copy the whole `.curio` folder to the server. The user the server runs as has to own it.
@@ -107,7 +107,7 @@ Messages go to the container's or the service's log: `docker logs curio`, or `jo
 
 ## Options
 
-Options of `serve` are set where it is started: as variables in `compose.yaml`, or in the `ExecStart` line of the service. Restart the server after a change. An option you take away again is back at its default.
+Options of `serve` are set where it is started: as variables in `compose.yaml`, or in the `ExecStart` line of the service. Restart the server after a change. An option that is removed again is back at its default.
 
 | Option | Variable | What it does |
 |---|---|---|
@@ -162,15 +162,15 @@ Set `--address` to the proxy's address, so links lead there. When the proxy runs
 
 ## Plugins
 
-Copy a plugin's folder into `plugins` in the data folder and restart the server. It is then on in every library, with the permissions it asks for. Its settings are in `plugin-settings`, which can be copied from the computer where you set them.
+Copy a plugin's folder into `plugins` in the data folder and restart the server. It is then on in every library, with the permissions it asks for. Its settings are in `plugin-settings`, which can be copied from the computer where they were set.
 
 ## What to back up
 
-The server backs up each library's database daily when it has changed, and keeps 10 backups in the library's folder. These hold tags, folders and notes, [not the files](backup.md#originals-plugins). Back up with a tool of your own:
+The server backs up each library's database daily when it has changed, and keeps 10 backups in the library's folder. These hold tags, folders and notes, [not the files](backup.md#originals-plugins). Back up with a separate tool:
 
 - The data folder (`/data`, or `/var/lib/curio` for the service). Without it, every device has to sign in again.
 - The library folders. They hold the imported files, chosen thumbnails and the database backups.
-- The folders you added as locations.
+- The folders added as locations.
 
 ## Delete files
 

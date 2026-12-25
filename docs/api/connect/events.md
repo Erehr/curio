@@ -1,13 +1,13 @@
 # Events
 
-Curio publishes real-time changes over **Server-Sent Events (SSE)** at `POST /api/v1/events`. One stream on the router port (`127.0.0.1:41733`) aggregates events from every open library window and background library holder on your computer.
+Curio publishes real-time changes over **Server-Sent Events (SSE)** at `POST /api/v1/events`. One stream on the router port (`127.0.0.1:41733`) aggregates events from every open library window and background library holder on the computer.
 
 !!! note "Open streams keep background library holders alive"
     Leaving an event stream open prevents idle background library holders from shutting down. Browser extensions and background scripts should call `sub.close()` (or abort the HTTP request) when inactive.
 
 ## Endpoint
 
-Open a stream by sending a `POST` request with a JSON filter body and your bearer token:
+Open a stream by sending a `POST` request with a JSON filter body and a bearer token:
 
 ```bash
 curl -N -X POST http://127.0.0.1:41733/api/v1/events \
@@ -42,16 +42,16 @@ The JSON filter body accepts four optional keys. Curio rejects unknown keys with
 
 | Filter key | Type | Description |
 |---|---|---|
-| `events` | `string[]` | Exact event names (`"items.added"`) or namespace wildcards (`"items.*"`, `"job.*"`). Omitting it subscribes to every event your token can read. |
+| `events` | `string[]` | Exact event names (`"items.added"`) or namespace wildcards (`"items.*"`, `"job.*"`). Omitting it subscribes to every event the token can read. |
 | `library` | `string` | Restricts delivery to one library (by ID, name or folder path). App-wide `library.listChanged` events still arrive. |
 | `ids` | `string[]` | Restricts `items.*` events to specific item UUIDs; requires `library`. |
 | `after` | `string` | Resumes after this event ID (same effect as the HTTP `Last-Event-ID` header). |
 
 ## Permissions
 
-Curio omits any event your caller lacks permission to read:
+Curio omits any event the caller lacks permission to read:
 
-- **Per-event grants**: Each event requires `library.read`, `metadata.read` or `ui`. Events outside your token's permissions are omitted.
+- **Per-event grants**: Each event requires `library.read`, `metadata.read` or `ui`. Events outside the token's permissions are omitted.
 - **Library restrictions**: Tokens scoped to specific **Allowed libraries** receive events only from those libraries. `library.listChanged` still arrives with the library list filtered to what that token can see.
 - **Plugin pages**: Inside plugin pages, `curio.subscribe()` scopes remote events to the plugin's originating library and merges local page hooks (`plugin.*`) into the same callback.
 
@@ -74,6 +74,6 @@ Each Curio process keeps recent event history in bounded memory:
 
 ## Closing & resync
 
-- **Close idle streams**: Abort the HTTP request or call `sub.close()` in `curio.js` when you no longer need updates.
+- **Close idle streams**: Abort the HTTP request or call `sub.close()` in `curio.js` when updates are no longer needed.
 - **Resync after gaps**: After an outage over 120 seconds or a lag disconnect, run a fresh read (`item.query`, `folder.list`, `tag.list`, `view.get`) before resuming updates.
 - **Plugin pages**: Curio reconnects by itself where a page shows a library on another device, and sends what it missed. After a longer gap it sends each `*.changed` event the page follows once instead, with [`items.changed`](../events/items.md#items-changed) naming no items.

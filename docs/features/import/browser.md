@@ -36,7 +36,7 @@ sequenceDiagram
 3. In Curio's pairing dialog, check that the verification code and browser name match the extension.
 4. Choose whether to allow all libraries or specific ones, then click **Allow**.
 
-On an Android phone the API is off until you turn it on. See [Save from a browser on the phone](../libraries/android.md#save-from-a-browser-on-the-phone).
+On an Android phone the API is off until turned on. See [Save from a browser on the phone](../libraries/android.md#save-from-a-browser-on-the-phone).
 
 Curio generates a token pinned to the extension's `chrome-extension://` or `moz-extension://` origin with `library.read`, `metadata.read`, `metadata.write`, `organize` and `files.write`. Inspect, rename, narrow or revoke it anytime in **Settings › API**. For manual setup, click **Other ways** in Extension Options and paste a token from **Settings › API**.
 
@@ -44,30 +44,30 @@ Curio generates a token pinned to the extension's `chrome-extension://` or `moz-
 
 When the capture panel opens (in-page card, browser side panel/sidebar or popup window):
 
-- **Library selector**: Pick any library on your Curio list, whether open in a window, running in the background or closed (Curio opens closed libraries in the background automatically). Each library remembers its last-selected folders and tags.
+- **Library selector**: Pick any library on Curio's list, whether open in a window, running in the background or closed (Curio opens closed libraries in the background automatically). Each library remembers its last-selected folders and tags.
 - **Folders**: Filter the folder tree by typing, pick from **Recently used** at the top or choose **All** to file without a folder. Select multiple folders if needed (the first becomes the primary managed directory on disk). Typing a new folder name offers **Create** when the token has `organize`.
 - **Tags**: Uses Curio's tag picker grouping (**Starred**, **Recently used**, **Recommended** words from the title or filename, and tag groups). Click the pin icon to keep chosen tags across later saves.
 - **Presets**: Save frequent library, folder and tag combinations under a named **Preset** in the panel footer for one-click recall.
 - **Custom choice fields**: User-defined single-choice and multiple-choice fields appear in the panel automatically. Plugin-owned fields remain managed by their plugins.
-- **Theme**: Follows Curio's default light or dark theme automatically. Enable **Use Curio's theme** in **Options › Panel** to match your active Curio theme.
+- **Theme**: Follows Curio's default light or dark theme automatically. Enable **Use Curio's theme** in **Options › Panel** to match the active Curio theme.
 
 ## Capture modes
 
-Send to Curio provides five capture gestures that you can mix or toggle in **Options**:
+Send to Curio provides five capture gestures. Mix or toggle them in **Options**:
 
 | Gesture | Behavior |
 |---|---|
 | **Right-click › Save to Curio** | Opens the capture panel prefilled with the picture, video, audio, file or link under the pointer. |
-| ++alt++ + click | Saves the clicked image, video, audio or link directly to your destination without opening the panel (enabled by default; the page never sees the click). |
-| **Drag card** (*Mode: Drag*, default) | Pull an image or link slightly to reveal a floating drop card with a drop zone and your last library's folders. Drop onto a folder to save immediately, or onto the drop zone to open the full panel. Native draggable page UI (`draggable="true"`) stays untouched. |
-| **Hover button** (*Mode: Button*) | Shows a small button in a configurable corner of images and videos above your minimum pixel size (default 48 px). Click it to open the panel. |
+| ++alt++ + click | Saves the clicked image, video, audio or link directly to the destination without opening the panel (enabled by default; the page never sees the click). |
+| **Drag card** (*Mode: Drag*, default) | Pull an image or link slightly to reveal a floating drop card with a drop zone and the last library's folders. Drop onto a folder to save immediately, or onto the drop zone to open the full panel. Native draggable page UI (`draggable="true"`) stays untouched. |
+| **Hover button** (*Mode: Button*) | Shows a small button in a configurable corner of images and videos above the minimum pixel size (default 48 px). Click it to open the panel. |
 | **Toolbar button** | Opens a menu with **Open side panel** / **Open sidebar**, **Save page as link**, **Screenshot area**, **Screenshot**, **Mode** (*Drag* / *Button* / *None*) and **Options**. |
 
 Send to Curio inspects what sits directly under the pointer. It detects images under transparent overlays, inside shadow DOM or iframes, the largest candidate in `srcset` or `<picture>`, CSS background images, inline SVGs, `<canvas>` elements and `blob:` images.
 
 ## Side panel & sidebar
 
-- **Docked panel**: Choose **Open side panel** (Chrome/Edge) or **Open sidebar** (Firefox) from the toolbar button menu to keep Send to Curio docked beside your tabs with folder drop targets visible between saves.
+- **Docked panel**: Choose **Open side panel** (Chrome/Edge) or **Open sidebar** (Firefox) from the toolbar button menu to keep Send to Curio docked beside the tabs with folder drop targets visible between saves.
 - **Shortcuts**: Page shortcuts are editable directly under **Options › Shortcuts**; click **Browser shortcuts** to change the browser-managed toolbar shortcut:
 
 | Default shortcut | Action |
@@ -83,7 +83,7 @@ Send to Curio inspects what sits directly under the pointer. It detects images u
 ## Links & screenshots
 
 - **Save page as link**: Saves a `.url` bookmark and attaches a screenshot of the current tab as its thumbnail so logged-in or dynamically rendered pages show an exact preview. Uncheck **Save as link** in the form to save the screenshot itself as a PNG instead.
-- **Screenshot / Screenshot area**: Captures a lossless PNG of the visible viewport or a dragged selection at your display's native pixel density. The file is named after the page title with the page URL saved as its source address.
+- **Screenshot / Screenshot area**: Captures a lossless PNG of the visible viewport or a dragged selection at the display's native pixel density. The file is named after the page title with the page URL saved as its source address.
 
 ## Site rules
 
@@ -122,7 +122,7 @@ Web pages can provide exact high-res URLs, titles, notes, tags, ratings, custom 
 
 ## Queue & background
 
-- **Offline queue**: If Curio is closed when you capture something, Send to Curio stores URLs (and immediately fetched bytes for screenshots and blobs) in browser IndexedDB up to 500 MB across browser restarts. Manage waiting captures under **Options › Queue**.
+- **Offline queue**: If Curio is closed when something is captured, Send to Curio stores URLs (and immediately fetched bytes for screenshots and blobs) in browser IndexedDB up to 500 MB across browser restarts. Manage waiting captures under **Options › Queue**.
 - **Open Curio in background**: Clicking **Open Curio** in the extension triggers `curio://open?background=1` and launches Curio into the system tray or menu bar so queued saves drain in the background. Disable browser launch links under **Settings › API › Open from the browser**.
 - **Safe retries**: Every save is deduplicated so retrying after an unexpected close does not create duplicate assets.
 - **Disconnect**: Click **Disconnect** in Extension Options to revoke the token in Curio and clear the token and cached library metadata from the browser.

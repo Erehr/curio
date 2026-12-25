@@ -4,7 +4,7 @@ Format viewer pages (`formats[].viewer`) render content while delegating toolbar
 
 ## Screens
 
-Declare a `screen` on your format in `plugin.json` so users can customize your viewer's toolbar and Inspector independently in **Edit layout**:
+Declare a `screen` on the format in `plugin.json` so users can customize the viewer's toolbar and Inspector independently in **Edit layout**:
 
 ```json
 {
@@ -25,7 +25,7 @@ Declare a `screen` on your format in `plugin.json` so users can customize your v
 }
 ```
 
-In `screen.toolbar`, reference your plugin's `viewer_tools[]` by their bare `id` (such as `"fit"` or `"wireframe"`, not `"tool:..."`). Curio qualifies matching tool IDs internally and resolves all other names against Curio's built-in toolbar widgets (`v.back`, `spacer`, `nav` and similar).
+In `screen.toolbar`, reference the plugin's `viewer_tools[]` by their bare `id` (such as `"fit"` or `"wireframe"`, not `"tool:..."`). Curio qualifies matching tool IDs internally and resolves all other names against Curio's built-in toolbar widgets (`v.back`, `spacer`, `nav` and similar).
 
 ## Declarations
 
@@ -46,7 +46,7 @@ Register each toolbar widget in `viewer_tools[]` (`kind`: `"button"` default, `"
 }
 ```
 
-Viewer keys appear in their own group in **Settings › Shortcuts** (for example *3D models viewer* or *Reader viewer*), activate only while your viewer page is shown and take precedence over global shortcuts.
+Viewer keys appear in their own group in **Settings › Shortcuts** (for example *3D models viewer* or *Reader viewer*), activate only while the viewer page is shown and take precedence over global shortcuts.
 
 ## viewer.setTools
 
@@ -91,7 +91,7 @@ Attach a `panel` array to any button to open a native Curio popover instead of e
 
 ## Events
 
-Every toolbar interaction arrives at your viewer page via [`plugin.tool`](../hooks/interaction.md#plugin-tool):
+Every toolbar interaction arrives at the viewer page via [`plugin.tool`](../hooks/interaction.md#plugin-tool):
 
 ```javascript
 curio.on('plugin.tool', async ({ data }) => {
@@ -113,4 +113,4 @@ curio.on('plugin.tool', async ({ data }) => {
 
 ## Cleanup
 
-Call `curio.viewer.setTools({})` to clear controls if an unsupported or broken item loads. Curio also clears `viewerTools` when your viewer iframe reloads or detaches.
+Call `curio.viewer.setTools({})` to clear controls if an unsupported or broken item loads. Curio also clears `viewerTools` when the viewer iframe reloads or detaches.

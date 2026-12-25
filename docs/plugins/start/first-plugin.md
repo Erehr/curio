@@ -68,26 +68,26 @@ document.getElementById('list').replaceChildren(
 
 ## Load & enable
 
-1. In **Settings › Plugins**, click **Add plugin** and select your plugin directory (the folder containing `plugin.json`).
+1. In **Settings › Plugins**, click **Add plugin** and select the plugin directory (the folder containing `plugin.json`).
 2. Curio validates `plugin.json`, registers the folder path, enables the plugin for the current library and grants its declared `permissions`.
 3. Alternatively, place the plugin folder inside Curio's app plugins folder (`%APPDATA%\Curio\plugins` on Windows, `~/.local/share/Curio/plugins` on Linux, `~/Library/Application Support/Curio/plugins` on macOS) or inside `<Library>.curio/plugins/`, then click **Reload** and toggle it on.
 
 ## Run
 
 - **Launch a window or view**: Open the **Plugins** menu in the toolbar, click the window's open button inside its expanded row in **Settings › Plugins** or select a view from the Library sidebar.
-- **Place a widget**: Open **Edit layout** and drag your widget from the palette into the Inspector or Library sidebar, or set `default_visible: true` so it appears when matching items are selected.
+- **Place a widget**: Open **Edit layout** and drag the widget from the palette into the Inspector or Library sidebar, or set `default_visible: true` so it appears when matching items are selected.
 
 ## Permissions
 
-Expand your plugin's row in **Settings › Plugins** to review or toggle individual permissions (`metadata.read`, `metadata.write`, `organize`, `files.read`, `files.write`, `files.outside`, `ui`, `exec`, `network`). See [Permissions](permissions.md) for scope rules and library-local approval.
+Expand the plugin's row in **Settings › Plugins** to review or toggle individual permissions (`metadata.read`, `metadata.write`, `organize`, `files.read`, `files.write`, `files.outside`, `ui`, `exec`, `network`). See [Permissions](permissions.md) for scope rules and library-local approval.
 
 ## Reload & debug
 
 - **Reloading**: After editing `plugin.json`, HTML, CSS or scripts, click **Reload** in **Settings › Plugins** to load manifest and contribution changes. Reopening a page also reloads its HTML and JavaScript.
 - **No inline scripts**: Content Security Policy blocks inline `<script>` tags and `eval`. Load all page code from external `.js` files referenced by relative path.
-- **Auto-disable on repeated failures**: Five consecutive failures in a program, extractor page or thumbnail page disable the plugin until you fix the cause and re-enable it in **Settings › Plugins**.
-- **Logging**: Write diagnostic messages from pages or programs with [`plugin.log`](../../api/operations/plugin.md#plugin-log). Messages appear in `curio.log` tagged with your plugin ID (`%APPDATA%\Curio\curio.log` on Windows, `~/.config/Curio/curio.log` on Linux, `~/Library/Application Support/Curio/curio.log` on macOS). Child process `stderr` is written to the same log.
-- **Safe testing**: Develop against a disposable test library or portable mode (`--portable`) before enabling write or `exec` plugins on your main library.
+- **Auto-disable on repeated failures**: Five consecutive failures in a program, extractor page or thumbnail page disable the plugin until the cause is fixed and the plugin re-enabled in **Settings › Plugins**.
+- **Logging**: Write diagnostic messages from pages or programs with [`plugin.log`](../../api/operations/plugin.md#plugin-log). Messages appear in `curio.log` tagged with the plugin ID (`%APPDATA%\Curio\curio.log` on Windows, `~/.config/Curio/curio.log` on Linux, `~/Library/Application Support/Curio/curio.log` on macOS). Child process `stderr` is written to the same log.
+- **Safe testing**: Develop against a disposable test library or portable mode (`--portable`) before enabling write or `exec` plugins on the main library.
 
 ## Next steps
 

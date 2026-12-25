@@ -1,6 +1,6 @@
 # Images
 
-Curio's image viewer displays still pictures, pixel art, transparent assets, animations, Live Photos and camera RAW + JPEG pairs. Opening a picture places the cached thumbnail at fitted dimensions first, swaps in a window-sized preview decoded in 256 px steps and loads sharper pixels as you zoom in.
+Curio's image viewer displays still pictures, pixel art, transparent assets, animations, Live Photos and camera RAW + JPEG pairs. Opening a picture places the cached thumbnail at fitted dimensions first, swaps in a window-sized preview decoded in 256 px steps and loads sharper pixels while zooming in.
 
 <figure class="curio-shot" markdown>
 ![Curio built-in image viewer with zoom controls, toolbar actions and Inspector](../../assets/screenshots/viewer.png)
@@ -19,7 +19,7 @@ Zooming runs from **10%** to **1000%**. The wheel and zoom drags are logarithmic
 - **Keep zoom across assets**: Turn on **Settings › Preview › Image viewer › Remember zoom** to preserve zoom level and pan position while stepping through assets.
 
 !!! tip "Pre-fetching sharper pixels on zoom"
-    When you zoom past the current preview's resolution, Curio requests a preview at twice the needed size (up to 8192 px, or the original file for web-native formats). Details stay sharp as you continue zooming.
+    When zooming past the current preview's resolution, Curio requests a preview at twice the needed size (up to 8192 px, or the original file for web-native formats). Details stay sharp on further zooming.
 
 ## Scaling
 
@@ -30,7 +30,7 @@ Choose how Curio enlarges pixels above 100% in **Settings › Preview › Image 
 
 ## Backdrop
 
-Inspect transparent PNG, WebP, GIF, AVIF and SVG assets against either your theme's solid background or a dark checkerboard pattern (24 px tiles).
+Inspect transparent PNG, WebP, GIF, AVIF and SVG assets against either the theme's solid background or a dark checkerboard pattern (24 px tiles).
 
 - Set the default under **Settings › Preview › Image viewer › Transparency** (**Checkerboard** or **Solid**).
 - The checkerboard appears only behind the loaded image's bounding box, never across the surrounding stage, so transparent margins remain clear.
@@ -41,7 +41,7 @@ Inspect transparent PNG, WebP, GIF, AVIF and SVG assets against either your them
 
 Curio supports both temporary on-screen orientation checks and permanent file rotation:
 
-- **Mirror horizontally**: Press ++h++ or click **Mirror** in the toolbar. Mirroring is visual only and resets when you step to another asset.
+- **Mirror horizontally**: Press ++h++ or click **Mirror** in the toolbar. Mirroring is visual only and resets on stepping to another asset.
 - **Turn clockwise 90°**: Press ++r++ or click **Turn** in the toolbar. Behavior follows **Settings › Preview › Image viewer › Rotation**:
   - **View only**: Rotates the picture in the viewer without modifying the file on disk. Thumbnails and the Inspector keep the original orientation.
   - **Save to file**: Rewrites supported files on disk (`jpg`, `png`, `bmp` and still `webp`) and refreshes thumbnails and previews. Curio preserves JPEG EXIF and ICC profile blocks as well as PNG text chunks.
@@ -61,5 +61,5 @@ Curio detects animated `gif`, `webp` and `apng` files from their headers when th
 
 When companion files are grouped into a still photo, dedicated toggle buttons appear in the viewer toolbar:
 
-- **Live Photo**: When an Apple Live Photo `.mov` clip is grouped with its photo, hovering plays the clip in the grid. Clicking **Live Photo** in the viewer plays the motion clip over the still. Click the button again or double-click the clip to stop; playback respects your hover mute setting.
+- **Live Photo**: When an Apple Live Photo `.mov` clip is grouped with its photo, hovering plays the clip in the grid. Clicking **Live Photo** in the viewer plays the motion clip over the still. Click the button again or double-click the clip to stop; playback respects the hover mute setting.
 - **RAW / JPEG**: With **Settings › Grouped files › RAW + JPEG** enabled (**Show JPEG** or **Show RAW**), click **RAW / JPEG** to switch between the paired files. Middle-click, **Show in file manager** and **Open with default app** act on whichever file is currently shown.

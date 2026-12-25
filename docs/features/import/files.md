@@ -2,7 +2,7 @@
 
 Add assets to a library through file dialogs, drag and drop, clipboard paste, watched folders, browser capture or the API. Every method keeps original file contents unchanged and queues thumbnails, color palettes and enabled metadata readers in the background.
 
-To add files from another device, see [Add files from a device](../libraries/sharing.md#add-files-from-a-device). On a phone you can also [share them with Curio](../libraries/android.md#send-files-from-other-apps).
+To add files from another device, see [Add files from a device](../libraries/sharing.md#add-files-from-a-device). On a phone they can also be [shared with Curio](../libraries/android.md#send-files-from-other-apps).
 
 ## File chooser
 
@@ -13,7 +13,7 @@ Click the **+** (**Add**) button in the sidebar header to pick files or folders 
 - **Add location**: Pick a directory on disk to index in place without copying files. See [Add and manage locations](../libraries/locations.md).
 
 !!! tip "Auto-tags on the target folder"
-    When you import directly into a library folder that has **Auto-tag** configured, Curio applies those tags to every new asset. See [Folders and pinned items](../organize/folders.md).
+    When importing directly into a library folder that has **Auto-tag** configured, Curio applies those tags to every new asset. See [Folders and pinned items](../organize/folders.md).
 
 ## Drag & drop
 
@@ -31,7 +31,7 @@ Drops never overwrite or move files into an indexed location directory on disk. 
 
 ## Folder trees
 
-When you copy a directory tree into Curio through **Import folder**, drag and drop or the API:
+When a directory tree is copied into Curio through **Import folder**, drag and drop or the API:
 
 - Each subdirectory becomes a matching Curio folder nested under the drop target, or at the top level of **Folders**.
 - Existing folders with the same name at that level are reused instead of duplicated.
@@ -39,7 +39,7 @@ When you copy a directory tree into Curio through **Import folder**, drag and dr
 
 ## Clipboard paste
 
-Press ++ctrl+v++ anywhere in the main window (outside text inputs) to import from your clipboard:
+Press ++ctrl+v++ anywhere in the main window (outside text inputs) to import from the clipboard:
 
 - **Copied files**: Files copied in Explorer, Finder or a Linux file manager are imported into the active folder or **All**.
 - **Clipboard image**: Screenshots or copied image data (such as from Snipping Tool or an image editor) are saved as a timestamped PNG file in managed storage.
@@ -54,7 +54,7 @@ Press ++ctrl+v++ anywhere in the main window (outside text inputs) to import fro
 
 ## Progress
 
-Large imports run on the library's background worker so you can keep browsing while files copy and index:
+Large imports run on the library's background worker so browsing can continue while files copy and index:
 
 - **Progress toasts**: Active imports and background jobs appear as persistent toasts with a progress bar and a **Cancel** button. Up to three non-error toasts stack at once.
 - **Background work**: Thumbnails and metadata still being made after an import show as a toast with a progress bar once the work takes more than a few seconds. **Hide** removes the toast until that work finishes.

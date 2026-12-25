@@ -67,10 +67,10 @@ Declare a command thumbnailer on a format in `plugin.json`:
 Curio runs the command once per item needing a thumbnail (**90-second timeout**), substituting:
 
 - **`{input}`**: Absolute path to the item file on disk.
-- **`{output}`**: Destination file path where your program writes a PNG, JPEG or WebP thumbnail image.
+- **`{output}`**: Destination file path where the program writes a PNG, JPEG or WebP thumbnail image.
 - **`{size}`**: Target maximum edge dimension in pixels as a decimal integer string (for example `"512"`).
 
 ## Thumbnail output
 
 - **Success**: Write a valid PNG, JPEG or WebP file to `{output}` and exit with code `0`. Curio reads `{output}`, stores it in the library thumbnail cache, extracts its color palette and removes the temporary output file.
-- **Failure**: Print diagnostics to `stderr` (Curio writes `stderr` to `curio.log` under your plugin ID) and exit non-zero or leave `{output}` unwritten. Consecutive failures trigger the failure circuit breaker; see [Loading and failures](../start/loading.md#failures).
+- **Failure**: Print diagnostics to `stderr` (Curio writes `stderr` to `curio.log` under the plugin ID) and exit non-zero or leave `{output}` unwritten. Consecutive failures trigger the failure circuit breaker; see [Loading and failures](../start/loading.md#failures).

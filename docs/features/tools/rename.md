@@ -4,7 +4,7 @@
 
 ## Selection
 
-Select two or more assets in the grid and press ++f2++ to open **Batch rename**. Pressing ++f2++ on one asset focuses **Name** in the Inspector instead. You can also choose **Rename all** from the **Item menu** or add **Batch rename** to your toolbar in **Edit layout**.
+Select two or more assets in the grid and press ++f2++ to open **Batch rename**. Pressing ++f2++ on one asset focuses **Name** in the Inspector instead. Or choose **Rename all** from the **Item menu** or add **Batch rename** to the toolbar in **Edit layout**.
 
 The Batch rename window lists seven rename operations on the left and a live before-and-after preview table on the right.
 
@@ -24,7 +24,7 @@ Operations run top to bottom on each asset's name without its extension. Each ac
 | Operation | What it does |
 |---|---|
 | **Remove** | Deletes matched text (`*` wildcard supported), characters by position, a character set, digits, symbols, accents or text inside brackets. |
-| **Case** | Converts names to `lower case`, `UPPER CASE`, `Title Case`, `Sentence case` or `iNVERT cASE`. You can list words to keep as written (such as `DVD`, `of` or `UI`) and set a separate case rule for the extension. |
+| **Case** | Converts names to `lower case`, `UPPER CASE`, `Title Case`, `Sentence case` or `iNVERT cASE`. Words can be listed to keep as written (such as `DVD`, `of` or `UI`), and the extension can have a separate case rule. |
 | **Trim** | Strips specified characters (such as spaces, underscores or hyphens) from the start, the end or both ends. Trim runs last. |
 
 ## Tokens
@@ -55,14 +55,14 @@ Tokens are angle-bracket placeholders (`<Token>` or `<Token:option>`) that inser
 
 ## Preview
 
-The preview table on the right updates live as you edit:
+The preview table on the right updates live during editing:
 
 - **Unchanged or empty names**: Shown in muted text and skipped. Curio never renames an asset to an empty string.
 - **Skip individual assets**: Click the `×` button on any row to leave that asset out of the batch. Click **Include all** in the footer to restore skipped rows.
-- **Warnings**: Flags duplicate resulting names within the batch or names longer than 255 characters before you apply.
-- **Storage behavior**: Batch rename updates names in the library index and renames files on disk according to your storage access rules. See [File operations and trash](../organize/file-actions.md).
+- **Warnings**: Flags duplicate resulting names within the batch or names longer than 255 characters before applying.
+- **Storage behavior**: Batch rename updates names in the library index and renames files on disk according to the storage access rules. See [File operations and trash](../organize/file-actions.md).
 
 ## Presets & undo
 
-- **Presets**: Curio remembers your last-used configuration. Use the footer controls to save named presets, load saved presets or delete ones you no longer need.
-- **Apply & undo**: Click **Rename** (or press ++ctrl+enter++) to apply all valid changes in one batch. An **Undo** button appears in the footer for 30 seconds so you can revert the entire batch.
+- **Presets**: Curio remembers the last-used configuration. Use the footer controls to save named presets, load saved presets or delete ones no longer needed.
+- **Apply & undo**: Click **Rename** (or press ++ctrl+enter++) to apply all valid changes in one batch. An **Undo** button appears in the footer for 30 seconds to revert the entire batch.

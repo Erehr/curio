@@ -12,7 +12,7 @@ CSS custom properties (**design tokens**) control every color, corner radius, sp
 Open **Settings › Appearance** to manage themes:
 
 - **Dark and Light slots**: Curio keeps separate theme choices for **Dark** and **Light** modes.
-- **Follow system**: Turn on **Follow system** to switch between your Dark and Light themes automatically with Windows, Linux or macOS. Turn it off to pin whichever tab is selected.
+- **Follow system**: Turn on **Follow system** to switch between the Dark and Light themes automatically with Windows, Linux or macOS. Turn it off to pin whichever tab is selected.
 - **Built-in families**: Seven theme families ship with both Dark and Light palettes (14 themes total): **Default**, **Nord**, **Catppuccin** (Mocha and Latte), **Tokyo Night** (Night and Day), **Gruvbox**, **Everforest** and **Solarized**. Each card previews its surface, sidebar, accent and star colors.
 - **Custom themes**: Click **Duplicate theme** to copy the active theme and customize its accent or palette.
 
@@ -30,7 +30,7 @@ Configure scaling and backdrop effects under **Settings › General › Window &
 
 - **Zoom**: Scale the entire interface from `60%` to `200%`.
 - **Windows 11 translucent materials**: On Windows 11 (22H2 and later), **Window material** adds two translucent backdrops:
-  - **Mica**: Tints the window backdrop from your desktop wallpaper.
+  - **Mica**: Tints the window backdrop from the desktop wallpaper.
   - **Acrylic**: Blurs windows behind Curio with configurable **Transparency** (*Low*, *Medium* or *High*).
   - Interface surfaces use translucent tints over Mica and Acrylic. When the window loses focus, Curio falls back to solid theme colors unless **Keep when inactive** is on.
 
@@ -85,4 +85,4 @@ curio --safe-mode
 /Applications/Curio.app/Contents/MacOS/curio --safe-mode
 ```
 
-Safe mode ignores custom themes, **User CSS**, followed CSS files and plugin theme variables. Open **Settings › Appearance** to repair or reset your theme. See [Launch flags](../../start/install.md#launch-flags) for all command-line options.
+Safe mode ignores custom themes, **User CSS**, followed CSS files and plugin theme variables. Open **Settings › Appearance** to repair or reset the theme. See [Launch flags](../../start/install.md#launch-flags) for all command-line options.

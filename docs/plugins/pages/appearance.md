@@ -17,7 +17,7 @@ Even without `curio.css`, `curio.js` performs six setup tasks:
 - Keeps `document.documentElement.lang` synced and dispatches `curio-theme` and `curio-language`.
 - Sets `data-curio-wheel` on `<html>` to what the wheel does over a picture in Curio's viewer (**Settings › Controls**): `navigate`, `zoom` or `scroll`, so a viewer page can do the same.
 - Sets `data-curio-remember-zoom` on `<html>` when Curio's viewer keeps the zoom as it steps to another picture (**Settings › Preview › Image viewer › Remember zoom**), and removes it when it doesn't.
-- Leaves root `font-size` and scrollbars untouched when you bring your own framework or CSS.
+- Leaves root `font-size` and scrollbars untouched when a page brings its own framework or CSS.
 
 Key CSS custom properties injected on `:root`:
 
@@ -97,7 +97,7 @@ window.addEventListener('curio-language', (e) => {
 
 ## Localization
 
-- **Startup locale**: Check `document.documentElement.lang` (or `(await curio.app.info()).language`) on startup to select your page's active locale.
+- **Startup locale**: Check `document.documentElement.lang` (or `(await curio.app.info()).language`) on startup to select the page's active locale.
 - **Manifest translations**: Translate manifest strings (`name`, `description`, widget/action/filter/view/window titles and field labels) by shipping `locales/<lang>.json` beside `plugin.json`. Curio falls back to `en` and then the manifest's literal strings.
 - **Host pickers**: Host-rendered pickers (`ui.pickTags`, `ui.pickFolders`, `ui.confirm`, `ui.menu`) follow Curio's active language.
 

@@ -4,10 +4,10 @@ Curio organizes its window in four levels: **window orientation**, **screen**, *
 
 ## Screens
 
-- **Landscape and Portrait layouts**: Curio stores one layout for landscape windows and one for portrait windows, switching automatically when you resize past a square aspect ratio. Choose from built-in presets (**Default**, **Vertical**, **Focus**, **Minimal**, **Compact**, **Merged**, **Split**) or duplicate a layout in **Settings › Layout**.
+- **Landscape and Portrait layouts**: Curio stores one layout for landscape windows and one for portrait windows, switching automatically when resized past a square aspect ratio. Choose from built-in presets (**Default**, **Vertical**, **Focus**, **Minimal**, **Compact**, **Merged**, **Split**) or duplicate a layout in **Settings › Layout**.
 - **Per-screen layouts**: Switch **Screen** in **Edit layout** to tailor **Main**, **Folder**, **Tags**, **Image**, **Video**, **Audio**, **Other files**, **Fonts**, **Reader**, **3D models** and plugin viewers. The **Library** sidebar is shared across screens so edits stay consistent across views.
 - **Inspector by kind**: The Inspector of a kind's screen shows both when items of that kind are selected in the grid and when one is open in the viewer; a selection of several kinds shows the widgets their screens share. Viewer widgets placed there, such as **Contents**, **Bookmarks** and **Search in file**, show only while the viewer is open.
-- **Phones and other devices**: A phone's screen has a fixed layout of its own. Browsers on computers and tablets keep the layout you set there on that device. See [Other devices](../libraries/sharing.md#on-a-phone-or-tablet).
+- **Phones and other devices**: A phone's screen has a fixed layout of its own. Browsers on computers and tablets keep the layout set there on that device. See [Other devices](../libraries/sharing.md#on-a-phone-or-tablet).
 - **Per-library layouts**: Enable **Settings › Layout › Per-library layout** to save layouts, view mode, sort and pinned filters in each library's `layout.json` file instead of sharing one layout across libraries.
 
 <figure class="curio-shot curio-shot--clear" markdown>
@@ -21,7 +21,7 @@ In **Settings › Layout**, click **Edit** on a layout to set its panel position
 
 - Dock the **Library** sidebar on the left or right.
 - Dock the **Inspector** on the right, on the left, **Under the grid**, as a **Library tab** or **Below the Library** with a divider. Under the grid, choose single column, grid, masonry or single row.
-- Show or hide the window's minimize, maximize and close buttons in **Settings › General › Window buttons** when you want extra toolbar width.
+- Show or hide the window's minimize, maximize and close buttons in **Settings › General › Window buttons** for extra toolbar width.
 
 ## Panel states
 
@@ -29,16 +29,16 @@ Cycle the **Library** sidebar with ++ctrl+b++, cycle the **Inspector** with ++ct
 
 | State | Behavior |
 |---|---|
-| **Full** | Shows the full panel at the width you dragged it to. |
+| **Full** | Shows the full panel at the width it was dragged to. |
 | **Compact** | Shows a slim icon rail with tooltips. Hovering or clicking **Folders**, **Smart Folders**, **Tags** or **Locations** opens flyout menus that support drag and drop. In compact Inspector mode, each widget opens as a flyout from its icon. |
-| **Hidden** | Hides the panel until you recall it by shortcut, toolbar button or edge hover. |
+| **Hidden** | Hides the panel until recalled by shortcut, toolbar button or edge hover. |
 | **Edge hover** | Reveals a hidden sidebar when the pointer rests against the window edge (toggle in **Settings › Layout**). |
 
 ## Widgets
 
 In **Edit layout** mode, placed widgets show drag handles and remove (`×`) buttons while the palette lists all available widgets:
 
-- **Add**: Drag any widget from the palette into the **Toolbar**, **Filter bar**, **Library** or **Inspector**. You can place the same widget more than once.
+- **Add**: Drag any widget from the palette into the **Toolbar**, **Filter bar**, **Library** or **Inspector**. The same widget can be placed more than once.
 - **Move or reorder**: Drag placed widgets within a zone or across zones.
 - **Remove**: Click a widget's `×` button or drag it back onto the **Edit layout** window.
 - **Adaptive rendering**:
@@ -53,7 +53,7 @@ Use layout parts from the **Edit layout** palette to align controls and pin side
 - **Row**: Groups multiple icon buttons on one horizontal line inside a vertical sidebar.
 - **Gap**: Adds fixed spacing equal to one row or icon width.
 - **Elastic gap**: Expands to fill remaining space, pushing later widgets to the right end of a toolbar or the bottom of a sidebar.
-- **Separator**: Draws a thin divider line (vertical in toolbars and rows, horizontal in sidebars). Separators appear only where you place them.
+- **Separator**: Draws a thin divider line (vertical in toolbars and rows, horizontal in sidebars). Separators appear only where placed.
 - **Pinned top & bottom**: Move the sidebar pin dividers to keep top or bottom widgets fixed while the middle section scrolls.
 
 ## Plugin widgets

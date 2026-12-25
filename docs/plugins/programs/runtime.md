@@ -27,7 +27,7 @@ Every launched program receives three environment variables for live API access:
 |---|---|
 | `CURIO_API_URL` | Loopback API base URL of the spawning Curio process (e.g. `http://127.0.0.1:52817/api/v1/`). |
 | `CURIO_API_TOKEN` | Ephemeral single-run Bearer token scoped to this plugin's granted permissions and originating library. |
-| `CURIO_PLUGIN` | Your plugin's `id`. |
+| `CURIO_PLUGIN` | The plugin's `id`. |
 
 Node.js programs using `curio.js` call `Curio.connect()` with no arguments; `curio.js` reads `CURIO_API_URL` and `CURIO_API_TOKEN` from `process.env`.
 
@@ -40,7 +40,7 @@ Node.js programs using `curio.js` call `Curio.connect()` with no arguments; `cur
 
 - **Exit code `0`**: Curio treats exit code `0` as success.
 - **Non-zero exit code or timeout**: Curio treats the run as a failure and logs it. See [Loading and failures](../start/loading.md#failures) for per-kind timeout limits.
-- **`stderr`**: Curio captures `stderr` and writes it to `curio.log` tagged with your plugin ID.
+- **`stderr`**: Curio captures `stderr` and writes it to `curio.log` tagged with the plugin ID.
 - **Process tree termination**: When a job times out or is cancelled, Curio terminates the child process along with any subprocesses it spawned.
 
 ## Failures

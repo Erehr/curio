@@ -97,7 +97,7 @@ curio.on('plugin.beforeExit', () => {
   <span class="curio-badge curio-badge--muted">Wildcard: plugin.*</span>
 </div>
 
-Curio sends this event to every other open page of your plugin across all windows (for example from your **Settings › Plugins** page to your open viewer or widget) when [`plugin.settings.set`](../../api/operations/plugin.md#plugin-settings-set) saves updated preferences.
+Curio sends this event to every other open page of the plugin across all windows (for example from the **Settings › Plugins** page to the open viewer or widget) when [`plugin.settings.set`](../../api/operations/plugin.md#plugin-settings-set) saves updated preferences.
 
 **Payload**: Full merged `Record<string, unknown>` settings object.
 
@@ -117,7 +117,7 @@ curio.on('plugin.settingsChanged', ({ data }) => {
   <span class="curio-badge curio-badge--muted">Wildcard: plugin.*</span>
 </div>
 
-Curio sends this event with your plugin's active keyboard shortcuts from **Settings › Shortcuts** on first subscribe and whenever bindings change. Unassigned actions and keys are omitted.
+Curio sends this event with the plugin's active keyboard shortcuts from **Settings › Shortcuts** on first subscribe and whenever bindings change. Unassigned actions and keys are omitted.
 
 **Payload**: `{ actions: Record<string, string>, viewer: Record<string, string> }`
 

@@ -1,12 +1,12 @@
 # State
 
-Curio provides four storage scopes for plugins, all isolated to your plugin's ID and covered by implicit `library.read` with no extra permissions.
+Curio provides four storage scopes for plugins, all isolated to the plugin's ID and covered by implicit `library.read` with no extra permissions.
 
 | Storage API | Scope & limit | Visibility & persistence |
 |---|---|---|
 | [`plugin.state`](../../api/operations/plugin.md#plugin-state-set) | Per library, per key (`1 MB` / key) | Private JSON; no `items.changed` event; stored in `library.db` (survives library move) |
 | [`plugin.itemState`](../../api/operations/plugin.md#plugin-itemstate-set) | Per library, per item (`64 KB` / item) | Private JSON; no `items.changed` event; stored in `library.db` (deleted with item) |
-| [`plugin.settings`](../../api/operations/plugin.md#plugin-settings-set) | Per computer across all libraries (config JSON) | Shown via your `settings` page; fires `plugin.settingsChanged`; machine config (not in library) |
+| [`plugin.settings`](../../api/operations/plugin.md#plugin-settings-set) | Per computer across all libraries (config JSON) | Shown via the `settings` page; fires `plugin.settingsChanged`; machine config (not in library) |
 | [`fields[]`](../contributions/fields.md) | Per library, per item (typed EAV) | **Visible and searchable** (Inspector, Search, Filter, Sort, Export); triggers `items.changed`; stored in `library.db` |
 
 ## plugin.state
@@ -43,9 +43,9 @@ const prefs = await curio.plugin.settings.get()
 await curio.plugin.settings.set({ values: { fontSize: 18, theme: 'sepia' } })
 ```
 
-Calling `plugin.settings.set` notifies every other open page of your plugin across all windows (including **Settings › Plugins**) via [`plugin.settingsChanged`](../hooks/lifecycle.md#plugin-settingschanged).
+Calling `plugin.settings.set` notifies every other open page of the plugin across all windows (including **Settings › Plugins**) via [`plugin.settingsChanged`](../hooks/lifecycle.md#plugin-settingschanged).
 
-A page on [another device](runtime.md#other-devices) neither reads nor sets what is typed into an option of your [downloader](../contributions/downloaders.md), such as an API key.
+A page on [another device](runtime.md#other-devices) neither reads nor sets what is typed into an option of the plugin's [downloader](../contributions/downloaders.md), such as an API key.
 
 ## Fields vs state
 
@@ -60,4 +60,4 @@ A page on [another device](runtime.md#other-devices) neither reads nor sets what
 ## Logs & storage
 
 - **Logs**: Write diagnostic lines to `curio.log` with [`plugin.log({ level, message })`](../../api/operations/plugin.md#plugin-log).
-- **WebView storage**: `localStorage` and IndexedDB work inside your plugin's isolated origin, except in a browser on [another device](runtime.md#other-devices), but treat them as disposable caches because WebView storage can be cleared independently of library backups.
+- **WebView storage**: `localStorage` and IndexedDB work inside the plugin's isolated origin, except in a browser on [another device](runtime.md#other-devices), but treat them as disposable caches because WebView storage can be cleared independently of library backups.
