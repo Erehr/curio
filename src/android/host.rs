@@ -16,6 +16,7 @@ use crate::core::library::instance::{self, Holder};
 use crate::core::library::paths::LibraryPaths;
 use crate::core::library::changes::Changed;
 use crate::core::library::{LibEvent, Library};
+use crate::core::model::RootKind;
 use crate::core::remote::feed::Feed;
 use crate::core::remote::here::{self, Inside};
 use crate::core::remote::replica::{no_space, SPARE_SPACE};
@@ -348,7 +349,7 @@ pub(super) fn look_again(anew: bool) {
     let open: Vec<Arc<Host>> = OPEN.lock().iter().map(|o| o.host.clone()).collect();
     for host in open {
         let Ok(roots) = host.session().read(|db| db.roots()) else { continue };
-        let roots: Vec<i64> = roots.into_iter().filter(|r| r.enabled && phone::access(Path::new(&r.path)).is_some()).map(|r| r.id).collect();
+        let roots: Vec<i64> = roots.into_iter().filter(|r| r.enabled && phone::access(Path::new(&r.path)).is_some() && !(r.kind == RootKind::Managed && closed(Path::new(&r.path)))).map(|r| r.id).collect();
         if roots.is_empty() {
             continue;
         }

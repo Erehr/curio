@@ -8,7 +8,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use crate::core::db::{fold_path, Db, DbResult};
-use crate::core::system::filesystem;
+use crate::core::system::{filesystem, phone};
 use crate::core::import::managed_root;
 use crate::core::library::paths::LibraryPaths;
 use crate::core::system::logging;
@@ -100,9 +100,21 @@ fn walk(paths: &LibraryPaths, dir: &str, out: &mut HashMap<String, OnDisk>, unre
     }
 }
 
+/// Whether Android keeps files of the library from the app, which finds them missing then rather than being refused.
+pub(super) fn hidden(paths: &LibraryPaths) -> bool {
+    let hidden = phone::access(&paths.managed).is_some_and(|a| a != phone::Access::All);
+    if hidden {
+        logging::warn("the library's files are left alone until the app may use all files again");
+    }
+    hidden
+}
+
 /// Bring the index in line with what is in `files/`. `only` limits the look to these changed paths (from filesystem notifications); `None` looks at everything (at open, after lost notifications). The first look after a restore is at everything, and has the files follow the index instead.
 pub fn reconcile(db: &mut Db, paths: &LibraryPaths, only: Option<&[PathBuf]>, entries: Entries, now: i64) -> DbResult<Reconciled> {
     let mut out = Reconciled::default();
+    if hidden(paths) {
+        return Ok(out);
+    }
     let unknown = store::recovery::unknown_pending(db);
     if !unknown.is_empty() {
         logging::warn(&format!("outside-change handling paused: pending file operations from a newer Curio ({})", unknown.join(", ")));

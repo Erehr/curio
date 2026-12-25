@@ -393,6 +393,9 @@ pub struct SyncResult {
 /// Work through up to `limit` queued items (and the folder tree first, when it changed). Each is taken off the queue before its files move, so a change made meanwhile queues it again.
 pub fn sync(db: &mut Db, paths: &LibraryPaths, entries: Entries, style: SuffixStyle, limit: i64) -> DbResult<SyncResult> {
     let mut out = SyncResult::default();
+    if crate::core::store::outside::hidden(paths) {
+        return Ok(out);
+    }
     let unknown = crate::core::store::recovery::unknown_pending(db);
     if !unknown.is_empty() {
         logging::warn(&format!("store sync paused: pending file operations from a newer Curio ({})", unknown.join(", ")));
