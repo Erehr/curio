@@ -37,7 +37,9 @@
       "plugin": "将 {count} 个项目发送给插件",
       "openLibrary": "打开此资料库",
       "copyInto": "复制到 {name}",
-      "copyIntoLibrary": "复制到资料库"
+      "copyIntoLibrary": "复制到资料库",
+      "moveInto": "移入 {name}",
+      "moveIntoLibrary": "移入资料库"
     },
     "copiedPaths": "已复制 {count} 条路径",
     "restore": {

@@ -172,6 +172,18 @@ pub(super) fn take_drops(window: tauri::Window) {
     crate::desktop::system::dropin::take(&window);
 }
 
+/// Which of these files another library's window handed over with a drag or a copy: that library, their ids there and the paths that are none of them.
+#[tauri::command]
+pub(super) async fn handed_over(paths: Vec<PathBuf>) -> R<serde_json::Value> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let (assets, rest) = instance::handed_over(&data_dir(), paths);
+        let (from, items) = assets.map_or((None, vec![]), |(from, items)| (Some(from), items));
+        serde_json::json!({"from": from, "items": items, "rest": rest})
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
 /// Whether another window stands over this one under the pointer: a drag held inside this window still has to go to the operating system to land there.
 #[tauri::command]
 pub(super) fn pointer_over_other_window(window: tauri::Window) -> bool {

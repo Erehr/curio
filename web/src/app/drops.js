@@ -122,8 +122,9 @@ export function movesIn(sidebar, root) {
   return root != null && isFullLocation(sidebar, root)
 }
 
-/** Files dragged in from the desktop, which are copied in; `folder` the folder under the pointer or shown, if any. */
-export function fileDropText({ folder, library }) {
+/** Files dragged in from outside, which are copied in, or `moving` from another library; `folder` the folder under the pointer or shown, if any. */
+export function fileDropText({ folder, library, moving }) {
   if (library) return t('app.drops.openLibrary')
+  if (moving) return folder ? t('app.drops.moveInto', { name: folder }) : t('app.drops.moveIntoLibrary')
   return folder ? t('app.drops.copyInto', { name: folder }) : t('app.drops.copyIntoLibrary')
 }

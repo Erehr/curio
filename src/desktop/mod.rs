@@ -579,6 +579,7 @@ pub fn run(mut opts: StartOptions) {
             files::start_drag,
             files::pointer_over_other_window,
             files::take_drops,
+            files::handed_over,
             settings::app_config,
             sharing::sharing_settings,
             sharing::sharing_op,

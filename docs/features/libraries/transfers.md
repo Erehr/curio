@@ -37,10 +37,10 @@ Curio journals every storage move in the database before touching files on disk:
 Transfer assets between two Curio libraries in three ways, or transfer new ones automatically with [Auto-Transfer](auto-transfer.md):
 
 1. **Context menu (no second window needed)**: Select assets (or right-click a folder in the sidebar) and choose **Copy to another library › `<Library>`** or **Move to another library › `<Library>`**. [Network libraries](#to-and-from-another-computer) are in the same list.
-2. **Drag and drop between windows**: Open both libraries side by side and drag assets from one window onto the other window or onto a sidebar folder.
+2. **Drag and drop between windows**: Open both libraries side by side and drag assets from one window onto the other window or onto a sidebar folder. They are copied. On Windows, hold ++shift++ to move them.
 3. **Copy and paste across windows**: Press ++ctrl+c++ on assets in one library window, switch to the second window and press ++ctrl+v++.
 
-With **Move to another library**, Curio copies each file into the destination library, verifies the copy's size and content hash, and only then removes the moved items (and moved folders) from the source library rather than leaving them in the source library's Trash. Managed source copies go to the OS Recycle Bin and empty folder directories are pruned; linked source files on disk are left untouched.
+When assets move to another library, Curio copies each file into the destination library, verifies the copy's size and content hash, and only then removes the moved items (and moved folders) from the source library rather than leaving them in the source library's Trash. Managed source copies go to the OS Recycle Bin and empty folder directories are pruned; linked source files on disk are left untouched.
 
 An asset stays in the source library, and Curio says why, when:
 

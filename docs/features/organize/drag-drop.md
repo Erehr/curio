@@ -48,7 +48,7 @@ Without a key, the default behavior above applies: a location acts like another 
 
 ### Between windows
 
-- **Into another library's window**: Treated as a desktop copy drop. Files copy into the destination library along with their tags and notes.
+- **Into another library's window**: Files copy into the destination library along with their tags and notes. On Windows, hold ++shift++ to move the assets instead, as with [**Move to another library**](../libraries/transfers.md#between-libraries).
 - **Into a Curio plugin window**: Delivered to the plugin page via [`plugin.drop`](../../plugins/hooks/interaction.md#plugin-drop) with cursor coordinates. Dragging desktop files onto a plugin window imports unknown files first and hands the resulting assets to the page.
 
 ## Sidebar drops

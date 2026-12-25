@@ -455,7 +455,7 @@ async function inPlace(cmd, args) {
 // ------------------------------------------------------------------ in a window of Curio's
 
 /** What the shell does whichever library is open: this computer's settings, windows, dialogs and list of libraries. */
-const SHELL = new Set(['language', 'app_config', 'ui_settings_load', 'ui_settings_save', 'ui_settings_changed', 'ui_sync', 'theme_shown', 'window_look', 'reveal_window', 'quit_app', 'new_window', 'open_prefs_window', 'read_theme_file', 'pick_theme_file', 'clear_theme_file', 'save_text', 'pick_text_file', 'open_url', 'library_list', 'library_order', 'open_library', 'open_library_dialog', 'new_library', 'network_libraries', 'network_op', 'network_copy', 'network_transfer', 'auto_transfer', 'network_files', 'network_clipboard', 'sharing_settings', 'sharing_op', 'api_window_ready', 'take_drops'])
+const SHELL = new Set(['language', 'app_config', 'ui_settings_load', 'ui_settings_save', 'ui_settings_changed', 'ui_sync', 'theme_shown', 'window_look', 'reveal_window', 'quit_app', 'new_window', 'open_prefs_window', 'read_theme_file', 'pick_theme_file', 'clear_theme_file', 'save_text', 'pick_text_file', 'open_url', 'library_list', 'library_order', 'open_library', 'open_library_dialog', 'new_library', 'network_libraries', 'network_op', 'network_copy', 'network_transfer', 'auto_transfer', 'network_files', 'network_clipboard', 'handed_over', 'sharing_settings', 'sharing_op', 'api_window_ready', 'take_drops'])
 const SHELL_OPS = /^(library\.(open|forget|place|rename|setLook)|clipboard\.\w+|app\.fonts)$/
 
 const inShell = {

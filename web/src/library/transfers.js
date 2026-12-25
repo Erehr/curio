@@ -50,9 +50,9 @@ export async function carry(lib, { ids = null, folders = [], move }) {
   }
 }
 
-/** Has assets of a library here, which its window handed over, brought into `folder` of the open one on another computer. */
-export function carryHere({ from, items }, folder) {
-  return begin({ from, to: S.libraries.find((l) => l.current)?.path, items, into: S.sidebar.folders.find((f) => f.id === folder)?.uid })
+/** Has assets of a library here, which its window handed over, brought into `folder` of the open one; `moving` takes them out of theirs. */
+export function carryHere({ from, items }, folder, moving = false) {
+  return begin({ from, to: S.libraries.find((l) => l.current)?.path, items, into: S.sidebar.folders.find((f) => f.id === folder)?.uid, moving })
 }
 
 const all = ref([])

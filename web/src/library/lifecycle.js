@@ -43,10 +43,10 @@ export async function whileFetching(work) {
 /** The folder being looked at, where new files go unless told otherwise. */
 export const folderShown = () => (S.scope.kind === 'folder' && S.view === 'grid' ? S.scope.id : null)
 
-/** Adds what a browser gives the page (`platform/pageFiles.js`), to the folder shown as it was given. */
-export async function addBrought(brought, folder = folderShown()) {
+/** Adds what a browser gives the page (`platform/pageFiles.js`), to the folder shown as it was given; `moving` takes assets another library handed over out of it. */
+export async function addBrought(brought, folder = folderShown(), moving = false) {
   const { files, urls = [], assets, unreadable } = await brought
-  if (assets) carryHere(assets, folder)
+  if (assets) carryHere(assets, folder, moving)
   if (unreadable) toast(t('library.uploads.unreadable'), 'error')
   if (files.length) addFiles(files, folder)
   else if (urls.length) saveLinks(urls, folder)

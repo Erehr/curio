@@ -37,7 +37,9 @@
       "plugin": "Send {count} item to the plugin | Send {count} items to the plugin",
       "openLibrary": "Open this library",
       "copyInto": "Copy into {name}",
-      "copyIntoLibrary": "Copy into the library"
+      "copyIntoLibrary": "Copy into the library",
+      "moveInto": "Move into {name}",
+      "moveIntoLibrary": "Move into the library"
     },
     "copiedPaths": "Copied {count} path | Copied {count} paths",
     "restore": {

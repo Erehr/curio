@@ -7,6 +7,8 @@ import { setMediaBase, setOpened } from '../platform/fileUrls.js'
 import { forgetImages } from '../formats/imagePool.js'
 import { answerAsked, serveWindowApi } from './windowRequests.js'
 import { cancelDrag, carriedDrag } from './dragDrop.js'
+import { dropAction } from './drops.js'
+import { carryHere } from '../library/transfers.js'
 import { S, folderOpen, isMainWindow, smartOpen, rootOpen } from './state.js'
 import { onPageDrops, onPagePaste, ownFiles } from '../platform/pageFiles.js'
 import { android, arrive, browser, onStartAnew, remote } from '../platform/webBridge.js'
@@ -379,7 +381,9 @@ export async function boot(mounted = Promise.resolve()) {
   }
   const enter = (p) => {
     lastFolderEl = null
-    S.fileDrag = { folder: null, library: isLibrary(p?.paths) }
+    const drag = (S.fileDrag = { folder: null, library: isLibrary(p?.paths), handed: false, moving: false, at: null })
+    // only what another library handed over can move out of it
+    if (!browser && p?.paths?.length && !drag.library) call('handed_over', { paths: p.paths }).then(({ from }) => S.fileDrag && (S.fileDrag.handed = !!from && from !== S.libraries.find((l) => l.current)?.path)).catch(() => {})
     if (S.pluginWindow || S.toolWindow) {
       // the window comes to the front, so what is dropped on it is seen landing there
       getCurrentWindow().setFocus().catch(() => {})
@@ -418,14 +422,20 @@ export async function boot(mounted = Promise.resolve()) {
       return import('../tools/tools.js').then((x) => x.dropFilesOnTool(paths, p.position))
     }
     const folder = el ? Number(el.dataset.drop.split(':')[1]) : folderShown()
-    if (remote && paths.length) return addBrought(ownFiles(paths), folder)
+    const moving = dropAction(p.keys) === 'move'
+    if (remote && paths.length) return addBrought(ownFiles(paths), folder, moving)
     if (urls.length) saveLinks(urls, folder)
-    if (paths.length) p.made ? addPaths(paths, true, folder) : dropOwnOrAdd(paths, folder)
+    if (paths.length) p.made ? addPaths(paths, true, folder) : dropOwnOrAdd(paths, folder, moving)
   }
-  // items of this library dragged out and back, over a window standing over this one, are not added again: on a folder they join it
-  const dropOwnOrAdd = async (paths, folder) => {
+  // files of this library that come from elsewhere, as from Explorer, are not added again: on a folder their items join it
+  const dropOwnOrAdd = async (paths, folder, moving) => {
     const known = await call('items_at_paths', { paths }).catch(() => ({ ids: [], rest: paths }))
     if (known.ids.length && folder != null) edit.folder('add', { id: folder, ids: known.ids })
+    if (moving && known.rest.length) {
+      const { from, items, rest } = await call('handed_over', { paths: known.rest })
+      if (from) carryHere({ from, items }, folder, true)
+      known.rest = rest
+    }
     // copied in, a folder with all its subfolders: locations are made only with Add location
     if (known.rest.length) addPaths(known.rest, true, folder)
   }
@@ -444,6 +454,12 @@ export async function boot(mounted = Promise.resolve()) {
     else if (p.type === 'over') S.pluginWindow || S.toolWindow ? overPage(p) : markFolder(folderAt(p))
     else if (p.type === 'leave') (endFileDrag(), overPage(null))
     else if (p.type === 'drop') (drop(p), overPage(null))
+    if (S.fileDrag && p.position) {
+      const r = window.devicePixelRatio || 1
+      S.fileDrag.moving = S.fileDrag.handed && dropAction(p.keys) === 'move'
+      // over a folder the pointer says it, not the middle of the window
+      S.fileDrag.at = lastFolderEl && { x: p.position.x / r, y: p.position.y / r }
+    }
   }
   // this window's own drops only: an app-wide listener would also hear those on the app's other windows
   getCurrentWebview().onDragDropEvent(({ payload: p }) => fileDrag(p)).catch(() => {})
