@@ -108,7 +108,7 @@ pub(super) fn run_maintenance(db: &mut Db, ctx: &Ctx, compact: bool) -> DbResult
     let size = thumbs::enforce_cache_limit(&[&ctx.paths.thumbs, &ctx.paths.previews], limit);
     logging::info(&format!("maintenance done; thumbnail cache {} MB", size / 1024 / 1024));
     match crate::core::store::orphans::managed_orphans(db, &ctx.paths, true) {
-        Ok(o) if !o.is_empty() => logging::info(&format!("{} files in the library's own folder belong to no item; see Settings › Storage & backup", o.len())),
+        Ok(o) if !o.is_empty() => logging::info(&format!("{} files in the library's own folder belong to no item; see Settings › Storage", o.len())),
         Ok(_) => {}
         Err(e) => logging::warn(&format!("looking for stray files: {e}")),
     }

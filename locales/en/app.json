@@ -456,6 +456,7 @@
         "transfer": "Move into library",
         "move": "Copy, move originals to .imported",
         "delete": "Copy, move originals to Recycle Bin",
+        "deletePhone": "Copy, move originals to Android's trash",
         "keep": "Copy, leave originals in place"
       },
       "summary": {
@@ -467,6 +468,7 @@
           "transfer": "moved into library",
           "move": "copied, originals moved aside",
           "delete": "copied, originals recycled",
+          "deletePhone": "copied, originals in Android's trash",
           "keep": "copied, originals left in place"
         },
         "delay": "wait {delay}"
@@ -4538,7 +4540,8 @@
     },
     "store": {
       "notMoved": "Some files couldn't be moved to match their folders: {error}",
-      "notRecycled": "{count} deleted copy couldn't go to the Recycle Bin. See Settings › Storage & backup. | {count} deleted copies couldn't go to the Recycle Bin. See Settings › Storage & backup."
+      "notRecycled": "{count} deleted copy couldn't go to the Recycle Bin. See Settings › Storage. | {count} deleted copies couldn't go to the Recycle Bin. See Settings › Storage.",
+      "notRemoved": "{count} deleted file couldn't be removed. See Settings › Storage. | {count} deleted files couldn't be removed. See Settings › Storage."
     },
     "jobs": {
       "failed": "A background job failed unexpectedly. Details are in curio.log."

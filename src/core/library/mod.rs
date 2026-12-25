@@ -413,7 +413,7 @@ impl Library {
             let n = db.set_aside_file_ops(why)?;
             if n > 0 {
                 logging::warn(&format!("set aside {n} file operations: {why}"));
-                problems.push(format!("{n} unfinished file {} recorded {whence} skipped. See Settings › Storage & backup.", if n == 1 { "operation" } else { "operations" }));
+                problems.push(format!("{n} unfinished file {} recorded {whence} skipped. See Settings › Storage.", if n == 1 { "operation" } else { "operations" }));
             }
         }
         let mut replaced = crate::core::store::journal::recover_replaces(&mut db, &paths);

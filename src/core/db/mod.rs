@@ -40,7 +40,7 @@ use crate::core::db::schema::MIGRATIONS;
 pub type DbResult<T> = Result<T, String>;
 
 pub fn read_only_message(label: &str) -> String {
-    format!("“{label}” is read-only in this library, so Curio doesn't write files there. Change it in Settings › Storage & backup.")
+    format!("“{label}” is read-only in this library, so Curio doesn't write files there. Change it in Settings › Storage.")
 }
 
 /// Queues every file entry of the trashed managed items for the Recycle Bin; `?1` is the time. Linked originals aren't ours to remove.

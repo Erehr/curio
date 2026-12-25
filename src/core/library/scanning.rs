@@ -472,7 +472,12 @@ pub(super) fn scanner_loop(mut db: Db, rx: Receiver<ScanJob>, self_tx: Sender<Sc
                             ctx.send(LibEvent::Changed(Changed::parts(Parts::LOCATIONS)));
                         }
                         if failed > 0 {
-                            ctx.send(LibEvent::Error(Said::new("errors.store.notRecycled", json!({"count": failed}), format!("{failed} deleted cop{} couldn't go to the Recycle Bin. See Settings › Storage & backup.", if failed == 1 { "y" } else { "ies" }))));
+                            let said = if phone::is_phone() {
+                                Said::new("errors.store.notRemoved", json!({"count": failed}), format!("{failed} deleted file{} couldn't be removed. See Settings › Storage.", if failed == 1 { "" } else { "s" }))
+                            } else {
+                                Said::new("errors.store.notRecycled", json!({"count": failed}), format!("{failed} deleted cop{} couldn't go to the Recycle Bin. See Settings › Storage.", if failed == 1 { "y" } else { "ies" }))
+                            };
+                            ctx.send(LibEvent::Error(said));
                         }
                         // the rest after any waiting scans; once empty, prune any deleted folder directories waiting on them
                         if more {
