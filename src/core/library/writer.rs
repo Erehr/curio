@@ -111,7 +111,7 @@ fn run_edit(db: &mut Db, ctx: &Ctx, f: WriteFn) -> DbResult<()> {
             }
             for uid in &ch.covers_gone {
                 crate::core::thumbs::remove_all(&ctx.paths.thumbs, uid);
-                let _ = std::fs::remove_file(crate::core::thumbs::artwork_path(&ctx.paths.artwork, uid));
+                crate::core::thumbs::remove_all(&ctx.paths.artwork, uid);
             }
             if !ch.is_empty() {
                 ctx.send(LibEvent::Changed(ch));
@@ -164,7 +164,7 @@ fn flush_results(db: &mut Db, results: &mut Vec<WriterJob>, ctx: &Ctx, ready: &m
                         }
                         continue;
                     }
-                    db.set_opening(id, ver, opening)?;
+                    db.settle_thumb(id, opening)?;
                     if let Some(d) = duration {
                         db.set_duration(id, d)?;
                     }

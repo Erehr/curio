@@ -228,7 +228,7 @@ fn mark_thumbs(s: &Session, db: &crate::core::db::Db, rows: &mut [ItemSummary]) 
     let artwork = s.artwork_dir.read().clone();
     for row in rows {
         row.opening = opening.contains(&row.id);
-        row.custom_thumb = row.ext == "svg" && artwork.as_deref().is_some_and(|d| crate::core::thumbs::artwork_path(d, &row.uid).is_file());
+        row.custom_thumb = row.ext == "svg" && artwork.as_deref().is_some_and(|d| db.artwork_of(d, &row.uid).is_some());
     }
 }
 
@@ -562,7 +562,7 @@ fn scope_covers(db: &crate::core::db::Db, entries: Vec<(String, Scope)>) -> crat
 /// Pictures for subfolder cards: the folder's custom cover when set, else the first few items with a thumbnail.
 pub(crate) fn folder_covers(s: &Session, ids: Vec<i64>) -> R<serde_json::Value> {
     let (thumbs_dir, artwork_dir) = (s.thumbs_dir.read().clone(), s.artwork_dir.read().clone());
-    let there = |uid: &str, ver: i64| thumbs_dir.as_deref().is_none_or(|d| crate::core::thumbs::thumb_path(d, uid, ver).exists()) || artwork_dir.as_deref().is_some_and(|d| crate::core::thumbs::artwork_path(d, uid).exists());
+    let there = |uid: &str, ver: i64| thumbs_dir.as_deref().is_none_or(|d| crate::core::thumbs::thumb_path(d, uid, ver).exists()) || artwork_dir.as_deref().is_some_and(|d| crate::core::thumbs::artwork(d, uid, Some(ver)).is_some());
     s.read(|db| {
         let custom = db.folder_covers_custom(&ids)?;
         let cat = db.field_catalog();

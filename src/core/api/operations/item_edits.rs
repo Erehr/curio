@@ -477,7 +477,7 @@ pub(super) fn item_refresh_thumbnail(c: &Ctx, p: Items) -> ApiResult {
 pub(super) fn item_refresh_palette(c: &Ctx, p: Items) -> ApiResult {
     let ids = items_of(c, &p.ids)?;
     let (paths, ctx) = with_library(c.host, |lib| Ok((lib.paths().clone(), lib.ctx.clone())))?;
-    let thumbs: Vec<(i64, i64, PathBuf)> = read(c.host, |db| Ok(db.assets(&ids)?.into_iter().map(|a| (a.id, a.thumb_ver, thumbs::saved_path(&paths.thumbs, &paths.artwork, &a.uid, a.thumb_ver))).collect()))?;
+    let thumbs: Vec<(i64, i64, PathBuf)> = read(c.host, |db| Ok(db.assets(&ids)?.into_iter().map(|a| (a.id, a.thumb_ver, db.thumb_file(&paths.thumbs, &paths.artwork, &a.uid, a.thumb_ver))).collect()))?;
     std::thread::spawn(move || {
         // thumbnails carry no extension that names their format, so it is read from the bytes
         let palettes: Vec<(i64, i64, Vec<PaletteColor>)> = thumbs
@@ -490,7 +490,7 @@ pub(super) fn item_refresh_palette(c: &Ctx, p: Items) -> ApiResult {
         ctx.write(move |db, _| {
             let mut applied = Vec::new();
             for (id, ver, palette) in &palettes {
-                if db.set_thumb_done_at(*id, *ver, true, None, Some(palette), None)? {
+                if db.set_palette_at(*id, *ver, palette)? {
                     applied.push(*id);
                 }
             }
@@ -711,8 +711,8 @@ pub(super) fn item_export(c: &Ctx, p: Export) -> ApiResult {
 
 pub(super) fn item_thumbnail(c: &Ctx, p: OneItem) -> ApiResult {
     let id = one_id(c, &p.id)?;
-    let (uid, ver) = read_checked(c, |db| Ok(db.asset(id)?.map(|a| (a.uid, a.thumb_ver)).ok_or_else(|| not_found("No such item"))))?;
-    let path = with_library(c.host, |lib| Ok(thumbs::saved_path(&lib.paths().thumbs, &lib.paths().artwork, &uid, ver)))?;
+    let paths = with_library(c.host, |lib| Ok(lib.paths().clone()))?;
+    let path = read_checked(c, |db| Ok(db.asset(id)?.map(|a| db.thumb_file(&paths.thumbs, &paths.artwork, &a.uid, a.thumb_ver)).ok_or_else(|| not_found("No such item"))))?;
     let mut head = [0u8; 12];
     let n = std::fs::File::open(&path).and_then(|mut f| std::io::Read::read(&mut f, &mut head)).map_err(|_| not_found("This item has no thumbnail yet"))?;
     Ok(file_reply(&path, image_type(&head[..n])))

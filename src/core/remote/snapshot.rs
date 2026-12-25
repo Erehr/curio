@@ -323,9 +323,9 @@ pub(super) async fn thumbs(State(s): State<Service>, Json(asked): Json<Vec<(Stri
     let got = s.work(&s.copies, move |host| {
         let session = host.session();
         let (Some(dir), Some(artwork)) = (session.thumbs_dir.read().clone(), session.artwork_dir.read().clone()) else { return vec![] };
-        let read = |uid: &str, ver: i64| std::fs::read(crate::core::thumbs::saved_path(&dir, &artwork, uid, ver)).unwrap_or_default();
-        asked.iter().fold(vec![], |mut out, (uid, ver)| {
-            let picture = read(uid, *ver);
+        let files = session.read(|db| Ok(asked.iter().map(|(uid, ver)| db.thumb_file(&dir, &artwork, uid, *ver)).collect::<Vec<_>>())).unwrap_or_default();
+        files.iter().fold(vec![], |mut out, file| {
+            let picture = std::fs::read(file).unwrap_or_default();
             out.extend_from_slice(&(picture.len() as u32).to_le_bytes());
             out.extend_from_slice(&picture);
             out
@@ -349,7 +349,7 @@ pub(super) async fn artwork(State(s): State<Service>) -> Response {
 
 /// One of those pictures.
 pub(super) async fn artwork_file(State(s): State<Service>, At((_, folder, name)): At<(String, String, String)>, headers: axum::http::HeaderMap) -> Response {
-    let plain = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.') && !part.starts_with('.');
+    let plain = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_alphanumeric() || b"._".contains(&b)) && !part.starts_with('.');
     let dir = s.host.session().artwork_dir.read().clone();
     let (Some(dir), true) = (dir, plain(&folder) && plain(&name)) else { return StatusCode::NOT_FOUND.into_response() };
     let using = crate::core::remote::service::Using::new(&s.host);

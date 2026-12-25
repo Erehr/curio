@@ -15,7 +15,7 @@ use crate::core::said::Said;
 use crate::core::import::transfer::Sent;
 use crate::core::plugins::run::json_to_raw;
 use crate::core::store::OnClash;
-use crate::core::thumbs::{self, CustomThumb};
+use crate::core::thumbs::CustomThumb;
 
 /// `what` is `annotation`, `url` or `name` (see `Db::rename_item`).
 pub fn set_text(db: &Db, ids: &[AssetId], what: &str, value: &str) -> DbResult<Changed> {
@@ -90,7 +90,7 @@ pub fn remove_transferred(db: &mut Db, paths: &LibraryPaths, sent: &[Sent], fold
     let err = |e: rusqlite::Error| e.to_string();
     let mut out = Removed { gone: Vec::new(), changed: Vec::new() };
     for s in sent {
-        if db.stamp(s.id, &paths.artwork).is_ok_and(|now| now == s.stamp) && db.change_times(s.id)? == s.changed {
+        if db.stamp(s.id, paths).is_ok_and(|now| now == s.stamp) && db.change_times(s.id)? == s.changed {
             out.gone.push(s.id);
         } else {
             out.changed.push(s.id);
@@ -208,11 +208,9 @@ pub fn remove_tags(db: &Db, ids: &[AssetId], tag_ids: &[i64]) -> DbResult<Change
 /// A thumbnail chosen by the user, for every item in `ids`. The picture is kept apart from the cache, which only holds a copy of it.
 pub fn custom_thumbnail(db: &Db, paths: &LibraryPaths, ids: &[AssetId], t: &CustomThumb) -> DbResult<Changed> {
     for id in ids {
-        let (uid, ver, _) = db.next_thumb_version(*id)?;
-        thumbs::write_bytes(&t.bytes, &thumbs::artwork_path(&paths.artwork, &uid))?;
-        thumbs::write_bytes(&t.bytes, &thumbs::thumb_path(&paths.thumbs, &uid, ver))?;
-        thumbs::remove_older(&paths.thumbs, &uid, ver);
+        db.choose_picture(paths, *id, &t.bytes)?;
         db.set_thumb_done(*id, true, None, Some(&t.palette), Some(&t.look))?;
+        db.settle_thumb(*id, false)?;
         if t.aspect.is_finite() && t.aspect > 0.0 {
             db.conn
                 .execute("UPDATE assets SET aspect = ? WHERE id = ? AND kind NOT IN ('image', 'video')", rusqlite::params![t.aspect, *id])
@@ -225,8 +223,8 @@ pub fn custom_thumbnail(db: &Db, paths: &LibraryPaths, ids: &[AssetId], t: &Cust
 /// Make items' thumbnails from their files again, dropping pictures chosen for them.
 pub fn automatic_thumbnail(db: &Db, paths: &LibraryPaths, ids: &[AssetId]) -> DbResult<Changed> {
     db.invalidate_thumbs(ids)?;
-    for (_, uid) in db.uids(ids)? {
-        let _ = std::fs::remove_file(thumbs::artwork_path(&paths.artwork, &uid));
+    for (id, uid) in db.uids(ids)? {
+        db.drop_picture(paths, id, &uid)?;
     }
     Ok(Changed::shown(ids, Aspect::Thumbnail))
 }
@@ -234,9 +232,8 @@ pub fn automatic_thumbnail(db: &Db, paths: &LibraryPaths, ids: &[AssetId]) -> Db
 /// Saves a custom 512px cover image for `id`: the one to keep, and the copy in the thumbnail cache the window shows.
 pub fn set_folder_cover(db: &Db, paths: &LibraryPaths, id: i64, bytes: &[u8], palette: Option<&[crate::core::model::PaletteColor]>) -> DbResult<Changed> {
     let (uid, ver) = db.set_folder_cover(id, palette)?;
-    thumbs::write_bytes(bytes, &thumbs::artwork_path(&paths.artwork, &uid))?;
-    thumbs::write_bytes(bytes, &thumbs::thumb_path(&paths.thumbs, &uid, ver))?;
-    thumbs::remove_older(&paths.thumbs, &uid, ver);
+    db.write_artwork(paths, &uid, ver, bytes)?;
+    db.write_thumb(paths, &uid, ver, bytes)?;
     Ok(Changed::looks(Parts::FOLDERS))
 }
 

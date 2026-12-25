@@ -187,7 +187,7 @@ fn thumbs(db: &Db, dirs: &Option<(PathBuf, PathBuf)>) -> Result<u64, String> {
     let count: i64 = db.conn.query_row("SELECT count(*) FROM assets WHERE thumb_state = 1", [], |r| r.get(0)).map_err(|e| e.to_string())?;
     let mut st = db.conn.prepare("SELECT uid_text(uid), thumb_ver FROM assets WHERE thumb_state = 1 ORDER BY id % 997, id LIMIT 200").map_err(|e| e.to_string())?;
     let some = st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))).map_err(|e| e.to_string())?;
-    let sizes: Vec<u64> = some.flatten().filter_map(|(uid, ver)| std::fs::metadata(crate::core::thumbs::saved_path(thumbs, artwork, &uid, ver)).ok()).map(|m| m.len()).collect();
+    let sizes: Vec<u64> = some.flatten().filter_map(|(uid, ver)| std::fs::metadata(db.thumb_file(thumbs, artwork, &uid, ver)).ok()).map(|m| m.len()).collect();
     Ok(sizes.iter().sum::<u64>() * count as u64 / sizes.len().max(1) as u64)
 }
 

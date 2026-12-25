@@ -401,6 +401,20 @@ pub(super) const MIGRATIONS: &[Migration] = &[
             CREATE INDEX IF NOT EXISTS idx_assets_opening ON assets(added_at DESC) WHERE kind = 'video' AND thumb_state = 1 AND opening_ver IS NULL;
         "#,
     },
+    // `artwork_ver` is the version of the picture chosen for an item, 0 for none and null where only its file without a version says so.
+    // `settled_ver` is the version of the thumbnail this Curio made or looked at: another one was written by an earlier version, which keeps choices in the cache alone.
+    // Those there now count as made from their files, as before, but videos not looked at yet
+    Migration {
+        floor: Floor::Keep,
+        catch_up: &[CatchUp::Sql("UPDATE assets SET settled_ver = thumb_ver WHERE thumb_state = 1 AND thumb_ver = 0 AND settled_ver IS NULL AND kind <> 'video'")],
+        sql: r#"
+            ALTER TABLE assets ADD COLUMN artwork_ver INTEGER;
+            ALTER TABLE assets ADD COLUMN settled_ver INTEGER;
+            UPDATE assets SET settled_ver = thumb_ver WHERE thumb_state = 1 AND (kind <> 'video' OR opening_ver = thumb_ver OR opening_ver = -1);
+            DROP INDEX IF EXISTS idx_assets_opening;
+            CREATE INDEX idx_assets_unsettled ON assets(added_at DESC) WHERE thumb_state = 1 AND settled_ver IS NOT thumb_ver;
+        "#,
+    },
 ];
 
 pub const SCHEMA_VERSION: i64 = MIGRATIONS.len() as i64;

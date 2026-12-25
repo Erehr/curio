@@ -126,7 +126,7 @@ pub(super) async fn read_theme_file() -> R<String> {
 pub(super) async fn start_drag(app: tauri::AppHandle, state: tauri::State<'_, AppState>, ids: Vec<i64>) -> R<()> {
     let (paths, icon) = state.read(|db| {
         let paths: Vec<PathBuf> = ids.iter().filter_map(|i| db.abs_path(*i)).filter(|p| p.exists()).collect();
-        let icon = ids.first().and_then(|i| db.asset(*i).ok().flatten()).map(|a| (a.uid, a.thumb_ver));
+        let icon = ids.first().and_then(|i| db.asset(*i).ok().flatten()).zip(state.thumbs_dir.read().as_deref().zip(state.artwork_dir.read().as_deref())).map(|(a, (cache, artwork))| db.thumb_file(cache, artwork, &a.uid, a.thumb_ver));
         Ok((paths, icon))
     })?;
     if paths.is_empty() {
@@ -136,7 +136,6 @@ pub(super) async fn start_drag(app: tauri::AppHandle, state: tauri::State<'_, Ap
     // drag image: the first item's thumbnail, else a plain tile
     let mut png = Vec::new();
     let img = icon
-        .and_then(|(uid, ver)| Some(crate::core::thumbs::saved_path(state.thumbs_dir.read().as_deref()?, state.artwork_dir.read().as_deref()?, &uid, ver)))
         .and_then(|p| image::ImageReader::open(p).ok()?.with_guessed_format().ok()?.decode().ok())
         .map(|i| i.thumbnail(DRAG_ICON_SIZE, DRAG_ICON_SIZE))
         .unwrap_or_else(|| image::DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(64, 64, image::Rgba([50, 151, 255, 200]))));

@@ -60,7 +60,8 @@ pub(crate) fn thumbnail(s: &Session, uid: &str, ver: i64) -> Option<Vec<u8>> {
         Err(e) => {
             if e.kind() == std::io::ErrorKind::NotFound {
                 // a chosen picture the cache let go of
-                if let Some(b) = s.artwork_dir.read().as_deref().and_then(|d| std::fs::read(crate::core::thumbs::artwork_path(d, uid)).ok()) {
+                let artwork = s.artwork_dir.read().clone();
+                if let Some(b) = artwork.and_then(|d| s.read(|db| Ok(db.artwork_of(&d, uid))).ok().flatten()).and_then(|p| std::fs::read(p).ok()) {
                     let _ = crate::core::thumbs::write_bytes(&b, &crate::core::thumbs::thumb_path(&dir, uid, ver));
                     return Some(b);
                 }
@@ -77,7 +78,7 @@ pub(crate) fn thumbnail(s: &Session, uid: &str, ver: i64) -> Option<Vec<u8>> {
 /// A thumbnail as it is on disk, without making a missing one.
 fn saved_thumbnail(s: &Session, uid: &str, ver: i64) -> Option<Vec<u8>> {
     let (dir, artwork) = (s.thumbs_dir.read().clone()?, s.artwork_dir.read().clone()?);
-    std::fs::read(crate::core::thumbs::saved_path(&dir, &artwork, uid, ver)).ok()
+    std::fs::read(s.read(|db| Ok(db.thumb_file(&dir, &artwork, uid, ver))).ok()?).ok()
 }
 
 /// The item's picture at `size` on its long edge, decoded by the viewer's own scaler.
@@ -572,6 +573,7 @@ pub(crate) fn page_thumb_done(s: &Session, id: i64, uid: &str, expected_ver: Opt
         if !applied {
             return Ok(Changed::default());
         }
+        db.settle_thumb(id, false)?;
         if let Some((w, h)) = dims {
             db.conn.execute("UPDATE assets SET width = ?, height = ?, aspect = ? WHERE id = ?", rusqlite::params![w, h, w as f64 / h as f64, id]).map_err(|e| e.to_string())?;
         } else if let Some(asp) = aspect {

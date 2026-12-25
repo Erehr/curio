@@ -8,6 +8,7 @@ use serde_json::{json, Map, Value};
 
 use crate::core::api::ApiError;
 use crate::core::config::update_config;
+use crate::core::db::pictures::UNSETTLED;
 use crate::core::db::Db;
 use crate::core::import::auto_import::{self, AutoImportConfig};
 use crate::core::library::changes::{Changed, Parts};
@@ -19,6 +20,7 @@ use crate::core::session::Session;
 use crate::core::store::orphans;
 use crate::core::store::transfer::{self, Mode};
 use crate::core::system::{filesystem, logging, phone};
+use crate::core::thumbs;
 
 type R<T> = Result<T, ApiError>;
 type Call = calls::Call<ApiError>;
@@ -171,9 +173,10 @@ fn maintenance(s: &Session, op: &str, dir: Option<PathBuf>) -> Result<String, St
             let paths = lib.paths().clone();
             lib.job(move |db, _| {
                 upkeep::keep_folder_covers(db, &paths);
-                let _ = std::fs::remove_dir_all(&paths.thumbs);
-                let _ = std::fs::create_dir_all(&paths.thumbs);
-                db.conn.execute("UPDATE assets SET thumb_state = 0, thumb_ver = thumb_ver + 1", []).map_err(|e| e.to_string())?;
+                // one an earlier version wrote may be a choice that is nowhere else, and is made again once somebody looked
+                let stay = db.unsettled_thumbs(&paths.thumbs)?;
+                thumbs::clear(&paths.thumbs, &stay);
+                db.conn.execute(&format!("UPDATE assets SET thumb_state = 0, thumb_ver = thumb_ver + 1 WHERE NOT ({UNSETTLED})"), []).map_err(|e| e.to_string())?;
                 Ok(Changed::parts(Parts::SIDEBAR))
             });
             lib.kick_thumbs();

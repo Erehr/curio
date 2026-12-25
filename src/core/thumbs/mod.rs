@@ -83,63 +83,71 @@ pub fn thumb_path(cache_dir: &Path, uid: &str, ver: i64) -> PathBuf {
     cache_dir.join(&key[key.len() - 2..]).join(format!("{key}_{ver}.img"))
 }
 
+/// The files of `uid` in the cache or among the chosen pictures, with their versions. A chosen picture had none until each got a name of its own.
+pub fn versions(dir: &Path, uid: &str) -> Vec<(Option<i64>, PathBuf)> {
+    let key = cache_key(uid);
+    let mine = |name: &str| if name.strip_suffix(".img") == Some(&*key) { Some(None) } else { version_of(name, &key).map(Some) };
+    std::fs::read_dir(dir.join(&key[key.len() - 2..])).into_iter().flatten().flatten().filter_map(|f| Some((mine(f.file_name().to_str()?)?, f.path()))).collect()
+}
+
 /// Removes the asset's thumbnails from before `ver`: its version can go up more than once before the next thumbnail is written (a rescan, then a plugin turned on), so not only the one before it.
 pub fn remove_older(cache_dir: &Path, uid: &str, ver: i64) {
     // a first thumbnail has none before it
-    if ver == 0 {
+    if ver > 0 {
+        versions(cache_dir, uid).into_iter().filter(|(v, _)| v.is_some_and(|v| v < ver)).for_each(|(_, p)| drop(std::fs::remove_file(p)));
+    }
+}
+
+/// Removes every version of `uid` from the cache or the chosen pictures.
+pub fn remove_all(dir: &Path, uid: &str) {
+    versions(dir, uid).into_iter().for_each(|(_, p)| drop(std::fs::remove_file(p)));
+}
+
+/// Empties the cache but for the files `stay`.
+pub fn clear(cache_dir: &Path, stay: &std::collections::HashSet<PathBuf>) {
+    if stay.is_empty() {
+        let _ = std::fs::remove_dir_all(cache_dir);
+        let _ = std::fs::create_dir_all(cache_dir);
         return;
     }
-    let key = cache_key(uid);
-    let Ok(entries) = std::fs::read_dir(cache_dir.join(&key[key.len() - 2..])) else { return };
-    for f in entries.flatten() {
-        if f.file_name().to_str().and_then(|name| version_of(name, &key)).is_some_and(|n| n < ver) {
-            let _ = std::fs::remove_file(f.path());
+    for f in walkdir::WalkDir::new(cache_dir).into_iter().flatten().filter(|f| f.file_type().is_file() && !stay.contains(f.path())) {
+        let _ = std::fs::remove_file(f.path());
+    }
+}
+
+/// Where a picture chosen for `uid` is kept, under the version its thumbnail got with it: the row says which one stands, so a change that comes to nothing leaves the one before.
+pub fn artwork_path(artwork_dir: &Path, uid: &str, ver: i64) -> PathBuf {
+    thumb_path(artwork_dir, uid, ver)
+}
+
+/// The picture chosen for `uid` by what its row says of it (`artwork_ver`): 0 for none, null for the one without a version, if there is one. A restored backup may name one that was replaced since, for which the newest stands in.
+pub fn artwork(artwork_dir: &Path, uid: &str, ver: Option<i64>) -> Option<PathBuf> {
+    match ver {
+        Some(0) => None,
+        Some(ver) => Some(artwork_path(artwork_dir, uid, ver)).filter(|p| p.is_file()).or_else(|| versions(artwork_dir, uid).into_iter().max_by_key(|(v, _)| *v).map(|(_, p)| p)),
+        None => {
+            let key = cache_key(uid);
+            Some(artwork_dir.join(&key[key.len() - 2..]).join(format!("{key}.img"))).filter(|p| p.is_file())
         }
     }
 }
 
-/// Removes every cached thumbnail file for `uid` across all versions.
-pub fn remove_all(cache_dir: &Path, uid: &str) {
-    let key = cache_key(uid);
-    let Ok(entries) = std::fs::read_dir(cache_dir.join(&key[key.len() - 2..])) else { return };
-    for f in entries.flatten() {
-        if f.file_name().to_str().and_then(|name| version_of(name, &key)).is_some() {
-            let _ = std::fs::remove_file(f.path());
-        }
-    }
+/// The thumbnail made from a chosen picture, written to `dest`.
+pub fn from_artwork(chosen: &Path, dest: &Path) -> Result<ThumbResult, String> {
+    let bytes = std::fs::read(chosen).map_err(|e| e.to_string())?;
+    write_bytes(&bytes, dest)?;
+    custom_thumbnail_from_bytes(&bytes).map(|t| ThumbResult { has_thumb: true, aspect: Some(t.aspect), palette: t.palette, look: Some(t.look), ..Default::default() })
 }
 
-/// Where the picture chosen for `uid` is kept. Unlike a thumbnail it has no version, as there is only ever one.
-pub fn artwork_path(artwork_dir: &Path, uid: &str) -> PathBuf {
-    let key = cache_key(uid);
-    artwork_dir.join(&key[key.len() - 2..]).join(format!("{key}.img"))
-}
-
-/// Where an item's thumbnail is now: in the cache, or the picture chosen for it when the cache let go of that.
-pub fn saved_path(cache_dir: &Path, artwork_dir: &Path, uid: &str, ver: i64) -> PathBuf {
-    let cached = thumb_path(cache_dir, uid, ver);
-    if cached.is_file() {
-        return cached;
-    }
-    Some(artwork_path(artwork_dir, uid)).filter(|p| p.is_file()).unwrap_or(cached)
-}
-
-/// The thumbnail made from the picture chosen for `uid`, written to `dest`; `None` when none was chosen.
-pub fn from_artwork(artwork_dir: &Path, uid: &str, dest: &Path) -> Option<Result<ThumbResult, String>> {
-    let bytes = match std::fs::read(artwork_path(artwork_dir, uid)) {
-        Ok(b) => b,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return None,
-        Err(e) => return Some(Err(e.to_string())),
-    };
-    Some(write_bytes(&bytes, dest).and_then(|_| custom_thumbnail_from_bytes(&bytes)).map(|t| ThumbResult { has_thumb: true, aspect: Some(t.aspect), palette: t.palette, look: Some(t.look), ..Default::default() }))
-}
-
-/// Chosen pictures whose item or folder is gone. Those written lately stay, as a restored backup may bring their owner back.
-pub fn remove_stray_artwork(artwork_dir: &Path, owners: &std::collections::HashSet<String>, older_than: std::time::Duration) -> usize {
+/// Chosen pictures whose item or folder is gone or has another by now (`Db::artwork_versions`). Those written lately stay, as a restored backup may bring them back.
+pub fn remove_stray_artwork(artwork_dir: &Path, current: &std::collections::HashMap<String, Option<i64>>, older_than: std::time::Duration) -> usize {
     let mut n = 0;
     for dir in std::fs::read_dir(artwork_dir).into_iter().flatten().flatten().filter(|d| d.file_name().len() == 2) {
         for f in std::fs::read_dir(dir.path()).into_iter().flatten().flatten() {
-            let stray = f.file_name().to_str().and_then(|name| name.strip_suffix(".img")).is_some_and(|key| !owners.contains(key));
+            let stray = f.file_name().to_str().and_then(|name| name.strip_suffix(".img")).is_some_and(|name| {
+                let key = name.split_once('_').map_or(name, |(key, _)| key);
+                current.get(key).is_none_or(|ver| artwork(artwork_dir, key, *ver).is_some_and(|kept| kept != f.path()) || *ver == Some(0))
+            });
             let old = f.metadata().ok().and_then(|m| m.modified().ok()).and_then(|t| t.elapsed().ok()).is_some_and(|age| age > older_than);
             if stray && old && std::fs::remove_file(f.path()).is_ok() {
                 n += 1;

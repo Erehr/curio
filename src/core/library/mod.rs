@@ -146,8 +146,8 @@ pub struct Ctx {
     pub import: Mutex<Option<ImportState>>,
     /// new items arrived while a long job runs: look for thumbnails again now
     pub thumbs_wanted: AtomicBool,
-    /// videos whose file couldn't be read to see whether their thumbnail is their first frame
-    pub openings_left: Mutex<HashSet<AssetId>>,
+    /// items whose file couldn't be read to see whether their thumbnail is made from it
+    pub unsettled_left: Mutex<HashSet<AssetId>>,
     /// locations whose scan is under way: their new items get thumbnails and metadata once it ends, rather than taking the writer from it batch by batch
     scanning: Mutex<HashSet<i64>>,
     /// how many jobs somebody asked for, such as imports and moves, wait or run
@@ -476,7 +476,7 @@ impl Library {
             busy: Mutex::new(None),
             import: Mutex::new(None),
             thumbs_wanted: AtomicBool::new(false),
-            openings_left: Default::default(),
+            unsettled_left: Default::default(),
             scanning: Mutex::new(HashSet::new()),
             asked: Default::default(),
             scanner_works: AtomicBool::new(false),

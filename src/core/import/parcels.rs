@@ -17,7 +17,6 @@ use crate::core::model::AssetId;
 use crate::core::said::Said;
 use crate::core::store::{self, SuffixStyle};
 use crate::core::system::filesystem;
-use crate::core::thumbs;
 
 /// What a file is, wherever it lies.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -75,14 +74,14 @@ pub fn file_at(db: &Db, paths: &LibraryPaths, id: AssetId, n: usize) -> DbResult
         return Ok(db.abs_path(file));
     }
     let thumb = db.asset(id)?.and_then(|a| transfer_json(db, Some(paths), &[a]).pop()).and_then(|(_, meta)| meta["thumb_path"].as_str().map(PathBuf::from));
-    let chosen = own[1..].iter().filter_map(|m| chosen_thumb(db, paths, *m).ok().filter(|p| p.is_file()));
+    let chosen = own[1..].iter().filter_map(|m| db.chosen_picture(paths, *m).ok().flatten());
     Ok(thumb.into_iter().chain(chosen).nth(n - own.len()))
 }
 
 /// The picture chosen for a folder.
 pub fn cover_at(db: &Db, paths: &LibraryPaths, folder: i64) -> Option<PathBuf> {
     let (uid, ver, _) = db.folder_covers_custom(&[folder]).ok()?.remove(&folder)?;
-    [thumbs::artwork_path(&paths.artwork, &uid), thumbs::thumb_path(&paths.thumbs, &uid, ver)].into_iter().find(|p| p.is_file())
+    Some(db.thumb_file(&paths.thumbs, &paths.artwork, &uid, ver)).filter(|p| p.is_file())
 }
 
 /// The item `id` packed with its files' places here; `roots` are the folders transferred with it.
@@ -216,11 +215,6 @@ pub enum Twin {
     Other,
 }
 
-/// The picture chosen for an item, whether there is one or not.
-fn chosen_thumb(db: &Db, paths: &LibraryPaths, id: AssetId) -> DbResult<PathBuf> {
-    Ok(thumbs::artwork_path(&paths.artwork, &db.asset(id)?.ok_or("asset")?.uid))
-}
-
 /// The item `id` when it has these files.
 fn with_files(db: &Db, paths: &LibraryPaths, id: AssetId, parcel: &Parcel) -> DbResult<Option<Twin>> {
     let same = |id: AssetId, c: &Content| db.abs_path(id).is_some_and(|p| is(&p, c));
@@ -229,11 +223,11 @@ fn with_files(db: &Db, paths: &LibraryPaths, id: AssetId, parcel: &Parcel) -> Db
         return Ok(None);
     }
     let mut parts = vec![];
-    let mut lacks_thumb = parcel.has_thumb() && parcel.item.meta["thumb_custom"] == true && !chosen_thumb(db, paths, id)?.is_file();
+    let mut lacks_thumb = parcel.has_thumb() && parcel.item.meta["thumb_custom"] == true && db.chosen_picture(paths, id)?.is_none();
     for (m, c) in parcel.item.members.iter().zip(&parcel.files[1..]) {
         let Some(at) = have.iter().position(|p| p.role == m.role && p.size as u64 == c.size && same(p.id, c)) else { return Ok(None) };
         let part = have.remove(at).id;
-        lacks_thumb |= m.thumb.is_some() && !chosen_thumb(db, paths, part)?.is_file();
+        lacks_thumb |= m.thumb.is_some() && db.chosen_picture(paths, part)?.is_none();
         parts.push(part);
     }
     Ok(Some(Twin::Same { id, parts, lacks_thumb }))
@@ -316,8 +310,7 @@ pub fn receive(db: &mut Db, paths: &LibraryPaths, parcel: &Parcel, files: &[Path
     if let Some(Twin::Same { id, parts, .. }) = &how.twin {
         // the same picture is there, so its bytes may not have come
         let there = |id: AssetId, c: &Content, meta: &mut serde_json::Value| -> DbResult<()> {
-            let chosen = chosen_thumb(db, paths, id)?;
-            if is(&chosen, c) {
+            if let Some(chosen) = db.chosen_picture(paths, id)?.filter(|p| is(p, c)) {
                 meta["thumb_path"] = json!(chosen);
             }
             Ok(())
@@ -338,7 +331,7 @@ pub fn receive(db: &mut Db, paths: &LibraryPaths, parcel: &Parcel, files: &[Path
     let done = match known {
         Some(Twin::Same { id, parts, lacks_thumb }) => {
             // lacking one of the pictures says nothing of the others
-            let had = chosen_thumb(db, paths, id)?.is_file();
+            let had = db.chosen_picture(paths, id)?.is_some();
             let thumb = load_transferred_thumb(&item.meta).filter(|t| t.custom && lacks_thumb && !had);
             let pictures: Vec<_> = item.members.iter().map(|m| m.thumb.as_ref().filter(|_| lacks_thumb).and_then(load_transferred_thumb)).collect();
             db.in_tx(|db| {

@@ -602,7 +602,7 @@ impl Copying<'_> {
         let dir = self.replica.artwork();
         let list = link.wait_for(Method::GET, &format!("/l/{}/copy/artwork", self.place.library), None)?;
         let list: Vec<(String, u64, Option<i64>)> = serde_json::from_slice(&list).map_err(|e| e.to_string())?;
-        let plain = |name: &str| name.split('/').count() == 2 && name.split('/').all(|p| !p.is_empty() && !p.starts_with('.') && p.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.'));
+        let plain = |name: &str| name.split('/').count() == 2 && name.split('/').all(|p| !p.is_empty() && !p.starts_with('.') && p.bytes().all(|b| b.is_ascii_alphanumeric() || b"._".contains(&b)));
         let wanted: HashSet<&str> = list.iter().map(|(name, ..)| name.as_str()).filter(|n| plain(n)).collect();
         for e in walkdir::WalkDir::new(&dir).min_depth(2).max_depth(2).into_iter().filter_map(Result::ok) {
             let name = e.path().strip_prefix(&dir).map(filesystem::rel_to_db).unwrap_or_default();

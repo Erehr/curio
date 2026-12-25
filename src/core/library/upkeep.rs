@@ -149,18 +149,19 @@ pub(super) fn run_maintenance(db: &mut Db, ctx: &Ctx, compact: bool) -> DbResult
     opt
 }
 
-/// Earlier versions kept folder covers in the cache alone. Run before anything that empties it.
+/// Earlier versions keep folder covers in the cache alone. Run before anything that empties it.
 pub fn keep_folder_covers(db: &Db, paths: &LibraryPaths) {
     let Ok(mut st) = db.conn.prepare("SELECT uid_text(uid), cover_ver FROM folders WHERE cover_ver > 0") else { return };
     let Ok(rows) = st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))) else { return };
     for (uid, ver) in rows.flatten() {
-        let kept = thumbs::artwork_path(&paths.artwork, &uid);
+        let kept = thumbs::artwork_path(&paths.artwork, &uid, ver);
         if kept.exists() {
             continue;
         }
         if let Ok(bytes) = std::fs::read(thumbs::thumb_path(&paths.thumbs, &uid, ver)) {
-            if let Err(e) = thumbs::write_bytes(&bytes, &kept) {
-                logging::warn(&format!("keeping a folder's cover: {e}"));
+            match thumbs::write_bytes(&bytes, &kept) {
+                Ok(()) => thumbs::versions(&paths.artwork, &uid).into_iter().filter(|(v, _)| *v != Some(ver)).for_each(|(_, p)| drop(std::fs::remove_file(p))),
+                Err(e) => logging::warn(&format!("keeping a folder's cover: {e}")),
             }
         }
     }
@@ -181,13 +182,11 @@ fn refill_quick_hashes(db: &mut Db, cancel: &std::sync::atomic::AtomicBool) {
     }
 }
 
-/// How long a chosen picture outlives its item or folder.
+/// How long a chosen picture outlives its item or folder, or the one that took its place.
 const STRAY_ARTWORK_AGE: Duration = Duration::from_secs(90 * 24 * 60 * 60);
 
 fn stray_artwork(db: &Db, paths: &LibraryPaths) -> DbResult<usize> {
-    let mut st = db.conn.prepare("SELECT uid_text(uid) FROM assets UNION ALL SELECT uid_text(uid) FROM folders").map_err(|e| e.to_string())?;
-    let owners = st.query_map([], |r| r.get::<_, String>(0)).map_err(|e| e.to_string())?.map(|u| u.map(|u| thumbs::cache_key(&u).into_owned())).collect::<Result<_, _>>().map_err(|e| e.to_string())?;
-    Ok(thumbs::remove_stray_artwork(&paths.artwork, &owners, STRAY_ARTWORK_AGE))
+    Ok(thumbs::remove_stray_artwork(&paths.artwork, &db.artwork_versions()?, STRAY_ARTWORK_AGE))
 }
 
 /// Thumbnails an asset has newer ones of, which writing a new one once left behind when its version had gone up twice.

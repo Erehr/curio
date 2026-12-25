@@ -4,6 +4,7 @@ use crate::core::import::sanitize_name;
 use std::collections::HashMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use crate::core::db::pictures::Origin;
 use crate::core::db::{Db, DbResult};
 use crate::core::library::paths::LibraryPaths;
 use crate::core::model::*;
@@ -64,17 +65,17 @@ pub fn transfer_json(db: &Db, paths: Option<&LibraryPaths>, assets: &[Asset]) ->
         if !origins.is_empty() {
             j["origins"] = serde_json::json!(origins);
         }
-        let chosen = paths.map(|p| crate::core::thumbs::artwork_path(&p.artwork, &a.uid)).filter(|p| p.is_file());
-        if chosen.is_some() {
-            j["thumb_custom"] = serde_json::json!(true);
-        }
-        if a.thumb_state == 1 || chosen.is_some() {
-            if let Some(tp) = chosen.or_else(|| paths.map(|p| crate::core::thumbs::thumb_path(&p.thumbs, &a.uid, a.thumb_ver)).filter(|p| p.is_file())) {
-                j["thumb_path"] = serde_json::json!(tp.to_string_lossy());
-                j["aspect"] = serde_json::json!(a.aspect);
-                if let Some((key, data)) = looks.get(&a.id) {
-                    j["look"] = serde_json::json!({"key": key, "data": data});
-                }
+        if let Some((tp, from)) = paths.and_then(|p| db.picture_of(p, a.id).ok().flatten()) {
+            match from {
+                Origin::Chosen => j["thumb_custom"] = serde_json::json!(true),
+                Origin::Made { opening } => j["thumb_opening"] = serde_json::json!(opening),
+                // whoever gets it looks at it
+                Origin::Unknown => {}
+            }
+            j["thumb_path"] = serde_json::json!(tp.to_string_lossy());
+            j["aspect"] = serde_json::json!(a.aspect);
+            if let Some((key, data)) = looks.get(&a.id) {
+                j["look"] = serde_json::json!({"key": key, "data": data});
             }
         }
     }

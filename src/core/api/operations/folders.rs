@@ -191,8 +191,8 @@ pub(super) fn folder_set_cover(c: &Ctx, p: FolderSetCover) -> ApiResult {
     let (bytes, palette): (Vec<u8>, Option<Vec<PaletteColor>>) = match (&p.item, &p.path, &p.data) {
         (Some(item_ref), None, None) => {
             let item_id = one_id(c, item_ref)?;
-            let a = read_checked(c, |db| Ok(db.asset(item_id)?.ok_or_else(|| not_found("No such item"))))?;
-            let existing = if a.thumb_state == 1 { std::fs::read(thumbs::saved_path(&paths.thumbs, &paths.artwork, &a.uid, a.thumb_ver)).ok() } else { None };
+            let (a, shown) = read_checked(c, |db| Ok(db.asset(item_id)?.map(|a| (db.thumb_file(&paths.thumbs, &paths.artwork, &a.uid, a.thumb_ver), a)).map(|(p, a)| (a, p)).ok_or_else(|| not_found("No such item"))))?;
+            let existing = if a.thumb_state == 1 { std::fs::read(shown).ok() } else { None };
             match existing {
                 Some(b) => (b, (!a.palette.is_empty()).then_some(a.palette)),
                 None => match thumbs::custom_thumbnail_from_path(Path::new(&a.abs_path)) {

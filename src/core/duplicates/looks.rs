@@ -3,6 +3,7 @@
 use crate::core::duplicates::fingerprints;
 use crate::core::duplicates::Store;
 use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use crate::core::db::{Db, DbResult};
 use crate::core::model::{AssetId, AssetKind};
@@ -44,7 +45,7 @@ pub(super) fn looks(db: &Db, ctx: &dyn Store, s: &Search, u: &Universe, way: Way
         u.filter()
     );
     let mut nodes: Vec<LookNode> = Vec::new();
-    let mut stale: Vec<(AssetId, f32, i64, String, i64, String, bool)> = Vec::new();
+    let mut stale: Vec<(AssetId, f32, i64, PathBuf, i64, String, bool)> = Vec::new();
     {
         let mut st = db.conn.prepare(&sql).map_err(|e| e.to_string())?;
         let mut rows = st.query([s.min_size]).map_err(|e| e.to_string())?;
@@ -66,7 +67,7 @@ pub(super) fn looks(db: &Db, ctx: &dyn Store, s: &Search, u: &Universe, way: Way
                         nodes.push(LookNode { id, aspect: aspect as f32, size, ext, look, mine });
                     }
                 }
-                Some(uid) => stale.push((id, aspect as f32, ver, uid, size, ext, mine)),
+                Some(uid) => stale.push((id, aspect as f32, ver, ctx.thumb(db, &uid, ver), size, ext, mine)),
             }
         }
     }
@@ -74,7 +75,7 @@ pub(super) fn looks(db: &Db, ctx: &dyn Store, s: &Search, u: &Universe, way: Way
         let total = stale.len() as u64;
         let report = |done: u64| progress(done as f64, total as f64, &format!("Reading {total} thumbnails"));
         let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).min(8);
-        let got = in_parallel(&stale, threads, stop, |_| 1, &report, |(_, _, ver, uid, _, _, _)| fingerprints::look_of_file(&ctx.thumb(uid, *ver)));
+        let got = in_parallel(&stale, threads, stop, |_| 1, &report, |(_, _, _, file, _, _, _)| fingerprints::look_of_file(file));
         let mut keep = Vec::new();
         for (k, r) in got {
             let (id, aspect, ver, _, size, ext, mine) = &stale[k];

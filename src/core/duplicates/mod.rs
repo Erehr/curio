@@ -297,13 +297,13 @@ fn write_back<T: Send + 'static>(ctx: &dyn Store, rows: Vec<T>, f: fn(&Db, &T) -
 
 /// Where a search finds thumbnails and keeps what it works out: the library's writer, or nothing in a benchmark.
 pub trait Store: Sync {
-    fn thumb(&self, uid: &str, ver: i64) -> PathBuf;
+    fn thumb(&self, db: &Db, uid: &str, ver: i64) -> PathBuf;
     fn keep(&self, f: Box<dyn FnOnce(&Db) -> DbResult<()> + Send>);
 }
 
 impl Store for Ctx {
-    fn thumb(&self, uid: &str, ver: i64) -> PathBuf {
-        crate::core::thumbs::saved_path(&self.paths.thumbs, &self.paths.artwork, uid, ver)
+    fn thumb(&self, db: &Db, uid: &str, ver: i64) -> PathBuf {
+        db.thumb_file(&self.paths.thumbs, &self.paths.artwork, uid, ver)
     }
     fn keep(&self, f: Box<dyn FnOnce(&Db) -> DbResult<()> + Send>) {
         self.write(move |db, _| f(db).map(|_| Changed::default()));

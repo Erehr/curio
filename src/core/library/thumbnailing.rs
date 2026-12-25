@@ -90,9 +90,9 @@ pub(super) fn thumb_loop(db: Db, q: Arc<ThumbQueue>, writer: Sender<WriterJob>, 
                     drop(g);
                     let room = !no_room(&ctx);
                     let mut ids = if room { db.pending_thumbs(256, &exclude, &ctx.scanning()).unwrap_or_default() } else { vec![] };
-                    if ids.is_empty() && room && media::engine() != media::Engine::Off {
-                        let left = ctx.openings_left.lock().union(&exclude).copied().collect();
-                        ids = db.openings_unknown(64, &left, &ctx.scanning()).unwrap_or_default();
+                    if ids.is_empty() && room {
+                        let left = ctx.unsettled_left.lock().union(&exclude).copied().collect();
+                        ids = db.unsettled(64, &left, &ctx.scanning(), media::engine() != media::Engine::Off).unwrap_or_default();
                     }
                     g = q.inner.lock();
                     g.feeding = false;
@@ -221,18 +221,31 @@ fn should_retry_thumb(db: &Db, id: AssetId, src_id: AssetId, src_uid: &str, ver:
     None
 }
 
+struct Cover {
+    id: AssetId,
+    uid: String,
+    root: String,
+    rel: String,
+    ext: String,
+    kind: String,
+}
+
+/// The cover grouped into an item, which draws it while its file is there.
+fn drawn_by_cover(db: &Db, item: AssetId) -> Option<Cover> {
+    let sql = "SELECT m.id, uid_text(m.uid), r.path, m.rel_path, m.ext, m.kind FROM assets m JOIN roots r ON r.id = m.root_id WHERE m.part_of = ? AND m.part_cover = 1 AND m.status = 0 ORDER BY m.id LIMIT 1";
+    db.conn.query_row(sql, [item], |r| Ok(Cover { id: r.get(0)?, uid: r.get(1)?, root: r.get(2)?, rel: r.get(3)?, ext: r.get(4)?, kind: r.get(5)? })).ok()
+}
+
 fn make_thumb(db: &Db, ctx: &Ctx, id: AssetId, row: ThumbRow, shutdown: &AtomicBool) -> (Option<WriterJob>, bool) {
     let ThumbRow { root, rel, ext, kind, uid, ver, state, status, source_url } = row;
     let dest = thumbs::thumb_path(&ctx.paths.thumbs, &uid, ver);
     if state == 1 && dest.exists() {
-        if kind == "video" {
-            look_at_opening(db, ctx, id, ver, uid, &root, &rel, &ext, &dest);
-        }
+        look_at(db, ctx, id, ThumbRow { root, rel, ext, kind, uid, ver, state, status, source_url }, &dest);
         return (None, false);
     }
     // a picture chosen for the item stands in for its file, even one that is missing
-    if let Some(made) = thumbs::from_artwork(&ctx.paths.artwork, &uid, &dest) {
-        match made {
+    if let Some(chosen) = db.artwork_of(&ctx.paths.artwork, &uid) {
+        match thumbs::from_artwork(&chosen, &dest) {
             // a picture or video keeps its own shape
             Ok(r) => return (Some(WriterJob::ThumbDone { id, ver, uid, ok: true, dims: None, aspect: r.aspect.filter(|_| !matches!(kind.as_str(), "image" | "video")), palette: r.palette, look: r.look, duration: None, title: None, opening: false }), false),
             Err(e) => logging::warn(&format!("the thumbnail chosen for {rel}: {e}")),
@@ -241,14 +254,10 @@ fn make_thumb(db: &Db, ctx: &Ctx, id: AssetId, row: ThumbRow, shutdown: &AtomicB
     if status != 0 {
         return (None, false);
     }
-    // a cover grouped into the item draws it while its file is there
-    let cover: Option<(AssetId, String, String, String, String, String)> = db
-        .conn
-        .query_row("SELECT m.id, uid_text(m.uid), r.path, m.rel_path, m.ext, m.kind FROM assets m JOIN roots r ON r.id = m.root_id WHERE m.part_of = ? AND m.part_cover = 1 AND m.status = 0 ORDER BY m.id LIMIT 1", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))
-        .ok();
+    let cover = drawn_by_cover(db, id);
     // a plugin's page draws the item's own file, so it is asked only for an item no cover draws
     let paged = cover.is_none() && ctx.contrib.read().page_thumb(&ext).is_some();
-    let (src_id, src_uid, root, rel, ext, kind) = cover.unwrap_or((id, uid.clone(), root, rel, ext, kind));
+    let (src_id, src_uid, root, rel, ext, kind) = cover.map_or((id, uid.clone(), root, rel, ext, kind), |c| (c.id, c.uid, c.root, c.rel, c.ext, c.kind));
     let src = crate::core::system::filesystem::db_to_abs(&root, &rel);
     let handlers = ctx.contrib.read().thumb_handlers.clone();
     // with the library's drive away its folders would be made again where the drive belongs
@@ -297,50 +306,56 @@ fn make_thumb(db: &Db, ctx: &Ctx, id: AssetId, row: ThumbRow, shutdown: &AtomicB
     }
 }
 
-/// What to do with a video's thumbnail from before they showed the first frame.
-enum Before {
-    /// Made by an earlier version, a while into the video.
-    Automatic(thumbs::CustomThumb),
-    /// Chosen by the person or a download. Until 1.4.0 only the thumbnail cache had it.
+/// What a thumbnail turns out to be that an earlier version wrote, or that came without a word about it.
+enum Found {
+    /// As good as any made from the file, or nobody can tell. For a video, whether it is the first frame.
+    Stays { opening: bool },
+    /// The person's choice, or a download's. An earlier version keeps it in the thumbnail cache alone.
     Chosen(Vec<u8>),
-    Stays,
+    /// Made from the file, in place of this one: the picture chosen before, or a video's first frame.
+    Gives(thumbs::CustomThumb, bool),
 }
 
-/// Brings a video's thumbnail made by an earlier version, or in another library, to its first frame. One that was chosen stays and is kept as those chosen since are.
-#[allow(clippy::too_many_arguments)]
-fn look_at_opening(db: &Db, ctx: &Ctx, id: AssetId, ver: i64, uid: String, root: &str, rel: &str, ext: &str, now: &Path) {
-    let src = filesystem::db_to_abs(root, rel);
-    let found = match db.conn.query_row("SELECT opening_ver IS NULL, EXISTS (SELECT 1 FROM assets m WHERE m.part_of = a.id AND m.part_cover = 1), a.size FROM assets a WHERE a.id = ?", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get::<_, i64>(2)?))) {
-        Ok((true, covered, size)) => {
-            let contrib = ctx.contrib.read();
-            let by_plugin = contrib.page_thumb(ext).is_some() || contrib.thumb_handlers.iter().any(|h| h.exts.iter().any(|e| e == ext));
-            drop(contrib);
-            if covered || by_plugin || thumbs::artwork_path(&ctx.paths.artwork, &uid).is_file() { Some(Before::Stays) } else { before_openings(&src, size, &ctx.paths.tmp, now) }
-        }
+/// Whether a picture is what comes of the item's file.
+enum Made {
+    /// For certain, by an earlier version, which showed a video a while in. With its first frame, when that isn't blank.
+    ByUs(Option<thumbs::CustomThumb>),
+    /// It is a video's first frame.
+    Opening,
+    /// It looks like it, which a picture chosen from the file may too.
+    Alike,
+    Not,
+    NobodyKnows,
+}
+
+/// Looks at a thumbnail nobody has yet (`Db::unsettled`). What was chosen is kept as those chosen since are, and a video's own is brought to its first frame.
+fn look_at(db: &Db, ctx: &Ctx, id: AssetId, row: ThumbRow, now: &Path) {
+    match db.conn.query_row("SELECT settled_ver IS thumb_ver FROM assets WHERE id = ?", [id], |r| r.get::<_, bool>(0)) {
+        Ok(false) => {}
         _ => return,
-    };
+    }
     // asked again when the library next opens
-    let Some(found) = found else {
-        ctx.openings_left.lock().insert(id);
+    let Some(found) = find_out(db, ctx, id, &row, now) else {
+        ctx.unsettled_left.lock().insert(id);
         return;
     };
+    let ThumbRow { uid, ver, .. } = row;
     ctx.write(move |db, ctx| {
         let current: Option<(i64, i64)> = db.conn.query_row("SELECT thumb_ver, thumb_state FROM assets WHERE id = ?", [id], |r| Ok((r.get(0)?, r.get(1)?))).ok();
         if current != Some((ver, 1)) {
             return Ok(Changed::default());
         }
         match found {
-            Before::Stays => db.set_opening(id, ver, false)?,
-            Before::Chosen(bytes) => {
-                thumbs::write_bytes(&bytes, &thumbs::artwork_path(&ctx.paths.artwork, &uid))?;
-                db.set_opening(id, ver, false)?;
+            Found::Stays { opening } => db.settle_thumb(id, opening)?,
+            Found::Chosen(bytes) => {
+                db.keep_shown(&ctx.paths, id, &uid, ver, &bytes)?;
+                db.settle_thumb(id, false)?;
             }
-            Before::Automatic(t) => {
+            Found::Gives(t, opening) => {
                 let (_, ver, _) = db.next_thumb_version(id)?;
-                thumbs::write_bytes(&t.bytes, &thumbs::thumb_path(&ctx.paths.thumbs, &uid, ver))?;
+                db.write_thumb(&ctx.paths, &uid, ver, &t.bytes)?;
                 db.set_thumb_done(id, true, None, Some(&t.palette), Some(&t.look))?;
-                db.set_opening(id, ver, true)?;
-                thumbs::remove_older(&ctx.paths.thumbs, &uid, ver);
+                db.settle_thumb(id, opening)?;
                 return Ok(Changed::shown(&[id], Aspect::Thumbnail));
             }
         }
@@ -349,24 +364,83 @@ fn look_at_opening(db: &Db, ctx: &Ctx, id: AssetId, ver: i64, uid: String, root:
 }
 
 /// `None` when it can't be told right now: the drive is away, or the file was changed since its thumbnail was made, which a scan has yet to notice.
-fn before_openings(src: &Path, size: i64, tmp: &Path, now: &Path) -> Option<Before> {
-    if !std::fs::metadata(src).is_ok_and(|m| m.len() as i64 == size) {
+fn find_out(db: &Db, ctx: &Ctx, id: AssetId, row: &ThumbRow, now: &Path) -> Option<Found> {
+    let shown = std::fs::read(now).ok()?;
+    let chosen = db.artwork_of(&ctx.paths.artwork, &row.uid).and_then(|p| std::fs::read(p).ok());
+    if chosen.as_ref() == Some(&shown) {
+        return Some(Found::Stays { opening: false });
+    }
+    let made = who_made(db, ctx, id, row, &shown, chosen.is_some())?;
+    // made anew by an earlier version, which didn't know of the choice
+    let back = chosen.as_ref().filter(|_| matches!(made, Made::ByUs(_) | Made::Opening | Made::Alike)).and_then(|c| Some(thumbs::CustomThumb { bytes: c.clone(), ..thumbs::custom_thumbnail_from_bytes(c).ok()? }));
+    Some(match (made, back) {
+        (_, Some(t)) => Found::Gives(t, false),
+        (Made::ByUs(Some(first)), None) => Found::Gives(first, true),
+        (Made::Not, None) => Found::Chosen(shown),
+        (Made::NobodyKnows, None) if chosen.is_some() => Found::Chosen(shown),
+        (made, None) => Found::Stays { opening: matches!(made, Made::Opening) },
+    })
+}
+
+fn who_made(db: &Db, ctx: &Ctx, id: AssetId, row: &ThumbRow, shown: &[u8], chosen: bool) -> Option<Made> {
+    let cover = drawn_by_cover(db, id);
+    let contrib = ctx.contrib.read();
+    let (paged, handlers) = (contrib.page_thumb(&row.ext).is_some(), contrib.thumb_handlers.clone());
+    drop(contrib);
+    let video = row.kind == "video" && cover.is_none() && !paged && !handlers.iter().any(|h| h.exts.contains(&row.ext));
+    // the first thumbnail an item gets is version 0 only when it is made from the file
+    if row.ver == 0 && !video {
+        return Some(Made::Alike);
+    }
+    if paged && cover.is_none() {
+        return Some(Made::NobodyKnows);
+    }
+    let (of, root, rel, ext, kind) = match &cover {
+        Some(c) => (c.id, &c.root, &c.rel, &c.ext, &c.kind),
+        None => (id, &row.root, &row.rel, &row.ext, &row.kind),
+    };
+    let src = filesystem::db_to_abs(root, rel);
+    let size: i64 = db.conn.query_row("SELECT size FROM assets WHERE id = ?", [of], |r| r.get(0)).ok()?;
+    if !std::fs::metadata(&src).is_ok_and(|m| m.len() as i64 == size) {
         return None;
     }
-    let bytes = std::fs::read(now).ok()?;
-    let Ok(old) = image::load_from_memory(&bytes).map(|i| Frame::of(&i)) else { return Some(Before::Stays) };
-    let frame = |moment| media::reader::frame(src, tmp, crate::core::consts::THUMBNAIL_SIZE, moment).map(|(img, _)| (Frame::of(&img), img));
-    let first = frame(Moment::Opening);
-    if !first.as_ref().is_ok_and(|(f, _)| f.is_same(&old)) {
-        match frame(Moment::Later) {
-            Ok((f, _)) if f.is_same(&old) => {}
-            Err(why) if process::timed_out(&why) => return None,
-            Err(_) => return Some(Before::Stays),
-            Ok(_) => return Some(Before::Chosen(bytes)),
-        }
+    if video {
+        return which_frame(&src, &ctx.paths.tmp, row.ver, shown, chosen);
     }
-    match first {
-        Ok((f, img)) if !f.flat => thumbs::custom_thumbnail(&img).ok().map(Before::Automatic),
-        _ => Some(Before::Stays),
+    let Ok(old) = image::load_from_memory(shown) else { return Some(Made::NobodyKnows) };
+    let link = matches!(ext.as_str(), "url" | "webloc" | "website").then_some(row.source_url.as_str()).filter(|u| !u.is_empty());
+    let out = ctx.paths.tmp.join(format!("look_{:016x}.img", fastrand::u64(..)));
+    let drew = thumbs::generate_with(&src, ext, AssetKind::parse(kind), &out, &handlers, &ctx.paths.tmp, link).and_then(|_| image::load_from_memory(&std::fs::read(&out).map_err(|e| e.to_string())?).map_err(|e| e.to_string()));
+    let _ = std::fs::remove_file(&out);
+    match drew {
+        Ok(new) => Some(if Frame::of(&new).is_same(&Frame::of(&old)) { Made::Alike } else { Made::Not }),
+        Err(e) if e == media::NEEDS_FFMPEG || process::timed_out(&e) => None,
+        // nothing draws such a file
+        Err(e) if e == thumbs::decode::NO_GENERATOR => Some(Made::Not),
+        Err(_) => Some(Made::NobodyKnows),
     }
+}
+
+/// Earlier versions gave version 0 to a video's thumbnail made from the file alone. A later one counts as chosen: a frame the person picked where they took theirs is as near to it as the one another FFmpeg draws, or the very same. Only where another was `chosen` before does one that looks like theirs say that they made it anew.
+fn which_frame(src: &Path, tmp: &Path, ver: i64, shown: &[u8], chosen: bool) -> Option<Made> {
+    if media::engine() == media::Engine::Off {
+        return None;
+    }
+    let frame = |moment| match media::reader::frame(src, tmp, crate::core::consts::THUMBNAIL_SIZE, moment) {
+        Err(why) if process::timed_out(&why) => None,
+        got => Some(got.ok().and_then(|(img, _)| Some((Frame::of(&img), thumbs::custom_thumbnail(&img).ok()?)))),
+    };
+    let first = frame(Moment::Opening)?;
+    if ver == 0 {
+        return Some(Made::ByUs(first.filter(|(f, _)| !f.flat).map(|(_, t)| t)));
+    }
+    if first.as_ref().is_some_and(|(f, t)| !f.flat && t.bytes == shown) {
+        return Some(Made::Opening);
+    }
+    if !chosen {
+        return Some(Made::Not);
+    }
+    let Ok(old) = image::load_from_memory(shown).map(|i| Frame::of(&i)) else { return Some(Made::NobodyKnows) };
+    let Some((later, _)) = frame(Moment::Later)? else { return Some(Made::NobodyKnows) };
+    Some(if later.is_same(&old) || first.is_some_and(|(f, _)| f.is_same(&old)) { Made::Alike } else { Made::Not })
 }

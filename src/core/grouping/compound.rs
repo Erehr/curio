@@ -1,12 +1,12 @@
 //! Files grouped into one item: grouping takes what a file had as an item into its new item, splitting gives it back.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::path::Path;
 
 use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
 use crate::core::db::{Db, DbResult};
+use crate::core::library::paths::LibraryPaths;
 use crate::core::model::{AssetId, Availability, FieldDef, FieldType, RawValue};
 use crate::core::plugins::run::json_to_raw;
 use crate::core::system::filesystem;
@@ -276,7 +276,7 @@ impl Db {
     }
 
     /// Everything a person gave an item and the files grouped into it, with those files as they are on disk: another answer later means it changed. Where the files lie in the store doesn't count.
-    pub fn stamp(&self, item: AssetId, artwork: &Path) -> DbResult<String> {
+    pub fn stamp(&self, item: AssetId, paths: &LibraryPaths) -> DbResult<String> {
         let read: HashSet<String> = self.known_readers().into_iter().flat_map(|r| r.keys).collect();
         let mut hash = blake3::Hasher::new();
         for id in self.with_members(&[item])? {
@@ -291,7 +291,7 @@ impl Db {
                 rows.collect::<Result<_, _>>().map_err(e)?
             };
             let file = self.abs_path(id).and_then(|p| filesystem::stat(&p).ok()).map(|s| (s.size, s.mtime, s.file_key));
-            let picture = filesystem::stat(&crate::core::thumbs::artwork_path(artwork, &row.0)).ok().map(|s| (s.size, s.mtime));
+            let picture = self.chosen_picture(paths, id)?.and_then(|p| filesystem::stat(&p).ok()).map(|s| (s.size, s.mtime));
             hash.update(serde_json::to_string(&(row, part, self.saved_of(id, &read)?, kept, file, picture)).map_err(e)?.as_bytes());
         }
         Ok(hash.finalize().to_hex().to_string())

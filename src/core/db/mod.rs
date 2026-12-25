@@ -10,6 +10,7 @@ pub mod fields;
 mod file_ops;
 mod folders;
 mod origins;
+pub(crate) mod pictures;
 mod placements;
 mod plugins;
 mod reader_queue;
@@ -130,6 +131,8 @@ pub struct Db {
     pub path: PathBuf,
     /// Set where this reads a copy of another computer's library (`open_copy`).
     pub(crate) copy: Option<Arc<CopyFiles>>,
+    /// Files written for the open transaction, and those it lets go of (`Db::write_beside`).
+    beside: std::cell::RefCell<Vec<pictures::Beside>>,
     /// The API's add whose files are being brought in (`Db::begin_adding`).
     adding: std::cell::RefCell<Option<requests::Adding>>,
     /// Dropped after `conn`, which has ended by then.
@@ -196,7 +199,7 @@ impl Db {
         let conn = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(e)?;
         conn.busy_timeout(std::time::Duration::from_millis(8000)).map_err(e)?;
         register_functions(&conn).map_err(e)?;
-        let db = Db { conn, path: path.to_path_buf(), copy: None, adding: Default::default(), _open: open };
+        let db = Db { conn, path: path.to_path_buf(), copy: None, beside: Default::default(), adding: Default::default(), _open: open };
         db.check_floor().map_err(|s| s.text())?;
         Ok(db)
     }
@@ -211,7 +214,7 @@ impl Db {
         conn.execute_batch("PRAGMA query_only = ON; PRAGMA temp_store = MEMORY; PRAGMA cache_size = -65536;").map_err(e)?;
         map_pages(&conn, path)?;
         register_functions(&conn).map_err(e)?;
-        let db = Db { conn, path: path.to_path_buf(), copy: Some(files), adding: Default::default(), _open: open };
+        let db = Db { conn, path: path.to_path_buf(), copy: Some(files), beside: Default::default(), adding: Default::default(), _open: open };
         db.check_floor().map_err(|s| s.text())?;
         Ok(db)
     }
@@ -224,7 +227,7 @@ impl Db {
         conn.execute_batch("PRAGMA journal_mode = WAL; PRAGMA synchronous = OFF; PRAGMA foreign_keys = ON; PRAGMA temp_store = MEMORY; PRAGMA cache_size = -65536;").map_err(e)?;
         register_functions(&conn).map_err(e)?;
         row_ids::keep_last_ids(&conn).map_err(e)?;
-        let db = Db { conn, path: path.to_path_buf(), copy: Some(files), adding: Default::default(), _open: open };
+        let db = Db { conn, path: path.to_path_buf(), copy: Some(files), beside: Default::default(), adding: Default::default(), _open: open };
         db.check_floor().map_err(|s| s.text())?;
         Ok(db)
     }
@@ -241,7 +244,7 @@ impl Db {
     pub fn floor_refusal(path: &Path) -> Option<crate::core::said::Said> {
         let open = connections::Open::new(path).ok()?;
         let conn = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).ok()?;
-        let db = Db { conn, path: path.to_path_buf(), copy: None, adding: Default::default(), _open: open };
+        let db = Db { conn, path: path.to_path_buf(), copy: None, beside: Default::default(), adding: Default::default(), _open: open };
         db.check_floor().err()
     }
 
@@ -277,7 +280,7 @@ impl Db {
         #[cfg(not(target_os = "windows"))]
         map_pages(&conn, path)?;
         register_functions(&conn).map_err(e)?;
-        let mut db = Db { conn, path: path.to_path_buf(), copy: None, adding: Default::default(), _open: open };
+        let mut db = Db { conn, path: path.to_path_buf(), copy: None, beside: Default::default(), adding: Default::default(), _open: open };
         db.migrate()?;
         row_ids::keep_last_ids(&db.conn).map_err(e)?;
         Ok(db)
@@ -516,6 +519,7 @@ impl Db {
 
     /// After a panic inside a transaction, so the connection can be used again.
     pub fn rollback_open(&self) {
+        self.undo_beside(0);
         if !self.conn.is_autocommit() {
             let _ = self.conn.execute_batch("ROLLBACK");
         }
@@ -529,9 +533,13 @@ impl Db {
     pub fn in_tx<T>(&mut self, f: impl FnOnce(&mut Db) -> DbResult<T>) -> DbResult<T> {
         let outer = self.conn.is_autocommit();
         self.conn.execute_batch(if outer { "BEGIN IMMEDIATE" } else { "SAVEPOINT tx" }).map_err(e)?;
+        let beside = self.beside.borrow().len();
         let res = f(self).and_then(|v| self.conn.execute_batch(if outer { "COMMIT" } else { "RELEASE tx" }).map(|_| v).map_err(e));
         if res.is_err() {
+            self.undo_beside(beside);
             let _ = self.conn.execute_batch(if outer { "ROLLBACK" } else { "ROLLBACK TO tx; RELEASE tx" });
+        } else if outer {
+            self.done_beside();
         }
         res
     }

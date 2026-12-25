@@ -114,6 +114,8 @@ pub(crate) struct TransferredThumb {
     pub bytes: Vec<u8>,
     /// chosen by the person there, so kept here too
     pub custom: bool,
+    /// Made from the file, and whether it is a video's first frame. None for one that came without a word about it, which is looked at here.
+    pub opening: Option<bool>,
     pub dims: Option<(i64, i64)>,
     pub aspect: Option<f64>,
     pub duration: Option<f64>,
@@ -146,18 +148,22 @@ pub(crate) fn load_transferred_thumb(meta: &serde_json::Value) -> Option<Transfe
         let data: Vec<u8> = l["data"].as_array()?.iter().map(|v| v.as_u64().and_then(|n| u8::try_from(n).ok())).collect::<Option<_>>()?;
         crate::core::duplicates::fingerprints::Look::from_row(key, &data)
     });
-    Some(TransferredThumb { bytes, custom: meta["thumb_custom"] == true, dims, aspect, duration, palette, look })
+    Some(TransferredThumb { bytes, custom: meta["thumb_custom"] == true, opening: meta["thumb_opening"].as_bool(), dims, aspect, duration, palette, look })
 }
 
 pub(crate) fn apply_transferred_thumb(db: &Db, paths: &LibraryPaths, id: AssetId, t: &TransferredThumb) -> DbResult<()> {
-    let (uid, ver, _) = db.next_thumb_version(id)?;
     if t.custom {
-        crate::core::thumbs::write_bytes(&t.bytes, &crate::core::thumbs::artwork_path(&paths.artwork, &uid))?;
+        db.choose_picture(paths, id, &t.bytes)?;
+    } else {
+        let (uid, ver, _) = db.next_thumb_version(id)?;
+        db.write_thumb(paths, &uid, ver, &t.bytes)?;
     }
-    crate::core::thumbs::write_bytes(&t.bytes, &crate::core::thumbs::thumb_path(&paths.thumbs, &uid, ver))?;
-    crate::core::thumbs::remove_older(&paths.thumbs, &uid, ver);
     let pal = (!t.palette.is_empty()).then_some(t.palette.as_slice());
     db.set_thumb_done(id, true, t.dims, pal, t.look.as_ref())?;
+    match t.opening {
+        None if !t.custom => db.unsettle_thumb(id)?,
+        opening => db.settle_thumb(id, opening == Some(true))?,
+    }
     if let Some(d) = t.duration {
         db.set_duration(id, d)?;
     }

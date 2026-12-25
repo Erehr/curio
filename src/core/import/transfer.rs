@@ -140,7 +140,6 @@ pub struct Sent {
     pub changed: Vec<i64>,
 }
 
-use crate::core::thumbs;
 
 /// Build a transfer package for standalone items (no destination folders).
 pub fn package_items(db: &Db, paths: &LibraryPaths, ids: &[AssetId], verify: bool, how: &str) -> Result<TransferPlan, Said> {
@@ -325,8 +324,10 @@ fn chosen_for(db: &Db, paths: &LibraryPaths, id: AssetId) -> DbResult<Option<ser
 
 /// Whether the picture chosen for the item here is another than the one that comes with `meta`.
 fn other_picture(db: &Db, paths: &LibraryPaths, id: AssetId, meta: &serde_json::Value) -> DbResult<bool> {
-    let Some(a) = db.asset(id)?.filter(|_| meta["thumb_custom"] == true) else { return Ok(false) };
-    let chosen = std::fs::read(thumbs::artwork_path(&paths.artwork, &a.uid)).ok();
+    if meta["thumb_custom"] != true {
+        return Ok(false);
+    }
+    let chosen = db.chosen_picture(paths, id)?.and_then(|p| std::fs::read(p).ok());
     Ok(chosen.is_some_and(|have| meta["thumb_path"].as_str().and_then(|p| std::fs::read(p).ok()).is_none_or(|new| new != have)))
 }
 
@@ -335,7 +336,7 @@ pub(super) fn build_items(db: &Db, paths: &LibraryPaths, ids: &[AssetId], folder
         return Ok((Vec::new(), Vec::new()));
     }
     // taken first: an edit made while the package is built then shows as a change
-    let mut stamps = ids.iter().map(|id| Ok((*id, (db.stamp(*id, &paths.artwork)?, db.change_times(*id)?)))).collect::<DbResult<HashMap<_, _>>>().map_err(Said::from)?;
+    let mut stamps = ids.iter().map(|id| Ok((*id, (db.stamp(*id, paths)?, db.change_times(*id)?)))).collect::<DbResult<HashMap<_, _>>>().map_err(Said::from)?;
     let list = db.assets(ids).map_err(Said::from)?;
     let metas = transfer_json(db, Some(paths), &list);
     let mut sent = Vec::with_capacity(list.len());
@@ -695,7 +696,7 @@ pub(super) fn look_of_part(db: &Db, paths: &LibraryPaths, id: AssetId, m: &Trans
     if m.rotation != 0 && db.rotation(id) == 0 {
         db.set_rotation(&[id], m.rotation)?;
     }
-    let had = db.asset(id)?.is_some_and(|a| thumbs::artwork_path(&paths.artwork, &a.uid).is_file());
+    let had = db.chosen_picture(paths, id)?.is_some();
     thumb.filter(|_| !had).map_or(Ok(()), |t| apply_transferred_thumb(db, paths, id, t))
 }
 
