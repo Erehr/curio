@@ -9,13 +9,15 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::core::db::roots::{below, compared, BELOW};
-use crate::core::db::{Db, DbResult};
+use crate::core::db::{assets::ScannedFile, Db, DbResult};
+use crate::core::export;
+use crate::core::scan;
 use crate::core::system::filesystem;
-use crate::core::import::managed_root;
+use crate::core::import::{self, managed_root};
 use crate::core::library::instance::LIBRARY_SUFFIX;
 use crate::core::library::paths::LibraryPaths;
 use crate::core::system::{logging, rest};
-use crate::core::model::{AssetId, FileOp, Placement, Root, RootAccess, RootKind};
+use crate::core::model::{Asset, AssetId, FileOp, Placement, Root, RootAccess, RootKind};
 use crate::core::said::Said;
 use crate::core::store::{self, SuffixStyle, TRASH_DIR};
 
@@ -447,6 +449,66 @@ fn to_dir(db: &mut Db, id: AssetId, name: &str, root: i64, dir: &str, style: Suf
     Ok(())
 }
 
+/// Copies items' files into `dir`, a folder inside one of the library's locations with Full access: each copy is a new item with the metadata its original has now, and nothing changes about the original. Returns the new items.
+pub fn copy_to_folder(db: &mut Db, paths: &LibraryPaths, ids: &[AssetId], dir: &Path, style: SuffixStyle) -> DbResult<Outcome> {
+    let root = location_of(db, dir)?.ok_or("Choose a folder inside one of the library's locations.")?;
+    let root = require_present(db, root.id)?;
+    let dir_rel = filesystem::rel_to_db(filesystem::canonical(dir).strip_prefix(filesystem::canonical(Path::new(&root.path))).unwrap_or(Path::new("")));
+    let mut out = Outcome::default();
+    for &id in ids {
+        rest::step(|| false);
+        let Some(a) = db.asset(id)? else { continue };
+        if a.deleted {
+            out.problems.push(format!("{}: it is in the trash", a.name));
+            continue;
+        }
+        if db.root_away(&root) {
+            out.problems.push(format!("The rest wasn't copied because {} is offline.", label_of(&root)));
+            break;
+        }
+        match copy_item(db, paths, &a, &root, &dir_rel, style) {
+            Ok(copy) => out.moved.push(copy),
+            Err(e) => out.problems.push(e),
+        }
+    }
+    Ok(out)
+}
+
+/// One item's file and those grouped into it, copied into the directory `dir` of the location `root` as a new item.
+fn copy_item(db: &mut Db, paths: &LibraryPaths, a: &Asset, root: &Root, dir: &str, style: SuffixStyle) -> DbResult<AssetId> {
+    let meta = export::transfer_json(db, Some(paths), std::slice::from_ref(a)).pop().map(|(_, m)| m).unwrap_or_default();
+    let thumb = import::load_transferred_thumb(&meta);
+    let suffixes: Vec<(String, String)> = followers(db, a.id)?.into_iter().map(|(_, s, r)| (s, r)).collect();
+    let rel = free_in_dir_with(db, root.id, dir, &a.name, None, style, &suffixes)?;
+    let file = copy_file(root, Path::new(&a.abs_path), &rel, &a.name)?;
+    let id = db.tx(|db| {
+        let id = db.insert_scanned(root.id, &file)?;
+        if let Some(t) = &thumb {
+            import::apply_transferred_thumb(db, paths, id, t)?;
+        }
+        import::apply_incoming(db, id, &meta)?;
+        if !root.auto_tags.is_empty() {
+            db.add_tags_new(&[id], &root.auto_tags)?;
+        }
+        Ok(id)
+    })?;
+    import::copy_members(db, a.id, id, &mut |db, src, name| {
+        let rel = free_in_dir(db, root.id, dir, name, None, style)?;
+        let file = copy_file(root, src, &rel, name)?;
+        db.insert_scanned(root.id, &file)
+    })?;
+    Ok(id)
+}
+
+/// Copies a file to `rel` in a location and reads there what its row holds.
+fn copy_file(root: &Root, src: &Path, rel: &str, name: &str) -> DbResult<ScannedFile> {
+    if !src.exists() {
+        return Err(format!("{name} is missing"));
+    }
+    let dst = filesystem::db_to_abs(&root.path, rel);
+    store::disk::copy_verified(src, &dst).and_then(|_| filesystem::stat(&dst)).map(|st| scan::scanned(Path::new(&root.path), &dst, &st)).map_err(|e| format!("{name}: {e}"))
+}
+
 /// Rename a linked item's file in place to match its name, in a location set to organize files.
 pub fn follow_name(db: &mut Db, asset: AssetId, style: SuffixStyle) -> DbResult<bool> {
     let Some(a) = db.asset(asset)? else { return Ok(false) };
@@ -692,8 +754,8 @@ fn prune_empty_under(root_path: &Path, dir: &Path) -> Vec<String> {
     removed
 }
 
-/// The files of a folder that aren't an item's: ones the library was told to forget, and ones it doesn't list. Those waiting for the Recycle Bin are left to it, and what can't go along is said in `problems`.
-fn other_files(db: &Db, root: &Root, dir: &str, problems: &mut Vec<String>) -> DbResult<Vec<String>> {
+/// The files of a folder that aren't an item's: ones the library was told to forget, and ones it doesn't list. Those waiting for the Recycle Bin are left to it, and what can't go along is said in `problems`, as not `done`.
+fn other_files(db: &Db, root: &Root, dir: &str, done: &str, problems: &mut Vec<String>) -> DbResult<Vec<String>> {
     let going: std::collections::HashSet<String> = db.file_ops(Some("recycle"), Some("pending"), i64::MAX)?.into_iter().filter(|op| op.root_id == root.id).map(|op| op.rel_path).collect();
     let mut out = Vec::new();
     let mut walk = walkdir::WalkDir::new(filesystem::db_to_abs(&root.path, dir)).follow_links(false).into_iter();
@@ -701,7 +763,7 @@ fn other_files(db: &Db, root: &Root, dir: &str, problems: &mut Vec<String>) -> D
         let entry = match entry {
             Ok(e) => e,
             Err(e) => {
-                problems.push(format!("Part of \"{dir}\" wasn't moved: {e}"));
+                problems.push(format!("Part of \"{dir}\" wasn't {done}: {e}"));
                 continue;
             }
         };
@@ -709,11 +771,11 @@ fn other_files(db: &Db, root: &Root, dir: &str, problems: &mut Vec<String>) -> D
         if entry.file_type().is_dir() {
             // it may be open, and copied file by file it could come out broken
             if rel.ends_with(LIBRARY_SUFFIX) {
-                problems.push(format!("\"{rel}\" wasn't moved because it is a library."));
+                problems.push(format!("\"{rel}\" wasn't {done} because it is a library."));
                 walk.skip_current_dir();
             }
         } else if !entry.file_type().is_file() {
-            problems.push(format!("\"{rel}\" wasn't moved because it is a link."));
+            problems.push(format!("\"{rel}\" wasn't {done} because it is a link."));
         } else if !going.contains(&rel) && db.asset_at(root.id, &rel).is_none() {
             out.push(rel);
         }
@@ -791,7 +853,7 @@ pub fn move_dir(db: &mut Db, from_root: i64, from_rel: &str, to_root: i64, to_pa
                 q.filter_map(|r| r.ok()).collect()
             };
             let mut out = Outcome::default();
-            let others = other_files(db, &src_root, from_rel, &mut out.problems)?;
+            let others = other_files(db, &src_root, from_rel, "moved", &mut out.problems)?;
             let mut forgotten = db.forgotten(from_root)?;
             forgotten.extend(db.recycling(from_root)?);
             let rest = items.into_iter().map(|(id, rel)| (Some(id), rel)).chain(others.into_iter().map(|rel| (None, rel)));
@@ -830,6 +892,72 @@ pub fn move_dir(db: &mut Db, from_root: i64, from_rel: &str, to_root: i64, to_pa
         }
         Err(e) => Err(format!("Couldn't move folder: {e}").into()),
     }
+}
+
+/// Copies a folder of a location, with the folders in it, into another place with Full access: its items as new ones, and the files that are no item's as they are. What is in the trash stays out. Returns the folder's path there, the new items and what couldn't be copied.
+pub fn copy_dir(db: &mut Db, paths: &LibraryPaths, from_root: i64, from_rel: &str, to_root: i64, to_parent: &str, style: SuffixStyle) -> Result<(String, Vec<AssetId>, Vec<String>), Said> {
+    let src_root = db.root(from_root).ok_or_else(|| format!("no location {from_root}"))?;
+    let dst_root = require_present(db, to_root)?;
+    let from_rel = from_rel.trim_matches('/');
+    let to_parent = to_parent.trim_matches('/');
+    if from_rel.is_empty() {
+        return Err("Choose a folder inside the location.".into());
+    }
+    let src = filesystem::db_to_abs(&src_root.path, from_rel);
+    let to_rel = join(to_parent, base_of(from_rel));
+    let dst = whole_dir(db, &dst_root, &to_rel)?;
+    if compared(&dst).starts_with(compared(&src)) {
+        return Err("Cannot copy a folder into itself.".into());
+    }
+    if !src.is_dir() {
+        return Err(format!("Folder \"{from_rel}\" was not found on disk.").into());
+    }
+    if dst.symlink_metadata().is_ok() {
+        return Err(format!("A folder named \"{}\" already exists there.", base_of(from_rel)).into());
+    }
+    require_unclaimed(db, from_root, from_rel, to_root, &to_rel)?;
+    let prefix = format!("{from_rel}/");
+    let there = |rel: &str| rel.strip_prefix(&prefix).map_or_else(|| to_rel.clone(), |rest| join(&to_rel, rest));
+    let mut out = Outcome::default();
+    let others = other_files(db, &src_root, from_rel, "copied", &mut out.problems)?;
+    let mut dirs: Vec<String> = db.root_dirs(from_root)?.into_iter().map(|(p, _)| p).filter(|p| p.starts_with(&prefix)).map(|p| there(&p)).collect();
+    dirs.insert(0, to_rel.clone());
+    for d in &dirs {
+        std::fs::create_dir_all(filesystem::db_to_abs(&dst_root.path, d)).map_err(|e| format!("Couldn't create \"{d}\": {e}"))?;
+    }
+    db.tx(|db| dirs.iter().try_for_each(|d| db.add_root_dir(to_root, d).map(|_| ())))?;
+    let items: Vec<(AssetId, String)> = {
+        let here = format!("root_id = ? AND {BELOW} AND deleted = 0");
+        let mut st = db.conn.prepare(&format!("SELECT id, rel_path FROM assets WHERE {here} AND (part_of IS NULL OR part_of NOT IN (SELECT id FROM assets WHERE {here}))")).map_err(|e| e.to_string())?;
+        let below = below(from_rel);
+        let q = st.query_map(rusqlite::params![from_root, below, from_root, below], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|e| e.to_string())?;
+        q.filter_map(|r| r.ok()).collect()
+    };
+    for (id, rel) in items {
+        let to = there(&rel);
+        let r = copy_to_folder(db, paths, &[id], &filesystem::db_to_abs(&dst_root.path, parent_of(&to)), style)?;
+        out.moved.extend(r.moved);
+        out.problems.extend(r.problems);
+        if db.root_away(&dst_root) {
+            return Ok((to_rel, out.moved, out.problems));
+        }
+    }
+    let forgotten = db.forgotten(from_root)?;
+    for rel in others {
+        let (from, to) = (filesystem::db_to_abs(&src_root.path, &rel), there(&rel));
+        let dst = filesystem::db_to_abs(&dst_root.path, &to);
+        // copied beside the items already, as a file grouped into one
+        if dst.symlink_metadata().is_ok() {
+            continue;
+        }
+        let copied = store::disk::copy_verified(&from, &dst).and_then(|_| Ok((filesystem::stat(&from)?, filesystem::stat(&dst)?)));
+        match copied {
+            Ok((st, now)) if scan::is_forgotten(forgotten.get(&rel).copied(), &st) => forget(db, to_root, &to, now.size as i64, now.mtime)?,
+            Ok(_) => {}
+            Err(e) => out.problems.push(format!("\"{rel}\" wasn't copied: {e}")),
+        }
+    }
+    Ok((to_rel, out.moved, out.problems))
 }
 
 /// Mirror a location directory (and its subfolders, including empty ones) into Library Folders, moving files into managed storage when `move_files` is true (requires Full access) or linking them otherwise.
@@ -910,8 +1038,8 @@ pub fn location_dir_to_library(db: &mut Db, paths: &LibraryPaths, from_root: i64
     Ok((top_id, out))
 }
 
-/// Move a Library folder (and its subfolders) onto disk inside a Full-access location, keeping other library-folder links intact and removing source library folders once all their items moved.
-pub fn library_folder_to_location(db: &mut Db, folder_id: i64, to_root: i64, to_parent: &str, style: SuffixStyle) -> DbResult<(String, Outcome, bool)> {
+/// Copy a Library folder (and its subfolders) onto disk inside a Full-access location, or with `move_files` move it, keeping other library-folder links intact and removing source library folders once all their items moved.
+pub fn library_folder_to_location(db: &mut Db, paths: &LibraryPaths, folder_id: i64, to_root: i64, to_parent: &str, move_files: bool, style: SuffixStyle) -> DbResult<(String, Outcome, bool)> {
     let dst_root = require_present(db, to_root)?;
     let folders = db.folders()?;
     let root_folder = folders.iter().find(|f| f.id == folder_id).ok_or("no such folder")?.clone();
@@ -955,12 +1083,15 @@ pub fn library_folder_to_location(db: &mut Db, folder_id: i64, to_root: i64, to_
             continue;
         }
         let target_abs = filesystem::db_to_abs(&dst_root.path, rel);
-        let r = to_folder(db, &ids, &target_abs, style)?;
+        let r = if move_files { to_folder(db, &ids, &target_abs, style)? } else { copy_to_folder(db, paths, &ids, &target_abs, style)? };
         for id in &r.moved {
             moved_set.insert((*fid, *id));
         }
         out.moved.extend(r.moved);
         out.problems.extend(r.problems);
+    }
+    if !move_files {
+        return Ok((top_rel, out, false));
     }
     // remove moved items from the moved library folders (preserving any memberships in other library folders), and delete emptied moved library folders bottom-up
     let mut removed_all = true;

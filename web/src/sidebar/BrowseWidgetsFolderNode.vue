@@ -155,7 +155,7 @@ function drag(e) {
       const loc = parseLocationTarget(t)
       return !!(loc && isFullLocation(S.sidebar, loc.root))
     },
-    describe: (target) => folderDropText(target, ids.length, S.sidebar),
+    describe: (target, mods) => folderDropText(target, ids.length, S.sidebar, { how: mods?.how }),
   })
 }
 </script>

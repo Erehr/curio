@@ -3,8 +3,8 @@ import { S, folderOpen, rootOpen } from './state.js'
 import { edit, remember } from '../library/edits.js'
 import { L } from '../layout/arrangement.js'
 import { run } from './notify.js'
-import { moveFolders, loadRootDirs, moveLocationDir, locationDirToLibrary, libraryFolderToLocation } from '../sidebar/sidebar.js'
-import { dirMoves, movesIn, parseLocationTarget } from './drops.js'
+import { moveFolders, loadRootDirs, moveLocationDir, copyLocationDir, locationDirToLibrary, libraryFolderToLocation } from '../sidebar/sidebar.js'
+import { dirMoves, movesIn, movesTo, parseLocationTarget } from './drops.js'
 import { onDrop, onDragHover } from './dragDrop.js'
 import { dropOnFrame } from '../plugins/bridge.js'
 
@@ -20,7 +20,7 @@ function handleDrop(target, payload, el, zone, mods) {
   if (payload.type === 'items') {
     const ids = payload.ids
     if (kind === 'frame') dropOnFrame(id, ids, mods)
-    else if (loc) run('transfer', { action: 'to_dir', ids, folder: null, root: loc.root, path: loc.path })
+    else if (loc) run('transfer', { action: movesTo(S.sidebar, loc, payload.root, mods?.how) ? 'to_dir' : 'copy_to_dir', ids, folder: null, root: loc.root, path: loc.path })
     else if (kind === 'folder') {
       // let go over the folder they are in
       const how = mods?.how
@@ -44,7 +44,7 @@ function handleDrop(target, payload, el, zone, mods) {
     else if (kind === 'trash') edit.trash(ids, true)
   } else if (payload.type === 'folder') {
     if (loc) {
-      libraryFolderToLocation(payload.ids, loc.root, loc.path)
+      libraryFolderToLocation(payload.ids, loc.root, loc.path, movesTo(S.sidebar, loc, null, mods?.how))
     } else if (kind === 'folders-root') {
       moveFolders(payload.ids, null)
     } else if (kind === 'folder') {
@@ -61,7 +61,8 @@ function handleDrop(target, payload, el, zone, mods) {
     }
   } else if (payload.type === 'dir') {
     if (loc) {
-      moveLocationDir(payload.root, payload.path, loc.root, loc.path)
+      const bring = movesTo(S.sidebar, loc, payload.root, mods?.how) ? moveLocationDir : copyLocationDir
+      bring(payload.root, payload.path, loc.root, loc.path)
     } else if (kind === 'folders-root') {
       locationDirToLibrary(payload.root, payload.path, null, dirMoves(S.sidebar, payload.root, mods?.how))
     } else if (kind === 'folder') {

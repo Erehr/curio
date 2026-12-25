@@ -44,7 +44,7 @@ Hold a key **before releasing** to choose what a drop onto a folder does. The ke
 | **Move**: Takes the assets out of the folder they were dragged from, or out of every other folder when dragged from **All**, a tag, search or smart folder. From a **Full** location, moves the files into `files/<folder>/` after confirmation (across drives: verified copy, then original to OS Recycle Bin or Trash, or deleted where its drive has neither). Assets of a **Read** or **Edit** location are linked instead. | ++shift++ | ++shift++ | ++command++ |
 | **Link**: Adds the assets to the target folder while keeping them in their current folder. | ++alt++ or ++ctrl+shift++ | ++ctrl+shift++ | ++command+option++ |
 
-Without a key, the default behavior above applies: a location acts like another drive, so its files stay in place unless moved with the key for **Move**. Drops onto a **Full** location always move.
+Without a key, the default behavior above applies: a location acts like another drive, so its files stay in place unless moved with the key for **Move**. See [Sidebar drops](#sidebar-drops) for drops onto a location.
 
 ### Between windows
 
@@ -58,8 +58,8 @@ Without a key, the default behavior above applies: a location acts like another 
 - **Onto a tag** (sidebar or Tag Manager): Adds that tag to all dragged assets without touching files on disk (*Tag N items \<tag\>*).
 - **Onto a Pinned folder**: Behaves identically to dropping onto that folder in the **Folders** tree.
 - **Onto Trash**: When dragged from a folder while the asset belongs to other folders too, trashes only that folder's entry. Otherwise moves the whole asset to **Trash**.
-- **Onto a Full location or subdirectory** (sidebar or subfolder card): Moves managed assets or assets from another **Full** location into that directory on disk. Locations with **Read** or **Edit** access do not accept drops.
-- **Cross-moving folders**: Drag a subdirectory within or between **Full** locations to move it on disk. Drag a location subdirectory onto **Folders** (or a folder) to mirror its full tree into library folders, with the files linked in place. From a **Full** location, the key for [**Move**](#modifiers) moves them into managed storage. Drag a library folder onto a **Full** location or subdirectory to create the matching directory tree on disk and move its files there.
+- **Onto a Full location or subdirectory** (sidebar or subfolder card): Copies the files into that directory on disk, where each becomes a new asset with the metadata of its original. With the key for [**Move**](#modifiers), managed assets and those of another **Full** location move there instead. Dragged within one location, assets move, or are copied with the key for **Copy**. Locations with **Read** or **Edit** access do not accept drops.
+- **Cross-moving folders**: Drag a subdirectory within a **Full** location to move it on disk, or onto another **Full** location to copy it there with everything in it except assets in the Trash. The key for [**Move**](#modifiers) moves it to the other location. Drag a location subdirectory onto **Folders** (or a folder) to mirror its full tree into library folders, with the files linked in place. From a **Full** location, the key for **Move** moves them into managed storage. Drag a library folder onto a **Full** location or subdirectory to create the matching directory tree on disk with copies of its files, or to move them there with the key for **Move**.
 
 ## Drag out
 

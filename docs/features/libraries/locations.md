@@ -31,8 +31,8 @@ Every location with subdirectories — including empty folders — shows an expa
 When a location has **Full** access, its directory tree can also be organized on disk from Curio:
 
 - **Create, rename and delete folders**: Right-click a location or subdirectory (in the sidebar or subfolder cards) to create a **New folder** / **New subfolder**, **Rename** a folder on disk (preserving all asset IDs, tags and metadata), or **Delete** it to the OS Recycle Bin or Trash.
-- **Move files and subfolders**: Drag assets onto a **Full** location or any of its subdirectories to move files on disk, or drag subdirectories within and between **Full** locations.
-- **Move between Locations and Folders**: Drag a location directory into **Folders** to mirror its full subfolder tree in library folders. Dragging links the files in place. From a **Full** location, hold ++shift++ (++command++ on macOS) or use **Move into the library** to move them into managed storage. Drag a library folder onto a **Full** location or subdirectory to create the matching directory tree on disk and move its files there.
+- **Move files and subfolders**: Drag assets or subdirectories to another place in the same location to move them on disk. Dragged onto a **Full** location from elsewhere, they are copied there, or moved with ++shift++ (++command++ on macOS).
+- **Drag between Locations and Folders**: Drag a location directory into **Folders** to mirror its full subfolder tree in library folders. Dragging links the files in place. From a **Full** location, hold ++shift++ (++command++ on macOS) or use **Move into the library** to move them into managed storage. Drag a library folder onto a **Full** location or subdirectory to create the matching directory tree on disk with copies of its files, or to move them there with the same key.
 
 Curio refuses to rename, move or delete a folder that holds another location, as that location's files would go with it. It also refuses to give a folder the path of a deleted one whose missing assets are still in the library: locate their files, or delete the assets and empty the trash, then try again.
 

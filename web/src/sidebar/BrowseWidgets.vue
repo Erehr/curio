@@ -417,12 +417,10 @@ function dirItems(r, d) {
 }
 function dragDir(e, r, d) {
   if (!S.can.manage) return
-  const full = r.access === 'organize'
   const parent = d.path.includes('/') ? d.path.slice(0, d.path.lastIndexOf('/')) : ''
   beginDrag(e, { type: 'dir', root: r.id, path: d.path }, d.name, {
     accept: (t) => {
       if (t === 'folders-root' || t.startsWith('folder:')) return true
-      if (!full) return false
       const loc = parseLocationTarget(t)
       if (!loc || !isFullLocation(S.sidebar, loc.root)) return false
       if (loc.root === r.id && (loc.path === d.path || loc.path.startsWith(d.path + '/') || loc.path === parent)) return false

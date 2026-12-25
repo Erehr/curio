@@ -45,14 +45,17 @@ export function acceptItemDrop(target, { from = null, root = null, trashed = fal
   if (target === 'all') return from != null || trashed || movesIn(sidebar, root)
   if (target === 'uncategorized') return !trashed && !uncategorized
   const loc = parseLocationTarget(target)
-  if (loc) return !trashed && isFullLocation(sidebar, loc.root) && (root == null || movesIn(sidebar, root))
+  if (loc) return !trashed && isFullLocation(sidebar, loc.root)
   return false
 }
 
 /** Items dragged inside the window, over the target `kind:id` (or nothing). `from` is the folder being viewed: dragged out of it they move, from anywhere else they are linked into the folder and stay where they are. `how` is what the keys held ask for instead (`dropAction`): 'copy' makes each an independent copy, 'move' takes them out of every other folder. `root` is the location being viewed: like another drive, its files move into the library only when asked to, and only from one with Full access. `trashed`: dragged out of the Trash, they are restored into the folder. */
 export function itemDropText(target, n, sidebar, { how = '', from = null, root = null, trashed = false } = {}) {
   const loc = parseLocationTarget(target)
-  if (loc) return t('app.drops.moveToLocation', { count: n, name: locationTargetName(sidebar, loc) })
+  if (loc) {
+    const args = { count: n, name: locationTargetName(sidebar, loc) }
+    return movesTo(sidebar, loc, root, how) ? t('app.drops.moveToLocation', args) : t('app.drops.copyToLocation', args)
+  }
   const [kind, idStr] = (target || '').split(':')
   const id = Number(idStr)
   switch (kind) {
@@ -90,17 +93,21 @@ export function itemDropText(target, n, sidebar, { how = '', from = null, root =
 }
 
 /** Label shown when dragging a Library folder over a Full-access location (empty when rearranging inside Folders). */
-export function folderDropText(target, count, sidebar) {
+export function folderDropText(target, count, sidebar, { how = '' } = {}) {
   const loc = parseLocationTarget(target)
   if (!loc) return ''
-  return t('app.drops.moveFolderToLocation', { count, name: locationTargetName(sidebar, loc) })
+  const args = { count, name: locationTargetName(sidebar, loc) }
+  return movesTo(sidebar, loc, null, how) ? t('app.drops.moveFolderToLocation', args) : t('app.drops.copyFolderToLocation', args)
 }
 
 /** Label shown when dragging a Location directory over another location dir or into Library Folders. */
 export function dirDropText(target, fromRoot, sidebar, { how = '' } = {}) {
   if (!target) return ''
   const loc = parseLocationTarget(target)
-  if (loc) return t('app.drops.moveDirTo', { name: locationTargetName(sidebar, loc) })
+  if (loc) {
+    const args = { name: locationTargetName(sidebar, loc) }
+    return movesTo(sidebar, loc, fromRoot, how) ? t('app.drops.moveDirTo', args) : t('app.drops.copyDirTo', args)
+  }
   const moveFiles = dirMoves(sidebar, fromRoot, how)
   const full = isFullLocation(sidebar, fromRoot)
   if (target === 'folders-root') return moveFiles ? t('app.drops.moveDirToLib') : full ? t('app.drops.linkOrMoveDirToLib', { key: MOVE_KEY }) : t('app.drops.linkDirToLib')
@@ -110,6 +117,11 @@ export function dirDropText(target, fromRoot, sidebar, { how = '' } = {}) {
     return moveFiles ? t('app.drops.moveDirToLibFolder', { name }) : full ? t('app.drops.linkOrMoveDirToLibFolder', { name, key: MOVE_KEY }) : t('app.drops.linkDirToLibFolder', { name })
   }
   return ''
+}
+
+/** Whether what is dropped on a place in a location (`loc`) moves there: like another drive, it takes copies unless asked to move, and what is in the location already moves unless asked to copy. `root` is the location it comes from, null for the library; only one with Full access gives its files away. */
+export function movesTo(sidebar, loc, root, how) {
+  return how !== 'copy' && (how === 'move' || loc.root === root) && (root == null || isFullLocation(sidebar, root))
 }
 
 /** Whether the files of a location's folder dropped into the library move there; they stay in place unless asked to. */

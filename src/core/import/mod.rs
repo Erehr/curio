@@ -285,7 +285,7 @@ pub fn duplicate_one(db: &mut Db, paths: &LibraryPaths, from: AssetId, src: &Pat
         }
         Ok(())
     })?;
-    copy_members(db, paths, from, id, style)?;
+    copy_members(db, from, id, &mut |db, src, name| import_one(db, paths, Incoming::File(src), name, None, OnClash::Keep, style, None).map(|(id, _)| id))?;
     Ok(id)
 }
 
@@ -301,8 +301,8 @@ pub fn copy_to_folder(db: &mut Db, paths: &LibraryPaths, ids: &[AssetId], folder
     Ok(out)
 }
 
-/// The files grouped into `from` copied into the store beside `to`, its copy, and grouped into it the same way. A file that can't be copied is left out with a line in the log.
-pub fn copy_members(db: &mut Db, paths: &LibraryPaths, from: AssetId, to: AssetId, style: SuffixStyle) -> DbResult<()> {
+/// The files grouped into `from` copied beside `to`, its copy, and grouped into it the same way; `put` copies a file under a name and answers its item. A file that can't be copied is left out with a line in the log.
+pub fn copy_members(db: &mut Db, from: AssetId, to: AssetId, put: &mut dyn FnMut(&mut Db, &Path, &str) -> DbResult<AssetId>) -> DbResult<()> {
     let name: String = db.conn.query_row("SELECT name FROM assets WHERE id = ?", [to], |r| r.get(0)).map_err(|e| e.to_string())?;
     for p in db.members_of(from)? {
         let Some(src) = db.abs_path(p.id) else { continue };
@@ -310,8 +310,8 @@ pub fn copy_members(db: &mut Db, paths: &LibraryPaths, from: AssetId, to: AssetI
             Some(s) => format!("{}{s}", crate::core::grouping::companions::stem(&name)),
             None => p.name.clone(),
         };
-        match import_one(db, paths, Incoming::File(&src), &want, None, OnClash::Keep, style, None) {
-            Ok((copy, _)) => {
+        match put(db, &src, &want) {
+            Ok(copy) => {
                 db.group(to, copy, &p.role, &p.rule, p.suffix.as_deref(), p.cover)?;
                 let state = crate::core::grouping::compound::PartState { solo: false, ..db.part_state(p.id, &Default::default())? };
                 db.give_part(copy, &state, &[])?;

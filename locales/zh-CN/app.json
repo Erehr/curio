@@ -20,6 +20,9 @@
       "copy": "复制",
       "move": "移动",
       "moveInLibrary": "将 {count} 个项目移入资料库",
+      "copyToLocation": "将 {count} 个项目复制到 {name}",
+      "copyFolderToLocation": "将 {count} 个文件夹复制到 {name}",
+      "copyDirTo": "将文件夹复制到 {name}",
       "moveToLocation": "将 {count} 个项目移至 {name}",
       "moveFolderToLocation": "将 {count} 个文件夹移至 {name}",
       "moveDirTo": "将文件夹移至 {name}",
@@ -2784,6 +2787,8 @@
       "deleted": "已将「{name}」移入回收站",
       "deletedPhone": "已删除「{name}」",
       "moved": "已将「{name}」移至 {to}",
+      "copied": "已将「{name}」复制到 {to}",
+      "copiedMany": "已将 {count} 个文件夹复制到 {to}",
       "movedMany": "已将 {count} 个文件夹移至 {to}",
       "movedToLib": "已将「{name}」移入资料库",
       "movedToLibFolder": "已将「{name}」移入 {to}",
@@ -4277,6 +4282,7 @@
       "copied": "已将 {count} 个项目复制到资料库",
       "movedIn": "已将 {count} 个项目移入资料库",
       "moved": "已移动 {count} 个项目",
+      "copiedOut": "已复制 {count} 个项目",
       "allThere": "其中的项目均已存在于资料库中"
     },
     "export": {

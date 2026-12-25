@@ -740,6 +740,16 @@ export async function moveLocationDir(fromRoot, fromPath, toRoot, toPath = '') {
   }
 }
 
+/** Copy a location's folder, with all in it, to another place with Full access; it stays where it is. */
+export async function copyLocationDir(fromRoot, fromPath, toRoot, toPath = '') {
+  const r = await run('location_dir_op', { op: 'copy', root: fromRoot, path: fromPath, toRoot, toPath })
+  if (!r?.path) return
+  rootOpen[toRoot] = true
+  if (toPath) rootOpen[`${toRoot}:${toPath}`] = true
+  await loadRootDirs(toRoot, true)
+  toast(t('sidebar.locations.copied', { name: dirBase(fromPath), to: toPath ? dirBase(toPath) : rootLabel(toRoot) }))
+}
+
 /** Mirror a location subfolder tree into Library Folders, moving files into managed storage when `moveFiles` is true. */
 export function locationDirToLibrary(fromRoot, fromPath, targetFolder = null, moveFiles = false) {
   const name = dirBase(fromPath)
@@ -769,8 +779,8 @@ export function locationDirToLibrary(fromRoot, fromPath, targetFolder = null, mo
   }
 }
 
-/** Move one or more Library folders (and their assets) onto disk inside a Full-access location. */
-export function libraryFolderToLocation(folderIds, toRoot, toPath = '') {
+/** Copy one or more Library folders (and their assets) onto disk inside a Full-access location, or with `moveFiles` move them there. */
+export function libraryFolderToLocation(folderIds, toRoot, toPath = '', moveFiles = false) {
   const ids = [...new Set(folderIds)].filter((id) => S.sidebar.folders.some((f) => f.id === id))
   if (!ids.length) return
   const dest = toPath ? dirBase(toPath) : rootLabel(toRoot)
@@ -782,7 +792,7 @@ export function libraryFolderToLocation(folderIds, toRoot, toPath = '') {
     const here = sameLibrary()
     for (const fid of ids) {
       if (!here()) return
-      const r = await run('location_dir_op', { op: 'from_library', root: toRoot, path: toPath, folder: fid })
+      const r = await run('location_dir_op', { op: 'from_library', root: toRoot, path: toPath, folder: fid, moveFiles })
       if (r?.path) lastPath = r.path
       if (r?.removedAll) anyRemoved = true
     }
@@ -793,9 +803,11 @@ export function libraryFolderToLocation(folderIds, toRoot, toPath = '') {
     }
     await loadRootDirs(toRoot, true)
     await refreshSidebar()
-    toast(ids.length === 1 ? t('sidebar.locations.moved', { name: names[0], to: dest }) : t('sidebar.locations.movedMany', { count: ids.length, to: dest }))
+    const [one, many] = [{ name: names[0], to: dest }, { count: ids.length, to: dest }]
+    if (moveFiles) toast(ids.length === 1 ? t('sidebar.locations.moved', one) : t('sidebar.locations.movedMany', many))
+    else toast(ids.length === 1 ? t('sidebar.locations.copied', one) : t('sidebar.locations.copiedMany', many))
   }
-  if (totalCount > 0) {
+  if (moveFiles && totalCount > 0) {
     S.dialogs.confirm = {
       title: ids.length === 1 ? t('sidebar.locations.moveFromLibTitle', { name: names[0], to: dest }) : t('sidebar.locations.moveFromLibTitleMany', { count: ids.length, to: dest }),
       body: t('sidebar.locations.moveFromLibBody', { count: totalCount, to: dest }),

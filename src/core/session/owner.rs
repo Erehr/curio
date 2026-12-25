@@ -57,9 +57,9 @@ calls! {
     managed_orphans(f, action: String, paths: Vec<PathBuf>) Beside => json(managed_orphans(f, &action, paths)?);
     // file work that is waiting or failed (`list`), or act on failed ops: `retry` or `forget` (the file stays where it is)
     file_ops(f, action: String, ids: Vec<i64>) Writing => json(file_ops(f, &action, ids)?);
-    // `copy_in` / `move_in` bring linked items into the library's store (into `folder`, which they join, when given), `to_folder` moves files to `dir`, and `to_dir` moves `ids` into `root`/`path`; for `copy_in`/`move_in` with `root`, the items are all those of that location or its folder `path`
+    // `copy_in` / `move_in` bring linked items into the library's store (into `folder`, which they join, when given), `to_folder` moves files to `dir`, and `to_dir` moves `ids` into `root`/`path`, where `copy_to_dir` makes copies of them; for `copy_in`/`move_in` with `root`, the items are all those of that location or its folder `path`
     transfer(f, action: String, ids: Vec<i64>, folder: Option<i64>, root: Option<i64>, path: Option<String>, dir: Option<PathBuf>) Beside => json(transfer(f, action, ids, folder, root, path, dir)?);
-    // the directories inside Full-access locations, and moves between the library's folders and its locations
+    // the directories inside Full-access locations, and what goes between the library's folders and its locations: moved with `move_files`, else linked into the library and copied into a location
     location_dir_op(f, op: String, root: i64, path: Option<String>, name: Option<String>, to_root: Option<i64>, to_path: Option<String>, folder: Option<i64>, move_files: Option<bool>) Waiting => {
         json(location_dir_op(f, op, DirArgs { root, path: path.unwrap_or_default(), name, to_root, to_path, folder, move_files: move_files.unwrap_or(false) })?)
     };
@@ -248,7 +248,8 @@ fn transfer(s: &Session, action: String, ids: Vec<i64>, folder: Option<i64>, roo
         let style = lib.settings().name_suffix;
         let lp = lib.paths().clone();
         lib.job(move |db, ctx| {
-            let (ids, target_dir) = if action == "to_dir" {
+            let into_location = matches!(action.as_str(), "to_dir" | "copy_to_dir");
+            let (ids, target_dir) = if into_location {
                 let rid = root.ok_or("no destination location")?;
                 let r = db.root(rid).ok_or("no such location")?;
                 let rel = path.as_deref().unwrap_or("").trim_matches('/');
@@ -265,6 +266,7 @@ fn transfer(s: &Session, action: String, ids: Vec<i64>, folder: Option<i64>, roo
                 ("copy_in", _) => transfer::into_library(db, &lp, &ids, Mode::Copy, folder, style)?,
                 ("move_in", _) => transfer::into_library(db, &lp, &ids, Mode::Move, folder, style)?,
                 ("to_folder" | "to_dir", Some(d)) => transfer::to_folder(db, &ids, d, style)?,
+                ("copy_to_dir", Some(d)) => transfer::copy_to_folder(db, &lp, &ids, d, style)?,
                 (other, _) => return Err(format!("unknown transfer {other}")),
             };
             for p in &out.problems {
@@ -282,15 +284,18 @@ fn transfer(s: &Session, action: String, ids: Vec<i64>, folder: Option<i64>, roo
                     "copy_in" if out.linked > 0 => Said::new("results.transfer.partlyLinked", args, format!("{items} brought into the library, {} as hard links", out.linked)),
                     "copy_in" => Said::new("results.transfer.copied", args, format!("{items} copied into the library")),
                     "move_in" => Said::new("results.transfer.movedIn", args, format!("{items} moved into the library")),
+                    "copy_to_dir" => Said::new("results.transfer.copiedOut", args, format!("{items} copied")),
                     _ => Said::new("results.transfer.moved", args, format!("{items} moved")),
                 }));
-            } else if root.is_some() && action != "to_dir" && out.problems.is_empty() {
+            } else if root.is_some() && !into_location && out.problems.is_empty() {
                 ctx.send(LibEvent::Done(Said::new("results.transfer.allThere", Value::Null, "Every item there is already in the library")));
             }
-            Ok(Changed::files(&out.moved).with(Parts::LOCATIONS))
+            let changed = if action == "copy_to_dir" { Changed::added(&out.moved, "duplicate") } else { Changed::files(&out.moved) };
+            Ok(changed.with(Parts::LOCATIONS))
         });
         // sources of moves across drives wait in the Recycle Bin queue
         lib.kick_file_ops();
+        lib.kick_thumbs();
         Ok(true)
     })
 }
@@ -347,6 +352,18 @@ fn location_dir_op(s: &Session, op: String, args: DirArgs) -> R<Value> {
                         (json!({ "path": new_path, "moved": ids.len() }), Changed::files(&ids).with(Parts::LOCATIONS))
                     })
                 }
+                "copy" => {
+                    let (dst_root, dst_parent) = (to_root.unwrap_or(root), to_path.as_deref().unwrap_or(""));
+                    transfer::copy_dir(db, &lp, root, &rel, dst_root, dst_parent, style).map(|(new_path, ids, problems)| {
+                        for p in &problems {
+                            logging::warn(&format!("copying folder: {p}"));
+                        }
+                        if let Some(first) = problems.first() {
+                            ctx.send(LibEvent::Error(Said::from(first.as_str()).and_more(problems.len())));
+                        }
+                        (json!({ "path": new_path, "copied": ids.len() }), Changed::added(&ids, "duplicate").with(Parts::LOCATIONS))
+                    })
+                }
                 "to_library" => {
                     transfer::location_dir_to_library(db, &lp, root, &rel, folder, move_files, style).map(|(fid, out)| {
                         for p in &out.problems {
@@ -361,14 +378,14 @@ fn location_dir_op(s: &Session, op: String, args: DirArgs) -> R<Value> {
                 }
                 "from_library" => {
                     let fid = folder.ok_or("no folder")?;
-                    transfer::library_folder_to_location(db, fid, root, &rel, style).map(|(new_path, out, removed_all)| {
+                    transfer::library_folder_to_location(db, &lp, fid, root, &rel, move_files, style).map(|(new_path, out, removed_all)| {
                         for p in &out.problems {
-                            logging::warn(&format!("moving library folder to location: {p}"));
+                            logging::warn(&format!("library folder to location: {p}"));
                         }
                         if let Some(first) = out.problems.first() {
                             ctx.send(LibEvent::Error(Said::from(first.as_str()).and_more(out.problems.len())));
                         }
-                        let ch = Changed::files(&out.moved).with(Parts::FOLDERS | Parts::LOCATIONS);
+                        let ch = if move_files { Changed::files(&out.moved).with(Parts::FOLDERS | Parts::LOCATIONS) } else { Changed::added(&out.moved, "duplicate").with(Parts::LOCATIONS) };
                         (json!({ "path": new_path, "moved": out.moved.len(), "removedAll": removed_all, "problems": out.problems.len() }), ch)
                     })
                     .map_err(Said::from)
@@ -389,6 +406,7 @@ fn location_dir_op(s: &Session, op: String, args: DirArgs) -> R<Value> {
             }
         });
         lib.kick_file_ops();
+        lib.kick_thumbs();
         Ok(())
     })?;
     rx.recv().map_err(|_| "The operation was interrupted")?

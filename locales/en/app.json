@@ -20,6 +20,9 @@
       "copy": "Copy",
       "move": "Move",
       "moveInLibrary": "Move {count} item into the library | Move {count} items into the library",
+      "copyToLocation": "Copy {count} item to {name} | Copy {count} items to {name}",
+      "copyFolderToLocation": "Copy folder to {name} | Copy {count} folders to {name}",
+      "copyDirTo": "Copy folder to {name}",
       "moveToLocation": "Move {count} item to {name} | Move {count} items to {name}",
       "moveFolderToLocation": "Move folder to {name} | Move {count} folders to {name}",
       "moveDirTo": "Move folder to {name}",
@@ -2953,6 +2956,8 @@
       "deleted": "Moved \"{name}\" to the Recycle Bin",
       "deletedPhone": "Deleted \"{name}\"",
       "moved": "Moved \"{name}\" to {to}",
+      "copied": "Copied \"{name}\" to {to}",
+      "copiedMany": "Copied {count} folder to {to} | Copied {count} folders to {to}",
       "movedMany": "Moved {count} folder to {to} | Moved {count} folders to {to}",
       "movedToLib": "Moved \"{name}\" into the library",
       "movedToLibFolder": "Moved \"{name}\" into {to}",
@@ -4452,6 +4457,7 @@
       "copied": "{count} item copied into the library | {count} items copied into the library",
       "movedIn": "{count} item moved into the library | {count} items moved into the library",
       "moved": "{count} item moved | {count} items moved",
+      "copiedOut": "{count} item copied | {count} items copied",
       "allThere": "Every item there is already in the library"
     },
     "export": {
