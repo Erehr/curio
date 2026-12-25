@@ -194,7 +194,7 @@ fn run() {
 fn startup() -> Value {
     api::page_listens();
     let (problems, warnings) = host::shown().told();
-    consts::start_facts(json!({"invited": INVITED.lock().take(), "back": BACK.swap(false, Ordering::Relaxed), "platform": std::env::consts::OS, "version": consts::build_version(), "problems": problems, "warnings": warnings}))
+    consts::start_facts(json!({"invited": INVITED.lock().take(), "back": BACK.swap(false, Ordering::Relaxed), "platform": std::env::consts::OS, "version": consts::build_version(), "app": host::NAME, "problems": problems, "warnings": warnings}))
 }
 
 /// The page shows the library, so what was put off until then begins.

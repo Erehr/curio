@@ -29,6 +29,16 @@ use crate::core::system::{app_dirs, filesystem, logging, phone, rest};
 
 type R<T> = Result<T, String>;
 
+/// Another name for a build that stands beside the released app, given as it is built.
+const OTHER_NAME: Option<&str> = option_env!("CURIO_APP_NAME");
+/// The name of the app and of its folder for libraries.
+pub(super) const NAME: &str = if let Some(name) = OTHER_NAME { name } else { "Curio" };
+
+/// What other devices know this phone's app by.
+pub(super) fn device_name(phone: String) -> String {
+    if OTHER_NAME.is_some() { format!("{phone} ({NAME})") } else { phone }
+}
+
 /// A library that isn't on show is let go once nothing used it for this long.
 const QUIET: Duration = Duration::from_secs(20);
 /// How many files of a library that moves are copied at a time.
@@ -56,7 +66,7 @@ static SHOWN: Mutex<Option<PathBuf>> = Mutex::new(None);
 
 /// Where new libraries go unless the person picks a folder. Never the app's own storage, which Android deletes with the app.
 pub(super) fn libraries_folder() -> Result<PathBuf, ApiError> {
-    let folder = phone::shared_storage().ok_or("The phone's storage isn't there")?.join("Documents").join("Curio");
+    let folder = phone::shared_storage().ok_or("The phone's storage isn't there")?.join("Documents").join(NAME);
     let_in(&folder).map(|_| folder)
 }
 

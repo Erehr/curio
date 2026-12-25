@@ -32,7 +32,7 @@ fn text(env: &mut JNIEnv, s: &JString) -> String {
 #[no_mangle]
 extern "system" fn Java_io_github_erehr_curio_Native_start(mut env: JNIEnv, _: JClass, files: JString, cache: JString, name: JString, languages: JString) {
     std::env::set_var("TMPDIR", text(&mut env, &cache));
-    std::env::set_var("COMPUTERNAME", text(&mut env, &name));
+    std::env::set_var("COMPUTERNAME", host::device_name(text(&mut env, &name)));
     std::env::set_var("LANGUAGE", text(&mut env, &languages));
     app_dirs::init_at(&PathBuf::from(text(&mut env, &files)));
     logging::init_file(&app_dirs::config_dir().join("curio.log"));

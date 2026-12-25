@@ -200,7 +200,7 @@ async function makeExample() {
       <template v-if="android && S.dialogs.libName.mode === 'new'">
         <div class="label auto-label">{{ $t('library.phone.keep.folder') }}</div>
         <InputGroup>
-          <InputText :modelValue="S.dialogs.libName.folder ? folderPlace(S.dialogs.libName.folder) : 'Documents/Curio'" readonly />
+          <InputText :modelValue="S.dialogs.libName.folder ? folderPlace(S.dialogs.libName.folder) : `Documents/${S.startup.app}`" readonly />
           <Button :label="$t('library.phone.keep.choose')" severity="secondary" @click="chooseLibFolder" />
         </InputGroup>
         <p class="faint small">{{ $t('library.phone.keep.about') }}</p>
