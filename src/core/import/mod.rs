@@ -894,12 +894,14 @@ pub fn bring_in_stepped(
     let mut members = HashSet::new();
     for (item, member, p) in &planned {
         let (Some(&i), Some(&m)) = (copied.get(item), copied.get(member)) else { continue };
-        if db.group(i, m, &p.role, &p.rule, p.suffix.as_deref(), p.cover).is_ok() {
+        // an add cut short may have grouped them already
+        if db.group(i, m, &p.role, &p.rule, p.suffix.as_deref(), p.cover).is_ok() || db.items_of(&[m])? == [i] {
             members.insert(m);
         }
     }
     ids.extend(db.rest_added()?);
-    ids.retain(|id| !members.contains(id));
+    let mut listed = HashSet::new();
+    ids.retain(|id| !members.contains(id) && listed.insert(*id));
     if take && !cancel.load(Ordering::Relaxed) {
         for f in files {
             if f.is_dir() {

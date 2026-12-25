@@ -207,6 +207,7 @@ fn add_paths_once(c: &Ctx, p: PathsParams, req: Option<crate::core::api::request
         let answer = match (got.error, got.unplaced) {
             // a repeat goes on with the rest
             _ if got.cut => Err(ApiError::new("library_closed", CLOSED)),
+            _ if got.cancelled => Err(ApiError::new("failed", format!("The import was cancelled in Curio after {} of its items were added", ids.len()))),
             (Some(e), _) if ids.is_empty() => Err(ApiError::new("failed", e)),
             (error, Some(e)) => {
                 if let Some(r) = &pending.0 {
@@ -383,12 +384,14 @@ fn import_job(c: &Ctx, wait: Duration, place: Placing, req: Option<crate::core::
     let how = how(c);
     // a caller outside Curio has no window to say what failed
     let outside = c.caller.kind == CallerKind::Web;
+    // one that fails, or is dropped as the library closes, frees its id
+    let pending = Pending(req);
     with_library(c.host, |lib| {
         let style = lib.settings().name_suffix;
         let lp = lib.paths().clone();
         lib.job(move |db, ctx| {
             let before = db.list_sizes()?;
-            if let Some(r) = &req {
+            if let Some(r) = &pending.0 {
                 r.follow(db)?;
             }
             let made = f(db, ctx, &lp, style, place.first());
@@ -400,7 +403,7 @@ fn import_job(c: &Ctx, wait: Duration, place: Placing, req: Option<crate::core::
                     crate::core::import::notices::post(n);
                 }
             }
-            if let Some(r) = &req {
+            if let Some(r) = &pending.0 {
                 // once something was added, a repeat must not add it again, even when placing it failed
                 match &answer {
                     Ok(v) => r.done_in(db, v),
@@ -409,13 +412,17 @@ fn import_job(c: &Ctx, wait: Duration, place: Placing, req: Option<crate::core::
                 }
             }
             let _ = tx.send(answer);
-            changed.request = req.map(|r| r.id);
+            changed.request = pending.0.as_ref().map(|r| r.id.clone());
             Ok(changed)
         });
         lib.kick_thumbs();
         Ok(())
     })?;
-    rx.recv_timeout(wait).unwrap_or_else(|_| Ok(json!({"success": true, "queued": true})))
+    match rx.recv_timeout(wait) {
+        Ok(answer) => answer,
+        Err(crossbeam_channel::RecvTimeoutError::Timeout) => Ok(json!({"success": true, "queued": true})),
+        Err(_) => Err(ApiError::new("library_closed", CLOSED)),
+    }
 }
 
 /// Places what an import made and tells the window: the call's answer, and the change to publish.

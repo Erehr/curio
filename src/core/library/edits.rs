@@ -267,6 +267,8 @@ pub struct Imported {
     pub unplaced: Option<String>,
     /// The library closed before all of it was in.
     pub cut: bool,
+    /// The person stopped it.
+    pub cancelled: bool,
 }
 
 /// Runs as an import begins.
@@ -380,7 +382,7 @@ pub fn add_paths(lib: &Library, paths: Vec<PathBuf>, copy: bool, take: bool, ski
                 fail(e);
             }
             if let Some(f) = ended.take() {
-                f(db, Imported { ids: ids.iter().chain(&known).copied().collect(), error, unplaced, cut: closing.load(Ordering::Relaxed) });
+                f(db, Imported { ids: ids.iter().chain(&known).copied().collect(), error, unplaced, cut: closing.load(Ordering::Relaxed), cancelled: ctx.cancel.load(Ordering::Relaxed) });
             }
             let smart_tagged = db.tx(|db| db.apply_smart_auto_tags(&ids))?;
             ctx.thumbs_wanted.store(true, Ordering::Relaxed);
@@ -421,7 +423,7 @@ pub fn add_paths(lib: &Library, paths: Vec<PathBuf>, copy: bool, take: bool, ski
         };
         let res = run(db);
         if let (Err(e), Some(f)) = (&res, ended) {
-            f(db, Imported { ids: vec![], error: Some(e.clone()), unplaced: None, cut: closing.load(Ordering::Relaxed) });
+            f(db, Imported { ids: vec![], error: Some(e.clone()), unplaced: None, cut: closing.load(Ordering::Relaxed), cancelled: false });
         }
         res
     });
