@@ -44,7 +44,7 @@ struct Lent {
     own_names: Vec<String>,
 }
 
-/// What a file sent to an `item.writeUrl` address becomes.
+/// What a file sent to an address made for one becomes.
 struct Expected {
     plugin: String,
     write: PageWrite,
@@ -260,7 +260,7 @@ pub(crate) fn find_item(s: &Session, id: &str, rest: &str) -> Result<Found, Medi
     Ok(Found::File { mime: page_mime(&path).into(), path, versioned: false })
 }
 
-/// A file a page sends to an `item.writeUrl` address. What came of it goes with this.
+/// A file a page sends to an address made for it. What came of it goes with this.
 pub(crate) struct Arriving {
     pub(crate) file: PathBuf,
     write: PageWrite,
@@ -280,12 +280,14 @@ impl Arriving {
         let lib_gen = *s.lib_gen.lock();
         let found = s.pages.expected.lock().remove(token).filter(|e| e.plugin == h.plugin.manifest.id && e.lib_gen == lib_gen && e.at.elapsed() < UNUSED_TTL);
         let write = found.ok_or_else(|| ApiError::new("not_found", "That address was used already, or never made"))?.write;
-        let ext = match &write.name {
-            Some(n) if write.beside => Path::new(n).extension().map(|e| e.to_string_lossy().to_string()).unwrap_or_default(),
-            _ => s.read(|db| Ok(db.asset(write.item)?.map(|a| a.ext))).ok().flatten().unwrap_or_default(),
+        let failed = |e: std::io::Error| ApiError::new("failed", e.to_string());
+        let ext = match &write {
+            PageWrite::Data(to) => return Ok(Arriving { file: unfinished(to).map_err(failed)?, write, lib_gen }),
+            PageWrite::Beside(_, Some(n)) => Path::new(n).extension().map(|e| e.to_string_lossy().to_string()).unwrap_or_default(),
+            PageWrite::Beside(item, None) | PageWrite::Replace(item) => s.read(|db| Ok(db.asset(*item)?.map(|a| a.ext))).ok().flatten().unwrap_or_default(),
         };
         let tmp = s.tmp_dir.read().clone().ok_or_else(|| ApiError::new("library_closed", "No library is open"))?;
-        std::fs::create_dir_all(&tmp).map_err(|e| ApiError::new("failed", e.to_string()))?;
+        std::fs::create_dir_all(&tmp).map_err(failed)?;
         Ok(Arriving { file: tmp.join(format!("page-write-{}.{ext}", fastrand::u64(..))), write, lib_gen })
     }
 
@@ -296,6 +298,23 @@ impl Arriving {
         }
         api::finish_page_write(h, &Caller::plugin(h.plugin), &self.write, &self.file)
     }
+}
+
+/// How long an unfinished file of a plugin is left alone; one older than this was cut off by the end of the process.
+const UNFINISHED_KEEP: Duration = Duration::from_secs(24 * 3600);
+
+/// Where `to` is written until it is whole: beside it, under a name `plugin.data` neither takes nor lists.
+pub(crate) fn unfinished(to: &Path) -> std::io::Result<PathBuf> {
+    let dir = to.parent().unwrap_or(to);
+    std::fs::create_dir_all(dir)?;
+    for f in std::fs::read_dir(dir)?.flatten() {
+        let name = f.file_name().to_string_lossy().to_string();
+        let old = name.starts_with(".curio-") && name.ends_with(".part") && f.metadata().and_then(|m| m.modified()).ok().and_then(|m| m.elapsed().ok()).is_some_and(|age| age > UNFINISHED_KEEP);
+        if old {
+            let _ = std::fs::remove_file(f.path());
+        }
+    }
+    Ok(dir.join(format!(".curio-{}.part", uuid::Uuid::new_v4().simple())))
 }
 
 /// The events a page follows, from now on or from the last one it had (`after`).

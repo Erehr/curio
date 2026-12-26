@@ -38,6 +38,17 @@ pub fn page_id_ok(id: &str) -> bool {
     !id.is_empty() && id.len() <= 100 && !id.starts_with('.') && id.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
 }
 
+/// The name of a plugin's own folder, always one inside the folder it is joined to, whatever the id.
+pub fn own_folder(id: &str) -> String {
+    let name = crate::core::system::filesystem::plain_name(id);
+    if page_id_ok(&name) { name } else { format!("_{name}") }
+}
+
+/// What a plugin keeps on this computer for every library (`plugin.data`); made with the first file.
+pub fn plugin_data(id: &str) -> PathBuf {
+    crate::core::system::app_dirs::data_dir().join("plugin-data").join(own_folder(id))
+}
+
 /// The host label of a plugin's own origin: its id made fit for a host name, with a hash of the id as given, so ids differing only in case or punctuation stay apart.
 /// `web/src/plugins/pageLabel.js` works it out the same way.
 pub fn page_label(id: &str) -> String {

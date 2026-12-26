@@ -267,7 +267,7 @@ fn serve_item_file(app: &tauri::AppHandle, id: &str, rest: &str, range: Option<&
     }
 }
 
-/// `<origin>/<id>/~write/<token>`: a file a page sends with PUT, put where `item.writeUrl` said; the answer is the call's.
+/// `<origin>/<id>/~write/<token>`: a file a page sends with PUT, put where the address made for it said; the answer is the call's.
 fn receive_page_write(app: &tauri::AppHandle, id: &str, token: &str, label: &str, method: &str, body: Vec<u8>) -> tauri::http::Response<Vec<u8>> {
     let json = |status: u16, v: serde_json::Value| {
         let mut r = page_response(status, "application/json", v.to_string().into_bytes(), None);

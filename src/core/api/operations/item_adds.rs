@@ -6,7 +6,7 @@ use std::time::Duration;
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{json, Value};
-use crate::core::api::{read, with_library, ApiError, ApiResult, CallerKind, Ctx};
+use crate::core::api::{read, with_library, ApiError, ApiResult, CallerKind, Ctx, PageWrite};
 use crate::core::db::{Db, DbResult};
 use crate::core::library::{changes::Changed, changes::Parts, Ctx as LibCtx, LibEvent};
 use crate::core::model::*;
@@ -1008,6 +1008,7 @@ pub(super) fn item_write_url(c: &Ctx, p: WriteUrlParams) -> ApiResult {
     if let Some(n) = p.name.as_deref().filter(|n| !n.contains('.')) {
         return Err(bad(format!("`name` needs the file's extension, e.g. {n}.webp")));
     }
-    let url = c.host.page_write(crate::core::api::PageWrite { item: id, beside, name: p.name }).ok_or_else(|| ApiError::new("not_allowed", "Only a plugin's page writes files by address"))?;
+    let write = if beside { PageWrite::Beside(id, p.name) } else { PageWrite::Replace(id) };
+    let url = c.host.page_write(write).ok_or_else(|| ApiError::new("not_allowed", "Only a plugin's page writes files by address"))?;
     Ok(json!({ "url": url }))
 }

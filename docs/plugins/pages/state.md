@@ -1,12 +1,13 @@
 # State
 
-Curio provides five storage scopes for plugins, all isolated to the plugin's ID and covered by implicit `library.read` with no extra permissions.
+Curio provides six storage scopes for plugins, all isolated to the plugin's ID and covered by implicit `library.read` with no extra permissions.
 
 | Storage API | Scope & limit | Visibility & persistence |
 |---|---|---|
 | [`plugin.state`](../../api/operations/plugin.md#plugin-state-set) | Per library, per key (`1 MB` / key) | Private JSON; no `items.changed` event; stored in `library.db` (survives library move) |
 | [`plugin.itemState`](../../api/operations/plugin.md#plugin-itemstate-set) | Per library, per item (`64 KB` / item) | Private JSON; no `items.changed` event; stored in `library.db` (deleted with item) |
 | [`plugin.cache`](../../api/operations/plugin.md#plugin-cache-set) | Per library, files (`32 MB` / file) | Private files in the library's cache folder; not in `library.db` or its backups; deleted with the plugin |
+| [`plugin.data`](../../api/operations/plugin.md#plugin-data-set) | Per computer across all libraries, files (any size) | Private files in `plugin-data/<plugin id>/` in Curio's app data directory; not in backups; deleted with the plugin |
 | [`plugin.settings`](../../api/operations/plugin.md#plugin-settings-set) | Per computer across all libraries (config JSON) | Shown via the `settings` page; fires `plugin.settingsChanged`; machine config (not in library) |
 | [`fields[]`](../contributions/fields.md) | Per library, per item (typed EAV) | **Visible and searchable** (Inspector, Search, Filter, Sort, Export); triggers `items.changed`; stored in `library.db` |
 
@@ -46,6 +47,17 @@ const blob = files.some((f) => f.name === 'index.bin') ? await curio.plugin.cach
 
 `data` is base64 or a `data:` address. The files sit beside the library's thumbnails, so they move with the library, stay out of backups and don't make `library.db` larger. Split large data over several files, so that a change writes only one of them.
 
+## plugin.data
+
+Use `plugin.data.list()`, `plugin.data.get({ name })`, `plugin.data.set({ name, data })` and `plugin.data.clear()` for files that belong to the computer rather than to a library, such as a downloaded model or a program's working files. Send files over 32 MB with [`plugin.data.writeUrl`](../../api/operations/plugin.md#plugin-data-writeurl):
+
+```javascript
+const { url } = await curio.plugin.data.writeUrl({ name: 'v2/model.bin' })
+await fetch(url, { method: 'PUT', body: blob })
+```
+
+The files are in `plugin-data/<plugin id>/` in Curio's app data directory (`%APPDATA%\Curio` on Windows, `~/.local/share/Curio` on Linux, `~/Library/Application Support/Curio` on macOS, `Curio data/` in portable mode), where the plugin's [programs](../programs/runtime.md#environment) read and write them directly.
+
 ## plugin.settings
 
 Use `plugin.settings.get()` and `plugin.settings.set({ values })` for user preferences shared across every library on the same computer (such as Reader typography defaults, 3D viewer shading defaults or converter presets):
@@ -66,8 +78,8 @@ A page on [another device](runtime.md#other-devices) neither reads nor sets what
 
 ## Limits & events
 
-- **Deleting keys**: Pass `null` as `value` in `plugin.state.set` or `plugin.itemState.set`, or for any key in `plugin.settings.set({ values: { oldKey: null } })`, to delete that key.
-- **Size errors**: Exceeding **1 MB** (`plugin.state`) or **64 KB** (`plugin.itemState`) rejects with `400 bad_request`, as does a file over **32 MB** (`plugin.cache`).
+- **Deleting keys**: Pass `null` as `value` in `plugin.state.set` or `plugin.itemState.set`, or for any key in `plugin.settings.set({ values: { oldKey: null } })`, to delete that key. `null` as `data` deletes a file of `plugin.cache` or `plugin.data`.
+- **Size errors**: Exceeding **1 MB** (`plugin.state`) or **64 KB** (`plugin.itemState`) rejects with `400 bad_request`, as does a file over **32 MB** (`plugin.cache.set`, `plugin.data.set`).
 
 ## Logs & storage
 

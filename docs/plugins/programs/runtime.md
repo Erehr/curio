@@ -21,13 +21,14 @@ Plugin programs are native executables or scripts (Python, Node.js, Rust, Go or 
 
 ## Environment
 
-Every launched program receives three environment variables for live API access:
+Every launched program receives these environment variables:
 
 | Variable | Value |
 |---|---|
 | `CURIO_API_URL` | Loopback API base URL of the spawning Curio process (e.g. `http://127.0.0.1:52817/api/v1/`). |
 | `CURIO_API_TOKEN` | Ephemeral single-run Bearer token scoped to this plugin's granted permissions and originating library. |
 | `CURIO_PLUGIN` | The plugin's `id`. |
+| `CURIO_PLUGIN_DATA` | The plugin's own folder on this computer, for files to keep between runs. Create it if it's missing. The plugin's pages reach the same files through [`plugin.data`](../pages/state.md#plugindata), and Curio deletes it with the plugin. |
 
 Node.js programs using `curio.js` call `Curio.connect()` with no arguments; `curio.js` reads `CURIO_API_URL` and `CURIO_API_TOKEN` from `process.env`.
 

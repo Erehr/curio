@@ -334,6 +334,176 @@ Delete every file this plugin keeps in the library's cache.
 
 ---
 
+## plugin.data.list {#plugin-data-list}
+
+<div class="curio-meta">
+  <span class="curio-badge">Transport: Plugin page / Run token</span>
+  <span class="curio-badge">Permission: library.read</span>
+  <span class="curio-badge curio-badge--muted">Target: App (per computer)</span>
+  <span class="curio-badge curio-badge--muted">Callers: Plugin pages & programs</span>
+  <span class="curio-badge curio-badge--muted">MCP: none</span>
+</div>
+
+List the files this plugin keeps on this computer for every library, including those its programs wrote to `CURIO_PLUGIN_DATA`. Names starting with a dot are left out.
+
+**Returns** `{ name: string; size: number }[]`, sizes in bytes.
+
+**Example request**
+
+=== "Plugin page"
+
+    ```javascript
+    const files = await curio.plugin.data.list()
+    ```
+
+**Example response**
+
+```json
+[{ "name": "v2/model.bin", "size": 181403648 }]
+```
+
+**Events and errors** Read-only. Returns `403 not_allowed` outside a plugin caller.
+
+---
+
+## plugin.data.get {#plugin-data-get}
+
+<div class="curio-meta">
+  <span class="curio-badge">Transport: Plugin page / Run token</span>
+  <span class="curio-badge">Permission: library.read</span>
+  <span class="curio-badge curio-badge--muted">Target: App (per computer)</span>
+  <span class="curio-badge curio-badge--muted">Callers: Plugin pages & programs</span>
+  <span class="curio-badge curio-badge--muted">MCP: none</span>
+</div>
+
+Read a file this plugin keeps on this computer. A page can read files up to 512 MB.
+
+**Parameters**
+
+| Parameter | Type | Description |
+|---|---|---|
+| `name` *(required)* | `string` | File name, with folders if wanted (`v2/model.bin`): up to 5 parts, each 1 to 100 letters, digits, `.`, `-` and `_`, without a dot at either end. |
+
+**Returns** the bytes as a `Blob`.
+
+**Example request**
+
+=== "Plugin page"
+
+    ```javascript
+    const blob = await curio.plugin.data.get({ name: 'v2/model.bin' })
+    ```
+
+**Events and errors** Read-only. Returns `404 not_found` if no file has that name, `400 bad_request` for an invalid name or `403 not_allowed` outside a plugin caller.
+
+---
+
+## plugin.data.set {#plugin-data-set}
+
+<div class="curio-meta">
+  <span class="curio-badge">Transport: Plugin page / Run token</span>
+  <span class="curio-badge">Permission: library.read</span>
+  <span class="curio-badge curio-badge--muted">Target: App (per computer)</span>
+  <span class="curio-badge curio-badge--muted">Callers: Plugin pages & programs</span>
+  <span class="curio-badge curio-badge--muted">MCP: none</span>
+</div>
+
+Keep a file (up to **32 MB**) on this computer, replacing one of the same name. It is the same for every library, isn't part of backups and is deleted when the plugin is removed. A reader never sees a half-written file. For larger files use [`plugin.data.writeUrl`](#plugin-data-writeurl).
+
+**Parameters**
+
+| Parameter | Type | Description |
+|---|---|---|
+| `name` *(required)* | `string` | File name, with folders if wanted (`v2/model.bin`): up to 5 parts, each 1 to 100 letters, digits, `.`, `-` and `_`, without a dot at either end. |
+| `data` *(required)* | `string \| null` | The file as base64 or a `data:` address, or `null` to delete it. |
+
+**Returns** [`Done`](../types/runtime.md#done).
+
+**Example request**
+
+=== "Plugin page"
+
+    ```javascript
+    await curio.plugin.data.set({ name: 'session.json', data: btoa(JSON.stringify(session)) })
+    ```
+
+**Example response**
+
+```json
+{ "success": true }
+```
+
+**Events and errors** Emits no events. Returns `400 bad_request` for an invalid name, data that isn't base64 or a file over 32 MB, `422 failed` if it can't be written or `403 not_allowed` outside a plugin caller.
+
+---
+
+## plugin.data.writeUrl {#plugin-data-writeurl}
+
+<div class="curio-meta">
+  <span class="curio-badge">Transport: Plugin page bridge</span>
+  <span class="curio-badge">Permission: library.read</span>
+  <span class="curio-badge curio-badge--muted">Target: App (per computer)</span>
+  <span class="curio-badge curio-badge--muted">Callers: Plugin pages only</span>
+  <span class="curio-badge curio-badge--muted">MCP: none</span>
+</div>
+
+Create a single-use URL that a plugin page can `PUT` a file to, to be kept as [`plugin.data.set`](#plugin-data-set) does but without base64 and its size limit. The URL expires 10 minutes after it is made, so ask for it just before sending.
+
+**Parameters**
+
+| Parameter | Type | Description |
+|---|---|---|
+| `name` *(required)* | `string` | File name, with folders if wanted (`v2/model.bin`): up to 5 parts, each 1 to 100 letters, digits, `.`, `-` and `_`, without a dot at either end. |
+
+**Returns** `{ url: string }`. The `PUT` answers `{ ok: { success: true } }`, or `{ error }` with a matching status.
+
+**Example request**
+
+=== "Plugin page"
+
+    ```javascript
+    const model = await (await fetch('https://example.com/model.bin')).blob()
+    const { url } = await curio.plugin.data.writeUrl({ name: 'v2/model.bin' })
+    const res = await fetch(url, { method: 'PUT', body: model })
+    if (!res.ok) throw new Error((await res.json()).error.message)
+    ```
+
+**Events and errors** Emits no events. Returns `400 bad_request` for an invalid name or `403 not_allowed` outside plugin pages. The `PUT` returns `404 not_found` if the URL was used or has expired.
+
+---
+
+## plugin.data.clear {#plugin-data-clear}
+
+<div class="curio-meta">
+  <span class="curio-badge">Transport: Plugin page / Run token</span>
+  <span class="curio-badge">Permission: library.read</span>
+  <span class="curio-badge curio-badge--muted">Target: App (per computer)</span>
+  <span class="curio-badge curio-badge--muted">Callers: Plugin pages & programs</span>
+  <span class="curio-badge curio-badge--muted">MCP: none</span>
+</div>
+
+Delete every file this plugin keeps on this computer, including those its programs wrote.
+
+**Returns** [`Done`](../types/runtime.md#done).
+
+**Example request**
+
+=== "Plugin page"
+
+    ```javascript
+    await curio.plugin.data.clear()
+    ```
+
+**Example response**
+
+```json
+{ "success": true }
+```
+
+**Events and errors** Emits no events. Returns `422 failed` if a file can't be deleted or `403 not_allowed` outside a plugin caller.
+
+---
+
 ## plugin.settings.get {#plugin-settings-get}
 
 <div class="curio-meta">

@@ -178,7 +178,11 @@ pub(super) async fn plugin_op(state: tauri::State<'_, AppState>, op: String, id:
                 Ok((plugin_dirs(cfg), true))
             })?;
             let rx = state.with_lib(|l| Ok(l.remove_plugin(&pid, &dirs)))?;
-            let _ = tauri::async_runtime::spawn_blocking(move || rx.recv()).await;
+            let _ = tauri::async_runtime::spawn_blocking(move || {
+                let _ = rx.recv();
+                let _ = std::fs::remove_dir_all(plugins::pages::plugin_data(&pid));
+            })
+            .await;
             state.refresh_handlers();
             return Ok(String::new());
         }

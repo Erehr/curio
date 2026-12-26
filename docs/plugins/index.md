@@ -88,7 +88,7 @@ flowchart TB
 
 Inside any plugin page or program, `Curio.connect()` connects automatically without manual credentials. It uses the same [API](../api/index.md) as external scripts, scoped to the plugin's library and granted permissions, plus plugin-only operations:
 
-- `plugin.state.*`, `plugin.itemState.*`, `plugin.cache.*`, `plugin.settings.*`, `plugin.log`, `plugin.close`
+- `plugin.state.*`, `plugin.itemState.*`, `plugin.cache.*`, `plugin.data.*`, `plugin.settings.*`, `plugin.log`, `plugin.close`
 - `item.fileUrl`, `item.previewUrl`, `item.writeUrl`, `archive.entryUrl`
 - `viewer.setTools`, `ui.choose`, `ui.popover`, `process.run`, `job.start` / `update` / `finish` / `cancel`, `download.progress` / `expand` / `request` / `fetch` / `file` / `finish`
 - Page-local lifecycle and interaction hooks (`plugin.run`, `plugin.item`, `plugin.selection`, `plugin.search`, `plugin.drop`, `plugin.tool`, `plugin.thumbnail`, `plugin.extract`, `plugin.download`, `plugin.downloadCancel`; see [Page-local hooks](hooks/lifecycle.md)).

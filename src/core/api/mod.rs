@@ -372,7 +372,7 @@ pub trait Host: Send + Sync {
     fn page_file(&self, _item: crate::core::model::AssetId, _ext: &str) -> Option<String> {
         None
     }
-    /// An address a plugin's page sends a file to (`item.writeUrl`), for one write; `None` for any other caller.
+    /// An address a plugin's page sends a file to (`item.writeUrl`, `plugin.data.writeUrl`), for one write; `None` for any other caller.
     fn page_write(&self, _write: PageWrite) -> Option<String> {
         None
     }
@@ -395,27 +395,32 @@ pub trait Host: Send + Sync {
     }
 }
 
-/// What a file sent to an `item.writeUrl` address becomes.
+/// What a file a plugin's page sends to an address becomes.
 #[derive(Clone, Debug, PartialEq)]
-pub struct PageWrite {
-    pub item: crate::core::model::AssetId,
-    /// Replaces the item's file, or becomes a new item beside it.
-    pub beside: bool,
-    /// The new item's file name, for `beside`.
-    pub name: Option<String>,
+pub enum PageWrite {
+    /// The item's file.
+    Replace(crate::core::model::AssetId),
+    /// A new item beside the item, with this file name when given.
+    Beside(crate::core::model::AssetId, Option<String>),
+    /// A file the plugin keeps on this computer.
+    Data(PathBuf),
 }
 
-/// A file sent to an `item.writeUrl` address, put where the address said, as `caller`.
+/// A file a plugin's page sent to an address, put where the address said, as `caller`.
 pub fn finish_page_write(host: &dyn Host, caller: &Caller, w: &PageWrite, file: &Path) -> ApiResult {
-    let uid = read(host, |db| Ok(db.asset(w.item)?.map(|a| a.uid)))?.ok_or_else(|| ApiError::new("not_found", "The item is gone"))?;
+    let item = match w {
+        PageWrite::Data(to) => return std::fs::rename(file, to).map(|_| json!({"success": true})).map_err(|e| ApiError::new("failed", format!("Couldn't save the file: {e}"))),
+        PageWrite::Replace(item) | PageWrite::Beside(item, _) => *item,
+    };
+    let uid = read(host, |db| Ok(db.asset(item)?.map(|a| a.uid)))?.ok_or_else(|| ApiError::new("not_found", "The item is gone"))?;
     // the file is the one Curio received for the address, so naming its path reaches nothing outside
     let mut lent = caller.clone();
     if !lent.perms.contains(&Perm::FilesOutside) {
         lent.perms.push(Perm::FilesOutside);
     }
     let caller = &lent;
-    if w.beside {
-        handle(host, caller, "item.add.beside", json!({"id": uid, "path": file, "name": w.name}))
+    if let PageWrite::Beside(_, name) = w {
+        handle(host, caller, "item.add.beside", json!({"id": uid, "path": file, "name": name}))
     } else {
         handle(host, caller, "item.replaceFile", json!({"id": uid, "path": file})).map(|_| json!({"success": true, "id": uid}))
     }

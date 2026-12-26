@@ -1027,6 +1027,23 @@ declare namespace Curio {
     library?: string;
   }
 
+  interface PluginDataGetParams {
+    /** The file's name, as `model.bin` or `v2/model.bin`: up to 5 parts of 1 to 100 letters, digits, `.`, `-` and `_`, none starting with a dot. */
+    name: string;
+  }
+
+  interface PluginDataSetParams {
+    /** The file as base64, or a data: address; null removes it. */
+    data?: string;
+    /** The file's name, as `model.bin` or `v2/model.bin`: up to 5 parts of 1 to 100 letters, digits, `.`, `-` and `_`, none starting with a dot. */
+    name: string;
+  }
+
+  interface PluginDataWriteUrlParams {
+    /** The file's name, as `model.bin` or `v2/model.bin`: up to 5 parts of 1 to 100 letters, digits, `.`, `-` and `_`, none starting with a dot. */
+    name: string;
+  }
+
   interface PluginSettingsSetParams {
     /** The settings to change; null removes one. */
     values: Record<string, unknown>;
@@ -2323,6 +2340,18 @@ declare namespace Curio {
         set(params: PluginCacheSetParams): Promise<Done>;
         /** Remove every file the plugin keeps in this library's cache. Needs library.read. Plugins only: their pages and programs. */
         clear(params?: PluginCacheClearParams): Promise<Done>;
+      };
+      data: {
+        /** The files the plugin keeps on this computer, the same for every library. Needs library.read. Plugins only: their pages and programs. */
+        list(): Promise<{ name: string; size: number }[]>;
+        /** A file the plugin keeps on this computer. Needs library.read. Plugins only: their pages and programs. */
+        get(params: PluginDataGetParams): Promise<Blob>;
+        /** Keep a file on this computer, up to 32 MB, for every library; null removes it. It goes when the plugin is removed. A program finds the folder in CURIO_PLUGIN_DATA. Needs library.read. Plugins only: their pages and programs. */
+        set(params: PluginDataSetParams): Promise<Done>;
+        /** An address a plugin's page sends a file of any size to with PUT, once, to be kept as plugin.data.set does. Needs library.read. Plugin pages only. */
+        writeUrl(params: PluginDataWriteUrlParams): Promise<{ url: string }>;
+        /** Remove every file the plugin keeps on this computer. Needs library.read. Plugins only: their pages and programs. */
+        clear(): Promise<Done>;
       };
       settings: {
         /** The plugin's settings on this computer, the same in every library. Needs library.read. Plugins only: their pages and programs. */

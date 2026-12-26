@@ -1,7 +1,7 @@
 //! Where a library keeps what it has: its folder, database, files, thumbnails, backups and logs.
 
 use std::path::{Path, PathBuf};
-use crate::core::plugins::pages::page_id_ok;
+use crate::core::plugins::pages::own_folder;
 use crate::core::system::filesystem;
 
 /// Library folder layout. Originals, caches and the database are kept apart.
@@ -50,8 +50,7 @@ impl LibraryPaths {
     }
     /// Always a folder inside `plugin_cache`, whatever the id: it is removed with all it holds.
     pub fn plugin_cache_of(&self, plugin: &str) -> PathBuf {
-        let name = filesystem::plain_name(plugin);
-        self.plugin_cache.join(if page_id_ok(&name) { name } else { format!("_{name}") })
+        self.plugin_cache.join(own_folder(plugin))
     }
     pub fn ensure(&self) -> std::io::Result<()> {
         for d in [&self.root, &self.managed, &self.thumbs, &self.previews, &self.tmp, &self.backups, &self.exports, &self.artwork] {

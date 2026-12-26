@@ -86,10 +86,11 @@ Plugins never use web tokens from **Settings › API**. Curio authenticates each
 - **Implicit `library.read`**: Every active plugin receives `library.read` plus the permissions approved for that plugin in the current library. Plugins can never hold `library.manage`.
 - **Per-plugin isolation**: Curio partitions plugin state ([`plugin.state.*`](../operations/plugin.md#plugin-state-get)), item state ([`plugin.itemState.*`](../operations/plugin.md#plugin-itemstate-get)), settings ([`plugin.settings.*`](../operations/plugin.md#plugin-settings-get)), logs ([`plugin.log`](../operations/plugin.md#plugin-log)), jobs ([`job.*`](../operations/job.md#job-list)) and `job.*` events by plugin ID. Each plugin sees only its own data and jobs.
 - **Plugin pages**: HTML pages inside sandboxed iframes call the API through the window's `postMessage` bridge (`Curio.connect()` with no token). They cannot pass `library` or `window` parameters to reach another library or window.
-- **Plugin programs and run tokens**: For native plugin programs (actions, URL handlers, extractors, thumbnailers or [`process.run`](../operations/process.md#process-run)), Curio starts an ephemeral loopback HTTP server. It injects four environment variables:
+- **Plugin programs and run tokens**: For native plugin programs (actions, URL handlers, extractors, thumbnailers or [`process.run`](../operations/process.md#process-run)), Curio starts an ephemeral loopback HTTP server. It injects these environment variables:
   - `CURIO_API_URL`: `http://127.0.0.1:<ephemeral-port>/api/v1/`
   - `CURIO_API_TOKEN`: `curio_run_<64 hex characters>`
   - `CURIO_PLUGIN`: The plugin's manifest ID.
+  - `CURIO_PLUGIN_DATA`: The plugin's own folder on this computer ([`plugin.data`](../operations/plugin.md#plugin-data-list)).
   - `PYTHONDONTWRITEBYTECODE=1`: Stops Python bytecode writes from changing approved plugin hashes.
 
 Run tokens stay only in memory and reject any request carrying an `Origin` header. Curio re-checks the plugin's live approved permissions on every call, so revoking a permission or disabling the plugin takes effect immediately. Run tokens expire as soon as the program exits.

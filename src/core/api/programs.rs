@@ -13,7 +13,7 @@ static URL: RwLock<Option<String>> = RwLock::new(None);
 /// A run's token; the token stops working when this is dropped.
 pub struct RunToken {
     hash: String,
-    /// `CURIO_API_TOKEN`, `CURIO_PLUGIN` and, once this process answers programs, `CURIO_API_URL`, for the program's environment.
+    /// `CURIO_API_TOKEN`, `CURIO_PLUGIN`, `CURIO_PLUGIN_DATA` and, once this process answers programs, `CURIO_API_URL`, for the program's environment.
     pub env: Vec<(String, String)>,
 }
 
@@ -31,7 +31,7 @@ pub fn issue(plugin: &str) -> RunToken {
     let hash = super::tokens::hash(&secret);
     RUNS.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).insert(hash.clone(), plugin.to_string());
     // Python writing its bytecode into the plugin folder would change what was approved
-    let mut env = vec![("CURIO_API_TOKEN".to_string(), secret.clone()), ("CURIO_PLUGIN".into(), plugin.to_string()), ("PYTHONDONTWRITEBYTECODE".into(), "1".into())];
+    let mut env = vec![("CURIO_API_TOKEN".to_string(), secret.clone()), ("CURIO_PLUGIN".into(), plugin.to_string()), ("CURIO_PLUGIN_DATA".into(), crate::core::plugins::pages::plugin_data(plugin).to_string_lossy().to_string()), ("PYTHONDONTWRITEBYTECODE".into(), "1".into())];
     if let Some(url) = URL.read().unwrap_or_else(|e| e.into_inner()).clone() {
         env.push(("CURIO_API_URL".into(), url));
     }

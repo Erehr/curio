@@ -1,14 +1,15 @@
 //! What plugins keep: their settings, their data beside items, their pages' storage.
 
 use crate::core::api::operations::write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{json, Value};
-use crate::core::api::{file_reply, read, with_library, ApiError, ApiResult, Ctx};
+use crate::core::api::{file_reply, read, with_library, ApiError, ApiResult, Ctx, PageWrite};
 use crate::core::library::changes::Changed;
 use crate::core::plugins::manifest::DownloaderDecl;
-use crate::core::plugins::pages::page_id_ok;
+use crate::core::plugins::pages::{page_id_ok, plugin_data};
+use crate::core::session::pages::unfinished;
 use crate::core::system::filesystem::plain_name;
 use crate::core::api::operations::done;
 use crate::core::api::operations::libraries::Nothing;
@@ -90,7 +91,8 @@ pub(super) fn plugin_item_state_set(c: &Ctx, p: ItemStateSet) -> ApiResult {
     })
 }
 
-const CACHE_FILE_LIMIT: usize = 32 << 20;
+/// What a file kept by `plugin.cache` or `plugin.data` may hold when it comes as base64.
+const KEPT_FILE_LIMIT: usize = 32 << 20;
 
 #[derive(Deserialize, JsonSchema)]
 pub(super) struct CacheFile {
@@ -142,7 +144,7 @@ pub(super) fn plugin_cache_set(c: &Ctx, p: CacheSet) -> ApiResult {
         };
     };
     let bytes = base64_bytes(&data)?;
-    if bytes.len() > CACHE_FILE_LIMIT {
+    if bytes.len() > KEPT_FILE_LIMIT {
         return Err(bad("A file is kept up to 32 MB"));
     }
     // written beside the thumbnails first, so a file under its name is always whole
@@ -156,7 +158,104 @@ pub(super) fn plugin_cache_set(c: &Ctx, p: CacheSet) -> ApiResult {
 }
 
 pub(super) fn plugin_cache_clear(c: &Ctx, _: Nothing) -> ApiResult {
-    match std::fs::remove_dir_all(cache_dir(c)?) {
+    removed(&cache_dir(c)?)
+}
+
+/// Folders a file of `plugin.data` may lie in, and its own name.
+const DATA_DEPTH: usize = 5;
+
+#[derive(Deserialize, JsonSchema)]
+pub(super) struct DataFile {
+    /// The file's name, as `model.bin` or `v2/model.bin`: up to 5 parts of 1 to 100 letters, digits, `.`, `-` and `_`, none starting with a dot.
+    name: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub(super) struct DataSet {
+    /// The file's name, as `model.bin` or `v2/model.bin`: up to 5 parts of 1 to 100 letters, digits, `.`, `-` and `_`, none starting with a dot.
+    name: String,
+    /// The file as base64, or a data: address; null removes it.
+    data: Option<String>,
+}
+
+fn data_file(c: &Ctx, name: &str) -> Result<PathBuf, ApiError> {
+    let parts: Vec<&str> = name.split('/').collect();
+    if parts.len() > DATA_DEPTH || !parts.iter().all(|p| page_id_ok(p) && !p.ends_with('.')) {
+        return Err(bad("`name` is up to 5 parts with `/` between them, each 1 to 100 letters, digits, `.`, `-` and `_`, without a dot at either end"));
+    }
+    Ok(parts.iter().fold(plugin_data(&plugin_id(c)?), |dir, p| dir.join(p)))
+}
+
+fn data_files(dir: &Path, under: &str, out: &mut Vec<(String, u64)>) {
+    for f in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let (Ok(name), Ok(meta)) = (f.file_name().into_string(), f.metadata()) else { continue };
+        if name.starts_with('.') {
+            continue;
+        }
+        let name = format!("{under}{name}");
+        if meta.is_dir() {
+            data_files(&f.path(), &format!("{name}/"), out);
+        } else if meta.is_file() {
+            out.push((name, meta.len()));
+        }
+    }
+}
+
+pub(super) fn plugin_data_list(c: &Ctx, _: Nothing) -> ApiResult {
+    let mut files = vec![];
+    data_files(&plugin_data(&plugin_id(c)?), "", &mut files);
+    files.sort();
+    Ok(Value::Array(files.into_iter().map(|(name, size)| json!({"name": name, "size": size})).collect()))
+}
+
+pub(super) fn plugin_data_get(c: &Ctx, p: DataFile) -> ApiResult {
+    let file = data_file(c, &p.name)?;
+    if !file.is_file() {
+        return Err(not_found(format!("Nothing is kept as {}", p.name)));
+    }
+    Ok(file_reply(&file, "application/octet-stream"))
+}
+
+pub(super) fn plugin_data_set(c: &Ctx, p: DataSet) -> ApiResult {
+    let file = data_file(c, &p.name)?;
+    let failed = |e: std::io::Error| ApiError::new("failed", format!("Couldn't save {}: {e}", p.name));
+    let Some(data) = p.data else {
+        match std::fs::remove_file(&file) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(failed(e)),
+            _ => {}
+        }
+        // the folders it was in go once they are empty
+        let own = plugin_data(&plugin_id(c)?);
+        for dir in file.ancestors().skip(1).take_while(|d| d.starts_with(&own)) {
+            if std::fs::remove_dir(dir).is_err() {
+                break;
+            }
+        }
+        return Ok(done());
+    };
+    let bytes = base64_bytes(&data)?;
+    if bytes.len() > KEPT_FILE_LIMIT {
+        return Err(bad("A file is kept up to 32 MB this way; plugin.data.writeUrl takes larger ones"));
+    }
+    let tmp = unfinished(&file).map_err(failed)?;
+    std::fs::write(&tmp, bytes).and_then(|_| std::fs::rename(&tmp, &file)).map_err(|e| {
+        let _ = std::fs::remove_file(&tmp);
+        failed(e)
+    })?;
+    Ok(done())
+}
+
+pub(super) fn plugin_data_write_url(c: &Ctx, p: DataFile) -> ApiResult {
+    let url = c.host.page_write(PageWrite::Data(data_file(c, &p.name)?)).ok_or_else(|| ApiError::new("not_allowed", "Only a plugin's page writes files by address"))?;
+    Ok(json!({ "url": url }))
+}
+
+pub(super) fn plugin_data_clear(c: &Ctx, _: Nothing) -> ApiResult {
+    removed(&plugin_data(&plugin_id(c)?))
+}
+
+fn removed(dir: &Path) -> ApiResult {
+    match std::fs::remove_dir_all(dir) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(ApiError::new("failed", format!("Couldn't remove the files: {e}"))),
         _ => Ok(done()),
     }

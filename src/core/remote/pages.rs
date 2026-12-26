@@ -29,21 +29,21 @@ const PAGE_OPERATIONS: &[&str] = &[
     "app.info", "app.operations", "library.info", "library.grouping", "field.failures", "job.list", "net.request",
     "item.thumbnail", "item.file", "item.previewUrl", "item.fileUrl", "item.writeUrl", "item.add.fromBytes", "item.add.bookmark",
     "archive.entry", "archive.entryUrl", "archive.create",
-    "plugin.state.get", "plugin.state.set", "plugin.itemState.get", "plugin.itemState.getMany", "plugin.itemState.set", "plugin.cache.list", "plugin.cache.get", "plugin.cache.set", "plugin.cache.clear", "plugin.settings.get", "plugin.settings.set", "plugin.log",
+    "plugin.state.get", "plugin.state.set", "plugin.itemState.get", "plugin.itemState.getMany", "plugin.itemState.set", "plugin.cache.list", "plugin.cache.get", "plugin.cache.set", "plugin.cache.clear", "plugin.data.list", "plugin.data.get", "plugin.data.set", "plugin.data.writeUrl", "plugin.data.clear", "plugin.settings.get", "plugin.settings.set", "plugin.log",
     "selection.get", "selection.set", "view.get", "view.show", "view.setSearch", "view.setSample", "view.setFilters", "view.showWith", "view.showItems",
     "viewer.open", "viewer.close", "viewer.current", "item.open", "app.openUrl",
     "ui.notify", "ui.confirm", "ui.prompt", "ui.pickTags", "ui.pickFolders", "ui.pickField", "ui.pickColor", "ui.menu",
 ];
 
 /// Those that wait for a site or for files being read or written.
-const PAGE_SLOW: &[&str] = &["net.request", "item.file", "item.add.fromBytes", "archive.entry", "archive.create", "plugin.cache.get", "plugin.cache.set", "plugin.cache.clear"];
+const PAGE_SLOW: &[&str] = &["net.request", "item.file", "item.add.fromBytes", "archive.entry", "archive.create", "plugin.cache.get", "plugin.cache.set", "plugin.cache.clear", "plugin.data.get", "plugin.data.set", "plugin.data.clear"];
 
 /// Where the device reaches the plugins' pages of this library, without the plugin and a slash at the end; the router says so with every file asked for.
 pub(super) const BASE: HeaderName = HeaderName::from_static("x-curio-pages");
 /// Marks an answer that is a file rather than what the call says.
 const FILE: HeaderName = HeaderName::from_static("x-curio-file");
 
-/// The largest file a page may send to an `item.writeUrl` address.
+/// The largest file a page may send to an address made for one.
 const MAX_WRITE: usize = 512 << 20;
 /// How often a page's connection looks whether it is still there.
 const FOLLOW_CHECK: Duration = Duration::from_millis(500);
