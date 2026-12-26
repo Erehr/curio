@@ -105,16 +105,21 @@ Curio never permanently deletes the only copy of a file on its own:
 
 ## External edits
 
-Curio watches `<library>.curio/files/` while the library is open and reconciles it on startup, so changes can be made directly in Explorer, Finder or a Linux file manager:
+`files/` belongs to the library: its files can be opened, edited and backed up there, while folders and assets are organized in Curio. To organize files with a file manager, scripts or other tools, add their folder as a [location](locations.md), where Curio follows the disk.
+
+As a safety net, Curio watches `<library>.curio/files/` while the library is open and reconciles it on startup, so a change made there anyway doesn't cost files or their tags, notes and folders:
 
 | Action outside Curio in `files/` | How Curio updates the library |
 |---|---|
 | Rename a managed file | Renames the asset in Curio (matched by filesystem file identity) |
 | Move a managed file into another folder's directory | Moves the asset to that library folder |
 | Move a managed file into a brand-new directory | Creates a matching library folder and moves the asset into it |
-| Rename or move a folder's directory | Renames or moves the matching library folder and its subfolders |
+| Rename or move a folder's directory with files in it | Renames or moves the matching library folder and its subfolders |
+| Delete a folder's directory | Keeps the library folder and marks assets with no other file **Missing** |
+| Create, rename or delete an empty directory | Not followed. The directories of library folders are made again |
 | Delete one hard link of a multi-folder asset | Removes the asset from that folder only |
 | Delete the last file of a managed asset | Marks the asset **Missing** while keeping tags, notes and folders; restoring it from the Recycle Bin or Trash reconnects it automatically |
+| Add a hard link by hand | Not linked to the asset. **Add to folders** in Curio puts an asset in another folder |
 | Copy a new file into `files/` | Waits until the file stops changing (`2` seconds and unlocked), then adopts it as a new asset in that folder |
 | External editor saves by replacing one hard link | Detects the replacement, updates the asset's other folders to link to the new file and sends the old version to the Recycle Bin or Trash |
 | Rename, move or delete a grouped companion file | Restores the companion beside its primary asset, or marks it missing if it was the last copy |

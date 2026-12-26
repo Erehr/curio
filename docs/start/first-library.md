@@ -27,7 +27,7 @@ Once the library opens, decide how to bring files in. Both storage modes can be 
 
 === "Copy files into the library (managed)"
 
-    Best for a self-contained archive of references, screenshots, downloads or inspiration.
+    Best for a self-contained archive of references, screenshots, downloads or inspiration, organized in Curio.
 
     1. Drag files or folders from the file manager into the main grid, or open the **+** menu and choose **Import files** or **Import folder**.
     2. Curio copies the files into `<Library>.curio/files/` and mirrors the dropped folders as library folders.
@@ -35,7 +35,7 @@ Once the library opens, decide how to bring files in. Both storage modes can be 
 
 === "Index an existing folder in place (location)"
 
-    Best for photo archives, game asset directories, font collections or NAS shares whose folder layout should stay.
+    Best for photo archives, game asset directories, font collections or NAS shares whose folder layout should stay, and for files organized with other programs.
 
     1. Click **+** next to **Locations** in the left sidebar (or open **Settings › Storage** and click **Add location**).
     2. Select a folder on disk. Curio indexes it in place without copying the originals.
