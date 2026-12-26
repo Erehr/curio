@@ -32,8 +32,8 @@ Files with no GPS tags, `0, 0` placeholder coordinates or out-of-range values (`
 
 ```text
 gps_lat >= 48.8 AND gps_lat <= 48.9 AND gps_lon >= 2.25 AND gps_lon <= 2.45
-gps_lat:*
--gps_lat:*
+gps_lat IS NOT EMPTY
+gps_lat IS EMPTY
 ```
 
 ## Rights & tags
