@@ -196,12 +196,21 @@ pub fn probe_dims(path: &Path, ext: &str) -> Option<(i64, i64)> {
         return None;
     }
     let (w, h) = (s.width as i64, s.height as i64);
-    // HEIC and AVIF say in themselves how they are turned, which `imagesize` follows; their EXIF only repeats it
-    if matches!(ext, "jpg" | "jpeg" | "jfif" | "jpe" | "tif" | "tiff" | "webp" | "png") && exif_swaps_dims(path) {
+    if turned_by_exif(ext) && exif_swaps_dims(path) {
         Some((h, w))
     } else {
         Some((w, h))
     }
+}
+
+/// HEIC and AVIF say in themselves how they are turned, which `imagesize` follows; their EXIF only repeats it.
+fn turned_by_exif(ext: &str) -> bool {
+    matches!(ext, "jpg" | "jpeg" | "jfif" | "jpe" | "tif" | "tiff" | "webp" | "png")
+}
+
+/// Whether an earlier version, or the library an item came from, may have stored an upright picture with width and height swapped.
+pub fn may_be_sideways(ext: &str) -> bool {
+    turned_by_exif(ext) || matches!(ext, "heic" | "heif" | "hif" | "avif")
 }
 
 fn exif_swaps_dims(path: &Path) -> bool {

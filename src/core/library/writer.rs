@@ -170,8 +170,8 @@ fn flush_results(db: &mut Db, results: &mut Vec<WriterJob>, ctx: &Ctx, ready: &m
                     }
                     reshaped |= dims.is_some() || aspect.is_some_and(|a| a.is_finite() && a > 0.0);
                     if let Some((w, h)) = dims {
-                        // images/videos: real dimensions come from the probe or decoded picture
-                        db.conn.execute("UPDATE assets SET width = ?, height = ?, aspect = ? WHERE id = ? AND (width IS NULL OR kind <> 'image')",
+                        // images/videos: real dimensions come from the probe or decoded picture, which also shows when an image's are stored on their side
+                        db.conn.execute("UPDATE assets SET width = ?1, height = ?2, aspect = ?3 WHERE id = ?4 AND (width IS NULL OR kind <> 'image' OR (width = ?2 AND height = ?1))",
                             rusqlite::params![w, h, w as f64 / (h.max(1) as f64), id]).map_err(|e| e.to_string())?;
                     } else if let Some(asp) = aspect.filter(|a| a.is_finite() && *a > 0.0) {
                         // non-visual items (books, comics, PDFs, links) take their cover's shape for the grid without storing thumbnail dimensions

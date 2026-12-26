@@ -265,19 +265,19 @@ fn read_file(db: &Db, ctx: &Ctx, all: &[Reader], cat: &FieldCatalog, id: AssetId
                 plan.clear.retain(|k| !cat.custom(k).is_some_and(|f| plugins::may_write_field(&r.owner, f)));
             }
         }
-        let (duration, dims) = if whole {
+        let duration = if whole {
             let sound = if reads_media && a.kind == AssetKind::Audio && a.duration.is_none() && cache.duration.is_none() { crate::core::metadata::extract::probe_duration(&path) } else { None };
-            // a video's size comes with its thumbnail, unless FFmpeg was too slow to read it then, as on its first runs while a Mac checks the new program
-            let dims = match a.kind {
-                // up to 1.4.0 an upright one was stored with width and height swapped
-                _ if a.width.is_some() && !matches!(a.ext.as_str(), "heic" | "heif" | "hif" | "avif") => None,
-                AssetKind::Image => crate::core::metadata::extract::probe_dims(&path, &a.ext),
-                AssetKind::Video => cache.dims,
-                _ => None,
-            };
-            (cache.duration.or(sound), dims)
+            cache.duration.or(sound)
         } else {
-            (None, None)
+            None
+        };
+        // a video's size comes with its thumbnail, unless FFmpeg was too slow to read it then, as on its first runs while a Mac checks the new program
+        let dims = match a.kind {
+            _ if !whole && !queued.iter().any(|(_, m)| *m == Mode::All) => None,
+            _ if a.width.is_some() && !crate::core::metadata::extract::may_be_sideways(&a.ext) => None,
+            AssetKind::Image => crate::core::metadata::extract::probe_dims(&path, &a.ext),
+            AssetKind::Video => cache.dims,
+            _ => None,
         };
         (plan, failed, plugin_failures, duration, dims)
     });

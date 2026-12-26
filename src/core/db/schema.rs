@@ -440,6 +440,12 @@ pub(super) const MIGRATIONS: &[Migration] = &[
                 AND kind IN ('image', 'video', 'document', 'archive') AND aspect NOT BETWEEN 0.5 AND 2.0 AND (width IS NULL OR max(width, height) > 512);
         "#,
     },
+    // upright photos added by 1.0.0, or with a location made from an Eagle library since, had width and height swapped. Reading them again puts that right and leaves what was edited by hand; PNG, which cameras don't write, isn't worth it
+    Migration {
+        floor: Floor::Keep,
+        catch_up: &[],
+        sql: "UPDATE assets SET meta_state = 0 WHERE kind = 'image' AND ext IN ('jpg', 'jpeg', 'jfif', 'jpe', 'tif', 'tiff', 'webp') AND width <> height;",
+    },
 ];
 
 pub const SCHEMA_VERSION: i64 = MIGRATIONS.len() as i64;

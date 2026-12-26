@@ -312,6 +312,8 @@ pub fn import_dot_library(db: &mut Db, lib: &Path, under: Option<i64>) -> DbResu
             let ext = filesystem::ext_of(&file);
             let kind = crate::core::formats::kind_for_file(&file, &ext);
             let animated = matches!(ext.as_str(), "gif" | "webp" | "png" | "apng").then(|| crate::core::metadata::extract::is_animated(&file, &ext));
+            // Eagle has the size of an upright photo as it lies in the file, on its side
+            let dims = if kind == AssetKind::Image { crate::core::metadata::extract::probe_dims(&file, &ext) } else { None };
             let f = ScannedFile {
                 uid: None,
                 rel_path: rel,
@@ -323,8 +325,8 @@ pub fn import_dot_library(db: &mut Db, lib: &Path, under: Option<i64>) -> DbResu
                 ctime: item["btime"].as_i64().or(st.ctime),
                 file_key: st.file_key.clone(),
                 quick_hash: filesystem::quick_hash(&file, st.size).ok(),
-                width: item["width"].as_i64().filter(|w| *w > 0),
-                height: item["height"].as_i64().filter(|h| *h > 0),
+                width: dims.map(|d| d.0).or_else(|| item["width"].as_i64().filter(|w| *w > 0)),
+                height: dims.map(|d| d.1).or_else(|| item["height"].as_i64().filter(|h| *h > 0)),
                 duration: item["duration"].as_f64(),
                 animated,
                 kind: Some(kind),
