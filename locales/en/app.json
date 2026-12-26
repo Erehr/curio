@@ -2910,6 +2910,7 @@
       "copyIn": "Copy into the library",
       "moveIn": "Move into the library",
       "newFolder": "New folder",
+      "recreateFolder": "Recreate folder",
       "removeFolders": "Remove {count} folder | Remove {count} folders",
       "pin": "Pin",
       "unpin": "Unpin",
@@ -3216,6 +3217,7 @@
       "parts": "{count} file grouped in | {count} files grouped in",
       "offline": "Storage offline",
       "missing": "File missing",
+      "folderMissing": "Folder missing",
       "kept": "Kept offline",
       "keeping": "Not copied to this device yet"
     },

@@ -421,6 +421,15 @@ pub(super) const MIGRATIONS: &[Migration] = &[
         catch_up: &[],
         sql: "UPDATE assets SET settled_ver = NULL WHERE thumb_state = 1 AND thumb_ver > 0 AND artwork_ver IS NULL AND kind <> 'video';",
     },
+    // the identity of a folder's directory when it was last seen, null for one never seen, and whether it was deleted outside Curio since (`store::outside`)
+    Migration {
+        floor: Floor::Keep,
+        catch_up: &[],
+        sql: r#"
+            ALTER TABLE folders ADD COLUMN dir_key TEXT;
+            ALTER TABLE folders ADD COLUMN dir_missing INTEGER NOT NULL DEFAULT 0;
+        "#,
+    },
 ];
 
 pub const SCHEMA_VERSION: i64 = MIGRATIONS.len() as i64;

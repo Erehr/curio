@@ -77,7 +77,7 @@ const quick = computed(() => {
     { kind: 'untagged', label: t('sidebar.quick.untagged'), icon: 'bookmark-question', count: c.untagged },
     { kind: 'recent', label: t('sidebar.quick.recent'), icon: 'clock', count: c.recent },
     { kind: 'random', label: t('sidebar.quick.random'), icon: 'arrows-shuffle' },
-    { kind: 'missing', label: t('sidebar.quick.missing'), icon: 'alert-triangle', count: c.missing, warn: true, hidden: !(c.missing > 0) },
+    { kind: 'missing', label: t('sidebar.quick.missing'), icon: 'alert-triangle', count: c.missing, warn: true, hidden: !(c.missing > 0 || S.sidebar.folders.some((f) => f.missing)) },
     { kind: 'tags', label: t('sidebar.quick.tags'), icon: 'bookmark', count: c.tags },
     { kind: 'trash', label: t('sidebar.quick.trash'), icon: 'trash', count: c.trash, drop: 'trash' },
   ]

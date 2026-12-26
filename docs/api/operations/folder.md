@@ -75,7 +75,8 @@ Returns every folder in the library as a flat array ordered by `sortOrder` and t
     "count": 42,
     "icon": "palette",
     "autoTags": ["reference"],
-    "createdAt": 1732400100000
+    "createdAt": 1732400100000,
+    "missing": false
   },
   {
     "id": 2,
@@ -86,7 +87,8 @@ Returns every folder in the library as a flat array ordered by `sortOrder` and t
     "count": 18,
     "icon": null,
     "autoTags": [],
-    "createdAt": 1732400200000
+    "createdAt": 1732400200000,
+    "missing": false
   }
 ]
 ```
@@ -165,6 +167,7 @@ Returns a single folder record together with the IDs of its direct child subfold
   "icon": "palette",
   "autoTags": ["reference"],
   "createdAt": 1732400100000,
+  "missing": false,
   "children": [2, 5]
 }
 ```
@@ -236,7 +239,8 @@ Returns the folders most recently used in this library's window, ordered newest 
     "count": 18,
     "icon": null,
     "autoTags": [],
-    "createdAt": 1732400200000
+    "createdAt": 1732400200000,
+    "missing": false
   }
 ]
 ```

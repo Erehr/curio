@@ -185,6 +185,13 @@ pub fn file_key(path: &Path) -> Option<String> {
     }
 }
 
+/// `file_key` of a directory together with when it was made, where that is known: most file systems give the number of a deleted one to the next one made.
+pub fn dir_key(path: &Path) -> Option<String> {
+    let st = stat(path).ok()?;
+    let key = st.file_key?;
+    Some(st.ctime.map_or_else(|| key.clone(), |made| format!("{key} {made}")))
+}
+
 /// Canonical absolute path as a String with native separators (no `\\?\` prefix on Windows).
 pub fn canonical(path: &Path) -> PathBuf {
     let p = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());

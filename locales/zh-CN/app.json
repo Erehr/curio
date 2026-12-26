@@ -2741,6 +2741,7 @@
       "copyIn": "复制到资料库",
       "moveIn": "移入资料库",
       "newFolder": "新建文件夹",
+      "recreateFolder": "重新创建文件夹",
       "removeFolders": "移除 {count} 个文件夹",
       "pin": "固定",
       "unpin": "取消固定",
@@ -3043,7 +3044,8 @@
     "badges": {
       "parts": "组合了 {count} 个文件",
       "offline": "存储位置离线",
-      "missing": "文件缺失"
+      "missing": "文件缺失",
+      "folderMissing": "文件夹缺失"
     },
     "header": {
       "name": "名称",

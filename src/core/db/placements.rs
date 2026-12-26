@@ -122,6 +122,20 @@ impl Db {
         Ok(())
     }
 
+    /// Has the store's next pass make the directory of a missing folder again.
+    pub fn make_folder_dir(&self, id: i64) -> DbResult<()> {
+        self.conn.execute("UPDATE folders SET dir_key = NULL WHERE id = ?", [id]).map_err(e)?;
+        self.folder_back(id)?;
+        self.mark_store_dirty(&[0])
+    }
+
+    /// A missing folder has a directory again; the store's next pass makes the entries that didn't come back with it.
+    pub fn folder_back(&self, id: i64) -> DbResult<()> {
+        self.conn.execute("UPDATE folders SET dir_missing = 0 WHERE id = ?", [id]).map_err(e)?;
+        self.conn.execute("INSERT OR IGNORE INTO store_dirty SELECT asset_id FROM placements WHERE folder_id = ?", [id]).map_err(e)?;
+        Ok(())
+    }
+
     pub fn placements_of(&self, asset: AssetId) -> DbResult<Vec<Placement>> {
         let mut st = self.conn.prepare_cached("SELECT id, asset_id, folder_id, rel_path, linked FROM placements WHERE asset_id = ? ORDER BY id").map_err(e)?;
         let rows = st.query_map([asset], placement_row).map_err(e)?;
@@ -172,6 +186,17 @@ impl Db {
     }
 
     /// Whether the item's own file is in the library's store, rather than in a location.
+    /// Whether an entry is gone with the directory of its folder, and waits for it there.
+    pub fn is_away(&self, p: &Placement) -> bool {
+        !p.rel_path.starts_with(".trash/") && p.folder_id.is_some_and(|f| self.conn.query_row("SELECT dir_missing FROM folders WHERE id = ?", [f], |r| r.get(0)).unwrap_or(false))
+    }
+
+    /// Makes `rel` of a library item its own path, when the entry that was is gone with its folder.
+    pub fn lean_on(&self, asset: AssetId, rel: &str) -> DbResult<()> {
+        self.conn.execute(&format!("UPDATE assets SET rel_path = ?2 WHERE id = ?1 AND {IN_STORE}"), params![asset, rel]).map_err(e)?;
+        Ok(())
+    }
+
     pub fn in_store(&self, asset: AssetId) -> bool {
         self.conn
             .query_row("SELECT EXISTS(SELECT 1 FROM assets a JOIN roots r ON r.id = a.root_id WHERE a.id = ? AND r.kind = 'managed')", [asset], |r| r.get(0))

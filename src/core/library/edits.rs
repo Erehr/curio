@@ -534,6 +534,8 @@ pub fn folder_op(db: &Db, op: &str, mut a: FolderArgs) -> DbResult<Changed> {
             db.clone_folder(id()?)?;
         }
         "clear" => db.clear_folders(&a.ids)?,
+        // the directory of a missing one
+        "make_dir" => db.make_folder_dir(id()?)?,
         "color" => db.set_folder_color(id()?, a.value.as_deref())?,
         "icon" => db.set_folder_icon(id()?, a.value.as_deref())?,
         "add" => db.add_to_folder(&a.ids, id()?)?,
@@ -560,7 +562,7 @@ pub fn folder_op(db: &Db, op: &str, mut a: FolderArgs) -> DbResult<Changed> {
     Ok(match op {
         "add" | "move_items" | "unadd" | "unadd_tree" | "clear" | "reorder" => items,
         // the folders' order and looks: a search can't ask for them (a place may take a folder to another parent, which a view with subfolders sees)
-        "sort" | "icon" => Changed::looks(Parts::FOLDERS),
+        "sort" | "icon" | "make_dir" => Changed::looks(Parts::FOLDERS),
         "create" if a.ids.is_empty() => Changed::looks(Parts::FOLDERS),
         _ => items.with(Parts::FOLDERS),
     })

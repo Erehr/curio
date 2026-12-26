@@ -809,13 +809,13 @@ const thumb = (it) => thumbOf(it, lay.value.thumbBg)
         <div class="inner" :style="{ height: (layoutRef?.height || 0) + itemsTop + gridPad + 'px', width: isList ? listContentW + 'px' : undefined, '--list-pad': listPad + 'px', '--cell-pad': cellPad + 'px' }" @pointerdown="bgDown">
           <template v-if="hasSubs">
             <DisplayGridSectionHeader
-              :title="$t('grid.subfolders.title')"
+              :title="S.resultsScope?.kind === 'missing' ? $t('grid.columns.folders') : $t('grid.subfolders.title')"
               :count="subs.length"
               :collapsed="!!lay.subfoldersClosed"
               :style="{ left: gridPad + 'px', top: gridPad + subLayout.headerY + 'px', width: contentW + 'px', paddingInline: isList ? listPad + 'px' : undefined }"
               @toggle="toggleSubsOpen"
             >
-              <template #right>
+              <template v-if="S.resultsScope?.kind !== 'missing'" #right>
                 <label class="show-all" @click.stop><Checkbox v-model="lay.subfolders" binary @change="saveUi" /> {{ $t('grid.subfolders.include') }}</label>
               </template>
             </DisplayGridSectionHeader>
@@ -841,6 +841,7 @@ const thumb = (it) => thumbOf(it, lay.value.thumbBg)
                     <span class="lname sub-lname">
                       <span class="ellipsis">{{ v.sub.name }}</span>
                       <span class="sub-lcount">{{ $t('grid.subfolders.items', { count: subCount(v.sub).toLocaleString() }, subCount(v.sub)) }}</span>
+                      <AppIcon v-if="v.sub.missing" name="alert-triangle" class="warn" v-tooltip="$t('grid.badges.folderMissing')" />
                     </span>
                   </div>
                   <div v-else class="lcell" :class="{ mono: c.mono, primary: c.id === subTitleColId || brightCol(c) }" :style="{ width: c.w + 'px' }" :data-col="c.id">
@@ -854,6 +855,7 @@ const thumb = (it) => thumbOf(it, lay.value.thumbBg)
                     <span v-else-if="c.id === subTitleColId" class="lname sub-lname">
                       <span class="ellipsis">{{ v.sub.name }}</span>
                       <span class="sub-lcount">{{ $t('grid.subfolders.items', { count: subCount(v.sub).toLocaleString() }, subCount(v.sub)) }}</span>
+                      <AppIcon v-if="v.sub.missing" name="alert-triangle" class="warn" v-tooltip="$t('grid.badges.folderMissing')" />
                     </span>
                     <span v-else class="ltext">{{ subCellText(c, v.sub) }}</span>
                   </div>
@@ -888,6 +890,7 @@ const thumb = (it) => thumbOf(it, lay.value.thumbBg)
                       <AppIcon v-else :name="v.sub.icon || 'folder'" :size="subIconSize" class="faint" :style="{ color: v.sub.color || undefined }" />
                     </template>
                     <AppFolderPreview v-else :src="folderPreview === 'folder' ? (coverPic(v.sub) || '') : ''" :icon="v.sub.icon || ''" :color="v.sub.color || ''" :iconSize="subIconSize" />
+                    <span v-if="v.sub.missing" class="status miss" v-tooltip="$t('grid.badges.folderMissing')"><AppIcon name="alert-triangle" :size="13" /></span>
                   </div>
                 </div>
                 <div class="sub-name ellipsis">{{ v.sub.name }}</div>

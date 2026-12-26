@@ -16,6 +16,7 @@ A library folder returned by [`folder.list`](../operations/folder.md#folder-list
 | `count` | `number` | Number of direct items in this folder. |
 | `icon` | `string \| null` | Tabler icon name, or `null`. |
 | `autoTags` | `string[]` | Tags applied to new items added to this folder. |
+| `missing` | `boolean` | `true` when the folder's directory in the managed store was deleted outside Curio. |
 
 ## SmartFolder {#smartfolder}
 

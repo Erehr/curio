@@ -80,6 +80,9 @@ fn reconcile_store(db: &mut Db, ctx: &Ctx, self_tx: &Sender<ScanJob>, only: Opti
             }
             if !r.is_empty() {
                 let mut ch = Changed::files(&r.changed).and(Changed::added(&r.adopted, "scan"));
+                if r.folders {
+                    ch = ch.with(Parts::FOLDERS);
+                }
                 apply_auto_tags(db, None, &mut ch);
                 ctx.send(LibEvent::Changed(ch));
             }

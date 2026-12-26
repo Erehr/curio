@@ -1,6 +1,6 @@
 //! Changes made in the managed store (`files/`) outside Curio: Explorer renames, moves and deletes, files dropped in by hand, and editors that save by replacing a file.
 //!
-//! Files are matched to placements by filesystem identity. A file moved or renamed takes its placement, folder membership and (renamed) item name along; a directory moved or renamed takes its library folder along; a deleted file leaves its folder, or marks its item missing when it was the item's last; a new file joins the folder of its directory; a placement whose file was replaced makes the item's other placements links to the new file.
+//! Files are matched to placements by filesystem identity. A file moved or renamed takes its placement, folder membership and (renamed) item name along; a directory moved or renamed takes its library folder along, a new one becomes a folder and a deleted one leaves its folder missing with what it holds; a deleted file leaves its folder, or marks its item missing when it was the item's last; a new file joins the folder of its directory; a placement whose file was replaced makes the item's other placements links to the new file.
 //! The links of an item indexed in place are views of its location file: renaming one doesn't rename the item, deleting one only takes the item out of that folder, and a replaced one is settled by the store's next pass over the item.
 
 use std::cell::RefCell;
@@ -32,6 +32,8 @@ pub struct Reconciled {
     pub changed: Vec<AssetId>,
     /// Items made for files dropped in by hand.
     pub adopted: Vec<AssetId>,
+    /// Folders were made, moved, renamed, or are missing or back.
+    pub folders: bool,
     /// New files still being written: look at these again in a moment.
     pub unsettled: Vec<PathBuf>,
     pub problems: Vec<String>,
@@ -39,9 +41,12 @@ pub struct Reconciled {
 
 impl Reconciled {
     pub fn is_empty(&self) -> bool {
-        self.changed.is_empty() && self.adopted.is_empty()
+        self.changed.is_empty() && self.adopted.is_empty() && !self.folders
     }
 }
+
+/// Directories on disk with their identities.
+type Dirs = HashMap<String, Option<String>>;
 
 fn parent_of(rel: &str) -> &str {
     rel.rsplit_once('/').map(|(d, _)| d).unwrap_or("")
@@ -64,8 +69,8 @@ fn is_absent(e: Option<&std::io::Error>) -> bool {
     e.is_some_and(|e| e.kind() == std::io::ErrorKind::NotFound)
 }
 
-/// Files under `dir` (store-relative, `""` = all of it), our own temporaries and hidden entries left out; `.trash` is walked too. `unread` takes what couldn't be read, which says nothing about the files there.
-fn walk(paths: &LibraryPaths, dir: &str, out: &mut HashMap<String, OnDisk>, unread: &mut Vec<String>) {
+/// Files and directories (with their identities) under `dir` (store-relative, `""` = all of it), our own temporaries and hidden entries left out; `.trash` is walked too, for its files. `unread` takes what couldn't be read, which says nothing about the files there.
+fn walk(paths: &LibraryPaths, dir: &str, out: &mut HashMap<String, OnDisk>, dirs: &mut Dirs, unread: &mut Vec<String>) {
     let start = store::abs(paths, dir);
     let walker = walkdir::WalkDir::new(&start).follow_links(false).into_iter().filter_entry(|e| {
         let name = e.file_name().to_string_lossy();
@@ -85,6 +90,9 @@ fn walk(paths: &LibraryPaths, dir: &str, out: &mut HashMap<String, OnDisk>, unre
         };
         if e.file_type().is_dir() {
             trail.enter(&e);
+            if let Some(rel) = rel_of(paths, e.path()).filter(|r| !in_trash(r)) {
+                dirs.insert(rel, filesystem::dir_key(e.path()));
+            }
         }
         if !e.file_type().is_file() || filesystem::is_temp_name(&e.file_name().to_string_lossy()) {
             continue;
@@ -124,17 +132,18 @@ pub fn reconcile(db: &mut Db, paths: &LibraryPaths, only: Option<&[PathBuf]>, en
     out.changed.extend(store::recovery::recover(db, paths));
     let root = managed_root(db, paths)?;
     let mut disk: HashMap<String, OnDisk> = HashMap::new();
+    let mut dirs: Dirs = HashMap::new();
     let mut unread: Vec<String> = Vec::new();
     let restored = db.meta_get("restored").as_deref() == Some("1");
     let only = only.filter(|_| !restored);
     let full_scan = only.is_none();
+    let mut scope: Vec<String> = vec![];
     let mut known: Vec<Placement> = match only {
         None => {
-            walk(paths, "", &mut disk, &mut unread);
+            walk(paths, "", &mut disk, &mut dirs, &mut unread);
             db.placements()?
         }
         Some(changed) => {
-            let mut scope: Vec<String> = vec![];
             for p in changed {
                 let Some(rel) = rel_of(paths, p) else { continue };
                 // as `walk` leaves them out; a path the library knows is looked at whatever its name
@@ -148,7 +157,7 @@ pub fn reconcile(db: &mut Db, paths: &LibraryPaths, only: Option<&[PathBuf]>, en
                 }
                 match std::fs::symlink_metadata(p) {
                     Ok(m) if m.file_type().is_symlink() => continue,
-                    Ok(m) if m.is_dir() => walk(paths, &rel, &mut disk, &mut unread),
+                    Ok(m) if m.is_dir() => walk(paths, &rel, &mut disk, &mut dirs, &mut unread),
                     Ok(_) => {
                         if let Ok(st) = filesystem::stat(p) {
                             disk.insert(rel.clone(), OnDisk { key: st.file_key, size: st.size as i64, mtime: st.mtime });
@@ -162,8 +171,7 @@ pub fn reconcile(db: &mut Db, paths: &LibraryPaths, only: Option<&[PathBuf]>, en
             if scope.is_empty() {
                 return Ok(out);
             }
-            scope.extend(disk.keys().cloned());
-            db.placements_matching(&scope)?
+            db.placements_matching(&scope.iter().chain(disk.keys()).cloned().collect::<Vec<_>>())?
         }
     };
     if !unread.is_empty() {
@@ -174,8 +182,11 @@ pub fn reconcile(db: &mut Db, paths: &LibraryPaths, only: Option<&[PathBuf]>, en
         find_again(db, paths, &known, &mut disk, &mut out)?;
         known = db.placements()?;
         known.retain(|p| !filesystem::is_under(&p.rel_path, &unread));
-    } else if known.iter().any(|p| !disk.contains_key(&p.rel_path)) {
-        if follow_folder_moves(db, paths, &known, &disk, &mut out)? {
+        // every folder has its directory again
+        db.conn.execute("UPDATE folders SET dir_key = NULL, dir_missing = 0", []).map_err(|e| e.to_string())?;
+    } else {
+        let by_files = known.iter().any(|p| !disk.contains_key(&p.rel_path)) && follow_folder_moves(db, paths, &known, &disk, &mut out)?;
+        if follow_dir_moves(db, paths, &dirs, &mut out)? || by_files {
             known = if full_scan { db.placements()? } else { known.iter().filter_map(|p| db.placement(p.id)).collect() };
             known.retain(|p| !filesystem::is_under(&p.rel_path, &unread));
         }
@@ -183,6 +194,8 @@ pub fn reconcile(db: &mut Db, paths: &LibraryPaths, only: Option<&[PathBuf]>, en
     follow_files(db, paths, root, known, full_scan, &mut disk, entries, now, &mut out)?;
     if restored {
         db.meta_set("restored", "0")?;
+    } else {
+        settle_dirs(db, paths, &dirs, (!full_scan).then_some(&scope), &unread, now, &mut out)?;
     }
     out.changed.sort();
     out.changed.dedup();
@@ -333,8 +346,7 @@ fn follow_folder_moves(db: &mut Db, paths: &LibraryPaths, known: &[Placement], d
     let mut current: Vec<Placement> = known.to_vec();
     for (fid, _) in folders {
         let Some(dir) = db.conn.query_row("SELECT dir FROM folders WHERE id = ?", [fid], |r| r.get::<_, Option<String>>(0)).ok().flatten() else { continue };
-        let abs_dir = store::abs(paths, &dir);
-        if abs_dir.exists() && store::disk::name_on_disk(&abs_dir).as_deref() == Some(base_of(&dir)) {
+        if is_there(paths, &dir) {
             continue;
         }
         let prefix = format!("{dir}/");
@@ -362,29 +374,170 @@ fn follow_folder_moves(db: &mut Db, paths: &LibraryPaths, known: &[Placement], d
         if taken {
             continue;
         }
-        let parent = match to.rsplit_once('/') {
-            Some((up, _)) => Some(store::folder_for_dir(db, up)?),
-            None => None,
-        };
-        let name: String = db.conn.query_row("SELECT name FROM folders WHERE id = ?", [fid], |r| r.get(0)).map_err(|e| e.to_string())?;
-        let new_name = if store::is_variant(base_of(&to), &store::clean_name(&name, true)) { name } else { base_of(&to).to_string() };
         let moved: Vec<AssetId> = current.iter().filter(|p| p.rel_path.starts_with(&prefix)).map(|p| p.asset_id).collect();
-        db.tx(|db| {
-            db.move_placement_dir(&dir, &to)?;
-            db.move_folder_dirs(&dir, &to)?;
-            db.conn.execute("UPDATE folders SET name = ?, parent_id = ? WHERE id = ?", rusqlite::params![new_name, parent, fid]).map_err(|e| e.to_string())?;
-            Ok(())
-        })?;
+        db.tx(|db| move_folder(db, fid, &dir, &to))?;
         for p in &mut current {
             if let Some(rest) = p.rel_path.strip_prefix(&prefix) {
                 p.rel_path = format!("{to}/{rest}");
             }
         }
         moved_any = true;
-        logging::info(&format!("the folder {dir} was moved to {to} outside Curio; the library folder follows"));
         out.changed.extend(moved);
     }
+    out.folders |= moved_any;
     Ok(moved_any)
+}
+
+/// Whether the store directory `dir` is on disk under this very name.
+fn is_there(paths: &LibraryPaths, dir: &str) -> bool {
+    let at = store::abs(paths, dir);
+    at.exists() && store::disk::name_on_disk(&at).as_deref() == Some(base_of(dir))
+}
+
+/// A library folder follows its directory from `dir` to `to`, with its subfolders and entries.
+fn move_folder(db: &Db, id: i64, dir: &str, to: &str) -> DbResult<()> {
+    let parent = match to.rsplit_once('/') {
+        Some((up, _)) => Some(store::folder_for_dir(db, up)?),
+        None => None,
+    };
+    let name: String = db.conn.query_row("SELECT name FROM folders WHERE id = ?", [id], |r| r.get(0)).map_err(|e| e.to_string())?;
+    let new_name = if store::is_variant(base_of(to), &store::clean_name(&name, true)) { name } else { base_of(to).to_string() };
+    db.move_placement_dir(dir, to)?;
+    db.move_folder_dirs(dir, to)?;
+    db.conn.execute("UPDATE folders SET name = ?, parent_id = ? WHERE id = ?", rusqlite::params![new_name, parent, id]).map_err(|e| e.to_string())?;
+    logging::info(&format!("the folder {dir} was moved to {to} outside Curio; the library folder follows"));
+    Ok(())
+}
+
+struct FolderDir {
+    id: i64,
+    dir: String,
+    key: Option<String>,
+    missing: bool,
+}
+
+/// The folders that have a directory, parents first.
+fn folder_dirs(db: &Db) -> DbResult<Vec<FolderDir>> {
+    let mut st = db.conn.prepare("SELECT id, dir, dir_key, dir_missing FROM folders WHERE dir IS NOT NULL").map_err(|e| e.to_string())?;
+    let q = st.query_map([], |r| Ok(FolderDir { id: r.get(0)?, dir: r.get(1)?, key: r.get(2)?, missing: r.get(3)? })).map_err(|e| e.to_string())?;
+    let mut all: Vec<FolderDir> = q.collect::<Result<_, _>>().map_err(|e| e.to_string())?;
+    all.sort_by_key(|f| f.dir.matches('/').count());
+    Ok(all)
+}
+
+/// A folder whose directory is gone from its place and turns up at another by its own identity, and that place.
+fn moved_dir(db: &Db, paths: &LibraryPaths, by_key: &HashMap<&str, &str>) -> DbResult<Option<(FolderDir, String)>> {
+    let all = folder_dirs(db)?;
+    let names: HashMap<String, i64> = all.iter().map(|f| (fold_path(&f.dir), f.id)).collect();
+    Ok(all.into_iter().find_map(|f| {
+        let key = f.key.as_deref()?;
+        let to = by_key.get(key).filter(|to| **to != f.dir && names.get(&fold_path(to)).is_none_or(|id| *id == f.id))?.to_string();
+        // what has its name may be another one by now
+        let key_at = |dir: &str| filesystem::dir_key(&store::abs(paths, dir));
+        (key_at(&to).as_deref() == Some(key) && (!is_there(paths, &f.dir) || key_at(&f.dir).as_deref() != Some(key))).then_some((f, to))
+    }))
+}
+
+/// Library folders follow directories moved or renamed that their files say nothing about, as they have none.
+fn follow_dir_moves(db: &mut Db, paths: &LibraryPaths, dirs: &Dirs, out: &mut Reconciled) -> DbResult<bool> {
+    let by_key: HashMap<&str, &str> = dirs.iter().filter_map(|(rel, key)| Some((key.as_deref()?, rel.as_str()))).collect();
+    if by_key.is_empty() || moved_dir(db, paths, &by_key)?.is_none() {
+        return Ok(false);
+    }
+    // looked for again under the write lock, as an import may just have moved it; one renamed to a name another has left follows after that one
+    let moved = db.tx(|db| {
+        let mut moved = vec![];
+        while let Some((f, to)) = moved_dir(db, paths, &by_key)? {
+            moved.extend(db.placements_matching(std::slice::from_ref(&f.dir))?.into_iter().map(|p| p.asset_id));
+            move_folder(db, f.id, &f.dir, &to)?;
+        }
+        Ok(moved)
+    })?;
+    out.changed.extend(moved);
+    out.folders = true;
+    Ok(true)
+}
+
+/// New empty directories become folders, those of folders are remembered by identity, and a folder whose directory was deleted is missing until it is back. `scope` limits the look for deleted ones to these paths and what was below them.
+fn settle_dirs(db: &mut Db, paths: &LibraryPaths, dirs: &Dirs, scope: Option<&Vec<String>>, unread: &[String], now: i64, out: &mut Reconciled) -> DbResult<()> {
+    let absent = |rel: &str| is_absent(std::fs::symlink_metadata(store::abs(paths, rel)).as_ref().err());
+    // with the drive away nothing is there either
+    if !paths.managed.is_dir() {
+        return Ok(());
+    }
+    make_folders(db, paths, dirs, now, out)?;
+    let here: HashMap<String, Option<&str>> = dirs.iter().map(|(rel, key)| (fold_path(rel), key.as_deref())).collect();
+    let deleted: Option<Vec<String>> = scope.map(|s| s.iter().filter(|rel| absent(rel)).map(|rel| fold_path(rel)).collect());
+    let mut seen: Vec<(FolderDir, Option<String>)> = vec![];
+    let mut gone: Vec<FolderDir> = vec![];
+    for f in folder_dirs(db)? {
+        let at = fold_path(&f.dir);
+        // one just made for files or for a folder in it wasn't looked at itself
+        let key = here.get(&at).map(|key| key.map(str::to_string)).or_else(|| if f.key.is_none() { filesystem::dir_key(&store::abs(paths, &f.dir)).map(Some) } else { None });
+        if let Some(key) = key {
+            if f.missing || f.key != key {
+                seen.push((f, key));
+            }
+        } else if !f.missing && f.key.is_some() && deleted.as_ref().is_none_or(|d| filesystem::is_under(&at, d)) && !filesystem::is_under(&f.dir, unread) && absent(&f.dir) {
+            gone.push(f);
+        }
+    }
+    if seen.is_empty() && gone.is_empty() {
+        return Ok(());
+    }
+    out.folders |= !gone.is_empty() || seen.iter().any(|(f, _)| f.missing);
+    db.tx(|db| {
+        // a folder moved meanwhile has another directory by now
+        for (f, key) in &seen {
+            db.conn.execute("UPDATE folders SET dir_key = ? WHERE id = ? AND dir = ?", rusqlite::params![key, f.id, f.dir]).map_err(|e| e.to_string())?;
+            if f.missing {
+                db.folder_back(f.id)?;
+            }
+        }
+        for f in &gone {
+            db.conn.execute("UPDATE folders SET dir_missing = 1 WHERE id = ? AND dir = ?", rusqlite::params![f.id, f.dir]).map_err(|e| e.to_string())?;
+            logging::info(&format!("the directory {} was deleted outside Curio; its folder is missing", f.dir));
+        }
+        Ok(())
+    })
+}
+
+/// Makes folders of the empty directories in `dirs` that no folder has.
+fn make_folders(db: &mut Db, paths: &LibraryPaths, dirs: &Dirs, now: i64, out: &mut Reconciled) -> DbResult<()> {
+    let known: HashSet<String> = folder_dirs(db)?.into_iter().map(|f| fold_path(&f.dir)).collect();
+    let mut unknown: Vec<&String> = dirs.keys().filter(|rel| !known.contains(&fold_path(rel))).collect();
+    if unknown.is_empty() {
+        return Ok(());
+    }
+    let going: Vec<String> = {
+        let mut st = db.conn.prepare("SELECT fold_path(dir) FROM store_gone_dirs").map_err(|e| e.to_string())?;
+        let q = st.query_map([], |r| r.get(0)).map_err(|e| e.to_string())?;
+        q.collect::<Result<_, _>>().map_err(|e| e.to_string())?
+    };
+    unknown.sort();
+    unknown.retain(|rel| {
+        let at = store::abs(paths, rel);
+        // one with files is a folder once they are items, and one with hidden files alone may be left of a deleted folder
+        if filesystem::is_under(&fold_path(rel), &going) || !std::fs::read_dir(&at).is_ok_and(|mut inside| inside.next().is_none()) {
+            return false;
+        }
+        let still = filesystem::stat(&at).ok().and_then(|st| st.mtime).is_none_or(|m| now - m >= SETTLE_MS);
+        if !still {
+            out.unsettled.push(at);
+        }
+        still
+    });
+    if unknown.is_empty() {
+        return Ok(());
+    }
+    out.folders = true;
+    db.tx(|db| {
+        for rel in unknown {
+            store::folder_for_dir(db, rel)?;
+            logging::info(&format!("the directory {rel} was made outside Curio; it is a library folder now"));
+        }
+        Ok(())
+    })
 }
 
 /// The identity recorded for an item's data (the same for all its linked placements).
@@ -434,6 +587,16 @@ fn move_to(db: &mut Db, p: &Placement, rel: &str, d: &OnDisk) -> DbResult<()> {
     })
 }
 
+/// Whether an entry is gone with the directory of its folder, which keeps it while it is missing, or is still to be made in one that is back.
+fn went_with_folder(db: &Db, paths: &LibraryPaths, p: &Placement) -> DbResult<bool> {
+    let Some(folder) = p.folder_id else { return Ok(false) };
+    let (dir, missing, queued): (Option<String>, bool, bool) = db
+        .conn
+        .query_row("SELECT dir, dir_missing, EXISTS(SELECT 1 FROM store_dirty WHERE asset_id = ?) FROM folders WHERE id = ?", [p.asset_id, folder], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+        .map_err(|e| e.to_string())?;
+    Ok(missing || queued || dir.is_some_and(|d| is_absent(std::fs::symlink_metadata(store::abs(paths, &d)).as_ref().err())))
+}
+
 fn is_member(db: &Db, asset: AssetId) -> bool {
     db.conn.query_row("SELECT part_of IS NOT NULL FROM assets WHERE id = ?", [asset], |r| r.get(0)).unwrap_or(false)
 }
@@ -448,6 +611,7 @@ fn member_moved(db: &mut Db, p: &Placement, rel: &str, d: &OnDisk) -> DbResult<(
     })
 }
 
+#[derive(Clone)]
 struct AssetSnap {
     rel_path: String,
     size: i64,
@@ -518,6 +682,21 @@ fn follow_files(db: &mut Db, paths: &LibraryPaths, root: i64, mut known: Vec<Pla
             continue;
         }
         let others_here = !db.in_store(p.asset_id) || db.placements_of(p.asset_id)?.into_iter().any(|o| o.id != p.id && store::abs(paths, &o.rel_path).exists());
+        if others_here && !in_trash(&p.rel_path) {
+            if went_with_folder(db, paths, &p)? {
+                let own: String = db.conn.query_row("SELECT rel_path FROM assets WHERE id = ?", [p.asset_id], |r| r.get(0)).map_err(|e| e.to_string())?;
+                if let Some(o) = db.placements_of(p.asset_id)?.into_iter().find(|o| own == p.rel_path && store::abs(paths, &o.rel_path).exists()) {
+                    db.lean_on(p.asset_id, &o.rel_path)?;
+                    out.changed.push(p.asset_id);
+                }
+                continue;
+            }
+            // files go before their directory does
+            if filesystem::stat(&store::abs(paths, parent_of(&p.rel_path))).ok().and_then(|st| st.mtime).is_some_and(|m| now - m < SETTLE_MS) {
+                out.unsettled.push(at);
+                continue;
+            }
+        }
         if others_here && is_member(db, p.asset_id) {
             // a grouped file's entry: forgotten, and made again beside its item's by the next pass
             db.tx(|db| {
@@ -646,6 +825,13 @@ fn follow_content_with(db: &mut Db, paths: &LibraryPaths, asset: AssetId, a: &As
         }
         return Ok(false);
     }
+    // its own file is gone with a missing folder, and another one is back
+    let back = here.first().filter(|_| !disk.contains_key(&a.rel_path) && is_absent(std::fs::symlink_metadata(store::abs(paths, &a.rel_path)).as_ref().err()));
+    let leaning = back.map(|p| AssetSnap { rel_path: p.rel_path.clone(), ..a.clone() });
+    if let Some(to) = &leaning {
+        db.lean_on(asset, &to.rel_path)?;
+    }
+    let a = leaning.as_ref().unwrap_or(a);
     if !entries.links() {
         if let Some(changed) = follow_copies(db, paths, asset, a, &here, disk, entries)? {
             return Ok(changed);

@@ -167,6 +167,8 @@ declare namespace Curio {
     icon: string | null;
     /** Tags its new items get. */
     autoTags: string[];
+    /** Its directory in the library's files was deleted outside Curio. */
+    missing: boolean;
   }
 
   interface SmartFolder {

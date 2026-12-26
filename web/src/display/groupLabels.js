@@ -54,14 +54,12 @@ export function sectionTitle(sec) {
   }
 }
 
-/** Direct child subfolders of the displayed scope (Curio folder or indexed Location directory). */
+/** Direct child subfolders of the displayed scope (Curio folder or indexed Location directory), or the folders missing with everything in them. */
 export function scopeSubs(scope = S.resultsScope) {
   if (!scope) return []
-  if (scope.kind === 'folder') {
-    return S.sidebar.folders
-      .filter((f) => f.parent_id === scope.id)
-      .map((f) => ({ key: 'f:' + f.id, kind: 'folder', id: f.id, parentId: f.parent_id, name: f.name, count: f.count, color: f.color, icon: f.icon, createdAt: f.created_at, coverVer: f.cover_ver || 0, drop: 'folder:' + f.id }))
-  }
+  const cards = (shown) => S.sidebar.folders.filter(shown).map((f) => ({ key: 'f:' + f.id, kind: 'folder', id: f.id, parentId: f.parent_id, name: f.name, count: f.count, color: f.color, icon: f.icon, createdAt: f.created_at, coverVer: f.cover_ver || 0, missing: f.missing, drop: 'folder:' + f.id }))
+  if (scope.kind === 'folder') return cards((f) => f.parent_id === scope.id)
+  if (scope.kind === 'missing') return cards((f) => f.missing && !S.sidebar.folders.find((p) => p.id === f.parent_id)?.missing)
   if (scope.kind === 'root' || scope.kind === 'rootdir') {
     return directRootDirs(scope.id, scope.kind === 'rootdir' ? scope.path || '' : '').map((d) => ({
       key: 'd:' + scope.id + ':' + d.path,
@@ -208,6 +206,8 @@ export function subfolderMenuItems(subs) {
   const f = S.sidebar.folders.find((x) => x.id === sub.id)
   if (!f) return []
   return [
+    { label: t('sidebar.menu.recreateFolder'), icon: 'folder-plus', visible: !!f.missing, command: () => edit.folder('make_dir', { id: f.id }) },
+    { separator: true, visible: !!f.missing },
     { label: t('sidebar.menu.rename'), icon: 'cursor-text', shortcut: 'F2', command: () => renameSubfolder(sub) },
     { label: t('sidebar.menu.autoTag'), icon: 'tag', shortcut: shortcutLabel(S.ui.keys, 'folder.defaultTags'), command: () => (S.dialogs.autoTag = { id: f.id, name: f.name, tags: [...(f.auto_tags || [])] }) },
     { label: t('sidebar.menu.moveTo'), icon: 'corner-up-right', command: () => moveFoldersTo([f.id]) },

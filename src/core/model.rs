@@ -289,6 +289,8 @@ pub struct Folder {
     pub auto_tags: Vec<String>,
     pub created_at: i64,
     pub cover_ver: i64,
+    /// its directory in the library's files was deleted outside Curio
+    pub missing: bool,
 }
 
 #[derive(Clone, Debug, Serialize)]

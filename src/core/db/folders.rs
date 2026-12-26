@@ -369,11 +369,11 @@ impl Db {
     pub fn folders(&self) -> DbResult<Vec<Folder>> {
         let mut st = self
             .conn
-            .prepare("SELECT f.id, uid_text(f.uid), f.parent_id, f.name, f.color, f.sort_order, f.icon, f.auto_tags, f.created_at, f.cover_ver FROM folders f ORDER BY f.sort_order, f.name COLLATE NOCASE")
+            .prepare("SELECT f.id, uid_text(f.uid), f.parent_id, f.name, f.color, f.sort_order, f.icon, f.auto_tags, f.created_at, f.cover_ver, f.dir_missing FROM folders f ORDER BY f.sort_order, f.name COLLATE NOCASE")
             .map_err(e)?;
         let rows = st
             .query_map([], |r| {
-                Ok(Folder { id: r.get(0)?, uid: r.get(1)?, parent_id: r.get(2)?, name: r.get(3)?, color: r.get(4)?, sort_order: r.get(5)?, count: 0, icon: r.get(6)?, auto_tags: r.get::<_, Option<String>>(7)?.and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default(), created_at: r.get(8)?, cover_ver: r.get::<_, i64>(9)?.max(0) })
+                Ok(Folder { id: r.get(0)?, uid: r.get(1)?, parent_id: r.get(2)?, name: r.get(3)?, color: r.get(4)?, sort_order: r.get(5)?, count: 0, icon: r.get(6)?, auto_tags: r.get::<_, Option<String>>(7)?.and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default(), created_at: r.get(8)?, cover_ver: r.get::<_, i64>(9)?.max(0), missing: r.get(10)? })
             })
             .map_err(e)?;
         let mut folders: Vec<Folder> = rows.filter_map(|r| r.ok()).collect();
@@ -658,11 +658,11 @@ impl Db {
     pub fn asset_folders(&self, id: AssetId) -> DbResult<Vec<Folder>> {
         let mut st = self
             .conn
-            .prepare("SELECT f.id, uid_text(f.uid), f.parent_id, f.name, f.color, f.sort_order, f.icon, f.cover_ver FROM asset_folders x JOIN folders f ON f.id = x.folder_id WHERE x.asset_id = ?")
+            .prepare("SELECT f.id, uid_text(f.uid), f.parent_id, f.name, f.color, f.sort_order, f.icon, f.cover_ver, f.dir_missing FROM asset_folders x JOIN folders f ON f.id = x.folder_id WHERE x.asset_id = ?")
             .map_err(e)?;
         let rows = st
             .query_map([id], |r| {
-                Ok(Folder { id: r.get(0)?, uid: r.get(1)?, parent_id: r.get(2)?, name: r.get(3)?, color: r.get(4)?, sort_order: r.get(5)?, count: 0, icon: r.get(6)?, auto_tags: vec![], created_at: 0, cover_ver: r.get::<_, i64>(7)?.max(0) })
+                Ok(Folder { id: r.get(0)?, uid: r.get(1)?, parent_id: r.get(2)?, name: r.get(3)?, color: r.get(4)?, sort_order: r.get(5)?, count: 0, icon: r.get(6)?, auto_tags: vec![], created_at: 0, cover_ver: r.get::<_, i64>(7)?.max(0), missing: r.get(8)? })
             })
             .map_err(e)?;
         Ok(rows.filter_map(|r| r.ok()).collect())
@@ -672,11 +672,11 @@ impl Db {
         let mut out: HashMap<AssetId, Vec<Folder>> = HashMap::new();
         for chunk in ids.chunks(900) {
             let ph = vec!["?"; chunk.len()].join(",");
-            let sql = format!("SELECT x.asset_id, f.id, uid_text(f.uid), f.parent_id, f.name, f.color, f.sort_order, f.icon, f.cover_ver FROM asset_folders x JOIN folders f ON f.id = x.folder_id WHERE x.asset_id IN ({ph})");
+            let sql = format!("SELECT x.asset_id, f.id, uid_text(f.uid), f.parent_id, f.name, f.color, f.sort_order, f.icon, f.cover_ver, f.dir_missing FROM asset_folders x JOIN folders f ON f.id = x.folder_id WHERE x.asset_id IN ({ph})");
             let mut st = self.conn.prepare(&sql).map_err(e)?;
             let rows = st
                 .query_map(rusqlite::params_from_iter(chunk.iter()), |r| {
-                    Ok((r.get::<_, AssetId>(0)?, Folder { id: r.get(1)?, uid: r.get(2)?, parent_id: r.get(3)?, name: r.get(4)?, color: r.get(5)?, sort_order: r.get(6)?, count: 0, icon: r.get(7)?, auto_tags: vec![], created_at: 0, cover_ver: r.get::<_, i64>(8)?.max(0) }))
+                    Ok((r.get::<_, AssetId>(0)?, Folder { id: r.get(1)?, uid: r.get(2)?, parent_id: r.get(3)?, name: r.get(4)?, color: r.get(5)?, sort_order: r.get(6)?, count: 0, icon: r.get(7)?, auto_tags: vec![], created_at: 0, cover_ver: r.get::<_, i64>(8)?.max(0), missing: r.get(9)? }))
                 })
                 .map_err(e)?;
             for (aid, f) in rows.flatten() {

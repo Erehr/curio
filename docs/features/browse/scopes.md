@@ -20,7 +20,7 @@ Built-in views sit at the top of the **Library** sidebar with live asset counts:
 
 ## Missing & Trash
 
-- **Missing & offline**: Collects assets whose files are unreachable. It separates **Storage offline** (an unplugged drive or disconnected share) from **Missing** (the drive is online, but the file moved or disappeared outside Curio). See [Recover files and library data](../help/storage.md).
+- **Missing & offline**: Collects assets whose files are unreachable. It separates **Storage offline** (an unplugged drive or disconnected share) from **Missing** (the drive is online, but the file moved or disappeared outside Curio). Folders whose directory was deleted outside Curio are listed there too. See [Recover files and library data](../help/storage.md).
 - **Trash**: Lists trashed assets and folder entries to **Restore** them or remove them permanently with **Empty trash**. See [File operations and trash](../organize/file-actions.md).
 
 ## Trees & tags

@@ -92,7 +92,7 @@ fn renew(db: &mut Db, paths: &LibraryPaths, asset: AssetId, src: &Path, p: &Plac
     Ok(())
 }
 
-/// Placements follow the item's folders and the trash. `own` is a library item's own path; such an item keeps one file in the trash when trashed whole, and an item with no file on disk is left as it is. An item indexed in place has a link per folder and per folder entry in the trash, none otherwise, and waits while its location file is missing. With `Entries::Own` no entry is made beside those there are. Placements whose file is gone are forgotten.
+/// Placements follow the item's folders and the trash. `own` is a library item's own path; such an item keeps one file in the trash when trashed whole, and an item with no file on disk is left as it is. An item indexed in place has a link per folder and per folder entry in the trash, none otherwise, and waits while its location file is missing. With `Entries::Own` no entry is made beside those there are. Placements whose file is gone are forgotten, but those of a missing folder wait for it, and no other is made there.
 #[allow(clippy::too_many_arguments)]
 fn follow_folders(db: &mut Db, paths: &LibraryPaths, asset: AssetId, deleted: bool, name: String, own: Option<&str>, entries: Entries, style: SuffixStyle) -> DbResult<bool> {
     if let Some(rel) = own {
@@ -112,6 +112,19 @@ fn follow_folders(db: &mut Db, paths: &LibraryPaths, asset: AssetId, deleted: bo
     if own.is_some() && here.is_empty() {
         return Ok(false);
     }
+    let mut want: Vec<Option<i64>> = {
+        let mut st = db.conn.prepare_cached("SELECT folder_id FROM asset_folders WHERE asset_id = ? ORDER BY folder_id").map_err(|e| e.to_string())?;
+        let q = st.query_map([asset], |r| r.get::<_, i64>(0)).map_err(|e| e.to_string())?;
+        q.filter_map(|r| r.ok()).map(Some).collect()
+    };
+    let mut away: HashSet<Option<i64>> = gone.iter().filter(|p| !deleted && want.contains(&p.folder_id) && db.is_away(p)).map(|p| p.folder_id).collect();
+    // an item left in missing folders alone keeps its file in one of them, which is back with it
+    if let Some(f) = want.first().filter(|_| own.is_some() && want.iter().all(|f| away.contains(f))) {
+        away.remove(f);
+    }
+    want.retain(|f| !away.contains(f));
+    gone.retain(|p| !away.contains(&p.folder_id));
+    lean_on_one(db, asset, own, &here)?;
     for p in &gone {
         db.remove_placement(p.id)?;
     }
@@ -134,11 +147,6 @@ fn follow_folders(db: &mut Db, paths: &LibraryPaths, asset: AssetId, deleted: bo
         }
         return Ok(moved);
     }
-    let mut want: Vec<Option<i64>> = {
-        let mut st = db.conn.prepare_cached("SELECT folder_id FROM asset_folders WHERE asset_id = ? ORDER BY folder_id").map_err(|e| e.to_string())?;
-        let q = st.query_map([asset], |r| r.get::<_, i64>(0)).map_err(|e| e.to_string())?;
-        q.filter_map(|r| r.ok()).map(Some).collect()
-    };
     if want.is_empty() && own.is_some() {
         want.push(None);
     }
@@ -231,10 +239,17 @@ fn follow_folders(db: &mut Db, paths: &LibraryPaths, asset: AssetId, deleted: bo
     Ok(moved)
 }
 
-/// Where a grouped file's entries belong: one beside each entry of its item, named after it (its item's stem and the file's suffix, or its own name without one).
-fn member_entries(db: &Db, member_name_now: &str, item: AssetId, suffix: Option<&str>) -> DbResult<Vec<(Option<i64>, String)>> {
-    Ok(db
-        .placements_of(item)?
+/// A library item's own path is one of its entries that are `here`.
+fn lean_on_one(db: &Db, asset: AssetId, own: Option<&str>, here: &[Placement]) -> DbResult<()> {
+    match here.first().filter(|_| own.is_some_and(|rel| !here.iter().any(|p| p.rel_path == rel))) {
+        Some(p) => db.lean_on(asset, &p.rel_path),
+        None => Ok(()),
+    }
+}
+
+/// Where a grouped file's entries belong: one beside each of its item's, `beside`, named after it (its item's stem and the file's suffix, or its own name without one).
+fn member_entries(beside: Vec<Placement>, member_name_now: &str, suffix: Option<&str>) -> Vec<(Option<i64>, String)> {
+    beside
         .into_iter()
         .map(|ip| {
             let name = match suffix {
@@ -243,7 +258,7 @@ fn member_entries(db: &Db, member_name_now: &str, item: AssetId, suffix: Option<
             };
             (ip.folder_id, join(parent_of(&ip.rel_path), &name))
         })
-        .collect())
+        .collect()
 }
 
 /// A grouped file's entries follow its item's: one beside each, named after it. A name taken by a file outside the group gives the item's entry there a free number, and this file follows on the next pass. A copied file keeps its own file until its item has an entry; one indexed in place waits while its location file is missing.
@@ -266,6 +281,8 @@ fn follow_item(db: &mut Db, paths: &LibraryPaths, member: AssetId, item: AssetId
     if own.is_some() && here.is_empty() {
         return Ok(false);
     }
+    gone.retain(|p| !db.is_away(p));
+    lean_on_one(db, member, own, &here)?;
     for p in &gone {
         db.remove_placement(p.id)?;
     }
@@ -282,7 +299,9 @@ fn follow_item(db: &mut Db, paths: &LibraryPaths, member: AssetId, item: AssetId
             }
         }
     }
-    let want = member_entries(db, &m.name, item, suffix)?;
+    // those that are gone with their folder wait for it
+    let beside = db.placements_of(item)?.into_iter().filter(|ip| !db.is_away(ip) || exists(&abs(paths, &ip.rel_path))).collect();
+    let want = member_entries(beside, &m.name, suffix);
     if want.is_empty() && own.is_some() {
         return Ok(moved);
     }
@@ -367,7 +386,7 @@ pub fn mark_members_inconsistent(db: &Db, entries: Entries) -> DbResult<usize> {
     };
     let mut off = vec![];
     for (member, item, suffix, name) in rows {
-        let mut want: Vec<(Option<i64>, String)> = member_entries(db, &name, item, suffix.as_deref())?.into_iter().map(|(f, r)| (f, fold_path(&r))).collect();
+        let mut want: Vec<(Option<i64>, String)> = member_entries(db.placements_of(item)?, &name, suffix.as_deref()).into_iter().map(|(f, r)| (f, fold_path(&r))).collect();
         let mut have: Vec<(Option<i64>, String)> = db.placements_of(member)?.into_iter().map(|p| (p.folder_id, fold_path(&p.rel_path))).collect();
         want.sort();
         have.sort();

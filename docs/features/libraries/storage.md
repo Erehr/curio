@@ -114,9 +114,9 @@ As a safety net, Curio watches `<library>.curio/files/` while the library is ope
 | Rename a managed file | Renames the asset in Curio (matched by filesystem file identity) |
 | Move a managed file into another folder's directory | Moves the asset to that library folder |
 | Move a managed file into a brand-new directory | Creates a matching library folder and moves the asset into it |
-| Rename or move a folder's directory with files in it | Renames or moves the matching library folder and its subfolders |
-| Delete a folder's directory | Keeps the library folder and marks assets with no other file **Missing** |
-| Create, rename or delete an empty directory | Not followed. The directories of library folders are made again |
+| Create an empty directory | Creates a matching library folder once the directory stops changing (`2` seconds) |
+| Rename or move a folder's directory | Renames or moves the matching library folder and its subfolders |
+| Delete a folder's directory | Marks the library folder and its subfolders as missing, and assets with no other file as **Missing**. Restoring the directory brings them back |
 | Delete one hard link of a multi-folder asset | Removes the asset from that folder only |
 | Delete the last file of a managed asset | Marks the asset **Missing** while keeping tags, notes and folders; restoring it from the Recycle Bin or Trash reconnects it automatically |
 | Add a hard link by hand | Not linked to the asset. **Add to folders** in Curio puts an asset in another folder |
@@ -124,6 +124,8 @@ As a safety net, Curio watches `<library>.curio/files/` while the library is ope
 | External editor saves by replacing one hard link | Detects the replacement, updates the asset's other folders to link to the new file and sends the old version to the Recycle Bin or Trash |
 | Rename, move or delete a grouped companion file | Restores the companion beside its primary asset, or marks it missing if it was the last copy |
 | Edit or rename a link of a linked-in-place asset | Renaming reverts to the asset's name; deleting removes it from that folder only; replacing writes back to the location file (or reverts if the location is set to **Read**) |
+
+A missing folder has a warning icon in the sidebar and is listed under **Missing & offline**. Right-click it and choose **Recreate folder** to make an empty directory for it, or **Remove folder** to remove it from the library.
 
 !!! note "Nothing extra is written into `files/`"
     Curio reserves `files/` for assets. Names inside `files/` starting with a dot (`.`) are reserved for Curio (such as `.trash/`), so user folders cannot start with a dot. Loaded external subtitles are shown without being saved beside copied videos, and **Sidecars beside files** skips managed assets. If a crash leaves stray files in `files/` that belong to no asset, Curio reports them under **Settings › Storage › Files** with **Add back to library** and **Send to Recycle Bin**.

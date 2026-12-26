@@ -264,7 +264,7 @@ pub fn plan_folder_dirs(db: &Db, paths: &LibraryPaths) -> DbResult<Vec<(i64, Str
     Ok(out)
 }
 
-/// Move every folder's directory to where `plan_folder_dirs` puts it, parents first, and make the ones not on disk yet. Returns the moves that failed; they are tried again on the next pass.
+/// Move every folder's directory to where `plan_folder_dirs` puts it, parents first, and make the ones not on disk yet, except those deleted outside Curio. Returns the moves that failed; they are tried again on the next pass.
 pub fn sync_folders(db: &mut Db, paths: &LibraryPaths) -> DbResult<Vec<String>> {
     let mut problems = vec![];
     let mut todo = plan_folder_dirs(db, paths)?;
@@ -274,7 +274,7 @@ pub fn sync_folders(db: &mut Db, paths: &LibraryPaths) -> DbResult<Vec<String>> 
         let mut waiting = vec![];
         for (id, want) in todo {
             // deleted meanwhile
-            let Some(cur) = db.conn.query_row("SELECT dir FROM folders WHERE id = ?", [id], |r| r.get::<_, Option<String>>(0)).optional().map_err(|e| e.to_string())? else { continue };
+            let Some((cur, missing)) = db.conn.query_row("SELECT dir, dir_missing FROM folders WHERE id = ?", [id], |r| Ok((r.get::<_, Option<String>>(0)?, r.get::<_, bool>(1)?))).optional().map_err(|e| e.to_string())? else { continue };
             match cur {
                 None => {
                     db.conn.execute("UPDATE folders SET dir = ? WHERE id = ?", rusqlite::params![want, id]).map_err(|e| e.to_string())?;
@@ -294,6 +294,9 @@ pub fn sync_folders(db: &mut Db, paths: &LibraryPaths) -> DbResult<Vec<String>> 
                     db.move_placement_dir(&c, &want)?;
                     db.move_folder_dirs(&c, &want)
                 })?,
+            }
+            if missing {
+                continue;
             }
             // with the library's drive away its folders would be made again where the drive belongs
             if !exists(&paths.root) {
