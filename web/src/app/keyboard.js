@@ -16,7 +16,7 @@ import { startNewFolder, deleteSide, setAllFoldersOpen, stepSidebar, jumpSidebar
 import { actionFor, typingAllowed, comboOf, normalise, FROM_PAGE, fromWriter } from './shortcuts.js'
 import { runUserAction } from '../actions/actions.js'
 import { pluginActionFor, runPluginAction, viewerKeyFor } from '../plugins/pluginActions.js'
-import { AUDIO_SPEEDS, VIDEO_SPEEDS, VOLUME_STEP, copyFrame, saveFrame, skipSeconds, stepVolume } from '../formats/playerState.js'
+import { AUDIO_SPEEDS, VIDEO_SPEEDS, VOLUME_STEP, copyFrame, openMedia, saveFrame, skipSeconds, stepVolume } from '../formats/playerState.js'
 import { fit, flip, nextTextMode, rotate, scrollText, toggleText, viewerMounted, zoomStep } from '../viewer/viewerControls.js'
 import { openViewerSearch, viewerSearch } from '../viewer/viewerSearch.js'
 import { clampSize } from '../display/cardSize.js'
@@ -33,7 +33,6 @@ const RATED_NOTICE_MS = 1000
 let grid = () => null
 
 // What the player's shortcuts do.
-const openMedia = () => document.querySelector('.viewer video, .viewer audio')
 function runPlayerAction(id, m) {
   const speeds = m.tagName === 'AUDIO' ? AUDIO_SPEEDS : VIDEO_SPEEDS
   const step = skipSeconds(m.duration)

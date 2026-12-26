@@ -13,7 +13,7 @@ import { edit } from './edits.js'
 import { setScope, filterByTag, filterByFolder } from './navigation.js'
 import { ensureItems, requestSearch } from './results.js'
 import { run, toast } from '../app/notify.js'
-import { openItem, exportFiles } from './lifecycle.js'
+import { openItem, openLink, exportFiles } from './lifecycle.js'
 import { loadDetail } from './selection.js'
 import { call, errorText } from '../platform/ipc.js'
 import { copyText } from '../platform/clipboard.js'
@@ -299,7 +299,6 @@ function resizePreview(e) {
   window.addEventListener('pointerup', up)
   window.addEventListener('pointercancel', up)
 }
-const openUrl = (u) => call('open_url', { url: u })
 // copied into the library, or linked where it is (and what Curio may do there)
 const storage = computed(() => {
   const r = S.sidebar.roots.find((x) => x.id === a.value?.root_id)
@@ -349,7 +348,7 @@ const partTip = (p) => (p.status === 'Ok' ? p.name : p.status === 'Offline' ? t(
 
       <InputGroup v-else-if="type === 'w.url'">
         <InputText v-model="url" class="field" :placeholder="sum && sum.url == null ? $t('inspector.urlsDiffer') : 'http://'" @blur="saveUrl" @keydown.enter="$event.target.blur()" />
-        <InputGroupAddon v-if="(sum ? sum.url : a.source_url)"><button class="addon-btn" v-tooltip.bottom="$t('inspector.openUrl')" :aria-label="$t('inspector.openUrl')" @click="openUrl(sum ? sum.url : a.source_url)"><AppIcon name="external-link" :size="16" /></button></InputGroupAddon>
+        <InputGroupAddon v-if="(sum ? sum.url : a.source_url)"><button class="addon-btn" v-tooltip.bottom="$t('inspector.openUrl')" :aria-label="$t('inspector.openUrl')" @click="openLink(sum ? sum.url : a.source_url)"><AppIcon name="external-link" :size="16" /></button></InputGroupAddon>
       </InputGroup>
 
       <template v-else-if="type === 'w.tags'">

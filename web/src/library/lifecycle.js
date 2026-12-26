@@ -6,14 +6,19 @@ import { allFiles } from './phoneStorage.js'
 import { S, sameLibrary } from '../app/state.js'
 import { t } from '../shared/i18n.js'
 import { closeToast, toast, run } from '../app/notify.js'
+import { openMedia } from '../formats/playerState.js'
 import { remember } from './edits.js'
 import { carryHere } from './transfers.js'
 import { addFiles, askClash } from './uploads.js'
 import { flushUi } from '../app/preferences.js'
 import { afterOpen } from '../app/boot.js'
 
+/** Another program comes in front of the window: what plays in the viewer pauses. */
+const pausePlayer = () => openMedia()?.pause()
+
 /** Opens an item in the app the system has for it, or with `reveal` shows it in the file manager. */
 export async function openItem(id, how = 'open') {
+  if (how === 'open') pausePlayer()
   try {
     if (!android) return await call('open_item', { id, how })
     const url = how === 'open' && (await webLink(id))
@@ -23,6 +28,12 @@ export async function openItem(id, how = 'open') {
   } catch (e) {
     toast(errorText(e), 'error')
   }
+}
+
+/** Opens a link of an item in the browser. */
+export function openLink(url) {
+  pausePlayer()
+  return call('open_url', { url })
 }
 
 /** The address of a web link; null for any other item. */

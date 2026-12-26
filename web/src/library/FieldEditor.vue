@@ -8,8 +8,8 @@ import InputGroupAddon from 'openvue/inputgroupaddon'
 import Textarea from 'openvue/textarea'
 import { S } from '../app/state.js'
 import { edit } from './edits.js'
+import { openLink } from './lifecycle.js'
 import { toast } from '../app/notify.js'
-import { call } from '../platform/ipc.js'
 import { copyText } from '../platform/clipboard.js'
 import { filterByField } from './navigation.js'
 import { fieldFitsAsset, filterKindOf, formatFieldText, groupFields, indexedFields } from '../filters/query.js'
@@ -104,7 +104,7 @@ const copy = (s = current.value) => {
   copyText(s).catch(() => {})
   toast(t('inspector.copied'), 'info', 750)
 }
-const openUrl = (u) => u && call('open_url', { url: u })
+const openUrl = (u) => u && openLink(u)
 const linkHref = (raw) => {
   const tpl = f.value?.link
   if (!tpl || !/^https?:\/\//i.test(tpl) || !tpl.includes('{value}') || !raw) return ''

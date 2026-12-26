@@ -18,6 +18,9 @@ export const P = reactive({
   goOn: false,
 })
 
+/** The video or song in the viewer. */
+export const openMedia = () => document.querySelector('.viewer video, .viewer audio')
+
 export function resetPlayer() {
   P.loopIn = 0
   P.loopOut = 1
