@@ -259,8 +259,12 @@ export function scopedSearch(text) {
   return groups.join(' AND ')
 }
 
+/** Whether the page of a View plugin that lists items is on show, whose filters are for the list to come. */
+export const listsLater = () => S.view.startsWith('view:') && S.contrib.views?.find((v) => `view:${v.plugin}/${v.id}` === S.view)?.order != null
+
 export function fullQuery(except = null) {
-  const u = scopedSearch(S.search.trim())
+  // a View plugin's list has a search of its own
+  const u = S.scope.kind === 'listed' || listsLater() ? '' : scopedSearch(S.search.trim())
   const f = filterQuery(except)
   if (u && f) return `(${u}) AND ${f}`
   return u || f

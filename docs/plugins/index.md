@@ -91,7 +91,7 @@ Inside any plugin page or program, `Curio.connect()` connects automatically with
 - `plugin.state.*`, `plugin.itemState.*`, `plugin.cache.*`, `plugin.settings.*`, `plugin.log`, `plugin.close`
 - `item.fileUrl`, `item.previewUrl`, `item.writeUrl`, `archive.entryUrl`
 - `viewer.setTools`, `ui.choose`, `ui.popover`, `process.run`, `job.start` / `update` / `finish` / `cancel`, `download.progress` / `expand` / `request` / `fetch` / `file` / `finish`
-- Page-local lifecycle and interaction hooks (`plugin.run`, `plugin.item`, `plugin.selection`, `plugin.drop`, `plugin.tool`, `plugin.thumbnail`, `plugin.extract`, `plugin.download`, `plugin.downloadCancel`; see [Page-local hooks](hooks/lifecycle.md)).
+- Page-local lifecycle and interaction hooks (`plugin.run`, `plugin.item`, `plugin.selection`, `plugin.search`, `plugin.drop`, `plugin.tool`, `plugin.thumbnail`, `plugin.extract`, `plugin.download`, `plugin.downloadCancel`; see [Page-local hooks](hooks/lifecycle.md)).
 
 Pages also run on the phones, tablets and other computers that open the library, with some differences. See [Other devices](pages/runtime.md#other-devices).
 

@@ -132,25 +132,29 @@ export function resetFolderView() {
   saveUi()
 }
 
+/** Spectrum orders by colour, which a View plugin's list in an order of its own can't follow: it shows as Masonry there, and the setting stays. */
+const layoutFor = (k, v, listed) => (k === 'layout' && v === 'spectrum' && listed ? 'masonry' : v)
+
 // what L() reads and writes: the arrangement keys go to the layout of the shape on show, a scope's own view settings to that scope, the rest to the view every layout shares
 const routed = new WeakMap()
 export const L = () => {
   const d = S.ui.display
   let r = routed.get(d)
   if (!r) {
-    r = new Proxy(d, {
-      get: (t, k, rec) => {
-        if (isArrangeKey(k)) return arrangement(currentAspect())[k]
-        if (k === 'size' && S.phone) return S.ui.phoneSize
-        if (FOLDER_VIEW_SET.has(k)) {
-          const own = ownViews()
-          if (own) {
-            for (const key of scopeChain()) if (own[key]?.[k] !== undefined) return own[key][k]
-            if (own[LIB_VIEW_KEY]?.[k] !== undefined) return own[LIB_VIEW_KEY][k]
-          }
+    const kept = (k) => {
+      if (isArrangeKey(k)) return arrangement(currentAspect())[k]
+      if (k === 'size' && S.phone) return S.ui.phoneSize
+      if (FOLDER_VIEW_SET.has(k)) {
+        const own = ownViews()
+        if (own) {
+          for (const key of scopeChain()) if (own[key]?.[k] !== undefined) return own[key][k]
+          if (own[LIB_VIEW_KEY]?.[k] !== undefined) return own[LIB_VIEW_KEY][k]
         }
-        return Reflect.get(t, k, rec)
-      },
+      }
+      return d[k]
+    }
+    r = new Proxy(d, {
+      get: (_t, k) => layoutFor(k, kept(k), S.view.startsWith('view:') || S.scope.kind === 'listed'),
       set: (t, k, v) => {
         if (isArrangeKey(k)) arrangement(currentAspect())[k] = v
         else if (k === 'size' && S.phone) S.ui.phoneSize = v
@@ -159,7 +163,7 @@ export const L = () => {
           const chain = scopeChain()
           const slot = chain[0] ?? LIB_VIEW_KEY
           const lib = (S.ui.folderViews ||= {})[S.startup.current] ||= {}
-          if (!lib[slot]) lib[slot] = Object.fromEntries(FOLDER_VIEW_KEYS.filter((key) => r[key] !== undefined).map((key) => [key, JSON.parse(JSON.stringify(r[key]))]))
+          if (!lib[slot]) lib[slot] = Object.fromEntries(FOLDER_VIEW_KEYS.filter((key) => kept(key) !== undefined).map((key) => [key, JSON.parse(JSON.stringify(kept(key)))]))
           lib[slot][k] = v
           // mirror to display when Per-library layout is on so the library's layout.json stays current
           if (!chain.length && S.ui.layoutPerLibrary) t[k] = v
@@ -180,16 +184,17 @@ export const shownL = () => {
   if (!r) {
     r = new Proxy(d, {
       get: (t, k, rec) => {
+        const listed = (S.resultsScope || S.scope).kind === 'listed'
         if (isArrangeKey(k)) return arrangement(currentAspect())[k]
         if (k === 'size' && S.phone) return S.ui.phoneSize
         if (FOLDER_VIEW_SET.has(k)) {
           const own = ownViews()
           if (own) {
-            for (const key of scopeChain(S.resultsScope || S.scope)) if (own[key]?.[k] !== undefined) return own[key][k]
-            if (own[LIB_VIEW_KEY]?.[k] !== undefined) return own[LIB_VIEW_KEY][k]
+            for (const key of scopeChain(S.resultsScope || S.scope)) if (own[key]?.[k] !== undefined) return layoutFor(k, own[key][k], listed)
+            if (own[LIB_VIEW_KEY]?.[k] !== undefined) return layoutFor(k, own[LIB_VIEW_KEY][k], listed)
           }
         }
-        return Reflect.get(t, k, rec)
+        return layoutFor(k, Reflect.get(t, k, rec), listed)
       },
       set: (_t, k, v) => {
         L()[k] = v

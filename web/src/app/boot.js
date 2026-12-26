@@ -121,6 +121,8 @@ async function runAfterOpen() {
   S.tagFocus = null
   S.tagTitle = ''
   S.tagSearch = ''
+  S.viewSearch = {}
+  S.viewLists = {}
   S.sideKey = null
   S.sideFocus = false
   S.sideFilter = ''

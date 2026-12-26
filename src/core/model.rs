@@ -720,6 +720,8 @@ pub enum Scope {
     /// Several sidebar folders selected together.
     Folders(Vec<i64>),
     Roots(Vec<i64>),
+    /// Items a plugin's view listed, in that order.
+    Listed(Vec<i64>),
 }
 
 /// A file action recorded in `file_ops` before it starts.

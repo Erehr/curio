@@ -6,7 +6,7 @@ import { tagColor } from '../tags/tags.js'
 import { smartOpen, rootOpen, folderOpen, S } from '../app/state.js'
 import { openPrefs, saveUi } from '../app/preferences.js'
 import { L, cycleLibrary, togglePhoneRail } from '../layout/arrangement.js'
-import { setScope, filterByTag } from '../library/navigation.js'
+import { setScope, filterByTag, showView, shownView } from '../library/navigation.js'
 import { keepEntry } from '../library/offline.js'
 import { autoTransferEntry } from '../library/autoTransfer.js'
 import { edit, isFavorite, toggleFavorite, reorderFavorites } from '../library/edits.js'
@@ -98,12 +98,13 @@ const qItem = computed(() => {
 function clickQuick(item, fromPanel = false) {
   if (fromPanel) focusSide('quick:' + item.kind)
   S.sideSel = { kind: null, ids: [], anchor: null }
-  if (item.kind === 'tags' || item.pluginView) {
+  if (item.pluginView) showView(item.kind)
+  else if (item.kind === 'tags') {
     S.view = item.kind
     S.viewer = null
   } else setScope(item.kind)
 }
-const isActive = (item) => (item.kind === 'tags' || item.pluginView ? S.view === item.kind : S.view === 'grid' && S.scope.kind === item.kind)
+const isActive = (item) => (item.pluginView ? shownView() === item.kind : item.kind === 'tags' ? S.view === item.kind : S.view === 'grid' && S.scope.kind === item.kind)
 
 // ---------------------------------------------------------------- menus
 const libName = computed(() => curLib.value.name || (S.startup.current || '').split(/[\\/]/).pop()?.replace(/\.curio$/, '') || t('sidebar.library'))

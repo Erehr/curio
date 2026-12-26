@@ -14,9 +14,9 @@ import { pluginKeys } from './pluginActions.js'
 import { language, t } from '../shared/i18n.js'
 
 /** Events the page showing a frame tells it itself; the rest come from the API. */
-const LOCAL = ['plugin.run', 'plugin.show', 'plugin.hide', 'plugin.beforeExit', 'plugin.item', 'plugin.selection', 'plugin.drop', 'plugin.dragOver', 'plugin.tool', 'plugin.thumbnail', 'plugin.extract', 'plugin.download', 'plugin.downloadCancel', 'plugin.settingsChanged', 'plugin.keys']
+const LOCAL = ['plugin.run', 'plugin.show', 'plugin.hide', 'plugin.beforeExit', 'plugin.item', 'plugin.selection', 'plugin.search', 'plugin.drop', 'plugin.dragOver', 'plugin.tool', 'plugin.thumbnail', 'plugin.extract', 'plugin.download', 'plugin.downloadCancel', 'plugin.settingsChanged', 'plugin.keys']
 /** Told once more to a page that starts listening late: what it was opened for and what it shows. */
-const STICKY = ['plugin.run', 'plugin.item', 'plugin.selection', 'plugin.keys']
+const STICKY = ['plugin.search', 'plugin.run', 'plugin.item', 'plugin.selection', 'plugin.keys']
 /** Kept until the page listens, so none is lost while it loads. */
 const QUEUED = ['plugin.thumbnail', 'plugin.extract', 'plugin.download', 'plugin.downloadCancel']
 /** Operations the page showing the frame answers itself. */
@@ -291,7 +291,7 @@ function endSubs(f) {
 
 /**
  * Lets the page in `iframe` speak for `plugin`. `role` is window, view, widget, viewer, thumbnail or extractor; `onAnswer` hears a thumbnail's or an extractor's answer; `run` is what it was opened for; `visible` whether it can be seen now.
- * Answers a handle: `tell(name, data)` sends it one of the page's own events, `item(data)` what a viewer shows now, `selection(data)` what a widget's window has selected, `run(data)` what it was opened for again, `visible(on)` whether it can be seen, `detach()` ends it.
+ * Answers a handle: `tell(name, data)` sends it one of the page's own events, `item(data)` what a viewer shows now, `selection(data)` what a widget's window has selected, `search(text)` what is typed in the toolbar over a view, `run(data)` what it was opened for again, `visible(on)` whether it can be seen, `detach()` ends it.
  */
 export function attachFrame(iframe, plugin, { role = 'window', run = {}, visible = true, onAnswer = null } = {}) {
   start()
@@ -323,6 +323,10 @@ export function attachFrame(iframe, plugin, { role = 'window', run = {}, visible
     selection: (data) => {
       if (listens(f, 'plugin.selection')) f.told.add('plugin.selection')
       tellLocal(f, 'plugin.selection', plain(data))
+    },
+    search: (text) => {
+      if (listens(f, 'plugin.search')) f.told.add('plugin.search')
+      tellLocal(f, 'plugin.search', { text })
     },
     visible: (on) => {
       if (on === f.visible) return

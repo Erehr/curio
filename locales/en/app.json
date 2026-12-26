@@ -2427,6 +2427,7 @@
       "resetTo": "Reset to {name}",
       "size": "Size",
       "sortBy": "Sort by",
+      "pluginOrder": "Set by plugin",
       "groupBy": "Group by",
       "color": "Color",
       "lightMiddle": "Light in the middle",

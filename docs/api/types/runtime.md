@@ -8,9 +8,9 @@ Snapshot of what a Curio window displays ([`view.get`](../operations/view.md#vie
 
 | Property | Type | Description |
 |---|---|---|
-| `show` | `'all' \| 'favorites' \| 'uncategorized' \| 'untagged' \| 'recent' \| 'random' \| 'trash' \| 'missing' \| 'folder' \| 'smartFolder' \| 'tag' \| 'location' \| 'locationFolder' \| 'folders' \| 'locations'` | Active sidebar scope. |
+| `show` | `'all' \| 'favorites' \| 'uncategorized' \| 'untagged' \| 'recent' \| 'random' \| 'trash' \| 'missing' \| 'folder' \| 'smartFolder' \| 'tag' \| 'location' \| 'locationFolder' \| 'folders' \| 'locations' \| 'listed'` | Active sidebar scope; `listed` for what a plugin's view lists. |
 | `id` | `number \| number[] \| null` | Numeric ID (or array of IDs for multi-selected folders, locations or tags), or `null` for global views. |
-| `path` | `string \| null` | Relative directory path inside a location when `show === 'locationFolder'`. |
+| `path` | `string \| null` | Relative directory path inside a location when `show === 'locationFolder'`, the view (`view:<plugin>/<view>`) when `show === 'listed'`. |
 | `name` | `string` | Human-readable heading of the current view. |
 | `search` | `string` | Current raw text in the search box. |
 | `query` | `string` | Combined effective query from the search box and active Filter bar chips. |

@@ -58,6 +58,32 @@ curio.on('plugin.selection', async ({ data }) => {
 
 ---
 
+## plugin.search {#plugin-search}
+
+<div class="curio-meta">
+  <span class="curio-badge">Delivery: Sticky</span>
+  <span class="curio-badge curio-badge--muted">Roles: view</span>
+  <span class="curio-badge curio-badge--muted">Wildcard: plugin.*</span>
+</div>
+
+Curio sends this event to a `views[]` page that declares [`search`](../manifest/surfaces.md#views-search) whenever the text in the toolbar's search box changes while the view shows. Every keystroke is sent, so wait for a pause before slow work.
+
+**Payload**
+
+| Field | Type | Description |
+|---|---|---|
+| `text` | `string` | The text as typed; empty once cleared. |
+
+```javascript
+let timer = null
+curio.on('plugin.search', ({ data }) => {
+  clearTimeout(timer)
+  timer = setTimeout(() => showMatches(data.text.trim()), 250)
+})
+```
+
+---
+
 ## plugin.drop {#plugin-drop}
 
 <div class="curio-meta">

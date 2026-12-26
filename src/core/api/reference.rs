@@ -236,7 +236,7 @@ interface Location {
 
 /** What a window shows. */
 interface View {
-  show: 'all' | 'favorites' | 'uncategorized' | 'untagged' | 'recent' | 'random' | 'trash' | 'missing' | 'folder' | 'smartFolder' | 'tag' | 'location' | 'locationFolder' | 'folders' | 'locations';
+  show: 'all' | 'favorites' | 'uncategorized' | 'untagged' | 'recent' | 'random' | 'trash' | 'missing' | 'folder' | 'smartFolder' | 'tag' | 'location' | 'locationFolder' | 'folders' | 'locations' | 'listed';
   /** The folder's, smart folder's, tag's or location's number; the numbers for several. */
   id: number | number[] | null;
   /** The folder inside a location. */

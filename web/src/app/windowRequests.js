@@ -9,7 +9,8 @@ import { S, emptyFilters, sameLibrary } from './state.js'
 import { afterOpen, switching } from './boot.js'
 import { saveUi, flushUi } from './preferences.js'
 import { byTouch } from '../shared/touch.js'
-import { filterByField, filterByTag, scopeTitle, setScope, showAll } from '../library/navigation.js'
+import { filterByField, filterByTag, listInView, scopeTitle, setScope, showAll } from '../library/navigation.js'
+import { viewKey } from '../layout/widgets.js'
 import { fullQuery } from '../filters/query.js'
 import { indexOf, requestSearch, searched } from '../library/results.js'
 import { loadDetail, selectOnly } from '../library/selection.js'
@@ -26,7 +27,7 @@ class Refused extends Error {
 const SHOW = { smart: 'smartFolder', root: 'location', rootdir: 'locationFolder', roots: 'locations' }
 
 // asked for with row numbers of one library, or answered with them; the others ask or tell the person something, whatever is open
-const OF_LIBRARY = new Set(['selection.set', 'view.get', 'view.show', 'view.setSearch', 'view.showWith', 'view.setFilters', 'viewer.open', 'viewer.close', 'viewer.current', 'ui.pickTags', 'ui.pickFolders', 'ui.pickField'])
+const OF_LIBRARY = new Set(['selection.set', 'view.get', 'view.show', 'view.setSearch', 'view.showWith', 'view.showItems', 'view.setFilters', 'viewer.open', 'viewer.close', 'viewer.current', 'ui.pickTags', 'ui.pickFolders', 'ui.pickField'])
 const CATCH_UP_MS = 5000
 
 const another = () => new Refused('library_closed', 'Another library was opened meanwhile. Try again.')
@@ -55,7 +56,7 @@ async function here(f) {
 /** What the window shows, as view.get answers and view.changed tells. */
 function viewState() {
   const sc = S.scope
-  return { show: SHOW[sc.kind] || sc.kind, id: sc.ids || sc.id || null, path: sc.path ?? null, name: scopeTitle(), search: S.search, query: fullQuery(), count: S.results.total ?? S.results.ids.length, view: S.view, sample: { text: S.ui.fontSample?.text || '' } }
+  return { show: SHOW[sc.kind] || sc.kind, id: (sc.kind !== 'listed' && sc.ids) || sc.id || null, path: sc.path ?? null, name: scopeTitle(), search: S.search, query: fullQuery(), count: S.results.total ?? S.results.ids.length, view: S.view, sample: { text: S.ui.fontSample?.text || '' } }
 }
 
 /** Where the pointer was last, for ui.menu. */
@@ -131,6 +132,13 @@ const OPS = {
     await searched()
     if (S.queryError) throw new Refused('bad_request', S.queryError)
     return viewState()
+  },
+  'view.showItems': async ({ ids, title, plugin, view }) => {
+    const v = S.contrib.views?.find((x) => x.plugin === plugin && (view == null || x.id === view))
+    if (!v) throw new Refused('not_found', `${plugin} has no view ${view ?? ''}`.trim())
+    const shown = listInView(viewKey(v), ids && { ids, title })
+    if (shown && ids) await searched()
+    return { shown }
   },
   'view.showWith': async ({ tag, field, value }) => {
     if (tag != null) filterByTag(tag)

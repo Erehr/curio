@@ -24,6 +24,8 @@ use crate::core::api::operations::ids_of;
 use crate::core::api::operations::not_found;
 use crate::core::api::operations::read_checked;
 use crate::core::api::operations::ItemRef;
+use crate::core::api::operations::item_ids;
+use crate::core::api::operations::plugin_data::plugin_id;
 
 use crate::core::api::CallerKind;
 use crate::core::api::operations::item_edits::tag_ids;
@@ -100,6 +102,29 @@ pub(super) fn selection_get(c: &Ctx, _: Nothing) -> ApiResult {
 pub(super) fn selection_set(c: &Ctx, p: Items) -> ApiResult {
     let ids = ids_of(c, &p.ids)?;
     in_window(c, "selection.set", json!({"ids": ids}), false)
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub(super) struct ViewItems {
+    /// The items to show, in this order, up to 5000; those that are gone are left out. Null shows the view's page again.
+    ids: Option<Vec<ItemRef>>,
+    /// What the list is called, in place of the view's title.
+    #[serde(default)]
+    title: Option<String>,
+    /// The id of the view they belong to; the plugin's first unless set.
+    #[serde(default)]
+    view: Option<String>,
+}
+
+pub(super) fn view_show_items(c: &Ctx, p: ViewItems) -> ApiResult {
+    const MOST: usize = 5000;
+    let plugin = plugin_id(c)?;
+    let ids = match p.ids {
+        Some(refs) if refs.len() > MOST => return Err(bad(format!("Up to {MOST} items are shown at once"))),
+        Some(refs) => Some(read(c.host, |db| Ok(refs.iter().filter_map(|r| item_ids(db, std::slice::from_ref(r)).ok()?.pop()).collect::<Vec<_>>()))?),
+        None => None,
+    };
+    in_window(c, "view.showItems", json!({"ids": ids, "title": p.title, "plugin": plugin, "view": p.view}), false)
 }
 
 pub(super) fn view_get(c: &Ctx, _: Nothing) -> ApiResult {

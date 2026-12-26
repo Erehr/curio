@@ -658,6 +658,12 @@ impl Db {
                 wh.push("a.deleted = 0".into());
                 forced_sort = Some("random()".into());
             }
+            Scope::Listed(ids) => {
+                joins.push_str(" JOIN json_each(?) _listed ON _listed.value = a.id");
+                params.push(Value::Text(serde_json::json!(ids).to_string()));
+                wh.push("a.deleted = 0".into());
+                forced_sort = Some("_listed.key".into());
+            }
             Scope::Trash => wh.push(format!("({IN_TRASH})")),
             Scope::Missing => wh.push("a.deleted = 0 AND a.status <> 0".into()),
             Scope::Roots(list) => {

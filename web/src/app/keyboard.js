@@ -5,7 +5,7 @@ import { S } from './state.js'
 import { L, cycleLibrary, cycleInspector, togglePanels } from '../layout/arrangement.js'
 import { saveUi, openPrefs } from './preferences.js'
 import { selectAll, clearSelection, selectOnly, selectRange } from '../library/selection.js'
-import { setScope, goBack, goForward, resetFilters } from '../library/navigation.js'
+import { setScope, goBack, goForward, resetFilters, shownView } from '../library/navigation.js'
 import { requestSearch } from '../library/results.js'
 import { edit, addToLastFolder } from '../library/edits.js'
 import { toast } from './notify.js'
@@ -77,6 +77,7 @@ function runAction(id, key) {
   const scopes = { 'go.all': 'all', 'go.uncategorized': 'uncategorized', 'go.untagged': 'untagged', 'go.recent': 'recent', 'go.random': 'random', 'go.trash': 'trash' }
   if (S.itemWindow && (layoutOf[id] || scopes[id] || LIBRARY_ONLY.has(id))) return
   if (layoutOf[id]) {
+    if (layoutOf[id] === 'spectrum' && shownView()) return
     l.layout = layoutOf[id]
     return saveUi()
   }

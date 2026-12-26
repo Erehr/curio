@@ -2312,6 +2312,7 @@
       "resetTo": "重置为 {name}",
       "size": "大小",
       "sortBy": "排序方式",
+      "pluginOrder": "由插件决定",
       "groupBy": "分组依据",
       "color": "颜色",
       "lightMiddle": "中间为浅色",

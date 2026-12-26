@@ -5,7 +5,7 @@ import { S, emptyFilters } from '../app/state.js'
 import { t } from '../shared/i18n.js'
 import { toast } from '../app/notify.js'
 import { clearSelection, selectOnly, stopPicking } from './selection.js'
-import { filterKindOf } from '../filters/query.js'
+import { filterKindOf, listsLater } from '../filters/query.js'
 import { fieldName, quote } from '../filters/smartRules.js'
 import { indexOf, requestSearch, searched } from './results.js'
 
@@ -121,6 +121,59 @@ export function resetFilters() {
 
 // ------------------------------------------------------------------ navigation
 
+/** The key of the View plugin on show, by its page or by the items it listed in the grid; null for the library's own views. */
+export const shownView = () => (S.view.startsWith('view:') ? S.view : S.view === 'grid' && S.scope.kind === 'listed' ? S.scope.path : null)
+
+function leaveScope() {
+  S.back.push({ ...S.scope })
+  S.fwd = []
+}
+function showList(key) {
+  // the page and the lists of one view take each other's place, and Back leads out of them all
+  if (shownView() !== key || (S.view === key && !listsLater())) leaveScope()
+  const { ids, title } = S.viewLists[key]
+  S.scope = { kind: 'listed', id: 0, ids, path: key, title }
+  S.view = 'grid'
+  requestSearch()
+}
+
+/** Goes to a View plugin: to the items it listed last, or its page. Asked for its list once more, it starts over at the page. */
+export function showView(key, startOver = true) {
+  const on = shownView() === key
+  if (on && startOver && S.viewer) return void (S.viewer = null)
+  // filters picked on its page are for the list to come
+  if (!S.filterLock && (startOver || !on)) resetFilters()
+  if (on && startOver && S.viewLists[key]) {
+    delete S.viewSearch[key]
+    return listInView(key, null)
+  }
+  S.viewer = null
+  if (S.viewLists[key]) return showList(key)
+  S.view = key
+  if (!listsLater()) return
+  if (!on) {
+    // it lists from the whole library, which its filters count
+    leaveScope()
+    S.scope = { kind: 'all', id: 0 }
+  }
+  requestSearch()
+}
+
+/** What a View plugin lists from now on, null for its page; answers whether it is on show. */
+export function listInView(key, list) {
+  const on = shownView() === key
+  if (list) S.viewLists[key] = list
+  else delete S.viewLists[key]
+  if (!on) return false
+  if (list) showList(key)
+  else if (S.scope.kind === 'listed') {
+    S.scope = { kind: 'all', id: 0 }
+    S.view = key
+    requestSearch()
+  }
+  return true
+}
+
 export function setScope(kind, id = 0, ids = null, path = null) {
   if (S.scope.kind === kind && S.scope.id === id && S.scope.path === (path ?? undefined) && S.view === 'grid' && !ids && !S.scope.ids) {
     // the view already shows it: an item open in the viewer closes, back to the same place with its search and filters
@@ -227,7 +280,7 @@ export async function showMadeWith(id, fields) {
 }
 
 // a view of several folders or locations has them selected in the sidebar
-const sideSelOf = (scope) => (scope.ids ? { kind: scope.kind === 'folders' ? 'folder' : 'root', ids: [...scope.ids], anchor: scope.ids[scope.ids.length - 1] } : { kind: null, ids: [], anchor: null })
+const sideSelOf = (scope) => (scope.ids && scope.kind !== 'listed' ? { kind: scope.kind === 'folders' ? 'folder' : 'root', ids: [...scope.ids], anchor: scope.ids[scope.ids.length - 1] } : { kind: null, ids: [], anchor: null })
 
 /** Shows a view been to before; the one left goes to `to`. */
 function showAgain(scope, to) {
@@ -253,7 +306,8 @@ export function goForward() {
 export function scopeTitle() {
   const { kind, id } = S.scope
   if (S.view === 'tags') return S.tagTitle || t('library.allTags', { count: S.sidebar.tags.length })
-  if (S.view.startsWith('view:')) return S.contrib.views?.find((v) => `view:${v.plugin}/${v.id}` === S.view)?.title || t('library.plugin')
+  const view = shownView()
+  if (view) return (view !== S.view && S.scope.title) || S.contrib.views?.find((v) => `view:${v.plugin}/${v.id}` === view)?.title || t('library.plugin')
   if (['all', 'favorites', 'uncategorized', 'untagged', 'recent', 'random', 'trash', 'missing'].includes(kind)) return t(`library.views.${kind}`)
   const find = (list) => list.find((x) => x.id === id)
   if (kind === 'folder') return find(S.sidebar.folders)?.name || t('library.views.folder')

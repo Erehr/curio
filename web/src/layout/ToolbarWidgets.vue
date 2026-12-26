@@ -12,7 +12,7 @@ import ButtonGroup from 'openvue/buttongroup'
 import { badgeShown, L, cycleLibrary, cycleInspector, dockSide, folderViewState, inspectorNarrow, libraryNarrow, resetFolderView } from './arrangement.js'
 import { openPrefs, saveUi } from '../app/preferences.js'
 import { S } from '../app/state.js'
-import { goBack, goForward, scopeTitle, setScope } from '../library/navigation.js'
+import { goBack, goForward, scopeTitle, setScope, shownView } from '../library/navigation.js'
 import { requestSearch, reshuffle, viewRequest } from '../library/results.js'
 import { shareItems } from '../library/shares.js'
 import { SEARCH_SCOPES, plainWords, searchableFields, sortsBy, fitsView, ownerName, ownerIcon, groupFields, filterQuery } from '../filters/query.js'
@@ -35,6 +35,7 @@ import ActionButton from '../actions/ActionButton.vue'
 import { openTool } from '../tools/tools.js'
 import { DL, openDownloads } from '../tools/downloads.js'
 import { openPluginWindow } from '../plugins/pluginActions.js'
+import { viewKey } from './widgets.js'
 import ToolbarWidgetsCardSize from './ToolbarWidgetsCardSize.vue'
 import ToolbarWidgetsFieldList from './ToolbarWidgetsFieldList.vue'
 
@@ -49,7 +50,8 @@ const pluginMenu = ref()
 const stacked = computed(() => props.mode !== 'bar')
 const wide = computed(() => props.mode === 'panel')
 
-const DISPLAY_LAYOUTS = computed(() => [['masonry', 'layout-dashboard'], ['justified', 'layout-rows'], ['grid', 'layout-grid'], ['list', 'list'], ['spectrum', 'color-filter']].map(([value, icon]) => ({ value, icon, label: t(`layout.display.${value}`) })))
+// a View plugin's list has an order of its own, and Spectrum's is colour
+const DISPLAY_LAYOUTS = computed(() => [['masonry', 'layout-dashboard'], ['justified', 'layout-rows'], ['grid', 'layout-grid'], ['list', 'list'], ['spectrum', 'color-filter']].filter(([value]) => value !== 'spectrum' || !shownView()).map(([value, icon]) => ({ value, icon, label: t(`layout.display.${value}`) })))
 // the kinds of file the view holds, read as the layout menu opens: Sort by offers what every item there can have
 const viewHolds = ref({ exts: null, kinds: null })
 async function readViewHolds() {
@@ -155,15 +157,20 @@ function pickHistory(h) {
 // ---------------------------------------------------------------- one search box for whatever is on show
 const inTags = computed(() => S.view === 'tags' && !S.viewer)
 const searchable = computed(() => S.customize || !S.viewer)
+const pluginView = computed(() => (shownView() && S.contrib.views?.find((v) => viewKey(v) === shownView())) || null)
+const searchedView = computed(() => (S.viewer || pluginView.value?.search == null ? null : pluginView.value))
+// what is on show has a search of its own, and the library's stays as it is
+const ownSearch = computed(() => inTags.value || !!searchedView.value)
 const searchText = computed({
-  get: () => (inTags.value ? S.tagSearch : S.search),
+  get: () => (inTags.value ? S.tagSearch : searchedView.value ? S.viewSearch[shownView()] || '' : S.search),
   set: (v) => {
     if (inTags.value) S.tagSearch = v
+    else if (searchedView.value) S.viewSearch[shownView()] = v
     else S.search = v
   },
 })
 function searchTyped() {
-  if (!inTags.value) requestSearch(350)
+  if (!ownSearch.value) requestSearch(350)
 }
 // on a phone the title makes room for the number of items picked
 const counting = computed(() => S.phone && S.picking === 'many')
@@ -174,7 +181,7 @@ const searchIcon = computed(() => S.phone && !searchOpen.value && (counting.valu
 watch(counting, () => (searchOpen.value = false))
 /** The search is done as one types, so on a screen keyboard its key only puts the keyboard away. */
 function searchEntered(e) {
-  if (!inTags.value) requestSearch()
+  if (!ownSearch.value) requestSearch()
   if (!hasKeyboard) e.target.blur()
 }
 function openSearch() {
@@ -184,7 +191,7 @@ function openSearch() {
 function clearSearch() {
   searchOpen.value = false
   searchText.value = ''
-  if (!inTags.value) requestSearch()
+  if (!ownSearch.value) requestSearch()
 }
 // search scope items and grouped searchable fields for AppGroupedList
 const scopeItems = computed(() => SEARCH_SCOPES.map(([id, icon]) => ({ id, icon, label: t(`filters.scopes.${id}`) })))
@@ -337,7 +344,7 @@ const crumbs = computed(() => {
   const out = []
   const { kind, id } = S.scope
   const here = (label, go = null) => out.push({ label, go })
-  if (S.view === 'tags' || S.view.startsWith('view:')) here(scopeTitle())
+  if (S.view === 'tags' || shownView()) here(scopeTitle())
   else if (kind === 'folder') {
     const chain = []
     let f = S.sidebar.folders.find((x) => x.id === id)
@@ -530,6 +537,9 @@ const dlFailed = computed(() => (DL.loaded ? DL.summary.failed : S.status.downlo
             <InputGroupAddon><button class="addon-btn" :class="{ on: lay.spectrumDark }" v-tooltip="$t('layout.pop.darkMiddle')" :aria-label="$t('layout.pop.darkMiddle')" @click="lay.spectrumDark = true; saveUi()"><AppIcon name="sort-descending" :size="17" /></button></InputGroupAddon>
           </InputGroup>
         </div>
+        <div v-else-if="pluginView" class="lp-row"><span>{{ $t('layout.pop.sortBy') }}</span>
+          <Select modelValue="own" :options="[{ value: 'own', label: pluginView.order || $t('layout.pop.pluginOrder') }]" optionLabel="label" optionValue="value" class="lp-select" disabled />
+        </div>
         <div v-else class="lp-row"><span>{{ $t('layout.pop.sortBy') }}</span>
           <InputGroup class="lp-sort">
             <AppGroupedSelect v-model="sortValue" :items="sortItems" :groups="sortGroups" joined :showGroupHint="false" class="lp-select" @open-change="fieldsPickerOpen = $event" />
@@ -537,7 +547,7 @@ const dlFailed = computed(() => (DL.loaded ? DL.summary.failed : S.status.downlo
             <InputGroupAddon><button class="addon-btn" :class="{ on: lay.sort.desc }" v-tooltip="$t('layout.pop.descending')" :aria-label="$t('layout.pop.descending')" @click="lay.sort = { ...lay.sort, desc: true }; saveUi()"><AppIcon name="sort-descending" :size="17" /></button></InputGroupAddon>
           </InputGroup>
         </div>
-        <div v-if="lay.layout !== 'spectrum'" class="lp-row"><span>{{ $t('layout.pop.groupBy') }}</span>
+        <div v-if="lay.layout !== 'spectrum' && !pluginView" class="lp-row"><span>{{ $t('layout.pop.groupBy') }}</span>
           <InputGroup class="lp-sort">
             <AppGroupedSelect v-model="groupValue" :items="groupItems" :groups="groupGroups" joined :showGroupHint="false" class="lp-select" @open-change="fieldsPickerOpen = $event" />
             <InputGroupAddon><button class="addon-btn" :class="{ on: !groupDesc && groupValue !== 'none' }" :disabled="groupValue === 'none'" v-tooltip="$t('layout.pop.ascending')" :aria-label="$t('layout.pop.ascending')" @click="setGroupDesc(false)"><AppIcon name="sort-ascending" :size="17" /></button></InputGroupAddon>
@@ -571,9 +581,9 @@ const dlFailed = computed(() => (DL.loaded ? DL.summary.failed : S.status.downlo
 
   <button v-else-if="id === 'search' && S.libOpen && searchable && searchIcon" class="icon-btn" :aria-label="$t('layout.search.placeholder')" @click="openSearch"><AppIcon name="search" :size="18" /></button>
   <template v-else-if="id === 'search' && S.libOpen && searchable">
-    <InputGroup class="search" :class="{ error: S.queryError && !inTags, stacked, over: S.phone }">
-      <InputGroupAddon><button v-if="!inTags" class="addon-btn" v-tooltip.bottom="$t('layout.search.scope')" :aria-label="$t('layout.search.scope')" @click="histPop.toggle($event)"><AppIcon name="search" :size="16" /></button><AppIcon v-else name="search" :size="16" /></InputGroupAddon>
-      <InputText id="search-box" ref="searchBox" v-model="searchText" :placeholder="$t('layout.search.placeholder')" autocomplete="off" spellcheck="false" enterkeyhint="search" @input="searchTyped" @keydown.enter="searchEntered" @keydown.esc="clearSearch" />
+    <InputGroup class="search" :class="{ error: S.queryError && !ownSearch, stacked, over: S.phone }">
+      <InputGroupAddon><button v-if="!ownSearch" class="addon-btn" v-tooltip.bottom="$t('layout.search.scope')" :aria-label="$t('layout.search.scope')" @click="histPop.toggle($event)"><AppIcon name="search" :size="16" /></button><AppIcon v-else name="search" :size="16" /></InputGroupAddon>
+      <InputText id="search-box" ref="searchBox" v-model="searchText" :placeholder="searchedView?.search || $t('layout.search.placeholder')" autocomplete="off" spellcheck="false" enterkeyhint="search" @input="searchTyped" @keydown.enter="searchEntered" @keydown.esc="clearSearch" />
       <InputGroupAddon v-if="searchText || S.phone"><button class="addon-btn" :aria-label="$t('layout.search.clear')" @click="clearSearch"><AppIcon name="x" :size="14" /></button></InputGroupAddon>
     </InputGroup>
     <Popover ref="histPop" class="list-pop" @show="scopeList?.reset()">

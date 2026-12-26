@@ -52,6 +52,8 @@ function flexWeight(c) {
   return 0
 }
 
+// a View plugin's list keeps its own order
+const sortedNow = (c) => S.scope.kind !== 'listed' && sortedBy(lay.value.sort, c)
 // a resize that ends over its own column is followed by a click on it, which isn't a sort
 let resized = false
 function clickColumn(c) {
@@ -59,7 +61,7 @@ function clickColumn(c) {
     resized = false
     return
   }
-  if (!c.sort) return
+  if (!c.sort || S.scope.kind === 'listed') return
   lay.value.sort = nextSort(lay.value.sort, c)
   saveUi()
 }
@@ -446,9 +448,9 @@ const menuItems = () => {
 <template>
   <div ref="head" class="list-head" @contextmenu.prevent="headMenu($event)">
     <div class="lh-inner" :style="{ width: contentWidth + 'px', transform: `translateX(${-offset}px)`, paddingLeft: pad + 'px', paddingRight: pad + Math.round(rem(ROW_END)) + 'px', '--cell-pad': (cellPad || 0) + 'px' }">
-    <div v-for="(c, i) in cols" :key="c.id" class="lh" :class="{ on: sortedBy(lay.sort, c), fixed: !c.sort }" :style="{ width: c.w + 'px' }" :data-col="c.id" :data-drop="'lcol:' + i" @pointerdown="dragColumn($event, i)" @click="clickColumn(c)" @contextmenu.prevent.stop="headMenu($event, c)">
+    <div v-for="(c, i) in cols" :key="c.id" class="lh" :class="{ on: sortedNow(c), fixed: !c.sort }" :style="{ width: c.w + 'px' }" :data-col="c.id" :data-drop="'lcol:' + i" @pointerdown="dragColumn($event, i)" @click="clickColumn(c)" @contextmenu.prevent.stop="headMenu($event, c)">
       <span class="ellipsis">{{ c.label }}</span>
-      <AppIcon v-if="sortedBy(lay.sort, c)" :name="lay.sort.desc ? 'arrow-down' : 'arrow-up'" :size="13" />
+      <AppIcon v-if="sortedNow(c)" :name="lay.sort.desc ? 'arrow-down' : 'arrow-up'" :size="13" />
       <span class="edge after" data-drag-skip @pointerdown="resize($event, c)" @click.stop @dblclick.stop="fit([c])" />
     </div>
     </div>

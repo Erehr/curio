@@ -46,6 +46,14 @@ Relative path to the HTML entry file inside the plugin folder, served from the p
 <div class="curio-meta"><span class="curio-badge">string</span><span class="curio-badge curio-badge--muted">Default: ""</span></div>
 Tabler icon name shown beside the view title in the Library sidebar.
 
+## views[].search {#views-search}
+<div class="curio-meta"><span class="curio-badge">string | null</span><span class="curio-badge curio-badge--muted">Default: null</span></div>
+Placeholder of the toolbar's search box while the view shows (for example `"Search stations"`). When set, the text typed there goes to the page as [`plugin.search`](../hooks/interaction.md#plugin-search) in place of searching the library. The library's own search is left as it is.
+
+## views[].order {#views-order}
+<div class="curio-meta"><span class="curio-badge">string | null</span><span class="curio-badge curio-badge--muted">Default: null</span></div>
+Name of the order in which the view lists items with [`view.showItems`](../../api/operations/view.md#view-showitems) (for example `"Best match"`), shown as the only choice of **Display › Sort by**; without it Curio says **Set by plugin**. When it is given, the Filter bar shows over the view's page as well, and the filters picked there apply to the list that follows.
+
 ## panels[].id {#panels-id}
 <div class="curio-meta"><span class="curio-badge">string</span><span class="curio-badge">Required</span></div>
 Unique identifier for a lightweight declarative sidebar panel.

@@ -1,4 +1,5 @@
 // Plugin actions: what plugins add to the item menu, the toolbar's Plugins menu and Curio's own actions (`actions` in plugin.json).
+import { showView } from '../library/navigation.js'
 import { S } from '../app/state.js'
 import { run } from '../app/notify.js'
 import { newRun, runAgain } from '../tools/tools.js'
@@ -33,9 +34,10 @@ export function openPluginPage(plugin, opens, data = {}) {
   if (!opens.startsWith('view:')) return S.can.windows ? run('plugin_window', { plugin, window: opens, items: null, run: data }) : openPopup(plugin, opens, data)
   const key = `view:${plugin}/${opens.slice(5)}`
   if (!(S.contrib.views || []).some((v) => `view:${v.plugin}/${v.id}` === key)) throw new Error(`${plugin} has no view ${opens.slice(5)}`)
-  S.viewer = null
   S.viewRun = { key, data: { view: opens.slice(5), ...data }, seq: (S.viewRun?.seq || 0) + 1 }
-  S.view = key
+  // what was typed there isn't what it shows now
+  delete S.viewSearch[key]
+  showView(key, false)
 }
 
 // where there are no windows its page shows over the library, as Curio's tools do (tools/ToolPopup.vue)

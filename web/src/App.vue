@@ -1,5 +1,7 @@
 <script setup>
-import { computed, onMounted, onBeforeUnmount, provide, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onBeforeUnmount, provide, ref, watch } from 'vue'
+import { listsLater } from './filters/query.js'
+import { listInView } from './library/navigation.js'
 import { S } from './app/state.js'
 import { windowed } from './platform/webBridge.js'
 import { L, shownL, activeZone, dockSide, currentAspect, inspectorNarrow, libraryNarrow, liveScreen, railWidth } from './layout/arrangement.js'
@@ -51,12 +53,22 @@ watch(() => S.view, (v) => v.startsWith('view:') && !visitedViews.value.includes
 // each library starts with none of them loaded
 watch(() => S.startup.current, () => (visitedViews.value = visitedViews.value.filter((v) => v === S.view)))
 watch(viewsNow, (list) => {
-  if (S.view.startsWith('view:') && !list.some((v) => v.key === S.view)) S.view = 'grid'
+  const gone = (key) => !list.some((v) => v.key === key)
+  for (const key of Object.keys(S.viewLists).filter(gone)) listInView(key, null)
+  if (!S.view.startsWith('view:') || !gone(S.view)) return
+  S.view = 'grid'
+  requestSearch()
 })
 // an action or an address opened a view for something: a view already loaded hears plugin.run again, one loading gets it as it starts
 const viewFrames = {}
 const viewRunOf = (v) => (S.viewRun?.key === v.key ? S.viewRun.data : { view: v.id })
-watch(() => S.viewRun?.seq, () => S.viewRun && viewFrames[S.viewRun.key]?.run(S.viewRun.data))
+watch(() => S.viewRun?.seq, async () => {
+  const frame = S.viewRun && viewFrames[S.viewRun.key]
+  if (!frame) return
+  // after the page hears that its search was cleared
+  await nextTick()
+  frame.run(S.viewRun.data)
+})
 const mergedTab = ref('library')
 const SPLIT_MIN = 0.15
 
@@ -148,7 +160,7 @@ watch([libraryHidden, inspectorHidden], ([l, i]) => {
 // the right panel as the lower half of the left one
 const splitOn = computed(() => !!lay.value.merged && lay.value.mergeMode === 'split' && (S.customize || (lay.value.inspector && inspectorParts.value && S.libOpen)))
 const tabsOn = computed(() => !!lay.value.merged && lay.value.mergeMode !== 'split' && lay.value.inspector && inspectorParts.value)
-const showFilter = computed(() => S.customize || (lay.value.filterbar && S.libOpen && !S.viewer && S.view === 'grid' && activeZone('filterbar').length > 0))
+const showFilter = computed(() => S.customize || (lay.value.filterbar && S.libOpen && !S.viewer && (S.view === 'grid' || listsLater()) && activeZone('filterbar').length > 0))
 
 // ---------------------------------------------------------------- panel resizing
 let resizeOff = null
@@ -297,7 +309,7 @@ void currentAspect
             <ItemViewer v-if="S.viewer" />
           </template>
           <!-- a View plugin's page stays loaded once opened, so going back to it finds it as it was -->
-          <div v-for="v in openViews" v-show="S.libOpen && !S.viewer && S.view === v.key" :key="v.key" class="view-page"><PluginFrame :ref="(el) => (viewFrames[v.key] = el)" :plugin="v.plugin" :page="v.page" role="view" :visible="!S.viewer && S.view === v.key" :run="viewRunOf(v)" /></div>
+          <div v-for="v in openViews" v-show="S.libOpen && !S.viewer && S.view === v.key" :key="v.key" class="view-page"><PluginFrame :ref="(el) => (viewFrames[v.key] = el)" :plugin="v.plugin" :page="v.page" role="view" :visible="!S.viewer && S.view === v.key" :run="viewRunOf(v)" :search="v.search == null ? null : S.viewSearch[v.key] || ''" /></div>
           <div v-if="S.fileDrag?.at" class="drag-ghost" :style="{ left: `${S.fileDrag.at.x + 14}px`, top: `${S.fileDrag.at.y + 12}px` }">{{ fileDropText(S.fileDrag) }}</div>
           <div v-else-if="S.fileDrag" class="file-drop"><div class="file-drop-label"><AppIcon name="download" :size="22" />{{ fileDropText(S.fileDrag) }}</div></div>
         </div>

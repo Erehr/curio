@@ -1,6 +1,6 @@
 # view
 
-Operations for inspecting and driving what an open Curio window shows: its sidebar scope, search bar text, font sample text, Filter bar chips and single-filter navigation. All six operations target a **window** (accepting optional `window` or `library`), require the `ui` permission and return the updated [`View`](../types/runtime.md#view).
+Operations for inspecting and driving what an open Curio window shows: its sidebar scope, search bar text, font sample text, Filter bar chips and single-filter navigation. All seven operations target a **window** (accepting optional `window` or `library`), require the `ui` permission and return the updated [`View`](../types/runtime.md#view).
 
 ## view.get {#view-get}
 
@@ -361,3 +361,43 @@ Switch the window to **All** filtered by a single tag or custom field value. Thi
 ```
 
 **Events and errors** Emits [`view.changed`](../events/windows.md#view-changed). Returns `400 bad_request` if neither valid combination is provided or limits are exceeded, `403 not_allowed` without `ui`, `404 not_found` if `field` or `window` does not exist, `404 unknown_library`, `409 no_window` or `503 busy`.
+
+---
+
+## view.showItems {#view-showitems}
+
+<div class="curio-meta">
+  <span class="curio-badge">Transport: Plugin page / Run token</span>
+  <span class="curio-badge">Permission: ui</span>
+  <span class="curio-badge curio-badge--muted">Target: Window</span>
+  <span class="curio-badge curio-badge--muted">Callers: Plugin pages & programs</span>
+  <span class="curio-badge curio-badge--muted">MCP: none</span>
+</div>
+
+Show items in the window's grid as what the plugin's [view](../../plugins/contributions/surfaces.md#views) lists, in the order given. The view's page stays loaded behind the grid. If the person has gone elsewhere meanwhile, the list is kept and shows when they come back to the view.
+
+**Parameters**
+
+| Parameter | Type | Description |
+|---|---|---|
+| `ids` *(required)* | `(string \| number)[] \| null` | Items to show, up to 5,000. Those that no longer exist or are in the Trash are left out. `null` shows the view's page again. |
+| `title` | `string` | Title of the list in place of the view's own. |
+| `view` | `string` | ID of the view in `views[]`. Default: the plugin's first. |
+
+**Returns** `{ shown: boolean }`, `false` when the view isn't what the window shows.
+
+**Example request**
+
+=== "Plugin page"
+
+    ```javascript
+    await curio.view.showItems({ ids: matches.map((m) => m.id) })
+    ```
+
+**Example response**
+
+```json
+{ "shown": true }
+```
+
+**Events and errors** Emits [`view.changed`](../events/windows.md#view-changed) with `show: "listed"`. Returns `400 bad_request` for more than 5,000 items, `403 not_allowed` without `ui` or outside a plugin caller, `404 not_found` if the plugin has no such view, `409 no_window` or `503 busy`.

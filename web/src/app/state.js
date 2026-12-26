@@ -181,6 +181,10 @@ export const S = reactive({
   // the tag manager's search and title, shown by the toolbar's widgets
   tagSearch: '',
   tagTitle: '',
+  // what is typed in the toolbar's search box over each View plugin that has it, by its key
+  viewSearch: {},
+  // the items each View plugin lists in the grid, by its key: `{ ids, title }`
+  viewLists: {},
   windowAspect: 'horizontal',
   // a phone's screen, where one thing shows at a time: the sidebars come over it, one at once, `drawer` being 'library', 'inspector' or null
   phone: false,

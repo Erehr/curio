@@ -384,6 +384,12 @@ pub struct ViewDecl {
     pub page: String,
     #[serde(default)]
     pub icon: String,
+    /// What the toolbar's search box says while the view shows: with it, what is typed there goes to the page.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub search: Option<String>,
+    /// The name of the order its items come in (`view.showItems`), shown in place of the sort order.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub order: Option<String>,
 }
 
 /// A Window plugin: a page of the plugin's own, shown in a Curio window of its own.

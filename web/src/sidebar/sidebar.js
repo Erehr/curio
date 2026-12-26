@@ -11,7 +11,7 @@ import { spacingScale } from '../app/appearance.js'
 import { toast, run, playNotifySound } from '../app/notify.js'
 import { selectShown } from '../library/selection.js'
 import { invalidateItems, searched, indexOf } from '../library/results.js'
-import { setScope, resetFilters } from '../library/navigation.js'
+import { setScope, resetFilters, showView } from '../library/navigation.js'
 import { edit } from '../library/edits.js'
 import { openPicker } from '../tags/tags.js'
 import { L, openCollapsed } from '../layout/arrangement.js'
@@ -293,7 +293,8 @@ function activateSideKey(key, rows, shift = false) {
   }
   S.sideSel = { kind: null, ids: [], anchor: null }
   if (p.kind === 'quick') {
-    if (p.view === 'tags' || p.view.startsWith('view:')) {
+    if (p.view.startsWith('view:')) showView(p.view)
+    else if (p.view === 'tags') {
       S.view = p.view
       S.viewer = null
     } else setScope(p.view)

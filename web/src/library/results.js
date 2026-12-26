@@ -176,7 +176,7 @@ async function doSearch() {
   const seq = ++searchSeq
   const scope = S.scope
   const lay = L()
-  const grp = lay.layout === 'spectrum' ? { key: 'none', field: '', desc: false } : lay.group || { key: 'none', field: '', desc: false }
+  const grp = lay.layout === 'spectrum' || scope.kind === 'listed' ? { key: 'none', field: '', desc: false } : lay.group || { key: 'none', field: '', desc: false }
   const needDates = grp.key === 'imported' || grp.key === 'modified' || grp.key === 'created' || grp.key === 'field'
   const dates = needDates ? localDateBounds() : { date_bounds: [], tz_offset_ms: 0 }
   const req = {

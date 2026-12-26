@@ -57,6 +57,7 @@ use crate::core::api::operations::windows::item_open;
 use crate::core::api::operations::windows::viewer_current;
 use crate::core::api::operations::windows::viewer_close;
 use crate::core::api::operations::windows::viewer_open;
+use crate::core::api::operations::windows::view_show_items;
 use crate::core::api::operations::windows::view_show_with;
 use crate::core::api::operations::windows::view_set_filters;
 use crate::core::api::operations::windows::view_set_sample;
@@ -471,6 +472,7 @@ pub(super) fn all() -> Vec<Op> {
         op("view.setSearch", Ui, W, "Set the text in a window's search box (plain words searched across the ticked search scopes)", view_set_search).window().returns("View"),
         op("view.setSample", Ui, W, "The text a window's font samples are written in (the list's Font sample column, the Fonts viewer); an empty text goes back to their own", view_set_sample).window().returns("View"),
         op("view.setFilters", Ui, W, "Set a window's filters: tags, folders, ratings, kinds, extensions, colour, shapes, how recently items were added and the days they were added, modified or created", view_set_filters).window().returns("View"),
+        op("view.showItems", Ui, W, "Show items in the window's grid as what the plugin's view lists, in the order given; the view's page stays loaded behind it. Answered once they show, or are kept for when the person goes back to that view", view_show_items).window().plugins().returns("{ shown: boolean }"),
         op("view.showWith", Ui, W, "Show all items in a window through one filter, as a click on a tag or a field's value does in Curio's own widgets: a tag, or a field's value set as that field's filter asks (the value, a range of just it, or the text it contains); the filter chip shows it, to be widened or taken off", view_show_with).window().returns("View"),
         op("viewer.open", Ui, W, "Open an item in a window's viewer; a window that doesn't show it switches to all items. A file grouped into an item opens that item, showing the file when it was grouped in by hand. An item whose file is missing or whose storage is offline is refused (`failed`)", viewer_open).window().returns("Done"),
         op("viewer.close", Ui, W, "Close a window's viewer", viewer_close).window().returns("{ closed: boolean }"),

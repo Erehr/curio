@@ -6,7 +6,7 @@ Page-local lifecycle hooks arrive in sandboxed plugin frames via `curio.on(...)`
 
 | Category | Hooks | Behavior |
 |---|---|---|
-| **Sticky** (last value replayed once to late subscribers) | `plugin.run`, `plugin.item`, `plugin.selection`, `plugin.keys` | Safe to register after async startup; the host replays the current value once on first subscribe. |
+| **Sticky** (last value replayed once to late subscribers) | `plugin.run`, `plugin.item`, `plugin.selection`, `plugin.search`, `plugin.keys` | Safe to register after async startup; the host replays the current value once on first subscribe. |
 | **Queued** (buffered until a listener subscribes) | `plugin.thumbnail`, `plugin.extract`, `plugin.download`, `plugin.downloadCancel` | Pending work requests wait in a host queue so nothing is lost while a hidden page boots. |
 | **Live** | `plugin.show`, `plugin.hide`, `plugin.beforeExit`, `plugin.settingsChanged`, `plugin.drop`, `plugin.dragOver`, `plugin.tool` | Delivered immediately when the event occurs. `plugin.beforeExit` also runs synchronously on `pagehide`. |
 

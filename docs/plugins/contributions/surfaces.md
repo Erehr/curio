@@ -48,6 +48,8 @@ Declare main-area views under `views[]`:
 - A view plugin mounts in the center pane beside the item grid and **Tag Manager** (`view: "view:<plugin>/<view>"`).
 - Switching away from the view keeps the iframe loaded in memory and notifies it via [`plugin.hide`](../hooks/lifecycle.md#plugin-hide) and [`plugin.show`](../hooks/lifecycle.md#plugin-show).
 - While a view is active, calling [`selection.set`](../../api/operations/selection.md#selection-set) selects any item in the library so Curio's Inspector displays that item's details beside the view's UI.
+- [`view.showItems`](../../api/operations/view.md#view-showitems) shows items in Curio's own grid as what the view lists, in the order given, while the page stays loaded behind it. Choosing the view in the sidebar once more clears the search and returns to the page. Layouts, card size, selection, menus and the Filter bar work as in any other view. Sorting and grouping are fixed, and **Spectrum** isn't offered, as it orders by color.
+- With [`search`](../manifest/surfaces.md#views-search) set, the search box in the toolbar belongs to the view while it shows. The page receives the text as [`plugin.search`](../hooks/interaction.md#plugin-search).
 
 ## Launching
 

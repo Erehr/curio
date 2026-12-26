@@ -286,7 +286,7 @@ declare namespace Curio {
 
   /** What a window shows. */
   interface View {
-    show: 'all' | 'favorites' | 'uncategorized' | 'untagged' | 'recent' | 'random' | 'trash' | 'missing' | 'folder' | 'smartFolder' | 'tag' | 'location' | 'locationFolder' | 'folders' | 'locations';
+    show: 'all' | 'favorites' | 'uncategorized' | 'untagged' | 'recent' | 'random' | 'trash' | 'missing' | 'folder' | 'smartFolder' | 'tag' | 'location' | 'locationFolder' | 'folders' | 'locations' | 'listed';
     /** The folder's, smart folder's, tag's or location's number; the numbers for several. */
     id: number | number[] | null;
     /** The folder inside a location. */
@@ -1935,6 +1935,19 @@ declare namespace Curio {
     window?: string;
   }
 
+  interface ViewShowItemsParams {
+    /** The items to show, in this order, up to 5000; those that are gone are left out. Null shows the view's page again. */
+    ids?: (string | number)[];
+    /** What the list is called, in place of the view's title. */
+    title?: string;
+    /** The id of the view they belong to; the plugin's first unless set. */
+    view?: string;
+    /** The window showing this library: the library's id from library.list, its folder or its name. */
+    library?: string;
+    /** The window: its id from library.list. Without it or `library`, the most recently focused window. */
+    window?: string;
+  }
+
   interface ViewShowWithParams {
     /** A field's key, with `value`. */
     field?: string;
@@ -2523,6 +2536,8 @@ declare namespace Curio {
       setSample(params?: ViewSetSampleParams): Promise<View>;
       /** Set a window's filters: tags, folders, ratings, kinds, extensions, colour, shapes, how recently items were added and the days they were added, modified or created. Needs ui. Takes window or library. */
       setFilters(params?: ViewSetFiltersParams): Promise<View>;
+      /** Show items in the window's grid as what the plugin's view lists, in the order given; the view's page stays loaded behind it. Answered once they show, or are kept for when the person goes back to that view. Needs ui. Plugins only: their pages and programs. */
+      showItems(params?: ViewShowItemsParams): Promise<{ shown: boolean }>;
       /** Show all items in a window through one filter, as a click on a tag or a field's value does in Curio's own widgets: a tag, or a field's value set as that field's filter asks (the value, a range of just it, or the text it contains); the filter chip shows it, to be widened or taken off. Needs ui. Takes window or library. */
       showWith(params?: ViewShowWithParams): Promise<View>;
     };
