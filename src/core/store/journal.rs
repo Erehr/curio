@@ -11,7 +11,8 @@ use crate::core::db::{Db, DbResult};
 use crate::core::library::paths::LibraryPaths;
 use crate::core::system::filesystem;
 use crate::core::system::logging;
-use crate::core::model::{Asset, AssetId, FileOp, Placement, RootKind};
+use crate::core::metadata::extract::probe_dims;
+use crate::core::model::{kind_for_ext, Asset, AssetId, AssetKind, FileOp, Placement, RootKind};
 use crate::core::store::abs;
 use crate::core::store::disk::{exists, same_file, swap_entry};
 use crate::core::store::placing::holds_same;
@@ -184,12 +185,13 @@ pub fn run_recycles(db: &Db, limit: i64, stop: &AtomicBool) -> DbResult<(usize, 
 /// State of a replace op whose item has its new file, while entries of it in other folders still wait for theirs.
 const RENEWING: &str = "renewing";
 
-/// What a replace op is told besides: the identity of the file replaced, and the entries that are to get the new one.
+/// What a replace op is told besides: the identity of the file replaced, the entries that are to get the new one, and the item's name when the new file is of another type.
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 struct Renewal {
     key: Option<String>,
     entries: Vec<i64>,
+    name: Option<String>,
 }
 
 fn renewal_of(op: &FileOp) -> Renewal {
@@ -335,11 +337,11 @@ fn recover_replace(db: &mut Db, op: &FileOp) -> Result<Option<AssetId>, String> 
     finish_replace(db, op, &dest)
 }
 
-/// Records that the file of `a` is about to be replaced, for `entries` to get the new one afterwards.
-fn begin_replace(db: &Db, a: &Asset, state: &str, entries: Vec<i64>) -> DbResult<FileOp> {
+/// Records that the file of `a` is about to be replaced, for `entries` to get the new one afterwards and the item to be called `name`.
+fn begin_replace(db: &Db, a: &Asset, state: &str, entries: Vec<i64>, name: Option<String>) -> DbResult<FileOp> {
     let dest = PathBuf::from(&a.abs_path);
     let old = filesystem::stat(&dest).ok();
-    let renewal = Renewal { key: old.as_ref().and_then(|s| s.file_key.clone()), entries };
+    let renewal = Renewal { key: old.as_ref().and_then(|s| s.file_key.clone()), entries, name };
     let mut op = FileOp {
         kind: "replace".into(),
         root_id: a.root_id,
@@ -364,9 +366,21 @@ fn other_entries(db: &Db, a: &Asset) -> DbResult<Vec<i64>> {
 
 /// Replace an item's file with `src`, in all its folders. The new file stands even where a folder can't get it yet, which the store then goes on trying.
 pub fn replace_with(db: &mut Db, paths: &LibraryPaths, id: AssetId, src: &Path) -> DbResult<()> {
+    replace_as(db, paths, id, src, None)
+}
+
+/// `replace_with` by a file of the type `ext`: the item's name gets that ending, and the store then gives it to the files.
+pub fn replace_as(db: &mut Db, paths: &LibraryPaths, id: AssetId, src: &Path, ext: Option<&str>) -> DbResult<()> {
     let a = db.asset(id)?.ok_or("no such item")?;
+    let name = match ext.filter(|e| *e != a.ext) {
+        Some(ext) => {
+            db.may_rename(id)?;
+            Some(format!("{}.{ext}", a.name.rsplit_once('.').filter(|(_, e)| e.to_lowercase() == a.ext).map_or(a.name.as_str(), |(stem, _)| stem)))
+        }
+        None => None,
+    };
     let entries = other_entries(db, &a)?;
-    replace_own(db, id, src, entries)?;
+    replace_named(db, id, src, entries, name)?;
     renew_or_wait(db, paths, id)
 }
 
@@ -374,7 +388,7 @@ pub fn replace_with(db: &mut Db, paths: &LibraryPaths, id: AssetId, src: &Path) 
 pub fn rewrite_with(db: &mut Db, paths: &LibraryPaths, id: AssetId, rewrite: impl FnOnce(&Asset) -> Result<(u32, u32), String>) -> DbResult<()> {
     let a = db.asset(id)?.ok_or("no such item")?;
     // as long as the file isn't changed its entries are the same file, which leaves nothing to renew after a crash
-    let op = begin_replace(db, &a, RENEWING, other_entries(db, &a)?)?;
+    let op = begin_replace(db, &a, RENEWING, other_entries(db, &a)?, None)?;
     let (w, h) = match rewrite(&a) {
         Ok(dims) => dims,
         Err(e) => {
@@ -389,10 +403,14 @@ pub fn rewrite_with(db: &mut Db, paths: &LibraryPaths, id: AssetId, rewrite: imp
 
 /// Replace an item's own file with `src` on the calling thread, outside any transaction, through the same journal steps `recover_replaces` completes: a copy beside it, `staged`, the old file to the Recycle Bin, the copy renamed into place, the row updated. `entries` then wait for `renew_entries`.
 pub(super) fn replace_own(db: &mut Db, id: AssetId, src: &Path, entries: Vec<i64>) -> DbResult<()> {
+    replace_named(db, id, src, entries, None)
+}
+
+fn replace_named(db: &mut Db, id: AssetId, src: &Path, entries: Vec<i64>, name: Option<String>) -> DbResult<()> {
     let a = db.asset(id)?.ok_or("no such item")?;
     db.require_writable(a.root_id)?;
     let dest = PathBuf::from(&a.abs_path);
-    let op = begin_replace(db, &a, "copying", entries)?;
+    let op = begin_replace(db, &a, "copying", entries, name)?;
     let tmp = tmp_path(&dest, &op).ok_or("no new copy was recorded")?;
     let abandon = |db: &Db, err: String| -> DbResult<()> {
         let _ = std::fs::remove_file(&tmp);
@@ -421,10 +439,17 @@ pub(super) fn replace_own(db: &mut Db, id: AssetId, src: &Path, entries: Vec<i64
 pub fn finish_replace(db: &mut Db, op: &FileOp, dest: &Path) -> DbResult<Option<AssetId>> {
     let st = filesystem::stat(dest).map_err(|e| e.to_string())?;
     let id = op.asset_uid.as_deref().and_then(|u| db.asset_by_uid(u));
+    let renewal = renewal_of(op);
+    // read here, as not every picture's thumbnail tells its size
+    let ext = filesystem::ext_of(renewal.name.as_deref().map_or(dest, Path::new));
+    let dims = if kind_for_ext(&ext) == AssetKind::Image { probe_dims(dest, &ext) } else { None };
     db.tx(|db| {
         if let Some(id) = id {
-            db.file_rewritten(id, None, st.size as i64, st.mtime)?;
-            if !renewal_of(op).entries.is_empty() {
+            db.file_rewritten(id, dims, st.size as i64, st.mtime)?;
+            if let Some(name) = &renewal.name {
+                db.set_file_name(id, name)?;
+            }
+            if !renewal.entries.is_empty() {
                 return db.set_file_op_state(op.id, RENEWING, None);
             }
         }

@@ -300,7 +300,7 @@ Rotate the actual image file on disk clockwise in 90° quarter-turns (supports J
   <span class="curio-badge">MCP: item_replaceFile</span>
 </div>
 
-Replace an item's file on disk with another file of the same type while preserving its UUID, folders, tags, rating, notes and custom fields. The old file goes to the system trash / Recycle Bin.
+Replace an item's file on disk with another file of the same kind while preserving its UUID, folders, tags, rating, notes and custom fields. A file of another type, such as a JPG for a PNG, gives the item its extension. This works for library files and in locations with **Full** access, and not for a file grouped into an item. The old file goes to the system trash / Recycle Bin.
 
 **Parameters**
 
@@ -309,6 +309,7 @@ Replace an item's file on disk with another file of the same type while preservi
 | `id` *(required)* | `string \| number` | Item UUID or row ID. |
 | `path` | `string` | *One of `path` / `data`.* Replacement file path on disk (requires `files.outside` unless created in plugin run folder). |
 | `data` | `string` | *One of `path` / `data`.* Replacement file bytes as base64 or `data:` URI. |
+| `ext` | `string` | *For `data`.* Its type when it isn't the item's, such as `jpg`. |
 | `library` | `string` | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** [`Done`](../types/runtime.md#done).
@@ -364,9 +365,9 @@ Create a single-use loopback URL that a plugin page can `PUT` binary file bytes 
 |---|---|---|
 | `id` *(required)* | `string \| number` | Target item UUID or row ID. |
 | `mode` | `string` | `replace` (acts like `item.replaceFile`) or `beside` (acts like `item.add.beside`). Default: `"replace"`. |
-| `name` | `string` | *For `beside`.* New filename with extension when `mode === "beside"`. |
+| `name` | `string` | For `beside`, the new item's filename with extension. For `replace`, only the extension counts: another one than the item's changes its type, as in [`item.replaceFile`](#item-replacefile). |
 
-**Returns** `{ url: string }`. The subsequent `PUT` returns `{ success: true; id: string }` (for `replace`) or [`Added`](../types/item.md#added) (for `beside`).
+**Returns** `{ url: string }`. The subsequent `PUT` answers `{ ok: … }`, with `{ success: true; id: string }` for `replace` or [`Added`](../types/item.md#added) for `beside`, or `{ error: { code, message } }`.
 
 **Example request**
 

@@ -14,7 +14,7 @@ use crate::core::said::Said;
 use crate::core::library::edits::{self};
 use crate::core::store::OnClash;
 use crate::core::import::downloads;
-use crate::core::api::operations::item_edits::writable;
+use crate::core::api::operations::item_edits::{new_type, writable};
 use crate::core::api::operations::job_for;
 use crate::core::api::operations::no_file;
 use crate::core::api::operations::not_found;
@@ -988,7 +988,7 @@ pub(super) struct WriteUrlParams {
     /// `replace` (the default) or `beside`.
     #[serde(default)]
     mode: Option<String>,
-    /// For `beside`: the new file's name with its extension.
+    /// The new file's name with its extension. For `replace` only the extension counts: another one than the item's gives the item that type.
     #[serde(default)]
     name: Option<String>,
 }
@@ -1003,12 +1003,15 @@ pub(super) fn item_write_url(c: &Ctx, p: WriteUrlParams) -> ApiResult {
     if beside {
         read_checked(c, |db| Ok(db.asset(id)?.map(|_| ()).ok_or_else(|| not_found("No such item"))))?;
     } else {
-        writable(c, id)?;
+        let a = writable(c, id)?;
+        if let Some((_, ext)) = p.name.as_deref().and_then(|n| n.rsplit_once('.')) {
+            new_type(&a, &ext.to_lowercase())?;
+        }
     }
     if let Some(n) = p.name.as_deref().filter(|n| !n.contains('.')) {
         return Err(bad(format!("`name` needs the file's extension, e.g. {n}.webp")));
     }
-    let write = if beside { PageWrite::Beside(id, p.name) } else { PageWrite::Replace(id) };
+    let write = if beside { PageWrite::Beside(id, p.name) } else { PageWrite::Replace(id, p.name) };
     let url = c.host.page_write(write).ok_or_else(|| ApiError::new("not_allowed", "Only a plugin's page writes files by address"))?;
     Ok(json!({ "url": url }))
 }

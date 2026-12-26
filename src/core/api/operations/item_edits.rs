@@ -359,19 +359,37 @@ pub(super) fn item_rotate_file(c: &Ctx, p: RotateFile) -> ApiResult {
 #[derive(Deserialize, JsonSchema)]
 pub(super) struct ReplaceFile {
     id: ItemRef,
-    /// A file of the same type on this computer.
+    /// A file of the same kind on this computer, such as another picture for a picture. One of another type gives the item its extension.
     #[serde(default)]
     path: Option<String>,
     /// The new file's contents as base64, or a data: address, for callers that have no file on this computer, such as plugin pages.
     #[serde(default)]
     data: Option<String>,
+    /// The type of `data` when it isn't the item's, such as `jpg`.
+    #[serde(default)]
+    ext: Option<String>,
+}
+
+/// The new type of an item whose file one with the extension `ext` is to replace, none when it stays.
+pub(super) fn new_type(a: &Asset, ext: &str) -> Result<Option<String>, ApiError> {
+    if ext == a.ext {
+        return Ok(None);
+    }
+    let kind = crate::core::formats::kind_for_ext(ext);
+    if kind == AssetKind::Other || kind != crate::core::formats::kind_for_ext(&a.ext) {
+        return Err(said("bad_request", "errors.files.sameKind", json!({"ext": a.ext}), format!("A .{} file can only be replaced by one of the same kind", a.ext)));
+    }
+    if a.part_of.is_some() {
+        return Err(said("bad_request", "errors.files.groupedType", json!({}), "The type of a grouped file can't change. Split it off first."));
+    }
+    Ok(Some(ext.to_string()))
 }
 
 pub(super) fn item_replace_file(c: &Ctx, p: ReplaceFile) -> ApiResult {
     let id = one_id(c, &p.id)?;
     let a = writable(c, id)?;
     // bytes are written beside the library's other temporary files, then put in place as a file would be
-    let (from, temporary) = match (p.path, p.data) {
+    let (from, temporary, ext) = match (p.path, p.data) {
         (Some(path), None) => {
             may_name(c, std::slice::from_ref(&path))?;
             let from = PathBuf::from(&path);
@@ -379,23 +397,22 @@ pub(super) fn item_replace_file(c: &Ctx, p: ReplaceFile) -> ApiResult {
                 return Err(no_file(&path));
             }
             let ext = from.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
-            if ext != a.ext {
-                return Err(said("bad_request", "errors.files.sameType", json!({"ext": a.ext}), format!("Choose a .{} file: the item keeps its type", a.ext)));
-            }
-            (from, false)
+            let ext = new_type(&a, &ext)?;
+            (from, false, ext)
         }
         (None, Some(data)) => {
+            let ext = p.ext.map(|e| new_type(&a, &e.trim_start_matches('.').to_lowercase())).transpose()?.flatten();
             let bytes = base64_bytes(&data)?;
             let tmp = with_library(c.host, |lib| Ok(lib.paths().tmp.clone()))?;
             std::fs::create_dir_all(&tmp).map_err(|e| ApiError::new("failed", e.to_string()))?;
-            let file = tmp.join(format!("replace-{}.{}", fastrand::u64(..), a.ext));
+            let file = tmp.join(format!("replace-{}.{}", fastrand::u64(..), ext.as_ref().unwrap_or(&a.ext)));
             std::fs::write(&file, bytes).map_err(|e| ApiError::new("failed", e.to_string()))?;
-            (file, true)
+            (file, true, ext)
         }
         _ => return Err(bad("Give either `path` or `data`")),
     };
     let out = job_for(c, FILE_WAIT, move |db, ctx| {
-        let res = crate::core::store::journal::replace_with(db, &ctx.paths, id, &from);
+        let res = crate::core::store::journal::replace_as(db, &ctx.paths, id, &from, ext.as_deref());
         if temporary {
             let _ = std::fs::remove_file(&from);
         }

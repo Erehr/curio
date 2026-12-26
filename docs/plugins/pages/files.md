@@ -63,6 +63,6 @@ if (reply.error) throw new Error(reply.error.message)
 console.log('Created item IDs:', reply.ok.ids)
 ```
 
-- **`mode: "replace"`** *(default)*: Replaces the item's file in place (same type; the old file moves to the Recycle Bin).
+- **`mode: "replace"`** *(default)*: Replaces the item's file in place (the old file moves to the Recycle Bin). To save another type of the same kind, such as a JPG for a PNG, give `name` with the new extension: the asset keeps its ID, folders, tags and fields and takes the new type.
 - **`mode: "beside"`**: Creates a sibling item inheriting folders, tags, rating, notes, source URL and custom fields.
 - **Single-use URL**: Each write URL accepts one `PUT` and then expires. For small base64 payloads, [`item.replaceFile`](../../api/operations/item-files.md#item-replacefile) and [`item.add.beside`](../../api/operations/item-add.md#item-add-beside) are also available.

@@ -20,7 +20,7 @@ Right-click any asset (or selection) in the grid to access file actions:
     - **Full locations**: Updates the display name and renames the file on disk.
     - **Edit or Read locations**: Changes only the display name in Curio's database; the filename on disk stays untouched.
 - **Duplicate** ([`item.duplicate`](../../api/operations/item-lifecycle.md#item-duplicate)): Creates an independent asset with its own copy of the file and copies all tags, folders, ratings, notes and custom fields.
-- **More › Replace file** ([`item.replaceFile`](../../api/operations/item-files.md#item-replacefile)): Swaps an asset's file with another file of the same type while keeping its tags, folders, notes, ratings and custom fields. The previous file goes to the OS Recycle Bin or Trash. Unavailable in **Read** locations.
+- **More › Replace file** ([`item.replaceFile`](../../api/operations/item-files.md#item-replacefile)): Swaps an asset's file with another file of the same kind, such as a PNG with a JPG, while keeping its tags, folders, notes, ratings and custom fields. The previous file goes to the OS Recycle Bin or Trash. Unavailable in **Read** locations.
 
 ## Custom covers
 

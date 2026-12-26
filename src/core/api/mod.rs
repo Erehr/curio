@@ -402,8 +402,8 @@ pub trait Host: Send + Sync {
 /// What a file a plugin's page sends to an address becomes.
 #[derive(Clone, Debug, PartialEq)]
 pub enum PageWrite {
-    /// The item's file.
-    Replace(crate::core::model::AssetId),
+    /// The item's file, with the extension of this name when given.
+    Replace(crate::core::model::AssetId, Option<String>),
     /// A new item beside the item, with this file name when given.
     Beside(crate::core::model::AssetId, Option<String>),
     /// A file the plugin keeps on this computer.
@@ -414,7 +414,7 @@ pub enum PageWrite {
 pub fn finish_page_write(host: &dyn Host, caller: &Caller, w: &PageWrite, file: &Path) -> ApiResult {
     let item = match w {
         PageWrite::Data(to) => return std::fs::rename(file, to).map(|_| json!({"success": true})).map_err(|e| ApiError::new("failed", format!("Couldn't save the file: {e}"))),
-        PageWrite::Replace(item) | PageWrite::Beside(item, _) => *item,
+        PageWrite::Replace(item, _) | PageWrite::Beside(item, _) => *item,
     };
     let uid = read(host, |db| Ok(db.asset(item)?.map(|a| a.uid)))?.ok_or_else(|| ApiError::new("not_found", "The item is gone"))?;
     // the file is the one Curio received for the address, so naming its path reaches nothing outside

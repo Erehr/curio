@@ -4388,7 +4388,8 @@
       "noneReachable": "无法访问这些项目的文件",
       "none": "{path} 处没有文件",
       "cantRotate": "无法旋转 .{ext} 文件。支持旋转 JPG、PNG、BMP 和静态 WebP。",
-      "sameType": "请选择 .{ext} 文件，以保持该项目的类型"
+      "sameKind": ".{ext} 文件只能替换为同类文件",
+      "groupedType": "无法更改分组文件的类型。请先将其拆分出来。"
     },
     "folders": {
       "none": "{path} 处没有文件夹",

@@ -4599,7 +4599,8 @@
       "noneReachable": "None of these items' files can be reached",
       "none": "There is no file at {path}",
       "cantRotate": ".{ext} files can't be turned; JPG, PNG, BMP and still WebP can",
-      "sameType": "Choose a .{ext} file: the item keeps its type"
+      "sameKind": "A .{ext} file can only be replaced by one of the same kind",
+      "groupedType": "The type of a grouped file can't change. Split it off first."
     },
     "folders": {
       "none": "There is no folder at {path}",

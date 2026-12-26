@@ -61,13 +61,7 @@ impl Db {
 
     /// Rename an item's file in the managed store or an organizing location (keeping its extension); refuses locations without rename rights.
     pub fn rename_item(&self, id: AssetId, value: &str) -> DbResult<()> {
-        let (ext, can_rename): (String, bool) = self
-            .conn
-            .query_row("SELECT a.ext, r.kind = 'managed' OR access_now(r.path, r.access) = 'organize' FROM assets a JOIN roots r ON r.id = a.root_id WHERE a.id = ?", [id], |r| Ok((r.get(0)?, r.get(1)?)))
-            .map_err(|_| format!("no item {id}"))?;
-        if !can_rename {
-            return Err("Files in this location can't be renamed. Set its access to Full in Settings › Storage.".into());
-        }
+        let ext = self.may_rename(id)?;
         let value = value.trim();
         let has_ext = !ext.is_empty() && value.to_lowercase().ends_with(&format!(".{ext}"));
         let raw = if has_ext || ext.is_empty() { value.to_string() } else { format!("{value}.{ext}") };
@@ -82,7 +76,19 @@ impl Db {
         self.refresh_fts(&[id])
     }
 
-    /// The item's file was renamed outside Curio: its name and type follow the file.
+    /// Whether the location of an item's file lets it be renamed, an error if not. Answers the file's extension.
+    pub fn may_rename(&self, id: AssetId) -> DbResult<String> {
+        let (ext, can_rename): (String, bool) = self
+            .conn
+            .query_row("SELECT a.ext, r.kind = 'managed' OR access_now(r.path, r.access) = 'organize' FROM assets a JOIN roots r ON r.id = a.root_id WHERE a.id = ?", [id], |r| Ok((r.get(0)?, r.get(1)?)))
+            .map_err(|_| format!("no item {id}"))?;
+        if !can_rename {
+            return Err("Files in this location can't be renamed. Set its access to Full in Settings › Storage.".into());
+        }
+        Ok(ext)
+    }
+
+    /// The item's file was renamed outside Curio or replaced by one of another type: its name and type follow the file.
     pub fn set_file_name(&self, id: AssetId, file: &str) -> DbResult<()> {
         let ext = filesystem::ext_of(Path::new(file));
         self.conn.execute("UPDATE assets SET name = ?, ext = ? WHERE id = ?", params![file, ext, id]).map_err(e)?;

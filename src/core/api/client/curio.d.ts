@@ -710,9 +710,11 @@ declare namespace Curio {
   interface ItemReplaceFileParams {
     /** The new file's contents as base64, or a data: address, for callers that have no file on this computer, such as plugin pages. */
     data?: string;
+    /** The type of `data` when it isn't the item's, such as `jpg`. */
+    ext?: string;
     /** An item's stable id, or its row number inside this library. */
     id: string | number;
-    /** A file of the same type on this computer. */
+    /** A file of the same kind on this computer, such as another picture for a picture. One of another type gives the item its extension. */
     path?: string;
     /** The library to use: its id from library.list, its folder or its name. Without it, the library of the most recently used window. */
     library?: string;
@@ -988,7 +990,7 @@ declare namespace Curio {
     id: string | number;
     /** `replace` (the default) or `beside`. */
     mode?: string;
-    /** For `beside`: the new file's name with its extension. */
+    /** The new file's name with its extension. For `replace` only the extension counts: another one than the item's gives the item that type. */
     name?: string;
     /** The library to use: its id from library.list, its folder or its name. Without it, the library of the most recently used window. */
     library?: string;
@@ -2325,7 +2327,7 @@ declare namespace Curio {
       rotate(params: ItemRotateParams): Promise<Done>;
       /** Turn a picture's file itself by quarter turns clockwise (JPG, PNG, BMP, still WebP). Needs files.write. Takes library. */
       rotateFile(params: ItemRotateFileParams): Promise<Done>;
-      /** Put another file of the same type in an item's place; the old file goes to the Recycle Bin. A `path` needs files.outside, unless a run of the plugin's own made it. Needs files.write. Takes library. */
+      /** Put another file of the same kind in an item's place, which takes its type; the old file goes to the Recycle Bin. A `path` needs files.outside, unless a run of the plugin's own made it. Needs files.write. Takes library. */
       replaceFile(params: ItemReplaceFileParams): Promise<Done>;
       /** Give items a thumbnail from a picture file or picture bytes. A `path` needs files.outside, unless a run of the plugin's own made it. Needs files.write. Takes library. */
       setThumbnail(params: ItemSetThumbnailParams): Promise<Done>;
@@ -2353,7 +2355,7 @@ declare namespace Curio {
       previewUrl(params: ItemPreviewUrlParams): Promise<{ url: string }>;
       /** An address a plugin's page reads an item's file from, in parts as it needs (for `<video>`, pdf.js or a reader); for the formats the plugin declares, files beside it resolve too, as an OBJ's materials or a glTF's textures. Needs files.read. Plugin pages only. */
       fileUrl(params: ItemFileUrlParams): Promise<{ url: string }>;
-      /** An address a plugin's page sends a file to with PUT, once: `replace` puts it in the item's place (same type; the old file goes to the Recycle Bin), `beside` makes it a new item next to the item, as item.add.beside. The PUT answers as those calls do. Needs files.write. Plugin pages only. */
+      /** An address a plugin's page sends a file to with PUT, once: `replace` puts it in the item's place (the old file goes to the Recycle Bin), `beside` makes it a new item next to the item, as item.add.beside. The PUT answers as those calls do. Needs files.write. Plugin pages only. */
       writeUrl(params: ItemWriteUrlParams): Promise<{ url: string }>;
       /** Pictures that look like an item, most alike first, from the fingerprint Curio keeps of every thumbnail. Needs metadata.read. Takes library. */
       similar(params: ItemSimilarParams): Promise<{ id: string; similarity: number }[]>;
