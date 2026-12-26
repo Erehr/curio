@@ -4,8 +4,12 @@
 pub const TEXT_THUMB_BYTES: u64 = 24576;
 /// One frame when a video doesn't say its rate.
 pub const PLAYER_FRAME_SECONDS: f64 = 0.03333333;
-/// The longest side of every thumbnail.
+/// The long side of a thumbnail up to twice as long as it is wide.
 pub const THUMBNAIL_SIZE: u32 = 512;
+/// A longer one keeps this much on its short side, which is what a card shows it by.
+pub const THUMBNAIL_SHORT_SIDE: u32 = 256;
+/// The long side no thumbnail goes past, whatever its shape.
+pub const THUMBNAIL_LONGEST: u32 = 4096;
 /// Preview size for big images.
 pub const BIG_IMAGE_PREVIEW_SIZE: u32 = 1024;
 pub const THUMBNAIL_QUALITY: u8 = 82;

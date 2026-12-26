@@ -869,7 +869,7 @@ declare namespace Curio {
     sourceUrl?: string;
     /** Tags for the new items; new names are created. */
     tags?: string[];
-    /** With one address in `urls`: a custom thumbnail as base64 or a `data:` picture, scaled to 512 px; applied as the item is created so background link previews aren't fetched. */
+    /** With one address in `urls`: a custom thumbnail as base64 or a `data:` picture, scaled to a thumbnail; applied as the item is created so background link previews aren't fetched. */
     thumbnail?: string;
     /** Addresses of images, files or web pages. */
     urls: string[];
@@ -935,7 +935,7 @@ declare namespace Curio {
     sourceUrl?: string;
     /** Tags for the new items; new names are created. */
     tags?: string[];
-    /** A custom thumbnail as base64 or a `data:` picture, scaled to 512 px; applied as the link is created so background link previews aren't fetched. */
+    /** A custom thumbnail as base64 or a `data:` picture, scaled to a thumbnail; applied as the link is created so background link previews aren't fetched. */
     thumbnail?: string;
     url: string;
     /** The library to use: its id from library.list, its folder or its name. Without it, the library of the most recently used window. */

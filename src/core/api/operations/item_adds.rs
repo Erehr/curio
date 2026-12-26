@@ -312,7 +312,7 @@ pub(super) struct UrlsParams {
     /// With one address in `urls`: other addresses of the same file, such as larger versions, tried in order before it; the first that answers with a file is kept.
     #[serde(default)]
     alternates: Vec<String>,
-    /// With one address in `urls`: a custom thumbnail as base64 or a `data:` picture, scaled to 512 px; applied as the item is created so background link previews aren't fetched.
+    /// With one address in `urls`: a custom thumbnail as base64 or a `data:` picture, scaled to a thumbnail; applied as the item is created so background link previews aren't fetched.
     #[serde(default)]
     thumbnail: Option<String>,
     #[serde(flatten)]
@@ -893,7 +893,7 @@ pub(super) struct BookmarkParams {
     /// The link's name; the address without one.
     #[serde(default)]
     name: Option<String>,
-    /// A custom thumbnail as base64 or a `data:` picture, scaled to 512 px; applied as the link is created so background link previews aren't fetched.
+    /// A custom thumbnail as base64 or a `data:` picture, scaled to a thumbnail; applied as the link is created so background link previews aren't fetched.
     #[serde(default)]
     thumbnail: Option<String>,
     #[serde(flatten)]

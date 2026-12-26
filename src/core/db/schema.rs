@@ -430,6 +430,16 @@ pub(super) const MIGRATIONS: &[Migration] = &[
             ALTER TABLE folders ADD COLUMN dir_missing INTEGER NOT NULL DEFAULT 0;
         "#,
     },
+    // thumbnails of very tall and wide pictures had too few pixels across; one that may be a choice (`settled_ver`) stays, and so do those an older version makes after this
+    Migration {
+        floor: Floor::Keep,
+        catch_up: &[],
+        sql: r#"
+            UPDATE assets SET thumb_state = 3, thumb_ver = thumb_ver + 1
+            WHERE thumb_state = 1 AND status = 0 AND part_of IS NULL AND settled_ver IS thumb_ver AND ifnull(artwork_ver, 0) = 0
+                AND kind IN ('image', 'video', 'document', 'archive') AND aspect NOT BETWEEN 0.5 AND 2.0 AND (width IS NULL OR max(width, height) > 512);
+        "#,
+    },
 ];
 
 pub const SCHEMA_VERSION: i64 = MIGRATIONS.len() as i64;

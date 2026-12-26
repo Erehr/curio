@@ -68,7 +68,7 @@ Curio runs the command once per item needing a thumbnail (**90-second timeout**)
 
 - **`{input}`**: Absolute path to the item file on disk.
 - **`{output}`**: Destination file path where the program writes a PNG, JPEG or WebP thumbnail image.
-- **`{size}`**: Target maximum edge dimension in pixels as a decimal integer string (for example `"512"`).
+- **`{size}`**: Target maximum edge dimension in pixels as a decimal integer string (for example `"512"`). For a very tall or wide picture (beyond 2:1), Curio runs the command again with a larger size.
 
 ## Thumbnail output
 

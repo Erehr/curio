@@ -95,7 +95,7 @@ Download remote images or files into managed storage, or save web pages as `.url
 | `name` | `string` | Explicit display name (when passing a single URL). Default: Derived from URL/response. |
 | `as` | `string` | `auto` (download files, save pages as links), `file` (always download) or `link` (always save bookmark). Default: `"auto"`. |
 | `alternates` | `string[]` | Higher-resolution/alternate URLs tried in order before `urls[0]` (single-URL calls only). Default: `[]`. |
-| `thumbnail` | `string` | Custom thumbnail as base64 or a `data:` picture, scaled to 512 px and stored as the item is created (single-URL calls only; skips background link preview fetching). |
+| `thumbnail` | `string` | Custom thumbnail as base64 or a `data:` picture, scaled to a thumbnail and stored as the item is created (single-URL calls only; skips background link preview fetching). |
 | `referer` | `string` | `Referer` header (`http`/`https` only). |
 | `userAgent` | `string` | Custom `User-Agent` header. Default: Curio default. |
 | `cookies` | `string` | Per-request `Cookie` header sent strictly to the URL's own host (stripped on cross-host redirects, never stored; disallowed for plugins). |
@@ -249,7 +249,7 @@ Save any web address directly as a `.url` link item without downloading the targ
 |---|---|---|
 | `url` *(required)* | `string` | Target web URL saved in the `.url` link and recorded as the item's source URL. |
 | `name` | `string` | Bookmark title. Default: `url`. |
-| `thumbnail` | `string` | Custom thumbnail as base64 or a `data:` picture, scaled to 512 px and stored as the link is created (skips background link preview fetching). |
+| `thumbnail` | `string` | Custom thumbnail as base64 or a `data:` picture, scaled to a thumbnail and stored as the link is created (skips background link preview fetching). |
 | `folders` | `number[]` | Library folder IDs to place the new item in (first folder determines managed disk location). Default: `[]`. |
 | `tags` | `string[]` | Tag names to assign (created automatically if missing). Default: `[]`. |
 | `annotation` | `string` | Notes for the new item. |

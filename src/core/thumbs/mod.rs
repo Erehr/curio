@@ -279,11 +279,25 @@ pub fn write_bytes(bytes: &[u8], dest: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// The long side of the thumbnail of a picture this shape.
+fn long_side(w: u32, h: u32) -> u32 {
+    let (long, short) = (w.max(h) as u64, w.min(h).max(1) as u64);
+    (THUMBNAIL_SHORT_SIDE as u64 * long).div_ceil(short).clamp(THUMBNAIL_SIZE as u64, THUMBNAIL_LONGEST as u64) as u32
+}
+
 /// Build the thumbnail file for one asset and compute palette and look from it.
 /// `link` is the asset's source URL for link items.
 pub fn generate_with(src: &Path, ext: &str, kind: AssetKind, dest: &Path, handlers: &[ExternalHandler], tmp_dir: &Path, link: Option<&str>) -> Result<ThumbResult, String> {
-    let max = THUMBNAIL_SIZE;
-    let (img, mut res) = decode_full(src, ext, kind, max, handlers, tmp_dir, link)?;
+    let decode = |max| decode_full(src, ext, kind, max, handlers, tmp_dir, link);
+    let (mut img, mut res) = decode(THUMBNAIL_SIZE)?;
+    let ((w, h), has) = (img.dimensions(), res.dims.map_or(u32::MAX, |(w, h)| w.max(h) as u32));
+    // the shape shows only now: a long picture read too small is read again, but a link, which would be fetched again
+    if (THUMBNAIL_SIZE..long_side(w, h).min(has)).contains(&w.max(h)) && kind != AssetKind::Link && link.is_none() {
+        if let Ok(larger) = decode(long_side(w, h)) {
+            (img, res) = larger;
+        }
+    }
+    let max = long_side(img.width(), img.height());
     let thumb = crate::core::thumbs::previews::fit_fast(img, max);
     let (tw, th) = thumb.dimensions();
     if res.dims.is_none() && tw > 0 && th > 0 {
@@ -316,8 +330,8 @@ pub fn custom_thumbnail(img: &DynamicImage) -> Result<CustomThumb, String> {
 }
 
 fn custom_thumbnail_with_icc(img: &DynamicImage, icc: Option<Vec<u8>>) -> Result<CustomThumb, String> {
-    let max = THUMBNAIL_SIZE;
     let (w, h) = img.dimensions();
+    let max = long_side(w, h);
     let resized;
     let thumb = if w > max || h > max {
         resized = crate::core::thumbs::previews::fit_fast(img.clone(), max);

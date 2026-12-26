@@ -36,7 +36,7 @@ Each built-in format family appears as a toggle in **Settings › Plugins**. Tur
 
 Every indexed file is searchable by name and path, taggable and assignable to folders. Beyond indexing, each asset can use up to four pipelines:
 
-1. **Thumbnails**: Background workers generate thumbnails, prioritizing assets visible on screen. Thumbnail resolution matches the cache setting (320 px, 480 px or 960 px).
+1. **Thumbnails**: Background workers generate thumbnails, prioritizing assets visible on screen. They are 512 px on the long side. Very tall or wide pictures (beyond 2:1) keep 256 px on the short side instead, up to 4096 px long.
 2. **Viewer previews**: Opening a picture shows its cached thumbnail at fitted dimensions first, then swaps in a preview sized in 256 px steps (up to 8192 px). Zooming requests sharper pixels on demand; JPEGs use scaled DCT decoding for speed.
 3. **Playback**: Video and audio play through the WebView's hardware-accelerated media engine. FFmpeg converts unsupported containers or codecs once into a cached playable MP4.
 4. **Metadata extraction**: Built-in extractors read image EXIF and dimensions, video and audio encoding, audio tags (artist, album, title, track, disc, year, genre and composer), font tables, book and comic details and 3D model geometry. Optional plugins supply additional fields.
