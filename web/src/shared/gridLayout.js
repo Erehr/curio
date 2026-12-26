@@ -8,7 +8,7 @@ export const GRID_GAP = 8
 // subfolder tiles keep a 4:3 cover face across Grid, Masonry and Justified
 export const FOLDER_ASPECT = 4 / 3
 
-const clampAspect = (a) => (Number.isFinite(a) && a > 0.05 ? Math.min(5, Math.max(0.2, a)) : 1)
+const clampAspect = (a) => (Number.isFinite(a) && a > 0 ? Math.min(5, Math.max(0.2, a)) : 1)
 
 /** Virtualised layout for the top Subfolders section: 4:3 tiles scaling with `size` in tile views, or rows of `rowH` in List view. */
 export function computeFolderSection(mode, count, width, size, gap, rowH, captionH, headH, collapsed, sectionGap) {
