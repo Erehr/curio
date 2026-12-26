@@ -17,6 +17,7 @@ My Library.curio/
 ├── cache/
 │   ├── thumbs/          Generated thumbnails
 │   ├── previews/        Derived preview cache
+│   ├── plugins/         Files plugins can make again, such as an index
 │   └── tmp/             Short-lived temporary files
 ├── backups/             Automatic, manual and pre-migration database backups
 ├── exports/             Default folder for library exports

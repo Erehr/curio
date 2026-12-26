@@ -4,7 +4,7 @@ Curio separates **declarative contributions** (which need no permissions), **san
 
 ## library.read
 
-Every active plugin receives **`library.read`** and access to its own storage and frame helpers (`plugin.state.*`, `plugin.itemState.*`, `plugin.settings.*`, `plugin.log`, `plugin.close`, `viewer.setTools`, `ui.choose`, `ui.popover` and its own `job.*` lifecycle).
+Every active plugin receives **`library.read`** and access to its own storage and frame helpers (`plugin.state.*`, `plugin.itemState.*`, `plugin.cache.*`, `plugin.settings.*`, `plugin.log`, `plugin.close`, `viewer.setTools`, `ui.choose`, `ui.popover` and its own `job.*` lifecycle).
 
 - **Library scoping**: A plugin is always scoped to the originating library of the window that launched it. It cannot pass another `library` or `window` target, and **`library.manage` is never grantable to any plugin**.
 - **Declarative contributions**: `fields`, `png_text`/`regex`/`json` extractors, field `widgets`, `filters`, `sorts`, `panels`, `columns` and `theme_variables` require no permissions.

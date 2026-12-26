@@ -925,10 +925,11 @@ impl Library {
 
     pub fn remove_plugin(&self, id: &str, extra_dirs: &[PathBuf]) -> Receiver<()> {
         let id = id.to_string();
-        self.write(move |db, _| {
+        self.write(move |db, ctx| {
             if let Err(e) = db.remove_plugin_state(&id) {
                 logging::error(&e);
             }
+            let _ = std::fs::remove_dir_all(ctx.paths.plugin_cache_of(&id));
             Ok(Changed::default())
         });
         self.reload_plugins(extra_dirs)

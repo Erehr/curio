@@ -49,4 +49,5 @@ Every background runner enforces a hard timeout:
 | Plugin files on disk | Never deleted by Curio (unlinking removes only the config entry). |
 | Custom field definitions & extracted values | Stay readable in SQLite; inspect and remove orphaned values via **Settings › Fields › Clean up** ([`field.cleanup`](../../api/operations/field.md#field-cleanup)). |
 | Private `plugin.state` & `plugin.itemState` | Retained in SQLite so re-enabling the plugin restores bookmarks, reading positions and saved state. |
+| Files in `plugin.cache` | Kept while the plugin is disabled. Unlinking deletes those of the open library. |
 | Computer-level `plugin.settings` | Retained in Curio's app data directory. |

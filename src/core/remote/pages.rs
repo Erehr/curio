@@ -29,14 +29,14 @@ const PAGE_OPERATIONS: &[&str] = &[
     "app.info", "app.operations", "library.info", "library.grouping", "field.failures", "job.list", "net.request",
     "item.thumbnail", "item.file", "item.previewUrl", "item.fileUrl", "item.writeUrl", "item.add.fromBytes", "item.add.bookmark",
     "archive.entry", "archive.entryUrl", "archive.create",
-    "plugin.state.get", "plugin.state.set", "plugin.itemState.get", "plugin.itemState.getMany", "plugin.itemState.set", "plugin.settings.get", "plugin.settings.set", "plugin.log",
+    "plugin.state.get", "plugin.state.set", "plugin.itemState.get", "plugin.itemState.getMany", "plugin.itemState.set", "plugin.cache.list", "plugin.cache.get", "plugin.cache.set", "plugin.cache.clear", "plugin.settings.get", "plugin.settings.set", "plugin.log",
     "selection.get", "selection.set", "view.get", "view.show", "view.setSearch", "view.setSample", "view.setFilters", "view.showWith",
     "viewer.open", "viewer.close", "viewer.current", "item.open", "app.openUrl",
     "ui.notify", "ui.confirm", "ui.prompt", "ui.pickTags", "ui.pickFolders", "ui.pickField", "ui.pickColor", "ui.menu",
 ];
 
 /// Those that wait for a site or for files being read or written.
-const PAGE_SLOW: &[&str] = &["net.request", "item.file", "item.add.fromBytes", "archive.entry", "archive.create"];
+const PAGE_SLOW: &[&str] = &["net.request", "item.file", "item.add.fromBytes", "archive.entry", "archive.create", "plugin.cache.get", "plugin.cache.set", "plugin.cache.clear"];
 
 /// Where the device reaches the plugins' pages of this library, without the plugin and a slash at the end; the router says so with every file asked for.
 pub(super) const BASE: HeaderName = HeaderName::from_static("x-curio-pages");

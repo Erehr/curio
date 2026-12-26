@@ -5,9 +5,11 @@ use std::path::PathBuf;
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{json, Value};
-use crate::core::api::{read, with_library, ApiError, ApiResult, Ctx};
+use crate::core::api::{file_reply, read, with_library, ApiError, ApiResult, Ctx};
 use crate::core::library::changes::Changed;
 use crate::core::plugins::manifest::DownloaderDecl;
+use crate::core::plugins::pages::page_id_ok;
+use crate::core::system::filesystem::plain_name;
 use crate::core::api::operations::done;
 use crate::core::api::operations::libraries::Nothing;
 use crate::core::api::operations::ItemRef;
@@ -15,7 +17,7 @@ use crate::core::api::operations::ids_of;
 use crate::core::api::operations::item_reads::Items;
 use crate::core::api::operations::one_id;
 use crate::core::api::operations::item_reads::OneItem;
-use crate::core::api::operations::bad;
+use crate::core::api::operations::{bad, base64_bytes, not_found};
 
 /// The calling plugin's id; `plugin.*` keeps each plugin's own.
 pub(super) fn plugin_id(c: &Ctx) -> Result<String, ApiError> {
@@ -88,10 +90,81 @@ pub(super) fn plugin_item_state_set(c: &Ctx, p: ItemStateSet) -> ApiResult {
     })
 }
 
+const CACHE_FILE_LIMIT: usize = 32 << 20;
+
+#[derive(Deserialize, JsonSchema)]
+pub(super) struct CacheFile {
+    /// The file's name: 1 to 100 letters, digits, `.`, `-` and `_`, not starting with a dot.
+    name: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub(super) struct CacheSet {
+    /// The file's name: 1 to 100 letters, digits, `.`, `-` and `_`, not starting with a dot.
+    name: String,
+    /// The file as base64, or a data: address; null removes it.
+    data: Option<String>,
+}
+
+fn cache_dir(c: &Ctx) -> Result<PathBuf, ApiError> {
+    let id = plugin_id(c)?;
+    Ok(with_library(c.host, |lib| Ok(lib.paths().plugin_cache_of(&id)))?)
+}
+
+fn cache_file(c: &Ctx, name: &str) -> Result<PathBuf, ApiError> {
+    if !page_id_ok(name) || name.ends_with('.') {
+        return Err(bad("`name` is 1 to 100 letters, digits, `.`, `-` and `_`, without a dot at either end"));
+    }
+    Ok(cache_dir(c)?.join(name))
+}
+
+pub(super) fn plugin_cache_list(c: &Ctx, _: Nothing) -> ApiResult {
+    let mut files: Vec<(String, u64)> = std::fs::read_dir(cache_dir(c)?).into_iter().flatten().flatten().filter_map(|f| Some((f.file_name().into_string().ok()?, f.metadata().ok().filter(|m| m.is_file())?.len()))).collect();
+    files.sort();
+    Ok(Value::Array(files.into_iter().map(|(name, size)| json!({"name": name, "size": size})).collect()))
+}
+
+pub(super) fn plugin_cache_get(c: &Ctx, p: CacheFile) -> ApiResult {
+    let file = cache_file(c, &p.name)?;
+    if !file.is_file() {
+        return Err(not_found(format!("Nothing is kept as {}", p.name)));
+    }
+    Ok(file_reply(&file, "application/octet-stream"))
+}
+
+pub(super) fn plugin_cache_set(c: &Ctx, p: CacheSet) -> ApiResult {
+    let file = cache_file(c, &p.name)?;
+    let failed = |e: std::io::Error| ApiError::new("failed", format!("Couldn't save {}: {e}", p.name));
+    let Some(data) = p.data else {
+        return match std::fs::remove_file(&file) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(failed(e)),
+            _ => Ok(done()),
+        };
+    };
+    let bytes = base64_bytes(&data)?;
+    if bytes.len() > CACHE_FILE_LIMIT {
+        return Err(bad("A file is kept up to 32 MB"));
+    }
+    // written beside the thumbnails first, so a file under its name is always whole
+    let tmp = with_library(c.host, |lib| Ok(lib.paths().tmp.join(format!("plugin-{}", uuid::Uuid::new_v4()))))?;
+    std::fs::create_dir_all(cache_dir(c)?).map_err(failed)?;
+    std::fs::write(&tmp, bytes).and_then(|_| std::fs::rename(&tmp, &file)).map_err(|e| {
+        let _ = std::fs::remove_file(&tmp);
+        failed(e)
+    })?;
+    Ok(done())
+}
+
+pub(super) fn plugin_cache_clear(c: &Ctx, _: Nothing) -> ApiResult {
+    match std::fs::remove_dir_all(cache_dir(c)?) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(ApiError::new("failed", format!("Couldn't remove the files: {e}"))),
+        _ => Ok(done()),
+    }
+}
+
 /// One file per plugin, named after its id.
 fn settings_file(dir: &std::path::Path, plugin: &str) -> PathBuf {
-    let name: String = plugin.chars().map(|ch| if ch.is_ascii_alphanumeric() || matches!(ch, '.' | '-' | '_') { ch } else { '_' }).collect();
-    dir.join(format!("{name}.json"))
+    dir.join(format!("{}.json", plain_name(plugin)))
 }
 
 pub(crate) fn read_plugin_settings(dir: &std::path::Path, plugin: &str) -> serde_json::Map<String, Value> {

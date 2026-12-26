@@ -145,6 +145,7 @@ use crate::core::api::operations::plugin_data::plugin_settings_set;
 use crate::core::api::operations::plugin_data::plugin_settings_get;
 use crate::core::api::operations::plugin_data::plugin_item_state_set;
 use crate::core::api::operations::plugin_data::plugin_item_state_get_many;
+use crate::core::api::operations::plugin_data::{plugin_cache_clear, plugin_cache_get, plugin_cache_list, plugin_cache_set};
 use crate::core::api::operations::plugin_data::plugin_item_state_get;
 use crate::core::api::operations::plugin_data::plugin_state_set;
 use crate::core::api::operations::plugin_data::plugin_state_get;
@@ -374,6 +375,10 @@ pub(super) fn all() -> Vec<Op> {
         op("plugin.itemState.get", LibraryRead, R, "What the plugin keeps for one item, such as a reading position; null when nothing is", plugin_item_state_get).plugins().returns("{ value: unknown }"),
         op("plugin.itemState.getMany", LibraryRead, R, "What the plugin keeps for several items, by id; items with nothing kept are left out", plugin_item_state_get_many).plugins().returns("Record<string, unknown>"),
         op("plugin.itemState.set", LibraryRead, Wr, "Keep a value for one item, up to 64 KB, removed with the item; null removes it. Unlike a field nobody sees or searches it, and no items.changed is sent, so saving a place every few seconds wakes no window", plugin_item_state_set).plugins().returns("Done"),
+        op("plugin.cache.list", LibraryRead, R, "The files the plugin keeps in this library's cache", plugin_cache_list).plugins().returns("{ name: string; size: number }[]"),
+        op("plugin.cache.get", LibraryRead, R, "A file the plugin keeps in this library's cache", plugin_cache_get).plugins().bytes(false).returns("Blob"),
+        op("plugin.cache.set", LibraryRead, Wr, "Keep a file in this library's cache, up to 32 MB, for what the plugin can make again: it stays out of backups and goes when the plugin is removed; null removes it", plugin_cache_set).plugins().returns("Done"),
+        op("plugin.cache.clear", LibraryRead, Wr, "Remove every file the plugin keeps in this library's cache", plugin_cache_clear).plugins().returns("Done"),
         op("plugin.settings.get", LibraryRead, R, "The plugin's settings on this computer, the same in every library", plugin_settings_get).app().plugins().returns("Record<string, unknown>"),
         op("plugin.settings.set", LibraryRead, Wr, "Change the plugin's settings on this computer: each key given is set, null removes it. The plugin's pages in the same window hear plugin.settingsChanged", plugin_settings_set).app().plugins().returns("Record<string, unknown>"),
         op("plugin.log", LibraryRead, Wr, "Write a line to Curio's log, marked with the plugin's id", plugin_log).app().plugins().returns("Done"),

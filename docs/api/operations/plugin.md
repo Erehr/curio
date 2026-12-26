@@ -1,6 +1,6 @@
 # plugin
 
-Plugin-exclusive operations for storing private library-scoped JSON state, per-item private state, computer-scoped plugin settings, structured logging and closing plugin windows or popovers. Every operation requires only the plugin's implicit `library.read` permission and is isolated to the calling plugin's own ID. None of these operations are exposed to external web tokens or MCP.
+Plugin-exclusive operations for storing private library-scoped JSON state, per-item private state, files in the library's cache, computer-scoped plugin settings, structured logging and closing plugin windows or popovers. Every operation requires only the plugin's implicit `library.read` permission and is isolated to the calling plugin's own ID. None of these operations are exposed to external web tokens or MCP.
 
 ## plugin.state.get {#plugin-state-get}
 
@@ -191,6 +191,146 @@ Store private JSON data (up to **64 KiB**) attached to an item, automatically de
 ```
 
 **Events and errors** Emits no events. Returns `400 bad_request` if payload exceeds 64 KiB, `403 not_allowed` outside a plugin caller or `404 not_found` if `id` does not exist.
+
+---
+
+## plugin.cache.list {#plugin-cache-list}
+
+<div class="curio-meta">
+  <span class="curio-badge">Transport: Plugin page / Run token</span>
+  <span class="curio-badge">Permission: library.read</span>
+  <span class="curio-badge curio-badge--muted">Target: Library</span>
+  <span class="curio-badge curio-badge--muted">Callers: Plugin pages & programs</span>
+  <span class="curio-badge curio-badge--muted">MCP: none</span>
+</div>
+
+List the files this plugin keeps in the library's cache.
+
+**Returns** `{ name: string; size: number }[]`, sizes in bytes.
+
+**Example request**
+
+=== "Plugin page"
+
+    ```javascript
+    const files = await curio.plugin.cache.list()
+    ```
+
+**Example response**
+
+```json
+[{ "name": "index.bin", "size": 541204 }]
+```
+
+**Events and errors** Read-only. Returns `403 not_allowed` outside a plugin caller.
+
+---
+
+## plugin.cache.get {#plugin-cache-get}
+
+<div class="curio-meta">
+  <span class="curio-badge">Transport: Plugin page / Run token</span>
+  <span class="curio-badge">Permission: library.read</span>
+  <span class="curio-badge curio-badge--muted">Target: Library</span>
+  <span class="curio-badge curio-badge--muted">Callers: Plugin pages & programs</span>
+  <span class="curio-badge curio-badge--muted">MCP: none</span>
+</div>
+
+Read a file this plugin keeps in the library's cache.
+
+**Parameters**
+
+| Parameter | Type | Description |
+|---|---|---|
+| `name` *(required)* | `string` | File name: 1 to 100 letters, digits, `.`, `-` and `_`, without a dot at either end. |
+
+**Returns** the bytes as a `Blob`.
+
+**Example request**
+
+=== "Plugin page"
+
+    ```javascript
+    const blob = await curio.plugin.cache.get({ name: 'index.bin' })
+    ```
+
+**Events and errors** Read-only. Returns `404 not_found` if no file has that name, `400 bad_request` for an invalid name or `403 not_allowed` outside a plugin caller.
+
+---
+
+## plugin.cache.set {#plugin-cache-set}
+
+<div class="curio-meta">
+  <span class="curio-badge">Transport: Plugin page / Run token</span>
+  <span class="curio-badge">Permission: library.read</span>
+  <span class="curio-badge curio-badge--muted">Target: Library</span>
+  <span class="curio-badge curio-badge--muted">Callers: Plugin pages & programs</span>
+  <span class="curio-badge curio-badge--muted">MCP: none</span>
+</div>
+
+Keep a file (up to **32 MB**) in the library's cache, replacing one of the same name. Use it for data the plugin can make again: the cache moves with the library but isn't part of backups, and the files are deleted when the plugin is removed. A reader never sees a half-written file.
+
+**Parameters**
+
+| Parameter | Type | Description |
+|---|---|---|
+| `name` *(required)* | `string` | File name: 1 to 100 letters, digits, `.`, `-` and `_`, without a dot at either end. |
+| `data` *(required)* | `string \| null` | The file as base64 or a `data:` address, or `null` to delete it. |
+
+**Returns** [`Done`](../types/runtime.md#done).
+
+**Example request**
+
+=== "Plugin page"
+
+    ```javascript
+    const data = await new Promise((resolve) => {
+          const reader = new FileReader()
+          reader.onload = () => resolve(reader.result)
+          reader.readAsDataURL(blob)
+        })
+        await curio.plugin.cache.set({ name: 'index.bin', data })
+    ```
+
+**Example response**
+
+```json
+{ "success": true }
+```
+
+**Events and errors** Emits no events. Returns `400 bad_request` for an invalid name, data that isn't base64 or a file over 32 MB, `422 failed` if it can't be written or `403 not_allowed` outside a plugin caller.
+
+---
+
+## plugin.cache.clear {#plugin-cache-clear}
+
+<div class="curio-meta">
+  <span class="curio-badge">Transport: Plugin page / Run token</span>
+  <span class="curio-badge">Permission: library.read</span>
+  <span class="curio-badge curio-badge--muted">Target: Library</span>
+  <span class="curio-badge curio-badge--muted">Callers: Plugin pages & programs</span>
+  <span class="curio-badge curio-badge--muted">MCP: none</span>
+</div>
+
+Delete every file this plugin keeps in the library's cache.
+
+**Returns** [`Done`](../types/runtime.md#done).
+
+**Example request**
+
+=== "Plugin page"
+
+    ```javascript
+    await curio.plugin.cache.clear()
+    ```
+
+**Example response**
+
+```json
+{ "success": true }
+```
+
+**Events and errors** Emits no events. Returns `422 failed` if a file can't be deleted or `403 not_allowed` outside a plugin caller.
 
 ---
 

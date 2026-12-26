@@ -1,6 +1,7 @@
 //! Where a library keeps what it has: its folder, database, files, thumbnails, backups and logs.
 
 use std::path::{Path, PathBuf};
+use crate::core::plugins::pages::page_id_ok;
 use crate::core::system::filesystem;
 
 /// Library folder layout. Originals, caches and the database are kept apart.
@@ -12,6 +13,8 @@ pub struct LibraryPaths {
     pub thumbs: PathBuf,
     pub previews: PathBuf,
     pub tmp: PathBuf,
+    /// What plugins keep there because they can make it again (`plugin.cache`), each in a folder of its own.
+    pub plugin_cache: PathBuf,
     pub backups: PathBuf,
     pub exports: PathBuf,
     /// Pictures the person chose as thumbnails and folder covers: the only copy, so never in the cache.
@@ -38,11 +41,17 @@ impl LibraryPaths {
             thumbs: cache.join("thumbs"),
             previews: cache.join("previews"),
             tmp: cache.join("tmp"),
+            plugin_cache: cache.join("plugins"),
             backups: root.join("backups"),
             exports: root.join("exports"),
             artwork: root.join("artwork"),
             plugins: root.join("plugins"),
         }
+    }
+    /// Always a folder inside `plugin_cache`, whatever the id: it is removed with all it holds.
+    pub fn plugin_cache_of(&self, plugin: &str) -> PathBuf {
+        let name = filesystem::plain_name(plugin);
+        self.plugin_cache.join(if page_id_ok(&name) { name } else { format!("_{name}") })
     }
     pub fn ensure(&self) -> std::io::Result<()> {
         for d in [&self.root, &self.managed, &self.thumbs, &self.previews, &self.tmp, &self.backups, &self.exports, &self.artwork] {

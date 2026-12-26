@@ -500,6 +500,11 @@ pub fn name_of(path: &Path) -> String {
     path.file_name().map(|e| e.to_string_lossy().to_string()).unwrap_or_default()
 }
 
+/// `name` with everything but ASCII letters, digits, `.`, `-` and `_` made an underscore, for files named after ids.
+pub fn plain_name(name: &str) -> String {
+    name.chars().map(|c| if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_') { c } else { '_' }).collect()
+}
+
 /// What the names of Curio's own unfinished files and probes start with, and nobody else's.
 const OWN_TEMP: &str = ".curio-";
 

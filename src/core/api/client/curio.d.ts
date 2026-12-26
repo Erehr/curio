@@ -1001,6 +1001,32 @@ declare namespace Curio {
     library?: string;
   }
 
+  interface PluginCacheListParams {
+    /** The library to use: its id from library.list, its folder or its name. Without it, the library of the most recently used window. */
+    library?: string;
+  }
+
+  interface PluginCacheGetParams {
+    /** The file's name: 1 to 100 letters, digits, `.`, `-` and `_`, not starting with a dot. */
+    name: string;
+    /** The library to use: its id from library.list, its folder or its name. Without it, the library of the most recently used window. */
+    library?: string;
+  }
+
+  interface PluginCacheSetParams {
+    /** The file as base64, or a data: address; null removes it. */
+    data?: string;
+    /** The file's name: 1 to 100 letters, digits, `.`, `-` and `_`, not starting with a dot. */
+    name: string;
+    /** The library to use: its id from library.list, its folder or its name. Without it, the library of the most recently used window. */
+    library?: string;
+  }
+
+  interface PluginCacheClearParams {
+    /** The library to use: its id from library.list, its folder or its name. Without it, the library of the most recently used window. */
+    library?: string;
+  }
+
   interface PluginSettingsSetParams {
     /** The settings to change; null removes one. */
     values: Record<string, unknown>;
@@ -2274,6 +2300,16 @@ declare namespace Curio {
         getMany(params: PluginItemStateGetManyParams): Promise<Record<string, unknown>>;
         /** Keep a value for one item, up to 64 KB, removed with the item; null removes it. Unlike a field nobody sees or searches it, and no items.changed is sent, so saving a place every few seconds wakes no window. Needs library.read. Plugins only: their pages and programs. */
         set(params: PluginItemStateSetParams): Promise<Done>;
+      };
+      cache: {
+        /** The files the plugin keeps in this library's cache. Needs library.read. Plugins only: their pages and programs. */
+        list(params?: PluginCacheListParams): Promise<{ name: string; size: number }[]>;
+        /** A file the plugin keeps in this library's cache. Needs library.read. Plugins only: their pages and programs. */
+        get(params: PluginCacheGetParams): Promise<Blob>;
+        /** Keep a file in this library's cache, up to 32 MB, for what the plugin can make again: it stays out of backups and goes when the plugin is removed; null removes it. Needs library.read. Plugins only: their pages and programs. */
+        set(params: PluginCacheSetParams): Promise<Done>;
+        /** Remove every file the plugin keeps in this library's cache. Needs library.read. Plugins only: their pages and programs. */
+        clear(params?: PluginCacheClearParams): Promise<Done>;
       };
       settings: {
         /** The plugin's settings on this computer, the same in every library. Needs library.read. Plugins only: their pages and programs. */
