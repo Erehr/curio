@@ -1,7 +1,7 @@
 <script setup>
 import { computed, nextTick, onMounted, onBeforeUnmount, provide, ref, watch } from 'vue'
 import { listsLater } from './filters/query.js'
-import { listInView } from './library/navigation.js'
+import { listInView, shownView } from './library/navigation.js'
 import { S } from './app/state.js'
 import { windowed } from './platform/webBridge.js'
 import { L, shownL, activeZone, dockSide, currentAspect, inspectorNarrow, libraryNarrow, liveScreen, railWidth } from './layout/arrangement.js'
@@ -308,8 +308,8 @@ void currentAspect
             <DisplayGrid v-else-if="!S.view.startsWith('view:') && S.view !== 'tags'" ref="gridRef" :class="{ behind: !!S.viewer }" :inert="!!S.viewer" />
             <ItemViewer v-if="S.viewer" />
           </template>
-          <!-- a View plugin's page stays loaded once opened, so going back to it finds it as it was -->
-          <div v-for="v in openViews" v-show="S.libOpen && !S.viewer && S.view === v.key" :key="v.key" class="view-page"><PluginFrame :ref="(el) => (viewFrames[v.key] = el)" :plugin="v.plugin" :page="v.page" role="view" :visible="!S.viewer && S.view === v.key" :run="viewRunOf(v)" :search="v.search == null ? null : S.viewSearch[v.key] || ''" /></div>
+          <!-- a View plugin's page stays loaded once opened, so going back to it finds it as it was; behind the items it listed it is only made invisible, as a frame that isn't laid out has its timers held back to one a second -->
+          <div v-for="v in openViews" v-show="S.libOpen && !S.viewer && shownView() === v.key" :key="v.key" class="view-page" :class="{ unseen: S.view !== v.key }"><PluginFrame :ref="(el) => (viewFrames[v.key] = el)" :plugin="v.plugin" :page="v.page" role="view" :visible="!S.viewer && S.view === v.key" :run="viewRunOf(v)" :search="v.search == null ? null : S.viewSearch[v.key] || ''" /></div>
           <div v-if="S.fileDrag?.at" class="drag-ghost" :style="{ left: `${S.fileDrag.at.x + 14}px`, top: `${S.fileDrag.at.y + 12}px` }">{{ fileDropText(S.fileDrag) }}</div>
           <div v-else-if="S.fileDrag" class="file-drop"><div class="file-drop-label"><AppIcon name="download" :size="22" />{{ fileDropText(S.fileDrag) }}</div></div>
         </div>
@@ -353,6 +353,7 @@ void currentAspect
 
 <style scoped>
 .view-page { position: absolute; inset: 0; }
+.view-page.unseen { visibility: hidden; }
 .shell { display: flex; flex-direction: column; height: 100dvh; width: 100vw; }
 .app { flex: 1; min-height: 0; display: flex; height: 100%; width: 100%; background: var(--bg); }
 .pane { flex: none; height: 100%; }
