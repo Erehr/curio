@@ -29,8 +29,8 @@ const PAGE_OPERATIONS: &[&str] = &[
     "app.info", "app.operations", "library.info", "library.grouping", "field.failures", "job.list", "net.request",
     "item.thumbnail", "item.file", "item.previewUrl", "item.fileUrl", "item.writeUrl", "item.add.fromBytes", "item.add.bookmark",
     "archive.entry", "archive.entryUrl", "archive.create",
-    "plugin.state.get", "plugin.state.set", "plugin.itemState.get", "plugin.itemState.getMany", "plugin.itemState.set", "plugin.cache.list", "plugin.cache.get", "plugin.cache.set", "plugin.cache.clear", "plugin.data.list", "plugin.data.get", "plugin.data.set", "plugin.data.writeUrl", "plugin.data.clear", "plugin.settings.get", "plugin.settings.set", "plugin.log",
-    "selection.get", "selection.set", "view.get", "view.show", "view.setSearch", "view.setSample", "view.setFilters", "view.showWith", "view.showItems",
+    "plugin.state.get", "plugin.state.set", "plugin.itemState.get", "plugin.itemState.getMany", "plugin.itemState.set", "plugin.cache.list", "plugin.cache.get", "plugin.cache.set", "plugin.cache.clear", "plugin.data.list", "plugin.data.get", "plugin.data.set", "plugin.data.fileUrl", "plugin.data.writeUrl", "plugin.data.clear", "plugin.settings.get", "plugin.settings.set", "plugin.log",
+    "selection.get", "selection.set", "selection.menu", "view.get", "view.cards", "view.show", "view.setSearch", "view.setSample", "view.setDisplay", "view.setFilters", "view.showWith", "view.showItems",
     "viewer.open", "viewer.close", "viewer.current", "item.open", "app.openUrl",
     "ui.notify", "ui.confirm", "ui.prompt", "ui.pickTags", "ui.pickFolders", "ui.pickField", "ui.pickColor", "ui.menu",
 ];

@@ -7,6 +7,7 @@ let kept = null
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, reactive } from 'vue'
 import Checkbox from 'openvue/checkbox'
 import { badgeShown, shownL } from '../layout/arrangement.js'
+import { cardLine, titleOf } from './cardInfo.js'
 import { filterQuery } from '../filters/query.js'
 import { tagTint } from '../tags/tags.js'
 import { S } from '../app/state.js'
@@ -57,8 +58,7 @@ const band = ref(null)
 
 const isList = computed(() => lay.value.layout === 'list')
 // the extension has a toggle of its own: it ends the name, or stands alone in the line below without one
-const bareTitle = (it) => (it.ext && it.title.toLowerCase().endsWith('.' + it.ext.toLowerCase()) ? it.title.slice(0, -it.ext.length - 1) : it.title)
-const shownTitle = (it) => (lay.value.showExt && it.ext ? `${bareTitle(it)}.${it.ext}` : bareTitle(it))
+const shownTitle = (it) => titleOf(it, lay.value)
 const cardLines = computed(() => (isList.value || lay.value.layout === 'spectrum' ? [] : activeCardFields(lay.value, S.sidebar.fields, S.contrib.columns)))
 const extLine = computed(() => lay.value.showExt && !lay.value.showName && !cardLines.value.some((f) => f.id === 'ext'))
 // card fields only reserve space on cards that have a value for them; in Grid and Justified rows every card keeps its row's tallest caption
@@ -290,7 +290,7 @@ watch(needCells, (on) => {
   if (on) ensureCells(visible.value.map((x) => x.id))
 })
 const cellText = (c, v) => (c.value ? c.value(v.item) : c.cell ? c.cell(rowCells(v.id)) : '')
-const cardText = (c, v) => (c.value ? c.value(v.item) : c.cardCell ? c.cardCell(rowCells(v.id)) : c.cell ? c.cell(rowCells(v.id)) : '')
+const cardText = (c, v) => cardLine(c, v.item, rowCells(v.id))
 // a row's tags: as many lines as the row has room for, the ones left over counted in a last chip that names them on hover
 const TAG_LINE = 1.75
 const TAG_PAD = 1.26

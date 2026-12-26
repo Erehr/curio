@@ -390,6 +390,9 @@ pub struct ViewDecl {
     /// The name of the order its items come in (`view.showItems`), shown in place of the sort order.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub order: Option<String>,
+    /// The items its page shows in a way of its own, in the query language: Curio's search and filters narrow these.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub query: Option<String>,
 }
 
 /// A Window plugin: a page of the plugin's own, shown in a Curio window of its own.

@@ -53,7 +53,7 @@ const EDITS: &[&str] = &["item.update", "item.addTags", "item.removeTags", "item
 
 /// The API operations that only read the library's database and files.
 const OPERATIONS: &[&str] = &[
-    "item.query", "item.count", "item.get", "item.getMany", "item.exif", "item.pngText", "item.similar",
+    "item.query", "item.count", "item.values", "item.get", "item.getMany", "item.exif", "item.pngText", "item.similar",
     "folder.list", "folder.get", "folder.items", "folder.recent",
     "smartFolder.list", "smartFolder.get", "smartFolder.items",
     "tag.list", "tag.get", "tagGroup.list",

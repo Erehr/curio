@@ -259,13 +259,21 @@ export function scopedSearch(text) {
   return groups.join(' AND ')
 }
 
-/** Whether the page of a View plugin that lists items is on show, whose filters are for the list to come. */
-export const listsLater = () => S.view.startsWith('view:') && S.contrib.views?.find((v) => `view:${v.plugin}/${v.id}` === S.view)?.order != null
+/** A View plugin's declaration by its key, `view:<plugin>/<view>`. */
+export const viewOf = (key) => S.contrib.views?.find((v) => `view:${v.plugin}/${v.id}` === key)
+
+/** Whether a View plugin's page is on show that the Filter bar is for: one that lists items, whose filters are for the list to come, or one that shows the library's in a way of its own. */
+export const filtersPage = () => {
+  const v = S.view.startsWith('view:') && viewOf(S.view)
+  return !!v && (v.order != null || v.query != null)
+}
 
 export function fullQuery(except = null) {
-  // a View plugin's list has a search of its own
-  const u = S.scope.kind === 'listed' || listsLater() ? '' : scopedSearch(S.search.trim())
+  const v = viewOf(S.view.startsWith('view:') ? S.view : S.scope.kind === 'listed' ? S.scope.path : null)
+  const u = v?.search != null ? '' : scopedSearch(S.search.trim())
+  const own = S.scope.view ? viewOf(S.scope.view)?.query : ''
+  const parts = [own, u].filter(Boolean).map((q) => `(${q})`)
   const f = filterQuery(except)
-  if (u && f) return `(${u}) AND ${f}`
-  return u || f
+  if (parts.length === 1 && !f) return parts[0].slice(1, -1)
+  return [...parts, f].filter(Boolean).join(' AND ')
 }

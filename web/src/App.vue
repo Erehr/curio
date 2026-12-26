@@ -1,6 +1,6 @@
 <script setup>
 import { computed, nextTick, onMounted, onBeforeUnmount, provide, ref, watch } from 'vue'
-import { listsLater } from './filters/query.js'
+import { filtersPage } from './filters/query.js'
 import { listInView, shownView } from './library/navigation.js'
 import { S } from './app/state.js'
 import { windowed } from './platform/webBridge.js'
@@ -17,6 +17,8 @@ import LayoutDrawer from './layout/LayoutDrawer.vue'
 import DisplayGrid from './display/DisplayGrid.vue'
 import DisplaySpectrum from './display/DisplaySpectrum.vue'
 import ItemViewer from './viewer/ItemViewer.vue'
+import ItemMenu from './library/ItemMenu.vue'
+import { itemMenu } from './app/windowRequests.js'
 import TagsView from './tags/TagsView.vue'
 import { startDownloads } from './tools/downloads.js'
 import WelcomeScreen from './library/WelcomeScreen.vue'
@@ -56,11 +58,13 @@ watch(viewsNow, (list) => {
   const gone = (key) => !list.some((v) => v.key === key)
   for (const key of Object.keys(S.viewLists).filter(gone)) listInView(key, null)
   if (!S.view.startsWith('view:') || !gone(S.view)) return
+  if (S.scope.view) S.scope = { kind: 'all', id: 0 }
   S.view = 'grid'
   requestSearch()
 })
 // an action or an address opened a view for something: a view already loaded hears plugin.run again, one loading gets it as it starts
 const viewFrames = {}
+const setViewMenu = (menu) => (itemMenu.show = menu ? (e) => menu.show(e) : null)
 const viewRunOf = (v) => (S.viewRun?.key === v.key ? S.viewRun.data : { view: v.id })
 watch(() => S.viewRun?.seq, async () => {
   const frame = S.viewRun && viewFrames[S.viewRun.key]
@@ -160,7 +164,7 @@ watch([libraryHidden, inspectorHidden], ([l, i]) => {
 // the right panel as the lower half of the left one
 const splitOn = computed(() => !!lay.value.merged && lay.value.mergeMode === 'split' && (S.customize || (lay.value.inspector && inspectorParts.value && S.libOpen)))
 const tabsOn = computed(() => !!lay.value.merged && lay.value.mergeMode !== 'split' && lay.value.inspector && inspectorParts.value)
-const showFilter = computed(() => S.customize || (lay.value.filterbar && S.libOpen && !S.viewer && (S.view === 'grid' || listsLater()) && activeZone('filterbar').length > 0))
+const showFilter = computed(() => S.customize || (lay.value.filterbar && S.libOpen && !S.viewer && (S.view === 'grid' || filtersPage()) && activeZone('filterbar').length > 0))
 
 // ---------------------------------------------------------------- panel resizing
 let resizeOff = null
@@ -310,6 +314,7 @@ void currentAspect
           </template>
           <!-- a View plugin's page stays loaded once opened, so going back to it finds it as it was; behind the items it listed it is only made invisible, as a frame that isn't laid out has its timers held back to one a second -->
           <div v-for="v in openViews" v-show="S.libOpen && !S.viewer && shownView() === v.key" :key="v.key" class="view-page" :class="{ unseen: S.view !== v.key }"><PluginFrame :ref="(el) => (viewFrames[v.key] = el)" :plugin="v.plugin" :page="v.page" role="view" :visible="!S.viewer && S.view === v.key" :run="viewRunOf(v)" :search="v.search == null ? null : S.viewSearch[v.key] || ''" /></div>
+          <ItemMenu v-if="S.view.startsWith('view:')" :ref="setViewMenu" />
           <div v-if="S.fileDrag?.at" class="drag-ghost" :style="{ left: `${S.fileDrag.at.x + 14}px`, top: `${S.fileDrag.at.y + 12}px` }">{{ fileDropText(S.fileDrag) }}</div>
           <div v-else-if="S.fileDrag" class="file-drop"><div class="file-drop-label"><AppIcon name="download" :size="22" />{{ fileDropText(S.fileDrag) }}</div></div>
         </div>

@@ -245,6 +245,15 @@ pub(super) fn plugin_data_set(c: &Ctx, p: DataSet) -> ApiResult {
     Ok(done())
 }
 
+pub(super) fn plugin_data_file_url(c: &Ctx, p: DataFile) -> ApiResult {
+    let file = data_file(c, &p.name)?;
+    if !file.is_file() {
+        return Err(not_found(format!("Nothing is kept as {}", p.name)));
+    }
+    let url = c.host.page_kept(&file).ok_or_else(|| ApiError::new("not_allowed", "Only a plugin's page reads files by address"))?;
+    Ok(json!({ "url": url }))
+}
+
 pub(super) fn plugin_data_write_url(c: &Ctx, p: DataFile) -> ApiResult {
     let url = c.host.page_write(PageWrite::Data(data_file(c, &p.name)?)).ok_or_else(|| ApiError::new("not_allowed", "Only a plugin's page writes files by address"))?;
     Ok(json!({ "url": url }))

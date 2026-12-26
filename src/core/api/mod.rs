@@ -372,6 +372,10 @@ pub trait Host: Send + Sync {
     fn page_file(&self, _item: crate::core::model::AssetId, _ext: &str) -> Option<String> {
         None
     }
+    /// An address a plugin's page reads a file its plugin keeps on this computer from (`plugin.data.fileUrl`); `None` for any other caller.
+    fn page_kept(&self, _file: &Path) -> Option<String> {
+        None
+    }
     /// An address a plugin's page sends a file to (`item.writeUrl`, `plugin.data.writeUrl`), for one write; `None` for any other caller.
     fn page_write(&self, _write: PageWrite) -> Option<String> {
         None

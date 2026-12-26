@@ -12,7 +12,10 @@ import { byTouch } from '../shared/touch.js'
 import { filterByField, filterByTag, listInView, scopeTitle, setScope, showAll } from '../library/navigation.js'
 import { viewKey } from '../layout/widgets.js'
 import { fullQuery } from '../filters/query.js'
-import { indexOf, requestSearch, searched } from '../library/results.js'
+import { ensureCells, ensureItems, indexOf, requestSearch, searched } from '../library/results.js'
+import { cardInfo } from '../display/cardInfo.js'
+import { clampSize } from '../display/cardSize.js'
+import { badgeShown, L } from '../layout/arrangement.js'
 import { loadDetail, selectOnly } from '../library/selection.js'
 import { toast } from './notify.js'
 import { viewerFile, itemFiles, loadViewerFiles } from '../viewer/session.js'
@@ -27,7 +30,7 @@ class Refused extends Error {
 const SHOW = { smart: 'smartFolder', root: 'location', rootdir: 'locationFolder', roots: 'locations' }
 
 // asked for with row numbers of one library, or answered with them; the others ask or tell the person something, whatever is open
-const OF_LIBRARY = new Set(['selection.set', 'view.get', 'view.show', 'view.setSearch', 'view.showWith', 'view.showItems', 'view.setFilters', 'viewer.open', 'viewer.close', 'viewer.current', 'ui.pickTags', 'ui.pickFolders', 'ui.pickField'])
+const OF_LIBRARY = new Set(['selection.set', 'view.get', 'view.show', 'view.setSearch', 'view.showWith', 'view.showItems', 'view.cards', 'view.setFilters', 'selection.menu', 'viewer.open', 'viewer.close', 'viewer.current', 'ui.pickTags', 'ui.pickFolders', 'ui.pickField'])
 const CATCH_UP_MS = 5000
 
 const another = () => new Refused('library_closed', 'Another library was opened meanwhile. Try again.')
@@ -53,14 +56,35 @@ async function here(f) {
   return got
 }
 
+/** How cards look here, as set in Display. */
+function displayState() {
+  const l = L()
+  return { size: clampSize(l.size, l.layout), name: !!l.showName, extension: !!l.showExt, badge: badgeShown(l), fields: [...(l.cardFields || [])] }
+}
+
 /** What the window shows, as view.get answers and view.changed tells. */
 function viewState() {
   const sc = S.scope
-  return { show: SHOW[sc.kind] || sc.kind, id: (sc.kind !== 'listed' && sc.ids) || sc.id || null, path: sc.path ?? null, name: scopeTitle(), search: S.search, query: fullQuery(), count: S.results.total ?? S.results.ids.length, view: S.view, sample: { text: S.ui.fontSample?.text || '' } }
+  return { show: SHOW[sc.kind] || sc.kind, id: (sc.kind !== 'listed' && sc.ids) || sc.id || null, path: sc.path ?? null, name: scopeTitle(), search: S.search, query: fullQuery(), count: S.results.total ?? S.results.ids.length, view: S.view, sample: { text: S.ui.fontSample?.text || '' }, display: displayState() }
 }
 
 /** Where the pointer was last, for ui.menu. */
 export const pointer = { x: 0, y: 0 }
+
+/** The menu of the items selected on a View plugin's page, which App.vue holds there. */
+export const itemMenu = { show: null }
+
+const CARDS_MS = 4000
+/** The rows of these items and what their card fields need, once both are here. */
+async function rowsShown(ids) {
+  const by = Date.now() + CARDS_MS
+  for (;;) {
+    ensureItems(ids)
+    ensureCells(ids)
+    if (ids.every((id) => S.items.has(id) && S.cells.has(id)) || Date.now() > by) return
+    await new Promise((r) => setTimeout(r, 15))
+  }
+}
 
 /** Asks the person (app/ApiAsk.vue); resolves with the answer, or null when cancelled. */
 function ask(call, what) {
@@ -115,7 +139,15 @@ const OPS = {
     loadDetail()
     return { selected: shown.length, notShown: ids.length - shown.length }
   },
+  'selection.menu': async () => {
+    if (S.selected.length) await itemMenu.show?.({ type: 'contextmenu', clientX: pointer.x, clientY: pointer.y })
+    return { success: true }
+  },
   'view.get': () => viewState(),
+  'view.cards': async ({ ids }) => {
+    await rowsShown(ids)
+    return ids.map((id) => cardInfo(id))
+  },
   'view.show': async ({ kind, id }) => {
     setScope(kind, id)
     await searched()
@@ -123,6 +155,12 @@ const OPS = {
   },
   'view.setSample': ({ text }) => {
     S.ui.fontSample = { text: text ?? S.ui.fontSample?.text ?? '' }
+    saveUi()
+    return viewState()
+  },
+  'view.setDisplay': ({ size }) => {
+    const l = L()
+    l.size = clampSize(size, l.layout)
     saveUi()
     return viewState()
   },
@@ -163,7 +201,7 @@ const OPS = {
     if (i == null) throw new Refused('not_found', 'The item is in the trash or hidden by a locked filter')
     const [row] = await here(() => call('item_summaries', { ids: [id] }).catch(() => []))
     if (row && row.status !== 'Ok') throw new Refused('failed', row.status === 'Offline' ? "The item's storage is offline" : "The item's file is missing")
-    S.view = 'grid'
+    if (!S.scope.view) S.view = 'grid'
     selectOnly(id, i)
     S.viewer = { index: i, id }
     // the files are read again, as the file may have been grouped in just now
@@ -247,12 +285,12 @@ export async function serveWindowApi() {
   let told = null
   let timer = null
   // a search that finds the same items leaves resultsVer as it is, so its end counts too
-  watch([() => S.resultsVer, () => S.searching, () => S.view, () => S.startup.current, () => JSON.stringify(S.ui.fontSample)], () => {
+  watch([() => S.resultsVer, () => S.searching, () => S.view, () => S.startup.current, () => JSON.stringify([S.ui.fontSample, displayState()])], () => {
     clearTimeout(timer)
     timer = setTimeout(() => {
       if (S.searching || !S.libOpen) return
       const v = viewState()
-      const key = JSON.stringify([S.startup.current, v.show, v.id, v.path, v.search, v.query, v.view, v.sample])
+      const key = JSON.stringify([S.startup.current, v.show, v.id, v.path, v.search, v.query, v.view, v.sample, v.display])
       if (key === told) return
       told = key
       call('window_shown', { what: 'view', value: v }).catch(() => {})

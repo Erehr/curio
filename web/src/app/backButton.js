@@ -25,7 +25,8 @@ function closeFloating() {
 /** Every step back there is, the first to be taken last. */
 function steps() {
   const out = S.itemWindow ? [] : S.back.map(() => goBack)
-  if (S.view !== 'grid') out.push(() => (S.view = 'grid'))
+  const home = S.scope.view || 'grid'
+  if (S.view !== home) out.push(() => (S.view = home))
   if (S.picking) out.push(stopPicking)
   if (S.viewer && !S.itemWindow) out.push(() => (S.fullscreen ? (S.fullscreen = false) : (S.viewer = null)))
   if (S.drawer) out.push(() => (S.drawer = null))

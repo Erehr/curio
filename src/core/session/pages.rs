@@ -57,12 +57,15 @@ struct Expected {
 pub(crate) struct Addresses {
     lent: Mutex<HashMap<String, Lent>>,
     seq: AtomicU64,
+    /// The files plugins keep on this computer that a page may read, with the plugin's id.
+    kept: Mutex<HashMap<String, (String, PathBuf)>>,
     expected: Mutex<HashMap<String, Expected>>,
 }
 
 impl Addresses {
     pub(crate) fn clear(&self) {
         self.lent.lock().clear();
+        self.kept.lock().clear();
         self.expected.lock().clear();
     }
 }
@@ -226,6 +229,19 @@ impl Host for PageHost<'_> {
         Some(address(&token))
     }
 
+    fn page_kept(&self, file: &Path) -> Option<String> {
+        let id = &self.plugin.manifest.id;
+        let name = net::url_segment(&file.file_name()?.to_string_lossy());
+        let mut map = self.session.pages.kept.lock();
+        let known = map.iter().find(|(_, (plugin, f))| plugin == id && f == file).map(|(token, _)| token.clone());
+        let token = known.unwrap_or_else(|| {
+            let token = token();
+            map.insert(token.clone(), (id.clone(), file.to_path_buf()));
+            token
+        });
+        Some(format!("{}/~item/{token}/{name}", self.base))
+    }
+
     fn page_write(&self, write: PageWrite) -> Option<String> {
         let token = token();
         let lib_gen = *self.session.lib_gen.lock();
@@ -236,9 +252,12 @@ impl Host for PageHost<'_> {
     }
 }
 
-/// What `<token>/<file>` after `~item/` names for the plugin the token was made for: the item's file or one beside it, `~preview/<size>` of it or `~entry/<size>/<name>` in it.
+/// What `<token>/<file>` after `~item/` names for the plugin the token was made for: the item's file or one beside it, `~preview/<size>` of it or `~entry/<size>/<name>` in it, or a file the plugin keeps.
 pub(crate) fn find_item(s: &Session, id: &str, rest: &str) -> Result<Found, MediaError> {
     let (token, rel) = rest.split_once('/').unwrap_or((rest, ""));
+    if let Some((_, path)) = s.pages.kept.lock().get(token).filter(|(plugin, _)| plugin == id).cloned() {
+        return if path.is_file() { Ok(Found::File { path, mime: "application/octet-stream".into(), versioned: false }) } else { Err(MediaError::NotFound) };
+    }
     let t = s.pages.lent.lock().get(token).cloned().ok_or(MediaError::NotFound)?;
     if t.plugin != id || t.lib_gen != *s.lib_gen.lock() {
         return Err(MediaError::NotFound);

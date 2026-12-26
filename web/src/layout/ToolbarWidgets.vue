@@ -158,6 +158,8 @@ function pickHistory(h) {
 const inTags = computed(() => S.view === 'tags' && !S.viewer)
 const searchable = computed(() => S.customize || !S.viewer)
 const pluginView = computed(() => (shownView() && S.contrib.views?.find((v) => viewKey(v) === shownView())) || null)
+// its items are laid out by the page, so only what its cards say and how large they are is Curio's
+const ownPage = computed(() => S.view.startsWith('view:') && pluginView.value?.query != null)
 const searchedView = computed(() => (S.viewer || pluginView.value?.search == null ? null : pluginView.value))
 // what is on show has a search of its own, and the library's stays as it is
 const ownSearch = computed(() => inTags.value || !!searchedView.value)
@@ -515,7 +517,7 @@ const dlFailed = computed(() => (DL.loaded ? DL.summary.failed : S.status.downlo
     <button id="display-btn" class="icon-btn" v-tooltip.bottom="$t('layout.tips.display')" @click="displayPop.toggle($event)"><AppIcon name="layout" :size="18" /></button>
     <Popover ref="displayPop" :closeOnEscape="!fieldsPickerOpen" @show="readViewHolds" @hide="fieldsPickerOpen = false">
       <div class="layout-pop">
-        <div class="lp-row"><span>{{ $t('layout.pop.layout') }}</span>
+        <div v-if="!ownPage" class="lp-row"><span>{{ $t('layout.pop.layout') }}</span>
           <div class="row">
             <button v-if="ownView" class="icon-btn" v-tooltip="$t('layout.pop.resetTo', { name: ownView.inherits || $t('layout.crumbs.all') })" @click="resetFolderView"><AppIcon name="restore" :size="18" /></button>
             <Select v-model="lay.layout" :options="DISPLAY_LAYOUTS" optionLabel="label" optionValue="value" class="lp-select" @change="saveUi">
@@ -527,8 +529,9 @@ const dlFailed = computed(() => (DL.loaded ? DL.summary.failed : S.status.downlo
         <div class="lp-row"><span>{{ $t('layout.pop.size') }}</span>
           <ToolbarWidgetsCardSize />
         </div>
-        <hr />
-        <div v-if="lay.layout === 'spectrum'" class="lp-row"><span>{{ $t('layout.pop.sortBy') }}</span>
+        <hr v-if="!ownPage" />
+        <template v-if="ownPage" />
+        <div v-else-if="lay.layout === 'spectrum'" class="lp-row"><span>{{ $t('layout.pop.sortBy') }}</span>
           <InputGroup class="lp-sort">
             <Select :modelValue="'color'" :options="[{ value: 'color', label: $t('layout.pop.color'), icon: 'palette' }]" optionLabel="label" optionValue="value" class="lp-select" disabled>
               <template #value><span class="row"><AppIcon name="palette" /> {{ $t('layout.pop.color') }}</span></template>

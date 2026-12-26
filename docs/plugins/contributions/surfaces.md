@@ -49,7 +49,25 @@ Declare main-area views under `views[]`:
 - Switching away from the view keeps the iframe loaded in memory and notifies it via [`plugin.hide`](../hooks/lifecycle.md#plugin-hide) and [`plugin.show`](../hooks/lifecycle.md#plugin-show).
 - While a view is active, calling [`selection.set`](../../api/operations/selection.md#selection-set) selects any item in the library so Curio's Inspector displays that item's details beside the view's UI.
 - [`view.showItems`](../../api/operations/view.md#view-showitems) shows items in Curio's own grid as what the view lists, in the order given, while the page stays loaded behind it. Choosing the view in the sidebar once more clears the search and returns to the page. Layouts, card size, selection, menus and the Filter bar work as in any other view. Sorting and grouping are fixed, and **Spectrum** isn't offered, as it orders by color.
+- With [`query`](../manifest/surfaces.md#views-query) set, the page draws the items itself, as a map or a timeline does, while Curio's search, Filter bar and **Display** settings apply to it. See [Showing items in another way](#showing-items-in-another-way).
 - With [`search`](../manifest/surfaces.md#views-search) set, the search box in the toolbar belongs to the view while it shows. The page receives the text as [`plugin.search`](../hooks/interaction.md#plugin-search).
+
+### Showing items in another way
+
+A view with a `query` reads what Curio finds and draws it:
+
+```javascript
+async function draw({ query, display }) {
+  const { ids, values: [lat, lon] } = await curio.item.values({ query, keys: ['gps_lat', 'gps_lon'] })
+  // ids[i] was taken at lat[i], lon[i]; display.size and display.name say how its card looks
+}
+curio.on('view.changed', ({ data }) => data.view === 'view:example.map/map' && draw(data))
+draw(await curio.view.get())
+```
+
+- [`item.values`](../../api/operations/item-reads.md#item-values) reads a few fields of every item found in one call.
+- [`view.cards`](../../api/operations/view.md#view-cards) gives the texts Curio's cards show below items, following **Display**, and [`view.setDisplay`](../../api/operations/view.md#view-setdisplay) changes their size.
+- [`selection.set`](../../api/operations/selection.md#selection-set) shows items in the Inspector, [`selection.menu`](../../api/operations/selection.md#selection-menu) opens their right-click menu and [`viewer.open`](../../api/operations/viewer.md#viewer-open) opens one, returning to the view when closed.
 
 ## Launching
 

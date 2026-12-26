@@ -56,6 +56,8 @@ const { url } = await curio.plugin.data.writeUrl({ name: 'v2/model.bin' })
 await fetch(url, { method: 'PUT', body: blob })
 ```
 
+Read them back with [`plugin.data.fileUrl`](../../api/operations/plugin.md#plugin-data-fileurl), whole or in parts.
+
 The files are in `plugin-data/<plugin id>/` in Curio's app data directory (`%APPDATA%\Curio` on Windows, `~/.local/share/Curio` on Linux, `~/Library/Application Support/Curio` on macOS, `Curio data/` in portable mode), where the plugin's [programs](../programs/runtime.md#environment) read and write them directly.
 
 ## plugin.settings

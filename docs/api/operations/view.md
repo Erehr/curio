@@ -1,6 +1,6 @@
 # view
 
-Operations for inspecting and driving what an open Curio window shows: its sidebar scope, search bar text, font sample text, Filter bar chips and single-filter navigation. All seven operations target a **window** (accepting optional `window` or `library`), require the `ui` permission and return the updated [`View`](../types/runtime.md#view).
+Operations for inspecting and driving what an open Curio window shows: its sidebar scope, search bar text, font sample text, Filter bar chips and single-filter navigation. All operations target a **window** and require the `ui` permission. Most accept an optional `window` or `library` and return the updated [`View`](../types/runtime.md#view).
 
 ## view.get {#view-get}
 
@@ -57,7 +57,8 @@ Return the active scope, search text, effective combined query, item count, work
   "query": "rating >= 4",
   "count": 48,
   "view": "grid",
-  "sample": { "text": "" }
+  "sample": { "text": "" },
+  "display": { "size": 200, "name": true, "extension": false, "badge": true, "fields": ["tags"] }
 }
 ```
 
@@ -231,6 +232,61 @@ Set the shared sample string rendered by the List view's **Font sample** column 
 
 ---
 
+## view.setDisplay {#view-setdisplay}
+
+<div class="curio-meta">
+  <span class="curio-badge">POST /api/v1/view/setDisplay</span>
+  <span class="curio-badge">Permission: ui</span>
+  <span class="curio-badge curio-badge--muted">Target: Window</span>
+  <span class="curio-badge curio-badge--muted">Callers: Web, MCP, Plugin</span>
+  <span class="curio-badge">MCP: view_setDisplay</span>
+</div>
+
+Set the size of the cards, as the **Size** slider in **Display** does. The size is kept for the folder or view shown. A [view](../../plugins/contributions/surfaces.md#views) that draws items itself uses it for its own zooming, such as **Ctrl** with the wheel.
+
+**Parameters**
+
+| Parameter | Type | Description |
+|---|---|---|
+| `size` *(required)* | `number` | Card size in pixels, from 60 to 640. Kept within what the window has room for. |
+| `window` | `string` | Target window ID from [`library.list`](libraries.md#library-list). Not allowed for plugin callers. Defaults to the most recently focused window. |
+| `library` | `string` | Target the window showing this library (ID, path or unique name). Not allowed for plugin callers. Defaults to the active window's library. |
+
+**Returns** [`View`](../types/runtime.md#view), whose `display.size` is the size set.
+
+**Example request**
+
+=== "HTTP"
+
+    ```bash
+    curl -s -X POST http://127.0.0.1:41733/api/v1/view/setDisplay \
+      -H "Authorization: Bearer curio_..." \
+      -H "Content-Type: application/json" \
+      -d '{"size":240}'
+    ```
+
+=== "JavaScript"
+
+    ```javascript
+    const { display } = await curio.view.setDisplay({ size: 240 })
+    ```
+
+=== "MCP"
+
+    ```json
+    {"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"view_setDisplay","arguments":{"size":240}}}
+    ```
+
+**Example response**
+
+```json
+{ "show": "all", "id": null, "path": null, "name": "All", "search": "", "query": "", "count": 420, "view": "grid", "sample": { "text": "" }, "display": { "size": 240, "name": true, "extension": false, "badge": true, "fields": ["tags"] } }
+```
+
+**Events and errors** Emits [`view.changed`](../events/windows.md#view-changed). Returns `400 bad_request` without a numeric `size`, `403 not_allowed` without `ui`, `404 not_found` for an unknown `window`, `404 unknown_library`, `409 no_window` or `503 busy`.
+
+---
+
 ## view.setFilters {#view-setfilters}
 
 <div class="curio-meta">
@@ -401,3 +457,41 @@ Show items in the window's grid as what the plugin's [view](../../plugins/contri
 ```
 
 **Events and errors** Emits [`view.changed`](../events/windows.md#view-changed) with `show: "listed"`. Returns `400 bad_request` for more than 5,000 items, `403 not_allowed` without `ui` or outside a plugin caller, `404 not_found` if the plugin has no such view, `409 no_window` or `503 busy`.
+
+---
+
+## view.cards {#view-cards}
+
+<div class="curio-meta">
+  <span class="curio-badge">Transport: Plugin page / Run token</span>
+  <span class="curio-badge">Permission: ui</span>
+  <span class="curio-badge curio-badge--muted">Target: Window</span>
+  <span class="curio-badge curio-badge--muted">Callers: Plugin pages & programs</span>
+  <span class="curio-badge curio-badge--muted">MCP: none</span>
+</div>
+
+Return what Curio's cards say below items, as set in **Display**: the name, the extension and the card fields, already formatted. For a [view](../../plugins/contributions/surfaces.md#views) that draws items itself.
+
+**Parameters**
+
+| Parameter | Type | Description |
+|---|---|---|
+| `ids` *(required)* | `(string \| number)[]` | Items, up to 500. |
+
+**Returns** [`Card[]`](../types/runtime.md#card), in the order of `ids`.
+
+**Example request**
+
+=== "Plugin page"
+
+    ```javascript
+    const cards = await curio.view.cards({ ids: visible })
+    ```
+
+**Example response**
+
+```json
+[{ "name": "Dawn clouds", "badge": "PNG", "explicit": false, "lines": [{ "text": "2560 × 1440" }, { "tags": [{ "name": "sky", "color": "#4aa3df" }] }, { "rating": 5 }] }]
+```
+
+**Events and errors** Read-only. [`view.changed`](../events/windows.md#view-changed) tells of changed **Display** settings. Returns `400 bad_request` for more than 500 items, `403 not_allowed` without `ui` or outside a plugin caller, `404 not_found` for an unknown item, `409 no_window` or `503 busy`.

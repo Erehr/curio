@@ -127,6 +127,19 @@ pub(super) fn view_show_items(c: &Ctx, p: ViewItems) -> ApiResult {
     in_window(c, "view.showItems", json!({"ids": ids, "title": p.title, "plugin": plugin, "view": p.view}), false)
 }
 
+pub(super) fn view_cards(c: &Ctx, p: Items) -> ApiResult {
+    const MOST: usize = 500;
+    if p.ids.len() > MOST {
+        return Err(bad(format!("At most {MOST} items at a time")));
+    }
+    let ids = ids_of(c, &p.ids)?;
+    in_window(c, "view.cards", json!({"ids": ids}), false)
+}
+
+pub(super) fn selection_menu(c: &Ctx, _: Nothing) -> ApiResult {
+    in_window(c, "selection.menu", json!({}), false)
+}
+
 pub(super) fn view_get(c: &Ctx, _: Nothing) -> ApiResult {
     in_window(c, "view.get", json!({}), false)
 }
@@ -221,6 +234,17 @@ pub(super) fn view_set_sample(c: &Ctx, p: Sample) -> ApiResult {
         short("text", t, 1000)?;
     }
     in_window(c, "view.setSample", json!({"text": p.text}), false)
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Display {
+    /// How large the cards are, in pixels; no larger than the window has room for.
+    size: f64,
+}
+
+pub(super) fn view_set_display(c: &Ctx, p: Display) -> ApiResult {
+    in_window(c, "view.setDisplay", json!({"size": p.size}), false)
 }
 
 pub(super) fn view_set_search(c: &Ctx, p: SearchText) -> ApiResult {

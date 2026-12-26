@@ -37,7 +37,7 @@ pub(crate) trait Shares: api::Host {
 
 /// The API operations another device may use besides the shared commands; each works on the library alone, without this computer's windows, programs or file system.
 pub(super) const OPERATIONS: &[&str] = &[
-    "item.query", "item.count", "item.get", "item.getMany", "item.readFields", "item.exif", "item.pngText", "item.similar",
+    "item.query", "item.count", "item.values", "item.get", "item.getMany", "item.readFields", "item.exif", "item.pngText", "item.similar",
     "folder.list", "folder.get", "folder.items", "folder.recent",
     "smartFolder.list", "smartFolder.get", "smartFolder.items",
     "tag.list", "tag.get", "tagGroup.list",

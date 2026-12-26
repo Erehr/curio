@@ -5,7 +5,7 @@ import { S, emptyFilters } from '../app/state.js'
 import { t } from '../shared/i18n.js'
 import { toast } from '../app/notify.js'
 import { clearSelection, selectOnly, stopPicking } from './selection.js'
-import { filterKindOf, listsLater } from '../filters/query.js'
+import { filterKindOf, filtersPage, viewOf } from '../filters/query.js'
 import { fieldName, quote } from '../filters/smartRules.js'
 import { indexOf, requestSearch, searched } from './results.js'
 
@@ -61,7 +61,7 @@ export async function backToPlace({ scope, search, filters, item, open }) {
 // Clicking a value on an item shows the whole library through the matching filter chip, where it can be seen, widened or taken off; holding Ctrl/Cmd adds to the active filters instead of replacing them.
 function showAllWith(set, add = false) {
   if (add) {
-    S.view = 'grid'
+    S.view = S.scope.view || 'grid'
     S.viewer = null
   } else showAll()
   set(S.filters)
@@ -129,20 +129,26 @@ function leaveScope() {
   S.fwd = []
 }
 function showList(key) {
-  // the page and the lists of one view take each other's place, and Back leads out of them all
-  if (shownView() !== key || (S.view === key && !listsLater())) leaveScope()
+  // the page and the lists of one view take each other's place, and Back leads out of them all, except from a page with items of its own
+  if (shownView() !== key || S.scope.view === key || (S.view === key && !filtersPage())) leaveScope()
   const { ids, title } = S.viewLists[key]
   S.scope = { kind: 'listed', id: 0, ids, path: key, title }
   S.view = 'grid'
   requestSearch()
 }
 
+/** What a View plugin's page is about: the whole library, or what the view's own `query` finds there. */
+const pageScope = (key) => (viewOf(key)?.query == null ? { kind: 'all', id: 0 } : { kind: 'all', id: 0, view: key })
+
 /** Goes to a View plugin: to the items it listed last, or its page. Asked for its list once more, it starts over at the page. */
 export function showView(key, startOver = true) {
   const on = shownView() === key
   if (on && startOver && S.viewer) return void (S.viewer = null)
   // filters picked on its page are for the list to come
-  if (!S.filterLock && (startOver || !on)) resetFilters()
+  if (!S.filterLock && (startOver || !on)) {
+    resetFilters()
+    if (viewOf(key)?.search == null) S.search = ''
+  }
   if (on && startOver && S.viewLists[key]) {
     delete S.viewSearch[key]
     return listInView(key, null)
@@ -150,11 +156,10 @@ export function showView(key, startOver = true) {
   S.viewer = null
   if (S.viewLists[key]) return showList(key)
   S.view = key
-  if (!listsLater()) return
+  if (!filtersPage()) return
   if (!on) {
-    // it lists from the whole library, which its filters count
     leaveScope()
-    S.scope = { kind: 'all', id: 0 }
+    S.scope = pageScope(key)
   }
   requestSearch()
 }
@@ -167,7 +172,8 @@ export function listInView(key, list) {
   if (!on) return false
   if (list) showList(key)
   else if (S.scope.kind === 'listed') {
-    S.scope = { kind: 'all', id: 0 }
+    if (S.back.at(-1)?.view === key) S.back.pop()
+    S.scope = pageScope(key)
     S.view = key
     requestSearch()
   }
@@ -188,13 +194,13 @@ export function setScope(kind, id = 0, ids = null, path = null) {
   if (sel.kind && !(ids ? ids.every((i) => sel.ids.includes(i)) : sel.kind === kind && sel.ids.includes(id))) S.sideSel = { kind: null, ids: [], anchor: null }
   startClean()
 }
-/** The scope just set, in the grid. A locked filter comes along; otherwise each view starts clean. */
-function startClean() {
-  if (!S.filterLock) {
+/** The scope just set, in the grid or on its View plugin's page. A locked filter comes along; otherwise each view starts clean. */
+function startClean(keep = S.filterLock) {
+  if (!keep) {
     resetFilters()
     S.search = ''
   }
-  S.view = 'grid'
+  S.view = (viewOf(S.scope.view) && S.scope.view) || 'grid'
   S.viewer = null
   requestSearch()
 }
@@ -282,13 +288,19 @@ export async function showMadeWith(id, fields) {
 // a view of several folders or locations has them selected in the sidebar
 const sideSelOf = (scope) => (scope.ids && scope.kind !== 'listed' ? { kind: scope.kind === 'folders' ? 'folder' : 'root', ids: [...scope.ids], anchor: scope.ids[scope.ids.length - 1] } : { kind: null, ids: [], anchor: null })
 
-/** Shows a view been to before; the one left goes to `to`. */
+/** The View plugin a scope is from, by its page or a list of it. */
+const viewKeyOf = (scope) => scope.view ?? (scope.kind === 'listed' ? scope.path : null)
+
+/** Shows a view been to before; the one left goes to `to`. A View plugin's page and what was listed from it share their search and filters. */
 function showAgain(scope, to) {
+  const shared = viewKeyOf(scope) != null && viewKeyOf(scope) === viewKeyOf(S.scope)
   to.push(S.scope)
   S.scope = scope
+  if (scope.view) delete S.viewLists[scope.view]
+  else if (scope.kind === 'listed') S.viewLists[scope.path] = { ids: scope.ids, title: scope.title }
   S.sideKey = null
   S.sideSel = sideSelOf(scope)
-  startClean()
+  startClean(S.filterLock || shared)
 }
 
 export function goBack() {

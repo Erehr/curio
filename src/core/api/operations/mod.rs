@@ -58,13 +58,16 @@ use crate::core::api::operations::windows::viewer_current;
 use crate::core::api::operations::windows::viewer_close;
 use crate::core::api::operations::windows::viewer_open;
 use crate::core::api::operations::windows::view_show_items;
+use crate::core::api::operations::windows::view_cards;
 use crate::core::api::operations::windows::view_show_with;
 use crate::core::api::operations::windows::view_set_filters;
+use crate::core::api::operations::windows::view_set_display;
 use crate::core::api::operations::windows::view_set_sample;
 use crate::core::api::operations::windows::view_set_search;
 use crate::core::api::operations::windows::view_show;
 use crate::core::api::operations::windows::view_get;
 use crate::core::api::operations::windows::selection_set;
+use crate::core::api::operations::windows::selection_menu;
 use crate::core::api::operations::windows::selection_get;
 use crate::core::api::operations::windows::library_switch;
 use crate::core::api::operations::windows::app_theme;
@@ -146,7 +149,7 @@ use crate::core::api::operations::plugin_data::plugin_settings_set;
 use crate::core::api::operations::plugin_data::plugin_settings_get;
 use crate::core::api::operations::plugin_data::plugin_item_state_set;
 use crate::core::api::operations::plugin_data::plugin_item_state_get_many;
-use crate::core::api::operations::plugin_data::{plugin_data_clear, plugin_data_get, plugin_data_list, plugin_data_set, plugin_data_write_url};
+use crate::core::api::operations::plugin_data::{plugin_data_clear, plugin_data_file_url, plugin_data_get, plugin_data_list, plugin_data_set, plugin_data_write_url};
 use crate::core::api::operations::plugin_data::{plugin_cache_clear, plugin_cache_get, plugin_cache_list, plugin_cache_set};
 use crate::core::api::operations::plugin_data::plugin_item_state_get;
 use crate::core::api::operations::plugin_data::plugin_state_set;
@@ -196,6 +199,7 @@ use crate::core::api::operations::item_reads::item_png_text;
 use crate::core::api::operations::fields::item_read_fields;
 use crate::core::api::operations::item_reads::item_get;
 use crate::core::api::operations::item_reads::item_count;
+use crate::core::api::operations::item_reads::item_values;
 use crate::core::api::operations::item_reads::item_query;
 use crate::core::api::operations::libraries::library_set_look;
 use crate::core::api::operations::libraries::library_place;
@@ -328,6 +332,7 @@ pub(super) fn all() -> Vec<Op> {
         op("library.setLook", LibraryManage, Wr, "Set a library's icon or colour in the lists", library_set_look).entry().returns("Done"),
         op("item.query", MetadataRead, R, "Find items with the query language, e.g. `tag = sky AND rating >= 4` or `prompt CONTAINS \"blue hair\"`", item_query).returns("Page<Item>"),
         op("item.count", MetadataRead, R, "Count the items a query finds", item_count).returns("{ count: number }"),
+        op("item.values", MetadataRead, R, "The values of a few fields for every item a query finds, as a map or a chart needs them: `values` holds a list for each of `keys`, in the order of `ids`", item_values).returns("{ ids: string[]; values: (string | number | null)[][] }"),
         op("item.get", MetadataRead, R, "One item with its custom fields", item_get).returns("ItemWithFields"),
         op("item.readFields", FilesRead, R, "Reads an item's file for fields read from files without storing what it finds: by default the fields switched off, which hold no values. Curio's readers and plugins' declared ones run; plugins' programs don't", item_read_fields).returns("{ fields: Record<string, unknown> }"),
         op("item.getMany", MetadataRead, R, "Several items with their custom fields", item_get_many).returns("ItemWithFields[]"),
@@ -384,6 +389,7 @@ pub(super) fn all() -> Vec<Op> {
         op("plugin.data.list", LibraryRead, R, "The files the plugin keeps on this computer, the same for every library", plugin_data_list).app().plugins().returns("{ name: string; size: number }[]"),
         op("plugin.data.get", LibraryRead, R, "A file the plugin keeps on this computer", plugin_data_get).app().plugins().bytes(false).returns("Blob"),
         op("plugin.data.set", LibraryRead, Wr, "Keep a file on this computer, up to 32 MB, for every library; null removes it. It goes when the plugin is removed. A program finds the folder in CURIO_PLUGIN_DATA", plugin_data_set).app().plugins().returns("Done"),
+        op("plugin.data.fileUrl", LibraryRead, R, "An address a plugin's page reads a file kept with plugin.data from, whole or in parts with a Range header, however large it is", plugin_data_file_url).app().pages().returns("{ url: string }"),
         op("plugin.data.writeUrl", LibraryRead, Wr, "An address a plugin's page sends a file of any size to with PUT, once, to be kept as plugin.data.set does", plugin_data_write_url).app().pages().returns("{ url: string }"),
         op("plugin.data.clear", LibraryRead, Wr, "Remove every file the plugin keeps on this computer", plugin_data_clear).app().plugins().returns("Done"),
         op("plugin.settings.get", LibraryRead, R, "The plugin's settings on this computer, the same in every library", plugin_settings_get).app().plugins().returns("Record<string, unknown>"),
@@ -473,12 +479,15 @@ pub(super) fn all() -> Vec<Op> {
         op("library.switch", LibraryManage, W, "Show another library in a window; if another window has it, that window comes forward instead", library_switch).window().returns("{ switched: boolean; window: string }"),
         op("selection.get", Ui, W, "The items selected in a window", selection_get).window().returns("Item[]"),
         op("selection.set", Ui, W, "Select items in a window; items its grid doesn't show are left out, unless it shows a View plugin's page", selection_set).window().returns("{ selected: number; notShown: number }"),
+        op("selection.menu", Ui, W, "Open Curio's menu for the items selected, at the pointer, as a right-click in the grid does", selection_menu).window().plugins().returns("Done"),
         op("view.get", Ui, W, "What a window shows: the folder, tag or view, its search and filters as a query, and how many items", view_get).window().returns("View"),
         op("view.show", Ui, W, "Show a folder, smart folder, tag, location, or all, uncategorized, untagged, recent, random, trash or missing items in a window; its search and filters are cleared unless its filter lock is on", view_show).window().returns("View"),
         op("view.setSearch", Ui, W, "Set the text in a window's search box (plain words searched across the ticked search scopes)", view_set_search).window().returns("View"),
         op("view.setSample", Ui, W, "The text a window's font samples are written in (the list's Font sample column, the Fonts viewer); an empty text goes back to their own", view_set_sample).window().returns("View"),
+        op("view.setDisplay", Ui, W, "Set the size of a window's cards, as Display does; it is kept for the folder or view shown", view_set_display).window().returns("View"),
         op("view.setFilters", Ui, W, "Set a window's filters: tags, folders, ratings, kinds, extensions, colour, shapes, how recently items were added and the days they were added, modified or created", view_set_filters).window().returns("View"),
         op("view.showItems", Ui, W, "Show items in the window's grid as what the plugin's view lists, in the order given; the view's page stays loaded behind it. Answered once they show, or are kept for when the person goes back to that view", view_show_items).window().plugins().returns("{ shown: boolean }"),
+        op("view.cards", Ui, W, "What Curio's cards say below these items, as set in Display: the name, when it is shown, and the card fields", view_cards).window().plugins().returns("Card[]"),
         op("view.showWith", Ui, W, "Show all items in a window through one filter, as a click on a tag or a field's value does in Curio's own widgets: a tag, or a field's value set as that field's filter asks (the value, a range of just it, or the text it contains); the filter chip shows it, to be widened or taken off", view_show_with).window().returns("View"),
         op("viewer.open", Ui, W, "Open an item in a window's viewer; a window that doesn't show it switches to all items. A file grouped into an item opens that item, showing the file when it was grouped in by hand. An item whose file is missing or whose storage is offline is refused (`failed`)", viewer_open).window().returns("Done"),
         op("viewer.close", Ui, W, "Close a window's viewer", viewer_close).window().returns("{ closed: boolean }"),

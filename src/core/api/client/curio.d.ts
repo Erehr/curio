@@ -302,6 +302,19 @@ declare namespace Curio {
     view: 'grid' | 'tags' | `view:${string}`;
     /** What font samples say, empty for each font's own line: view.setSample. */
     sample: { text: string };
+    /** How cards look, as set in Display: their size in pixels, whether they say their name and extension, and the fields below them. */
+    display: { size: number; name: boolean; extension: boolean; badge: boolean; fields: string[] };
+  }
+
+  /** What Curio's card says below an item. */
+  interface Card {
+    /** Null when names aren't shown. */
+    name: string | null;
+    /** The format in the card's corner, null when it isn't shown. */
+    badge: string | null;
+    /** Marked as explicit, so its picture is blurred. */
+    explicit: boolean;
+    lines: ({ text: string } | { tags: { name: string; color: string | null }[] } | { rating: number } | { colors: string[] })[];
   }
 
   interface Operation {
@@ -477,6 +490,21 @@ declare namespace Curio {
     query?: string;
     /** all (default), uncategorized, untagged, recent, trash or missing. */
     scope?: string;
+    /** The library to use: its id from library.list, its folder or its name. Without it, the library of the most recently used window. */
+    library?: string;
+  }
+
+  interface ItemValuesParams {
+    /** Newest, largest or highest first; true by default. */
+    descending?: boolean;
+    /** Up to 8 field keys, as `gps_lat`. */
+    keys: string[];
+    /** Query language; empty for every item. */
+    query?: string;
+    /** all (default), uncategorized, untagged, recent, trash or missing. */
+    scope?: string;
+    /** imported (default), modified, created, name, size, rating, resolution, duration or field:<key>. */
+    sort?: string;
     /** The library to use: its id from library.list, its folder or its name. Without it, the library of the most recently used window. */
     library?: string;
   }
@@ -1037,6 +1065,11 @@ declare namespace Curio {
   interface PluginDataSetParams {
     /** The file as base64, or a data: address; null removes it. */
     data?: string;
+    /** The file's name, as `model.bin` or `v2/model.bin`: up to 5 parts of 1 to 100 letters, digits, `.`, `-` and `_`, none starting with a dot. */
+    name: string;
+  }
+
+  interface PluginDataFileUrlParams {
     /** The file's name, as `model.bin` or `v2/model.bin`: up to 5 parts of 1 to 100 letters, digits, `.`, `-` and `_`, none starting with a dot. */
     name: string;
   }
@@ -1871,6 +1904,13 @@ declare namespace Curio {
     window?: string;
   }
 
+  interface SelectionMenuParams {
+    /** The window showing this library: the library's id from library.list, its folder or its name. */
+    library?: string;
+    /** The window: its id from library.list. Without it or `library`, the most recently focused window. */
+    window?: string;
+  }
+
   interface ViewGetParams {
     /** The window showing this library: the library's id from library.list, its folder or its name. */
     library?: string;
@@ -1901,6 +1941,15 @@ declare namespace Curio {
   interface ViewSetSampleParams {
     /** What the samples say; empty for the line each font's own script has. Left out, it stays as it is. */
     text?: string;
+    /** The window showing this library: the library's id from library.list, its folder or its name. */
+    library?: string;
+    /** The window: its id from library.list. Without it or `library`, the most recently focused window. */
+    window?: string;
+  }
+
+  interface ViewSetDisplayParams {
+    /** How large the cards are, in pixels; no larger than the window has room for. */
+    size: number;
     /** The window showing this library: the library's id from library.list, its folder or its name. */
     library?: string;
     /** The window: its id from library.list. Without it or `library`, the most recently focused window. */
@@ -1961,6 +2010,15 @@ declare namespace Curio {
     title?: string;
     /** The id of the view they belong to; the plugin's first unless set. */
     view?: string;
+    /** The window showing this library: the library's id from library.list, its folder or its name. */
+    library?: string;
+    /** The window: its id from library.list. Without it or `library`, the most recently focused window. */
+    window?: string;
+  }
+
+  interface ViewCardsParams {
+    /** Item ids. */
+    ids: (string | number)[];
     /** The window showing this library: the library's id from library.list, its folder or its name. */
     library?: string;
     /** The window: its id from library.list. Without it or `library`, the most recently focused window. */
@@ -2225,6 +2283,8 @@ declare namespace Curio {
       query(params?: ItemQueryParams): Promise<Page<Item>>;
       /** Count the items a query finds. Needs metadata.read. Takes library. */
       count(params?: ItemCountParams): Promise<{ count: number }>;
+      /** The values of a few fields for every item a query finds, as a map or a chart needs them: `values` holds a list for each of `keys`, in the order of `ids`. Needs metadata.read. Takes library. */
+      values(params: ItemValuesParams): Promise<{ ids: string[]; values: (string | number | null)[][] }>;
       /** One item with its custom fields. Needs metadata.read. Takes library. */
       get(params: ItemGetParams): Promise<ItemWithFields>;
       /** Reads an item's file for fields read from files without storing what it finds: by default the fields switched off, which hold no values. Curio's readers and plugins' declared ones run; plugins' programs don't. Needs files.read. Takes library. */
@@ -2350,6 +2410,8 @@ declare namespace Curio {
         get(params: PluginDataGetParams): Promise<Blob>;
         /** Keep a file on this computer, up to 32 MB, for every library; null removes it. It goes when the plugin is removed. A program finds the folder in CURIO_PLUGIN_DATA. Needs library.read. Plugins only: their pages and programs. */
         set(params: PluginDataSetParams): Promise<Done>;
+        /** An address a plugin's page reads a file kept with plugin.data from, whole or in parts with a Range header, however large it is. Needs library.read. Plugin pages only. */
+        fileUrl(params: PluginDataFileUrlParams): Promise<{ url: string }>;
         /** An address a plugin's page sends a file of any size to with PUT, once, to be kept as plugin.data.set does. Needs library.read. Plugin pages only. */
         writeUrl(params: PluginDataWriteUrlParams): Promise<{ url: string }>;
         /** Remove every file the plugin keeps on this computer. Needs library.read. Plugins only: their pages and programs. */
@@ -2555,6 +2617,8 @@ declare namespace Curio {
       get(params?: SelectionGetParams): Promise<Item[]>;
       /** Select items in a window; items its grid doesn't show are left out, unless it shows a View plugin's page. Needs ui. Takes window or library. */
       set(params: SelectionSetParams): Promise<{ selected: number; notShown: number }>;
+      /** Open Curio's menu for the items selected, at the pointer, as a right-click in the grid does. Needs ui. Plugins only: their pages and programs. */
+      menu(params?: SelectionMenuParams): Promise<Done>;
     };
     view: {
       /** What a window shows: the folder, tag or view, its search and filters as a query, and how many items. Needs ui. Takes window or library. */
@@ -2565,10 +2629,14 @@ declare namespace Curio {
       setSearch(params: ViewSetSearchParams): Promise<View>;
       /** The text a window's font samples are written in (the list's Font sample column, the Fonts viewer); an empty text goes back to their own. Needs ui. Takes window or library. */
       setSample(params?: ViewSetSampleParams): Promise<View>;
+      /** Set the size of a window's cards, as Display does; it is kept for the folder or view shown. Needs ui. Takes window or library. */
+      setDisplay(params: ViewSetDisplayParams): Promise<View>;
       /** Set a window's filters: tags, folders, ratings, kinds, extensions, colour, shapes, how recently items were added and the days they were added, modified or created. Needs ui. Takes window or library. */
       setFilters(params?: ViewSetFiltersParams): Promise<View>;
       /** Show items in the window's grid as what the plugin's view lists, in the order given; the view's page stays loaded behind it. Answered once they show, or are kept for when the person goes back to that view. Needs ui. Plugins only: their pages and programs. */
       showItems(params?: ViewShowItemsParams): Promise<{ shown: boolean }>;
+      /** What Curio's cards say below these items, as set in Display: the name, when it is shown, and the card fields. Needs ui. Plugins only: their pages and programs. */
+      cards(params: ViewCardsParams): Promise<Card[]>;
       /** Show all items in a window through one filter, as a click on a tag or a field's value does in Curio's own widgets: a tag, or a field's value set as that field's filter asks (the value, a range of just it, or the text it contains); the filter chip shows it, to be widened or taken off. Needs ui. Takes window or library. */
       showWith(params?: ViewShowWithParams): Promise<View>;
     };

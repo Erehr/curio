@@ -1,6 +1,6 @@
 # selection
 
-Operations for reading and changing the active item selection in an open Curio window. Both operations target a **window** (accepting optional `window` or `library`) and require the `ui` permission.
+Operations for reading and changing the active item selection in an open Curio window. All operations target a **window** and require the `ui` permission.
 
 ## selection.get {#selection-get}
 
@@ -130,3 +130,38 @@ Replace the active selection in the target window. Items not present in the wind
 ```
 
 **Events and errors** Emits [`selection.changed`](../events/windows.md#selection-changed) and updates any selection-aware plugin widgets via [`plugin.selection`](../../plugins/hooks/interaction.md#plugin-selection). Returns `403 not_allowed` without `ui`, `404 not_found` if any item ID or `window` does not exist, `404 unknown_library`, `409 no_window` if no window is open or `503 busy` if the window does not answer within 15 seconds.
+
+---
+
+## selection.menu {#selection-menu}
+
+<div class="curio-meta">
+  <span class="curio-badge">Transport: Plugin page / Run token</span>
+  <span class="curio-badge">Permission: ui</span>
+  <span class="curio-badge curio-badge--muted">Target: Window</span>
+  <span class="curio-badge curio-badge--muted">Callers: Plugin pages & programs</span>
+  <span class="curio-badge curio-badge--muted">MCP: none</span>
+</div>
+
+Open Curio's menu for the selected items at the pointer, as a right-click in the grid does. For a [view](../../plugins/contributions/surfaces.md#views) that draws items itself. Nothing opens when nothing is selected or the window shows something other than the plugin's view.
+
+**Parameters** None.
+
+**Returns** [`Done`](../types/runtime.md#done).
+
+**Example request**
+
+=== "Plugin page"
+
+    ```javascript
+    await curio.selection.set({ ids: [id] })
+    await curio.selection.menu()
+    ```
+
+**Example response**
+
+```json
+{ "success": true }
+```
+
+**Events and errors** Emits no events of its own. Returns `403 not_allowed` without `ui` or outside a plugin caller, `409 no_window` or `503 busy`.

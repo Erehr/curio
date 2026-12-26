@@ -4,7 +4,7 @@ Runtime types for an open window's active view, operation metadata, background j
 
 ## View {#view}
 
-Snapshot of what a Curio window displays ([`view.get`](../operations/view.md#view-get), [`view.show`](../operations/view.md#view-show), [`view.setSearch`](../operations/view.md#view-setsearch), [`view.setSample`](../operations/view.md#view-setsample), [`view.setFilters`](../operations/view.md#view-setfilters), [`view.showWith`](../operations/view.md#view-showwith) and [`view.changed`](../events/windows.md#view-changed)):
+Snapshot of what a Curio window displays ([`view.get`](../operations/view.md#view-get), [`view.show`](../operations/view.md#view-show), [`view.setSearch`](../operations/view.md#view-setsearch), [`view.setSample`](../operations/view.md#view-setsample), [`view.setDisplay`](../operations/view.md#view-setdisplay), [`view.setFilters`](../operations/view.md#view-setfilters), [`view.showWith`](../operations/view.md#view-showwith) and [`view.changed`](../events/windows.md#view-changed)):
 
 | Property | Type | Description |
 |---|---|---|
@@ -17,6 +17,18 @@ Snapshot of what a Curio window displays ([`view.get`](../operations/view.md#vie
 | `count` | `number` | Number of items currently shown. |
 | `view` | `'grid' \| 'tags' \| \`view:${string}\`` | Main workspace mode (`grid` covers Grid, Masonry, Justified, List and Spectrum; `tags` is Tag Manager; `view:<plugin>/<view>` is a plugin view). |
 | `sample` | `{ text: string }` | Active font sample text (`""` means each font uses its default script sample). |
+| `display` | `{ size: number; name: boolean; extension: boolean; badge: boolean; fields: string[] }` | Look of the cards, as set in **Display**: size in pixels, whether they show the name, its extension and the format badge, and the keys of the card fields. |
+
+## Card {#card}
+
+What Curio's card says below an item ([`view.cards`](../operations/view.md#view-cards)):
+
+| Property | Type | Description |
+|---|---|---|
+| `name` | `string \| null` | Name, with its extension when shown; `null` when names are hidden. |
+| `badge` | `string \| null` | Format shown in the card's corner; `null` when hidden. |
+| `explicit` | `boolean` | Marked as explicit, so the picture is blurred. |
+| `lines` | `({ text } \| { tags: { name, color }[] } \| { rating } \| { colors: string[] })[]` | The card fields that have a value, in the order set. |
 
 ## Operation {#operation}
 

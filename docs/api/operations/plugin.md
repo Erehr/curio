@@ -472,6 +472,39 @@ Create a single-use URL that a plugin page can `PUT` a file to, to be kept as [`
 
 ---
 
+## plugin.data.fileUrl {#plugin-data-fileurl}
+
+<div class="curio-meta">
+  <span class="curio-badge">Transport: Plugin page bridge</span>
+  <span class="curio-badge">Permission: library.read</span>
+  <span class="curio-badge curio-badge--muted">Target: App (per computer)</span>
+  <span class="curio-badge curio-badge--muted">Callers: Plugin pages only</span>
+  <span class="curio-badge curio-badge--muted">MCP: none</span>
+</div>
+
+Return an address a plugin page reads a kept file from, whole or in parts with a `Range` header. For files too large for [`plugin.data.get`](#plugin-data-get) and for formats read a part at a time, such as map archives. The address works until the library is closed.
+
+**Parameters**
+
+| Parameter | Type | Description |
+|---|---|---|
+| `name` *(required)* | `string` | File name given to [`plugin.data.set`](#plugin-data-set) or [`plugin.data.writeUrl`](#plugin-data-writeurl). |
+
+**Returns** `{ url: string }`.
+
+**Example request**
+
+=== "Plugin page"
+
+    ```javascript
+    const { url } = await curio.plugin.data.fileUrl({ name: 'v2/model.bin' })
+    const head = await (await fetch(url, { headers: { range: 'bytes=0-1023' } })).arrayBuffer()
+    ```
+
+**Events and errors** Emits no events. Returns `404 not_found` if nothing is kept under the name or `403 not_allowed` outside plugin pages.
+
+---
+
 ## plugin.data.clear {#plugin-data-clear}
 
 <div class="curio-meta">

@@ -359,6 +359,18 @@ impl Db {
         Ok(out)
     }
 
+    /// The first value of a field for each of these assets, in their order; null for those without one.
+    pub fn first_values(&self, field: i64, ids: &[AssetId]) -> DbResult<Vec<serde_json::Value>> {
+        let mut found: std::collections::HashMap<AssetId, serde_json::Value> = std::collections::HashMap::new();
+        for chunk in ids.chunks(900) {
+            let ph = vec!["?"; chunk.len()].join(",");
+            let mut st = self.conn.prepare_cached(&format!("SELECT asset_id, text_value, num_value FROM field_values WHERE asset_id IN ({ph}) AND field_id = {field} AND idx = 0")).map_err(e)?;
+            let rows = st.query_map(params_from_iter(chunk), |r| Ok((r.get(0)?, r.get::<_, Option<String>>(1)?.map(Into::into).or(r.get::<_, Option<f64>>(2)?.map(Into::into)).unwrap_or_default()))).map_err(e)?;
+            found.extend(rows.flatten());
+        }
+        Ok(ids.iter().map(|id| found.remove(id).unwrap_or_default()).collect())
+    }
+
     /// Validate and store values for one field on several assets (replaces previous values).
     pub fn set_field(&self, ids: &[AssetId], field: &FieldDef, raw: &RawValue) -> DbResult<()> {
         if self.set_field_no_fts(ids, field, raw)? {

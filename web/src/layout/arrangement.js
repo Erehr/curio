@@ -54,6 +54,7 @@ const normDir = (p) => String(p || '').replace(/\\/g, '/').replace(/^\/+|\/+$/g,
 /** Override keys from a folder, smart folder or location up to its topmost ancestor (excluding `'all'`). */
 function scopeChain(sc = S.scope) {
   if (!sc || sc.ids) return []
+  if (sc.view) return [sc.view]
   if (sc.kind === 'folder' && sc.path == null && sc.id != null) {
     const out = []
     for (let id = sc.id, n = 0; id != null && n < 64; n++, id = folderParent.value.get(id)) out.push(String(id))

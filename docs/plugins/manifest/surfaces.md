@@ -50,6 +50,10 @@ Tabler icon name shown beside the view title in the Library sidebar.
 <div class="curio-meta"><span class="curio-badge">string | null</span><span class="curio-badge curio-badge--muted">Default: null</span></div>
 Placeholder of the toolbar's search box while the view shows (for example `"Search stations"`). When set, the text typed there goes to the page as [`plugin.search`](../hooks/interaction.md#plugin-search) in place of searching the library. The library's own search is left as it is.
 
+## views[].query {#views-query}
+<div class="curio-meta"><span class="curio-badge">string | null</span><span class="curio-badge curio-badge--muted">Default: null</span></div>
+Items the view's page shows in a way of its own, in the [query language](../../api/query/syntax.md) (for example `"gps_lat IS NOT EMPTY"` for a map). The toolbar's search, the Filter bar and the size, name and card field settings of **Display** then work for the page as they do for the grid: [`view.get`](../../api/operations/view.md#view-get) and [`view.changed`](../../api/events/windows.md#view-changed) give the combined `query` and the `display` settings to follow. Layouts, sorting and grouping aren't offered.
+
 ## views[].order {#views-order}
 <div class="curio-meta"><span class="curio-badge">string | null</span><span class="curio-badge curio-badge--muted">Default: null</span></div>
 Name of the order in which the view lists items with [`view.showItems`](../../api/operations/view.md#view-showitems) (for example `"Best match"`), shown as the only choice of **Display › Sort by**; without it Curio says **Set by plugin**. When it is given, the Filter bar shows over the view's page as well, and the filters picked there apply to the list that follows.

@@ -148,6 +148,67 @@ Count items matching a query without fetching item rows.
 
 ---
 
+## item.values {#item-values}
+
+<div class="curio-meta">
+  <span class="curio-badge">POST /api/v1/item/values</span>
+  <span class="curio-badge">Permission: metadata.read</span>
+  <span class="curio-badge curio-badge--muted">Target: Library</span>
+  <span class="curio-badge curio-badge--muted">Callers: Web, MCP, Plugin</span>
+  <span class="curio-badge">MCP: item_values</span>
+</div>
+
+Return the values of a few fields for every item matching a query, without pages and without the items themselves. Made for maps, charts and other summaries of a whole library.
+
+**Parameters**
+
+| Parameter | Type | Description |
+|---|---|---|
+| `keys` *(required)* | `string[]` | 1 to 8 field keys, such as `gps_lat`. |
+| `query` | `string` | Query language expression; empty matches every item in `scope`. Default: `""`. |
+| `scope` | `string` | `all`, `uncategorized`, `untagged`, `recent`, `trash` or `missing`. Default: `"all"`. |
+| `sort` | `string` | One of `imported`, `modified`, `created`, `name`, `size`, `rating`, `resolution`, `duration` or `field:<key>`. Default: `"imported"`. |
+| `descending` | `boolean` | `true` for newest/largest/highest first; `false` for ascending. Default: `true`. |
+| `library` | `string` | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. Defaults to the default library. |
+
+**Returns** `{ ids: string[]; values: (string | number | null)[][] }`. `values` holds one list for each of `keys`, each in the order of `ids`. A value is `null` for an item without the field. Of a field with several values the first is given.
+
+**Example request**
+
+=== "HTTP"
+
+    ```bash
+    curl -s -X POST http://127.0.0.1:41733/api/v1/item/values \
+      -H "Authorization: Bearer curio_..." \
+      -H "Content-Type: application/json" \
+      -d '{"query":"gps_lat IS NOT EMPTY","keys":["gps_lat","gps_lon"]}'
+    ```
+
+=== "JavaScript"
+
+    ```javascript
+    const { ids, values: [lat, lon] } = await curio.item.values({ query: 'gps_lat IS NOT EMPTY', keys: ['gps_lat', 'gps_lon'] })
+    ```
+
+=== "MCP"
+
+    ```json
+    {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"item_values","arguments":{"query":"gps_lat IS NOT EMPTY","keys":["gps_lat","gps_lon"]}}}
+    ```
+
+**Example response**
+
+```json
+{
+  "ids": ["0194b7a2-8c1e-7a40-b2d1-3f9e81c4a012", "0194b7a2-8c1e-7a40-b2d1-3f9e81c4a013"],
+  "values": [[52.516275, 47.267222], [13.377704, 11.392778]]
+}
+```
+
+**Events and errors** Read-only. Returns `400 bad_request` on invalid query syntax, more than 8 `keys` or a field that doesn't exist.
+
+---
+
 ## item.get {#item-get}
 
 <div class="curio-meta">

@@ -252,6 +252,19 @@ interface View {
   view: 'grid' | 'tags' | `view:${string}`;
   /** What font samples say, empty for each font's own line: view.setSample. */
   sample: { text: string };
+  /** How cards look, as set in Display: their size in pixels, whether they say their name and extension, and the fields below them. */
+  display: { size: number; name: boolean; extension: boolean; badge: boolean; fields: string[] };
+}
+
+/** What Curio's card says below an item. */
+interface Card {
+  /** Null when names aren't shown. */
+  name: string | null;
+  /** The format in the card's corner, null when it isn't shown. */
+  badge: string | null;
+  /** Marked as explicit, so its picture is blurred. */
+  explicit: boolean;
+  lines: ({ text: string } | { tags: { name: string; color: string | null }[] } | { rating: number } | { colors: string[] })[];
 }
 
 interface Operation {

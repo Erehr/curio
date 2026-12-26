@@ -93,6 +93,45 @@ pub(super) fn item_query(c: &Ctx, p: QueryParams) -> ApiResult {
     page(c, ids, p.offset.unwrap_or(0), p.limit.unwrap_or(50))
 }
 
+/// The most fields `item.values` reads at once.
+const MAX_KEYS: usize = 8;
+
+#[derive(Deserialize, JsonSchema)]
+pub(super) struct ValuesParams {
+    /// Up to 8 field keys, as `gps_lat`.
+    keys: Vec<String>,
+    /// Query language; empty for every item.
+    #[serde(default)]
+    query: String,
+    /// all (default), uncategorized, untagged, recent, trash or missing.
+    #[serde(default)]
+    scope: Option<String>,
+    /// imported (default), modified, created, name, size, rating, resolution, duration or field:<key>.
+    #[serde(default)]
+    sort: Option<String>,
+    /// Newest, largest or highest first; true by default.
+    #[serde(default)]
+    descending: Option<bool>,
+}
+
+pub(super) fn item_values(c: &Ctx, p: ValuesParams) -> ApiResult {
+    if p.keys.is_empty() || p.keys.len() > MAX_KEYS {
+        return Err(bad(format!("Name 1 to {MAX_KEYS} fields in `keys`")));
+    }
+    let ids = found(c, scope_of(p.scope.as_deref())?, &p.query, sort_of(p.sort.as_deref(), p.descending)?, false)?;
+    let (uids, columns) = read_checked(c, |db| {
+        let (ids, uids): (Vec<AssetId>, Vec<String>) = db.uids(&ids)?.into_iter().unzip();
+        let cat = db.field_catalog();
+        let mut columns = Vec::with_capacity(p.keys.len());
+        for key in &p.keys {
+            let Some(field) = cat.custom(key) else { return Ok(Err(bad(format!("There is no field {key}")))) };
+            columns.push(db.first_values(field.id, &ids)?);
+        }
+        Ok(Ok((uids, columns)))
+    })?;
+    Ok(json!({ "ids": uids, "values": columns }))
+}
+
 #[derive(Deserialize, JsonSchema)]
 pub(super) struct CountParams {
     #[serde(default)]

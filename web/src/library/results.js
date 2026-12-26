@@ -151,7 +151,7 @@ function localDateBounds() {
 }
 
 const sameList = (a, b) => a.length === b.length && a.every((v, i) => v === b[i])
-const sameScope = (a, b) => !!a && !!b && a.kind === b.kind && (a.id || 0) === (b.id || 0) && (a.path || '') === (b.path || '') && sameList(a.ids || [], b.ids || [])
+const sameScope = (a, b) => !!a && !!b && a.kind === b.kind && (a.id || 0) === (b.id || 0) && (a.path || '') === (b.path || '') && (a.view || '') === (b.view || '') && sameList(a.ids || [], b.ids || [])
 const sameBytes = (a, b) => (!a && !b) || (!!a && !!b && sameList(a, b))
 const sameGroups = (a, b) => (!a && !b) || (!!a && !!b && a.length === b.length && a.every((g, i) => g.key === b[i].key && g.start === b[i].start && g.count === b[i].count))
 const sameKinds = (a, b) => (!a && !b) || (!!a && !!b && a.length === b.length && a.every((k, i) => k.kind === b[i].kind && k.count === b[i].count))
@@ -176,7 +176,7 @@ async function doSearch() {
   const seq = ++searchSeq
   const scope = S.scope
   const lay = L()
-  const grp = lay.layout === 'spectrum' || scope.kind === 'listed' ? { key: 'none', field: '', desc: false } : lay.group || { key: 'none', field: '', desc: false }
+  const grp = lay.layout === 'spectrum' || scope.kind === 'listed' || scope.view ? { key: 'none', field: '', desc: false } : lay.group || { key: 'none', field: '', desc: false }
   const needDates = grp.key === 'imported' || grp.key === 'modified' || grp.key === 'created' || grp.key === 'field'
   const dates = needDates ? localDateBounds() : { date_bounds: [], tz_offset_ms: 0 }
   const req = {
@@ -190,7 +190,7 @@ async function doSearch() {
     sort_field: lay.sort.field || '',
     descending: !!lay.sort.desc,
     subfolders: !!lay.subfolders,
-    card_fields: cardFieldsFor(lay),
+    card_fields: scope.view ? [] : cardFieldsFor(lay),
     group_by: grp.key || 'none',
     group_field: grp.field || '',
     group_desc: !!grp.desc,

@@ -6,7 +6,7 @@ const SELECTION_TOLD = 1000
 
 /** All that the library's computer may ask of this window for a page: what the operations it lets pages use (`PAGE_OPERATIONS` in src/core/remote/pages.rs) need of one. The window can do more, such as open a folder of this computer as a library, and that is not another computer's to ask. */
 const ASKED_OF_WINDOW = new Set([
-  'selection.set', 'view.get', 'view.show', 'view.setSearch', 'view.setSample', 'view.setFilters', 'view.showWith', 'view.showItems',
+  'selection.set', 'selection.menu', 'view.get', 'view.show', 'view.setSearch', 'view.setSample', 'view.setDisplay', 'view.setFilters', 'view.showWith', 'view.showItems', 'view.cards',
   'viewer.open', 'viewer.close', 'viewer.current', 'item.window', 'app.openUrl',
   'ui.notify', 'ui.confirm', 'ui.prompt', 'ui.pickTags', 'ui.pickFolders', 'ui.pickField', 'ui.pickColor', 'ui.menu',
 ])
