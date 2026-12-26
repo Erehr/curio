@@ -68,7 +68,7 @@ Switch the sidebar between **Full**, **Compact** (icon rail), **Hidden** and **E
 
 ## Extra windows
 
-Curio opens secondary windows for reference material or tools beside the library:
+Curio opens secondary windows for reference material or tools beside the library. Each kind opens again where it was last, at its size or maximized:
 
 - **Asset windows**: Right-click an asset (or press ++shift+alt+w++) and choose **Open in a window** to keep a reference image, video, book or model open alongside the main grid, with optional **Always on top**.
 - **Built-in tool windows**: **Batch rename**, **Duplicates**, **Downloads** and **Compare** open in focused windows that stay synced with the library.

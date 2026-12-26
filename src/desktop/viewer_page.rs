@@ -1,13 +1,13 @@
 //! A link's page in the viewer's own web view, placed over the viewer and handing its keys back.
 
-use crate::desktop::background;
 use crate::desktop::R;
 use crate::desktop::protocol::WEB_WINDOW_PREFIX;
 use tauri::Manager;
 use tauri::Emitter;
 use crate::desktop::protocol::browser_args;
 use crate::desktop::app_windows::own_data;
-use crate::desktop::app_windows::keep_behind;
+use crate::desktop::app_windows::reveal_window;
+use crate::desktop::window_places;
 
 /// Curio's active light/dark theme, so link thumbnails and link windows match the viewer instead of falling back to the OS theme.
 fn app_theme(app: &tauri::AppHandle) -> Option<tauri::Theme> {
@@ -310,13 +310,7 @@ pub(super) async fn open_web(app: tauri::AppHandle, url: String, title: Option<S
         return Err("only web links can be opened".into());
     }
     let label = format!("{WEB_WINDOW_PREFIX}{}", fastrand::u32(..));
-    let w = crate::desktop::system::material::sized(web_window(&app, &label, parsed), &app, 1280.0, 860.0)
-        .focused(!background())
-        .always_on_bottom(background())
-        .visible(!background())
-        .title(title.unwrap_or_else(|| url.clone()))
-        .build()
-        .map_err(|e| e.to_string())?;
-    keep_behind(&w.as_ref().window());
+    let w = window_places::build(&app, "web".into(), 1280.0, 860.0, web_window(&app, &label, parsed).title(title.unwrap_or_else(|| url.clone())))?;
+    reveal_window(w.as_ref().window());
     Ok(())
 }

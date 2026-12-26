@@ -3,6 +3,7 @@
 
 use crate::desktop::AppState;
 use crate::desktop::background;
+use crate::desktop::window_places;
 use crate::desktop::R;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
@@ -33,16 +34,12 @@ pub(crate) fn show_prefs(app: &tauri::AppHandle, tab: Option<String>) -> R<()> {
         return Ok(());
     }
     let url = format!("index.html?prefs={tab}");
-    let w = crate::desktop::system::material::sized(crate::desktop::system::material::frame(own_data(tauri::WebviewWindowBuilder::new(app, PREFS_WINDOW, tauri::WebviewUrl::App(url.into())))), app, PREFS_WIDTH, PREFS_HEIGHT)
+    let b = crate::desktop::system::material::frame(own_data(tauri::WebviewWindowBuilder::new(app, PREFS_WINDOW, tauri::WebviewUrl::App(url.into()))))
         .title(crate::core::system::locale::text("window.settings", &[]))
         .additional_browser_args(&browser_args())
         .min_inner_size(640.0, 420.0)
-        .resizable(true)
-        .focused(!background())
-        .always_on_bottom(background())
-        .visible(false)
-        .build()
-        .map_err(|e| e.to_string())?;
+        .resizable(true);
+    let w = window_places::build(app, "settings".into(), PREFS_WIDTH, PREFS_HEIGHT, b)?;
     crate::desktop::system::material::apply(&w.as_ref().window(), saved_look());
     configure_webview(&w);
     reveal_fallback(&w);
@@ -202,15 +199,11 @@ pub(super) fn item_window(app: &tauri::AppHandle, ids: &[i64]) -> R<()> {
 }
 
 pub(super) fn open_item_page(app: &tauri::AppHandle, url: String) -> R<()> {
-    let w = crate::desktop::system::material::sized(crate::desktop::system::material::frame(own_data(tauri::WebviewWindowBuilder::new(app, format!("item{}", fastrand::u32(..)), tauri::WebviewUrl::App(url.into())))), app, ITEM_WINDOW_WIDTH, ITEM_WINDOW_HEIGHT)
-        .focused(!background())
-        .always_on_bottom(background())
-        .visible(false)
+    let b = crate::desktop::system::material::frame(own_data(tauri::WebviewWindowBuilder::new(app, format!("item{}", fastrand::u32(..)), tauri::WebviewUrl::App(url.into()))))
         .title("Curio")
         .additional_browser_args(&browser_args())
-        .min_inner_size(320.0, 240.0)
-        .build()
-        .map_err(|e| e.to_string())?;
+        .min_inner_size(320.0, 240.0);
+    let w = window_places::build(app, "asset".into(), ITEM_WINDOW_WIDTH, ITEM_WINDOW_HEIGHT, b)?;
     crate::desktop::system::material::apply(&w.as_ref().window(), saved_look());
     configure_webview(&w);
     reveal_fallback(&w);
@@ -231,13 +224,24 @@ pub(super) fn reveal_window(window: tauri::Window) {
         return;
     }
     #[cfg(windows)]
-    if window.label() == "main" && window.is_maximized().unwrap_or(false) {
-        let normal = window.app_handle().state::<AppState>().main_normal_rect.lock().take();
+    if window.is_maximized().unwrap_or(false) {
+        let normal = window.app_handle().state::<AppState>().normal_rects.lock().remove(window.label());
         reveal_maximized_win(&window, normal);
         return;
     }
     let _ = window.show();
     let _ = window.set_focus();
+}
+
+/// Makes a hidden window open maximized, and go back to `normal` when it is restored: its corner and inner size in physical pixels.
+pub(super) fn open_maximized(w: &tauri::WebviewWindow, [x, y, width, height]: [i32; 4]) {
+    // a placement counts the unseen borders a window without its frame is resized by, which measure differently once it is maximized
+    let (dx, dy) = match (w.outer_size(), w.inner_size()) {
+        (Ok(o), Ok(i)) => (o.width.saturating_sub(i.width) as i32, o.height.saturating_sub(i.height) as i32),
+        _ => (0, 0),
+    };
+    w.state::<AppState>().normal_rects.lock().insert(w.label().to_string(), [x, y, width + dx, height + dy]);
+    let _ = w.maximize();
 }
 
 #[cfg(windows)]
@@ -341,7 +345,7 @@ pub(crate) fn show_library_window(app: &tauri::AppHandle) {
         Some(w) => {
             #[cfg(windows)]
             if !w.is_visible().unwrap_or(false) && w.is_maximized().unwrap_or(false) {
-                let normal = app.state::<AppState>().main_normal_rect.lock().take();
+                let normal = app.state::<AppState>().normal_rects.lock().remove("main");
                 reveal_maximized_win(&w, normal);
                 return;
             }
@@ -426,7 +430,9 @@ pub(super) fn build_main_window(app: &tauri::AppHandle, hidden: bool, on_main: b
     let st = app.state::<AppState>();
     st.window_ready.store(false, Ordering::Relaxed);
     st.main_reveal.store(!hidden, Ordering::Relaxed);
-    *st.main_normal_rect.lock() = None;
+    st.normal_rects.lock().remove("main");
+    #[cfg(windows)]
+    let mut normal = None;
     let title = st.at().as_deref().map(library_title).unwrap_or_else(|| "Curio".into());
     let base = crate::desktop::system::material::frame(own_data(tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::App(st.main_page().into())))).title(title).min_inner_size(720.0, 480.0).visible(false);
     #[cfg(windows)]
@@ -440,9 +446,9 @@ pub(super) fn build_main_window(app: &tauri::AppHandle, hidden: bool, on_main: b
                 // Keep the unmaximized rect inside the target work area so clicking Restore never puts the window off-screen.
                 let nx = saved.prev_x.max(wa.position.x).min(wa.position.x + (wa.size.width as i32 - 200).max(0));
                 let ny = saved.prev_y.max(wa.position.y).min(wa.position.y + (wa.size.height as i32 - 200).max(0));
-                *st.main_normal_rect.lock() = Some([nx, ny, saved.width as i32, saved.height as i32]);
+                normal = Some([nx, ny, saved.width as i32, saved.height as i32]);
             }
-            (base.position(pos.x, pos.y).inner_size(sz.width, sz.height).maximized(true), true)
+            (base.position(pos.x, pos.y).inner_size(sz.width, sz.height), true)
         } else {
             (crate::desktop::system::material::sized(base, app, 1440.0, 900.0), false)
         }
@@ -457,6 +463,12 @@ pub(super) fn build_main_window(app: &tauri::AppHandle, hidden: bool, on_main: b
     }
     b = b.additional_browser_args(&browser_args()).initialization_script_for_all_frames(YT_HOVER_SCRIPT);
     let w = b.build()?;
+    #[cfg(windows)]
+    match normal {
+        Some(rect) => open_maximized(&w, rect),
+        None if pre_maximized => drop(w.maximize()),
+        None => {}
+    }
     if !pre_maximized {
         if on_main {
             let _ = w.restore_state(crate::desktop::MAIN_WINDOW_FLAGS);
@@ -524,17 +536,13 @@ pub(super) fn raise(w: &tauri::Window) {
     let _ = w.set_focus();
 }
 
-/// Builds, configures and reveals a secondary app window (tool window or plugin window).
-pub(super) fn open_secondary_window(app: &tauri::AppHandle, label: String, url: String, title: &str, width: f64, height: f64) -> R<()> {
-    let built = crate::desktop::system::material::sized(crate::desktop::system::material::frame(own_data(tauri::WebviewWindowBuilder::new(app, label, tauri::WebviewUrl::App(url.into())))), app, width, height)
-        .focused(!background())
-        .always_on_bottom(background())
-        .visible(false)
+/// Builds, configures and reveals a secondary app window (tool window or plugin window), where the last of its `kind` was or at `width` by `height`.
+pub(super) fn open_secondary_window(app: &tauri::AppHandle, label: String, kind: String, url: String, title: &str, width: f64, height: f64) -> R<()> {
+    let b = crate::desktop::system::material::frame(own_data(tauri::WebviewWindowBuilder::new(app, label, tauri::WebviewUrl::App(url.into()))))
         .title(title)
         .additional_browser_args(&browser_args())
-        .min_inner_size(320.0, 240.0)
-        .build()
-        .map_err(|e| e.to_string())?;
+        .min_inner_size(320.0, 240.0);
+    let built = window_places::build(app, kind, width, height, b)?;
     crate::desktop::system::material::apply(&built.as_ref().window(), saved_look());
     configure_webview(&built);
     reveal_fallback(&built);

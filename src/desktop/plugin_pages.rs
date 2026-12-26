@@ -206,7 +206,7 @@ pub(super) async fn plugin_window(app: tauri::AppHandle, state: tauri::State<'_,
     let label = format!("{PLUGIN_WINDOW_PREFIX}{}", fastrand::u32(..));
     state.plugin_windows.lock().insert(label.clone(), PluginWin { plugin: plugin.clone(), window: w.id.clone(), page: w.page.clone(), title: w.title.clone(), library_id: state.library_id(), run });
     let url = format!("index.html?plugin={}&page={}", p.manifest.id, w.id);
-    crate::desktop::app_windows::open_secondary_window(&app, label, url, &w.title, w.width.unwrap_or(900).clamp(320, 4000) as f64, w.height.unwrap_or(640).clamp(240, 3000) as f64)
+    crate::desktop::app_windows::open_secondary_window(&app, label, format!("plugin:{}:{}", p.manifest.id, w.id), url, &w.title, w.width.unwrap_or(900).clamp(320, 4000) as f64, w.height.unwrap_or(640).clamp(240, 3000) as f64)
 }
 
 /// What a Window plugin's window shows: the plugin, its page and title, and what it was opened for.

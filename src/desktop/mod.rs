@@ -18,6 +18,7 @@ mod settings;
 mod sharing;
 mod tools;
 mod viewer_page;
+mod window_places;
 mod api_host;
 mod plugin_pages;
 mod process;
@@ -113,8 +114,10 @@ pub struct AppState {
     window_ready: AtomicBool,
     /// True while the main window waits for its first frame before showing (false when started to tray or already shown).
     main_reveal: AtomicBool,
-    /// Unmaximized physical rect `[x, y, width, height]` to restore in Win32 placement after revealing a maximized main window.
-    main_normal_rect: Mutex<Option<[i32; 4]>>,
+    /// Unmaximized physical rect `[x, y, width, height]` to restore in Win32 placement after revealing a maximized window, by label.
+    normal_rects: Mutex<HashMap<String, [i32; 4]>>,
+    /// The open windows whose place is kept, by label.
+    window_places: Mutex<HashMap<String, window_places::Kept>>,
     /// What the main window shows, for `app.theme` and plugin pages.
     theme: Mutex<Option<serde_json::Value>>,
     /// Files plugin pages asked for, until their bytes are fetched (see `plugin_api`).
@@ -368,7 +371,8 @@ pub fn run(mut opts: StartOptions) {
         viewer_shown: Mutex::new(None),
         window_ready: AtomicBool::new(false),
         main_reveal: AtomicBool::new(false),
-        main_normal_rect: Mutex::new(None),
+        normal_rects: Mutex::new(HashMap::new()),
+        window_places: Mutex::new(HashMap::new()),
         theme: Mutex::new(None),
         frame_files: Mutex::new(HashMap::new()),
         frame_subs: Mutex::new(HashMap::new()),
@@ -422,7 +426,11 @@ pub fn run(mut opts: StartOptions) {
                     note_focus(w.app_handle());
                 }
             }
+            if let tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_) = e {
+                window_places::moved(w);
+            }
             if let tauri::WindowEvent::Destroyed = e {
+                window_places::forget(w.app_handle(), w.label());
                 let state = w.app_handle().state::<AppState>();
                 state.plugin_windows.lock().remove(w.label());
                 state.tool_windows.lock().remove(w.label());
@@ -430,6 +438,7 @@ pub fn run(mut opts: StartOptions) {
                 crate::desktop::viewer_page::forget_escape(w.label());
             }
             if let tauri::WindowEvent::CloseRequested { api, .. } = e {
+                window_places::note(w);
                 if w.label() == "main" && keeps_running(w.app_handle()) {
                     api.prevent_close();
                     let (app, w) = (w.app_handle().clone(), w.clone());

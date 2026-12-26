@@ -20,11 +20,11 @@ Tabler icon name shown in the **Plugins** menu and when the window launcher is p
 
 ## windows[].width {#windows-width}
 <div class="curio-meta"><span class="curio-badge">integer | null</span><span class="curio-badge curio-badge--muted">Default: null (900)</span></div>
-Initial window width in logical pixels when opened (defaults to `900`, clamped to `320`–`4000`).
+Window width in logical pixels the first time it opens (defaults to `900`, clamped to `320`–`4000`). After that Curio opens the window at the size and position it had last.
 
 ## windows[].height {#windows-height}
 <div class="curio-meta"><span class="curio-badge">integer | null</span><span class="curio-badge curio-badge--muted">Default: null (640)</span></div>
-Initial window height in logical pixels when opened (defaults to `640`, clamped to `240`–`3000`).
+Window height in logical pixels the first time it opens (defaults to `640`, clamped to `240`–`3000`). See [`width`](#windows-width).
 
 ## windows[].multiple {#windows-multiple}
 <div class="curio-meta"><span class="curio-badge">boolean</span><span class="curio-badge curio-badge--muted">Default: false</span></div>
