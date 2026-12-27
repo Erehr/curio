@@ -10,6 +10,12 @@ Select two or more assets in the grid, right-click the one to use as primary and
 - The primary asset takes on the combined tags, folders, notes, ratings and custom fields that it lacked. Each member keeps its original file on disk and remembers its prior metadata so splitting later restores it.
 - Grouped assets show a stack badge in the grid and list all members in the Inspector **Files** widget.
 
+### Change the main file
+
+**Set as main** beside a manually grouped member in the **Files** widget makes it the file the asset is shown with, such as an edited version of a photo. It takes over the tags, folders, rating, notes and custom fields, and the former main file becomes a member. No file is changed or renamed.
+
+It isn't offered for members grouped by a rule, such as the RAW file of a photo or a sidecar, or for assets whose thumbnail comes from a grouped preview.
+
 ## Stepping
 
 When a manually grouped asset is opened in the viewer:

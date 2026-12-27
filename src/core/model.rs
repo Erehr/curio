@@ -259,6 +259,9 @@ pub struct ItemSummary {
     /// files grouped into it, and the role the tile's badge shows
     pub parts: i64,
     pub part_role: Option<String>,
+    /// the item it is grouped into
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub part_of: Option<AssetId>,
     /// split by hand: rules leave it alone
     pub solo: bool,
     /// a Live Photo's clip, played on hover

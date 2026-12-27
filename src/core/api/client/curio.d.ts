@@ -615,6 +615,13 @@ declare namespace Curio {
     library?: string;
   }
 
+  interface ItemSetMainParams {
+    /** The item's id. */
+    id: string | number;
+    /** The library to use: its id from library.list, its folder or its name. Without it, the library of the most recently used window. */
+    library?: string;
+  }
+
   interface ItemSplitParams {
     /** Item ids. */
     ids: (string | number)[];
@@ -2314,6 +2321,8 @@ declare namespace Curio {
       moveToFolder(params: ItemMoveToFolderParams): Promise<Done>;
       /** Group files into one item: `members` become files of `id`, which takes their tags, folders and notes; splitting gives them back. Needs metadata.write. Takes library. */
       group(params: ItemGroupParams): Promise<Done>;
+      /** Make a file grouped by hand the main one of its group: it becomes the item, with its tags, folders, rating and notes, and the main file so far one of its files. Needs metadata.write. Takes library. */
+      setMain(params: ItemSetMainParams): Promise<Done>;
       /** Split items into their files, each an item again with what it had; rules don't group them again. Needs metadata.write. Takes library. */
       split(params: ItemSplitParams): Promise<{ ids: string[] }>;
       /** Take one file out of the item it is grouped into, an item again. Needs metadata.write. Takes library. */

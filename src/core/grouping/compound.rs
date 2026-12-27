@@ -195,30 +195,101 @@ impl Db {
                     db.conn.execute("INSERT OR IGNORE INTO field_overrides(asset_id, field_id) VALUES(?, ?)", params![item, f]).map_err(e)?;
                 }
             }
-            let json = serde_json::to_string(&saved).map_err(e)?;
-            db.conn
-                .execute_batch(&format!(
-                    "DELETE FROM asset_tags WHERE asset_id = {member};
-                     DELETE FROM asset_folders WHERE asset_id = {member};
-                     DELETE FROM trashed_entries WHERE asset_id = {member};
-                     DELETE FROM trashed_folders WHERE asset_id = {member};
-                     DELETE FROM field_overrides WHERE asset_id = {member};
-                     DELETE FROM field_values WHERE asset_id = {member};
-                     DELETE FROM meta_queue WHERE asset_id = {member};
-                     DELETE FROM meta_errors WHERE asset_id = {member};
-                     DELETE FROM asset_fts WHERE rowid = {member};"
-                ))
-                .map_err(e)?;
-            db.conn
-                .execute(
-                    "UPDATE assets SET part_of = ?2, part_role = ?3, part_rule = ?4, part_suffix = ?5, part_saved = ?6, part_cover = ?7, meta_state = 1, rating = 0, annotation = '', source_url = '', deleted = (SELECT deleted FROM assets WHERE id = ?2) WHERE id = ?1",
-                    params![member, item, role, rule, suffix, json, cover],
-                )
-                .map_err(e)?;
+            db.make_member(member, item, role, rule, suffix, &saved, cover)?;
             let thumb = if cover { ", thumb_state = CASE WHEN thumb_state = 0 THEN 0 ELSE 3 END, thumb_ver = thumb_ver + 1" } else { "" };
             db.conn.execute(&format!("UPDATE assets SET meta_state = 0{thumb} WHERE id = ?"), [item]).map_err(e)?;
             db.refresh_fts(&[item])?;
             db.mark_store_dirty(&[item, member])
+        })
+    }
+
+    /// Turn an item into a file of another, with what it had kept on it.
+    #[allow(clippy::too_many_arguments)]
+    fn make_member(&self, member: AssetId, item: AssetId, role: &str, rule: &str, suffix: Option<&str>, saved: &Saved, cover: bool) -> DbResult<()> {
+        let json = serde_json::to_string(saved).map_err(e)?;
+        self.conn
+            .execute_batch(&format!(
+                "DELETE FROM asset_tags WHERE asset_id = {member};
+                 DELETE FROM asset_folders WHERE asset_id = {member};
+                 DELETE FROM trashed_entries WHERE asset_id = {member};
+                 DELETE FROM trashed_folders WHERE asset_id = {member};
+                 DELETE FROM field_overrides WHERE asset_id = {member};
+                 DELETE FROM field_values WHERE asset_id = {member};
+                 DELETE FROM meta_queue WHERE asset_id = {member};
+                 DELETE FROM meta_errors WHERE asset_id = {member};
+                 DELETE FROM asset_fts WHERE rowid = {member};"
+            ))
+            .map_err(e)?;
+        self.conn
+            .execute(
+                "UPDATE assets SET part_of = ?2, part_role = ?3, part_rule = ?4, part_suffix = ?5, part_saved = ?6, part_cover = ?7, meta_state = 1, rating = 0, annotation = '', source_url = '', deleted = (SELECT deleted FROM assets WHERE id = ?2) WHERE id = ?1",
+                params![member, item, role, rule, suffix, json, cover],
+            )
+            .map_err(e)?;
+        Ok(())
+    }
+
+    /// The end of a file's name that follows its item's name, or none when it isn't named after it. The files of a 3D model refer to each other by name, so theirs never follow.
+    pub fn suffix_after(&self, item: AssetId, member: AssetId) -> DbResult<Option<String>> {
+        let (name, ext): (String, String) = self.conn.query_row("SELECT name, ext FROM assets WHERE id = ?", [item], |r| Ok((r.get(0)?, r.get(1)?))).map_err(e)?;
+        if crate::core::formats::model3d::FAMILY.exts.contains(&ext.to_lowercase().as_str()) {
+            return Ok(None);
+        }
+        let stem = crate::core::grouping::companions::stem(&name).to_lowercase();
+        let named: String = self.conn.query_row("SELECT name FROM assets WHERE id = ?", [member], |r| r.get(0)).optional().map_err(e)?.ok_or("no such item")?;
+        Ok((named.len() > stem.len() && named.is_char_boundary(stem.len()) && named[..stem.len()].to_lowercase() == stem).then(|| named[stem.len()..].to_string()))
+    }
+
+    /// Make a file grouped by hand the item of its group: it takes the tags, folders, rating, notes, address, values set by hand and place in the lists of the item so far, which becomes one of its files. Every file keeps its own id. Returns the item so far.
+    pub fn set_main(&self, member: AssetId) -> DbResult<AssetId> {
+        let (item, role, rule, status): (Option<AssetId>, Option<String>, Option<String>, i64) = self.conn.query_row("SELECT part_of, part_role, part_rule, status FROM assets WHERE id = ?", [member], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))).map_err(e)?;
+        let item = item.ok_or("That file isn't grouped into an item")?;
+        let (deleted, item_status): (bool, i64) = self.conn.query_row("SELECT deleted, status FROM assets WHERE id = ?", [item], |r| Ok((r.get(0)?, r.get(1)?))).map_err(e)?;
+        let members = self.members_of(item)?;
+        let why = if rule.as_deref() != Some("user") {
+            Some("a rule grouped it")
+        } else if members.iter().any(|m| m.cover) {
+            Some("another file is the item's picture")
+        } else if deleted {
+            Some("the item is in the trash")
+        } else if status != 0 || item_status != 0 {
+            Some("one of them is missing or offline")
+        } else {
+            None
+        };
+        if let Some(why) = why {
+            return Err(format!("Can't make this the main file: {why}"));
+        }
+        atomic(self, |db| {
+            let read: HashSet<String> = db.known_readers().into_iter().flat_map(|r| r.keys).collect();
+            let saved = db.saved_of(item, &read)?;
+            db.conn
+                .execute(
+                    "UPDATE assets SET part_of = NULL, part_role = NULL, part_rule = NULL, part_suffix = NULL, part_saved = NULL, part_cover = 0, meta_state = 0, (rating, annotation, source_url, favorite, explicit, added_at) = (SELECT rating, annotation, source_url, favorite, explicit, added_at FROM assets WHERE id = ?2) WHERE id = ?1",
+                    params![member, item],
+                )
+                .map_err(e)?;
+            for sql in [
+                "INSERT OR IGNORE INTO asset_tags(tag_id, asset_id) SELECT tag_id, ?1 FROM asset_tags WHERE asset_id = ?2",
+                "INSERT OR IGNORE INTO asset_folders(folder_id, asset_id, position) SELECT folder_id, ?1, position FROM asset_folders WHERE asset_id = ?2",
+                "INSERT OR IGNORE INTO trashed_entries(asset_id, folder_id, position, trashed_at) SELECT ?1, folder_id, position, trashed_at FROM trashed_entries WHERE asset_id = ?2",
+                "INSERT OR IGNORE INTO trashed_folders(asset_id, path) SELECT ?1, path FROM trashed_folders WHERE asset_id = ?2",
+            ] {
+                db.conn.execute(sql, params![member, item]).map_err(e)?;
+            }
+            for (f, idx, text, num, by_hand) in &saved.values {
+                db.conn.execute("INSERT OR IGNORE INTO field_values(asset_id, field_id, idx, text_value, num_value) VALUES(?, ?, ?, ?, ?)", params![member, f, idx, text, num]).map_err(e)?;
+                if *by_hand {
+                    db.conn.execute("INSERT OR IGNORE INTO field_overrides(asset_id, field_id) VALUES(?, ?)", params![member, f]).map_err(e)?;
+                }
+            }
+            for m in members.iter().filter(|m| m.id != member) {
+                db.conn.execute("UPDATE assets SET part_of = ?2, part_suffix = ?3 WHERE id = ?1", params![m.id, member, db.suffix_after(member, m.id)?]).map_err(e)?;
+            }
+            db.make_member(item, member, role.as_deref().unwrap_or("part"), "user", db.suffix_after(member, item)?.as_deref(), &saved, false)?;
+            db.refresh_fts(&[member])?;
+            db.mark_store_dirty(&db.with_members(&[member])?)?;
+            Ok(item)
         })
     }
 

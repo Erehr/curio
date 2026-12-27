@@ -1,6 +1,6 @@
 # item (Grouping)
 
-Operations for manually grouping multiple files into one item, detaching or splitting grouped items, forgetting missing member files and re-enabling automatic grouping rules on manually split items. For library-wide rule inspection and batch execution, see [Library grouping rules](library-grouping.md).
+Operations for manually grouping multiple files into one item, choosing its main file, detaching or splitting grouped items, forgetting missing member files and re-enabling automatic grouping rules on manually split items. For library-wide rule inspection and batch execution, see [Library grouping rules](library-grouping.md).
 
 ## item.group {#item-group}
 
@@ -55,6 +55,60 @@ Collapse `members` into the primary item `id`. The primary item absorbs members'
 ```
 
 **Events and errors** Emits [`items.changed`](../events/items.md#items-changed) for the primary item and [`items.removed`](../events/items.md#items-removed) (`purged: false`) for the grouped members. Returns `400 bad_request` for invalid roles, `404 not_found` if any ID is missing or `422 failed` if the files cannot be grouped (such as self-grouping or items in different locations).
+
+---
+
+## item.setMain {#item-setmain}
+
+<div class="curio-meta">
+  <span class="curio-badge">POST /api/v1/item/setMain</span>
+  <span class="curio-badge">Permission: metadata.write</span>
+  <span class="curio-badge curio-badge--muted">Target: Library</span>
+  <span class="curio-badge curio-badge--muted">Callers: Web, MCP, Plugin</span>
+  <span class="curio-badge">MCP: item_setMain</span>
+</div>
+
+Make a manually grouped member the main file of its group. The member becomes the item and takes over the tags, folders, rating, notes, URL, custom field values, favorite and explicit marks and import date. The former main file becomes a member with the role the new one had. Every file keeps its own UUID, so the group is found under the member's `id` afterwards.
+
+**Parameters**
+
+| Parameter | Type | Description |
+|---|---|---|
+| `id` *(required)* | `string \| number` | Member item UUID (from `ItemWithFields.parts[].id`). |
+| `library` | `string` | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. Defaults to the default library. |
+
+**Returns** [`Done`](../types/runtime.md#done).
+
+**Example request**
+
+=== "HTTP"
+
+    ```bash
+    curl -s -X POST http://127.0.0.1:41733/api/v1/item/setMain \
+      -H "Authorization: Bearer curio_..." \
+      -H "Content-Type: application/json" \
+      -d '{"id":"0194b7a3-..."}'
+    ```
+
+=== "JavaScript"
+
+    ```javascript
+    await curio.item.setMain({ id: memberId })
+    ```
+
+=== "MCP"
+
+    ```json
+    {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"item_setMain","arguments":{"id":"0194b7a3-..."}}}
+    ```
+
+**Example response**
+
+```json
+{ "success": true }
+```
+
+**Events and errors** Emits [`items.changed`](../events/items.md#items-changed) for the new main item and its members, and [`items.removed`](../events/items.md#items-removed) (`purged: false`) for the former one. Returns `404 not_found` if `id` does not exist or `422 failed` if it is not a member, was grouped by a rule, is missing or offline, or if the item is in the trash or another member draws its thumbnail.
 
 ---
 

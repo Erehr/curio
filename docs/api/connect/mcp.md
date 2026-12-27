@@ -150,7 +150,7 @@ MCP tool names replace every `.` in the canonical operation name with `_`, expos
 | `item.add` | `item_add_fromPaths`, `item_add_fromUrls`, `item_add_fromBytes`, `item_add_bookmark`, `item_add_beside` | [Item add](../operations/item-add.md) |
 | `item` (metadata) | `item_update`, `item_rename`, `item_addTags`, `item_removeTags`, `item_addToFolders`, `item_removeFromFolders`, `item_moveToFolder` | [Item metadata](../operations/item-metadata.md) |
 | `item` (files) | `item_thumbnail`, `item_rotate`, `item_rotateFile`, `item_replaceFile`, `item_setThumbnail`, `item_refreshThumbnail`, `item_refreshPalette` | [Item files](../operations/item-files.md) |
-| `item` (grouping) | `item_group`, `item_split`, `item_detach`, `item_forgetFile`, `item_allowGrouping` | [Item grouping](../operations/item-grouping.md) |
+| `item` (grouping) | `item_group`, `item_setMain`, `item_split`, `item_detach`, `item_forgetFile`, `item_allowGrouping` | [Item grouping](../operations/item-grouping.md) |
 | `item` (lifecycle & open) | `item_duplicate`, `item_copyToLibrary`, `item_moveToLibrary`, `item_export`, `item_trash`, `item_restore`, `item_purge`, `item_open`, `item_reveal` | [Item lifecycle](../operations/item-lifecycle.md) · [Item open](../operations/item-open.md) |
 | `folder` | `folder_list`, `folder_get`, `folder_recent`, `folder_items`, `folder_create`, `folder_rename`, `folder_move`, `folder_update`, `folder_setCover`, `folder_delete`, `folder_copyToLibrary`, `folder_moveToLibrary` | [Folders](../operations/folder.md) |
 | `smartFolder` | `smartFolder_list`, `smartFolder_get`, `smartFolder_create`, `smartFolder_update`, `smartFolder_delete`, `smartFolder_items` | [Smart folders](../operations/smart-folder.md) |

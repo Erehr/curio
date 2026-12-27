@@ -67,6 +67,9 @@ const heading = computed(() => (HEADED.has(type.value) ? t(`inspector.headings.$
 const parts = computed(() => d.value?.parts || [])
 const partsSize = computed(() => parts.value.reduce((n, p) => n + p.size, a.value?.size || 0))
 const detachPart = (p) => run('item.detach', { id: p.id }, t('inspector.parts.detached', { name: p.name }))
+// a file a rule grouped belongs to its main file, and one that draws the item's thumbnail has to stay beside it
+const canBeMain = (p) => p.rule === 'user' && p.status === 'Ok' && a.value?.status === 'Ok' && !a.value.deleted && !parts.value.some((x) => x.cover)
+const makeMain = (p) => run('item.setMain', { id: p.id }, t('inspector.parts.mainDone', { name: p.name })).then(requestSearch, () => {})
 const forgetPart = (p) => run('item.forgetFile', { id: p.id }, t('inspector.parts.forgotten', { name: p.name })).then(() => loadDetail()).catch(() => {})
 // a row dragged out of the window gives that file, as a tile gives its item's
 const dragPart = (p) => S.can.files && call('start_drag', { ids: [p.id] }).catch((e) => toast(errorText(e), 'error'))
@@ -432,6 +435,7 @@ const partTip = (p) => (p.status === 'Ok' ? p.name : p.status === 'Offline' ? t(
           <span class="acts">
             <button v-if="S.can.outside" class="icon-btn mini" v-tooltip.bottom="$t('inspector.parts.open')" :aria-label="$t('inspector.parts.open')" @click="openItem(p.id, 'open')"><AppIcon name="external-link" /></button>
             <button v-if="S.can.reveal" class="icon-btn mini" v-tooltip.bottom="$t('inspector.reveal')" :aria-label="$t('inspector.reveal')" @click="openItem(p.id, 'reveal')"><AppIcon name="folder-open" /></button>
+            <button v-if="canBeMain(p)" class="icon-btn mini" v-tooltip.bottom="$t('inspector.parts.setMain')" :aria-label="$t('inspector.parts.setMain')" @click="makeMain(p)"><AppIcon name="arrow-bar-to-up" /></button>
             <button class="icon-btn mini" v-tooltip.bottom="$t('inspector.parts.detach')" :aria-label="$t('inspector.parts.detach')" @click="detachPart(p)"><AppIcon name="unlink" /></button>
             <button v-if="p.status !== 'Ok' && S.can.manage" class="icon-btn mini" v-tooltip.bottom="$t('inspector.parts.forget')" :aria-label="$t('inspector.parts.forget')" @click="forgetPart(p)"><AppIcon name="trash-x" /></button>
           </span>

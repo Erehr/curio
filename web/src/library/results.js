@@ -169,6 +169,26 @@ function markStartupPainted() {
   nextTick(() => (document.hidden ? fire() : requestAnimationFrame(fire)))
 }
 
+/** What is selected or open moves on to its item when it became a file of one, as by grouping or by another file made the main one. */
+async function followGroups(r) {
+  const held = [...new Set([...S.selected, ...(S.viewer ? [S.viewer.id] : [])])]
+  if (!held.length || held.length > 500) return
+  const want = new Set(held)
+  for (const id of r.ids) if (want.delete(id) && !want.size) return
+  const rows = await call('item_summaries', { ids: [...want] }).catch(() => [])
+  const into = new Map(rows.filter((x) => x.part_of).map((x) => [x.id, x.part_of]))
+  if (!into.size) return
+  const now = (id) => into.get(id) ?? id
+  if (S.selected.some((id) => into.has(id))) {
+    S.selected = [...new Set(S.selected.map(now))]
+    loadDetail()
+  }
+  if (S.viewer && into.has(S.viewer.id)) {
+    S.viewer.id = now(S.viewer.id)
+    if (S.viewer.file === S.viewer.id) S.viewer.file = null
+  }
+}
+
 async function doSearch() {
   searchQueued = false
   searchImmediate = false
@@ -215,6 +235,8 @@ async function doSearch() {
     if (scopeChanged) S.scrollTo = 0
     // an edit that left the list as it was (a folder renamed, moved or recoloured) redraws nothing
     if (sameResults(S.results, r)) return
+    await followGroups(r)
+    if (seq !== searchSeq) return
     const old = S.results
     const anchored = S.anchor == null ? null : old.ids[S.anchor]
     S.results = markRaw(r)

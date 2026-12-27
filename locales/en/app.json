@@ -3413,10 +3413,12 @@
       "offline": "{name} (offline)",
       "missing": "{name} (missing)",
       "open": "Open",
+      "setMain": "Set as main",
       "detach": "Detach",
       "forget": "Forget",
       "total": "Total",
       "split": "Split",
+      "mainDone": "{name} is the main file now",
       "detached": "{name} is an item of its own again",
       "forgotten": "{name} forgotten",
       "splitDone": "Split into its files"

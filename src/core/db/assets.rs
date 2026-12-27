@@ -528,7 +528,7 @@ impl Db {
                             (SELECT count(*) FROM assets m WHERE m.part_of = a.id), (SELECT m.part_role FROM assets m WHERE m.part_of = a.id ORDER BY CASE m.part_role WHEN 'motion' THEN 0 WHEN 'raw' THEN 1 WHEN 'jpeg' THEN 1 ELSE 2 END, m.id LIMIT 1), a.solo,
                             (SELECT m.id FROM assets m WHERE m.part_of = a.id AND m.part_role = 'motion' AND m.status = 0 ORDER BY m.id LIMIT 1),
                             (SELECT m.id FROM assets m WHERE m.part_of = a.id AND m.part_role IN ('raw', 'jpeg') AND m.status = 0 ORDER BY m.id LIMIT 1),
-                            a.favorite, a.explicit, CASE WHEN a.kind = 'link' THEN a.source_url ELSE '' END
+                            a.favorite, a.explicit, CASE WHEN a.kind = 'link' THEN a.source_url ELSE '' END, a.part_of
                      FROM assets a LEFT JOIN roots r ON r.id = a.root_id WHERE a.id IN ({ph})"
                 ))
                 .map_err(e)?;
@@ -567,6 +567,7 @@ impl Db {
                         note: r.get(20)?,
                         parts: r.get(21)?,
                         part_role: r.get(22)?,
+                        part_of: r.get(29)?,
                         solo: r.get::<_, i64>(23)? != 0,
                         motion: r.get(24)?,
                         pair: r.get(25)?,
