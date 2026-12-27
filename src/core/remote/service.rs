@@ -19,6 +19,7 @@ use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::Semaphore;
 
+use crate::core::api::tokens::same;
 use crate::core::api::{self, ApiError, Caller, OpKind};
 use crate::core::remote::conversions::Conversions;
 use crate::core::remote::feed::Feed;
@@ -233,7 +234,7 @@ pub(super) fn error(status: StatusCode, code: &str, message: &str) -> Response {
 /// Lets a request in that knows the token and means the library open here.
 async fn admit(State(s): State<Service>, req: Request, next: Next) -> Response {
     let me = s.host.me();
-    if req.headers().get(TOKEN).map(HeaderValue::as_bytes) != Some(me.token.as_bytes()) {
+    if !req.headers().get(TOKEN).and_then(|v| v.to_str().ok()).is_some_and(|t| same(t, &me.token)) {
         return StatusCode::FORBIDDEN.into_response();
     }
     let wanted = req.uri().path().split('/').nth(2).unwrap_or("");

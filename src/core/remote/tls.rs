@@ -1,7 +1,7 @@
 //! Encryption between two copies of Curio without an authority in between: a computer that shares makes its own certificate once, and those that paired with it know it by the certificate's fingerprint alone, not by name, date or address.
 
 use std::collections::HashMap;
-use std::net::{IpAddr, SocketAddr};
+use std::net::IpAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -16,7 +16,7 @@ use tokio_rustls::rustls::pki_types::{CertificateDer, PrivatePkcs8KeyDer, Server
 use tokio_rustls::rustls::{CertificateError, ClientConfig, DigitallySignedStruct, Error, RootCertStore, ServerConfig, SignatureScheme};
 use tokio_rustls::TlsAcceptor;
 
-use crate::core::system::net::Range;
+use crate::core::system::net::{self, Range};
 
 /// The certificate and its key, in `sharing.json`; made when sharing is first turned on.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -74,7 +74,6 @@ const PER_ADDRESS: usize = 256;
 /// Who is at the other end.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Peer {
-    pub(crate) address: SocketAddr,
     /// The connection is encrypted with this computer's own certificate.
     pub(crate) encrypted: bool,
     /// It passes on what others ask, so what it says of them counts: a program on this computer, or an address the person named (`Sharing::proxies`).
@@ -87,7 +86,7 @@ impl<T: AsyncRead + AsyncWrite + Send + Unpin> Wire for T {}
 /// A connection, who is at its other end, and its place among those of that address, taken until the last is dropped.
 type Arrival = (Box<dyn Wire>, Peer, Arc<()>);
 
-/// The connections made to one port, for browsers, which can't be told to trust this certificate, and for Curio itself: what a connection begins with says which it is. Has to be called in the runtime that answers.
+/// The connections made to one port, for browsers, which can't be told to trust this certificate, and for Curio itself: what a connection begins with says which it is. Only devices of the home network, a VPN or this computer are let in: nothing here is meant for the internet without a proxy in front of it. Has to be called in the runtime that answers.
 pub(crate) fn arrivals(listener: TcpListener, identity: Option<&Identity>, proxies: Vec<Range>) -> Result<mpsc::Receiver<Arrival>, String> {
     let acceptor = identity.map(Identity::acceptor).transpose()?;
     let (tx, came) = mpsc::channel(64);
@@ -101,8 +100,8 @@ pub(crate) fn arrivals(listener: TcpListener, identity: Option<&Identity>, proxi
                     places.retain(|_, taken| Arc::strong_count(taken) > 1);
                     let others = Arc::strong_count(places.entry(ip).or_default()) - 1;
                     // a proxy brings everyone from its one address
-                    if proxy || others < PER_ADDRESS {
-                        tokio::spawn(admit(stream, Peer { address, encrypted: false, proxy }, places[&ip].clone(), acceptor.clone(), tx.clone()));
+                    if !net::is_public(ip) && (proxy || others < PER_ADDRESS) {
+                        tokio::spawn(admit(stream, Peer { encrypted: false, proxy }, places[&ip].clone(), acceptor.clone(), tx.clone()));
                     }
                 }
                 // out of handles or a connection already gone

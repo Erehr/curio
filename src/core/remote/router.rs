@@ -203,7 +203,7 @@ fn start(host: Arc<dyn Hub>, s: &Sharing) -> Result<tokio::runtime::Runtime, Str
         .route("/curio/ui/{*file}", get(page_kit))
         .route("/curio/page/{*path}", any(page))
         .fallback(get(web))
-        .layer(middleware::from_fn(admit))
+        .layer(middleware::from_fn(guarded))
         .layer(DefaultBodyLimit::max(MAX_BODY))
         .with_state(shared.clone());
     let mut arrivals = {
@@ -413,11 +413,8 @@ pub(super) fn error(status: StatusCode, code: &str, message: &str) -> Response {
 /// Which other sites' pages may use an answer.
 const SHARED_WITH: HeaderName = HeaderName::from_static("cross-origin-resource-policy");
 
-/// Only devices of the home network, a VPN or this computer: nothing here is meant for the internet without a proxy in front of it.
-async fn admit(ConnectInfo(peer): ConnectInfo<Peer>, req: Request, next: Next) -> Response {
-    if net::is_public(peer.address.ip()) {
-        return StatusCode::FORBIDDEN.into_response();
-    }
+/// What every answer says of how it may be used.
+async fn guarded(req: Request, next: Next) -> Response {
     let mut res = next.run(req).await;
     let h = res.headers_mut();
     h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));

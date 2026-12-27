@@ -48,6 +48,11 @@ pub fn hash(secret: &str) -> String {
     blake3::hash(secret.trim().as_bytes()).to_hex().to_string()
 }
 
+/// Whether two secrets are the same. How long that takes says nothing of how much of one was right.
+pub fn same(a: &str, b: &str) -> bool {
+    blake3::hash(a.as_bytes()) == blake3::hash(b.as_bytes())
+}
+
 /// A new token and its secret.
 pub fn make(name: &str, perms: Vec<Perm>, origins: Vec<String>, libraries: Vec<String>) -> (ApiToken, String) {
     let secret = format!("{PREFIX}{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple());

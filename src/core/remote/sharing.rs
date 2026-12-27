@@ -8,7 +8,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::core::api::tokens::hash;
+use crate::core::api::tokens::{hash, same};
 use crate::core::model::{new_uid, now_ms};
 use crate::core::remote::tls::Identity;
 use crate::core::system::{app_dirs, filesystem, logging, net};
@@ -184,7 +184,7 @@ impl Sharing {
     /// The device an address of `plugin`'s pages was made for (`Device::page_key`), while it may still use it.
     pub(crate) fn device_of_page(&self, key: &str, library: &str, plugin: &str) -> Option<&Device> {
         let (id, _) = key.split_once('.')?;
-        self.devices.iter().find(|d| d.id == id).filter(|d| self.knows(&d.id) && d.page_key(library, plugin) == key)
+        self.devices.iter().find(|d| d.id == id).filter(|d| self.knows(&d.id) && same(&d.page_key(library, plugin), key))
     }
 
     pub(crate) fn knows(&self, device: &str) -> bool {

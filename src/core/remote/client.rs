@@ -36,6 +36,7 @@ use tokio_rustls::TlsConnector;
 use tokio_util::sync::CancellationToken;
 use tower_service::Service;
 
+use crate::core::api::tokens::same;
 use crate::core::api::ApiError;
 use crate::core::remote::away::{self, Away};
 use crate::core::remote::copies::too_old;
@@ -1049,11 +1050,11 @@ async fn room(State(d): AtDoor, Path((secret, computer, _)): Path<(String, Strin
     let path = req.uri().path_and_query().map_or("", |p| p.as_str());
     let path = path.splitn(4, '/').nth(3).map(|p| format!("/{p}")).unwrap_or_default();
     #[cfg(feature = "android")]
-    if computer == here::HERE && secret == d.secret {
+    if computer == here::HERE && same(&secret, &d.secret) {
         return at_home(&path, req).await;
     }
     let link = d.links.lock().get(&computer).cloned();
-    let (Some(link), true) = (link, secret == d.secret) else { return StatusCode::NOT_FOUND.into_response() };
+    let (Some(link), true) = (link, same(&secret, &d.secret)) else { return StatusCode::NOT_FOUND.into_response() };
     let of = path.split('?').next().and_then(|p| p.strip_prefix(PREFIX)?.strip_prefix("/l/")?.split_once('/')).filter(|(library, _)| id_ok(library)).map(|(library, what)| Asked { place: Place::new(&computer, &library.to_ascii_lowercase()), what: what.to_string() });
     if let (Some(back), Some(of)) = (link.away(), &of) {
         if let Some(copy) = d.copy(&link, &of.place).await {
@@ -1149,7 +1150,7 @@ async fn kit(State(d): AtDoor, req: Request) -> Response {
 /// The bytes from `from` up to `to` of a file of this computer; `409` once the file changed.
 async fn own_file(State(d): AtDoor, Path((secret, batch, n, from, to)): Path<(String, String, usize, u64, u64)>) -> Response {
     let files = d.files.lock().get(&batch).cloned();
-    let (Some(files), true) = (files.filter(|f| n < f.len()), secret == d.secret) else { return StatusCode::NOT_FOUND.into_response() };
+    let (Some(files), true) = (files.filter(|f| n < f.len()), same(&secret, &d.secret)) else { return StatusCode::NOT_FOUND.into_response() };
     if to.saturating_sub(from) > OWN_MOST {
         return StatusCode::BAD_REQUEST.into_response();
     }
@@ -1162,7 +1163,7 @@ async fn own_file(State(d): AtDoor, Path((secret, batch, n, from, to)): Path<(St
 
 /// The window is done with the files of a drop or paste.
 async fn let_go(State(d): AtDoor, Path((secret, batch)): Path<(String, String)>) -> StatusCode {
-    if secret == d.secret {
+    if same(&secret, &d.secret) {
         d.files.lock().remove(&batch);
     }
     StatusCode::NO_CONTENT

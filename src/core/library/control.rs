@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 use parking_lot::Mutex;
 use serde_json::{json, Value};
 
+use crate::core::api::tokens::same;
 use crate::core::api::{self, ApiError};
 use crate::core::import::transfer::{Delivered, TransferPackage};
 use crate::core::library::changes::{Changed, Parts};
@@ -82,7 +83,7 @@ pub(crate) fn start(host: Arc<dyn Holds>, token: String) -> Option<u16> {
     let port = server.server_addr().to_ip().map(|a| a.port())?;
     let answering = std::thread::Builder::new().name("control".into()).spawn(move || {
         for mut req in server.incoming_requests() {
-            let authorised = req.headers().iter().any(|h| h.field.equiv("X-Curio-Token") && h.value.as_str() == token);
+            let authorised = req.headers().iter().any(|h| h.field.equiv("X-Curio-Token") && same(h.value.as_str(), &token));
             let refused = if !authorised { Some(403) } else { host.ending().then_some(503) };
             if refused.is_none() && req.url() == "/quit" {
                 let _ = req.respond(tiny_http::Response::from_string("{}"));
