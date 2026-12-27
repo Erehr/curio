@@ -48,7 +48,7 @@ Link `/curio/ui/curio.css` to opt into Curio's base styles, root `rem` font scal
 | `.btn`, `.btn.primary`, `.btn.text`, `.btn.small`, `.icon-btn` | Primary accent, secondary, quiet text, compact and icon buttons |
 | `<label class="check">`, `<label class="tool-check">` | Styled checkbox rows |
 | `.switch` (`<input type="checkbox">` + `.switch-track`) | Toggle switch matching Curio's switches |
-| `select.select` | Styled native `<select>` aligned to `--control-h` |
+| `select.select` | Styled native `<select>` aligned to `--control-h`. In windows and views its list looks like Curio's own where the web view can style it, and an `<hr>` separates its options |
 | `.seg`, `.seg-btn`, `.seg-btn.active` | Segmented toggle buttons |
 | `.input-group`, `.input-addon`, `.input-addon.addon-action`, `.addon-btn` | Joined inputs with text prefixes or trailing icon buttons |
 | `.tag`, `.tag.ok`, `.tag.warn`, `.tag.err`, `.tag.info`, `.tag.accent` | Compact status pills |
