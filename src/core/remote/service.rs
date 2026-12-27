@@ -385,7 +385,7 @@ fn unchanged(asked: &HeaderMap, etag: &str) -> bool {
     asked.get(header::IF_NONE_MATCH).and_then(|v| v.to_str().ok()).is_some_and(|v| v.split(',').any(|t| t.trim().trim_start_matches("W/") == etag))
 }
 
-/// The headers every file has. A version in the address lets a browser keep the file for a day; without one it asks each time whether the file changed.
+/// The headers every file has. With a version in its address a browser keeps the file and asks no more, as the window does here (`desktop::protocol`); without one it asks each time whether the file changed.
 fn describe(h: &mut HeaderMap, mime: &str, etag: &str, versioned: bool) {
     if let Ok(v) = HeaderValue::from_str(mime) {
         h.insert(header::CONTENT_TYPE, v);
@@ -394,7 +394,7 @@ fn describe(h: &mut HeaderMap, mime: &str, etag: &str, versioned: bool) {
         h.insert(header::ETAG, v);
     }
     h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
-    h.insert(header::CACHE_CONTROL, HeaderValue::from_static(if versioned { "private, max-age=86400" } else { "private, no-cache" }));
+    h.insert(header::CACHE_CONTROL, HeaderValue::from_static(if versioned { "private, max-age=31536000, immutable" } else { "private, no-cache" }));
     if routes::is_active(mime) {
         h.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(routes::FILE_POLICY));
     }
