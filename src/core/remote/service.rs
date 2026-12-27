@@ -74,6 +74,10 @@ pub(super) const RAW_SOURCE: HeaderName = HeaderName::from_static("x-curio-raw-s
 
 /// In the query of a `HEAD` for a video: one whose conversion takes long is answered with `202` rather than when that is done.
 pub(super) const SOON: &str = "soon=1";
+/// In the query of an original that a browser saves, and of the `HEAD` before it, which is answered once another may begin.
+const SAVED: &str = "save=1";
+/// How long that `HEAD` waits before it says with `202` to ask again.
+const TURN: Duration = Duration::from_secs(20);
 
 /// The largest arguments a call may bring; a picture for a thumbnail comes inside them.
 const MAX_CALL: usize = 32 << 20;
@@ -84,6 +88,8 @@ const CALLS: usize = 6;
 const EDITS: usize = 6;
 const GRID: usize = 6;
 const VIEWER: usize = 4;
+/// A browser has six connections to a computer, and its window needs some of them.
+const SAVING: usize = 3;
 const UPLOADS: usize = 4;
 const SLOWS: usize = 6;
 /// Devices that keep a copy of the library work through it in the background.
@@ -106,13 +112,15 @@ pub(super) struct Service {
     pub(super) viewer: Arc<Semaphore>,
     pub(super) uploads: Arc<Semaphore>,
     conversions: Arc<Conversions>,
+    /// Originals on their way to be saved by a browser.
+    saving: Arc<Semaphore>,
     pub(super) copies: Arc<Semaphore>,
 }
 
 /// What answers for the library `host` holds.
 pub(super) fn answers(host: Arc<dyn Shares>, port: u16) -> (Router, Service) {
     let slots = |n| Arc::new(Semaphore::new(n));
-    let service = Service { host, port, calls: slots(CALLS), edits: slots(EDITS), slow: slots(SLOWS), grid: slots(GRID), viewer: slots(VIEWER), uploads: slots(UPLOADS), copies: slots(COPIES), conversions: Conversions::new() };
+    let service = Service { host, port, calls: slots(CALLS), edits: slots(EDITS), slow: slots(SLOWS), grid: slots(GRID), viewer: slots(VIEWER), uploads: slots(UPLOADS), copies: slots(COPIES), conversions: Conversions::new(), saving: slots(SAVING) };
     let app = Router::new()
         .route("/l/{library}/start", get(start_facts))
         .route("/l/{library}/call/{name}", post(call))
@@ -313,7 +321,13 @@ async fn media(State(s): State<Service>, req: Request) -> Response {
     let uri = req.uri().clone();
     let path = uri.path().splitn(5, '/').nth(4).unwrap_or("").to_string();
     let query = uri.query().unwrap_or("").to_string();
-    let soon = query.split('&').any(|q| q == SOON);
+    let asks = |what: &str| query.split('&').any(|q| q == what);
+    let soon = asks(SOON);
+    if asks(SAVED) && req.method() == Method::HEAD {
+        let free = tokio::time::timeout(TURN, s.saving.acquire()).await.is_ok();
+        return if free { StatusCode::OK } else { StatusCode::ACCEPTED }.into_response();
+    }
+    let saving = if asks(SAVED) { s.saving.clone().try_acquire_owned().ok() } else { None };
     let ranged = req.headers().contains_key(header::RANGE);
     // the original, asked for to be saved rather than shown
     let keep = path.starts_with("o/");
@@ -333,7 +347,7 @@ async fn media(State(s): State<Service>, req: Request) -> Response {
         Ok(Found::File { path, .. }) if keep => path.file_name().and_then(|n| HeaderValue::from_str(&saved_as(&n.to_string_lossy())).ok()),
         _ => None,
     };
-    let mut res = found(got, req.headers(), using).await;
+    let mut res = found(got, req.headers(), (using, saving)).await;
     if let Some(name) = name {
         res.headers_mut().insert(header::CONTENT_DISPOSITION, name);
     }

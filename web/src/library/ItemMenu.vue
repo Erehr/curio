@@ -116,7 +116,7 @@ function coverEntry(many) {
   }
 }
 
-const download = () => saveItems(ids())?.then((count) => count && toast(android ? t('library.downloaded', { count }) : t('library.exported', { count }))).catch((e) => toast(errorText(e), 'error'))
+const download = () => saveItems(ids()).then((count) => count && toast(android ? t('library.downloaded', { count }) : t('library.exported', { count }))).catch((e) => toast(errorText(e), 'error'))
 
 // a browser opens tabs
 function openLabel(many) {
@@ -132,7 +132,7 @@ function model() {
   list.push({ label: t('library.menu.items.openExternal'), icon: 'external-link', shortcut: sc('item.openExternal'), visible: S.can.outside && !(android && (many || isLink())), command: () => ids().slice(0, 10).forEach((id) => openItem(id, 'open')) })
   list.push({ label: t('library.menu.items.openIn'), icon: 'apps', visible: !many && S.can.files, command: () => call('open_with', { id: first() }).catch((e) => toast(errorText(e), 'error')) })
   list.push({ label: t('library.menu.items.reveal'), icon: 'folder-open', shortcut: sc('item.reveal'), visible: !many && S.can.reveal, command: () => openItem(first(), 'reveal') })
-  list.push({ label: t('library.menu.items.download'), icon: 'download', visible: remote && (!many || !browser) && !isLink(), command: download })
+  list.push({ label: t('library.menu.items.download'), icon: 'download', visible: remote && !isLink(), command: download })
   list.push({ label: t('library.menu.items.share'), icon: 'share', visible: S.can.share, command: () => shareItems(ids()) })
   list.push(keepEntry(ids().map((id) => ({ kind: 'item', uid: S.items.get(id)?.uid })).filter((c) => c.uid)))
   list.push(locationEntry(many))

@@ -202,8 +202,19 @@ function saveAs(url, name = '') {
   link.click()
 }
 
-/** Saves items' files on this device, a browser one at a time; resolves to how many, or to nothing where the person or the browser sees to it. */
-export const saveItems = (ids) => (browser ? saveAs(`${remoteMedia}/o/${ids[0]}`) : shell.invoke('network_save', { ids }))
+// browsers drop the downloads after the tenth begun within a second
+const SAVE_GAP_MS = 150
+/** Saves items' files on this device; resolves to how many, or to nothing where the person or the browser sees to it. */
+export async function saveItems(ids) {
+  if (!browser) return shell.invoke('network_save', { ids })
+  for (const id of ids) {
+    const url = `${remoteMedia}/o/${id}?save=1`
+    // answered once few enough are on their way, as they would take every connection the window has
+    while (ids.length > 1 && (await fetch(url, { method: 'HEAD' })).status === 202);
+    saveAs(url)
+    await new Promise((ok) => setTimeout(ok, SAVE_GAP_MS))
+  }
+}
 
 // what the first read of the library gave, until the window asks for it
 let start = null
