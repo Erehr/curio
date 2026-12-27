@@ -51,7 +51,7 @@ All libraries that computer shares join the list, marked with the computer's nam
 <figcaption>The Library switcher with a local library and three libraries of another computer.</figcaption>
 </figure>
 
-Unlike a browser over the home network, Curio always encrypts this connection, and the sign-in doesn't end after 30 days. It works at home, through a VPN and through a **Secure address**, and tries the addresses it knows until one answers.
+Unlike a browser over the home network, Curio always encrypts this connection, and the sign-in doesn't end after 30 days. It works at home, through a VPN and through a **Secure address**, and tries the addresses it knows until one answers. An address on the home network goes before a **Secure address**, also when a device comes home with Curio open.
 
 A window on a network library does what a browser does, listed below, with its own settings, themes and window buttons. Also possible:
 

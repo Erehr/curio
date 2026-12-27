@@ -8,7 +8,7 @@ use std::net::Ipv4Addr;
 use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, LazyLock};
+use std::sync::{Arc, LazyLock, Weak};
 use std::task::{Context, Poll};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -20,7 +20,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{any, delete, get};
 use axum::Json;
 use futures_util::stream::FuturesUnordered;
-use futures_util::StreamExt;
+use futures_util::{FutureExt, StreamExt};
 use hyper::rt::{Read, ReadBufCursor, Write};
 use hyper::upgrade::OnUpgrade;
 use hyper_util::client::legacy::connect::{Connected, Connection, HttpConnector};
@@ -58,6 +58,9 @@ const CONNECT: Duration = Duration::from_secs(5);
 const HELLO: Duration = Duration::from_secs(8);
 /// How long the address that answered last is waited for before the others are asked too.
 const FIRST: Duration = Duration::from_millis(1200);
+/// How long an address on the same network is waited for once one farther away has answered, and how often it is looked for while that one is used.
+const NEARER: Duration = Duration::from_millis(300);
+const LOOK_NEARER: Duration = Duration::from_secs(60);
 /// How long a computer that wasn't found counts as such, so what a window asks together doesn't search one after another.
 const NOT_FOUND: Duration = Duration::from_secs(2);
 /// How long a window waits for a computer whose library has a copy here before that answers, less for one this program never reached, and how often it is looked for from then on.
@@ -258,8 +261,21 @@ async fn hello(client: &Caller, address: &str, id: Option<&str>, token: Option<&
     Ok(there)
 }
 
+/// Whether an address belongs to a home network or this computer itself, and so leads there without a way around over a proxy.
+fn is_near(address: &str) -> bool {
+    url::Url::parse(address).is_ok_and(|u| match u.host() {
+        Some(url::Host::Ipv4(ip)) => ip.is_private() || ip.is_loopback() || ip.is_link_local(),
+        Some(url::Host::Domain(name)) => name.ends_with(".local"),
+        _ => false,
+    })
+}
+
+fn near_ones(addresses: &[String]) -> Vec<String> {
+    addresses.iter().filter(|a| is_near(a)).cloned().collect()
+}
+
 /// Asks the first address, and soon the others too; whichever answers as it should is it.
-async fn find(client: &Caller, addresses: &[String], id: Option<&str>, token: Option<&str>) -> Result<(String, Hello), Unfound> {
+async fn first_to_answer(client: &Caller, addresses: &[String], id: Option<&str>, token: Option<&str>) -> Result<(String, Hello), Unfound> {
     let mut asked = FuturesUnordered::new();
     let mut left = addresses.iter();
     let mut why = Unfound::Silent;
@@ -284,6 +300,23 @@ async fn find(client: &Caller, addresses: &[String], id: Option<&str>, token: Op
             },
             _ = &mut others, if left.len() > 0 => asked.extend(left.by_ref().map(ask)),
             else => return Err(why),
+        }
+    }
+}
+
+/// Finds a computer by its addresses, the one that answered last first. Where that one is farther away, as it was before coming home, one on the same network goes before it when it answers soon enough.
+async fn find(client: &Caller, addresses: &[String], id: Option<&str>, token: Option<&str>) -> Result<(String, Hello), Unfound> {
+    let near = near_ones(addresses);
+    if near.is_empty() || addresses.first().is_some_and(|a| is_near(a)) {
+        return first_to_answer(client, addresses, id, token).await;
+    }
+    let nearer = first_to_answer(client, &near, id, token).fuse();
+    tokio::pin!(nearer);
+    tokio::select! {
+        Ok(found) = &mut nearer => Ok(found),
+        any = first_to_answer(client, addresses, id, token) => {
+            let any = any?;
+            Ok(tokio::time::timeout(NEARER, nearer).await.ok().and_then(Result::ok).unwrap_or(any))
         }
     }
 }
@@ -333,10 +366,13 @@ fn worth_keeping(found: &str, given: Vec<String>) -> Vec<String> {
 
 /// One computer as this process reaches it.
 pub(crate) struct Link {
+    me: Weak<Link>,
     client: Caller,
     computer: Mutex<Computer>,
     /// Where it answered last, until it doesn't.
     at: Mutex<Option<String>>,
+    /// When it was last looked for nearer by.
+    looked: Mutex<Instant>,
     finding: tokio::sync::Mutex<Option<(Instant, ApiError)>>,
     /// Whether it answered since this program began.
     met: AtomicBool,
@@ -350,14 +386,14 @@ pub(crate) struct Link {
 
 impl Link {
     pub(crate) fn new(computer: &Computer) -> Arc<Link> {
-        Arc::new(Link { client: caller(Some(computer.fingerprint.clone())), computer: Mutex::new(computer.clone()), at: Mutex::new(None), finding: Default::default(), met: AtomicBool::new(false), away: Default::default(), over: CancellationToken::new(), here: false })
+        Arc::new_cyclic(|me| Link { me: me.clone(), client: caller(Some(computer.fingerprint.clone())), computer: Mutex::new(computer.clone()), at: Mutex::new(None), looked: Mutex::new(Instant::now()), finding: Default::default(), met: AtomicBool::new(false), away: Default::default(), over: CancellationToken::new(), here: false })
     }
 
     /// The same way to a library of this computer: what the process holding it answers other devices (`service`), without a router between. It is of no more use once that process has ended.
     pub(crate) fn here(port: u16, token: String) -> Arc<Link> {
         let mut computer = Computer::default();
         (computer.name, computer.token) = (sharing::load().shown_name(), token);
-        Arc::new(Link { client: calling(None), computer: Mutex::new(computer), at: Mutex::new(Some(format!("http://127.0.0.1:{port}"))), finding: Default::default(), met: AtomicBool::new(true), away: Default::default(), over: CancellationToken::new(), here: true })
+        Arc::new_cyclic(|me| Link { me: me.clone(), client: calling(None), computer: Mutex::new(computer), at: Mutex::new(Some(format!("http://127.0.0.1:{port}"))), looked: Mutex::new(Instant::now()), finding: Default::default(), met: AtomicBool::new(true), away: Default::default(), over: CancellationToken::new(), here: true })
     }
 
     /// A request of this process's own to where the computer answers, with the sign-in it gave.
@@ -376,6 +412,7 @@ impl Link {
             return Ok(String::new());
         }
         if let Some(at) = self.at.lock().clone() {
+            self.look_nearer(&at);
             return Ok(at);
         }
         let mut finding = self.finding.lock().await;
@@ -400,6 +437,28 @@ impl Link {
                 Err(e)
             }
         }
+    }
+
+    /// While an address farther away is used, looks now and then whether one on the same network leads to the computer by now.
+    fn look_nearer(&self, at: &str) {
+        {
+            let mut looked = self.looked.lock();
+            if looked.elapsed() < LOOK_NEARER || is_near(at) {
+                return;
+            }
+            *looked = Instant::now();
+        }
+        let (Some(link), at, c) = (self.me.upgrade(), at.to_string(), self.computer.lock().clone()) else { return };
+        let near = near_ones(&c.addresses);
+        tokio::spawn(async move {
+            let Ok((nearer, there)) = first_to_answer(&link.client, &near, Some(&c.id), Some(&c.token)).await else { return };
+            let mut now = link.at.lock();
+            if there.signed_in && now.as_ref() == Some(&at) {
+                *now = Some(nearer.clone());
+                drop(now);
+                link.learn(&nearer, there);
+            }
+        });
     }
 
     /// Notes what the computer says of itself: it may have moved, or been given a new name.
