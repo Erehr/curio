@@ -505,9 +505,10 @@ pub fn exif_tags(path: &Path, max_bytes: usize) -> Option<serde_json::Map<String
             (exif::Value::Undefined(bytes, _), 0x9286) => {
                 let body = bytes.get(8..).unwrap_or_default();
                 if bytes.starts_with(b"UNICODE\0") {
-                    // the byte order isn't recorded; the reading that yields ASCII text wins
-                    let be = utf16(body, false);
-                    if be.chars().filter(|c| c.is_ascii()).count() * 2 > be.chars().count() { be } else { utf16(body, true) }
+                    // programs don't keep to the block's byte order; the reading with more ASCII wins, as even a Japanese prompt has some
+                    let (be, le) = (utf16(body, false), utf16(body, true));
+                    let ascii = |s: &str| s.chars().filter(char::is_ascii).count();
+                    if ascii(&be) > ascii(&le) || (ascii(&be) == ascii(&le) && !ex.little_endian()) { be } else { le }
                 } else {
                     String::from_utf8_lossy(body).to_string()
                 }
