@@ -924,6 +924,7 @@ const thumb = (it) => thumbOf(it, lay.value.thumbBg)
                       <img v-if="v.pic && listSrc(v.item)" :src="listSrc(v.item)" :class="{ svg: isDirectSvg(v.item) }" draggable="false" @error="loadFailed(listSrc(v.item))" />
                       <AppIcon v-else-if="!listSrc(v.item)" :name="KIND_ICON[v.item.kind] || 'file'" :size="24" class="faint" />
                       <HoverPlayer v-if="hoverMounted(v.item)" :key="v.id" :item="hoverItem(v.item)" :reveal="hoverPlayable(v.item)" compact />
+                      <span v-if="v.item.uid in S.kept" class="kept" :class="{ coming: !S.kept[v.item.uid] }" v-tooltip="S.kept[v.item.uid] ? $t('grid.badges.kept') : $t('grid.badges.keeping')"><AppIcon :name="S.kept[v.item.uid] ? 'cloud-check' : 'cloud-down'" :size="11" /></span>
                     </div>
                     <div v-else-if="c.render === 'tags'" class="ltags"><template v-for="r in [rowTags(v.id, Math.max(0, c.w - cellPad * 2))]" :key="v.id"><span v-for="t in r.shown" :key="t.id" class="ltag" :style="tagTint(t.name)">{{ t.name }}</span><span v-if="r.rest.length" class="ltag more" v-tooltip.bottom="r.rest.map((t) => t.name).join(', ')">+{{ r.rest.length }}</span></template></div>
                     <div v-else-if="c.render === 'chips'" class="ltags"><template v-for="r in [rowChips(c, v.id, Math.max(0, c.w - cellPad * 2))]" :key="v.id"><span v-for="(s, k) in r.shown" :key="k" class="ltag">{{ s }}</span><span v-if="r.rest.length" class="ltag more" v-tooltip.bottom="r.rest.join(', ')">+{{ r.rest.length }}</span></template></div>
@@ -1019,6 +1020,7 @@ const thumb = (it) => thumbOf(it, lay.value.thumbBg)
 /* kept on this device, from a library on another computer */
 .kept { position: absolute; right: 0.42rem; bottom: 0.42rem; width: round(1.4rem, 1px); height: round(1.4rem, 1px); border-radius: var(--round); display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.55); color: #fff; }
 .kept.coming { opacity: 0.6; }
+.lpic .kept { right: 0.14rem; bottom: 0.14rem; width: round(1.19rem, 1px); height: round(1.19rem, 1px); }
 .status.off { background: var(--warning); }
 .status.miss { background: var(--danger); }
 .cap { text-align: center; padding-top: calc(0.28rem * var(--g)); }

@@ -98,7 +98,7 @@ Right-click assets, a folder or a smart folder and choose **Keep offline** to ha
 - **Original files** opens everything as it does now. **Previews** takes less space, but shows pictures at a reduced size and other files only as their thumbnail.
 - The files are copied in the background, and copying goes on after a lost connection.
 - A folder or smart folder is followed: what is added to it later is copied too.
-- A cloud icon on the card shows what is kept, and is dimmed until the files are here.
+- A cloud icon on the card, or on the preview in **List**, shows what is kept, and is dimmed until the files are here.
 
 Choose **Stop keeping offline** to let them go again, or see and remove everything chosen in **Settings › Sharing** under the library.
 
