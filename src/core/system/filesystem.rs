@@ -77,7 +77,7 @@ pub fn read_json_to_change<T: Default + serde::de::DeserializeOwned>(path: &Path
     })
 }
 
-/// As `write_whole`, for a file with a secret in it: on Unix only this user may read it.
+/// As `write_whole`, for a file with a secret in it: on Unix only this user may read it. It is on the drive before it takes the old one's place, since a power cut would otherwise sign every device out.
 pub fn write_private(path: &Path, data: &[u8]) -> std::io::Result<()> {
     let tmp = path.with_extension(format!("{}.{:016x}.tmp", std::process::id(), fastrand::u64(..)));
     let mut open = fs::OpenOptions::new();
@@ -85,7 +85,7 @@ pub fn write_private(path: &Path, data: &[u8]) -> std::io::Result<()> {
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut open, 0o600);
     // closed before it is renamed
-    let wrote = open.open(&tmp).and_then(|mut f| std::io::Write::write_all(&mut f, data));
+    let wrote = open.open(&tmp).and_then(|mut f| std::io::Write::write_all(&mut f, data).and_then(|_| f.sync_all()));
     wrote.and_then(|_| fs::rename(&tmp, path)).inspect_err(|_| {
         let _ = fs::remove_file(&tmp);
     })
