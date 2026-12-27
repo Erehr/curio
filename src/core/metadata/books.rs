@@ -627,7 +627,8 @@ fn read_epub(path: &Path) -> Result<Values, String> {
                 }
             }
             "date" => {
-                if let Some(d) = book_date(text) {
+                let of_file = n.attributes().any(|a| a.name() == "event" && matches!(a.value(), "modification" | "creation" | "conversion"));
+                if let Some(d) = book_date(text).filter(|_| !of_file) {
                     out.text("published", &d);
                 }
             }
@@ -654,6 +655,8 @@ fn read_epub(path: &Path) -> Result<Values, String> {
                 let scheme = n.attributes().find(|a| a.name() == "scheme").map(|a| a.value()).or_else(|| {
                     n.attribute("id").and_then(|id| refines.get(id)).and_then(|r| r.iter().find(|(p, _)| p == "identifier-type").map(|(_, v)| v.as_str()))
                 });
+                // ONIX gives the kind as a number, and the value says it by itself
+                let scheme = scheme.filter(|s| !s.chars().all(|c| c.is_ascii_digit()));
                 if let Some(pair) = parse_identifier(scheme, text) {
                     ids.push(pair);
                 }
