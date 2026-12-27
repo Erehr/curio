@@ -30,8 +30,8 @@ pub fn issue(plugin: &str) -> RunToken {
     let secret = format!("curio_run_{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple());
     let hash = super::tokens::hash(&secret);
     RUNS.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).insert(hash.clone(), plugin.to_string());
-    // Python writing its bytecode into the plugin folder would change what was approved
-    let mut env = vec![("CURIO_API_TOKEN".to_string(), secret.clone()), ("CURIO_PLUGIN".into(), plugin.to_string()), ("CURIO_PLUGIN_DATA".into(), crate::core::plugins::pages::plugin_data(plugin).to_string_lossy().to_string()), ("PYTHONDONTWRITEBYTECODE".into(), "1".into())];
+    // Python writing its bytecode into the plugin folder would change what was approved, and on Windows it writes to a pipe in the system's code page unless told otherwise
+    let mut env = vec![("CURIO_API_TOKEN".to_string(), secret.clone()), ("CURIO_PLUGIN".into(), plugin.to_string()), ("CURIO_PLUGIN_DATA".into(), crate::core::plugins::pages::plugin_data(plugin).to_string_lossy().to_string()), ("PYTHONDONTWRITEBYTECODE".into(), "1".into()), ("PYTHONUTF8".into(), "1".into()), ("PYTHONIOENCODING".into(), "utf-8".into())];
     if let Some(url) = URL.read().unwrap_or_else(|e| e.into_inner()).clone() {
         env.push(("CURIO_API_URL".into(), url));
     }

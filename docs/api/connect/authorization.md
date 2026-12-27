@@ -92,6 +92,7 @@ Plugins never use web tokens from **Settings › API**. Curio authenticates each
   - `CURIO_PLUGIN`: The plugin's manifest ID.
   - `CURIO_PLUGIN_DATA`: The plugin's own folder on this computer ([`plugin.data`](../operations/plugin.md#plugin-data-list)).
   - `PYTHONDONTWRITEBYTECODE=1`: Stops Python bytecode writes from changing approved plugin hashes.
+  - `PYTHONUTF8=1`, `PYTHONIOENCODING=utf-8`: Make Python read and write UTF-8 on every system.
 
 Run tokens stay only in memory and reject any request carrying an `Origin` header. Curio re-checks the plugin's live approved permissions on every call, so revoking a permission or disabling the plugin takes effect immediately. Run tokens expire as soon as the program exits.
 

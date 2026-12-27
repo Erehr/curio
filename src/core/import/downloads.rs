@@ -1601,6 +1601,10 @@ impl Queue {
         let disposition = resp.header("content-disposition").and_then(crate::core::import::links::disposition_name);
         let fallback_name = crate::core::import::links::file_name(&final_url, disposition, &ctype);
         let chosen_name = req.filename.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(crate::core::import::sanitize_name).unwrap_or_else(|| crate::core::import::sanitize_name(&fallback_name));
+        // a site that wants a sign-in sends its page with a 200
+        if ctype.starts_with("text/html") && !matches!(crate::core::system::filesystem::ext_of(Path::new(&chosen_name)).as_str(), "html" | "htm") {
+            return Err("The site sent a web page instead of the file. It may need a sign-in.".into());
+        }
         let primary_path = work_dir.join(&chosen_name);
         let mut out = std::fs::File::create(&primary_path).map_err(|e| e.to_string())?;
         let mut received = 0u64;

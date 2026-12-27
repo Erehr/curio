@@ -30,7 +30,7 @@ Every launched program receives these environment variables:
 | `CURIO_PLUGIN` | The plugin's `id`. |
 | `CURIO_PLUGIN_DATA` | The plugin's own folder on this computer, for files to keep between runs. Create it if it's missing. The plugin's pages reach the same files through [`plugin.data`](../pages/state.md#plugindata), and Curio deletes it with the plugin. |
 
-Node.js programs using `curio.js` call `Curio.connect()` with no arguments; `curio.js` reads `CURIO_API_URL` and `CURIO_API_TOKEN` from `process.env`.
+Node.js programs using `curio.js` call `Curio.connect()` with no arguments; `curio.js` reads `CURIO_API_URL` and `CURIO_API_TOKEN` from `process.env`. Python programs run in UTF-8 mode (`PYTHONUTF8=1`, `PYTHONIOENCODING=utf-8`), so names in any script pass through `stdin` and `stdout` unchanged.
 
 ## Run tokens
 

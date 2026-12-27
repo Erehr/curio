@@ -1144,7 +1144,7 @@ declare namespace Curio {
   interface ProcessRunParams {
     /** The tool's arguments. */
     args?: string[];
-    /** Running download id owned by this plugin; reuses a per-download working folder so retries resume partial files, and is required to substitute `{cookies}` in `args` with a temporary Netscape `cookies.txt` file (needs the `cookies` permission). */
+    /** Running download id owned by this plugin; reuses a per-download working folder so retries resume partial files, and is required to substitute `{cookies}` in `args` other than addresses with a temporary Netscape `cookies.txt` file (needs the `cookies` permission). */
     download?: string;
     /** A program and its arguments; a first element naming a file in the plugin's folder runs that file (`["bin/convert", "--fast"]`), anything else is looked for on the system's path. */
     program?: string[];
@@ -1178,7 +1178,7 @@ declare namespace Curio {
   }
 
   interface DownloadExpandParams {
-    /** Individual entries (1..=500) inheriting destination, handler and in-memory cookies. */
+    /** Individual entries (1..=5000) inheriting destination, handler and in-memory cookies. */
     entries: ({ name?: string; referer?: string; statusText?: string; thumbnail?: string; title?: string; total?: number; url: string })[];
     /** Running playlist or multi-item post download id to split into separate queue rows. */
     id: string;

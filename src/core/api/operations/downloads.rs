@@ -50,7 +50,7 @@ pub(super) fn download_progress(c: &Ctx, p: DownloadProgress) -> ApiResult {
 pub(super) struct DownloadExpand {
     /// Running playlist or multi-item post download id to split into separate queue rows.
     id: String,
-    /// Individual entries (1..=500) inheriting destination, handler and in-memory cookies.
+    /// Individual entries (1..=5000) inheriting destination, handler and in-memory cookies.
     entries: Vec<ExpandEntry>,
     /// When true, park each expanded entry paused in `ready` state until the user starts downloading it.
     #[serde(default)]

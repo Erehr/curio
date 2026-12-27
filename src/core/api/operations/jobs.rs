@@ -114,7 +114,7 @@ pub(super) struct ProcessRun {
     /// Seconds before the program is stopped: an hour unless set, at most a day.
     #[serde(default)]
     timeout: Option<u64>,
-    /// Running download id owned by this plugin; reuses a per-download working folder so retries resume partial files, and is required to substitute `{cookies}` in `args` with a temporary Netscape `cookies.txt` file (needs the `cookies` permission).
+    /// Running download id owned by this plugin; reuses a per-download working folder so retries resume partial files, and is required to substitute `{cookies}` in `args` other than addresses with a temporary Netscape `cookies.txt` file (needs the `cookies` permission).
     #[serde(default)]
     download: Option<String>,
 }
@@ -286,7 +286,9 @@ pub(super) fn process_run(c: &Ctx, p: ProcessRun) -> ApiResult {
         _ => return Err(bad("Give either `program` or `tool`")),
     };
     let dl_id = p.download.as_deref().map(str::trim).filter(|s| !s.is_empty());
-    let wants_cookies = argv.iter().skip(1).any(|a| a.contains("{cookies}"));
+    // an address may hold the same letters, and would tell its site where the file is
+    let names_cookies = |a: &str| a.contains("{cookies}") && !a.contains("://");
+    let wants_cookies = argv.iter().skip(1).any(|a| names_cookies(a));
     let mut owned_dl = false;
     let cookie_text = if wants_cookies {
         let dl_id = dl_id.ok_or_else(|| bad("Using `{cookies}` requires `download` naming a running download"))?;
@@ -311,7 +313,7 @@ pub(super) fn process_run(c: &Ctx, p: ProcessRun) -> ApiResult {
         None
     };
     clear_old_runs();
-    let title = p.title.filter(|t| !t.trim().is_empty()).unwrap_or(name);
+    let title = p.title.filter(|t| !t.trim().is_empty()).unwrap_or_else(|| name.clone());
     let (job, stop) = crate::core::api::jobs::start(c.host.events(), Some(&id), &title, 0.0);
     let folder = match (dl_id, owned_dl) {
         (Some(dl_id), true) => runs_dir().join(dl_id),
@@ -331,7 +333,7 @@ pub(super) fn process_run(c: &Ctx, p: ProcessRun) -> ApiResult {
         }
         let path_str = cookie_path.to_string_lossy().to_string();
         for arg in argv.iter_mut().skip(1) {
-            if arg.contains("{cookies}") {
+            if names_cookies(arg) {
                 *arg = arg.replace("{cookies}", &path_str);
             }
         }
@@ -371,7 +373,7 @@ pub(super) fn process_run(c: &Ctx, p: ProcessRun) -> ApiResult {
                 let error = match out.status {
                     _ if out.stopped => None,
                     Some(0) => None,
-                    code => Some(format!("{} exited with {}: {}", argv[0], code.map(|c| c.to_string()).unwrap_or_else(|| "a signal".into()), out.stderr.lines().last().unwrap_or("").trim())),
+                    code => Some(format!("{name} exited with {}: {}", code.map(|c| c.to_string()).unwrap_or_else(|| "a signal".into()), out.stderr.lines().last().unwrap_or("").trim())),
                 };
                 (Some(json!({"code": out.status, "stdout": out.stdout, "stderr": out.stderr, "folder": folder_s})), error)
             }

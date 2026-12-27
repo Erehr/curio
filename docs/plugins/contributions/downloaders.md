@@ -1,6 +1,6 @@
 # Downloaders
 
-Downloader contributions (`downloaders[]`) integrate directly with Curio's **Downloads** window and persistent download queue. When a URL matches an enabled downloader — or when a user selects a downloader explicitly in **Download with** — Curio tracks it alongside direct downloads with live progress, concurrency limits, cancellation, retries, error logs and automatic import into the user's chosen folder and tags.
+Downloader contributions (`downloaders[]`) integrate directly with Curio's **Downloads** window and persistent download queue. When a URL matches an enabled downloader, Curio tracks it alongside direct downloads with live progress, concurrency limits, cancellation, retries, error logs and automatic import into the user's chosen folder and tags.
 
 Use `downloaders[]` when a plugin downloads files from supported sites (such as `yt-dlp` or `gallery-dl`). Use [`urls[]`](urls.md) only to open a custom interactive window or view before importing.
 
@@ -37,7 +37,7 @@ See [Actions, URLs & downloaders](../manifest/actions.md#downloaders-id) for eve
 - **Whole-URL patterns (`patterns`)**: Optional `*` glob patterns matched case-insensitively against the full URL, identical to `urls[].patterns`.
 - **Priority and specificity**: When multiple enabled downloaders match a URL, specific `patterns` win over `domains`, longer host suffixes win over shorter ones, and `priority` breaks ties.
 - **Per-downloader toggles**: Users can switch individual downloaders on or off in the **Downloads** window without disabling the rest of the plugin.
-- **Explicit selection and bypass**: Selecting a specific downloader in **Download with** (or passing `"downloader": "<plugin>/<id>"` to [`item.add.fromUrls`](../../api/operations/item-add.md#item-add-fromurls)) runs that downloader on any URL regardless of its `domains`/`patterns`. Choosing **Direct file** or **Save as URL only** (or passing `"handlers": false`) skips all downloaders and URL handlers.
+- **Explicit selection and bypass**: Passing `"downloader": "<plugin>/<id>"` to [`item.add.fromUrls`](../../api/operations/item-add.md#item-add-fromurls) runs that downloader on any URL regardless of its `domains`/`patterns`. Choosing **Direct** or **URL** under **Download with** (or passing `"handlers": false`) skips all downloaders and URL handlers.
 - **Precedence over `urls[]`**: Enabled `downloaders[]` match before `urls[]`. Curio never routes URLs added by a plugin back into that same plugin's downloaders.
 
 ## Runner modes
@@ -139,7 +139,7 @@ Set `downloaders[].settings` to an HTML file inside the plugin folder to show se
 ## Security
 
 - **Browser cookies (`cookies` permission)**: Browser cookies sent from **Send to Curio** are held strictly in memory and never stored in the queue file. Curio exposes them to a downloader plugin only when the plugin declares and is granted the `cookies` permission:
-  - **Page runners (`page`)** receive only a boolean `hasCookies` in `plugin.download` (raw values never enter the page). Passing `download: id` and `{cookies}` in `process.run` `args` substitutes a temporary Netscape `cookies.txt` file outside `CURIO_RUN_FOLDER` that Curio deletes immediately when the process exits or is cancelled.
+  - **Page runners (`page`)** receive only a boolean `hasCookies` in `plugin.download` (raw values never enter the page). Passing `download: id` and `{cookies}` in `process.run` `args` substitutes a temporary Netscape `cookies.txt` file outside `CURIO_RUN_FOLDER` that Curio deletes immediately when the process exits or is cancelled. Arguments that hold an address (`://`) are passed on unchanged.
   - **Program runners (`run`)** receive `cookiesFile` in `stdin` pointing to a temporary Netscape `cookies.txt` file outside `dir`, deleted immediately on exit.
 - **Field write scoping**: Metadata fields passed to `download.file` or `{ "type": "file" }` obey the same plugin ownership and `metadata.write` rules as `item.update`.
 - **Private networks**: Built-in direct downloads block loopback and private network targets; third-party tools run with the user's explicit `exec` permission.
