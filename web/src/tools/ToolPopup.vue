@@ -31,7 +31,11 @@ onBeforeUnmount(() => removeEventListener('keydown', onKey, true))
 </template>
 
 <style>
-.tool-popup.p-dialog { width: min(85rem, 100vw - 2rem); height: min(57rem, 100dvh - 2rem); max-height: none; }
+/* the bar and colors of a tool's own window (ToolWindow.vue) */
+.tool-popup.p-dialog { width: min(85rem, 100vw - 2rem); height: min(57rem, 100dvh - 2rem); max-height: none; background: var(--bg); }
+html.fx-see-through .tool-popup.p-dialog { background: color-mix(in srgb, var(--bg) 92%, transparent); }
+.tool-popup .p-dialog-header { height: round(3.36rem, 1px); padding: 0 0.56rem 0 var(--pane-pad); }
+.tool-popup .p-dialog-title { font-size: inherit; font-weight: 500; color: var(--text-muted); }
 .tool-popup .p-dialog-content { flex: 1; min-height: 0; padding: 0; overflow: hidden; }
 @media (max-width: 700px), (max-height: 500px) {
   .tool-popup.p-dialog { width: 100vw; height: 100dvh; max-width: none; margin: 0; border: 0; border-radius: 0; }
