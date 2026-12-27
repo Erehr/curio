@@ -33,6 +33,8 @@ const ACTIVE: Duration = Duration::from_secs(600);
 const REMEMBERED_MS: i64 = 3_600_000;
 /// Left free on the drive for the database and thumbnails.
 const SPARE: u64 = 100 << 20;
+/// Files up to this size come in one piece or a few.
+const SMALL: u64 = 16 << 20;
 
 /// What the file is and where it goes.
 #[derive(Clone, Serialize, Deserialize)]
@@ -228,7 +230,10 @@ fn save(paths: &LibraryPaths, id: &str, r: &Record) -> std::io::Result<()> {
     let tmp = to.with_extension("tmp");
     let mut f = std::fs::File::create(&tmp)?;
     f.write_all(&serde_json::to_vec(r)?)?;
-    f.sync_all()?;
+    // a small file is soon sent again, so of its record only where the import puts it has to outlast a power cut
+    if r.what.size > SMALL || !r.going.is_empty() {
+        f.sync_all()?;
+    }
     drop(f);
     std::fs::rename(&tmp, &to)
 }
