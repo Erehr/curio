@@ -149,7 +149,7 @@ use crate::core::api::operations::plugin_data::plugin_settings_set;
 use crate::core::api::operations::plugin_data::plugin_settings_get;
 use crate::core::api::operations::plugin_data::plugin_item_state_set;
 use crate::core::api::operations::plugin_data::plugin_item_state_get_many;
-use crate::core::api::operations::plugin_data::{plugin_data_clear, plugin_data_file_url, plugin_data_get, plugin_data_list, plugin_data_set, plugin_data_write_url};
+use crate::core::api::operations::plugin_data::{plugin_data_clear, plugin_data_file_url, plugin_data_get, plugin_data_list, plugin_data_reveal, plugin_data_set, plugin_data_write_url};
 use crate::core::api::operations::plugin_data::{plugin_cache_clear, plugin_cache_get, plugin_cache_list, plugin_cache_set};
 use crate::core::api::operations::plugin_data::plugin_item_state_get;
 use crate::core::api::operations::plugin_data::plugin_state_set;
@@ -391,6 +391,7 @@ pub(super) fn all() -> Vec<Op> {
         op("plugin.data.set", LibraryRead, Wr, "Keep a file on this computer, up to 32 MB, for every library; null removes it. It goes when the plugin is removed. A program finds the folder in CURIO_PLUGIN_DATA", plugin_data_set).app().plugins().returns("Done"),
         op("plugin.data.fileUrl", LibraryRead, R, "An address a plugin's page reads a file kept with plugin.data from, whole or in parts with a Range header, however large it is", plugin_data_file_url).app().pages().returns("{ url: string }"),
         op("plugin.data.writeUrl", LibraryRead, Wr, "An address a plugin's page sends a file of any size to with PUT, once, to be kept as plugin.data.set does", plugin_data_write_url).app().pages().returns("{ url: string }"),
+        op("plugin.data.reveal", Ui, W, "Open the plugin's folder on this computer, or one in it, in the system's file manager, so that the person can put files there; made when there is none", plugin_data_reveal).app().plugins().returns("Done"),
         op("plugin.data.clear", LibraryRead, Wr, "Remove every file the plugin keeps on this computer", plugin_data_clear).app().plugins().returns("Done"),
         op("plugin.settings.get", LibraryRead, R, "The plugin's settings on this computer, the same in every library", plugin_settings_get).app().plugins().returns("Record<string, unknown>"),
         op("plugin.settings.set", LibraryRead, Wr, "Change the plugin's settings on this computer: each key given is set, null removes it. The plugin's pages in the same window hear plugin.settingsChanged", plugin_settings_set).app().plugins().returns("Record<string, unknown>"),

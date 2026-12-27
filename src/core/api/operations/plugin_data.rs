@@ -186,6 +186,17 @@ fn data_file(c: &Ctx, name: &str) -> Result<PathBuf, ApiError> {
     Ok(parts.iter().fold(plugin_data(&plugin_id(c)?), |dir, p| dir.join(p)))
 }
 
+/// The file kept as `name`, which may be any that `plugin.data.list` gives: people put files of other names in the folder too.
+fn kept_file(c: &Ctx, name: &str) -> Result<PathBuf, ApiError> {
+    let dir = plugin_data(&plugin_id(c)?);
+    let mut files = vec![];
+    data_files(&dir, "", &mut files);
+    if !files.iter().any(|(n, _)| n == name) {
+        return Err(not_found(format!("Nothing is kept as {name}")));
+    }
+    Ok(name.split('/').fold(dir, |dir, p| dir.join(p)))
+}
+
 fn data_files(dir: &Path, under: &str, out: &mut Vec<(String, u64)>) {
     for f in std::fs::read_dir(dir).into_iter().flatten().flatten() {
         let (Ok(name), Ok(meta)) = (f.file_name().into_string(), f.metadata()) else { continue };
@@ -209,11 +220,7 @@ pub(super) fn plugin_data_list(c: &Ctx, _: Nothing) -> ApiResult {
 }
 
 pub(super) fn plugin_data_get(c: &Ctx, p: DataFile) -> ApiResult {
-    let file = data_file(c, &p.name)?;
-    if !file.is_file() {
-        return Err(not_found(format!("Nothing is kept as {}", p.name)));
-    }
-    Ok(file_reply(&file, "application/octet-stream"))
+    Ok(file_reply(&kept_file(c, &p.name)?, "application/octet-stream"))
 }
 
 pub(super) fn plugin_data_set(c: &Ctx, p: DataSet) -> ApiResult {
@@ -246,10 +253,7 @@ pub(super) fn plugin_data_set(c: &Ctx, p: DataSet) -> ApiResult {
 }
 
 pub(super) fn plugin_data_file_url(c: &Ctx, p: DataFile) -> ApiResult {
-    let file = data_file(c, &p.name)?;
-    if !file.is_file() {
-        return Err(not_found(format!("Nothing is kept as {}", p.name)));
-    }
+    let file = kept_file(c, &p.name)?;
     let url = c.host.page_kept(&file).ok_or_else(|| ApiError::new("not_allowed", "Only a plugin's page reads files by address"))?;
     Ok(json!({ "url": url }))
 }
@@ -257,6 +261,22 @@ pub(super) fn plugin_data_file_url(c: &Ctx, p: DataFile) -> ApiResult {
 pub(super) fn plugin_data_write_url(c: &Ctx, p: DataFile) -> ApiResult {
     let url = c.host.page_write(PageWrite::Data(data_file(c, &p.name)?)).ok_or_else(|| ApiError::new("not_allowed", "Only a plugin's page writes files by address"))?;
     Ok(json!({ "url": url }))
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub(super) struct DataFolder {
+    /// A folder in it, named as files are; the plugin's own folder without it.
+    folder: Option<String>,
+}
+
+pub(super) fn plugin_data_reveal(c: &Ctx, p: DataFolder) -> ApiResult {
+    let dir = match p.folder.as_deref().filter(|f| !f.is_empty()) {
+        Some(f) => data_file(c, f)?,
+        None => plugin_data(&plugin_id(c)?),
+    };
+    std::fs::create_dir_all(&dir).map_err(|e| ApiError::new("failed", format!("Couldn't make the folder: {e}")))?;
+    crate::core::system::filesystem::open_default(&dir)?;
+    Ok(done())
 }
 
 pub(super) fn plugin_data_clear(c: &Ctx, _: Nothing) -> ApiResult {

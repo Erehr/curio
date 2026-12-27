@@ -1081,6 +1081,11 @@ declare namespace Curio {
     name: string;
   }
 
+  interface PluginDataRevealParams {
+    /** A folder in it, named as files are; the plugin's own folder without it. */
+    folder?: string;
+  }
+
   interface PluginSettingsSetParams {
     /** The settings to change; null removes one. */
     values: Record<string, unknown>;
@@ -2416,6 +2421,8 @@ declare namespace Curio {
         fileUrl(params: PluginDataFileUrlParams): Promise<{ url: string }>;
         /** An address a plugin's page sends a file of any size to with PUT, once, to be kept as plugin.data.set does. Needs library.read. Plugin pages only. */
         writeUrl(params: PluginDataWriteUrlParams): Promise<{ url: string }>;
+        /** Open the plugin's folder on this computer, or one in it, in the system's file manager, so that the person can put files there; made when there is none. Needs ui. Plugins only: their pages and programs. */
+        reveal(params?: PluginDataRevealParams): Promise<Done>;
         /** Remove every file the plugin keeps on this computer. Needs library.read. Plugins only: their pages and programs. */
         clear(): Promise<Done>;
       };

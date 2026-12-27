@@ -505,6 +505,44 @@ Return an address a plugin page reads a kept file from, whole or in parts with a
 
 ---
 
+## plugin.data.reveal {#plugin-data-reveal}
+
+<div class="curio-meta">
+  <span class="curio-badge">Transport: Plugin page / Run token</span>
+  <span class="curio-badge">Permission: ui</span>
+  <span class="curio-badge curio-badge--muted">Target: App (per computer)</span>
+  <span class="curio-badge curio-badge--muted">Callers: Plugin pages & programs</span>
+  <span class="curio-badge curio-badge--muted">MCP: none</span>
+</div>
+
+Open the plugin's folder in the operating system's file manager, so that files can be put there by hand, such as models for a plugin that runs them. Curio makes the folder when there is none. [`plugin.data.list`](#plugin-data-list) then lists the files under whatever names they have.
+
+**Parameters**
+
+| Parameter | Type | Description |
+|---|---|---|
+| `folder` | `string` | A folder in it, named by the rules of [`plugin.data.set`](#plugin-data-set). Defaults to the plugin's own folder. |
+
+**Returns** [`Done`](../types/runtime.md#done).
+
+**Example request**
+
+=== "Plugin page"
+
+    ```javascript
+    await curio.plugin.data.reveal({ folder: 'models' })
+    ```
+
+**Example response**
+
+```json
+{ "success": true }
+```
+
+**Events and errors** Emits no events. Returns `400 bad_request` for a folder name that isn't allowed or `403 not_allowed` without `ui`. Not available on another device or on `curio-server`.
+
+---
+
 ## plugin.data.clear {#plugin-data-clear}
 
 <div class="curio-meta">
