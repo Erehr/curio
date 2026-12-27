@@ -19,11 +19,12 @@ function handleDrop(target, payload, el, zone, mods) {
   if (payload.drop) return payload.drop(target, zone)
   if (payload.type === 'items') {
     const ids = payload.ids
+    // a file of a group stays in it: what is dropped is a copy
+    const how = payload.part ? 'copy' : mods?.how
     if (kind === 'frame') dropOnFrame(id, ids, mods)
-    else if (loc) run('transfer', { action: movesTo(S.sidebar, loc, payload.root, mods?.how) ? 'to_dir' : 'copy_to_dir', ids, folder: null, root: loc.root, path: loc.path })
+    else if (loc) run('transfer', { action: movesTo(S.sidebar, loc, payload.root, how) ? 'to_dir' : 'copy_to_dir', ids, folder: null, root: loc.root, path: loc.path })
     else if (kind === 'folder') {
       // let go over the folder they are in
-      const how = mods?.how
       if (payload.from === id && how !== 'copy' && !L().subfolders) return
       remember('folders', id)
       if (payload.trashed) edit.restoreTo(ids, id)

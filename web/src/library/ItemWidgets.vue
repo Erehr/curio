@@ -9,6 +9,8 @@ import { tagTint, openPicker, folderPath, folderPathTip } from '../tags/tags.js'
 import { S } from '../app/state.js'
 import { L } from '../layout/arrangement.js'
 import { saveUi } from '../app/preferences.js'
+import { beginDrag, cancelDrag } from '../app/dragDrop.js'
+import { acceptItemDrop, itemDropText } from '../app/drops.js'
 import { edit } from './edits.js'
 import { setScope, filterByTag, filterByFolder } from './navigation.js'
 import { ensureItems, requestSearch } from './results.js'
@@ -83,8 +85,29 @@ function openPartMenu(p, e) {
   ]
   partMenu.value.show(e)
 }
-// a row dragged out of the window gives that file, as a tile gives its item's
-const dragPart = (p) => S.can.files && call('start_drag', { ids: [p.id] }).catch((e) => toast(errorText(e), 'error'))
+// the picture a dragged row lifts, made as the pointer comes over it so it has loaded by then
+const underPointer = ref(null)
+const carriedPart = computed(() => {
+  void S.itemsVer
+  const item = S.items.get(underPointer.value)
+  return item && { id: item.id, src: thumbOf(item), icon: KIND_ICON[item.kind] || 'file', ext: item.ext.toUpperCase(), explicit: item.explicit, aspect: Math.min(4, Math.max(0.25, item.aspect || 1)) }
+})
+function partEntered(p, e) {
+  // a drag starting across the next row still lifts the picture of its own
+  if (e.buttons) return
+  ensureItems([p.id])
+  underPointer.value = p.id
+}
+// a row dragged out of the window gives that file, as a tile gives its item's; in the window a folder or a location takes a copy of it, as it stays in its group
+function dragPart(p, e) {
+  if (p.status !== 'Ok' || e.target.closest('button')) return
+  beginDrag(e, { type: 'items', ids: [p.id], part: true }, p.name, {
+    lift: e.currentTarget.querySelector('.carried > *'),
+    accept: (target) => /^(folder|frame|root|dir):/.test(target) && acceptItemDrop(target, { sidebar: S.sidebar }),
+    describe: (target) => itemDropText(target, 1, S.sidebar, { how: 'copy' }),
+    onLeaveWindow: S.can.files && (() => call('start_drag', { ids: [p.id] }).catch((err) => (cancelDrag(), toast(errorText(err), 'error')))),
+  })
+}
 const splitItem = () => run('item.split', { ids: [a.value.id] }, t('inspector.parts.splitDone'))
 
 const pluginFields = computed(() => pluginFieldsOf(info.value?.plugin))
@@ -444,7 +467,10 @@ const partTip = (p) => (p.status === 'Offline' ? t('inspector.parts.offline', { 
         <div class="part">
           <span class="pname" v-tooltip.bottom="cutName === a.id ? a.name : undefined" @pointerenter="nameEntered($event, a.id)">{{ a.name }}</span><span class="meta faint">{{ $t('inspector.parts.item', { size: fmtSize(a.size) }) }}</span>
         </div>
-        <div v-for="p in parts" :key="p.id" class="part" :class="{ warn: p.status !== 'Ok' }" :draggable="p.status === 'Ok'" @dragstart.prevent="dragPart(p)">
+        <div v-for="p in parts" :key="p.id" class="part" :class="{ warn: p.status !== 'Ok' }" @pointerenter="partEntered(p, $event)" @pointerdown="dragPart(p, $event)">
+          <span v-if="carriedPart?.id === p.id" class="carried" aria-hidden="true">
+            <span class="carried-pic" :class="{ explicit: carriedPart.explicit, bare: !carriedPart.src }" :style="{ '--aspect': carriedPart.aspect }"><img v-if="carriedPart.src" :src="carriedPart.src" draggable="false" /><template v-else><AppIcon :name="carriedPart.icon" :size="26" /><span>{{ carriedPart.ext }}</span></template></span>
+          </span>
           <span class="pname" v-tooltip.bottom="partTip(p)" @pointerenter="nameEntered($event, p.id)">{{ p.name }}</span>
           <span class="meta faint">{{ fmtSize(p.size) }}</span>
           <button class="icon-btn mini more" v-tooltip.bottom="$t('shared.menu.more')" :aria-label="$t('shared.menu.more')" @click="openPartMenu(p, $event)"><AppIcon name="dots" :size="16" /></button>
@@ -481,6 +507,11 @@ const partTip = (p) => (p.status === 'Offline' ? t('inspector.parts.offline', { 
 .parts .pname { grid-area: name; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .parts .meta { grid-area: meta; font-size: 0.85rem; }
 .parts .more { grid-area: more; }
+.carried { position: fixed; top: 0; left: 0; opacity: 0; pointer-events: none; }
+.carried-pic { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.28rem; width: min(11.4rem, 8.6rem * var(--aspect)); aspect-ratio: var(--aspect); border-radius: calc(5px * var(--r)); overflow: hidden; background: var(--grid-item); color: var(--text-faint); font-size: 0.85rem; }
+.carried-pic.bare { width: 7rem; aspect-ratio: 1; }
+.carried-pic img { width: 100%; height: 100%; object-fit: cover; }
+.carried-pic.explicit img { filter: blur(10px); transform: scale(1.06); }
 .parts .part.warn .pname { color: var(--warning); }
 .field { min-height: round(2.38rem, 1px); }
 .field[readonly] { color: var(--text-muted); }

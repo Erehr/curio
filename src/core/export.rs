@@ -56,6 +56,15 @@ pub fn transfer_json(db: &Db, paths: Option<&LibraryPaths>, assets: &[Asset]) ->
     let read: std::collections::HashSet<String> = db.known_readers().into_iter().flat_map(|r| r.keys).collect();
     let mut jsons = assets_json(db, assets, &fields);
     for (a, j) in assets.iter().zip(jsons.iter_mut()) {
+        // a file grouped into an item leaves with what it had of its own, which is kept apart until it is split off
+        if let Some(own) = a.part_of.and_then(|_| db.part_state(a.id, &HashMap::new()).ok()) {
+            (j["tags"], j["rating"], j["annotation"], j["source_url"]) = (own.tags.into(), own.rating.into(), own.annotation.into(), own.url.into());
+            let by_hand: Vec<&String> = own.values.iter().filter(|(_, v)| v.by_hand).map(|(k, _)| k).collect();
+            j["overrides"] = serde_json::json!(by_hand);
+            for (k, v) in &own.values {
+                j["fields"][k] = if let [one] = v.values.as_slice() { one.clone() } else { v.values.clone().into() };
+            }
+        }
         // values no file could give back
         let manual: Vec<&String> = j["fields"].as_object().into_iter().flatten().map(|(k, _)| k).filter(|k| !read.contains(*k) || j["overrides"].as_array().is_some_and(|o| o.iter().any(|x| x == k.as_str()))).collect();
         let manual = serde_json::json!(manual);
