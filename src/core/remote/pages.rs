@@ -20,7 +20,7 @@ use tokio::io::AsyncWriteExt;
 use crate::core::api::{self, ApiError, ApiResult};
 use crate::core::plugins::manifest::Plugin;
 use crate::core::plugins::pages::{page_csp, page_file, page_mime};
-use crate::core::remote::service::{error, file, found, Service, Shares, Using, OPERATIONS, PING, SEND};
+use crate::core::remote::service::{file, found, Service, Shares, Using, OPERATIONS, PING, SEND};
 use crate::core::session::pages::{self, Arriving, Ended, Following, PageHost, PageWindow, FILE_POLICY};
 use crate::core::session::routes::is_active;
 
@@ -149,6 +149,7 @@ pub(super) async fn call(State(s): State<Service>, Path((_, id)): Path<(String, 
 fn open_to_frames(mut res: Response) -> Response {
     let h = res.headers_mut();
     h.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, HeaderValue::from_static("*"));
+    h.insert(header::ACCESS_CONTROL_EXPOSE_HEADERS, HeaderValue::from_static("*"));
     h.insert(HeaderName::from_static("cross-origin-resource-policy"), HeaderValue::from_static("cross-origin"));
     res
 }
@@ -158,7 +159,10 @@ pub(super) async fn page(State(s): State<Service>, req: Request) -> Response {
     let path = req.uri().path().splitn(5, '/').nth(4).unwrap_or("").to_string();
     let (id, rest) = path.split_once('/').map(|(id, rest)| (id.to_string(), rest.to_string())).unwrap_or_default();
     let base = req.headers().get(BASE).and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    open_to_frames(if let Some(token) = rest.strip_prefix("~write/") {
+    open_to_frames(if req.method() == Method::OPTIONS {
+        // the browser asks before a frame without an origin may send a file, or ask for part of one in most ways
+        (StatusCode::NO_CONTENT, [(header::ACCESS_CONTROL_ALLOW_METHODS, "GET, PUT"), (header::ACCESS_CONTROL_ALLOW_HEADERS, "content-type, range")]).into_response()
+    } else if let Some(token) = rest.strip_prefix("~write/") {
         receive(s, id, token.to_string(), base, req).await
     } else if !matches!(*req.method(), Method::GET | Method::HEAD) {
         StatusCode::METHOD_NOT_ALLOWED.into_response()
@@ -199,10 +203,6 @@ async fn item_file(s: Service, id: String, item: String, asked: &HeaderMap) -> R
 }
 
 async fn receive(s: Service, id: String, token: String, base: String, req: Request) -> Response {
-    // the browser asks before a frame without an origin may send a file
-    if req.method() == Method::OPTIONS {
-        return (StatusCode::NO_CONTENT, [(header::ACCESS_CONTROL_ALLOW_METHODS, "PUT"), (header::ACCESS_CONTROL_ALLOW_HEADERS, "content-type")]).into_response();
-    }
     let refused = |e: ApiError| (StatusCode::from_u16(e.status()).unwrap_or(StatusCode::UNPROCESSABLE_ENTITY), Json(e.json())).into_response();
     if req.method() != Method::PUT {
         return refused(ApiError::new("bad_request", "Send the file with PUT"));
@@ -225,7 +225,7 @@ async fn receive(s: Service, id: String, token: String, base: String, req: Reque
         None => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     };
     if let Err(e) = keep(req.into_body(), &arriving.file).await {
-        return e;
+        return refused(e);
     }
     let done = s.work(&s.slow, move |host| {
         let p = page_plugin(host, &id)?;
@@ -239,20 +239,24 @@ async fn receive(s: Service, id: String, token: String, base: String, req: Reque
     }
 }
 
-/// Writes what comes to `file`, so that none of it is held in memory.
-async fn keep(body: Body, file: &std::path::Path) -> Result<(), Response> {
-    let failed = |e: std::io::Error| error(StatusCode::INTERNAL_SERVER_ERROR, "failed", &e.to_string());
-    let mut out = tokio::fs::File::create(file).await.map_err(failed)?;
+/// Writes what comes to `file`, so that none of it is held in memory. All of it is read even when it can't be kept: a browser that is cut off while it still sends never learns why.
+async fn keep(body: Body, file: &std::path::Path) -> Result<(), ApiError> {
+    let failed = |e: std::io::Error| ApiError::from(e.to_string());
+    let mut out = tokio::fs::File::create(file).await.map_err(failed);
     let (mut parts, mut came) = (body.into_data_stream(), 0);
     while let Some(part) = parts.next().await {
-        let part = part.map_err(|_| StatusCode::BAD_REQUEST.into_response())?;
+        let part = part.map_err(|_| ApiError::new("bad_request", "The file didn't arrive whole"))?;
         came += part.len();
         if came > MAX_WRITE {
-            return Err(error(StatusCode::PAYLOAD_TOO_LARGE, "bad_request", "The file is too large"));
+            out = Err(ApiError::new("too_large", format!("A file from a plugin is at most {} MB here", MAX_WRITE >> 20)));
         }
-        out.write_all(&part).await.map_err(failed)?;
+        if let Ok(f) = &mut out {
+            if let Err(e) = f.write_all(&part).await {
+                out = Err(failed(e));
+            }
+        }
     }
-    out.flush().await.map_err(failed)
+    out?.flush().await.map_err(failed)
 }
 
 /// What the window on the device tells its pages itself, of itself; the same events here are about this computer's windows.

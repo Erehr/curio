@@ -40,6 +40,14 @@ Curio serves plugin pages with a strict Content Security Policy:
 Windows, views, widgets and viewers also show on [another device](../../features/libraries/sharing.md) that opens the library, in a browser, in the Android app or in Curio on another computer, unless the plugin has the `exec` or `files.outside` permission. A window opens as a dialog over the library, or over the whole screen of a phone. The page and its calls stay the same, with these differences:
 
 - **No origin**: The frame has the opaque origin `null`, so `localStorage`, IndexedDB and cookies throw a `SecurityError`. Keep what has to last in [`plugin.state`](state.md) and wrap optional storage in `try`.
+- **Workers**: `new Worker(url)` fails without an origin, and so does a module worker from a `blob:` address. A classic worker from a `blob:` address that calls `import(url)` works, as does [`plugin.state`](state.md) in place of `BroadcastChannel`, whose messages never arrive there:
+
+    ```javascript
+    const start = (url) => new Worker(URL.createObjectURL(new Blob([`import(${JSON.stringify(String(url))})`], { type: 'text/javascript' })))
+    const worker = start(new URL('./worker.js', import.meta.url))
+    ```
+
+    Messages sent before the import ends are lost, so let the worker say when it is ready.
 - **Addresses**: Pages come from an address under Curio's own that is different for every device. Relative paths, `/curio/ui/...` and the URLs from `item.fileUrl`, `item.previewUrl`, `item.writeUrl` and `archive.entryUrl` work unchanged.
 - **Its own window**: `selection.*`, `view.*`, `viewer.*` and `ui.*`, and the events about them, are about the window on that device. `app.theme` is its theme.
 - **On the computer only**: Operations that use the computer itself answer `not_allowed`, such as `process.run`, `dialog.*`, `item.reveal`, `item.open` with `how: "app"` and `download.*`. Hidden pages, settings pages and program actions run only there.

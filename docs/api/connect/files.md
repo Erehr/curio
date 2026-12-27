@@ -89,6 +89,7 @@ When a plugin page creates binary output (from `<canvas>` or WebAssembly), call 
 - **`'beside'`**: Creates a new sibling item inheriting the original item's folders, tags, rating, notes, source URL and custom fields, responding like [`item.add.beside`](../operations/item-add.md#item-add-beside).
 - **`'member'`**: Writes the file where the item's file is and groups it into the item with the companion `role` given, such as `version`.
 - **Single-use scoping**: Each write URL works once and accepts writes only from the requesting plugin for that item.
+- **Failures**: A refused or failed upload answers `{ error: { code, message } }` with a matching HTTP status. From another device a file may be up to **512 MB** (`413 too_large`).
 
 ## URL downloads
 
