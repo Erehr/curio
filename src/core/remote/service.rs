@@ -8,7 +8,7 @@ use std::time::Duration;
 use axum::body::{Body, Bytes};
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{DefaultBodyLimit, Path, Request, State};
-use axum::http::{header, HeaderMap, HeaderName, HeaderValue, StatusCode};
+use axum::http::{header, HeaderMap, HeaderName, HeaderValue, Method, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{any, get, post};
@@ -71,6 +71,9 @@ pub(super) const OPENED: HeaderName = HeaderName::from_static("x-curio-opened");
 
 /// Which picture of a camera file an answer shows.
 pub(super) const RAW_SOURCE: HeaderName = HeaderName::from_static("x-curio-raw-source");
+
+/// In the query of a `HEAD` for a video: one whose conversion takes long is answered with `202` rather than when that is done.
+pub(super) const SOON: &str = "soon=1";
 
 /// The largest arguments a call may bring; a picture for a thumbnail comes inside them.
 const MAX_CALL: usize = 32 << 20;
@@ -310,6 +313,7 @@ async fn media(State(s): State<Service>, req: Request) -> Response {
     let uri = req.uri().clone();
     let path = uri.path().splitn(5, '/').nth(4).unwrap_or("").to_string();
     let query = uri.query().unwrap_or("").to_string();
+    let soon = query.split('&').any(|q| q == SOON);
     let ranged = req.headers().contains_key(header::RANGE);
     // the original, asked for to be saved rather than shown
     let keep = path.starts_with("o/");
@@ -317,6 +321,11 @@ async fn media(State(s): State<Service>, req: Request) -> Response {
     let Some(got) = s.work(slots, move |host| routes::find_ready(host.session(), &path, &query, ranged)).await else { return StatusCode::INTERNAL_SERVER_ERROR.into_response() };
     let got = match got {
         Ok(Ok(found)) => Ok(found),
+        // the copy of a library elsewhere, which comes back for it (`keeper`)
+        Ok(Err(conversion)) if req.method() == Method::HEAD && soon => match s.conversions.soon(&s.host, conversion).await {
+            Some(made) => made.map(Found::converted).map_err(MediaError::Unreadable),
+            None => return StatusCode::ACCEPTED.into_response(),
+        },
         Ok(Err(conversion)) => s.conversions.made(&s.host, conversion).await.map(Found::converted).map_err(MediaError::Unreadable),
         Err(e) => Err(e),
     };

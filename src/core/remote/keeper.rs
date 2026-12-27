@@ -25,7 +25,7 @@ use crate::core::remote::network::{self, Computer, Keep, Network, Place, Shared}
 use crate::core::remote::opened;
 use crate::core::remote::outbox;
 use crate::core::remote::replica::{failed, no_space, Replica, SPARE_SPACE};
-use crate::core::remote::service::OPENED;
+use crate::core::remote::service::{OPENED, SOON};
 use crate::core::remote::snapshot::THUMBS_AT_ONCE;
 use crate::core::said::Said;
 use crate::core::system::{filesystem, logging, net};
@@ -48,6 +48,8 @@ const AT_ONCE: usize = 3;
 const SYNCED: u64 = 32 << 20;
 /// How long a file the other computer couldn't give is left alone.
 const FAILED: Duration = Duration::from_secs(600);
+/// How often a video is asked for that the other computer converts first.
+const CONVERTING: Duration = Duration::from_secs(60);
 /// The long edge of a kept preview.
 const PREVIEW: u32 = 2048;
 /// How long changing what is kept waits for the thread that keeps it.
@@ -281,7 +283,7 @@ fn follow(place: &Place, stop: &AtomicBool) {
                 unfound = 0;
                 copy.rest(None);
                 // the snapshot it got may be from just before someone asked for what is there now
-                if copy.replica.state().is_some_and(|s| s.current < copy.since) { AGAIN } else { Duration::MAX }
+                if copy.replica.state().is_some_and(|s| s.current < copy.since) { AGAIN } else { copy.converted_in() }
             }
             Err(e) if e.code == "stopped" => Duration::ZERO,
             Err(e) if e.code == "metered" => {
@@ -436,7 +438,7 @@ struct Copying<'a> {
     thumbs: Option<HashMap<String, u64>>,
     /// The files here were held against the index once.
     checked: bool,
-    /// What couldn't be fetched, and when.
+    /// What can't be fetched now, and until when it is left alone.
     failed: HashMap<(Form, String, i64, Option<i64>), Instant>,
     status: RefCell<Status>,
     told: Cell<Option<Instant>>,
@@ -452,6 +454,11 @@ impl Copying<'_> {
         }
         self.looked.set(Some(Instant::now()));
         asked(&self.place) != self.asked || waits() != self.waits
+    }
+
+    /// When a video that had to be converted first may be there.
+    fn converted_in(&self) -> Duration {
+        self.failed.iter().filter(|((form, ..), _)| *form == Form::Converted).map(|(_, until)| until.saturating_duration_since(Instant::now())).min().unwrap_or(Duration::MAX)
     }
 
     /// Notes how far it is, now and then.
@@ -673,7 +680,7 @@ impl Copying<'_> {
             } else if w.there {
                 queue.push(w);
             } else {
-                self.failed.insert((w.form, w.uid.clone(), w.size, w.mtime), Instant::now());
+                self.failed.insert((w.form, w.uid.clone(), w.size, w.mtime), Instant::now() + FAILED);
             }
             wanted_here.insert(key);
         }
@@ -691,7 +698,7 @@ impl Copying<'_> {
         kept::drop_files(&library, deleted)?;
 
         let known: HashSet<(Form, &str)> = queue.iter().map(|w| (w.form, w.uid.as_str())).collect();
-        self.failed.retain(|(form, uid, ..), at| known.contains(&(*form, uid.as_str())) && at.elapsed() < FAILED);
+        self.failed.retain(|(form, uid, ..), until| known.contains(&(*form, uid.as_str())) && *until > Instant::now());
         let waiting = queue.len() as u64;
         queue.retain(|w| !self.failed.contains_key(&(w.form, w.uid.clone(), w.size, w.mtime)));
         if queue.is_empty() {
@@ -717,9 +724,10 @@ impl Copying<'_> {
                             done += 1;
                         }
                         Err(e) if matches!(e.code.as_str(), "stopped" | "unreachable" | "no_space" | "reopened" | "sign_in" | "not_shared") => return Err(e),
+                        Err(e) if e.code == "converting" => unfetched.push((w, CONVERTING)),
                         Err(e) => {
                             logging::warn(&format!("a file of a library on {} isn't kept here yet: {}", link.name(), e.message));
-                            unfetched.push(w);
+                            unfetched.push((w, FAILED));
                         }
                     }
                 }
@@ -727,8 +735,8 @@ impl Copying<'_> {
             })
         };
         let tried = done + unfetched.len();
-        for w in unfetched {
-            self.failed.insert((w.form, w.uid, w.size, w.mtime), Instant::now());
+        for (w, long) in unfetched {
+            self.failed.insert((w.form, w.uid, w.size, w.mtime), Instant::now() + long);
         }
         ended.map(|()| tried < count)
     }
@@ -765,7 +773,11 @@ impl Copying<'_> {
             _ => {
                 let route = format!("{base}/v/{}", w.id);
                 let tag = |r: &axum::response::Response| r.headers().get(header::ETAG).and_then(|v| v.to_str().ok()).unwrap_or_default().to_string();
-                let played = tag(&link.begin(Method::HEAD, &route, None, std::slice::from_ref(&seen)).await?);
+                let played = link.begin(Method::HEAD, &format!("{route}?{SOON}"), None, std::slice::from_ref(&seen)).await?;
+                if played.status() == StatusCode::ACCEPTED {
+                    return Err(ApiError::new("converting", "The other computer is converting it"));
+                }
+                let played = tag(&played);
                 if played == tag(&link.begin(Method::HEAD, &format!("{base}/o/{}", w.id), None, std::slice::from_ref(&seen)).await?) {
                     // the file itself plays
                     return Ok(File { path: String::new(), ..file(0, w.ver, None, &played, "", Path::new("")) });
