@@ -4,7 +4,7 @@ Add remote images, downloadable files and web bookmarks to the library by pastin
 
 ## Paste URLs
 
-Paste a single `http://` or `https://` URL with ++ctrl+v++, drag a link from a browser onto the grid or a sidebar folder, or open the **Downloads** window (**Menu › Downloads**, **+ › Import from links**, or the Downloads toolbar button) to paste multiple URLs, pick **Download with** (**Automatic**, any installed downloader, **Direct file** or **Save as URL only**), set destination folder, tags and max concurrency, and monitor progress:
+Paste a single `http://` or `https://` URL with ++ctrl+v++, drag a link from a browser onto the grid or a sidebar folder, or open the **Downloads** window (**Menu › Downloads**, **+ › Import from links**, or the Downloads toolbar button) to paste multiple URLs, pick **Download with** (**Plugin**, **Direct** or **URL**), set destination folder, tags and max concurrency, and monitor progress:
 
 - Closing the **Downloads** window keeps active downloads running in the background; progress appears in Curio's bottom-right status toast, and clicking it reopens the window.
 - Each valid URL is processed in order and placed in the chosen folder or the library's top level.

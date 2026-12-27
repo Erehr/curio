@@ -8,7 +8,7 @@ Curio's optional **AI generation** plugin (`curio.ai-generated`) extracts prompt
 2. Open **Settings › Plugins**, click **Add plugin** and select the `curio-ai-generated` folder.
 3. Run a rescan from **Settings › Fields** or **Settings › Plugins** to extract metadata from existing images and model weights.
 
-The plugin requests only `files.read` and activates with two background extractors, two Inspector widgets, three **Filter bar** presets (**AI-generated**, **AI models** and **≤ 12 steps**) and two **Sort by** options (**Steps** and **CFG**).
+The plugin activates with two background extractors, two Inspector widgets, three **Filter bar** presets (**AI-generated**, **AI models** and **≤ 12 steps**) and two **Sort by** options (**Steps** and **CFG**).
 
 ## Parameters
 
