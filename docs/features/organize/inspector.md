@@ -65,7 +65,7 @@ Each property is also available as a standalone single-row widget in **Edit layo
 ## File & parts
 
 - **File & location** (single selection, collapsed by default; add it from **Edit layout** if hidden): Shows **Status** (**Available**, **Storage offline** or **Missing**) and **Storage** (**Copied into the library** or **Linked in &lt;location&gt; · &lt;access&gt;**). Also shows the full path on disk and the first 16 characters of its `BLAKE3` content hash when hashed. Action buttons: **Show in file manager**, **Copy path** or **Relink** (when offline or missing).
-- **Files** (shown for grouped assets): Lists the primary file first, then each member with its role (`metadata`, `preview`, `buffers`, `materials` or a plugin-defined role) and size, plus the combined **Total** size. For each member, choose **Open**, **Show in file manager**, **Set as main** (for manually grouped members), **Detach** (turns it into a standalone asset) or **Forget** (for missing or offline members). Or drag a member row out of Curio to another app, or click **Split** to separate all members into individual assets. See [Keep related files in one asset](grouped-files.md).
+- **Files** (shown for grouped assets): Lists the primary file first, then each member with its size. The **More** button of a member offers **Open with default app**, **Show in file manager**, **Set as main** (for manually grouped members), **Detach** (turns it into a standalone asset) and **Forget** (for missing or offline members). Or drag a member row out of Curio to another app, or click the split icon beside the heading to separate all members into individual assets. See [Keep related files in one asset](grouped-files.md).
 
 ## Bulk & export
 

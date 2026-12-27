@@ -30,7 +30,7 @@ import ReaderReadingWidget from '../reader/ReaderReadingWidget.vue'
 import ReaderSeriesWidget from '../reader/ReaderSeriesWidget.vue'
 import { KIND_ICON, fitBox, fmtTime, isDirectSvg, thumbOf } from '../formats/index.js'
 import { asset as a, detail as d, fieldValues as values, fmtDate, fmtSize, hasDimensions, pageCount, selectedIds as ids, userFields, pluginFieldsOf, widgetEmpty } from './itemSelectors.js'
-import { t, hasText } from '../shared/i18n.js'
+import { t } from '../shared/i18n.js'
 import { numberText, percentText } from '../shared/numbers.js'
 
 // The widgets about one selected item. Each is its own entry in the edit window, and any of them can
@@ -65,16 +65,26 @@ const headed = computed(() => HEADED.has(type.value) || (!!info.value?.plugin &&
 const heading = computed(() => (HEADED.has(type.value) ? t(`inspector.headings.${type.value.slice(2)}`) : info.value?.label))
 // the files grouped into the item, with the item's own file first
 const parts = computed(() => d.value?.parts || [])
-const partsSize = computed(() => parts.value.reduce((n, p) => n + p.size, a.value?.size || 0))
 const detachPart = (p) => run('item.detach', { id: p.id }, t('inspector.parts.detached', { name: p.name }))
 // a file a rule grouped belongs to its main file, and one that draws the item's thumbnail has to stay beside it
 const canBeMain = (p) => p.rule === 'user' && p.status === 'Ok' && a.value?.status === 'Ok' && !a.value.deleted && !parts.value.some((x) => x.cover)
 const makeMain = (p) => run('item.setMain', { id: p.id }, t('inspector.parts.mainDone', { name: p.name })).then(requestSearch, () => {})
 const forgetPart = (p) => run('item.forgetFile', { id: p.id }, t('inspector.parts.forgotten', { name: p.name })).then(() => loadDetail()).catch(() => {})
+const partMenu = ref(null)
+const partItems = ref([])
+function openPartMenu(p, e) {
+  partItems.value = [
+    { label: t('library.menu.items.openExternal'), icon: 'external-link', visible: S.can.outside, command: () => openItem(p.id, 'open') },
+    { label: t('inspector.reveal'), icon: 'folder-open', visible: S.can.reveal, command: () => openItem(p.id, 'reveal') },
+    { separator: true },
+    { label: t('inspector.parts.setMain'), icon: 'arrow-bar-to-up', visible: canBeMain(p), command: () => makeMain(p) },
+    { label: t('inspector.parts.detach'), icon: 'unlink', command: () => detachPart(p) },
+    { label: t('inspector.parts.forget'), icon: 'trash-x', visible: p.status !== 'Ok' && S.can.manage, command: () => forgetPart(p) },
+  ]
+  partMenu.value.show(e)
+}
 // a row dragged out of the window gives that file, as a tile gives its item's
 const dragPart = (p) => S.can.files && call('start_drag', { ids: [p.id] }).catch((e) => toast(errorText(e), 'error'))
-// a grouped file's role is named by the plugin whose rule grouped it; Curio's own plugins' roles are in the catalog
-const roleText = (role) => (hasText(`inspector.parts.roles.${role}`) ? t(`inspector.parts.roles.${role}`) : role)
 const splitItem = () => run('item.split', { ids: [a.value.id] }, t('inspector.parts.splitDone'))
 
 const pluginFields = computed(() => pluginFieldsOf(info.value?.plugin))
@@ -311,7 +321,10 @@ const storage = computed(() => {
   return t('inspector.storage.linked', { place: r.label || r.path, access: may })
 })
 const statusText = computed(() => (a.value?.status === 'Ok' ? t('inspector.status.ok') : a.value?.status === 'Offline' ? t('inspector.status.offline') : t('inspector.status.missing')))
-const partTip = (p) => (p.status === 'Ok' ? p.name : p.status === 'Offline' ? t('inspector.parts.offline', { name: p.name }) : t('inspector.parts.missing', { name: p.name }))
+// a name needs a tooltip only where it is cut off, or to say why its file can't be had
+const cutName = ref(null)
+const nameEntered = (e, id) => (cutName.value = e.currentTarget.scrollWidth > e.currentTarget.clientWidth ? id : null)
+const partTip = (p) => (p.status === 'Offline' ? t('inspector.parts.offline', { name: p.name }) : p.status === 'Ok' ? (cutName.value === p.id ? p.name : undefined) : t('inspector.parts.missing', { name: p.name }))
 </script>
 
 <template>
@@ -320,7 +333,9 @@ const partTip = (p) => (p.status === 'Ok' ? p.name : p.status === 'Offline' ? t(
       <button v-if="type === 'w.histogram' && !collapsed" id="item-histogram-mode" type="button" class="icon-btn mini" v-tooltip.bottom="histModeTip" :aria-label="histModeTip" @click="toggleHistMode"><AppIcon :name="histMode === 'luma' ? 'contrast' : 'color-filter'" :size="14" /></button>
       <button v-else-if="type === 'w.tags'" id="item-tag" class="icon-btn mini" v-tooltip.bottom="withKey($t('inspector.newTag'), 'tags.pick')" @click="openPicker('tags', $event)"><AppIcon name="plus" :size="14" /></button>
       <button v-else-if="type === 'w.folders'" id="item-folder" class="icon-btn mini" v-tooltip.bottom="$t('inspector.addToFolders')" @click="openPicker('folders', $event)"><AppIcon name="plus" :size="14" /></button>
+      <button v-else-if="type === 'w.parts' && !collapsed" id="item-split" class="icon-btn mini" v-tooltip.bottom="$t('library.menu.items.split')" :aria-label="$t('library.menu.items.split')" @click="splitItem"><AppIcon name="arrows-split-2" :size="14" /></button>
     </AppWidgetHeading>
+    <AppMenu v-if="type === 'w.parts'" ref="partMenu" :model="() => partItems" />
     <AppMenu v-if="type === 'w.tags'" ref="tagMenu" :model="() => tagMenuItems" />
     <div v-if="!headed || !collapsed" class="w-body" :class="{ list: !!info?.plugin, empty: (type === 'w.tags' && !tagList.length) || (type === 'w.folders' && !folderList.length) }">
       <template v-if="type === 'w.preview' && many">
@@ -427,21 +442,13 @@ const partTip = (p) => (p.status === 'Ok' ? p.name : p.status === 'Offline' ? t(
 
       <div v-else-if="type === 'w.parts'" class="props parts">
         <div class="part">
-          <span class="pname" :title="a.name">{{ a.name }}</span><span class="meta faint">{{ $t('inspector.parts.item', { size: fmtSize(a.size) }) }}</span>
+          <span class="pname" v-tooltip.bottom="cutName === a.id ? a.name : undefined" @pointerenter="nameEntered($event, a.id)">{{ a.name }}</span><span class="meta faint">{{ $t('inspector.parts.item', { size: fmtSize(a.size) }) }}</span>
         </div>
         <div v-for="p in parts" :key="p.id" class="part" :class="{ warn: p.status !== 'Ok' }" :draggable="p.status === 'Ok'" @dragstart.prevent="dragPart(p)">
-          <span class="pname" v-tooltip.bottom="partTip(p)">{{ p.name }}</span>
-          <span class="meta faint">{{ roleText(p.role) }} · {{ fmtSize(p.size) }}</span>
-          <span class="acts">
-            <button v-if="S.can.outside" class="icon-btn mini" v-tooltip.bottom="$t('inspector.parts.open')" :aria-label="$t('inspector.parts.open')" @click="openItem(p.id, 'open')"><AppIcon name="external-link" /></button>
-            <button v-if="S.can.reveal" class="icon-btn mini" v-tooltip.bottom="$t('inspector.reveal')" :aria-label="$t('inspector.reveal')" @click="openItem(p.id, 'reveal')"><AppIcon name="folder-open" /></button>
-            <button v-if="canBeMain(p)" class="icon-btn mini" v-tooltip.bottom="$t('inspector.parts.setMain')" :aria-label="$t('inspector.parts.setMain')" @click="makeMain(p)"><AppIcon name="arrow-bar-to-up" /></button>
-            <button class="icon-btn mini" v-tooltip.bottom="$t('inspector.parts.detach')" :aria-label="$t('inspector.parts.detach')" @click="detachPart(p)"><AppIcon name="unlink" /></button>
-            <button v-if="p.status !== 'Ok' && S.can.manage" class="icon-btn mini" v-tooltip.bottom="$t('inspector.parts.forget')" :aria-label="$t('inspector.parts.forget')" @click="forgetPart(p)"><AppIcon name="trash-x" /></button>
-          </span>
+          <span class="pname" v-tooltip.bottom="partTip(p)" @pointerenter="nameEntered($event, p.id)">{{ p.name }}</span>
+          <span class="meta faint">{{ fmtSize(p.size) }}</span>
+          <button class="icon-btn mini more" v-tooltip.bottom="$t('shared.menu.more')" :aria-label="$t('shared.menu.more')" @click="openPartMenu(p, $event)"><AppIcon name="dots" :size="16" /></button>
         </div>
-        <div class="kv"><span>{{ $t('inspector.parts.total') }}</span><span>{{ fmtSize(partsSize) }}</span></div>
-        <div class="row wrap"><button class="add-btn" @click="splitItem"><AppIcon name="arrows-split-2" /> {{ $t('inspector.parts.split') }}</button></div>
       </div>
 
       <FieldEditor v-else-if="info?.field" :field="info.field" :values="values[info.field.id] || []" :ids="[a.id]" :readonly="!!info.field.read_only" no-label />
@@ -470,10 +477,10 @@ const partTip = (p) => (p.status === 'Ok' ? p.name : p.status === 'Offline' ? t(
 .pv-resize { height: 0.42rem; cursor: row-resize; margin-top: calc(-0.56rem * var(--g)); }
 .palette { display: flex; width: 100%; height: round(1.12rem, 1px); border-radius: calc(4px * var(--r)); overflow: hidden; outline: 1px solid color-mix(in srgb, var(--text) 10%, transparent); outline-offset: -1px; }
 .band { flex: 1 1 0; min-width: 0.21rem; cursor: pointer; }
-.parts .part { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'name name' 'meta acts'; align-items: center; column-gap: calc(0.42rem * var(--g)); padding: calc(0.28rem * var(--g)) 0; }
+.parts .part { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'name more' 'meta more'; align-items: center; column-gap: calc(0.42rem * var(--g)); padding: calc(0.28rem * var(--g)) 0; }
 .parts .pname { grid-area: name; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .parts .meta { grid-area: meta; font-size: 0.85rem; }
-.parts .acts { grid-area: acts; display: flex; }
+.parts .more { grid-area: more; }
 .parts .part.warn .pname { color: var(--warning); }
 .field { min-height: round(2.38rem, 1px); }
 .field[readonly] { color: var(--text-muted); }

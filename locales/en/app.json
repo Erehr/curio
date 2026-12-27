@@ -3403,21 +3403,12 @@
       "modified": "Date modified"
     },
     "parts": {
-      "item": "item · {size}",
-      "roles": {
-        "metadata": "metadata",
-        "preview": "preview",
-        "buffers": "buffers",
-        "materials": "materials"
-      },
+      "item": "{size} · main",
       "offline": "{name} (offline)",
       "missing": "{name} (missing)",
-      "open": "Open",
       "setMain": "Set as main",
       "detach": "Detach",
       "forget": "Forget",
-      "total": "Total",
-      "split": "Split",
       "mainDone": "{name} is the main file now",
       "detached": "{name} is an item of its own again",
       "forgotten": "{name} forgotten",

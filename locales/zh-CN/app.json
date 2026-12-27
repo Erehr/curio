@@ -3229,21 +3229,12 @@
       "modified": "修改日期"
     },
     "parts": {
-      "item": "项目 · {size}",
-      "roles": {
-        "metadata": "元数据",
-        "preview": "预览文件",
-        "buffers": "缓冲数据文件",
-        "materials": "材质"
-      },
+      "item": "{size} · 主文件",
       "offline": "{name}（离线）",
       "missing": "{name}（缺失）",
-      "open": "打开",
       "setMain": "设为主文件",
       "detach": "分离",
       "forget": "移除记录",
-      "total": "共计",
-      "split": "拆分",
       "mainDone": "{name} 现在是主文件",
       "detached": "{name} 已恢复为独立项目",
       "forgotten": "已移除 {name} 的记录",
