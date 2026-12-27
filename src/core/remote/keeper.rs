@@ -443,7 +443,7 @@ struct Copying<'a> {
     looked: Cell<Option<Instant>>,
     /// When the round began.
     slice: Instant,
-    /// The thumbnails here, by their names, with their sizes; read from the folder once.
+    /// The thumbnails here, by their names without an ending, with their sizes; read from the folder once.
     thumbs: Option<HashMap<String, u64>>,
     /// The files here were held against the index once.
     checked: bool,
@@ -560,7 +560,7 @@ impl Copying<'_> {
     fn fetch_thumbs(&mut self, link: &Link, db: &Db) -> Result<(), ApiError> {
         let mut here = self.thumbs.take().unwrap_or_else(|| {
             let files = walkdir::WalkDir::new(self.replica.thumbs()).min_depth(2).max_depth(2).into_iter().filter_map(Result::ok);
-            files.filter_map(|e| Some((e.file_name().to_str()?.to_string(), e.metadata().ok()?.len()))).collect()
+            files.filter_map(|e| Some((e.path().file_stem()?.to_str()?.to_string(), e.metadata().ok()?.len()))).collect()
         });
         let got = self.follow_thumbs(link, db, &mut here);
         self.thumbs = Some(here);
@@ -573,12 +573,12 @@ impl Copying<'_> {
         let read = |sql: &str| -> rusqlite::Result<Vec<(String, i64, bool)>> { db.conn.prepare(sql)?.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect() };
         let mut all = read("SELECT uid_text(uid), thumb_ver, thumb_state = 1 FROM assets").map_err(|e| e.to_string())?;
         all.extend(read("SELECT uid_text(uid), cover_ver, 1 FROM folders WHERE cover_ver > 0").map_err(|e| e.to_string())?);
-        let name = |uid: &str, ver: i64| format!("{}_{ver}.img", thumbs::cache_key(uid));
+        let name = |uid: &str, ver: i64| format!("{}_{ver}", thumbs::cache_key(uid));
         let versions: HashMap<String, (i64, bool)> = all.iter().map(|(uid, ver, made)| (thumbs::cache_key(uid).into_owned(), (*ver, *made))).collect();
         // those of items that are gone, and those a newer one takes the place of
         here.retain(|file, _| {
-            let Some((uid, mine)) = file.split_once('_').and_then(|(key, rest)| Some((key, rest.strip_suffix(".img")?.parse::<i64>().ok()?))) else { return true };
-            versions.get(uid).is_some_and(|(ver, made)| mine >= *ver || !made) || std::fs::remove_file(thumbs::thumb_path(&dir, uid, mine)).is_err()
+            let Some((uid, mine)) = file.split_once('_').and_then(|(key, rest)| Some((key, rest.parse::<i64>().ok()?))) else { return true };
+            versions.get(uid).is_some_and(|(ver, made)| mine >= *ver || !made) || thumbs::thumb_here(&dir, uid, mine).is_some_and(|p| std::fs::remove_file(p).is_err())
         });
         let missing: Vec<(&String, i64)> = all.iter().filter(|(uid, ver, made)| *made && !here.contains_key(&name(uid, *ver))).map(|(uid, ver, _)| (uid, *ver)).collect();
         if missing.is_empty() {
@@ -605,7 +605,7 @@ impl Copying<'_> {
                 rest = next;
                 // it is being made anew there
                 if !picture.is_empty() {
-                    thumbs::write_bytes(picture, &thumbs::thumb_path(&dir, uid, *ver))?;
+                    thumbs::write_bytes(picture, &thumbs::thumb_path_of(&dir, uid, *ver, picture))?;
                     here.insert(name(uid, *ver), len as u64);
                 }
             }

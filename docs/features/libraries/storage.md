@@ -15,7 +15,7 @@ My Library.curio/
 │   └── .trash/          Hidden folder holding trashed managed files and links
 ├── artwork/             Chosen thumbnails and folder covers
 ├── cache/
-│   ├── thumbs/          Generated thumbnails
+│   ├── thumbs/          Generated thumbnails, as WebP
 │   ├── previews/        Derived preview cache
 │   ├── plugins/         Files plugins can make again, such as an index
 │   └── tmp/             Short-lived temporary files

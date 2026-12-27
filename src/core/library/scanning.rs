@@ -271,6 +271,7 @@ pub(super) fn scanner_loop(mut db: Db, rx: Receiver<ScanJob>, self_tx: Sender<Sc
             ctx.asked.fetch_add(1, Ordering::Relaxed);
             let _ = self_tx.send(ScanJob::Run(Box::new(move |db, ctx| crate::core::import::uploads::add(db, ctx, &up))));
         }
+        crate::core::library::thumbnailing::find_old(db, &ctx);
     };
     loop {
         if shutdown.load(Ordering::Relaxed) {

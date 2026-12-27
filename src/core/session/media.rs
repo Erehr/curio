@@ -47,22 +47,26 @@ pub(crate) fn preview_key(s: &Session, uid: &str, ver: i64) -> String {
     format!("{}|{uid}_{ver}", s.db_path.read().as_deref().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default())
 }
 
-/// PNG or JPEG, which are all previews and thumbnails are written as.
+/// Previews are JPEG or PNG, and thumbnails WebP, unless an earlier version wrote them.
 pub(crate) fn picture_mime(bytes: &[u8]) -> &'static str {
-    if bytes.starts_with(b"\x89PNG") { "image/png" } else { "image/jpeg" }
+    match bytes {
+        _ if crate::core::thumbs::is_webp(bytes) => "image/webp",
+        [0x89, b'P', b'N', b'G', ..] => "image/png",
+        _ => "image/jpeg",
+    }
 }
 
 /// A saved thumbnail; a missing one is made again in the background and asked for again by the window.
 pub(crate) fn thumbnail(s: &Session, uid: &str, ver: i64) -> Option<Vec<u8>> {
     let dir = s.thumbs_dir.read().clone()?;
-    match std::fs::read(crate::core::thumbs::thumb_path(&dir, uid, ver)) {
+    match crate::core::thumbs::read_thumb(&dir, uid, ver) {
         Ok(b) => Some(b),
         Err(e) => {
             if e.kind() == std::io::ErrorKind::NotFound {
                 // a chosen picture the cache let go of
                 let artwork = s.artwork_dir.read().clone();
                 if let Some(b) = artwork.and_then(|d| s.read(|db| Ok(db.artwork_of(&d, uid))).ok().flatten()).and_then(|p| std::fs::read(p).ok()) {
-                    let _ = crate::core::thumbs::write_bytes(&b, &crate::core::thumbs::thumb_path(&dir, uid, ver));
+                    let _ = crate::core::thumbs::write_bytes(&b, &crate::core::thumbs::thumb_path_of(&dir, uid, ver, &b));
                     return Some(b);
                 }
                 let _ = s.with_lib(|lib| {

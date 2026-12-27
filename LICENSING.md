@@ -18,6 +18,7 @@ Dependencies, vendored components and reference projects keep their own licenses
 - Vue, OpenVue and Tabler Icons (MIT) in the window.
 - pdf.js (Apache-2.0) and foliate-js (MIT, Readest fork) in `web/public/vendor/` for the built-in PDF and ebook reader.
 - three.js (MIT), Draco (Apache-2.0), meshoptimizer (MIT) and fflate (MIT) in `web/public/vendor/three/` for the built-in 3D model viewer and thumbnails.
+- libwebp (BSD 3-clause) for writing thumbnails.
 - hayro and hayro-syntax (Apache-2.0 or MIT) for native PDF cover thumbnails and metadata extraction.
 
 No trademark rights are granted. Copies received earlier under other terms keep the permissions given with them.

@@ -146,6 +146,8 @@ pub struct Ctx {
     pub import: Mutex<Option<ImportState>>,
     /// new items arrived while a long job runs: look for thumbnails again now
     pub thumbs_wanted: AtomicBool,
+    /// thumbnails an earlier version wrote, which are made anew once there is nothing else to do (`thumbnailing::renew`)
+    pub old_thumbs: Mutex<Vec<(String, i64)>>,
     /// items whose file couldn't be read to see whether their thumbnail is made from it
     pub unsettled_left: Mutex<HashSet<AssetId>>,
     /// locations whose scan is under way: their new items get thumbnails and metadata once it ends, rather than taking the writer from it batch by batch
@@ -479,6 +481,7 @@ impl Library {
             busy: Mutex::new(None),
             import: Mutex::new(None),
             thumbs_wanted: AtomicBool::new(false),
+            old_thumbs: Default::default(),
             unsettled_left: Default::default(),
             scanning: Mutex::new(HashSet::new()),
             asked: Default::default(),
@@ -746,7 +749,7 @@ impl Library {
 
     pub fn thumbs_pending(&self) -> usize {
         let q = self.thumbq.inner.lock();
-        q.urgent.len() + q.background.len() + q.in_flight.len()
+        q.urgent.len() + q.background.len() + q.in_flight.len() + self.ctx.old_thumbs.lock().len()
     }
 
     /// Visible / selected items jump the thumbnail queue.

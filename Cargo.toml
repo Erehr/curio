@@ -54,6 +54,8 @@ imagesize = "0.13"
 # viewer previews: JPEG decoded at reduced size, SIMD resize and encode
 jpeg-decoder = { version = "0.3", default-features = false }
 jpeg-encoder = { version = "0.6", features = ["simd"] }
+# thumbnails: libwebp, as `image` writes WebP without loss only
+webp = { version = "0.3", default-features = false }
 fast_image_resize = "5"
 # camera RAW sensor decoding (src/core/thumbs/raw.rs)
 rawler = "0.8"

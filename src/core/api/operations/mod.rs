@@ -773,7 +773,7 @@ fn base64_bytes(data: &str) -> Result<Vec<u8>, ApiError> {
     base64::engine::general_purpose::STANDARD.decode(b64.trim()).map_err(|e| bad(format!("`data` isn't base64: {e}")))
 }
 
-/// What a thumbnail's first bytes say it is; thumbnails are stored without an extension.
+/// What a thumbnail's first bytes say it is, as the names of chosen and older ones don't.
 fn image_type(head: &[u8]) -> &'static str {
     match head {
         [0xFF, 0xD8, ..] => "image/jpeg",

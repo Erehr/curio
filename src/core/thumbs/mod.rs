@@ -19,9 +19,10 @@ pub mod previews;
 pub mod raw;
 pub mod shell;
 
+use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 
-use image::{DynamicImage, GenericImageView, ImageEncoder};
+use image::{DynamicImage, GenericImageView, ImageEncoder, RgbImage, RgbaImage};
 
 use crate::core::images::color;
 use crate::core::consts::*;
@@ -67,7 +68,7 @@ pub struct ThumbResult {
 }
 
 /// The name an item's cached files go by. Uids are short ASCII codes, but they come from the library file, so anything else (a path, a separator) is replaced by its hash.
-pub fn cache_key(uid: &str) -> std::borrow::Cow<'_, str> {
+pub fn cache_key(uid: &str) -> Cow<'_, str> {
     if crate::core::model::uid_bytes(uid).is_some() {
         return uid.replace('-', "").to_ascii_lowercase().into();
     }
@@ -78,9 +79,42 @@ pub fn cache_key(uid: &str) -> std::borrow::Cow<'_, str> {
     }
 }
 
-pub fn thumb_path(cache_dir: &Path, uid: &str, ver: i64) -> PathBuf {
+/// What a thumbnail's name ends in, and what it ended in while they were JPEG and PNG. A picture chosen for an item keeps the latter, as versions up to 1.5 find it by no other name.
+const WEBP: &str = "webp";
+const OLD: &str = "img";
+
+fn named(dir: &Path, uid: &str, ver: i64, ending: &str) -> PathBuf {
     let key = cache_key(uid);
-    cache_dir.join(&key[key.len() - 2..]).join(format!("{key}_{ver}.img"))
+    dir.join(&key[key.len() - 2..]).join(format!("{key}_{ver}.{ending}"))
+}
+
+/// Where version `ver` of a thumbnail is written.
+pub fn thumb_path(cache_dir: &Path, uid: &str, ver: i64) -> PathBuf {
+    named(cache_dir, uid, ver, WEBP)
+}
+
+/// Where it is now, under either name.
+pub fn thumb_here(cache_dir: &Path, uid: &str, ver: i64) -> Option<PathBuf> {
+    [WEBP, OLD].map(|ending| named(cache_dir, uid, ver, ending)).into_iter().find(|p| p.is_file())
+}
+
+/// Where a thumbnail made elsewhere is written, which may be by an earlier version.
+pub fn thumb_path_of(cache_dir: &Path, uid: &str, ver: i64, bytes: &[u8]) -> PathBuf {
+    named(cache_dir, uid, ver, if is_webp(bytes) { WEBP } else { OLD })
+}
+
+pub fn read_thumb(cache_dir: &Path, uid: &str, ver: i64) -> std::io::Result<Vec<u8>> {
+    std::fs::read(thumb_path(cache_dir, uid, ver)).or_else(|_| std::fs::read(named(cache_dir, uid, ver, OLD)))
+}
+
+pub fn is_webp(bytes: &[u8]) -> bool {
+    bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP")
+}
+
+/// Thumbnails that earlier versions wrote, by the item or folder and version they are of.
+pub fn old_ones(cache_dir: &Path) -> Vec<(String, i64)> {
+    let files = std::fs::read_dir(cache_dir).into_iter().flatten().flatten().filter(|d| d.file_name().len() == 2).flat_map(|d| std::fs::read_dir(d.path()).into_iter().flatten().flatten());
+    files.filter_map(|f| f.file_name().to_str()?.strip_suffix(".img")?.split_once('_').and_then(|(key, ver)| Some((key.to_string(), ver.parse().ok()?)))).collect()
 }
 
 /// The files of `uid` in the cache or among the chosen pictures, with their versions. A chosen picture had none until each got a name of its own.
@@ -90,12 +124,18 @@ pub fn versions(dir: &Path, uid: &str) -> Vec<(Option<i64>, PathBuf)> {
     std::fs::read_dir(dir.join(&key[key.len() - 2..])).into_iter().flatten().flatten().filter_map(|f| Some((mine(f.file_name().to_str()?)?, f.path()))).collect()
 }
 
-/// Removes the asset's thumbnails from before `ver`: its version can go up more than once before the next thumbnail is written (a rescan, then a plugin turned on), so not only the one before it.
+/// Removes the asset's thumbnails that the one of `ver` takes the place of: its version can go up more than once before the next thumbnail is written (a rescan, then a plugin turned on), so not only the one before it.
 pub fn remove_older(cache_dir: &Path, uid: &str, ver: i64) {
     // a first thumbnail has none before it
     if ver > 0 {
-        versions(cache_dir, uid).into_iter().filter(|(v, _)| v.is_some_and(|v| v < ver)).for_each(|(_, p)| drop(std::fs::remove_file(p)));
+        let old = named(cache_dir, uid, ver, OLD);
+        versions(cache_dir, uid).into_iter().filter(|(v, p)| v.is_some_and(|v| v < ver) || *p == old).for_each(|(_, p)| drop(std::fs::remove_file(p)));
     }
+}
+
+/// Removes a thumbnail that an earlier version wrote.
+pub fn remove_old(cache_dir: &Path, uid: &str, ver: i64) {
+    let _ = std::fs::remove_file(named(cache_dir, uid, ver, OLD));
 }
 
 /// Removes every version of `uid` from the cache or the chosen pictures.
@@ -117,7 +157,7 @@ pub fn clear(cache_dir: &Path, stay: &std::collections::HashSet<PathBuf>) {
 
 /// Where a picture chosen for `uid` is kept, under the version its thumbnail got with it: the row says which one stands, so a change that comes to nothing leaves the one before.
 pub fn artwork_path(artwork_dir: &Path, uid: &str, ver: i64) -> PathBuf {
-    thumb_path(artwork_dir, uid, ver)
+    named(artwork_dir, uid, ver, OLD)
 }
 
 /// The picture chosen for `uid` by what its row says of it (`artwork_ver`): 0 for none, null for the one without a version, if there is one. A restored backup may name one that was replaced since, for which the newest stands in.
@@ -135,8 +175,9 @@ pub fn artwork(artwork_dir: &Path, uid: &str, ver: Option<i64>) -> Option<PathBu
 /// The thumbnail made from a chosen picture, written to `dest`.
 pub fn from_artwork(chosen: &Path, dest: &Path) -> Result<ThumbResult, String> {
     let bytes = std::fs::read(chosen).map_err(|e| e.to_string())?;
-    write_bytes(&bytes, dest)?;
-    custom_thumbnail_from_bytes(&bytes).map(|t| ThumbResult { has_thumb: true, aspect: Some(t.aspect), palette: t.palette, look: Some(t.look), ..Default::default() })
+    let t = custom_thumbnail_from_bytes(&bytes)?;
+    write_bytes(if is_webp(&bytes) { &bytes } else { &t.bytes }, dest)?;
+    Ok(ThumbResult { has_thumb: true, aspect: Some(t.aspect), palette: t.palette, look: Some(t.look), ..Default::default() })
 }
 
 /// Chosen pictures whose item or folder is gone or has another by now (`Db::artwork_versions`). Those written lately stay, as a restored backup may bring them back.
@@ -157,7 +198,7 @@ pub fn remove_stray_artwork(artwork_dir: &Path, current: &std::collections::Hash
     n
 }
 
-/// Thumbnails left behind by versions written before `remove_older` took every older one: each `<key>_<n>.img` whose asset is at a later version than `n`. `current` maps each asset's cache key to its version.
+/// Thumbnails left behind by versions written before `remove_older` took every older one: each `<key>_<n>` whose asset is at a later version than `n`. `current` maps each asset's cache key to its version.
 pub fn remove_old_versions(cache_dir: &Path, current: &std::collections::HashMap<String, i64>) -> usize {
     let mut n = 0;
     for dir in std::fs::read_dir(cache_dir).into_iter().flatten().flatten().filter(|d| d.file_name().len() == 2) {
@@ -173,9 +214,9 @@ pub fn remove_old_versions(cache_dir: &Path, current: &std::collections::HashMap
     n
 }
 
-/// The version in a thumbnail's name, `<key>_<version>.img`, when it is the thumbnail of `key`.
+/// The version in a thumbnail's name, `<key>_<version>.webp`, or `.img` in earlier versions, when it is the thumbnail of `key`.
 fn version_of(name: &str, key: &str) -> Option<i64> {
-    let digits = name.strip_prefix(key)?.strip_prefix('_')?.strip_suffix(".img")?;
+    let digits = name.strip_prefix(key)?.strip_prefix('_')?.rsplit_once('.').filter(|(_, ending)| [WEBP, OLD].contains(ending))?.0;
     if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }
@@ -201,65 +242,121 @@ fn is_stored_preview_name(name: &str) -> bool {
     (2..=64).contains(&key.len()) && !rest.is_empty() && key.bytes().all(|b| b.is_ascii_alphanumeric()) && rest.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
 }
 
-// ------------------------------------------------------------------ decoding
+// ------------------------------------------------------------------ encoding
 
-fn encode_jpeg(out: &mut Vec<u8>, rgb: &[u8], w: u32, h: u32, quality: u8, icc: Option<Vec<u8>>, subsample: bool) -> Result<(), String> {
-    // colour at half resolution for thumbnails: a quarter smaller than at full, at 512 px seen only side by side
-    // the standard Huffman tables: fitted ones made a flat picture that the `image` crate reads back without its colour
-    let mut enc = jpeg_encoder::Encoder::new(out, quality);
-    if subsample {
-        enc.set_sampling_factor(jpeg_encoder::SamplingFactor::R_4_2_0);
-    }
-    if let Some(p) = icc {
-        let _ = enc.add_icc_profile(&p);
-    }
-    enc.encode(rgb, w as u16, h as u16, jpeg_encoder::ColorType::Rgb).map_err(|e| e.to_string())
+/// What a picture is written with: no alpha where nothing shows through.
+enum Pixels<'a> {
+    Opaque(Cow<'a, RgbImage>),
+    Transparent(Cow<'a, RgbaImage>),
 }
 
-/// Encodes `img` as PNG when any pixel is transparent, else JPEG, preserving ICC; optionally extracts its palette.
-pub(super) fn encode_image(img: &DynamicImage, quality: u8, icc: Option<Vec<u8>>, subsample: bool, need_palette: bool) -> Result<(Vec<u8>, Vec<PaletteColor>), String> {
+impl Pixels<'_> {
+    fn of(img: &DynamicImage) -> Pixels<'_> {
+        if !img.color().has_alpha() {
+            return Pixels::Opaque(img.as_rgb8().map_or_else(|| Cow::Owned(img.to_rgb8()), Cow::Borrowed));
+        }
+        let rgba = img.as_rgba8().map_or_else(|| Cow::Owned(img.to_rgba8()), Cow::Borrowed);
+        if rgba.pixels().any(|p| p[3] < 250) { Pixels::Transparent(rgba) } else { Pixels::Opaque(Cow::Owned(img.to_rgb8())) }
+    }
+}
+
+/// Encodes a viewer preview, as PNG when any pixel is transparent, else as JPEG, preserving ICC.
+pub(super) fn encode_preview(img: &DynamicImage, quality: u8, icc: Option<Vec<u8>>) -> Result<Vec<u8>, String> {
     let mut out = Vec::new();
     let (w, h) = img.dimensions();
-    if img.color().has_alpha() {
-        let owned;
-        let rgba = match img.as_rgba8() {
-            Some(r) => r,
-            None => {
-                owned = img.to_rgba8();
-                &owned
-            }
-        };
-        if rgba.pixels().any(|p| p[3] < 250) {
+    match Pixels::of(img) {
+        Pixels::Transparent(rgba) => {
             let mut enc = image::codecs::png::PngEncoder::new_with_quality(&mut out, image::codecs::png::CompressionType::Fast, image::codecs::png::FilterType::Adaptive);
             if let Some(p) = icc {
                 let _ = enc.set_icc_profile(p);
             }
             enc.write_image(rgba.as_raw(), w, h, image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())?;
-        } else {
-            let mut rgb = Vec::with_capacity((w as usize) * (h as usize) * 3);
-            for p in rgba.as_raw().chunks_exact(4) {
-                rgb.extend_from_slice(&p[..3]);
+        }
+        Pixels::Opaque(rgb) => {
+            // the standard Huffman tables: fitted ones made a flat picture that the `image` crate reads back without its colour
+            let mut enc = jpeg_encoder::Encoder::new(&mut out, quality);
+            enc.set_sampling_factor(jpeg_encoder::SamplingFactor::R_4_2_0);
+            if let Some(p) = icc {
+                let _ = enc.add_icc_profile(&p);
             }
-            encode_jpeg(&mut out, &rgb, w, h, quality, icc, subsample)?;
+            enc.encode(rgb.as_raw(), w as u16, h as u16, jpeg_encoder::ColorType::Rgb).map_err(|e| e.to_string())?;
         }
-        let pal = if need_palette { color::palette_from_rgba(rgba.as_raw()) } else { Vec::new() };
-        return Ok((out, pal));
     }
-    let owned;
-    let rgb = match img.as_rgb8() {
-        Some(r) => r,
-        None => {
-            owned = img.to_rgb8();
-            &owned
-        }
-    };
-    encode_jpeg(&mut out, rgb.as_raw(), w, h, quality, icc, subsample)?;
-    let pal = if need_palette { color::palette_from_rgb(rgb.as_raw()) } else { Vec::new() };
-    Ok((out, pal))
+    Ok(out)
 }
 
-fn encode_and_palette(img: &DynamicImage, quality: u8, icc: Option<Vec<u8>>) -> Result<(Vec<u8>, Vec<PaletteColor>), String> {
-    encode_image(img, quality, icc, true, true)
+/// The slower methods save a few percent for three times the time.
+const METHOD: i32 = 2;
+/// Pictures with no more pixels or colours than this are written without loss: WebP otherwise halves the resolution of colour, which blurs pixel art and icons, and such are smaller this way.
+const SMALL: u32 = 128 * 128;
+const FEW_COLORS: usize = 256;
+
+/// Encodes a thumbnail as WebP, preserving ICC, and extracts its palette.
+fn encode_thumb(img: &DynamicImage, icc: Option<&[u8]>) -> Result<(Vec<u8>, Vec<PaletteColor>), String> {
+    let (w, h) = img.dimensions();
+    let pixels = Pixels::of(img);
+    let (enc, few, palette) = match &pixels {
+        Pixels::Opaque(p) => (webp::Encoder::from_rgb(p.as_raw(), w, h), has_few_colors(p.pixels()), color::palette_from_rgb(p.as_raw())),
+        Pixels::Transparent(p) => (webp::Encoder::from_rgba(p.as_raw(), w, h), has_few_colors(p.pixels()), color::palette_from_rgba(p.as_raw())),
+    };
+    let mut config = webp::WebPConfig::new().map_err(|()| "WebP isn't available")?;
+    config.method = METHOD;
+    if few || w * h <= SMALL {
+        config.lossless = 1;
+    } else {
+        config.quality = THUMBNAIL_QUALITY;
+    }
+    let out = enc.encode_advanced(&config).map_err(|e| format!("The thumbnail can't be written as WebP: {e:?}"))?;
+    let out = match icc {
+        Some(icc) if !icc.is_empty() => with_icc(&out, icc, w, h, matches!(pixels, Pixels::Transparent(_))),
+        _ => out.to_vec(),
+    };
+    Ok((out, palette))
+}
+
+fn has_few_colors<P: Copy + Eq + std::hash::Hash>(pixels: impl Iterator<Item = P>) -> bool {
+    let (mut seen, mut last) = (std::collections::HashSet::new(), None);
+    for p in pixels {
+        if last != Some(p) && seen.insert(p) && seen.len() > FEW_COLORS {
+            return false;
+        }
+        last = Some(p);
+    }
+    true
+}
+
+/// A WebP file with this color profile: libwebp's encoder writes none.
+fn with_icc(webp: &[u8], icc: &[u8], w: u32, h: u32, alpha: bool) -> Vec<u8> {
+    const HEAD: usize = 12;
+    const EXTENDED: usize = 18;
+    let mut out = webp[..HEAD].to_vec();
+    let rest = if webp[HEAD..].starts_with(b"VP8X") {
+        out.extend_from_slice(&webp[HEAD..HEAD + EXTENDED]);
+        &webp[HEAD + EXTENDED..]
+    } else {
+        out.extend_from_slice(b"VP8X\x0a\0\0\0");
+        out.extend_from_slice(&[if alpha { 0x10 } else { 0 }, 0, 0, 0]);
+        out.extend_from_slice(&(w - 1).to_le_bytes()[..3]);
+        out.extend_from_slice(&(h - 1).to_le_bytes()[..3]);
+        &webp[HEAD..]
+    };
+    out[HEAD + 8] |= 0x20;
+    out.extend_from_slice(b"ICCP");
+    out.extend_from_slice(&(icc.len() as u32).to_le_bytes());
+    out.extend_from_slice(icc);
+    if icc.len() % 2 == 1 {
+        out.push(0);
+    }
+    out.extend_from_slice(rest);
+    let size = (out.len() - 8) as u32;
+    out[4..8].copy_from_slice(&size.to_le_bytes());
+    out
+}
+
+/// Writes a thumbnail again as WebP from the one there is.
+pub fn rewrite(old: &[u8], dest: &Path) -> Result<(), String> {
+    let (img, icc) = decode::decode_bytes_with_orientation(old)?;
+    write_bytes(&encode_thumb(&img, icc.as_deref())?.0, dest)
 }
 
 /// Writes a thumbnail file whole or not at all.
@@ -303,8 +400,7 @@ pub fn generate_with(src: &Path, ext: &str, kind: AssetKind, dest: &Path, handle
     if res.dims.is_none() && tw > 0 && th > 0 {
         res.aspect = Some(tw as f64 / th as f64);
     }
-    let icc = res.icc.take();
-    let (bytes, palette) = encode_and_palette(&thumb, THUMBNAIL_QUALITY, icc)?;
+    let (bytes, palette) = encode_thumb(&thumb, res.icc.take().as_deref())?;
     write_bytes(&bytes, dest)?;
     res.palette = palette;
     res.look = Some(crate::core::duplicates::fingerprints::Look::of(&thumb));
@@ -340,7 +436,7 @@ fn custom_thumbnail_with_icc(img: &DynamicImage, icc: Option<Vec<u8>>) -> Result
         img
     };
     let (tw, th) = thumb.dimensions();
-    let (bytes, palette) = encode_and_palette(thumb, THUMBNAIL_QUALITY, icc)?;
+    let (bytes, palette) = encode_thumb(thumb, icc.as_deref())?;
     Ok(CustomThumb { bytes, aspect: tw as f64 / th.max(1) as f64, palette, look: crate::core::duplicates::fingerprints::Look::of(thumb) })
 }
 

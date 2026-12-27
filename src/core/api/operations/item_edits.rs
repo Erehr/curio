@@ -496,7 +496,7 @@ pub(super) fn item_refresh_palette(c: &Ctx, p: Items) -> ApiResult {
     let (paths, ctx) = with_library(c.host, |lib| Ok((lib.paths().clone(), lib.ctx.clone())))?;
     let thumbs: Vec<(i64, i64, PathBuf)> = read(c.host, |db| Ok(db.assets(&ids)?.into_iter().map(|a| (a.id, a.thumb_ver, db.thumb_file(&paths.thumbs, &paths.artwork, &a.uid, a.thumb_ver))).collect()))?;
     std::thread::spawn(move || {
-        // thumbnails carry no extension that names their format, so it is read from the bytes
+        // the names of chosen and older thumbnails don't say their format, so it is read from the bytes
         let palettes: Vec<(i64, i64, Vec<PaletteColor>)> = thumbs
             .into_iter()
             .filter_map(|(id, ver, p)| {

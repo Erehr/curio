@@ -85,7 +85,7 @@ pub fn preview_with_raw(key: &str, src: &Path, ext: &str, kind: AssetKind, max: 
         let (img, r) = decode_full(src, ext, kind, max, handlers, tmp_dir, None)?;
         (img, if by_plugin { None } else { r.icc }, None)
     };
-    let bytes = std::sync::Arc::new(crate::core::thumbs::encode_image(&fit_fast(img, max), PREVIEW_JPEG_QUALITY, icc, true, false)?.0);
+    let bytes = std::sync::Arc::new(crate::core::thumbs::encode_preview(&fit_fast(img, max), PREVIEW_JPEG_QUALITY, icc)?);
     remember(cache_key, bytes.clone(), raw_source);
     Ok((bytes, raw_source))
 }
@@ -109,7 +109,7 @@ pub fn bytes_preview(key: &str, load: impl FnOnce() -> Result<Vec<u8>, String>, 
     } else {
         decode_bytes_with_orientation(&bytes).map_err(|e| format!("Not a picture Curio reads: {e}"))?
     };
-    let out = std::sync::Arc::new(crate::core::thumbs::encode_image(&fit_fast(img, max), PREVIEW_JPEG_QUALITY, icc, true, false)?.0);
+    let out = std::sync::Arc::new(crate::core::thumbs::encode_preview(&fit_fast(img, max), PREVIEW_JPEG_QUALITY, icc)?);
     remember(key, out.clone(), None);
     Ok(out)
 }

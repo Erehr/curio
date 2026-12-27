@@ -12,7 +12,8 @@ pub const THUMBNAIL_SHORT_SIDE: u32 = 256;
 pub const THUMBNAIL_LONGEST: u32 = 4096;
 /// Preview size for big images.
 pub const BIG_IMAGE_PREVIEW_SIZE: u32 = 1024;
-pub const THUMBNAIL_QUALITY: u8 = 82;
+/// WebP's, which looks like a JPEG's 82.
+pub const THUMBNAIL_QUALITY: f32 = 85.0;
 pub const THUMBNAIL_TIMEOUT_MS: u64 = 90_000;
 
 pub const PALETTE_COLORS: usize = 10;

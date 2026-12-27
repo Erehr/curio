@@ -66,8 +66,9 @@ impl Db {
 
     /// Writes version `ver` of the thumbnail of an item, or of a folder's cover, in place of those before it.
     pub(crate) fn write_thumb(&self, paths: &LibraryPaths, uid: &str, ver: i64, bytes: &[u8]) -> DbResult<()> {
-        let older = thumbs::versions(&paths.thumbs, uid).into_iter().filter(|(v, _)| v.is_some_and(|v| v < ver)).map(|(_, p)| p).collect();
-        self.write_beside(thumbs::thumb_path(&paths.thumbs, uid, ver), bytes, older)
+        let dest = thumbs::thumb_path_of(&paths.thumbs, uid, ver, bytes);
+        let older = thumbs::versions(&paths.thumbs, uid).into_iter().filter(|(v, p)| v.is_some_and(|v| v <= ver) && *p != dest).map(|(_, p)| p).collect();
+        self.write_beside(dest, bytes, older)
     }
 
     /// Keeps `bytes` as the picture chosen for an item or a folder, whose thumbnail gets version `ver` with it.
@@ -111,8 +112,7 @@ impl Db {
 
     /// Where version `ver` of a thumbnail or cover is now: in the cache, or the picture chosen when the cache let go of that.
     pub fn thumb_file(&self, cache: &Path, artwork: &Path, uid: &str, ver: i64) -> PathBuf {
-        let cached = thumbs::thumb_path(cache, uid, ver);
-        if cached.is_file() { cached } else { self.artwork_of(artwork, uid).unwrap_or(cached) }
+        thumbs::thumb_here(cache, uid, ver).or_else(|| self.artwork_of(artwork, uid)).unwrap_or_else(|| thumbs::thumb_path(cache, uid, ver))
     }
 
     /// An item's thumbnail with where it is from. The picture the cache shows counts for more than the one kept as chosen when an earlier version wrote it after that, as it knew only the cache.
@@ -120,7 +120,7 @@ impl Db {
         let sql = "SELECT uid_text(uid), thumb_ver, thumb_state = 1, settled_ver IS thumb_ver, opening_ver IS thumb_ver FROM assets WHERE id = ?";
         let row: Option<(String, i64, bool, bool, bool)> = self.conn.prepare_cached(sql).map_err(e)?.query_row([id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))).optional().map_err(e)?;
         let Some((uid, ver, made, settled, opening)) = row else { return Ok(None) };
-        let shown = Some(thumbs::thumb_path(&paths.thumbs, &uid, ver)).filter(|p| made && p.is_file());
+        let shown = thumbs::thumb_here(&paths.thumbs, &uid, ver).filter(|_| made);
         Ok(match (self.artwork_of(&paths.artwork, &uid), shown) {
             (Some(_), Some(shown)) if !settled => Some((shown, Origin::Chosen)),
             (Some(kept), _) => Some((kept, Origin::Chosen)),
@@ -145,8 +145,8 @@ impl Db {
     /// The thumbnails of those items, which are the only place an earlier version keeps a choice in.
     pub fn unsettled_thumbs(&self, cache: &Path) -> DbResult<HashSet<PathBuf>> {
         let mut st = self.conn.prepare(&format!("SELECT uid_text(uid), thumb_ver FROM assets WHERE {UNSETTLED}")).map_err(e)?;
-        let rows = st.query_map([], |r| Ok(thumbs::thumb_path(cache, &r.get::<_, String>(0)?, r.get(1)?))).map_err(e)?;
-        rows.collect::<Result<_, _>>().map_err(e)
+        let rows = st.query_map([], |r| Ok(thumbs::thumb_here(cache, &r.get::<_, String>(0)?, r.get(1)?))).map_err(e)?;
+        rows.filter_map(Result::transpose).collect::<Result<_, _>>().map_err(e)
     }
 
     /// Notes what an item's thumbnail is, now that somebody looked or it was made here: for a video, whether it is its first frame.

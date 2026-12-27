@@ -97,6 +97,7 @@ pub(super) fn run_maintenance(db: &mut Db, ctx: &Ctx, compact: bool) -> DbResult
     if versions > 0 {
         logging::info(&format!("removed {versions} thumbnails replaced by newer ones"));
     }
+    crate::core::library::thumbnailing::find_old(db, ctx);
     if compact {
         match stray_artwork(db, &ctx.paths) {
             Ok(0) => {}
@@ -165,7 +166,7 @@ pub fn keep_folder_covers(db: &Db, paths: &LibraryPaths) {
         if kept.exists() {
             continue;
         }
-        if let Ok(bytes) = std::fs::read(thumbs::thumb_path(&paths.thumbs, &uid, ver)) {
+        if let Ok(bytes) = thumbs::read_thumb(&paths.thumbs, &uid, ver) {
             match thumbs::write_bytes(&bytes, &kept) {
                 Ok(()) => thumbs::versions(&paths.artwork, &uid).into_iter().filter(|(v, _)| *v != Some(ver)).for_each(|(_, p)| drop(std::fs::remove_file(p))),
                 Err(e) => logging::warn(&format!("keeping a folder's cover: {e}")),

@@ -107,6 +107,15 @@ pub(super) fn thumb_loop(db: Db, q: Arc<ThumbQueue>, writer: Sender<WriterJob>, 
                     q.cv.notify_all();
                     continue;
                 }
+                let old = ctx.old_thumbs.lock().pop();
+                if let Some((uid, ver)) = old {
+                    drop(g);
+                    if !no_room(&ctx) {
+                        guard("a thumbnail", || renew(&db, &ctx, &uid, ver));
+                    }
+                    g = q.inner.lock();
+                    continue;
+                }
                 q.cv.wait_for(&mut g, Duration::from_secs(2));
             }
         };
@@ -238,11 +247,11 @@ fn drawn_by_cover(db: &Db, item: AssetId) -> Option<Cover> {
 
 fn make_thumb(db: &Db, ctx: &Ctx, id: AssetId, row: ThumbRow, shutdown: &AtomicBool) -> (Option<WriterJob>, bool) {
     let ThumbRow { root, rel, ext, kind, uid, ver, state, status, source_url } = row;
-    let dest = thumbs::thumb_path(&ctx.paths.thumbs, &uid, ver);
-    if state == 1 && dest.exists() {
-        look_at(db, ctx, id, ThumbRow { root, rel, ext, kind, uid, ver, state, status, source_url }, &dest);
+    if let Some(now) = thumbs::thumb_here(&ctx.paths.thumbs, &uid, ver).filter(|_| state == 1) {
+        look_at(db, ctx, id, ThumbRow { root, rel, ext, kind, uid, ver, state, status, source_url }, &now);
         return (None, false);
     }
+    let dest = thumbs::thumb_path(&ctx.paths.thumbs, &uid, ver);
     // a picture chosen for the item stands in for its file, even one that is missing
     if let Some(chosen) = db.artwork_of(&ctx.paths.artwork, &uid) {
         match thumbs::from_artwork(&chosen, &dest) {
@@ -306,6 +315,53 @@ fn make_thumb(db: &Db, ctx: &Ctx, id: AssetId, row: ThumbRow, shutdown: &AtomicB
     }
 }
 
+/// Lists the thumbnails that earlier versions wrote, as JPEG and PNG, for `renew`. One that may be a choice is looked at first (`look_at`).
+pub(super) fn find_old(db: &Db, ctx: &Ctx) {
+    let mut old = thumbs::old_ones(&ctx.paths.thumbs);
+    if old.is_empty() {
+        return;
+    }
+    let Ok(stay) = db.unsettled_thumbs(&ctx.paths.thumbs) else { return };
+    old.retain(|(uid, ver)| thumbs::thumb_here(&ctx.paths.thumbs, uid, *ver).is_some_and(|p| !stay.contains(&p)));
+    *ctx.old_thumbs.lock() = old;
+}
+
+/// Brings a thumbnail to WebP under the same version, as it shows the same. A JPEG would lose quality a second time, so it is drawn from the item's file where that is here and what it shows.
+fn renew(db: &Db, ctx: &Ctx, uid: &str, ver: i64) {
+    let dest = thumbs::thumb_path(&ctx.paths.thumbs, uid, ver);
+    let Some(old) = thumbs::thumb_here(&ctx.paths.thumbs, uid, ver) else { return };
+    if old != dest {
+        let Ok(bytes) = std::fs::read(&old) else { return };
+        if !(bytes.starts_with(&[0xFF, 0xD8]) && redraw(db, ctx, uid, ver, &dest)) {
+            if let Err(e) = thumbs::rewrite(&bytes, &dest) {
+                return logging::warn(&format!("the thumbnail {}: {e}", old.display()));
+            }
+        }
+    }
+    thumbs::remove_old(&ctx.paths.thumbs, uid, ver);
+}
+
+fn redraw(db: &Db, ctx: &Ctx, uid: &str, ver: i64, dest: &Path) -> bool {
+    let sql = "SELECT a.id, r.path, a.rel_path, a.ext, a.kind FROM assets a JOIN roots r ON r.id = a.root_id WHERE a.uid = uid_bytes(?) AND a.thumb_ver = ? AND a.thumb_state = 1 AND a.settled_ver IS a.thumb_ver AND a.status = 0";
+    let row = db.conn.query_row(sql, rusqlite::params![uid, ver], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, String>(3)?, r.get::<_, String>(4)?)));
+    let Ok((id, root, rel, ext, kind)) = row else { return false };
+    if db.artwork_of(&ctx.paths.artwork, uid).is_some() {
+        return false;
+    }
+    let cover = drawn_by_cover(db, id);
+    let contrib = ctx.contrib.read();
+    // the page behind a link may be gone, and a plugin's page draws in the window alone
+    if cover.is_none() && (AssetKind::parse(&kind) == AssetKind::Link || contrib.page_thumb(&ext).is_some()) {
+        return false;
+    }
+    let handlers = contrib.thumb_handlers.clone();
+    drop(contrib);
+    let (root, rel, ext, kind) = cover.map_or((root, rel, ext, kind), |c| (c.root, c.rel, c.ext, c.kind));
+    let src = filesystem::db_to_abs(&root, &rel);
+    let _ = std::fs::create_dir_all(&ctx.paths.tmp);
+    src.is_file() && thumbs::generate_with(&src, &ext, AssetKind::parse(&kind), dest, &handlers, &ctx.paths.tmp, None).is_ok_and(|r| r.has_thumb)
+}
+
 /// What a thumbnail turns out to be that an earlier version wrote, or that came without a word about it.
 enum Found {
     /// As good as any made from the file, or nobody can tell. For a video, whether it is the first frame.
@@ -359,6 +415,7 @@ fn look_at(db: &Db, ctx: &Ctx, id: AssetId, row: ThumbRow, now: &Path) {
                 return Ok(Changed::shown(&[id], Aspect::Thumbnail));
             }
         }
+        ctx.old_thumbs.lock().push((uid, ver));
         Ok(Changed::default())
     });
 }
