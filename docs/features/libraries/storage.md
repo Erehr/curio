@@ -20,9 +20,12 @@ My Library.curio/
 │   ├── plugins/         Files plugins can make again, such as an index
 │   └── tmp/             Short-lived temporary files
 ├── backups/             Automatic, manual and pre-migration database backups
-├── exports/             Default folder for library exports
+├── downloading/         Unfinished downloads
+├── uploading/           Unfinished uploads from other devices
 └── plugins/             Optional library-local plugins
 ```
+
+`artwork/`, `downloading/`, `uploading/` and `plugins/` exist only while something is in them. An empty one goes the next time the library opens.
 
 Move the thumbnail cache to another drive under **Settings › Storage › Library & thumbnail cache**, which also has a size limit from `256 MB` to `65536 MB` (default `4096 MB`). Everything else stays inside `<name>.curio`.
 

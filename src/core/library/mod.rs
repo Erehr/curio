@@ -384,6 +384,7 @@ impl Library {
     pub fn open(root: &Path, cache_override: Option<&Path>, plugin_dirs: &[PathBuf], known_here: bool, defer_startup: bool) -> Result<Library, String> {
         let paths = LibraryPaths::new(root, cache_override);
         paths.ensure().map_err(|e| format!("cannot create library folders: {e}"))?;
+        paths.drop_empty();
         // shown to the user once the window is up
         let mut problems = vec![];
         // those a backup wouldn't help with

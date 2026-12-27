@@ -16,10 +16,9 @@ pub struct LibraryPaths {
     /// What plugins keep there because they can make it again (`plugin.cache`), each in a folder of its own.
     pub plugin_cache: PathBuf,
     pub backups: PathBuf,
-    pub exports: PathBuf,
     /// Pictures the person chose as thumbnails and folder covers: the only copy, so never in the cache.
     pub artwork: PathBuf,
-    /// Plugins that travel with the library; made by whoever puts one there, not by `ensure`, so most libraries have none.
+    /// Plugins that travel with the library; most have none.
     pub plugins: PathBuf,
 }
 
@@ -43,7 +42,6 @@ impl LibraryPaths {
             tmp: cache.join("tmp"),
             plugin_cache: cache.join("plugins"),
             backups: root.join("backups"),
-            exports: root.join("exports"),
             artwork: root.join("artwork"),
             plugins: root.join("plugins"),
         }
@@ -53,9 +51,21 @@ impl LibraryPaths {
         self.plugin_cache.join(own_folder(plugin))
     }
     pub fn ensure(&self) -> std::io::Result<()> {
-        for d in [&self.root, &self.managed, &self.thumbs, &self.previews, &self.tmp, &self.backups, &self.exports, &self.artwork] {
+        for d in [&self.root, &self.managed, &self.thumbs, &self.previews, &self.tmp, &self.backups] {
             std::fs::create_dir_all(d)?;
         }
         Ok(())
+    }
+
+    /// Removes the folders that hold nothing, before anything is written: each is made again with the first file that goes there. `exports` was made by earlier versions and never used.
+    pub fn drop_empty(&self) {
+        // removing a link to a folder would take away what is behind it
+        let own = |d: &Path| std::fs::symlink_metadata(d).is_ok_and(|m| m.is_dir());
+        for d in ["artwork", "downloading", "exports", "plugins", "uploading"].map(|name| self.root.join(name)).into_iter().filter(|d| own(d)) {
+            for inner in std::fs::read_dir(&d).into_iter().flatten().flatten().map(|e| e.path()).filter(|d| own(d)) {
+                let _ = std::fs::remove_dir(inner);
+            }
+            let _ = std::fs::remove_dir(d);
+        }
     }
 }
