@@ -364,10 +364,11 @@ Create a single-use loopback URL that a plugin page can `PUT` binary file bytes 
 | Parameter | Type | Description |
 |---|---|---|
 | `id` *(required)* | `string \| number` | Target item UUID or row ID. |
-| `mode` | `string` | `replace` (acts like `item.replaceFile`) or `beside` (acts like `item.add.beside`). Default: `"replace"`. |
-| `name` | `string` | For `beside`, the new item's filename with extension. For `replace`, only the extension counts: another one than the item's changes its type, as in [`item.replaceFile`](#item-replacefile). |
+| `mode` | `string` | `replace` (acts like `item.replaceFile`), `beside` (acts like `item.add.beside`) or `member` (a file grouped into the item, written where the item's file is). Default: `"replace"`. |
+| `role` | `string` | For `member`, the companion role as in [`item.group`](item-grouping.md#item-group), such as `version`. Default: `"part"`. |
+| `name` | `string` | For `beside` and `member`, the new item's filename with extension. For `replace`, only the extension counts: another one than the item's changes its type, as in [`item.replaceFile`](#item-replacefile). |
 
-**Returns** `{ url: string }`. The subsequent `PUT` answers `{ ok: … }`, with `{ success: true; id: string }` for `replace` or [`Added`](../types/item.md#added) for `beside`, or `{ error: { code, message } }`.
+**Returns** `{ url: string }`. The subsequent `PUT` answers `{ ok: … }`, with `{ success: true; id: string }` for `replace` or [`Added`](../types/item.md#added) for `beside` and `member`, or `{ error: { code, message } }`.
 
 **Example request**
 
@@ -385,7 +386,7 @@ Create a single-use loopback URL that a plugin page can `PUT` binary file bytes 
 { "url": "http://127.0.0.1:52190/plugin-write/xyz789..." }
 ```
 
-**Events and errors** Once the `PUT` completes, emits [`items.changed`](../events/items.md#items-changed) (`what: "file"`, for `replace`) or [`items.added`](../events/items.md#items-added) (for `beside`). Returns `400 bad_request` for an unknown `mode` or a `name` without an extension, `403 not_allowed` outside plugin pages, `404 not_found` if the item does not exist or `422 failed` when replacing a file in a read-only location.
+**Events and errors** Once the `PUT` completes, emits [`items.changed`](../events/items.md#items-changed) (`what: "file"`, for `replace`) or [`items.added`](../events/items.md#items-added) (for `beside`). For `member` it emits `items.changed` for the item and the new file. Returns `400 bad_request` for an unknown `mode`, an invalid `role` or a `name` without an extension, `403 not_allowed` outside plugin pages, `404 not_found` if the item does not exist or `422 failed` when replacing or adding a file in a read-only location.
 
 ---
 

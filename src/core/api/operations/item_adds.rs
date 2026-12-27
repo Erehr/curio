@@ -12,7 +12,7 @@ use crate::core::library::{changes::Changed, changes::Parts, Ctx as LibCtx, LibE
 use crate::core::model::*;
 use crate::core::said::Said;
 use crate::core::library::edits::{self};
-use crate::core::store::OnClash;
+use crate::core::store::{OnClash, SuffixStyle};
 use crate::core::import::downloads;
 use crate::core::api::operations::item_edits::{new_type, writable};
 use crate::core::api::operations::job_for;
@@ -924,14 +924,22 @@ pub(super) struct BesideParams {
     /// The new file's name with its extension; the item's own name with the new file's extension without it.
     #[serde(default)]
     name: Option<String>,
+    /// Group the file into the item with this role, such as `version`, instead of making it an item of its own. It is written where the item's file is, also in a location.
+    #[serde(default)]
+    role: Option<String>,
 }
 
 pub(super) fn item_add_beside(c: &Ctx, p: BesideParams) -> ApiResult {
     let id = one_id(c, &p.id)?;
+    if p.role.as_deref().is_some_and(|r| !crate::core::grouping::companions::valid_role(r)) {
+        return Err(bad("`role` is letters, digits, - or _"));
+    }
+    // a grouped file stands for its item, which has the tags and folders
+    let into = read(c.host, |db| Ok(db.items_of(&[id])?[0]))?;
     let (orig, meta, folders) = read_checked(c, |db| {
-        let Some(a) = db.asset(id)? else { return Ok(Err(not_found("No such item"))) };
+        let Some(a) = db.asset(if p.role.is_some() { into } else { id })? else { return Ok(Err(not_found("No such item"))) };
         let fields: HashMap<i64, FieldDef> = db.fields()?.into_iter().map(|f| (f.id, f)).collect();
-        let folders: Vec<i64> = db.asset_folders(id)?.into_iter().map(|f| f.id).collect();
+        let folders: Vec<i64> = db.asset_folders(a.id)?.into_iter().map(|f| f.id).collect();
         Ok(Ok((a.name.clone(), crate::core::export::asset_json(db, &a, &fields), folders)))
     })?;
     enum Source { File(PathBuf), Bytes(Vec<u8>) }
@@ -964,16 +972,27 @@ pub(super) fn item_add_beside(c: &Ctx, p: BesideParams) -> ApiResult {
             Source::File(pb) => crate::core::import::Incoming::File(pb),
             Source::Bytes(b) => crate::core::import::Incoming::Bytes(b),
         };
-        let (id, _) = crate::core::import::import_one(db, &lp, incoming, &name, folders.first().copied(), OnClash::Keep, style, None)?;
+        let Some(role) = p.role else {
+            let (id, _) = crate::core::import::import_one(db, &lp, incoming, &name, folders.first().copied(), OnClash::Keep, style, None)?;
+            db.tx(|db| settle_beside(db, id, &meta, &folders))?;
+            saved(ctx, std::slice::from_ref(&name));
+            return Ok((uids(db, &[id])?, Changed::added(&[id], how)));
+        };
+        let a = db.asset(into)?.ok_or("no such item")?;
+        db.require_writable(a.root_id)?;
+        let root = db.root(a.root_id).ok_or("no such location")?;
+        let new = if root.kind == RootKind::Managed {
+            crate::core::import::import_one(db, &lp, incoming, &name, folders.first().copied(), OnClash::Keep, style, None)?.0
+        } else {
+            let dest = write_beside(Path::new(&a.abs_path), &name, &incoming, style)?;
+            crate::core::scan::add_to_root(db, &root, &dest)?
+        };
         db.tx(|db| {
-            crate::core::import::apply_incoming(db, id, &meta)?;
-            for f in folders.iter().skip(1) {
-                db.add_to_folder(&[id], *f)?;
-            }
-            Ok(())
+            settle_beside(db, new, &meta, &folders)?;
+            db.group(into, new, &role, "user", db.suffix_after(into, new)?.as_deref(), false)
         })?;
         saved(ctx, std::slice::from_ref(&name));
-        Ok((uids(db, &[id])?, Changed::added(&[id], how)))
+        Ok((uids(db, &[new])?, Changed::items(&[into, new])))
     });
     with_library(c.host, |lib| {
         lib.kick_thumbs();
@@ -982,12 +1001,46 @@ pub(super) fn item_add_beside(c: &Ctx, p: BesideParams) -> ApiResult {
     Ok(json!({ "success": true, "ids": made?, "errors": [] }))
 }
 
+/// Gives a new file what the item it was made from has.
+fn settle_beside(db: &Db, id: AssetId, meta: &Value, folders: &[i64]) -> DbResult<()> {
+    crate::core::import::apply_incoming(db, id, meta)?;
+    folders.iter().try_for_each(|f| db.add_to_folder(&[id], *f).map(|_| ()))
+}
+
+/// Writes a file into the directory `of` is in, under a name that is free there.
+fn write_beside(of: &Path, name: &str, incoming: &crate::core::import::Incoming, style: SuffixStyle) -> DbResult<PathBuf> {
+    let dir = of.parent().ok_or("no folder")?;
+    let name = crate::core::import::sanitize_name(name);
+    let mut n = 1;
+    let (dest, mut file) = loop {
+        let dest = dir.join(if n == 1 { name.clone() } else { style.apply(&name, n) });
+        match std::fs::OpenOptions::new().write(true).create_new(true).open(&dest) {
+            Ok(f) => break (dest, f),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => n += 1,
+            Err(e) => return Err(format!("{}: {e}", dest.display())),
+        }
+    };
+    use crate::core::import::Incoming::*;
+    let done = match incoming {
+        Bytes(b) => std::io::Write::write_all(&mut file, b),
+        File(from) | VerifiedFile(from) | Linked(from) | Moved(from) => std::fs::File::open(from).and_then(|mut f| std::io::copy(&mut f, &mut file).map(|_| ())),
+    };
+    drop(file);
+    done.map(|_| dest.clone()).map_err(|e| {
+        let _ = std::fs::remove_file(&dest);
+        format!("{}: {e}", dest.display())
+    })
+}
+
 #[derive(Deserialize, JsonSchema)]
 pub(super) struct WriteUrlParams {
     id: ItemRef,
-    /// `replace` (the default) or `beside`.
+    /// `replace` (the default), `beside` or `member`.
     #[serde(default)]
     mode: Option<String>,
+    /// For `member`, what the file is to the item, such as `version`; `part` unless set.
+    #[serde(default)]
+    role: Option<String>,
     /// The new file's name with its extension. For `replace` only the extension counts: another one than the item's gives the item that type.
     #[serde(default)]
     name: Option<String>,
@@ -995,13 +1048,18 @@ pub(super) struct WriteUrlParams {
 
 pub(super) fn item_write_url(c: &Ctx, p: WriteUrlParams) -> ApiResult {
     let id = one_id(c, &p.id)?;
-    let beside = match p.mode.as_deref() {
-        None | Some("replace") => false,
-        Some("beside") => true,
-        Some(m) => return Err(bad(format!("Unknown mode {m}: replace or beside"))),
-    };
-    if beside {
+    let mode = p.mode.as_deref().unwrap_or("replace");
+    if !["replace", "beside", "member"].contains(&mode) {
+        return Err(bad(format!("Unknown mode {mode}: replace, beside or member")));
+    }
+    let role = p.role.unwrap_or_else(|| "part".into());
+    if !crate::core::grouping::companions::valid_role(&role) {
+        return Err(bad("`role` is letters, digits, - or _"));
+    }
+    if mode == "beside" {
         read_checked(c, |db| Ok(db.asset(id)?.map(|_| ()).ok_or_else(|| not_found("No such item"))))?;
+    } else if mode == "member" {
+        writable(c, id)?;
     } else {
         let a = writable(c, id)?;
         if let Some((_, ext)) = p.name.as_deref().and_then(|n| n.rsplit_once('.')) {
@@ -1011,7 +1069,11 @@ pub(super) fn item_write_url(c: &Ctx, p: WriteUrlParams) -> ApiResult {
     if let Some(n) = p.name.as_deref().filter(|n| !n.contains('.')) {
         return Err(bad(format!("`name` needs the file's extension, e.g. {n}.webp")));
     }
-    let write = if beside { PageWrite::Beside(id, p.name) } else { PageWrite::Replace(id, p.name) };
+    let write = match mode {
+        "beside" => PageWrite::Beside(id, p.name),
+        "member" => PageWrite::Member(id, p.name, role),
+        _ => PageWrite::Replace(id, p.name),
+    };
     let url = c.host.page_write(write).ok_or_else(|| ApiError::new("not_allowed", "Only a plugin's page writes files by address"))?;
     Ok(json!({ "url": url }))
 }

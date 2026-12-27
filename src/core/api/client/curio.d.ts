@@ -988,6 +988,8 @@ declare namespace Curio {
     name?: string;
     /** A file on this computer. */
     path?: string;
+    /** Group the file into the item with this role, such as `version`, instead of making it an item of its own. It is written where the item's file is, also in a location. */
+    role?: string;
     /** The library to use: its id from library.list, its folder or its name. Without it, the library of the most recently used window. */
     library?: string;
   }
@@ -995,10 +997,12 @@ declare namespace Curio {
   interface ItemWriteUrlParams {
     /** An item's stable id, or its row number inside this library. */
     id: string | number;
-    /** `replace` (the default) or `beside`. */
+    /** `replace` (the default), `beside` or `member`. */
     mode?: string;
     /** The new file's name with its extension. For `replace` only the extension counts: another one than the item's gives the item that type. */
     name?: string;
+    /** For `member`, what the file is to the item, such as `version`; `part` unless set. */
+    role?: string;
     /** The library to use: its id from library.list, its folder or its name. Without it, the library of the most recently used window. */
     library?: string;
   }
@@ -2369,7 +2373,7 @@ declare namespace Curio {
       previewUrl(params: ItemPreviewUrlParams): Promise<{ url: string }>;
       /** An address a plugin's page reads an item's file from, in parts as it needs (for `<video>`, pdf.js or a reader); for the formats the plugin declares, files beside it resolve too, as an OBJ's materials or a glTF's textures. Needs files.read. Plugin pages only. */
       fileUrl(params: ItemFileUrlParams): Promise<{ url: string }>;
-      /** An address a plugin's page sends a file to with PUT, once: `replace` puts it in the item's place (the old file goes to the Recycle Bin), `beside` makes it a new item next to the item, as item.add.beside. The PUT answers as those calls do. Needs files.write. Plugin pages only. */
+      /** An address a plugin's page sends a file to with PUT, once: `replace` puts it in the item's place (the old file goes to the Recycle Bin), `beside` makes it a new item next to the item, as item.add.beside, `member` a file grouped into it. The PUT answers as those calls do. Needs files.write. Plugin pages only. */
       writeUrl(params: ItemWriteUrlParams): Promise<{ url: string }>;
       /** Pictures that look like an item, most alike first, from the fingerprint Curio keeps of every thumbnail. Needs metadata.read. Takes library. */
       similar(params: ItemSimilarParams): Promise<{ id: string; similarity: number }[]>;

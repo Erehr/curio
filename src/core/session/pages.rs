@@ -302,8 +302,8 @@ impl Arriving {
         let failed = |e: std::io::Error| ApiError::new("failed", e.to_string());
         let ext = match &write {
             PageWrite::Data(to) => return Ok(Arriving { file: unfinished(to).map_err(failed)?, write, lib_gen }),
-            PageWrite::Beside(_, Some(n)) | PageWrite::Replace(_, Some(n)) => Path::new(n).extension().map(|e| e.to_string_lossy().to_string()).unwrap_or_default(),
-            PageWrite::Beside(item, None) | PageWrite::Replace(item, None) => s.read(|db| Ok(db.asset(*item)?.map(|a| a.ext))).ok().flatten().unwrap_or_default(),
+            PageWrite::Beside(_, Some(n)) | PageWrite::Replace(_, Some(n)) | PageWrite::Member(_, Some(n), _) => Path::new(n).extension().map(|e| e.to_string_lossy().to_string()).unwrap_or_default(),
+            PageWrite::Beside(item, None) | PageWrite::Replace(item, None) | PageWrite::Member(item, None, _) => s.read(|db| Ok(db.asset(*item)?.map(|a| a.ext))).ok().flatten().unwrap_or_default(),
         };
         let tmp = s.tmp_dir.read().clone().ok_or_else(|| ApiError::new("library_closed", "No library is open"))?;
         std::fs::create_dir_all(&tmp).map_err(failed)?;

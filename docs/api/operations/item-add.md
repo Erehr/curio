@@ -320,6 +320,7 @@ Create a new item beside an existing item, copying its folder memberships, tags,
 | `path` | `string` | *One of `path` / `data`.* File path on disk (requires `files.outside` unless created in plugin's run folder). |
 | `data` | `string` | *One of `path` / `data`.* File bytes as base64 or `data:` URI. |
 | `name` | `string` | Filename with extension for the new item. Default: Source item name + new extension. |
+| `role` | `string` | Groups the file into the item with this companion role (as in [`item.group`](item-grouping.md#item-group), such as `version`) instead of making it an item of its own. It is then written where the item's file is, also in a location. |
 | `library` | `string` | Routing parameter: library ID from [`library.list`](libraries.md#library-list), folder path or name. Not allowed for plugin callers. Defaults to the default library. |
 
 **Returns** [`Added`](../types/item.md#added).

@@ -767,6 +767,17 @@ pub fn known_file(db: &Db, roots: &[Root], file: &Path) -> Option<AssetId> {
     db.conn.query_row("SELECT id FROM assets WHERE root_id = ? AND rel_path = ?", rusqlite::params![r.id, rel], |row| row.get(0)).ok()
 }
 
+/// A file just written into a location, as an item of its own.
+pub fn add_to_root(db: &Db, root: &Root, file: &Path) -> DbResult<AssetId> {
+    let st = filesystem::stat(file).map_err(|e| e.to_string())?;
+    let f = scanned(Path::new(&root.path), file, &st);
+    // a scan may have come first
+    match db.conn.query_row("SELECT id FROM assets WHERE root_id = ? AND rel_path = ?", rusqlite::params![root.id, f.rel_path], |r| r.get(0)).ok() {
+        Some(id) => Ok(id),
+        None => db.insert_scanned(root.id, &f),
+    }
+}
+
 /// Add individual files (outside any folder root) as linked assets: each parent folder
 /// becomes an "explicit" root that only tracks the files added to it.
 /// The files the rules give one of them come in as its members, and are left out of the answer.

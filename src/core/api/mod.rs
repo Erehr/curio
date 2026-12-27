@@ -406,6 +406,8 @@ pub enum PageWrite {
     Replace(crate::core::model::AssetId, Option<String>),
     /// A new item beside the item, with this file name when given.
     Beside(crate::core::model::AssetId, Option<String>),
+    /// A file grouped into the item, with this file name when given and this role.
+    Member(crate::core::model::AssetId, Option<String>, String),
     /// A file the plugin keeps on this computer.
     Data(PathBuf),
 }
@@ -414,7 +416,7 @@ pub enum PageWrite {
 pub fn finish_page_write(host: &dyn Host, caller: &Caller, w: &PageWrite, file: &Path) -> ApiResult {
     let item = match w {
         PageWrite::Data(to) => return std::fs::rename(file, to).map(|_| json!({"success": true})).map_err(|e| ApiError::new("failed", format!("Couldn't save the file: {e}"))),
-        PageWrite::Replace(item, _) | PageWrite::Beside(item, _) => *item,
+        PageWrite::Replace(item, _) | PageWrite::Beside(item, _) | PageWrite::Member(item, _, _) => *item,
     };
     let uid = read(host, |db| Ok(db.asset(item)?.map(|a| a.uid)))?.ok_or_else(|| ApiError::new("not_found", "The item is gone"))?;
     // the file is the one Curio received for the address, so naming its path reaches nothing outside
@@ -423,10 +425,10 @@ pub fn finish_page_write(host: &dyn Host, caller: &Caller, w: &PageWrite, file: 
         lent.perms.push(Perm::FilesOutside);
     }
     let caller = &lent;
-    if let PageWrite::Beside(_, name) = w {
-        handle(host, caller, "item.add.beside", json!({"id": uid, "path": file, "name": name}))
-    } else {
-        handle(host, caller, "item.replaceFile", json!({"id": uid, "path": file})).map(|_| json!({"success": true, "id": uid}))
+    match w {
+        PageWrite::Beside(_, name) => handle(host, caller, "item.add.beside", json!({"id": uid, "path": file, "name": name})),
+        PageWrite::Member(_, name, role) => handle(host, caller, "item.add.beside", json!({"id": uid, "path": file, "name": name, "role": role})),
+        _ => handle(host, caller, "item.replaceFile", json!({"id": uid, "path": file})).map(|_| json!({"success": true, "id": uid})),
     }
 }
 

@@ -83,10 +83,11 @@ Plugin pages should avoid loading large videos, PDFs or archives into memory as 
 
 ## Write URLs
 
-When a plugin page creates binary output (from `<canvas>` or WebAssembly), call [`item.writeUrl`](../operations/item-files.md#item-writeurl) with mode `'replace'` or `'beside'`. Upload the bytes with `fetch(url, { method: 'PUT', body: blob })`:
+When a plugin page creates binary output (from `<canvas>` or WebAssembly), call [`item.writeUrl`](../operations/item-files.md#item-writeurl) with mode `'replace'`, `'beside'` or `'member'`. Upload the bytes with `fetch(url, { method: 'PUT', body: blob })`:
 
 - **`'replace'`**: Replaces the item's file in place (previous file moves to the Recycle Bin). Give a `name` with another extension of the same kind to change its type. The upload responds like [`item.replaceFile`](../operations/item-files.md#item-replacefile).
 - **`'beside'`**: Creates a new sibling item inheriting the original item's folders, tags, rating, notes, source URL and custom fields, responding like [`item.add.beside`](../operations/item-add.md#item-add-beside).
+- **`'member'`**: Writes the file where the item's file is and groups it into the item with the companion `role` given, such as `version`.
 - **Single-use scoping**: Each write URL works once and accepts writes only from the requesting plugin for that item.
 
 ## URL downloads
