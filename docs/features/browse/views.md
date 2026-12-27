@@ -31,7 +31,7 @@ In **List** view, right-click the table header or open the column picker to show
 
 - **Built-in columns**: Name, Type, Extension, File size, Dimensions (images and videos), Duration, Rating, Tags, Folders, Date added, Date modified, Date created, Path, Note and URL.
 - **Resize and reorder**: Drag column dividers to resize columns and drag column headers to reorder them. Click any sortable column header to toggle ascending or descending sort.
-- **Fit**: Right-click a header and choose **Fit column** or **Fit all columns** to size columns to their content, or double-click a column's divider. **Auto-fit columns** keeps them fitted as results change, and when the list gets narrower the columns share its width instead of scrolling sideways, down to a minimum width each.
+- **Fit**: Right-click a header and choose **Fit column** or **Fit all columns** to size columns to their content, or double-click a column's divider. **Auto-fit columns** keeps them fitted as results change, and when the list gets narrower the columns share its width instead of scrolling sideways, down to a minimum width each. On a phone the columns keep the width they need and scroll sideways.
 
 ## Custom columns
 

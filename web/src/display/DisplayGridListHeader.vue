@@ -36,6 +36,8 @@ const CHIP_SINGLE = 16
 const MAX_CHIP_FIT = 22
 const TAG_LINE = 1.75
 const SORT_ICON = 1.19
+// a phone's columns scroll sideways whatever their widths: each gets what it needs, and text this much, as names have two lines
+const PHONE_TEXT = 14
 const CHIP_GAP = 0.28
 const TAG_PAD = 1.26
 // room after the last column for the + button, as the rows keep (DisplayGrid.vue)
@@ -191,6 +193,7 @@ function share() {
   const parts = cols.value.map((c) => ({ c, e: entryOf(c), want: wanted[c.id] ?? entryOf(c)?.w ?? c.defW, min: minWidth(c), floor: baseMin, flex: flexWeight(c), chip: isChips(c) })).filter((p) => p.e)
   if (!parts.length) return
   for (const p of parts) {
+    if (S.phone && p.flex) p.want = Math.min(p.want, Math.round(rem(PHONE_TEXT)))
     p.min = Math.min(p.min, p.want)
     p.floor = Math.min(p.floor, p.min)
   }
@@ -199,7 +202,7 @@ function share() {
   let over = widths.reduce((n, w) => n + w, 0) - room
   if (over > 0) {
     // chip columns wrap across lines, so shrink them to their pill floor before truncating text; only squeeze past that if the list is still too narrow
-    for (const stage of ['chips', 'all']) {
+    for (const stage of S.phone ? [] : ['chips', 'all']) {
       if (over <= 0) break
       const give = parts.map((p, i) => (stage === 'chips' ? (p.chip ? Math.max(0, widths[i] - p.min) : 0) : Math.max(0, widths[i] - p.floor)))
       const total = give.reduce((n, g) => n + g, 0)
@@ -447,11 +450,13 @@ const menuItems = () => {
 
 <template>
   <div ref="head" class="list-head" @contextmenu.prevent="headMenu($event)">
+    <div class="lh-clip" :style="{ marginRight: scrollbar + Math.round(rem(ROW_END)) + 'px' }">
     <div class="lh-inner" :style="{ width: contentWidth + 'px', transform: `translateX(${-offset}px)`, paddingLeft: pad + 'px', paddingRight: pad + Math.round(rem(ROW_END)) + 'px', '--cell-pad': (cellPad || 0) + 'px' }">
     <div v-for="(c, i) in cols" :key="c.id" class="lh" :class="{ on: sortedNow(c), fixed: !c.sort }" :style="{ width: c.w + 'px' }" :data-col="c.id" :data-drop="'lcol:' + i" @pointerdown="dragColumn($event, i)" @click="clickColumn(c)" @contextmenu.prevent.stop="headMenu($event, c)">
       <span class="ellipsis">{{ c.label }}</span>
       <AppIcon v-if="sortedNow(c)" :name="lay.sort.desc ? 'arrow-down' : 'arrow-up'" :size="13" />
       <span class="edge after" data-drag-skip @pointerdown="resize($event, c)" @click.stop @dblclick.stop="fit([c])" />
+    </div>
     </div>
     </div>
     <span ref="popAt" class="lh-anchor" :style="{ left: popX + 'px' }" />
@@ -465,6 +470,7 @@ const menuItems = () => {
 
 <style scoped>
 .list-head { position: relative; flex: none; height: round(2.52rem, 1px); overflow: hidden; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); font-size: 0.92rem; font-weight: 500; color: var(--text-muted); }
+.lh-clip { height: 100%; overflow: hidden; }
 .lh-inner { display: flex; align-items: center; height: 100%; }
 .lh { position: relative; display: flex; align-items: center; gap: calc(0.28rem * var(--g)); flex: none; height: 100%; min-width: 0; box-sizing: border-box; padding: 0 var(--cell-pad); border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; text-align: left; }
 .lh.fixed { cursor: default; }
