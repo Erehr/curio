@@ -93,10 +93,9 @@ While the other computer can't be reached, the window shows the copy. A notice s
 
 ### Keep offline
 
-Right-click assets, a folder or a smart folder and choose **Keep offline** to have their files on this computer with **Catalog only**. If the library has no copy yet, this turns on **Catalog only**.
+Right-click assets, a folder or a smart folder and choose **Keep offline** to have their files on this computer with **Catalog only**. If the library has no copy yet, this turns on **Catalog only**, and Curio first shows how much space that takes.
 
-- **Original files** opens everything as it does now. **Previews** takes less space, but shows pictures at a reduced size and other files only as their thumbnail.
-- The files are copied in the background, and copying goes on after a lost connection.
+- The original files are copied in the background, and copying goes on after a lost connection.
 - A folder or smart folder is followed: what is added to it later is copied too.
 - A cloud icon on the card, or on the preview in **List**, shows what is kept, and is dimmed until the files are here.
 

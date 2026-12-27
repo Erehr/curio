@@ -47,12 +47,32 @@ export function keepEntry(chosen, name = null) {
   const all = chosen.length > 0 && chosen.every(isChosen)
   return {
     label: all ? t('library.kept.stop') : t('library.kept.keep'), icon: all ? 'cloud-off' : 'cloud-down', visible: canKeep && chosen.length > 0,
-    command: () => (all ? letGo(chosen) : (S.dialogs.offline = { chosen, name })),
+    command: () => (all ? letGo(chosen) : keep(chosen, name)),
   }
+}
+
+const originals = (chosen) => chosen.map((c) => ({ kind: c.kind, uid: c.uid, form: 'original' }))
+
+/** Starts right away; asks first only where the library's database and thumbnails would come along or there is no room. */
+async function keep(chosen, name) {
+  try {
+    const size = await copyOp('size', { chosen: originals(chosen) })
+    if (!size.on || (size.free != null && size.chosen.bytes > size.free)) S.dialogs.offline = { chosen, name, size }
+    else await startKeeping(chosen, size)
+  } catch (e) {
+    toast(errorText(e), 'error')
+  }
+}
+
+/** Keeps these offline, and says so. */
+export async function startKeeping(chosen) {
+  await copyOp('keep', { chosen: originals(chosen) })
+  toast(t('library.kept.started'))
+  refreshKept()
 }
 
 /** The files stay as opened files until room is needed. */
 export async function letGo(chosen, path = null) {
-  await copyOp('release', { path, chosen: chosen.map((c) => ({ kind: c.kind, uid: c.uid, form: 'original' })) }).catch((e) => toast(errorText(e), 'error'))
+  await copyOp('release', { path, chosen: originals(chosen) }).catch((e) => toast(errorText(e), 'error'))
   await refreshKept()
 }

@@ -230,6 +230,7 @@ async fn size_of(link: &Link, place: Place, chosen: Vec<Chosen>, everything: boo
         }
         asked => asked?,
     };
+    size["on"] = json!(network::load().library(&place).is_some_and(|l| l.keep() != Keep::Off));
     size["free"] = json!(filesystem::free_space(&app_dirs::data_dir()).map(|n| n.saturating_sub(SPARE_SPACE)));
     Ok(size)
 }
