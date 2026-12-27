@@ -47,6 +47,8 @@ pub struct Probe {
     pub rotation: i64,
     pub video_codec: Option<String>,
     pub pix_fmt: Option<String>,
+    /// Its colors are made for a brighter screen (PQ or HLG).
+    pub hdr: bool,
     pub audio_codec: Option<String>,
     pub container: Option<String>,
     pub fps: Option<f64>,

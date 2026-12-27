@@ -52,6 +52,7 @@ When an unsupported container or codec is opened or hover-played (such as `mkv`,
 
 - If streams are already WebView-compatible (such as H.264 inside `.mkv`), FFmpeg remuxes them with no quality loss.
 - Otherwise, FFmpeg transcodes to H.264 and AAC using hardware acceleration when available, falling back to `libx264`.
+- HDR video gets the colors of an ordinary screen, in the converted copy and in its thumbnail.
 
 Curio searches for FFmpeg in this order:
 

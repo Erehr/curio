@@ -114,6 +114,7 @@ pub fn probe(src: &Path) -> Result<Probe, String> {
     if let Some(vs) = video {
         p.video_codec = vs["codec_name"].as_str().map(String::from);
         p.pix_fmt = vs["pix_fmt"].as_str().map(String::from);
+        p.hdr = matches!(vs["color_transfer"].as_str(), Some("smpte2084" | "arib-std-b67"));
         p.width = vs["width"].as_i64();
         p.height = vs["height"].as_i64();
         p.fps = vs["avg_frame_rate"].as_str().and_then(|r| {
@@ -167,6 +168,18 @@ pub fn cover(src: &Path, tmp: &Path) -> Result<DynamicImage, String> {
     drawn(tmp, |out| audio_cover(src, out)).map(|(img, _)| img)
 }
 
+/// The filters that draw a video with `scale`, the best first: the wider colors of an HDR one look washed out where they are taken for ordinary ones. Not every FFmpeg has zimg, and its own scaler maps colors only since 8.0.
+fn drawings(p: &Probe, scale: &str) -> Vec<String> {
+    let plain = scale.to_string();
+    if !p.hdr {
+        return vec![plain];
+    }
+    let zimg = format!("{scale},zscale=t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,tonemap=mobius:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p");
+    // darker than zimg's in the middle, which the curve makes up for
+    let own = format!("{scale}:out_primaries=bt709:out_transfer=bt709:out_color_matrix=bt709:intent=perceptual:threads=auto,format=yuv420p,lutyuv=y='16+(val-16)*(1.195+(val-16)/219*(1.033-1.234*(val-16)/219))':u='128+(val-128)*1.3':v='128+(val-128)*1.3'");
+    vec![zimg, own, plain]
+}
+
 fn video_frame(src: &Path, out: &Path, max: u32, moment: Moment) -> Result<Probe, String> {
     let ff = ffmpeg().ok_or("ffmpeg is not available")?;
     let pr = probe(src).unwrap_or_default();
@@ -177,7 +190,8 @@ fn video_frame(src: &Path, out: &Path, max: u32, moment: Moment) -> Result<Probe
         _ if dur > 0.0 && dur < VIDEO_CAPTURE_AT => Some(dur * VIDEO_SHORT_FACTOR),
         _ => Some(VIDEO_CAPTURE_AT),
     };
-    let run = |seek: Option<f64>| -> Result<(), String> {
+    let fits = drawings(&pr, &format!("scale=w='min({max},iw)':h='min({max},ih)':force_original_aspect_ratio=decrease"));
+    let one = |seek: Option<f64>, fit: &str| -> Result<(), String> {
         let mut args: Vec<String> = vec!["-y".into(), "-v".into(), "error".into()];
         if let Some(s) = seek {
             args.extend(["-ss".into(), hhmmss(s)]);
@@ -190,11 +204,21 @@ fn video_frame(src: &Path, out: &Path, max: u32, moment: Moment) -> Result<Probe
             "-frames:v".into(),
             "1".into(),
             "-vf".into(),
-            format!("scale=w='min({max},iw)':h='min({max},ih)':force_original_aspect_ratio=decrease"),
+            fit.into(),
             out.to_string_lossy().to_string(),
         ]);
         let o = process::run(&ff.to_string_lossy(), &args, None, Duration::from_secs(60))?;
         if o.status == Some(0) { Ok(()) } else { Err(o.stderr.trim().lines().last().unwrap_or("ffmpeg failed").to_string()) }
+    };
+    let run = |seek: Option<f64>| {
+        let mut done = Ok(());
+        for fit in &fits {
+            done = one(seek, fit);
+            if !done.as_ref().is_err_and(|e| !process::timed_out(e)) {
+                break;
+            }
+        }
+        done
     };
     let mut why = run(seek).err();
     if seek.is_some() && !out.exists() && !why.as_deref().is_some_and(process::timed_out) {
@@ -334,7 +358,8 @@ fn transcode(ff: &Path, src: &Path, cache: &Path, key: &str, out: PathBuf, force
         vec![vec!["-c:v".into(), "copy".into()]]
     } else {
         // 4:2:0 encoders reject odd dimensions; truncating to even keeps even inputs untouched
-        h264_encoders().into_iter().map(|(name, opts)| ["-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", "-force_key_frames", KEY_EVERY, "-c:v", name].iter().chain(opts.iter()).map(|s| s.to_string()).collect()).collect()
+        let fits = drawings(&p, "scale=trunc(iw/2)*2:trunc(ih/2)*2");
+        fits.iter().flat_map(|fit| h264_encoders().into_iter().map(move |(name, opts)| ["-vf", fit, "-force_key_frames", KEY_EVERY, "-c:v", name].iter().chain(opts.iter()).map(|s| s.to_string()).collect())).collect()
     };
     let mut last = String::new();
     for video in videos {
