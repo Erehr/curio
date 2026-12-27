@@ -42,10 +42,13 @@ pub(crate) fn tidy() {
     }
 }
 
+/// In the address of a clip that only plays under the pointer (`HoverPlayer.vue`), which is no reason to fetch the whole of it.
+const GLANCE: &str = "glance=1";
+
 /// Names a file by its address, without what changes with each opening of the library.
 pub(super) fn key(path: &str, query: Option<&str>) -> Option<String> {
     FAMILIES.contains(&path.split('/').next()?).then(|| {
-        let asked: Vec<&str> = query.unwrap_or("").split('&').filter(|q| !q.is_empty() && !q.starts_with("o=")).collect();
+        let asked: Vec<&str> = query.unwrap_or("").split('&').filter(|q| !q.is_empty() && !q.starts_with("o=") && *q != GLANCE).collect();
         if asked.is_empty() { path.to_string() } else { format!("{path}?{}", asked.join("&")) }
     })
 }
@@ -73,6 +76,7 @@ pub(super) struct Opening {
     key: String,
     /// Below the library's address.
     route: String,
+    glance: bool,
     here: Vec<File>,
 }
 
@@ -81,7 +85,7 @@ impl Opening {
     pub(super) async fn of(place: &Place, method: &Method, what: &str, query: Option<&str>) -> Option<Opening> {
         let path = what.strip_prefix("media/").filter(|_| method == Method::GET)?;
         let key = key(path, query)?;
-        let mut o = Opening { place: place.clone(), route: format!("/{what}{}", query.map(|q| format!("?{q}")).unwrap_or_default()), key, here: vec![] };
+        let mut o = Opening { place: place.clone(), route: format!("/{what}{}", query.map(|q| format!("?{q}")).unwrap_or_default()), glance: query.is_some_and(|q| q.split('&').any(|q| q == GLANCE)), key, here: vec![] };
         tokio::task::spawn_blocking(move || {
             let library = o.place.name();
             o.here.extend(kept::find(&library, Form::Answer, &o.key));
@@ -131,13 +135,14 @@ impl Opening {
         let (parts, body) = res.into_parts();
         let pass = |parts, writing, fetch| Response::from_parts(parts, Body::from_stream(Passing { body: body.into_data_stream().boxed(), writing, fetch, _busy: busy }));
         let Some(whole) = whole.filter(|n| *n > 0 && !etag.is_empty() && *n <= network::load().cache_limit() / PART_OF_ROOM) else { return pass(parts, None, None) };
-        let fetch = Fetch { opening: self, link: link.clone(), later: later.clone() };
+        let writing = if length == Some(whole) { Writing::begin(&self, &parts.headers, whole) } else { None };
+        let fetch = (!self.glance).then(|| Fetch { opening: self, link: link.clone(), later: later.clone() });
         if length != Some(whole) {
-            fetch.later();
+            fetch.into_iter().for_each(Fetch::later);
             return pass(parts, None, None);
         }
-        let Some(writing) = Writing::begin(&fetch.opening, &parts.headers, whole) else { return pass(parts, None, None) };
-        pass(parts, Some(writing), Some(fetch))
+        let fetch = fetch.filter(|_| writing.is_some());
+        pass(parts, writing, fetch)
     }
 }
 
@@ -200,7 +205,10 @@ impl Fetch {
         tokio::spawn(async move {
             if let Ok(_one) = self.later.one.acquire().await {
                 self.later.quiet().await;
-                self.whole().await;
+                // the window may be on another library by now
+                if !self.link.is_over() {
+                    self.whole().await;
+                }
             }
             self.later.wanted.lock().remove(&name);
         });
@@ -214,6 +222,9 @@ impl Fetch {
         let mut parts = res.into_body().into_data_stream();
         while let Some(part) = self.link.go_on(&mut parts).await.ok()? {
             writing.add(&part);
+            if self.link.is_over() {
+                return None;
+            }
             if *self.later.passing.borrow() > 0 {
                 self.later.quiet().await;
             }

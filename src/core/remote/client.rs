@@ -497,6 +497,11 @@ impl Link {
         c.libraries.iter().map(|l| Place::new(&c.id, &l.id)).filter(|p| Replica::of(p).state().is_some() || outbox::waiting(p) > 0).collect()
     }
 
+    /// Whether no window is on its libraries any more.
+    pub(super) fn is_over(&self) -> bool {
+        self.over.is_cancelled()
+    }
+
     fn away(&self) -> Option<CancellationToken> {
         self.away.lock().clone()
     }

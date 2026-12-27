@@ -369,7 +369,7 @@ onMounted(async () => {
     startYtHandshake()
     return
   }
-  src.value = playUrl(props.item.id)
+  src.value = playUrl(props.item.id, true)
   frame = requestAnimationFrame(tick)
   if (isAudio.value) {
     try {

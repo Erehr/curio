@@ -19,7 +19,8 @@ export const previewUrl = (id, size, ver, raw = null) => `${BASE}/p/${id}/${size
 // Linux's web view can't play media from the custom scheme, so the program offers a local address
 let mediaBase = null
 export const setMediaBase = (base) => (mediaBase = base || null)
-export const playUrl = (id) => `${mediaBase || BASE}/v/${id}${query()}`
+/** `glance`: it only plays under the pointer, so this device doesn't keep the whole file (src/core/remote/opened.rs). */
+export const playUrl = (id, glance = false) => `${mediaBase || BASE}/v/${id}${query({ glance: glance && remote ? 1 : null })}`
 export const playCompatUrl = (id) => `${mediaBase || BASE}/v/${id}/compat${query()}`
 /** The times a video can be shown from without reading what is before them. */
 export const keyframesUrl = (id) => `${mediaBase || BASE}/v/${id}/keys${query()}`

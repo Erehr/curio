@@ -125,7 +125,7 @@ If the library was restored from a backup, or opened by another version of Curio
 
 ### Opened files
 
-Files opened from network libraries stay on this computer until **Space for opened files** is full, so they open faster the next time. Then the ones not opened for longest go first. Curio still asks the other computer whether a file has changed. Files kept offline don't count and are never removed this way. The space is 5 GB at first, or 1 GB on a phone.
+Files opened from network libraries stay on this computer, so they open faster the next time. A video that only plays under the pointer isn't kept. When **Space for opened files** is full, the ones not opened for longest go first. Curio still asks the other computer whether a file has changed. Files kept offline don't count and are never removed this way. The space is 5 GB at first, or 1 GB on a phone.
 
 ### If the other computer is lost
 
