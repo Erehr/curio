@@ -51,7 +51,8 @@ The viewer plays media directly whenever the player supports the container and c
 When an unsupported container or codec is opened or hover-played (such as `avi`, `wmv`, `flv`, `ts`, `mpg` or DTS sound), FFmpeg creates a cached MP4 copy once:
 
 - If the player supports the video itself (such as H.265 inside `.ts`), FFmpeg remuxes it with no quality loss and converts only the sound where needed. This takes seconds.
-- Otherwise, FFmpeg transcodes to H.264 and AAC using hardware acceleration when available, falling back to `libx264`. A long video can take minutes.
+- Otherwise, FFmpeg transcodes to H.264 and AAC using hardware acceleration when available, falling back to `libx264`.
+- A video plays about a second after it is opened, while the rest is converted, and any part of it can be jumped to. Thumbnails on the timeline appear once the copy is complete.
 - HDR video that is transcoded gets the colors of an ordinary screen, as do thumbnails.
 
 Curio searches for FFmpeg in this order:

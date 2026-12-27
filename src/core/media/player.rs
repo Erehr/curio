@@ -55,13 +55,7 @@ impl Player {
     }
 
     fn reads_video(&self, p: &Probe) -> bool {
-        match (p.video_codec.as_deref(), p.pix_fmt.as_deref()) {
-            (None, _) => true,
-            (Some(c @ ("h264" | "hevc")), Some("yuv420p10le")) => self.reads(&format!("{c}-10")),
-            // the decoders of graphics cards seldom read 4:2:2 and 4:4:4, whatever the player says
-            (Some("h264" | "hevc"), Some(f)) if f != "yuv420p" && f != "yuvj420p" => false,
-            (Some(c), _) => self.reads(c),
-        }
+        p.video_codec.is_none() || video_name(p).is_some_and(|name| self.reads(&name))
     }
 
     fn reads_sound(&self, p: &Probe) -> bool {
@@ -88,6 +82,16 @@ impl Player {
     /// Whether a copy for it can hold the video as it is, which not every other player reads.
     pub(crate) fn takes_video(&self, p: &Probe) -> bool {
         p.video_codec.as_deref().is_some_and(|c| FIT_MP4.contains(&c)) && !plays_anywhere(p) && self.reads_video(p)
+    }
+}
+
+/// What a page asks its player about for this video; none for what no player is known to read.
+pub(crate) fn video_name(p: &Probe) -> Option<String> {
+    match (p.video_codec.as_deref()?, p.pix_fmt.as_deref()) {
+        (c @ ("h264" | "hevc"), Some("yuv420p10le")) => Some(format!("{c}-10")),
+        // the decoders of graphics cards seldom read 4:2:2 and 4:4:4, whatever the player says
+        ("h264" | "hevc", Some(f)) if f != "yuv420p" && f != "yuvj420p" => None,
+        (c, _) => Some(c.into()),
     }
 }
 

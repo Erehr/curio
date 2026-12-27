@@ -23,6 +23,8 @@ export const setMediaBase = (base) => (mediaBase = base || null)
 /** `glance`: it only plays under the pointer, so this device doesn't keep the whole file (src/core/remote/opened.rs). */
 export const playUrl = (id, glance = false) => `${mediaBase || BASE}/v/${id}${query({ plays: playerReads(), glance: glance && remote ? 1 : null })}`
 export const playCompatUrl = (id) => `${mediaBase || BASE}/v/${id}/compat${query()}`
+/** What there is, from `at` seconds on, of the copy the program makes of a video for the player (src/core/media/live.rs); `still` asks only how it goes. */
+export const convertingUrl = (id, compat, at, still) => `${BASE}/v/${id}${compat ? '/compat' : ''}/from/${at}${query({ plays: playerReads(), still: still ? 1 : null })}`
 /** The times a video can be shown from without reading what is before them. */
 export const keyframesUrl = (id) => `${mediaBase || BASE}/v/${id}/keys${query({ plays: playerReads() })}`
 /** A text file, or with `start` what a thumbnail of it reads. */

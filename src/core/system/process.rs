@@ -56,8 +56,8 @@ pub fn run_limited(program: &str, args: &[String], stdin: Option<&[u8]>, timeout
     Ok(ProcOutput { status, stdout, stderr })
 }
 
-/// Like `run`, but the output goes to `each` as it is printed and is not kept.
-pub fn run_streamed(program: &str, args: &[String], timeout: Duration, each: &mut dyn FnMut(&[u8])) -> Result<ProcOutput, String> {
+/// Like `run`, but the output goes to `each` as it is printed and is not kept. Ends the program once `stop` says so.
+pub fn run_streamed(program: &str, args: &[String], timeout: Duration, stop: &dyn Fn() -> bool, each: &mut dyn FnMut(&[u8])) -> Result<ProcOutput, String> {
     let (mut child, group) = start(program, args, None, None, &[])?;
     let err_rx = drain(child.stderr.take(), MAX_STDERR);
     let (tx, rx) = crossbeam_channel::bounded::<Vec<u8>>(8);
@@ -74,13 +74,18 @@ pub fn run_streamed(program: &str, args: &[String], timeout: Duration, each: &mu
     let deadline = Instant::now() + timeout;
     let timed_out = || format!("{program}{TIMED_OUT}{}s", timeout.as_secs());
     loop {
-        match rx.recv_deadline(deadline) {
+        match rx.recv_timeout(Duration::from_millis(100)) {
             Ok(chunk) => each(&chunk),
             Err(crossbeam_channel::RecvTimeoutError::Disconnected) => break,
-            Err(crossbeam_channel::RecvTimeoutError::Timeout) => {
-                group.kill(&mut child);
-                return Err(timed_out());
-            }
+            Err(crossbeam_channel::RecvTimeoutError::Timeout) => {}
+        }
+        if stop() {
+            group.kill(&mut child);
+            return Err(format!("{program} was stopped"));
+        }
+        if Instant::now() > deadline {
+            group.kill(&mut child);
+            return Err(timed_out());
         }
     }
     let status = wait_until(&mut child, &group, deadline).map_err(|e| e.unwrap_or_else(timed_out))?;

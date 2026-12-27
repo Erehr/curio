@@ -38,6 +38,69 @@ pub(crate) fn keyframes(path: &Path) -> Option<Vec<f64>> {
     }).collect()
 }
 
+/// The kind and size of the box at the start, once all of it is there.
+pub(crate) fn whole_box(b: &[u8]) -> Option<([u8; 4], usize)> {
+    let kind = b.get(4..8)?.try_into().ok()?;
+    let size = match be32(b) {
+        1 => u64::from_be_bytes(b.get(8..16)?.try_into().ok()?),
+        n => u64::from(n),
+    };
+    usize::try_from(size).ok().filter(|n| (8..=b.len()).contains(n)).map(|n| (kind, n))
+}
+
+/// The tracks of a fragmented file: their numbers, units in a second and which is the video.
+#[derive(Default)]
+pub(crate) struct Tracks(Vec<(u32, f64, bool)>);
+
+/// `moov`: that box.
+pub(crate) fn tracks(moov: &[u8]) -> Tracks {
+    let one = |trak: &[u8]| {
+        let (tkhd, mdia) = (find_box(trak, b"tkhd")?, find_box(trak, b"mdia")?);
+        let id = be32(tkhd.get(if tkhd.first()? == &1 { 20 } else { 12 }..)?.get(..4)?);
+        Some((id, timescale(find_box(mdia, b"mdhd")?)?, find_box(mdia, b"hdlr")?.get(8..12)? == b"vide"))
+    };
+    Tracks(boxes(moov).next().into_iter().flat_map(|(_, m)| boxes(m)).filter(|(k, _)| k == b"trak").filter_map(|(_, t)| one(t)).collect())
+}
+
+/// From when to when, in seconds, the video of a fragment shows, or its sound where it has no video. `moof`: that box.
+pub(crate) fn span(moof: &[u8], tracks: &Tracks) -> Option<(f64, f64)> {
+    let one = |traf: &[u8]| {
+        let (tfhd, tfdt) = (find_box(traf, b"tfhd")?, find_box(traf, b"tfdt")?);
+        let (id, flags) = (be32(tfhd.get(4..8)?), be32(tfhd.get(..4)?));
+        let (_, scale, video) = *tracks.0.iter().find(|(n, ..)| *n == id)?;
+        let at = 8 + if flags & 1 != 0 { 8 } else { 0 } + if flags & 2 != 0 { 4 } else { 0 };
+        let each = if flags & 8 != 0 { be32(tfhd.get(at..at + 4)?) } else { 0 };
+        let begins = if tfdt.first()? == &1 { i64::from_be_bytes(tfdt.get(4..12)?.try_into().ok()?) } else { i64::from(be32(tfdt.get(4..8)?)) };
+        let lasts: u64 = boxes(traf).filter(|(k, _)| k == b"trun").filter_map(|(_, r)| samples_last(r, each)).sum();
+        Some((video, begins as f64 / scale, (begins + lasts as i64) as f64 / scale))
+    };
+    let all: Vec<_> = boxes(moof).next().into_iter().flat_map(|(_, m)| boxes(m)).filter(|(k, _)| k == b"traf").filter_map(|(_, t)| one(t)).collect();
+    all.iter().find(|(video, ..)| *video).or(all.first()).map(|(_, from, to)| (*from, *to))
+}
+
+/// How long the samples of a `trun` last together; `each` is for those that don't say.
+fn samples_last(trun: &[u8], each: u32) -> Option<u64> {
+    let (flags, count) = (be32(trun.get(..4)?), be32(trun.get(4..8)?) as usize);
+    if flags & 0x100 == 0 {
+        return Some(count as u64 * u64::from(each));
+    }
+    let at = 8 + if flags & 1 != 0 { 4 } else { 0 } + if flags & 4 != 0 { 4 } else { 0 };
+    let size = [0x100, 0x200, 0x400, 0x800].iter().filter(|f| flags & **f != 0).count() * 4;
+    Some(trun.get(at..)?.chunks_exact(size).take(count).map(|s| u64::from(be32(s))).sum())
+}
+
+/// Has the sound of the first fragment begin at 0: AAC begins a moment before, for which a web view's player has no number.
+pub(crate) fn begin_at_zero(fragments: &mut [u8]) {
+    let start = fragments.as_ptr() as usize;
+    let moofs = boxes(fragments).take(1).filter(|(k, _)| k == b"moof").flat_map(|(_, m)| boxes(m)).filter(|(k, _)| k == b"traf");
+    let early: Vec<usize> = moofs.filter_map(|(_, t)| find_box(t, b"tfdt")).filter(|d| d.first() == Some(&1) && d.get(4).is_some_and(|b| b & 0x80 != 0)).map(|d| d.as_ptr() as usize - start + 4).collect();
+    for at in early {
+        if let Some(number) = fragments.get_mut(at..at + 8) {
+            number.fill(0);
+        }
+    }
+}
+
 fn be32(b: &[u8]) -> u32 {
     u32::from_be_bytes([b[0], b[1], b[2], b[3]])
 }

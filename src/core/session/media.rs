@@ -3,6 +3,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use base64::Engine;
 use parking_lot::Mutex;
@@ -10,6 +11,7 @@ use parking_lot::Mutex;
 use crate::core::library::changes::{Aspect, Changed};
 use crate::core::library::edits;
 use crate::core::media::ffmpeg::Copied;
+use crate::core::media::live;
 use crate::core::media::player::Player;
 use crate::core::media::Probe;
 use crate::core::metadata::models;
@@ -211,6 +213,7 @@ fn what_it_holds(src: &Source) -> Option<Probe> {
 }
 
 /// A copy the player can read that FFmpeg still has to make, which takes from a second to as long as the video.
+#[derive(Clone)]
 pub(crate) struct Conversion {
     item: AssetId,
     src: PathBuf,
@@ -227,17 +230,56 @@ impl Conversion {
 
     /// Makes the copy, an MP4, and keeps it.
     pub(crate) fn run(&self, stop: &AtomicBool) -> Result<PathBuf, String> {
-        crate::core::media::ffmpeg::playable_copy(&self.src, &self.dir, &self.key, self.how, stop).inspect_err(|why| {
+        let making = live::enter(&self.place());
+        let made = crate::core::media::ffmpeg::playable_copy(&self.src, &self.dir, &self.key, self.how, &making, stop).inspect_err(|why| {
             if !stop.load(Ordering::Relaxed) {
                 crate::core::system::logging::warn(&format!("playable copy for item {} failed: {why}", self.item));
             }
-        })
+        });
+        making.leave(made.is_ok(), stop.load(Ordering::Relaxed));
+        made
+    }
+
+    /// Makes it on a thread of its own, unless that is under way.
+    pub(crate) fn begin(&self) {
+        if live::claim(&self.place()) {
+            let me = self.clone();
+            std::thread::spawn(move || drop(me.run(&AtomicBool::new(false))));
+        }
+    }
+
+    /// What is made of it from `from` seconds on, for a page that watches meanwhile (`live`), or without any of it `still`.
+    pub(crate) fn part(&self, from: f64, still: bool) -> Vec<u8> {
+        live::of(&self.place()).map_or_else(
+            || {
+                // it waits for others to end, and the page asks again at once
+                std::thread::sleep(Duration::from_millis(200));
+                live::nothing_yet()
+            },
+            |m| if still { m.still(from) } else { m.part(from) },
+        )
     }
 }
 
 /// The file to play for an item: the original when `player` can play it, else the copy FFmpeg made, or the conversion that makes it.
 /// `compat` forces a re-encoded 8-bit H.264/AAC copy after the player failed to decode what looked playable.
 pub(crate) fn playable(s: &Session, id: AssetId, player: &Player, compat: bool) -> Result<Result<(PathBuf, String), Conversion>, MediaError> {
+    let copy = match to_play(s, id, player, compat)? {
+        Ok(file) => return Ok(Ok(file)),
+        Err(copy) => copy,
+    };
+    let made = copy.place().with_extension("mp4");
+    Ok(if made.exists() { Ok((made, "video/mp4".into())) } else { Err(copy) })
+}
+
+/// The copy to watch while it is made, or a moment after; none where a file plays by itself.
+pub(crate) fn to_watch(s: &Session, id: AssetId, player: &Player, compat: bool) -> Result<Option<Conversion>, MediaError> {
+    let copy = to_play(s, id, player, compat)?.err();
+    Ok(copy.filter(|c| live::of(&c.place()).is_some() || !c.place().with_extension("mp4").exists()))
+}
+
+/// The file for an item, or the copy it needs, which may be there.
+fn to_play(s: &Session, id: AssetId, player: &Player, compat: bool) -> Result<Result<(PathBuf, String), Conversion>, MediaError> {
     if crate::core::media::engine() != crate::core::media::Engine::Ffmpeg {
         return if compat { Err(MediaError::Unreadable("ffmpeg is not available".to_string())) } else { playable_plain(s, id).map(Ok) };
     }
@@ -260,10 +302,6 @@ pub(crate) fn playable(s: &Session, id: AssetId, player: &Player, compat: bool) 
     }
     let dir = prev.ok_or(MediaError::NotFound)?.join("video");
     let (key, how) = if holds.is_some_and(|p| player.takes_video(&p)) { (format!("{key_base}_own"), Copied::AsItIs) } else { (key_base, Copied::ForAny) };
-    let made = dir.join(format!("{key}.mp4"));
-    if made.exists() {
-        return Ok(Ok((made, "video/mp4".to_string())));
-    }
     Ok(Err(Conversion { item: id, src: src.abs, dir, key, how }))
 }
 

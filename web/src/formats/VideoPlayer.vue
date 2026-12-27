@@ -5,13 +5,14 @@ import { toast } from '../app/notify.js'
 import { cantDecode, releaseMedia, thumbOf } from './index.js'
 import { cantPlay } from './mediaEngine.js'
 import { keyframesUrl, playUrl, playCompatUrl } from '../platform/fileUrls.js'
+import { openVideo } from './converting.js'
 import { remote } from '../platform/webBridge.js'
 import { P, loadSiblingSubtitles, resetPlayer, showSubtitle } from './playerState.js'
 import PlayerBar from './PlayerBar.vue'
 import { DOUBLE_TAP_MS, FLOATING } from '../shared/touch.js'
 
 // A video: played as the file is, always fitted to fill the stage (including fullscreen and rotated), turned or mirrored only on screen. Settings → Preview chooses whether it starts by itself and picks up where it was left.
-// null while a file the player can't read gets its copy
+// null while a file the player can't read gets its copy, though that plays already
 const baseSrc = ref(null)
 const src = ref(null)
 const resumeAt = ref(0)
@@ -172,16 +173,45 @@ function failed() {
 function convert() {
   if (retried || props.item?.id == null) return void toast(cantPlay(props.item.ext), 'error')
   retried = true
-  baseSrc.value = playCompatUrl(props.item.id)
-  src.value = withResume(baseSrc.value, resumeAt.value)
+  load()
+}
+// what plays the item now, or is about to
+let opened = null
+// it was paused as its player changed
+const still = ref(false)
+async function load() {
+  opened?.stop?.()
+  const mine = (opened = {})
+  const [id, compat] = [props.item?.id, retried]
+  baseSrc.value = null
+  src.value = null
+  if (id == null) return
+  const whole = compat ? playCompatUrl(id) : playUrl(id)
+  const got = await openVideo(id, {
+    at: resumeAt.value,
+    compat,
+    media: () => el.value,
+    made: () => opened === got && (baseSrc.value = whole),
+    lost: (at) => {
+      if (opened !== got) return
+      still.value = !!el.value?.paused
+      resumeAt.value = at
+      load()
+    },
+  })
+  if (opened !== mine) return got.stop()
+  opened = got
+  if (!got.url) return convert()
+  if (got.whole) baseSrc.value = got.url
+  src.value = got.whole ? withResume(got.url, resumeAt.value) : got.url
 }
 watch(() => props.item?.id, () => {
   retried = false
   painted.value = false
   keys.value = null
+  still.value = false
   resumeAt.value = savedPosition(props.item?.uid)
-  baseSrc.value = props.item ? playUrl(props.item.id) : null
-  src.value = withResume(baseSrc.value, resumeAt.value)
+  load()
 }, { immediate: true })
 watch(el, (m, old) => {
   P.el = m
@@ -208,6 +238,8 @@ onMounted(() => {
   ro.observe(area.value)
 })
 onBeforeUnmount(() => {
+  opened?.stop?.()
+  opened = null
   remember()
   letGoBar()
   clearTimeout(restTimer)
@@ -221,7 +253,7 @@ onBeforeUnmount(() => {
 <template>
   <div class="video-player" :class="{ full: S.fullscreen, resting }" @pointermove="pointer" @pointerleave="(e) => e.pointerType !== 'touch' && !barHeld && (barShown = false)">
     <div ref="area" class="video-area" @click="pressed">
-      <video ref="el" :key="item.id" :src="src || undefined" :poster="poster" :autoplay="autoplay" class="video" :style="style" @loadedmetadata="metadata" @playing="playing" @pause="remember()" @error="failed">
+      <video ref="el" :key="item.id" :src="src || undefined" :poster="poster" :autoplay="autoplay && !still" class="video" :style="style" @loadedmetadata="metadata" @playing="playing" @pause="remember()" @error="failed">
         <track v-for="s in P.subtitles" :key="s.url" kind="captions" srclang="en" :src="s.url" :label="s.name" />
       </video>
     </div>

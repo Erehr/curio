@@ -7,6 +7,7 @@
 #[cfg(target_os = "android")]
 pub(crate) mod android;
 pub mod ffmpeg;
+pub(crate) mod live;
 pub(crate) mod mp4;
 pub mod player;
 pub mod sound;

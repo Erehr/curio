@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 use parking_lot::Mutex;
 use tokio::sync::{watch, Semaphore};
 
+use crate::core::media::live;
 use crate::core::remote::service::{Shares, Using};
 use crate::core::session::media::Conversion;
 
@@ -84,6 +85,17 @@ impl Conversions {
                 None
             }
         }
+    }
+
+    /// Has it made for someone who watches it meanwhile and asks again and again.
+    pub(super) fn follow(self: &Arc<Self>, host: &Arc<dyn Shares>, c: Conversion) {
+        // one that was made, or can't be, is watched a while longer
+        if live::of(&c.place()).is_some_and(|m| m.is_over()) {
+            return;
+        }
+        let mut going = self.going.lock();
+        going.retain(|place, g| *place != c.place() || g.ended().is_none());
+        self.go(&mut going, host, c).asked = Some(Instant::now());
     }
 
     /// The conversion under way, or a new one.

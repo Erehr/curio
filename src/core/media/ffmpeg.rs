@@ -9,7 +9,8 @@ use std::time::Duration;
 
 use image::DynamicImage;
 
-use crate::core::media::player::plays_anywhere;
+use crate::core::media::live::{self, Making, Recipe};
+use crate::core::media::player::{plays_anywhere, video_name};
 use crate::core::media::{Moment, Probe, VIDEO_CAPTURE_AT, VIDEO_SHORT_FACTOR};
 use crate::core::system::process;
 
@@ -86,7 +87,7 @@ fn format_tag(v: &serde_json::Value, names: &[&str]) -> Option<String> {
 }
 
 /// A file to read, as both programs take it. FFmpeg goes by what is in a file, so one named .mp4 can be a playlist of addresses: only files are read, nothing from the network.
-fn input(src: &Path) -> [String; 4] {
+pub(super) fn input(src: &Path) -> [String; 4] {
     ["-protocol_whitelist".into(), "file".into(), "-i".into(), src.to_string_lossy().to_string()]
 }
 
@@ -272,18 +273,19 @@ pub(crate) enum Copied {
     Anew,
 }
 
-/// Makes a copy a player reads, an MP4 with AAC or MP3 sound, and keeps it in the cache. Returns the file, or an error once `stop` is set.
-pub(crate) fn playable_copy(src: &Path, cache: &Path, key: &str, how: Copied, stop: &AtomicBool) -> Result<PathBuf, String> {
+/// Makes a copy a player reads, an MP4, and keeps it in the cache. Returns the file, or an error once `stop` is set; `making` is for who watches it meanwhile.
+pub(crate) fn playable_copy(src: &Path, cache: &Path, key: &str, how: Copied, making: &Making, stop: &AtomicBool) -> Result<PathBuf, String> {
     let ff = ffmpeg().ok_or("ffmpeg is not available - install it or put ffmpeg next to the program")?;
     std::fs::create_dir_all(cache).map_err(|e| e.to_string())?;
     let out = cache.join(format!("{key}.mp4"));
     if out.exists() {
         return Ok(out);
     }
+    live::tidy(cache);
     // a second request for the same video waits for the first conversion instead of starting its own
     let lock = TRANSCODES.lock().entry(cache.join(key)).or_default().clone();
     let held = lock.lock();
-    let r = if out.exists() { Ok(out) } else { transcode(&ff, src, cache, key, out, how, stop) };
+    let r = if out.exists() { Ok(out) } else { transcode(&ff, src, cache, key, out, how, making, stop) };
     drop(held);
     TRANSCODES.lock().retain(|_, l| !std::sync::Arc::ptr_eq(l, &lock) || std::sync::Arc::strong_count(l) > 2);
     r
@@ -308,52 +310,49 @@ fn h264_encoders() -> Vec<(&'static str, &'static [&'static str])> {
 /// A frame to jump to every two seconds, which the encoders leave ten apart.
 const KEY_EVERY: &str = "expr:gte(t,n_forced*2)";
 
-fn transcode(ff: &Path, src: &Path, cache: &Path, key: &str, out: PathBuf, how: Copied, stop: &AtomicBool) -> Result<PathBuf, String> {
+fn transcode(ff: &Path, src: &Path, cache: &Path, key: &str, out: PathBuf, how: Copied, making: &Making, stop: &AtomicBool) -> Result<PathBuf, String> {
     // a file that couldn't be probed isn't taken for one without a video
     let p = probe(src)?;
-    let audio_only = p.video_codec.is_none();
-    let copy_video = how == Copied::AsItIs || how == Copied::ForAny && plays_anywhere(&p);
-    let copy_audio = how != Copied::Anew && matches!(p.audio_codec.as_deref(), Some("aac") | Some("mp3"));
-    let audio: Vec<String> = if copy_audio { vec!["-c:a".into(), "copy".into()] } else { vec!["-c:a".into(), "aac".into(), "-b:a".into(), "192k".into()] };
-    let videos: Vec<Vec<String>> = if audio_only {
-        vec![vec!["-vn".into()]]
-    } else {
-        // Apple's players read H.265 under this name alone
-        let named: &[&str] = if p.video_codec.as_deref() == Some("hevc") { &["-tag:v", "hvc1"] } else { &[] };
-        let copied = copy_video.then(|| ["-c:v", "copy"].iter().chain(named).map(|s| s.to_string()).collect());
-        // 4:2:0 encoders reject odd dimensions; truncating to even keeps even inputs untouched
-        let fits = drawings(&p, "scale=trunc(iw/2)*2:trunc(ih/2)*2");
-        copied.into_iter().chain(fits.iter().flat_map(|fit| h264_encoders().into_iter().map(move |(name, opts)| ["-vf", fit, "-force_key_frames", KEY_EVERY, "-c:v", name].iter().chain(opts.iter()).map(|s| s.to_string()).collect()))).collect()
-    };
+    // players that take a video in pieces read AAC with it, and seldom MP3
+    let copy_audio = how != Copied::Anew && (p.audio_codec.as_deref() == Some("aac") || p.audio_codec.as_deref() == Some("mp3") && p.video_codec.is_none());
+    let audio: Vec<String> = if copy_audio { ["-c:a", "copy"].map(String::from).to_vec() } else { ["-c:a", "aac", "-b:a", "192k"].map(String::from).to_vec() };
+    let tmp = cache.join(format!("{key}.{:016x}.part.mp4", fastrand::u64(..)));
+    let put = |r: Result<(), String>| r.and_then(|()| std::fs::rename(&tmp, &out).map_err(|e| e.to_string())).inspect_err(|_| drop(std::fs::remove_file(&tmp)));
+    if p.video_codec.is_none() {
+        let args: Vec<String> = input(src).into_iter().chain(["-vn".into()]).chain(audio).collect();
+        return put(write_mp4(ff, args, &tmp, stop)).map(|()| out.clone()).map_err(|e| format!("ffmpeg could not convert the sound: {e}"));
+    }
+    // Apple's players read H.265 under this name alone
+    let named: &[&str] = if p.video_codec.as_deref() == Some("hevc") { &["-tag:v", "hvc1"] } else { &[] };
+    let copied = (how == Copied::AsItIs || how == Copied::ForAny && plays_anywhere(&p)).then(|| ["-c:v", "copy"].iter().chain(named).map(|s| s.to_string()).collect());
+    // 4:2:0 encoders reject odd dimensions; truncating to even keeps even inputs untouched
+    let fits = drawings(&p, "scale=trunc(iw/2)*2:trunc(ih/2)*2");
+    let anew = fits.iter().flat_map(|fit| h264_encoders().into_iter().map(move |(name, opts)| ["-vf", fit, "-force_key_frames", KEY_EVERY, "-c:v", name].iter().chain(opts.iter()).map(|s| s.to_string()).collect()));
+    let videos = copied.into_iter().map(|v: Vec<String>| (v, true)).chain(anew.map(|v| (v, false)));
     let mut last = String::new();
-    for video in videos {
-        let tmp = cache.join(format!("{key}.{:016x}.part.mp4", fastrand::u64(..)));
-        let mut args: Vec<String> = ["-y", "-v", "error"].iter().map(|s| s.to_string()).chain(input(src)).collect();
-        if !audio_only {
-            // capital V skips attached cover art streams so only the actual video track is encoded
-            args.extend(["-map".into(), "0:V:0".into(), "-map".into(), "0:a:0?".into()]);
-        }
-        args.extend(video);
-        args.extend(audio.iter().cloned());
-        args.extend(["-movflags".into(), "+faststart".into(), tmp.to_string_lossy().to_string()]);
-        match process::run_lines(&ff.to_string_lossy(), &args, None, None, &[], Duration::from_secs(3600), stop, &mut |_, _| {}, 16 << 10) {
-            Ok(r) if r.stopped => {
-                let _ = std::fs::remove_file(&tmp);
-                return Err("the conversion was stopped".into());
-            }
-            Ok(r) if r.status == Some(0) && tmp.exists() => {
-                if let Err(e) = std::fs::rename(&tmp, &out) {
-                    let _ = std::fs::remove_file(&tmp);
-                    return Err(e.to_string());
-                }
-                return Ok(out);
-            }
-            Ok(r) => last = r.stderr.trim().to_string(),
+    for (video, copied) in videos {
+        // capital V skips attached cover art streams so only the actual video track is encoded
+        let made = ["-map", "0:V:0", "-map", "0:a:0?"].map(String::from).into_iter().chain(video).chain(audio.iter().cloned()).collect();
+        let recipe = Recipe { ff: ff.into(), src: src.into(), made, copied, video: video_name(&p).filter(|_| copied).unwrap_or("h264".into()), sound: p.audio_codec.is_some(), duration: p.duration.filter(|d| *d > 0.0) };
+        let whole = making.run(recipe, stop).and_then(|pieces| {
+            // the sound begins a moment before the video, which would be moved to begin with it
+            let args = ["-copyts".into()].into_iter().chain(input(&pieces)).chain(["-map".into(), "0".into(), "-c".into(), "copy".into()]).chain(named.iter().filter(|_| copied).map(|s| s.to_string())).collect();
+            put(write_mp4(ff, args, &tmp, stop))
+        });
+        match whole {
+            Ok(()) => return Ok(out),
+            Err(_) if stop.load(std::sync::atomic::Ordering::Relaxed) => return Err("the conversion was stopped".into()),
             Err(e) => last = e,
         }
-        let _ = std::fs::remove_file(&tmp);
     }
     Err(format!("ffmpeg could not convert the video: {last}"))
+}
+
+/// An MP4 a player can jump about in as it is read.
+fn write_mp4(ff: &Path, args: Vec<String>, to: &Path, stop: &AtomicBool) -> Result<(), String> {
+    let args: Vec<String> = ["-y", "-v", "error"].map(String::from).into_iter().chain(args).chain(["-movflags".into(), "+faststart".into(), to.to_string_lossy().to_string()]).collect();
+    let r = process::run_lines(&ff.to_string_lossy(), &args, None, None, &[], Duration::from_secs(3600), stop, &mut |_, _| {}, 16 << 10)?;
+    if r.status == Some(0) && !r.stopped { Ok(()) } else { Err(r.stderr.trim().to_string()) }
 }
 
 fn audio_cover(src: &Path, out: &Path) -> Result<(), String> {
@@ -419,7 +418,7 @@ pub fn sound<S>(src: &Path, rate: u32, seconds: Option<u32>, begin: impl Fn() ->
     let until: Vec<String> = seconds.iter().flat_map(|s| ["-t".to_string(), s.to_string()]).collect();
     let args: Vec<String> = ["-v", "error"].iter().map(|s| s.to_string()).chain(input(src)).chain(["-vn".into()]).chain(until).chain(["-ac", "1", "-ar", &rate.to_string(), "-f", "s16le", "-"].map(String::from)).collect();
     let (mut kept, mut bytes) = (begin(), 0);
-    let r = process::run_streamed(&ff.to_string_lossy(), &args, Duration::from_secs(180), &mut |chunk| {
+    let r = process::run_streamed(&ff.to_string_lossy(), &args, Duration::from_secs(180), &|| false, &mut |chunk| {
         bytes += chunk.len();
         each(&mut kept, chunk);
     })?;

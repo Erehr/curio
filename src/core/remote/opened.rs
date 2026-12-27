@@ -48,7 +48,9 @@ const GLANCE: &str = "glance=1";
 
 /// Names a file by its address, without what changes with each opening of the library or is the same for all this device asks.
 pub(super) fn key(path: &str, query: Option<&str>) -> Option<String> {
-    FAMILIES.contains(&path.split('/').next()?).then(|| {
+    // the pieces of a video that is being converted are of no use without the others
+    let kept = FAMILIES.contains(&path.split('/').next()?) && !path.contains("/from/");
+    kept.then(|| {
         let asked: Vec<&str> = query.unwrap_or("").split('&').filter(|q| !q.is_empty() && !q.starts_with("o=") && !q.starts_with(PLAYS) && *q != GLANCE).collect();
         if asked.is_empty() { path.to_string() } else { format!("{path}?{}", asked.join("&")) }
     })

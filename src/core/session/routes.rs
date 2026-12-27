@@ -2,6 +2,7 @@
 
 use std::path::PathBuf;
 
+use crate::core::media::live;
 use crate::core::media::player::Player;
 use crate::core::session::media::{self, Conversion, Full, MediaError};
 use crate::core::session::Session;
@@ -26,18 +27,37 @@ impl Found {
     pub(crate) fn converted(path: PathBuf) -> Found {
         Found::File { path, mime: "video/mp4".into(), versioned: false }
     }
+
+    /// Some of one that is being converted (`live`).
+    pub(crate) fn part(body: Vec<u8>) -> Found {
+        Found::Bytes { body, mime: "application/octet-stream", raw_source: None, versioned: false }
+    }
 }
 
 /// The largest SVG whose colours are matched to the theme.
 const TINTED_SVG: u64 = 32 << 20;
 
+/// A video that has to be converted.
+pub(crate) enum ToConvert {
+    /// All of it, before there is an answer.
+    Whole(Conversion),
+    /// What is there from these seconds on, while the rest is made, or only word of it.
+    Part(Conversion, f64, bool),
+}
+
 /// As `find_ready`, but a video that has to be converted first is converted here, however long that takes.
 pub(crate) fn find(s: &Session, path: &str, query: &str, ranged: bool) -> Result<Found, MediaError> {
-    find_ready(s, path, query, ranged)?.or_else(|c| c.run(&std::sync::atomic::AtomicBool::new(false)).map(Found::converted).map_err(MediaError::Unreadable))
+    find_ready(s, path, query, ranged)?.or_else(|wanted| match wanted {
+        ToConvert::Whole(c) => c.run(&std::sync::atomic::AtomicBool::new(false)).map(Found::converted).map_err(MediaError::Unreadable),
+        ToConvert::Part(c, from, still) => {
+            c.begin();
+            Ok(Found::part(c.part(from, still)))
+        }
+    })
 }
 
 /// What `path` (`/t/<uid>/<ver>`, `/f/<id>`…) with `query` names, or the conversion it needs first. `ranged`: only a part of a file is asked for.
-pub(crate) fn find_ready(s: &Session, path: &str, query: &str, ranged: bool) -> Result<Result<Found, Conversion>, MediaError> {
+pub(crate) fn find_ready(s: &Session, path: &str, query: &str, ranged: bool) -> Result<Result<Found, ToConvert>, MediaError> {
     let asked = |key: &str| query.split('&').find_map(|kv| kv.split_once('=').filter(|(k, _)| *k == key).map(|(_, v)| v));
     let versioned = asked("v").is_some();
     let raw_mode = RawPreviewMode::parse(asked("raw"));
@@ -73,6 +93,9 @@ pub(crate) fn find_ready(s: &Session, path: &str, query: &str, ranged: bool) -> 
         // /v/<id>?plays= — video or audio for a player that reads what the address says (the original when that is enough, else a cached converted copy); /v/<id>/compat forces a re-encoded copy after a player error
         ["v", item] => return playable(s, item, query, false),
         ["v", item, "compat"] => return playable(s, item, query, true),
+        // /v/<id>/from/<seconds>, /v/<id>/compat/from/<seconds> — the pieces of a copy that is being made, from there on, or word that /v/<id> plays by itself (`live`); with still=1 only word of how it goes
+        ["v", item, "from", at] => return part(s, item, query, false, at),
+        ["v", item, "compat", "from", at] => return part(s, item, query, true, at),
         // /v/<id>/keys — when the keyframes of what /v/<id> plays show, in seconds, as JSON; null where the file doesn't say
         ["v", item, "keys"] => match playable(s, item, query, false)? {
             Ok(Found::File { path, .. }) => Ok(bytes(serde_json::to_vec(&crate::core::media::mp4::keyframes(&path)).unwrap_or_default(), "application/json", false)),
@@ -106,8 +129,14 @@ fn bytes_of_picture(body: Vec<u8>) -> Found {
 }
 
 /// The playable file for `/v/<id>`, the conversion it needs, or why there is none.
-fn playable(s: &Session, id: &str, query: &str, compat: bool) -> Result<Result<Found, Conversion>, MediaError> {
-    Ok(media::playable(s, id.parse().unwrap_or(0), &Player::asked(query), compat)?.map(|(path, mime)| Found::File { path, mime, versioned: false }))
+fn playable(s: &Session, id: &str, query: &str, compat: bool) -> Result<Result<Found, ToConvert>, MediaError> {
+    Ok(media::playable(s, id.parse().unwrap_or(0), &Player::asked(query), compat)?.map(|(path, mime)| Found::File { path, mime, versioned: false }).map_err(ToConvert::Whole))
+}
+
+fn part(s: &Session, id: &str, query: &str, compat: bool, at: &str) -> Result<Result<Found, ToConvert>, MediaError> {
+    let at = at.parse().ok().filter(|at: &f64| at.is_finite() && *at >= 0.0).ok_or(MediaError::NotFound)?;
+    let copy = media::to_watch(s, id.parse().unwrap_or(0), &Player::asked(query), compat)?;
+    Ok(copy.map_or_else(|| Ok(Found::part(live::plain())), |c| Err(ToConvert::Part(c, at, query.split('&').any(|q| q == "still=1")))))
 }
 
 /// Extensions the web view draws or plays itself, or that the window's readers and font samples read in ranges; the rest are decoded for it.

@@ -5,6 +5,7 @@ import { saveUi } from '../app/preferences.js'
 import AppIcon from '../shared/AppIcon.vue'
 import { fmtTime, preconnectYoutube, releaseMedia, YT_ORIGIN } from './index.js'
 import { playUrl } from '../platform/fileUrls.js'
+import { openVideo } from './converting.js'
 import { loadWave } from './mediaEngine.js'
 import AudioWaveform from './AudioWaveform.vue'
 
@@ -65,6 +66,7 @@ const RESTART_AFTER_MS = 400
 const src = ref(null)
 // compact video lies over the thumbnail beside it, which is fitted inside a box of another shape, so the bar runs along the picture's edge
 const over = ref(null)
+let opened = null
 let resumeTimer = null
 let timeTimer = null
 let endedTimer = null
@@ -369,8 +371,14 @@ onMounted(async () => {
     startYtHandshake()
     return
   }
-  src.value = playUrl(props.item.id, true)
   frame = requestAnimationFrame(tick)
+  if (isAudio.value) src.value = playUrl(props.item.id, true)
+  else {
+    const got = await openVideo(props.item.id, { glance: true, media: () => el.value, lost: () => (src.value = playUrl(props.item.id, true)) })
+    if (!root.value) return got.stop()
+    opened = got
+    src.value = got.url
+  }
   if (isAudio.value) {
     try {
       wave.value = await loadWave(props.item.id)
@@ -380,6 +388,7 @@ onMounted(async () => {
   }
 })
 onBeforeUnmount(() => {
+  opened?.stop()
   clearTimeout(resumeTimer)
   clearTimeout(timeTimer)
   clearTimeout(endedTimer)

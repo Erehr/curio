@@ -26,7 +26,7 @@ use crate::core::remote::feed::Feed;
 use crate::core::remote::{copies, outbox, pages, snapshot, transfers, uploads};
 use crate::core::session::calls::{self, Answer, Front, Runs};
 use crate::core::session::media::MediaError;
-use crate::core::session::routes::{self, Found};
+use crate::core::session::routes::{self, Found, ToConvert};
 use crate::core::session::Session;
 use crate::core::system::{filesystem, net};
 
@@ -337,11 +337,16 @@ async fn media(State(s): State<Service>, req: Request) -> Response {
     let got = match got {
         Ok(Ok(found)) => Ok(found),
         // the copy of a library elsewhere, which comes back for it (`keeper`)
-        Ok(Err(conversion)) if req.method() == Method::HEAD && soon => match s.conversions.soon(&s.host, conversion).await {
+        Ok(Err(ToConvert::Part(conversion, from, still))) => {
+            s.conversions.follow(&s.host, conversion.clone());
+            // it may wait a moment, which pictures shouldn't
+            s.work(&s.slow, move |_| Found::part(conversion.part(from, still))).await.ok_or(MediaError::NotFound)
+        }
+        Ok(Err(ToConvert::Whole(conversion))) if req.method() == Method::HEAD && soon => match s.conversions.soon(&s.host, conversion).await {
             Some(made) => made.map(Found::converted).map_err(MediaError::Unreadable),
             None => return StatusCode::ACCEPTED.into_response(),
         },
-        Ok(Err(conversion)) => s.conversions.made(&s.host, conversion).await.map(Found::converted).map_err(MediaError::Unreadable),
+        Ok(Err(ToConvert::Whole(conversion))) => s.conversions.made(&s.host, conversion).await.map(Found::converted).map_err(MediaError::Unreadable),
         Err(e) => Err(e),
     };
     let name = match &got {
