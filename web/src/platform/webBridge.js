@@ -339,7 +339,7 @@ const plugin = {
 // ------------------------------------------------------------------ events
 
 const RETRY_MS = 1000
-const RETRY_MOST_MS = 30000
+const RETRY_MOST_MS = 10000
 /** How long the first read waits for the events; without them the page still works. */
 const FOLLOW_FIRST_MS = 3000
 /** How long the connection may be gone before the window says so; a phone waking up or changing networks has it back in less. */
@@ -435,7 +435,7 @@ function stopFollowing() {
 }
 
 /** Tries the connection now rather than when its turn comes. */
-export const reconnect = () => {
+const reconnect = () => {
   tries = 0
   follow()
 }

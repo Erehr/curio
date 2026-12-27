@@ -122,7 +122,7 @@ Keep books, comics, music or pictures on the phone while it can reach the comput
 <figcaption>Keeping a folder offline as original files or previews.</figcaption>
 </figure>
 
-Without the computer the app opens the library from its copy, also right after it was started, and says from when the copy is. Other files show **Not available offline**. Places in books, bookmarks, ratings, tags and other details are sent to the computer once it can be reached again.
+Without the computer the app opens the library from its copy, also right after it was started. A notice says so for a few seconds, and an icon beside the library's name stays until the computer is back. Assets [kept offline](sharing.md#keep-offline) have a cloud icon. Other files show **Not available offline**. Places in books, bookmarks, ratings, tags and other details are sent to the computer once it can be reached again.
 
 On the phone:
 

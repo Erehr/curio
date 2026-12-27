@@ -2716,7 +2716,7 @@
     "kept": {
       "keep": "Keep offline",
       "stop": "Stop keeping offline",
-      "shown": "Offline copy from {date}. Changes to ratings, tags, folders and details are sent once the computer is reachable again.",
+      "shown": "The computer can't be reached. Assets kept offline can still be opened, and edits are sent later.",
       "refused": "{count} offline change wasn't applied. Review it in \"Settings\", under \"Sharing\". | {count} offline changes weren't applied. Review them in \"Settings\", under \"Sharing\".",
       "title": "Keep {count} asset offline? | Keep {count} assets offline?",
       "namedTitle": "Keep \"{name}\" offline?",

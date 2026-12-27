@@ -3,14 +3,13 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import Toast from 'openvue/toast'
 import { useToast } from 'openvue/usetoast'
 import Button from 'openvue/button'
-import { android, onPhone, reconnect } from '../platform/webBridge.js'
 import { S } from './state.js'
 import { closeToast, run } from './notify.js'
 import { errorText, saidText } from '../platform/ipc.js'
 import AppIcon from '../shared/AppIcon.vue'
 import { fmtTime } from '../formats/index.js'
-import { fmtDate } from '../display/listColumns.js'
 import { englishText, t } from '../shared/i18n.js'
+import { awayText } from '../library/offline.js'
 import { cancelUploads, onTheWay, queued } from '../library/uploads.js'
 import { closed, moving } from '../library/phoneStorage.js'
 import { againFailed, allowNetwork, forgetFailed } from '../library/shares.js'
@@ -212,34 +211,31 @@ onMounted(() => watch(() => (props.progress ? carried.value.map((x) => CARRIED_P
   for (const key of [...shown.keys()]) if (key.startsWith(CARRIED_PREFIX) && !keys.includes(key)) showBackground(key, false)
 }, { immediate: true }))
 
-// the computer with the library can't be reached: said until it can, with what is shown instead
+// the computer with the library can't be reached, said once each time it goes: the library switcher keeps an icon until it is back
 const LINK_ID = 'curio-link'
-const linkText = computed(() => (S.copyFrom ? t('library.kept.shown', { date: fmtDate(S.copyFrom) }) : t('library.remote.unreachable')))
-// in the app it lies over what is read, so once a copy is shown it folds to its icon after a while or when an asset is opened, and that is gone until it is closed
-const FOLD_MS = 8000
-const linkFolded = ref(false)
-let folding = null
-function unfoldLink() {
-  linkFolded.value = false
-  clearTimeout(folding)
-  if (android && S.copyFrom) folding = setTimeout(() => (linkFolded.value = true), FOLD_MS)
+// a computer slow to answer as a window opens is often there a moment later
+const LINK_AFTER_MS = 4000
+let telling = null
+function tellLink(gone) {
+  clearTimeout(telling)
+  // one that asks for something waits to be closed
+  if (gone) telling = setTimeout(() => stand(LINK_ID, true, S.copyFrom ? 'info' : 'warn', { closable: true, life: S.linkBarred ? undefined : ERROR_MS }), LINK_AFTER_MS)
+  else stand(LINK_ID, false)
 }
-onBeforeUnmount(() => clearTimeout(folding))
-watch(() => !!S.copyFrom, unfoldLink, { immediate: true })
-watch(() => !!S.viewer, (open) => open && android && S.copyFrom && (linkFolded.value = true))
+onBeforeUnmount(() => clearTimeout(telling))
 // from when the notices are there, as a window may open on a copy
-onMounted(() => watch(() => !onPhone && (S.linkLost || !!S.copyFrom), (gone) => stand(LINK_ID, gone), { immediate: true }))
+onMounted(() => watch(() => !!awayText.value, tellLink, { immediate: true }))
 
 // a library of the phone: Android no longer lets the app see the photos of its locations, or it is on its way to another place
 const CLOSED_ID = 'curio-closed'
 const MOVING_ID = 'curio-moving'
-onMounted(() => watch(closed, (on) => stand(CLOSED_ID, on), { immediate: true }))
+onMounted(() => watch(closed, (on) => stand(CLOSED_ID, on, 'warn', { closable: true }), { immediate: true }))
 watch(moving, (on) => stand(MOVING_ID, on, 'info'))
 
 /** Shows a notice for as long as what it says is so. */
-function stand(id, on, severity = 'warn') {
+function stand(id, on, severity = 'warn', more = { closable: false }) {
   if (on && !shown.has(id)) {
-    const m = { id, group: 'curio', severity, styleClass: `toast ${severity}`, closable: false }
+    const m = { id, group: 'curio', severity, styleClass: `toast ${severity}`, ...more }
     shown.set(id, m)
     toast.add(m)
   } else if (!on && shown.has(id)) {
@@ -351,7 +347,6 @@ function undo(message) {
         </span>
         <button class="toast-action" v-tooltip.top="$t('library.jobs.hide')" :aria-label="$t('library.jobs.hide')" @click="hideBackground(backgroundKind(message))"><AppIcon name="x" :size="15" /></button>
       </template>
-      <button v-else-if="message.id === LINK_ID && linkFolded" class="toast-folded" :class="{ gone: S.viewer }" :aria-label="linkText" @click="unfoldLink"><AppIcon name="plug-connected-x" :size="18" class="toast-state" /></button>
       <template v-else-if="carriedOf(message)">
         <div class="toast-fill" :style="{ width: (carriedOf(message).bytes ? fraction(carriedOf(message).sent, carriedOf(message).bytes) : fraction(carriedOf(message).done, carriedOf(message).total)) * 100 + '%' }" />
         <span class="toast-progress-text" :data-carried="carriedOf(message).id">
@@ -362,10 +357,9 @@ function undo(message) {
         <button v-if="!carriedOf(message).stopping" class="toast-action" v-tooltip.top="$t('library.transfer.stop')" :aria-label="$t('library.transfer.stop')" @click="stopCarrying(carriedOf(message))"><AppIcon name="x" :size="15" /></button>
       </template>
       <template v-else-if="message.id === LINK_ID">
-        <AppIcon name="plug-connected-x" :size="18" class="toast-state" />
-        <span class="text">{{ linkText }}</span>
+        <AppIcon name="plug-connected-x" :size="18" class="toast-state" :class="{ quiet: S.copyFrom }" />
+        <span class="text">{{ awayText }}</span>
         <Button v-if="S.linkBarred" class="toast-button" :label="$t('library.network.access.allow')" severity="secondary" size="small" @click="allowNetwork" />
-        <button class="toast-action" v-tooltip.top="$t('library.remote.retry')" :aria-label="$t('library.remote.retry')" @click="reconnect"><AppIcon name="refresh" :size="15" /></button>
       </template>
       <template v-else-if="message.id === MOVING_ID">
         <AppIcon name="loader-2" :size="18" class="toast-state spinning" />
@@ -395,6 +389,7 @@ function undo(message) {
 .p-toast .toast.error .toast-state { color: var(--danger); }
 .p-toast .p-toast-message.toast.warn { border-color: var(--warning); }
 .p-toast .toast.warn .toast-state { color: var(--warning); }
+.p-toast .toast .toast-state.quiet { color: var(--text-muted); }
 .p-toast .toast .text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .p-toast .toast .toast-fill { position: absolute; left: 0; top: 0; bottom: 0; background: color-mix(in srgb, var(--accent) 34%, transparent); transition: width 0.2s linear; pointer-events: none; }
 /* work of unknown length: a band passing along the bar */
@@ -407,9 +402,6 @@ function undo(message) {
 .p-toast .toast .toast-time { color: var(--text-muted); font-size: 0.92rem; margin-left: auto; }
 .p-toast .toast .toast-action { position: relative; z-index: 1; flex: none; width: round(1.54rem, 1px); height: round(1.54rem, 1px); display: flex; align-items: center; justify-content: center; border: 0; padding: 0; border-radius: calc(4px * var(--r)); background: transparent; color: var(--text-muted); cursor: pointer; transition: background-color var(--anim), color var(--anim); }
 .p-toast .toast .toast-button { position: relative; z-index: 1; flex: none; }
-.p-toast .p-toast-message.toast:has(.toast-folded) { width: fit-content; margin-left: auto; }
-.p-toast .p-toast-message.toast:has(.toast-folded.gone) { display: none; }
-.p-toast .toast .toast-folded { display: flex; margin: calc(-0.42rem * var(--g)) calc(-0.56rem * var(--g)) calc(-0.42rem * var(--g)) calc(-0.84rem * var(--g)); padding: calc(0.56rem * var(--g)); border: 0; background: transparent; cursor: pointer; }
 .p-toast .toast .toast-action:hover { background: var(--hover); color: var(--text); }
 .p-toast .toast .p-toast-close-button { width: round(1.54rem, 1px); height: round(1.54rem, 1px); margin: 0; border-radius: calc(4px * var(--r)); color: var(--text-muted); }
 .p-toast .toast .p-toast-close-button:hover { background: var(--hover); color: var(--text); }

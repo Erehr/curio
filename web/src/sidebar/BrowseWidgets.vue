@@ -7,7 +7,7 @@ import { smartOpen, rootOpen, folderOpen, S } from '../app/state.js'
 import { openPrefs, saveUi } from '../app/preferences.js'
 import { L, cycleLibrary, togglePhoneRail } from '../layout/arrangement.js'
 import { setScope, filterByTag, showView, shownView } from '../library/navigation.js'
-import { keepEntry } from '../library/offline.js'
+import { awayText, keepEntry } from '../library/offline.js'
 import { autoTransferEntry } from '../library/autoTransfer.js'
 import { edit, isFavorite, toggleFavorite, reorderFavorites } from '../library/edits.js'
 import { run, toast } from '../app/notify.js'
@@ -750,6 +750,7 @@ function railClick(e) {
   <button v-else-if="id === 'libswitcher'" id="lib-switch" class="lib-switch" @click="libMenu.toggle($event)">
     <span class="lib-icon" :style="{ background: curLib.color || undefined }"><AppIcon :name="curLib.icon || 'books'" :size="14" /></span>
     <span class="ellipsis">{{ libName }}</span>
+    <AppIcon v-if="awayText" name="plug-connected-x" :size="16" class="lib-away" v-tooltip.bottom="awayText" />
     <AppIcon name="selector" :size="14" class="faint" />
     <AppMenu ref="libMenu" :model="libItems" />
   </button>
@@ -757,6 +758,7 @@ function railClick(e) {
   <button v-else-if="id === 'libcard'" class="lib-card" @click="libMenu.toggle($event)">
     <span class="lib-tile" :style="{ background: curLib.color || undefined }"><AppIcon :name="curLib.icon || 'books'" :size="20" /></span>
     <span class="lib-text"><span class="lib-name ellipsis">{{ libName }}</span><span class="lib-sum ellipsis">{{ $t('sidebar.libCard', { count: S.sidebar.counts?.all ?? 0, n: fmt(S.sidebar.counts?.all ?? 0), size: fmtSize(S.sidebar.counts?.size ?? 0) }) }}</span></span>
+    <AppIcon v-if="awayText" name="plug-connected-x" :size="16" class="lib-away" v-tooltip.bottom="awayText" />
     <AppIcon name="selector" :size="14" class="faint" />
     <AppMenu ref="libMenu" :model="libItems" />
   </button>
@@ -885,6 +887,7 @@ function railClick(e) {
 .lib-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
 .lib-name { font-weight: 600; font-size: 1rem; }
 .lib-sum { font-size: 0.85rem; color: var(--text-faint); }
+.lib-away { flex: none; color: var(--text-muted); }
 .lib-icon { display: inline-flex; align-items: center; justify-content: center; width: round(1.54rem, 1px); height: round(1.54rem, 1px); border-radius: calc(6px * var(--r)); background: var(--accent); color: var(--accent-text); }
 .item { position: relative; display: flex; align-items: center; gap: calc(0.56rem * var(--g)); height: round(2.1rem * var(--row), 1px); padding: 0 calc(0.56rem * var(--g)); border-radius: calc(6px * var(--r)); color: var(--text); cursor: default; font-size: 1rem; }
 .item .ico { color: var(--text-muted); }

@@ -1,5 +1,5 @@
 // What of a library on another computer stays on this device: items, folders and smart folders chosen with Keep offline, and the library's copy (src/core/remote/copies.rs).
-import { markRaw } from 'vue'
+import { computed, markRaw } from 'vue'
 import { S } from '../app/state.js'
 import { toast } from '../app/notify.js'
 import { call, errorText, on } from '../platform/ipc.js'
@@ -10,6 +10,9 @@ import { t } from '../shared/i18n.js'
 export const canKeep = remote && !browser && !onPhone
 
 export const copyOp = (op, args = {}) => call('network_copy', { op, ...args })
+
+/** What is so while the computer with the library can't be reached, with what is shown instead; empty while it can. */
+export const awayText = computed(() => (onPhone ? '' : S.copyFrom ? t('library.kept.shown') : S.linkLost ? t('library.remote.unreachable') : ''))
 
 const none = { items: {}, chosen: [] }
 let kept = none
