@@ -12,7 +12,7 @@ import { saveUi } from '../app/preferences.js'
 import { run, toast } from '../app/notify.js'
 import { localizePlugins } from '../plugins/pluginText.js'
 import { call } from '../platform/ipc.js'
-import { playerCodecs } from '../formats/mediaEngine.js'
+import { playerCodecs } from '../platform/player.js'
 import AppIcon from '../shared/AppIcon.vue'
 import PluginFrame from '../plugins/PluginFrame.vue'
 import { useSettingsData } from './settingsData.js'
@@ -31,8 +31,7 @@ const pluginTab = ref('format')
 const pluginOpen = ref(null)
 // a plugin's settings page is as tall as it says it is
 const settingsHeight = ref({})
-let foundCodecs = null
-const codecs = () => (foundCodecs ??= playerCodecs())
+const codecs = (which) => playerCodecs()[which].map(([, shown]) => shown).join(', ')
 const pluginsOf = (type) => plugins.value.filter((p) => (p.types || []).includes(type))
 // programs plugins use, found by Curio; the list is read when the tab opens, as finding versions runs each program
 const tools = ref([])
@@ -138,8 +137,8 @@ const refused = (p) => (p.enabled && !p.blocked && !p.waitingApproval ? PERMS.fi
         <div v-if="pluginOpen === p.id" class="s-exp-body">
           <div v-if="p.detail" class="s-desc">{{ p.detail }}</div>
           <template v-if="p.id === 'builtin.format.video' || p.id === 'builtin.format.audio'">
-            <div class="s-desc">{{ $t('settings.plugins.more.plays', { codecs: codecs().plays.join(', ') }) }}</div>
-            <div v-if="codecs().not.length" class="s-desc">{{ $t('settings.plugins.more.notPlays', { codecs: codecs().not.join(', ') }) }}</div>
+            <div class="s-desc">{{ $t('settings.plugins.more.plays', { codecs: codecs('plays') }) }}</div>
+            <div v-if="codecs('not')" class="s-desc">{{ $t('settings.plugins.more.notPlays', { codecs: codecs('not') }) }}</div>
           </template>
           <div v-if="p.id === 'builtin.format.video'" class="s-actions">
             <Button :label="$t('settings.plugins.more.ffmpegFolder')" severity="secondary" size="small" @click.stop="pluginOp('ffmpeg-folder', { id: p.id })" />

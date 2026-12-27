@@ -18,6 +18,7 @@ use serde_json::{json, Value};
 use crate::core::api::ApiError;
 use crate::core::db::{CopyFiles, Db, DbResult};
 use crate::core::library::{instance, Openings};
+use crate::core::media::player::Player;
 use crate::core::model::{now_ms, AssetKind, Scope, Sort};
 use crate::core::remote::client::{runtime, Link};
 use crate::core::remote::kept::{self, Chosen, File, Form};
@@ -781,9 +782,11 @@ impl Copying<'_> {
             Form::Original => format!("{base}/o/{}", w.id),
             Form::Preview => format!("{base}/p/{}/{PREVIEW}?v={}", w.id, w.ver),
             _ => {
-                let route = format!("{base}/v/{}", w.id);
+                // what plays here is known once a window says, and a copy nobody needs may take an hour to make
+                let Some(player) = Player::here() else { return Err(ApiError::new("converting", "No window has said yet what plays here")) };
+                let route = format!("{base}/v/{}?{}", w.id, player.query());
                 let tag = |r: &axum::response::Response| r.headers().get(header::ETAG).and_then(|v| v.to_str().ok()).unwrap_or_default().to_string();
-                let played = link.begin(Method::HEAD, &format!("{route}?{SOON}"), None, std::slice::from_ref(&seen)).await?;
+                let played = link.begin(Method::HEAD, &format!("{route}&{SOON}"), None, std::slice::from_ref(&seen)).await?;
                 if played.status() == StatusCode::ACCEPTED {
                     return Err(ApiError::new("converting", "The other computer is converting it"));
                 }

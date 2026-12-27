@@ -1,5 +1,5 @@
 //! Fast ISO BMFF (`mp4`, `m4v`, `mov`, `3gp`) codec sniff from `moov`, avoiding a cold `ffprobe` spawn on common web-playable videos.
-//! The probe is `None` for anything ambiguous (multiple tracks, HEVC, 10-bit profiles, uncommon audio or malformed boxes) so `ffprobe` remains the authority.
+//! The probe is `None` for anything ambiguous (multiple tracks, 10-bit profiles of H.264, uncommon audio or malformed boxes) so `ffprobe` remains the authority.
 
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
@@ -10,7 +10,7 @@ use crate::core::media::Probe;
 const MAX_MOOV_BYTES: u64 = 16 << 20;
 const MAX_TOP_BOXES: usize = 256;
 
-/// Reads only the `moov` box of an MP4/MOV file and returns a `Probe` when every video and audio track is an unambiguous 8-bit web codec.
+/// Reads only the `moov` box of an MP4/MOV file and returns a `Probe` when every video and audio track is of a codec web views read.
 pub(crate) fn quick_probe(path: &Path) -> Option<Probe> {
     let mut f = File::open(path).ok()?;
     let file_len = f.metadata().ok()?.len();
@@ -216,6 +216,15 @@ fn parse_video_entry(fourcc: &[u8; 4], entry: &[u8]) -> Option<(&'static str, &'
                 None
             }
         }
+        b"hvc1" | b"hev1" => {
+            let hvcc = find_box(children, b"hvcC")?;
+            // how colors are stored, 1 for 4:2:0, then the bits of brightness and color beyond eight
+            match (hvcc.get(16)? & 3, hvcc.get(17)? & 7, hvcc.get(18)? & 7) {
+                (1, 0, 0) => Some(("hevc", "yuv420p")),
+                (1, 2, 2) => Some(("hevc", "yuv420p10le")),
+                _ => None,
+            }
+        }
         b"vp09" => {
             let vpcc = find_box(children, b"vpcC")?;
             if vpcc.len() >= 7 && vpcc[4] == 0 && (vpcc[6] >> 4) == 8 {
@@ -252,6 +261,8 @@ fn parse_audio_entry(fourcc: &[u8; 4], entry: &[u8]) -> Option<&'static str> {
         }
         b"Opus" => Some("opus"),
         b"fLaC" => Some("flac"),
+        b"ac-3" => Some("ac3"),
+        b"ec-3" => Some("eac3"),
         _ => None,
     }
 }

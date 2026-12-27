@@ -17,11 +17,10 @@ pub(super) async fn video_frame_op(app: tauri::AppHandle, id: i64, time: f64, op
     tauri::async_runtime::spawn_blocking(move || media::video_frame(&app.state::<AppState>(), id, time, &op)).await.map_err(|e| e.to_string())?
 }
 
-/// What the window found this computer's player can read, by the names `mediaEngine.js` asks about.
+/// What the window found this computer's player can read, by the names in `player.js`.
 #[tauri::command]
 pub(super) fn media_codecs_found(plays: Vec<String>) {
-    crate::core::media::ffmpeg::set_player_codecs(plays);
-    media::clear_playable_cache();
+    crate::core::media::player::Player::new(plays).is_here();
 }
 
 /// Which FFmpeg reads video and sound: its path, none when it isn't found.

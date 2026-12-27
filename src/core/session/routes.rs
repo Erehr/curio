@@ -2,6 +2,7 @@
 
 use std::path::PathBuf;
 
+use crate::core::media::player::Player;
 use crate::core::session::media::{self, Conversion, Full, MediaError};
 use crate::core::session::Session;
 use crate::core::thumbs::raw::RawPreviewMode;
@@ -69,11 +70,11 @@ pub(crate) fn find_ready(s: &Session, path: &str, query: &str, ranged: bool) -> 
         },
         // /o/<id> — the original as it is, to keep
         ["o", item] => media::original(s, id(item)).map(|(path, mime)| Found::File { path, mime: mime.into(), versioned }).ok_or(MediaError::NotFound),
-        // /v/<id> — web-playable video/audio (the original when compatible, else a cached converted copy); /v/<id>/compat forces a re-encoded copy after a player error
-        ["v", item] => return playable(s, item, false),
-        ["v", item, "compat"] => return playable(s, item, true),
+        // /v/<id>?plays= — video or audio for a player that reads what the address says (the original when that is enough, else a cached converted copy); /v/<id>/compat forces a re-encoded copy after a player error
+        ["v", item] => return playable(s, item, query, false),
+        ["v", item, "compat"] => return playable(s, item, query, true),
         // /v/<id>/keys — when the keyframes of what /v/<id> plays show, in seconds, as JSON; null where the file doesn't say
-        ["v", item, "keys"] => match playable(s, item, false)? {
+        ["v", item, "keys"] => match playable(s, item, query, false)? {
             Ok(Found::File { path, .. }) => Ok(bytes(serde_json::to_vec(&crate::core::media::mp4::keyframes(&path)).unwrap_or_default(), "application/json", false)),
             _ => Err(MediaError::NotFound),
         },
@@ -105,8 +106,8 @@ fn bytes_of_picture(body: Vec<u8>) -> Found {
 }
 
 /// The playable file for `/v/<id>`, the conversion it needs, or why there is none.
-fn playable(s: &Session, id: &str, compat: bool) -> Result<Result<Found, Conversion>, MediaError> {
-    Ok(media::playable(s, id.parse().unwrap_or(0), compat)?.map(|(path, mime)| Found::File { path, mime, versioned: false }))
+fn playable(s: &Session, id: &str, query: &str, compat: bool) -> Result<Result<Found, Conversion>, MediaError> {
+    Ok(media::playable(s, id.parse().unwrap_or(0), &Player::asked(query), compat)?.map(|(path, mime)| Found::File { path, mime, versioned: false }))
 }
 
 /// Extensions the web view draws or plays itself, or that the window's readers and font samples read in ranges; the rest are decoded for it.

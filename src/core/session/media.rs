@@ -9,6 +9,9 @@ use parking_lot::Mutex;
 
 use crate::core::library::changes::{Aspect, Changed};
 use crate::core::library::edits;
+use crate::core::media::ffmpeg::Copied;
+use crate::core::media::player::Player;
+use crate::core::media::Probe;
 use crate::core::metadata::models;
 use crate::core::model::*;
 use crate::core::session::{Session, NO_LIBRARY};
@@ -188,14 +191,23 @@ fn playable_plain(s: &Session, id: AssetId) -> Result<(PathBuf, String), MediaEr
     Ok((src.abs, mime_for_ext(&src.ext).to_string()))
 }
 
-/// Whether the player reads a file as it is, by its path and version; asked on every seek, so kept.
-static KNOWN: std::sync::OnceLock<Mutex<std::collections::HashMap<(PathBuf, i64), bool>>> = std::sync::OnceLock::new();
+/// What a file holds, by its path and version; asked on every seek, so kept.
+static KNOWN: std::sync::OnceLock<Mutex<std::collections::HashMap<(PathBuf, i64), Probe>>> = std::sync::OnceLock::new();
 
-/// Forgets what the player was found to read, after it reports its codecs.
-pub(crate) fn clear_playable_cache() {
-    if let Some(known) = KNOWN.get() {
-        known.lock().clear();
+fn what_it_holds(src: &Source) -> Option<Probe> {
+    let known = KNOWN.get_or_init(Default::default);
+    let key = (src.abs.clone(), src.ver);
+    if let Some(p) = known.lock().get(&key) {
+        return Some(p.clone());
     }
+    let fast = matches!(src.ext.as_str(), "mp4" | "m4v" | "mov" | "3gp").then(|| crate::core::media::mp4::quick_probe(&src.abs)).flatten();
+    let p = fast.or_else(|| crate::core::media::ffmpeg::probe(&src.abs).ok())?;
+    let mut g = known.lock();
+    if g.len() >= KNOWN_CAP {
+        g.clear();
+    }
+    g.insert(key, p.clone());
+    Some(p)
 }
 
 /// A copy the player can read that FFmpeg still has to make, which takes from a second to as long as the video.
@@ -204,7 +216,7 @@ pub(crate) struct Conversion {
     src: PathBuf,
     dir: PathBuf,
     key: String,
-    reencode: bool,
+    how: Copied,
 }
 
 impl Conversion {
@@ -215,7 +227,7 @@ impl Conversion {
 
     /// Makes the copy, an MP4, and keeps it.
     pub(crate) fn run(&self, stop: &AtomicBool) -> Result<PathBuf, String> {
-        crate::core::media::ffmpeg::playable_copy(&self.src, &self.dir, &self.key, self.reencode, stop).inspect_err(|why| {
+        crate::core::media::ffmpeg::playable_copy(&self.src, &self.dir, &self.key, self.how, stop).inspect_err(|why| {
             if !stop.load(Ordering::Relaxed) {
                 crate::core::system::logging::warn(&format!("playable copy for item {} failed: {why}", self.item));
             }
@@ -223,9 +235,9 @@ impl Conversion {
     }
 }
 
-/// The file to play for an item: the original when the player can play it, else the copy FFmpeg made, or the conversion that makes it.
+/// The file to play for an item: the original when `player` can play it, else the copy FFmpeg made, or the conversion that makes it.
 /// `compat` forces a re-encoded 8-bit H.264/AAC copy after the player failed to decode what looked playable.
-pub(crate) fn playable(s: &Session, id: AssetId, compat: bool) -> Result<Result<(PathBuf, String), Conversion>, MediaError> {
+pub(crate) fn playable(s: &Session, id: AssetId, player: &Player, compat: bool) -> Result<Result<(PathBuf, String), Conversion>, MediaError> {
     if crate::core::media::engine() != crate::core::media::Engine::Ffmpeg {
         return if compat { Err(MediaError::Unreadable("ffmpeg is not available".to_string())) } else { playable_plain(s, id).map(Ok) };
     }
@@ -240,42 +252,19 @@ pub(crate) fn playable(s: &Session, id: AssetId, compat: bool) -> Result<Result<
     }
     if compat {
         let dir = prev.ok_or(MediaError::NotFound)?.join("video");
-        return Ok(Err(Conversion { item: id, src: src.abs, dir, key: format!("{key_base}_c"), reencode: true }));
+        return Ok(Err(Conversion { item: id, src: src.abs, dir, key: format!("{key_base}_c"), how: Copied::Anew }));
     }
-    let native = {
-        let known = KNOWN.get_or_init(Default::default);
-        let key = (src.abs.clone(), src.ver);
-        let hit = known.lock().get(&key).copied();
-        hit.unwrap_or_else(|| {
-            let fast = matches!(src.ext.as_str(), "mp4" | "m4v" | "mov" | "3gp")
-                .then(|| crate::core::media::mp4::quick_probe(&src.abs))
-                .flatten()
-                .filter(|p| crate::core::media::ffmpeg::natively_playable(&src.ext, p));
-            let n = if fast.is_some() {
-                true
-            } else {
-                let Ok(p) = crate::core::media::ffmpeg::probe(&src.abs) else {
-                    return crate::core::media::ffmpeg::natively_playable(&src.ext, &Default::default());
-                };
-                crate::core::media::ffmpeg::natively_playable(&src.ext, &p)
-            };
-            let mut g = known.lock();
-            if g.len() >= KNOWN_CAP {
-                g.clear();
-            }
-            g.insert(key, n);
-            n
-        })
-    };
-    if native {
+    let holds = what_it_holds(&src);
+    if player.plays(&src.ext, holds.as_ref().unwrap_or(&Probe::default())) {
         return Ok(Ok((src.abs, mime_for_ext(&src.ext).to_string())));
     }
     let dir = prev.ok_or(MediaError::NotFound)?.join("video");
-    let made = dir.join(format!("{key_base}.mp4"));
+    let (key, how) = if holds.is_some_and(|p| player.takes_video(&p)) { (format!("{key_base}_own"), Copied::AsItIs) } else { (key_base, Copied::ForAny) };
+    let made = dir.join(format!("{key}.mp4"));
     if made.exists() {
         return Ok(Ok((made, "video/mp4".to_string())));
     }
-    Ok(Err(Conversion { item: id, src: src.abs, dir, key: key_base, reencode: false }))
+    Ok(Err(Conversion { item: id, src: src.abs, dir, key, how }))
 }
 
 const KNOWN_CAP: usize = 4096;

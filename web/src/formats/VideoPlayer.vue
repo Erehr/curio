@@ -157,7 +157,7 @@ function metadata() {
   if (remote) readKeys()
   const m = el.value
   // only its sound is in a format the web view knows
-  if (m && !m.videoWidth && props.item?.width) toast(cantPlay(props.item.ext), 'error')
+  if (m && !m.videoWidth && props.item?.width) return convert()
   if (!m || !resumeAt.value) return
   if (Number.isFinite(m.duration) && resumeAt.value >= m.duration - END_MARGIN) m.currentTime = 0
   else if (Math.abs(m.currentTime - resumeAt.value) > 1) m.currentTime = resumeAt.value
@@ -165,14 +165,15 @@ function metadata() {
 let retried = false
 function failed() {
   if (!src.value) return
-  // the browser can report a codec as playable (such as HEVC on Windows) and still fail to decode the stream; fall back once to a re-encoded H.264/AAC copy
-  if (!retried && props.item?.id != null && cantDecode(el.value)) {
-    retried = true
-    baseSrc.value = playCompatUrl(props.item.id)
-    src.value = withResume(baseSrc.value, resumeAt.value)
-    return
-  }
-  toast(cantPlay(props.item.ext), 'error')
+  if (cantDecode(el.value)) convert()
+  else toast(cantPlay(props.item.ext), 'error')
+}
+// the browser can report a codec as playable (such as HEVC on Windows) and still fail to decode the stream; fall back once to a re-encoded H.264/AAC copy
+function convert() {
+  if (retried || props.item?.id == null) return void toast(cantPlay(props.item.ext), 'error')
+  retried = true
+  baseSrc.value = playCompatUrl(props.item.id)
+  src.value = withResume(baseSrc.value, resumeAt.value)
 }
 watch(() => props.item?.id, () => {
   retried = false

@@ -176,7 +176,8 @@ pub(super) fn start_media_server(app: &tauri::AppHandle) {
 fn answer_media(app: &tauri::AppHandle, token: &str, req: tiny_http::Request) {
     use std::io::{Read, Seek, SeekFrom};
     let empty = |code: u16| tiny_http::Response::empty(code);
-    let url = req.url().split('?').next().unwrap_or("").trim_matches('/').to_string();
+    let (url, query) = req.url().split_once('?').unwrap_or((req.url(), ""));
+    let (url, query) = (url.trim_matches('/').to_string(), query.to_string());
     let parts: Vec<&str> = url.split('/').collect();
     let (id, compat) = match parts[..] {
         [t, "v", id] if t == token => (id.parse::<i64>().ok(), false),
@@ -189,7 +190,7 @@ fn answer_media(app: &tauri::AppHandle, token: &str, req: tiny_http::Request) {
         return;
     };
     let st = app.state::<AppState>();
-    let found = routes::find(&st, &format!("/v/{id}{}", if compat { "/compat" } else { "" }), "", true);
+    let found = routes::find(&st, &format!("/v/{id}{}", if compat { "/compat" } else { "" }), &query, true);
     let Some((mime, mut file, len)) = found.ok().and_then(|found| {
         let Found::File { path, mime, .. } = found else { return None };
         let file = std::fs::File::open(path).ok()?;

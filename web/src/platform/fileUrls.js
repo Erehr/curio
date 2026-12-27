@@ -1,4 +1,5 @@
 // The addresses the window loads a library's files from, through Curio's thumb protocol: thumbnails, originals, sized previews, media for the player, and text.
+import { playerReads } from './player.js'
 import { remote, remoteMedia } from './webBridge.js'
 // Windows' web view reaches a custom protocol as http://<name>.localhost
 const isWin = navigator.userAgent.includes('Windows')
@@ -20,10 +21,10 @@ export const previewUrl = (id, size, ver, raw = null) => `${BASE}/p/${id}/${size
 let mediaBase = null
 export const setMediaBase = (base) => (mediaBase = base || null)
 /** `glance`: it only plays under the pointer, so this device doesn't keep the whole file (src/core/remote/opened.rs). */
-export const playUrl = (id, glance = false) => `${mediaBase || BASE}/v/${id}${query({ glance: glance && remote ? 1 : null })}`
+export const playUrl = (id, glance = false) => `${mediaBase || BASE}/v/${id}${query({ plays: playerReads(), glance: glance && remote ? 1 : null })}`
 export const playCompatUrl = (id) => `${mediaBase || BASE}/v/${id}/compat${query()}`
 /** The times a video can be shown from without reading what is before them. */
-export const keyframesUrl = (id) => `${mediaBase || BASE}/v/${id}/keys${query()}`
+export const keyframesUrl = (id) => `${mediaBase || BASE}/v/${id}/keys${query({ plays: playerReads() })}`
 /** A text file, or with `start` what a thumbnail of it reads. */
 export const textUrl = (id, ver, start = false) => `${BASE}/x/${id}${start ? '/thumb' : ''}${query({ v: ver })}`
 export const waveUrl = (id) => `${BASE}/w/${id}${query()}`

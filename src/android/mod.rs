@@ -146,6 +146,7 @@ fn run() {
             startup_painted,
             ui_settings_load,
             ui_settings_save,
+            media_codecs_found,
             libraries::library_list,
             libraries::library_order,
             libraries::open_library,
@@ -201,6 +202,11 @@ fn startup() -> Value {
 #[tauri::command]
 fn startup_painted() {
     host::shown().painted();
+}
+
+#[tauri::command]
+fn media_codecs_found(plays: Vec<String>) {
+    crate::core::media::player::Player::new(plays).is_here();
 }
 
 #[tauri::command]

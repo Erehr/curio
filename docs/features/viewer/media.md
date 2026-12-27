@@ -46,13 +46,13 @@ When an audio file (`mp3`, `wav`, `flac`, `ogg`, `oga`, `opus`, `aac`, `m4a`, `a
 
 ## FFmpeg & cache
 
-The viewer plays media directly whenever the WebView supports the container and codecs, including `mp4`, `mov`, `m4v`, `webm`, `ogg`, `mp3`, `flac`, `wav` and `aac` with H.264, VP8, VP9, AV1 or platform-supported H.265.
+The viewer plays media directly whenever the player supports the container and codecs: `mp4`, `mov`, `m4v`, `webm`, `mkv`, `ogg`, `mp3`, `flac`, `wav` and `aac` with H.264, H.265, VP8, VP9 or AV1. H.265, 10-bit video, `mkv` and AC-3 sound depend on the system. Each device says what its own player supports, so a phone or browser plays the original too where it can. **Settings › Plugins › Video** lists what this computer's player supports.
 
-When an unsupported container or codec is opened or hover-played (such as `mkv`, `avi`, `wmv`, `flv`, `ts`, `mpg`, `3gp` or `ogv`), FFmpeg creates a cached MP4 copy once:
+When an unsupported container or codec is opened or hover-played (such as `avi`, `wmv`, `flv`, `ts`, `mpg` or DTS sound), FFmpeg creates a cached MP4 copy once:
 
-- If streams are already WebView-compatible (such as H.264 inside `.mkv`), FFmpeg remuxes them with no quality loss.
-- Otherwise, FFmpeg transcodes to H.264 and AAC using hardware acceleration when available, falling back to `libx264`.
-- HDR video gets the colors of an ordinary screen, in the converted copy and in its thumbnail.
+- If the player supports the video itself (such as H.265 inside `.ts`), FFmpeg remuxes it with no quality loss and converts only the sound where needed. This takes seconds.
+- Otherwise, FFmpeg transcodes to H.264 and AAC using hardware acceleration when available, falling back to `libx264`. A long video can take minutes.
+- HDR video that is transcoded gets the colors of an ordinary screen, as do thumbnails.
 
 Curio searches for FFmpeg in this order:
 
@@ -69,7 +69,7 @@ Verify which FFmpeg binary Curio uses on the **Video** entry in **Settings › P
 
 ## Codecs
 
-- **Windows**: Curio bundles `ffmpeg.exe` and `ffprobe.exe` in `resources/ffmpeg/`, and WebView2 handles native hardware decoding. No extra packages are required.
+- **Windows**: Curio bundles `ffmpeg.exe` and `ffprobe.exe` in `resources/ffmpeg/`, and WebView2 handles native hardware decoding. H.265 plays directly with [HEVC Video Extensions](https://apps.microsoft.com/detail/9nmzlz57r3t7) from the Microsoft Store (paid) and a graphics card that decodes it, and is converted without them.
 - **macOS**: Ad-hoc signed macOS builds (macOS 12 Monterey or later, Apple Silicon and Intel) bundle `ffmpeg` and `ffprobe`, and WebKit handles native playback.
 - **Linux**: Curio uses the system `ffmpeg` package for thumbnails, metadata, waveforms and playable copies, and WebKitGTK uses GStreamer for playback. If a video fails to play, install the distribution's GStreamer plugins (`gst-plugins-good`, `gst-plugins-bad`, `gst-plugins-ugly` and `gst-libav` or hardware VA-API packages).
 - **Browsers on other devices**: The computer or server with the library converts what the browser can't play.

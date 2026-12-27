@@ -15,6 +15,7 @@ use futures_util::{Stream, StreamExt};
 use parking_lot::Mutex;
 use tokio::sync::watch;
 
+use crate::core::media::player::PLAYS;
 use crate::core::remote::client::Link;
 use crate::core::remote::kept::{self, File, Form};
 use crate::core::remote::network::{self, Place};
@@ -45,10 +46,10 @@ pub(crate) fn tidy() {
 /// In the address of a clip that only plays under the pointer (`HoverPlayer.vue`), which is no reason to fetch the whole of it.
 const GLANCE: &str = "glance=1";
 
-/// Names a file by its address, without what changes with each opening of the library.
+/// Names a file by its address, without what changes with each opening of the library or is the same for all this device asks.
 pub(super) fn key(path: &str, query: Option<&str>) -> Option<String> {
     FAMILIES.contains(&path.split('/').next()?).then(|| {
-        let asked: Vec<&str> = query.unwrap_or("").split('&').filter(|q| !q.is_empty() && !q.starts_with("o=") && *q != GLANCE).collect();
+        let asked: Vec<&str> = query.unwrap_or("").split('&').filter(|q| !q.is_empty() && !q.starts_with("o=") && !q.starts_with(PLAYS) && *q != GLANCE).collect();
         if asked.is_empty() { path.to_string() } else { format!("{path}?{}", asked.join("&")) }
     })
 }
