@@ -130,7 +130,8 @@ fn list() -> Value {
             let current = Replica::of(&place).state().map(|s| s.current);
             let chosen = kept::chosen(&place.name()).unwrap_or_default().len();
             let (refused, held) = outbox::undecided(&place);
-            json!({"path": place.folder(), "mode": l.keep().name(), "locations": l.copy_locations, "current": current, "chosen": chosen, "unsent": outbox::waiting(&place), "refused": refused, "held": held, "status": keeper::status(&place)})
+            let status = keeper::status(&place);
+            json!({"path": place.folder(), "mode": l.keep().name(), "locations": l.copy_locations, "current": current, "chosen": chosen, "unsent": outbox::waiting(&place), "refused": refused, "held": held, "settled": status.settled(&place), "status": status})
         })
         .collect();
     let (used, files) = kept::opened();

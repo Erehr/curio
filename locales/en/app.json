@@ -2732,7 +2732,9 @@
       "aboutEverything": "Copies {count} asset to this device, about {size} with the database and thumbnails. | Copies {count} assets to this device, about {size} with the database and thumbnails.",
       "locations": "Include files at the library's locations",
       "locationsHint": "When off, only files stored in the library or placed in its folders are copied.",
-      "started": "Copying files to this device. See the progress in \"Settings\", under \"Sharing\"."
+      "copying": "Copying to this device",
+      "later": "The files are copied once the computer can be reached.",
+      "done": "{count} asset kept offline. | {count} assets kept offline."
     },
     "remote": {
       "howTo": "On that computer, open \"Settings\", then \"Sharing\", choose \"Add device\" and type the code shown there. On a server, run \"curio-server pair\" instead.",

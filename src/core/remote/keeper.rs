@@ -81,6 +81,15 @@ pub(crate) struct Status {
     /// The space the copy takes.
     pub(crate) size: u64,
     pub(crate) at: i64,
+    /// What `ask` held as the last round that ended began.
+    asked: Option<Vec<u8>>,
+}
+
+impl Status {
+    /// Whether nothing is under way, nor asked for since.
+    pub(crate) fn settled(&self, place: &Place) -> bool {
+        self.phase.is_empty() && self.asked == asked(place)
+    }
 }
 
 pub(crate) fn status(place: &Place) -> Status {
@@ -489,6 +498,7 @@ impl Copying<'_> {
             s.phase = String::new();
             s.error = error;
             s.size = size;
+            s.asked = self.asked.clone();
         });
     }
 
@@ -786,7 +796,7 @@ impl Copying<'_> {
             }
         };
         let part = self.replica.tmp().join(format!("{key}.{}.part", w.form.name()));
-        let got = self.fetch_whole(link, &route, &part, &seen).await?;
+        let got = self.fetch_whole(link, &route, &part, &seen, w.form == Form::Original).await?;
         // the date the library knows it by
         let (size, mtime) = match (w.form, version_in(&got.etag)) {
             (Form::Original, Some((size, changed))) => {
@@ -803,7 +813,7 @@ impl Copying<'_> {
     }
 
     /// Fetches what is at `route` into `part`, going on where it stopped as long as the file is still the one it began with.
-    async fn fetch_whole(&self, link: &Link, route: &str, part: &Path, seen: &(HeaderName, String)) -> Result<Got, ApiError> {
+    async fn fetch_whole(&self, link: &Link, route: &str, part: &Path, seen: &(HeaderName, String), counted: bool) -> Result<Got, ApiError> {
         let tag = part.with_extension("tag");
         let mut file = std::fs::OpenOptions::new().create(true).truncate(false).read(true).write(true).open(part).map_err(failed)?;
         let begun = std::fs::read_to_string(&tag).ok().filter(|t| !t.is_empty());
@@ -834,6 +844,8 @@ impl Copying<'_> {
         file.set_len(from).map_err(failed)?;
         file.seek(SeekFrom::Start(from)).map_err(failed)?;
         let (mut bytes, mut synced) = (from, from);
+        let count = |n: u64| self.tell(false, |s| s.bytes += if counted { n } else { 0 });
+        count(from);
         let mut parts = res.into_body().into_data_stream();
         while let Some(some) = link.go_on(&mut parts).await? {
             if self.stopped() {
@@ -845,7 +857,7 @@ impl Copying<'_> {
                 file.sync_data().map_err(failed)?;
                 synced = bytes;
             }
-            self.tell(false, |s| s.bytes += some.len() as u64);
+            count(some.len() as u64);
         }
         // whole, of the length that was said and the one in its version
         let expected = [length.map(|n| from + n), version_in(&etag).map(|(size, _)| size)];

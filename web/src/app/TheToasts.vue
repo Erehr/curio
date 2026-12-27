@@ -9,7 +9,7 @@ import { errorText, saidText } from '../platform/ipc.js'
 import AppIcon from '../shared/AppIcon.vue'
 import { fmtTime } from '../formats/index.js'
 import { englishText, t } from '../shared/i18n.js'
-import { awayText } from '../library/offline.js'
+import { awayText, copying, hideCopying } from '../library/offline.js'
 import { cancelUploads, onTheWay, queued } from '../library/uploads.js'
 import { closed, moving } from '../library/phoneStorage.js'
 import { againFailed, allowNetwork, forgetFailed } from '../library/shares.js'
@@ -90,7 +90,7 @@ const fraction = (done, total) => (total ? Math.min(1, done / total) : 0)
 const clock = ref(Date.now())
 let timer = null
 // the elapsed time ticks only while an import or job is running
-watch(() => !!(importJob.value || dlGroup.value || jobs.value.length || onTheWay.value.files || carried.value.length), (busy) => {
+watch(() => !!(importJob.value || dlGroup.value || jobs.value.length || onTheWay.value.files || carried.value.length || copying.value), (busy) => {
   clearInterval(timer)
   timer = busy ? setInterval(() => (clock.value = Date.now()), 500) : null
   clock.value = Date.now()
@@ -125,7 +125,7 @@ onMounted(() => watch(() => S.toasts.map((x) => x.id), (ids) => {
   }
   const active = new Set(ids.map((id) => 'curio-' + id))
   for (const [key, m] of shown) {
-    if (key === IMPORT_ID || key === DOWNLOADS_ID || key === UPLOADS_ID || key === FAILED_ID || key === LINK_ID || key.startsWith(JOB_PREFIX) || key.startsWith(BACKGROUND_PREFIX) || key.startsWith(CARRIED_PREFIX) || active.has(key)) continue
+    if (key === IMPORT_ID || key === DOWNLOADS_ID || key === UPLOADS_ID || key === FAILED_ID || key === LINK_ID || key === COPYING_ID || key.startsWith(JOB_PREFIX) || key.startsWith(BACKGROUND_PREFIX) || key.startsWith(CARRIED_PREFIX) || active.has(key)) continue
     shown.delete(key)
     toast.remove(m)
   }
@@ -210,6 +210,11 @@ onMounted(() => watch(() => (props.progress ? carried.value.map((x) => CARRIED_P
   for (const key of keys) showBackground(key, true)
   for (const key of [...shown.keys()]) if (key.startsWith(CARRIED_PREFIX) && !keys.includes(key)) showBackground(key, false)
 }, { immediate: true }))
+
+// files of a network library on their way to this device, for its copy
+const COPYING_ID = 'curio-copying'
+const copyCount = ({ done, total, counted }) => (counted ? `${done.toLocaleString()}/${total.toLocaleString()}` : `${fmtSize(done)}/${fmtSize(total)}`)
+onMounted(() => watch(() => props.progress && !!copying.value?.shown, (on) => showBackground(COPYING_ID, on), { immediate: true }))
 
 // the computer with the library can't be reached, said once each time it goes: the library switcher keeps an icon until it is back
 const LINK_ID = 'curio-link'
@@ -355,6 +360,14 @@ function undo(message) {
           <span class="mono toast-time">{{ carriedOf(message).done.toLocaleString() }}/{{ carriedOf(message).total.toLocaleString() }}<template v-if="!carriedOf(message).waiting"> ({{ fmtTime(since(carriedOf(message).at)) }})</template></span>
         </span>
         <button v-if="!carriedOf(message).stopping" class="toast-action" v-tooltip.top="$t('library.transfer.stop')" :aria-label="$t('library.transfer.stop')" @click="stopCarrying(carriedOf(message))"><AppIcon name="x" :size="15" /></button>
+      </template>
+      <template v-else-if="message.id === COPYING_ID && copying">
+        <div class="toast-fill" :class="{ endless: !copying.total }" :style="{ width: fraction(copying.done, copying.total) * 100 + '%' }" />
+        <span class="toast-progress-text">
+          <span class="ellipsis">{{ $t('library.kept.copying') }}</span>
+          <span class="mono toast-time">{{ copying.total ? `${copyCount(copying)} ` : '' }}({{ fmtTime(since(copying.since)) }})</span>
+        </span>
+        <button class="toast-action" v-tooltip.top="$t('library.jobs.hide')" :aria-label="$t('library.jobs.hide')" @click="hideCopying"><AppIcon name="x" :size="15" /></button>
       </template>
       <template v-else-if="message.id === LINK_ID">
         <AppIcon name="plug-connected-x" :size="18" class="toast-state" :class="{ quiet: S.copyFrom }" />
