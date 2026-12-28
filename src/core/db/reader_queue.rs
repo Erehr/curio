@@ -5,7 +5,7 @@ use crate::core::db::ITEMS;
 use crate::core::db::e;
 use crate::core::db::DbResult;
 use crate::core::db::Db;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use rusqlite::types::Value;
 use rusqlite::{params, params_from_iter};
 use crate::core::model::*;
@@ -112,22 +112,16 @@ impl Db {
         if readers.is_empty() {
             return Ok(vec![]);
         }
-        let skip = &skip[..skip.len().min(400)];
+        // left out here and not in the query, where SQLite would go through all of them for every file queued
+        let skip: HashSet<(AssetId, &str)> = skip.iter().map(|(id, r)| (*id, r.as_str())).collect();
         let mut sql = format!("SELECT q.asset_id, q.reader, q.mode FROM meta_queue q JOIN assets a ON a.id = q.asset_id WHERE a.status = 0 AND a.meta_state = 1 AND {ITEMS} AND q.reader IN ({})", vec!["?"; readers.len()].join(", "));
         let mut p: Vec<Value> = readers.iter().map(|r| Value::Text(r.clone())).collect();
-        if !skip.is_empty() {
-            sql += &format!(" AND (q.asset_id, q.reader) NOT IN (VALUES {})", vec!["(?, ?)"; skip.len()].join(", "));
-            for (id, r) in skip {
-                p.push(Value::Integer(*id));
-                p.push(Value::Text(r.clone()));
-            }
-        }
         // in the order thumbnails are made (newest added first, as an import from Eagle dates them): the two reach a file about together, so it is read from disk once
         sql += " ORDER BY a.added_at DESC, q.asset_id DESC LIMIT ?";
-        p.push(Value::Integer(limit as i64));
+        p.push(Value::Integer((limit + skip.len()) as i64));
         let mut st = self.conn.prepare(&sql).map_err(e)?;
         let rows = st.query_map(params_from_iter(p.iter()), |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, crate::core::metadata::readers::Mode::from_db(r.get(2)?)))).map_err(e)?;
-        rows.collect::<Result<Vec<_>, _>>().map_err(e)
+        rows.filter(|row| !matches!(row, Ok((id, r, _)) if skip.contains(&(*id, r.as_str())))).take(limit).collect::<Result<Vec<_>, _>>().map_err(e)
     }
 
     /// What reading a file left: its queue rows for `done` (all of them after a whole read), the errors of the readers that ran, and whether it has been read whole.
