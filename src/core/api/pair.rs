@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 use serde_json::{json, Value};
 
 use super::{known, tokens, ApiError, ApiResult, Host, Perm};
+use crate::core::remote::calling;
 
 /// What a paired extension may do: read, describe, add and organize, never delete files or run anything.
 pub const PERMS: [Perm; 5] = [Perm::LibraryRead, Perm::MetadataRead, Perm::MetadataWrite, Perm::Organize, Perm::FilesWrite];
@@ -66,7 +67,12 @@ pub fn request(host: &dyn Host, gate: &Gate, origin: Option<&str>, body: &str) -
     }
     let Ok(_one) = gate.asking.try_lock() else { return Err(ApiError::new("busy", "Curio is already asking about another extension")) };
     let cfg = host.config();
-    let list: Vec<(String, String)> = known(host, &cfg).into_iter().filter_map(|l| l.id.clone().map(|id| (id, crate::core::library::instance::library_name(&l.path)))).collect();
+    let mut list: Vec<(String, String)> = known(host, &cfg).into_iter().filter_map(|l| l.id.clone().map(|id| (id, crate::core::library::instance::library_name(&l.path)))).collect();
+    for l in calling::choices() {
+        if !list.iter().any(|(id, _)| *id == l.0) {
+            list.push(l);
+        }
+    }
     let args = json!({
         "name": name, "origin": origin, "code": code,
         "perms": PERMS.iter().map(|p| p.name()).collect::<Vec<_>>(),

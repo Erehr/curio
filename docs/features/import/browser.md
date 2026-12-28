@@ -44,7 +44,8 @@ Curio generates a token pinned to the extension's `chrome-extension://` or `moz-
 
 When the capture panel opens (in-page card, browser side panel/sidebar or popup window):
 
-- **Library selector**: Pick any library on Curio's list, whether open in a window, running in the background or closed (Curio opens closed libraries in the background automatically). Each library remembers its last-selected folders and tags.
+- **Library selector**: Pick any library on Curio's list, whether open in a window, running in the background or closed (Curio opens closed libraries in the background automatically). Each library remembers its last-selected folders and tags. The icon is green for a library that can be used and orange for one that can't be reached.
+- **Network libraries**: Listed after this computer's own. The extension sends to Curio on this device, which passes the asset on to the other computer. While that computer is off, the last known folders are shown and saves wait in the browser until it is back. Videos are downloaded by the other computer, which needs the downloader plugin for it. The browser's cookies aren't sent there: with **Send the site's cookies with a download** on, the browser reads the file itself.
 - **Folders**: Filter the folder tree by typing, pick from **Recently used** at the top or choose **All** to file without a folder. Select multiple folders if needed (the first becomes the primary managed directory on disk). Typing a new folder name offers **Create** when the token has `organize`.
 - **Tags**: Uses Curio's tag picker grouping (**Starred**, **Recently used**, **Recommended** words from the title or filename, and tag groups). Click the pin icon to keep chosen tags across later saves.
 - **Presets**: Save frequent library, folder and tag combinations under a named **Preset** in the panel footer for one-click recall.

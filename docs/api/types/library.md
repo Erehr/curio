@@ -12,10 +12,12 @@ An entry on this computer's library list (`library.list`, `library.listChanged`)
 | `name` | `string` | Library name (its `.curio` folder stem). |
 | `icon` | `string \| null` | Custom Tabler icon name, or `null` for default. |
 | `color` | `string \| null` | Custom CSS color, or `null` for default. |
-| `state` | `'window' \| 'background' \| 'closed' \| 'offline'` | `window`: open in a desktop window; `background`: held open by a headless process; `closed`: on disk, opened on demand; `offline`: folder unreachable. |
+| `state` | `'window' \| 'background' \| 'closed' \| 'online' \| 'offline'` | `window`: open in a desktop window; `background`: held open by a headless process; `closed`: on disk, opened on demand; `online`: on another computer that answers; `offline`: folder or computer unreachable. |
 | `default` | `boolean` | `true` for the library targeted when a call specifies no `library`. |
 | `window` | `string \| undefined` | Window label (e.g. `"main"`) when `state === 'window'`. Usable with window-targeted operations. |
 | `path` | `string \| undefined` | Absolute `.curio` folder path. Included **only** when the caller holds `files.read`. |
+| `front` | `boolean \| undefined` | With `network`: whether its window was used last. |
+| `computer` | `{ id: string; name: string } \| undefined` | The computer that keeps a [network library](../connect/http.md#network-libraries), whose `id` is `<computer>.<library>`. |
 
 ```json
 {

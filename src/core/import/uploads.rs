@@ -52,6 +52,9 @@ struct What {
     path: Vec<String>,
     on_clash: OnClash,
     skip_identical: bool,
+    /// Kept once whole for a call that says what becomes of it (`Uploads::take`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    held: bool,
     /// The sizes of a parcel's files (`Handed`), none for a file alone.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     parts: Vec<u64>,
@@ -139,6 +142,8 @@ pub struct Asked {
     on_clash: OnClash,
     #[serde(default)]
     skip_identical: bool,
+    #[serde(default)]
+    held: bool,
     /// The item it is of another library.
     #[serde(default)]
     handed: Option<Handed>,
@@ -449,7 +454,7 @@ impl Upload {
     /// Whether the file is whole and the caller is to have it added; only one caller is told so.
     pub fn take_turn(&self) -> bool {
         let mut live = self.live.lock();
-        if matches!(live.stage, Stage::Receiving) && self.is_whole() {
+        if matches!(live.stage, Stage::Receiving) && !self.what.held && self.is_whole() {
             live.stage = Stage::Adding;
             return true;
         }
@@ -463,7 +468,11 @@ impl Upload {
             // which state of the item this is about
             v["stamp"] = json!(h.parcel.stamp);
         }
+        if self.what.held {
+            v["held"] = json!(true);
+        }
         v["state"] = json!(match &self.live.lock().stage {
+            Stage::Receiving if self.what.held && self.is_whole() => "whole",
             Stage::Receiving => "receiving",
             Stage::Adding => "adding",
             Stage::Added { item, outcome, there } => {
@@ -576,7 +585,7 @@ impl Uploads {
             let lost = if h.moving { parcels::lost_fields(db, &h.parcel, &h.drop_fields) } else { vec![] };
             let placeless = h.into.as_ref().is_some_and(|f| db.folder_by_uid(f).is_ok_and(|f| f.is_none()));
             if let Some(kept) = if placeless { kept("folder", vec![]) } else if lost.is_empty() { None } else { kept("fields", lost) } {
-                let what = What { key: asked.key, name: asked.name, size: asked.size, modified: None, folder: None, path: vec![], on_clash: OnClash::Keep, skip_identical: false, parts: vec![] };
+                let what = What { key: asked.key, name: asked.name, size: asked.size, modified: None, folder: None, path: vec![], on_clash: OnClash::Keep, skip_identical: false, held: false, parts: vec![] };
                 let up = Arc::new(Upload::new(id.clone(), what, None, Stage::Kept(kept)));
                 all.insert(id, up.clone());
                 return Ok(up);
@@ -600,7 +609,7 @@ impl Uploads {
         }
         let path = asked.path.into_iter().filter(|p| !p.trim().is_empty() && p != "." && p != "..").collect();
         let parts = asked.handed.iter().flat_map(|h| &h.parcel.files).map(|c| c.size).collect();
-        let what = What { key: asked.key, name: asked.name, size: asked.size, modified: asked.modified, folder, path, on_clash: asked.on_clash, skip_identical: asked.skip_identical, parts };
+        let what = What { key: asked.key, name: asked.name, size: asked.size, modified: asked.modified, folder, path, on_clash: asked.on_clash, skip_identical: asked.skip_identical, held: asked.held && asked.handed.is_none(), parts };
         if let Some(h) = &asked.handed {
             std::fs::write(description(paths, &id), serde_json::to_vec(h).map_err(std::io::Error::from)?)?;
         }
@@ -650,6 +659,23 @@ impl Uploads {
         }
         drop(writing);
         Ok(up)
+    }
+
+    /// The file of a whole upload that was held for a call, which is the caller's from now on to move or delete.
+    pub fn take(&self, paths: &LibraryPaths, id: &str) -> Result<PathBuf, String> {
+        let gone = || format!("No upload {id}: it was used, or isn't whole");
+        let up = self.find(paths, id).map_err(|_| gone())?;
+        let _writing = up.writing.lock();
+        let mut live = up.live.lock();
+        if !up.what.held || !matches!(live.stage, Stage::Receiving) || !up.is_whole() {
+            return Err(gone());
+        }
+        live.stage = Stage::Cancelled;
+        up.ended.store(now_ms(), Ordering::Relaxed);
+        if let Err(e) = std::fs::remove_file(record(paths, id)) {
+            logging::warn(&format!("the record of an upload stays behind: {e}"));
+        }
+        Ok(part(paths, id, 0))
     }
 
     /// Drops an upload and what came of it. One being added, or added, stays.

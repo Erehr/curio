@@ -40,7 +40,7 @@ When a caller passes `library` (in the JSON body or `?library=`), Curio resolves
 2. **Exact folder path**: Normalizes `/` separators, strips trailing slashes and compares case-insensitively on Windows.
 3. **Unique library name**: Matches the library's display name (folder stem without `.curio`) case-insensitively. If two libraries share the same name, Curio returns HTTP `404` (`unknown_library`: `"Several libraries are called <name>; use the id from library.list"`).
 
-If no library matches, Curio returns HTTP `404` (`unknown_library`). If the token restricts allowed libraries and the match is unlisted, Curio returns HTTP `403` (`not_allowed`).
+If none of this computer's libraries matches, Curio looks among its [network libraries](http.md#network-libraries), which take some operations only. If no library matches, Curio returns HTTP `404` (`unknown_library`). If the token restricts allowed libraries and the match is unlisted, Curio returns HTTP `403` (`not_allowed`).
 
 !!! tip "Prefer the stable ID"
     Store and pass `library.id` in automation scripts and extensions. Use paths or names only for quick interactive calls or libraries whose `id` is still `null`.

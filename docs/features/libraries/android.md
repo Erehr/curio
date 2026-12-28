@@ -174,7 +174,7 @@ Browsers that take extensions on Android, such as Quetta, can use [Send to Curio
 
 Curio then keeps running behind other apps, for which Android shows a notification. If Android still ends it, open Curio again. Some phones have a battery setting that lets an app run without limits.
 
-It saves to the libraries on the phone. The API is the [same as on a computer](../../api/connect/http.md#other-devices), for other programs on the phone too. To save to a computer's library, choose **Share** in the browser, then **Curio**, or let [Auto-Transfer](auto-transfer.md) move new assets there.
+It saves to the libraries on the phone and to the network libraries in the app's list, also when the phone has none of its own. While the computer of one is away, saves wait in the browser. The API is the [same as on a computer](../../api/connect/http.md#other-devices), for other programs on the phone too.
 
 ## In the background
 

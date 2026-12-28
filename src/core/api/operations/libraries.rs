@@ -31,8 +31,15 @@ pub(super) fn app_operations(c: &Ctx, _: Nothing) -> ApiResult {
     Ok(Value::Array(list))
 }
 
-pub(super) fn library_list(c: &Ctx, _: Nothing) -> ApiResult {
-    Ok(crate::core::api::library_list(c.host, c.caller))
+#[derive(Deserialize, JsonSchema)]
+pub(super) struct Listed {
+    /// List the libraries of other computers too, after this computer's own. Calls that add items may name one, and those that read or make what an add refers to: folders, tags and fields.
+    #[serde(default)]
+    network: bool,
+}
+
+pub(super) fn library_list(c: &Ctx, p: Listed) -> ApiResult {
+    Ok(crate::core::api::library_list(c.host, c.caller, p.network))
 }
 
 pub(super) fn library_info(c: &Ctx, _: Nothing) -> ApiResult {

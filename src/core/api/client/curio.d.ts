@@ -16,7 +16,7 @@ declare namespace Curio {
   }
 
   interface CurioError extends Error {
-    /** bad_request, unauthorized, not_allowed, not_found, unknown_operation, unknown_library, library_closed, library_offline, no_window, busy, failed, or network when Curio couldn't be reached. */
+    /** bad_request, unauthorized, not_allowed, not_found, unknown_operation, unknown_library, library_closed, library_offline, unreachable, no_window, busy, failed, or network when Curio couldn't be reached. */
     code: string;
     /** The HTTP status; 0 when Curio couldn't be reached. */
     status: number;
@@ -68,14 +68,18 @@ declare namespace Curio {
     name: string;
     icon: string | null;
     color: string | null;
-    /** window: a window shows it; background: a process without a window holds it; closed: a call opens it in the background; offline: its folder can't be reached. */
-    state: 'window' | 'background' | 'closed' | 'offline';
+    /** window: a window shows it; background: a process without a window holds it; closed: a call opens it in the background; online: another computer has it and answers; offline: its folder or computer can't be reached. */
+    state: 'window' | 'background' | 'closed' | 'online' | 'offline';
     /** Where calls that name no library go. */
     default: boolean;
     /** The id of the window showing it, for window operations. */
     window?: string;
     /** With files.read. */
     path?: string;
+    /** With `network`: whether its window was used last. */
+    front?: boolean;
+    /** The computer a network library is on. Its state is what that computer said last, while it is asked again; library.listChanged tells of a change. */
+    computer?: { id: string; name: string };
   }
 
   /** A window's theme. `tokens` maps each CSS variable's name, without the leading dashes, to its value: colours such as `bg`, `panel`, `surface`, `text` and `accent`, the scales `r` (corners), `round` (the corners of what is otherwise fully round), `g` (spacing) and `row`, and the fonts `ui-font` and `mono-font`. */
@@ -378,7 +382,7 @@ declare namespace Curio {
   interface EventMap {
     /** A window shows another theme, or the same theme changed. `window` and what app.theme answers. Needs library.read. */
     'app.themeChanged': Theme & { window: string };
-    /** The library list changed: a library added, removed, renamed, moved or given another look. `libraries`: the new list, as library.list gives it. Needs library.read. */
+    /** The library list changed: a library added, removed, renamed, moved or given another look, or a library of another computer that can be reached or no longer. `libraries`: the new list, as library.list gives it without parameters. Needs library.read. */
     'library.listChanged': { libraries: Library[] };
     /** A library opened in a window or in the background, or its background process showed its window. `name`, `state` (window or background). Needs library.read. */
     'library.opened': { name: string; state: 'window' | 'background' };
@@ -424,6 +428,11 @@ declare namespace Curio {
     'job.finished': Job;
     /** A window's viewer closed. `window`, `id`: the item it showed last. Needs ui. */
     'viewer.closed': { window: string; id: string };
+  }
+
+  interface LibraryListParams {
+    /** List the libraries of other computers too, after this computer's own. Calls that add items may name one, and those that read or make what an add refers to: folders, tags and fields. */
+    network?: boolean;
   }
 
   interface LibraryInfoParams {
@@ -2267,8 +2276,8 @@ declare namespace Curio {
       forget(): Promise<Done>;
     };
     library: {
-      /** The libraries on this computer's list, with their ids and whether a window has them open. Needs library.read. */
-      list(): Promise<Library[]>;
+      /** The libraries on this computer's list, with their ids and whether a window has them open, and with `network` those of other computers. Needs library.read. */
+      list(params?: LibraryListParams): Promise<Library[]>;
       /** A library's id, name and item counts. Needs library.read. Takes library. */
       info(params?: LibraryInfoParams): Promise<LibraryInfo>;
       /** Open a library in a window of its own; a window that already has it comes forward. Needs library.manage. Names the library with library. */

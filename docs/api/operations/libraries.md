@@ -16,7 +16,9 @@ Lists every library registered on this computer that the caller is allowed to re
 
 **Parameters**
 
-This operation takes no parameters (`{}`).
+| Parameter | Type | Description |
+|---|---|---|
+| `network` | `boolean` | List [network libraries](../connect/http.md#network-libraries) too, after this computer's own, and mark the library whose window was used last with `front`. Defaults to `false`. |
 
 **Returns**
 
@@ -28,10 +30,12 @@ This operation takes no parameters (`{}`).
 | `name` | `string` | Display name derived from the `.curio` library folder name. |
 | `icon` | `string \| null` | Custom Tabler icon name, or `null` if default. |
 | `color` | `string \| null` | Custom CSS color, or `null` if default. |
-| `state` | `'window' \| 'background' \| 'closed' \| 'offline'` | `window`: open in a GUI window; `background`: held by a headless background process; `closed`: on disk and ready to wake on demand; `offline`: folder is currently unreachable. |
-| `default` | `boolean` | `true` for the library that receives requests omitting `library`. |
+| `state` | `'window' \| 'background' \| 'closed' \| 'online' \| 'offline'` | `window`: open in a GUI window; `background`: held by a headless background process; `closed`: on disk and ready to wake on demand; `online`: a network library whose computer answers; `offline`: the folder or computer is currently unreachable. |
+| `default` | `boolean` | `true` for the library that receives requests omitting `library`, never a network library. |
 | `window` | `string` | Present only when `state` is `"window"` and the window has registered its ID; pass to `window`-targeted operations. |
 | `path` | `string` | Present only when the caller has `files.read`. Full path to the `.curio` folder. |
+| `front` | `boolean` | Present only with `network`. `true` for the library, of either kind, whose window was used last. |
+| `computer` | `{ id, name }` | Present only for a network library: the computer that keeps it. |
 
 **Example request**
 

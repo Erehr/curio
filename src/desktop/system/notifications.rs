@@ -10,6 +10,7 @@ use tauri_plugin_notification::{Action, ActionPerformed, ActionType, Notificatio
 
 use crate::core::api;
 use crate::core::import::notices::{self, Kind, Notice};
+use crate::core::remote::network::Place;
 use crate::core::{library::instance, system::logging};
 
 const KEPT: usize = 50;
@@ -154,6 +155,10 @@ fn present(app: &tauri::AppHandle, n: Notice) {
 /// A click on a notice (show) or its button: keep both or retry.
 fn act(app: &tauri::AppHandle, n: &Notice, action: &str) -> Result<(), String> {
     let host = crate::desktop::api_host::AppHost::new(app.clone());
+    // its window comes forward or opens; the items are found there by the person
+    if action == "show" && Place::of(&n.library).is_some() {
+        return api::Host::change_library(&host, api::LibraryChange::Open(n.library.clone())).map(|_| ());
+    }
     let mine = api::Host::library(&host).is_some_and(|l| api::same_path(&l, &n.library));
     if !mine {
         return Err(format!("{} is no longer open here", instance::library_name(&n.library)));

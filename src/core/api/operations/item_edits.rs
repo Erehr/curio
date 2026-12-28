@@ -26,7 +26,8 @@ use crate::core::api::operations::said;
 use crate::core::api::operations::done;
 use crate::core::api::operations::item_reads::OneItem;
 use crate::core::api::operations::uids;
-use crate::core::api::operations::{folder_uids, network_library_named};
+use crate::core::api::operations::folder_uids;
+use crate::core::remote::calling;
 use crate::core::remote::carrier;
 use crate::core::remote::network::Place;
 use crate::core::api::operations::FILE_WAIT;
@@ -556,7 +557,7 @@ pub(super) struct ToLibrary {
 /// Resolve and check the destination library before reading files or packaging a transfer.
 pub(super) fn resolve_transfer_target(c: &Ctx, to: &str) -> Result<PathBuf, ApiError> {
     let target = match library_named(c.host, c.caller, to) {
-        Err(e) if e.code == "unknown_library" => return network_library_named(c.caller, to).unwrap_or(Err(e)),
+        Err(e) if e.code == "unknown_library" => return calling::named(c.caller, to).unwrap_or(Err(e)),
         found => found?,
     };
     if c.host.library().is_some_and(|m| same_path(&m, &target.path)) {

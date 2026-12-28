@@ -12,7 +12,6 @@ use serde_json::{json, Value};
 use crate::core::api::{self, Caller, Host};
 use crate::core::db::Db;
 use crate::core::library::changes::Changed;
-use crate::core::library::instance;
 use crate::core::remote::carrier;
 use crate::core::system::locale;
 
@@ -194,7 +193,7 @@ pub fn words(n: &Notice) -> (String, String, Option<&'static str>) {
             }
             (title, body, None)
         }
-        Kind::Already => (locale::text("notice.already", &[]), instance::library_name(&n.library), (!n.again.is_empty()).then_some("already")),
+        Kind::Already => (locale::text("notice.already", &[]), carrier::named(&n.library).0, (!n.again.is_empty()).then_some("already")),
         Kind::Failed => {
             let title = if n.errors.len() > 1 { locale::text("notice.notAddedCount", &[("count", &n.errors.len().to_string())]) } else { locale::text("notice.notAdded", &[]) };
             (title, n.errors.first().cloned().unwrap_or_default(), (!n.again.is_empty()).then_some("failed"))

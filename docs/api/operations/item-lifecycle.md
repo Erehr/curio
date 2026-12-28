@@ -69,7 +69,7 @@ Create independent duplicate items with their own copied file bytes and identica
 Copy items (and their grouped companions, tags, ratings, notes, matching custom fields, bookmarks, reading positions and saved model views) into another open or closed library. The caller must also be permitted to access the destination library.
 
 !!! note "Network libraries"
-    `to` also takes a network library in this computer's list, which [`library.list`](libraries.md#library-list) leaves out; a caller limited to certain libraries needs its ID among them. The answer comes when everything has arrived. If nothing gets through for a minute, the call fails with `503 busy` and the transfer goes on by itself, so don't repeat it. The source is always a library of this computer.
+    `to` also takes a network library in this computer's list, which [`library.list`](libraries.md#library-list) lists with `network: true`; a caller limited to certain libraries needs its ID among them. The answer comes when everything has arrived. If nothing gets through for a minute, the call fails with `503 busy` and the transfer goes on by itself, so don't repeat it. The source is always a library of this computer.
 
 **Parameters**
 

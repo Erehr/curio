@@ -26,6 +26,7 @@ use serde_json::{json, Value};
 use crate::core::db::Db;
 use crate::core::library::instance::{self, Holder};
 use crate::core::library::Library;
+use crate::core::remote::calling;
 
 pub const API_VERSION: u32 = 1;
 /// The client of scripts, extensions and plugin pages; it holds no secrets and needs no token.
@@ -183,7 +184,7 @@ impl ApiError {
             "unauthorized" => 401,
             "not_allowed" => 403,
             "unknown_operation" | "unknown_library" | "not_found" => 404,
-            "library_closed" | "library_offline" | "no_window" => 409,
+            "library_closed" | "library_offline" | "unreachable" | "no_window" => 409,
             "busy" => 503,
             "too_large" => 413,
             _ => 422,
@@ -676,7 +677,10 @@ pub fn handle(host: &dyn Host, caller: &Caller, op: &str, mut args: Value) -> Ap
     let cfg = host.config();
     let list = known(host, &cfg);
     let target = match (&wanted, caller.kind) {
-        (Some(w), _) => resolve(&list, w)?,
+        (Some(w), _) => match resolve(&list, w) {
+            Err(e) if e.code == "unknown_library" => return calling::call(host, caller, &calling::named(caller, w).unwrap_or(Err(e))?, op, args),
+            found => found?,
+        },
         (None, CallerKind::Window | CallerKind::Plugin) => {
             let mine = host.library().ok_or_else(|| ApiError::new("library_closed", "No library is open in this window"))?;
             list.iter().find(|l| same_path(&l.path, &mine)).cloned().unwrap_or(KnownLibrary { path: mine, ..Default::default() })
@@ -870,13 +874,13 @@ pub fn as_file(v: &Value) -> Option<(PathBuf, String)> {
     Some((PathBuf::from(f["path"].as_str()?), f["type"].as_str().unwrap_or("application/octet-stream").to_string()))
 }
 
-/// `library.list`: every library on the list with the state the API sees it in.
-fn library_list(host: &dyn Host, caller: &Caller) -> Value {
+/// `library.list`: every library on the list with the state the API sees it in. With `network` those of other computers follow, and the one whose window was used last is marked, whichever kind it is.
+fn library_list(host: &dyn Host, caller: &Caller, network: bool) -> Value {
     let cfg = host.config();
     let list = known(host, &cfg);
     let open = holders(host, &list);
     let default = default_library(host, &list, &cfg).map(|l| l.path);
-    let items: Vec<Value> = list
+    let mut items: Vec<Value> = list
         .iter()
         .filter(|l| may_reach(caller, l).is_ok())
         .map(|l| {
@@ -905,5 +909,19 @@ fn library_list(host: &dyn Host, caller: &Caller) -> Value {
             v
         })
         .collect();
+    if network {
+        let there = calling::list(caller);
+        let here = open.iter().filter(|(_, h)| !h.background).map(|(_, h)| (h.focused, h.opened)).max();
+        let mut front = there.iter().filter(|(_, used)| used.is_some() && *used > here).max_by_key(|(_, used)| *used).and_then(|(l, _)| l["id"].as_str().map(String::from));
+        // the app for Android has one window, which holds no library while it shows one of another computer
+        if here.is_none() && !host.windows() {
+            front = calling::last_shown();
+        }
+        items.extend(there.into_iter().map(|(l, _)| l));
+        for l in &mut items {
+            let own_window = front.is_none() && l["default"] == true && l["state"] == "window";
+            l["front"] = json!(own_window || (front.is_some() && l["id"].as_str() == front.as_deref()));
+        }
+    }
     Value::Array(items)
 }

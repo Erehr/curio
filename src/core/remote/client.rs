@@ -757,6 +757,18 @@ impl Link {
         Ok(there)
     }
 
+    /// The same for one who can't wait long: a computer that fell asleep is otherwise noticed late, and one that moved to another network is looked for once more.
+    pub(super) async fn libraries_soon(&self) -> Result<Vec<Shared>, ApiError> {
+        loop {
+            if let Ok(got) = tokio::time::timeout(PATIENCE, self.libraries()).await {
+                return got;
+            }
+            if self.at.lock().take().is_none() {
+                return Err(Unfound::Silent.about(&self.name()));
+            }
+        }
+    }
+
     /// Signs this computer out there.
     pub(crate) async fn leave(&self) -> Result<(), ApiError> {
         self.ask(Method::POST, "/leave", None).await.map(|_| ())

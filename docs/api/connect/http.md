@@ -28,9 +28,21 @@ The API answers only programs on the device it runs on:
 
 - **Android app**: Off until **Settings › API › Enable API** is turned on, and then the app [keeps running](../../features/libraries/android.md#in-the-background). It serves the libraries kept on the phone to browser extensions and other programs there. The phone has no MCP and no plugins, and operations on windows need the app's window.
 - **Server**: `curio-server` has no HTTP API and no MCP for other programs. Run operations with [`curio-server call`](../../features/libraries/server.md#commands), which has every permission.
-- **Network libraries**: Libraries of another computer aren't in [`library.list`](../operations/libraries.md#library-list), and calls can't target them. Only copying and moving between libraries takes one, as [`to`](../operations/item-lifecycle.md#item-copytolibrary). To automate such a library, call the API on the computer that keeps it.
+- **Network libraries**: Take new items through the API of the device that lists them. See [Network libraries](#network-libraries).
 
 Browsers and Curio on [other devices](../../features/libraries/sharing.md) use a separate service on port `41735` with sign-ins of its own. It isn't a public API and changes without notice.
+
+### Network libraries
+
+Curio passes items on to the libraries of other computers in its list, also when it has no library of its own. [`library.list`](../operations/libraries.md#library-list) with `network: true` gives their ids. As `library` these operations take one:
+
+- `item.add.fromUrls`, `item.add.fromBytes` and `item.add.bookmark` add items there. Curio on that computer downloads the addresses, with its own downloader plugins. `cookies` and `cookieJar` are left out, so send a file behind a sign-in with `item.add.fromBytes`.
+- `folder.list`, `folder.recent`, `folder.create`, `tag.list`, `tagGroup.list` and `field.list` show where items can go.
+- `item.getMany`, `item.update`, `item.addTags`, `item.addToFolders` and `item.setThumbnail` complete an item the library had already. Items come without `path`.
+
+Copying and moving between libraries takes one as [`to`](../operations/item-lifecycle.md#item-copytolibrary). Everything else fails with `422 not_available`: call the API on the computer that keeps the library.
+
+While that computer can't be reached, calls fail with `409 unreachable` and add nothing. Try again later with the same `requestId`: an add that went through is answered, not repeated. Both computers need Curio 1.6.0 or later.
 
 ### Host check
 

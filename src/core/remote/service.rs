@@ -52,13 +52,13 @@ pub(super) const OPERATIONS: &[&str] = &[
     "tag.rename", "tag.setColor", "tag.merge", "tag.delete",
     "tagGroup.create", "tagGroup.update", "tagGroup.delete", "tagGroup.addTags", "tagGroup.removeTags",
     "field.define", "field.rescan",
-    "item.add.fromUrls", "item.duplicate", "item.rotateFile",
+    "item.add.fromUrls", "item.add.fromBytes", "item.add.bookmark", "item.duplicate", "item.rotateFile",
     "duplicates.find", "duplicates.resolve", "archive.compare",
     "job.start", "job.update", "job.finish", "job.get", "job.cancel",
 ];
 
 /// Those that wait for a download or for files being read or written, kept apart so they never hold up what a window shows.
-const SLOW: &[&str] = &["item.add.fromUrls", "item.duplicate", "item.rotateFile", "duplicates.resolve", "archive.compare"];
+const SLOW: &[&str] = &["item.add.fromUrls", "item.add.fromBytes", "item.add.bookmark", "item.duplicate", "item.rotateFile", "duplicates.resolve", "archive.compare"];
 
 /// The holder's token, on every request.
 pub(super) const TOKEN: &str = "x-curio-token";

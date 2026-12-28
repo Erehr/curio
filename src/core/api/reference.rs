@@ -18,14 +18,18 @@ interface Library {
   name: string;
   icon: string | null;
   color: string | null;
-  /** window: a window shows it; background: a process without a window holds it; closed: a call opens it in the background; offline: its folder can't be reached. */
-  state: 'window' | 'background' | 'closed' | 'offline';
+  /** window: a window shows it; background: a process without a window holds it; closed: a call opens it in the background; online: another computer has it and answers; offline: its folder or computer can't be reached. */
+  state: 'window' | 'background' | 'closed' | 'online' | 'offline';
   /** Where calls that name no library go. */
   default: boolean;
   /** The id of the window showing it, for window operations. */
   window?: string;
   /** With files.read. */
   path?: string;
+  /** With `network`: whether its window was used last. */
+  front?: boolean;
+  /** The computer a network library is on. Its state is what that computer said last, while it is asked again; library.listChanged tells of a change. */
+  computer?: { id: string; name: string };
 }
 
 /** A window's theme. `tokens` maps each CSS variable's name, without the leading dashes, to its value: colours such as `bg`, `panel`, `surface`, `text` and `accent`, the scales `r` (corners), `round` (the corners of what is otherwise fully round), `g` (spacing) and `row`, and the fonts `ui-font` and `mono-font`. */
@@ -552,7 +556,7 @@ declare namespace Curio {
   }
 
   interface CurioError extends Error {
-    /** bad_request, unauthorized, not_allowed, not_found, unknown_operation, unknown_library, library_closed, library_offline, no_window, busy, failed, or network when Curio couldn't be reached. */
+    /** bad_request, unauthorized, not_allowed, not_found, unknown_operation, unknown_library, library_closed, library_offline, unreachable, no_window, busy, failed, or network when Curio couldn't be reached. */
     code: string;
     /** The HTTP status; 0 when Curio couldn't be reached. */
     status: number;

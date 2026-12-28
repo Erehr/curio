@@ -27,7 +27,7 @@ use crate::core::session::routes::is_active;
 /// What a page may call there besides `OPERATIONS`: what its plugin keeps, the bytes of items, the sites it may read, and the window that shows it.
 const PAGE_OPERATIONS: &[&str] = &[
     "app.info", "app.operations", "library.info", "library.grouping", "field.failures", "job.list", "net.request",
-    "item.thumbnail", "item.file", "item.previewUrl", "item.fileUrl", "item.writeUrl", "item.add.fromBytes", "item.add.bookmark",
+    "item.thumbnail", "item.file", "item.previewUrl", "item.fileUrl", "item.writeUrl",
     "archive.entry", "archive.entryUrl", "archive.create",
     "plugin.state.get", "plugin.state.set", "plugin.itemState.get", "plugin.itemState.getMany", "plugin.itemState.set", "plugin.cache.list", "plugin.cache.get", "plugin.cache.set", "plugin.cache.clear", "plugin.data.list", "plugin.data.get", "plugin.data.set", "plugin.data.fileUrl", "plugin.data.writeUrl", "plugin.data.clear", "plugin.settings.get", "plugin.settings.set", "plugin.log",
     "selection.get", "selection.set", "selection.menu", "view.get", "view.cards", "view.show", "view.setSearch", "view.setSample", "view.setDisplay", "view.setFilters", "view.showWith", "view.showItems",
@@ -36,7 +36,7 @@ const PAGE_OPERATIONS: &[&str] = &[
 ];
 
 /// Those that wait for a site or for files being read or written.
-const PAGE_SLOW: &[&str] = &["net.request", "item.file", "item.add.fromBytes", "archive.entry", "archive.create", "plugin.cache.get", "plugin.cache.set", "plugin.cache.clear", "plugin.data.get", "plugin.data.set", "plugin.data.clear"];
+const PAGE_SLOW: &[&str] = &["net.request", "item.file", "archive.entry", "archive.create", "plugin.cache.get", "plugin.cache.set", "plugin.cache.clear", "plugin.data.get", "plugin.data.set", "plugin.data.clear"];
 
 /// Where the device reaches the plugins' pages of this library, without the plugin and a slash at the end; the router says so with every file asked for.
 pub(super) const BASE: HeaderName = HeaderName::from_static("x-curio-pages");

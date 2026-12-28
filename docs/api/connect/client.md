@@ -122,7 +122,7 @@ Every failed call rejects with an instance of `Curio.Error` (`name === 'CurioErr
 
 | Property | Type | Description |
 |---|---|---|
-| `code` | `string` | Machine-readable error code: `bad_request`, `unauthorized`, `not_allowed`, `not_found`, `unknown_operation`, `unknown_library`, `library_closed`, `library_offline`, `no_window`, `too_large`, `busy`, `failed` or `network`. |
+| `code` | `string` | Machine-readable error code: `bad_request`, `unauthorized`, `not_allowed`, `not_found`, `unknown_operation`, `unknown_library`, `library_closed`, `library_offline`, `unreachable`, `not_available`, `version`, `no_window`, `too_large`, `busy`, `failed` or `network`. |
 | `status` | `number` | HTTP status code (`0` for network failures or plugin bridge calls). |
 | `message` | `string` | Human-readable explanation. |
 

@@ -19,7 +19,6 @@ mod tags;
 mod windows;
 
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use base64::Engine;
@@ -28,12 +27,11 @@ use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use crate::core::api::{read, same_path, with_library, ApiError, ApiResult, Caller, CallerKind, Ctx, KnownLibrary, Op, OpKind, Perm, Target};
+use crate::core::api::{read, with_library, ApiError, ApiResult, CallerKind, Ctx, KnownLibrary, Op, OpKind, Perm, Target};
 use crate::core::db::{Db, DbResult};
 use crate::core::library::instance;
 use crate::core::library::{writer::reply_within, changes::Changed, Ctx as LibCtx};
 use crate::core::model::*;
-use crate::core::remote::network::{self, Place};
 use crate::core::said::Said;
 use crate::core::api::operations::windows::clipboard_copy_files;
 use crate::core::api::operations::windows::clipboard_write_text;
@@ -323,7 +321,7 @@ pub(super) fn all() -> Vec<Op> {
         op("app.info", LibraryRead, R, "Curio's version, the API version, the display language, and the system it runs on: `platform` as `windows`, `linux` or `macos`, `arch` as `x86_64` or `aarch64`", app_info).app().returns("{ name: string; version: string; apiVersion: number; platform: 'windows' | 'linux' | 'macos'; arch: string; language: string }"),
         op("app.operations", LibraryRead, R, "The operations this caller may use, with their parameters", app_operations).app().returns("Operation[]"),
         op("token.forget", LibraryRead, Wr, "Delete the token this call was made with, as a client does when it disconnects; it works for nothing after this answer", token_forget).app().callers(&[CallerKind::Web]).returns("Done"),
-        op("library.list", LibraryRead, R, "The libraries on this computer's list, with their ids and whether a window has them open", library_list).app().returns("Library[]"),
+        op("library.list", LibraryRead, R, "The libraries on this computer's list, with their ids and whether a window has them open, and with `network` those of other computers", library_list).app().returns("Library[]"),
         op("library.info", LibraryRead, R, "A library's id, name and item counts", library_info).returns("LibraryInfo"),
         op("library.open", LibraryManage, Wr, "Open a library in a window of its own; a window that already has it comes forward", library_open).entry().returns("Done"),
         op("library.create", LibraryManage, Wr, "Make a new library and add it to the list", library_create).app().returns("{ success: true; id: string; name: string; path?: string }"),
@@ -654,20 +652,6 @@ fn either(id: Option<ItemRef>, ids: Option<Vec<ItemRef>>) -> Result<Vec<ItemRef>
     }
 }
 
-/// A library of another computer that is in this one's list, by its id, folder or name.
-fn network_library_named(caller: &Caller, wanted: &str) -> Option<Result<PathBuf, ApiError>> {
-    let n = network::load();
-    let all: Vec<(PathBuf, &str, &str)> = n.computers.iter().flat_map(|c| c.libraries.iter().filter(|l| !l.hidden).map(|l| (Place::new(&c.id, &l.id).folder(), l.id.as_str(), l.name.as_str()))).collect();
-    let exact: Vec<_> = all.iter().filter(|(path, id, _)| *id == wanted || same_path(path, Path::new(wanted))).collect();
-    let found = if exact.is_empty() { all.iter().filter(|l| l.2.to_lowercase() == wanted.to_lowercase()).collect() } else { exact };
-    match found.as_slice() {
-        [] => None,
-        [(path, id, name)] if caller.libraries.is_empty() || caller.libraries.iter().any(|l| l == id) => Some(Ok(path.clone())).filter(|_| !name.is_empty()),
-        [(_, _, name)] => Some(Err(ApiError::new("not_allowed", format!("{} may not use the library {name}", caller.name)))),
-        _ => Some(Err(ApiError::new("unknown_library", format!("Several libraries are called {wanted}; use its id")))),
-    }
-}
-
 fn folder_uids(db: &Db, ids: &[i64]) -> DbResult<Vec<String>> {
     let mut st = db.conn.prepare_cached("SELECT uid_text(uid) FROM folders WHERE id = ?").map_err(|e| e.to_string())?;
     ids.iter().map(|id| st.query_row([id], |r| r.get(0)).map_err(|e| e.to_string())).collect()
@@ -767,7 +751,7 @@ fn to_json<T: serde::Serialize>(v: T) -> ApiResult {
     serde_json::to_value(v).map(camel).map_err(|e| ApiError::new("failed", e.to_string()))
 }
 
-fn base64_bytes(data: &str) -> Result<Vec<u8>, ApiError> {
+pub(crate) fn base64_bytes(data: &str) -> Result<Vec<u8>, ApiError> {
     // a data: address carries the bytes after its comma
     let b64 = data.split_once(";base64,").map_or(data, |(_, b)| b);
     base64::engine::general_purpose::STANDARD.decode(b64.trim()).map_err(|e| bad(format!("`data` isn't base64: {e}")))

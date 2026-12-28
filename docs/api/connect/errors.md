@@ -25,9 +25,12 @@ When an HTTP API call fails, Curio returns a JSON body with `Content-Type: appli
 | `unknown_library` | `404` | No library matches `library`, or multiple libraries share the same name (pass the library UUID or path instead). |
 | `library_closed` | `409` | Target library is closed and could not be opened for the request, or another library took its place in the window or process before the request was done. |
 | `library_offline` | `409` | Target library folder is unreachable on disk (such as an unplugged drive or missing path). |
+| `unreachable` | `409` | The computer that keeps the [network library](http.md#network-libraries) can't be reached. |
 | `no_window` | `409` | Window-targeted operation called when no matching Curio window is open (for example, only a background holder is running). |
 | `too_large` | `413` | `POST /api/v1/upload` exceeded 2 GiB or left less than 512 MiB free on the data drive. |
 | `busy` | `503` | Transient contention: over 8 calls at once, over 16 open SSE streams, pairing already active, modal prompt open, window timeout or router handover. See [State & busy](#state-busy). |
+| `not_available` | `422` | The operation doesn't work on a [network library](http.md#network-libraries). |
+| `version` | `422` | The computer that keeps the network library runs another version of Curio, which has to be updated first. |
 | `failed` | `422` | Runtime I/O, SQLite, FFmpeg, download or operation failure. |
 | `network` *(client-only)* | `0` | `curio.js` could not reach Curio at `127.0.0.1:<port>` (Curio is closed or the API is disabled). |
 

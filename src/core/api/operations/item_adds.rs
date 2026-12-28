@@ -856,16 +856,21 @@ fn add_bytes_once(c: &Ctx, p: BytesParams, dup: edits::OnDuplicate, req: Option<
     let data = match (p.data, p.upload) {
         (Some(d), None) => d,
         (None, Some(id)) => {
-            crate::core::api::upload::check(&id, c.caller.token.as_deref())?;
+            // another device sent it to the library itself
+            let from_device = c.caller.elsewhere();
+            if !from_device {
+                crate::core::api::upload::check(&id, c.caller.token.as_deref())?;
+            }
             let (dir, token) = (crate::core::api::upload::spool(&c.host.data_dir()), c.caller.token.clone());
             // claimed in the job, after the folders were found, so a call refused before it never spends the upload
-            return import_job(c, FILE_WAIT, p.place, req, move |db, _, lp, style, folder| {
+            return import_job(c, FILE_WAIT, p.place, req, move |db, ctx, lp, style, folder| {
                 // it was taken before this add was cut short
                 let before = moved_before(db);
                 if !before.is_empty() {
                     return Made { items: before, ..Default::default() };
                 }
-                let file = match crate::core::api::upload::claim(&dir, &id, token.as_deref()) {
+                let taken = if from_device { ctx.uploads.take(lp, &id) } else { crate::core::api::upload::claim(&dir, &id, token.as_deref()) };
+                let file = match taken {
                     Ok(f) => f,
                     Err(e) => return Made { errors: vec![e], ..Default::default() },
                 };

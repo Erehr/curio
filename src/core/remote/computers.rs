@@ -28,7 +28,7 @@ pub(crate) async fn ask<T: Send + 'static>(work: impl std::future::Future<Output
 pub(crate) type Problems = Vec<(String, Option<ApiError>)>;
 
 /// Keeps what a computer says it shares, with what was chosen for its libraries here. Answers whether the list changed.
-fn keep(computer: &str, there: Vec<Shared>) -> Result<bool, String> {
+pub(super) fn keep(computer: &str, there: Vec<Shared>) -> Result<bool, String> {
     network::change(|n| Ok(n.computers.iter_mut().find(|c| c.id == computer).is_some_and(|c| c.shares(there))))
 }
 

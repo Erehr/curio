@@ -14,11 +14,12 @@ use serde_json::{json, Value};
 use super::{holders, known, library_list, may_reach, resolve, ApiError, Caller, Host, Perm};
 use crate::core::library::{changes::Changed, LibEvent, changes::Parts};
 use crate::core::model::{now_ms, AssetId};
+use crate::core::remote::calling;
 
 /// Every event, the permission a caller needs to receive it, what it says, and its data as a TypeScript type (see `reference::TYPES`).
 pub const EVENTS: &[(&str, Perm, &str, &str)] = &[
     ("app.themeChanged", Perm::LibraryRead, "A window shows another theme, or the same theme changed. `window` and what app.theme answers.", "Theme & { window: string }"),
-    ("library.listChanged", Perm::LibraryRead, "The library list changed: a library added, removed, renamed, moved or given another look. `libraries`: the new list, as library.list gives it.", "{ libraries: Library[] }"),
+    ("library.listChanged", Perm::LibraryRead, "The library list changed: a library added, removed, renamed, moved or given another look, or a library of another computer that can be reached or no longer. `libraries`: the new list, as library.list gives it without parameters.", "{ libraries: Library[] }"),
     ("library.opened", Perm::LibraryRead, "A library opened in a window or in the background, or its background process showed its window. `name`, `state` (window or background).", "{ name: string; state: 'window' | 'background' }"),
     ("library.closed", Perm::LibraryRead, "No process holds the library any more. `name`.", "{ name: string }"),
     ("items.added", Perm::MetadataRead, "New items, at most 1,000 to an event. `ids`, `how`: window, api, autoImport, scan, duplicate or restore; `requestId` of the API add that made them, where it had one.", "{ ids: string[]; how: 'window' | 'api' | 'autoImport' | 'scan' | 'duplicate' | 'restore'; requestId?: string }"),
@@ -391,7 +392,7 @@ impl Subscription {
         }
         let mut data = e.data.clone();
         if e.name == "library.listChanged" {
-            data = json!({"libraries": library_list(host, &self.caller)});
+            data = json!({"libraries": library_list(host, &self.caller, false)});
         }
         if !self.ids.is_empty() && e.name.starts_with("items.") {
             let ids: Vec<Value> = data["ids"].as_array().into_iter().flatten().filter(|i| i.as_str().is_some_and(|i| self.ids.contains(i))).cloned().collect();
@@ -490,7 +491,7 @@ impl Gather {
         while !self.stopped() {
             let cfg = self.host.config();
             let list = known(self.host.as_ref(), &cfg);
-            let sig = serde_json::to_string(&list.iter().map(|l| json!([l.path, l.id, l.icon, l.color])).collect::<Vec<_>>()).unwrap_or_default();
+            let sig = serde_json::to_string(&list.iter().map(|l| json!([l.path, l.id, l.icon, l.color])).collect::<Vec<_>>()).unwrap_or_default() + &calling::signature();
             if list_was.as_ref().is_some_and(|w| *w != sig) {
                 self.all.publish("library.listChanged", None, json!({}));
             }
