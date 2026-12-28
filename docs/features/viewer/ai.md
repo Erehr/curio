@@ -1,18 +1,22 @@
 # AI metadata
 
-Curio's optional **AI generation** plugin (`curio.ai-generated`) extracts prompts, checkpoints, LoRAs with per-LoRA strengths, samplers, seeds and workflow parameters from AI-generated pictures. It also organizes local model weight files alongside their preview covers and metadata sidecars.
+Curio's optional **AI generation** plugin (`curio.ai-generated`) extracts prompts, checkpoints, LoRAs with per-LoRA strengths, samplers, seeds and workflow parameters from AI-generated pictures and videos. It also organizes local model weight files alongside their preview covers and metadata sidecars.
 
 ## Install
 
 1. Download the `curio-ai-generated` ZIP file from the [latest release of the official plugins](https://github.com/Erehr/curio-plugins/releases/latest).
 2. Open **Settings › Plugins**, click **Add plugin › From ZIP file** and select the file.
-3. Run a rescan from **Settings › Fields** or **Settings › Plugins** to extract metadata from existing images and model weights.
+3. Run a rescan from **Settings › Fields** or **Settings › Plugins** to extract metadata from existing images, videos and model weights.
 
-The plugin activates with two background extractors, two Inspector widgets, three **Filter bar** presets (**AI-generated**, **AI models** and **≤ 12 steps**) and two **Sort by** options (**Steps** and **CFG**).
+The plugin activates with three background extractors, two Inspector widgets, three **Filter bar** presets (**AI-generated**, **AI models** and **≤ 12 steps**) and two **Sort by** options (**Steps** and **CFG**).
 
 ## Parameters
 
-Curio reads embedded PNG text chunks, EXIF UserComment and WebP or JPEG metadata (from Automatic1111, ComfyUI, Forge, Fooocus, SwarmUI, NovelAI, InvokeAI and similar tools). Supported extensions are `.png`, `.jpg`, `.jpeg`, `.jfif`, `.tif`, `.tiff`, `.webp`, `.heic`, `.heif`, `.avif`, `.dng`, `.nef`, `.cr2` and `.arw`:
+Curio reads embedded PNG text chunks, EXIF UserComment and WebP or JPEG metadata (from Automatic1111, ComfyUI, Forge, Fooocus, SwarmUI, NovelAI, InvokeAI and similar tools). Supported extensions are `.png`, `.jpg`, `.jpeg`, `.jfif`, `.tif`, `.tiff`, `.webp`, `.heic`, `.heif`, `.avif`, `.dng`, `.nef`, `.cr2` and `.arw`.
+
+From videos it reads the workflow that ComfyUI's **Save Video** and **Save WEBM** nodes and Video Helper Suite's **Video Combine** save in the file, without FFmpeg. Supported extensions are `.mp4`, `.m4v`, `.mov`, `.webm` and `.mkv`.
+
+Both fill the same fields:
 
 | Field | Type | Notes |
 |---|---|---|
