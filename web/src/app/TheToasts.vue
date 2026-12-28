@@ -302,7 +302,8 @@ function undo(message) {
 </script>
 
 <template>
-  <Toast class="app-toasts" group="curio" position="bottom-right" :baseZIndex="2000" @close="done" @lifeEnd="done">
+  <!-- without the attribute the first notice would take the keyboard focus -->
+  <Toast class="app-toasts" group="curio" position="bottom-right" :baseZIndex="2000" :closeButtonProps="{ autofocus: null }" @close="done" @lifeEnd="done">
     <template #message="{ message }">
       <template v-if="message.id === IMPORT_ID && importJob">
         <div class="toast-fill" :class="{ endless: !importJob.total }" :style="{ width: fraction(importJob.done, importJob.total) * 100 + '%' }" />
