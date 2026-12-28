@@ -92,7 +92,7 @@ export class Comic extends PagesReading {
       const ext = name.includes('.') ? name.slice(name.lastIndexOf('.')) : ''
       try {
         const data = await toDataUrl(await this.curio.archive.entry({ id: archive.id, name }))
-        const r = await this.curio.item.add.fromBytes({ data, name: `${stem} ${String(p + 1).padStart(digits, '0')}${ext}`, folders })
+        const r = await this.curio.item.add.fromBytes({ data, name: `${stem} ${String(p + 1).padStart(digits, '0')}${ext}`, folders, onDuplicate: 'skip' })
         // a picture already in the library isn't added twice
         if (r.ids?.length) added++
         else had++
