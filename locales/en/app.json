@@ -388,7 +388,6 @@
       }
     },
     "autoImport": {
-      "serviceTitle": "Auto-import service",
       "foldersTitle": "Watched folders",
       "empty": "No watched folders yet.",
       "errorTag": "Error",
@@ -527,7 +526,6 @@
         "choose": "Choose",
         "allTypes": "All types"
       },
-      "enabled": "Enabled",
       "addFolder": "Add folder",
       "waiting": "Waiting for permission",
       "paused": "Paused until allowed on this computer.",

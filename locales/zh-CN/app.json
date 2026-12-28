@@ -388,7 +388,6 @@
       }
     },
     "autoImport": {
-      "serviceTitle": "自动导入服务",
       "foldersTitle": "监视的文件夹",
       "empty": "还没有设置要监视的文件夹。",
       "errorTag": "错误",
@@ -524,7 +523,6 @@
         "choose": "选择",
         "allTypes": "所有类型"
       },
-      "enabled": "已启用",
       "addFolder": "添加文件夹",
       "waiting": "正在等待许可",
       "paused": "已暂停，需在此电脑上授权后继续。",

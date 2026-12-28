@@ -119,7 +119,12 @@ calls! {
 }
 
 fn watched(s: &Session) -> R<Value> {
-    let (cfg, paths) = s.with_lib(|l| Ok((l.settings().auto_import, l.paths().clone())))?;
+    let (mut cfg, paths) = s.with_lib(|l| Ok((l.settings().auto_import, l.paths().clone())))?;
+    // the window has no switch for all of them, so where they are off together each shows as off
+    if !cfg.enabled {
+        cfg.enabled = true;
+        cfg.watches.iter_mut().for_each(|w| w.enabled = false);
+    }
     let approved = auto_import::load_approvals();
     let watches: Vec<Value> = s.read(|db| Ok(cfg.watches.iter().map(|w| {
         let offline = auto_import::watch_offline(w);

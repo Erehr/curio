@@ -53,7 +53,7 @@ const snapshot = () => JSON.stringify(cfg.value)
 onMounted(async () => {
   const r = await call('auto_import_get').catch((e) => {
     toast(errorText(e), 'error')
-    return { config: { enabled: false, watches: [] }, watches: [] }
+    return { config: { watches: [] }, watches: [] }
   })
   if (!alive) return
   cfg.value = r.config
@@ -203,23 +203,10 @@ function ruleSummary(r) {
   return acts.length ? `${condText} → ${acts.join(', ')}` : condText
 }
 const ruleTitle = (r, i) => r.name || t('settings.autoImport.rule.untitled', { n: i + 1 })
-const allOn = computed({ get: () => !!cfg.value?.enabled, set: (v) => (cfg.value.enabled = v) })
 </script>
 
 <template>
   <template v-if="cfg">
-    <section class="s-section">
-      <div class="s-section-head"><span class="s-section-title">{{ $t('settings.autoImport.serviceTitle') }}</span></div>
-      <div class="s-card">
-        <div class="s-row">
-          <div class="s-meta"><span class="s-label">{{ $t('settings.autoImport.enabled') }}</span></div>
-          <div class="s-ctrl">
-            <ToggleSwitch v-model="allOn" :aria-label="$t('settings.autoImport.enabled')" />
-          </div>
-        </div>
-      </div>
-    </section>
-
     <section class="s-section">
       <div class="s-section-head">
         <span class="s-section-title">{{ $t('settings.autoImport.foldersTitle') }} <Tag v-if="cfg.watches.length" severity="secondary" :value="String(cfg.watches.length)" /></span>
@@ -230,7 +217,7 @@ const allOn = computed({ get: () => !!cfg.value?.enabled, set: (v) => (cfg.value
 
       <div v-if="!cfg.watches.length" class="s-card s-empty">{{ $t('settings.autoImport.empty') }}</div>
       <div v-else class="s-exp-list">
-        <div v-for="w in cfg.watches" :key="w.id" class="s-exp-item" :class="{ open: open[w.id], off: !w.enabled || !cfg.enabled }">
+        <div v-for="w in cfg.watches" :key="w.id" class="s-exp-item" :class="{ open: open[w.id], off: !w.enabled }">
           <div class="s-exp-head" @click="open[w.id] = !open[w.id]">
             <AppIcon name="chevron-right" :size="15" class="s-exp-chev" />
             <AppIcon name="folder-open" :size="18" class="watch-ico" />

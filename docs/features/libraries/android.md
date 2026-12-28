@@ -70,7 +70,7 @@ Curio picks up photos taken, edited, renamed, moved or deleted in other apps whi
 
 ### Import new files automatically
 
-**Settings › Auto-Import** brings new files from folders on the phone into the library, such as Downloads or the folder another app saves its pictures in. Choose **Add folder**, set what happens to the files, then switch the folder and **Auto-import service** on. It needs access to all files and has the same [options and rules](../import/auto.md) as on a computer.
+**Settings › Auto-Import** brings new files from folders on the phone into the library, such as Downloads or the folder another app saves its pictures in. Choose **Add folder**, set what happens to the files, then switch the folder on. It needs access to all files and has the same [options and rules](../import/auto.md) as on a computer.
 
 Curio checks the folders while the app is [open or kept running](#in-the-background). **Move into library** takes the files out of their folder, so galleries and other apps no longer show them. To keep photos where they are, add the folder as a location instead.
 

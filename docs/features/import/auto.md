@@ -9,10 +9,9 @@
 
 ## Watched folders
 
-1. Open **Settings › Auto-Import** and turn on **Auto-import service**.
-2. Click **Add folder** and choose the directory on disk.
-3. Give the folder a **Name**, choose its **Action** (**Move into library**, **Copy, move originals to `.imported`**, or **Copy, move originals to Recycle Bin**), and add any **Options** to override (**Destination**, **Tags**, **Subfolders**, **File types**, **Ignore**, **Schedule** or **Import delay**).
-4. Add optional **Rules**, then switch the watched folder on. Changes save automatically. Use the play button on a folder row to check it immediately on demand.
+1. Open **Settings › Auto-Import**, click **Add folder** and choose the directory on disk.
+2. Give the folder a **Name**, choose its **Action** (**Move into library**, **Copy, move originals to `.imported`**, or **Copy, move originals to Recycle Bin**), and add any **Options** to override (**Destination**, **Tags**, **Subfolders**, **File types**, **Ignore**, **Schedule** or **Import delay**).
+3. Add optional **Rules**, then switch the watched folder on. Changes save automatically. Use the play button on a folder row to check it immediately on demand.
 
 By default, a watched folder moves files into the library with no destination folder, flattens subfolders, accepts all supported file types and checks live.
 
