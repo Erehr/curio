@@ -16,7 +16,7 @@ import { afterOpen } from '../app/boot.js'
 import { requestSearch } from '../library/results.js'
 import { toggleOnTop } from '../app/windowChrome.js'
 import { call, errorText } from '../platform/ipc.js'
-import { android, browser, onPhone, signOut } from '../platform/webBridge.js'
+import { android, browser, signOut } from '../platform/webBridge.js'
 import { setLocationAccess } from '../library/phoneStorage.js'
 import { beginDrag, finalIndex } from '../app/dragDrop.js'
 import { parseLocationTarget, isFullLocation, dirDropText } from '../app/drops.js'
@@ -83,9 +83,9 @@ const quick = computed(() => {
   ]
 })
 // this widget, when it is one of the views above
-const trashItems = () => [{ label: t('sidebar.trash.empty'), icon: 'trash-x', command: () => (S.dialogs.confirm = { title: t('sidebar.trash.title'), body: onPhone ? t('library.purge.trashPhone') : t('sidebar.trash.body'), ok: () => run('item.purge', { all: true }) }) }]
+const trashItems = () => [{ label: t('sidebar.trash.empty'), icon: 'trash-x', command: edit.emptyTrash }]
 const recentItems = () => [{ label: t('sidebar.recent.clear'), icon: 'trash-x', disabled: !(S.sidebar.counts?.recent > 0), command: () => run('clear_used') }]
-const quickMenu = (kind) => (kind === 'trash' ? S.can.manage && trashItems() : kind === 'recent' ? recentItems() : null)
+const quickMenu = (kind) => (kind === 'trash' ? trashItems() : kind === 'recent' ? recentItems() : null)
 // a View plugin's page is a view like All tags
 const viewItem = (v) => ({ kind: `view:${v.plugin}/${v.id}`, label: v.title, icon: v.icon || 'puzzle', pluginView: true })
 const qItem = computed(() => {

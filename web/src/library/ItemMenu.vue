@@ -274,7 +274,7 @@ function model() {
   list.push({ separator: true })
   if (S.scope.kind === 'trash') {
     list.push({ label: t('library.menu.items.restore'), icon: 'restore', command: () => edit.trash(ids(), false) })
-    list.push({ label: t('library.menu.items.purge'), icon: 'trash-x', danger: true, visible: S.can.manage, shortcut: sc('item.trash'), command: () => edit.purge(ids()) })
+    list.push({ label: t('library.menu.items.purge'), icon: 'trash-x', danger: true, shortcut: sc('item.trash'), command: () => edit.purge(ids()) })
   }
   else list.push({ label: t('library.menu.items.trash'), icon: 'trash', shortcut: sc('item.trash'), command: () => edit.trash(ids(), true) })
   return list

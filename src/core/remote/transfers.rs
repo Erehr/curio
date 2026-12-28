@@ -355,7 +355,7 @@ pub(super) async fn has(State(s): State<Service>, Json(items): Json<Vec<Came>>) 
 }
 
 /// Takes the originals away of items another library said it has, and the folders left with nothing in them. What changed since it was packed stays.
-/// Another device can't delete for good: what it moves away is in the trash here.
+/// What another device moves away is in the trash here, so a move that went wrong can be undone on this computer.
 pub(super) async fn sent(State(s): State<Service>, headers: HeaderMap, Json(moved): Json<Moved>) -> Response {
     patient(take_away(s, headers.contains_key(DEVICE), moved))
 }

@@ -205,7 +205,7 @@ The server backs up each library's database daily when it has changed, and keeps
 
 ## Delete files
 
-Devices move assets to the trash but can't delete them for good. On the server, this empties a library's trash:
+Empty the trash on any device, or on the server:
 
 ```bash
 curio-server call item.purge '{"all": true}' --library Photos

@@ -138,13 +138,13 @@ The new library is in the `Libraries` folder of Curio's data, on a phone [in the
 |---|---|
 | Browse, search, filter, sort, change the layout and theme | Yes. Layout, theme and shortcuts are kept on that device |
 | View images, video, sound, documents, books, comics and 3D models | Yes. Formats the browser can't show are converted on this computer |
-| Rename, rate, tag, annotate, organize in folders, use the trash | Yes |
+| Rename, rate, tag, annotate, organize in folders, use and empty the trash | Yes. Deleted copies go to the Recycle Bin of this computer |
 | Add files, folders and links | Yes. See [Add files from a device](#add-files-from-a-device) |
 | Download from links, find duplicates, rename many assets, compare pictures | Yes. The tools open over the library, or fill a small screen. See [Downloads from a device](#downloads-from-a-device) |
 | Use plugins' windows, views, widgets and viewers | Yes, for most plugins. See [Plugins on a device](#plugins-on-a-device) |
 | Copy or move assets to other libraries, with all their details | In a window of Curio, not in the browser. See [To and from another computer](transfers.md#to-and-from-another-computer) |
 | Save originals | Right-click one or more assets and choose **Download**. A browser may first ask whether several files are allowed. With a finger, open the asset and choose it from the menu at the end of the toolbar |
-| Empty the trash, manage locations, backups, fields, plugins and settings of the library | On this computer |
+| Manage locations, backups, fields, plugins and settings of the library | On this computer |
 | Open files in other programs, show them in the file manager, export | On this computer |
 
 When two people change the same thing at the same time, the last change wins and every window shows it.

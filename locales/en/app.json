@@ -2468,8 +2468,13 @@
     "purge": {
       "title": "Delete this item permanently? | Delete {count} items permanently?",
       "body": "Their tags and notes are lost. Imported copies go to the Recycle Bin; linked files stay on disk.",
+      "bodyNetwork": "Their tags and notes are lost. Imported copies go to the Recycle Bin of the computer with the library; linked files stay on disk.",
       "bodyPhone": "Their tags and notes are lost. Imported files are deleted. Files in locations with \"Full\" access move to Android's trash for 30 days, other linked files are kept.",
+      "trashTitle": "Empty the trash?",
+      "trash": "Imported copies go to the Recycle Bin; linked files stay on disk.",
+      "trashNetwork": "Imported copies go to the Recycle Bin of the computer with the library; linked files stay on disk.",
       "trashPhone": "Imported files are deleted. Files in locations with \"Full\" access move to Android's trash for 30 days, other linked files are kept.",
+      "trashOk": "Empty the trash",
       "ok": "Delete permanently"
     },
     "folders": {
@@ -3029,9 +3034,7 @@
       "clear": "Clear history"
     },
     "trash": {
-      "empty": "Empty trash",
-      "title": "Empty the trash?",
-      "body": "Imported copies go to the Recycle Bin; linked files stay on disk."
+      "empty": "Empty trash"
     },
     "heading": "{name} ({n})",
     "signOut": {
@@ -3200,11 +3203,6 @@
       "sortSubfolders": "Sort subfolders",
       "titleAz": "Title A to Z",
       "titleZa": "Title Z to A"
-    },
-    "emptyTrash": {
-      "title": "Empty the trash?",
-      "body": "Imported copies go to the Recycle Bin; linked files stay on disk.",
-      "ok": "Empty the trash"
     },
     "empty": {
       "trash": "Trash is empty",

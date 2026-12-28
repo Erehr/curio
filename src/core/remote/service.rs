@@ -45,7 +45,7 @@ pub(super) const OPERATIONS: &[&str] = &[
     "field.list", "field.get", "field.facets", "field.coverage", "field.usedBy",
     "location.list", "library.stats", "query.validate", "query.facets", "archive.list",
     "item.update", "item.addTags", "item.removeTags", "item.addToFolders", "item.removeFromFolders", "item.moveToFolder",
-    "item.rename", "item.trash", "item.restore", "item.rotate", "item.group", "item.setMain", "item.split", "item.detach", "item.allowGrouping",
+    "item.rename", "item.trash", "item.restore", "item.purge", "item.rotate", "item.group", "item.setMain", "item.split", "item.detach", "item.allowGrouping",
     "item.refreshThumbnail", "item.refreshPalette", "item.setThumbnail",
     "folder.create", "folder.rename", "folder.move", "folder.update", "folder.setCover", "folder.delete",
     "smartFolder.create", "smartFolder.update", "smartFolder.delete",

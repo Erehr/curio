@@ -192,7 +192,7 @@ function runAction(id, key) {
       const s = S.sideSel
       if (S.sideFocus && s.kind && s.ids.length) return deleteSide(s.kind, [...s.ids])
       if (S.scope.kind !== 'trash') return edit.trash(sel(), true)
-      return S.can.manage ? edit.purge(sel()) : undefined
+      return edit.purge(sel())
     }
     case 'thumb.refresh': if (S.selected.length) refreshThumbs(); return
     case 'tags.add': return S.selected.length ? openPicker('tags', null) : undefined

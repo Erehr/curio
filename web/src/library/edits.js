@@ -1,6 +1,6 @@
 // Edits to items, folders and tags through the Rust core, with the recently used and favourites.
 import { call, errorText, search } from '../platform/ipc.js'
-import { onPhone } from '../platform/webBridge.js'
+import { onPhone, remote } from '../platform/webBridge.js'
 import { pickPicture } from '../platform/pageFiles.js'
 import { copyText } from '../platform/clipboard.js'
 import { S, sameLibrary } from '../app/state.js'
@@ -24,6 +24,9 @@ export async function readMetadataAgain(ids, keys) {
 
 const TAG_RENAMED_MS = 2500
 const folderName = (id) => S.sidebar.folders.find((f) => f.id === id)?.name || t('library.views.folder')
+
+// what is deleted for good has a bin of its own on a phone, and is otherwise in that of the library's computer
+const purgeText = (what) => t(`library.purge.${what}${onPhone ? 'Phone' : remote ? 'Network' : ''}`)
 
 const tagName = (id) => S.sidebar.tags.find((t) => t.id === id)?.name || t('library.views.tag')
 
@@ -83,7 +86,7 @@ export const edit = {
     if (!ids.length) return
     S.dialogs.confirm = {
       title: t('library.purge.title', { count: ids.length }),
-      body: onPhone ? t('library.purge.bodyPhone') : t('library.purge.body'),
+      body: purgeText('body'),
       okLabel: t('library.purge.ok'),
       ok: async () => {
         const here = sameLibrary()
@@ -93,6 +96,7 @@ export const edit = {
       },
     }
   },
+  emptyTrash: () => (S.dialogs.confirm = { title: t('library.purge.trashTitle'), body: purgeText('trash'), okLabel: t('library.purge.trashOk'), ok: () => run('item.purge', { all: true }) }),
   folder: async (op, args) => {
     const name = args.id != null ? folderName(args.id) : ''
     const n = args.ids?.length || 0
