@@ -14,6 +14,7 @@ import MacWindowButtons from '../app/MacWindowButtons.vue'
 import TheDialogs from '../app/TheDialogs.vue'
 import TheToasts from '../app/TheToasts.vue'
 import WindowControls from '../app/WindowControls.vue'
+import TagFolderPicker from '../tags/TagFolderPicker.vue'
 import { openLibrary, openLibraryFolder } from './lifecycle.js'
 import NetworkAccess from './NetworkAccess.vue'
 
@@ -211,7 +212,7 @@ onBeforeUnmount(() => window.removeEventListener('hashchange', takeInvitation))
   </main>
   <template v-if="!browser"><WindowControls main /><TheToasts /></template>
   <!-- not while waiting: they are the library's too, and would start again as it opens -->
-  <TheDialogs v-if="android && at.step !== 'wait'" />
+  <template v-if="android && at.step !== 'wait'"><TheDialogs /><TagFolderPicker /></template>
 </template>
 
 <style scoped>
