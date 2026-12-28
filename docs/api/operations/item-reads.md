@@ -83,6 +83,7 @@ Search and paginate items in a library using the [Query language](../query/synta
       "status": "Available",
       "imported": 1763900000000,
       "modified": 1763890000000,
+      "thumbnailVersion": 0,
       "parts": 0
     }
   ]
@@ -276,6 +277,7 @@ Fetch a single item along with all of its stored custom field values and (when g
   "status": "Available",
   "imported": 1763900000000,
   "modified": 1763890000000,
+  "thumbnailVersion": 0,
   "parts": 0,
   "fields": { "camera": "Sony A7 IV", "iso": 100 }
 }
@@ -353,6 +355,7 @@ Fetch multiple items with their custom fields and grouped members in one call, p
     "status": "Available",
     "imported": 1763900000000,
     "modified": 1763890000000,
+    "thumbnailVersion": 0,
     "parts": 0,
     "fields": { "camera": "Sony A7 IV", "iso": 100 }
   }

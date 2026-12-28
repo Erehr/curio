@@ -683,7 +683,7 @@ fn item_json_with(c: &Ctx, a: &Asset, tags: &[String], folders: &[Value], part_o
         "id": a.uid, "name": a.title(), "fileName": a.name, "ext": a.ext, "kind": a.kind.as_str(), "size": a.size,
         "width": a.width, "height": a.height, "duration": a.duration, "rating": a.rating, "favorite": a.favorite, "explicit": a.explicit, "annotation": a.annotation,
         "url": a.source_url, "tags": tags, "folders": folders, "status": a.status.label(),
-        "imported": a.added_at, "modified": a.mtime, "parts": a.parts,
+        "imported": a.added_at, "modified": a.mtime, "thumbnailVersion": a.thumb_ver, "parts": a.parts,
     });
     if a.part_of.is_some() {
         v["partOf"] = json!(part_of_uid);

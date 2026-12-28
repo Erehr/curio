@@ -344,6 +344,7 @@ Returns a paginated slice of non-trashed top-level items in a folder. By default
       "status": "Available",
       "imported": 1732401500000,
       "modified": 1732399000000,
+      "thumbnailVersion": 0,
       "parts": 0
     }
   ]

@@ -69,6 +69,7 @@ Return the full `Item` objects currently selected in the target window, in selec
     "status": "Available",
     "imported": 1763900000000,
     "modified": 1763890000000,
+    "thumbnailVersion": 0,
     "parts": 0
   }
 ]

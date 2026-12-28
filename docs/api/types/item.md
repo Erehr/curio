@@ -45,6 +45,7 @@ Compact item record returned by [`item.query`](../operations/item-reads.md#item-
 | `status` | `'Available' \| 'Storage offline' \| 'Missing'` | File availability on disk. |
 | `imported` | `number` | Import timestamp (milliseconds since Unix epoch). |
 | `modified` | `number \| null` | File modification timestamp on disk (milliseconds since Unix epoch). |
+| `thumbnailVersion` | `number` | Higher each time the thumbnail is replaced by another, such as a new cover. Keep it with what is made from a thumbnail to know when to make it again. |
 | `parts` | `number` | Count of grouped member files attached to this item (`0` when ungrouped). |
 | `partOf` | `string \| undefined` | Present only when this record is a grouped member: UUID of the parent item. |
 | `partRole` | `string \| null \| undefined` | Present only on grouped members: companion role (e.g. `"motion"`, `"raw"`, `"user"`), or `null` when unset. |
@@ -71,6 +72,7 @@ Compact item record returned by [`item.query`](../operations/item-reads.md#item-
   "status": "Available",
   "imported": 1763900000000,
   "modified": 1763890000000,
+  "thumbnailVersion": 0,
   "parts": 0,
   "path": "C:\\Users\\You\\Libraries\\Design.curio\\files\\References\\forest_study.png"
 }
@@ -119,6 +121,7 @@ interface ItemMember {
   "status": "Available",
   "imported": 1763900000000,
   "modified": 1763890000000,
+  "thumbnailVersion": 0,
   "fields": {
     "model": "AnimaXL",
     "steps": 12,

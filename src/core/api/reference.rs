@@ -80,6 +80,8 @@ interface Item {
   /** Milliseconds since 1970. */
   imported: number;
   modified: number | null;
+  /** Higher each time its thumbnail is replaced by another. */
+  thumbnailVersion: number;
   /** Number of grouped member files. */
   parts: number;
   /** Parent item UUID when this asset is a grouped member. */
